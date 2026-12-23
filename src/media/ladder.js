@@ -433,6 +433,9 @@ const encFor = async (rung, f, { fmt = null, busy = false, label = "", need = fa
     // made while the film's curves are still being read: a dir of its own ("-early", see
     // the segment route), so the segments after it are made afresh with all of them
     early: !!(vf && dv5 && dv5.film.early),
+    // a source this large is decoded for most of the time, and a second producer (jit.js, THE
+    // FIRST SEGMENT FAST) decodes it again from the keyframe before: one from the start
+    oneRun: !!(f && f.width * f.height > 1920 * 1088),
     // the decoder's threads (input side; the figures are at decodeThreads)
     inputArgs: ["-threads", String(decodeThreads(f))],
     encoder: vf ? "x264 on the CPU, tone-mapped" : "x264 on the CPU",
@@ -595,6 +598,7 @@ module.exports = {
   describe,
   masterText,
   probe,
+  withOthers,
   encFor,
   costFor,
   priceOf,

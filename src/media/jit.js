@@ -722,11 +722,6 @@ const encodeCount = (except = null) => {
 let outsideEncodes = () => {
   try { return require("./cpuwork").viewer.load((v) => v.kind !== "ladder"); } catch { return 0; }
 };
-// Is anything being encoded for a viewer, by anyone (the registry every
-// viewer-facing encoder is in)? — what a warm-up asks before it starts.
-const viewerEncodes = () => {
-  try { return require("./cpuwork").viewer.count(); } catch { return 0; }
-};
 // Stop every encoder of a rendition (what it made stays).
 const park = (dir, job, why) => {
   if (!job.producers.length) return;
@@ -1058,7 +1053,7 @@ const advance = (dir, job, run) => {
     if (job.enc) paceEncoder(job, run, Date.now());
     // a fast first segment is out (once it is on disk; as much film of a finer cut): the
     // rest at the ladder's own preset
-    if (run.fast && !run.handed && run.nextSeg - run.fromSeg >= (job.per || 1)) {
+    if (run.fast && !run.handed && run.warm == null && run.nextSeg - run.fromSeg >= (job.per || 1)) {
       run.handed = true;
       run.queue = run.queue.then(() => handOver(dir, job, run)).catch(() => {});
     }
@@ -1220,11 +1215,15 @@ const settle = (job, run) => {
 //
 // THE FIRST SEGMENT FAST. A CPU encode a viewer is waiting on makes its first
 // segment at x264 "ultrafast" and then hands over to an ordinary producer (handOver,
-// from advance): ten softer seconds, a second or more sooner.
+// from advance): ten softer seconds, a second or more sooner. (A warm-up too, which is
+// over with them: whoever comes for them gets the ordinary producer after them.)
 // It has to be THE SAME STREAM as the producer that takes over. Plain ultrafast is
 // Constrained Baseline without B-frames, and the new sequence header mid-play is a
 // 120–140 ms hitch in the decoder. With these arguments the header is superfast's
 // byte for byte, and only what each picture says of itself differs.
+// Not of a 4K source (enc.oneRun): there x264 is a tenth of the work, and what the
+// second producer decodes again, from the keyframe before, is up to ten seconds of 4K
+// while the viewer has six in hand.
 const FAST_PRESET = "ultrafast";
 const FAST_X264 = "8x8dct=1:bframes=3:b-adapt=0:b-pyramid=normal";
 // In fMP4 that is not enough. The header stands ONCE, in the init segment, for every
@@ -1272,7 +1271,7 @@ const startProducer = (dir, job, input, fromSeg, { quiet = false, fast = false }
     queue: Promise.resolve(), // file work, strictly in order
     yielding: false, // an encoder: running below normal priority (see below)
     // the first segment fast (see FAST_PRESET): a CPU encode somebody waits on
-    fast: !!(fast && !quiet && input.enc && !input.enc.hw && Array.isArray(input.enc.videoArgs) && input.enc.videoArgs.includes("-preset") && fromSeg < job.table.length - 1),
+    fast: !!(fast && input.enc && !input.enc.hw && !input.enc.oneRun && Array.isArray(input.enc.videoArgs) && input.enc.videoArgs.includes("-preset") && fromSeg < job.table.length - 1),
     input,
   };
   fs.mkdirSync(run.pdir, { recursive: true });
@@ -1549,7 +1548,8 @@ const ensureSegmentInner = async (dir, job, input, k, gone = null) => {
 //    warm-up nobody came for ends — and it is nobody's reader;
 //  • it stops by itself WARM_AHEAD segments on, unless a real request arrives
 //    first, which makes it an ordinary producer;
-//  • an ENCODED rendition is warmed only while no encoder is running anywhere;
+//  • an ENCODED rendition is warmed only where it fits beside the encoders that run
+//    (the same sum as a viewer's own start), one such warm-up at a time: the newest;
 //  • WARM_MAX_PER_MIN starts a minute across the server, and as many rests on the line.
 // Returns "ready" (already on disk), "coming" (a producer is about to make it),
 // "started", or why not: "busy", "refused", "throttled", "no".
@@ -1568,25 +1568,30 @@ const warmSegment = (dir, job, input, k, now = Date.now(), line = false) => {
   const film = job.producers.filter((r) => r.warm == null).length;
   if (film && (job.enc || /^https?:/.test(input.url) || film >= MAX_PRODUCERS_PER_JOB || extraCount() >= MAX_EXTRA_PRODUCERS + (job.producers.length > film ? 1 : 0))) return "busy";
   if (job.enc) {
-    // Speculative work never takes room a viewer could want: only while nothing at all
-    // is being encoded (cpuwork's viewer registry, any other warm-up), not while the
-    // viewers' encoders are behind real time (encbudget), and only if it fits the
-    // machine's memory. Once running it is counted against nobody and is the first thing
-    // stopped.
-    if (encodeCount(job) + outsideEncodes() > 0 || viewerEncodes() > 0) return "refused";
+    // Speculative work never takes room a viewer could want: only what the machine can
+    // carry beside every encoder running now (encbudget), not while those are behind real
+    // time, nor while somebody waits for a piece. Once running it is counted against nobody,
+    // is the first thing stopped, and is a few seconds of film.
     if (budget.overloaded()) return "refused";
     input = { ...input, enc: job.encArgs || (job.encArgs = input.enc) };
     if (input.enc.cost > 0 && !(job.cost > 0)) job.cost = input.enc.cost;
     if (input.enc.memMb > 0 && !(job.memMb > 0)) job.memMb = input.enc.memMb;
-    if (!budget.admit({ cost: costOfJob(job), memMb: job.memMb || 0, running: 0, essential: false }).ok) return "refused";
+    let running = outsideEncodes();
+    for (const j of jobs.values()) {
+      if (!j.enc || j === job || !j.producers.length || speculative(j)) continue;
+      if (j.waiting > 0) return "refused";
+      running += j.producers.length * costOfJob(j);
+    }
+    if (!budget.admit({ cost: costOfJob(job), memMb: job.memMb || 0, running, essential: true }).ok) return "refused";
   }
   const made = line ? warmRests : warmStarts;
   while (made.length && now - made[0] > 60000) made.shift();
   if (made.length >= WARM_MAX_PER_MIN) return "throttled";
   made.push(now);
   for (const old of [...job.producers]) if (old.warm != null) stopRun(job, old); // (another spot's)
-  const run = startProducer(dir, job, input, k, { quiet: true });
-  run.warm = k + WARM_AHEAD * (job.per || 1);
+  if (job.enc) { try { require("./cpuwork").speculative.shedAll("another start is the likelier one now"); } catch {} }
+  const run = startProducer(dir, job, input, k, { quiet: true, fast: !!job.enc });
+  run.warm = run.fast ? k + (job.per || 1) - 1 : k + WARM_AHEAD * (job.per || 1);
   return "started";
 };
 

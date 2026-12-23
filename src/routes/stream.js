@@ -536,11 +536,12 @@ const libraryTable = async (entry, key, size) => {
 // travelling: by the time the segment is asked for — two round trips later
 // on a master, one on a single playlist — it is made, or well on its way.
 // Nothing is waited for and nothing is answered differently; the bounds are
-// jit.warmSegment's (never a second producer, an encode only on an idle
-// server, a few starts a minute, the producer stops by itself).
+// jit.warmSegment's (never a second producer, an encode only where it fits
+// beside those that run, a few starts a minute, the producer stops by itself).
 // (`at`: where the player begins when the request itself says so — a native
 // player's ?start=, which can send no header of its own)
-const warmStart = async (req, { entry, key, table, fmt, cut = null, rungs = null, name = null, at = null }) => {
+// (`need`: a lower rung offered because the full encode does not fit, ladder.master)
+const warmStart = async (req, { entry, key, table, fmt, cut = null, rungs = null, name = null, at = null, need = false }) => {
   const hint = ladder.parseStartHint(req.get("x-aurora-start")) || (Number.isFinite(at) ? { at, kbps: 0, v: null } : null);
   if (!hint) return;
   try {
@@ -563,7 +564,7 @@ const warmStart = async (req, { entry, key, table, fmt, cut = null, rungs = null
     if (v !== "copy") {
       if (jit.encodeDeclined(key, cut)) return;
       const use = await ladder.useHw({ key, dir, input: entry.path, jit });
-      input = await ladder.encInput(input, { key, name: v, fmt, audio, jit, label: path.basename(entry.path), hw: use.hw, why: use.why, sound });
+      input = await ladder.encInput(input, { key, name: v, fmt, audio, jit, label: path.basename(entry.path), need, hw: use.hw, why: use.why, sound });
       if (!input) return;
       hw = !!input.enc.hw;
       if (hw) dir += "-hw";
@@ -604,7 +605,7 @@ router.get("/stream/transcode/:id/jit/master.m3u8", async (req, res) => {
     res.setHeader("Content-Type", "application/vnd.apple.mpegurl");
     res.setHeader("Cache-Control", "no-cache");
     res.send(m.text);
-    warmStart(req, { entry, key, table, fmt, cut, rungs: m.rungs });
+    warmStart(req, { entry, key, table, fmt, cut, rungs: m.rungs, need: !!m.degraded });
   } catch (err) {
     res.status(500).send(err.message);
   }
@@ -674,7 +675,7 @@ router.get("/stream/transcode/:id/jit/index.m3u8", async (req, res) => {
     // (the server's side of this start, for the start-up line: lib/starttrace.js)
     const hinted = ladder.parseStartHint(req.get("x-aurora-start"));
     try { starttrace.playlist({ ip: clientIpOf(req), id: req.params.id, ms: Date.now() - reqAt, start: start != null ? start : hinted ? hinted.at : null }); } catch {}
-    warmStart(req, { entry, key, table, fmt, cut, name: v, at: start });
+    warmStart(req, { entry, key, table, fmt, cut, name: v, at: start, need: req.query.need === "1" });
   } catch (err) {
     res.status(500).send(err.message);
   }
