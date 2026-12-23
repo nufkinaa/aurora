@@ -52,6 +52,7 @@ const apiRouter = require("../src/routes/api");
 const profilesRouter = require("../src/routes/profiles");
 const householdRouter = require("../src/routes/household");
 const adminRouter = require("../src/routes/admin");
+const reportsRouter = require("../src/routes/reports");
 const { fails } = authRouter._internals;
 
 // ---------- a stub Google: the device flow, one account at a time ----------
@@ -303,6 +304,19 @@ test("a parent's account in children mode keeps the parent's own to itself: what
     assert.deepEqual([(await srv.call("GET", `/api/party/${codes[0]}`, null, S)).status, (await srv.call("GET", `/api/party/${codes[1]}`, null, S)).status], [404, 200]);
     party._internals.parties.clear();
   } finally { loved.takeLoved = was; }
+}));
+
+test("what the parent reported, and is fixed since, waits for the parent", withServer("closed", async (srv) => {
+  await family();
+  const S = signIn("mum");
+  const r = reportsRouter.add({ text: "The end of Horror is cut off", profileId: "mum", quiet: true });
+  Object.assign(r, { status: "closed", told: false });
+  const news = async () => (await srv.call("POST", "/api/profiles/mum/reports/told", {}, S)).body.reports.map((x) => x.text);
+  await srv.call("POST", "/api/profiles/mum/child-mode", { maxAge: 7, newPasscode: "2468" }, S);
+  assert.deepEqual(await news(), [], "not said to the child");
+  await srv.call("POST", "/api/profiles/mum/child-mode/off", { passcode: "2468" }, S);
+  assert.deepEqual(await news(), ["The end of Horror is cut off"]);
+  assert.deepEqual(await news(), [], "once");
 }));
 
 test("an address in capitals, or with a slash at its end, is filtered like any other", withServer("closed", async (srv) => {

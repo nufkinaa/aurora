@@ -693,7 +693,8 @@ router.delete("/api/profiles/:id/watch-history/:key", gate, notAChild, (req, res
 
 // What this person reported and the admin has closed since: each is told once.
 router.post("/api/profiles/:id/reports/told", gate, (req, res) => {
-  res.json({ reports: require("./reports").tell(req.params.id) });
+  // (not in Children mode: a child would read the parent's words, and the parent never)
+  res.json({ reports: profiles.kidsOf(req.params.id) ? [] : require("./reports").tell(req.params.id) });
 });
 
 router.post("/api/profiles/:id/watchlist", gate, (req, res) => {
