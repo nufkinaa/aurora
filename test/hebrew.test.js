@@ -68,6 +68,7 @@ test("the other keyboard layout, both ways", () => {
   assert.equal(heb.latinToHebrew("vtrh puyr"), "הארי פוטר");
   assert.equal(heb.latinToHebrew("aucr auru,"), "שובר שורות");
   assert.equal(heb.latinToHebrew("xphhsrni"), "ספיידרמן");
+  assert.equal(heb.latinToHebrew("vtrh puyr 3"), "הארי פוטר 3");
   assert.equal(heb.hebrewToLatin("ןמאקרדאקךךשר"), "interstellar");
   assert.equal(heb.hebrewToLatin("נרקשלןמע נשג"), "breaking bad");
   // the w and the q are a ' and a / there, and digits are where they always are

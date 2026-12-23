@@ -113,6 +113,7 @@ module.exports = [
   { q: "vtrh puyr", want: ["Harry Potter*"], kind: "layout" },
   { q: "xphhsrni", want: ["Spider-Man*"], kind: "layout" },
   { q: "nyrhex", want: ["The Matrix"], kind: "layout" },
+  { q: "xphhsrni 2", want: ["Spider-Man 2"], kind: "layout" }, // (its number is where it always is)
   { q: "prbsx", want: ["Friends"], kind: "layout" },
   { q: "tuuytr", want: ["Avatar"], kind: "layout" },
   { q: "aucr auru,", want: ["Breaking Bad"], kind: "layout" },
