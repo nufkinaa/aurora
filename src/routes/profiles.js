@@ -6,6 +6,7 @@ const scanner = require("../media/scanner");
 const realtime = require("../realtime");
 const telemetry = require("../telemetry");
 const authz = require("../lib/authz");
+const authlimit = require("../lib/authlimit");
 const { deviceWord } = require("../lib/util");
 const { viewerOf } = require("../lib/viewer");
 
@@ -25,6 +26,11 @@ const whoIs = (req) => ({
   ip: realtime.clientIp(req),
   device: realtime.parseDevice(req.headers["user-agent"] || ""),
 });
+
+// A guess at a profile's password counts for its address and for the profile
+// (lib/authlimit.js, the same windows as routes/auth.js).
+const unlockKeys = (req, id) => ["unlock:" + realtime.clientIp(req), "unlock:p:" + id];
+const wrongPassword = (r) => r.error === "wrong password";
 
 // Gate for a protected profile's data: profiles with a password require a valid
 // unlock token (X-Profile-Token). Admin-locked profiles are refused outright.
@@ -71,9 +77,8 @@ router.post("/api/profiles/:id/unlock", async (req, res) => {
   if (!authz.profileAllowed(req, req.params.id)) {
     return res.status(401).json({ error: "sign in first", signinRequired: true });
   }
-  const { tooMany, recordFail } = require("./auth")._internals;
-  const ip = realtime.clientIp(req);
-  if (tooMany("unlock:" + ip) || tooMany("unlock:p:" + req.params.id)) {
+  const keys = unlockKeys(req, req.params.id);
+  if (authlimit.anyTooMany(keys)) {
     return res.status(429).json({ error: "too many attempts — try again in a few minutes" });
   }
   // A grown-up's profile with no password, in a house with a kids profile and a PIN:
@@ -82,11 +87,7 @@ router.post("/api/profiles/:id/unlock", async (req, res) => {
   // for it.
   const guarded = await kidsPinGuard(req, req.params.id);
   if (guarded) return res.status(guarded.status).json(guarded.body);
-  const result = await profiles.unlock(req.params.id, (req.body || {}).password);
-  if (result.error === "wrong password") {
-    recordFail("unlock:" + ip);
-    recordFail("unlock:p:" + req.params.id);
-  }
+  const result = await authlimit.guess(keys, () => profiles.unlock(req.params.id, (req.body || {}).password), wrongPassword);
   if (result.error) {
     const status =
       result.error === "not found" ? 404 : result.error === "locked by admin" ? 403 : 401;
@@ -106,6 +107,7 @@ router.post("/api/profiles/:id/unlock", async (req, res) => {
   try {
     const raw = profiles.list().find((x) => x.id === req.params.id);
     if (raw) signin = authz.wallSession(req, res, raw, { ...whoIs(req), via: "unlock" });
+    if (signin) sessionsLib().holdToken(signin.session, result.token);
   } catch {}
   res.json({ ...result, ...signin });
 });
@@ -133,17 +135,12 @@ router.post("/api/profiles/:id/password", gate, async (req, res) => {
   if (newPassword && String(newPassword).length < MIN_PASSWORD) {
     return res.status(400).json({ error: `Passwords need at least ${MIN_PASSWORD} characters.` });
   }
-  const { tooMany, recordFail } = require("./auth")._internals;
-  const ip = realtime.clientIp(req);
-  if (tooMany("unlock:" + ip) || tooMany("unlock:p:" + id)) {
+  const keys = unlockKeys(req, id);
+  if (authlimit.anyTooMany(keys)) {
     return res.status(429).json({ error: "too many attempts — try again in a few minutes" });
   }
   const due = profiles.resetDue(id);
-  const result = await profiles.setPassword(id, newPassword || "", currentPassword || "");
-  if (result.error === "wrong password") {
-    recordFail("unlock:" + ip);
-    recordFail("unlock:p:" + id);
-  }
+  const result = await authlimit.guess(keys, () => profiles.setPassword(id, newPassword || "", currentPassword || ""), wrongPassword);
   if (result.error) {
     return res.status(result.error === "not found" ? 404 : result.code ? 400 : 401).json(result);
   }
@@ -151,11 +148,12 @@ router.post("/api/profiles/:id/password", gate, async (req, res) => {
   // Every other BROWSER that was kept signed in asks for the new password (the apps
   // keep their sign-in); this device goes on, with a new unlock in place of the one
   // the change ended.
-  const me = authz.sessionFor(req);
-  sessionsLib().revokeAllExcept(id, me && me.profile.id === id ? me.sessionKey : null, { web: true });
-  const { clientId } = req.body || {}; // (a page that does not say which it is would put itself out)
-  if (clientId) require("../lib/resetgate").tellSignedOut(id, clientId, { web: true });
-  res.json({ ...result, ...(newPassword ? { token: profiles.issueToken(id) } : {}) });
+  const s = authz.sessionFor(req);
+  const mine = s && s.profile.id === id ? s.sessionKey : null;
+  sessionsLib().revokeAllExcept(id, mine, { web: true });
+  const { clientId } = req.body || {}; // (a page with an unlock alone that does not say which it is would put itself out)
+  if (clientId || mine || authz.appKind(req) !== "web") require("../lib/resetgate").tellSignedOut(id, clientId, { web: true });
+  res.json({ ...result, ...(newPassword ? { token: authz.tokenFor(req, id) } : {}) });
 });
 
 // Asking for a profile does NOT create one: anyone who can reach the gate can post
@@ -471,8 +469,6 @@ router.post("/api/profiles/:id/child-mode/forgot", gate, async (req, res) => {
   const id = req.params.id;
   const b = req.body || {};
   if (!profiles.kidsOf(id) && !profiles.childPassSet(id)) return res.json({ ok: true, childMode: childView(id) });
-  const { tooMany, recordFail } = require("./auth")._internals;
-  const ip = realtime.clientIp(req);
   let via = "";
   if (typeof b.googleToken === "string" && b.googleToken) {
     if (!childmode.takeResetToken(b.googleToken, id)) {
@@ -484,12 +480,9 @@ router.post("/api/profiles/:id/child-mode/forgot", gate, async (req, res) => {
     if (!raw || !raw.passwordHash) {
       return res.status(400).json({ error: `This account has no password. Ask ${config.ADMIN_NAME} to clear the passcode in the admin page.`, noPassword: true });
     }
-    if (tooMany("unlock:" + ip) || tooMany("unlock:p:" + id)) {
-      return require("../lib/authlimit").refuse(res, ["unlock:" + ip, "unlock:p:" + id]);
-    }
-    if (!(await profiles.checkPassword(id, String(b.password || "")))) {
-      recordFail("unlock:" + ip);
-      recordFail("unlock:p:" + id);
+    const keys = unlockKeys(req, id);
+    if (authlimit.anyTooMany(keys)) return authlimit.refuse(res, keys);
+    if (!(await authlimit.guess(keys, () => profiles.checkPassword(id, String(b.password || "")), (ok) => !ok))) {
       return res.status(401).json({ error: "That's not the password.", wrongPassword: true, field: "password" });
     }
     via = "password";
@@ -1208,15 +1201,18 @@ router.post("/api/profiles/:id/signout-everywhere", gate, async (req, res) => {
   if (guarded) return res.status(guarded.status).json(guarded.body);
   const sessions = sessionsLib();
   const mine = authz.sessionFor(req);
+  // Remembered as ended (as in admin.js kickProfile), or a TV that was asleep goes on as a
+  // visitor where faces are picked freely. A profile without a password opens for anybody.
+  const remember = profiles.isProtected(id);
   let ended = 0;
   for (const row of sessions.listFor(id)) {
     if (mine && row.key === mine.sessionKey) continue;
-    sessions.revoke(row.key);
+    sessions.revoke(row.key, { remember });
     ended++;
   }
-  profiles.revokeTokensFor(id);
+  profiles.revokeTokensFor(id, { remember, but: req.get("X-Profile-Token") });
   const told = require("../lib/resetgate").tellSignedOut(id, (req.body || {}).clientId);
-  res.json({ ok: true, ended, told, token: profiles.issueToken(id) });
+  res.json({ ok: true, ended, told, token: authz.tokenFor(req, id) });
 });
 
 // Test-only: the PIN attempt limiter (test/kids.test.js).
