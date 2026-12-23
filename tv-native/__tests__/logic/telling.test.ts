@@ -328,3 +328,14 @@ test('a poster that would not load never says which title it was', async () => {
   expect(JSON.stringify(sent)).not.toMatch(/Example|Film/);
   expect(sent[0].events.map(e => String(e.p.m))).toEqual([expect.stringMatching(/^image \/img\/poster\/:id\?type&t: Unexpected HTTP code/)]);
 });
+
+test('a TV that is told the right time after a power cut did not stand still', async () => {
+  const {tel, enter} = boot();
+  enter('ann');
+  await wait(1500);
+  jest.setSystemTime(Date.now() + 3 * 3600000); // the network's clock is in
+  await wait(10000);
+  tel.reportError('js', 'something else');
+  await wait(21000);
+  expect(kinds(sent[0])).toEqual(['something else']);
+});

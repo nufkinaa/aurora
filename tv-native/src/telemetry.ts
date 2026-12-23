@@ -15,8 +15,8 @@
 //
 // Never: a title, an id, an address, search text, a name.
 //
-// COST ON A WEAK BOX. A key press is one assignment (`lastInput = Date.now()`
-// in the one global key listener). A press on a tagged control is two
+// COST ON A WEAK BOX. A key press is one assignment (`lastInput`, in the one
+// global key listener) and a step of the report trail. A press on a tagged control is two
 // property reads and an increment (ControlCounter.hit) — nothing is
 // allocated, nothing is stored, nothing is sent. Sending waits for the
 // remote to have been still for three seconds and is never done while a
@@ -50,9 +50,14 @@ const K_IID = 'aurora.iid';
 const K_DAY = 'aurora.telDay';
 const K_RUN = 'aurora.telRun';
 
+// What is timed runs on a clock that only goes forward: a TV that lost its power is told the right time
+// some seconds after it starts, and that was a freeze of hours.
+declare const performance: {now: () => number};
+const now = () => performance.now();
+
 const book = new ErrorBook();
 const controls = new ControlCounter();
-const timers = new Timers(() => Date.now());
+const timers = new Timers(now);
 
 let iid = '';
 let ready = false; // the install id and the day's count have been read
@@ -88,17 +93,17 @@ const today = () => new Date().toISOString().slice(0, 10);
 // direction keeps the gate shut for as long as it is held.)
 try {
   TVEventHandler.addListener(evt => {
-    lastInput = Date.now();
+    lastInput = now();
     trailKey(evt as {eventType?: string; eventKeyAction?: number}); // [report trail] the key, by name
   });
 } catch {}
 let playAt = 0; // a play is starting: from the player's route to its first frame
 let inPlayer = false; // the player is on
-const playStarting = () => playAt > 0 && Date.now() - playAt < 60000;
+const playStarting = () => playAt > 0 && now() - playAt < 60000;
 /** May a batch go out now? Never while someone is moving about or a play is starting. */
 export const quiet = () =>
   idleNow({
-    sinceInputMs: Date.now() - lastInput,
+    sinceInputMs: now() - lastInput,
     playStarting: playStarting(),
   });
 
@@ -243,17 +248,17 @@ try {
 // A one-second heartbeat; a beat that arrives more than three seconds late,
 // while the app is on screen, is a freeze somebody sat through. (This is the
 // closest thing to an ANR report that needs no crash SDK.)
-let beatAt = Date.now();
+let beatAt = now();
 let active = AppState.currentState === 'active';
-let activeSince = Date.now();
+let activeSince = now();
 setInterval(() => {
-  const now = Date.now();
-  const gap = now - beatAt - 1000;
-  beatAt = now;
-  if (!active || now - activeSince < 5000 || gap < 3000) return;
+  const at = now();
+  const gap = at - beatAt - 1000;
+  beatAt = at;
+  if (!active || at - activeSince < 5000 || gap < 3000) return;
   const band = gap >= 10000 ? 'over 10 s' : gap >= 5000 ? '5 to 10 s' : '3 to 5 s';
   note('stall', 'warn', `the app stood still ${band}`, {
-    ctx: {ms: gap},
+    ctx: {ms: Math.round(gap)},
     raw: true,
   });
 }, 1000);
@@ -276,8 +281,8 @@ export const cleanExit = () => markRun('bg');
 AppState.addEventListener('change', s => {
   active = s === 'active';
   if (active) {
-    activeSince = Date.now();
-    beatAt = Date.now();
+    activeSince = now();
+    beatAt = now();
     // (nobody waited for the connection while the TV slept)
     if (timers.running('ws_reconnect')) timers.start('ws_reconnect');
     markRun(inPlayer ? 'play' : 'fg');
@@ -314,10 +319,10 @@ const boot = async () => {
 };
 
 // ---------- timings ----------
-let navAt = Date.now(); // when this screen was asked for
+let navAt = now(); // when this screen was asked for
 let navOnce: Record<string, 1> = {};
 let lastPath = 'direct';
-const startedAt = Date.now(); // the bundle began to run
+const startedAt = now(); // the bundle began to run
 
 /** The navigator says a screen was opened (routeTiming.ts routeStarted hands it on).
  *  `back`: a return to one that is still drawn — its pictures have loaded and say
@@ -326,11 +331,11 @@ const startedAt = Date.now(); // the bundle began to run
  *  91 samples from 23 openings). Nothing is timed on a return. */
 export const setScreen = (pattern: string, back = false) => {
   screen = pattern;
-  navAt = Date.now();
+  navAt = now();
   navOnce = back ? {title_content: 1, grid_first_poster: 1} : {};
   const was = inPlayer;
   inPlayer = pattern.endsWith(':player'); // (the phone's too)
-  playAt = inPlayer ? Date.now() : 0;
+  playAt = inPlayer ? now() : 0;
   seekAt = 0; // (a seek ends with its film: the next episode opens over this one)
   if (active && inPlayer !== was) markRun(inPlayer ? 'play' : 'fg');
   // Home after another screen (a new person is asked what they like first, a link opened a title) is not
@@ -343,7 +348,7 @@ export const setScreen = (pattern: string, back = false) => {
 const sinceNav = (name: string, dim?: string) => {
   if (navOnce[name]) return;
   navOnce[name] = 1;
-  if (timers.value(name, Date.now() - navAt, dim)) poke();
+  if (timers.value(name, now() - navAt, dim)) poke();
 };
 /** `nav_paint`: navigation start → first content painted. ONE CLOCK on the TV
  *  — routeTiming.ts (the press that asked for the screen → the screen says its
@@ -360,11 +365,11 @@ export const navPaint = (ms: number, pattern: string) => {
 let gateAt = 0;
 let homeSeen = false;
 export const profilePicked = () => {
-  gateAt = Date.now();
+  gateAt = now();
 };
 export const homeUsable = () => {
   if (homeSeen && !gateAt) return;
-  const at = Date.now();
+  const at = now();
   requestAnimationFrame(() => {
     if (gateAt) timers.value('gate_home', at - gateAt);
     else if (!homeSeen) timers.value('app_start_home', at - startedAt);
@@ -389,7 +394,7 @@ export const tmStart = (name: string) => timers.start(name);
 /** "since the keystroke": the time from a running timer, which keeps running */
 export const tmLap = (name: string, from: string, dim?: string) => {
   const t0 = timers.open.get(from);
-  if (t0 != null) timers.value(name, Date.now() - t0, dim);
+  if (t0 != null) timers.value(name, now() - t0, dim);
 };
 export const tmValue = (name: string, ms: number, dim?: string) => timers.value(name, ms, dim);
 
@@ -405,7 +410,7 @@ let seekAt = 0;
 let seekTo = 0;
 export const seekStarted = (target: number) => {
   if (playStarting()) return;
-  if (!seekAt) seekAt = Date.now(); // a chain of presses is one seek, timed from its first commit
+  if (!seekAt) seekAt = now(); // a chain of presses is one seek, timed from its first commit
   seekTo = target;
 };
 /** A progress report while a seek is being timed: the picture is moving again
@@ -413,7 +418,7 @@ export const seekStarted = (target: number) => {
  *  is not it). */
 export const seekResumed = (position: number) => {
   if (!seekAt || position < seekTo - 1 || position > seekTo + 8) return;
-  timers.value('seek_resume', Date.now() - seekAt, lastPath);
+  timers.value('seek_resume', now() - seekAt, lastPath);
   seekAt = 0;
 };
 /** The picture stopped by itself mid-film and moves again (Player.tsx noteBuffering). */
