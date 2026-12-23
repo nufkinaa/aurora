@@ -218,8 +218,8 @@ const eventsFor = (profileId, now = Date.now()) => {
       return item ? item.imdbId || identity.imdbIdFor(item) : null;
     };
   } catch {}
-  // the title view folds library plays into their IMDb-keyed rows
-  try { profiles.getProgressView(profileId); } catch {}
+  // (asking for a title's row folds library plays into their IMDb-keyed rows)
+  try { profiles.getTitleRow(profileId, ""); } catch {}
   return person.collectEvents(profiles.stateOf(profileId), {
     now, episodesOf, imdbOf,
   });
