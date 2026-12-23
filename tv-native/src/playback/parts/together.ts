@@ -122,13 +122,17 @@ const makeSync = (p: Session) => {
     // Nobody else is in it any more: the party is where this film is.
     if (st.alone) return p.loaded ? sendPartyState(!p.s.paused, p.time(), 'sync') : undefined;
     const slow = heavy();
-    const now = p.time();
+    let now = p.time();
     const target = targetOf(st, serverNow());
     const tick = st.kind === 'sync' && !st.rejoined;
     // The leader's tick moves nobody who is not far off, and nobody at all while a frame is held.
     if (tick && holding) return;
     const farOver = slow ? SYNC.farOverHeavy : SYNC.farOver;
     if (tick && st.playing === !p.s.paused && Math.abs(now - target) <= farOver) return;
+    // (a stream that is being made there already is not asked for again: not for its own echo, nor for the
+    // few seconds that passed until the others waited)
+    const to = p.s.onServer && !tick ? p.s.seekPreview : null;
+    if (to != null && Math.abs(to - target) <= farOver) now = target;
     stopStart();
     holding = false;
     p.set({waiting: st.kind === 'wait' ? st.waiting || [] : []});

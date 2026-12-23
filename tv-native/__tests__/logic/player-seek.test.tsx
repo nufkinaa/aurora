@@ -282,4 +282,23 @@ describe('in a room', () => {
       [3060, true],
     ]);
   });
+
+  test('a long jump of a converted film: the server is asked for that part once, not again by its own echo or while the others wait', async () => {
+    mockServer.state = {progress: {f1: {position: 3004, duration: 6000}}};
+    await together(converted, 0);
+    answers(null);
+    await key('longLeft', 0);
+    await wait(3000);
+    await key('longLeft', 1);
+    await wait(750);
+    const [to] = jumps().map(d => d.position);
+    await echo(to);
+    await wait(4000);
+    await told('party_state', {code: 'ABCD', playing: false, position: to + 3.6, at: Date.now(), now: Date.now(), kind: 'wait', waiting: ['Me'], by: null});
+    await wait(1000);
+    expect(asked).toHaveLength(1);
+    // (somewhere else is another matter)
+    await told('party_state', {code: 'ABCD', playing: true, position: 600, at: Date.now() + 400, now: Date.now(), kind: 'seek', by: 'Dana'});
+    expect(asked).toHaveLength(2);
+  });
 });
