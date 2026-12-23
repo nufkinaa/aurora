@@ -33,7 +33,7 @@ const PENDING_DIR = ".restore-pending";
 const MAX_AGE_MS = 30 * 60 * 1000;
 const ASIDE_PREFIX = "before-restore-";
 
-const { tarPack, sha256, verifyBufferSync, nameFor, EXCLUDE_FILES, INCLUDE_DIRS } = backup._internals;
+const { tarPack, sha256, verifyBufferSync, nameFor, isState, INCLUDE_DIRS, BEFORE_RESTORE } = backup._internals;
 
 const write = (file, data) => require("./jsonstore").atomicWriteSync(file, typeof data === "string" || Buffer.isBuffer(data) ? data : JSON.stringify(data, null, 1));
 const stamp = (ms) => new Date(ms).toISOString().replace(/[-:]/g, "").replace(/\..*$/, "").replace("T", "-");
@@ -44,7 +44,7 @@ const householdFiles = (dataDir) => {
   let top = [];
   try { top = fs.readdirSync(dataDir, { withFileTypes: true }); } catch {}
   for (const e of top) {
-    if (e.isFile() && e.name.toLowerCase().endsWith(".json") && !e.name.startsWith(".") && !EXCLUDE_FILES.has(e.name.toLowerCase())) out.push({ rel: e.name, abs: path.join(dataDir, e.name) });
+    if (e.isFile() && isState(e.name)) out.push({ rel: e.name, abs: path.join(dataDir, e.name) });
   }
   const walk = (abs, rel) => {
     let es = [];
@@ -60,7 +60,9 @@ const householdFiles = (dataDir) => {
 };
 
 // The data as it is now: copied file by file into `asideDir`, and packed as a
-// snapshot (named like every other) into `backupDir`.
+// snapshot (named like every other) into `backupDir`, with the stores kept in SQLite as
+// the files they would be (no store is open yet, so the database is read here; the
+// restore itself never touches it).
 const putAside = (dataDir, backupDir, now, version) => {
   const asideDir = path.join(dataDir, `${ASIDE_PREFIX}${stamp(now)}`);
   fs.mkdirSync(asideDir, { recursive: true });
@@ -76,9 +78,19 @@ const putAside = (dataDir, backupDir, now, version) => {
     entries.push({ name: `data/${f.rel}`, data, mtime: st.mtimeMs });
     files.push({ path: `data/${f.rel}`, size: data.length, sha256: sha256(data), mtime: new Date(st.mtimeMs).toISOString() });
   }
+  try {
+    for (const s of require("./sqlitestore").rowsAsFiles(dataDir)) {
+      const at = files.findIndex((f) => f.path === s.as);
+      if (at >= 0) { files.splice(at, 1); entries.splice(at, 1); }
+      entries.push({ name: s.as, data: s.data, mtime: s.mtime });
+      files.push({ path: s.as, size: s.data.length, sha256: sha256(s.data), mtime: new Date(s.mtime).toISOString() });
+    }
+  } catch (e) {
+    console.warn(`[restore] the stores in SQLite are not in the snapshot of the data before the restore (${(e && e.message) || e}); what the restore replaces of them is kept beside the database`);
+  }
   let snapshot = null;
   try {
-    const manifest = { format: "aurora-backup", formatVersion: 1, app: "aurora", version, createdAt: new Date(now).toISOString(), host: require("os").hostname(), platform: process.platform, kind: "before-restore", note: "The data as it was just before a restore (lib/restoreboot.js).", warnings: [], files };
+    const manifest = { format: "aurora-backup", formatVersion: 1, app: "aurora", version, createdAt: new Date(now).toISOString(), host: require("os").hostname(), platform: process.platform, kind: BEFORE_RESTORE, note: "The data as it was just before a restore (lib/restoreboot.js).", warnings: [], files };
     const gz = zlib.gzipSync(tarPack([{ name: "manifest.json", data: Buffer.from(JSON.stringify(manifest, null, 2)), mtime: now }, ...entries]), { level: 6 });
     fs.mkdirSync(backupDir, { recursive: true });
     let t = now;
@@ -173,7 +185,7 @@ const applyPendingSync = ({ dataDir, backupDir, version = null, now = Date.now()
         say(dataDir, { ...base, status: "failed", at: now, error: `unsafe path in the copy (${f.path}); nothing was changed` });
         return { failed: "unsafe path" };
       }
-      if (parts.length === 2 && parts[1].startsWith(".")) continue; // (an older backup's copy of the server's lock file: never put back)
+      if (parts.length === 2 && !isState(parts[1])) continue; // (what an older backup took too: the server's lock file, what a restore had set aside)
       todo.push({ rel: parts.slice(1).join("/"), data: check.entries.get(f.path) });
     }
     const aside = putAside(dataDir, backupDir || path.join(dataDir, "backups"), now, version);

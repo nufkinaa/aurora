@@ -257,7 +257,7 @@ const ACTIONS = [
     about: "Open every snapshot and check each file inside against its checksum.",
     kind: "task",
     run: async (log) => {
-      const list = await require("./backup").listVerified();
+      const list = await require("./backup").listVerified({ fresh: true });
       if (!list.length) throw new Error("There are no backups yet.");
       let bad = 0;
       for (const b of list) {

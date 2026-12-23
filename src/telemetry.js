@@ -106,7 +106,7 @@ const closeSession = (clientId, opts = {}) => {
     const i = sessions.data.indexOf(s);
     if (i !== -1) sessions.data.splice(i, 1);
   }
-  sessions.save();
+  sessions.save({ keys: [s] });
 };
 
 // A jump of the position away from where steady playback (or a pause) would
@@ -191,7 +191,7 @@ const onWatch = (client, content, report, durationArg) => {
     liveByClient.set(client.id, s);
     sessions.data.unshift(s);
     if (sessions.data.length > MAX_SESSIONS) sessions.data.length = MAX_SESSIONS;
-    sessions.save();
+    sessions.save({ keys: [s] });
     return { session: s, started, credit: credit0, state: s.state };
   }
   let st = acct.get(s.id);
@@ -208,7 +208,7 @@ const onWatch = (client, content, report, durationArg) => {
   if (r.position != null) s.position = Math.round(r.position);
   if (r.duration != null) s.duration = Math.round(r.duration);
   if (r.rate) { if (r.rate !== 1) s.rate = r.rate; else delete s.rate; }
-  sessions.save(isSeek(prevPos, prevAt, r.position, nowMs) ? undefined : { within: LIVE_WRITE_MS });
+  sessions.save({ keys: [s], within: isSeek(prevPos, prevAt, r.position, nowMs) ? 0 : LIVE_WRITE_MS });
   return { session: s, started, credit: res.credit, state: s.state };
 };
 
@@ -288,7 +288,7 @@ const addOfflinePlay = (x = {}) => {
   while (i < sessions.data.length && sessions.data[i].startedAt > s.startedAt) i++;
   sessions.data.splice(i, 0, s);
   if (sessions.data.length > MAX_SESSIONS) sessions.data.length = MAX_SESSIONS;
-  sessions.save();
+  sessions.save({ keys: [s] });
   return { ok: true, session: s };
 };
 

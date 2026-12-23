@@ -1205,8 +1205,9 @@ class JsonStore {
   // save({ within }): written at the latest `within` ms from now; a write due sooner
   // stands, one due later is brought forward.
   // save({ keys: ["a", "b"] }): a store that is one map says which keys changed (set
-  // or deleted), and in SQLite only those rows are worked out. Leave it out when not
-  // sure, or when the order of the map's keys matters.
+  // or deleted), one that is an array which of its elements changed (put in, taken out
+  // or moved ones are seen anyway), and in SQLite only those rows are worked out. Leave it
+  // out when not sure, or when the order of the map's keys matters.
   save(opts) {
     this.rev++;
     if (opts && opts.keys) { if (!this.dirty) this._keys = new Set(opts.keys); else if (this._keys) for (const k of opts.keys) this._keys.add(k); }
@@ -1266,6 +1267,16 @@ const flushAll = () => {
   for (const fn of flushHooks) { try { fn(); } catch (e) { console.error("[store] before-flush step failed:", e && e.message); } }
   for (const s of instances) if (s.saveTimer || s.dirty || s._busy) s.flush();
   sqlitestore.checkpointAll(); // the SQLite WAL into its main file
+};
+
+// For a copy made beside the running server (lib/backup.js): what is pending goes to the
+// disk, off the loop. No hooks and no checkpoint: the copy holds the watch journal as well,
+// and SQLite's part of it reads the WAL.
+const writePending = async () => {
+  for (const s of [...instances]) {
+    if (s.saveTimer) { clearTimeout(s.saveTimer); s.saveTimer = null; s.saveDueAt = 0; }
+    if (s.dirty || s._busy) { await s._writeAsync(); await s.idle(); }
+  }
 };
 
 // ----------------------------------------------------- for the admin page
@@ -1378,7 +1389,7 @@ process.on("beforeExit", onExit);
 process.on("exit", releaseOwnership);
 
 module.exports = {
-  JsonStore, FileWriter, flushAll, beforeFlushAll, ownSignals, atomicWriteSync, readChecked, md5,
+  JsonStore, FileWriter, flushAll, writePending, beforeFlushAll, ownSignals, atomicWriteSync, readChecked, md5,
   claimOwnership, foreignOwnerOf, OWNER_FILE,
   status, inSafeMode, leaveSafeMode, announceRecoveries, acknowledgeRecoveries, recoverySentence,
   REBUILDABLE, SHAPES, SQLITE_STORES,

@@ -36,6 +36,7 @@ const fakeData = () => {
   put(dataDir, "usage/events-2026-10.jsonl", "{\"e\":\"play\"}\n{\"e\":\"stop\"}\n");
   put(dataDir, "avatars/p1.jpg", crypto.randomBytes(3000)); // binary, not a multiple of 512
   put(dataDir, "avatars/empty.jpg", Buffer.alloc(0));
+  put(dataDir, "franchises/our-own.json", "{\"id\":\"our-own\"}"); // written by hand (media/franchises)
   // not state:
   put(dataDir, "metadata-cache.json", JSON.stringify({ big: "x".repeat(5000) }));
   put(dataDir, "online-metadata.json", "{}");
@@ -112,7 +113,7 @@ test("create → verify → restore gives back every state file byte for byte, a
   assert.deepEqual(got, [
     "config/.env", "config/config.json",
     "data/avatars/empty.jpg", "data/avatars/p1.jpg",
-    "data/downloads.json", "data/intros.json", "data/profiles.json", "data/push.json", "data/sessions.json", "data/settings.json",
+    "data/downloads.json", "data/franchises/our-own.json", "data/intros.json", "data/profiles.json", "data/push.json", "data/sessions.json", "data/settings.json",
     "data/usage/events-2026-10.jsonl",
   ]);
   assert.equal(snap.manifest.format, "aurora-backup");
@@ -121,11 +122,11 @@ test("create → verify → restore gives back every state file byte for byte, a
 
   const v = await backup.verify(snap.path);
   assert.equal(v.ok, true);
-  assert.equal(v.files, 11);
+  assert.equal(v.files, 12);
 
   const into = path.join(f.root, "restored");
   const r = await backup.restore(snap.path, { into });
-  assert.equal(r.files, 11);
+  assert.equal(r.files, 12);
   for (const file of snap.manifest.files) {
     const restored = fs.readFileSync(path.join(into, ...file.path.split("/")));
     const original = file.path.startsWith("config/")
@@ -416,6 +417,87 @@ test("prune: non-snapshot names are in neither list; the rule can be changed; in
   assert.equal(backup.prune(all, now, { daily: 0, weekly: 0, monthly: 0 }).keep.length, 1); // the newest, always
   assert.equal(backup.prune(all, now, { daily: "nonsense", weekly: -3 }).keep.length, backup.prune(all, now).keep.length);
   assert.ok(backup.prune(all, now, { daily: 30 }).keep.length >= 30);
+});
+
+// ---------------------------------------------- the live folder's list, and its checks
+
+test("the list: a backup held by another program for a moment is not damaged from then on; good ones are not read again, after a restart either; 'Verify the backups' reads each", async () => {
+  const config = require("../src/config");
+  const { live } = backup._internals;
+  const f = fakeData();
+  const real = live.offLoop;
+  const reads = [];
+  let held = false;
+  live.offLoop = async (op, p, ...a) => {
+    if (held) return { ok: false, unopened: true, error: "cannot be opened: EBUSY: resource busy or locked" };
+    reads.push(path.basename(p));
+    return real(op, p, ...a);
+  };
+  try {
+    fs.rmSync(config.BACKUP_DIR, { recursive: true, force: true });
+    const now = Date.now();
+    for (let i = 3; i >= 1; i--) await backup.createSnapshot({ dataDir: f.dataDir, backupDir: config.BACKUP_DIR, now: now - i * DAY });
+    held = true;
+    assert.deepEqual((await backup.listVerified()).map((s) => s.verified), [false, false, false]);
+    held = false;
+    assert.equal(await backup.newestVerifiedAt(), timeOf(nameFor(now - DAY)), "the server has a working backup again");
+    assert.equal(reads.length, 1, "and one was enough to say so");
+    const both = await Promise.all([backup.listVerified(), backup.listVerified()]);
+    for (const l of both) assert.deepEqual(l.map((s) => s.verified), [true, true, true]);
+    assert.equal(reads.length, 3, "each read once, for two who ask at the same time");
+    live.checks = null; // (another run of the server)
+    assert.deepEqual((await backup.listVerified()).map((s) => s.verified), [true, true, true]);
+    assert.equal(reads.length, 3);
+
+    // a disk that loses a byte tells nobody: same size, same date
+    const [, second] = await backup.list(config.BACKUP_DIR);
+    const bytes = fs.readFileSync(second.path);
+    bytes[bytes.length >> 1] ^= 0xff;
+    const { atime, mtime } = fs.statSync(second.path);
+    fs.writeFileSync(second.path, bytes);
+    fs.utimesSync(second.path, atime, mtime);
+    const verify = require("../src/lib/adminactions")._internals.ACTIONS.find((a) => a.id === "backup-verify");
+    await assert.rejects(verify.run(() => {}), /1 of 3 snapshots failed/);
+    assert.deepEqual((await backup.listVerified()).map((s) => s.verified), [true, false, true]);
+  } finally {
+    live.offLoop = real;
+    live.checks = null;
+    fs.rmSync(config.BACKUP_DIR, { recursive: true, force: true });
+    fs.rmSync(f.root, { recursive: true, force: true });
+  }
+});
+
+test("the server's own backup, made by a thread: what was not written yet is in it, the second folder gets it, a restore of it works; a job that fails says why", async () => {
+  const config = require("../src/config");
+  const { JsonStore, _internals: J } = require("../src/lib/jsonstore");
+  const { live, copyFromSnapshotsSync } = backup._internals;
+  const mirror = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-mirror-"));
+  const was = { mirror: config.BACKUP_MIRROR_DIR, log: console.log };
+  const profiles = path.join(config.DATA_DIR, "profiles.json");
+  let s = null;
+  try {
+    console.log = () => {};
+    config.BACKUP_MIRROR_DIR = mirror;
+    fs.rmSync(config.BACKUP_DIR, { recursive: true, force: true });
+    fs.mkdirSync(config.DATA_DIR, { recursive: true });
+    fs.writeFileSync(profiles, JSON.stringify({ profiles: [{ id: "a", name: "Ann" }, { id: "b", name: "Ben" }], state: {} }));
+    s = new JsonStore(path.join(config.DATA_DIR, "downloads.json"), []);
+    s.data.push({ id: "just now" });
+    s.save();
+    const r = await backup.createNow();
+    assert.deepEqual([r.ok, r.warnings, r.summary.profiles, s.dirty], [true, [], 2, false]);
+    for (const dir of [config.BACKUP_DIR, mirror]) assert.deepEqual(JSON.parse(copyFromSnapshotsSync("downloads.json", [dir]).text), s.data);
+    assert.equal((await backup.drillNow()).profiles, 2);
+    await assert.rejects(live.offLoop("createSnapshot", {}), /dataDir and backupDir are required/);
+    assert.equal((await live.offLoop("verify", path.join(mirror, r.name))).ok, true, "and the thread goes on");
+  } finally {
+    console.log = was.log;
+    config.BACKUP_MIRROR_DIR = was.mirror;
+    live.checks = null;
+    if (s) { clearTimeout(s.saveTimer); J.instances.delete(s); }
+    require("../src/lib/sqlitestore").closeAll();
+    for (const p of [profiles, path.join(config.DATA_DIR, "downloads.json"), path.join(config.DATA_DIR, "aurora.db"), config.BACKUP_DIR, mirror]) fs.rmSync(p, { recursive: true, force: true });
+  }
 });
 
 test("requiring the module starts nothing and knows where the live folders are", () => {

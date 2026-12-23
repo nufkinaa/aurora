@@ -309,6 +309,25 @@ test("a copy that keeps failing raises one warning after 3 days; a full drive is
   } finally { ops.deps.statfs = realStatfs; }
 });
 
+test("a household that became smaller on purpose: the first copy says so and rotates nothing away, the ones after it are ordinary again", async () => {
+  const r = fakeRoot();
+  const a = tmp("driveA");
+  const h = harness(r, [{ id: a, name: "A", mount: a }]);
+  dc.setSettings({ enabled: true });
+  put(r.dataDir, "profiles.json", profiles(["Noa", "Ari", "Test one", "Test two", "Test three"]));
+  const counts = [];
+  const warned = [];
+  for (let day = 0; day < 25; day++) {
+    if (day === 2) put(r.dataDir, "profiles.json", profiles(["Noa", "Ari"])); // three test people deleted
+    h.set(h.at() + DAY);
+    await dc.run({ force: true });
+    if ((await dc.status()).lastRun.warnings.length) warned.push(day);
+    counts.push(namesIn(path.join(a, "Aurora", ".backups")).length);
+  }
+  assert.deepEqual(warned, [2]);
+  assert.ok(counts[24] <= 11, `7 dailies and up to 4 weeklies, not ${counts[24]}`);
+});
+
 test("the drive that holds the daily backups gets no second copy beside them: it is listed as covered", async () => {
   const r = fakeRoot();
   const sys = path.dirname(r.dataDir); // the "drive" the data (and data/backups) is on
@@ -372,6 +391,8 @@ test("the schedule: the newest due moment, and a copy made after it is not due a
   assert.equal(isDue({ lastOkAt: at(10, 4, 5) }, at(11, 4, 0), "04:00"), true);
   assert.equal(isDue({ lastAttemptAt: at(10, 4, 5) }, at(10, 4, 20), "04:00"), false);
   assert.equal(isDue({ lastAttemptAt: at(10, 4, 5) }, at(10, 4, 5) + RETRY_MS, "04:00"), true);
+  // made while the clock stood ten days ahead: today's is due all the same
+  assert.equal(isDue({ lastOkAt: at(20, 4, 5), lastAttemptAt: at(20, 4, 5) }, at(10, 12, 0), "04:00"), true);
 });
 
 // ---------------------------------------------------------------- restore
@@ -450,6 +471,40 @@ test("restore at the next start: the current data is copied aside, the copy goes
   // the aside folder and the request files are never in a backup
   const snap2 = await backup.createSnapshot({ dataDir: r.dataDir, backupDir: tmp("d2"), configFiles: [] });
   assert.ok(!snap2.manifest.files.some((f) => /before-restore|restore-last|restore-pending/.test(f.path)));
+});
+
+test("restore at the next start, and back again: the stores kept in SQLite come back both times; what a restore set aside is in no backup", { skip: require("../src/lib/sqlitestore").loadEngine() ? false : "node:sqlite is not available here" }, async () => {
+  const sq = require("../src/lib/sqlitestore");
+  const { JsonStore, _internals: I } = require("../src/lib/jsonstore");
+  const r = fakeRoot();
+  const file = path.join(r.dataDir, "downloads.json");
+  const say = { log: console.log, warn: console.warn };
+  // one run of the server: starts, changes the list or not, stops; what it holds
+  const run = (change) => {
+    const s = new JsonStore(file, []);
+    if (change) { change(s.data); s.flush(); }
+    const held = JSON.stringify(s.data);
+    clearTimeout(s.saveTimer);
+    I.instances.delete(s);
+    sq.closeAll();
+    return held;
+  };
+  try {
+    console.log = () => {}; console.warn = () => {};
+    const old = run((d) => d.push({ id: "of last week" }));
+    const snap = await backup.createSnapshot({ dataDir: r.dataDir, backupDir: tmp("d"), configFiles: [] });
+    const today = run((d) => d.unshift({ id: "of today" }));
+    await stageRestore(r, snap.path);
+    const res = restoreboot.applyPendingSync({ dataDir: r.dataDir, backupDir: r.backupDir });
+    assert.equal(res.applied, true, JSON.stringify(res));
+    assert.equal(run(), old, "the copy is in place");
+    await stageRestore(r, path.join(r.backupDir, res.beforeSnapshot)); // the wrong copy: back to how it was
+    assert.equal(restoreboot.applyPendingSync({ dataDir: r.dataDir, backupDir: r.backupDir }).applied, true);
+    assert.equal(run(), today, "and so is what was there before it");
+    assert.ok(fs.readdirSync(r.dataDir).some((n) => /\.sqlite-before-/.test(n)));
+    const later = await backup.createSnapshot({ dataDir: r.dataDir, backupDir: tmp("d2"), configFiles: [] });
+    assert.deepEqual(later.manifest.files.filter((f) => /downloads/.test(f.path)).map((f) => f.path), ["data/downloads.json"]);
+  } finally { Object.assign(console, say); sq.closeAll(); }
 });
 
 test("restore at the next start: a request that is too old, or a damaged copy, changes nothing", async () => {
