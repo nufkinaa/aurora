@@ -144,9 +144,9 @@ route("/party/:code", async (root, p) => {
   location.replace(`#/play/${encodeURIComponent(party.item.id)}?party=${code}`);
 });
 route("/discover/:type/:id", (root, p) => titlePage(root, { source: "discover", type: p.type, address: p.id }));
-route("/preferences", lazy("./screens/preferences.js", "renderPreferences", { name: "Settings" }));
+route("/preferences", lazy("./screens/preferences.js", "renderPreferences"));
 route("/preferences/:group", lazy("./screens/preferences.js", "renderPreferences"));
-route("/you", lazy("./screens/you.js", "renderYou"));
+route("/you", lazy("./screens/preferences.js", "renderYou")); // (a phone's and a tablet's: Settings stands on it)
 route("/wrapped", lazy("./screens/wrapped.js", "renderWrapped"));
 route("/taste", lazy("./screens/taste.js", "renderTaste"));
 route("/choose", lazy("./screens/choose.js", "renderChoose")); // "Help me choose": one title, and why

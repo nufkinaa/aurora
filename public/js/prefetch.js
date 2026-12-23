@@ -76,6 +76,10 @@ const WARM = {
     quiet(api.popular(state.profile ? state.profile.id : undefined, { low: true }));
     if (!isKids()) quiet(api.aiStatus({ low: true }));
   },
+  "#/you": () => {
+    quiet(import("./screens/preferences.js"));
+    if (state.profile) quiet(api.mine(state.profile.id, { low: true }));
+  },
 };
 
 const warm = (route) => {

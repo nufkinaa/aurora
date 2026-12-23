@@ -1,6 +1,6 @@
-// Your face: the menu behind it on a computer and a tablet, the same lines as
-// a page (#/you) on a phone. One list for all.
-import { el, icons, isPhone, isTablet } from "./ui.js";
+// Your face: the menu behind it on a computer. A phone and a tablet have a page for it
+// (#/you, screens/you.js), whose last lines are these too: one list for both.
+import { el, icons } from "./ui.js";
 import { avatarOf } from "./avatar.js";
 import { api } from "./api.js";
 import { state, myDownloads, recentProfileIds } from "./state.js";
@@ -34,22 +34,28 @@ const others = () => recentProfileIds()
   .map((id) => id !== state.profile?.id && (state.profiles || []).find((p) => p.id === id && !p.locked)).filter(Boolean).slice(0, 3)
   .map((p) => ({
     icon: avatarOf(p, { cls: "avatar small", px: 26 }).outerHTML,
-    label: p.name, ui: "you.switch", do: () => switchProfile(p),
+    label: p.name, ui: "you.switch", do: () => switchProfile(p), opens: false,
   }));
 
 export const faceLines = ({ page = false } = {}) => {
-  const kids = !!state.profile?.kids;
-  const dock = page ? isPhone() : isTablet(); // (Downloads has its place there)
+  const kids = state.profile?.kids || null;
+  const child = { icon: icons.child, label: kids ? "Leave Children mode" : "Children mode", do: childMode, ui: "child.open" };
+  const people = state.authMode === "closed" || kids ? [] : [...others(), { icon: icons.switch, label: others().length ? "Someone else" : "Switch profile", do: () => switchProfile(), ui: "you.switch", opens: false }];
+  const news = isNews();
+  const leave = state.user && !kids && { icon: icons.out, label: "Sign out", do: signOut, ui: "you.signout", opens: false };
+  // (on the page Downloads has its place in the dock, the groups of Settings stand above these, and
+  // Sign out is the very last, away from what is pressed every day)
+  if (page) return [
+    { ...child, value: kids ? (kids.maxAge === 0 ? "All ages" : `Up to ${kids.maxAge}`) : "Off" }, ...people, "-",
+    { icon: icons.new, label: "What's new", dot: news, to: "#/new", ui: "you.new" },
+    { icon: icons.report, label: "Report a problem", do: async () => (await import("./report.js")).showReportSheet(), ui: "you.report" }, "-",
+    leave,
+  ];
   return [
-    !kids && !dock && { icon: icons.download, label: "Downloads", note: downloadsNote(), to: "#/downloads", ui: "you.downloads" },
-    isNews() && { icon: icons.new, label: "What's new", dot: true, to: "#/new", ui: "you.new" },
+    !kids && { icon: icons.download, label: "Downloads", note: downloadsNote(), to: "#/downloads", ui: "you.downloads" },
+    news && { icon: icons.new, label: "What's new", dot: true, to: "#/new", ui: "you.new" },
     { icon: icons.gear, label: "Settings", to: "#/preferences", ui: "you.settings" },
-    "-",
-    { icon: icons.child, label: kids ? "Leave Children mode" : "Children mode", do: childMode, ui: "child.open" },
-    "-",
-    ...(state.authMode !== "closed" && !kids ? others() : []),
-    state.authMode !== "closed" && !kids && { icon: icons.switch, label: others().length ? "Someone else" : "Switch profile", do: () => switchProfile(), ui: "you.switch" },
-    state.user && !kids && !isTablet() && { icon: icons.out, label: "Sign out", do: signOut, ui: "you.signout" },
+    "-", child, "-", ...people, leave,
   ];
 };
 

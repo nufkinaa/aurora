@@ -314,7 +314,11 @@ const listWrite = (p) => {
   p.then(done, done);
   return p;
 };
-const historyWrite = (p) => { historyGen++; return listWrite(p); };
+const historyWrite = (p) => {
+  historyGen++;
+  for (const k of warm.keys()) if (k.includes("/watch-history?")) warm.delete(k); // (what You shows: `mine`)
+  return listWrite(p);
+};
 const WRITE_WAIT_MS = 3000;
 export const writesSettled = () =>
   writes.size
@@ -598,11 +602,11 @@ export const api = {
   // `clientId`: this tab's own socket (ws.js keeps it), so the server does not
   // tell the tab that asked that it was signed out
   signOutEverywhere: (id, clientId) => post(`/api/profiles/${id}/signout-everywhere`, clientId ? { clientId } : {}),
-  setTaste: (id, liked) => post(`/api/profiles/${id}/taste`, { liked }),
+  setTaste: (id, liked) => { forgetWarm(`/api/profiles/${id}/watch-history`); return post(`/api/profiles/${id}/taste`, { liked }); }, // (You counts them)
   // the swipe picker: the next cards, and one answer (verdict null = take it back)
   tasteDeck: (id, { n = 6, queued = [] } = {}) =>
     json(`/api/profiles/${id}/taste/deck?n=${n}${queued.length ? `&queued=${queued.map(encodeURIComponent).join(",")}` : ""}`),
-  tasteAnswer: (id, body) => post(`/api/profiles/${id}/taste/answer`, body),
+  tasteAnswer: (id, body) => { forgetWarm(`/api/profiles/${id}/watch-history`); return post(`/api/profiles/${id}/taste/answer`, body); },
   updateProfile: (id, fields) =>
     json(`/api/profiles/${id}`, {
       method: "PUT",
@@ -635,8 +639,12 @@ export const api = {
     historyWrite(json(`/api/profiles/${id}/progress/${encodeURIComponent(itemId)}`, { method: "DELETE" })),
   // What this person has watched, one line per film or show; one line of it gone, or (no key) all.
   watchHistory: (id) => json(`/api/profiles/${id}/watch-history`),
-  forgetHistory: (id, key = null) =>
-    historyWrite(json(`/api/profiles/${id}/watch-history${key ? `/${encodeURIComponent(key)}` : ""}`, { method: "DELETE", keepalive: true })),
+  // The page "You": the newest of it -> { items, movies, shows, loved, loves, sec } (in Children mode the items alone)
+  mine: (id, { low = false } = {}) => warmed(`/api/profiles/${id}/watch-history?n=15`, 15 * 1000, { low, after: writesSettled() }),
+  forgetHistory: (id, key = null) => {
+    dispatchEvent(new Event("aurora-forgotten")); // (You keeps its last answer: screens/you.js)
+    return historyWrite(json(`/api/profiles/${id}/watch-history${key ? `/${encodeURIComponent(key)}` : ""}`, { method: "DELETE", keepalive: true }));
+  },
   // Marked by hand: never read as "watched it just now". Unwatched puts back what the mark
   // replaced; `restore` sends the row to put back. One entry, or { items: [...] }.
   markWatched: (id, entry) => historyWrite(post(`/api/profiles/${id}/progress/mark`, entry)),
