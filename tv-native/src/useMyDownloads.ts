@@ -20,6 +20,9 @@ type Jobs = Map<string, MyDownload>;
 // What of a download can be seen: news that changes none of it draws nothing.
 const looks = (j: MyDownload) => [j.status, whenWords(j), Math.round((shareOf(j) || 0) * 100), j.libraryId, j.seenAt].join('|');
 
+// The news is of everybody's downloads, and of those Aurora gets by itself: these pages show neither.
+const shown = (j: MyDownload) => (j.mine && !j.smart ? j : null);
+
 export function useMyDownloads(profileId: string, live: boolean) {
   const [jobs, setJobs] = useState<Jobs | null>(null);
   const [progress, setProgress] = useState<ProfileState['progress']>();
@@ -34,7 +37,7 @@ export function useMyDownloads(profileId: string, live: boolean) {
       const [list, state] = await Promise.all([api.myDownloads(profileId), api.state(profileId).catch(() => null)]);
       wait.n = 0;
       if (state) setProgress(state.progress);
-      setJobs(withNews(list, news, n));
+      setJobs(withNews(list.filter(shown), news, n));
       setFailed(false);
     } catch {
       setFailed(true);
@@ -61,6 +64,7 @@ export function useMyDownloads(profileId: string, live: boolean) {
       onMessage('download_update', d => {
         const job = d.job as MyDownload | undefined;
         if (!job) return;
+        if (!shown(job)) return drop(job.id);
         note(news, job.id, job);
         setJobs(was => {
           const old = was?.get(job.id);

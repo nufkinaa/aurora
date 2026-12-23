@@ -1,6 +1,6 @@
 // Downloads: what you asked for. On its way, and when it is there; what could not be had; and what came,
 // until it is watched (../useMyDownloads.ts). What each line says: downloadsPage.ts.
-import React, {useCallback, useMemo, useRef, useState} from 'react';
+import React, {memo, useCallback, useMemo, useRef, useState} from 'react';
 import {StyleSheet, Text, View} from 'react-native';
 import {useIsFocused} from '@react-navigation/native';
 import {NativeStackScreenProps} from '@react-navigation/native-stack';
@@ -52,22 +52,25 @@ export default function Downloads({navigation}: NativeStackScreenProps<RootStack
 
   // ---- what can be done with one ----
   const play = useCallback((item: HeroItem) => act.play((item as ReadyItem).job), [act]);
-  const press = (j: MyDownload) => {
-    const about: ActionItem[] = j.imdbId ? [{label: 'Details', uiId: 'downloads.open', onPress: () => act.page(j)}] : [];
-    if (j.status in {pending: 1, approved: 1, downloading: 1, done: 1}) {
-      const items = [...about, ...(j.status === 'done' ? [] : [{label: 'Stop getting it', danger: true, onPress: () => act.stop(j)}])];
-      if (items.length) openActions({title: jobName(j), sub: whenWords(j, admin), items});
-      return;
-    }
-    const again = act.again(j);
-    openActions({title: failedWords(j, admin), items: [...(again ? [again] : []), ...about, {label: 'Take it off this page', uiId: 'downloads.remove', onPress: () => act.forget(j)}]});
-  };
+  const press = useCallback(
+    (j: MyDownload) => {
+      const about: ActionItem[] = j.imdbId ? [{label: 'Details', uiId: 'downloads.open', onPress: () => act.page(j)}] : [];
+      if (j.status in {pending: 1, approved: 1, downloading: 1, done: 1}) {
+        const items = [...about, ...(j.status === 'done' ? [] : [{label: 'Stop getting it', danger: true, onPress: () => act.stop(j)}])];
+        if (items.length) openActions({title: jobName(j), sub: whenWords(j, admin), items});
+        return;
+      }
+      const again = act.again(j);
+      openActions({title: failedWords(j, admin), items: [...(again ? [again] : []), ...about, {label: 'Take it off this page', uiId: 'downloads.remove', onPress: () => act.forget(j)}]});
+    },
+    [act, admin],
+  );
 
   // ---- the page ----
   const first = useRef(null);
   useFocusFallback(first);
   const few = !all && moving.length > FEW + 2 ? moving.slice(0, FEW) : moving;
-  const lines = [...few.map(j => ({j, title: jobName(j), sub: whenWords(j, admin), share: shareOf(j)})), ...lost.map(j => ({j, title: failedWords(j, admin), sub: null, share: null}))];
+  const lines = [...few, ...lost];
   const rows = Math.ceil(lines.length / 2);
   // (the page opens on its first line, or without one on the first poster; later nothing takes the focus)
   const claims = useListClaim('downloads', lines.length > 0);
@@ -82,8 +85,8 @@ export default function Downloads({navigation}: NativeStackScreenProps<RootStack
         <View style={styles.moving}>
           <Text style={styles.title}>{few.length ? 'On its way' : 'It did not work out'}</Text>
           <View style={styles.lines}>
-            {lines.map(({j, ...words}, i) => (
-              <TitleLine key={j.id} ref={i === 0 ? first : undefined} {...words} poster={j.poster} picW={PIC_W} width={colW} titleLines={words.sub ? 1 : 2} edgeLeft={i % 2 === 0} focus={claims(i) && !fromPosters} uiId="downloads.row" onPress={() => press(j)} />
+            {lines.map((j, i) => (
+              <JobLine key={j.id} ref={i === 0 ? first : undefined} j={j} lost={i >= few.length} admin={admin} width={colW} edgeLeft={i % 2 === 0} focus={claims(i) && !fromPosters} onPress={press} />
             ))}
           </View>
           {few !== moving ? (
@@ -112,6 +115,13 @@ export default function Downloads({navigation}: NativeStackScreenProps<RootStack
   );
 }
 const markOf = (item: HeroItem) => (item as ReadyItem).mark;
+
+// (one that moves by a percent draws its own line, not the others)
+type JobLineProps = {j: MyDownload; lost: boolean; admin: string; width: number; edgeLeft: boolean; focus: boolean; onPress: (j: MyDownload) => void; ref?: React.Ref<unknown>};
+const JobLine = memo(function JobLine({j, lost, admin, onPress, ...line}: JobLineProps) {
+  const words = lost ? {title: failedWords(j, admin), sub: null, share: null} : {title: jobName(j), sub: whenWords(j, admin), share: shareOf(j)};
+  return <TitleLine {...line} {...words} poster={j.poster} picW={PIC_W} titleLines={lost ? 2 : 1} uiId="downloads.row" onPress={() => onPress(j)} />;
+});
 
 const styles = StyleSheet.create({
   root: {flex: 1},

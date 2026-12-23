@@ -8,7 +8,11 @@ function mockHost(name: string) {
 }
 jest.mock('../../src/components/Btn', () => mockHost('Btn'));
 jest.mock('../../src/components/Grid', () => ({...mockHost('Grid'), GridWaiting: () => null}));
-jest.mock('../../src/components/TitleLine', () => ({...mockHost('TitleLine'), lineH: () => 90}));
+const mockDrawn: string[] = [];
+jest.mock('../../src/components/TitleLine', () => {
+  const Line = mockHost('TitleLine').default;
+  return {__esModule: true, default: (p: Record<string, unknown>) => (mockDrawn.push(p.title as string), Line(p)), lineH: () => 90};
+});
 jest.mock('../../src/components/NavRail', () => mockHost('NavRail'));
 jest.mock('../../src/components/Page', () => mockHost('PageHead'));
 jest.mock('../../src/components/States', () => ({Empty: mockHost('Empty').default, ErrorState: mockHost('ErrorState').default}));
@@ -141,13 +145,13 @@ test('what the server said while the list was on its way is not lost: it landed,
   expect(lines()).toEqual([]);
   expect(all('Grid')[0].groups[0].items.map((i: {title: string}) => i.title)).toEqual(['Heat']);
   // (the connection came back: the list is read again, and the same happens during it)
-  await act(async () => mockSocket.welcome({}));
+  await act(async () => void mockSocket.welcome({}));
   await act(async () => {
     mockSocket.download_update({job: job('Dune', {etaSec: 10})});
     answer([done('Heat')]);
   });
   expect(lines()).toEqual(['Dune']);
-  await act(async () => mockSocket.welcome({}));
+  await act(async () => void mockSocket.welcome({}));
   await act(async () => answer([done('Heat'), done('Dune')]));
   expect(lines()).toEqual([]);
 });
@@ -178,4 +182,18 @@ test('the first line has the focus: as the page opens, and on a page that had no
   await mount([]);
   await act(async () => mockSocket.download_update({job: job('Dune')}));
   expect(all('TitleLine').map(p => p.focus)).toEqual([true]);
+});
+
+test("one that moves on draws its own line; somebody else's, or one Aurora gets by itself, draws nothing", async () => {
+  await mount([job('Heat'), job('Dune'), job('Alien')]);
+  await act(async () => mockSocket.download_update({job: job('Heat', {progress: 0.4})})); // (it had the focus to ask for, once)
+  mockDrawn.length = 0;
+  await act(async () => mockSocket.download_update({job: job('Dune', {progress: 0.4})}));
+  expect(mockDrawn).toEqual(['Dune']);
+  await act(async () => mockSocket.download_update({job: job('Jaws', {mine: false, progress: 0.4})}));
+  await act(async () => mockSocket.download_update({job: job('Tron', {smart: true, progress: 0.4})}));
+  expect(mockDrawn).toEqual(['Dune']);
+  // (stopped here while somebody else wants it too: it goes on as theirs)
+  await act(async () => mockSocket.download_update({job: job('Dune', {mine: false, progress: 0.5})}));
+  expect(lines()).toEqual(['Heat', 'Alien']);
 });
