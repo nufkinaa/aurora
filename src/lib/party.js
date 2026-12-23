@@ -458,6 +458,12 @@ const setBuffering = (client, data, send) => {
       // Hold where the slow member is, a little behind the others: it misses nothing. One further back
       // than a stall explains (it has just joined) comes to them instead; they do not see it all again.
       const position = Number.isFinite(mine) && mine >= there - opts.stallBackS ? Math.min(there, Math.max(0, mine)) : there;
+      // The one who leads, and nobody else is there: nobody waits. It stands here until their film goes on.
+      if (key === p.hostKey && ![...p.members.values()].some((m) => m.key !== key && isHere(m))) {
+        p.state = { playing: false, position, at: now };
+        p.fresh = true;
+        return { ok: true };
+      }
       p.hold = { position, wasPlaying: true };
       p.state = { playing: false, position, at: now };
       clearTimeout(p.giveUp);

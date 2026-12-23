@@ -244,3 +244,19 @@ test("the others went on without him ('They will catch up'): he does, once his f
   await pass(6000);
   assert.ok(Math.abs(video.currentTime - where()) < 1, `${(where() - video.currentTime).toFixed(1)} s behind them, and up to ten were left for twenty minutes`);
 }));
+
+test("alone in a party his film hangs: nothing waits for him but he himself, and nothing of the film is jumped over", (t) => onTheWebsite(t, { link: false }, async ({ player, video, pass, press, said, words, whereIs, party }) => {
+  player.panels.together.build();
+  video.currentTime = 500;
+  video.play();
+  press("player.party.start");
+  await pass(3000);
+  const at = video.currentTime;
+  await hangs(video, pass, 28000);
+  await pass(5000);
+  assert.deepEqual(said, [], "(he was told 'Going on without Elia. They will catch up')");
+  assert.equal(words("party-wait"), "");
+  assert.equal(video.paused, false);
+  assert.ok(Math.abs(video.currentTime - (at + 5)) < 1.5, `${video.currentTime - at}`);
+  assert.ok(Math.abs(whereIs(party.current.code) - video.currentTime) < 1, "and the party is where his film is");
+}));
