@@ -152,7 +152,7 @@ const middleware = (req, res, next) => {
 };
 
 // ---------- before anybody is there ----------
-let composeHome = null; // (profileId) => { hero, rows }: routes/api.js
+let composeHome = null; // (profileId) => { hero, rows }, or a promise of it: routes/api.js
 const homes = new Map(); // profileId -> the stamp its Home was looked through under
 const months = new Map(); // profileId -> the day its calendar was
 const opened = (profileId) => {
@@ -208,7 +208,7 @@ const pass = async () => {
   const words = new Map();
   for (const [id, day] of Object.entries(store.data.homes)) {
     if (today() - day > KEEP_DAYS) { delete store.data.homes[id]; continue; }
-    const home = composeHome && composeHome(id, homes);
+    const home = composeHome && await composeHome(id, homes);
     if (!home) continue;
     for (const i of home.hero) {
       if (i.backdrop) urls.add(i.backdrop);

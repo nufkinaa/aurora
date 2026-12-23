@@ -229,15 +229,16 @@ const eventsFor = (profileId, now = Date.now()) => {
 // that fast: a value built less than HOLD_MS ago is reused all the same, so a home
 // screen opened during a film costs a map lookup, not a re-rank.
 const HOLD_MS = 45 * 1000;
-const held = (key, stamp, build, now = Date.now(), holdMs = HOLD_MS) => {
+const heldSteps = function* (key, stamp, steps, now = Date.now(), holdMs = HOLD_MS) {
   const hit = caches.get(key);
   if (hit && (hit.stamp === stamp || now - hit.at < holdMs)) return hit.value;
-  const value = build();
+  const value = yield* steps();
   caches.delete(key);
   if (caches.size > 300) for (const k of [...caches.keys()].slice(0, 60)) caches.delete(k); // the oldest
   caches.set(key, { stamp, at: now, value });
   return value;
 };
+const held = (key, stamp, build, now, holdMs) => slices.finish(heldSteps(key, stamp, function* () { return build(); }, now, holdMs));
 
 const modelFor = (profileId, now = Date.now()) => {
   const profiles = dep.profiles();
@@ -262,14 +263,16 @@ const likedBy = (profileId, now) => held(`liked|${profileId}|${dayOf(now)}`, dep
   } catch {}
   return liked;
 }, now, LIKED_MS);
-const householdFor = (profileId, now = Date.now()) => {
+const householdSteps = function* (profileId, now = Date.now()) {
   const counts = new Map();
   for (const p of dep.profiles().list()) {
     if (p.id === profileId) continue;
     for (const id of likedBy(p.id, now)) counts.set(id, (counts.get(id) || 0) + 1);
+    yield;
   }
   return counts;
 };
+const householdFor = (...args) => slices.finish(householdSteps(...args));
 
 // What a title scored for one person, without the lists it was worked out from: one
 // number a title, in the order of the index.
@@ -297,7 +300,8 @@ const candidatesFor = (now, allow) => {
 // Returns { rows: [{ id, title, reason, items: [card + why] }], cold, usedKeys:Set,
 // scoreOf(card) }, or null when there is nothing personal to say yet (not built, or
 // a profile with no history, no genre picks and no household to borrow from).
-const homeRows = ({ profileId, used = [], allow = null, allowKey = "", now = Date.now() } = {}) => {
+// homeRowSteps: the same, a little at a time (lib/slices.js).
+const homeRowSteps = function* ({ profileId, used = [], allow = null, allowKey = "", now = Date.now() } = {}) {
   if (!ready()) { prepareSoon(); return null; }
   prepareSoon();
   const profiles = dep.profiles();
@@ -315,14 +319,16 @@ const homeRows = ({ profileId, used = [], allow = null, allowKey = "", now = Dat
     }
   }
   const key = `rows|${ALGO}|${profileId}|${day}|${allow ? `kids${allowKey}` : ""}|${[...usedIds].sort().join(",")}`;
-  const built = held(key, profiles.signalsStamp(profileId), () => {
+  const built = yield* heldSteps(key, profiles.signalsStamp(profileId), function* () {
     const model = modelFor(profileId, now);
+    yield;
     // evidence the index cannot describe yet: learn it in the background
     if (model.unknown && model.unknown.length) learnSoon(profileId);
     const cands = candidatesFor(now, allow);
-    const out = rank.buildRows(model, cands, {
+    yield;
+    const out = yield* rank.rowSteps(model, cands, {
       seed: `${profileId}|${day}`,
-      household: householdFor(profileId, now),
+      household: yield* householdSteps(profileId, now),
       used: usedIds,
       also: allow ? null : alsoloved, // not for children: grown-ups' ratings
       personName: (key2) => personNames.get(key2) || null,
@@ -352,6 +358,7 @@ const homeRows = ({ profileId, used = [], allow = null, allowKey = "", now = Dat
   };
   return { rows, cold: out.cold, usedKeys, scoreOf, mass };
 };
+const homeRows = (opts) => slices.finish(homeRowSteps(opts));
 
 // director / creator names for "From the director of X — Denis Villeneuve"
 const personNames = {
@@ -763,6 +770,6 @@ const status = () => ({
 
 module.exports = {
   mightLove,
-  ALGO, homeRows, personaliseSimilar, localSimilar, tasteSummary, sync, warm, prepare, ready, status, cardOf,
+  ALGO, homeRows, homeRowSteps, personaliseSimilar, localSimilar, tasteSummary, sync, warm, prepare, ready, status, cardOf,
   _internals: { state, modelFor, eventsFor, candidatesFor, householdFor, recommendable, BUDGET, caches, dep, evidenceWants },
 };

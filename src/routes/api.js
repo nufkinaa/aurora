@@ -13,6 +13,7 @@ const identity = require("../media/identity");
 // instead of on every call — lib/lazy.js has the why.
 // (Three of these ran on EVERY request once a kids profile exists.)
 const lazy = require("../lib/lazy");
+const slices = require("../lib/slices");
 const authmodeLib = lazy(require, "../lib/authmode");
 const authzLib = lazy(require, "../lib/authz");
 const sessionsLib = lazy(require, "../lib/sessions");
@@ -1022,7 +1023,9 @@ const homeWho = (req, res, next) => {
 
 router.get("/api/home", homeWho, heavy.middleware(), keptMeanwhile, (req, res) => res.json(composeHome(req.homeProfileId, kidsFor(req), req.query.slim === "1")));
 
-const composeHome = (profileId, kid, slim) => {
+// (homeSteps: a little at a time, lib/slices.js, for one nobody is waiting for)
+const composeHome = (...who) => slices.finish(homeSteps(...who));
+const homeSteps = function* (profileId, kid, slim) {
   // A kids profile's rows are built from what it may see, so they are full
   // rows; the gate in front of this router still has the last word.
   const may = mayFor(kid);
@@ -1064,6 +1067,7 @@ const composeHome = (profileId, kid, slim) => {
     // within one, so a second visit is answered with a 304.
     random: dailyRandom(profileId),
   });
+  yield;
 
   // ---- the rows, in reading order (media/homerows.js decides who gets in) ----
   const mine = [];
@@ -1108,6 +1112,7 @@ const composeHome = (profileId, kid, slim) => {
       }
     });
 
+    yield;
     // The recommender (media/recs). It answers null until its index is in
     // memory, a moment after a start, and for a person it knows nothing about.
     try {
@@ -1122,7 +1127,7 @@ const composeHome = (profileId, kid, slim) => {
         seen.add(id);
         if (streamItems[id] && streamItems[id].imdbId) seen.add(streamItems[id].imdbId);
       }
-      engine = recsLib().homeRows({
+      engine = yield* recsLib().homeRowSteps({
         profileId,
         used: [...heroItems.flatMap((i) => [i.id, i.imdbId]), ...cw.flatMap((i) => [i.id, i.imdbId, i.showId]), ...seen]
           .filter((k) => typeof k === "string" && k),
@@ -1133,6 +1138,7 @@ const composeHome = (profileId, kid, slim) => {
       console.warn("[recs] home rows failed:", e && e.message ? e.message : e);
     }
   }
+  yield;
   const { picked, why, other, themes } = homerows.placesFor(engine ? engine.rows : [], dayNumber());
 
   // New movies. Cinemeta's date is the one in CINEMAS, when nobody can watch it
@@ -1193,7 +1199,7 @@ artaheadLib().init({
     const stamp = `${homeStamp(profileId)}.${homeSoft()}`;
     if (last.get(profileId) === stamp) return null;
     last.set(profileId, stamp);
-    return composeHome(profileId, null, true);
+    return slices.slowly(homeSteps(profileId, null, true));
   },
 });
 

@@ -269,6 +269,20 @@ test("what is kept for a person is small, and one person's heartbeat does not re
   } finally { profiles.stateOf = stateOf; profiles.signalsStamp = stampOf; }
 });
 
+test("made ahead of time a little at a time, the rows are the same", () => {
+  const { caches } = recs._internals;
+  const now = Date.now();
+  caches.clear();
+  const { rows } = recs.homeRows({ profileId: "p-heist", now });
+  caches.clear();
+  const steps = recs.homeRowSteps({ profileId: "p-heist", now });
+  let pieces = 0;
+  let r;
+  while (!(r = steps.next()).done) pieces++;
+  assert.deepEqual(r.value.rows, rows);
+  assert.ok(pieces > 50, "a request gets its turn in between");
+});
+
 test("who might love a title: the people whose taste it is, never the others, never somebody unknown", async () => {
   const people = ["p-heist", "p-ghost", "p-new"];
   const best = (kind) => recs._internals.candidatesFor(Date.now(), null).filter((e) => TITLES[kind].includes(e.id) && !profiles.stateOf("p-heist").titles[e.id] && !profiles.stateOf("p-ghost").titles[e.id]).sort((a, b) => b.rec.va - a.rec.va)[0].id;

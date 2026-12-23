@@ -1,5 +1,4 @@
-// media/artahead.js: pictures fetched before anybody asks for them have an allowance of their own,
-// and everybody's Home is not made in one go.
+// media/artahead.js: pictures fetched before anybody asks for them have an allowance of their own.
 "use strict";
 const { test, after } = require("node:test");
 const assert = require("node:assert/strict");
