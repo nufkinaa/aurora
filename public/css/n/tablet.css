@@ -69,7 +69,7 @@
 
 /* The player: a time line that is easy to hold, and its picture above the hand, not under it */
 @media (--tablet) {
-  .player { --deck: 138px; } .scrubber { height: 50px; } .track-line { height: 6px; } .track-dot::before { width: 22px; height: 22px; left: -11px; top: -11px; }
+  .player { --deck: 138px; } .scrubber { height: 50px; } .track-line { height: 6px; } .track-dot::before { width: 22px; height: 22px; right: -11px; top: -11px; }
   .scrub-tip { bottom: 62px; font-size: 1.15rem; } .track-time { font-size: 1.05rem; }
   .player.panel-open .player-card:not(.big) { visibility: hidden; }
   /* (Safari lays its own way out of full screen over the corner: Back stands below it) */
