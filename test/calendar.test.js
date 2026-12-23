@@ -418,6 +418,64 @@ test("refresh(): every title on every profile's calendar, each once, two at a ti
   assert.match(summary, /^3 shows \(2 asked again\), 2 movies$/);
 });
 
+// one person with these lists; discover, availability and the rest as told
+const modsOf = ({ list = [], discover = {}, availability = {}, ...rest } = {}) => ({
+  profiles: { list: () => [{ id: "p1" }], getWatchlist: () => list, streamEpisodeProgress: () => ({}), streamTitleProgress: () => ({}), stateOf: () => ({}) },
+  collections: { learn: async () => 0, latestOf: () => [] },
+  scanner: { findById: () => null },
+  identity: { ensureStamped() {}, imdbIdFor: () => null, _internals: { libraryMaps: () => null }, findLibraryPlayable: () => null, findLibraryFor: () => null },
+  discover: { metaCached: () => null, metaAge: () => null, metaRecentlyFailed: () => false, meta: async () => null, ...discover },
+  availability: { cached: () => null, isAmbiguous: () => false, warm: async () => {}, ...availability },
+  downloads: { list: () => [] },
+  ...rest,
+});
+
+test("refresh(): more shows than one round asks: those that waited longest go first", async () => {
+  const mods = modsOf();
+  mods.profiles.list = () => [0, 1, 2].map((id) => ({ id }));
+  mods.profiles.getWatchlist = (id) => Array.from({ length: 140 }, (_, i) => ({ imdbId: `tt${2000000 + id * 140 + i}`, type: "show" }));
+  const asked = new Set();
+  const ageOf = (id) => (Number(id.slice(2)) - 2000000 + 30) * 3600 * 1000;
+  const meta = show("tt0000001", "Running", [ep(1, 1, dateIn(-1))]);
+  mods.discover = { metaCached: () => meta, metaAge: (_t, id) => ageOf(id), _internals: { fetchMetaOnce: async (_t, id) => { asked.add(id); } } };
+  await calendar.refresh(mods, NOW);
+  assert.equal(asked.size, 400);
+  assert.ok(asked.has("tt2000419") && !asked.has("tt2000019"));
+});
+
+test("a visit answers from what is on file: a show whose answer is old is asked again by the daily round, not by everybody who looks", async () => {
+  const discover = require("../src/media/discover");
+  const { metaCache, META_TTL, setFetchJson } = discover._internals;
+  const ids = Array.from({ length: 12 }, (_, i) => `tt88001${10 + i}`);
+  let asked = 0;
+  let inFlight = 0;
+  let most = 0;
+  setFetchJson(async () => {
+    asked++;
+    most = Math.max(most, ++inFlight);
+    await new Promise((r) => setTimeout(r, 3));
+    inFlight--;
+    return { meta: { name: "Old Show", releaseInfo: "2020-", videos: [{ season: 1, episode: 1, name: "One", released: "2026-11-11T00:00:00.000Z" }] } };
+  });
+  try {
+    for (const id of ids) await discover.meta("series", id);
+    for (const id of ids) metaCache.set(`series|${id}`, { ...metaCache.get(`series|${id}`), at: Date.now() - 2 * META_TTL });
+    asked = 0;
+    most = 0;
+    const mods = modsOf({ list: ids.map((imdbId) => ({ imdbId, type: "show" })), discover: { ...discover } });
+    const cal = calendar.forProfile("p1", { now: NOW }, mods);
+    assert.equal(cal.counts.upcoming, 12, "every one of them is on the calendar");
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(asked, 0);
+    await calendar.refresh(mods);
+    assert.equal(asked, 12);
+    assert.ok(most <= 2, `${most} at once`);
+  } finally {
+    setFetchJson(null);
+    for (const id of ids) metaCache.delete(`series|${id}`);
+  }
+});
+
 test("at the window's edges, in the zones furthest from UTC: every hour is on its day or left out", () => {
   for (const tz of ["Pacific/Kiritimati", "Pacific/Pago_Pago", JLM]) {
     const today = dayIn(NOW, tz);

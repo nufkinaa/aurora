@@ -655,15 +655,19 @@ const unwantedOf = (profileId, mods) => {
   return new Set([...(st.dislikedTitles || []).map((t) => t.imdbId), ...Object.entries(st.ratings || {}).filter(([, n]) => n <= 2).map(([key]) => imdbOf(key, mods))].filter(Boolean));
 };
 
+// What is on file about a title. Asking again is the daily round's: a visit looks at
+// every show somebody ever watched, and the catalogue takes six questions at a time.
+const known = (kind, id, { discover }, now) => discover.metaCached(kind, id, now, { refresh: false });
+
 const titlesOf = (profileId, mods = live(), now = Date.now(), films = filmsOf(profileId, mods)) => {
-  const { profiles, scanner, identity, discover, collections } = mods;
+  const { profiles, scanner, identity, collections } = mods;
   try { identity.ensureStamped(); } catch {}
   return collect({
     watchlist: profiles.getWatchlist(profileId),
     episodeRows: profiles.streamEpisodeProgress(profileId),
     films,
     unwanted: unwantedOf(profileId, mods),
-    metaOf: (id) => discover.metaCached("series", id, now),
+    metaOf: (id) => known("series", id, mods, now),
     latestOf: (id) => collections.latestOf(id, now),
     now,
     findById: (id) => scanner.findById(id),
@@ -692,8 +696,8 @@ const forProfile = (profileId, { locale = null, tz = null, grid = true, now = Da
   const result = build(
     titles,
     {
-      metaOf: (id) => discover.metaCached("series", id),
-      filmOf: (id) => discover.metaCached("movie", id),
+      metaOf: (id) => known("series", id, mods, now),
+      filmOf: (id) => known("movie", id, mods, now),
       availOf: (id) => availability.cached(id),
       // a film whose dates are still to come in: one from this year or last (older ones
       // are out by now)
@@ -770,12 +774,13 @@ const refresh = async (mods = live(), now = Date.now()) => {
     for (const t of titlesOf(p.id, mods, now)) (t.type === "show" ? shows : films).set(t.imdbId, t);
     await breathe();
   }
-  const todo = [];
+  const due = [];
   for (const id of shows.keys()) {
-    const meta = discover.metaCached("series", id, now);
-    if (dueForRefresh(meta, discover.metaAge("series", id, now), now)) todo.push(id);
-    if (todo.length >= MAX_REFRESH) break;
+    const age = discover.metaAge("series", id, now);
+    if (dueForRefresh(known("series", id, mods, now), age, now)) due.push({ id, age: age ?? Infinity });
   }
+  // (the oldest answers first: nobody else asks for these again)
+  const todo = due.sort((a, b) => b.age - a.age || 0).slice(0, MAX_REFRESH).map((d) => d.id);
   let asked = 0;
   let failed = 0;
   const fetchOnce = discover._internals && discover._internals.fetchMetaOnce;
