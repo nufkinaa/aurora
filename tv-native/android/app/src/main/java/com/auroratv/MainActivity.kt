@@ -103,14 +103,10 @@ class MainActivity : ReactActivity() {
     if (isDpad(code)) {
       val press = event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0
       if (press && code == lastDpadCode && event.eventTime - lastDpadAt < DOUBLE_PRESS_MS) {
-        gateKey(event) // (the gate hears of it all the same: held on, its repeats are the gate's to pace)
         swallowingUp = true
         return true
       }
-      if (gateKey(event)) {
-        swallowingUp = false // (held on after all: the player hears a hold begin, and must hear it end)
-        return true
-      }
+      if (gateKey(event)) return true
       if (press) {
         lastDpadCode = code
         lastDpadAt = event.eventTime
