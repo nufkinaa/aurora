@@ -138,6 +138,38 @@ test("a machine that is shared: the CPU other programs are using is not counted 
   });
 });
 
+test("Aurora's own intro detection is not taken for other programs: a new season being read leaves the viewers' room as it was", async (t) => {
+  const cpuwork = require("../src/media/cpuwork");
+  const config = require("../src/config");
+  const measure = config.MEASURE;
+  config.MEASURE = false;
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  try {
+    await machine({ logical: 12, speed: 0.86, started: false }, async (m) => {
+      budget.start();
+      B.state.cal = { speed: 0.86, key: {} };
+      const free = budget.slots();
+      const fiveMinutes = (share) => {
+        for (let i = 0; i < 20; i++) {
+          for (const c of m.cpu) { c.times.user += share * 1000; c.times.idle += (1 - share) * 1000; }
+          t.mock.timers.tick(15 * 1000);
+        }
+      };
+      // six episodes side by side: the gate knows of the places, not of the helpers' processes (introdetect.js)
+      const places = [];
+      for (let i = 0; i < 6; i++) places.push(await cpuwork.background.gate("intro", { label: `episode ${i}` }));
+      fiveMinutes(0.55);
+      assert.equal(B.otherShare(), 0);
+      assert.equal(budget.slots(), free);
+      // nothing of ours runs, and the machine is as busy: that is somebody else
+      for (const p of places) p.release();
+      fiveMinutes(0.55);
+      assert.equal(B.otherShare(), 0.55);
+      assert.ok(budget.slots() < free);
+    });
+  } finally { config.MEASURE = measure; cpuwork._internals._reset(); }
+});
+
 test("asking whether another encode fits does not list the CPUs each time (0.5-1 ms on Windows, about ten times for one Play)", async () => {
   await machine({ logical: 12 }, async () => {
     B.deps.logical = LOGICAL;
