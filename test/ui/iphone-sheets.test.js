@@ -82,6 +82,27 @@ for (const lands of [0, 90]) {
   });
 }
 
+// "Marked as watched, Undo" stays for some seconds. It lay over the lines of the next sheet, and
+// took the press that was meant for Details, still when it had faded out.
+ui.test("news on the screen lies over no line of a menu, and takes no press once it fades", on, async (h) => {
+  const { page, lib, goto } = h;
+  const { press, hold } = await begin(h);
+  await goto("#/movies");
+  await page.evaluate(async () => { (await import("/js/ui.js")).toast("Marked as watched", null, { label: "Undo", onClick: () => {} }).id = "news"; });
+  await hold(card(page, lib.film1.title));
+  await lines(page).first().waitFor();
+  await page.waitForTimeout(320);
+  const covered = () => page.evaluate(() => {
+    if (!document.getElementById("news")) return "the news has gone";
+    return [...document.querySelectorAll(".menu-line")].filter((l) => { const r = l.getBoundingClientRect(); return [0.1, 0.5, 0.9].some((x) => !l.contains(document.elementFromPoint(r.left + r.width * x, r.top + r.height / 2))); }).map((l) => l.textContent).join(", ");
+  });
+  assert.equal(await covered(), "");
+  await press(line(page, "Details"));
+  await stays(page, /^#\/movie\//, "Details, with news on the screen");
+  await page.evaluate(async () => { const n = (await import("/js/ui.js")).toast("Something else"); n.id = "fading"; n.classList.add("hide"); });
+  assert.ok(await page.evaluate(() => { const n = document.getElementById("fading"); const r = n.getBoundingClientRect(); return !n.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); }), "what fades takes no press");
+});
+
 ui.test("Continue Watching: held, and by its dots", on, async (h) => {
   const { page, lib, goto, api } = h;
   const { me, press, hold } = await begin(h);
@@ -217,8 +238,8 @@ ui.test("a press that moves six pixels is not taken for a pull; a real pull stil
   await stays(page, "#/movies", "pulled away");
 });
 
-// The keyboard lies over a sheet at the foot of the page, and a script's focus() does not
-// bring the field out from under it (WebKit bug 236584 made that so).
+// The keyboard lies over a sheet at the foot of the page. The site puts the cursor in a field
+// with preventScroll, and an iPhone keeps to that (WebKit bug 236584): it stays underneath.
 ui.test("while the keyboard is up a sheet with a field stands on it, and comes down again", on, async (h) => {
   const { page, goto } = h;
   await begin(h);
@@ -243,6 +264,23 @@ ui.test("while the keyboard is up a sheet with a field stands on it, and comes d
   assert.ok(await page.evaluate(() => document.querySelector(".modal").getBoundingClientRect().top > 0), "no taller than the screen");
   await keys(80); // (a bar of the browser's own)
   assert.equal(await foot(), PHONE.height);
+  // a field far down in a long sheet comes back into view when the sheet gets shorter
+  await page.evaluate(() => { const i = document.activeElement; i.before(Object.assign(document.createElement("div"), { style: "height: 520px" })); i.scrollIntoView({ block: "nearest" }); });
+  await keys(336);
+  const field = await page.evaluate(() => { const f = document.activeElement.getBoundingClientRect(); const b = document.querySelector(".modal-body").getBoundingClientRect(); return { above: Math.round(f.top - b.top), below: Math.round(b.bottom - f.bottom) }; });
+  assert.ok(field.above >= 0 && field.below >= 0, `the field is seen: ${JSON.stringify(field)}`);
+  // the smallest phone: Children mode has two buttons and a field, and the field has its room
+  await keys(0);
+  await page.evaluate(() => history.back());
+  await page.waitForSelector(".modal", { state: "detached" });
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.evaluate(async () => { (await import("/js/childmode.js")).openChildMode(); });
+  await page.locator(".modal input").waitFor();
+  await page.waitForTimeout(500);
+  await page.locator(".modal input").focus();
+  await keys(253);
+  const small = await page.evaluate(() => { const f = document.activeElement.getBoundingClientRect(); const b = document.querySelector(".modal-body").getBoundingClientRect(); return { above: Math.round(f.top - b.top), below: Math.round(b.bottom - f.bottom) }; });
+  assert.ok(small.above >= 0 && small.below >= 0, `the passcode is seen: ${JSON.stringify(small)}`);
 });
 
 // Safari paints a live blur in parts and loses some of them under a sheet that slides in
