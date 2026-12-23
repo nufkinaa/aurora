@@ -102,7 +102,7 @@ class Xhr {
 }
 (globalThis as unknown as {XMLHttpRequest: unknown}).XMLHttpRequest = Xhr;
 
-const flush = () => act(async () => void (await new Promise(r => setTimeout(r, 30))));
+const flush = () => act(async () => void (await new Promise<void>(r => setTimeout(r, 30))));
 const rest = () =>
   act(async () => {
     const now = [...mockStill];
@@ -245,7 +245,7 @@ describe('the remote', () => {
     act(() => has('choose.back')[0].props.takeFocus());
     await press('choose.back');
     expect(has('choose.back')).toHaveLength(0);
-    await act(async () => void (await new Promise(r => setTimeout(r, 160))));
+    await act(async () => void (await new Promise<void>(r => setTimeout(r, 160))));
     expect(mockAsked).toEqual(['choose.play']);
   });
 

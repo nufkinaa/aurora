@@ -67,7 +67,7 @@ jest.mock('../../src/api', () => {
 import Taste from '../../src/screens/Taste';
 import {useTwelve} from '../../src/useTwelve';
 
-const flush = (ms = 0) => act(async () => void (await new Promise(r => setTimeout(r, ms))));
+const flush = (ms = 0) => act(async () => void (await new Promise<void>(r => setTimeout(r, ms))));
 let tree: TestRenderer.ReactTestRenderer;
 let t!: ReturnType<typeof useTwelve>;
 const Probe = () => ((t = useTwelve('p1')), null);
