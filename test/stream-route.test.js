@@ -168,3 +168,27 @@ test("an MP4 that could not be opened once: that request fails, and the next has
   assert.equal(r.status, 206);
   assert.equal(r.text.slice(24, 28), "moov", "the index is in front");
 });
+
+test("AirPlay: a subtitle that lands while an Apple TV plays does not change what its menu opens", async () => {
+  const file = film(H.movies, "Spoken Film (2008)", 5000);
+  const srt = (lang, words) => fs.writeFileSync(file.replace(/\.mkv$/, `.${lang}.srt`), `1\n00:00:01,000 --> 00:00:02,000\n${words}\n`);
+  srt("es", "Hola");
+  srt("fr", "Bonjour");
+  scanner.scan();
+  const id = idOf(file);
+  const menu = async () => [...(await get(`/stream/airplay/${id}/master.m3u8?v=copy`)).text.matchAll(/NAME="([^"]*)".*URI="([^"]*)"/g)].map((m) => ({ name: m[1], uri: m[2] }));
+  const words = async (uri) => {
+    const list = await get(`/stream/airplay/${id}/${uri}`);
+    const vtt = list.text.split("\n").find((l) => /^\d+\.vtt/.test(l));
+    return (await get(`/stream/airplay/${id}/sub/${vtt}`)).text;
+  };
+  const before = await menu();
+  assert.equal(before.length, 2);
+  srt("en", "Hello");
+  srt("de", "Guten Tag");
+  scanner.scan();
+  assert.equal((await menu()).length, 4);
+  for (const { name, uri } of before) assert.match(await words(uri), /Spanish|es/i.test(name) ? /Hola/ : /Bonjour/, `${name} (${uri})`);
+  // (a master from before this version named them by their place alone)
+  assert.match(await words("sub/0.m3u8"), /-->/);
+});

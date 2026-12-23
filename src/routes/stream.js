@@ -938,6 +938,9 @@ const airQuery = (q) => {
   if (soundLib.wantFromQuery(q.snd)) parts.push("snd=mc"); // (an Apple TV plays the film's own 5.1: sound.js)
   return parts.length ? `?${parts.join("&")}` : "";
 };
+// Which subtitle an address means: a file's own id, or the track's number in the film. (Its place in the
+// title's list changes when another one lands.)
+const airSubKey = (s) => (/^\/stream\/(?:subtitle|embedded\/[^/]+)\/([^/?]+)$/.exec(s.url || "") || [])[1] || "";
 const airLabel = (s) => String(s || "Subtitles").replace(/["\r\n]/g, "'").slice(0, 60);
 // What the one variant IS — its picture size, frame rate and codecs — as the
 // ladder's own master says it of the same stream (media/ladder.js describe):
@@ -980,7 +983,7 @@ router.get("/stream/airplay/:id/master.m3u8", async (req, res) => {
     // LANGUAGE from the track's language (media/subnames.js: ISO 639-1, or
     // the 3-letter code) so the receiver's own menu and auto-pick know it
     const lang = /^[a-z]{2,3}$/i.test(String(s.lang || "")) ? `,LANGUAGE="${String(s.lang).toLowerCase()}"` : "";
-    lines.push(`#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="subs",NAME="${airLabel(s.label)}"${lang},DEFAULT=${i === def ? "YES" : "NO"},AUTOSELECT=YES,FORCED=NO,URI="sub/${i}.m3u8"`);
+    lines.push(`#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="subs",NAME="${airLabel(s.label)}"${lang},DEFAULT=${i === def ? "YES" : "NO"},AUTOSELECT=YES,FORCED=NO,URI="sub/${i}.m3u8?s=${encodeURIComponent(airSubKey(s))}"`);
   });
   const attrs = [`BANDWIDTH=${bandwidth}`];
   if (rung && rung.w > 0 && rung.h > 0) attrs.push(`RESOLUTION=${rung.w}x${rung.h}`);
@@ -1003,7 +1006,8 @@ router.get("/stream/airplay/:id/sub/:file", async (req, res) => {
   const found = m ? airItem(req.params.id) : null;
   if (!found) return res.status(404).send("Not found");
   const { entry, item } = found;
-  const sub = (item.subtitles || [])[Number(m[1])];
+  const key = String(req.query.s || "");
+  const sub = key ? (item.subtitles || []).find((s) => airSubKey(s) === key) : (item.subtitles || [])[Number(m[1])];
   if (!sub) return res.status(404).send("Not found");
   if (m[2] === "m3u8") {
     const dur = item.duration > 0 ? item.duration : 4 * 3600;
@@ -1011,7 +1015,7 @@ router.get("/stream/airplay/:id/sub/:file", async (req, res) => {
     res.setHeader("Cache-Control", "no-cache");
     return res.send([
       "#EXTM3U", "#EXT-X-VERSION:3", `#EXT-X-TARGETDURATION:${Math.ceil(dur)}`, "#EXT-X-MEDIA-SEQUENCE:0",
-      "#EXT-X-PLAYLIST-TYPE:VOD", `#EXTINF:${dur.toFixed(3)},`, `${m[1]}.vtt`, "#EXT-X-ENDLIST", "",
+      "#EXT-X-PLAYLIST-TYPE:VOD", `#EXTINF:${dur.toFixed(3)},`, `${m[1]}.vtt${key ? `?s=${encodeURIComponent(key)}` : ""}`, "#EXT-X-ENDLIST", "",
     ].join("\n"));
   }
   // the subtitle's own text: a sidecar file, or a track inside the film
