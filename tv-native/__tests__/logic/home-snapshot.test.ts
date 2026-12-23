@@ -19,7 +19,7 @@ import {
 } from '../../src/homeSnapshot';
 import {clearProfileCaches} from '../../src/profileScope';
 import {saveKidsLock, clearKidsLock} from '../../src/storage';
-import {api, audienceOf, keptHomeText, setActiveProfile, setBaseUrl} from '../../src/api';
+import {api, audienceOf, keptHome, setActiveProfile, setBaseUrl} from '../../src/api';
 import {blurOf} from '../../src/blur';
 import {queue, resetXhr} from './fake-xhr';
 // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -190,7 +190,7 @@ describe('what the server says about the audience (api.ts)', () => {
     queue({status: 200, body: answer('Kids'), headers: {'X-Aurora-Kids': '12'}});
     const h = await api.home('k2');
     expect(audienceOf('k2')).toBe('kids:12');
-    expect(keptHomeText('k2', h)).toBe(answer('Kids'));
-    expect(keptHomeText('other', h)).toBeNull();
+    expect(keptHome('k2', h)).toEqual({text: answer('Kids'), etag: null});
+    expect(keptHome('other', h)).toBeNull();
   });
 });

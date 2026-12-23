@@ -2,7 +2,7 @@
 // without moving what the viewer looks at (homeMerge.ts), read again when something changed.
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {AppState} from 'react-native';
-import {api, audienceOf, getBaseUrl, historyGeneration, Home, HeroItem, keptHomeText} from './api';
+import {api, audienceOf, getBaseUrl, historyGeneration, Home, HeroItem, keptHome} from './api';
 import {noteShown, onHouseholdChanged} from './householdLive';
 import {locksFor, Look, mergeHome, Mode, visibleMoves} from './homeMerge';
 import {syncHomeScreen} from './homeScreen';
@@ -24,7 +24,7 @@ const FRESH_MS = 15000;
 type Snap = {home: Home; audience: string; at: number};
 function snapshotFor(profileId: string, got: Primed | undefined): Snap | null {
   const rec = paintable(profileId, got);
-  const home = rec && snapshotHome<Home>(rec);
+  const home = rec && snapshotHome(rec);
   return home ? {home, audience: rec.audience, at: rec.at} : null;
 }
 
@@ -128,11 +128,11 @@ export function useHome(profileId: string, live: boolean, look: React.RefObject<
       } else apply('quiet');
       shownAud.current = aud;
       if (firstAnswer) markLaunch('fresh', `merged=${prev ? 'yes' : 'no'} pending=${pending.current ? 'yes' : 'no'}`);
-      const text = keptHomeText(profileId, h);
+      const kept = keptHome(profileId, h);
       const server = getBaseUrl();
-      if (text && server && text !== savedText.current) {
-        savedText.current = text;
-        const rec = {v: 1 as const, at: Date.now(), server, profileId, audience: aud || 'all', chars: text.length, text};
+      if (kept && server && kept.text !== savedText.current) {
+        savedText.current = kept.text;
+        const rec = {v: 1 as const, at: Date.now(), server, profileId, audience: aud || 'all', chars: kept.text.length, ...kept};
         setTimeout(() => saveSnapshot(rec), 4000); // (never in the launch's busiest moment)
       }
     },

@@ -1,0 +1,169 @@
+// Home's answer, from the box's copy to the screen (src/useHome.ts with the real homeSnapshot.ts, homeMerge.ts
+// and api.ts): a small server stands in for Aurora, and each test is a new process.
+type Item = {id: string; title: string; type?: string; [k: string]: unknown};
+type Answer = {hero: Item[]; rows: {id: string; title: string; live?: boolean; items: Item[]}[]};
+const film = (id: string, extra = {}): Item => ({id, title: `Film ${id}`, type: 'movie', ...extra});
+const homeOf = (watching: string[], picks = ['p1', 'p2'], others = ['a', 'b', 'c']): Answer => ({
+  hero: picks.map(id => film(id)),
+  rows: [
+    {id: 'continue', title: 'Continue Watching', live: true, items: watching.map(id => film(id, {progress: {position: 60, duration: 6000}}))},
+    {id: 'fresh', title: 'New', items: others.map(id => film(id))},
+  ].filter(r => r.items.length),
+});
+
+const mockApp = {state: 'active', fns: new Set<(s: string) => void>()};
+jest.mock('react-native', () => ({
+  ...jest.requireActual('./rn-stub.js'),
+  AppState: {
+    get currentState() {
+      return mockApp.state;
+    },
+    addEventListener: (_: string, fn: (s: string) => void) => (mockApp.fns.add(fn), {remove: () => mockApp.fns.delete(fn)}),
+  },
+}));
+const mockHeard = new Map<string, Set<(d: object) => void>>();
+jest.mock('../../src/realtime', () => ({
+  onMessage: (type: string, fn: (d: object) => void) => {
+    if (!mockHeard.has(type)) mockHeard.set(type, new Set());
+    mockHeard.get(type)!.add(fn);
+    return () => mockHeard.get(type)!.delete(fn);
+  },
+  setHomeOnScreen: () => {},
+}));
+const mockLauncher = jest.fn();
+jest.mock('../../src/homeScreen', () => ({syncHomeScreen: (...a: unknown[]) => mockLauncher(...a)}));
+jest.mock('../../src/toast', () => ({showToast: () => {}}));
+let mockMerges = 0;
+jest.mock('../../src/homeMerge', () => {
+  const real = jest.requireActual('../../src/homeMerge');
+  return {...real, mergeHome: (...a: unknown[]) => (mockMerges++, real.mergeHome(...a))};
+});
+
+// ---- the server ------------------------------------------------------------------------------------------------
+const server = {
+  home: homeOf(['x', 'y']),
+  down: false,
+  gate: null as Promise<void> | null, // Home's answers wait for it (what they say is what was so when they were asked)
+  asked: [] as {what: string; tag?: string; status: number; bytes: number}[],
+};
+class Xhr {
+  readyState = 0;
+  status = 0;
+  statusText = '';
+  response = '';
+  onload?: () => void;
+  onerror?: () => void;
+  private what = '';
+  private tag?: string;
+  private etag = '';
+  open(method: string, url: string) {
+    this.what = `${method} ${url.replace(/^https?:\/\/[^/]+/, '').split('?')[0]}`;
+  }
+  setRequestHeader(k: string, v: string) {
+    if (k === 'If-None-Match') this.tag = v;
+  }
+  getAllResponseHeaders() {
+    return `Content-Type: application/json\r\n${this.etag ? `ETag: ${this.etag}\r\n` : ''}`;
+  }
+  abort() {}
+  async send() {
+    const isHome = this.what === 'GET /api/home';
+    const body = JSON.stringify(isHome ? server.home : {ok: true});
+    const {down, gate} = server;
+    await new Promise<void>(r => setTimeout(() => r(), 0));
+    if (isHome && gate) await gate;
+    if (down) {
+      server.asked.push({what: this.what, status: 0, bytes: 0});
+      return this.onerror?.();
+    }
+    this.etag = isHome ? `"${require('crypto').createHash('sha1').update(body).digest('hex')}"` : '';
+    this.status = this.etag && this.tag === this.etag ? 304 : 200;
+    this.response = this.status === 304 ? '' : body;
+    this.readyState = 4;
+    server.asked.push({what: this.what, tag: this.tag, status: this.status, bytes: this.response.length});
+    this.onload?.();
+  }
+}
+(globalThis as unknown as {XMLHttpRequest: unknown}).XMLHttpRequest = Xhr;
+const homes = () => server.asked.filter(a => a.what === 'GET /api/home');
+
+// ---- a process, and the app opened in it ----------------------------------------------------------------------------
+const ME = 'me';
+let box = new Map<string, string>();
+type Look = {rows?: {id: string; from: number; to: number}[]; heroVisible?: boolean; focus?: {rowId: string; key: string; index: number} | null};
+function start() {
+  jest.resetModules();
+  mockHeard.clear();
+  mockApp.fns.clear();
+  mockApp.state = 'active';
+  const store: Map<string, string> = require('@react-native-async-storage/async-storage').__store;
+  store.clear();
+  for (const [k, v] of box) store.set(k, v);
+  box = store;
+  const React = require('react');
+  const {act, create} = require('react-test-renderer');
+  const api = require('../../src/api');
+  const snapshot = require('../../src/homeSnapshot');
+  const {useHome} = require('../../src/useHome');
+  api.setBaseUrl('http://tv.test');
+  api.setActiveProfile(ME);
+  const later = (ms: number) => act(async () => void (await jest.advanceTimersByTimeAsync(ms)));
+  /** The app is opened: `seen` holds what each of its frames drew. */
+  const open = async (look: () => Look = () => ({})) => {
+    snapshot.primeSnapshot(ME);
+    await later(1);
+    const seen: (Answer | null)[] = [];
+    const now: {home: ReturnType<typeof useHome>} = {home: null};
+    const lookRef = {current: look};
+    const Page = ({live}: {live: boolean}) => {
+      now.home = useHome(ME, live, lookRef);
+      seen.push(now.home.data);
+      return null;
+    };
+    let tree: {update: (el: unknown) => void; unmount: () => void};
+    await act(async () => void (tree = create(React.createElement(Page, {live: true}))));
+    return {
+      seen,
+      now: () => now.home,
+      row: (id: string) => (now.home.data?.rows.find((r: {id: string}) => r.id === id)?.items || []).map((i: Item) => i.id),
+      live: (live: boolean) => act(async () => tree.update(React.createElement(Page, {live}))),
+      close: () => act(async () => tree.unmount()),
+    };
+  };
+  const app = (s: string) =>
+    act(async () => {
+      mockApp.state = s;
+      for (const fn of [...mockApp.fns]) fn(s);
+    });
+  const hear = (type: string) => act(async () => [...(mockHeard.get(type) || [])].forEach(fn => fn({type})));
+  return {api, snapshot, open, later, app, hear, act};
+}
+
+jest.setTimeout(60000); // (each process reads the app's files anew)
+beforeEach(() => {
+  jest.useFakeTimers({now: new Date('2026-12-23T20:00:00Z')});
+  jest.spyOn(console, 'log').mockImplementation(() => {});
+  box = new Map();
+  Object.assign(server, {home: homeOf(['x', 'y']), down: false, gate: null, asked: []});
+  mockLauncher.mockClear();
+  mockMerges = 0;
+});
+afterEach(() => {
+  jest.useRealTimers();
+  jest.restoreAllMocks();
+});
+const idsOf = (h: Answer | null, id: string) => (h?.rows.find(r => r.id === id)?.items || []).map(i => i.id);
+
+test('the next start is drawn from the copy, and the server only says that it still holds', async () => {
+  const one = start();
+  const a = await one.open();
+  await one.later(5000);
+  await a.close();
+  server.asked = [];
+  const two = start(); // (another process)
+  const b = await two.open();
+  expect(idsOf(b.seen[0], 'continue')).toEqual(['x', 'y']);
+  await two.later(100);
+  expect(homes()).toEqual([expect.objectContaining({status: 304, bytes: 0})]);
+  expect(new Set(b.seen).size).toBe(1); // the same shelves: nothing is merged or drawn again
+});

@@ -1187,7 +1187,7 @@ async function send(path: string, options: RequestInit = {}, allow304 = false, q
   trailRequest(options.method, path, res.status, Date.now() - t0); // [report trail]
   // the server answers again: the play marks held while it did not go now
   if (res.ok && heldMarks.length) setTimeout(flushHeldMarks, 0);
-  if (res.ok) noteAudience(path, res);
+  if (res.ok || res.status === 304) noteAudience(path, res);
   if (!res.ok && !(allow304 && res.status === 304)) {
     httpFailed(options.method, path, res.status); // [analytics] "GET /api/item/:id → 404", counted
     // The server writes its error bodies for viewers ("too many attempts —
@@ -1272,10 +1272,22 @@ async function readJson<T>(res: Response): Promise<T> {
 // as the profile that read it.
 type Kept<T> = {path: string; who: string | null; etag: string | null; text: string; value: T};
 let homeKept: Kept<Home> | null = null;
-/** The text of the last Home answer read as `profileId` (homeSnapshot.ts keeps
- *  it for the next launch), when `value` is that answer. */
-export const keptHomeText = (profileId: string, value: Home): string | null =>
-  homeKept && homeKept.who === profileId && homeKept.value === value ? homeKept.text : null;
+const homePath = (profileId: string) => `/api/home?slim=1&profile=${encodeURIComponent(profileId)}`;
+/** The text and the tag of the last Home answer read as `profileId` (homeSnapshot.ts keeps
+ *  them for the next launch), when `value` is that answer. */
+export const keptHome = (profileId: string, value: Home): {text: string; etag: string | null} | null =>
+  homeKept && homeKept.who === profileId && homeKept.value === value ? {text: homeKept.text, etag: homeKept.etag} : null;
+/** What homeSnapshot.ts kept of it, as an answer again: parsed only when this run has not got it, and from
+ *  then on the server is only asked whether it still holds. Null: it is not a Home. Throws on broken text. */
+export const homeAgain = (profileId: string, text: string, etag: string | null): Home | null => {
+  if (homeKept && homeKept.who === profileId && homeKept.text === text) return homeKept.value;
+  const body = JSON.parse(text) as Home;
+  if (!body || !Array.isArray(body.rows) || !Array.isArray(body.hero)) return null;
+  const value = takeBlur(body);
+  // (one that this run has read itself is newer)
+  if (!homeKept || homeKept.who !== profileId) homeKept = {path: homePath(profileId), who: profileId, etag, text, value};
+  return value;
+};
 let libraryKept: Kept<Library> | null = null;
 // NEVER MORE THAN ONE /api/home IN FLIGHT (docs/operations.md): a second ask
 // while the first is on its way — a return to Home during a library refresh —
@@ -1762,7 +1774,7 @@ export const api = {
   // and Detail/Player fetch /api/item for the rest — so those fields were 60% of
   // a 450 KB payload that this device had to pull over wifi and parse on launch.
   home: (profileId: string) =>
-    readHome(`/api/home?slim=1&profile=${encodeURIComponent(profileId)}`),
+    readHome(homePath(profileId)),
   /** Everything about everything that is here: the phone's. A television asks `shelf`. */
   library: (fresh = false) => memo('library', 60000, readLibrary, fresh),
   shelf: (kind: 'movie' | 'show', fresh = false) => memo(`library:${kind}`, 60000, () => readShelf(kind), fresh),
