@@ -93,6 +93,18 @@ test('refused part-way: got again, and on from there; it waits meanwhile', async
   expect(mockFailed).not.toHaveBeenCalled();
 });
 
+test("Home's does not stand still for that: it is over at once", async () => {
+  const handle: {current: TrailerHandle | null} = {current: null};
+  await open({hero: true, muted: true, handle});
+  expect(mockVideo.paused).toBe(true);
+  await act(async () => handle.current!.cmd('play'));
+  expect(mockVideo.paused).toBe(false);
+  await moves();
+  await act(async () => void mockVideo.onError(refused));
+  expect(said).toEqual(['playing', 'error']);
+  expect(mockFailed).toHaveBeenCalledWith(YT, expect.stringContaining('BAD_HTTP_STATUS'), true);
+});
+
 const window = async () => {
   const Overlays = require('../../src/components/Overlays').default;
   const {closeOverlay, openTrailer} = require('../../src/overlay');

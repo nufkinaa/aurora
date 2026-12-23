@@ -109,6 +109,14 @@ test('refused part-way and got again: the next press starts from the new address
   expect((await t.prepareTrailer(press))!.uri).toBe(second.uri);
 });
 
+test("Home's stopped part-way: a press on Trailer still has it, from a new address", async () => {
+  const first = (await t.prepareTrailer(page()))!;
+  t.trailerPlayFailed(first, '22004 ExoPlaybackException: ERROR_CODE_IO_BAD_HTTP_STATUS', true);
+  const next = (await t.prepareTrailer(press))!;
+  expect(next.ytId).toBe(first.ytId);
+  expect(next.uri).not.toBe(first.uri);
+});
+
 test("a phone looks nothing up: YouTube's own app plays it there", async () => {
   (globalThis as {__AURORA_PHONE__?: boolean}).__AURORA_PHONE__ = true;
   expect(await t.prepareTrailer(page())).toBeNull();

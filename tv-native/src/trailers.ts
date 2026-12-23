@@ -171,11 +171,11 @@ export function prepareTrailer(o: Parameters<typeof resolveTrailer>[0]): Promise
 }
 
 // The player gave up on a trailer: report it, and keep it from being picked
-// again for a while.
-export const trailerPlayFailed = (t: ResolvedTrailer, reason: string) => {
+// again for a while. `begun`: it had played, so it plays again from a new address.
+export const trailerPlayFailed = (t: ResolvedTrailer, reason: string, begun = false) => {
   if (t.imdbId) prepared.delete(t.imdbId);
   if (t.ytId) resolved.delete(t.ytId);
-  fail(t.ytId || t.uri, false, LINE.test(reason) ? LINE_MS : FAIL_MS);
+  if (!begun) fail(t.ytId || t.uri, false, LINE.test(reason) ? LINE_MS : FAIL_MS);
   reportTrailerFailure({imdbId: t.imdbId, source: t.source, stage: 'play', why: reason, id: t.ytId});
 };
 

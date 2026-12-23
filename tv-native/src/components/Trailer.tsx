@@ -111,8 +111,8 @@ export default function TrailerFrame({
       console.log('[trailer] player error', src.source, reason);
       // A YouTube stream turned away part-way (403 after about a minute on
       // some videos): resolve the same video again, once, and carry on from
-      // where it was.
-      if (src.source === 'youtube' && started.current && !retried.current) {
+      // where it was. (Not Home's: it would stand still for as long as that takes.)
+      if (!hero && src.source === 'youtube' && started.current && !retried.current) {
         retried.current = true;
         onState('waiting');
         const at = pos.current;
@@ -124,10 +124,10 @@ export default function TrailerFrame({
           return;
         }
       }
-      trailerPlayFailed(src, reason);
+      trailerPlayFailed(src, reason, hero && started.current);
       onState('error');
     },
-    [onState, src],
+    [onState, src, hero],
   );
 
   // one object per stream, so a re-render (mute, pause) never looks like a new source
