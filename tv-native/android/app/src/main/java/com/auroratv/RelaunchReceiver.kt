@@ -14,6 +14,7 @@ class RelaunchReceiver : BroadcastReceiver() {
   override fun onReceive(context: Context, intent: Intent) {
     if (intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
     try {
+      UpdaterModule.folder(context).deleteRecursively() // (it is in: the TV gets its 50 MB back)
       val prefs = context.getSharedPreferences(UpdaterModule.PREFS, Context.MODE_PRIVATE)
       val at = prefs.getLong(UpdaterModule.KEY_RELAUNCH, 0L)
       prefs.edit().remove(UpdaterModule.KEY_RELAUNCH).apply()
