@@ -8,17 +8,18 @@ const prepared = require("../src/media/prepared");
 const profiles = require("../src/profiles");
 const identity = require("../src/media/identity");
 const libroots = require("../src/lib/libroots");
+const scanner = require("../src/media/scanner");
 const settings = require("../src/lib/settings");
 const { deps, run, reset } = overnight._internals;
 
 const HOUR = 3600e3;
 const DAY = 24 * HOUR;
 const NOW = new Date(2026, 11, 23, 15).getTime();
-let files, sources, away, removed, hourly;
+let files, sources, away, removed, ticks, hourly;
 const rec = (id, over = {}) => ({ key: `${id}|copy`, id, srcMtime: 1, madeAt: NOW - HOUR, persons: [], ...over });
 
 test.beforeEach((t) => {
-  files = []; sources = { film: 1, ep: 1 }; away = []; removed = [];
+  files = []; sources = { film: 1, ep: 1 }; away = []; removed = []; ticks = [];
   const kept = [];
   const put = (o, n, f) => { kept.push([o, n, o[n]]); o[n] = f; };
   put(prepared, "list", () => files);
@@ -27,7 +28,7 @@ test.beforeEach((t) => {
   put(prepared, "reconcile", () => {});
   put(libroots, "missing", () => away);
   put(deps, "now", () => NOW);
-  put(deps, "setInterval", (fn, ms) => { hourly = fn; return ms; }); // (the clean-up's is the last one)
+  put(deps, "setInterval", (fn, ms) => { ticks.push(fn); hourly = fn; return ms; }); // (the night's own look is the first one, the clean-up's the last)
   put(deps, "clearInterval", () => {});
   put(settings.data, "overnight", undefined);
   reset();
@@ -44,6 +45,26 @@ test("the drive the library is on is unplugged: what was prepared for its titles
   away = []; // the drive is there and the film is not
   hourly();
   assert.deepEqual(removed, [["film|copy", "the title is no longer in the library"]]);
+});
+
+test("the server starts at night and has yet to read the folders (other library folders in the settings, an update): nothing prepared is thrown away", async () => {
+  const was = { at: scanner.index.scannedAt, gather: deps.gather, busy: deps.busy, now: deps.now };
+  const settle = async () => { for (let i = 0; i < 10; i++) await new Promise((r) => setImmediate(r)); };
+  Object.assign(deps, { gather: async () => ({ wants: [], considered: [], notes: [] }), busy: () => ({ busy: false, why: null }), now: () => new Date(2026, 11, 24, 3).getTime() });
+  try {
+    files = [rec("film")];
+    sources = {}; // (no title is known yet)
+    scanner.index.scannedAt = null;
+    ticks[0]();
+    await settle();
+    assert.deepEqual(removed, []);
+    sources = { film: 1 };
+    scanner.index.scannedAt = 1;
+    ticks[0]();
+    await settle();
+    assert.ok(run.lastPlan, "then the night begins");
+    assert.deepEqual(removed, []);
+  } finally { scanner.index.scannedAt = was.at; delete was.at; Object.assign(deps, was); }
 });
 
 test("the server started again today: what last night's plan still wanted is not thrown away before the next plan", () => {

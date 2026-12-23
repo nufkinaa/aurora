@@ -665,7 +665,9 @@ const start = () => {
   if (timer) return;
   try { prepared.reconcile(); } catch {}
   const t = timing();
-  timer = deps.setInterval(() => { tick().catch(() => {}); }, t.tickMs);
+  // (not before the folders have been read once, on a start that has no list of the last run: every
+  // title would have left the library, and all that is prepared would go)
+  timer = deps.setInterval(() => { if (scannerLib().index.scannedAt) tick().catch(() => {}); }, t.tickMs);
   // the downloads ahead: a while after boot, then every hour
   const first = setTimeout(() => { if (settings().aheadEpisodes > 0) sweepAhead(); }, 5 * 60 * 1000);
   first.unref?.();
