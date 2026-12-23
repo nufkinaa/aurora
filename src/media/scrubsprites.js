@@ -103,6 +103,7 @@ const deps = {
   date: () => new Date(),
   ffmpeg: () => config.FFMPEG,
   available: () => !!config.ffmpegAvailable,
+  free: () => require("../lib/disk").freeBytesCached(config.CACHE_DIR),
   // the machine is busy with something other than our viewers' encodes
   // (cpuwork already waits for those): Linux's one-minute load
   cpuBusy: () => {
@@ -258,6 +259,7 @@ let pumping = false;
 const failures = new Map(); // `${file}|${mtime}` -> { at, why }: not tried again for a day
 const FAIL_RETRY_MS = 24 * 3600 * 1000;
 const BUSY_WAIT_MS = 60 * 1000;
+const MIN_FREE = 5 * 1024 ** 3; // a big library's pictures are 10 GB and more: this much stays for what people watch
 
 const wantsPictures = (id, now = deps.now()) => {
   const entry = scannerLib().resolve(id);
@@ -354,16 +356,17 @@ const pump = async () => {
     for (;;) {
       let id = null;
       let night = false;
-      if (queue.size) {
+      const room = deps.free() >= MIN_FREE;
+      if (room && queue.size) {
         id = queue.values().next().value;
         queue.delete(id);
-      } else if (quietNow()) {
+      } else if (room && quietNow()) {
         id = again || (await rest.next()).value;
         night = true;
       }
       if (!id) {
         await sweep();
-        if (queue.size) continue; // (landed meanwhile)
+        if (room && queue.size) continue; // (landed meanwhile)
         break;
       }
       await waitWhileBusy();

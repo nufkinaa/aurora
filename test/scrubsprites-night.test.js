@@ -120,3 +120,15 @@ test("one title that cannot be kept is not the end of the night: the others get 
   await sprites.pump();
   assert.deepEqual(ran, []);
 });
+
+test("a nearly full disk: no pictures are made until there is room again, and what landed keeps its place", async () => {
+  scanner.index.movies = [film("a", 1), film("b", 2)];
+  queue.add("b");
+  deps.free = () => 1e9;
+  await sprites.pump();
+  assert.deepEqual(ran, []);
+  assert.equal(sprites.answerFor("b").queued, true);
+  deps.free = () => 100e9;
+  await sprites.pump();
+  assert.deepEqual(ran, ["b.mkv", "a.mkv"]);
+});
