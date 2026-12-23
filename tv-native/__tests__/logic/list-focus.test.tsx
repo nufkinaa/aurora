@@ -16,6 +16,7 @@ jest.mock('react-native', () => ({
 jest.mock('../../src/focus', () => ({noteOwnFocusMove: () => {}, useFocusFallback: () => {}, useIsLive: () => true}));
 
 import {useListFocus} from '../../src/listFocus';
+import {noteMove} from '../../src/settle';
 
 let list: ReturnType<typeof useListFocus>;
 const asked: string[] = [];
@@ -27,7 +28,11 @@ const List = ({cells, firstRow}: {cells: number; firstRow: number}) => {
 let tree: TestRenderer.ReactTestRenderer;
 const show = (cells: number, firstRow: number) => act(() => void (tree = TestRenderer.create(<List cells={cells} firstRow={firstRow} />)));
 const now = (cells: number, firstRow: number) => act(() => tree.update(<List cells={cells} firstRow={firstRow} />));
-const focus = (cell: number) => (list.at.current = cell);
+// (every move of the focus is told; a cell then says that it was the one)
+const focus = (cell?: number) => {
+  noteMove();
+  if (cell != null) list.came(cell);
+};
 beforeEach(() => (asked.length = 0));
 afterEach(() => act(() => tree.unmount()));
 
@@ -46,10 +51,22 @@ test('an empty list (My List with nothing in it, a filter that finds nothing) le
   expect(asked).toEqual([]);
 });
 
+test('up from the fifth poster to the genres, and the next genre has three: Back leaves', () => {
+  show(18, 6);
+  focus(4);
+  focus();
+  now(3, 3);
+  expect(back()).toBe(false);
+  expect(asked).toEqual([]);
+  focus(2); // (and among them, as ever)
+  expect(back()).toBe(false);
+});
+
 test('a panel over the page: Back closes it, also when the list under it has changed meanwhile', () => {
   show(18, 5);
   focus(13);
   mockAsked.push(() => !!asked.push('panel'));
+  focus();
   now(17, 4);
   expect(back()).toBe(true);
   expect(asked).toEqual(['panel']);

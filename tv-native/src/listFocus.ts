@@ -3,10 +3,12 @@
 import React, {useCallback, useEffect, useMemo, useRef} from 'react';
 import {BackHandler, View} from 'react-native';
 import {noteOwnFocusMove, useFocusFallback, useIsLive} from './focus';
+import {onMove} from './settle';
 
 type Node = {requestTVFocus?: () => void} | null;
 
-/** `firstRow`: how many cells stand in it. `toStart` scrolls there, without moving. */
+/** `firstRow`: how many cells stand in it. `toStart` scrolls there, without moving. A cell that has the focus
+ *  calls `came` with its place. */
 export function useListFocus(firstRow: number, toStart: () => void) {
   const nodes = useRef(new Map<number, Node>()).current;
   const setters = useRef(new Map<number, (n: View | null) => void>()).current;
@@ -27,6 +29,11 @@ export function useListFocus(firstRow: number, toStart: () => void) {
   const at = useRef(0);
   const first = useRef(firstRow);
   first.current = firstRow;
+  const above = useRef(false); // the focus went up from the first row, to the page's head
+  const came = useCallback((index: number) => {
+    at.current = index;
+    above.current = false;
+  }, []);
   const nearest = useMemo(
     () => ({
       get current(): Node {
@@ -53,11 +60,17 @@ export function useListFocus(firstRow: number, toStart: () => void) {
   useEffect(() => {
     if (!live) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (!nodes.size || at.current < first.current) return false; // (an empty list has no top to go to)
+      if (!nodes.size || above.current || at.current < first.current) return false; // (an empty list has no top to go to)
       top();
       return true;
     });
-    return () => sub.remove();
+    const off = onMove(() => {
+      above.current = above.current || at.current < first.current;
+    });
+    return () => {
+      sub.remove();
+      off();
+    };
   }, [live, nodes, top]);
-  return {nodeAt, at, top};
+  return {nodeAt, at, came, top};
 }

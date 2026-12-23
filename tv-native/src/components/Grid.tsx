@@ -145,7 +145,7 @@ export default function Grid({
   const first = rows.find(r => r.items.length);
   // The first row and the whole head go on the screen together: then the row brings the page's name back.
   const headToo = !!first && headH + first.y + CARD_H + REST <= height;
-  const {nodeAt, at, top} = useListFocus(first?.items.length ?? 0, () => list.current?.scrollToOffset({offset: 0, animated: false}));
+  const {nodeAt, came, top} = useListFocus(first?.items.length ?? 0, () => list.current?.scrollToOffset({offset: 0, animated: false}));
   useImperativeHandle(ref, () => ({top}), [top]);
 
   const now = useRef({items, onEnd, firstRow: 0});
@@ -155,7 +155,7 @@ export default function Grid({
   const arrived = useArrived();
   const onFocus = useCallback(
     (item: HeroItem, index: number) => {
-      at.current = index;
+      came(index);
       cardFocused();
       warmItem(item, pageOf);
       if (index < now.current.firstRow) list.current?.scrollToOffset({offset: 0, animated: true});
@@ -166,7 +166,7 @@ export default function Grid({
       });
       if (index >= now.current.items.length - cols * NEAR_END) now.current.onEnd?.();
     },
-    [at, cols, screens],
+    [came, cols, screens],
   );
 
   useTVKeys(

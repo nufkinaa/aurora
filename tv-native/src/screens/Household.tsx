@@ -105,16 +105,16 @@ export default function Household({route, navigation}: NativeStackScreenProps<Ro
   useRouteShown(!!list);
 
   const flat = useRef<FlatList<Entry>>(null);
-  const {nodeAt, at} = useListFocus(1, () => flat.current?.scrollToOffset({offset: 0, animated: false}));
+  const {nodeAt, came} = useListFocus(1, () => flat.current?.scrollToOffset({offset: 0, animated: false}));
   const claims = useListClaim('household', !!list?.length);
   const claimFirst = claims(0);
   const open = useCallback((item: HeroItem) => canNavigate(navigation) && navigation.push('Detail', titleParams(item)), [navigation]);
   const onFocus = useCallback(
     (item: HeroItem, index: number) => {
-      at.current = index;
+      came(index);
       warmItem(item, pageOf);
     },
-    [at],
+    [came],
   );
   const renderItem = useCallback(
     ({item, index}: {item: Entry; index: number}) => <Line entry={item} faces={faces} index={index} claim={claimFirst && index === 0} nodeAt={nodeAt} onOpen={open} onFocus={onFocus} />,
