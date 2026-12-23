@@ -232,10 +232,13 @@ case "$ACTION" in
       mine) status_json; exit 0 ;;
     esac
     new="$CADDYFILE.aurora-new"
-    first=$(awk '!/^[[:space:]]*(#|$)/ { print NR ":" $0; exit }' "$CADDYFILE")
-    firstno=${first%%:*}
-    firstline=${first#*:}
-    if [ -n "$first" ] && [[ "$firstline" =~ ^[[:space:]]*\{[[:space:]]*(#.*)?$ ]]; then
+    # the line of the global options block, if there is one: the first block, but for snippets
+    firstno=$(awk '
+      { s = $0; sub(/(^|[[:space:]])#.*$/, "", s); w = split(s, f) }
+      w && !depth && f[1] !~ /^\(/ { if (w == 1 && f[1] == "{") print NR; exit }
+      f[1] == "}" { depth-- }
+      w && f[w] == "{" { depth++ }' "$CADDYFILE")
+    if [ -n "$firstno" ]; then
       # a global options block is there: our lines go in at its top. Caddy refuses two
       # `servers` blocks for the same address, and one for an address (`servers :443`)
       # wins over ours: a block that is there gets the line itself

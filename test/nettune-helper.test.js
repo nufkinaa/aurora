@@ -308,6 +308,25 @@ test("caddy-h2 with `servers` blocks of the owner's: each gets the line, a secon
   }
 });
 
+// Snippets are taken out before Caddy looks for the global options: with one in front of
+// them ours stood as a second block, and Caddy refused it (2.11.4).
+test("caddy-h2 with snippets before the global options: into those options; without any, a block of its own", { skip: SKIP }, () => {
+  const snippets = "(proxy) {\n\treverse_proxy 127.0.0.1:4000 { # Aurora\n\t\tflush_interval -1\n\t}\n}\n\n(log) {\n\tlog\n}\n";
+  const site = "example.com {\n\timport proxy\n}\n";
+  for (const [text, start] of [
+    [`${snippets}{\n\temail a@example.com\n}\n${site}`, `${snippets}{\n\t# aurora-net-helper: `],
+    [`${snippets}${site}`, "# aurora-net-helper: "],
+  ]) {
+    const sb = sandbox({ caddyfile: text });
+    try {
+      assert.equal(sb.run(["caddy-h2"]).caddy, "mine");
+      assert.ok(sb.file(CF).startsWith(start), sb.file(CF));
+      assert.equal(sb.run(["caddy-h3"]).caddy, "default");
+      assert.equal(sb.file(CF), text);
+    } finally { sb.done(); }
+  }
+});
+
 test("what the owner wrote inside our block since then stays when HTTP/3 comes back", { skip: SKIP }, () => {
   const sb = sandbox({ caddyfile: NO_GLOBAL });
   try {
