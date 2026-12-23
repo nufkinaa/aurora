@@ -35,7 +35,7 @@ export const addScrub = (p: Session) => {
   };
   const hint = () => {
     const by = Math.round(p.scrub.target - p.scrub.origin);
-    if (p.scrub.open && by) p.set({hint: {dir: by < 0 ? -1 : 1, label: jumpWords(Math.abs(by)), n: Date.now()}});
+    p.set({hint: by ? {dir: by < 0 ? -1 : 1, label: jumpWords(Math.abs(by)), n: Date.now()} : null});
   };
   const commit = () => {
     const was = p.scrub;

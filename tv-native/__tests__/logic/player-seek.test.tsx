@@ -23,6 +23,17 @@ describe('on its own', () => {
     expect(sought()).toBeCloseTo(to - 10, 0);
   });
 
+  test('RIGHT, then LEFT: the marker is back where it was, and no longer says +10 s', async () => {
+    await open(film);
+    await start(1000);
+    await report(1005, 1); // (nothing loaded ahead: the presses are gathered)
+    await key('right');
+    expect(said()).toContain('+10 s');
+    await key('left');
+    expect(said()).toContain('16:45');
+    expect(said()).not.toContain('10 s');
+  });
+
   test('a film of three hours: RIGHT held from its beginning to its end, and nothing stops it on the way', async () => {
     await open({...film, duration: 10800});
     await start();
