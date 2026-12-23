@@ -176,6 +176,35 @@ test("typing into a slow catalogue does not shut it off: a search past the page'
   assert.equal(again.results[0] && again.results[0].title, base);
 });
 
+test("somebody whose films TMDB would not name just now is asked about again, not kept without them for a month", async () => {
+  const config = require("../src/config");
+  const key = config.TMDB_KEY;
+  let down = true;
+  const film = (id, title) => ({ id, media_type: "movie", title, release_date: "2020-01-01", poster_path: `/${id}.jpg`, vote_count: 9000 - id, genre_ids: [] });
+  global.fetch = async (u) => {
+    const url = String(u);
+    if (url.includes("/search/person")) return jsonRes({ results: [{ id: 5, name: "Wilma Harbour", popularity: 9, profile_path: "/w.jpg", known_for_department: "Acting" }] });
+    if (url.includes("/person/5/combined_credits")) return jsonRes({ cast: [film(70001, "Walnut Harbour"), film(70002, "Hazel Harbour")], crew: [] });
+    if (url.includes("/movie/70001/external_ids")) return jsonRes({ imdb_id: "tt7000001" });
+    if (url.includes("/movie/70002/external_ids")) return down ? jsonRes({}, 503) : jsonRes({ imdb_id: "tt7000002" });
+    return jsonRes(url.includes("tvmaze") ? [] : { metas: [] });
+  };
+  useRealCatalogue();
+  engine._internals._setSources({ canFetchPeople: () => true });
+  config.TMDB_KEY = "k";
+  try {
+    const theirs = async () => (await engine.search("wilma harbour", { commit: true, wait: true })).results.map((x) => x.title);
+    assert.deepEqual(await theirs(), ["Walnut Harbour"]);
+    down = false;
+    upstream._internals._reset();
+    assert.deepEqual(await theirs(), ["Walnut Harbour", "Hazel Harbour"]);
+    const again = await engine.search("wilma harbour", { commit: true });
+    assert.deepEqual([again.pending, again.results.length], [false, 2], "whole: kept");
+  } finally {
+    config.TMDB_KEY = key;
+  }
+});
+
 test("a catalogue that is really down still opens its breaker (failures, not slowness)", async () => {
   useRealCatalogue();
   global.fetch = async () => refused();

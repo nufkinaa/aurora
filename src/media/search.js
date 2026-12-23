@@ -1262,6 +1262,7 @@ const tmdbPerson = async (name) => {
   if (personInFlight.has(key)) return personInFlight.get(key);
   const p = (async () => {
     const { tmdb, addImdbIds, mapItems } = similarLib();
+    const failures = require("../lib/upstream").failureCount();
     const found = ((await tmdb("search/person", `&query=${encodeURIComponent(name)}`)).results || [])
       .sort((a, b) => (b.popularity || 0) - (a.popularity || 0));
     const qv = mkView(key.split(" "));
@@ -1288,11 +1289,14 @@ const tmdbPerson = async (name) => {
       name: person.name, id: person.id, dept: person.known_for_department || null,
       photo: person.profile_path ? `https://image.tmdb.org/t/p/w185${person.profile_path}` : null, items, ids: items.map((m) => m.imdbId), at: Date.now(),
     };
-    people[key] = entry;
-    if (norm(person.name) !== key) people[norm(person.name)] = entry;
-    const keys = Object.keys(people);
-    if (keys.length > 300) keys.sort((a, b) => people[a].at - people[b].at).slice(0, 60).forEach((k) => delete people[k]);
-    store.save();
+    // (a film whose id TMDB would not say just now is missing here: good for this answer, not for a month)
+    if (require("../lib/upstream").failureCount() === failures) {
+      people[key] = entry;
+      if (norm(person.name) !== key) people[norm(person.name)] = entry;
+      const keys = Object.keys(people);
+      if (keys.length > 300) keys.sort((a, b) => people[a].at - people[b].at).slice(0, 60).forEach((k) => delete people[k]);
+      store.save();
+    }
     rememberSeen(items.map((m, i) => ({ ...m, _rank: 6 + Math.min(7, i) })));
     return entry;
   })().finally(() => personInFlight.delete(key));
