@@ -43,12 +43,9 @@ class AuroraCardView(context: Context) : View(context) {
   var uri = ""
   var headersJson = ""
   var sized = false
-  var retryUri = ""
   var backupUri = ""
   var backupHeadersJson = ""
   var blurUri = ""
-  /** No picture at all (Card.tsx `!src`): the tile. */
-  var tile = false
 
   var title = ""
   var sub = ""
@@ -59,7 +56,6 @@ class AuroraCardView(context: Context) : View(context) {
 
   // ---- applied state -----------------------------------------------------------------------
   private var appliedUri: String? = null
-  private var appliedRetry = ""
   private var appliedBackup = ""
   private var appliedSized = false
   private var appliedBlur: String? = null
@@ -99,11 +95,9 @@ class AuroraCardView(context: Context) : View(context) {
   // ---- Props → requests ----------------------------------------------------------------------------
 
   fun applyProps() {
-    val pictureChanged =
-      uri != appliedUri || retryUri != appliedRetry || backupUri != appliedBackup || sized != appliedSized
+    val pictureChanged = uri != appliedUri || backupUri != appliedBackup || sized != appliedSized
     if (pictureChanged) {
       appliedUri = uri
-      appliedRetry = retryUri
       appliedBackup = backupUri
       appliedSized = sized
       restartPicture()
@@ -145,14 +139,11 @@ class AuroraCardView(context: Context) : View(context) {
   /** (Re)submit the picture for the ladder's current address. */
   private fun submit() {
     deferredShow = null
-    if (uri.isEmpty() || tile) {
-      clearPicture()
-      return
-    }
+    if (uri.isEmpty()) return clearPicture()
     when (val show = ladder.show) {
       Show.TILE -> clearPicture()
       Show.FIRST -> request(show, uri, headersJson, resize = !sized)
-      Show.RETRY -> request(show, retryUri.ifEmpty { uri + (if (uri.contains('?')) "&" else "?") + "r=1" }, headersJson, resize = !sized)
+      Show.RETRY -> request(show, uri + (if (uri.contains('?')) "&" else "?") + "r=1", headersJson, resize = !sized)
       Show.BACKUP -> request(show, backupUri, backupHeadersJson, resize = false)
     }
   }
@@ -267,7 +258,7 @@ class AuroraCardView(context: Context) : View(context) {
     if (w <= 0 || h <= 0) return
     rect.set(0f, 0f, w.toFloat(), h.toFloat())
     val radius = PixelUtil.toPixelFromDIP(UiTheme.cardRadius)
-    if (tile || (uri.isNotEmpty() && ladder.show == Show.TILE)) {
+    if (uri.isEmpty() || ladder.show == Show.TILE) {
       drawTile(canvas, w, h, radius)
       drawRim(canvas, w, h, radius)
       if (tileWords.any) CardWords.draw(canvas, tileWords, w, h)
@@ -357,20 +348,7 @@ class AuroraCardView(context: Context) : View(context) {
 
   // ---- Lifecycle -----------------------------------------------------------------------------------
 
-  /** Fabric view recycling: nothing of the old node may survive. */
-  fun resetForRecycle() {
-    release()
-    uri = ""; headersJson = ""; sized = false; retryUri = ""; backupUri = ""; backupHeadersJson = ""; blurUri = ""
-    tile = false; title = ""; sub = ""; pct = -1; tileTitle = ""
-    words = CardContent(); tileWords = CardContent()
-    appliedUri = null; appliedRetry = ""; appliedBackup = "";
-    appliedSized = false; appliedBlur = null
-    ladder = CardImageLadder(false)
-  }
-
-  fun onDropped() = release()
-
-  private fun release() {
+  fun onDropped() {
     cancelPending()
     requestSeq++
     deferredShow = null

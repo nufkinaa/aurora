@@ -25,9 +25,6 @@ class AuroraCardManager : SimpleViewManager<AuroraCardView>() {
   @ReactProp(name = "sized")
   fun setSized(view: AuroraCardView, v: Boolean) { view.sized = v }
 
-  @ReactProp(name = "retryUri")
-  fun setRetryUri(view: AuroraCardView, v: String?) { view.retryUri = v ?: "" }
-
   @ReactProp(name = "backupUri")
   fun setBackupUri(view: AuroraCardView, v: String?) { view.backupUri = v ?: "" }
 
@@ -36,9 +33,6 @@ class AuroraCardManager : SimpleViewManager<AuroraCardView>() {
 
   @ReactProp(name = "blurUri")
   fun setBlurUri(view: AuroraCardView, v: String?) { view.blurUri = v ?: "" }
-
-  @ReactProp(name = "tile")
-  fun setTile(view: AuroraCardView, v: Boolean) { view.tile = v }
 
   @ReactProp(name = "title")
   fun setTitle(view: AuroraCardView, v: String?) { view.title = v ?: "" }
@@ -72,11 +66,6 @@ class AuroraCardManager : SimpleViewManager<AuroraCardView>() {
   }
 
   // ---- lifecycle -----------------------------------------------------------------------
-
-  override fun prepareToRecycleView(reactContext: ThemedReactContext, view: AuroraCardView): AuroraCardView? {
-    view.resetForRecycle()
-    return super.prepareToRecycleView(reactContext, view)
-  }
 
   override fun onDropViewInstance(view: AuroraCardView) {
     view.onDropped()

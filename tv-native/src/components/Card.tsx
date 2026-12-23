@@ -7,7 +7,7 @@ import {StyleSheet, Text, View} from 'react-native';
 import Focusable from './Focusable';
 import Icon from './Icon';
 import {artPath, artPx, imgSrc, HeroItem} from '../api';
-import {cardArt, CARD_W, CARD_H, WIDE_W, WIDE_H, COMPACT_W, COMPACT_H, FRAME_W, FRAME_H, LYING_SCALE} from '../cardArt';
+import {cardArt, CARD_W, CARD_H, WIDE_W, WIDE_H, FRAME_W, FRAME_H, LYING_SCALE} from '../cardArt';
 import {onMessage} from '../realtime';
 import {trackError} from '../usage';
 import {blurOf, markDrawn, wasDrawn} from '../blur';
@@ -20,7 +20,7 @@ import AuroraCard, {Commands as CardCommands, ImageFailedEvent, ImageLoadedEvent
 const {colors, radius, cardAura} = theme;
 
 // The sizes live in cardArt.ts, shared with the prefetcher, which must ask for the same address.
-export {CARD_W, CARD_H, WIDE_W, WIDE_H, COMPACT_W, COMPACT_H, FRAME_W, FRAME_H};
+export {CARD_W, CARD_H, FRAME_W, FRAME_H};
 
 type CardProps = {
   item: HeroItem;
@@ -36,15 +36,10 @@ type CardProps = {
   wide?: boolean;
   // Continue Watching's card: 16:9, the frame you stopped on, the title and the episode on it.
   frame?: boolean;
-  hideLabel?: boolean;
   // First card of its row, or column 0 of a grid: LEFT from here opens the nav rail.
   edgeLeft?: boolean;
-  // LEFT from here stays put (Focusable's holdLeft).
-  holdLeft?: boolean;
   // Last column of a grid: RIGHT from here opens Browse's filter panel.
   edgeRight?: boolean;
-  // The smaller poster. A landscape or frame card ignores it.
-  compact?: boolean;
   // No hold-OK peek: the card already sits inside a sheet, and overlay.ts holds one sheet.
   noPeek?: boolean;
   // [household] Draw the card's own line under its title (`item.meta`: "From Dana and Avi").
@@ -88,30 +83,26 @@ function Card({
   hasTVPreferredFocus,
   wide,
   frame,
-  hideLabel,
   edgeLeft,
-  holdLeft,
   edgeRight,
-  compact,
   noPeek,
   caption,
   mark,
   ref,
 }: CardProps) {
   // Which picture, at which address (cardArt.ts: the prefetcher asks for the same one).
-  const {isEpisode, landscape, second, artDp, sizedPath, src, blurKey} = cardArt(item, {wide, frame, compact});
+  const {isEpisode, landscape, second, artDp, sizedPath, src, blurKey} = cardArt(item, {wide, frame});
   const prog = item.progress;
   const pct =
     prog && prog.duration > 0 && !prog.finished
       ? Math.min(100, Math.round((prog.position / prog.duration) * 100))
       : null;
   const backup = second ? imgSrc(artPath(second, artPx(artDp)) || second) : null;
-  const retryUri = src ? `${src.uri}${src.uri.includes('?') ? '&' : '?'}r=1` : undefined;
   const blur = blurOf(blurKey);
   // ---- the words ------------------------------------------------------------
   // [household] the card's own line ("From Dana and 2 others"), when the shelf asks for it
   const line = caption && !frame && !isEpisode && item.meta ? cardLinesShown(String(item.meta), item.hh?.from).filter(Boolean).join(' ') : '';
-  const says = !hideLabel && (landscape || item.upNext || !!line);
+  const says = landscape || item.upNext || !!line;
   const name = ltr(String((isEpisode && item.showTitle) || item.title || ''));
   const title = says || mark ? name : '';
   // (an episode that is not here yet comes as its show)
@@ -163,25 +154,22 @@ function Card({
       hasTVPreferredFocus={hasTVPreferredFocus}
       ref={ref}
       edgeLeft={edgeLeft}
-      holdLeft={holdLeft}
       edgeRight={edgeRight}
       // (native draws the words: to TalkBack a card is what this says)
       accessibilityLabel={words.join(', ')}
       onPress={() => onPress(item)}
       onLongPress={noPeek || item.cta ? undefined : () => openPeek(item, onRemove)}
       onFocusChange={onFocus ? f => f && onFocus(item, index ?? 0) : undefined}
-      style={frame ? styles.cardFrame : landscape ? styles.cardWide : compact ? styles.cardCompact : styles.card}>
+      style={frame ? styles.cardFrame : landscape ? styles.cardWide : styles.card}>
       <AuroraCard
         ref={art}
         style={styles.layer}
         uri={src?.uri}
         headersJson={headersJson}
         sized={!!sizedPath}
-        retryUri={retryUri}
         backupUri={backup?.uri}
         backupHeadersJson={backupHeadersJson}
         blurUri={blurUri}
-        tile={!src}
         title={title || undefined}
         sub={sub || undefined}
         pct={pct ?? undefined}
@@ -199,7 +187,6 @@ export default React.memo(Card);
 const styles = StyleSheet.create({
   // No overflow:'hidden': it would cut the ring and the shadow off every card.
   card: {width: CARD_W, height: CARD_H, borderRadius: radius.m, borderWidth: 0, backgroundColor: colors.picture},
-  cardCompact: {width: COMPACT_W, height: COMPACT_H, borderRadius: radius.m, borderWidth: 0, backgroundColor: colors.picture},
   cardWide: {width: WIDE_W, height: WIDE_H, borderRadius: radius.m, borderWidth: 0, backgroundColor: colors.picture},
   cardFrame: {width: FRAME_W, height: FRAME_H, borderRadius: radius.m, borderWidth: 0, backgroundColor: colors.picture},
   layer: {position: 'absolute', left: 0, top: 0, right: 0, bottom: 0},
