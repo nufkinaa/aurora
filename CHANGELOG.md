@@ -37,11 +37,13 @@ Everything is quicker, on every device, and Aurora is at home on a tablet. No pi
 - **Aurora opens in under a second**, with the large picture already there. Home is made while the server is asked.
 - **A title has its name at once**, in letters, until the drawn one has come (it could stand there without one for five seconds).
 - **The player's list of episodes** begins with the first of the season and names each one once.
+- **"Not for me" can be taken back**, on Home and on a title's page.
 - **When Aurora doesn't answer it says so**, with "Try again", instead of "No episodes yet". And LEFT opens the menu from everywhere in Search.
 - **An update no longer makes the app slow for a day.** Android used to learn it anew each time; the update now brings that knowledge along (from the next update on, Android 12 and newer).
 
 **The website**
 
+- **"Top rated" is the top rated**, here, on the TV and on the phone: The Shawshank Redemption first, not a movie that isn't out yet and that nobody has rated.
 - **It loads less**: Home on a phone is 2 MB the first time instead of 3.4. No picture is fetched twice, and fewer are fetched that nobody may look at.
 - **It opens from the device's own copy** and asks the server behind it; a page's code comes in one file instead of sixty. On a phone with a far line, Home stood after 1.0 second instead of 2.8, and a title opened after 0.15 instead of 0.76.
 - **Movies start sooner**: what a start needs is ready while the pointer rests on Play or the finger comes down.

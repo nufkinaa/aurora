@@ -322,6 +322,8 @@ const sourcePage = async (ct, catalogId, extra, skip, waiting = false, fresh = f
     catalogBusy.set(key, p);
   }
   if (age < CATALOG_STALE_MAX && !fresh) return hit;
+  // ("first": before what nobody waits for, but its caller has a clock of its own: ratedList)
+  if (waiting === "first") { upstream.hurry(url); return p; }
   // (a page somebody waits for: past the deadline it goes on, and is there for the next ask)
   return waiting ? upstream.within(url, p, PAGE_WAIT_MS, p.startedAt).catch(() => FAILED_PAGE) : p;
 };
@@ -416,6 +418,7 @@ const newCatalog = async (ct, genre, page, waiting, fresh) => {
 // point less: the first to rate a film are the ones who waited for it.
 const RATED_PAGES = 20; // ~950 titles, 19 pages
 const RATED_TTL = 3600 * 1000;
+const RATED_WAIT_MS = 900;
 const FIRST_YEAR = 0.5;
 const ratedLists = new Map(); // type|genre -> { at, items, whole }
 const isOut = (m, now) => {
@@ -437,24 +440,53 @@ const ratedList = async (ct, genre, page, waiting, fresh) => {
   // (who scrolls on goes on in the list they began: a source page that was read again since
   // would move titles, and one would come twice and another not at all)
   if (page && age < CATALOG_TTL && page * PAGE_SIZE < had.items.length) return had.items;
-  if (!fresh && age < RATED_TTL && had.whole) return had.items;
-  const pages = await Promise.all(Array.from({ length: RATED_PAGES }, (_, p) => sourcePage(ct, "top", genre, p * PAGE_SIZE, waiting, fresh, false)));
-  const popular = [...new Map(pages.flatMap((p) => p.items).map((m) => [m.imdbId, m])).values()];
-  const whole = !pages.some((p) => p.failed);
-  // (a worse answer does not take the place of the list that is there)
-  if (!whole && had && had.items.length > popular.length) return had.items;
-  const items = byRating(popular);
-  ratedLists.delete(key);
-  ratedLists.set(key, { at: Date.now(), items, whole });
-  if (ratedLists.size > 12) ratedLists.delete(ratedLists.keys().next().value);
-  return items;
+  if (page && had && had.filling) { // (further down than what has come: the rest is on its way)
+    await soon(had.filling, PAGE_WAIT_MS);
+    return (ratedLists.get(key) || had).items;
+  }
+  if (!fresh && age < RATED_TTL && (had.whole || had.filling)) return had.items;
+  // (a genre of shows is 20 pages of half a megabyte: whoever waits gets the list of what has come after a
+  // moment, the most popular first, and the rest joins it behind. No page has a deadline of its own, as
+  // `waiting` would give it: so many late ones at once would count as Cinemeta being down. Four at a time,
+  // of the six calls it may have at once: a title somebody opens meanwhile does not stand behind them.)
+  const pages = Array(RATED_PAGES).fill(FAILED_PAGE);
+  let next = 0;
+  let end = RATED_PAGES;
+  let done = false;
+  const read = async () => {
+    while (next < end) {
+      const p = next++;
+      pages[p] = await sourcePage(ct, "top", genre, p * PAGE_SIZE, waiting && p < 8 && "first", fresh, false).catch(() => FAILED_PAGE);
+      if (!pages[p].failed && !pages[p].rawCount) end = Math.min(end, p); // (the genre has no more)
+    }
+  };
+  const list = (filling) => {
+    const popular = [...new Map(pages.flatMap((p) => p.items).map((m) => [m.imdbId, m])).values()];
+    const whole = pages.slice(0, end).every((p) => !p.failed);
+    // (a worse answer does not take the place of the list that is there)
+    if (!whole && had && had.items.length > popular.length) return had.items;
+    const items = byRating(popular);
+    ratedLists.delete(key);
+    ratedLists.set(key, { at: Date.now(), items, whole, filling });
+    if (ratedLists.size > 12) ratedLists.delete(ratedLists.keys().next().value);
+    return items;
+  };
+  const all = Promise.all([read(), read(), read(), read()]).then(() => { done = true; });
+  if (!waiting) await all;
+  else {
+    await soon(all, RATED_WAIT_MS);
+    if (!done && !pages.some((p) => p.items.length)) await soon(all, PAGE_WAIT_MS - RATED_WAIT_MS);
+  }
+  return done ? list(null) : list(all.then(() => { list(null); }));
 };
+const soon = (p, ms) => { let t; return Promise.race([p, new Promise((r) => { t = setTimeout(r, ms); })]).finally(() => clearTimeout(t)); };
 const ratedCatalog = async (ct, genre, page, waiting, fresh) => {
   const list = await ratedList(ct, genre, page, waiting, fresh);
   const from = page * PAGE_SIZE;
   const items = list.slice(from, from + PAGE_SIZE);
   if (items.length) remember(cacheKey(ct, "rated", genre, from), { at: Date.now(), items, rawCount: items.length }); // (opened: catalogCachedItems)
-  return { items, page, hasMore: list.length > from + PAGE_SIZE };
+  const { filling } = ratedLists.get(`${ct}|${genre || ""}`) || {};
+  return { items, page, hasMore: list.length > from + PAGE_SIZE || !!filling };
 };
 
 // One page of one category. `page` is 0-based.

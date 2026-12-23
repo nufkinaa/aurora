@@ -244,6 +244,30 @@ test("Top rated: a page of Cinemeta's that did not come is asked for again, and 
   });
 });
 
+test("Top rated: pages that take long are not waited for: they join the list behind, and nobody asks for them twice", async () => {
+  const whole = popular(1000, () => ({}));
+  let come;
+  const late = new Promise((r) => { come = r; });
+  const asked = [];
+  await withCinemeta(async (url) => { asked.push(url); if (/skip=[1-9]\d\d\b/.test(url)) await late; return whole(url); }, async (discover, { ratedLists }) => {
+    const open = () => discover.catalog({ type: "show", category: "top", genre: "Mystery", waiting: true });
+    const t = Date.now();
+    const first = await open();
+    assert.ok(Date.now() - t < 2000, `${Date.now() - t} ms`);
+    assert.strictEqual(first.items.length, PAGE_SIZE);
+    assert.strictEqual(first.hasMore, true);
+    assert.strictEqual(ratedLists.get("series|Mystery").items.length, 100);
+    const again = Date.now();
+    await open();
+    assert.ok(Date.now() - again < 200, "the second one waits for nothing");
+    const further = discover.catalog({ type: "show", category: "top", genre: "Mystery", page: 3, waiting: true });
+    come();
+    assert.strictEqual((await further).items.length, PAGE_SIZE, "who scrolls on gets what was still on its way");
+    assert.strictEqual(ratedLists.get("series|Mystery").items.length, 1000);
+    assert.strictEqual(new Set(asked).size, asked.length);
+  });
+});
+
 test("Top rated: the recommender hears of the pages somebody opened, not of all that was read", async () => {
   await withCinemeta(popular(1000, () => ({})), async (discover) => {
     await discover.catalog({ type: "movie", category: "top" });
