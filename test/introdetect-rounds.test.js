@@ -475,6 +475,17 @@ test("a helper process that ends while it is idle takes no other one off the lis
   t.mock.timers.tick(60 * 1000);
 });
 
+test("sound that begins four seconds after the picture is where the player has it, not four seconds early", { skip: !FFMPEG }, async (t) => {
+  const fs = require("node:fs"), path = require("node:path");
+  const dir = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "aurora-late-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, "late.mkv");
+  require("node:child_process").execFileSync(FFMPEG, ["-v", "error", "-y", "-f", "lavfi", "-i", "color=s=64x36:r=10:d=30", "-itsoffset", "4", "-f", "lavfi", "-i", "sine=f=440:r=8000:d=20", "-map", "0:v", "-map", "1:a", "-c:v", "mpeg4", "-c:a", "ac3", "-ar", "48000", file]);
+  const { decode } = require("../src/media/introprint-child");
+  const at = (await decode(FFMPEG, file, 0, 20, 20000)).findIndex((x) => Math.abs(x) > 500) / 8000;
+  assert.ok(Math.abs(at - 4) < 0.1, `${at}`);
+});
+
 test("a decode whose time runs out is no answer, not the part it had read", { skip: !FFMPEG }, async (t) => {
   // a drive that stops half way: a WAV file from a server that says no more after ten
   // seconds of sound

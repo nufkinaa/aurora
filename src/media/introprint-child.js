@@ -17,7 +17,12 @@ const decode = (ffmpeg, file, start, length, timeoutMs, onChild = null) =>
   new Promise((resolve) => {
     const args = ["-v", "error", "-nostdin", "-threads", "1"];
     if (start > 0) args.push("-ss", String(start));
-    args.push("-i", file, "-t", String(length), "-vn", "-ac", "1", "-ar", String(SR), "-f", "s16le", "-");
+    args.push("-i", file, "-t", String(length), "-vn");
+    // sound that begins after the picture, or has a hole in it, is filled up with silence,
+    // or every time after it is early by that much (after a seek ffmpeg minds the start
+    // itself; filled there, a .ts would be late by its own start time)
+    if (!(start > 0)) args.push("-af", "aresample=async=1:first_pts=0");
+    args.push("-ac", "1", "-ar", String(SR), "-f", "s16le", "-");
     const child = execFile(ffmpeg, args, { encoding: "buffer", maxBuffer: Math.ceil(length * SR * 2 + 4 * 1024 * 1024), windowsHide: true, timeout: timeoutMs, killSignal: "SIGKILL" }, (err, stdout) => {
       if ((err && (err.killed || err.signal)) || !stdout || stdout.length <= introprint.N * 4) return resolve(null);
       resolve(new Int16Array(stdout.buffer, stdout.byteOffset, Math.floor(stdout.length / 2)));
