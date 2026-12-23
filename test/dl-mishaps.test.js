@@ -478,3 +478,36 @@ test("held because its drive is full: it goes on at once on another drive that h
   await flush();
   assert.equal(jobOf(other).status, "downloading");
 });
+
+test("the computer slept in the middle of a race, and with stalled downloads: neither is judged by those hours", async () => {
+  await reset();
+  config.DOWNLOAD_RACE = undefined;
+  const [A, B] = ["a", "b"].map(HASH);
+  engine.define(A);
+  engine.define(B);
+  const req = film(A);
+  sources[req.imdbId] = [source(A), source(B)];
+  const id = await start(req);
+  engine.set(A, 1, 500, { speed: 3, seeders: 1, connections: 1 });
+  for (let i = 0; i < 90 && !jobOf(id).race; i++) await run(10);
+  engine.set(B, 1, 100, { speed: 5, seeders: 9, connections: 9 });
+  await run(30);
+  assert.equal(jobOf(id).race.state, "racing");
+  T += 8 * 3600e3;
+  for (const h of [A, B]) engine.set(h, 1, null, { speed: 0 }); // (nobody is connected yet)
+  await run(10);
+  assert.ok(jobOf(id).race, "the second source is not dropped for having brought nothing all night");
+  downloads.remove(id);
+  await flush();
+  // one more than the engine carries stalled: the one that goes out is one stalled for minutes, not hours
+  config.DOWNLOAD_RACE = false;
+  settings.data.maxActiveDownloads = 6;
+  const ids = [];
+  for (const c of ["1", "2", "3", "4", "5"]) {
+    engine.define(HASH(c), { meta: false });
+    if (c === "5") { await run(3 * 60 + 10); T += 8 * 3600e3; await run(10); }
+    ids.push(await start(film(HASH(c), { profile: null })));
+  }
+  await run(3 * 60);
+  assert.deepEqual(ids.map((x) => jobOf(x).tried), ids.map(() => undefined));
+});

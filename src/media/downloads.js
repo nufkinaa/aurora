@@ -1539,13 +1539,14 @@ const stopPolling = () => {
 // The computer slept, or the engine did not answer for a while: that time counts against
 // no download (all of them would be stalled or dead at once).
 const LOST_MS = 60 * 1000;
-const CLOCKS = ["startedAt", "metaAt", "connectedAt", "seededAt", "lastProgressAt"];
+const CLOCKS = ["startedAt", "metaAt", "connectedAt", "seededAt", "lastProgressAt", "racingAt"];
 const giveBack = (ms, t) => {
-  for (const { main, ch } of active.values()) {
-    for (const att of ch ? [main, ch] : [main]) {
+  for (const rec of active.values()) {
+    rec.ko = null;
+    for (const att of rec.ch ? [rec.main, rec.ch] : [rec.main]) {
       for (const k of CLOCKS) if (att[k]) att[k] = Math.min(t, att[k] + ms);
       att.availLowSince = 0;
-      if (att.hs) att.hs.slowSince = 0;
+      if (att.hs) { att.hs.slowSince = 0; att.hs.since = Math.min(t, att.hs.since + ms); }
     }
   }
 };
