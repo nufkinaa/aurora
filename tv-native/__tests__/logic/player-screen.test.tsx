@@ -484,6 +484,31 @@ describe('when it stops', () => {
     expect(mockPlayed.s - before).toBeGreaterThan(10);
   });
 
+  test('"Less data", and a jump before the server had it ready: the lighter picture comes, at the new place', async () => {
+    mockServer.features = {};
+    await open(film);
+    await start(600);
+    const usual = globalThis.fetch;
+    const waits: (() => void)[] = [];
+    (globalThis as {fetch: unknown}).fetch = jest.fn((u: string) => new Promise(done => waits.push(() => done(usual(u)))));
+    const answers = async () => {
+      await act(async () => waits.splice(0).forEach(go => go()));
+      await wait(100);
+    };
+    await key('menu');
+    await press('Less data');
+    await back();
+    await back();
+    await key('right');
+    await wait(1500);
+    const place = mockVideo.seeks[mockVideo.seeks.length - 1];
+    expect(place).toBeGreaterThan(605);
+    await answers();
+    await answers();
+    expect(mockVideo.props.source.uri).toMatch(/v=h264-/);
+    expect(Math.abs(Number(/f1\/(\d+)\//.exec(mockVideo.props.source.uri)![1]) - place)).toBeLessThan(5);
+  });
+
   test('another language: from the same second in the form it plays in; refused, the old one stays', async () => {
     mockServer.state = {progress: {f1: {position: 900, duration: 6000}}};
     await open({...film, audioTracks: [{index: 0, language: 'eng', original: true}, {index: 1, language: 'fre'}]});

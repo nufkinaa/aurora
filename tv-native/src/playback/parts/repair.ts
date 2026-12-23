@@ -168,14 +168,22 @@ export const addRepair = (p: Session) => {
     if (card) p.cameBack();
     p.switched = true; // (nothing may undo this one)
     if (v === 'h264-480') track('feat', {f: 'slow_start_lower'});
-    p.startStreamAt(base, p.s.seekPreview ?? spot(), v).then(ok => {
-      if (ok || p.gone) return;
+    const {gen} = p;
+    const ask = async (): Promise<void> => {
+      const ok = await p.startStreamAt(base, p.s.seekPreview ?? spot(), v);
+      if (p.gone) return;
+      if (ok) {
+        // (a jump in what plays took its place, and no stream came of it: it is wanted there)
+        if (p.everPlayed && p.gen === gen && !p.probing) return ask();
+        return;
+      }
       // refused: what plays goes on, and is watched over as before
       p.switched = was;
       if (card) p.stopped(card);
       else if (p.everPlayed) p.set({buffering: p.waits, seekPreview: null});
       p.tell('A lighter picture is not possible right now');
-    });
+    };
+    ask();
   };
   p.keepWaiting = () => {
     p.slowQuietUntil = Date.now() + SLOW_START_MS;
