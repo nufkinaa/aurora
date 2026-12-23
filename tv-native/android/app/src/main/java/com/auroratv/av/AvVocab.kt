@@ -22,7 +22,7 @@ object AvVocab {
     "video/wvc1" to "vc1",
   )
 
-  /** Audio decoder MIME → the report's codec name (what plays when DECODED here). */
+  /** Audio decoder MIME, in small letters → the report's codec name (what plays when DECODED here). */
   val AUDIO_MIME = mapOf(
     "audio/mp4a-latm" to "aac",
     "audio/ac3" to "ac3",
@@ -36,7 +36,7 @@ object AvVocab {
     "audio/mpeg" to "mp3",
     "audio/vorbis" to "vorbis",
     "audio/raw" to "pcm",
-    "audio/mpeg-L2" to "mp2",
+    "audio/mpeg-l2" to "mp2",
     "audio/alac" to "alac",
   )
 
