@@ -15,7 +15,7 @@ import NavRail from '../components/NavRail';
 import {PersonSheet} from '../components/People';
 import Skeleton from '../components/Skeleton';
 import {Empty, ErrorState} from '../components/States';
-import {api, HeroItem, SearchPerson} from '../api';
+import {HeroItem, SearchPerson} from '../api';
 import {useApp} from '../AppContext';
 import {lineOf} from '../finds';
 import {noteOwnFocusMove, useFocusFallback} from '../focus';
@@ -26,7 +26,8 @@ import {RootStackParamList} from '../navigation';
 import {playFrom} from '../playFrom';
 import theme from '../theme';
 import {useRouteShown} from '../useRouteShown';
-import {canAsk, useSearch} from '../useSearch';
+import {useSearch} from '../useSearch';
+import {useSearchStart} from '../useSearchStart';
 import {useSearchVoice} from '../useSearchVoice';
 
 const {colors, fontSize, radius, spacing} = theme;
@@ -43,23 +44,8 @@ export default function Search({navigation, route}: NativeStackScreenProps<RootS
   const {profileId} = useApp();
   const child = useMe(profileId)?.kids?.maxAge != null;
   const {q, phase, found, recent, type, remember, forget} = useSearch(profileId);
-  const [popular, setPopular] = useState<HeroItem[] | null>(null);
+  const {popular, askable} = useSearchStart(profileId);
   useRouteShown(popular !== null);
-  useEffect(() => {
-    let on = true;
-    setPopular(null);
-    api.popular(profileId).then(
-      r => on && setPopular((r.items || []).map(i => ({...i, source: 'downloaded' as const}))),
-      () => on && setPopular([]),
-    );
-    return () => {
-      on = false;
-    };
-  }, [profileId]);
-  const [askable, setAskable] = useState(false);
-  useEffect(() => {
-    canAsk().then(setAskable);
-  }, []);
 
   // ---- the focus ----
   const grid = useRef<GridHandle>(null);

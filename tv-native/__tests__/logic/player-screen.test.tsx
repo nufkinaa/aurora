@@ -407,6 +407,40 @@ describe('the end', () => {
     await wait(16000);
     expect(nav.replace).toHaveBeenCalledWith('Player', expect.objectContaining({id: 'f2'}));
   });
+
+  test('somebody is told once, however often they are pressed before the server has answered', async () => {
+    mockServer.mayAskHow = {ask: true};
+    mockServer.recommendPeople = {people: [{id: 'd', name: 'Dana', state: 'ok'}]};
+    let answer: (r: object) => void = () => {};
+    let sends = 0;
+    mockServer.recommend = () => {
+      sends++;
+      return new Promise(ok => (answer = ok));
+    };
+    await open(film);
+    await start(5890);
+    await report(5940);
+    await wait(100);
+    await press('Loved it');
+    const ok = async () => {
+      await wait(900); // (deaf until then)
+      await act(async () => drawn().findAll(n => (n.type as unknown) === 'Focusable' && n.props.accessibilityLabel === 'Tell Dana')[0].props.onPress());
+      await wait(100);
+    };
+    await ok();
+    await ok();
+    expect(sends).toBe(1);
+    await act(async () => answer({sent: [], refused: [{line: "That's plenty for now"}]}));
+    await wait(100);
+    expect(said()).toContain("That's plenty for now");
+    await ok(); // (refused, it may be tried again)
+    expect(sends).toBe(2);
+    await act(async () => answer({sent: [{to: 'd'}]}));
+    await wait(100);
+    expect(said()).toContain('Sent');
+    await ok();
+    expect(sends).toBe(2);
+  });
 });
 
 describe('watching together', () => {

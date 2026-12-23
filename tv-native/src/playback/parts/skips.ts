@@ -1,6 +1,7 @@
 // Skip intro, and the "Previously on" before it: where they are, the button that offers it, and doing it
 // by itself for a show once someone said so.
 import {useEffect} from 'react';
+import {again as untilSaid} from '../../again';
 import {api, Episode, Segments} from '../../api';
 import {AUTO_ASK_MS, nextSkipStartIn, rangeOf, skippableAt} from '../../playerRules';
 import {loadIgnoredIntros, loadSkipRun, saveSkipRun} from '../../storage';
@@ -109,8 +110,7 @@ export const useSkips = (p: Session) => {
     const said = introKeys(p);
     const key = said[0];
     if (key) {
-      api
-        .intro(key)
+      untilSaid(() => api.intro(key), () => live)
         .then(r => {
           if (!live) return;
           p.intro = rangeOf(r);
