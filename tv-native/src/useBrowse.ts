@@ -116,7 +116,11 @@ export function useBrowse(kind: Kind, profileId: string) {
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const mine = useRef<Promise<ProfileState | null> | null>(null);
-  const history = useCallback(() => (mine.current ??= api.state(profileId).catch(() => null)), [profileId]);
+  const history = useCallback(() => (mine.current ??= api.state(profileId).catch(() => (mine.current = null))), [profileId]);
+  // (under another screen a film may be watched)
+  useEffect(() => {
+    if (!live) mine.current = null;
+  }, [live]);
 
   const next = useCallback(async () => {
     const r = run.current;

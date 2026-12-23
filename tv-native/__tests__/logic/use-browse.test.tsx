@@ -165,3 +165,22 @@ test('back on a wall that is as it was: not one poster is made again', async () 
   await pass(1000);
   expect(b.shown.items).toBe(items);
 });
+
+test('what this person has seen is asked again when it could not be read, and after another screen', async () => {
+  pages({items: films(0, 50), hasMore: true});
+  await enter();
+  mockState.mockRejectedValue(new Error('no line'));
+  await open({unseen: true});
+  expect(names().length).toBe(50);
+  mockState.mockResolvedValue({streamProgress: {tt1000: {finished: true}}});
+  await open({unseen: true, word: 'Drama'});
+  expect(names().length).toBe(49);
+  // a film is watched
+  for (const on of [false, true]) {
+    mockLive.on = on;
+    await act(async () => mockLive.tell());
+  }
+  mockState.mockResolvedValue({streamProgress: {tt1000: {finished: true}, tt1001: {finished: true}}});
+  await open({unseen: true, word: 'Comedy'});
+  expect(names()[0]).toBe('Film 2');
+});
