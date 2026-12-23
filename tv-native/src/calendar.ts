@@ -67,8 +67,8 @@ export type Calendar = {
   grid?: CalendarGrid;
   next?: CalendarNext | null;
 };
-/** Play when the server has it (all of the day's episodes, or some). */
-export const canPlay = (e: CalendarEntry) => !!e.play && (e.state === 'have' || e.state === 'partial');
+/** Play when the server has it (all of the day's episodes, or some: also while the next of them is on its way). */
+export const canPlay = (e: CalendarEntry) => !!e.play;
 
 /** The device's locale for the weekday and month names (the server formats them). */
 export const deviceLocale = (): string => {
@@ -89,6 +89,9 @@ const deviceTimeZone = (): string | null => {
     return null;
   }
 };
+
+/** Today, by the device's clock. */
+export const dayHere = (now = new Date()) => [now.getFullYear(), now.getMonth() + 1, now.getDate()].map(n => String(n).padStart(2, '0')).join('-');
 
 /** The month's own words; every other word on it comes from the server. */
 export const CAL_WORDS = {today: 'Today', prev: 'Previous month', next: 'Next month'} as const;

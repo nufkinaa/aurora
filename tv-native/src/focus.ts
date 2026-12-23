@@ -177,6 +177,12 @@ export const captureFocus = () => {
   return back;
 };
 
+/** `from` leaves the page: when it is what holds focus, `to` gets it. Android by itself gives it to the first
+ *  thing on the page, whatever that is, and then nobody has lost it as far as `noteFocusLost` can tell. */
+export const passFocus = (from: FocusNode | undefined, to: () => FocusNode) => {
+  if (from && from === held) setTimeout(() => to()?.requestTVFocus?.(), 0);
+};
+
 /** Runs `fn` once focus has left the element that holds it now — or after `maxMs`, whatever
  *  happened. For a sheet that REPLACES another: the first one, closing, hands focus back to
  *  its opener (a native focus event, a frame or more later), and only then may the second
