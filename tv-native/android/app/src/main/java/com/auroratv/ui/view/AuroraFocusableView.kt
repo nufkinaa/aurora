@@ -534,13 +534,21 @@ class AuroraFocusableView(context: Context) : ReactViewGroup(context) {
     claimAt = 0L
     // (of several that come on together, the one that asked last)
     val now = SystemClock.uptimeMillis()
-    if (mine > claimed || now - claimedAt > TOGETHER_MS) {
+    if ((mine > claimed || now - claimedAt > TOGETHER_MS) && !underMenu()) {
       claimed = mine
       claimedAt = now
       tooSmall = requestFocus() && width == 0
     }
     main.postDelayed(disarmRunnable, PREFERRED_DISARM_MS)
   }
+
+  /** The menu is open over this element's page and has the focus: a page that fills up behind it takes nothing. */
+  private fun underMenu(): Boolean {
+    val menu = parents(rootView.findFocus()).firstOrNull { it is AuroraRailPanelView } ?: return false
+    return parents(this).any { it === menu.parent }
+  }
+
+  private fun parents(v: View?) = generateSequence(v?.parent) { it.parent }
 
   // ---- the arrows ------------------------------------------------------------------------------
 
