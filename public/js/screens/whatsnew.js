@@ -41,7 +41,7 @@ const EARLIER = [
   { title: "Dolby Vision, Atmos and DTS", what: "Every copy of a movie says what its picture and its sound carry." },
   { title: "Quicker skips and resume", what: "Skips land sooner, and a short drop of the Wi-Fi no longer stops the picture." },
   { title: "Full sound", what: "Movies with 5.1 sound keep all their channels when your line has room." },
-  { title: "Children mode", what: "One press, and every device signed in as you shows only what suits your child.", to: "#/preferences/account" },
+  { title: "Children mode", what: "One press, and every device signed in as you shows only what suits your child.", to: "#/you" },
   { title: "Play on the TV, and back to your phone", what: "The TV starts at the same second, and your phone becomes the remote." },
   { title: "Watch a series of movies in order", what: "A movie that belongs to one says so on its page." },
   { title: "Hebrew subtitles for everything", what: "When a title has none, Aurora makes them. Out of step? One press lines them up." },

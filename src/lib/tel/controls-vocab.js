@@ -459,7 +459,7 @@ module.exports = {
   "tvbar.playpause": "wp",
   // you (your page)
   "you.new": "wp",
-  "you.report": "w",
+  "you.report": "wp",
   "you.settings": "wp",
   "you.signout": "wp",
   "you.switch": "wp",
