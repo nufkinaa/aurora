@@ -78,6 +78,15 @@ test('a face chosen with two quick presses leaves one in Settings', () => {
   act(() => r.unmount());
 });
 
+test('the menu is at the left of the first face of every row, and of no other', () => {
+  stand('Home', 'Settings', 'YourFace');
+  const r = page(YourFace as never, 'YourFace');
+  const faces = r.root.findAll(n => (n.type as unknown) === 'Focusable');
+  expect(faces.length).toBeGreaterThan(14);
+  expect(faces.flatMap((f, i) => (f.props.edgeLeft ? [i % 7] : []))).toEqual(faces.filter((_, i) => i % 7 === 0).map(() => 0));
+  act(() => r.unmount());
+});
+
 test('posters that fail to come after "Skip" change nothing: a film may be on by then', async () => {
   stand('Taste');
   const r = page(Taste as never, 'Taste', {first: true});

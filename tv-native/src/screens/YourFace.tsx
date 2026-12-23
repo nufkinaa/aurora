@@ -24,9 +24,9 @@ const RING = 4;
 const COLS = 7;
 const FADE = {start: 28, end: 40};
 
-const Choice = React.memo(function Choice({f, first, onSee, onTake}: {f: Character; first: boolean; onSee: (f: Character) => void; onTake: (f: Character) => void}) {
+const Choice = React.memo(function Choice({f, first, edgeLeft, onSee, onTake}: {f: Character; first: boolean; edgeLeft: boolean; onSee: (f: Character) => void; onTake: (f: Character) => void}) {
   return (
-    <Focusable uiId="settings.face.save" scaleTo={1.08} hasTVPreferredFocus={first} accessibilityLabel={`${f.says}, ${f.look}`} onFocusChange={on => on && onSee(f)} onPress={() => onTake(f)} style={styles.choice}>
+    <Focusable uiId="settings.face.save" scaleTo={1.08} edgeLeft={edgeLeft} hasTVPreferredFocus={first} accessibilityLabel={`${f.says}, ${f.look}`} onFocusChange={on => on && onSee(f)} onPress={() => onTake(f)} style={styles.choice}>
       <Face name={f.says} emoji={f.id} color={f.colour} size={SIZE} />
     </Focusable>
   );
@@ -66,7 +66,7 @@ export default function YourFace({navigation}: NativeStackScreenProps<RootStackP
           fadingEdgeLength={FADE}
           showsVerticalScrollIndicator={false}
           contentContainerStyle={[styles.grid, {paddingBottom: safeBottom + spacing.lg}]}
-          renderItem={({item}) => <Choice f={item} first={item === start} onSee={setSeen} onTake={take} />}
+          renderItem={({item, index}) => <Choice f={item} first={item === start} edgeLeft={index % COLS === 0} onSee={setSeen} onTake={take} />}
         />
       </View>
     </View>
