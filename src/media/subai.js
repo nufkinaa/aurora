@@ -9,10 +9,11 @@
 // timing AS IT IS SERVED. Every batch carries the same context (the glossary of
 // names, the whole track), the same bytes each time, so later batches read it from
 // the prompt cache at a tenth of the price.
-// One title at a time; budgets per title and per day. A title that could not be done
-// is not tried again for a week. No key, or "subtitleAi": { "enabled": false }:
-// nothing here runs. AURORA_AI_MOCK=1 answers with made-up Hebrew words: a test aid,
-// never for production.
+// One title at a time, who waits first; budgets per title and per day. A title that
+// could not be done is not tried again for a week; one that failed for no fault of its
+// own (the service away, the key out of credit) in an hour, or when a player asks. No
+// key, or "subtitleAi": { "enabled": false }: nothing here runs. AURORA_AI_MOCK=1
+// answers with made-up Hebrew words: a test aid, never for production.
 "use strict";
 const fs = require("fs");
 const path = require("path");
@@ -103,13 +104,18 @@ const dayUse = () => {
 // A title that could not be done waits until `until`. Asked on every progress save,
 // so nothing here touches the disk: a network drive that hangs must not hold the
 // server. A replaced copy is a new path anyway.
-const triedRecently = (video) => {
+const triedRecently = (video, why) => {
   const t = store.data.tried[video];
-  return !!(t && t.until && deps.now() < t.until);
+  return !!(t && t.until && deps.now() < t.until && !(t.passing && why === "asked"));
 };
-const remember = (video, why, { days = opts().retryDays, until = null } = {}) => {
-  store.data.tried[video] = { at: new Date(deps.now()).toISOString(), why, until: until || deps.now() + days * 864e5 };
+const remember = (video, why, { until = null, passing = 0 } = {}) => {
+  store.data.tried[video] = { at: new Date(deps.now()).toISOString(), why, until: until || deps.now() + opts().retryDays * 864e5, ...(passing ? { passing } : {}) };
   store.save();
+};
+// Not this title's fault: again in an hour, then in two, in four…
+const putOff = (video, why) => {
+  const passing = ((store.data.tried[video] || {}).passing || 0) + 1;
+  remember(video, why, { passing, until: deps.now() + Math.min(opts().retryDays * 24, 2 ** (passing - 1)) * 36e5 });
 };
 
 // ---------- the queue ----------
@@ -126,7 +132,7 @@ let running = null; // { video, id }
 const stateOf = (video) => (running && running.video === video ? "translating" : queued.has(video) ? "queued" : null);
 
 // Should this library title get one? -> { ok, why, video, item }
-const check = (id) => {
+const check = (id, why = "") => {
   if (!enabled()) return { ok: false, why: "off" };
   if (!id || String(id).startsWith("torrent|")) return { ok: false, why: "not a library title" };
   const scanner = deps.scanner();
@@ -135,7 +141,7 @@ const check = (id) => {
   if (!item || !entry || !entry.path || !item.videoUrl) return { ok: false, why: "not a playable library title" };
   if (hasHebrew(item.subtitles)) return { ok: false, why: "has Hebrew", video: entry.path };
   if (stateOf(entry.path)) return { ok: true, why: stateOf(entry.path), video: entry.path, item, already: true };
-  if (triedRecently(entry.path)) return { ok: false, why: store.data.tried[entry.path].why, video: entry.path };
+  if (triedRecently(entry.path, why)) return { ok: false, why: store.data.tried[entry.path].why, video: entry.path };
   return { ok: true, video: entry.path, item };
 };
 
@@ -169,7 +175,7 @@ const pump = () => {
     .then((r) => console.log(`[subai] ${path.basename(job.video)}: ${r.ok ? `written (${r.cues} cues, ${r.calls} calls, ${tokensLine(r.tokens)}$${r.usd.toFixed(4)}, ${((deps.now() - t0) / 1000).toFixed(1)} s)` : r.why}`))
     .catch((e) => {
       console.warn(`[subai] ${path.basename(job.video)} failed: ${e.message}`);
-      remember(job.video, `failed: ${String(e.message).slice(0, 120)}`);
+      (e.passing ? putOff : remember)(job.video, `failed: ${String(e.message).slice(0, 120)}`);
     })
     .finally(() => {
       running = null;
@@ -230,7 +236,7 @@ const callModel = async (prompt, outChars) => {
     log: "[subai]",
     quiet: true, // a film is dozens of calls: run() logs the totals once
   });
-  if (r.refused) throw Object.assign(new Error(`the model refused the batch (${r.model})`), { status: 0 });
+  if (r.refused) throw Object.assign(new Error(`the model refused the batch (${r.model})`), { refused: true });
   return {
     text: r.text,
     usage: { in: r.usage.in, out: r.usage.out, cachedIn: r.usage.cachedIn, cacheWrite: r.usage.cacheWrite, usd: r.usd },
@@ -269,6 +275,9 @@ const glossaryFor = async (names, from, { title = "" } = {}) => {
   }
 };
 
+// The service, the line or the key, not what was asked of it
+const passes = (e) => !e.refused && !(e.status >= 400 && e.status < 500 && ![401, 402, 403, 408, 429].includes(e.status));
+
 // One batch -> { answers: {id: text}, usd, calls }. A failed call is tried again
 // twice, a little later; then it throws. `context`: this film
 // (subtrans.filmContext), the same string for every batch, which is what lets the
@@ -278,16 +287,16 @@ const askBatch = async (batch, from, context = "") => {
   const outChars = batch.items.reduce((n, x) => n + x.send.length, 0);
   let lastErr = null;
   for (let attempt = 0; attempt < 3; attempt++) {
+    if (attempt) await deps.wait(3000 * attempt);
     try {
       const r = await callModel(prompt, outChars);
       return { answers: T.parseReply(r.text), usd: costOf(r.usage), tokens: r.usage || {} };
     } catch (e) {
       lastErr = e;
-      if (e && (e.status === 401 || e.status === 402 || e.status === 403)) break; // the key: no point asking again
-      await deps.wait(3000 * (attempt + 1));
+      if (e.status === 401 || e.status === 402 || e.status === 403) break; // the key: no point asking again
     }
   }
-  throw lastErr || new Error("no answer");
+  throw Object.assign(lastErr, { passing: passes(lastErr) });
 };
 
 // ---------- one title ----------

@@ -494,6 +494,35 @@ test("a batch that fails stops the ones not begun, and what was spent is counted
   assert.ok(Math.abs(subai._internals.dayUse().usd - spent - 0.002) < 1e-9);
 });
 
+test("the model's service away: not this title's fault, so an hour and not a week, and a player that asks gets it at once", async (t) => {
+  const film = newFilm();
+  let down = true;
+  swap(t, { model: async (...a) => {
+    if (down) throw Object.assign(new Error("OpenRouter 503 after 1.0s: overloaded"), { status: 503 });
+    return fakeModel(...a);
+  } });
+  assert.ok(subai.landed(film, ["p-he"]));
+  await idle();
+  assert.match(tried(film).why, /503/);
+  const hours = (tried(film).until - Date.now()) / 36e5;
+  assert.ok(hours > 0.9 && hours <= 1, `${hours} h`);
+  assert.equal(subai.played("p-he", idOf(film)), null, "not on every progress save meanwhile");
+  down = false;
+  assert.ok(subai.asked(idOf(film)));
+  await idle();
+  assert.ok(fs.existsSync(aiFile(film)));
+  assert.equal(tried(film), undefined);
+});
+
+test("a refusal is this title's own: a week, asked for or not", async (t) => {
+  const film = newFilm();
+  swap(t, { model: async () => { throw Object.assign(new Error("the model refused the batch"), { refused: true }); } });
+  subai.ensure(idOf(film));
+  await idle();
+  assert.ok(tried(film).until - Date.now() > 6 * 864e5);
+  assert.equal(subai.asked(idOf(film)), null);
+});
+
 test("a season that landed waits while somebody watches: what a player asks for goes first, then what was opened", async (t) => {
   const season = Array.from({ length: 5 }, () => newFilm());
   const done = [];
