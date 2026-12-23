@@ -112,6 +112,22 @@ test("a film whose filters failed is plain until the next start, not for ever", 
   }
 });
 
+test("a library film's colours come from what is kept of it: no probe, and none that can run out of time", async () => {
+  await machine(235);
+  const file = path.join(tmp, "not there to be probed.mkv");
+  scanner.idForPath = (p) => (p === file ? "film4" : null);
+  ladder._internals.seedFacts("film4-1700000000123", { ...HDR, profile: "Main 10", level: 153 });
+  const f = await tonemap.sourceFacts(`${file}:1700000000123.4567`, file);
+  assert.equal(f && f.transfer, "smpte2084");
+  assert.notEqual(f, await ladder.probe("film4-1700000000123", file), "a record of its own");
+  // the file was replaced: what is kept is the old one's
+  assert.equal(await tonemap.sourceFacts(`${file}:1800000000000`, file), null);
+  // kept by a version that did not look where the film's clock begins: looked at again
+  ladder._internals.seedFacts("film4-1700000009999", { ...HDR, start: undefined });
+  assert.equal(await tonemap.sourceFacts(`${file}:1700000009999`, file), null);
+  scanner.idForPath = was.idForPath;
+});
+
 const hdrFilm = () => media.film("colour-live-hdr.mkv", ["-f", "lavfi", "-i", "testsrc2=size=320x180:rate=24:duration=14", "-f", "lavfi", "-i", "sine=frequency=440:duration=14",
   "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-g", "24", "-color_primaries", "bt2020", "-color_trc", "smpte2084", "-colorspace", "bt2020nc", "-c:a", "aac", "-shortest"]);
 

@@ -316,6 +316,8 @@ const toDisk = (key, f) => {
   }
   st.save();
 };
+// What is known of a source already (it is asked nothing), or null.
+const known = (key) => facts.get(key) || fromDisk(key);
 const probe = (key, input, { http = false } = {}) => {
   if (facts.has(key)) return Promise.resolve(facts.get(key));
   {
@@ -593,6 +595,7 @@ module.exports = {
   describe,
   masterText,
   probe,
+  known,
   encFor,
   costFor,
   useHw,

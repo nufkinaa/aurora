@@ -488,6 +488,14 @@ const sourceFacts = (key, input, opts) =>
     if (hdrKind(f) === "dv5") f.dv5 = await dv5Ready(f, input, opts);
     return f;
   });
+// A film of the library: the ladder keeps them on disk (ladder.js; looked up when its page was
+// opened), and nobody waits for a probe, nor goes without its colours because a busy machine let
+// that one run out of time. `key` is `${input}:${its mtime}` then.
+const lookAt = async (key, input, opts) => {
+  const id = opts && opts.http ? null : require("./scanner").idForPath(input);
+  const f = id && require("./ladder").known(`${id}-${Math.floor(key.slice(input.length + 1))}`);
+  return f && f.start !== undefined ? { ...f } : probeVideo(input, opts); // (kept before 1.16.0: without its start)
+};
 const colourFacts = (key, input, opts) => {
   if (!enabled()) return Promise.resolve(null);
   if (facts.has(key)) return Promise.resolve(facts.get(key));
@@ -495,7 +503,7 @@ const colourFacts = (key, input, opts) => {
   let p = inflight.get(key);
   if (p) return p;
   p = probeSupport()
-    .then((s) => (s.ok ? probeVideo(input, opts) : null))
+    .then((s) => (s.ok ? lookAt(key, input, opts) : null))
     .then((f) => {
       inflight.delete(key);
       if (f) {
