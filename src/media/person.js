@@ -352,6 +352,10 @@ const create = (deps = {}) => {
     if (fresh(hit, hit && hit.partial ? PARTIAL_TTL : PERSON_TTL)) return hit.data;
     const asked = once(k, async () => {
       const { data, partial } = await fetchPerson(id);
+      if (partial && hit && hit.v === V && hit.data && !hit.partial) { // an old whole one is worth more: asked again in an hour
+        people().set(k, { ...hit, at: now() - PERSON_TTL + PARTIAL_TTL });
+        return hit.data;
+      }
       put(people(), k, { data, ...(partial ? { partial: true } : {}) });
       return data;
     });

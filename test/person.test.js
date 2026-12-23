@@ -358,6 +358,25 @@ test("no TMDB key: a clear 503 for a stranger, the cached sheet for someone alre
   assert.equal((await keyless.get("name:Bryan Cran")).status, 503);
 });
 
+test("a renewal TMDB answers only in part does not take the place of a whole person", async () => {
+  const { p, t, clock } = make();
+  await p.get("tmdb:525");
+  clock.t += 15 * 24 * 3600 * 1000;
+  t.routes["/person/525?"] = new Error("tmdb 500");
+  t.routes["/person/525"] = { id: 525, name: "Nora Chris", known_for_department: "Directing" };
+  t.routes["/person/525/combined_credits"] = t.routes["/person/525/images"] = new Error("tmdb 500");
+  await p.get("tmdb:525");
+  await new Promise((r) => setTimeout(r, 20));
+  const r = await p.get("tmdb:525");
+  assert.deepEqual([r.credits.length, r.photos.length], [5, 8]);
+  // …and it is asked for again in an hour, not in two weeks
+  const n = t.calls.filter((c) => c.startsWith("/person/525?")).length;
+  clock.t += 2 * 3600 * 1000;
+  t.routes["/person/525?"] = DIRECTOR;
+  await p.get("tmdb:525");
+  assert.equal(t.calls.filter((c) => c.startsWith("/person/525?")).length, n + 1);
+});
+
 test("on disk: what an older build kept in its JSON files is still known", async () => {
   const fs = require("fs");
   const { CACHE_DIR } = require("../src/config");
