@@ -311,13 +311,15 @@ export const renderHome = async (root) => {
       if (on(".hero-name") || (!on("a, button") && matchMedia("(pointer: coarse)").matches)) { track("feat", { f: "hero_open" }); navigate(pageOf(pick)); }
     });
   };
-  // The picture the next visit opens on, or a finger goes to, is fetched while nothing else is.
+  // The picture the next visit opens on, or a finger goes to, is fetched while nothing else is: once this one
+  // has been on the page for a moment, and one after the other.
   let ahead = 0;
   const led = () => { const next = nextOf(picks, pick); keepLed(pid, pick, ...(next && here.has(itemKey(next)) ? [next] : [])); };
   const warmNext = () => {
     if (!quietLine() || !fast()) return;
     const back = matchMedia("(pointer: coarse)").matches && nextOf(picks, pick, -1);
-    for (const x of new Set([nextOf(picks, pick), back])) if (x && !here.has(itemKey(x))) afterPictures(() => warmPicture(x, "low", () => { here.add(itemKey(x)); ls.setJson(HERE, [...here].slice(-20)); if (pick) led(); }));
+    const x = [nextOf(picks, pick), back].find((p) => p && !here.has(itemKey(p)));
+    if (x) afterPictures(() => warmPicture(x, "low", () => { here.add(itemKey(x)); ls.setJson(HERE, [...here].slice(-20)); if (pick) led(); if (screen.isConnected) warmNext(); }));
   };
   cleanups.push(() => clearTimeout(ahead));
   const paintTop = () => {
@@ -333,7 +335,7 @@ export const renderHome = async (root) => {
     led();
     trail(pick);
     clearTimeout(ahead);
-    ahead = setTimeout(warmNext, 1500);
+    ahead = setTimeout(warmNext, 2500);
   };
   const onList = () => { for (const n of screen.querySelectorAll('[data-ui="home.hero.mylist"]')) n._paint(); };
   addEventListener("aurora-mylist", onList);
