@@ -9,6 +9,7 @@
 const fs = require("fs");
 const config = require("../config");
 const spawner = require("./lazy")(require, "./spawner");
+const { settle } = require("./imgcheck");
 
 const LOOK = 240; // px: enough to judge it by
 const WHITE = "lutrgb=r=255:g=255:b=255";
@@ -70,6 +71,8 @@ const cropOf = (px, w) => {
 const ffmpeg = (args, maxBuffer) => spawner().run(config.FFMPEG, ["-v", "error", "-y", ...args], { timeoutMs: 15000, name: "drawn name", maxBuffer, lower: true });
 
 // Beside the picture: `<file>.ink`, empty when it is fine as it is, else the readable one.
+// One that could not be looked at (ffmpeg got no turn on a busy machine) is looked at again.
+const AGAIN_MS = 10 * 60 * 1000;
 const done = new Map(); // file -> promise of the path to send
 const MAX = 4000;
 // Judged before this moment: by an older rule, so once more.
@@ -82,19 +85,22 @@ const look = async (file) => {
   const own = `${file}.ink`;
   if (judged(file)) return fs.statSync(own).size ? own : file;
   const seen = await ffmpeg(["-i", file, "-vf", `scale=${LOOK}:-1:flags=area,format=rgba`, "-frames:v", "1", "-f", "rawvideo", "-"], LOOK * LOOK * 32);
-  if (seen.code !== 0 || !seen.stdout.length) return file;
+  if (seen.code !== 0 || !seen.stdout.length) return null;
   const how = [cropOf(seen.stdout, LOOK), inkOf(seen.stdout, LOOK)].filter(Boolean).join(",");
   if (!how) { await fs.promises.writeFile(own, ""); return file; }
   const tmp = `${own}.tmp.png`;
   const made = await ffmpeg(["-i", file, "-vf", `format=rgba,${how}`, "-frames:v", "1", tmp], 1024);
-  if (made.code !== 0) { fs.unlink(tmp, () => {}); return file; }
-  await fs.promises.rename(tmp, own);
+  if (made.code !== 0) { fs.unlink(tmp, () => {}); return null; }
+  await settle(tmp, own);
   return own;
 };
 const readable = (file) => {
   let p = done.get(file);
   if (!p) {
-    p = look(file).catch(() => file);
+    p = look(file).catch(() => null).then((own) => {
+      if (!own) setTimeout(() => { if (done.get(file) === p) done.delete(file); }, AGAIN_MS).unref();
+      return own || file;
+    });
     if (done.size >= MAX) done.clear();
     done.set(file, p);
   }

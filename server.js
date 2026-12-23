@@ -215,7 +215,7 @@ app.use(require("./src/lib/airtoken").middleware);
     if (req.air) return next();
     if (authz.sessionFor(req)) return next();
     if (realtime.isAdmin(req)) return next();
-    if (require("./src/lib/internalpass").ok(req)) return next(); // the server reading its own /img (blur-up)
+    if (require("./src/lib/internalpass").ok(req)) return next(); // the server's own ffmpeg reading a stream
     // Which credential a refused request carried (never its value), one line per path
     // prefix a minute: a TV without pictures is otherwise a silent wall.
     const sessions = require("./src/lib/sessions");

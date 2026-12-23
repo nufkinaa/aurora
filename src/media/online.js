@@ -68,8 +68,9 @@ const fetchJson = async (url, attempt = 0) => {
 // page or a truncated body, and a bad file would be served forever: the bytes are
 // sniffed (magic numbers + minimum size), written atomically, and the cached file is
 // checked again whenever this runs for the same URL.
-const { MIN_IMAGE_BYTES, magicOk, validImageFile } = require("../lib/imgcheck");
-const cachePoster = async (url) => {
+// `why.failed` is set when it could not be had just now, or not be kept (a full disk).
+const { MIN_IMAGE_BYTES, magicOk, validImageFile, settle } = require("../lib/imgcheck");
+const cachePoster = async (url, why = {}) => {
   if (!url) return null;
   // Historical: every cached poster is named .jpg whatever its real format —
   // validation sniffs bytes, never the extension.
@@ -91,10 +92,11 @@ const cachePoster = async (url) => {
     await fs.promises.mkdir(POSTER_DIR, { recursive: true });
     const tmp = `${file}.tmp`;
     await fs.promises.writeFile(tmp, buf);
-    await fs.promises.rename(tmp, file); // atomic — never a half-written poster
+    await settle(tmp, file); // atomic — never a half-written poster
     try { require("../lib/imgcheck").forget(file); } catch {}
     return name;
-  } catch {
+  } catch (e) {
+    if (e.code !== "too-large") why.failed = true;
     return null;
   }
 };
@@ -367,9 +369,13 @@ const refresh = async (items) => {
   let asked = 0, changed = 0;
   try {
     const now = Date.now();
+    // (data moved to another machine without its caches, or a cache emptied by hand: the words
+    // are here and name a poster that is not)
+    const there = new Set(await fs.promises.readdir(POSTER_DIR).catch(() => []));
+    const bare = (entry) => !!entry && !entry.failed && !!entry.poster && !there.has(entry.poster);
     const due = items
       .map((item) => ({ item, key: keyOfItem(item) }))
-      .filter(({ item, key }) => refreshDue(item, store.data[key], now))
+      .filter(({ item, key }) => refreshDue(item, store.data[key], now) || bare(store.data[key]))
       .sort((a, b) => (store.data[a.key].checkedAt || store.data[a.key].fetchedAt || 0) - (store.data[b.key].checkedAt || store.data[b.key].fetchedAt || 0))
       .slice(0, REFRESH_PER_DAY);
     for (const { item, key } of due) {
@@ -392,7 +398,7 @@ const refresh = async (items) => {
         }
         if (meta.posterUrl) {
           const name = crypto.createHash("md5").update(meta.posterUrl).digest("hex") + ".jpg";
-          if (name !== cur.poster) {
+          if (name !== cur.poster || !there.has(name)) {
             const poster = await cachePoster(meta.posterUrl);
             if (poster) {
               cur.poster = poster;

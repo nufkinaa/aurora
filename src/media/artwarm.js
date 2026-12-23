@@ -12,6 +12,7 @@ const cpuworkLib = lazy(require, "./cpuwork");
 const discoverLib = lazy(require, "./discover");
 const posterfallback = lazy(require, "./posterfallback");
 const stillsLib = lazy(require, "./stills");
+const drivesLib = lazy(require, "../lib/drives");
 
 const WIDTHS = [256, 480];
 const START_MS = 90 * 1000; // after a start or a landing: people first
@@ -29,7 +30,8 @@ const fileOf = async ({ cover, imdbId, type, title, year }) => {
   if (!name) return null;
   if (meta) return onlineLib().posterFile(name);
   const entry = scanner.resolve(name);
-  return entry && entry.kind === "image" ? entry.path : null;
+  // (a look at a file on a network drive that does not answer would stop the whole server until it does)
+  return entry && entry.kind === "image" && !drivesLib().isDown(entry.path) ? entry.path : null;
 };
 
 const done = new Set(); // covers and episodes made since the start
@@ -66,8 +68,10 @@ const frames = async ({ breath = BREATH_MS } = {}) => {
       if (pictured.has(`${ep.season}:${ep.episode}`)) continue;
       const file = scanner.resolve(ep.id);
       if (!file) continue;
+      const second = stillsLib().episodeSecond(ep.duration);
+      if (stillsLib().hasFrame(file.path, second)) { done.add(ep.id); await new Promise(setImmediate); continue; }
       await quiet();
-      const cut = await stillsLib().getFrame(file.path, stillsLib().episodeSecond(ep.duration)).catch(() => null);
+      const cut = await stillsLib().getFrame(file.path, second).catch(() => null);
       if (cut && !stillsLib().isSoon(cut)) done.add(ep.id);
       if (cut && ++made >= FRAMES) return made;
       await sleep(breath);
@@ -78,12 +82,15 @@ const frames = async ({ breath = BREATH_MS } = {}) => {
 
 let timer = null;
 let running = false;
+let more = false; // (something landed while it ran: it may have been waiting for a film to end for hours)
 const soon = () => {
+  if (running) more = true;
   if (timer || running) return;
   timer = setTimeout(async () => {
     timer = null;
     running = true;
     try { await pass(); await frames(); } catch (e) { console.warn(`[art] pictures ahead of time: ${(e && e.message) || e}`); } finally { running = false; }
+    if (more) { more = false; soon(); }
   }, START_MS);
   timer.unref();
 };

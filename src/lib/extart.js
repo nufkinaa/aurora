@@ -8,7 +8,7 @@ const path = require("path");
 const crypto = require("crypto");
 const config = require("../config");
 const { extAllowed } = require("./imghosts");
-const { MIN_IMAGE_BYTES, magicOk, validImageFile, forget } = require("./imgcheck");
+const { MIN_IMAGE_BYTES, magicOk, validImageFile, settle, forget } = require("./imgcheck");
 const lazy = require("./lazy");
 const backdrops = lazy(require, "../media/backdrop");
 const upstream = lazy(require, "./upstream");
@@ -55,7 +55,9 @@ const makeSize = async (url, w, opts) => {
   const src = fileOf(url);
   const logo = logoink().isLogo(url);
   const file = logo ? await logoink().readable(src) : src;
-  const id = logo && !logoink().judged(src) ? null : idOf(url);
+  const unseen = logo && !logoink().judged(src);
+  if (unseen && config.FFMPEG) opts.shed = true; // (dark on the dark page for now: kept for a minute only)
+  const id = unseen ? null : idOf(url);
   return { file, sized: await variantLib().variant(file, w, Object.assign(opts, { id, look: false, anew: logo })) };
 };
 
@@ -92,9 +94,10 @@ const bytesOf = async (url) => {
   return buf;
 };
 const keep = async (file, buf) => {
+  await fs.promises.mkdir(DIR, { recursive: true }); // (the owner may have emptied the cache by hand since the start)
   const tmp = `${file}.tmp`;
   await fs.promises.writeFile(tmp, buf);
-  await fs.promises.rename(tmp, file);
+  await settle(tmp, file);
   forget(file);
   logoink().forget(file);
   if (++writes % 100 === 0) sweep();
@@ -138,9 +141,10 @@ const get = (url, { ahead = false } = {}) => {
   p.then(
     () => fails.delete(url),
     (e) => {
-      // (a picture host that was only BUSY — every slot taken by a cold Home —
-      // has not said no: that picture is asked again at once next time)
-      if (e && e.code === "busy") return;
+      // (a picture host that was only BUSY — every slot taken by a cold Home — has not said no,
+      // and one that is not asked at all just now (upstream.js, "open") was not even asked for
+      // this one: asked again at once next time)
+      if (e && (e.code === "busy" || e.code === "open")) return;
       if (fails.size > 2000) fails.clear();
       fails.set(url, { at: Date.now(), none: !!(e && e.none) });
     },
