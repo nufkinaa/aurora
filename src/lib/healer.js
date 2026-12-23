@@ -372,7 +372,7 @@ const appCheck = (which) => () => slowly(which === "phone" ? "phoneapp" : "tvapp
 const checkTvApp = appCheck("tv");
 const checkPhoneApp = appCheck("phone");
 
-// "torrents": false in config.json — the four checks below have nothing to
+// "torrents": false in config.json — the five checks below have nothing to
 // watch, and must not "heal" an engine that is off on purpose.
 const torrentsOff = () => !require("./torrentgate").enabled();
 const offInfo = () => ({ status: "info", summary: "switched off in config.json (torrents: false)" });
@@ -462,7 +462,21 @@ const checkDownloads = async () => {
   return { status, summary, detail: notes.join("; ") || null, healed: healed.join("; ") || null };
 };
 
+// When anything in a staging folder was last written. (The folder's own date stands still
+// while the files in it grow.)
+const stagedAt = async (dir) => {
+  let at = (await fs.promises.stat(dir)).mtimeMs;
+  for (const e of await fs.promises.readdir(dir, { withFileTypes: true })) {
+    const p = path.join(dir, e.name);
+    at = Math.max(at, e.isDirectory() ? await stagedAt(p) : (await fs.promises.stat(p)).mtimeMs);
+  }
+  return at;
+};
+
+// The staging folder is one for the whole computer: what no job here wants may be what
+// another Aurora on it is downloading this very moment.
 const checkStaging = async () => {
+  if (torrentsOff()) return offInfo();
   const aria2 = require("../media/aria2");
   const downloads = require("../media/downloads");
   if (!aria2.available()) return { status: "info", summary: "no staging (aria2 not installed)" };
@@ -473,10 +487,7 @@ const checkStaging = async () => {
   const orphans = [];
   for (const name of dirs) {
     if (live.has(name.toLowerCase())) continue;
-    try {
-      const st = fs.statSync(path.join(aria2.STAGING_ROOT, name));
-      if (now - st.mtimeMs > STAGING_ORPHAN_AGE_MS) orphans.push(name);
-    } catch {}
+    try { if (now - await stagedAt(path.join(aria2.STAGING_ROOT, name)) > STAGING_ORPHAN_AGE_MS) orphans.push(name); } catch {}
   }
   for (const h of orphans) aria2.purge(h).catch(() => {});
   if (orphans.length) note("staging purged", `${orphans.length} folder(s) no job wanted`);

@@ -184,6 +184,29 @@ test("how long every encoder has been busy is told in minutes, not in rounds (a 
   assert.match(r.detail, /busy for 12 minutes/);
 });
 
+test("unfinished downloads: what is still being written belongs to somebody (another Aurora on this computer), what is not is cleared", async (t) => {
+  const fs = require("fs");
+  const path = require("path");
+  const aria2 = require("../src/media/aria2");
+  const was = { available: aria2.available, purge: aria2.purge };
+  const purged = [];
+  Object.assign(aria2, { available: () => true, purge: async (name) => { purged.push(name); } });
+  const ids = ["a".repeat(40), "b".repeat(40)];
+  t.after(() => { Object.assign(aria2, was); for (const id of ids) fs.rmSync(path.join(aria2.STAGING_ROOT, id), { recursive: true, force: true }); }); // (never the folder itself: a real server's lies there too)
+  const old = new Date(Date.now() - 3 * 60 * MIN);
+  const staged = (name, fileAt) => {
+    const dir = path.join(aria2.STAGING_ROOT, name, "A Film (2020)");
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, "a.mkv"), "x");
+    fs.utimesSync(path.join(dir, "a.mkv"), fileAt, fileAt);
+    for (const d of [dir, path.dirname(dir)]) fs.utimesSync(d, old, old);
+  };
+  staged(ids[0], new Date());
+  staged(ids[1], old);
+  await h.CHECKS.find((c) => c[0] === "staging")[3]();
+  assert.deepEqual(purged, [ids[1]]);
+});
+
 test("a slow measurement that outlives its round is waited for, not begun again beside itself", async () => {
   let begun = 0;
   let finish;
