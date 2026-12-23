@@ -120,3 +120,13 @@ test("a saved copy of a film on a drive that hangs: told to come back later, not
   assert.equal(r.status, 503); // (404 is "the copy is not there any more": the phone gives up, the website has it made again)
   assert.equal(r.headers["retry-after"], "60");
 });
+
+test("a piece of a film that was deleted meanwhile: not found, and nothing about the server's folders", async () => {
+  const file = film(H.movies, "Deleted Film (2005)", 5000);
+  scanner.scan();
+  const id = idOf(file);
+  fs.unlinkSync(file);
+  const r = await get(`/stream/transcode/${id}/jit/seg00003.ts?v=copy`);
+  assert.equal(r.status, 404);
+  assert.equal(r.text, "Not found");
+});

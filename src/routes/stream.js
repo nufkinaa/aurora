@@ -803,6 +803,8 @@ router.get("/stream/transcode/:id/jit/:file", async (req, res) => {
     res.setHeader("Cache-Control", v === "copy" && req.query.m && req.query.m === segVersion(st) ? "private, max-age=86400, immutable" : "no-cache");
     res.sendFile(file, SEND);
   } catch (err) {
+    // the film was deleted, or replaced by another file, while somebody was in it
+    if (err.code === "ENOENT" && err.path === entry.path) return res.status(404).send("Not found");
     res.status(500).send(err.message);
   }
 });
