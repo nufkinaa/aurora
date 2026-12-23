@@ -344,7 +344,9 @@ const homeRowSteps = function* ({ profileId, used = [], allow = null, allowKey =
   }
   const key = `rows|${ALGO}|${profileId}|${day}|${allow ? `kids${allowKey}` : ""}|${lead}|${[...usedIds].sort().join(",")}`;
   const built = yield* heldSteps(key, profiles.signalsStamp(profileId), function* () {
-    const model = modelFor(profileId, now);
+    let model = modelFor(profileId, now);
+    // (a child's rows are explained by titles it may see: a parent's account has others too)
+    if (allow) model = { ...model, pos: model.pos.filter((a) => state.entries.has(a.id) && allow(cardOf(state.entries.get(a.id).rec, lib))) };
     yield;
     // evidence the index cannot describe yet: learn it in the background
     if (model.unknown && model.unknown.length) learnSoon(profileId);

@@ -172,13 +172,11 @@ app.use(require("./src/lib/airtoken").middleware);
   // /api/me-something through unnoticed. `usage` is open so that a refused device can
   // still report errors (routes/usage.js keeps nothing else from it).
   const OPEN_PATHS = /^\/api\/(ping|me|server-info|usage)$|^\/api\/auth\//;
-  // Everything that serves DATA: the API, video, avatars, the picture cache (/img/*),
-  // prepared offline copies (/offline/*, whole films). Not gated on purpose: the app
-  // shell, the /admin shell (its APIs gate themselves), the app installers (a device
-  // needs one before it can sign in) and /.well-known/assetlinks.json (Android reads
-  // it with no session).
-  const GATED = (p) =>
-    /^\/(api|stream|avatars|img|offline)\//.test(p);
+  // What serves DATA (lib/resetgate.js). Not gated on purpose: the app shell, the
+  // /admin shell (its APIs gate themselves), the app installers (a device needs one
+  // before it can sign in) and /.well-known/assetlinks.json (Android reads it with no
+  // session).
+  const { GATED } = require("./src/lib/resetgate");
   // bounded: the key is the start of any refused path, which a client with no session chooses
   const wallSaid = require("./src/lib/sayonce").sayOnce({ max: 500, windowMs: 60 * 1000 });
   app.use((req, res, next) => {
@@ -642,12 +640,12 @@ if (require("./src/lib/torrentgate").enabled()) require("./src/media/downloads")
 // Profiles ARE the accounts, so sign-in has nothing to migrate: only say the mode.
 console.log(`[auth] mode=${require("./src/lib/authmode").get()}`);
 
-// Kids profiles judge a title by the STRICTEST rating any board gave it. Ratings
-// kept as one country's label are asked about again here when the house has a kids
-// profile; until then the gate uses the label.
+// Children mode judges a title by the STRICTEST rating any board gave it. Ratings kept
+// in an older shape are asked about again here when somebody in the house has it on;
+// until then the gate uses what it has.
 setTimeout(() => {
   try {
-    if (require("./src/profiles").list().some((p) => p.kids)) require("./src/media/discover").refreshCertificates();
+    if (require("./src/profiles").anyLimited()) require("./src/media/discover").refreshCertificates();
   } catch {}
 }, 20000).unref();
 

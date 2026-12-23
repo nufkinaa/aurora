@@ -320,6 +320,33 @@ test("tell me when it's ready: Web Push for the person who asked, not when they 
   }
 });
 
+test("ready to watch: in Children mode the device in the child's hands hears only of what fits", async () => {
+  const push = require("../src/lib/push");
+  const realtime = require("../src/realtime");
+  const real = { send: push.send, mayOf: realtime.mayOf };
+  const sent = [];
+  push.send = (who, msg) => { sent.push(msg.title); return 1; };
+  try {
+    for (const fits of [false, true]) {
+      await reset();
+      sent.length = 0;
+      realtime.mayOf = (id) => (id === PERSON ? () => fits : null);
+      const A = HASH("a");
+      engine.define(A);
+      const req = movie(A);
+      sources[req.imdbId] = [source(A)];
+      const j = downloads.create(req).job;
+      await flush();
+      await finish(A, j.id, () => jobOf(j.id).status === "done");
+      await flush();
+      assert.deepEqual(sent, fits ? [req.title] : [], fits ? "a title for the child" : "the parent's: not a word");
+    }
+  } finally {
+    push.send = real.send;
+    realtime.mayOf = real.mayOf;
+  }
+});
+
 // Dor's report, Haven S3E7 (2026-11-20): the copy taken for "Wrong language"
 // was a Russian TV channel's voice-over pack, its two tracks untagged (an
 // AVI): it landed as "doesn't say its language", Russian first.

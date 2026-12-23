@@ -226,11 +226,14 @@ const kidsRules = require("../lib/kids");
 // address: a child hammering the pad on the tablet does not lock the parents' phones
 // out.
 const pinAttempt = async (ip, pin) => {
-  const { tooMany, recordFail } = require("./auth")._internals;
+  const { tooMany, recordFail, fails } = require("./auth")._internals;
   const key = "kidspin:" + ip;
   if (tooMany(key)) return { status: 429, error: "too many attempts — try again in a few minutes" };
-  if (await profiles.verifyKidsPin(typeof pin === "string" ? pin : "")) return { ok: true };
-  recordFail(key);
+  recordFail(key); // (before it is checked: lib/childmode.js attempt)
+  if (await profiles.verifyKidsPin(typeof pin === "string" ? pin : "")) {
+    (fails.get(key) || []).pop();
+    return { ok: true };
+  }
   return { status: 401, error: "That's not the PIN.", wrongPin: true };
 };
 
@@ -305,14 +308,15 @@ router.post("/api/kids/enter", async (req, res) => {
   const id = String((req.body || {}).profile || "");
   const k = profiles.kidsOf(id);
   if (!k) return res.status(400).json({ error: "not a kids profile" });
-  const cur = liveLock(req);
+  const lock = liveLock(req);
+  const cur = lock || kidsSession(req); // (signed in as one, from another device's switch: no lock here)
   if (cur && cur.profile !== id && k.maxAge > cur.maxAge && (canLeave(cur.profile) || profiles.kidsPinSet())) {
     const r = await passAttempt(req, cur.profile, (req.body || {}).pin);
     if (!r.ok) return res.status(r.status).json({ error: r.error, pinRequired: true });
   }
   // re-entering the same profile keeps the original stamp (see resolveKids:
   // the stamp is compared with sign-ins made after it)
-  const at = cur && cur.profile === id ? (kidsRules.readLock(req) || {}).at : Date.now();
+  const at = lock && lock.profile === id ? kidsRules.readLock(req).at : Date.now();
   // (back inside a kids profile: the "left it" mark of an earlier PIN goes)
   res.setHeader("Set-Cookie", [kidsRules.lockCookie(id, { secure: authz.isHttps(req), at }), kidsRules.clearRelease()]);
   res.json({ ok: true, lock: { profile: id, maxAge: k.maxAge } });
@@ -726,7 +730,8 @@ router.delete("/api/profiles/:id/watch-history/:key", gate, notAChild, (req, res
 
 // What this person reported and the admin has closed since: each is told once.
 router.post("/api/profiles/:id/reports/told", gate, (req, res) => {
-  res.json({ reports: require("./reports").tell(req.params.id) });
+  // (in Children mode only the child's own: it would read the parent's words, and the parent never)
+  res.json({ reports: require("./reports").tell(req.params.id, profiles.childSince(req.params.id)) });
 });
 
 router.post("/api/profiles/:id/watchlist", gate, (req, res) => {
@@ -1054,9 +1059,12 @@ router.get("/api/profiles/:id/wrapped", gate, (req, res) => {
 
   // commitment issues: how many shows were started vs actually finished
   const progress = profiles.getProgress(req.params.id);
+  const may = apiRoutes()._internals.mayFor(child);
+  const streams = profiles.getStreamItems(req.params.id);
   let started = 0;
   let finished = 0;
-  for (const row of Object.values(progress)) {
+  for (const [id, row] of Object.entries(progress)) {
+    if (may && !may(scanner.findById(id) || { ...streams[id], id })) continue;
     if (row.finished) finished++;
     else if (row.position > 0) started++;
   }

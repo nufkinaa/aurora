@@ -57,7 +57,8 @@ before(async () => {
         keywords: { keywords: [0, 1, 2].map((j) => k.kw[(i + j) % 5]).map((name, x) => ({ id: x, name })) },
         credits: { crew: [{ id: 500 + (id % 11), name: `Director ${id % 11}`, job: "Director" }], cast: [] },
         external_ids: { imdb_id: idOf(id) },
-        release_dates: { results: [{ iso_3166_1: "US", release_dates: [{ certification: k.cert }] }] },
+        // (the later heists are for teenagers too: what a parent saw resembles something a child may see)
+        release_dates: { results: [{ iso_3166_1: "US", release_dates: [{ certification: kind === "heist" && i > 12 ? "PG-13" : k.cert }] }] },
         vote_average: 5.8 + ((i * 7) % 28) / 10, vote_count: 500 + ((i * 131) % 4000),
         poster_path: "/p.jpg", backdrop_path: "/b.jpg", overview: `A ${kind} story number ${i}.`,
       }, "movie");
@@ -86,6 +87,9 @@ before(async () => {
   profiles.stateOf("p-picker").likedGenres = ["Horror"];
   add("p-kid", { kids: { maxAge: 7 } });
   Object.assign(profiles.stateOf("p-kid").titles, finished(TITLES.family.slice(6, 12)), finished(TITLES.ghost.slice(6, 9), 3));
+
+  add("p-parent", { kids: { maxAge: 16 } }); // a parent's account in Children mode
+  Object.assign(profiles.stateOf("p-parent").titles, finished(TITLES.heist.slice(6, 13)), finished(TITLES.space.slice(6, 10), 3));
 
   recs = S("media/recs");
   base = await H.listen("routes/api", "routes/discover");
@@ -277,6 +281,16 @@ test("kids: the personalised rows hold only what the profile may watch — and a
   assert.ok(rows[0].items.length >= 8, "the row was RANKED from allowed titles, not filtered down to a stub");
   // the horror on this profile's history must not leak in as a reason either
   for (const row of rows) for (const item of row.items) assert.ok(!/ghost/.test(item.why || ""), item.why);
+});
+
+test("a parent's account in Children mode: no heading and no reason names a film above the age", async () => {
+  const r = await get("/api/home?profile=p-parent");
+  const rows = personalRows(r.body);
+  assert.ok(rows.length >= 2, `rows with a reason (${rows.map((x) => x.title)})`);
+  assert.ok(rows.some((x) => x.items.some((i) => /^heist (1[3-9]|2\d)$/.test(i.title))), "a heist for teenagers is recommended");
+  const said = rows.flatMap((x) => [x.title, x.sub, x.reason, ...x.items.map((i) => i.why)]).filter(Boolean);
+  assert.deepEqual(said.filter((s) => /heist ([6-9]|1[0-2])\b/.test(s)), [], "the heists this account has seen are rated R");
+  assert.ok(said.some((s) => /space \d/.test(s)), "what fits is still named");
 });
 
 test("More like this: one endpoint, from the server's own index when TMDB cannot be asked", async () => {

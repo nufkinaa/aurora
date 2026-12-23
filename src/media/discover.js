@@ -593,6 +593,7 @@ const META_TTL = 12 * 3600 * 1000;
 const META_STALE_MAX = 60 * 24 * 3600 * 1000;
 const META_FAIL_MS = 15 * 60 * 1000;
 const META_FAIL_MAX_MS = 24 * 3600 * 1000;
+const META_MISSED_MS = 3600 * 1000; // the title came, its rating did not: asked again after this
 const META_V = 4; // bump when the shape of `data` changes, so stale entries refetch (3: originalLanguage, 4: kidsAge)
 const metaInflight = new Map(); // key -> Promise<data>
 const metaFails = new Map(); // key -> { at, n, error }
@@ -639,19 +640,20 @@ const recentlyFailed = (key, now = Date.now()) => {
 // An entry with no strict age is asked again after a week.
 const certStore = new JsonStore(path.join(config.CACHE_DIR, "certificates.json"), {});
 const CERT_RETRY = 7 * 24 * 3600 * 1000;
-const CERT_V = 2; // 2: `a`, the strictest age
+const CERT_V = 3; // 2: `a`, the strictest age; 3: of every rating a country gave, not its first
 let certRev = 0; // moves when a rating is learnt or changes (stamp())
 const isAge = (v) => typeof v === "number" && Number.isFinite(v) && v >= 0;
-const noteCertificate = (data, { save = true } = {}) => {
+const noteCertificate = (data, { save = true, at = Date.now() } = {}) => {
   if (!data || !/^tt\d{4,12}$/.test(String(data.imdbId || ""))) return;
   const prev = certStore.data[data.imdbId];
   // a failed re-ask never erases a known rating — neither the label nor the age
   const c = data.certificate || (prev && prev.c) || null;
   const a = isAge(data.kidsAge) ? data.kidsAge : prev && isAge(prev.a) ? prev.a : null;
   const entry = {
-    c, t: data.type === "show" ? "show" : "movie", n: normalize(String(data.title || "")), y: data.year || null, at: Date.now(), v: CERT_V,
+    c, t: data.type === "show" ? "show" : "movie", n: normalize(String(data.title || "")), y: data.year || null, at, v: CERT_V,
   };
   if (a != null) entry.a = a;
+  if (a != null && !isAge(data.kidsAge)) entry.v = prev.v; // (kept: read the way of its own version)
   if (!prev || ["c", "a", "t", "n", "y"].some((f) => (prev[f] ?? null) !== (entry[f] ?? null))) certRev++;
   certStore.data[data.imdbId] = entry;
   if (save) certStore.save();
@@ -701,24 +703,25 @@ const certFresh = (hit) =>
 // route: a short queue, two at a time, each id at most once a week. Without a TMDB
 // key there is nothing to learn.
 const certQueue = [];
+const certSweep = []; // refreshCertificates' round of the whole store: after what somebody's page asked for
 const certQueued = new Set();
 let certRunning = 0;
 const pumpCertificates = () => {
-  while (certRunning < 2 && certQueue.length) {
-    const { type, imdbId } = certQueue.shift();
+  while (certRunning < 2 && (certQueue.length || certSweep.length)) {
+    const { type, imdbId } = (certQueue.length ? certQueue : certSweep).shift();
     certRunning++;
     // (a FRESH meta-cache hit never passes through the fetch path, hence the
-    // note here; a stale one is asked again — it is a rating we are after)
-    ((metaAge(type, imdbId) ?? Infinity) < META_TTL ? meta(type, imdbId) : fetchMetaOnce(type, imdbId))
-      // (a meta-cache hit never passes through the fetch path, hence the note here)
-      .then((data) => noteCertificate(data))
+    // note here; a stale one is asked again — it is a rating we are after —
+    // and so is one whose rating was read an older way)
+    const old = certStore.data[imdbId] && certStore.data[imdbId].v !== CERT_V;
+    (!old && (metaAge(type, imdbId) ?? Infinity) < META_TTL ? meta(type, imdbId).then((data) => noteCertificate(data)) : fetchMetaOnce(type, imdbId))
       .catch(() => {
         // remembered as "asked", so a dead id isn't retried on every home load
         // — keeping whatever was known about it before
         const prev = certStore.data[imdbId] || {};
         certStore.data[imdbId] = {
           c: prev.c || null, t: prev.t || (type === "series" ? "show" : "movie"), n: prev.n || "", y: prev.y || null,
-          at: Date.now(), v: CERT_V, ...(isAge(prev.a) ? { a: prev.a } : {}),
+          at: Date.now(), v: CERT_V, ...(isAge(prev.a) ? { a: prev.a, v: prev.v } : {}),
         };
         certStore.save();
       })
@@ -739,7 +742,7 @@ const warmCertificate = (type, imdbId, { bulk = false } = {}) => {
   if (certQueued.has(imdbId) || (!bulk && certQueue.length >= 400)) return false;
   certQueued.add(imdbId);
   const kind = type || hit.t;
-  certQueue.push({ type: kind === "series" || kind === "show" ? "series" : "movie", imdbId });
+  (bulk ? certSweep : certQueue).push({ type: kind === "series" || kind === "show" ? "series" : "movie", imdbId });
   pumpCertificates();
   return true;
 };
@@ -851,7 +854,14 @@ const fetchMeta = async (type, id) => {
       }));
   }
 
-  const facts = (await beside) || (await certification.titleFacts(kind, m.moviedb_id)) || certification.NOTHING;
+  const first = await beside;
+  let facts = first || (await certification.titleFacts(kind, m.moviedb_id));
+  const had = metaCache.get(key, { keep: false });
+  // TMDB was asked and did not answer (a title it does not know is null): what it said
+  // before stands, and it is asked again in an hour.
+  const missed = facts === certification.NOTHING && !!config.TMDB_KEY && !!(first || m.moviedb_id);
+  if (missed && had) facts = had.data;
+  facts = facts || certification.NOTHING;
   const data = {
     id,
     type: cinemetaType === "series" ? "show" : "movie",
@@ -891,12 +901,13 @@ const fetchMeta = async (type, id) => {
     originalLanguage: facts.originalLanguage,
   };
 
-  const had = metaCache.get(key, { keep: false });
   // (a refresh that brought nothing new does not make every answer built
   // from the cache be worked out again)
   if (!had || JSON.stringify(had.data) !== JSON.stringify(data)) metaRev++;
-  metaCache.set(key, { at: Date.now(), v: META_V, data });
-  noteCertificate(data); // the kids gate's long-lived copy of the rating
+  const soon = (every) => Date.now() - (missed ? every - META_MISSED_MS : 0);
+  metaCache.set(key, { at: soon(META_TTL), v: META_V, data });
+  // the kids gate's long-lived copy of the rating
+  if (!missed || certificateAge(data.imdbId) == null) noteCertificate(data, { at: soon(CERT_RETRY) });
   return data;
 };
 

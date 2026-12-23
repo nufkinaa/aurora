@@ -106,6 +106,16 @@ const itemsByArt = (p) => {
 };
 // What a person in Children mode may see, as a test over a title (null: everything).
 const mayFor = (kid) => (kid ? (item) => kids.allowed(item, kid.maxAge, kidsCertOf) : null);
+// A title hidden for having NO rating gets one asked for in the background
+// (two at a time, once a week per title, only with a TMDB key) — so a kids
+// profile fills up over the next loads instead of staying empty.
+const askRating = (item) => {
+  if (!item || typeof item !== "object") return;
+  const show = item.showId ? scanner.findById(item.showId) : null;
+  const t = show || item;
+  const imdbId = t.imdbId || identity.imdbIdFor(t);
+  if (imdbId) discover.warmCertificate(t.type === "show" || t.type === "series" ? "series" : "movie", imdbId);
+};
 const kidsGate = kids.createGate({
   kidsFor,
   certOf: kidsCertOf,
@@ -114,16 +124,7 @@ const kidsGate = kids.createGate({
   findById: (id) => scanner.findById(id),
   streamItem: (profileId, id) => profiles.getStreamItem(profileId, id),
   certByTitle: (type, title, year) => discover.certificateByTitle(type, title, year),
-  // A title hidden for having NO rating gets one asked for in the background
-  // (two at a time, once a week per title, only with a TMDB key) — so a kids
-  // profile fills up over the next loads instead of staying empty.
-  onUnknown: (item) => {
-    if (!item || typeof item !== "object") return;
-    const show = item.showId ? scanner.findById(item.showId) : null;
-    const t = show || item;
-    const imdbId = t.imdbId || identity.imdbIdFor(t);
-    if (imdbId) discover.warmCertificate(t.type === "show" || t.type === "series" ? "series" : "movie", imdbId);
-  },
+  onUnknown: askRating,
 });
 router.use(kidsGate);
 
@@ -1075,7 +1076,8 @@ const homeSteps = function* (profileId, kid, slim) {
   // A kids profile's rows are built from what it may see, so they are full
   // rows; the gate in front of this router still has the last word.
   const may = mayFor(kid);
-  const fit = (list) => (may ? list.filter(may) : list);
+  // (the gate never meets what is left out here, so its rating is asked for here)
+  const fit = (list) => (may ? list.filter((i) => may(i) || askRating(i)) : list);
   const movies = fit(scanner.index.movies);
   const shows = fit(scanner.index.shows);
   const local = [...movies, ...shows];

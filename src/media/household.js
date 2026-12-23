@@ -364,8 +364,11 @@ const make = (deps) => {
   // Everything this person has been shown counts as looked at (the Show all page).
   const markSeen = (to) => {
     const t = now();
+    const me = personOf(to);
+    // (in Children mode what does not fit was not shown: it stays new)
+    const shown = (r) => !(me && me.kids) || ageOf(to, r.title) === "ok";
     let n = 0;
-    for (const r of data().recs) if (r.to === to && !r.seenAt) { r.seenAt = t; n++; }
+    for (const r of data().recs) if (r.to === to && !r.seenAt && shown(r)) { r.seenAt = t; n++; }
     if (n) { store.save(); bump(to); }
     return { ok: true, n };
   };
@@ -590,7 +593,7 @@ const realDeps = () => {
       if (!k) return "ok";
       const item = { imdbId: title.imdbId || undefined, type: title.type, ...(title.id ? { id: title.id } : {}) };
       const age = kids.ageOf(certOf(item));
-      if (age == null) return "unrated";
+      if (age == null) { require("./discover").warmCertificate(title.type, title.imdbId); return "unrated"; } // (known at the next look)
       return age <= k.maxAge ? "ok" : "too-old";
     },
     // A ping to a person's open apps: "something new arrived", never what: the app asks

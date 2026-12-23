@@ -157,9 +157,9 @@ router.delete("/api/admin/reports/:id", adminOnly, (req, res) => {
   res.json({ ok: true });
 });
 
-// What this person reported and is closed since: each is told once (routes/profiles.js).
-const tell = (profileId) => {
-  const news = store.data.reports.filter((r) => r.by === profileId && r.status === "closed" && r.told === false);
+// What this person reported (from `since` on) and is closed since: each is told once (routes/profiles.js).
+const tell = (profileId, since = 0) => {
+  const news = store.data.reports.filter((r) => r.by === profileId && r.status === "closed" && r.told === false && r.at >= since);
   for (const r of news) r.told = true;
   if (news.length) store.save();
   return news.map((r) => ({ id: r.id, at: r.at, text: r.text.slice(0, 200) }));

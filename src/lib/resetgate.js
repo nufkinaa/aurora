@@ -36,9 +36,10 @@ const sessions = require("./sessions");
 const profiles = require("../profiles");
 const authz = require("./authz");
 
-// Everything that serves data — the sign-in wall's list (server.js), plus
-// /offline/ (the prepared copy a phone saves: video, served by routes/stream.js).
-const GATED = (p) => /^\/(api|stream|avatars|img|offline)\//.test(p);
+// Everything that serves DATA: the API, video, avatars, the picture cache (/img/*),
+// prepared offline copies (/offline/*, whole films). The sign-in wall (server.js) asks
+// the same. Express finds a route whatever the case, so /API/library is one of them.
+const GATED = (p) => /^\/(api|stream|avatars|img|offline)\//i.test(p);
 
 // What the request carries, and whose it is while it is LIVE.
 const read = (req) => {
@@ -209,5 +210,5 @@ const tellSignedOut = (id, except = "", { web = false } = {}) => {
 };
 
 module.exports = {
-  middleware, restrictedProfile, signedOut, allowedWhileRestricted, signingInAgain, finish, tellSignedOut,
+  middleware, restrictedProfile, signedOut, allowedWhileRestricted, signingInAgain, finish, tellSignedOut, GATED,
 };

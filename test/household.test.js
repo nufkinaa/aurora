@@ -194,6 +194,19 @@ test("a kids profile: a title above its age, or with no age rating, is refused â
   assert.deepEqual(hh.forRecipient("noa").items.map((g) => g.key), ["tt1000001"]);
 });
 
+test("a parent's account in Children mode: what only the parent may see stays new for the parent", () => {
+  const people = [{ id: "dana", name: "Dana" }, { id: "avi", name: "Avi" }];
+  const { hh } = rig({ people });
+  hh.send("dana", ["avi"], { imdbId: "tt1000001", type: "movie", title: "Cartoon" });
+  hh.send("dana", ["avi"], { imdbId: "tt1000002", type: "movie", title: "Horror" });
+  people[1].kids = { maxAge: 7 };
+  assert.deepEqual(hh.forRecipient("avi").items.map((g) => g.title.title), ["Cartoon"]);
+  hh.markSeen("avi"); // (the child has looked at the row)
+  people[1].kids = null;
+  assert.deepEqual(hh.forRecipient("avi").items.map((g) => [g.title.title, g.unseen]).sort(), [["Cartoon", false], ["Horror", true]]);
+  assert.deepEqual(hh.sentBy("dana").map((g) => [g.title.title, g.to[0].status]).sort(), [["Cartoon", "seen"], ["Horror", "sent"]]);
+});
+
 test("a kids limit lowered later: what was sent before is filtered on the way out", () => {
   const people = [{ id: "dana", name: "Dana" }, { id: "noa", name: "Noa", kids: { maxAge: 18 } }];
   const { hh } = rig({ people });

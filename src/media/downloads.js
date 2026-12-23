@@ -2892,6 +2892,7 @@ const finish = async (job, destPath) => {
   for (const who of askers) {
     const ready = seams.readyNotice(who);
     if (!ready && !langLine) continue;
+    if (!updateFor(job, { profileId: who })) continue; // (Children mode, and it is not for a child)
     try {
       const libId = scanner.idForPath(destPath);
       const base = job.replaces ? "The new version is in — ready to watch." : "Downloaded and ready to watch.";
