@@ -99,16 +99,22 @@ export const preLoaderFor = (Hls) => {
 // A fragment loader that measures the line, not the server's work: the load's start moves up to
 // its first byte (lineTimeOnly).
 // 
-// It also gives up a load that went silent (Wi-Fi changed, router restarted): such a connection
-// never errors, and hls.js would wait 60 s and then take the line for slow. No bytes for
-// LOAD_SILENT_BODY_MS, or none at all after LOAD_SILENT_NONE_MS, is a timeout: hls.js asks
-// again, and the dead wait is kept out of its estimate.
+// It also hands a light segment on in small portions (portionOf), and gives up a load that went
+// silent (Wi-Fi changed, router restarted): such a connection never errors, and hls.js would wait
+// 60 s and then take the line for slow. No bytes for LOAD_SILENT_BODY_MS, or none at all after
+// LOAD_SILENT_NONE_MS, is a timeout: hls.js asks again, and the dead wait is kept out of its estimate.
 const LOAD_SILENT_BODY_MS = 6000;
 const LOAD_GONE_QUIET_MS = 2000; // (no bytes this long: hls.js's emergency switch stands aside — see PatientAbr)
 const LOAD_SILENT_NONE_MS = 8000;
 // an encoded rung's first byte waits on the encoder; asked again, the server carries on with
 // the same segment
 const LOAD_SILENT_NONE_ENC_MS = 15000;
+// Of a segment still arriving, hls.js hands on 128 kB at a time: nearly the whole of a light one of two
+// seconds, so nothing of it was seen before it was all here. An eighth of it is handed on instead (16 kB at
+// least, never more than hls.js's own): at 1.5 Mbit/s the first picture comes after 0.2 s, not 0.7. From
+// 1 MB on, or of a size not told, a segment is as it was.
+const LOAD_PORTION_MIN = 16384;
+const portionOf = (total, most) => (total > 0 ? Math.min(most, Math.max(LOAD_PORTION_MIN, Math.round(total / 8))) : most);
 const lineLoaders = new WeakMap();
 export const lineFirstLoader = (Base) => {
   if (lineLoaders.has(Base)) return lineLoaders.get(Base);
@@ -148,7 +154,10 @@ export const lineFirstLoader = (Base) => {
           try { callbacks.onTimeout(st, context, null); } catch {}
         }, 1000);
       }
-      return super.load(context, config, wrapped);
+      const { stats } = this;
+      // (read by hls.js once the answer has begun, and so its size is known; a header piece has no such number)
+      const conf = !config || !Number.isFinite(config.highWaterMark) ? config : { ...config, get highWaterMark() { return portionOf(stats.total, config.highWaterMark); } };
+      return super.load(context, conf, wrapped);
     }
   };
   lineLoaders.set(Base, L);
