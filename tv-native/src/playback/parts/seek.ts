@@ -1,14 +1,13 @@
 // Going to another second. A burst of presses moves the marker at once and the film once; a place the
 // server's stream does not hold means a new stream there; everything after the film's own clock has to
 // know which of several seeks is the last one.
-import {SKIP_STEPS} from '../../episodeRules';
 import {sendPartyState} from '../../party';
 import {seekStarted} from '../../telemetry';
 import {trail} from '../../trail';
 import {toMedia} from '../clock';
 import {seekOnKey} from '../keyframes';
-import {heldSince, tapLoaded} from '../scrubAccel';
-import {PHONE, Session, sleep} from '../session';
+import {heldSince, TAP_STEP_S, tapLoaded} from '../scrubAccel';
+import {Session, sleep} from '../session';
 import {tuning} from '../tuning';
 import {keptBehind} from './source';
 
@@ -132,8 +131,7 @@ export const addSeek = (p: Session) => {
     p.commitSeek(mine);
   };
 
-  // The jump buttons: ten seconds a press; on a television more, the longer the presses go on.
-  let streak = 0;
+  // The phone's jump buttons: ten seconds a press.
   let sum = 0;
   let last = {dir: 0, at: 0};
   p.skip = dir => {
@@ -141,15 +139,13 @@ export const addSeek = (p: Session) => {
     const now = Date.now();
     const at = p.dropScrub();
     if (at != null) p.pendingSeek = at;
-    if (now - last.at > CHAIN_MS || dir !== last.dir) streak = sum = 0;
+    if (now - last.at > CHAIN_MS || dir !== last.dir) sum = 0;
     last = {dir, at: now};
-    // (a phone says ten on its button: every press is ten)
-    const step = PHONE ? SKIP_STEPS[0] : SKIP_STEPS[Math.min(streak++, SKIP_STEPS.length - 1)];
-    sum += step;
+    sum += TAP_STEP_S;
     const from = p.pendingSeek ?? p.s.seekPreview ?? p.cur;
     p.show(); // (first: it puts the film's own second on the bar)
     p.looseSeek = true;
-    const to = from + dir * step;
+    const to = from + dir * TAP_STEP_S;
     // (loaded already: at once, without waiting for more presses; a room is told once)
     if (tuning().tapSeekNow && !p.isTorrent && !p.ours() && p.pendingSeek == null && p.s.seekPreview == null && p.loadedAt(to)) p.seekNow(to);
     else p.seekTo(to);
