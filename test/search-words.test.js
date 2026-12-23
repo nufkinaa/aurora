@@ -79,3 +79,14 @@ test("dr who, mister robot, romeo and juliet: a short form is the word it is sho
   assert.deepEqual((await found("romeo and juliet")).sort(), ["Romeo + Juliet", "Romeo and Juliet"]);
   assert.deepEqual((await found("romeo & juliet")).sort(), ["Romeo + Juliet", "Romeo and Juliet"]);
 });
+
+test("a name with another year: that name first, not what only begins with it", async () => {
+  // (Part Two is the household's own: it was taken for the name with one letter wrong, and lifted)
+  house({ library: [lib("L1", "movie", "Dune: Part Two", 2024)], movies: [cat("movie", "Dune", 2021), cat("movie", "Dune", 1984), cat("movie", "Dune Drifter", 2010)] });
+  const named = async (q, commit) => (await engine.search(q, { wait: true, commit })).results.map((r) => `${r.title} ${r.year}`);
+  for (const commit of [true, false]) {
+    assert.deepEqual((await named("dune 2019", commit)).slice(0, 2), ["Dune 2021", "Dune 1984"]);
+    assert.deepEqual(await named("dune 1984", commit), ["Dune 1984", "Dune 2021"], "the one film was named: nothing near it");
+  }
+  assert.equal((await named("dnue 2024", true))[0], "Dune: Part Two 2024");
+});

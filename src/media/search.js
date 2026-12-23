@@ -351,8 +351,8 @@ const layoutOf = (Q) => {
   return Q.lay;
 };
 
-// The title tiers for one title, year reading included. The answer is ONE
-// object, used again by the next call: read it before calling again.
+// The title tiers for one title, year reading included (`ym`: how well the year typed fits,
+// 1 to -1). The answer is ONE object, used again by the next call: read it before calling again.
 const TS = { tier: 0, ym: 0, lit: 0 };
 const titleScore = (Q, tf, year) => {
   TS.tier = TS.ym = TS.lit = 0;
@@ -371,7 +371,7 @@ const titleScore = (Q, tf, year) => {
       const near = Q.yq.length === 4 && year && Math.abs(Number(Q.yq) - year) === 1;
       if (y && y.startsWith(Q.yq)) { alt = Q.yq.length === 4 ? b : b - 10; m = y === Q.yq ? 1 : 0; }
       else if (near) { alt = b; m = 0.5; }
-      else if (Q.yq.length === 4 && b >= 900) alt = b - 250; // the name, another year
+      else if (Q.yq.length === 4 && b >= 900) { alt = b - 250; m = -1; } // the name, another year
       if (alt > tier) {
         tier = alt;
         ym = m;
@@ -588,7 +588,7 @@ const NOTABLE_VOTES = 1000; // TMDB votes, for a title only the recommender's in
 const G_NOTABLE = 3, G_SLIP = 2, G_EXACT = 1;
 const place = (Q, d, m, livePop, typing) => {
   if (m.kind !== "title" && m.kind !== "aka") return 0;
-  const slip = m.tier === FUZZY_WHOLE;
+  const slip = m.tier === FUZZY_WHOLE && m.ym >= 0; // (650 is also the start of a name, with another year)
   // one slip from a title the household owns, or from the catalogue's own
   // first answer for these letters: it goes right under "starts with"
   if (slip && (d.inLibrary || livePop >= 0.9)) m.tier = LIFTED;
