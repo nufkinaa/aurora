@@ -29,7 +29,7 @@ const pick = (url: string) => {
   mockInitial = url;
   act(() => [...mockListeners].forEach(f => f({url})));
 };
-const pass = () => act(async () => void (await new Promise<void>(r => setTimeout(() => r(), 90))));
+const pass = () => act(async () => void (await jest.advanceTimersByTimeAsync(400)));
 const mount = async () => {
   let r!: TestRenderer.ReactTestRenderer;
   await act(async () => void (r = TestRenderer.create(<Home />)));
@@ -38,6 +38,7 @@ const mount = async () => {
 };
 
 beforeEach(() => {
+  jest.useFakeTimers();
   mockInitial = null;
   opened.length = mockPushed.length = 0;
   noteAppRun();

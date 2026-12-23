@@ -27,7 +27,7 @@ jest.mock('../../src/api', () => {
 import AppRoot, {RootUi} from '../../src/AppRoot';
 import {useApp} from '../../src/AppContext';
 
-const store: Map<string, string> = jest.requireMock('@react-native-async-storage/async-storage').__store;
+const store: Map<string, string> = require('./async-storage-stub').__store;
 let shown = '';
 let leave: () => void;
 const page = (name: string) => () => ((shown = name), null);

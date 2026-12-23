@@ -2,9 +2,9 @@ import './src/viewsOnDemand'; // before React Native's UIManager
 import './src/nativeUi'; // before any native view mounts: it hands them the theme
 import './src/typeface'; // before any screen makes its styles
 import { AppRegistry } from 'react-native';
-import App from './App';
 import { name as appName } from './app.json';
 import { readAhead } from './src/startRead';
 
-readAhead(); // (App is only taken in when it is asked for: the line below)
+readAhead(); // before the app is taken in (an import would come first), so that both go on side by side
+const App = require('./App').default;
 AppRegistry.registerComponent(appName, () => App);

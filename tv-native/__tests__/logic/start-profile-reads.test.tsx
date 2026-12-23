@@ -40,7 +40,7 @@ import {useMe} from '../../src/navSection';
 import {personNow, refreshPerson} from '../../src/personSync';
 import {clearProfileCaches} from '../../src/profileScope';
 
-const store: Map<string, string> = jest.requireMock('@react-native-async-storage/async-storage').__store;
+const store: Map<string, string> = require('./async-storage-stub').__store;
 const names: (string | undefined)[] = [];
 const Rail = () => {
   const me = useMe(useApp().profileId);

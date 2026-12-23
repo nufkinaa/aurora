@@ -27,7 +27,7 @@ import {useApp} from '../../src/AppContext';
 import {clearProfileCaches} from '../../src/profileScope';
 import {useProfileWall} from '../../src/profileWall';
 
-const {default: box, __store: store} = jest.requireMock('@react-native-async-storage/async-storage');
+const {default: box, __store: store} = require('./async-storage-stub');
 const works = {...box};
 const seen: string[] = [];
 const page = (name: string) => () => (seen.push(name), null);

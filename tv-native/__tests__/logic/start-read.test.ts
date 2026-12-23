@@ -1,6 +1,6 @@
 // What a start needs from the storage is set out for by the entry file, before the app itself is taken in
 // (src/startRead.ts). A start in a process that lived on must not go by that first read.
-const store: Map<string, string> = jest.requireMock('@react-native-async-storage/async-storage').__store;
+const store: Map<string, string> = require('./async-storage-stub').__store;
 
 import {clearProfileCaches} from '../../src/profileScope';
 import {primedSnapshot, saveSnapshot, whenSnapshot} from '../../src/homeSnapshot';
@@ -11,10 +11,10 @@ test('the first start has what was read ahead, Home\'s copy with it; the next on
   store.set('aurora.token', 't1');
   store.set('aurora.mustReset', 'p1');
   await saveSnapshot({v: 1, at: Date.now(), server: 'https://here', profileId: 'p1', audience: 'all', chars: 2, text: '{}'});
-  const AsyncStorage = jest.requireMock('@react-native-async-storage/async-storage').default;
+  const AsyncStorage = require('./async-storage-stub').default;
   const read = jest.spyOn(AsyncStorage, 'getItem');
   readAhead();
-  await new Promise(r => setTimeout(r, 0));
+  await new Promise<void>(r => setTimeout(() => r(), 0));
   expect(primedSnapshot('p1')?.rec?.text).toBe('{}'); // (there before anybody asked)
   const n = read.mock.calls.length;
   const [s, , owed] = await startRead();

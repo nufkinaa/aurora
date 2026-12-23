@@ -16,9 +16,30 @@ import AppRoot, {RootUi} from '../../src/AppRoot';
 import {clearProfileCaches} from '../../src/profileScope';
 import {saveSnapshot} from '../../src/homeSnapshot';
 
-const store: Map<string, string> = jest.requireMock('@react-native-async-storage/async-storage').__store;
-type Ask = {path: string; answer: (body: object | null) => void};
+const store: Map<string, string> = require('./async-storage-stub').__store;
+type Ask = {path: string; answer: (body: object) => void};
 let asks: Ask[] = [];
+// (the line: every request waits until it is answered here)
+class Line {
+  status = 0;
+  response = '';
+  onload: null | (() => void) = null;
+  open(_: string, url: string) {
+    asks.push({
+      path: url.replace(/^https?:..[^/]+/, ''),
+      answer: body => {
+        this.status = 200;
+        this.response = JSON.stringify(body);
+        this.onload?.();
+      },
+    });
+  }
+  setRequestHeader() {}
+  getAllResponseHeaders = () => '';
+  abort() {}
+  send() {}
+}
+(globalThis as {XMLHttpRequest?: unknown}).XMLHttpRequest = Line;
 const homes = () => asks.filter(a => a.path.startsWith('/api/home'));
 const HOME = {hero: [], rows: [{id: 'continue', title: 'Continue Watching', items: []}]};
 let got: unknown;
@@ -37,7 +58,8 @@ const open = async () => {
   await act(async () => void (tree = TestRenderer.create(<AppRoot ui={ui} />)));
   await pass();
 };
-const signin = (body: object | null) => asks.filter(a => !a.path.startsWith('/api/home')).forEach(a => a.answer(body && (a.path === '/api/me' ? {authMode: 'closed', user: {profileId: 'p1'}} : {ok: true, profileId: 'p1', token: 't2'})));
+const signin = () =>
+  act(async () => asks.filter(a => !a.path.startsWith('/api/home')).forEach(a => a.answer(a.path === '/api/me' ? {authMode: 'closed', user: {profileId: 'p1'}} : {ok: true, profileId: 'p1', token: 't2'})));
 
 beforeEach(() => {
   clearProfileCaches();
@@ -46,18 +68,13 @@ beforeEach(() => {
   store.set('aurora.serverSaid', JSON.stringify({url: URL, authMode: 'closed', imgBlur: false, hosts: []}));
   asks = [];
   got = undefined;
-  (globalThis as {fetch: unknown}).fetch = (url: string) =>
-    new Promise((yes, no) => asks.push({
-      path: url.replace(/^https?:\/\/[^/]+/, ''),
-      answer: b => (b ? yes({ok: true, status: 200, headers: {get: () => null}, text: async () => JSON.stringify(b), json: async () => b}) : no(new Error('lost'))),
-    }));
 });
 afterEach(() => act(async () => tree.unmount()));
 
 test('nothing kept: Home is asked for once they are known to be in, before the ping is back, and only once', async () => {
   await open();
   expect(homes()).toHaveLength(0);
-  signin({});
+  await signin();
   await pass();
   expect(homes()).toHaveLength(1);
   await act(async () => mockPing(URL));
@@ -71,19 +88,21 @@ test('nothing kept: Home is asked for once they are known to be in, before the p
 test('something kept is shown meanwhile, and nothing is asked before Home runs', async () => {
   await saveSnapshot({v: 1, at: Date.now(), server: URL, profileId: 'p1', audience: 'all', chars: 2, text: '{}'});
   await open();
-  signin({});
+  await signin();
   await pass();
   expect(homes()).toHaveLength(0);
 });
 
 test('another server answered the ping: Home asks that one, and does not wait for the first', async () => {
   await open();
-  signin({});
+  await signin();
   await pass();
   await act(async () => mockPing('http://10.0.0.1:4000'));
   await pass();
-  signin({}); // (the sign-in is asked again too)
-  await pass();
+  for (let i = 0; i < 2; i++) {
+    await signin(); // (the sign-in is asked again too: who it is, then the unlock)
+    await pass();
+  }
   expect(homes()).toHaveLength(2);
   homes()[1].answer(HOME);
   await pass();
