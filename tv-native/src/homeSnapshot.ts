@@ -32,6 +32,7 @@
 // At most four profiles are kept (the oldest goes); a profile change empties
 // the copy held in memory (profileScope.ts), never the box's.
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import {audienceOf, getBaseUrl} from './api';
 import {takeBlur} from './blur';
 import {registerProfileCache} from './profileScope';
 import {loadKidsLock} from './storage';
@@ -71,6 +72,13 @@ export function usable(
   if (!want.audience || rec.audience !== want.audience) return false;
   const age = want.now - rec.at;
   return age >= 0 && age <= SNAPSHOT_MAX_AGE_MS;
+}
+
+/** This box's copy, when it may be painted for this profile as things stand now. */
+export function paintable(profileId: string, got: Primed | undefined): Snapshot | null {
+  if (!got || !got.rec) return null;
+  const audience = expectedAudience(profileId, audienceOf(profileId), got.lock);
+  return usable(got.rec, {server: getBaseUrl(), profileId, audience, now: Date.now()}) ? got.rec : null;
 }
 
 /** The record's answer, ready to draw (the placeholders filed, as a fresh read files them). */
