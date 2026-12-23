@@ -67,7 +67,7 @@ fs.writeFileSync(RESTART_JS, [
 // ---- a fake Aurora for one case ----
 const readVersion = (dir) => JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf8")).version;
 const startFake = async (srv) => {
-  const fake = { version: "1.0.0", startedAt: Date.now() - 10000 * 1000, broken: false, stopping: false, watching: 0, paused: 0, restarts: 0 };
+  const fake = { version: "1.0.0", startedAt: Date.now() - 10000 * 1000, broken: false, stopping: false, late: 0, watching: 0, paused: 0, restarts: 0 };
   const server = http.createServer((req, res) => {
     const json = (code, body) => { res.writeHead(code, { "Content-Type": "application/json" }); res.end(JSON.stringify(body)); };
     if (req.url === "/__restart" && req.method === "POST") {
@@ -79,6 +79,7 @@ const startFake = async (srv) => {
       return json(200, { ok: true });
     }
     if (req.url === "/healthz") {
+      if (fake.late > 0) { fake.late--; return; } // the thread is held for longer than the question waits
       if (fake.stopping) return json(503, { ok: false, stopping: true, version: fake.version });
       if (fake.broken) return json(500, { error: "broken" });
       return json(200, { ok: true, uptime: Math.floor((Date.now() - fake.startedAt) / 1000), version: fake.version, loop: null });
@@ -488,6 +489,19 @@ describe("nufurora auto-update (scripts/nufurora/update.sh)", { concurrency: tru
     assert.match(r.log, /does not answer \/healthz/);
     assert.equal(await head(fx), sha);
     assert.equal(fx.fake.version, "1.1.0");
+  });
+
+  it("a server that is too busy to answer at once is not an empty house: asked again", async (t) => {
+    const fx = await fixture(t);
+    const before = await head(fx);
+    await release(fx, "1.1.0");
+    fx.fake.late = 1;
+    fx.fake.watching = 2;
+    const r = await run(fx);
+    assert.equal(r.code, 0, r.out);
+    assert.match(r.log, /2 watching or paused/);
+    assert.equal(await head(fx), before);
+    assert.equal(fx.fake.restarts, 0);
   });
 
   it("a server that has just started is given time for the viewers to reconnect", async (t) => {

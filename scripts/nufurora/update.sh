@@ -313,9 +313,13 @@ wait_healthy() {
 
 # 0 = go ahead, 1 = refused, 2 = put off until the next run
 check_watchers() {
-  local h rc n up what="watching"
-  h=$(probe health 2>/dev/null)
-  rc=$?
+  local h rc n up i what="watching"
+  # (an answer that does not come in 5 s is a busy server, with people watching: asked again)
+  for i in 1 2 3; do
+    h=$(probe health 2>/dev/null)
+    rc=$?
+    case "$h" in *"(timeout)"*) sleep 5 ;; *) break ;; esac
+  done
   if [ "$rc" != 0 ]; then
     log "the server does not answer /healthz (${h:-no answer}): nobody can be watching; going ahead"
     return 0
