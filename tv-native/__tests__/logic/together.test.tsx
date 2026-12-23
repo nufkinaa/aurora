@@ -219,3 +219,10 @@ test('"Start with a code" pressed twice: one party, and the code on the screen i
   await told('party_created', {party: room({playing: false, position: 0}, {you: 'h'})});
   expect(said()).toContain('ABCD');
 });
+
+test('back in one’s own party after the app was closed: not "with" oneself', async () => {
+  answers({playing: true, position: 500}, {you: 'h'});
+  await open(film, {party: 'ABCD'});
+  await picture();
+  expect(said()).toContain('You are watching together');
+});
