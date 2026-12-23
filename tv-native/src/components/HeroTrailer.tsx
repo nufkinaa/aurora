@@ -83,7 +83,10 @@ export function useQuietTrailer(film: Film, rules: Rules) {
   const end = useRef((now?: boolean) => {
     const f = film.get();
     if (!f) return;
-    if (f.on) r.current.gone();
+    if (f.on) {
+      r.current.gone();
+      film.onButton = false; // (it goes, and a button that is gone does not say that focus left it)
+    }
     if (now || !f.on) {
       film.handle.current?.cmd('stop');
       return film.set(null);

@@ -178,6 +178,15 @@ test('it stands still: the picture is back, but not for a short wait, and later 
   expect(f.get()).toBeNull();
 });
 
+test('the button that turns the sound on had the focus and went with the film: the next one leaves the focus where it is', async () => {
+  await open();
+  await plays();
+  f.onButton = true; // (the view that goes says nothing of the focus it loses)
+  f.said('ended');
+  expect(gone).toBe(1);
+  expect(f.onButton).toBe(false);
+});
+
 // (last: it stays so until Aurora is opened again)
 test('a line too thin for them is found out though the page turns first, and then no more is fetched', async () => {
   await open();
