@@ -470,7 +470,10 @@ const createSnapshot = async (opts) => {
   let sqlEntries = [];
   try { sqlEntries = await require("./sqlitestore").backupEntries(dataDir); } catch (e) { warnings.push(`the stores in SQLite could not be copied (${(e && e.message) || e}) — this snapshot does not hold them`); }
   for (const e of sqlEntries) {
-    if (entries.some((x) => x.name === e.as)) continue;
+    // (an older JSON file still lying beside the database, its renaming refused at the
+    // start: the rows are the truth, backupEntries leaves out what a newer file replaces)
+    const old = entries.findIndex((x) => x.name === e.as);
+    if (old >= 0) { total -= entries[old].data.length; entries.splice(old, 1); files.splice(old, 1); }
     total += e.data.length;
     if (total > MAX_TOTAL_BYTES) throw new Error("the state to back up is over 1 GB — something that is not state is in the data folder");
     files.push({ path: e.as, size: e.data.length, sha256: sha256(e.data), mtime: new Date(e.mtime).toISOString() });

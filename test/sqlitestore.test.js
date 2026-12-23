@@ -735,6 +735,35 @@ test("a backup holds each SQLite store as data/<name>.json (from one consistent 
   }
 });
 
+test("a backup holds the rows, not an old JSON file whose renaming was refused at the start; a newer one (written because SQLite would not take it) is what it holds", { skip }, async () => {
+  const backup = require("../src/lib/backup");
+  const dir = tmp();
+  const bdir = tmp();
+  try {
+    const file = path.join(dir, "downloads.json");
+    write(file, SEEDS["downloads.json"]());
+    const s = open(file, []);
+    const old = fs.readFileSync(path.join(dir, files(dir).find((n) => /^downloads\.json\.migrated-/.test(n))));
+    MUTATE["downloads.json"](s.data);
+    s.flush();
+    fs.writeFileSync(file, old); // a scanner held it: it could not be renamed, and stays until the next start
+    fs.utimesSync(file, new Date(Date.now() - 3600e3), new Date(Date.now() - 3600e3));
+    const now = Date.UTC(2026, 9, 8);
+    const snap = await backup.createSnapshot({ dataDir: dir, backupDir: bdir, now });
+    assert.equal(backup._internals.copyFromSnapshotsSync(s.name, [bdir]).text, JSON.stringify(s.data));
+    const v = await backup.verify(snap.path);
+    assert.deepEqual([v.ok, v.files, v.bytes], [true, 2, snap.bytes], "downloads.json once, and the database's own copy");
+    fs.writeFileSync(file, '[{"id":"written as a file"}]');
+    fs.utimesSync(file, new Date(Date.now() + 5000), new Date(Date.now() + 5000));
+    await backup.createSnapshot({ dataDir: dir, backupDir: bdir, now: now + 1000 });
+    assert.equal(backup._internals.copyFromSnapshotsSync(s.name, [bdir]).text, '[{"id":"written as a file"}]');
+    forget(s);
+  } finally {
+    rm(dir);
+    rm(bdir);
+  }
+});
+
 test("status: which stores are in SQLite, their rows, the database", { skip }, () => {
   const dir = tmp();
   try {
