@@ -782,6 +782,9 @@ const castFacts = () => {
   } catch { return []; }
 };
 
+// One already kept is noted again once a day: the oldest go when there are too many, and that
+// must not be what is searched for every week. Its poster and rating are of that day too.
+const SEEN_AGAIN_MS = 24 * 3600 * 1000;
 const rememberSeen = (items) => {
   const store = seen();
   const titles = store.data.titles || (store.data.titles = {});
@@ -790,12 +793,12 @@ const rememberSeen = (items) => {
     if (!m || !m.imdbId || !(m.poster || m.cover) || !m.title) return;
     const had = titles[m.imdbId];
     const r = typeof m._rank === "number" ? m._rank : 13;
-    if (had && had.r <= r) return;
+    if (had && had.r <= r && Date.now() - (had.at || 0) < SEEN_AGAIN_MS) return;
     titles[m.imdbId] = {
       imdbId: m.imdbId, type: typeOf(m.type), title: m.title, year: m.year || null,
       poster: m.poster || m.cover, rating: m.rating || (had && had.rating) || null,
       genres: (m.genres && m.genres.length ? m.genres : had && had.genres) || [],
-      synopsis: String(m.synopsis || (had && had.synopsis) || "").slice(0, 300), r, at: Date.now(),
+      synopsis: String(m.synopsis || (had && had.synopsis) || "").slice(0, 300), r: had && had.r < r ? had.r : r, at: Date.now(),
     };
     changed = true;
   });
