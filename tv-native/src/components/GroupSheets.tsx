@@ -15,14 +15,17 @@ export function CodeSheet({join, onClose}: {join: (code: string) => Promise<stri
   const [text, setText] = useState('');
   const [wrong, setWrong] = useState('');
   const asking = useRef(false);
+  const now = useRef(''); // what stands there: it may be corrected while an answer is awaited
   const go = async (code: string) => {
+    now.current = code;
     if (asking.current || code.length < 4) return;
     if (!codeOk(code)) return setWrong(NOBODY); // (an O or a 1: no code has them)
     asking.current = true;
     const no = await join(code);
     asking.current = false;
-    if (no) setWrong(no);
-    else onClose();
+    if (!no) onClose();
+    else if (now.current === code) setWrong(no);
+    else go(now.current);
   };
   return (
     <Sheet title="Type their code" sub="The four letters on the other screen." onClose={onClose}>
@@ -39,7 +42,7 @@ export function CodeSheet({join, onClose}: {join: (code: string) => Promise<stri
           const code = tidyCode(v);
           setText(code);
           setWrong('');
-          if (code.length === 4) go(code);
+          go(code);
         }}
         onSubmitEditing={() => go(text)}
       />

@@ -523,6 +523,36 @@ test("somebody else's code: joined as a screen, out of the own room; the server 
   expect(all('group.option')).toHaveLength(0);
 });
 
+test('a code that is corrected while the first one is still asked for: the right one is asked for next, and never called wrong', async () => {
+  await open();
+  await press('group.more');
+  await choose("Type somebody else's code");
+  const NO = 'Nobody has that code now. Look at their screen again.';
+  const type = (t: string) => act(async () => part('Field')[0].props.onChangeText(t));
+  let refuse = () => {};
+  const slow = () => mockGroup.join.mockReturnValueOnce(new Promise((_, no) => (refuse = () => no(Object.assign(new Error('x'), {status: 404})))));
+  slow();
+  await type('K7MP');
+  await type('K7M');
+  refuse(); // (of the code before: it says nothing of the three letters)
+  await flush();
+  expect(words()).not.toContain(NO);
+  slow();
+  await type('K7MP');
+  await type('K7M');
+  await type('K7MQ');
+  let come = (_: unknown) => {};
+  mockGroup.join.mockReturnValueOnce(new Promise(yes => (come = yes)));
+  refuse();
+  await flush();
+  expect(mockGroup.join.mock.calls.map(c => c[0])).toEqual(['K7MP', 'K7MP', 'K7MQ']);
+  expect(words()).not.toContain(NO);
+  come({session: session({code: 'K7MQ', you: GUEST, host: DANAS, members: [TV, DANA], voters: 1})});
+  await flush();
+  expect(words()).toEqual(expect.arrayContaining(['K7MQ', "You're in"]));
+  expect(part('Sheet')).toHaveLength(0);
+});
+
 test('a code with a letter no code has (O, I, 0, 1) is answered too', async () => {
   await open();
   await press('group.more');
