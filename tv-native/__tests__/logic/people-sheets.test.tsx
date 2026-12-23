@@ -59,6 +59,26 @@ test('who is in this: a server that was not there to ask is not "nobody is known
   expect(says()).toEqual(['Nobody is known for this one yet.']);
 });
 
+test('one person: the titles that were still looked up come after the rest, and nothing that is there moves', async () => {
+  const film = (key: string, title: string) => ({key, imdbId: key, title, type: 'movie', dept: 'acting', role: 'Anna'});
+  const [a, b, c, d] = ['Alpha', 'Beta', 'Gamma', 'Delta'].map(t => film(t[0], t));
+  mockApi.person.mockResolvedValueOnce({name: 'Dana', partial: true, credits: [b, d]}).mockResolvedValueOnce({name: 'Dana', born: '1970-01-01', credits: [a, b, c, d]});
+  const lines = () => r.root.findAll(n => (n.type as unknown) === 'Line').map(n => n.props.label);
+  jest.useFakeTimers();
+  try {
+    await show(<PersonSheet who={{name: 'Dana', role: null, photo: null, id: null} as never} onClose={none} />);
+    expect(lines()).toEqual(['Beta', 'Delta']);
+    await act(async () => jest.advanceTimersByTime(2700));
+    await act(async () => {
+      for (let i = 0; i < 12; i++) await Promise.resolve();
+    });
+    expect(mockApi.person).toHaveBeenCalledTimes(2);
+    expect(lines()).toEqual(['Beta', 'Delta', 'Alpha', 'Gamma']);
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
 test('one person: somebody nobody knows is not a matter of trying again', async () => {
   mockApi.person.mockRejectedValue(refused(404));
   await show(<PersonSheet who={{name: 'Dana', role: null, photo: null, id: null} as never} onClose={none} />);

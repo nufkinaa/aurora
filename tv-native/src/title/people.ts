@@ -65,7 +65,11 @@ export function usePerson({who, of, type}: Who, profileId: string | null) {
         d => {
           if (!on) return;
           if (d.error) return setFailed('unknown');
-          setData(d);
+          setData(had => {
+            if (!last || !had) return d;
+            const known = new Set(had.credits.map(c => c.key));
+            return {...d, credits: [...had.credits, ...d.credits.filter(c => !known.has(c.key))]};
+          });
           if (d.partial && !last) again = setTimeout(() => ask(true), AGAIN_MS);
         },
         (e: Error & {status?: number}) => on && !last && setFailed(e.status === 404 || e.status === 503 ? 'unknown' : 'away'),
