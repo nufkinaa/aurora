@@ -3,6 +3,8 @@
 import {useEffect} from 'react';
 import {api, ApiError, Item, ProfileState} from '../../api';
 import {resumePoint} from '../../episodeRules';
+import {serverNow} from '../../party';
+import {targetOf} from '../../partySync';
 import {askReads, beginAhead, dropAhead, Reads} from '../ahead';
 import {KEYS_WAIT_MS, readKeys, resumeOnKey} from '../keyframes';
 import {NO_FILE, Session, sleep} from '../session';
@@ -51,9 +53,13 @@ export const useLoad = (p: Session) => {
       askRate(p);
     };
     type Saved = ProfileState['progress'][string] | undefined;
-    // (opened by "Play on TV": where the phone was)
-    const placeOf = (saved: Saved, it?: Item) =>
-      (p.restart ? 0 : p.remote?.position || resumePoint(saved, it?.duration ?? saved?.duration)) || 0;
+    // (opened by "Play on TV": where the phone was; to watch with others: where they are by now)
+    const placeOf = (saved: Saved, it?: Item) => {
+      if (p.restart) return 0;
+      if (p.remote?.position) return p.remote.position;
+      if (p.pendingLand) return Math.min(targetOf(p.pendingLand, serverNow()), it?.duration ? it.duration - 1 : Infinity);
+      return resumePoint(saved, it?.duration ?? saved?.duration) || 0;
+    };
 
     // The history is read before it is written: a failed read must never end in the first seconds of the
     // film written over a place an hour in. The answer the title page has just drawn counts, if it is
@@ -116,7 +122,7 @@ export const useLoad = (p: Session) => {
         p.addSubs(it.subtitles || []);
 
         const onKey = (at: number, reads: Reads | null) =>
-          tuning().resumeOnKey && !p.remote?.position ? resumeOnKey(at, reads && reads.near.map(k => k[0])) : at;
+          tuning().resumeOnKey && !p.remote?.position && !p.pendingLand ? resumeOnKey(at, reads && reads.near.map(k => k[0])) : at;
         const file = aheadOf(p, it);
         const ahead = (at: number, reads: Reads | null) => {
           const t = tuning();

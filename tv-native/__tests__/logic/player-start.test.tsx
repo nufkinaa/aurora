@@ -2,7 +2,7 @@
 // only when the screen has settled (src/playback/parts/load.ts, arm.ts; ahead.ts).
 import {act} from 'react-test-renderer';
 import * as tier from '../../src/perfTier';
-import {close, film, key, mockServer, mockVideo, open, press, report, start, wait} from './player-rig';
+import {close, film, key, mockServer, mockVideo, open, press, report, start, told, wait} from './player-rig';
 
 const {NativeModules} = jest.requireMock('react-native') as {NativeModules: Record<string, unknown>};
 const MB = 1048576;
@@ -160,6 +160,30 @@ test('the lighter picture of a heavy film: a TV with little memory keeps film be
   expect(source()!.uri).toContain('v=h264-720');
   expect(behind()).toBe(25000); // (ten seconds back is still there, as in any light film)
   jest.restoreAllMocks();
+});
+
+test('to watch with others: the film begins where they are, and is not made at the own place first', async () => {
+  mockServer.state = saved;
+  let know: (it: object) => void = () => {};
+  const party = {code: 'ABCD', item: {id: 'f1'}, host: {id: 'h', name: 'Dana'}, you: 'me', members: [{id: 'h', name: 'Dana'}, {id: 'me', name: 'Me'}], now: Date.now(), state: {playing: true, position: 3000, at: Date.now()}};
+  const joins = async (it: object) => {
+    await open(it, {party: 'ABCD'}, () => new Promise(r => (know = r)));
+    await told('party_joined', {party: {...party, state: {...party.state, at: Date.now()}}});
+    await act(async () => know(it));
+    await settles();
+  };
+  await joins({...film, play: {mode: 'remux', fps: 23.976}});
+  await act(async () => mockVideo.props.onLoad({duration: 20, naturalSize: {}, audioTracks: [{selected: true}]})); // (as much as is made so far)
+  await wait(3000);
+  const made = ((globalThis as {fetch?: unknown}).fetch as jest.Mock).mock.calls.map(c => /hls.f1.(\d+)./.exec(c[0])?.[1]).filter(Boolean);
+  expect(made).toEqual(['3000']);
+  expect(mockVideo.seeks).toEqual([]);
+  await told('party_ended', {code: 'ABCD'});
+  await close();
+  await joins(direct);
+  expect(source()!.startPosition).toBeGreaterThanOrEqual(3000000);
+  expect(source()!.startPosition).toBeLessThan(3005000);
+  await told('party_ended', {code: 'ABCD'});
 });
 
 test('left before it plays: what was held of it goes', async () => {
