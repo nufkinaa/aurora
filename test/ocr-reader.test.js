@@ -82,3 +82,10 @@ test("pictures nothing can be read off leave no empty subtitle beside the film",
   assert.notEqual(r.status, 0);
   assert.equal(r.srt, null);
 });
+
+test("a film whose name the console cannot print is no failure", { skip }, () => {
+  const file = film("Am\u00e9lie.mkv", [line(1, 3), line(4, 6)]);
+  const r = run(file, "Bonjour.", { PYTHONIOENCODING: "cp1255", PYTHONUTF8: "0" }); // (a Hebrew Windows)
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(times(r.srt).length, 2);
+});

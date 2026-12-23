@@ -155,6 +155,8 @@ def fmt_time(t):
     return f"{ms // 3600000:02d}:{ms // 60000 % 60:02d}:{ms // 1000 % 60:02d},{ms % 1000:03d}"
 
 def main():
+    # (a film's name can hold letters this console's code page has not: no reason to fail)
+    sys.stdout.reconfigure(errors="replace")
     if len(sys.argv) < 2:
         sys.exit(__doc__ or "usage: bitmap-subs-to-srt.py <video> [track] [lang]")
     video = sys.argv[1]
