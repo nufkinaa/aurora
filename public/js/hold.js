@@ -31,6 +31,8 @@ export const attachHold = (node, onHold) => {
     if (timer && Math.hypot(e.clientX - sx, e.clientY - sy) > MOVE_PX) cancel();
   });
   for (const ev of ["pointerup", "pointercancel", "pointerleave"]) node.addEventListener(ev, cancel);
+  // (an iPhone sends no click after a hold: the next one is a press of its own)
+  node.addEventListener("pointerup", () => { if (fired) setTimeout(() => { fired = false; }, 400); });
   node.addEventListener("click", (e) => {
     if (!fired) return;
     fired = false;

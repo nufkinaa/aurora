@@ -8,19 +8,26 @@
 //  - a finger sends no mouse events before the click.
 //  - it has no navigator.vibrate: the tap in the hand is a switch pressed off the screen.
 //  - a step back lands when it likes (`lands`: so many ms later).
+//  - its own rules in the stylesheet, @supports (-webkit-touch-callout: none), count.
 //  - on the Home Screen: navigator.standalone, and the display mode with it.
-const iphone = (page, { lands = 0, standalone = true } = {}) => page.addInitScript(({ lands, standalone }) => {
-  let kept;
-  navigation.addEventListener("navigate", (e) => { kept = e.navigationType === "replace" && e.hashChange ? { state: history.state } : null; });
-  const { replaceState, back } = History.prototype;
-  addEventListener("popstate", () => { if (kept) { const { state } = kept; kept = null; replaceState.call(history, state, ""); } }, true);
-  if (lands) History.prototype.back = function () { setTimeout(() => back.call(this), lands); };
-  for (const t of ["contextmenu", "mousedown", "mouseup", "mousemove", "mouseover", "mouseenter"]) {
-    addEventListener(t, (e) => { e.stopImmediatePropagation(); if (t === "contextmenu") e.preventDefault(); }, true);
-  }
-  delete Navigator.prototype.vibrate;
-  if (standalone) Object.defineProperty(Navigator.prototype, "standalone", { get: () => true });
-}, { lands, standalone });
+const iphone = async (page, { lands = 0, standalone = true } = {}) => {
+  await page.route(/\/css\/aurora\.css/, async (route) => {
+    const res = await route.fetch();
+    await route.fulfill({ response: res, body: (await res.text()).replaceAll("(-webkit-touch-callout: none)", "(display: block)") });
+  });
+  await page.addInitScript(({ lands, standalone }) => {
+    let kept;
+    navigation.addEventListener("navigate", (e) => { kept = e.navigationType === "replace" && e.hashChange ? { state: history.state } : null; });
+    const { replaceState, back } = History.prototype;
+    addEventListener("popstate", () => { if (kept) { const { state } = kept; kept = null; replaceState.call(history, state, ""); } }, true);
+    if (lands) History.prototype.back = function () { setTimeout(() => back.call(this), lands); };
+    for (const t of ["contextmenu", "mousedown", "mouseup", "mousemove", "mouseover", "mouseenter"]) {
+      addEventListener(t, (e) => { e.stopImmediatePropagation(); if (t === "contextmenu") e.preventDefault(); }, true);
+    }
+    delete Navigator.prototype.vibrate;
+    if (standalone) Object.defineProperty(Navigator.prototype, "standalone", { get: () => true });
+  }, { lands, standalone });
+};
 
 // A finger. press(): down and up on one spot. hold(): long enough for a card's
 // menu; the finger lifts where it lies, and nothing follows.

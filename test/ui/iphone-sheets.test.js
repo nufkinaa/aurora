@@ -8,36 +8,245 @@ const { suite } = require("./helpers");
 const { iphone, finger, UA } = require("./support/iphone");
 
 const PHONE = { width: 393, height: 852 };
+const on = { viewport: PHONE, device: { userAgent: UA } };
 const ui = suite();
-const sheets = (page) => page.locator(".ui-overlay:not(.leaving)").count();
+const OPEN = ".ui-overlay:not(.leaving), .player-panel:not(.leaving)";
 const at = (page) => page.evaluate(() => location.hash || "#/");
-const lineOf = (page, name) => page.locator(".menu-wrap:not(.leaving) .menu-line").filter({ hasText: name });
+const lines = (page) => page.locator(".menu-wrap:not(.leaving) .menu-line");
+const line = (page, name) => lines(page).filter({ hasText: name }).first();
 // (the page is there, and still there after everything that lands late has landed)
 const stays = async (page, hash, what) => {
-  await page.waitForFunction((h) => location.hash === h, hash, { timeout: 5000 }).catch(() => {});
-  await page.waitForTimeout(700);
-  assert.equal(await at(page), hash, what);
-  assert.equal(await sheets(page), 0, `${what}: the sheet is gone`);
+  const right = (h) => (hash instanceof RegExp ? hash.test(h) : h === hash);
+  for (let i = 0; i < 50 && !right(await at(page)); i++) await page.waitForTimeout(100);
+  await page.waitForTimeout(600);
+  assert.ok(right(await at(page)), `${what}: at ${await at(page)}, not ${hash}`);
+  assert.equal(await page.locator(OPEN).count(), 0, `${what}: the sheet is gone`);
+};
+const begin = async ({ page, signIn, freshProfile }, o) => {
+  const me = await freshProfile();
+  await signIn(me);
+  await iphone(page, o);
+  return { me, ...(await finger(page)) };
 };
 
-for (const lands of [0, 90]) {
-  ui.test(`a poster held, then Details and Play${lands ? ", steps back landing late" : ""}`, { viewport: PHONE, device: { userAgent: UA } }, async ({ page, lib, goto, signIn, freshProfile }) => {
-    await signIn(await freshProfile());
-    await iphone(page, { lands });
-    await goto("#/movies");
-    const { press, hold } = await finger(page);
-    const poster = page.locator(`#app .card[aria-label^="${lib.film1.title}"]`).first();
-    for (const [line, to] of [["Details", `#/movie/${lib.film1.id}`], ["Play", `#/play/${lib.film1.id}`]]) {
-      await poster.waitFor();
-      await hold(poster);
-      await page.waitForTimeout(400);
-      assert.equal(await sheets(page), 1, "the menu is open");
-      await press(lineOf(page, line).first());
-      await stays(page, to, line);
+// Every line of the menu that `open` opens on the page `from`, pressed one
+// after the other: a page comes and stays, Back leads to `from`; a line that
+// changes something has changed it.
+const LEADS = [[/^(Play|Resume)/, /^#\/play\//], [/^Details/, /^#\/(movie|show|discover)\//], [/^Episodes/, /^#\/show\//]];
+const pressAll = async (page, press, open, from, where) => {
+  const menu = async () => {
+    await open();
+    await lines(page).first().waitFor();
+    await page.waitForTimeout(320); // (it has slid in)
+    return lines(page).allInnerTexts();
+  };
+  let words = await menu();
+  const done = [];
+  for (const word of words) {
+    const what = `${where}, ${word.split("\n")[0]}`;
+    if (!(await lines(page).count())) words = await menu();
+    if (/^Remove from (this row|Continue)|^Clear|^Stop/.test(word)) continue; // (last, below)
+    await press(line(page, word.split("\n")[0]));
+    const lead = LEADS.find(([re]) => re.test(word));
+    if (lead) {
+      await stays(page, lead[1], what);
       await page.goBack();
-      await stays(page, "#/movies", "Back");
+      await stays(page, from, `${what}, then Back`);
+    } else if (/^Share/.test(word)) {
+      await page.locator(".modal").waitFor();
+      await page.goBack();
+      await stays(page, from, `${what}, then Back`);
+    } else {
+      await stays(page, from, what);
+      const now = await menu();
+      assert.ok(!now.includes(word), `${what}: the line says the other thing now (${now.join(", ")})`);
+      await press({ x: 200, y: 90 }); // (beside the sheet)
+      await stays(page, from, `${where}, a press beside the sheet`);
     }
+    done.push(word.split("\n")[0]);
+  }
+  if (await lines(page).count()) { await page.goBack(); await stays(page, from, `${where}: Back closes it`); }
+  return done;
+};
+const card = (page, title) => page.locator(`#app .card[aria-label^="${title}"]`).first();
+
+for (const lands of [0, 90]) {
+  ui.test(`a poster held, then every line of its menu${lands ? "; steps back land late" : ""}`, on, async (h) => {
+    const { page, lib, goto } = h;
+    const { press, hold } = await begin(h, { lands });
+    await goto("#/movies");
+    const did = await pressAll(page, press, () => hold(card(page, lib.film1.title)), "#/movies", "Movies");
+    assert.deepEqual(did, ["Play", "Details", "Add to My List", "Mark as watched", "Share"]);
+    await goto("#/shows");
+    await pressAll(page, press, () => hold(card(page, lib.show.title)), "#/shows", "Shows");
   });
 }
+
+ui.test("Continue Watching: held, and by its dots", on, async (h) => {
+  const { page, lib, goto, api } = h;
+  const { me, press, hold } = await begin(h);
+  await api.setProgress(me, lib.film2.id, 20, lib.film2.duration || 60);
+  await api.setProgress(me, lib.e2.id, 20, lib.e2.duration || 60);
+  await goto("#/");
+  const film = page.locator(`#app .card.wide[aria-label^="${lib.film2.title}"]`).first();
+  await film.waitFor();
+  const did = await pressAll(page, press, () => hold(film), "#/", "Continue Watching held");
+  for (const w of ["Resume", "Details"]) assert.ok(did.includes(w), `${w} is there: ${did.join(", ")}`);
+});
+
+ui.test("the dots of a show under way, and Remove", on, async (h) => {
+  const { page, lib, goto, api } = h;
+  const { me, press } = await begin(h, { lands: 40 });
+  await api.setProgress(me, lib.film2.id, 20, lib.film2.duration || 60);
+  await api.setProgress(me, lib.e2.id, 20, lib.e2.duration || 60);
+  await goto("#/");
+  const show = page.locator(`#app .card.wide[aria-label^="${lib.show.title}"]`).first();
+  await show.waitFor();
+  for (const [word, to] of [["Resume", `#/play/${lib.e2.id}`], ["Episodes", `#/show/${lib.show.id}`]]) {
+    await press(show.locator(".card-more"));
+    await lines(page).first().waitFor();
+    await page.waitForTimeout(320);
+    await press(line(page, word));
+    await stays(page, to, word);
+    await page.goBack();
+    await stays(page, "#/", `${word}, then Back`);
+    await show.waitFor();
+  }
+  await press(show.locator(".card-more"));
+  await page.waitForTimeout(400);
+  await press(line(page, "Remove"));
+  await show.waitFor({ state: "detached" });
+  await stays(page, "#/", "Remove");
+});
+
+ui.test("My List, Search and Downloads", on, async (h) => {
+  const { page, lib, goto } = h;
+  const job = (n, o) => ({ id: String(n).repeat(12), infoHash: String(n).repeat(40), fileIdx: 0, imdbId: "tt9100001", title: "Ready Show", label: "Ready Show", type: "show", status: "done", mine: true, at: new Date().toISOString(), doneAt: new Date().toISOString(), seenAt: null, smart: false, resolvedAt: null, ...o });
+  await page.route((u) => u.pathname === "/api/downloads", (r) => r.fulfill({ json: [job(1, { season: 1, episode: 1, libraryId: lib.e1.id }), job(2, { season: 1, episode: 2, libraryId: lib.e2.id })] }));
+  const { press, hold } = await begin(h);
+  await goto("#/downloads");
+  const ready = page.locator('#app .card[data-ui="downloads.play"]').first();
+  await ready.waitFor();
+  for (const [how, open] of [["dots", () => press(ready.locator(".card-more"))], ["held", () => hold(ready)]]) {
+    const did = await pressAll(page, press, open, "#/downloads", `Downloads, ${how}`);
+    assert.deepEqual(did, ["Play S1 E1", "Details"]);
+  }
+  await goto("#/search/Test");
+  const found = card(page, lib.film1.title);
+  await found.waitFor();
+  await page.waitForTimeout(1200); // (what comes in late has come in)
+  const place = await at(page);
+  await hold(found);
+  await page.waitForTimeout(400);
+  await press(line(page, "Add to My List"));
+  await stays(page, place, "Search, Add to My List");
+  await hold(found);
+  await page.waitForTimeout(400);
+  await press(line(page, "Details"));
+  await stays(page, `#/movie/${lib.film1.id}`, "Search, Details");
+  await goto("#/list");
+  await card(page, lib.film1.title).waitFor();
+  for (const [word, to] of [["Play", `#/play/${lib.film1.id}`], ["Details", `#/movie/${lib.film1.id}`]]) {
+    await hold(card(page, lib.film1.title));
+    await page.waitForTimeout(400);
+    await press(line(page, word));
+    await stays(page, to, `My List, ${word}`);
+    await page.goBack();
+    await stays(page, "#/list", `My List, ${word}, then Back`);
+  }
+});
+
+ui.test("a title's own menus, and the panels over a film", on, async (h) => {
+  const { page, lib, goto, api } = h;
+  const { me, press, hold } = await begin(h, { lands: 40 });
+  await api.setProgress(me, lib.e2.id, 20, lib.e2.duration || 60);
+  const here = `#/show/${lib.show.id}`;
+  await goto("#/shows");
+  await goto(here);
+  const ep = page.locator('.ep[data-ep] .ep-go[aria-label*="2"]').first();
+  for (const open of [() => hold(ep), () => press(page.locator('[aria-label="More about episode 2"]'))]) {
+    await open();
+    await page.waitForTimeout(400);
+    await press(line(page, "Start from the beginning"));
+    await stays(page, new RegExp(`^#/play/${lib.e2.id}`), "an episode from its beginning");
+    await page.goBack();
+    await stays(page, here, "Back from the film");
+  }
+  // in the player: another episode, from the panel; Back leads to the show, not to the first film
+  await goto(`#/play/${lib.e2.id}`, { selector: "#app .player video" });
+  await page.waitForFunction(() => { const v = document.querySelector(".player video"); return v && v.currentTime > 0.2; }, null, { timeout: 30000 });
+  await press({ x: 196, y: 330 });
+  await page.waitForTimeout(300);
+  await page.evaluate(() => { if (!document.querySelector(".player-panel")) document.querySelector('.player [aria-label="Episodes"]').click(); });
+  await page.locator(".player-panel .epi").nth(2).waitFor();
+  await page.waitForTimeout(400);
+  await press(page.locator(".player-panel .epi").nth(2));
+  await stays(page, new RegExp(`^#/play/${lib.e3.id}`), "the third episode");
+  await page.goBack();
+  await stays(page, here, "Back from the third episode");
+});
+
+// A finger that rolls a little while it presses is a press: Safari reports every pixel.
+ui.test("a press that moves six pixels is not taken for a pull; a real pull still is", on, async (h) => {
+  const { page, goto } = h;
+  await begin(h);
+  await goto("#/movies");
+  await page.locator("[data-ui='browse.sort.open']").click();
+  await page.waitForTimeout(400);
+  const taken = (far) => page.evaluate((far) => {
+    const n = document.querySelectorAll(".menu .menu-line")[2];
+    const r = n.getBoundingClientRect();
+    const send = (type, dy) => {
+      const t = new Touch({ identifier: 1, target: n, clientX: r.left + 40, clientY: r.top + 20 + dy });
+      const e = new TouchEvent(type, { bubbles: true, cancelable: true, touches: type === "touchend" ? [] : [t], changedTouches: [t] });
+      n.dispatchEvent(e);
+      return e.defaultPrevented;
+    };
+    send("touchstart", 0);
+    let was = false;
+    for (let dy = 1; dy <= far; dy++) was = send("touchmove", dy) || was;
+    send("touchend", far);
+    return was;
+  }, far);
+  assert.equal(await taken(6), false);
+  assert.equal(await page.locator(OPEN).count(), 1);
+  assert.equal(await taken(150), true);
+  await stays(page, "#/movies", "pulled away");
+});
+
+// Safari paints a live blur in parts and loses some of them under a sheet that slides in
+// (elia's photo: the left side and the top stayed clear). So nothing there has one, and what
+// is read on it is read on a colour of its own.
+ui.test("no sheet, dialog or panel leans on a live blur", on, async (h) => {
+  const { page, lib, goto } = h;
+  await begin(h);
+  await goto("#/movies");
+  const look = async (what) => {
+    const bad = await page.evaluate(() => {
+      const out = [];
+      for (const n of document.querySelectorAll(".panel, .modal, .player-card, .player-note, .panel *, .modal *")) {
+        const s = getComputedStyle(n);
+        if (s.backdropFilter !== "none") out.push(`${n.className}: ${s.backdropFilter}`);
+        if (n.matches(".panel, .modal, .player-card, .player-note") && (!/linear-gradient\(180deg, rgb\([^a]*\)$|linear-gradient\(rgb\([^a]*\)$/.test(s.backgroundImage))) out.push(`${n.className}: seen through, ${s.backgroundImage}`);
+      }
+      return out;
+    });
+    assert.deepEqual(bad, [], what);
+  };
+  await page.locator("[data-ui='browse.sort.open']").click();
+  await page.locator(".menu").waitFor();
+  await look("Sort and filter");
+  await page.goBack();
+  await stays(page, "#/movies", "Back");
+  await page.evaluate(async () => { const m = await import("/js/ui.js"); m.confirmSheet({ title: "Sure?", text: "Words" }); });
+  await page.locator(".modal").waitFor();
+  await look("a question");
+  await page.goBack();
+  await goto(`#/play/${lib.e1.id}`, { selector: "#app .player video" });
+  await page.waitForFunction(() => document.querySelector('.player [aria-label="Settings"]'));
+  await page.evaluate(() => document.querySelector('.player [aria-label="Settings"]').click());
+  await page.locator(".player-panel").waitFor();
+  await look("the player's settings");
+});
 
 ui.run({ concurrency: 2 });
