@@ -309,7 +309,11 @@ const tick = async () => {
   if (restoringNow()) { live.waiting = "a restore is under way"; return "restoring"; }
   const now = deps.now();
   const all = (await targets()).filter((t) => !t.covered);
-  if (!all.some((t) => isDue(driveState(t.id), now, s.time))) { live.waiting = null; return "not due"; }
+  if (!all.some((t) => isDue(driveState(t.id), now, s.time))) {
+    live.waiting = null;
+    judge(all, now); // (the drive that failed may have been taken out of use: then no copy is due that would say so)
+    return "not due";
+  }
   if (deps.watchingNow() > 0) { live.waiting = "someone is watching — the copy waits until nobody is"; return "watching"; }
   if (backup._internals.live.running) { live.waiting = "the daily backup is running"; return "busy"; }
   live.waiting = null;

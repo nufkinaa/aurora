@@ -309,6 +309,22 @@ test("a copy that keeps failing raises one warning after 3 days; a full drive is
   } finally { ops.deps.statfs = realStatfs; }
 });
 
+test("the warning about a drive that keeps failing goes when that drive is taken out of use", async () => {
+  const r = fakeRoot();
+  const a = tmp("driveA");
+  const drives = [{ id: a, name: "A", mount: a }];
+  const h = harness(r, drives, { askHook: () => ({ ok: false, error: "EIO: i/o error, write" }) });
+  dc.setSettings({ enabled: true, time: "04:00" });
+  await dc.run({ force: true });
+  h.set(h.at() + 3 * DAY + 1000);
+  assert.equal(await dc.tick(), "ran");
+  assert.equal(h.health.at(-1)[0], "raise");
+  drives.length = 0; // "Stop using this drive"
+  h.set(h.at() + DAY);
+  assert.equal(await dc.tick(), "not due");
+  assert.equal(h.health.at(-1)[0], "clear");
+});
+
 test("the drive that holds the daily backups gets no second copy beside them: it is listed as covered", async () => {
   const r = fakeRoot();
   const sys = path.dirname(r.dataDir); // the "drive" the data (and data/backups) is on
