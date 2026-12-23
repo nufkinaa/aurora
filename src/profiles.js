@@ -720,8 +720,8 @@ const requestProfile = async ({ name, color, avatar, password, realName, note, i
   const req = {
     id: crypto.randomBytes(6).toString("hex"),
     name: clean,
-    color: color || face.colour,
-    avatar: avatar || face.id,
+    color: isColour(color) ? color : face.colour,
+    avatar: isFace(avatar) ? avatar : face.id,
     realName: String(realName || "").trim().slice(0, 60),
     note: String(note || "").trim().slice(0, 200),
     requestedAt: Date.now(),
@@ -836,6 +836,10 @@ const lastSeenBefore = (profileId) => {
 };
 
 const HEX_COLOR = /^#[0-9a-f]{6}$/i;
+const isColour = (v) => typeof v === "string" && HEX_COLOR.test(v);
+// The avatar stays SHORT text (emoji) — the TV prints it literally at
+// fontSize 48, so a path or long string here would render as text there.
+const isFace = (v) => typeof v === "string" && v.length > 0 && v.length <= 8;
 const THEMES = ["aurora", "oled", "warm"];
 // The on/off choices a profile carries (see `update` for each).
 // (groupTutorialSeen: "What do we watch tonight?" has shown this person its

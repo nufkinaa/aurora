@@ -19,6 +19,15 @@ const listing = (movies, shows = []) => {
   scanner.events.emit("scanned", { changed: true });
 };
 
+test("a request for a profile brings no colour and no face but such as a profile can have", async () => {
+  const ask = (name, more) => profiles.requestProfile({ name, realName: name, password: "abcd1234", ...more });
+  const odd = (await ask("Odd", { color: "red;position:fixed;inset:0;z-index:99", avatar: { a: 1 } })).request;
+  assert.match(odd.color, /^#[0-9a-f]{6}$/i, "red before: it went into the admin page's own styles");
+  assert.equal(typeof odd.avatar, "string", "red before: every app's list of people was handed an object to draw");
+  const fine = (await ask("Fine", { color: "#8b7bff", avatar: "🦊" })).request;
+  assert.deepEqual([fine.color, fine.avatar], ["#8b7bff", "🦊"]);
+});
+
 test("an id learned later: the rows of that title alone move, for everybody, as a whole fold would", () => {
   listing([film("m1", "Heat", 1995), film("m2", "Ronin", 1998)], [show("s1", "Silo", [["e1", 1], ["e2", 2]])]);
   imdb.remember("Heat", "movie", 1995, "tt0113277");
