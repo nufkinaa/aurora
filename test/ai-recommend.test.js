@@ -1,13 +1,14 @@
 // The mood recommender (src/media/ai.js) with every outside call stood in:
 // the model (lib/llm.js ask), the title search, the person's taste. What is
 // held:
-//   * the request: Claude Haiku 5.5 through lib/llm.js — no temperature, low
-//     effort, the strict schema, the cache breakpoints after the frozen
+//   * the request: Claude Haiku 5.5 through lib/llm.js — no temperature, no
+//     thinking, the strict schema, the cache breakpoints after the frozen
 //     instructions and after the person;
 //   * the cached prefix is BYTE-STABLE: the same bytes for two different
 //     moods, both flavours, and (the viewer piece) the same person twice;
 //   * it is long enough to be cached at all (Haiku 5.5: 512 tokens);
-//   * the reply: parsed object, fenced text, malformed, refused, one call down;
+//   * the reply: parsed object, fenced text, malformed, refused, one call down
+//     or late;
 //   * the rules checked in code afterwards: films/series, era, length, what
 //     the person has already seen; the person's fit nudges the order.
 const test = require("node:test");
@@ -355,6 +356,7 @@ test("a question that names films or shows gets those: the apps ask for half and
     "show me a movie about chess": "movie",
     "I'd like a short TV series about chefs": "show",
     "something like The Truman Show": "movie,show",
+    "משהו כמו הסדרה פאודה": "movie,show",
     "a film like the show Dark": "movie",
     "a movie or a series about chess": "movie,show",
     "the greatest showman kind of music": "movie,show",

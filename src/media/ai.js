@@ -537,8 +537,8 @@ const kindNamed = (vibe) => {
 };
 
 // ---------------------------------------------------------------- public
-// `fresh`: "Try again": the day-long cache for this exact question is skipped (the
-// per-IP budget still applies), and the titles it showed last time are named as ones
+// `fresh`: "Try again": the kept answer to this exact question is skipped (the
+// device's budget still applies), and the titles it showed last time are named as ones
 // to avoid.
 // `profileId`: who is asking (routes/ai.js has checked they may be asked about):
 // their taste goes into the prompt, what they have seen is dropped.

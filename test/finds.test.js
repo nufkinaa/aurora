@@ -37,6 +37,7 @@ test("a question about shows is one that names them: not \"show me\", not a titl
     ["show me a funny movie tonight", false],
     ["a film like the show Dark", false],
     ["something like The Truman Show", false],
+    ["משהו כמו הסדרה פאודה", false],
     ["I'd like a show about chess", true],
   ]) assert.equal(wantsShows(q), shows, q);
 });

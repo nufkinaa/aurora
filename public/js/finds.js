@@ -19,7 +19,7 @@ export const isSentence = (q, r) => q.trim().split(/\s+/).length >= 4 && !isSure
 
 // …and is it one about shows? Not "show me", nor the title after "like" (the server's media/ai.js, the same).
 export const wantsShows = (q) =>
-  /\b(shows?|(mini)?series|sitcoms?|tv)\b|סדר(ה|ת|ות)/i.test(q.replace(/\bshow (me|us)\b|(['’]d|\bwould|\bfeels?) like\b/gi, " ").split(/\b(?:like|similar to)\b/i)[0]);
+  /\b(shows?|(mini)?series|sitcoms?|tv)\b|סדר(ה|ת|ות)/i.test(q.replace(/\bshow (me|us)\b|(['’]d|\bwould|\bfeels?) like\b/gi, " ").split(/\b(?:like|similar to)\b|\sכמו\s/i)[0]);
 
 // Titles people know first, in the order they came; a few of the others after them. Both among
 // what is called that, and only then what has the words somewhere (an episode's name, a role).

@@ -33,7 +33,7 @@ export const isSentence = (q: string, r: Answer) =>
 
 /** …and is it one about shows? Not "show me", nor the title after "like" (the server's media/ai.js, the same). */
 export const wantsShows = (q: string) =>
-  /\b(shows?|(mini)?series|sitcoms?|tv)\b|סדר(ה|ת|ות)/i.test(q.replace(/\bshow (me|us)\b|(['’]d|\bwould|\bfeels?) like\b/gi, ' ').split(/\b(?:like|similar to)\b/i)[0]);
+  /\b(shows?|(mini)?series|sitcoms?|tv)\b|סדר(ה|ת|ות)/i.test(q.replace(/\bshow (me|us)\b|(['’]d|\bwould|\bfeels?) like\b/gi, ' ').split(/\b(?:like|similar to)\b|\sכמו\s/i)[0]);
 
 // Titles people know first, in the order they came; a few of the others after them.
 const knownFirst = (list: SearchItem[]) => {

@@ -49,7 +49,7 @@ test('a sentence is a question; a name or a title is not', () => {
 
 test('a question about shows is one that names them: not "show me", not a title it is to be like', () => {
   const about = ['A crime show like Breaking Bad', 'a short TV series about chefs', 'סדרת מתח ישראלית טובה', "I'd like a show about chess"];
-  const not = ['show me a funny movie tonight', 'a film like the show Dark', 'something like The Truman Show'];
+  const not = ['show me a funny movie tonight', 'a film like the show Dark', 'something like The Truman Show', 'משהו כמו הסדרה פאודה'];
   expect([...about, ...not].filter(wantsShows)).toEqual(about);
 });
 
