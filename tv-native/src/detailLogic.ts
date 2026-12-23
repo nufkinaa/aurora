@@ -55,7 +55,8 @@ export const resolveImdb = async (
 // copy of Avatar (2009) sitting in a folder called "Avatar Movie" is still your
 // copy. This is what lets a Discover card's page say "Play" instead of sending
 // you to stream a film the server already holds on disk.
-export const libNorm = (s?: string) => (s || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+// (letters of every script: of a Hebrew name nothing was left, or only the number in it)
+export const libNorm = (s?: string) => (s || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 export const libMatch = <T extends {title: string; year?: number}>(
   pool: T[],
   title: string,

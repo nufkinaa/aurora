@@ -1,6 +1,7 @@
 // The title page's rules (src/title/data.ts): which episode Play means, which of several copies it plays,
 // and the words on the page.
 import type {DiscoverMeta, Episode, HeroItem, Item, ProfileState, Progress} from '../../src/api';
+import {libMatch} from '../../src/detailLogic';
 import {asCard, buildTitle, copiesOf, copyWords, epCards, epCode, factsOf, findEp, firstWord, foldAt, markOf, placeIn, playWord, seriesWords, tierOf, watchId} from '../../src/title/data';
 
 const DAY = 86400e3;
@@ -150,4 +151,13 @@ test('until the page knows, the button says what its card knew', () => {
   expect(firstWord(card({position: 4, duration: 3000}))).toBe('Play');
   expect(firstWord(card({position: 2990, duration: 3000, finished: true}))).toBe('Play');
   expect(firstWord(card())).toBe('Play');
+});
+
+describe('the copy that is here', () => {
+  const lib = (id: string, title: string, year?: number, imdbId?: string, type = 'movie') => ({id, title, year, imdbId, type});
+  test('of a name in another script: its own, never another with the same number in it', () => {
+    const pool = [lib('a', '\u05d0\u05e1\u05e7\u05d9\u05de\u05d5 \u05dc\u05d9\u05de\u05d5\u05df 2'), lib('b', '\u05d2\u05d1\u05e2\u05ea \u05d7\u05dc\u05e4\u05d5\u05df')];
+    expect(libMatch(pool, '\u05d2\u05d1\u05e2\u05ea \u05d7\u05dc\u05e4\u05d5\u05df')?.id).toBe('b');
+    expect(libMatch(pool, '\u05d4\u05d0\u05d7 \u05e9\u05dc\u05d9 2')).toBeNull();
+  });
 });
