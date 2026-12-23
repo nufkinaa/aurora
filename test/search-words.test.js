@@ -91,3 +91,11 @@ test("a name with another year: that name first, not what only begins with it", 
   }
   assert.equal((await named("dnue 2024", true))[0], "Dune: Part Two 2024");
 });
+
+test("\"constructor\" is a word like any other", async () => {
+  // (the tables of number words were plain objects, and every object has a constructor: "search failed")
+  house({ library: [lib("L1", "movie", "The Constructor", 2023)], movies: [cat("movie", "Constructors at Work", 2020)] });
+  assert.deepEqual(await found("constructor"), ["The Constructor", "Constructors at Work"]);
+  assert.deepEqual(engine.suggest("constructor").map((s) => s.title), ["The Constructor", "Constructors at Work"]);
+  assert.equal(require("../src/media/spoken").normalize("play the constructor").q, "the constructor");
+});
