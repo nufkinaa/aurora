@@ -125,10 +125,6 @@ const gatherFiles = async (scanner, tops, budget = 6000) => {
   return { files, known: new Map(roots.map((r) => [r.dir, r.known])) };
 };
 
-// What a system keeps at the top of a drive for itself: with a whole drive as the library
-// folder, a film deleted by hand lies in one of these.
-const NOT_TITLES = /^(\$recycle\.bin|recycler|system volume information|lost\+found|#recycle|@recycle|@eadir)$/i;
-
 // Top-level folders of a library folder that hold video files, none of which the
 // index knows: a film or a show copied in and not picked up. Folders touched since
 // the last scan wait. (A copy keeps the date of the original: when it arrived is ctime.)
