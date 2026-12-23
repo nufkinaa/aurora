@@ -50,6 +50,7 @@ const opener = function* () {
   if (!Object.keys(side.data.miss).length && !Object.keys(side.data.lists).length) {
     try { const old = JSON.parse(fs.readFileSync(OLD, "utf8")); side.data = { miss: old.miss || {}, lists: old.lists || {} }; side.save({ within: SAVE_MS }); } catch {}
   }
+  for (const [key, at] of Object.entries(side.data.miss)) if (Date.now() - at >= MISS_MS) delete side.data.miss[key];
   const data = { v: V, titles: {}, tm: {}, miss: side.data.miss, lists: side.data.lists };
   for (const id of [...rows.keys()]) {
     const rec = rows.get(id, { keep: false });
@@ -83,10 +84,11 @@ const flush = () => {
 beforeFlushAll(() => flush());
 
 // Titles that must never be pruned whatever their vote count: what profiles
-// have watched, the library, the catalogue being browsed. Set by the engine.
-let keepIds = new Set();
-const setKeep = (ids) => { keepIds = new Set(ids || []); };
-const keepSet = () => keepIds;
+// have watched, the library, the catalogue being browsed. Set by the engine; until
+// it has, nothing is pruned.
+let keepIds = null;
+const setKeep = (ids) => { keepIds = new Set(ids); };
+const keepSet = () => keepIds || new Set();
 
 // tests and the evaluation harness: an in-memory store, never the disk
 const useMemory = (data = null) => {
@@ -136,7 +138,7 @@ const fromTmdb = (raw, kind, extra = {}) => {
     net: kind === "tv" && raw.networks && raw.networks[0] ? pair(raw.networks[0]) : null,
     lang: raw.original_language || null,
     cc: (raw.origin_country || (raw.production_countries || []).map((c) => c.iso_3166_1) || []).slice(0, 3),
-    rt: kind === "movie" ? raw.runtime || null : (raw.episode_run_time && raw.episode_run_time[0]) || null,
+    rt: kind === "movie" ? raw.runtime || null : (raw.episode_run_time && raw.episode_run_time[0]) || (raw.last_episode_to_air && raw.last_episode_to_air.runtime) || null,
     eps: kind === "tv" ? raw.number_of_episodes || null : null,
     age: ratingsPayload ? certification.strictestAge(ratingsPayload, certKind) : null,
     cert: ratingsPayload ? certification.pickCertificate(ratingsPayload, certKind) : null,
@@ -177,6 +179,17 @@ const fromCard = (item) => {
   };
 };
 
+// TMDB files a series under two genres at once ("Sci-Fi & Fantasy", "Action & Adventure").
+// Where the catalogue's card names one half, the other is not its genre: `g` without it.
+const LUMPS = { 10759: ["Action", "Adventure"], 10765: ["Sci-Fi", "Fantasy"] };
+const unlumped = (g, card, gid = []) => {
+  const not = gid.flatMap((id) => {
+    const said = (LUMPS[id] || []).filter((x) => card.includes(x));
+    return said.length === 1 && g.includes(said[0]) ? LUMPS[id].filter((x) => x !== said[0]) : [];
+  });
+  return g.filter((x) => !not.includes(x));
+};
+
 const put = (rec) => {
   if (!rec || !rec.id) return null;
   const s = open();
@@ -186,7 +199,7 @@ const put = (rec) => {
   // genres learned from a catalogue card survive the upgrade to a full record
   if (cur && cur.g && cur.g.length && !rec.lite) {
     rec.g = canonGenres([...cur.g, ...rec.g]);
-    if (cur.cg) rec.cg = 1;
+    if (cur.cg) { rec.cg = 1; rec.g = unlumped(rec.g, cur.g, rec.gid); }
   }
   if (cur && !rec.poster) rec.poster = cur.poster;
   if (cur && !rec.backdrop) rec.backdrop = cur.backdrop;
@@ -207,12 +220,16 @@ const noteCards = (items) => {
     if (!item || !item.imdbId) continue;
     const cur = s.data.titles[item.imdbId];
     if (cur) {
-      if (!cur.cg && (item.genres || []).length) {
-        cur.cg = 1;
-        saveSoon(cur.id);
-        const merged = canonGenres([...(item.genres || []), ...(cur.g || [])]);
-        if (merged.join("|") !== (cur.g || []).join("|")) { cur.g = merged; changed++; }
-      }
+      const card = canonGenres(item.genres);
+      if (!card.length) continue;
+      const had = cur.g || [];
+      const g = unlumped(cur.cg ? had : canonGenres([...card, ...had]), card, cur.gid);
+      if (cur.cg && g.length === had.length) continue;
+      // (another record, not the same one changed: vectors and themes are kept per record)
+      s.data.titles[cur.id] = { ...cur, cg: 1, g };
+      saveSoon(cur.id);
+      // (10765, TMDB's lumped genre, weighs more once a card has confirmed it: features.js)
+      if (g.join("|") !== had.join("|") || (cur.gid || []).includes(10765)) changed++;
       continue;
     }
     const rec = fromCard(item);
@@ -243,6 +260,8 @@ const APPEND = {
 };
 
 const stale = (rec, now = Date.now()) => !rec || !!rec.lite || now - (rec.at || 0) > REFRESH_MS;
+// (per kind: an id that is no film may well be a series)
+const missKey = (want, kind) => `${kind}:${want.imdbId || want.tmdbId}`;
 const missed = (key, now = Date.now()) => {
   const at = open().data.miss[key];
   return !!at && now - at < MISS_MS;
@@ -255,7 +274,7 @@ const noteMiss = (key) => { open().data.miss[key] = Date.now(); saveSoon(); };
 // Returns the record, or null when TMDB has nothing (remembered for a week).
 const fetchOne = async (want) => {
   const kind = want.kind === "tv" ? "tv" : "movie";
-  const key = want.imdbId || `${kind}:${want.tmdbId}`;
+  const key = missKey(want, kind);
   let id = want.tmdbId || null;
   if (!id && want.imdbId) {
     const known = get(want.imdbId);
@@ -306,7 +325,7 @@ const ensure = async (wants, { budget = 100, concurrency = 3, refresh = false } 
     seen.add(key);
     const cur = w.imdbId ? get(w.imdbId) : byTmdb(kind, w.tmdbId);
     if (cur && !cur.lite && !(refresh && stale(cur, now))) continue;
-    if (missed(key, now)) { out.skipped++; continue; }
+    if (missed(missKey(w, kind), now)) { out.skipped++; continue; }
     queue.push({ ...w, kind });
     if (queue.length >= budget) break;
   }
@@ -333,19 +352,23 @@ const ensure = async (wants, { budget = 100, concurrency = 3, refresh = false } 
   return out;
 };
 
-// Keep the file bounded: beyond MAX_TITLES the least-voted, oldest go first.
+// Keep the file bounded: beyond MAX_TITLES the least-voted, oldest go first. A library and
+// a catalogue that fill it by themselves leave a fifth of it, on top, to what was found
+// along people's taste: nothing new could ever be suggested otherwise.
 const prune = (keep = keepIds, max = MAX_TITLES) => {
   const s = open();
   const ids = Object.keys(s.data.titles);
-  if (ids.length <= max) return 0;
-  const victims = ids
-    .map((id) => s.data.titles[id])
-    .filter((r) => !(keep && keep.has(r.id)))
+  if (!keep || ids.length <= max) return 0;
+  const others = ids.filter((id) => !keep.has(id)).map((id) => s.data.titles[id]);
+  const room = Math.max(max - (ids.length - others.length), max / 5);
+  const victims = others
     .sort((a, b) => (a.vc || 0) - (b.vc || 0) || (a.at || 0) - (b.at || 0))
-    .slice(0, ids.length - max);
+    .slice(0, Math.max(0, others.length - room));
+  if (!victims.length) return 0;
   for (const r of victims) {
     delete s.data.titles[r.id];
-    if (r.tm) delete s.data.tm[`${r.k}:${r.tm}`];
+    // (found by its TMDB number, it is not looked up again the next day only to go again)
+    if (r.tm) { delete s.data.tm[`${r.k}:${r.tm}`]; noteMiss(`${r.k}:${r.tm}`); }
     saveSoon(r.id);
   }
   version++;

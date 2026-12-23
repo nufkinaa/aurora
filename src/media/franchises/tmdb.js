@@ -8,8 +8,8 @@
 // The shape is the curated one (index.js build()), so logic.js serves both:
 //   { id: "tmdb-<collectionId>", name, the: false, priority: 0, source: "tmdb",
 //     tmdbCollection, orders: { release: [entry…] }, sources }
-// Films not out yet are not in it: there is nothing to play. The calendar asks for
-// them with latestOf().
+// Films not out yet are not in it: there is nothing to play. They are kept apart
+// (`soon`) until their day comes; the calendar asks for them with latestOf().
 "use strict";
 const path = require("path");
 const config = require("../../config");
@@ -33,22 +33,25 @@ const SAVE_WITHIN_MS = 60 * 1000;
 // "The Matrix Collection" → "The Matrix"; "Toy Story - Coleção" stays as it is
 const cleanName = (name) => String(name || "").replace(/\s+(?:Collection|Saga|Series)$/i, "").trim() || String(name || "");
 
-const asFranchise = (collId, hit) =>
-  hit && Array.isArray(hit.parts) && hit.parts.length > 1
-    ? {
-        id: `tmdb-${collId}`,
-        name: cleanName(hit.name),
-        the: false,
-        priority: 0,
-        source: "tmdb",
-        tmdbCollection: Number(collId),
-        entries: hit.parts,
-        orders: { release: hit.parts },
-        sources: [`https://www.themoviedb.org/collection/${collId}`],
-      }
-    : null;
-
 const today = () => new Date().toISOString().slice(0, 10);
+
+const asFranchise = (collId, hit) => {
+  if (!hit || !Array.isArray(hit.parts)) return null;
+  const now = today();
+  const out = [...hit.parts, ...(hit.soon || []).filter((m) => m.date <= now)];
+  if (out.length < 2) return null;
+  return {
+    id: `tmdb-${collId}`,
+    name: cleanName(hit.name),
+    the: false,
+    priority: 0,
+    source: "tmdb",
+    tmdbCollection: Number(collId),
+    entries: out,
+    orders: { release: out },
+    sources: [`https://www.themoviedb.org/collection/${collId}`],
+  };
+};
 
 // One collection by id, fetched when it is not cached (or is old). → franchise | null
 const collection = async (collId, { network = true } = {}) => {
@@ -74,7 +77,9 @@ const collection = async (collId, { network = true } = {}) => {
         optional: false,
       }));
     const withIds = (await similar.addImdbIds(parts, "movie")).map(({ imdbId, ...rest }) => ({ imdbId, ...rest }));
-    db().data.colls[id] = { name: data.name || "", parts: withIds.filter((m) => m.date <= now), soon: withIds.filter((m) => m.date > now), at: Date.now() };
+    // (a part whose IMDb id did not come is left out: asked again tomorrow, not in a week)
+    const at = Date.now() - (withIds.length < parts.length ? COLL_TTL - MISS_TTL : 0);
+    db().data.colls[id] = { name: data.name || "", parts: withIds.filter((m) => m.date <= now), soon: withIds.filter((m) => m.date > now), at };
     db().save({ within: SAVE_WITHIN_MS });
     return asFranchise(id, db().data.colls[id]);
   } catch {
@@ -98,12 +103,13 @@ const collectionIdFor = async (imdbId, { tmdbHint = null, network = true } = {})
   return coll;
 };
 
-// Sync, cache only: the collection of a film as far as this server knows.
+// Sync, cache only: a collection, and the one of a film, as far as this server knows.
+// (no key: the store was never needed)
+const cached = (collId) => (store || config.TMDB_KEY ? asFranchise(collId, db().data.colls[collId]) : null);
 const cachedFor = (imdbId) => {
-  if (!store && !config.TMDB_KEY) return null; // (no key: the store was never needed)
+  if (!store && !config.TMDB_KEY) return null;
   const t = db().data.titles[imdbId];
-  if (!t || !t.coll) return null;
-  return asFranchise(t.coll, db().data.colls[t.coll]);
+  return t && t.coll ? cached(t.coll) : null;
 };
 
 // THE CALENDAR'S (media/calendar.js): sequels and prequels of what somebody watched.
@@ -143,4 +149,4 @@ const forTitle = async (imdbId, opts = {}) => {
   return id ? collection(id, opts) : null;
 };
 
-module.exports = { forTitle, collection, cachedFor, latestOf, learn, cleanName, _internals: { db, asFranchise, useFile: (f) => { storeFile = f; store = null; } } };
+module.exports = { forTitle, collection, cached, cachedFor, latestOf, learn, cleanName, _internals: { db, asFranchise, useFile: (f) => { storeFile = f; store = null; } } };

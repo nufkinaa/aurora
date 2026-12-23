@@ -356,6 +356,7 @@ module.exports = {
   pick,
   isDone,
   inCredits,
+  STARTED_S,
   seriesTitleOf,
   hiddenKey,
   seriesFor,

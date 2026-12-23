@@ -82,7 +82,7 @@ const profileOf = (raw, kind, pools = []) => {
   const runtime =
     kind === "movie"
       ? raw.runtime || null
-      : (raw.episode_run_time && raw.episode_run_time[0]) || null;
+      : (raw.episode_run_time && raw.episode_run_time[0]) || (raw.last_episode_to_air && raw.last_episode_to_air.runtime) || null;
   return {
     tmdbId: raw.id,
     kind,
