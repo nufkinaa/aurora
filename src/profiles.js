@@ -39,7 +39,10 @@ if (!Array.isArray(store.data.pending)) store.data.pending = [];
 if (!store.data.access || typeof store.data.access !== "object") store.data.access = {};
 
 const stateFor = (profileId) => {
-  const s = store.data.state[profileId] || (store.data.state[profileId] = {});
+  // (the id often comes from a request as it is: whoever is no profile has an empty history, not kept)
+  const all = store.data.state;
+  const s = Object.hasOwn(all, profileId) ? all[profileId]
+    : store.data.profiles.some((p) => p.id === profileId) ? (all[profileId] = {}) : {};
   // Older profiles.json files gain new fields here.
   if (!s.progress) s.progress = {};
   if (!s.watchlist) s.watchlist = [];

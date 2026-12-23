@@ -164,6 +164,22 @@ test("a wrong password is not a visit of the person whose password it is", () =>
   assert.equal(profiles.lastSeenBefore("ann"), 5000, "(rows from before)");
 });
 
+test("whoever asks for a title in the name of no profile leaves no history behind", async () => {
+  const base = await H.listen("routes/api");
+  const left = [];
+  const item = encodeURIComponent(`torrent|${"a".repeat(40)}|0`);
+  for (const [path, who] of [["item/" + item, "gone1234"], ["home", "gone1234"], ["item/" + item, "__proto__"]]) {
+    const r = await fetch(`${base}/api/${path}?profile=${who}`);
+    assert.equal(r.status, 200);
+    left.push(...Object.keys(Object.prototype));
+    for (const k of Object.keys(Object.prototype)) delete Object.prototype[k];
+  }
+  assert.deepEqual(left, [], "red before: every object of the server had a \"progress\" and a \"watchlist\" then");
+  assert.equal(Object.hasOwn(store.data.state, "gone1234"), false, "red before: a deleted person's open tab wrote them back into profiles.json");
+  profiles.setVersion("gone1234", "tt1", "f1"); // (their download that lands afterwards)
+  assert.equal(Object.hasOwn(store.data.state, "gone1234"), false);
+});
+
 test("a profile that is deleted takes its photo with it", () => {
   const fs = require("fs"), path = require("path");
   const file = path.join(H.config.DATA_DIR, "avatars", "cleo.jpg");
