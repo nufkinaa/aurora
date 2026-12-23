@@ -203,7 +203,8 @@ export default function Home({navigation}: NativeStackScreenProps<RootStackParam
   const opensBelow = useCallback(() => opening.current && below.current(), []);
   const opensAbove = useCallback(() => opening.current && !below.current(), []);
   useLayoutEffect(() => {
-    if (toFirst.current) toDoor();
+    // (a frame later: until then the card stands where its view stood before, and the shelf would slide there)
+    if (toFirst.current) requestAnimationFrame(toDoor);
     toFirst.current = false;
   }, [rows, toDoor]);
   // the first card of Continue Watching is the newest thing, for as long as nobody has touched the remote
