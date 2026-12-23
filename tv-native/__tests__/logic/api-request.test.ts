@@ -1,5 +1,5 @@
 // request(): what a screen is told when the answer is not what was asked for.
-import {api, ApiError, onPasswordResetRequired, onSigninRequired, setBaseUrl, setSession, setToken} from '../../src/api';
+import {api, ApiError, believe, getAuthMode, onPasswordResetRequired, onSigninRequired, setBaseUrl, setSession, setToken} from '../../src/api';
 import {queue, resetXhr, sent} from './fake-xhr';
 
 beforeEach(() => {
@@ -16,6 +16,28 @@ test('a 200 that is not JSON is an ApiError with a readable message, not a Synta
   expect(e).toBeInstanceOf(ApiError);
   expect((e as ApiError).status).toBe(0);
   expect((e as ApiError).message).toBe('The server sent an answer the app could not read');
+});
+
+test('how one signs in here is what the server said last, not what it was when the app was started', async () => {
+  believe({authMode: 'open', imgBlur: false, hosts: []});
+  // the owner closed the server: the sign-in page asks what it offers
+  queue({status: 200, body: '{"authMode":"closed","google":true}'});
+  await api.serverInfo();
+  expect(getAuthMode()).toBe('closed');
+  // and opened it again: any title page asks about torrents
+  queue({status: 200, body: '{"authMode":"open"}'});
+  await api.torrentsOff();
+  expect(getAuthMode()).toBe('open');
+  queue({status: 200, body: '{"authMode":"transition","user":null}'});
+  await api.me();
+  expect(getAuthMode()).toBe('transition');
+  // an older server names none; another server's late answer says nothing about this one
+  queue({status: 200, body: '{}'}, {status: 200, body: '{"authMode":"closed","user":null}', after: 5});
+  await api.serverInfo();
+  const late = api.me();
+  setBaseUrl('http://other.test');
+  await late;
+  expect(getAuthMode()).toBe('transition');
 });
 
 test('an empty 200 is the same error (it was a rejection before, too)', async () => {

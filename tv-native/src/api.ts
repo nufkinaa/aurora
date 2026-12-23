@@ -117,9 +117,16 @@ export const audienceOf = (profileId: string | null): string | undefined => (pro
 export const getToken = () => token;
 // The auth mode the last successful ping reported: 'open' | 'transition' |
 // 'closed'. Boot reads it to pick gate-vs-login; it is advisory anywhere else
-// (the server enforces per request).
+// (the server enforces per request). Every later answer that names it counts too: a TV runs for weeks, and the
+// owner may change it meanwhile.
 let authMode = 'open';
 export const getAuthMode = () => authMode;
+const sayingMode = async <T extends {authMode?: string}>(path: string): Promise<T> => {
+  const from = baseUrl;
+  const r = await request<T>(path);
+  if (r.authMode && from === baseUrl) authMode = r.authMode;
+  return r;
+};
 // The app-level reaction to a 401 {signinRequired:true} — App.tsx registers
 // "clear credentials, show the login screen". One hook, so no screen has to
 // remember; fired at most once per burst. `signedOut`: the server said the
@@ -2154,7 +2161,7 @@ export const api = {
     }>('/api/downloads', fields),
   // ---- sign-in (prompt 10) ----
   serverInfo: () =>
-    request<{
+    sayingMode<{
       adminName?: string;
       authMode: string;
       google?: boolean;
@@ -2170,7 +2177,7 @@ export const api = {
   // cannot be asked is taken to have them on (the request itself then says).
   torrentsOff: () =>
     memo('server-info:torrents', 5 * 60000, () =>
-      request<{torrents?: boolean}>('/api/server-info').then(i => i.torrents === false),
+      sayingMode<{authMode?: string; torrents?: boolean}>('/api/server-info').then(i => i.torrents === false),
     ).catch(() => false),
   // Is the stored session alive? user === null means no/dead session.
   // With a must-reset credential: `user: null, passwordResetRequired: true`
@@ -2178,7 +2185,7 @@ export const api = {
   // `user.kids`: whom this account's answers are filtered for, known before anything else is asked (Home
   // is drawn from last evening's answer at once: homeSnapshot.ts). Older servers do not say.
   me: async () => {
-    const r = await request<{
+    const r = await sayingMode<{
       authMode: string;
       user: (SigninUser & {mustReset?: boolean; kids?: {maxAge: number} | null}) | null;
       mustReset?: boolean;
