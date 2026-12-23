@@ -250,10 +250,11 @@ const checkLibrary = async (ctx = {}) => {
 
 // ------------------------------------------------------------ backups
 
-// x: { enabled, newestAt, newestVerified, newestOkAt, sameDisk, maxAgeH, count }
+// x: { enabled, newestAt, newestVerified, newestOkAt, sameDisk, maxAgeH, count, firstSeenAt }
+// (firstSeenAt: since when this server has been running, lib/health.js)
 const judgeBackups = (x, now) => {
   if (!x.enabled) return { status: "info", stale: false, text: "switched off in config.json (\"backups\": false)" };
-  if (!x.count) return { status: "ok", stale: false, none: true, text: "no backup has been made yet" };
+  if (!x.count && !(x.firstSeenAt && now - x.firstSeenAt > x.maxAgeH * HOUR)) return { status: "ok", stale: false, none: true, text: "no backup has been made yet" };
   const age = now - (x.newestOkAt || 0);
   const stale = !x.newestOkAt || age > x.maxAgeH * HOUR;
   return { status: stale || x.newestVerified === false ? "warn" : "ok", stale, age, broken: x.newestVerified === false, text: null };
@@ -291,11 +292,16 @@ const checkBackups = async (ctx = {}) => {
     const newest = list[0] || null;
     const ok = list.find((s) => s.verified) || null;
     let maxAgeH = 48;
-    try { maxAgeH = require("../health")._internals.thresholds(config.HEALTH || {}).backupMaxAgeHours; } catch {}
+    let firstSeenAt = 0;
+    try {
+      const health = require("../health")._internals;
+      maxAgeH = health.thresholds(config.HEALTH || {}).backupMaxAgeHours;
+      firstSeenAt = health.live.store.data.firstSeenAt;
+    } catch {}
     const loc = backup.locations(config);
     const state = backup._internals.readState(config.DATA_DIR);
     return {
-      enabled: true, count: list.length, newestAt: newest ? newest.createdAt : null, newestVerified: newest ? !!newest.verified : null, newestName: newest ? newest.name : null, newestOkAt: ok ? ok.createdAt : null,
+      enabled: true, firstSeenAt, count: list.length, newestAt: newest ? newest.createdAt : null, newestVerified: newest ? !!newest.verified : null, newestName: newest ? newest.name : null, newestOkAt: ok ? ok.createdAt : null,
       // "same disk" = no location at all is off the data's volume (the backup folder, or the second one)
       sameDisk: loc.offDisk ? false : true, mirrorDir: loc.mirrorDir, mirror: backup._internals.live.mirror || null,
       drill: state.lastDrill || null, drillOkAt: state.lastDrillOkAt || null, oldestAt: list.length ? list[list.length - 1].createdAt : null,
@@ -342,7 +348,7 @@ const checkBackups = async (ctx = {}) => {
   }
   return {
     status, quiet: true, // health alerts already announce a stale backup (and a failed restore test)
-    summary: `newest working backup ${x.newestOkAt ? `${fmtAge(now - x.newestOkAt)} old` : "missing"} · newest snapshot ${x.newestVerified ? "passes its check" : "FAILS its check"} · ${plural(x.count, "snapshot")}${x.sameDisk !== false ? " · on the same disk as the data" : " · on a different disk from the data"} · ${d.words}`,
+    summary: `newest working backup ${x.newestOkAt ? `${fmtAge(now - x.newestOkAt)} old` : "missing"}${x.count ? ` · newest snapshot ${x.newestVerified ? "passes its check" : "FAILS its check"}` : ""} · ${plural(x.count, "snapshot")}${x.sameDisk !== false ? " · on the same disk as the data" : " · on a different disk from the data"} · ${d.words}`,
     findings, healed,
   };
 };

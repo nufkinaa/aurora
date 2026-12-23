@@ -277,6 +277,19 @@ test("backups: fresh is fine; older than the alert line is stale; a newest snaps
   assert.equal(Y.judgeBackups({ enabled: true, count: 0 }, NOW).none, true);
 });
 
+test("the backups check: not one backup is nothing to say on a new server; weeks later (their drive is unplugged, or none ever worked) it is", async () => {
+  const none = { enabled: true, count: 0, newestAt: null, newestVerified: null, newestName: null, newestOkAt: null, sameDisk: false, oldestAt: null, maxAgeH: 48 };
+  const asked = [];
+  const ctx = { now: NOW, config: {}, repair: (name, o) => { asked.push([name, o.subject]); return ok(); } };
+  const young = await system.checkBackups({ ...ctx, store: store.useMemory(), backup: { ...none, firstSeenAt: NOW - 20 * HOUR } });
+  assert.deepEqual([young.status, young.summary, asked], ["ok", "no backup has been made yet", []]);
+  const r = await system.checkBackups({ ...ctx, store: store.useMemory(), backup: { ...none, firstSeenAt: NOW - 30 * DAY } });
+  assert.deepEqual([r.status, r.healed, asked], ["warn", "started a backup", [["backup-now", "stale"]]]);
+  assert.equal(r.quiet, true, "the health alerts say this one already");
+  assert.match(r.findings[0].text, /^The newest working backup is missing/);
+  assert.equal(r.summary, "newest working backup missing · 0 snapshots · on a different disk from the data · a restore has not been tested yet");
+});
+
 test("the backups check: a stale backup starts ONE backup through the repair; 'same disk' is said once and then only in the summary", async () => {
   const st = store.useMemory();
   const asked = [];
