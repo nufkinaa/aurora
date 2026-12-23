@@ -201,7 +201,7 @@ const checkTranscoding = async (ctx = {}) => {
   const remux = ctx.remux || require("../../media/remux");
   const seg = signals.byKey("seg-wait", 15 * MIN, now);
   const declined = jit.declinedList();
-  const fresh = declined.filter((d) => now - d.at < DAY && !/\|(enc|cut-[kg])$/.test(d.key));
+  const fresh = declined.filter((d) => now - d.at < DAY && !/\|(enc|hw|cut-[kg])$/.test(d.key));
   const nameOf = ctx.nameOf || nameOfId;
   const x = {
     refused15: signals.count("no-encoder", 15 * MIN, now),
@@ -236,7 +236,7 @@ const checkTranscoding = async (ctx = {}) => {
   const segLine = x.segAll ? ` · ${x.segSlow} of ${x.segAll} pieces slow in 15 min` : "";
   return {
     status: findings.some((f) => f.level === "warn") ? "warn" : "ok",
-    summary: `${plural(x.producers, "repackager")} running · ${x.slots.active} of ${x.slots.max} encoders in use · ${x.refused24} refused for lack of an encoder in 24 h${segLine} · ${plural(declined.filter((d) => !/\|(enc|cut-[kg])$/.test(d.key)).length, "file")} on the slow path`,
+    summary: `${plural(x.producers, "repackager")} running · ${x.slots.active} of ${x.slots.max} encoders in use · ${x.refused24} refused for lack of an encoder in 24 h${segLine} · ${plural(declined.filter((d) => !/\|(enc|hw|cut-[kg])$/.test(d.key)).length, "file")} on the slow path`,
     findings, healed,
   };
 };

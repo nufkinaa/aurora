@@ -191,6 +191,30 @@ test("release by a viewer: a stranger's goodbye stops nothing; a viewer's own do
   forget();
 });
 
+test("release by a viewer: what was made for their own spot ends with them, the other one's goes on, and the next film has its encoder", () => {
+  forget();
+  J.setOutsideEncodes(() => 0);
+  try {
+    const now = Date.now();
+    const job = mkJob({ enc: true, title: "film V" });
+    const hers = producer(job, 0, 6);
+    const his = producer(job, 300, 304);
+    for (const [who, k, at] of [["s:alice", 4, now - 5000], ["s:bob", 302, now - 3000]]) { jit.noteViewer(job, who, at); J.noteReader(job, k, at, who); }
+    assert.equal(jit.encodeRoom("another film", true), false, "two encoders are all there are");
+    assert.equal(jit.release("film V", "s:alice", now), 1);
+    assert.equal(hers.killed, true);
+    assert.equal(his.killed, undefined, "bob watches on");
+    assert.equal(jit.encodeRoom("another film", true), true);
+    // side by side with him: nothing to stop
+    jit.noteViewer(job, "s:alice", now);
+    J.noteReader(job, 303, now, "s:alice");
+    assert.equal(jit.release("film V", "s:alice", now + 1000), 0);
+    assert.equal(his.killed, undefined);
+  } finally {
+    forget();
+  }
+});
+
 // ---------- a client that hung up ----------
 test("a request whose client hung up stops waiting — and stops holding its producer", async () => {
   forget();
@@ -529,4 +553,16 @@ test("real ffmpeg: an encode a viewer waits on makes its first segment at ultraf
     await media.remove(dir);
     forget();
   }
+});
+
+test("the pointer rests on the line while the film is made far ahead: the film's own producer still comes back in time", async () => {
+  forget();
+  const job = mkJob({ title: "parked" });
+  for (let k = 0; k < 20; k++) fs.writeFileSync(jit.segPath(job.dir, k, null), "x");
+  job.leadParked = true; // (stopped 40 segments ahead of its viewer)
+  assert.equal(jit.warmSegment(job.dir, job, fakeInput, 300, Date.now(), true), "started");
+  assert.ok(await until(() => !job.producers.length));
+  assert.ok(await jit.ensureSegment(job.dir, job, fakeInput, 12));
+  assert.deepEqual([...job.runs].map((r) => r.asked).filter((k) => k !== 300), [20], "the first one missing, eight before the viewer is there");
+  forget();
 });
