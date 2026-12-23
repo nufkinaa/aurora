@@ -69,10 +69,12 @@ ${tel.text()}` });
 });
 
 // Error reports, timings and control counts — the admin's Activity.
-// ?app= &version= &model= &level= narrow the errors; ?device= &net= the timings.
+// ?app= &version= &model= &level= narrow the errors; ?device= &net= the timings;
+// ?part=errors|timings|controls gives that one only.
 router.get("/api/admin/telemetry", adminOnly, (req, res) => {
   const pick = (v, re) => (typeof v === "string" && re.test(v) ? v : "");
   const q = {
+    part: pick(req.query.part, /^(errors|timings|controls)$/),
     app: pick(req.query.app, /^(web|tv|phone)$/),
     level: pick(req.query.level, /^(error|warn)$/),
     version: pick(req.query.version, /^[A-Za-z0-9._?-]{1,16}$/),
@@ -91,7 +93,7 @@ router.get("/api/admin/telemetry", adminOnly, (req, res) => {
       if (it) r.title = it.showTitle ? `${it.showTitle} S${it.season}E${it.episode}` : it.title;
     }
   } catch {}
-  res.json({ ...tel.summary(q), starts, text: tel.text() });
+  res.json({ ...tel.summary(q), starts });
 });
 
 // Mark a kind of error known (still shown, never announced as new) or

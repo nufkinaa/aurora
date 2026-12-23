@@ -61,6 +61,7 @@ test("a batch is counted into the three stores; \"errors only\" keeps the rest o
   assert.deepEqual(s.errors.top[0].flags, { lite: 12 });
   assert.equal(s.timings.rows[0].metric, "nav_paint");
   assert.equal(s.controls.tv.sessions, 1);
+  for (const part of ["errors", "timings", "controls"]) assert.deepEqual(tel.summary({ part }), { [part]: s[part] }, "a page may ask for the one it shows");
   tel._reset();
   assert.deepEqual(tel.record(batch(), { only: ["e"] }), { errors: 1, timings: 0, controls: 0 });
   s = tel.summary();
