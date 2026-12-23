@@ -3,7 +3,7 @@
 import React, {useEffect, useState} from 'react';
 import {api, HeroItem, LIST_ADDED} from '../../api';
 import {resumePoint} from '../../episodeRules';
-import {hear, householdChanged, householdGone} from '../../householdLive';
+import {hear, householdChanged} from '../../householdLive';
 import {fromLine, titleKey} from '../../householdRecs';
 import {listable, onMyList, setMyList} from '../../myList';
 import {useMe} from '../../navSection';
@@ -65,7 +65,7 @@ export default function TitleMenu({item, onRemove, removeLabel = 'Remove from th
   const notForMe = () =>
     api.householdDismiss(me, hh!.key).then(() => {
       track('feat', {f: 'hhrec-dismiss'});
-      householdGone(x => x.key === hh!.key);
+      householdChanged(x => x.key === hh!.key);
       const back = () => api.householdDismiss(me, hh!.key, true).then(() => householdChanged(), () => showToast("Couldn't undo that"));
       showToast('Hidden from your recommendations', 5200, {label: 'Undo', onPress: back});
     }, failed);

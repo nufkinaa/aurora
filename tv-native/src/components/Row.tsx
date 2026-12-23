@@ -15,7 +15,6 @@ import {View, Text, StyleSheet, TVFocusGuideView} from 'react-native';
 import Card, {CARD_W, CARD_H, FRAME_W, FRAME_H} from './Card';
 import {HeroItem} from '../api';
 import {cardFocused} from '../holdHint';
-import {wavedOff} from '../householdLive';
 import {defer} from '../motion';
 import {aheadOf, heldWindow, mostSlid, nextRun, restWindow, rowWindow, runMargins, visibleRange, Dir, Margins, MARGINS, MARGINS_LOW, Run, RowGeom, SETTLE_MS} from '../rowWindow';
 import {prefetchable} from '../cardArt';
@@ -134,9 +133,7 @@ function Row({
     // dropped: that title is finished, or its series' card is the next
     // episode now — held, it stood beside its successor (cw-fix, 2026-11-19).
     const pin: Pin<HeroItem> | null =
-      pinShelf === me && focusKey.current != null
-        ? {key: focusKey.current, index: lastIdx.current, item: onRemove || wavedOff(focusItem.current) ? undefined : focusItem.current}
-        : null;
+      pinShelf === me && focusKey.current != null ? {key: focusKey.current, index: lastIdx.current, item: onRemove ? undefined : focusItem.current} : null;
     return {list: pinFocused(items || [], pinKey, pin), pin};
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [items]);
@@ -151,14 +148,14 @@ function Row({
     // ("BACK takes me to the hero", 2026-10-18), and so the pool's slot is not
     // handed to an entering card under the focus. The refocus effect below
     // (the ✕'s) runs in this same commit.
-    if (server < 0 && !p.item) {
+    if (server < 0 && onRemove) {
       focusKey.current = null;
       focusItem.current = undefined;
       if ((items || []).length && (!holdsFocus || holdsFocus(rowIndex ?? 0))) refocusAt.current = lastIdx.current;
     }
     // (adb logcat -s ReactNativeJS | grep "\[row\] reread") kept=held: the re-read no longer
     // had the title, it is held where focus is (shelfPin.ts); kept=gone: Continue Watching, not held
-    console.log(`[row] reread row=${rowIndex ?? 0} card=${p.key} at=${p.index} server=${server} kept=${server >= 0 ? 'yes' : p.item ? 'held' : 'gone'}`);
+    console.log(`[row] reread row=${rowIndex ?? 0} card=${p.key} at=${p.index} server=${server} kept=${server >= 0 ? 'yes' : onRemove ? 'gone' : 'held'}`);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pinned]);
   useEffect(

@@ -351,7 +351,7 @@ export default function Home({navigation}: NativeStackScreenProps<RootStackParam
         rowIndex={i}
         wide={r.id === CONTINUE}
         onRemove={r.id === CONTINUE ? remove : undefined}
-        holdsFocus={r.id === CONTINUE || r.id === 'household' ? holdsFocus : undefined}
+        holdsFocus={r.id === CONTINUE ? holdsFocus : undefined}
       />
     </View>
   );

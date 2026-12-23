@@ -322,15 +322,15 @@ test('"Not for me": the card goes at once, from a shelf that is on screen too', 
   const p = start();
   const a = await p.open(() => ({heroVisible: false, rows: [{id: 'household', from: 0, to: 3}], focus: {rowId: 'household', key: 'one', index: 0}}));
   await p.later(100);
-  const {householdGone} = require('../../src/householdLive');
+  const {householdChanged} = require('../../src/householdLive');
   server.home = withHousehold(all.slice(1));
-  await p.act(async () => householdGone((hh: {key: string}) => hh.key === 'k-one'));
+  await p.act(async () => householdChanged((hh: {key: string}) => hh.key === 'k-one'));
   expect(a.row('household')).toEqual(['two', 'three']);
   await p.later(20000);
   expect(a.row('household')).toEqual(['two', 'three']);
   // no more from Dana: what Avi told them too stays
   server.home = withHousehold([told('two', 'avi')]);
-  await p.act(async () => householdGone((hh: {from: {id: string}[]}) => hh.from.every(f => f.id === 'dana')));
+  await p.act(async () => householdChanged((hh: {from: {id: string}[]}) => hh.from.every(f => f.id === 'dana')));
   await p.later(20000);
   expect(a.row('household')).toEqual(['two']);
 });

@@ -7,7 +7,7 @@ import {useApp} from '../AppContext';
 import {fmtAirDate} from '../detailLogic';
 import {failedWords, shareOf, whenWords} from '../downloadsPage';
 import {askWithDownload} from '../homeScreen';
-import {householdChanged, householdGone} from '../householdLive';
+import {householdChanged} from '../householdLive';
 import {titleKey, WORDS as HH} from '../householdRecs';
 import {onMyList, setMyList} from '../myList';
 import type {RootStackParamList} from '../navigation';
@@ -218,7 +218,7 @@ export function usePage(
     api.householdDismiss(profileId, hhKey!).then(
       () => {
         setFrom([]);
-        householdGone(hh => hh.key === hhKey);
+        householdChanged(hh => hh.key === hhKey);
         track('feat', {f: 'hhrec-dismiss'});
         const back = () =>
           api.householdDismiss(profileId, hhKey!, true).then(

@@ -142,7 +142,7 @@ export function useHome(profileId: string, live: boolean, look: React.RefObject<
       const server = getBaseUrl();
       if (!kept || !server || kept.text === savedText.current) return;
       savedText.current = kept.text;
-      keepSnapshot({v: 1, at: Date.now(), server, profileId, audience: audienceOf(profileId) || 'all', chars: kept.text.length, ...kept});
+      keepSnapshot({v: 1, at: Date.now(), server, profileId, audience: audienceOf(profileId) || shownAud.current || 'all', chars: kept.text.length, ...kept});
     },
     [profileId],
   );
@@ -150,7 +150,7 @@ export function useHome(profileId: string, live: boolean, look: React.RefObject<
     (h: Home, played = false) => {
       fresh.current = h;
       setError('');
-      const aud = audienceOf(profileId) || null;
+      const aud = audienceOf(profileId) || shownAud.current; // (a 304 says nothing: it is the answer that was kept)
       const prev = dataRef.current;
       const firstAnswer = !savedText.current;
       if (!prev || (shownAud.current && aud && aud !== shownAud.current)) {

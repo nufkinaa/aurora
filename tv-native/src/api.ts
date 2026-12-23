@@ -1187,7 +1187,7 @@ async function send(path: string, options: RequestInit = {}, allow304 = false, q
   trailRequest(options.method, path, res.status, Date.now() - t0); // [report trail]
   // the server answers again: the play marks held while it did not go now
   if (res.ok && heldMarks.length) setTimeout(flushHeldMarks, 0);
-  if (res.ok || res.status === 304) noteAudience(path, res);
+  if (res.ok) noteAudience(path, res);
   if (!res.ok && !(allow304 && res.status === 304)) {
     httpFailed(options.method, path, res.status); // [analytics] "GET /api/item/:id → 404", counted
     // The server writes its error bodies for viewers ("too many attempts —

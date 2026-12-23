@@ -30,7 +30,7 @@ const PROFILE: Record<string, string[]> = {
   'homeSnapshot.ts': ['primed', 'owed', 'due', 'onBox'],
   'homeScreen.ts': ['lastNext', 'lastChannel', 'lastConfig', 'lastRows', 'lastProfile', 'lastJobs', 'personNotices'],
   // [household] whose pings this TV hears, and the newest recommendation it has shown them
-  'householdLive.ts': ['profile', 'newest', 'asking', 'another', 'gone'],
+  'householdLive.ts': ['profile', 'newest', 'asking', 'another'],
   'overlay.ts': ['current'],
   'navSection.ts': ['cache', 'cacheAt', 'loading'],
   'party.ts': ['pending', 'back', 'pressed'],

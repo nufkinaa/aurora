@@ -133,7 +133,7 @@ describe('on the box', () => {
   });
   test('the answer comes back ready to draw — its blur-up placeholders filed as a fresh read files them', async () => {
     const text = answer('Blur', {_blur: {'/img/x': 'data:image/webp;base64,AAA'}});
-    const home = snapshotHome<{rows: unknown[]}>(rec({text}));
+    const home = snapshotHome(rec({text}));
     expect(home && home.rows.length).toBe(1);
     expect(blurOf('/img/x')).toBe('data:image/webp;base64,AAA');
     expect(snapshotHome(rec({text: '{"nope":1}'}))).toBeNull();
