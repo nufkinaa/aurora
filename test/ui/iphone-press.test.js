@@ -101,20 +101,28 @@ ui.test("one tap answers at once: the controls are gone when the tap is over, al
   assert.equal(await page.evaluate(() => document.querySelector(".player").classList.contains("quiet")), false);
 });
 
-ui.test("on a phone held upright the film and its words stand above every panel", { viewport: IPHONE, device: FINGER }, async ({ page, srv, lib, signIn, freshProfile }) => {
+ui.test("on a phone held upright the film stands above every panel, and the words go back to their place after it", { viewport: IPHONE, device: FINGER }, async ({ page, srv, lib, signIn, freshProfile }) => {
   await signIn(await freshProfile());
   await open(page, srv, lib.e1.id);
   await staysAwake(page);
   for (const name of PANELS) {
     await awake(page);
+    await page.evaluate(() => { window.__rest = null; });
     await page.locator(`.player button[aria-label="${name}"]`).tap();
-    // (the sheet and the film are on their way for a moment)
-    await page.waitForFunction(() => {
+    // (where they come to rest: a sheet on its way up from below covers nothing yet)
+    const at = await page.waitForFunction(() => {
       const v = document.querySelector(".player video");
+      const panel = document.querySelector(".player-panel");
+      if (!panel) return false;
       const r = v.getBoundingClientRect();
       const film = (r.width * v.videoHeight) / v.videoWidth;
-      return r.top + (r.height - film) / 2 >= 0 && document.querySelector(".player-panel").getBoundingClientRect().top >= r.top + (r.height + film) / 2;
-    }, null, { timeout: 5000 }).catch(() => assert.fail(`${name} covers the film`));
+      const now = { top: r.top + (r.height - film) / 2, bottom: r.top + (r.height + film) / 2, sheet: panel.getBoundingClientRect().top };
+      const was = window.__rest;
+      const same = was && Object.keys(now).every((k) => Math.abs(now[k] - was.now[k]) < 0.5);
+      if (!same) window.__rest = { now, since: performance.now() };
+      return same && performance.now() - was.since > 500 && now;
+    }, null, { timeout: 10000, polling: 50 }).then((h) => h.jsonValue());
+    assert.ok(at.top >= 0 && at.sheet >= at.bottom, `${name} covers the film: ${JSON.stringify(at)}`);
     await page.keyboard.press("Escape");
     await page.waitForFunction(() => !document.querySelector(".player-panel"));
   }
