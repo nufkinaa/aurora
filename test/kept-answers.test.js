@@ -37,3 +37,19 @@ test("a preview sheet that is gone is asked for again; one that is there is kept
   assert.equal(gone.status, 404);
   assert.doesNotMatch(gone.headers.get("cache-control") || "", /max-age=[1-9]|immutable/);
 });
+
+test("a film's whole pictures: kept for an hour when they are known, asked for again when they are not", { skip }, async () => {
+  const ask = async (what) => { const r = await fetch(`${base}/api/tv/keyframes/${what}`); return { keys: (await r.json()).keys, kept: r.headers.get("cache-control") }; };
+  const known = await ask(id);
+  assert.ok(known.keys.length > 10);
+  assert.equal(known.kept, "private, max-age=3600");
+  // its drive does not answer for a moment (waking, or a cable)
+  const drives = S("lib/drives");
+  const was = drives.isDown;
+  drives.isDown = (p) => p === file;
+  try {
+    const none = await ask(id);
+    assert.equal(none.keys, null);
+    assert.equal(none.kept, "no-store");
+  } finally { drives.isDown = was; }
+});
