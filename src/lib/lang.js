@@ -22,11 +22,11 @@ const TO_ISO1 = {
   iw: "he", in: "id", ji: "yi", nb: "no", nn: "no",
 };
 
-// "eng" → "en", "en-US" → "en", "pt_BR" → "pt"; null for nothing / "und".
+// "eng" → "en", "en-US" → "en", "pt_BR" → "pt"; null for nothing / "und" / TMDB's "xx" (a film without words).
 const iso1 = (code) => {
   if (!code) return null;
   const c = String(code).toLowerCase().split(/[-_]/)[0];
-  if (c === "und" || c === "mis" || c === "zxx") return null;
+  if (c === "und" || c === "mis" || c === "zxx" || c === "xx") return null;
   return TO_ISO1[c] || (c.length === 2 ? c : null);
 };
 

@@ -18,6 +18,10 @@ test("a track's title beats its tag (a dub tagged 'eng')", () => {
   assert.equal(v.verdict, "wrong");
   assert.deepEqual(v.has, ["ru"]);
   assert.equal(L.verdict({ audio: [t(null, "Hebrew AC3")], want: ["he"] }).verdict, "right");
+  // …also in the language's own name
+  assert.equal(L.verdict({ audio: [t("eng", "עברית")], want: ["he"] }).verdict, "right");
+  assert.deepEqual(L.verdict({ audio: [t("und", "Русский дубляж")], want: ["he", "en"] }), { verdict: "wrong", has: ["ru"], named: [], untagged: 0 });
+  assert.equal(L.verdict({ audio: [t(null, "Swedish 5.1")], want: ["sv"] }).verdict, "right");
 });
 
 test("wrong: every track says its language and none is wanted", () => {

@@ -11,6 +11,7 @@
 "use strict";
 const { iso1 } = require("../lib/lang");
 const copylang = require("./copylang");
+const { titleLang } = require("./subnames");
 
 const uniq = (list) => [...new Set(list.filter(Boolean))];
 
@@ -19,8 +20,8 @@ const trackLangs = (t) => {
   if (!t) return [];
   const byTitle = copylang.wordsIn(t.title);
   if (byTitle.length) return byTitle;
-  const tag = iso1(t.language);
-  return tag ? [tag] : [];
+  const said = iso1((titleLang(t.title) || {}).code || t.language); // (in its own words too: "עברית", "Русский")
+  return said ? [said] : [];
 };
 
 // → { verdict, has, named, untagged }
