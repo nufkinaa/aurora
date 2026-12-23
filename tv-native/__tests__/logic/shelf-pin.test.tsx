@@ -20,6 +20,7 @@ const mockSeen = {
   remove: {} as Record<number, ((item: HeroItem) => void) | undefined>,
   focused: [] as string[], // requestTVFocus calls, by title
   view: {} as Record<number, object>, // which view draws the card at an index
+  by: new Map<string, object>(), // …and which one a title
 };
 jest.mock('../../src/components/Card', () => {
   const R = require('react');
@@ -27,7 +28,9 @@ jest.mock('../../src/components/Card', () => {
     mockSeen.focus[p.index] = p.onFocus;
     mockSeen.remove[p.index] = p.onRemove;
     const self = p.item.id!;
-    mockSeen.view[p.index] = R.useRef({}).current;
+    const view = R.useRef({}).current;
+    mockSeen.view[p.index] = view;
+    mockSeen.by.set(p.item.id!, view);
     R.useLayoutEffect(() => {
       if (typeof p.ref !== 'function') return;
       p.ref({requestTVFocus: () => mockSeen.focused.push(self)});
@@ -38,10 +41,11 @@ jest.mock('../../src/components/Card', () => {
     const id = p.item.id!;
     R.useEffect(
       () => () => {
+        if (mockSeen.by.get(id) !== view) return; // (another view draws it now)
         mockSeen.at.delete(id);
         mockSeen.unmounted.push(id);
       },
-      [id],
+      [id, view],
     );
     return null;
   });
