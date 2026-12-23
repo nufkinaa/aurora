@@ -63,6 +63,14 @@ test('a player that opens takes what a page read within ten minutes, if it can b
   await expect(api.itemToPlay('a', 'p1')).resolves.toMatchObject({videoUrl: '/stream/video/other'});
 });
 
+test('subtitles the server fetched for a film are there when it is played again', async () => {
+  const he = {lang: 'he', url: '/stream/subtitle/s1'};
+  queue(ok({id: 'a', videoUrl: '/v', subtitles: []}), ok({tracks: [he]}), ok({id: 'a', videoUrl: '/v', subtitles: [he]}));
+  await api.itemToPlay('a', 'p1');
+  await api.subtitlesFetch('a', 'he');
+  await expect(api.itemToPlay('a', 'p1')).resolves.toMatchObject({subtitles: [he]});
+});
+
 test('a key asked again after it expired moves to the young end', async () => {
   let now = 2_000_000;
   jest.spyOn(Date, 'now').mockImplementation(() => now);

@@ -2375,7 +2375,11 @@ export const api = {
   // (src/media/subai.js) — "queued" | "translating"; it arrives with
   // `subtitle_sync` as a new track, "עברית (AI)".
   subtitlesFetch: (id: string, lang: 'he' | 'en' | 'ru') =>
-    post<{tracks: SubtitleTrack[]; ai?: string | null}>('/api/subtitles/fetch', {id, lang}),
+    post<{tracks: SubtitleTrack[]; ai?: string | null}>('/api/subtitles/fetch', {id, lang}).then(r => {
+      // (they lie beside the film from now on, and the server names what it fetched only this once)
+      if (r?.tracks?.length) forgetMemo('/api/item/');
+      return r;
+    }),
   // The Resync button (playback/resync.ts): start — or join — the server's
   // match of one library track against the playing audio track, then ask
   // how it goes about once a second. A server from before these answers 404.
