@@ -185,6 +185,13 @@ const make = async (file, duration, opts = {}) => {
   try {
     const tm = tonemapLib();
     const facts = tm.enabled() && (await tm.probeVideo(file));
+    // (HDR, and its colours could not be read in time: a disk that slept. Pale pictures would
+    // stay for good: tomorrow, then)
+    const known = metadataLib().getCached(file);
+    if (facts === null && known && known.video && known.video.hdr && (await tm.probeSupport()).ok) {
+      fs.rmSync(part, { recursive: true, force: true });
+      return { failed: true, why: "its HDR colours could not be read" };
+    }
     if (facts && tm.isHdr(facts)) {
       const support = await tm.probeSupport();
       const dv5 = await tm.dv5Ready(facts, file, { whole: true });

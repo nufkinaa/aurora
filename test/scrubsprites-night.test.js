@@ -145,3 +145,24 @@ test("a film's other version has pictures too, and keeps them", async () => {
   assert.deepEqual(ran, ["a4k.mkv", "a.mkv"]);
   assert.ok(has("a4k") && has("a"));
 });
+
+test("an HDR film whose colours cannot be read just now: no pale pictures to keep, right ones the next night", async (t) => {
+  const tm = require("../src/media/tonemap");
+  const kept = { enabled: tm.enabled, probeVideo: tm.probeVideo, probeSupport: tm.probeSupport };
+  t.after(() => Object.assign(tm, kept));
+  let answers = false; // (a drive that sleeps, a busy machine: ffprobe is stopped after a while)
+  tm.enabled = () => true;
+  tm.probeVideo = async () => (answers ? { transfer: "smpte2084", primaries: "bt2020", matrix: "bt2020nc", range: "tv", width: 3840, height: 2160, fps: 24 } : null);
+  tm.probeSupport = async () => ({ ok: true, zscale: true, tonemap: true, mpps: 200 });
+  metadata.getCached = () => ({ duration: 600, video: { hdr: "hdr10" } });
+  const chains = [];
+  deps.spawn = (cmd, args) => { chains.push(args[args.indexOf("-vf") + 1]); return ffmpeg(cmd, args); };
+  scanner.index.movies = [film("hdr", 1)];
+  await sprites.pump();
+  assert.deepEqual([chains.length, made().length], [0, 0]);
+  answers = true;
+  clock += DAY;
+  await sprites.pump();
+  assert.equal(made().length, 1);
+  assert.match(chains[0], /tonemap=tonemap=hable/);
+});
