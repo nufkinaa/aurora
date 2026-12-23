@@ -290,12 +290,16 @@ object HomeScreenRows {
     }
   }
 
-  /** A profile leaves this TV: its rows go, and so does what the job knew. */
-  fun clear(ctx: Context): Boolean {
+  /** A profile leaves this TV: what the job knew goes at once, before the next one's configure(). */
+  fun forget(ctx: Context) {
     cancel(ctx)
+    ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply()
+  }
+
+  /** …and its rows, once a write that is still fetching their pictures is over. */
+  fun clear(ctx: Context): Boolean {
     synchronized(lock) {
       return try {
-        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply()
         val cr = ctx.contentResolver
         cr.delete(TvContractCompat.WatchNextPrograms.CONTENT_URI, null, null)
         cr.delete(TvContractCompat.PreviewPrograms.CONTENT_URI, null, null)
