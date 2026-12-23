@@ -176,6 +176,17 @@ test("the recycle bin of a drive whose root is the library folder is no show", (
   assert.deepEqual(scanner.index.shows.map((s) => s.title), ["Gamma"]);
 });
 
+test("the only episode in a season's folder does not take the subtitles of the others", () => {
+  put(shows, "Gamma", "Season 1", "Gamma S01E05.mkv");
+  put(shows, "Gamma", "Season 1", "Gamma S01E04 - Name.English.srt");
+  put(shows, "Delta", "Season 1", "Delta S01E05.mkv");
+  put(shows, "Delta", "Season 1", "2_English.srt");
+  scanner.scan();
+  const subs = (s) => s.seasons[0].episodes[0].subtitles.map((t) => t.label);
+  assert.deepEqual(subs(show("Gamma")), []);
+  assert.deepEqual(subs(show("Delta")), ["English"]);
+});
+
 // ---------- a library folder whose drive is away (lib/libroots.js) ----------
 test("the empty mount point of a drive that is not mounted is no emptied library", async () => {
   const libroots = H.S("lib/libroots");

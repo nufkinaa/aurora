@@ -395,7 +395,8 @@ const mediaNames = (dir) => {
 
 // Find subtitle files for a video. Subs named after a different video in the folder
 // are excluded; a folder-wide fallback applies only to single-video folders
-// (movies). extraDirs contribute name-matched subs only.
+// (movies), and not to what is numbered as another episode. extraDirs contribute
+// name-matched subs only.
 const findSubtitleFiles = (dir, videoFile, extraDirs = []) => {
   const found = [];
   const seen = new Set();
@@ -405,7 +406,13 @@ const findSubtitleFiles = (dir, videoFile, extraDirs = []) => {
     const { subs, videos } = mediaNames(folder);
     if (!subs.length) return;
     let result = subs.filter((f) => subtitleBelongsTo(f.base, videoBase));
-    if (!result.length && !matchedOnly && !videos.some((v) => v.name !== videoFile)) result = [...subs];
+    if (!result.length && !matchedOnly && !videos.some((v) => v.name !== videoFile)) {
+      const own = parseEpisode(videoFile);
+      result = subs.filter((f) => {
+        const its = parseEpisode(f.name);
+        return own.episode === null || its.episode === null || (its.episode === own.episode && its.season === own.season);
+      });
+    }
     result.sort((a, b) => (a.base === videoBase ? 0 : 1) - (b.base === videoBase ? 0 : 1) || naturalCompare(a.name, b.name));
     for (const f of result) {
       const abs = path.join(folder, f.name);
