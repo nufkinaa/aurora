@@ -189,6 +189,25 @@ test("the newest snapshot is the one of what a restore replaced: 'newest', the d
   } finally { rm(f.root); }
 });
 
+test("a snapshot made while the clock stood months ahead is not the newest until that day comes: not for a store's recovery, the drill, 'newest' or the check that backups go on", async () => {
+  const f = dataFolder(6, 3);
+  const config = require("../src/config");
+  const was = config.BACKUP_DIR;
+  try {
+    const now = Date.now();
+    const ahead = await backup.createSnapshot({ dataDir: f.dataDir, backupDir: f.backupDir, now: now + 90 * 86400e3 });
+    put(f.dataDir, "profiles.json", JSON.stringify(house(7, 9))); // months go by
+    const last = await backup.createSnapshot({ dataDir: f.dataDir, backupDir: f.backupDir, now: now - 3600e3 });
+    assert.equal(JSON.parse(B.copyFromSnapshotsSync("profiles.json", [f.backupDir]).text).profiles.length, 7);
+    assert.equal((await backup.drill({ backupDirs: [f.backupDir] })).snapshot, last.name);
+    assert.equal((await B.newestGood([f.backupDir])).pick.name, last.name);
+    config.BACKUP_DIR = f.backupDir;
+    assert.equal(await backup.newestVerifiedAt(), B.timeOf(last.name));
+    fs.unlinkSync(last.path); // …and when there is no other, it is as good as any
+    assert.equal((await B.newestGood([f.backupDir])).pick.name, ahead.name);
+  } finally { config.BACKUP_DIR = was; B.live.checks = null; rm(f.root); }
+});
+
 test("the restore drill: the newest good snapshot is restored into a temp folder, read as the server would, counted — and nothing live is touched", async () => {
   const f = dataFolder(5, 12);
   const scratch = tmp("scratch");

@@ -177,6 +177,12 @@ const timeOf = (name) => {
   return t;
 };
 const isSnapshotName = (name) => timeOf(name) !== null;
+// Newest first; what is dated more than a day ahead (made while the clock was wrong) comes
+// after all others, or it would pass for the newest until that day.
+const newestFirst = (snaps) => {
+  const line = Date.now() + DAY_MS;
+  return snaps.sort((a, b) => (a.createdAt > line) - (b.createdAt > line) || b.createdAt - a.createdAt);
+};
 
 // ---------------------------------------------------------- retention
 
@@ -568,11 +574,11 @@ const copyFromSnapshotsSync = (storeName, dirs) => {
     let names = [];
     try { names = fs.readdirSync(dir); } catch { continue; }
     for (const n of names) {
-      const at = timeOf(n);
-      if (at !== null) snaps.push({ name: n, at, path: path.join(dir, n) });
+      const createdAt = timeOf(n);
+      if (createdAt !== null) snaps.push({ name: n, createdAt, path: path.join(dir, n) });
     }
   }
-  snaps.sort((a, b) => b.at - a.at);
+  newestFirst(snaps);
   let tried = 0;
   let replaced = null;
   for (const sn of snaps) {
@@ -583,7 +589,7 @@ const copyFromSnapshotsSync = (storeName, dirs) => {
     if (!r.ok) continue;
     const data = r.entries.get(`data/${storeName}`);
     if (!data || readStore(storeName, data).bad) continue;
-    const hit = { text: data.toString("utf8"), at: sn.at, name: sn.name };
+    const hit = { text: data.toString("utf8"), at: sn.createdAt, name: sn.name };
     if (r.manifest.kind !== BEFORE_RESTORE) return hit;
     if (!replaced) replaced = hit;
   }
@@ -605,7 +611,7 @@ const list = async (backupDir) => {
       out.push({ name, path: path.join(backupDir, name), size: st.size, createdAt, mtimeMs: st.mtimeMs });
     } catch {}
   }
-  return out.sort((a, b) => b.createdAt - a.createdAt);
+  return newestFirst(out);
 };
 
 // Delete what the retention rule does not keep, and half-written leftovers older
@@ -912,7 +918,7 @@ const status = async () => {
 const newestGood = async (dirs) => {
   const all = [];
   for (const dir of dirs.filter(Boolean)) for (const s of await list(dir)) all.push({ ...s, dir });
-  all.sort((a, b) => b.createdAt - a.createdAt);
+  newestFirst(all);
   let replaced = null;
   for (const s of all) {
     const v = await verify(s.path);
