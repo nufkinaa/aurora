@@ -38,7 +38,14 @@ registerProfileCache('useSearch', () => {
   askable = null;
   answers.clear();
 });
-export const canAsk = () => (askable ??= api.aiStatus().then(s => !!s.enabled, () => false));
+export const canAsk = () =>
+  (askable ??= api.aiStatus().then(
+    s => !!s.enabled,
+    () => {
+      askable = null; // (no answer is not a no: asked again)
+      return false;
+    },
+  ));
 
 const some = (f: Finds) => !!f.lead || f.theirs.length + f.list.length > 0;
 

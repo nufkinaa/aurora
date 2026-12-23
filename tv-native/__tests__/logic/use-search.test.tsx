@@ -5,11 +5,12 @@ import TestRenderer, {act} from 'react-test-renderer';
 
 const mockAsk = jest.fn();
 const mockThink = jest.fn();
+const mockStatus = jest.fn();
 const mockMe = {current: {} as object};
 jest.mock('../../src/api', () => ({
   api: {
     searchAll: (...a: unknown[]) => mockAsk(...a),
-    aiStatus: () => Promise.resolve({enabled: true}),
+    aiStatus: () => mockStatus(),
     aiRecommend: (...a: unknown[]) => mockThink(...a),
     recentSearches: () => Promise.resolve({items: []}),
     addRecentSearch: (_: string, q: string) => Promise.resolve({items: [q]}),
@@ -42,6 +43,7 @@ beforeEach(async () => {
   jest.useFakeTimers();
   mockAsk.mockReset();
   mockThink.mockReset();
+  mockStatus.mockResolvedValue({enabled: true});
   mockMe.current = {};
   clearProfileCaches();
   await act(async () => {
@@ -141,6 +143,18 @@ test('a sentence typed with a remote is one question, not one for every letter',
   expect([mockThink.mock.calls.length, s.found!.films?.state]).toEqual([0, 'asking']);
   await pass(1200);
   expect([mockThink.mock.calls.map(c => c[0]), s.found!.films?.state]).toEqual([[q], 'there']);
+});
+
+test('one question that got no answer does not end the sentences for the evening', async () => {
+  server(answer([title('family', 480)]), null);
+  mockThink.mockResolvedValue({items: [{id: 'paddington'}]});
+  mockStatus.mockRejectedValueOnce(new Error('the server is starting'));
+  await type('something funny for the family', {sent: true});
+  await pass(50);
+  expect(s.found!.films).toBeNull();
+  await type('something funny for all of us', {sent: true});
+  await pass(50);
+  expect(s.found!.films).toMatchObject({state: 'there', items: [{id: 'paddington'}]});
 });
 
 test('no answer from the server is said as that, never as "no results"', async () => {
