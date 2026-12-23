@@ -1,7 +1,8 @@
 // The end of a film, or of a show with nothing after it: "How was it?" in three words, who would like
 // it, and what to watch next: the next film of its series, or three like it. Over the credits first; the
 // whole screen when the picture has ended.
-import {api, FranchiseNext, HouseholdPerson, How} from '../../api';
+import {api, artPath, FranchiseNext, HeroItem, HouseholdPerson, How, imgSrc} from '../../api';
+import {artFirst} from '../../artPrefetch';
 import {entryItem, franchiseEndStep, isImdbId, planFranchiseEnd, readFranchiseNext} from '../../franchiseRules';
 import {sendTitle, titleKey} from '../../householdRecs';
 import {peekMe} from '../../navSection';
@@ -16,6 +17,12 @@ export const HOW: [How, string][] = [
   ['good', 'It was good'],
   ['notforme', 'Not for me'],
 ];
+
+/** A film's poster, as the last screen draws it. */
+export const posterOf = (it: {poster?: string | null; cover?: string | null}) => {
+  const url = it.poster || it.cover;
+  return url ? imgSrc(artPath(url, 320) || url) : null;
+};
 
 export const addEnd = (p: Session) => {
   let asked = false; // what comes after was asked for
@@ -49,6 +56,19 @@ export const addEnd = (p: Session) => {
           .then(r => void (next = readFranchiseNext(r)))
           .catch(() => {}));
   };
+  const alike = async (): Promise<HeroItem[]> => {
+    const id = await imdbId();
+    const like = isImdbId(id) ? await api.similar(isEpisode(p) ? 'series' : 'movie', id, p.profileId).catch(() => null) : null;
+    return (like?.items || []).slice(0, 3);
+  };
+  // What the last screen offers is asked for over the credits, with its pictures (api.ts keeps the answer):
+  // there when the picture ends.
+  const makeReady = async () => {
+    await ask();
+    if (p.gone) return;
+    const shown = next ? [next.entry] : await alike();
+    if (!PHONE) artFirst(shown.map(posterOf));
+  };
   // Once for a title, and only one they have not rated.
   const unrated = () => (mayAsk ??= api.mayAskHow(p.profileId, p.id).then(r => r.ask, () => false));
 
@@ -63,6 +83,7 @@ export const addEnd = (p: Session) => {
   };
   const begin = async () => {
     began = true;
+    makeReady();
     const [, may] = await Promise.all([ask(), unrated()]);
     if (p.gone || !began || p.s.ended) return;
     if (may && !answered) p.set({how: 'ask', skip: null, ...(PHONE ? null : {controls: false, panel: null})});
@@ -155,8 +176,7 @@ export const addEnd = (p: Session) => {
     if (may && !answered) p.set({how: 'ask'});
     offerSeries();
     if (next) return;
-    const id = await imdbId();
-    const like = isImdbId(id) ? await api.similar(isEpisode(p) ? 'series' : 'movie', id, p.profileId).catch(() => null) : null;
-    if (!p.gone && p.over) p.set({alike: (like?.items || []).slice(0, 3)});
+    const like = await alike();
+    if (!p.gone && p.over) p.set({alike: like});
   };
 };

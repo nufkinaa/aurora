@@ -1,11 +1,12 @@
 // The picture has ended: how it was, who would like it, and what to watch now.
 import React, {useEffect, useRef, useState} from 'react';
 import {Image, StyleSheet, Text, TVFocusGuideView, View} from 'react-native';
-import {artPath, HeroItem, imgSrc} from '../../api';
+import type {HeroItem} from '../../api';
 import Focusable from '../../components/Focusable';
 import {useFocusFallback} from '../../focus';
 import {canNavigate} from '../../navLock';
 import theme, {cardAura, useTvMetrics} from '../../theme';
+import {posterOf} from '../parts/end';
 import type {Session} from '../session';
 import {HowAnswers, PeopleAnswers} from './cards';
 import {Answer, Hearing, useHeard} from './Foot';
@@ -15,13 +16,9 @@ import {Art} from './Stage';
 
 const {colors, fontSize, spacing} = theme;
 const NOTHING_AFTER_MS = 2500;
-const poster = (it: {poster?: string | null; cover?: string | null}) => {
-  const url = it.poster || it.cover;
-  return url ? imgSrc(artPath(url, 320) || url) : null;
-};
 
 const Poster = ({it}: {it: {poster?: string | null; cover?: string | null}}) => {
-  const src = poster(it);
+  const src = posterOf(it);
   return <View style={styles.poster}>{src ? <Image source={src} style={styles.fill} resizeMode="cover" fadeDuration={0} /> : null}</View>;
 };
 

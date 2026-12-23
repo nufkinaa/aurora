@@ -2,7 +2,7 @@
 // count nobody watches, a server that is slow or away.
 import {act} from 'react-test-renderer';
 import {closeOverlay, openReport, overlayOpen} from '../../src/overlay';
-import {back, close, drawn, episode, film, key, mockSent, mockServer, mockVideo, nav, next, open, press, report, said, show, start, told, wait} from './player-rig';
+import {back, close, drawn, episode, film, key, last, mockSent, mockServer, mockVideo, nav, next, open, press, report, said, show, start, told, wait} from './player-rig';
 
 const atCredits = async () => {
   mockServer.nextEpisode = next;
@@ -133,6 +133,18 @@ test('something wrong with a film: once it is told the film goes on, unless it s
   await act(async () => closeOverlay());
   await wait(1000);
   expect(mockVideo.props.paused).toBe(true);
+});
+
+test('what is like a film is asked for over its credits: there when the picture ends', async () => {
+  mockServer.similar = {items: [{id: 'a', imdbId: 'tta', title: 'Film A', type: 'movie'}]};
+  mockServer.mayAskHow = {ask: false};
+  await open(film);
+  await start(5600);
+  expect(last('similar')).toBeUndefined();
+  await report(5940);
+  expect(last('similar')).toEqual(['movie', 'tt1160419', 'me']);
+  await act(async () => mockVideo.props.onEnd());
+  expect(said()).toContain('More like it');
 });
 
 describe('the episodes beside the film', () => {
