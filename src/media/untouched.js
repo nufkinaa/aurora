@@ -485,10 +485,15 @@ const realDeps = () => {
   const { JsonStore } = require("../lib/jsonstore");
   const settingsStore = require("../lib/settings");
   const profiles = require("../profiles");
-  const identity = require("../lib/lazy")(require, "./identity"); // (asked per watched title)
+  // (asked for once, not per watched title or per file: lib/lazy.js. A library of 10,000
+  // files stood the server still for half a minute in require() alone)
+  const lazy = require("../lib/lazy");
+  const identity = lazy(require, "./identity");
+  const drives = lazy(require, "../lib/drives");
+  const libroots = lazy(require, "../lib/libroots");
   const driveName = (abs) => {
     try {
-      const o = require("../lib/drives").onPath(abs);
+      const o = drives().onPath(abs);
       if (o && o.drive) {
         const dr = o.drive;
         return dr.label || (dr.mount === "/" ? "System disk" : path.basename(String(dr.mount).replace(/[\\/]+$/, "")) || dr.mount);
@@ -498,8 +503,8 @@ const realDeps = () => {
     return process.platform === "win32" ? root.replace(/[\\/]+$/, "") : root === "/" ? "System disk" : root;
   };
   const isDown = (abs) => {
-    try { if (require("../lib/drives").isDown(abs)) return true; } catch {}
-    try { return require("../lib/libroots").under(abs); } catch { return false; }
+    try { if (drives().isDown(abs)) return true; } catch {}
+    try { return libroots().under(abs); } catch { return false; }
   };
   return {
     store: new JsonStore(path.join(config.DATA_DIR, "untouched.json"), () => ({})),

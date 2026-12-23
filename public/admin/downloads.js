@@ -71,7 +71,7 @@ const job = (s, id) => s.data.jobs.find((j) => j.id === id);
 
 // The socket sends every change of a download whole: its row moves without asking the server again.
 export const hearJobs = (m, s) => {
-  if (!/^download_/.test(m.type) || !m.job) return;
+  if (!/^download_/.test(m.type) || !m.job || !s.data.jobs) return;
   const i = s.data.jobs.findIndex((j) => j.id === m.job.id);
   if (i < 0) s.data.jobs.unshift(m.job); else s.data.jobs[i] = m.job;
   s.draw();

@@ -8,6 +8,7 @@ import { holdBack } from "./back.js";
 import { land } from "./land.js";
 import { pullAway } from "./pull.js";
 import { ls } from "./store.js";
+import "./keyboard.js"; // (sheets stand on an iPhone's keyboard, not behind it)
 export { icons };
 
 export const $ = (sel, root = document) => root.querySelector(sel);

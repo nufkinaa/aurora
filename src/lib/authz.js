@@ -12,12 +12,12 @@ const COOKIE = "aurora_session";
 const isHttps = (req) =>
   req.secure || String(req.headers["x-forwarded-proto"] || "").toLowerCase() === "https";
 
-const readCookie = (req, name = COOKIE) => {
+const readCookie = (req) => {
   const raw = req.headers.cookie;
   if (!raw) return null;
   for (const part of raw.split(";")) {
     const [k, ...v] = part.trim().split("=");
-    if (k === name) {
+    if (k === COOKIE) {
       // a hand-mangled cookie value ("%zz") must read as "no session",
       // not throw 500s out of every route that resolves sessions
       try { return decodeURIComponent(v.join("=")); } catch { return null; }
