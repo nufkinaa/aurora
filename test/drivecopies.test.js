@@ -553,6 +553,77 @@ test("restore at the next start: a failure half-way puts the data from before ba
   assert.equal(JSON.parse(fs.readFileSync(path.join(r.dataDir, "restore-last.json"), "utf8")).status, "failed");
 });
 
+test("restore at the next start: when how it went cannot be written, a later start does not take it for a restore that died, and puts no old data back", async () => {
+  const js = require("../src/lib/jsonstore");
+  for (const [word, was] of [["done", "Damaged"], ["failed", "Solo"]]) {
+    const r = fakeRoot();
+    const snap = await backup.createSnapshot({ dataDir: r.dataDir, backupDir: tmp("d"), configFiles: [] });
+    put(r.dataDir, "profiles.json", profiles([was]));
+    await stageRestore(r, snap.path);
+    const real = js.atomicWriteSync;
+    js.atomicWriteSync = (file, text, o) => {
+      // (a scanner still reading the file written a moment ago, or the disk full to the last block)
+      if (/restore-last\.json$/.test(file) && text.includes(`"${word}"`)) throw Object.assign(new Error("EPERM: operation not permitted, rename"), { code: "EPERM" });
+      if (word === "failed" && /settings\.json$/.test(file)) throw new Error("ENOSPC: no space left on device, write");
+      return real(file, text, o);
+    };
+    let res;
+    try { res = restoreboot.applyPendingSync({ dataDir: r.dataDir, backupDir: r.backupDir }); } finally { js.atomicWriteSync = real; }
+    assert.ok(word === "done" ? res.applied : res.failed, JSON.stringify(res));
+    // weeks later: somebody new, and the next start
+    const now = profiles(["Noa", "Ari", "Born since"]);
+    put(r.dataDir, "profiles.json", now);
+    restoreboot.applyPendingSync({ dataDir: r.dataDir, backupDir: r.backupDir });
+    assert.equal(fs.readFileSync(path.join(r.dataDir, "profiles.json"), "utf8"), now, word);
+    const last = path.join(r.dataDir, "restore-last.json");
+    const rec = JSON.parse(fs.readFileSync(last, "utf8"));
+    assert.equal(rec.status, word);
+    // and whoever threw the folder of what was before away loses nothing by it either
+    fs.rmSync(path.join(r.dataDir, rec.aside), { recursive: true });
+    fs.writeFileSync(last, JSON.stringify({ ...rec, status: "applying", added: ["watch-history.json"] }));
+    restoreboot.applyPendingSync({ dataDir: r.dataDir, backupDir: r.backupDir });
+    assert.ok(fs.existsSync(path.join(r.dataDir, "watch-history.json")));
+  }
+});
+
+test("restore at the next start: one file that cannot be put back does not keep the others from it, and the answer says so", async () => {
+  const js = require("../src/lib/jsonstore");
+  const r = fakeRoot();
+  const snap = await backup.createSnapshot({ dataDir: r.dataDir, backupDir: tmp("d"), configFiles: [] });
+  const before = profiles(["Solo"]);
+  put(r.dataDir, "profiles.json", before);
+  put(r.dataDir, "downloads.json", "[1]");
+  await stageRestore(r, snap.path);
+  const real = js.atomicWriteSync;
+  let held = false; // (somebody opens downloads.json just after the restore has written it)
+  js.atomicWriteSync = (file, text, o) => {
+    if (/settings\.json$/.test(file)) { held = true; throw new Error("ENOSPC: no space left on device, write"); }
+    if (held && /downloads\.json$/.test(file)) throw Object.assign(new Error("EBUSY"), { code: "EBUSY" });
+    return real(file, text, o);
+  };
+  try { assert.match(restoreboot.applyPendingSync({ dataDir: r.dataDir, backupDir: r.backupDir }).failed, /ENOSPC/); } finally { js.atomicWriteSync = real; }
+  assert.equal(fs.readFileSync(path.join(r.dataDir, "profiles.json"), "utf8"), before, "the profiles are back");
+  const last = JSON.parse(fs.readFileSync(path.join(r.dataDir, "restore-last.json"), "utf8"));
+  assert.match(last.error, /— downloads\.json could not be put back/, "only the one the restore had replaced");
+  assert.ok(last.error.includes(last.beforeSnapshot), "and what holds it");
+});
+
+test("restore at the next start: no room to keep the data of now first: nothing is changed, nothing half is left behind, and the admin page is told", async () => {
+  const r = fakeRoot();
+  const snap = await backup.createSnapshot({ dataDir: r.dataDir, backupDir: tmp("d"), configFiles: [] });
+  const before = profiles(["Solo"]);
+  put(r.dataDir, "profiles.json", before);
+  await stageRestore(r, snap.path);
+  const real = fs.writeFileSync;
+  fs.writeFileSync = (file, ...a) => { if (/before-restore-.*sessions\.json$/.test(String(file))) throw Object.assign(new Error("ENOSPC: no space left on device, write"), { code: "ENOSPC" }); return real(file, ...a); };
+  try { assert.match(restoreboot.applyPendingSync({ dataDir: r.dataDir, backupDir: r.backupDir }).failed, /ENOSPC/); } finally { fs.writeFileSync = real; }
+  assert.equal(fs.readFileSync(path.join(r.dataDir, "profiles.json"), "utf8"), before);
+  const last = JSON.parse(fs.readFileSync(path.join(r.dataDir, "restore-last.json"), "utf8"));
+  assert.equal(last.status, "failed");
+  assert.match(last.error, /ENOSPC.*nothing was changed/);
+  assert.deepEqual(fs.readdirSync(r.dataDir).filter((x) => /restore/.test(x)), ["restore-last.json"], "no half copy on a full disk, and not tried again at every start");
+});
+
 test("in its own process (lib/drives/run.js, the lowest priority): the copy lands; a hung drive only costs the deadline", async () => {
   const run = require("../src/lib/drives/run");
   const r = fakeRoot();
