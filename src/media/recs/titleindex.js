@@ -209,10 +209,12 @@ const noteCards = (items) => {
     const cur = s.data.titles[item.imdbId];
     if (cur) {
       if (!cur.cg && (item.genres || []).length) {
-        cur.cg = 1;
+        // (another record, not the same one changed: vectors and themes are kept per record)
+        const g = canonGenres([...item.genres, ...(cur.g || [])]);
+        s.data.titles[cur.id] = { ...cur, cg: 1, g };
         saveSoon(cur.id);
-        const merged = canonGenres([...(item.genres || []), ...(cur.g || [])]);
-        if (merged.join("|") !== (cur.g || []).join("|")) { cur.g = merged; changed++; }
+        // (10765, TMDB's lumped genre, weighs more once a card has confirmed it: features.js)
+        if (g.join("|") !== (cur.g || []).join("|") || (cur.gid || []).includes(10765)) changed++;
       }
       continue;
     }

@@ -57,3 +57,21 @@ test("a full index: before it is known what the household has, nothing goes; whe
   assert.notEqual(titleindex.stamp(), before);
   useMemory();
 });
+
+test("genres learnt from a card reach whoever has read the record already", () => {
+  useMemory();
+  titleindex.put(film(1));
+  const had = titleindex.get(idOf(1));
+  assert.equal(titleindex.noteCards([{ imdbId: idOf(1), type: "movie", title: "Film 1", genres: ["Mystery"] }]), 1);
+  const has = titleindex.get(idOf(1));
+  assert.deepEqual(has.g, ["Mystery", "Drama"]);
+  assert.notEqual(has, had, "vectors and themes are kept per record: a changed one is another one");
+  assert.equal(titleindex.noteCards([{ imdbId: idOf(1), type: "movie", title: "Film 1", genres: ["Mystery"] }]), 0);
+  assert.equal(titleindex.get(idOf(1)), has);
+  // a card that says what was known makes nobody work again
+  titleindex.put(film(2));
+  const before = titleindex.stamp();
+  titleindex.noteCards([{ imdbId: idOf(2), type: "movie", title: "Film 2", genres: ["Drama"] }]);
+  assert.equal(titleindex.stamp(), before);
+  useMemory();
+});
