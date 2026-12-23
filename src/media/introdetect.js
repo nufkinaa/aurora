@@ -1354,9 +1354,10 @@ const askOne = async (skipsegments, { show, ep, entry, seasonNo, known }, { forc
   const before = mine && mine.db ? JSON.stringify({ ...mine.db, at: 0 }) : null;
   store.data[ep.id] = mine ? { ...dbChanged(mine, db), db } : { mtime, at: Date.now(), intro: null, credits: null, source: null, db };
   store.save({ keys: [ep.id], within });
+  const changed = before !== JSON.stringify({ ...db, at: 0 });
   // (measured already: each database is marked against what we measured)
-  try { scoreSources({ show, ep }, store.data[ep.id]); } catch {}
-  return { reached: true, found: !!res.source, changed: before !== JSON.stringify({ ...db, at: 0 }), db };
+  if (changed) scoreSources({ show, ep }, store.data[ep.id]);
+  return { reached: true, found: !!res.source, changed, db };
 };
 const ROUND_SAVE_MS = 60 * 1000;
 

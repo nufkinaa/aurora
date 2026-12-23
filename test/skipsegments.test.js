@@ -71,3 +71,30 @@ test("cache keys separate cuts of different length, not jitter of a few seconds"
   assert.equal(s.keyFor("tt1", 1, 2, 2700), s.keyFor("tt1", 1, 2, 2705));
   assert.notEqual(s.keyFor("tt1", 1, 2, 2700), s.keyFor("tt1", 1, 2, 2790));
 });
+
+test("a library episode's answer stays on its own record: thousands of them do not push the streamed ones out of the cache", async (t) => {
+  const { lookup, cached } = require("../src/media/skipsegments");
+  const config = require("../src/config");
+  const was = config.SKIP_DATABASES;
+  config.SKIP_DATABASES = true;
+  t.after(() => { config.SKIP_DATABASES = was; });
+  let down = false;
+  t.mock.method(require("../src/lib/upstream"), "fetch", async (url) => {
+    const tidb = /theintrodb/i.test(url);
+    if (down && tidb) throw new Error("down");
+    return { ok: true, status: 200, json: async () => (tidb ? { intro: [{ start_ms: 60000, end_ms: 90000 }] } : null) };
+  });
+  const q = { imdbId: "tt7654321", season: 1, episode: 3, duration: 2700 };
+  const first = await lookup(q, { force: true, library: true });
+  assert.deepEqual(first.intro, { start: 60, end: 90 }, JSON.stringify(first));
+  assert.equal(cached(q), undefined, "nothing of it is kept here");
+  // one database down on another day: what it said is taken from the record
+  down = true;
+  const second = await lookup(q, { force: true, library: true, known: first });
+  assert.deepEqual(second.intro, { start: 60, end: 90 });
+  assert.deepEqual(second.each, first.each, "and that it was the one who said it");
+  // a streamed episode's is kept here, as before
+  down = false;
+  await lookup(q);
+  assert.deepEqual(cached(q).intro, { start: 60, end: 90 });
+});
