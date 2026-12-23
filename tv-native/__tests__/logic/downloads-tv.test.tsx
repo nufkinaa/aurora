@@ -193,7 +193,20 @@ test("one that moves on draws its own line; somebody else's, or one Aurora gets 
   await act(async () => mockSocket.download_update({job: job('Jaws', {mine: false, progress: 0.4})}));
   await act(async () => mockSocket.download_update({job: job('Tron', {smart: true, progress: 0.4})}));
   expect(mockDrawn).toEqual(['Dune']);
-  // (stopped here while somebody else wants it too: it goes on as theirs)
-  await act(async () => mockSocket.download_update({job: job('Dune', {mine: false, progress: 0.5})}));
+});
+
+test("said to be somebody else's: the list is asked. It stays when that was only a connection too new to know, and goes when it was stopped on the phone", async () => {
+  const all3 = [job('Heat'), job('Dune', {status: 'pending'}), job('Alien')];
+  await mount(all3);
+  const said = {job: job('Dune', {status: 'pending', mine: false})};
+  let answer: (list: object[]) => void = () => {};
+  mockApi.myDownloads.mockImplementation(() => new Promise(ok => (answer = ok)));
+  await act(async () => void mockSocket.welcome({}));
+  await act(async () => mockSocket.download_update(said));
+  expect(lines()).toHaveLength(3); // (nothing went from under the remote)
+  await act(async () => answer(all3));
+  expect(lines()).toHaveLength(3);
+  await act(async () => mockSocket.download_update(said));
+  await act(async () => answer([job('Heat'), {...said.job}, job('Alien')]));
   expect(lines()).toEqual(['Heat', 'Alien']);
 });

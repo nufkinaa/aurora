@@ -21,10 +21,12 @@ type Jobs = Map<string, MyDownload>;
 const looks = (j: MyDownload) => [j.status, whenWords(j), Math.round((shareOf(j) || 0) * 100), j.libraryId, j.seenAt].join('|');
 
 // The news is of everybody's downloads, and of those Aurora gets by itself: these pages show neither.
-const shown = (j: MyDownload) => (j.mine && !j.smart ? j : null);
+const shown = (j: MyDownload) => j.mine && !j.smart;
 
 export function useMyDownloads(profileId: string, live: boolean) {
   const [jobs, setJobs] = useState<Jobs | null>(null);
+  const here = useRef(jobs);
+  here.current = jobs;
   const [progress, setProgress] = useState<ProfileState['progress']>();
   const [failed, setFailed] = useState(false);
   const wait = useRef<{n: number; live: boolean; timer: ReturnType<typeof setTimeout> | null}>({n: 0, live: false, timer: null}).current;
@@ -64,7 +66,9 @@ export function useMyDownloads(profileId: string, live: boolean) {
       onMessage('download_update', d => {
         const job = d.job as MyDownload | undefined;
         if (!job) return;
-        if (!shown(job)) return drop(job.id);
+        // (one that is here and is said to be somebody else's: stopped on the phone while others want it too, or
+        // the connection is so new that the server does not know yet whose it is. The list knows.)
+        if (!shown(job)) return void (here.current?.has(job.id) && read());
         note(news, job.id, job);
         setJobs(was => {
           const old = was?.get(job.id);
