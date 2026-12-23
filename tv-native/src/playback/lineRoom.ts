@@ -49,7 +49,7 @@ export const fillStep = (f: Fill, i: FillIn): {fill: Fill; kbps: number | null} 
   if (!f) {
     // the first event of a source: already full = a fast line (a lower bound)
     if (ahead >= FULL_AHEAD_S && i.armedAt > 0 && i.now > i.armedAt) {
-      const rate = i.edge / ((i.now - i.armedAt) / 1000);
+      const rate = ahead / ((i.now - i.armedAt) / 1000);
       return {fill: {t0: i.now, e0: i.edge, c0: i.cur, done: true}, kbps: Math.round(rate * i.filmKbps)};
     }
     return {fill: {t0: i.now, e0: i.edge, c0: i.cur, done: false}, kbps: null};

@@ -50,8 +50,15 @@ describe('the line, from how fast a source fills its buffer', () => {
   });
   test('already full at the first event: a fast line (a lower bound)', () => {
     const r = fillStep(null, {...base, now: 10000, edge: 50, cur: 1});
-    expect(r.kbps).toBe(75000); // 50 s of film in 2 s since the source was handed over
+    expect(r.kbps).toBe(73500); // 49 s of film in 2 s since the source was handed over
     expect(fillStep(r.fill, {...base, now: 15000, edge: 55, cur: 6}).kbps).toBeNull(); // once per source
+  });
+  test('…and an hour into the film that hour did not come over the line', () => {
+    // fifty seconds of film in ten: five times the film, and not 365 times
+    const r = fillStep(null, {...base, now: 18000, edge: 3650, cur: 3600});
+    expect(r.kbps).toBe(15000);
+    expect(roomForSurround(r.kbps, 9000)).toBe(true); // (a heavy film's own rule)
+    expect(roomForSurround(fillStep(null, {...base, now: 38000, edge: 3650, cur: 3600}).kbps, 3000)).toBe(false);
   });
   test('a seek starts the window again', () => {
     let r = fillStep(null, base);
