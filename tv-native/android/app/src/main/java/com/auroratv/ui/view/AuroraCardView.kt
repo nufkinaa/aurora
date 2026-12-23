@@ -124,7 +124,7 @@ class AuroraCardView(context: Context) : View(context) {
       submitBlur()
     }
     words = CardContent(title, sub, pct)
-    tileWords = CardContent(tile = tileTitle)
+    tileWords = CardContent(pct = pct, tile = tileTitle)
     invalidate()
   }
 
