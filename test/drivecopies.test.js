@@ -192,7 +192,7 @@ const harness = (r, drives, { watching = 0, supervised = "keeper", askHook = nul
   dc._internals.reset();
   Object.assign(dc.deps, {
     now: () => clock,
-    config: () => ({ DATA_DIR: r.dataDir, BACKUP_DIR: r.backupDir, HOME: r.root, BACKUPS: true }),
+    config: () => ({ DATA_DIR: r.dataDir, BACKUP_DIR: r.backupDir, HOME: r.root, BACKUPS: true, LIBRARIES: { movies: r.movies || [], shows: [] } }),
     settings: () => settings,
     watchingNow: () => watching,
     tmpdir: () => tmp("t"),
@@ -307,6 +307,32 @@ test("a copy that keeps failing raises one warning after 3 days; a full drive is
     st = await dc.status();
     assert.equal(st.lastRun.failed, 1);
   } finally { ops.deps.statfs = realStatfs; }
+});
+
+test("the warning about a drive that keeps failing goes when that drive is taken out of use", async () => {
+  const r = fakeRoot();
+  const a = tmp("driveA");
+  const drives = [{ id: a, name: "A", mount: a }];
+  const h = harness(r, drives, { askHook: () => ({ ok: false, error: "EIO: i/o error, write" }) });
+  dc.setSettings({ enabled: true, time: "04:00" });
+  await dc.run({ force: true });
+  h.set(h.at() + 3 * DAY + 1000);
+  assert.equal(await dc.tick(), "ran");
+  assert.equal(h.health.at(-1)[0], "raise");
+  // the disk that fails drops out for a while: that is no "written again"
+  r.movies = [path.join(a, "Aurora", "Movies")];
+  const [disk] = drives.splice(0);
+  h.set(h.at() + DAY);
+  assert.equal(await dc.tick(), "not due");
+  assert.equal(h.health.at(-1)[0], "raise");
+  drives.push(disk);
+  assert.equal(await dc.tick(), "ran");
+  assert.equal(h.health.at(-1)[0], "raise");
+  drives.length = 0; // "Stop using this drive"
+  r.movies = [];
+  h.set(h.at() + DAY);
+  assert.equal(await dc.tick(), "not due");
+  assert.equal(h.health.at(-1)[0], "clear");
 });
 
 test("the drive that holds the daily backups gets no second copy beside them: it is listed as covered", async () => {

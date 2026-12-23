@@ -8,26 +8,20 @@
 // lib/inuse.js. Which copy may go: deletable().
 const fs = require("fs");
 const path = require("path");
-const { titleKey: norm } = require("../lib/util");
+const { nameKey, pathKey } = require("../lib/util"); // (pathKey: paths compare the way the file system does)
 const { finish } = require("../lib/slices");
+const norm = (title) => nameKey(String(title || "").replace(/['’]/g, ""), " ");
 
 const LIVE = ["pending", "approved", "downloading", "done"];
 
-// Paths compare the way the file system does: case-blind on Windows.
-const samePath = (a, b) => {
-  if (!a || !b) return false;
-  const x = path.resolve(a);
-  const y = path.resolve(b);
-  return process.platform === "win32" ? x.toLowerCase() === y.toLowerCase() : x === y;
-};
-
-// "1080p" from what the file really is (its probed height), else from its
-// name, else from what the download said it was.
-const qualityOf = (height, name, fallback) => {
+// "1080p" from what the file really is (its probed size: a film in wide format is
+// 1920x800), else from its name, else from what the download said it was.
+const qualityOf = (height, name, fallback, width = 0) => {
   const h = Number(height) || 0;
-  if (h >= 1600) return "2160p";
-  if (h >= 900) return "1080p";
-  if (h >= 650) return "720p";
+  const w = Number(width) || 0;
+  if (h >= 1600 || w >= 3200) return "2160p";
+  if (h >= 900 || w >= 1700) return "1080p";
+  if (h >= 650 || w >= 1100) return "720p";
   if (h >= 520) return "576p";
   if (h > 0) return "480p";
   const m = /(2160|1440|1080|720|576|480)p/i.exec(String(name || ""));
@@ -67,18 +61,19 @@ const group = (files, jobs) => {
     }
     return x;
   };
-  for (const f of files) g(f.key, f).copies.push({ ...f, jobs: [] });
+  const byPath = new Map(); // (every finished job asks for its file, among thousands)
+  for (const f of files) {
+    const copy = { ...f, jobs: [] };
+    g(f.key, f).copies.push(copy);
+    if (f.abs) byPath.set(pathKey(f.abs), copy);
+  }
   for (const j of jobs) {
     if (!LIVE.includes(j.status)) continue;
     // A finished job belongs to the file it wrote.
     if (j.status === "done" && j.destPath) {
-      let home = null;
-      for (const x of byKey.values()) {
-        home = x.copies.find((c) => samePath(c.abs, j.destPath));
-        if (home) break;
-      }
-      if (home) { home.jobs.push(j); continue; }
       // (a finished job whose file is gone is history the queue prunes itself)
+      const home = byPath.get(pathKey(j.destPath));
+      if (home) home.jobs.push(j);
       continue;
     }
     if (!j.key) continue;
@@ -201,6 +196,7 @@ const collecting = function* (only = null) {
   const fileRow = (abs, base, known) => {
     const r = rootOf(abs);
     if (!r) return null;
+    const display = (abs.startsWith(r.lead) ? abs.slice(r.lead.length) : path.relative(r.root, abs)).split(path.sep).join("/");
     let size = known ? known.sizeBytes : 0;
     let addedAt = known ? known.addedAt : 0;
     if (!known) {
@@ -208,19 +204,18 @@ const collecting = function* (only = null) {
     }
     // (a second file of a film has an id too: it can be chosen and played)
     const libraryId = known ? known.id : scanner.idForPath(abs);
-    const meta = metadata.getCached(abs);
-    const shown = (abs.startsWith(r.lead) ? abs.slice(r.lead.length) : path.relative(r.root, abs)).split(path.sep).join("/");
+    const probed = known || metadata.getCached(abs) || {};
     return {
       ...base,
       abs,
-      ref: `${r.kind}:${r.i}:${shown}`,
-      display: shown,
+      ref: `${r.kind}:${r.i}:${display}`,
+      display,
       fileName: path.basename(abs),
       sizeBytes: size || 0,
       addedAt: addedAt || 0,
       libraryId,
       indexed: !!known, // the one Aurora plays unless somebody chose another
-      quality: qualityOf(known ? known.height : meta && meta.height, path.basename(abs), null),
+      quality: qualityOf(probed.height, path.basename(abs), null, probed.width),
       streaming: libraryId ? inuse.streamingNow(libraryId) : false,
       lastPlayedAt: libraryId ? inuse.lastAt(libraryId) || null : null,
       midway: libraryId ? midway.get(libraryId) || 0 : 0,
@@ -299,8 +294,9 @@ const view = () => finish(viewing());
 // The live group + copy a ref names, or null when that file is not one of a title's copies.
 const findCopy = (abs) => {
   const { files, jobs } = collect();
+  const want = pathKey(abs);
   for (const grp of group(files, jobs)) {
-    const copy = grp.copies.find((c) => samePath(c.abs, abs));
+    const copy = grp.copies.find((c) => pathKey(c.abs) === want);
     if (copy) return { grp, copy };
   }
   return null;

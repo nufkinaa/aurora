@@ -35,9 +35,15 @@ const pathKey = (p) => {
 const wordsOf = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 // …with apostrophes dropped first (don't -> dont, not "don t"): titles.
 const titleKey = (s) => wordsOf(String(s || "").replace(/['’]/g, ""));
+// A name to file something under. One without any Latin letter (a Hebrew folder) goes by
+// its own letters and vowel signs: by a-z and digits all of those would be the same empty name.
+const nameKey = (s, gap = "") => {
+  const t = String(s || "").toLowerCase();
+  return t.replace(/[a-z]/.test(t) ? /[^a-z0-9]+/g : /[^\p{L}\p{M}\p{N}]+/gu, gap).trim();
+};
 // A library folder and a title are the same thing with or without "(2005)": a show
 // folder made by hand often lacks it, and an episode must not start a second copy.
-const folderKey = (name) => String(name || "").replace(/\s*\((?:19|20)\d{2}\)\s*$/, "").toLowerCase().replace(/[^a-z0-9]+/g, "");
+const folderKey = (name) => nameKey(String(name || "").replace(/\s*\((?:19|20)\d{2}\)\s*$/, ""));
 // ...but "Dune (2021)" is not the folder of the Dune of 1984 (a year apart is one title dated twice).
 const isFolderOf = (name, title, year) => {
   if (folderKey(name) !== folderKey(title)) return false;
@@ -85,5 +91,5 @@ module.exports = {
   pad2, plural, clockOf, dayKey, fmtGb, pct,
   readJson, mtimeOf, md5, sleepSync, pathKey,
   wordsOf, titleKey, folderKey, isFolderOf, tidy, deviceWord, listEntry,
-  numbersOver, rand01,
+  numbersOver, rand01, nameKey,
 };

@@ -66,7 +66,8 @@ const isNetworkFs = (fstype) => NETWORK_FS.has(String(fstype || "").toLowerCase(
 const optionsOf = (e) => new Set(`${e.options || ""},${e.superOptions || ""}`.split(",").map((s) => s.trim()).filter(Boolean));
 
 // The mounts worth offering, one per drive: grouped by device (mountinfo's
-// major:minor, else the source), the shortest mount point standing for it.
+// major:minor, else the source), the shortest mount point standing for it
+// (`also`: its others, a bind mount or a second subvolume).
 const candidates = (entries) => {
   const byDev = new Map();
   for (const e of entries || []) {
@@ -76,7 +77,7 @@ const candidates = (entries) => {
     const network = isNetworkFs(fstype);
     const key = network ? `net:${e.source}` : e.dev ? `dev:${e.dev}` : `src:${e.source}`;
     const prev = byDev.get(key);
-    if (prev && prev.mount.length <= e.mount.length) continue;
+    if (prev && prev.mount.length <= e.mount.length) { prev.also = [...(prev.also || []), e.mount]; continue; }
     const opts = optionsOf(e);
     byDev.set(key, {
       id: e.mount,
@@ -89,6 +90,7 @@ const candidates = (entries) => {
       hard: network && !opts.has("soft") && !opts.has("softerr"),
       // (and what "Tune this network drive" changes: rsize, wsize, nconnect)
       options: [...opts].filter((o) => /^(hard|soft|softerr|timeo=|retrans=|vers=|nofail|_netdev|ro|rw|rsize=|wsize=|nconnect=|proto=)/.test(o)),
+      ...(prev ? { also: [prev.mount, ...(prev.also || [])] } : {}),
     });
   }
   return [...byDev.values()].sort((a, b) => (a.mount === "/" ? -1 : b.mount === "/" ? 1 : a.mount.localeCompare(b.mount)));
@@ -135,11 +137,12 @@ const driveOf = (abs, drives, platform = process.platform) => {
   };
   const a = norm(abs);
   let best = null;
-  for (const d of drives || []) {
-    const m = norm(d.mount);
+  let length = -1;
+  for (const d of drives || []) for (const at of d.also ? [d.mount, ...d.also] : [d.mount]) {
+    const m = norm(at);
     const sep = win ? "\\" : "/";
     const inside = a === m || a === m.replace(/[\\/]+$/, "") || a.startsWith(m.endsWith(sep) ? m : m + sep);
-    if (inside && (!best || m.length > norm(best.mount).length)) best = d;
+    if (inside && m.length > length) { best = d; length = m.length; }
   }
   return best;
 };

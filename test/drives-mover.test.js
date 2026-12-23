@@ -317,6 +317,26 @@ test("someone watching from the drive: the move waits, then goes on", { timeout:
   assert.equal(fs.existsSync(path.join(lib(A, "Movies"), "Waits (1980)")), false);
 });
 
+test("both copies are in the library until the original goes: somebody who plays the original by an id of its own keeps it", { timeout: 150000 }, async () => {
+  for (const d of [A, B]) for (const k of ["Movies", "Shows"]) fs.rmSync(lib(d, k), { recursive: true, force: true }), fs.mkdirSync(lib(d, k), { recursive: true });
+  const src = film(A, "Twice Listed (1981)");
+  meta = { "Twice Listed (1981)": { lastPlayed: Date.now() - 500 * DAY } };
+  lowFast();
+  const landed = path.join(lib(B, "Movies"), "Twice Listed (1981)", "Twice Listed (1981).mkv");
+  let watched = true;
+  drives.deps.playingNow = () => (watched && fs.existsSync(landed) ? [{ id: "movie:the other one", path: path.join(src, "Twice Listed (1981).mkv") }] : []);
+  try {
+    await fresh([A, B], { scores: { [A]: 92, [B]: 66 } });
+    for (const end = Date.now() + 100000; !fs.existsSync(landed) && Date.now() < end;) await mover().drain();
+    await mover().drain();
+    assert.match(String(I.data().moves.current.paused), /^it is being played/);
+    assert.ok(fs.existsSync(path.join(src, "Twice Listed (1981).mkv")));
+    watched = false;
+    await settle();
+    assert.equal(fs.existsSync(src), false, "gone once nobody plays it");
+  } finally { drives.deps.playingNow = () => playing; }
+});
+
 test("Stop using this drive: an empty one is removed at once; config.json keeps the rest", async () => {
   for (const d of [A, B, C]) for (const k of ["Movies", "Shows"]) fs.rmSync(lib(d, k), { recursive: true, force: true }), fs.mkdirSync(lib(d, k), { recursive: true });
   room[C] = { total: 500 * GB, free: 400 * GB };
