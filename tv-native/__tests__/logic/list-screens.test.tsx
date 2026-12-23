@@ -6,8 +6,15 @@ type Any = Record<string, any>;
 const mockApi: Record<string, jest.Mock> = {};
 const mockMade: string[] = []; // the cards that were made or made again
 const mockLive = {on: true, tell: () => {}};
+const mockApp: {say: (s: string) => void} = {say: () => {}};
 jest.mock('react-native', () => ({
   ...jest.requireActual('./rn-stub.js'),
+  AppState: {
+    addEventListener: (_: string, fn: (s: string) => void) => {
+      mockApp.say = fn;
+      return {remove: () => (mockApp.say = () => {})};
+    },
+  },
   ActivityIndicator: 'ActivityIndicator',
   FlatList: (p: Any) => [p.ListHeaderComponent, ...p.data.map((item: Any, index: number) => p.renderItem({item, index}))].map((x, i) => jest.requireActual('react').cloneElement(x, {key: i})),
 }));
@@ -40,6 +47,7 @@ jest.mock('../../src/navSection', () => ({useMe: () => null}));
 jest.mock('../../src/navLock', () => ({canNavigate: () => true}));
 jest.mock('../../src/navigation', () => ({}));
 jest.mock('../../src/pageAhead', () => ({titleParams: (item: Any) => ({item})}));
+jest.mock('../../src/householdLive', () => ({onHouseholdChanged: () => () => {}}));
 jest.mock('../../src/realtime', () => ({onMessage: () => () => {}}));
 jest.mock('../../src/toast', () => ({showToast: () => {}}));
 jest.mock('../../src/useRouteShown', () => ({useRouteShown: () => {}}));
@@ -68,6 +76,7 @@ const show = async (Page: any, params: Any) => {
   });
   await pass(50);
 };
+const button = () => (r!.root.findAll(n => (n.type as unknown) === 'Btn')[0].props as Any).label;
 const words = () => r!.root.findAll(n => (n.type as unknown) === 'Words')[0]?.props as Any;
 const away = async () => {
   for (const on of [false, true]) {
@@ -152,4 +161,15 @@ test('a series: an order that could not be set is set with the next press on it'
   await act(async () => words().onPick('story'));
   await pass(50);
   expect(words().on).toBe('story');
+});
+
+test('a series: the app comes back to the front, and what was watched on a phone meanwhile is marked', async () => {
+  mockApi.franchise.mockImplementation(async () => series('release', 1));
+  await show(Franchise, {id: 'x'});
+  expect(button()).toBe('Play Part 1');
+  mockApi.franchise.mockImplementation(async () => series('release', 2));
+  await act(async () => mockApp.say('background'));
+  await act(async () => mockApp.say('active'));
+  await pass(50);
+  expect(button()).toBe('Play Part 2');
 });

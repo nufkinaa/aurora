@@ -1,7 +1,7 @@
 // A series of films and shows in order, as posters: one button plays the next one not seen, a press on a
 // poster opens it. The order (as they came out, or as the story goes) is kept for this person on the server.
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {ActivityIndicator, FlatList, StyleSheet, View} from 'react-native';
+import {ActivityIndicator, AppState, FlatList, StyleSheet, View} from 'react-native';
 import {NativeStackScreenProps} from '@react-navigation/native-stack';
 import Btn from '../components/Btn';
 import Card, {CARD_W} from '../components/Card';
@@ -49,6 +49,12 @@ export default function Franchise({route, navigation}: NativeStackScreenProps<Ro
       on = false;
     };
   }, [id, profileId, want, tries, live]);
+  // (or on a phone, while the app was put away with this open)
+  useEffect(() => {
+    if (!live) return;
+    const sub = AppState.addEventListener('change', s => s === 'active' && setTries(n => n + 1));
+    return () => sub.remove();
+  }, [live]);
   const order = (o: string) => {
     api.franchiseSetOrder(id, profileId, o as FranchiseOrderId).catch(() => showToast("That didn't work. Try again."));
     setWant(o as FranchiseOrderId);
