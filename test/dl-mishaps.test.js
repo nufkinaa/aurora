@@ -138,3 +138,30 @@ test("held for a full disk, it does not start over while the disk is still too f
   await flush();
   assert.equal(jobOf(id).status, "downloading");
 });
+
+test("the library drive fills up while a finished film is copied in: it waits with its bytes, and lands when there is room", async (t) => {
+  await reset();
+  const [linkWas, realCWS] = [D.seams.link, fs.createWriteStream];
+  t.after(() => { D.seams.link = linkWas; fs.createWriteStream = realCWS; });
+  D.seams.link = false;
+  let full = true;
+  fs.createWriteStream = (p, ...rest) => (full && /\.aurora-dl-/.test(String(p))
+    ? new Writable({ write: (c, e, cb) => cb(Object.assign(new Error("ENOSPC: no space left on device, write"), { code: "ENOSPC" })) })
+    : realCWS(p, ...rest));
+  const A = HASH("a");
+  engine.define(A);
+  const req = film(A);
+  const id = await start(req);
+  engine.set(A, 1, "all");
+  await run(10);
+  await until(() => jobOf(id).status !== "downloading", "the copy to stop");
+  assert.deepEqual([jobOf(id).status, jobOf(id).diskHold], ["pending", true], jobOf(id).error || "");
+  assert.ok(!engine.log.purged.includes(A), "every byte of it is still there");
+  assert.deepEqual(inLibrary(req), [], "half a file is not left in the full library");
+  full = false;
+  D.diskRecheck();
+  await flush();
+  await run(10);
+  await until(() => jobOf(id).status === "done", "the landing");
+  assert.deepEqual(inLibrary(req), [`${req.title} (${req.year}).mkv`]);
+});

@@ -1446,11 +1446,13 @@ const attemptFailed = (job, rec, att, message, code = null) => {
 };
 
 // Is there room for the rest of it, where it comes in and where it goes? null: unknown.
+// (Once it is all in, the library still has the whole of it to take.)
 const roomFor = (job) => {
-  const left = Math.max(0, (Number(job.sizeBytes) || 0) * (1 - (job.progress || 0))) + 500e6;
-  const spaces = [aria2.STAGING_ROOT, job.destRoot || destRoot(job.type)].filter(Boolean).map(disk.spaceSync);
-  if (spaces.some((s) => s && s.free < left)) return false;
-  return spaces.every(Boolean) ? true : null;
+  const size = Number(job.sizeBytes) || 0;
+  const left = Math.max(0, size * (1 - (job.progress || 0)));
+  const room = [[aria2.STAGING_ROOT, left], [job.destRoot || destRoot(job.type), left || size]].filter(([dir]) => dir)
+    .map(([dir, bytes]) => { const s = disk.spaceSync(dir); return s ? s.free >= bytes + 500e6 : null; });
+  return room.includes(false) ? false : room.includes(null) ? null : true;
 };
 
 // The drive filled up under a running download: it waits, with what it has, for an
@@ -1704,6 +1706,7 @@ const claimWin = (job, rec, att, file, engineStatus) => {
     // the bytes are all there and they are not the film: the next copy
     if (e && e.fakeFile && active.get(job.id) === rec) return switchNow(job, rec, { kind: "fake", why: e.message });
     if (e && e.wrongLanguage && active.get(job.id) === rec) return switchNow(job, rec, { kind: "language", why: e.message, lead: e.lead });
+    if (e && e.code === "ENOSPC") return holdForDisk(job, e.message); // the library's drive: every byte of it is here already
     fail(job, errText(e));
   });
   return true;
