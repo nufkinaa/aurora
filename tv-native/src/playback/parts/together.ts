@@ -129,6 +129,8 @@ const makeSync = (p: Session) => {
     if (tick && holding) return;
     const farOver = slow ? SYNC.farOverHeavy : SYNC.farOver;
     if (tick && st.playing === !p.s.paused && Math.abs(now - target) <= farOver) return;
+    // (nobody waits for this screen at the new place yet: said again if it is late there too)
+    if (st.kind === 'seek') p.partyStalled = false;
     // (a stream that is being made there already is not asked for again: not for its own echo, nor for the
     // few seconds that passed until the others waited)
     const to = p.s.onServer && !tick ? p.s.seekPreview : null;

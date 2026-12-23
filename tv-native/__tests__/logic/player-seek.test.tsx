@@ -301,4 +301,17 @@ describe('in a room', () => {
     await told('party_state', {code: 'ABCD', playing: true, position: 600, at: Date.now() + 400, now: Date.now(), kind: 'seek', by: 'Dana'});
     expect(asked).toHaveLength(2);
   });
+
+  test('somebody jumps while they wait for this screen: it is waited for at the new place too', async () => {
+    mockServer.state = {progress: {f1: {position: 3004, duration: 6000}}};
+    await together(converted, 0);
+    const waits = () => mockSent.filter(d => d.type === 'party_buffer').map(d => d.buffering);
+    answers(null);
+    await act(async () => mockVideo.props.onBuffer({isBuffering: true}));
+    await wait(5000);
+    expect(waits()).toEqual([true]);
+    await told('party_state', {code: 'ABCD', playing: true, position: 2000, at: Date.now() + 400, now: Date.now(), kind: 'seek', by: 'Dana'});
+    await wait(6000);
+    expect(waits()).toEqual([true, true]);
+  });
 });
