@@ -276,6 +276,8 @@ AppState.addEventListener('change', s => {
   if (active) {
     activeSince = Date.now();
     beatAt = Date.now();
+    // (nobody waited for the connection while the TV slept)
+    if (timers.running('ws_reconnect')) timers.start('ws_reconnect');
     markRun(inPlayer ? 'play' : 'fg');
   } else markRun('bg');
 });
@@ -491,4 +493,5 @@ export const clear = () => {
 registerProfileCache('telemetry', () => {
   off = false;
   homeSeen = true; // (this start did not open straight onto Home)
+  timers.cancel('ws_reconnect'); // (the next person's connection was never lost)
 });

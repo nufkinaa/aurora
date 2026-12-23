@@ -290,3 +290,30 @@ test('an error that closes the app is told by the next run: this one is gone bef
   await wait(21000);
   expect(kinds(sent[0])).toEqual(['the last run ended while on screen']);
 });
+
+test('the live socket lost while the TV slept is timed from when it was looked at again', async () => {
+  const {tel, enter, app, tell} = boot();
+  await wait(100);
+  enter('ann');
+  app('background');
+  tel.wsDown();
+  await wait(20 * 60000);
+  app('active');
+  await wait(800);
+  tel.wsUp();
+  await tell();
+  expect(timed('ws_reconnect')).toEqual([800]);
+});
+
+test('…and not over the wall: the next person’s socket was never lost', async () => {
+  const {tel, enter, change, tell} = boot();
+  await wait(100);
+  enter('ann');
+  tel.wsDown();
+  change();
+  await wait(5 * 60000);
+  enter('ben');
+  tel.wsUp();
+  await tell();
+  expect(timed('ws_reconnect')).toEqual([]);
+});
