@@ -89,6 +89,18 @@ test('My List with three to watch: a poster under "Watched" does not send the pa
   expect(mockSaw.scrolls).toEqual([0]);
 });
 
+test('up to the first row and down again at once: the page does not go on to its start', () => {
+  show({groups: [{items: many(60, 'a')}]}); // (six in a row)
+  act(() => mockSaw.focus[8]());
+  expect(mockSaw.scrolls).toEqual([]);
+  act(() => mockSaw.focus[2]());
+  expect(mockSaw.scrolls).toEqual([0]);
+  act(() => mockSaw.focus[8]());
+  expect(mockSaw.scrolls).toEqual([0, 130 + 202 + 186 + 76 - 540]); // (the second row, free of the dark at the foot)
+  act(() => mockSaw.focus[14]());
+  expect(mockSaw.scrolls.length).toBe(2);
+});
+
 test('the next page is asked for before a held key is at the end', () => {
   const onEnd = jest.fn();
   show({groups: [{items: many(60, 'a')}], onEnd});

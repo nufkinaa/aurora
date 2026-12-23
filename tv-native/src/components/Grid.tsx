@@ -146,13 +146,16 @@ export default function Grid({
   const list = useRef<FlatList<GridRow>>(null);
 
   const {height} = useTvMetrics();
-  const first = rows.find(r => r.items.length);
-  // The first row and the whole head go on the screen together: then the row brings the page's name back.
-  const headToo = !!first && headH + first.y + CARD_H + REST <= height;
-  const {nodeAt, came, top} = useListFocus(first?.items.length ?? 0, () => list.current?.scrollToOffset({offset: 0, animated: false}));
+  const firstRow = rows.find(r => r.items.length)?.items.length ?? 0;
+  const {nodeAt, came, top} = useListFocus(firstRow, () => list.current?.scrollToOffset({offset: 0, animated: false}));
 
-  const now = useRef({items, onEnd, firstRow: 0});
-  now.current = {items, onEnd, firstRow: headToo ? first.items.length : 0};
+  const up = useRef(false); // the page was sent to its start, and may still be on its way
+  const toStart = useCallback(() => {
+    up.current = true;
+    list.current?.scrollToOffset({offset: 0, animated: true});
+  }, []);
+  const now = useRef({rows, items, onEnd, firstRow, room: 0});
+  now.current = {rows, items, onEnd, firstRow, room: height - headH - CARD_H - REST};
   useEffect(() => () => artForget('grid'), []);
   const screens = isLowRam() ? SCREENS_LOW : SCREENS;
   const arrived = useArrived();
@@ -161,7 +164,15 @@ export default function Grid({
       came(index);
       cardFocused();
       warmItem(item, pageOf);
-      if (index < now.current.firstRow) list.current?.scrollToOffset({offset: 0, animated: true});
+      const row = up.current || index < now.current.firstRow ? now.current.rows.find(r => index < r.from + r.items.length) : null;
+      if (row) {
+        const least = Math.max(0, row.y - now.current.room); // (less far down the row stands in the dark at the foot)
+        // the first row and the whole head go on the screen together: then the row brings the page's name back
+        if (!least) toStart();
+        // down again while the page still goes up: it would go all the way
+        else if (up.current) list.current?.scrollToOffset({offset: least, animated: true});
+        up.current = !least;
+      }
       // the pictures below what is mounted, once the remote rests
       artIdle('grid', () => {
         const from = (Math.floor(index / cols) + 2 + Math.round(((screens - 1) / 2) * ROWS_PER_SCREEN)) * cols;
@@ -169,7 +180,7 @@ export default function Grid({
       });
       if (index >= now.current.items.length - cols * NEAR_END) now.current.onEnd?.();
     },
-    [came, cols, screens],
+    [came, toStart, cols, screens],
   );
 
   useTVKeys(
@@ -196,12 +207,12 @@ export default function Grid({
         takes.current = null;
         turn.current++;
       },
-      start: () => list.current?.scrollToOffset({offset: 0, animated: true}),
+      start: toStart,
       stay: () => {
         takes.current = false;
       },
     }),
-    [top],
+    [top, toStart],
   );
   const renderItem = useCallback(
     ({item: row}: {item: GridRow}) => (
