@@ -668,7 +668,7 @@ setInterval(() => lanaddr.look().catch(() => {}), 3600 * 1000).unref();
 // of devices reconnect at the same instant after a library change (500 devices:
 // 2,168 refused). The OS caps it: net.core.somaxconn on Linux, about 200 on desktop
 // Windows.
-server.listen({ port: config.PORT, backlog: 4096 }, () => {
+require("./src/lib/supervisor").listen(server, { port: config.PORT, backlog: 4096 }, () => {
   // Last run's unfinished transcodes go only now that the port is OURS: a second
   // instance that lost the port must not delete the live one's. Synchronous, so it is
   // done before any request.
@@ -704,13 +704,12 @@ server.listen({ port: config.PORT, backlog: 4096 }, () => {
   // Remember which commit this process actually runs — the admin's update
   // card compares it against HEAD on disk to say "restart to apply".
   try { require("./src/lib/updatecheck").captureBoot(); } catch {}
-  // The port is ours: tell the keeper, which probes /healthz from here on. This
+  // The port is ours (the keeper hears of it next, and probes /healthz from then on). This
   // process now owns data/, and no other (a test, a tool, a second copy) may write it
   // while it runs (lib/jsonstore.js).
   try { require("./src/lib/jsonstore").claimOwnership(config.DATA_DIR); } catch (e) { console.error("[store]", e.message); }
   // admin "Add your own file": link downloads go on, uploads wait for their page (media/uploads.js)
   setTimeout(() => { require("./src/media/uploads").resume().catch((e) => console.warn("[upload] resume:", e && e.message)); }, 3000).unref();
-  require("./src/lib/supervisor").tell({ type: "listening", port: config.PORT, pid: process.pid });
 
   // The website's modules re-printed and put together now, off the event loop,
   // instead of on the first page load (lib/jsassets.js warm, lib/jspacks.js).

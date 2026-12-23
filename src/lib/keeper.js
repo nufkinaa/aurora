@@ -17,6 +17,11 @@
 //   `giveUpWindowMs` it says so ONCE and tries only every `parkedRetryMs`: a house
 //   whose disk came back an hour later should not stay dark until someone looks.
 //
+//   KEEPS THE PORT. The server gives it a hold on its listening socket, and the next
+//   server gets it back (lib/supervisor.js listen): who asks during a restart waits a
+//   moment instead of being turned away. Let go when the server is stopped for good, and
+//   when it will not be back within `portKeptMs`.
+//
 //   KEEPS THE LOG. The child's output goes to data/server-stdout.log and
 //   data/server-stderr.log and to the keeper's own output. A log over `logMaxBytes`
 //   is set aside as <name>.r1, older ones moving up, also while the server runs;
@@ -49,6 +54,7 @@ const DEFAULTS = {
   maxLoopDelayMs: 5 * 1000, // /healthz says the loop was blocked longer than this
   bootGraceMs: 10 * 60 * 1000, // a first scan of a big library on a sleeping disk
   stopTimeoutMs: 12 * 1000, // a child asked to stop gets this long
+  portKeptMs: 3 * 1000, // a longer wait before the next start: whoever asks is told at once that nobody is there
   exitsKept: 50,
   logMaxBytes: 50 * 1024 * 1024,
   logKeep: 2, // set-aside copies per log: <name>.r1 (newest) … <name>.r<logKeep>
@@ -237,6 +243,13 @@ class Keeper {
     this.out = null;
     this.err = null;
     this.onStopped = null;
+    this.port = null; // { number, handle }: the server's listening socket, held over a restart
+  }
+
+  _letGoOfPort() {
+    const { handle } = this.port || {};
+    this.port = null;
+    if (handle) { try { handle.close(); } catch {} }
   }
 
   // ---- log files (real runs only)
@@ -335,6 +348,7 @@ class Keeper {
       // that stops answering holds a pool thread per file call already on its way (the
       // same figure as ecosystem.config.js).
       UV_THREADPOOL_SIZE: this.env.UV_THREADPOOL_SIZE || "16",
+      AURORA_KEEPS_PORT: this.port ? "kept" : "1",
       // Linux: glibc's threads must not each hoard what they freed (memlimits.js)
       ...require("./memlimits").mallocEnv(this.env),
     };
@@ -404,9 +418,13 @@ class Keeper {
     this.child = c;
     if (this.state !== "parked") this.state = this.streak ? "backing-off" : "ok";
     this.log(`started the server (pid ${c.pid}${this.starts > 1 ? `, start #${this.starts}` : ""})`);
-    proc.on("message", (m) => {
-      if (!m || typeof m !== "object" || this.child !== c) return;
+    if (this.port) { try { proc.send({ type: "port", port: this.port.number }, this.port.handle, () => {}); } catch {} }
+    proc.on("message", (m, handle) => {
+      if (!m || typeof m !== "object" || this.child !== c || this.stopping) { if (handle) { try { handle.close(); } catch {} } return; }
       if (m.type === "listening" && Number(m.port) > 0) {
+        // (it opened one itself: the first server, or one that was given another port)
+        if (handle) { this._letGoOfPort(); this.port = { number: Number(m.port), handle }; }
+        else if (this.port && this.port.number !== Number(m.port)) this._letGoOfPort();
         c.port = Number(m.port);
         c.listening = true;
         this._clear("boot");
@@ -491,6 +509,8 @@ class Keeper {
     // (whatever it left running in its process group ends with it — killGroup)
     if (c && c.pid) { try { this.d.killGroup(c.pid); } catch {} }
 
+    // (one that never got as far as listening may be an older version, which cannot take the port over)
+    if (c && !c.listening) this._letGoOfPort();
     if (this.stopping) {
       this.state = "stopped";
       this.log(`the server has stopped (${code != null ? `exit code ${code}` : signal || "ended"})`);
@@ -516,6 +536,7 @@ class Keeper {
 
     const delay = jittered(backoffMs(reason, this.streak, this.cfg), this.d.random);
     if (isCrash(reason)) this.state = "backing-off";
+    if (delay > this.cfg.portKeptMs) this._letGoOfPort();
     this.nextStartAt = now + delay;
     this.log(`the server ${said} after ${uptimeSec} s — starting it again${delay ? ` in ${(delay / 1000).toFixed(1)} s` : " now"}${isCrash(reason) && this.streak > 1 ? ` (crash ${this.streak} in a row)` : ""}`);
     this.save();
@@ -525,6 +546,7 @@ class Keeper {
   _park(said, first) {
     const now = this.d.now();
     this.state = "parked";
+    this._letGoOfPort();
     if (first) {
       this.parkedAt = now;
       const n = this.crashTimes.length;
@@ -578,6 +600,7 @@ class Keeper {
   stop(reason = "the keeper is stopping") {
     if (this.stopping) return this._stopPromise || Promise.resolve();
     this.stopping = true;
+    this._letGoOfPort();
     this._clear("start");
     this._clear("probe");
     this._clear("stable");

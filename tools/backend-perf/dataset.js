@@ -119,7 +119,7 @@ const build = (opts = {}) => {
   const films = +(opts.films ?? size.films);
   const shows = +(opts.shows ?? size.shows);
   const episodes = +(opts.episodes ?? size.episodes);
-  const nProfiles = +(opts.profiles ?? 8);
+  const nProfiles = +(opts.profiles ?? process.env.EFF_PROFILES ?? 8);
   const rows = +(opts.rows ?? 1500);
   const usageMb = +(opts.usageMb ?? 0.5);
   const lib = buildLibrary({ films, shows, episodes });
