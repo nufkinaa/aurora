@@ -19,7 +19,7 @@
 //      when it changes under the focus, so the flag cannot go stale — the per-screen `atTop` refs this
 //      replaces were written by only SOME elements, which is exactly how UP
 //      started opening the nav from halfway down a page.
-import React, {useCallback, useContext, useEffect, useRef, useState} from 'react';
+import React, {useCallback, useContext, useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {useTVEventHandler} from 'react-native';
 import {NavigationContext} from '@react-navigation/native';
 import {noteMove} from './settle';
@@ -348,15 +348,19 @@ let traps = 0;
  *  Android to pick, and Android picked "Surprise me" in the opposite corner of
  *  the screen. */
 export function useKeyTrap(active: boolean) {
+  // Captured on the way in, while the opener still holds focus: a LAYOUT effect,
+  // for the trap's own content claims it from a native event or, a text field
+  // (Field.tsx), from an effect of its own — and those run before this one's.
+  const opener = useRef<() => void>(null);
+  useLayoutEffect(() => {
+    if (active) opener.current = captureFocus();
+  }, [active]);
   useEffect(() => {
     if (!active) return;
     traps++;
-    // Captured on the way in, while the opener still holds focus: the trap's own
-    // content claims focus from a native event, which lands after this effect.
-    const restore = captureFocus();
     return () => {
       traps--;
-      restore();
+      opener.current?.();
     };
   }, [active]);
 }
