@@ -13,7 +13,7 @@ import {artPath, artPx, imgSrc} from '../api';
 import {shareOf, whenWords} from '../downloadsPage';
 import AuroraCard from '../specs/AuroraCardNativeComponent';
 import theme from '../theme';
-import {Ep, epCards, EpCard, foldAt, Title} from './data';
+import {Ep, epCards, EpCard, foldAt, SeasonOf, Title} from './data';
 import {jobOf} from './get';
 import {openEpisode} from './More';
 import type {TitlePage} from './usePage';
@@ -80,11 +80,14 @@ const EpisodeCard = React.memo(function EpisodeCard({
 });
 
 // Its own component: the episode in focus changes, no card is drawn again.
-const About = ({lead}: {lead: Lead<Ep>}) => (
-  <Text style={styles.about} numberOfLines={2}>
-    {useSyncExternalStore(lead.subscribe, lead.get)?.story || ' '}
-  </Text>
-);
+const About = ({lead, season}: {lead: Lead<number>; season: SeasonOf}) => {
+  const at = useSyncExternalStore(lead.subscribe, lead.get);
+  return (
+    <Text style={styles.about} numberOfLines={2}>
+      {season.episodes.find(e => e.episode === at)?.story || ' '}
+    </Text>
+  );
+};
 
 export default function Episodes({
   page,
@@ -124,19 +127,19 @@ export default function Episodes({
     return fold ? [{fold: true, from: all[0].ep.episode, to: all[fold - 1].ep.episode, seen: all.slice(0, fold).every(c => c.seen)}, ...all.slice(fold)] : all;
   }, [t, state, season, jobs, admin, fold, canGet]);
 
-  const lead = useRef<Lead<Ep> | null>(null);
-  if (!lead.current) lead.current = makeLead<Ep>();
+  const lead = useRef<Lead<number> | null>(null); // (its number: what is known of it may come later)
+  if (!lead.current) lead.current = makeLead<number>();
   const cardsNow = useRef(cards);
   cardsNow.current = cards;
   useLayoutEffect(() => {
     const c = cardsNow.current[fold ? 1 : 0];
-    lead.current!.set(c && !isFold(c) ? c.ep : null);
+    lead.current!.set(c && !isFold(c) ? c.ep.episode : null);
   }, [number, fold]);
   const onCard = useCallback(
     (index: number) => {
       onFocus();
       const c = cardsNow.current[index];
-      if (c && !isFold(c)) lead.current!.aim(c.ep);
+      if (c && !isFold(c)) lead.current!.aim(c.ep.episode);
     },
     [onFocus],
   );
@@ -194,7 +197,7 @@ export default function Episodes({
         <Text style={shelf.title}>Episodes</Text>
       )}
       <Strip key={`${number}:${fold}`} items={cards} keyOf={keyOf} render={render} cardW={FRAME_W} cardH={FRAME_H} aim={fold ? 1 : 0} claim={open === number} onFocus={onCard} api={strip} />
-      <About lead={lead.current} />
+      <About lead={lead.current} season={season} />
     </View>
   );
 }

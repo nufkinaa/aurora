@@ -405,4 +405,14 @@ describe('a show with two seasons, all of the first here', () => {
     await act(async () => cardOf('S2 Name 3').onPress());
     expect(mockToast).toHaveBeenLastCalledWith(expect.stringMatching(/^It comes out on /));
   });
+  test('the story under the episodes comes with the catalogue, however late', async () => {
+    let answer = () => {};
+    (api as never as Any).discoverMeta = () => new Promise(r => (answer = () => r(server.meta)));
+    await open(card);
+    expect(names()[0]).toContain('S1 Name 3');
+    expect(words()).not.toContain('Story 1.3');
+    await act(async () => answer());
+    await flush();
+    expect(words()).toContain('Story 1.3');
+  });
 });
