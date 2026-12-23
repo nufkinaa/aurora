@@ -78,6 +78,19 @@ test('a stream cut short that cannot be had again: the film stopped, it is not o
   expect(uri()).toMatch(/hls.f1.1\d\d\d.index.m3u8.v=copy/);
 });
 
+test('a file shorter than its length on paper: its last seconds are not played for ever', async () => {
+  await onServer();
+  await report(4800); // (of 6000: there is no more of it)
+  for (let i = 0; i < 6; i++) {
+    const was = uri();
+    await act(async () => mockVideo.props.onEnd());
+    await wait(500);
+    if (uri() === was) return expect(i).toBe(1); // (once more, in case it was only cut short)
+    await start(0);
+  }
+  throw new Error('it goes on and on');
+});
+
 describe('the server starts again under its own stream', () => {
   test('a no at once is asked again every two seconds: there within two of the server', async () => {
     await onServer();
