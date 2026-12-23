@@ -42,7 +42,7 @@
 // sign-in is asked beside the ping, and Home is made from this box's copy, hidden (React's Activity: made,
 // but nothing in it runs or asks). When the ping and the sign-in are fine, it only has to be shown; when
 // anything is otherwise (another server, another sign-in mode, a kids limit), it is all done again.
-import React, {Activity, useEffect, useInsertionEffect, useRef, useState} from 'react';
+import React, {Activity, useEffect, useInsertionEffect, useMemo, useRef, useState} from 'react';
 import './errors'; // the global error ring, installed once
 import {clearProfileCaches} from './profileScope';
 import {markLaunch, paintable, primedSnapshot, whenSnapshot} from './homeSnapshot';
@@ -298,9 +298,16 @@ export default function AppRoot({ui}: {ui: RootUi}) {
       // server enforced it) decides nothing any more — a password changed on
       // the phone must not be asked for again here — and is dropped once the
       // server lets the profile in.
-      const land = async (profileId: string, forced = false) => {
-        setNotice(''); // (they are in: why they had to start over is not for the next time somebody leaves)
+      // What is known now is said in one go with the page it is for: drawing this root while the hidden Home is
+      // made throws away what there is of it, and it is begun again.
+      const land = async (now: Session, forced = false) => {
+        const profileId = now.profileId!;
+        const inAs = () => {
+          setLocal(now);
+          setNotice(''); // (they are in: why they had to start over is not for the next time somebody leaves)
+        };
         if (forced) {
+          inAs();
           setReset({profileId, typed: null});
           go('reset');
         } else {
@@ -312,6 +319,7 @@ export default function AppRoot({ui}: {ui: RootUi}) {
           const outs = signedOuts.current;
           if (making.current && profileId === who) await Promise.race([making.current.whole, new Promise<void>(r => setTimeout(() => r(), NEARLY_MS))]);
           if (!alive || outs !== signedOuts.current) return;
+          inAs();
           go('home');
         }
       };
@@ -338,8 +346,7 @@ export default function AppRoot({ui}: {ui: RootUi}) {
             if (who.passwordResetRequired && who.resetProfile?.id) {
               const pid = who.resetProfile.id;
               setActiveProfile(pid);
-              setLocal({...s, serverUrl: live, profileId: pid});
-              land(pid, true);
+              land({...s, serverUrl: live, profileId: pid}, true);
               return;
             }
             if (who.user) {
@@ -356,8 +363,7 @@ export default function AppRoot({ui}: {ui: RootUi}) {
               setToken(t.token);
               setActiveProfile(t.profileId);
               saveProfile(t.profileId, t.token);
-              setLocal({...s, serverUrl: live, profileId: t.profileId, token: t.token});
-              land(t.profileId, !t.token || !!who.user.mustReset || !!who.mustReset);
+              land({...s, serverUrl: live, profileId: t.profileId, token: t.token}, !t.token || !!who.user.mustReset || !!who.mustReset);
               return;
             }
           } catch (e) {
@@ -391,8 +397,7 @@ export default function AppRoot({ui}: {ui: RootUi}) {
           // dead: straight to that screen, still as this profile.
           if (resetRefused(err)) {
             setActiveProfile(s.profileId);
-            setLocal({...s, serverUrl: live});
-            land(s.profileId, true);
+            land({...s, serverUrl: live}, true);
             return;
           }
           // A live session can revive the profile with no password typing: it
@@ -404,8 +409,7 @@ export default function AppRoot({ui}: {ui: RootUi}) {
               setToken(t.token);
               setActiveProfile(t.profileId);
               saveProfile(t.profileId, t.token);
-              setLocal({...s, serverUrl: live, profileId: t.profileId, token: t.token});
-              land(t.profileId);
+              land({...s, serverUrl: live, profileId: t.profileId, token: t.token});
               return;
             } catch (e) {
               if (!alive) return;
@@ -456,9 +460,8 @@ export default function AppRoot({ui}: {ui: RootUi}) {
               setToken(res.token);
               setActiveProfile(only.id);
               saveProfile(only.id, res.token);
-              setLocal({...s, serverUrl: live, profileId: only.id, token: res.token});
               if (res.mustReset) saveMustReset(only.id);
-              land(only.id, !!res.mustReset);
+              land({...s, serverUrl: live, profileId: only.id, token: res.token}, !!res.mustReset);
               return;
             }
           }
@@ -466,9 +469,11 @@ export default function AppRoot({ui}: {ui: RootUi}) {
           if (!alive) return;
         }
       }
-      setLocal({...s, serverUrl: live});
-      if (s.profileId) land(s.profileId);
-      else go('gate');
+      if (s.profileId) land({...s, serverUrl: live});
+      else {
+        setLocal({...s, serverUrl: live});
+        go('gate');
+      }
     })();
     return () => {
       alive = false;
@@ -783,6 +788,18 @@ export default function AppRoot({ui}: {ui: RootUi}) {
 
   const {Frame, Loading, Offline, Banned, Gate, SignIn, NewPassword, Main} = ui;
   const inside = stage === 'home' ? session.profileId : stage === 'loading' ? ahead : null;
+  // The app itself, made once: this root is drawn again for reasons of its own (the hidden Home is shown, a line on
+  // the loading page), and a new context would draw every screen again with it.
+  const app = useMemo(
+    () =>
+      inside ? (
+        <AppContext.Provider value={{profileId: inside, switchProfile}}>
+          <Main key={`main-${epoch}`} />
+          {making.current ? <Made done={making.current.done} /> : null}
+        </AppContext.Provider>
+      ) : null,
+    [inside, epoch], // eslint-disable-line react-hooks/exhaustive-deps
+  );
   return (
     <Frame>
       {stage === 'loading' ? <Loading note={loadingNote} /> : null}
@@ -800,10 +817,7 @@ export default function AppRoot({ui}: {ui: RootUi}) {
       {stage === 'banned' ? <Banned reason={banReason} onRetry={() => setBoot(n => n + 1)} /> : null}
       {inside ? (
         <Activity key={inside} mode={stage === 'home' ? 'visible' : 'hidden'}>
-          <AppContext.Provider value={{profileId: inside, switchProfile}}>
-            <Main key={`main-${epoch}`} />
-            {making.current ? <Made done={making.current.done} /> : null}
-          </AppContext.Provider>
+          {app}
         </Activity>
       ) : null}
     </Frame>

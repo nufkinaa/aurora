@@ -43,12 +43,15 @@ class Line {
 const homes = () => asks.filter(a => a.path.startsWith('/api/home'));
 const HOME = {hero: [], rows: [{id: 'continue', title: 'Continue Watching', items: []}]};
 let got: unknown;
+let drawn = 0;
+let running = false;
 const page = () => null;
 const ui = {
   Frame: ({children}: {children?: React.ReactNode}) => <>{children}</>,
   Loading: page, Offline: page, Banned: page, Gate: page, SignIn: page, NewPassword: page,
   Main: () => {
-    useEffect(() => void api.home('p1').then(h => (got = h)), []);
+    drawn++;
+    useEffect(() => ((running = true), void api.home('p1').then(h => (got = h))), []);
     return null;
   },
 } as unknown as RootUi;
@@ -68,6 +71,8 @@ beforeEach(() => {
   store.set('aurora.serverSaid', JSON.stringify({url: URL, authMode: 'closed', imgBlur: false, hosts: []}));
   asks = [];
   got = undefined;
+  drawn = 0;
+  running = false;
 });
 afterEach(() => act(async () => tree.unmount()));
 
@@ -91,6 +96,16 @@ test('something kept is shown meanwhile, and nothing is asked before Home runs',
   await signin();
   await pass();
   expect(homes()).toHaveLength(0);
+});
+
+test('the Home made while the server is asked is the one that is shown: nothing is made twice', async () => {
+  await saveSnapshot({v: 1, at: Date.now(), server: URL, profileId: 'p1', audience: 'all', chars: 2, text: '{}'});
+  await open();
+  expect([drawn, running]).toEqual([1, false]);
+  await signin();
+  await act(async () => mockPing(URL));
+  await pass();
+  expect([drawn, running]).toEqual([1, true]);
 });
 
 test('another server answered the ping: Home asks that one, and does not wait for the first', async () => {
