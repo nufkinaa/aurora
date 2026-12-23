@@ -979,7 +979,6 @@ type TrailerAnswer =
   | {source: 'youtube'; ids: string[]}
   | {source: 'none'; why?: string};
 export type Library = { movies: Item[]; shows: Item[] };
-type Discover = { movies: HeroItem[]; shows: HeroItem[] };
 
 // /api/search?v=2 (src/media/search.js): one ranked list — library and
 // catalogue together — then a related tail. `key` identifies a card across
@@ -1004,19 +1003,6 @@ export type SearchAnswer = {
   // "search for the movie inception" → "inception"), which then stand in the field
   q?: string;
   spoken?: {heard: string; q: string; season: number | null; episode: number | null; via: string | null};
-};
-// /api/search/suggest?v=2: a title, a person or a genre.
-export type SearchSuggestion = {
-  kind: 'title' | 'person' | 'genre';
-  id?: string;
-  imdbId?: string;
-  type?: 'movie' | 'show';
-  title?: string;
-  year?: number | null;
-  cover?: string | null;
-  inLibrary?: boolean;
-  name?: string;
-  count?: number;
 };
 
 class ApiError extends Error {
@@ -1592,7 +1578,7 @@ export const forgetMemo = (prefix = '') => {
 // library list, every library item, the places in its file a start and a seek
 // go by (another version keeps the id), and the catalogue pages (their cards
 // carry `inLibrary`). What it does not touch stays: a title's Cinemeta
-// metadata, the genre lists, trailer answers, IMDb lookups, the changelog.
+// metadata, the genre lists, trailer answers, IMDb lookups.
 // (This used to empty the whole store, so every screen then read everything
 // again from cold.)
 export const forgetLibraryReads = () => {
@@ -1916,8 +1902,6 @@ export const api = {
   /** Everything about everything that is here: the phone's. A television asks `shelf`. */
   library: (fresh = false) => memo('library', 60000, readLibrary, {fresh}),
   shelf: (kind: 'movie' | 'show', fresh = false) => memo(`library:${kind}`, 60000, () => readShelf(kind), {fresh}),
-  setPreferences: (profileId: string, likedGenres: string[]) =>
-    post<{ ok: boolean }>(`/api/profiles/${profileId}/preferences`, { likedGenres }),
   // What this person said about titles; whether anything is known of them yet; and the liked list as a
   // whole, for an old pick the server knows only by the library's number.
   taste: (profileId: string) => request<{liked: SaidTitle[]; disliked: SaidTitle[]}>(`/api/profiles/${profileId}/taste`),
@@ -2021,8 +2005,6 @@ export const api = {
       headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({vibe, mix, era, length, fresh}),
     }),
-  discoverSearch: (q: string) =>
-    request<Discover>(`/api/discover/search?q=${encodeURIComponent(q)}`),
   // The one ranked search, the same the website uses. Without `wait` the
   // server answers from memory at once (`pending`: the catalogue has more);
   // with it, after the live catalogue and the related row. `pin`: the card
@@ -2034,10 +2016,6 @@ export const api = {
       `/api/search?v=2&q=${encodeURIComponent(q)}${o.wait ? '&wait=1' : o.ahead ? '&ahead=1' : ''}${o.commit ? '&commit=1' : ''}${o.voice ? '&voice=1' : ''}` +
         `${o.pin ? `&pin=${encodeURIComponent(o.pin)}` : ''}${o.profileId ? `&profile=${encodeURIComponent(o.profileId)}` : ''}`,
       {signal: o.signal},
-    ),
-  searchSuggest: (q: string, profileId?: string) =>
-    request<{suggestions: SearchSuggestion[]}>(
-      `/api/search/suggest?v=2&limit=6&q=${encodeURIComponent(q)}${profileId ? `&profile=${encodeURIComponent(profileId)}` : ''}`,
     ),
   // Recent searches, kept per profile on the server (the website's list too).
   recentSearches: (profileId: string) => request<{items: string[]}>(`/api/profiles/${profileId}/searches`),
@@ -2333,10 +2311,6 @@ export const api = {
       `/api/torrents/subtitles/${type}/${imdbId}${qs ? `?${qs}` : ''}`,
     );
   },
-  // Every download job the server knows about. The Sources screen keys these by
-  // `infoHash:fileIdx` so a row can say "saved / downloading / queued" instead of
-  // looking identical to the forty torrents around it.
-  downloads: () => request<DownloadJob[]>('/api/downloads'),
   xray: (q: XrayQuery) => {
     const p = new URLSearchParams();
     if (q.itemId) p.set('itemId', q.itemId);
@@ -2479,8 +2453,6 @@ export const api = {
     request<{start?: number; end?: number; by?: string | null}>(
       `/api/intro/${encodeURIComponent(key)}`,
     ),
-  setIntro: (key: string, start: number, end: number, by?: string | null) =>
-    post<{ok: boolean}>(`/api/intro/${encodeURIComponent(key)}`, {start, end, by}),
   introAuto: (id: string) =>
     request<Segments>(`/api/intro/auto/${encodeURIComponent(id)}`),
   // The pictures above the scrub point, for a LIBRARY video (films and
@@ -2545,13 +2517,6 @@ export const api = {
     post<{ok: boolean}>(`/api/replace/${encodeURIComponent(libraryId)}/cancel`, {profile: profileId}),
   report: (text: string, context: Record<string, unknown>, profile: string | null) =>
     post<{ok: boolean; id: string}>('/api/reports', {text, context, profile}),
-  changelog: () =>
-    memo('changelog', 10 * 60000, () =>
-      request<{
-        version: string | null;
-        releases: {version: string; date: string | null; items: string[]}[];
-      }>('/api/changelog'),
-    ),
   // (yours, and those you were asked into)
   parties: (profileId?: string | null) => request<{parties: PartySummary[]}>(`/api/party?profile=${encodeURIComponent(profileId || '')}`),
   party: (code: string) => request<Party>(`/api/party/${encodeURIComponent(code)}`),

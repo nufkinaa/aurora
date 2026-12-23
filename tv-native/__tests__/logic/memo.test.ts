@@ -115,7 +115,7 @@ test('another version under the same id: the places in the old file are forgotte
 });
 
 test('library_updated forgets the library, its items and the catalogue pages, and nothing else', async () => {
-  queue(ok({movies: [], shows: []}), ok({id: 'a'}), ok({items: [], page: 0, hasMore: false}), ok({trailers: []}), ok({genres: ['Drama']}), ok({source: 'none'}), ok({imdbId: 'tt1'}), ok({versions: []}));
+  queue(ok({movies: [], shows: []}), ok({id: 'a'}), ok({items: [], page: 0, hasMore: false}), ok({trailers: []}), ok({genres: ['Drama']}), ok({source: 'none'}), ok({imdbId: 'tt1'}));
   await api.library();
   await api.item('a', 'p1');
   await api.catalog({type: 'movie', category: 'trending', page: 0});
@@ -123,11 +123,10 @@ test('library_updated forgets the library, its items and the catalogue pages, an
   await api.catalogGenres('movie');
   await api.trailer('tt2', 'show');
   await api.imdbFor('movie', 'Troy', 2004);
-  await api.changelog();
-  expect(_memoInternals.keys()).toHaveLength(8);
+  expect(_memoInternals.keys()).toHaveLength(7);
   forgetLibraryReads();
   expect(_memoInternals.keys().sort()).toEqual(
-    ['/api/imdb-for?type=movie&title=Troy&year=2004', 'changelog', 'genres:movie', 'meta:series:tt2', 'trailer:show:tt2'].sort(),
+    ['/api/imdb-for?type=movie&title=Troy&year=2004', 'genres:movie', 'meta:series:tt2', 'trailer:show:tt2'].sort(),
   );
 });
 

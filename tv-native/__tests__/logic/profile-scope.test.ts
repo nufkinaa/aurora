@@ -489,22 +489,21 @@ describe('the request cache', () => {
     expect(_memoInternals.keys()).toEqual([]);
   });
 
-  test('search, its suggestions, recents and a person are never kept, the popular shelf only for whoever asked: each is asked as whoever is active', async () => {
+  test('search, recents and a person are never kept, the popular shelf only for whoever asked: each is asked as whoever is active', async () => {
     setActiveProfile('grownup');
-    queue(ok({results: [], related: [], relatedLabel: null, pending: false}), ok({suggestions: []}), ok({items: ['dune']}), ok({items: []}), ok({id: 'tmdb:1', name: 'A', photos: [], credits: []}));
+    queue(ok({results: [], related: [], relatedLabel: null, pending: false}), ok({items: ['dune']}), ok({items: []}), ok({id: 'tmdb:1', name: 'A', photos: [], credits: []}));
     await api.searchAll('dune', {profileId: 'grownup'});
-    await api.searchSuggest('dune', 'grownup');
     await api.recentSearches('grownup');
     await api.popular('grownup');
     await api.person('tmdb:1', {profile: 'grownup'});
     expect(_memoInternals.keys()).toEqual(['library:popular']);
-    expect(sent.map((s: {headers: Record<string, string>}) => s.headers['X-Profile'])).toEqual(['grownup', 'grownup', 'grownup', 'grownup', 'grownup']);
+    expect(sent.map((s: {headers: Record<string, string>}) => s.headers['X-Profile'])).toEqual(['grownup', 'grownup', 'grownup', 'grownup']);
     setActiveProfile('kid');
     queue(ok({items: []}), ok({items: []}));
     await api.recentSearches('kid');
     await api.popular('kid');
-    expect(sent).toHaveLength(7);
-    expect(sent.slice(5).map((s: {headers: Record<string, string>}) => s.headers['X-Profile'])).toEqual(['kid', 'kid']);
+    expect(sent).toHaveLength(6);
+    expect(sent.slice(4).map((s: {headers: Record<string, string>}) => s.headers['X-Profile'])).toEqual(['kid', 'kid']);
   });
 
   test('a profile change empties it: the library list, the first catalogue page, Home’s kept rows', async () => {
