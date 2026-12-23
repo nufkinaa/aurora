@@ -110,6 +110,7 @@ const readVolume = async (s: Session) => {
 const ctxOf = (s: Session): HandlerCtx => ({
   player: activePlayer,
   appState: () => s.appState,
+  wake: nativeRemote.wake,
   press: s.caps.navigate ? s.press : null,
   home: goHomeOnTv,
   volume: s.caps.volume

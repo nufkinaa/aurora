@@ -274,6 +274,35 @@ describe('what needs no player', () => {
   });
 });
 
+describe('Aurora is not in front on the TV', () => {
+  const cmd = (c: string, args = {}): CommandMsg => ({type: 'remote_command', ref: 'r', cmd: c, args});
+  const away = (woke: boolean, paused = true) => {
+    const calls: string[] = [];
+    const n = nowState({paused, hasNext: true});
+    return ctxWith({calls, appState: () => 'background', wake: async () => (calls.push('wake'), woke), player: () => fakePlayer(calls, n)});
+  };
+
+  test('another app is on: nothing starts to sound behind it', async () => {
+    for (const c of ['play', 'toggle', 'next']) {
+      const ctx = away(false);
+      expect(await runCommand(cmd(c), ctx)).toEqual({ok: false, error: 'background', message: MSG.background});
+      expect(ctx.calls).toEqual(['wake']);
+    }
+    // (a film may be stopped from anywhere)
+    const ctx = away(false, false);
+    expect(await runCommand(cmd('toggle'), ctx)).toEqual({ok: true});
+    expect(await runCommand(cmd('pause'), ctx)).toEqual({ok: true});
+    expect(ctx.calls).toEqual(['toggle', 'pause']);
+  });
+
+  test('the screensaver is over it: the film is seen again when it goes on; the first press of a key only ends the screensaver', async () => {
+    const ctx = away(true);
+    expect(await runCommand(cmd('play'), ctx)).toEqual({ok: true});
+    expect(await runCommand(cmd('key', {key: 'ok'}), ctx)).toEqual({ok: true});
+    expect(ctx.calls).toEqual(['wake', 'play', 'wake']);
+  });
+});
+
 describe('every command is answered, exactly once', () => {
   const run = async (ctx: HandlerCtx, msg: CommandMsg) => {
     const acks: Ack[] = [];

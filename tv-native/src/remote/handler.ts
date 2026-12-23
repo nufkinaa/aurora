@@ -56,6 +56,8 @@ type RemoteVolume = {
 export type HandlerCtx = {
   player: () => RemotePlayer | null;
   appState: () => 'active' | 'background';
+  /** the screensaver ended; whether Aurora is in front now (it was only under that) */
+  wake?: () => Promise<boolean>;
   /** a real key press into the activity (null: the native module is not in this build) */
   press: ((key: Exclude<RemoteKey, 'home'>) => Promise<boolean>) | null;
   /** back to Home (pop to the top of the stack) */
@@ -113,6 +115,9 @@ const TRANSPORT = new Set(['play', 'pause', 'toggle', 'stop', 'next', 'seek', 's
 export async function runCommand(msg: CommandMsg, ctx: HandlerCtx): Promise<Outcome> {
   const a = (msg.args && typeof msg.args === 'object' ? msg.args : {}) as Record<string, unknown>;
   const cmd = msg.cmd;
+  // Under the screensaver a press ends it, as one of the remote in the hand does. Behind another app nothing
+  // starts: it would be a film's sound and no picture.
+  const inFront = async () => ctx.appState() === 'active' || !!(await ctx.wake?.());
 
   // ---- what needs no player
   if (cmd === 'play_item') {
@@ -129,7 +134,7 @@ export async function runCommand(msg: CommandMsg, ctx: HandlerCtx): Promise<Outc
   if (cmd === 'key') {
     const key = a.key as RemoteKey;
     if (!(KEYS as readonly string[]).includes(key)) return no('bad-command', MSG.badCommand);
-    if (ctx.appState() !== 'active') return no('background', MSG.background);
+    if (ctx.appState() !== 'active') return (await inFront()) ? ok() : no('background', MSG.background);
     if (key === 'home') return ctx.home() ? ok() : no('failed', MSG.failed);
     if (!ctx.press) return no('unsupported', MSG.noKeys);
     return (await ctx.press(key)) ? ok() : no('failed', MSG.failed);
@@ -172,16 +177,19 @@ export async function runCommand(msg: CommandMsg, ctx: HandlerCtx): Promise<Outc
   if (!n) return no('not-ready', MSG.notReady);
   switch (cmd) {
     case 'play':
+      if (!(await inFront())) return no('background', MSG.background);
       if (n.paused) p.play();
       return ok();
     case 'pause':
       if (!n.paused) p.pause();
       return ok();
     case 'toggle':
+      if (n.paused && !(await inFront())) return no('background', MSG.background);
       p.toggle();
       return ok();
     case 'next':
       if (!n.hasNext) return no('no-next', MSG.noNext);
+      if (!(await inFront())) return no('background', MSG.background);
       return p.next() ? ok() : no('no-next', MSG.noNext);
     case 'seek': {
       const to = numArg(a.to);
