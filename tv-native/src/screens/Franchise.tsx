@@ -52,6 +52,7 @@ export default function Franchise({route, navigation}: NativeStackScreenProps<Ro
   const order = (o: string) => {
     api.franchiseSetOrder(id, profileId, o as FranchiseOrderId).catch(() => showToast("That didn't work. Try again."));
     setWant(o as FranchiseOrderId);
+    setTries(n => n + 1); // (the same word again, when it did not work the first time)
   };
 
   const open = useCallback(

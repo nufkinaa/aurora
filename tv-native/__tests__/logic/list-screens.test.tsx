@@ -139,3 +139,17 @@ test('a series: back from a title only the poster that changed is made again', a
   await away();
   expect(mockMade).toEqual(['1. Part 0']);
 });
+
+test('a series: an order that could not be set is set with the next press on it', async () => {
+  mockApi.franchiseSetOrder.mockResolvedValue({});
+  mockApi.franchise.mockImplementation(async (_id: string, _who: string, want: string) => series(want || 'release'));
+  await show(Franchise, {id: 'x'});
+  mockApi.franchise.mockRejectedValue(new Error('no line'));
+  await act(async () => words().onPick('story'));
+  await pass(50);
+  expect(words().on).toBe('release');
+  mockApi.franchise.mockImplementation(async (_id: string, _who: string, want: string) => series(want || 'release'));
+  await act(async () => words().onPick('story'));
+  await pass(50);
+  expect(words().on).toBe('story');
+});
