@@ -126,7 +126,7 @@ test("a first start in a bad minute: what Home draws its new films from is whole
   const genres = { catalogs: ["movie", "series"].map((type) => ({ type, id: "top", extra: [{ name: "genre", options: ["Drama"] }] })) };
   const world = (url) => (url.includes("manifest") ? genres : url.includes("/year/") ? years()(url) : cinemeta(url));
   answer((url) => (url.endsWith("/movie/top.json") ? cinemeta(url) : down()));
-  const now = Date.now();
+  const now = Math.floor(Date.now() / 86400000) * 86400000; // (one day's draw: the hours below must not reach the next)
   await hero.warm(now);
   assert.equal(hero.poolCached().length, 50);
   answer(world);
