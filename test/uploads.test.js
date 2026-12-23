@@ -225,6 +225,18 @@ test("an episode lands in the show's folder under Season NN", async () => {
   assert.ok(done.showId, "the show's id for the Open button");
 });
 
+test("a special (season 0) lands in Season 00, not among the first season's episodes", async () => {
+  const a = await uploads.createUpload({ ...PLACE, title: "UT Home Show", year: "2023", episode: { season: "0", episode: "3" }, files: [{ name: "special.mp4", size: 3 }] });
+  assert.equal(a.job.season, 0, "the page can say S0");
+  await uploads.writeChunk(a.job.id, 0, 0, fakeReq(Buffer.from("spe")));
+  const done = await waitFor(a.job.id, ["done", "error"]);
+  assert.equal(done.status, "done", done.error);
+  assert.equal(done.dest, path.join("UT Home Show", "Season 00", "UT Home Show S00E03.mp4"));
+  const show = require("../src/media/scanner").index.shows.find((x) => x.id === done.showId);
+  const at = show.seasons.flatMap((se) => se.episodes.map((e) => [e.season, e.episode, e.id])).find((e) => e[2] === done.libId);
+  assert.deepEqual(at.slice(0, 2), [0, 3], "the library lists it as a special");
+});
+
 test("cancel throws the bytes away; the job can be removed once it is over", async () => {
   const a = await uploads.createUpload({ ...PLACE, title: "UT Cancel Me", files: [{ name: "c.mp4", size: 10 }] });
   await uploads.writeChunk(a.job.id, 0, 0, fakeReq(Buffer.from("12345")));

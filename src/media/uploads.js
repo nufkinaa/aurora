@@ -165,7 +165,7 @@ const partPath = (job, i) => path.join(tempDirOf(job), `p${i}.part`);
 
 const publicJob = (j) => ({
   id: j.id, kind: j.kind, status: j.status, type: j.type, title: j.title, year: j.year,
-  season: j.season || null, episode: j.episode || null, lookup: !!j.lookup,
+  season: j.season ?? null, episode: j.episode || null, lookup: !!j.lookup,
   source: j.source || null, url: j.kind === "link" ? j.url : null,
   parts: (j.parts || []).map((p) => ({ name: p.name, size: p.size, received: p.received, role: p.role })),
   size: totalSize(j), received: totalReceived(j), speed: j.speed || 0,
@@ -556,8 +556,8 @@ const destinationFor = async (job) => {
     let existing = [];
     try { existing = (await fs.promises.readdir(root, { withFileTypes: true })).filter((e) => e.isDirectory() && !e.name.startsWith(".")).map((e) => e.name); } catch {}
     const folder = existing.find((f) => isFolderOf(f, title, job.year)) || titled;
-    dir = path.join(root, folder, `Season ${pad2(job.season || 1)}`);
-    baseName = `${title} S${pad2(job.season || 1)}E${pad2(job.episode || 1)}`;
+    dir = path.join(root, folder, `Season ${pad2(job.season ?? 1)}`);
+    baseName = `${title} S${pad2(job.season ?? 1)}E${pad2(job.episode || 1)}`;
   } else {
     dir = path.join(root, titled);
     baseName = titled;
