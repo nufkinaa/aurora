@@ -471,27 +471,29 @@ const seenOn = (client, ws) => {
   if (pid) untouchedLib().seen(pid);
 };
 
-// Is what this socket says for nobody's ears?
-//   - a profile that owes a new password says nothing that counts (presence, activity,
-//     watch parties), in every sign-in mode
-//   - authMode "closed": a stranger may still ASK to become admin, but its hello and
-//     activity (presence, telemetry, watch history) are dropped
+// Is what this socket says for nobody's ears, and why?
+//   "owes"      a profile that owes a new password says nothing that counts (presence, activity,
+//               watch parties), in every sign-in mode
+//   "stranger"  authMode "closed": a stranger may still ASK to become admin, but its hello and
+//               activity (presence, telemetry, watch history) are dropped
 const unheard = (data, ws) => {
-  if (data.type === "admin_subscribe") return false;
+  if (data.type === "admin_subscribe") return null;
   if (ws.restricted) {
     let due = false;
     try { due = profilesLib().resetDue(ws.restricted); } catch {}
-    if (due) return true;
+    if (due) return "owes";
   }
-  return !ws.authed && !ws.isAdmin && authmodeLib().get() === "closed";
+  return !ws.authed && !ws.isAdmin && authmodeLib().get() === "closed" ? "stranger" : null;
 };
 
 const handleMessage = (client, data, ws) => {
-  if (unheard(data, ws)) {
-    // (a stranger's heartbeat is answered all the same: a page ends a line that does not answer,
-    // so the sign-in page connected again every 16 s. One who was somebody until now connects
-    // again, once, with the sign-in it may have got meanwhile.)
-    if (data.type === "presence" && !client.profile && !client.profileId) send(ws, JSON.stringify({ type: "presence_ok" }));
+  const why = unheard(data, ws);
+  if (why) {
+    // (the heartbeat of the sign-in page is answered all the same: a page ends a line that does not
+    // answer, so it connected again every 16 s. One that says it is somebody is not answered: it
+    // connects again until it is let in, with the sign-in another tab may have got meanwhile.)
+    if (data.type === "hello") client.claims = !!(data.profile || data.profileId);
+    else if (data.type === "presence" && (why === "owes" || !(client.claims || client.profile || client.profileId))) send(ws, JSON.stringify({ type: "presence_ok" }));
     return;
   }
   // Somebody is connected (media/untouched.js: "has this person been on

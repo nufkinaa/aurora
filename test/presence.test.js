@@ -137,10 +137,18 @@ test("at the door of a server that requires sign-in the line holds: the heartbea
   say(known, { type: "hello", profile: "Ann", hb: 60 });
   authmode.get = () => "closed";
   try {
-    say(stranger, { type: "hello", profile: "Ann", hb: 60, app: "web" });
+    say(stranger, { type: "hello", profile: null, profileId: null, hb: 60, app: "web" });
     say(stranger, { type: "presence", visible: false });
     assert.equal(answered(stranger), 1, "(else the page ends its socket after 15 s, and the next one, for as long as the sign-in screen is up)");
     assert.deepEqual([stranger.profile, stranger.hb, stranger.visible], [null, undefined, undefined]);
+    // a second tab of somebody who signed out and in again in the first: its line came back in
+    // between, as a stranger's. It is let go, and the next one is signed in
+    const tab = add();
+    tab.ws.authed = false;
+    say(tab, { type: "hello", profile: "Ann", profileId: "pa", hb: 60, app: "web" });
+    say(tab, { type: "presence", visible: true });
+    assert.equal(answered(tab), 0, "(answered, it stayed a stranger's until the page was loaded again: no downloads, no remote, no party)");
+    assert.equal(tab.profile, null);
     // the wall was closed under an open page: it comes back with the sign-in it has by now
     say(known, { type: "presence", visible: true });
     assert.equal(answered(known), 0);
