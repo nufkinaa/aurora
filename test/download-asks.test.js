@@ -94,6 +94,26 @@ test("another film of the same name is no film that is here: the Dune of 1984 co
   assert.ok(downloads.create(film(B, { title: "Dune", year: 1999, imdbId: "tt1160419" })).alreadyAvailable, "the id says it is the same, whatever the year");
 });
 
+test("a name with a sign no folder can carry: what comes in is still known as that film, or that show", async () => {
+  await reset();
+  const identity = S("media/identity");
+  const [A, B, C] = ["a", "b", "c"].map(HASH);
+  for (const h of [A, B, C]) engine.define(h);
+  const face = film(A, { title: "Face/Off", year: 1997, imdbId: "tt0119094" });
+  const { destPath } = await land(A, await ask(face));
+  assert.equal(path.basename(destPath), "FaceOff (1997).mkv");
+  const here = identity.findLibraryFor({ imdbId: "tt0119094", type: "movie", title: "Face/Off", year: 1997 });
+  assert.equal(here && here.id, scanner.idForPath(destPath), "its page offers to play it");
+  assert.equal((downloads.create({ ...face, infoHash: B }).alreadyAvailable || {}).id, here.id, "and it is not fetched a second time");
+  const nip = { title: "Nip/Tuck", imdbId: "tt0361217", year: 2003 };
+  const ep = await land(C, await ask(episode(C, nip)));
+  assert.equal((identity.findLibraryPlayable({ ...nip, type: "show", season: 1, episode: 2 }) || {}).id, scanner.idForPath(ep.destPath));
+  // …a film that is on the disk without its id being known
+  put(inLibrary("310 to Yuma (2007)", "310 to Yuma (2007).mkv"));
+  scanner.scan();
+  assert.ok(downloads.create(film(B, { title: "3:10 to Yuma", year: 2007 })).alreadyAvailable);
+});
+
 test("Try again does not say the year: the film still gets its own folder, not that of the other film of its name", async () => {
   await reset();
   put(inLibrary("Heat (1995)", "Heat (1995).mkv"));

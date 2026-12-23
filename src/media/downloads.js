@@ -628,7 +628,8 @@ const create = (fields) => {
     const id = imdbId && require("./identity").imdbIdFor(i);
     return id ? String(id).toLowerCase() === String(imdbId).toLowerCase() : !(i.year && Math.abs(i.year - parseInt(year, 10)) > 1);
   };
-  const libHit = scanner.allItems().find((i) => i.type === wanted && norm(i.title) === norm(title) && same(i));
+  const names = [norm(title), norm(safeName(title))]; // ("Face/Off" is "FaceOff" on the disk)
+  const libHit = scanner.allItems().find((i) => i.type === wanted && names.includes(norm(i.title)) && same(i));
   // For movies a library hit means "already have it"; for shows it doesn't mean this
   // specific episode exists, so episode downloads are still allowed. Not for a
   // replacement (that is FOR a title in the library), nor for `another` (a further
@@ -2786,6 +2787,8 @@ const finish = async (job, destPath) => {
   // everywhere instead of being re-guessed from a folder name. Only now, with the file
   // really in the library: a declined or canceled job must not seed it.
   imdb.remember(job.title, job.type, job.year, job.imdbId);
+  // (and under the folder's own spelling: "Face/Off" is "FaceOff" there)
+  imdb.remember(safeName(job.title), job.type, job.year, job.imdbId);
   // The film is there, with its length and its own tracks: it can be watched while its poster
   // and subtitles are still coming.
   await require("./metadata").probeAsync(destPath).catch(() => null);
