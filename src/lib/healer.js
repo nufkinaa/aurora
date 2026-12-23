@@ -127,6 +127,12 @@ const checkProcess = async () => {
   return { status, summary: bits.join(" · "), detail: notes.join("; ") || null };
 };
 
+// Which volume a folder is on. Its size does not say: two disks of one model have the same.
+const volumeOf = async (dir) => {
+  try { const o = require("./drives").onPath(dir); if (o && o.network) return o.drive.id; } catch {}
+  try { return `dev:${(await fs.promises.stat(dir)).dev}`; } catch { return dir; }
+};
+
 const checkDisk = async () => {
   const config = require("../config");
   const disk = require("./disk");
@@ -146,7 +152,7 @@ const checkDisk = async () => {
       if (kind !== "staging") { status = "fail"; lines.push(`${kind}: ${dir} is not reachable`); }
       continue;
     }
-    const key = `${sp.total}|${sp.free}`;
+    const key = await volumeOf(dir);
     if (seen.has(key)) continue; // same volume as one already listed
     seen.add(key);
     let tone = "";
@@ -155,12 +161,12 @@ const checkDisk = async () => {
     lines.push(`${kind}: ${fmtBytes(sp.free)} free of ${fmtBytes(sp.total)}${tone}`);
     // Where is it heading? One sample an hour per volume; after a few hours a disk that
     // is filling says when it will be full.
-    const trend = state.diskTrend.get(String(sp.total)) || [];
+    const trend = state.diskTrend.get(key) || [];
     const now = Date.now();
     if (!trend.length || now - trend[trend.length - 1].at >= 3600 * 1000) {
       trend.push({ at: now, free: sp.free });
       if (trend.length > 72) trend.shift();
-      state.diskTrend.set(String(sp.total), trend);
+      state.diskTrend.set(key, trend);
     }
     const eta = fullIn(trend, sp.free, now);
     if (eta != null && eta < DISK_FORECAST_MS) {

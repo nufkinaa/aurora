@@ -71,6 +71,31 @@ test("disk forecast: silent without history or when not filling, a time when it 
   assert.equal(h.fullIn([{ at: now - 5 * H, free: 60 }, { at: now, free: 50 }], 50, now), 25 * H);
 });
 
+// What the Disk check says of two library folders. `space` and `dev`: what the system answers for each.
+const diskSays = async (t, folders, { at = Date.now() } = {}) => {
+  const fs = require("fs");
+  const config = require("../src/config");
+  const disk = require("../src/lib/disk");
+  const was = { libraries: config.LIBRARIES, space: disk.space, stat: fs.promises.stat, now: Date.now };
+  config.LIBRARIES = { movies: [folders[0].dir], shows: folders.slice(1).map((f) => f.dir) };
+  disk.space = async (dir) => { const f = folders.find((x) => x.dir === dir); return f ? { free: f.free, total: f.total, freePct: (f.free / f.total) * 100 } : null; };
+  fs.promises.stat = async (p, ...rest) => { const f = folders.find((x) => x.dir === p); return f ? { dev: f.dev } : was.stat(p, ...rest); };
+  Date.now = () => at;
+  try { return await h.CHECKS.find((c) => c[0] === "disk")[3](); } finally { config.LIBRARIES = was.libraries; disk.space = was.space; fs.promises.stat = was.stat; Date.now = was.now; }
+};
+
+test("disk forecast: two disks of one model are two disks: the fuller one is not \"filling\"", async (t) => {
+  h.state.diskTrend.clear();
+  const TB = 1024 ** 4;
+  const folders = [{ dir: "D:/Movies", dev: 1, total: 4 * TB, free: 2 * TB }, { dir: "E:/Shows", dev: 2, total: 4 * TB, free: 0.3 * TB }];
+  const t0 = Date.now();
+  for (let hour = 0; hour <= 5; hour++) {
+    const r = await diskSays(t, folders, { at: t0 + hour * 3600 * 1000 });
+    assert.deepEqual([r.status, r.detail], ["ok", null], `after ${hour} hours in which nothing was written to either`);
+  }
+  h.state.diskTrend.clear();
+});
+
 test("a slow measurement that outlives its round is waited for, not begun again beside itself", async () => {
   let begun = 0;
   let finish;
