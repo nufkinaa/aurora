@@ -5,8 +5,8 @@
 //    page that is already here.
 //  • A section the rail's focus rests on has its first pictures decoded, what
 //    may have changed since read again, and then its page made (pageAhead.ts).
-//  • A card that holds focus for a moment gets its Detail data fetched, and its
-//    picture, so the page opens filled instead of assembling itself.
+//  • A card that holds focus for a moment gets its title's page read, with its
+//    picture, and then made (pageAhead.ts): OK finds it there, filled.
 //
 // Both wait for the remote to be at rest (settle.ts): a section's read starts
 // only when focus has stopped moving, and a card's only after focus has held
@@ -111,33 +111,40 @@ export const warmSections = () => {
   idleTimer = setTimeout(rested, 2500);
 };
 
-// A card held under focus for 450ms: fetch what its Detail page opens with.
-export const DWELL_MS = 450;
+// A card held under focus this long: what its title's page opens with is read.
+export const DWELL_MS = 300;
 let dwell: (() => void) | null = null;
 // Focus moved: the card it left is not warmed. (A card's own handler runs
 // after this — Focusable notes the move, then reports the focus — and asks
 // again for the card it landed on.)
+let onCard: HeroItem | null = null;
 onMove(() => {
-  if (dwell) {
-    dwell();
-    dwell = null;
-  }
+  dwell?.();
+  dwell = onCard = null;
 });
-export const warmItem = (item: HeroItem | null) => {
+/** `page` makes the title's page (openItem.ts pageOf), where a press on the card opens it. */
+export const warmItem = (item: HeroItem | null, page?: (item: HeroItem) => void) => {
   dwell?.();
   dwell = null;
+  onCard = item;
   if (!item) return;
   dwell = whenSettled(() => {
     dwell = null;
     // (its page opens with this picture and this name)
     artFirst([heroArt(item), logoArt(imdbOf(item))]);
     const kind = item.type === 'show' ? 'series' : 'movie';
-    if (item.imdbId) api.discoverMeta(kind, item.imdbId).catch(() => {});
+    const reads: Promise<unknown>[] = [];
+    if (item.imdbId) reads.push(api.discoverMeta(kind, item.imdbId));
     if (item.id && !String(item.id).startsWith('torrent|') && item.source !== 'stream') {
       // (a film to go on with starts right from its card)
       if (item.type === 'movie' && item.progress && profileId) warmStart(item.id, profileId, item.progress);
-      else api.item(item.showId && item.type !== 'show' ? item.showId : item.id, profileId || undefined).catch(() => {});
+      else reads.push(api.item(item.showId && item.type !== 'show' ? item.showId : item.id, profileId || undefined));
     }
+    const make = () => {
+      if (page && onCard === item) dwell = whenSettled(() => page(item), PAGE_DWELL_MS);
+    };
+    // (made of what was read: one that could not be is not made)
+    Promise.all(reads).then(make, () => {});
   }, DWELL_MS);
 };
 
@@ -146,7 +153,7 @@ export const stopPrefetch = () => {
   idleRest?.();
   dwell?.();
   section?.();
-  idleTimer = idleRest = dwell = section = resting = null;
+  idleTimer = idleRest = dwell = section = resting = onCard = null;
 };
 
 // A profile is left: nothing is warmed for it any more — and the next one

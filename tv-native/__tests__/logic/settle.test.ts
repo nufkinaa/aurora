@@ -141,10 +141,40 @@ describe('the Detail warm-up on a dwell', () => {
   test('focus leaves for something that is not a card (a hero button, the rail): the card it left is not read', () => {
     noteMove();
     warmItem(card(3));
-    jest.advanceTimersByTime(400);
+    jest.advanceTimersByTime(DWELL_MS - 50);
     noteMove(); // focus went somewhere that never calls warmItem
     jest.advanceTimersByTime(5000);
-    expect(meta).not.toHaveBeenCalled(); // (the old private timer fired at 450 regardless)
+    expect(meta).not.toHaveBeenCalled(); // (the old private timer fired regardless)
+  });
+
+  const read = async () => {
+    for (let i = 0; i < 10; i++) await Promise.resolve();
+  };
+  test('its page is made once both answers are in and focus still rests there', async () => {
+    const page = jest.fn();
+    noteMove();
+    warmItem(card(4), page);
+    jest.advanceTimersByTime(DWELL_MS);
+    expect(page).not.toHaveBeenCalled();
+    await read();
+    jest.advanceTimersByTime(1000);
+    expect(page.mock.calls).toEqual([[card(4)]]);
+  });
+
+  test('…and not when focus went on meanwhile, or the title could not be read', async () => {
+    const page = jest.fn();
+    noteMove();
+    warmItem(card(5), page);
+    jest.advanceTimersByTime(DWELL_MS);
+    noteMove();
+    await read();
+    jest.advanceTimersByTime(5000);
+    item.mockRejectedValue(new Error('gone'));
+    warmItem(card(6), page);
+    jest.advanceTimersByTime(DWELL_MS);
+    await read();
+    jest.advanceTimersByTime(5000);
+    expect(page).not.toHaveBeenCalled();
   });
 });
 

@@ -17,6 +17,7 @@
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {HeroItem, TorrentPlayItem} from './api';
 import {canNavigate} from './navLock';
+import {titleAhead, titleParams} from './pageAhead';
 // Type-only import: navigation.tsx imports the screens, the screens import this,
 // so a value import here would close a require cycle at runtime.
 import type {RootStackParamList} from './navigation';
@@ -29,6 +30,13 @@ type Nav<R extends keyof RootStackParamList> = NativeStackNavigationProp<
   R
 >;
 
+const isStream = (item: HeroItem) => typeof item.id === 'string' && item.id.startsWith('torrent|');
+const isEpisode = (item: HeroItem) => !item.type && !!item.showId && !!item.id;
+/** Makes the page a press on this card will open, if it opens one (prefetch.ts: once focus rests on it). */
+export const pageOf = (item: HeroItem) => {
+  if (!item.cta && !isStream(item) && !isEpisode(item)) titleAhead(item);
+};
+
 export const openItem = <R extends keyof RootStackParamList>(
   nav: Nav<R>,
   item: HeroItem,
@@ -36,7 +44,7 @@ export const openItem = <R extends keyof RootStackParamList>(
   if (!canNavigate(nav as never)) return;
 
   // 1. Resume a part-watched stream.
-  if (typeof item.id === 'string' && item.id.startsWith('torrent|')) {
+  if (isStream(item)) {
     // `torrent|<infoHash>|<fileIdx>` — the index is needed by the stream routes.
     const parts = item.id.split('|');
     const fileIdx = parseInt(parts[2], 10) || 0;
@@ -78,7 +86,7 @@ export const openItem = <R extends keyof RootStackParamList>(
   }
 
   // 2. An episode from Continue Watching.
-  if (!item.type && item.showId && item.id) {
+  if (isEpisode(item)) {
     nav.push('Player', {
       id: item.id,
       title:
@@ -93,5 +101,5 @@ export const openItem = <R extends keyof RootStackParamList>(
   }
 
   // 3 + 4. Everything else has a Detail page that knows stream from library.
-  nav.push('Detail', {item});
+  nav.push('Detail', titleParams(item));
 };

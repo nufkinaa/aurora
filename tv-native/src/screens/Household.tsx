@@ -21,6 +21,8 @@ import {useListFocus} from '../listFocus';
 import {canNavigate} from '../navLock';
 import {goSection} from '../navSection';
 import {RootStackParamList} from '../navigation';
+import {pageOf} from '../openItem';
+import {titleParams} from '../pageAhead';
 import {warmItem} from '../prefetch';
 import theme from '../theme';
 import {became, Told, TOLD_NOTHING, TOLD_WORDS, useHousehold} from '../useHousehold';
@@ -106,11 +108,11 @@ export default function Household({route, navigation}: NativeStackScreenProps<Ro
   const {nodeAt, at} = useListFocus(1, () => flat.current?.scrollToOffset({offset: 0, animated: false}));
   const claims = useListClaim('household', !!list?.length);
   const claimFirst = claims(0);
-  const open = useCallback((item: HeroItem) => canNavigate(navigation) && navigation.push('Detail', {item}), [navigation]);
+  const open = useCallback((item: HeroItem) => canNavigate(navigation) && navigation.push('Detail', titleParams(item)), [navigation]);
   const onFocus = useCallback(
     (item: HeroItem, index: number) => {
       at.current = index;
-      warmItem(item);
+      warmItem(item, pageOf);
     },
     [at],
   );

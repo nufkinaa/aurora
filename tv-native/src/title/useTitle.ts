@@ -44,8 +44,10 @@ export function useTitle(card: HeroItem, profileId: string, live: boolean, onEnd
   const [imdbId, setImdbId] = useState<string | null>(imdbOf(card) || (/^tt\d/.test(String(card.id)) ? card.id : null));
   const [gone, setGone] = useState<Gone | null>(null);
   const [cut, setCut] = useState(false);
-  const [state, setState] = useState<ProfileState | null>(null);
-  const [stateKnown, setStateKnown] = useState(false);
+  // (what was last read of them, until the server has said: `sure` is when it has)
+  const [state, setState] = useState<ProfileState | null>(() => api.stateKept(profileId));
+  const [stateKnown, setStateKnown] = useState(!!state);
+  const [sure, setSure] = useState(false);
   const [torrentsOff, setTorrentsOff] = useState<boolean | null>(null);
   const [tries, setTries] = useState(0);
   const kids = !!useMe(profileId)?.kids;
@@ -158,8 +160,11 @@ export function useTitle(card: HeroItem, profileId: string, live: boolean, onEnd
       ),
     [profileId],
   );
+  const none = !stateKnown;
   useEffect(() => {
-    if (live) readState();
+    if (live) readState().then(() => setSure(true));
+    else if (none) readState();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [live, readState, tries]);
 
   // ---- what is on its way --------------------------------------------------------------------------------------
@@ -260,7 +265,9 @@ export function useTitle(card: HeroItem, profileId: string, live: boolean, onEnd
     canGet: torrentsOff !== true && !!imdbId && !kids,
     /** The catalogue has said its half, or never will. */
     whole: asked,
-    /** Everything Play needs to mean the right thing. */
+    /** Where they are was asked since the page came on: a press on Play acts on it. */
+    sure,
+    /** Everything the page needs to say the right thing. */
     ready: known && stateKnown && torrentsOff !== null && (asked || (late && !!lib)),
     jobsKnown: jobsKnown || !imdbId,
     retry: useCallback(() => {

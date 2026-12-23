@@ -17,6 +17,7 @@ import {useApp} from '../AppContext';
 import {ADDED, genreOf, hereOnly, ORDERS, PLAIN, saysOf, View as BrowseView} from '../browse';
 import {afterFocusLeaves} from '../focus';
 import {canNavigate} from '../navLock';
+import {titleParams} from '../pageAhead';
 import {useMe} from '../navSection';
 import {RootStackParamList} from '../navigation';
 import theme from '../theme';
@@ -51,7 +52,7 @@ export default function Browse({route, navigation}: NativeStackScreenProps<RootS
 
   const grid = useRef<GridHandle>(null);
 
-  const openTitle = useCallback((item: HeroItem) => canNavigate(navigation) && navigation.push('Detail', {item}), [navigation]);
+  const openTitle = useCallback((item: HeroItem) => canNavigate(navigation) && navigation.push('Detail', titleParams(item)), [navigation]);
 
   // ---- the panel ----
   const [panel, setPanel] = useState(false);

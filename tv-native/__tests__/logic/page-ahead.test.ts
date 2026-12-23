@@ -1,11 +1,12 @@
-// A section's page made while the menu rests on its name (src/pageAhead.ts), against the navigator's own router.
+// A page made while focus rests on what opens it: a section's name in the menu, a title's card
+// (src/pageAhead.ts), against the navigator's own router.
 import {StackActions, StackRouter} from '@react-navigation/routers';
-import {browseId, dropPageAhead, pageAhead} from '../../src/pageAhead';
+import {browseId, dropPageAhead, pageAhead, titleAhead, titleId, titleParams} from '../../src/pageAhead';
 
-type Route = {key: string; name: string; params?: {kind?: string}};
+type Route = {key: string; name: string; params?: {kind?: string; ahead?: number; item?: {id: string}}};
 type State = {routes: Route[]; index: number; preloadedRoutes: Route[]};
 const routeNames = ['Home', 'Browse', 'MyList', 'Detail'];
-const options = {routeNames, routeParamList: {}, routeGetIdList: {Browse: browseId}} as never;
+const options = {routeNames, routeParamList: {}, routeGetIdList: {Browse: browseId, Detail: titleId}} as never;
 const router = StackRouter({});
 let mockState: State;
 const mockAct = (action: unknown) => {
@@ -58,4 +59,38 @@ test('nothing is made for the page one is on, for one that has no page to make, 
   dropPageAhead();
   expect(mockState.preloadedRoutes).toEqual([]);
   expect(names(mockState.routes)).toEqual(['Home', 'Browse/movie']);
+});
+
+const film = (id: string) => ({id, title: id, type: 'movie', source: 'downloaded'}) as never;
+test("a title's page made ahead is opened by the press on its card, and by no other", () => {
+  titleAhead(film('a'));
+  titleAhead(film('b'));
+  expect(mockState.preloadedRoutes.map(r => r.params?.item?.id)).toEqual(['b']);
+  const {key} = mockState.preloadedRoutes[0];
+  mockAct(StackActions.push('Detail', titleParams(film('a'))));
+  expect(mockState.routes[1].key).not.toBe(key);
+  mockAct(StackActions.push('Detail', titleParams(film('b'))));
+  expect(mockState.routes.map(r => r.params?.item?.id)).toEqual([undefined, 'a', 'b']);
+  expect(mockState.routes[2].key).toBe(key);
+  expect(mockState.preloadedRoutes).toEqual([]);
+});
+
+test('a title opened again further on is a page of its own: Back still goes through both', () => {
+  titleAhead(film('a'));
+  mockAct(StackActions.push('Detail', titleParams(film('a'))));
+  mockAct(StackActions.push('Detail', titleParams(film('b'))));
+  titleAhead(film('a'));
+  mockAct(StackActions.push('Detail', titleParams(film('a'))));
+  expect(mockState.routes.map(r => r.params?.item?.id)).toEqual([undefined, 'a', 'b', 'a']);
+  mockAct(StackActions.push('Detail', titleParams(film('b'))));
+  expect(mockState.routes).toHaveLength(5);
+});
+
+test('one nobody opens for minutes goes again', () => {
+  jest.useFakeTimers();
+  titleAhead(film('a'));
+  jest.advanceTimersByTime(4 * 60000);
+  expect(mockState.preloadedRoutes).toEqual([]);
+  expect(titleParams(film('a'))).toEqual({item: film('a')});
+  jest.useRealTimers();
 });

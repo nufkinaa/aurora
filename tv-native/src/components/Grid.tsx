@@ -14,6 +14,7 @@ import {GAP, GridGroup, gridOf, GridRow, TITLE_H} from '../gridRows';
 import {cardFocused} from '../holdHint';
 import {useListFocus} from '../listFocus';
 import {isLowRam} from '../perfTier';
+import {pageOf} from '../openItem';
 import {warmItem} from '../prefetch';
 import theme, {useTvMetrics} from '../theme';
 import {useArrived} from '../useArrived';
@@ -140,7 +141,7 @@ export default function Grid({
     (item: HeroItem, index: number) => {
       at.current = index;
       cardFocused();
-      warmItem(item);
+      warmItem(item, pageOf);
       if (headToo && index < cols) list.current?.scrollToOffset({offset: 0, animated: true});
       // the pictures below what is mounted, once the remote rests
       artIdle('grid', () => {

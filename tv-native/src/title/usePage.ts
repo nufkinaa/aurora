@@ -21,6 +21,7 @@ import {titleShown} from '../telemetry';
 import {showToast} from '../toast';
 import {prepareTrailer} from '../trailers';
 import {track} from '../usage';
+import {useSeen} from '../useSeen';
 import {airedOf, asCard, At, copiesOf, Ep, epCode, episodesOf, fileOf, findEp, firstWord, isWatched, likedOf, Place, placeIn, playWord, progressOf, SeasonOf} from './data';
 import {jobOf, waited, wishOf} from './get';
 import {FAILED, look, useTitle} from './useTitle';
@@ -93,6 +94,7 @@ export function usePage(
   };
   const know = useTitle(card, profileId, live, onEnded);
   const {t, state, jobs, ready, canGet} = know;
+  const seen = useSeen(live);
 
   // ---- where this person is ----------------------------------------------------------------------------------
   // (the episode its card named, until it has been seen)
@@ -103,7 +105,7 @@ export function usePage(
   const [picked, setPicked] = useState<number | null>(null);
   const season = t.seasons.find(s => s.number === (picked ?? place.ep?.season)) || t.seasons[0] || null;
   const file = fileOf(t, place.ep);
-  const sure = ready && (!!file || know.jobsKnown); // what Play means is settled, and whether one is on its way
+  const sure = ready && know.sure && (!!file || know.jobsKnown); // what Play means is settled, and whether one is on its way
 
   // ---- playing, or getting it first ----------------------------------------------------------------------------
   const [asking, setAsking] = useState(false);
@@ -198,7 +200,7 @@ export function usePage(
   const [from, setFrom] = useState<{name: string; note?: string | null}[]>([]);
   const hhKey = titleKey(card, t.imdbId);
   useEffect(() => {
-    if (!hhKey || !profileId) return;
+    if (!seen || !hhKey || !profileId) return;
     let on = true;
     api.householdFor(profileId, hhKey).then(
       r => {
@@ -211,7 +213,7 @@ export function usePage(
     return () => {
       on = false;
     };
-  }, [profileId, hhKey]);
+  }, [seen, profileId, hhKey]);
   const notForMe = () =>
     api.householdDismiss(profileId, hhKey!).then(
       () => {
@@ -234,7 +236,7 @@ export function usePage(
   // ---- my list -----------------------------------------------------------------------------------------------------
   const [listed, setListed] = useState(false);
   useEffect(() => {
-    if (!live || !profileId) return;
+    if (!profileId) return;
     let on = true;
     onMyList(profileId, asCard(now.current.t)).then(v => on && setListed(v), () => {});
     return () => {
@@ -279,7 +281,7 @@ export function usePage(
   const waiting = !!job || !!wait?.landed;
   // What was pressed: on a list, the episode it named (and never another in its place).
   const aim = save && at ? named : place.ep;
-  const can = ready && (!!fileOf(t, aim) || know.jobsKnown) && (!save || !at || !!named || know.whole);
+  const can = ready && know.sure && (!!fileOf(t, aim) || know.jobsKnown) && (!save || !at || !!named || know.whole);
   useEffect(() => {
     if (!eager || !can) return;
     const soon = setTimeout(() => {
@@ -343,7 +345,7 @@ export function usePage(
 
   // ---- what is asked for once the page is there ---------------------------------------------------------------------
   const [line, setLine] = useState<string | null>(null); // when it comes out, for a film that is not here
-  const missing = ready && !t.isShow && !t.lib && canGet;
+  const missing = seen && ready && !t.isShow && !t.lib && canGet;
   useEffect(() => {
     if (!missing) return;
     let on = true;
@@ -374,16 +376,16 @@ export function usePage(
     [],
   );
   useEffect(() => {
-    if (!t.imdbId || !t.trailers.length) return;
+    if (!seen || !t.imdbId || !t.trailers.length) return;
     return whenSettled(() => {
       prepareTrailer({imdbId: t.imdbId, type: t.isShow ? 'show' : 'movie', title: t.name, year: t.year, youtubeIds: t.trailers, maxYoutube: 2}).catch(() => {});
     }, 900);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [t.imdbId, t.trailers]);
+  }, [seen, t.imdbId, t.trailers]);
   const here = !!t.lib;
   useEffect(() => {
-    if (ready) titleShown(!here);
-  }, [ready, here]);
+    if (seen && ready) titleShown(!here);
+  }, [seen, ready, here]);
 
   const nothing = ready && (t.isShow && !episodesOf(t).length ? 'No episodes yet' : !file && !canGet ? 'Not on this server' : null);
   return {
