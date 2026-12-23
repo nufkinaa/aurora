@@ -8,7 +8,7 @@ import {MyDownload} from './api';
 import {api, getBaseUrl} from './api';
 import {reportCaps} from './av'; // what this box can play (TV round 2026-10-19)
 import {onDownloadLanded, setDownloadNotices, setPersonReadyNotice} from './homeScreen';
-import {patchMe, useMe} from './navSection';
+import {JUST_READ_MS, loadMe, patchMe, useMe} from './navSection';
 import {enterPerson, leavePerson, onPersonPrefs, personNow, refreshPerson, setProfileReadSink} from './personSync';
 import {readyText} from './readyNotice';
 import {setPrefetchProfile, stopPrefetch} from './prefetch';
@@ -41,7 +41,7 @@ export default function SessionWiring() {
     // held, not sent — a person who said no is never reported for the first
     // seconds of a session, and one who said yes loses nothing of them.
     setProfileReadSink((id, prefs) => patchMe(id, {prefs: prefs as never}));
-    enterPerson(profileId);
+    enterPerson(profileId, id => loadMe(id, JUST_READ_MS));
     const offPerson = onPersonPrefs(p => {
       setUsageEnabled(p.usageStats !== false);
       // "Tell me when it's ready" (the person's): the toast below and this

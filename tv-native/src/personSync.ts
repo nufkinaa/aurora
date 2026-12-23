@@ -17,7 +17,7 @@
 //
 // Offline, or against a server too old to store a key, the remembered value
 // keeps applying: nothing here can make a setting stop working.
-import {api} from './api';
+import {api, Profile} from './api';
 import {
   afterPush,
   changePerson,
@@ -81,16 +81,17 @@ const push = async (id: string, values: Partial<PersonPrefs>) => {
   }
 };
 
+type ReadProfile = (id: string) => Promise<Profile | null | undefined>;
+const askProfile: ReadProfile = async id => (await api.profiles()).find(p => p.id === id);
 let asking: Promise<void> | null = null;
-export const refreshPerson = (): Promise<void> => {
+export const refreshPerson = (read = askProfile): Promise<void> => {
   if (!active) return Promise.resolve();
   if (asking) return asking;
   const id = active.id;
   const mine = (asking = (async () => {
     let server: Partial<PersonPrefs> | null = null;
     try {
-      const list = await api.profiles();
-      const me = list.find(p => p.id === id);
+      const me = await read(id);
       if (me) {
         const said = (me.prefs as Record<string, unknown>) || {};
         server = readPerson(said);
@@ -117,7 +118,8 @@ export const refreshPerson = (): Promise<void> => {
   return mine;
 };
 
-export const enterPerson = (id: string) => {
+/** `read`: where the profile's record is had from at the start (the rail reads the same one then). */
+export const enterPerson = (id: string, read?: ReadProfile) => {
   if (active && active.id === id) return;
   active = null;
   asking = null;
@@ -144,7 +146,7 @@ export const enterPerson = (id: string) => {
   setPersonOverlay(null, ready);
   ready
     .then(() => {
-      if (!stale) refreshPerson();
+      if (!stale) refreshPerson(read);
     })
     .catch(() => {});
 };

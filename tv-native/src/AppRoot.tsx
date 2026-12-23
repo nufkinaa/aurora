@@ -70,6 +70,7 @@ import {
 } from './api';
 import {noAnswer} from './authFlow';
 import {isPhone} from './formFactor';
+import {JUST_READ_MS, loadMe} from './navSection';
 import {
   loadSaid,
   loadSession,
@@ -434,22 +435,6 @@ export default function AppRoot({ui}: {ui: RootUi}) {
       // server filtering.
       setActiveProfile(s.profileId);
       if (s.profileId) console.log('[kids] boot: back in profile', s.profileId, '(X-Profile set)');
-      // A TV that was already inside a kids profile when this build arrived
-      // (or when the admin switched kids mode on) has no lock written yet:
-      // write it now, so "Switch profile" asks for the PIN. Never awaited.
-      if (s.profileId) {
-        const pid = s.profileId;
-        api
-          .profiles()
-          .then(list => {
-            const me = list.find(p => p.id === pid);
-            if (me && me.kids) {
-              console.log('[kids] boot: profile', pid, 'is a kids profile - TV locked to it');
-              saveKidsLock({id: pid, maxAge: me.kids.maxAge});
-            }
-          })
-          .catch(() => {});
-      }
       // A HOUSE WITH ONE PROFILE AND NO PASSWORD ON IT has nothing to choose:
       // straight in, as the website does at start (public/js/main.js — a lone
       // profile, not admin-locked, no password). Only here, at start: after
@@ -690,20 +675,17 @@ export default function AppRoot({ui}: {ui: RootUi}) {
     }
     const pid = session.profileId;
     let live = true;
-    // what the account is now, without moving anything (entering it took care of the rest)
-    api
-      .profiles()
-      .then(list => {
-        if (live && profileRef.current === pid && kidsRef.current === undefined) {
-          const me = list.find(p => p.id === pid);
-          const k = limitOf(me);
-          kidsRef.current = k ? k.maxAge : null;
-          // (it was switched on or off elsewhere while this app was closed: the lock kept here follows)
-          if (k) saveKidsLock({id: pid, maxAge: k.maxAge});
-          else if (me) loadKidsLock().then(lock => (lock?.id === pid ? clearKidsLock() : undefined));
-        }
-      })
-      .catch(() => {});
+    // what the account is now, without moving anything (entering it took care of the rest). The record the
+    // rail and the settings are reading in this same moment: everybody's profiles are asked for once.
+    loadMe(pid, JUST_READ_MS).then(me => {
+      if (me && live && profileRef.current === pid && kidsRef.current === undefined) {
+        const k = limitOf(me);
+        kidsRef.current = k ? k.maxAge : null;
+        // (it was switched on or off elsewhere while this app was closed: the lock kept here follows)
+        if (k) saveKidsLock({id: pid, maxAge: k.maxAge});
+        else loadKidsLock().then(lock => (lock?.id === pid ? clearKidsLock() : undefined));
+      }
+    });
     const recheck = () =>
       api
         .profiles()

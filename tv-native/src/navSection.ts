@@ -164,6 +164,8 @@ registerProfileCache('navSection', () => {
 // than `maxAgeMs`, else asks the server (one request however many callers),
 // and falls back to the stale copy when the server does not answer: something
 // the site changed an hour ago is worth a request, but never a failure.
+/** A record this young is the one a session that begins now wants too. */
+export const JUST_READ_MS = 5000;
 export const loadMe = (profileId: string, maxAgeMs = Infinity): Promise<Profile | null> => {
   const at = cacheAt.get(profileId) || 0;
   if (cache.has(profileId) && Date.now() - at < maxAgeMs) return Promise.resolve(cache.get(profileId) ?? null);

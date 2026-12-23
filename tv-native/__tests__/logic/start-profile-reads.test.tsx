@@ -1,0 +1,91 @@
+// A start asks for the profiles once. Four parts of the app want the same record at that moment (the rail and
+// the page's own name, the settings that follow the person, the children's lock), and each used to ask: the
+// answer holds everybody in the house, and the line to the server is what the first pictures wait for.
+import React from 'react';
+import TestRenderer, {act} from 'react-test-renderer';
+
+let mockReads = 0;
+let mockKids: {maxAge: number} | null = null;
+const mockHellos: unknown[] = [];
+jest.mock('../../src/api', () => {
+  const real = jest.requireActual('../../src/api');
+  return {
+    ...real,
+    resolveServer: async () => 'https://here',
+    getAuthMode: () => 'open',
+    saidBy: () => null,
+    api: {
+      ...real.api,
+      state: async () => ({}),
+      profiles: async () => (mockReads++, [{id: 'p1', name: 'A', prefs: {usageStats: false}, kids: mockKids}, {id: 'p2', name: 'B'}]),
+      updateProfile: async (_: string, b: {prefs: object}) => ({id: 'p1', name: 'A', prefs: b.prefs}),
+    },
+  };
+});
+jest.mock('../../src/realtime', () => ({connect: () => {}, disconnect: () => {}, onMessage: () => () => {}, setIdentity: (who: unknown) => void mockHellos.push(who)}));
+jest.mock('../../src/usage', () => ({setUsageEnabled: () => {}, setUsageProfile: () => {}, track: () => {}}));
+jest.mock('../../src/prefetch', () => ({setPrefetchProfile: () => {}, stopPrefetch: () => {}}));
+jest.mock('../../src/remote/target', () => ({startTarget: () => {}, stopTarget: () => {}}));
+jest.mock('../../src/householdLive', () => ({startHouseholdLive: () => () => {}}));
+jest.mock('../../src/partyInvite', () => ({startPartyInvites: () => () => {}}));
+jest.mock('../../src/av', () => ({reportCaps: () => {}}));
+jest.mock('../../src/rootNav', () => ({setRootIdentity: () => {}}));
+jest.mock('../../src/title/get', () => ({waited: {id: null}}));
+
+import AppRoot, {RootUi} from '../../src/AppRoot';
+import SessionWiring from '../../src/SessionWiring';
+import {useApp} from '../../src/AppContext';
+import {useMe} from '../../src/navSection';
+import {personNow} from '../../src/personSync';
+import {clearProfileCaches} from '../../src/profileScope';
+
+const store: Map<string, string> = jest.requireMock('@react-native-async-storage/async-storage').__store;
+const names: (string | undefined)[] = [];
+const Rail = () => {
+  const me = useMe(useApp().profileId);
+  names.push(me?.name);
+  return null;
+};
+const none = () => null;
+const ui = {
+  Frame: ({children}: {children?: React.ReactNode}) => <>{children}</>,
+  Loading: none, Offline: none, Banned: none, Gate: none, SignIn: none, NewPassword: none,
+  Main: () => (
+    <>
+      <SessionWiring />
+      <Rail />
+    </>
+  ),
+} as unknown as RootUi;
+let tree: TestRenderer.ReactTestRenderer;
+const start = () =>
+  act(async () => {
+    tree = TestRenderer.create(<AppRoot ui={ui} />);
+    await new Promise<void>(r => setTimeout(() => r(), 60));
+  });
+
+beforeEach(() => {
+  clearProfileCaches();
+  store.clear();
+  store.set('aurora.profileId', 'p1');
+  store.set('aurora.token', 't');
+  mockReads = names.length = mockHellos.length = 0;
+  mockKids = null;
+});
+afterEach(() => act(async () => tree.unmount()));
+
+test('one read serves the rail, the settings of the person and the children\'s lock', async () => {
+  store.set('aurora.kidsLock', JSON.stringify({id: 'p1', maxAge: 7})); // (switched off elsewhere since)
+  await start();
+  expect(names[names.length - 1]).toBe('A');
+  expect(personNow()?.usageStats).toBe(false); // (the profile's word, not the box's)
+  expect(store.has('aurora.kidsLock')).toBe(false);
+  expect(mockReads).toBe(1);
+});
+
+test('a children\'s profile is locked to this TV by the same read', async () => {
+  mockKids = {maxAge: 7};
+  await start();
+  expect(JSON.parse(store.get('aurora.kidsLock')!)).toEqual({id: 'p1', maxAge: 7});
+  expect(mockReads).toBe(1);
+});
