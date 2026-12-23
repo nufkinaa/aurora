@@ -1,0 +1,65 @@
+// What is held, shared or replaced from a title (src/components/TitleMenu.tsx, src/title/share.ts and
+// wrong.ts), as somebody who is quicker than the server meets it.
+import React from 'react';
+import TestRenderer, {act} from 'react-test-renderer';
+
+jest.mock('react-native', () => ({...jest.requireActual('./rn-stub.js'), ScrollView: 'ScrollView', BackHandler: {addEventListener: () => ({remove: () => {}})}}));
+jest.mock('../../src/components/Focusable', () => {
+  const R = jest.requireActual('react');
+  return {__esModule: true, default: ({invert, ...p}: Record<string, unknown>) => R.createElement('Focusable', p, typeof invert === 'function' ? invert('#fff') : null)};
+});
+jest.mock('../../src/components/Icon', () => ({__esModule: true, default: () => null}));
+const mockPush = jest.fn();
+jest.mock('../../src/rootNav', () => ({
+  navRef: {isReady: () => false},
+  rootNav: () => ({profileId: 'p1', profileName: 'Dana', nav: {}}),
+  pushScreen: (...a: unknown[]) => mockPush(...a),
+  currentRouteName: () => 'Home',
+}));
+jest.mock('../../src/pageAhead', () => ({titleAhead: () => {}, titleParams: (item: {id: string}) => (item.id === 'f1' ? {item, ahead: 3} : {item})}));
+jest.mock('../../src/navSection', () => ({useMe: () => ({id: 'p1'})}));
+jest.mock('../../src/usage', () => ({track: () => {}, trackError: () => {}}));
+jest.mock('../../src/focus', () => ({useKeyTrap: () => {}, afterFocusLeaves: (fn: () => void) => fn()}));
+const mockToast = jest.fn();
+jest.mock('../../src/toast', () => ({showToast: (...a: unknown[]) => mockToast(...a)}));
+
+import {api, HeroItem} from '../../src/api';
+import TitleMenu from '../../src/components/TitleMenu';
+import {setMyList} from '../../src/myList';
+
+type Any = Record<string, unknown>;
+const never = () => new Promise<never>(() => {});
+let tree: TestRenderer.ReactTestRenderer;
+const show = (el: React.ReactElement) => act(async () => void (tree = TestRenderer.create(el)));
+const lines = () => tree.root.findAll(n => (n.type as unknown) === 'Focusable');
+const labels = () => lines().map(n => n.props.accessibilityLabel);
+const press = (label: string) => act(async () => lines().find(n => n.props.accessibilityLabel === label)!.props.onPress());
+/** What the server answers when the test says so. */
+const later = <T,>(value: T) => {
+  let say = () => {};
+  const answer = new Promise<T>(r => (say = () => r(value)));
+  return {ask: () => answer, say: () => act(async () => say())};
+};
+
+beforeEach(() => {
+  mockPush.mockClear();
+  mockToast.mockClear();
+});
+afterEach(() => act(async () => tree.unmount()));
+
+describe('the menu of a card', () => {
+  const film = {id: 'f1', type: 'movie', title: 'The Film', imdbId: 'tt1'} as HeroItem;
+  const menu = [['Play', 'Details', 'Remove from My List', 'Mark as not watched', 'Share'], ['Play', 'Details', 'Add to My List', 'Mark as not watched', 'Share']];
+  test('all its lines are there in the first frame, once the list has been read on this TV', async () => {
+    Object.assign(api, {watchlist: async () => ({items: [film]}), state: async () => ({progress: {}}), stateKept: () => ({progress: {f1: {finished: true}}}), toggleWatchlist: async () => ({watchlist: {}})});
+    await show(<TitleMenu item={{...film, id: 'f2', imdbId: 'tt2'}} />);
+    await act(async () => tree.unmount());
+    Object.assign(api, {watchlist: never, state: never});
+    await show(<TitleMenu item={film} />);
+    expect(labels()).toEqual(menu[0]);
+    await act(async () => tree.unmount());
+    await setMyList('p1', film, false);
+    await show(<TitleMenu item={film} />);
+    expect(labels()).toEqual(menu[1]);
+  });
+});

@@ -8,12 +8,19 @@ const here = (i: Listed) => !!i.id && i.source !== 'stream' && !/^(torrent\||tt\
 /** Something My List can hold. */
 export const listable = (i: Listed) => !i.cta && (here(i) || /^tt\d/.test(String(i.imdbId || i.id || '')));
 
-export const onMyList = async (profileId: string, i: Listed): Promise<boolean> => {
-  const w = await api.watchlist(profileId);
+const holds = (items: Listed[], i: Listed) => {
   const id = isEpisode(i) ? i.showId : i.id;
   const imdb = i.imdbId || (/^tt\d/.test(String(i.id)) ? i.id : null);
-  return (w.items || []).some(x => (!!x.id && x.id === id) || (!!imdb && x.imdbId === imdb));
+  return items.some(x => (!!x.id && x.id === id) || (!!imdb && x.imdbId === imdb));
 };
+let kept: {who: string; items: Listed[]} | null = null;
+export const onMyList = async (profileId: string, i: Listed): Promise<boolean> => {
+  const items = (await api.watchlist(profileId)).items || [];
+  kept = {who: profileId, items};
+  return holds(items, i);
+};
+/** The same by what was read last, without asking (null: not read yet). */
+export const onMyListKept = (profileId: string, i: Listed): boolean | null => (kept?.who === profileId ? holds(kept.items, i) : null);
 
 // Who shows the list hears of a change made anywhere (the hold menu over it).
 type Changed = (i: Listed, on: boolean) => void;
@@ -28,6 +35,7 @@ export const sameTitle = (a: Listed, b: Listed) => (!!a.id && a.id === b.id) || 
 
 export const setMyList = async (profileId: string, i: Listed, on: boolean) => {
   const r = await send(profileId, i, on);
+  if (kept?.who === profileId) kept.items = [...kept.items.filter(x => !holds([x], i)), ...(on ? [isEpisode(i) ? {...i, id: i.showId!, type: 'show' as const} : i] : [])];
   for (const fn of [...changedFns]) fn(i, on);
   return r;
 };

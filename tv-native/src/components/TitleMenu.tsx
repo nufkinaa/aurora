@@ -11,7 +11,7 @@ import {holdKnown} from '../holdHint';
 import {hear, householdChanged} from '../householdLive';
 import {fromLine, ltr, noteLineShown, titleKey} from '../householdRecs';
 import {leadWords} from '../leadWords';
-import {listable, onMyList, setMyList} from '../myList';
+import {listable, onMyList, onMyListKept, setMyList} from '../myList';
 import {useMe} from '../navSection';
 import {openItem} from '../openItem';
 import {closeOverlay, openRecommend} from '../overlay';
@@ -32,8 +32,12 @@ export default function TitleMenu({item, onRemove}: {item: HeroItem; onRemove?: 
   const here = item.source !== 'stream' && !!item.id && !/^(torrent\||tt\d)/.test(String(item.id));
   const plays = episode ? here : here && item.type === 'movie';
   const inList = currentRouteName() === 'MyList';
-  const [listed, setListed] = useState<boolean | null>(inList || null);
-  const [seen, setSeen] = useState<boolean | null>(item.progress ? !!item.progress.finished : null);
+  // (what was last read of both, until the server has said: every line is there in the first frame)
+  const [listed, setListed] = useState(() => inList || (listable(item) ? onMyListKept(profileId!, item) : null));
+  const [seen, setSeen] = useState(() => {
+    const known = item.progress ? {[item.id]: item.progress} : plays && api.stateKept(profileId!)?.progress;
+    return known ? !!known[item.id]?.finished : null;
+  });
   useEffect(() => {
     holdKnown();
     track('feat', {f: 'peek'});
@@ -85,6 +89,7 @@ export default function TitleMenu({item, onRemove}: {item: HeroItem; onRemove?: 
     closeOverlay();
     try {
       await api.markWatched(profileId!, [{itemId: item.id, watched: on, duration: item.duration || p?.duration || 1}]);
+      api.forgetState();
       showToast(on ? 'Marked as watched' : 'Marked as not watched');
       householdChanged(); // (Home reads its rows again)
     } catch {
