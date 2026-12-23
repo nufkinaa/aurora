@@ -4,7 +4,7 @@ import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 import type {HeroItem} from '../../src/api';
 
-const mockSaw = {list: 0, cards: [] as string[], scrolls: [] as number[], focus: [] as (() => void)[]};
+const mockSaw = {list: 0, cards: [] as string[], scrolls: [] as number[], rail: false, focus: [] as (() => void)[]};
 type MockList = {data: {key: string}[]; renderItem: (x: {item: unknown}) => unknown; ListHeaderComponent: unknown; ListFooterComponent: unknown; ListEmptyComponent: unknown};
 jest.mock('react-native', () => {
   const R = require('react');
@@ -25,14 +25,14 @@ jest.mock('react-native', () => {
 });
 jest.mock('../../src/components/Card', () => {
   const R = require('react');
-  const Card = R.memo(({item, index, onFocus}: {item: HeroItem; index: number; onFocus: (i: HeroItem, n: number) => void}) => {
+  const Card = R.memo(({item, index, onFocus, hasTVPreferredFocus}: {item: HeroItem; index: number; onFocus: (i: HeroItem, n: number) => void; hasTVPreferredFocus?: boolean}) => {
     mockSaw.cards.push(item.id!);
     mockSaw.focus[index] = () => onFocus(item, index);
-    return R.createElement('Card', {name: item.id});
+    return R.createElement('Card', {name: item.id, takes: hasTVPreferredFocus});
   });
   return {__esModule: true, default: Card, CARD_W: 124, CARD_H: 186};
 });
-jest.mock('../../src/focus', () => ({atRightEdge: () => false, focusJustMoved: () => false, pressMovedFocus: () => false, railOpen: () => false, useListClaim: () => () => false, useTVKeys: () => true, useIsLive: () => true, useFocusFallback: () => {}, noteOwnFocusMove: () => {}}));
+jest.mock('../../src/focus', () => ({atRightEdge: () => false, focusJustMoved: () => false, pressMovedFocus: () => false, railOpen: () => mockSaw.rail, useListClaim: (_: string, ready: boolean) => (i: number) => ready && i === 0, useTVKeys: () => true, useIsLive: () => true, useFocusFallback: () => {}, noteOwnFocusMove: () => {}}));
 jest.mock('../../src/useArrived', () => ({useArrived: () => true}));
 jest.mock('../../src/prefetch', () => ({warmItem: () => {}}));
 jest.mock('../../src/openItem', () => ({pageOf: () => {}}));
@@ -53,7 +53,9 @@ const show = (p: Props) => {
   mockSaw.scrolls = [];
   return r;
 };
-const onScreen = (r: TestRenderer.ReactTestRenderer) => r.root.findAll(n => (n.type as unknown) === 'Card').map(n => n.props.name as string);
+const cards = (r: TestRenderer.ReactTestRenderer) => r.root.findAll(n => (n.type as unknown) === 'Card');
+const onScreen = (r: TestRenderer.ReactTestRenderer) => cards(r).map(n => n.props.name as string);
+const taking = (r: TestRenderer.ReactTestRenderer) => cards(r).filter(n => n.props.takes).map(n => n.props.name as string);
 
 test('the head or the foot changes: no poster and no row is looked at', () => {
   const groups = [{items: many(60, 'a')}];
@@ -94,4 +96,18 @@ test('the next page is asked for before a held key is at the end', () => {
   expect(onEnd).not.toHaveBeenCalled();
   act(() => mockSaw.focus[18]());
   expect(onEnd).toHaveBeenCalled();
+});
+
+test('the first poster takes the focus, but not out of the rail that was opened while the posters were awaited', () => {
+  const groups = [{items: many(12, 'a')}];
+  mockSaw.rail = true; // (the last page's: it closes as this one comes on)
+  expect(taking(show({groups}))).toEqual(['a0']);
+  mockSaw.rail = false;
+  const r = show({});
+  mockSaw.rail = true;
+  act(() => r.update(wall({groups})));
+  expect(taking(r)).toEqual([]);
+  mockSaw.rail = false;
+  act(() => r.update(wall({groups, dim: true})));
+  expect(taking(r)).toEqual([]);
 });
