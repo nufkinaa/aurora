@@ -226,33 +226,30 @@ router.delete("/api/admin/library/file/:id", async (req, res) => {
   res.status(r.status).json(r.body);
 });
 
-// Delete a movie's folder or a whole show's folder from disk, then rescan.
+// Delete a movie's folder or all of a show's folders (one per disk it lives on, or one
+// with and one without the year) from disk, then rescan.
 const deleteLibraryTitle = async (type, id, { rescan = true } = {}) => {
   const R = (status, body) => ({ status, body });
-  let folder = null;
+  let folders = [];
 
   if (type === "movie") {
     const movie = scanner.index.movies.find((m) => m.id === id);
     const entry = movie && scanner.resolve(id);
     if (!entry || entry.kind !== "video") return R(404, { error: "Movie not found" });
-    folder = path.dirname(entry.path); // one folder per movie, under the root
-    if (!insideARoot(folder, config.LIBRARIES.movies)) {
+    folders = [path.dirname(entry.path)]; // one folder per movie, under the root
+    if (!insideARoot(folders[0], config.LIBRARIES.movies)) {
       return R(400, { error: "Refusing to delete outside the movies library" });
     }
   } else if (type === "show") {
     const show = scanner.index.shows.find((s) => s.id === id);
-    const firstEp = show && show.seasons[0] && show.seasons[0].episodes[0];
-    const entry = firstEp && scanner.resolve(firstEp.id);
-    if (!entry) return R(404, { error: "Show not found" });
-    // The show folder is the first path segment under whichever root holds it.
-    for (const root of config.LIBRARIES.shows) {
-      const rel = path.relative(path.resolve(root), path.resolve(entry.path));
-      if (rel && !rel.startsWith("..") && !path.isAbsolute(rel)) {
-        folder = path.join(root, rel.split(path.sep)[0]);
-        break;
-      }
-    }
-    if (!folder || !insideARoot(folder, config.LIBRARIES.shows)) {
+    const files = show ? show.seasons.flatMap((s) => s.episodes).map((e) => scanner.resolve(e.id)).filter(Boolean) : [];
+    if (!files.length) return R(404, { error: "Show not found" });
+    // A show folder is the first path segment under whichever root holds it.
+    folders = [...new Set(files.map((f) => {
+      const root = config.LIBRARIES.shows.find((r) => insideARoot(f.path, [r]));
+      return root ? path.join(root, path.relative(root, f.path).split(path.sep)[0]) : null;
+    }))];
+    if (!folders.every((f) => f && insideARoot(f, config.LIBRARIES.shows))) {
       return R(400, { error: "Refusing to delete outside the shows library" });
     }
   } else {
@@ -260,27 +257,29 @@ const deleteLibraryTitle = async (type, id, { rescan = true } = {}) => {
   }
   // Not while anybody is playing a file in it (lib/fileinuse.js).
   const inUse = require("../lib/fileinuse");
-  if (inUse.folderInUse(folder)) {
-    console.warn(`[admin] ${type} delete refused (someone is playing a file in it): ${folder}`);
+  const played = folders.find((f) => inUse.folderInUse(f));
+  if (played) {
+    console.warn(`[admin] ${type} delete refused (someone is playing a file in it): ${played}`);
     return R(409, { error: inUse.FOLDER_MESSAGE, code: "streaming" });
   }
-  const busyWhy = require("../lib/busyfiles").busyWhy(folder);
+  const busyWhy = folders.map((f) => require("../lib/busyfiles").busyWhy(f)).find(Boolean);
   if (busyWhy) {
-    console.warn(`[admin] ${type} delete refused (${busyWhy}): ${folder}`);
+    console.warn(`[admin] ${type} delete refused (${busyWhy}): ${folders.join(", ")}`);
     return R(503, { error: `This title is ${busyWhy} — try again when that is done.`, code: "busy" });
   }
 
-  try {
-    fs.rmSync(folder, { recursive: true, force: true });
-  } catch (err) {
-    // A file can be locked mid-stream on Windows: say so instead of half-deleting silently.
-    return R(500, { error: `Delete failed: ${err.message}` });
+  let failed = null;
+  for (const folder of folders) {
+    // (Windows: a file the server's own background readers have open is free within seconds)
+    try { await fs.promises.rm(folder, { recursive: true, force: true, maxRetries: 8, retryDelay: 250 }); } catch (err) { failed = failed || err; }
+    try { require("../lib/drives").recountSoon(folder); } catch {} // Aurora's share of that drive, counted again shortly
   }
-  if (rescan) {
-    await lookAgain(folder);
+  // (also after a failure: some of its files may be gone)
+  if (rescan || failed) {
+    await lookAgain(folders);
   }
-  console.log(`[admin] deleted ${type} "${id}" → ${folder}`);
-  try { require("../lib/drives").recountSoon(folder); } catch {} // Aurora's share of that drive, counted again shortly
+  if (failed) return R(500, { error: `Delete failed: ${failed.message}` });
+  console.log(`[admin] deleted ${type} "${id}" → ${folders.join(", ")}`);
   return R(200, { ok: true });
 };
 router.delete("/api/admin/library/:type/:id", async (req, res) => {

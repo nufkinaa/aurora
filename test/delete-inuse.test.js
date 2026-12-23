@@ -125,6 +125,36 @@ test("a film being saved for offline (/stream/download) counts as in use: its fo
   assert.equal(fs.existsSync(path.dirname(f)), false, "the folder is gone");
 });
 
+test("a show on two disks is deleted from both; one that can be deleted only in part is listed as what is left of it", async (t) => {
+  const disk2 = path.join(root, "disk2");
+  config.LIBRARIES.shows = [shows, disk2];
+  t.after(() => { config.LIBRARIES.shows = [shows]; });
+  const make = () => [
+    writeVideo(path.join(shows, "Far Show", "Season 01", "Far Show S01E01.mkv"), 5),
+    writeVideo(path.join(disk2, "Far Show", "Season 01", "Far Show S01E02.mkv"), 6),
+  ];
+  const [a, b] = make();
+  scanner.scan();
+  const { show, eps } = epIds("Far Show");
+  assert.equal(eps.length, 2);
+  // somebody plays the one on the second disk
+  await play(scanner.idForPath(b));
+  assert.equal((await call("DELETE", `/api/admin/library/show/${show.id}`, { headers: admin })).status, 409);
+  stopPlaying(scanner.idForPath(b));
+  assert.ok(fs.existsSync(a) && fs.existsSync(b));
+  const rm = fs.promises.rm;
+  t.mock.method(fs.promises, "rm", (dir, ...rest) => (dir.startsWith(disk2) ? Promise.reject(Object.assign(new Error("EBUSY: locked"), { code: "EBUSY" })) : rm(dir, ...rest)));
+  assert.equal((await call("DELETE", `/api/admin/library/show/${show.id}`, { headers: admin })).status, 500);
+  assert.deepEqual(epIds("Far Show").eps.map((e) => e.fileName), ["Far Show S01E02.mkv"]);
+  t.mock.restoreAll();
+  make();
+  scanner.scan();
+  const r = await call("DELETE", `/api/admin/library/show/${epIds("Far Show").show.id}`, { headers: admin });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.deepEqual([a, b].map((f) => fs.existsSync(f)), [false, false]);
+  assert.equal(scanner.index.shows.some((s) => s.title === "Far Show"), false);
+});
+
 test("the in-use check finds a file by any spelling of its path (case on Windows), and only files inside a folder count for it", () => {
   const fileinuse = S("lib/fileinuse");
   const f = writeVideo(path.join(movies, "Spelled Film (2021)", "Spelled Film (2021).mkv"), 4);
