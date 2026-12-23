@@ -78,6 +78,24 @@ test('a face chosen with two quick presses leaves one in Settings', () => {
   act(() => r.unmount());
 });
 
+test('posters that fail to come after "Skip" change nothing: a film may be on by then', async () => {
+  stand('Taste');
+  const r = page(Taste as never, 'Taste', {first: true});
+  act(() => r.root.findAll(n => (n.type as unknown) === 'Btn' && n.props.uiId === 'taste.done')[0].props.onPress());
+  act(() => r.unmount());
+  stand('Home', 'Player');
+  await act(async () => mockDeck.fail(new Error('timeout')));
+  expect(names()).toBe('Home Player');
+});
+
+test('posters that fail to come while one waits for them: Home', async () => {
+  stand('Taste');
+  const r = page(Taste as never, 'Taste', {first: true});
+  await act(async () => mockDeck.fail(new Error('timeout')));
+  expect(names()).toBe('Home');
+  act(() => r.unmount());
+});
+
 test('"Skip" pressed twice opens Home once', () => {
   stand('Taste');
   const r = page(Taste as never, 'Taste', {first: true});
