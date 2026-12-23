@@ -55,6 +55,7 @@ const resolve = async (title, type, year) => {
     const best = ranked[0];
     // A year that disagrees by more than a year is a different title.
     if (best && (!year || !best.year || Math.abs(best.year - year) <= 1)) imdbId = best.imdbId;
+    if (!imdbId && results.partial) return null; // (a stand-in did not answer: not "no match" either)
   } catch {
     // Provider down — don't cache that as "no match".
     return null;

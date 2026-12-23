@@ -41,6 +41,30 @@ test("what the stand-ins find is in the answer, when Cinemeta has nothing and wh
   }
 });
 
+test("without a TMDB key nobody waits for a source whose films cannot be shown", async () => {
+  config.TMDB_KEY = "";
+  const asked = [];
+  global.fetch = async (url) => {
+    const u = String(url);
+    asked.push(new URL(u).host);
+    if (u.includes("cinemeta")) return json({ metas: [] });
+    if (u.includes("tvmaze")) return json([]);
+    return new Promise(() => {}); // (Wikipedia, on a slow day)
+  };
+  assert.deepEqual(await discover.search("zz no such film", { waiting: true }), { movies: [], shows: [] });
+  assert.deepEqual([...new Set(asked)], ["v3-cinemeta.strem.io", "api.tvmaze.com"]);
+});
+
+test("a film only TMDB knows, on a day TMDB is away: its number is asked for again, not given up for a week", async () => {
+  world(() => json({ metas: [] }));
+  const up = global.fetch;
+  global.fetch = async (url) => { if (String(url).includes("themoviedb")) throw new TypeError("fetch failed"); return up(url); };
+  assert.equal(await imdb.resolve("Shtisel: The Film", "movie", 2024), null);
+  upstream._internals._reset();
+  world(() => json({ metas: [] }));
+  assert.equal(await imdb.resolve("Shtisel: The Film", "movie", 2024), "tt9020001");
+});
+
 test("a folder named in Hebrew does not become the first series that came back", async () => {
   world(() => json({ metas: [] }));
   assert.equal(await imdb.resolve("הבורר", "show", null), null);

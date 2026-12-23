@@ -120,14 +120,16 @@ test("New: a page of the year that did not come is not the end of the list", asy
   assert.equal((await browse()).seen.length, 480 + 660);
 });
 
-test("no TMDB key and Cinemeta away: the films most read about last month, on the 31st too", async (t) => {
+test("a first start while Cinemeta is away, without a TMDB key: only cards that can be opened", async () => {
   config.TMDB_KEY = "";
-  t.mock.timers.enable({ apis: ["Date"], now: new Date(2026, 11, 31, 12) });
+  const show = (id, name, imdb) => ({ show: { id, name, image: { medium: "x" }, externals: { imdb } } });
   answer((url) => {
-    if (url.includes("/pageviews/")) return url.includes("/2026/11/") ? { items: [{ articles: [{ article: "Dune_(2021_film)" }] }] } : down();
-    return url.includes("/page/summary/") ? { title: "Dune (2021 film)", extract: "Dune is a 2021 film." } : down();
+    if (url.includes("/pageviews/")) return { items: [{ articles: [{ article: "Dune_(2021_film)" }] }] };
+    if (url.includes("/page/summary/")) return { title: "Dune (2021 film)", extract: "Dune is a 2021 film." };
+    return url.includes("tvmaze") ? [show(1, "Severance", "tt11280740"), show(2, "The Late News", null)] : down();
   });
-  assert.deepEqual((await discover.trending()).movies.map((m) => m.title), ["Dune"]);
+  const { movies, shows } = await discover.trending();
+  assert.deepEqual([...movies, ...shows].map((m) => [m.title, m.imdbId]), [["Severance", "tt11280740"]]);
 });
 
 test("a first start while Cinemeta is away: the films TMDB names instead can be opened", async (t) => {

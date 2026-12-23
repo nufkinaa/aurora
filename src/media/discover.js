@@ -1,7 +1,6 @@
 // Discover: films and shows that AREN'T in the library yet: search, browsable
 // catalogues, trending, and the metadata of one title. Cinemeta is the primary
-// source; TVMaze (shows) and TMDB (with a key) or Wikipedia (films) stand in when it
-// has nothing.
+// source; TVMaze (shows) and TMDB (films, with a key) stand in when it has nothing.
 const path = require("path");
 const config = require("../config");
 const certification = require("./certification");
@@ -75,7 +74,7 @@ const trendingShows = async () => {
   const seen = new Map();
   for (const ep of [...tv, ...web]) {
     const show = ep.show || ep._embedded?.show;
-    if (!show || !show.image || seen.has(show.id)) continue;
+    if (!show || !show.image || !(show.externals || {}).imdb || seen.has(show.id)) continue; // (no IMDb number: a card nothing can open)
     seen.set(show.id, show);
   }
   return [...seen.values()]
@@ -86,56 +85,6 @@ const trendingShows = async () => {
     )
     .slice(0, 40)
     .map(showItem);
-};
-
-const trendingMoviesWiki = async () => {
-  // Last full month of page views (from its first day: on the 31st, a month back is this month again)
-  const today = new Date();
-  const d = new Date(today.getFullYear(), today.getMonth() - 1, 1);
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-
-  const data = await fetchJson(
-    `https://wikimedia.org/api/rest_v1/metrics/pageviews/top/en.wikipedia/all-access/${y}/${m}/all-days`
-  );
-  const articles = (data.items?.[0]?.articles || [])
-    .map((a) => a.article.replace(/_/g, " "))
-    .filter(
-      (t) =>
-        /\((\d{4}\s+)?[A-Za-z ]*film\)$/.test(t) &&
-        !/film series/i.test(t)
-    )
-    .slice(0, 28);
-
-  const items = [];
-  const batch = 4;
-  for (let i = 0; i < articles.length; i += batch) {
-    const chunk = await Promise.all(
-      articles.slice(i, i + batch).map(async (title) => {
-        try {
-          const page = await fetchJson(
-            `https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title.replace(/ /g, "_"))}`
-          );
-          const extract = page.extract || "";
-          if (!/film/i.test(extract.slice(0, 260))) return null;
-          const yearMatch = extract.slice(0, 260).match(/\b(19|20)\d{2}\b/);
-          return {
-            type: "movie",
-            title: page.title.replace(/\s*\([^)]*film\)$/i, ""),
-            year: yearMatch ? parseInt(yearMatch[0], 10) : null,
-            poster: page.thumbnail?.source || null,
-            synopsis: extract.slice(0, 400),
-            rating: null,
-            genres: [],
-          };
-        } catch {
-          return null;
-        }
-      })
-    );
-    items.push(...chunk.filter(Boolean));
-  }
-  return items;
 };
 
 // TMDB's films as cards. (its lists have no IMDb number, and no screen can open a card without one)
@@ -181,7 +130,7 @@ const refreshTrending = async () => {
   };
   const [shows, movies] = await Promise.all([
     best(series, had.shows, trendingShows),
-    best(films, had.movies, config.TMDB_KEY ? trendingMoviesTmdb : trendingMoviesWiki),
+    best(films, had.movies, config.TMDB_KEY ? trendingMoviesTmdb : async () => []),
   ]);
   if (!shows.length && !movies.length) return;
   const whole = series.whole && films.whole;
@@ -423,52 +372,7 @@ const searchShows = async (q, waiting = false) => {
     .slice(0, 10);
 };
 
-const searchMoviesWiki = async (q) => {
-  const search = await fetchJson(
-    `https://en.wikipedia.org/w/api.php?action=query&list=search&format=json&srlimit=10` +
-      `&srsearch=${encodeURIComponent(q + " film")}`
-  );
-  const hits = (search.query?.search || []).slice(0, 8);
-  const out = [];
-  const batch = 4;
-  for (let i = 0; i < hits.length; i += batch) {
-    const chunk = await Promise.all(
-      hits.slice(i, i + batch).map(async (h) => {
-        try {
-          const page = await fetchJson(
-            `https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(h.title.replace(/ /g, "_"))}`
-          );
-          const lead = (page.extract || "").slice(0, 260);
-          if (!/\bfilm\b|\bmovie\b/i.test(lead)) return null;
-          const yearMatch = lead.match(/\b(19|20)\d{2}\b/);
-          return {
-            type: "movie",
-            title: page.title.replace(/\s*\([^)]*film\)$/i, ""),
-            year: yearMatch ? parseInt(yearMatch[0], 10) : null,
-            poster: page.thumbnail?.source || null,
-            synopsis: (page.extract || "").slice(0, 400),
-            rating: null,
-            genres: [],
-          };
-        } catch {
-          return null;
-        }
-      })
-    );
-    out.push(...chunk.filter(Boolean));
-  }
-  // dedupe by title
-  const seen = new Set();
-  return out.filter((m) => {
-    const k = normalize(m.title);
-    if (seen.has(k)) return false;
-    seen.add(k);
-    return true;
-  });
-};
-
-// Cinemeta (keyless, what Stremio uses) - far better title matching than
-// Wikipedia, with posters and IMDb ids baked in.
+// Cinemeta (keyless, what Stremio uses): posters and IMDb ids baked in.
 const searchCinemeta = async (q, type, waiting = false) => {
   const data = await fetchJson(
     `https://v3-cinemeta.strem.io/catalog/${type}/top/search=${encodeURIComponent(q)}.json`, searchAsk(waiting)
@@ -518,7 +422,7 @@ const searchLive = async (q, waiting = false) => {
   const t0 = Date.now();
 
   // Cinemeta is the primary source for both (accurate + posters + IMDb ids); fall back
-  // to TVMaze / TMDB / Wikipedia only if it returns nothing. An answer made while
+  // to TVMaze / TMDB only if it returns nothing. An answer made while
   // Cinemeta failed or was slow is not kept for the hour: the next ask tries again,
   // and finds the late answer kept.
   let degraded = false;
@@ -538,9 +442,7 @@ const searchLive = async (q, waiting = false) => {
   const fallbackMs = degraded && waiting ? Math.max(500, 3000 - (Date.now() - t0)) : 4000;
   [shows, movies] = await Promise.all([
     shows.length === 0 ? within(searchShows(q, waiting).catch(missed), fallbackMs) : shows,
-    movies.length === 0
-      ? within((config.TMDB_KEY ? searchMoviesTmdb(q, waiting) : searchMoviesWiki(q)).catch(missed), fallbackMs)
-      : movies,
+    movies.length === 0 && config.TMDB_KEY ? within(searchMoviesTmdb(q, waiting).catch(missed), fallbackMs) : movies,
   ]);
 
   const result = { movies, shows };
@@ -555,7 +457,9 @@ const searchLive = async (q, waiting = false) => {
   if (searchCache.size > SEARCH_CACHE_MAX) {
     searchCache.delete(searchCache.keys().next().value);
   }
-  return { movies: markLibrary(movies), shows: markLibrary(shows) };
+  const out = { movies: markLibrary(movies), shows: markLibrary(shows) };
+  if (partial) Object.defineProperty(out, "partial", { value: true, enumerable: false });
+  return out;
 };
 
 // Full metadata for a title (backdrop, cast, runtime, a series' episodes) from
