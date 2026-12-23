@@ -196,17 +196,20 @@ const pages = async (b, note) => {
   const nav = (place) => b.page.locator(phone ? `.dock [data-place="${place}"]` : `.tabs [data-place="${place}"]`);
   const tap = (loc) => (phone ? loc.tap() : loc.click());
   const settle = () => sleep(2500);
+  // (a person sees a card before they press it)
+  const seen = async (loc) => { await loc.scrollIntoViewIfNeeded(); await sleep(1500); };
+  const first = b.page.locator('#app .row[data-kind="shelf"] .card').first(), other = b.page.locator("#app .screen .card").nth(1);
   await settle();
   const steps = [
-    ["Home -> title", () => tap(b.page.locator('#app .row[data-kind="shelf"] .card').first()), "#app .screen .hero-do .btn"],
+    ["Home -> title", () => tap(first), "#app .screen .hero-do .btn", first],
     ["title -> Back", () => b.page.goBack(), "#app .screen.home .row .card"],
     ["Home -> My List", () => tap(nav("list")), "#app .screen .grid .card, #app .screen .empty"],
     ["My List -> Home", () => tap(nav("home")), "#app .screen.home .row .card"],
     phone ? ["Home -> Browse", () => tap(nav("browse")), "#app .screen .card"] : ["Home -> Movies", () => tap(nav("movies")), "#app .screen .grid .card"],
-    [phone ? "Browse -> title" : "Movies -> title", () => tap(b.page.locator("#app .screen .card").nth(1)), "#app .screen .hero-do .btn"],
+    [phone ? "Browse -> title" : "Movies -> title", () => tap(other), "#app .screen .hero-do .btn", other],
   ];
-  for (const [name, press, there] of steps) {
-    try { note(name, await pageTo(b, press, there)); } catch (e) { console.error(`[visit] ${name}: ${String(e.message).split("\n")[0]}`); }
+  for (const [name, press, there, card] of steps) {
+    try { if (card) await seen(card); note(name, await pageTo(b, press, there)); } catch (e) { console.error(`[visit] ${name}: ${String(e.message).split("\n")[0]}`); }
     await settle();
   }
 };

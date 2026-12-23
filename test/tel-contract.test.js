@@ -158,8 +158,8 @@ test("a title the server has never heard of is the one thing a scrubber cannot k
     // line kept the comment-stripping `//.*$` below from matching, and a
     // comment that says "query" was read as a call handing over a query)
     for (const [i, line] of fs.readFileSync(f, "utf8").split(/\r?\n/).entries()) {
-      if (!/\b(reportError|playerError|imageFailed|jsError|httpFailed|uiHit|tmValue|tmStart|tmEnd|tmLap|sinceNav|titleShown|playFirstFrame)\(/.test(line)) continue;
-      const call = line.slice(line.search(/\b(reportError|playerError|imageFailed|jsError|httpFailed|uiHit|tmValue|tmStart|tmEnd|tmLap|sinceNav|titleShown|playFirstFrame)\(/)).replace(/\/\/.*$/, "")
+      if (!/\b(reportError|playerError|imageFailed|jsError|httpFailed|uiHit|tmValue|tmStart|tmEnd|tmLap|sinceNav|titleShown|titleArt|playFirstFrame)\(/.test(line)) continue;
+      const call = line.slice(line.search(/\b(reportError|playerError|imageFailed|jsError|httpFailed|uiHit|tmValue|tmStart|tmEnd|tmLap|sinceNav|titleShown|titleArt|playFirstFrame)\(/)).replace(/\/\/.*$/, "")
         .replace(/\b(e|err|error)\.name\b/g, ""); // an Error's own name ("SecurityError") is code, not content
       if (/\.(title|name|showTitle|label|query|value|text)\b|\bquery\b|\bq\b(?!\w)/.test(call)) bad.push(`${path.relative(ROOT, f)}:${i + 1}: ${line.trim().slice(0, 100)}`);
     }

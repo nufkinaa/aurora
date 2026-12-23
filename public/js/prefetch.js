@@ -15,6 +15,8 @@
 //             that aren't effectively finished, and the most recent series
 //             still in progress, get their title page warmed — record,
 //             metadata and, on a fast connection, the art.
+//   still   — a finger does not hover: on a touch screen the titles in view on
+//             Home are warmed once it has stopped moving (a few KB in all).
 // The answers land in api.js's short-lived cache (api.warmed), which the
 // pages read through the same api.* calls they always made — nothing else
 // changed. Every prefetch is low priority (the browser queues it behind
@@ -63,7 +65,10 @@ const WARM = {
     quiet(api.catalogGenres("show", { low: true }));
   },
   "#/list": () => {
-    if (state.profile) quiet(api.watchlist(state.profile.id, { low: true }));
+    if (!state.profile) return;
+    quiet(api.watchlist(state.profile.id, { low: true }));
+    const { locale, timeZone } = Intl.DateTimeFormat().resolvedOptions();
+    quiet(api.calendar(state.profile.id, locale, timeZone, { low: true })); // (what comes out next leads the page: screens/mylist.js)
   },
   "#/search": () => quiet(loadLibrary()),
 };
@@ -75,7 +80,8 @@ const warm = (route) => {
 };
 
 // ---------- titles ----------
-const warmedTitles = new Set();
+const warmedTitles = new Map(); // title -> when
+const TITLE_AGAIN_MS = 50 * 1000; // (its record is kept a minute: api.js item)
 // A title's page: its library record (the show's, for an episode) and its
 // Discover metadata — what the page asks for first. `art`: its picture and
 // drawn name too, as the page draws them.
@@ -90,8 +96,8 @@ export const warmTitle = (item, { art = false } = {}) => {
   // profile's to ask for — a kids profile is refused it
   if (libId && state.library && ![...(state.library.movies || []), ...(state.library.shows || [])].some((x) => x.id === libId)) return;
   const key = `${item.imdbId || ""}|${item.showId || id}`;
-  if (warmedTitles.has(key)) return;
-  warmedTitles.add(key);
+  if (Date.now() - (warmedTitles.get(key) || 0) < TITLE_AGAIN_MS) return;
+  warmedTitles.set(key, Date.now());
   if (libId) quiet(api.item(libId, { low: true }));
   if (item.imdbId) quiet(api.discoverMeta(item.type === "show" ? "show" : "movie", item.imdbId, { low: true }));
   // (art: after the pictures on screen are in — ui.js afterPictures)
@@ -119,6 +125,18 @@ export const fromHome = (data) => {
     picks.forEach((it, n) => setTimeout(() => warmTitle(it, { art: true }), 400 + n * 700));
   }, { timeout: 5000 });
 };
+
+const STILL_MS = 600, IN_VIEW = 8;
+let still = 0;
+const warmInView = () => {
+  if (!/^#?\/?$/.test(location.hash) || !allowed() || busy()) return;
+  const cards = [...document.querySelectorAll("#app .home .card")].filter((c) => {
+    const b = c._item && c._item.id && c.getBoundingClientRect();
+    return b && b.width > 0 && b.bottom > 0 && b.top < innerHeight && b.right > 0 && b.left < innerWidth;
+  });
+  cards.slice(0, IN_VIEW).forEach((c, i) => setTimeout(() => warmTitle(c._item), i * 80));
+};
+const whenStill = () => { clearTimeout(still); still = setTimeout(warmInView, STILL_MS); };
 
 // ---------- playback ----------
 // The server side of pressing Play on a title you own: for a file this
@@ -157,12 +175,16 @@ const idleWarm = () => {
 };
 
 export const initPrefetch = () => {
-  // intent: the nav's links (top bar or the phone's tab bar — same nodes)
-  for (const a of document.querySelectorAll(".nav-item[data-route]")) {
-    const go = () => warm(a.getAttribute("data-route"));
+  // intent: the nav's links (the bar's, and the phone's dock)
+  for (const a of document.querySelectorAll("a[data-place]")) {
+    const go = () => warm(a.getAttribute("href"));
     a.addEventListener("pointerenter", go);
     a.addEventListener("focus", go);
     a.addEventListener("touchstart", go, { passive: true });
+  }
+  if (matchMedia("(hover: none)").matches) {
+    addEventListener("scroll", whenStill, { passive: true, capture: true }); // (a shelf's too)
+    addEventListener("aurora-route", whenStill);
   }
   // idle: after the profile is in (the first screen is painting by then)
   if (state.profile) setTimeout(idleWarm, 2500);

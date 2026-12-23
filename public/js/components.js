@@ -22,6 +22,7 @@ export const openItem = (item) => {
   // A made-up card (a party to join) knows where it goes.
   if (typeof item._open === "function") return item._open();
   takePlace(item);
+  state.pressed = item;
   // A stream already chosen once goes straight to the player, with its own
   // stored details (its address cannot be made from the id alone).
   if (item.id?.startsWith("torrent|")) {

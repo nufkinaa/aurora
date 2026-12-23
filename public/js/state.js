@@ -1,5 +1,5 @@
 // App-wide state: active profile, cached library, playback progress.
-import { api, setAuthToken, forgetWarm } from "./api.js";
+import { api, setAuthToken, forgetWarm, historyWritten, etagOf, SAME } from "./api.js";
 import { personPrefsFor, boxFrom } from "./personprefs.js";
 import { playerOptionsFor } from "./playerOptions.js"; // [player-options]
 import { ls, playerPrefs, rememberProfile } from "./store.js";
@@ -17,6 +17,8 @@ export const state = {
   episodeProgress: {},  // "imdbId:season:episode" -> progress (streamed episodes)
   streamProgress: {},   // imdbId -> progress (streamed films)
   ws: null,
+  wsSince: 0,           // when that socket was welcomed (0: it is not up)
+  pressed: null,        // the title whose card was pressed: its page starts with what the card knew
   clientId: null,       // this tab's socket, as the server names it (the welcome message)
   pendingItems: {},     // id -> item handed to the player without a server round-trip
   adminName: "the admin", // what UI copy calls whoever runs the server (configurable)
@@ -227,24 +229,28 @@ export const setProfile = async (profile, token = null) => {
 // When the profile's history was last READ, and whose: a screen that has just read it saves the
 // next one the same request (progressAge). Only a read that SUCCEEDED counts, or the player
 // would save over a history it never saw.
-let progressRead = { at: 0, profile: null };
+let progressRead = { at: 0, profile: null, tag: null, wrote: 0 };
 export const progressAge = () =>
   state.profile && progressRead.profile === state.profile.id && state.historyOf === state.profile.id
     ? Date.now() - progressRead.at
     : Infinity;
 
+// Nothing was written here since the history was last asked for.
+const untouched = () => progressAge() < Infinity && progressRead.wrote === historyWritten();
 // Resolves true when the history was read from the server just now, false
 // when it could not be (the player refuses to save over a history it could
 // not read — see player.js).
 export const refreshProgress = async () => {
   if (!state.profile) return false;
   const pid = state.profile.id;
+  const wrote = historyWritten();
   let read = false;
   try {
-    const { progress, ratings, likedGenres, episodeProgress, streamProgress } =
-      await api.profileState(pid);
+    const said = await api.profileState(pid, untouched() ? progressRead.tag : null);
     if (!state.profile || state.profile.id !== pid) return false; // the profile changed while this was on its way
-    progressRead = { at: Date.now(), profile: pid };
+    if (said === SAME) { progressRead.at = Date.now(); return true; }
+    progressRead = { at: Date.now(), profile: pid, tag: etagOf(said), wrote };
+    const { progress, ratings, likedGenres, episodeProgress, streamProgress } = said;
     state.progress = progress || {};
     state.ratings = ratings || {};
     state.likedGenres = likedGenres || [];
@@ -286,12 +292,22 @@ export const refreshProgress = async () => {
 };
 
 // What a page asks for as it opens. The first page after a load has the history
-// already: entering the profile has just read it.
+// already: entering the profile has just read it. A later one opens with the history in hand
+// while nothing was written here since it was read and the socket, which says when another device
+// moved it, has been up all along; the server is asked behind it, and a page that listens for
+// "aurora-history" paints what turned out to be different.
 let firstPage = true;
+const IN_HAND_MS = 15 * 60 * 1000;
+const START_MS = 10 * 1000; // (at a start the history is read a moment before the socket is up)
 export const pageProgress = () => {
   const have = firstPage && progressAge() < 4000;
   firstPage = false;
-  return have ? Promise.resolve(true) : refreshProgress();
+  if (have) return Promise.resolve(true);
+  const read = progressRead;
+  const asked = refreshProgress();
+  if (!untouched() || progressAge() > IN_HAND_MS || !state.wsSince || state.wsSince > read.at + START_MS) return asked;
+  asked.then(() => { if (progressRead !== read) dispatchEvent(new Event("aurora-history")); });
+  return Promise.resolve(true);
 };
 
 // The star rating for an item, by library id or IMDb id (0 = unrated).
