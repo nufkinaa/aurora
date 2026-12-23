@@ -367,3 +367,29 @@ test('no answer at all: the page is never taken for a finished one, and asked ag
   await flush();
   expect([page!.cut, page!.gone, page!.ready, page!.t.story, page!.state]).toEqual([false, null, true, 'A story.', server.state]);
 });
+
+describe('a show with two seasons, all of the first here', () => {
+  const past = (n: number) => new Date(Date.now() - n * DAY).toISOString();
+  const names = () => tree.root.findAll(n => (n.type as unknown) === 'Focusable' && n.props.uiId === 'detail.episode.play').map(n => n.props.accessibilityLabel as string);
+  const cardOf = (name: string) => tree.root.find(n => (n.type as unknown) === 'Focusable' && n.props.uiId === 'detail.episode.play' && String(n.props.accessibilityLabel).includes(name)).props;
+  const season = (number: number, day: number) => ({number, episodes: [1, 2, 3].map(n => ({episode: n, title: `S${number} Name ${n}`, overview: `Story ${number}.${n}`, released: past(n === 3 && number === 2 ? -9 : day - n)}))});
+  beforeEach(() => {
+    server.meta = {type: 'show', title: 'The Show', seasons: [season(1, 400), season(2, 30)]}; // (its third is not out yet)
+    server.item = () => ({id: 's1', type: 'show', title: 'The Show', imdbId: 'tt7', seasons: [{number: 1, episodes: [1, 2, 3].map(n => ({id: `e${n}`, episode: n, title: `S1 Name ${n}`, duration: 3000}))}]});
+    const seen = (id: string) => ({[id]: {position: 3000, duration: 3000, finished: true, updatedAt: 1000}});
+    server.state = {progress: {...seen('e1'), ...seen('e2')}};
+    (api as never as Any).markWatched = async (_p: string, items: {itemId: string}[]) => {
+      server.state = {progress: Object.assign({}, server.state.progress, ...items.map(i => ({[i.itemId]: {position: 3000, duration: 3000, finished: true, updatedAt: 2000}})))};
+    };
+  });
+  const card = {id: 's1', imdbId: 'tt7', type: 'show', title: 'The Show'};
+
+  test('one that is not out yet has no menu: nothing in it could be true', async () => {
+    await open(card);
+    await press('Season 2');
+    expect(cardOf('S2 Name 2').onLongPress).toBeDefined();
+    expect(cardOf('S2 Name 3').onLongPress).toBeUndefined();
+    await act(async () => cardOf('S2 Name 3').onPress());
+    expect(mockToast).toHaveBeenLastCalledWith(expect.stringMatching(/^It comes out on /));
+  });
+});

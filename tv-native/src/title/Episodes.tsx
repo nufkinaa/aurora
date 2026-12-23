@@ -38,12 +38,13 @@ const EpisodeCard = React.memo(function EpisodeCard({
   title,
   sub,
   share,
+  waits,
   page,
   index,
   ref,
   focus,
   onFocus,
-}: Pick<EpCard, 'ep' | 'title' | 'sub' | 'share'> & CardProps & {page: {current: TitlePage}}) {
+}: Pick<EpCard, 'ep' | 'title' | 'sub' | 'share' | 'waits'> & CardProps & {page: {current: TitlePage}}) {
   const {src, sized, backup} = stillOf(page.current.t, ep);
   return (
     <Focusable
@@ -56,7 +57,7 @@ const EpisodeCard = React.memo(function EpisodeCard({
       edgeLeft={!index}
       accessibilityLabel={[title, sub].filter(Boolean).join(', ')}
       onPress={() => page.current.play(ep)}
-      onLongPress={() => openEpisode(page.current, ep)}
+      onLongPress={waits ? undefined : () => openEpisode(page.current, ep)}
       onFocusChange={f => f && onFocus(index)}
       style={styles.card}>
       <AuroraCard
@@ -136,7 +137,8 @@ export default function Episodes({
   );
   const render = useCallback(
     (c: Card, p: CardProps) => {
-      if (!isFold(c)) return <EpisodeCard ep={c.ep} title={c.title} sub={c.sub} share={c.share} page={now} {...p} />;
+      // (one that is not out yet has nothing to mark and nothing to get)
+      if (!isFold(c)) return <EpisodeCard ep={c.ep} title={c.title} sub={c.sub} share={c.share} waits={c.waits && !c.seen} page={now} {...p} />;
       return (
         <Focusable
           uiId="detail.sources.fold"
