@@ -83,6 +83,7 @@ const startOnce = async (opts = {}) => {
       for (const f of ["package.json", "CHANGELOG.md"]) fs.copyFileSync(path.join(REPO, f), path.join(root, f));
       fs.copyFileSync(path.join(REPO, "server.js"), path.join(root, "ui-instance.js"));
       fs.cpSync(path.join(REPO, "src"), path.join(root, "src"), { recursive: true });
+      if (opts.overlay) fs.cpSync(path.join(opts.overlay, "src"), path.join(root, "src"), { recursive: true }); // (another version's)
     }
     fs.writeFileSync(path.join(root, "ui-preload.js"), `require(${JSON.stringify(path.join(REPO, "test", "ui", "support", "server-preload.js"))});\n`);
     fs.copyFileSync(path.join(__dirname, "probe.js"), path.join(root, "eff-probe.js"));

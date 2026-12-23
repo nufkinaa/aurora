@@ -44,6 +44,7 @@ a 512 MB heap).
 | `instance.js` | Starts a private server on that data, network out refused, ending with its parent. |
 | `probe.js` | Preloaded into it: blocking file calls, writes, timers, child processes, CPU profiles; runs a script inside the process. |
 | `inproc/` | The scripts run inside the server. |
+| `stores/` | What the household's saves cost: `saves.js` one save of a large `profiles.json`, `evening.js` the whole server through an evening of them, `killed.js` what a hard kill in the middle loses. `--old <folder>` measures another version in turns. |
 
 - **CPU ms per request**: the process's user + system time over a window of
   identical requests, less what the idle server burns.
