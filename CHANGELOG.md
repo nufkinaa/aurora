@@ -71,6 +71,10 @@ Everything is quicker, on every device, and Aurora is at home on a tablet. No pi
 - **A finished download is in the library at once**, copied 3 to 12 times faster on Windows; poster and subtitles follow.
 - **A damaged place in a film** no longer stops it or plays twice.
 
+## 1.16.4 — 2026-12-23
+
+- **A request for a download is taken with its own fields only.** Update soon if other people have a profile on your server.
+
 ## 1.16.3 — 2026-12-23
 
 - **Signing in with Google is finished only by the browser that began it.** Update soon if people sign in to your server with Google.
