@@ -654,7 +654,10 @@ router.get("/stream/transcode/:id/jit/index.m3u8", async (req, res) => {
       // encode did not fit — it is this viewer's only way to play)
       // (a rendition the graphics card would make costs the CPU a sliver)
       const onCard = (await ladder.useHw({ key, dir: jitDir(key, v, fmt, audio, sound.tag, cut), input: entry.path, jit })).hw;
-      if (!jit.encodeRoom(key, v === "h264" || req.query.need === "1", onCard ? ladder.HW_COST : 0)) {
+      // (beside other films it is asked for what THIS one costs, as its pieces are: given the list
+      // and then refused every piece, a player has nothing left to do but fail)
+      const cost = onCard ? ladder.HW_COST : await ladder.costOf(key, entry.path, v);
+      if (!jit.encodeRoom(key, v === "h264" || req.query.need === "1", cost, onCard ? cost : 0)) {
         try { require("../lib/signals").hit("no-encoder", "rendition"); } catch {}
         res.setHeader("Retry-After", "5");
         return res.status(503).send("Server is busy — that rendition isn't available right now");

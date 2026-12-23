@@ -12,6 +12,8 @@ const express = require("express");
 const config = require("../src/config");
 const scanner = require("../src/media/scanner");
 const jit = require("../src/media/jit");
+const ladder = require("../src/media/ladder");
+const budget = require("../src/media/encbudget");
 const media = require("./support/media");
 const until = require("./support/until");
 const J = jit._internals;
@@ -97,4 +99,34 @@ test("the film is replaced while somebody is in it: no piece of another place in
   await until(() => { try { fs.renameSync(`${file}.new`, file); return true; } catch { return false; } }, "Windows lets go of it (nobody reads it any more)");
   assert.equal((await get(id, list[5])).status, 404);
   assert.equal((await get(id, (await pieces(id))[5])).status, 200, "opened again, it plays");
+});
+
+test("a 4K film beside another viewer's: \"busy\" is said with the list, not at its first piece", { skip }, async () => {
+  const B = budget._internals;
+  const deps = { ...B.deps };
+  B._reset();
+  const cpu = Array.from({ length: 8 }, () => ({ model: "Test CPU", times: { user: 0, sys: 0, nice: 0, irq: 0, idle: 1 } }));
+  Object.assign(B.deps, { cpus: () => cpu, totalmem: () => 16 * 1024 ** 3, freemem: () => 12 * 1024 ** 3, setting: () => "auto", viewerBusy: () => false, shed: () => null });
+  B.state.started = true;
+  B.state.cal = { speed: 0.65, cpuSecPerFilmSec: budget.REF_CAL / 0.65, wallSpeed: 4, at: Date.now(), key: { cpu: "Test CPU", logical: 8, ffmpeg: "test" } };
+  J.setOutsideEncodes(() => 0);
+  try {
+    const id = newFilm();
+    const facts = { codec: "hevc", width: 3840, height: 2160, fps: 24, pixFmt: "yuv420p10le", transfer: "bt709", primaries: "bt709", matrix: "bt709", range: "tv", profile: "Main 10", level: 150, dv: null };
+    ladder._internals.seedFacts(`${id}-${Math.floor(fs.statSync(path.join(tmp, `${id}.mkv`)).mtimeMs)}`, facts);
+    const list = "index.m3u8?v=h264&seg=fmp4";
+    const other = jit.jobFor(path.join(tmp, "other"), { key: "other", table: [{ start: 0, dur: 6 }, { start: 6, dur: 6 }] }, { enc: true });
+    other.cost = budget.costFor({ srcW: 3840, srcH: 2160, codec: "hevc", fps: 24 });
+    other.producers.push({ fromSeg: 0, nextSeg: 1, proc: { kill() {} } });
+    const r = await get(id, list);
+    assert.equal((await get(id, "seg00000.m4s?v=h264&seg=fmp4&cut=g")).status, 503, "its pieces do not fit beside that one");
+    assert.equal(r.status, 503);
+    assert.ok(Number(r.headers["retry-after"]) > 0);
+    other.producers.length = 0;
+    assert.equal((await get(id, list)).status, 200);
+  } finally {
+    J.setOutsideEncodes(() => 0);
+    Object.assign(B.deps, deps);
+    B._reset();
+  }
 });

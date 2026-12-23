@@ -504,6 +504,11 @@ const master = async (entry, { key, input, http = false, query = {}, jit, sound 
 // then refuses.
 const hasRendition = async (key, input, name) =>
   name === "copy" || describe({ facts: await probe(key, input), top: name === "h264" ? "h264" : "copy", lower: true, anyRate: true }).some((r) => r.name === name);
+// What one of its renditions would cost the machine here (for jit.encodeRoom).
+const costOf = async (key, input, name) => {
+  const f = await probe(key, input);
+  return costFor(name, f, !!(f && tonemap.enabled() && tonemap.isHdr(f)));
+};
 // The producer input of one ENCODED rendition (for a segment or init request): `base` is the
 // copy's input ({ url, extra }), the rest is added. Resolves null when the rendition cannot
 // be described (the probe failed): the caller answers 404.
@@ -592,6 +597,7 @@ module.exports = {
   probe,
   encFor,
   costFor,
+  costOf,
   useHw,
   HW_COST,
   dirName,

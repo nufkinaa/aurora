@@ -841,12 +841,13 @@ const admitEncode = (job, essential, replacing = null, polite = false) => {
 };
 // Would a new encoder be admitted right now? (the routes ask before they offer or
 // serve an encoded rendition; nothing is parked by asking) `cost`: what the
-// rendition asked about would cost; without it, one standard transcode.
-const encodeRoom = (title, essential, cost = 0) => {
+// rendition asked about would cost; without it, one standard transcode. `own`: the same, beside this
+// title's own other renditions (mostly the one its viewer is about to leave).
+const encodeRoom = (title, essential, cost = 0, own = cost) => {
   const c = encodeCensus(title, null);
-  const k = cost > 0 ? cost : budget.unit();
-  return budget.admit({ cost: k, running: c.others, essential }).ok
-    && budget.admit({ cost: k, running: c.others + c.waited, essential: true }).ok;
+  const k = (n) => (n > 0 ? n : budget.unit());
+  return budget.admit({ cost: k(cost), running: c.others, essential }).ok
+    && budget.admit({ cost: k(own), running: c.others + c.waited, essential: true }).ok;
 };
 // The same question, asked for a little while: an encoder that is about to be parked
 // frees its room within seconds, and a person pressing Play is better served by a
