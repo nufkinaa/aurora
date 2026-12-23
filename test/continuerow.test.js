@@ -468,3 +468,12 @@ test("profiles: the ✕ on an up-next card files the episode, not the file it ha
   index.version++;
   store.data.profiles.pop();
 });
+
+test("half a film seen as a stream, and its file is here but nobody knows its IMDb number yet: the card stays", () => {
+  const s = { id: "torrent|ar|0", type: "movie", title: "Arrival", year: 2016, imdbId: "tt2543164" };
+  const view = { [s.id]: row(800, 6982, 300) };
+  const how = { streamItems: { [s.id]: s }, owned: () => LIB.get("arrival") };
+  assert.deepEqual(ids(run(view, how)), [s.id], "the library copy has no history: the stream goes on");
+  view.arrival = row(800, 6982, 300);
+  assert.deepEqual(ids(run(view, how)), ["arrival"], "its history found: the file");
+});

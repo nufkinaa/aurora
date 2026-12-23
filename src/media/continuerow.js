@@ -181,8 +181,10 @@ const resolve = (itemId, prog, deps, { keepOwned = false } = {}) => {
     const meta = deps.streamMeta(itemId);
     if (!meta) return null;
     // Downloaded since: the library copy carries this history (the progress view), and
-    // its own entry renders the card, one that plays the file and not the torrent.
-    if (!keepOwned && deps.ownedPlayable(meta)) return null;
+    // its own entry renders the card, one that plays the file and not the torrent. (Not
+    // while the two are known to be one by their name alone: this row is all there is.)
+    const own = keepOwned ? null : deps.ownedPlayable(meta);
+    if (own && deps.progressOf(own.id)) return null;
     const out = { card: { ...meta, progress: prog }, ser: null, show: null, from: null, creditsAt: () => null };
     if (isStreamEpisode(meta)) {
       const title = norm(seriesTitleOf(meta));
