@@ -822,9 +822,10 @@ const encodeAdmission = (job, essential, replacing = null) => {
 };
 // May this job start (or restart) an encoder now? Parks the renditions of its own
 // title that nobody is waiting on. Records a refusal so the route can say "busy".
-const admitEncode = (job, essential, replacing = null) => {
+const admitEncode = (job, essential, replacing = null, polite = false) => {
   const a = encodeAdmission(job, essential, replacing);
   if (!a.ok) {
+    if (polite) return false; // (a look-ahead: nobody was told no)
     job.refusedAt = Date.now();
     try { require("../lib/signals").hit("no-encoder", "rendition"); } catch {} // the healer counts these (a 503 follows)
     return false;
@@ -1413,7 +1414,7 @@ const acquire = (dir, job, input, k, now, polite = false) => {
   const step = plan(job, now, { room, polite });
   if (step.wait) return "busy";
   // an encoder needs a slot (a copy never does)
-  if (job.enc && !admitEncode(job, essential, step.steal || null)) return "refused";
+  if (job.enc && !admitEncode(job, essential, step.steal || null, polite)) return "refused";
   if (step.steal) stopRun(job, step.steal);
   // (a viewer is waiting on this one — not a look-ahead: its first segment fast)
   startProducer(dir, job, input, k, { fast: !polite && !!job.enc });

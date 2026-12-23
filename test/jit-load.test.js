@@ -190,3 +190,19 @@ test("the owner is told of a film that is given up, not of a lighter picture or 
   assert.equal(said.length, 1);
   assert.equal(signatures.classify(said[0]).id, "jit-declined");
 });
+
+test("a look-ahead that finds no encoder free is not a viewer refused", async () => {
+  const signals = require("../src/lib/signals");
+  const dir = path.join(tmp, "polite");
+  const job = jit.jobFor(dir, { key: "polite-1", table: Array.from({ length: 30 }, (_, i) => ({ start: i * 6, dur: 6 })) }, { enc: true });
+  for (let k = 0; k < 9; k++) fs.writeFileSync(jit.segPath(dir, k, null), "x");
+  const input = { url: "film.mkv", extra: [], fmt: null, enc: { videoArgs: [], audioRate: "96k" } };
+  signals._reset();
+  J.setOutsideEncodes(() => 1000); // everything taken
+  try {
+    for (let k = 4; k < 9; k++) assert.ok(await jit.ensureSegment(dir, job, input, k), "what is made is given");
+    assert.equal(signals.count("no-encoder", 60000), 0);
+    assert.equal(await jit.ensureSegment(dir, job, input, 9), null);
+    assert.equal(signals.count("no-encoder", 60000), 1, "now one was");
+  } finally { J.setOutsideEncodes(() => 0); J.dropJob(dir); signals._reset(); }
+});
