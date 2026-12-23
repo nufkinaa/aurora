@@ -128,3 +128,47 @@ describe('a player made anew in the party ("Picture: Best", "Try again")', () =>
     expect(sent()).toContainEqual({type: 'party_buffer', buffering: false, position: 700});
   });
 });
+
+describe('the party is over', () => {
+  const together = async (o: object = {}) => {
+    answers({playing: true, position: 500}, o);
+    await open(film, {party: 'ABCD'});
+    await picture();
+    await wait(4000);
+    await report(504);
+    mockSent.length = 0;
+  };
+
+  test('while everybody waited for somebody: the film goes on', async () => {
+    await together();
+    await state('wait', false, 505, {waiting: ['Dana']});
+    expect(mockVideo.props.paused).toBe(true);
+    await told('party_ended', {code: 'ABCD', reason: 'Dana ended the party'});
+    expect(mockVideo.props.paused).toBe(false);
+  });
+
+  test('while it was held for a moment to start with them: the film goes on', async () => {
+    await together();
+    await state('seek', true, 900, {at: Date.now() + 400, by: 'Dana'});
+    await told('party_ended', {code: 'ABCD', reason: 'Dana ended the party'});
+    await wait(2000);
+    expect(mockVideo.props.paused).toBe(false);
+  });
+
+  test('before this film was there: it plays', async () => {
+    answers({playing: true, position: 500});
+    await open(film, {party: 'ABCD'});
+    await told('party_ended', {code: 'ABCD', reason: 'Dana ended the party'});
+    await picture();
+    await wait(8000);
+    expect(mockVideo.props.paused).toBe(false);
+  });
+
+  test('somebody paused before: it stays paused', async () => {
+    await together();
+    await state('pause', false, 505, {by: 'Dana'});
+    await told('party_ended', {code: 'ABCD', reason: 'Dana ended the party'});
+    await wait(500);
+    expect(mockVideo.props.paused).toBe(true);
+  });
+});

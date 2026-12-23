@@ -58,6 +58,14 @@ const makeSync = (p: Session) => {
     if (lookTimer) clearTimeout(lookTimer);
     lookTimer = null;
   };
+  // Over for this one: a film that stood only for the others goes on.
+  const free = () => {
+    const stood = !!startTimer || p.s.waiting.length > 0;
+    stop();
+    p.partyStalled = false;
+    p.pendingLand = p.follow = null;
+    p.set({party: null, waiting: [], ...(stood && !p.unseen() ? {paused: false} : null)});
+  };
   const heavy = () => p.s.onServer || p.isTorrent;
   const settling = () => p.s.buffering || p.pendingSeek != null;
 
@@ -208,7 +216,7 @@ const makeSync = (p: Session) => {
       else if (st.kind === 'seek') p.tell(ltr(`${st.by} went to ${fmt(st.position || 0)}`));
     }
   };
-  return {apply, stop, aboutToGo: () => !!startTimer};
+  return {apply, stop, free, aboutToGo: () => !!startTimer};
 };
 
 /** The party as it is now, for a screen that lands on it. */
@@ -268,14 +276,14 @@ export const addTogether = (p: Session) => {
   p.endParty = () => {
     const led = party.role === 'host' && (p.ours()?.members.length || 0) > 1;
     leaveParty();
-    p.set({party: null});
+    sync.free();
     p.tell(led ? 'You stopped watching together' : 'You are watching on your own again');
     p.close();
   };
   p.handOver = () => {
     const next = nextHost();
     leaveParty({handover: true});
-    p.set({party: null});
+    sync.free();
     p.tell(next ? `You are watching on your own. ${next.name} leads now` : 'You are watching on your own again');
     p.close();
   };
@@ -301,10 +309,8 @@ export const useTogether = (p: Session) => {
         setTimeout(() => p.set({reactions: p.s.reactions.filter(x => x.key !== key)}), 2600);
       }),
       onPartyEnded(() => {
-        sync.stop();
-        p.partyStalled = false;
-        p.follow = null;
-        p.set({party: null, waiting: [], ...(p.s.panel === 'together' ? {panel: null} : null)});
+        sync.free();
+        if (p.s.panel === 'together') p.set({panel: null});
       }),
       // the one who leads went on to another title: along
       onPartyItem(({item: next, party: one, moved}) => {
