@@ -104,7 +104,9 @@ export const addSeek = (p: Session) => {
     if (snap > 0 && !p.s.onServer) target = seekOnKey(target, p.keys, snap / 1000);
     // (a person's own seek may land on a whole picture close by; a resume, a party, a skip land exactly)
     const from = heldSince(p.heldFrom, p.cur, keptBehind(p));
-    p.heldFrom = target >= from && target <= p.buf ? from : target;
+    const held = target >= from && target <= p.buf;
+    p.heldFrom = held ? from : target;
+    if (!held) p.buf = target; // (nothing there is loaded yet)
     p.video.current?.seek(toMedia(p.clockBase, target), near);
     p.cur = p.clockCur = target;
     p.clockAt = Date.now();

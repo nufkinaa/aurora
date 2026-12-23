@@ -34,6 +34,65 @@ describe('on its own', () => {
     expect(said()).not.toContain('10 s');
   });
 
+  test('a held key comes up: the film goes there at once; the marker keeps its picture for a press that corrects it', async () => {
+    await open(film);
+    await start(1000);
+    await hold('longRight', 3000);
+    expect(mockVideo.seeks).toHaveLength(1);
+    const to = sought();
+    expect(said()).toMatch(/\+\d+ min/);
+    await key('left');
+    expect(said()).toMatch(/\+\d+ min/);
+    await wait(1500);
+    expect(mockVideo.seeks).toHaveLength(2);
+    expect(sought()).toBeCloseTo(to - 10, 0);
+    expect(said()).toContain('Back to 16:44');
+    await press('Back to 16:44');
+    await wait(100);
+    expect(sought()).toBeCloseTo(1004, 0);
+  });
+
+  test('a held key comes up and Back is pressed: the film is where it was', async () => {
+    await open(film);
+    await start(1000);
+    await hold('longLeft', 3000);
+    expect(sought()).toBeLessThan(940);
+    await back();
+    expect(sought()).toBeCloseTo(1004, 0);
+    await wait(2000);
+    expect(sought()).toBeCloseTo(1004, 0);
+    expect(said()).not.toContain('Back to');
+  });
+
+  test('presses to a part that is not loaded: one seek, a third of a second after the last of them', async () => {
+    await open(film);
+    await start(1000);
+    await report(1005, 1);
+    await key('right');
+    await key('right');
+    await key('right');
+    expect(mockVideo.seeks).toEqual([]);
+    await wait(350);
+    expect(mockVideo.seeks).toEqual([1035]);
+    expect(said()).toContain('+30 s');
+    await wait(1000);
+    expect(mockVideo.seeks).toEqual([1035]);
+    expect(said()).not.toContain('+30 s');
+  });
+
+  test('a stream of the server: gone to once the presses have stopped', async () => {
+    await open({...film, play: {mode: 'transcode'}});
+    await start(1000);
+    expect(mockVideo.props.source.uri).toContain('/hls/');
+    await report(1005, 1);
+    mockVideo.seeks.length = 0;
+    await key('right');
+    await wait(550);
+    expect(mockVideo.seeks).toEqual([]);
+    await wait(250);
+    expect(mockVideo.seeks).toHaveLength(1);
+  });
+
   test('a film of three hours: RIGHT held from its beginning to its end, and nothing stops it on the way', async () => {
     await open({...film, duration: 10800});
     await start();
