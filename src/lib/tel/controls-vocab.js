@@ -217,7 +217,7 @@ module.exports = {
   "player.startover": "wtp",
   "player.stillwatching.done": "wtp",
   "player.stillwatching.keep": "wtp",
-  "player.subtitles.another": "wtp", // "Not in time?": the next one in that language
+  "player.subtitles.another": "wtp", // "Another version": the next one in that language
   "player.subtitles.nudge": "wtp",
   "player.subtitles.open": "wtp",
   "player.subtitles.others": "wtp",

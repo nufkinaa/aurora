@@ -1,5 +1,6 @@
 // "Subtitles and sound": one line for each language, the version of it that fits best, a tick
-// on the one that is on. Under it "Not in time?". Beside it the sound.
+// on the one that is on. Under it another version in that language, if there is one, and "Not in time?".
+// Beside it the sound.
 import { el, icons } from "../ui.js";
 import { pickOf, byLanguage } from "../lang.js";
 import { AUDIO_FX_KEYS } from "../audiofx.js";
@@ -31,12 +32,17 @@ export const addChoose = (player) => {
   const small = (words, label, ui, run, off = false) =>
     el("button", { type: "button", "data-ui": ui, "data-key": label, class: "btn small focusable", "aria-label": label, disabled: off || null, onclick: run }, words);
 
-  const timingPart = (group) => {
+  // (its own line, in sight: a poor translation is a reason to look for the next one as much as bad timing is)
+  const another = (g) => {
+    const n = g.at.indexOf(player.activeTrack);
+    return g.at.length > 1 ? el("button", { type: "button", "data-ui": "player.subtitles.another", "data-key": "another", class: "panel-more focusable", onclick: () => pick(g.at[(n + 1) % g.at.length]) }, `Another version, ${n + 1} of ${g.at.length}`) : null;
+  };
+
+  const timingPart = () => {
     const at = player.activeTrack;
     const t = item.subtitles[at];
     const off = player.offsetFor(at);
     if (!timing) return el("button", { type: "button", "data-ui": "player.subtitles.timing", "data-key": "timing", class: "panel-more focusable", onclick: () => { timing = true; player.paintPanel(); } }, "Not in time?");
-    const n = group.at.indexOf(at);
     const moved = t.timing && (t.timing.verdict === "moved" || t.timing.verdict === "parts");
     return el("div", { class: "panel-timing" },
       el("div", { class: "timing-row" },
@@ -46,8 +52,7 @@ export const addChoose = (player) => {
       player.timingSaid ? el("p", { class: "timing-said", role: "status" }, player.timingSaid.text)
         : item._local ? null
           : choice({ key: "match", words: player.resyncable(t) ? "Match them to the sound" : "Load them again", ui: "player.subtitles.resync", cls: "plain", run: () => player.resyncSubs() }),
-      moved && !player.timingSaid ? choice({ key: "undo", words: "Back to how they came", ui: "player.subtitles.undo", cls: "plain", run: () => player.undoResync() }) : null,
-      group.at.length > 1 ? choice({ key: "another", words: "Try another one", small: `${n + 1} of ${group.at.length} in ${group.name}`, ui: "player.subtitles.another", cls: "plain", run: () => pick(group.at[(n + 1) % group.at.length]) }) : null);
+      moved && !player.timingSaid ? choice({ key: "undo", words: "Back to how they came", ui: "player.subtitles.undo", cls: "plain", run: () => player.undoResync() }) : null);
   };
 
   const subtitles = () => {
@@ -64,7 +69,8 @@ export const addChoose = (player) => {
       const here = g.at.includes(on);
       return [
         choice({ key: g.name, words: g.name, small: tracks[here ? on : g.at[0]].ai ? "Translated by AI" : null, on: here, ui: "player.subtitles.pick", run: () => { if (!here) { timing = false; pick(g.at[0]); } } }),
-        here ? timingPart(g) : null,
+        here ? another(g) : null,
+        here ? timingPart() : null,
       ];
     });
     const sizes = SUB_STYLE_CHOICES.subSize;

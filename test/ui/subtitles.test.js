@@ -315,10 +315,9 @@ const timed = async (page, srv, { key, kind, block = false, resume = 0 }, signIn
   if (resume) await srv.api.setProgress(me, item.id, resume, item.duration);
   await signIn(me);
   await player.open(page, srv, item.id, { min: 0.2 });
-  // one line for a language; the other ones of it behind "Not in time?", "Try another one"
+  // one line for a language; the other ones of it behind "Another version"
   await player.pick(page, "Subtitles", track.label.replace(/ \d+$/, ""));
   const on = () => page.evaluate(() => ([...document.querySelector(".player video").textTracks].find((t) => t.mode === "showing") || {}).label);
-  if ((await on()) !== track.label) await page.click('.player [data-ui="player.subtitles.timing"]');
   for (let i = 0; i < 3 && (await on()) !== track.label; i++) await page.click('.player [data-ui="player.subtitles.another"]');
   await player.closePanel(page);
   await page.mouse.move(3, 3);

@@ -22,12 +22,10 @@ const SOUNDS = [
   {uiId: 'player.audio.night', words: 'Quiet night', sub: 'Loud scenes are turned down', nightMode: true, dialogueBoost: false},
 ];
 
-const Timing = ({p, on, line}: {p: Session; on: Track; line?: LangLine<Track>}) => {
+const Timing = ({p, on}: {p: Session; on: Track}) => {
   const {timing, delays} = p.s;
   const late = delays[on.url] || 0;
   const mode = resyncMode({isTorrent: p.isTorrent, url: on.url});
-  const same = line?.tracks || [];
-  const nth = same.findIndex(t => t.key === on.key);
   return (
     <View style={s.timing}>
       <View style={s.nudge}>
@@ -39,7 +37,6 @@ const Timing = ({p, on, line}: {p: Session; on: Track; line?: LangLine<Track>}) 
       </View>
       {isSaved(p) ? null : <Pick uiId="player.subtitles.resync" label={timing ? timing.text : mode === 'audio' ? 'Match them to the sound' : 'Load them again'} disabled={!!timing && !timing.done} onPress={() => p.matchSubs()} />}
       {undoable(mode, on.timing) && !timing ? <Pick uiId="player.subtitles.undo" label="Back to how they came" onPress={() => p.unmatchSubs()} /> : null}
-      {same.length > 1 ? <Pick uiId="player.subtitles.another" label="Try another one" sub={`${nth + 1} of ${same.length} in ${line!.name}`} onPress={() => p.pickSub(same[(nth + 1) % same.length])} /> : null}
     </View>
   );
 };
@@ -55,10 +52,12 @@ function Subtitles({p}: {p: Session}) {
   const [first] = useState(subKey);
   const lines = langLines(tracks, {wanted: langCode(prefs.subLang), on: first});
   const has = (l: LangLine<Track>) => l.tracks.some(t => t.key === subKey);
+  const nth = (l: LangLine<Track>) => l.tracks.findIndex(t => t.key === subKey);
   const language = (l: LangLine<Track>) => (
     <React.Fragment key={l.name}>
       <Pick choice uiId="player.subtitles.pick" label={l.name} sub={(has(l) ? on : l.tracks[0])?.ai ? 'Translated by AI' : null} on={has(l)} onPress={() => !has(l) && p.pickSub(l.tracks[0])} />
-      {has(l) && on ? timing ? <Timing p={p} on={on} line={l} /> : <Pick dim uiId="player.subtitles.timing" label="Not in time?" onPress={() => setTiming(true)} /> : null}
+      {has(l) && l.tracks.length > 1 ? <Pick dim uiId="player.subtitles.another" label="Another version" value={`${nth(l) + 1} of ${l.tracks.length}`} onPress={() => p.pickSub(l.tracks[(nth(l) + 1) % l.tracks.length])} /> : null}
+      {has(l) && on ? timing ? <Timing p={p} on={on} /> : <Pick dim uiId="player.subtitles.timing" label="Not in time?" onPress={() => setTiming(true)} /> : null}
     </React.Fragment>
   );
   const style = readStyle(prefs);

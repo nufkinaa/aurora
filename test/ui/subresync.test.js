@@ -132,7 +132,7 @@ const cueStarts = (page, label) => page.evaluate((label) => {
   const t = [...document.querySelector(".player video").textTracks].find((x) => x.label === label);
   return t && t.cues ? [...t.cues].map((c) => c.startTime) : null;
 }, label);
-// one line for a language; the other ones of it behind "Try another one"
+// one line for a language; the other ones of it behind "Another version"
 const CAN = { Hebrew: "Hebrew", "Hebrew 2": "Hebrew", English: "English" };
 const showing = (page) => page.evaluate(() => ([...document.querySelector(".player video").textTracks].find((t) => t.mode === "showing") || {}).label || null);
 const pickExact = async (page, label) => {
@@ -224,7 +224,7 @@ ui.test("after a match the way back to how they came, for everyone; and matched 
 ui.test("a subtitle that matches nothing says so and leaves it exactly as it was", async ({ page, srv, signIn, freshProfile }) => {
   await signIn(await freshProfile());
   await player.open(page, srv, srv.talk.id);
-  await pickExact(page, "Hebrew 2"); // (behind "Try another one")
+  await pickExact(page, "Hebrew 2"); // (behind "Another version")
   await page.waitForFunction(() => { const t = [...document.querySelector(".player video").textTracks].find((x) => x.label === "Hebrew 2"); return t && t.cues && t.cues.length > 20; });
   const before = await cueStarts(page, "Hebrew 2");
   const { words } = await resync(page, "Hebrew 2");
@@ -254,8 +254,7 @@ ui.test("the embedded track is found in time; of two in Hebrew the one that matc
   await page.waitForFunction(() => [...document.querySelector(".player video").textTracks].some((t) => t.mode === "showing"));
   assert.equal(await page.evaluate(() => [...document.querySelector(".player video").textTracks].find((t) => t.mode === "showing").label), "Hebrew");
   assert.deepEqual((await player.menu(page, "Subtitles")).map((i) => [i.text, i.active]), [["Off", false], ["Hebrew", true], ["English", false]]);
-  await openTiming(page);
-  assert.match(await page.textContent('.player [data-ui="player.subtitles.another"]'), /1 of 2 in Hebrew/);
+  assert.match(await page.textContent('.player [data-ui="player.subtitles.another"]'), /Another version, 1 of 2/);
 
   const { words } = await resync(page, "English");
   assert.equal(words, "Already in time — nothing to move");

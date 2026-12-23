@@ -347,7 +347,6 @@ for (const [name, viewport] of [["desktop", DESKTOP], ["phone", PHONE]]) {
 
     // the Windows-1255 file reads as Hebrew, the .ass as English
     await player.menu(page, "Subtitles");
-    await page.click('.player [data-ui="player.subtitles.timing"]');
     await page.click('.player [data-ui="player.subtitles.another"]');
     await waitCue(page, "/בדיקה בעברית 4/.test(cue)");
     await player.pick(page, "Subtitles", "English");
