@@ -93,3 +93,33 @@ describe('a forgotten password', () => {
     expect(title()).not.toBe('Forgot your password?');
   });
 });
+
+describe('Settings, "Look for a newer one"', () => {
+  const front = {is: true};
+  const newer = {version: '6.0.2', url: ''};
+  beforeEach(async () => {
+    front.is = true;
+    mockPanel.mockClear();
+    await show(React.createElement(Settings as React.ComponentType<object>, {navigation: {isFocused: () => front.is}} as object));
+    await act(async () => find('Focusable', 'This TV').onFocusChange(true));
+    await say('update', null);
+    await act(async () => void find('Line', 'Version').onPress());
+  });
+
+  test('there is one: its panel', async () => {
+    await say('update', newer);
+    expect(mockPanel).toHaveBeenCalledWith(newer);
+  });
+
+  test('left meanwhile, for another group or another page: no panel comes up over it', async () => {
+    await act(async () => find('Focusable', 'Account').onFocusChange(true));
+    await say('update', newer);
+    expect(mockPanel).not.toHaveBeenCalled();
+    await act(async () => find('Focusable', 'This TV').onFocusChange(true));
+    await say('update', null);
+    await act(async () => void find('Line', 'Version').onPress());
+    front.is = false;
+    await say('update', newer);
+    expect(mockPanel).not.toHaveBeenCalled();
+  });
+});
