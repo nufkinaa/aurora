@@ -382,6 +382,38 @@ ui.test("a new password: the old one is asked, a wrong one is said on the spot, 
   assert.equal((await api.call("POST", `/api/profiles/${p.id}/unlock`, { password: "a-new-one-1" })).status, 200);
 });
 
+// (the finger was on its way to "Name" when the line of a TV came in above it: the robot's press-13, once in 13 runs)
+for (const [what, wait, least] of [["a moment after the page: it is drawn with them, and nothing goes down a line", 300, 1], ["not at all: the page does not wait for it", 0, 0]]) {
+  ui.test(`Devices: the list of the TVs comes ${what}`, async (h) => {
+    const { page } = h;
+    await h.signIn(await h.freshProfile());
+    await page.addInitScript(([wait]) => {
+      // the server's own list is not heard, only this one
+      const own = Object.getOwnPropertyDescriptor(WebSocket.prototype, "onmessage");
+      Object.defineProperty(WebSocket.prototype, "onmessage", { ...own, set(fn) { own.set.call(this, (e) => { if (!String(e.data).includes('"remote_devices"')) fn.call(this, e); }); } });
+      const tv = { deviceId: "tv-1", name: "Living room TV", kind: "tv", form: "tv", mine: true, wall: false, caps: {}, state: { screen: "home", appState: "active" } };
+      window.stood = [];
+      let named = 0;
+      new MutationObserver(() => {
+        // (set before the page's own timer, and shorter than it: first on the slowest machine too)
+        if (wait && !named && document.querySelector(".set-main h2")) {
+          const ws = import("/js/ws.js");
+          named = setTimeout(async () => (await ws).emit({ type: "remote_devices", devices: [tv], now: Date.now() }), wait);
+        }
+        const n = document.querySelector('[data-ui="settings.devname"]'), y = n && Math.round(n.getBoundingClientRect().top);
+        if (n && window.stood.at(-1) !== y) window.stood.push(y);
+      }).observe(document, { childList: true, subtree: true });
+    }, [wait]);
+    await h.goto("#/preferences/devices");
+    await page.waitForSelector('[data-ui="settings.devname"]');
+    if (least) await page.waitForSelector('[data-ui="settings.tv"]');
+    await page.waitForTimeout(300);
+    const stood = await page.evaluate(() => window.stood);
+    assert.equal(stood.length, 1, `"Name" stood at ${stood.join(" px, then at ")} px`);
+    assert.equal(await page.locator('[data-ui="settings.tv"]').count(), least);
+  });
+}
+
 ui.test("signed-in devices: one line per kind of device, five then All; Sign out everywhere else keeps this one", async (h) => {
   const { page, api, context, srv } = h;
   const p = await api.createProfile("Sess" + Date.now().toString(36).slice(-5));

@@ -94,6 +94,12 @@ export const householdOn = () => household;
 export const listProblem = () => listError;
 /** fn(devices) on every change of the list; returns the unsubscribe */
 export const onDevices = (fn) => { listSubs.add(fn); return () => listSubs.delete(fn); };
+/** The first list is here, or it takes longer than `ms`: a page that shows the TVs is drawn with them, and not pushed down by them a moment later. */
+export const firstDevices = (ms = 450) => heard || new Promise((done) => {
+  const end = () => { clearTimeout(late); off(); done(); };
+  const off = onDevices(end);
+  const late = setTimeout(end, ms);
+});
 /** fn(deviceId, state) on every state the server passes on */
 export const onDeviceState = (fn) => { stateSubs.add(fn); return () => stateSubs.delete(fn); };
 export const findDevice = (id) => devices.find((d) => d.deviceId === id) || null;
