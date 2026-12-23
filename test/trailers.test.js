@@ -144,6 +144,28 @@ test("Apple 4xx → YouTube keys, the error is counted and kept for a day", asyn
   assert.equal(calls.filter((u) => APPLE.test(u)).length, 2, "after a day Apple is asked again");
 });
 
+test("Apple not answering when a week-old trailer is looked at again: the trailer stays, and Apple is asked again a day later", async () => {
+  let up = true;
+  const { calls, store } = rig([
+    [WD_SEARCH, () => wdSearch("Q109228991")],
+    [WD_ENT, () => wdEntity("Q109228991", "P9586", APPLE_ID)],
+    [APPLE, () => (up ? appleMovie([{ title: "Trailer", hlsUrl: HLS }]) : answer(503, {}))],
+  ]);
+  const at = (now) => trailers.trailerFor({ imdbId: DUNE, type: "movie" }, now);
+  assert.equal((await at(NOW)).source, "apple");
+  up = false;
+  assert.equal((await at(NOW + 8 * DAY)).hls, HLS, "the film keeps its trailer");
+  assert.equal((await at(NOW + 8 * DAY + 3600 * 1000)).hls, HLS);
+  assert.equal(calls.filter((u) => APPLE.test(u)).length, 2, "not asked again at every look");
+  assert.equal(signals.byKey("trailer-apple", DAY).get("apple:503"), 1, "still counted for the healer");
+  await at(NOW + 9 * DAY + 1000);
+  assert.equal(calls.filter((u) => APPLE.test(u)).length, 3, "but a day later");
+  // Apple saying the title is gone is still believed
+  X.setFetch(async () => answer(404, {}));
+  assert.equal((await at(NOW + 11 * DAY)).source, "youtube");
+  assert.equal(store.data.clips[APPLE_ID].hls, null);
+});
+
 test("Apple 404 is a plain 'no trailer' (30 days), not a fault", async () => {
   const { store } = rig([
     [WD_SEARCH, () => wdSearch("Q109228991")],

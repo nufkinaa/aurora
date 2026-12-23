@@ -190,7 +190,8 @@ const appleClip = async (appleId, kind, now) => {
     if (err.code === "http" && err.status === 404) entry = { hls: null, at: now };
     else {
       count(`apple:${err.code === "http" ? err.status : err.code}`);
-      entry = { hls: null, err: String(err.message).slice(0, 80), at: now };
+      // the playlist of last week stands (Apple's addresses hold for longer), and is looked at again tomorrow
+      entry = hit && hit.hls ? { hls: hit.hls, at: now - TTL.clipHit + TTL.error } : { hls: null, err: String(err.message).slice(0, 80), at: now };
     }
   }
   st.data.clips[appleId] = entry;
