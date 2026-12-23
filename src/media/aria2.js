@@ -220,6 +220,15 @@ const isMetadataPlaceholder = (files) =>
 // waits for the first and joins it.
 const adding = new Map();
 
+// aria2 refuses a torrent whose files lie there without its .aria2 file ("Download was
+// canceled in order to prevent your file from being truncated"): a complete one has none
+// any more, one that was killed in its first seconds has none yet. Told to check the
+// pieces first, it carries on with what is there.
+const withoutControlFile = (dir) => {
+  const names = fs.readdirSync(dir).filter((f) => !/\.torrent$/i.test(f));
+  return names.length > 0 && !names.some((f) => /\.aria2$/i.test(f));
+};
+
 // Start (or join) the download of one torrent, wanting `fileIndex` (1-based, as
 // aria2 numbers files). Returns the GID of the real torrent download.
 // NOT an async function on purpose: the in-flight entry has to be registered in the
@@ -245,6 +254,7 @@ const add = (magnet, infoHash, fileIndex, opts = {}) => {
       dir,
       "select-file": String(fileIndex),
       "bt-save-metadata": "true",
+      ...(withoutControlFile(dir) ? { "check-integrity": "true" } : {}),
     }]);
 
     // Wait out the metadata phase and return the GID that actually has files.
@@ -496,5 +506,5 @@ module.exports = {
   getGlobalOptions, setGlobalLimits, running, ping, applyEnginePlan,
   // Test-only: the rule that tells the real download apart from the metadata
   // placeholder. Getting this wrong parks every job at 0%, so it is pinned.
-  _internals: { isMetadataPlaceholder },
+  _internals: { isMetadataPlaceholder, withoutControlFile },
 };

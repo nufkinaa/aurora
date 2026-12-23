@@ -2,6 +2,9 @@
 // "downloadEngine" turns into, and what is always there. Pure.
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
 const aria2 = require("../src/media/aria2");
 
 const plan = { maxConcurrent: 13, btMaxPeers: 90 };
@@ -45,6 +48,19 @@ test("downloadEngine: a closed test rig — no DHT, no peer exchange, only its o
   assert.equal(val(a, "bt-exclude-tracker"), "*");
   assert.equal(val(a, "bt-tracker"), "http://127.0.0.1:9/announce");
   assert.equal(val(a, "dht-listen-port"), "40002");
+});
+
+test("bytes that lie there without a control file are checked, not refused: all of them in, or killed in the first seconds", (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aria2-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const { withoutControlFile } = aria2._internals;
+  assert.equal(withoutControlFile(dir), false, "nothing there yet");
+  fs.writeFileSync(path.join(dir, `${"a".repeat(40)}.torrent`), "");
+  assert.equal(withoutControlFile(dir), false, "only the torrent's details");
+  fs.writeFileSync(path.join(dir, "Film.mkv"), "");
+  assert.equal(withoutControlFile(dir), true);
+  fs.writeFileSync(path.join(dir, "Film.mkv.aria2"), "");
+  assert.equal(withoutControlFile(dir), false, "aria2 knows how far it was");
 });
 
 test("nonsense in downloadEngine is ignored, never passed to the engine", () => {
