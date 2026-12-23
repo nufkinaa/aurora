@@ -42,7 +42,7 @@ const asStream = (e, imdbId) => ({
 // real       the catalogue's seasons ([{ number, episodes: [{ season, episode, title, released }] }]),
 //            null when it could not be asked
 // imdbId     the series' id (null: nothing to ask the catalogue by)
-// findOwned  (season, episode) → a library episode or null, for a show whose copy is not `libFlat`
+// findOwned  (season, episode) → a library episode or null: not in `libFlat`, the show lies in two folders
 // → { next: {kind:"library"|"stream", …} | null, why, soon? }   soon: the next one, not out yet
 const decide = ({ cur, libFlat = null, show = null, real = null, imdbId = null, findOwned = null, now = Date.now() }) => {
   const lib = Array.isArray(libFlat) ? libFlat : [];
@@ -66,7 +66,7 @@ const decide = ({ cur, libFlat = null, show = null, real = null, imdbId = null, 
   const want = all[j + 1];
   if (!want) return { next: null, why: "series-end" };
   const owned = lib.find((e) => sameEp(e, want)) || (findOwned ? findOwned(Number(want.season), Number(want.episode)) : null);
-  if (owned && owned.id) return { next: asLibrary({ ...owned, title: owned.title || want.title }, show), why: "owned" };
+  if (owned && owned.id) return { next: asLibrary({ ...owned, title: owned.title || want.title }, owned.showId ? null : show), why: "owned" };
   if (want.released && new Date(want.released).getTime() > now) return { next: null, why: "not-aired", soon: asStream(want, imdbId) };
   return { next: asStream(want, imdbId), why: "not-owned" };
 };
@@ -87,6 +87,8 @@ const nextFor = async (q, deps = {}) => {
     }
   };
 
+  const owner = (about) => (season, episode) => identity.findLibraryPlayable({ ...about, type: "show", season, episode });
+
   if (q.id) {
     identity.ensureStamped();
     const ep = scanner.findById(q.id);
@@ -99,7 +101,7 @@ const nextFor = async (q, deps = {}) => {
     if (quick.why === "adjacent" || quick.why === "no-number") return quick;
     const imdbId = show.imdbId || identity.imdbIdFor(show) || null;
     const real = imdbId ? await metaOf(imdbId) : null;
-    return decide({ cur: ep, libFlat, show, real, imdbId, now });
+    return decide({ cur: ep, libFlat, show, real, imdbId, findOwned: owner({ imdbId }), now });
   }
 
   const imdbId = /^tt\d{4,12}$/.test(String(q.imdbId || "")) ? String(q.imdbId) : null;
@@ -107,8 +109,7 @@ const nextFor = async (q, deps = {}) => {
   const episode = parseInt(q.episode, 10);
   if (!imdbId || !Number.isFinite(season) || !Number.isFinite(episode)) return { next: null, why: "bad-request" };
   const real = await metaOf(imdbId);
-  const findOwned = (s, e) =>
-    identity.findLibraryPlayable({ imdbId, type: "show", title: q.title ? String(q.title).slice(0, 200) : null, year: parseInt(q.year, 10) || null, season: s, episode: e });
+  const findOwned = owner({ imdbId, title: q.title ? String(q.title).slice(0, 200) : null, year: parseInt(q.year, 10) || null });
   return decide({ cur: { season, episode }, libFlat: null, show: null, real, imdbId, findOwned, now });
 };
 

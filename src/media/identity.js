@@ -7,8 +7,9 @@
 //   1. A cached IMDb resolution for a library title is authoritative.
 //   2. Exact normalized-title match, as long as years don't CONTRADICT
 //      (a missing year on either side is fine).
-//   3. Prefix match either way (folder names carry junk words: "Avatar
-//      Movie") ONLY when both years are present and within one.
+//   3. One title begins with the whole of the other (folder names carry junk words:
+//      "Avatar Movie") ONLY when both years are present and within one, and never where
+//      both IMDb ids are known and differ ("Up" and "Up in the Air", both of 2009).
 const scanner = require("./scanner");
 const imdb = require("./imdb");
 const { titleKey: norm } = require("../lib/util");
@@ -28,6 +29,9 @@ const cachedIdOf = (item, type = item && item.type) => {
   );
 };
 
+// The words of one, then more words: "her" begins "her smell", not "hercules".
+const begins = (a, b) => a.startsWith(`${b} `) || b.startsWith(`${a} `);
+
 const titlesMatch = (aTitle, aYear, bTitle, bYear) => {
   const a = norm(aTitle);
   const b = norm(bTitle);
@@ -37,7 +41,7 @@ const titlesMatch = (aTitle, aYear, bTitle, bYear) => {
     return true;
   }
   if (!aYear || !bYear || Math.abs(aYear - bYear) > 1) return false;
-  return a.startsWith(b) || b.startsWith(a);
+  return begins(a, b);
 };
 
 // Fast lookup maps over the library, its titles normalized ONCE; findLibraryFor then
@@ -60,11 +64,15 @@ const libraryMaps = (allItems) => {
 };
 const buildMaps = (allItems) => {
   const byImdb = new Map();
+  const folders = new Map(); // IMDb id -> every item of that id (one show may lie in two folders)
   const byTitle = new Map();
-  const pools = { movie: new Map(), show: new Map() }; // first letter -> [{ item, nt }] (a prefix begins with it too)
+  const pools = { movie: new Map(), show: new Map() }; // first letter -> [{ item, nt, id }] (a prefix begins with it too)
   for (const item of allItems) {
     const id = cachedIdOf(item);
-    if (id) byImdb.set(id, item);
+    if (id) {
+      byImdb.set(id, item);
+      folders.set(id, [...(folders.get(id) || []), item]);
+    }
     const nt = norm(item.title);
     if (!byTitle.has(nt)) byTitle.set(nt, []);
     byTitle.get(nt).push(item);
@@ -74,10 +82,10 @@ const buildMaps = (allItems) => {
     if (!nt) continue;
     const pool = pools[item.type === "show" ? "show" : "movie"];
     const same = pool.get(nt[0]);
-    if (same) same.push({ item, nt });
-    else pool.set(nt[0], [{ item, nt }]);
+    if (same) same.push({ item, nt, id });
+    else pool.set(nt[0], [{ item, nt, id }]);
   }
-  return { byImdb, byTitle, pools };
+  return { byImdb, folders, byTitle, pools };
 };
 
 // The library item a stream identity ({imdbId, type, title, year}) refers
@@ -100,9 +108,10 @@ const findLibraryFor = ({ imdbId, type, title, year } = {}, maps = null) => {
   // … then the strict prefix rule — which REQUIRES both years present and
   // within one, so a query with no year can skip the pool walk entirely.
   if (!year) return null;
-  for (const { item, nt } of m.pools[wantType].get(nq[0]) || []) {
+  for (const { item, nt, id } of m.pools[wantType].get(nq[0]) || []) {
     if (!item.year || Math.abs(item.year - year) > 1) continue;
-    if (nt !== nq && (nt.startsWith(nq) || nq.startsWith(nt))) return item;
+    if (id && imdbId && id !== imdbId) continue;
+    if (begins(nt, nq)) return item;
   }
   return null;
 };
@@ -113,17 +122,20 @@ const findLibraryFor = ({ imdbId, type, title, year } = {}, maps = null) => {
 // can open. Season 0 (specials) is a real season, so the checks are against null,
 // not 0.
 const findLibraryPlayable = (identity = {}, maps = null) => {
-  const lib = findLibraryFor(identity, maps);
+  const m = maps || libraryMaps();
+  const lib = findLibraryFor(identity, m);
   if (!lib) return null;
   const { season, episode } = identity;
   const hasEpisode = season != null && episode != null;
   if (lib.type !== "show") return hasEpisode ? null : lib;
   if (!hasEpisode) return null;
-  for (const s of lib.seasons || []) {
-    if (Number(s.number) !== Number(season)) continue;
-    for (const ep of s.episodes || []) {
-      if (Number(ep.episode) === Number(episode))
-        return { ...ep, showId: lib.id, showTitle: lib.title, cover: lib.cover };
+  for (const show of [lib, ...(m.folders.get(cachedIdOf(lib)) || [])]) {
+    for (const s of show.seasons || []) {
+      if (Number(s.number) !== Number(season)) continue;
+      for (const ep of s.episodes || []) {
+        if (Number(ep.episode) === Number(episode))
+          return { ...ep, showId: show.id, showTitle: show.title, cover: show.cover };
+      }
     }
   }
   return null;

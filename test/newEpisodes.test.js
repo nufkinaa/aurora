@@ -32,16 +32,17 @@ const withMeta = (byImdbId, run) => {
   }
 };
 
-// The downloaded side. Both reads are needed: allItems() to match a show by
+// The downloaded side. Both reads are needed: the index to match a show by
 // title, findById() to turn a played episode id back into a season and number.
 const withLibrary = (items, run) => {
-  const { allItems, findById } = scanner;
-  scanner.allItems = () => items;
+  const { findById } = scanner;
+  const { shows } = scanner.index;
+  scanner.index.shows = items.filter((i) => i.type === "show");
   scanner.findById = (id) => items.find((i) => i.id === id) || null;
   try {
     return run();
   } finally {
-    scanner.allItems = allItems;
+    scanner.index.shows = shows;
     scanner.findById = findById;
   }
 };
@@ -136,6 +137,22 @@ test("a downloaded show is followed on its rating alone, with no catalogue entry
         followed.map((s) => ({ id: s.id, imdbId: s.imdbId })),
         [{ id: "lib9", imdbId: "tt9" }],
       );
+    }),
+  );
+});
+
+test("the show you follow is the one on the row, not another of the same name, nor the first with a Hebrew one", () => {
+  const library = [
+    show({ id: "old", imdbId: "tt80", title: "Shogun", year: 1980 }),
+    show({ id: "new", imdbId: "tt24", title: "Shogun", year: 2024 }),
+    show({ id: "shtisel", imdbId: "tt13", title: "שטיסל", year: 2013 }),
+    show({ id: "fauda", imdbId: "tt15", title: "פאודה", year: 2015 }),
+  ];
+  withLibrary(library, () =>
+    withMeta({ tt24: { title: "Shogun", imdbId: "tt24", year: 2024, ...seasons({ released: iso(-3) }) } }, () => {
+      const followed = (watchlist, ratings = {}, catalogue = catalogueOf(...library)) => newEpisodes.followedShows({ watchlist, ratings, catalogue }).map((s) => s.id);
+      assert.deepStrictEqual(followed(["new", "fauda"]), ["new", "fauda"]);
+      assert.deepStrictEqual(followed([], { tt24: 5 }, new Map()), ["new"], "known by its rating only");
     }),
   );
 });

@@ -13,7 +13,9 @@ const scanner = require("./scanner");
 //
 // A Set, not a counter: the same episode watched from two torrents is two progress
 // keys and one episode.
-const watchedIndex = ({ progress = {}, streamItems = {} } = {}) => {
+// `titles`: the history by title ("tt1", "tt1:2:3": profiles.stateOf), which alone still
+// says what a library file was that is no longer there.
+const watchedIndex = ({ progress = {}, streamItems = {}, titles = {} } = {}) => {
   const movies = new Set();
   const episodes = new Map();
 
@@ -65,6 +67,12 @@ const watchedIndex = ({ progress = {}, streamItems = {} } = {}) => {
     }
     // Progress recorded against a show id itself names no episode, so there is
     // nothing countable in it — better ignored than guessed at.
+  }
+  for (const key in titles) {
+    if (!titles[key] || !titles[key].finished) continue;
+    const cut = key.indexOf(":");
+    if (cut < 0) addMovie(key);
+    else addEpisode(key.slice(cut + 1), key.slice(0, cut));
   }
 
   return { movies, episodes };

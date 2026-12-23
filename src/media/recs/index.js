@@ -11,6 +11,7 @@
 // Layers: titleindex.js (what is known about a title), taxonomy.js (themes, genres),
 // features.js (vectors), person.js (the taste model), alsoloved.js, rank.js (scoring
 // and the rows).
+const crypto = require("crypto");
 const titleindex = require("./titleindex");
 const features = require("./features");
 const person = require("./person");
@@ -262,9 +263,16 @@ const heldSteps = function* (key, stamp, steps, now = Date.now(), holdMs = HOLD_
 };
 const held = (key, stamp, build, now, holdMs) => slices.finish(heldSteps(key, stamp, function* () { return build(); }, now, holdMs));
 
+// What a person SAID (stars, genres, "Love it", "Not for me"): part of the keys below, so
+// that it counts on their next Home.
+const saidBy = (profileId) => {
+  const { ratings, likedGenres, likedTitles, dislikedTitles } = dep.profiles().stateOf(profileId);
+  return crypto.createHash("sha1").update(JSON.stringify([ratings, likedGenres, likedTitles, dislikedTitles])).digest("base64url").slice(0, 12);
+};
+
 const modelFor = (profileId, now = Date.now()) => {
   const profiles = dep.profiles();
-  const key = `model|${ALGO}|${profileId}|${dayOf(now)}`;
+  const key = `model|${ALGO}|${profileId}|${dayOf(now)}|${saidBy(profileId)}`;
   return held(key, profiles.signalsStamp(profileId), () => {
     const events = eventsFor(profileId, now);
     const model = person.buildModel(events, { vectorFor, titleFor, now });
@@ -342,7 +350,7 @@ const homeRowSteps = function* ({ profileId, used = [], allow = null, allowKey =
       if (id) usedIds.add(id);
     }
   }
-  const key = `rows|${ALGO}|${profileId}|${day}|${allow ? `kids${allowKey}` : ""}|${lead}|${[...usedIds].sort().join(",")}`;
+  const key = `rows|${ALGO}|${profileId}|${day}|${saidBy(profileId)}|${allow ? `kids${allowKey}` : ""}|${lead}|${[...usedIds].sort().join(",")}`;
   const built = yield* heldSteps(key, profiles.signalsStamp(profileId), function* () {
     const model = modelFor(profileId, now);
     yield;

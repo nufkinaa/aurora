@@ -13,34 +13,48 @@ const MAX_ROWS = 8;
 const MAX_ITEMS = 24;
 const MIN_ITEMS = 4;
 
-// Every name one title goes by. A resume card of an episode stands for its show.
-const keysOf = (i) => {
-  const show = !!i.showTitle;
-  const title = String(show ? i.showTitle : i.title || "").toLowerCase().trim();
-  return [i.imdbId, i.showId, show ? null : i.id, title && `${show || i.type === "show" ? "show" : "movie"}|${title}`].filter(Boolean);
+// Every id one title goes by, and its words. A resume card of an episode stands for its show.
+const keysOf = (i) => [i.imdbId, i.showId, i.showTitle ? null : i.id].filter(Boolean);
+const nameOf = (i) => {
+  const title = String(i.showTitle || i.title || "").toLowerCase().trim();
+  return title && `${i.showTitle || i.type === "show" ? "show" : "movie"}|${title}`;
+};
+const yearOf = (i) => (i.showTitle ? 0 : Number(i.year) || 0); // (0: unknown; an episode's may be its own)
+// The titles already on the page. Of one name only: two films ("Dune", 1984 and 2021) where
+// both years are known and more than one apart.
+const seenSet = () => {
+  const ids = new Set();
+  const years = new Map(); // name -> the years it was seen with
+  return {
+    has: (i) => keysOf(i).some((k) => ids.has(k)) || (years.get(nameOf(i)) || []).some((y) => !y || !yearOf(i) || Math.abs(y - yearOf(i)) <= 1),
+    add: (i) => {
+      for (const k of keysOf(i)) ids.add(k);
+      const name = nameOf(i);
+      if (name) years.set(name, [...(years.get(name) || []), yearOf(i)]);
+    },
+  };
 };
 
 const compose = (candidates, { max = MAX_ROWS, cap = MAX_ITEMS } = {}) => {
-  const shown = new Set();
+  const shown = seenSet();
   const out = [];
   for (const candidate of candidates) {
     if (out.length >= max) break;
     const row = typeof candidate === "function" ? candidate(out.length) : candidate;
     if (!row || !row.items || !row.items.length) continue;
     const { min = MIN_ITEMS, ...rest } = row;
-    const mine = new Set();
+    const mine = seenSet();
     const items = row.live ? row.items : [];
     if (!row.live) {
       for (const i of row.items) {
-        const keys = keysOf(i);
-        if (keys.some((k) => shown.has(k) || mine.has(k))) continue;
-        for (const k of keys) mine.add(k);
+        if (shown.has(i) || mine.has(i)) continue;
+        mine.add(i);
         items.push(i);
         if (items.length >= cap) break;
       }
       if (items.length < min) continue;
     }
-    for (const i of items) for (const k of keysOf(i)) shown.add(k);
+    for (const i of items) shown.add(i);
     out.push({ ...rest, items });
   }
   // The TV takes its lead picture from the first card of the first row, and a

@@ -25,36 +25,49 @@ const write = (name, ...boxes) => {
   return f;
 };
 
-test("indexInfo: an MP4's index — its size, and whether it comes before the film", () => {
+test("indexInfo: an MP4's index — its size, and whether it comes before the film", async () => {
   P.reset();
   const front = write("front.mp4", box("ftyp", 32), box("moov", 5000), box("free", 8), box("mdat", 20000));
   const tail = write("tail.mp4", box("ftyp", 32), box("free", 8), box("mdat", 20000), box("moov", 7000));
-  assert.deepEqual(playprep.indexInfo(front), { bytes: 5000, front: true });
-  assert.deepEqual(playprep.indexInfo(tail), { bytes: 7000, front: false });
-  assert.deepEqual(playprep.indexInfo(write("film.m4v", box("ftyp", 32), box("moov", 900), box("mdat", 100))), { bytes: 900, front: true });
+  assert.deepEqual(await playprep.indexInfo(front), { bytes: 5000, front: true });
+  assert.deepEqual(await playprep.indexInfo(tail), { bytes: 7000, front: false });
+  assert.deepEqual(await playprep.indexInfo(write("film.m4v", box("ftyp", 32), box("moov", 900), box("mdat", 100))), { bytes: 900, front: true });
 });
 
-test("indexInfo: nothing for a file that is not an MP4, is fragmented, has no index, or is not there", () => {
+test("indexInfo: nothing for a file that is not an MP4, is fragmented, has no index, or is not there", async () => {
   P.reset();
-  assert.equal(playprep.indexInfo(write("film.mkv", box("ftyp", 32), box("moov", 5000))), null, "not by its name");
-  assert.equal(playprep.indexInfo(write("junk.mp4", Buffer.alloc(4096, 0x41))), null, "not by its bytes");
-  assert.equal(playprep.indexInfo(write("frag.mp4", box("ftyp", 32), box("moov", 800), box("moof", 100), box("mdat", 500))), null, "fragmented");
-  assert.equal(playprep.indexInfo(write("nomoov.mp4", box("ftyp", 32), box("mdat", 500))), null);
-  assert.equal(playprep.indexInfo(write("empty.mp4", Buffer.alloc(0))), null);
-  assert.equal(playprep.indexInfo(path.join(tmp, "missing.mp4")), null);
+  assert.equal(await playprep.indexInfo(write("film.mkv", box("ftyp", 32), box("moov", 5000))), null, "not by its name");
+  assert.equal(await playprep.indexInfo(write("junk.mp4", Buffer.alloc(4096, 0x41))), null, "not by its bytes");
+  assert.equal(await playprep.indexInfo(write("frag.mp4", box("ftyp", 32), box("moov", 800), box("moof", 100), box("mdat", 500))), null, "fragmented");
+  assert.equal(await playprep.indexInfo(write("nomoov.mp4", box("ftyp", 32), box("mdat", 500))), null);
+  assert.equal(await playprep.indexInfo(write("empty.mp4", Buffer.alloc(0))), null);
+  assert.equal(await playprep.indexInfo(path.join(tmp, "missing.mp4")), null);
   // a box that claims less than a header is a broken file, not an endless loop
   const liar = Buffer.concat([box("ftyp", 32), Buffer.alloc(16)]);
-  assert.equal(playprep.indexInfo(write("liar.mp4", liar)), null);
+  assert.equal(await playprep.indexInfo(write("liar.mp4", liar)), null);
 });
 
-test("indexInfo: remembered per file — and read again when the file changes", () => {
+test("indexInfo: a film on a disk that is waking up holds nobody up, and its own page for a moment only", async (t) => {
+  P.reset();
+  const f = write("asleep.mp4", box("ftyp", 32), box("moov", 1000), box("mdat", 100));
+  const { open } = fs.promises;
+  const wake = {};
+  wake.up = new Promise((r) => { wake.now = r; });
+  t.mock.method(fs.promises, "open", async (...a) => { await wake.up; return open(...a); });
+  t.mock.method(fs, "openSync", () => assert.fail("read while the whole server waits"));
+  assert.equal(await playprep.indexInfo(f), null, "not known in time");
+  wake.now();
+  assert.deepEqual(await playprep.indexInfo(f), { bytes: 1000, front: true }, "known by the time it is played");
+});
+
+test("indexInfo: remembered per file — and read again when the file changes", async () => {
   P.reset();
   const f = write("change.mp4", box("ftyp", 32), box("moov", 1000), box("mdat", 100));
-  assert.deepEqual(playprep.indexInfo(f), { bytes: 1000, front: true });
+  assert.deepEqual(await playprep.indexInfo(f), { bytes: 1000, front: true });
   // replaced by another cut of the film (a new mtime)
   fs.writeFileSync(f, Buffer.concat([box("ftyp", 32), box("mdat", 100), box("moov", 2000)]));
   fs.utimesSync(f, new Date(), new Date(Date.now() + 5000));
-  assert.deepEqual(playprep.indexInfo(f), { bytes: 2000, front: false });
+  assert.deepEqual(await playprep.indexInfo(f), { bytes: 2000, front: false });
 });
 
 // ---------- warm ----------

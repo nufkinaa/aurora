@@ -248,8 +248,9 @@ const seriesFor = (itemId, deps) => {
 };
 
 // entries: [[itemId, progressRow]] — the progress VIEW (library ids filled in
-// from their title rows), any order.
-const pick = (entries, deps, { max = MAX_ITEMS, now = Date.now() } = {}) => {
+// from their title rows), any order. `allow`: what a person in Children mode may see; the
+// rest takes no place on the row (their parent's evenings are in the same history).
+const pick = (entries, deps, { max = MAX_ITEMS, now = Date.now(), allow = null } = {}) => {
   // Newest first; on a tie a row that still has its file goes before one
   // whose file is gone (a re-download's new id carries the same stamp).
   const isGone = (id) => !String(id).startsWith("torrent|") && !deps.libraryItem(id);
@@ -261,7 +262,7 @@ const pick = (entries, deps, { max = MAX_ITEMS, now = Date.now() } = {}) => {
   const films = new Set();
   const upNextDismissed = deps.upNextDismissed || {};
   const hidden = deps.hidden || {};
-  const add = (card, e, itemId) => items.push({ ...card, seriesKey: seriesKeyOf(e.ser, card, itemId) });
+  const add = (card, e, itemId) => { if (!allow || allow(card)) items.push({ ...card, seriesKey: seriesKeyOf(e.ser, card, itemId) }); };
   const known = new Map();
   const look = (id, prog) => { if (!known.has(id)) known.set(id, resolve(id, prog, deps)); return known.get(id); };
   const started = (prog) => !!prog && prog.updatedAt > 0 && begun(prog);

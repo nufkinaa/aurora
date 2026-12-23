@@ -36,6 +36,15 @@ test("one title goes by several names: library id, IMDb id, or only its words", 
   assert.equal(fargo.length, 2, "a film and a series of one name are two titles");
 });
 
+test("two films of one name, years apart, are two films", () => {
+  const dune = (id, year) => ({ id, title: "Dune", type: "movie", year });
+  const out = compose([
+    { id: "a", title: "a", min: 1, items: [dune("lib1", 2021)] },
+    { id: "b", title: "b", min: 1, items: [dune("lib2", 1984), { imdbId: "tt1", title: "Dune", type: "movie", year: 2020 }, { imdbId: "tt8", title: "Dune", type: "movie" }, film(2)] },
+  ]);
+  assert.deepEqual(out[1].items.map((i) => i.id || i.imdbId), ["lib2", "tt2"], "a year beside it, or none at all: the one already shown");
+});
+
 test("what you are watching is shown as it is, and its show is offered nowhere else", () => {
   const episode = (e) => ({ id: `ep${e}`, showId: "s1", showTitle: "Severance", title: "Severance", type: "show", episode: e });
   const out = compose([
