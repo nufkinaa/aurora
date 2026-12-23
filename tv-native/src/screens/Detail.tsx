@@ -15,7 +15,7 @@ import Row from '../components/Row';
 import {Empty, ErrorState} from '../components/States';
 import type {StripApi} from '../components/Strip';
 import {HeroItem} from '../api';
-import {pressMovedFocus, afterFocusLeaves, requestRailOpen, useFocusFallback, useIsLive, useTVKeys} from '../focus';
+import {pressMovedFocus, afterFocusLeaves, railOpen, requestRailOpen, useFocusFallback, useIsLive, useTVKeys} from '../focus';
 import {colRowId, COL_TOP_ID, columnTargets, Layout, restOffset} from '../homeLayout';
 import {bannerLine, ltr, notesShown} from '../householdRecs';
 import {RootStackParamList} from '../navigation';
@@ -48,7 +48,8 @@ export default function Detail({route, navigation}: NativeStackScreenProps<RootS
   const {page, setSeason, from, listed, list, line, waiting, act} = usePage(route.params, navigation, live, {
     versions: openVersions,
     then: afterFocusLeaves,
-    onWait: () => playRef.current?.requestTVFocus?.(),
+    // (the server took its time over it, and the menu has been opened meanwhile: the focus stays there)
+    onWait: () => void (railOpen() || playRef.current?.requestTVFocus?.()),
     onPlay: () => onPlay.current,
   });
   const {t, gone, ready, season, place, profileId} = page;

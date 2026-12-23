@@ -10,12 +10,13 @@ jest.mock('react-native', () => ({
   FlatList: (p: {data: unknown[]; renderItem: (o: {item: unknown; index: number}) => unknown}) => p.data.map((item, index) => p.renderItem({item, index})),
   BackHandler: {addEventListener: () => ({remove: () => {}})},
 }));
+const mockTook = jest.fn(); // what was asked to take the focus
 jest.mock('../../src/components/Focusable', () => {
   const R = jest.requireActual('react');
   return {
     __esModule: true,
     default: ({ref, invert, children, ...p}: Record<string, unknown>) => {
-      R.useImperativeHandle(ref, () => ({requestTVFocus: () => {}}));
+      R.useImperativeHandle(ref, () => ({requestTVFocus: () => mockTook(p.uiId)}));
       return R.createElement('Focusable', p, typeof invert === 'function' ? invert('#fff') : (children as never));
     },
   };
@@ -47,6 +48,7 @@ jest.mock('../../src/playback/ahead', () => ({
 }));
 jest.mock('../../src/myList', () => ({onMyList: async () => false, setMyList: async () => {}}));
 jest.mock('../../src/navSection', () => ({useMe: () => ({id: 'p1', follows: []}), patchMe: () => {}}));
+const mockMenu = {open: false};
 jest.mock('../../src/focus', () => ({
   useFocusFallback: () => {},
   useKeyTrap: () => {},
@@ -54,6 +56,7 @@ jest.mock('../../src/focus', () => ({
   useIsLive: () => true,
   pressMovedFocus: () => false,
   requestRailOpen: () => {},
+  railOpen: () => mockMenu.open,
   afterFocusLeaves: (fn: () => void) => fn(),
 }));
 const mockSocket: {hear: Record<string, (d: unknown) => void>} = {hear: {}};
@@ -88,6 +91,7 @@ beforeEach(() => {
   nav.push.mockClear();
   nav.goBack.mockClear();
   mockToast.mockClear();
+  mockTook.mockClear();
   mockRest.held = null;
   mockWarm.mockClear();
   mockDrop.mockClear();
@@ -247,6 +251,19 @@ describe('a film that is not here', () => {
     await flush(1500);
     expect(nav.push).toHaveBeenCalledTimes(1);
     expect(nav.push).toHaveBeenCalledWith('Player', expect.objectContaining({id: 'new'}));
+  });
+  test('the menu opened while the server looks for it keeps the focus', async () => {
+    server.streams = [good];
+    await open(card);
+    await press('detail.play');
+    expect(mockTook.mock.calls).toEqual([['detail.play']]); // (Play may have been pressed on an episode further down)
+    mockTook.mockClear();
+    await act(async () => tree.unmount());
+    mockMenu.open = true;
+    await open(card);
+    await press('detail.play');
+    mockMenu.open = false;
+    expect(mockTook).not.toHaveBeenCalled();
   });
   test('only cinema recordings: nothing is fetched before a yes', async () => {
     server.streams = [{...good, cam: true}];
