@@ -8,8 +8,8 @@ import android.content.pm.PackageInstaller
 /**
  * Hears how a quiet update went (UpdaterModule.installQuietly).
  *
- * A successful install replaces this process, so nothing is heard for it. What
- * arrives here is the other two outcomes: Android wants the viewer to confirm
+ * A successful install replaces this process; the new one hears that. What
+ * arrives in this one is the other two outcomes: Android wants the viewer to confirm
  * after all (STATUS_PENDING_USER_ACTION), or the install failed. Either way
  * the result is written down — the app reads it on its next check and goes
  * back to offering the update with the ordinary prompt — and a session that

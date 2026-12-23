@@ -16,6 +16,7 @@ import java.util.zip.ZipFile
  */
 internal object UpdateProfile {
   private const val REFUSED = "profileRefused"
+  private const val SENT = "profileSent"
   private const val MOST = 2L * 1024 * 1024
 
   private fun beside(apk: File) = File(apk.path.removeSuffix(".apk") + ".dm")
@@ -43,16 +44,26 @@ internal object UpdateProfile {
   /** Into the session, under the name of the .apk in it. */
   fun write(session: PackageInstaller.Session, name: String, apk: File, prefs: SharedPreferences) {
     val file = beside(apk)
-    if (!file.exists() || prefs.getBoolean(REFUSED, false)) return
+    if (!goes(file, prefs)) return
     session.openWrite(name.removeSuffix(".apk") + ".dm", 0, file.length()).use { out ->
       file.inputStream().use { it.copyTo(out) }
       session.fsync(out)
     }
   }
 
-  /** How the installation went: one that failed is tried without it the next time. */
+  internal fun goes(file: File, prefs: SharedPreferences): Boolean {
+    val goes = file.exists() && !prefs.getBoolean(REFUSED, false)
+    prefs.edit().putBoolean(SENT, goes).apply()
+    return goes
+  }
+
+  /**
+   * How the installation went. After one that failed with it, it stays out until an installation has gone in (it may
+   * have been that one alone: half a file, no room); one that failed without it says nothing about it.
+   */
   fun heard(status: Int, prefs: SharedPreferences) {
     val bad = status == PackageInstaller.STATUS_FAILURE || status == PackageInstaller.STATUS_FAILURE_INVALID || status == PackageInstaller.STATUS_FAILURE_INCOMPATIBLE
-    if (bad) prefs.edit().putBoolean(REFUSED, true).apply()
+    if (bad && prefs.getBoolean(SENT, false)) prefs.edit().putBoolean(REFUSED, true).apply()
+    if (status == PackageInstaller.STATUS_SUCCESS) prefs.edit().remove(REFUSED).apply()
   }
 }
