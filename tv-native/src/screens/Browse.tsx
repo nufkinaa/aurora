@@ -12,7 +12,7 @@ import PageHead from '../components/Page';
 import Sheet from '../components/Sheet';
 import {Empty, ErrorState} from '../components/States';
 import Words from '../components/Words';
-import {api, HeroItem} from '../api';
+import {api, forgetLibraryReads, HeroItem} from '../api';
 import {useApp} from '../AppContext';
 import {ADDED, genreOf, hereOnly, ORDERS, PLAIN, saysOf, View as BrowseView} from '../browse';
 import {afterFocusLeaves} from '../focus';
@@ -109,7 +109,10 @@ export default function Browse({route, navigation}: NativeStackScreenProps<RootS
       message={child ? 'Nothing for this age here yet' : 'Nothing here yet'}
       detail={`${title} appear here as soon as they are in the library.`}
       actionLabel="Look again"
-      onAction={next}
+      onAction={() => {
+        forgetLibraryReads();
+        open(PLAIN);
+      }}
     />
   );
   const foot =

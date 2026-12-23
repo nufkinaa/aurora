@@ -1,0 +1,118 @@
+// Movies and Shows, and a series of films, as the remote drives them (src/screens/Browse.tsx, Franchise.tsx).
+import React from 'react';
+import TestRenderer, {act} from 'react-test-renderer';
+
+type Any = Record<string, any>;
+const mockApi: Record<string, jest.Mock> = {};
+const mockMade: string[] = []; // the cards that were made or made again
+const mockLive = {on: true, tell: () => {}};
+jest.mock('react-native', () => ({
+  ...jest.requireActual('./rn-stub.js'),
+  ActivityIndicator: 'ActivityIndicator',
+  FlatList: (p: Any) => [p.ListHeaderComponent, ...p.data.map((item: Any, index: number) => p.renderItem({item, index}))].map((x, i) => jest.requireActual('react').cloneElement(x, {key: i})),
+}));
+jest.mock('../../src/api', () => ({
+  forgetLibraryReads: () => mockApi.forget(),
+  api: new Proxy({}, {get: (_, k: string) => (k === 'genresThere' ? () => undefined : (...a: unknown[]) => mockApi[k](...a))}),
+}));
+jest.mock('../../src/components/Card', () => {
+  const R = jest.requireActual('react');
+  return {
+    __esModule: true,
+    CARD_W: 104,
+    default: R.memo((p: Any) => {
+      mockMade.push(p.item.title);
+      return null;
+    }),
+  };
+});
+jest.mock('../../src/components/Grid', () => ({__esModule: true, GridWaiting: () => null, default: (p: Any) => [p.head, p.items, !p.groups[0].items.length && p.empty].map((x, i) => x && jest.requireActual('react').cloneElement(x, {key: i}))}));
+jest.mock('../../src/components/Btn', () => ({__esModule: true, default: 'Btn'}));
+jest.mock('../../src/components/Words', () => ({__esModule: true, default: 'Words'}));
+jest.mock('../../src/components/Line', () => ({__esModule: true, default: 'Line'}));
+jest.mock('../../src/components/Sheet', () => ({__esModule: true, default: 'Sheet'}));
+jest.mock('../../src/components/MiniSpinner', () => ({__esModule: true, default: 'MiniSpinner'}));
+jest.mock('../../src/components/NavRail', () => ({__esModule: true, default: () => null}));
+jest.mock('../../src/components/Page', () => ({__esModule: true, default: () => null}));
+jest.mock('../../src/components/States', () => ({Empty: 'Empty', ErrorState: 'ErrorState'}));
+jest.mock('../../src/AppContext', () => ({useApp: () => ({profileId: 'p1'})}));
+jest.mock('../../src/navSection', () => ({useMe: () => null}));
+jest.mock('../../src/navLock', () => ({canNavigate: () => true}));
+jest.mock('../../src/navigation', () => ({}));
+jest.mock('../../src/pageAhead', () => ({titleParams: (item: Any) => ({item})}));
+jest.mock('../../src/realtime', () => ({onMessage: () => () => {}}));
+jest.mock('../../src/toast', () => ({showToast: () => {}}));
+jest.mock('../../src/useRouteShown', () => ({useRouteShown: () => {}}));
+jest.mock('../../src/focus', () => {
+  const R = jest.requireActual('react');
+  return {
+    afterFocusLeaves: (fn: () => void) => fn(),
+    useFocusFallback: () => {},
+    useIsLive: () => {
+      const [on, set] = R.useState(mockLive.on);
+      mockLive.tell = () => set(mockLive.on);
+      return on;
+    },
+  };
+});
+
+import {clearProfileCaches} from '../../src/profileScope';
+import Browse from '../../src/screens/Browse';
+import Franchise from '../../src/screens/Franchise';
+
+let r: TestRenderer.ReactTestRenderer | null = null;
+const pass = (t: number) => act(async () => void (await jest.advanceTimersByTimeAsync(t)));
+const show = async (Page: any, params: Any) => {
+  await act(async () => {
+    r = TestRenderer.create(<Page route={{params}} navigation={{push: () => {}}} />);
+  });
+  await pass(50);
+};
+const words = () => r!.root.findAll(n => (n.type as unknown) === 'Words')[0]?.props as Any;
+const away = async () => {
+  for (const on of [false, true]) {
+    mockLive.on = on;
+    await act(async () => mockLive.tell());
+  }
+  await pass(50);
+};
+const films = (n: number) => Array.from({length: n}, (_, i) => ({id: `disc:tt${i}`, imdbId: `tt${i}`, type: 'movie', title: `Film ${i}`}));
+
+beforeEach(() => {
+  jest.useFakeTimers();
+  mockLive.on = true;
+  mockMade.length = 0;
+  clearProfileCaches();
+  for (const k of ['shelf', 'catalog', 'catalogGenres', 'state', 'franchise', 'franchiseSetOrder', 'forget']) mockApi[k] = jest.fn();
+  mockApi.shelf.mockResolvedValue([]);
+  mockApi.state.mockResolvedValue({});
+  mockApi.catalogGenres.mockResolvedValue({genres: ['Comedy', 'Drama']});
+  mockApi.catalog.mockResolvedValue({items: films(50), hasMore: true});
+});
+afterEach(async () => {
+  await act(async () => r?.unmount());
+  jest.useRealTimers();
+});
+
+test('"Look again" looks', async () => {
+  mockApi.catalog.mockResolvedValue({items: [], hasMore: false});
+  await show(Browse, {kind: 'movie'});
+  const said = () => r!.root.findAll(n => (n.type as unknown) === 'Empty')[0]?.props as Any;
+  expect(said().actionLabel).toBe('Look again');
+  const asked = mockApi.catalog.mock.calls.length;
+  mockApi.catalog.mockResolvedValue({items: films(50), hasMore: true});
+  await act(async () => said().onAction());
+  await pass(50);
+  expect([mockApi.catalog.mock.calls.length, said()]).toEqual([asked + 1, undefined]);
+});
+
+const series = (order = 'release', seen = 0) => ({
+  name: 'Series',
+  summary: null,
+  order,
+  orders: [
+    {id: 'release', label: 'As they came out'},
+    {id: 'story', label: 'As the story goes'},
+  ],
+  entries: Array.from({length: 53}, (_, i) => ({imdbId: `tt${i}`, type: 'movie', title: `Part ${i}`, year: 2000 + i, position: i + 1, optional: false, state: i < seen ? 'watched' : null, onServer: {id: `f${i}`, type: 'movie'}})),
+});

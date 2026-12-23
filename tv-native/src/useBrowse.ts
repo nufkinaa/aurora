@@ -155,7 +155,8 @@ export function useBrowse(kind: Kind, profileId: string) {
 
   const open = useCallback(
     (view: View) => {
-      if (sameView(view, run.current.view)) return;
+      const r = run.current;
+      if (sameView(view, r.view) && !(r.over && !r.items.length)) return; // (nothing there: "Look again")
       turn.current++;
       busy.current = false;
       fails.current = 0;

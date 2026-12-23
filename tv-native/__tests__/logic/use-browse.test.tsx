@@ -122,3 +122,14 @@ test('what is here comes in also when it is slower than the only page of a genre
   await pass(5000);
   expect([names().length, b.shown.state]).toEqual([7, 'ready']);
 });
+
+test('nothing here yet, and "Look again" looks', async () => {
+  await enter();
+  expect([names(), b.shown.state]).toEqual([[], 'ready']);
+  pages({items: films(0, 50), hasMore: true});
+  await open(PLAIN);
+  expect(names().length).toBe(50);
+  const asked = mockCatalog.mock.calls.length;
+  await open(PLAIN); // (what is on the screen is not read again)
+  expect(mockCatalog.mock.calls.length).toBe(asked);
+});
