@@ -44,6 +44,11 @@ const similarity = (a, b) => {
 };
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// Be polite to the APIs: TVMaze takes 20 questions in 10 seconds, Wikipedia one after the
+// other. TMDB takes 40 a second.
+const pause = (type) => sleep(type !== "show" && config.TMDB_KEY ? 250 : 900);
+// The whole file is written each time: during a pass of hundreds of titles, twice a minute.
+const SAVE = { within: 30 * 1000 };
 
 // The timeout, the host's fair share and its breaker come from lib/upstream.js. This
 // module's own back-off below is the retry; upstream does not add another.
@@ -265,7 +270,7 @@ const afterPass = () => {
 };
 
 const TELL_EVERY_MS = 30 * 1000;
-// Fetch metadata for every item that doesn't have it yet, one at a time.
+// Fetch metadata for every item that doesn't have it yet, one film and one show at a time.
 const enrich = async (items) => {
   if (!config.ONLINE_METADATA) return;
   if (running) { pending = items; return; }
@@ -283,57 +288,63 @@ const enrich = async (items) => {
     toldAt = Date.now();
   };
 
-  for (const item of items) {
-    const key = keyOfItem(item);
-    const existing = store.data[key];
-    if (existing) {
-      if (existing.custom) continue; // someone's own video (media/uploads.js): never looked up
-      if (!existing.failed) {
-        // The metadata is fine but the poster download failed: retried daily, from the URL
-        // kept for this.
-        if (
-          !existing.poster &&
-          existing.posterUrl &&
-          posterRetries++ < 10 &&
-          Date.now() - (existing.posterFailedAt || 0) > RETRY_POSTER_MS
-        ) {
-          const poster = await cachePoster(existing.posterUrl);
-          if (poster) {
-            existing.poster = poster;
-            delete existing.posterFailedAt;
-            news++;
-          } else {
-            existing.posterFailedAt = Date.now();
+  // Films and shows side by side: they come from different places, and a house's shows do not
+  // wait for its thousand films.
+  const lane = async (type) => {
+    for (const item of items) {
+      if ((item.type === "show") !== (type === "show")) continue;
+      const key = keyOfItem(item);
+      const existing = store.data[key];
+      if (existing) {
+        if (existing.custom) continue; // someone's own video (media/uploads.js): never looked up
+        if (!existing.failed) {
+          // The metadata is fine but the poster download failed: retried daily, from the URL
+          // kept for this.
+          if (
+            !existing.poster &&
+            existing.posterUrl &&
+            posterRetries++ < 10 &&
+            Date.now() - (existing.posterFailedAt || 0) > RETRY_POSTER_MS
+          ) {
+            const poster = await cachePoster(existing.posterUrl);
+            if (poster) {
+              existing.poster = poster;
+              delete existing.posterFailedAt;
+              news++;
+            } else {
+              existing.posterFailedAt = Date.now();
+            }
+            store.save(SAVE);
+            tell();
+            await pause(type);
           }
-          store.save();
-          tell();
-          await sleep(900);
+          continue;
         }
-        continue;
+        if (Date.now() - existing.fetchedAt < RETRY_FAILED_MS) continue;
       }
-      if (Date.now() - existing.fetchedAt < RETRY_FAILED_MS) continue;
-    }
 
-    try {
-      const meta =
-        item.type === "show"
-          ? await fetchShowMeta(item.title)
-          : await fetchMovieMeta(item.title, item.year);
+      try {
+        const meta =
+          item.type === "show"
+            ? await fetchShowMeta(item.title)
+            : await fetchMovieMeta(item.title, item.year);
 
-      if (meta) {
-        await keep(key, meta);
-        news++;
-      } else {
+        if (meta) {
+          await keep(key, meta);
+          news++;
+        } else {
+          store.data[key] = { failed: true, fetchedAt: Date.now() };
+        }
+      } catch (err) {
+        console.warn(`Metadata fetch failed for "${item.title}": ${err.message}`);
         store.data[key] = { failed: true, fetchedAt: Date.now() };
       }
-    } catch (err) {
-      console.warn(`Metadata fetch failed for "${item.title}": ${err.message}`);
-      store.data[key] = { failed: true, fetchedAt: Date.now() };
+      store.save(SAVE);
+      tell();
+      await pause(type);
     }
-    store.save();
-    tell();
-    await sleep(900); // be polite to the APIs
-  }
+  };
+  await Promise.all([lane("movie"), lane("show")]);
 
   running = false;
   tell(true);
@@ -404,8 +415,8 @@ const refresh = async (items) => {
         }
         if (diff) { cur.fetchedAt = Date.now(); changed++; }
       }
-      store.save();
-      await sleep(900); // same pace as enrich()
+      store.save(SAVE);
+      await pause(item.type);
     }
   } finally {
     running = false;
