@@ -113,6 +113,22 @@ test("Try again does not say the year: the film still gets its own folder, not t
   assert.deepEqual(fs.readdirSync(inLibrary("Heat (1995)")).filter((f) => /\.mkv$/.test(f)), ["Heat (1995).mkv"]);
 });
 
+test("Try again on a further version of a film that is here: that version, not 'it is here already'", async () => {
+  await reset();
+  put(inLibrary("Twice (2015)", "Twice (2015).mkv"));
+  scanner.scan();
+  const [A, B] = ["a", "b"].map(HASH);
+  engine.define(A);
+  engine.define(B);
+  const { another, year, ...again } = film(A, { title: "Twice", year: 2015, another: true }); // (again: what the website and the apps send)
+  const first = await ask({ ...again, year, another });
+  downloads.cancel(first, "admin");
+  assert.ok(downloads.create({ ...again, infoHash: B }).alreadyAvailable, "another copy, not asked for as a further one");
+  const id = await ask(again);
+  downloads.remove(first);
+  assert.equal(path.basename((await land(A, id)).destPath), "Twice (2015) (2).mkv");
+});
+
 test("the admin's Try again starts now, and from the first copy again: not tomorrow, nor after one more look", async () => {
   await reset();
   const [A, B] = ["a", "b"].map(HASH);

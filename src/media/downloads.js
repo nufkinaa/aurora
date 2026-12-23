@@ -613,8 +613,9 @@ const create = (fields) => {
     return { error: "The download engine (aria2) isn't installed on the server." };
   }
 
-  // ("Try again" does not say the year; the request it repeats did)
+  // ("Try again" says neither the year nor that a further version is wanted; the request it repeats did)
   const year = fields.year || (imdbId && (store.data.find((j) => j.imdbId === imdbId && j.year) || {}).year) || null;
+  const another = fields.another === true || store.data.some((j) => j.another && sameHash(j.infoHash, infoHash) && j.fileIdx === (fileIdx || 0) && ["error", "declined", "canceled"].includes(j.status));
 
   // Already downloaded / in library? (title match, same as requests.js)
   const norm = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").replace(/\s+/g, " ").trim();
@@ -629,7 +630,6 @@ const create = (fields) => {
   // specific episode exists, so episode downloads are still allowed. Not for a
   // replacement (that is FOR a title in the library), nor for `another` (a further
   // version, asked for by name).
-  const another = (fields || {}).another === true;
   if (libHit && wanted === "movie" && !replaces && !another) return { alreadyAvailable: libHit };
   // A replacement never piggybacks on another job: the same source already
   // on its way for somebody else is refused (finished ones are history).
