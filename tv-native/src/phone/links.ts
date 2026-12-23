@@ -28,9 +28,10 @@ export const linkHosts = (): string[] => {
   return out;
 };
 
-// (the same notification pressed twice, or a second one of the same title: the page that is on)
+// (the same notification pressed twice, or a second one of the same title: the title's page that is on. Only a
+//  title's: a film that could not join its party is tried again, and Movies may have been turned to Shows)
 const push = (name: string, params?: object) => {
-  if (!isOn(name, params)) openOver(name, params);
+  if (name !== 'Detail' || !isOn(name, params)) openOver(name, params);
 };
 const READY_MS = 50;
 

@@ -4,16 +4,19 @@ import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 
 let mockPage: Promise<unknown>;
+let mockNext: Promise<unknown> | null = null;
+let mockLate = 0;
 jest.mock('../../src/api', () => ({
   api: {
-    shelf: async () => [1, 2, 3].map(n => ({id: `f${n}`, type: 'movie', title: `Here ${n}`, imdbId: `tt9${n}`, addedAt: n, source: 'downloaded'})),
-    catalog: () => mockPage,
+    shelf: async () => (await new Promise<void>(r => setTimeout(r, mockLate)), [1, 2, 3]).map(n => ({id: `f${n}`, type: 'movie', title: `Here ${n}`, imdbId: `tt9${n}`, addedAt: n, source: 'downloaded'})),
+    catalog: ({page}: {page: number}) => (page && mockNext) || mockPage,
     state: async () => null,
   },
 }));
 jest.mock('../../src/realtime', () => ({onMessage: () => () => {}}));
 jest.mock('../../src/focus', () => ({useIsLive: () => true}));
 jest.mock('../../src/motion', () => ({defer: (fn: () => void) => fn()}));
+import {clearProfileCaches} from '../../src/profileScope';
 import {useBrowse} from '../../src/useBrowse';
 
 let got: ReturnType<typeof useBrowse>;
@@ -25,7 +28,11 @@ const names = () => got.shown.items.map(i => i.title);
 const pass = (ms: number) => act(async () => jest.advanceTimersByTimeAsync(ms));
 const page = {items: [{type: 'movie', title: 'Far 1', imdbId: 'tt11'}, {type: 'movie', title: 'Here 3', imdbId: 'tt93', inLibrary: 'f3'}], hasMore: true};
 
-beforeEach(() => jest.useFakeTimers());
+beforeEach(() => {
+  jest.useFakeTimers();
+  mockNext = null;
+  mockLate = 0;
+});
 afterEach(() => jest.useRealTimers());
 
 test('a slow catalogue: what is here stands after a second, and nothing of it moves when the rest comes', async () => {
@@ -52,4 +59,27 @@ test('one that never answers: what is here stays, and it is said', async () => {
   await pass(10);
   expect(names()).toEqual(['Here 3', 'Here 2', 'Here 1']);
   expect(got.shown.state).toBe('failed');
+});
+
+test('the library late, then a slow second page: the posters that are on stay', async () => {
+  clearProfileCaches();
+  mockLate = 900;
+  mockPage = Promise.resolve(page);
+  mockNext = new Promise(() => {});
+  await act(async () => void TestRenderer.create(<Page kind="movie" />));
+  await pass(950);
+  const first = names();
+  expect(first[0]).toBe('Far 1');
+  await act(async () => void got.next());
+  await pass(3000);
+  expect(names()).toEqual(first);
+});
+
+test('Newest waits for the catalogue: its order is the catalogue\'s', async () => {
+  clearProfileCaches();
+  mockPage = new Promise(() => {});
+  await act(async () => void TestRenderer.create(<Page kind="show" />));
+  await act(async () => got.open({...got.shown.view, order: 'new'}));
+  await pass(3000);
+  expect(got.shown.state).toBe('first');
 });

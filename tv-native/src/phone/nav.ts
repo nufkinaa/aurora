@@ -10,10 +10,12 @@ import {setTab, Tab} from './tabs';
 type PNav = NativeStackNavigationProp<RootStackParamList, 'Home'>;
 export const usePNav = () => useNavigation<PNav>();
 
+// (`stage`: a page tells the dock with it that it has the whole screen; it was not opened with that)
+const opened = (params?: object) => JSON.stringify({...params, stage: undefined});
 /** This very page is on show. */
 export const isOn = (name: string, params?: object) => {
   const on = navRef.getCurrentRoute();
-  return on?.name === name && JSON.stringify(on.params || {}) === JSON.stringify(params || {});
+  return on?.name === name && opened(on.params) === opened(params);
 };
 /** Opens a page, also those the TV's list does not name. A page that is on already is not opened over itself:
  *  on a slow phone a finger presses twice before anything has changed, and Back came to the same page again. */

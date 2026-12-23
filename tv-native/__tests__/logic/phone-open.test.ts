@@ -37,6 +37,13 @@ test('two presses on one line open one page; another page still opens over it', 
   expect(mockOn.map(r => r.name)).toEqual(['Home', 'Browse', 'Settings', 'Settings']);
 });
 
+test('Choose together says about itself whether it has the whole screen: a second press is still the same page', () => {
+  pushPhone('GroupPick');
+  mockOn[1].params = {stage: false};
+  pushPhone('GroupPick');
+  expect(mockOn.length).toBe(2);
+});
+
 test('a place of the dock is on show after goTab, whatever lay over it', () => {
   setTab('browse');
   pushPhone('Pick');

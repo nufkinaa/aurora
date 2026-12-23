@@ -50,3 +50,15 @@ test('Undo puts it back at once; a server that says no takes it away again and s
   expect(row()).toEqual(['f2']);
   expect(mockToast.mock.calls[1]).toEqual(["Couldn't undo that"]);
 });
+
+test('taken away once more before the server had said yes to the Undo: it stays away', async () => {
+  let yes: (v: unknown) => void = () => {};
+  mockSave = new Promise(done => (yes = done));
+  mockToast.mockClear();
+  await act(async () => void TestRenderer.create(<Page />));
+  await act(async () => got.remove(got.data!.rows[0].items[0], true));
+  await act(async () => mockToast.mock.calls[0][2].onPress());
+  await act(async () => got.remove(got.data!.rows[0].items[0], true));
+  await act(async () => yes({}));
+  expect(row()).toEqual(['f2']);
+});

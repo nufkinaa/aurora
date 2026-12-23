@@ -51,5 +51,10 @@ test('the page opens as soon as the screens are up, once', async () => {
   expect(mockOpened.length).toBe(1);
   act(() => arrive({url: LINK.replace('a1', 'b2')}));
   expect(mockOpened.length).toBe(2);
+  // a film is started anew: the party of its link may have been left, or joining it had failed
+  const film = LINK.replace('a=detail', 'a=play');
+  act(() => arrive({url: film}));
+  act(() => arrive({url: film}));
+  expect(mockOpened.slice(2).map(o => o.name)).toEqual(['Player', 'Player']);
   jest.useRealTimers();
 });

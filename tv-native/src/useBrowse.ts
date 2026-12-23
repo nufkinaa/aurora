@@ -54,7 +54,7 @@ async function readOn(r: Run, kind: Kind, mine: Mine, left: () => boolean, begun
     } else {
       const asked = api.catalog({type: kind, category: catalogueOf(view), genre: genreOf(view) || null, page: r.page + 1});
       const slow = nothing(CATALOGUE_WAIT);
-      if (begun && !r.shelf && !(await Promise.race([asked, slow]))) {
+      if (begun && r.page < 0 && !r.shelf && !(await Promise.race([asked, slow]))) {
         const l = await Promise.race([library.catch(() => null), asked.then(() => null)]);
         const on = l && (await shelf(l));
         if (left()) return null;
