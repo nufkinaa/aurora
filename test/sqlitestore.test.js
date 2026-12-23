@@ -764,6 +764,31 @@ test("a backup holds the rows, not an old JSON file whose renaming was refused a
   }
 });
 
+test("the same backup put back a second time counts again: a file byte for byte the one the rows came from, but written after them", { skip }, () => {
+  const dir = tmp();
+  try {
+    const file = path.join(dir, "watch-sessions.json");
+    const copy = JSON.stringify(SEEDS["watch-sessions.json"]());
+    let s = null;
+    for (const round of ["the first time", "the second time"]) {
+      fs.writeFileSync(file, copy); // (as restore-live and the admin's restore put it back, the server stopped)
+      fs.utimesSync(file, new Date(Date.now() + 5), new Date(Date.now() + 5));
+      s = open(file, []);
+      assert.equal(JSON.stringify(s.data), copy, round);
+      MUTATE["watch-sessions.json"](s.data); // the household goes on
+      s.flush();
+      const later = JSON.stringify(s.data);
+      s = reopen(s, []);
+      assert.equal(JSON.stringify(s.data), later, "and is kept while nothing is put back");
+      forget(s);
+      sq.closeAll();
+    }
+    assert.ok(files(dir).some((n) => /\.sqlite-before-/.test(n)), "what the second one replaced is kept");
+  } finally {
+    rm(dir);
+  }
+});
+
 test("status: which stores are in SQLite, their rows, the database", { skip }, () => {
   const dir = tmp();
   try {

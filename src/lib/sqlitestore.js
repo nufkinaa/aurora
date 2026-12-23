@@ -620,10 +620,12 @@ class Backend {
     const reg = this.registry();
     if (!reg) return { migrated: false, json: fs.existsSync(jsonFile) ? "newer" : "none", reg: null };
     if (!fs.existsSync(jsonFile)) return { migrated: true, json: "none", reg };
+    // Written after the last row: the newer truth, even when it is byte for byte the file
+    // the rows once came from (the same backup put back a second time).
+    if (mtimeOf(jsonFile) > reg.updated_at) return { migrated: true, json: "newer", reg };
     let text = null;
     try { text = fs.readFileSync(jsonFile, "utf8"); } catch {}
-    if (text !== null && reg.source_md5 && md5(text) === reg.source_md5) return { migrated: true, json: "leftover", reg };
-    return { migrated: true, json: mtimeOf(jsonFile) > reg.updated_at ? "newer" : "older", reg };
+    return { migrated: true, json: text !== null && reg.source_md5 && md5(text) === reg.source_md5 ? "leftover" : "older", reg };
   }
 
   // The rows, parsed: { ok, data } or { ok: false, problem }.
