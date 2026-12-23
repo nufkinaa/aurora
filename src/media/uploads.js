@@ -219,8 +219,29 @@ const trimDone = () => {
   const list = jobs();
   const done = list.filter((j) => !ACTIVE.has(j.status));
   if (done.length <= KEEP_DONE) return;
-  const drop = new Set(done.sort((a, b) => (a.updatedAt || 0) - (b.updatedAt || 0)).slice(0, done.length - KEEP_DONE).map((j) => j.id));
-  store.data = list.filter((j) => !drop.has(j.id));
+  const drop = new Set(done.sort((a, b) => (a.updatedAt || 0) - (b.updatedAt || 0)).slice(0, done.length - KEEP_DONE));
+  store.data = list.filter((j) => !drop.has(j));
+  drop.forEach(throwAway);
+};
+// The bytes of a job that is over or gone: nobody sees that folder, so nobody else would clear it.
+const throwAway = (job) => (rootFor(job) ? fs.promises.rm(tempDirOf(job), { recursive: true, force: true }).catch(() => {}) : null);
+// ...and those whose job is on no list any more (left by a version that forgot them), unless
+// something wrote there in the last days: another Aurora may use the same library.
+const STRAY_MS = 3 * 86400e3;
+const sweepStrays = async () => {
+  for (const root of new Set([...rootsOf("movie"), ...rootsOf("show")])) {
+    const home = path.join(root, TEMP_DIR);
+    for (const id of await fs.promises.readdir(home).catch(() => [])) {
+      if (!/^[0-9a-f]{12}$/.test(id) || find(id)) continue;
+      const dir = path.join(home, id);
+      try {
+        const at = await Promise.all([dir, ...(await fs.promises.readdir(dir)).map((n) => path.join(dir, n))].map(async (p) => (await fs.promises.stat(p)).mtimeMs));
+        if (Date.now() - Math.max(...at) < STRAY_MS || find(id)) continue;
+        await fs.promises.rm(dir, { recursive: true, force: true });
+        console.log(`[upload] cleared what an old upload left behind: ${dir}`);
+      } catch {}
+    }
+  }
 };
 
 // POST /api/admin/uploads — { title, year, episode?, root, lookup, files: [{ name, size }] }
@@ -707,6 +728,7 @@ const dismiss = (id) => {
   if (ACTIVE.has(job.status)) return { status: 409, error: "Cancel it first." };
   store.data = jobs().filter((j) => j !== job);
   save();
+  throwAway(job);
   try { require("../realtime").broadcastAdmins({ type: "upload_update", removed: job.id }); } catch {}
   return { status: 200, ok: true };
 };
@@ -737,6 +759,7 @@ const resume = async () => {
   }
   save();
   pump();
+  await sweepStrays();
 };
 
 module.exports = {

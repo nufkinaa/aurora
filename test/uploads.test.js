@@ -249,6 +249,38 @@ test("cancel throws the bytes away; the job can be removed once it is over", asy
   assert.equal(uploads.get(a.job.id), null);
 });
 
+const holdOf = (id) => path.join(MOVIES, ".aurora-uploads", id);
+test("a failed one that is taken off the list takes its bytes along; so does one the list has no room for, and what an older version forgot", async () => {
+  const a = await uploads.createUpload({ ...PLACE, title: "UT Broken", files: [{ name: "b.mp4", size: 10 }] });
+  await uploads.writeChunk(a.job.id, 0, 0, fakeReq(Buffer.from("12345")));
+  const raw = uploads._internals.jobs().find((j) => j.id === a.job.id);
+  raw.status = "error"; // (as a full disk or a dead link leaves it: Try again goes on from the bytes that are here)
+  assert.ok(fs.existsSync(path.join(holdOf(a.job.id), "p0.part")));
+  assert.equal((await uploads.dismiss(a.job.id)).status, 200);
+  await until(() => !fs.existsSync(holdOf(a.job.id)), "the bytes went with it");
+  // no job knows these: an old one goes, one that was written to just now may be another Aurora's
+  const [old, fresh] = ["0123456789ab", "ba9876543210"];
+  for (const id of [old, fresh]) { fs.mkdirSync(holdOf(id), { recursive: true }); fs.writeFileSync(path.join(holdOf(id), "p0.part"), "x"); }
+  const weekAgo = new Date(Date.now() - 7 * 86400e3);
+  fs.utimesSync(path.join(holdOf(old), "p0.part"), weekAgo, weekAgo);
+  fs.utimesSync(holdOf(old), weekAgo, weekAgo);
+  const waits = await uploads.createUpload({ ...PLACE, title: "UT Waits", files: [{ name: "w.mp4", size: 10 }] });
+  fs.utimesSync(holdOf(waits.job.id), weekAgo, weekAgo);
+  await uploads.resume();
+  assert.deepEqual([old, fresh, waits.job.id].map((id) => fs.existsSync(holdOf(id))), [false, true, true]);
+  await uploads.cancel(waits.job.id);
+  fs.rmSync(holdOf(fresh), { recursive: true, force: true });
+  // the list keeps the last hundred
+  const jobs = uploads._internals.jobs();
+  const c = await uploads.createUpload({ ...PLACE, title: "UT Long ago", files: [{ name: "l.mp4", size: 10 }] });
+  Object.assign(jobs.find((j) => j.id === c.job.id), { status: "error", updatedAt: 1 });
+  for (let i = 0; i < 100; i++) jobs.push({ id: `e${String(i).padStart(11, "0")}`, title: "UT many", type: "movie", rootIdx: 0, parts: [], status: "canceled", updatedAt: Date.now() });
+  await uploads.cancel((await uploads.createUpload({ ...PLACE, title: "UT One more", files: [{ name: "o.mp4", size: 10 }] })).job.id);
+  assert.equal(uploads.get(c.job.id), null);
+  await until(() => !fs.existsSync(holdOf(c.job.id)), "its bytes went too");
+  uploads._internals.store.data = uploads._internals.jobs().filter((j) => j.title !== "UT many");
+});
+
 // ---------- links, against a local fake server ----------
 let srv;
 let base;
