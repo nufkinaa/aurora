@@ -134,6 +134,17 @@ test('a last save that did not arrive goes before the history is read, not secon
   expect(posts()[1]).toMatchObject({itemId: 'm1', position: 2400, at: expect.any(Number), sentAt: expect.any(Number)});
 }));
 
+test('pages that ask while the server is away do not use up its tries', onTheClock(async () => {
+  queue(GONE, GONE, GONE, GONE, GONE, ok());
+  left();
+  for (let i = 0; i < 2; i++) {
+    await wait(100);
+    api.state('p1').catch(() => {});
+  }
+  await wait(3000);
+  expect(ways()).toBe('POST POST GET POST GET POST');
+}));
+
 test('a server that was away for longer hears where the film was left when it is back, once', onTheClock(async () => {
   queue(GONE, GONE, GONE);
   const lost = left().catch(e => e.status);

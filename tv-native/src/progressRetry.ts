@@ -24,19 +24,21 @@ export const retryableSave = (e: unknown): boolean => {
 
 /** Run `attempt(0)`; while it fails retryably and `current()` is still true,
  *  wait and run `attempt(n)` again. Resolves with the first success, or
- *  rejects with the last error. */
+ *  rejects with the last error. `wait` answers true when it was cut short: a
+ *  try before its time takes none of the later ones away. */
 export const withSaveRetry = async <T>(
   attempt: (n: number) => Promise<T>,
   current: () => boolean,
-  wait: (ms: number) => Promise<void> = ms => new Promise<void>(r => setTimeout(r, ms)),
+  wait: (ms: number) => Promise<unknown> = ms => new Promise<void>(r => setTimeout(r, ms)),
   delays: number[] = PROGRESS_RETRY_MS,
 ): Promise<T> => {
+  let waited = 0;
   for (let n = 0; ; n++) {
     try {
       return await attempt(n);
     } catch (e) {
-      if (n >= delays.length || !retryableSave(e)) throw e;
-      await wait(delays[n]);
+      if (waited >= delays.length || !retryableSave(e)) throw e;
+      if ((await wait(delays[waited])) !== true) waited++;
       if (!current()) throw e;
     }
   }

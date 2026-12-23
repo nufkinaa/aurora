@@ -2099,14 +2099,14 @@ export const api = {
     if (!((unsaved.get(key)?.at || 0) > madeAt)) unsaved.set(key, mine);
     const newest = () => unsaved.get(key) === mine;
     const pause = (ms: number) =>
-      new Promise<void>(r => {
-        const go = () => {
+      new Promise<boolean>(r => {
+        const go = (early: boolean) => {
           clearTimeout(timer);
           mine.again = undefined;
-          r();
+          r(early);
         };
-        const timer = setTimeout(go, ms);
-        mine.again = go;
+        const timer = setTimeout(go, ms, false);
+        mine.again = () => go(true);
       });
     // (a late one may not be the newest any more: the server knows)
     const write = extra ? historyChange : historyWrite;
