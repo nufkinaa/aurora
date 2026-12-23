@@ -155,6 +155,36 @@ test("the drive is full and the track is a long one: it goes on to the last line
   }
 });
 
+test("the drive is full half-way and ffmpeg ends over the other tracks: the asked one is read on alone, nothing twice", { skip: !HAVE_FFMPEG && "no ffmpeg" }, async () => {
+  const copy = path.join(tmp, "copy.mkv");
+  fs.copyFileSync(film, copy);
+  const { spawn, lower } = subtitles._deps;
+  const runs = [];
+  subtitles._deps.lower = () => {};
+  subtitles._deps.spawn = (_, args) => {
+    runs.push(args.filter((a) => /^0:s:\d+$/.test(a)));
+    const p = Object.assign(new EventEmitter(), { stdout: new PassThrough(), stderr: new PassThrough(), kill() {} });
+    const first = runs.length === 1;
+    setImmediate(() => {
+      p.stdout.end(first ? "WEBVTT\n\n00:01.000 --> 00:02.000\none\n" : "WEBVTT\n\n00:01.000 --> 00:02.000\none\n\n00:03.000 --> 00:04.000\ntwo\n");
+      p.stdout.on("end", () => setImmediate(() => p.emit("close", first ? 1 : 0)));
+    });
+    return p;
+  };
+  try {
+    const text = await new Promise((done) => {
+      const res = Object.assign(new PassThrough(), { setHeader() {}, headersSent: true });
+      let all = "";
+      res.on("data", (d) => { all += d; }).on("end", () => done(all));
+      subtitles.serveEmbedded(copy, 1, res);
+    });
+    assert.equal(text, "WEBVTT\n\n00:01.000 --> 00:02.000\none\n\n00:03.000 --> 00:04.000\ntwo\n");
+    assert.deepEqual(runs, [["0:s:1", "0:s:0", "0:s:2"], ["0:s:1"]]);
+  } finally {
+    Object.assign(subtitles._deps, { spawn, lower });
+  }
+});
+
 test("a film of 60 GB on a USB drive is half an hour's reading: not stopped after ten minutes, and still not left for ever", { skip: !HAVE_FFMPEG && "no ffmpeg" }, async (t) => {
   const big = path.join(tmp, "big.mp4");
   fs.writeFileSync(big, "x");

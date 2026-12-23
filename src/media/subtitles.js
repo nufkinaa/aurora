@@ -395,11 +395,11 @@ const extractEmbedded = (videoPath, trackIndex, res, { alone = false, whole = fa
         for (const x of parts) drop(x.part);
         // the index was wrong (a damaged film): out of the film itself
         if (lines) return start(null);
-        if (!others.length || sent) return fail(stderr.trim().slice(-300) || "(no stderr)");
-        // one of the others could not be written as WebVTT (a mislabelled
-        // track): the asked one alone, when nothing was sent yet
-        for (const x of parts) settle(x.i, false);
-        extractEmbedded(videoPath, trackIndex, res, { alone: true, whole: true });
+        if (!others.length || (sent && code === null)) return fail(stderr.trim().slice(-300) || "(no stderr)");
+        // one of the others could not be written (a mislabelled track; a full
+        // drive, half-way): the asked one alone, or the rest of it
+        for (const x of others) settle(x.i, false);
+        start(null);
       });
     };
     ffmpeg.on("error", (err) => {
