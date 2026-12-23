@@ -251,7 +251,11 @@ export const toldAlready = (say: () => void) => {
       if (!busy) {
         busy = true;
         try {
-          note('console', level, describe(args));
+          // A page that could not be drawn: React says it here and to no handler (ErrorHandlers.js), and it
+          // closes the app, for nothing in the app catches one.
+          const undrawn = args[0] as {isComponentError?: boolean; message?: string} | null | undefined;
+          if (level === 'error' && undrawn && undrawn.isComponentError) jsError(undrawn.message, true);
+          else note('console', level, describe(args));
         } catch {}
         busy = false;
       }

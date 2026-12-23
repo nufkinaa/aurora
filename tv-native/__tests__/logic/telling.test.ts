@@ -371,12 +371,12 @@ const withErrors = () => {
   return {uncaught: (e: Error, fatal: boolean) => uncaught(e, fatal)};
 };
 const quietly = async (run: () => Promise<void>) => {
-  const {error} = words;
-  words.error = () => {};
+  const as = {...words};
+  words.error = words.warn = () => {};
   try {
     await run();
   } finally {
-    words.error = error;
+    Object.assign(words, as);
   }
 };
 
@@ -407,5 +407,29 @@ test('an uncaught error is one error, though React Native says it on the console
     expect(said(sent[0])).toEqual([
       ['js', 'x is undefined', undefined],
       ['console', 'something else', undefined],
+    ]);
+  }));
+
+test('a page that could not be drawn closes the app, and the next run says why: React says it on the console only', () =>
+  quietly(async () => {
+    const first = boot();
+    withErrors();
+    await wait(100);
+    first.enter('ann');
+    first.tel.setScreen('tv:detail');
+    // (drawn after all, at the second try: a warning)
+    console.warn(Object.assign(new Error('drawn again'), {isComponentError: true}));
+    await wait(0);
+    expect(first.store.get('aurora.telRun')).not.toMatch(/drawn again/);
+    console.error(Object.assign(new TypeError('Cannot read property "map" of undefined'), {isComponentError: true, componentStack: ''}));
+    await wait(0);
+    sent = [];
+    const next = boot(new Map(first.store));
+    await wait(100);
+    next.enter('ann');
+    await wait(21000);
+    expect(said(sent[0])).toEqual([
+      ['crash', 'the last run ended while on screen', undefined],
+      ['js', "Cannot read property 'map' of undefined", 1],
     ]);
   }));
