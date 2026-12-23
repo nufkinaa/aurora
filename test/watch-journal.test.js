@@ -68,16 +68,25 @@ test("every report is in the journal at once, thirty people's within 1.5 s; prof
   t.mock.timers.enable({ apis: ["setTimeout"] });
   let clock = 5_000_000;
   const h = open(dir, { now: () => clock });
-  const wait = async (ms) => { clock += ms; t.mock.timers.tick(ms); await settle(h); };
+  const wait = async (ms) => { for (; ms > 0; ms -= 100) { const step = Math.min(100, ms); clock += step; t.mock.timers.tick(step); await settle(h); } };
   try {
     // one person: nothing waits
     for (let i = 0; i < 12; i++) {
       h.tick("ann", "film", 100 + i * 5, { title: "tt1" });
-      await wait(0);
+      await wait(10);
       assert.equal(read(jfile(dir)).rows.ann.progress.film.position, 100 + i * 5);
-      await wait(5000);
+      await wait(4990);
     }
     assert.equal(h.journal.store.writes, 12, "one small write a report");
+    // and with two more, two seconds apart, still nothing, however close the first two came
+    h.tick("ann", "film", 1);
+    await wait(700);
+    for (let i = 0; i < 9; i++) {
+      h.tick(`p${i % 3}`, "film", i);
+      await wait(10);
+      if (i > 5) assert.equal(h.journal.store.data.at, clock, "written the moment it came");
+      await wait(1990);
+    }
     const j = read(jfile(dir));
     assert.equal(j.rows.ann.titles.tt1.position, 155);
     assert.equal(j.base, js.md5(before), "built on the profiles.json on disk");
@@ -87,7 +96,7 @@ test("every report is in the journal at once, thirty people's within 1.5 s; prof
       for (let i = 0; i < 30; i++) if (at % 5000 === Math.floor((i * 5000) / 30 / 100) * 100) { h.tick(`p${i}`, "film", at); told.set(`p${i}`, at); }
       await wait(100);
       const { rows } = read(jfile(dir));
-      for (const [pid, pos] of told) if (at + 100 - pos > I.DEBOUNCE_MS) assert.equal(rows[pid].progress.film.position, pos, `${pid}'s report of ${pos} is on the disk at ${at + 100}`);
+      for (const [pid, pos] of told) if (at + 100 - pos > wj.EVERY_MS) assert.equal(rows[pid].progress.film.position, pos, `${pid}'s report of ${pos} is on the disk at ${at + 100}`);
     }
     const n = h.journal.store.writes - written;
     assert.ok(n <= 41, `${n} writes in a minute, for 360 reports`);

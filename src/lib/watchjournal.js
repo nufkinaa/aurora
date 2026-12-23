@@ -12,11 +12,10 @@
 //       progress: { <itemId>: row | null }, titles: {…}, streamItems: {…} } } }
 // (null: the row was removed meanwhile.)
 //
-// WHEN IT IS WRITTEN. At every report, whatever it says: at once, or, when the last write
-// is less than the store's debounce ago (1.5 s: many people watching), with all that came
-// until then. So a hard kill or a power cut takes a film back by the player's own five
-// seconds and at most 1.5 s more, and thirty people cost no more than 40 small writes a
-// minute.
+// WHEN IT IS WRITTEN. At every report, whatever it says: at once, or EVERY_MS after the last
+// time (many people watching), with all that came until then. So a hard kill or a power cut
+// takes a film back by the player's own five seconds and at most 1.5 s more, and thirty
+// people cost no more than 40 small writes a minute (10 kB each).
 //
 // AT BOOT the journal is laid over profiles.json:
 //   - `base` is the md5 of the profiles.json just read: applied as it stands;
@@ -32,10 +31,11 @@
 // a newer profiles.json is what the merge rule reads correctly.
 "use strict";
 const path = require("path");
-const { JsonStore, md5, SHAPES, _internals: { DEBOUNCE_MS } } = require("./jsonstore");
+const { JsonStore, md5, SHAPES } = require("./jsonstore");
 
 const FILE = "watch-journal.json";
 const KINDS = ["progress", "titles", "streamItems"];
+const EVERY_MS = 1500; // the journal is written at most this often: what a report can wait
 const CHECKPOINT_MS = 15 * 60 * 1000;
 const BAD_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 
@@ -152,8 +152,7 @@ class WatchJournal {
     // evening is no reason to rewrite the file)
     if (this.waitingSince && this.now() - this.waitingSince >= CHECKPOINT_MS) this.main.save();
     // (at: when the journal was last made)
-    if (this.now() - this.store.data.at < DEBOUNCE_MS) this.store.save();
-    else this.store.persist();
+    this.store.save({ within: Math.min(EVERY_MS, this.store.data.at + EVERY_MS - this.now()) });
   }
 
   // The journal's content, from memory, just before it is written.
@@ -212,4 +211,4 @@ class WatchJournal {
   upTo() { return this.gen; }
 }
 
-module.exports = { WatchJournal, FILE, CHECKPOINT_MS, _internals: { applyRows, shape, blank, countRows } };
+module.exports = { WatchJournal, FILE, EVERY_MS, CHECKPOINT_MS, _internals: { applyRows, shape, blank, countRows } };
