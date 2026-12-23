@@ -297,15 +297,18 @@ const disk = () => {
   }
   return factStore;
 };
+// (without its veto, which holds until the next start: tonemap.js. A record of its own, or a later
+// veto would be written here with the next save)
+const lasting = ({ veto, ...f }) => f;
 const fromDisk = (key) => {
   const st = disk();
   const hit = st && st.data.facts[key];
-  return hit && hit.f ? hit.f : null;
+  return hit && hit.f ? lasting(hit.f) : null;
 };
 const toDisk = (key, f) => {
   const st = disk();
   if (!st) return;
-  st.data.facts[key] = { f, at: Date.now() };
+  st.data.facts[key] = { f: lasting(f), at: Date.now() };
   const keys = Object.keys(st.data.facts);
   if (keys.length > FACTS_KEEP) {
     keys.sort((a, b) => (st.data.facts[a].at || 0) - (st.data.facts[b].at || 0));

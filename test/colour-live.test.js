@@ -79,6 +79,30 @@ test("one person whose player goes to a lighter picture keeps the colours: the e
   other.producers.length = 0;
 });
 
+test("a film whose filters failed is plain until the next start, not for ever", async () => {
+  await machine(235);
+  const probeJson = tonemap.probeJson;
+  config.FFPROBE = was.FFPROBE || "ffprobe";
+  tonemap.probeJson = async () => ({ streams: [{ codec_type: "video", codec_name: "hevc", width: 3840, height: 2160, color_transfer: "smpte2084", avg_frame_rate: "24/1" }] });
+  try {
+    const f = await ladder.probe("film-3", "x.mkv");
+    await lines(() => assert.equal(tonemap.veto(f, "[Parsed_zscale_1] code 3074: no path between colorspaces"), true));
+    await ladder._internals.withOthers("film-3", "no such file.mkv", f); // (it is written again)
+    assert.equal(tonemap.vfFor(await ladder.probe("film-3", "x.mkv"), { scale: "null" }), null, "plain for as long as the server runs");
+    assert.equal(JSON.parse(JSON.stringify(ladder._internals.factsOnDisk()["film-3"])).f.veto, undefined);
+    // one that an older server wrote down
+    ladder._internals.factsOnDisk()["film-3"].f.veto = true;
+    ladder._internals.forgetMemory(); // a restart
+    const again = await ladder.probe("film-3", "x.mkv");
+    assert.equal(again.veto, undefined);
+    let vf;
+    await lines(() => { vf = tonemap.vfFor(again, { scale: "null", label: "film 3" }); });
+    assert.match(vf, /tonemap/);
+  } finally {
+    tonemap.probeJson = probeJson;
+  }
+});
+
 const hdrFilm = () => media.film("colour-live-hdr.mkv", ["-f", "lavfi", "-i", "testsrc2=size=320x180:rate=24:duration=14", "-f", "lavfi", "-i", "sine=frequency=440:duration=14",
   "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-g", "24", "-color_primaries", "bt2020", "-color_trc", "smpte2084", "-colorspace", "bt2020nc", "-c:a", "aac", "-shortest"]);
 
