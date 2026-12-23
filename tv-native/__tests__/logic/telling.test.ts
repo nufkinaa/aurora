@@ -212,3 +212,56 @@ test('a film left in the middle of a seek: the next one is not seeking', async (
   await tell();
   expect(timed('seek_resume')).toEqual([700]);
 });
+
+test('App start → Home is timed when it opened onto Home, not when somebody signed in first', async () => {
+  const {tel, enter, change, tell} = boot();
+  await wait(1500);
+  change(); // the sign-in screen
+  await wait(180000); // the code, the phone, the password
+  change();
+  enter('ann');
+  tel.setScreen('tv:home');
+  tel.homeUsable();
+  await wait(100);
+  await tell();
+  expect(timed('app_start_home')).toEqual([]);
+});
+
+test('…nor when Home came after another screen: a new person is asked what they like first', async () => {
+  const {tel, enter, change, tell} = boot();
+  await wait(1500);
+  change();
+  tel.profilePicked();
+  change();
+  enter('ann');
+  tel.setScreen('tv:taste');
+  await wait(90000);
+  tel.setScreen('tv:home');
+  tel.homeUsable();
+  await wait(100);
+  await tell();
+  expect([...timed('app_start_home'), ...timed('gate_home')]).toEqual([]);
+});
+
+test('…and as ever: straight onto Home, and from the wall to Home', async () => {
+  const {tel, enter, change, tell} = boot();
+  enter('ann');
+  tel.setScreen('tv:home');
+  await wait(1500);
+  tel.homeUsable();
+  await wait(100);
+  await tell();
+  await wait(60000);
+  change();
+  change(); // the wall
+  tel.profilePicked();
+  change();
+  enter('ben');
+  tel.setScreen('tv:home');
+  await wait(700);
+  tel.homeUsable();
+  await wait(100);
+  await tell();
+  expect(timed('app_start_home')).toEqual([1500]);
+  expect(timed('gate_home')).toEqual([700]);
+});

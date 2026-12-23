@@ -323,6 +323,12 @@ export const setScreen = (pattern: string, back = false) => {
   playAt = inPlayer ? Date.now() : 0;
   seekAt = 0; // (a seek ends with its film: the next episode opens over this one)
   if (active && inPlayer !== was) markRun(inPlayer ? 'play' : 'fg');
+  // Home after another screen (a new person is asked what they like first, a link opened a title) is not
+  // what a start or the wall is timed to.
+  if (!pattern.endsWith(':home')) {
+    gateAt = 0;
+    homeSeen = true;
+  }
 };
 const sinceNav = (name: string, dim?: string) => {
   if (navOnce[name]) return;
@@ -478,4 +484,5 @@ export const clear = () => {
 // nothing left to send.
 registerProfileCache('telemetry', () => {
   off = false;
+  homeSeen = true; // (this start did not open straight onto Home)
 });
