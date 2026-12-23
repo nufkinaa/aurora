@@ -652,9 +652,11 @@ router.get("/stream/transcode/:id/jit/index.m3u8", async (req, res) => {
       // no encoder free: say so now, before the player commits to the rendition
       // (&need=1: the master playlist offered this rung because the full
       // encode did not fit — it is this viewer's only way to play)
-      // (a rendition the graphics card would make costs the CPU a sliver)
+      // (a rendition the graphics card would make costs the CPU a sliver; any other what the
+      // master counted: a 720p rung asked for at the price of 1080p was refused here for as
+      // long as two others were watching, right after the master had offered it)
       const onCard = (await ladder.useHw({ key, dir: jitDir(key, v, fmt, audio, sound.tag, cut), input: entry.path, jit })).hw;
-      if (!jit.encodeRoom(key, v === "h264" || req.query.need === "1", onCard ? ladder.HW_COST : 0)) {
+      if (!jit.encodeRoom(key, v === "h264" || req.query.need === "1", onCard ? ladder.HW_COST : await ladder.priceOf(key, entry.path, v))) {
         try { require("../lib/signals").hit("no-encoder", "rendition"); } catch {}
         res.setHeader("Retry-After", "5");
         return res.status(503).send("Server is busy — that rendition isn't available right now");

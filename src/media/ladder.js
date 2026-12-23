@@ -380,6 +380,11 @@ const specFor = (name, f, tonemapped = false) => ({
   outH: CAPS[name] ? CAPS[name].h : 0, tonemap: !!tonemapped,
 });
 const costFor = (name, f, tonemapped = false) => require("./encbudget").costFor(specFor(name, f, tonemapped));
+// The same, of a file: what the master counted when it offered this rendition.
+const priceOf = async (key, input, name) => {
+  const f = await probe(key, input);
+  return costFor(name, f, !!(f && tonemap.enabled() && tonemap.isHdr(f)));
+};
 
 // Decoder threads for a software encode: ffmpeg's default is one per CPU, each
 // holding its own frames. On 16 threads:
@@ -592,6 +597,7 @@ module.exports = {
   probe,
   encFor,
   costFor,
+  priceOf,
   useHw,
   HW_COST,
   dirName,
