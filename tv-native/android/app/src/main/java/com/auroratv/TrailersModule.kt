@@ -172,8 +172,9 @@ class TrailersModule(private val ctx: ReactApplicationContext) : ReactContextBas
         .sortedByDescending { it.height }
     val audio = pickAudio(info.audioStreams)
     if (videos.isNotEmpty() && audio != null) {
-      val file = writeManifest(id, buildMpd(videos, audio, durationS))
-      return Resolved("file://${file.absolutePath}", "application/dash+xml", "dash", videos.first().height)
+      // (with the disk full it cannot be written: one of the others plays, smaller)
+      val file = try { writeManifest(id, buildMpd(videos, audio, durationS)) } catch (_: IOException) { null }
+      if (file != null) return Resolved("file://${file.absolutePath}", "application/dash+xml", "dash", videos.first().height)
     }
     // 2. YouTube's own DASH (live)
     info.dashMpdUrl?.takeIf { it.isNotBlank() }?.let {
