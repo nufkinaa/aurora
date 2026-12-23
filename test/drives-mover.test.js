@@ -223,6 +223,75 @@ test("cold titles leave the fast drive when it runs low — oldest first, never 
   I.data().keepFast = true; // (not setKeepFast: that starts the mover, and the next test starts afresh)
 });
 
+test("what smart downloads brought is still known as theirs on the other drive: the tidy-up finds it there", { timeout: 150000 }, async (t) => {
+  for (const d of [A, B]) for (const k of ["Movies", "Shows"]) fs.rmSync(lib(d, k), { recursive: true, force: true }), fs.mkdirSync(lib(d, k), { recursive: true });
+  const downloads = require("../src/media/downloads");
+  const { store } = downloads._internals;
+  t.after(() => { store.data.length = 0; });
+  const season = path.join(show(A, "Smart Show"), "Season 01");
+  const there = path.join(lib(B, "Shows"), "Smart Show", "Season 01");
+  fs.mkdirSync(there, { recursive: true });
+  fs.writeFileSync(path.join(there, "Smart Show S01E01.mkv"), "somebody's own copy");
+  store.data.push(...[1, 2].map((e) => ({ id: `smart${e}`, type: "show", title: "Smart Show", season: 1, episode: e, status: "done", smart: true, destPath: path.join(season, `Smart Show S01E0${e}.mkv`) })));
+  meta = { "Smart Show": { lastPlayed: Date.now() - 200 * DAY } };
+  lowFast();
+  playing = [];
+  await fresh([A, B], { scores: { [A]: 92, [B]: 66 } });
+  await settle();
+  assert.equal(fs.existsSync(season), false, "it moved");
+  downloads.pruneGone();
+  assert.deepEqual(downloads.smartOnDisk().map((j) => path.relative(there, j.destPath)), ["Smart Show S01E01 (moved).mkv", "Smart Show S01E02.mkv"]);
+});
+
+test("a restart in the middle of a copy: the move goes on from where it stopped", { timeout: 150000 }, async (t) => {
+  for (const d of [A, B]) for (const k of ["Movies", "Shows"]) fs.rmSync(lib(d, k), { recursive: true, force: true }), fs.mkdirSync(lib(d, k), { recursive: true });
+  const dir = film(A, "Big Old Film (1990)", 40);
+  const want = hashOf(path.join(dir, "Big Old Film (1990).mkv"));
+  meta = { "Big Old Film (1990)": { lastPlayed: Date.now() - 500 * DAY } };
+  lowFast();
+  playing = [];
+  await fresh([A, B], { scores: { [A]: 92, [B]: 66 } });
+  process.env.AURORA_DRIVES_FAKE_SLOW_MS_PER_MB = "40"; // ~25 MB/s
+  t.after(() => { delete process.env.AURORA_DRIVES_FAKE_SLOW_MS_PER_MB; });
+  let run = mover().kick({ force: true });
+  let ended = false;
+  run.then(() => { ended = true; });
+  // let it copy part of the film, then "restart"
+  let cur = null;
+  // (up to 60 s: the mover runs at the lowest priority, and a loaded machine starts it late;
+  // a step that ran past its deadline pauses the move: kick it again, as the next round would)
+  for (let i = 0; i < 1200; i++) {
+    await new Promise((r) => setTimeout(r, 50));
+    cur = I.data().moves.current;
+    if (cur && cur.phase === "copying" && cur.copied > 0) break;
+    if (ended && cur && cur.paused) { ended = false; run = mover().kick({ force: true }) || Promise.resolve(); run.then(() => { ended = true; }); }
+  }
+  mover().stop();
+  await run;
+  cur = JSON.parse(JSON.stringify(I.data().moves));
+  assert.equal(cur.current.phase, "copying");
+  assert.ok(cur.current.copied > 0 && cur.current.copied < 40 * 1024 * 1024, `part of it was copied (${cur.current.copied})`);
+  const tempFile = path.join(cur.current.temp, "Big Old Film (1990).mkv");
+  assert.ok(fs.statSync(tempFile).size > 0, "a part copy waits on the slow drive");
+  assert.ok(fs.existsSync(path.join(dir, "Big Old Film (1990).mkv")), "the original is untouched");
+  // the server starts again: drives.json as it was on disk
+  I.reset();
+  setLibraries([A, B]);
+  await I.round({ all: true });
+  Object.assign(I.data(), { scores: { [path.resolve(A)]: { value: 92 }, [path.resolve(B)]: { value: 66 } }, moves: cur });
+  const lines = [];
+  const log = console.log;
+  console.log = (...a) => { lines.push(a.join(" ")); };
+  try { await settle(); } finally { console.log = log; }
+  assert.ok(!lines.some((l) => /moving "Big Old Film/.test(l)), "it did not start over: " + lines.join("\n"));
+  if (!fs.existsSync(path.join(lib(B, "Movies"), "Big Old Film (1990)", "Big Old Film (1990).mkv"))) {
+    assert.fail("not moved; log:\n" + lines.join("\n") + "\nmoves: " + JSON.stringify(I.data().moves).slice(0, 3000));
+  }
+  assert.equal(hashOf(path.join(lib(B, "Movies"), "Big Old Film (1990)", "Big Old Film (1990).mkv")), want);
+  assert.equal(fs.existsSync(dir), false);
+  assert.equal(I.data().moves.recent[0].result, "moved");
+});
+
 // All of it is kept by the file's path and date, and both are others after a move.
 test("a moved title keeps the timing somebody chose for its subtitles, and the pictures of its seek bar", { timeout: 150000 }, async () => {
   const subaudio = require("../src/media/subaudio");
@@ -284,55 +353,6 @@ test("a title that was replaced by another version keeps its id on the drive it 
   assert.ok(!fs.existsSync(video) && fs.existsSync(here), "it moved");
   scanner.scan();
   assert.equal(scanner.idForPath(here), id, "what people have of it is filed under this id");
-});
-
-test("a restart in the middle of a copy: the move goes on from where it stopped", { timeout: 150000 }, async (t) => {
-  for (const d of [A, B]) for (const k of ["Movies", "Shows"]) fs.rmSync(lib(d, k), { recursive: true, force: true }), fs.mkdirSync(lib(d, k), { recursive: true });
-  const dir = film(A, "Big Old Film (1990)", 40);
-  const want = hashOf(path.join(dir, "Big Old Film (1990).mkv"));
-  meta = { "Big Old Film (1990)": { lastPlayed: Date.now() - 500 * DAY } };
-  lowFast();
-  playing = [];
-  await fresh([A, B], { scores: { [A]: 92, [B]: 66 } });
-  process.env.AURORA_DRIVES_FAKE_SLOW_MS_PER_MB = "40"; // ~25 MB/s
-  t.after(() => { delete process.env.AURORA_DRIVES_FAKE_SLOW_MS_PER_MB; });
-  let run = mover().kick({ force: true });
-  let ended = false;
-  run.then(() => { ended = true; });
-  // let it copy part of the film, then "restart"
-  let cur = null;
-  // (up to 60 s: the mover runs at the lowest priority, and a loaded machine starts it late;
-  // a step that ran past its deadline pauses the move: kick it again, as the next round would)
-  for (let i = 0; i < 1200; i++) {
-    await new Promise((r) => setTimeout(r, 50));
-    cur = I.data().moves.current;
-    if (cur && cur.phase === "copying" && cur.copied > 0) break;
-    if (ended && cur && cur.paused) { ended = false; run = mover().kick({ force: true }) || Promise.resolve(); run.then(() => { ended = true; }); }
-  }
-  mover().stop();
-  await run;
-  cur = JSON.parse(JSON.stringify(I.data().moves));
-  assert.equal(cur.current.phase, "copying");
-  assert.ok(cur.current.copied > 0 && cur.current.copied < 40 * 1024 * 1024, `part of it was copied (${cur.current.copied})`);
-  const tempFile = path.join(cur.current.temp, "Big Old Film (1990).mkv");
-  assert.ok(fs.statSync(tempFile).size > 0, "a part copy waits on the slow drive");
-  assert.ok(fs.existsSync(path.join(dir, "Big Old Film (1990).mkv")), "the original is untouched");
-  // the server starts again: drives.json as it was on disk
-  I.reset();
-  setLibraries([A, B]);
-  await I.round({ all: true });
-  Object.assign(I.data(), { scores: { [path.resolve(A)]: { value: 92 }, [path.resolve(B)]: { value: 66 } }, moves: cur });
-  const lines = [];
-  const log = console.log;
-  console.log = (...a) => { lines.push(a.join(" ")); };
-  try { await settle(); } finally { console.log = log; }
-  assert.ok(!lines.some((l) => /moving "Big Old Film/.test(l)), "it did not start over: " + lines.join("\n"));
-  if (!fs.existsSync(path.join(lib(B, "Movies"), "Big Old Film (1990)", "Big Old Film (1990).mkv"))) {
-    assert.fail("not moved; log:\n" + lines.join("\n") + "\nmoves: " + JSON.stringify(I.data().moves).slice(0, 3000));
-  }
-  assert.equal(hashOf(path.join(lib(B, "Movies"), "Big Old Film (1990)", "Big Old Film (1990).mkv")), want);
-  assert.equal(fs.existsSync(dir), false);
-  assert.equal(I.data().moves.recent[0].result, "moved");
 });
 
 test("a title that starts playing mid-copy: the move stops, the original is untouched, the temp copy goes", { timeout: 150000 }, async (t) => {

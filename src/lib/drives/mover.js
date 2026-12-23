@@ -274,8 +274,9 @@ module.exports = (ctx) => {
       if (cur.phase === "removing") {
         // both copies are complete now; the original goes only while nobody plays it
         if (cur.ids.some((x) => playingIds().has(x))) return pause(cur, "it is being played — the original goes when it stops");
-        const was = await ask(cur.from, "tree", { dir: cur.src }, L.stepTimeoutMs);
+        try { deps.carryDownloads(cur); } catch {}
         try { deps.carryProbes(cur.src, cur.dst, cur.files); } catch {}
+        const was = await ask(cur.from, "tree", { dir: cur.src }, L.stepTimeoutMs);
         const r = await ask(cur.from, "rmtree", { dir: cur.src }, L.stepTimeoutMs);
         if (!r || !r.ok) return pause(cur, "the original could not be deleted yet");
         const is = await ask(cur.to, "tree", { dir: cur.dst }, L.stepTimeoutMs);

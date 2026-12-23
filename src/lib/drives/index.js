@@ -237,6 +237,15 @@ const deps = {
       return require("../../media/downloads").rawJobs().some((j) => ["approved", "downloading"].includes(j.status) && j.destRoot && (() => { const o = onPath(j.destRoot); return o && o.drive.id === driveId; })());
     } catch { return false; }
   },
+  // a finished download knows where its file is now (beside another of its name: "<name> (moved)")
+  carryDownloads: ({ src, dst, files, landed }) => {
+    const beside = new Set((landed && landed.beside) || []);
+    require("../../media/downloads").filesMoved(new Map((files || []).map((f) => {
+      const { dir, name, ext } = path.parse(path.join(dst, f.rel));
+      const other = path.join(dir, `${name} (moved)${ext}`);
+      return [path.join(src, f.rel), beside.has(other) ? other : path.join(dst, f.rel)];
+    })));
+  },
   committedOn: () => 0,
   // a moved file keeps its probe (length, tracks): no new ffprobe of it on the new drive
   carryProbes: (src, dst, files) => {

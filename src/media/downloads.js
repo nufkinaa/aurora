@@ -548,6 +548,12 @@ const tellWishes = (job, how, destPath = null) => {
   }
 };
 
+// Aurora put library files on another drive (lib/drives/mover.js): Map(old path → new path).
+const filesMoved = (to) => {
+  const theirs = store.data.filter((j) => j.status === "done" && to.has(j.destPath));
+  for (const j of theirs) j.destPath = to.get(j.destPath);
+  if (theirs.length) store.save();
+};
 const list = () => store.data.map(publicJob);
 // A finished job whose file the admin has since deleted from the library would sit
 // on "My downloads" as "indexing…" forever (no library id resolves for a path that
@@ -3033,7 +3039,7 @@ const resume = () => {
 module.exports = {
   list, listFor, create, approve, decline, cancel, cancelOwn, removeOwn, remove, resume, publicJob, publicJobFor, markSeen, pruneGone, diskGate,
   queueHealth, liveInfoHashes, restartJob, pumpNow, smartOnDisk, rawJobs, slots, setMaxActive,
-  markUrgent, urgentAfter,
+  markUrgent, urgentAfter, filesMoved,
   // For the tests only, never in a running server: the pure rules, and the seams that
   // play the queue out against a fake engine.
   _internals: {
