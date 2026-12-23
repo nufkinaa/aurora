@@ -54,6 +54,18 @@ export function useProfileWall(onChosen: OnChosen) {
   // kids profile for a password-free one asks once, not twice.
   const goodPin = useRef('');
 
+  // Whose sign-in this device holds, asked together with the faces: a press need not wait to hear it.
+  const mine = useRef<{sid: string | null; who: ReturnType<typeof api.me>} | null>(null);
+  const whose = () => {
+    const sid = getSession();
+    if (mine.current?.sid !== sid) {
+      const who = api.me();
+      mine.current = {sid, who};
+      who.catch(() => (mine.current = null)); // (no answer: the press asks again)
+    }
+    return mine.current!.who;
+  };
+
   // This page can stand for days (a TV sleeps on it): back in front, the faces are read again.
   const known = useRef(false);
   useEffect(() => {
@@ -62,6 +74,7 @@ export function useProfileWall(onChosen: OnChosen) {
   }, []);
   useEffect(() => {
     let live = true;
+    if (getSession()) whose().catch(() => {});
     // Deliberately NOT clearing loadError here: doing so unmounts the Retry
     // button for the whole in-flight window, and with nothing else focusable
     // during a retry that is a dead remote on the one screen with no way back.
@@ -190,7 +203,7 @@ export function useProfileWall(onChosen: OnChosen) {
   const dropKidsSession = async (kidId: string) => {
     if (!getSession()) return;
     try {
-      const who = await api.me();
+      const who = await whose();
       if (who.user && who.user.profileId === kidId) {
         console.log('[kids] this TV was signed in as the kids profile - ending that session');
         await api.logout().catch(() => {});
@@ -212,7 +225,8 @@ export function useProfileWall(onChosen: OnChosen) {
     if (p.hasPassword && getSession() && !busy) {
       setBusy(true);
       try {
-        const who = await api.me();
+        let who = await whose();
+        if (who.passwordResetRequired) who = await api.me(); // (or has it been chosen since?)
         // This TV's session is that profile's and a new password is owed
         // (server: /api/me says so instead of naming the user): straight to
         // the new-password screen, which saves with the session it holds.
@@ -230,7 +244,12 @@ export function useProfileWall(onChosen: OnChosen) {
             return 'in';
           }
         }
-      } catch {
+      } catch (e) {
+        // (it became due since the faces were read)
+        if (e instanceof ApiError && e.passwordResetRequired) {
+          onChosen(p.id, null, null, {mustReset: true, typed: null});
+          return 'in';
+        }
         // the password it is
       } finally {
         setBusy(false);

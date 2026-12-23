@@ -3,10 +3,10 @@
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 
-const mockHost = (name: string) => {
+function mockHost(name: string) {
   const R = jest.requireActual('react');
   return (p: object) => R.createElement(name, p);
-};
+}
 jest.mock('react-native-svg', () => ({__esModule: true, default: () => null, Path: () => null}));
 jest.mock('../../src/screens/door', () => ({
   useBack: () => {},

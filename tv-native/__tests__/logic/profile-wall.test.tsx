@@ -84,3 +84,35 @@ describe('the page stood there while the house changed', () => {
     expect(wall.ordered.map(p => p.id)).toEqual(['mum']);
   });
 });
+
+describe('a TV that is signed in', () => {
+  beforeEach(() => {
+    setSession('s');
+    house[0].hasPassword = house[1].hasPassword = true;
+    mockApi.me = jest.fn(async () => ({user: {profileId: 'mum'}}));
+    mockApi.profileTokenFromSession = jest.fn(async () => ({profileId: 'mum', token: 't'}));
+  });
+
+  test('whose it is was asked with the faces: a press waits for one answer, or for none', async () => {
+    await stand();
+    mockApi.me.mockClear();
+    expect(await press('dad')).toBe('password');
+    expect(mockApi.profileTokenFromSession).not.toHaveBeenCalled();
+    expect(await press('mum')).toBe('in');
+    expect(mockApi.me).not.toHaveBeenCalled();
+    expect(chosen).toHaveBeenCalledWith('mum', 't', null, undefined);
+  });
+
+  test('there was no answer then: the press asks', async () => {
+    mockApi.me.mockImplementationOnce(async () => Promise.reject(no(0)));
+    await stand();
+    expect(await press('mum')).toBe('in');
+  });
+
+  test('a new password has become due since: its page, not the old password', async () => {
+    await stand();
+    mockApi.profileTokenFromSession.mockImplementation(async () => Promise.reject(no(401, {passwordResetRequired: true})));
+    expect(await press('mum')).toBe('in');
+    expect(chosen).toHaveBeenCalledWith('mum', null, null, {mustReset: true, typed: null});
+  });
+});
