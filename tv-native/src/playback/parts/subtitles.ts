@@ -70,7 +70,7 @@ export const addSubtitles = (p: Session) => {
   p.setDelay = (url, sec) => {
     const v = roundDelay(sec);
     p.set({delays: {...p.s.delays, [url]: v}});
-    saveDelay(p.id, url, v, servedShift(p.s.subs.find(t => t.url === url)?.timing));
+    saveDelay(p.id, url, v, servedShift(p.s.subs.find(t => t.url === url)));
   };
 
   let said: ReturnType<typeof setTimeout> | null = null;
@@ -115,7 +115,7 @@ export const addSubtitles = (p: Session) => {
       console.log(`[player] resync: ${o.kind}${'words' in o ? ` (${o.words})` : ''}`);
       if (o.kind === 'old-server') return loadAgain(url);
       if (takesServerTiming(o)) {
-        const timing = {verdict: o.kind === 'applied' ? 'moved' : o.kind, by: 'audio', words: endWords(o)};
+        const timing = {verdict: o.kind === 'applied' ? 'moved' : o.kind, by: 'audio', words: endWords(o), resync: true};
         put(p.s.subs.map(t => (t.url === url ? {...t, timing} : t)));
         p.setDelay(url, 0);
         p.reloadCues(url);
@@ -274,7 +274,7 @@ export const useSubtitles = (p: Session) => {
   const {delays} = p.s;
   useEffect(() => {
     for (const t of tracks) {
-      const now = servedShift(t.timing);
+      const now = servedShift(t);
       const was = over.current[t.url] ?? now;
       if (delays[t.url] && was === now) over.current[t.url] = now;
       else delete over.current[t.url];

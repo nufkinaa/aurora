@@ -1,6 +1,7 @@
 // A subtitle inside the film: its lines are read out of the whole file, and come as they are found.
 import {act} from 'react-test-renderer';
-import {film, key, open, press, report, said, start, wait} from './player-rig';
+import {parseVtt} from '../../src/playback/cues';
+import {film, key, mockServer, open, press, report, said, start, told, wait} from './player-rig';
 
 type Row = {status: number; responseText: string; headers: Record<string, string>; url: string; gone: boolean; onprogress: () => void; onload: () => void; onerror: () => void};
 const asked: Row[] = [];
@@ -86,4 +87,31 @@ test('another one chosen meanwhile: the reading is let go', async () => {
   await at(6);
   expect(said()).toContain('שלום');
   expect(said()).not.toContain('The first line');
+});
+
+const at0 = (n: number) => `00:${String(n).padStart(2, '0')}.000`;
+const file = (texts: string[]) => `WEBVTT\n\n${texts.map((t, i) => `${at0(i * 2 + 1)} --> ${at0(i * 2 + 3)}\n${t}\n`).join('\n')}`;
+
+describe('put in time by hand', () => {
+  const [english] = inside.subtitles;
+  const timed = (o: object) => ({...inside, subtitles: [{...english, timing: {verdict: 'moved', by: 'audio', words: 'Moved 1.0 s later', r: 0.6, ...o}}]});
+
+  test('the server measures how far off it is, and leaves it: the own shift stays', async () => {
+    await open(inside);
+    await start();
+    await ends(asked[0], file(['One', 'Two']));
+    await key('up');
+    await press('Not in time?');
+    await press('Later');
+    await press('Later');
+    mockServer.item = timed({});
+    await told('subtitle_sync', {id: 'f1'});
+    expect(said()).toContain('1.0 s later');
+    expect(said()).not.toContain('Back to how they came');
+    // (somebody asked for it, here or on another device: now they are moved)
+    mockServer.item = timed({resync: true});
+    await told('subtitle_sync', {id: 'f1'});
+    expect(said()).toContain('As it came');
+    expect(said()).toContain('Back to how they came');
+  });
 });
