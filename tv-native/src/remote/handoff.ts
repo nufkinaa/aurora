@@ -21,10 +21,8 @@ export const PENDING_MS = 2 * 60 * 1000;
 
 type PendingPlay = {profileId: string; args: PlayItemArgs; at: number; asked?: boolean}; // (asked: the TV's prompt names it)
 let pending: PendingPlay | null = null;
+let opening: {profileId: string; door: Promise<WallDoor>} | null = null;
 
-const setPendingPlay = (p: PendingPlay) => {
-  pending = p;
-};
 export const clearPendingPlay = () => {
   pending = null;
 };
@@ -43,7 +41,7 @@ export const _pending = () => pending;
 export const titleOf = (it: Pick<WireItem, 'title' | 'showTitle' | 'season' | 'episode'>): string => playOnTitle(it);
 
 /** The wall's answer for a profile (what WallOpener resolves). */
-export type WallDoor = 'in' | 'pin' | 'password' | 'locked' | 'missing' | 'error';
+export type WallDoor = 'in' | 'pin' | 'password' | 'locked' | 'missing' | 'away' | 'error';
 
 export const wallOutcome = (door: WallDoor): Outcome => {
   switch (door) {
@@ -57,6 +55,8 @@ export const wallOutcome = (door: WallDoor): Outcome => {
       return {ok: false, error: 'locked', message: MSG.profileLocked};
     case 'missing':
       return {ok: false, error: 'no-profile', message: MSG.noProfile};
+    case 'away':
+      return {ok: false, error: 'background', message: MSG.background};
     default:
       return {ok: false, error: 'failed', message: MSG.wallFailed};
   }
@@ -74,18 +74,21 @@ export type WallDeps = {
 export async function playFromWall(args: PlayItemArgs, from: From | null | undefined, deps: WallDeps): Promise<Outcome> {
   const profileId = from && typeof from.profileId === 'string' ? from.profileId : '';
   if (!profileId) return {ok: false, error: 'bad-command', message: MSG.badCommand};
-  setPendingPlay({profileId, args, at: (deps.now || Date.now)()});
-  if (!(await deps.forward())) {
-    clearPendingPlay();
-    return {ok: false, error: 'background', message: MSG.background};
-  }
-  let door: WallDoor = 'error';
-  try {
-    door = await deps.open(profileId, {title: titleOf(args.item), who: deps.who(from)});
-  } catch {
-    door = 'error';
-  }
-  if (door === 'pin' || door === 'password') pending = pending && {...pending, asked: true};
-  else if (door !== 'in') clearPendingPlay();
+  const mine: PendingPlay = {profileId, args, at: (deps.now || Date.now)()};
+  pending = mine;
+  // (another title while the first one's door still opens: the later one plays, and nobody knocks twice)
+  if (opening?.profileId === profileId && (await opening.door) === 'in') return wallOutcome('in');
+  const knock = async (): Promise<WallDoor> => {
+    try {
+      return (await deps.forward()) ? await deps.open(profileId, {title: titleOf(args.item), who: deps.who(from)}) : 'away';
+    } catch {
+      return 'error';
+    }
+  };
+  const now = (opening = {profileId, door: knock()});
+  const door = await now.door;
+  if (opening === now) opening = null;
+  mine.asked = door === 'pin' || door === 'password';
+  if (door !== 'in' && !mine.asked && pending === mine) pending = null;
   return wallOutcome(door);
 }

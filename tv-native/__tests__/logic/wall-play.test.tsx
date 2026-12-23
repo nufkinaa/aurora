@@ -71,6 +71,17 @@ afterEach(async () => {
 });
 const show = () => act(async () => void (tree = TestRenderer.create(<ProfileGate onChosen={chosen} />)));
 
+test('another title a moment after the first, while the door opens: the later one plays, and nobody is told it failed', async () => {
+  await show();
+  await play('Arrival');
+  await pass(100);
+  await play('Dune');
+  await pass(1000);
+  expect(answers()).toEqual(['playing', 'playing']);
+  expect(chosen).toHaveBeenCalledTimes(1);
+  expect(takePendingPlay('ann')?.item.title).toBe('Dune');
+});
+
 test('"Enter your password to play Arrival" stands for as long as it takes: whoever answers it gets Arrival', async () => {
   await show();
   await play('Arrival', 'bob');

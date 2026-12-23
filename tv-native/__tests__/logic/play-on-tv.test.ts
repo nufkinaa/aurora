@@ -151,7 +151,7 @@ describe('Play on TV to a TV on its profile wall', () => {
   });
 
   test('wallOutcome covers every door', () => {
-    expect(['in', 'pin', 'password', 'locked', 'missing', 'error'].map(x => wallOutcome(x as WallDoor).ok)).toEqual([true, true, true, false, false, false]);
+    expect(['in', 'pin', 'password', 'locked', 'missing', 'away', 'error'].map(x => wallOutcome(x as WallDoor).ok)).toEqual([true, true, true, false, false, false, false]);
   });
 });
 
