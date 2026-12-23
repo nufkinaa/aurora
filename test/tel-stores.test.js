@@ -375,3 +375,41 @@ test("the three stores write to the folder they are given, and nowhere when give
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("another program holds the files for a moment while Aurora starts (a virus scanner): the counts and what the admin ignored are not begun again at nothing", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-tel-"));
+  const now = Date.now();
+  const real = fs.readFileSync;
+  try {
+    tel._reset();
+    tel.boot(dir);
+    errors.record([img401(3)], env(), "boxaaaaaaaaaaaa1", now);
+    const { fp } = errors.list()[0];
+    errors.setState(fp, "ignored", "the old box", now);
+    timings.observe("srv_home", 40, undefined, timings._internals.SERVER, now);
+    controls.record([], "tv", true, now);
+    tel.flush();
+    const files = fs.readdirSync(dir);
+    const held = new Map();
+    fs.readFileSync = (f, ...a) => {
+      const n = held.get(f) || 0;
+      if (String(f).startsWith(dir) && n < 3) { held.set(f, n + 1); throw Object.assign(new Error("EBUSY: resource busy or locked, open"), { code: "EBUSY" }); }
+      return real(f, ...a);
+    };
+    tel._reset();
+    tel.boot(dir);
+    fs.readFileSync = real;
+    assert.equal(held.size, 3, files.join());
+    assert.equal(errors.stateOf(fp), "ignored");
+    // the next report is counted on top, and that is what the disk has afterwards
+    errors.record([img401(2)], env(), "boxaaaaaaaaaaaa1", now);
+    tel.flush();
+    assert.equal(errors.list()[0].n, 5);
+    assert.equal(timings.summary().rows.length, 1);
+    assert.equal(controls.rank("tv", 30, now).sessions, 1);
+  } finally {
+    fs.readFileSync = real;
+    tel._reset();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

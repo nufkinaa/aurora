@@ -12,7 +12,6 @@
 // Bounded: 3000 histograms; the four newest versions per app; a histogram nobody
 // added to for 45 days is dropped.
 "use strict";
-const fs = require("fs");
 const { TIMINGS, DIM_RE, DEVICES, NET_TIERS } = require("./vocab");
 const { cmpVer } = require("./errors");
 
@@ -276,7 +275,7 @@ const boot = (filePath, now = Date.now()) => {
   hists = {};
   if (!file) return;
   try {
-    const raw = JSON.parse(fs.readFileSync(file, "utf8"));
+    const { data: raw } = require("../jsonstore").readChecked(file); // (waits for one that is held a moment)
     if (raw && raw.v === 1 && raw.hists && typeof raw.hists === "object") hists = raw.hists;
   } catch {}
   prune(now);

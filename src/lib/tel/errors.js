@@ -9,7 +9,6 @@
 // hours of per-hour counts, 40 device ids a day per fingerprint, a dozen versions /
 // models / screens each. One JSON file, rewritten at most twice a minute.
 "use strict";
-const fs = require("fs");
 const crypto = require("crypto");
 const scrub = require("./scrub");
 const { ERROR_KINDS, BENIGN, CTX_KEYS, SCREEN_RE } = require("./vocab");
@@ -331,7 +330,7 @@ const boot = (filePath, now = Date.now()) => {
   recent.clear();
   if (!file) return;
   try {
-    const raw = JSON.parse(fs.readFileSync(file, "utf8"));
+    const { data: raw } = require("../jsonstore").readChecked(file); // (waits for one that is held a moment)
     if (raw && raw.v === 1 && raw.fps && typeof raw.fps === "object") {
       state = { ...fresh(), ...raw, alerts: { ...fresh().alerts, ...(raw.alerts || {}) } };
       const minLast = now - KEEP_DAYS * DAY;
