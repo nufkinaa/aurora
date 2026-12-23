@@ -129,8 +129,10 @@ function ReportSheet({hint}: {hint?: string}) {
   // exactly what is shown is what goes
   const [facts, setFacts] = useState<ReportContext | null>(null);
   const here = useHere();
+  const sending = useRef(false); // (OK twice: one report)
   const send = async (words: string) => {
-    if (!words.trim() || busy) return;
+    if (!words.trim() || sending.current) return;
+    sending.current = true;
     setBusy(true);
     setErr('');
     try {
@@ -143,6 +145,7 @@ function ReportSheet({hint}: {hint?: string}) {
       if (!here.current) return showToast(no); // (else they think it was sent)
       setErr(no);
       setBusy(false);
+      sending.current = false;
     }
   };
   return (

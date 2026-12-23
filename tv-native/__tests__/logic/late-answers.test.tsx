@@ -105,6 +105,19 @@ test('a report that does not arrive after Back says so too', async () => {
   expect(mockSaid).toEqual(['Cannot reach server']);
 });
 
+test('OK twice sends one report, and one more after it failed', async () => {
+  const report = jest.fn(async (): Promise<unknown> => ({}));
+  Object.assign(api, {report});
+  act(() => openReport());
+  const line = hosts('Focusable').find(n => n.props.accessibilityLabel === "It won't play")!.props;
+  report.mockRejectedValueOnce(new Error('Cannot reach server'));
+  await act(async () => void (line.onPress(), line.onPress()));
+  expect(report).toHaveBeenCalledTimes(1);
+  await press("It won't play");
+  expect(report).toHaveBeenCalledTimes(2);
+  expect(mockSaid).toEqual(['Sent. Thank you.']);
+});
+
 test('a report that arrives after Back says so, and closes nothing', async () => {
   Object.assign(api, {report: wait});
   act(() => openReport());
