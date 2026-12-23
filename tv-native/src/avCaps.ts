@@ -114,7 +114,8 @@ export const buildReport = (n: NativeAv | null | undefined, lies: Lies = {}, cli
   const out: CapsReport = {
     client,
     video,
-    hdr: list(src.hdr).filter(x => x !== 'dv' || dv.length || !saidDv.length),
+    // (a screen's Dolby Vision is none without a decoder for it; a build that does not say which it has keeps it)
+    hdr: list(src.hdr).filter(x => x !== 'dv' || dv.length || !Array.isArray(src.dv)),
     dv,
     audio: {decode: list(src.audioDecode).filter(x => !lieDec.includes(x)), passthrough: pass},
     containers: Object.fromEntries(CONTAINERS.map(c => [c, true as const])),

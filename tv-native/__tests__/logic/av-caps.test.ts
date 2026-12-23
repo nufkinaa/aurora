@@ -136,7 +136,9 @@ describe('the lies', () => {
     expect(buildReport(box, {video: ['dv:5']})).toMatchObject({video: {hevc: {profiles: ['main', 'main10']}}, dv: [8], hdr: ['dv', 'hdr10']});
     // the only one it had: it shows no Dolby Vision at all (an empty list alone reads as "not known")
     expect(buildReport({...box, dv: [5]}, {video: ['dv:5']})).toMatchObject({dv: [], hdr: ['hdr10']});
-    expect(buildReport({...box, dv: []})).toMatchObject({dv: [], hdr: ['dv', 'hdr10']});
+    // a Dolby Vision screen behind a box without such a decoder: its films play by the layer under it, or are made anew
+    expect(buildReport({...box, dv: []})).toMatchObject({dv: [], hdr: ['hdr10']});
+    expect(buildReport({...box, dv: undefined})).toMatchObject({dv: [], hdr: ['dv', 'hdr10']});
   });
   test('a decoder is left out by the name the report has for it, not by the one the film’s file gives', () => {
     const box: NativeAv = {video: {mpeg2: {}, mpeg4: {}, vc1: {}, h264: {profiles: ['high']}}};
