@@ -57,7 +57,7 @@ test("the fifth, the tenth, the first: a title's V, X and I are found by the num
     assert.equal(r.episode, undefined);
   }
   assert.equal((await found("rocky v"))[0], "Rocky V");
-  assert.deepEqual(await found("batman 5"), [], "a v between two names is no number");
+  assert.deepEqual(await found("batman 5 superman"), [], "a v between two names is no number");
   assert.deepEqual(engine.suggest("The X").map((s) => s.title), ["The X-Files"], "nor is a letter somebody has just typed");
 });
 
@@ -126,4 +126,17 @@ test("a number of several words is one number: 28 days later, 100 years of solit
     ["the 100 foot journey", "The Hundred-Foot Journey"], ["25 21", "Twenty Five Twenty One"], ["twenty minutes", "20 Minutes"], ["nine one one", "9-1-1"],
   ]) assert.deepEqual(await found(q), [want], q);
   for (const q of ["101 dalmatians", "one hundred and one dalmatians"]) assert.deepEqual((await found(q)).sort(), ["101 Dalmatians", "One Hundred and One Dalmatians"], q);
+});
+
+test("the name with a number nothing has: the films of that name, not \"No results\"", async () => {
+  // (a first film has no number, and most people do not know that the third one is called "Prisoner of Azkaban")
+  const potter = [cat("movie", "Harry Potter and the Sorcerer's Stone", 2001), cat("movie", "Harry Potter and the Chamber of Secrets", 2002), cat("movie", "Harry Potter and the Prisoner of Azkaban", 2004)];
+  house({ library: [lib("L1", "movie", "Shrek", 2001)], movies: [cat("movie", "Shrek 2", 2004), cat("movie", "Toy Story", 1995), cat("movie", "Toy Story 3", 2010), cat("movie", "Dune", 2021), ...potter] });
+  assert.deepEqual(await found("shrek 1"), ["Shrek", "Shrek 2"]);
+  assert.deepEqual(engine.suggest("shrek 1").map((s) => s.title), ["Shrek", "Shrek 2"]);
+  assert.deepEqual((await found("harry potter 3")).sort(), potter.map((m) => m.title).sort());
+  // the one with the number is there: it alone, as ever
+  assert.deepEqual(await found("toy story 3"), ["Toy Story 3"]);
+  assert.deepEqual(engine.suggest("toy story 3").map((s) => s.title), ["Toy Story 3"]);
+  assert.deepEqual(await found("dune 19", { commit: false }), [], "a year half typed is no such number");
 });

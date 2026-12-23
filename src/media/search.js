@@ -20,6 +20,7 @@
 //    360  a character's name
 //    200  every query word is in the synopsis or the genres
 //   the right name with the wrong year ("dune 1984" → Dune 2021): tier − 250
+//   the right name with a number it does not have ("shrek 1" → Shrek): 650, its start 600
 //   an alternate title (the official Hebrew name too): the same
 // A query in Hebrew letters is also compared with the English titles by SOUND (media/hebrew.js):
 //    870  the whole title, sound for sound            "בריקינג בד" → Breaking Bad
@@ -321,6 +322,7 @@ const tierForms = (qf, tf) => {
 };
 const FUZZY_WHOLE = 650; // one slip from the whole title
 const LIFTED = 890; // …of a title in the library / the catalogue's first answer
+const OTHER_NUMBER = 650; // …under all that has the number, and gone when something is called just that
 
 // ---------- the query ----------
 const parseQuery = (q) => {
@@ -330,8 +332,8 @@ const parseQuery = (q) => {
   let base = null;
   let yq = null;
   const last = words[words.length - 1];
-  // "dune 2021", "dune 20" (still typing the year), "arrival 2"
-  if (words.length >= 2 && /^[12]\d{0,3}$/.test(last)) {
+  // "dune 2021", "dune 20" (still typing the year), "arrival 2", "shrek 1"
+  if (words.length >= 2 && /^(?:[12]\d{3}|\d{1,3})$/.test(last)) {
     yq = last;
     base = forms(words.slice(0, -1).join(" "));
   }
@@ -381,6 +383,8 @@ const titleScore = (Q, tf, year) => {
       if (y && y.startsWith(Q.yq)) { alt = Q.yq.length === 4 ? b : b - 10; m = y === Q.yq ? 1 : 0; }
       else if (near) { alt = b; m = 0.5; }
       else if (Q.yq.length === 4 && b >= 900) { alt = b - 250; m = -1; } // the name, another year
+      // the name, and a number it does not have ("shrek 1", "harry potter 3"), not a year half typed
+      else if (b >= 900 && !/^(?:19|20)/.test(Q.yq)) { alt = b === 1000 ? OTHER_NUMBER : OTHER_NUMBER - 50; m = -1; }
       if (alt > tier) {
         tier = alt;
         ym = m;
@@ -1676,6 +1680,7 @@ const suggest = (q, opts = {}) => {
   const all = [];
   for (const c of cands) {
     if (allow && !allow(cardItem(c.doc))) continue;
+    if (c.ym < 0 && c.tier <= OTHER_NUMBER && all.length && all[0].tier >= 1000) continue; // (as in rank: the one with that number is here)
     all.push(c);
     if (all.length >= limit) break;
   }
