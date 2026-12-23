@@ -739,6 +739,8 @@ const abandoned = (j, now) => !(j.waiting > 0) && now - (j.lastAccess || 0) > AB
 // A job whose every producer is a warm-up nobody has come for (warmSegment):
 // speculative work. It holds no slot against anyone.
 const speculative = (j) => !(j.waiting > 0) && j.producers.length > 0 && j.producers.every((r) => r.warm != null);
+// The others: what an admission counts.
+const filmRuns = (j) => j.producers.reduce((n, r) => n + (r.warm == null ? 1 : 0), 0);
 // An encoder somebody is watching registers as viewer work (cpuwork.js), with how to
 // tell that its viewer has gone (`idle`: abandoned, above) and how to stop it then
 // (`reclaim`), for the other transcoders that count the same registry.
@@ -782,8 +784,8 @@ const encodeCensus = (title, except, now = Date.now()) => {
     if (!j.enc || !j.producers.length || j === except) continue;
     if (j.title !== title) {
       if (abandoned(j, now) || speculative(j)) left.push([d, j]);
-      else others += j.producers.length * costOfJob(j);
-    } else if (j.waiting > 0) waited += j.producers.length * costOfJob(j);
+      else others += filmRuns(j) * costOfJob(j);
+    } else if (j.waiting > 0) waited += filmRuns(j) * costOfJob(j);
     else idle.push([d, j]);
   }
   return { others, waited, idle, left };
@@ -798,7 +800,7 @@ const encodeAdmission = (job, essential, replacing = null) => {
   const c = encodeCensus(job.title, job);
   const cost = costOfJob(job);
   const memMb = job.memMb || 0;
-  const own = (job.producers.length - (replacing ? 1 : 0)) * cost;
+  const own = Math.max(0, filmRuns(job) - (replacing ? 1 : 0)) * cost;
   // on the graphics card: a session of the card's must be free as well
   if (job.hw) {
     let hwenc = null;
@@ -1543,9 +1545,9 @@ const ensureSegmentInner = async (dir, job, input, k, gone = null) => {
 // WARM-UP. A client that knows a start is coming (the pointer is on Play, or the
 // player is still loading its playlists) asks for the first segment with its own URL
 // and &warm=1. A hint can never cost a viewer anything:
-//  • a job with a producer gets one only when it copies a file that is here (half a second of
-//    one core, beside the film's own: the line's pointer rests somewhere), one at a time — a
-//    warm-up nobody came for ends — and it is nobody's reader;
+//  • a job with a producer gets one beside it only when the file is here (the line's pointer
+//    rests somewhere), one at a time — a warm-up nobody came for ends — and it is nobody's
+//    reader;
 //  • it stops by itself WARM_AHEAD segments on, unless a real request arrives
 //    first, which makes it an ordinary producer;
 //  • an ENCODED rendition is warmed only where it fits beside the encoders that run
@@ -1565,8 +1567,8 @@ const warmSegment = (dir, job, input, k, now = Date.now(), line = false) => {
   if (fs.existsSync(segPath(dir, k, input.fmt))) return "ready";
   if (covering(job, k)) return "coming";
   for (const run of job.runs) if (k >= run.fromSeg && k < run.nextSeg) return "coming"; // on its way to disk
-  const film = job.producers.filter((r) => r.warm == null).length;
-  if (film && (job.enc || /^https?:/.test(input.url) || film >= MAX_PRODUCERS_PER_JOB || extraCount() >= MAX_EXTRA_PRODUCERS + (job.producers.length > film ? 1 : 0))) return "busy";
+  const film = filmRuns(job);
+  if (film && (job.hw || /^https?:/.test(input.url) || film >= MAX_PRODUCERS_PER_JOB || extraCount() >= MAX_EXTRA_PRODUCERS + (job.producers.length > film ? 1 : 0))) return "busy";
   if (job.enc) {
     // Speculative work never takes room a viewer could want: only what the machine can
     // carry beside every encoder running now (encbudget), not while those are behind real
@@ -1578,9 +1580,9 @@ const warmSegment = (dir, job, input, k, now = Date.now(), line = false) => {
     if (input.enc.memMb > 0 && !(job.memMb > 0)) job.memMb = input.enc.memMb;
     let running = outsideEncodes();
     for (const j of jobs.values()) {
-      if (!j.enc || j === job || !j.producers.length || speculative(j)) continue;
+      if (!j.enc || !filmRuns(j)) continue;
       if (j.waiting > 0) return "refused";
-      running += j.producers.length * costOfJob(j);
+      running += filmRuns(j) * costOfJob(j);
     }
     if (!budget.admit({ cost: costOfJob(job), memMb: job.memMb || 0, running, essential: true }).ok) return "refused";
   }
@@ -1771,12 +1773,16 @@ setInterval(() => {
 
 // ---------- the jit cache on disk, bounded ----------
 // Every dir under <cache>/jit that no job in memory holds is either KEPT (a manifest
-// of today's rule, used within KEEP_MS) or garbage. Garbage goes; kept dirs go
+// of today's rule, used within KEEP_MS or KEEP_ENC_MS) or garbage. Garbage goes; kept dirs go
 // oldest first while the cache is over its byte budget (config "jitCacheGB", default
 // 20) or the disk is short of MIN_FREE. A dir a job holds is never touched. Async
 // throughout, and each removal is a rename first, re-checked against the jobs at
 // that moment.
 const KEEP_MS = 6 * 3600 * 1000;
+// What the CPU has encoded (a copy is made again in a second): until the evening after,
+// when the film left half-way is gone on with. The byte budget is the same.
+const KEEP_ENC_MS = 36 * 3600 * 1000;
+const keepMsOf = (dir) => (/-h264(-|$)/.test(path.basename(dir)) ? KEEP_ENC_MS : KEEP_MS);
 const MIN_FREE = 5 * 1024 * 1024 * 1024;
 const jitRoot = () => path.join(config.CACHE_DIR, "jit");
 const budgetBytes = () => (config.JIT_CACHE_GB > 0 ? config.JIT_CACHE_GB : 20) * 1024 * 1024 * 1024;
@@ -1826,7 +1832,7 @@ const sweepDisk = ({ now = Date.now(), budget = budgetBytes(), minFree = MIN_FRE
         made = JSON.parse(await fs.promises.readFile(path.join(abs, MADE), "utf8"));
         last = (await fs.promises.stat(path.join(abs, MADE))).mtimeMs;
       } catch {}
-      if (!made || made.algo !== ALGO || now - last > KEEP_MS) { await drop(abs, size); continue; }
+      if (!made || made.algo !== ALGO || now - last > keepMsOf(abs)) { await drop(abs, size); continue; }
       rows.push({ abs, size, last });
     }
     rows.sort((a, b) => a.last - b.last);

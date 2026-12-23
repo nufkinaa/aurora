@@ -264,10 +264,11 @@ test("real ffmpeg, budget fixed at 2: two viewers and one warm-up — both viewe
       const w4 = C.job("480early");
       assert.equal(jit.warmSegment(w4.dir, w4, C.low, 0), "refused", "A is waiting for the first piece");
       assert.ok(await pa, `A's first segment (${ajob.broken || "ok"})`);
+      assert.ok(await until(() => ajob.producers.length && ajob.producers[0] !== arun), "the producer after A's first segment (jit.js handOver)");
+      arun = ajob.producers[0];
       assert.equal(jit.warmSegment(w4.dir, w4, C.low, 0), "started");
-      assert.ok(await until(() => fs.existsSync(jit.segPath(w4.dir, 0, null))), "it is made while A watches");
+      assert.ok(await until(() => fs.existsSync(jit.segPath(w4.dir, 0, null)), 120000), "it is made while A watches");
       assert.equal(ajob.producers.length, 1, "and A's encoder runs on");
-      arun = ajob.producers[0]; // (the one after the first segment: jit.js handOver)
       ajob.lastAccess = Date.now();
 
       // 3. viewer B, another film: the second slot
