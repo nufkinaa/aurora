@@ -33,6 +33,11 @@ const dlprio = require("./dlprio");
 const dlfallback = require("./dlfallback");
 const langcheck = require("./langcheck");
 const copylang = require("./copylang");
+const lazy = require("../lib/lazy");
+const profilesLib = lazy(require, "../profiles");
+const jitLib = lazy(require, "./jit");
+const remuxLib = lazy(require, "./remux");
+const librootsLib = lazy(require, "../lib/libroots");
 
 const store = new JsonStore(path.join(config.DATA_DIR, "downloads.json"), []);
 
@@ -64,8 +69,8 @@ const liveLoad = () => {
   let watching = 0;
   let streams = 0;
   try { for (const c of realtime.clients.values()) if (c.activity === "Watching") watching++; } catch {}
-  try { watching += require("./jit").liveCount(); } catch {}
-  try { watching += require("./remux").liveCount(); } catch {}
+  try { watching += jitLib().liveCount(); } catch {}
+  try { watching += remuxLib().liveCount(); } catch {}
   try {
     const t = Date.now();
     streams = torrent.listTorrents().filter((x) => !x.quiesced && !x.done && (x.downloadSpeed > 0 || t - (x.lastAccess || 0) < 2 * 60 * 1000)).length;
@@ -167,29 +172,14 @@ const isRequester = (job, viewer) =>
 //
 // A finished EPISODE also says where it sits in the library (its show's id and the
 // episode's own name), so the TV can announce it and open it straight in the player.
-// `lookup` is a prebuilt map for a whole listing; one job at a time asks the
-// scanner.
-const publicJobFor = (job, viewer, lookup) => {
+const publicJobFor = (job, viewer) => {
   const pj = publicJob(job);
-  return { ...pj, ...episodeInfo(job, pj.libraryId, lookup), mine: isRequester(job, viewer) };
+  return { ...pj, ...episodeInfo(job, pj.libraryId), mine: isRequester(job, viewer) };
 };
-const episodeInfo = (job, libId, lookup) => {
+const episodeInfo = (job, libId) => {
   if (!libId || job.type !== "show") return {};
-  const it = lookup ? lookup(libId) : scanner.findById(libId);
+  const it = scanner.findById(libId);
   return it && it.showId ? { showId: it.showId, epTitle: it.title || null } : {};
-};
-// One pass over the library's episodes instead of one per finished job.
-const episodeLookup = () => {
-  let map = null;
-  return (id) => {
-    if (!map) {
-      map = new Map();
-      for (const s of (scanner.index && scanner.index.shows) || []) {
-        for (const se of s.seasons || []) for (const ep of se.episodes || []) map.set(ep.id, { showId: s.id, title: ep.title });
-      }
-    }
-    return map.get(id) || null;
-  };
 };
 
 // The requester's display name: stored with newer jobs; looked up for jobs that
@@ -200,7 +190,7 @@ const whoAsked = (j) => {
   if (j.profileName) return j.profileName;
   if (!j.profile) return null;
   try {
-    const p = require("../profiles").list().find((x) => x.id === j.profile);
+    const p = profilesLib().list().find((x) => x.id === j.profile);
     if (p && p.name) return p.name;
   } catch {}
   return /^[0-9a-f]{12}$/i.test(j.profile) ? null : j.profile;
@@ -211,7 +201,7 @@ const whoAsked = (j) => {
 const alsoAsked = (j) => {
   if (!j || !Array.isArray(j.also) || !j.also.length) return [];
   let people = [];
-  try { people = require("../profiles").list(); } catch {}
+  try { people = profilesLib().list(); } catch {}
   const out = [];
   for (const id of j.also) {
     const p = people.find((x) => x.id === id);
@@ -353,7 +343,7 @@ const SUB_EXT = [".srt", ".vtt", ".ass", ".ssa"];
 // reserve), the fastest of the roomy ones, and for a show the drive it already lives
 // on when that has room (lib/drives/rules.js pick). `job` (optional): { id, title,
 // sizeBytes }.
-const drivesLib = require("../lib/lazy")(require, "../lib/drives");
+const drivesLib = lazy(require, "../lib/drives");
 const rootsOf = (type) => (type === "show" ? config.LIBRARIES.shows : config.LIBRARIES.movies) || [];
 // Does the show already have a folder in `root`? From the last library walk's
 // listing (a network root is never read on the way to answering), else the disk.
@@ -556,8 +546,10 @@ const pruneGone = () => {
   // "Gone" means deleted — not "its drive is unplugged": a file under a
   // library folder that cannot be read right now is kept (lib/libroots.js).
   let away = () => false;
-  try { away = require("../lib/libroots").under; } catch {}
-  const gone = store.data.filter((j) => j.status === "done" && j.destPath && !fs.existsSync(j.destPath) && !away(j.destPath));
+  try { away = librootsLib().under; } catch {}
+  // (what the library lists is there: the disk, which may be a network drive that does
+  // not answer, is asked only about the rest)
+  const gone = store.data.filter((j) => j.status === "done" && j.destPath && !scanner.idForPath(j.destPath) && !fs.existsSync(j.destPath) && !away(j.destPath));
   if (!gone.length) return;
   store.data = store.data.filter((j) => !gone.includes(j));
   store.save();
@@ -571,8 +563,7 @@ const smartOnDisk = () =>
 const rawJobs = () => store.data.slice();
 const listFor = (viewer) => {
   pruneGone();
-  const lookup = episodeLookup();
-  return store.data.map((j) => publicJobFor(j, viewer, lookup));
+  return store.data.map((j) => publicJobFor(j, viewer));
 };
 
 // What a request's `type` means: "show" or "movie", or null for a word this server
