@@ -377,6 +377,18 @@ test("a renewal TMDB answers only in part does not take the place of a whole per
   assert.equal(t.calls.filter((c) => c.startsWith("/person/525?")).length, n + 1);
 });
 
+test("the title could not be asked who a name is: the best guess is kept for an hour, not for three months", async () => {
+  const { p, t, clock } = make({
+    "/tv/10/aggregate_credits": new Error("tmdb 503"),
+    "/search/person": { results: [{ id: 525, name: "Bryan Cran", popularity: 90 }] }, // a better known namesake
+  });
+  const of = { of: "tt0000010", type: "series" };
+  assert.equal((await p.get("name:Bryan Cran", of)).id, "tmdb:525");
+  t.routes["/tv/10/aggregate_credits"] = { cast: [{ id: 17419, name: "Bryan Cran" }], crew: [] };
+  clock.t += 2 * 3600 * 1000;
+  assert.equal((await p.get("name:Bryan Cran", of)).id, "tmdb:17419");
+});
+
 test("on disk: what an older build kept in its JSON files is still known", async () => {
   const fs = require("fs");
   const { CACHE_DIR } = require("../src/config");

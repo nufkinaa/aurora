@@ -272,6 +272,7 @@ const create = (deps = {}) => {
 
   const fresh = (hit, ttl) => !!hit && hit.v === V && now() - hit.at < ttl;
   const put = (st, k, value) => { st.set(k, { at: now(), v: V, ...value }); };
+  const gone = (e) => { if (e && e.status === 404) return null; throw e; };
   const inflight = new Map();
   const once = (k, fn) => {
     if (inflight.has(k)) return inflight.get(k);
@@ -289,7 +290,7 @@ const create = (deps = {}) => {
     const tries = type === "series" || type === "show" ? [["tv", tv], ["movie", mv]] : [["movie", mv], ["tv", tv]];
     for (const [kind, hit] of tries) {
       if (!hit || !hit.id) continue;
-      const c = await quiet(getJson(kind === "tv" ? `/tv/${hit.id}/aggregate_credits` : `/movie/${hit.id}/credits`));
+      const c = await getJson(kind === "tv" ? `/tv/${hit.id}/aggregate_credits` : `/movie/${hit.id}/credits`).catch(gone);
       const all = [...((c && c.cast) || []), ...((c && c.crew) || [])];
       const match = all.find((x) => norm(x.name) === want) || all.find((x) => norm(x.original_name) === want);
       if (match && match.id) return match.id;
@@ -308,7 +309,7 @@ const create = (deps = {}) => {
     const tt = /^tt\d{5,10}$/.test(String(of || "")) ? of : null;
     const rKey = parsed.kind === "imdb" ? `r|${parsed.id}` : `r|n|${norm(parsed.name)}|${tt || ""}`;
     const hit = people().get(rKey);
-    return { tt, rKey, hit: fresh(hit, hit && hit.id ? RESOLVE_TTL : MISS_TTL) ? hit : null };
+    return { tt, rKey, hit: fresh(hit, hit && (hit.unsure ? PARTIAL_TTL : hit.id ? RESOLVE_TTL : MISS_TTL)) ? hit : null };
   };
   const resolve = async (parsed, { of = null, type = null } = {}) => {
     if (parsed.kind === "tmdb") return parsed.id;
@@ -316,14 +317,15 @@ const create = (deps = {}) => {
     if (hit) return hit.id || null;
     return once(rKey, async () => {
       let id = null;
+      let unsure = false; // the title could not be asked who it means: a namesake may have been found
       if (parsed.kind === "imdb") {
         const f = await getJson(`/find/${parsed.id}?external_source=imdb_id`);
         id = (f && f.person_results && f.person_results[0] && f.person_results[0].id) || null;
       } else {
-        if (tt) id = await quiet(fromTitle(parsed.name, tt, type));
+        if (tt) id = await fromTitle(parsed.name, tt, type).catch(() => { unsure = true; return null; });
         if (!id) id = await fromSearch(parsed.name);
       }
-      put(people(), rKey, { id });
+      put(people(), rKey, { id, ...(unsure ? { unsure } : {}) });
       return id;
     });
   };
