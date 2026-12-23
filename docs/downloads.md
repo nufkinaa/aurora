@@ -154,3 +154,14 @@ Changes arrive as `offline_wish` and `offline_wish_removed` on the WebSocket. A
 device asks for its wishes at start, when it comes back to the front and when the
 socket reconnects. A save that fails keeps the wish `ready`; nothing is deleted
 by itself.
+
+## What leaves the disk
+
+- **By itself**: only an episode Aurora fetched by itself, two days after its person
+  finished it and went on (twelve hours when the drive is nearly full). It stays longer
+  while somebody else is in the middle of it or up to eight episodes before it, and always
+  when somebody asked for it by hand. Each person can switch this off ("Tidy up after me").
+- **Never by itself**: films, whatever people asked for, and a show's first episode, so
+  that the next person can begin.
+- **When you say so**: Admin → Library → "Make room" offers what nobody watched for the
+  number of days set there, films and episodes alike, the first ones included.
