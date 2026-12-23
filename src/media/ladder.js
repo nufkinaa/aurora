@@ -465,7 +465,7 @@ const master = async (entry, { key, input, http = false, query = {}, jit, sound 
   // a Dolby Vision profile 5 film: its curves are looked up while the player reads this
   // playlist, not when it asks for the first segment
   if (top === "h264") tonemap.dv5Ready(f, input, { http });
-  const encodable = !!config.FFMPEG && !jit.encodeDeclined(key);
+  const encodable = !!config.FFMPEG && !jit.encodeDeclined(key, cut);
   const hdr = !!(f && tonemap.enabled() && tonemap.isHdr(f)); // (the dearer case, for the asking)
   // on the graphics card an encode costs the CPU a sliver (media/hwenc.js)
   const onCard = (() => { try { const hwenc = require("./hwenc"); return hwenc.mode() === "auto" && hwSource(f) && hwenc.canUse(f) && !(jit.hwDeclined && jit.hwDeclined(key)); } catch { return false; } })();

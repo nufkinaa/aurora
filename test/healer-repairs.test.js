@@ -127,12 +127,13 @@ test("declined files: only an entry whose file CHANGED is stale — a file that 
   const list = [
     { key: "0a1b2c3d4e5f-1000", why: "bad index", at: 1 },
     { key: "0a1b2c3d4e5f-1000|enc", why: "encoder failed", at: 2 },
+    { key: "0a1b2c3d4e5f-1000|cut-k|enc", why: "a damaged keyframe", at: 2 },
     { key: "111111111111-2000", why: "bad index", at: 3 },
     { key: "222222222222-3000", why: "bad index", at: 4 },
     { key: "a-torrent-key-of-another-shape", why: "x", at: 5 },
   ];
   const mtimeOf = (id) => ({ "0a1b2c3d4e5f": 1500, "111111111111": 2000 })[id] ?? null; // the third file's drive is unplugged
-  assert.deepEqual(staleDeclined(list, mtimeOf).map((s) => s.key), ["0a1b2c3d4e5f-1000", "0a1b2c3d4e5f-1000|enc"]);
+  assert.deepEqual(staleDeclined(list, mtimeOf).map((s) => s.key), ["0a1b2c3d4e5f-1000", "0a1b2c3d4e5f-1000|enc", "0a1b2c3d4e5f-1000|cut-k|enc"]);
   assert.deepEqual(staleDeclined([], mtimeOf), []);
 });
 

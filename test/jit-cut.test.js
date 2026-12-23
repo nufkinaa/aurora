@@ -10,6 +10,9 @@ const os = require("os");
 const path = require("path");
 const jit = require("../src/media/jit");
 const ladder = require("../src/media/ladder");
+const { parseMkvIndex } = require("../src/media/mkvindex");
+const scanner = require("../src/media/scanner");
+const config = require("../src/config");
 const media = require("./support/media");
 const J = jit._internals;
 
@@ -103,3 +106,69 @@ for (const [name, film] of [["irregular", () => media.irregular()], ["ntsc", nts
     }
   });
 }
+
+// ---------- a film damaged where only the finer cut looks ----------
+// Its keyframes at 7.5, 15... s are whole (the ordinary cut), seven of those between are not,
+// nor is the last one of the film.
+const damaged = (dir) => {
+  const from = media.film("quarters.mkv", [...media.picture(60, "640x360"), ...media.tone(60), "-map", "0:v", "-map", "1:a", ...media.x264(60), ...media.AC3]);
+  const buf = Buffer.from(fs.readFileSync(from));
+  return parseMkvIndex(media.rangeOf(buf), buf.length).then((ix) => {
+    for (const n of [4, 7, 10, 13, 16, 19, 23]) buf.fill(0x55, ix.cues[n].offset, ix.cues[n].offset + 1500);
+    const file = path.join(dir, "damaged.mkv");
+    fs.writeFileSync(file, buf);
+    return file;
+  });
+};
+test("a film damaged between the ordinary cut's keyframes: who is in it plays to the end, a lighter rung alone is refused, and the next list has the ordinary cut", { skip: media.skip }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-cut-"));
+  const was = { resolve: scanner.resolve, cache: config.CACHE_DIR };
+  J.setDeclinedFile(path.join(dir, "declined.json"));
+  J.setOutsideEncodes(() => 0);
+  config.CACHE_DIR = path.join(dir, "cache");
+  let server;
+  try {
+    const file = await damaged(dir);
+    scanner.resolve = (id) => (id === "film" ? { kind: "video", path: file } : null);
+    const app = require("express")();
+    app.use(require("../src/routes/stream"));
+    server = require("http").createServer(app);
+    await new Promise((r) => server.listen(0, "127.0.0.1", r));
+    const at = `http://127.0.0.1:${server.address().port}/stream/transcode/film/jit/`;
+    const list = async (q) => (await (await fetch(at + q)).text()).split("\n").filter((l) => /^seg/.test(l));
+    const ask = async (seg) => { const r = await fetch(at + seg); await r.arrayBuffer(); return r.status; };
+    const master = async () => (await fetch(`${at}master.m3u8`)).text();
+    assert.match(await master(), /index\.m3u8\?v=copy[^\n]*cut=k/);
+    const copy = await list("index.m3u8?v=copy&cut=k");
+    const rung = await list("index.m3u8?v=h264&cut=k");
+    assert.equal(copy.length, 24);
+    // the lighter picture meets the first damaged place: it is refused (404: "leave this one"), the film is not
+    assert.equal(await ask(rung[0]), 200);
+    assert.equal(await ask(rung[3]), 404);
+    assert.equal(await ask(rung[0]), 200, "what is made is still given");
+    assert.doesNotMatch(await master(), /cut=[kg]/, "a new start has the cut they can all be had in");
+    // the film itself, to its end
+    for (const [k, seg] of copy.entries()) assert.equal(await ask(seg), 200, `piece ${k} of the film`);
+    assert.match(copy[0], /cut=k/);
+    assert.doesNotMatch((await list("index.m3u8"))[0], /cut=[kg]/, "nor has the next one of the film alone the finer cut");
+    // and there the lighter picture is whole
+    const whole = await list("index.m3u8?v=h264");
+    assert.equal(whole.length, 8);
+    for (const seg of whole) assert.equal(await ask(seg), 200);
+  } finally {
+    for (const d of [...J.jobs.keys()]) J.dropJob(d);
+    if (server) { server.closeAllConnections(); await new Promise((r) => server.close(r)); }
+    scanner.resolve = was.resolve;
+    config.CACHE_DIR = was.cache;
+    await media.remove(dir);
+    J.setDeclinedFile(path.join(os.tmpdir(), "aurora-jit-declined-test.json"));
+  }
+});
+
+test("a piece is slow when it took longer than it plays", () => {
+  const table = [{ start: 0, dur: 2 }, { start: 2, dur: 9 }];
+  assert.equal(jit.slowPiece(table, 0, 1900), false);
+  assert.equal(jit.slowPiece(table, 0, 2100), true);
+  assert.equal(jit.slowPiece(table, 1, 3900), false);
+  assert.equal(jit.slowPiece(table, 1, 4100), true, "four seconds is a wait whatever the piece");
+});

@@ -276,7 +276,7 @@ export const addSeek = (player) => {
     return false;
   };
   // The pointer rests on a spot of the line, or a finger holds it there: the server makes that
-  // piece now, not after the press (&warm=1: nothing comes back, bounded by jit.warmSegment).
+  // piece now, not after the press (&warm=line: nothing comes back, bounded by jit.warmSegment).
   const REST_MS = 150;
   let restTimer = null;
   let rested = null; // the last piece asked for
@@ -290,6 +290,7 @@ export const addSeek = (player) => {
     if (!/\/jit\/index\.m3u8/.test(url || "")) return null;
     if (!list || list.url !== url) list = { url, text: fetch(url, { cache: "no-store", priority: "low" }).then((r) => (r.ok ? r.text() : "")) };
     const seg = segmentAt(await list.text, t);
+    if (!seg) list = null; // (refused, or cut short: asked for again next time)
     return seg ? new URL(seg, new URL(url, location.href)).href : null;
   };
   player.restAt = (sec) => {
@@ -301,7 +302,7 @@ export const addSeek = (player) => {
         if (!url || url === rested || mine !== restTimer) return;
         rested = url;
         const u = new URL(url, location.href);
-        u.searchParams.set("warm", "1");
+        u.searchParams.set("warm", "line");
         fetch(u.href, { cache: "no-store", priority: "low" }).catch(() => {});
       } catch { list = null; }
     }, REST_MS);

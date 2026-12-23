@@ -36,6 +36,7 @@ const producer = (job, fromSeg, nextSeg = fromSeg) => {
 const forget = () => {
   for (const d of dirs.splice(0)) { const j = J.jobs.get(d); if (j) j.producers.length = 0; J.dropJob(d); }
   J.warmStarts.length = 0;
+  J.warmRests.length = 0;
 };
 test.after(() => { forget(); fs.rmSync(tmp, { recursive: true, force: true }); });
 
@@ -299,6 +300,11 @@ test("warm-up is rationed: no more than a handful of starts a minute across the 
   const job = mkJob();
   assert.equal(jit.warmSegment(job.dir, job, fakeInput, 0, now), "throttled");
   assert.equal(job.producers.length, 0);
+  // the pointer moving over a film's line has a budget of its own: it cannot use up the starts'
+  J.warmStarts.length = 0;
+  J.warmRests.push(...Array(J.WARM_MAX_PER_MIN).fill(now - 1000));
+  assert.equal(jit.warmSegment(job.dir, job, fakeInput, 0, now, true), "throttled");
+  assert.equal(J.warmStarts.length, 0);
   // a minute on, the budget is back (nothing is started here: the job is made unable to)
   job.broken = "stop";
   assert.equal(jit.warmSegment(job.dir, job, fakeInput, 0, now + 61000), "no");
@@ -412,6 +418,19 @@ test("real ffmpeg: the pointer rests on another spot of a film that plays: that 
     await media.remove(dir);
     forget();
   }
+});
+
+// (a film far enough ahead has no producer of its own running: the only one is the hint's. It
+// was taken for the film's by the film's next request, and made four minutes nobody went to)
+test("the pointer rests on another spot, and the film plays on from what it has: the warm-up stays a warm-up", async () => {
+  forget();
+  const job = mkJob();
+  fs.mkdirSync(job.dir, { recursive: true });
+  for (const k of [3, 4]) fs.writeFileSync(jit.segPath(job.dir, k, null), "x");
+  const hint = Object.assign(producer(job, 600, 601), { warm: 602 });
+  assert.ok(await jit.ensureSegment(job.dir, job, fakeInput, 4));
+  assert.ok(hint.warm === 602 && !hint.killed && job.producers.includes(hint));
+  forget();
 });
 
 // ---------- an encoder a viewer is waiting on is not starved ----------
