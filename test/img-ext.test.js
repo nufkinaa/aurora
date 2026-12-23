@@ -95,6 +95,17 @@ test("an episode still comes through, is kept, and is asked of the catalogue's h
   });
 });
 
+test("a cover whose drive is away for a moment: no screen keeps the \"not there\"", async (t) => {
+  const app = express();
+  app.use(streamRouter);
+  t.mock.method(require("../src/media/scanner"), "resolve", () => ({ kind: "image", path: path.join(config.CACHE_DIR, "away", "poster.jpg") }));
+  const server = await new Promise((r) => { const s = app.listen(0, "127.0.0.1", () => r(s)); });
+  t.after(() => { server.closeAllConnections(); server.close(); });
+  const res = await fetch(`http://127.0.0.1:${server.address().port}/img/abc?w=360`);
+  assert.equal(res.status, 404);
+  assert.equal(res.headers.get("cache-control"), null);
+});
+
 test("a size made once is sent again without the original; two weeks old, it is sent and made again behind the answer", { skip: !config.FFMPEG }, async () => {
   const iv = require("../src/lib/imgvariant");
   const u = `https://images.metahub.space/poster/small/tt77${parseInt(run, 16) % 1e6}/img`;

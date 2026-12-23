@@ -423,6 +423,13 @@ router.get("/img/:id", async (req, res) => {
   }
 });
 
+// The file is not there (its drive is away for a moment, or it was swept): no screen may keep that
+// for the week it would have kept the picture.
+router.use("/img", (err, req, res, next) => {
+  if (!res.headersSent) res.removeHeader("Cache-Control");
+  next(err);
+});
+
 // Compatibility remux (HLS, video copied + audio -> AAC) for files whose
 // audio the browser can't decode (AC-3, DTS...). Playlist request starts the
 // job; segments stream as ffmpeg produces them.
