@@ -130,7 +130,11 @@ const killTree = (pid) =>
   new Promise((resolve) => {
     if (!pid) return resolve();
     if (process.platform === "win32") {
-      execFile("taskkill", ["/PID", String(pid), "/T", "/F"], { windowsHide: true }, () => resolve());
+      execFile("taskkill", ["/PID", String(pid), "/T", "/F"], { windowsHide: true }, (err) => {
+        // (it is a process of its own: one that could not start has ended nothing)
+        if (err) { try { process.kill(pid, "SIGKILL"); } catch {} }
+        resolve();
+      });
       return;
     }
     try { process.kill(-pid, "SIGKILL"); } catch { try { process.kill(pid, "SIGKILL"); } catch {} }
@@ -442,7 +446,7 @@ class Keeper {
       if (this.child !== c || c.listening || c.gone) return;
       this.log(`the server did not finish starting in ${Math.round(this.cfg.bootGraceMs / 1000)} s — ending it`);
       c.killedFor = "never-up";
-      this.d.killTree(c.pid);
+      this._end(c);
     }, this.cfg.bootGraceMs);
     // stayed up: the streak is over
     this.timers.stable = this.d.setTimeout(() => {
@@ -458,6 +462,14 @@ class Keeper {
       }
     }, this.cfg.stableMs);
     this.save();
+  }
+
+  // End it, and again every few seconds until it is gone: nothing else would start the
+  // next server.
+  _end(c) {
+    if (c.gone) return;
+    this.d.killTree(c.pid);
+    this.timers.stop = this.d.setTimeout(() => this._end(c), this.cfg.probeEveryMs);
   }
 
   _scheduleProbe(c) {
@@ -478,7 +490,7 @@ class Keeper {
           this.log(`the server has not answered ${c.fails} checks in a row — ending it (pid ${c.pid}) and starting again`);
           c.killedFor = "hang";
           c.hangWhy = v.why;
-          this.d.killTree(c.pid);
+          this._end(c);
           return;
         }
       }
@@ -582,7 +594,7 @@ class Keeper {
     this.timers.stop = this.d.setTimeout(() => {
       if (c.gone) return;
       this.log(`the server did not stop in ${Math.round(this.cfg.stopTimeoutMs / 1000)} s — ending it`);
-      this.d.killTree(c.pid);
+      this._end(c);
     }, this.cfg.stopTimeoutMs);
     return true;
   }
@@ -612,7 +624,7 @@ class Keeper {
       this.timers.stop = this.d.setTimeout(() => {
         if (c.gone) return;
         this.log(`the server did not stop in ${Math.round(this.cfg.stopTimeoutMs / 1000)} s — ending it`);
-        this.d.killTree(c.pid);
+        this._end(c);
       }, this.cfg.stopTimeoutMs);
     });
     return this._stopPromise;
