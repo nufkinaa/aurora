@@ -1368,6 +1368,7 @@ const enrich = () => {
   // (with the date the walk saw: a file replaced under its old name is probed again)
   const paths = allVideoPaths().filter((p) => { const w = walkedStat(p); return metadata.needsProbe(p, w ? w.mtimeMs : null); });
   let i = 0;
+  let probed = 0; // (a file that is not there at the moment gives no answer)
 
   const step = () => {
     if (i >= paths.length) {
@@ -1379,9 +1380,9 @@ const enrich = () => {
         enriching = false;
         const first = !index.enriched;
         index.enriched = true;
-        events.emit("enriched", { probed: paths.length, first });
+        events.emit("enriched", { probed, first });
       };
-      if (paths.length > 0) {
+      if (probed > 0) {
         // rebuild the index with the new metadata (the walk off the event loop)
         scanAsync()
           .catch((e) => { console.warn(`[scan] rescan after probing failed: ${(e && e.message) || e}`); scan(); })
@@ -1397,7 +1398,7 @@ const enrich = () => {
     // (metadata.probeAsync): requests are answered while ffprobe runs.
     metadata
       .probeAsync(p)
-      .catch(() => {})
+      .then((r) => { if (r) probed++; }, () => {})
       .then(() => setImmediate(step));
   };
   step();

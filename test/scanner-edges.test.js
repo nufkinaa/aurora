@@ -254,3 +254,15 @@ test("nothing asks a drive that does not answer whether a file is there", async 
   assert.deepEqual(asked, []);
   assert.ok(film("Alpha") && film("Beta"), "its titles stay listed");
 });
+
+test("a look at the new files that found none of them there is no news for anybody", async (t) => {
+  const had = H.config.ffmpegAvailable;
+  H.config.ffmpegAvailable = true;
+  t.after(() => { H.config.ffmpegAvailable = had; });
+  const f = put(movies, "Alpha (2001)", "Alpha (2001).mkv");
+  scanner.scan();
+  fs.rmSync(path.dirname(f), { recursive: true });
+  const said = new Promise((r) => scanner.events.once("enriched", r));
+  scanner.enrich();
+  assert.equal((await said).probed, 0);
+});
