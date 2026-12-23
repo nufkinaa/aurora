@@ -129,6 +129,14 @@ test("one title read anew gives what a whole walk gives: a new film, a new episo
     assert.equal(next.reused, 2, "the other films are not read");
     fs.rmSync(path.dirname(film), { recursive: true });
     same(scanwalk.patch(next, { ...opts, folders: [film] }), "the film is gone");
+    // one folder that holds films and shows, with a show in it nobody named
+    const both = { movies: [shows], shows: [shows], statExts: EXTS };
+    const had = scanwalk.walk(both);
+    const quiet = touch(shows, "Delta", "Season 1", "Delta S01E01.mkv");
+    const one = scanwalk.patch(had, { ...both, folders: [path.join(shows, "Gamma")] });
+    assert.ok(one.files[quiet]);
+    assert.equal(one.hash, scanwalk.walk(both).hash);
+    fs.rmSync(path.join(shows, "Delta"), { recursive: true });
     const odd = touch(root, "elsewhere", "x.mkv");
     assert.equal(scanwalk.patch(next, { ...opts, folders: [odd] }), null, "a path that is in no library folder: walk it all");
   } finally {
