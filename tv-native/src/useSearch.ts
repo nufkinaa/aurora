@@ -211,7 +211,7 @@ export function useSearch(profileId: string) {
       setQ(text);
       stop();
       const my = ++seq.current;
-      const words = text.trim().slice(0, 80);
+      const words = text.trim().slice(0, voice ? 200 : 80); // (as much as the server hears)
       if (!words) {
         setFound(null);
         return setPhase('start');

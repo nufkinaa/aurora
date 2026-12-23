@@ -35,7 +35,7 @@ const answer = (results: object[], over: object = {}) => ({q: '', results, relat
 // first what the server knows at once, then (`wait`) the catalogue's
 const server = (now: object, later: object | null, slow = 2000) => mockAsk.mockImplementation((_q: string, o: {wait?: boolean}) => (o.wait ? new Promise(ok => setTimeout(() => ok(later), slow)) : Promise.resolve(now)));
 const pass = (t: number) => act(async () => void (await jest.advanceTimersByTimeAsync(t)));
-const type = async (q: string, o?: {sent?: boolean}) => act(async () => s.type(q, o));
+const type = async (q: string, o?: {sent?: boolean; voice?: boolean}) => act(async () => s.type(q, o));
 const names = () => s.found && [s.found.finds.lead?.key ?? null, ...s.found.finds.list.map(i => i.key)];
 
 let r: TestRenderer.ReactTestRenderer;
@@ -155,6 +155,15 @@ test('one question that got no answer does not end the sentences for the evening
   await type('something funny for all of us', {sent: true});
   await pass(50);
   expect(s.found!.films).toMatchObject({state: 'there', items: [{id: 'paddington'}]});
+});
+
+test('a spoken sentence is asked whole', async () => {
+  server(answer([title('family', 480)]), null);
+  mockThink.mockResolvedValue({items: [{id: 'paddington'}]});
+  const said = 'find me something funny for the whole family that is not too long and has no scary parts in it';
+  await type(said, {sent: true, voice: true});
+  await pass(50);
+  expect([mockAsk.mock.calls[0][0], mockThink.mock.calls[0][0]]).toEqual([said, said]);
 });
 
 test('no answer from the server is said as that, never as "no results"', async () => {
