@@ -59,3 +59,16 @@ test('a play mark sent while the server starts again is held, and stays held unt
   await marksWent();
   expect(heldMarkCount()).toBe(0);
 });
+
+test('"nothing changed" is an answer too: what was held goes', async () => {
+  queue({status: 200, body: '{"hero":[],"rows":[]}', etag: '"h1"'});
+  await api.home('pm');
+  queue({status: 0, fail: true});
+  await api.playMark('m1', {name: 'stall'}).catch(() => {});
+  expect(heldMarkCount()).toBe(1);
+  queue({status: 304}, {status: 200, body: '{"ok":true}'});
+  await api.home('pm');
+  await marksWent();
+  expect(heldMarkCount()).toBe(0);
+  expect(sent[sent.length - 1].url).toBe('http://tv.test/api/play-mark/m1');
+});

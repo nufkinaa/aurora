@@ -1185,7 +1185,8 @@ async function send(path: string, options: RequestInit = {}, allow304 = false, q
   }
   trailRequest(options.method, path, res.status, Date.now() - t0); // [report trail]
   // the server answers again: the play marks held while it did not go now
-  if (res.ok && heldMarks.length) setTimeout(flushHeldMarks, 0);
+  // (304 is an answer too: at rest on Home there is hardly another)
+  if ((res.ok || res.status === 304) && heldMarks.length) setTimeout(flushHeldMarks, 0);
   if (res.ok) noteAudience(path, res);
   if (!res.ok && !(allow304 && res.status === 304)) {
     httpFailed(options.method, path, res.status); // [analytics] "GET /api/item/:id → 404", counted
