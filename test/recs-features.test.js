@@ -190,6 +190,28 @@ test("TMDB's lumped Sci-Fi & Fantasy bucket is split by what the title is about"
   assert.equal(softGenreShare("Sci-Fi", {}), 0.7, "no evidence: both stay, a little lighter");
 });
 
+test("many titles against many, and a list against a taste, give what one by one gives, to the last bit", () => {
+  const kws = ["first contact", "linguist", "heist", "con artist", "space", "time travel", "magic", "small town"];
+  const recs = Array.from({ length: 24 }, (_, i) => rec({
+    genres: [["Drama"], ["Comedy", "Crime"], ["Science Fiction", "Drama"], []][i % 4],
+    keywords: kws.filter((_, k) => (i * 7 + k * 3) % 5 < 2), directors: i % 3 ? [i % 5] : [], cast: i % 6 ? [i % 7, i % 4 + 20] : [],
+    ...(i % 8 === 1 ? { belongs_to_collection: { id: 9, name: "Saga" } } : {}),
+  }));
+  const stats = features.buildStats(recs);
+  const vs = recs.map((r) => features.vectorOf(r, stats));
+  for (const weights of [features.W_SIM, { ...features.W_SIM, genres: 0, col: 0 }]) {
+    for (const [some, list] of [[vs.slice(0, 5), vs], [vs, vs.slice(3, 6)], [[vs[1]], [vs[9]]], [[], vs], [vs, []]]) {
+      const got = [...features.similarities(some, list, weights)];
+      assert.deepEqual(got, list.flatMap((x) => some.map((a) => features.similarity(x, a, weights))));
+    }
+  }
+  const taste = Object.fromEntries(features.BLOCKS.map((b) => [b, new Map()]));
+  for (const v of vs.slice(0, 6)) for (const b of features.BLOCKS) if (v[b]) v[b].k.forEach((k, i) => taste[b].set(k, (taste[b].get(k) || 0) + v[b].w[i] - 0.1));
+  const one = (v) => features.BLOCKS.reduce((s, b) => (v[b] ? s + features.W_SIM[b] * v[b].k.reduce((t, k, i) => t + (taste[b].get(k) || 0) * v[b].w[i], 0) : s), 0);
+  assert.deepEqual(features.fits(taste, vs, features.W_SIM), vs.map(one));
+  assert.deepEqual(features.fits(taste, vs, features.W_SIM), vs.map(one), "nothing is left behind for the next call");
+});
+
 test("quality is shrunk: a 9.5 from 12 votes is not better than an 8.2 from 30k", () => {
   const tiny = features.qualityOf({ va: 9.5, vc: 12 });
   const proven = features.qualityOf({ va: 8.2, vc: 30000 });
