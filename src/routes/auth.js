@@ -110,26 +110,28 @@ router.get("/api/me", (req, res) => {
 // credential (lib/resetgate.js), and the client goes straight to its "pick a new
 // password" screen. One that ignores it is refused on its next request and lands on
 // its sign-in screen.
+const whose = (name) => profiles.byUsername(name) || profiles.byEmail(name);
+// Tries at one person count together, however the name is written: "dan", "Dan!", "d a n" and
+// his email all open the same profile.
+const nameKey = (name) => "u:" + (whose(name)?.id || String(name || "").trim().toLowerCase().slice(0, 80));
 router.post("/api/auth/login", async (req, res) => {
   const { username, password } = req.body || {};
   const ip = realtime.clientIp(req);
-  const uKey = "u:" + String(username || "").trim().toLowerCase().slice(0, 80);
-  if (tooMany("ip:" + ip) || tooMany(uKey)) return limit.refuse(res, ["ip:" + ip, uKey]);
+  const keys = ["ip:" + ip, nameKey(username)];
+  if (limit.anyTooMany(keys)) return limit.refuse(res, keys);
   if (!String(username || "").trim()) return res.status(400).json({ error: "Enter your username or email.", field: "identifier" });
   if (!password) return res.status(400).json({ error: "Enter your password.", field: "password" });
   // (the password check can throw: scrypt fails when the machine is out of memory, and
   // an async handler's throw is never answered under Express 4)
   let result;
   try {
-    result = await profiles.login(username, password);
+    result = await limit.guess(keys, () => profiles.login(username, password), (r) => !r.ok);
   } catch (e) {
     console.error("[auth] sign-in check failed:", e && e.message ? e.message : e);
     return res.status(500).json({ error: "The server couldn't check that password right now. Try again in a moment." });
   }
   if (!result.ok) {
-    recordFail("ip:" + ip);
-    recordFail(uKey);
-    profiles.recordAccess(profiles.byUsername(username)?.id || profiles.byEmail(username)?.id, {
+    profiles.recordAccess(whose(username)?.id, {
       ip, device: deviceOf(req), failed: true,
     });
     return res.status(401).json({ error: result.error, ...(result.code ? { code: result.code } : {}) });
@@ -307,7 +309,8 @@ router.post("/api/auth/password", async (req, res) => {
   if (bad) return res.status(400).json(bad);
   const id = s.profile.id;
   const ip = realtime.clientIp(req);
-  if (tooMany("unlock:" + ip) || tooMany("unlock:p:" + id)) return limit.refuse(res, ["unlock:" + ip, "unlock:p:" + id]);
+  const keys = ["unlock:" + ip, "unlock:p:" + id];
+  if (limit.anyTooMany(keys)) return limit.refuse(res, keys);
   const due = profiles.resetDue(id);
   const hadPassword = !!s.profile.passwordHash;
   // no current password typed: allowed only on a trusted session (above)
@@ -330,11 +333,7 @@ router.post("/api/auth/password", async (req, res) => {
     forgot = true;
     r = await profiles.resetPassword(id, String(newPassword));
   } else {
-    r = await profiles.setPassword(id, String(newPassword), currentPassword || "");
-  }
-  if (r.error === "wrong password") {
-    recordFail("unlock:" + ip);
-    recordFail("unlock:p:" + id);
+    r = await limit.guess(keys, () => profiles.setPassword(id, String(newPassword), currentPassword || ""), (x) => x.error === "wrong password");
   }
   if (r.error) {
     return res.status(r.code ? 400 : 401).json({
