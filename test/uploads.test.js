@@ -241,6 +241,25 @@ test("the disk fills up half way through a piece: the page is told so (507), not
   await uploads.cancel(a.job.id);
 });
 
+test("the phone changes networks in the middle of a piece: the next one is taken at once, though nobody told the server that the old line is dead", async () => {
+  const a = await uploads.createUpload({ ...PLACE, title: "UT New Network", files: [{ name: "n.mkv", size: 1000 }] });
+  const dead = new Readable({ read() {} }); // (some bytes, and then silence)
+  dead.headers = { "content-length": "600" };
+  dead.push(Buffer.alloc(300, 1));
+  const first = uploads.writeChunk(a.job.id, 0, 0, dead);
+  const file = path.join(MOVIES, ".aurora-uploads", a.job.id, "p0.part");
+  await until(() => fs.existsSync(file) && fs.statSync(file).size === 300, "what came is on the disk");
+  let at = uploads.get(a.job.id).parts[0].received; // (what the page is told when it asks where to go on)
+  assert.equal(at, 0);
+  const second = await uploads.writeChunk(a.job.id, 0, at, fakeReq(Buffer.alloc(600, 1)));
+  assert.deepEqual([second.status, second.offset], [409, 300], "it goes on from what did arrive");
+  at = second.offset;
+  assert.equal((await uploads.writeChunk(a.job.id, 0, at, fakeReq(Buffer.alloc(600, 2)))).offset, 900);
+  assert.equal((await first).status, 400);
+  assert.equal(uploads.get(a.job.id).parts[0].received, 900, "the old one's end changes nothing any more");
+  await uploads.cancel(a.job.id);
+});
+
 test("a second upload of the same title is a copy beside it, never over it", async () => {
   const a = await uploads.createUpload({ ...PLACE, title: "UT My Clip", year: "2024", files: [{ name: "again.mkv", size: 4 }] });
   await uploads.writeChunk(a.job.id, 0, 0, fakeReq(Buffer.from("abcd")));

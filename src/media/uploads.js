@@ -146,7 +146,7 @@ const fileNameFrom = (res, url) => {
 };
 
 // ---------- jobs ----------
-const live = new Map(); // id -> { ctrl, busyPart } while bytes move
+const live = new Map(); // id -> { link, ctrl } or { busy, req } while bytes move
 const lastBroadcast = new Map();
 const tell = (job, force = false) => {
   const now = Date.now();
@@ -292,8 +292,16 @@ const writeChunk = async (id, partIdx, offset, req) => {
   if (offset !== part.received) return { status: 409, error: "Out of step — continue from the server's offset.", offset: part.received, job: publicJob(job) };
   if (offset + len > part.size) return { status: 400, error: "More bytes than the file has." };
   const rec = live.get(job.id) || {};
-  if (rec.busy) return { status: 409, error: "Another chunk of this upload is still arriving.", offset: part.received };
-  rec.busy = true;
+  if (rec.busy) {
+    // the page sends one piece at a time, so the line of that one is dead (a phone that changed networks):
+    // Node hears of it after two minutes, and until then every piece would be sent for nothing
+    rec.req.destroy();
+    await rec.busy;
+    return writeChunk(id, partIdx, offset, req);
+  }
+  let over;
+  rec.busy = new Promise((ok) => { over = ok; });
+  rec.req = req;
   live.set(job.id, rec);
   job.status = "uploading"; // (before anything is waited for: a Stop that comes meanwhile stands)
   const file = partPath(job, partIdx);
@@ -310,14 +318,13 @@ const writeChunk = async (id, partIdx, offset, req) => {
     await pipeline(req, cap, ws);
   } catch (e) {
     err = e;
-  } finally {
-    rec.busy = false;
-    if (live.get(job.id) === rec && !rec.link) live.delete(job.id);
   }
   // what is really on disk is the count (an aborted chunk keeps what arrived)
   let size = 0;
   try { size = (await fs.promises.stat(file)).size; } catch {}
   part.received = Math.min(size, part.size);
+  live.delete(job.id);
+  over();
   const ms = Math.max(1, Date.now() - t0);
   const bps = (part.received - offset) / (ms / 1000);
   job.speed = job.speed ? job.speed * 0.6 + bps * 0.4 : bps;
