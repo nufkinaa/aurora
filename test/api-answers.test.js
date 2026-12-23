@@ -1,0 +1,79 @@
+// What the short answers of src/routes/api.js say to one person: the titles under an empty search
+// box, whose file a catalogue title is.
+"use strict";
+const { test, before, beforeEach } = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("fs");
+const path = require("path");
+
+const DAY = 24 * 3600 * 1000;
+const H = require("./support/home")();
+const { S } = H;
+let base, scanner, profiles, imdb;
+const film = (name, ...files) => {
+  const dir = path.join(H.movies, name);
+  fs.mkdirSync(dir, { recursive: true });
+  for (const f of files.length ? files : [name]) fs.writeFileSync(path.join(dir, `${f}.mp4`), "x");
+};
+const get = async (url) => (await fetch(base + url)).json();
+const titled = (title) => scanner.index.movies.find((m) => m.title === title);
+// (straight into the history: a finish of long ago cannot be saved over the API)
+const watched = (who, id, { finished = true, days = 0 } = {}) => {
+  const duration = 6000;
+  profiles.getProgress(who)[id] = { position: finished ? duration : 1200, duration, finished, updatedAt: Date.now() - days * DAY };
+};
+
+before(async () => {
+  film("Harbour Lights (2020)");
+  film("Two Files (2021)", "Two Files (2021)", "Two Files (2021) (2)");
+  film("Up (2009)");
+  film("Her (2013)");
+  for (let i = 1; i <= 14; i++) film(`Loud Film ${i} (2015)`);
+  film("Quiet Cartoon (2016)");
+  scanner = S("media/scanner");
+  scanner.scan();
+  profiles = S("profiles");
+  imdb = S("media/imdb");
+  const { store } = profiles._internals;
+  for (const id of ["ann", "bob", "cat"]) store.data.profiles.push({ id, name: id, color: "#888", avatar: "x" });
+  store.data.profiles.push({ id: "kid", name: "kid", color: "#888", avatar: "x", kids: { maxAge: 7 } });
+  base = await H.listen("routes/api");
+});
+beforeEach(() => { for (const id of ["ann", "bob", "cat", "kid"]) delete profiles._internals.store.data.state[id]; });
+
+const popular = async (who) => (await get(`/api/popular?profile=${who}`)).items.map((i) => i.title);
+
+test("popular: a film I finished two months ago is not offered to me because somebody else watches it now", async () => {
+  const id = titled("Harbour Lights").id;
+  watched("ann", id, { days: 60 });
+  watched("bob", id, { finished: false });
+  assert.deepEqual(await popular("ann"), []);
+  assert.deepEqual(await popular("cat"), ["Harbour Lights"], "for somebody who has not seen it, it is");
+});
+
+test("popular: a film whose second file was played counts, and counts as seen", async () => {
+  const [other] = scanner.filmCopiesOf(titled("Two Files").id);
+  watched("bob", other.id);
+  assert.deepEqual(await popular("cat"), ["Two Files"]);
+  assert.deepEqual(await popular("bob"), []);
+});
+
+test("popular: a child gets the household's titles for its age, not what is left of the grown-ups' first twelve", async () => {
+  const rate = (title, year, imdbId, c, a) => {
+    imdb.remember(title, "movie", year, imdbId);
+    S("media/discover")._internals.certStore.data[imdbId] = { c, a, v: 2, t: "movie", n: title, y: year, at: Date.now() };
+  };
+  for (let i = 1; i <= 14; i++) rate(`Loud Film ${i}`, 2015, `tt92000${10 + i}`, "R", 17);
+  rate("Quiet Cartoon", 2016, "tt9200099", "G", 0);
+  for (const who of ["ann", "bob"]) for (let i = 1; i <= 14; i++) watched(who, titled(`Loud Film ${i}`).id);
+  watched("cat", titled("Quiet Cartoon").id);
+  assert.deepEqual(await popular("kid"), ["Quiet Cartoon"]);
+});
+
+test("library/for: another title that only begins with the same letters is not the one we have", async () => {
+  imdb.remember("Up", "movie", 2009, "tt1049413");
+  const ask = async (imdbId, title, year) => (await get(`/api/library/for?type=movie&imdbId=${imdbId}&title=${encodeURIComponent(title)}&year=${year}`)).item;
+  assert.equal((await ask("tt1049413", "Up", 2009)).title, "Up");
+  assert.equal(await ask("tt1193138", "Up in the Air", 2009), null, "both IMDb numbers are known, and they differ");
+  assert.equal(await ask("tt1267297", "Hercules", 2014), null, "Her is no word of Hercules");
+});

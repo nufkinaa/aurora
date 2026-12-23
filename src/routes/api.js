@@ -397,31 +397,34 @@ router.get("/api/netprobe", (req, res) => {
 // 45 days, then by how recently. What the asking profile already finished
 // is left out — this is for finding something, not for looking back.
 router.get("/api/popular", (req, res) => {
-  const me = String(req.query.profile || "");
   const since = Date.now() - 45 * 24 * 3600 * 1000;
   const score = new Map(); // title id -> { item, who: Set, last }
-  const mineDone = new Set();
   for (const p of profiles.list()) {
     const prog = profiles.getProgress(p.id) || {};
     for (const [itemId, pr] of Object.entries(prog)) {
       if (!pr || (pr.updatedAt || 0) < since) continue;
       const played = scanner.findById(itemId);
-      if (!played || played.copyOf) continue;
-      const movie = played.type === "movie";
-      const item = movie ? played : played.showId ? scanner.findById(played.showId) : null;
+      const own = played && (played.copyOf || played.showId); // (another file of a film; an episode)
+      const item = own ? scanner.findById(own) : played;
       if (!item) continue;
-      if (p.id === me && movie && pr.finished) mineDone.add(item.id);
       const hit = score.get(item.id) || { item, who: new Set(), last: 0 };
       hit.who.add(p.id);
       hit.last = Math.max(hit.last, pr.updatedAt || 0);
       score.set(item.id, hit);
     }
   }
-  const items = [...score.values()]
-    .filter((h) => !mineDone.has(h.item.id))
-    .sort((a, b) => b.who.size - a.who.size || b.last - a.last)
-    .slice(0, 12)
-    .map((h) => (h.item.seasons ? listEntry(h.item) : h.item));
+  // finished by the one who asks: whenever that was, whichever file or stream it was
+  const me = profiles.exists(req.query.profile) ? req.query.profile : null;
+  const mine = me ? profiles.getProgress(me) : {};
+  const seen = (film) =>
+    [...[film.id, ...(film.copies || [])].map((id) => mine[id]), me && film.imdbId && profiles.getTitleRow(me, film.imdbId)].some((r) => r && r.finished);
+  const items = [];
+  for (const { item } of [...score.values()].sort((a, b) => b.who.size - a.who.size || b.last - a.last)) {
+    if (items.length >= 12) break;
+    if (item.type === "movie" && seen(item)) continue;
+    if (req.kidsAllows && !req.kidsAllows(item)) continue; // (the gate would leave a child what is left of these twelve)
+    items.push(listEntry(item));
+  }
   res.json({ items });
 });
 
