@@ -309,6 +309,9 @@ const sourceMap = (publicDir, url) => {
 
 // GET /js/**.js (and /js/**.js.map — "LINE NUMBERS" above)
 const serve = (publicDir) => (req, res, next) => {
+  // (under its own name only: "/js//ui.js" and "/js/./ui.js" are the same file on the disk, and each
+  // such spelling was kept as one more module, for good)
+  if (!list(publicDir).includes(req.path.replace(/\.map$/, ""))) return next();
   if (req.path.endsWith(".js.map")) {
     const map = sourceMap(publicDir, req.path.slice(0, -4));
     if (!map) return next();

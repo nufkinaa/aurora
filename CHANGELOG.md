@@ -80,6 +80,13 @@ Everything is quicker, on every device, and Aurora is at home on a tablet. No pi
 - **It no longer stands still** while a film lands, thirty people come home at once, or the lists are made: those are done a few milliseconds at a time. Its longest pause on a busy evening fell from 160 to 60 ms.
 - **A finished download is in the library at once**, copied 3 to 12 times faster on Windows; poster and subtitles follow.
 - **A damaged place in a film** no longer stops it or plays twice.
+## 1.16.5 — 2026-12-23
+
+**Please update soon if your server can be reached from outside.** Only repairs of who gets in and what is asked for:
+
+- The sign-in wall and Children mode read an address the way the server itself does.
+- Wrong passwords are counted before they are checked, and for the person they are about.
+- Google's way back and a download's poster take nothing from an address that Aurora did not put there.
 
 ## 1.16.4 — 2026-12-23
 

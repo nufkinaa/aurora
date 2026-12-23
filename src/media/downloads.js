@@ -512,7 +512,9 @@ const copyBundledSubtitles = (engineFiles, destPath) => {
 
 // Fetch the poster and save it as cover.jpg (best-effort; never fatal). -> was it written?
 const saveCover = async (posterUrl, destDir) => {
-  if (!posterUrl) return false;
+  // (the address came with the request: only the catalogue's own picture hosts are asked, as for
+  // /img/ext. A title without this one finds its poster as any library title does: online.js)
+  if (!require("../lib/imghosts").extAllowed(posterUrl)) return false;
   try {
     const res = await require("../lib/upstream").fetch(posterUrl, {
       headers: { "User-Agent": "Aurora/1.0" },
