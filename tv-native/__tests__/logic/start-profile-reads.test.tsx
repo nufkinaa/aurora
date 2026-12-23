@@ -9,7 +9,7 @@ let mockKids: {maxAge: number} | null = null;
 let mockName = 'A';
 let mockNoLine = false;
 const mockHellos: unknown[] = [];
-const mockHeard = new Map<string, (d: object) => void>();
+const mockHeard: [string, (d: object) => void][] = []; // (several listen for one word, as in realtime.ts)
 jest.mock('../../src/api', () => {
   const real = jest.requireActual('../../src/api');
   return {
@@ -32,7 +32,11 @@ jest.mock('../../src/api', () => {
 jest.mock('../../src/realtime', () => ({
   connect: () => {},
   disconnect: () => {},
-  onMessage: (type: string, fn: (d: object) => void) => (mockHeard.set(type, fn), () => {}),
+  onMessage: (type: string, fn: (d: object) => void) => {
+    const one: [string, (d: object) => void] = [type, fn];
+    mockHeard.push(one);
+    return () => void mockHeard.splice(mockHeard.indexOf(one), 1);
+  },
   setIdentity: (who: unknown) => void mockHellos.push(who),
 }));
 jest.mock('../../src/usage', () => ({setUsageEnabled: () => {}, setUsageProfile: () => {}, track: () => {}}));
@@ -116,7 +120,7 @@ test('a name or a face changed on the phone is on the rail when the TV is back i
 });
 
 // (the server greets every socket that opens)
-const lineIsBack = () => act(async () => mockHeard.get('welcome')!({}));
+const lineIsBack = () => act(async () => mockHeard.filter(([type]) => type === 'welcome').forEach(([, fn]) => fn({})));
 
 test('changed on the phone while the TV slept, and its Wi-Fi was not back when it woke: it arrives with the line', async () => {
   await start();
