@@ -46,10 +46,10 @@ export default function ChildMode({navigation}: NativeStackScreenProps<RootStack
   useRouteShown(!!view);
 
   const load = useCallback(() => {
-    setWrong('');
     api
       .childMode(profileId)
       .then(v => {
+        setWrong(''); // (not before: "Try again" would go while it tries, and the remote's focus with it)
         setView(v);
         if (v.on && v.maxAge !== null) setAge(v.maxAge);
       })

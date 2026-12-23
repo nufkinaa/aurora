@@ -88,3 +88,36 @@ describe("the page with this TV's code", () => {
     expect(finish).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('the Children mode page', () => {
+  const screen = () => <ChildMode navigation={{goBack: () => {}} as never} route={{} as never} />;
+  const button = (label: string) => tree.root.findAll(n => (n.type as unknown) === 'Btn' && n.props.label === label)[0].props;
+
+  test('"Forgot it?": what is said comes with "You choose a new passcode next time.", though the socket hears first', async () => {
+    mockApi.childMode = jest.fn(async () => ({on: true, maxAge: 7, passcodeSet: true}));
+    const heard: ChildChange[] = [];
+    const off = onChildModeChanged(c => heard.push(c));
+    // (the server tells every device of the account, then answers; AppRoot follows the socket unless it is `own`)
+    mockApi.childModeForgot = jest.fn(async () => {
+      await Promise.resolve();
+      if (!own.asking) heard.push({profileId: 'p1', kids: null});
+      return {profile: {id: 'p1'}};
+    });
+    await show(screen());
+    await act(async () => button('Leave Children mode').onPress());
+    await act(async () => tree.root.findByType('Ask' as never).props.children.props.onPress());
+    await act(async () => void (await props('Ask').onGo('secret')));
+    off();
+    expect(heard).toEqual([{profileId: 'p1', kids: null, note: 'You choose a new passcode next time.'}]);
+    expect(own.asking).toBe(false);
+  });
+
+  test('"Try again" stays there while it tries: without a button no key reaches the app', async () => {
+    mockApi.childMode = jest.fn(async () => Promise.reject(no(502)));
+    await show(screen());
+    expect(props('ErrorState').detail).toBe("Can't reach Aurora. Check your connection and try again.");
+    mockApi.childMode.mockImplementation(() => new Promise(() => {}));
+    await act(async () => props('ErrorState').onAction());
+    expect(tree.root.findAllByType('ErrorState' as never)).toHaveLength(1);
+  });
+});
