@@ -27,6 +27,14 @@ test("English: the command, the kind and courtesy words are not the title", () =
   assert.equal(said("play").q, "play");
 });
 
+test("a title that begins with a command word is tried as it is called, without the rest of the sentence", () => {
+  assert.ok(said("play Open Water").spellings.includes("Open Water"));
+  assert.ok(said("hey aurora show me a hero please").spellings.includes("show me a hero"));
+  assert.ok(said("play Star Wars episode four").spellings.includes("Star Wars episode 4"));
+  assert.ok(said("please stand by").spellings.includes("please stand by"));
+  assert.ok(said("אני רוצה לצפות בטיפול").spellings.includes("בטיפול"));
+});
+
 test("\"the series\" before a title that starts with a number is the kind, not a season", () => {
   assert.deepEqual([said("play the series 24").q, said("play the series 24").season], ["24", null]);
   assert.deepEqual([said("the series Six Feet Under").q, said("the series Six Feet Under").season], ["6 Feet Under", null]);
@@ -82,7 +90,7 @@ test("English numbers: words become digits, and the other spelling is tried too"
 
 test("Hebrew: commands, kinds, seasons and episodes, numbers as words", () => {
   assert.deepEqual(said("תחפש את הסדרה פאודה עונה שנייה"), {
-    q: "פאודה", season: 2, episode: null, spellings: ["פאודה", "תחפש את הסדרה פאודה עונה שנייה"],
+    q: "פאודה", season: 2, episode: null, spellings: ["פאודה", "פאודה עונה שנייה"],
   });
   assert.deepEqual(said("שובר שורות עונה 2 פרק 3"), {
     q: "שובר שורות", season: 2, episode: 3, spellings: ["שובר שורות", "שובר שורות עונה 2 פרק 3"],

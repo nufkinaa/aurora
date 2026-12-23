@@ -10,8 +10,8 @@
 // normalize(text) is PURE → { heard, q, candidates: [{ q, via }], season, episode, hebrew }
 //   q            the query to search: the title, numbers as digits
 //   candidates   the spellings worth asking, best first ("digits", "words",
-//                "as-said": the whole sentence, for a title that starts with
-//                a command word: "Show Me a Hero", "Play It Again, Sam")
+//                "as-said": with the last words that were cut, for a title that
+//                has them: "Show Me a Hero", "Star Wars: Episode IV")
 // search(text, opts) asks the engine for each candidate and keeps the answer whose
 // first card matches best. A Hebrew title nobody here knows is looked up once on the
 // Hebrew Wikipedia, whose page links to the English one.
@@ -152,9 +152,10 @@ const LEAD = [
   "הסרט", "הסדרה", "סרט", "סדרה", "סדרת", "סדרת הטלוויזיה",
 ].map((p) => p.split(" ")).sort((a, b) => b.length - a.length);
 // Cutting these says nothing about the title: no "as said" spelling for them.
+// ("please" is not one: "Please Stand By", "Please Like Me")
 const SOFT = new Set([
   "hey aurora", "hi aurora", "ok aurora", "okay aurora", "aurora", "can you please", "could you please", "can you",
-  "could you", "would you", "please", "היי אורורה", "הי אורורה", "אורורה", "בבקשה", "את",
+  "could you", "would you", "היי אורורה", "הי אורורה", "אורורה", "בבקשה", "את",
 ]);
 const TAIL = ["please", "thanks", "thank you", "בבקשה", "תודה"].map((p) => p.split(" ")).sort((a, b) => b.length - a.length);
 const startsWith = (lw, at, phrase) => phrase.every((p, k) => lw[at + k] === p);
@@ -184,11 +185,15 @@ const normalize = (input) => {
   let lw = tokens.map(core);
   let tk = tokens.slice();
   const said = tk.slice();
-  let telling = false; // something that may be part of a title was cut
+  let at = tk.map((_, i) => i); // where in `said` each word left stands
   const cut = (from, to) => {
     lw = [...lw.slice(0, from), ...lw.slice(to)];
     tk = [...tk.slice(0, from), ...tk.slice(to)];
+    at = [...at.slice(0, from), ...at.slice(to)];
   };
+  // the words of `said` that may be the title when what was cut belongs to it
+  let keepFrom = null;
+  let keepTo = said.length;
 
   // 1. season and episode: "… season two episode three", "s2e3", "עונה 2 פרק 3"
   let season = null;
@@ -218,7 +223,7 @@ const normalize = (input) => {
     if (!n || n.value < 1 || n.value > 99) continue;
     // a season / an episode in the middle of the title is still one when the
     // title goes on with "of": "season 2 of Fauda" → "Fauda"
-    telling = true;
+    keepFrom = 0;
     if (isSeason) season = n.value;
     else episode = n.value;
     // (also after a command: "play season 2 of Fauda")
@@ -232,10 +237,14 @@ const normalize = (input) => {
   for (let guard = 0; guard < 8; guard++) {
     const p = LEAD.find((ph) => ph.length < lw.length && startsWith(lw, 0, ph));
     if (!p) break;
+    const began = at[0];
     cut(0, p.length);
-    if (!SOFT.has(p.join(" "))) telling = true;
-    // "לצפות בפאודה": the preposition is glued to the title
+    // a command word may be the title's first ("play Open Water"): from the last one
+    // that was cut. With a season or an episode: from after them ("play Star Wars episode 4").
+    if (!SOFT.has(p.join(" "))) keepFrom = season == null && episode == null ? began : at[0];
+    // "לצפות בפאודה": the preposition is glued to the title (or its own: "בטיפול")
     if (/^(?:לצפות|נצפה)$/.test(p[p.length - 1]) && /^ב[א-ת]{2}/.test(lw[0] || "")) {
+      keepFrom = at[0];
       lw[0] = lw[0].slice(1);
       tk[0] = tk[0].replace(/^([^א-ת]*)ב/, "$1");
     }
@@ -243,9 +252,9 @@ const normalize = (input) => {
   for (let guard = 0; guard < 3; guard++) {
     const p = TAIL.find((ph) => ph.length < lw.length && startsWith(lw, lw.length - ph.length, ph));
     if (!p) break;
+    keepTo = at[lw.length - p.length];
     cut(lw.length - p.length, lw.length);
   }
-  const stripped = telling;
 
   // 3. numbers: words → digits (the query), digits → words (the other spelling)
   const digitsOf = (words, lower) => {
@@ -278,7 +287,8 @@ const normalize = (input) => {
   // the title as it was said (number words as words: the catalogues know
   // "Seven" better than "7"), and digits 11-99 in words
   const words = clean(wordsOf(tk));
-  const asSaid = stripped ? clean(digitsOf(said, said.map(core))) : "";
+  const whole = keepFrom == null ? [] : said.slice(keepFrom, keepTo);
+  const asSaid = clean(digitsOf(whole, whole.map(core)));
 
   const candidates = [];
   const add = (text, via) => {
