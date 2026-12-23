@@ -684,5 +684,6 @@ module.exports = {
   start,
   run,
   status,
-  _internals: { checkAria2, checkDownloads, checkStreaming, checkUpstream, normalizeMessage, topMessages, stallReason, worst, fullIn, dirSize, FINDING_STALL_MS, PROGRESS_STALL_MS, state, CHECKS, GROUPS, maybeNotify, alertBody, slowly, forget, context },
+  forget,
+  _internals: { checkAria2, checkDownloads, checkStreaming, checkUpstream, normalizeMessage, topMessages, stallReason, worst, fullIn, dirSize, FINDING_STALL_MS, PROGRESS_STALL_MS, state, CHECKS, GROUPS, maybeNotify, alertBody, slowly, context },
 };
