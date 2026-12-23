@@ -197,21 +197,6 @@ const fullIn = (trend, freeNow, now = Date.now()) => {
   return Math.round((freeNow / used) * span);
 };
 
-// The size of a folder tree, bounded: a cache with a hundred thousand small
-// files is not walked to the end every few minutes.
-const dirSize = async (dir, budget = { left: 40000 }) => {
-  let total = 0;
-  let entries;
-  try { entries = await fs.promises.readdir(dir, { withFileTypes: true }); } catch { return 0; }
-  for (const e of entries) {
-    if (budget.left-- <= 0) break;
-    const abs = path.join(dir, e.name);
-    if (e.isDirectory()) total += await dirSize(abs, budget);
-    else { try { total += (await fs.promises.stat(abs)).size; } catch {} }
-  }
-  return total;
-};
-
 // Run `fn` at most every `everyMs`; between runs answer with the last result.
 // forget(id) makes the next round measure again (after a repair that should have
 // changed the answer). One that takes longer than a round is waited for by the next
@@ -257,8 +242,10 @@ const checkTemp = () => slowly("temp", async () => {
   }
   let names = [];
   try { names = (await fs.promises.readdir(config.CACHE_DIR, { withFileTypes: true })).filter((e) => e.isDirectory()).map((e) => e.name); } catch {}
-  const sizes = [];
-  for (const name of names) sizes.push([name, await dirSize(path.join(config.CACHE_DIR, name))]);
+  // (bounded: a folder with a hundred thousand small files is not walked to its end)
+  const bytes = await require("./foldersize").sizes(names.map((name) => path.join(config.CACHE_DIR, name)), { limit: 40000 });
+  if (!bytes) return { status: "warn", summary: "the drive with the temporary files does not answer", healed: healed.join("; ") || null };
+  const sizes = names.map((name, i) => [name, bytes[i]]);
   sizes.sort((a, b) => b[1] - a[1]);
   const total = sizes.reduce((n, s) => n + s[1], 0);
   const top = sizes.filter((s) => s[1] > 0).slice(0, 3).map(([n, b]) => `${n} ${fmtBytes(b)}`).join(", ");
@@ -769,5 +756,5 @@ module.exports = {
   run,
   status,
   forget,
-  _internals: { checkAria2, checkDownloads, checkStreaming, checkUpstream, normalizeMessage, topMessages, stallReason, worst, fullIn, dirSize, FINDING_STALL_MS, PROGRESS_STALL_MS, state, CHECKS, GROUPS, maybeNotify, alertBody, slowly, context },
+  _internals: { checkAria2, checkDownloads, checkStreaming, checkUpstream, normalizeMessage, topMessages, stallReason, worst, fullIn, FINDING_STALL_MS, PROGRESS_STALL_MS, state, CHECKS, GROUPS, maybeNotify, alertBody, slowly, context },
 };

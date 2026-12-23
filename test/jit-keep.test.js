@@ -123,6 +123,14 @@ test("sweepDisk: a disk short of space gives up kept dirs even under budget", as
   assert.ok(fs.existsSync(b));
 });
 
+test("sweepDisk: a drive that does not say what lies on it loses nothing", async (t) => {
+  fs.rmSync(path.join(tmp, "jit"), { recursive: true, force: true });
+  const a = mkDir("h-a", { made: { algo: 1, sig: "x" } });
+  t.mock.method(require("../src/lib/foldersize"), "sizes", async () => null);
+  assert.deepEqual(await jit.sweepDisk({ budget: 0, free: () => 0 }), { removed: 0, freed: 0, total: 0, kept: 0 });
+  assert.ok(fs.existsSync(a));
+});
+
 test("a server that was killed in the middle of a film: the next one's producer does not work in the folder that is being deleted", async () => {
   const dir = mkDir("killed", { made: { algo: 2, sig: sigOf(copyInput) } });
   fs.mkdirSync(path.join(dir, "p1"));

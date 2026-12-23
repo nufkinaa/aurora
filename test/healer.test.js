@@ -232,16 +232,30 @@ test("a slow measurement that outlives its round is waited for, not begun again 
   assert.equal(await h.slowly("test-throws", async () => "again"), "again", "one that failed is tried again");
 });
 
-test("folder sizes are bounded: a huge cache is not walked to the end", async () => {
+test("temporary files: every folder's size and their sum, bounded, and the server's own thread asks for no file", async (t) => {
   const fs = require("fs");
-  const os = require("os");
   const path = require("path");
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-healer-"));
-  fs.mkdirSync(path.join(dir, "sub"));
-  fs.writeFileSync(path.join(dir, "a.bin"), Buffer.alloc(1000));
-  fs.writeFileSync(path.join(dir, "sub", "b.bin"), Buffer.alloc(500));
-  assert.equal(await h.dirSize(dir), 1500);
-  assert.ok((await h.dirSize(dir, { left: 1 })) < 1500);
-  assert.equal(await h.dirSize(path.join(dir, "missing")), 0);
-  fs.rmSync(dir, { recursive: true, force: true });
+  const config = require("../src/config");
+  const cache = fs.mkdtempSync(path.join(require("os").tmpdir(), "aurora-temp-"));
+  const real = config.CACHE_DIR;
+  const { stat } = fs.promises;
+  t.after(() => { config.CACHE_DIR = real; fs.promises.stat = stat; delete h.state.slow.temp; fs.rmSync(cache, { recursive: true, force: true }); });
+  config.CACHE_DIR = cache;
+  for (const [f, kb] of [["posters/a.jpg", 30], ["posters/sub/b.jpg", 20], ["blur/c", 10], ["vtt/d", 5], ["not-in-a-folder.json", 900]]) {
+    fs.mkdirSync(path.join(cache, path.dirname(f)), { recursive: true });
+    fs.writeFileSync(path.join(cache, f), Buffer.alloc(kb * 1024));
+  }
+  const asked = [];
+  fs.promises.stat = (p, ...a) => { if (String(p).startsWith(cache)) asked.push(p); return stat(p, ...a); };
+  const [, , , check] = h.CHECKS.find((c) => c[0] === "temp");
+  const r = await check();
+  assert.equal(r.status, "ok");
+  assert.equal(r.summary, "65.0 KB of temporary files (posters 50.0 KB, blur 10.0 KB, vtt 5.0 KB)");
+  assert.deepEqual(asked, []);
+  // the drive does not answer: said, and nothing made up
+  delete h.state.slow.temp;
+  t.mock.method(require("../src/lib/foldersize"), "sizes", async (dirs, o) => { assert.equal(o.limit, 40000); return null; });
+  const none = await check();
+  assert.equal(none.status, "warn");
+  assert.match(none.summary, /does not answer/);
 });

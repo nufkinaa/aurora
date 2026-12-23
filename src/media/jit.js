@@ -1819,17 +1819,6 @@ const KEEP_MS = 6 * 3600 * 1000;
 const MIN_FREE = 5 * 1024 * 1024 * 1024;
 const jitRoot = () => path.join(config.CACHE_DIR, "jit");
 const budgetBytes = () => (config.JIT_CACHE_GB > 0 ? config.JIT_CACHE_GB : 20) * 1024 * 1024 * 1024;
-const dirSize = async (d) => {
-  let n = 0;
-  let list = [];
-  try { list = await fs.promises.readdir(d, { withFileTypes: true }); } catch { return 0; }
-  for (const e of list) {
-    const f = path.join(d, e.name);
-    if (e.isDirectory()) n += await dirSize(f);
-    else { try { n += (await fs.promises.stat(f)).size; } catch {} }
-  }
-  return n;
-};
 const freeBytes = async () => {
   try { const sfs = await fs.promises.statfs(jitRoot()); return sfs.bavail * sfs.bsize; } catch { return Infinity; }
 };
@@ -1853,11 +1842,17 @@ const sweepDisk = ({ now = Date.now(), budget = budgetBytes(), minFree = MIN_FRE
       total -= size;
       return true;
     };
+    const dirs = [];
     for (const e of list) {
       if (!e.isDirectory()) continue;
       const abs = path.join(root, e.name);
-      if (isLeftover(e.name)) { removeDir(abs); continue; } // a removal a previous run did not finish
-      const size = await dirSize(abs);
+      if (isLeftover(e.name)) removeDir(abs); // a removal a previous run did not finish
+      else dirs.push(abs);
+    }
+    const sizes = await require("../lib/foldersize").sizes(dirs);
+    if (!sizes) return { removed: 0, freed: 0, total: 0, kept: 0 }; // (the drive does not answer)
+    for (const [i, abs] of dirs.entries()) {
+      const size = sizes[i];
       total += size;
       if (jobs.has(abs)) continue;
       let made = null;
