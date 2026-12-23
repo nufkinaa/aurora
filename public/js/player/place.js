@@ -193,7 +193,8 @@ export const addPlace = (player) => {
   let reportedAt = 0;
   const reportSoon = () => { if (performance.now() - reportedAt > 1000) { reportedAt = performance.now(); report(); } };
   for (const ev of ["pause", "playing", "ended"]) video.addEventListener(ev, reportSoon);
-  const onHidden = player.onHidden = () => { if (document.visibilityState === "hidden") report(); };
+  // (and the place: a phone may never bring the page back)
+  const onHidden = player.onHidden = () => { if (document.visibilityState === "hidden") { report(); saveProgress(); } };
   document.addEventListener("visibilitychange", onHidden);
   player.saveTimer = setInterval(() => {
     if (!video.paused) saveProgress();

@@ -63,6 +63,7 @@ export const addFace = (player) => {
   const quiet = () => overlay.classList.contains("quiet");
   player.controlsHidden = quiet;
   player.controlsTimer = null;
+  player.liftCues = () => {}; // (the film may play before cues.js is there)
   const showControls = player.showControls = () => {
     // (the player has been closed: its last `pause` arrives after the clean-up, and a new timer
     // would hold the closed player and its <video>)

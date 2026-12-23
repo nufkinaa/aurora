@@ -162,11 +162,13 @@ body:has(.player) #toasts { bottom: calc(128px + var(--safe-b)); } /* (the rest 
 /* A phone on its side: little height, so everything stands closer, and a panel may take the whole side */
 @media (max-height: 500px) {
   .player { --deck: 100px; } .player-top { padding-top: calc(6px + var(--safe-t)); } .player-controls { padding-bottom: calc(4px + var(--safe-b)); }
-  .player:has(.player-card:not(.big)) .player-keys { justify-self: start; }
-  .player-card { width: min(360px, 60vw); padding: 12px; gap: 10px 14px; } .player-card.end-card { width: min(400px, 60vw); } .player-card .btn { min-height: 44px; } .card-art { width: 84px; }
+  .player:has(.player-card:not(.big)) .player-keys { justify-self: start; gap: 8px; } /* (228px: beside the card, not under it) */
+  .player-card { width: min(360px, 60vw, calc(100vw - 2 * var(--side) - 240px)); padding: 12px; gap: 10px 14px; } .player-card.end-card { width: min(400px, 60vw); } .player-card .btn { min-height: 44px; } .card-art { width: 84px; }
   .player-panel:nth-child(n) { bottom: calc(8px + var(--safe-b)); right: calc(8px + var(--safe-r)); max-height: calc(100% - 16px - var(--safe-t) - var(--safe-b)); }
   .wait-logo { height: 84px; } .end-body { grid-auto-flow: column; justify-content: center; align-items: start; gap: 56px; padding: calc(64px + var(--safe-t)) var(--side) 16px; } .end-poster { width: 96px; } .end-title { width: 96px; } .end-row { gap: 12px; }
 }
+/* (the smallest: what the next card offers fits on its line) */
+@media (max-width: 600px) and (max-height: 500px) { .player-card .btn { padding: 0 9px; font-size: .95rem; } }
 /* (a small one: beside the film here too, not over all of it) */
 @media (--phone) and (max-height: 500px) {
   .player-panel:nth-child(n) { left: auto; width: min(360px, 56vw); padding: 14px 10px; border-radius: var(--r-panel); animation-name: menu-in; } .player-panel::before { display: none; } .player-panel.leaving { opacity: 0; transform: translateY(6px); }
