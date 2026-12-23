@@ -5,6 +5,8 @@ import com.facebook.imagepipeline.producers.Consumer
 import com.facebook.imagepipeline.producers.NetworkFetcher
 import java.io.InputStream
 import java.util.concurrent.TimeUnit
+import okhttp3.ConnectionPool
+import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
 import okhttp3.Response
 
@@ -30,6 +32,7 @@ class PictureFetcher(private val rn: NetworkFetcher<OkHttpNetworkFetchState>) : 
     })
 
   companion object {
+    private const val AT_ONCE = 8
     private const val KEEP_S = 600 // (a still cut while its film is still coming is for ten minutes)
 
     /** What the answer in hand says of itself. (OkHttp calls the interceptor and the fetcher on one thread, one after the other.) */
@@ -43,6 +46,9 @@ class PictureFetcher(private val rn: NetworkFetcher<OkHttpNetworkFetchState>) : 
       builder
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(silentMs, TimeUnit.MILLISECONDS)
+        // (five by itself, of which four may be pictures fetched ahead: what is looked at waited for them)
+        .dispatcher(Dispatcher().apply { maxRequestsPerHost = AT_ONCE })
+        .connectionPool(ConnectionPool(AT_ONCE, 5, TimeUnit.MINUTES)) // (each is kept for the next one)
         .addInterceptor { chain -> chain.proceed(chain.request()).also { forNow.set(passing(it)) } }
         .build()
   }
