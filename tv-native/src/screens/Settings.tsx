@@ -30,7 +30,7 @@ import theme, {useTvMetrics} from '../theme';
 import {showToast} from '../toast';
 import {APP_VERSION, checkForUpdate, UpdateInfo} from '../update';
 import {pageLine} from '../downloadsPage';
-import {useDownloadLine} from '../useDownloadLine';
+import {useMyDownloads} from '../useMyDownloads';
 import {useRouteShown} from '../useRouteShown';
 
 const {colors, fontSize, radius, spacing} = theme;
@@ -320,7 +320,8 @@ const Sample = React.memo(function Sample({prefs}: {prefs: Prefs}) {
 });
 
 function Downloads({prefs, save, navigation, profileId}: Shared) {
-  const counts = useDownloadLine(profileId, useIsFocused(), pageLine);
+  const {jobs, progress} = useMyDownloads(profileId, useIsFocused());
+  const counts = jobs ? pageLine([...jobs.values()], progress) : '';
   const [refused, setRefused] = useState(false);
   return (
     <>
