@@ -49,9 +49,9 @@ const queue = []; // { id, q, ahead, lane } — in the order asked; a person's g
 const lanes = { copy: null, encode: null }; // the job key running in each lane
 let encodeAsk = null; // a place at cpuwork's gate is being asked for (which job gets it is chosen when it comes)
 
-// What people wait for outlives a restart of the server: their devices go on asking "is it ready?",
-// and an "I know of no such copy" is the end of the download there. (Copies made ahead of time are
-// asked for anew by who makes them.) Three times at most, in case it is the copy that ends the server.
+// What is asked for outlives a restart of the server: people's devices go on asking "is it ready?",
+// and an "I know of no such copy" is the end of the download there; a copy made ahead of time is asked
+// for once, when its film lands. Three times at most, in case it is the copy that ends the server.
 const RECALLS = 3;
 let kept = null;
 const keptJobs = () => {
@@ -62,7 +62,7 @@ let recalled = false;
 const remember = () => {
   if (!recalled) return; // (what the last run left is not read yet)
   const s = keptJobs();
-  s.data.jobs = [...jobs].filter(([, j]) => j.wanted.size && (j.state === "queued" || j.state === "working"))
+  s.data.jobs = [...jobs].filter(([, j]) => (j.wanted.size || j.house) && (j.state === "queued" || j.state === "working"))
     .map(([key, j]) => ({ key, caps: j.caps, keepMs: j.keepMs, house: j.house, wanted: [...j.wanted], queuedAt: j.queuedAt, recalls: j.recalls || 0 }));
   s.save();
 };
@@ -74,9 +74,10 @@ const recall = () => {
     const e = entryFor(id);
     if (!e || jobs.has(j.key) || j.recalls >= RECALLS || Date.now() - j.queuedAt > Math.max(KEEP_MS, j.keepMs) || fs.existsSync(outFileFor(id, e.path, q))) continue;
     const lane = isEncode(q) ? "encode" : "copy";
-    jobs.set(j.key, { state: "queued", progress: 0, caps: j.caps, keepMs: j.keepMs, ahead: false, house: j.house, wanted: new Set(j.wanted), lane, queuedAt: j.queuedAt, recalls: j.recalls + 1 });
-    queue.push({ id, q, ahead: false, lane });
-    console.log(`[offline] ${id} at ${q}: the server was restarted while somebody waited for it — queued again`);
+    const ahead = !j.wanted.length;
+    jobs.set(j.key, { state: "queued", progress: 0, caps: j.caps, keepMs: j.keepMs, ahead, house: j.house, wanted: new Set(j.wanted), lane, queuedAt: j.queuedAt, recalls: j.recalls + 1 });
+    queue.push({ id, q, ahead, lane });
+    console.log(`[offline] ${id} at ${q}: the server was restarted ${ahead ? "before it was made" : "while somebody waited for it"} — queued again`);
     // (it hears of finished copies from its first use on, and tells the device)
     if (j.wanted.some((w) => w.startsWith("wish:"))) require("./offlinewish").prune();
   }

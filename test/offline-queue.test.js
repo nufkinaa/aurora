@@ -367,7 +367,7 @@ test("a season asked for in one go: each had room when it was asked for, but not
   });
 });
 
-test("the server is restarted while a phone and a wish wait for their copies: both are made after it, and nobody is told they failed", async (t) => {
+test("the server is restarted while a phone and a wish wait for their copies: both are made after it, nobody is told they failed, and what is made ahead of time comes after them", async (t) => {
   const shutdown = require("../src/lib/shutdown")._internals.state;
   t.after(() => { shutdown.stopping = false; scanner.index.scannedAt = null; });
   await harness(async ({ spawned }) => {
@@ -395,6 +395,8 @@ test("the server is restarted while a phone and a wish wait for their copies: bo
     spawned[2].finish();
     await tick();
     assert.equal(offline.status("h264mkv00001", "original").state, "ready");
+    assert.equal(offline.status("h264mkv00002", "original").state, "working", "the one made ahead of time: nobody asks for it a second time");
+    assert.equal(O.jobs.get("h264mkv00002|original").ahead, true, "it still lets people go first");
     assert.equal(offline.status("hevcfilm0002", "720").state, "queued");
     assert.equal(offline.status("hevcfilm0002", "480").state, "idle", "what was cancelled stays so");
     // and each is still whose it was
