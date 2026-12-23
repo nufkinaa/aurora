@@ -247,6 +247,16 @@ const asking = (t, answer) => {
 };
 const wizdom = /wizdom/;
 
+test("only the language asked for: English and Russian do not wait for a provider that has Hebrew alone", async (t) => {
+  const urls = asking(t, (url) => (wizdom.test(url) ? [{ id: 5, versioname: "A.Film.2030.1080p" }] : { subtitles: [
+    { lang: "eng", url: "https://subs5.strem.io/en/1" }, { lang: "heb", url: "https://subs5.strem.io/he/1" },
+  ] }));
+  assert.deepEqual((await websubs.list("movie", "tt1234567", null, null, { lang: "eng" })).map((x) => x.lang), ["eng"]);
+  assert.deepEqual(urls.filter((x) => wizdom.test(x.url)), []);
+  assert.deepEqual((await websubs.list("movie", "tt1234567", null, null, { lang: "heb" })).map((x) => x.lang), ["heb", "heb"]);
+  assert.deepEqual((await websubs.list("movie", "tt1234567")).map((x) => x.lang).sort(), ["eng", "heb", "heb"]);
+});
+
 test("a special is asked for as season 0; an episode without a number is not asked for as the whole show", async (t) => {
   const urls = asking(t, (url) => (wizdom.test(url) ? [] : { subtitles: [] }));
   await websubs.list("series", "tt1234567", 0, 3);

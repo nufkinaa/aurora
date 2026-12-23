@@ -67,13 +67,12 @@ const fetchFor = async (id, lang) => {
   // the file's frame rate and length for the timing repairs.
   const facts = (await metadata.probeAsync(entry.path).catch(() => null)) || {};
   const release = releaseOf(entry.path);
-  const tracks = (await websubs.list(isEpisode ? "series" : "movie", imdbId, item.season, item.episode, { release, fps: facts.video && facts.video.fps }))
-    .filter((t) => t.lang === LANG[lang].code)
-    .slice(0, PER_FETCH * 2);
+  const fps = facts.video && facts.video.fps;
+  const tracks = await websubs.list(isEpisode ? "series" : "movie", imdbId, item.season, item.episode, { release, fps, lang: LANG[lang].code });
   if (!tracks.length) return { tracks: [] };
   const before = new Set((item.subtitles || []).map((t) => t.url));
   const { written } = await websubs.writeSidecars(tracks.slice(0, PER_FETCH), entry.path, {
-    facts: { fps: facts.video && facts.video.fps, duration: facts.duration },
+    facts: { fps, duration: facts.duration },
   });
   if (!written.length) return { tracks: [] };
   await rescanSoon(entry.path); // (sidecars get their ids here)
