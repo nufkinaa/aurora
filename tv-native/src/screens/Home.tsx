@@ -89,11 +89,13 @@ export default function Home({navigation}: NativeStackScreenProps<RootStackParam
   // judge the box once Home has had a few seconds to settle (perfTier.ts)
   useEffect(() => {
     if (!live) return;
-    const first = setTimeout(glance, 2000);
+    let enough = () => {};
+    const first = setTimeout(() => (enough = glance()), 2000);
     const t = setTimeout(measureOnce, 5000);
     return () => {
       clearTimeout(first);
       clearTimeout(t);
+      enough();
     };
   }, [live]);
 

@@ -45,6 +45,16 @@ test('a second with slow frames says nothing: the next one may, else the long me
   expect(weak.isLite()).toBe(true);
 });
 
+test('Home is left: another page's smooth frames say nothing of this box', () => {
+  const p = box();
+  const enough = p.glance();
+  frames(30, 50);
+  enough();
+  frames(200);
+  expect(p.measured()).toBe(false);
+  expect(at.queue.length).toBe(0);
+});
+
 test('the long measure begins: the quick look is over', () => {
   const p = box();
   p.glance();

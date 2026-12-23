@@ -104,7 +104,7 @@ const markLowRam = (why: string) => {
 };
 
 /** A smooth box shows it within a second, and Home's first trailer need not wait for the whole measure below:
- *  one second of three without a slow tenth is enough. */
+ *  one second of three without a slow tenth is enough. Gives what stops it: another page says nothing of Home. */
 export function glance() {
   let last = 0;
   let looks = 3;
@@ -121,6 +121,7 @@ export function glance() {
     requestAnimationFrame(tick);
   };
   requestAnimationFrame(tick);
+  return () => void (looks = 0);
 }
 
 /** Time ~150 frames once (a few seconds); mark the session lite if they are slow. */
@@ -235,9 +236,18 @@ const report = async () => {
   if (quotaSpent()) stopReporting();
 };
 
+let named = '';
+/** While a trailer runs on Home, the light under it draws a small piece many times a second: that says nothing of how Home moves. */
+export const countFrames = (on: boolean) => {
+  try {
+    native?.setFrameScreen(on ? named : '');
+  } catch {}
+};
+
 let started = false;
 /** Tag the frames drawn from now on with the screen on show (navigation.tsx). */
 export function frameScreen(name: string) {
+  named = name;
   if (!native) return;
   // (after the quota, only until Home's judgement — the other reader — is in)
   if (started && quotaSpent() && homeJudged) return;

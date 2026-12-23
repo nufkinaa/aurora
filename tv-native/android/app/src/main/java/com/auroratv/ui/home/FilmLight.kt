@@ -6,8 +6,9 @@ import kotlin.math.max
 /**
  * How far the film in the picture is, for the light on the horizon under it. Its player sends a word now and
  * then: which film (each has a number of its own), where it is, how long it is, whether it runs. Between two
- * of them the light goes on by itself. Where a word differs, the light is there in a moment, faster or
- * slower, and never by going back. All times in ms.
+ * of them the light goes on by itself, though not for long: a film that stands says nothing (the app was left
+ * for a moment, its line gave out). Where a word differs, the light is there in a moment, faster or slower,
+ * and never by going back. All times in ms.
  */
 class FilmLight {
   private var film = 0
@@ -50,12 +51,12 @@ class FilmLight {
     return if (of > 0) (place / of).coerceIn(0.0, .9999) else 0.0
   }
 
-  /** After how long it has come this much (of 1) further; -1: it stands. */
-  fun wait(step: Double): Long = if (over || !runs || place >= of) -1 else (step * of).toLong()
+  /** After how long it has come this much (of 1) further; -1: it stands until the next word. */
+  fun wait(step: Double, now: Long): Long = if (over || !runs || place >= of || now - since >= ALONE) -1 else (step * of).toLong()
 
   private fun go(now: Long) {
     if (over || !runs) return
-    val t = (now - since).toDouble()
+    val t = (now - since).coerceIn(0, ALONE).toDouble()
     place = max(place, at + t - behind * exp(-t / MEETS))
   }
 
@@ -68,5 +69,6 @@ class FilmLight {
 
   private companion object {
     const val MEETS = 1200.0
+    const val ALONE = 3000L // (a word comes every two seconds: components/HeroTrailer.tsx)
   }
 }

@@ -88,7 +88,7 @@ jest.mock('../../src/useParties', () => ({useParties: () => mockParties}));
 jest.mock('../../src/useRouteShown', () => ({useRouteShown: () => {}}));
 jest.mock('../../src/useUpdateOffer', () => ({useUpdateOffer: () => {}}));
 jest.mock('../../src/prefetch', () => ({warmItem: () => {}, warmSections: () => {}}));
-jest.mock('../../src/perfTier', () => ({glance: () => {}, measureOnce: () => {}, measured: () => true, isLite: () => false, readsAloud: async () => false}));
+jest.mock('../../src/perfTier', () => ({glance: () => () => {}, measureOnce: () => {}, measured: () => true, isLite: () => false, readsAloud: async () => false}));
 
 import {api} from '../../src/api';
 import {notePlayed} from '../../src/playedHere';

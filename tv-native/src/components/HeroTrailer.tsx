@@ -11,7 +11,7 @@ import {AccessibilityInfo, AppState, StyleSheet} from 'react-native';
 import TrailerFrame, {TrailerHandle, TrailerState} from './Trailer';
 import type {HeroItem} from '../api';
 import {imdbOf} from '../leadWords';
-import {isLite, measured, readsAloud} from '../perfTier';
+import {countFrames, isLite, measured, readsAloud} from '../perfTier';
 import {personNow} from '../personSync';
 import {registerProfileCache} from '../profileScope';
 import {whenSettled} from '../settle';
@@ -26,7 +26,8 @@ const LOAD_MS = 3250; // and from here on the first of it is fetched
 const GIVE_UP_MS = 14_000;
 const IN_A_ROW = 4; // nobody is there: no more than this many
 const had = new Set<string>(); // each title once, until Aurora is opened again
-const OFF_S = 0.35; // the light on the horizon may be this far from the film before it is told
+const OFF_S = 0.35; // the light on the horizon may be this far from the film before it is told,
+const WORD_MS = 2000; // and hears so often that the film still runs (ui/home/FilmLight.kt waits for it)
 const LATE = 2; // so many were not there in time: the line is too thin for them, until Aurora is opened again
 let late = 0;
 registerProfileCache('quiet trailers', () => had.clear());
@@ -49,6 +50,7 @@ export function makeFilm() {
         films++;
         told = null;
       }
+      if (!v?.on !== !now?.on) countFrames(!v?.on);
       now = v;
       for (const fn of [...subs]) fn();
     },
@@ -60,11 +62,11 @@ export function makeFilm() {
     said: (_: TrailerState) => {},
     /** The light on the horizon under the picture, which goes along with the film by itself (HomeHero.tsx: the view's own). */
     light: (_film: number, _at: number, _of: number, _runs: boolean) => {},
-    /** Where the player says the film is, twice a second. The light hears of it only when it cannot know: no render, and seldom a call. */
+    /** Where the player says the film is, twice a second. No render; the light hears of it now and then. */
     placed: (at: number, of: number, runs: boolean) => {
       if (!now?.on || !(of > 0)) return;
       const when = Date.now();
-      if (told && told.runs === runs && Math.abs(told.at + (runs ? (when - told.when) / 1000 : 0) - at) < OFF_S) return;
+      if (told && told.runs === runs && when - told.when < WORD_MS && Math.abs(told.at + (runs ? (when - told.when) / 1000 : 0) - at) < OFF_S) return;
       told = {at, runs, when};
       api.light(films, at * 1000, of * 1000, runs);
     },

@@ -109,11 +109,12 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
     override fun onDraw(canvas: Canvas) {
       if (filmGlow <= 0) return
       canvas.translate(-left.toFloat(), -top.toFloat())
-      val p = filmLight.share(SystemClock.uptimeMillis()).toFloat()
+      val now = SystemClock.uptimeMillis()
+      val p = filmLight.share(now).toFloat()
       horizon.light(canvas, p, filmGlow.toFloat())
       horizon.sun(canvas, p, filmGlow.toFloat())
       // again when it has come a point further: some fifteen times a second, not in every frame
-      val ms = filmLight.wait(1.0 / this@AuroraHeroArtView.width)
+      val ms = filmLight.wait(1.0 / this@AuroraHeroArtView.width, now)
       if (waits || ms < 0) return
       waits = true
       this@AuroraHeroArtView.postOnAnimationDelayed(onward, maxOf(0L, ms - PART_OF_A_FRAME))
@@ -205,7 +206,7 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
     invalidate()
   }
 
-  /** Where the film is (src/components/HeroTrailer.tsx says it at its start, and when the light cannot know it). */
+  /** Where the film is (src/components/HeroTrailer.tsx says it now and then). */
   fun onFilm(film: Int, at: Double, of: Double, runs: Boolean) {
     if (filmLight.word(film, at, of, runs, SystemClock.uptimeMillis())) {
       filmGlow = 0.0
@@ -406,7 +407,8 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
     val opaque = super.gatherTransparentRegion(region)
     if (region != null && film) {
       getLocationInWindow(spot)
-      region.op(spot[0], spot[1], spot[0] + width, spot[1] + height, Region.Op.DIFFERENCE)
+      // (the sun on the horizon reaches down below it)
+      region.op(spot[0], spot[1], spot[0] + width, spot[1] + maxOf(height, ceil(horizon.foot).toInt()), Region.Op.DIFFERENCE)
     }
     return opaque
   }
