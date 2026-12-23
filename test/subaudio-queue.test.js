@@ -1,6 +1,7 @@
 // Subtitles are lined up with what is said in the film, one film after another in the background
 // (media/subaudio.js). A subtitle somebody has just fetched for the film they are watching goes
-// first, also when that film was waiting in the long line already.
+// first, also when that film was waiting in the long line already; and a result belongs to the
+// files it was made from.
 "use strict";
 const { test, before } = require("node:test");
 const assert = require("node:assert/strict");
@@ -38,4 +39,24 @@ test("a subtitle fetched for a film that waits in the backlog: that film is next
   await idle();
   assert.deepEqual(listened, ["a.mkv", "a.mkv", "d.mkv", "b.mkv", "c.mkv"]);
   for (const { sub } of fresh) assert.ok(subaudio.planFor(sub), sub.path);
+});
+
+test("a film replaced while it was listened to: the old film's timing is not put on the new one", async () => {
+  listened = [];
+  const film = file("replaced.mkv");
+  const sub = { kind: "file", path: file("replaced.Hebrew.srt", srt) };
+  const later = (f) => fs.utimesSync(f, new Date(), new Date(Date.now() + 60000));
+  during = async (video) => { if (listened.length === 1) later(video); };
+  subaudio.enqueue({ video: film, subs: [sub] });
+  await idle();
+  assert.equal(subaudio.planFor(sub), null);
+  subaudio.enqueue({ video: film, subs: [sub] });
+  await idle();
+  assert.equal(listened.length, 2, "listened to again");
+  assert.ok(subaudio.planFor(sub));
+
+  // the same with the button
+  listened = [];
+  await subaudio.resync({ videoPath: film, sub }).promise;
+  assert.equal(subaudio.planFor(sub), null);
 });
