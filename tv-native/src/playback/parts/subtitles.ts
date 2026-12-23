@@ -172,7 +172,7 @@ export const useSubtitles = (p: Session) => {
   // made anew says which file (a track need not name its language).
   const asked = useRef(p.remote?.subKey || p.remote?.subLang || null);
   useEffect(() => {
-    const want = asked.current;
+    const want = p.subHand ? null : asked.current; // (somebody chose here since)
     const t = want && want !== 'off' ? tracks.find(x => x.key === want) || (want === p.remote?.subKey ? null : subForLang(tracks, want)) : null;
     if (!want || (want !== 'off' && !t)) return;
     asked.current = null;

@@ -1,6 +1,6 @@
 // Which subtitles are on, and their lines: chosen, switched off and on, not to be had for a moment.
 import {act} from 'react-test-renderer';
-import {film, key, open, press, report, said, start, wait} from './player-rig';
+import {film, key, mockServer, open, press, report, said, start, told, wait} from './player-rig';
 
 const HE = 'WEBVTT\n\n00:00.000 --> 00:59.000\nשלום\n';
 const EN = 'WEBVTT\n\n00:00.000 --> 00:59.000\nHello there\n';
@@ -90,4 +90,18 @@ describe('no line to the server for a moment', () => {
     }
     expect(said()).toContain('שלום');
   });
+});
+
+test('"Play on TV" in Hebrew, which is not here yet: what is chosen on the TV meanwhile stays when it lands', async () => {
+  files(u => (/fr$/.test(u) ? answer(EN.replace('Hello there', 'Bonjour')) : both(u)));
+  const [english, hebrew] = film.subtitles;
+  const french = {label: 'French', lang: 'fr', url: '/stream/subtitle/fr'};
+  await open({...film, subtitles: [english, french]}, {remote: {subLang: 'he'}});
+  await start();
+  await pick('French');
+  mockServer.item = {...film, subtitles: [english, french, hebrew]};
+  await told('subtitle_sync', {id: 'f1'});
+  await wait(500);
+  expect(said()).toContain('Hebrew'); // (in the list)
+  expect(said()).toContain('Bonjour');
 });
