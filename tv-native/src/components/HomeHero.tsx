@@ -258,7 +258,7 @@ export function Going({of}: {of: Lead}) {
     <Text style={styles.going} numberOfLines={1}>
       {w.called}
       {w.called && w.left ? ' \u00b7 ' : null}
-      {w.left ? <Ends seconds={w.left} /> : null}
+      {w.left ? <Ends seconds={w.left} alone={!w.called} /> : null}
     </Text>
   );
 }
@@ -276,7 +276,7 @@ export const styles = StyleSheet.create({
   facts: {...onPicture, color: colors.text, fontSize: 16, lineHeight: 22, fontWeight: '600', marginTop: 3, maxWidth: 520},
   apart: {marginTop: 14},
   star: {color: colors.star},
-  story: {...onPicture, color: colors.textDim, fontSize: 16, lineHeight: 22, marginTop: 6, maxWidth: 520},
+  story: {...onPicture, color: 'rgba(244,243,250,0.84)', fontSize: 16, lineHeight: 22, marginTop: 6, maxWidth: 520},
   going: {flexShrink: 1, color: colors.textDim, fontSize: 16, lineHeight: 24, fontWeight: '600'},
   // where the first heading stands when the page has gone down to a shelf
   none: {height: spacing.pageY + 12},
