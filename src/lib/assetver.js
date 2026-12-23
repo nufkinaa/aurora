@@ -147,15 +147,12 @@ const withModules = (html, publicDir, packs = []) => {
 // shows on the next reload.
 const SHELL_RECHECK_MS = 2000;
 const finished = new Map(); // abs path -> { at, html }
-// Nobody waits longer than this for the modules to be put together (a busy machine right after a
-// restart: 44 s once): the page then comes with the single modules, which work the same.
-const PACK_WAIT_MS = 4000;
-// (a promise while the modules are being put together, jspacks.js: the page waits for them. Sent
-// without, it would be another page than the one a moment later, with another copy on each device.)
-const renderShell = (publicDir, name, { bare = false } = {}) => {
+// (a promise while the modules are being put together, jspacks.js: the page waits for them, a few
+// seconds at most. Sent without, it is another page than the one a moment later.)
+const renderShell = (publicDir, name) => {
   const run = () => {
     let packs = [];
-    if (!bare) try { packs = require("./jspacks").current(publicDir, BOOT_ENTRIES); } catch {}
+    try { packs = require("./jspacks").soon(publicDir, BOOT_ENTRIES) || []; } catch {}
     if (packs.then) return packs;
     return withModules(readShell(path.join(publicDir, name)), publicDir, packs).replace(
       /href="(\/css\/[^"?]+\.css)"/g,
@@ -170,7 +167,6 @@ const renderShell = (publicDir, name, { bare = false } = {}) => {
   try { js = require("./jsassets"); } catch {}
   return js && js.within ? js.within(run) : run();
 };
-const page = (res, html) => { res.setHeader("Cache-Control", "no-cache"); res.type("html").send(html); };
 const sendShell = (publicDir) => function send(res, name) {
   const abs = path.join(publicDir, name);
   const now = Date.now();
@@ -178,11 +174,7 @@ const sendShell = (publicDir) => function send(res, name) {
   if (!hit || now - hit.at > SHELL_RECHECK_MS) {
     try {
       const html = renderShell(publicDir, name);
-      if (html.then) {
-        let late = null;
-        const inTime = Promise.race([html.then(() => true), new Promise((r) => { late = setTimeout(r, module.exports.PACK_WAIT_MS, false); })]);
-        return inTime.finally(() => clearTimeout(late)).then((ok) => (ok ? send(res, name) : page(res, renderShell(publicDir, name, { bare: true }))));
-      }
+      if (html.then) return html.then(() => send(res, name));
       // The window starts when the shell is written, not when it was asked for: a cold
       // first render takes seconds and would be stale before it was kept.
       hit = { at: Date.now(), html };
@@ -192,7 +184,8 @@ const sendShell = (publicDir) => function send(res, name) {
     }
     finished.set(abs, hit);
   }
-  page(res, hit.html);
+  res.setHeader("Cache-Control", "no-cache");
+  res.type("html").send(hit.html);
 };
 
-module.exports = { sendShell, versionFor, withModules, BOOT_ENTRIES, routeEntries, SHELL_RECHECK_MS, PACK_WAIT_MS, _internals: { finished } };
+module.exports = { sendShell, versionFor, withModules, BOOT_ENTRIES, routeEntries, SHELL_RECHECK_MS, _internals: { finished } };

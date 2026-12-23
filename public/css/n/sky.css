@@ -5,6 +5,8 @@
 .sky b, .hero-stars b { position: absolute; width: 3px; height: 3px; margin: -1.5px; border-radius: 50%; background: #fff; box-shadow: 0 0 6px 1px rgba(214, 208, 255, .5); animation: breathe 7s ease-in-out infinite alternate; }
 @keyframes breathe { from { opacity: .1; } to { opacity: .95; } }
 html.film .sky, html.asleep :is(.sky, .hero-stars) b { display: none; }
+/* …and stand still when nobody has moved for a while (js/sky.js), and under a sheet: its glass was drawn anew with every breath behind it */
+:is(html.at-rest, :root:has(.ui-overlay:not(.door))) :is(.sky, .hero-stars) b { animation-play-state: paused; }
 @media (--phone) { .sky-far { background-image: url(/css/n/night-tall.webp); opacity: .8; } }
 /* the stars fall behind a little as you scroll: the browser does it by itself, or not at all */
 @supports (animation-timeline: scroll()) {
