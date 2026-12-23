@@ -3,7 +3,7 @@
 // nearly full or a file is held, and which pictures are thrown away. No ffmpeg: a stand-in writes
 // the sheet.
 "use strict";
-const { test, beforeEach, after } = require("node:test");
+const { test, beforeEach, afterEach, after } = require("node:test");
 const assert = require("node:assert/strict");
 const { EventEmitter } = require("node:events");
 const fs = require("fs");
@@ -57,6 +57,7 @@ beforeEach(() => {
   scanner.index.movies = [];
   scanner.index.shows = [];
 });
+afterEach(() => fs.rmSync(deps.dir, { recursive: true, force: true }));
 after(() => {
   const { resolve, getCached, copies, movies, shows, ...d } = was;
   Object.assign(deps, d);
