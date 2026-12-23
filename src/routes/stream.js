@@ -66,11 +66,6 @@ const MIME = {
   ".webp": "image/webp",
 };
 
-// Files are read 256 KB at a time. With Node's own 64 KB the same film held the event loop more than
-// twice as long (1.9 s a GB, now 0.8), and a player waited 79 ms for a piece of 6 MB, now 33.
-const READ = 256 * 1024;
-const SEND = { highWaterMark: READ };
-
 const resolveKind = (id, kind) => {
   const entry = scanner.resolve(id);
   return entry && entry.kind === kind ? entry : null;
@@ -78,11 +73,12 @@ const resolveKind = (id, kind) => {
 
 // Video streaming with HTTP range support. What the RFC asks of a byte
 // server (validators, If-Range, 416, HEAD) is lib/rangeserve.js; how the
-// bytes leave the disk is lib/diskread.js — 1 MB reads that take turns per
-// disk, so many viewers on one hard disk share it fairly instead of making
-// its head jump between them on every 64 KB (measured).
+// bytes leave the disk is lib/filebytes.js and lib/diskread.js — 1 MB reads
+// that take turns per disk, so many viewers on one hard disk share it fairly
+// instead of making its head jump between them on every 64 KB (measured).
 const rangeserve = require("../lib/rangeserve");
 const diskread = require("../lib/diskread");
+const filebytes = require("../lib/filebytes");
 const disktype = require("../lib/disktype");
 router.get("/stream/video/:id", async (req, res) => {
   const entry = resolveKind(req.params.id, "video");
@@ -144,23 +140,17 @@ router.get("/stream/video/:id", async (req, res) => {
   // HEAD: the headers are the answer — the file is not read
   if (req.method === "HEAD" || total === 0) return res.end();
   rangeserve.watch(res); // a client that stopped reading for good is let go
-  // big reads in turns on a spinning disk; on an SSD the plain reader
-  // (lib/diskread.js policyFor; lib/disktype.js asks the OS once per disk)
-  const policy = diskread.policyFor(disktype.kindFor(entry.path, stat.dev));
-  const disk = disktype.diskKey(entry.path, stat.dev);
-  const open = policy
-    ? (file, o) => diskread.createReadStream(file, { ...o, dev: disk, limit: policy.limit, highWaterMark: policy.read })
-    : (file, o) => fs.createReadStream(file, { ...o, highWaterMark: READ });
-  if (packed) return packedFilm.pipe(entry.path, packed, start, end, res, onErr, open);
-  if (plan) return faststart.pipe(entry.path, plan, start, end, res, onErr, open);
-  const s = open(entry.path, { start, end });
-  s.on("error", onErr);
-  // (the file became shorter while it was sent: broken off, not a short answer that the player waits on)
-  s.on("end", () => { if (s.bytesRead < end - start + 1) onErr(); });
-  s.pipe(res);
-  res.on("close", () => s.destroy());
+  // big reads, in turns on a spinning disk (lib/diskread.js policyFor; lib/disktype.js asks
+  // the OS once per disk), through two buffers that are used again (lib/filebytes.js)
+  const { read, limit } = diskread.policyFor(disktype.kindFor(entry.path, stat.dev));
+  const reading = { read, gate: limit ? { dev: disktype.diskKey(entry.path, stat.dev), limit } : null };
+  if (packed) return packedFilm.pipe(entry.path, packed, start, end, res, onErr, reading);
+  if (plan) return faststart.pipe(entry.path, plan, start, end, res, onErr, reading);
+  filebytes.send(res, entry.path, { start, end, ...reading, onError: onErr });
 });
 
+// (Express takes a name that begins with a dot for a hidden file and says 404: "...And Justice for All")
+const ANY_NAME = { dotfiles: "allow" };
 // File download (videos and extras like APKs)
 router.get("/stream/download/:id", (req, res) => {
   const entry = scanner.resolve(req.params.id);
@@ -171,7 +161,7 @@ router.get("/stream/download/:id", (req, res) => {
   ) {
     return res.status(404).send("Not found");
   }
-  res.download(entry.path, path.basename(entry.path), SEND);
+  res.download(entry.path, path.basename(entry.path), ANY_NAME);
 });
 
 // A sidecar subtitle downloaded next to its video: the original .srt/.vtt
@@ -181,7 +171,7 @@ router.get("/stream/download/:id/sub/:subId", (req, res) => {
   const video = resolveKind(req.params.id, "video");
   const sub = resolveKind(req.params.subId, "subtitle");
   if (!video || !sub || !fs.existsSync(sub.path)) return res.status(404).send("Not found");
-  res.download(sub.path, scanner.subtitleDownloadName(video.path, sub.path));
+  res.download(sub.path, scanner.subtitleDownloadName(video.path, sub.path), ANY_NAME);
 });
 
 // Cinematic backdrop: a real frame from the video, generated on demand
@@ -211,11 +201,12 @@ router.get("/offline/file/:id", (req, res) => {
   const off = require("../media/offline");
   const file = off.fileFor(req.params.id, off.normQuality(req.query.q, req.query.a));
   if (!file) return res.status(404).send("Not prepared");
+  off.sending(file, res); // (kept from the sweep until it is there)
   res.setHeader("Cache-Control", "private, max-age=0");
   let etag = null;
   try { etag = `"${path.basename(file, ".mp4")}-${fs.statSync(file).size.toString(16)}"`; } catch {}
   if (etag) res.setHeader("ETag", etag);
-  res.sendFile(file, { ...SEND, etag: !etag, lastModified: !etag });
+  res.sendFile(file, { etag: !etag, lastModified: !etag });
 });
 
 // A file made overnight for devices that cannot play the title as it is
@@ -224,8 +215,9 @@ router.get("/offline/file/:id", (req, res) => {
 router.get("/stream/prepared/:id", (req, res) => {
   const file = require("../media/prepared").fileFor(req.params.id, String(req.query.k || ""));
   if (!file) return res.status(404).send("Not prepared");
+  rangeserve.watch(res); // (played like the film itself: a client that stopped reading for good is let go)
   res.setHeader("Cache-Control", "private, max-age=0");
-  res.sendFile(file, { ...SEND, headers: { "Content-Type": "video/mp4" } });
+  res.sendFile(file, { headers: { "Content-Type": "video/mp4" } });
 });
 
 // A frame at a given second (?t=), for "resume from here" prompts.
@@ -429,7 +421,7 @@ router.get("/img/:id", async (req, res) => {
     res.setHeader("Cache-Control", artCache(opts, 86400));
     // (an .avif is typed here: the static file server's type table predates it)
     if (v && v.endsWith(".avif")) res.setHeader("Content-Type", "image/avif");
-    res.sendFile(v || entry.path);
+    res.sendFile(v || entry.path, ANY_NAME);
   } catch (e) {
     console.warn(`[img] ${req.params.id} w=${req.query.w || "-"} blur=${req.query.blur || "-"} failed: ${(e && e.message) || e}`);
     if (!res.headersSent) res.status(404).send("Not found");
@@ -488,7 +480,7 @@ router.get("/stream/hls/:id/:file", (req, res) => {
   if (!abs) return res.status(404).send("Not found");
   res.setHeader("Content-Type", "video/mp2t");
   res.setHeader("Cache-Control", "no-cache");
-  res.sendFile(abs, SEND);
+  res.sendFile(abs);
 });
 
 // Offset-aware library transcode (HLS). ?v=h264 re-encodes video for devices
@@ -839,7 +831,7 @@ router.get("/stream/transcode/:id/jit/:file", async (req, res) => {
     // encoded — tone mapped or not, on the CPU or the card — which can differ
     // from one job to the next; those are revalidated, as before)
     res.setHeader("Cache-Control", v === "copy" && req.query.m && req.query.m === segVersion(st) ? "private, max-age=86400, immutable" : "no-cache");
-    res.sendFile(file, SEND);
+    res.sendFile(file);
   } catch (err) {
     // the film was deleted, or replaced by another file, while somebody was in it
     if (err.code === "ENOENT" && err.path === entry.path) return res.status(404).send("Not found");
@@ -954,7 +946,7 @@ router.get("/stream/transcode/:id/:ss/:file", (req, res) => {
   if (!abs) return res.status(404).send("Not found");
   res.setHeader("Content-Type", /\.(m4s|mp4)$/.test(req.params.file) ? "video/mp4" : "video/mp2t");
   res.setHeader("Cache-Control", "no-cache");
-  res.sendFile(abs, SEND);
+  res.sendFile(abs);
 });
 
 // ---------- AirPlay: the film WITH its subtitles, for an Apple TV ----------

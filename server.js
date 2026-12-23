@@ -125,6 +125,8 @@ process.on("unhandledRejection", (reason) => {
 }
 
 app = express();
+// What is sent as it lies on disk goes out through buffers that are used again (lib/filebytes.js).
+require("./src/lib/sendfilms").install();
 // (anything else, and Express answers an error with its stack: folders and code)
 app.set("env", "production");
 
@@ -343,13 +345,10 @@ app.get("/install/changes", installpage.send("install-changes.html"));
 // The Android TV build. /download is the one address a person has to remember: the
 // file starts coming down, no page. Ahead of express.static so that /aurora-tv.apk,
 // which older TV apps have built in, redirects here.
+const releases = require("./src/lib/releases");
 const APK_PATH = path.join(__dirname, "public", "aurora-tv.apk");
 app.get("/download", (req, res) => {
-  res.download(APK_PATH, "aurora-tv.apk", (err) => {
-    if (err && !res.headersSent) {
-      res.status(404).type("text/plain").send("No Android TV build has been published yet.");
-    }
-  });
+  res.download(APK_PATH, "aurora-tv.apk", releases.notSent(res, "No Android TV build has been published yet."));
 });
 app.get("/aurora-tv.apk", (req, res) => res.redirect(302, "/download"));
 // What the TVs are told is available, read from the APK itself (lib/tvapp.js) so
@@ -369,11 +368,7 @@ app.get("/tv-version.json", (req, res, next) => {
 // answered from the APK. Open in every sign-in mode.
 const PHONE_APK_PATH = path.join(__dirname, "public", "aurora-phone.apk");
 app.get("/download/phone", (req, res) => {
-  res.download(PHONE_APK_PATH, "aurora-phone.apk", (err) => {
-    if (err && !res.headersSent) {
-      res.status(404).type("text/plain").send("No Android phone build has been published yet.");
-    }
-  });
+  res.download(PHONE_APK_PATH, "aurora-phone.apk", releases.notSent(res, "No Android phone build has been published yet."));
 });
 app.get("/aurora-phone.apk", (req, res) => res.redirect(302, "/download/phone"));
 // What Android compiles while it installs one of them (UpdateProfile.kt asks right after the APK).
@@ -387,7 +382,6 @@ for (const [at, which] of [["/download/profile", "tv"], ["/download/phone/profil
 // Every release that has a file, by its name in lib/releases.js: what /install's
 // buttons link to ("Aurora-TV-<version>.apk"). Open in every sign-in mode. Checksums
 // are worked out just after start, so the page has them for its first visitor.
-const releases = require("./src/lib/releases");
 app.get("/download/:id/latest", releases.sendLatest());
 setTimeout(() => releases.warm(), 3000).unref();
 app.get("/phone-version.json", (req, res, next) => {

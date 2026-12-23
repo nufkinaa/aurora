@@ -100,7 +100,8 @@ const sweep = (now = Date.now(), stallMs = STALL_MS) => {
   let n = 0;
   for (const w of watched) {
     const sock = w.res.socket;
-    if (!sock || sock.destroyed || w.res.writableEnded) { watched.delete(w); continue; }
+    // (not writableEnded: the last megabyte is still here then, waiting to be taken)
+    if (!sock || sock.destroyed || w.res.writableFinished) { watched.delete(w); continue; }
     const written = sock.bytesWritten;
     if (written !== w.written) { w.written = written; w.at = now; continue; }
     if (now - w.at >= stallMs) {

@@ -131,14 +131,45 @@ const serve = (opts) => new Promise((resolve) => {
   app.get("/download/:id/latest", releases.sendLatest(opts));
   const s = app.listen(0, "127.0.0.1", () => resolve(s));
 });
-const get = (s, url, method = "GET") => new Promise((resolve, reject) => {
-  const req = http.request(`http://127.0.0.1:${s.address().port}${url}`, { method, agent: false }, (res) => {
+const get = (s, url, method = "GET", headers = {}) => new Promise((resolve, reject) => {
+  const req = http.request(`http://127.0.0.1:${s.address().port}${url}`, { method, headers, agent: false }, (res) => {
     const chunks = [];
     res.on("data", (d) => chunks.push(d));
     res.on("end", () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks) }));
   });
   req.on("error", reject);
   req.end();
+});
+
+test("somebody who has the whole file and asks for the rest hears that there is no more, not that nothing is published", async () => {
+  const root = tmpRoot();
+  const file = path.join(root, "public", "Aurora-Setup.exe");
+  fs.writeFileSync(file, Buffer.alloc(4096, 7));
+  fs.writeFileSync(path.join(root, "public", "windows-version.json"), JSON.stringify({ version: "1.0.0" }));
+  const s = await serve({ root, releases: [{ id: "windows", name: "Windows", family: "computer", kind: "file", file: "public/Aurora-Setup.exe", read: "sidecar", meta: "public/windows-version.json", filename: "Aurora-Windows-{version}.exe" }] });
+  try {
+    let r = await get(s, "/download/windows/latest", "GET", { Range: "bytes=4000-" });
+    assert.deepEqual([r.status, r.body.length], [206, 96]);
+    r = await get(s, "/download/windows/latest", "GET", { Range: "bytes=4096-" }); // (wget -c, curl -C -)
+    assert.deepEqual([r.status, r.headers["content-range"], r.body.length], [416, "bytes */4096", 0]);
+  } finally {
+    s.close();
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a file that cannot be opened just now (the update is putting it there) is an answer that ends", async (t) => {
+  const root = tmpRoot();
+  const file = path.join(root, "public", "Aurora-Setup.exe");
+  fs.writeFileSync(file, Buffer.alloc(4096, 7));
+  fs.writeFileSync(path.join(root, "public", "windows-version.json"), JSON.stringify({ version: "1.0.0" }));
+  const s = await serve({ root, releases: [{ id: "windows", name: "Windows", family: "computer", kind: "file", file: "public/Aurora-Setup.exe", read: "sidecar", meta: "public/windows-version.json", filename: "Aurora-Windows-{version}.exe" }] });
+  t.after(() => { s.closeAllConnections(); s.close(); fs.rmSync(root, { recursive: true, force: true }); });
+  const open = fs.open;
+  fs.open = (p, ...a) => (p === file ? a.at(-1)(Object.assign(new Error("resource busy or locked, open"), { code: "EBUSY", syscall: "open" })) : open(p, ...a));
+  t.after(() => { fs.open = open; });
+  const r = await Promise.race([get(s, "/download/windows/latest"), new Promise((ok) => setTimeout(ok, 3000, "still waiting for the file"))]);
+  assert.deepEqual([r.status, r.headers?.["content-length"], r.headers?.["content-disposition"]], [500, "0", undefined], String(r));
 });
 
 test("/download/<id>/latest: the file as an attachment named for its version; nothing for what is not there", { skip: !haveApk && "no APK in public/" }, async () => {

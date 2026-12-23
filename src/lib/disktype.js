@@ -36,14 +36,17 @@ const deps = {
 const fromOverride = (file) => {
   const o = deps.overrides();
   if (!o || typeof o !== "object") return null;
-  const f = String(file).toLowerCase();
+  // (whole folders: "/mnt/disk1" is not /mnt/disk10; and on Windows "E:/" is "E:\\")
+  const folder = (p) => `${(deps.platform() === "win32" ? String(p).replace(/\\/g, "/") : String(p)).toLowerCase().replace(/\/+$/, "")}/`;
+  const f = folder(file);
   let best = null;
-  for (const [prefix, kind] of Object.entries(o)) {
+  for (const [prefix, said] of Object.entries(o)) {
+    const kind = String(said).toLowerCase(); // ("HDD", as Windows writes it)
     if (!KINDS.has(kind)) continue;
-    const p = String(prefix).toLowerCase();
-    if (f.startsWith(p) && (!best || p.length > best.p.length)) best = { p, kind };
+    const p = folder(prefix);
+    if (f.startsWith(p) && (!best || p.length > best.p.length)) best = { p, prefix, kind };
   }
-  return best ? { kind: best.kind, why: `set in config for ${best.p}` } : null;
+  return best ? { kind: best.kind, why: `set in config for ${best.prefix}` } : null;
 };
 
 // ---------- Windows ----------

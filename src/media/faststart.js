@@ -13,6 +13,7 @@
 // overflow, a box with file offsets this code does not rewrite.
 "use strict";
 const fs = require("fs");
+const filebytes = require("../lib/filebytes");
 
 const MAX_MOOV_BYTES = 48 * 1024 * 1024;
 const KEEP = 6; // patched indexes held at once
@@ -206,16 +207,12 @@ const pieces = (plan, start, end) => {
 };
 
 // Write served bytes [start, end] of a plan to `res`, in order; honours
-// back-pressure and a client that goes away. `onError`: a read failed. `open`: how a
-// stretch of the file is read (the stream route passes lib/diskread.js).
-const pipe = (filePath, plan, start, end, res, onError, open = fs.createReadStream) => {
+// back-pressure and a client that goes away. `onError`: a read failed, or the file became
+// shorter. `reading`: { read, gate } for lib/filebytes.js.
+const pipe = (filePath, plan, start, end, res, onError, reading = {}) => {
   const list = pieces(plan, start, end);
-  let current = null;
   let closed = false;
-  res.on("close", () => {
-    closed = true;
-    if (current) current.destroy();
-  });
+  res.on("close", () => { closed = true; });
   const next = () => {
     if (closed) return;
     const p = list.shift();
@@ -224,15 +221,7 @@ const pipe = (filePath, plan, start, end, res, onError, open = fs.createReadStre
       const ok = res.write(p.buf.subarray(p.from, p.to + 1));
       return ok ? next() : res.once("drain", next);
     }
-    const s = open(filePath, { start: p.from, end: p.to });
-    current = s;
-    s.on("error", (e) => { if (!closed) onError(e); });
-    s.on("end", () => {
-      current = null;
-      if (s.bytesRead < p.to - p.from + 1) return onError(new Error("the file became shorter"));
-      next();
-    });
-    s.pipe(res, { end: false });
+    filebytes.send(res, filePath, { start: p.from, end: p.to, ...reading, tail: next, onError });
   };
   next();
 };

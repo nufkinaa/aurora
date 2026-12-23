@@ -1,11 +1,12 @@
 // The stream routes when the disk under them does something: a drive that hangs, a film that is
-// deleted or cut short while somebody is in it, a read that fails once. And how much is read at a time.
+// deleted or cut short while somebody is in it, a read that fails once.
 const { test, before } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
 const http = require("http");
 const path = require("path");
 require("./support/setup");
+const until = require("./support/until");
 const HOME = process.env.AURORA_HOME;
 const nas = path.join(HOME, "nas");
 process.env.AURORA_DRIVES_EXTRA = JSON.stringify([{ path: nas, network: true }]);
@@ -49,23 +50,12 @@ before(async () => {
   ]), "Index Last (2003).mp4");
   files.here = film(H.movies, "Two Drives (2004)", 4096);
   files.there = film(nas, "Two Drives (2004)", 8192, "Two Drives (2004) 2160p.mkv");
+  files.dots = film(H.movies, "And Justice for All (1979)", 5000, "...And Justice for All (1979).mkv");
+  fs.writeFileSync(files.dots.replace(/mkv$/, "en.srt"), "1\n00:00:01,000 --> 00:00:02,000\nhi\n");
   scanner = H.S("media/scanner");
   scanner.scan();
   base = await H.listen("routes/stream");
   port = Number(new URL(base).port);
-});
-
-test("a film is read 256 KB at a time from an SSD", async (t) => {
-  H.S("lib/disktype").kindFor = () => "ssd";
-  const real = fs.read;
-  const asked = [];
-  t.after(() => { fs.read = real; });
-  fs.read = (fd, buf, off, len, ...rest) => { asked.push(len); return real(fd, buf, off, len, ...rest); };
-  for (const p of [`/stream/video/${idOf(files.long)}`, `/stream/download/${idOf(files.long)}`]) {
-    asked.length = 0;
-    assert.equal((await get(p)).n, 3 * MB);
-    assert.equal(Math.max(...asked), 256 * 1024, p);
-  }
 });
 
 // The drives as they are now: `down` holds the folder that does not answer (null: all do).
@@ -228,4 +218,88 @@ test("AirPlay: a subtitle that lands while an Apple TV plays does not change wha
   assert.ok(await first("sub=1"), "an older page says its place alone");
   // (a master from before this version named them by their place alone)
   assert.match(await words("sub/0.m3u8"), /-->/);
+});
+
+// Asks for a file and takes nothing of it after the first bytes: a device that fell asleep, a slow line.
+const asleep = async (p) => {
+  const agent = new http.Agent({ keepAlive: true });
+  const res = await new Promise((resolve, reject) => http.get({ host: "127.0.0.1", port, path: p, agent }, resolve).on("error", reject));
+  assert.equal(res.statusCode, 200);
+  res.on("error", () => {});
+  res.pause();
+  return { gone: () => agent.destroy(), res };
+};
+const big = (name) => { // (more than two sockets hold)
+  const file = path.join(HOME, name);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, "");
+  fs.truncateSync(file, 64 * MB);
+  return file;
+};
+
+test("a file made overnight goes out like the film itself: a device that fell asleep in it is let go", async (t) => {
+  const rangeserve = H.S("lib/rangeserve");
+  const file = big("overnight.mp4");
+  t.mock.method(H.S("media/prepared"), "fileFor", () => file);
+  await until(() => rangeserve.counters().open === 0, "nobody else is on");
+  const tv = await asleep("/stream/prepared/any?k=copy");
+  t.after(tv.gone);
+  assert.equal(rangeserve.counters().open, 1);
+  const now = Date.now();
+  rangeserve._internals.sweep(now, 1000); // first look: notes the count
+  assert.equal(rangeserve._internals.sweep(now + 2000, 1000), 1, "let go");
+  await until(() => rangeserve.counters().open === 0, "its connection is closed");
+});
+
+test("a film whose name begins with dots can be downloaded as it can be played, and its subtitle too", async () => {
+  const id = idOf(files.dots);
+  assert.equal((await get(`/stream/video/${id}`)).n, 5000, "it plays");
+  const r = await get(`/stream/download/${id}`);
+  assert.deepEqual([r.status, r.n, r.how], [200, 5000, "end"]);
+  assert.equal(r.headers["content-disposition"], 'attachment; filename="...And Justice for All (1979).mkv"');
+  const [sub] = scanner.index.movies.find((m) => m.id === id).subtitles;
+  const s = await get(`/stream/download/${id}/sub/${sub.url.split("/").pop()}`);
+  assert.equal(s.status, 200);
+  assert.match(s.text, /hi/);
+});
+
+test("the picture of a film whose name begins with dots, where it is sent as it is", async () => {
+  const cover = files.dots.replace(/mkv$/, "jpg");
+  fs.writeFileSync(cover, Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(3000, 7)]));
+  scanner.scan();
+  const { cover: url } = scanner.index.movies.find((m) => m.id === idOf(files.dots));
+  assert.match(url, /^\/img\//);
+  const r = await get(url);
+  assert.deepEqual([r.status, r.n], [200, 3004]);
+});
+
+test("a phone goes on fetching its copy while the film's own drive is away for a moment", async (t) => {
+  const offline = H.S("media/offline");
+  const id = idOf(files.short);
+  const copy = big(path.relative(HOME, offline._internals.outFileFor(id, files.short, "720")));
+  t.after(() => fs.rmSync(copy, { force: true }));
+  const dir = path.dirname(files.short);
+  fs.renameSync(dir, `${dir}-away`);
+  t.after(() => fs.renameSync(`${dir}-away`, dir));
+  const r = await get(`/offline/file/${id}?q=720`, { headers: { Range: "bytes=1000-1999" } });
+  assert.deepEqual([r.status, r.n], [206, 1000]); // (404 is "the copy is gone": the phone gives up, the website asks for a new one and hears "not found")
+  assert.equal((await get(`/offline/file/${id}?q=480`)).status, 404, "one that was never made");
+});
+
+test("a copy that is still on its way to a phone is not cleared away, however long its line takes", async () => {
+  const offline = H.S("media/offline");
+  const id = idOf(files.long);
+  const copy = big(path.relative(HOME, offline._internals.outFileFor(id, files.long, "720")));
+  const hours = (h) => fs.utimesSync(copy, new Date(Date.now() - h * 3600e3), new Date(Date.now() - h * 3600e3));
+  const phone = await asleep(`/offline/file/${id}?q=720`);
+  hours(13);
+  offline.sweep();
+  assert.ok(fs.existsSync(copy), "thirteen hours after it was asked for, and not there yet");
+  phone.gone(); // its line drops; it asks for the rest in a moment
+  await until(() => Date.now() - fs.statSync(copy).mtimeMs < 3600e3, "the server saw it go");
+  offline.sweep();
+  assert.ok(fs.existsSync(copy));
+  hours(13); // nobody came back
+  offline.sweep();
+  assert.ok(!fs.existsSync(copy), "then it goes as ever");
 });

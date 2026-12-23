@@ -257,7 +257,7 @@ module.exports = {
     ? userConfig.authMode
     : "open",
   // What kind of disk a library root is, when the OS's answer is wrong or
-  // missing (lib/disktype.js): { "<path prefix>": "hdd" | "ssd" | "network" }.
+  // missing (lib/disktype.js): { "<folder>": "hdd" | "ssd" | "network" }.
   DISK_TYPES: userConfig.diskTypes && typeof userConfig.diskTypes === "object" ? userConfig.diskTypes : null,
   // Hardware video encoding for the quality ladder (media/hwenc.js): "auto" (a card
   // whose boot check passed and whose picture was measured as good as the CPU's, while
