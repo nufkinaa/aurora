@@ -3,7 +3,7 @@
 import React, {useRef} from 'react';
 import {Image, StyleSheet, Text, View} from 'react-native';
 import Btn from './Btn';
-import {useFocusFallback} from '../focus';
+import {useFocusFallback, useUnderPanel} from '../focus';
 import theme from '../theme';
 
 const {colors, spacing} = theme;
@@ -29,13 +29,14 @@ export function Empty({
 }) {
   const action = useRef(null);
   useFocusFallback(action);
+  const under = useUnderPanel();
   return (
     <View style={styles.wrap}>
       <Image source={ARC} style={styles.arc} fadeDuration={0} />
       <Text style={styles.message}>{message}</Text>
       {detail ? <Text style={styles.detail}>{detail}</Text> : null}
       <View style={styles.action}>
-        <Btn uiId="state.action" ref={action} label={actionLabel} hasTVPreferredFocus={claimFocus} edgeLeft={edgeLeft} onPress={onAction} />
+        <Btn uiId="state.action" ref={action} label={actionLabel} hasTVPreferredFocus={claimFocus && !under} edgeLeft={edgeLeft} onPress={onAction} />
       </View>
     </View>
   );

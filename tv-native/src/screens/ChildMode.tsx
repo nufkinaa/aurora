@@ -14,6 +14,7 @@ import {useApp} from '../AppContext';
 import {adminWord, WORDS} from '../authFlow';
 import {AGES, ageWords, childModeChanged, keepsLine, limitOf, validCode} from '../childMode';
 import {RootStackParamList} from '../navigation';
+import {leavePage} from '../navLock';
 import theme from '../theme';
 import {useRouteShown} from '../useRouteShown';
 import ChooseSecret from './ChooseSecret';
@@ -193,7 +194,7 @@ export default function ChildMode({navigation}: NativeStackScreenProps<RootStack
         ) : (
           <Btn uiId="child.off" primary label="Leave Children mode" hasTVPreferredFocus onPress={() => setStep('leave')} />
         )}
-        <Btn label={now === null ? 'Cancel' : 'Stay'} onPress={() => navigation.goBack()} />
+        <Btn label={now === null ? 'Cancel' : 'Stay'} onPress={() => leavePage(navigation)} />
       </View>
       {wrong ? <Text style={styles.wrong}>{wrong}</Text> : null}
     </View>

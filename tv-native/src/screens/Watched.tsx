@@ -12,6 +12,7 @@ import {api, artSrc, HeroItem, WatchedTitle} from '../api';
 import {useApp} from '../AppContext';
 import {useFocusFallback, useListClaim} from '../focus';
 import {useMe} from '../navSection';
+import {leavePage} from '../navLock';
 import {RootStackParamList} from '../navigation';
 import {openActions} from '../overlay';
 import theme, {useTvMetrics} from '../theme';
@@ -114,7 +115,7 @@ export default function Watched({navigation}: NativeStackScreenProps<RootStackPa
         </View>
       ) : items && !items.length ? (
         <View style={styles.middle}>
-          <Empty message="Nothing here" detail="What you watch shows up here, and only you see it." actionLabel="Back to Settings" onAction={navigation.goBack} />
+          <Empty message="Nothing here" detail="What you watch shows up here, and only you see it." actionLabel="Back to Settings" onAction={() => leavePage(navigation)} />
         </View>
       ) : (
         <FlatList

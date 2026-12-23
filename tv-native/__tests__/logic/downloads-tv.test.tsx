@@ -96,6 +96,8 @@ test('another version that was not found: choose one, never the same request aga
   await mount([job('Heat', {status: 'error', replaces: {libraryId: 'lib1'}})]);
   await press('No other version of Heat yet');
   expect(panel().items.map(i => i.label)).toEqual(['Choose another', 'Details', 'Take it off this page']);
+  // (it waits until this menu has given the focus back: downloads-another.test.tsx)
+  jest.requireMock('../../src/focus').afterFocusLeaves = (open: () => void) => open();
   await choose('Choose another');
   expect(mockReplace).toHaveBeenCalledWith(expect.objectContaining({libraryId: 'lib1'}));
 });

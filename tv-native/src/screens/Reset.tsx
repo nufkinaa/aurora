@@ -72,7 +72,11 @@ export default function Reset({admin, googleDevice, who, onSignedIn, onExit}: {
     };
   }, []);
 
+  // An answer that comes once the page has moved on (Back, on a slow line) takes nobody anywhere.
+  const turn = useRef(0);
   const go = useCallback((to: ResetStep, from: ResetStep | null = null) => {
+    turn.current++;
+    setBusy(false);
     setCame(from);
     setWrong('');
     setStep(to);
@@ -95,8 +99,10 @@ export default function Reset({admin, googleDevice, who, onSignedIn, onExit}: {
     [go],
   );
   const sendMail = async (to: string) => {
+    const at = turn.current;
     try {
       await api.resetEmail(to);
+      if (at !== turn.current) return;
       setMail(to);
       go('emailSent');
     } catch (e) {
@@ -112,15 +118,21 @@ export default function Reset({admin, googleDevice, who, onSignedIn, onExit}: {
     if (w === 'code') return go('code');
     if (w === 'email' && typeof target !== 'string') return go('email');
     setBusy(true);
-    if (w === 'email') setWrong((await sendMail(target as string)) || '');
+    const at = turn.current;
+    let bad: string | void = undefined;
+    if (w === 'email') bad = await sendMail(target as string);
     else {
       try {
-        setTicket((await api.resetRequest(target_)).ticket);
+        const {ticket: t} = await api.resetRequest(target_);
+        if (at !== turn.current) return;
+        setTicket(t);
         go('adminWait');
       } catch (e) {
-        setWrong(words(e, 'resetRequest'));
+        bad = words(e, 'resetRequest');
       }
     }
+    if (at !== turn.current) return;
+    setWrong(bad || '');
     setBusy(false);
   };
 

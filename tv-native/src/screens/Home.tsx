@@ -10,10 +10,10 @@ import Btn from '../components/Btn';
 import Column, {ColumnApi} from '../components/Column';
 import {makeFilm, useQuietTrailer} from '../components/HeroTrailer';
 import {HeroArt, HeroWords, makeLead} from '../components/HomeHero';
-import NavRail from '../components/NavRail';
+import NavRail, {askWhoElse} from '../components/NavRail';
 import Row, {shelfGeom} from '../components/Row';
 import {Empty, ErrorState} from '../components/States';
-import {HeroItem, HomeRow, PartySummary} from '../api';
+import {getAuthMode, HeroItem, HomeRow, PartySummary} from '../api';
 import {useApp} from '../AppContext';
 import {artForget, artIdle, limits as artLimits} from '../artPrefetch';
 import {emptyHomeLine} from '../browseCopy';
@@ -57,9 +57,27 @@ let columnLinks = 0;
 /** A film with a copy on disk starts from Continue Watching; a show or a title that is not here opens its page. */
 const copyOf = (item: HeroItem) => (item.type !== 'movie' || String(item.id).startsWith('torrent|') ? null : item.source !== 'stream' ? item.id : item.inLibrary);
 
+// The one button of a Home that still loads. It has the focus as it appears: an OK meant for "Try again", or for a
+// face in "Who's watching?", is not for it. Where leaving signs this TV out, it asks first, as the menu does.
+const MEANT_MS = 700;
+function SwitchProfile({name, leave, ref}: {name?: string; leave: () => void; ref: React.Ref<unknown>}) {
+  const meant = useRef(false);
+  useEffect(() => {
+    const t = setTimeout(() => (meant.current = true), MEANT_MS);
+    return () => clearTimeout(t);
+  }, []);
+  const press = () => {
+    if (!meant.current) return;
+    if (getAuthMode() === 'closed') askWhoElse(name, leave);
+    else leave();
+  };
+  return <Btn uiId="home.switchprofile" ref={ref} label="Switch profile" hasTVPreferredFocus edgeLeft onPress={press} />;
+}
+
 export default function Home({navigation}: NativeStackScreenProps<RootStackParamList, 'Home'>) {
   const {profileId, switchProfile} = useApp();
-  const emptyLine = emptyHomeLine(useMe(profileId)?.kids?.maxAge ?? null);
+  const me = useMe(profileId);
+  const emptyLine = emptyHomeLine(me?.kids?.maxAge ?? null);
   const {width, height, heroH, safeBottom} = useTvMetrics();
   // Pushed screens freeze rendering, not timers: everything below that waits asks this first.
   const live = useIsLive();
@@ -371,7 +389,7 @@ export default function Home({navigation}: NativeStackScreenProps<RootStackParam
         ) : (
           <>
             <ActivityIndicator color={colors.text} size="large" />
-            <Btn uiId="home.switchprofile" ref={escape} label="Switch profile" hasTVPreferredFocus edgeLeft onPress={switchProfile} />
+            <SwitchProfile ref={escape} name={me?.name} leave={switchProfile} />
           </>
         )}
         <NavRail active="home" />

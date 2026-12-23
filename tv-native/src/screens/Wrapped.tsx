@@ -17,6 +17,7 @@ import {Empty, ErrorState} from '../components/States';
 import {useApp} from '../AppContext';
 import {noteOwnFocusMove, pressMovedFocus, useFocusFallback, useTVKeys} from '../focus';
 import {RootStackParamList} from '../navigation';
+import {leavePage} from '../navLock';
 import {useCalm, useInFront, useTimers} from '../play/anim';
 import {tvLook} from '../play/wrapped/look';
 import YearPage, {Come, Standing} from '../play/wrapped/Pages';
@@ -117,7 +118,7 @@ export default function Wrapped({navigation}: NativeStackScreenProps<RootStackPa
   if (mode === 'empty') {
     return (
       <View style={st.center} testID="wrapped.empty">
-        <Empty message="Your sky is still dark" detail="Watch a few things, and your year shows up here." actionLabel="Back" edgeLeft={false} onAction={navigation.goBack} />
+        <Empty message="Your sky is still dark" detail="Watch a few things, and your year shows up here." actionLabel="Back" edgeLeft={false} onAction={() => leavePage(navigation)} />
       </View>
     );
   }
@@ -158,7 +159,7 @@ export default function Wrapped({navigation}: NativeStackScreenProps<RootStackPa
       ) : null}
       {ending ? (
         <View style={[st.foot, {bottom: safeBottom}]}>
-          <Btn uiId="wrapped.done" ref={owner} label="Done" primary hasTVPreferredFocus onPress={navigation.goBack} />
+          <Btn uiId="wrapped.done" ref={owner} label="Done" primary hasTVPreferredFocus onPress={() => leavePage(navigation)} />
           <Btn uiId="wrapped.replay" label="Play again" onPress={again} />
         </View>
       ) : null}

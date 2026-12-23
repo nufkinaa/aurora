@@ -11,6 +11,7 @@ import {Film, HeroFilm, useFilm} from './HeroTrailer';
 import {HeroItem, ImgSource, PartySummary} from '../api';
 import {heroArt, HERO_PX, logoArt, sizedArt} from '../cardArt';
 import {COL_TOP_ID} from '../homeLayout';
+import {useUnderPanel} from '../focus';
 import {itemKey} from '../homeMerge';
 import {leadWords} from '../leadWords';
 import {whenSettled} from '../settle';
@@ -202,6 +203,7 @@ export const HeroWords = React.memo(function HeroWordsBlock({
   parties: PartySummary[];
   onJoin: (p: PartySummary) => void;
 }) {
+  const under = useUnderPanel(); // (Home comes in while a panel is up: OK there would play the film under it)
   const item = useSyncExternalStore(lead.subscribe, lead.get);
   const playing = useFilm(film);
   const {heroH} = useTvMetrics();
@@ -237,7 +239,7 @@ export const HeroWords = React.memo(function HeroWordsBlock({
       <Acts main={playRef}>
         {first => (
           <>
-            <Btn uiId="home.hero.play" primary ref={first} icon={w.act === 'Have a look' ? undefined : 'play'} label={w.act} hasTVPreferredFocus edgeLeft onFocusChange={onFocus} onPress={() => onPlay(meant(item))} />
+            <Btn uiId="home.hero.play" primary ref={first} icon={w.act === 'Have a look' ? undefined : 'play'} label={w.act} hasTVPreferredFocus={!under} edgeLeft onFocusChange={onFocus} onPress={() => onPlay(meant(item))} />
             {w.page ? <Btn uiId="home.hero.details" label={w.page} onFocusChange={on => onFocus(on, true)} onPress={() => onPage(meant(item))} /> : null}
             <Btn uiId="home.hero.more" label="" icon="more" onFocusChange={onFocus} onPress={() => onMore(meant(item))} />
             {playing?.on ? (

@@ -333,7 +333,7 @@ export function usePage(
   const leave = () => {
     if (Date.now() - wait!.since < SAME_PRESS_MS) return;
     showToast("You'll hear when it's ready");
-    if (navigation.canGoBack()) navigation.goBack();
+    if (navigation.isFocused() && navigation.canGoBack()) navigation.goBack(); // (OK twice, see navLock.ts)
   };
   const stop = () => {
     const id = wait!.id;
