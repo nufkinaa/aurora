@@ -9,6 +9,7 @@
 //   - nobody else is part-way through it;
 //   - nobody is a few episodes before it (COMING_*), whoever saw it long ago included:
 //     they are watching the show again;
+//   - no phone or browser has yet to fetch it ("Save it to this device", media/offlinewish.js);
 //   - nobody is playing the file right now (lib/fileinuse.js), and it is not on its
 //     way to another drive (lib/busyfiles.js);
 //   - the admin did not pin the show or the episode ("Always keep it", media/untouched.js);
@@ -74,9 +75,10 @@ const comesTo = (at, ep, order) => !!at && before(at, ep) && apart(at, ep, order
 //   order        the show's episodes in order ([{ season, episode }]) or null
 //   firstShare   true when the same file holds the show's first episode (two in one file)
 //   manualShare  true when a non-smart job points at the same file
+//   toFetch      true when a device is still to save it
 //   inUse        true when somebody is reading the file's bytes right now
 //   tight        true when the disk is nearly full
-const decide = ({ job, requester, mine = [], others = [], order = null, firstShare = false, manualShare = false, inUse = false, tight = false, now = Date.now() }) => {
+const decide = ({ job, requester, mine = [], others = [], order = null, firstShare = false, manualShare = false, toFetch = false, inUse = false, tight = false, now = Date.now() }) => {
   const keep = (why) => ({ clean: false, why });
   if (!job || !job.smart) return keep("not a smart download");
   if (job.status !== "done" || !job.destPath) return keep("not finished downloading");
@@ -95,6 +97,7 @@ const decide = ({ job, requester, mine = [], others = [], order = null, firstSha
     if (theirs && !theirs.finished && watched(theirs) && now - (theirs.updatedAt || 0) < PARTWAY_MS) return keep("someone else is part-way through it");
     if (comesTo(placeOf(rows, now), ep, order)) return keep("someone else gets to it soon");
   }
+  if (toFetch) return keep("a device is still to save it");
   if (inUse) return keep("someone is playing it right now");
   return { clean: true, why: "watched and moved on" };
 };
@@ -121,7 +124,7 @@ const orderOf = (imdbId) => {
 // either (media/untouched.js). -> Set of library ids
 const comingNext = (now = Date.now()) => {
   require("./identity").ensureStamped();
-  const out = new Set();
+  const out = require("./offlinewish").toFetch(COMING_MS); // (what a device has yet to save, too)
   for (const p of profiles.list()) {
     const history = profiles.showHistories(p.id);
     let progress = null;
@@ -167,6 +170,7 @@ const sweep = async ({ now = Date.now(), tight = isTight } = {}) => {
     }
     return shows.get(imdbId);
   };
+  const toFetch = require("./offlinewish").toFetch(COMING_MS);
   const cleaned = [];
   const gone = [];
   for (const job of jobs) {
@@ -181,6 +185,7 @@ const sweep = async ({ now = Date.now(), tight = isTight } = {}) => {
       order: show.order,
       firstShare: all.some((j) => j !== job && j.destPath === job.destPath && j.imdbId === job.imdbId && isFirst(j, show.order)),
       manualShare: all.some((j) => j !== job && !j.smart && j.destPath === job.destPath),
+      toFetch: toFetch.has(scanner.idForPath(job.destPath)),
       inUse: fileInUse(job.destPath),
       tight: tight(path.dirname(job.destPath)),
       now,

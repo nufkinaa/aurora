@@ -122,6 +122,7 @@ test("end to end: the watched episode + its subtitles leave the disk; everything
 
   config.LIBRARIES.shows = [root];
   config.LIBRARIES.movies = [];
+  scanner.scan();
   scanner.scan = () => {}; // the real scan would re-index the live library roots
 
   const dstore = downloads._internals.store;
@@ -156,6 +157,15 @@ test("end to end: the watched episode + its subtitles leave the disk; everything
 
   // properly into E4
   pstore.data.state["p-alice"].titles["tt0903747:1:4"].position = 300;
+
+  // Bob wants every new episode of it on his phone, and the phone has been off since this one came
+  const wishes = require("../src/media/offlinewish");
+  const wish = { id: "w3", profileId: "p-bob", deviceId: "phone-bob", scope: "title", type: "show", state: "ready", libraryId: scanner.idForPath(ep3), quality: "720", readyAt: Date.now() - 3 * DAY };
+  wishes._internals.setDeps({ store: { data: { wishes: [wish] }, save() {} }, offline: {}, now: () => Date.now(), log() {}, broadcast() {} });
+  assert.deepEqual((await smartclean.sweep()).cleaned, []);
+  assert.ok(smartclean.comingNext().has(wish.libraryId), "nor does Make room offer it");
+  wishes.remove("p-bob", "w3", { saved: true }); // his phone has it
+
   r = await smartclean.sweep();
   assert.equal(r.cleaned.length, 1);
   assert.equal(r.cleaned[0].job, "j3");
