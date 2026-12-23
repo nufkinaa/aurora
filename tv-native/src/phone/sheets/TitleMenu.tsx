@@ -1,5 +1,5 @@
 // The menu of a title: hold a card, or press its three dots. What fits the row it is in comes first.
-// Opened with overlay.ts openPeek(item, onRemove, {removeLabel, lead}).
+// Opened with overlay.ts openPeek (what else it can be told is there: Peek).
 import React, {useEffect, useState} from 'react';
 import {api, HeroItem, LIST_ADDED} from '../../api';
 import {resumePoint} from '../../episodeRules';
@@ -24,7 +24,7 @@ const isStream = (i: HeroItem) => String(i.id || '').startsWith('torrent|');
 /** The player can take it as it is: an episode or a film that is here, or a stream chosen once. */
 const canPlay = (i: HeroItem) => !!i.id && (isEpisode(i) || isStream(i) || (i.type === 'movie' && i.source !== 'stream'));
 
-export default function TitleMenu({item, onRemove, removeLabel = 'Remove from this row', lead}: {item: HeroItem; onRemove?: (i: HeroItem) => void} & Peek) {
+export default function TitleMenu({item, onRemove, removeLabel = 'Remove from this row', lead, listed: beside, onAnother, onDismiss}: {item: HeroItem; onRemove?: (i: HeroItem) => void} & Peek) {
   const {profileId, nav} = rootNav();
   const me = profileId!;
   const kids = !!useMe(me)?.kids;
@@ -76,6 +76,8 @@ export default function TitleMenu({item, onRemove, removeLabel = 'Remove from th
     }, failed);
 
   const lines: MenuLines = [
+        onAnother && {icon: 'switch', label: 'Suggest another', uiId: 'home.hero.another', onPress: onAnother},
+        onDismiss && {icon: 'thumbDown', label: 'Not for me', uiId: 'home.hero.dismiss', onPress: onDismiss},
         onRemove && {icon: 'close', label: removeLabel, uiId: 'menu.remove', onPress: () => onRemove(item)},
         hh && {icon: 'close', label: 'Not for me', sub: fromLine(hh.from.map(f => f.name)), uiId: 'menu.dismiss', onPress: notForMe},
         !lead &&
@@ -92,6 +94,7 @@ export default function TitleMenu({item, onRemove, removeLabel = 'Remove from th
           onPress: () => pushScreen('Detail', {item: episode ? {id: item.showId!, title: item.showTitle || item.title, type: 'show'} : item}),
         },
         listable(item) &&
+          !beside &&
           !(onRemove && removeLabel === OFF_LIST) && {icon: listed ? 'minus' : 'plus', label: listed ? OFF_LIST : 'Add to My List', uiId: 'menu.mylist', onPress: list},
         here && {icon: 'eye', label: seen ? 'Mark as not watched' : 'Mark as watched', uiId: 'menu.watched', onPress: watched},
         here &&

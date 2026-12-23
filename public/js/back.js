@@ -53,6 +53,9 @@ export const goTo = (hash) => {
   if (spent && spent === idOf()) {
     clearTimeout(timer);
     spent = null;
+    // (Safari leaves an entry its old state when only the # is replaced, WebKit
+    // bug 94181: the page would pass for the sheet that closed, and be left again)
+    history.replaceState(null, "");
     location.replace(hash);
   } else location.hash = hash;
 };
@@ -66,7 +69,7 @@ export const reload = (tries = 50) => {
 
 if (typeof window !== "undefined" && window.addEventListener) {
   if (idOf()) history.replaceState({ ...history.state, over: null }, ""); // reloaded with a sheet open
-  window.addEventListener("popstate", () => {
+  window.addEventListener("popstate", (e) => {
     if (going && location.href !== (went || going)) {
       // Another page was opened in the moment our step back needed: the step
       // lands after it and would undo it, so that page is opened again. (When
@@ -82,7 +85,7 @@ if (typeof window !== "undefined" && window.addEventListener) {
       location.hash = to;
       return putWaiting();
     }
-    const id = idOf();
+    const id = (e.state && e.state.over) || null; // (what the browser says it went to: see goTo)
     const mine = going;
     going = went = null;
     if (!mine) {

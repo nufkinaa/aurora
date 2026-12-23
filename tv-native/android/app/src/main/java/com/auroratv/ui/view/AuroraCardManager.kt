@@ -49,6 +49,9 @@ class AuroraCardManager : SimpleViewManager<AuroraCardView>() {
   @ReactProp(name = "pct", defaultInt = -1)
   fun setPct(view: AuroraCardView, v: Int) { view.pct = v }
 
+  @ReactProp(name = "going")
+  fun setGoing(view: AuroraCardView, v: Boolean) { view.going = v }
+
   @ReactProp(name = "tileTitle")
   fun setTileTitle(view: AuroraCardView, v: String?) { view.tileTitle = v ?: "" }
 

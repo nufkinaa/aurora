@@ -1073,9 +1073,11 @@ const use = (snap, inputs, next) => {
   if (next) {
     next.put();
     if (next.hash !== built.hash || !index.scannedAt) {
+      const before = { movies: index.movies, shows: index.shows };
       index.movies = next.movies;
       index.shows = next.shows;
       index.version++;
+      if (index.scannedAt) events.emit("swapped", before, index); // (media/gonetitles.js)
       index.changedAt = now;
       built.hash = next.hash;
       changed = true;
@@ -1123,16 +1125,16 @@ const pruneProbes = (snap) => {
 };
 
 // The last walk with these titles' folders read anew; null: a whole walk is needed
-const patched = function* (paths) {
+const patchedSteps = function* (paths) {
   const folders = [].concat(paths || []).filter((f) => f && !isDownRoot(f));
-  const snap = folders.length && lastSnap && lastSnap.sums ? yield* scanwalk.patching(lastSnap, { ...walkOpts(false), folders }) : null;
+  const snap = folders.length && lastSnap && lastSnap.sums ? yield* scanwalk.patchSteps(lastSnap, { ...walkOpts(false), folders }) : null;
   return snap ? keepUnread(snap) : null;
 };
 // What was just read is newer than a walk that is out: that one is made once more
 const overtake = () => { syncScans++; if (asyncRun) asyncAgain = asyncWalk = true; };
 const scan = (paths) => {
   overtake();
-  return apply(slices.finish(patched(paths)) || keepUnread(scanwalk.walk(walkOpts(false))));
+  return apply(slices.finish(patchedSteps(paths)) || keepUnread(scanwalk.walk(walkOpts(false))));
 };
 
 // scan(paths) read and built a few ms at a time, one after the other. What else is applied
@@ -1141,17 +1143,18 @@ let ofs = Promise.resolve();
 const scanOf = (paths) => {
   const run = async () => {
     for (let i = 0; i < 3; i++) {
-      overtake();
       const before = uses;
-      const snap = await slices.slowly(patched(paths));
+      const snap = await slices.slowly(patchedSteps(paths));
       if (!snap) break;
+      if (uses !== before) continue;
+      overtake();
       const inputs = inputsOf(snap);
       const next = await build(snap).slowly();
       if (uses !== before) continue;
       overtake();
       return use(snap, inputs, next);
     }
-    return scanAsync();
+    return scanAsync({ full: true });
   };
   const p = ofs.then(run);
   ofs = p.catch(() => {});
@@ -1231,7 +1234,7 @@ let savedHash = null;
 let saving = false;
 let saveNext = null; // a newer walk that arrived while one was being written
 // (a few megabytes: made in pieces, a few milliseconds at a time)
-const savedText = function* (snap) {
+const walkText = function* (snap) {
   const text = [JSON.stringify({ v: SAVED_V, roots: { movies: config.LIBRARIES.movies, shows: config.LIBRARIES.shows }, hash: snap.hash, devs: snap.devs }).slice(0, -1)];
   for (const what of ["dirs", "dirAt", "files", "sums"]) {
     const keys = Object.keys(snap[what]);
@@ -1257,7 +1260,7 @@ const saveWalk = async (snap) => {
   // (a tool, a test file) saving at the same moment never writes into it
   const tmp = `${file}.${process.pid}.tmp`;
   try {
-    await fs.promises.writeFile(tmp, await slices.slowly(savedText(snap)));
+    await fs.promises.writeFile(tmp, await slices.slowly(walkText(snap)));
     // (Windows refuses while a scanner or a backup has the old file open: once more in a moment)
     for (let left = 10; ; left--) {
       try { await fs.promises.rename(tmp, file); break; } catch (e) {

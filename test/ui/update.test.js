@@ -7,18 +7,23 @@ const path = require("path");
 const assert = require("node:assert/strict");
 const { suite, DESKTOP, PHONE, waitForScreen } = require("./helpers");
 const { opener, until } = require("./support/offline-page");
+const { SHELL_RECHECK_MS } = require("../../src/lib/assetver");
 
 const ui = suite({ server: { ownCode: true } }); // (the updates are written into its public/)
 const open = opener(ui);
 
 const inCopy = (page, f) => page.evaluate(async (f) => { const r = await (await caches.open("aurora-shell-v1")).match(f); return r ? r.text() : null; }, f);
-// The server has another main.js from here on (the page is looked at again every two seconds).
+// The server has another main.js from here on. The old page is asked for BEFORE the file is written: the
+// server hands out a page it wrote less than SHELL_RECHECK_MS ago and writes a new one for whoever comes
+// later, so the first answer after the change is the old page or the new one, as it happens.
 const release = async (srv, change) => {
   const f = path.join(srv.code, "public", "js", "main.js");
   const was = fs.readFileSync(f, "utf8");
-  fs.writeFileSync(f, change(was));
   const boot = async () => /boot\.pack\.js\?v=(\w+)/.exec(await (await fetch(srv.url)).text())[1];
-  const before = await boot();
+  let before;
+  await until(async () => (before = await boot()), "the server has a page with its packs");
+  await new Promise((r) => setTimeout(r, SHELL_RECHECK_MS + 100)); // (as a release comes: the last visit is a while ago)
+  fs.writeFileSync(f, change(was));
   await until(async () => (await boot()) !== before, "the server has the new page");
   return () => release(srv, () => was);
 };
@@ -27,6 +32,7 @@ ui.test("a release that dies at its start, then the repair: a device that keeps 
   const profile = await freshProfile();
   // (a context of its own, without the fence: with a route in it Chrome keeps nothing and asks for everything anew)
   const context = await ui.browser.newContext({ viewport: PHONE, serviceWorkers: "allow" });
+  const main = path.join(srv.code, "public", "js", "main.js"), sound = fs.readFileSync(main);
   try {
     const { page } = await open(srv, profile, PHONE, { context, hash: "#/" });
     await until(() => inCopy(page, "/__shell-version"), "a whole copy");
@@ -41,7 +47,10 @@ ui.test("a release that dies at its start, then the repair: a device that keeps 
     await repair();
     const two = await visit();
     await waitForScreen(two, { timeout: 20000 });
-  } finally { await context.close(); }
+  } finally {
+    if (!sound.equals(fs.readFileSync(main))) fs.writeFileSync(main, sound); // (the tests after this one share the server)
+    await context.close();
+  }
 });
 
 ui.test("a browser without import maps keeps the modules it loads, each once: Downloads opens with no server there", async ({ srv, freshProfile }) => {

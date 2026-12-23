@@ -13,7 +13,7 @@
 // Loaded only on those failure paths (a dynamic import).
 import { el, toast, emptyState } from "./ui.js";
 import { state, progressFor, viewer } from "./state.js";
-import { navigate } from "./router.js";
+import { navigate, cameFrom } from "./router.js";
 import * as offline from "./offline.js";
 
 // A request that never got an answer: the worker's own "offline" (503), a
@@ -112,7 +112,7 @@ export const restPlay = async (id) => {
     return true;
   }
   toast("No connection, and this one isn't on this device");
-  if (history.length > 1) history.back();
+  if (cameFrom()) history.back();
   else navigate(offline.available() ? "#/downloads" : "#/");
   return true;
 };

@@ -4,6 +4,7 @@
 import { el, icons, artUrl } from "../ui.js";
 import { horizon, rise } from "../horizon.js";
 import { pushScope } from "../focus.js";
+import { land } from "../land.js";
 import { track } from "../usage.js";
 import { reportError } from "../telemetry.js";
 import { trail, trailToast } from "../trail.js";
@@ -151,7 +152,7 @@ export const addStage = (player) => {
     player.errorCard = el("div", { class: "player-error", role: "alert" }, el("h2", {}, title), el("p", {}, message), go);
     overlay.append(player.errorCard);
     overlay.classList.add("failed");
-    setTimeout(() => { try { go.focus({ preventScroll: true }); } catch {} }, 0);
+    setTimeout(() => land(go), 0);
   };
 
   player.root.append(overlay);

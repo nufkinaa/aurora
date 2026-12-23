@@ -9,6 +9,7 @@ import android.graphics.PorterDuff
 import android.graphics.PorterDuffColorFilter
 import android.graphics.RectF
 import android.graphics.Shader
+import android.view.ViewGroup
 import com.auroratv.R
 import com.auroratv.ui.UiTheme
 import com.auroratv.ui.anim.AuroraClock
@@ -29,8 +30,10 @@ import com.facebook.react.views.view.ReactViewGroup
  * `strip`: the collapsed rail, always mounted. It draws a scrim and owns the slide, driven by `open`
  * and `closing`; it fades out as the panel comes in.
  *
- * `panel`: the open rail, mounted only while open. It follows the strip's slide through the
- * [RailLink] and draws the body, two drifting glows, and a feather at its right edge.
+ * `panel`: the open rail, made while the remote rests. It follows the strip's slide through the
+ * [RailLink] and draws the body, two drifting glows, and a feather at its right edge. Shut, it waits
+ * beyond the left edge, already drawn, and nothing in it can take the focus; `open` lets the focus in
+ * and gives it to the row number `first`.
  */
 class AuroraRailPanelView(context: Context) : ReactViewGroup(context), RailLink.Listener {
 
@@ -39,6 +42,8 @@ class AuroraRailPanelView(context: Context) : ReactViewGroup(context), RailLink.
   var open = false
   var closing = false
   var lite = false
+  /** panel: the row that has the focus as it opens. */
+  var first = -1
 
   private var linkKey = ""
   private var link: RailLink? = null
@@ -132,8 +137,33 @@ class AuroraRailPanelView(context: Context) : ReactViewGroup(context), RailLink.
         }
       }
     }
-    if (part == PART_STRIP) applyOpen() else startHues()
+    if (part == PART_STRIP) applyOpen() else applyPanel()
     applySlide()
+  }
+
+  private var letsIn = true
+
+  private fun applyPanel() {
+    if (open) startHues() else stopHues()
+    val opens = open && !closing
+    if (opens == letsIn) return
+    letsIn = opens
+    descendantFocusability = if (opens) FOCUS_BEFORE_DESCENDANTS else FOCUS_BLOCK_DESCENDANTS
+    importantForAccessibility = if (opens) IMPORTANT_FOR_ACCESSIBILITY_AUTO else IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+    if (opens) row(this, first, IntArray(1))?.takeFocus()
+    // (gone without giving the focus back: Android finds the page a new one)
+    else if (hasFocus()) clearFocus()
+  }
+
+  /** The focusable number `n` under `v`, in the order they are read. */
+  private fun row(v: ViewGroup, n: Int, seen: IntArray): AuroraFocusableView? {
+    for (i in 0 until v.childCount) {
+      val c = v.getChildAt(i)
+      if (c is AuroraFocusableView) {
+        if (seen[0]++ == n) return c
+      } else if (c is ViewGroup) row(c, n, seen)?.let { return it }
+    }
+    return null
   }
 
   private fun applyOpen() {
@@ -171,6 +201,12 @@ class AuroraRailPanelView(context: Context) : ReactViewGroup(context), RailLink.
     loopA = Loop(HUE_A_FRAMES).also { it.start() }
     loopB = Loop(HUE_B_FRAMES).also { it.start() }
     AuroraClock.add(hueDriver)
+  }
+
+  private fun stopHues() {
+    if (!huesStarted) return
+    huesStarted = false
+    AuroraClock.remove(hueDriver)
   }
 
   private fun dropLink() {
@@ -326,7 +362,7 @@ class AuroraRailPanelView(context: Context) : ReactViewGroup(context), RailLink.
   /** Fabric view recycling: nothing of the old node may survive. */
   fun resetForRecycle() {
     release()
-    part = PART_STRIP; linkProp = ""; open = false; closing = false; lite = false
+    part = PART_STRIP; linkProp = ""; open = false; closing = false; lite = false; first = -1; letsIn = true
     slide = 0.0
     phase = SHUT
     huesStarted = false

@@ -1,20 +1,24 @@
 // The lines Settings is made of: words on the left, the value at the right. Three kinds: one
 // that goes somewhere, one that is on or off, and one with a few choices.
-import { el, icons, keysAt, toast } from "../ui.js";
+import { el, icons, keysAt, toast, isPhone, isTablet } from "../ui.js";
 import { openMenu } from "../menu.js";
 import { navigate } from "../router.js";
 import { state } from "../state.js";
 import { api } from "../api.js";
 
+// Whatever a finger holds has the page You (screens/you.js): what stands there does not stand in a
+// group too. (A phone on its side has the computer's bar, and is neither phone nor tablet.)
+export const hasYou = () => isPhone() || isTablet() || matchMedia("(pointer: coarse)").matches;
+
 const words = (label, note) => el("span", { class: "line-words" }, el("b", {}, label), note ? el("small", {}, note) : null);
 
 // `to`: an address, or `do`: a function of the line itself. The value may change later: line.show("…")
 // (not `value`: a button has one of its own, which turns a function into text)
-export const goLine = ({ label, note = null, value = "", to = null, do: act = null, ui = null, danger = false, chevron = !danger }) => {
+export const goLine = ({ label, note = null, value = "", icon = null, dot = false, to = null, do: act = null, ui = null, danger = false, chevron = !danger }) => {
   const says = el("span", { dir: "auto" }, value || "");
   const val = el("span", { class: "val" }, says, chevron ? el("i", { class: "line-go", "aria-hidden": "true", html: icons.chevronRight }) : null);
   const attrs = { class: `line focusable${danger ? " danger" : ""}`, "data-ui": ui };
-  const kids = [words(label, note), val];
+  const kids = [icon && el("span", { class: "line-icon", "aria-hidden": "true", html: icon }), words(label, note), dot && el("i", { class: "menu-dot", role: "img", "aria-label": "New" }), val];
   const line = to && !to.startsWith("#") ? el("a", { ...attrs, href: to }, ...kids)
     : el("button", { ...attrs, type: "button", onclick: () => (to ? navigate(to) : act(line)) }, ...kids);
   line.show = (v) => { says.textContent = v || ""; };
@@ -44,7 +48,7 @@ export const choiceLine = ({ label, note = null, options, value, set, ui = null,
   const line = goLine({
     label, note, value: now(), ui,
     do: (at) => openMenu(at.querySelector(".val"), options.map(([v, l, sub]) => ({
-      label: l, sub, on: v === value(), icon: v === value() ? icons.check : "",
+      label: l, sub, on: v === value(), icon: v === value() ? icons.check : "<svg></svg>", // (the words stand on one line)
       do: async () => {
         const was = value();
         if (v === was) return;
@@ -70,7 +74,9 @@ export const savePref = async (fields) => {
 
 // Lines that wait for the server join the end of their part (a part that waits stands last: nothing moves).
 export const later = (section, coming) => {
-  Promise.resolve(coming).then((kids) => section.append(...[kids].flat().filter(Boolean)), () => {});
+  // (nothing came, and nothing but its name stands there: a name alone says nothing)
+  const bare = () => { if (!section.querySelector(".line, p")) section.remove(); };
+  Promise.resolve(coming).then((kids) => { section.append(...[kids].flat().filter(Boolean)); bare(); }, bare);
   return section;
 };
 export const part = (title, ...kids) => el("section", { class: "set-part" }, title ? el("h3", {}, title) : null, ...kids);

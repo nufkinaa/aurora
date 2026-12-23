@@ -1,16 +1,17 @@
 // Home's first screen plays the trailer of a title that is only suggested (elia, 2026-12-23): after a few
 // seconds of rest, without sound, once, and then the picture again. A button beside the others turns the
-// sound on. Never for what somebody is watching already, on a weak box, or for who asked for stillness.
+// sound on. Never on a weak box, or for who asked for stillness.
 // (The website's twin: public/js/quietTrailer.js.)
 //
 // The film lies in the picture (AuroraHeroArtView.kt), under its light and its edges, with the picture
 // itself over it until it moves. It is fetched and held ready during the rest, paused and unseen.
+// While it runs, the horizon under it is lit as far as it has come.
 import React, {useEffect, useRef, useSyncExternalStore} from 'react';
 import {AccessibilityInfo, AppState, StyleSheet} from 'react-native';
 import TrailerFrame, {TrailerHandle, TrailerState} from './Trailer';
 import type {HeroItem} from '../api';
 import {imdbOf} from '../leadWords';
-import {isLite, readsAloud} from '../perfTier';
+import {countFrames, isLite, measured, readsAloud} from '../perfTier';
 import {personNow} from '../personSync';
 import {registerProfileCache} from '../profileScope';
 import {whenSettled} from '../settle';
@@ -25,6 +26,8 @@ const LOAD_MS = 3250; // and from here on the first of it is fetched
 const GIVE_UP_MS = 14_000;
 const IN_A_ROW = 4; // nobody is there: no more than this many
 const had = new Set<string>(); // each title once, until Aurora is opened again
+const OFF_S = 0.3; // the light on the horizon may be this far from the film before it is told,
+const WORD_MS = 2000; // and hears so often that the film still runs (ui/home/FilmLight.kt waits for it)
 const LATE = 2; // so many were not there in time: the line is too thin for them, until Aurora is opened again
 let late = 0;
 registerProfileCache('quiet trailers', () => had.clear());
@@ -33,14 +36,21 @@ type Showing = {trailer: ResolvedTrailer; key: string; on: boolean; muted: boole
 export type Film = ReturnType<typeof makeFilm>;
 export function makeFilm() {
   let now: Showing | null = null;
+  let films = 0;
+  let told: {at: number; runs: boolean; when: number} | null = null;
   const subs = new Set<() => void>();
   const handle: {current: TrailerHandle | null} = {current: null};
-  return {
+  const api = {
     handle,
     /** focus is on the button that turns its sound on */
     onButton: false,
     get: () => now,
     set: (v: Showing | null) => {
+      if (v && !now) {
+        films++;
+        told = null;
+      }
+      if (!v?.on !== !now?.on) countFrames(!v?.on);
       now = v;
       for (const fn of [...subs]) fn();
     },
@@ -50,7 +60,18 @@ export function makeFilm() {
     },
     /** What the frame says of itself; useQuietTrailer listens. */
     said: (_: TrailerState) => {},
+    /** The light on the horizon under the picture, which goes along with the film by itself (HomeHero.tsx: the view's own). */
+    light: (_film: number, _at: number, _of: number, _runs: boolean) => {},
+    /** Where the player says the film is, twice a second. No render; the light hears of it now and then. */
+    placed: (at: number, of: number, runs: boolean) => {
+      if (!now?.on || !(of > 0)) return;
+      const when = Date.now();
+      if (told && told.runs === runs && when - told.when < WORD_MS && Math.abs(told.at + (runs ? (when - told.when) / 1000 : 0) - at) < OFF_S) return;
+      told = {at, runs, when};
+      api.light(films, at * 1000, of * 1000, runs);
+    },
   };
+  return api;
 }
 export const useFilm = (film: Film) => useSyncExternalStore(film.subscribe, film.get);
 
@@ -59,7 +80,7 @@ type Place = {left: number; top: number; width: number; height: number};
 export const HeroFilm = React.memo(function HeroFilmLayer({film, place}: {film: Film; place: Place}) {
   const f = useFilm(film);
   if (!f) return null;
-  return <TrailerFrame key={f.trailer.uri} hero trailer={f.trailer} muted={f.muted} zoom={f.trailer.source === 'youtube' ? 1.34 : 1} style={[styles.film, place]} handle={film.handle} onState={s => film.said(s)} />;
+  return <TrailerFrame key={f.trailer.uri} hero trailer={f.trailer} muted={f.muted} zoom={f.trailer.source === 'youtube' ? 1.34 : 1} style={[styles.film, place]} handle={film.handle} onState={s => film.said(s)} onPlace={film.placed} />;
 });
 
 type Rules = {
@@ -146,7 +167,8 @@ export function useQuietTrailer(film: Film, rules: Rules) {
         if (f) end(true);
         return;
       }
-      if (found && !f && rest >= LOAD_MS) film.set({trailer: found, key: id, on: false, muted: true});
+      // (not while the box is being judged by how smooth a still Home is: a film would count against it)
+      if (found && !f && rest >= LOAD_MS && measured()) film.set({trailer: found, key: id, on: false, muted: true});
       if (f && ready && !going && rest >= REST_MS) {
         going = true;
         film.handle.current?.cmd('play');

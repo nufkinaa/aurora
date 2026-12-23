@@ -44,8 +44,20 @@ const isAncestor = (sha) =>
     );
   });
 
+const fresh = () => !!cache.result && Date.now() - cache.at < CACHE_MS;
+let asking = null; // one question to GitHub at a time, shared by whoever asks
 const check = async (force = false) => {
-  if (!force && cache.result && Date.now() - cache.at < CACHE_MS) return cache.result;
+  if (!force && fresh()) return cache.result;
+  asking = asking || ask().finally(() => { asking = null; });
+  return asking;
+};
+// What is known this moment, for a page that must not wait for GitHub (null: nothing
+// yet). An answer older than an hour is asked for again behind it.
+const known = () => {
+  if (!fresh()) check().catch(() => {});
+  return cache.result;
+};
+const ask = async () => {
   const result = {
     checkedAt: Date.now(),
     available: false,
@@ -98,4 +110,4 @@ const resetLock = (root = ROOT) =>
     });
   });
 
-module.exports = { check, resetLock, captureBoot, _internals: { git, isAncestor } };
+module.exports = { check, known, resetLock, captureBoot, _internals: { git, isAncestor } };

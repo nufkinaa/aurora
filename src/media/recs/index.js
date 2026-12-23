@@ -24,7 +24,7 @@ const tmdb = require("./tmdb");
 // (models, rows), so no list built by an older algorithm is served by a newer one.
 // More-like-this rows on disk have their own ALGO in similar.js: bump it when
 // vibe.js or the blend changes.
-const ALGO = 3;
+const ALGO = 5;
 
 const DAY = 86400000;
 const dayOf = (now) => Math.floor(now / DAY);
@@ -79,6 +79,7 @@ const prepare = async ({ force = false } = {}) => {
   if (!force && stamp === state.stamp && state.gen > 0) return state;
   state.building = (async () => {
     try {
+      await titleindex.openSoon(); // (after a start, the first Home asks before it has been read)
       const all = scored(titleindex.all());
       // document frequencies drift slowly: recount when the index grew 5%
       if (!state.stats || force || Math.abs(all.length - state.statsN) > state.statsN * 0.05) {
@@ -157,6 +158,18 @@ const cardOf = (rec, lib = null) => {
   };
 };
 
+// The card of a title by its IMDb id, as this server has it now; null: unknown to the index.
+const cardFor = (id) => {
+  const e = state.entries.get(id);
+  return e ? cardOf(e.rec) : libraryByImdb().get(id) || null;
+};
+
+// How long a film is, in seconds, when the index knows it.
+const lengthOf = (id) => {
+  const e = state.entries.get(id);
+  return e && e.rec.k === "movie" && e.rec.rt ? e.rec.rt * 60 : 0;
+};
+
 // May this record be recommended at all? Things nobody can play, things with
 // no cover, and formats nobody browses a film server for are out.
 const NEVER = new Set(["Talk-Show", "News", "Game-Show"]);
@@ -223,6 +236,13 @@ const eventsFor = (profileId, now = Date.now()) => {
   return person.collectEvents(profiles.stateOf(profileId), {
     now, episodesOf, imdbOf,
   });
+};
+
+// What this person has begun, finished, rated, put away or said no to, by IMDb id. (Not
+// what merely stands on their list.)
+const touchedBy = (profileId) => {
+  const { titles, seen } = eventsFor(profileId);
+  return [...seen].filter((id) => { const t = titles.get(id); return !(t && t.kinds.size === 1 && t.kinds.has("listed")); });
 };
 
 // The signals stamp moves on every playback heartbeat, and taste does not change
@@ -299,11 +319,13 @@ const candidatesFor = (now, allow) => {
 //   used        ids (IMDb or library) already on the page above the rows
 //   allow       optional predicate over a card (kids profiles); `allowKey`
 //               names the rule (the age limit) for the cache
-// Returns { rows: [{ id, title, reason, items: [card + why] }], cold, usedKeys:Set,
-// scoreOf(card) }, or null when there is nothing personal to say yet (not built, or
+//   lead        how many titles the large picture at the top still wants (media/suggest.js)
+//   ready       (library card) => can it be played now
+// Returns { rows: [{ id, title, reason, items: [card + why] }], lead: [card + why], cold,
+// usedKeys:Set, scoreOf(card) }, or null when there is nothing personal to say yet (not built, or
 // a profile with no history, no genre picks and no household to borrow from).
 // homeRowSteps: the same, a little at a time (lib/slices.js).
-const homeRowSteps = function* ({ profileId, used = [], allow = null, allowKey = "", now = Date.now() } = {}) {
+const homeRowSteps = function* ({ profileId, used = [], allow = null, allowKey = "", lead = 0, ready: canStart = () => true, now = Date.now() } = {}) {
   if (!ready()) { prepareSoon(); return null; }
   prepareSoon();
   const profiles = dep.profiles();
@@ -320,7 +342,7 @@ const homeRowSteps = function* ({ profileId, used = [], allow = null, allowKey =
       if (id) usedIds.add(id);
     }
   }
-  const key = `rows|${ALGO}|${profileId}|${day}|${allow ? `kids${allowKey}` : ""}|${[...usedIds].sort().join(",")}`;
+  const key = `rows|${ALGO}|${profileId}|${day}|${allow ? `kids${allowKey}` : ""}|${lead}|${[...usedIds].sort().join(",")}`;
   const built = yield* heldSteps(key, profiles.signalsStamp(profileId), function* () {
     const model = modelFor(profileId, now);
     yield;
@@ -334,12 +356,13 @@ const homeRowSteps = function* ({ profileId, used = [], allow = null, allowKey =
       used: usedIds,
       also: allow ? null : alsoloved, // not for children: grown-ups' ratings
       personName: (key2) => personNames.get(key2) || null,
+      lead: lead > 0 ? { who: profileId, day, count: lead, ready: (id) => lib.has(id) && canStart(lib.get(id)) } : null,
     });
     // (kept for every person: the rows and one number a title, not the working lists)
-    return { out: { rows: out.rows, cold: out.cold }, scores: slimScores(out.byId), mass: model.mass };
+    return { out: { rows: out.rows, lead: out.lead, cold: out.cold }, scores: slimScores(out.byId), mass: model.mass };
   }, now);
   const { out, scores, mass } = built;
-  if (!out.rows.length) return null;
+  if (!out.rows.length && !out.lead.length) return null;
   const usedKeys = new Set();
   const rows = out.rows.map((r) => ({
     id: r.id,
@@ -358,7 +381,8 @@ const homeRowSteps = function* ({ profileId, used = [], allow = null, allowKey =
     const at = id && scores ? placeOf(id) : null;
     return at != null ? scores[at] || 0 : 0;
   };
-  return { rows, cold: out.cold, usedKeys, scoreOf, mass };
+  const top = out.lead.map((s) => ({ ...cardOf(s.c.rec, lib), ...(s.why ? { why: s.why } : {}) }));
+  return { rows, lead: top, cold: out.cold, usedKeys, scoreOf, mass };
 };
 const homeRows = (opts) => slices.finish(homeRowSteps(opts));
 
@@ -771,7 +795,7 @@ const status = () => ({
 });
 
 module.exports = {
-  mightLove,
+  mightLove, cardFor, lengthOf, touchedBy,
   ALGO, homeRows, homeRowSteps, personaliseSimilar, localSimilar, tasteSummary, sync, warm, prepare, ready, status, cardOf,
   _internals: { state, modelFor, eventsFor, candidatesFor, householdFor, recommendable, BUDGET, caches, dep, evidenceWants },
 };

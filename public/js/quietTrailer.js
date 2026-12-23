@@ -13,6 +13,7 @@ import { loadHlsScript } from "./player/hls.js";
 import { allowed } from "./prefetch.js";
 import { carries } from "./net.js";
 import { relight } from "./hero.js";
+import { horizon } from "./horizon.js";
 import { land } from "./land.js";
 import { track } from "./usage.js";
 
@@ -27,7 +28,8 @@ const FADE_MS = 900; // (css/n/hero.css, .hero-film)
 const had = new Set(); // each title once a visit
 
 const imdbOf = (item) => (/tt\d+/.exec(`${item.imdbId || ""} ${item.seriesKey || ""}`) || [])[0];
-const may = () => trailersWanted() && !reducedMotion() && allowed() && !!window.MediaSource;
+const wide = matchMedia("(min-width: 1000px)"); // (its place: css/n/hero.css)
+const may = () => wide.matches && trailersWanted() && !reducedMotion() && allowed() && !!window.MediaSource;
 
 // Apple's list holds up to five hundred versions of one trailer: every size, sound and language, from
 // three hosts. Of them: H.264 from the first host, no larger than fills a place `tall` pixels high (1080p
@@ -85,6 +87,7 @@ const apple = async (hls, tall, failed) => {
     play: (on) => { if (on === video.paused && !video.ended) { if (on) video.play().catch(failed); else video.pause(); } },
     sound: (on) => { video.muted = !on; },
     loud: (v) => { video.volume = v; },
+    time: () => [video.currentTime, video.duration],
     stuck: () => video.readyState < 3 && !video.ended,
     over: () => video.ended,
     end: () => { h.destroy(); URL.revokeObjectURL(url); video.remove(); },
@@ -92,12 +95,13 @@ const apple = async (hls, tall, failed) => {
 };
 // YouTube's window, spoken to by messages: none of its scripts run in this page.
 const YT = "https://www.youtube-nocookie.com";
+const TAIL_S = 1.4; // it ends this much early, before YouTube offers others
 const youtube = (ids, failed) => {
   const left = ids.filter((id) => /^[\w-]{6,20}$/.test(id)).slice(0, 3);
   const q = new URLSearchParams({ enablejsapi: 1, origin: location.origin, autoplay: 1, mute: 1, controls: 0, playsinline: 1, rel: 0, iv_load_policy: 3, disablekb: 1, fs: 0 });
   const film = el("iframe", { allow: "autoplay; encrypted-media", tabindex: "-1", title: "" });
   const node = el("div", { class: "hero-film", inert: "" }, film);
-  const now = { state: -1, at: 0, long: 0 };
+  const now = { state: -1, at: 0, long: 0, heard: 0 };
   let paused = false, since = 0, begun = false;
   const say = (m) => film.contentWindow && film.contentWindow.postMessage(JSON.stringify({ id: "hero", channel: "widget", ...m }), YT);
   const tell = (func, ...args) => say({ event: "command", func, args });
@@ -110,7 +114,7 @@ const youtube = (ids, failed) => {
     const i = m.event === "onStateChange" ? { playerState: m.info } : m.info;
     if (!i || typeof i !== "object") return;
     if (typeof i.playerState === "number") { if (i.playerState === 1 && now.state !== 1) since = Date.now(); now.state = i.playerState; }
-    if (i.currentTime != null) now.at = i.currentTime;
+    if (i.currentTime != null) { now.at = i.currentTime; now.heard = Date.now(); }
     if (i.duration) now.long = i.duration;
   };
   addEventListener("message", hear);
@@ -132,9 +136,52 @@ const youtube = (ids, failed) => {
     play: (on) => { if (on === paused) { paused = !on; tell(on ? "playVideo" : "pauseVideo"); } },
     sound: (on) => tell(on ? "unMute" : "mute"),
     loud: (v) => tell("setVolume", Math.round(v * 100)),
+    time: () => [now.at + (now.state === 1 ? (Date.now() - now.heard) / 1000 : 0), now.long - TAIL_S],
     stuck: () => now.state !== 1 && !paused,
-    over: () => now.state === 0 || (now.long > 0 && now.at > now.long - 1.4), // (before it offers others)
+    over: () => now.state === 0 || (now.long > 0 && now.at > now.long - TAIL_S),
     end: () => { removeEventListener("message", hear); removeEventListener("resize", size); node.remove(); },
+  };
+};
+
+// How far the film is, on the picture's horizon (elia, 2026-12-23): the light of the watched line, which a
+// title nobody has begun has no use for. It comes where the film is and runs on evenly by itself, a window
+// drawn over a light that stands still: four transforms, nothing for this thread to do. `follow` compares it
+// with the film's own time: ahead of it, it waits; behind, it hurries. It never goes back.
+// The sun's way is the line's own curve, a parabola, which two of these eases are exactly.
+const EVEN_S = 0.3; // this far apart is together
+const LOST_S = 3; // this far behind (the computer slept): straight to where the film is
+const LIT_MS = 400;
+const lightOf = (node, film) => {
+  const [from, long] = film.time();
+  if (!(long > 0)) return null;
+  const lit = el("div", {}, horizon(1, { sun: false }));
+  const window = el("div", {}, lit);
+  const rises = el("div", {}, el("i", { class: "sun" }));
+  const goes = el("div", { class: "film-sun" }, rises);
+  const box = el("div", { class: "horizon film-light", "aria-hidden": "true" }, el("div", { class: "film-lit" }, window), goes);
+  node.append(box);
+  box.animate({ opacity: [0, 1] }, LIT_MS);
+  const all = [
+    [window, [{ transform: "translateX(calc(-100% / 1.05))" }, { transform: "none" }]],
+    [lit, [{ transform: "translateX(100%)" }, { transform: "none" }]],
+    [goes, [{ transform: "none" }, { transform: "translateX(100%)" }]],
+    [rises, [{ transform: "none", easing: "cubic-bezier(.3333, .6667, .6667, 1)" }, { transform: "translateY(-100%)", easing: "cubic-bezier(.3333, 0, .6667, .3333)" }, { transform: "none" }]],
+  ].map(([n, frames]) => n.animate(frames, { duration: long * 1000, fill: "both" }));
+  for (const a of all) a.currentTime = from * 1000;
+  let pace = 1;
+  const at = (p) => { if (p !== pace) for (const a of all) a.updatePlaybackRate(p); pace = p; };
+  return {
+    follow() {
+      const off = film.time()[0] - all[0].currentTime / 1000;
+      if (off > LOST_S) for (const a of all) a.currentTime = film.time()[0] * 1000;
+      // (a busy computer takes a second and more to change its pace: a quarter faster cannot run past the film by much)
+      else if (Math.abs(off) > EVEN_S) at(off > 0 ? 1.25 : 0);
+      else if (pace > 1 ? off <= 0 : off >= 0) at(1);
+    },
+    end() {
+      at(0);
+      box.animate({ opacity: [getComputedStyle(box).opacity, 0] }, { duration: LIT_MS, fill: "forwards" }).onfinish = () => box.remove();
+    },
   };
 };
 
@@ -163,6 +210,7 @@ export const quietTrailer = ({ onEnd }) => {
     clearInterval(r.timer);
     if (!r.on) return r.film && r.film.end();
     const { film, node, button } = r;
+    if (r.light) r.light.end();
     node.classList.remove("filmed");
     film.node.classList.remove("in");
     if (document.activeElement === button) land(node.querySelector(".hero-do > *"));
@@ -232,15 +280,17 @@ export const quietTrailer = ({ onEnd }) => {
     node.style.setProperty("--drop", `${story ? story.offsetHeight + parseFloat(getComputedStyle(story).marginTop) : 0}px`);
     node.classList.add("filmed");
     film.node.classList.add("in");
+    r.light = lightOf(node, film);
   };
 
   const tick = (r) => {
     if (!r.node.isConnected) return stop();
     const { film } = r;
     if (r.on) {
-      if (film.over() || scrollY > r.node.offsetHeight * 0.4 || !trailersWanted()) return over();
+      if (film.over() || scrollY > r.node.offsetHeight * 0.4 || !wide.matches || !trailersWanted()) return over();
       const go = !busyPage();
       film.play(go);
+      if (r.light) r.light.follow(); else r.light = lightOf(r.node, film);
       r.stuck = go && film.stuck() ? (r.stuck || 0) + TICK_MS : 0;
       if (r.stuck > STUCK_MS) return over();
       if (go && r.pixels && film.frame.readyState >= 2) {
@@ -260,7 +310,8 @@ export const quietTrailer = ({ onEnd }) => {
   };
 
   return {
-    get busy() { return !!(run && run.on); },
+    // (one that is on its way is waited for: fetched for nothing otherwise)
+    get busy() { return !!(run && (run.on || run.asked)); },
     stop,
     // The title on show, and where. `item` null: one somebody is watching already.
     on(item, node) {

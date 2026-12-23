@@ -28,7 +28,9 @@ router.get("/api/downloads", (req, res) => {
 // Create a download request (pending admin approval).
 router.post("/api/downloads", gate.requireOn, (req, res) => {
   const viewer = viewerFor(req, (req.body || {}).profile);
-  const result = downloads.create({ ...(req.body || {}), profile: viewer.id || (req.body || {}).profile, profileName: viewer.name });
+  // (`replaces` names a file of the library to take the place of: only media/replace.js says that)
+  const { replaces, ...asked } = req.body || {};
+  const result = downloads.create({ ...asked, profile: viewer.id || asked.profile, profileName: viewer.name });
   if (result.error) return res.status(400).json(result);
   res.json(result);
 });
@@ -58,13 +60,14 @@ router.post("/api/downloads/:id/cancel", (req, res) => {
 });
 
 // A viewer clears a dead request of their own (failed / declined / canceled)
-// off their downloads page. Live ones go through cancel above.
+// off their downloads page, or a finished one off "Ready to watch" on Home (for them alone;
+// `undo` puts it back). Live ones go through cancel above.
 router.post("/api/downloads/:id/dismiss", (req, res) => {
   const profile = String((req.body || {}).profile || "");
   if (!profile || !require("../lib/authz").profileAllowed(req, profile)) {
     return res.status(403).json({ error: "not your download" });
   }
-  const r = downloads.removeOwn(req.params.id, viewerFor(req, profile));
+  const r = downloads.removeOwn(req.params.id, viewerFor(req, profile), { undo: req.body.undo === true });
   if (r.error) return res.status(r.error === "not found" ? 404 : r.error === "still in progress" ? 409 : 403).json(r);
   res.json(r);
 });

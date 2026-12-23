@@ -1,6 +1,6 @@
 // The show this episode belongs to: its episodes, for the panel, and the real name of one the
 // file only calls "Episode 5".
-import { el, icons } from "../ui.js";
+import { el, icons, fmtDuration } from "../ui.js";
 import { api } from "../api.js";
 import { progressFor } from "../state.js";
 
@@ -54,7 +54,7 @@ export const addSeason = (player) => {
       share > 0.02 && share < 0.95 ? el("i", { class: "epi-at" }, el("i", { style: { transform: `translateX(${share * 100 - 100}%)` } }, el("i", { style: { transform: `translateX(${100 - share * 100}%)` } }))) : null),
     el("span", { class: "epi-words" },
       el("b", { dir: "auto" }, title || `Episode ${e.episode}`),
-      el("small", {}, here ? "You are watching this one" : `Episode ${e.episode}`)),
+      el("small", {}, here ? "You are watching this one" : title ? `Episode ${e.episode}` : fmtDuration(e.duration))),
     !here && p && (p.finished || share >= 0.95) ? el("span", { class: "epi-seen", role: "img", "aria-label": "Watched", html: icons.check }) : null);
   };
   player.panels.episodes = {

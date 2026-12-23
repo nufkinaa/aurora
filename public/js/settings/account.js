@@ -7,7 +7,7 @@ import { avatarOf, characterOf, alive } from "../avatar.js";
 import { FACES } from "../facelist.js";
 import { reload } from "../back.js";
 import { forgetProfile, ls } from "../store.js";
-import { goLine, switchLine, part, prefNow, savePref } from "./lines.js";
+import { goLine, switchLine, part, prefNow, savePref, hasYou } from "./lines.js";
 
 const COLOURS = [["#e05f2c", "Orange"], ["#8b7bff", "Violet"], ["#2c9fe0", "Blue"], ["#38b26c", "Green"], ["#d94f8a", "Pink"], ["#e0b52c", "Yellow"], ["#7a5cd6", "Purple"], ["#4ec3c9", "Teal"]];
 const MIN_PASSWORD = 4; // (the server's rule: src/routes/profiles.js)
@@ -21,7 +21,7 @@ const trouble = () => { const n = el("p", { class: "set-trouble", role: "alert" 
 const onEnter = (nodes, fn) => { for (const n of nodes) n.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); fn(); } }); };
 
 // ---------- name and face ----------
-const openFace = (redraw) => {
+export const openFace = (redraw) => {
   const p = state.profile;
   const pick = { name: p.name, avatar: p.avatar, color: p.color, avatarImage: p.avatarImage || null, file: null };
   let ownColour = false; // (a character brings the colour it was drawn for, until one is chosen here)
@@ -253,8 +253,9 @@ export const account = async ({ redraw }) => {
   const who = el("button", { type: "button", class: "line who focusable", "data-ui": "settings.face", onclick: () => openFace(redraw) },
     avatarOf(p, { cls: "avatar big", px: 64 }), el("span", { class: "line-words" }, el("b", { dir: "auto" }, p.name), u && u.username ? el("small", {}, `@${u.username}`) : null),
     el("span", { class: "val" }, "Change"));
+  // (the first line, Children mode and Sign out stand on You, where there is one)
   return [
-    who,
+    !hasYou() && who,
     part(null,
       u && !kid && goLine({ label: "Email", value: u.email || "Add", ui: "settings.email", do: () => openEmail(redraw) }),
       !kid && goLine({ label: "Password", value: p.hasPassword ? "Change" : "None", ui: "settings.password", do: () => openPassword(redraw) }),
@@ -262,14 +263,14 @@ export const account = async ({ redraw }) => {
         ? el("div", { class: "line" }, el("b", {}, "Google"), el("span", { class: "val done" }, "Connected"))
         : goLine({ label: "Google", value: "Connect", note: "Sign in with one tap.", ui: "settings.google", do: () => connectGoogle(redraw) })),
       !u && !kid && state.authMode && state.authMode !== "open" && (await signInLine(redraw)),
-      goLine({
+      !hasYou() && goLine({
         label: kid ? "Leave Children mode" : "Children mode", ui: "child.open",
         note: kid ? "Takes the passcode." : "Only what suits a child, on every device signed in as you.",
         value: kid ? (kid.maxAge === 0 ? "All ages" : `Up to ${kid.maxAge}`) : "Off",
         do: () => document.dispatchEvent(new CustomEvent("aurora-child-mode")),
       }),
       !kid && switchLine({ label: "Help improve Aurora", note: "Shares which buttons you use. Never what you watch, search or type.", on: prefNow("usageStats", true) !== false, set: (on) => savePref({ usageStats: on }), ui: "settings.usage" }),
-      u && !kid && goLine({ label: "Sign out", danger: true, ui: "you.signout", do: () => document.dispatchEvent(new CustomEvent("aurora-sign-out")) }),
+      !hasYou() && u && !kid && goLine({ label: "Sign out", danger: true, ui: "you.signout", do: () => document.dispatchEvent(new CustomEvent("aurora-sign-out")) }),
       !kid && state.authMode === "open" && state.profiles.length > 1 && goLine({ label: "Delete this profile", danger: true, ui: "settings.delete", do: deleteMe })),
   ];
 };

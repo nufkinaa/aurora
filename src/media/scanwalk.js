@@ -13,9 +13,10 @@
 //                     file rewritten in place is missed: every few walks are full.
 //                     A file that was new then may have been in the middle of being
 //                     copied, which does not date its folder: looked at again.
-//   patching(prev, { movies, shows, statExts, folders }) -> snapshot, in steps (lib/slices.js)
+//   patch(prev, { movies, shows, statExts, folders }) -> snapshot
 //     prev again, with only the title folders in `folders` read anew, and those
 //     that appeared in or left a root. Null: one could not be placed, walk it all.
+//     patchSteps: the same, a little at a time (lib/slices.js).
 //   keep(prev, snap, folder)
 //     what prev knew of a folder and everything in it, put into snap
 //   snapshot = {
@@ -33,6 +34,7 @@
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
+const slices = require("../lib/slices");
 
 const DIR = 1;
 const FILE = 2;
@@ -108,7 +110,7 @@ const reader = ({ movies = [], shows = [], statExts = [], prev = null, skipUncha
 };
 const titleFolders = (root, list) => list.filter(([name, kind]) => kind === DIR && isTitle(name)).map(([name]) => path.join(root, name));
 const finish = (snap) => {
-  snap.hash = digest(snap.sums);
+  snap.hash = slices.finish(digestSteps(snap.sums));
   return snap;
 };
 
@@ -132,20 +134,23 @@ const keep = (prev, out, dir) => {
   }
 };
 
-const patching = function* (prev, { movies = [], shows = [], statExts = [], folders = [] } = {}) {
+const patchSteps = function* (prev, { movies = [], shows = [], statExts = [], folders = [] } = {}) {
   const { out, read, deep } = reader({ movies, shows, statExts });
   const wanted = folders.map((f) => path.resolve(f));
   const found = new Set();
   const touched = (dir) => wanted.filter((f) => f === dir || f.startsWith(dir + path.sep)).map((f) => found.add(f)).length > 0;
-  for (const [roots, look] of [[movies, read], [shows, deep]]) {
+  for (const [roots, again] of [[movies, read], [shows, deep]]) {
     for (const root of roots) for (const dir of titleFolders(root, read(root))) {
-      if (!touched(dir) && prev.dirs[dir]) keep(prev, out, dir); else look(dir);
+      if (!touched(dir) && prev.dirs[dir]) keep(prev, out, dir); else again(dir);
       yield;
     }
   }
   // (a path that is there and under no title folder: written another way than the roots are)
-  return wanted.some((f) => !found.has(f) && fs.existsSync(f)) ? null : finish(out);
+  if (wanted.some((f) => !found.has(f) && fs.existsSync(f))) return null;
+  out.hash = yield* digestSteps(out.sums);
+  return out;
 };
+const patch = (...args) => slices.finish(patchSteps(...args));
 
 const sameList = (a, b) => {
   if (a.length !== b.length) return false;
@@ -162,10 +167,10 @@ const sumOf = (dir, list, files) => {
   }
   return h.digest("base64");
 };
-const digest = (sums) => {
+const digestSteps = function* (sums) {
   const h = crypto.createHash("sha1");
-  for (const dir of Object.keys(sums).sort()) h.update(`${dir}\u0000${sums[dir]}\u0001`);
+  for (const dir of Object.keys(sums).sort()) { h.update(`${dir}\u0000${sums[dir]}\u0001`); yield; }
   return h.digest("hex");
 };
 
-module.exports = { walk, patching, keep, finish, visible, isTitle, DIR, FILE };
+module.exports = { walk, patch, patchSteps, keep, finish, visible, isTitle, DIR, FILE };
