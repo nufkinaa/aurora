@@ -166,6 +166,24 @@ describe('the panels', () => {
     expect(nav.goBack).toHaveBeenCalled();
   });
 
+  test("beside a panel nothing is drawn for the clock of the bar it covers; closed, the bar is at the film's place", async () => {
+    await open(film);
+    await start();
+    await key('down');
+    await press('Settings');
+    const {props} = mockVideo;
+    for (let t = 5; t <= 15; t++) await report(t);
+    expect(mockVideo.props).toBe(props);
+    await back();
+    expect(said()).toContain('−1:39:45');
+    // (a timer's minutes stand in the panel)
+    await press('Settings');
+    await press('30 min');
+    jest.setSystemTime(Date.now() + 61000);
+    await report(16);
+    expect(said()).toContain('Stops in 29 min');
+  });
+
   test('DOWN: the episodes of a show, open at this one; another one is played', async () => {
     mockServer.nextEpisode = next;
     await open(episode);
