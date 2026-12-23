@@ -40,7 +40,7 @@ export const allowed = () => {
   return true;
 };
 // art is only worth fetching ahead on a connection that is not the bottleneck
-const fast = () => {
+export const fast = () => {
   if (netTier() === "slow") return false;
   if (fastNet()) return true;
   const c = navigator.connection;

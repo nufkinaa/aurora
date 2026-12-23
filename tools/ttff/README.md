@@ -55,8 +55,8 @@ wall clock, so they line up.
   be a cold resume).
 - **next** — in the player of episode 1, the Next episode button.
 - **autonext** — the episode runs out; Up next counts down and starts the next.
-- **goon**, **goon2** — from Home: Resume on the billboard, or the card of the
-  title before that one in Continue watching.
+- **goon**, **goon2** — from Home: the first card of Continue Watching, or the
+  one beside it (the title before that one).
 - **seek** — four far clicks on the line, each a row (`from`: where the first
   picture was, against the click).
 

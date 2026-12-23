@@ -257,19 +257,19 @@ const main = async () => {
               await leave();
               await inst.api.clearProgress(profile, title.id).catch(() => {});
             } else if (mode === "goon" || mode === "goon2") {
-              // from Home: Resume on the billboard (the last thing watched), or the card of the one
-              // before it (a finger or a button is down for 90 ms; --hover: how long the mouse rests first)
+              // from Home: the first card of Continue Watching (the last thing watched), or the one
+              // beside it (a finger or a button is down for 90 ms; --hover: how long the mouse rests first)
               const second = mode === "goon2";
               const at = Math.round(title.duration * 0.4);
               const other = second && Object.values(inst.titles).find((t) => t.id !== title.id && !t.showId);
               await inst.api.setProgress(profile, title.id, at, title.duration);
               if (other) { await sleep(1100); await inst.api.setProgress(profile, other.id, Math.round(other.duration * 0.4), other.duration); }
               await page.reload({ waitUntil: "domcontentloaded" });
-              await gotoHash(page, origin, "#/", second ? '[data-kind="continue"] .card' : '[data-ui="home.hero.play"]');
+              await gotoHash(page, origin, "#/", `[data-kind="continue"] .card:nth-child(${second ? 2 : 1})`);
               await idle(net);
               await sleep(thin ? 6500 : 4000);
               await play(title, mode, async () => {
-                const el = page.locator(second ? '[data-kind="continue"] .card' : '[data-ui="home.hero.play"]').first();
+                const el = page.locator('[data-kind="continue"] .card').nth(second ? 1 : 0);
                 await el.scrollIntoViewIfNeeded();
                 net.reset();
                 const since = await pageNow(page);
