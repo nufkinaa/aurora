@@ -424,7 +424,7 @@ test("an urgent read that runs out of time leaves the episode to the background'
   assert.ok(introdetect.get("e2").intro);
 });
 
-test("pressing Play: the next person's intro does not wait for the episodes the one before needs read for a recap", async () => {
+test("pressing Play: the next person's intro does not wait for the episodes the one before needs read for a recap", async (t) => {
   library(["e1", "e2", "e3", "e4", "e5"], { imdbId: "tt7000001" });
   await introdetect.run();
   const until = async (is, what) => { for (let i = 0; !is(); i++) { assert.ok(i < 400, what); await new Promise((r) => setTimeout(r, 5)); } };
@@ -433,6 +433,7 @@ test("pressing Play: the next person's intro does not wait for the episodes the 
   // (at the lowest priority, beside a viewer's encoder: it moves when that one is done)
   let encoder;
   const done = new Promise((r) => { encoder = r; });
+  t.after(() => encoder());
   stub(printPool, "read", async (file, start, length) => { if (length > 1000) await done; return read(file, start, length); });
   assert.equal(introdetect.request("e4"), true);
   assert.equal(introdetect.request("e5"), true);
