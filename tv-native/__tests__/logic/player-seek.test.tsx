@@ -1,6 +1,6 @@
 // Moving through the film with the remote: the ten seconds, the held key, and what the others are told.
 import {act} from 'react-test-renderer';
-import {back, film, key, mockSent, mockServer, mockVideo, open, press, report, said, start, told, wait} from './player-rig';
+import {back, episode, film, key, mockSent, mockServer, mockVideo, next, open, press, report, said, start, told, wait} from './player-rig';
 
 const sought = () => mockVideo.seeks[mockVideo.seeks.length - 1];
 /** A stream of the server's that comes: its first pictures are there. */
@@ -313,5 +313,20 @@ describe('in a room', () => {
     await told('party_state', {code: 'ABCD', playing: true, position: 2000, at: Date.now() + 400, now: Date.now(), kind: 'seek', by: 'Dana'});
     await wait(6000);
     expect(waits()).toEqual([true, true]);
+  });
+
+  test('an episode has ended, and somebody goes back into it: it plays there for all', async () => {
+    mockServer.nextEpisode = next;
+    await together(episode, 2900);
+    await report(2999);
+    await act(async () => mockVideo.props.onEnd());
+    await wait(500);
+    mockSent.length = 0;
+    await key('rewind');
+    await wait(1000);
+    expect(jumps().map(d => d.playing)).toEqual([true]);
+    await echo(jumps()[0].position);
+    await wait(600);
+    expect(mockVideo.props.paused).toBe(false);
   });
 });

@@ -58,7 +58,8 @@ export const addSeek = (p: Session) => {
     let target = p.pendingSeek;
     p.pendingSeek = null;
     // Back into a film that had ended (a phone in the room, the others): it plays, not its last page.
-    if (p.over) {
+    const {over} = p;
+    if (over) {
       p.over = false;
       p.takeBackNext();
       p.stopCount();
@@ -78,7 +79,7 @@ export const addSeek = (p: Session) => {
     seekStarted(target);
     trail('play', {e: 'seek', from: Math.round(p.cur), to: Math.round(target)});
     // Shared with the others when a person here went there: not what came from them, nor the player's own.
-    if (mine && p.ours()) sendPartyState(plays(), target, 'seek');
+    if (mine && p.ours()) sendPartyState(over || plays(), target, 'seek');
 
     // Every seek ends the ones before it, a near one included: else a late answer for the old place
     // would pull the film there.
