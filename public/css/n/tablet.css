@@ -33,6 +33,9 @@
 @media (--rail) and (min-width: 1100px) { :root { --cards: 6.4; --gaps: 96px; } }
 @media (--rail) and (min-width: 1300px) { :root { --cards: 7.4; --gaps: 112px; --wides: 4.3; --wide-gaps: 64px; } }
 
+/* What stands at the page's edge by itself stands clear of an iPhone's island (the phone on its side), and beside the rail */
+.page-pad, .page-head, .dl-page, .lobby, .loved-foot, .found, .numbers { padding-left: calc(var(--x) + var(--safe-l)); padding-right: calc(var(--x) + var(--safe-r)); }
+
 /* The rail: the dock, stood up at the left where the thumb of a hand that holds a wide tablet is.
    The picture and the night run on under it. */
 @media (--rail) {
@@ -49,8 +52,6 @@
   .bar.away { transform: none; } .bar.away > * { opacity: 1; }
   .bar::before, .bar::after { inset: 0 auto auto 0; width: 100vw; height: var(--safe-t); } .bar::before { opacity: 0; }
 
-  /* what stands at the page's edge by itself stands beside the rail */
-  .page-pad, .page-head, .dl-page, .lobby, .loved-foot, .found, .numbers { padding-left: calc(var(--x) + var(--safe-l)); }
   .note { margin-left: calc(var(--x) + var(--safe-l)); } .pick-bar { left: var(--safe-l); } .net-line { left: calc(50% + 44px); }
   /* (what covers the rail has the whole width) */
   .door { --bar-h: calc(58px + var(--safe-t)); } html.door .bar { inset: 0 0 auto; width: auto; height: calc(58px + var(--safe-t)); padding: var(--safe-t) 0 0; flex-direction: row; } html.door .bar .brand :is(img, svg) { width: 28px; height: 28px; border-radius: 8px; }

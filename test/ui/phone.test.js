@@ -191,4 +191,31 @@ ui.test("an iPhone, upright and on its side: no field is so small that Safari zo
   assert.deepEqual(small, []);
 });
 
+ui.test("an iPhone on its side: nothing to read or press lies under the island, and the bar's words keep to one line", { viewport: { width: 852, height: 393 }, device: { screen: { width: 852, height: 393 }, deviceScaleFactor: 2, userAgent: IPHONE } }, async ({ page, context, goto, signIn, freshProfile, lib }) => {
+  const cdp = await context.newCDPSession(page);
+  await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 0, right: 59, bottom: 21, left: 59 } });
+  await signIn(await freshProfile());
+  const bad = [];
+  for (const route of ["#/", "#/movies", "#/list", "#/search", `#/movie/${lib.film1.id}`, `#/show/${lib.show.id}`, "#/calendar", "#/preferences/subtitles", "#/new", "#/downloads", "#/you", "#/watched", "#/taste", "#/group", "#/choose", "#/household/sent", "#/pair"]) {
+    await goto(route);
+    await page.waitForTimeout(400);
+    bad.push(...await page.evaluate((route) => {
+      const out = [];
+      const words = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      for (let n; (n = words.nextNode());) {
+        const el = n.parentElement;
+        // (a row runs on to the screen's edge, and is moved with a finger)
+        if (!n.data.trim() || !el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) || el.closest(".sr, script, style, .row-scroller, .words, .genres, #toasts")) continue;
+        const r = document.createRange(); r.selectNodeContents(n);
+        const b = r.getBoundingClientRect();
+        if (b.width > 1 && b.height > 1 && (b.left < 59 || b.right > innerWidth - 59)) out.push(`${route}: "${n.data.trim().slice(0, 30)}" from ${Math.round(b.left)} to ${Math.round(b.right)}`);
+      }
+      const high = [...document.querySelectorAll(".tabs a")].map((a) => a.getBoundingClientRect().height);
+      if (Math.max(...high) > Math.min(...high) + 2) out.push(`${route}: the bar's words are ${high.map(Math.round)} high`);
+      return out;
+    }, route));
+  }
+  assert.deepEqual([...new Set(bad)], []);
+});
+
 ui.run({ concurrency: 3 });
