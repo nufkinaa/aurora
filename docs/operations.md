@@ -199,7 +199,25 @@ your.domain {
 }
 ```
 
-nginx:
+`keepalive 60s`: Caddy's own is two minutes, longer than Aurora's 75 s, so a request could go
+into a connection that Aurora is just closing.
+
+**Caddy 2.11.6 and later closes a connection whose reader takes nothing for a minute.** A
+paused film does that, and so does the TV app, which fills up and then reads nothing for
+about a minute. From that version on, put this at the top of the Caddyfile (an older Caddy
+refuses the line; `caddy version`):
+
+```
+{
+	servers {
+		timeouts {
+			write_idle 15m
+		}
+	}
+}
+```
+
+nginx has the same minute under the name `send_timeout`:
 
 ```
 upstream aurora { server 127.0.0.1:4000; keepalive 32; keepalive_timeout 60s; }
@@ -209,6 +227,7 @@ server {
     http2 on;
     server_name your.domain;
     client_max_body_size 200m;
+    send_timeout 15m;
     gzip on;
     gzip_types text/plain text/css application/javascript application/json image/svg+xml;
     gzip_proxied any;
