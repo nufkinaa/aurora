@@ -35,6 +35,8 @@ const viewerLib = lazy(require, "../lib/viewer");
 router.use(["/stream/video/:id", "/stream/hls/:id", "/stream/transcode/:id", "/stream/download/:id", "/stream/airplay/:id", "/stream/subtitle/:id", "/stream/embedded/:id", "/img/:id"], (req, res, next) => {
   const entry = scanner.resolve(req.params.id);
   if (!entry || !entry.path) return next();
+  // (a cover lies beside its film, and the sizes of it that are asked for lie elsewhere)
+  if (entry.kind === "image" && !(drivesLib().onPath(entry.path) || {}).network) return next();
   lookFirst(entry.path, req, res, next);
 });
 const lookFirst = (file, req, res, next) => {
