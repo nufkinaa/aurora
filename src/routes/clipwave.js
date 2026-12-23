@@ -28,6 +28,7 @@ const config = require("../config");
 const scanner = require("../media/scanner");
 const tokens = require("../lib/clipwavetokens");
 const lazy = require("../lib/lazy");
+const { awake } = require("../lib/awake");
 const realtime = require("../realtime");
 
 const identityLib = lazy(require, "../media/identity");
@@ -515,7 +516,7 @@ router.get(`${BASE}/items/:id/poster`, async (req, res) => {
   const cover = hit.kind === "episode" ? hit.show.cover : hit.item.cover;
   const src = await posterFileOf(cover);
   if (src && driveDown(src)) return fail(res, "busy", "The drive this file is on is not answering right now.", { retryAfter: 60 });
-  if (!src || !fs.existsSync(src)) return fail(res, "not_found", "No poster for this item.");
+  if (!src || !(await awake(src, { waitMs: 10 * 1000 })) || !fs.existsSync(src)) return fail(res, "not_found", "No poster for this item.");
   let out = src;
   const w = parseInt(req.query.w, 10);
   if (w > 0) {
@@ -575,7 +576,8 @@ const runCut = (req, res, args, type, label) => {
       console.warn(`[clipwave] ${label} failed (${code}): ${err.trim().split("\n").slice(-2).join(" | ").slice(0, 300)}`);
       return fail(res, "internal", "The cut could not be made from this file.");
     }
-    if (code === 0) res.end(); else res.destroy();
+    // (half of it, when the film's drive dropped out: broken off, or the app keeps it for the whole)
+    if (code === 0 && !require("../media/cutshort")(err)) res.end(); else res.destroy();
   });
   res.on("close", () => {
     // what nobody reads any more is let go: until its output has ended the cut counts as running
@@ -604,7 +606,8 @@ router.get(`${BASE}/items/:id/clip`, (req, res) => {
     "-hide_banner", "-nostdin", "-loglevel", "error",
     "-ss", String(start), "-i", file, "-t", String(Math.round((end - start) * 1000) / 1000),
     "-map", "0:v:0", ...(a.none ? [] : ["-map", `0:a:${a.n}?`]),
-    "-c:v", "copy", ...(a.none ? [] : ["-c:a", "aac", "-ac", "2", "-b:a", "192k"]),
+    "-c:v", "copy", ...(((meta && meta.video) || hit.item.video || {}).codec === "hevc" ? ["-tag:v", "hvc1"] : []), // (the name Apple wants on HEVC in MP4)
+    ...(a.none ? [] : ["-c:a", "aac", "-ac", "2", "-b:a", "192k"]),
     "-sn", "-dn", "-map_metadata", "-1", "-map_chapters", "-1",
     "-movflags", "frag_keyframe+empty_moov+default_base_moof",
     "-f", "mp4", "pipe:1",
@@ -651,5 +654,5 @@ router.delete("/api/admin/clipwave/tokens/:id", adminOnly, (req, res) => {
   res.json({ ok: true });
 });
 
-router._internals = { search, norm, scoreOf, subtitleTracksOf, audioTracksOfMeta, find, jobs: () => jobs, resetOpus: (v = null) => { opusKnown = v; } };
+router._internals = { search, norm, scoreOf, subtitleTracksOf, audioTracksOfMeta, find, runCut, jobs: () => jobs, resetOpus: (v = null) => { opusKnown = v; } };
 module.exports = router;

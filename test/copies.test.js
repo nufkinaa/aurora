@@ -111,7 +111,10 @@ test("a ref resolves to a video strictly inside its library folder", () => {
   const r = copies.resolveRef("movies:0:Film (2020)/Film.1080p.mkv", libs, VIDEO);
   assert.equal(r.error, undefined);
   assert.equal(r.abs, vid);
-  assert.equal(copies.refOf("movies", 0, root, vid), "movies:0:Film (2020)/Film.1080p.mkv");
+  const ref = copies.refOf("movies", 0, root, vid);
+  assert.match(ref, /^movies:0~[0-9a-f]{8}:Film \(2020\)\/Film\.1080p\.mkv$/);
+  assert.equal(copies.resolveRef(ref, { movies: [path.join(root, "before it"), root], shows: [] }, VIDEO).abs, vid);
+  assert.ok(copies.resolveRef(ref, { movies: [path.join(root, "another")], shows: [] }, VIDEO).error, "its folder is let go of");
   assert.equal(copies.resolveRef("movies:0:Film (2020)/missing.mkv", libs, VIDEO).notFound, true);
   fs.rmSync(root, { recursive: true, force: true });
 });

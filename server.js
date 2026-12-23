@@ -88,12 +88,12 @@ for (const ev of ["uncaughtException", "unhandledRejection"]) {
 // …but not a throw of this file itself, before its last line (one module could not be
 // read: a virus scanner held it, an update was half way). That left a process without a
 // port, alive for whoever watches it: the keeper waited ten minutes, pm2 for ever.
-let started = false; // (true one turn after the last line: the file runs in one go)
-setImmediate(() => { started = true; });
+// (Until that line it is not `loaded`. What a timer or a socket throws right after it is
+// survived like any other.)
 process.on("uncaughtException", (err) => {
   if (isDroppedWebPeer(err)) return noteDroppedWebPeer();
   console.error("[uncaughtException]", err && err.stack ? err.stack : err);
-  if (!started) process.exit(1);
+  if (!module.loaded) process.exit(1);
 });
 process.on("unhandledRejection", (reason) => {
   if (isDroppedWebPeer(reason)) return noteDroppedWebPeer();
@@ -479,9 +479,8 @@ realtime.attach(server);
 // Library events -> clients
 scanner.events.on("updated", () => realtime.libraryUpdated());
 scanner.events.on("enriched", async (info) => {
-  // Only when the pass found something: every ten-minute rescan ends in "enriched",
-  // and each "ask again" makes every connected app refetch the library, its state and
-  // Home.
+  // Only when there is something new: every ten-minute rescan ends in "enriched", and each
+  // "ask again" makes every connected app refetch the library, its state and Home.
   if (scanner.enrichedChanged(info)) realtime.libraryUpdated();
   const { work } = scanner;
   const sublang = require("./src/media/sublang");
@@ -504,7 +503,16 @@ scanner.events.on("enriched", async (info) => {
 // back for the library. `gapMs` after the last one at the earliest; somebody waiting
 // (Resync, Undo) gets theirs at once. files: false: no file was written, so no folder
 // is read again.
-const BG_RESCAN_GAP_MS = 30 * 1000;
+//
+// A new library's passes go on for days, and nobody waits for most of what they learn: it
+// comes every five minutes, and every half minute only for a film somebody is watching
+// or one that came in today.
+const BG_RESCAN_GAP_MS = 5 * 60 * 1000;
+const BG_RESCAN_SOON_MS = 30 * 1000;
+const waitedFor = (video) => {
+  const file = scanner.walkedStat(video);
+  return !file || Date.now() - file.mtimeMs < 24 * 3600 * 1000 || require("./src/lib/inuse").streamingNow(scanner.idForPath(video));
+};
 const bgRescan = (() => {
   let timer = null;
   let due = Infinity;
@@ -525,7 +533,8 @@ const bgRescan = (() => {
     (read ? scanner.scanAsync() : scanner.rebuild()).catch(() => scanner.scan()).catch((e) => {
       console.warn(`[scan] the rescan failed: ${(e && e.message) || e} — the library keeps what it had`);
     }).then(() => {
-      realtime.libraryUpdated();
+      // (most of what a pass looks at turns out as it was: nobody asks again for that)
+      realtime.libraryMoved();
       for (const fn of these) { try { fn(); } catch {} }
     });
   };
@@ -556,6 +565,7 @@ const bgRescan = (() => {
   };
   // (what it learned is in its own store: no file was written)
   require("./src/media/subaudio").events.on("synced", ({ video, source }) => {
+    if (waitedFor(video)) bgRescan({ files: false, gapMs: BG_RESCAN_SOON_MS });
     touched.set(video, source);
     bgRescan({ now: source === "resync" || source === "undo", after: tell, files: false });
   });
@@ -567,7 +577,7 @@ const bgRescan = (() => {
   });
 }
 // A file's tracks were just named from their text: the library learns the names.
-require("./src/media/sublang").events.on("detected", () => bgRescan({ files: false }));
+require("./src/media/sublang").events.on("detected", (video) => bgRescan({ files: false, gapMs: waitedFor(video) ? BG_RESCAN_SOON_MS : BG_RESCAN_GAP_MS }));
 
 // Online metadata (genres, synopsis, art) fills in after each scan
 scanner.events.on("scanned", () => online.enrich(scanner.allItems()));
@@ -586,16 +596,17 @@ require("./src/media/dv5").start();
 // The daily round asks the outside world again: skip timestamps for the library and
 // recently streamed episodes, library metadata and art. Episode lists and catalogue
 // rows expire by themselves (6 to 24 h).
+// One after the other, in this order: a computer that is on for an evening does the
+// household's own first, and gets as far with the last one, which takes hours, as it gets.
 {
   const daily = require("./src/lib/daily");
-  daily.register("skip-timestamps", () => require("./src/media/introdetect").refreshFromDatabases());
-  daily.register("library-metadata", () => online.refresh(scanner.allItems()));
   // One verified snapshot a day of what cannot be rebuilt — profiles, watch
   // state, sign-ins, settings, config (lib/backup.js; restore steps there).
   daily.register("backup", () => require("./src/lib/backup").runDaily());
   // …and once a week the newest snapshot is proved restorable: unpacked into
   // a temporary folder, read as the server would read it, counted, removed.
   daily.register("backup-drill", () => require("./src/lib/backup").drillIfDue());
+  daily.register("library-metadata", () => online.refresh(scanner.allItems()));
   // older than 90 days, or from / to a profile that is gone
   daily.register("household-recs", () => require("./src/media/household").instance().daily());
   // The recommender's knowledge of titles (media/recs): what people watched, the
@@ -608,6 +619,8 @@ require("./src/media/dv5").start();
   daily.register("calendar", () => require("./src/media/calendar").refresh());
   // what the subtitle stores remember about files deleted two weeks ago
   daily.register("gone-files", () => require("./src/lib/gonefiles").daily());
+  // (every episode, a second each)
+  daily.register("skip-timestamps", () => require("./src/media/introdetect").refreshFromDatabases());
   daily.start();
 }
 // Search: the well-known titles (on disk, refreshed weekly off the request path),
@@ -655,9 +668,9 @@ require("./src/lib/drivecopies").start();
 }
 online.events.on("updated", () => bgRescan({ files: false, waitMs: 0, gapMs: 10 * 1000 }));
 
-ocr.events.on("job", (job) => {
-  if (job.status === "done") bgRescan(); // pick up the new .srt
-  realtime.broadcastAll({ type: "subtitle_ocr", ...job });
+ocr.events.on("job", ({ path: file, ...job }) => {
+  if (job.status === "done") bgRescan({ gapMs: BG_RESCAN_SOON_MS }); // pick up the new .srt
+  realtime.broadcastAbout(scanner.findById(scanner.idForPath(file)), { type: "subtitle_ocr", ...job });
 });
 
 // Downloads that were in flight at the last stop go on. With "torrents": false the
@@ -681,9 +694,10 @@ setTimeout(() => {
 // With nothing saved, library requests wait for that first walk
 // (scanner.libraryReady).
 scanner.boot();
-// Periodic rescan: the walk off the event loop (media/scanworker.js)
+// Periodic rescan: the walk off the event loop (media/scanworker.js). What it found is said
+// before the probes: a film deleted by hand has none, and a new library's go on for hours.
 setInterval(() => {
-  scanner.scanAsync().catch((e) => { console.warn(`[scan] rescan failed: ${(e && e.message) || e}`); }).then(() => scanner.enrich());
+  scanner.scanAsync().catch((e) => { console.warn(`[scan] rescan failed: ${(e && e.message) || e}`); }).then(() => { realtime.libraryMoved(); scanner.enrich(); });
 }, config.SCAN_INTERVAL_MS);
 
 // (bound at the top of this file, unless the keeper holds the port for us or the server before us

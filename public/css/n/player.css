@@ -111,7 +111,7 @@ body:has(.player) #toasts { bottom: calc(128px + var(--safe-b)); } /* (the rest 
 @supports (-webkit-touch-callout: none) { .player-card, .player-note { background: var(--glass-panel); -webkit-backdrop-filter: none; backdrop-filter: none; } } /* (tokens.css says why) */
 .card-art { width: 128px; aspect-ratio: 16 / 9; border-radius: 12px; corner-shape: squircle; overflow: hidden; background: var(--fill-2); } .card-art img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .next-words { min-width: 0; } .next-words:first-child { grid-column: 1 / -1; padding: 0 4px; } .next-words small { display: block; color: var(--ink-2); font-size: .93rem; font-weight: 560; } .next-words b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: 2px; font-size: 1.1rem; font-weight: 680; line-height: 1.28; }
-.card-do { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; } .player-card .btn { min-height: 48px; } .card-icon { flex: none; } .card-icon svg { display: block; } .card-count { min-width: 1.3em; text-align: center; font-variant-numeric: tabular-nums; opacity: .62; }
+.card-do { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; } .player-card .btn { min-height: 48px; } .card-icon { flex: none; } .card-icon svg { display: block; } .card-count { min-width: 1.3em; text-align: center; font-variant-numeric: tabular-nums; opacity: .62; }
 .card-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; overflow: hidden; } .card-bar i { position: absolute; inset: 0; background: var(--track); transform: translateX(-100%); transition: transform linear; }
 .player-card.big { right: 50%; bottom: 50%; transform: translate(50%, 50%); width: min(500px, calc(100vw - 2 * var(--side))); animation-name: fade-in; }
 .end-card { display: block; } .end-card > .btn { margin: 8px 0 0 -4px; min-height: 40px; }
@@ -146,12 +146,17 @@ body:has(.player) #toasts { bottom: calc(128px + var(--safe-b)); } /* (the rest 
 }
 /* A tablet held upright: the card is one low line, so the subtitles under the picture stay free */
 @media (--wide) and (max-width: 1100px) and (orientation: portrait) {
+  .player-note { bottom: calc(var(--deck) + var(--safe-b) + var(--over, 0px)); }
   .player-card:not(.big, .end-card) { left: var(--side); width: auto; grid-template-columns: auto 1fr auto; } .player-card:not(.big) > .card-do { grid-column: auto; }
 }
 @media (--phone) {
   .player { --side: 16px; --deck: 116px; --news: 84px; } .player-top { gap: 6px; padding-left: 8px; padding-right: 8px; padding-top: calc(8px + var(--safe-t)); } .player-name { font-size: 1.1rem; } .player-sub { font-size: .96rem; }
   .player-controls { padding-bottom: calc(8px + var(--safe-b)); } .player-tools { gap: 0; } .track-row { gap: 10px; } .track-time { font-size: .92rem; min-width: 2.9em; }
-  .player-ring { width: 104px; height: 104px; margin: -52px; } .player-skip { top: calc(50% - 58px); left: 24%; } .player-skip.fwd { left: 76%; } /* (above the jumps, not on them) */
+  /* (the next card reaches up to the middle on a short screen: the keys, and what belongs to them, rise clear of it and of
+     a line of subtitles above it (6 % of the height: cues.js), as far as the news) */
+  .player:has(.player-card:not(.big)) { --rise: clamp(calc(var(--news) + var(--safe-t) + 98px - 50dvh), calc(50dvh - var(--deck) - var(--safe-b) - var(--over, 0px) - 46px - 6dvh), 0px); }
+  .player-keys { transform: translateY(var(--rise, 0px)); transition: opacity 220ms, visibility 0s, transform 280ms var(--ease); }
+  .player-ring { top: calc(50% + var(--rise, 0px)); width: 104px; height: 104px; margin: -52px; } .player-skip { top: calc(50% - 58px + var(--rise, 0px)); left: 24%; } .player-skip.fwd { left: 76%; } /* (above the jumps, not on them) */
   .player-note { bottom: calc(var(--deck) + var(--safe-b) + var(--over, 0px)); }
   .player:has(.player-card:not(.big)) .player-note { top: calc(var(--news) + var(--safe-t)); bottom: auto; } /* (above the next card lie the keys: a finger on Back 10 seconds started the film over) */
   .player-panel, .player-panel.at-sound, .player-panel.at-episodes { left: 0; right: 0; bottom: 0; width: auto; max-width: none; max-height: 68dvh; padding: 14px 10px calc(16px + var(--safe-b)); border-radius: var(--r-panel) var(--r-panel) 0 0; animation-name: sheet-in; animation-duration: 280ms; } .player-panel.at-sound { display: block; } .player-panel.at-sound > section:nth-child(n) { width: auto; } .at-sound > section + section { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); }
@@ -161,15 +166,19 @@ body:has(.player) #toasts { bottom: calc(128px + var(--safe-b)); } /* (the rest 
   .wait-logo { height: 96px; }
 }
 /* (narrow: "Who is this?" stands on one line beside the buttons; beside all five of an episode, on the narrowest, "Who?") */
+/* (the next card's two answers side by side, whole; where even that is too narrow the second goes under the first) */
+@media (max-width: 389.98px) { .card-do { gap: 4px; } .card-do .btn { padding: 0 16px; } .card-do .btn.quiet { padding: 0 8px 0 12px; } }
+@media (max-width: 359.98px) { .player-card:not(.end-card) { padding: 12px; } .card-do { gap: 0; } .card-do .btn { padding: 0 10px; gap: 6px; } .card-do .btn.quiet { padding: 0 4px 0 12px; } }
 @media (max-width: 389.98px) { .player-tools .pbtn { width: 46px; } .player-who { padding-right: 4px; } }
 @media (max-width: 349.98px) { .player-controls:has(.next-btn:not(.hidden)) .player-who span { display: none; } }
 /* (a panel on a phone: what is left beside or above it is the film's) */
 @media (--phone), (max-height: 500px) { .player.panel-open :is(.player-top > :nth-child(n + 2), .player-card:not(.big)) { visibility: hidden; } }
+@media (--phone), (max-height: 500px) { .player.panel-open .player-controls > * { opacity: 0; pointer-events: none; } } /* (they lie under the panel: glass is not a place to read them through) */
 /* A phone on its side: little height, so everything stands closer, and a panel may take the whole side */
 @media (max-height: 500px) {
   .player { --deck: 100px; --news: 62px; } .player-top { padding-top: calc(6px + var(--safe-t)); } .player-controls { padding-bottom: calc(4px + var(--safe-b)); }
   .player-name { -webkit-line-clamp: 1; } .player-note { top: calc(var(--news) + var(--safe-t)); bottom: auto; min-height: 44px; } .note-act { min-height: 44px; } .party-wait { top: auto; bottom: calc(var(--deck) + var(--safe-b)); left: var(--side); } /* (news between the title, on one line here, and the keys: lower down it lay over Back 10 seconds) */
-  .player:has(.player-card:not(.big)) .player-keys { justify-self: start; gap: 8px; } /* (228px: beside the card, not under it) */
+  .player:has(.player-card:not(.big)) { --rise: 0px; } .player:has(.player-card:not(.big)) .player-keys { justify-self: start; gap: 8px; } /* (228px: beside the card, not under it) */
   .player-card { width: min(360px, 60vw, calc(100vw - 2 * var(--side) - 240px)); padding: 12px; gap: 10px 14px; } .player-card.end-card { width: min(400px, 60vw); } .player-card .btn { min-height: 44px; } .card-art { width: 84px; }
   .player-panel:nth-child(n) { bottom: calc(8px + var(--safe-b)); right: calc(8px + var(--safe-r)); max-height: calc(100% - 16px - var(--safe-t) - var(--safe-b)); }
   .wait-logo { height: 84px; } .end-body { grid-auto-flow: column; justify-content: center; align-items: start; gap: 56px; padding: calc(64px + var(--safe-t)) var(--side) 16px; } .end-poster { width: 96px; } .end-title { width: 96px; } .end-row { gap: 12px; }

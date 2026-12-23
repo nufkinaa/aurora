@@ -15,6 +15,7 @@ const { viewerOf } = require("./lib/viewer");
 const lazy = require("./lib/lazy");
 const authmodeLib = lazy(require, "./lib/authmode");
 const resetgateLib = lazy(require, "./lib/resetgate");
+const sessionsLib = lazy(require, "./lib/sessions");
 const authzLib = lazy(require, "./lib/authz");
 const profilesLib = lazy(require, "./profiles");
 const settingsLib = lazy(require, "./lib/settings");
@@ -76,6 +77,7 @@ const heartbeat = () => {
       return;
     }
     ws.isAlive = false;
+    if (signInEnded(ws)) return;
     try { ws.ping(); } catch {}
   });
 };
@@ -83,7 +85,7 @@ const heartbeat = () => {
 // Every send goes through here. `skippable`: a broadcast a slow reader can
 // miss. Returns whether it was sent.
 const send = (ws, msg, skippable = false) => {
-  if (!ws || ws.readyState !== WebSocket.OPEN) return false;
+  if (!ws || ws.readyState !== WebSocket.OPEN || signInEnded(ws)) return false;
   const queued = ws.bufferedAmount || 0;
   if (queued > SEND_CLOSE_BYTES) {
     hygiene.closedSlow++;
@@ -222,7 +224,12 @@ const broadcastSoon = (data) => {
   if (p.timer && p.timer.unref) p.timer.unref();
 };
 // The one every caller means.
-const libraryUpdated = () => broadcastSoon({ type: "library_updated" });
+let toldOf = null; // the library that was last told of: its version, and that of the IMDb ids on it
+const libraryNow = () => { try { return `${require("./media/scanner").index.version}|${require("./media/imdb").version()}`; } catch { return null; } };
+const libraryUpdated = () => { toldOf = libraryNow(); broadcastSoon({ type: "library_updated" }); };
+// After work nobody waits for (the background's rescans, the ten-minute one): said when the
+// library is another one than was last told of, and only then.
+const libraryMoved = () => { if (libraryNow() !== toldOf) libraryUpdated(); };
 
 // One payload PER CLIENT (fn(client) → data, or null to skip that socket): download
 // updates say "mine" to the requester and nothing about who asked to everyone else.
@@ -238,11 +245,18 @@ const broadcastEach = (fn) => {
     if (data) send(ws, JSON.stringify(data), true);
   }
 };
+// News that names a title of the library: in Children mode one hears only of what fits.
+const broadcastAbout = (item, data) => broadcastEach((c, ws) => {
+  const may = mayOf(c.profileId || ws.profileId);
+  return may && !(item && may(item)) ? null : data;
+});
 
 // One client, by id (parties address members this way).
 const sendTo = (clientId, data) => {
   const c = clients.get(clientId);
   if (!c || !c.ws || c.ws.readyState !== WebSocket.OPEN) return false;
+  // (as in broadcastAll: the server may have been closed since this socket said who it is)
+  if (authmodeLib().get() === "closed" && !c.ws.authed && !c.ws.isAdmin) return false;
   return send(c.ws, JSON.stringify(data));
 };
 const party = require("./lib/party");
@@ -413,6 +427,7 @@ const stampSocket = (ws, req) => {
   ws.authed = false;
   ws.profileId = null;
   ws.restricted = null;
+  ws.signIn = null;
   try {
     const rid = resetgateLib().restrictedProfile(req);
     if (rid) {
@@ -423,7 +438,21 @@ const stampSocket = (ws, req) => {
     ws.authed = !!sess;
     ws.viewer = viewerOf({ headers: req.headers, ip: req.socket && req.socket.remoteAddress });
     ws.profileId = sess ? sess.profile.id : null;
+    ws.signIn = sess ? sess.sessionKey : null;
   } catch {}
+};
+// ...and only while that sign-in lasts. Once it is over (signed out in another tab, taken off the
+// list of devices, run out, its person paused by the admin) nothing is said to the socket or taken
+// from it, and it is closed: the device connects again as who it is now. (An admin's socket stands
+// on the password it gave.)
+const signInEnded = (ws) => {
+  if (!ws.signIn || ws.isAdmin) return false;
+  const row = sessionsLib()._internals.store.data[ws.signIn];
+  if (row && row.expiresAt > Date.now() && !profilesLib().isLocked(ws.profileId)) return false;
+  ws.authed = false;
+  ws.profileId = ws.signIn = null;
+  try { ws.close(1000, "signed out"); } catch {}
+  return true;
 };
 
 // Every open socket that is this profile's: by what it said hello as (name or id),
@@ -528,6 +557,8 @@ const handleMessage = (client, data, ws) => {
     case "hello": {
       const before = client.profile;
       client.profile = String(data.profile || "").slice(0, 24) || null;
+      // (where everybody signs in, the sign-in says the name too: parties and invitations show it)
+      if (client.profile && ws.profileId && authmodeLib().get() === "closed") client.profile = profilesLib().list().find((p) => p.id === ws.profileId)?.name || client.profile;
       // a heartbeat promise: "I say something at least every hb seconds"
       const hb = Number(data.hb);
       if (hb > 0) client.hb = Math.max(BEAT_MIN_SEC, Math.min(BEAT_MAX_SEC, Math.round(hb)));
@@ -866,6 +897,7 @@ const attach = (server) => {
         return;
       }
       tokens -= 1;
+      if (signInEnded(ws)) return;
       try {
         handleMessage(client, JSON.parse(raw), ws);
       } catch {}
@@ -934,7 +966,9 @@ module.exports = {
   broadcastAll,
   broadcastSoon,
   libraryUpdated,
+  libraryMoved,
   broadcastEach,
+  broadcastAbout,
   sendTo,
   broadcastAdmins,
   clients,

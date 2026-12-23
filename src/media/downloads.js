@@ -194,17 +194,17 @@ const episodeInfo = (job, libId) => {
   return it && it.showId ? { showId: it.showId, epTitle: it.title || null } : {};
 };
 
-// The requester's display name: stored with newer jobs; looked up for jobs that
-// carry only the id; the stored value itself for the oldest jobs, which kept the
-// name (an id is twelve hex characters, a name is not).
+// The requester's display name: what they are called now; the name stored with the
+// job for somebody who is gone; the stored value itself for the oldest jobs, which
+// kept the name (an id is twelve hex characters, a name is not).
 const whoAsked = (j) => {
   if (!j) return null;
-  if (j.profileName) return j.profileName;
-  if (!j.profile) return null;
   try {
     const p = profilesLib().list().find((x) => x.id === j.profile);
     if (p && p.name) return p.name;
   } catch {}
+  if (j.profileName) return j.profileName;
+  if (!j.profile) return null;
   return /^[0-9a-f]{12}$/i.test(j.profile) ? null : j.profile;
 };
 // The others who asked for the same download after it was on its way (`also`,
@@ -531,7 +531,9 @@ const copyBundledSubtitles = (engineFiles, destPath, job, video) => {
 
 // Fetch the poster and save it as cover.jpg (best-effort; never fatal). -> was it written?
 const saveCover = async (posterUrl, destDir) => {
-  if (!posterUrl) return false;
+  // (the address came with the request: only the catalogue's own picture hosts are asked, as for
+  // /img/ext. A title without this one finds its poster as any library title does: online.js)
+  if (!require("../lib/imghosts").extAllowed(posterUrl)) return false;
   try {
     // (poster.jpg or folder.png is the owner's own, and a cover.jpg would go before it: scanner.findCover)
     if (fs.readdirSync(destDir).some((f) => /^(cover|poster|folder)\./i.test(f) && config.IMAGE_EXTENSIONS.includes(path.extname(f).toLowerCase()))) return false;
@@ -592,6 +594,13 @@ const pruneGone = () => {
   // not answer, is asked only about the rest)
   const gone = store.data.filter((j) => j.status === "done" && j.destPath && !scanner.idForPath(j.destPath) && !fs.existsSync(j.destPath) && !away(j.destPath));
   if (!gone.length) return;
+  // At the same place in another library folder (the drive has a new letter, somebody moved the
+  // title by hand) it was moved, not deleted.
+  for (const j of gone.splice(0)) {
+    const there = require("./idpins").elsewhere(j.destPath, (p) => !away(p) && fs.existsSync(p));
+    if (there) j.destPath = there;
+    else gone.push(j);
+  }
   store.data = store.data.filter((j) => !gone.includes(j));
   landings++;
   store.save();
@@ -612,7 +621,7 @@ scanner.events.on("scanned", (info) => {
 // downloads whose files are still on disk, and every job as stored (it needs
 // `profile` and `destPath`, which publicJob deliberately hides).
 const smartOnDisk = () =>
-  store.data.filter((j) => j.smart && j.status === "done" && j.destPath && fs.existsSync(j.destPath));
+  store.data.filter((j) => j.smart && j.status === "done" && j.destPath && !require("../lib/libroots").under(j.destPath) && fs.existsSync(j.destPath));
 const rawJobs = () => store.data.slice();
 // What this person asked for and that has come, for Home's "Ready to watch" (media/readyrow.js).
 // `moved()` is a number that changes whenever that may have.
@@ -1932,6 +1941,12 @@ const completeJob = async (job, rec, file, engineStatus) => {
   job.etaSec = null;
   broadcast(job);
 
+  // Its drive was let go of meanwhile ("Stop using this drive"): there, nobody would see it.
+  if (!job.replaces && !require("../lib/libroots").isUnder(rec.dir, rootsOf(job.type))) {
+    job.destRoot = null;
+    Object.assign(rec, destinationFor(job));
+    console.log(`[download] ${job.id.slice(0, 6)} its drive is no longer used — lands in ${rec.dir}`);
+  }
   // A destination on a network drive is asked first, in a child process with a
   // deadline (lib/drives): the landing below makes blocking calls there, and a drive
   // that stopped answering would hold the server.
@@ -1995,10 +2010,20 @@ const completeJob = async (job, rec, file, engineStatus) => {
 
     // The name is chosen now, with the complete file in hand, and the file put there in
     // the same synchronous step. The loop is for a name that something outside this
-    // process created between the two.
-    for (let tries = 0; ; tries++) {
+    // process created between the two. (And for a virus scanner that still reads the new file:
+    // on a drive without hard links it refuses the rename. Two minutes, or the whole download
+    // would be thrown away for it.)
+    for (let tries = 0, held = 0; ; tries++) {
       const pick = landingName(rec.dir, rec.base, ext, { movie: job.type !== "show" });
-      if (placeNoClobber(tmp, pick.path)) {
+      let placed;
+      try { placed = placeNoClobber(tmp, pick.path); } catch (e) {
+        if (!/^(EBUSY|EPERM|EACCES)$/.test(e.code || "") || ++held > 480) throw e;
+        await new Promise((r) => setTimeout(r, 250));
+        if (active.get(job.id) !== rec) throw Object.assign(new Error("stopped while copying"), { quiet: true });
+        tries--;
+        continue;
+      }
+      if (placed) {
         destPath = pick.path;
         if (pick.copyOf) {
           job.copyOf = pick.copyOf;
@@ -2997,6 +3022,8 @@ const finish = async (job, destPath) => {
   // The film is there, with its length and its own tracks: it can be watched while its poster
   // and subtitles are still coming.
   await require("./metadata").probeAsync(destPath).catch(() => null);
+  // (A title of the catalogue: an own video that had its name, and is gone, was not looked up.)
+  try { require("./online").notCustom(job.type, job.title); } catch {}
   // (The scan also folds any history watched as a stream into the new file's title: profiles.js.)
   const listed = scanner.scanOf(destPath).then(() => {
     if (job.another && job.profile) {

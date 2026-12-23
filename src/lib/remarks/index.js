@@ -37,7 +37,7 @@ const remarkFor = (profile, { now = Date.now(), tzo, tz, seen } = {}) => {
   // (a parent's account in Children mode: the line held for the parent is not said to the child)
   const memory = memoryOf(memories, kids ? `${profile.id}|kids` : profile.id);
   absorbSeen(memory, parseSeen(seen));
-  const facts = kids ? {} : factsFor(profile, { now, tzo: clock.tzo });
+  const facts = kids ? {} : factsFor(profile, { now, tzo: clock.tzo, tz });
   // visits today that drew a fresh line, for "several visits, nothing played"
   const day = new Date(now - clock.tzo * 60000).toISOString().slice(0, 10);
   if (!memory.visits || memory.visits.day !== day) memory.visits = { day, n: 0 };

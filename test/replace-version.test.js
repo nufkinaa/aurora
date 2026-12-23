@@ -587,6 +587,27 @@ test("cancel while it waits for the old copy: the hidden new file is removed, th
   assert.equal(scanner.findById(f.id).container, "mp4");
 });
 
+test("a virus scanner holds the new file on a drive without hard links: the swap waits for it, the title never ends up with no copy", async () => {
+  await reset();
+  const f = seedFilm();
+  engine.define(B, { ext: ".mkv" });
+  const r = await ask(f.id, GROWN, B);
+  await flush();
+  engine.finish(B);
+  const was = { linkSync: fs.linkSync, renameSync: fs.renameSync };
+  const isNew = (p) => path.basename(String(p)).startsWith(".aurora-dl-");
+  let held = 3;
+  fs.linkSync = (a, b) => { if (isNew(a)) throw Object.assign(new Error("operation not permitted, link"), { code: "EPERM" }); return was.linkSync(a, b); };
+  fs.renameSync = (a, b) => { if (isNew(a) && held-- > 0) throw Object.assign(new Error("resource busy or locked, rename"), { code: "EBUSY" }); return was.renameSync(a, b); };
+  try {
+    await D.poll();
+    await until(() => ["done", "error"].includes(jobOf(r.body.job.id).status) || !videosIn(f.dir).length && jobOf(r.body.job.id).retryAt, "the swap to end");
+  } finally { Object.assign(fs, was); }
+  assert.equal(jobOf(r.body.job.id).status, "done");
+  assert.equal(videosIn(f.dir).length, 1, "one copy is there");
+  assert.equal(scanner.findById(f.id).container, "mkv");
+});
+
 test("a failed replacement keeps the old copy (and the bad-release mark)", async () => {
   await reset();
   const f = seedFilm();
@@ -692,6 +713,36 @@ test("the copy's old name is free again; a title replaced twice keeps one pin an
   assert.ok(marks.some((m) => m.h === A) && marks.some((m) => m.h === B), "both replaced releases are remembered");
 });
 
+test("a replaced title keeps its id in another library folder: moved there by hand, or the folder itself has another address", async () => {
+  await reset();
+  const was = config.LIBRARIES.movies;
+  const second = path.join(root, "second-disk"), letter = path.join(root, "new-letter", "Films");
+  fs.mkdirSync(second, { recursive: true });
+  fs.mkdirSync(path.dirname(letter), { recursive: true });
+  try {
+    const f = seedFilm({ ext: ".mp4" });
+    engine.define(B, { ext: ".mkv" });
+    const r = await ask(f.id, GROWN, B);
+    await land(r.body.job.id, B);
+    const rest = path.relative(moviesRoot, jobOf(r.body.job.id).destPath);
+    const kept = (dir, what) => {
+      scanner.scan();
+      scanner.scan();
+      assert.equal(scanner.idForPath(path.join(dir, rest)), f.id, what);
+      assert.equal(Object.values(idpins.list()).filter((p) => p.id === f.id).length, 1, "one pin, the file's own");
+    };
+    config.LIBRARIES.movies = [...was, second];
+    fs.renameSync(f.dir, path.join(second, path.relative(moviesRoot, f.dir)));
+    kept(second, "its folder was moved to the other library folder");
+    fs.renameSync(second, letter);
+    config.LIBRARIES.movies = [...was, letter];
+    kept(letter, "that library folder has another address now");
+  } finally {
+    config.LIBRARIES.movies = was;
+    scanner.scan();
+  }
+});
+
 test("it is a person's download like any other: the per-account limit (3 at once) still applies", async () => {
   await reset();
   const f = seedFilm();
@@ -780,6 +831,24 @@ test("the hidden new file gone before the swap: the old copy stays, the job fail
   assert.equal(fs.readFileSync(ep.file)[0], 2, "…untouched");
   assert.equal(scanner.idForPath(ep.file), ep.id);
   assert.equal(entryOf(r.body.replacement.id).status, "failed");
+});
+
+test("the provider does not answer: a sentence, not its address and the milliseconds it had", async () => {
+  await reset();
+  const ep = seedEpisode();
+  const was = R.seams.sources;
+  try {
+    for (const words of ["torrentio.strem.fun: no full answer in 15000 ms", "503 https://torrentio.strem.fun/stream/series/tt8900001:1:2.json"]) {
+      R.seams.sources = async () => { throw new Error(words); };
+      for (const r of [await replace.sources(ep.id, GROWN), await ask(ep.id, GROWN, B)]) {
+        assert.equal(r.status, 502);
+        assert.equal(r.body.code, "provider");
+        assert.equal(r.body.error, "Couldn't reach the source provider.");
+      }
+    }
+  } finally {
+    R.seams.sources = was;
+  }
 });
 
 // Dor's two reports (Haven S3E7): "Wrong language" offered a Russian TV

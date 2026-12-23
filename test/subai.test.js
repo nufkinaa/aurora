@@ -244,6 +244,24 @@ test("the player's own ask: no Hebrew from the providers — the answer says one
   assert.equal(en.body && en.body.ai, undefined);
 });
 
+test("a virus scanner still reads the finished file when it is to get its name (Windows): what was paid for is kept", async (t) => {
+  const film = mkFilm("Scanned (2041)", { English: subsync.toSrt(englishCues(40)) });
+  scanner.scan();
+  const rename = fs.promises.rename;
+  t.after(() => { fs.promises.rename = rename; });
+  let refused = 0;
+  fs.promises.rename = async (from, to) => {
+    if (/Scanned.+Hebrew \(AI\)\.srt$/.test(to) && refused < 2) { refused++; throw Object.assign(new Error("EBUSY: resource busy or locked, rename"), { code: "EBUSY" }); }
+    return rename(from, to);
+  };
+  subai.ensure(idOf(film), { why: "test" });
+  await idle();
+  assert.equal(refused, 2);
+  assert.equal(subai._internals.store.data.tried[film], undefined);
+  assert.ok(itemOf(film).subtitles.some((s) => s.ai));
+  assert.deepEqual(fs.readdirSync(path.dirname(film)).filter((n) => /\.part$/.test(n)), []);
+});
+
 test("a line the model left out is asked for again, alone; too many holes and nothing is written", async () => {
   calls.length = 0;
   drop = new Set([2, 17]);
@@ -314,6 +332,23 @@ test("budgets: too many lines, too dear, the day's titles — refused before any
     for (const k of Object.keys(o)) delete o[k];
     Object.assign(o, keep);
   }
+});
+
+test("a film that had nothing to translate from is translated once it has: not a week later", async () => {
+  const video = films.none;
+  const tried = subai._internals.store.data.tried;
+  tried[video] = { at: new Date().toISOString(), why: "no subtitle to translate from", until: Date.now() + 6 * 864e5 };
+  assert.equal(subai.ensure(idOf(video)), null, "still nothing: not tried again and again");
+  // somebody gets an English one ("Get subtitles"), or a track of its own is named from its text
+  const sub = video.replace(/\.mkv$/, ".English.srt");
+  fs.writeFileSync(sub, subsync.toSrt(englishCues(30)));
+  scanner.scan();
+  const done = ready();
+  assert.equal(subai.played("p-he", idOf(video)), "translating");
+  assert.equal((await done).video, video);
+  await idle();
+  assert.ok(subai.hasHebrew(itemOf(video).subtitles));
+  assert.equal(tried[video], undefined);
 });
 
 test("off: \"subtitleAi\": { \"enabled\": false } (or no key) — nothing is queued and the players are told nothing", async () => {

@@ -400,7 +400,8 @@ const realDeps = () => {
     push: (profileId, key, msg) => require("../lib/push").sendToKey(profileId, key, msg),
     // (in Children mode: only of what fits)
     forChild: (w) => { const may = require("../realtime").mayOf(w.profileId); return !may || may({ imdbId: w.imdbId, _isTorrent: true }); },
-    profileExists: (id) => require("../profiles").exists(id),
+    // (profiles.json could not be read, lib/jsonstore.js safe mode: the people may come back)
+    profileExists: (id) => require("../profiles").exists(id) || require("../lib/jsonstore").inSafeMode("profiles.json"),
   };
 };
 const wire = (d) => {

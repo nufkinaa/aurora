@@ -309,7 +309,7 @@ const pick = (entries, deps, { max = MAX_ITEMS, now = Date.now(), allow = null }
 
     if (!ser) {
       // A film: one card per title, and none once it is finished.
-      const fkey = card.imdbId || itemId;
+      const fkey = card.imdbId || card.copyOf || itemId; // (copyOf: a second file of one nobody knows the id of)
       if (films.has(fkey)) continue;
       films.add(fkey);
       if (!done()) add(card, e, itemId);

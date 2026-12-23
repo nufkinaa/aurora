@@ -116,20 +116,14 @@ const driveState = (id) => {
 // ---------- when ----------
 // The newest moment the copy was due: today at `time` (server clock), or yesterday's
 // when today's has not come yet.
-const latestScheduled = (now, time) => {
+// (each day's from `time`: the night the clocks go forward 02:30 is 03:30, and only that night)
+const scheduled = (t, time, day = 0) => {
   const [h, m] = String(time).split(":").map(Number);
-  const d = new Date(now);
-  d.setHours(h, m, 0, 0);
-  let t = d.getTime();
-  if (t > now) { d.setDate(d.getDate() - 1); t = d.getTime(); }
-  return t;
-};
-const nextScheduled = (now, time) => {
-  const t = latestScheduled(now, time);
   const d = new Date(t);
-  d.setDate(d.getDate() + 1);
-  return d.getTime();
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + day, h, m).getTime();
 };
+const latestScheduled = (now, time) => { const t = scheduled(now, time); return t > now ? scheduled(now, time, -1) : t; };
+const nextScheduled = (now, time) => scheduled(latestScheduled(now, time), time, 1);
 // Is this drive's copy due? Not made since the last scheduled moment, and
 // (after a failed or skipped try) its retry time has come.
 const isDue = (rec, now, time) => {
@@ -257,6 +251,13 @@ const run = ({ force = false, why = "the daily copy" } = {}) => {
     const { time } = getSettings();
     const all = (await targets()).filter((t) => !t.covered);
     const due = all.filter((t) => force || isDue(driveState(t.id), now, time));
+    // (every one of them is away or being tuned: noted, and no archive of everything is made for nobody)
+    if (due.length && !due.some((t) => t.answering && !t.paused)) {
+      for (const t of due) await copyTo(t, null, now);
+      loadState().lastRun = { at: now, ok: true, why, made: 0, skipped: due.length, failed: 0, drives: due.length };
+      saveState();
+      return loadState().lastRun;
+    }
     if (!due.length) return { made: 0, skipped: 0, failed: 0, drives: 0 };
     let dir = null;
     let staged;
@@ -441,11 +442,14 @@ const restore = async ({ location, name, confirm } = {}) => {
   if (restoringNow()) return { error: "A restore is already under way.", status: 409 };
   if (live.running) return { error: "A copy is being written to the drives right now — try again in a minute.", status: 409 };
   if (backup._internals.live.running) return { error: "The daily backup is running right now — try again in a minute.", status: 409 };
-  const look = await inspect({ location, name });
+  // From here on, the look too: on a slow drive it takes minutes, and a second press (or
+  // another copy chosen meanwhile) would wipe what this one has fetched.
+  live.restoring = { at: deps.now(), name, location };
+  const look = await inspect({ location, name }).catch((e) => ({ error: `Nothing was restored: ${short(e)}`, status: 500 }));
+  if (!look.ok) live.restoring = null;
   if (look.status) return look; // (could not be read at all)
   if (!look.ok) return { error: `Nothing was restored: ${look.error}`, status: 409 };
   const cfg = config();
-  live.restoring = { at: deps.now(), name, location: look.location };
   const pendingDir = path.join(cfg.DATA_DIR, PENDING_DIR);
   let requestedAt = null;
   try {

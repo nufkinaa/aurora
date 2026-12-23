@@ -343,13 +343,15 @@ test("the offline worker's list (/sw-manifest.json) is the page, the stylesheet 
     const packs = await require("../src/lib/jspacks").current(PUBLIC, assetver.BOOT_ENTRIES);
     const html = assetver.withModules(fs.readFileSync(path.join(PUBLIC, "index.html"), "utf-8"), PUBLIC, packs);
     const map = JSON.parse(/<script type="importmap">(.*?)<\/script>/.exec(html)[1]).imports;
-    assert.deepEqual(modules.map((f) => f.from).sort(), [...new Set(Object.values(map))].sort());
+    // (but hls.js, 130 KB that every phone fetched a second time: with no server only saved copies play, which are files)
+    const kept = (url) => !url.startsWith("/js/vendor/");
+    assert.deepEqual(modules.map((f) => f.from).sort(), [...new Set(Object.values(map))].filter(kept).sort());
     for (const f of modules) assert.equal(f.from.split("?")[0], f.url);
     assert.deepEqual(manifest.files.filter((f) => !key(f).startsWith("/js/")).map(key), ["/", "/index.html", "/fonts/aurora-text-latin.woff2", "/css/aurora.css"]);
     assert.match(manifest.version, /^\d+-[0-9a-f]{8}$/);
     // a browser without import maps: the modules one by one, from the plain addresses its page uses
     const single = await (await fetch(`http://127.0.0.1:${server.address().port}/sw-manifest.json?modules=1`)).json();
-    assert.deepEqual(single.files.filter((f) => key(f).startsWith("/js/")).sort(), jsassets.list(PUBLIC));
+    assert.deepEqual(single.files.filter((f) => key(f).startsWith("/js/")).sort(), jsassets.list(PUBLIC).filter(kept));
     assert.deepEqual(single.files.filter((f) => !key(f).startsWith("/js/")).map(key), ["/", "/index.html", "/fonts/aurora-text-latin.woff2", "/css/aurora.css"]);
     assert.notEqual(single.version, manifest.version, "the phone was updated: the other list is another copy");
     // a pull a moment later: the list is of the page that is served now (public/sw.js puts the two into

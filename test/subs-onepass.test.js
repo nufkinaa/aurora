@@ -88,6 +88,23 @@ test("a track of a file already read is served from the cache: no ffmpeg", { ski
   assert.equal(spawned.length, 0);
 });
 
+test("the folder of tracks taken out of films keeps to its number: the oldest go", { skip: !HAVE_FFMPEG && "no ffmpeg" }, async () => {
+  const dir = path.join(config.CACHE_DIR, "vtt");
+  fs.mkdirSync(dir, { recursive: true });
+  for (const f of fs.readdirSync(dir)) fs.rmSync(path.join(dir, f));
+  for (let i = 0; i < 40; i++) {
+    const f = path.join(dir, `old${i}.vtt`);
+    fs.writeFileSync(f, "WEBVTT");
+    fs.utimesSync(f, 1e9 + i, 1e9 + i);
+  }
+  Object.assign(subtitles._deps.keep || {}, { max: 30, down: 20 });
+  assert.equal((await get("/e/0")).status, 200);
+  const left = () => fs.readdirSync(dir).filter((f) => f.startsWith("old"));
+  for (const end = Date.now() + 5000; left().length > 20 && Date.now() < end;) await new Promise((r) => setTimeout(r, 20));
+  assert.ok(left().length <= 20, `${left().length} old ones are still there`);
+  assert.ok(left().includes("old39.vtt") && !left().includes("old0.vtt"));
+});
+
 test("a sibling that cannot be written (no such stream): the asked track alone, still served", { skip: !HAVE_FFMPEG && "no ffmpeg" }, async () => {
   // a fresh cache: nothing of this file read yet
   for (const f of fs.readdirSync(path.join(config.CACHE_DIR, "vtt"))) fs.rmSync(path.join(config.CACHE_DIR, "vtt", f));
@@ -206,4 +223,26 @@ test("a film of 60 GB on a USB drive is half an hour's reading: not stopped afte
     fs.statSync = stat;
     Object.assign(subtitles._deps, { spawn, lower });
   }
+});
+
+test("the film's drive drops out half way: ffmpeg calls it a success, but half the subtitles are not kept as all of them", { skip: !HAVE_FFMPEG && "no ffmpeg" }, async () => {
+  const vtt = path.join(config.CACHE_DIR, "vtt");
+  fs.mkdirSync(vtt, { recursive: true });
+  for (const f of fs.readdirSync(vtt)) fs.rmSync(path.join(vtt, f));
+  const spawn = subtitles._deps.spawn;
+  // (ffmpeg 6, word for word, on a file that could be read to its middle)
+  subtitles._deps.spawn = (cmd, args) => {
+    const { PassThrough } = require("stream");
+    const child = Object.assign(new (require("events"))(), { pid: process.pid, stdout: new PassThrough(), stderr: new PassThrough(), kill: () => true });
+    for (const f of args.filter((a) => /\.part$/.test(a))) fs.writeFileSync(f, "WEBVTT\n\n00:00.000 --> 00:02.000\nhalf line 1\n\n");
+    child.stdout.write("WEBVTT\n\n00:00.000 --> 00:02.000\nalpha line 1\n\n");
+    child.stderr.write("Error demuxing input file 0: Input/output error\nfilm.mkv: Input/output error\n");
+    setTimeout(() => child.emit("close", 0), 50);
+    return child;
+  };
+  try { assert.match((await get("/e/0")).text, /alpha line 1/); } finally { subtitles._deps.spawn = spawn; }
+  assert.deepEqual(fs.readdirSync(vtt), []);
+  // the drive is back
+  assert.match((await get("/e/0")).text, /alpha line 6/);
+  assert.match((await get("/e/2")).text, /charlie line 6/);
 });

@@ -6,6 +6,7 @@ import {
   nextSkipStartIn,
   NextEp,
   nextFile,
+  oneEach,
   planUpNext,
   rangeOf,
   readNext,
@@ -14,6 +15,7 @@ import {
   upNextState,
   upNextWindow,
 } from '../../src/playerRules';
+import {fmtAirDate} from '../../src/detailLogic';
 
 const lib: NextEp = {kind: 'library', id: 'e5', season: 1, episode: 5, name: 'Five', label: 'S1 E5 · Five'};
 const str: NextEp = {kind: 'stream', imdbId: 'tt1', season: 1, episode: 5, name: 'Five', label: 'S1 E5 · Five'};
@@ -42,6 +44,14 @@ describe('the server’s answer', () => {
     expect(nextFile(seasons, 'e4')).toEqual({kind: 'library', id: 'e8', season: 1, episode: 8, name: 'Eight', label: 'S1 E8 · Eight'});
     expect(nextFile(seasons, 'e8')).toBeNull();
     expect(nextFile(null, 'e4')).toBeNull();
+  });
+
+  test('two files of one episode: the next one is the next episode, and the list has one line for it', () => {
+    const files = [['a3', 3], ['b3', 3], ['a4', 4], ['b4', 4], ['a5', 5]].map(([id, episode]) => ({id: String(id), season: 1, episode: Number(episode)}));
+    expect(nextFile([{episodes: files}], 'a3')).toMatchObject({id: 'a4'});
+    expect(nextFile([{episodes: files}], 'b4')).toMatchObject({id: 'a5'});
+    expect(oneEach(files, 'b4').map(e => e.id)).toEqual(['a3', 'b4', 'a5']);
+    expect(oneEach(files, 'a4', ['b3', 'b4']).map(e => e.id)).toEqual(['b3', 'a4', 'a5']);
   });
 });
 
@@ -79,6 +89,24 @@ describe('the card for what comes next', () => {
     expect(on(new Date(2026, 11, 1))).toBeNull();
     expect(nextComes({next: null}, now)).toBeNull();
     expect(nextComes(null, now)).toBeNull();
+  });
+
+  test('a plain date is that day west of Greenwich too, as in the calendar', () => {
+    const env = jest.requireActual('vm').runInThisContext('process').env as Record<string, string | undefined>; // (jest's own is a copy)
+    const was = env.TZ;
+    env.TZ = 'America/New_York';
+    try {
+      const on = (released: string) => nextComes({next: null, soon: {released}}, Date.parse('2026-12-28T17:00:00Z'));
+      expect(on('2027-01-01T00:00:00.000Z')).toBe('The next episode comes on Friday');
+      expect(on('2027-01-15T00:00:00.000Z')).toBe('The next episode comes on 15 January');
+      expect(on('2027-01-01T02:00:00.000Z')).toBe('The next episode comes on Thursday'); // (a real moment: 21:00 there)
+      expect(fmtAirDate('1994-09-22T00:00:00.000Z')).toBe('22 Sep 1994');
+      expect(fmtAirDate('1994-09-22T01:00:00.000Z')).toBe('21 Sep 1994');
+      expect(fmtAirDate('soon')).toBe('');
+    } finally {
+      if (was === undefined) delete env.TZ;
+      else env.TZ = was;
+    }
   });
 });
 

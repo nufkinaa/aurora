@@ -651,6 +651,12 @@ const ensureJob = (videoPath, id, opts, hdrFacts) => {
     proc.on("close", async (code, signal) => {
       job.done = true;
       job.proc = null;
+      // Its drive dropped out: ffmpeg wrote an end where the film could be read no further.
+      // As a finished job it would end there for everybody who plays it, for good.
+      if (code === 0 && require("./cutshort")(stderr)) {
+        code = 1;
+        try { fs.writeFileSync(playlist, fs.readFileSync(playlist, "utf8").replace("#EXT-X-ENDLIST", "")); } catch {}
+      }
       // (a job that was stopped on purpose is not in the Map any more; one that still is and
       // has no exit code crashed, or the system killed it: a failure as well)
       if (code !== 0 && (code !== null || jobs.get(dir) === job)) {

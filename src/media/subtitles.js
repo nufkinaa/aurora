@@ -4,6 +4,7 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const { spawn } = require("child_process");
+const cutShort = require("./cutshort");
 const config = require("../config");
 const scannerLib = require("../lib/lazy")(require, "./scanner");
 const childrenLib = require("../lib/lazy")(require, "../lib/children");
@@ -211,6 +212,7 @@ const extractRun = (videoPath, indices, opts = {}) =>
       try { out[i] = cachedText(videoPath, i, f); } catch { todo.push(i); }
     }
     if (!todo.length || !config.ffmpegAvailable) return resolve(out);
+    makeRoom();
     fs.mkdirSync(VTT_CACHE_DIR, { recursive: true });
     const { lines } = opts;
     const args = ["-v", "error", "-nostdin", ...inputOf(videoPath, lines)];
@@ -223,7 +225,10 @@ const extractRun = (videoPath, indices, opts = {}) =>
       return resolve(out);
     }
     if (lines) { deps.lower(proc.pid); feed(proc, lines); }
-    else if (opts.spawned) { try { opts.spawned(proc); } catch {} }
+    else {
+      reading.set(videoPath, proc);
+      if (opts.spawned) { try { opts.spawned(proc); } catch {} }
+    }
     let stderr = "";
     proc.stderr.on("data", (d) => { if (stderr.length < 4000) stderr += d; });
     // (half an hour of its own: while it stands paused for somebody's film, hours maybe, it does not count)
@@ -235,27 +240,45 @@ const extractRun = (videoPath, indices, opts = {}) =>
     }, step);
     const finish = (code) => {
       clearInterval(killer);
+      if (reading.get(videoPath) === proc) reading.delete(videoPath);
       for (const i of todo) {
         const f = cacheFileFor(videoPath, mtime, i);
         if (code === 0) keep(parts.get(i), f);
         else drop(parts.get(i));
         try { out[i] = cachedText(videoPath, i, f); } catch {}
       }
+      if (proc.overtaken) return resolve(extractAll(videoPath, indices, opts));
       if (code !== 0) console.error(`[subs] extracting ${todo.length} track(s) from ${path.basename(videoPath)} failed:`, stderr.trim().slice(-200) || code);
       resolve(out);
     };
+    let cut = false; // (half the subtitles: not to be kept)
+    proc.stderr.on("data", (d) => { if (cutShort(String(d))) cut = true; });
     proc.on("error", () => finish(-1));
-    proc.on("close", finish);
+    proc.on("close", (code) => finish(cut ? -1 : code));
   });
 
-// The same, by the film's index for the tracks it has one for.
+// The same, by the film's index for the tracks it has one for; and none that a player is
+// having read this moment: a read of the whole film leaves them all in the cache. A player
+// whose own read is one of the whole film does not wait for the background's (it may stand
+// paused for hours): it stops it and reads (overtake).
+const reading = new Map(); // videoPath -> the background's ffmpeg, on the whole film
 const extractAll = async (videoPath, indices, opts = {}) => {
   let mtime = 0;
   try { mtime = fs.statSync(videoPath).mtimeMs; } catch { return {}; }
-  const todo = indices.filter((i) => !fs.existsSync(cacheFileFor(videoPath, mtime, i)));
+  const fileOf = (i) => cacheFileFor(videoPath, mtime, i);
+  const players = async () => { while (indices.some((i) => inflight.has(fileOf(i)))) await Promise.all(indices.map((i) => inflight.get(fileOf(i)))); };
+  await players();
+  const todo = indices.filter((i) => !fs.existsSync(fileOf(i)));
   const lines = config.ffmpegAvailable ? await linesOf(videoPath, todo, mtime) : null;
   if (lines) await extractRun(videoPath, lines.indices, { ...opts, lines });
+  await players(); // (one that came meanwhile)
   return extractRun(videoPath, indices, opts);
+};
+const overtake = (videoPath) => {
+  const proc = reading.get(videoPath);
+  if (!proc) return;
+  proc.overtaken = true;
+  proc.kill("SIGKILL");
 };
 
 // Extract an embedded text subtitle track as WebVTT, streaming to the response while
@@ -290,6 +313,7 @@ const moveEmbedded = (text, audio) => {
 // The file's other text tracks, for the same pass (siblingTracks below).
 const MAX_SIBLINGS = 63;
 const deps = {
+  keep: { max: 20000, down: 19000 }, // files in the cache: about 1 GB
   textTracks: (videoPath) => {
     try {
       const meta = require("./metadata").getCached(videoPath);
@@ -306,7 +330,7 @@ const deps = {
   lower: (pid) => {
     const os = require("os");
     try { os.setPriority(pid, os.constants.priority.PRIORITY_BELOW_NORMAL); } catch {}
-    if (process.platform === "linux") { try { require("child_process").execFile("ionice", ["-c", "3", "-p", String(pid)], { timeout: 3000 }, () => {}); } catch {} }
+    require("../lib/idleio").idleIo(pid);
   },
 };
 
@@ -352,6 +376,7 @@ const extractEmbedded = (videoPath, trackIndex, res, { alone = false, whole = fa
     return;
   }
 
+  makeRoom();
   fs.mkdirSync(VTT_CACHE_DIR, { recursive: true });
   // the file's other text tracks not yet in the cache nor being read
   const siblings = alone ? [] : deps.textTracks(videoPath)
@@ -385,6 +410,7 @@ const extractEmbedded = (videoPath, trackIndex, res, { alone = false, whole = fa
     if (lines) for (const i of [...jobs.keys()]) if (!lines.indices.includes(i)) settle(i, null);
     const parts = [...jobs].map(([i, { file }]) => ({ i, file, part: partOf(file) }));
     const [own, ...others] = parts;
+    if (!lines) overtake(videoPath);
     const nth = (i) => (lines ? lines.indices.indexOf(i) : i);
     const args = ["-v", "error", "-nostdin", ...inputOf(videoPath, lines), "-map", `0:s:${nth(trackIndex)}`, "-flush_packets", "1", "-f", "webvtt", "-"];
     for (const x of others) args.push("-map", `0:s:${nth(x.i)}`, "-f", "webvtt", "-y", x.part);
@@ -427,6 +453,7 @@ const extractEmbedded = (videoPath, trackIndex, res, { alone = false, whole = fa
       if (over) return;
       over = true;
       clearTimeout(hung);
+      if (cutShort(stderr)) code = -1; // (half the subtitles: not to be kept)
       fileStream.end(() => {
         if (code === 0) {
           for (const x of parts) settle(x.i, (x !== own || kept) && keep(x.part, x.file));
@@ -491,6 +518,9 @@ const vttText = async ({ subPath = null, videoPath = null, trackIndex = 0, origi
   });
   return read();
 };
+
+// Some 55 KB each and up to 64 a film, those of films long deleted too: the oldest go.
+const makeRoom = () => { require("../lib/dirsweep").trim(VTT_CACHE_DIR, deps.keep).catch(() => 0); };
 
 const clearCache = () => {
   try {

@@ -12,7 +12,7 @@ import { itemKey, locksFor, mergeHome, visibleMoves } from "../homeMerge.js";
 import { CW, cwOf, nextOf, opensOn, picksOf, staysOn } from "../homeLead.js";
 import { navigate } from "../router.js";
 import { onMessage } from "../ws.js";
-import { allowed as quietLine, fast, fromHome as prefetchFromHome, warmTitle, warmOnReach } from "../prefetch.js";
+import { fromHome as prefetchFromHome, spare, warmTitle, warmOnReach, whenSpare } from "../prefetch.js";
 import { homeUsable } from "../telemetry.js"; // [analytics]
 import { wrappedPromo } from "../wrappedPromo.js";
 import { track } from "../usage.js";
@@ -293,8 +293,12 @@ export const renderHome = async (root) => {
       if (!from) return;
       const [x, y] = by(e);
       if (!from.on && Math.abs(y) > 10 && Math.abs(y) > Math.abs(x)) return settle(); // (it scrolls the page)
-      if (!from.on && Math.abs(x) < 10) return;
-      from.on = true;
+      if (!from.on) {
+        if (Math.abs(x) < 10) return;
+        from.on = true;
+        const to = nextOf(picks, pick, x < 0 ? 1 : -1);
+        if (to) warmPicture(to, "high"); // (it is on its way while the finger still draws)
+      }
       say.style.transition = "none";
       say.style.translate = `${Math.round(x * 0.35)}px 0`;
       say.style.opacity = Math.max(0.25, 1 - Math.abs(x) / 260).toFixed(2);
@@ -313,16 +317,14 @@ export const renderHome = async (root) => {
       if (on(".hero-name") || (!on("a, button") && matchMedia("(pointer: coarse)").matches)) { track("feat", { f: "hero_open" }); navigate(pageOf(pick)); }
     });
   };
-  // The picture the next visit opens on, or a finger goes to, is fetched while nothing else is: once this one
-  // has been on the page for a moment, and one after the other.
+  // The picture of the next one, which the next visit opens on, is fetched while nothing else is: once this one
+  // has been on the page for a moment.
   let ahead = 0;
   const led = () => { const next = nextOf(picks, pick); keepLed(pid, pick, ...(next && here.has(itemKey(next)) ? [next] : [])); };
-  const warmNext = () => {
-    if (!quietLine() || !fast()) return;
-    const back = matchMedia("(pointer: coarse)").matches && nextOf(picks, pick, -1);
-    const x = [nextOf(picks, pick), back].find((p) => p && !here.has(itemKey(p)));
-    if (x) afterPictures(() => warmPicture(x, "low", () => { here.add(itemKey(x)); ls.setJson(HERE, [...here].slice(-20)); if (pick) led(); if (screen.isConnected) warmNext(); }));
-  };
+  const warmNext = () => whenSpare(() => {
+    const x = screen.isConnected && nextOf(picks, pick);
+    if (x && !here.has(itemKey(x))) warmPicture(x, "low", () => { here.add(itemKey(x)); ls.setJson(HERE, [...here].slice(-20)); if (pick) led(); });
+  });
   cleanups.push(() => clearTimeout(ahead));
   const paintTop = () => {
     if (!pick) { if (top) { top.node.remove(); top = null; } return trail(null); }
@@ -656,7 +658,7 @@ export const renderHome = async (root) => {
     paintNothing(shown);
     placeLines();
   };
-  const mayTurn = () => screen.isConnected && scrollY < 40 && !(film && film.busy) && quietLine() && !document.querySelector("dialog[open], [aria-modal=true]");
+  const mayTurn = () => screen.isConnected && scrollY < 40 && !(film && film.busy) && spare() && !document.querySelector("dialog[open], [aria-modal=true]");
   const waitTurn = () => {
     clearTimeout(turnTimer);
     if (turns >= TURNS || reducedMotion()) return;

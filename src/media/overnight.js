@@ -223,6 +223,14 @@ const tonemapOk = () => {
   } catch { return false; }
 };
 
+// The file this person's apps open for a title: of several, the one they chose (/api/item).
+const opened = (id, pid) => {
+  try {
+    const several = require("./versions").forItem(id, pid);
+    return (several && several.chosen) || id;
+  } catch { return id; }
+};
+
 const epLabel = (title, s, e) => `${title || "?"} · S${s} E${e}`;
 const labelOf = (item) => {
   if (!item) return "?";
@@ -241,6 +249,7 @@ const gatherWants = async (now = deps.now()) => {
   const byId = new Map();
   const add = (id, reason, at, person, label, episode) => {
     if (!id || String(id).includes("|")) return; // a library title, never a stream
+    id = opened(id, person);
     let w = byId.get(id);
     if (!w) { w = { id, reason, at: at || 0, persons: new Set(), label, episode: !!episode }; byId.set(id, w); }
     if ((plan.REASONS[reason] ?? 9) < (plan.REASONS[w.reason] ?? 9)) w.reason = reason;

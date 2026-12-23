@@ -240,6 +240,18 @@ test("Wrapped never counts one in the plural", () => {
   assert.equal(roastsFrom({ ...w, distinctTitles: 2, started: 0, finished: 0 }, "Dana", newMemory(), { rng: seeded(1) }).length, 1);
 });
 
+test("nights in a row are counted across the night the clocks go back", () => {
+  // half an hour after midnight, every night from 20 to 29 October (Israel: summer time until the 25th, 02:00)
+  const sessions = Array.from({ length: 10 }, (_, i) => ({ startedAt: `2026-10-${20 + i}T00:10:00+0${i < 6 ? 3 : 2}:00`, watchedSec: 1800, content: "Heat" }));
+  const facts = (over) => factsFrom({ now: Date.parse("2026-10-29T12:00:00+02:00"), tzo: -120, tz: "Asia/Jerusalem", sessions, ...over });
+  assert.equal(facts().streak, 10);
+  assert.equal(facts().nightOwl, true);
+  // five in the morning, before the change, was not the night
+  assert.equal(facts({ sessions: sessions.map((s) => ({ ...s, startedAt: s.startedAt.replace("T00:10", "T05:10") })) }).nightOwl, false);
+  // a zone nobody knows: the offset the device sent
+  assert.equal(facts({ tz: "Etc/Unknown" }).streak, facts({ tz: "" }).streak);
+});
+
 test("facts read only this person's history (gathered from the live stores)", () => {
   const path = require("path");
   const stub = (rel, exports) => {

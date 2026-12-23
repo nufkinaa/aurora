@@ -354,9 +354,9 @@ const Layout = ({rows, item, word}: {rows: Item[]; item: (it: Item) => React.Rea
   </View>
 );
 
-// (Children mode: a green ring)
+// (Children mode: a green ring. Its own view: Android draws a border that is put on one already there square.)
 const MyFace = ({kids, ...who}: React.ComponentProps<typeof Face> & {kids: boolean}) => (
-  <View style={[styles.avatar, kids && styles.avatarKids]}>
+  <View key={kids ? 'ring' : 'bare'} style={[styles.avatar, kids && styles.avatarKids]}>
     <Face {...who} size={kids ? 24 : 28} />
   </View>
 );
@@ -401,7 +401,7 @@ const NavItem = React.memo(function NavItem({
       style={styles.item}
       invert={ink => (
         <>
-          {face ? <MyFace {...face} /> : <View style={styles.icon}><Icon name={icon!} size={22} color={ink} /></View>}
+          {face ? <MyFace {...face} /> : <View style={styles.icon}><Icon name={icon!} size={22} color={icon === 'star' && ink !== colors.bg ? colors.star : ink} /></View>}
           <Text style={[styles.word, {color: ink}, !on && ink !== colors.bg && styles.wordOff]} numberOfLines={1}>
             {label}
           </Text>

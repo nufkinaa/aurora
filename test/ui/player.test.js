@@ -104,8 +104,9 @@ ui.test("the ±10 s buttons and the arrow keys move the film ten seconds", async
 
   // the keyboard: focus is not on a control, so left/right seek
   await page.evaluate(() => document.activeElement && document.activeElement.blur());
-  near(await moves(page, () => page.keyboard.press("ArrowRight")), 10, 0.5, "ArrowRight");
+  // (left first: on a busy machine the film of a minute has played on, and less than ten seconds are left of it)
   near(await moves(page, () => page.keyboard.press("ArrowLeft")), -10, 0.5, "ArrowLeft");
+  near(await moves(page, () => page.keyboard.press("ArrowRight")), 10, 0.5, "ArrowRight");
   await player.advancing(page);
 });
 

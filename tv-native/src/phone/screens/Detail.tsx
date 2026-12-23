@@ -170,7 +170,7 @@ export default function Detail({route, navigation}: NativeStackScreenProps<RootS
               <Btn
                 wide
                 primary={!waiting && !act.nothing}
-                icon={waiting || act.nothing ? undefined : 'play'}
+                icon={act.plays ? 'play' : undefined}
                 label={act.word}
                 busy={act.busy}
                 disabled={act.nothing}

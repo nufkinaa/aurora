@@ -13,6 +13,7 @@ const path = require("path");
 const { spawnSync } = require("child_process");
 const assert = require("node:assert/strict");
 const { suite, player, DESKTOP, PHONE, shot } = require("./helpers");
+const { cueBoxes } = require("./support/cue-boxes");
 const rigMedia = require("../../tools/subs-rig/media");
 const { measure } = require("../../tools/subs-rig/sampler");
 
@@ -107,31 +108,6 @@ const ui = suite({
 });
 
 // ---------- where a cue is drawn ----------
-// Chrome's cue boxes, through the user-agent shadow root: [{top, bottom}] in CSS px.
-const cueBoxes = async (page) => {
-  const cdp = await page.context().newCDPSession(page);
-  try {
-    const { root } = await cdp.send("DOM.getDocument", { depth: -1, pierce: true });
-    const ids = [];
-    const walk = (n) => {
-      const a = n.attributes || [];
-      const i = a.indexOf("pseudo");
-      if (i >= 0 && a[i + 1] === "cue") ids.push(n.backendNodeId);
-      for (const c of [...(n.children || []), ...(n.shadowRoots || [])]) walk(c);
-    };
-    walk(root);
-    const out = [];
-    for (const id of ids) {
-      try {
-        const { model } = await cdp.send("DOM.getBoxModel", { backendNodeId: id });
-        out.push({ top: model.border[1], bottom: model.border[5] });
-      } catch {}
-    }
-    return out;
-  } finally {
-    await cdp.detach().catch(() => {});
-  }
-};
 const dockTop = (page) => page.evaluate(() => document.querySelector(".player .track-row").getBoundingClientRect().top);
 const controlsShown = (page) => page.evaluate(() => !document.querySelector(".player").classList.contains("quiet"));
 

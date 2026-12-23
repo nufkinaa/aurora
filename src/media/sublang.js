@@ -16,6 +16,7 @@ const config = require("../config");
 const { JsonStore } = require("../lib/jsonstore");
 const subnames = require("./subnames");
 const statsnap = require("../lib/statsnap");
+const { awake } = require("../lib/awake");
 
 const V = 1; // bump when detection changes: everything is read again
 const store = new JsonStore(path.join(config.DATA_DIR, "sub-langs.json"), {});
@@ -104,6 +105,25 @@ const syncKnown = (subPath, videoPath) => {
   return !!e && e.v === V && e.mtime === mtimeOf(subPath) && e.video === videoPath && e.videoMtime === mtimeOf(videoPath) && settled(e);
 };
 
+// Files Aurora moved to another drive (old path -> { path, was, now }: the dates there and
+// here): what was read in them is still so.
+const moved = (files) => {
+  const keys = [];
+  const take = (from, to, dates) => {
+    store.data[to] = { ...store.data[from], ...dates };
+    delete store.data[from];
+    keys.push(from, to);
+  };
+  for (const [old, f] of files) {
+    const e = store.data[old];
+    if (e && e.mtime === f.was) take(old, f.path, { mtime: f.now });
+    const s = store.data[`sync:${old}`];
+    const film = s && files.get(s.video);
+    if (film && s.mtime === f.was && s.videoMtime === film.was) take(`sync:${old}`, `sync:${f.path}`, { mtime: f.now, video: film.path, videoMtime: film.now });
+  }
+  if (keys.length) store.save({ keys });
+};
+
 // The embedded text tracks of a probe result that nothing names.
 const unnamedTracks = (meta) =>
   ((meta && meta.subtitleStreams) || []).filter((s) => s.text && !subnames.normLang(s.language) && !subnames.subtitleName({ title: s.title }).lang);
@@ -152,6 +172,7 @@ const runVideo = async (job) => {
   const mtime = mtimeOf(job.path);
   let texts = {};
   try {
+    if (!(await awake(job.path, { waitMs: 30 * 1000 }))) return; // (it waited for its place)
     texts = await subtitles.extractAll(job.path, job.indices, { spawned: (child) => place.attach(child) });
   } finally {
     place.release();
@@ -179,6 +200,7 @@ const runSync = async (job) => {
   const videoMtime = mtimeOf(job.path);
   let texts = {};
   try {
+    if (!(await awake(job.path, { waitMs: 30 * 1000 }))) return; // (it waited for its place)
     texts = await subtitles.extractAll(job.path, [job.ref], { spawned: (child) => place.attach(child) });
   } finally {
     place.release();
@@ -214,7 +236,9 @@ const pump = () => {
   const job = queue.shift();
   queued.delete(jobKey(job));
   running = jobKey(job);
-  (job.kind === "file" ? runFile(job) : job.kind === "sync" ? runSync(job) : runVideo(job))
+  // (nothing is asked of a drive that does not answer: the next scan brings the job again)
+  awake(job.path, { waitMs: 30 * 1000 })
+    .then((there) => there && (job.kind === "file" ? runFile(job) : job.kind === "sync" ? runSync(job) : runVideo(job)))
     .catch((e) => console.error(`[subs] language detection failed for ${path.basename(job.path)}:`, e.message))
     .finally(() => {
       running = null;
@@ -225,4 +249,4 @@ const pump = () => {
 
 const idle = () => !running && !queue.length;
 
-module.exports = { rev: () => store.rev, forVideo, forFile, known, syncFor, syncKnown, syncVerdict, unnamedTracks, enqueue, events, idle, _internals: { cueTexts, readTrack, markForced, store } };
+module.exports = { rev: () => store.rev, forVideo, forFile, known, syncFor, syncKnown, syncVerdict, moved, unnamedTracks, enqueue, events, idle, _internals: { cueTexts, readTrack, markForced, store } };

@@ -1,7 +1,7 @@
 // The title and the place it was left at: asked for together, before anything plays. What the page before
 // already knew counts, so the screen can take the film's rate and its first bytes can set out at once.
 import {useEffect} from 'react';
-import {api, ApiError, Item, ProfileState} from '../../api';
+import {api, ApiError, Item, ProfileState, saidOf} from '../../api';
 import {resumePoint} from '../../episodeRules';
 import {askReads, beginAhead, dropAhead, Reads} from '../ahead';
 import {KEYS_WAIT_MS, readKeys, resumeOnKey} from '../keyframes';
@@ -166,7 +166,7 @@ export const useLoad = (p: Session) => {
                 ? goneErr(known.gone.was)
                 : known.status === 403 || known.status === 404
                   ? {title: message || "This title can't be opened", retry: false}
-                  : {title: "This title couldn't be loaded", detail: message},
+                  : {title: "This title couldn't be loaded", detail: saidOf(known)},
         });
       }
     })();

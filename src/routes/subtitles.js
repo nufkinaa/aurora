@@ -100,6 +100,12 @@ const fetchFor = async (id, lang, { patient = false } = {}) => {
   return { tracks: added.map((t) => ({ ...t, lang })) };
 };
 
+// (a drive that hangs: no answer ever came)
+router.use(["/api/subtitles/fetch", "/api/subtitles/resync"], (req, res, next) => {
+  const entry = scanner.resolve(String((req.body || {}).id || ""));
+  if (!entry || !entry.path) return next();
+  require("./stream").lookFirst(entry.path, req, res, next); // (the dates of its files are asked for)
+});
 router.post("/api/subtitles/fetch", async (req, res) => {
   const id = String((req.body || {}).id || "");
   const lang = String((req.body || {}).lang || "");

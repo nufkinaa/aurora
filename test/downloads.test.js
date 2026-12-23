@@ -174,6 +174,24 @@ test("publicJob exposes what the pages and admin read, and hides the rest", () =
   assert.equal(downloads.publicJob({ id: "x" }).by, null);
 });
 
+test("a download is told under the name its person has now, and under the old one when they are gone", () => {
+  const people = require("../src/profiles").list();
+  const jobs = downloads._internals.store.data;
+  const job = { id: "aabbccddeeff", status: "done", profile: "0123456789ab", profileName: "Guest 2" };
+  people.push({ id: "0123456789ab", name: "Dor" });
+  jobs.push(job);
+  const making = () => require("../src/media/untouched")._internals.use({}).jobs().at(-1).by; // (Make room's "brought by")
+  try {
+    assert.equal(downloads.publicJob(job).by, "Dor");
+    assert.equal(making(), "Dor");
+    people.pop();
+    assert.equal(downloads.publicJob(job).by, "Guest 2");
+    assert.equal(making(), "Guest 2");
+  } finally {
+    jobs.pop();
+  }
+});
+
 test("publicJob says which automatic kind queued a download, and who else asked for it (admin's who-and-when, 2026-11-08)", () => {
   const pj = (j) => downloads.publicJob({ id: "x", at: "2026-11-06T19:14:00.000Z", ...j });
   // a person's own request: not automatic
@@ -221,6 +239,46 @@ test("the engine reports whether it can run at all", () => {
 });
 
 // ---------- gone files fall off the list ----------
+
+test("a download whose title is in another library folder now is still that download", () => {
+  const config = require("../src/config");
+  const { store } = downloads._internals;
+  const [before, realSave, libraries] = [store.data.slice(), store.save, config.LIBRARIES];
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-dl-moved-"));
+  const [one, two] = ["Films", "More films"].map((n) => path.join(tmp, n));
+  const at = (root, name) => path.join(root, `${name} (2020)`, `${name}.mkv`);
+  for (const name of ["Moved by hand", "On the new letter"]) {
+    fs.mkdirSync(path.dirname(at(two, name)), { recursive: true });
+    fs.writeFileSync(at(two, name), "x");
+  }
+  fs.mkdirSync(one);
+  store.save = () => {};
+  config.LIBRARIES = { ...libraries, movies: [one, two], shows: [] };
+  store.data = [
+    { id: "by-hand", status: "done", destPath: at(one, "Moved by hand") },
+    { id: "letter", status: "done", destPath: at(path.join(tmp, "Old letter", "Films"), "On the new letter") },
+    { id: "deleted", status: "done", destPath: at(one, "Deleted") },
+  ];
+  try {
+    downloads.pruneGone();
+    assert.deepEqual(store.data.map((j) => [j.id, j.destPath]), [["by-hand", at(two, "Moved by hand")], ["letter", at(two, "On the new letter")]]);
+    // (a folder whose drive is away is not looked in: a look at a share that hangs holds the server for ever)
+    const libroots = require("../src/lib/libroots");
+    const [under, exists, asked] = [libroots.under, fs.existsSync, []];
+    libroots.under = (p) => p.startsWith(two);
+    fs.existsSync = (p) => { asked.push(p); return exists(p); };
+    try {
+      store.data = [{ id: "deleted", status: "done", destPath: at(one, "Deleted") }];
+      downloads.pruneGone();
+    } finally { Object.assign(libroots, { under }); fs.existsSync = exists; }
+    assert.deepEqual(asked.filter((p) => p.startsWith(two)), []);
+  } finally {
+    store.data = before;
+    store.save = realSave;
+    config.LIBRARIES = libraries;
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
 
 test("pruneGone drops finished jobs whose file the admin deleted", () => {
   const store = downloads._internals.store;

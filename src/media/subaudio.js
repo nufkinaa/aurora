@@ -19,6 +19,7 @@ const config = require("../config");
 const { JsonStore } = require("../lib/jsonstore");
 const audiosync = require("./audiosync");
 const statsnap = require("../lib/statsnap");
+const { awake } = require("../lib/awake");
 
 const V = 1; // bump when the alignment changes: background results are made again
 const store = new JsonStore(path.join(config.DATA_DIR, "sub-audiosync.json"), {});
@@ -100,11 +101,31 @@ const save = (sub, videoPath, audio, source, result, ms, of = filesOf(sub, video
     source,
     at: new Date(deps.now()).toISOString(),
     ms,
+    ...(isError({ result }) ? { tries: isError(entryFor(sub)) ? (entryFor(sub).tries || 1) + 1 : 1 } : {}),
     result: result ? { ...result, byScale: undefined, words: audiosync.describe(result) } : null,
   };
   // a background job's result: a burst of them is one write (at most 30 s
   // late; a hard kill loses at most that much, and it is worked out again)
   store.save({ within: 30 * 1000, keys: [keyOf(sub)] });
+};
+
+// Files Aurora moved to another drive (old path -> { path, was, now }: the dates there and
+// here): what somebody pressed there, and what was heard, holds here.
+const moved = (files) => {
+  const keys = [];
+  const take = (from, to, f) => {
+    const e = store.data[from];
+    const film = e && files.get(e.video);
+    if (!film || e.subMtime !== f.was || e.videoMtime !== film.was) return;
+    store.data[to] = { ...e, subMtime: f.now, video: film.path, videoMtime: film.now };
+    delete store.data[from];
+    keys.push(from, to);
+  };
+  for (const [old, f] of files) {
+    take(fileKey(old), fileKey(f.path), f);
+    for (let i = 0; i < 100; i++) take(embKey(old, i), embKey(f.path, i), f);
+  }
+  if (keys.length) store.save({ keys });
 };
 
 // ---------- the Resync button ----------
@@ -178,9 +199,16 @@ const queue = []; // { video, audio, subs: [sub], hebrew: bool }
 const queuedVideos = new Set();
 let running = null;
 
+// A film that could not be listened to is tried again a day later, three times in all: its
+// drive may have sent nothing for a while, or the machine been out of memory.
+const TRIES = 3;
+const RETRY_MS = 24 * 3600 * 1000;
+const isError = (e) => !!(e && e.result && e.result.verdict === "error");
+const worthAnother = (e) => isError(e) && (e.tries || 1) < TRIES && deps.now() - Date.parse(e.at) >= RETRY_MS;
+
 const needsWork = (sub, videoPath) => {
   const e = store.data[keyOf(sub)];
-  if (!e) return true;
+  if (!e || worthAnother(e)) return true;
   if (e.source === "resync" || e.source === "undo") return !(e.subMtime === subMtime(sub) && e.videoMtime === mtimeOf(videoPath));
   return !fresh(e, sub, videoPath);
 };
@@ -216,6 +244,7 @@ const runJob = async (job) => {
   try {
     ({ speech } = await deps.speech().timeline(job.video, { audio }));
   } catch (e) {
+    // a day later once more, three times in all (worthAnother); after that
     // not tried again until the film or the subtitle changes
     for (const sub of job.subs) save(sub, job.video, audio, "auto", { verdict: "error", apply: false, why: e.message }, deps.now() - t0, of.get(sub));
     throw e;
@@ -226,6 +255,7 @@ const runJob = async (job) => {
   if (emb.length) {
     const place = await require("./cpuwork").background.gate("sublang", { label: path.basename(job.video), pausable: true });
     try {
+      if (!(await awake(job.video, { waitMs: 30 * 1000 }))) return; // (it waited for its place)
       await deps.subtitles().extractAll(job.video, emb, { spawned: (child) => place.attach(child) });
     } finally {
       place.release();
@@ -255,7 +285,9 @@ const pump = () => {
   const job = queue.shift();
   queuedVideos.delete(job.video);
   running = job.video;
-  runJob(job)
+  // (nothing is asked of a drive that does not answer: the next scan brings the job again)
+  awake(job.video, { waitMs: 30 * 1000 })
+    .then((there) => there && runJob(job))
     .catch((e) => console.warn(`[subsync] background sync of ${path.basename(job.video)} failed: ${e.message}`))
     .finally(() => {
       running = null;
@@ -267,6 +299,6 @@ const idle = () => !running && !queue.length;
 
 module.exports = {
   rev: () => store.rev,
-  planFor, trackSyncAllowed, timingOf, resync, jobFor, publicJob, undo, enqueue, idle, events,
+  planFor, trackSyncAllowed, timingOf, resync, jobFor, publicJob, undo, moved, enqueue, idle, events,
   _internals: { store, deps, jobs, queue, needsWork, cuesOf },
 };

@@ -186,10 +186,15 @@ test("a copy that is stuck is a fault, not a wish to stop: it is not tried again
   try {
     const ctl = await prepared.start({ id: "ac3film0001", kind: "copy", facts: factsOf("h264"), duration: 100 });
     out.emit("data", "out_time_us=99500000\n");
-    now += 20 * MIN; looks[0]();
+    const pass = (ms) => { for (let i = 0; i < ms; i += MIN / 2) { now += MIN / 2; looks[0](); } }; // (looked at every 30 s)
+    pass(20 * MIN);
     assert.equal(killed, 0, "at its last step");
     out.emit("data", "out_time_us=40000000\n");
-    now += 11 * MIN; looks[0]();
+    now += 7 * 60 * MIN; looks[0]();
+    assert.equal(killed, 0, "the computer slept seven hours, and ffmpeg with it");
+    pass(9 * MIN);
+    assert.equal(killed, 0);
+    pass(2 * MIN);
     const r = await ctl.done;
     assert.equal(killed, 1);
     assert.equal(r.ok, false);

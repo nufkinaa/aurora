@@ -18,7 +18,7 @@
 // Everything that touches the OS is a replaceable dependency (deps).
 "use strict";
 const os = require("os");
-const { execFile } = require("child_process");
+const { idleIo } = require("../lib/idleio");
 // asked for once, not per call (lib/lazy.js): budget() runs on every drain, and a
 // require() inside a function cost 1.6 s of a loaded box's three minutes
 const lazy = require("../lib/lazy");
@@ -52,10 +52,7 @@ const deps = {
   now: () => Date.now(),
   setTimeout: (fn, ms) => { const t = setTimeout(fn, ms); t.unref?.(); return t; },
   clearTimeout: (t) => clearTimeout(t),
-  ionice: (pid) => {
-    // the idle I/O class, where the tool exists (util-linux); never an error
-    try { execFile("ionice", ["-c", "3", "-p", String(pid)], { timeout: 3000 }, () => {}); } catch {}
-  },
+  ionice: (pid) => idleIo(pid), // the idle I/O class
 };
 
 const PRIORITY = {

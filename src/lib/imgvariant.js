@@ -31,6 +31,7 @@ const path = require("path");
 const crypto = require("crypto");
 const { execFile } = require("child_process");
 const config = require("../config");
+const { awake } = require("./awake");
 const spawnerLib = require("./lazy")(require, "./spawner");
 const { settle } = require("./imgcheck");
 
@@ -416,6 +417,8 @@ const variant = async (src, width, opts = {}) => {
   const fastKey = `${own}|${w || 0}|${blur}|${fmt}`;
   const known = opts && opts.again ? null : fast.get(fastKey);
   const now = Date.now();
+  // (a cover lies beside its film, on a disk that may sleep or hang)
+  if (!id && !(known && now - known.at < TRUST_MS) && !(await awake(src, { waitMs: 30 * 1000 }))) return null;
   // The AVIF first, for an asker that can have it: made → sent; on its way →
   // the WebP meanwhile; not known → looked for on disk below.
   const avifKey = !blur && w && opts && opts.avif && hasAvif() && !opts.again && !hasAlpha(src) ? `${own}|${w}|0|avif` : null;

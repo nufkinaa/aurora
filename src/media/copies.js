@@ -6,7 +6,10 @@
 // normalized name + year, or the library show + season + episode.
 // group() is pure; collect() reads the live library, queue, progress and
 // lib/inuse.js. Which copy may go: deletable().
+const crypto = require("crypto");
 const fs = require("fs");
+const libroots = require("../lib/libroots");
+const { NOT_ANSWERING } = require("../lib/awake");
 const path = require("path");
 const { nameKey, pathKey } = require("../lib/util"); // (pathKey: paths compare the way the file system does)
 const { finish } = require("../lib/slices");
@@ -120,10 +123,17 @@ const deletable = (grp, copy, { confirmLast = false } = {}) => {
 };
 
 // ---------- refs: how the page names a file ----------
-// "<movies|shows>:<root index>:<path inside that root>". Only turned back into a
-// path by resolveRef, which refuses anything that is not a video file strictly
-// inside that library root, after following links.
-const refOf = (kind, rootIndex, root, abs) => `${kind}:${rootIndex}:${path.relative(root, abs).split(path.sep).join("/")}`;
+// "<movies|shows>:<root index>~<mark of that root>:<path inside that root>". The mark
+// says which folder it is: its place in the list is another one when a drive before it is
+// let go of while the page is open. Only turned back into a path by resolveRef, which
+// refuses anything that is not a video file strictly inside that library root, after
+// following links.
+const marks = new Map();
+const markOf = (root) => {
+  if (!marks.has(root)) marks.set(root, crypto.createHash("md5").update(root).digest("hex").slice(0, 8));
+  return marks.get(root);
+};
+const refOf = (kind, rootIndex, root, abs) => `${kind}:${rootIndex}~${markOf(root)}:${path.relative(root, abs).split(path.sep).join("/")}`;
 
 const inside = (root, abs) => {
   const rel = path.relative(path.resolve(root), path.resolve(abs));
@@ -131,11 +141,13 @@ const inside = (root, abs) => {
 };
 
 // → { abs, root, kind } or { error }. `libraries` is config.LIBRARIES.
-const resolveRef = (ref, libraries, videoExts) => {
-  const m = /^(movies|shows):(\d{1,3}):(.+)$/s.exec(String(ref || ""));
+// look: false asks only where a ref points, with no look at the disk.
+const resolveRef = (ref, libraries, videoExts, { look = true } = {}) => {
+  const m = /^(movies|shows):(\d{1,3})(?:~([0-9a-f]{8}))?:(.+)$/s.exec(String(ref || ""));
   if (!m) return { error: "bad ref" };
-  const [, kind, idx, relRaw] = m;
-  const root = ((libraries && libraries[kind]) || [])[Number(idx)];
+  const [, kind, idx, mark, relRaw] = m;
+  const roots = (libraries && libraries[kind]) || [];
+  const root = mark ? roots.find((r) => markOf(r) === mark) : roots[Number(idx)]; // (no mark: a page from before it)
   if (!root) return { error: "no such library folder" };
   if (relRaw.includes("\0") || path.isAbsolute(relRaw) || /^[a-z]:/i.test(relRaw)) return { error: "Refusing a path outside the library" };
   const parts = relRaw.split(/[\\/]/);
@@ -143,6 +155,9 @@ const resolveRef = (ref, libraries, videoExts) => {
   const abs = path.resolve(root, ...parts);
   if (!inside(root, abs)) return { error: "Refusing a path outside the library" };
   if (!(videoExts || []).includes(path.extname(abs).toLowerCase())) return { error: "Not a video file" };
+  if (!look) return { abs, root, kind };
+  // (its file is not gone, and a look at a share that hangs never comes back)
+  if (libroots.under(abs)) return { error: NOT_ANSWERING };
   let real;
   try { real = fs.realpathSync(abs); } catch { return { error: "File not found", notFound: true }; }
   let realRoot;
@@ -200,7 +215,8 @@ const collecting = function* (only = null) {
     let size = known ? known.sizeBytes : 0;
     let addedAt = known ? known.addedAt : 0;
     if (!known) {
-      try { const st = fs.statSync(abs); size = st.size; addedAt = st.mtimeMs; } catch { return null; }
+      // (as the last walk saw it: its disk may sleep, and a look at a share that hangs never comes back)
+      try { const st = scanner.walkedStat(abs) || fs.statSync(abs); size = st.size; addedAt = st.mtimeMs; } catch { return null; }
     }
     // (a second file of a film has an id too: it can be chosen and played)
     const libraryId = known ? known.id : scanner.idForPath(abs);
@@ -208,7 +224,7 @@ const collecting = function* (only = null) {
     return {
       ...base,
       abs,
-      ref: `${r.kind}:${r.i}:${display}`,
+      ref: `${r.kind}:${r.i}~${markOf(r.root)}:${display}`,
       display,
       fileName: path.basename(abs),
       sizeBytes: size || 0,

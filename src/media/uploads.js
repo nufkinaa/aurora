@@ -159,9 +159,20 @@ const find = (id) => jobs().find((j) => j.id === String(id));
 const newId = () => crypto.randomBytes(6).toString("hex");
 
 const rootsOf = (type) => ((type === "show" ? config.LIBRARIES.shows : config.LIBRARIES.movies) || []);
-const rootFor = (job) => rootsOf(job.type)[job.rootIdx] || null;
+// (by its name: a folder that leaves the list — "Stop using this drive" — moves the ones after it up.
+// Jobs of an older version have only the place.)
+const rootFor = (job) => (job.root ? rootsOf(job.type).find((r) => norm(r) === norm(job.root)) : rootsOf(job.type)[job.rootIdx]) || null;
 const tempDirOf = (job) => path.join(rootFor(job), TEMP_DIR, job.id);
 const partPath = (job, i) => path.join(tempDirOf(job), `p${i}.part`);
+// How much of a part is on the disk, or null: the drive itself is not there (unplugged, a share that
+// is not mounted yet, its empty mount point). What is known of the part then stands: "nothing" would
+// have the next piece start a file of many GB over.
+const onDisk = async (job, i) => {
+  try { return (await fs.promises.stat(partPath(job, i))).size; } catch (e) {
+    if (e.code !== "ENOENT") return null;
+    return (await fs.promises.readdir(rootFor(job)).catch(() => [])).length ? 0 : null;
+  }
+};
 
 const publicJob = (j) => ({
   id: j.id, kind: j.kind, status: j.status, type: j.type, title: j.title, year: j.year,
@@ -210,7 +221,7 @@ const checkPlace = (body) => {
   if (!roots.length) return { error: `No ${type === "show" ? "shows" : "movies"} library folder is set up in config.json.` };
   const rootIdx = body.root == null || body.root === "" ? 0 : parseInt(body.root, 10);
   if (!(rootIdx >= 0 && rootIdx < roots.length)) return { error: "Pick one of the library folders." };
-  return { fields: { title, year, type, season, episode, rootIdx, lookup: body.lookup === true } };
+  return { fields: { title, year, type, season, episode, rootIdx, root: roots[rootIdx], lookup: body.lookup === true } };
 };
 
 const base = (fields) => ({
@@ -284,6 +295,7 @@ const writeChunk = async (id, partIdx, offset, req) => {
   const job = find(id);
   if (!job || job.kind !== "file") return { status: 404, error: "No such upload." };
   if (!["waiting", "uploading"].includes(job.status)) return { status: 409, error: `This upload is ${job.status}.`, job: publicJob(job) };
+  if (!rootFor(job)) { fail(job, "That library folder is no longer configured."); return { status: 409, error: job.error, job: publicJob(job) }; }
   const part = job.parts[partIdx];
   if (!part) return { status: 400, error: "No such file in this upload." };
   const len = Number(req.headers["content-length"]);
@@ -308,7 +320,7 @@ const writeChunk = async (id, partIdx, offset, req) => {
   const t0 = Date.now();
   let err = null;
   try {
-    await fs.promises.mkdir(path.dirname(file), { recursive: true });
+    if (offset === 0) await fs.promises.mkdir(path.dirname(file), { recursive: true });
     // the file is exactly `received` bytes long: write from there on
     const ws = fs.createWriteStream(file, { flags: offset === 0 ? "w" : "r+", start: offset });
     let n = 0;
@@ -320,8 +332,8 @@ const writeChunk = async (id, partIdx, offset, req) => {
     err = e;
   }
   // what is really on disk is the count (an aborted chunk keeps what arrived)
-  let size = 0;
-  try { size = (await fs.promises.stat(file)).size; } catch {}
+  const there = await onDisk(job, partIdx);
+  const size = there === null ? offset : there;
   part.received = Math.min(size, part.size);
   live.delete(job.id);
   over();
@@ -330,6 +342,8 @@ const writeChunk = async (id, partIdx, offset, req) => {
   job.speed = job.speed ? job.speed * 0.6 + bps * 0.4 : bps;
   job.updatedAt = Date.now();
   if (find(job.id) !== job || job.status === "canceled") return { status: 409, error: "This upload was canceled." };
+  // (the page waits a moment and asks again)
+  if (there === null) return { status: 503, error: "The library folder isn't answering right now.", offset: part.received, job: publicJob(job) };
   if (err && part.received < offset + len) {
     save();
     tell(job);
@@ -446,9 +460,9 @@ const downloadOnce = async (job, signal) => {
   if (link.error) throw new Error(link.error);
   const part = job.parts[0];
   const file = partPath(job, 0);
+  let have = await onDisk(job, 0);
+  if (have === null && part.received > 0) throw retryErr("the library folder isn't answering");
   await fs.promises.mkdir(path.dirname(file), { recursive: true });
-  let have = 0;
-  try { have = (await fs.promises.stat(file)).size; } catch {}
   let url = link.url;
   let opened = null;
   for (let hop = 0; hop < 3; hop++) {
@@ -539,15 +553,12 @@ const downloadOnce = async (job, signal) => {
   try {
     await pipeline(Readable.from(opened.chunks()), meter, ws);
   } catch (e) {
-    let size = 0;
-    try { size = (await fs.promises.stat(file)).size; } catch {}
-    part.received = size;
+    part.received = (await onDisk(job, 0)) ?? start;
     save();
     if (/Not enough room/.test(e && e.message)) throw e;
     throw e && e.name === "UpstreamError" ? e : retryErr((e && e.message) || "the download broke off");
   }
-  let size = 0;
-  try { size = (await fs.promises.stat(file)).size; } catch {}
+  const size = (await onDisk(job, 0)) ?? start;
   part.received = size;
   if (total && size < total) throw retryErr(`the download stopped at ${gb(size)} of ${gb(total)} GB`);
   if (!total) part.size = size;
@@ -610,6 +621,7 @@ const place = async (job) => {
     if (!landed(job)) await intoLibrary(job);
     const dest = path.join(rootFor(job), job.dest);
     if (!job.lookup) await markCustom(job, dest);
+    else notCustom(job);
     await rescanFor(job, dest);
     job.status = "done";
     job.finishedAt = Date.now();
@@ -681,6 +693,12 @@ const markCustom = async (job, dest) => {
   } catch {}
 };
 
+// …and what is sent to be looked up is, when the own video of that name has left the library.
+const notCustom = (job) => {
+  const title = scannedTitle(job);
+  if (require("./online").notCustom(job.type, title)) for (const y of new Set([job.year, null])) require("./imdb").notCustom(title, job.type, y);
+};
+
 const rescanFor = async (job, dest) => {
   const scanner = require("./scanner");
   await scanner.scanOf(dest); // (its own folder, as for a download: not the whole library)
@@ -734,9 +752,8 @@ const retry = async (id) => {
   } else {
     // a file upload: the page sends the rest (it asks the offsets)
     for (let i = 0; i < job.parts.length; i++) {
-      let size = 0;
-      try { size = (await fs.promises.stat(partPath(job, i))).size; } catch {}
-      job.parts[i].received = Math.min(size, job.parts[i].size);
+      const size = await onDisk(job, i);
+      if (size !== null) job.parts[i].received = Math.min(size, job.parts[i].size);
     }
     job.status = "waiting";
     save();
@@ -771,15 +788,17 @@ const resume = async () => {
   for (const job of jobs()) {
     if (!ACTIVE.has(job.status)) continue;
     if (!rootFor(job)) { fail(job, "That library folder is no longer configured."); continue; }
-    if (landed(job)) { place(job); continue; }
+    if (landed(job)) { place(job).catch(() => {}); continue; }
+    let there = true;
     for (let i = 0; i < (job.parts || []).length; i++) {
-      let size = 0;
-      try { size = (await fs.promises.stat(partPath(job, i))).size; } catch {}
-      job.parts[i].received = job.parts[i].size ? Math.min(size, job.parts[i].size) : size;
+      const size = await onDisk(job, i);
+      if (size === null) there = false;
+      else job.parts[i].received = job.parts[i].size ? Math.min(size, job.parts[i].size) : size;
     }
     if (job.kind === "file" && job.status !== "placing") job.status = "waiting";
     else if (job.kind === "link" && job.status !== "placing") job.status = "queued";
-    if (job.status === "placing") place(job).catch(() => {});
+    if (job.status === "placing" && !there) fail(job, "Couldn't put it in the library: the folder isn't answering right now.");
+    else if (job.status === "placing") place(job).catch(() => {});
   }
   save();
   pump();
@@ -788,5 +807,5 @@ const resume = async () => {
 
 module.exports = {
   list, get, createUpload, writeChunk, createLink, cancel, retry, dismiss, resume,
-  _internals: { cleanName, cleanYear, parseLink, readHtmlAnswer, subSuffix, destinationFor, roomFor, floorFor, hosts, store, jobs, live, inside, NOT_SHARED },
+  _internals: { cleanName, cleanYear, parseLink, readHtmlAnswer, subSuffix, destinationFor, rootFor, roomFor, floorFor, hosts, store, jobs, live, inside, NOT_SHARED },
 };

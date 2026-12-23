@@ -373,3 +373,32 @@ test('no answer at all: the page is never taken for a finished one, and asked ag
   await flush();
   expect([page!.cut, page!.gone, page!.ready, page!.t.story, page!.state]).toEqual([false, null, true, 'A story.', server.state]);
 });
+
+describe('the server does not answer', () => {
+  const busy = async () => {
+    throw refused(503, '503 /api/discover/meta/series/tt9?profile=p1');
+  };
+  const card = {id: 'tt9', imdbId: 'tt9', type: 'show', title: 'The Show', source: 'stream'};
+  test('a show: nobody has said that it has no episodes; Try again asks once more, and there they are', async () => {
+    Object.assign(api, {discoverMeta: busy});
+    await open(card);
+    expect(words()).not.toContain('No episodes yet');
+    Object.assign(api, {discoverMeta: async () => ({type: 'show', title: 'The Show', synopsis: '', seasons: [{number: 1, episodes: [{season: 1, episode: 1, title: 'One', released: new Date(Date.now() - DAY).toISOString()}]}]})});
+    await press('Try again');
+    expect(words()).not.toContain('Try again');
+    expect(words()).toContain('Episodes');
+  });
+  test('a show the catalogue has nothing of says so', async () => {
+    server.meta = {type: 'show', title: 'The Show', synopsis: '', seasons: []};
+    await open(card);
+    expect(words()).toContain('No episodes yet');
+  });
+  test('the page of a file: in words, never the address that was asked', async () => {
+    server.item = () => {
+      throw refused(503, '503 /api/item/f1?profile=p1');
+    };
+    await open({id: 'f1', type: 'movie', title: 'The Film'});
+    expect(words()).toContain("Couldn't load this page");
+    expect(words().join(' ')).not.toContain('/api/');
+  });
+});

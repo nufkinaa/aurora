@@ -16,11 +16,11 @@ import { state, progressFor, viewer } from "./state.js";
 import { navigate, cameFrom } from "./router.js";
 import * as offline from "./offline.js";
 
-// A request that never got an answer: the worker's own "offline" (503), a
+// A request that never got an answer: nobody was there (`net`, js/api.js), a
 // fetch that failed, one that ran out of time. A refusal (a kids profile, a
 // title that is gone) is an answer — not this.
 export const unreachable = (err) =>
-  navigator.onLine === false || !!(err && (err.message === "offline" || err.timeout || (!err.status && err.name !== "AbortError")));
+  navigator.onLine === false || !!(err && (err.net || err.timeout || (!err.status && err.name !== "AbortError")));
 
 // what this person holds on this device of a title: the film itself, or a show's episodes in order
 const copiesOf = async (id) => {

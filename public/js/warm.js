@@ -3,7 +3,8 @@
 // 
 // So once the pictures on screen are in (ui.js `afterPictures`) and the browser is idle, the
 // page's other posters are switched from lazy to eager, a few at a time, in the order they were
-// built: the same request for the same <img>.
+// built: the same request for the same <img>. As far as one screen below the one that is seen; the
+// rest when the page has been scrolled that far.
 // 
 // Only on a desktop, on a line that is not slow, no Data Saver, tab in front, no film playing;
 // no more than a page's worth per screen.
@@ -25,7 +26,8 @@ const waiting = (img) =>
 //   ok()        may pictures be asked for ahead right now?
 //   idle(fn)    run fn when the browser has nothing to do
 //   room()      how many may be on their way at once (default `flight`)
-export const makeWarmer = ({ ok, idle, timer = setTimeout, clear = clearTimeout, flight = WARM_FLIGHT, room = null, max = WARM_MAX, slotMs = WARM_SLOT_MS }) => {
+//   near(img)   is it close enough to what is seen? (the first that is not holds up the rest)
+export const makeWarmer = ({ ok, idle, timer = setTimeout, clear = clearTimeout, flight = WARM_FLIGHT, room = null, near = () => true, max = WARM_MAX, slotMs = WARM_SLOT_MS }) => {
   let queue = [];
   let flying = 0;
   let asked = 0; // on this screen
@@ -37,6 +39,7 @@ export const makeWarmer = ({ ok, idle, timer = setTimeout, clear = clearTimeout,
     if (!open) return;
     while (flying < (room ? room() : flight) && queue.length && asked < max) {
       if (!ok()) return; // (asked again by `nudge`, and by the next poster offered)
+      if (waiting(queue[0]) && !near(queue[0])) return; // (asked again by `nudge`, when the scroll has ended)
       const img = queue.shift();
       if (!waiting(img)) continue;
       flying++;
@@ -141,7 +144,8 @@ let scrolled = -1e9;
 let watch = 0;
 const scrolling = () => performance.now() - scrolled < SCROLL_QUIET_MS;
 export const warmScrolling = scrolling;
-const warmer = makeWarmer({ ok: warmAllowed, idle, room: () => (scrolling() ? WARM_FLIGHT_SCROLL : WARM_FLIGHT) });
+const near = (img) => img.getBoundingClientRect().top < innerHeight * 2;
+const warmer = makeWarmer({ ok: warmAllowed, idle, near, room: () => (scrolling() ? WARM_FLIGHT_SCROLL : WARM_FLIGHT) });
 export const warmOffer = (img) => warmer.offer(img);
 export const warmFirst = (imgs) => warmer.first(imgs);
 export const warmReset = () => warmer.reset();

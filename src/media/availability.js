@@ -94,11 +94,14 @@ const isFresh = (entry, now) => {
   return now - (entry.at || 0) < PENDING_TTL;
 };
 
-// Everything older is out by definition, and a title with no year at all is unknowable.
+// Everything older is out by definition (but for one known not to be: the film waited for on New Year's
+// Eve is not out because the year is), and a title with no year at all is unknowable.
 const isAmbiguous = (item, now) => {
   if (!item || item.type === "show" || !item.imdbId) return false;
   if (!item.year) return false;
-  return item.year >= new Date(now).getFullYear() - (AMBIGUOUS_YEARS - 1);
+  if (item.year >= new Date(now).getFullYear() - (AMBIGUOUS_YEARS - 1)) return true;
+  const entry = store.data.titles[item.imdbId];
+  return !!entry && !isAvailable(entry) && !noEvidence(entry);
 };
 
 // The verdict as it was last known, or null if we never successfully looked this title

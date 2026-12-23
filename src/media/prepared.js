@@ -31,11 +31,7 @@ const STALL_MS = 10 * 60 * 1000; // no word from ffmpeg for this long (not pause
 const LAST_STEP_MS = 90 * 60 * 1000;
 const stallAfter = (progress) => (progress >= 0.95 ? LAST_STEP_MS : STALL_MS);
 
-// A drive that drops out while a film is read ends it there, and ffmpeg calls that a success (exit 0):
-// half a film. It says so in words only: "Error demuxing input file 0: Input/output error" (6),
-// "Error during demuxing: …" (7), "<file>: Input/output error" (4). A film whose own file is damaged
-// ("Invalid data") plays no further than that either: its copy stays.
-const cutShort = (said) => /Input\/output error|Error (?:during )?demuxing[^\n]*: (?!Invalid data)/.test(said);
+const cutShort = require("./cutshort"); // (its drive dropped out: half a film)
 const CUT_SHORT = "the file could not be read to its end";
 
 // An MP4 opens at once when its index stands in front, but the index is known only at the end:
@@ -252,7 +248,11 @@ const start = async (job, { threads = 0 } = {}) => {
     }
   });
   if (child.stderr) child.stderr.on("data", (d) => { st.lastOutputAt = seams.now(); st.err = (st.err + d.toString()).slice(-600); });
+  let looked = startedAt;
   const stall = setInterval(() => {
+    const slept = seams.now() - looked > 90 * 1000; // (the computer, and ffmpeg with it: that time was no silence)
+    looked = seams.now();
+    if (slept) st.lastOutputAt = looked;
     if (st.paused || st.stopped) return;
     if (seams.now() - st.lastOutputAt > stallAfter(st.progress)) { st.stuck = true; st.stopped = "it made no progress"; try { child.kill("SIGKILL"); } catch {} }
   }, 30 * 1000);

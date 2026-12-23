@@ -185,3 +185,21 @@ test("enrich: every new file probed, in order, without one blocking probe — th
   assert.equal(scanner.enrichedChanged({ probed: 0, first: true }), true, "the first pass since boot always counts");
   assert.equal(scanner.enrichedChanged(undefined), true, "an event with no info is treated as a change");
 });
+
+test("a film nobody may read yet is asked again once it may be, though its date is the same", { skip: skip || (process.getuid && process.getuid() === 0 ? "root may read everything" : false) }, async () => {
+  const f = path.join(root, "closed.mkv");
+  fs.copyFileSync(clip, f);
+  const win = process.platform === "win32";
+  if (win) cp.execFileSync("icacls", [f, "/deny", "*S-1-1-0:(RD)"], { stdio: "ignore" }); else fs.chmodSync(f, 0o000);
+  const { mtimeMs } = fs.statSync(f);
+  try {
+    assert.equal(await metadata.probeAsync(f), null);
+  } finally {
+    if (win) cp.execFileSync("icacls", [f, "/remove:d", "*S-1-1-0"], { stdio: "ignore" }); else fs.chmodSync(f, 0o644);
+  }
+  assert.equal(fs.statSync(f).mtimeMs, mtimeMs, "the same file, the same date");
+  assert.equal(metadata.needsProbe(f, mtimeMs), true, "the next pass asks");
+  const now = await metadata.probeAsync(f);
+  assert.ok(now.duration > 0.5, "its length");
+  assert.equal(now.audioStreams.length, 2, "its tracks");
+});

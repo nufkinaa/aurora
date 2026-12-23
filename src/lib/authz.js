@@ -149,6 +149,14 @@ const profileAllowed = (req, profileId) => {
   return !!s && s.profile.id === profileId;
 };
 
+// May this request do something in this person's name? What opening their profile takes
+// (routes/profiles.js gate): their sign-in, or their unlock token when they have a password.
+const mayActAs = (req, profileId) => {
+  if (!profileId || !profileAllowed(req, profileId) || profiles.isLocked(profileId)) return false;
+  const s = sessionFor(req);
+  return (!!s && s.profile.id === profileId) || !profiles.isProtected(profileId) || profiles.tokenValid(profileId, req.get("X-Profile-Token"));
+};
+
 // Whose request this is. On a closed server: the session's person, whatever it says. Where the
 // faces are picked freely: the one picked now, who may be somebody else than the one this
 // browser was kept signed in as; without a word, that one.
@@ -172,4 +180,5 @@ module.exports = {
   tokenFor,
   profileAllowed,
   askerId,
+  mayActAs,
 };

@@ -217,6 +217,8 @@ module.exports = (ctx) => {
   const gate = (cur) => {
     if (cur.reason === "cold" && !keepFast()) return { stop: "the fast drive is no longer kept for new titles" };
     if (cur.reason === "evacuate" && !evac()[cur.from]) return { stop: "the drive is in use again" };
+    // (planNext leaves it alone until that is in: moved now, the bad copy would stay, on the other drive)
+    if (cur.phase !== "landing" && deps.replacing(cur.src)) return { stop: "another version of it is on its way" };
     const playingNow = cur.ids.some((x) => playingIds().has(x));
     if (playingNow) return cur.reason === "cold" ? { stop: "someone started playing it", skipDays: 7 } : { wait: "it is being played" };
     if (!answering(cur.from) || !answering(cur.to)) return { wait: "a drive isn't answering" };
@@ -314,6 +316,8 @@ module.exports = (ctx) => {
         if (inUse && !answering(cur.from)) return pause(cur, "a drive isn't answering");
         try { deps.carryDownloads(cur); } catch {}
         try { deps.carryProbes(cur.src, cur.dst, cur.files); } catch {}
+        // (before the original goes: a walk that looks in between would find the file nowhere)
+        try { await deps.carryMade(cur); } catch {}
         const r = inUse ? await ask(cur.from, "drop", { dir: cur.src, moved: cur.dst }, L.stepTimeoutMs) : { ok: true };
         if (!r || !r.ok) return pause(cur, "the original could not be deleted yet");
         await Promise.resolve(deps.rescan()).catch(() => {});

@@ -10,6 +10,7 @@ import { loadMyList, setInMyList } from "../mylist.js";
 import { openMenu } from "../menu.js";
 import { OFF_LIST } from "../cardmenu.js";
 import { attachRowArrows } from "../rowArrows.js";
+import { eachDayAnew } from "../newday.js";
 
 const SORT_FROM = 12; // a shorter list is seen at a glance
 const SOON = 16; // releases in the row; the calendar has the rest
@@ -85,7 +86,9 @@ export const renderMyList = async (root) => {
   body.append(el("div", { class: "grid" }, ...placeholders(phone ? 9 : 14)));
 
   let gone = null; // the page was left
-  const calendar = pid ? api.calendar(pid, locale(), zone()).catch(() => null) : Promise.resolve(null);
+  const days = () => api.calendar(pid, locale(), zone());
+  if (pid) eachDayAnew(days);
+  const calendar = pid ? days().catch(() => null) : Promise.resolve(null);
   let list;
   let cal;
   try {

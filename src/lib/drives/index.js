@@ -229,6 +229,12 @@ const deps = {
     } catch {}
     return out;
   },
+  // "Get another version" of a file in this folder, on its way: it takes that file's place
+  replacing: (dir) => {
+    try {
+      return require("../../media/downloads").rawJobs().some((j) => j.replaces && ["pending", "approved", "downloading"].includes(j.status) && String(j.replaces.path).startsWith(dir + path.sep));
+    } catch { return false; }
+  },
   // a download on its way to a library folder on this drive
   downloadsTo: (driveId) => {
     try {
@@ -256,6 +262,21 @@ const deps = {
       if (p && p.mtime === f.was && !store.data[to]) { store.data[to] = { ...p, mtime: f.mtimeMs }; keys.push(to); }
     }
     if (keys.length) store.save({ keys });
+  },
+  // …and its id, when it has the one of a file it replaced, what somebody said about its subtitles'
+  // timing, its measured intro and credits, and the pictures of its seek bar: all but the id is kept by the file's date
+  carryMade: async ({ src, dst, files: list, landed }) => {
+    const beside = new Set((landed && landed.beside) || []);
+    const files = new Map((list || []).map((f) => {
+      const { dir, name, ext } = path.parse(path.join(dst, f.rel));
+      const other = path.join(dir, `${name} (moved)${ext}`);
+      return [path.join(src, f.rel), { path: beside.has(other) ? other : path.join(dst, f.rel), was: f.was, now: f.mtimeMs }];
+    }));
+    require("../../media/idpins").moved(files);
+    require("../../media/sublang").moved(files);
+    require("../../media/subaudio").moved(files);
+    require("../../media/introdetect").moved(files);
+    await require("../../media/scrubsprites").moved(files);
   },
 };
 

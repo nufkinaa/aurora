@@ -1185,6 +1185,7 @@ const remove = (id) => {
   if (i === -1) return false;
   store.data.profiles.splice(i, 1);
   delete store.data.state[id];
+  try { require("./lib/groupdealt").forget(id); } catch {} // and what Pick together dealt them
   delete store.data.access[id]; // no orphan device log for a profile that's gone
   store.save();
   try { require("./lib/push").dropProfile(id); } catch {} // nor a phone still asking for its pushes
@@ -1732,6 +1733,16 @@ const libraryCreditsAt = (episodeId, showId, prog) => {
   }
 };
 
+// Is this file of the library watched to the end, by the rule of Continue Watching (stopped in
+// the credits is)? `prog`: the person's row of it.
+const seenThrough = (id, prog) => {
+  if (!prog) return false;
+  if (prog.finished) return true;
+  const it = scanner.findById(id);
+  const episode = !!(it && it.showId);
+  return continueRowLib().isDone(prog, { episode, creditsAt: episode ? libraryCreditsAt(id, it.showId, prog) : null });
+};
+
 // A streamed title's credits, from the skip databases' cached answer for that
 // runtime (never a network call from here).
 const streamCreditsAt = (meta, prog) => {
@@ -1851,7 +1862,9 @@ const clearProgress = (profileId, itemId) => {
   ensureTitles(profileId);
   noteDismissed(state, itemId, titleKeyOf);
   hideSeries(state, itemId);
-  clearTitle(state, itemId, titleKeyOf);
+  // (a film nobody knows the IMDb id of: each of its files has a row of its own)
+  const files = titleKeyOf(itemId, state.streamItems[itemId]) ? null : require("./media/versions").group(itemId);
+  for (const id of files ? files.ids : [itemId]) clearTitle(state, id, titleKeyOf);
   store.save(profileId);
 };
 
@@ -1947,7 +1960,7 @@ const noteDismissed = (state, itemId, keyFor, now = Date.now()) => {
 // When this person last took a title off Continue Watching, by any of its ids (0: never).
 const letGoAt = (profileId, { id = null, imdbId = null } = {}) => {
   const state = stateFor(profileId);
-  return Math.max(0, ...[id, imdbId].filter(Boolean).flatMap((k) => [state.dismissed, state.cwHidden].map((m) => (m && m[k]) || 0)));
+  return Math.max(0, ...[id, imdbId].filter(Boolean).flatMap((k) => [state.dismissed, state.cwHidden, state.upNextAt].map((m) => (m && m[k]) || 0)));
 };
 
 // ---------- marked watched, not watched ----------
@@ -2114,14 +2127,18 @@ const setVersion = (profileId, key, itemId) => {
 // episode changes the candidate and un-hides it. `hidden` false: the way back.
 // (Filed under its number and not its file, which may be downloaded again, or deleted, before
 // the show is watched again; and with the time: watched again after it, it is offered again.)
+// `upNextAt`: when, so that "Ready to watch" does not bring the show back at once (letGoAt).
 const dismissUpNext = (profileId, showId, episodeId, hidden = true) => {
   bumpSignals(profileId); // Continue Watching changes: the Home memo's stamp for this profile
   const state = stateFor(profileId);
   const ep = scanner.findById(episodeId);
   const [season, episode] = ep ? [ep.season, ep.episode] : String(episodeId).split("|").slice(2); // ("stream|tt…|1|7": one that is not here)
   const id = season != null && episode != null ? `stream|${Date.now()}|${season}|${episode}` : String(episodeId);
-  if (hidden) state.upNextDismissed[String(showId)] = id;
-  else delete state.upNextDismissed[String(showId)];
+  if (!state.upNextAt) state.upNextAt = {};
+  for (const [map, value] of [[state.upNextDismissed, id], [state.upNextAt, Date.now()]]) {
+    if (hidden) map[String(showId)] = value;
+    else delete map[String(showId)];
+  }
   store.save(profileId);
 };
 
@@ -2192,6 +2209,7 @@ module.exports = {
   tasteCounts,
   signalsStamp,
   letGoAt,
+  seenThrough,
   stateStamp,
   remove,
   setProgress,

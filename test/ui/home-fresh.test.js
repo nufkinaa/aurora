@@ -330,6 +330,8 @@ ui.test("the stars breathe while the page is used, and stand still when nobody m
 for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
   ui.test(`left alone, Home goes on through its suggestions, and a press stops it; the next visit opens on the next (${viewport.width} wide)`, { allow: ALLOW, viewport }, async ({ page, signIn, freshProfile, goto, lib }) => {
     const brief = (x) => ({ id: x.id, type: x.type || (x.seasons ? "show" : "movie"), title: x.title, year: x.year, cover: x.cover, backdrop: x.backdrop || null, duration: 6000 });
+    // (on a line that has room: a measurement on this test's clock says anything)
+    await page.addInitScript(() => { try { localStorage.setItem("aurora-data-mode", "full"); } catch {} });
     await signIn(await freshProfile());
     const st = await serveHome(page);
     const [mine, also, two] = [lib.film1, lib.film2, lib.show].map(brief);
@@ -372,7 +374,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
   });
 }
 
-ui.test("a phone: the first titles of Continue Watching have their page's picture ahead, though every title in view was asked about before", { viewport: { width: 390, height: 844 }, allow: ALLOW }, async ({ page, signIn, freshProfile, goto, lib }) => {
+ui.test("a phone: of Continue Watching the first title has its picture ahead, the second only its page's words, though every title in view was asked about before", { viewport: { width: 390, height: 844 }, allow: ALLOW }, async ({ page, signIn, freshProfile, goto, lib }) => {
   const home = await serveHome(page);
   home.body = answerA(lib);
   const begun = [1, 2, 3].map((n) => ({ id: `tt770000${n}`, imdbId: `tt770000${n}`, source: "stream", type: "movie", title: `Begun ${n}`, year: 2001, cover: lib.film1.cover }));
@@ -385,9 +387,26 @@ ui.test("a phone: the first titles of Continue Watching have their page's pictur
   await signIn(await freshProfile());
   await goto("#/");
   await page.waitForSelector("#app .home .card");
-  for (let i = 0; i < 60 && asked.size < 2; i++) await page.waitForTimeout(100);
-  assert.deepEqual([...asked].sort(), ["tt7700001", "tt7700002"]);
-  assert.deepEqual(ahead.filter((id) => id === "tt7700003"), [], "the third stands in view and nobody reached for it");
+  for (let i = 0; i < 150 && !asked.size; i++) await page.waitForTimeout(100); // (once the line has been measured)
+  await page.waitForTimeout(1000);
+  assert.deepEqual([...asked], ["tt7700001"]);
+  assert.deepEqual([...new Set(ahead)].sort(), ["tt7700001", "tt7700002"]);
+});
+
+ui.test("a phone whose line nobody has measured: no large picture comes that was not asked for, and the page does not go on by itself", { viewport: { width: 390, height: 844 }, allow: [...ALLOW, /Failed to load resource.*503/] }, async ({ page, signIn, freshProfile, goto, lib }) => {
+  const home = await serveHome(page);
+  const film = (n) => ({ id: `tt770000${n}`, imdbId: `tt770000${n}`, source: "stream", type: "movie", title: `Film ${n}`, year: 2001, cover: lib.film1.cover });
+  home.body = { hero: [1, 2, 3].map(film), rows: [{ id: "continue", title: "Continue Watching", items: [4, 5].map(film) }, ...answerA(lib).rows] };
+  await page.route(/\/api\/netprobe/, (r) => r.fulfill({ status: 503, body: "" }).catch(() => {}));
+  const asked = new Set();
+  page.on("request", (r) => { const m = /background.*(tt770000\d)/.exec(decodeURIComponent(r.url())); if (m && +new URL(r.url()).searchParams.get("w") > 900) asked.add(m[1]); });
+  await signIn(await freshProfile());
+  await page.clock.install();
+  await goto("#/");
+  await page.waitForSelector("#app .home .card");
+  await page.clock.runFor(45000);
+  assert.equal(await page.locator(".hero-name").first().getAttribute("aria-label").then(async (a) => a || (await page.locator(".hero-name").first().textContent())), "Film 1");
+  assert.deepEqual([...asked], ["tt7700001"]);
 });
 
 ui.run({ concurrency: 2 });

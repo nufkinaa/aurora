@@ -3,6 +3,7 @@ const fs = require("fs");
 const path = require("path");
 const os = require("os");
 const express = require("express");
+const { awake, NOT_ANSWERING } = require("../lib/awake");
 const config = require("../config");
 const scanner = require("../media/scanner");
 const realtime = require("../realtime");
@@ -215,6 +216,8 @@ const removeVideo = async (abs) => {
 // The route is registered BEFORE the generic /:type/:id delete, so "file" can't parse as a type.
 const deleteLibraryFile = async (id, { rescan = true } = {}) => {
   const entry = scanner.resolve(id);
+  // (its disk may sleep, or its drive hang: only who asked waits)
+  if (entry && !(await awake(entry.path, { waitMs: 30 * 1000 }))) return { status: 503, body: { error: NOT_ANSWERING, code: "away" } };
   if (!entry || entry.kind !== "video" || !fs.existsSync(entry.path)) {
     return { status: 404, body: { error: "File not found" } };
   }
@@ -319,6 +322,8 @@ const noteRemoved = (rows) => { if (rows.length) require("../media/untouched").n
 const deleteCopy = async (ref, confirmLast, { rescan = true } = {}) => {
   const copies = require("../media/copies");
   const R = (status, body) => ({ status, body });
+  const { abs } = copies.resolveRef(ref, config.LIBRARIES, config.VIDEO_EXTENSIONS, { look: false });
+  if (abs && !(await awake(abs, { waitMs: 30 * 1000 }))) return R(503, { error: NOT_ANSWERING, code: "away" });
   const where = copies.resolveRef(ref, config.LIBRARIES, config.VIDEO_EXTENSIONS);
   if (where.error) {
     console.warn(`[admin] copy delete refused (${where.error}): ${String(ref || "").slice(0, 200)}`);

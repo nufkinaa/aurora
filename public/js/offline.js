@@ -1169,7 +1169,10 @@ export const flushProgress = async () => {
       await api.saveProgress(r.profileId, r.itemId, r.position, r.duration, undefined, r.at > 0 ? { at: r.at, sentAt: Date.now() } : null);
       await tx("progress", "readwrite", (s) => s.delete(r.itemId));
       n++;
-    } catch {
+    } catch (e) {
+      // refused: this row is somebody's who is signed out here, or gone. It waits for them, the
+      // others are sent.
+      if (e && e.status >= 400 && e.status < 500 && e.status !== 429) continue;
       break; // still offline — try again next time
     }
   }

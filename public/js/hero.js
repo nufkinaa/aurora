@@ -1,6 +1,6 @@
 // The picture that carries a page, with its name, its one big fact, its one
 // button, and the horizon where it ends. Home's first screen and a title's page.
-import { el, icons, keysAt, artUrl, pictureWait } from "./ui.js";
+import { el, icons, keysAt, artUrl, largeArt, pictureWait } from "./ui.js";
 import { horizon } from "./horizon.js";
 import { ls } from "./store.js";
 import { land } from "./land.js";
@@ -15,23 +15,15 @@ const HUB = "https://images.metahub.space";
 
 // The pictures to try, best first: the catalogue's artwork, then what the
 // title itself has (a frame of the file), then its poster.
-const box = () => ({ clientWidth: innerWidth, clientHeight: innerHeight * 0.74 }); // (not on the page yet)
 const picturesFor = (item) => {
   const id = imdbOf(item);
   return [id && `${HUB}/background/medium/${id}/img`, item.backdrop, item.cover || item.poster].filter(Boolean);
 };
 
-// How wide the picture has to be to fill its place, on this screen (css/n/hero.css: beside the words in a wide window).
-const widthFor = (at) => {
-  const w = (at.clientWidth || innerWidth) * (innerWidth >= 1000 ? 0.78 : 1);
-  const h = at.clientHeight || innerHeight * 0.74;
-  return Math.min(1920, Math.ceil(Math.max(w, (h * 16) / 9) / 80) * 80);
-};
-
 // The picture and the drawn name a title's page will show, fetched ahead (js/prefetch.js). `then`: the picture is here.
 export const warmPicture = (item, fetchPriority = "low", then = null) => {
   const id = imdbOf(item);
-  const src = artUrl(picturesFor(item)[0], widthFor(box()));
+  const src = largeArt(picturesFor(item)[0]);
   if (src) {
     const img = Object.assign(new Image(), { fetchPriority, src });
     // (and read, for the places a picture filled here before: it can show the moment its page is there. One that
@@ -176,7 +168,6 @@ export const hero = (first, { tag = "h1", cls = "" } = {}) => {
   let newest = null; // the picture asked for last: only that one may take the others away
 
   const paintArt = (item, swap) => {
-    const w = widthFor(node.isConnected ? node : box());
     const tries = picturesFor(item);
     const img = el("img", { class: "hero-img", alt: "", decoding: "async" });
     img.fetchPriority = "high";
@@ -188,7 +179,7 @@ export const hero = (first, { tag = "h1", cls = "" } = {}) => {
       const src = tries.shift();
       if (!src) { if (img === newest) alone(); return img.remove(); } // (no picture is better than another title's)
       img.classList.toggle("soft", !tries.length && src === (item.cover || item.poster));
-      img.src = artUrl(src, w);
+      img.src = largeArt(src);
     };
     img.addEventListener("error", next);
     // (the words are the new title's already: a picture that is not here yet does not leave the other title's behind them)

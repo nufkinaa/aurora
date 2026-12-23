@@ -121,6 +121,28 @@ test("fewer at a time while the page is being scrolled; the rest when it has com
   assert.deepEqual(eager(imgs), ["a", "b", "c"]);
 });
 
+test("only as far as one screen below: the first that lies further down holds up the rest until the scroll has ended", async () => {
+  const at = { a: 100, b: 900, c: 2500, d: 2600 };
+  const scroll = { y: 0 };
+  const { w, rest } = await page({ near: (im) => at[im.name] - scroll.y < 1600 });
+  const imgs = Object.keys(at).map((n) => poster(n));
+  imgs.forEach((im) => w.offer(im));
+  w.go();
+  rest();
+  assert.deepEqual(eager(imgs), ["a", "b"]);
+  imgs[0].fire("load");
+  imgs[1].fire("load");
+  assert.deepEqual(eager(imgs), ["a", "b"], "nobody has scrolled");
+  scroll.y = 1000;
+  w.nudge();
+  rest();
+  assert.deepEqual(eager(imgs), ["a", "b", "c"], "a poster further down than that still waits");
+  scroll.y = 1100;
+  w.nudge();
+  rest();
+  assert.deepEqual(eager(imgs), ["a", "b", "c", "d"]);
+});
+
 test("a nudge does not start what the screen's own pictures still hold back", async () => {
   const { w, rest } = await page();
   const im = poster("a");

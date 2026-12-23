@@ -1,5 +1,7 @@
 // The player's small rules: what is next and when it is offered, what the skip button skips, what Back
 // does, and when a standing picture is acted on.
+import {airDay} from './when';
+
 // The server says which is next. 'library' is on its disk and may start by itself; 'stream' is not: it is
 // offered, and never started by itself.
 export type NextEp =
@@ -26,6 +28,17 @@ export const readNext = (answer: unknown): NextEp | null | undefined => {
   return undefined;
 };
 
+/** Several files of one episode are one line: the one that plays, else the one this person chose, else the first. */
+export const oneEach = <E extends {id: string; episode?: number}>(files: E[], playing: string, chosen: string[] = []): E[] => {
+  const by = new Map<string | number, E>();
+  for (const f of files) {
+    const key = f.episode ?? f.id;
+    const was = by.get(key);
+    if (!was || f.id === playing || (chosen.includes(f.id) && was.id !== playing)) by.set(key, f);
+  }
+  return [...by.values()];
+};
+
 /** The next file of the show, which may skip an episode that is not on the disk. */
 export const nextFile = (
   seasons: {episodes?: {id: string; season?: number; episode?: number; title?: string}[]}[] | null | undefined,
@@ -33,7 +46,8 @@ export const nextFile = (
 ): NextEp | null => {
   const flat = (seasons || []).flatMap(s => s.episodes || []);
   const i = flat.findIndex(e => e.id === id);
-  const n = i >= 0 ? flat[i + 1] : null;
+  const same = (e: (typeof flat)[number]) => e.episode != null && e.episode === flat[i].episode && e.season === flat[i].season; // (another file of this one)
+  const n = i >= 0 ? flat.slice(i + 1).find(e => !same(e)) : null;
   if (!n) return null;
   const season = Number(n.season) || 0;
   const episode = Number(n.episode) || 0;
@@ -72,7 +86,8 @@ export const nextComes = (answer: unknown, now = Date.now()): string | null => {
   const at = soon?.released ? new Date(soon.released) : null;
   if (!at || !(at.getTime() > now)) return null;
   const near = at.getTime() - now < 7 * 86400000;
-  return `The next episode comes on ${near ? DAYS[at.getDay()] : `${at.getDate()} ${MONTHS[at.getMonth()]}`}`;
+  const day = airDay(soon!.released!);
+  return `The next episode comes on ${near ? DAYS[day.getDay()] : `${day.getDate()} ${MONTHS[day.getMonth()]}`}`;
 };
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];

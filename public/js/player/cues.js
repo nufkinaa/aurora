@@ -24,11 +24,17 @@ export const addCues = (player) => {
     // side they stand in the corners, and higher up are the big buttons)
     const over = v.width > 760 || v.height <= 500 ? [] : [...overlay.querySelectorAll(".player-note, .player-skipspot, .player-card")].map((n) => n.getBoundingClientRect()).filter((r) => r.height && r.top > v.height / 2);
     const { sheet } = player; // (a panel over all of that, and the picture moved up: panels.js)
-    const bottom = sheet ? sheet.top - 12 + sheet.up : Math.min(v.bottom, d.top - 12, ...over.map((r) => r.top - 12)) - v.top;
+    const bottom = sheet ? sheet.top - 12 + sheet.up : Math.min(v.bottom, d.top - 12, ...over.map((r) => r.top - 12), (cardTop() ?? Infinity) - 12) - v.top;
     return { pct: Math.max(8, Math.min(96, (bottom / v.height) * 100)), w: v.width, h: v.height };
   };
+  // The top of the next card where it takes the width of a phone or a tablet held upright, or null.
+  const cardTop = () => {
+    const v = filmBox();
+    const card = v.height > v.width && overlay.querySelector(".player-card:not(.big)");
+    return card ? card.offsetTop : null;
+  };
   // A phone or a tablet held upright has black under the picture: there the words stand right under it,
-  // where the eyes are, and nothing on the screen ever moves them.
+  // where the eyes are, and nothing on the screen moves them but the next card, which would lie on them.
   let native = false; // (iPhone's own fullscreen: it draws them itself)
   const underPicture = () => {
     const v = filmBox();
@@ -36,6 +42,8 @@ export const addCues = (player) => {
     const bottom = (v.height + (v.width * video.videoHeight) / video.videoWidth) / 2;
     const lines = cueFontPx() * 1.53 * 2.5; // (two)
     const { sheet } = player;
+    const card = sheet ? null : cardTop();
+    if (card !== null && card < bottom + 10 + lines) return null;
     return (sheet ? sheet.top + sheet.up - bottom < lines : v.height - bottom < 140 + lines) ? null : { top: ((bottom + 10) / v.height) * 100 };
   };
   // Where a cue's top goes so its bottom sits on `at.pct` (no lineAlign).
@@ -118,7 +126,7 @@ export const addCues = (player) => {
   const lineNow = () => {
     const under = underPicture();
     if (under) return under;
-    if (!cuesLifted && !player.sheet) return restLine();
+    if (!cuesLifted && !player.sheet && cardTop() === null) return restLine();
     const l = liftLine();
     if (l && styleNow().subPos === "raised") l.pct = Math.min(l.pct, RAISED_PCT);
     return l;
@@ -154,7 +162,7 @@ export const addCues = (player) => {
   video.addEventListener("webkitendfullscreen", () => { native = false; placeAllCues(); });
   // (the picture's shape is known, or another one came)
   // a resize / fullscreen flip moves the dock and the picture — aimed again
-  const onLiftResize = player.onLiftResize = () => { player.giveWay(); placeAllCues(); };
+  const onLiftResize = player.onLiftResize = () => { player.giveWay(); player.settle(); };
   video.addEventListener("resize", onLiftResize);
   window.addEventListener("resize", onLiftResize);
 };

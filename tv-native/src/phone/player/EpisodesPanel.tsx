@@ -3,6 +3,7 @@ import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {ActivityIndicator, FlatList, Image, StyleSheet, Text, View} from 'react-native';
 import {api, Episode, imgSrc, Item, ProfileState} from '../../api';
 import type {Session} from '../../playback/session';
+import {oneEach} from '../../playerRules';
 import {colors, radius, type} from '../theme';
 import Icon from '../ui/Icon';
 import Tap from '../ui/Tap';
@@ -92,7 +93,7 @@ export default function EpisodesPanel({p, foot}: {p: Session; foot: number}) {
     const at = places?.[e.id];
     return at?.duration ? at.position / at.duration : 0;
   };
-  const list = now?.episodes || [];
+  const list = useMemo(() => oneEach(now?.episodes || [], id, show?.chosenVersions), [now, id, show]);
   const at = Math.max(0, list.findIndex(e => e.id === id));
 
   if (!show)

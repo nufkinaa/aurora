@@ -29,12 +29,14 @@ const applyProfile = async (pub, { note = "" } = {}) => {
   if (was === now) return;
   // (ended elsewhere: this browser's lock is void now — take it off; no
   // passcode is asked for a lock that no longer means anything)
+  const at = location.hash;
   if (now === null) { try { await api.kidsExit(""); } catch {} }
   await setProfile({ ...state.profile, kids: pub.kids || null, childMode: pub.childMode || null }, state.token);
   const film = /^#\/play\/([^?]+)/.exec(location.hash);
   if (!film) {
     document.getElementById("app").replaceChildren(); // the page of before goes at once, not when Home is there
-    navigate("#/");
+    // (the lists take a moment on a slow line: whoever left Children mode and opened a page meanwhile stays on it, drawn anew)
+    if (now !== null || location.hash === at) navigate("#/");
     window.dispatchEvent(new HashChangeEvent("hashchange"));
   } else if (now !== null) {
     // a film goes on only when it suits the age: what is loaded ahead would play for minutes

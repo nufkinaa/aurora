@@ -83,27 +83,35 @@ export const HeroPicture = React.memo(function HeroPicture({art, item, link = ''
 
 // ---- the name ---------------------------------------------------------------------------------------
 const LOGO = {w: 390, h: 118};
+const SLOW_MS = 900;
 // Every drawn name this run has asked for: its size on screen, or null when the title has none.
 const logos = new Map<string, {width: number; height: number} | null>();
 
-/** The title's drawn name, or its name in type. */
+/** The title's drawn name; in type when it has none, or while the drawn one takes its time. */
 export function Name({name, imdb}: {name: string; imdb: string | null}) {
   const [, redraw] = useState(0);
   const src = logoArt(imdb);
   const box = src ? logos.get(src.uri) : null;
+  const waits = src && box === undefined ? src.uri : null;
+  const [slow, setSlow] = useState<string | null>(null); // the one that did not come soon
+  useEffect(() => {
+    if (!waits) return;
+    const t = setTimeout(() => setSlow(waits), SLOW_MS);
+    return () => clearTimeout(t);
+  }, [waits]);
   const learn = (v: {width: number; height: number} | null) => {
     logos.set(src!.uri, v);
     redraw(n => n + 1);
   };
-  if (!src || box === null) {
-    return (
-      <Text style={[styles.name, name.length > 26 && styles.nameLong]} numberOfLines={2}>
-        {name}
-      </Text>
-    );
-  }
+  const typed = (at?: object) => (
+    <Text style={[styles.name, name.length > 26 && styles.nameLong, at]} numberOfLines={2}>
+      {name}
+    </Text>
+  );
+  if (!src || box === null) return typed();
   return (
     <View style={styles.logoRoom}>
+      {waits && slow === waits ? typed(styles.nameWaits) : null}
       <Image
         key={src.uri}
         source={src}
@@ -274,6 +282,7 @@ export const styles = StyleSheet.create({
   words: {justifyContent: 'flex-end', paddingLeft: spacing.contentLeft, paddingRight: spacing.pageX, paddingBottom: LOW + GAP},
   name: {...onPicture, color: colors.text, ...tight(fontSize.hero, 51), fontWeight: '800', letterSpacing: -1.5, maxWidth: 520},
   nameLong: tight(38, 42),
+  nameWaits: {position: 'absolute', left: 0, bottom: 0, width: 520}, // (by a `maxWidth` alone the room of one line is measured, and the second is cut)
   logoRoom: {height: LOGO.h, justifyContent: 'flex-end', alignItems: 'flex-start'},
   logoUnknown: {width: LOGO.w, height: LOGO.h},
   small: {...onPicture, color: colors.text, fontSize: 16, lineHeight: 22, fontWeight: '600', marginTop: 16, maxWidth: 520},

@@ -140,6 +140,9 @@ const check = (id, why = "") => {
   const entry = scanner.resolve(id);
   if (!item || !entry || !entry.path || !item.videoUrl) return { ok: false, why: "not a playable library title" };
   if (hasHebrew(item.subtitles)) return { ok: false, why: "has Hebrew", video: entry.path };
+  // (it had nothing to translate from, and now it has: fetched since, or named from its text)
+  const last = store.data.tried[entry.path];
+  if (last && last.why === "no subtitle to translate from" && pickSource(item.subtitles)) delete store.data.tried[entry.path];
   if (stateOf(entry.path)) return { ok: true, why: stateOf(entry.path), video: entry.path, item, already: true };
   if (triedRecently(entry.path, why)) return { ok: false, why: store.data.tried[entry.path].why, video: entry.path };
   return { ok: true, video: entry.path, item };
@@ -305,6 +308,7 @@ const askBatch = async (batch, from, context = "") => {
 // ---------- one title ----------
 const AI_NAME = T.AI_FILE_LABEL;
 
+const dateOf = (file) => fs.promises.stat(file).then((st) => st.mtimeMs, () => null);
 const cuesOfTrack = async (track, video) => {
   const subtitles = deps.subtitles();
   const emb = /^\/stream\/embedded\/[^/]+\/(\d+)$/.exec(track.url);
@@ -460,6 +464,7 @@ const run = async (job) => {
   }
   src = await fullOf(src, item, job.video);
   const o = opts();
+  const made = await dateOf(job.video);
   const cues = await cuesOfTrack(src, job.video);
   if (cues.length < 5) { remember(job.video, `the ${src.label} track has no lines`); return { ok: false, why: "nothing to translate" }; }
   if (cues.length > o.maxCues) { remember(job.video, `too long (${cues.length} lines)`); return { ok: false, why: `too long (${cues.length} lines)` }; }
@@ -495,12 +500,21 @@ const run = async (job) => {
   // the folder may have got a Hebrew file meanwhile (a provider, the admin)
   item = fresh();
   if (item && hasHebrew(item.subtitles)) return { ok: false, why: "has Hebrew now" };
+  // …or another version of the film has its place: these lines are timed for the old one
+  if ((await dateOf(job.video)) !== made) return { ok: false, why: "the film was replaced or removed meanwhile" };
   const srt = deps.subsync().toSrt(r.cues);
   const base = path.basename(job.video, path.extname(job.video));
   const file = path.join(path.dirname(job.video), `${base}.${AI_NAME}.srt`);
   const tmp = `${file}.part`;
   await fs.promises.writeFile(tmp, srt, "utf8");
-  await fs.promises.rename(tmp, file);
+  // (Windows refuses while a virus scanner reads the new file: once more in a moment, or what was
+  // paid for is thrown away, and the film is left alone for a week)
+  for (let left = 240; ; left--) {
+    try { await fs.promises.rename(tmp, file); break; } catch (e) {
+      if (!left || !/^(EPERM|EBUSY|EACCES)$/.test(e.code)) throw e;
+      await new Promise((r) => setTimeout(r, 250));
+    }
+  }
   store.data.files[file] = {
     video: job.video,
     from: { label: src.label, lang: src.lang, url: src.url },

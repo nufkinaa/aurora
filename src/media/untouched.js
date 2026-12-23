@@ -630,9 +630,8 @@ const realDeps = () => {
       try { list = require("./downloads").rawJobs(); } catch {}
       const ms = (v) => (typeof v === "number" ? v : Date.parse(v) || 0);
       const who = (j) => {
-        if (j.profileName) return j.profileName;
         const p = j.profile ? profiles.list().find((x) => x.id === j.profile) : null;
-        return p ? p.name : ID.test(String(j.profile || "")) ? null : j.profile || null;
+        return p ? p.name : j.profileName || (ID.test(String(j.profile || "")) ? null : j.profile || null);
       };
       return list.map((j) => ({
         status: j.status, smart: !!j.smart, auto: j.auto || null, destPath: j.destPath || null, imdbId: j.imdbId || null,
@@ -655,8 +654,7 @@ const realDeps = () => {
       try {
         const up = require("./uploads");
         return up._internals.jobs().filter((j) => j.status === "done" && j.dest).map((j) => {
-          const roots = (j.type === "show" ? config.LIBRARIES.shows : config.LIBRARIES.movies) || [];
-          const root = roots[j.rootIdx];
+          const root = up._internals.rootFor(j);
           return root ? { path: path.join(root, j.dest), at: j.finishedAt || 0 } : null;
         }).filter(Boolean);
       } catch { return []; }

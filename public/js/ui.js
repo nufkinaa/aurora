@@ -114,6 +114,9 @@ export const hapticOnRelease = (ms = 12) => {
   setTimeout(() => { if (releaseArmed) fire(); }, 2500);
 };
 
+// The first letters of a name, where there is no photograph of somebody.
+export const initials = (name) => String(name).trim().split(/\s+/).map((w) => [...w][0] || "").slice(0, 2).join("");
+
 // Route external artwork through the server's disk cache (/img/ext): repeat
 // loads become LAN-instant and browsing survives a flaky internet. Local
 // /img/... URLs and unknown hosts pass through untouched — the server
@@ -137,20 +140,31 @@ const PROXY_ART_HOSTS = new Set([
 // drawn 150px wide on a phone doesn't need a 200 KB scan. Local library
 // covers (/img/<id>) and proxied catalogue art both take it; stills, frames
 // and unknown hosts pass through untouched.
+// 1920: as wide as the catalogue's backdrops come. (This stopped at 1280
+// until 1.6.81, and the billboard — drawn ~2100px wide on a 1080p monitor,
+// more on a scaled laptop — was that picture stretched: elia's "the hero
+// always has low res photos".)
 const ART_MAX = 1920;
-// The first letters of a name, where there is no photograph of somebody.
-export const initials = (name) => String(name).trim().split(/\s+/).map((w) => [...w][0] || "").slice(0, 2).join("");
-export const artUrl = (u, w) => {
+// On a slow line (net.js) the picture is asked for at the size it is drawn,
+// not at the screen's 2–3× density: about a third of the bytes, and on a
+// phone-sized poster the difference is hard to see.
+const density = () => (lite() ? 1 : Math.min(2, window.devicePixelRatio || 1));
+export const artUrl = (u, w) => sized(u, w && Math.min(ART_MAX, Math.round(w * density())));
+// The one address a title's large picture has on this device: on Home's first screen, on its page, in the
+// wait before its film, and fetched ahead for any of them. (Each worked out a width of its own: a phone
+// fetched every suggestion twice.) In a wide window it stands beside the words (css/n/hero.css). A phone
+// shows a third of its width, on 400 dots an inch: past 1600 nobody sees a difference, and 1920 weighs
+// three quarters more.
+const LARGE = [960, 1280, 1600, 1920]; // (sizes the server makes: src/lib/imgvariant.js)
+export const largeArt = (u) => {
+  const most = Math.min(innerWidth, innerHeight) < 600 ? 1600 : ART_MAX;
+  const w = Math.max(innerWidth * (innerWidth >= 1000 ? 0.78 : 1), (innerHeight * 0.74 * 16) / 9) * density();
+  return sized(u, LARGE.find((step) => step >= Math.min(w, most)));
+};
+// `w`: in the screen's own dots
+const sized = (u, w) => {
   if (!u || typeof u !== "string") return u;
-  // On a slow line (net.js) the picture is asked for at the size it is drawn,
-  // not at the screen's 2–3× density: about a third of the bytes, and on a
-  // phone-sized poster the difference is hard to see.
-  const density = lite() ? 1 : Math.min(2, window.devicePixelRatio || 1);
-  // 1920: as wide as the catalogue's backdrops come. (This stopped at 1280
-  // until 1.6.81, and the billboard — drawn ~2100px wide on a 1080p monitor,
-  // more on a scaled laptop — was that picture stretched: elia's "the hero
-  // always has low res photos".)
-  const wq = w ? `w=${Math.min(ART_MAX, Math.round(w * density))}` : "";
+  const wq = w ? `w=${w}` : "";
   if (u.startsWith("/img/")) {
     // library covers and the cached metadata posters; stills/frames untouched
     return wq && /^\/img\/(?:meta\/)?[A-Za-z0-9._-]+$/.test(u) ? `${u}?${wq}` : u;
@@ -604,14 +618,19 @@ const airTime = (value) => {
   if (typeof value === "number") return value;
   return Date.parse(value);
 };
+// Its day. A plain date (midnight in Greenwich) is that day wherever it is read, as in the calendar:
+// west of Greenwich its moment is still the evening before.
+export const airDay = (released) => {
+  const d = new Date(airTime(released));
+  return d.getTime() % 86400000 ? d : new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+};
 
 // An episode's air date, short enough to sit on one line next to a runtime.
 // Same-year dates drop the year, because "12 Mar" reads faster than
 // "12 Mar 2026" when every other episode on the page says 2026 too.
 export const fmtAirDate = (released) => {
-  const t = airTime(released);
-  if (!Number.isFinite(t)) return "";
-  const d = new Date(t);
+  const d = airDay(released);
+  if (isNaN(d)) return "";
   const sameYear = d.getFullYear() === new Date().getFullYear();
   return d.toLocaleDateString(undefined, {
     day: "numeric",

@@ -127,6 +127,13 @@ const kidsGate = kids.createGate({
   onUnknown: askRating,
 });
 router.use(kidsGate);
+// The titles under an empty search box (below) leave out what the one who asks has finished:
+// asked in another person's name, they would say what that person has.
+router.get("/api/popular", (req, res, next) => {
+  const who = String(req.query.profile || "");
+  req.query.profile = authzLib().mayActAs(req, who) ? who : "";
+  next();
+});
 
 // ---------- skip intro ----------
 // One intro range per SHOW, marked once by anyone in the household from the
@@ -198,12 +205,10 @@ router.get("/api/tv/tuning", (req, res) => {
 // resume on one, so ExoPlayer has no frames to decode unseen before the
 // picture. {v: 1, keys: null} for anything it cannot read.
 router.get("/api/tv/keyframes/:id", async (req, res) => {
-  res.setHeader("Cache-Control", "private, max-age=3600");
-  try {
-    res.json(await require("../lib/tvkeys").forItem(req.params.id));
-  } catch {
-    res.json({ v: 1, keys: null });
-  }
+  const out = await require("../lib/tvkeys").forItem(req.params.id).catch(() => ({ v: 1, keys: null }));
+  // (none may be a drive that is still waking: the TV keeps what it may keep, and would not ask again for an hour)
+  res.setHeader("Cache-Control", out.keys ? "private, max-age=3600" : "no-store");
+  res.json(out);
 });
 
 // Which bytes of a library file a start at ?at=<second> reads (lib/tvkeys.js), so the TV asks
@@ -615,7 +620,8 @@ router.get("/sw-manifest.json", async (req, res) => {
         else if (/\.(js|css)$/.test(e.name)) {
           if (list) {
             const url = `${prefix}/${e.name}`;
-            if (packed.has(url)) continue;
+            // (nor hls.js: with no server only saved copies play, and those are files. An iPhone never loads it at all.)
+            if (packed.has(url) || prefix === "/js/vendor") continue;
             const a = jsassets.asset(pub, url);
             files.push(a && !single ? { url, from: `${url}?v=${a.hash}` } : url);
             made += a ? a.hash : "";
@@ -635,6 +641,13 @@ router.get("/sw-manifest.json", async (req, res) => {
   }
   res.setHeader("Cache-Control", "no-store");
   res.json(kept.data);
+});
+
+// (a disk that sleeps, a network drive that hangs: routes/stream.js)
+router.use("/api/offline/:what(options|prepare|status|cancel)/:id", (req, res, next) => {
+  const entry = scanner.resolve(req.params.id);
+  if (!entry || !entry.path) return next();
+  require("./stream").lookFirst(entry.path, req, res, next);
 });
 
 // Offline copies (media/offline.js): ask for one, then poll until ready.
@@ -823,11 +836,28 @@ const withOriginalAudio = (item) => {
 // "Not found", with what it was and where the same title is now, when that is known: every app
 // then says which title is gone and offers to get it again (media/gonetitles.js). A child's
 // answer names nothing.
-const goneAnswer = (req, id, item = null) => {
+const goneAnswer = (req, id, item = null, now = null) => {
   if (kidsFor(req)) return { error: "Not found" };
   if (!item) return { error: "Not found", ...goneTitles.lookup(id) };
   const title = item.showId ? scanner.findById(item.showId) || item : item;
-  return { error: "Not found", now: null, was: { imdbId: title.imdbId || null, type: item.showId ? "show" : "movie", title: title.title, ...(item.showId ? { season: item.season, episode: item.episode } : {}) } };
+  return { error: "Not found", now, was: { imdbId: title.imdbId || null, type: item.showId ? "show" : "movie", title: title.title, ...(item.showId ? { season: item.season, episode: item.episode } : {}) } };
+};
+
+// The files of a title that are still on the disk (one on a network drive is never looked at
+// here: a hung mount would hold the server).
+const stillThere = async (ids) => {
+  const gone = await Promise.all(ids.map((id) => {
+    const entry = scanner.resolve(id);
+    if (!entry) return true;
+    try { const at = require("../lib/drives").onPath(entry.path); if (at && at.network) return false; } catch {}
+    return goneTitles.fileGone(entry.path);
+  }));
+  return ids.filter((id, i) => !gone[i]);
+};
+// Deleted by hand since the last look: the listing hears of it now.
+const lookAgain = (id) => {
+  const entry = scanner.resolve(id);
+  if (entry) scanner.scanOf(entry.path).then(() => require("../realtime").libraryUpdated()).catch(() => {});
 };
 
 router.get("/api/item/:id", (req, res, next) => sendItem(req, res).catch(next));
@@ -873,7 +903,10 @@ const sendItem = async (req, res) => {
   const who = authzLib().askerId(req, req.query.profile);
   const several = versions.forItem(id, who);
   if (several && req.query.exact !== "1") {
-    id = several.chosen || id;
+    if (several.chosen) {
+      if ((await stillThere([several.chosen])).length) id = several.chosen;
+      else lookAgain(several.chosen); // (the title's other file plays)
+    }
     // (on a drive that is not answering: another one plays meanwhile)
     const away = (file) => { const e = scanner.resolve(file); return !!e && !!require("../lib/drives").unavailableFor(e.path); };
     if (away(id)) id = several.ids.find((file) => !away(file)) || id;
@@ -908,9 +941,8 @@ const sendItem = async (req, res) => {
         // an MP4's index: how big, and whether it comes first (the player's "stream or file?")
         const [gone, index] = await Promise.all([goneTitles.fileGone(entry.path), playprep.indexInfo(entry.path)]);
         if (gone) {
-          // deleted by hand since the last look: the listing hears of it now
-          scanner.scanOf(entry.path).then(() => require("../realtime").libraryUpdated()).catch(() => {});
-          return res.status(404).json(goneAnswer(req, id, item));
+          lookAgain(id);
+          return res.status(404).json(goneAnswer(req, id, item, (several && (await stillThere(several.ids))[0]) || null));
         }
         if (index) out = { ...out, index };
       }
@@ -1254,7 +1286,7 @@ const homeSteps = function* (profileId, kid, slim) {
     const v = verdict(i);
     return [v.homeAt, v.theatricalAt].find((x) => Number.isFinite(x)) ?? Infinity;
   };
-  const recent = [...movies, ...fit(hero.poolCached()), ...streamMovies].filter((i) => i.type === "movie" && i.year && i.year >= thisYear - 1);
+  const recent = [...movies, ...fit(hero.poolCached()), ...streamMovies].filter((i) => i.type === "movie" && (i.year >= thisYear - 1 || availability.isUpcoming(i)));
 
   const shelves = [...themes, ...homerows.genreShelves([...local, ...streamAll], likedGenres, { scoreOf: engine && engine.scoreOf })];
   const popular = streamMovies.length > streamShows.length ? streamMovies.flatMap((m, i) => [m, streamShows[i]]) : streamShows.flatMap((s, i) => [streamMovies[i], s]);

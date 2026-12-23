@@ -23,6 +23,7 @@ const discover = require("./discover");
 const downloads = require("./downloads");
 const profiles = require("../profiles");
 const libfiles = require("../lib/libfiles");
+const { spaceBack } = require("../lib/heldopen");
 const { fileInUse } = require("../lib/fileinuse");
 const { busyWhy } = require("../lib/busyfiles");
 const realtime = require("../realtime");
@@ -176,6 +177,7 @@ const sweep = async ({ now = Date.now(), tight = isTight } = {}) => {
   const cleaned = [];
   const gone = [];
   for (const job of jobs) {
+    await spaceBack(); // (of the one before: this one is judged by the room there is)
     const requester = people.find((p) => job.profile === p.id || job.profile === p.name);
     if (!requester) continue;
     const show = showOf(job.imdbId);

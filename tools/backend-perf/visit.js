@@ -51,11 +51,11 @@ const stand = (() => {
     const u = decodeURIComponent((/[?&]u=([^&]*)/.exec(url) || [])[1] || "");
     const w = Number((/[?&]w=(\d+)/.exec(url) || [])[1]) || 1280;
     if (/\/logo\//.test(u)) return { type: "image/png", body: name() };
-    const step = [480, 960, 1280, 1920].find((s) => s >= w) || 1920;
+    const step = [480, 960, 1280, 1600, 1920].find((s) => s >= w) || 1920;
     return { type: "image/webp", body: wide(step) };
   };
 })();
-for (const w of [100, 900, 1200, 1900]) stand(`/img/ext?u=x&w=${w}`);
+for (const w of [100, 900, 1200, 1500, 1900]) stand(`/img/ext?u=x&w=${w}`);
 
 // Between the TLS front and the server: counts, and hands out the stand-in pictures.
 const middle = (to) => new Promise((resolve) => {

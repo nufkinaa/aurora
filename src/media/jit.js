@@ -1388,6 +1388,7 @@ const startProducer = (dir, job, input, fromSeg, { quiet = false, fast = false }
     if (i >= 0) job.producers.splice(i, 1);
     run.proc = null;
     budget.forget(run);
+    if (code === 0 && require("./cutshort")(errTail)) code = 1; // (its drive dropped out: the film does not end here)
     if (code === 0 && !run.stopped) {
       // EOF: the last file is closed too, and no later keyframe will come
       run.ended = true;
