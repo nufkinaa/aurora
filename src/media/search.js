@@ -72,8 +72,9 @@ const LEET = { 0: "o", 1: "i", 3: "e", 4: "a", 5: "s", 7: "v" };
 // "ii" → 2, "two" → 2, "se7en" → seven → 7: applied to the query AND the title, so
 // either spelling finds either. A digit only reads as a letter INSIDE a word (r2d2,
 // 3d and 10th stay as they are).
-const canonWord = (w) => {
-  if (ROMAN[w]) return ROMAN[w];
+// (a name does not begin with a Roman numeral: "vi" is somebody typing "Vikings")
+const canonWord = (w, i) => {
+  if (ROMAN[w] && i !== 0) return ROMAN[w];
   const x = /^[a-z]+\d[a-z]+$/.test(w) ? w.replace(/\d/, (d) => LEET[d] || d) : w;
   return NUMWORD[x] || x;
 };
@@ -133,9 +134,12 @@ const forms = (text) => {
   const words = n ? n.split(" ") : [];
   const cw = words.map(canonWord);
   const lw = words.map(leetWord);
+  const end = words.length - 1;
   const out = {
     raw: mkView(words),
     canon: cw.some((w, i) => w !== words[i]) ? mkView(cw) : null,
+    // the number its last word is a word for, or null
+    num: end >= 0 && cw[end] !== words[end] ? cw[end] : null,
     leet: lw.some((w, i) => w !== words[i]) ? mkView(lw) : null,
     // the script: "he" Hebrew letters only, "la" Latin only, null both or neither
     sc: scriptOf(n),
@@ -284,8 +288,12 @@ const tierInside = (q, t, fuzzy, L) => {
 const tierForms = (qf, tf) => {
   let t = tierView(qf.raw, tf.raw);
   // the numeral spellings ("ii", "two", "se7en" → digits) are compared exactly:
-  // as digits "one" and "two" are a single edit apart, and they are not a typo
-  if (t < 1000 && (qf.canon || tf.canon)) t = Math.max(t, tierView(qf.canon || qf.raw, tf.canon || tf.raw, false));
+  // as digits "one" and "two" are a single edit apart, and they are not a typo;
+  // and as whole numbers: "one" is 1, not the start of 1917
+  if (t < 1000 && (qf.canon || tf.canon)) {
+    const as = tf.canon || tf.raw;
+    if (!qf.num || as.w.includes(qf.num)) t = Math.max(t, tierView(qf.canon || qf.raw, as, false));
+  }
   if (t < 900 && (qf.leet || tf.leet)) t = Math.max(t, tierView(qf.leet || qf.raw, tf.leet || tf.raw, false));
   return t;
 };
