@@ -1544,6 +1544,13 @@ const continueWatching = (profileId) => {
   return items.map(realEpisodeName);
 };
 
+// Where a row stands in those rules (continuerow.stageOf): only when that changes does a
+// save change what a Home holds.
+const homeStage = (profileId, itemId, row) => {
+  const e = continueRowLib().resolve(itemId, row, continueDeps(stateFor(profileId)), { keepOwned: true });
+  return continueRowLib().stageOf(row, { episode: !!(e && e.ser), creditsAt: row && e ? e.creditsAt() : null });
+};
+
 // The lookups the Continue Watching rules need, over one profile's state.
 const continueDeps = (state, view = null) => {
   const identity = identityLib();
@@ -2061,6 +2068,7 @@ module.exports = {
   forgetHistory,
   toggleWatchlist,
   continueWatching,
+  homeStage,
   watchlistItems,
   nextEpisode,
   realEpisodeName,

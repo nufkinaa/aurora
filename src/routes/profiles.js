@@ -624,8 +624,9 @@ router.post("/api/profiles/:id/progress", gate, (req, res) => {
   }
   // the row before this save: did this one PLAY? (media/untouched.js: the admin's
   // "nobody watched for 45 days" counts real play only, not opening)
-  const prevRow = (profiles.getProgress(req.params.id) || {})[itemId];
+  const prevRow = (profiles.getProgress(req.params.id) || {})[itemId] || null;
   const prev = prevRow ? { position: prevRow.position, finished: !!prevRow.finished } : null;
+  const stood = profiles.homeStage(req.params.id, itemId, prevRow);
   // `at`: when a late save (a queued offline one) was really made; `undo`:
   // the Undo of a ✕ on Continue Watching (profiles.setProgress)
   const at = typeof req.body.at === "number" && Number.isFinite(req.body.at) && req.body.at > 0 ? req.body.at : null;
@@ -634,8 +635,8 @@ router.post("/api/profiles/:id/progress", gate, (req, res) => {
   // (older than what the history holds: nothing was written, and nothing downstream is told)
   if (saved === false) return res.json({ ok: true, stale: true });
   res.json({ ok: true });
-  // (begun, or seen to the end: the only saves that change what a Home holds)
-  if (!prev || prev.finished !== (duration > 0 && position / duration > 0.95)) realtime.homeMoved(req.params.id);
+  // (begun, really watched, or over: the only saves that change what a Home holds)
+  if (stood !== profiles.homeStage(req.params.id, itemId, profiles.getProgress(req.params.id)[itemId])) realtime.homeMoved(req.params.id);
   untouchedLib().notePlay(req.params.id, itemId, prev, position, item);
   // a title with no Hebrew subtitles played by somebody who watches with Hebrew ones:
   // one is translated (media/subai.js; only with an AI key, and a title is queued
