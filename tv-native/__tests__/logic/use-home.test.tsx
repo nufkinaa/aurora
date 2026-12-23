@@ -208,6 +208,40 @@ test('Home stays on with something of the new answer held back: it is not merged
   expect(mockMerges).toBeLessThanOrEqual(1);
 });
 
+test('the TV wakes before its Wi-Fi: Home asks again when the line is back', async () => {
+  const p = start();
+  const a = await p.open();
+  await p.later(100);
+  server.home = homeOf(['new', 'x', 'y']); // (watched on the phone meanwhile)
+  server.down = true;
+  await p.app('background');
+  await p.later(100);
+  await p.app('active');
+  await p.later(100);
+  expect(a.row('continue')).toEqual(['x', 'y']);
+  server.down = false;
+  await p.hear('welcome');
+  await p.later(100);
+  expect(a.row('continue')).toEqual(['new', 'x', 'y']);
+  server.asked = [];
+  await p.hear('welcome'); // (nothing was missed: nothing is asked)
+  await p.later(100);
+  expect(homes()).toEqual([]);
+});
+
+test('no line on the first start: Home comes by itself once there is one', async () => {
+  const p = start();
+  server.down = true;
+  const a = await p.open();
+  await p.later(100);
+  expect(a.now().error).toBeTruthy();
+  server.down = false;
+  await p.hear('welcome');
+  await p.later(100);
+  expect(a.row('continue')).toEqual(['x', 'y']);
+  expect(a.now().error).toBe('');
+});
+
 test('Home is left again before its answer came: the next look at it asks anew', async () => {
   const p = start();
   const a = await p.open();
@@ -241,4 +275,17 @@ test("the launcher's rows are not written for a profile that was left while the 
   await p.act(async () => come());
   await p.later(100);
   expect(mockLauncher).not.toHaveBeenCalled();
+});
+
+test('a library with nothing in it says so, not that Aurora cannot be reached', async () => {
+  const p = start();
+  server.down = true;
+  const a = await p.open();
+  await p.later(100);
+  expect(a.now().error).toBeTruthy();
+  Object.assign(server, {down: false, home: homeOf([], [], [])});
+  await p.hear('library_updated');
+  await p.later(100);
+  expect(a.now().data).toEqual({hero: [], rows: []});
+  expect(a.now().error).toBe('');
 });

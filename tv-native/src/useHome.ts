@@ -129,6 +129,7 @@ export function useHome(profileId: string, live: boolean, look: React.RefObject<
   const take = useCallback(
     (h: Home) => {
       fresh.current = h;
+      setError('');
       const aud = audienceOf(profileId) || null;
       const prev = dataRef.current;
       const firstAnswer = !savedText.current;
@@ -148,6 +149,7 @@ export function useHome(profileId: string, live: boolean, look: React.RefObject<
   // ---- reading ------------------------------------------------------------------------------------------
   const readAt = useRef(0);
   const readGen = useRef(-1);
+  const missed = useRef(false); // the last one did not come
   const again = useCallback(() => {
     readAt.current = 0;
     if (liveRef.current) setTick(n => n + 1);
@@ -163,12 +165,17 @@ export function useHome(profileId: string, live: boolean, look: React.RefObject<
       .home(profileId)
       .then(h => {
         if (!on) return;
+        missed.current = false;
         came = true;
         take(h);
         noteShown(h.rows.find(r => r.id === 'household')?.items as never); // no toast for what the row shows
         syncHomeScreen(h.rows, profileId);
       })
-      .catch(e => on && !dataRef.current && setError(String(e?.message || e)));
+      .catch(e => {
+        if (!on) return;
+        missed.current = true;
+        if (!dataRef.current) setError(String(e?.message || e));
+      });
     return () => {
       on = false;
       if (!came) readAt.current = 0; // (left before it came: not read)
@@ -179,7 +186,12 @@ export function useHome(profileId: string, live: boolean, look: React.RefObject<
     return () => setHomeOnScreen(false);
   }, [live]);
   useEffect(() => {
-    const offs = [onMessage('library_updated', again), onHouseholdChanged(again)];
+    const offs = [
+      onMessage('library_updated', again),
+      onHouseholdChanged(again),
+      // (a TV that wakes asks before its Wi-Fi is back: once more when the line is)
+      onMessage('welcome', () => missed.current && again()),
+    ];
     return () => offs.forEach(off => off());
   }, [again]);
 
