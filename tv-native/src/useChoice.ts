@@ -126,7 +126,7 @@ export function useChoice(profileId: string | null) {
     known: (c: Choice) => known[choiceKey(c.it)] || null,
     retry: () => load(),
     /** Not this one. */
-    again: () => (all.current || at.ahead ? step() : load(true)),
+    again: () => (all.current || live.current.ahead ? step() : load(true)),
     back: () => {
       letGo(at.ahead);
       setState('');

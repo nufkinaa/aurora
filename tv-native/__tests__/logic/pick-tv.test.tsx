@@ -54,7 +54,7 @@ import {heroArt} from '../../src/cardArt';
 import {clearProfileCaches} from '../../src/profileScope';
 import {setPrefetchProfile, warmSection} from '../../src/prefetch';
 import Pick from '../../src/screens/Pick';
-import {useChoice} from '../../src/useChoice';
+import {choiceAhead, useChoice} from '../../src/useChoice';
 
 type Any = Record<string, unknown>;
 const film = (n: number, o: Any = {}): Any => ({id: `tt${n}`, imdbId: `tt${n}`, title: `Film ${n}`, type: 'movie', source: 'stream', poster: `/p/${n}`, backdrop: `/b/${n}`, ...o});
@@ -289,6 +289,13 @@ describe('the server does not answer', () => {
     await press('choose.again');
     expect(shown()).toMatch(/^tt\d+$/);
     expect([was, second]).not.toContain(shown());
+  });
+
+  test('another kind chosen meanwhile: it is not said that there is none of it', async () => {
+    await backWithout();
+    await press('choose.kind', 2);
+    expect(texts()).not.toContain('No show to suggest right now');
+    expect(mockToast).toHaveBeenLastCalledWith("Can't reach Aurora. Try again.");
   });
 
   test('a server without the internet: the few titles it has itself are what one chooses from', async () => {
