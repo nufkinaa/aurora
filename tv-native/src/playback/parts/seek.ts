@@ -74,8 +74,11 @@ export const addSeek = (p: Session) => {
     p.settle = {target, at: Date.now()};
     seekStarted(target);
     trail('play', {e: 'seek', from: Math.round(p.cur), to: Math.round(target)});
-    // Shared with the others, unless it came from them. (Held for a moment, to start with them: it plays.)
-    if (p.ours() && (mine || Date.now() >= p.partyEcho)) sendPartyState(!p.s.paused || p.aboutToGo(), target, 'seek');
+    // Shared with the others, unless it came from them. (Held for a moment, to start with them, or while
+    // they wait for somebody: it plays.)
+    if (p.ours() && (mine || Date.now() >= p.partyEcho)) {
+      sendPartyState(!p.s.paused || p.aboutToGo() || p.s.waiting.length > 0, target, 'seek');
+    }
 
     // Every seek ends the ones before it, a near one included: else a late answer for the old place
     // would pull the film there.

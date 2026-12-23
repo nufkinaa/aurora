@@ -57,4 +57,14 @@ describe('in a room', () => {
       [1025, true],
     ]);
   });
+
+  test('a jump while everybody waits for one of them: the film goes on there, it does not stop for all', async () => {
+    await together();
+    await told('party_state', {code: 'ABCD', playing: false, position: 1006, at: Date.now(), now: Date.now(), kind: 'wait', waiting: ['Dana'], by: null});
+    expect(said()).toContain('Dana');
+    await wait(2000);
+    await key('right');
+    await wait(1000);
+    expect(jumps().map(d => d.playing)).toEqual([true]);
+  });
 });
