@@ -77,7 +77,7 @@ header > a, header > button { color: var(--ink2); font-size: 15px; font-weight: 
 /* (on a phone the answers stand under the words, which then have the whole line) */
 /* (in a narrow place, a phone or a tablet's second column, what to press goes under the words) */
 .rows { container: rows / inline-size; }
-@container rows (max-width: 480px) { .wrong, .asks, .under { flex-wrap: wrap; } .wrong > .grow, .asks > .grow { flex-basis: calc(100% - 40px); } .under > .grow { flex-basis: 100%; } .wrong > .btn, .asks > .grow + .btn { margin-left: 38px; } .under > .grow + .btn { margin-left: -10px; } }
+@container rows (max-width: 420px) { .wrong, .asks, .under { flex-wrap: wrap; } .wrong > .grow, .asks > .grow { flex-basis: calc(100% - 40px); } .under > .grow { flex-basis: 100%; } .wrong > .btn, .asks > .grow + .btn { margin-left: 38px; } .under > .grow + .btn { margin-left: -10px; } }
 .wrong .dot { background: var(--red); } .wrong .ic { color: var(--red); }
 .good .dot, .dot.good { background: var(--green); }
 /* the house in numbers */
