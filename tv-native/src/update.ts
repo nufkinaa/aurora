@@ -172,6 +172,19 @@ export const openRelaunchSettings = async () => {
     return false;
   }
 };
+// Handed over, Android replaces the app within seconds, or writes down why it will not (it wants to ask first, there
+// is no room: UpdateResultReceiver). Without that answer "Restart now" would stand at "Installing" for good.
+const ANSWER_MS = 5 * 60000;
+const goIn = async (path: string) => {
+  const before = (await quiet!.quietStatus?.())?.at;
+  const r = await quiet!.installQuietly!(path);
+  for (const until = Date.now() + ANSWER_MS; r === 'committed' && Date.now() < until; ) {
+    await new Promise<void>(next => setTimeout(() => next(), 1000));
+    const now = await quiet!.quietStatus?.();
+    if (now && now.at !== before && now.status !== 0) return 'refused';
+  }
+  return r === 'committed' ? 'silent' : r;
+};
 /** Install the fetched build now and come back as the new version. */
 export const restartIntoUpdate = async (): Promise<void> => {
   if (!quiet || !quiet.installQuietly || !quietPath) throw new Error('The update is no longer waiting');
@@ -179,7 +192,7 @@ export const restartIntoUpdate = async (): Promise<void> => {
   try {
     await quiet.armRelaunch?.();
   } catch {}
-  const r = await quiet.installQuietly(p);
+  const r = await goIn(p);
   if (r !== 'committed') throw new Error('This TV cannot install it by itself');
   quietPath = null;
 };

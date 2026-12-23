@@ -101,6 +101,26 @@ describe('a TV that updates itself', () => {
     expect(mockTv.onLeaving).toEqual(['/a.apk']); // (UpdaterModule.kt knows when nothing of Aurora is to be seen)
   });
 
+  test('"Restart now" that Android refuses a moment later says so', async () => {
+    await comes();
+    let said = '';
+    u.restartIntoUpdate().catch(e => (said = e.message));
+    await later(3000);
+    expect(mockTv.quiet).toEqual(['/a.apk']);
+    expect(said).toBe('');
+    Object.assign(mockTv, {status: -1, at: Date.now()});
+    await later(1500);
+    expect(said).toBe('This TV cannot install it by itself');
+  });
+
+  test('…and one that is never answered does not wait for good', async () => {
+    await comes();
+    let said = '';
+    u.restartIntoUpdate().catch(e => (said = e.message));
+    await later(10 * MIN);
+    expect(said).toBe('This TV cannot install it by itself');
+  });
+
   test('refused as they left: it is not said to be ready again, the ordinary question comes', async () => {
     await comes();
     expect(u.updateReady()).toEqual(build);
