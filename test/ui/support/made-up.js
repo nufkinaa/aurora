@@ -51,7 +51,7 @@ const setup = async (srv) => {
 
 // Somebody who has been here a while. A new one whenever a press has changed something.
 let n = 0;
-const livedIn = async (srv, { tv = false } = {}) => {
+const livedIn = async (srv, { tv = false, friend = true } = {}) => {
   const { api, lib, profiles } = srv;
   const p = await api.createProfile(`Dana ${(++n).toString(36)}${Date.now().toString(36).slice(-3)}`, { open: true });
   const h = await api.as(p);
@@ -64,8 +64,11 @@ const livedIn = async (srv, { tv = false } = {}) => {
   for (const m of [...cat.CATALOGUE.movie.slice(4, 9), ...cat.CATALOGUE.series.slice(2, 5)]) await say("watchlist", { add: true, stream: asStream(m) });
   await say("watchlist", { stream: { imdbId: "tt8200001", type: "show", title: "Night Harbour", year: 2024 } });
   await say("preferences", { likedGenres: ["Drama", "Sci-Fi", "Mystery"] });
-  const m = cat.CATALOGUE.movie[10];
-  await api.ok("POST", `/api/profiles/${profiles.Avi.id}/recommend`, { to: [p.id], note: "The ending!", title: asStream(m) }, await api.as(profiles.Avi)).catch(() => {});
+  if (friend) { // (nobody may send more than twelve in an hour)
+    srv.sent = (srv.sent || 0) + 1;
+    const from = srv.sent <= 12 ? profiles.Avi : profiles.Wren;
+    await api.ok("POST", `/api/profiles/${from.id}/recommend`, { to: [p.id], note: "The ending!", title: asStream(cat.CATALOGUE.movie[10]) }, await api.as(from));
+  }
   p.gone = async () => { if (p.tv) await p.tv.stop(); await api.call("DELETE", `/api/admin/profiles/${p.id}`, undefined, api.admin).catch(() => {}); };
   if (tv) { p.tv = new SimTV({ url: srv.url, profile: p, name: "Living room TV" }); await p.tv.start(); }
   return p;
@@ -78,7 +81,7 @@ const child = async ({ api }) => {
   p.gone = async () => { await api.call("DELETE", `/api/admin/profiles/${p.id}`, undefined, api.admin).catch(() => {}); };
   return p;
 };
-const personOf = (srv, { as = "" } = {}) => async () => (as === "kid" ? child(srv) : as ? { ...srv.profiles[as], gone: async () => {} } : livedIn(srv, { tv: true }));
+const personOf = (srv, { as = "", friend = false } = {}) => async () => (as === "kid" ? child(srv) : as ? { ...srv.profiles[as], gone: async () => {} } : livedIn(srv, { tv: true, friend }));
 
 // What the pages ask of the outside through the server and what no test may start for real:
 // the copies there are, and the downloads.

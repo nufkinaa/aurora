@@ -65,6 +65,18 @@ ui.test("Pick a few you loved, on an iPad on its side: its words stand beside th
 
 const SMALL = { viewport: small.viewport, device: small.device };
 
+ui.test("the smallest iPhone, a full house: the last face at the door stands clear of the ground", SMALL, async ({ page, api, srv }) => {
+  for (let i = 0; i < 12; i++) await api.createProfile(`House ${i} ${Date.now().toString(36).slice(-3)}`, { open: true });
+  await page.goto(`${srv.url}/`, { waitUntil: "domcontentloaded", timeout: 45000 });
+  await page.locator(".door-face").nth(11).waitFor();
+  const [last, ground] = await page.evaluate(() => {
+    const door = document.querySelector("body .door");
+    door.scrollTop = 1e6;
+    return [[...door.querySelectorAll(".door-name")].pop().getBoundingClientRect().bottom, door.querySelector(".door-ground").getBoundingClientRect().top].map(Math.round);
+  });
+  assert.ok(last <= ground, `the last name ends at ${last} px, the ground begins at ${ground} px`);
+});
+
 ui.test("the smallest iPhone: the password's field at the door stands clear of the keyboard", SMALL, async (h) => {
   const { page, api, srv } = h;
   const locked = await api.createProfile(`Lock ${Date.now().toString(36)}`);

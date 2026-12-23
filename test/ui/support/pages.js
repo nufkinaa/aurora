@@ -27,7 +27,7 @@ const still = async ({ page, tap }) => {
 };
 
 const PAGES = [
-  { name: "Home", hash: "#/", ready: ".hero .btn" },
+  { name: "Home", friend: true, hash: "#/", ready: ".hero .btn" },
   { name: "Movies", hash: "#/movies", ready: ".grids .card" },
   { name: "Shows", hash: "#/shows", ready: ".grids .card" },
   { name: "Search", hash: "#/search", ready: ".screen.finding" },
@@ -51,7 +51,7 @@ const PAGES = [
   { name: "Wrapped", hash: "#/wrapped", as: "Wren", ready: ".year" },
   { name: "Taste", hash: "#/taste" },
   { name: "What's new", hash: "#/new" },
-  { name: "From people you know", hash: "#/household", beside: /^You sent/ },
+  { name: "From people you know", friend: true, hash: "#/household", beside: /^You sent/ },
   { name: "What you sent", hash: "#/household/sent", beside: /^For you/ },
   { name: "A series of films", hash: "#/franchise/test-saga", ready: ".grids .card" },
   { name: "The remote", hash: "#/remote", ready: ".rm" },
