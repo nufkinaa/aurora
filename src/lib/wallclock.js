@@ -14,12 +14,12 @@ const zoneOff = (tz) => {
 };
 
 // → (ms) => a Date to be read with the getUTC… ones: they say what that wall shows. A zone nobody
-// knows is this machine's. (Asking Intl costs microseconds, so once a day of the calendar: only on a
+// knows is this machine's (or what `orElse` says, ms east of UTC). (Asking Intl costs microseconds, so once a day of the calendar: only on a
 // day the clocks change is it asked for each moment.)
-const wallOf = (tz) => {
-  let offAt = hereOff;
+const wallOf = (tz, orElse = hereOff) => {
+  let offAt = null;
   try { if (tz) offAt = zoneOff(String(tz)); } catch {}
-  if (offAt === hereOff) return (ms) => new Date(ms + hereOff(ms));
+  if (!offAt) return (ms) => new Date(ms + orElse(ms));
   const DAY = 86400000;
   const days = new Map(); // day (UTC) -> its offset, or null: it changes in it
   return (ms) => {

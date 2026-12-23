@@ -3,6 +3,7 @@
 // profile for CACHE_MS, so a visit to Home never scans the history.
 "use strict";
 const { wordsOf: norm } = require("../util");
+const { wallOf } = require("../wallclock");
 
 const DAY = 86400000;
 const CACHE_MS = 5 * 60 * 1000;
@@ -17,16 +18,18 @@ const GENRE_WORD = {
 
 const SHOW_RE = /\s*·\s*S\d+\s*E\d+.*$/i;
 
-// in: { now, tzo, sessions: [{ startedAt, watchedSec, content, device }] (this
+// in: { now, tzo, tz, sessions: [{ startedAt, watchedSec, content, device }] (this
 //   person's only), progress: { itemId: row }, titles: { key: row },
 //   myList, ratings: { id: stars }, findById, nextEpisode, genresOf(title),
 //   jobs: [raw download jobs of this person], idForPath, newEpisode }
 const factsFrom = (inp) => {
   const now = inp.now;
   const tzo = inp.tzo || 0;
-  const localMs = (ms) => ms - tzo * 60000;
-  const dayKey = (ms) => new Date(localMs(ms)).toISOString().slice(0, 10);
-  const hourOf = (ms) => new Date(localMs(ms)).getUTCHours();
+  // (with the zone's name the hour each sitting had then: `tzo` is today's, an hour off for the ones
+  // before the clocks changed)
+  const wall = wallOf(inp.tz, () => -tzo * 60000);
+  const dayKey = (ms) => wall(ms).toISOString().slice(0, 10);
+  const hourOf = (ms) => wall(ms).getUTCHours();
   const f = {};
   const sessions = (inp.sessions || []).filter((s) => s && s.watchedSec > 0 && s.startedAt);
   const progress = inp.progress || {};
@@ -38,7 +41,8 @@ const factsFrom = (inp) => {
   let lastSec = 0;
   const byDay = new Map();
   const today = dayKey(now);
-  const yesterday = dayKey(now - DAY);
+  const dayBefore = (d) => new Date(Date.parse(today) - d * DAY).toISOString().slice(0, 10);
+  const yesterday = dayBefore(1);
   let recent30 = 0, late30 = 0, phone30 = 0;
   let recent21 = 0, short21 = 0, sec21 = 0;
   const show21 = new Map();
@@ -91,7 +95,7 @@ const factsFrom = (inp) => {
   // days in a row with 10+ minutes, up to today (or yesterday, if today has none yet)
   let streak = 0;
   for (let d = (byDay.get(today) || 0) >= 600 ? 0 : 1; d < 62; d++) {
-    if ((byDay.get(dayKey(now - d * DAY)) || 0) >= 600) streak++;
+    if ((byDay.get(dayBefore(d)) || 0) >= 600) streak++;
     else break;
   }
   f.streak = streak;
@@ -199,7 +203,7 @@ const genresOfFactory = (scanner) => {
   return (title) => map.get(norm(title)) || [];
 };
 
-const gather = (profile, now, tzo) => {
+const gather = (profile, now, tzo, tz) => {
   const telemetry = require("../../telemetry");
   const profiles = require("../../profiles");
   const scanner = require("../../media/scanner");
@@ -226,7 +230,7 @@ const gather = (profile, now, tzo) => {
     return rows[0] && rows[0].title ? rows[0].title : null;
   }, null);
   return factsFrom({
-    now, tzo, sessions,
+    now, tzo, tz, sessions,
     progress: state.progress || {},
     titles: state.titles || {},
     myList: watchlist.length,
@@ -240,11 +244,11 @@ const gather = (profile, now, tzo) => {
   });
 };
 
-const factsFor = (profile, { now = Date.now(), tzo = 0 } = {}) => {
-  const key = `${profile.id}|${tzo}`;
+const factsFor = (profile, { now = Date.now(), tzo = 0, tz } = {}) => {
+  const key = `${profile.id}|${tzo}|${tz || ""}`;
   const hit = cache.get(key);
   if (hit && now - hit.at < CACHE_MS && now >= hit.at) return hit.facts;
-  const facts = gather(profile, now, tzo);
+  const facts = gather(profile, now, tzo, tz);
   cache.set(key, { at: now, facts });
   if (cache.size > 300) cache.delete(cache.keys().next().value);
   return facts;
