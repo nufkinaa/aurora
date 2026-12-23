@@ -367,22 +367,24 @@ const validate = (answer, { cands = [], tokens = [], check = () => true, nameOf 
 };
 
 // The seats a candidate suits by the code's own reading: its vibe chips
-// match, or their taste fits it well.
+// match (`asked`), or their taste fits it well.
 const suitsBy = (c, seats) => {
   const vibes = [];
+  const asked = [];
   const who = [];
   seats.forEach((s, i) => {
     const hit = (s.vibe && s.vibe.moods || []).filter((id) => vibeMatch(c, id));
     const fit = c.fits ? c.fits[i] : null;
-    if (hit.length) { for (const id of hit) if (!vibes.includes(id)) vibes.push(id); }
+    for (const id of hit) if (!vibes.includes(id)) vibes.push(id);
+    if (hit.length) asked.push(s.token);
     if (hit.length || (fit != null && fit >= 2 / 3)) who.push(s.token);
   });
-  return { vibes, who };
+  return { vibes, asked, who };
 };
 // A reason written here (the model was off, or left a gap).
 const codeReason = (c, seats, nameOf) => {
-  const { vibes, who } = suitsBy(c, seats);
-  const names = namesLine(who.map(nameOf));
+  const { vibes, asked, who } = suitsBy(c, seats);
+  const names = namesLine((vibes.length ? asked : who).map(nameOf));
   const labels = vibes.map((id) => VIBE_BY_ID.get(id).label);
   if (labels.length && names) {
     const words = labels.map((l, i) => (i ? l.toLowerCase() : l));
