@@ -10,7 +10,7 @@ import {runSearch, SettleNote} from './searchFlow';
 import {tmLap, tmStart} from './telemetry'; // [analytics]
 import {track} from './usage';
 
-const TYPING = 250; // after the last letter
+const TYPING = 150; // after the last letter
 const HOLD = 900; // a weak first answer waits this long for the catalogue's
 const HOLD_SENTENCE = 3000; // …and a sentence longer: it may be a title's whole name
 const THINK = 1100; // a sentence left standing this long is a question
@@ -49,9 +49,11 @@ export function useSearch(profileId: string) {
   asks.current = !child;
   const seq = useRef(0);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const line = useRef<AbortController | null>(null); // (an ask for the catalogue holds one of the few places a device has, for seconds)
   const stop = () => {
     timers.current.forEach(clearTimeout);
     timers.current = [];
+    line.current?.abort();
   };
   const after = (fn: () => void, ms: number) => {
     timers.current.push(setTimeout(fn, ms));
@@ -88,7 +90,7 @@ export function useSearch(profileId: string) {
   );
 
   const search = useCallback(
-    async (text: string, live: () => boolean, sent: boolean, voice: boolean) => {
+    async (text: string, live: () => boolean, sent: boolean, voice: boolean, server: (o: {wait: boolean; pin: string | null}) => Promise<SearchAnswer>) => {
       let name = text;
       let first: SearchAnswer | null = null;
       let finds: Finds | null = null;
@@ -130,7 +132,7 @@ export function useSearch(profileId: string) {
 
       tmStart('search'); // [analytics] asked → shown (the time only; never the text)
       const done = await runSearch<SearchAnswer>({
-        ask: ({wait, pin}) => api.searchAll(text, {wait, commit: sent, voice, pin, profileId}),
+        ask: server,
         paint: (r, step) => {
           tmLap('search_results', 'search', step === 'local' ? 'library' : 'catalogue'); // [analytics]
           if (voice && r.q && r.q !== name) setQ((name = r.q));
@@ -187,7 +189,7 @@ export function useSearch(profileId: string) {
       // (what came was only noise around a sentence: that is nothing, too)
       if (live()) add({note: any ? (done.failed ? 'partial' : null) : answered ? null : done.note || 'none'});
     },
-    [profileId, remember],
+    [remember],
   );
 
   /** `sent`: not a letter on the way to more (OK, a line of the page, the microphone). */
@@ -202,9 +204,14 @@ export function useSearch(profileId: string) {
         return setPhase('start');
       }
       setPhase(p => (p === 'shown' || p === 'stale' ? 'stale' : 'waiting'));
-      after(() => search(words, () => my === seq.current, sent, voice), sent ? 0 : TYPING);
+      const {signal} = (line.current = new AbortController());
+      const ask = (o: object) => api.searchAll(words, {...o, commit: sent, voice, profileId, signal});
+      // (asked with every letter, so that the answer is there when no other follows)
+      const ahead = sent ? null : ask({ahead: true});
+      ahead?.catch(() => {});
+      after(() => search(words, () => my === seq.current, sent, voice, o => (!o.wait && ahead) || ask(o)), sent ? 0 : TYPING);
     },
-    [search],
+    [search, profileId],
   );
 
   return {q, setQ, phase, found, recent, type, remember, forget};

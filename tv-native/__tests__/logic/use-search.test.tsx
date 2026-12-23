@@ -56,11 +56,40 @@ afterEach(async () => {
 test('what was typed is shown at once, and the catalogue only adds to it', async () => {
   server(answer([title('dune', 1000)], {pending: true}), answer([title('dune part two', 900), title('dune', 1000)]));
   await type('dune');
-  expect([s.phase, mockAsk.mock.calls.length]).toEqual(['waiting', 0]); // (a letter may still come)
+  expect([s.phase, mockAsk.mock.calls.length]).toEqual(['waiting', 1]); // (a letter may still come)
   await pass(260);
   expect([s.phase, names()]).toEqual(['shown', ['dune']]);
   await pass(2100);
   expect([names(), s.found!.note]).toEqual([['dune', 'dune part two'], null]);
+});
+
+test('the server is asked with every letter, and its answer is there when no other follows', async () => {
+  mockAsk.mockImplementation((_q: string, o: {ahead?: boolean}) => new Promise(ok => setTimeout(() => ok(answer([title('dune', 1000)])), 90)));
+  await type('dun');
+  await pass(100);
+  await type('dune');
+  expect(mockAsk.mock.calls.map(([q, o]) => [q, o.ahead])).toEqual([['dun', true], ['dune', true]]);
+  await pass(149);
+  expect(s.phase).toBe('waiting'); // (a letter may still come)
+  await pass(2);
+  expect([s.phase, names(), mockAsk.mock.calls.length]).toEqual(['shown', ['dune'], 2]);
+});
+
+test('a letter ends the asks of the one before: they hold the few places a device has', async () => {
+  const open = new Set<AbortSignal>();
+  mockAsk.mockImplementation((_q: string, o: {wait?: boolean; signal: AbortSignal}) => {
+    if (!o.wait) return Promise.resolve(answer([title('dune', 1000)], {pending: true}));
+    open.add(o.signal);
+    o.signal.addEventListener('abort', () => open.delete(o.signal));
+    return new Promise(() => {}); // (a slow catalogue)
+  });
+  for (const q of ['dun', 'dune', 'dune p', 'dune pa', 'dune par']) {
+    await type(q);
+    await pass(1000);
+  }
+  expect([mockAsk.mock.calls.length, open.size]).toEqual([10, 1]);
+  await act(async () => r.unmount());
+  expect(open.size).toBe(0);
 });
 
 test('a weak answer waits a moment for the catalogue’s', async () => {

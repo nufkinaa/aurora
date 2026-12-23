@@ -1078,6 +1078,15 @@ const fetchBounded = (url: string, init: RequestInit, firstByteMs: number): Prom
       resolve(new Response(xhr.status === 304 ? null : xhr.response, {status: xhr.status, statusText: xhr.statusText, headers: h}));
     };
     arm(firstByteMs, 'The server took too long to answer');
+    // Nobody waits for it any more: it is taken off the line, and nothing is heard of it (it did not fail).
+    const drop = () => {
+      if (done) return;
+      done = true;
+      if (timer) clearTimeout(timer);
+      xhr.abort();
+    };
+    if (init.signal?.aborted) return drop();
+    init.signal?.addEventListener('abort', drop);
     xhr.send(init.body == null ? null : (init.body as string));
   });
 
@@ -1866,10 +1875,12 @@ export const api = {
   // with it, after the live catalogue and the related row. `pin`: the card
   // that is first on screen stays first unless something matches better.
   // `voice`: q is what the microphone heard (the server tidies it, media/spoken.js).
-  searchAll: (q: string, o: {wait?: boolean; commit?: boolean; voice?: boolean; pin?: string | null; profileId?: string} = {}) =>
+  // `ahead`: from memory only, for a letter that may not be the last. `signal`: once aborted, no answer comes.
+  searchAll: (q: string, o: {wait?: boolean; ahead?: boolean; commit?: boolean; voice?: boolean; pin?: string | null; profileId?: string; signal?: AbortSignal} = {}) =>
     request<SearchAnswer>(
-      `/api/search?v=2&q=${encodeURIComponent(q)}${o.wait ? '&wait=1' : ''}${o.commit ? '&commit=1' : ''}${o.voice ? '&voice=1' : ''}` +
+      `/api/search?v=2&q=${encodeURIComponent(q)}${o.wait ? '&wait=1' : o.ahead ? '&ahead=1' : ''}${o.commit ? '&commit=1' : ''}${o.voice ? '&voice=1' : ''}` +
         `${o.pin ? `&pin=${encodeURIComponent(o.pin)}` : ''}${o.profileId ? `&profile=${encodeURIComponent(o.profileId)}` : ''}`,
+      {signal: o.signal},
     ),
   searchSuggest: (q: string, profileId?: string) =>
     request<{suggestions: SearchSuggestion[]}>(
