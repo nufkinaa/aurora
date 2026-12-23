@@ -249,6 +249,14 @@ describe('the remote', () => {
     expect(mockAsked).toEqual(['choose.play']);
   });
 
+  test('two quick presses on "Choose together" open one room', async () => {
+    await open();
+    await flush();
+    await press('choose.together');
+    mockNav.may = false; // (navLock.ts: the first one is still opening)
+    await press('choose.together');
+    expect(pushed).toEqual([['GroupPick', undefined]]);
+  });
 });
 
 describe('the server does not answer', () => {

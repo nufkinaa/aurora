@@ -159,7 +159,7 @@ export default function Pick({navigation}: NativeStackScreenProps<RootStackParam
         {state === 'none' ? <Text style={[styles.fact, styles.none]}>{kind ? `No ${kind} to suggest right now` : 'Nothing to suggest yet'}</Text> : null}
         <TVFocusGuideView autoFocus style={styles.quiet}>
           {before ? <Btn uiId="choose.back" icon="back" label={`Back to ${before.it.title.length > 30 ? `${before.it.title.slice(0, 29)}\u2026` : before.it.title}`} edgeLeft onPress={choice.back} /> : null}
-          {kid ? null : <Btn uiId="choose.together" icon="people" label="Choose together" edgeLeft={!before} onPress={() => navigation.push('GroupPick')} />}
+          {kid ? null : <Btn uiId="choose.together" icon="people" label="Choose together" edgeLeft={!before} onPress={() => canNavigate(navigation as never) && navigation.push('GroupPick')} />}
         </TVFocusGuideView>
       </View>
       <NavRail active="ai" />
