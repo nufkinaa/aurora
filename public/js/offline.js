@@ -1184,8 +1184,10 @@ const storageEstimate = async () => {
 
 export const registerWorker = () => {
   if (!available()) return;
+  // (a page without an import map has loaded this file from its plain address: its worker keeps
+  // the modules one by one, and is another worker once the browser is a newer one)
   navigator.serviceWorker
-    .register("/sw.js")
+    .register(/[?&]v=/.test(import.meta.url) ? "/sw.js" : "/sw.js?modules")
     .then((reg) => {
       // keep the precached shell current with what the server has now
       const ping = () => (reg.active || navigator.serviceWorker.controller)?.postMessage({ type: "precache" });

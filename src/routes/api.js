@@ -375,7 +375,7 @@ router.get("/api/changelog", (req, res) => {
 // Everything the app shell is made of, for the service worker to precache
 // so the app boots with no server in reach. Versioned by the files' mtimes,
 // so a deploy makes the worker re-fetch exactly once.
-let shellManifest = { at: 0, data: null };
+const shellManifests = [{ at: 0, data: null }, { at: 0, data: null }]; // (in packs, one by one)
 // A few dozen kilobytes of noise for the app to time (js/net.js): how fast
 // THIS device reaches THIS server. Random bytes so nothing between the two
 // can compress them, never cached, capped so it can't be used to pull data.
@@ -549,7 +549,10 @@ router.get("/api/person/:id", async (req, res) => {
 router.get("/sw-manifest.json", async (req, res) => {
   const fs = require("fs");
   const pub = path.join(__dirname, "..", "..", "public");
-  if (Date.now() - shellManifest.at > 30000 || !shellManifest.data) {
+  // `?modules=1`: a browser without import maps loads each module by itself, from its plain address
+  const single = req.query.modules === "1";
+  const kept = shellManifests[single ? 1 : 0];
+  if (Date.now() - kept.at > 30000 || !kept.data) {
     // What the app shell is made of: the page, the ONE stylesheet it loads
     // (the bundle — the six source sheets used to be listed too, 76 KB a
     // phone downloaded and nothing ever asked its cache for) and every
@@ -559,7 +562,7 @@ router.get("/sw-manifest.json", async (req, res) => {
     // worker's copy costs no second download.
     const files = ["/", "/index.html", "/fonts/aurora-text-latin.woff2"];
     let stamp = 0;
-    let made = "";
+    let made = single ? "modules" : "";
     try {
       const assetver = require("../lib/assetver");
       const v = assetver.versionFor(path.join(pub, "css", "aurora.css"));
@@ -568,7 +571,7 @@ router.get("/sw-manifest.json", async (req, res) => {
     } catch { files.push("/css/aurora.css"); }
     const jsassets = require("../lib/jsassets");
     const packed = new Set();
-    for (const k of await require("../lib/jspacks").current(pub, require("../lib/assetver").BOOT_ENTRIES)) {
+    for (const k of single ? [] : await require("../lib/jspacks").current(pub, require("../lib/assetver").BOOT_ENTRIES)) {
       files.push({ url: k.url, from: `${k.url}?v=${k.hash}` });
       made += k.hash;
       for (const url of k.own) packed.add(url);
@@ -581,7 +584,7 @@ router.get("/sw-manifest.json", async (req, res) => {
             const url = `${prefix}/${e.name}`;
             if (packed.has(url)) continue;
             const a = jsassets.asset(pub, url);
-            files.push(a ? { url, from: `${url}?v=${a.hash}` } : url);
+            files.push(a && !single ? { url, from: `${url}?v=${a.hash}` } : url);
             made += a ? a.hash : "";
           }
           try { stamp = Math.max(stamp, Math.floor(fs.statSync(path.join(dir, e.name)).mtimeMs)); } catch {}
@@ -595,10 +598,10 @@ router.get("/sw-manifest.json", async (req, res) => {
     // same sources re-printed differently (esbuild added or removed) are a
     // different shell.
     const version = `${stamp}-${require("crypto").createHash("md5").update(made).digest("hex").slice(0, 8)}`;
-    shellManifest = { at: Date.now(), data: { version, files } };
+    Object.assign(kept, { at: Date.now(), data: { version, files } });
   }
   res.setHeader("Cache-Control", "no-store");
-  res.json(shellManifest.data);
+  res.json(kept.data);
 });
 
 // Offline copies (media/offline.js): ask for one, then poll until ready.

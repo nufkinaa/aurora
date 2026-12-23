@@ -95,10 +95,13 @@
   <!-- The site itself did not come whole: a script or the styles lost on a bad
        line, or a deploy between one module and the next (an import then names a
        binding the older one lacks). It is loaded again by itself, at most once a
-       minute; if that was not enough the page says so and asks. -->
+       minute; if that was not enough the page says so and asks.
+       And the way over to a newer page, when this one came from the device's copy
+       (sw.js keptPage). Here, and not in main.js: what the newer one repairs may be
+       a main.js that died. -->
   <script>
     (() => {
-      const again = (after) => {
+      const again = window.__auroraAgain = (after) => {
         try {
           const k = "aurora-mixed-reload";
           if (Date.now() - Number(sessionStorage.getItem(k) || 0) < 60000) return false;
@@ -125,11 +128,33 @@
       addEventListener("error", (e) => {
         const t = e.target;
         const part = t && ((t.tagName === "SCRIPT" && t.type === "module") || (t.tagName === "LINK" && t.rel === "stylesheet"));
-        if (!part && !/Importing binding name|does not provide an export named/.test(String(e.message || ""))) return;
+        if (!part && !/Importing binding name|does(?: not|n't) provide an export named/.test(String(e.message || ""))) return;
         if (navigator.onLine !== false && again(part ? 900 : 0)) return;
         if (!part) return;
         if (document.body) say(); else addEventListener("DOMContentLoaded", say);
       }, true);
+
+      // Nothing drawn yet: over at once. Else at the next change of screen that takes nothing from
+      // anybody: no film, no sheet, no text field in use or with words in it.
+      const inUse = (h) =>
+        /#\/play\//.test(h.oldURL + h.newURL) || document.pictureInPictureElement || document.querySelector(".ui-overlay") ||
+        [...document.querySelectorAll("video, audio")].some((v) => !v.paused && !v.muted) ||
+        [...document.querySelectorAll("input:not([type=range]), textarea, [contenteditable]")].some((f) => f === document.activeElement || f.value !== f.defaultValue);
+      let newer = false;
+      const sw = navigator.serviceWorker;
+      if (sw) {
+        sw.addEventListener("message", (e) => {
+          if (newer || !e.data || e.data.type !== "newer") return;
+          newer = true;
+          if (!document.querySelector("#app > *, .ui-overlay") && again(0)) return;
+          addEventListener("hashchange", (h) => {
+            if (inUse(h)) return;
+            h.stopImmediatePropagation();
+            location.reload();
+          }, true);
+        });
+        if (sw.startMessages) sw.startMessages();
+      }
     })();
   </script>
   <link rel="preload" href="/fonts/aurora-text-latin.woff2" as="font" type="font/woff2" crossorigin />

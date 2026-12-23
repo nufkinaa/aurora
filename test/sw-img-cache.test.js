@@ -88,15 +88,14 @@ test("no connection: a poster kept in one size answers for another, and never fo
   assert.equal((await w.ask(`${here}/img/99ff?w=360`)).res.type, "error");
 });
 
-test("a file of the app that the kept copy already has is not written into it again", async () => {
+test("a file of the app that the kept copy has is the copy's own business; another one is kept for the day there is no server", async () => {
   const w = worker();
-  w.store.set("/__shell-files", new Response(JSON.stringify(["/js/a.js?v=1"])));
+  w.store.set("/__shell-files", new Response(JSON.stringify(["/js/a.js"])));
   await w.ask("https://aurora.test/js/a.js?v=1");
+  await w.ask("https://aurora.test/js/b.js?v=1");
   await new Promise((r) => setTimeout(r, 5));
-  assert.ok(!w.store.has("/js/a.js"), "the same version: nothing written");
-  await w.ask("https://aurora.test/js/a.js?v=2");
-  await new Promise((r) => setTimeout(r, 5));
-  assert.ok(w.store.has("/js/a.js"), "a new one: kept for the day there is no server");
+  assert.ok(!w.store.has("/js/a.js"));
+  assert.ok(w.store.has("/js/b.js"));
 });
 
 test("the page is answered with what the browser asked for while the worker was starting", async () => {

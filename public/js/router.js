@@ -109,19 +109,26 @@ const leave = () => {
 };
 export const _leaving = leaving; // (read-only, for tests)
 
-// The code of a page did not come (a bad line): asked for once more, and if that
-// was not enough the page says so.
+// The code of a page did not come: asked for once more (a bad line). Still not, or it came and is
+// of another day than this page (the site was updated under it): the whole page is loaded anew, if
+// the server is there, once a minute at most (index.html). Else the page says so.
 const LOST = /dynamically imported module|Importing a module script failed/i;
+const OTHER = /does(?: not|n't) provide an export named|Importing binding name/i;
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+const anew = () => fetch("/api/server-info", { method: "HEAD", cache: "no-store" }).then((res) => res.ok && window.__auroraAgain(0)).catch(() => false);
 const open = async (r, host, params) => {
-  try { return await r.render(host, params); } catch (err) { if (!LOST.test(err && err.message)) throw err; }
-  await pause(900);
-  if (!host.isConnected) return null;
-  try { return await r.render(host, params); } catch (err) {
-    if (LOST.test(err && err.message) && host.isConnected) {
+  for (let first = true; ; first = false) {
+    try { return await r.render(host, params); } catch (err) {
+      const said = String((err && err.message) || "");
+      const other = OTHER.test(said);
+      if (!other && !LOST.test(said)) throw err;
+      if (first && !other) await pause(900);
+      if (!host.isConnected) return null;
+      if (first && !other) continue;
+      if (await anew()) return new Promise(() => {}); // (on its way out)
       host.replaceChildren(emptyState({ title: "This page didn't open", text: "The connection dropped on the way.", action: { label: "Try again", onclick: () => location.reload() } }));
+      throw err;
     }
-    throw err;
   }
 };
 
