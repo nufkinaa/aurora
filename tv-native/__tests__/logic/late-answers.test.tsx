@@ -1,5 +1,5 @@
-// The app's own panels (src/components/Overlays.tsx) when an answer comes after Back: the panel that is up
-// by then stays, and no film starts by itself.
+// The app's own panels (src/components/Overlays.tsx) and the server's answer: one that comes after Back
+// leaves the panel that is up by then, and starts no film; none at all is said as what it is.
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 
@@ -56,6 +56,7 @@ const typeCode = async () => {
   act(() => hosts('Field')[0].props.onChangeText('ABCD'));
   await press('Join');
 };
+const words = () => hosts('Text').map(n => n.children.join(''));
 const party = {code: 'ABCD', item: {id: 'f1', type: 'movie', title: 'The Film'}};
 
 describe('watch together', () => {
@@ -73,6 +74,15 @@ describe('watch together', () => {
     await later(() => answer(party));
     expect(mockWent).toEqual([]);
     expect(overlayOpen()).toBe(true);
+  });
+  test('a server that is away is not a code that is wrong', async () => {
+    Object.assign(api, {party: async () => Promise.reject(Object.assign(new Error('Cannot reach server'), {status: 0}))});
+    await typeCode();
+    expect(words()).toContain("Can't reach Aurora. Check your connection, or give it a moment.");
+    act(() => closeOverlay());
+    Object.assign(api, {party: async () => Promise.reject(Object.assign(new Error('no party with that code'), {status: 404}))});
+    await typeCode();
+    expect(words()).toContain('Nobody is watching with that code.');
   });
 });
 

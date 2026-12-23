@@ -288,11 +288,13 @@ onMessage('party_ended', d => {
 // gone. Mirrors the site's #/party/:code route.
 export const resolvePartyRoute = async (
   code: string,
+  onAway?: () => void, // the server did not hear the question: nothing is known of the party
 ): Promise<{id: string; title: string; stream?: TorrentPlayItem} | null> => {
   let p: Party | null = null;
   try {
     p = await api.party(code);
-  } catch {
+  } catch (e) {
+    if ((e as {status?: number}).status === 0) onAway?.();
     return null;
   }
   if (!p || !p.item || !p.item.id) return null;

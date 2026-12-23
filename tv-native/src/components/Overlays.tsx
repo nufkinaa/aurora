@@ -182,10 +182,11 @@ function JoinSheet() {
     if (c.length < 4 || busy) return;
     setBusy(true);
     setErr('');
-    const route = await resolvePartyRoute(c);
+    let away = false;
+    const route = await resolvePartyRoute(c, () => (away = true));
     if (!here.current) return;
     if (!route) {
-      setErr('Nobody is watching with that code.');
+      setErr(away ? "Can't reach Aurora. Check your connection, or give it a moment." : 'Nobody is watching with that code.');
       return setBusy(false);
     }
     track('feat', {f: 'party_join'});
