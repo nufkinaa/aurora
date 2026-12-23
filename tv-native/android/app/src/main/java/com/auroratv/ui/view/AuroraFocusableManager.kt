@@ -67,12 +67,6 @@ class AuroraFocusableManager : ReactViewManager() {
   @ReactProp(name = "noScale")
   fun setNoScale(view: ReactViewGroup, v: Boolean) { f(view).noScale = v }
 
-  @ReactProp(name = "edgeLeft")
-  fun setEdgeLeft(view: ReactViewGroup, v: Boolean) { f(view).edgeLeft = v }
-
-  @ReactProp(name = "edgeRight")
-  fun setEdgeRight(view: ReactViewGroup, v: Boolean) { f(view).edgeRight = v }
-
   @ReactProp(name = "holdLeft")
   fun setHoldLeft(view: ReactViewGroup, v: Boolean) { f(view).holdLeft = v }
 

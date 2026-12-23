@@ -15,8 +15,8 @@
 //      gates both, so a component cannot forget.
 //
 //   3. THE LEFT EDGE. Which element holds focus decides whether LEFT belongs to
-//      the page or to the nav rail. Every Focusable writes that on focus, true or
-//      false, so the flag cannot go stale — the per-screen `atTop` refs this
+//      the page or to the nav rail. Every Focusable writes that on focus, and
+//      when it changes under the focus, so the flag cannot go stale — the per-screen `atTop` refs this
 //      replaces were written by only SOME elements, which is exactly how UP
 //      started opening the nav from halfway down a page.
 import React, {useCallback, useContext, useEffect, useRef, useState} from 'react';
@@ -82,6 +82,13 @@ export const noteFocus = (node: FocusNode, edgeLeft: boolean, edgeRight = false)
     else pressMoveSeq = ++seq;
   }
   held = node;
+  heldEdgeLeft = edgeLeft;
+  heldEdgeRight = edgeRight;
+};
+
+/** The same element at another edge: the list it stands in got shorter or longer under the focus. */
+export const noteEdges = (node: FocusNode, edgeLeft: boolean, edgeRight: boolean) => {
+  if (node !== held) return;
   heldEdgeLeft = edgeLeft;
   heldEdgeRight = edgeRight;
 };

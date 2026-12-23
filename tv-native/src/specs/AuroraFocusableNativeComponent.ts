@@ -5,7 +5,7 @@ import {codegenNativeCommands, codegenNativeComponent} from 'react-native';
 import type {CodegenTypes as CT, ColorValue, HostComponent, ViewProps} from 'react-native';
 import type * as React from 'react';
 
-export type FocusChangeEvent = Readonly<{focused: boolean; edgeLeft: boolean; edgeRight: boolean}>;
+export type FocusChangeEvent = Readonly<{focused: boolean}>;
 type PressEvent = Readonly<{}>;
 
 interface NativeProps extends ViewProps {
@@ -32,8 +32,6 @@ interface NativeProps extends ViewProps {
   highlightColor?: ColorValue;
   scaleTo?: CT.WithDefault<CT.Double, 1.055>;
   noScale?: CT.WithDefault<boolean, false>;
-  edgeLeft?: CT.WithDefault<boolean, false>;
-  edgeRight?: CT.WithDefault<boolean, false>;
   // nextFocusLeft = self.
   holdLeft?: CT.WithDefault<boolean, false>;
   // focusable=false + descendants blocked.

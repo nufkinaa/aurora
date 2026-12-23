@@ -16,7 +16,7 @@ import {
   StyleProp,
   View,
 } from 'react-native';
-import {noteFocus, noteFocusLost} from '../focus';
+import {noteEdges, noteFocus, noteFocusLost} from '../focus';
 import {uiHit} from '../telemetry'; // [analytics]
 import {isPhone} from '../formFactor';
 import AuroraFocusable, {Commands, FocusChangeEvent} from '../specs/AuroraFocusableNativeComponent';
@@ -80,14 +80,14 @@ type Props = {
   // Long-press OK.
   onLongPress?: () => void;
   // The leftmost focusable of its band: LEFT from it opens the nav rail. Written to
-  // focus.ts on every focus, by every Focusable, so the flag cannot go stale.
+  // focus.ts on every focus, by every Focusable, and when it changes meanwhile: it cannot go stale.
   edgeLeft?: boolean;
   // LEFT from this element must not MOVE focus (nextFocusLeft = itself), so that the press
   // reaches the rail's handler. For an edge element whose page geometry would hand LEFT to
   // something down-left of it. Pair with edgeLeft.
   holdLeft?: boolean;
   // The mirror: rightmost focusable of its band, so RIGHT from it can open a
-  // right-hand panel (Browse's filters). Same write-on-focus contract.
+  // right-hand panel (Browse's filters). Written the same way.
   edgeRight?: boolean;
   onFocusChange?: (focused: boolean) => void;
   // [analytics] Which control this is, from the fixed list in docs/analytics.md
@@ -378,12 +378,13 @@ function NativeFocusable({
 
   const handleFocusChange = useCallback(
     (e: {nativeEvent: FocusChangeEvent}) => {
-      const {focused, edgeLeft: l, edgeRight: r} = e.nativeEvent;
-      if (focused) noteFocus(facade.current, l, r);
+      const {focused} = e.nativeEvent;
+      if (focused) noteFocus(facade.current, !!edgeLeft, !!edgeRight);
       onFocusChange?.(focused);
     },
-    [onFocusChange],
+    [edgeLeft, edgeRight, onFocusChange],
   );
+  useEffect(() => noteEdges(facade.current, !!edgeLeft, !!edgeRight), [edgeLeft, edgeRight]);
   const handlePress = useCallback(() => {
     if (uiId && onPress) uiHit(uiId); // [analytics]
     onPress?.();
@@ -410,8 +411,6 @@ function NativeFocusable({
       highlightColor={highlightColor}
       scaleTo={scaleTo ?? focus.scale}
       noScale={!!noScale}
-      edgeLeft={!!edgeLeft}
-      edgeRight={!!edgeRight}
       holdLeft={!!holdLeft}
       focusDisabled={!!focusDisabled}
       preferredFocus={!!hasTVPreferredFocus}

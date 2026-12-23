@@ -59,8 +59,6 @@ class AuroraFocusableView(context: Context) : ReactViewGroup(context) {
   var highlightColor: Int? = null
   var scaleTo = 1.0
   var noScale = false
-  var edgeLeft = false
-  var edgeRight = false
   var hasPress = true
   var hasLongPress = false
   var holdLeft = false
@@ -501,11 +499,7 @@ class AuroraFocusableView(context: Context) : ReactViewGroup(context) {
       turnRing(false)
       cancelPress()
     }
-    emit("topFocusChange") {
-      putBoolean("focused", gainFocus)
-      putBoolean("edgeLeft", edgeLeft)
-      putBoolean("edgeRight", edgeRight)
-    }
+    emit("topFocusChange") { putBoolean("focused", gainFocus) }
   }
 
   /** When it asked for the focus, before it was on the screen. */
@@ -649,7 +643,7 @@ class AuroraFocusableView(context: Context) : ReactViewGroup(context) {
     ringKind = "white"; ringWidth = 0.0; ringColor = 0; ringRadius = 0.0
     shadowOffsetX = 0.0; shadowOffsetY = 0.0; shadowBlur = 0.0; shadowSpread = 0.0; shadowColor = 0
     light = false; lightRingColor = 0; lightGapColor = 0; highlightColor = null; ownShadows = null
-    scaleTo = 1.0; noScale = false; edgeLeft = false; edgeRight = false
+    scaleTo = 1.0; noScale = false
     hasPress = true; hasLongPress = false; holdLeft = false; focusDisabled = false
   }
 
