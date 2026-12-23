@@ -56,11 +56,14 @@ export const useRemote = (p: Session) => {
         p.looseSeek = true;
         seek(sec);
       });
+    // A page opened out of the film lies over it: what sets a film going comes back to it first, else it
+    // would sound under that page.
+    const seen = () => p.navigation.isFocused() || p.navigation.popTo('Player', undefined as never, {merge: true}); // (as it is)
     return registerRemotePlayer({
       now: () => now(p),
-      play: () => touched(() => p.s.paused && p.toggle()),
+      play: () => touched(() => p.s.paused && (seen(), p.toggle())),
       pause: () => touched(() => !p.s.paused && p.toggle()),
-      toggle: () => touched(p.toggle),
+      toggle: () => touched(() => (p.s.paused && seen(), p.toggle())),
       stop: () => {
         p.save();
         p.navigation.goBack();
@@ -71,7 +74,7 @@ export const useRemote = (p: Session) => {
       seekNow: sec => go(sec, p.seekNow),
       next: () => {
         const {next} = p.s;
-        if (next) touched(() => p.goNext(next, false));
+        if (next) touched(() => (seen(), p.goNext(next, false)));
         return !!next;
       },
       setSub: key => {

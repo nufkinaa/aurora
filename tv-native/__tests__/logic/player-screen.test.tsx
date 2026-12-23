@@ -561,6 +561,33 @@ describe('when it stops', () => {
     expect(mockVideo.props.source.uri).toMatch(/hls.f1.60\d.index.m3u8.v=h264/);
   });
 
+  test('the phone sets a film going that a page lies over: the TV comes back to the film first', async () => {
+    mockServer.nextEpisode = next;
+    const popTo = jest.fn();
+    let covered = false;
+    Object.assign(nav, {popTo, isFocused: () => !covered});
+    try {
+      await open(episode);
+      await start(600);
+      const phone = activePlayer()!;
+      const does = (what: 'play' | 'pause' | 'toggle' | 'next') => act(async () => void phone[what]());
+      await does('pause');
+      await does('play');
+      expect(popTo).not.toHaveBeenCalled();
+      covered = true;
+      await does('pause');
+      expect(popTo).not.toHaveBeenCalled();
+      for (const [i, what] of (['play', 'pause', 'toggle', 'next'] as const).entries()) {
+        await does(what);
+        expect(popTo).toHaveBeenCalledTimes([1, 1, 2, 3][i]);
+      }
+      expect(popTo).toHaveBeenLastCalledWith('Player', undefined, {merge: true});
+      expect(nav.replace).toHaveBeenCalledWith('Player', expect.objectContaining({id: 'e5'}));
+    } finally {
+      Object.assign(nav, {isFocused: () => true});
+    }
+  });
+
   test('back to the best picture: the same track, the same speed, and stopping at the end', async () => {
     mockServer.features = {};
     await open({...film, audioTracks: [{index: 0, language: 'eng', original: true}, {index: 1}]});
