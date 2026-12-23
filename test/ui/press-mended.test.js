@@ -31,6 +31,11 @@ const withTv = (fn) => async (h) => {
   } finally { await tv.stop(); }
 };
 
+ui.test("the remote on the smallest iPhone, on its side: Back and Home stand under the pad, not off the screen", { viewport: { width: 568, height: 320 } }, withTv(async ({ page }) => {
+  const right = (n) => page.locator(n).evaluate((e) => Math.round(e.getBoundingClientRect().right));
+  assert.ok(await right(".rm-row .btn:last-child") <= await right(".rm-pad") + 1, `Home ends at ${await right(".rm-row .btn:last-child")} px, the pad at ${await right(".rm-pad")}`);
+}));
+
 ui.test("the remote from a link: Close leads to Home", { viewport: PHONE }, withTv(async ({ page }) => {
   await press(page, "Close the remote");
   await inAurora(page, "#/");
