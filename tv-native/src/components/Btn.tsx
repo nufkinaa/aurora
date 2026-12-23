@@ -7,11 +7,12 @@ import {ActivityIndicator, Text, StyleSheet} from 'react-native';
 import Focusable from './Focusable';
 import {trail} from '../trail'; // [report trail]
 import Icon, {IconName} from './Icon';
+import {useSteady} from '../steady';
 import theme from '../theme';
 
 const {colors} = theme;
 
-export default function Btn({
+const Drawn = React.memo(function Btn({
   label,
   icon,
   glyph,
@@ -86,6 +87,10 @@ export default function Btn({
       )}
     />
   );
+});
+
+export default function Btn({onPress, onLongPress, onFocusChange, ...rest}: React.ComponentProps<typeof Drawn>) {
+  return <Drawn {...rest} {...useSteady({onPress, onLongPress, onFocusChange})} />;
 }
 
 const styles = StyleSheet.create({

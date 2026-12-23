@@ -4,6 +4,7 @@ import React from 'react';
 import {StyleSheet, Text, View} from 'react-native';
 import Focusable from './Focusable';
 import Icon, {IconName} from './Icon';
+import {useSteady} from '../steady';
 import theme from '../theme';
 
 const {colors} = theme;
@@ -35,7 +36,7 @@ export type LineProps = {
   ref?: React.Ref<unknown>;
 };
 
-export default function Line({label, sub, value, icon, leading, leadingW = 40, on, danger, quiet, off, focus, edgeLeft, onPress, onFocusChange, uiId, ref}: LineProps) {
+const Drawn = React.memo(function Line({label, sub, value, icon, leading, leadingW = 40, on, danger, quiet, off, focus, edgeLeft, onPress, onFocusChange, uiId, ref}: LineProps) {
   const line = (
     <Focusable
       ref={ref as never}
@@ -83,6 +84,10 @@ export default function Line({label, sub, value, icon, leading, leadingW = 40, o
       </View>
     </View>
   );
+});
+
+export default function Line({onPress, onFocusChange, ...rest}: LineProps) {
+  return <Drawn {...rest} {...useSteady({onPress, onFocusChange})} />;
 }
 
 const PAD = 13 - theme.focus.borderWidth;
