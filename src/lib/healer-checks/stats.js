@@ -7,7 +7,7 @@
 // own.
 "use strict";
 const path = require("path");
-const { fmtAge, fmtMs, plural, median, pct, dayKey, pressFor } = require("./util");
+const { fmtAge, fmtMs, plural, median, pct, dayKey, lookSoon, pressFor } = require("./util");
 
 const MIN = 60 * 1000;
 const HOUR = 60 * MIN;
@@ -192,6 +192,15 @@ const judgeTranscoding = (x) => {
   return findings;
 };
 
+// When the library file of `id` was last changed; null when that cannot be seen (it is
+// gone, or its drive is away), undefined when the disk did not answer in time.
+const fileChangedAt = async (id) => {
+  const e = require("../../media/scanner").resolve(id);
+  if (!e || require("../drives").isDown(e.path)) return null;
+  const st = await lookSoon(e.path, (p) => require("fs").promises.stat(p));
+  return st ? Math.floor(st.mtimeMs) : st;
+};
+
 const checkTranscoding = async (ctx = {}) => {
   const now = ctx.now || Date.now();
   const config = require("../../config");
@@ -217,13 +226,14 @@ const checkTranscoding = async (ctx = {}) => {
   let healed = null;
   try {
     const actions = ctx.actions || require("../adminactions");
-    const scanner = require("../../media/scanner");
-    const fs = require("fs");
-    const stale = actions._internals.staleDeclined(declined, ctx.mtimeOf || ((id) => {
-      const e = scanner.resolve(id);
-      if (!e) return null;
-      try { return Math.floor(fs.statSync(e.path).mtimeMs); } catch { return null; }
-    }));
+    const changedAt = new Map();
+    for (const { key } of declined) {
+      const id = key.slice(0, 12);
+      if (changedAt.has(id)) continue;
+      changedAt.set(id, await (ctx.mtimeOf || fileChangedAt)(id));
+      if (changedAt.get(id) === undefined) break;
+    }
+    const stale = actions._internals.staleDeclined(declined, (id) => changedAt.get(id));
     const done = [];
     for (const s of stale.slice(0, 3)) {
       if (!ctx.repair) break;

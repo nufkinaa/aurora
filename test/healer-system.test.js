@@ -146,6 +146,58 @@ test("the library check: damaged and vanished files are named, and new folders n
   assert.equal(r.findings.find((f) => /no longer on disk/.test(f.title)).press.action, "rescan");
 });
 
+// A NAS that has been switched off: every look at it holds a thread of the server's file
+// work and never gives it back.
+const onNetworkDrive = (t, dir, state, paused = false) => {
+  const { live } = require("../src/lib/drives")._internals;
+  const was = { drives: live.drives, mountsAt: live.mountsAt };
+  live.drives = [{ id: dir, mount: dir, source: "nas:/films", fstype: "nfs", network: true }];
+  live.mountsAt = Date.now();
+  live.state.set(dir, { roots: {}, ...state });
+  if (paused) live.paused.set(dir, { release() {} });
+  t.after(() => { Object.assign(live, was); live.state.delete(dir); live.paused.delete(dir); });
+};
+const countLooks = (t, under, answer) => {
+  const fs = require("fs");
+  const looks = [];
+  for (const k of ["stat", "readdir"]) {
+    const real = fs.promises[k];
+    fs.promises[k] = (p, ...rest) => (String(p).startsWith(under) ? (looks.push(p), answer ? answer(p) : real(p, ...rest)) : real(p, ...rest));
+    t.after(() => { fs.promises[k] = real; });
+  }
+  return looks;
+};
+
+test("the library check: a network drive that is not answering is away, and nothing on it is touched", async (t) => {
+  const dir = path.join(__dirname, "nas");
+  onNetworkDrive(t, dir, { answering: false });
+  const looks = countLooks(t, dir);
+  const st = store.useMemory({ roots: { [dir]: { ok: true, since: NOW - DAY, indexed: 3 } } });
+  const sc = { index: { movies: [{ id: "m1" }], shows: [] }, resolve: () => ({ path: path.join(dir, "A Film", "a.mkv") }), idForPath: () => null };
+  const r = await system.checkLibrary({ now: NOW, store: st, roots: [{ kind: "movies", dir }], scanner: sc, config: {} });
+  assert.equal(r.status, "fail");
+  assert.match(r.summary, /1 of 1 library folders is away/);
+  assert.deepEqual(looks, [], "lib/drives asks it from a process of its own; from here every look would hang");
+});
+
+test("the library check: a share that hangs is looked at once, not once more every minute", async (t) => {
+  const dir = path.join(__dirname, "hung-share");
+  const looks = countLooks(t, dir, () => new Promise(() => {}));
+  const st = store.useMemory();
+  const ctx = { now: NOW, store: st, roots: [{ kind: "movies", dir }], scanner: scannerOf(), config: {}, files: [], unscanned: [], waitMs: 20 };
+  for (let round = 0; round < 3; round++) assert.equal((await system.checkLibrary(ctx)).status, "fail");
+  assert.equal(looks.length, 1, "each one more would keep another of the few threads all file work goes through");
+});
+
+test("the library check: a drive Aurora has set aside to tune is not a missing one, and gets no rescan after it", async (t) => {
+  const dir = path.join(__dirname, "tuned");
+  onNetworkDrive(t, dir, { answering: true }, true);
+  const st = store.useMemory({ roots: { [dir]: { ok: true, since: NOW - DAY, indexed: 3 } } });
+  const r = await system.checkLibrary({ now: NOW, store: st, roots: [{ kind: "movies", dir }], scanner: scannerOf(), config: {} });
+  assert.equal(r.status, "ok");
+  assert.deepEqual(st.data.roots, { [dir]: { ok: true, since: NOW - DAY, indexed: 3 } });
+});
+
 test("libroots: a path is under a folder only as a whole path segment", () => {
   assert.equal(libroots.isUnder("D:/Movies/A Film/a.mkv", ["D:/Movies"]), true);
   assert.equal(libroots.isUnder("D:/Movies", ["D:/Movies"]), true);

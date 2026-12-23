@@ -243,6 +243,29 @@ test("the transcoding check retries ONE declined file whose file changed, throug
   signals._reset();
 });
 
+test("a declined file on a drive that is not answering is not asked for: a blocking look at it would stop the whole server", async (t) => {
+  const fs = require("fs");
+  const scanner = require("../src/media/scanner");
+  const drives = require("../src/lib/drives");
+  const file = "/mnt/nas/A Film/a.mkv";
+  const was = { resolve: scanner.resolve, isDown: drives.isDown, statSync: fs.statSync, stat: fs.promises.stat };
+  const looks = [];
+  scanner.resolve = () => ({ path: file });
+  drives.isDown = (p) => p === file;
+  fs.statSync = (p, ...rest) => (p === file ? (looks.push("sync"), { mtimeMs: 1 }) : was.statSync(p, ...rest));
+  fs.promises.stat = (p, ...rest) => (p === file ? (looks.push("async"), Promise.resolve({ mtimeMs: 1 })) : was.stat(p, ...rest));
+  t.after(() => { scanner.resolve = was.resolve; drives.isDown = was.isDown; fs.statSync = was.statSync; fs.promises.stat = was.stat; });
+  const jit = { declinedList: () => [{ key: "0a1b2c3d4e5f-1000", why: "bad index", at: NOW - 5 * DAY }], liveCount: () => 0 };
+  const ctx = { now: NOW, force: true, jit, remux: { encodeLoad: () => ({ active: 0, max: 2 }) }, signals: require("../src/lib/signals"), nameOf: (id) => id };
+  const asked = [];
+  ctx.repair = (name, o) => { asked.push(o.subject); return { ran: true, sentence: "" }; };
+  await stats.checkTranscoding(ctx);
+  assert.deepEqual([looks, asked], [[], []]);
+  drives.isDown = () => false;
+  await stats.checkTranscoding(ctx);
+  assert.deepEqual([looks, asked], [["async"], ["0a1b2c3d4e5f-1000"]], "on a drive that answers: looked at, without holding everybody else up");
+});
+
 // ------------------------------------------------------------ downloads
 
 const iso = (ms) => new Date(ms).toISOString();
