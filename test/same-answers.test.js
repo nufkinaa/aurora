@@ -46,6 +46,28 @@ test("what two old servers answer differently is chance; what changes its kind i
   assert.deepEqual(places(real(diff({ log: ["a", "b"], v: 1 }, { log: ["x", "y", "z"], v: 2 }), loose)), ["value .v"]);
 });
 
+test("chance in every row of a long answer does not hide what changed behind it", () => {
+  const answer = (last) => ({ films: Array.from({ length: 1200 }, (_, i) => ({ id: i, rank: Math.random() })), shows: [{ title: last }] });
+  const old = answer("Silent River");
+  assert.deepEqual(places(real(diff(old, answer("Silent Rivers")), noiseOf(diff(old, answer("Silent River"))))), ["value .shows.0.title"]);
+});
+
+test("one line of a page that is chance says nothing about the other lines", () => {
+  const page = (...lines) => view({ status: 200, headers: ["Content-Type", "text/html"], body: Buffer.from(lines.join("\n")) });
+  const old = page("nonce 1", "hello"), noise = noiseOf(compare(old, page("nonce 2", "hello")));
+  assert.deepEqual(places(real(compare(old, page("nonce 3", "bye")), noise)), ["value .body.lines.1"]);
+  assert.deepEqual(places(real(compare(old, page("nonce 3", "hello")), noise)), []);
+});
+
+test("a server's port or code that is also a number in its answer leaves the answer readable", () => {
+  const known = names(); known.set(50001, "port");
+  const body = { url: "http://127.0.0.1:50001/x", "50001": 1, sizeBytes: 50001, films: Array.from({ length: 300 }, (_, i) => ({ title: `Film ${i}` })) };
+  assert.deepEqual(view(json(body), known).body, { url: "http://127.0.0.1:<port>/x", "<port>": 1, sizeBytes: 50001, films: body.films });
+  // (and one that is no JSON is compared to its end)
+  const broken = (end) => view(json(`{${"x".repeat(3000)}\n${end}`)).body;
+  assert.equal(diff(broken("a"), broken("b")).length, 1);
+});
+
 test("names a server made up by chance are one word; a word that only contains one is not touched", () => {
   const a = names(), b = names();
   a.set("K7QX", "party"); b.set("ZZ31", "party"); a.set(null, "nothing"); a.set("ab", "too short to be told from any word");
@@ -94,6 +116,9 @@ test("a time inside a text is a time, and what is drawn by lot is not a differen
   assert.deepEqual(left({ _blur: { "/img/a.1": "x" } }, { _blur: { "/img/a.1": "x", "https://b.c/2.jpg": "y" } }), []);
   assert.deepEqual(left({ _blur: { "/img/a.1": "x" } }, { _blur: { "/img/a.1": "y" } }), ["value .body._blur./img/a.1"]);
   assert.deepEqual(left({ _blur: { a: "x" } }, {}), ["gone .body._blur"]);
+  const pictures = (n) => ({ _blur: Object.fromEntries(Array.from({ length: n }, (_, i) => [`/img/${i}`, "x"])) });
+  assert.deepEqual(left(pictures(40), pictures(33)), []);
+  assert.deepEqual(left(pictures(40), pictures(8)), ["length .body._blur.length"], "a version that sends hardly any");
   // (which subtitle fits is known in the made-up household, so it has to be the same)
   assert.deepEqual(left({ subtitles: [{ lang: "en" }] }, { subtitles: [{ lang: "en", star: true }] }), ["new .body.subtitles.0.star"]);
   assert.deepEqual(left({ deck: [{ key: "a" }], n: 1 }, { deck: [{ key: "b" }, { key: "c" }], n: 2 }, /\.deck\b/), ["value .body.n"]);

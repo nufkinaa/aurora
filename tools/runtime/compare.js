@@ -40,32 +40,41 @@ const sameClock = (a, b) => {
 const kindOf = (v) => (v === null ? "null" : Array.isArray(v) ? "list" : typeof v);
 
 // Every place where a and b differ: { at, kind: "value" | "type" | "gone" | "new" | "length" | "order", a, b }
-const MOST = 400;
-const diff = (a, b, at = "", out = []) => {
-  if (a === b || out.length >= MOST || sameClock(a, b)) return out;
+// (EACH: so many of one kind at one place. Never a limit for the whole answer: a field that is chance in each of
+// 1,200 films would use it up, and what changed behind it would pass for the same.)
+const EACH = 40;
+const diff = (a, b) => {
+  const out = [], n = new Map();
+  walk(a, b, "", (d) => { const k = `${d.kind} ${place(d.at)}`; n.set(k, (n.get(k) || 0) + 1); if (n.get(k) <= EACH) out.push(d); });
+  return out;
+};
+const walk = (a, b, at, put) => {
+  if (a === b || sameClock(a, b)) return;
   const ka = kindOf(a), kb = kindOf(b);
-  if (ka !== kb) { out.push({ at, kind: "type", a, b }); return out; }
+  if (ka !== kb) return put({ at, kind: "type", a, b });
   if (ka === "list") {
-    if (a.length !== b.length) out.push({ at: `${at}.length`, kind: "length", a: a.length, b: b.length });
-    for (let i = 0; i < Math.min(a.length, b.length); i++) diff(a[i], b[i], `${at}.${i}`, out);
-    return out;
+    if (a.length !== b.length) put({ at: `${at}.length`, kind: "length", a: a.length, b: b.length });
+    for (let i = 0; i < Math.min(a.length, b.length); i++) walk(a[i], b[i], `${at}.${i}`, put);
+    return;
   }
   if (ka === "object") {
     const A = Object.keys(a), B = Object.keys(b);
-    for (const k of A) if (!Object.hasOwn(b, k)) out.push({ at: `${at}.${k}`, kind: "gone", a: a[k] });
-    for (const k of B) if (!Object.hasOwn(a, k)) out.push({ at: `${at}.${k}`, kind: "new", b: b[k] });
+    for (const k of A) if (!Object.hasOwn(b, k)) put({ at: `${at}.${k}`, kind: "gone", a: a[k] });
+    for (const k of B) if (!Object.hasOwn(a, k)) put({ at: `${at}.${k}`, kind: "new", b: b[k] });
     const both = A.filter((k) => Object.hasOwn(b, k));
-    if (both.join("\n") !== B.filter((k) => Object.hasOwn(a, k)).join("\n")) out.push({ at, kind: "order", a: A.join(","), b: B.join(",") });
-    for (const k of both) diff(a[k], b[k], `${at}.${k}`, out);
-    return out;
+    if (both.join("\n") !== B.filter((k) => Object.hasOwn(a, k)).join("\n")) put({ at, kind: "order", a: A.join(","), b: B.join(",") });
+    // (which pictures have their placeholder yet is chance, LUCK below; that hardly any has one is not)
+    if (at.endsWith("._blur") && Math.max(A.length, B.length) >= 10 && Math.min(A.length, B.length) * 2 < Math.max(A.length, B.length)) put({ at: `${at}.length`, kind: "length", a: A.length, b: B.length });
+    for (const k of both) walk(a[k], b[k], `${at}.${k}`, put);
+    return;
   }
-  if (a !== b) out.push({ at, kind: "value", a, b });
-  return out;
+  put({ at, kind: "value", a, b });
 };
 
 // A place in every element of a list is one place: .items.3.title -> .items.n.title. So is a picture's in
-// `_blur` (lib/blurup.js: the placeholders that were ready by then, by address).
-const place = (at) => at.replace(/(\._blur)\..*$/, "$1.<picture>").replace(/\.\d+(?=\.|$)/g, ".n");
+// `_blur` (lib/blurup.js: the placeholders that were ready by then, by address). A line of a page is not: one
+// line that is chance says nothing about the others.
+const place = (at) => at.replace(/(\._blur)\.(?!length$).*$/, "$1.<picture>").replace(/(?<!^\.body\.lines)\.\d+(?=\.|$)/g, ".n");
 const noiseOf = (diffs, into = new Set()) => {
   for (const d of diffs) {
     into.add(`${d.kind} ${place(d.at)}`);
@@ -87,7 +96,9 @@ const real = (diffs, noise, luck) => diffs.filter((d) => {
   return !noise.has("under ");
 });
 
-// The names one server made up, each replaced by a word all servers share.
+// The names one server made up, each replaced by a word all servers share: `in` a text, or `of` a parsed answer.
+// (Not in the text of a JSON answer: a port or a code of digits is a number there as well, somebody's file size,
+// and with a word in its place the answer is no JSON any more.)
 const names = () => {
   const m = new Map();
   return {
@@ -100,6 +111,12 @@ const names = () => {
       }
       return s;
     },
+    of(v) {
+      if (typeof v === "string") return this.in(v);
+      if (Array.isArray(v)) return v.map((x) => this.of(x));
+      return v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [this.in(k), this.of(x)])) : v;
+    },
+    any: (text) => [...m.keys()].some((v) => text.includes(v)),
   };
 };
 
@@ -130,11 +147,12 @@ const view = (raw, known = names(), { types = false } = {}) => {
   const type = String(of("content-type") || "");
   if (!body.length) out.body = null;
   else if (/json/.test(type)) {
-    const text = known.in(body.toString("utf8"));
+    const text = body.toString("utf8");
     try {
       out.body = JSON.parse(text);
       if (JSON.stringify(out.body) !== text) out.spelling = "the JSON is not written the way JSON.stringify does";
-    } catch { out.body = { "not JSON": text.slice(0, 2000) }; }
+      if (known.any(text)) out.body = known.of(out.body);
+    } catch { out.body = { "not JSON": known.in(text).split("\n") }; }
     if (types) { out.body = shape(out.body); drop("content-length"); drop("etag"); }
   } else if (/^text\/|javascript|mpegurl|xml|svg/.test(type)) out.body = { lines: known.in(body.toString("utf8")).split("\n") };
   else out.body = types ? { bytes: body.length } : { bytes: body.length, sha1: out.sum };
