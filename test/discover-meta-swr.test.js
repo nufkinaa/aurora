@@ -107,6 +107,55 @@ test("stamp() moves when a refresh brought something new, not when it brought th
   assert.notEqual(discover.stamp(), stamp1);
 });
 
+test("TMDB does not answer: the rating and the language known before stand, and it is asked again in an hour, not in a week", async () => {
+  reset();
+  const certification = require("../src/media/certification");
+  const config = require("../src/config");
+  const { certStore, certFresh, fetchMetaOnce } = discover._internals;
+  const real = { key: config.TMDB_KEY, facts: certification.titleFacts, certs: certStore.data, save: certStore.save, now: Date.now };
+  config.TMDB_KEY = "a key";
+  certStore.data = {};
+  certStore.save = () => {};
+  let facts = { certificate: "12+", kidsAge: 12, originalLanguage: "ko" };
+  certification.titleFacts = async () => facts;
+  answer = () => ({ meta: { name: "Known", releaseInfo: "2001", moviedb_id: 7 } });
+  const later = (ms) => { Date.now = () => real.now() + ms; };
+  const HOUR = 3600 * 1000;
+  try {
+    await fetchMetaOnce("movie", ID);
+    facts = certification.NOTHING; // (what titleFacts says when TMDB is down)
+    const again = await fetchMetaOnce("movie", ID);
+    assert.deepEqual([again.certificate, again.kidsAge, again.originalLanguage], ["12+", 12, "ko"]);
+
+    // an age read an older way (before a country's second rating counted) is still asked about
+    certStore.data = { [ID]: { c: "12+", a: 12, v: 2, t: "movie", n: "known", y: 2001, at: real.now() } };
+    await fetchMetaOnce("movie", ID);
+    assert.deepEqual([certStore.data[ID].a, certFresh(certStore.data[ID])], [12, false]);
+
+    // one nothing was known of: a child's lists hide it until somebody says its age
+    metaCache.delete(KEY);
+    certStore.data = {};
+    await fetchMetaOnce("movie", ID);
+    assert.equal(certFresh(certStore.data[ID]), true, "not again at once");
+    later(HOUR + 1000);
+    assert.equal(certFresh(certStore.data[ID]), false, "in an hour");
+    assert.ok(discover.metaAge("movie", ID) >= META_TTL, "with the title itself");
+    // a title TMDB answered for, and has no rating of, is still asked once a week
+    Date.now = real.now;
+    facts = { certificate: null, kidsAge: null, originalLanguage: "en" };
+    await fetchMetaOnce("movie", ID);
+    later(6 * 24 * HOUR);
+    assert.equal(certFresh(certStore.data[ID]), true);
+  } finally {
+    Date.now = real.now;
+    config.TMDB_KEY = real.key;
+    certification.titleFacts = real.facts;
+    certStore.data = real.certs;
+    certStore.save = real.save;
+    metaCache.delete(KEY);
+  }
+});
+
 test("a page that only looks ahead (?ahead=1) gets what is on file; an unknown title is not asked for outside", async () => {
   reset();
   const app = require("express")();
