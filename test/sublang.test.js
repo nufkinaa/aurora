@@ -84,6 +84,8 @@ test("a language in the FILM's name is not its subtitles' language", () => {
   put("Ice Age (2002)", "Ice.Age.2002.1080p.mkv", "Ice Age (2002).srt");
   put("French Kiss (1995)", "French.Kiss.1995.720p.mkv", "French Kiss (1995) heb.srt");
   put("Up (2009)", "Up.2009.1080p.mkv", "2_English.srt", "3_Heb.srt");
+  // (as Plex, Bazarr and Jellyfin name them; a forced one has too few lines to be told by its text)
+  put("Heat (1995)", "Heat (1995).mkv", "Heat (1995).he.srt", "Heat (1995).he.forced.srt", "Heat (1995).en.sdh.srt", "Heat (1995).pt-BR.srt", "Heat (1995).director notes.srt");
   scanner.scan();
   const tracks = (title) => scanner.index.movies.find((m) => m.title === title).subtitles.map((t) => `${t.label}/${t.lang}`).sort();
   assert.deepEqual(tracks("Parasite"), ["English/en", "Hebrew 2/he", "Hebrew/he", "Korean/ko"]);
@@ -91,4 +93,5 @@ test("a language in the FILM's name is not its subtitles' language", () => {
   assert.deepEqual(tracks("Ice Age"), ["Ice Age (2002)/undefined"], "nothing says it: its text is read");
   assert.deepEqual(tracks("French Kiss"), ["Hebrew/he"]);
   assert.deepEqual(tracks("Up"), ["English/en", "Hebrew/he"]);
+  assert.deepEqual(tracks("Heat"), ["English (SDH)/en", "Hebrew (Forced)/he", "Hebrew/he", "Portuguese/pt", "director notes/undefined"]);
 });

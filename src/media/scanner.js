@@ -364,7 +364,11 @@ const externalSubtitleLabel = (subFile, videoFile) => {
   for (const w of added) if (known.has(w)) return w.charAt(0).toUpperCase() + w.slice(1);
 
   const suffix = base.startsWith(videoBase) ? base.slice(videoBase.length).replace(/^[ ._\-()[\]]+/, "") : "";
-  return languageName(suffix || added.join(" ")) || suffix || base;
+  const name = languageName(suffix || added.join(" "));
+  if (name || !suffix) return name || base;
+  // "<video>.he.forced.srt", "<video>.en.sdh.srt": a code and the track's flags
+  const track = subnames.subtitleName({ title: suffix });
+  return track.lang ? track.label : suffix;
 };
 
 // The subtitle and video files of a folder with their names less the ending. A season's folder is
@@ -416,10 +420,10 @@ const findSubtitleFiles = (dir, videoFile, extraDirs = []) => {
 // stream the file left untagged, the language media/sublang.js read off its text.
 const embeddedSubtitleTrack = (stream, detected) => subnames.subtitleName(stream, detected, stream.index);
 
-// The language a sidecar's label names ("Hebrew 2" -> he), or null: a label that is the
+// The language a sidecar's label names ("Hebrew 2", "Hebrew (Forced)" -> he), or null: a label that is the
 // file's name as it stands ("French Kiss (1995)") names none.
 const labelLang = (label) => {
-  const name = label.replace(/\s+\d+$/, "");
+  const name = label.replace(/\s+(?:\d+|\(.*\))$/, "");
   const l = subnames.normLang(name);
   return l && l.name === name ? l.code : null;
 };
