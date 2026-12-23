@@ -63,8 +63,12 @@ const nowOf = (): NowState | null => {
   }
 };
 
-const stateOf = (s: Session): RemoteState =>
-  buildState({screen: currentRouteName() || null, appState: s.appState, now: nowOf(), volume: s.volume});
+const stateOf = (s: Session): RemoteState => {
+  const n = nowOf();
+  // (put away, the film is held by the player itself: it is not paused, and it does not move)
+  const now = n && !n.paused && s.appState === 'background' ? {...n, buffering: true} : n;
+  return buildState({screen: currentRouteName() || null, appState: s.appState, now, volume: s.volume});
+};
 
 const changedSoon = (s: Session, ms = 40) => {
   // (in the background this app's timers stand still: said now, not when somebody opens it again)

@@ -197,9 +197,11 @@ test('the TV is switched to another app while a film is on: the phones hear it n
   sock.sent.length = 0;
   await appTo('background');
   expect(sock.of('device_state').map(m => (m.state as {appState: string}).appState)).toEqual(['background']);
+  // (the film is held where it was: a remote does not count on)
+  expect((sock.of('device_state')[0].state as {now: object}).now).toMatchObject({position: 12, paused: false, buffering: true});
   await appTo('active');
   await wait(100);
-  expect((sock.of('device_state').pop()?.state as {appState: string}).appState).toBe('active');
+  expect(sock.of('device_state').pop()?.state).toMatchObject({appState: 'active', now: {buffering: false}});
   off();
 });
 
