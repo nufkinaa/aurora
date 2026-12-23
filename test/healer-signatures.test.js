@@ -163,6 +163,7 @@ test("signals: bounded, windowed, and a URL is filed under its provider's name",
   assert.equal(signals.providerOf("https://api.themoviedb.org/3/find/tt1"), "tmdb");
   assert.equal(signals.providerOf("https://v3-cinemeta.strem.io/meta/movie/tt1.json"), "cinemeta");
   assert.equal(signals.providerOf("https://torrentio.strem.fun/stream/movie/tt1.json"), "torrentio");
+  assert.equal(signals.providerOf("https://opensubtitles-v3.strem.io/subtitles/movie/tt1.json"), "subtitles");
   assert.equal(signals.providerOf("https://openrouter.ai/api/v1/chat/completions"), "ai");
   assert.equal(signals.providerOf("https://example.org/x"), "example.org");
   signals.provider("https://api.themoviedb.org/3/x", 401);
@@ -171,6 +172,10 @@ test("signals: bounded, windowed, and a URL is filed under its provider's name",
   assert.equal(signals.byKey("provider", 60000).get("tmdb:ok"), 1);
   for (let i = 0; i < 5000; i++) signals.hit("ws", "1.2.3.4", now);
   assert.ok(signals.list("ws", 1000, now).length <= 4000, "a flood cannot grow the list without end");
+  // the subtitle host (media/websubs.js) fails: the owner reads about subtitles, not about the catalogue
+  signals._reset();
+  for (let i = 0; i < 6; i++) signals.provider("https://opensubtitles-v3.strem.io/subtitles/movie/tt1.json", 503);
+  assert.deepEqual(sigs.signalHits((k, w) => signals.byKey(k, w)).map((h) => h.sig.id), ["subtitles-provider"]);
   signals._reset();
 });
 
