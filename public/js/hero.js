@@ -125,6 +125,9 @@ const lookOf = async (img) => {
 // they meet where it ends. Four by eight of them, so that no shape is left; the
 // stylesheet stretches and blurs them (.hero-flow), and the stars lie over it.
 const wide = matchMedia("(min-width: 1000px)"); // (only there: css/n/hero.css)
+// (a window that becomes wide: one listener for all pictures. One a picture stayed for good, and with it
+// the whole page the picture had been on: an hour of walking about was sixty Homes in memory.)
+wide.addEventListener?.("change", () => { for (const img of document.querySelectorAll(".hero-img")) { img._light?.(); img._light = null; } });
 const W4 = 4, H8 = 8, FLOW_W = 64, FLOW_H = 32;
 const luma = ([r, g, b]) => 0.3 * r + 0.59 * g + 0.11 * b;
 // How strongly it shines: a dark edge gives all its light, a bright one only as much as words can stand
@@ -200,7 +203,7 @@ export const hero = (first, { tag = "h1", cls = "" } = {}) => {
         void flow.offsetWidth; // (so that it comes up with the picture)
         flow.classList.add("in");
       };
-      if (wide.matches) light(); else wide.addEventListener("change", () => { if (img.isConnected && img === newest) light(); }, { once: true });
+      if (wide.matches) light(); else img._light = () => { if (img === newest) light(); };
       img.classList.add("in");
       alone();
     });

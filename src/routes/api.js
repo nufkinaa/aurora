@@ -576,7 +576,10 @@ router.get("/sw-manifest.json", async (req, res) => {
     } catch { files.push("/css/aurora.css"); }
     const jsassets = require("../lib/jsassets");
     const packed = new Set();
-    for (const k of single ? [] : await require("../lib/jspacks").current(pub, require("../lib/assetver").BOOT_ENTRIES)) {
+    const { soon, PATIENCE_MS } = require("../lib/jspacks");
+    const packs = single ? [] : await soon(pub, require("../lib/assetver").BOOT_ENTRIES, 15 * PATIENCE_MS); // (nobody looks at a screen for this one)
+    if (!packs) return res.status(503).set("Cache-Control", "no-store").json({ error: "not ready yet" }); // (a copy of a page without its packs would not open offline: the next visit asks again)
+    for (const k of packs) {
       files.push({ url: k.url, from: `${k.url}?v=${k.hash}` });
       made += k.hash;
       for (const url of k.own) packed.add(url);
