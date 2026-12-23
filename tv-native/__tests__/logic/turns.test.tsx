@@ -69,7 +69,6 @@ describe('the waiting', () => {
     api = useTurns({
       live,
       next: () => nextOf(picks, shown),
-      now: () => shown,
       soon: () => {},
       go: i => {
         shown = i;
@@ -136,14 +135,5 @@ describe('the waiting', () => {
     await open();
     await wait(TURN_MS * 3);
     expect(went).toEqual([]);
-  });
-
-  test('a press in the moment it turned was meant for the title that stood there', async () => {
-    await open();
-    await wait(TURN_MS);
-    expect(shown.id).toBe('b');
-    expect(api.meant(shown).id).toBe('a');
-    await wait(500);
-    expect(api.meant(shown).id).toBe('b');
   });
 });

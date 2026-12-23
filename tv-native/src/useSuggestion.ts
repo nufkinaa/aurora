@@ -2,10 +2,11 @@
 // and what comes after it. The rules themselves are turns.ts.
 import {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import {AppState} from 'react-native';
-import {api, HeroItem, historyGeneration, Home} from './api';
+import {api, HeroItem, Home} from './api';
 import {itemKey} from './homeMerge';
 import {keepLed, ledOf} from './led';
 import {makeLead} from './lead';
+import {playedSince} from './playedHere';
 import {whenSettled} from './settle';
 import {showToast} from './toast';
 import type {Verdict} from './tasteTwelve';
@@ -17,26 +18,31 @@ const NEW_VISIT_MS = 30 * 60_000;
 /** Back on Home, an answer that comes this soon is about what they did meanwhile. */
 const BACK_MS = 15_000;
 const NEXT_MS = 1500;
+// (what the server calls begun, and what it calls seen: src/media/continuerow.js)
+const BEGUN_S = 10;
+const SEEN = 0.92;
 
 type Rules = {
   profileId: string;
   data: Home | null;
   /** whom the answer on show was made for (useHome.ts) */
   audience: {readonly current: string | null};
+  /** how much had been watched, marked or removed here when it was asked for (api.ts historyGeneration) */
+  asOf: {readonly current: number};
   /** Home is the page on show */
   live: boolean;
   /** this is a moment to go on by itself */
   may: () => boolean;
   /** it comes next: its picture can be fetched */
   soon: (i: HeroItem) => void;
-  /** they are back from having played the one on show */
-  played?: () => void;
+  /** they are back from having played the one on show, and are in the middle of it: its card */
+  played: (i: HeroItem) => void;
   /** they were away for long. `left`: they had left Aurora, not only Home */
   again?: (left: boolean) => void;
 };
 
 export function useSuggestion(rules: Rules) {
-  const {profileId, data, live, audience} = rules;
+  const {profileId, data, live, audience, asOf} = rules;
   const r = useRef(rules);
   r.current = rules;
   const lead = useRef(makeLead()).current;
@@ -49,16 +55,18 @@ export function useSuggestion(rules: Rules) {
   if (!lead.get() && picks.length) lead.put(opensOn(picks, ledOf(profileId)));
 
   const madeFor = useRef(audience.current);
+  const knew = useRef(asOf.current);
   const backAt = useRef(0);
   useLayoutEffect(() => {
     lead.tell();
     // (an older server says no reasons, and draws others every time it is asked)
-    const said = !!data?.hero.some(i => i.why) && Date.now() - backAt.current < BACK_MS;
+    const said = !!data?.hero.some(i => i.why) && (Date.now() - backAt.current < BACK_MS || knew.current !== asOf.current);
     const strict = said || madeFor.current !== audience.current;
     madeFor.current = audience.current;
+    knew.current = asOf.current;
     lead.set(staysOn(data, lead.get(), isGone, strict) || insteadOf(lead.get(), now.current, picks));
     now.current = picks;
-  }, [data, picks, isGone, audience, lead]);
+  }, [data, picks, isGone, audience, asOf, lead]);
 
   // the one that led last, and the picture of the one after it: a visit begins with that one
   useEffect(() => {
@@ -79,19 +87,18 @@ export function useSuggestion(rules: Rules) {
     return lead.subscribe(said);
   }, [live, picks, profileId, lead]);
 
-  const {start, stop, meant} = useTurns({
+  const {start, stop} = useTurns({
     live,
     next: () => (rules.may() ? nextOf(picks, lead.get()) : null),
-    now: lead.get,
     soon: rules.soon,
     go: lead.set,
   });
 
   // ---- away, and back ----
   const left = useRef(0);
-  const playing = useRef<{key: string; gen: number} | null>(null);
-  /** Play was pressed on it. */
-  const plays = useCallback((i: HeroItem) => void (playing.current = {key: itemKey(i), gen: historyGeneration()}), []);
+  const playing = useRef<{item: HeroItem; copy: string; at: number} | null>(null);
+  /** Play was pressed on it, and this file of it starts. (One that is not here: the answer says whether it was begun.) */
+  const plays = useCallback((item: HeroItem, copy: string) => void (playing.current = {item, copy, at: Date.now()}), []);
   useLayoutEffect(() => {
     const away = () => void (left.current = left.current || Date.now());
     if (!live) return away();
@@ -102,9 +109,11 @@ export function useSuggestion(rules: Rules) {
       backAt.current = Date.now();
       const p = playing.current;
       playing.current = null;
-      if (p && p.gen !== historyGeneration()) {
-        setGone(g => [...g, p.key]);
-        r.current.played?.();
+      const at = p && playedSince(p.copy, p.at);
+      if (p && at && at.position > BEGUN_S) {
+        const {why, ...card} = p.item;
+        setGone(g => [...g, itemKey(p.item)]);
+        if (at.position < at.duration * SEEN) r.current.played({...card, id: p.copy, source: card.source === 'stream' ? 'downloaded' : card.source, progress: {position: at.position, duration: at.duration, updatedAt: at.at}});
       } else if (long) lead.set(nextOf(now.current, lead.get()) || lead.get());
       if (long) r.current.again?.(app);
     };
@@ -140,5 +149,5 @@ export function useSuggestion(rules: Rules) {
   );
   const others = useCallback(() => !!nextOf(now.current, lead.get()), [lead]);
 
-  return {lead, start, stop, meant, plays, another, others, dismiss};
+  return {lead, start, stop, plays, another, others, dismiss};
 }

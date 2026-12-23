@@ -93,7 +93,7 @@ type Props = {
   onSwipe?: (by: 1 | -1) => void;
 };
 
-const EDGE = 24; // (from there Android's own gesture begins)
+const EDGE = 24; // (from there Android's own gesture begins; x0 is not known yet when it is asked)
 const ENOUGH = 56;
 /** The words go a little way with the finger. */
 function useSwipe(onSwipe: Props['onSwipe']) {
@@ -104,7 +104,7 @@ function useSwipe(onSwipe: Props['onSwipe']) {
     const dx = new Animated.Value(0);
     const back = () => Animated.timing(dx, {toValue: 0, duration: motion.in, easing: EASE, useNativeDriver: true}).start();
     const pan = PanResponder.create({
-      onMoveShouldSetPanResponderCapture: (_, g) => !!now.current.onSwipe && g.numberActiveTouches === 1 && g.x0 > EDGE && g.x0 < now.current.width - EDGE && Math.abs(g.dx) > 12 && Math.abs(g.dx) > 1.6 * Math.abs(g.dy),
+      onMoveShouldSetPanResponderCapture: (_, g) => !!now.current.onSwipe && g.numberActiveTouches === 1 && g.moveX - g.dx > EDGE && g.moveX - g.dx < now.current.width - EDGE && Math.abs(g.dx) > 12 && Math.abs(g.dx) > 1.6 * Math.abs(g.dy),
       onPanResponderMove: (_, g) => dx.setValue(g.dx),
       onPanResponderTerminationRequest: () => false,
       onPanResponderRelease: (_, g) => {

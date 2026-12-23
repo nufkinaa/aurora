@@ -2,7 +2,7 @@
 // without moving what the viewer looks at (homeMerge.ts), read again when something changed.
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {AppState} from 'react-native';
-import {api, audienceOf, getBaseUrl, historyGeneration, Home, HeroItem, keptHomeText} from './api';
+import {api, audienceOf, getBaseUrl, historyGeneration, Home, HeroItem, HomeRow, keptHomeText} from './api';
 import {noteShown, onHouseholdChanged} from './householdLive';
 import {locksFor, Look, mergeHome, Mode, sameItem, visibleMoves} from './homeMerge';
 import {syncHomeScreen} from './homeScreen';
@@ -45,8 +45,8 @@ const withBack = (h: Home, item: HeroItem, at: number): Home => ({
 /** The new answer over what is shown (homeMerge.ts), with two rules of this page's own. The suggestions are the
  *  answer's: which one is on show, and for how long, is useSuggestion.ts's to say. And Continue Watching, when it
  *  is new (somebody has begun the first thing there is to go on with), stands first; not over a shelf that
- *  somebody is on, then it waits until they are not. */
-export function mergeAnswer(prev: Home, fresh: Home, mode: Mode, seen: Look): {home: Home; pending: boolean; held: number} {
+ *  somebody is on: then it `waits` until they are not, or until Home is left. */
+export function mergeAnswer(prev: Home, fresh: Home, mode: Mode, seen: Look): {home: Home; pending: boolean; waits?: boolean; held: number} {
   const going = (h: Home) => h.rows.find(r => r.id === CONTINUE && r.items.length);
   const had = !!going(prev);
   const hero = prev.hero.length === fresh.hero.length && prev.hero.every((x, i) => sameItem(x, fresh.hero[i])) ? prev.hero : fresh.hero;
@@ -56,10 +56,16 @@ export function mergeAnswer(prev: Home, fresh: Home, mode: Mode, seen: Look): {h
   const mine = going(home);
   if (had || !mine || home.rows[0] === mine) return {home, pending: m.pending, held: m.held};
   const rest = home.rows.filter(r => r !== mine);
-  if (!seen.focus && seen.heroVisible !== false) return {home: {...home, rows: [mine, ...rest]}, pending: m.pending, held: m.held};
+  if (mode === 'away' || (!seen.focus && seen.heroVisible !== false)) return {home: {...home, rows: [mine, ...rest]}, pending: m.pending, held: m.held};
   const same = home.hero === prev.hero && rest.length === prev.rows.length && rest.every((r, i) => r === prev.rows[i]);
-  return {home: same ? prev : {...home, rows: rest}, pending: true, held: m.held};
+  return {home: same ? prev : {...home, rows: rest}, pending: mode === 'quiet' && m.pending, waits: true, held: m.held};
 }
+/** What was begun here a moment ago stands first in Continue Watching, before the server has said so. */
+export const withBegun = (h: Home, item: HeroItem): Home => {
+  const row = h.rows.find(r => r.id === CONTINUE);
+  const made: HomeRow & {live: boolean} = {id: CONTINUE, title: 'Continue Watching', live: true, ...row, items: [item, ...(row?.items || []).filter(i => i.id !== item.id)]};
+  return {...h, rows: [made, ...h.rows.filter(r => r !== row)]};
+};
 
 /** `look`: what the viewer can see now (homeLook.ts). */
 export function useHome(profileId: string, live: boolean, look: React.RefObject<() => Look>) {
@@ -80,6 +86,9 @@ export function useHome(profileId: string, live: boolean, look: React.RefObject<
   const fresh = useRef<Home | null>(null);
   const pending = useRef(false);
   const shownAud = useRef<string | null>(first.current ? first.current.audience : null);
+  // how much had been watched, marked or removed here (api.ts) when the last read began, and the one on screen
+  const readGen = useRef(-1);
+  const asOf = useRef(-1);
   const liveRef = useRef(live);
   liveRef.current = live;
 
@@ -99,7 +108,7 @@ export function useHome(profileId: string, live: boolean, look: React.RefObject<
       if (!h || !prev) return;
       const seen = look.current!();
       const r = mergeAnswer(prev, h, mode, seen);
-      pending.current = r.pending;
+      pending.current = r.pending || !!r.waits;
       const next = r.home;
       if (next !== prev) {
         // (adb logcat -s ReactNativeJS | grep "\[home\] fresh") moved = cards on screen that changed
@@ -136,6 +145,7 @@ export function useHome(profileId: string, live: boolean, look: React.RefObject<
   const take = useCallback(
     (h: Home) => {
       fresh.current = h;
+      asOf.current = readGen.current;
       const aud = audienceOf(profileId) || null;
       const prev = dataRef.current;
       const firstAnswer = !savedText.current;
@@ -160,7 +170,6 @@ export function useHome(profileId: string, live: boolean, look: React.RefObject<
 
   // ---- reading ------------------------------------------------------------------------------------------
   const readAt = useRef(0);
-  const readGen = useRef(-1);
   const again = useCallback(() => {
     readAt.current = 0;
     if (liveRef.current) setTick(n => n + 1);
@@ -192,6 +201,14 @@ export function useHome(profileId: string, live: boolean, look: React.RefObject<
     const offs = [onMessage('library_updated', again), onHouseholdChanged(again)];
     return () => offs.forEach(off => off());
   }, [again]);
+
+  const begun = useCallback(
+    (item: HeroItem) => {
+      if (fresh.current) fresh.current = withBegun(fresh.current, item);
+      if (dataRef.current) put(withBegun(dataRef.current, item));
+    },
+    [put],
+  );
 
   /** The launcher's rows follow what was watched or removed here. */
   const tellLauncher = useCallback(() => {
@@ -293,5 +310,5 @@ export function useHome(profileId: string, live: boolean, look: React.RefObject<
     }
   }, [profileId, take, put]);
 
-  return {data, audience: shownAud, error, retry, pull, remove, viewMoved};
+  return {data, audience: shownAud, asOf, begun, error, retry, pull, remove, viewMoved};
 }

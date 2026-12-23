@@ -17,8 +17,8 @@ jest.mock('../../src/rootNav', () => ({navRef: {isReady: () => false}}));
 jest.mock('../../src/AppContext', () => ({useApp: () => ({profileId: 'p1'})}));
 jest.mock('../../src/navSection', () => ({useMe: () => ({name: 'A'})}));
 jest.mock('../../src/useHome', () => {
-  const audience = {current: 'all'};
-  return {useHome: () => ({data: mockData, audience, error: null, retry: () => {}, remove: () => {}, viewMoved: () => {}})};
+  const [audience, asOf] = [{current: 'all'}, {current: 0}];
+  return {useHome: () => ({data: mockData, audience, asOf, begun: () => {}, error: null, retry: () => {}, remove: () => {}, viewMoved: () => {}})};
 });
 jest.mock('../../src/useListed', () => ({useListed: () => ({listed: false, toggle: () => {}})}));
 const mockNav = {push: jest.fn(), isFocused: () => mockFocused};

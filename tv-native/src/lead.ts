@@ -4,6 +4,7 @@ import type {HeroItem} from './api';
 import {whenSettled} from './settle';
 
 const REST_MS = 180;
+const MEANT_MS = 450;
 export type Lead<T = HeroItem> = {
   get: () => T | null;
   subscribe: (fn: () => void) => () => void;
@@ -14,25 +15,33 @@ export type Lead<T = HeroItem> = {
   tell: () => void;
   /** This title, once the remote has rested on it: a held key passes the others by. */
   aim: (item: T) => void;
+  /** The title a press was for: one in the very moment of a change was meant for the title that stood there. */
+  meant: (item: T) => T;
 };
 export function makeLead<T = HeroItem>(): Lead<T> {
   let shown: T | null = null;
   let off: (() => void) | null = null;
+  let was: {at: number; item: T | null} = {at: 0, item: null};
   const subs = new Set<() => void>();
   const tell = () => {
     for (const fn of [...subs]) fn();
+  };
+  const put = (item: T | null) => {
+    was = {at: Date.now(), item: shown};
+    shown = item;
   };
   const set = (item: T | null) => {
     off?.();
     off = null;
     if (item === shown) return;
-    shown = item;
+    put(item);
     tell();
   };
   return {
     get: () => shown,
     set,
-    put: item => void (shown = item),
+    put,
+    meant: item => (Date.now() - was.at < MEANT_MS && was.item) || item,
     tell,
     subscribe: fn => {
       subs.add(fn);

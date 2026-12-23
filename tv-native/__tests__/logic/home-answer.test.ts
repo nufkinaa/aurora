@@ -3,7 +3,7 @@ jest.mock('../../src/homeScreen', () => ({syncHomeScreen: () => {}}));
 jest.mock('../../src/realtime', () => ({onMessage: () => () => {}, setHomeOnScreen: () => {}}));
 jest.mock('../../src/overlay', () => ({overlayOpen: () => false}));
 jest.mock('../../src/perfTier', () => ({readsAloud: async () => false}));
-import {mergeAnswer} from '../../src/useHome';
+import {mergeAnswer, withBegun} from '../../src/useHome';
 
 const some = (s: string) => s.split('').map(id => ({id, title: id}));
 const home = (hero: string, watching: string | null, ...shelves: string[]) =>
@@ -35,8 +35,21 @@ test('…but not while somebody is on a shelf: it waits, and nothing is drawn me
   const on = {...see('r0', 'r1'), focus: {rowId: 'r0', key: 'k', index: 0}};
   for (const mode of ['quiet', 'idle'] as const) {
     const r = mergeAnswer(shown, fresh, mode, on);
-    expect([r.home === shown, r.pending]).toEqual([true, true]);
+    // (at rest there is nothing more to wait for: only Home left behind lets it in)
+    expect([r.home === shown, r.pending, r.waits]).toEqual([true, mode === 'quiet', true]);
   }
+  // Home is left: nobody sees it come in
+  expect(ids(mergeAnswer(shown, fresh, 'away', on).home)[0]).toBe('continue:w');
+  // a phone scrolled down
   expect(mergeAnswer(shown, fresh, 'quiet', {...see('r1'), heroVisible: false}).home).toBe(shown);
   expect(ids(mergeAnswer(shown, fresh, 'quiet', see('r0')).home)[0]).toBe('continue:w');
+});
+
+test('begun here a moment ago: it stands first at once, and the answer takes its place without a second card', () => {
+  const film = {id: 'x', title: 'x', progress: {position: 600, duration: 6000}} as any;
+  expect(ids(withBegun(home('abc', 'wx', 'kl'), film))).toEqual(['continue:xw', 'r0:kl']);
+  const shown = withBegun(home('abc', null, 'kl'), film);
+  expect(ids(shown)).toEqual(['continue:x', 'r0:kl']);
+  const r = mergeAnswer(shown, home('abc', 'xw', 'kl'), 'quiet', see('continue'));
+  expect(ids(r.home)).toEqual(['continue:xw', 'r0:kl']);
 });

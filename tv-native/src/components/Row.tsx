@@ -168,7 +168,7 @@ function Row({
     // dropped: that title is finished, or its series' card is the next
     // episode now — held, it stood beside its successor (cw-fix, 2026-11-19).
     const pin: Pin<HeroItem> | null =
-      pinShelf === me && focusKey.current != null ? {key: focusKey.current, index: lastIdx.current, item: onRemove ? undefined : focusItem.current} : null;
+      pinShelf === me && focusKey.current != null && (!holdsFocus || holdsFocus(rowIndex ?? 0)) ? {key: focusKey.current, index: lastIdx.current, item: onRemove ? undefined : focusItem.current} : null;
     return {list: pinFocused(items || [], pinKey, pin), pin, now: null};
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [items]);

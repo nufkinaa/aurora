@@ -7,9 +7,13 @@ let mockKey: (e: {eventType: string}) => void = () => {};
 let mockBack: () => boolean = () => false;
 let mockData: object | null;
 let mockLive = true;
+let mockBegun: object | null = null;
+let mockParties: object[] = [];
 const mockFocused: string[] = [];
 const mockPeeks: any[] = [];
 let mockRail = 0;
+let mockFallback: {current: {requestTVFocus?: () => void} | null} = {current: null};
+const mockSettled: (() => void)[] = [];
 function mockHost(name: string) {
   const R = jest.requireActual('react');
   return {__esModule: true, default: (p: Record<string, unknown>) => R.createElement(name, p, p.children as never)};
@@ -24,8 +28,8 @@ jest.mock('../../src/rootNav', () => ({navRef: {isReady: () => false}}));
 jest.mock('../../src/AppContext', () => ({useApp: () => ({profileId: 'p1', switchProfile: () => {}})}));
 jest.mock('../../src/navSection', () => ({useMe: () => ({name: 'A'})}));
 jest.mock('../../src/useHome', () => {
-  const audience = {current: 'all'};
-  return {useHome: () => ({data: mockData, audience, error: null, retry: () => {}, remove: () => {}, viewMoved: () => {}})};
+  const [audience, asOf] = [{current: 'all'}, {current: 0}];
+  return {useHome: () => ({data: mockData, audience, asOf, begun: (i: object) => void (mockBegun = i), error: null, retry: () => {}, remove: () => {}, viewMoved: () => {}})};
 });
 jest.mock('../../src/components/Column', () => mockHost('Column'));
 jest.mock('../../src/components/Row', () => {
@@ -61,20 +65,24 @@ jest.mock('../../src/focus', () => ({
   pressMovedFocus: () => false,
   railOpen: () => false,
   requestRailOpen: () => void mockRail++,
-  useFocusFallback: () => {},
+  useFocusFallback: (ref: typeof mockFallback) => void (mockFallback = ref),
   useIsLive: () => mockLive,
   useTVKeys: (fn: typeof mockKey) => void (mockKey = fn),
   focusJustMoved: () => false,
 }));
+jest.mock('../../src/settle', () => ({...jest.requireActual('../../src/settle'), whenSettled: (fn: () => void) => (mockSettled.push(fn), () => {})}));
 jest.mock('../../src/homeScreen', () => ({useHomeScreenLinks: () => {}}));
 jest.mock('../../src/overlay', () => ({overlayOpen: () => false, openPeek: (...a: unknown[]) => void mockPeeks.push(a)}));
+jest.mock('../../src/toast', () => ({showToast: () => {}}));
 jest.mock('../../src/useListed', () => ({useListed: () => ({listed: false, toggle: () => {}})}));
-jest.mock('../../src/useParties', () => ({useParties: () => []}));
+jest.mock('../../src/useParties', () => ({useParties: () => mockParties}));
 jest.mock('../../src/useRouteShown', () => ({useRouteShown: () => {}}));
 jest.mock('../../src/useUpdateOffer', () => ({useUpdateOffer: () => {}}));
 jest.mock('../../src/prefetch', () => ({warmItem: () => {}, warmSections: () => {}}));
 jest.mock('../../src/perfTier', () => ({measureOnce: () => {}, measured: () => true, isLite: () => false, readsAloud: async () => false}));
 
+import {api} from '../../src/api';
+import {notePlayed} from '../../src/playedHere';
 import Home from '../../src/screens/Home';
 
 (globalThis as {requestAnimationFrame?: unknown}).requestAnimationFrame = () => 0;
@@ -98,6 +106,8 @@ let clock = 1000;
 beforeEach(() => {
   mockFocused.length = mockPeeks.length = mockRail = 0;
   mockLive = true;
+  mockBegun = null;
+  mockParties = [];
   push.mockClear();
   jest.spyOn(Date, 'now').mockImplementation(() => clock);
   clock += 60_000;
@@ -173,6 +183,7 @@ test('its menu: another one, and not for me; no second Play', async () => {
   expect(mockPeeks[0][2]).toMatchObject({lead: true, listed: true, onAnother: expect.any(Function), onDismiss: expect.any(Function)});
   const on = mockPeeks[0][0].id;
   await act(async () => mockPeeks[0][2].onAnother());
+  clock += 1000;
   btn(t, 'home.hero.more').props.onPress();
   expect(mockPeeks[1][0].id).not.toBe(on);
 });
@@ -186,4 +197,57 @@ test('a new answer puts another title first in Continue Watching: only while nob
   expect(follows()).toBe(true);
   mockKey({eventType: 'right'});
   expect(follows()).toBe(false);
+});
+
+test('back from the suggestion they watched a part of: it is the first card at once, and the ring is on it', async () => {
+  mockData = page([film('p1'), film('p2')], [begun]);
+  const t = await open();
+  await act(async () => btn(t, 'home.hero.play').props.onPress());
+  const on = push.mock.calls[0][1].id;
+  mockLive = false;
+  await act(async () => t.update(el()));
+  clock += 600_000;
+  notePlayed(on, 600, 6000);
+  mockLive = true;
+  await act(async () => t.update(el()));
+  expect(mockBegun).toMatchObject({id: on, progress: {position: 600}});
+  expect(name(t)).not.toBe(on);
+  mockFocused.length = 0;
+  mockData = page([film('p1'), film('p2')], [mockBegun!, begun]);
+  await act(async () => t.update(el()));
+  expect(mockFocused).toEqual(['Continue Watching first']);
+});
+
+test('nothing to suggest and a watch party: its button is there', async () => {
+  mockParties = [{code: 'x', host: 'Dana', title: 'Dune', mine: false}];
+  mockData = page([], [begun]);
+  const t = await open();
+  expect([btn(t, 'home.hero.party').props.label, btn(t, 'home.hero.play')]).toEqual(['Join Dana: Dune', undefined]);
+});
+
+test('the last suggestion is put away: what loses the focus finds the shelf', async () => {
+  jest.spyOn(api, 'tasteAnswer').mockImplementation(async () => ({}) as never);
+  mockData = page([film('only')], []);
+  const t = await open();
+  await act(async () => (btn(t, 'home.hero.more').props.onPress(), mockPeeks[0][2].onDismiss()));
+  expect(btn(t, 'home.hero.play')).toBeUndefined();
+  mockFallback.current!.requestTVFocus!();
+  expect(mockFocused).toEqual(['New']);
+});
+
+test('the words beside Continue Watching follow a new answer', async () => {
+  const at = (position: number, updatedAt: number) => film('e', {type: 'episode', showId: 's', seriesKey: 'k', season: 1, episode: 2, title: `Name ${updatedAt}`, showTitle: 'Show', progress: {position, duration: 6000, updatedAt}});
+  mockData = page([film('q1')], [at(600, 1)]);
+  const t = await open();
+  const says = async () => {
+    let beside!: Tree;
+    await act(async () => void (beside = TestRenderer.create(row(t, 'Continue Watching').props.aside)));
+    return JSON.stringify(beside.toJSON());
+  };
+  await act(async () => row(t, 'Continue Watching').props.onItemFocus(at(600, 1), 0));
+  await act(async () => mockSettled.splice(0).forEach(f => f()));
+  expect(await says()).toContain('Name 1');
+  mockData = page([film('q1')], [at(900, 2)]);
+  await act(async () => t.update(el()));
+  expect(await says()).toContain('Name 2');
 });

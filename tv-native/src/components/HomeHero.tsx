@@ -140,15 +140,14 @@ export function Acts({main, children}: {main: React.Ref<unknown>; children: (fir
 }
 type Press = (item: HeroItem) => void;
 /** My List in one press: a plus, or the tick of a title that is on it. */
-function Listed({item, profileId, onFocus}: {item: HeroItem; profileId: string; onFocus: (on: boolean) => void}) {
+function Listed({item, lead, profileId, onFocus}: {item: HeroItem; lead: Lead; profileId: string; onFocus: (on: boolean) => void}) {
   const {listed, toggle} = useListed(profileId, item);
-  return <Btn uiId="home.hero.mylist" label="" says={listed ? 'Remove from My List' : 'Add to My List'} icon={listed ? 'check' : 'plus'} onFocusChange={onFocus} onPress={toggle} />;
+  return <Btn uiId="home.hero.mylist" label="" says={listed ? 'Remove from My List' : 'Add to My List'} icon={listed ? 'check' : 'plus'} onFocusChange={onFocus} onPress={() => lead.meant(item) === item && toggle()} />;
 }
 export const HeroWords = React.memo(function HeroWordsBlock({
   lead,
   heroH,
   profileId,
-  meant,
   film,
   playRef,
   opens,
@@ -162,8 +161,6 @@ export const HeroWords = React.memo(function HeroWordsBlock({
   lead: Lead;
   heroH: number;
   profileId: string;
-  // the title a press was for (turns.ts)
-  meant: (item: HeroItem) => HeroItem;
   // its trailer, while it plays: a button for the sound
   film: Film;
   playRef: React.Ref<unknown>;
@@ -189,8 +186,18 @@ export const HeroWords = React.memo(function HeroWordsBlock({
     fade.setValue(0);
     Animated.timing(fade, {toValue: 1, duration: motion.med, easing: EASE, useNativeDriver: true, isInteraction: false}).start();
   }, [key, fade]);
+  const joins = (main?: React.Ref<unknown>) =>
+    parties.slice(0, 2).map((p, i) => (
+      <Btn uiId="home.hero.party" key={p.code} ref={i ? undefined : main} edgeLeft={!!main && !i} label={`${p.mine ? 'Join' : `Join ${p.host}`}: ${p.title.length > 22 ? `${p.title.slice(0, 21)}\u2026` : p.title}`} onFocusChange={onFocus} onPress={() => onJoin(p)} />
+    ));
   // (nothing to suggest: the shelves have the page)
-  if (!item) return <View style={styles.none} nativeID={COL_TOP_ID} collapsable={false} />;
+  if (!item) {
+    return (
+      <View style={parties.length ? styles.party : styles.none} nativeID={COL_TOP_ID} collapsable={false}>
+        {parties.length ? <Acts main={playRef}>{joins}</Acts> : null}
+      </View>
+    );
+  }
   const w = pickWords(item);
   return (
     <View style={[styles.words, {height: heroH + GAP}]} nativeID={COL_TOP_ID} collapsable={false}>
@@ -214,10 +221,10 @@ export const HeroWords = React.memo(function HeroWordsBlock({
       <Acts main={playRef}>
         {main => (
           <>
-            <Btn uiId="home.hero.play" primary ref={main} icon="play" label="Play" hasTVPreferredFocus={first} edgeLeft onFocusChange={onFocus} onPress={() => onPlay(meant(item))} />
-            <Btn uiId="home.hero.details" label="Details" onFocusChange={onFocus} onPress={() => onPage(meant(item))} />
-            {listable(item) ? <Listed item={item} profileId={profileId} onFocus={onFocus} /> : null}
-            <Btn uiId="home.hero.more" label="" says="More" icon="more" onFocusChange={onFocus} onPress={() => onMore(meant(item))} />
+            <Btn uiId="home.hero.play" primary ref={main} icon="play" label="Play" hasTVPreferredFocus={first} edgeLeft onFocusChange={onFocus} onPress={() => onPlay(lead.meant(item))} />
+            <Btn uiId="home.hero.details" label="Details" onFocusChange={onFocus} onPress={() => onPage(lead.meant(item))} />
+            {listable(item) ? <Listed item={item} lead={lead} profileId={profileId} onFocus={onFocus} /> : null}
+            <Btn uiId="home.hero.more" label="" says="More" icon="more" onFocusChange={onFocus} onPress={() => onMore(lead.meant(item))} />
             {playing?.on ? (
               <Btn
                 uiId="home.hero.sound"
@@ -234,9 +241,7 @@ export const HeroWords = React.memo(function HeroWordsBlock({
                 }}
               />
             ) : null}
-            {parties.slice(0, 2).map(p => (
-              <Btn uiId="home.hero.party" key={p.code} label={`${p.mine ? 'Join' : `Join ${p.host}`}: ${p.title.length > 22 ? `${p.title.slice(0, 21)}\u2026` : p.title}`} onFocusChange={onFocus} onPress={() => onJoin(p)} />
-            ))}
+            {joins()}
           </>
         )}
       </Acts>
@@ -275,5 +280,6 @@ export const styles = StyleSheet.create({
   going: {flexShrink: 1, color: colors.textDim, fontSize: 16, lineHeight: 24, fontWeight: '600'},
   // where the first heading stands when the page has gone down to a shelf
   none: {height: spacing.pageY + 12},
+  party: {paddingTop: spacing.pageY, paddingBottom: 26, paddingLeft: spacing.contentLeft, paddingRight: spacing.pageX},
   actions: {flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 14},
 });

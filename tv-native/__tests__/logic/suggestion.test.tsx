@@ -4,7 +4,6 @@ import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-let mockGen = 0;
 const mockSaid: object[] = [];
 let mockApp = (_: string) => {};
 const mockToasts: {text: string; action?: {onPress: () => void}}[] = [];
@@ -12,13 +11,16 @@ jest.mock('react-native', () => ({
   ...jest.requireActual('./rn-stub.js'),
   AppState: {currentState: 'active', addEventListener: (_: string, fn: (s: string) => void) => ((mockApp = fn), {remove: () => {}})},
 }));
-jest.mock('../../src/api', () => ({api: {tasteAnswer: async (_: string, body: object) => void mockSaid.push(body)}, historyGeneration: () => mockGen}));
+jest.mock('../../src/api', () => ({api: {tasteAnswer: async (_: string, body: object) => void mockSaid.push(body)}}));
 jest.mock('../../src/overlay', () => ({overlayOpen: () => false}));
 jest.mock('../../src/perfTier', () => ({readsAloud: async () => false}));
 jest.mock('../../src/usage', () => ({track: () => {}}));
 jest.mock('../../src/toast', () => ({showToast: (text: string, _?: number, action?: {onPress: () => void}) => void mockToasts.push({text, action})}));
 
+import {makeLead} from '../../src/lead';
 import {ledOf, readLed} from '../../src/led';
+import {notePlayed} from '../../src/playedHere';
+import {clearProfileCaches} from '../../src/profileScope';
 import {useSuggestion} from '../../src/useSuggestion';
 
 const film = (id: string, more: object = {}) => ({id, imdbId: `tt-${id}`, title: id, type: 'movie', source: 'downloaded', why: 'Because', ...more}) as any;
@@ -27,9 +29,11 @@ let api: ReturnType<typeof useSuggestion>;
 let seq = 0;
 let who = '';
 const audience = {current: 'all' as string | null};
+const asOf = {current: 0};
+let card: any;
 const events: string[] = [];
 const Page = ({data, live = true}: {data: any; live?: boolean}) => {
-  api = useSuggestion({profileId: who, data, audience, live, may: () => true, soon: i => void events.push(`soon ${i.id}`), played: () => void events.push('played'), again: left => void events.push(`again ${left}`)});
+  api = useSuggestion({profileId: who, data, audience, asOf, live, may: () => true, soon: i => void events.push(`soon ${i.id}`), played: i => void (card = i), again: left => void events.push(`again ${left}`)});
   return null;
 };
 const on = () => api.lead.get()?.id ?? null;
@@ -44,8 +48,10 @@ const wait = (ms: number) => act(async () => jest.advanceTimersByTimeAsync(ms));
 beforeEach(() => {
   jest.useFakeTimers();
   who = `p${++seq}`;
+  clearProfileCaches();
   audience.current = 'all';
-  mockGen = 0;
+  asOf.current = 0;
+  card = null;
   mockSaid.length = mockToasts.length = events.length = 0;
 });
 afterEach(() => jest.useRealTimers());
@@ -116,19 +122,56 @@ test('children mode went on: nothing of the grown-up\'s stays', async () => {
   expect(on()).toBe('k');
 });
 
-test('played from here: back on Home the next one stands there at once, before any answer', async () => {
-  const data = home('abc');
-  const tree = await open(data);
-  api.plays(film('a'));
-  await show(tree, data, false);
-  mockGen++;
-  await show(tree, data);
-  expect([on(), events.includes('played')]).toEqual(['b', true]);
-  // Play was pressed and nothing came of it: it is still suggested
-  api.plays(film('b'));
-  await show(tree, data, false);
-  await show(tree, data);
+describe('played from here, and back', () => {
+  const back = async (copy: string, stops: () => void) => {
+    const data = home('abc');
+    const tree = await open(data);
+    api.plays(film('a'), copy);
+    await show(tree, data, false);
+    await wait(60_000);
+    stops();
+    await show(tree, data);
+  };
+  test('the next one stands there at once, and what they saw a part of is handed to Continue Watching', async () => {
+    await back('file-a', () => notePlayed('file-a', 600, 6000));
+    expect(on()).toBe('b');
+    expect(card).toMatchObject({id: 'file-a', imdbId: 'tt-a', title: 'a', progress: {position: 600, duration: 6000}});
+    expect(card.why).toBeUndefined();
+  });
+  test('seen to its end: it goes, and there is nothing to go on with', async () => {
+    await back('a', () => notePlayed('a', 5900, 6000));
+    expect([on(), card]).toEqual(['b', null]);
+  });
+  test.each([
+    ['nothing came of it', () => {}],
+    ['stopped in its first seconds', () => notePlayed('a', 6, 6000)],
+    ['something else was played on the way', () => notePlayed('other', 600, 6000)],
+  ])('%s: it is still suggested', async (_, stops) => {
+    await back('a', stops);
+    expect([on(), card]).toEqual(['a', null]);
+  });
+});
+
+test('marked as watched in its own menu: the answer that knows of it leaves it out, and it goes', async () => {
+  const tree = await open(home('abc'));
+  await wait(60_000);
+  asOf.current = 1;
+  await show(tree, home('xbc'));
   expect(on()).toBe('b');
+  await show(tree, home('vwx')); // (tomorrow's: nothing was watched since)
+  expect(on()).toBe('b');
+});
+
+test('a press in the very moment it changed was meant for the title that stood there', async () => {
+  jest.setSystemTime(1_000_000);
+  const lead = makeLead<string>();
+  lead.put('a');
+  expect(lead.meant('a')).toBe('a');
+  jest.setSystemTime(1_010_000);
+  lead.set('b');
+  expect(lead.meant('b')).toBe('a');
+  jest.setSystemTime(1_010_500);
+  expect(lead.meant('b')).toBe('b');
 });
 
 test('away for half an hour: it is a new visit, and says whether Aurora itself was left', async () => {

@@ -59,14 +59,11 @@ type Turns = {
   live: boolean;
   /** what would come; null: stay (the first screen is not in view, there is no other title) */
   next: () => HeroItem | null;
-  /** the title on show */
-  now: () => HeroItem | null;
   /** it comes in a moment: its picture can be fetched */
   soon: (i: HeroItem) => void;
   go: (i: HeroItem) => void;
 };
-/** `stop`: for any press. `start`: it is a new visit. `meant`: the title a press was for; one in the very moment
- *  it turned was meant for the title that stood there. */
+/** `stop`: for any press. `start`: it is a new visit. */
 export function useTurns(turns: Turns) {
   const t = useRef(turns);
   t.current = turns;
@@ -74,7 +71,6 @@ export function useTurns(turns: Turns) {
   const [visit, setVisit] = useState(0);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const left = useRef(0);
-  const last = useRef<{at: number; from: HeroItem | null}>({at: 0, from: null});
   useEffect(() => {
     if (!live) return;
     left.current = TURNS;
@@ -88,7 +84,6 @@ export function useTurns(turns: Turns) {
           const to = what();
           if (to) {
             left.current--;
-            last.current = {at: Date.now(), from: t.current.now()};
             t.current.go(to);
           }
           wait();
@@ -108,6 +103,5 @@ export function useTurns(turns: Turns) {
     left.current = 0;
     clearTimeout(timer.current);
   }, []);
-  const meant = useCallback((i: HeroItem) => (Date.now() - last.current.at < 450 && last.current.from) || i, []);
-  return {start, stop, meant};
+  return {start, stop};
 }

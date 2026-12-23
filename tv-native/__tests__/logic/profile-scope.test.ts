@@ -28,6 +28,7 @@ const PROFILE: Record<string, string[]> = {
   'api.ts': ['homeKept', 'libraryKept', 'shelves', 'homeFlight', 'memoStore', 'lastState'],
   'artPrefetch.ts': ['wants', 'queue', 'timer'],
   'homeSnapshot.ts': ['primed', 'owed'],
+  'playedHere.ts': ['last'],
   'homeScreen.ts': ['lastNext', 'lastChannel', 'lastConfig', 'lastRows', 'lastProfile', 'lastJobs', 'personNotices'],
   // [household] whose pings this TV hears, and the newest recommendation it has shown them
   'householdLive.ts': ['profile', 'newest', 'asking'],

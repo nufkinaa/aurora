@@ -68,19 +68,21 @@ export default function Home() {
     above: rowsSeen.current.length ? Math.max(0, rowsRef.current.findIndex(r => r.id === rowsSeen.current[0])) : 0,
     heroVisible: y.current < hero(going.current).h,
   }));
-  const {data, audience, error, retry, pull, remove, viewMoved} = useHome(profileId, live, look);
+  const {data, audience, asOf, begun, error, retry, pull, remove, viewMoved} = useHome(profileId, live, look);
   const parties = useParties(live, profileId);
 
   const rows = useMemo(() => data?.rows.filter(r => r.items.length > 0) || [], [data]);
   rowsRef.current = rows;
   going.current = rows[0]?.id === CONTINUE;
-  const {lead, stop, meant, plays, another, others, dismiss} = useSuggestion({
+  const {lead, stop, plays, another, others, dismiss} = useSuggestion({
     profileId,
     data,
     audience,
+    asOf,
     live,
     may: () => y.current < 40,
     soon: i => artNow([heroArt(i), nameArt(i)]),
+    played: begun,
   });
   const has = useSyncExternalStore(lead.subscribe, () => !!lead.get());
 
@@ -106,7 +108,7 @@ export default function Home() {
     const copy = copyOf(i);
     if (copy) nav.push('Player', {id: copy, title: i.title});
     else nav.push('Detail', {item: i, save: true});
-    plays(i);
+    if (copy) plays(i, copy);
   };
   const swiped = (by: 1 | -1) => {
     if (others()) track('feat', {f: 'hero-swipe'});
@@ -181,7 +183,7 @@ export default function Home() {
         keyExtractor={r => r.id}
         ListHeaderComponent={
           <>
-            {has ? <First lead={lead} room={hero(going.current)} profileId={profileId} onPlay={i => watch(meant(i))} onPage={i => openPage(meant(i))} onMore={i => menuOfLead(meant(i))} onSwipe={swiped} /> : null}
+            {has ? <First lead={lead} room={hero(going.current)} profileId={profileId} onPlay={i => watch(lead.meant(i))} onPage={i => openPage(lead.meant(i))} onMore={i => menuOfLead(lead.meant(i))} onSwipe={swiped} /> : null}
             {nothing ? (
               <Empty
                 title={me?.kids ? 'Nothing for this age yet' : 'Nothing here yet'}
@@ -240,14 +242,14 @@ function First({lead, room, profileId, onPlay, onPage, onMore, onSwipe}: {lead: 
     <Hero item={item} height={room.h} low={room.low} why={w.why} facts={[w.score ? {score: w.score} : null, ...w.facts]} story={room.story ? w.story : null} onSwipe={onSwipe}>
       <Btn primary wide icon="play" label="Play" uiId="home.hero.play" onPress={() => onPlay(item)} />
       <Btn label={narrow ? undefined : 'Details'} icon={narrow ? 'info' : undefined} says="Details" uiId="home.hero.details" onPress={() => onPage(item)} />
-      {listable(item) ? <Listed item={item} profileId={profileId} /> : null}
+      {listable(item) ? <Listed item={item} lead={lead} profileId={profileId} /> : null}
       <Btn icon="more" says="More" uiId="home.hero.more" onPress={() => onMore(item)} />
     </Hero>
   );
 }
-function Listed({item, profileId}: {item: HeroItem; profileId: string}) {
+function Listed({item, lead, profileId}: {item: HeroItem; lead: Lead; profileId: string}) {
   const {listed, toggle} = useListed(profileId, item);
-  return <Btn icon={listed ? 'check' : 'plus'} says={listed ? 'Remove from My List' : 'Add to My List'} uiId="home.hero.mylist" onPress={toggle} />;
+  return <Btn icon={listed ? 'check' : 'plus'} says={listed ? 'Remove from My List' : 'Add to My List'} uiId="home.hero.mylist" onPress={() => lead.meant(item) === item && toggle()} />;
 }
 
 /** The year, until it is over, under the first row; it can be put away. */
