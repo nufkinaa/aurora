@@ -750,6 +750,14 @@ const approve = (id) => {
   if (!["pending", "error", "canceled", "declined"].includes(job.status)) {
     return { job: publicJob(job) }; // already approved/running/done
   }
+  // (one that had ended starts over: at once, and with the copies that let it down to try again)
+  if (job.status !== "pending") {
+    delete job.retryAt;
+    delete job.dupTries;
+    job.retries = 0;
+    job.note = null;
+    job.tried = (job.tried || []).filter((x) => x.kind === "language");
+  }
   job.status = "approved";
   job.error = null;
   delete job.canceledBy;
@@ -786,6 +794,7 @@ const decline = (id) => {
 const cancel = (id, by = null) => {
   const job = findJob(id);
   if (!job) return { error: "not found" };
+  if (job.status === "done") return { error: "already finished" }; // (while the admin was asked "Stop it?")
   stopActive(id, "canceled");
   job.status = "canceled";
   if (by === "self" || by === "admin") job.canceledBy = by;

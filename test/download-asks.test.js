@@ -112,3 +112,43 @@ test("Try again does not say the year: the film still gets its own folder, not t
   assert.equal(path.relative(inLibrary(), job.destPath), path.join("Heat (1986)", "Heat (1986).mkv"));
   assert.deepEqual(fs.readdirSync(inLibrary("Heat (1995)")).filter((f) => /\.mkv$/.test(f)), ["Heat (1995).mkv"]);
 });
+
+test("the admin's Try again starts now, and from the first copy again: not tomorrow, nor after one more look", async () => {
+  await reset();
+  const [A, B] = ["a", "b"].map(HASH);
+  engine.define(A);
+  engine.define(B);
+  const nobody = () => engine.set(A, 1, null, { speed: 0, seeders: 0, connections: 0 });
+  nobody();
+  const req = film(A);
+  const id = await ask(req);
+  await run(20 * MIN / 1000);
+  assert.ok(jobOf(id).retryAt, "nobody shares it: it waits for its next look");
+  downloads.cancel(id, "admin");
+  downloads.approve(id);
+  await flush();
+  assert.equal(jobOf(id).status, "downloading", "asked for again, it does not wait for that look");
+  // …and one that had used up every look and every copy
+  Object.assign(jobOf(id), { retries: 19, tried: ["c", "d", "e"].map((h) => ({ h: HASH(h), kind: "dead" })) });
+  nobody();
+  await run(12 * MIN / 1000);
+  assert.match(jobOf(id).error || jobOf(id).status, /^No one is sharing this right now/);
+  sources[req.imdbId] = [{ infoHash: B, fileIdx: 0, quality: "1080p", sizeBytes: 100000, seeders: 50, provider: "p", release: "Release.B" }];
+  engine.define(A);
+  nobody();
+  downloads.approve(id);
+  await flush();
+  await run(12 * MIN / 1000);
+  assert.deepEqual([jobOf(id).status, jobOf(id).infoHash, jobOf(id).error], ["downloading", B, null], "the copy that is there now is found");
+});
+
+test("the film was in before the admin's Stop was pressed: it stays a finished download", async () => {
+  await reset();
+  const A = HASH("a");
+  engine.define(A);
+  const id = await ask(film(A));
+  const { destPath } = await land(A, id);
+  assert.deepEqual(downloads.cancel(id, "admin"), { error: "already finished" });
+  assert.equal(jobOf(id).status, "done");
+  assert.ok(fs.existsSync(destPath));
+});
