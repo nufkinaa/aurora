@@ -231,6 +231,12 @@ const deps = {
     } catch {}
     return out;
   },
+  // "Get another version" of a file in this folder, on its way: it takes that file's place
+  replacing: (dir) => {
+    try {
+      return require("../../media/downloads").rawJobs().some((j) => j.replaces && ["pending", "approved", "downloading"].includes(j.status) && String(j.replaces.path).startsWith(dir + path.sep));
+    } catch { return false; }
+  },
   // a download on its way to a library folder on this drive
   downloadsTo: (driveId) => {
     try {

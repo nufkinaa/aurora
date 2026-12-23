@@ -189,6 +189,8 @@ module.exports = (ctx) => {
   const gate = (cur) => {
     if (cur.reason === "cold" && !keepFast()) return { stop: "the fast drive is no longer kept for new titles" };
     if (cur.reason === "evacuate" && !evac()[cur.from]) return { stop: "the drive is in use again" };
+    // (planNext leaves it alone until that is in: moved now, the bad copy would stay, on the other drive)
+    if (cur.phase !== "landing" && deps.replacing(cur.src)) return { stop: "another version of it is on its way" };
     const playingNow = cur.ids.some((x) => playingIds().has(x));
     if (playingNow) return cur.reason === "cold" ? { stop: "someone started playing it", skipDays: 7 } : { wait: "it is being played" };
     if (!answering(cur.from) || !answering(cur.to)) return { wait: "a drive isn't answering" };
