@@ -67,8 +67,7 @@ export default function Watched({navigation}: NativeStackScreenProps<RootStackPa
     try {
       await api.forgetHistory(profileId, one.key);
     } catch {
-      // (into the list as it is by now: another line may have gone, or come back, since)
-      setItems(was => (Array.isArray(was) ? [...was, one].sort((a, b) => b.at - a.at) : was));
+      setItems(list);
       showToast("Couldn't remove it. Try again.");
     }
   };
