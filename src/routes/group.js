@@ -597,7 +597,7 @@ router.get("/api/profiles/:id/group/:code/search", gate, (req, res) => {
   if (!q.trim()) return res.json({ results: [] });
   const allow = allowFor(req.params.code);
   let found = [];
-  try { found = searchLib().suggest(q, { limit: 10 }).filter((x) => x.kind === "title"); } catch {}
+  try { found = searchLib().suggest(q, { limit: 10, allow }).filter((x) => x.kind === "title"); } catch {}
   const s = r.session;
   const inDeck = new Set([...s.deck.map((c) => c.key), ...s.deck.map((c) => c.imdbId).filter(Boolean), ...s.added.map((a) => a.key)]);
   const results = [];
@@ -605,7 +605,6 @@ router.get("/api/profiles/:id/group/:code/search", gate, (req, res) => {
   for (const x of found) {
     const c = libraryCand(libs.get(x.id), null) || { key: x.imdbId, imdbId: x.imdbId, type: x.type === "show" ? "show" : "movie", title: x.title, year: x.year || null, poster: x.cover || null, lib: false, genres: [] };
     if (!c.key) continue;
-    if (allow && !allow(c)) continue;
     results.push({ key: c.key, ...(c.id ? { id: c.id } : {}), ...(c.imdbId ? { imdbId: c.imdbId } : {}), type: c.type, title: c.title, year: c.year, poster: c.poster, lib: !!c.lib, inDeck: inDeck.has(c.key) || (c.imdbId ? inDeck.has(c.imdbId) : false) });
     if (results.length >= 8) break;
   }

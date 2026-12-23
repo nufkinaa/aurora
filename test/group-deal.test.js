@@ -122,6 +122,19 @@ test("a child who comes in at the pick: every screen hears that the pick is anot
   assert.notDeepEqual([now.index, now.at], [had.index, had.at]);
 });
 
+test("searching in a room with a child finds what the child may see, not nothing", async () => {
+  const rough = Array.from({ length: 12 }, (_, i) => film(i, { title: `Night ${i}`, votes: 9 }));
+  const mild = film(50, { title: "Night at the Museum" });
+  world({ library: [...rough, mild] });
+  for (const m of rough) rated(m, 18);
+  rated(mild, 7);
+  const code = await open("dana");
+  const found = async () => (await ask("dana", "get", `/${code}/search`, { q: "night" })).results.map((x) => x.title);
+  assert.ok((await found()).length >= 5);
+  await ask("noa", "post", "/join", { code });
+  assert.deepEqual(await found(), ["Night at the Museum"]);
+});
+
 test("somebody who comes in while the others swipe is not dealt the same titles another night", async () => {
   world({ library: Array.from({ length: 30 }, (_, i) => film(i)) });
   let code = await open("dana");
