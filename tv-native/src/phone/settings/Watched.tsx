@@ -19,18 +19,18 @@ const UNDO_MS = 6000;
 const PIC = {width: 46, height: 69};
 const factsOf = (one: WatchedTitle) => [one.type === 'show' ? `${one.episodes} episode${one.episodes === 1 ? '' : 's'}` : one.finished ? null : 'Not finished', one.at ? capital(sinceWords(one.at)) : null].filter(Boolean).join(' · ');
 
-const open = (one: WatchedTitle) =>
-  pushScreen('Detail', {
-    item: {
-      id: one.libraryId || one.imdbId!,
-      type: one.type,
-      title: one.title || '',
-      cover: one.cover,
-      ...(one.year ? {year: one.year} : {}),
-      ...(one.imdbId ? {imdbId: one.imdbId} : {}),
-      ...(one.libraryId ? {} : {source: 'stream'}),
-    } as HeroItem,
-  });
+/** A line of it as the cards and the title's page know a title. */
+export const itemOf = (one: WatchedTitle) =>
+  ({
+    id: one.libraryId || one.imdbId!,
+    type: one.type,
+    title: one.title || '',
+    cover: one.cover,
+    ...(one.year ? {year: one.year} : {}),
+    ...(one.imdbId ? {imdbId: one.imdbId} : {}),
+    ...(one.libraryId ? {} : {source: 'stream'}),
+  } as HeroItem);
+const open = (one: WatchedTitle) => pushScreen('Detail', {item: itemOf(one)});
 
 type SeenProps = {one: WatchedTitle; onRemove: ((one: WatchedTitle) => void) | null};
 const Seen = React.memo(function Seen({one, onRemove}: SeenProps) {

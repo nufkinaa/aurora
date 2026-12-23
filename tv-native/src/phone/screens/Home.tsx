@@ -19,6 +19,8 @@ import {openPeek} from '../../overlay';
 import {resolvePartyRoute} from '../../party';
 import {showToast} from '../../toast';
 import {useHome} from '../../useHome';
+import {householdChanged} from '../../householdLive';
+import {takeOffReady} from '../../useMyDownloads';
 import {useParties} from '../../useParties';
 import {artNow} from '../../artPrefetch';
 import {CONTINUE} from '../../turns';
@@ -118,6 +120,7 @@ export default function Home() {
   const open = useCallback((i: HeroItem) => openItem(nav, i), [nav]);
   const letGo = useCallback((i: HeroItem) => remove(i, true), [remove]);
   const menu = useCallback((i: HeroItem) => openPeek(i), []);
+  const menuOfReady = useCallback((i: HeroItem) => openPeek(i, x => void takeOffReady(profileId, x, householdChanged)), [profileId]);
   const menuOfMine = useCallback((i: HeroItem) => openPeek(i, letGo, {removeLabel: 'Remove from this row'}), [letGo]);
   const menuOfLead = (i: HeroItem) =>
     openPeek(i, undefined, {lead: true, listed: listable(i), onAnother: others() ? () => another() : undefined, onDismiss: i.imdbId ? () => dismiss(i) : undefined});
@@ -126,7 +129,7 @@ export default function Home() {
     if (!r) return showToast('That watch party has ended');
     if (canNavigate(nav as never)) nav.push('Player', {...r, party: p.code});
   };
-  const all = useCallback(() => nav.push('Household', undefined), [nav]);
+  const all = useCallback(() => pushPhone('Household'), []);
   const [pulled, setPulled] = useState(false);
   const refresh = () => {
     setPulled(true);
@@ -146,7 +149,7 @@ export default function Home() {
           going={r.id === CONTINUE}
           words={r.id === 'household' ? fromWhom : undefined}
           onPress={r.id === CONTINUE ? play : open}
-          onMenu={r.id === CONTINUE ? menuOfMine : menu}
+          onMenu={r.id === CONTINUE ? menuOfMine : r.id === 'ready' ? menuOfReady : menu}
           id={r.id}
           seen={cardsSeen}
           onAll={r.id === 'household' && r.more ? all : undefined}
@@ -155,7 +158,7 @@ export default function Home() {
         {index === 0 ? <YourYear profileId={profileId} /> : null}
       </>
     ),
-    [play, open, menu, menuOfMine, all, cardsSeen, profileId],
+    [play, open, menu, menuOfMine, menuOfReady, all, cardsSeen, profileId],
   );
   const onRows = useRef(({viewableItems}: {viewableItems: ViewToken<HomeRow>[]}) => {
     rowsSeen.current = viewableItems.map(v => v.item.id);
@@ -203,7 +206,7 @@ export default function Home() {
         ListFooterComponent={
           nothing ? null : (
             <View style={s.choose}>
-              <Btn label="Help me choose" uiId="home.choose" onPress={() => nav.push('Pick', undefined)} />
+              <Btn label="Help me choose" uiId="home.choose" onPress={() => pushPhone('Pick')} />
             </View>
           )
         }
@@ -271,8 +274,8 @@ function YourYear({profileId}: {profileId: string}) {
   return <Note icon="star" text="Your 2026 is ready" action="See it" uiId="home.wrapped" onPress={() => pushPhone('Wrapped')} onHide={hide} uiIdHide="home.wrapped.hide" />;
 }
 
-/** The page's own shape while the first answer is on its way. */
-function Outline() {
+/** The page's own shape while the first answer is on its way (and while it is asked whether somebody is new: navigation.tsx). */
+export function Outline() {
   const {h} = useHomeHero()(true);
   return (
     <View importantForAccessibility="no-hide-descendants">

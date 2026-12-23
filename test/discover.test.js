@@ -105,3 +105,39 @@ test("a page of Movies outlives a restart, and an old one is sent while the new 
     for (const k of [...catalogStore.keys()]) catalogStore.delete(k);
   }
 });
+
+test("Movies, new: the first page comes with the first pages read, and page after page is the one list", async () => {
+  const discover = require("../src/media/discover");
+  const { catalogCache, catalogStore, setFetchJson } = discover._internals;
+  const year = new Date().getFullYear();
+  let round = 0; // (answers go out in rounds: what is asked together comes together)
+  let waiting = [];
+  setFetchJson((url) => new Promise((resolve) => {
+    const y = Number(/genre=(\d{4})/.exec(url)[1]);
+    const skip = Number((/skip=(\d+)/.exec(url) || [0, 0])[1]);
+    const n = skip >= 5 * PAGE_SIZE ? 0 : PAGE_SIZE;
+    waiting.push(() => resolve({ metas: Array.from({ length: n }, (_, i) => ({ id: `tt${y}${String(skip + i).padStart(4, "0")}`, name: `${y} ${skip + i}`, poster: "https://images.example/p.jpg", releaseInfo: String(y) })) }));
+  }));
+  const serve = async () => { round++; const now = waiting; waiting = []; now.forEach((f) => f()); await new Promise((r) => setTimeout(r, 5)); };
+  const page = async (n) => {
+    let out = null;
+    discover.catalog({ type: "movie", category: "new", page: n }).then((r) => { out = r; });
+    for (round = 0; !out && round < 10; ) { await new Promise((r) => setTimeout(r, 5)); if (!out) await serve(); }
+    return out;
+  };
+  try {
+    const one = await page(0);
+    assert.strictEqual(round, 1);
+    assert.strictEqual(one.hasMore, true);
+    const all = [...one.items];
+    for (let n = 1; n < 12; n++) { const p = await page(n); all.push(...p.items); if (!p.hasMore) break; }
+    assert.strictEqual(all.length, 10 * PAGE_SIZE);
+    assert.strictEqual(new Set(all.map((i) => i.imdbId)).size, all.length);
+    assert.strictEqual(all[0].title, `${year} 0`);
+    assert.strictEqual(all[5 * PAGE_SIZE].title, `${year - 1} 0`);
+  } finally {
+    setFetchJson(null);
+    catalogCache.clear();
+    for (const k of [...catalogStore.keys()]) catalogStore.delete(k);
+  }
+});

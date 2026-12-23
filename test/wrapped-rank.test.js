@@ -74,3 +74,12 @@ test("the board is held: a request does not walk the sessions again (and is fres
   assert.equal(telemetry.hoursBoard(t0 + 60_000).get("Wren"), 3600);
   assert.equal(telemetry.hoursBoard(t0 + telemetry._internals.BOARD_MS + 1).get("Wren"), 7200);
 });
+
+test("one person's own hours follow them through a new name, and are nobody else's of the same name", () => {
+  telemetry.sessions.data.length = 0;
+  telemetry.sessions.data.push({ ...S("Wren", 60), profileId: "w1" }, { ...S("Robin", 30), profileId: "w1" }, { ...S("Robin", 200), profileId: "r9" }, S("Robin", 5));
+  telemetry._internals.boardReset();
+  assert.equal(telemetry.secondsOf("w1", "Robin"), 95 * 60); // (five of them from before a sitting kept whose it was)
+  assert.equal(telemetry.secondsOf("nobody"), 0);
+  assert.equal(telemetry.hoursBoard().get("Robin"), 235 * 60, "the house's list is by name, as before");
+});

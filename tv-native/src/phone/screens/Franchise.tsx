@@ -14,6 +14,7 @@ import {playFrom} from '../../playFrom';
 import {pushScreen} from '../../rootNav';
 import {showToast} from '../../toast';
 import {track} from '../../usage';
+import {useRouteShown} from '../../useRouteShown';
 import {space} from '../theme';
 import {BoneShelf} from '../ui/Bone';
 import Empty from '../ui/Empty';
@@ -41,6 +42,7 @@ export default function Franchise({route, navigation}: NativeStackScreenProps<Ro
   const [failed, setFailed] = useState<'gone' | 'away' | null>(null);
   const [want, setWant] = useState<FranchiseOrderId | null>(null); // null: the person's own
   const [tries, setTries] = useState(0);
+  useRouteShown(!!page || !!failed);
 
   // Read each time it is looked at: a film seen from here is marked when one is back.
   const live = useIsFocused();

@@ -13,6 +13,10 @@ import {onMessage} from './realtime';
 const BACKOFF = [3000, 8000, 20000];
 // The first posters wait this long for what is here; after that it is woven in from the next page on.
 const LIBRARY_WAIT = 700;
+// The catalogue has not answered after this long: the page begins with what is here, and goes on with its
+// posters when they come. (Its server reads it from far away the first time: 15 s of empty tiles, measured.)
+const CATALOGUE_WAIT = 1000;
+const FIRST_HERE = 18;
 const KEPT_FOR = 60 * 60 * 1000;
 
 type Run = {view: View; shelf: Shelf | null; items: HeroItem[]; page: number; over: boolean; at: number};
@@ -34,7 +38,7 @@ registerProfileCache('useBrowse', () => {
 
 // The next posters of a run, woven in. (An answer is `null` when the run was left meanwhile.)
 type Mine = () => Promise<ProfileState | null>;
-async function readOn(r: Run, kind: Kind, mine: Mine, left: () => boolean): Promise<boolean | null> {
+async function readOn(r: Run, kind: Kind, mine: Mine, left: () => boolean, begun?: () => void): Promise<boolean | null> {
   const {view} = r;
   const library = api.shelf(kind);
   const shelf = async (l: HeroItem[]) => {
@@ -48,7 +52,20 @@ async function readOn(r: Run, kind: Kind, mine: Mine, left: () => boolean): Prom
       r.items = local;
       r.over = true;
     } else {
-      const page = await api.catalog({type: kind, category: catalogueOf(view), genre: genreOf(view) || null, page: r.page + 1});
+      const asked = api.catalog({type: kind, category: catalogueOf(view), genre: genreOf(view) || null, page: r.page + 1});
+      const slow = nothing(CATALOGUE_WAIT);
+      if (begun && r.page < 0 && !r.shelf && !(await Promise.race([asked, slow]))) {
+        const l = await Promise.race([library.catch(() => null), asked.then(() => null)]);
+        const on = l && (await shelf(l));
+        if (left()) return null;
+        const here = on ? on.begin(FIRST_HERE) : [];
+        if (on && here.length) {
+          r.shelf = on;
+          r.items = here;
+          begun();
+        }
+      }
+      const page = await asked;
       let on = r.shelf;
       if (!on) {
         const l = await Promise.race([library.catch(() => null), nothing(LIBRARY_WAIT)]);
@@ -64,12 +81,10 @@ async function readOn(r: Run, kind: Kind, mine: Mine, left: () => boolean): Prom
     return true;
   } catch {
     // the catalogue is out of reach: what is here can be seen all the same
-    if (r.page < 0 && !hereOnly(view) && !r.items.length) {
-      const l = await library.catch(() => null);
-      if (l) {
-        r.shelf = await shelf(l);
-        r.items = r.shelf.add([], true);
-      }
+    if (r.page < 0 && !hereOnly(view)) {
+      const l = r.shelf ? null : await library.catch(() => null);
+      if (l) r.shelf = await shelf(l);
+      if (r.shelf) r.items = append(r.items, r.shelf.add([], true));
     }
     return left() ? null : false;
   }
@@ -116,7 +131,7 @@ export function useBrowse(kind: Kind, profileId: string) {
     const first = r.page < 0;
     const {view} = r;
     if (!first) defer(() => setShown(s => ({...s, state: 'more'})));
-    const well = await readOn(r, kind, history, old);
+    const well = await readOn(r, kind, history, old, () => setShown({view, items: r.items, state: 'more'}));
     if (well === null) return;
     busy.current = false;
     if (well) {
