@@ -339,3 +339,18 @@ test('a TV that is told the right time after a power cut did not stand still', a
   await wait(21000);
   expect(kinds(sent[0])).toEqual(['something else']);
 });
+
+test('a TV that runs for days goes on telling: yesterday’s kinds are not today’s', async () => {
+  const {tel, enter, tell} = boot();
+  await wait(100);
+  enter('ann');
+  const kind = (n: number) => `went wrong ${'abcdefghijklmnopqrstuvwxyz'[n % 26]}${'abcdefghij'[Math.floor(n / 26)]}`;
+  for (let i = 0; i < 45; i++) tel.reportError('js', kind(i));
+  for (let i = 0; i < 3; i++) await tell(); // (twenty a batch)
+  expect(sent.flatMap(kinds)).toHaveLength(40);
+  await wait(24 * 3600000);
+  sent = [];
+  tel.reportError('js', 'new today');
+  await wait(21000);
+  expect(sent.flatMap(kinds)).toEqual(['new today']);
+});

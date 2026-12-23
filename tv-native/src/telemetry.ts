@@ -87,6 +87,7 @@ export const wire = (o: {poke: () => void; version: string}) => {
 };
 
 const today = () => new Date().toISOString().slice(0, 10);
+let day = today(); // the day the book counts
 
 // ---------- the idle gate ----------
 // One global listener, one assignment. (Focus moves arrive here too: a held
@@ -120,6 +121,12 @@ const note = (kind: Kind, level: Level, message: unknown, o: {ctx?: Record<strin
   if (kind !== 'http') trail('err', {w: kind, lv: level === 'warn' ? 'warn' : undefined, m: String(message), st: o.ctx?.status, code: o.ctx?.code});
   if (off) return;
   try {
+    // a TV can run for weeks: a new day counts its kinds anew
+    if (day !== today()) {
+      day = today();
+      book.sentToday = 0;
+      book.seen.clear();
+    }
     if (book.add(kind, level, message, {screen: o.screen || screen, ctx: o.ctx || null, raw: !!o.raw})) poke();
   } catch {}
 };
@@ -300,8 +307,8 @@ const boot = async () => {
       AsyncStorage.setItem(K_IID, iid).catch(() => {});
     }
     try {
-      const day = d ? JSON.parse(d) : null;
-      if (day && day.day === today()) book.sentToday = Number(day.n) || 0;
+      const was = d ? JSON.parse(d) : null;
+      if (was && was.day === day) book.sentToday = Number(was.n) || 0;
     } catch {}
     try {
       const run = r ? JSON.parse(r) : null;
@@ -478,7 +485,7 @@ export const take = (): Tel | null => {
     out.s = 1;
     firstBatch = false;
   }
-  if (e.length) AsyncStorage.setItem(K_DAY, JSON.stringify({day: today(), n: book.sentToday + book.seen.size})).catch(() => {});
+  if (e.length) AsyncStorage.setItem(K_DAY, JSON.stringify({day, n: book.sentToday + book.seen.size})).catch(() => {});
   return out;
 };
 /** A batch that did not get through: its error reports wait for the next one, and so does that this run began. */

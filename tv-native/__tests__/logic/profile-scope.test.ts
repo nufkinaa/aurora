@@ -332,6 +332,7 @@ const DEVICE: Record<string, Record<string, string>> = {
     playAt: 'a play is starting (the idle gate)',
     inPlayer: 'the player is on',
     beatAt: 'the freeze heartbeat',
+    day: 'the day the box’s kinds of error are counted for',
     active: 'the app is in front',
     activeSince: 'the app is in front',
     runState: 'how the last run ended',
