@@ -223,9 +223,6 @@ export const addStream = (player) => {
             // minutes into the film.
             startPosition: startAt,
             startOnSegmentBoundary: easy, // (settled when the playlist is here, below)
-            // the first segment is asked for as soon as its playlist is here, not at hls.js's
-            // next tenth of a second after the element is attached
-            startFragPrefetch: true,
             // The manifest and the first rendition playlist were asked for
             // while hls.js itself was loading (prestart): take those answers.
             pLoader: preLoaderFor(window.Hls),
@@ -408,6 +405,10 @@ export const addStream = (player) => {
           // AirPlay: hls.js's MediaSource is on the element (again, after a
           // media-error recovery too) — the TV's address goes in beside it
           player.hls.on(window.Hls.Events.MEDIA_ATTACHED, () => { if (gen === player.hlsGen && player.air) player.air.attached(); });
+          // The playlist is often here before the element is attached; hls.js would ask for the
+          // first segment at its next tenth of a second. (Not startFragPrefetch: hls.js 1.6 then
+          // loads that segment twice.)
+          player.hls.once(window.Hls.Events.MEDIA_ATTACHED, () => { try { player.hls.streamController.tick(); } catch {} });
           player.hls.loadSource(url);
           player.hls.attachMedia(video);
           // hls.js moves the playhead to the start position only once the first segment is
