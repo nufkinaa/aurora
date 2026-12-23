@@ -310,3 +310,39 @@ test('a library with nothing in it says so, not that Aurora cannot be reached', 
   expect(a.now().data).toEqual({hero: [], rows: []});
   expect(a.now().error).toBe('');
 });
+
+describe('the picks the first screen goes on to', () => {
+  test('a film that was just finished is no longer one of them (TV)', async () => {
+    const p = start();
+    const a = await p.open(() => ({rows: [{id: 'continue', from: 0, to: 2}]}));
+    await p.later(100);
+    await a.live(false); // the player
+    p.api.api.saveProgress(ME, 'p1', 6000, 6000);
+    await p.later(100);
+    server.home = homeOf(['x', 'y'], ['p2', 'p3']);
+    await a.live(true);
+    await p.later(100);
+    expect(a.now().data.hero.map((i: Item) => i.id)).toEqual(['p2', 'p3']);
+    expect(a.now().data.hero[0]).toBe(a.seen.find(Boolean)!.hero[1]); // (the one that stayed is the same object)
+  });
+
+  test('a phone: they hold still under the eyes, but not after something was played', async () => {
+    const p = start();
+    const a = await p.open(() => ({heroVisible: true}));
+    await p.later(100);
+    server.home = homeOf(['x', 'y'], ['p2', 'p3']);
+    await p.hear('library_updated');
+    await p.later(20000);
+    expect(a.now().data.hero.map((i: Item) => i.id)).toEqual(['p1', 'p2']);
+    await a.live(false);
+    await a.live(true);
+    expect(a.now().data.hero.map((i: Item) => i.id)).toEqual(['p2', 'p3']);
+    server.home = homeOf(['x', 'y'], ['p3', 'p4']);
+    p.api.api.saveProgress(ME, 'p2', 6000, 6000);
+    await p.later(100);
+    await a.live(false);
+    await a.live(true);
+    await p.later(100);
+    expect(a.now().data.hero.map((i: Item) => i.id)).toEqual(['p3', 'p4']);
+  });
+});

@@ -4,7 +4,7 @@ import {useCallback, useEffect, useRef, useState} from 'react';
 import {AppState} from 'react-native';
 import {api, audienceOf, getActiveProfile, getBaseUrl, historyGeneration, Home, HeroItem, keptHome} from './api';
 import {noteShown, onHouseholdChanged} from './householdLive';
-import {locksFor, Look, mergeHome, Mode, visibleMoves} from './homeMerge';
+import {itemKey, locksFor, Look, mergeHome, Mode, sameItem, visibleMoves} from './homeMerge';
 import {syncHomeScreen} from './homeScreen';
 import {keepSnapshot, markLaunch, paintable, Primed, primedSnapshot, saveDue, snapshotHome, whenSnapshot} from './homeSnapshot';
 import {onMessage, setHomeOnScreen} from './realtime';
@@ -42,6 +42,16 @@ const withBack = (h: Home, item: HeroItem, at: number): Home => ({
   }),
 });
 
+/** `h` with the picks of a new answer (those that did not change as the same objects). */
+function withPicks(h: Home, picks: HeroItem[]): Home {
+  const old = new Map(h.hero.map(i => [itemKey(i), i] as [string, HeroItem]));
+  const hero = picks.map(i => {
+    const o = old.get(itemKey(i));
+    return o && sameItem(o, i) ? o : i;
+  });
+  return hero.length === h.hero.length && hero.every((i, n) => i === h.hero[n]) ? h : {...h, hero};
+}
+
 /** `look`: what the viewer can see now (homeLook.ts). */
 export function useHome(profileId: string, live: boolean, look: React.RefObject<() => Look>) {
   const first = useRef<Snap | null | undefined>(undefined);
@@ -73,13 +83,18 @@ export function useHome(profileId: string, live: boolean, look: React.RefObject<
     },
     [waits],
   );
+  // `played`: something was played here since the last answer.
   const apply = useCallback(
-    (mode: Mode) => {
+    (mode: Mode, played = false) => {
       const h = fresh.current;
       const prev = dataRef.current;
       if (!h || !prev) return;
       const seen = look.current!();
-      const r = mergeHome(prev, h, locksFor(mode, seen, prev.rows));
+      // The merge never lets go of the first of the server's picks (on the website it is on show). Here the page
+      // keeps the title on show itself (turns.ts, phone/homeLead.ts), so the picks are the new answer's. They
+      // hold still only while a phone shows them, and not then either when one may just have been finished.
+      const from = mode === 'away' || seen.heroVisible === undefined || played ? withPicks(prev, h.hero) : prev;
+      const r = mergeHome(from, h, locksFor(mode, seen, prev.rows));
       pending.current = r.pending;
       const next = r.home || h;
       if (next !== prev) {
@@ -127,7 +142,7 @@ export function useHome(profileId: string, live: boolean, look: React.RefObject<
     [profileId],
   );
   const take = useCallback(
-    (h: Home) => {
+    (h: Home, played = false) => {
       fresh.current = h;
       setError('');
       const aud = audienceOf(profileId) || null;
@@ -138,7 +153,7 @@ export function useHome(profileId: string, live: boolean, look: React.RefObject<
         if (prev) console.log(`[home] shown for ${shownAud.current}, answered for ${aud}: taken whole`);
         pending.current = false;
         put(h);
-      } else apply('quiet');
+      } else apply('quiet', played);
       shownAud.current = aud;
       if (firstAnswer) markLaunch('fresh', `merged=${prev ? 'yes' : 'no'} pending=${pending.current ? 'yes' : 'no'}`);
       keep(h);
@@ -149,6 +164,7 @@ export function useHome(profileId: string, live: boolean, look: React.RefObject<
   // ---- reading ------------------------------------------------------------------------------------------
   const readAt = useRef(0);
   const readGen = useRef(-1);
+  const takenGen = useRef(-1); // the same, of the answer that was taken last
   const missed = useRef(false); // the last one did not come
   const again = useCallback(() => {
     readAt.current = 0;
@@ -172,7 +188,8 @@ export function useHome(profileId: string, live: boolean, look: React.RefObject<
           if (dataRef.current) return;
         }
         came = true;
-        take(h);
+        take(h, takenGen.current >= 0 && takenGen.current !== readGen.current);
+        takenGen.current = readGen.current;
         noteShown(h.rows.find(r => r.id === 'household')?.items as never); // no toast for what the row shows
         syncHomeScreen(h.rows, profileId);
       })
