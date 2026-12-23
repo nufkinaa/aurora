@@ -420,7 +420,9 @@ const press = async (h, { which, person, all = false, deep = 3, allow = [], pass
     while (here.length < path.length) {
       const s = path[here.length];
       const r = await act(s.c, s.how);
-      if (!r.d || !r.d.includes("over")) { lost = `${called(s)} ${r.gone ? "is not there" : r.covered ? `lies under ${r.covered}` : `does: ${r.what || "nothing"}`}`; return false; }
+      let up = !!r.d && r.d.includes("over");
+      for (let i = 0; i < 8 && !up && r.d && r.d.length && r.b.at === r.a.at; i++) { await sleep(200); up = (await on("over")).length > r.a.over.length; } // (the line has answered, its sheet is still coming)
+      if (!up) { lost = `${called(s)} ${r.gone ? "is not there" : r.covered ? `lies under ${r.covered}` : `does: ${r.what || "nothing"}`}`; return false; }
       here = [...here, s];
     }
     return true;
