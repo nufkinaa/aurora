@@ -361,8 +361,7 @@ router.post("/api/auth/password", async (req, res) => {
   // unless "sign out the others" was asked or the old password was not given.
   const web = !(signOutOthers || forgot);
   const others = sessions.revokeAllExcept(id, s.sessionKey, { web });
-  const { clientId } = req.body || {}; // (a page that does not say which it is would put itself out)
-  if (clientId || !web) resetgate.tellSignedOut(id, clientId, { web });
+  resetgate.tellSignedOut(id, (req.body || {}).clientId, { web });
   res.json({ ok: true, token: tokenFor(req, id), ...(others ? { signedOutOthers: others } : {}) });
 });
 

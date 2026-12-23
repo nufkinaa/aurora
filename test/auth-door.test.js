@@ -422,6 +422,26 @@ test("a new password without the old one ('I forgot it', a reset): every other d
   });
 });
 
+test("a changed password: the other browsers hear that they ask for it now, whichever device changed it; the TV stays", async () => {
+  await withServer("open", async (call) => {
+    await addProfile("p-dan", { username: "dan", password: "dans-pass" });
+    const change = { currentPassword: "dans-pass", newPassword: "dans-pass" };
+    for (const [app, path] of [[PHONE, "/api/profiles/p-dan/password"], [WEB, "/api/profiles/p-dan/password"], [WEB, "/api/auth/password"]]) {
+      const me = (await call("POST", "/api/auth/login", { username: "dan", password: "dans-pass" }, app)).body;
+      const heard = listen("p-dan", { laptop: "web", tv: "tv" });
+      assert.equal((await call("POST", path, change, { ...app, "X-Session": me.session })).status, 200);
+      assert.deepEqual(heard, { laptop: 1, tv: 0 }, `${app["X-Aurora-App"] || "browser"} ${path}`);
+    }
+    // a tab that holds an unlock and no more would put itself out, unless it says which it is
+    const token = (await call("POST", "/api/profiles/p-dan/unlock", { password: "dans-pass", keep: false }, WEB)).body.token;
+    const heard = listen("p-dan", { laptop: "web" });
+    const next = (await call("POST", "/api/profiles/p-dan/password", change, { ...WEB, "X-Profile-Token": token })).body.token;
+    assert.deepEqual(heard, { laptop: 0 });
+    await call("POST", "/api/profiles/p-dan/password", { ...change, clientId: "me" }, { ...WEB, "X-Profile-Token": next });
+    assert.deepEqual(heard, { laptop: 1 });
+  });
+});
+
 test("signing in on a browser that is signed in leaves one device in the list, not two", async () => {
   await withServer("closed", async (call) => {
     await addProfile("p-dan", { username: "dan", password: "dans-pass", googleSub: "g-dan" });

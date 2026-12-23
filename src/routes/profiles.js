@@ -147,10 +147,11 @@ router.post("/api/profiles/:id/password", gate, async (req, res) => {
   // Every other BROWSER that was kept signed in asks for the new password (the apps
   // keep their sign-in); this device goes on, with a new unlock in place of the one
   // the change ended.
-  const me = authz.sessionFor(req);
-  sessionsLib().revokeAllExcept(id, me && me.profile.id === id ? me.sessionKey : null, { web: true });
-  const { clientId } = req.body || {}; // (a page that does not say which it is would put itself out)
-  if (clientId) require("../lib/resetgate").tellSignedOut(id, clientId, { web: true });
+  const s = authz.sessionFor(req);
+  const mine = s && s.profile.id === id ? s.sessionKey : null;
+  sessionsLib().revokeAllExcept(id, mine, { web: true });
+  const { clientId } = req.body || {}; // (a page with an unlock alone that does not say which it is would put itself out)
+  if (clientId || mine || authz.appKind(req) !== "web") require("../lib/resetgate").tellSignedOut(id, clientId, { web: true });
   res.json({ ...result, ...(newPassword ? { token: authz.tokenFor(req, id) } : {}) });
 });
 
