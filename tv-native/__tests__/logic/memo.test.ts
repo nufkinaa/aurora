@@ -120,3 +120,13 @@ test('the genres are there with the page’s first picture for a day, and are re
   await api.catalogGenres('movie');
   expect([api.genresThere('movie'), sent.length]).toEqual([['Drama', 'War'], 2]);
 });
+
+test('a series of films is read after the last save of the part that was played from it', async () => {
+  queue(ok({ok: true}), ok({entries: []}));
+  const save = api.saveProgress('p1', 'f1', 90, 100);
+  const page = api.franchise('x', 'p1');
+  await Promise.resolve();
+  expect(sent.map(r => r.method)).toEqual(['POST']);
+  await Promise.all([save, page]);
+  expect(sent.map(r => r.method)).toEqual(['POST', 'GET']);
+});

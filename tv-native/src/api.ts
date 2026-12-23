@@ -2472,12 +2472,15 @@ export const api = {
       (profileId ? `&profile=${encodeURIComponent(profileId)}` : '');
     return memo(path, 5 * 60000, () => request<{franchise: FranchiseLine | null; others?: FranchiseLine[]}>(path));
   },
-  // The franchise page, in `order` (or the person's own order when absent).
-  franchise: (id: string, profileId?: string | null, order?: FranchiseOrderId | null) =>
-    request<FranchisePage>(
+  // The franchise page, in `order` (or the person's own order when absent). Read after the writes on their
+  // way, as Home is: a part played from it brings it back in the moment its last save goes out.
+  franchise: async (id: string, profileId?: string | null, order?: FranchiseOrderId | null) => {
+    await historySettled();
+    return request<FranchisePage>(
       `/api/franchises/${encodeURIComponent(id)}?` +
         [profileId ? `profile=${encodeURIComponent(profileId)}` : '', order ? `order=${order}` : ''].filter(Boolean).join('&'),
-    ),
+    );
+  },
   // The person's order for this franchise, kept on the server (every device and the website).
   franchiseSetOrder: (id: string, profileId: string, order: FranchiseOrderId) =>
     post<{ok: boolean; order: FranchiseOrderId}>(`/api/franchises/${encodeURIComponent(id)}/order`, {profile: profileId, order}).then(r => {
