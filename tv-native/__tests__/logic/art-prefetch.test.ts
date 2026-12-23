@@ -36,7 +36,7 @@ describe('the address is the card\'s', () => {
     const it = {...poster(2), imdbId: 'tt1002', progress: {position: 300, duration: 6000}} as HeroItem;
     // 212dp → 424px → the 480 step
     const u = encodeURIComponent('https://images.metahub.space/background/medium/tt1002/img');
-    expect(prefetchable(it, {wide: true, frame: true})!.uri).toBe(`${BASE}/img/ext?u=${u}&w=480`);
+    expect(prefetchable(it, {wide: true, frame: true})!.uri).toBe(`${BASE}/img/ext?u=${u}&w=480&v=2`);
     // the poster stands in should that one not come
     expect(cardArt(it, {wide: true, frame: true}).second).toBe(it.poster);
     const lib = {id: 'lib1', title: 'x', type: 'movie', cover: '/img/lib1', progress: {position: 300, duration: 6000}} as HeroItem;

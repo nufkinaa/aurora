@@ -157,7 +157,8 @@ export const artUrl = (u, w) => {
   if (!u.startsWith("https://")) return u;
   try {
     if (PROXY_ART_HOSTS.has(new URL(u).host))
-      return "/img/ext?u=" + encodeURIComponent(u) + (wq ? `&${wq}` : "");
+      // (2: the pictures behind titles are larger since 1.16; a device that kept the small one asks again)
+      return "/img/ext?u=" + encodeURIComponent(u) + (wq ? `&${wq}` : "") + (u.includes("/background/") ? "&v=2" : "");
   } catch {}
   return u;
 };

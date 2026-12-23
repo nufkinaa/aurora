@@ -1658,7 +1658,8 @@ export function artPath(pathOrUrl: string | null | undefined, px: number | null,
   if (!pathOrUrl.startsWith('https://')) return null;
   const host = (/^https:\/\/([^/?#]+)/.exec(pathOrUrl) || [])[1];
   if (!host || !(PROXY_ART_HOSTS.has(host) || serverArtHosts.has(host))) return null;
-  return `/img/ext?u=${encodeURIComponent(pathOrUrl)}&${q}`;
+  // (2: the pictures behind titles are larger since 1.16; a TV that kept the small one asks again)
+  return `/img/ext?u=${encodeURIComponent(pathOrUrl)}&${q}${pathOrUrl.includes('/background/') ? '&v=2' : ''}`;
 }
 
 // An <Image> source for a picture drawn `dp` wide. `sized` says the server
