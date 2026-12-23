@@ -130,7 +130,8 @@ export function useBrowse(kind: Kind, profileId: string) {
     timer.current = null;
     busy.current = true;
     const my = turn.current;
-    const old = () => my !== turn.current;
+    const who = turnOf;
+    const old = () => my !== turn.current || who !== turnOf;
     const {view} = r;
     const enough = r.items.length + ENOUGH;
     for (let more = true; more; ) {

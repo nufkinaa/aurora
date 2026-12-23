@@ -155,6 +155,17 @@ test('back on "Not watched yet": what was watched since is gone', async () => {
   expect([names().length, names()[0]]).toEqual([49, 'Film 1']);
 });
 
+test('what was on its way for the last person is not kept for the next one', async () => {
+  mockCatalog.mockReturnValue(new Promise(ok => setTimeout(() => ok({items: films(0, 50), hasMore: true}), 1000)));
+  await enter();
+  clearProfileCaches(); // Children mode goes on, or another person is chosen; the page goes a moment later
+  await pass(1500);
+  await leave();
+  mockCatalog.mockReturnValue(new Promise(() => {}));
+  await enter();
+  expect([names(), b.shown.state]).toEqual([[], 'first']);
+});
+
 test('back on a wall that is as it was: not one poster is made again', async () => {
   mockShelf.mockImplementation(async () => [mine(1, 10), mine(2, 20)]);
   await enter();
