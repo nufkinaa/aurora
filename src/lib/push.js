@@ -255,8 +255,10 @@ const tell = (subs, msg) => {
   for (const s of subs) tickle(s); // fire-and-forget
   return subs.length;
 };
-// To every device this profile switched on.
-const send = (profileId, msg) => tell(subsOf(profileId), msg);
+// To every device this profile switched on; to none while the admin has the profile locked
+// (its sign-ins stay, for when it is let in again).
+const hearing = (profileId) => (require("../profiles").isLocked(profileId) ? [] : subsOf(profileId));
+const send = (profileId, msg) => tell(hearing(profileId), msg);
 
 // A word from somebody (a film they recommend, a party they ask them into): only when the
 // person has Aurora nowhere in front of them, and at most `aDay` of one kind in a day.
@@ -276,7 +278,7 @@ const nudge = (profileId, msg, { kind = "word", aDay = 6 } = {}) => {
 // The same, to ONE browser of this profile: the subscription whose key (sha256 of
 // its endpoint) is `key`. A device's own news ("ready to save on this device",
 // media/offlinewish.js) is not every device's.
-const sendToKey = (profileId, key, msg) => tell(subsOf(profileId).filter((s) => s.key === key), msg);
+const sendToKey = (profileId, key, msg) => tell(hearing(profileId).filter((s) => s.key === key), msg);
 
 module.exports = {
   keyOf,

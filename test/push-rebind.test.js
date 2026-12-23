@@ -298,6 +298,19 @@ test("a phone that was off for the whole party is not asked into it the next mor
   }
 });
 
+test("a profile the admin locked hears nothing on its phones until it is let in again", () =>
+  withRoutes(async (post) => {
+    await post("/push", { endpoint: EP });
+    profiles.setLocked("p-open", true);
+    assert.equal(push.send("p-open", { title: "Ready to watch" }), 0);
+    assert.equal(push.sendToKey("p-open", keyOf(EP), { title: "Ready to save on this device" }), 0);
+    await flush();
+    assert.deepEqual(sent, []);
+    profiles.setLocked("p-open", false);
+    assert.equal(push.send("p-open", { title: "Ready to watch" }), 1);
+    await until(() => sent.length, "the message leaves", 5000);
+  }));
+
 test("a phone signed out from another device hears nothing more; the device that is still signed in does", () =>
   withRoutes(async (post) => {
     const lost = sessions.create("p-open", { kind: "web" });
