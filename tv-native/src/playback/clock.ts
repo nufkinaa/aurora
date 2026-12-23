@@ -3,20 +3,17 @@
 // the file's own times and can only begin at the keyframe before that, and its answer says where
 // (X-Aurora-Base). Taking the asked place for it puts the resume point and the subtitles seconds off.
 
-export type Clock = {base: number; offset: number};
+export type Clock = {base: number};
 
 /** What the playlist's answer says about its beginning; null when it says nothing. */
 export const clockFromHeaders = (get: (name: string) => string | null | undefined): Clock | null => {
   let base = NaN;
-  let offset = NaN;
   try {
     base = parseFloat(String(get('X-Aurora-Base') ?? ''));
-    offset = parseFloat(String(get('X-Aurora-Offset') ?? ''));
   } catch {
     return null;
   }
-  if (!Number.isFinite(base) || base < 0) return null;
-  return {base, offset: Number.isFinite(offset) && offset > 0 ? offset : 0};
+  return Number.isFinite(base) && base >= 0 ? {base} : null;
 };
 
 /** A beginning further back than this is no keyframe of this job (a server that did not keep the times
