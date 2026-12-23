@@ -10,12 +10,15 @@ import {setTab, Tab} from './tabs';
 type PNav = NativeStackNavigationProp<RootStackParamList, 'Home'>;
 export const usePNav = () => useNavigation<PNav>();
 
+/** This very page is on show. */
+export const isOn = (name: string, params?: object) => {
+  const on = navRef.getCurrentRoute();
+  return on?.name === name && JSON.stringify(on.params || {}) === JSON.stringify(params || {});
+};
 /** Opens a page, also those the TV's list does not name. A page that is on already is not opened over itself:
  *  on a slow phone a finger presses twice before anything has changed, and Back came to the same page again. */
 export const pushPhone = (name: string, params?: object) => {
-  if (!navRef.isReady()) return;
-  const on = navRef.getCurrentRoute();
-  if (on?.name === name && JSON.stringify(on.params || {}) === JSON.stringify(params || {})) return;
+  if (!navRef.isReady() || isOn(name, params)) return;
   navReady(); // (the press it is timed from: routeTiming.ts)
   navRef.dispatch(StackActions.push(name, params));
 };
