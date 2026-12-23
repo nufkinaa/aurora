@@ -30,6 +30,10 @@ test("the player's intro: ours when sure, the databases' when we have nothing â€
   assert.equal(I.chooseIntro({ v: 3, intro: { start: 31, end: 60.5 }, introSource: "audio", support: 1, db }).source, "audio+database");
   // ours from a single comparison, the databases elsewhere: theirs
   assert.equal(I.chooseIntro({ v: 3, intro: { start: 120, end: 140 }, introSource: "audio", support: 1, db }).start, 30);
+  // ... or the same one, in a file cut otherwise than theirs: where this file has it (the recap moves by it too)
+  const moved = { v: 3, intro: { start: 42, end: 72 }, introSource: "audio", support: 1, db };
+  assert.deepEqual(I.chooseIntro(moved), { start: 42, end: 72, source: "audio" });
+  assert.equal(I.dbShift(moved), 12);
   // chapters always
   assert.equal(I.chooseIntro({ v: 3, intro: { start: 120, end: 140 }, introSource: "chapters", db }).start, 120);
   // nothing of ours: theirs as heard in this file (another cut: moved)
