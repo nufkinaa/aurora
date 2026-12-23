@@ -807,7 +807,7 @@ const rememberSeen = (items) => {
   if (keys.length > SEEN_MAX) {
     keys.sort((a, b) => (titles[a].at || 0) - (titles[b].at || 0)).slice(0, keys.length - SEEN_MAX + 200).forEach((k) => delete titles[k]);
   }
-  store.save();
+  store.save({ within: 60 * 1000 }); // (some megabytes, written whole: not at every pause in the typing)
 };
 
 // ---------- the index ----------
