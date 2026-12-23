@@ -218,6 +218,29 @@ test("an episode already on disk — by hand, in another container, being played
   assert.equal(sha(original), before.hash);
 });
 
+// "Stop using this drive" (lib/drives) while a download is on its way there: a new drive that has no
+// titles yet is let go of at once, and one that does not answer whatever is on it.
+test("the drive a download was going to is let go of meanwhile: it lands on one that is in use, not where nobody looks", async (t) => {
+  await reset();
+  const kept = config.LIBRARIES.movies.slice();
+  const other = path.join(root, "second-drive", "Movies");
+  fs.mkdirSync(other, { recursive: true });
+  config.LIBRARIES.movies.push(other);
+  t.after(() => config.LIBRARIES.movies.splice(0, Infinity, ...kept));
+  const H = HASH("5");
+  engine.define(H, { fill: 0x55 });
+  const req = film(H);
+  const id = await start(req);
+  const gone = jobOf(id).destRoot;
+  assert.ok(config.LIBRARIES.movies.includes(gone));
+  config.LIBRARIES.movies.splice(config.LIBRARIES.movies.indexOf(gone), 1);
+  const [left] = config.LIBRARIES.movies;
+  const job = await land(H, id);
+  assert.equal(path.dirname(path.dirname(job.destPath)), left);
+  assert.ok(scanner.idForPath(job.destPath), "it is in the library");
+  assert.deepEqual(videosIn(path.join(gone, `${req.title} (${req.year})`)), []);
+});
+
 test("a reader never sees half a file: the bytes go to a hidden temp file, the library name appears only when it is whole", async (t) => {
   // the copy path (Windows, or another volume): on Linux the same volume is a hard link and never copies
   const linkWas = D.seams.link;
