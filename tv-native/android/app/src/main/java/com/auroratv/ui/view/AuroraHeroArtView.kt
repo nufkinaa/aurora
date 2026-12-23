@@ -125,7 +125,8 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
   private fun goOn(again: Boolean = false) {
     val t = tip ?: Tip().also { tip = it; overlay.add(it) }
     val x = filmLight.share(SystemClock.uptimeMillis()) * width
-    if (!again && x + horizon.reach <= t.right) return t.invalidate()
+    t.invalidate() // (moving it alone would show what was drawn before, in another place)
+    if (!again && x + horizon.reach <= t.right) return
     val from = floor(x - horizon.reach).toInt()
     t.layout(from, horizon.top.toInt(), ceil(x + horizon.reach).toInt() + STEP, ceil(horizon.foot).toInt())
     invalidate()
