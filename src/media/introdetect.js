@@ -634,27 +634,39 @@ const recapVerdict = (head, wholes, recap, controls = []) => {
   return { recap: at, verdict: "heard", covered: round2(covered) };
 };
 
+// The record's intro fields out of analyzeIntro's answer `a`: ours when there is one
+// (and the show learns it), else what the sound says of the databases' (checkDbIntro).
+const introFields = (ctx, a, db) => {
+  const compared = (a.comparisons || []).length;
+  const out = { intro: null, introSource: null, ...(compared ? { compared } : {}) };
+  if (a.intro) {
+    out.intro = { start: round2(a.intro.start), end: round2(a.intro.end) };
+    out.introSource = "audio";
+    if (a.intro.support) out.support = a.intro.support;
+    if (a.intro.trusted) out.introTrusted = true;
+    if (a.via === "siblings") learn(ctx, a.head, a.intro, a.intro.support >= 2 ? "confirmed" : "pair");
+  } else if (db && db.intro) {
+    const dbCheck = checkDbIntro(a.head, a.comparisons || [], db.intro);
+    if (dbCheck) out.dbCheck = dbCheck;
+  }
+  return out;
+};
+
 // One episode, all of it: chapters first (the release's own answer, for what it
 // names), then the audio for the rest. Returns the record's fields, or null when
-// nothing at all could be read. `keep`: credits already measured on this very file
-// by an analysis whose credits logic has not changed. `introOnly`: credits left for
-// later.
+// nothing at all could be read. `introOnly`: credits left for later.
 const analyzeEpisode = async (ctx, cache, { urgent = false, introOnly = false, threads = null } = {}) => {
   const ch = fromChapters(await chaptersOf(ctx.entry.path), ctx.duration);
-  let intro = null;
-  let introSource = null;
-  let support = null;
-  let introTrusted = false;
+  let part = { intro: null, introSource: null };
   let readable = false;
   let head = null;
-  let compared = 0;
-  let dbCheck = null;
   let recapCheck = null;
-  // what the databases said about this episode, when they were asked before
-  const db = (store.data[ctx.ep.id] || {}).db || null;
+  // what the databases have said about this episode by the time there is something to
+  // hold it against (a download's answer comes while its sound is being read)
+  const dbNow = () => (store.data[ctx.ep.id] || {}).db || null;
+  let db = dbNow();
   if (ch.intro) {
-    intro = ch.intro;
-    introSource = "chapters";
+    part = { intro: ch.intro, introSource: "chapters" };
     readable = true;
     // a show without a known intro learns it from the chapter (for the
     // episode that will come without chapters, or alone)
@@ -666,16 +678,8 @@ const analyzeEpisode = async (ctx, cache, { urgent = false, introOnly = false, t
     const a = await analyzeIntro(ctx, cache, { urgent });
     readable = !!a.head;
     head = a.head;
-    compared = (a.comparisons || []).length;
-    if (a.intro) {
-      intro = { start: round2(a.intro.start), end: round2(a.intro.end) };
-      introSource = "audio";
-      support = a.intro.support;
-      introTrusted = !!a.intro.trusted;
-      if (a.via === "siblings") learn(ctx, a.head, a.intro, a.intro.support >= 2 ? "confirmed" : "pair");
-    } else if (db && db.intro) {
-      dbCheck = checkDbIntro(a.head, a.comparisons || [], db.intro);
-    }
+    db = dbNow();
+    part = introFields(ctx, a, db);
   }
   // a recap the databases name: is it the episode before, heard again?
   if (!urgent && db && db.recap) {
@@ -694,18 +698,37 @@ const analyzeEpisode = async (ctx, cache, { urgent = false, introOnly = false, t
   }
   if (!readable && !creditsDue) return null;
   return {
-    intro,
+    ...part,
     credits,
-    source: introSource || creditsSource || "audio",
-    introSource,
+    source: part.introSource || creditsSource || "audio",
     creditsSource,
-    ...(support ? { support } : {}),
-    ...(introTrusted ? { introTrusted: true } : {}),
-    ...(compared ? { compared } : {}),
-    ...(dbCheck ? { dbCheck } : {}),
     ...(recapCheck ? { recapCheck } : {}),
     ...(creditsDue ? { creditsDue: true } : {}),
+    // (the recap of an urgent read is checked with its credits; no credits left to
+    // measure: on the next pass)
+    heard: urgent && !creditsDue && db ? { ...db, recap: null } : db,
   };
+};
+// An episode measured before whose databases have a new answer (dbChanged): that
+// answer is held against the sound; what was measured stays. `urgent`: the recap, up
+// to three whole episodes to read, stays due.
+const recheck = async (ctx, cache, have, { urgent = false } = {}) => {
+  const { checkDue, mtime, at, v, db, cv, ...rec } = have;
+  let head = null;
+  if (!rec.intro && db && db.intro) {
+    const a = await analyzeIntro(ctx, cache, { urgent });
+    head = a.head;
+    if (head) {
+      for (const k of ["compared", "dbCheck"]) delete rec[k];
+      Object.assign(rec, introFields(ctx, a, db));
+      rec.source = rec.introSource || rec.creditsSource || "audio";
+    }
+  }
+  if (db && db.recap && !urgent) {
+    const chk = await checkRecap(ctx, cache, head || (await headOf(cache, ctx.entry.path, ctx.duration)), db.recap);
+    if (chk) rec.recapCheck = chk;
+  }
+  return { ...rec, heard: urgent && db ? { ...db, recap: null } : db };
 };
 
 // Bump when the analysis itself changes, so every file is looked at again once.
@@ -720,7 +743,8 @@ const busy = () => (running && !held) || urgentRunning;
 
 // Store one analysis. Re-read first: the database fill and the credits picture may
 // have written this record while the analysis ran, and their answers ride along,
-// never overwritten.
+// never overwritten. `res.heard`: the databases' answer the analysis held against the
+// sound; one that came later is still to be checked.
 const write = (id, mtime, res) => {
   const now = store.data[id];
   const same = now && now.mtime === mtime ? now : null;
@@ -729,7 +753,10 @@ const write = (id, mtime, res) => {
     if (none) { store.data[id] = none; store.save({ keys: [id] }); }
     return;
   }
-  store.data[id] = { mtime, at: Date.now(), v: ANALYSIS_V, ...res, ...(same && same.db ? { db: same.db } : {}), ...(same && same.cv ? { cv: same.cv } : {}) };
+  const { heard, ...fields } = res;
+  const db = same && same.db;
+  const rec = { mtime, at: Date.now(), v: ANALYSIS_V, ...fields, ...(same && same.cv ? { cv: same.cv } : {}) };
+  store.data[id] = db ? { ...dbChanged({ ...rec, db: heard }, db), db } : rec;
   store.save({ keys: [id] });
 };
 
@@ -743,7 +770,8 @@ const once = (id, fn) => {
 };
 
 // Analyse one episode now and store it. `mode`: "full", "intro" (credits left for
-// later), "credits" (a record whose credits were left for later). An urgent read has
+// later), "credits" (a record whose credits were left for later), "check" (a record the
+// databases have said something new about: recheck). An urgent read has
 // its own place: it does not wait for the background pass that happens to be reading
 // the same episode at the lowest priority.
 const runEpisode = (ctx, cache, { urgent = false, mode = "full", threads = null } = {}) =>
@@ -763,7 +791,7 @@ const runEpisode = (ctx, cache, { urgent = false, mode = "full", threads = null 
       try { scoreSources(ctx, store.data[ctx.ep.id]); } catch {}
       return;
     }
-    const res = await analyzeEpisode(ctx, cache, { urgent, introOnly: mode === "intro", threads });
+    const res = mode === "check" ? await recheck(ctx, cache, have, { urgent }) : await analyzeEpisode(ctx, cache, { urgent, introOnly: mode === "intro", threads });
     write(ctx.ep.id, ctx.mtime, res);
     try { scoreSources(ctx, store.data[ctx.ep.id]); } catch {}
   });
@@ -808,7 +836,10 @@ const sideBySide = async (items, fn) => {
   const lane = async () => { while (i < items.length) { const it = items[i++]; await fn(it); } };
   await Promise.all(Array.from({ length: Math.min(slots(), items.length) }, lane));
 };
-const modeFor = (have, mtime) => (have && have.creditsDue && have.mtime === mtime && have.v === ANALYSIS_V ? "credits" : "full");
+const modeFor = (have, mtime) => {
+  if (!have || have.mtime !== mtime || have.v !== ANALYSIS_V || have.none) return "full";
+  return have.creditsDue ? "credits" : have.checkDue ? "check" : "full";
+};
 const label = (ctx) => `${ctx.show.title} S${ctx.season.number}E${ctx.ep.episode}`;
 const serveSoon = async () => {
   while (soon.size) {
@@ -857,8 +888,9 @@ const pumpUrgent = async () => {
           const have = store.data[id];
           const label = `${ctx.show.title} S${ctx.season.number}E${ctx.ep.episode}`;
           const started = Date.now();
-          if (analysisDue(have, ctx.mtime) && !(have && have.creditsDue && have.mtime === ctx.mtime && have.v === ANALYSIS_V)) {
-            await runEpisode(ctx, cache, { urgent: true, mode: "intro", threads: 1 });
+          const mode = modeFor(have, ctx.mtime);
+          if (analysisDue(have, ctx.mtime) && mode !== "credits") {
+            await runEpisode(ctx, cache, { urgent: true, mode: mode === "check" ? "check" : "intro", threads: 1 });
             const r = store.data[id];
             // (not "[intro] <episode>: …" — that shape is a failure to the healer, lib/healer-checks/logs.js)
             console.log(`[intro] read on Play — ${label} — ${r && r.intro ? `intro ${r.intro.start}–${r.intro.end} (${r.introSource})` : "no intro"} in ${Date.now() - started} ms`);
@@ -885,6 +917,8 @@ const request = (episodeId) => {
   const mtime = mtimeOf(entry.path);
   const have = store.data[episodeId];
   if (!analysisDue(have, mtime)) return false;
+  // (our own intro stands whatever the databases say now: the rest is for the background)
+  if (have && have.intro && modeFor(have, mtime) === "check") return false;
   const tried = urgentTried.get(episodeId);
   // (tried already: still worth asking again while the background has it in hand)
   if (tried && tried.mtime === mtime && Date.now() - tried.at < URGENT_RETRY_MS) return inflight.has(episodeId);
@@ -1212,13 +1246,14 @@ const DB_PER_PASS = 150;
 const DB_FRESH_MS = 20 * 3600 * 1000; // under a day, so the daily round always finds yesterday's answers due
 
 const dbRecord = (res) => ({ at: Date.now(), intro: res.intro, recap: res.recap, credits: res.credits, preview: res.preview, source: res.source, ...(res.agreed ? { agreed: res.agreed } : {}), ...(res.each ? { each: res.each } : {}) });
-// A new database answer for an episode already analysed: what it says is
-// checked against the sound again (checkDbIntro / checkRecap) on the next pass.
+// A new database answer for an episode already analysed: an intro where we have none
+// of our own, or a recap, is held against the sound (recheck) on the next pass. Our own
+// intro is not measured again because somebody else named one.
 const dbChanged = (rec, db) => {
   if (!rec || rec.v !== ANALYSIS_V || rec.none) return rec;
   const was = rec.db || {};
-  const moved = (a, b) => JSON.stringify(a || null) !== JSON.stringify(b || null);
-  return moved(was.intro, db.intro) || moved(was.recap, db.recap) ? { ...rec, checkDue: true } : rec;
+  const isNew = (kind) => !!db[kind] && JSON.stringify(was[kind] || null) !== JSON.stringify(db[kind]);
+  return (!rec.intro && isNew("intro")) || isNew("recap") ? { ...rec, checkDue: true } : rec;
 };
 
 // Every library episode that can be asked about, with what's on file for it.
