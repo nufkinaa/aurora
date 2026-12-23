@@ -75,6 +75,7 @@ import {JUST_READ_MS, loadMe} from './navSection';
 import {startRead} from './startRead';
 import {
   changeServer,
+  forgetElsewhere,
   saveSaid,
   saveAuthSession,
   saveServerUrl,
@@ -551,6 +552,7 @@ export default function AppRoot({ui}: {ui: RootUi}) {
     setSession(null);
     await saveAuthSession(null);
     await clearProfile();
+    await forgetElsewhere();
     setLocal(s => ({...s, profileId: null, token: null, session: null}));
     setStage(getAuthMode() === 'closed' ? 'login' : 'gate');
   };
@@ -754,6 +756,7 @@ export default function AppRoot({ui}: {ui: RootUi}) {
     ui.onLeaveProfile?.();
     clearProfileCaches();
     await clearProfile();
+    await forgetElsewhere();
     // Two frames, so that whatever those lines changed on the page is drawn before the page goes. A view
     // that moves to another parent in the frame its screen is taken away closes the whole app
     // ("The specified child already has a parent", the phone's Switch profile, 2026-12-23).

@@ -13,6 +13,7 @@ const KEYS = {
   session: 'aurora.session', // signed-in session id (prompt 10) — X-Session
   recentProfiles: 'aurora.recentProfiles',
   kidsLock: 'aurora.kidsLock', // the kids profile this TV is in / was last left in
+  elsewhere: 'aurora.elsewhere', // who is in at the other server (changeServer)
 } as const;
 
 // THE FORCED RESET, remembered: the profile a sign-in said must pick a new
@@ -134,21 +135,22 @@ export async function clearProfile() {
 
 // The house server stands in when nufurora.com does not answer (api.ts SERVER_CANDIDATES), and each of the two knows
 // only its own sign-ins. What this box holds for the one it leaves is put by, for the day that one answers again.
-const putByKey = (url: string) => `aurora.at.${url}`;
 /** This start is at `url`, the last one was not: who is in there. Nobody was yet: whoever is in now is asked about. */
 export async function changeServer(now: Session, url: string): Promise<Session> {
-  const [then, lock] = await Promise.all([readJson<Session | null>(putByKey(url), null), loadKidsLock()]);
+  const [kept, lock] = await Promise.all([readJson<Session | null>(KEYS.elsewhere, null), loadKidsLock()]);
+  const then = kept?.serverUrl === url ? kept : null;
   // (a box that a child holds is not opened as somebody else by the other server coming back)
   const who = !then ? now : lock && lock.id !== then.profileId ? {profileId: null, token: null, session: null} : then;
   const at: Session = {serverUrl: url, profileId: who.profileId, token: who.token, session: who.session};
-  put(putByKey(now.serverUrl!), now.profileId || now.session ? JSON.stringify(now) : null);
-  put(putByKey(url), null);
+  put(KEYS.elsewhere, now.profileId || now.session ? JSON.stringify(now) : null);
   put(KEYS.serverUrl, url);
   put(KEYS.profileId, at.profileId);
   put(KEYS.token, at.token);
   put(KEYS.session, at.session);
   return at;
 }
+/** Somebody leaves this device of their own accord: at the other server too. */
+export const forgetElsewhere = () => put(KEYS.elsewhere, null);
 
 // ---------------------------------------------------------------- preferences
 // Two homes. What follows the person (personPrefs.ts) lives on their profile and is laid over the rest

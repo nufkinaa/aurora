@@ -20,6 +20,7 @@ jest.mock('../../src/api', () => {
       me: async () => ({user: whose() ? {profileId: whose()} : null}),
       profileTokenFromSession: async () => ({profileId: whose(), token: 't'}),
       profiles: async () => [],
+      logout: async () => {},
     },
   };
 });
@@ -31,12 +32,13 @@ import {clearProfileCaches} from '../../src/profileScope';
 const store: Map<string, string> = require('./async-storage-stub').__store;
 let shown = '';
 let signIn: (profileId: string, token: string, sid: string) => void;
+let signOut: () => void;
 const page = (name: string) => () => ((shown = name), null);
 const ui = {
   Frame: ({children}: {children?: React.ReactNode}) => <>{children}</>,
   Loading: page('loading'), Offline: page('offline'), Banned: page('banned'), Gate: page('gate'), NewPassword: page('reset'),
   SignIn: ({onSignedIn}: {onSignedIn: typeof signIn}) => ((signIn = onSignedIn), (shown = 'login'), null),
-  Main: () => ((shown = useApp().profileId), null),
+  Main: () => (({profileId: shown, switchProfile: signOut} = useApp()), null),
 } as unknown as RootUi;
 const pass = () => act(async () => void (await new Promise<void>(r => setTimeout(() => r(), 30))));
 /** The app is opened, and this server answers. `then`: what is done there. */
@@ -74,6 +76,12 @@ test('signed out by a server means signed out there', async () => {
   mockSignins[`${FAR} sF`] = 'dad';
   expect(await startAt(HOUSE)).toBe('login');
   expect(await startAt(FAR)).toBe('login'); // (what was refused was forgotten, and does not come back)
+});
+
+test('whoever signs out of the device is out at both', async () => {
+  expect(await startAt(HOUSE, () => signIn('dad', 't', 'sH'))).toBe('login');
+  expect(await startAt(HOUSE, () => signOut())).toBe('dana');
+  expect(await startAt(FAR)).toBe('login');
 });
 
 test('a child who is in at the house server is not somebody else when the other one is back', async () => {
