@@ -5,14 +5,14 @@ import { party } from "../party.js";
 import { track } from "../usage.js";
 import { reportError } from "../telemetry.js";
 import { trail } from "../trail.js";
-import { playCap, measured, dataMode } from "../net.js";
+import { dataMode } from "../net.js";
 import { audioPick, sameAudio } from "../lang.js";
 import { sndParam } from "../sound.js";
 import { takeRemoteStart } from "../remote.js";
 import { lineTimeOnly, nativeStartUrl } from "../playstart.js";
 import { ls } from "../store.js";
 import { rememberPick, audioTrackName } from "./picks.js";
-import { nativeHlsFor, audioRemuxFor, videoTranscodeFor, copyableFor, lineKbps, rememberLine, startAudioIdx } from "./start.js";
+import { nativeHlsFor, audioRemuxFor, videoTranscodeFor, copyableFor, lineKbps, rememberLine, startAudioIdx, slowHeight } from "./start.js";
 import { loadHlsScript, progressiveOn, preLoaderFor, lineFirstLoader, patientAbrFor } from "./hls.js";
 
 // How much further back than its own few seconds a resume may land to begin where a segment does.
@@ -520,16 +520,8 @@ export const addStream = (player) => {
   // The height the stream is capped at: 720 or 480, 0 for the file as it is. A slow line starts
   // on a capped encode (?v=h264-720). Library files only: a torrent is limited by its swarm.
   const canCap = player.canCap = !isTorrent && !item._offline && !!item.transcodeBase;
-  // The file's own bitrate. A line that carries the file comfortably is never
-  // capped, however it was classed: the picture is not given up, and the
-  // server not asked to encode, for nothing.
   const fileKbps = player.fileKbps = item.sizeBytes && item.duration ? (item.sizeBytes * 8) / item.duration / 1000 : null;
-  const lineCarriesFile = () => {
-    const kbps = measured().kbps;
-    return fileKbps != null && kbps != null && kbps >= fileKbps * 1.3;
-  };
-  // (Data saver is a choice about data, not about speed: it caps regardless.)
-  player.capH = canCap && (dataMode() === "saver" || !lineCarriesFile()) ? playCap() : 0;
+  player.capH = canCap ? slowHeight(item) : 0;
   // Buffering right after a start, a seek or a stream change is by design;
   // stalls only count once this time has passed (see the step-down below).
   player.excuseUntil = Date.now() + 15000;

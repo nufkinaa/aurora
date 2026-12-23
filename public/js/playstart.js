@@ -58,7 +58,7 @@ export const startStepDown = ({ eta, rate, dur, lower }) => {
 //                first segment is needed)
 export const STREAM_WORTH_SEC = 1.5;
 const FIRST_FRAME_BYTES = 400 * 1024; // what a first picture needs past the index, either way
-const SEGMENT_SEC = 8; // a first segment's length, give or take (6–10 s)
+const SEGMENT_SEC = 6; // a first segment's length for a player that needs it whole, give or take (2–10 s: media/jit.js, "a finer cut")
 const STREAM_SETUP_SEC = 0.6; // a stream's own overhead: its playlists, the server making the segment
 // 
 // Only on a line with STREAM_HEADROOM to spare: a stream weighs a little more than the file,

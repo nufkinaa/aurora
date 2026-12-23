@@ -441,7 +441,7 @@ const capture = (spec) =>
 const staleDeclined = (list, mtimeOf) => {
   const out = [];
   for (const d of list || []) {
-    const m = /^([0-9a-f]{12})-(\d+)(\|enc)?$/.exec(String(d.key));
+    const m = /^([0-9a-f]{12})-(\d+)(\|[a-z-]+)?$/.exec(String(d.key));
     if (!m) continue;
     const now = mtimeOf(m[1]);
     if (typeof now === "number" && now !== Number(m[2])) out.push({ key: d.key, id: m[1], why: d.why, at: d.at });

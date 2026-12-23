@@ -89,6 +89,8 @@ const forgetDeclined = (key) => {
 };
 // The key an ENCODED rendition of a source is declined under (see jobFor).
 const encKey = (key) => `${key}|enc`;
+// ...and one of the finer cuts (cutOf): the next playlist has the ordinary cut again.
+const cutKey = (key, cut) => `${key}|cut-${cut}`;
 // …and one made on the graphics card (hwenc.js): a boundary the card's
 // encoder misses is held against the card's encodes of that file only.
 const hwKey = (key) => `${key}|hw`;
@@ -97,7 +99,7 @@ const hwKey = (key) => `${key}|hw`;
 // `index.cues` are the VIDEO track's cue points (mkvindex). A segment starts on a
 // cue and runs to the first cue at least TARGET_SEG_SEC later. Any rule would do:
 // only the cue times have to be real keyframes.
-const buildTable = (index) => {
+const buildTable = (index, least = TARGET_SEG_SEC) => {
   const cues = index.cues.filter((c) => c.t < index.durationSec);
   if (!cues.length || cues[0].t > 1) return null; // must start at the top
   const table = [];
@@ -105,7 +107,7 @@ const buildTable = (index) => {
   while (i < cues.length) {
     const start = cues[i].t;
     let j = i + 1;
-    while (j < cues.length && cues[j].t < start + TARGET_SEG_SEC) j++;
+    while (j < cues.length && cues[j].t < start + least) j++;
     const end = j < cues.length ? cues[j].t : index.durationSec;
     table.push({ start, dur: Math.max(0.04, end - start) });
     i = j;
@@ -122,6 +124,64 @@ const buildTable = (index) => {
     }
   }
   return table;
+};
+
+// ---------- a finer cut ----------
+// hls.js shows the picture while a segment is still arriving. Apple's player does not: what
+// it holds grows by whole segments, so the first one, up to ten seconds of film and
+// megabytes, is the wait. And a piece that has to be ENCODED goes out to nobody before it is
+// whole. For those two the playlist has a finer cut, and every address in it says which
+// (?cut=); an address without it is the ordinary cut, as in a playlist handed out before.
+//   k   at the first keyframe FINE_SEC on instead of TARGET_SEG_SEC (a copy, for Apple)
+//   g   every FINE_SEC, wherever the source has its keyframes: only where EVERY rendition
+//       is an encode, which puts a keyframe on the first frame at or after each of them
+//       (forced, below). So a boundary may be up to one frame late (Apple's authoring rule
+//       8.1 allows that), and the same one whoever makes it. The last one stands before the
+//       source's last keyframe: there is a picture after it for certain.
+// A file that cannot keep a finer cut's promise gets the ordinary one (cutKey).
+// Off: FINE_CUTS = false.
+const FINE_CUTS = true;
+const FINE_SEC = 2;
+const GRID_TOL_SEC = 0.00002; // (a frame's time in 1/90000 s is off by under 6 us)
+const GRID_MAX_SEC = 3 * 3600; // the boundaries are written on ffmpeg's command line: 27 kB for this
+const gridTable = (firstSec, lastCueSec, durationSec) => {
+  const table = [];
+  let start = firstSec;
+  while (start < durationSec) {
+    let end = (Math.floor(start / FINE_SEC) + 1) * FINE_SEC;
+    if (end - start < FINE_SEC / 2) end += FINE_SEC;
+    if (end > lastCueSec) end = durationSec;
+    table.push({ start, dur: Math.max(0.04, end - start) });
+    start = end;
+  }
+  return table;
+};
+// The encoder's side of "g": a keyframe at each boundary from `fromSeg` on, in place of one
+// wherever the source has one.
+const gridKeys = (videoArgs, table, fromSeg) => {
+  const out = videoArgs.slice();
+  const i = out.indexOf("-force_key_frames");
+  if (i >= 0) out[i + 1] = table.slice(fromSeg).map((s) => String(+s.start.toFixed(3))).join(",");
+  return out;
+};
+// The entry of tableFor with another cut's table (kept with it); no cut: itself.
+const cutOf = (entry, cut) => {
+  if (!entry || !entry.cues || (cut !== "k" && cut !== "g")) return entry;
+  const kept = entry.cuts || (entry.cuts = {});
+  if (!kept[cut]) {
+    const { cues, durationSec } = entry;
+    const table = cut === "g" ? gridTable(entry.table[0].start, cues[cues.length - 1], durationSec) : buildTable({ cues: cues.map((t) => ({ t })), durationSec }, FINE_SEC);
+    kept[cut] = { ...entry, cuts: null, cut, table, per: Math.max(1, Math.round(table.length / entry.table.length)) };
+  }
+  return kept[cut];
+};
+const cutFromQuery = (q) => (q === "k" || q === "g" ? q : null);
+// The cut a new playlist gets. `encoded`: every rendition its player can move to is one.
+const cutFor = (entry, { fmt = null, encoded = false } = {}) => {
+  if (!FINE_CUTS || !entry || !entry.cues || !(encoded || fmt === "fmp4")) return null;
+  if (encoded && entry.durationSec > GRID_MAX_SEC) return null;
+  const cut = encoded ? "g" : "k";
+  return declinedReason(cutKey(entry.key, cut)) ? null : cut;
 };
 
 // What the file itself weighs per second, from the same index: a cue's offset is
@@ -174,7 +234,7 @@ const tableFor = async (indexKey, readRange, fileSize, { mp4 = false } = {}) => 
     if (!index) return null;
     const table = buildTable(index);
     if (!table || table.length < 2) return null;
-    const entry = { key: indexKey, table, durationSec: index.durationSec, avc: !!index.avc, rate: sourceRate(index, table) };
+    const entry = { key: indexKey, table, durationSec: index.durationSec, avc: !!index.avc, rate: sourceRate(index, table), cues: index.cues.map((c) => c.t).filter((t) => t < index.durationSec) };
     while (tables.size >= MAX_TABLES) tables.delete(tables.keys().next().value);
     tables.set(indexKey, entry);
     return entry;
@@ -258,7 +318,7 @@ const producerArgs = (run, input, startSec) => [
     // An ENCODED rendition of the quality ladder (ladder.js): the encoder is forced onto
     // the source's own keyframes and timestamps, so everything below is the same
     // contract as for the copy.
-    ? input.enc.videoArgs
+    ? (run.cut === "g" ? gridKeys(input.enc.videoArgs, run.table, run.fromSeg) : input.enc.videoArgs)
     : [
         "-c:v", "copy",
         // Apple requires the hvc1 sample tag for HEVC-in-fMP4 (ffmpeg's default hev1 gives a
@@ -331,6 +391,10 @@ const parseListLine = (line) => {
 //   { fail: "…" }    the table disagrees with the file
 //   { seg: k, members: [gop indexes], drop: [pre-roll gop indexes] }
 const nextSegment = (table, run) => {
+  // (a grid's boundary is the first frame there is from it on, never one before it)
+  const grid = run.cut === "g";
+  const TOL = grid ? GRID_TOL_SEC : BOUNDARY_TOL_SEC;
+  const maxBridge = MAX_BRIDGE * (run.per || 1);
   const k = run.nextSeg;
   if (k >= table.length) return { wait: true };
   const lo = table[k].start;
@@ -349,12 +413,12 @@ const nextSegment = (table, run) => {
       drop.push(i);
       continue;
     }
-    if (g.start < lo - BOUNDARY_TOL_SEC) {
+    if (g.start < lo - TOL) {
       if (members.length) return { fail: `GOP file ${i} runs backwards (${g.start}s)` };
       drop.push(i); // pre-roll
       continue;
     }
-    if (g.start >= hi - BOUNDARY_TOL_SEC) { closer = g; break; }
+    if (g.start >= hi - TOL) { closer = g; break; }
     members.push(i);
   }
   // The segment is complete once a GOP that belongs to a LATER segment has
@@ -366,10 +430,10 @@ const nextSegment = (table, run) => {
   // before, where the rule below applies)
   if (!members.length) return { fail: `segment ${k}: no keyframe at its declared start ${at(lo)}`, backoff: k };
   const first = run.gops[members[0]].start;
-  if (Math.abs(first - lo) > BOUNDARY_TOL_SEC) {
+  if (Math.abs(first - lo) > TOL && !grid) {
     return { fail: `segment ${k}: first keyframe at ${at(first)}, playlist says ${at(lo)}`, backoff: k };
   }
-  if (closer && closer.start - hi > BOUNDARY_TOL_SEC) {
+  if (closer && closer.start - hi > TOL && !(grid && (k + 2 >= table.length || closer.start < table[k + 2].start - TOL))) {
     // A DAMAGED STRETCH. The index names a keyframe the demuxer never delivered (a
     // corrupt cluster). When the next keyframe it DOES deliver is itself a declared
     // boundary, segment k simply runs on to it, and the declared segments in between get
@@ -379,8 +443,8 @@ const nextSegment = (table, run) => {
     const isBoundary = (t) => {
       let lo2 = k + 1;
       let hi2 = table.length - 1;
-      while (lo2 < hi2) { const mid = (lo2 + hi2 + 1) >> 1; if (table[mid].start <= t + BOUNDARY_TOL_SEC) lo2 = mid; else hi2 = mid - 1; }
-      return Math.abs(table[lo2].start - t) <= BOUNDARY_TOL_SEC ? lo2 : -1;
+      while (lo2 < hi2) { const mid = (lo2 + hi2 + 1) >> 1; if (table[mid].start <= t + TOL) lo2 = mid; else hi2 = mid - 1; }
+      return grid || Math.abs(table[lo2].start - t) <= TOL ? lo2 : -1;
     };
     const ext = members.slice();
     let j = -1;
@@ -402,7 +466,7 @@ const nextSegment = (table, run) => {
     if (j <= k && end - k - 1 > 1) return { fail: `segment ${k + 1}: next keyframe at ${at(closer.start)}, playlist says ${at(hi)}, and no later boundary is true` };
     const alias = [];
     for (let m = k + 1; m < end; m++) alias.push(m);
-    if (alias.length > MAX_BRIDGE) return { fail: `segment ${k + 1}: next keyframe at ${at(closer.start)}, playlist says ${at(hi)} (and none of the next ${MAX_BRIDGE} boundaries either)` };
+    if (alias.length > maxBridge) return { fail: `segment ${k + 1}: next keyframe at ${at(closer.start)}, playlist says ${at(hi)} (and none of the next ${maxBridge} boundaries either)` };
     return { seg: k, members: ext, drop, alias, damaged: `no keyframe at ${at(hi)}; the next one the file gives is ${at(closer.start)}${j > k ? `, the next declared one ${at(table[j].start)}` : ", none before the end"}` };
   }
   if (!closer && k + 1 < table.length) {
@@ -460,7 +524,8 @@ const stopProducers = (job) => { for (const run of [...job.producers]) stopRun(j
 // mean producing, and for torrents DOWNLOADING, everything between. The write head
 // is the producer's own: segments an earlier producer left further along say nothing
 // about how soon this one arrives.
-const coversRun = (run, k) => k >= run.fromSeg && k - run.nextSeg < COVER_AHEAD;
+// (the counts here are in segments of the ordinary cut: a finer one has `per` to each)
+const coversRun = (run, k) => k >= run.fromSeg && k - run.nextSeg < COVER_AHEAD * (run.per || 1);
 const covering = (job, k) => job.producers.find((run) => coversRun(run, k)) || null;
 // Is somebody waiting, right now, on a segment this producer is about to make? A
 // request whose client has already hung up (a seek's abandoned one) waits on
@@ -474,7 +539,7 @@ const noteReader = (job, k, now) => {
   let hit = null;
   for (const r of job.readers) {
     const d = k - r.seg;
-    if (d >= -2 && d <= READER_NEAR && (!hit || Math.abs(d) < Math.abs(k - hit.seg))) hit = r;
+    if (d >= -2 && d <= READER_NEAR * (job.per || 1) && (!hit || Math.abs(d) < Math.abs(k - hit.seg))) hit = r;
   }
   // Where this reader's viewer is WATCHING, estimated for lib/startfirst.js (how much
   // film is made beyond it): from the END of the first segment it asked for, at the
@@ -519,7 +584,7 @@ const usage = (job, run, now) => {
   let seg = null;
   for (const r of job.readers) {
     if (now - r.at >= READER_TTL_MS) continue;
-    if (r.seg < run.fromSeg - leadMin(job) - 1 || r.seg - run.nextSeg >= COVER_AHEAD) continue;
+    if (r.seg < run.fromSeg - leadMin(job) - 1 || r.seg - run.nextSeg >= COVER_AHEAD * (run.per || 1)) continue;
     at = Math.max(at, r.at);
     seg = seg == null ? r.seg : Math.max(seg, r.seg);
   }
@@ -538,7 +603,7 @@ const aheadOf = (job, run, now) => {
   let min = Infinity;
   for (const r of job.readers) {
     if (now - r.at >= READER_TTL_MS) continue;
-    if (r.seg < run.fromSeg - leadMin(job) - 1 || r.seg - run.nextSeg >= COVER_AHEAD) continue;
+    if (r.seg < run.fromSeg - leadMin(job) - 1 || r.seg - run.nextSeg >= COVER_AHEAD * (run.per || 1)) continue;
     if (!r.got || !Number.isFinite(r.anchorSec) || !Number.isFinite(r.anchorAt)) return -Infinity;
     min = Math.min(min, madeEnd - (r.anchorSec + (now - r.anchorAt) / 1000));
   }
@@ -562,7 +627,7 @@ const plan = (job, now, { room = false, polite = false } = {}) => {
   if (unread) return { steal: unread.run };
   const two = contended(job, now);
   if (two && room) return { spawn: true };
-  const ahead = free.find((f) => f.lead >= STEAL_LEAD);
+  const ahead = free.find((f) => f.lead >= STEAL_LEAD * (job.per || 1));
   if (ahead) return { steal: ahead.run };
   // nothing says there are two readers: this is the one viewer, seeking
   if (!polite && !two && free.length) return { steal: free[0].run };
@@ -613,8 +678,8 @@ const ENC_LEAD_MIN = 5;
 // further ahead (it restarts in about a second), and resumed in time.
 const COPY_LEAD_MAX = 40; // ~4 minutes of film
 const COPY_LEAD_MIN = 10;
-const leadMax = (job) => (job.enc ? ENC_LEAD_MAX : COPY_LEAD_MAX);
-const leadMin = (job) => (job.enc ? ENC_LEAD_MIN : COPY_LEAD_MIN);
+const leadMax = (job) => (job.enc ? ENC_LEAD_MAX : COPY_LEAD_MAX) * (job.per || 1);
+const leadMin = (job) => (job.enc ? ENC_LEAD_MIN : COPY_LEAD_MIN) * (job.per || 1);
 const encodeCount = (except = null) => {
   let n = 0;
   for (const j of jobs.values()) if (j.enc && j !== except) n += j.producers.length;
@@ -916,7 +981,7 @@ const advance = (dir, job, run) => {
       // earlier (at most BACKOFF_MAX), where the damaged-stretch rule applies
       const k = step.backoff;
       const from = (job.startFrom.get(k) ?? k) - 1;
-      if (k - from <= BACKOFF_MAX && from >= 0) {
+      if (k - from <= BACKOFF_MAX * (job.per || 1) && from >= 0) {
         job.startFrom.set(k, from);
         console.warn(`[jit] ${path.basename(dir)}: ${step.fail} — a damaged stretch? starting from segment ${from} instead`);
         stopRun(job, run);
@@ -949,15 +1014,17 @@ const advance = (dir, job, run) => {
     // this rung where the copy does not, and a player that moves onto it at that seam
     // freezes for good. The copy plays such a film; its encoded rungs are declined (key
     // "…|enc": a 404 from now on, and the ladder drops the rung).
-    if (alias.length && job.enc) return failJob(dir, job, `${step.damaged} — an encoded rendition cannot bridge it`, true);
+    // (not so on a grid: every rung is an encode of the same frames there)
+    if (alias.length && job.enc && job.cut !== "g") return failJob(dir, job, `${step.damaged} — an encoded rendition cannot bridge it`, true);
     if (alias.length) console.warn(`[jit] ${path.basename(dir)}: ${step.damaged} — segment${alias.length > 1 ? "s" : ""} ${alias.join(", ")} share segment ${seg}'s bytes`);
     run.cursor = members[members.length - 1] + 1;
     run.nextSeg = (alias.length ? alias[alias.length - 1] : seg) + 1;
     // the segment an encoder was started for is decided: from here it yields
     // — once it is a little ahead of its reader (paceEncoder)
     if (job.enc) paceEncoder(job, run, Date.now());
-    // a fast first segment is out (once it is on disk): the rest at the ladder's own preset
-    if (run.fast && !run.handed) {
+    // a fast first segment is out (once it is on disk; as much film of a finer cut): the
+    // rest at the ladder's own preset
+    if (run.fast && !run.handed && run.nextSeg - run.fromSeg >= (job.per || 1)) {
       run.handed = true;
       run.queue = run.queue.then(() => handOver(dir, job, run)).catch(() => {});
     }
@@ -1003,7 +1070,7 @@ const advance = (dir, job, run) => {
     // so viewers still waiting for a first segment come first (lib/leadprio.js; the same
     // guard as parking, below)
     if (run.warm == null && !waitedOn(job, run) && (job.enc || job.readers.length)) {
-      try { require("../lib/leadprio").step(run, run.proc && run.proc.pid, usage(job, run, Date.now()).lead); } catch {}
+      try { require("../lib/leadprio").step(run, run.proc && run.proc.pid, usage(job, run, Date.now()).lead / (job.per || 1)); } catch {}
     } else if (run.leadLow) {
       try { require("../lib/leadprio").step(run, run.proc && run.proc.pid, 0); } catch {}
     }
@@ -1078,7 +1145,7 @@ const paceEncoder = (job, run, now) => {
   if (!run || !run.proc || run.stopped) return;
   if (run.warm != null) return yieldCpu(run); // a warm-up yields from the start
   const lead = usage(job, run, now).lead;
-  if (lead >= YIELD_LEAD) return yieldCpu(run);
+  if (lead >= YIELD_LEAD * (job.per || 1)) return yieldCpu(run);
   if (run.yielding && !run.leadLow && !run.sfHeld && require("../lib/prio").canRaise()) {
     try { os.setPriority(run.proc.pid, os.constants.priority.PRIORITY_NORMAL); run.yielding = false; } catch {}
   }
@@ -1159,7 +1226,7 @@ const startProducer = (dir, job, input, fromSeg, { quiet = false, fast = false }
   if (job.startFrom && job.startFrom.has(fromSeg)) fromSeg = job.startFrom.get(fromSeg);
   const gen = ++job.gen;
   const run = {
-    gen, fromSeg, fmt: input.fmt, avc: job.avc,
+    gen, fromSeg, fmt: input.fmt, avc: job.avc, cut: job.cut, per: job.per, table: job.table,
     pdir: path.join(dir, `p${gen}`),
     gops: [], // per GOP file: { start (movie seconds) | null, closed }
     cursor: 0, // first GOP file not yet assigned to a segment
@@ -1340,7 +1407,7 @@ const ensureSegment = async (dir, job, input, k, { gone = null } = {}) => {
   for (const run of job.producers) {
     if (job.enc) paceEncoder(job, run, now);
     if (!run.leadLow) continue;
-    try { require("../lib/leadprio").step(run, run.proc && run.proc.pid, usage(job, run, now).lead); } catch {}
+    try { require("../lib/leadprio").step(run, run.proc && run.proc.pid, usage(job, run, now).lead / (job.per || 1)); } catch {}
   }
   job.waiting = (job.waiting || 0) + 1;
   job.wanted.push(k);
@@ -1471,7 +1538,7 @@ const warmSegment = (dir, job, input, k, now = Date.now()) => {
   if (warmStarts.length >= WARM_MAX_PER_MIN) return "throttled";
   warmStarts.push(now);
   const run = startProducer(dir, job, input, k, { quiet: true });
-  run.warm = k + WARM_AHEAD;
+  run.warm = k + WARM_AHEAD * (job.per || 1);
   return "started";
 };
 
@@ -1604,7 +1671,8 @@ const jobFor = (dir, entry, { enc = false, hw = false } = {}) => {
       producers: [], // live producers (runs), see "producers" above
       runs: new Set(), // every run whose publishes are not all on disk yet
       gen: 0, lastAccess: Date.now(),
-      table: entry.table, avc: !!entry.avc, key: entry.key ? (hw ? hwKey(entry.key) : enc ? encKey(entry.key) : entry.key) : null,
+      table: entry.table, avc: !!entry.avc, key: entry.key ? (hw ? hwKey(entry.key) : entry.cut ? cutKey(entry.key, entry.cut) : enc ? encKey(entry.key) : entry.key) : null,
+      cut: entry.cut || null, per: entry.per || 1, // (cutOf)
       hw: !!(enc && hw),
       broken: null, waiters: new Set(), waiting: 0,
       wanted: [], // the segments being waited on right now
@@ -1738,7 +1806,7 @@ try {
     // the file's index at once
     const now0 = Date.now();
     const used = new Set();
-    for (const j of jobs.values()) if (now0 - (j.lastAccess || 0) <= 120000 && j.key) used.add(String(j.key).replace(/\|(enc|hw)$/, ""));
+    for (const j of jobs.values()) if (now0 - (j.lastAccess || 0) <= 120000 && j.key) used.add(String(j.key).replace(/\|(enc|hw|cut-[kg])$/, ""));
     let n = 0;
     for (const k of [...tables.keys()]) if (!used.has(k)) { tables.delete(k); n++; }
     let killed = 0;
@@ -1782,6 +1850,10 @@ module.exports = {
   tableFor,
   playlistText,
   playlistStart,
+  cutOf,
+  cutFor,
+  cutFromQuery,
+  cutDeclined: (key, cut) => !!cut && !!declinedReason(cutKey(key, cut)),
   jobFor,
   ensureSegment,
   ensureInit,
@@ -1811,7 +1883,7 @@ module.exports = {
     buildTable, producedUpTo, nextSegment, parseOpenLine, parseListLine, producerArgs,
     dropJob, decline,
     setDeclinedFile: (f) => { declinedFile = f; declined = null; },
-    TARGET_SEG_SEC, TS_OFFSET_SEC, BOUNDARY_TOL_SEC,
+    TARGET_SEG_SEC, TS_OFFSET_SEC, BOUNDARY_TOL_SEC, FINE_SEC, gridTable, gridKeys,
     COPY_AUDIO_KBPS, sourceRate, admitEncode, park, tables, building, MAX_TABLES, get MAX_ENCODES() { return budget.slots(); }, ENC_LEAD_MAX, ENC_LEAD_MIN, COPY_LEAD_MAX, COPY_LEAD_MIN,
     // producers and readers
     plan, noteReader, usage, aheadOf, reapable, contended, coversRun, extraCount, stopRun,

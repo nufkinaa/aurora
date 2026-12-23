@@ -456,7 +456,7 @@ const encFor = async (rung, f, { fmt = null, busy = false, label = "", need = fa
 // When the full encode is needed (?top=h264) and does not fit the machine's budget:
 // a LOWER rung that fits, marked &need=1 (admitted as the viewer's only way to
 // play); else a short wait; else the 503.
-const master = async (entry, { key, input, http = false, query = {}, jit, sound = null }) => {
+const master = async (entry, { key, input, http = false, query = {}, jit, sound = null, cut = undefined }) => {
   const fmt = query.seg === "fmp4" ? "fmp4" : null;
   const audio = audioFromQuery(query.a);
   const top = query.top === "h264" ? "h264" : "copy";
@@ -492,7 +492,7 @@ const master = async (entry, { key, input, http = false, query = {}, jit, sound 
       : { status: 404, message: "No quality ladder for this file" };
   }
   const q = (name) =>
-    `?v=${name}${fmt ? "&seg=fmp4" : ""}${name === "copy" && query.vtag === "hvc1" ? "&vtag=hvc1" : ""}${audio ? `&a=${audio}` : ""}${sound && sound.tag ? "&snd=mc" : ""}${need && name !== "copy" ? "&need=1" : ""}`;
+    `?v=${name}${fmt ? "&seg=fmp4" : ""}${name === "copy" && query.vtag === "hvc1" ? "&vtag=hvc1" : ""}${audio ? `&a=${audio}` : ""}${sound && sound.tag ? "&snd=mc" : ""}${need && name !== "copy" ? "&need=1" : ""}${cut !== undefined ? `&cut=${cut || 0}` : ""}`;
   return { text: masterText(rungs, q, fmt), rungs, degraded: need || null };
 };
 
