@@ -17,7 +17,7 @@ const torrent = require("./torrent");
 const realtime = require("../realtime");
 const notify = require("../lib/notify");
 const disk = require("../lib/disk");
-const { pad2, folderKey, isFolderOf } = require("../lib/util");
+const { pad2, nameKey, folderKey, isFolderOf } = require("../lib/util");
 let aria2 = require("./aria2"); // `let`: the tests swap in a fake engine (_internals.setEngine)
 const imdb = require("./imdb");
 const websubs = require("./websubs");
@@ -613,7 +613,7 @@ const create = (fields) => {
   }
 
   // Already downloaded / in library? (title match, same as requests.js)
-  const norm = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").replace(/\s+/g, " ").trim();
+  const norm = (s) => nameKey(s, " ");
   const wanted = type === "show" ? "show" : "movie";
   // (a remake shares its title: with both IMDb ids known, they must match)
   const libHit = scanner.allItems().find(

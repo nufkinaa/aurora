@@ -175,7 +175,7 @@ const secretKeys = () => {
 // -> { buf, left: ["adminPassword", "passwordReset.email.smtp.user"…] } or { buf: null } when it does not parse
 const stripSecrets = (raw) => {
   let cfg;
-  try { cfg = JSON.parse(raw.toString("utf8")); } catch { return { buf: null, left: ["config.json (it could not be read, so it was left out)"] }; }
+  try { cfg = JSON.parse(require("./textof")(raw)); } catch { return { buf: null, left: ["config.json (it could not be read, so it was left out)"] }; }
   if (!cfg || typeof cfg !== "object" || Array.isArray(cfg)) return { buf: null, left: ["config.json"] };
   const left = [];
   for (const k of secretKeys()) if (Object.prototype.hasOwnProperty.call(cfg, k)) { delete cfg[k]; left.push(k); }

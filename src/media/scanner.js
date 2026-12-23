@@ -24,6 +24,7 @@ const idpins = require("./idpins");
 const scanworkerLib = require("../lib/lazy")(require, "./scanworker");
 const statsnap = require("../lib/statsnap");
 const slices = require("../lib/slices");
+const { nameKey } = require("../lib/util");
 
 const events = new EventEmitter();
 
@@ -224,11 +225,17 @@ const parseEpisode = (fileName) => {
 // "Ted - Just Say Yes (1x1)", "Ted S01E01 Just Say Yes": the show's own name in front is
 // not part of the episode's. Only before a dash or the numbers: an episode of House may be
 // called "House Arrest".
+let ownName = { of: null, re: null }; // (made once for a show, not for each of its episodes)
+const ownNameRe = (showTitle) => {
+  if (ownName.of === showTitle) return ownName.re;
+  const show = showTitle.split(/[\s._]+/).map((w) => w.replace(/[^\p{L}\p{N}]/gu, "\\$&")).join("[\\s._]+");
+  ownName = { of: showTitle, re: new RegExp(`^${show}(?:[\\s._]*\\(\\d{4}\\))?[\\s._]*(?=[-\u2013\u2014]|\\(?\\d{1,2}x\\d|S\\d{1,2}[\\s._-]*E\\d)`, "i") };
+  return ownName.re;
+};
 const cleanEpisodeTitle = (fileName, showTitle = "") => {
   const base = path.basename(fileName, path.extname(fileName));
-  const show = showTitle.split(/[\s._]+/).map((w) => w.replace(/[^\p{L}\p{N}]/gu, "\\$&")).join("[\\s._]+");
   const cleaned = base
-    .replace(new RegExp(`^${show}(?:[\\s._]*\\(\\d{4}\\))?[\\s._]*(?=[-\u2013\u2014]|\\(?\\d{1,2}x\\d|S\\d{1,2}[\\s._-]*E\\d)`, "i"), "")
+    .replace(ownNameRe(showTitle), "")
     .replace(/S\d{1,2}[\s._-]*E\d{1,3}/gi, "")
     .replace(/\(?\d{1,2}x\d{1,3}\)?/g, "")
     .replace(/[\s._-]+/g, " ")
@@ -895,8 +902,7 @@ const scanShows = function* () {
 // progress survives. The entry with the most episodes keeps its id.
 let mergedBefore = 0;
 const mergeDuplicateShows = (shows) => {
-  const key = (s) =>
-    `${(s.title || "").toLowerCase().replace(/[^a-z0-9]+/g, "")}|${s.year || ""}`;
+  const key = (s) => `${nameKey(s.title)}|${s.year || ""}`;
   const byKey = new Map();
   for (const show of shows) {
     const k = key(show);

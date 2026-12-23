@@ -296,13 +296,14 @@ const githubRepoOf = (url) => {
 // and the admin password (env, .env, config.json) of the trees it works in.
 // Read in-process only; the values never leave redact().
 function collectSecrets(dirs, buildDir) {
+  const textOf = require("../src/lib/textof");
   const out = new Set();
   const add = (v) => { if (typeof v === "string" && v.length >= 3) out.add(v); };
   add(process.env.AURORA_ADMIN_PASSWORD);
   for (const d of dirs.filter(Boolean)) {
-    try { add(JSON.parse(fs.readFileSync(path.join(d, "config.json"), "utf8")).adminPassword); } catch {}
+    try { add(JSON.parse(textOf(fs.readFileSync(path.join(d, "config.json")))).adminPassword); } catch {}
     try {
-      for (const line of fs.readFileSync(path.join(d, ".env"), "utf8").split(/\r?\n/)) {
+      for (const line of textOf(fs.readFileSync(path.join(d, ".env"))).split(/\r?\n/)) {
         const m = line.match(/^\s*AURORA_ADMIN_PASSWORD\s*=\s*(.*?)\s*$/);
         if (m) add(m[1].replace(/^(["'])(.*)\1$/, "$2"));
       }

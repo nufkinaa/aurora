@@ -321,6 +321,7 @@ test("Stop using this drive: an empty one is removed at once; config.json keeps 
   film(A, "Stays (2000)");
   meta = {};
   await fresh([A, B, C]);
+  fs.writeFileSync(CONFIG, "\uFEFF" + fs.readFileSync(CONFIG, "utf8")); // (as Notepad saves it)
   const id = path.resolve(C);
   const r = await drives.stopUsing(id, "remove");
   assert.equal(r.ok, true, JSON.stringify(r));

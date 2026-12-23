@@ -77,3 +77,47 @@ test("resources: the checks list Node, disk and config", () => {
   if (process.platform === "linux") assert.ok(ids.includes("files"), "the open-file limit is read on Linux");
   assert.ok(["ok", "warn", "critical"].includes(s.worst));
 });
+
+test("config: a mail password written into config.json is refused, and not repeated in the log", () => {
+  const r = configcheck.check({ passwordReset: { email: { smtp: { pass: "made-up-secret", host: "h", user: "u" } } } }, { apply: false });
+  assert.match(JSON.stringify(r), /AURORA_SMTP_PASSWORD/);
+  assert.doesNotMatch(JSON.stringify(r), /made-up-secret/);
+});
+
+// config.js as a server's start reads it: a home of its own, a process of its own
+const readBack = (text, names, env = "") => {
+  const fs = require("fs"), os = require("os"), path = require("path");
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-config-"));
+  try {
+    fs.writeFileSync(path.join(home, "config.json"), text);
+    fs.writeFileSync(path.join(home, ".env"), env);
+    const src = `const c = require(${JSON.stringify(path.join(__dirname, "..", "src", "config"))}); process.stdout.write("\\n@" + JSON.stringify(${JSON.stringify(names)}.map((n) => c[n])));`;
+    const out = require("child_process").execFileSync(process.execPath, ["-e", src], { env: { ...process.env, AURORA_HOME: home }, stdio: ["ignore", "pipe", "ignore"], windowsHide: true }).toString();
+    return JSON.parse(out.slice(out.lastIndexOf("\n@") + 2));
+  } finally { fs.rmSync(home, { recursive: true, force: true }); }
+};
+
+test("config: \"hwEncode\": false switches the graphics card off", () => {
+  assert.deepEqual(readBack('{"hwEncode": false}', ["HW_ENCODE"]), [false]);
+  assert.deepEqual(readBack("{}", ["HW_ENCODE"]), ["auto"]);
+});
+
+test("config: a file saved by Notepad or PowerShell with a byte order mark is read, not thrown away", () => {
+  assert.deepEqual(readBack('\uFEFF{"adminPassword": "made-up", "port": 4123}', ["ADMIN_PASSWORD", "PORT"]), ["made-up", 4123]);
+});
+
+test("config: files written with PowerShell's \">\" (two bytes a letter) are read", () => {
+  const wide = (s) => Buffer.from("\uFEFF" + s, "utf16le");
+  assert.deepEqual(readBack(wide('{"port": 4123, "adminName": "אליה"}'), ["PORT", "ADMIN_NAME", "ADMIN_PASSWORD"], wide("AURORA_ADMIN_PASSWORD=made-up\r\n")), [4123, "אליה", "made-up"]);
+});
+
+test("config: a number in quotes is used, as the log says", () => {
+  assert.deepEqual(readBack('{"downloadMinFreePercent": "20", "port": "4123"}', ["DOWNLOAD_MIN_FREE_PERCENT", "PORT"]), [20, 4123]);
+});
+
+test("config: every setting docs/configuration.md lists is known (\"sqlite\": false was called one that does nothing)", () => {
+  const doc = require("fs").readFileSync(require("path").join(__dirname, "..", "docs", "configuration.md"), "utf8").split("## `.env`")[0];
+  const listed = [...doc.matchAll(/^\| `([A-Za-z0-9]+)/gm)].map((m) => m[1]);
+  assert.ok(listed.includes("sqlite") && listed.length > 20);
+  assert.deepEqual(listed.filter((k) => !configcheck.SCHEMA[k]), []);
+});

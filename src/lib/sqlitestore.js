@@ -78,7 +78,7 @@ let engineProblem = null;
 const switchedOff = () => {
   if (/^(0|false|off|no)$/i.test(String(process.env.AURORA_SQLITE || "").trim())) return "AURORA_SQLITE=0";
   try {
-    const c = JSON.parse(fs.readFileSync(path.join(process.env.AURORA_HOME || path.join(__dirname, "..", ".."), "config.json"), "utf8"));
+    const c = JSON.parse(require("./textof")(fs.readFileSync(path.join(process.env.AURORA_HOME || path.join(__dirname, "..", ".."), "config.json"))));
     if (c && c.sqlite === false) return "\"sqlite\": false in config.json";
   } catch {}
   return null;

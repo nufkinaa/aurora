@@ -38,7 +38,7 @@ const look = async () => {
   const all = candidates();
   const said = all.length > 1 ? await speaksFrom(all[0]) : null;
   best = said && all.includes(said) ? said : null;
-  return address();
+  return best || all[0] || null;
 };
 
 // → "192.168.1.20", or null when there is none
@@ -47,4 +47,11 @@ const address = (interfaces) => {
   return all.includes(best) ? best : all[0] || null;
 };
 
-module.exports = { address, look, _internals: { candidates } };
+// For the start-up lines where there is none (a rented server, a VPN alone): the address
+// the machine does have. null: not on any network.
+const elsewhere = (interfaces = os.networkInterfaces()) => {
+  const all = Object.entries(interfaces).flatMap(([name, list]) => (list || []).filter((a) => (a.family === "IPv4" || a.family === 4) && !a.internal && !a.address.startsWith("169.254.")).map((a) => ({ name, ip: a.address })));
+  return (all.find((a) => !NOT_HOME.test(a.name)) || all[0] || { ip: null }).ip;
+};
+
+module.exports = { address, look, elsewhere, _internals: { candidates } };
