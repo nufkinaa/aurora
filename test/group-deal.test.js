@@ -80,6 +80,19 @@ test("a child who comes in late: what is over their age leaves the titles added,
   assert.deepEqual((await ask("noa", "post", "/join", { code })).session.result.picks.map((p) => p.card.title), ["Film 3"]);
 });
 
+test("somebody who comes in while the others swipe is not dealt the same titles another night", async () => {
+  world({ library: Array.from({ length: 30 }, (_, i) => film(i)) });
+  let code = await open("dana");
+  const first = titles(await ask("dana", "post", `/${code}/start`));
+  assert.equal(first.length, 20);
+  await ask("avi", "post", "/join", { code });
+  code = await open("avi");
+  await ask("ben", "post", "/join", { code });
+  const next = titles(await ask("avi", "post", `/${code}/start`));
+  assert.equal(next.length, 10);
+  assert.ok(!next.some((t) => first.includes(t)));
+});
+
 test("a child's account on the TV that only shows the room counts too", async () => {
   const mild = film(1), rough = film(2);
   world({ library: [mild, rough] });

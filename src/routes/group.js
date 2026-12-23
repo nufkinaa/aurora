@@ -542,6 +542,10 @@ router.post("/api/profiles/:id/group/join", gate, (req, res) => {
       grouppick.keepTo(code, allow);
       r = { ...r, ...grouppick.get(code, actorOf(req), deviceOf(req)) };
     }
+    // in the middle of it: they see what the others were dealt
+    const { phase, deck, result, ai } = r.session;
+    const there = phase === "swiping" ? deck : ((phase === "result" ? result : phase === "ai" ? ai : null) || { picks: [] }).picks.map((p) => p.card);
+    if (!r.rejoined) groupdealt.remember([req.params.id], there);
   }
   send(res, r);
 });
