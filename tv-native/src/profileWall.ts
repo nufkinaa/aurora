@@ -195,8 +195,9 @@ export function useProfileWall(onChosen: OnChosen) {
         goodPin.current = '';
         setPwFor(null);
         setPin('');
-        // (no PIN was sent: that is a question, not an error to show in red)
-        setPinError(withPin || e.status === 429 ? e.message : '');
+        // (none was typed for this question: it is asked, and nothing is wrong yet. What let them out of a kids
+        // profile was sent along, and may be the child's own passcode)
+        setPinError(pinFor?.mode === 'open' || e.status === 429 ? e.message : '');
         setPinFor({profile: p, mode: 'open'});
         return 'pin';
       }

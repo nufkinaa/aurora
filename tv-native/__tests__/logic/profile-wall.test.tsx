@@ -71,6 +71,31 @@ test('the passcode while the server starts again: words, not a status and an add
   expect(wall.pinError).toBe("That's not the passcode.");
 });
 
+test("out with the child's own passcode, and the house has another: that one is asked for, not called wrong", async () => {
+  house[0] = face('mum', {kids: {maxAge: 7}});
+  await saveKidsLock({id: 'mum', maxAge: 7});
+  mockApi.kidsStatus = jest.fn(async () => ({pinSet: true}));
+  mockApi.kidsExit = jest.fn(async () => ({ok: true}));
+  mockApi.unlock = jest.fn(async (_id: string, _pw: string, pin?: string) =>
+    pin === '9999' ? {token: 't'} : Promise.reject(Object.assign(no(401, {pinRequired: true}), {message: pin ? "That's not the PIN." : 'The household PIN opens it.'})),
+  );
+  const type = async (pin: string) => {
+    await act(async () => wall.setPin(pin));
+    await act(async () => {
+      await wall.submitPin();
+      await new Promise<void>(r => setTimeout(() => r(), 5));
+    });
+  };
+  await stand();
+  await press('dad');
+  await type('2468');
+  expect([wall.pinFor?.mode, wall.pinError]).toEqual(['open', '']);
+  await type('1111');
+  expect(wall.pinError).toBe("That's not the PIN.");
+  await type('9999');
+  expect(chosen).toHaveBeenCalledWith('dad', 't', null, undefined);
+});
+
 describe('the page stood there while the house changed', () => {
   test('somebody new was let in: the TV wakes and they are there, and no network yet is no error', async () => {
     const listen = jest.spyOn(AppState, 'addEventListener');
