@@ -325,6 +325,18 @@ describe('in a room', () => {
     expect(waits()).toEqual([true, true]);
   });
 
+  test('...and its word that it waits, which crossed the jump on the way, is taken back when it is there', async () => {
+    await together(film, 1000);
+    const waits = () => mockSent.filter(d => d.type === 'party_buffer').map(d => d.buffering);
+    await act(async () => mockVideo.props.onBuffer({isBuffering: true}));
+    await wait(5000);
+    await told('party_state', {code: 'ABCD', playing: true, position: 2000, at: Date.now() + 400, now: Date.now(), kind: 'seek', by: 'Dana'});
+    await told('party_state', {code: 'ABCD', playing: false, position: 2000, at: Date.now(), now: Date.now(), kind: 'wait', waiting: ['Me'], by: null});
+    await act(async () => mockVideo.props.onBuffer({isBuffering: false}));
+    await wait(1500);
+    expect(waits()).toEqual([true, false]);
+  });
+
   test('an episode has ended, and somebody goes back into it: it plays there for all', async () => {
     mockServer.nextEpisode = next;
     await together(episode, 2900);

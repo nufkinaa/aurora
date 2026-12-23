@@ -9,6 +9,7 @@ import {
   createParty,
   joinParty,
   leaveParty,
+  myPartyName,
   nextHost,
   onPartyEnded,
   onPartyItem,
@@ -131,6 +132,7 @@ const makeSync = (p: Session) => {
     if (tick && st.playing === !p.s.paused && Math.abs(now - target) <= farOver) return;
     // (nobody waits for this screen at the new place yet: said again if it is late there too)
     if (st.kind === 'seek') p.partyStalled = false;
+    else if (st.waiting?.includes(myPartyName() || '')) p.partyStalled = true; // (they do: its word crossed the jump)
     // (a stream that is being made there already is not asked for again: not for its own echo, nor for the
     // few seconds that passed until the others waited)
     const to = p.s.onServer && !tick ? p.s.seekPreview : null;
