@@ -241,6 +241,8 @@ const APPEND = {
 };
 
 const stale = (rec, now = Date.now()) => !rec || !!rec.lite || now - (rec.at || 0) > REFRESH_MS;
+// (per kind: an id that is no film may well be a series)
+const missKey = (want, kind) => `${kind}:${want.imdbId || want.tmdbId}`;
 const missed = (key, now = Date.now()) => {
   const at = open().data.miss[key];
   return !!at && now - at < MISS_MS;
@@ -253,7 +255,7 @@ const noteMiss = (key) => { open().data.miss[key] = Date.now(); saveSoon(); };
 // Returns the record, or null when TMDB has nothing (remembered for a week).
 const fetchOne = async (want) => {
   const kind = want.kind === "tv" ? "tv" : "movie";
-  const key = want.imdbId || `${kind}:${want.tmdbId}`;
+  const key = missKey(want, kind);
   let id = want.tmdbId || null;
   if (!id && want.imdbId) {
     const known = get(want.imdbId);
@@ -304,7 +306,7 @@ const ensure = async (wants, { budget = 100, concurrency = 3, refresh = false } 
     seen.add(key);
     const cur = w.imdbId ? get(w.imdbId) : byTmdb(kind, w.tmdbId);
     if (cur && !cur.lite && !(refresh && stale(cur, now))) continue;
-    if (missed(key, now)) { out.skipped++; continue; }
+    if (missed(missKey(w, kind), now)) { out.skipped++; continue; }
     queue.push({ ...w, kind });
     if (queue.length >= budget) break;
   }

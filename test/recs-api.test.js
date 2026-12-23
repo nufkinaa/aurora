@@ -362,6 +362,32 @@ test("the daily round: no key → not one request; with a key → capped, and wh
   }
 });
 
+test("a series somebody only gave stars to is learned as well, and what people have stays when the index is full", async () => {
+  const tmdb = S("media/recs/tmdb");
+  const titleindex = S("media/recs/titleindex");
+  const config = S("config");
+  profiles.stateOf("p-new").ratings.tt0096111 = 5; // (never seen here: nothing says it is a series)
+  tmdb.setFetch(async (url) => {
+    const at = /\/3\/([^?]+)/.exec(String(url))[1];
+    if (at === "find/tt0096111") return { ok: true, status: 200, json: async () => ({ tv_results: [{ id: 96111 }] }) };
+    if (at === "tv/96111") return { ok: true, status: 200, json: async () => ({ id: 96111, name: "A series", genres: [{ id: 18, name: "Drama" }], external_ids: { imdb_id: "tt0096111" } }) };
+    return { ok: false, status: 404, json: async () => ({}) };
+  });
+  try {
+    config.TMDB_KEY = "test-key";
+    await recs.sync({ budget: 20 });
+    assert.equal((titleindex.get("tt0096111") || {}).k, "tv");
+  } finally {
+    tmdb.setFetch(null);
+    config.TMDB_KEY = null;
+    delete profiles.stateOf("p-new").ratings.tt0096111;
+  }
+  // a server that has just started knows what people watched before anything is pruned
+  titleindex.setKeep([]);
+  await recs.warm();
+  assert.ok(TITLES.heist.slice(6, 13).every((id) => titleindex.keepSet().has(id)));
+});
+
 test("people who loved this also loved: on a grown-up's Home, never on a child's (alsoloved.js)", async () => {
   const { format } = S("media/recs/alsoloved");
   const rowOf = async (id) => {
