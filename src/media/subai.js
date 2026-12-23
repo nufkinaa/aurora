@@ -127,7 +127,7 @@ const line = (job) => {
   queue.splice(at < 0 ? queue.length : at, 0, job);
 };
 const queued = new Set(); // video paths
-let running = null; // { video, id }
+let running = null; // the job being done
 
 const stateOf = (video) => (running && running.video === video ? "translating" : queued.has(video) ? "queued" : null);
 
@@ -152,7 +152,10 @@ const ensure = (id, { why = "landed", skipProviders = false } = {}) => {
   if (c.already) {
     // waiting its turn, and now somebody waits for it: it moves up
     const at = queue.findIndex((q) => q.video === c.video);
-    if (at >= 0 && rankOf(why) < rankOf(queue[at].why)) line({ ...queue.splice(at, 1)[0], why, skipProviders });
+    if (rankOf(why) < rankOf((at < 0 ? running : queue[at]).why)) {
+      if (at < 0) running.why = why;
+      else line({ ...queue.splice(at, 1)[0], why, skipProviders });
+    }
     return stateOf(c.video);
   }
   queued.add(c.video);
@@ -169,7 +172,7 @@ const pump = () => {
   if (running || !queue.length) return;
   const job = queue.shift();
   queued.delete(job.video);
-  running = { video: job.video, id: job.id };
+  running = job;
   const t0 = deps.now();
   run(job)
     .then((r) => console.log(`[subai] ${path.basename(job.video)}: ${r.ok ? `written (${r.cues} cues, ${r.calls} calls, ${tokensLine(r.tokens)}$${r.usd.toFixed(4)}, ${((deps.now() - t0) / 1000).toFixed(1)} s)` : r.why}`))

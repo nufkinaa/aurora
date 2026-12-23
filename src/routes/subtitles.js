@@ -28,7 +28,7 @@ const LANG = {
   ru: { code: "rus", name: /russian/i },
 };
 const PER_FETCH = 2; // distinct files per language, plenty for one request
-const inflight = new Map(); // "<id>|<lang>" -> promise, so a double press is one fetch
+const inflight = new Map(); // "<id>|<lang>" -> promise (.patient: the background's), so a double press is one fetch
 
 // Requests that land in the same 400 ms share one look at their folders.
 let scanTimer = null;
@@ -111,7 +111,9 @@ router.post("/api/subtitles/fetch", async (req, res) => {
     inflight.set(key, p);
   }
   try {
-    const r = await p;
+    // (the background has time, a player has not: what comes later reaches it as a
+    // translation does)
+    const r = await (p.patient ? Promise.race([p, new Promise((done) => setTimeout(done, websubs.SEARCH_WAIT_MS, { tracks: [], unanswered: true }))]) : p);
     console.log(`[subs] fetch ${lang} for ${id.slice(0, 12)}: ${r.error ? r.error : `${(r.tracks || []).length} track(s)`}`);
     // No Hebrew from the providers either: one is translated in the background when the
     // server has an AI key (media/subai.js); the player hears "subtitle_sync" when it is
@@ -235,12 +237,14 @@ router.post("/api/subtitles/resync/undo", (req, res) => {
 
 module.exports = router;
 // (media/subai.js asks the providers the same way before it translates, with time)
-module.exports.fetchFor = (id, lang) => {
+module.exports.fetchFor = async (id, lang) => {
   const key = `${id}|${lang}`;
-  let p = inflight.get(key);
-  if (!p) {
-    p = fetchFor(id, lang, { patient: true }).finally(() => inflight.delete(key));
-    inflight.set(key, p);
+  for (let p; (p = inflight.get(key)); ) {
+    const r = await p;
+    if (p.patient || !r.unanswered) return r;
   }
+  const p = fetchFor(id, lang, { patient: true }).finally(() => inflight.delete(key));
+  p.patient = true;
+  inflight.set(key, p);
   return p;
 };

@@ -592,6 +592,74 @@ test("the first two files a provider lists are no Hebrew: the next ones are look
   assert.equal(r.body.tracks[0].lang, "he");
 });
 
+// a provider that takes its time: only who has time gets its answer
+const slow = (t) => {
+  const { UpstreamError } = S("lib/upstream");
+  const patient = S("routes/subtitles").fetchFor;
+  let answer;
+  const asked = [];
+  const answered = new Promise((r) => { answer = () => r(osList(1)); });
+  const upstream = S("lib/upstream");
+  provider(t, { search: null, file: async () => new Response(hebrewSrt()) });
+  t.mock.method(upstream, "json", async (url, { deadlineMs }) => {
+    if (/wizdom/.test(url)) return [];
+    asked.push(deadlineMs);
+    if (!deadlineMs) return answered;
+    await new Promise((r) => setTimeout(r, 30));
+    throw new UpstreamError("deadline", "opensubtitles-v3.strem.io", "slow", 504);
+  });
+  swap(t, { providerFetch: patient });
+  const websubs = S("media/websubs");
+  const wait = websubs.SEARCH_WAIT_MS;
+  websubs.SEARCH_WAIT_MS = 50;
+  t.after(() => { websubs.SEARCH_WAIT_MS = wait; });
+  return { asked, answer };
+};
+
+test("a player that asks while the background is asking waits no longer than on its own, and gets what comes", async (t) => {
+  const film = newFilm();
+  const { asked, answer } = slow(t);
+  calls.length = 0;
+  subai.landed(film, ["p-he"]);
+  const r = await call("POST", "/api/subtitles/fetch", { id: idOf(film), lang: "he" });
+  assert.deepEqual(r.body, { tracks: [], ai: "translating" });
+  assert.deepEqual(asked, [undefined]);
+  const told = ready();
+  answer();
+  assert.equal((await told).video, film);
+  await idle();
+  assert.ok(itemOf(film).subtitles.some((s) => s.lang === "he" && !s.ai));
+  assert.equal(calls.length, 0);
+});
+
+test("a background ask that meets a player's own is made again with time", async (t) => {
+  const film = newFilm();
+  const { asked, answer } = slow(t);
+  calls.length = 0;
+  const press = call("POST", "/api/subtitles/fetch", { id: idOf(film), lang: "he" });
+  while (!asked.length) await new Promise((r) => setTimeout(r, 2));
+  assert.ok(subai.played("p-he", idOf(film)));
+  const told = ready();
+  assert.ok((await press).body.ai);
+  while (asked.length < 2) await new Promise((r) => setTimeout(r, 2));
+  answer();
+  assert.equal((await told).file, undefined, "the provider's file, not a model's");
+  await idle();
+  assert.deepEqual([asked, calls.length], [[4000, undefined], 0]);
+});
+
+test("a title that landed is asked for by a player while its providers are silent: it is translated now, not in an hour", async (t) => {
+  const film = newFilm();
+  let silent;
+  swap(t, { providerFetch: () => new Promise((r) => { silent = () => r({ tracks: [], unanswered: true }); }) });
+  subai.landed(film, ["p-he"]);
+  await new Promise((r) => setImmediate(r));
+  assert.equal(subai.asked(idOf(film)), "translating");
+  silent();
+  await idle();
+  assert.ok(fs.existsSync(aiFile(film)));
+});
+
 test("a provider slower than a player waits is asked again, with time, before a model is", async (t) => {
   const film = newFilm();
   const { UpstreamError } = S("lib/upstream");

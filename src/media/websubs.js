@@ -482,7 +482,7 @@ const writeSidecars = async (tracks, videoPath, opts = {}) => {
 const toVtt = (text) => (text.startsWith("WEBVTT") ? text : require("./subtitles").srtToVtt(text));
 
 module.exports = {
-  list, rank, fetchSrt, toVtt, writeSidecars, LANGS, PER_LANG, releaseScore,
+  list, rank, fetchSrt, toVtt, writeSidecars, LANGS, PER_LANG, SEARCH_WAIT_MS, releaseScore,
   // Test-only: the parts worth pinning — a wrong language filter or a broken
   // zip reader is invisible until someone opens a subtitle menu.
   _internals: { langOf, decode, firstSubtitleInZip, toSrt, rejectReason, microDvdToSrt, subStationToSrt },
