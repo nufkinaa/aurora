@@ -67,7 +67,11 @@ const norm = (s) => {
 };
 const ARTICLES = new Set(["the", "a", "an"]);
 const ROMAN = { ii: "2", iii: "3", iv: "4", vi: "6", vii: "7", viii: "8", ix: "9" };
-const NUMWORD = { one: "1", two: "2", three: "3", four: "4", five: "5", six: "6", seven: "7", eight: "8", nine: "9", ten: "10" };
+const NUMWORD = {
+  one: "1", two: "2", three: "3", four: "4", five: "5", six: "6", seven: "7", eight: "8", nine: "9", ten: "10",
+  eleven: "11", twelve: "12", thirteen: "13", fourteen: "14", fifteen: "15", sixteen: "16", seventeen: "17", eighteen: "18", nineteen: "19",
+  twenty: "20", thirty: "30", forty: "40", fifty: "50", sixty: "60", seventy: "70", eighty: "80", ninety: "90",
+};
 const LEET = { 0: "o", 1: "i", 3: "e", 4: "a", 5: "s", 7: "v" };
 // "ii" → 2, "two" → 2, "se7en" → seven → 7: applied to the query AND the title, so
 // either spelling finds either. A digit only reads as a letter INSIDE a word (r2d2,

@@ -27,3 +27,15 @@ test("a number word is that number, not the start of a longer one", async () => 
   house({ movies: [cat("movie", "6 Underground", 2019)], shows: [cat("show", "Vikings", 2013)] });
   assert.deepEqual(engine.suggest("vi").map((s) => s.title), ["Vikings"], "vi is somebody typing Vikings, not a six");
 });
+
+test("a number is found as digits and as a word, past ten as well", async () => {
+  // (Ocean's Eleven is only in the live catalogue's answer: what does not match the words is not shown)
+  house({ movies: [cat("movie", "Fifty Shades of Grey", 2015), cat("movie", "12 Monkeys", 1995), cat("movie", "50 First Dates", 2004)], live: { movies: [cat("movie", "Ocean's Eleven", 2001)], shows: [] } });
+  assert.deepEqual(await found("oceans 11"), ["Ocean's Eleven"]);
+  assert.deepEqual(await found("50 shades of grey"), ["Fifty Shades of Grey"]);
+  assert.deepEqual(await found("twelve monkeys"), ["12 Monkeys"]);
+  assert.deepEqual(await found("fifty first dates"), ["50 First Dates"]);
+  assert.deepEqual(engine.suggest("oceans 1"), [], "(the catalogue has not been asked)");
+  house({ library: [lib("L1", "movie", "Ocean's Twelve", 2004)] });
+  assert.deepEqual(engine.suggest("oceans 1").map((s) => s.title), ["Ocean's Twelve"], "while the number is typed");
+});
