@@ -37,7 +37,7 @@ export const addSkips = (p: Session) => {
     // (what the button says, not where the film was last heard: it is there up to a second before that)
     const {skip} = p.s;
     const range = skip && skip !== 'ask' ? ranges(p)[skip] : null;
-    if (!range) return;
+    if (!range || p.time() >= range.end) return; // (or a seek has gone past it a moment ago)
     track('feat', {f: skip === 'recap' ? 'skip_recap' : 'skip_intro'});
     p.set({skip: null});
     p.seekTo(range.end);

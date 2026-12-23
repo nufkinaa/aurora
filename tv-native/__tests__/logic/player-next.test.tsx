@@ -2,6 +2,7 @@
 // count nobody watches, a server that is slow or away.
 import {act} from 'react-test-renderer';
 import {closeOverlay, openReport, overlayOpen} from '../../src/overlay';
+import {activePlayer} from '../../src/remote/player';
 import {back, close, drawn, episode, film, key, last, mockSent, mockServer, mockVideo, nav, next, open, press, report, said, show, start, told, wait} from './player-rig';
 
 const atCredits = async () => {
@@ -25,6 +26,13 @@ describe('the intro', () => {
     await wait(600);
     expect(mockVideo.seeks.pop()).toBe(80);
     expect(said()).not.toContain('Skip intro');
+    // gone past by a seek: a press on it, while it still stands there, does not bring the film back to its end
+    await report(30);
+    await act(async () => activePlayer()!.seekNow!(300));
+    mockVideo.seeks.length = 0;
+    await key('select');
+    await wait(600);
+    expect(mockVideo.seeks).toEqual([]);
   });
 
   test('a server that did not answer once is asked again', async () => {
