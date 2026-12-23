@@ -9,6 +9,7 @@
 # synced to that exact video file.
 
 import json
+import math
 import os
 import re
 import shutil
@@ -64,11 +65,13 @@ def render_and_grab_frames(video, track, w, h, events, tmpdir):
     """Render subs on a black canvas (negated -> dark text on white), stream
     raw grayscale frames, and save one frame per subtitle event as PGM."""
     last_end = events[-1][1] + 2
-    # frame index to grab for each event: shortly after the sub appears
+    # frame index to grab for each event: the first one that has it (the one before
+    # still shows nothing, or the line before)
     wanted = {}
     for n, (start, end) in enumerate(events):
-        t = start + min((end - start) / 2, 0.4)
-        wanted.setdefault(int(t * FPS), []).append(n)
+        frame = math.ceil(start * FPS + 0.02)
+        if frame / FPS < end:
+            wanted.setdefault(frame, []).append(n)
 
     filter_graph = (
         f"color=c=black:s={w}x{h}:r={FPS}[bg];"
