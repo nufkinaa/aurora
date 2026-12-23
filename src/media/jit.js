@@ -127,12 +127,14 @@ const buildTable = (index, least = TARGET_SEG_SEC) => {
 };
 
 // ---------- a finer cut ----------
-// hls.js shows the picture while a segment is still arriving. Apple's player does not: what
-// it holds grows by whole segments, so the first one, up to ten seconds of film and
-// megabytes, is the wait. And a piece that has to be ENCODED goes out to nobody before it is
-// whole. For those two the playlist has a finer cut, and every address in it says which
-// (?cut=); an address without it is the ordinary cut, as in a playlist handed out before.
-//   k   at the first keyframe FINE_SEC on instead of TARGET_SEG_SEC (a copy, for Apple)
+// A player begins at the start of the segment that holds the spot, and with six seconds and
+// more to one that is often two or three keyframes too early: film nobody asked for is made,
+// sent and decoded first. Apple's player takes only whole segments, so there the whole of it,
+// up to ten seconds and megabytes, is the wait; and a piece that has to be ENCODED goes out to
+// nobody before it is whole. So the playlists have a finer cut, and every address in them says
+// which (?cut=); an address without it is the ordinary cut, as in a playlist handed out before
+// (and as the torrent side has it).
+//   k   at the first keyframe FINE_SEC on instead of TARGET_SEG_SEC
 //   g   every FINE_SEC, wherever the source has its keyframes: only where EVERY rendition
 //       is an encode, which puts a keyframe on the first frame at or after each of them
 //       (forced, below). So a boundary may be up to one frame late (Apple's authoring rule
@@ -177,8 +179,8 @@ const cutOf = (entry, cut) => {
 };
 const cutFromQuery = (q) => (q === "k" || q === "g" ? q : null);
 // The cut a new playlist gets. `encoded`: every rendition its player can move to is one.
-const cutFor = (entry, { fmt = null, encoded = false } = {}) => {
-  if (!FINE_CUTS || !entry || !entry.cues || !(encoded || fmt === "fmp4")) return null;
+const cutFor = (entry, { encoded = false } = {}) => {
+  if (!FINE_CUTS || !entry || !entry.cues) return null;
   if (encoded && entry.durationSec > GRID_MAX_SEC) return null;
   const cut = encoded ? "g" : "k";
   return declinedReason(cutKey(entry.key, cut)) ? null : cut;
@@ -293,6 +295,16 @@ const segPath = (dir, k, fmt) => path.join(dir, `seg${String(k).padStart(5, "0")
 const gopPath = (run, i) => path.join(run.pdir, `g${String(i).padStart(6, "0")}.${extOf(run.fmt)}`);
 
 // ---------- the producer's command line ----------
+// An encode begins its pictures a quarter of a second before the wanted one, not the whole
+// second its sound needs: what lies between would be tone mapped and encoded, and thrown away.
+// (Not at the picture itself: ffmpeg would write it into the file the early sound opened.)
+const ENC_LEAD_IN_SEC = 0.25;
+const leadIn = (videoArgs, startSec) => {
+  const out = videoArgs.slice();
+  const i = out.indexOf("-vf");
+  if (startSec != null && i >= 0) out[i + 1] = `trim=start=${(startSec - ENC_LEAD_IN_SEC).toFixed(3)},${out[i + 1]}`;
+  return out;
+};
 const ownHeaders = (avc, input) => !!avc && !input.enc && input.fmt !== "fmp4";
 const producerArgs = (run, input, startSec) => [
   // verbose: the segment muxer announces each file it opens together with the
@@ -318,7 +330,7 @@ const producerArgs = (run, input, startSec) => [
     // An ENCODED rendition of the quality ladder (ladder.js): the encoder is forced onto
     // the source's own keyframes and timestamps, so everything below is the same
     // contract as for the copy.
-    ? (run.cut === "g" ? gridKeys(input.enc.videoArgs, run.table, run.fromSeg) : input.enc.videoArgs)
+    ? leadIn(run.cut === "g" ? gridKeys(input.enc.videoArgs, run.table, run.fromSeg) : input.enc.videoArgs, startSec)
     : [
         "-c:v", "copy",
         // Apple requires the hvc1 sample tag for HEVC-in-fMP4 (ffmpeg's default hev1 gives a

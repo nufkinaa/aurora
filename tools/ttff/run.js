@@ -8,7 +8,7 @@
 //   --label        names the result file: tools/ttff/.runs/<label>.jsonl (appended to)
 //   --conditions   lines to test (lib.js CONDITIONS; default: the four corners)
 //   --titles       which test files (media.js keys; default: a representative set)
-//   --modes        cold,warm,resume,next,autonext (default cold,warm,resume)
+//   --modes        cold,warm,resume,next,autonext,seek (default cold,warm,resume)
 //   --runs         how many times each (default 5)
 //   --watch        seconds watched after the first frame on a thin line (default 30; 8 on a fast one)
 //   --watch-all    watch that long on a fast line too (to see a climb from a lighter start)
@@ -243,6 +243,35 @@ const main = async () => {
               await play(title, mode, () => fromPage(title, { expectFrom: at - 4 }));
               await leave();
               await inst.api.clearProgress(profile, title.id).catch(() => {});
+            } else if (mode === "seek") {
+              // far jumps: a click on the line, until a picture from there is on the screen
+              // (each a row of its own; "from" is where the first picture was, against the click)
+              if (!(await page.$(".player video"))) await fromPage(title);
+              for (const part of [0.3, 0.62, 0.17, 0.84]) {
+                const target = title.duration * part;
+                await play({ ...title, key: title.key }, mode, async () => {
+                  await page.mouse.move(400 + Math.random() * 40, 250);
+                  const box = await page.locator(".player .scrubber").boundingBox();
+                  await page.evaluate((target) => {
+                    const v = document.querySelector(".player video");
+                    const s = (window.__seek = { target, at: null, frame: null, moving: null });
+                    addEventListener("pointerdown", () => { s.at = performance.now(); }, { capture: true, once: true });
+                    const on = (n, m) => {
+                      if (s.at != null && n > s.at && Math.abs(m.mediaTime - target) < 40) {
+                        if (s.frame == null) { s.frame = n; s.from = m.mediaTime; } else if (s.moving == null && m.mediaTime > s.from + 0.15) s.moving = n;
+                      }
+                      if (s.moving == null) v.requestVideoFrameCallback(on);
+                    };
+                    v.requestVideoFrameCallback(on);
+                  }, target);
+                  await page.mouse.click(box.x + box.width * part, box.y + box.height / 2);
+                  const ok = await page.waitForFunction(() => window.__seek.moving != null, null, { timeout: 40000 }).then(() => true, () => false);
+                  const r = await page.evaluate(() => window.__seek);
+                  await sleep(1500);
+                  return { ok, why: ok ? undefined : "no picture there", ttff: Math.round(r.frame - r.at), ttplay: Math.round(r.moving - r.at), from: +(r.from - target).toFixed(1), path: "seek" };
+                });
+              }
+              await leave();
             } else if (mode === "next" && title.showId) {
               // in the player of this episode: press Next episode
               if (!(await page.$(".player video"))) await fromPage(title);

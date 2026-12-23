@@ -2,6 +2,7 @@
 // What an iPhone's own player waits for, without an iPhone.
 //
 //   node tools/ttff/native.js --label mine
+//   node tools/ttff/native.js --label pair --trees base,mine        (a snapshot of the app beside it)
 //   node tools/ttff/native.js --label mine --lines ML-MB,HL-LB --titles mkv-hevc10 --kinds copy,h264 --runs 5
 //
 // Apple's player takes HLS a WHOLE segment at a time: what it has loaded grows by whole
@@ -28,10 +29,13 @@ const TITLES = list("titles", "mkv-ac3,mkv-hevc10,mkv-hdr10");
 const KINDS = list("kinds", "copy,h264");
 const SPOTS = list("spots", "0,0.4"); // where in the film (0 = the top)
 const RUNS = Number(arg("runs", 3));
-const TREE = arg("tree", "") || null;
+// which trees play, run about ("mine" is the working tree): --trees base,mine
+const TREES = list("trees", arg("tree", "mine"));
 // (1.16.1 and before: the press on a film an iPhone cannot decode also began the old encode from
 // the top of the film, which nobody then watched. --press old asks for that too.)
 const OLD_PRESS = arg("press", "") === "old";
+// (nobody gets a 10 Mbit/s encode on a thinner line: there it is the 720p or the 480p one)
+const kindOn = (kind, line) => (kind !== "h264" ? kind : CONDITIONS[line].down < 6000 ? "h264-480" : CONDITIONS[line].down < 12000 ? "h264-720" : kind);
 const OUT = path.join(__dirname, ".runs", `${LABEL}.native.jsonl`);
 
 const get = (agent, url, headers = {}) => new Promise((resolve, reject) => {
@@ -61,12 +65,13 @@ const read = (text) => {
 const main = async () => {
   fs.mkdirSync(path.dirname(OUT), { recursive: true });
   const rows = [];
-  for (const line of LINES) for (let run = 1; run <= RUNS; run++) {
+  for (const line of LINES) for (let run = 1; run <= RUNS; run++) for (const tree of TREES) {
     // (one instance a run: every start is the first of its film there)
-    const inst = await startInstance({ tree: TREE });
+    const inst = await startInstance({ tree: tree === "mine" ? null : tree });
     const proxy = await throttle.start({ listen: 0, host: "127.0.0.1", to: inst.srv.port, quiet: true, handshake: true, slowstart: true, ...CONDITIONS[line] });
     try {
-      for (const key of TITLES) for (const kind of KINDS) for (const spot of SPOTS) {
+      for (const key of TITLES) for (const asked of KINDS) for (const spot of SPOTS) {
+        const kind = kindOn(asked, line);
         const t = inst.titles[key];
         if (!t) continue;
         const at = Math.round(t.duration * Number(spot));
@@ -78,9 +83,9 @@ const main = async () => {
         await get(page, `http://127.0.0.1:${proxy.port}/api/ping`).catch(() => {}); // the page's connection is up
         const t0 = performance.now();
         const since = () => Math.round(performance.now() - t0);
-        const row = { label: LABEL, tree: TREE || "working tree", line, run, title: key, kind, spot, at };
+        const row = { label: LABEL, tree, line, run, title: key, kind, spot, at };
         try {
-          if (OLD_PRESS && kind === "h264") get(new http.Agent(), `http://127.0.0.1:${proxy.port}/stream/transcode/${t.id}/0/index.m3u8?v=h264`).catch(() => {});
+          if (OLD_PRESS && tree !== "mine" && asked === "h264") get(new http.Agent(), `http://127.0.0.1:${proxy.port}/stream/transcode/${t.id}/0/index.m3u8?v=h264`).catch(() => {});
           await get(page, `${base}index.m3u8?${q}`, { "X-Aurora-Start": `at=${at}` });
           const until = Math.floor(Date.now() / 1000) + 300;
           const pl = await get(phone, `${base}index.m3u8?${q}${at > 0 ? `&start=${at}&until=${until}` : ""}`);
@@ -105,17 +110,17 @@ const main = async () => {
         await new Promise((r) => setTimeout(r, 900));
         rows.push(row);
         fs.appendFileSync(OUT, `${JSON.stringify(row)}\n`);
-        console.log(`  ${line.padEnd(6)} #${run} ${key.padEnd(12)} ${kind.padEnd(9)} @${String(at).padStart(4)}  ${row.failed ? `FAILED ${row.failed}` : `playlist ${row.playlist}  init ${row.init}  first ${row.first} (waited ${row.wait}, ${Math.round(row.bytes / 1024)}K, ${row.dur.toFixed(1)} s)  six ${row.six}`}`);
+        console.log(`  ${tree.padEnd(5)} ${line.padEnd(6)} #${run} ${key.padEnd(12)} ${kind.padEnd(9)} @${String(at).padStart(4)}  ${row.failed ? `FAILED ${row.failed}` : `playlist ${row.playlist}  init ${row.init}  first ${row.first} (waited ${row.wait}, ${Math.round(row.bytes / 1024)}K, ${row.dur.toFixed(1)} s)  six ${row.six}`}`);
       }
     } finally {
       await proxy.close().catch(() => {});
       await inst.srv.stop();
     }
   }
-  console.log(`\n${"line title kind spot".padEnd(38)} first p50/max   six p50   bytes p50`);
-  for (const k of [...new Set(rows.map((r) => `${r.line} ${r.title} ${r.kind} ${r.spot}`))]) {
-    const g = rows.filter((r) => `${r.line} ${r.title} ${r.kind} ${r.spot}` === k && !r.failed);
-    if (g.length) console.log(`${k.padEnd(38)} ${median(g.map((r) => r.first))} / ${Math.max(...g.map((r) => r.first))}   ${median(g.map((r) => r.six))}   ${Math.round(median(g.map((r) => r.bytes)) / 1024)}K`);
+  console.log(`\n${"line title kind spot tree".padEnd(42)} first p50/max   six p50   bytes p50`);
+  for (const k of [...new Set(rows.map((r) => `${r.line} ${r.title} ${r.kind} ${r.spot} ${r.tree}`))].sort()) {
+    const g = rows.filter((r) => `${r.line} ${r.title} ${r.kind} ${r.spot} ${r.tree}` === k && !r.failed);
+    if (g.length) console.log(`${k.padEnd(42)} ${median(g.map((r) => r.first))} / ${Math.max(...g.map((r) => r.first))}   ${median(g.map((r) => r.six))}   ${Math.round(median(g.map((r) => r.bytes)) / 1024)}K`);
   }
 };
 main().then(() => process.exit(0), (e) => { console.error(e); process.exit(1); });

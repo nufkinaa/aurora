@@ -65,10 +65,10 @@ test("a copy segment named for this version of the file is kept; others are reva
   assert.equal(kept.status, 200);
   assert.ok(kept.body.length > 1000);
   assert.equal(kept.headers["cache-control"], "private, max-age=86400, immutable");
-  const bare = await get("/stream/transcode/film/jit/seg00001.ts?v=copy");
+  const bare = await get(`/stream/transcode/film/jit/${segs[1].replace(/&m=[^&]*/, "")}`);
   assert.equal(bare.status, 200);
   assert.equal(bare.headers["cache-control"], "no-cache");
   assert.ok(bare.body.equals(kept.body), "the same bytes either way");
-  const stale = await get("/stream/transcode/film/jit/seg00001.ts?v=copy&m=abc");
+  const stale = await get(`/stream/transcode/film/jit/${segs[1].replace(/&m=[^&]*/, "&m=abc")}`);
   assert.equal(stale.headers["cache-control"], "no-cache", "a URL from another version of the file");
 });

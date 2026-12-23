@@ -661,7 +661,7 @@ router.get("/stream/transcode/:id/jit/master.m3u8", async (req, res) => {
     if (!table) return res.status(404).send("No usable index in this file");
     const sound = await soundFor(entry.path, ladder.audioFromQuery(req.query.a), req.query.snd);
     const fmt = req.query.seg === "fmp4" ? "fmp4" : null;
-    const cut = jit.cutFor(table, { fmt, encoded: req.query.top === "h264" });
+    const cut = jit.cutFor(table, { encoded: req.query.top === "h264" });
     const m = await timed(res, "ladder", () => ladder.master(table, { key, input: entry.path, query: req.query, jit, sound, cut }));
     if (!m.text) {
       // (busy — not "this file cannot be encoded": say when to ask again, as every stream route does)
@@ -709,9 +709,10 @@ router.get("/stream/transcode/:id/jit/index.m3u8", async (req, res) => {
     const v = ladder.renditionFromQuery(req.query.v);
     const audio = ladder.audioFromQuery(req.query.a);
     const sound = await soundFor(entry.path, audio, req.query.snd);
-    // (named by the master this playlist is a rendition of; Apple's players also ask for one
-    // by itself, which has no other to agree with)
-    const cut = fmt && req.query.cut == null ? jit.cutFor(table, { fmt, encoded: v !== "copy" }) : cutNamed(req, key);
+    // (named by the master this playlist is a rendition of; one asked for by itself has no other
+    // to agree with: a master always names v, and Apple's player asks for every one by itself)
+    const alone = req.query.cut == null && (!!fmt || req.query.v == null);
+    const cut = alone ? jit.cutFor(table, { encoded: v !== "copy" }) : cutNamed(req, key);
     if (v !== "copy") {
       if (jit.encodeDeclined(key)) return res.status(404).send("This file cannot be re-encoded on the full timeline");
       if (!(await ladder.hasRendition(key, entry.path, v))) return res.status(404).send("No such rendition of this file");

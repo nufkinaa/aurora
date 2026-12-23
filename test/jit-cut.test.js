@@ -1,5 +1,5 @@
-// The finer cuts of a film (jit.cutOf): the pieces an Apple player and a film that is being
-// converted are given are short, so the first one is there soon. A piece must still start
+// The finer cuts of a film (jit.cutOf): its pieces are short, so the first one is there soon,
+// at a start and after a jump. A piece must still start
 // with a whole picture at the time its playlist says, and hold every frame once, whoever
 // makes it and from wherever; a film that cannot keep that gets the ordinary cut.
 //   node -r ./test/support/setup.js --test test/jit-cut.test.js
@@ -18,10 +18,9 @@ const whole = (t, durationSec) => t.every((s, k) => Math.abs((k + 1 < t.length ?
 
 test("which playlist gets which cut", () => {
   const e = entryOf([0, 3, 7, 12], 15);
-  assert.equal(jit.cutFor(e, { fmt: "fmp4" }), "k", "a copy for Apple's player");
-  assert.equal(jit.cutFor(e, { fmt: "fmp4", encoded: true }), "g");
-  assert.equal(jit.cutFor(e, { encoded: true }), "g", "a film being converted, for any player");
-  assert.equal(jit.cutFor(e, {}), null, "hls.js plays a copy's segment while it arrives");
+  assert.equal(jit.cutFor(e), "k");
+  assert.equal(jit.cutFor(e, { encoded: true }), "g", "a film being converted");
+  assert.equal(jit.cutFor({ ...e, cues: undefined }), null, "no keyframes known: nothing to cut at");
   assert.equal(jit.cutFor({ ...e, durationSec: 4 * 3600 }, { encoded: true }), null, "longer than a command line holds");
   assert.equal(jit.cutOf(e, null), e);
   assert.equal(jit.cutOf(e, "k"), jit.cutOf(e, "k"), "made once");
@@ -42,7 +41,7 @@ test("a film that broke a finer cut gets the ordinary one", () => {
   try {
     const e = entryOf([0, 3, 7, 12], 15, "cutfix");
     J.decline(jit.jobFor(path.join(dir, "a"), jit.cutOf(e, "k")).key, "test");
-    assert.equal(jit.cutFor(e, { fmt: "fmp4" }), null);
+    assert.equal(jit.cutFor(e), null);
     assert.equal(jit.cutFor(e, { encoded: true }), "g", "the other one is not to blame");
     assert.equal(jit.declinedReason("cutfix"), null, "nor is the file");
   } finally {
