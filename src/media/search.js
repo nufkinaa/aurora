@@ -116,6 +116,7 @@ const leetWord = (w) => (/^[a-z]{2,}\d[a-z]*$/.test(w) ? w.replace(/\d/, (d) => 
 const scriptOf = (n) => {
   const he = /[א-ת]/.test(n);
   const la = /[a-z]/.test(n);
+  if (/[^\x00-\x7f֐-׿]/.test(n)) return he || la ? null : "xx";
   return he && !la ? "he" : la && !he ? "la" : null;
 };
 const FORMS_MAX = 30000;
@@ -132,7 +133,7 @@ const forms = (text) => {
     raw: mkView(words),
     canon: cw.some((w, i) => w !== words[i]) ? mkView(cw) : null,
     leet: lw.some((w, i) => w !== words[i]) ? mkView(lw) : null,
-    // the script: "he" Hebrew letters only, "la" Latin only, null both or neither
+    // the script: "he" Hebrew letters only, "la" Latin only, "xx" only others, null mixed or none
     sc: scriptOf(n),
   };
   if (formsCache.size >= FORMS_MAX) formsCache.clear();
@@ -325,7 +326,7 @@ const layoutOf = (Q) => {
 const TS = { tier: 0, ym: 0, lit: 0 };
 const titleScore = (Q, tf, year) => {
   TS.tier = TS.ym = TS.lit = 0;
-  // Hebrew letters never spell a Latin title (that is soundScore's job), nor the other way
+  // Hebrew (or Russian…) letters never spell a Latin title (soundScore's job), nor the other way
   if (Q.f.sc && tf.sc && Q.f.sc !== tf.sc) return TS;
   let tier = tierForms(Q.f, tf);
   let ym = 0;
@@ -1575,17 +1576,17 @@ const highlight = (display, Q) => {
   let sep = true;
   const s = String(display || "");
   for (let i = 0; i < s.length; i++) {
-    const ch = s[i];
-    if (ch === "'" || ch === "’") continue;
-    const f = ch.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
-    if (/^[a-z0-9֐-׿]+$/.test(f)) {
-      for (const c of f) {
-        if (sep) starts.push(chars.length);
-        sep = false;
-        chars.push(c);
-        at.push(i);
-      }
-    } else sep = true;
+    const f = s[i] === "&" ? "" : norm(s[i]).replace(/ /g, "");
+    if (!f) {
+      if (!/['’׳״\p{M}]/u.test(s[i])) sep = true; // (these stand inside a word)
+      continue;
+    }
+    for (const c of f) {
+      if (sep) starts.push(chars.length);
+      sep = false;
+      chars.push(c);
+      at.push(i);
+    }
   }
   const sq = chars.join("");
   const out = [];

@@ -1,0 +1,61 @@
+// media/search.js and its neighbours: answers that were wrong, each as it happened. No network,
+// no disk: the engine reads the titles below.
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const engine = require("../src/media/search");
+const { _setSources } = engine._internals;
+
+const lib = (id, type, title, year, imdbId, over = {}) => ({ id, type, title, year, imdbId, cover: `/img/${id}`, rating: 7, genres: [], synopsis: "", ...over });
+const cat = (type, title, year, imdbId, over = {}) => ({ type, title, year, imdbId, poster: `https://p/${imdbId}.jpg`, rating: 7, genres: [], synopsis: "", ...over });
+const house = ({ library = [], movies = [], shows = [], facts = [], ...over } = {}) => _setSources({
+  stamp: () => 1,
+  libraryItems: () => library,
+  imdbIdFor: (i) => i.imdbId || null,
+  markLibrary: (list) => { for (const m of list) m.inLibrary = (library.find((i) => i.imdbId && i.imdbId === m.imdbId) || { id: null }).id; return list; },
+  trending: () => ({ movies, shows }),
+  seenTitles: () => [], seenPeople: () => [], knownTitles: () => [], knownStamp: () => "", learned: () => "", recTitles: () => [],
+  facts: () => facts,
+  hebrewTitle: () => null,
+  liveCached: () => null, live: async () => ({ movies: [], shows: [] }),
+  similarCached: () => null, collectionCached: () => null, canFetchSimilar: () => false, canFetchPeople: () => false, personCached: () => null,
+  remember: () => {},
+  ...over,
+});
+const find = async (q, opts = {}) => (await engine.search(q, { commit: true, ...opts })).results;
+const titles = (list) => list.map((x) => x.title);
+
+test("a letter that is one sign of its own is found by the letters people type for it", async () => {
+  house({
+    library: [lib("L1", "movie", "Æon Flux", 2005, "tt0402022"), lib("L2", "movie", "Blindspotting", 2018, "tt7242142")],
+    movies: [cat("movie", "Alien³", 1992, "tt0103644"), cat("movie", "8½", 1963, "tt0056801"), cat("movie", "Alien", 1979, "tt0078748"), cat("movie", "Three Colors: Blue", 1993, "tt0108394")],
+    facts: [{ imdbId: "tt0108394", cast: ["Juliette Binoche"], director: ["Krzysztof Kieślowski"] }],
+  });
+  const first = async (q) => { const [r] = await find(q); return r && `${r.title} ${r.match.tier}`; };
+  assert.equal(await first("aeon flux"), "Æon Flux 1000");
+  assert.equal(await first("Æon Flux"), "Æon Flux 1000");
+  assert.equal(await first("alien 3"), "Alien³ 1000");
+  assert.equal(await first("alien"), "Alien 1000", "and Alien is not Alien³");
+  assert.equal(await first("8 1/2"), "8½ 1000");
+  assert.equal(await first("krzysztof kieslowski"), "Three Colors: Blue 420");
+  assert.deepEqual(engine.suggest("kieslowski").map((s) => s.name), ["Krzysztof Kieślowski"]);
+});
+
+test("a title written in Russian or Arabic letters is found by its name, and two of one year are two", async () => {
+  house({
+    library: [lib("L1", "movie", "Брат", 1997, null), lib("L2", "movie", "Вор", 1997, null), lib("L3", "movie", "كفرناحوم", 2018, null), lib("L4", "movie", "Brother", 1997, null)],
+    movies: [cat("movie", "千と千尋の神隠し", 1997, "tt0245429")],
+  });
+  assert.deepEqual(titles(await find("брат")), ["Брат"]);
+  assert.deepEqual(titles(await find("БРА")), ["Брат"]);
+  assert.deepEqual(titles(await find("كفرناحوم")), ["كفرناحوم"]);
+  assert.deepEqual(titles(await find("千と千尋")), ["千と千尋の神隠し"], "not folded into the Russian film of its year");
+  assert.deepEqual(engine.suggest("бра").map((s) => s.title), ["Брат"]);
+});
+
+test("the matched letters of a suggestion are marked in Hebrew and in a name typed on a Mac too", () => {
+  house({ library: [lib("L1", "movie", "שלום לך", 1999, null), lib("L2", "movie", "Amélie".normalize("NFD"), 2001, null), lib("L3", "movie", "Fast & Furious", 2009, null)] });
+  const hl = (q) => engine.suggest(q)[0].hl;
+  assert.deepEqual(hl("שלום"), [[0, 4]]);
+  assert.deepEqual(hl("ameli"), [[0, 6]], "(seven signs, the accent one of them)");
+  assert.deepEqual(hl("fast & fur"), [[0, 4], [7, 10]]);
+});
