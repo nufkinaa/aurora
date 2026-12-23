@@ -171,7 +171,7 @@ test("the disk runs full while somebody watches: theirs goes on, only a new one 
 
 test("a film nobody has looked at yet, or a better one put in its place: its own channels from the first list on, and on its own clock", O, async () => {
   const better = media.film("new.ts", [...media.picture(30), ...media.tone(30), ...media.x264(48), "-c:a", "ac3", "-ac", "6", "-output_ts_offset", "100", "-f", "mpegts"]);
-  const film = path.join(os.tmpdir(), `aurora-new-${process.pid}.ts`);
+  let film = null;
   const id = newId();
   const app = require("express")();
   require("../src/media/scanner").resolve = (i) => (i === id ? { kind: "video", path: film } : null);
@@ -180,6 +180,7 @@ test("a film nobody has looked at yet, or a better one put in its place: its own
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   try {
     for (const before of [null, media.film("old.ts", [...media.picture(30), ...media.tone(30), ...media.x264(48), "-c:a", "ac3", "-ac", "2", "-f", "mpegts"])]) {
+      film = path.join(os.tmpdir(), `aurora-new-${process.pid}-${before ? 2 : 1}.ts`);
       if (before) {
         fs.copyFileSync(before, film);
         await require("../src/media/metadata").probeAsync(film);
@@ -191,8 +192,5 @@ test("a film nobody has looked at yet, or a better one put in its place: its own
       const at = Number(r.headers.get("x-aurora-base"));
       assert.ok(at > 4 && at < 9, `it begins at ${at} s of the film`);
     }
-  } finally {
-    await new Promise((r) => { server.closeAllConnections(); server.close(r); });
-    fs.rmSync(film, { force: true, maxRetries: 5, retryDelay: 200 });
-  }
+  } finally { await new Promise((r) => { server.closeAllConnections(); server.close(r); }); }
 });
