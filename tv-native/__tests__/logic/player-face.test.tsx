@@ -8,6 +8,10 @@ const images = () => drawn().findAll(n => (n.type as unknown) === 'Image' && typ
 const seconds = (words: string) => words.split(':').reduce((n, x) => n * 60 + Number(x), 0);
 const saved = {progress: {f1: {position: 900, duration: 6000}}};
 const pictures = {ready: true, v: 1, interval: 10, w: 320, h: 180, cols: 10, rows: 10, count: 600, sheets: ['/a', '/b', '/c', '/d', '/e', '/f']};
+const breaks = async () => {
+  await act(async () => mockVideo.props.onError({error: {errorString: 'AudioSink', errorCode: '25001'}}));
+  await wait(4000);
+};
 const series = {next: {kicker: 'Next', position: 2, total: 3, entry: {title: 'Dune: Part Two', type: 'movie', onServer: {id: 'f2', type: 'movie'}}}};
 
 test('OK: the film is told at once, not with the drawing of the bar', async () => {
@@ -171,4 +175,30 @@ test('tried again after a while, it does not begin with "This one takes longer t
   expect(said()).toContain('Getting it ready');
   await wait(12000);
   expect(said()).toContain('longer than usual');
+});
+
+describe('a film that cannot play', () => {
+  test('its page has the remote: an arrow opens nothing that cannot be seen, and one Back leaves', async () => {
+    await open(film);
+    await act(async () => mockVideo.props.onReadyForDisplay()); // (the picture was there; the sound is refused)
+    await wait(300);
+    for (let i = 0; i < 6 && !said().includes("can't be played"); i++) await breaks();
+    expect(mockFocus.on?.id).toBe('Try again');
+    await key('up');
+    await key('rewind');
+    expect(mockVideo.seeks).toEqual([]);
+    expect(await back()).toBe(false);
+  });
+
+  test('the play key on "Can\'t reach Aurora", then "Try again": the film plays', async () => {
+    let away = true;
+    await open(film, {}, () => (away ? Promise.reject(new Error('Network request failed')) : film));
+    await wait(30000);
+    expect(said()).toContain('Try again');
+    await key('playPause');
+    away = false;
+    await press('Try again');
+    await wait(1000);
+    expect(mockVideo.props.paused).toBe(false);
+  });
 });

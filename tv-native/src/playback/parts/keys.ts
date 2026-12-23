@@ -13,8 +13,10 @@ import {hasEpisodes} from './label';
 const LEAVE_AGAIN_MS = 6000;
 
 export const useKeys = (p: Session) => {
+  // nothing plays, and a page says why
+  const dead = () => !!(p.s.error || p.s.loadErr);
   // something else has the remote: a panel, an offer, a card
-  const taken = () => !!(p.s.panel || p.s.upNext || p.s.series || p.s.how || p.s.ended || p.s.slow || p.s.stop);
+  const taken = () => dead() || !!(p.s.panel || p.s.upNext || p.s.series || p.s.how || p.s.ended || p.s.slow || p.s.stop);
 
   useTVEventHandler((evt: {eventType: string; eventKeyAction?: number | string}) => {
     // (a player under another screen hears every key too)
@@ -32,6 +34,7 @@ export const useKeys = (p: Session) => {
     }
     if (!acceptTvEvent(evt)) return;
     p.scrubStopGlide();
+    if (dead()) return; // (nothing to pause, and nowhere to go)
     p.lastTouch = Date.now();
     if (overlayOpen()) return; // the remote is the sheet's
     // (a remote may send play and pause apart, not only the one key for both)
