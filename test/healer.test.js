@@ -123,6 +123,26 @@ test("the disk check: a network drive Aurora is tuning is not an unreachable one
   assert.match(r.summary, /is being tuned/);
 });
 
+test("\"Check\" pressed after putting something right looks again, at everything", async (t) => {
+  const healer = require("../src/lib/healer");
+  const run = healer.run;
+  t.after(() => { healer.run = run; h.state.slow = {}; h.state.upstream = null; });
+  let broken = true;
+  const look = () => h.slowly("growth", async () => (broken ? "an old log of 300 MB" : "fine"), 30 * MIN);
+  let seen;
+  healer.run = async () => { seen = await look(); };
+  const route = require("../src/routes/admin").stack.find((l) => l.route && l.route.path === "/api/admin/healer/run").route.stack[0].handle;
+  await look();
+  h.state.upstream = { status: "warn", summary: "artwork not answering" };
+  h.state.upstreamAt = Date.now();
+  broken = false; // (deleted, as the finding says to)
+  await route({}, { json: () => {}, status: () => ({ json: (x) => assert.fail(x.error) }) });
+  assert.equal(seen, "fine");
+  assert.equal(h.state.upstream, null, "and the sites are asked again");
+  broken = true;
+  assert.equal(await look(), "fine", "a round of its own goes on remembering");
+});
+
 test("the queue is called stuck when a slot has stood empty for minutes, not the moment one comes free", async (t) => {
   const downloads = require("../src/media/downloads");
   const was = { queueHealth: downloads.queueHealth, pumpNow: downloads.pumpNow, now: Date.now };

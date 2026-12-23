@@ -229,7 +229,10 @@ const slowly = (id, fn, everyMs = SLOW_CHECK_MS) => {
   }
   return measuring.get(id);
 };
-const forget = (id) => { delete state.slow[id]; };
+const forget = (id) => {
+  if (id) delete state.slow[id];
+  else { state.slow = {}; state.upstream = null; } // (somebody asks by hand: look, do not remember)
+};
 
 // Temporary files: everything under data/cache can be made again, and left alone it
 // only grows. Expired phone copies and streams untouched for a day are cleared every

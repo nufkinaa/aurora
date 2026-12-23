@@ -218,6 +218,7 @@ const ACTIONS = [
     kind: "task",
     run: async (log) => {
       const healer = require("./healer");
+      healer.forget();
       await healer.run();
       const last = healer.status().last || {};
       for (const c of last.checks || []) log(`${String(c.status || "ok").toUpperCase().padEnd(8)} ${c.name || c.id}: ${c.summary || ""}
