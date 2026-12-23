@@ -470,3 +470,27 @@ test("the recency term reads the year of `now` it is given, whichever order it i
   assert.equal(blindScore(item, in2030), b);
   assert.equal(blindScore({ ...item, year: 2030 }, in2026), blindScore({ ...item, year: 2026 }, in2026), "a title from the future is not newer than new");
 });
+
+// (last: it leaves titles in the pool of the day)
+test("a film that was downloaded since the day's titles were drawn is the one on disk, not the stream", async () => {
+  const discover = require("../src/media/discover");
+  const scanner = require("../src/media/scanner");
+  const imdb = require("../src/media/imdb");
+  const { catalog, genres } = discover;
+  const { movies } = scanner.index;
+  try {
+    discover.genres = async () => [];
+    discover.catalog = async () => ({ items: ["Came Today", "Not Here"].map((title, i) => ({ type: "movie", title, imdbId: `tt777000${i}`, poster: "p.jpg", year: 2010, rating: 8, genres: ["Drama"], inLibrary: false })) });
+    await hero.warm();
+    const file = movie({ id: "came", title: "Came Today", year: 2010, rating: 8 });
+    imdb.remember(file.title, "movie", file.year, "tt7770000");
+    scanner.index.movies = [file];
+    scanner.index.version++;
+    const cards = () => hero.select({ local: scanner.index.movies, random: mulberry32(3) });
+    assert.deepEqual(cards().map((i) => [i.title, i.source || i.id]).sort(), [["Came Today", "came"], ["Not Here", "stream"]]);
+  } finally {
+    Object.assign(discover, { catalog, genres });
+    scanner.index.movies = movies;
+    scanner.index.version++;
+  }
+});
