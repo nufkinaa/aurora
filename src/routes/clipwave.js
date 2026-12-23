@@ -85,6 +85,7 @@ const norm = (s) =>
     .normalize("NFD")
     .replace(/[̀-ͯ]/g, "")
     .toLowerCase()
+    .replace(/&/g, " and ")
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
 const iso1 = (code) => {
@@ -233,8 +234,14 @@ const titleOf = (s) => {
   if (t === undefined) normed.set(s, (t = norm(s)));
   return t;
 };
-// How well `text` (and its year) answers the query; 0 = not at all.
-const scoreOf = (text, year, qn, tokensQ, yearQ) => {
+// What was asked, its words, and the same letters as whole words however they are spaced:
+// "spiderman" is "Spider-Man", "oceans eleven" is "Ocean's Eleven".
+const asked = (qn) => {
+  const letters = [...qn.replace(/ /g, "")];
+  return { qn, words: qn.split(" ").filter(Boolean), spaced: letters.length > 3 ? new RegExp(`(?:^| )${letters.join(" ?")}(?: |$)`, "u") : null };
+};
+// How well `text` (and its year) answers what was asked; 0 = not at all.
+const scoreOf = (text, year, { qn, words, spaced }, yearQ) => {
   const t = titleOf(text);
   if (!t) return 0;
   let s = 0;
@@ -243,8 +250,8 @@ const scoreOf = (text, year, qn, tokensQ, yearQ) => {
   else if (` ${t} `.includes(` ${qn} `)) s = 70;
   else if (t.includes(qn)) s = 60;
   else {
-    const hay = `${t} ${year || ""}`;
-    if (tokensQ.length && tokensQ.every((w) => hay.includes(w))) s = 40;
+    const hay = words.length ? `${t} ${year || ""}` : "";
+    if ((hay && words.every((w) => hay.includes(w))) || (spaced && spaced.test(t))) s = 40;
   }
   if (s && yearQ && Number(year) === yearQ) s += 5;
   return s;
@@ -258,13 +265,15 @@ const search = (q, type, asTitle = false) => {
   const qn = norm(sxe ? raw.replace(sxe[0], " ") : raw);
   const yearM = /\b(19\d{2}|20\d{2})\b/.exec(qn);
   const yearQ = yearM ? parseInt(yearM[1], 10) : null;
-  const tokensQ = qn.split(" ").filter(Boolean);
-  const qNoYear = yearQ ? norm(qn.replace(yearM[0], " ")) : qn;
+  const wanted = asked(qn);
+  const qNoYear = yearQ ? norm(qn.replace(yearM[0], " ")) : "";
+  const noYear = qNoYear ? asked(qNoYear) : null;
+  const inOnePiece = { qn, words: [], spaced: null }; // (all that counts for an episode's own title)
   const out = sxe && sxe[3] ? search(raw, type, true) : []; // ("10x10" is a film, "3x3 Eyes" a show)
   if (!qn && wantS == null) return out;
   clearTimeout(forget);
   forget = setTimeout(() => { normed = new Map(); }, NORMED_MS).unref();
-  const score = (text, year) => Math.max(scoreOf(text, year, qn, tokensQ, yearQ), yearQ && qNoYear ? scoreOf(text, year, qNoYear, qNoYear.split(" "), yearQ) : 0);
+  const score = (text, year) => Math.max(scoreOf(text, year, wanted, yearQ), noYear ? scoreOf(text, year, noYear, yearQ) : 0);
   if ((type === "all" || type === "movie") && wantS == null) {
     for (const m of scanner.index.movies) {
       const s = score(m.title, m.year);
@@ -275,13 +284,14 @@ const search = (q, type, asTitle = false) => {
     const showScore = qn ? score(show.title, show.year) : 0;
     if ((type === "all" || type === "show") && showScore && wantS == null) out.push({ s: showScore, title: show.title, sum: () => summaryOfShow(show) });
     if (type !== "all" && type !== "episode") continue;
+    if (asTitle && !(type === "episode" && showScore)) continue;
     for (const ep of episodesOfShow(show)) {
       if (wantS != null) {
         // "haven s03e07": that episode of the shows the rest of the query names
         if (ep.season === wantS && ep.episode === wantE && (showScore || !qn)) out.push({ s: (showScore || 50) + 1, title: show.title, sum: () => summaryOfEpisode(ep, show) });
         continue;
       }
-      const own = !GENERIC_EP.test(ep.title || "") ? scoreOf(ep.title, null, qn, tokensQ, null) : 0;
+      const own = !GENERIC_EP.test(ep.title || "") ? scoreOf(ep.title, null, inOnePiece, null) : 0;
       // type=episode: the episodes of a show the query names count too
       const s = own >= 60 ? own : type === "episode" && showScore ? showScore - 10 : 0;
       if (s > 0) out.push({ s, title: `${show.title} ${String(ep.season).padStart(3, "0")} ${String(ep.episode).padStart(4, "0")}`, sum: () => summaryOfEpisode(ep, show) });
@@ -641,5 +651,5 @@ router.delete("/api/admin/clipwave/tokens/:id", adminOnly, (req, res) => {
   res.json({ ok: true });
 });
 
-router._internals = { search, norm, scoreOf, subtitleTracksOf, audioTracksOfMeta, find, jobs: () => jobs, resetOpus: (v = null) => { opusKnown = v; } };
+router._internals = { search, norm, subtitleTracksOf, audioTracksOfMeta, find, jobs: () => jobs, resetOpus: (v = null) => { opusKnown = v; } };
 module.exports = router;

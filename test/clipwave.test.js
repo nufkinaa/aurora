@@ -157,6 +157,17 @@ test("a film called \"10x10\" and a show called \"3x3 Eyes\" are found by their 
   assert.deepEqual(await ids("haven 3x07"), ["s-haven-ep"]);
 });
 
+test("a title is found however its words are joined: \"spiderman\", \"oceans eleven\", \"law and order\"", async (t) => {
+  const { movies } = scanner.index;
+  t.after(() => { scanner.index.movies = movies; scanner.index.version++; });
+  scanner.index.movies = [["Spider-Man", 2002], ["Ocean's Eleven", 2001], ["Law & Order", 1990], ["Spiderhead", 2022], ["The Return", 2003]]
+    .map(([title, year], i) => ({ id: `m${i}`, type: "movie", title, year, cover: null }));
+  scanner.index.version++;
+  const titles = async (q) => (await find(q)).map((i) => i.title);
+  for (const [q, title] of [["spiderman", "Spider-Man"], ["spiderman 2002", "Spider-Man"], ["spider head", "Spiderhead"], ["oceans eleven", "Ocean's Eleven"], ["ocean’s eleven", "Ocean's Eleven"], ["law and order", "Law & Order"], ["law & order", "Law & Order"], ["law order", "Law & Order"]]) assert.deepEqual(await titles(q), [title], q);
+  assert.deepEqual(await titles("there"), [], "\"The Return\" only looks like it with its spaces gone");
+});
+
 test("a film without a cover of its own has the poster Aurora borrowed for it", async (t) => {
   const online = require("../src/media/online");
   const png = path.join(config.DATA_DIR, "borrowed.png");

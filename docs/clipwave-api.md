@@ -29,7 +29,7 @@ Times are in seconds. Every error has the shape `{ "error": { "code", "message" 
 | Endpoint | What Aurora answers |
 |---|---|
 | `/v1/ping` | `name`, `apiVersion: 1`, `serverVersion` (Aurora's version), `capabilities`. `"clip"` is listed when ffmpeg is available, `"audio"` when ffmpeg has libopus. |
-| `/v1/search?q=&type=all\|movie\|show\|episode&limit=&offset=` | Matches titles, ignoring case and accents. A year in the query (`princess bride 1987`) counts as a bonus. `show s03e07` finds that episode. For `type=episode`, the episodes of a show named in the query count. Ranking: exact title, then starts-with, then contains, then all words. |
+| `/v1/search?q=&type=all\|movie\|show\|episode&limit=&offset=` | Matches titles, ignoring case, accents and how the words are joined (`spiderman` finds Spider-Man). A year in the query (`princess bride 1987`) counts as a bonus. `show s03e07` finds that episode. For `type=episode`, the episodes of a show named in the query count. Ranking: exact title, then starts-with, then contains, then all words. |
 | `/v1/library?type=movie\|show&sort=title\|year\|added&order=asc\|desc` | Films and shows (both when no `type` is given). `added` sorts newest first by default. |
 | `/v1/shows/{showId}/episodes?season=` | That show's episodes, in order. |
 | `/v1/items/{id}` | A film or an episode in full (details below). A show id answers `400`. |
