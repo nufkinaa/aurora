@@ -6,10 +6,17 @@ let mockLite = false;
 let mockCalm = false;
 let mockWants: boolean | undefined = true;
 const mockAsked: string[] = [];
+const mockAway = new Set<(s: string) => void>();
 let mockFound: any = {uri: 'u', source: 'apple'};
 jest.mock('react-native', () => ({
   AccessibilityInfo: {isReduceMotionEnabled: async () => mockCalm},
-  AppState: {currentState: 'active'},
+  AppState: {
+    currentState: 'active',
+    addEventListener: (_: string, fn: (s: string) => void) => {
+      mockAway.add(fn);
+      return {remove: () => void mockAway.delete(fn)};
+    },
+  },
   StyleSheet: {create: (x: unknown) => x},
 }));
 jest.mock('../../src/components/Trailer', () => ({__esModule: true, default: () => null}));
@@ -66,6 +73,7 @@ beforeEach(() => {
   item = film(++seq);
   there = true;
   gone = 0;
+  mockAway.clear();
   mockAsked.length = 0;
   mockFound = {uri: 'u', source: 'apple'};
   mockLite = mockCalm = false;
@@ -106,6 +114,26 @@ test('leaving Home ends it at once', async () => {
   await act(async () => tree.update(<Page live={false} />));
   expect(f.get()).toBeNull();
   expect(cmds).toEqual(['play', 'stop']);
+});
+
+test('Aurora is put away (its timers stand still then): the trailer is over, and back again it rests first', async () => {
+  const tree = await open();
+  await plays();
+  await act(async () => mockAway.forEach(fn => fn('background')));
+  expect(f.get()).toBeNull();
+  expect(cmds).toEqual(['play', 'stop']);
+  // one that was only being held ready
+  item = film(++seq);
+  await wait(4500);
+  f.said('ready');
+  await act(async () => mockAway.forEach(fn => fn('background')));
+  expect(f.get()).toBeNull();
+  cmds = [];
+  await wait(3000);
+  expect(f.get()).toBeNull();
+  expect(cmds).toEqual([]);
+  await act(async () => tree.unmount());
+  expect(mockAway.size).toBe(0);
 });
 
 test('nothing for a title that is not a suggestion, one that turned before its time, or one with no trailer', async () => {
