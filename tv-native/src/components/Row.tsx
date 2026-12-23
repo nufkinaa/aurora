@@ -16,12 +16,12 @@ import Card, {CARD_W, CARD_H, FRAME_W, FRAME_H} from './Card';
 import {HeroItem} from '../api';
 import {cardFocused} from '../holdHint';
 import {defer} from '../motion';
-import {aheadOf, heldWindow, mostSlid, nextRun, restWindow, rowWindow, runMargins, visibleRange, Dir, Margins, MARGINS, MARGINS_LOW, Run, RowGeom, SETTLE_MS} from '../rowWindow';
+import {aheadOf, At, Dir, MARGINS, MARGINS_LOW, mostSlid, mountedAt, moved, nextRun, RowGeom, Run, runMargins, visibleRange} from '../rowWindow';
 import {prefetchable} from '../cardArt';
 import {ROW_GAP} from '../homeLayout';
 import {artIdle, limits} from '../artPrefetch';
 import {isLowRam} from '../perfTier';
-import {assignSlots, outside} from '../shelfPool';
+import {assignSlots} from '../shelfPool';
 import {pinFocused, Pin} from '../shelfPin';
 import AuroraRow from '../specs/AuroraRowNativeComponent';
 import theme, {useTvMetrics} from '../theme';
@@ -38,12 +38,12 @@ const keyOf = (item: HeroItem, index: number) => item.id || item.imdbId || `${it
 // must still be found).
 // (Continue Watching's cards by their series: homeMerge.ts itemKey)
 const pinKey = (item: HeroItem) => item.seriesKey || item.id || item.imdbId || item.title;
-// After a removal: past the sheet's close and its hand-back of focus, inside
-// focus.ts's 120 ms rescue (which then finds focus taken and does nothing).
-const REFOCUS_MS = 60;
 // The shelf that last had a card focused (Row is Home's alone): the one whose
 // focused title is held in place when its items are re-read (shelfPin.ts).
 let pinShelf: object | null = null;
+// After a removal: past the sheet's close and its hand-back of focus, inside
+// focus.ts's 120 ms rescue (which then finds focus taken and does nothing).
+const REFOCUS_MS = 60;
 
 // A shelf's geometry, for rowWindow.ts. A wide shelf is Continue Watching,
 // which draws the frame card.
@@ -99,24 +99,11 @@ function Row({
   // known size (Card.tsx owns the geometry), so the row states it outright.
   const cardH = wide ? FRAME_H : CARD_H;
   const n = items ? items.length : 0;
-  // Where focus is and which way it is travelling: what the window is derived
-  // from. `m` null = nobody has focused this shelf yet (it holds what shows).
-  // `keep`: what stays mounted while the slide is still travelling (rowWindow.ts
-  // heldWindow) — null once the remote has rested.
-  const [at, setAt] = useState<{f: number; dir: Dir; m: Margins | null; keep: {from: number; to: number} | null}>({f: 0, dir: 1, m: null, keep: null});
-  const resting = at.m ? rowWindow(Math.max(0, Math.min(at.f, n - 1)), at.dir, n, geom, at.m) : restWindow(n, geom);
-  const win = at.keep ? {from: Math.max(0, Math.min(at.keep.from, resting.from)), to: Math.min(n, Math.max(at.keep.to, resting.to))} : resting;
-  const settle = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(
-    () => () => {
-      if (settle.current) clearTimeout(settle.current);
-    },
-    [],
-  );
-  const from = win.from;
-  const to = win.to;
+  // Where focus is and which way it is travelling: what the window is derived from.
+  const [at, setAt] = useState<At>(null);
+  const {from, to} = mountedAt(at, n, geom);
   // What is committed, for the check below.
-  const shown = useRef(win);
+  const shown = useRef({from, to});
   useEffect(() => {
     shown.current = {from, to};
   }, [from, to]);
@@ -231,41 +218,21 @@ function Row({
 
       // The window follows focus — off the input path, because it changes
       // what is mounted. One card per press in a steady run.
-      // While focus keeps moving nothing mounted is let go (the slide trails a
-      // held key by several cards); SETTLE_MS after the last move the window
-      // is cut back to what rests on screen.
       // EXCEPT when a card that is on screen is missing: then the window is
       // committed NOW (an urgent update, the next frame), not in a transition
       // that a held key's stream of urgent work can keep postponing — the card
       // used to arrive a press or more late (Mi TV, 2026-10-18).
-      const first = shown.current;
-      const follow = () =>
-        setAt(p => {
-          if (p.f === index && p.dir === dir && p.m === m) return p;
-          const next = rowWindow(index, dir, count, geom, m);
-          return {f: index, dir, m, keep: heldWindow(p.keep || first, next, dir)};
-        });
+      const follow = () => setAt(p => moved(p, index, dir, m, count, geom));
       if (behind) follow();
       else defer(follow);
-      if (settle.current) clearTimeout(settle.current);
-      settle.current = setTimeout(() => {
-        settle.current = null;
-        // at rest the plain margins again: the held lead was for the run
-        const plain = isLowRam() ? MARGINS_LOW : MARGINS;
-        defer(() => setAt(p => (p.keep || (p.m && p.m !== plain) ? {...p, keep: null, m: plain} : p)));
-      }, SETTLE_MS);
 
       // And when the remote rests: the pictures of the cards beyond the
       // window, the way focus was travelling (artPrefetch.ts).
-      artIdle('row', () => {
-        const w = rowWindow(index, dir, count, geom, m);
-        return aheadOf(w, dir, count, limits().row).map(i => prefetchable(list[i], {wide, frame: wide}));
-      });
+      artIdle('row', () => aheadOf(shown.current, dir, count, limits().row).map(i => prefetchable(list[i], {wide, frame: wide})));
     },
     [onItemFocus, rowIndex, geom, wide, me],
   );
 
-  const window = useMemo(() => list.slice(from, to), [list, from, to]);
   // (removeCard) after the removal's commit, and after the sheet's own
   // hand-back of focus to the card that is gone: the card now at that index
   useEffect(() => {
@@ -285,22 +252,11 @@ function Row({
   // The slots: which title each one shows, and where on the shelf.
   const slotKeys = useRef<(string | null)[]>([]);
   const slots = useMemo(() => {
-    const at = new Map<string, number>();
-    list.forEach((it, i) => at.set(keyOf(it, i), i));
-    const focusedItem = list[lastIdx.current];
-    const next = assignSlots(
-      slotKeys.current,
-      window.map((it, i) => keyOf(it, from + i)),
-      k => {
-        const i = at.get(k);
-        return i == null ? Infinity : outside(i, from, to);
-      },
-      focusedItem ? keyOf(focusedItem, lastIdx.current) : null,
-    );
-    slotKeys.current = next;
-    const index = next.map(k => (k == null ? -1 : at.get(k) ?? -1));
-    return {items: index.map(i => (i < 0 ? null : list[i])), index};
-  }, [list, window, from, to]);
+    const keys = list.map(keyOf);
+    slotKeys.current = assignSlots(slotKeys.current, keys.slice(from, to), keys[lastIdx.current]);
+    const where = new Map(keys.map((k, i) => [k, i]));
+    return slotKeys.current.map(k => (k == null ? -1 : where.get(k) ?? -1));
+  }, [list, from, to]);
 
   if (!items || items.length === 0) return null;
   return (
@@ -321,19 +277,17 @@ function Row({
         trapFocusDown={false}
         style={styles.viewport}>
         <AuroraRow style={[styles.track, {height: cardH}]} step={geom.step} lead={geom.lead} contentLeft={geom.contentLeft} count={n} most={mostSlid(n, geom)}>
-          {slots.items.map((item, i) => {
-            if (!item) return null;
-            const index = slots.index[i];
-            return (
+          {slots.map((index, slot) =>
+            index < 0 ? null : (
               <View
-                key={`slot-${i}`}
+                key={`slot-${slot}`}
                 // Absolute, so a card entering or leaving the window can never
                 // reflow the ones already on screen — with a flex row, mounting
                 // a card at the front would shove every other card sideways
                 // underneath the focus.
                 style={[styles.slot, {left: geom.contentLeft + index * geom.step}]}>
                 <Card
-                  item={item}
+                  item={list[index]}
                   index={index}
                   ref={refFor(index)}
                   onPress={onSelect}
@@ -348,8 +302,8 @@ function Row({
                   edgeLeft={index === 0}
                 />
               </View>
-            );
-          })}
+            ),
+          )}
         </AuroraRow>
       </TVFocusGuideView>
     </View>
