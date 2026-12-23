@@ -261,15 +261,20 @@ const parseMp4Index = async (readRange, fileSize) => {
     // where the edit does, not with the last sample.
     const editEnd = tr.shownMovie > 0 ? delaySec + tr.shownMovie / movieScale : Infinity;
     const cues = [];
+    let before = false;
     for (const k of keys) {
       const sec = (k.pts - tr.mediaStart) / tr.timescale + delaySec;
       // (a keyframe before the edit's start is not part of the film)
+      if (sec < -0.0005) before = true;
       if (sec < -0.0005 || sec > editEnd - 0.0005) continue;
       cues.push({ t: Math.max(0, sec), offset: k.offset });
     }
     cues.sort((a, b) => a.t - b.t);
     const unique = cues.filter((p, i) => i === 0 || p.t > cues[i - 1].t);
     if (unique.length < 2) return null;
+    // A clip trimmed to begin between two keyframes: a copy of it begins at the one before, and
+    // its times are not these.
+    if (before && unique[0].t > delaySec + 0.0005) return null;
     // The film's length: the movie header's, never shorter than the video
     // track runs (some writers leave the header at 0).
     const trackEnd = Math.min(editEnd, (lastEnd - tr.mediaStart) / tr.timescale + delaySec);
