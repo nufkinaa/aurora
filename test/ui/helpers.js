@@ -174,8 +174,8 @@ const describeLibrary = async (api) => {
 const OFFLINE = /Failed to load resource.*\/(api\/(discover|catalog|torrents|xray|segments|subtitles|popular|ai)\b|img\/(ext|poster|meta)\b)/;
 // WebKit, as a page is left: it closes the socket before the goodbye goes out (nobody is left to say it for),
 // and calls what was still being fetched an "access control" fault.
-const LEAVING = [/404.*\/api\/presence\/bye/, /cannot load http:\/\/127\.0\.0\.1:\S+ due to access control checks/];
-const ALWAYS_ALLOWED = [OFFLINE, ...(safari.on ? LEAVING : [])];
+const LEAVING = safari.on ? [/404.*\/api\/presence\/bye/, /cannot load http:\/\/127\.0\.0\.1:\S+ due to access control checks/] : [];
+const ALWAYS_ALLOWED = [OFFLINE, ...LEAVING];
 
 const watch = (page, origin, allowed) => {
   const problems = [];
@@ -638,8 +638,9 @@ const openAdmin = async (page, srv, screen = "") => {
 };
 
 module.exports = {
+  LEAVING,
   shot, suite, signIn, goto, waitForScreen, assertNoHorizontalOverflow, quietFor, player,
   launchBrowser, makeApi, describeLibrary, warmJit, openAdmin,
-  DESKTOP, PHONE, ARTIFACTS,
+  DESKTOP, PHONE, ARTIFACTS, LEAVING,
   FILM_SECONDS: server.FILM_SECONDS, EPISODE_SECONDS: server.EPISODE_SECONDS, IDS: server.IDS, certificatesSeed: server.certificatesSeed,
 };

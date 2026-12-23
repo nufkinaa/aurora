@@ -9,7 +9,7 @@
 //   PRESS_SHOTS=dir   a picture of every page and sheet
 "use strict";
 const assert = require("node:assert/strict");
-const { suite } = require("../helpers");
+const { suite, LEAVING } = require("../helpers");
 const world = require("./made-up");
 const kit = require("./apple");
 const { press } = require("./press");
@@ -36,7 +36,7 @@ const pressing = (pages, { part = 1, of = 1, devices = ["iPhone", "iPad"], allow
     ui.test(name, { viewport: which.viewport, device: which.device, timeout: 280000, allow: [/./] }, async (h) => { // (the robot reads the console itself)
       await world.outside(h.page, { jobs: () => (page.jobs ? world.queue(h.srv.lib) : []) });
       const robot = await press(h, {
-        which, person: world.personOf(h.srv, page), all: !!all, eyes, seen: seen[page.device], allow: [...world.allow, ...allow], passing: world.passing, shots: PRESS_SHOTS, log: PRESS_LOG ? (l) => console.log(l) : null,
+        which, person: world.personOf(h.srv, page), all: !!all, eyes, seen: seen[page.device], allow: [...world.allow, ...LEAVING, ...allow], passing: world.passing, shots: PRESS_SHOTS, log: PRESS_LOG ? (l) => console.log(l) : null,
       });
       try { await robot.walk(page); } finally { await robot.close(); }
       assert.deepEqual(robot.bad, []);
