@@ -272,6 +272,18 @@ test("the new options do not mount: said plainly, nothing stays paused, new down
   assert.equal(last.after, null);
 });
 
+test("the admin's word on new downloads, given while the drive is being tuned, holds after it", async () => {
+  const noNew = () => drives._internals.data().noNew[ID];
+  for (const [on, after] of [[false, true], [true, undefined]]) {
+    reset();
+    let during;
+    world.duringChange = () => { drives.setNewDownloads(ID, on); during = noNew(); };
+    assert.equal((await tune.start(ID)).ok, true);
+    await finished();
+    assert.deepEqual([during, noNew()], [true, after]);
+  }
+});
+
 test("a busy drive: nothing changed, said so", async () => {
   world.change = () => ({ ok: false, action: "apply", code: "busy", error: "something still has a file open", fstabRestored: true, mountedOldWay: true });
   await tune.start(ID);

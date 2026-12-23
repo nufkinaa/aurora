@@ -1030,7 +1030,9 @@ const setNewDownloads = (id, on) => {
   const drive = live.drives.find((d) => d.id === id);
   if (!drive) return { error: "That drive is not on this server's list — reload." };
   if (!dirsOn(drive).some((d) => d.kind === "movies" || d.kind === "shows")) return { error: "Aurora keeps no movies or shows on this drive." };
-  if (on) delete data().noNew[id];
+  const tuning = ((data().tunes || {})[id] || {}).running;
+  if (tuning) tuning.prevNoNew = !on; // (none while it is tuned; as asked here after that)
+  else if (on) delete data().noNew[id];
   else data().noNew[id] = true;
   save();
   console.log(`[drives] ${drive.mount}: ${on ? "takes new downloads again" : "no new downloads"}`);
