@@ -412,6 +412,9 @@ const start = async (opts = {}) => {
         } catch {}
         await new Promise((r) => setTimeout(r, 150));
       }
+      // (the first page waits for the modules to be put together: 44 s on a PC with every core taken,
+      // which is not for the first test to sit out)
+      await fetch(`${url}/`).then((r) => r.text()).catch(() => {});
     }
 
     return {

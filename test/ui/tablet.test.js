@@ -6,8 +6,9 @@
 const assert = require("node:assert/strict");
 const { suite, player } = require("./helpers");
 const { atRest, shortTargets, say } = require("./support/finger");
+const cal = require("./support/calendar-seed");
 
-const ui = suite();
+const ui = suite({ server: { seed: cal.seed() } });
 
 // (an iPad says it is a Mac)
 const IPAD = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.6 Safari/605.1.15";
@@ -87,8 +88,10 @@ for (const [held, size, others] of [["upright", UPRIGHT, [[744, 1133], [639, 100
   assert.deepEqual(small, [], `controls a finger can miss:\n${small.join("\n")}`);
 });
 
-ui.test("turned round: the place on the page, the open menu and what was typed are still there", { viewport: UPRIGHT, device: FINGER, allow: [/\/img\/frame\//, /\/img\/still\//] }, async ({ page, lib, signIn, freshProfile, goto }) => {
-  await signIn(await freshProfile());
+ui.test("turned round: the place on the page, the open menu and what was typed are still there", { viewport: UPRIGHT, device: FINGER, allow: [/\/img\/frame\//, /\/img\/still\//] }, async ({ page, api, lib, signIn, freshProfile, goto }) => {
+  const me = await freshProfile();
+  await cal.fill(api, me, lib.show.id);
+  await signIn(me);
   await goto(`#/show/${lib.show.id}`);
   const ep = page.locator(".episodes .ep").last();
   await ep.waitFor();
