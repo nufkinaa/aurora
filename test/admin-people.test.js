@@ -40,5 +40,7 @@ test("an IPv6 address is blocked however it was written", async () => {
   assert.deepEqual(them, ["banned", "closed"]);
   assert.equal((await post("/api/admin/ban", { ip: "203.0.113.9", reason: "" })).status, 200);
   assert.ok(realtime.bans.data["203.0.113.9"]);
+  assert.equal((await post("/api/admin/ban", { ip: "::ffff:203.0.113.10", reason: "" })).status, 200);
+  assert.ok(realtime.bans.data["203.0.113.10"], "as nginx writes an IPv4 address");
   realtime.clients.clear();
 });

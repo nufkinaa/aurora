@@ -973,8 +973,10 @@ router.delete("/api/admin/profiles/:id", (req, res) => {
 });
 
 // An IPv6 address as a connection is known by: a router's page writes it in capitals or
-// with all its zeros, and a block on that spelling blocked nobody.
-const known = (ip) => {
+// with all its zeros, a web server's log puts "::ffff:" before an IPv4 one, and a block on
+// that spelling blocked nobody.
+const known = (said) => {
+  const ip = String(said || "").replace(/^::ffff:(?=\d+\.)/i, "");
   try { return require("net").isIPv6(ip) ? new URL(`http://[${ip}]`).hostname.slice(1, -1) : ip; } catch { return ip; }
 };
 router.post("/api/admin/ban", (req, res) => {
