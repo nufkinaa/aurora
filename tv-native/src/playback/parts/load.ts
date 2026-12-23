@@ -32,6 +32,8 @@ const itemOfStream = (p: Session): Item => {
 };
 
 const READS_WAIT_MS = 100;
+// No line, or what stands before the server answers for it while it starts.
+const AWAY = [0, 502, 504];
 
 // The file whose first bytes are worth asking for now: one that plays as it is.
 const aheadOf = (p: Session, it: Item): string | null => {
@@ -150,7 +152,7 @@ export const useLoad = (p: Session) => {
         placed(p, to);
       } catch (e) {
         if (!live) return;
-        const known = e instanceof ApiError ? e : null;
+        const known = e instanceof ApiError && !(e.status && AWAY.includes(e.status)) ? e : null;
         const message = (e as Error).message;
         // No answer: the line is to blame, not the title. Refused (a children's limit, a title that is
         // gone): asking again gets the same answer.

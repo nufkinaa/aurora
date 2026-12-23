@@ -49,6 +49,7 @@ jest.mock('../../src/phone/offline/store', () => ({
   flushOfflineProgress: () => {},
 }));
 import {back, drawn, episode, film, last, mockSent, mockServer, mockVideo, nav, next, open, render, report, said, start, told, wait} from './player-rig';
+import {ApiError} from '../../src/api';
 import {party, setPartyItem} from '../../src/party';
 import * as line from '../../src/realtime';
 import {OfflinePlayerView} from '../../src/phone/screens/OfflinePlayer';
@@ -500,6 +501,18 @@ test('no line at the start: it says so, and starts by itself when the line is ba
   await told('welcome', {});
   await start();
   expect(said()).not.toContain("Can't reach Aurora");
+  expect(words()).toContain('Pause');
+});
+
+test('…and while the server starts, when what stands before it answers in its place', async () => {
+  let up = false;
+  await open(film, {}, () => (up ? Promise.resolve(film) : Promise.reject(new ApiError(502, '502 /api/item/f1?profile=me'))));
+  expect(said()).toContain("Can't reach Aurora");
+  expect(said()).toContain('It starts by itself when the connection is back');
+  expect(said()).not.toContain('/api/');
+  up = true;
+  await told('welcome', {});
+  await start();
   expect(words()).toContain('Pause');
 });
 
