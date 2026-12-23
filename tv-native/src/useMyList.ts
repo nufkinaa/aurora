@@ -39,9 +39,10 @@ const sameState = (a: ProfileState | null | undefined, b: ProfileState | null) =
   });
 /** What the page shows, read. (What is late for `first` look is kept for the next one; nothing on screen moves.) */
 async function readList(profileId: string, first: boolean): Promise<MyListData> {
+  const who = turnOf;
   const old = kept && Date.now() - kept.calAt < CALENDAR_KEPT ? kept.cal : null;
   const days = old ? Promise.resolve(old) : loadComingUp(profileId).catch(() => null);
-  if (!old) days.then(cal => cal && kept && (kept = {...kept, cal, calAt: Date.now()}));
+  if (!old) days.then(cal => cal && kept && who === turnOf && (kept = {...kept, cal, calAt: Date.now()}));
   const [list, state, now] = await Promise.all([
     api.myList(profileId),
     api.state(profileId).catch(() => null),
@@ -91,9 +92,11 @@ export function useMyList(profileId: string, live: boolean) {
     if (alive.current) setData(d);
   }, []);
   const read = useCallback(async () => {
+    const who = turnOf;
     setFailed(false);
     try {
-      show(await readList(profileId, !kept));
+      const d = await readList(profileId, !kept);
+      if (who === turnOf) show(d);
     } catch {
       if (alive.current && !kept) setFailed(true);
     }

@@ -64,6 +64,35 @@ afterEach(async () => {
   jest.useRealTimers();
 });
 
+test('what was read for the last person is not shown to the next one', async () => {
+  mockList.mockReturnValue(later(1000, {items: [film('a')]}));
+  await enter('ann');
+  clearProfileCaches(); // another person is chosen
+  await pass(1500);
+  await leave();
+  mockList.mockReturnValue(later(1000, {items: [film('z')]}));
+  await enter('bob');
+  expect(names()).toBe(null);
+  await pass(1500);
+  expect(names()).toEqual(['z']);
+});
+
+test('nor are their days of "Coming up"', async () => {
+  mockDays.mockReturnValue(later(5000, days('ann')));
+  await enter('ann');
+  await pass(2500);
+  await leave();
+  clearProfileCaches();
+  mockDays.mockReturnValue(later(9000, days('bob')));
+  await enter('bob');
+  await pass(4000); // ann's come in
+  await act(async () => void (await l.read()));
+  expect(l.data!.cal).toBe(null);
+  await pass(9000);
+  await act(async () => void (await l.read()));
+  expect((l.data!.cal as unknown as Any).name).toBe('bob');
+});
+
 test('back with nothing watched since, the page is the same; with something, it is not', async () => {
   const state = () => ({progress: {b: {position: 50, duration: 100, updatedAt: 1}}, episodeProgress: {}, streamProgress: {}, ratings: {}});
   mockList.mockImplementation(async () => ({items: [film('a'), film('b')]}));
