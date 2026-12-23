@@ -202,6 +202,32 @@ test('the TV slept while the picture stood: awake again, nothing has stopped', a
   expect(said()).not.toContain('Playback stopped');
 });
 
+test('a sound of the file itself, chosen while a long jump is asked for: an error after that is mended', async () => {
+  const own = {index: 0, audio: 'decode', form: 'aac'};
+  await open({
+    ...film,
+    audioTracks: [{index: 0, language: 'eng', original: true}, {index: 1, language: 'fra'}],
+    play: {mode: 'direct', audio: 'decode', form: 'aac', decodes: true, container: true, tracks: [own, {index: 1, audio: 'convert'}]},
+  });
+  await start(1000);
+  await act(async () => void activePlayer()!.setAudio('1'));
+  await wait(500);
+  expect(uri()).toMatch(/v=copy&a=1/);
+  await start(0);
+  (globalThis.fetch as jest.Mock).mockImplementation(() => new Promise(() => {})); // (the server takes its time)
+  await act(async () => activePlayer()!.seekTo(300));
+  await wait(1000);
+  await act(async () => void activePlayer()!.setAudio('0'));
+  await wait(500);
+  expect(uri()).toMatch(/stream.file.f1/);
+  await start(300);
+  const was = uri();
+  await fails('network');
+  await wait(1000);
+  expect(uri()).not.toBe(was);
+  expect(uri()).toMatch(/stream.file.f1/);
+});
+
 describe('the server starts again under its own stream', () => {
   test('a no at once is asked again every two seconds: there within two of the server', async () => {
     await onServer();

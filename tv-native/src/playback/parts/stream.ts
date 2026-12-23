@@ -32,6 +32,7 @@ export const addStream = (p: Session) => {
   p.playFile = (url, at, heard) => {
     ++p.gen; // (whatever a stream before it still waits for is over)
     ++p.probeToken;
+    p.probing = false;
     p.offset = p.clockBase = p.localDur = 0;
     p.loadedUri = null;
     p.heard = heard;
@@ -44,7 +45,7 @@ export const addStream = (p: Session) => {
       p.clockAt = Date.now();
       p.set({current: at});
     }
-    p.set({onServer: false, track: heard ? heard.track : null, uri: url});
+    p.set({onServer: false, track: heard ? heard.track : null, uri: url, seekWait: null});
   };
 
   // `caps` is what this box can play, so the film's own sound is kept wherever it can be. `snd`: the
