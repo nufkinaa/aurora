@@ -140,7 +140,8 @@ const activeShows = (rows, { now = Date.now(), activeDays = TIMING.activeDays, w
  * (specials left out, across seasons): the anchor itself first when it is not
  * finished, then what follows, `depth` of them, never one that has not aired.
  * [] when the catalogue does not know the anchor or the series ends there.
- *   seasons  [{ number, episodes: [{ season, episode, title, released }] }]
+ *   seasons      [{ number, episodes: [{ season, episode, title, released }] }]
+ *   anchor.seen  (season, episode) → marked as watched: passed over
  */
 const upcoming = (seasons, anchor, depth, now = Date.now()) => {
   if (!anchor || !(depth > 0)) return [];
@@ -152,6 +153,7 @@ const upcoming = (seasons, anchor, depth, now = Date.now()) => {
   if (i < 0) return [];
   const out = [];
   for (let j = anchor.finished ? i + 1 : i; j < flat.length && out.length < depth; j++) {
+    if (j > i && anchor.seen && anchor.seen(Number(flat[j].season), Number(flat[j].episode))) continue;
     const e = flat[j];
     if (e.released && Date.parse(e.released) > now) break; // not aired yet: nothing after it has either
     out.push({ season: Number(e.season), episode: Number(e.episode), title: e.title || null, nth: out.length });

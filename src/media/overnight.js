@@ -161,6 +161,20 @@ const progressRows = (pid, since) => {
   return rows;
 };
 
+// The shows this person is in (plan.activeShows). What they marked as watched is not what they
+// play next. (Finished, and then an earlier one again: they are watching it anew.)
+const showsOf = (pid, now) => {
+  const t = timing();
+  const shows = plan.activeShows(progressRows(pid, now - t.activeDays * DAY), { now, activeDays: t.activeDays, watchedSec: t.watchedSec });
+  for (const { imdbId, anchor } of shows) {
+    anchor.seen = (season, episode) => {
+      const r = profilesLib().getTitleRow(pid, `${imdbId}:${season}:${episode}`);
+      return !!(r && r.marked);
+    };
+  }
+  return shows;
+};
+
 // One line of getProgressView, without the view: that is a walk over the whole library.
 const rowOf = (pid, id) => {
   try {
@@ -234,9 +248,8 @@ const gatherWants = async (now = deps.now()) => {
     if (person) w.persons.add(person);
   };
   for (const p of P.list()) {
-    const rows = progressRows(p.id, now - t.activeDays * DAY);
     // 1. the next episodes of the shows this person is in
-    for (const sh of plan.activeShows(rows, { now, activeDays: t.activeDays, watchedSec: t.watchedSec })) {
+    for (const sh of showsOf(p.id, now)) {
       const m = await discoverLib().meta("series", sh.imdbId).catch(() => null);
       if (m && m.seasons) {
         for (const e of plan.upcoming(m.seasons, sh.anchor, 2, now)) {
@@ -342,7 +355,7 @@ const sweepAhead = (now = deps.now()) => {
       await new Promise((r) => setImmediate(r)); // (nobody's request waits for all the people at once)
       let shows = [], back = [];
       try {
-        shows = plan.activeShows(progressRows(p.id, now - t.activeDays * DAY), { now, activeDays: t.activeDays, watchedSec: t.watchedSec });
+        shows = showsOf(p.id, now);
         back = backAgain(p.id, new Set(shows.map((s2) => s2.imdbId)), now);
       } catch (e) { console.warn(`[overnight] what ${p.name} watches could not be read: ${e.message}`); }
       if (shows.length || back.length) out.people++;
