@@ -1,7 +1,7 @@
 // "Choose together" on the TV: the small rules only its screen needs (useGroup.ts, screens/GroupPick.tsx).
 // Pure. The rules every app shares are groupPick.ts.
 import type {GroupCard, GroupMember, GroupSession, GroupVerdict} from './groupPick';
-import {currentPick, playsHere, stepOf} from './groupPick';
+import {currentPick, playsHere, seatName, stepOf} from './groupPick';
 import {lengthWords} from './when';
 
 // ---------- which page ----------
@@ -19,7 +19,7 @@ export const roomStep = (s: GroupSession | null, lost: string | null): RoomStep 
 const names = (n: string[]): string => (n.length < 2 ? n[0] || '' : n.length > 3 ? `${n.length} people` : `${n.slice(0, -1).join(', ')} and ${n[n.length - 1]}`);
 /** "Waiting for Dana and Avi": who has not answered (`done`) or not said their mood (`vibed`). */
 export const waitingFor = (s: GroupSession, key: 'done' | 'vibed'): string => {
-  const left = s.members.filter(m => m.role === 'voter' && !m[key] && !m.away && m.id !== s.you?.id).map(m => m.name);
+  const left = s.members.filter(m => m.role === 'voter' && !m[key] && !m.away && m.id !== s.you?.id).map(seatName);
   return left.length ? `Waiting for ${names(left)}` : 'Almost there';
 };
 /** "Film, 2021, 1h 48m" */

@@ -89,12 +89,14 @@ export const groupApi = {
 // server no longer knows the session (404) or this device is not in it (403).
 export type GroupFollow = {
   stop: () => void;
-  refresh: () => void; // ask now (after an action of our own)
+  refresh: () => void; // ask now
+  told: (key: string, verdict: GroupVerdict | null) => void; // an answer was taken: the socket has said so already, without one ask
   take: (s: GroupSession) => void; // an answer an action already brought back
   receivedAt: () => number; // Date.now() when the copy on screen arrived (for the countdown)
 };
 const POLL_MS = 4000; // with the socket down: often enough for a room
 const POLL_LIVE_MS = 15000; // with it up: only a safety net
+const UNSAID_MS = 1000; // an answer was taken, and no word of it came
 
 export const followGroup = (
   code: string,
@@ -107,8 +109,10 @@ export const followGroup = (
   let timer: ReturnType<typeof setTimeout> | null = null;
   let inFlight = false;
   let again = false;
+  let taken: {key: string; verdict: GroupVerdict | null} | null = null; // since the room was last asked for
   const take = (s: GroupSession) => {
-    if (stopped || !newer(had, s)) return;
+    // (the copy that is on screen, asked for once more: nothing to draw)
+    if (stopped || !newer(had, s) || s.rev === had?.rev) return;
     had = s;
     at = Date.now();
     onSession(s);
@@ -117,7 +121,8 @@ export const followGroup = (
     if (timer) clearTimeout(timer);
     if (stopped) return;
     const done = had && (had.phase === 'ended' || had.phase === 'chosen');
-    timer = setTimeout(ask, done ? 30000 : isOpen() ? POLL_LIVE_MS : POLL_MS);
+    const unsaid = taken && had && (had.mine[taken.key] || null) !== taken.verdict;
+    timer = setTimeout(ask, unsaid ? UNSAID_MS : done ? 30000 : isOpen() ? POLL_LIVE_MS : POLL_MS);
   };
   const ask = () => {
     if (stopped) return;
@@ -126,11 +131,14 @@ export const followGroup = (
       return;
     }
     inFlight = true;
+    taken = null;
     groupApi
       .get(code)
       .then(r => take(r.session))
       .catch((e: {status?: number; message?: string}) => {
-        if (!stopped && (e?.status === 404 || e?.status === 403)) onLost({status: e.status, message: e.message || ''});
+        if (stopped || (e?.status !== 404 && e?.status !== 403)) return;
+        stop(); // (it does not come back: nobody asks for it any more)
+        onLost({status: e.status, message: e.message || ''});
       })
       .finally(() => {
         inFlight = false;
@@ -160,22 +168,29 @@ export const followGroup = (
   const appSub = AppState.addEventListener('change', st => {
     if (st === 'active') ask();
   });
+  const stop = () => {
+    if (stopped) return;
+    stopped = true;
+    if (timer) clearTimeout(timer);
+    offUpdate();
+    offOpen();
+    try {
+      appSub.remove();
+    } catch {}
+    try {
+      send({type: 'group_unwatch'});
+    } catch {}
+  };
   if (isOpen()) watch();
   ask();
   return {
-    stop: () => {
-      stopped = true;
-      if (timer) clearTimeout(timer);
-      offUpdate();
-      offOpen();
-      try {
-        appSub.remove();
-      } catch {}
-      try {
-        send({type: 'group_unwatch'});
-      } catch {}
-    },
+    stop,
     refresh: ask,
+    told: (key, verdict) => {
+      if (!isOpen()) return ask();
+      taken = {key, verdict};
+      if (!inFlight) schedule();
+    },
     take,
     receivedAt: () => at,
   };

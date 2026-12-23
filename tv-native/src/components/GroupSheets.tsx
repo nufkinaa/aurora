@@ -9,19 +9,23 @@ import {codeOk, GroupSearchHit, tidyCode} from '../groupPick';
 import {groupApi} from '../groupPickApi';
 import theme from '../theme';
 import {showToast} from '../toast';
-import {wrongOf} from '../useGroup';
+import {NOBODY, wrongOf} from '../useGroup';
 
 export function CodeSheet({join, onClose}: {join: (code: string) => Promise<string | null>; onClose: () => void}) {
   const [text, setText] = useState('');
   const [wrong, setWrong] = useState('');
   const asking = useRef(false);
+  const now = useRef(''); // what stands there: it may be corrected while an answer is awaited
   const go = async (code: string) => {
-    if (asking.current || !codeOk(code)) return;
+    now.current = code;
+    if (asking.current || code.length < 4) return;
+    if (!codeOk(code)) return setWrong(NOBODY); // (an O or a 1: no code has them)
     asking.current = true;
     const no = await join(code);
     asking.current = false;
-    if (no) setWrong(no);
-    else onClose();
+    if (!no) onClose();
+    else if (now.current === code) setWrong(no);
+    else go(now.current);
   };
   return (
     <Sheet title="Type their code" sub="The four letters on the other screen." onClose={onClose}>
@@ -38,7 +42,7 @@ export function CodeSheet({join, onClose}: {join: (code: string) => Promise<stri
           const code = tidyCode(v);
           setText(code);
           setWrong('');
-          if (code.length === 4) go(code);
+          go(code);
         }}
         onSubmitEditing={() => go(text)}
       />
@@ -50,16 +54,24 @@ export function CodeSheet({join, onClose}: {join: (code: string) => Promise<stri
 export function AddSheet({code, onAdded, onClose}: {code: string; onAdded: () => void; onClose: () => void}) {
   const [q, setQ] = useState('');
   const [hits, setHits] = useState<GroupSearchHit[] | null>(null);
+  const [wrong, setWrong] = useState('');
   const [added, setAdded] = useState<Record<string, boolean>>({});
   const words = q.trim();
   useEffect(() => {
-    if (!words) return setHits(null);
+    setWrong('');
+    // (what is there stays while more is typed; "Nothing" was said of the words before)
+    setHits(h => (words && h?.length ? h : null));
+    if (!words) return;
     let live = true;
     const t = setTimeout(() => {
-      groupApi
-        .search(code, words)
-        .then(r => r.results || [], () => [])
-        .then(found => live && setHits(found));
+      groupApi.search(code, words).then(
+        r => live && setHits(r.results || []),
+        e => {
+          if (!live) return;
+          setHits(null);
+          setWrong(wrongOf(e));
+        },
+      );
     }, 300);
     return () => {
       live = false;
@@ -97,6 +109,7 @@ export function AddSheet({code, onAdded, onClose}: {code: string; onAdded: () =>
         );
       })}
       {hits && !hits.length ? <Say>{`Nothing called “${words}”.`}</Say> : null}
+      {wrong ? <Wrong>{wrong}</Wrong> : null}
     </Sheet>
   );
 }
