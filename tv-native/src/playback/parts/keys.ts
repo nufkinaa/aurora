@@ -70,11 +70,13 @@ export const useKeys = (p: Session) => {
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       const s = p.s;
+      // (it closes only what is seen: not what lies under a page of its own, or under the card of a film
+      // that stopped)
       const act = backAction({
         onTop: p.navigation.isFocused(),
-        menuOpen: !!s.panel,
-        upNext: (!!s.upNext || !!s.series || !!s.how) && !s.ended,
-        chrome: !PHONE && s.controls,
+        menuOpen: !!s.panel && !dead(),
+        upNext: (!!s.upNext || !!s.series || !!s.how) && !s.ended && !s.stop && !dead(),
+        chrome: !PHONE && s.controls && s.pictured && !s.stop,
         playing: !!s.uri && !s.error && !s.ended,
       });
       if (act === 'pass') return false;

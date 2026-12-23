@@ -202,3 +202,36 @@ describe('a film that cannot play', () => {
     expect(mockVideo.props.paused).toBe(false);
   });
 });
+
+describe('Back closes only what can be seen', () => {
+  const stops = async () => {
+    for (let i = 0; i < 14 && !said().includes('Playback stopped'); i++) await breaks();
+    expect(said()).toContain('Playback stopped');
+  };
+
+  test('paused before the first picture: it leaves', async () => {
+    await open(film);
+    await key('playPause');
+    expect(await back()).toBe(false);
+  });
+
+  test('the card of a film that stopped, after the pause key: it leaves', async () => {
+    await open(film);
+    await start(600);
+    await stops();
+    await key('pause');
+    expect(await back()).toBe(false);
+  });
+
+  test('the same over the credits, with "How was it?" under it', async () => {
+    mockServer.mayAskHow = {ask: true};
+    await open(film);
+    await start(5700);
+    await report(5960);
+    await wait(500);
+    await report(5961);
+    expect(said()).toContain('How was it?');
+    await stops();
+    expect(await back()).toBe(false);
+  });
+});
