@@ -41,7 +41,7 @@ export const goOn = (item) => {
   playItem(item);
 };
 
-export const warmGoOn = (item) => { takePlace(item); warmStart(item); };
+export const warmGoOn = (item, how) => { takePlace(item); warmStart(item, how); };
 
 // Where this person is in it: the card's own place or this tab's, the newer.
 export const placeIn = (item) => {

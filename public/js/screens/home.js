@@ -233,7 +233,12 @@ export const renderHome = async (root) => {
     }).catch(() => {});
   };
   cleanups.push(() => film && film.stop());
+  // What they were watching has stood there for a moment: its start is prepared, as on its page.
+  let stood = null;
+  cleanups.push(() => clearTimeout(stood));
   const paintTop = (home) => {
+    clearTimeout(stood);
+    if (home.lead) stood = setTimeout(() => warmGoOn(home.lead, { soft: true }), 1500);
     const spec = specOf(home);
     if (!spec) { if (top) { top.node.remove(); top = null; } return; }
     if (top) top.set(spec);

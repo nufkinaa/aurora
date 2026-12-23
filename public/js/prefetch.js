@@ -117,8 +117,6 @@ export const fromHome = (data) => {
     const series = live.find((i) => i.showId && i.type !== "show" && !picks.includes(i));
     if (series) picks.push(series);
     picks.forEach((it, n) => setTimeout(() => warmTitle(it, { art: true }), 400 + n * 700));
-    // …and the first one's start: the likeliest press on this screen
-    setTimeout(() => warmStart(picks[0], { soft: true }), 1500);
   }, { timeout: 5000 });
 };
 
