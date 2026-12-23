@@ -2,6 +2,7 @@
 // plays a copy saved on the device), so they make their own browser contexts
 // instead of the suite's.
 "use strict";
+const filmSizes = require("./film-sizes");
 
 // const open = opener(ui);
 // open(srv, profile, viewport, o) -> { context, page, errors, go }
@@ -29,6 +30,7 @@ const opener = (ui) => async (srv, profile, viewport, { context = null, hash = n
       localStorage.setItem("aurora-kbd-hint", "1");
     } catch {}
   }, { id: profile.id, set: { "aurora-offline-bg": "0", ...set } });
+  await page.addInitScript(filmSizes);
   if (init) await page.addInitScript(init);
   const go = async (hash, selector = "#app .screen") => {
     if (!page.url().startsWith(srv.url)) await page.goto(`${srv.url}/${hash}`, { waitUntil: "domcontentloaded", timeout: 60000 });

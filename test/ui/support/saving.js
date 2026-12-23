@@ -2,6 +2,7 @@
 // Pages that keep films on the device: a real service worker (it is what plays a copy), someone
 // signed in, and the few things every offline test does there.
 const assert = require("node:assert/strict");
+const filmSizes = require("./film-sizes");
 
 const until = async (fn, what, ms = 60000) => {
   for (const end = Date.now() + ms; ;) {
@@ -30,6 +31,7 @@ const open = async (ui, srv, profile, viewport, { context = null, device = {}, i
       localStorage.setItem("aurora-kbd-hint", "1");
     } catch {}
   }, { id: profile.id, device: { "aurora-offline-bg": "0", ...device } });
+  await page.addInitScript(filmSizes);
   if (init) await page.addInitScript(init);
   const go = async (hash, selector = "#app .screen") => {
     if (!page.url().startsWith(srv.url)) await page.goto(`${srv.url}/${hash}`, { waitUntil: "domcontentloaded", timeout: 60000 });
