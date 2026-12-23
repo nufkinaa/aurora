@@ -73,6 +73,7 @@ export default function Downloads({navigation}: NativeStackScreenProps<RootStack
   const claims = useListClaim('downloads', lines.length > 0);
   const onPosters = useRef<boolean | null>(null);
   if (jobs && onPosters.current === null) onPosters.current = !lines.length;
+  const fromPosters = !!onPosters.current && ready.length > 0;
   const headH = HEAD_H + (lines.length ? TITLE_H + rows * ROW_H + (few !== moving ? ALL_H : 0) + 6 : 0);
   const head = (
     <>
@@ -82,7 +83,7 @@ export default function Downloads({navigation}: NativeStackScreenProps<RootStack
           <Text style={styles.title}>{few.length ? 'On its way' : 'It did not work out'}</Text>
           <View style={styles.lines}>
             {lines.map(({j, ...words}, i) => (
-              <TitleLine key={j.id} ref={i === 0 ? first : undefined} {...words} poster={j.poster} picW={PIC_W} width={colW} titleLines={words.sub ? 1 : 2} edgeLeft={i % 2 === 0} focus={claims(i)} uiId="downloads.row" onPress={() => press(j)} />
+              <TitleLine key={j.id} ref={i === 0 ? first : undefined} {...words} poster={j.poster} picW={PIC_W} width={colW} titleLines={words.sub ? 1 : 2} edgeLeft={i % 2 === 0} focus={claims(i) && !fromPosters} uiId="downloads.row" onPress={() => press(j)} />
             ))}
           </View>
           {few !== moving ? (

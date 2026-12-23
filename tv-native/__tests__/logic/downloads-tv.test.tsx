@@ -164,3 +164,18 @@ test('left while the server is down: nobody is asked any more', async () => {
   await act(async () => void (await jest.advanceTimersByTimeAsync(60000)));
   expect(mockApi.myDownloads).toHaveBeenCalledTimes(1);
 });
+
+test('a film asked for on the phone while somebody looks at the posters here does not take the focus from them', async () => {
+  await mount([done('Heat')]);
+  await act(async () => mockSocket.download_update({job: job('Dune')}));
+  expect(all('TitleLine').map(p => [p.title, p.focus])).toEqual([['Dune', false]]);
+});
+
+test('the first line has the focus: as the page opens, and on a page that had nothing on it', async () => {
+  await mount([job('Dune'), done('Heat')]);
+  expect(all('TitleLine').map(p => p.focus)).toEqual([true]);
+  await act(async () => r.unmount());
+  await mount([]);
+  await act(async () => mockSocket.download_update({job: job('Dune')}));
+  expect(all('TitleLine').map(p => p.focus)).toEqual([true]);
+});
