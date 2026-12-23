@@ -212,18 +212,20 @@ test("a row older than its week is sent at once, and a refresh that fails does n
   const real = globalThis.fetch;
   const key = config.TMDB_KEY;
   let asked = 0;
-  globalThis.fetch = async () => { asked++; await new Promise((r) => setTimeout(r, 20)); throw new Error("offline"); };
+  let answer;
+  const silent = new Promise((r) => { answer = r; }); // (TMDB says nothing until both are here)
+  globalThis.fetch = async () => { asked++; await silent; throw new Error("offline"); };
   config.TMDB_KEY = "k";
   try {
-    const t0 = Date.now();
     assert.equal((await similar.similar("movie", "tt0000009", 5)).items[0].title, "Old");
     assert.equal((await similar.collection("movie", "tt0000009", 5)).collection.name, "C");
-    assert.ok(Date.now() - t0 < 20, "nobody waited for TMDB");
+    answer();
     for (let i = 0; i < 100 && similar._internals.making.size; i++) await new Promise((r) => setTimeout(r, 30));
     assert.ok(asked > 0, "it was asked behind the answer");
     assert.equal(rows.get("movie|tt0000009").items[0].title, "Old");
     assert.equal(rows.get("coll|movie|tt0000009").collection.name, "C");
   } finally {
+    answer();
     globalThis.fetch = real;
     config.TMDB_KEY = key;
   }
