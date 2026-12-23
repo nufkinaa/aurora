@@ -63,7 +63,7 @@ const moved = (files, now = Date.now()) => {
 };
 
 const roots = () => [...config.LIBRARIES.movies, ...config.LIBRARIES.shows];
-// The same file in another library folder, as this walk saw it: its path, or null.
+// The same file in another library folder, by what `lookup` finds at a path: its path, or null.
 const elsewhere = (file, lookup) => {
   const home = roots().find((r) => isUnder(file, [r]));
   // (a folder that is no library folder any more: which part of the path it was is not
@@ -106,4 +106,4 @@ const active = (lookup, now = Date.now()) => {
 const rev = () => store.rev;
 const list = () => ({ ...data() });
 
-module.exports = { pin, unpinId, moved, active, rev, list, norm, _internals: { store } };
+module.exports = { pin, unpinId, moved, elsewhere, active, rev, list, norm, _internals: { store } };

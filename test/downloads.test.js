@@ -264,3 +264,33 @@ test("pruneGone drops finished jobs whose file the admin deleted", () => {
     fs.unlinkSync(tmp);
   }
 });
+
+test("a download whose title is in another library folder now is still that download", () => {
+  const config = require("../src/config");
+  const { store } = downloads._internals;
+  const [before, realSave, libraries] = [store.data.slice(), store.save, config.LIBRARIES];
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-dl-moved-"));
+  const [one, two] = ["Films", "More films"].map((n) => path.join(tmp, n));
+  const at = (root, name) => path.join(root, `${name} (2020)`, `${name}.mkv`);
+  for (const name of ["Moved by hand", "On the new letter"]) {
+    fs.mkdirSync(path.dirname(at(two, name)), { recursive: true });
+    fs.writeFileSync(at(two, name), "x");
+  }
+  fs.mkdirSync(one);
+  store.save = () => {};
+  config.LIBRARIES = { ...libraries, movies: [one, two], shows: [] };
+  store.data = [
+    { id: "by-hand", status: "done", destPath: at(one, "Moved by hand") },
+    { id: "letter", status: "done", destPath: at(path.join(tmp, "Old letter", "Films"), "On the new letter") },
+    { id: "deleted", status: "done", destPath: at(one, "Deleted") },
+  ];
+  try {
+    downloads.pruneGone();
+    assert.deepEqual(store.data.map((j) => [j.id, j.destPath]), [["by-hand", at(two, "Moved by hand")], ["letter", at(two, "On the new letter")]]);
+  } finally {
+    store.data = before;
+    store.save = realSave;
+    config.LIBRARIES = libraries;
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});

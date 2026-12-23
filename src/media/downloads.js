@@ -565,6 +565,13 @@ const pruneGone = () => {
   try { away = require("../lib/libroots").under; } catch {}
   const gone = store.data.filter((j) => j.status === "done" && j.destPath && !fs.existsSync(j.destPath) && !away(j.destPath));
   if (!gone.length) return;
+  // At the same place in another library folder (the drive has a new letter, somebody moved the
+  // title by hand) it was moved, not deleted.
+  for (const j of gone.splice(0)) {
+    const there = require("./idpins").elsewhere(j.destPath, fs.existsSync);
+    if (there) j.destPath = there;
+    else gone.push(j);
+  }
   store.data = store.data.filter((j) => !gone.includes(j));
   store.save();
   for (const j of gone) realtime.broadcastAll({ type: "download_removed", id: j.id });
