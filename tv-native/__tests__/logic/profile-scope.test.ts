@@ -52,7 +52,7 @@ const PROFILE: Record<string, string[]> = {
   'realtime.ts': ['identity', 'lastActivity', 'lastLibraryMsg'],
   // [phone-remote] this TV as the profile's target (device_leave when the profile is left)
   'remote/target.ts': ['session'],
-  'screens/Calendar.tsx': ['lastPick'],
+  'screens/Calendar.tsx': ['lastPick', 'kept'],
   // (telemetry's unsent books — errors, timings, control counts — are objects
   // this table's pattern does not see; its registration empties them: clear())
   'telemetry.ts': ['off'],

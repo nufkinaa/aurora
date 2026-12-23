@@ -15,7 +15,7 @@ import {Empty, ErrorState} from '../components/States';
 import TitleLine from '../components/TitleLine';
 import {artSrc, ImgSource} from '../api';
 import {useApp} from '../AppContext';
-import {Calendar as Cal, CalendarCell, CalendarEntry, CalendarGrid, CAL_WORDS, canPlay, cellLabel, cellOf, dayName, firstPick, fromDay, hasGrid, loadCalendar, monthInfo, monthKeys, monthOf, monthOpens, monthPick, monthWeeks, waitsWord} from '../calendar';
+import {Calendar as Cal, CalendarCell, CalendarEntry, CalendarGrid, CAL_WORDS, canPlay, cellLabel, cellOf, dayHere, dayName, firstPick, fromDay, hasGrid, loadCalendar, monthInfo, monthKeys, monthOf, monthOpens, monthPick, monthWeeks, waitsWord} from '../calendar';
 import {noteOwnFocusMove, useFocusFallback, useIsLive, useTVKeys} from '../focus';
 import {goSection} from '../navSection';
 import {RootStackParamList} from '../navigation';
@@ -39,14 +39,17 @@ type WithMonth = Cal & {grid: CalendarGrid};
 
 // Back from a title: the same month and day. (Not on another day: then it opens on today.)
 let lastPick: {day: string; today: string} | null = null;
+// The last answer: opened again on the same day the month is there at once, and is read again behind it.
+let kept: {who: string; cal: WithMonth} | null = null;
 registerProfileCache('Calendar', () => {
-  lastPick = null;
+  lastPick = kept = null;
 });
+const here = (who: string) => (kept?.who === who && kept.cal.today === dayHere() ? kept.cal : null);
 
 export default function Calendar({navigation}: NativeStackScreenProps<RootStackParamList, 'Calendar'>) {
   const {profileId} = useApp();
   const live = useIsLive();
-  const [cal, setCal] = useState<WithMonth | null>(null);
+  const [cal, setCal] = useState(() => here(profileId));
   const [failed, setFailed] = useState(false);
   useRouteShown(!!cal || failed);
   useEffect(() => {
@@ -56,7 +59,12 @@ export default function Calendar({navigation}: NativeStackScreenProps<RootStackP
   const read = useCallback(() => {
     setFailed(false);
     return loadCalendar(profileId).then(
-      c => (hasGrid(c) ? setCal(c) : setFailed(true)),
+      c => {
+        if (!hasGrid(c)) return setFailed(true);
+        // (nothing new, as nearly always: nothing is drawn again)
+        if (kept?.who !== profileId || JSON.stringify(c) !== JSON.stringify(kept.cal)) kept = {who: profileId, cal: c};
+        setCal(kept.cal);
+      },
       () => setFailed(true),
     );
   }, [profileId]);

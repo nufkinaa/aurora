@@ -9,7 +9,13 @@ function mockHost(name: string) {
 }
 jest.mock('../../src/components/Focusable', () => mockHost('Focusable'));
 jest.mock('../../src/components/Btn', () => mockHost('Btn'));
-jest.mock('../../src/components/TitleLine', () => mockHost('TitleLine'));
+const mockDrawn: string[] = [];
+let mockMade = 0;
+jest.mock('../../src/components/TitleLine', () => {
+  const Line = mockHost('TitleLine').default;
+  const {useState} = jest.requireActual('react');
+  return {__esModule: true, default: (p: Record<string, unknown>) => (useState(() => mockMade++), mockDrawn.push(p.title as string), Line(p))};
+});
 jest.mock('../../src/components/NavRail', () => mockHost('NavRail'));
 jest.mock('../../src/components/Icon', () => mockHost('Icon'));
 jest.mock('../../src/components/Page', () => mockHost('PageHead'));
@@ -75,7 +81,7 @@ const mount = async (cal: unknown = calendar([HERE, AWAY, LATER])) => {
   else mockLoad.mockResolvedValue(cal);
   await act(async () => {
     r = TestRenderer.create(<CalendarScreen navigation={nav as never} route={{key: 'c', name: 'Calendar'} as never} />, {
-      createNodeMock: el => ({scrollTo: mockScroll, requestTVFocus: () => mockFocus((el.props as {title?: string; accessibilityLabel?: string}).title || (el.props as {accessibilityLabel?: string}).accessibilityLabel)}),
+      createNodeMock: el => ({scrollTo: mockScroll, requestTVFocus: () => mockFocus((el.type as unknown) === 'TitleLine' ? titles()[0] : (el.props as {accessibilityLabel?: string}).accessibilityLabel)}), // (only the first title is asked for it)
     });
   });
 };
@@ -172,7 +178,7 @@ test('opened again it is where it was left, but only on the same day', async () 
 test('from day to day the lines on the right stay, and RIGHT goes to the first of them', async () => {
   await mount();
   const guide = () => r.root.findAll(n => (n.type as unknown) === 'TVFocusGuideView')[1].props;
-  const lines = by('calendar.open').map(n => n.instance);
+  const made = mockMade;
   const goes = () => guide().destinations.length;
   expect(goes()).toBe(1);
   act(() => by('calendar.open')[1].props.onFocusChange(true)); // (it was left from there: it comes back there)
@@ -180,7 +186,7 @@ test('from day to day the lines on the right stay, and RIGHT goes to the first o
   act(() => day('2026-11-10').props.onFocusChange(true));
   await later(120);
   expect(titles()).toEqual(['Away', 'Later']);
-  expect(by('calendar.open').map(n => n.instance)).toEqual(lines.slice(0, 2));
+  expect(mockMade).toBe(made);
   expect(mockScroll).toHaveBeenLastCalledWith({y: 0, animated: false});
   expect(goes()).toBe(1);
   act(() => day('2026-11-09').props.onFocusChange(true));
@@ -198,4 +204,30 @@ test('DOWN and at once RIGHT: the titles are those of the day one was on, and th
   expect(mockFocus).toHaveBeenLastCalledWith('Away');
   await later(300);
   expect(mockFocus).toHaveBeenCalledTimes(1);
+});
+
+test('opened again the same day it is there before the answer, and an answer with nothing new draws nothing', async () => {
+  jest.setSystemTime(new Date(2026, 10, 9, 20));
+  await mount();
+  act(() => r.unmount());
+  mockDrawn.length = 0;
+  let answer: (cal: unknown) => void = () => {};
+  mockLoad.mockImplementation(() => new Promise(ok => (answer = ok)));
+  const open = () =>
+    act(async () => {
+      r = TestRenderer.create(<CalendarScreen navigation={nav as never} route={{key: 'c', name: 'Calendar'} as never} />);
+    });
+  await open();
+  expect(titles()).toEqual(['Here', 'Away', 'Later']);
+  mockDrawn.length = 0;
+  await act(async () => answer(JSON.parse(JSON.stringify(calendar([HERE, AWAY, LATER])))));
+  expect(mockDrawn).toEqual([]);
+  await act(async () => void mockSocket.welcome());
+  await act(async () => answer(calendar([HERE, {...AWAY, state: 'waiting', canSave: false}, LATER])));
+  expect(by('calendar.open').map(n => n.props.sub)).toEqual(['New episode', 'Asked for', 'Asked for']);
+  // (the next day it is asked for first: yesterday's is no use)
+  act(() => r.unmount());
+  jest.setSystemTime(new Date(2026, 10, 10, 20));
+  await open();
+  expect(titles()).toEqual([]);
 });

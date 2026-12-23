@@ -90,6 +90,9 @@ const deviceTimeZone = (): string | null => {
   }
 };
 
+/** Today, by the device's clock. */
+export const dayHere = (now = new Date()) => [now.getFullYear(), now.getMonth() + 1, now.getDate()].map(n => String(n).padStart(2, '0')).join('-');
+
 /** The month's own words; every other word on it comes from the server. */
 export const CAL_WORDS = {today: 'Today', prev: 'Previous month', next: 'Next month'} as const;
 
