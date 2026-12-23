@@ -1865,7 +1865,7 @@ try {
     // the file's index at once
     const now0 = Date.now();
     const used = new Set();
-    for (const j of jobs.values()) if (now0 - (j.lastAccess || 0) <= 120000 && j.key) used.add(String(j.key).replace(/\|(enc|hw|cut-[kg])$/, ""));
+    for (const j of jobs.values()) if (now0 - (j.lastAccess || 0) <= 120000) used.add(j.title);
     let n = 0;
     for (const k of [...tables.keys()]) if (!used.has(k)) { tables.delete(k); n++; }
     let killed = 0;

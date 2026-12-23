@@ -129,3 +129,14 @@ test("remux: an offset job far ahead of its reader is paused, and resumed as the
     pp.resume = realR;
   }
 });
+
+test("memory runs short: the table of a film that is watched at a lighter picture, in the finer cut, stays", async () => {
+  J.tables.set("seen-1", { key: "seen-1", table: [{ start: 0, dur: 6 }, { start: 6, dur: 6 }], cues: [0, 3, 6, 9], durationSec: 12 });
+  J.tables.set("left-1", { key: "left-1", table: [] });
+  const dir = path.join(tmp, "seen");
+  jit.jobFor(dir, jit.cutOf(J.tables.get("seen-1"), "k"), { enc: true });
+  await require("../src/lib/watchdog").softHeal("test");
+  assert.ok(J.tables.has("seen-1"));
+  assert.ok(!J.tables.has("left-1"));
+  J.dropJob(dir);
+});
