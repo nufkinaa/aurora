@@ -273,11 +273,22 @@ ui.test("a file whose bytes stop coming is opened again at the same spot, with n
 
 ui.test("a segment that gets no answer is asked for again within seconds, on the same rung", async ({ page, srv, signIn, freshProfile, lib }) => {
   await signIn(await freshProfile());
-  // the first ask for the film's third segment goes unanswered for good (a
+  // the first ask for the segment twelve seconds in goes unanswered for good (a
   // connection that died under it); every later ask is let through
   const asks = [];
+  let dead = null; // its name, off the playlist
+  page.on("response", async (r) => {
+    if (dead || !/\/jit\/index\.m3u8/.test(r.url())) return;
+    let at = 0;
+    for (const l of (await r.text().catch(() => "")).split("\n")) {
+      const m = /^#EXTINF:([\d.]+)/.exec(l);
+      if (m) at += parseFloat(m[1]);
+      else if (l && l[0] !== "#" && !dead && at > 12.5) dead = l.replace(/\?.*/, "");
+    }
+  });
   const mk = player.marks(page);
-  await page.route(/\/jit\/seg00002\.ts/, (route) => {
+  await page.route(/\/jit\/seg\d+\.ts/, (route) => {
+    if (!dead || !route.request().url().includes(dead)) return route.continue();
     asks.push({ t: Date.now(), url: route.request().url() });
     if (asks.length === 1) return; // never answered
     return route.continue();
