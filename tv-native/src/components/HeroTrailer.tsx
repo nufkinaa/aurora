@@ -23,6 +23,8 @@ const REST_MS = 5000; // this long still, and it begins
 const ASK_MS = 1250; // where it is, is asked from here on
 const LOAD_MS = 3250; // and from here on the first of it is fetched
 const GIVE_UP_MS = 14_000;
+const STUCK_MS = 2500; // a film that stands still for this long is worse than the picture
+const STUCK_LOUD_MS = 10_000; // (with sound somebody watches it; and to turn the sound on stops it for a moment)
 const IN_A_ROW = 4; // nobody is there: no more than this many
 const had = new Set<string>(); // each title once, until Aurora is opened again
 const LATE = 2; // so many were not there in time: the line is too thin for them, until Aurora is opened again
@@ -105,9 +107,11 @@ export function useQuietTrailer(film: Film, rules: Rules) {
     let asked = false;
     let ready = false;
     let going = false;
+    let stuck: number | null = null; // for how long; null: it moves
     film.said = s => {
       const f = film.get();
       if (!f || (going && !f.on && had.has(f.key))) return; // (it is on its way out)
+      stuck = s === 'waiting' ? stuck || 0 : null;
       if (s === 'ready') ready = true;
       else if (s === 'playing' && !f.on) {
         had.add(f.key);
@@ -122,7 +126,10 @@ export function useQuietTrailer(film: Film, rules: Rules) {
     const tick = () => {
       if (AppState.currentState !== 'active') return end(true);
       const f = film.get();
-      if (f?.on) return r.current.there() ? undefined : end();
+      if (f?.on) {
+        if (stuck !== null) stuck += TICK_MS;
+        return r.current.there() && (stuck || 0) < (f.muted ? STUCK_MS : STUCK_LOUD_MS) ? undefined : end();
+      }
       const item = row < IN_A_ROW && late < LATE && !isLite() && personNow()?.homeTrailers !== false ? r.current.may() : null;
       const id = item && imdbOf(item);
       if (!item || !id || had.has(id) || id !== key) {

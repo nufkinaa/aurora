@@ -155,3 +155,25 @@ test('nobody is there: four in a row and no more', async () => {
   await wait(20_000);
   expect(mockAsked.length).toBe(4);
 });
+
+test('it stands still: the picture is back, but not for a short wait, and later for somebody who listens', async () => {
+  await open();
+  await plays();
+  f.said('waiting');
+  await wait(2000);
+  f.said('playing');
+  await wait(5000);
+  expect(f.get()?.on).toBe(true);
+  // (to turn the sound on makes it wait for the sound)
+  f.set({...f.get()!, muted: false});
+  f.said('waiting');
+  await wait(5000);
+  expect(f.get()?.on).toBe(true);
+  f.said('playing');
+  f.set({...f.get()!, muted: true});
+  f.said('waiting');
+  await wait(2750);
+  expect(f.get()?.on).toBe(false);
+  await wait(600);
+  expect(f.get()).toBeNull();
+});
