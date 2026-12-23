@@ -1037,9 +1037,13 @@ router.post("/api/auth/reset/complete", async (req, res) => {
   if (tooMany("rck:" + ip, 30)) return limit.refuse(res, [["rck:" + ip, 30]]);
   const bad = passrules.check(newPassword, "newPassword");
   if (bad) return res.status(400).json(bad);
-  const t = pwreset.readToken(String(token || ""), { consume: true });
+  const t = pwreset.readToken(String(token || ""));
   const p = t ? profiles.list().find((x) => x.id === t.profileId) : null;
-  if (!p || p.locked) {
+  // (a forced reset wants a DIFFERENT password, as in /api/auth/password: asked before the token is spent)
+  if (p && !p.locked && profiles.resetDue(p.id) && (await profiles.checkPassword(p.id, String(newPassword)))) {
+    return res.status(400).json({ error: "That's the old password. Choose a different one.", code: "same", field: "newPassword" });
+  }
+  if (!p || p.locked || !pwreset.readToken(String(token), { consume: true })) {
     recordFail("rck:" + ip);
     return res.status(410).json({ error: "This reset has expired or was already used. Start again.", code: "expired" });
   }

@@ -534,3 +534,18 @@ test("a profile that is gone asks the admin for nothing", async () => {
     assert.deepEqual(pwreset.pendingForAdmin().map((r) => r.profileId), ["p-ana"]);
   });
 });
+
+test("the admin asked for a new password: a reset does not take the old one again, and is not spent on it", async () => {
+  await withServer("closed", async (call) => {
+    await addProfile("p-dan", { username: "dan", password: "dans-pass", mustReset: true });
+    const token = pwreset.issueToken("p-dan", "admin");
+    const save = (newPassword) => call("POST", "/api/auth/reset/complete", { token, newPassword }, PHONE);
+    const same = await save("dans-pass");
+    assert.deepEqual([same.status, same.body.code, same.body.field], [400, "same", "newPassword"]);
+    assert.equal((await save("dans-next")).status, 200);
+    assert.equal((await save("dans-more")).status, 410, "once");
+    // (nobody asked for a new one: the old one is his to keep)
+    const again = pwreset.issueToken("p-dan", "admin");
+    assert.equal((await call("POST", "/api/auth/reset/complete", { token: again, newPassword: "dans-next" }, PHONE)).status, 200);
+  });
+});
