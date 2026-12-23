@@ -94,6 +94,18 @@ test('the line goes twice in a moment: the place in the party is taken again on 
   expect(types()).toEqual(['party_join', 'party_join']);
 });
 
+test('Play pressed while the party waits for somebody: nobody is waited for any more', async () => {
+  await join();
+  const seen: string[][] = [];
+  const off = onPartyUpdate(p => seen.push(p.waiting || []));
+  hear('party_state', {code: 'ABCD', kind: 'wait', playing: false, position: 510, at: Date.now(), waiting: ['Dana']});
+  expect(party.current?.waiting).toEqual(['Dana']);
+  sendPartyState(true, 510, 'play'); // (the server tells the others, and not the one who pressed)
+  expect(party.current?.waiting).toEqual([]);
+  expect(seen).toEqual([[]]);
+  off();
+});
+
 test("joined on a box whose clock is wrong: where the others are is known from the answer itself", async () => {
   const p = joinParty('ABCD');
   const there = Date.now() - 7200e3; // (the server's clock)

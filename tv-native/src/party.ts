@@ -225,6 +225,11 @@ export const sendPartyState = (playing: boolean, position: number, kind: PartySt
     if (kind !== 'sync') pressed = playing ? position : null;
     return;
   }
+  // (somebody's own press: whatever the party was waiting for is over, and no word of it comes back here)
+  if (kind !== 'sync' && party.current.waiting?.length) {
+    party.current.waiting = [];
+    for (const fn of listeners.update) fn(party.current);
+  }
   const pos = Math.max(0, position || 0);
   const at = clockKnown() ? Math.round(serverNow()) : undefined;
   party.current.state = {playing: !!playing, position: pos, at: at || serverNow()};
