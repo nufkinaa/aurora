@@ -223,9 +223,19 @@ router.get(`${BASE}/ping`, async (req, res) => {
 });
 
 // ---------- 2. search ----------
+// The library's titles as norm() leaves them, kept while somebody searches: 20,000
+// episodes cost 15 to 60 ms of the server at every search without them.
+const NORMED_MS = 10 * 60 * 1000;
+let normed = new Map();
+let forget = null;
+const titleOf = (s) => {
+  let t = normed.get(s);
+  if (t === undefined) normed.set(s, (t = norm(s)));
+  return t;
+};
 // How well `text` (and its year) answers the query; 0 = not at all.
 const scoreOf = (text, year, qn, tokensQ, yearQ) => {
-  const t = norm(text);
+  const t = titleOf(text);
   if (!t) return 0;
   let s = 0;
   if (t === qn) s = 100;
@@ -252,6 +262,8 @@ const search = (q, type) => {
   const qNoYear = yearQ ? norm(qn.replace(yearM[0], " ")) : qn;
   const out = [];
   if (!qn && wantS == null) return out;
+  clearTimeout(forget);
+  forget = setTimeout(() => { normed = new Map(); }, NORMED_MS).unref();
   const score = (text, year) => Math.max(scoreOf(text, year, qn, tokensQ, yearQ), yearQ && qNoYear ? scoreOf(text, year, qNoYear, qNoYear.split(" "), yearQ) : 0);
   if ((type === "all" || type === "movie") && wantS == null) {
     for (const m of scanner.index.movies) {
