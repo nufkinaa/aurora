@@ -283,6 +283,7 @@ type Does = {
   madeDolby: () => boolean;
   noDolby: (from: number) => boolean;
   cameBack: () => void;
+  goesOn: () => void;
   stopRepairs: () => void;
   onLoad: (d: OnLoadData) => void;
   onProgress: (d: OnProgressData) => void;

@@ -310,6 +310,21 @@ test('a lighter picture, and no room for it, while the film is still on its way:
   expect(said()).not.toContain('Dune');
 });
 
+test('it moves by itself while another way is asked for: it stays as it is', async () => {
+  await open(film);
+  await start(600);
+  const was = uri();
+  stream = 503;
+  await wait(9000); // (the picture stands: the encode, and the server has no room yet)
+  for (let i = 1; i <= 20; i++) {
+    if (i === 5) stream = 200;
+    await report(604 + i);
+    await wait(940);
+  }
+  expect(uri()).toBe(was);
+  expect(said()).not.toContain('Playback stopped');
+});
+
 describe('the server starts again under its own stream', () => {
   test('a no at once is asked again every two seconds: there within two of the server', async () => {
     await onServer();

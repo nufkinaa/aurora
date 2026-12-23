@@ -39,6 +39,7 @@ export const addRepair = (p: Session) => {
   let quiet: ReturnType<typeof setTimeout> | null = null;
   // another way of getting the film that was asked for and could not be had, while the source is still the same
   let owed: {gen: number; v: VCodec} | null = null;
+  let wayProbe = 0; // the number of that asking
   p.stall = watchNew();
 
   const spot = () => spotOf({resumeAt: p.resumeAt, held: p.heldAt, cur: p.cur});
@@ -140,6 +141,8 @@ export const addRepair = (p: Session) => {
     p.switched = true;
     if (p.s.onServer) p.triedEncode = true;
     const at = spot();
+    wayProbe = p.probeToken + 1;
+    p.stall.lastCt = p.cur; // (it moved until now: that is not the film going on)
     p.startStreamAt(base, at, v, {fallbackToZero: at < 5}).then(ok => {
       if (p.gone || p.gen !== gen || p.probing) return; // (it plays, or something newer is asked for)
       Object.assign(p, {switched, triedEncode}); // (what plays is still what played)
@@ -148,6 +151,14 @@ export const addRepair = (p: Session) => {
       p.set({buffering: p.waits}); // (it may still move by itself: then nothing is waited for)
       p.stopped('film');
     });
+  };
+  // It goes on by itself while another way is still asked for (a soundbar that was slow to wake): it stays
+  // as it is.
+  p.goesOn = () => {
+    if (!p.probing || p.probeToken !== wayProbe) return;
+    ++p.probeToken;
+    p.probing = false;
+    p.set({seekWait: null, buffering: p.waits});
   };
   // The file is not played by this device after all: the encode.
   p.toEncode = () => {
@@ -366,6 +377,7 @@ export const useRepair = (p: Session) => {
   // The picture stands still while it should move, whatever the player calls it: once a second.
   useEffect(() => {
     if (p.isTorrent) return;
+    let moving = 0; // seconds in a row
     const iv = setInterval(() => {
       const ct = p.cur;
       // (our own reload is part of the wait it mends; a person's seek is waited for)
@@ -386,6 +398,8 @@ export const useRepair = (p: Session) => {
         loaded: !!p.s.uri && p.loadedUri === p.s.uri,
         party: !!p.ours(),
       });
+      moving = step === 'moved' ? moving + 1 : 0;
+      if (moving >= 3) p.goesOn();
       if (step === 'moved') {
         if (p.heldAt > 0) console.log(`[player] moving again at ${ct.toFixed(1)}`);
         p.heldAt = 0;
