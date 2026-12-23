@@ -475,6 +475,7 @@ const make = (deps) => {
     const d = data();
     const t = now();
     const ids = new Set(people().map((p) => p.id));
+    if (!ids.size) return { removed: 0 }; // (the profiles could not be read, lib/jsonstore.js safe mode: they may come back)
     const before = d.recs.length;
     let recs = d.recs.filter((r) => r && typeof r === "object" && ids.has(r.from) && ids.has(r.to) && t - (r.updatedAt || r.at || 0) < KEEP_DAYS * DAY_MS);
     // bounded: per recipient, then in all — the oldest go first

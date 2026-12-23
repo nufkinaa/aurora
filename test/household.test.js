@@ -425,6 +425,18 @@ test("prune keeps the store bounded: at most 300 per recipient, the oldest go fi
   assert.ok(!store.data.recs.some((r) => r.key === T(1).imdbId), "the oldest went");
 });
 
+test("prune: profiles that could not be read take nothing with them", () => {
+  const people = [{ id: "dana", name: "Dana" }, { id: "avi", name: "Avi" }];
+  const { hh } = rig({ people });
+  hh.send("dana", ["avi"], T(1), "");
+  hh.setSettings("dana", { muted: ["avi"] });
+  const all = people.splice(0);
+  hh.daily();
+  people.push(...all);
+  assert.equal(hh.forRecipient("avi").items.length, 1);
+  assert.equal(hh.settingsFor("dana").people.filter((p) => p.muted).length, 1);
+});
+
 test("a damaged store is read as empty, never thrown on", () => {
   const { hh, store } = rig();
   store.data = { recs: "nope", sends: null, settings: 3 };
