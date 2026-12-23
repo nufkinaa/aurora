@@ -397,7 +397,16 @@ export const api = {
     if (episode) p.set("episode", episode);
     return json(`/api/library/for?${p.toString()}`).then((r) => (r && r.item) || null);
   },
-  discoverMeta: (type, id, { low = false } = {}) => warmed(`/api/discover/meta/${type}/${id}`, 10 * 60 * 1000, { low }),
+  // `ahead`: for a title nobody has reached for. Only what the server has on file: else null, and the
+  // title's page asks for itself.
+  discoverMeta: (type, id, { low = false, ahead = false } = {}) => {
+    const url = `/api/discover/meta/${type}/${id}`;
+    if (!ahead || warm.has(url)) return warmed(url, 10 * 60 * 1000, { low });
+    return json(`${url}?ahead=1`, { priority: "low" }).then((m) => {
+      if (m && !warm.has(url)) warm.set(url, { at: Date.now(), p: Promise.resolve(m) });
+      return m;
+    });
+  },
   discoverCollection: (type, id, tmdbId) =>
     json(
       `/api/discover/collection/${type}/${encodeURIComponent(id)}${tmdbId ? `?tmdbId=${tmdbId}` : ""}`,

@@ -78,3 +78,19 @@ test("My List read right after a press has the press in it", async () => {
     assert.deepEqual(await read, { items: [{ id: "x1" }] });
   });
 });
+
+test("a title looked at ahead: what the server has on file is in hand when its page opens; what it has not is asked for then", async () => {
+  const { api } = await load("api.js");
+  for (const known of [true, false]) await withServer(async (calls) => {
+    const id = known ? "tt0000001" : "tt0000002";
+    const ahead = api.discoverMeta("movie", id, { low: true, ahead: true });
+    await settle();
+    await calls[0].say(known ? { title: "On file" } : null);
+    await ahead;
+    const page = api.discoverMeta("movie", id);
+    await settle();
+    assert.equal(calls.length, known ? 1 : 2);
+    if (!known) await calls[1].say({ title: "Fetched" });
+    assert.equal((await page).title, known ? "On file" : "Fetched");
+  });
+});

@@ -66,9 +66,12 @@ router.get("/api/imdb-for", async (req, res) => {
   res.json({ imdbId });
 });
 
-// Full metadata (backdrop, cast, episodes) for the Discover detail page
+// Full metadata (backdrop, cast, episodes) for the Discover detail page.
+// `?ahead=1`: a page that only looks ahead, nobody waits: what is on file, or null
+// (an unknown title is not asked for outside; an old answer is renewed behind it, as ever).
 router.get("/api/discover/meta/:type/:id", async (req, res) => {
   try {
+    if (req.query.ahead) return res.json(discover.metaCached(req.params.type, req.params.id));
     res.json(await discover.meta(req.params.type, req.params.id, { waiting: true }));
   } catch (err) {
     res.status(502).json({ error: err.message });

@@ -351,6 +351,9 @@ ui.test("a phone: the first titles of Continue Watching have their page's pictur
   home.body = answerA(lib);
   const begun = [1, 2, 3].map((n) => ({ id: `tt770000${n}`, imdbId: `tt770000${n}`, source: "stream", type: "movie", title: `Begun ${n}`, year: 2001, cover: lib.film1.cover }));
   home.body.rows.unshift({ id: "continue", title: "Continue Watching", items: begun });
+  // what merely stands there costs the server no question to anybody outside (?ahead=1)
+  const ahead = [];
+  page.on("request", (r) => { const m = /discover\/meta\/movie\/(tt77\d+)(.*)$/.exec(r.url()); if (m && !m[2]) ahead.push(m[1]); });
   const asked = new Set();
   page.on("request", (r) => { const m = /background.*(tt770000\d)/.exec(decodeURIComponent(r.url())); if (m && +new URL(r.url()).searchParams.get("w") > 1000) asked.add(m[1]); });
   await signIn(await freshProfile());
@@ -358,6 +361,7 @@ ui.test("a phone: the first titles of Continue Watching have their page's pictur
   await page.waitForSelector("#app .home .card");
   for (let i = 0; i < 60 && asked.size < 2; i++) await page.waitForTimeout(100);
   assert.deepEqual([...asked].sort(), ["tt7700001", "tt7700002"]);
+  assert.deepEqual(ahead.filter((id) => id === "tt7700003"), [], "the third stands in view and nobody reached for it");
 });
 
 ui.run({ concurrency: 2 });
