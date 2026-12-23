@@ -440,9 +440,10 @@ const createSnapshot = async (opts) => {
   const files = [];
   const warnings = [];
   let total = 0;
+  let mode = 0o666; // the archive is open to nobody who may not read all that is in it (config.json and .env hold passwords)
   for (const w of wanted) {
     let data = w.data ? Buffer.from(w.data) : null;
-    let st = { mtimeMs: now };
+    let st = { mtimeMs: now, mode };
     try {
       if (!data) {
         data = await fs.promises.readFile(w.abs);
@@ -471,6 +472,7 @@ const createSnapshot = async (opts) => {
     total += data.length;
     if (total > MAX_TOTAL_BYTES) throw new Error("the state to back up is over 1 GB — something that is not state is in the data folder");
     if (!splitName(w.as)) { warnings.push(`${w.as} has a name too long to archive — skipped`); total -= data.length; continue; }
+    mode &= st.mode;
     files.push({ path: w.as, size: data.length, sha256: sha256(data), mtime: new Date(st.mtimeMs).toISOString() });
     entries.push({ name: w.as, data, mtime: st.mtimeMs });
     if (hooks.afterRead) await hooks.afterRead(w);
@@ -521,7 +523,7 @@ const createSnapshot = async (opts) => {
   if (fs.existsSync(final)) throw new Error(`${name} already exists`);
   const partial = path.join(backupDir, `.${name}.partial`);
   try {
-    await fs.promises.writeFile(partial, gz);
+    await fs.promises.writeFile(partial, gz, { mode: mode | 0o600 });
     if (hooks.afterWrite) await hooks.afterWrite(partial);
     const check = await verify(partial); // from the disk, not from memory
     if (!check.ok) throw Object.assign(new Error(`the new snapshot failed its check: ${check.error}`), { verifyFailed: true });

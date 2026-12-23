@@ -68,13 +68,15 @@ const putAside = (dataDir, asideDir, backupDir, now, version) => {
   fs.mkdirSync(asideDir, { recursive: true });
   const entries = [];
   const files = [];
+  let mode = 0o666; // (of the snapshot: open to nobody who may not read all that is in it)
   for (const f of householdFiles(dataDir)) {
     let data;
     let st;
     try { data = fs.readFileSync(f.abs); st = fs.statSync(f.abs); } catch { continue; }
     const to = path.join(asideDir, ...f.rel.split("/"));
     fs.mkdirSync(path.dirname(to), { recursive: true });
-    fs.writeFileSync(to, data);
+    fs.writeFileSync(to, data, { mode: st.mode & 0o777 });
+    mode &= st.mode;
     entries.push({ name: `data/${f.rel}`, data, mtime: st.mtimeMs });
     files.push({ path: `data/${f.rel}`, size: data.length, sha256: sha256(data), mtime: new Date(st.mtimeMs).toISOString() });
   }
@@ -98,7 +100,7 @@ const putAside = (dataDir, asideDir, backupDir, now, version) => {
     while (fs.existsSync(path.join(backupDir, nameFor(t)))) t += 1000;
     const name = nameFor(t);
     const partial = path.join(backupDir, `.${name}.partial`);
-    fs.writeFileSync(partial, gz);
+    fs.writeFileSync(partial, gz, { mode: mode | 0o600 });
     if (!verifyBufferSync(fs.readFileSync(partial)).ok) throw new Error("it failed its check");
     fs.renameSync(partial, path.join(backupDir, name));
     snapshot = name;

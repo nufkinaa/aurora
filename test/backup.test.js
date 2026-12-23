@@ -146,6 +146,28 @@ test("create → verify → restore gives back every state file byte for byte, a
   assert.equal(raw.subarray(257, 262).toString(), "ustar");
 });
 
+test("a snapshot is open to nobody who may not read config.json, and its copy on the second drive neither", { skip: process.platform === "win32" && "no such thing on Windows" }, async () => {
+  const f = fakeData();
+  try {
+    const config = put(f.root, "config.json", "{\"adminPassword\":\"x\"}");
+    const make = async (dir) => {
+      const snap = await backup.createSnapshot({ dataDir: f.dataDir, backupDir: path.join(f.root, dir), configFiles: [{ abs: config, as: "config/config.json" }] });
+      const copy = await backup.mirrorSnapshot(snap.path, path.join(f.root, dir, "second"));
+      return [snap.path, copy.path].map((p) => fs.statSync(p).mode & 0o777);
+    };
+    fs.chmodSync(config, 0o644);
+    assert.deepEqual(await make("open"), [0o644, 0o644], "as ever");
+    fs.chmodSync(config, 0o600);
+    assert.deepEqual(await make("closed"), [0o600, 0o600]);
+    // and what a restore from the admin page puts aside, for a household's own closed file
+    fs.chmodSync(path.join(f.dataDir, "profiles.json"), 0o600);
+    const aside = path.join(f.root, "aside");
+    const name = require("../src/lib/restoreboot")._internals.putAside(f.dataDir, aside, path.join(f.root, "before"), Date.now(), "1");
+    assert.deepEqual([path.join(aside, "profiles.json"), path.join(f.root, "before", name)].map((p) => fs.statSync(p).mode & 0o777), [0o600, 0o600]);
+    assert.equal(fs.statSync(path.join(aside, "downloads.json")).mode & 0o777, fs.statSync(path.join(f.dataDir, "downloads.json")).mode & 0o777);
+  } finally { fs.rmSync(f.root, { recursive: true, force: true }); }
+});
+
 test("the system's own tar opens a snapshot (when there is one)", async (t) => {
   const { spawnSync } = require("child_process");
   // Windows ships bsdtar in System32; elsewhere `tar` is on the PATH
