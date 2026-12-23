@@ -27,7 +27,7 @@ const fileOf = (key) => path.join(STILL_DIR, require("crypto").createHash("md5")
 const inflight = new Map(); // file -> Promise<string|null>
 let active = 0;
 const queue = [];
-const MAX_CONCURRENT = 2;
+const MAX_CONCURRENT = require("os").availableParallelism() >= 8 ? 4 : 2; // (a series page asks for eight)
 
 const runNext = () => {
   if (active >= MAX_CONCURRENT || queue.length === 0) return;
@@ -70,13 +70,18 @@ const generate = (videoPath, outFile) => {
 // a thumbnail.
 const generateAt = (videoPath, seconds, outFile) => shoot(videoPath, Math.max(0, Math.floor(seconds)), "scale=640:-2", "4", "frame", outFile);
 
+// Where in an episode the apps ask for its picture (title/episodes.js, Episodes.tsx).
+const episodeSecond = (duration) => Math.max(30, Math.floor((duration || 600) * 0.12));
+
 const getFrame = (videoPath, seconds) => {
   if (!config.ffmpegAvailable) return Promise.resolve(null);
-  let mtime = 0;
-  try {
-    mtime = Math.floor(fs.statSync(videoPath).mtimeMs);
-  } catch {
-    return Promise.resolve(null);
+  let mtime = walkedMtime(videoPath);
+  if (mtime == null) {
+    try {
+      mtime = Math.floor(fs.statSync(videoPath).mtimeMs);
+    } catch {
+      return Promise.resolve(null);
+    }
   }
   const bucket = Math.max(0, Math.floor((Number(seconds) || 0) / 10) * 10);
   const outFile = fileOf(`${keyOf(videoPath, mtime)}|frame|${bucket}`);
@@ -169,4 +174,4 @@ const hasStill = (videoPath, now = Date.now()) => {
   return false;
 };
 
-module.exports = { getStill, getFrame, hasStill, isSoon, _internals: { made, notYet } };
+module.exports = { getStill, getFrame, episodeSecond, hasStill, isSoon, _internals: { made, notYet } };
