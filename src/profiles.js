@@ -1278,10 +1278,13 @@ const writeTitle = (state, key, row, itemId) => {
 // Fold every progress row of one profile into its title rows (newest wins). Pure
 // over the state + a key resolver. Run whenever the library or the IMDb cache
 // changes, since either can make a row resolvable (a show's id learned, a download
-// landed); it is also the migration for stores written before titles.
-const foldTitles = (state, keyFor) => {
+// landed); it is also the migration for stores written before titles. `ids`: only the
+// rows of these.
+const foldTitles = (state, keyFor, ids = null) => {
   let changed = false;
-  for (const [itemId, prog] of Object.entries(state.progress || {})) {
+  const rows = state.progress || {};
+  for (const itemId of ids || Object.keys(rows)) {
+    const prog = rows[itemId];
     if (!prog) continue;
     const key = keyFor(itemId, state.streamItems && state.streamItems[itemId]);
     if (key && writeTitle(state, key, prog, itemId)) changed = true;
@@ -1295,13 +1298,33 @@ const foldTitles = (state, keyFor) => {
 const pickRow = (t) => ({ position: t.position, duration: t.duration, finished: !!t.finished, updatedAt: t.updatedAt });
 const materializeProgress = (state, titleKeys) => {
   const out = { ...(state.progress || {}) };
-  for (const [libId, key] of titleKeys) {
-    const t = state.titles && state.titles[key];
-    if (!t) continue;
+  const { ids, first, copy } = titlePlaces(titleKeys);
+  const at = [];
+  for (const key of Object.keys(state.titles || {})) for (let i = first.get(key); i !== undefined; i = copy.get(i)) at.push(i);
+  // (in the library's order, as the rows of one second are read in it)
+  for (const i of at.sort((a, b) => a - b)) {
+    const libId = ids[i];
+    const t = state.titles[titleKeys.get(libId)];
     const cur = out[libId];
-    if (!cur || (cur.updatedAt || 0) < (t.updatedAt || 0)) out[libId] = pickRow(t);
+    if (t && (!cur || (cur.updatedAt || 0) < (t.updatedAt || 0))) out[libId] = pickRow(t);
   }
   return out;
+};
+
+// identity.js's map (library id -> title key) read the other way round, made once per
+// map: the walk above is as long as one person's history, not as the library.
+let places = { of: null };
+const titlePlaces = (titleKeys) => {
+  if (places.of === titleKeys) return places;
+  const ids = [...titleKeys.keys()];
+  const first = new Map(); // title key -> the place of its first file in `ids`
+  const copy = new Map(); // place -> the place of the title's next file
+  for (let i = ids.length - 1; i >= 0; i--) {
+    const key = titleKeys.get(ids[i]);
+    if (first.has(key)) copy.set(i, first.get(key));
+    first.set(key, i);
+  }
+  return (places = { of: titleKeys, ids, first, copy });
 };
 
 // Everything filed under one title: the title row itself and every alias row
@@ -1321,22 +1344,27 @@ const clearTitle = (state, itemId, keyFor) => {
 };
 
 // Keep every profile's title rows current with the library and the IMDb cache.
-// Memoized on identity.js's stamp: a no-op on the hot path, a full fold when
-// something changed.
-let titlesFor = null;
+// A no-op while identity.js's map is the same one. The first time every row is folded;
+// after that the rows of the library ids whose title is new or another one: a row is
+// filed under its title as it is written, and only a library id's title can change later.
+let titlesFor = null; // { keys, data }: the map and the store the rows were folded for
 const ensureTitles = () => {
   const identity = identityLib();
   const keys = identity.ensureStamped();
-  const imdb = imdbLib();
-  const stamp = `${scanner.index.version}|${imdb.version()}`;
-  if (stamp === titlesFor) return keys;
+  if (titlesFor && titlesFor.keys === keys) return keys;
+  let moved = null;
+  if (titlesFor && titlesFor.data === store.data) {
+    moved = [];
+    for (const [id, key] of keys) if (titlesFor.keys.get(id) !== key) moved.push(id);
+    if (moved.length > 1500) moved = null; // (a whole drive came: a walk of everybody's rows is shorter)
+  }
   let changed = false;
   // (only the profiles there are, not a state left behind for an id that is no profile)
-  for (const profileId of Object.keys(store.data.state || {})) {
+  if (!moved || moved.length) for (const profileId of Object.keys(store.data.state || {})) {
     if (!exists(profileId)) continue;
-    if (foldTitles(stateFor(profileId), identity.titleKeyFor)) changed = true;
+    if (foldTitles(stateFor(profileId), identity.titleKeyFor, moved)) changed = true;
   }
-  titlesFor = stamp;
+  titlesFor = { keys, data: store.data };
   if (changed) store.save();
   return keys;
 };
