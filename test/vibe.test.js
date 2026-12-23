@@ -149,6 +149,12 @@ test("row cache: a failed vibe build retries within the hour, and any older-vers
   assert.ok(!fresh(undefined));
 });
 
+test("a long series of films is whole: the newest of twenty-five are there too", () => {
+  const { mapItems } = require("../src/media/similar");
+  const films = Array.from({ length: 25 }, (_, i) => ({ id: i + 1, title: `Bond ${i + 1}`, release_date: `${1962 + i * 2}-01-01`, poster_path: "/p.jpg" }));
+  assert.deepEqual(mapItems(films, "movie").map((m) => m.tmdbId), films.map((m) => m.id));
+});
+
 // v5: themes (recs/taxonomy.json) and makers.
 test("themes: the same idea under another spelling is vibe evidence (heist ~ bank robbery ~ caper)", () => {
   const src = movie({ id: 3, genres: [80, 53], keywords: ["heist", "casino", "las vegas"] });

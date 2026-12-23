@@ -90,7 +90,6 @@ const tmdbIdFor = async (imdbId, type) => {
 const mapItems = (results, type) =>
   (results || [])
     .filter((m) => m.poster_path)
-    .slice(0, 18)
     .map((m) => ({
       type: type === "series" ? "show" : "movie",
       title: m.title || m.name || "",
