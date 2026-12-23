@@ -1,0 +1,113 @@
+// The Clipwave door (src/routes/clipwave.js), where a whole server is not needed: cuts that
+// are hung up on, a drive that is away, a borrowed poster. The contract itself, end to end:
+// test/server-routes.test.js. The library is a few made-up items, ffmpeg a process that
+// only writes.
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("fs");
+const http = require("http");
+const path = require("path");
+const cp = require("child_process");
+const express = require("express");
+const until = require("./support/until");
+
+// (before the router takes its own hold of spawn)
+const realSpawn = cp.spawn;
+let cuts = 0;
+cp.spawn = (cmd, args, opts) => {
+  if (!args.includes("pipe:1")) return realSpawn(cmd, args, opts);
+  cuts++;
+  return realSpawn(process.execPath, ["-e", "const b=Buffer.alloc(1<<20);let n=0;const w=()=>{while(n++<200)if(!process.stdout.write(b))return process.stdout.once('drain',w)};w()"], opts);
+};
+const config = require("../src/config");
+config.ffmpegAvailable = true;
+const scanner = require("../src/media/scanner");
+const router = require("../src/routes/clipwave");
+const token = require("../src/lib/clipwavetokens").create("test").token;
+const { jobs, resetOpus } = router._internals;
+
+const ITEM = { id: "film1", type: "movie", title: "Paper Harbor", year: 2019, subtitles: [], cover: null };
+let file = __filename;
+scanner.findById = (id) => (id === ITEM.id ? ITEM : null);
+scanner.resolve = (id) => (id === ITEM.id ? { kind: "video", path: file } : null);
+
+let port = 0;
+let server = null;
+test.before(async () => {
+  server = http.createServer(express().use(router));
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  port = server.address().port;
+});
+test.after(() => { cp.spawn = realSpawn; server.closeAllConnections(); server.close(); });
+const headers = { Authorization: `Bearer ${token}` };
+const ask = (p) => fetch(`http://127.0.0.1:${port}/clipwave/v1/items/${ITEM.id}${p}`, { headers });
+// asks, reads nothing of the answer, and hangs up. -> the status
+const hangUp = (p, after = "response") => new Promise((resolve, reject) => {
+  const q = http.get({ port, host: "127.0.0.1", path: `/clipwave/v1/items/${ITEM.id}${p}`, headers });
+  q.on("response", (res) => { res.on("error", () => {}); setTimeout(() => { q.destroy(); resolve(res.statusCode); }, 150); });
+  q.on("error", (e) => (after === "response" ? reject(e) : resolve(null)));
+  if (after !== "response") after.then(() => q.destroy());
+});
+
+test("a cut whose reader hangs up in the middle gives its place back: the next ones are cut too", async () => {
+  for (let i = 0; i < 4; i++) {
+    assert.equal(await hangUp("/clip?start=0&end=5"), 200, `cut ${i + 1}`);
+    await until(() => jobs() === 0, "the place of the cut is free again", 5000);
+  }
+});
+
+test("a reader that is gone before its cut begins starts none", async (t) => {
+  let looked;
+  const looking = new Promise((r) => { looked = r; });
+  let answer;
+  t.mock.method(require("../src/lib/spawner"), "run", () => { looked(); return new Promise((r) => { answer = () => r({ stdout: "libopus" }); }); });
+  resetOpus(null);
+  const before = cuts;
+  const gone = new Promise((r) => server.once("connection", (s) => s.once("close", r)));
+  await hangUp("/audio", looking);
+  await gone;
+  answer();
+  await new Promise((r) => setTimeout(r, 50));
+  assert.equal(cuts, before, "nobody waits for this sound: it is not made");
+  assert.equal(jobs(), 0);
+});
+
+test("a drive that is away: \"try again in a minute\", and nobody waits for the drive", async (t) => {
+  const away = path.join(path.parse(__filename).root, "away", "Paper Harbor.mkv");
+  file = away;
+  t.after(() => { file = __filename; ITEM.cover = null; });
+  t.mock.method(require("../src/lib/drives"), "unavailableFor", (abs) => (abs === away ? { name: "Films" } : null));
+  const touched = [];
+  for (const how of ["statSync", "existsSync"]) {
+    const real = fs[how];
+    t.mock.method(fs, how, (p, ...rest) => { if (p === away) touched.push(how); return real.call(fs, p, ...rest); });
+  }
+  resetOpus(true);
+  ITEM.cover = `/img/${ITEM.id}`;
+  scanner.resolve = (id) => (id === ITEM.id ? { kind: "video", path: away } : null);
+  for (const p of ["/clip?start=0&end=5", "/audio"]) {
+    const r = await ask(p);
+    assert.equal(r.status, 503, p);
+    assert.equal(r.headers.get("retry-after"), "60");
+    assert.equal((await r.json()).error.code, "busy");
+  }
+  assert.equal((await ask("")).status, 200, "what is known of the film is told");
+  assert.deepEqual(touched, [], "a dead network drive holds up the whole server for as long as it is asked");
+});
+
+test("a film without a cover of its own has the poster Aurora borrowed for it", async (t) => {
+  const online = require("../src/media/online");
+  const png = path.join(config.DATA_DIR, "borrowed.png");
+  fs.writeFileSync(png, Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64"));
+  t.mock.method(online, "posterFile", (name) => (name === "borrowed.png" ? png : null));
+  const fallback = require("../src/media/posterfallback");
+  const asked = [];
+  t.mock.method(fallback, "resolve", async (q) => { asked.push(q); return "borrowed.png"; });
+  ITEM.cover = fallback.urlFor({ imdbId: "tt1234567", type: "movie", title: "Paper Harbor", year: 2019 });
+  t.after(() => { ITEM.cover = null; });
+  const r = await ask("/poster");
+  assert.equal(r.status, 200);
+  assert.equal(r.headers.get("content-type"), "image/png");
+  assert.deepEqual(asked, [{ imdbId: "tt1234567", type: "movie", title: "Paper Harbor", year: 2019 }]);
+});
