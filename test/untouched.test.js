@@ -180,6 +180,14 @@ test("downloading, being moved, a drive not answering: held, never offered", () 
   for (const id of ["f1", "f2", "f3"]) assert.ok(g.keepIds.has(id), `${id} is kept out of every other list too`);
 });
 
+test("somebody who was removed is not named by their id", () => {
+  const old = film("f1", "Old Film", { sizeBytes: GB, addedAt: day(0) });
+  const by = "1a2b3c4d5e6f";
+  const g = judge({ now: day(200), settings: {}, items: [old], plays: { f1: { at: day(100), by } }, boosts: { f1: { at: day(110), by } }, people: [] });
+  assert.match(g.idle[0].why, /^Nobody watched for 100 days · last played on \w+ \d+(, \d{4})? · someone came back on /);
+  assert.deepEqual(g.idle[0].lastPlayed, { at: day(100), by: null });
+});
+
 test("a film's other version counts: its plays, and who watched it last", () => {
   const twice = { ...film("f1", "Twice"), copies: ["f1b"] };
   const never = judge({ now: day(200), settings: {}, items: [twice], people: [] });

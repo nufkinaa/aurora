@@ -93,6 +93,7 @@ const daysSince = (t, now) => Math.max(0, Math.floor((now - t) / DAY));
 const daysWord = (n) => (n === 1 ? "1 day" : `${n} days`);
 // "torrent|…", "stream|…": what was played was no file of the library (its title's key says what it was)
 const noFile = (id) => String(id).includes("|");
+const ID = /^[0-9a-f]{12}$/i; // a profile's
 const newer = (a, b) => (!a ? b || null : !b ? a : (b.at || 0) > (a.at || 0) ? b : a);
 
 // The title key a download job is for ("tt1" / "tt1:2:5"); a season pack
@@ -157,7 +158,8 @@ const judge = ({ now, settings, items = [], plays = {}, boosts = {}, jobs = [], 
   const days = s.untouchedDays;
   const limit = days * DAY;
   const byId = new Map(items.map((it) => [it.id, it]));
-  const nameOf = (pid) => { const p = people.find((x) => x.id === pid); return p ? p.name : null; };
+  // (somebody who is no longer here is nobody's name: their id is not shown)
+  const nameOf = (pid) => { const p = people.find((x) => x.id === pid); return p ? p.name : ID.test(String(pid)) ? null : pid || null; };
   const downloadsOf = jobsOf(jobs, norm);
 
   // the episodes of each show in order: "the next one on disk"
@@ -230,10 +232,10 @@ const judge = ({ now, settings, items = [], plays = {}, boosts = {}, jobs = [], 
     const own = [it.id, ...(it.copies || [])].filter((id) => uploads.has(`id:${id}`) || (id === it.id && uploads.has(at)));
     if (own.length) landed = Math.max(landed, uploads.get(at) || 0, ...own.map((id) => uploads.get(`id:${id}`) || 0));
     const all = [
-      played && { kind: "played", at: played.at, by: nameOf(played.by) || played.by || null },
+      played && { kind: "played", at: played.at, by: nameOf(played.by) },
       landed && { kind: "arrived", at: landed },
       asked && { kind: "asked", at: asked.at, by: asked.by },
-      back && { kind: "back", at: back.at, by: nameOf(back.by) || back.by || null },
+      back && { kind: "back", at: back.at, by: nameOf(back.by) },
     ].filter(Boolean);
     const last = all.reduce((a, b) => (!a || b.at > a.at ? b : a), null);
     return { played, landed, asked, back, last, writing, upload: own.length > 0, own };
@@ -247,7 +249,7 @@ const judge = ({ now, settings, items = [], plays = {}, boosts = {}, jobs = [], 
       ? ` · ${later.kind === "asked" ? `asked for${later.by ? ` by ${later.by}` : ""}` : later.kind === "back" ? `${later.by || "someone"} came back` : "arrived again"} on ${dayText(later.at, now)}`
       : "";
     if (t.played) {
-      const by = t.played.by ? nameOf(t.played.by) || t.played.by : null;
+      const by = nameOf(t.played.by);
       return `Nobody watched for ${daysWord(daysSince(t.played.at, now))} · last played${by ? ` by ${by}` : ""} on ${dayText(t.played.at, now)}${tail}`;
     }
     return `Never played · arrived ${dayText(t.landed, now)}${tail}`;
@@ -258,7 +260,7 @@ const judge = ({ now, settings, items = [], plays = {}, boosts = {}, jobs = [], 
     show: it.show || null, season: it.season ?? null, episode: it.episode ?? null, cover: it.cover || (it.show && it.show.cover) || null,
     sizeBytes: it.inUse ? 0 : it.sizeBytes || 0, fileBytes: it.sizeBytes || 0, drive: it.drive || null,
     askedBy: t.asked ? t.asked.by : null, askedAt: t.asked ? t.asked.at : null, upload: t.upload,
-    lastPlayed: t.played ? { at: t.played.at, by: nameOf(t.played.by) || t.played.by || null } : null,
+    lastPlayed: t.played ? { at: t.played.at, by: nameOf(t.played.by) } : null,
     landedAt: t.landed || null, lastTouch: t.last ? t.last.at : null, idleDays: t.last ? daysSince(t.last.at, now) : null,
     inUse: !!it.inUse, why: whyOf(it, t),
   });
@@ -600,7 +602,7 @@ const realDeps = () => {
       const who = (j) => {
         if (j.profileName) return j.profileName;
         const p = j.profile ? profiles.list().find((x) => x.id === j.profile) : null;
-        return p ? p.name : /^[0-9a-f]{12}$/i.test(String(j.profile || "")) ? null : j.profile || null;
+        return p ? p.name : ID.test(String(j.profile || "")) ? null : j.profile || null;
       };
       return list.map((j) => ({
         status: j.status, smart: !!j.smart, auto: j.auto || null, destPath: j.destPath || null, imdbId: j.imdbId || null,
