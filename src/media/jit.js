@@ -1514,7 +1514,8 @@ const ensureSegmentInner = async (dir, job, input, k, gone = null) => {
 // WARM-UP. A client that knows a start is coming (the pointer is on Play, or the
 // player is still loading its playlists) asks for the first segment with its own URL
 // and &warm=1. A hint can never cost a viewer anything:
-//  • only a job with no producer gets one, and it is nobody's reader;
+//  • only a job with no producer gets one (or with a warm-up nobody came for, which
+//    ends: the pointer moved on along the line), and it is nobody's reader;
 //  • it stops by itself WARM_AHEAD segments on, unless a real request arrives
 //    first, which makes it an ordinary producer;
 //  • an ENCODED rendition is warmed only while no encoder is running anywhere;
@@ -1522,7 +1523,7 @@ const ensureSegmentInner = async (dir, job, input, k, gone = null) => {
 // Returns "ready" (already on disk), "coming" (a producer is about to make it),
 // "started", or why not: "busy", "refused", "throttled", "no".
 const WARM_AHEAD = 2;
-const WARM_MAX_PER_MIN = 8;
+const WARM_MAX_PER_MIN = 20; // (a copied piece: half a second of one core)
 const warmStarts = [];
 const warmSegment = (dir, job, input, k, now = Date.now()) => {
   if (job.broken || !(k >= 0 && k < job.table.length)) return "no";
@@ -1549,7 +1550,7 @@ const warmSegment = (dir, job, input, k, now = Date.now()) => {
   while (warmStarts.length && now - warmStarts[0] > 60000) warmStarts.shift();
   if (warmStarts.length >= WARM_MAX_PER_MIN) return "throttled";
   warmStarts.push(now);
-  park(dir, job, "a warm-up for a spot that is no longer the one"); // (the pointer moved on along the line)
+  park(dir, job, "a warm-up for a spot that is no longer the one");
   const run = startProducer(dir, job, input, k, { quiet: true });
   run.warm = k + WARM_AHEAD * (job.per || 1);
   return "started";
