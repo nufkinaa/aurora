@@ -1040,7 +1040,7 @@ const advance = (dir, job, run) => {
     // bridged too often: this is not one damaged stretch, the index does not
     // describe the file. (Not on a finer cut: a grid is nobody's index, and on k the first
     // such place has already sent every new start to the ordinary cut, below.)
-    if (alias.length && !job.cut && ++job.bridges > MAX_BRIDGES_PER_JOB) return failJob(dir, job, `the index disagrees with the file at more than ${MAX_BRIDGES_PER_JOB} places (last: ${step.damaged})`, true);
+    if (alias.length && !job.cut && job.bridged.add(alias[0]).size > MAX_BRIDGES_PER_JOB) return failJob(dir, job, `the index disagrees with the file at more than ${MAX_BRIDGES_PER_JOB} places (last: ${step.damaged})`, true);
     // …and an ENCODED rendition is never bridged. Its keyframes follow what the decoder
     // calls one, which an HEVC film's open-GOP cue need not be, so bridging would cut
     // this rung where the copy does not, and a player that moves onto it at that seam
@@ -1735,7 +1735,7 @@ const jobFor = (dir, entry, { enc = false, hw = false } = {}) => {
       keptSig, made: null, // what the dir held from an earlier job, and how this one makes (checkKept)
       shortAt: new Map(), // segment -> runs that ended inside it (see advance)
       startFrom: new Map(), // segment -> the segment a run for it starts at (a damaged stretch)
-      bridges: 0, // damaged stretches bridged (see nextSegment)
+      bridged: new Set(), // damaged stretches bridged, by their first segment (see nextSegment)
     };
     jobs.set(dir, job);
   }

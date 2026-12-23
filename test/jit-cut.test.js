@@ -198,3 +198,10 @@ for (const [cut, k, cues] of [["k", 13, [9, 10, 11, 12, 13]], [null, 4, [9, 12]]
     assert.ok(await ask(k + 1), "and the film goes on");
   }));
 }
+
+test("one damaged place that seven producers meet, one after the other, is one place", { skip: media.skip }, () => inDamaged([21], null, async (ask, job) => {
+  for (const k of [6, 5, 4, 3, 2, 1, 0]) { // back, and back again
+    assert.ok(await ask(k), `piece ${k}`);
+    while (job.runs.size) await new Promise((r) => setTimeout(r, 20));
+  }
+}));
