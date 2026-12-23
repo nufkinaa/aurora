@@ -136,7 +136,9 @@ export const followGroup = (
       .get(code)
       .then(r => take(r.session))
       .catch((e: {status?: number; message?: string}) => {
-        if (!stopped && (e?.status === 404 || e?.status === 403)) onLost({status: e.status, message: e.message || ''});
+        if (stopped || (e?.status !== 404 && e?.status !== 403)) return;
+        stop(); // (it does not come back: nobody asks for it any more)
+        onLost({status: e.status, message: e.message || ''});
       })
       .finally(() => {
         inFlight = false;
@@ -166,21 +168,23 @@ export const followGroup = (
   const appSub = AppState.addEventListener('change', st => {
     if (st === 'active') ask();
   });
+  const stop = () => {
+    if (stopped) return;
+    stopped = true;
+    if (timer) clearTimeout(timer);
+    offUpdate();
+    offOpen();
+    try {
+      appSub.remove();
+    } catch {}
+    try {
+      send({type: 'group_unwatch'});
+    } catch {}
+  };
   if (isOpen()) watch();
   ask();
   return {
-    stop: () => {
-      stopped = true;
-      if (timer) clearTimeout(timer);
-      offUpdate();
-      offOpen();
-      try {
-        appSub.remove();
-      } catch {}
-      try {
-        send({type: 'group_unwatch'});
-      } catch {}
-    },
+    stop,
     refresh: ask,
     told: (key, verdict) => {
       if (!isOpen()) return ask();

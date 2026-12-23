@@ -22,6 +22,7 @@ const CARDS = ['a', 'b', 'c'].map(key => ({key, title: key, type: 'movie' as con
 const mockServer = {
   s: null as unknown as GroupSession,
   reads: 0,
+  gone: 0, // the status every reading is refused with
   posts: [] as string[],
   wait: null as Promise<void> | null,
   fails: [] as (number | null)[], // what the next posts are refused with
@@ -36,6 +37,7 @@ jest.mock('../../src/api', () => ({
   apiRequest: async (path: string) => {
     if (path.endsWith('/options')) return {moods: [], lengths: [], kinds: [], limits: []};
     mockServer.reads++;
+    if (mockServer.gone) throw Object.assign(new Error('No such room'), {status: mockServer.gone});
     return {session: {...mockServer.s, now: Date.now()}};
   },
   apiPost: async (path: string, body: {key?: string; verdict?: string}) => {
@@ -74,6 +76,7 @@ beforeEach(() => {
   mockSocket.deaf = false;
   mockServer.wait = null;
   mockServer.fails = [];
+  mockServer.gone = 0;
   mockServer.reads = 0;
   mockServer.posts = [];
   mockServer.s = {
@@ -142,6 +145,27 @@ test('Undo that did not come through, pressed again: the same card comes back, n
   await act(async () => void g.undo());
   await flush();
   expect(g.session!.mine).toEqual({a: 'yes'});
+});
+
+test('a room the server no longer knows is not asked for all evening', async () => {
+  await open();
+  jest.useFakeTimers();
+  try {
+    mockServer.gone = 502; // (starting again: that is asked once more)
+    await act(async () => g.refresh());
+    await flush();
+    expect(g.step).toBe('swipe');
+    mockServer.gone = 404;
+    mockServer.reads = 0;
+    for (let i = 0; i < 12; i++) {
+      await act(async () => jest.advanceTimersByTime(5000));
+      await flush();
+    }
+    expect(g.step).toBe('closed');
+    expect(mockServer.reads).toBe(1);
+  } finally {
+    jest.useRealTimers();
+  }
 });
 
 test('the same copy again (the slow poll) is not drawn', async () => {
