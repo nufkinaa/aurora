@@ -101,6 +101,13 @@ test("a command that hangs is given up at its time limit, with what it started",
   assert.match(run.output, /stopped: still running/);
 });
 
+test("a Hebrew title in a command's output stays whole where the output comes in pieces", async () => {
+  const run = { output: "" };
+  const half = "const b = Buffer.from('שלום\\n'); process.stdout.write(b.subarray(0, 3)); setTimeout(() => process.stdout.write(b.subarray(3)), 300)";
+  assert.equal(await exec(run, { cmd: process.execPath, args: ["-e", half] }), true);
+  assert.match(run.output, /שלום\n$/);
+});
+
 test("a task that throws is recorded as failed, with the reason", async () => {
   const spare = ACTIONS.find((a) => a.id === "notify-test");
   const notify = require("../src/lib/notify");

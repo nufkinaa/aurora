@@ -71,8 +71,7 @@ const exec = (run, spec, { timeoutMs = 10 * 60000, env } = {}) =>
       else child.kill();
       resolve(false);
     }, timeoutMs);
-    child.stdout.on("data", (d) => append(run, d));
-    child.stderr.on("data", (d) => append(run, d));
+    for (const out of [child.stdout, child.stderr]) out.setEncoding("utf8").on("data", (d) => append(run, d));
     child.on("error", (e) => {
       clearTimeout(timer);
       append(run, `could not start: ${e.message}\n`);
