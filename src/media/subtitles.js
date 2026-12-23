@@ -21,8 +21,9 @@ const srtToVtt = (srt) =>
     .replace(/\{\\[^}\n]*\}|<\/?font[^>\n]*>/gi, "");
 
 // Decode subtitle bytes: strict UTF-8 first, then the legacy code page that yields
-// real letters (Windows-1255 for Hebrew, Windows-1251 for Russian: the same bytes
-// are one alphabet in one page and the other in the other), and strip any BOM.
+// real letters (Windows-1255 for Hebrew, Windows-1251 for Russian, 1252 for French and its
+// neighbours: the same bytes are one alphabet in one page and another in the next), and strip
+// any BOM.
 // A UTF-16 file (Notepad's "Unicode") is told by its byte-order mark, or without one
 // by every other byte being 0 in the first kilobyte of plain text.
 const utf16Of = (buf) => {
@@ -56,7 +57,14 @@ const decodeSubtitle = (buf) => {
       const rus = new TextDecoder("windows-1251").decode(buf);
       const hebLetters = (heb.match(/[\u05d0-\u05ea]/g) || []).length;
       const rusLetters = (rus.match(/[\u0410-\u044f\u0451\u0401]/g) || []).length;
-      text = rusLetters > hebLetters ? rus : heb;
+      const count = (s, re) => (s.match(re) || []).length;
+      const utf8 = new TextDecoder("utf-8").decode(buf);
+      const west = new TextDecoder("windows-1252").decode(buf);
+      // UTF-8 all the same, with a stray byte in it (an advert pasted in, a cut-off end)
+      if (count(utf8, /\ufffd/g) * 10 < count(utf8, /[^\x00-\x7f\ufffd]/g)) text = utf8;
+      // French, Spanish, German: such a letter stands among plain ones, not among its like
+      else if (count(west, /[a-z][\xc0-\xff]|[\xc0-\xff][a-z]/gi) > count(west, /[\xc0-\xff]{2,}/g)) text = west;
+      else text = rusLetters > hebLetters ? rus : heb;
     } catch {
       text = buf.toString("utf-8");
     }
