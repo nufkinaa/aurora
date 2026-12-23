@@ -202,7 +202,7 @@ export default function ProfileGate({onChosen, notice}: {
   const start = Math.max(0, backAt);
   const toTop = () => listRef.current?.scrollToOffset({offset: 0, animated: true});
   return (
-    <Door>
+    <Door down={down}>
       {loadError && profiles === null ? (
         <View style={styles.middle}>
           <ErrorState message="Can't reach Aurora" detail={loadError} edgeLeft={false} onAction={retry} />
