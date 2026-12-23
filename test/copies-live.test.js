@@ -32,3 +32,19 @@ test("two different films in Hebrew of one year are no copies of each other; two
   scanner.scan();
   assert.deepEqual(copies.view().map((g) => [g.title, g.files]), [["הבורר", 2]]);
 });
+
+test("a film in wide format is named by its width: 1920x800 is 1080p, beside a 1280x720 copy", () => {
+  assert.equal(copies.qualityOf(800, "x", null, 1920), "1080p");
+  assert.equal(copies.qualityOf(1600, "x", null, 3840), "2160p");
+  assert.equal(copies.qualityOf(1536, "x", null, 3840), "2160p");
+  assert.equal(copies.qualityOf(536, "x", null, 1280), "720p");
+  assert.equal(copies.qualityOf(1080, "x", null, 1440), "1080p");
+  assert.equal(copies.qualityOf(480, "x", null, 854), "480p");
+  const wide = put("Movies/Wide (2001)/Wide a.mkv", 90);
+  const small = put("Movies/Wide (2001)/Wide b.mkv", 50);
+  const probe = (width, height) => ({ width, height, duration: 100, audioStreams: [], subtitleStreams: [] });
+  Object.assign(metadata._store.data, { [wide]: probe(1920, 800), [small]: probe(1280, 720) });
+  scanner.scan();
+  const g = copies.view().find((x) => x.title === "Wide");
+  assert.deepEqual(g.copies.map((c) => c.quality), ["1080p", "720p"]);
+});

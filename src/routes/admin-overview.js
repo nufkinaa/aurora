@@ -118,7 +118,7 @@ const fileOf = (id) => {
   const e = scanner.resolve(id);
   return e && e.path ? path.basename(e.path) : null;
 };
-const qualityOf = (x) => (x.height ? require("../media/copies").qualityOf(x.height, "", null) : null);
+const qualityOf = (x) => (x.height ? require("../media/copies").qualityOf(x.height, "", null, x.width) : null);
 
 router.get("/api/admin/titles/:id", answer((req) => {
   const id = String(req.params.id);

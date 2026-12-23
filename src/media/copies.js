@@ -16,13 +16,14 @@ const LIVE = ["pending", "approved", "downloading", "done"];
 // same empty name, and all films of one year would be copies of each other.
 const norm = (s) => String(s || "").normalize("NFC").toLowerCase().replace(/['’]/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 
-// "1080p" from what the file really is (its probed height), else from its
-// name, else from what the download said it was.
-const qualityOf = (height, name, fallback) => {
+// "1080p" from what the file really is (its probed size: a film in wide format is
+// 1920x800), else from its name, else from what the download said it was.
+const qualityOf = (height, name, fallback, width = 0) => {
   const h = Number(height) || 0;
-  if (h >= 1600) return "2160p";
-  if (h >= 900) return "1080p";
-  if (h >= 650) return "720p";
+  const w = Number(width) || 0;
+  if (h >= 1600 || w >= 3200) return "2160p";
+  if (h >= 900 || w >= 1700) return "1080p";
+  if (h >= 650 || w >= 1100) return "720p";
   if (h >= 520) return "576p";
   if (h > 0) return "480p";
   const m = /(2160|1440|1080|720|576|480)p/i.exec(String(name || ""));
@@ -193,7 +194,7 @@ const collect = () => {
     }
     // (a second file of a film has an id too: it can be chosen and played)
     const libraryId = known ? known.id : scanner.idForPath(abs);
-    const meta = metadata.getCached(abs);
+    const probed = known || metadata.getCached(abs) || {};
     return {
       ...base,
       abs,
@@ -204,7 +205,7 @@ const collect = () => {
       addedAt: addedAt || 0,
       libraryId,
       indexed: !!known, // the one Aurora plays unless somebody chose another
-      quality: qualityOf(known ? known.height : meta && meta.height, path.basename(abs), null),
+      quality: qualityOf(probed.height, path.basename(abs), null, probed.width),
       streaming: libraryId ? inuse.streamingNow(libraryId) : false,
       lastPlayedAt: libraryId ? inuse.lastAt(libraryId) || null : null,
       midway: libraryId ? midway.get(libraryId) || 0 : 0,
