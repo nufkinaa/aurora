@@ -1,0 +1,110 @@
+// The TV's Settings (src/screens/Settings.tsx), the way the remote drives it.
+import React from 'react';
+import TestRenderer, {act} from 'react-test-renderer';
+
+type Props = Record<string, any>;
+jest.mock('react-native', () => ({...jest.requireActual('./rn-stub.js'), ScrollView: 'ScrollView', BackHandler: {addEventListener: () => ({remove: () => {}})}}));
+function mockHost(name: string) {
+  const R = jest.requireActual('react');
+  return {__esModule: true, default: (p: Props) => R.createElement(name, p, p.children as never)};
+}
+// The focus as Android keeps it: a press moves it at once, JS hears of it later; and what asks for it with
+// `hasTVPreferredFocus` takes it the first time it asks (AuroraFocusableView.kt setPreferredFocus).
+const mockFocus = {on: ''};
+jest.mock('../../src/components/Focusable', () => {
+  const R = jest.requireActual('react');
+  return {
+    __esModule: true,
+    default: (p: Props) => {
+      const asked = R.useRef(false);
+      R.useLayoutEffect(() => {
+        if (!p.hasTVPreferredFocus || asked.current) return;
+        asked.current = true;
+        mockFocus.on = p.accessibilityLabel.split(',')[0];
+      }, [p.hasTVPreferredFocus]); // eslint-disable-line react-hooks/exhaustive-deps
+      return R.createElement('Focusable', p);
+    },
+  };
+});
+jest.mock('../../src/components/NavRail', () => mockHost('NavRail'));
+jest.mock('../../src/components/Icon', () => mockHost('Icon'));
+jest.mock('../../src/components/Sheet', () => ({Group: mockHost('Group').default}));
+jest.mock('../../src/playerOptions', () => ({CueText: mockHost('CueText').default, useAudioFx: () => null}));
+const mockApi = {
+  profiles: jest.fn(() => Promise.resolve([{id: 'p1', prefs: {}}])),
+  updateProfile: jest.fn((_: string, f: object) => Promise.resolve({id: 'p1', ...f})),
+  householdSettings: jest.fn(() => Promise.resolve({on: true, people: []})),
+  logout: jest.fn(),
+  shelf: jest.fn(() => Promise.resolve([{id: 'm9', type: 'movie', title: 'Another', imdbId: 'tt9'}])),
+};
+const mockSession = jest.fn();
+const HOME = {hero: [], rows: [{id: 'continue', title: '', items: [{id: 'e1', title: 'An episode', imdbId: 'tt3'}, {id: 'm1', type: 'movie', title: 'Heat', imdbId: 'tt1'}]}]};
+jest.mock('../../src/api', () => ({
+  api: new Proxy({}, {get: (_, k) => mockApi[k as 'profiles']}),
+  artSrc: (u?: string) => ({src: u ? {uri: u} : null}),
+  getBaseUrl: () => 'http://aurora.test',
+  getSession: () => 'a session',
+  setSession: (s: unknown) => mockSession(s),
+  homeNow: () => HOME,
+}));
+const mockSwitch = jest.fn();
+jest.mock('../../src/AppContext', () => ({useApp: () => ({profileId: 'p1', switchProfile: mockSwitch})}));
+jest.mock('@react-navigation/native', () => ({useIsFocused: () => true, useFocusEffect: (fn: () => void) => jest.requireActual('react').useEffect(fn, [fn])}));
+jest.mock('../../src/focus', () => ({useFocusFallback: () => {}}));
+jest.mock('../../src/homeScreen', () => ({askNotificationPermission: () => Promise.resolve(true), setDownloadNotices: jest.fn()}));
+jest.mock('../../src/householdLive', () => ({householdChanged: jest.fn()}));
+jest.mock('../../src/navSection', () => ({useMe: () => ({id: 'p1', name: 'Dana'}), useNewUnseen: () => false}));
+const mockAsk = jest.fn();
+jest.mock('../../src/overlay', () => ({openActions: (o: unknown) => mockAsk(o), openChoose: jest.fn(), openJoinParty: jest.fn(), openReport: jest.fn(), openUpdate: jest.fn()}));
+jest.mock('../../src/perfTier', () => ({isLite: () => false}));
+jest.mock('../../src/remote/identity', () => ({setTvName: jest.fn(), systemName: () => Promise.resolve('TV'), TV_NAMES: []}));
+jest.mock('../../src/remote/useTvName', () => ({useTvName: () => 'TV'}));
+jest.mock('../../src/telemetry', () => ({cleanExit: jest.fn(), reportError: jest.fn(), tmValue: jest.fn(), updateOffered: jest.fn()}));
+const mockToast = jest.fn();
+jest.mock('../../src/toast', () => ({showToast: (s: string) => mockToast(s)}));
+jest.mock('../../src/usage', () => ({setUsageEnabled: jest.fn()}));
+jest.mock('../../src/useDownloadLine', () => ({useDownloadLine: () => ''}));
+jest.mock('../../src/useRouteShown', () => ({useRouteShown: () => {}}));
+
+import Settings from '../../src/screens/Settings';
+import {_personInternals, enterPerson} from '../../src/personSync';
+
+let r: TestRenderer.ReactTestRenderer;
+const all = (name: string) => r.root.findAll(n => (n.type as unknown) === name).map(n => n.props as Props);
+const at = (label: string) => all('Focusable').find(p => p.accessibilityLabel.split(',')[0] === label)!;
+const rest = (group: string) => act(async () => at(group).onFocusChange(true));
+const press = (label: string) => act(async () => at(label).onPress());
+
+beforeEach(async () => {
+  jest.clearAllMocks();
+  _personInternals.reset();
+  enterPerson('p1');
+  await act(async () => {
+    r = TestRenderer.create(React.createElement(Settings as React.ComponentType<object>, {navigation: {push: jest.fn(), navigate: jest.fn()}} as object));
+  });
+});
+afterEach(async () => {
+  await act(async () => r.unmount());
+});
+
+test('the page comes with the focus on its first group', () => {
+  expect(mockFocus.on).toBe('Account');
+});
+
+test('two quick presses down stay on the second one: a group that opens does not take the focus back', async () => {
+  mockFocus.on = 'Subtitles'; // (both presses are done before JS hears of the first)
+  await rest('Watching');
+  expect(mockFocus.on).toBe('Subtitles');
+  await rest('Subtitles');
+  expect(at('Start with subtitles on')).toBeTruthy();
+});
+
+test('one press that is two settings is one write to the profile', async () => {
+  await rest('This TV');
+  await press('Automatic picture and sound');
+  await press('Surround sound');
+  await press("Match the movie's frame rate");
+  mockApi.updateProfile.mockClear();
+  await press('Automatic picture and sound');
+  expect(mockApi.updateProfile.mock.calls).toEqual([['p1', {prefs: {matchFrameRate: 'auto', surround: 'auto'}}]]);
+});

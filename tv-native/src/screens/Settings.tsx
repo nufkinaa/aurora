@@ -124,7 +124,9 @@ export default function Settings({navigation}: Props) {
                 uiId="settings.group"
                 noScale
                 edgeLeft
-                hasTVPreferredFocus={on}
+                // (as the page comes, and never again: asked for as the group opens, it took the focus back
+                // from somebody already on the next one)
+                hasTVPreferredFocus={p.id === PARTS[0].id}
                 accessibilityLabel={on ? `${p.label}, chosen` : p.label}
                 // (its lines are beside it already; OK goes to them, as RIGHT does)
                 onPress={() => lines.current?.requestTVFocus?.()}
