@@ -358,3 +358,14 @@ test("the browser of somebody who comes every day is given its cookie again, bef
     assert.deepEqual(await me({ "X-Session": kept.body.session }), [], "an app keeps no cookie");
   });
 });
+
+test("a device's 'still here' may wait for its write; a sign-in and a sign-out do not", () => {
+  reset();
+  const sid = sessions.create("p-dan");
+  assert.deepEqual(saves.splice(0), [{}]);
+  sessions._internals.store.data[sessions._internals.hash(sid)].lastSeenAt -= 10 * 60 * 1000;
+  sessions.get(sid);
+  assert.deepEqual(saves.splice(0), [{ within: 5 * 60 * 1000 }]);
+  sessions.revoke(sid);
+  assert.deepEqual(saves.splice(0), [{}]);
+});

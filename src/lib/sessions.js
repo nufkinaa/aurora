@@ -67,7 +67,7 @@ const get = (sid) => {
     // a signed-in device is connected (media/untouched.js)
     try { require("../media/untouched").seen(row.profileId, now); } catch {}
     row.expiresAt = now + lifeOf(row);
-    store.save();
+    store.save({ within: TOUCH_EVERY_MS }); // (all that a crash loses is this step of a 90-day window)
   }
   return { ...row, key };
 };
