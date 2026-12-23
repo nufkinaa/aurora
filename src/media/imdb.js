@@ -100,4 +100,11 @@ const markCustom = (title, type, year) => {
   store.save();
 };
 
-module.exports = { resolve, cachedIdFor, remember, markCustom, version: () => version, _internals: { norm, keyFor } };
+const notCustom = (title, type, year) => {
+  const key = keyFor(type, String(title || "").trim(), year);
+  if (!(store.data[key] || {}).custom) return;
+  delete store.data[key];
+  store.save();
+};
+
+module.exports = { resolve, cachedIdFor, remember, markCustom, notCustom, version: () => version, _internals: { norm, keyFor } };

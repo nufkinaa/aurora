@@ -196,17 +196,17 @@ const episodeLookup = () => {
   };
 };
 
-// The requester's display name: stored with newer jobs; looked up for jobs that
-// carry only the id; the stored value itself for the oldest jobs, which kept the
-// name (an id is twelve hex characters, a name is not).
+// The requester's display name: what they are called now; the name stored with the
+// job for somebody who is gone; the stored value itself for the oldest jobs, which
+// kept the name (an id is twelve hex characters, a name is not).
 const whoAsked = (j) => {
   if (!j) return null;
-  if (j.profileName) return j.profileName;
-  if (!j.profile) return null;
   try {
     const p = require("../profiles").list().find((x) => x.id === j.profile);
     if (p && p.name) return p.name;
   } catch {}
+  if (j.profileName) return j.profileName;
+  if (!j.profile) return null;
   return /^[0-9a-f]{12}$/i.test(j.profile) ? null : j.profile;
 };
 // The others who asked for the same download after it was on its way (`also`,
@@ -552,6 +552,12 @@ const tellWishes = (job, how, destPath = null) => {
   }
 };
 
+// Aurora put library files on another drive (lib/drives/mover.js): Map(old path → new path).
+const filesMoved = (to) => {
+  const theirs = store.data.filter((j) => j.status === "done" && to.has(j.destPath));
+  for (const j of theirs) j.destPath = to.get(j.destPath);
+  if (theirs.length) store.save();
+};
 const list = () => store.data.map(publicJob);
 // A finished job whose file the admin has since deleted from the library would sit
 // on "My downloads" as "indexing…" forever (no library id resolves for a path that
@@ -563,6 +569,13 @@ const pruneGone = () => {
   try { away = require("../lib/libroots").under; } catch {}
   const gone = store.data.filter((j) => j.status === "done" && j.destPath && !fs.existsSync(j.destPath) && !away(j.destPath));
   if (!gone.length) return;
+  // At the same place in another library folder (the drive has a new letter, somebody moved the
+  // title by hand) it was moved, not deleted.
+  for (const j of gone.splice(0)) {
+    const there = require("./idpins").elsewhere(j.destPath, fs.existsSync);
+    if (there) j.destPath = there;
+    else gone.push(j);
+  }
   store.data = store.data.filter((j) => !gone.includes(j));
   landings++;
   store.save();
@@ -2805,6 +2818,8 @@ const finish = async (job, destPath) => {
   // The film is there, with its length and its own tracks: it can be watched while its poster
   // and subtitles are still coming.
   await require("./metadata").probeAsync(destPath).catch(() => null);
+  // (A title of the catalogue: an own video that had its name, and is gone, was not looked up.)
+  try { require("./online").notCustom(job.type, job.title); } catch {}
   // (The scan also folds any history watched as a stream into the new file's title: profiles.js.)
   const listed = scanner.scanOf(destPath).then(() => {
     if (job.another && job.profile) {
@@ -3079,7 +3094,7 @@ const resume = () => {
 module.exports = {
   list, listFor, create, approve, decline, cancel, cancelOwn, removeOwn, askedAndDone, moved, remove, resume, publicJob, publicJobFor, markSeen, pruneGone, diskGate,
   queueHealth, liveInfoHashes, restartJob, pumpNow, smartOnDisk, rawJobs, slots, setMaxActive,
-  markUrgent, urgentAfter,
+  markUrgent, urgentAfter, filesMoved,
   // For the tests only, never in a running server: the pure rules, and the seams that
   // play the queue out against a fake engine.
   _internals: {

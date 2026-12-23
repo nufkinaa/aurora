@@ -214,6 +214,28 @@ test("a second upload of the same title is a copy beside it, never over it", asy
   assert.equal(fs.readFileSync(path.join(MOVIES, "UT My Clip (2024)", "UT My Clip (2024) (2).mkv"), "utf8"), "abcd");
 });
 
+test("an own video is not looked up; once it is gone, a film of its name that is sent to be looked up is", async () => {
+  const online = require("../src/media/online");
+  const imdb = require("../src/media/imdb");
+  const discover = require("../src/media/discover");
+  const { search } = discover;
+  discover.search = async () => ({ shows: [], movies: [{ imdbId: "tt0999999", title: "UT Summer", year: 2021 }] });
+  const send = async (lookup) => {
+    const { job } = await uploads.createUpload({ ...PLACE, lookup, title: "UT Summer", year: "2021", files: [{ name: "summer.mp4", size: 4 }] });
+    await uploads.writeChunk(job.id, 0, 0, fakeReq(Buffer.from("abcd")));
+    const done = await waitFor(job.id, ["done", "error"]);
+    assert.equal(done.status, "done", done.error);
+    return { own: online.isCustom("movie", "UT Summer"), is: await imdb.resolve("UT Summer", "movie", 2021) };
+  };
+  try {
+    assert.deepEqual(await send(false), { own: true, is: null });
+    assert.deepEqual(await send(true), { own: true, is: null }, "a second one beside it: the first is still somebody's own");
+    fs.rmSync(path.join(MOVIES, "UT Summer (2021)"), { recursive: true });
+    await require("../src/media/scanner").scanAsync({ force: true });
+    assert.deepEqual(await send(true), { own: false, is: "tt0999999" });
+  } finally { discover.search = search; }
+});
+
 test("an episode lands in the show's folder under Season NN", async () => {
   fs.mkdirSync(path.join(SHOWS, "UT Home Show"), { recursive: true });
   const a = await uploads.createUpload({ ...PLACE, title: "UT Home Show", year: "2023", episode: { season: "1", episode: "3" }, files: [{ name: "ep.mp4", size: 3 }] });

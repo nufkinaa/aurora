@@ -223,6 +223,26 @@ test("cold titles leave the fast drive when it runs low — oldest first, never 
   I.data().keepFast = true; // (not setKeepFast: that starts the mover, and the next test starts afresh)
 });
 
+test("what smart downloads brought is still known as theirs on the other drive: the tidy-up finds it there", { timeout: 150000 }, async (t) => {
+  for (const d of [A, B]) for (const k of ["Movies", "Shows"]) fs.rmSync(lib(d, k), { recursive: true, force: true }), fs.mkdirSync(lib(d, k), { recursive: true });
+  const downloads = require("../src/media/downloads");
+  const { store } = downloads._internals;
+  t.after(() => { store.data.length = 0; });
+  const season = path.join(show(A, "Smart Show"), "Season 01");
+  const there = path.join(lib(B, "Shows"), "Smart Show", "Season 01");
+  fs.mkdirSync(there, { recursive: true });
+  fs.writeFileSync(path.join(there, "Smart Show S01E01.mkv"), "somebody's own copy");
+  store.data.push(...[1, 2].map((e) => ({ id: `smart${e}`, type: "show", title: "Smart Show", season: 1, episode: e, status: "done", smart: true, destPath: path.join(season, `Smart Show S01E0${e}.mkv`) })));
+  meta = { "Smart Show": { lastPlayed: Date.now() - 200 * DAY } };
+  lowFast();
+  playing = [];
+  await fresh([A, B], { scores: { [A]: 92, [B]: 66 } });
+  await settle();
+  assert.equal(fs.existsSync(season), false, "it moved");
+  downloads.pruneGone();
+  assert.deepEqual(downloads.smartOnDisk().map((j) => path.relative(there, j.destPath)), ["Smart Show S01E01 (moved).mkv", "Smart Show S01E02.mkv"]);
+});
+
 test("a restart in the middle of a copy: the move goes on from where it stopped", { timeout: 150000 }, async (t) => {
   for (const d of [A, B]) for (const k of ["Movies", "Shows"]) fs.rmSync(lib(d, k), { recursive: true, force: true }), fs.mkdirSync(lib(d, k), { recursive: true });
   const dir = film(A, "Big Old Film (1990)", 40);
@@ -270,6 +290,92 @@ test("a restart in the middle of a copy: the move goes on from where it stopped"
   assert.equal(hashOf(path.join(lib(B, "Movies"), "Big Old Film (1990)", "Big Old Film (1990).mkv")), want);
   assert.equal(fs.existsSync(dir), false);
   assert.equal(I.data().moves.recent[0].result, "moved");
+});
+
+// All of it is kept by the file's path and date, and both are others after a move.
+test("a moved title keeps the timing somebody chose for its subtitles, and the pictures of its seek bar", { timeout: 150000 }, async () => {
+  const subaudio = require("../src/media/subaudio");
+  const sublang = require("../src/media/sublang");
+  const scrub = require("../src/media/scrubsprites");
+  scrub._internals.deps.dir = path.join(base, "scrub");
+  lowFast();
+  const name = "Timed Film (2002)";
+  const there = film(A, name);
+  const video = path.join(there, `${name}.mkv`);
+  const srt = path.join(there, `${name}.English.srt`);
+  fs.writeFileSync(srt, Array.from({ length: 40 }, (_, i) => `${i + 1}\n00:00:${10 + i},000 --> 00:00:${10 + i},900\nWhere have you been all of this time?\n`).join("\n"));
+  sublang.enqueue({ kind: "file", path: srt });
+  for (const end = Date.now() + 20000; !sublang.idle() && Date.now() < end;) await new Promise((r) => setTimeout(r, 20));
+  assert.equal(sublang.forFile(srt).lang, "eng");
+  // "Original timing" on the file beside it; "Fix timing" on the track inside it
+  subaudio.undo({ videoPath: video, sub: { kind: "file", path: srt } });
+  const at = fs.statSync(video).mtimeMs;
+  const plan = { parts: [{ from: 0, offset: 2.5, scale: 1 }] };
+  subaudio._internals.store.data[`emb:${video}#3`] = { v: 1, subMtime: at, video, videoMtime: at, audio: 0, source: "resync", result: { verdict: "moved", apply: true, plan, words: "2.5 s later" } };
+  const pictures = path.join(base, "scrub", scrub._internals.keyOf(video, Math.floor(at)));
+  fs.mkdirSync(pictures, { recursive: true });
+  fs.writeFileSync(path.join(pictures, "index.json"), JSON.stringify({ v: scrub.V, count: 1, sheets: 1 }));
+
+  meta = { [name]: { lastPlayed: Date.now() - 200 * DAY } };
+  playing = [];
+  await fresh([A, B], { scores: { [A]: 92, [B]: 66 } });
+  await settle();
+  const here = path.join(lib(B, "Movies"), name);
+  assert.ok(!fs.existsSync(video) && fs.existsSync(path.join(here, `${name}.mkv`)), "it moved");
+  const nowAt = (f) => path.join(here, path.basename(f));
+  assert.equal((subaudio.timingOf({ kind: "file", path: nowAt(srt) }) || {}).source, "undo", "the file's own timing, still");
+  assert.deepEqual((subaudio.planFor({ kind: "emb", video: nowAt(video), index: 3 }) || {}).plan, plan, "the track stays lined up");
+  assert.equal((sublang.forFile(nowAt(srt)) || {}).lang, "eng");
+  assert.equal((scrub._internals.readIndex(nowAt(video)) || {}).count, 1, "its pictures are not made again");
+  assert.deepEqual(Object.keys(subaudio._internals.store.data).filter((k) => k.includes(there)), [], "nothing stays of the files that are gone");
+});
+
+// "Get another version" put an .mp4 where an .mkv was: the title keeps the .mkv's id, by a pin on
+// the new file's path. Without it the film is a new one: no progress, not on My List, unrated.
+test("a title that was replaced by another version keeps its id on the drive it is moved to", { timeout: 150000 }, async () => {
+  const idpins = require("../src/media/idpins");
+  const scanner = require("../src/media/scanner");
+  lowFast();
+  const name = "Replaced Film (2003)";
+  const there = film(A, name);
+  const old = path.join(there, `${name}.mkv`);
+  const video = path.join(there, `${name}.mp4`);
+  fs.renameSync(old, video);
+  const id = scanner.makeId("video", path.join(name, `${name}.mkv`));
+  idpins.pin(video, id, old, Date.now() - 5 * DAY);
+  meta = { [name]: { lastPlayed: Date.now() - 200 * DAY } };
+  playing = [];
+  await fresh([A, B], { scores: { [A]: 92, [B]: 66 } });
+  scanner.scan();
+  assert.equal(scanner.idForPath(video), id);
+  await settle();
+  const here = path.join(lib(B, "Movies"), name, `${name}.mp4`);
+  assert.ok(!fs.existsSync(video) && fs.existsSync(here), "it moved");
+  scanner.scan();
+  assert.equal(scanner.idForPath(here), id, "what people have of it is filed under this id");
+});
+
+// What was measured holds for the file's date. Every episode's sound and credits were read once
+// more after a move, and until then the player had only what the databases say of any cut.
+test("a show that is moved keeps its measured intros and credits", { timeout: 150000 }, async () => {
+  const introdetect = require("../src/media/introdetect");
+  const scanner = require("../src/media/scanner");
+  const { store, ANALYSIS_V } = introdetect._internals;
+  lowFast();
+  const file = path.join(show(A, "Measured Show"), "Season 01", "Measured Show S01E01.mkv");
+  meta = { "Measured Show": { lastPlayed: Date.now() - 200 * DAY } };
+  playing = [];
+  await fresh([A, B], { scores: { [A]: 92, [B]: 66 } });
+  scanner.scan();
+  const id = scanner.idForPath(file);
+  store.data[id] = { mtime: Math.floor(fs.statSync(file).mtimeMs), at: 1, v: ANALYSIS_V, intro: { start: 30, end: 90 }, introSource: "audio", credits: null, source: "audio" };
+  assert.deepEqual(introdetect.get(id).intro, { start: 30, end: 90 });
+  await settle();
+  const here = path.join(lib(B, "Shows"), "Measured Show", "Season 01", "Measured Show S01E01.mkv");
+  assert.ok(!fs.existsSync(file) && fs.existsSync(here), "it moved");
+  scanner.scan();
+  assert.equal(scanner.idForPath(here), id);
+  assert.deepEqual(introdetect.get(id).intro, { start: 30, end: 90 });
 });
 
 test("a title that starts playing mid-copy: the move stops, the original is untouched, the temp copy goes", { timeout: 150000 }, async (t) => {

@@ -392,6 +392,16 @@ const sweep = (now = deps.now()) => {
   return n;
 };
 
+// Files Aurora moved to another drive (old path -> { path, was, now }: the dates there and
+// here): their pictures go along.
+const moved = async (files) => {
+  for (const [old, f] of files) {
+    const dir = dirFor(old, Math.floor(f.was));
+    memo.delete(dir);
+    await fs.promises.rename(dir, dirFor(f.path, Math.floor(f.now))).catch(() => {}); // (it had none)
+  }
+};
+
 // The quiet hours' clock: looked at every ten minutes.
 let ticker = null;
 const start = () => {
@@ -401,7 +411,7 @@ const start = () => {
 };
 
 module.exports = {
-  answerFor, sheetFile, landed, start, pump, make,
+  answerFor, sheetFile, landed, moved, start, pump, make,
   V,
   _internals: { planFor, tileAt, argsFor, cpuMsOf, jpegSize, inQuiet, keyOf, deps, queue, memo, failures, readIndex, wantsPictures, libraryVideos, quietNow },
 };

@@ -95,6 +95,25 @@ const syncKnown = (subPath, videoPath) => {
   return !!e && e.v === V && e.mtime === mtimeOf(subPath) && e.video === videoPath && e.videoMtime === mtimeOf(videoPath);
 };
 
+// Files Aurora moved to another drive (old path -> { path, was, now }: the dates there and
+// here): what was read in them is still so.
+const moved = (files) => {
+  const keys = [];
+  const take = (from, to, dates) => {
+    store.data[to] = { ...store.data[from], ...dates };
+    delete store.data[from];
+    keys.push(from, to);
+  };
+  for (const [old, f] of files) {
+    const e = store.data[old];
+    if (e && e.mtime === f.was) take(old, f.path, { mtime: f.now });
+    const s = store.data[`sync:${old}`];
+    const film = s && files.get(s.video);
+    if (film && s.mtime === f.was && s.videoMtime === film.was) take(`sync:${old}`, `sync:${f.path}`, { mtime: f.now, video: film.path, videoMtime: film.now });
+  }
+  if (keys.length) store.save({ keys });
+};
+
 // The embedded text tracks of a probe result that nothing names.
 const unnamedTracks = (meta) =>
   ((meta && meta.subtitleStreams) || []).filter((s) => s.text && !subnames.normLang(s.language) && !(s.title && subnames.normLang(s.title)));
@@ -202,4 +221,4 @@ const pump = () => {
 
 const idle = () => !running && !queue.length;
 
-module.exports = { rev: () => store.rev, forVideo, forFile, known, syncFor, syncKnown, syncVerdict, unnamedTracks, enqueue, events, idle, _internals: { cueTexts, readTrack, markForced, store } };
+module.exports = { rev: () => store.rev, forVideo, forFile, known, syncFor, syncKnown, syncVerdict, moved, unnamedTracks, enqueue, events, idle, _internals: { cueTexts, readTrack, markForced, store } };

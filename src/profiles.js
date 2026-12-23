@@ -1150,6 +1150,7 @@ const remove = (id) => {
   if (i === -1) return false;
   store.data.profiles.splice(i, 1);
   delete store.data.state[id];
+  try { require("./lib/groupdealt").forget(id); } catch {} // and what Pick together dealt them
   delete store.data.access[id]; // no orphan device log for a profile that's gone
   store.save();
   try { require("./lib/push").dropProfile(id); } catch {} // nor a phone still asking for its pushes

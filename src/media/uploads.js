@@ -598,6 +598,7 @@ const place = async (job) => {
     job.dest = path.relative(root, dest);
     console.log(`[upload] ${job.id} placed as ${dest}`);
     if (!job.lookup) await markCustom(job, dest);
+    else notCustom(job);
     await rescanFor(job, dest);
     job.status = "done";
     job.finishedAt = Date.now();
@@ -635,6 +636,12 @@ const markCustom = async (job, dest) => {
     ], { timeoutMs: 60000, maxBuffer: 64 * 1024, name: "poster" });
     if (r && r.code !== 0) await fs.promises.rm(out, { force: true }).catch(() => {});
   } catch {}
+};
+
+// …and what is sent to be looked up is, when the own video of that name has left the library.
+const notCustom = (job) => {
+  const title = scannedTitle(job);
+  if (require("./online").notCustom(job.type, title)) for (const y of new Set([job.year, null])) require("./imdb").notCustom(title, job.type, y);
 };
 
 const rescanFor = async (job, dest) => {

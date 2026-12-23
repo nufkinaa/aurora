@@ -535,9 +535,8 @@ const realDeps = () => {
       try { list = require("./downloads").rawJobs(); } catch {}
       const ms = (v) => (typeof v === "number" ? v : Date.parse(v) || 0);
       const who = (j) => {
-        if (j.profileName) return j.profileName;
         const p = j.profile ? profiles.list().find((x) => x.id === j.profile) : null;
-        return p ? p.name : /^[0-9a-f]{12}$/i.test(String(j.profile || "")) ? null : j.profile || null;
+        return p ? p.name : j.profileName || (/^[0-9a-f]{12}$/i.test(String(j.profile || "")) ? null : j.profile || null);
       };
       return list.map((j) => ({
         status: j.status, smart: !!j.smart, auto: j.auto || null, destPath: j.destPath || null, imdbId: j.imdbId || null,

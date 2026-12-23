@@ -127,6 +127,9 @@ const check = (id) => {
   const entry = scanner.resolve(id);
   if (!item || !entry || !entry.path || !item.videoUrl) return { ok: false, why: "not a playable library title" };
   if (hasHebrew(item.subtitles)) return { ok: false, why: "has Hebrew", video: entry.path };
+  // (it had nothing to translate from, and now it has: fetched since, or named from its text)
+  const last = store.data.tried[entry.path];
+  if (last && last.why === "no subtitle to translate from" && pickSource(item.subtitles)) delete store.data.tried[entry.path];
   if (stateOf(entry.path)) return { ok: true, why: stateOf(entry.path), video: entry.path, item, already: true };
   if (triedRecently(entry.path)) return { ok: false, why: store.data.tried[entry.path].why, video: entry.path };
   return { ok: true, video: entry.path, item };

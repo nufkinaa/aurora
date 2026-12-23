@@ -316,6 +316,23 @@ test("budgets: too many lines, too dear, the day's titles — refused before any
   }
 });
 
+test("a film that had nothing to translate from is translated once it has: not a week later", async () => {
+  const video = films.none;
+  const tried = subai._internals.store.data.tried;
+  tried[video] = { at: new Date().toISOString(), why: "no subtitle to translate from", until: Date.now() + 6 * 864e5 };
+  assert.equal(subai.ensure(idOf(video)), null, "still nothing: not tried again and again");
+  // somebody gets an English one ("Get subtitles"), or a track of its own is named from its text
+  const sub = video.replace(/\.mkv$/, ".English.srt");
+  fs.writeFileSync(sub, subsync.toSrt(englishCues(30)));
+  scanner.scan();
+  const done = ready();
+  assert.equal(subai.played("p-he", idOf(video)), "translating");
+  assert.equal((await done).video, video);
+  await idle();
+  assert.ok(subai.hasHebrew(itemOf(video).subtitles));
+  assert.equal(tried[video], undefined);
+});
+
 test("off: \"subtitleAi\": { \"enabled\": false } (or no key) — nothing is queued and the players are told nothing", async () => {
   config.SUB_AI.enabled = false;
   try {

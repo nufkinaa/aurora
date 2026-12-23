@@ -151,6 +151,7 @@ const extractAll = (videoPath, indices, opts = {}) =>
       try { out[i] = fs.readFileSync(f, "utf-8"); } catch { todo.push(i); }
     }
     if (!todo.length || !config.ffmpegAvailable) return resolve(out);
+    makeRoom();
     fs.mkdirSync(VTT_CACHE_DIR, { recursive: true });
     const args = ["-v", "error", "-nostdin", "-i", videoPath];
     for (const i of todo) args.push("-map", `0:s:${i}`, "-f", "webvtt", "-y", `${cacheFileFor(videoPath, mtime, i)}.part`);
@@ -214,6 +215,7 @@ const moveEmbedded = (text, audio) => {
 // The file's other text tracks, for the same pass (siblingTracks below).
 const MAX_SIBLINGS = 63;
 const deps = {
+  keep: { max: 20000, down: 19000 }, // files in the cache: about 1 GB
   textTracks: (videoPath) => {
     try {
       const meta = require("./metadata").getCached(videoPath);
@@ -265,6 +267,7 @@ const extractEmbedded = (videoPath, trackIndex, res, { alone = false } = {}) => 
     return;
   }
 
+  makeRoom();
   fs.mkdirSync(VTT_CACHE_DIR, { recursive: true });
   const tmpFile = `${cacheFile}.part`;
   // the file's other text tracks not yet in the cache nor being read
@@ -407,6 +410,9 @@ const vttText = async ({ subPath = null, videoPath = null, trackIndex = 0, origi
   if (!job) return null;
   return (await job) ? read() : null;
 };
+
+// Some 55 KB each and up to 64 a film, those of films long deleted too: the oldest go.
+const makeRoom = () => { require("../lib/dirsweep").trim(VTT_CACHE_DIR, deps.keep).catch(() => 0); };
 
 const clearCache = () => {
   try {

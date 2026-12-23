@@ -106,6 +106,25 @@ const save = (sub, videoPath, audio, source, result, ms) => {
   store.save({ within: 30 * 1000, keys: [keyOf(sub)] });
 };
 
+// Files Aurora moved to another drive (old path -> { path, was, now }: the dates there and
+// here): what somebody pressed there, and what was heard, holds here.
+const moved = (files) => {
+  const keys = [];
+  const take = (from, to, f) => {
+    const e = store.data[from];
+    const film = e && files.get(e.video);
+    if (!film || e.subMtime !== f.was || e.videoMtime !== film.was) return;
+    store.data[to] = { ...e, subMtime: f.now, video: film.path, videoMtime: film.now };
+    delete store.data[from];
+    keys.push(from, to);
+  };
+  for (const [old, f] of files) {
+    take(fileKey(old), fileKey(f.path), f);
+    for (let i = 0; i < 100; i++) take(embKey(old, i), embKey(f.path, i), f);
+  }
+  if (keys.length) store.save({ keys });
+};
+
 // ---------- the Resync button ----------
 
 const jobs = new Map(); // key -> { state, progress, startedAt, result, words, error, promise }
@@ -271,6 +290,6 @@ const idle = () => !running && !queue.length;
 
 module.exports = {
   rev: () => store.rev,
-  planFor, trackSyncAllowed, timingOf, resync, jobFor, publicJob, undo, enqueue, idle, events,
+  planFor, trackSyncAllowed, timingOf, resync, jobFor, publicJob, undo, moved, enqueue, idle, events,
   _internals: { store, deps, jobs, queue, needsWork, cuesOf },
 };
