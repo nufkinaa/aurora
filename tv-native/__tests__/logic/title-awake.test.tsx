@@ -114,6 +114,21 @@ test('what was waited for lands while the TV shows something else: it starts whe
   expect(nav.push.mock.calls[0][1].id).toBe('other');
 });
 
+test('what was waited for came in at night: the TV that is switched on in the morning does not start it', async () => {
+  await open({id: 'tt9', type: 'movie', title: 'The Other', imdbId: 'tt9', source: 'stream'});
+  await act(async () => page.page.play(null));
+  await settle();
+  await app('background');
+  server.items.other = () => ({id: 'other', type: 'movie', title: 'The Other', imdbId: 'tt9', videoUrl: '/video/other'});
+  server.jobs = [{id: 'j1', status: 'done', imdbId: 'tt9', libraryId: 'other', doneAt: new Date().toISOString()}];
+  await settle(8 * 3600e3);
+  await app('active');
+  await settle(3000);
+  expect(nav.push).not.toHaveBeenCalled();
+  expect(page.waiting).toBeFalsy();
+  expect(page.page.t.lib?.id).toBe('other');
+});
+
 test('a home video that is deleted while its page is open: Play goes with it', async () => {
   server.items.home = () => ({id: 'home', type: 'movie', title: 'Birthday 2019', videoUrl: '/video/home'});
   await open({id: 'home', type: 'movie', title: 'Birthday 2019'});
