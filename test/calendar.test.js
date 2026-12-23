@@ -485,6 +485,17 @@ test("a visit answers from what is on file: a show whose answer is old is asked 
   }
 });
 
+test("a film put in the list before it had a year: its dates are asked for all the same", async () => {
+  const availability = require("../src/media/availability");
+  const warmed = [];
+  const mods = modsOf({ list: [{ imdbId: "tt0000200", type: "movie", title: "Untold" }], availability: { warm: async (films) => { warmed.push(...films); } } });
+  await calendar.refresh(mods, NOW);
+  calendar.forProfile("p1", { now: NOW }, mods);
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(warmed.length, 2, "by the daily round and by a visit");
+  assert.ok(warmed.every((f) => availability.isAmbiguous(f, Date.now())), "one that media/availability.js looks up");
+});
+
 test("at the window's edges, in the zones furthest from UTC: every hour is on its day or left out", () => {
   for (const tz of ["Pacific/Kiritimati", "Pacific/Pago_Pago", JLM]) {
     const today = dayIn(NOW, tz);

@@ -701,7 +701,7 @@ const forProfile = (profileId, { locale = null, tz = null, grid = true, now = Da
       availOf: (id) => availability.cached(id),
       // a film whose dates are still to come in: one from this year or last (older ones
       // are out by now)
-      filmPending: (t) => availability.isAmbiguous({ ...t, type: "movie" }, now) && !!require("../config").TMDB_KEY,
+      filmPending: (t) => availability.isAmbiguous(asFilm(t, now), now) && !!require("../config").TMDB_KEY,
       ownedOf: (want) => identity.findLibraryPlayable(want, maps),
       libraryOf: (want) => identity.findLibraryFor(want, maps),
       findById: (id) => scanner.findById(id),
@@ -717,6 +717,10 @@ const forProfile = (profileId, { locale = null, tz = null, grid = true, now = Da
 
 // ---------- keeping the dates fresh ----------
 
+// What media/availability.js is asked about: a film put in a list before anybody knew its
+// year is one that is still to come.
+const asFilm = (t, now = Date.now()) => ({ imdbId: t.imdbId, type: "movie", year: t.year || new Date(now).getFullYear() });
+
 let warming = false;
 const warmFew = async (titles, mods = live(), seen = [], max = MAX_WARM) => {
   if (warming) return 0;
@@ -727,7 +731,7 @@ const warmFew = async (titles, mods = live(), seen = [], max = MAX_WARM) => {
     await collections.learn(seen, { max }).catch(() => {});
     const films = [];
     for (const t of titles) {
-      if (t.type === "movie") { films.push({ imdbId: t.imdbId, type: "movie", year: t.year }); continue; }
+      if (t.type === "movie") { films.push(asFilm(t)); continue; }
       if (spent >= max) continue;
       if (discover.metaAge("series", t.imdbId) != null || discover.metaRecentlyFailed("series", t.imdbId)) continue;
       spent++;
@@ -797,7 +801,7 @@ const refresh = async (mods = live(), now = Date.now()) => {
       ),
     );
   }
-  await availability.warm([...films.values()].map((t) => ({ imdbId: t.imdbId, type: "movie", year: t.year }))).catch(() => {});
+  await availability.warm([...films.values()].map((t) => asFilm(t, now))).catch(() => {});
   if (away > asked) throw new Error(`the catalogue did not answer for ${away} of ${todo.length} shows`);
   return `${shows.size} shows (${asked} asked again${failed ? `, ${failed} failed` : ""}), ${films.size} movies`;
 };
