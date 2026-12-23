@@ -643,14 +643,17 @@ describe('when it stops', () => {
     await wait(15000);
     expect(mockVideo.props.source.uri).not.toBe(uri);
     expect(said()).not.toContain('Try again');
+    expect(mockVideo.props.preventsDisplaySleepDuringVideoPlayback).toBe(true);
     await wait(30000);
     expect(said()).toContain('Try again');
+    expect(mockVideo.props.preventsDisplaySleepDuringVideoPlayback).toBe(false); // (nobody there: not lit all night)
     await act(async () => mockVideo.props.onBuffer({isBuffering: false}));
     for (let i = 0; i < 4; i++) {
       await report(606 + i);
       await wait(1000);
     }
     expect(said()).not.toContain('Try again');
+    expect(mockVideo.props.preventsDisplaySleepDuringVideoPlayback).toBe(true);
     expect(mockFocus.on?.id).toBe('rest');
   });
 
