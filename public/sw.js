@@ -384,8 +384,9 @@ self.addEventListener("fetch", (e) => {
   // Entering or leaving a kids profile changes what every kept answer may
   // hold (the library, home, title pages): the offline copies made as the
   // other kind of profile are dropped, so a child offline is never handed a
-  // grown-up's list, nor the reverse.
-  if (req.method === "POST" && /\/api\/kids\/(enter|exit)$/.test(req.url.split("?")[0])) {
+  // grown-up's list, nor the reverse. Signing out drops them too: with the connection off,
+  // anybody at this browser could still open the history of who just left.
+  if (req.method === "POST" && /\/api\/(kids\/(enter|exit)|auth\/logout)$/.test(req.url.split("?")[0])) {
     e.waitUntil(caches.delete(API).catch(() => {}));
     return;
   }
