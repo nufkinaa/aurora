@@ -84,6 +84,42 @@ test("a page Cinemeta did not give is not the end of the list", async () => {
   assert.deepEqual(await discover.catalog({ type: "movie", waiting: true }), { items: [], page: 0, hasMore: false, failed: true });
 });
 
+// "New": this year's titles and last year's, newest first (films a year: 480 and 660, as Cinemeta had them in 2026).
+const years = (missing = () => false) => (url) => {
+  const [, type, year] = /\/(movie|series)\/year\/genre=(\d+)/.exec(url);
+  const skip = Number((/skip=(\d+)/.exec(url) || [0, 0])[1]);
+  if (missing(Number(year), skip)) return down();
+  const n = Number(year) === new Date().getFullYear() ? 480 : 660;
+  return { metas: Array.from({ length: Math.max(0, Math.min(50, n - skip)) }, (_, i) => ({ id: `tt${type === "movie" ? 3 : 4}${year}${String(skip + i).padStart(4, "0")}`, name: `${year} ${skip + i}`, releaseInfo: year, poster: "https://images.metahub.space/p" })) };
+};
+const browse = async (opts) => {
+  const seen = [];
+  for (let page = 0; ; page++) {
+    const r = await discover.catalog({ type: "movie", category: "new", page, ...opts });
+    seen.push(...r.items.map((i) => i.title));
+    if (!r.hasMore) return { seen, last: r };
+  }
+};
+
+test("New: the films of the first months of the year are there too, before last year's", async () => {
+  const year = new Date().getFullYear();
+  answer(years());
+  const { seen } = await browse();
+  assert.equal(seen.length, 480 + 660);
+  assert.deepEqual([seen[479], seen[480]], [`${year} 479`, `${year - 1} 0`]);
+  assert.equal(new Set(seen).size, seen.length);
+});
+
+test("New: a page of the year that did not come is not the end of the list", async () => {
+  const year = new Date().getFullYear();
+  answer(years((y, skip) => y === year - 1 || skip >= 50)); // (only the first page came)
+  const { seen, last } = await browse({ waiting: true });
+  assert.equal(seen.length, 50);
+  assert.equal(last.failed, true, "'The rest couldn't be loaded', with Try again");
+  answer(years());
+  assert.equal((await browse()).seen.length, 480 + 660);
+});
+
 test("no TMDB key and Cinemeta away: the films most read about last month, on the 31st too", async (t) => {
   config.TMDB_KEY = "";
   t.mock.timers.enable({ apis: ["Date"], now: new Date(2026, 11, 31, 12) });

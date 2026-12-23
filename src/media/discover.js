@@ -220,9 +220,9 @@ const catalogStore = new RowStore("catalogue", { dir: config.CACHE_DIR, max: 400
 const catalogBusy = new Map(); // key -> Promise<entry>
 // "New" means released this year or last.
 const NEW_SPAN = 2;
-// Hard stop on how deep to walk one year's catalog. A year runs ~4 pages, so 6 is
-// headroom. The pages are cached and genre-independent.
-const NEW_PAGES_PER_YEAR = 6;
+// Hard stop on how deep to walk one year's catalog, newest first: 2026 had 10 pages of films in
+// its last week, 2025 has 14. The pages are cached and genre-independent.
+const NEW_PAGES_PER_YEAR = 20;
 const NEW_BATCH = 4;                        // source pages fetched concurrently
 const GENRE_TTL = 24 * 3600 * 1000;
 let genreCache = null; // { at, movie, series }
@@ -375,9 +375,10 @@ const newPool = async (ct, genre, waiting, fresh) => {
 const newCatalog = async (ct, genre, page, waiting, fresh) => {
   const pool = await newPool(ct, genre, waiting, fresh);
   const want = (page + 1) * PAGE_SIZE;
-  // Exact, because the pool is the same on every request.
+  // Exact, because the pool is the same on every request. (A page of it that did not come: there is more.)
   const items = pool.slice(page * PAGE_SIZE, want);
-  return { items, page, hasMore: pool.length > want, ...(pool.failed && !items.length && { failed: true }) };
+  const failed = !!pool.failed && !items.length;
+  return { items, page, hasMore: !failed && (pool.length > want || !!pool.failed), ...(failed && { failed }) };
 };
 
 // One page of one category. `page` is 0-based.
