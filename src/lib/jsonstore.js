@@ -155,6 +155,13 @@ const fsyncDir = (dir) => {
   }
 };
 
+// Every write makes a new file: it is as open to the machine's other users as the one it
+// takes the place of (an owner may have closed it: chmod 600).
+const NEW_FILE = 0o666;
+const modeIn = (st) => (st.mode & 0o777) | 0o200;
+const modeOf = (file) => { try { return modeIn(fs.statSync(file)); } catch { return NEW_FILE; } };
+const modeOfAsync = (file) => fs.promises.stat(file).then(modeIn, () => NEW_FILE);
+
 // Write `text` to `file` so that the file is always whole: temp file, fsync (unless
 // `durable: false`), rename with retries, fsync of the folder. The temp file never
 // survives a failure. Throws when it cannot be done.
@@ -164,7 +171,7 @@ const atomicWriteSync = (file, text, { durable = true } = {}) => {
   const tmp = `${file}.${process.pid}.tmp`;
   let fd = null;
   try {
-    fd = io.openSync(tmp, "w");
+    fd = io.openSync(tmp, "w", modeOf(file));
     // (on a disk that is just running full Linux writes a part, and says how much)
     const bytes = Buffer.isBuffer(text) ? text : Buffer.from(text);
     for (let at = 0; at < bytes.length;) at += io.writeSync(fd, bytes, at);
@@ -252,7 +259,7 @@ class FileWriter {
     let fh = null;
     try {
       await aio.mkdir(path.dirname(file), { recursive: true });
-      fh = await aio.open(tmp, "w");
+      fh = await aio.open(tmp, "w", await modeOfAsync(file));
       for (const part of Array.isArray(text) ? text : [text]) await fh.writeFile(part);
       if (this.durable) await fh.sync();
       await fh.close();
@@ -898,7 +905,7 @@ class JsonStore {
     const g2 = this._goodPath(2);
     const tmp = `${g1}.${process.pid}.tmp`;
     try {
-      const fd = fs.openSync(tmp, "w");
+      const fd = fs.openSync(tmp, "w", modeOf(this.filePath));
       try { fs.writeSync(fd, text); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
       const back = fs.readFileSync(tmp, "utf-8");
       if (back !== text) throw new Error("the copy did not read back as written");
@@ -1145,7 +1152,7 @@ class JsonStore {
     let fh = null;
     try {
       const blocks = Array.isArray(text) ? text : [Buffer.from(text)];
-      fh = await aio.open(tmp, "w");
+      fh = await aio.open(tmp, "w", await modeOfAsync(this.filePath));
       for (const b of blocks) await fh.writeFile(b);
       await fh.sync();
       await fh.close();

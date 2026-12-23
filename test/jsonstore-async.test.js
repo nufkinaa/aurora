@@ -424,3 +424,39 @@ test("what is due is not put off by a later save that may wait", async (t) => {
     rm(dir);
   }
 });
+
+test("a store closed to the other users of the machine (chmod 600) stays closed after a save, its last-good copies too", async () => {
+  const dir = tmp();
+  const file = path.join(dir, "profiles.json");
+  const win = process.platform === "win32"; // (it has no such modes: what would be asked of the system is looked at)
+  const house = (name) => ({ profiles: [{ id: "a", name }], state: {} });
+  fs.writeFileSync(file, JSON.stringify(house("Ann")));
+  if (!win) fs.chmodSync(file, 0o600);
+  const real = { statSync: fs.statSync, stat: fs.promises.stat, openSync: fs.openSync, open: I.aio.open };
+  const asked = {};
+  const note = (p, flags, mode) => { if (flags === "w") (asked[path.basename(p).replace(/\.json\..*/, ".json")] ||= []).push(mode); };
+  const closed = (p, st) => { if (win && String(p).startsWith(file)) st.mode = 0o100600; return st; };
+  fs.statSync = (p, ...a) => closed(p, real.statSync(p, ...a));
+  fs.promises.stat = async (p, ...a) => closed(p, await real.stat(p, ...a));
+  fs.openSync = (p, flags, mode) => { note(p, flags, mode); return real.openSync(p, flags, mode); };
+  I.aio.open = (p, flags, mode) => { note(p, flags, mode); return real.open(p, flags, mode); };
+  let s;
+  try {
+    s = new JsonStore(file, () => house("Watcher")); // (a last-good copy, at once)
+    s.data.profiles[0].name = "Ann B.";
+    s.flush();
+    s.lastGoodAt = 1; // (another one is due)
+    s.data.profiles[0].name = "Ann C.";
+    await s.persist();
+    await s.idle();
+    assert.equal(asked["profiles.json"].length, 4, "two saves, two last-good copies");
+    assert.ok(asked["profiles.json"].every((m) => m === 0o600), String(asked["profiles.json"]));
+    if (!win) for (const n of ["", ".good1", ".good2"]) assert.equal(fs.statSync(file + n).mode & 0o777, 0o600, n);
+  } finally {
+    Object.assign(fs, { statSync: real.statSync, openSync: real.openSync });
+    fs.promises.stat = real.stat;
+    I.aio.open = real.open;
+    if (s) forget(s);
+    rm(dir);
+  }
+});
