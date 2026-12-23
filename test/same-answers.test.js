@@ -10,7 +10,7 @@ const zlib = require("zlib");
 const crypto = require("crypto");
 const { WebSocketServer } = require("ws");
 const { diff, compare, noiseOf, real, names, view, shape } = require("../tools/runtime/compare");
-const { client, run, routesOf, reached } = require("../tools/runtime/answers");
+const { client, run, choose, routesOf, reached } = require("../tools/runtime/answers");
 
 const places = (d) => d.map((x) => `${x.kind} ${x.at}`);
 const json = (v, headers = []) => ({ status: 200, headers: ["Content-Type", "application/json; charset=utf-8", ...headers], body: Buffer.from(typeof v === "string" ? v : JSON.stringify(v)) });
@@ -127,7 +127,7 @@ test("a time inside a text is a time, and what is drawn by lot is not a differen
 
 // ---------------------------------------------------------------- whole servers, small ones
 // change(name, answer): what this version answers instead
-const house = async (t, { change = (_, x) => x, chance = false, slow = 0 } = {}) => {
+const house = async (t, { change = (_, x) => x, chance = false, slow = 0, stumbles = 0, mute = false } = {}) => {
   let asked = 0, saved = 0;
   const secret = crypto.randomBytes(8).toString("hex");
   const srv = http.createServer((req, res) => {
@@ -147,17 +147,20 @@ const house = async (t, { change = (_, x) => x, chance = false, slow = 0 } = {})
         out = { kept: true };
       }
       if (!out) { res.statusCode = 404; out = { error: "none" }; }
+      if (name === "GET /api/list" && asked <= stumbles) { res.statusCode = 503; out = { error: "busy" }; }
       out = change(name, out);
       res.setHeader("Content-Type", "application/json");
       res.end(typeof out === "string" ? out : JSON.stringify(out));
     });
   });
-  const wss = new WebSocketServer({ server: srv });
+  const wss = new WebSocketServer(mute ? { noServer: true } : { server: srv });
+  const lines = new Set();
+  if (mute) srv.on("upgrade", (_, socket) => lines.add(socket)); // (taken, and never answered)
   wss.on("connection", (ws) => ws.on("message", (d) => { let m = null; try { m = JSON.parse(d); } catch { return; } ws.send(JSON.stringify({ type: "library_updated" })); if (m.type === "hello") ws.send(JSON.stringify(change("hello", { type: "hello_ok", code: secret }))); if (m.type === "join") ws.send(JSON.stringify({ type: "joined", right: m.code === secret })); }));
   await new Promise((ok) => srv.listen(0, "127.0.0.1", ok));
   const port = srv.address().port;
-  t.after(() => { for (const c of wss.clients) c.terminate(); srv.closeAllConnections(); srv.close(); });
-  return client({ url: `http://127.0.0.1:${port}`, port, session: (i) => ({ "X-Session": `session-${i}` }), profile: (i) => `person-${i}` }, "a house");
+  t.after(() => { for (const c of wss.clients) c.terminate(); for (const s of lines) s.destroy(); srv.closeAllConnections(); srv.close(); });
+  return client({ url: `http://127.0.0.1:${port}`, port, session: (i) => ({ "X-Session": `session-${i}` }), profile: (i) => `person-${i}`, patience: 300 }, "a house");
 };
 const questions = [
   { name: "me on a TV", group: "a", p: "/api/me", who: 0, app: "tv" }, { name: "me on the website", group: "a", p: "/api/me", who: 1, app: "web" }, { name: "nobody", group: "a", p: "/api/me", who: null },
@@ -166,8 +169,8 @@ const questions = [
   { name: "talk", group: "a", talk: [{ on: "x", open: { who: 0, app: "tv" } }, { on: "x", say: { type: "hello" }, learn: (msgs, m) => { m.v.said = msgs[0].code; } }, { on: "x", say: (m) => ({ type: "join", code: m.v.said }) }, { on: "x", say: "{not JSON" }] },
   { name: "no HTTP", group: "a", raw: "hello\r\n\r\n" },
 ];
-const ask = async (t, change, { chance = false, slow = [0, 0, 0], control = true } = {}) => {
-  const [before, after, again] = await Promise.all([house(t, { chance, slow: slow[0] }), house(t, { chance, change, slow: slow[1] }), house(t, { chance, slow: slow[2] })]);
+const ask = async (t, change, { chance = false, slow = [0, 0, 0], stumbles = 0, mute = false, control = true } = {}) => {
+  const [before, after, again] = await Promise.all([house(t, { chance, slow: slow[0] }), house(t, { chance, change, slow: slow[1], mute }), house(t, { chance, slow: slow[2], stumbles })]);
   const r = await run({ before, after, control: control ? again : null, questions, waits: [5, 10] });
   for (const c of [before, after, again]) c.close();
   return r;
@@ -208,6 +211,29 @@ test("a server that was only not ready yet is asked again, and named", async (t)
   assert.deepEqual([r.different.length, r.late], [0, ["list"]]);
 });
 
+test("an old server that stumbled once is asked again, and hides nothing; one that never agrees with the other is named", async (t) => {
+  const other = (name, x) => (name === "GET /api/list" ? { ...x, late: "no" } : x);
+  assert.deepEqual((await ask(t, undefined, { stumbles: 1 })).late, ["list"]);
+  const r = await ask(t, other, { stumbles: 1 });
+  assert.deepEqual([r.different.map((d) => d.name), r.unknown], [["list"], []]);
+  const never = await ask(t, other, { stumbles: 99 });
+  assert.deepEqual([never.different, never.unknown], [[], ["list"]]);
+});
+
+test("a server that takes the socket and never answers is a difference, not a wait without an end", { timeout: 20000 }, async (t) => {
+  const r = await ask(t, undefined, { mute: true });
+  assert.deepEqual(r.different.map((d) => d.name), ["talk"]);
+});
+
+test("--only: with a question go those that leave something for it; a word no question has is an error", () => {
+  const all = [{ name: "admin: overview", group: "admin" }, { name: "admin: the door open", group: "admin", m: "POST" }, { name: "open house: begin", group: "open house", m: "POST", needs: "admin: the door open" }, { name: "open house: me", group: "open house", needs: "admin: the door open" }, { name: "page: /", group: "page" }];
+  const of = (only) => choose(all, only).map((q) => q.name);
+  assert.deepEqual(of(null), all.map((q) => q.name));
+  assert.deepEqual(of("OPEN HOUSE: me"), ["admin: the door open", "open house: begin", "open house: me"]);
+  assert.deepEqual(of("page"), ["page: /"]);
+  assert.throws(() => of("no such word"), /no question has "no such word"/, "it ended with 0, no difference");
+});
+
 test("without the third server chance counts as a difference", async (t) => {
   const r = await ask(t, undefined, { chance: true, control: false });
   assert.deepEqual(r.different.map((d) => d.name), ["list"]);
@@ -234,6 +260,7 @@ test("every question can be put: an address, a conversation or bytes, and no two
   for (const q of all) assert.equal([q.p, q.talk, q.raw].filter(Boolean).length, 1, q.name);
   const twice = all.map((q) => q.name).filter((n, i, a) => a.indexOf(n) !== i);
   assert.deepEqual(twice, []);
+  for (const q of all) if (q.needs) assert.ok(all.findIndex((x) => x.name === q.needs) < all.indexOf(q) && all.some((x) => x.name === q.needs), `${q.name} needs ${q.needs}`);
   assert.deepEqual(all.filter((q) => /torrent|\/drives|\/net\/|update\/restart/.test(String(q.p))).map((q) => q.name), [], "nothing that reaches out of the test");
   for (const app of ["web", "tv", "phone", "old", "none"]) assert.ok(all.some((q) => q.app === app), app);
 });

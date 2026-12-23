@@ -12,7 +12,7 @@
 //        --routes                              also print the routes no question reaches
 //        --list                                print the questions and stop
 //
-//   ends with 0: no difference; 1: differences; 2: it could not be tried
+//   ends with 0: no difference; 1: differences; 2: it could not be tried, or a question could not be compared
 //
 // Three private servers stand on this machine for some minutes (tools/backend-perf/instance.js: a made-up
 // household, no internet, their own folders): the old version, the new one, and the old one ONCE MORE.
@@ -35,7 +35,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36";
 
 // One server, as the questions see it: its address, what they learnt from it, how each app speaks to it.
-//   srv { url, port, root?, adminPassword?, session(i) -> { "X-Session" }, profile(i), log?() }
+//   srv { url, port, root?, adminPassword?, session(i) -> { "X-Session" }, profile(i), log?(), patience? (ms for an upgrade) }
 const client = (srv, label) => {
   const known = names();
   known.set(`127.0.0.1:${srv.port}`, "host");
@@ -114,7 +114,7 @@ const client = (srv, label) => {
     for (const st of steps) {
       now = [];
       if (st.open) {
-        const ws = new WebSocket(srv.url.replace(/^http/, "ws"), { headers: as(st.open, "socket") });
+        const ws = new WebSocket(srv.url.replace(/^http/, "ws"), { headers: as(st.open, "socket"), handshakeTimeout: srv.patience || 10000 });
         sockets[st.on] = ws;
         ws.on("message", (d) => { last = Date.now(); const text = String(d); let type = "?"; try { type = JSON.parse(text).type; } catch {} if (ASIDE.has(type)) aside.add(type); else now.push({ on: st.on, type, text }); });
         ws.on("close", (code, why) => { last = Date.now(); closed[st.on] = `${code} ${why}`; });
@@ -127,12 +127,12 @@ const client = (srv, label) => {
         if (ws && ws.readyState === 1) ws.send(typeof x === "string" ? x : JSON.stringify(x));
       }
       await quiet();
-      if (st.learn) st.learn(now.map((x) => { try { return JSON.parse(x.text); } catch { return {}; } }), m);
+      if (st.learn) { try { st.learn(now.map((x) => { try { return JSON.parse(x.text); } catch { return {}; } }), m); } catch {} } // (it said nothing of the kind: a difference, not the end of the asking)
       said.push(now);
     }
     const left = { ...closed };
     for (const [k, ws] of Object.entries(sockets)) { left[k] ||= "open"; ws.terminate(); }
-    const parse = (text) => { try { return JSON.parse(known.in(text)); } catch { return text; } };
+    const parse = (text) => { try { return known.of(JSON.parse(text)); } catch { return known.in(text); } };
     return { status: 0, headers: {}, body: { steps: said.map((list) => Object.groupBy(list, (x) => `${x.on} ${x.type}`)).map((g) => Object.fromEntries(Object.keys(g).sort().map((k) => [k, g[k].map((x) => parse(x.text))]))), left } };
   };
 
@@ -156,7 +156,18 @@ const client = (srv, label) => {
 
 // ---------------------------------------------------------------- the asking
 const isRead = (q) => !!(q.talk || q.raw || !q.m || q.m === "GET" || q.m === "HEAD");
+// --only: the questions with one of these words in their names, and with them those that leave something for them
+const choose = (questions, only) => {
+  if (!only) return questions;
+  const words = only.toLowerCase().split(",").filter(Boolean);
+  const asked = new Set(questions.filter((q) => words.some((w) => q.name.toLowerCase().includes(w))));
+  if (!asked.size) throw new Error(`no question has "${only}" in its name (--list prints them)`);
+  const groups = new Set([...asked].map((q) => q.group)), needed = new Set([...asked].map((q) => q.needs));
+  return questions.filter((q) => asked.has(q) || needed.has(q.name) || (groups.has(q.group) && (q.learn || !isRead(q))));
+};
 const WAITS = [400, 1500, 4000];
+// (two old servers gave answers that have nothing in common: whatever the new one says would pass for chance)
+const blind = (noise) => [".status", ".error", ".body.sha1", ".body"].some((p) => noise.has(`value ${p}`) || noise.has(`type ${p}`)) || noise.has("under .body") || noise.has("under ");
 // -> { of, same, chance, late, unknown, different: [{ name, group, diffs, held }], asked: [[method, path]] }
 const run = async ({ before, after, control, questions, onDiff = () => {}, onStep = () => {}, waits = WAITS }) => {
   const all = [before, after, control].filter(Boolean);
@@ -165,12 +176,14 @@ const run = async ({ before, after, control, questions, onDiff = () => {}, onSte
     onStep(i, q);
     if (q.wait) await sleep(q.wait);
     const noise = new Set();
-    let left = [], round = 0, seen;
+    let left = [], round = 0, seen, dark = false;
     for (; ; round++) {
       seen = await Promise.all(all.map((c) => c.answer(q)));
-      if (control) noiseOf(compare(seen[0].seen, seen[2].seen), noise);
-      left = real(compare(seen[0].seen, seen[1].seen), noise, q.luck);
-      if (!left.length || !isRead(q) || round >= waits.length) break;
+      const chance = control ? noiseOf(compare(seen[0].seen, seen[2].seen)) : noise;
+      dark = blind(chance); // (asked again: one of the old ones may only have been slow)
+      if (!dark) for (const x of chance) noise.add(x);
+      left = dark ? [] : real(compare(seen[0].seen, seen[1].seen), noise, q.luck);
+      if ((!left.length && !dark) || !isRead(q) || round >= waits.length) break;
       await sleep(waits[round]);
     }
     for (const x of [q, ...(q.talk || []).map((st) => st.ask).filter(Boolean)]) if (x.p) { try { out.asked.push([x.m || "GET", typeof x.p === "string" ? x.p : x.p(before.m)]); } catch {} }
@@ -183,7 +196,7 @@ const run = async ({ before, after, control, questions, onDiff = () => {}, onSte
       out.different.push(d);
       onDiff(d);
     } else {
-      if ([".status", ".error", ".body.sha1", ".body"].some((p) => noise.has(`value ${p}`) || noise.has(`type ${p}`)) || noise.has("under .body") || noise.has("under ")) out.unknown.push(q.name);
+      if (dark) out.unknown.push(q.name);
       else if (round) out.late.push(q.name);
       else if (compare(seen[0].seen, seen[1].seen).length) out.chance.push({ name: q.name, places: [...new Set([...noise].filter((x) => !x.startsWith("under ")).concat(compare(seen[0].seen, seen[1].seen).map((d) => `${d.kind} ${place(d.at)}`)))] });
       else out.same++;
@@ -240,7 +253,7 @@ const settle = async (c, { ms = 420000, least = 45000, every = 3000, calm = 4 } 
   }
 };
 
-module.exports = { client, run, routesOf, reached, settle };
+module.exports = { client, run, choose, routesOf, reached, settle };
 
 // ---------------------------------------------------------------- by hand
 const main = async () => {
@@ -261,10 +274,7 @@ const main = async () => {
   const build = said("films") || said("shows") || said("profiles") ? { films: said("films") ?? undefined, shows: said("shows") ?? undefined, profiles: said("profiles") ?? undefined } : {};
   const ds = dataset.build(build);
   if (ds.sessions.length < 5) throw new Error("the questions need five profiles or more");
-  let questions = require("./questions")(ds);
-  const words = said("only") && said("only").toLowerCase().split(",").filter(Boolean);
-  // (a question that leaves something for a later one is asked with it)
-  if (words) { const g = new Set(questions.filter((q) => words.some((w) => q.name.toLowerCase().includes(w))).map((q) => q.group)); questions = questions.filter((q) => words.some((w) => q.name.toLowerCase().includes(w)) || (g.has(q.group) && (q.learn || !isRead(q)))); }
+  const questions = choose(require("./questions")(ds), said("only"));
   if (arg("list")) { for (const q of questions) console.log(`${q.name}${typeof q.p === "string" ? `   ${q.m || "GET"} ${q.p}` : ""}`); return 0; }
   const nodeOf = (p) => { try { return execFileSync(p, ["--version"], { encoding: "utf8" }).trim(); } catch (e) { throw new Error(`${p} does not run: ${e.message}`); } };
   console.log(`old   ${A.say}, ${nodeOf(oldNode)}\nnew   ${B.say}, ${nodeOf(newNode)}`);
@@ -287,9 +297,8 @@ const main = async () => {
     const gone = R[0].filter((r) => !R[1].includes(r)), fresh = R[1].filter((r) => !R[0].includes(r));
     if (gone.length) console.log(`\nroutes that are gone (an app may still ask):\n  ${gone.join("\n  ")}`);
     if (fresh.length) console.log(`\nroutes that are new:\n  ${fresh.join("\n  ")}`);
-    const calm = await Promise.all([before, after, control].filter(Boolean).map((c) => settle(c).then((ok) => ok || console.log(`(${c.label}: its Home, library and search had not come to rest after seven minutes)`))));
+    await Promise.all([before, after, control].filter(Boolean).map((c) => settle(c).then((ok) => ok || console.log(`(${c.label}: its Home, library and search had not come to rest after seven minutes)`))));
     console.log(`\n${servers.length} servers, ready after ${Math.round((Date.now() - began) / 1000)} s; ${questions.length} questions`);
-    if (calm.length !== servers.length) return 2;
     // (refusals are the same in every version, and would pass for "no difference")
     const mine = await before.ask({ p: `/api/profiles/${before.srv.profile(0)}/state`, who: 0, app: "old" });
     if (mine.status !== 200) throw new Error(`the old version does not take the household's sign-in (${mine.status || mine.error}): there is nothing to compare`);
@@ -319,7 +328,7 @@ const main = async () => {
     console.log(`\n${res.of} questions in ${Math.round((Date.now() - t0) / 1000)} s: ${res.same} the same in every byte, ${res.chance.length} but for chance, ${res.late.length} when asked again, ${res.unknown.length} not comparable, ${res.different.length} DIFFERENT. ${got.size} of ${R[1].length} routes reached.`);
     if (said("out")) fs.writeFileSync(said("out"), JSON.stringify({ at: new Date().toISOString(), old: A.say, new: B.say, oldNode, newNode, routesGone: gone, routesNew: fresh, notReached: not, log: bad, ...res }, null, 1));
     if (res.stopped && res.stopped.label !== "new") return 2;
-    return res.different.length || gone.length || res.stopped ? 1 : 0;
+    return res.different.length || gone.length || res.stopped ? 1 : res.unknown.length ? 2 : 0;
   } finally { for (const s of servers) await s.stop(); }
 };
 if (require.main === module) main().then((c) => process.exit(c), (e) => { console.error(e.message); process.exit(2); });

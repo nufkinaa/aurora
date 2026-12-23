@@ -8,6 +8,7 @@
 //   types    only which fields there are and their kind: an answer full of measurements
 //   luck     the places in it that are drawn by lot (what kind of thing is there is compared all the same)
 //   cut      stop reading after so many bytes      wait   so many ms before it
+//   needs    the name of a question of another part without which this one says nothing (--only asks it too)
 //   talk     not a request but a conversation over the socket (answers.js: converse)      raw   bytes on a bare line
 //
 // Not asked, on purpose: the torrent streaming routes, and whatever would reach the internet, a drive, the
@@ -480,7 +481,7 @@ module.exports = (ds) => {
   post("an error that is known", "/api/admin/telemetry/errors/none/state", { state: "known" });
   post("the stores that were mended, seen", "/api/admin/stores/ack", {});
   post("this film stays", "/api/admin/library/keep", { id: f[0], on: true });
-  post("a report closed", (m) => `/api/admin/reports/${m.v.report || "none"}/status`, { status: "closed" });
+  post("a report closed", (m) => `/api/admin/reports/${m.v.report || "none"}/status`, { status: "closed" }, { needs: "write: a problem" });
   q("a report gone", (m) => `/api/admin/reports/${m.v.report || "none"}`, { m: "DELETE" });
   post("the library again", "/api/admin/rescan", {});
   post("a message to all", "/api/admin/broadcast", { message: "Dinner" });
@@ -496,7 +497,7 @@ module.exports = (ds) => {
 
   // ---------------------------------------------------------------- the same house with its door open
   post("the door open", "/api/admin/auth-mode", { mode: "open" });
-  part("open house", { who: null, app: "tv" });
+  part("open house", { who: null, app: "tv", needs: "admin: the door open" });
   for (const [n, p] of [["me", "/api/me"], ["server-info", "/api/server-info"], ["profiles", "/api/profiles"], ["home", `/api/home?slim=1&profile=${me}`], ["library", "/api/library?slim=1&type=movie"], ["state", `/api/profiles/${me}/state`], ["a child's home", `/api/home?slim=1&profile=${K}`], ["a child's film", `/api/item/${f[0]}?profile=${K}`], ["film", `/api/item/${f[0]}?profile=${me}`],
     ["the film itself", `/stream/video/${f[0]}`], ["may it have a sign-in?", `/api/auth/claimable/${me}`], ["no such profile", "/api/profiles/nobody/state"], ["search", `/api/search?v=2&q=silent&profile=${me}`]]) q(n, p, { cut: p.startsWith("/stream") ? 1000 : 0 });
   post("open a profile, no PIN", `/api/profiles/${me}/unlock`, {});
@@ -504,7 +505,7 @@ module.exports = (ds) => {
   post("ask for a profile", "/api/profiles", { name: "New One", realName: "New One", password: "made up for this" }, { learn: (j, m) => { m.v.request = m.name(j && j.request && j.request.id, "request"); }, luck: /\.(color|avatar)$/ });
   post("into the child's", "/api/kids/enter", { profile: K }, { app: "web" });
   part("admin", { who: "admin", app: "web" });
-  post("a new one, yes", (m) => `/api/admin/profile-requests/${m.v.request || "none"}/approve`, {}, { learn: (j, m) => { m.v.fresh = m.name(j && (j.id || (j.profile && j.profile.id)), "new profile"); }, luck: /\.(color|avatar)$/ });
+  post("a new one, yes", (m) => `/api/admin/profile-requests/${m.v.request || "none"}/approve`, {}, { needs: "open house: ask for a profile", learn: (j, m) => { m.v.fresh = m.name(j && (j.id || (j.profile && j.profile.id)), "new profile"); }, luck: /\.(color|avatar)$/ });
   q("a new one, its home", (m) => `/api/home?slim=1&profile=${m.v.fresh}`, { who: null, app: "tv" });
   q("a profile that is none, gone", "/api/profiles/none", { m: "DELETE" });
   q("a new one, gone again", (m) => `/api/admin/profiles/${m.v.fresh || "none"}`, { m: "DELETE" });
