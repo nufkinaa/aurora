@@ -109,6 +109,19 @@ test("a goodbye does not wait for a drive that hangs: the title's other version 
   assert.equal(await bye(), 204);
   assert.deepEqual(said, [here]);
   assert.deepEqual([...looks.held, ...looks.free], [], "a drive known not to answer is not asked");
+
+  // it stopped answering this moment and nobody knows yet
+  drivesNow(false);
+  said.length = 0;
+  const { limits } = H.S("lib/drives");
+  const wait = limits.guardTimeoutMs;
+  limits.guardTimeoutMs = 200;
+  const stat = fs.promises.stat;
+  let hung = 0;
+  fs.promises.stat = (p, ...rest) => (String(p) === files.there ? (hung++, new Promise(() => {})) : stat.call(fs.promises, p, ...rest));
+  t.after(() => { limits.guardTimeoutMs = wait; fs.promises.stat = stat; });
+  assert.equal(await Promise.race([bye(), new Promise((r) => { setTimeout(r, 3000, "no answer").unref(); })]), 204);
+  assert.deepEqual([said, hung], [[here], 1]);
 });
 
 test("a saved copy of a film on a drive that hangs: told to come back later, not that the copy is gone", async (t) => {

@@ -705,7 +705,7 @@ router.post("/stream/transcode/:id/jit/bye", async (req, res) => {
     if (!entry) continue;
     try {
       // (another version may lie on another drive than the one this request was let through for)
-      if (drivesLib().isDown(entry.path)) continue;
+      if (drivesLib().isDown(entry.path) || !(await drivesLib().guard(entry.path, viewer)).ok) continue;
       const st = await fs.promises.stat(entry.path);
       jit.release(`${id}-${Math.floor(st.mtimeMs)}`, viewer);
       remux.release(id, st.mtimeMs, viewer);
