@@ -113,7 +113,13 @@ const remember = (video, why, { days = opts().retryDays, until = null } = {}) =>
 };
 
 // ---------- the queue ----------
-const queue = []; // { id, video, why, skipProviders }
+const queue = []; // { id, video, why, skipProviders }, who waits the most first
+const RANK = { asked: 0, opened: 1 }; // a player asked; somebody watches it; then the rest
+const rankOf = (why) => (Object.hasOwn(RANK, why) ? RANK[why] : 2);
+const line = (job) => {
+  const at = queue.findIndex((q) => rankOf(q.why) > rankOf(job.why));
+  queue.splice(at < 0 ? queue.length : at, 0, job);
+};
 const queued = new Set(); // video paths
 let running = null; // { video, id }
 
@@ -134,14 +140,17 @@ const check = (id) => {
 };
 
 // -> "queued" | "translating" | null (nothing will happen)
-const ensure = (id, { why = "asked", front = false, skipProviders = false } = {}) => {
-  const c = check(id);
+const ensure = (id, { why = "landed", skipProviders = false } = {}) => {
+  const c = check(id, why);
   if (!c.ok) return null;
-  if (c.already) return stateOf(c.video);
+  if (c.already) {
+    // waiting its turn, and now somebody waits for it: it moves up
+    const at = queue.findIndex((q) => q.video === c.video);
+    if (at >= 0 && rankOf(why) < rankOf(queue[at].why)) line({ ...queue.splice(at, 1)[0], why, skipProviders });
+    return stateOf(c.video);
+  }
   queued.add(c.video);
-  const job = { id, video: c.video, why, skipProviders };
-  if (front) queue.unshift(job);
-  else queue.push(job);
+  line({ id, video: c.video, why, skipProviders });
   console.log(`[subai] ${path.basename(c.video)}: queued (${why})`);
   pump();
   return stateOf(c.video);
@@ -477,9 +486,10 @@ const played = (profileId, itemId) => {
     return ensure(itemId, { why: "opened" });
   } catch { return null; }
 };
-// the providers were just asked for Hebrew and had none
-const asked = (id) => {
-  try { return ensure(id, { why: "asked", front: true, skipProviders: true }); } catch { return null; }
+// the providers were just asked for Hebrew and had none (`unanswered`: or one of them
+// did not say in the time a player waits: it is asked again, with time)
+const asked = (id, { unanswered = false } = {}) => {
+  try { return ensure(id, { why: "asked", skipProviders: !unanswered }); } catch { return null; }
 };
 
 const idle = () => !running && !queue.length;

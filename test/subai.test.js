@@ -494,6 +494,19 @@ test("a batch that fails stops the ones not begun, and what was spent is counted
   assert.ok(Math.abs(subai._internals.dayUse().usd - spent - 0.002) < 1e-9);
 });
 
+test("a season that landed waits while somebody watches: what a player asks for goes first, then what was opened", async (t) => {
+  const season = Array.from({ length: 5 }, () => newFilm());
+  const done = [];
+  const note = ({ video }) => done.push(season.indexOf(video));
+  subai.events.on("ready", note);
+  t.after(() => subai.events.off("ready", note));
+  for (const film of season) subai.landed(film, ["p-he"]);
+  assert.ok(subai.played("p-he", idOf(season[3])));
+  assert.ok(subai.asked(idOf(season[4])));
+  await idle();
+  assert.deepEqual(done, [0, 4, 3, 1, 2]);
+});
+
 // ---------- the route, over providers that are stand-ins (lib/upstream.js) ----------
 const provider = (t, { search, file }) => {
   const upstream = S("lib/upstream");
