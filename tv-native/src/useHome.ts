@@ -91,7 +91,8 @@ export function useHome(profileId: string, live: boolean, look: React.RefObject<
       if (!r.pending) {
         waits.idle?.();
         waits.idle = undefined;
-      } else if (liveRef.current && !waits.idle) {
+      } else if (liveRef.current && !waits.idle && (mode !== 'idle' || next !== prev)) {
+        // (an idle merge that moved nothing would move nothing five seconds later either)
         waits.idle = whenSettled(() => {
           waits.idle = undefined;
           if (liveRef.current && pending.current) apply('idle');

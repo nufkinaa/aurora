@@ -194,6 +194,20 @@ test('the TV is switched off right after a film: the next start knows where it s
   expect(idsOf(b.seen[0], 'continue')).toEqual(['film', 'x', 'y']);
 });
 
+test('Home stays on with something of the new answer held back: it is not merged again every five seconds', async () => {
+  const p = start();
+  const look = () => ({rows: [{id: 'fresh', from: 0, to: 3}], focus: {rowId: 'fresh', key: 'b', index: 1}});
+  const a = await p.open(look);
+  await p.later(100);
+  server.home = homeOf(['x', 'y'], ['p1', 'p2'], ['d', 'e', 'f']); // (the focused title is no longer in the row)
+  await p.hear('library_updated');
+  await p.later(6000);
+  expect(a.row('fresh')).toEqual(['d', 'b', 'e', 'f']);
+  mockMerges = 0;
+  await p.later(10 * 60 * 1000);
+  expect(mockMerges).toBeLessThanOrEqual(1);
+});
+
 test("the launcher's rows are not written for a profile that was left while the answer was on its way", async () => {
   const p = start();
   const a = await p.open();
