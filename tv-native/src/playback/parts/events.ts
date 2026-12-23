@@ -7,7 +7,7 @@ import {phoneNative} from '../../phone/native';
 import {seekResumed, seeking} from '../../telemetry';
 import {trail} from '../../trail';
 import {toContent, toMedia} from '../clock';
-import {fillKbpsOf, fillStep} from '../lineRoom';
+import {fileAt, fillKbpsOf, fillStep} from '../lineRoom';
 import {settleHolds} from '../scrubAccel';
 import {PHONE, Session} from '../session';
 import {tuning} from '../tuning';
@@ -88,7 +88,7 @@ export const addEvents = (p: Session) => {
     p.buf = toContent(p.clockBase, d.playableDuration || 0);
     // how fast the line is, from how fast this source fills
     if (!p.isTorrent && tuning().realBuffer) {
-      const line = fillStep(p.fill, {now, edge: p.buf, cur: at, armedAt: p.armedAt, filmKbps: fillKbpsOf(p.s.onServer ? p.codec : null, p.s.item)});
+      const line = fillStep(p.fill, {now, edge: p.buf, cur: at, armedAt: p.armedAt, filmKbps: fillKbpsOf(p.s.onServer ? p.codec : null, fileAt(p.s.uri, p.s.item))});
       p.fill = line.fill;
       if (line.kbps != null) noteLineKbps(line.kbps);
     }

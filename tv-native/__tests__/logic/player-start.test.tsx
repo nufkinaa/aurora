@@ -1,6 +1,7 @@
 // A start: the screen's rate and the film's first bytes are asked for at once, and the player gets the film
 // only when the screen has settled (src/playback/parts/load.ts, arm.ts; ahead.ts).
 import {act} from 'react-test-renderer';
+import {lastLineKbps} from '../../src/av';
 import * as tier from '../../src/perfTier';
 import {close, film, key, mockServer, mockVideo, open, press, report, start, told, wait} from './player-rig';
 
@@ -159,6 +160,22 @@ test('the lighter picture of a heavy film: a TV with little memory keeps film be
   await wait(1000);
   expect(source()!.uri).toContain('v=h264-720');
   expect(behind()).toBe(25000); // (ten seconds back is still there, as in any light film)
+  jest.restoreAllMocks();
+});
+
+test('the file made overnight of a heavy film weighs what it weighs: for what is kept of it, and for how fast the line is', async () => {
+  jest.spyOn(tier, 'isLowRam').mockReturnValue(true);
+  jest.spyOn(tier, 'deviceInfo').mockReturnValue({memoryClass: 256} as never);
+  const prepared = {url: '/stream/prepared/f1?k=h264', kind: 'h264', audioIndex: 0, sizeBytes: 3e9}; // (4 Mbit/s)
+  await open({...film, sizeBytes: 45e9, prepared}); // (60 Mbit/s)
+  expect(source()!.uri).toBe('http://srv/stream/prepared/f1?k=h264');
+  expect(mockVideo.props.source.bufferConfig.backBufferDurationMs).toBe(25000);
+  await act(async () => mockVideo.props.onLoad({duration: 6000, naturalSize: {}, audioTracks: [{selected: true}]}));
+  await report(1, 10);
+  await wait(5000);
+  await report(5, 50); // (44 seconds of film in five)
+  expect(lastLineKbps()).toBeGreaterThan(30000);
+  expect(lastLineKbps()).toBeLessThan(40000);
   jest.restoreAllMocks();
 });
 
