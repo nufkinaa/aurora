@@ -7,12 +7,16 @@ import Pic, {posterArt, wideArt} from './Pic';
 import Tap from './Tap';
 import Track from './Track';
 import {HeroItem} from '../../api';
+import Ends from '../../components/Ends';
+import {goingWords} from '../../leadWords';
 import {lengthWords} from '../../when';
 import {phoneNative} from '../native';
 import {useRests} from '../offline/reach';
 import {colors, radius, ramp, size, type} from '../theme';
 import {fingerOff, fingerOn} from '../touch';
 
+/** How high the words of a card of Continue Watching are: its name and two lines under it. */
+export const GOING_WORDS = 10 + 24 + 20 + 20;
 const NEW_FOR = 7 * 24 * 3600 * 1000;
 type Extra = {newEpisode?: boolean; newEpisodeCount?: number; badge?: {text: string} | null};
 
@@ -51,6 +55,8 @@ type Props = {
   width: number;
   /** a landscape picture (an episode always has one) */
   wide?: boolean;
+  /** what somebody is in the middle of: which episode it is, how much is left, and until when it runs */
+  going?: boolean;
   /** a line under the name of a poster; without it a poster has no words */
   words?: string | null;
   /** a poster with words has a "…" too */
@@ -61,11 +67,12 @@ type Props = {
   onMenu?: (i: HeroItem) => void;
 };
 
-function Card({item, width, wide, words, more, picked, onPress, onMenu}: Props) {
+function Card({item, width, wide, going, words, more, picked, onPress, onMenu}: Props) {
   const land = wide || isEpisode(item);
   const w = cardWords(item);
+  const g = going ? goingWords(item) : null;
   const lit = w.share !== null && w.share >= 0.05; // (less than that is a speck, not a place)
-  const fact = words !== undefined ? words : w.fact;
+  const fact = g ? [[g.number, g.called].filter(Boolean).join(' · '), g.much].filter(Boolean).join(', ') : words !== undefined ? words : w.fact;
   const choosing = picked !== undefined;
   const rests = useRests(item);
   const menu = onMenu && !choosing ? () => onMenu(item) : undefined;
@@ -95,7 +102,7 @@ function Card({item, width, wide, words, more, picked, onPress, onMenu}: Props) 
         <Pic from={land ? wideArt(item) : posterArt(item)} width={width} name={w.name} radius={radius.picture} rim={false} />
         <View style={[s.rim, lit && s.foot]} pointerEvents="none" />
         {w.mark ? <Mark text={land ? w.mark : w.mark.replace(MANY, '')} /> : null}
-        {lit ? <Track share={w.share!} style={s.track} /> : null}
+        {lit ? <Track share={w.share!} style={s.track} point={!!g} /> : null}
         {picked ? <View style={s.shade} pointerEvents="none" /> : null}
         {choosing ? (
           <View style={[s.pick, picked && s.picked]} pointerEvents="none">
@@ -108,9 +115,26 @@ function Card({item, width, wide, words, more, picked, onPress, onMenu}: Props) 
           <Text style={[type.name, more && s.tight]} numberOfLines={land || more ? 1 : 2}>
             {w.name}
           </Text>
-          <Text style={[type.small, s.fact, more && s.beside]} numberOfLines={land ? 1 : more ? 3 : 2}>
-            {(more ? fact?.replace(' · ', '\n') : fact) || ' '}
-          </Text>
+          {g ? (
+            <>
+              {g.number ? (
+                <Text style={[type.small, s.fact]} numberOfLines={1}>
+                  {[g.number, g.called].filter(Boolean).join(' · ')}
+                </Text>
+              ) : null}
+              {g.much ? (
+                <Text style={[type.small, s.fact, s.much]} numberOfLines={1}>
+                  {g.much}
+                  {g.left ? '\u2002' : null}
+                  {g.left ? <Ends seconds={g.left} style={s.until} /> : null}
+                </Text>
+              ) : null}
+            </>
+          ) : (
+            <Text style={[type.small, s.fact, more && s.beside]} numberOfLines={land ? 1 : more ? 3 : 2}>
+              {(more ? fact?.replace(' · ', '\n') : fact) || ' '}
+            </Text>
+          )}
           {menu && (land || more) ? (
             <Tap uiId="card.more" flat onPress={menu} hitSlop={2} importantForAccessibility="no" style={[s.more, !land && s.low]}>
               <Icon name="more" size={20} color={colors.textFaint} />
@@ -145,6 +169,9 @@ const s = StyleSheet.create({
   words: {marginTop: 10},
   room: {paddingRight: 34},
   fact: {marginTop: -1},
+  // (nothing stands beside the last line)
+  much: {color: colors.textDim, marginRight: -34},
+  until: {color: colors.textFaint},
   tight: {fontSize: 15.2},
   beside: {minHeight: 34, paddingRight: 28, fontSize: 13.2, lineHeight: 17},
   rests: {opacity: 0.4},

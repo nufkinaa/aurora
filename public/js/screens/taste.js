@@ -7,7 +7,7 @@
 import { el, icons, posterImg, toast, haptic, debounce, emptyState } from "../ui.js";
 import { api } from "../api.js";
 import { state, setPersonPref } from "../state.js";
-import { navigate, untilLeave } from "../router.js";
+import { navigate, untilLeave, cameFrom } from "../router.js";
 
 const MANY = 12;
 const keyOf = (t) => t.imdbId || t.id;
@@ -21,7 +21,7 @@ export const renderTaste = async (root) => {
   const leave = () => {
     if (!state.profile.prefs?.tasteAsked) setPersonPref("tasteAsked", true);
     if (first) { history.replaceState(history.state, "", "#/"); dispatchEvent(new HashChangeEvent("hashchange")); } // (Back does not come here again)
-    else if (history.length > 1) history.back();
+    else if (cameFrom()) history.back();
     else navigate("#/preferences");
   };
 
@@ -66,6 +66,7 @@ export const renderTaste = async (root) => {
   let twelve = [];
   const grid = el("div", { class: "grid" });
   const none = el("p", { class: "loved-none" });
+  const empty = () => (twelve.length ? "" : "Aurora has nothing to show you right now. Look for one by its name."); // (a page of two buttons says nothing)
   const deal = (cards) => {
     for (const c of cards) shown.add(c.imdbId);
     const free = twelve.filter((x) => !loves.has(keyOf(x.t)));
@@ -79,7 +80,7 @@ export const renderTaste = async (root) => {
     others.disabled = true;
     try {
       const r = await api.tasteDeck(pid, { n: MANY, queued: [...shown].slice(-120) });
-      if (r.cards.length) deal(r.cards); else toast("That was all of them.");
+      if (r.cards.length) { deal(r.cards); none.textContent = ""; } else toast("That was all of them.");
       grid.scrollIntoView({ block: "nearest" });
     } catch { toast("Can't reach Aurora. Try again."); }
     others.disabled = false;
@@ -95,7 +96,7 @@ export const renderTaste = async (root) => {
     let hits = null;
     if (q) hits = await api.searchAll(q, { wait: true, profileId: pid }).then((r) => (r.results || []).filter((t) => t.imdbId).slice(0, MANY), () => []);
     if (my !== turn || !page.isConnected) return;
-    none.textContent = hits && !hits.length ? `Nothing called “${q}”.` : "";
+    none.textContent = hits ? (hits.length ? "" : `Nothing called “${q}”.`) : empty();
     grid.replaceChildren(...(hits ? hits.map((t) => tile(t, loves, "love")) : twelve.map((x) => x.node)));
     if (!hits) for (const x of twelve) x.node.setAttribute("aria-pressed", String(loves.has(keyOf(x.t))));
     others.classList.toggle("gone", !!hits);
@@ -119,6 +120,7 @@ export const renderTaste = async (root) => {
     el("div", { class: "loved-grid" }, grid, none, el("div", { class: "loved-foot" }, others, done, count)),
     ...[row("You loved", loves, "love"), row("Not for you", nopes, "nope")].filter(Boolean));
   deal(deck.cards);
+  none.textContent = empty();
   paint();
   untilLeave(() => { turn++; });
 };

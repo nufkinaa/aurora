@@ -13,6 +13,8 @@ import android.graphics.Region
 import android.graphics.drawable.Animatable
 import android.graphics.drawable.Drawable
 import android.net.Uri
+import android.os.Build
+import android.os.SystemClock
 import android.view.View
 import com.auroratv.R
 import com.auroratv.ui.UiTheme
@@ -22,6 +24,7 @@ import com.auroratv.ui.anim.AuroraTiming
 import com.auroratv.ui.anim.alpha8
 import com.auroratv.ui.anim.mix
 import com.auroratv.ui.home.ColumnLink
+import com.auroratv.ui.home.FilmLight
 import com.auroratv.ui.home.Horizon
 import com.auroratv.ui.image.AuroraBitmaps
 import com.auroratv.ui.image.AuroraImages
@@ -34,14 +37,18 @@ import com.facebook.drawee.generic.GenericDraweeHierarchy
 import com.facebook.drawee.view.DraweeHolder
 import com.facebook.react.uimanager.PixelUtil
 import com.facebook.react.views.view.ReactViewGroup
+import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.roundToInt
 
 /**
  * "AuroraHeroArt": the picture that carries Home and a title's page, and the horizon where it ends.
  * Bottom to top: the picture (the last one stays until the next has loaded, then they cross-fade),
- * the React children (a trailer) with the picture over them until they move, the shade the words lie on, beside the words the picture's own light
+ * the React children (a trailer beside the words, with the picture over it until it moves; on the phone a shade of
+ * the page's own), the shade the words lie on, beside the words the picture's own light
  * ([HeroLight]), all cut along the planet's edge; then the light over it ([Horizon]), which slides from
- * the last title's place to this one's.
+ * the last title's place to this one's. While a film runs in the picture the light is the film's: it goes
+ * along the horizon with it ([FilmLight]), and out when the picture is back.
  *
  * The art goes with the AuroraSlideColumn that shares `link`, and fades as it leaves.
  * Pictures go through the request React Native's own `<Image>` would build ([AuroraImages]).
@@ -84,6 +91,47 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
   private var glow = 0.0
   private var sun = 0.0
   private var placed = false
+  private val filmLight = FilmLight()
+  private var filmGlow = 0.0
+  private var filmed = false // a film was what is looked at
+  private var waits = false // for the light to have come a point further
+  private val onward = Runnable {
+    waits = false
+    goOn()
+  }
+
+  /**
+   * The end of the film's light, and the sun on it: all that changes on the screen while a film runs. A view of
+   * its own (in the picture's overlay), so that only this piece is drawn again: anything React Native's views draw
+   * anew has the whole window drawn anew, which takes the Mi TV longer than a frame.
+   */
+  private inner class Tip : View(context) {
+    override fun onDraw(canvas: Canvas) {
+      if (filmGlow <= 0) return
+      canvas.translate(-left.toFloat(), -top.toFloat())
+      val now = SystemClock.uptimeMillis()
+      val p = filmLight.share(now).toFloat()
+      horizon.light(canvas, p, filmGlow.toFloat())
+      horizon.sun(canvas, p, filmGlow.toFloat())
+      // again when it has come a point further: some fifteen times a second, not in every frame
+      val ms = filmLight.wait(1.0 / this@AuroraHeroArtView.width, now)
+      if (waits || ms < 0) return
+      waits = true
+      this@AuroraHeroArtView.postOnAnimationDelayed(onward, maxOf(0L, ms - PART_OF_A_FRAME))
+    }
+  }
+  private var tip: Tip? = null
+
+  /** The light has come further. The rest of the horizon follows in steps. */
+  private fun goOn(again: Boolean = false) {
+    val t = tip ?: Tip().also { tip = it; overlay.add(it) }
+    val x = filmLight.share(SystemClock.uptimeMillis()) * width
+    t.invalidate() // (moving it alone would show what was drawn before, in another place)
+    if (!again && x + horizon.reach <= t.right) return
+    val from = floor(x - horizon.reach).toInt()
+    t.layout(from, horizon.top.toInt(), ceil(x + horizon.reach).toInt() + STEP, ceil(horizon.foot).toInt())
+    invalidate()
+  }
 
   private var linkKey = ""
   private var link: ColumnLink? = null
@@ -126,7 +174,10 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
     if (key != applied) {
       applied = key
       show()
+      filmOut()
     }
+    if (filmed && !moving) filmOut()
+    filmed = moving
     val hasSun = progress > 0.0 && progress < 1.0
     if (!placed) {
       // the first title's light is there; it does not travel in from the edge
@@ -153,6 +204,28 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
     applyFade()
     place(width, height)
     invalidate()
+  }
+
+  /** Where the film is (src/components/HeroTrailer.tsx says it now and then). */
+  fun onFilm(film: Int, at: Double, of: Double, runs: Boolean) {
+    val another = filmLight.word(film, at, of, runs, SystemClock.uptimeMillis())
+    if (!filmLight.lit) return
+    if (another) filmGlow = 0.0
+    goOn(another)
+    filmFade()
+  }
+
+  private fun filmOut() {
+    if (!filmLight.lit) return
+    filmLight.out(SystemClock.uptimeMillis())
+    filmFade()
+  }
+
+  private fun filmFade() {
+    move("film", UiTheme.horizonFrames, if (filmLight.lit) 1.0 else 0.0, { filmGlow }) {
+      filmGlow = it
+      tip?.invalidate()
+    }
   }
 
   private fun show() {
@@ -254,6 +327,7 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
       still = 1.0
       invalidate()
     }
+    if (offset < -1) filmOut()
     applyFade()
   }
 
@@ -270,6 +344,7 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
   override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
     super.onSizeChanged(w, h, oldw, oldh)
     place(w, h)
+    if (filmGlow > 0) post { goOn(true) }
     if (oldw > 0) aim?.invoke {} // (the phone was turned)
   }
 
@@ -298,14 +373,23 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
     horizon.cut(canvas)
     pictures(canvas)
     canvas.restore()
-    horizon.draw(canvas, lit.toFloat(), glow.toFloat(), sun.toFloat())
+    val t = tip
+    if (t == null || filmGlow <= 0) return horizon.draw(canvas, lit.toFloat(), glow.toFloat(), sun.toFloat())
+    canvas.save()
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) canvas.clipOutRect(t.left, t.top, t.right, t.bottom)
+    else @Suppress("DEPRECATION") canvas.clipRect(t.left.toFloat(), t.top.toFloat(), t.right.toFloat(), t.bottom.toFloat(), Region.Op.DIFFERENCE)
+    horizon.light(canvas, filmLight.share(SystemClock.uptimeMillis()).toFloat(), filmGlow.toFloat())
+    canvas.restore()
   }
+
+  /** A film lies in here: only where the picture stands beside the words (the TV). */
+  private val film get() = childCount > 0 && stands < 1
 
   private fun pictures(canvas: Canvas) {
     if (topAlpha < 1.0) picture(canvas, 1 - top, 255)
     picture(canvas, top, alpha8(topAlpha))
     super.dispatchDraw(canvas)
-    if (childCount > 0) picture(canvas, top, alpha8(still))
+    if (film) picture(canvas, top, alpha8(still))
     if (uri.isEmpty() && fallbackUri.isEmpty()) return
     // (beside the words: the sky itself, which the picture's left side and its foot go over into)
     AuroraBitmaps.raw(context, if (stands < 1) R.drawable.aurora_hero_side else R.drawable.aurora_hero_scrim)?.let { canvas.drawBitmap(it, null, shade, AuroraImages.BITMAP_PAINT) }
@@ -313,16 +397,17 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
       // (the last one goes as the new picture comes)
       if (topAlpha < 1.0) light(canvas, 1 - top, 1 - topAlpha)
       // (its light is the picture's, not the film's: it steps back)
-      light(canvas, top, if (childCount > 0) FILM_LIGHT + (1 - FILM_LIGHT) * still else 1.0)
+      light(canvas, top, if (film) FILM_LIGHT + (1 - FILM_LIGHT) * still else 1.0)
     }
   }
 
   /** A film lies under the window and is seen through it, but not only it: the shade and the light are drawn there too. */
   override fun gatherTransparentRegion(region: Region?): Boolean {
     val opaque = super.gatherTransparentRegion(region)
-    if (region != null && childCount > 0) {
+    if (region != null && film) {
       getLocationInWindow(spot)
-      region.op(spot[0], spot[1], spot[0] + width, spot[1] + height, Region.Op.DIFFERENCE)
+      // (the sun on the horizon reaches down below it)
+      region.op(spot[0], spot[1], spot[0] + width, spot[1] + maxOf(height, ceil(horizon.foot).toInt()), Region.Op.DIFFERENCE)
     }
     return opaque
   }
@@ -359,6 +444,8 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
   override fun onDetachedFromWindow() {
     super.onDetachedFromWindow()
     attachedToWindow = false
+    removeCallbacks(onward)
+    waits = false
     syncAttach()
   }
 
@@ -395,6 +482,7 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
     topAlpha = 1.0
     still = 1.0
     placed = false
+    filmed = false
     offset = 0.0
     alpha = 1f
     translationY = 0f
@@ -405,6 +493,11 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
   private fun release() {
     generation++
     still()
+    removeCallbacks(onward)
+    waits = false
+    filmLight.clear()
+    filmGlow = 0.0
+    tip?.invalidate()
     dropLink()
     for (s in slots) {
       s.holder.controller = null
@@ -416,6 +509,8 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
   companion object {
     private const val HEADROOM = .22f // (components/HomeHero.tsx, `standsAt`, puts a film in the same place)
     private const val FILM_LIGHT = .35
+    private const val PART_OF_A_FRAME = 10 // (ms: the wait ends at the next frame)
+    private const val STEP = 128 // px
     private const val NARROW = .72 // (of the picture's width)
     /** Over how much of its width the picture comes in (tools/gen_night.py, aurora_hero_side). */
     private const val COMES_IN = .42

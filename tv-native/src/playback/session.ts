@@ -21,7 +21,7 @@ import type {Cue} from './cues';
 import type {Fill} from './lineRoom';
 import {liveValue} from './liveValue';
 import {StopKind, watchNew} from './recovery';
-import {scrubClosed, ScrubSession, Settle} from './scrubAccel';
+import {Hold, scrubClosed, ScrubSession, Settle} from './scrubAccel';
 import type {ScrubPics} from './ScrubThumb';
 import type {Track as SubTrack} from './subTracks';
 import type {Heard} from './way';
@@ -36,7 +36,7 @@ export type VCodec = 'copy' | 'h264' | 'h264-720' | 'h264-480';
 export type Track = SubTrack<SubtitleTrack>;
 type Panel = 'sound' | 'gear' | 'episodes' | 'who' | 'together' | 'speed'; // (the last two: the phone's; who: the TV's)
 export type UpNext = {next: NextEp; countdown: number | null; still: boolean; scene: boolean};
-type LoadErr = {title: string; detail?: string; retry?: boolean};
+type LoadErr = {title: string; detail?: string; retry?: boolean; /** its file has gone: the title to get again */ again?: HeroItem};
 // One line said over the film for a few seconds, with at most one thing to do about it.
 export type Note = {text: string; n: number; act?: {label: string; uiId: string; run: () => void}} | null;
 // When this player stops by itself: at a time (ms), or when this film or episode is over.
@@ -199,6 +199,7 @@ const moving = (lastTouch: number) => ({
   settle: null as Settle,
   // where the marker is while it is moved; `thumb`: with its picture
   marker: liveValue<{t: number; thumb: boolean} | null>(null),
+  glide: liveValue<Hold | null>(null), // while a held key moves it: the bar draws that by itself, on every frame
   hideTimer: null as ReturnType<typeof setTimeout> | null,
   // intro, recap, credits
   intro: null as Range | null,

@@ -10,8 +10,8 @@ type Thing = {title: string; what: string; to?: NewsPlace; /** said on one of th
 const NOW: (Thing & {icon?: 'home' | 'sparkle' | 'play'})[] = [
   {
     icon: 'home',
-    title: 'A whole new Aurora',
-    what: 'One evening sky, one button that plays, and far fewer things in the way. Home, titles, search, the player and Settings were all made again.',
+    title: 'Home has a new idea every time',
+    what: "The large picture is a movie or a show you haven't seen, and it says why it is there. What you're watching stands right under it.",
     to: 'home',
   },
   {
@@ -28,17 +28,18 @@ const NOW: (Thing & {icon?: 'home' | 'sparkle' | 'play'})[] = [
   },
   {
     on: 'phone',
-    title: 'It knows your taste better',
-    what: "Say how it was when a movie ends: loved it, it was good, or not for me. Aurora finds the people who feel the way you do about the same movies, and what they loved comes first. Can't decide? Help me choose offers one title at a time and says why.",
-    to: 'ai',
+    title: 'You, in one place',
+    what: "What you've watched, your year, your taste and every setting, each one press away. And Downloads is only what is on this phone: what Aurora still fetches stands over it as Getting ready.",
+    to: 'settings',
   },
 ];
 const EARLIER: Thing[] = [
+  {title: 'A whole new Aurora', what: 'One evening sky, one button that plays, and far fewer things in the way. Home, titles, search, the player and Settings were all made again.'},
+  {on: 'phone', title: 'It knows your taste better', what: "Say how a movie was when it ends, and what people like you loved comes first. Can't decide? Help me choose offers one title at a time and says why.", to: 'ai'},
   {title: 'Your face came to life', what: 'More than forty little characters in clay, neon, cut paper, crayon and more. Yours is already one of them. Pick another, if you like.', to: 'YourFace'},
   {on: 'phone', title: 'Fill up for a trip', what: "Away for 2 hours, 5 hours or a week? Aurora puts that much of what you're watching on this phone, and it plays with no internet.", to: 'trip'},
   {on: 'tv', title: "What you've watched, in one list", what: 'Everything you watched, newest first. Take one off, or all of it. Only you see it.', to: 'Watched'},
-  {on: 'tv', title: 'Trailers in the picture', what: 'Leave Home alone for a moment and a title picked for you plays its trailer, without sound until you turn it on. Settings, Watching turns them off.', to: 'home'},
-  {on: 'phone', title: 'Home shows you more', what: 'Leave Home alone for a moment and it goes on to titles picked for you, one at a time. Touch anything and it stays.', to: 'home'},
+  {on: 'tv', title: 'Trailers in the picture', what: 'What Aurora suggests plays its trailer after a few seconds, without sound until you turn it on. Settings, Watching turns them off.', to: 'home'},
   {on: 'phone', title: 'The small window goes on', what: 'It keeps playing into the next episode, with subtitles, also after you lock the phone.'},
   {on: 'tv', title: 'The movie as it is', what: '4K, HDR, Dolby Vision, Atmos and DTS go to your TV and sound system untouched. Only what they cannot play is converted.'},
   {on: 'phone', title: 'The movie as it is', what: "A download at Best is the movie's own file, with every language in it, wherever this phone can play it."},

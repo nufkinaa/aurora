@@ -53,8 +53,9 @@ A theme matches a title by keyword (exact), by a keyword containing one of the
 theme's `has` fragments, or by its `plot` pattern in the synopsis. One keyword
 is weak evidence (0.7), two are solid (1.2), three or more settle it (1.5); the
 synopsis alone is 0.4. `onlyGenres` fences a theme in ("slasher" needs Horror
-or Thriller). `"row": false` keeps a theme out of the "More …" rows while it
-still shapes taste ("suspenseful" is true of a title, not a reason to pick one).
+or Thriller). Only a theme listed under `says` (at the end of the file) is ever named, in a
+reason or as the heading of a row; the others shape taste in silence ("suspenseful" is true of
+a title, not a reason to pick one).
 
 It is a data file. To extend it:
 
@@ -138,12 +139,32 @@ Rows, in order — no title appears in two of them, nothing watched appears at a
 | id | title | built from |
 | --- | --- | --- |
 | `recommended` | Picked for you | the calibrated, diversified best |
-| `because-<imdbId>` (≤2) | Because you finished / loved / watched X | the neighbourhood of one strongly liked title |
-| `theme-<slug>` (≤2) | More heists & capers | a theme at least two liked titles share |
+| `because-<imdbId>` (≤2) | Because you loved / watched X | the neighbourhood of one strongly liked title, only what has a tie to it |
+| `theme-<slug>` (≤2) | More heists | a theme that at least two liked titles, and each title in the row, clearly carry |
 | `person-<tmdbId>` (≤1) | From the director / creator of X | a maker behind two liked titles, or one loved one |
 | `stretch` | Something different | well-rated titles outside the person's usual genres and far from everything they liked |
 
-Every item carries `why`; every row carries `reason` and (optionally) `sub`.
+Every item carries `why`, which in `recommended` (and in Home's large picture) may be nothing;
+every row carries `reason` and (optionally) `sub`.
+
+**Why this title** (`reason.js`: the large picture, the cards, the rows' headings, and with them
+Help me choose on the website and in the apps, which shows the `why` it is given). The ranking goes by loose likenesses; a sentence that is read has
+to be true. So it asks for evidence of its own, in this order, and says nothing without any:
+
+- *Loved by fans of X* (`alsoloved.js`): the figures say so, and the two share a main genre.
+- *Because you loved X*: the same series of films or maker, one recommended beside the other, four
+  titles recommended beside both, or the same clear subject in the same kind of story. Two crime
+  stories need the subject in any case (Lupin is no reason for DCI Banks). Never a children's film
+  for one for grown-ups.
+- *You keep coming back to heists*: the title clearly carries the theme, and so do three they have
+  watched (My List does not count). "Clearly": two of the keywords listed for it under `says` in
+  `taxonomy.json`, or one and its synopsis. What is private is not listed there and never named:
+  whom somebody loves, grief, faith.
+- *Because you watch a lot of crime stories*: what the title mainly is, and a third of what they
+  watched. Not Drama, Adventure, Mystery or Family, which are true of nearly anything.
+
+"Seen before" begins at ten seconds, where Continue Watching takes a title (`continuerow.js`,
+`begun`): opened for less, it can still be suggested.
 
 Cold start (almost no history): the Settings genre picks + what other profiles
 in the household have liked in the last 90 days + quality. No picks and no

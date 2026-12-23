@@ -15,19 +15,19 @@ class AuroraRowManager : ReactViewManager() {
   override fun createViewInstance(context: ThemedReactContext): ReactViewGroup = AuroraRowView(context)
 
   @ReactProp(name = "step", defaultDouble = 0.0)
-  fun setStep(view: ReactViewGroup, v: Double) { r(view).step = v }
+  fun setStep(view: ReactViewGroup, v: Double) { r(view).aim.step = v }
 
   @ReactProp(name = "lead", defaultInt = 1)
-  fun setLead(view: ReactViewGroup, v: Int) { r(view).lead = v }
+  fun setLead(view: ReactViewGroup, v: Int) { r(view).aim.lead = v }
 
   @ReactProp(name = "contentLeft", defaultDouble = 0.0)
-  fun setContentLeft(view: ReactViewGroup, v: Double) { r(view).contentLeft = v }
+  fun setContentLeft(view: ReactViewGroup, v: Double) { r(view).aim.contentLeft = v }
 
   @ReactProp(name = "count", defaultInt = 0)
-  fun setCount(view: ReactViewGroup, v: Int) { r(view).count = v }
+  fun setCount(view: ReactViewGroup, v: Int) { r(view).aim.count = v }
 
   @ReactProp(name = "most", defaultInt = Int.MAX_VALUE)
-  fun setMost(view: ReactViewGroup, v: Int) { r(view).most = v }
+  fun setMost(view: ReactViewGroup, v: Int) { r(view).aim.most = v }
 
   override fun prepareToRecycleView(reactContext: ThemedReactContext, view: ReactViewGroup): ReactViewGroup? {
     r(view).resetForRecycle()

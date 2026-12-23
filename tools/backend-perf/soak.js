@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // MEMORY OVER HOURS: does the process grow when a household just uses it?
 //
-//   node tools/backend-perf/soak.js [--weak] [--minutes 150] [--viewers 3] [--ref <commit>] [--label after]
+//   node tools/backend-perf/soak.js [--weak] [--minutes 150] [--viewers 3] [--ref <commit>] [--label new] [--after 60]
 //   -> <results>/soak[-weak][-label].json and a table
 //
 // The first 20 minutes nobody is connected. Then, until the end:
@@ -37,7 +37,8 @@ const req = (srv, i, method, p, body, extra = {}) => new Promise((resolve) => {
   const srv = await start({ weak, ref, probe: "light", loop: true });
   const ds = srv.ds;
   const samples = [];
-  const counts = { requests: 0, failed: 0 };
+  const counts = { requests: 0, failed: 0, what: {} };
+  const fail = (what, st) => { counts.failed++; const k = `${what} ${st}`; counts.what[k] = (counts.what[k] || 0) + 1; };
   const sample = async (phase) => {
     await srv.gc();
     const c = await srv.exec(path.join(__dirname, "inproc", "cache-sizes.js"));
@@ -47,8 +48,8 @@ const req = (srv, i, method, p, body, extra = {}) => new Promise((resolve) => {
   };
   let t0 = Date.now();
   try {
-    await srv.waitWarm();
-    await srv.waitQuiet();
+    if (arg("after")) await sleep(1000 * +arg("after")); // (a machine without ffmpeg is never "warm")
+    else { await srv.waitWarm(); await srv.waitQuiet(); }
     t0 = Date.now();
     const end = t0 + minutes * 60000;
     const idleUntil = t0 + Math.min(20, minutes / 4) * 60000;
@@ -68,7 +69,7 @@ const req = (srv, i, method, p, body, extra = {}) => new Promise((resolve) => {
         while (!stop && Date.now() < until) {
           pos += 5; beat++;
           const st = await req(srv, i, "POST", `/api/profiles/${profile}/progress`, { itemId: item, position: pos, duration: 6000 });
-          counts.requests++; if (st !== 200) counts.failed++;
+          counts.requests++; if (st !== 200) fail("POST progress", st);
           try { ws.send(JSON.stringify({ type: "activity", action: "Watching", details: `Film ${film}`, position: pos, duration: 6000 })); } catch {}
           if (beat % 4 === 0) { await req(srv, i, "POST", "/api/usage", { profile, sid: `soak${i}`, device: "desktop", look: "glass", events: [{ n: "route", t: Date.now(), p: { r: "/watch/:id", ms: 70 } }] }); counts.requests++; }
           await sleep(5000);
@@ -93,7 +94,7 @@ const req = (srv, i, method, p, body, extra = {}) => new Promise((resolve) => {
           `/api/item/${ds.sample.films[k % ds.sample.films.length]}`, `/api/discover/meta/movie/${ds.sample.catalogue[k % ds.sample.catalogue.length].imdbId}`];
         for (let j = 0; j < 20; j++) { const c = covers[(k * 20 + j) % covers.length].cover; paths.push(`${c}?w=256`, c); }
         if (subs.length) paths.push(subs[k % subs.length].subtitles.find((s) => !s.embedded).url);
-        for (const p of paths) { const st = await req(srv, i, "GET", p); counts.requests++; if (!st || st >= 500) counts.failed++; }
+        for (const p of paths) { const st = await req(srv, i, "GET", p); counts.requests++; if (!st || st >= 500) fail(p.split("?")[0].split("/").slice(0, 4).join("/"), st); }
         await sleep(60000);
       }
     };
@@ -121,7 +122,7 @@ const req = (srv, i, method, p, body, extra = {}) => new Promise((resolve) => {
       first: { minute: first.minute, rssMb: first.rssMb, heapMb: first.heapMb, handles: first.handles }, last: { minute: last.minute, rssMb: last.rssMb, heapMb: last.heapMb, handles: last.handles }, grew, samples };
     const f = saveJson(`soak${weak ? "-weak" : ""}${label ? `-${label}` : ""}.json`, out);
     console.log(table(samples, [["minute", "minute"], ["phase", "phase"], ["RSS MB", "rssMb"], ["heap MB", "heapMb"], ["external MB", "externalMb"], ["handles", "handles"], ["loop p99 ms", "loopP99Ms"]]));
-    console.log(`\n${counts.requests} requests (${counts.failed} failed). In use: heap ${out.heapSlopeMbPerHour} MB/hour, RSS ${out.rssSlopeMbPerHour} MB/hour.\n`);
+    console.log(`\n${counts.requests} requests (${counts.failed} failed${counts.failed ? `: ${JSON.stringify(counts.what)}` : ""}). In use: heap ${out.heapSlopeMbPerHour} MB/hour, RSS ${out.rssSlopeMbPerHour} MB/hour.\n`);
     console.log(table(grew, [["cache", "cache"], ["entries at the start of use", "atStart"], ["at the end", "atEnd"]]));
     console.log(`\n${path.relative(process.cwd(), f)}`);
   } finally { await srv.stop(); }

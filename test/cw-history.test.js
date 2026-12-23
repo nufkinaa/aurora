@@ -80,6 +80,7 @@ test("the route: a dropped late save answers stale; an ordinary save is as befor
 test("Undo of a ✕: the series comes back, in its old place", () => {
   const film = { id: `torrent|${"f1".padEnd(40, "0")}|0`, type: "movie", title: "Arrival", imdbId: "tt2543164" };
   const ep = SILO("c2", 1, 2);
+  pause(); // (after bob's show from the test before)
   profiles.setProgress("bob", ep.id, 800, 3000, ep);
   const was = { ...profiles.getProgress("bob")[ep.id] };
   pause();
