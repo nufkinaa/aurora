@@ -158,7 +158,8 @@ const make = (deps) => {
       : `You've sent a lot this hour — you can recommend more in ${waitWords(w.ms)}`;
 
   // ---------- what a person has done with a title ----------
-  // deps.titleState(profileId, title) -> { inList, watching, watched }
+  // deps.titleState(profileId, title) -> { inList, watching, watched, gone }
+  // gone: only the library had it, and it has left the library (there is nothing to open)
   const stateOf = (pid, title) => {
     try { return deps.titleState(pid, title) || {}; } catch { return {}; }
   };
@@ -323,7 +324,7 @@ const make = (deps) => {
       // the newest copy of the title's details (a later send may carry a better poster)
       const title = g.recs.reduce((a, r) => ((r.updatedAt || r.at) >= (a.updatedAt || a.at) ? r : a)).title;
       const st = stateOf(to, title);
-      if (st.inList || st.watched || st.watching) continue;
+      if (st.gone || st.inList || st.watched || st.watching) continue;
       if (me.kids && ageOf(to, title) !== "ok") continue;
       const recs = g.recs.sort((a, b) => b.at - a.at);
       out.push({
@@ -400,6 +401,7 @@ const make = (deps) => {
     for (const r of data().recs) {
       if (r.from !== from || !alive.has(r.to)) continue;
       const st = stateOf(r.to, r.title);
+      if (st.gone) continue;
       let g = groups.get(r.key);
       if (!g) groups.set(r.key, (g = { key: r.key, title: r.title, to: [], at: 0 }));
       const status = r.muted ? "sent" : st.watched ? "watched" : st.watching ? "watching" : st.inList ? "added" : r.seenAt || r.dismissedAt ? "seen" : "sent";
@@ -544,6 +546,7 @@ const realDeps = () => {
     for (const season of (lib && lib.seasons) || []) for (const e of season.episodes || []) ids.push(e.id);
     const row = titles[imdbId] || progress[id];
     return {
+      gone: !imdbId && !lib,
       get inList() { return profiles.getWatchlist(pid).some((e) => (typeof e === "string" ? e === imdbId || ids.includes(e) : !!e && !!imdbId && e.imdbId === imdbId)); },
       get watching() {
         if (begun(row) || ids.some((k) => begun(progress[k]))) return true;

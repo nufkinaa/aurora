@@ -20,6 +20,7 @@ const rig = ({ people = null } = {}) => {
     { id: "lock", name: "Locked", locked: true },
   ];
   const facts = {}; // pid -> { inList:Set, watching:Set, watched:Set }
+  const gone = new Set(); // library ids that have left the library
   const learned = new Map(); // library id -> the IMDb id found for it since
   const ages = { tt1000001: 0, tt1000002: 18 }; // anything else: unrated
   const pinged = [];
@@ -33,7 +34,7 @@ const rig = ({ people = null } = {}) => {
     titleState: (pid, title) => {
       const f = facts[pid] || {};
       const has = (s) => !!s && (s.has(title.key) || (title.imdbId && s.has(title.imdbId)));
-      return { inList: has(f.inList), watching: has(f.watching), watched: has(f.watched) };
+      return { gone: !title.imdbId && gone.has(title.id), inList: has(f.inList), watching: has(f.watching), watched: has(f.watched) };
     },
     idsRev: () => learned.size,
     imdbIdOf: (id) => learned.get(id) || null,
@@ -56,7 +57,7 @@ const rig = ({ people = null } = {}) => {
     t += ms;
     for (const s of soon.splice(0)) if (s.at <= t) s.fn(); else soon.push(s);
   };
-  return { hh, store, pinged, told, fact, learned, advance, now: () => t, people: pp };
+  return { hh, store, pinged, told, fact, gone, learned, advance, now: () => t, people: pp };
 };
 const T = (n, extra = {}) => ({ imdbId: `tt${String(2000000 + n)}`, type: "movie", title: `Film ${n}`, year: 2020, ...extra });
 
@@ -172,6 +173,17 @@ test("a library film recommended before its IMDb id was known goes by that id on
   assert.equal(hh.forRecipient("avi").items.length, 2);
   learned.set("xyz", "tt3000002");
   assert.deepEqual(hh.forRecipient("avi").items.map((g) => [g.key, g.count]), [["tt3000002", 1]]);
+});
+
+test("a title only the library had leaves the lists with its file", () => {
+  const { hh, gone } = rig();
+  hh.send("dana", ["avi"], { id: "abc", type: "movie", title: "Home film" }, "");
+  hh.send("dana", ["avi"], T(1, { id: "def" }), "");
+  gone.add("abc").add("def");
+  assert.deepEqual(hh.forRecipient("avi").items.map((g) => g.key), [T(1).imdbId], "the catalogue still has the other");
+  assert.deepEqual(hh.sentBy("dana").map((g) => g.key), [T(1).imdbId]);
+  gone.delete("abc");
+  assert.equal(hh.forRecipient("avi").items.length, 2, "the disk is back");
 });
 
 test("a sane overall cap: 12 new ones an hour from one person, a send to three is three", () => {
