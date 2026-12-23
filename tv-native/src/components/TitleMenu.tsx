@@ -19,6 +19,7 @@ import {titleParams} from '../pageAhead';
 import {currentRouteName, pushScreen, rootNav} from '../rootNav';
 import {showToast} from '../toast';
 import {track} from '../usage';
+import {listThere} from '../useMyList';
 import {lengthWords} from '../when';
 import theme from '../theme';
 
@@ -34,7 +35,7 @@ export default function TitleMenu({item, onRemove}: {item: HeroItem; onRemove?: 
   const plays = episode ? here : here && item.type === 'movie';
   const inList = currentRouteName() === 'MyList';
   // (what was last read of both, until the server has said: every line is there in the first frame)
-  const [listed, setListed] = useState(() => inList || (listable(item) ? onMyListKept(profileId!, item) : null));
+  const [listed, setListed] = useState(() => inList || (listable(item) ? onMyListKept(item, listThere()) : null));
   const [seen, setSeen] = useState(() => {
     const known = item.progress ? {[item.id]: item.progress} : plays && api.stateKept(profileId!)?.progress;
     return known ? !!known[item.id]?.finished : null;

@@ -62,6 +62,7 @@ const PROFILE: Record<string, string[]> = {
   'useBrowse.ts': ['kept', 'turnOf'],
   'useChoice.ts': ['last'],
   'useGroup.ts': ['mine'],
+  'myList.ts': ['pressed'],
   'useMyList.ts': ['kept', 'view', 'lost', 'turnOf'],
   'useSearch.ts': ['askable', 'answers'],
   'usage.ts': ['queue', 'profile', 'errors', 'profileAllows'],

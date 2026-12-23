@@ -18,6 +18,8 @@ jest.mock('../../src/rootNav', () => ({
 }));
 jest.mock('../../src/pageAhead', () => ({titleAhead: () => {}, titleParams: (item: {id: string}) => (item.id === 'f1' ? {item, ahead: 3} : {item})}));
 jest.mock('../../src/navSection', () => ({useMe: () => ({id: 'p1'})}));
+const mockList: {read: unknown[] | null} = {read: null}; // My List as it was read last
+jest.mock('../../src/useMyList', () => ({listThere: () => mockList.read}));
 jest.mock('../../src/usage', () => ({track: () => {}, trackError: () => {}}));
 jest.mock('../../src/focus', () => ({useKeyTrap: () => {}, afterFocusLeaves: (fn: () => void) => fn()}));
 const mockToast = jest.fn();
@@ -27,6 +29,7 @@ import {api, HeroItem} from '../../src/api';
 import TitleMenu from '../../src/components/TitleMenu';
 import {imdbOf} from '../../src/leadWords';
 import {setMyList} from '../../src/myList';
+import {clearProfileCaches} from '../../src/profileScope';
 import {useShare} from '../../src/title/share';
 import {useWrong} from '../../src/title/wrong';
 
@@ -54,16 +57,19 @@ describe('the menu of a card', () => {
   const film = {id: 'f1', type: 'movie', title: 'The Film', imdbId: 'tt1'} as HeroItem;
   const menu = [['Play', 'Details', 'Remove from My List', 'Mark as not watched', 'Share'], ['Play', 'Details', 'Add to My List', 'Mark as not watched', 'Share']];
   test('all its lines are there in the first frame, once the list has been read on this TV', async () => {
-    Object.assign(api, {watchlist: async () => ({items: [film]}), state: async () => ({progress: {}}), stateKept: () => ({progress: {f1: {finished: true}}}), toggleWatchlist: async () => ({watchlist: {}})});
-    await show(<TitleMenu item={{...film, id: 'f2', imdbId: 'tt2'}} />);
-    await act(async () => tree.unmount());
-    Object.assign(api, {watchlist: never, state: never});
+    mockList.read = [film];
+    Object.assign(api, {watchlist: never, state: never, stateKept: () => ({progress: {f1: {finished: true}}}), toggleWatchlist: async () => ({watchlist: {}})});
     await show(<TitleMenu item={film} />);
     expect(labels()).toEqual(menu[0]);
     await act(async () => tree.unmount());
     await setMyList('p1', film, false);
     await show(<TitleMenu item={film} />);
     expect(labels()).toEqual(menu[1]);
+    await act(async () => tree.unmount());
+    clearProfileCaches(); // (the next person's list is not this one's)
+    mockList.read = null;
+    await show(<TitleMenu item={film} />);
+    expect(labels()).not.toEqual(expect.arrayContaining(['Add to My List']));
   });
   test('Details brings on the page that was made while focus rested on the card', async () => {
     Object.assign(api, {watchlist: never, state: never});
