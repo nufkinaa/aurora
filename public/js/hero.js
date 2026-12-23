@@ -28,8 +28,8 @@ const widthFor = (at) => {
   return Math.min(1920, Math.ceil(Math.max(w, (h * 16) / 9) / 80) * 80);
 };
 
-// The picture and the drawn name a title's page will show, fetched ahead (js/prefetch.js).
-export const warmPicture = (item, fetchPriority = "low") => {
+// The picture and the drawn name a title's page will show, fetched ahead (js/prefetch.js). `then`: the picture is here.
+export const warmPicture = (item, fetchPriority = "low", then = null) => {
   const id = imdbOf(item);
   const src = artUrl(picturesFor(item)[0], widthFor(box()));
   if (src) {
@@ -37,7 +37,7 @@ export const warmPicture = (item, fetchPriority = "low") => {
     // (and read, for the places a picture filled here before: it can show the moment its page is there. One that
     // is only likely to be wanted is read when the page has nothing else to do.)
     const read = () => { if (shapes.length && !looks[src] && !reading.has(src)) reading.set(src, readLook(img, shapes).finally(() => reading.delete(src))); };
-    img.onload = fetchPriority === "high" ? read : () => (window.requestIdleCallback || setTimeout)(read);
+    img.onload = () => { if (fetchPriority === "high") read(); else (window.requestIdleCallback || setTimeout)(read); if (then) then(); };
   }
   if (id && !plain.has(id)) Object.assign(new Image(), { fetchPriority, src: artUrl(`${HUB}/logo/medium/${id}/img`, 440) });
 };

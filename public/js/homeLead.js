@@ -2,8 +2,8 @@
 // tv-native/src/phone/homeLead.ts.
 //
 // Always something the server suggests (/api/home `hero`, src/media/suggest.js: five a day, never what this
-// person knows), never what they are watching: that is Continue Watching, the first row under it. Every
-// visit opens on the one after the one that led last; left alone the page goes on through them.
+// person knows), never what they are watching: that is Continue Watching, the first row under it. A visit
+// opens on the one after the one that led last; left alone the page goes on through them.
 import { itemKey } from "./homeMerge.js";
 
 export const CW = "continue";
@@ -18,11 +18,12 @@ export const picksOf = (home, begun = () => false) => {
 };
 
 const after = (picks, key, by) => {
-  const at = picks.findIndex((x) => itemKey(x) === key);
+  const at = key ? picks.findIndex((x) => itemKey(x) === key) : -1;
   return at < 0 ? null : picks[(at + by + picks.length) % picks.length];
 };
-// `led`: the key of the one that led last.
-export const opensOn = (picks, led = null) => after(picks, led, 1) || picks[0] || null;
+// led: the keys of the one that led last, and of the one after it once its picture is on this device. (On a
+// slow line it never came: the same one again, at once, and not another one late.)
+export const opensOn = (picks, [last, next] = []) => after(picks, next, 0) || after(picks, last, 0) || picks[0] || null;
 // The one after the one on show, or before it (`by` -1); null when there is no other.
 export const nextOf = (picks, on, by = 1) => {
   const to = on && (after(picks, itemKey(on), by) || picks[0]);

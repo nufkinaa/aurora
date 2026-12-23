@@ -1,6 +1,6 @@
 // Home: a title Aurora suggests, large; under it what you are watching, whole
 // and on the first screen; then the rows.
-import { el, emptyState, icons, fmtDuration, scoreMark, restoreScrollY, releaseInView, reducedMotion, toast } from "../ui.js";
+import { el, emptyState, icons, fmtDuration, scoreMark, restoreScrollY, releaseInView, afterPictures, reducedMotion, toast } from "../ui.js";
 import { api, forgetWarm, homeAhead, homeHasCome } from "../api.js";
 import { state, watchState, isKids } from "../state.js";
 import { hero, playButton, moreButton, warmPicture } from "../hero.js";
@@ -11,7 +11,7 @@ import { itemKey, locksFor, mergeHome, visibleMoves } from "../homeMerge.js";
 import { CW, cwOf, nextOf, opensOn, picksOf, staysOn } from "../homeLead.js";
 import { navigate } from "../router.js";
 import { onMessage } from "../ws.js";
-import { allowed as quietLine, fromHome as prefetchFromHome, warmTitle, warmOnReach } from "../prefetch.js";
+import { allowed as quietLine, fast, fromHome as prefetchFromHome, warmTitle, warmOnReach } from "../prefetch.js";
 import { homeUsable } from "../telemetry.js"; // [analytics]
 import { wrappedPromo } from "../wrappedPromo.js";
 import { track } from "../usage.js";
@@ -83,13 +83,13 @@ const rememberHome = (pid, data, { device = true } = {}) => {
   homeMemo.set(pid + kidsTag(pid), data);
   if (device) keepOnDevice(pid, data);
 };
-// Which suggestion led last, per person on this device: a visit opens on the one after it.
+// Which suggestion led last, per person on this device, and the one the next visit opens on (homeLead.js opensOn).
 const LED = "aurora-led";
-const ledOf = (pid) => ls.json(LED, {})[pid] || null;
-const keepLed = (pid, item) => {
-  if (!pid || !item) return;
+const ledOf = (pid) => ls.json(LED, {})[pid] || undefined;
+const keepLed = (pid, ...items) => {
+  if (!pid || !items[0]) return;
   const { [pid]: _, ...rest } = ls.json(LED, {});
-  ls.setJson(LED, Object.fromEntries([...Object.entries(rest).slice(-5), [pid, itemKey(item)]]));
+  ls.setJson(LED, Object.fromEntries([...Object.entries(rest).slice(-5), [pid, items.map(itemKey)]]));
 };
 // At a start its picture is asked for as soon as it is known which, not once the page is drawn: at once
 // from what this device keeps, else when the answer is here.
@@ -146,6 +146,8 @@ const TURNS = 18;
 const NO_HERO = [];
 const AWAY_MS = 30 * 60 * 1000; // gone for this long: it is a new visit
 let left = null; // what stood there when Home was left, for coming back to it: { who, item, at }
+
+const begunSince = (at) => [state.progress, state.streamProgress].some((m) => Object.values(m || {}).some((p) => p && !p.finished && p.updatedAt > at));
 
 // What stands on the picture. Its buttons: Play, its page, My List in one press, the rest.
 const pickSpec = (item, { onMore }) => {
@@ -209,11 +211,13 @@ export const renderHome = async (root) => {
   // them, because that one's picture is here already.
   const back = left && left.who === pid + madeFor && Date.now() - left.at < AWAY_MS ? left.item : null;
   let pick = back || (answer && opensOn(picksOf(answer, begun), ledOf(pid)));
-  // (at a start the server's answer is often here already: the page is made of it at once, not of
-  // the kept one and then changed)
+  // At a start the server's answer is often here already: the page is made of it at once, not of
+  // the kept one and then changed. The same back from the first film they began: there was no row of what
+  // they are watching when they left, and it would push the others down when it came.
   let come = null;
-  if (answer && !opened && homeHasCome(pid)) {
-    come = await Promise.race([api.home(pid).catch(() => null), new Promise((r) => setTimeout(r, 100, null))]);
+  const first = answer && left && !cwOf(answer).length && begunSince(left.at);
+  if (answer && (first || (!opened && homeHasCome(pid)))) {
+    come = await Promise.race([api.home(pid).catch(() => null), new Promise((r) => setTimeout(r, first ? 400 : 100, null))]);
     if (come && !audOk(pid, come)) come = null;
     if (come) rememberHome(pid, (answer = come));
   }
@@ -273,7 +277,7 @@ export const renderHome = async (root) => {
   const swipes = (node) => {
     let from = null;
     const say = node.querySelector(".hero-say");
-    const settle = () => { from = null; say.style.translate = ""; say.style.opacity = ""; };
+    const settle = () => { from = null; for (const k of ["transition", "translate", "opacity"]) say.style[k] = ""; };
     const by = (e) => { const t = e.changedTouches[0]; return [t.clientX - from.x, t.clientY - from.y]; };
     node.addEventListener("touchstart", (e) => {
       const t = e.touches[0];
@@ -285,6 +289,7 @@ export const renderHome = async (root) => {
       if (!from.on && Math.abs(y) > 10 && Math.abs(y) > Math.abs(x)) return settle(); // (it scrolls the page)
       if (!from.on && Math.abs(x) < 10) return;
       from.on = true;
+      say.style.transition = "none";
       say.style.translate = `${Math.round(x * 0.35)}px 0`;
       say.style.opacity = Math.max(0.25, 1 - Math.abs(x) / 260).toFixed(2);
     }, { passive: true });
@@ -297,6 +302,14 @@ export const renderHome = async (root) => {
     }, { passive: true });
     node.addEventListener("touchcancel", settle, { passive: true });
   };
+  // The picture the next visit opens on, or a finger goes to, is fetched while nothing else is.
+  let ahead = 0;
+  const warmNext = () => {
+    const on = pick;
+    const next = nextOf(picks, on);
+    if (next && quietLine() && fast()) afterPictures(() => warmPicture(next, "low", () => { if (pick === on) keepLed(pid, on, next); }));
+  };
+  cleanups.push(() => clearTimeout(ahead));
   const paintTop = () => {
     if (!pick) { if (top) { top.node.remove(); top = null; } return trail(null); }
     const spec = pickSpec(pick, { onMore: onMore(pick) });
@@ -309,6 +322,8 @@ export const renderHome = async (root) => {
     }
     keepLed(pid, pick);
     trail(pick);
+    clearTimeout(ahead);
+    ahead = setTimeout(warmNext, 2500);
   };
   const onList = () => { for (const n of screen.querySelectorAll('[data-ui="home.hero.mylist"]')) n._paint(); };
   addEventListener("aurora-mylist", onList);
@@ -317,15 +332,23 @@ export const renderHome = async (root) => {
   const notForMe = async (item) => {
     const say = (verdict) => api.tasteAnswer(pid, { imdbId: item.imdbId, id: item.id, title: item.title, verdict });
     try { await say("nope"); } catch { return toast("That didn't work. Try again."); }
-    const others = picks.filter((x) => itemKey(x) !== itemKey(item));
+    const key = itemKey(item);
     const next = nextOf(picks, item);
-    away.add(itemKey(item));
-    picks = others;
-    if (screen.isConnected && itemKey(pick) === itemKey(item)) turnTo(next);
+    const were = suggested;
+    // (out of what this device keeps too: the next visit is painted from that)
+    const keep = (hero) => {
+      suggested = hero;
+      picks = picksOf({ ...shown, hero }, begun);
+      rememberHome(pid, { ...(fresh || shown), hero });
+      forgetWarm("/api/home");
+    };
+    away.add(key);
+    keep(were.filter((x) => itemKey(x) !== key));
+    if (screen.isConnected && pick && itemKey(pick) === key) turnTo(next);
     toast("You won't see it here again", null, { label: "Undo", onClick: async () => {
       try { await say(null); } catch { return toast("Couldn't undo that"); }
-      away.delete(itemKey(item));
-      picks = [item, ...picks];
+      away.delete(key);
+      keep(were);
       if (screen.isConnected) turnTo(item);
     } });
   };
@@ -717,13 +740,9 @@ export const renderHome = async (root) => {
   requestAnimationFrame(homeUsable); // [analytics] the first row's cards are on the screen
   try { performance.mark("aurora-home-rows", { detail: { from: screen.dataset.homeSrc } }); } catch {}
   prefetchFromHome(answer); // the next titles, quietly, at idle
-  // The film they are in is one press away: its start is prepared, as on its page. And the picture the
-  // next visit opens on (or the finger goes to) is fetched while nothing else is.
-  const soon = [
-    setTimeout(() => { const [on] = cwOf(shown); if (on) warmGoOn(on, { soft: true }); }, 1500),
-    setTimeout(() => { const next = nextOf(picks, pick); if (next) warmTitle(next, { art: true }); }, 4000),
-  ];
-  cleanups.push(() => soon.forEach(clearTimeout));
+  // The film they are in is one press away: its start is prepared, as on its page.
+  const soon = setTimeout(() => { const [on] = cwOf(shown); if (on) warmGoOn(on, { soft: true }); }, 1500);
+  cleanups.push(() => clearTimeout(soon));
   setTimeout(warmMyList, 1500);
   if (painted) api.home(pid).then((next) => {
     takeFresh(next);
