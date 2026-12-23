@@ -1999,11 +1999,11 @@ export const api = {
     }),
   // (kept with the history: a read of it that set out before is not the answer after it)
   rate: (profileId: string, itemId: string, stars: number) =>
-    historyChange(post<{ratings: Record<string, number>}>(`/api/profiles/${profileId}/rating`, {itemId, stars})),
+    historyChange(post<{ratings: Record<string, number>}>(`/api/profiles/${profileId}/rating`, {itemId, stars}), itemId),
   /** "How was it?" at the end: may this title be asked about? A yes counts; once each, on any screen. */
   mayAskHow: (profileId: string, itemId: string) => post<{ask: boolean}>(`/api/profiles/${profileId}/verdict`, {itemId, ask: true}),
   /** The answer, kept as stars. `itemId` is what was playing; the server knows its title. */
-  sayHow: (profileId: string, itemId: string, verdict: How) => historyChange(post<{stars: number}>(`/api/profiles/${profileId}/verdict`, {itemId, verdict})),
+  sayHow: (profileId: string, itemId: string, verdict: How) => post<{stars: number}>(`/api/profiles/${profileId}/verdict`, {itemId, verdict}),
   // Read after the writes on their way, as Home is: leaving a film sends its last save and brings its
   // page back in the same moment, and the page showed, and Resume went to, the place from before a seek.
   // `of`: the one title whose place is wanted (the player's). What is being saved of another is not waited for.
