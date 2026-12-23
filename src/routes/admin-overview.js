@@ -73,12 +73,9 @@ const marksOf = () => {
     for (const k of Object.keys(titles)) count(k, titles[k]);
     for (const id of Object.keys(progress)) if (!known(id)) count(id, progress[id]);
   }
-  return (id) => {
-    const files = filesOf(id);
-    const seen = files.map((f) => all.get(at(f)) || NOBODY);
-    const most = (k) => Math.max(...seen.map((x) => x[k]));
-    return { watched: most("watched"), midway: most("midway"), lastWatched: most("lastWatched"), playing: files.some((f) => inuse.streamingNow(f)) };
-  };
+  const one = (f) => ({ ...(all.get(at(f)) || NOBODY), playing: inuse.streamingNow(f) });
+  const both = (a, b) => ({ watched: Math.max(a.watched, b.watched), midway: Math.max(a.midway, b.midway), lastWatched: Math.max(a.lastWatched, b.lastWatched), playing: a.playing || b.playing });
+  return (id) => filesOf(id).map(one).reduce(both);
 };
 const sizeOf = (list) => list.reduce((n, x) => n + (x.sizeBytes || 0), 0);
 const light = () => {
