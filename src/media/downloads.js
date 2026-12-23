@@ -477,16 +477,26 @@ const saveExternalSubtitles = async (job, destPath) => {
 // Subtitles that came inside the torrent itself. We only asked aria2 for the video,
 // so most were never fetched, and a few may hold a stray few KB because they share a
 // piece with it. Only files aria2 reports as COMPLETE are copied: a truncated .srt
-// is offered by the player as a real track.
-const copyBundledSubtitles = (engineFiles, destPath) => {
-  const base = path.basename(destPath, path.extname(destPath));
+// is offered by the player as a real track. In a pack a whole one can be another
+// episode's: small files share a piece with the video next to them.
+const nameOf = (p) => path.basename(p, path.extname(p));
+const copyBundledSubtitles = (engineFiles, destPath, job, video) => {
+  const base = nameOf(destPath);
+  const videos = (engineFiles || []).map((f) => f.path || "").filter((p) => videoExts().includes(path.extname(p).toLowerCase())).map(nameOf);
+  // whose it is, by its name or its folder's ("Subs/Show.S01E02/2_English.srt"): false = another's
+  const ours = (name) => {
+    if (job.type === "show") return dlfallback._internals.episodeMatch({ path: name }, job.season, job.episode);
+    const film = videos.filter((v) => name.startsWith(v)).sort((a, b) => b.length - a.length)[0];
+    return film ? film === nameOf(video) : null;
+  };
   let saved = 0;
   for (const f of engineFiles || []) {
     const ext = path.extname(f.path || "").toLowerCase();
     if (!SUB_EXT.includes(ext)) continue;
     if (!f.length || f.completed < f.length) continue;   // partial — skip
+    if (videos.length > 1 && (ours(nameOf(f.path)) ?? ours(path.basename(path.dirname(f.path)))) === false) continue;
     try {
-      const tag = safeName(path.basename(f.path, ext)) || "Subtitles";
+      const tag = safeName(nameOf(f.path)) || "Subtitles";
       const to = path.join(path.dirname(destPath), `${base}.${tag}${ext}`);
       if (fs.existsSync(to)) continue;
       fs.copyFileSync(f.path, to);
@@ -1828,7 +1838,7 @@ const completeJob = async (job, rec, file, engineStatus) => {
     throw e;
   }
 
-  copyBundledSubtitles(engineStatus && engineStatus.files, destPath);
+  copyBundledSubtitles(engineStatus && engineStatus.files, destPath, job, file.path);
   await finish(job, destPath);
 };
 

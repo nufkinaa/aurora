@@ -152,3 +152,38 @@ test("the film was in before the admin's Stop was pressed: it stays a finished d
   assert.equal(jobOf(id).status, "done");
   assert.ok(fs.existsSync(destPath));
 });
+
+test("an episode out of a season pack brings its own subtitles, not the neighbour's that came with a shared piece", async () => {
+  await reset();
+  const [A, B, C] = ["a", "b", "c"].map(HASH);
+  const at = (...p) => path.join("Asked.Show.S01.1080p", ...p);
+  const names = [
+    at("Asked.Show.S01E01.1080p.mkv"), at("Asked.Show.S01E01.1080p.srt"),
+    at("Asked.Show.S01E02.1080p.mkv"), at("Asked.Show.S01E02.1080p.srt"), at("Asked.Show.S01E02.1080p.Hebrew.SRT"),
+    at("Subs", "Asked.Show.S01E01.1080p", "2_English.srt"), at("Subs", "Asked.Show.S01E02.1080p", "3_French.srt"),
+  ];
+  const whole = (hash, ...files) => { for (const i of files) engine.set(hash, i, "all"); };
+  engine.define(A, { names });
+  const id = await ask(episode(A, { fileIdx: 2 }));
+  whole(A, 2, 3, 4, 5, 6, 7);
+  T += 1000;
+  await D.poll();
+  await until(() => jobOf(id).status !== "downloading", "the episode");
+  const beside = (file) => fs.readdirSync(path.dirname(file)).filter((f) => /\.srt$/i.test(f)).sort();
+  assert.deepEqual(beside(jobOf(id).destPath), [
+    "Asked Show S01E02.3_French.srt", "Asked Show S01E02.Asked.Show.S01E02.1080p.Hebrew.srt", "Asked Show S01E02.Asked.Show.S01E02.1080p.srt",
+  ]);
+
+  // two films in one torrent, and one film whose subtitles say nothing of it
+  engine.define(B, { names: ["Pair/Film.One.2001.mkv", "Pair/Film.One.2001.srt", "Pair/Film.One.Two.2004.mkv", "Pair/Film.One.Two.2004.en.srt"].map(path.normalize) });
+  const two = await ask(film(B, { title: "Film One Two", year: 2004, fileIdx: 2 }));
+  whole(B, 2, 3, 4);
+  engine.define(C, { names: ["Alone/alone.mkv", "Alone/Subs/2_English.srt"].map(path.normalize) });
+  const alone = await ask(film(C, { title: "Alone", year: 2005 }));
+  whole(C, 1, 2);
+  T += 1000;
+  await D.poll();
+  await until(() => [two, alone].every((x) => jobOf(x).status !== "downloading"), "both films");
+  assert.deepEqual(beside(jobOf(two).destPath), ["Film One Two (2004).Film.One.Two.2004.en.srt"]);
+  assert.deepEqual(beside(jobOf(alone).destPath), ["Alone (2005).2_English.srt"]);
+});
