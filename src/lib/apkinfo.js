@@ -144,6 +144,7 @@ const read = (apkPath) => {
     info = { ...parseManifest(zipEntry(fd, st.size, "AndroidManifest.xml")), sizeBytes: st.size, mtimeMs: Math.floor(st.mtimeMs) };
   } catch (e) {
     info = { error: `the APK could not be read: ${e.message}`, sizeBytes: st.size, mtimeMs: Math.floor(st.mtimeMs) };
+    if (e.syscall) return info; // not the file's fault (a scanner holds it, too many files are open): asked again next time
   } finally {
     if (fd != null) try { fs.closeSync(fd); } catch {}
   }

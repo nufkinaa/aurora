@@ -45,6 +45,29 @@ test("a file that is not an APK is an error, never a crash", () => {
   assert.match(apkinfo.read(__filename).error, /could not be read/);
 });
 
+test("an APK held for a moment (a virus scanner, too many open files) is asked again, not called broken until the next restart", async (ctx) => {
+  const os = require("os");
+  const releases = require("../src/lib/releases");
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-held-"));
+  ctx.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(root, "public"));
+  const apkPath = path.join(root, "public", "aurora-tv.apk");
+  fs.writeFileSync(apkPath, require("./support/apk").apk({ versionName: "6.1.0", versionCode: 250, packageName: "com.auroratv" }));
+  const app = t.appFor({ ...t.TV, apkPath, jsonPath: path.join(root, "none.json") });
+  const entry = releases.RELEASES.find((e) => e.id === "tv");
+  const open = fs.openSync;
+  fs.openSync = (file, ...a) => { if (file === apkPath) throw Object.assign(new Error("EMFILE: too many open files, open"), { code: "EMFILE", syscall: "open" }); return open(file, ...a); };
+  try {
+    assert.equal(app.announcement(), null);
+    assert.equal(releases.resolve(entry, { root }).state, "soon");
+    assert.match(require("../src/lib/apksign").read(apkPath).error, /EMFILE/);
+  } finally { fs.openSync = open; }
+  assert.deepEqual(app.announcement(), { versionName: "6.1.0", versionCode: 250, sizeBytes: fs.statSync(apkPath).size });
+  assert.equal(releases.resolve(entry, { root }).state, "available");
+  assert.match(require("../src/lib/apksign").read(apkPath).error, /no APK Signing Block/, "read, and says what it is");
+  while (!releases.checksumOf(apkPath)) await new Promise((r) => setTimeout(r, 5)); // (let go of the file)
+});
+
 test("what the admin and the healer ask about an app reads a little of the file, never the whole 50 MB on the event loop", (ctx) => {
   const os = require("os");
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-status-"));

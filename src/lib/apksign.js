@@ -97,6 +97,7 @@ const read = (apkPath) => {
     info = { sha256: fingerprintOf(der), scheme };
   } catch (e) {
     info = { error: `the APK's signature could not be read: ${e.message}` };
+    if (e.syscall) return info; // (as in apkinfo.js: held or refused for a moment, asked again next time)
   } finally {
     if (fd != null) try { fs.closeSync(fd); } catch {}
   }
