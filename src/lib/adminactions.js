@@ -143,7 +143,13 @@ const ACTIONS = [
       const changed = await capture(git("diff", "--name-only", before, after));
       if (/^package(-lock)?\.json$/m.test(changed)) {
         log("\nDependencies changed:\n");
-        if (!(await exec(run, npm("install", "--omit=dev", "--no-audit", "--no-fund"), { timeoutMs: 15 * 60000 }))) throw new Error("npm install failed — not restarted; the old code is still running");
+        if (!(await exec(run, npm("install", "--omit=dev", "--no-audit", "--no-fund"), { timeoutMs: 15 * 60000 }))) {
+          // The new code does not go without its packages: back to the version they fit, or the
+          // next restart would not come up and this button would find nothing to update.
+          await require("./updatecheck").resetLock();
+          await exec(run, git("reset", "--keep", before), { timeoutMs: 60000, env: GIT_ENV });
+          throw new Error("npm install failed — not restarted; the old code is still running");
+        }
         const lockAfter = await require("./updatecheck").resetLock();
         if (lockAfter) log(lockAfter + "\n");
       } else log("\nDependencies unchanged — npm install skipped.\n");
