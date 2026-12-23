@@ -263,7 +263,7 @@ test("a slow measurement that outlives its round is waited for, not begun again 
   assert.equal(await h.slowly("test-throws", async () => "again"), "again", "one that failed is tried again");
 });
 
-test("temporary files: what the jit cache and the phone copies may take anyway is no reason to warn", async (t) => {
+test("temporary files: what the jit cache, the phone copies and the films made ready overnight may take anyway is no reason to warn", async (t) => {
   const fs = require("fs");
   const path = require("path");
   const config = require("../src/config");
@@ -273,7 +273,7 @@ test("temporary files: what the jit cache and the phone copies may take anyway i
   t.after(() => { config.CACHE_DIR = was.dir; config.JIT_CACHE_GB = was.jit; delete h.state.slow.temp; fs.rmSync(cache, { recursive: true, force: true }); });
   config.CACHE_DIR = cache;
   let size = {};
-  for (const name of ["jit", "offline", "posters"]) fs.mkdirSync(path.join(cache, name));
+  for (const name of ["jit", "offline", "posters", "prepared"]) fs.mkdirSync(path.join(cache, name));
   t.mock.method(require("../src/lib/foldersize"), "sizes", async (dirs) => dirs.map((d) => (size[path.basename(d)] || 0) * GB));
   t.mock.method(require("../src/lib/disk"), "space", async () => ({ free: 2000 * GB, total: 4000 * GB, freePct: 50 }));
   const says = async (now) => { size = now; delete h.state.slow.temp; const r = await h.CHECKS.find((c) => c[0] === "temp")[3](); return [r.status, r.summary.split(" of ")[0]]; };
@@ -282,6 +282,11 @@ test("temporary files: what the jit cache and the phone copies may take anyway i
   assert.deepEqual(await says({ posters: 21 }), ["warn", "21.0 GB"]);
   config.JIT_CACHE_GB = 100;
   assert.deepEqual(await says({ jit: 90, posters: 1 }), ["ok", "91.0 GB"], "the owner gave it that much");
+  config.JIT_CACHE_GB = was.jit;
+  // films made ready overnight: a tenth of the free space, as it is set (2,000 GB free, so up to 200)
+  assert.deepEqual(await says({ prepared: 150, posters: 1 }), ["ok", "151 GB"], "what it is allowed");
+  assert.deepEqual(await says({ prepared: 260, posters: 1 }), ["warn", "261 GB"], "far beyond it");
+  config.JIT_CACHE_GB = 100;
   require("../src/lib/disk").space.mock.mockImplementation(async () => ({ free: 30 * GB, total: 4000 * GB, freePct: 1 }));
   assert.equal((await says({ jit: 90, posters: 1 }))[0], "warn", "more than what is left on the disk");
 });

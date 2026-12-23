@@ -220,6 +220,11 @@ const slowly = (id, fn, everyMs = SLOW_CHECK_MS) => {
 };
 const forget = (id) => { delete state.slow[id]; };
 
+// What media/overnight.js may take: a share of the disk, not a number of bytes.
+const mayPrepare = (sp, has = 0) => {
+  try { return require("../media/overnightplan").budgetBytes({ freeBytes: sp && sp.free, preparedBytes: has, pct: require("../media/overnight").settings().budgetPct }); } catch { return 0; }
+};
+
 // Temporary files: everything under data/cache can be made again, and left alone it
 // only grows. Expired phone copies and streams untouched for a day are cleared every
 // time; when the disk is tight, finished streams nobody is watching go too, whatever
@@ -255,9 +260,9 @@ const checkTemp = () => slowly("temp", async () => {
   const top = sizes.filter((s) => s[1] > 0).slice(0, 3).map(([n, b]) => `${n} ${fmtBytes(b)}`).join(", ");
   let status = "ok";
   let detail = null;
-  // (the jit cache and the phone copies keep within limits of their own, which the owner can
-  // raise: only what is beyond those counts)
-  const may = { jit: require("../media/jit").budgetBytes(), offline: offline.MAX_BYTES };
+  // (the jit cache, the phone copies and what is made ready overnight keep within limits of
+  // their own, which the owner can raise: only what is beyond those counts)
+  const may = { jit: require("../media/jit").budgetBytes(), offline: offline.MAX_BYTES, prepared: mayPrepare(sp, (sizes.find((x) => x[0] === "prepared") || [])[1]) };
   const beyond = sizes.reduce((n, [name, b]) => n + Math.max(0, b - (may[name] || 0)), 0);
   if (beyond > TEMP_WARN_BYTES || (sp && total > sp.free)) {
     status = "warn";
