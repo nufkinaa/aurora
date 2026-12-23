@@ -101,8 +101,10 @@ const resolve = (q) => {
     let failed = false;
     try {
       for await (const url of candidates({ ...q, imdbId })) {
-        name = await online.cachePoster(url);
+        const why = {};
+        name = await online.cachePoster(url, why);
         if (name) break;
+        if (why.failed) failed = true; // (there is one, but it could not be fetched or kept just now)
       }
     } catch {
       failed = true;

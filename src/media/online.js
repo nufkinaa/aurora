@@ -68,8 +68,9 @@ const fetchJson = async (url, attempt = 0) => {
 // page or a truncated body, and a bad file would be served forever: the bytes are
 // sniffed (magic numbers + minimum size), written atomically, and the cached file is
 // checked again whenever this runs for the same URL.
-const { MIN_IMAGE_BYTES, magicOk, validImageFile } = require("../lib/imgcheck");
-const cachePoster = async (url) => {
+// `why.failed` is set when it could not be had just now, or not be kept (a full disk).
+const { MIN_IMAGE_BYTES, magicOk, validImageFile, settle } = require("../lib/imgcheck");
+const cachePoster = async (url, why = {}) => {
   if (!url) return null;
   // Historical: every cached poster is named .jpg whatever its real format —
   // validation sniffs bytes, never the extension.
@@ -91,10 +92,11 @@ const cachePoster = async (url) => {
     await fs.promises.mkdir(POSTER_DIR, { recursive: true });
     const tmp = `${file}.tmp`;
     await fs.promises.writeFile(tmp, buf);
-    await fs.promises.rename(tmp, file); // atomic — never a half-written poster
+    await settle(tmp, file); // atomic — never a half-written poster
     try { require("../lib/imgcheck").forget(file); } catch {}
     return name;
-  } catch {
+  } catch (e) {
+    if (e.code !== "too-large") why.failed = true;
     return null;
   }
 };

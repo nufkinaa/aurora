@@ -62,6 +62,22 @@ test("the phone app says \"series\": its backup poster is looked for among the s
   assert.deepEqual(asked.mock.calls.map((c) => c.arguments[0].type), ["show", "show", "movie", "movie"]);
 });
 
+test("a poster that was found but could not be kept (a full disk) is looked for again in minutes, not in a week", async (t) => {
+  const fallback = require("../src/media/posterfallback");
+  const picture = Buffer.alloc(4096, 0x20);
+  picture.set([0xff, 0xd8, 0xff, 0xe0]);
+  t.mock.method(require("../src/lib/upstream"), "fetch", async (url) => (/metahub/.test(url) ? new Response(picture, { headers: { "content-type": "image/jpeg" } }) : new Response("", { status: 404 })));
+  const full = t.mock.method(require("fs").promises, "writeFile", async () => { throw Object.assign(new Error("no space left on device"), { code: "ENOSPC" }); });
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  const id = "tt0000077";
+  assert.equal(await fallback.resolve({ imdbId: id, type: "movie", title: "X" }), null);
+  full.mock.restore();
+  assert.equal(fallback.known(id), true, "not at every look");
+  t.mock.timers.tick(15 * 60 * 1000);
+  const name = await fallback.resolve({ imdbId: id, type: "movie", title: "X" });
+  assert.ok(name && require("../src/media/online").posterFile(name));
+});
+
 test("a provider that throws is skipped, not fatal", async () => {
   const urls = await collect({ imdbId: "tt5", type: "show", title: "X" }, async () => { throw new Error("down"); });
   assert.deepEqual(urls, ["https://images.metahub.space/poster/medium/tt5/img"]);
