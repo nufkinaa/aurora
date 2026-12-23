@@ -111,16 +111,39 @@ test("commands are exclusive, quick tasks are not (except the update)", () => {
   assert.equal(isExclusive(ACTIONS.find((a) => a.id === "rescan")), false);
 });
 
-test("emptyDir removes files, leaves folders, and reports what it freed", () => {
+test("emptyDir removes files, leaves folders, and reports what it freed", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-actions-"));
   fs.writeFileSync(path.join(dir, "a.bin"), Buffer.alloc(1000));
   fs.mkdirSync(path.join(dir, "sub"));
   fs.writeFileSync(path.join(dir, "sub", "b.bin"), Buffer.alloc(500));
-  const [n, bytes] = emptyDir(dir);
+  const [n, bytes] = await emptyDir(dir);
   assert.equal(n, 2);
   assert.equal(bytes, 1500);
   assert.ok(fs.existsSync(path.join(dir, "sub")));
   assert.deepEqual(fs.readdirSync(path.join(dir, "sub")), []);
-  assert.deepEqual(emptyDir(path.join(dir, "missing")), [0, 0]);
+  assert.deepEqual(await emptyDir(path.join(dir, "missing")), [0, 0]);
   fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test("clear resized pictures: all that was made of them is made again, and nobody waits meanwhile", async (t) => {
+  const config = require("../src/config");
+  const blurup = require("../src/lib/blurup");
+  const artwarm = require("../src/media/artwarm");
+  const artahead = require("../src/media/artahead");
+  const file = (d, name) => { const f = path.join(config.CACHE_DIR, d, name); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, "x"); return f; };
+  const files = ["blur", "img-variants", "stills"].flatMap((d) => Array.from({ length: 70 }, (_, i) => file(d, `clear${i}`)));
+  blurup._internals.mem.set("/img/clear", "data:image/webp;base64,AAAA");
+  artwarm._internals.done.add("/img/clear");
+  artahead._internals.seen.add("https://images.metahub.space/poster/small/tt1/img 360,0,,false");
+  const ffmpeg = config.FFMPEG;
+  config.FFMPEG = "ffmpeg";
+  t.after(() => { config.FFMPEG = ffmpeg; });
+  const atOnce = t.mock.method(fs, "unlinkSync");
+  const said = await ACTIONS.find((a) => a.id === "clear-images").run(() => {});
+  assert.match(said, /^Removed \d+ files/);
+  assert.deepEqual(files.filter((f) => fs.existsSync(f)), []);
+  assert.equal(blurup.annotate({ cover: "/img/clear" }), null, "the old colours are gone, too");
+  assert.equal(artwarm._internals.done.size, 0, "the library's posters are due again");
+  assert.equal(artahead._internals.seen.size, 0, "and Home's");
+  assert.equal(atOnce.mock.callCount(), 0, "not one after the other while everybody waits");
 });

@@ -36,6 +36,7 @@ const mem = new BoundedMap({ max: 20000, name: "blur-up placeholders", bytesOf: 
 // date.
 let generation = 0;
 const learn = (u, uri) => { mem.set(u, uri); generation++; };
+const forget = () => { mem.clear(); generation++; };
 const failed = new BoundedMap({ max: 5000, ttlMs: FAIL_TTL, name: "blur-up failures" }); // picture address -> failedAt
 const queued = new Set();
 const queue = [];
@@ -211,4 +212,4 @@ const middleware = (req, res, next) => {
   next();
 };
 
-module.exports = { middleware, get, annotate, generation: () => generation, _internals: { collect, localUrl, mem, shrink, make, learn, queued, queue, stillMade, MAX_PER_RESPONSE, cap, DIR } };
+module.exports = { middleware, get, annotate, forget, generation: () => generation, _internals: { collect, localUrl, mem, shrink, make, learn, queued, queue, stillMade, MAX_PER_RESPONSE, cap, DIR } };
