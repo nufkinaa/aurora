@@ -155,14 +155,14 @@ const build = (opts = {}) => {
   const V = kept();
   const stamps = crypto.createHash("sha1").update(JSON.stringify(V)).digest("hex").slice(0, 6);
   const day = (t) => new Date(t).toLocaleDateString("sv");
-  const key = `seed5-${day(Date.now())}-${films}-${shows}x${episodes}-p${nProfiles}-r${rows}-u${usageMb}-${stamps}`;
+  const key = `seed6-${day(Date.now())}-${films}-${shows}x${episodes}-p${nProfiles}-r${rows}-u${usageMb}-${stamps}`;
   const seedDir = path.join(WORK, key);
   const blurDir = path.join(WORK, `blur2-${films}-${shows}x${episodes}`);
   if (opts.rebuild) fs.rmSync(seedDir, { recursive: true, force: true });
   if (!fs.existsSync(path.join(blurDir, ".ready"))) fs.rmSync(path.join(seedDir, ".dataset.json"), { force: true });
   whole(seedDir, ".dataset.json", (at) => fillSeed(at, { key, V, lib, films, shows, episodes, nProfiles, rows, usageMb, blurDir }));
   // (those of the days before yesterday; at midnight somebody may still be copying yesterday's)
-  for (const d of fs.readdirSync(WORK)) if (/^seed5-\d{4}-\d\d-\d\d-/.test(d) && d.slice(6, 16) < day(Date.now() - 86400000)) { try { fs.rmSync(path.join(WORK, d), { recursive: true, force: true }); } catch {} }
+  for (const d of fs.readdirSync(WORK)) if (/^seed\d-\d{4}-\d\d-\d\d-/.test(d) && d.slice(6, 16) < day(Date.now() - 86400000)) { try { fs.rmSync(path.join(WORK, d), { recursive: true, force: true }); } catch {} }
   return { ...JSON.parse(fs.readFileSync(path.join(seedDir, ".dataset.json"), "utf8")), library: { movies: lib.movies, shows: lib.shows }, seedDir, blurDir };
 };
 const fillSeed = (seedDir, { key, V, lib, films, shows, episodes, nProfiles, rows, usageMb, blurDir }) => {
@@ -295,6 +295,11 @@ const fillSeed = (seedDir, { key, V, lib, films, shows, episodes, nProfiles, row
   const recs = { v: 1, titles: {}, tm: {}, miss: {}, lists: {} };
   const recIds = [...lf.map((f) => [f, "movie"]), ...ls.map((s) => [s, "tv"]), ...catAll.map((c) => [c, c.type === "show" ? "tv" : "movie"])];
   for (let i = 0; recIds.length < 2400 + lf.length; i++) recIds.push([{ imdbId: `tt8${String(i).padStart(6, "0")}`, title: title(i * 3 + 77), year: 1990 + (i % 35) }, i % 3 ? "movie" : "tv"]);
+  // (each has met its card already, `cg`. One that has not takes the card's genres over when it does, a moment after
+  // a start: before or after the vectors are built, as it falls, and Home is another one with every start.)
+  const { canonGenres } = require(path.join(REPO, "src", "media", "recs", "taxonomy"));
+  const cards = new Map(catAll.map((c) => [c.imdbId, c.genres]));
+  for (const it of [...lf, ...ls]) cards.set(it.imdbId, online[`${it.type}|${it.title.toLowerCase().trim()}`].genres);
   let tm = 1000;
   let nRecs = 0;
   for (const [it, k] of recIds) {
@@ -302,7 +307,7 @@ const fillSeed = (seedDir, { key, V, lib, films, shows, episodes, nProfiles, row
     nRecs++;
     tm++;
     recs.titles[it.imdbId] = {
-      id: it.imdbId, tm, k, title: it.title, year: it.year || 2012, rel: `${it.year || 2012}-05-14`, st: "Released", g: [pick(GENRES), pick(GENRES)], gid: [18, 53],
+      id: it.imdbId, tm, k, title: it.title, year: it.year || 2012, rel: `${it.year || 2012}-05-14`, st: "Released", g: canonGenres([...(cards.get(it.imdbId) || []), pick(GENRES), pick(GENRES)]), cg: 1, gid: [18, 53],
       kw: Array.from({ length: 14 }, () => [Math.floor(R() * 300000), `${pick(W1)} ${pick(W2)}`.toLowerCase()]), dir: [[Math.floor(R() * 90000), pick(NAMES)]], wr: [[Math.floor(R() * 90000), pick(NAMES)], [Math.floor(R() * 90000), pick(NAMES)]],
       cre: [], cast: Array.from({ length: 8 }, () => [Math.floor(R() * 90000), pick(NAMES)]), col: null, net: null, lang: "en", cc: ["US"], rt: 108, eps: null, age: 12, cert: "PG-13",
       va: 6 + R() * 3, vc: Math.floor(R() * 20000), pop: R() * 200, poster: `https://image.tmdb.org/t/p/w342/${hex(27)}.jpg`, backdrop: `https://image.tmdb.org/t/p/w780/${hex(27)}.jpg`,

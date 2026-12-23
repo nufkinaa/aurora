@@ -294,6 +294,14 @@ test("the made-up household: nothing is left for a server to make, and it is nev
   const files = beside.filter((s) => s.kind === "file").map((s) => s.path);
   assert.deepEqual(files.filter((f) => !sublang.syncKnown(f, f.replace(/\.(English|Hebrew)\.srt$/, ".mkv"))), [], "nor beside the video's own track");
   sublang._internals.store.data = {};
+  // the recommender has met every card already (one it has not changes its genres then, and Home with them)
+  const titleindex = require("../src/media/recs/titleindex");
+  titleindex._internals.useMemory(read(today, "cache/recs-titles.json"));
+  const { movies, shows } = read(today, "cache/discover.json"), ids = Object.entries(read(today, "imdb-map.json"));
+  const own = Object.entries(read(today, "online-metadata.json")).map(([k, x]) => ({ type: k.split("|")[0], title: x.matchedTitle, genres: x.genres, imdbId: ids.find(([n]) => n.startsWith(`${k}|`))[1].imdbId }));
+  assert.equal(own.length, 7);
+  assert.equal(titleindex.noteCards([...own, ...movies, ...shows]), 0, "two servers just started would not show the same Home");
+  titleindex._internals.useMemory();
   const jobs = [...fs.readFileSync(path.join(ROOT, "server.js"), "utf8").matchAll(/daily\.register\("([^"]+)"/g)].map((x) => x[1]);
   assert.deepEqual(Object.keys(read(today, "daily.json")).sort(), jobs.sort());
   assert.equal(build(0).seedDir, today.seedDir, "made once");
