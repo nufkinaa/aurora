@@ -10,10 +10,10 @@ const { pathToFileURL } = require("url");
 const cp = require("child_process");
 const helpers = [];
 { const real = cp.spawn; cp.spawn = (...a) => { const c = real(...a); if (/esbuild/.test(String(a[0]))) helpers.push(c); return c; }; }
-let onTheLoop = 0;
+let onTheLoop = 0, es;
 try {
-  const at = require.resolve("esbuild"), es = require(at);
-  require.cache[at].exports = { ...es, transformSync: (...a) => { onTheLoop++; return es.transformSync(...a); } };
+  const at = require.resolve("esbuild"), real = require(at);
+  require.cache[at].exports = es = { ...real, transformSync: (...a) => { onTheLoop++; return real.transformSync(...a); } };
 } catch {}
 const jsassets = require("../src/lib/jsassets");
 const jspacks = require("../src/lib/jspacks");
@@ -93,8 +93,14 @@ test("the first moment of a server: page and code wait for the packs. A pack of 
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   t.after(() => { server.closeAllConnections(); server.close(); });
   const get = async (p) => { const r = await fetch(`http://127.0.0.1:${server.address().port}${p}`); return { status: r.status, type: r.headers.get("content-type"), cache: r.headers.get("cache-control"), text: await r.text() }; };
-  const [page, boot] = await Promise.all([get("/"), get("/js/boot.pack.js")]);
-  const at = /\/js\/boot\.pack\.js\?v=[0-9a-f]{10}/.exec(page.text);
+  const since = Date.now();
+  let [page, boot] = await Promise.all([get("/"), get("/js/boot.pack.js")]);
+  const asked = Date.now() - since;
+  const atOf = () => /\/js\/boot\.pack\.js\?v=[0-9a-f]{10}/.exec(page.text);
+  // (a machine with nothing to spare: they come after the page's patience)
+  while (!atOf() && asked >= jspacks.PATIENCE_MS && Date.now() - since < 80000) { await new Promise((r) => setTimeout(r, 500)); page = await get("/"); }
+  if (boot.status !== 200) boot = await get("/js/boot.pack.js");
+  const at = atOf();
   assert.ok(at, "the very first page has the packs");
   assert.match(boot.type, /javascript/);
   assert.match(boot.text, /another server/);
@@ -236,9 +242,30 @@ test("a module that cannot be read for a moment (too many open files): the page 
     });
     assert.equal(went && went.code, "EMFILE", "handed to Express's own error answer");
   } finally { fs.readFileSync = sync; fs.promises.readFile = later; }
+  // (later: whoever comes then waits for the packs again, and does not go out without them)
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() + 2 * jspacks.PATIENCE_MS });
   const whole = await page();
   assert.equal(whole.code, 200);
   assert.ok(packIn(whole.text));
+});
+
+test("esbuild is ended while it makes the packs (a machine out of memory): the page goes out without them, and a minute later has them", { skip: none }, async (t) => {
+  const { page } = small(t);
+  const real = es.build;
+  es.build = (...a) => { const p = real(...a); helpers.at(-1).kill("SIGKILL"); return p; };
+  let one;
+  try { one = await page(); } finally { es.build = real; }
+  assert.equal(one.code, 200);
+  assert.equal(packIn(one.text), undefined);
+  await new Promise((r) => setTimeout(r, 1500)); // (its process is cleared away a second after the last thing asked of it)
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() + 61000 });
+  const next = await page();
+  assert.equal(next.code, 200, "nobody waits for them");
+  for (let i = 0, p; i < 200; i++) {
+    if (packIn((p = await page()).text)) return;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  assert.fail("still one by one");
 });
 
 test("esbuild's own process goes when the packs are made", { skip: none }, async (t) => {

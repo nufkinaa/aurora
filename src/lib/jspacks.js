@@ -98,8 +98,9 @@ const write = async (es, publicDir, pack) => {
   return text;
 };
 
-let made = { stamp: null, packs: [] }; // the last ones
+let made = { stamp: null, packs: [], again: 0 }; // the last ones
 let making = null; // { stamp, p }
+const AGAIN_MS = 60000; // packs that could not be made (esbuild was ended by a machine out of memory) are tried again
 
 // The packs for the files as they are now: [] where there are none. A promise only while they are being
 // made: the first second or so of a server, and after an edit or a pull. What has changed is printed
@@ -111,8 +112,9 @@ const current = (publicDir, bootEntries, printed = false) => {
   const all = urls.map((u) => jsassets.asset(publicDir, u, printed));
   if (all.includes(undefined)) return jsassets.warm(publicDir).then(() => current(publicDir, bootEntries, true));
   const stamp = publicDir + all.map((a) => (a || {}).hash).join();
-  if (made.stamp === stamp) return made.packs;
-  if (making && making.stamp === stamp) return making.p;
+  const had = made.stamp === stamp ? made.packs : null; // (while they are tried again nobody waits)
+  if (had && Date.now() < made.again) return had;
+  if (making && making.stamp === stamp) return had || making.p;
   const p = (async () => {
     let packs = [];
     try { packs = await Promise.all(jsassets.within(() => plan(publicDir, bootEntries)).map((k) => make(es, publicDir, k))); }
@@ -122,11 +124,11 @@ const current = (publicDir, bootEntries, printed = false) => {
     for (const k of packs) jsassets.pack(`js:${k.hash}`, k.body);
     for (const u of packs.length ? jsassets.list(publicDir) : []) if (!own.has(u)) { const a = jsassets.asset(publicDir, u); if (a) jsassets.pack(`js:${a.hash}`, a.body); }
     if (packs.length) jsassets.keepNow();
-    if (making && making.stamp === stamp) { made = { stamp, packs }; making = null; }
+    if (making && making.stamp === stamp) { made = { stamp, packs, again: packs.length ? Infinity : Date.now() + AGAIN_MS }; making = null; }
     return packs;
   })();
   making = { stamp, p };
-  return p;
+  return had || p;
 };
 
 // The packs, or null when they are not there `ms` after the first who asked: whoever waits then gets the
