@@ -380,6 +380,31 @@ test("a person's taste in words (tasteSummary): what they love and why, what the
   assert.equal(recs.tasteSummary(null), null);
 });
 
+test("the daily round with nothing left to learn: whoever asks for something gets a turn between two people", async () => {
+  const titleindex = S("media/recs/titleindex");
+  const config = S("config");
+  const { ensure, cachedList } = titleindex;
+  const { signalsStamp } = profiles;
+  const turnOf = new Map(); // person -> the turn their taste was read in
+  let turn = 0;
+  let on = true;
+  (function next() { turn++; if (on) setImmediate(next); })();
+  try {
+    config.TMDB_KEY = "test-key";
+    titleindex.ensure = async () => ({ asked: 0, got: 0, failed: 0 });
+    titleindex.cachedList = async () => [];
+    profiles.signalsStamp = (id) => { turnOf.set(id, turn); return signalsStamp(id); };
+    await recs.sync();
+    assert.ok(turnOf.size >= 5);
+    assert.equal(new Set(turnOf.values()).size, turnOf.size);
+  } finally {
+    on = false;
+    Object.assign(titleindex, { ensure, cachedList });
+    profiles.signalsStamp = signalsStamp;
+    config.TMDB_KEY = null;
+  }
+});
+
 test("the daily round: no key → not one request; with a key → capped, and what people watched is learned first", async () => {
   const tmdb = S("media/recs/tmdb");
   const titleindex = S("media/recs/titleindex");

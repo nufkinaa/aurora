@@ -593,6 +593,7 @@ const sync = async ({ budget = null } = {}) => {
   await prepare();
   for (const p of profiles.list()) {
     if (left <= 0) break;
+    await slices.breathe(); // (with nothing left to ask for, nothing below waits)
     let model;
     try { model = modelFor(p.id); } catch { continue; }
     if (!model || model.mass < rank.COLD_MASS) continue;
