@@ -34,6 +34,8 @@ export const useKeys = (p: Session) => {
     p.scrubStopGlide();
     p.lastTouch = Date.now();
     if (overlayOpen()) return; // the remote is the sheet's
+    // (a film that stopped has nothing to pause: asked for again)
+    if (p.s.stop && (t === 'playPause' || t === 'play')) return p.tryAgain();
     // (a remote may send play and pause apart, not only the one key for both)
     if (t === 'playPause' || (t === 'pause' && !p.s.paused) || (t === 'play' && p.s.paused)) return p.toggle();
     if (t === 'play' || t === 'pause') return;

@@ -121,6 +121,7 @@ export const addRepair = (p: Session) => {
     p.set({stop: null});
   };
   p.tryAgain = () => {
+    if (p.s.paused && !p.ours()) p.set({paused: false}); // (it stopped during a pause: it goes on now)
     tries.length = 0;
     watchReset(p.stall);
     back();

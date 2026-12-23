@@ -2,7 +2,7 @@
 // (src/playback/parts/repair.ts, events.ts, report.ts).
 import {act} from 'react-test-renderer';
 import {activePlayer} from '../../src/remote/player';
-import {film, mockServer, mockVideo, open, press, report, said, start, wait} from './player-rig';
+import {film, key, mockServer, mockVideo, open, press, report, said, start, wait} from './player-rig';
 
 jest.mock('../../src/av', () => ({...jest.requireActual('../../src/av')}));
 
@@ -147,6 +147,35 @@ test('refused another way, then a lighter picture: a film that stops later still
   await press('Try again');
   await wait(500);
   expect(uri()).not.toBe(was);
+});
+
+test('the key for play and pause while the card is up asks for the film again', async () => {
+  await onServer();
+  stream = null;
+  await fails('network');
+  await wait(50000);
+  expect(said()).toContain('Playback stopped');
+  stream = 200;
+  const was = uri();
+  await key('playPause');
+  await wait(500);
+  expect(uri()).not.toBe(was);
+  expect(mockVideo.props.paused).toBe(false);
+  expect(said()).not.toContain('Playback stopped');
+});
+
+test('stopped during a pause: "Try again" plays it, one press', async () => {
+  await onServer();
+  await key('select');
+  expect(mockVideo.props.paused).toBe(true);
+  for (let i = 0; i < 12 && !said().includes('Playback stopped'); i++) {
+    await fails();
+    await wait(4000);
+    await loads();
+  }
+  await press('Try again');
+  await wait(500);
+  expect(mockVideo.props.paused).toBe(false);
 });
 
 describe('the server starts again under its own stream', () => {
