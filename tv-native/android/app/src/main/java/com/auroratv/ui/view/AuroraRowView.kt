@@ -6,9 +6,9 @@ import android.view.View
 import com.auroratv.ui.UiTheme
 import com.auroratv.ui.anim.AuroraClock
 import com.auroratv.ui.anim.AuroraDriver
-import com.auroratv.ui.anim.AuroraSpring
 import com.auroratv.ui.row.PaintOrder
 import com.auroratv.ui.row.RowMath
+import com.auroratv.ui.row.Slide
 import com.facebook.react.uimanager.PixelUtil
 import com.facebook.react.views.view.ReactViewGroup
 
@@ -26,13 +26,13 @@ class AuroraRowView(context: Context) : ReactViewGroup(context) {
 
   /** translateX, dp. */
   private var value = 0.0
-  private var spring: AuroraSpring? = null
+  private var slide: Slide? = null
   private val driver = object : AuroraDriver {
     override fun step(frameTimeNanos: Long): Boolean {
-      val d = spring ?: return true
+      val d = slide ?: return true
       value = d.step(frameTimeNanos, value)
       apply()
-      if (d.finished) spring = null
+      if (d.finished) slide = null
       return d.finished
     }
   }
@@ -46,7 +46,7 @@ class AuroraRowView(context: Context) : ReactViewGroup(context) {
     if (step <= 0) return
     val left = PixelUtil.toDIPFromPixel(child.left.toFloat()).toDouble()
     val index = RowMath.indexOfLeft(left, contentLeft, step, count)
-    spring = AuroraSpring(UiTheme.slideSpring, RowMath.slideTarget(index, step, lead, most))
+    slide = Slide(UiTheme.slideSpring, RowMath.slideTarget(index, step, lead, most))
     AuroraClock.add(driver)
   }
 
@@ -103,7 +103,7 @@ class AuroraRowView(context: Context) : ReactViewGroup(context) {
   }
 
   fun onDropped() {
-    spring = null
+    slide = null
     AuroraClock.remove(driver)
   }
 }

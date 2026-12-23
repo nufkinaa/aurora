@@ -1,6 +1,8 @@
 package com.auroratv.ui.row
 
+import com.auroratv.ui.anim.SpringSpec
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RowMathTest {
@@ -14,6 +16,21 @@ class RowMathTest {
     assertEquals(-14 * 136.0, RowMath.slideTarget(15, 136.0, 1, 14), 0.0)
     assertEquals(-14 * 136.0, RowMath.slideTarget(19, 136.0, 1, 14), 0.0)
     assertEquals(0.0, RowMath.slideTarget(3, 136.0, 1, 0), 0.0) // all of it fits
+  }
+
+  @Test fun aSlideIsOverOnceNothingMoreOfItIsSeen() {
+    val slide = Slide(SpringSpec.ofBouncinessAndSpeed(0.0, 12.0), -272.0)
+    var at = -136.0
+    var before = at
+    var frames = 0
+    while (!slide.finished) {
+      before = at
+      at = slide.step(frames++ * 16_666_667L, at)
+      assertTrue(at <= before)
+    }
+    assertEquals(-272.0, at, 0.0)
+    assertEquals(-272.0, before, 0.1) // (it does not jump there)
+    assertTrue("frames $frames", frames in 30..40) // the spring's own end: 58
   }
 
   @Test fun aCardThatHasPassedMelts() {

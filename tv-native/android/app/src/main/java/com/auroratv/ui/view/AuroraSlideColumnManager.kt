@@ -28,9 +28,6 @@ class AuroraSlideColumnManager : ReactViewManager() {
     }
   }
 
-  override fun getExportedCustomDirectEventTypeConstants(): MutableMap<String, Any> =
-    super.getExportedCustomDirectEventTypeConstants().withEvents("topRowFocus" to "onRowFocus")
-
   override fun prepareToRecycleView(reactContext: ThemedReactContext, view: ReactViewGroup): ReactViewGroup? {
     c(view).resetForRecycle()
     return super.prepareToRecycleView(reactContext, view)
