@@ -1416,6 +1416,11 @@ const runAttempt = async (job, rec, att) => {
   startPolling();
 };
 
+// What aria2.js says when the engine does not answer (it hangs, goes down, does not come
+// up), and when it does not know a download (it was started anew, or told to forget it).
+const ENGINE_SILENT = /^(fetch failed|terminated|The operation was aborted|aria2 did not start)/;
+const ENGINE_FORGOT = /: (GID \S+ is not found|No such download)/;
+
 // An attempt's download reported an error (or could not even be added). With a
 // second attempt alive the job does not fail. Else what the error MEANS decides
 // (dlfallback.classifyError):
@@ -1423,8 +1428,11 @@ const runAttempt = async (job, rec, att) => {
 //   dup      the engine already has this torrent: queued again, to join it
 //   broken   this copy's data or details are bad: filed as broken here, next copy
 //   source   it just did not work: the next copy
+//   (the engine itself did not answer, or came back without its downloads: nothing
+//   against the copy, it is asked for again)
 const attemptFailed = (job, rec, att, message, code = null) => {
   if (active.get(job.id) !== rec || att.dead) return;
+  if (ENGINE_SILENT.test(message) || ENGINE_FORGOT.test(message)) return attemptVanished(job.id, att, message);
   if (att === rec.ch) {
     challengerOut(job, rec, "failed", `A second source (${sourceLabel(att.src)}) failed: ${message}`);
     return;

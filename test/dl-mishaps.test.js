@@ -316,3 +316,28 @@ test("the torrent finishes before the engine was told which file it is: the righ
   assert.equal(fs.statSync(jobOf(id).destPath).size, 100000);
   assert.equal(jobOf(id).tried, undefined, "and the copy is not held to be a bad one");
 });
+
+test("the engine goes down while a copy's details are looked for: the copy is not called a fake for it", async () => {
+  await reset();
+  const A = HASH("a");
+  engine.define(A, { meta: false });
+  engine.define(HASH("b"));
+  const req = film(A);
+  sources[req.imdbId] = [source(A), source(HASH("b"))];
+  const id = await start(req);
+  const add = engine.add;
+  // (what aria2.js says of a fetch nobody answers, and of a new engine that does not know the old one's download)
+  for (const e of [Object.assign(new TypeError("fetch failed")), new Error("aria2.tellStatus: GID 2089b05ecca3d829 is not found")]) {
+    let fell = null;
+    engine.add = () => new Promise((_, no) => { fell = no; });
+    D.active.clear();
+    jobOf(id).status = "approved";
+    downloads.pumpNow();
+    await flush();
+    fell(e);
+    await flush();
+    engine.add = add;
+    assert.deepEqual([jobOf(id).status, jobOf(id).infoHash, jobOf(id).tried], ["approved", A, undefined], e.message);
+  }
+  assert.deepEqual(badreleases.forTitle(req.imdbId), []);
+});
