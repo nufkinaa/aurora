@@ -29,6 +29,9 @@ const WORDS = {
   chinese: "zh", chi: "zh", mandarin: "zh", cantonese: "zh",
   turkish: "tr", tur: "tr", arabic: "ar", ara: "ar", polish: "pl", pol: "pl", dutch: "nl", nld: "nl",
   thai: "th", vietnamese: "vi", tagalog: "tl", filipino: "tl", indonesian: "id", persian: "fa", farsi: "fa",
+  hungarian: "hu", hun: "hu", czech: "cs", cze: "cs", slovak: "sk", greek: "el", romanian: "ro", bulgarian: "bg",
+  serbian: "sr", croatian: "hr", swedish: "sv", swe: "sv", danish: "da", norwegian: "no", finnish: "fi", icelandic: "is",
+  urdu: "ur", gujarati: "gu", malay: "ms", catalan: "ca",
 };
 // "KOR SUB", "HEB SUBS": that language's SUBTITLES, not its audio
 const SUBS_AFTER = /^(?:subs?|subbed|subtitles?)$/i;

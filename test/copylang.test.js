@@ -15,6 +15,20 @@ test("a release says its languages by flags and by words after the film's own ti
   assert.deepEqual(copylang.languagesOf(src("40 Dates and 40 Nights 2026 1080p WEB-DL HEVC x265 5.1 BONE")), []);
 });
 
+test("a Hungarian, Czech, Greek or Swedish copy says so too", () => {
+  const says = (release) => copylang.languagesOf(src(release)).join();
+  assert.equal(says("Film.2020.HUNGARIAN.1080p.WEB"), "hu");
+  assert.equal(says("Film.2020.1080p.BluRay.HUN.ENG"), "hu,en");
+  assert.equal(says("Film.2020.1080p.CZECH.WEB"), "cs");
+  assert.equal(says("Film.2020.GREEK.1080p.WEB"), "el");
+  assert.equal(says("Film.2020.SWEDISH.1080p.WEB"), "sv");
+  assert.equal(says("My.Big.Fat.Greek.Wedding.2002.1080p.WEB"), "");
+  const out = copylang.arrange([src("Film.2020.HUNGARIAN.1080p.WEB", { seeders: 900 }), src("Film.2020.1080p.WEB")], copylang.fitFor({ copy: ["rus"], original: "en" }));
+  assert.deepEqual(out.streams.map((s) => [s.release, s.langFit, s.langLabel]), [["Film.2020.1080p.WEB", "unknown", null], ["Film.2020.HUNGARIAN.1080p.WEB", "other", "Hungarian"]]);
+  // and the one wanted, when it is the film's own
+  assert.equal(copylang.judge(src("Film.2020.SWEDISH.1080p.WEB"), copylang.fitFor({ copy: ["eng"], original: "sv" })), "right");
+});
+
 test("a word in the film's own title is not a language, and subtitles are not audio", () => {
   assert.deepEqual(copylang.languagesOf(src("The.French.Dispatch.2021.1080p.WEB")), []);
   assert.deepEqual(copylang.languagesOf(src("The French Dispatch 1080p WEB")), [], "no year: the title ends at the first technical word");
