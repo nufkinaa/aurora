@@ -206,7 +206,7 @@ const normalize = (input) => {
       from = i - 1 > 0 && lw[i - 2] === "the" ? i - 2 : i - 1;
       to = i + 1;
     }
-    if (!n || n.value < 1 || n.value > 99) continue;
+    if (!n || n.value < 1 || n.value > (isSeason ? 99 : 999)) continue; // ("Naruto season 1 episode 135")
     // a season / an episode in the middle of the title is still one when the
     // title goes on with "of": "season 2 of Fauda" → "Fauda"
     telling = true;

@@ -25,11 +25,12 @@
 // again.
 "use strict";
 const { plural } = require("../lib/util");
+const { breathe } = require("../lib/slices");
 
 const DAY_MS = 24 * 3600 * 1000;
 const AHEAD_DAYS = 60;
 const RECENT_DAYS = 14;
-const MAX_TITLES = 200; // per person; a list longer than this keeps its newest
+const MAX_TITLES = 200; // per person; a list longer than this keeps its newest, and old films last
 const MAX_WARM = 8; // titles a calendar visit may look up in the background
 const IMDB = /^tt\d{4,12}$/;
 
@@ -55,13 +56,15 @@ const GRID_TAIL = 14; // …and after the last (six rows: up to two weeks of the
 // "America/Los_Angeles"), or null when it is not one. Intl takes any mix of capitals
 // and every old alias; only the standard name may key a cache, or a client could
 // fill it with spellings.
+const canon = new Map(); // (bounded like dayFmts below)
 const canonTz = (tz) => {
   if (!tz || typeof tz !== "string" || tz.length > 64) return null;
-  try {
-    return new Intl.DateTimeFormat("en-US", { timeZone: tz }).resolvedOptions().timeZone || null;
-  } catch {
-    return null;
-  }
+  if (canon.has(tz)) return canon.get(tz);
+  let name = null;
+  try { name = new Intl.DateTimeFormat("en-US", { timeZone: tz }).resolvedOptions().timeZone || null; } catch {}
+  if (canon.size >= DAY_FMTS_MAX) canon.clear();
+  canon.set(tz, name);
+  return name;
 };
 const validTz = (tz) => !!canonTz(tz);
 
@@ -133,7 +136,18 @@ const fmt = (locale, opts) => {
 //   Today / Tomorrow / Yesterday            + "14 Nov"
 //   within a week either side: "Friday"     + "14 Nov"
 //   further: "Fri 28 Nov" (the locale's own order), no second line
+// (Kept: everybody's month is made of the same hundred days.)
+const labels = new Map();
 const dayLabel = (day, today, locale) => {
+  const k = `${locale}|${today}|${day}`;
+  let l = labels.get(k);
+  if (!l) {
+    if (labels.size > 3000) labels.clear();
+    labels.set(k, (l = labelOf(day, today, locale)));
+  }
+  return { ...l };
+};
+const labelOf = (day, today, locale) => {
   const ms = keyMs(day);
   const d = new Date(ms);
   const n = daysBetween(today, day);
@@ -244,14 +258,28 @@ const isFinished = (r) => !!(r && (r.finished || (r.duration > 0 && r.position /
 
 // More than half of what has aired of a show, or of its newest season, watched?
 // `eps` is the set of "season:episode" somebody finished.
+// (from the last one back: one without a date has aired if a later one has, or if this show has no dates)
 const mostlyWatched = (meta, eps, now) => {
-  const seasons = (meta.seasons || [])
-    .filter((s) => Number(s.number) > 0)
-    .map((s) => (s.episodes || []).filter((e) => !e.released || Date.parse(e.released) <= now).map((e) => `${Number(s.number)}:${Number(e.episode)}`))
-    .filter((list) => list.length);
-  const half = (list) => list.filter((k) => eps.has(k)).length > list.length / 2;
-  return seasons.length > 0 && (half(seasons.flat()) || half(seasons[seasons.length - 1]));
+  const seasons = (meta.seasons || []).filter((s) => Number(s.number) > 0);
+  let out = !seasons.some((s) => (s.episodes || []).some((e) => e.released));
+  let all = 0, seen = 0, last = 0, seenLast = 0;
+  for (const s of seasons.reverse()) {
+    let n = 0, w = 0;
+    for (let i = (s.episodes || []).length - 1; i >= 0; i--) {
+      const e = s.episodes[i];
+      if (e.released ? !(Date.parse(e.released) <= now) : !out) continue;
+      out = true;
+      n++;
+      if (eps.has(`${Number(s.number)}:${Number(e.episode)}`)) w++;
+    }
+    if (!n) continue;
+    all += n; seen += w;
+    if (!last) { last = n; seenLast = w; }
+  }
+  return all > 0 && (seen > all / 2 || seenLast > last / 2);
 };
+// …now, or before what has just come out did (a whole season on one day)
+const follows = (meta, eps, now) => mostlyWatched(meta, eps, now) || mostlyWatched(meta, eps, now - RECENT_DAYS * DAY_MS);
 
 // deps: { watchlist, episodeRows, films, unwanted, metaOf, latestOf, findById, imdbIdFor, now }
 //   watchlist    profiles.getWatchlist: library id strings / stream refs
@@ -270,7 +298,7 @@ const collect = ({ watchlist = [], episodeRows = {}, films = [], unwanted = new 
     if (!IMDB.test(String(imdbId || ""))) return;
     let t = byId.get(imdbId);
     if (!t) {
-      t = { imdbId, type: fields.type === "movie" ? "movie" : "show", title: "", year: null, poster: null, libId: null, why: [], after: fields.after || null, order: byId.size };
+      t = { imdbId, type: fields.type === "movie" ? "movie" : "show", title: "", year: null, poster: null, libId: null, why: [], after: fields.after || null };
       byId.set(imdbId, t);
     }
     // the first source to know a field fills it; a library id is the strongest link
@@ -281,7 +309,7 @@ const collect = ({ watchlist = [], episodeRows = {}, films = [], unwanted = new 
     if (fields.type && fields.type !== t.type && fields.strongType) t.type = fields.type === "movie" ? "movie" : "show";
     if (!t.why.includes(why)) t.why.push(why);
   };
-  // My List, newest first (a list longer than MAX_TITLES keeps its newest)
+  // My List, newest first
   for (const entry of [...(watchlist || [])].reverse()) {
     if (typeof entry === "string") {
       const item = findById(entry);
@@ -305,7 +333,7 @@ const collect = ({ watchlist = [], episodeRows = {}, films = [], unwanted = new 
   for (const [imdbId, { eps }] of [...shows].sort((a, b) => b[1].at - a[1].at)) {
     if (unwanted.has(imdbId)) continue;
     const meta = metaOf(imdbId);
-    if (!meta || !Array.isArray(meta.seasons) || mostlyWatched(meta, eps, now)) add(imdbId, { type: "show" }, "watching");
+    if (!meta || !Array.isArray(meta.seasons) || follows(meta, eps, now)) add(imdbId, { type: "show" }, "watching");
   }
   const seen = new Set(films);
   for (const film of films) {
@@ -314,7 +342,9 @@ const collect = ({ watchlist = [], episodeRows = {}, films = [], unwanted = new 
       if (!seen.has(m.imdbId) && !unwanted.has(m.imdbId)) add(m.imdbId, { ...m, type: "movie" }, "sequel");
     }
   }
-  return [...byId.values()].slice(0, MAX_TITLES).map(({ order, ...t }) => t);
+  // (a film from before last year has no dates to come: those go last, and off first)
+  const old = (t) => (t.type === "movie" && t.year && t.year < new Date(now).getFullYear() - 1 ? 1 : 0);
+  return [...byId.values()].sort((a, b) => old(a) - old(b)).slice(0, MAX_TITLES);
 };
 
 // ---------- the calendar ----------
@@ -354,6 +384,10 @@ const build = (titles, deps = {}, opts = {}) => {
   const entries = [];
   let pending = 0; // titles whose dates are not known yet (metadata not fetched so far)
   const inWindow = (d) => d && d.day >= from && d.day <= to;
+  // (which day a moment falls on in a zone costs Intl some microseconds: not asked for the
+  // thousands of episodes that are years from the window)
+  const near = [keyMs(from) - DAY_MS, keyMs(to) + 2 * DAY_MS];
+  const isNear = (value) => { const at = typeof value === "number" ? value : Date.parse(value); return at >= near[0] && at < near[1]; };
 
   // What to open: the library copy when there is one, else the catalogue page.
   const openCard = (t, meta) => {
@@ -376,7 +410,7 @@ const build = (titles, deps = {}, opts = {}) => {
       for (const s of meta.seasons) {
         if (!(Number(s.number) > 0)) continue; // specials are not on the calendar
         for (const e of s.episodes || []) {
-          const d = readDate(e.released, tz);
+          const d = isNear(e.released) ? readDate(e.released, tz) : null;
           if (!inWindow(d)) continue;
           const ep = { season: Number(s.number), episode: Number(e.episode), title: e.title || null, d };
           if (!Number.isFinite(ep.episode)) continue;
@@ -630,15 +664,19 @@ const unwantedOf = (profileId, mods) => {
   return new Set([...(st.dislikedTitles || []).map((t) => t.imdbId), ...Object.entries(st.ratings || {}).filter(([, n]) => n <= 2).map(([key]) => imdbOf(key, mods))].filter(Boolean));
 };
 
-const titlesOf = (profileId, mods = live(), now = Date.now()) => {
-  const { profiles, scanner, identity, discover, collections } = mods;
+// What is on file about a title. Asking again is the daily round's: a visit looks at
+// every show somebody ever watched, and the catalogue takes six questions at a time.
+const known = (kind, id, { discover }, now) => discover.metaCached(kind, id, now, { refresh: false });
+
+const titlesOf = (profileId, mods = live(), now = Date.now(), films = filmsOf(profileId, mods)) => {
+  const { profiles, scanner, identity, collections } = mods;
   try { identity.ensureStamped(); } catch {}
   return collect({
     watchlist: profiles.getWatchlist(profileId),
     episodeRows: profiles.streamEpisodeProgress(profileId),
-    films: filmsOf(profileId, mods),
+    films,
     unwanted: unwantedOf(profileId, mods),
-    metaOf: (id) => discover.metaCached("series", id, now),
+    metaOf: (id) => known("series", id, mods, now),
     latestOf: (id) => collections.latestOf(id, now),
     now,
     findById: (id) => scanner.findById(id),
@@ -659,19 +697,20 @@ const serverLocale = () => {
 // for older apps (the month's days would triple what they download for nothing).
 const forProfile = (profileId, { locale = null, tz = null, grid = true, now = Date.now() } = {}, mods = live()) => {
   const { scanner, identity, discover, availability, downloads } = mods;
-  const titles = titlesOf(profileId, mods, now);
+  const films = filmsOf(profileId, mods);
+  const titles = titlesOf(profileId, mods, now, films);
   const maps = (() => { try { return identity._internals.libraryMaps(); } catch { return null; } })();
   const jobs = (() => { try { return downloads.list(); } catch { return []; } })();
   const torrentsOn = (() => { try { return require("../lib/torrentgate").enabled(); } catch { return true; } })();
   const result = build(
     titles,
     {
-      metaOf: (id) => discover.metaCached("series", id),
-      filmOf: (id) => discover.metaCached("movie", id),
+      metaOf: (id) => known("series", id, mods, now),
+      filmOf: (id) => known("movie", id, mods, now),
       availOf: (id) => availability.cached(id),
       // a film whose dates are still to come in: one from this year or last (older ones
       // are out by now)
-      filmPending: (t) => availability.isAmbiguous({ ...t, type: "movie" }, now) && !!require("../config").TMDB_KEY,
+      filmPending: (t) => availability.isAmbiguous(asFilm(t, now), now) && !!require("../config").TMDB_KEY,
       ownedOf: (want) => identity.findLibraryPlayable(want, maps),
       libraryOf: (want) => identity.findLibraryFor(want, maps),
       findById: (id) => scanner.findById(id),
@@ -681,11 +720,15 @@ const forProfile = (profileId, { locale = null, tz = null, grid = true, now = Da
     { now, tz: canonTz(tz) || serverTz(), locale: locale || serverLocale(), torrentsOn, grid },
   );
   // what is still unknown is looked up now, a few at a time, in the background
-  warmFew(titles, mods, filmsOf(profileId, mods)).catch(() => {});
+  warmFew(titles, mods, films).catch(() => {});
   return result;
 };
 
 // ---------- keeping the dates fresh ----------
+
+// What media/availability.js is asked about: a film put in a list before anybody knew its
+// year is one that is still to come.
+const asFilm = (t, now = Date.now()) => ({ imdbId: t.imdbId, type: "movie", year: t.year || new Date(now).getFullYear() });
 
 let warming = false;
 const warmFew = async (titles, mods = live(), seen = [], max = MAX_WARM) => {
@@ -697,7 +740,7 @@ const warmFew = async (titles, mods = live(), seen = [], max = MAX_WARM) => {
     await collections.learn(seen, { max }).catch(() => {});
     const films = [];
     for (const t of titles) {
-      if (t.type === "movie") { films.push({ imdbId: t.imdbId, type: "movie", year: t.year }); continue; }
+      if (t.type === "movie") { films.push(asFilm(t)); continue; }
       if (spent >= max) continue;
       if (discover.metaAge("series", t.imdbId) != null || discover.metaRecentlyFailed("series", t.imdbId)) continue;
       spent++;
@@ -714,7 +757,9 @@ const warmFew = async (titles, mods = live(), seen = [], max = MAX_WARM) => {
 // The daily round ("calendar", lib/daily.js): every title on anyone's calendar is
 // asked again: a show's episode list when its answer is a day old (a show that has
 // not aired for half a year: once a week), a recent film's release dates when they
-// are not settled. Two at a time.
+// are not settled, and what it is called once a week. Two at a time.
+// Nobody answers: it throws, and is made again an hour later.
+const isAnswer = (e) => !!e && e.code === "status" && e.status < 500 && ![403, 408, 429].includes(e.status);
 const REFRESH_AGE_MS = 20 * 3600 * 1000;
 const QUIET_REFRESH_MS = 7 * DAY_MS;
 const QUIET_AFTER_MS = 180 * DAY_MS;
@@ -734,32 +779,43 @@ const dueForRefresh = (meta, age, now = Date.now()) => {
 };
 const refresh = async (mods = live(), now = Date.now()) => {
   const { profiles, discover, availability, collections } = mods;
-  await collections.learn(profiles.list().flatMap((p) => filmsOf(p.id, mods)), { now }).catch(() => {});
+  // (everybody's histories: a person at a time)
+  const seen = [];
+  for (const p of profiles.list()) { seen.push(...filmsOf(p.id, mods)); await breathe(); }
+  await collections.learn(seen, { now }).catch(() => {});
   const shows = new Map();
   const films = new Map();
   for (const p of profiles.list()) {
     for (const t of titlesOf(p.id, mods, now)) (t.type === "show" ? shows : films).set(t.imdbId, t);
+    await breathe();
   }
-  const todo = [];
+  const due = [];
   for (const id of shows.keys()) {
-    const meta = discover.metaCached("series", id, now);
-    if (dueForRefresh(meta, discover.metaAge("series", id, now), now)) todo.push(id);
-    if (todo.length >= MAX_REFRESH) break;
+    const age = discover.metaAge("series", id, now);
+    if (dueForRefresh(known("series", id, mods, now), age, now)) due.push({ id, age: age ?? Infinity });
   }
+  // (the oldest answers first: nobody else asks for these again)
+  const todo = due.sort((a, b) => b.age - a.age || 0).slice(0, MAX_REFRESH).map((d) => d.id);
   let asked = 0;
   let failed = 0;
-  const fetchOnce = discover._internals && discover._internals.fetchMetaOnce;
+  let away = 0;
+  const ask = (discover._internals && discover._internals.fetchMetaOnce) || discover.meta;
   for (let i = 0; i < todo.length; i += 2) {
     await Promise.all(
       todo.slice(i, i + 2).map((id) =>
-        (fetchOnce ? fetchOnce("series", id) : discover.meta("series", id)).then(
+        ask("series", id).then(
           () => { asked++; },
-          () => { failed++; },
+          (e) => { failed++; if (!isAnswer(e)) away++; },
         ),
       ),
     );
   }
-  await availability.warm([...films.values()].map((t) => ({ imdbId: t.imdbId, type: "movie", year: t.year }))).catch(() => {});
+  await availability.warm([...films.values()].map((t) => asFilm(t, now))).catch(() => {});
+  if (away > asked) throw new Error(`the catalogue did not answer for ${away} of ${todo.length} shows`);
+  // a film's name, year and picture, which a visit takes as they are on file too: of one that
+  // is new or still to come, once a week
+  const old = [...films.values()].filter((t) => discover.metaAge("movie", t.imdbId, now) >= QUIET_REFRESH_MS && availability.isAmbiguous(asFilm(t, now), now));
+  for (const { imdbId } of old) await ask("movie", imdbId).catch(() => {});
   return `${shows.size} shows (${asked} asked again${failed ? `, ${failed} failed` : ""}), ${films.size} movies`;
 };
 
@@ -778,18 +834,22 @@ const save = async (profileId, { imdbId, type, season = null, episode = null } =
   const s = isShow ? parseInt(season, 10) : null;
   const e = isShow ? parseInt(episode, 10) : null;
   if (isShow && !(s > 0 && e > 0)) return { ok: false, why: "bad", line: "That episode couldn't be found." };
-  const meta = await discover.meta(isShow ? "series" : "movie", imdbId).catch(() => null);
+  let meta = await discover.meta(isShow ? "series" : "movie", imdbId).catch(() => null);
+  // (the catalogue is away: the name on the card they pressed, from their own list)
+  if (!meta || !meta.title) meta = titlesOf(profileId, mods).find((t) => t.imdbId === imdbId) || null;
   const title = (meta && meta.title) || "";
   const year = (meta && meta.year) || null;
   if (identity.findLibraryPlayable({ imdbId, type: isShow ? "show" : "movie", title, year, season: s, episode: e })) {
     return { ok: true, state: "have", line: "Already on the server" };
   }
+  const noAnswer = { ok: false, why: "sources", line: "The source provider didn't answer — try again in a moment." };
+  if (!title) return noAnswer; // (never a file called "Untitled")
   const torrent = require("./torrent");
   let streams = [];
   try {
     ({ streams } = await torrent.getSources(isShow ? "series" : "movie", imdbId, year, s, e));
   } catch {
-    return { ok: false, why: "sources", line: "The source provider didn't answer — try again in a moment." };
+    return noAnswer;
   }
   // only copies someone is sharing (the title page drops dead ones the same way)
   const sharing = (streams || []).some((x) => x.seeders > 0) ? streams.filter((x) => x.seeders > 0) : streams || [];

@@ -37,6 +37,7 @@ test("English: season and episode are read off the title", () => {
   assert.deepEqual([said("season 2 of Fauda").q, said("season 2 of Fauda").season], ["Fauda", 2]);
   assert.deepEqual([said("the second season of the office").q, said("the second season of the office").season], ["the office", 2]);
   assert.deepEqual(said("s2e3 the sopranos"), { q: "the sopranos", season: 2, episode: 3, spellings: ["the sopranos"] });
+  assert.deepEqual([said("naruto season 1 episode 135").q, said("naruto season 1 episode 135").episode], ["naruto", 135]);
   assert.deepEqual([said("Silo episode five").q, said("Silo episode five").episode, said("Silo episode five").season], ["Silo", 5, null]);
   // a title that only sounds like it keeps its words
   assert.equal(said("Season of the Witch").q, "Season of the Witch");
@@ -153,6 +154,13 @@ test("search: the title out of a sentence, the same cards as typing it", async (
   assert.deepEqual(r.spoken, { heard: "search for the movie inception", q: "inception", season: null, episode: null, via: "digits" });
   const typed = await engine.search("inception", { wait: true, commit: true });
   assert.deepEqual(r.results.map((c) => c.key), typed.results.map((c) => c.key));
+});
+
+test("typed: an episode with three digits", () => {
+  const { ask } = require("../src/media/episodeask");
+  for (const q of ["naruto s1e135", "naruto 1x135", "naruto season 1 episode 135"]) {
+    assert.deepEqual(ask(q), { title: "naruto", season: 1, episode: 135 }, q);
+  }
 });
 
 test("search: a season and an episode find the show, and say which", async () => {

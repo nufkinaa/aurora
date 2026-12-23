@@ -813,14 +813,15 @@ const fetchMeta = async (type, id) => {
 // Whatever meta() already has for this id, or null. Home needs episode counts to
 // answer "has this profile finished the show?" without a single blocking fetch, so
 // it treats a miss as "don't know", which leaves the title in. A stale entry is
-// answered too, and its refresh started in the background.
-const metaCached = (type, id, now = Date.now()) => {
+// answered too, and its refresh started in the background (`refresh: false`: a reader of
+// hundreds at once, whose own round asks again).
+const metaCached = (type, id, now = Date.now(), { refresh = true } = {}) => {
   const key = metaKey(type, id);
   const hit = metaCache.get(key);
   if (!hit) return null;
   const age = now - hit.at;
   if (age >= META_STALE_MAX) return null;
-  if (age >= META_TTL) refreshMeta(type, id);
+  if (age >= META_TTL && refresh) refreshMeta(type, id);
   return hit.data;
 };
 // How old the cached answer for a title is (ms), or null when there is none
