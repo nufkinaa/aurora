@@ -202,7 +202,9 @@ export function useTitle(card: HeroItem, profileId: string, live: boolean, onEnd
     jobsNow.current = next;
     if (!same) setJobs(next);
   }, []);
-  const addJob = useCallback((j: MyDownload) => keep([...jobsNow.current.filter(x => x.id !== j.id), {...j, mine: true}]), [keep]);
+  // (each keeps its place: with two on their way, moved to the end every second, the page was drawn every time)
+  const put = useCallback((j: MyDownload) => keep(jobsNow.current.some(x => x.id === j.id) ? jobsNow.current.map(x => (x.id === j.id ? j : x)) : [...jobsNow.current, j]), [keep]);
+  const addJob = useCallback((j: MyDownload) => put({...j, mine: true}), [put]);
   useEffect(() => {
     if (!live || !imdbId) return;
     let on = true;
@@ -231,7 +233,7 @@ export function useTitle(card: HeroItem, profileId: string, live: boolean, onEnd
         const j = d.job as MyDownload | undefined;
         if (!j || !ours(j)) return;
         const was = jobsNow.current.find(x => x.id === j.id);
-        if (isLive(j)) return keep([...jobsNow.current.filter(x => x.id !== j.id), {...was, ...j, mine: j.mine ?? was?.mine}]);
+        if (isLive(j)) return put({...was, ...j, mine: j.mine ?? was?.mine});
         keep(jobsNow.current.filter(x => x.id !== j.id));
         if (j.status === 'done') rereadSoon();
         if (was) ended.current(j);
@@ -245,7 +247,7 @@ export function useTitle(card: HeroItem, profileId: string, live: boolean, onEnd
       clearInterval(timer);
       off.forEach(f => f());
     };
-  }, [live, imdbId, profileId, keep, rereadSoon]);
+  }, [live, imdbId, profileId, keep, put, rereadSoon]);
   const waitsForYes = jobs.some(j => j.status === 'pending');
   useEffect(() => {
     if (waitsForYes) api.serverInfo().then(i => setAdmin(adminWord(i.adminName)), () => {});

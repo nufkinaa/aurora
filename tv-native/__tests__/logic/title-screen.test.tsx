@@ -378,6 +378,25 @@ describe('a show that is here', () => {
     await flush(6000);
     plays('e3');
   });
+  test('two episodes on their way: how far each is draws the page only when it shows', async () => {
+    const jobs = [1, 2].map(n => ({id: `j${n}`, status: 'downloading', progress: 0.5, etaSec: 600, mine: true, imdbId: 'tt7654321', season: 2, episode: n}));
+    server.jobs = jobs;
+    let drawn = 0;
+    const Probe = () => {
+      useTitle(card as never, 'p1', true, () => {});
+      drawn++;
+      return null;
+    };
+    await act(async () => {
+      tree = TestRenderer.create(<Probe />);
+    });
+    await flush();
+    drawn = 0;
+    for (const job of [...jobs, ...jobs, ...jobs]) await act(async () => mockSocket.hear.download_update({job: {...job, progress: 0.501}}));
+    expect(drawn).toBe(0);
+    await act(async () => mockSocket.hear.download_update({job: {...jobs[0], progress: 0.52}}));
+    expect(drawn).toBe(1);
+  });
 });
 
 test('closed to this profile: no Play, no way in, only the way home', async () => {
