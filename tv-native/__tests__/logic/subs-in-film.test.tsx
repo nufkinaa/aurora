@@ -1,6 +1,5 @@
 // A subtitle inside the film: its lines are read out of the whole file, and come as they are found.
 import {act} from 'react-test-renderer';
-import {parseVtt} from '../../src/playback/cues';
 import {film, key, mockServer, open, press, report, said, start, told, wait} from './player-rig';
 
 type Row = {status: number; responseText: string; headers: Record<string, string>; url: string; gone: boolean; onprogress: () => void; onload: () => void; onerror: () => void};
