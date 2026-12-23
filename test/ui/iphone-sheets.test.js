@@ -269,6 +269,18 @@ ui.test("while the keyboard is up a sheet with a field stands on it, and comes d
   await keys(336);
   const field = await page.evaluate(() => { const f = document.activeElement.getBoundingClientRect(); const b = document.querySelector(".modal-body").getBoundingClientRect(); return { above: Math.round(f.top - b.top), below: Math.round(b.bottom - f.bottom) }; });
   assert.ok(field.above >= 0 && field.below >= 0, `the field is seen: ${JSON.stringify(field)}`);
+  // the smallest phone: Children mode has two buttons and a field, and the field has its room
+  await keys(0);
+  await page.evaluate(() => history.back());
+  await page.waitForSelector(".modal", { state: "detached" });
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.evaluate(async () => { (await import("/js/childmode.js")).openChildMode(); });
+  await page.locator(".modal input").waitFor();
+  await page.waitForTimeout(500);
+  await page.locator(".modal input").focus();
+  await keys(253);
+  const small = await page.evaluate(() => { const f = document.activeElement.getBoundingClientRect(); const b = document.querySelector(".modal-body").getBoundingClientRect(); return { above: Math.round(f.top - b.top), below: Math.round(b.bottom - f.bottom) }; });
+  assert.ok(small.above >= 0 && small.below >= 0, `the passcode is seen: ${JSON.stringify(small)}`);
 });
 
 // Safari paints a live blur in parts and loses some of them under a sheet that slides in
