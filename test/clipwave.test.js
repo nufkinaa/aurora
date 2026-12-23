@@ -114,6 +114,25 @@ test("a subtitle file next to a film on a drive that is away: the same answer, a
   assert.equal(read, 0, "the whole server would wait for that drive");
 });
 
+test("a .vtt file beside a film is told as SRT, not with the way WebVTT writes things", async (t) => {
+  const at = path.join(config.DATA_DIR, "Paper Harbor.en.vtt");
+  fs.writeFileSync(at, [
+    "WEBVTT", "",
+    "00:01.000 --> 00:02.000 line:90%", "<v Dana>Tom &amp; Jerry &lt;3", "",
+    "00:03.000 --> 00:04.000", "<c.yellow><i.loud>Go</i></c> <00:03.500>now", "",
+  ].join("\n"));
+  sidecar(t, at);
+  assert.equal(await (await ask("/subtitles/x_sub1")).text(), [
+    "1", "00:00:01,000 --> 00:00:02,000", "Tom & Jerry <3", "",
+    "2", "00:00:03,000 --> 00:00:04,000", "<i>Go</i> now", "",
+  ].join("\n"));
+  // (an .srt has no such way: what it says, it says)
+  const srt = at.replace(/vtt$/, "srt");
+  fs.writeFileSync(srt, "1\n00:00:01,000 --> 00:00:02,000\n&amp; is an ampersand\n");
+  sidecar(t, srt);
+  assert.match(await (await ask("/subtitles/x_sub1")).text(), /&amp; is an ampersand/);
+});
+
 test("a film that landed just now is found with its id and the poster Aurora borrows for it", async (t) => {
   const movies = scanner.index.movies;
   t.after(() => { scanner.index.movies = movies; ITEM.cover = null; delete ITEM.coverIsBackup; delete ITEM.imdbId; });

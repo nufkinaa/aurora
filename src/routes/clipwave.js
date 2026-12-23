@@ -409,6 +409,12 @@ router.get(`${BASE}/items/:id`, async (req, res) => {
 });
 
 // ---------- 6. subtitle text (SRT) ----------
+// What a WebVTT file writes in its own way: "Tom &amp; Jerry", <v Dana>, <c.yellow>, <00:01.500>.
+const VTT_CHAR = { amp: "&", lt: "<", gt: ">", nbsp: "\u00a0", lrm: "\u200e", rlm: "\u200f" };
+const fromVtt = (text) =>
+  text
+    .replace(/<(\/?)(?:([biu])(?:\.[^>]*)?|[a-z\d][^>]*|)>/gi, (_, end, kept) => (kept ? `<${end}${kept}>` : ""))
+    .replace(/&(amp|lt|gt|nbsp|lrm|rlm);/g, (_, c) => VTT_CHAR[c]);
 router.get(`${BASE}/items/:id/subtitles/:subId`, async (req, res) => {
   const hit = find(req.params.id);
   if (!hit || hit.kind === "show") return fail(res, "not_found", `No item with id ${String(req.params.id).slice(0, 64)}`);
@@ -428,6 +434,7 @@ router.get(`${BASE}/items/:id/subtitles/:subId`, async (req, res) => {
     res.setHeader("Content-Type", "text/vtt; charset=utf-8");
     return res.send(vtt);
   }
+  if (/\.vtt$/i.test(track._path || "")) for (const c of cues) c.text = fromVtt(c.text);
   res.setHeader("Content-Type", "application/x-subrip; charset=utf-8");
   res.send(subsyncLib().toSrt(cues));
 });
