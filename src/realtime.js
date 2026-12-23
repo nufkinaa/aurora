@@ -14,6 +14,7 @@ const { deviceWord } = require("./lib/util");
 const lazy = require("./lib/lazy");
 const authmodeLib = lazy(require, "./lib/authmode");
 const resetgateLib = lazy(require, "./lib/resetgate");
+const sessionsLib = lazy(require, "./lib/sessions");
 const authzLib = lazy(require, "./lib/authz");
 const profilesLib = lazy(require, "./profiles");
 const colourOf = (id) => { try { return profilesLib().list().find((p) => p.id === id)?.color || null; } catch { return null; } };
@@ -74,6 +75,7 @@ const heartbeat = () => {
       return;
     }
     ws.isAlive = false;
+    if (signInEnded(ws)) return;
     try { ws.ping(); } catch {}
   });
 };
@@ -81,7 +83,7 @@ const heartbeat = () => {
 // Every send goes through here. `skippable`: a broadcast a slow reader can
 // miss. Returns whether it was sent.
 const send = (ws, msg, skippable = false) => {
-  if (!ws || ws.readyState !== WebSocket.OPEN) return false;
+  if (!ws || ws.readyState !== WebSocket.OPEN || signInEnded(ws)) return false;
   const queued = ws.bufferedAmount || 0;
   if (queued > SEND_CLOSE_BYTES) {
     hygiene.closedSlow++;
@@ -395,6 +397,7 @@ const stampSocket = (ws, req) => {
   ws.authed = false;
   ws.profileId = null;
   ws.restricted = null;
+  ws.signIn = null;
   try {
     const rid = resetgateLib().restrictedProfile(req);
     if (rid) {
@@ -404,7 +407,20 @@ const stampSocket = (ws, req) => {
     const sess = authzLib().sessionFor(req);
     ws.authed = !!sess;
     ws.profileId = sess ? sess.profile.id : null;
+    ws.signIn = sess ? sess.sessionKey : null;
   } catch {}
+};
+// ...and only while that sign-in lasts. Once it is over (signed out in another tab, taken off the
+// list of devices, run out) nothing is said to the socket or taken from it, and it is closed: the
+// device connects again as who it is now. (An admin's socket stands on the password it gave.)
+const signInEnded = (ws) => {
+  if (!ws.signIn || ws.isAdmin) return false;
+  const row = sessionsLib()._internals.store.data[ws.signIn];
+  if (row && row.expiresAt > Date.now()) return false;
+  ws.authed = false;
+  ws.profileId = ws.signIn = null;
+  try { ws.close(1000, "signed out"); } catch {}
+  return true;
 };
 
 // Every open socket that is this profile's: by what it said hello as (name or id),
@@ -823,6 +839,7 @@ const attach = (server) => {
         return;
       }
       tokens -= 1;
+      if (signInEnded(ws)) return;
       try {
         handleMessage(client, JSON.parse(raw), ws);
       } catch {}

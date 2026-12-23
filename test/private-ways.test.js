@@ -1,15 +1,16 @@
-// What one person can do or hear that is not theirs, asked of the real routes and the real queue
-// (private folder, fake download engine, no network: test/support/home.js).
-const { test, before } = require("node:test");
+// What one person can do or hear that is not theirs, asked of the real routes, the real queue and
+// real sockets (private folder, fake download engine, no network: test/support/home.js).
+const { test, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
 const http = require("http");
 const path = require("path");
 const crypto = require("crypto");
+const WebSocket = require("ws");
 const home = require("./support/home");
 const makeEngine = require("./support/fake-engine");
 
-let H, S, D, base, engine, downloads, profiles;
+let H, S, D, base, server, engine, downloads, profiles, sessions, settings, realtime;
 let T = Date.now();
 const until = async (fn, what) => {
   for (const end = Date.now() + 15000; ; await new Promise((r) => setTimeout(r, 15))) {
@@ -34,6 +35,15 @@ before(async () => {
   S = H.S;
   downloads = S("media/downloads");
   profiles = S("profiles");
+  sessions = S("lib/sessions");
+  settings = S("lib/settings");
+  realtime = S("realtime");
+  const { salt, hash } = await profiles._internals.hashPassword("pw-1234");
+  const who = (id, more = {}) => ({ id, name: id, avatar: "x", color: "#fff", ...more });
+  profiles._internals.store.data = {
+    profiles: [who("dana", { username: "dana", passwordHash: hash, passwordSalt: salt }), who("avi", { username: "avi" }), who("noa", { kids: { maxAge: 7 } })],
+    state: {}, pending: [], access: {},
+  };
   D = downloads._internals;
   engine = makeEngine({ staging: H.staging, fileProgress: S("media/aria2").fileProgress, speed: 1000, people: 3, length: 200000, keepBytes: true });
   D.setEngine(engine);
@@ -42,8 +52,15 @@ before(async () => {
   D.seams.clock = () => T;
   D.seams.load = () => ({ watching: 0, streams: 0 });
   D.seams.findSources = async () => { throw new Error("no second sources in this test"); };
-  base = await H.listen("routes/downloads");
+  const app = require("express")();
+  app.use(require("express").json());
+  for (const r of ["routes/auth", "routes/downloads"]) app.use(S(r));
+  server = http.createServer(app);
+  realtime.attach(server);
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  base = `http://127.0.0.1:${server.address().port}`;
 });
+after(() => { server.close(); server.closeAllConnections(); });
 
 // ---------- the poster sent along with a download ----------
 
@@ -76,4 +93,50 @@ test("the catalogue's poster is the title's cover, as it was", async () => {
   const cover = await landed(film({ poster }));
   global.fetch = was;
   assert.equal(fs.readFileSync(cover, "utf8"), "a picture");
+});
+
+// ---------- a socket and the sign-in it was opened with ----------
+
+// an open tab: { said: what it heard, ask, over: resolves when the server closed it }
+const tab = async (sid, id) => {
+  const ws = new WebSocket(base.replace("http", "ws"), { headers: sid ? { Cookie: `aurora_session=${sid}` } : {} });
+  const said = [];
+  ws.on("message", (m) => said.push(JSON.parse(m)));
+  const over = new Promise((r) => { ws.once("close", r); setTimeout(r, 4000, "still open").unref(); });
+  await until(() => said.some((m) => m.type === "welcome"), "the socket");
+  ws.send(JSON.stringify({ type: "hello", profile: id, profileId: id }));
+  ws.send(JSON.stringify({ type: "presence" }));
+  await until(() => said.some((m) => m.type === "presence_ok"), "its hello");
+  return { said, over, ask: (m) => ws.send(JSON.stringify(m)), close: () => ws.close() };
+};
+const heard = (t, type) => t.said.filter((m) => m.type === type).length;
+
+test("signed out in one tab, the other tabs of that browser hear and do nothing more in that person's name", async () => {
+  settings.data.authMode = "closed";
+  const browser = sessions.create("dana", { kind: "web" });
+  const one = await tab(browser, "dana");
+  const phone = await tab(sessions.create("dana", { kind: "phone" }), "dana");
+  assert.equal((await post("/api/auth/logout", {}, { Cookie: `aurora_session=${browser}` })).status, 200);
+
+  realtime.tellPerson("dana", { type: "party_invite", by: "avi" });
+  realtime.broadcastAll({ type: "download_update", job: { title: "Private Film" } });
+  assert.equal(await one.over, 1000, "its socket is closed: it connects again as nobody");
+  assert.equal(heard(one, "party_invite"), 0);
+  assert.equal(heard(one, "download_update"), 0);
+  await until(() => heard(phone, "download_update") === 1, "the phone, which is still signed in");
+  assert.equal(heard(phone, "party_invite"), 1);
+  phone.close();
+});
+
+test("a sign-in taken off the list of devices, or run out, ends what its socket may ask, and its silence too", async () => {
+  settings.data.authMode = "closed";
+  const [tv, old] = [sessions.create("dana", { kind: "tv" }), sessions.create("dana", { kind: "web" })];
+  const [asks, silent] = [await tab(tv, "dana"), await tab(old, "dana")];
+  sessions.revoke(tv);
+  sessions._internals.store.data[sessions._internals.hash(old)].expiresAt = Date.now() - 1;
+  asks.ask({ type: "party_create", item: { id: "x", title: "Private Film" } });
+  assert.equal(await asks.over, 1000);
+  assert.equal(heard(asks, "party_created"), 0);
+  realtime._internals.heartbeat();
+  assert.equal(await silent.over, 1000);
 });
