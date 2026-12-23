@@ -43,8 +43,8 @@ server on that program instead: another Node, or Bun (without the probe).
 
 | File | What it is |
 | --- | --- |
-| `dataset.js` | Builds the household once. `EFF_SIZE=3tb` in front of any of the tools: 2,500 films and 250 shows of 30 episodes (10,000 files, about 3 TB of real ones). |
-| `lived.js` | Lets a private server run for a while and keeps its data folder: `EFF_LIVED=1` in front of any of the tools then starts from it (a server that has run before, not one on its first day). |
+| `dataset.js` | Builds the household once a day (its dates are laid round now), its records stamped as this tree's server stamps them: nothing is left for a server to make after its start. `EFF_SIZE=3tb` in front of any of the tools: 2,500 films and 250 shows of 30 episodes (10,000 files, about 3 TB of real ones). |
+| `lived.js` | Lets a private server run for a while and keeps its data folder: `EFF_LIVED=1` in front of any of the tools then starts from it (a server that has run before, not one on its first day). Once a day too. |
 | `instance.js` | Starts a private server on that data, network out refused, ending with its parent. |
 | `fence.js` | Preloaded into it: the download engine and curl never start; under Bun it refuses the network as well. |
 | `probe.js` | Preloaded into it: blocking file calls, writes, timers, child processes, CPU profiles; runs a script inside the process. |

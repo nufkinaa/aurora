@@ -256,3 +256,59 @@ require("http").createServer((q, r) => { const said = { who: require("./src/who"
     assert.equal(fs.readdirSync(tmp).filter((n) => n.startsWith("blur.spare-")).length, 1, "its folder is kept for the next one");
   }
 });
+
+// ---------------------------------------------------------------- the made-up household
+const { execFileSync, spawn } = require("child_process");
+const ROOT = path.join(__dirname, "..");
+const { which } = require("../tools/backend-perf/lib");
+const DAY = 86400000;
+// (its own folder for each: the tools' one is shared by everybody who measures on this machine)
+const household = (work, days = 0) => ["-e", `const now = Date.now; Date.now = () => now() + ${days * DAY};
+  const ds = require("./tools/backend-perf/dataset").build({ films: 6, shows: 1, episodes: 4, profiles: 5, rows: 30, usageMb: 0.01 });
+  console.log("DS " + JSON.stringify({ seedDir: ds.seedDir, sessions: ds.sessions, now: Date.now() }));`];
+const said = (out) => JSON.parse(/^DS (.*)$/m.exec(out)[1]);
+// (the pictures' placeholders are there: eight thousand small files are not what is tried here)
+const workFolder = (t) => {
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-household-test-"));
+  t.after(() => fs.rmSync(work, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(work, "blur2-6-1x4"));
+  fs.writeFileSync(path.join(work, "blur2-6-1x4", ".ready"), "0");
+  return work;
+};
+
+test("the made-up household: nothing is left for a server to make, and it is never older than a day", { skip: !which("ffmpeg") && "ffmpeg is not here" }, (t) => {
+  const work = workFolder(t);
+  const build = (days) => said(execFileSync(process.execPath, household(work, days), { cwd: ROOT, encoding: "utf8", env: { ...process.env, EFF_WORK: work, NODE_TEST_CONTEXT: undefined } }));
+  const read = (ds, f) => JSON.parse(fs.readFileSync(path.join(ds.seedDir, f), "utf8"));
+  const today = build(0);
+  const { analysisDue, cvDue, ANALYSIS_V } = require("../src/media/introdetect")._internals;
+  const intro = Object.values(read(today, "intro-auto.json"));
+  assert.equal(intro.length, 4);
+  for (const e of intro) assert.deepEqual([e.v, analysisDue(e, e.mtime), cvDue(e, e.mtime)], [ANALYSIS_V, false, false], "an episode would be analysed again after every start");
+  const jobs = [...fs.readFileSync(path.join(ROOT, "server.js"), "utf8").matchAll(/daily\.register\("([^"]+)"/g)].map((x) => x[1]);
+  assert.deepEqual(Object.keys(read(today, "daily.json")).sort(), jobs.sort());
+  assert.equal(build(0).seedDir, today.seedDir, "made once");
+  const later = build(100);
+  assert.ok(Object.values(read(later, "sessions.json")).every((s) => s.expiresAt > later.now), "a hundred days later nobody of the household is signed out");
+  assert.ok(Object.values(read(later, "daily.json")).every((j) => later.now - j.at < DAY / 2), "and no daily job is due");
+  assert.equal(fs.existsSync(today.seedDir), false, "the old one is gone");
+});
+
+test("two runs that find the household missing at the same moment both get a whole one", { skip: !which("ffmpeg") && "ffmpeg is not here" }, async (t) => {
+  const work = workFolder(t);
+  const one = () => new Promise((ok) => { let out = ""; const c = spawn(process.execPath, household(work), { cwd: ROOT, env: { ...process.env, EFF_WORK: work, NODE_TEST_CONTEXT: undefined } }); c.stdout.on("data", (d) => { out += d; }); c.stderr.on("data", (d) => { out += d; }); c.on("close", (code) => ok({ code, out })); });
+  for (const r of await Promise.all([one(), one(), one()])) assert.equal(r.code, 0, r.out);
+  assert.deepEqual(fs.readdirSync(work).filter((n) => /\.\d+$|^\d+-/.test(n)), [], "nothing half made is left");
+  const films = path.join(work, "library2-6-1x4", "movies");
+  assert.equal(fs.readdirSync(films).length, 7);
+  for (const d of fs.readdirSync(films)) assert.ok(fs.statSync(path.join(films, d, `${d}.mkv`)).size > 10000, d);
+});
+
+test("the measuring tool says so when the server refuses an address, and asks these two as the apps do", () => {
+  const { routesFor, refused } = require("../tools/backend-perf/routes");
+  const ds = { sessions: [{ profileId: "a" }, { profileId: "b" }], sample: { films: ["f"], episodes: ["e"], show: { id: "s", imdbId: "tt2000000" }, catalogue: Array.from({ length: 10 }, () => ({ type: "movie", imdbId: "tt1000000" })) } };
+  const list = Object.fromEntries(routesFor({ ds, profile: (i) => ds.sessions[i].profileId }).map((r) => [r.name, typeof r.path === "function" ? r.path(3) : r.path]));
+  assert.match(list.segments, /^\/api\/segments\?imdbId=tt\d{4,12}&season=\d+&episode=\d+$/, "without the number it is a 400 (routes/api.js)");
+  assert.match(list["push pending"], /\?k=[0-9a-f]{64}$/, "without the key it is a 400 (routes/profiles.js)");
+  assert.deepEqual(refused([{ name: "me", status: 200 }, { name: "tag", status: 304 }, { name: "x", status: 400 }, { name: "y", status: 0 }]), ["x (400)", "y (0)"]);
+});
