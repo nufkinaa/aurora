@@ -6,8 +6,11 @@ package com.auroratv.ui.input
  * two or three cards at once and the shelf runs on after the key is let go.
  *
  * So the hardware's repeats are swallowed, and while the key is down ONE move is made on a frame, at
- * a steady rate, never faster than the remote repeats. A press (repeatCount 0) is never touched, and
- * nothing can move after the release.
+ * a steady rate, never faster than the remote repeats. Nothing can move after the release.
+ *
+ * And one press is one move: a swipe on a touchpad remote, or a bouncy key, delivers the same key twice
+ * within a few dozen milliseconds. The second is dropped, with its release; held, it is a hold like
+ * any other, and its release is heard.
  *
  * The policy only, without Android types (KeyRepeatGateTest); MainActivity wires it to the keys.
  */
@@ -15,7 +18,7 @@ class KeyRepeatGate {
   enum class Verdict {
     /** Let the event through untouched. */
     PASS,
-    /** Swallow it: the gate moves on the frames instead. */
+    /** Swallow it: a repeat (the gate moves on the frames instead), or the second of a double press. */
     CONSUME,
   }
 
@@ -28,6 +31,9 @@ class KeyRepeatGate {
   private var lastMoveAt = 0L
   private var lastRepeatAt = 0L
   private var repeatSince = false
+  private var lastCode = 0
+  private var lastPressAt = 0L
+  private var bounced = false
 
   /** The repeatCount the synthesized event carries (1, 2, 3, … per hold). */
   var repeatCount = 0
@@ -43,16 +49,23 @@ class KeyRepeatGate {
         repeatSince = false
         lastMoveAt = eventTimeMs
         this.repeatCount = 0
+        bounced = code == lastCode && eventTimeMs - lastPressAt < DOUBLE_PRESS_MS
+        if (bounced) return Verdict.CONSUME
+        lastCode = code
+        lastPressAt = eventTimeMs
         return Verdict.PASS
       }
       if (code != heldCode) return Verdict.PASS // a press we never saw: leave it alone
       lastRepeatAt = eventTimeMs
       repeatSince = true
       repeating = true
+      bounced = false
       return Verdict.CONSUME
     }
     if (code == heldCode) reset()
-    return Verdict.PASS
+    if (!bounced || code != lastCode) return Verdict.PASS
+    bounced = false
+    return Verdict.CONSUME
   }
 
   /** A frame starts (`frameTimeMs` = its time, `nowMs` = uptime now). True = make one move now. */
@@ -79,6 +92,7 @@ class KeyRepeatGate {
     // (__tests__/logic/keyrate-compat.test.ts).
     const val INTERVAL_MS = 66L
     const val SLACK_MS = 6L
+    const val DOUBLE_PRESS_MS = 110L
     /** No hardware repeat for this long: the key is probably up (its key-up still in flight). */
     const val LOST_MS = 150L
   }

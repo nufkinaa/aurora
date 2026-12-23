@@ -66,6 +66,34 @@ class KeyRepeatGateTest {
     assertEquals(LEFT, g.heldCode)
   }
 
+  @Test fun theSecondOfADoublePressIsDroppedWithItsRelease() {
+    val g = KeyRepeatGate()
+    assertEquals(Verdict.PASS, g.onKey(RIGHT, true, 0, 1000))
+    assertEquals(Verdict.PASS, g.onKey(RIGHT, false, 0, 1040))
+    assertEquals(Verdict.CONSUME, g.onKey(RIGHT, true, 0, 1080))
+    assertFalse(g.repeating)
+    assertEquals(Verdict.CONSUME, g.onKey(RIGHT, false, 0, 1120))
+    // a real second press comes later than that, and another key at any time
+    assertEquals(Verdict.PASS, g.onKey(RIGHT, true, 0, 1200))
+    assertEquals(Verdict.PASS, g.onKey(RIGHT, false, 0, 1240))
+    assertEquals(Verdict.PASS, g.onKey(LEFT, true, 0, 1250))
+    assertEquals(Verdict.PASS, g.onKey(LEFT, false, 0, 1290))
+  }
+
+  /** Its repeats ran past the gate, and its release was eaten: in the player the film slid on by itself. */
+  @Test fun aDoublePressThatIsHeldIsAHold() {
+    val g = KeyRepeatGate()
+    g.onKey(RIGHT, true, 0, 1000)
+    g.onKey(RIGHT, false, 0, 1040)
+    assertEquals(Verdict.CONSUME, g.onKey(RIGHT, true, 0, 1080))
+    assertEquals(Verdict.CONSUME, g.onKey(RIGHT, true, 1, 1480))
+    assertTrue(g.repeating)
+    assertTrue(g.onFrame(1488, 1488))
+    assertEquals(Verdict.PASS, g.onKey(RIGHT, false, 0, 1700))
+    assertFalse(g.repeating)
+    assertEquals(0, g.heldCode)
+  }
+
   @Test fun aRemoteThatRepeatsSlowlyIsNeverOutrun() {
     val g = KeyRepeatGate()
     g.onKey(RIGHT, true, 0, 0)

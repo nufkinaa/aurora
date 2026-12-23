@@ -80,13 +80,6 @@ class MainActivity : ReactActivity() {
 
   // ---- keys -----------------------------------------------------------------------------------
 
-  // One press, one move: a swipe on a touchpad remote, or a bouncy key, delivers the same D-pad key
-  // twice within a few dozen milliseconds. The second press inside DOUBLE_PRESS_MS is dropped, with
-  // its key-up. (A held key repeats with repeatCount > 0 and is KeyRepeatGate's.)
-  private var lastDpadCode = 0
-  private var lastDpadAt = 0L
-  private var swallowingUp = false
-
   override fun dispatchKeyEvent(event: KeyEvent): Boolean {
     val code = event.keyCode
     // the remote's voice key, while the app wants it (VoiceModule.captureKeys)
@@ -95,20 +88,7 @@ class MainActivity : ReactActivity() {
       return true
     }
     if (isDpad(code)) {
-      val press = event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0
-      if (press && code == lastDpadCode && event.eventTime - lastDpadAt < DOUBLE_PRESS_MS) {
-        swallowingUp = true
-        return true
-      }
       if (gateKey(event)) return true
-      if (press) {
-        lastDpadCode = code
-        lastDpadAt = event.eventTime
-        swallowingUp = false
-      } else if (event.action == KeyEvent.ACTION_UP && swallowingUp && code == lastDpadCode) {
-        swallowingUp = false
-        return true
-      }
     }
     return super.dispatchKeyEvent(event)
   }
@@ -116,7 +96,7 @@ class MainActivity : ReactActivity() {
   private fun isDpad(code: Int) = code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_DPAD_DOWN ||
     code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT
 
-  // ---- a held key: one move per frame at a steady rate (KeyRepeatGate has the rule) -----------
+  // ---- one press, one move; a held key: one move per frame at a steady rate (KeyRepeatGate has the rules) ---
 
   private val gate = KeyRepeatGate()
   /** The last hardware repeat of the held key: the template of the moves made here. */
@@ -130,13 +110,13 @@ class MainActivity : ReactActivity() {
   private fun gateKey(event: KeyEvent): Boolean {
     val down = event.action == KeyEvent.ACTION_DOWN
     if (!down && event.action != KeyEvent.ACTION_UP) return false
-    if (gate.onKey(event.keyCode, down, event.repeatCount, event.eventTime) == KeyRepeatGate.Verdict.CONSUME) {
+    val swallow = gate.onKey(event.keyCode, down, event.repeatCount, event.eventTime) == KeyRepeatGate.Verdict.CONSUME
+    if (swallow && gate.repeating) {
       heldRepeat = event
       postGateFrame()
-      return true
     }
     if (gate.heldCode == 0) heldRepeat = null
-    return false
+    return swallow
   }
 
   private fun postGateFrame() {
@@ -263,7 +243,6 @@ class MainActivity : ReactActivity() {
 
   companion object {
     private const val TAG = "AuroraTV"
-    private const val DOUBLE_PRESS_MS = 110L
     /** How long the screen stays on after the phone's last press. */
     private const val REMOTE_AWAKE_MS = 5 * 60 * 1000L
     /** The font scale this process last showed the app with (see onCreate). */
