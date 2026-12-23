@@ -126,6 +126,15 @@ const list = (opts = {}) => {
 };
 
 // ---------- /download/<id>/latest ----------
+// What Express says when it could not send one: only "there is no file" means that nothing is published.
+// (wget -c on a file that is whole already asks past its end: 416, "you have all of it")
+const notSent = (res, text) => (err) => {
+  if (!err || res.headersSent) return;
+  if (err.status === 404) return res.status(404).type("text/plain").send(text);
+  res.removeHeader("Content-Disposition");
+  res.status(err.status || 500).end();
+};
+
 // The file itself as an attachment, named for what it is (Aurora-TV-5.8.1.apk).
 // "latest" moves with every build, so a cache must ask again each time. Open in
 // every sign-in mode, like /download.
@@ -137,13 +146,11 @@ const sendLatest = (opts = {}) => (req, res) => {
   if (r.state !== "available") {
     return res.status(404).type("text/plain").send(`No ${entry.name} build has been published yet.`);
   }
-  res.download(abs(entry.file, root), r.filename, { headers: { "Cache-Control": "no-cache" } }, (err) => {
-    if (err && !res.headersSent) res.status(404).type("text/plain").send(`No ${entry.name} build has been published yet.`);
-  });
+  res.download(abs(entry.file, root), r.filename, { headers: { "Cache-Control": "no-cache" } }, notSent(res, `No ${entry.name} build has been published yet.`));
 };
 
 // Work out the checksums once the server is up, so the first visitor's page
 // already has them.
 const warm = (opts = {}) => { try { list(opts); } catch {} };
 
-module.exports = { RELEASES, list, resolve, sendLatest, warm, fileName, checksumOf, _internals: { hashes, safeVersion } };
+module.exports = { RELEASES, list, resolve, sendLatest, notSent, warm, fileName, checksumOf, _internals: { hashes, safeVersion } };
