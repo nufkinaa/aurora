@@ -111,6 +111,28 @@ test("landing: the wish waits until the file is indexed and probed, then is read
   assert.ok(world.sent.some((s) => s.msg.type === "offline_wish" && s.msg.wish.state === "ready"));
 });
 
+test("landing: the server restarts while the file is looked for — it looks on, for a film and for a season", () => {
+  fresh();
+  wishes.add("p1", film());
+  wishes.add("p1", ep({ scope: "season", episode: null }));
+  wishes.landed(job(), "/f.mkv");
+  wishes.landed(job({ id: "bbbbbbbbbbbb", type: "show", imdbId: "tt2000002", season: 1, episode: 4, title: "Four" }), "/e4.mkv");
+  assert.ok(wishes.list("p1").every((w) => w.state === "waiting"));
+  const left = JSON.parse(JSON.stringify(world.store.data));
+  fresh(); // (the timers are gone with the process; what the store has is not)
+  Object.assign(world.store.data, left);
+  setDeps({ ...world, store: world.store, now: () => T, log: () => {}, warn: () => {}, setTimeout: (fn, ms) => { world.timers.push({ fn, ms }); return 1; },
+    offline: { options: world.options, prepare: () => ({ state: "queued" }), cancel: () => ({}), status: () => ({ state: "queued" }) },
+    idForPath: (p) => world.paths[p] || null, probed: () => true, findLibraryPlayable: () => null, liveJobs: () => [],
+    broadcast: () => {}, push: () => {}, profileExists: () => true });
+  world.paths["/f.mkv"] = "lib9";
+  world.paths["/e4.mkv"] = "lib4";
+  runTimers();
+  const now = wishes.list("p1");
+  assert.deepEqual(now.map((w) => [w.scope, w.state, w.libraryId]), [["title", "ready", "lib9"], ["season", "waiting", null], ["title", "ready", "lib4"]]);
+  assert.deepEqual(world.store.data.landing, {}, "and is done with it");
+});
+
 test("landing gives up waiting for the probe after a few minutes (ready anyway); never found at all = failed with a sentence", () => {
   fresh();
   wishes.add("p1", film());

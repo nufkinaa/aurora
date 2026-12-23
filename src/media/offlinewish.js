@@ -240,12 +240,17 @@ const childFor = (parent, libItem, job) => {
 
 // downloads.js finish(): the file is in the library. The scan has run, the probe may
 // not have (a remux needs to know the codecs): looked for until the library knows
-// it, for a few minutes.
+// it, for a few minutes. Which are being looked for is in the store: a restart
+// meanwhile looks on, or the wish would wait for a download that is long over.
+const landing = () => deps.store.data.landing || (deps.store.data.landing = {});
 const pendingLand = new Map(); // job id -> timer
 const landed = (job, destPath) => {
   if (!job || !deps) return;
   const waiting = data().filter((w) => (w.state === "waiting" || w.state === "failed") && awaits(w, job));
-  if (!waiting.length) return;
+  if (!waiting.length) { delete landing()[job.id]; return; }
+  const { id, type, imdbId, season, episode, title } = job;
+  landing()[id] = { job: { id, type, imdbId, season, episode, title }, destPath };
+  save();
   const started = deps.now();
   const look = () => {
     pendingLand.delete(job.id);
@@ -285,6 +290,7 @@ const landed = (job, destPath) => {
         tell(w);
       }
     }
+    delete landing()[job.id];
     save();
   };
   look();
@@ -380,10 +386,14 @@ const realDeps = () => {
     profileExists: (id) => require("../profiles").exists(id),
   };
 };
+const wire = (d) => {
+  deps = d;
+  try { deps.offline.onReady && deps.offline.onReady(copyReady); } catch {}
+  for (const l of Object.values(landing())) landed(l.job, l.destPath);
+};
 const ensure = () => {
   if (!deps) {
-    deps = realDeps();
-    try { deps.offline.onReady(copyReady); } catch {}
+    wire(realDeps());
     const t = setInterval(() => { try { prune(); } catch {} }, 6 * 3600 * 1000);
     if (t.unref) t.unref();
   }
@@ -400,7 +410,7 @@ module.exports = {
   MAX_PER_PROFILE,
   _internals: {
     realDeps,
-    setDeps: (d) => { deps = d; try { d.offline.onReady && d.offline.onReady(copyReady); } catch {} },
+    setDeps: wire,
     copyReady, awaits, qualityFor, publicWish, pendingLand, LAND_WAIT_MS, LAND_POLL_MS,
   },
 };
