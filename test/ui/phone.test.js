@@ -191,7 +191,8 @@ ui.test("an iPhone, upright and on its side: no field is so small that Safari zo
   assert.deepEqual(small, []);
 });
 
-ui.test("an iPhone on its side: nothing to read or press lies under the island, and the bar's words keep to one line", { viewport: { width: 852, height: 393 }, device: { screen: { width: 852, height: 393 }, deviceScaleFactor: 2, hasTouch: true, userAgent: IPHONE } }, async ({ page, context, goto, signIn, freshProfile, lib }) => {
+// (the second is the same iPhone with its display set to larger text and buttons)
+for (const [width, height] of [[852, 393], [693, 320]]) ui.test(`an iPhone on its side, ${width} wide: nothing to read or press lies under the island, and the bar's words keep to one line`, { viewport: { width, height }, device: { screen: { width, height }, deviceScaleFactor: 2, hasTouch: true, userAgent: IPHONE } }, async ({ page, context, goto, signIn, freshProfile, lib }) => {
   const cdp = await context.newCDPSession(page);
   await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 0, right: 59, bottom: 21, left: 59 } });
   await signIn(await freshProfile());
@@ -231,6 +232,27 @@ ui.test("a small iPhone on its side: the name of a show under way stands clear o
   await page.waitForTimeout(400);
   const [say, mark] = await page.evaluate(() => [".hero-say", "#bar .brand"].map((s) => document.querySelector(s).firstElementChild.getBoundingClientRect()));
   assert.ok(say.top >= mark.bottom, `the name begins at ${Math.round(say.top)}, the mark ends at ${Math.round(mark.bottom)}`);
+});
+
+ui.test("the facts of a title: where they take two lines, no line begins or ends with the dot between them", { viewport: { width: 393, height: 852 }, device: { screen: { width: 393, height: 852 }, deviceScaleFactor: 2, hasTouch: true, userAgent: IPHONE } }, async ({ page, goto, signIn, freshProfile, lib }) => {
+  await signIn(await freshProfile());
+  await goto(`#/movie/${lib.film1.id}`);
+  await page.locator(".title-page .btn").first().waitFor();
+  for (const align of ["start", "center"]) {
+    // each line's words, from the first letter to the last: nothing drawn stands beside them
+    const lines = await page.evaluate((align) => {
+      const box = document.createElement("div");
+      box.className = "facts"; box.style.cssText = `width: 200px; text-align: ${align}`;
+      for (const w of ["2022", "2 seasons", "Mystery", "Drama", "Crime"]) box.append(Object.assign(document.createElement("span"), { textContent: w }));
+      document.querySelector(".title-page").append(box);
+      const at = box.getBoundingClientRect(), rows = new Map();
+      for (const n of box.children) { const r = document.createRange(); r.selectNodeContents(n); const b = r.getClientRects()[0]; if (!b) continue; const k = Math.round(b.top / 8), o = rows.get(k) || { left: 1e9, right: 0 }; rows.set(k, { left: Math.min(o.left, b.left - at.left), right: Math.max(o.right, b.right - at.left) }); }
+      box.remove();
+      return [...rows.values()];
+    }, align);
+    assert.ok(lines.length > 1, "one line only: nothing was asked");
+    for (const l of lines) assert.ok(align === "start" ? Math.abs(l.left) <= 1 : Math.abs(l.left - (200 - l.right)) <= 1, `${align}: a line's words stand from ${l.left.toFixed(1)} to ${l.right.toFixed(1)} of 200, with a dot beside them`);
+  }
 });
 
 ui.run({ concurrency: 3 });
