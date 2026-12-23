@@ -30,7 +30,9 @@ before(async () => {
   app.get("/download/:f", (req, res) => res.download(path.join(dir, req.params.f)));
   // (as the doors of the backups and of the apps do it: once the answer has begun they have nothing left to say)
   app.get("/told/:f", (req, res) => res.sendFile(path.join(dir, req.params.f), (err) => { if (err && !res.headersSent) res.status(404).send("not there"); }));
+  app.get("/kept/:f", (req, res) => { res.setHeader("Cache-Control", "private, max-age=86400, immutable"); res.sendFile(path.join(dir, req.params.f)); });
   app.use("/static", express.static(dir));
+  app.use((err, req, res, next) => (err.code === "ENOENT" && !res.headersSent ? res.status(404).end() : next(err))); // (as server.js has it for pictures)
   server = http.createServer(app);
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   port = server.address().port;
@@ -116,6 +118,19 @@ test("a drive that goes away in the middle ends the answer, also where somebody 
   }
   const none = await get("/told/nothing.mkv");
   assert.deepEqual([none.status, String(none.body)], [404, "not there"], "one that never began is still answered in words");
+});
+
+test("a file that cannot be opened just now: an answer that ends, and that nobody keeps for as long as the file", { timeout: 20000 }, async (t) => {
+  sendfilms.install();
+  const open = fs.open;
+  t.after(() => { fs.open = open; });
+  for (const f of ["film.mkv", "cover.jpg", "words.txt"]) for (const [code, status] of [["ENOENT", 404], ["EBUSY", 500]]) {
+    fs.open = (...a) => a.at(-1)(Object.assign(new Error(`${code}, open`), { code, syscall: "open" }));
+    const r = await get(`/kept/${f}`, { Range: "bytes=5-2000" });
+    assert.deepEqual([r.status, r.headers["cache-control"], r.headers["content-range"]], [status, undefined, undefined], `${f} ${code}`);
+    fs.open = open;
+  }
+  assert.match((await get("/kept/film.mkv")).headers["cache-control"], /immutable/);
 });
 
 test("AURORA_FILM_BUFFERS=0: nothing is replaced, and the log says that it is switched off", () => {

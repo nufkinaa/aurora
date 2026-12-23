@@ -19,10 +19,16 @@ const goesAsItIs = (type) => AS_IT_IS.test(String(type || "")) && !isPacked(type
 
 const streamWith = (usual) => function stream(file, options) {
   const res = this.res;
-  // A read that fails once part of it is out (a drive that was pulled): Express tells the route that
-  // asked to be told, which cannot say anything any more, and the device would wait for the rest for ever.
+  // Express hands an error on to the route. Before the first byte, what it answers is not this file: neither
+  // its length, which would be waited for, nor how long it may be kept. After it (a drive that was pulled)
+  // nobody can say anything any more, and the device would wait for the rest for ever.
   const tell = this.onStatError;
-  this.onStatError = (err) => { const begun = res.headersSent; tell.call(this, err); if (begun) res.destroy(); };
+  this.onStatError = (err) => {
+    const begun = res.headersSent;
+    if (!begun) for (const h of ["Content-Length", "Content-Range", "Cache-Control"]) res.removeHeader(h);
+    tell.call(this, err);
+    if (begun) res.destroy();
+  };
   if (!goesAsItIs(res.getHeader("Content-Type")) || res.getHeader("Content-Encoding")) return usual.call(this, file, options);
   this.emit("stream"); // (express: the answer has begun)
   const ended = () => { res.end(); this.emit("end"); };
