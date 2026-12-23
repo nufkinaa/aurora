@@ -678,6 +678,8 @@ const learnSoon = (profileId) => {
     try {
       const wants = evidenceWants(profileId).filter((w) => { const r = titleindex.get(w.imdbId); return !r || r.lite; });
       if (!wants.length) return;
+      // (theirs since the last daily round: a full index would let go of them at once)
+      for (const w of wants) titleindex.keepSet().add(w.imdbId);
       await ensureEitherKind(wants, BUDGET.learn);
       await prepare();
     } catch {}
