@@ -121,7 +121,8 @@ export function useSearch(profileId: string) {
           if (!items) {
             say('asking');
             const rest = stands - Date.now();
-            if (rest > 0) await new Promise<void>(ok => after(ok, rest));
+            if (rest > 0) await new Promise<void>(ok => setTimeout(() => ok(), rest));
+            if (!live()) return false;
             items = (await api.aiRecommend(text, 50, 'any', 'any')).items || [];
             answers.set(text, items);
           }
