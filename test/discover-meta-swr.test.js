@@ -173,3 +173,36 @@ test("a page that only looks ahead (?ahead=1) gets what is on file; an unknown t
     assert.equal(calls, 1);
   } finally { server.closeAllConnections(); server.close(); }
 });
+
+test("the age of a title a child's page left out is asked before the rest of the store", async () => {
+  reset();
+  const certification = require("../src/media/certification");
+  const config = require("../src/config");
+  const { certStore } = discover._internals;
+  const real = { key: config.TMDB_KEY, facts: certification.titleFacts, certs: certStore.data, save: certStore.save };
+  const order = [];
+  config.TMDB_KEY = "a key";
+  certStore.save = () => {};
+  certification.titleFacts = async () => ({ certificate: "ALL", kidsAge: 0, originalLanguage: "en" });
+  const old = Array.from({ length: 450 }, (_, i) => `tt88${String(i).padStart(5, "0")}`);
+  certStore.data = Object.fromEntries(old.map((id) => [id, { c: "12+", a: 12, v: 2, t: "movie", n: "old", y: 2001, at: Date.now() }]));
+  setFetchJson(async (url) => {
+    const id = /tt\d+/.exec(url)[0];
+    order.push(id);
+    return { meta: { name: id, releaseInfo: "2001", moviedb_id: 7 } };
+  });
+  try {
+    assert.equal(discover.refreshCertificates(), old.length);
+    assert.equal(discover.warmCertificate("movie", ID), true, "however long the round is");
+    for (let i = 0; i < 2000 && order.length < 5; i++) await new Promise((r) => setTimeout(r, 1));
+    assert.ok(order.indexOf(ID) >= 0 && order.indexOf(ID) < 5, `asked as number ${order.indexOf(ID)}`);
+    for (let i = 0; i < 5000 && order.length <= old.length; i++) await new Promise((r) => setTimeout(r, 1));
+    assert.equal(new Set(order).size, old.length + 1, "and the round is finished after it");
+  } finally {
+    config.TMDB_KEY = real.key;
+    certification.titleFacts = real.facts;
+    certStore.data = real.certs;
+    certStore.save = real.save;
+    for (const id of order) metaCache.delete(`movie|${id}`);
+  }
+});

@@ -703,11 +703,12 @@ const certFresh = (hit) =>
 // route: a short queue, two at a time, each id at most once a week. Without a TMDB
 // key there is nothing to learn.
 const certQueue = [];
+const certSweep = []; // refreshCertificates' round of the whole store: after what somebody's page asked for
 const certQueued = new Set();
 let certRunning = 0;
 const pumpCertificates = () => {
-  while (certRunning < 2 && certQueue.length) {
-    const { type, imdbId } = certQueue.shift();
+  while (certRunning < 2 && (certQueue.length || certSweep.length)) {
+    const { type, imdbId } = (certQueue.length ? certQueue : certSweep).shift();
     certRunning++;
     // (a FRESH meta-cache hit never passes through the fetch path, hence the
     // note here; a stale one is asked again — it is a rating we are after —
@@ -741,7 +742,7 @@ const warmCertificate = (type, imdbId, { bulk = false } = {}) => {
   if (certQueued.has(imdbId) || (!bulk && certQueue.length >= 400)) return false;
   certQueued.add(imdbId);
   const kind = type || hit.t;
-  certQueue.push({ type: kind === "series" || kind === "show" ? "series" : "movie", imdbId });
+  (bulk ? certSweep : certQueue).push({ type: kind === "series" || kind === "show" ? "series" : "movie", imdbId });
   pumpCertificates();
   return true;
 };
