@@ -1,6 +1,7 @@
 // The door: what every page has before somebody is in. One question at a time on the night, high enough
 // that the TV's keyboard (it covers the lower 45 %) never hides the field or what is wrong with it.
-import React, {useEffect, useRef, useState} from 'react';
+import React, {useContext, useEffect, useRef, useState} from 'react';
+import {NavigationContext} from '@react-navigation/native';
 import {BackHandler, Image, StyleSheet, Text, TextInput, View} from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
 import Btn from '../components/Btn';
@@ -17,14 +18,16 @@ export function useBack(back: (() => void) | null) {
   const now = useRef(back);
   now.current = back;
   const on = !!back;
+  const page = useContext(NavigationContext); // (none at the door)
   useEffect(() => {
     if (!on) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (page && !page.isFocused()) return false; // (another page lies over this one: Back is that one's)
       now.current?.();
       return true;
     });
     return () => sub.remove();
-  }, [on]);
+  }, [on, page]);
 }
 
 export function Door({children}: {children?: React.ReactNode}) {
