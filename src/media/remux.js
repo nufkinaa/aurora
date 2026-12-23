@@ -64,22 +64,33 @@ const noteFailed = (dir, now = Date.now()) => {
   if (failed.size > 500) for (const [k, v] of failed) if (now - v.at >= FAIL_MS) failed.delete(k);
 };
 
-// Drop a job that a newer one replaced: kill ffmpeg, and delete its dir once the
-// process has let go of its files (a headless EVENT playlist left behind would stall
-// every future replay at its edge).
+// Stop a job: kill ffmpeg, and delete its dir once the process has let go of its files
+// (a headless EVENT playlist left behind would stall every future replay at its edge).
+// Until then the dir is on its way out: whoever asks for the same place waits for that
+// (ensure), or they would be given what is about to be deleted.
+const leaving = new Map(); // dir -> resolves when its name is free again
+const LEAVING_MS = 5000; // (a process that will not die is not waited for)
+const stop = (dir, job) => {
+  if (jobs.get(dir) === job) jobs.delete(dir);
+  const p = job.proc;
+  const gone = new Promise((done) => {
+    const clear = () => setTimeout(() => { if (!jobs.has(dir)) removeDir(dir); done(); }, 150);
+    if (p && p.exitCode == null && p.signalCode == null) p.once("close", clear); else clear();
+    setTimeout(done, LEAVING_MS).unref?.();
+  }).then(() => { if (leaving.get(dir) === gone) leaving.delete(dir); });
+  leaving.set(dir, gone);
+  require("../lib/children").killNow(p);
+};
+// …because a newer one replaced it, or its viewer left.
 const retire = (d, j, why = "superseded") => {
   const now = Date.now();
   for (const [k, t] of retired) if (now - t >= RETIRED_MS) retired.delete(k);
   retired.set(d, now);
-  if (jobs.get(d) === j) jobs.delete(d);
-  const old = j.proc;
-  if (!old) return;
-  old.once("close", () => {
-    setTimeout(() => removeDir(d), 150);
-  });
-  require("../lib/children").killNow(old);
+  if (!j.proc) return void (jobs.get(d) === j && jobs.delete(d));
+  stop(d, j);
   console.log(`[remux] ${why} ${path.basename(d)}`);
 };
+const refused = (dir, seek) => !seek && Date.now() - (retired.get(dir) || 0) < RETIRED_MS;
 
 // Boot sweep: any playlist without #EXT-X-ENDLIST from a previous run is a stump
 // that stalls every replay at its edge. MUST run only AFTER this process wins the
@@ -242,7 +253,7 @@ const touch = (id, mtime, vcodec, ss, fmt, audio = 0, viewer = null, file = null
 // A stream that was made to its end before this server started: its reader asks for pieces
 // only, and to pruneOld and the sweeps it is nobody's until it is known here.
 const adopt = (dir) => {
-  if (!fs.existsSync(path.join(dir, "index.m3u8"))) return null;
+  if (leaving.has(dir) || !fs.existsSync(path.join(dir, "index.m3u8"))) return null;
   const job = { proc: null, done: true, dir, readSeg: -1, lastAccess: Date.now() };
   jobs.set(dir, job);
   return job;
@@ -336,11 +347,7 @@ setInterval(() => {
   const now = Date.now();
   for (const [dir, job] of jobs) {
     if (job.proc && now - (job.lastAccess || 0) > IDLE_MS) {
-      require("../lib/children").killNow(job.proc);
-      jobs.delete(dir);
-      // (after the process has let go of its files)
-      const p = job.proc;
-      if (p && p.exitCode === null) p.once("close", () => removeDir(dir)); else removeDir(dir);
+      stop(dir, job);
       console.log(`[remux] idle-killed ${path.basename(dir)}`);
     }
   }
@@ -376,24 +383,18 @@ const pruneOld = (keepDir) => {
 // (tonemap.sourceFacts: one cached ffprobe, never a rejection). Copy jobs and SDR
 // files go straight through.
 const ensure = (videoPath, id, opts = {}) => {
-  if (!isHeavy(opts.vcodec || "copy") || !tonemap.enabled() || !maybeHdr(videoPath)) {
-    return ensureJob(videoPath, id, opts, null);
-  }
   let mtime = 0;
   try {
     mtime = fs.statSync(videoPath).mtimeMs;
   } catch {
     return ensureJob(videoPath, id, opts, null); // rejects "Video not found"
   }
+  const audio = Math.max(0, Math.min(31, parseInt(opts.audio, 10) || 0));
+  const dir = jobDir(id, mtime, opts.vcodec, Math.max(0, Math.floor(Number(opts.ss) || 0)), opts.fmt === "fmp4" ? "fmp4" : null, audio, soundOf(videoPath, audio, opts.snd).tag);
+  if (leaving.has(dir) && !refused(dir, opts.seek)) return leaving.get(dir).then(() => ensure(videoPath, id, opts));
+  if (!isHeavy(opts.vcodec || "copy") || !tonemap.enabled() || !maybeHdr(videoPath)) return ensureJob(videoPath, id, opts, null);
   // A job that is already there (every playlist refresh) needs no colours:
   // it is reused as it is, synchronously.
-  const dir = jobDir(
-    id, mtime, opts.vcodec,
-    Math.max(0, Math.floor(Number(opts.ss) || 0)),
-    opts.fmt === "fmp4" ? "fmp4" : null,
-    Math.max(0, Math.min(31, parseInt(opts.audio, 10) || 0)),
-    soundOf(videoPath, Math.max(0, Math.min(31, parseInt(opts.audio, 10) || 0)), opts.snd).tag,
-  );
   const live = jobs.get(dir);
   // started while its Dolby Vision curves were still being read (media/dv5.js), and left
   // since: made again, with all of them
@@ -427,7 +428,7 @@ const ensureJob = (videoPath, id, { vcodec = "copy", ss = 0, seek = false, fmt =
 
   // A poll from the stream we just moved off (see `retired`) must not resurrect
   // it: its dir is being torn down, so there is nothing here worth serving.
-  if (!seek && Date.now() - (retired.get(dir) || 0) < RETIRED_MS) {
+  if (refused(dir, seek)) {
     return Promise.reject(new Error("Transcode was superseded"));
   }
 
@@ -649,10 +650,7 @@ const ensureJob = (videoPath, id, { vcodec = "copy", ss = 0, seek = false, fmt =
 
   // Evict a failed job (kill ffmpeg, drop from the Map) so one bad file doesn't
   // stay permanently unplayable via a cached rejected promise.
-  job.ready.catch(() => {
-    if (jobs.get(dir) === job) jobs.delete(dir);
-    require("../lib/children").killNow(proc);
-  });
+  job.ready.catch(() => { if (jobs.get(dir) === job) stop(dir, job); });
 
   // Retire the job(s) this one replaced, but only now that this playlist exists (see
   // the supersede loop). If this job never gets there, they keep running.

@@ -40,6 +40,21 @@ test("a film with no sound at all is copied and converted like any other", O, as
   }
 });
 
+test("left and opened again at once at the same second: a stream of its own, not the one being cleared away", O, async () => {
+  const film = long("long.mkv");
+  const id = newId();
+  const o = { vcodec: "h264", ss: 10, seek: true, viewer: "s:a" };
+  const dir = await remux.ensure(film, id, o);
+  const first = jobs.get(dir);
+  assert.ok(first.proc, "still being made");
+  assert.equal(remux.release(id, mtime(film), "s:a"), 1);
+  assert.equal(await remux.ensure(film, id, o), dir);
+  await wait(600);
+  const now = jobs.get(dir);
+  assert.ok(now && now !== first, "a job of its own");
+  assert.ok(pieces(dir).every((f) => remux.filePath(path.basename(dir), f)), "and all its pieces are there");
+});
+
 test("made before the server started again: still somebody's film", O, async () => {
   const film = media.minute();
   const id = newId();
