@@ -172,6 +172,16 @@ let beatsAnswered = 0;
 // an unanswered one held against the socket — an older server never answers
 let serverBeats = false;
 const foreground = () => !AppState.currentState || AppState.currentState === 'active';
+// Left behind, not waited for: native tells of the end of a line that nobody answers on a whole minute
+// after it was asked to close it (OkHttp waits that long for the other side's goodbye).
+const leave = (sock: WebSocket) => {
+  if (ws !== sock) return;
+  ws = null;
+  stopBeat();
+  try {
+    sock.close();
+  } catch {}
+};
 const beat = () => {
   if (beatTimer) clearTimeout(beatTimer);
   beatTimer = null;
@@ -184,9 +194,8 @@ const beat = () => {
   answerTimer = setTimeout(() => {
     if (serverBeats && ws === sock && beatsAnswered < asked) {
       console.log('[live] the server did not answer the heartbeat: connecting again');
-      try {
-        sock.close();
-      } catch {}
+      leave(sock);
+      again();
     }
   }, ANSWER_MS);
 };
@@ -279,10 +288,9 @@ const open = () => {
       if (subs) for (const fn of subs) fn(data);
     };
     sock.onclose = (e?: {code?: number}) => {
-      if (ws === sock) {
-        ws = null;
-        stopBeat();
-      }
+      if (ws !== sock) return; // (left already: another one is on its way, or nobody wants one)
+      ws = null;
+      stopBeat();
       if (!wanted || halted) return;
       // (1012 = "service restart": a server that closed that way without its
       // message having arrived is treated the same)
