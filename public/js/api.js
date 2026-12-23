@@ -312,7 +312,11 @@ const listWrite = (p) => {
   p.then(done, done);
   return p;
 };
-const historyWrite = (p) => { historyGen++; return listWrite(p); };
+const historyWrite = (p) => {
+  historyGen++;
+  for (const k of warm.keys()) if (k.includes("/watch-history?")) warm.delete(k); // (what You shows: `mine`)
+  return listWrite(p);
+};
 const WRITE_WAIT_MS = 3000;
 export const writesSettled = () =>
   writes.size
@@ -636,7 +640,7 @@ export const api = {
   // The page "You": the newest of it -> { items, movies, shows, loved, loves, sec } (in Children mode the items alone)
   mine: (id, { low = false } = {}) => warmed(`/api/profiles/${id}/watch-history?n=15`, 15 * 1000, { low, after: writesSettled() }),
   forgetHistory: (id, key = null) => {
-    forgetWarm(`/api/profiles/${id}/watch-history`);
+    dispatchEvent(new Event("aurora-forgotten")); // (You keeps its last answer: screens/you.js)
     return historyWrite(json(`/api/profiles/${id}/watch-history${key ? `/${encodeURIComponent(key)}` : ""}`, { method: "DELETE", keepalive: true }));
   },
   // Marked by hand: never read as "watched it just now". Unwatched puts back what the mark

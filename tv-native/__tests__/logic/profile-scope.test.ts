@@ -46,6 +46,8 @@ const PROFILE: Record<string, string[]> = {
   'phone/offline/wishes.ts': ['wishes', 'subs', 'armed', 'gen', 'busy', 'syncing'],
   // [calendar-grid] the day picked on the month: Back from a title lands on it, the next profile starts fresh
   'phone/screens/Calendar.tsx': ['lastPick'],
+  // what this person watched, and how much of it: the page You
+  'phone/screens/You.tsx': ['last'],
   'phone/settings/server.ts': ['known'],
   'prefetch.ts': ['profileId', 'idleTimer', 'idleRest', 'warmedSections', 'dwell', 'onCard', 'section', 'resting'],
   'pageAhead.ts': ['old'],

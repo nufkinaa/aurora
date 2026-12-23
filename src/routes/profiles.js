@@ -679,6 +679,27 @@ router.delete("/api/profiles/:id/progress/:itemId", gate, (req, res) => {
 // What this person has watched, one line per film or show: read, one line gone, or all of it.
 // A child does not clear it (the parent reads it on this very list).
 // ?n=15 (the page "You"): only the newest of them, how much there is in all, and what was loved last.
+// What somebody loves: said of a title ("Loved it", five stars), or picked on "Pick a few you
+// loved"; once each, whichever of its two ids it was kept under. A title nothing here can name
+// is counted and not shown.
+const lovedOf = (id, items, n) => {
+  const said = Object.entries(profiles.getRatings(id)).filter(([, stars]) => stars === 5).map(([k]) => [k]);
+  const picked = profiles.getLikedTitles(id).map((t) => [t.imdbId, t.id].filter(Boolean));
+  const known = new Map();
+  const know = (c) => { for (const k of [c.imdbId, c.libraryId]) if (k && !known.has(k)) known.set(k, c); };
+  items.forEach(know);
+  const all = [...said.reverse(), ...picked.reverse()];
+  if (all.some((ks) => !ks.some((k) => known.has(k)))) {
+    for (const c of tastePool()) know({ key: c.imdbId, type: c.type, title: c.title, year: c.year, cover: c.poster, libraryId: c.id || null, imdbId: c.imdbId });
+  }
+  const out = new Map();
+  for (const ks of all) {
+    const c = ks.map((k) => known.get(k)).find(Boolean) || null;
+    const key = c ? c.imdbId || c.libraryId : ks[0];
+    if (!out.has(key)) out.set(key, c);
+  }
+  return { loved: out.size, loves: [...out.values()].filter(Boolean).slice(0, n) };
+};
 const notAChild = (req, res, next) =>
   profiles.kidsOf(req.params.id) ? res.status(403).json({ error: "Not in Children mode", childMode: true }) : next();
 router.get("/api/profiles/:id/watch-history", gate, (req, res) => {
@@ -689,14 +710,9 @@ router.get("/api/profiles/:id/watch-history", gate, (req, res) => {
   if (n <= 0 || profiles.kidsOf(id)) return res.json({ items });
   const shows = items.reduce((k, i) => k + (i.type === "show" ? 1 : 0), 0);
   const { name } = profiles.list().find((p) => p.id === id) || {};
-  const liked = profiles.getLikedTitles(id);
-  let loves = [];
-  try {
-    const known = new Map();
-    if (liked.length) for (const c of tastePool()) { known.set(c.imdbId, c); if (c.id) known.set(c.id, c); }
-    loves = liked.map((t) => known.get(t.imdbId) || known.get(t.id)).filter(Boolean).reverse().slice(0, n).map((c) => ({ key: c.imdbId, type: c.type, title: c.title, year: c.year, cover: c.poster, libraryId: c.id || null, imdbId: c.imdbId }));
-  } catch {} // (the counts are told all the same)
-  res.json({ items: items.slice(0, n), movies: items.length - shows, shows, loved: liked.length, loves, sec: Math.round(telemetry.hoursBoard().get(name) || 0) });
+  let love = { loved: 0, loves: [] };
+  try { love = lovedOf(id, items, n); } catch {} // (the rest is told all the same)
+  res.json({ items: items.slice(0, n), movies: items.length - shows, shows, ...love, sec: Math.round(telemetry.secondsOf(id, name)) });
 });
 router.delete("/api/profiles/:id/watch-history", gate, notAChild, (req, res) => {
   res.json({ ok: true, removed: profiles.forgetHistory(req.params.id) });

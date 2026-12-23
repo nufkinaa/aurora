@@ -9,12 +9,12 @@ import { preferredQuality } from "../offline.js";
 import { SIZES } from "../offlinePicker.js";
 import { land } from "../land.js";
 import { voiceLine } from "../face.js";
-import { hasYou } from "../settings/lines.js";
+import { hasYou, prefNow } from "../settings/lines.js";
 import { yours, rest, youPage } from "./you.js";
 
 const GROUPS = [
-  { id: "account", label: "Account", icon: icons.person, note: () => (state.user ? "Email, password" : "Password"), load: () => import("../settings/account.js").then((m) => m.account) },
-  { id: "watching", label: "Watching", icon: icons.film, note: () => (state.profile.kids ? "Next episode, intros" : "Next episode, intros, recommendations"), load: () => import("../settings/watching.js").then((m) => m.watching) },
+  { id: "account", label: "Account", icon: icons.lock, note: () => (state.user ? "Email, password" : "Password"), load: () => import("../settings/account.js").then((m) => m.account) },
+  { id: "watching", label: "Watching", icon: icons.film, note: () => `${playerPrefs.get("autoplayNext", true) ? "Plays the next episode" : "Waits after an episode"}, ${prefNow("skipIntros", false) === true ? "skips intros" : "keeps intros"}`, load: () => import("../settings/watching.js").then((m) => m.watching) },
   { id: "subtitles", label: "Subtitles", icon: icons.cc, note: () => `${{ he: "Hebrew", en: "English", ru: "Russian" }[playerPrefs.get("subLang", "any")] || "Language"}, how they look, sound`, load: () => import("../settings/subtitles.js").then((m) => m.subtitles) },
   { id: "downloads", label: "Downloads", icon: icons.download, note: () => { const s = SIZES.find((x) => x.quality === preferredQuality()); return s ? `${s.label} size, notices` : "Size, notices"; }, load: () => import("../settings/downloads.js").then((m) => m.downloads) },
   { id: "devices", label: "Devices", icon: icons.tv, note: () => (state.profile.kids ? "This device" : "Your TVs, where you are signed in"), load: () => import("../settings/devices.js").then((m) => m.devices) },
@@ -49,7 +49,7 @@ export const renderPreferences = (root, { group } = {}) => {
 
 const settings = async (root, group) => {
   const phone = isPhone();
-  const tablet = isTablet();
+  const tablet = !phone && hasYou(); // (a phone on its side has a tablet's page)
   const groups = groupsNow();
   const page = PAGES[group] || null;
   const inYou = !!page && hasYou();

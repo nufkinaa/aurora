@@ -1,8 +1,8 @@
-// Settings, Devices: your TVs, help, this app's version, and where you are signed in.
+// Settings, Devices: your TVs, this app's version, and where you are signed in.
 import React, {useState} from 'react';
 import {Linking, StyleSheet, View} from 'react-native';
 import {getBaseUrl} from '../../api';
-import {openActions, openReport} from '../../overlay';
+import {openActions} from '../../overlay';
 import {showToast} from '../../toast';
 import {sinceWords} from '../../when';
 import {pushPhone} from '../nav';
@@ -21,7 +21,7 @@ export default function Devices(p: Shared) {
   return (
     <>
       {p.kid === null ? <Tvs {...p} /> : null}
-      <Help />
+      <Version />
       {p.kid === null && user ? <SignedIn profileId={p.profileId} /> : null}
     </>
   );
@@ -68,7 +68,7 @@ const CHECKED = {
   offline: "You're offline. Try again when you're connected.",
   server: "Aurora didn't answer. Try again in a moment.",
 } as const;
-function Help() {
+function Version() {
   const u = useUpdate();
   const [asking, setAsking] = useState(false);
   const mine = running().versionName;
@@ -81,9 +81,7 @@ function Help() {
     if (r in CHECKED) showToast(CHECKED[r as keyof typeof CHECKED]);
   };
   return (
-    <Part title="Help">
-      <Go uiId="settings.whatsnew" label="What's new" onPress={() => pushPhone('WhatsNew')} />
-      <Go uiId="settings.report" label="Report a problem" onPress={() => openReport()} />
+    <Part title="This app">
       <Line uiId="settings.update" label={`Version ${mine}`} sub={asking ? 'Looking for a newer one' : newer ? `${newer} is ready.` : 'Look for a newer one'} value={newer && !asking ? 'Update' : null} onPress={look} />
     </Part>
   );

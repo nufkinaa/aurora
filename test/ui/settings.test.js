@@ -131,6 +131,70 @@ ui.test("a tablet: You opens from the dock with every group beside it; Back leav
   await page.waitForSelector(".set.beside .you-head");
 });
 
+ui.test("a phone on its side: You is there too, and Back from a group leads to it, turned round or not", { viewport: PHONE, device: { isMobile: true, hasTouch: true } }, async (h) => {
+  const { page, goto } = h;
+  await watchedSome(h);
+  await goto("#/you");
+  await page.locator('[data-ui="settings.group"]', { hasText: "Devices" }).click();
+  await page.locator(".set-main h2", { hasText: "Devices" }).waitFor();
+  await page.setViewportSize({ width: 852, height: 393 });
+  await page.goBack();
+  await page.locator(".you-head").waitFor();
+  await at(page, "#/you");
+  await assertNoHorizontalOverflow(page, "on its side");
+  await page.locator('.set-side a:has-text("Watching")').click();
+  await page.locator(".set-main h2", { hasText: "Watching" }).waitFor();
+  await page.setViewportSize(PHONE);
+  await page.waitForSelector(".set-main .set-back");
+  await goto("#/you");
+  await page.waitForSelector(inYou);
+});
+
+ui.test("You: a newer answer changes the shelf where it stands; what is cleared is gone from it at once", { viewport: PHONE, allow: [/503/] }, async (h) => {
+  const { page, goto, api, lib } = h;
+  const p = await watchedSome(h);
+  await goto("#/you");
+  await page.locator(".you-seen .card").nth(1).waitFor();
+  await goto("#/list");
+  await api.setProgress(p, lib.film2.id, 40, 60); // (watched on the TV meanwhile)
+  await page.evaluate(async () => (await import("/js/api.js")).forgetWarm());
+  let answer;
+  const held = new Promise((r) => { answer = r; });
+  await page.route(/watch-history\?n=/, async (r) => { await held; await r.fallback(); });
+  await goto("#/you");
+  assert.equal(await page.locator(".you-seen .card").count(), 2, "what is known stands there at once");
+  await page.evaluate(() => { document.querySelector(".you-seen .row-scroller").mark = 1; document.querySelector(".you-lines .line").mark = 1; });
+  answer();
+  await page.locator(".you-seen .card").nth(2).waitFor();
+  assert.deepEqual(await page.evaluate(() => [document.querySelector(".you-seen .row-scroller").mark, document.querySelector(".you-lines .line").mark]), [1, 1], "neither is made again under a finger");
+  await page.unroute(/watch-history\?n=/);
+  await page.click('.you-seen [data-ui="settings.history"]');
+  await page.click('[data-ui="settings.history.clear"]');
+  await page.click('.modal .btn:has-text("Clear everything")');
+  await page.waitForSelector(".empty");
+  await page.route(/watch-history\?n=/, (r) => r.fulfill({ status: 503, contentType: "application/json", body: "{}" }));
+  await page.click(".set-back");
+  await page.waitForSelector('[data-ui="settings.taste"]');
+  await page.waitForTimeout(300);
+  assert.equal(await page.locator(".you-seen .card:not(:has(.skeleton))").count(), 0);
+});
+
+ui.test("You: while there is news, What's new stands near the top; once read, in its own place", { viewport: PHONE }, async (h) => {
+  const { page, goto } = h;
+  await h.signIn(await h.freshProfile());
+  await page.addInitScript(() => { if (!sessionStorage.getItem("once")) { sessionStorage.setItem("once", "1"); localStorage.setItem("aurora-seen-version", "0.0.1"); } });
+  const places = () => page.evaluate(() => [...document.querySelectorAll('.you [data-ui="you.new"]')].map((e) => (e.closest(".you-lines") ? "above" : "below")));
+  await goto("#/list");
+  await page.waitForSelector("#dock .face.news");
+  await goto("#/you");
+  await page.waitForSelector(".you-lines .menu-dot");
+  assert.deepEqual(await places(), ["above"]);
+  await page.click('[data-ui="you.new"]');
+  await page.waitForFunction(() => !document.querySelector("#dock .face.news"));
+  await goto("#/you");
+  assert.deepEqual(await places(), ["below"]);
+});
+
 // Every switch of every group: pressed, it turns; after a reload it still is so.
 for (const [name, opts] of [["phone", { viewport: PHONE }], ["tablet", { viewport: UPRIGHT, device: IPAD }]]) {
   ui.test(`a ${name}: every switch of every group turns, and is still so after a reload`, opts, async (h) => {

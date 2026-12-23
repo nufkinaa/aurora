@@ -6,8 +6,9 @@ import { navigate } from "../router.js";
 import { state } from "../state.js";
 import { api } from "../api.js";
 
-// A phone and a tablet have the page You (screens/you.js): what stands there does not stand in a group too.
-export const hasYou = () => isPhone() || isTablet();
+// Whatever a finger holds has the page You (screens/you.js): what stands there does not stand in a
+// group too. (A phone on its side has the computer's bar, and is neither phone nor tablet.)
+export const hasYou = () => isPhone() || isTablet() || matchMedia("(pointer: coarse)").matches;
 
 const words = (label, note) => el("span", { class: "line-words" }, el("b", {}, label), note ? el("small", {}, note) : null);
 

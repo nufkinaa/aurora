@@ -600,16 +600,25 @@ const wrappedFor = (profileName, allows = null) => {
 // in the field, and what may leave the server: lib/wrappedrank.js and the route
 // (routes/profiles.js).
 const BOARD_MS = 5 * 60 * 1000;
-let board = null; // { at, map }
+let board = null; // { at, map, own }
 const hoursBoard = (now = Date.now()) => {
   if (board && now - board.at >= 0 && now - board.at < BOARD_MS) return board.map;
   const map = new Map();
+  const own = new Map();
+  const add = (m, k, sec) => m.set(k, (m.get(k) || 0) + sec);
   for (const s of sessions.data) {
-    if (!s.profile || !(s.watchedSec > 0)) continue;
-    map.set(s.profile, (map.get(s.profile) || 0) + s.watchedSec);
+    if (!(s.watchedSec > 0)) continue;
+    if (s.profile) add(map, s.profile, s.watchedSec);
+    add(own, personOf(s), s.watchedSec);
   }
-  board = { at: now, map };
+  board = { at: now, map, own };
   return map;
+};
+// One person's own: by who they are, whatever they are called now. (By name only where a
+// sitting kept nothing else: from before it did.)
+const secondsOf = (profileId, name = null, now = Date.now()) => {
+  hoursBoard(now);
+  return (board.own.get(profileId) || 0) + ((name && board.own.get(name)) || 0);
 };
 
 module.exports = {
@@ -625,6 +634,7 @@ module.exports = {
   analytics,
   wrappedFor,
   hoursBoard,
+  secondsOf,
   LIVE_WRITE_MS,
   _internals: { isSeek, clock, banks, acct, liveByClient, pausedOut, tidyReport, BOARD_MS, boardReset: () => { board = null; } },
 };
