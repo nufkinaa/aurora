@@ -179,6 +179,6 @@ test("Google's way back never prints what the address says into the page", async
     const r = await call("GET", `/api/auth/google/web-callback?state=${encodeURIComponent("</script><script>alert(document.domain)</script>")}`);
     assert.equal(r.status, 200);
     assert.doesNotMatch(r.text, /alert\(/);
-    assert.match(r.text, /expired/);
+    assert.match(r.text, /has ended/);
   });
 });
