@@ -155,7 +155,9 @@ const DEVICE: Record<string, Record<string, string>> = {
   'party.ts': {deviceId: 'this TV, as a party member (person + device)', clockOffset: "the server's clock as this box sees it", samples: 'the clock pings behind it', rejoining: 'a rejoin in flight (the party itself is the profile’s and is left with it)'},
   'api.ts': {
     audienceCb: "the app's one handler (AppRoot: children mode followed when an answer's audience changes)",
-    lockedOutCb: "the app's one handler (AppRoot: the server started again and asks for the password)",
+    lockedOutCb: "the app's one handler (AppRoot: this device's profile is shut to it)",
+    shut: 'the profile the server shut to this device; forgotten when one is entered',
+    refused: 'places a shut profile refused, keyed by that profile and sent only as it',
     baseUrl: 'which server',
     token: 'a credential: App.tsx sets and clears it around every profile change',
     session: 'a credential: App.tsx sets and clears it',

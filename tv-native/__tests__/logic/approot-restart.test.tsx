@@ -149,10 +149,13 @@ test('the first refusal leads to the wall, which says why', async () => {
 test('not over a film; and the place it was left at is there when they are back', async () => {
   holdLibraryRefresh('player:1', true);
   good = 't2';
+  expect(api.stateIfFresh('dana', -1)).toBeNull();
   await act(async () => void api.saveProgress('dana', 'film1', 600, 6000).catch(() => {}));
   await act(async () => void api.saveProgress('dana', 'film0', 5900, 6000).catch(() => {}));
   await pass();
   expect(now).toBe('home');
+  // (the next episode goes by what is known, and so it is kept too: playback/parts/load.ts)
+  expect(api.stateIfFresh('dana', -1)).toMatchObject({progress: {}});
   holdLibraryRefresh('player:1', false);
   await act(async () => void api.saveProgress('dana', 'film1', 4200, 6000).catch(() => {}));
   await pass();

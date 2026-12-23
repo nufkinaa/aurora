@@ -150,10 +150,16 @@ const isShut = (status: number, error: string | undefined, path: string) =>
   (status === 401 && error === 'locked' && !!token) ||
   (status === 403 && error === 'locked by admin') ||
   (status === 404 && error === 'Not found' && /\/(state|child-mode)$/.test(path));
-// The places it refused, the last of each title (profile|title). They go once their owner is in again.
-const refused = new Map<string, () => void>();
+// A film goes on over it, and the ones after that. What was known of the history then is all there is to know
+// (stateIfFresh), and the last place of each title waits until its owner is in again.
+let shut: string | null = null;
+type Place = {itemId: string; position: number; duration: number; item?: Record<string, unknown>; at?: number; undo?: boolean};
+const refused = new Map<string, {of: string; place: Place}>();
+const keepRefused = (of: string, place: Place) => refused.set(`${of}|${place.itemId}`, {of, place: {at: Date.now(), ...place}});
 export const sendRefused = (profileId: string) => {
-  for (const [key, again] of [...refused]) if (key.startsWith(`${profileId}|`) && refused.delete(key)) again();
+  shut = null;
+  for (const [key, {of, place: p}] of [...refused])
+    if (of === profileId && refused.delete(key)) api.saveProgress(of, p.itemId, p.position, p.duration, p.item, {at: p.at, sentAt: Date.now(), undo: p.undo}).catch(() => {});
 };
 
 // The signed-in account card (prompt 10; profiles.signinPub). ACCOUNT =
@@ -1019,8 +1025,6 @@ class ApiError extends Error {
   passwordResetRequired?: boolean;
   // {signedOut:true} beside signinRequired: the credential was ended by the admin.
   signedOut?: boolean;
-  /** The profile this device is in is shut to it (onLockedOut). */
-  lockedOut?: boolean;
   // The server's machine word for a refusal, when it has one (the password
   // route: "same" = that is the old password, "needed" = one is required).
   code?: string;
@@ -1244,7 +1248,8 @@ async function send(path: string, options: RequestInit = {}, allow304 = false, q
     }
     // (not what was refused to the person before this one, or to a token that has been replaced)
     if (activeProfile && path.startsWith(`/api/profiles/${activeProfile}/`) && headers['X-Profile-Token'] === (token || undefined) && isShut(res.status, body.error, path)) {
-      err.lockedOut = true;
+      shut = activeProfile;
+      if (path.endsWith('/progress')) keepRefused(activeProfile, JSON.parse(String(options.body)));
       lockedOutCb?.(activeProfile, res.status === 404);
     }
     throw err;
@@ -1959,7 +1964,7 @@ export const api = {
   // asking again before it may begin (one round trip, on every start).
   // Forgotten the moment anything is written to it (forgetState).
   stateIfFresh: (profileId: string, maxAgeMs: number): ProfileState | null =>
-    lastState && lastState.profileId === profileId && Date.now() - lastState.at <= maxAgeMs
+    lastState && lastState.profileId === profileId && (shut === profileId || Date.now() - lastState.at <= maxAgeMs)
       ? (lastState.st as ProfileState)
       : null,
   // The same, however old: a guess at the place, while the server is asked.
@@ -2077,15 +2082,9 @@ export const api = {
           }),
         ),
       () => saveSeq.get(key) === seq,
-    )
-      .catch(e => {
-        if ((e as ApiError).lockedOut && saveSeq.get(key) === seq)
-          refused.set(key, () => void api.saveProgress(profileId, itemId, position, duration, item, {...extra, at: madeAt, sentAt: Date.now()}).catch(() => {}));
-        throw e;
-      })
-      .finally(() => {
-        if (saveSeq.get(key) === seq) saveSeq.delete(key);
-      });
+    ).finally(() => {
+      if (saveSeq.get(key) === seq) saveSeq.delete(key);
+    });
   },
   // Torrent sources for a title (movie) or episode (series). `title` is the
   // IMDb id; the server does the ranking (BEST/CAM/dubbed) and caps the list.
