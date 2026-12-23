@@ -2641,6 +2641,7 @@ const waitAndRetry = (job, rec, reason) => {
   ];
   const next = pool.length ? pool[(job.retries - 1) % pool.length] : null;
   if (next) adopt(job, asSource(next));
+  job.progress = (next && next.fraction) || 0; // (what is kept of that one)
   // (four copies are the most one round tries: a new day begins from none, and the one
   // it starts with failing brings the whole list again)
   if (daily) job.tried = (job.tried || []).filter((x) => x.kind === "language");

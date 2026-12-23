@@ -535,7 +535,7 @@ test("the first copy turns out a fake when the second is well on its way: the se
   await until(() => jobOf(id).status === "done", "the landing");
 });
 
-test("going back to a copy set aside: the job carries that copy's name again, not the one's it tried in between", async () => {
+test("going back to a copy set aside: the job carries that copy's name and share again, not the one's it tried in between", async () => {
   await reset();
   const [A, B] = ["a", "b"].map(HASH);
   engine.define(A);
@@ -551,4 +551,5 @@ test("going back to a copy set aside: the job carries that copy's name again, no
   downloads.pumpNow();
   await flush();
   assert.deepEqual([jobOf(id).infoHash, jobOf(id).release], [A, "Mishap.2021.1080p.BluRay-FIRST"], "its subtitles are looked for by this name");
+  assert.equal(jobOf(id).progress, 0.6, "its bytes are still here");
 });
