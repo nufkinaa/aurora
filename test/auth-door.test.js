@@ -277,6 +277,22 @@ test("one address cannot use up everybody's Google sign-ins on the website", asy
   });
 });
 
+test("asking for a profile with Google's code, in a browser that keeps somebody else signed in, is not taken for 'Connect Google'", async () => {
+  await withServer("open", async (call) => {
+    await addProfile("p-ana", { username: "ana", password: "ana-pass" });
+    const ana = await call("POST", "/api/auth/login", { username: "ana", password: "ana-pass" }, WEB);
+    const browser = { ...WEB, Cookie: cookieOf(ana) };
+    const go = async (body) => {
+      Object.assign(G, { yes: "g-new", spent: false });
+      const { pollId } = (await call("POST", "/api/auth/google/start", body, browser)).body;
+      return (await call("POST", "/api/auth/google/poll", { pollId }, browser)).body;
+    };
+    assert.deepEqual(await go({ intent: "signup" }), { ok: true, signup: { email: null, name: null } });
+    assert.deepEqual(await go({}), { ok: true, linkable: true }, "the website's 'Connect Google'");
+    assert.deepEqual(await go({ intent: "signin" }), { ok: true, linkable: true }, "the phone's");
+  });
+});
+
 // ---------- signed out means out ----------
 
 test("a TV signed out from the list of devices is out, on a server where faces are picked freely too", async () => {

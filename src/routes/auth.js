@@ -683,8 +683,9 @@ router.post("/api/auth/google/poll", async (req, res) => {
         if (info.aud !== google.ids().tv || !info.sub) {
           p.done = true;
           p.error = "Google sign-in didn't work. Try again.";
-        } else if (p.intent !== "reset" && p.intent !== "childmode" && sessionFor(req)) {
-          // already signed in → this flow is a LINK, not a login
+        } else if (p.intent === "signin" && sessionFor(req)) {
+          // already signed in → this flow is a LINK, not a login (somebody who asks for a profile
+          // of their own, in a browser that keeps another person signed in, is not that person)
           p.done = true;
           p.linkSub = info.sub;
         } else {
