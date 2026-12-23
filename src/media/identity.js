@@ -4,7 +4,9 @@
 //
 // The rules are deliberately STRICT, as a duplicate card beats a wrong merge ("Dune"
 // 1984 onto "Dune" 2021):
-//   1. A cached IMDb resolution for a library title is authoritative.
+//   1. A cached IMDb resolution for a library title is authoritative: it says yes, and to
+//      a title with another id it says no, whatever the names ("The Killer" of 2023 is not
+//      the one of 2024, "Up" not "Up in the Air").
 //   2. Exact normalized-title match, as long as years don't CONTRADICT
 //      (a missing year on either side is fine).
 //   3. Prefix match either way (folder names carry junk words: "Avatar
@@ -60,11 +62,12 @@ const libraryMaps = (allItems) => {
 };
 const buildMaps = (allItems) => {
   const byImdb = new Map();
+  const ids = new Map(); // item -> its id
   const byTitle = new Map();
   const pools = { movie: new Map(), show: new Map() }; // first letter -> [{ item, nt }] (a prefix begins with it too)
   for (const item of allItems) {
     const id = cachedIdOf(item);
-    if (id) byImdb.set(id, item);
+    if (id) { byImdb.set(id, item); ids.set(item, id); }
     const nt = norm(item.title);
     if (!byTitle.has(nt)) byTitle.set(nt, []);
     byTitle.get(nt).push(item);
@@ -77,7 +80,7 @@ const buildMaps = (allItems) => {
     if (same) same.push({ item, nt });
     else pool.set(nt[0], [{ item, nt }]);
   }
-  return { byImdb, byTitle, pools };
+  return { byImdb, ids, byTitle, pools };
 };
 
 // The library item a stream identity ({imdbId, type, title, year}) refers
@@ -89,11 +92,13 @@ const findLibraryFor = ({ imdbId, type, title, year } = {}, maps = null) => {
   if (!title) return null;
   const nq = norm(title);
   if (!nq) return null;
+  const another = (item) => /^tt\d/.test(imdbId || "") && m.ids.has(item) && m.ids.get(item) !== imdbId;
   // exact normalized title first (with year non-contradiction) …
   for (const item of m.byTitle.get(nq) || []) {
     if (
       item.type === wantType &&
-      !(item.year && year && Math.abs(item.year - year) > 1)
+      !(item.year && year && Math.abs(item.year - year) > 1) &&
+      !another(item)
     )
       return item;
   }
@@ -102,7 +107,7 @@ const findLibraryFor = ({ imdbId, type, title, year } = {}, maps = null) => {
   if (!year) return null;
   for (const { item, nt } of m.pools[wantType].get(nq[0]) || []) {
     if (!item.year || Math.abs(item.year - year) > 1) continue;
-    if (nt !== nq && (nt.startsWith(nq) || nq.startsWith(nt))) return item;
+    if (nt !== nq && (nt.startsWith(nq) || nq.startsWith(nt)) && !another(item)) return item;
   }
   return null;
 };

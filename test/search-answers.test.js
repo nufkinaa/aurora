@@ -52,6 +52,19 @@ test("a title written in Russian or Arabic letters is found by its name, and two
   assert.deepEqual(engine.suggest("бра").map((s) => s.title), ["Брат"]);
 });
 
+test("two films of one name and one year are two cards", async () => {
+  const mine = lib("L1", "movie", "Beast", 2022, "tt13223398");
+  const other = cat("movie", "Beast", 2022, "tt15837338");
+  house({ library: [mine], movies: [other] });
+  assert.deepEqual((await find("beast")).map((x) => x.imdbId), ["tt13223398", "tt15837338"]);
+  // the same when only the live catalogue knows the second one
+  house({ library: [mine], liveCached: () => ({ movies: [{ ...other }], shows: [] }) });
+  assert.deepEqual((await find("beast")).map((x) => x.imdbId), ["tt13223398", "tt15837338"]);
+  // (one whose id nobody knows yet is still the library's film)
+  house({ library: [{ ...mine, imdbId: null }], movies: [other] });
+  assert.deepEqual((await find("beast")).map((x) => x.id), ["L1"]);
+});
+
 test("the matched letters of a suggestion are marked in Hebrew and in a name typed on a Mac too", () => {
   house({ library: [lib("L1", "movie", "שלום לך", 1999, null), lib("L2", "movie", "Amélie".normalize("NFD"), 2001, null), lib("L3", "movie", "Fast & Furious", 2009, null)] });
   const hl = (q) => engine.suggest(q)[0].hl;

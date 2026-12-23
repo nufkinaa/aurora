@@ -803,6 +803,12 @@ const each = function* (list, fn) {
   } catch (e) { bad = e; }
   if (bad && bad.message !== badSaid) console.warn(`[search] a damaged record was passed over: ${(badSaid = bad.message)}`);
 };
+// The library's title of this name and year. Not when both have an IMDb id and they are two:
+// Beast (2022) is one film with Idris Elba and another from India.
+const namesake = (byTitle, m) => {
+  const d = byTitle.get(`${typeOf(m.type)}|${forms(m.title).raw.s}|${m.year || ""}`);
+  return d && !(d.imdbId && m.imdbId && d.imdbId !== m.imdbId) ? d : null;
+};
 const building = function* () {
   const made = { stamp: src.stamp(), knownStamp: knownStamp(), learned: learnedStamp() }; // (what comes in meanwhile is for the next one)
   const docs = [];
@@ -838,7 +844,7 @@ const building = function* () {
     if (!m || !m.imdbId || !m.title) return;
     const lib = (m.inLibrary && byLib.get(m.inLibrary)) ||
       (byImdb.get(m.imdbId) && byImdb.get(m.imdbId).inLibrary ? byImdb.get(m.imdbId) : null) ||
-      byTitle.get(`${typeOf(m.type)}|${forms(m.title).raw.s}|${m.year || ""}`);
+      namesake(byTitle, m);
     if (lib) {
       absorb(lib, m, pop);
       return lib;
@@ -994,8 +1000,7 @@ const withLive = (idx, live) => {
     list.forEach((m, i) => {
       if (!m || !m.title) return;
       const pop = 0.9 * (1 - Math.min(i, 17) / 18);
-      const lib = (m.inLibrary && idx.byLib.get(m.inLibrary)) ||
-        idx.byTitle.get(`${typeOf(m.type)}|${norm(m.title)}|${m.year || ""}`);
+      const lib = (m.inLibrary && idx.byLib.get(m.inLibrary)) || namesake(idx.byTitle, m);
       const twin = lib || (m.imdbId && (idx.byImdb.get(m.imdbId) || fresh.get(m.imdbId)));
       if (twin) {
         pops.set(twin.key, Math.max(pops.get(twin.key) || 0, pop));
@@ -1202,7 +1207,7 @@ const docsFromItems = (items, idx) => {
   const out = [];
   for (const m of marked) {
     const d = (m.inLibrary && idx.byLib.get(m.inLibrary)) || (m.imdbId && idx.byImdb.get(m.imdbId)) ||
-      idx.byTitle.get(`${typeOf(m.type)}|${norm(m.title)}|${m.year || ""}`) ||
+      namesake(idx.byTitle, m) ||
       (m.imdbId && (m.poster || m.cover) ? catalogDoc(m, 0) : null);
     if (d) out.push(d);
   }
