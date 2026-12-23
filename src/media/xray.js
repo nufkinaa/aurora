@@ -12,7 +12,6 @@
 const path = require("path");
 const config = require("../config");
 const { RowStore } = require("../lib/rowstore");
-const { wordsOf: norm } = require("../lib/util");
 
 const UA = { "User-Agent": "Aurora/1.6 (personal media server; X-Ray)" };
 const TITLE_TTL = 14 * 24 * 3600 * 1000;
@@ -52,6 +51,8 @@ const { stripHtml } = require("../lib/htmltext");
 const list = (v) => (Array.isArray(v) ? v : v ? String(v).split(/,\s*/) : []).map((s) => String(s).trim()).filter(Boolean);
 
 // ---------- people ----------
+// A name in any letters (Hebrew, Korean), its accents aside: Penélope is Penelope.
+const norm = (s) => String(s || "").normalize("NFD").replace(/\p{M}+/gu, "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 // { name, role, photo } — one entry per person (a second character is folded
 // into the first: "Jesse Plemons — Robert Daly / Captain Daly").
 const mergePeople = (people, max = 40) => {

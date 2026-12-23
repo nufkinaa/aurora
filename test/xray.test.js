@@ -32,3 +32,15 @@ test("crew lines pick jobs by name, once each", () => {
   assert.deepEqual(x.crewLine(crew, ["^director$"]), ["Joe Wright"]);
   assert.deepEqual(x.crewLine(crew, ["writer", "teleplay", "story"]), ["Rashida Jones", "Charlie Brooker"]);
 });
+
+test("names in any letters are people of their own, and an accent is not another person", () => {
+  const out = x.mergePeople([
+    { name: "ליאור אשכנזי", role: "אבא" },
+    { name: "שירה האס", role: "אמא" },
+    { name: "김선영", role: "Mother" },
+    { name: "Penélope Cruz", role: "Raimunda" },
+    { name: "Penelope Cruz", photo: "p.jpg" },
+  ]);
+  assert.deepEqual(out.map((p) => [p.name, p.role, p.photo]), [["ליאור אשכנזי", "אבא", null], ["שירה האס", "אמא", null], ["김선영", "Mother", null], ["Penélope Cruz", "Raimunda", "p.jpg"]]);
+  assert.deepEqual(x.billedFirst([{ name: "ליאור אשכנזי" }, { name: "שירה האס" }], ["שירה האס"]).map((p) => p.name), ["שירה האס", "ליאור אשכנזי"]);
+});
