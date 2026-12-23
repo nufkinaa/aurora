@@ -2,6 +2,7 @@
 // (src/playback/parts/repair.ts, events.ts, report.ts).
 import {act} from 'react-test-renderer';
 import {activePlayer} from '../../src/remote/player';
+import {SERVER_BUSY} from '../../src/serverManners';
 import {film, key, mockPlayed, mockServer, mockVideo, open, press, report, said, start, told, wait} from './player-rig';
 import {party} from '../../src/party';
 
@@ -295,6 +296,18 @@ describe('a server with no room for long', () => {
     expect(uri()).not.toBe(was);
     party.current = party.role = null;
   });
+});
+
+test('a lighter picture, and no room for it, while the film is still on its way: that goes on', async () => {
+  await open(film);
+  await wait(26000);
+  stream = 503;
+  await press('Lighter picture');
+  await wait(17000);
+  expect(said()).toContain('A lighter picture is not possible right now');
+  expect(said()).not.toContain(SERVER_BUSY);
+  await start(0);
+  expect(said()).not.toContain('Dune');
 });
 
 describe('the server starts again under its own stream', () => {

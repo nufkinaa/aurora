@@ -167,7 +167,7 @@ export const addStream = (p: Session) => {
       if (out.kind === 'gone' || !alive()) return true;
       if (out.kind === 'busy') {
         console.log('[player] the server is still busy: this point is not started');
-        if (p.everPlayed) {
+        if (p.everPlayed || p.s.uri) {
           p.tell('Aurora is busy right now. Try again in a moment');
           return false;
         }
