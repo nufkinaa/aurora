@@ -123,6 +123,9 @@ describe('the lies', () => {
     expect(lieFrom(film, pass, facts)).toBeNull();
     expect(lieFrom(refused('MediaCodecVideoRenderer', 'video/hevc, hvc1.2.4.L153.90'), pass, facts)).toEqual({video: ['hevc:main10']});
   });
+  test('one film over the decoder’s size or rate does not condemn the others of its kind', () => {
+    expect(lieFrom(refused('MediaCodecVideoRenderer', 'video/hevc, hvc1.2.4.H186.90', 'NO_EXCEEDS_CAPABILITIES'), pass, facts)).toBeNull();
+  });
   test('not a lie: damaged bytes, the network, a start the server did not decide, a non-direct start', () => {
     expect(lieFrom({detail: 'ERROR_CODE_DECODING_FAILED video/hevc', code: '24003'}, pass, facts)).toBeNull();
     expect(lieFrom({detail: 'ERROR_CODE_IO_NETWORK_CONNECTION_FAILED', code: '22001'}, pass, facts)).toBeNull();

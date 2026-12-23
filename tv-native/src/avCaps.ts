@@ -249,7 +249,8 @@ export const lieFrom = (
     if (play.audio === 'decode' && facts.audioCodec) return {decode: [facts.audioCodec]};
     return null;
   }
-  if (dec) {
+  // (a film over the decoder's size or rate says nothing of the others of its kind)
+  if (dec && !/format_supported=NO_EXCEEDS_CAPABILITIES/.test(detail)) {
     // (who failed says it: the text names the file's container as well, which is "video/…" for its sound too)
     const videoSide = /MediaCodecVideoRenderer/i.test(detail) || (/video\//i.test(detail) && !/MediaCodecAudioRenderer/i.test(detail));
     const audioSide = !videoSide && /audio\/|MediaCodecAudioRenderer/i.test(detail);
