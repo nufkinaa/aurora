@@ -349,17 +349,6 @@ export const myDownloads = () => (state.profile ? [...downloads.values()].filter
 // Finished, indexed, and not yet opened by the person who asked for it.
 export const readyDownloads = () =>
   myDownloads().filter((j) => j.status === "done" && j.libraryId && !j.seenAt);
-// What the Downloads page holds under "Ready to watch": what you asked for, until you watched it
-// or a month went by. `fresh`: the ones that came since you last looked there.
-const READY_FOR = 30 * 86400000;
-export const readyToWatch = ({ fresh = false } = {}) => {
-  const looked = fresh ? Number(ls.get("aurora-ready-looked")) || 0 : 0;
-  return myDownloads().filter((j) => {
-    const at = Date.parse(j.doneAt) || 0;
-    return !j.smart && j.status === "done" && j.libraryId && Date.now() - at < READY_FOR && !(progressFor(j.libraryId) || {}).finished && (!fresh || (!j.seenAt && at > looked));
-  });
-};
-
 // What this profile's history says about a title: started, finished, last touched.
 // `progress[item.id]` only answers for a downloaded FILM: a show's history is under each
 // EPISODE's id, a streamed film's under its torrent file, a streamed episode's in a map keyed
