@@ -85,9 +85,10 @@ beforeEach(() => {
   act(() => void (tree = TestRenderer.create(<App />)));
 });
 afterEach(() =>
-  act(() => {
+  act(async () => {
     closeOverlay();
     tree.unmount();
+    mockTv.running?.fail(new Error('cancelled'));
   }),
 );
 

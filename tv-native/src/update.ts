@@ -66,15 +66,17 @@ const native = NativeModules.AuroraUpdater as Native | undefined;
 
 type Progress = {received: number; total: number};
 
-// Fetch the APK into the app's cache. `onProgress` fires a few times a second. One that is on its way by
-// itself (below) is waited for: there is one file, and the native half refuses a second download.
+// There is one file, and the native half refuses a second download: whoever asks while it comes waits for that one.
+let coming: Promise<string> | null = null;
+const fetched = (url: string) => (coming ||= native!.download(url, getSession()).finally(() => (coming = null)));
+// Fetch the APK into the app's cache. `onProgress` fires a few times a second.
 export const downloadUpdate = async (url: string, onProgress: (p: Progress) => void): Promise<string> => {
   if (!native) throw new Error('This build cannot update itself');
   const emitter = new NativeEventEmitter(NativeModules.AuroraUpdater);
   const sub = emitter.addListener('AuroraUpdaterProgress', (p: Progress) => onProgress(p));
   const startedAt = Date.now(); // [analytics]
   try {
-    const path = await (quietFetching || native.download(url, getSession()));
+    const path = await fetched(url);
     tmValue('update_download', Date.now() - startedAt); // [analytics]
     return path;
   } catch (e) {
@@ -118,7 +120,7 @@ const quiet = NativeModules.AuroraUpdater as (Native & QuietNative) | undefined;
 
 let quietPath: string | null = null; // the downloaded APK, waiting for the app to leave the screen
 let quietFor: string | null = null; // the version it is
-let quietFetching: Promise<string> | null = null;
+let quietFetching = false;
 let quietArmed = false;
 
 const prepareQuiet = (info: UpdateInfo) => {
@@ -133,8 +135,8 @@ const prepareQuiet = (info: UpdateInfo) => {
     });
   }
   if (quietFetching || quietFor === info.version) return;
-  quietFetching = quiet.download(info.url, getSession());
-  quietFetching
+  quietFetching = true;
+  fetched(info.url)
     .then(p => {
       quietPath = p;
       quietFor = info.version;
@@ -146,7 +148,7 @@ const prepareQuiet = (info: UpdateInfo) => {
     })
     .catch(() => {})
     .then(() => {
-      quietFetching = null;
+      quietFetching = false;
     });
 };
 
