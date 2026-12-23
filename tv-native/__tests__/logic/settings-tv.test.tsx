@@ -30,10 +30,18 @@ jest.mock('../../src/components/NavRail', () => mockHost('NavRail'));
 jest.mock('../../src/components/Icon', () => mockHost('Icon'));
 jest.mock('../../src/components/Sheet', () => ({Group: mockHost('Group').default}));
 jest.mock('../../src/playerOptions', () => ({CueText: mockHost('CueText').default, useAudioFx: () => null}));
+// The household, as the server holds it.
+let house: {on: boolean; muted: string[]};
+const mockHouse = () => ({on: house.on, people: ['Dana', 'Noa', 'Omer'].map(name => ({id: name.toLowerCase(), name, muted: house.muted.includes(name.toLowerCase())}))});
 const mockApi = {
   profiles: jest.fn(() => Promise.resolve([{id: 'p1', prefs: {}}])),
   updateProfile: jest.fn((_: string, f: object) => Promise.resolve({id: 'p1', ...f})),
-  householdSettings: jest.fn(() => Promise.resolve({on: true, people: []})),
+  householdSettings: jest.fn(async () => mockHouse()),
+  setHouseholdSettings: jest.fn(async (_: string, b: {on?: boolean; muted?: string[]}) => {
+    if (b.on !== undefined) house.on = b.on;
+    if (b.muted) house.muted = b.muted;
+    return mockHouse();
+  }),
   logout: jest.fn(),
   shelf: jest.fn(() => Promise.resolve([{id: 'm9', type: 'movie', title: 'Another', imdbId: 'tt9'}])),
 };
@@ -52,10 +60,10 @@ jest.mock('../../src/AppContext', () => ({useApp: () => ({profileId: 'p1', switc
 jest.mock('@react-navigation/native', () => ({useIsFocused: () => true, useFocusEffect: (fn: () => void) => jest.requireActual('react').useEffect(fn, [fn])}));
 jest.mock('../../src/focus', () => ({useFocusFallback: () => {}}));
 jest.mock('../../src/homeScreen', () => ({askNotificationPermission: () => Promise.resolve(true), setDownloadNotices: jest.fn()}));
-jest.mock('../../src/householdLive', () => ({householdChanged: jest.fn()}));
 jest.mock('../../src/navSection', () => ({useMe: () => ({id: 'p1', name: 'Dana'}), useNewUnseen: () => false}));
 const mockAsk = jest.fn();
-jest.mock('../../src/overlay', () => ({openActions: (o: unknown) => mockAsk(o), openChoose: jest.fn(), openJoinParty: jest.fn(), openReport: jest.fn(), openUpdate: jest.fn()}));
+const mockChoose = jest.fn();
+jest.mock('../../src/overlay', () => ({openActions: (o: unknown) => mockAsk(o), openChoose: (o: unknown) => mockChoose(o), openJoinParty: jest.fn(), openReport: jest.fn(), openUpdate: jest.fn()}));
 jest.mock('../../src/perfTier', () => ({isLite: () => false}));
 jest.mock('../../src/remote/identity', () => ({setTvName: jest.fn(), systemName: () => Promise.resolve('TV'), TV_NAMES: []}));
 jest.mock('../../src/remote/useTvName', () => ({useTvName: () => 'TV'}));
@@ -66,6 +74,7 @@ jest.mock('../../src/usage', () => ({setUsageEnabled: jest.fn()}));
 jest.mock('../../src/useDownloadLine', () => ({useDownloadLine: () => ''}));
 jest.mock('../../src/useRouteShown', () => ({useRouteShown: () => {}}));
 
+import {hear, householdChanged} from '../../src/householdLive';
 import Settings from '../../src/screens/Settings';
 import {_personInternals, enterPerson} from '../../src/personSync';
 import {APP_VERSION} from '../../src/update';
@@ -78,6 +87,7 @@ const press = (label: string) => act(async () => at(label).onPress());
 
 beforeEach(async () => {
   jest.clearAllMocks();
+  house = {on: true, muted: ['dana', 'noa']};
   _personInternals.reset();
   enterPerson('p1');
   await act(async () => {
@@ -145,4 +155,41 @@ test('one press that is two settings is one write to the profile', async () => {
   mockApi.updateProfile.mockClear();
   await press('Automatic picture and sound');
   expect(mockApi.updateProfile.mock.calls).toEqual([['p1', {prefs: {matchFrameRate: 'auto', surround: 'auto'}}]]);
+});
+
+describe('people who recommend to you', () => {
+  const says = (label: string) => at(label).accessibilityLabel;
+  test('somebody muted from a card while Settings waits underneath is among the muted, and stays so', async () => {
+    await rest('Watching');
+    expect(says('People you muted')).toBe('People you muted, 2');
+    await act(async () => hear('p1', 'omer', false)); // ("What you recommended" is open over it, and a card's menu over that)
+    expect(says('People you muted')).toBe('People you muted, 3');
+    await press('People you muted');
+    await act(async () => mockChoose.mock.calls[0][0].onPick('noa'));
+    expect(house.muted).toEqual(['dana', 'omer']);
+    expect(says('People you muted')).toBe('People you muted, 2');
+  });
+
+  test('the server was starting again as Settings opened: the switch comes when it is back', async () => {
+    await act(async () => r.unmount());
+    mockApi.householdSettings.mockRejectedValueOnce(new Error('down'));
+    await act(async () => {
+      r = TestRenderer.create(React.createElement(Settings as React.ComponentType<object>, {navigation: {push: jest.fn(), navigate: jest.fn()}} as object));
+    });
+    await rest('Watching');
+    expect(at('Let people recommend to you')).toBeUndefined();
+    await act(async () => householdChanged());
+    expect(says('Let people recommend to you')).toContain('On');
+  });
+
+  test('what could not be saved goes back to what the server holds', async () => {
+    await rest('Watching');
+    mockApi.setHouseholdSettings.mockRejectedValueOnce(new Error('down'));
+    await press('Let people recommend to you');
+    expect(mockToast).toHaveBeenCalledWith("Couldn't save that. Try again.");
+    expect(says('Let people recommend to you')).toContain('On');
+    await press('Let people recommend to you');
+    expect(house.on).toBe(false);
+    expect(says('Let people recommend to you')).toContain('Off');
+  });
 });
