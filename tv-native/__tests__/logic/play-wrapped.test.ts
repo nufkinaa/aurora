@@ -148,7 +148,7 @@ test('the hours chapter says what the number feels like', () => {
 test('a day is said in the language of the sentence around it, on a TV set to Hebrew too', () => {
   const plain = Date.prototype.toLocaleDateString;
   const he = jest.spyOn(Date.prototype, 'toLocaleDateString').mockImplementation(function (this: Date, l, o) {
-    return plain.call(this, l && l.length ? l : 'he', o);
+    return plain.call(this, !l || (Array.isArray(l) && !l.length) ? 'he' : l, o);
   });
   const w = {...BIG, binge: {title: 'Northern Static', day: '2026-11-03', episodes: 6}, biggestDay: {day: '2026-11-03', sec: 7 * 3600}};
   expect(mine.awardsFor(w)[0].line).toBe('6 episodes of “Northern Static” on November 3. “Next episode” never stood a chance.');
