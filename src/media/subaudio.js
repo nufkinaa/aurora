@@ -218,6 +218,7 @@ const runJob = async (job) => {
   if (emb.length) {
     const place = await require("./cpuwork").background.gate("sublang", { label: path.basename(job.video), pausable: true });
     try {
+      if (!(await awake(job.video, { waitMs: 30 * 1000 }))) return; // (it waited for its place)
       await deps.subtitles().extractAll(job.video, emb, { spawned: (child) => place.attach(child) });
     } finally {
       place.release();
