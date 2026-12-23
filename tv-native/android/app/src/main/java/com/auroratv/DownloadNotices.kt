@@ -54,7 +54,8 @@ object DownloadNotices {
   private const val KEY_ASKED = "askedPermission"
   private const val CHANNEL_ID = "downloads"
   private const val TAG_PREFIX = "dl-"
-  private const val MAX_IDS = 120
+  // (more than the server's list holds, 200: one that had fallen out of here would be said again)
+  private const val MAX_IDS = 250
   private const val FRESH_MS = 3 * 24 * 60 * 60 * 1000L
   // a download that lands in the same minutes as the very first run still counts
   private const val SEED_SLACK_MS = 5 * 60 * 1000L
