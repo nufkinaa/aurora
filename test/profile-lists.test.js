@@ -19,6 +19,17 @@ const listing = (movies, shows = []) => {
   scanner.events.emit("scanned", { changed: true });
 };
 
+test("a name somebody else has is refused, and nothing else of that save goes in", async () => {
+  const base = await H.listen("routes/profiles");
+  const put = (body) => fetch(`${base}/api/profiles/bob`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).then(async (r) => ({ status: r.status, body: await r.json() }));
+  const no = await put({ name: " ann ", color: "#112233" });
+  assert.equal(no.status, 400, "red before: two people called Ann, and a kick from the admin page put both out");
+  assert.equal(no.body.error, "That name is taken. Add a letter or a number to it.");
+  assert.deepEqual([profiles.list().find((p) => p.id === "bob").name, profiles.list().find((p) => p.id === "bob").color], ["Bob", "#888888"]);
+  assert.equal((await put({ name: "   " })).body.name, "Bob", "red before: a name of spaces");
+  assert.equal((await put({ name: "BOB", color: "#112233" })).body.name, "BOB", "one's own name in other letters is no trouble");
+});
+
 test("a request for a profile brings no colour and no face but such as a profile can have", async () => {
   const ask = (name, more) => profiles.requestProfile({ name, realName: name, password: "abcd1234", ...more });
   const odd = (await ask("Odd", { color: "red;position:fixed;inset:0;z-index:99", avatar: { a: 1 } })).request;

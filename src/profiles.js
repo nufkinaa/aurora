@@ -683,10 +683,11 @@ const pendingPub = (r) => ({
   viaGoogle: !!r.googleSub,
 });
 
-const nameTaken = (name) => {
+const NAME_TAKEN = { error: "That name is taken. Add a letter or a number to it.", field: "name", code: "taken" };
+const nameTaken = (name, by = null) => {
   const n = String(name).trim().toLowerCase();
   return (
-    store.data.profiles.some((p) => (p.name || "").trim().toLowerCase() === n) ||
+    store.data.profiles.some((p) => p !== by && (p.name || "").trim().toLowerCase() === n) ||
     store.data.pending.some((r) => (r.name || "").trim().toLowerCase() === n)
   );
 };
@@ -867,16 +868,18 @@ const update = (id, fields) => {
   if (!p) return null;
   // `fields.kids` is deliberately NOT read here — see setChildMode: this route is
   // reachable with the profile's own password, kids mode needs the PIN.
-  if (fields.name) p.name = String(fields.name).slice(0, 24);
-  if (typeof fields.color === "string" && HEX_COLOR.test(fields.color)) p.color = fields.color;
-  // The avatar stays SHORT text (emoji) — the TV prints it literally at
-  // fontSize 48, so a path or long string here would render as text there.
-  if (typeof fields.avatar === "string" && fields.avatar.length > 0 && fields.avatar.length <= 8) {
-    p.avatar = fields.avatar;
+  // (one name, one person, as when the profile was asked for: the admin's lists and what
+  // was watched go by it)
+  const name = String(fields.name || "").trim().slice(0, 24);
+  if (name && name !== p.name) {
+    if (nameTaken(name, p)) return NAME_TAKEN;
+    p.name = name;
   }
+  if (isColour(fields.color)) p.color = fields.color;
+  if (isFace(fields.avatar)) p.avatar = fields.avatar;
   // Appearance follows the profile to every device.
   if (typeof fields.theme === "string" && THEMES.includes(fields.theme)) p.theme = fields.theme;
-  if (typeof fields.accent === "string" && HEX_COLOR.test(fields.accent)) p.accent = fields.accent;
+  if (isColour(fields.accent)) p.accent = fields.accent;
   if (fields.accent === null) delete p.accent; // back to the default violet
   // Boolean switches only, by name: nothing arbitrary lands in the store.
   // WHAT LIVES HERE FOLLOWS THE PERSON to every device (website, every TV):

@@ -206,6 +206,7 @@ router.post("/api/profiles/:id/email", gate, (req, res) => {
 router.put("/api/profiles/:id", gate, (req, res) => {
   const p = profiles.update(req.params.id, req.body || {});
   if (!p) return res.status(404).json({ error: "Not found" });
+  if (p.error) return res.status(400).json(p);
   // A setting changed: this person's other devices read the profile again. Only the id
   // goes out; each device asks for the record itself.
   if (req.body && req.body.prefs && typeof req.body.prefs === "object") {
