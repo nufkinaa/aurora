@@ -183,30 +183,34 @@ test("a Dolby Vision 5 film whose curves cannot be read just now has colours tha
 test("a Dolby Vision 5 film asked for as a copy (another dub, or a repair) is encoded: copied, it plays green and purple", async () => {
   const remux = require("../src/media/remux");
   const metadata = require("../src/media/metadata");
-  const saved = { resolve: scanner.resolve, ensure: remux.ensure, getCached: metadata.getCached, ffmpegAvailable: config.ffmpegAvailable };
+  const saved = { resolve: scanner.resolve, ensure: remux.ensure, getCached: metadata.getCached, probeAsync: metadata.probeAsync, ffmpegAvailable: config.ffmpegAvailable };
   const file = path.join(tmp, "asked for as a copy.mkv");
   fs.writeFileSync(file, "a film");
   const dir = path.join(tmp, "its stream");
   fs.mkdirSync(dir);
   fs.writeFileSync(path.join(dir, "index.m3u8"), "#EXTM3U\n#EXTINF:6,\nseg00000.ts\n");
   let video;
+  let found; // what the first look at the film says of it
   const made = [];
   scanner.resolve = () => ({ kind: "video", path: file });
   metadata.getCached = () => ({ video });
+  metadata.probeAsync = async () => { video = found; };
   remux.ensure = async (_p, _id, o) => { made.push(o.vcodec); return dir; };
   config.ffmpegAvailable = true;
   const app = require("express")();
   app.use(require("../src/routes/stream"));
   const server = await new Promise((r) => { const s = app.listen(0, "127.0.0.1", () => r(s)); });
-  const ask = async (v, of) => {
-    video = of;
+  const ask = async (v, of, before = of) => {
+    [video, found] = [before, of];
     const text = await (await fetch(`http://127.0.0.1:${server.address().port}/stream/transcode/five/0/index.m3u8?v=${v}&a=1`)).text();
     return [made.pop(), /seg00000\.ts\?v=([^&\n]*)/.exec(text)[1]];
   };
   try {
     assert.deepEqual(await ask("copy", { hdr: "dolby-vision", dvProfile: 5, dvCompat: 0 }), ["h264", "h264"]);
     assert.deepEqual(await ask("h264-720", { hdr: "dolby-vision", dvProfile: 5, dvCompat: 0 }), ["h264-720", "h264-720"]);
-    // one with an HDR10 layer under it, and a film nobody has looked at yet: the copy, as ever
+    // one that has just come, and nobody has looked at yet: from its first list on
+    assert.deepEqual(await ask("copy", { hdr: "dolby-vision", dvProfile: 5, dvCompat: 0 }, null), ["h264", "h264"]);
+    // one with an HDR10 layer under it, and one that cannot be looked at: the copy, as ever
     assert.deepEqual(await ask("copy", { hdr: "dolby-vision", dvProfile: 8, dvCompat: 1 }), ["copy", "copy"]);
     assert.deepEqual(await ask("copy", undefined), ["copy", "copy"]);
   } finally {
@@ -214,6 +218,7 @@ test("a Dolby Vision 5 film asked for as a copy (another dub, or a repair) is en
     scanner.resolve = saved.resolve;
     remux.ensure = saved.ensure;
     metadata.getCached = saved.getCached;
+    metadata.probeAsync = saved.probeAsync;
     config.ffmpegAvailable = saved.ffmpegAvailable;
   }
 });

@@ -832,13 +832,17 @@ router.get("/stream/transcode/:id/:ss/index.m3u8", async (req, res) => {
   if (!entry || !fs.existsSync(entry.path)) return res.status(404).send("Not found");
   if (!configLib().ffmpegAvailable) return res.status(503).send("ffmpeg not available");
   const ss = Math.max(0, parseInt(req.params.ss, 10) || 0);
-  // effectiveVcodec (now the identity — offset copy is PTS-honest, see
-  // remux.js) is still applied here so the segment URIs below always name
-  // the same job dir the segment route computes.
-  let v = remux.effectiveVcodec(remux.vcodecFromQuery(req.query.v), ss);
-  // (Dolby Vision that is nothing without its own decoder: copied into a stream it plays green and purple)
-  if (v === "copy" && ownDecoderOnly((require("../media/metadata").getCached(entry.path) || {}).video)) v = "h264";
   try {
+    // (a film nobody has looked at yet, or another one under the old one's name: what its picture
+    // is, how many channels it has and when its clock begins is asked first, or the next list
+    // would be of another stream than this one)
+    await require("../media/metadata").probeAsync(entry.path);
+    // effectiveVcodec (now the identity — offset copy is PTS-honest, see
+    // remux.js) is still applied here so the segment URIs below always name
+    // the same job dir the segment route computes.
+    let v = remux.effectiveVcodec(remux.vcodecFromQuery(req.query.v), ss);
+    // (Dolby Vision that is nothing without its own decoder: copied into a stream it plays green and purple)
+    if (v === "copy" && ownDecoderOnly((require("../media/metadata").getCached(entry.path) || {}).video)) v = "h264";
     // ?seek=1 marks a deliberate seek by the viewer (the player probe sets it;
     // hls.js playlist refreshes never do). Only that may re-create an offset we
     // just retired — see `retired` in remux.js.
@@ -847,10 +851,6 @@ router.get("/stream/transcode/:id/:ss/index.m3u8", async (req, res) => {
     const audio = Math.max(0, Math.min(31, parseInt(req.query.a, 10) || 0)); // which audio stream (multi-dub)
     // &snd=mc / dd: the film's own channels (remux.soundOf); rides every segment URI below
     const want = soundLib.wantFromQuery(req.query.snd);
-    // (a film nobody has looked at yet, or another one under the old one's name: how many
-    // channels it has and when its clock begins is asked first, or the next list would be of
-    // another stream than this one)
-    await require("../media/metadata").probeAsync(entry.path);
     const snd = want && remux.soundOf(entry.path, audio, want).tag ? want : null;
     const dir = await timed(res, "job", () => remux.ensure(entry.path, req.params.id, { vcodec: v, ss, seek: req.query.seek === "1", fmt, vtag, audio, snd, viewer: viewerOf(req) }));
     remux.noteViewer(dir, viewerOf(req)); // whose goodbye may stop it (the bye route below)
