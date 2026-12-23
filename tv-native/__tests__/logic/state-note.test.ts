@@ -190,6 +190,17 @@ test.each(BY_HAND)('%s: a film started right after asks the server for its place
   expect(api.stateKept('p1')).toBeNull();
 });
 
+test.each([
+  ['put back on Continue Watching (Undo)', {undo: true, at: 1000}],
+  ['watched with no server and told later', {at: 1000, sentAt: 2000}],
+])('%s: the film goes on from there, not from the beginning', async (_, how) => {
+  queue(ok({progress: {}}), ok(), at(2400));
+  await api.state('p1'); // (a finger was on a card meanwhile)
+  await api.saveProgress('p1', 'm1', 2400, 6000, undefined, how);
+  expect(api.stateIfFresh('p1', 30000)).toBeNull();
+  expect(place(await api.state('p1', 'm1'))).toBe(2400);
+});
+
 test('a title left days ago and watched again just now was left just now', async () => {
   queue(ok({progress: {m1: {position: 100, duration: 6000, updatedAt: Date.now() - 3 * 86400000}}}));
   await api.state('p1');

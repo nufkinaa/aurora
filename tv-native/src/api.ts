@@ -1307,9 +1307,9 @@ const historyWrite = <T,>(p: Promise<T>, itemId?: string): Promise<T> => {
   return p;
 };
 /** A write whose outcome only the server knows: what is kept of the history (api.state) is not it any more. */
-const historyChange = <T,>(p: Promise<T>): Promise<T> => {
+const historyChange = <T,>(p: Promise<T>, itemId?: string): Promise<T> => {
   lastState = null;
-  return historyWrite(p);
+  return historyWrite(p, itemId);
 };
 /** Moves on every write to the watch history from this device (a progress
  *  save, a ✕ on Continue Watching, a mark): Home reads again after one. */
@@ -2108,9 +2108,11 @@ export const api = {
         const timer = setTimeout(go, ms);
         mine.again = go;
       });
+    // (a late one may not be the newest any more: the server knows)
+    const write = extra ? historyChange : historyWrite;
     return withSaveRetry(
       n =>
-        historyWrite(
+        write(
           post<{ ok: boolean; stale?: boolean }>(`/api/profiles/${profileId}/progress`, {
             itemId,
             position,
