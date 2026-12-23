@@ -129,6 +129,18 @@ test("popular: one film in two folders is one card, and everybody who watched ei
   assert.deepEqual(await popular("cat"), ["Long Road", "Harbour Lights"]);
 });
 
+test("popular: a series everybody watches as it comes counts, though the files they saw were tidied away", async () => {
+  const show = scanner.index.shows.find((x) => x.title === "Harbour Town");
+  imdb.remember("Harbour Town", "show", 2019, "tt9300002");
+  watched("cat", titled("Harbour Lights").id, { finished: false });
+  for (const who of ["ann", "bob"]) {
+    watched(who, "goneepisode0", { days: 2 });
+    profiles.stateOf(who).titles["tt9300002:1:0"] = { ...profiles.getProgress(who).goneepisode0, itemId: "goneepisode0" };
+  }
+  assert.ok(show, "the next one waits in the library");
+  assert.deepEqual(await popular("cat"), ["Harbour Town", "Harbour Lights"]);
+});
+
 test("library/for: a show that lies in two folders: the episode of either is ours", async () => {
   for (const name of ["Harbour Town", "Harbour Town UK"]) imdb.remember(name, "show", 2019, "tt9300002");
   const ask = async (episode) => ((await get(`/api/library/for?type=series&imdbId=tt9300002&title=Harbour%20Town&year=2019&season=1&episode=${episode}`)).item || {}).episode;

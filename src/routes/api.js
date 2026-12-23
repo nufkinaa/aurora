@@ -407,19 +407,27 @@ const latelyOf = (who) => {
   if (kept && kept.stamp === stamp) return kept.titles;
   const since = Date.now() - LATELY_MS;
   const titles = new Map();
-  const { progress } = profiles.stateOf(who);
-  for (const itemId in progress) {
-    const at = (progress[itemId] && progress[itemId].updatedAt) || 0;
-    if (at < since) continue;
-    const played = scanner.findById(itemId);
+  const read = (rows, itemOf) => {
+    for (const key in rows) {
+      const at = (rows[key] && rows[key].updatedAt) || 0;
+      if (at < since) continue;
+      const item = itemOf(key);
+      if (!item) continue;
+      const title = item.imdbId || item.id; // (one title may lie in two folders)
+      const hit = titles.get(title);
+      if (!hit) titles.set(title, { id: item.id, at });
+      else if (hit.at < at) hit.at = at;
+    }
+  };
+  const { progress, titles: history } = profiles.stateOf(who);
+  read(progress, (id) => {
+    const played = scanner.findById(id);
     const own = played && (played.copyOf || played.showId); // (another file of a film; an episode)
-    const item = own ? scanner.findById(own) : played;
-    if (!item) continue;
-    const title = item.imdbId || item.id; // (one title may lie in two folders)
-    const hit = titles.get(title);
-    if (!hit) titles.set(title, { id: item.id, at });
-    else if (hit.at < at) hit.at = at;
-  }
+    return own ? scanner.findById(own) : played;
+  });
+  // by title: an episode whose file was tidied away, or that was seen as a stream, of a show that is here
+  const { byImdb } = identity._internals.libraryMaps();
+  read(history, (key) => byImdb.get(key.split(":")[0]));
   lately.set(who, { stamp, titles });
   return titles;
 };
