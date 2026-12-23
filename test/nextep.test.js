@@ -5,7 +5,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert");
-const { decide, nextFor } = require("../src/media/nextep");
+const { decide, nextFor, lastIn } = require("../src/media/nextep");
 
 const NOW = Date.parse("2026-10-10T00:00:00Z");
 const ep = (season, episode, extra = {}) => ({ id: `s${season}e${episode}`, season, episode, title: `Ep ${episode}`, ...extra });
@@ -63,6 +63,21 @@ test("two copies of an episode on disk: after the first comes the next episode, 
   // …and with nothing behind them there is nothing to start by itself
   const last = decide({ cur: libFlat[1], libFlat: libFlat.slice(0, 3), show, real: null, imdbId: null, now: NOW });
   assert.strictEqual(last.next, null);
+});
+
+test("a file that holds two episodes: the third is next, not the second again", () => {
+  for (const fileName of ["Show.S01E01E02.1080p.mkv", "Show S01E01-E02.mkv", "Show - S01E01-02 - Pilot.mkv"]) {
+    const libFlat = [ep(1, 1, { fileName }), ep(1, 3)];
+    const owned = decide({ cur: libFlat[0], libFlat, show, real: real({ 1: 4 }), imdbId: "tt100", now: NOW });
+    assert.deepStrictEqual([owned.next.kind, owned.next.id], ["library", "s1e3"], fileName);
+    const away = decide({ cur: libFlat[0], libFlat: libFlat.slice(0, 1), show, real: real({ 1: 4 }), imdbId: "tt100", now: NOW });
+    assert.deepStrictEqual([away.next.kind, away.next.episode], ["stream", 3], fileName);
+  }
+  // a size, a depth or a copy's mark behind the number is no second episode
+  for (const fileName of ["Show.S01E01-720p.mkv", "Show.S01E01.1080p.mkv", "Show S01E08-10bit.mkv", "Show S01E01 (2).mkv", "Show S01E01-2.mkv"]) {
+    const n = Number(/E(\d+)/.exec(fileName)[1]);
+    assert.strictEqual(lastIn({ episode: n, fileName }), n, fileName);
+  }
 });
 
 test("specials are never next, and a special that is playing falls back to the next file", () => {

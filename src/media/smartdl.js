@@ -18,6 +18,7 @@ const discover = require("./discover");
 const torrent = require("./torrent");
 const downloads = require("./downloads");
 const profiles = require("../profiles");
+const { lastIn } = require("./nextep");
 
 const START_S = 180;
 const START_SHARE = 0.1;
@@ -30,7 +31,7 @@ const tried = new (require("../lib/caches").BoundedMap)({ max: 5000, name: "smar
 const QUALITY_BY_HEIGHT = (h) => (h >= 2000 ? "2160p" : h >= 1000 ? "1080p" : h >= 700 ? "720p" : h >= 400 ? "480p" : null);
 
 // Which episode is being watched, and at what quality — from a torrent
-// play-item or a library file.
+// play-item or a library file. `last`: the last one of a file that holds two.
 const episodeOf = (itemId, meta) => {
   if (String(itemId).startsWith("torrent|")) {
     if (!meta || !meta.imdbId || meta.season == null || meta.episode == null) return null;
@@ -45,6 +46,7 @@ const episodeOf = (itemId, meta) => {
     imdbId: show.imdbId,
     season: Number(item.season),
     episode: Number(item.episode),
+    last: lastIn(item),
     quality: item.video && item.video.height ? QUALITY_BY_HEIGHT(item.video.height) : null,
   };
 };
@@ -92,7 +94,7 @@ const onProgress = async (profileId, itemId, position, duration, meta) => {
   // (an episode, being watched: the next one in the queue goes first)
   const playing = position > 0 && position / duration < 0.98 ? episodeOf(itemId, meta) : null;
   if (playing) {
-    try { downloads.urgentAfter(playing, urgentUntil(position, duration)); } catch (e) { console.warn("[smart] could not mark the next episode:", e && e.message); }
+    try { downloads.urgentAfter({ ...playing, episode: playing.last || playing.episode }, urgentUntil(position, duration)); } catch (e) { console.warn("[smart] could not mark the next episode:", e && e.message); }
   }
   if (!farEnough(position, duration, false)) return;
   const profile = profiles.list().find((p) => p.id === profileId);
@@ -106,7 +108,7 @@ const onProgress = async (profileId, itemId, position, duration, meta) => {
 
   const m = await discover.meta("series", ep.imdbId).catch(() => null);
   if (!m) return;
-  const next = nextEpisode(m, ep.season, ep.episode);
+  const next = nextEpisode(m, ep.season, ep.last || ep.episode);
   if (!next) return;
   const said = (r, e, why = "") => { if (r.state === "queued") console.log(`[smart] queued ${m.title} S${e.season}E${e.episode} for ${profileId} (${r.pick.quality}, ${r.pick.seeders} seeders${why})`); };
   const r = await queueEpisode({ profile, imdbId: ep.imdbId, meta: m, season: next.season, episode: next.episode, quality: ep.quality, auto: "next" });
@@ -124,6 +126,13 @@ const onProgress = async (profileId, itemId, position, duration, meta) => {
   said(await queueEpisode({ profile, imdbId: ep.imdbId, meta: m, season: after.season, episode: after.episode, quality: ep.quality, auto: "ahead", onlyIfFew: !slow }), after, ", the one after next: few people share it");
 };
 
+// On disk, by itself or as the second one of a file that holds two.
+const onDisk = (want) => {
+  if (identity.findLibraryPlayable(want)) return true;
+  const show = identity.findLibraryFor(want);
+  return ((show && show.seasons) || []).some((s) => Number(s.number) === Number(want.season) && s.episodes.some((e) => Number(e.episode) < Number(want.episode) && lastIn(e) >= Number(want.episode)));
+};
+
 // ONE EPISODE, queued for a person when it is neither on disk nor on its way: the
 // one path smart downloads and the downloads ahead (below) both take. Never past
 // what pickSource allows. `auto`: the queue's class, "next" (Next episode) or
@@ -133,7 +142,7 @@ const onProgress = async (profileId, itemId, position, duration, meta) => {
 // job?, pick?, error? }
 const queueEpisode = async ({ profile, imdbId, meta: m, season, episode, quality = null, auto = "next", onlyIfFew = false }) => {
   const want = { imdbId, type: "show", title: m.title, year: m.year, season, episode };
-  if (identity.findLibraryPlayable(want)) return { state: "on-disk" };
+  if (onDisk(want)) return { state: "on-disk" };
   const queued = downloads.list().find(
     (j) =>
       j.imdbId === imdbId &&
@@ -193,7 +202,7 @@ const ahead = async (profile, { imdbId, anchor, depth = 2, kind = null, now = Da
   for (const e of require("./overnightplan").upcoming(m.seasons, anchor, depth, now)) {
     const key = `${profile.id}|${imdbId}|${e.season}|${e.episode}`;
     const want = { imdbId, type: "show", title: m.title, year: m.year, season: e.season, episode: e.episode };
-    if (identity.findLibraryPlayable(want)) { out.push({ ...e, state: "on-disk" }); continue; }
+    if (onDisk(want)) { out.push({ ...e, state: "on-disk" }); continue; }
     if (now - (tried.get(key) || 0) < RETRY_MS) { out.push({ ...e, state: "tried-lately" }); continue; }
     const r = await queueEpisode({ profile, imdbId, meta: m, season: e.season, episode: e.episode, quality: anchor && anchor.quality, auto: kind || (e.nth === 0 ? "next" : "ahead") });
     if (r.state !== "on-disk" && r.state !== "in-queue") tried.set(key, now);

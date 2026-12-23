@@ -198,6 +198,21 @@ test("watching: the next one is here already, but the one after is hard to get",
   await playing(2, 185);
   assert.deepEqual(asked(), [[4, "ahead"]]);
 });
+test("a file that holds two episodes: the second is here, the third is fetched", async () => {
+  const file = { id: "file1", showId: "show1", season: 1, episode: 1, fileName: "Night.Show.S01E01E02.1080p.mkv", width: 1920, height: 1080 };
+  const lib = { id: "show1", type: "show", imdbId: SHOW, seasons: [{ number: 1, episodes: [file] }] };
+  const was = [scanner.findById, identity.findLibraryFor];
+  scanner.findById = (id) => (id === "file1" ? file : id === "show1" ? lib : null);
+  identity.findLibraryFor = () => lib;
+  history = [{ season: 1, episode: 4, finished: true, position: 3000, updatedAt: 1 }];
+  try {
+    await smartdl.onProgress("p1", "file1", 185, 3000, null);
+    assert.deepEqual(asked(), [[3, "next"]]);
+    created = []; queue = [];
+    const r = await smartdl.ahead(ME, { imdbId: SHOW, anchor: { season: 1, episode: 1, quality: "1080p", finished: true }, depth: 2, now: Date.now() + 7 * HOUR });
+    assert.deepEqual(r.episodes.map((e) => [e.episode, e.state]), [[2, "on-disk"], [3, "queued"]]);
+  } finally { [scanner.findById, identity.findLibraryFor] = was; }
+});
 test("watching: the first episode anybody tries of a show waits until a third of it", async () => {
   await playing(1, 200);
   assert.deepEqual(asked(), []);

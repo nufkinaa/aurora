@@ -8,7 +8,8 @@
 //   3. The catalogue cannot say: a library episode falls back to the next file
 //      on disk; a streamed one has no answer.
 //   The file RIGHT AFTER this one (same season, number + 1) is trusted without
-//   asking the catalogue at all. A second copy of this episode is not after it.
+//   asking the catalogue at all. A second copy of this episode is not after it, and
+//   after a file that holds two episodes comes the third.
 // decide() is pure; nextFor() fetches what it needs and calls it.
 
 const flatReal = (seasons) =>
@@ -16,6 +17,16 @@ const flatReal = (seasons) =>
     .filter((s) => Number(s.number) > 0) // specials are not "next"
     .flatMap((s) => s.episodes || [])
     .filter((e) => e && Number.isFinite(Number(e.season)) && Number.isFinite(Number(e.episode)));
+
+// The last episode in a library file: "S01E01E02" and "S01E01-02" hold two (the same
+// names media/dlfallback.js takes for a double one).
+const DOUBLE = /s\d{1,2}[\s._-]*e(\d{1,3})((?:(?:-?e\d{1,3}|-\d{2,3})(?![\dp]|bit))+)/i;
+const lastIn = (e) => {
+  const first = Number(e.episode);
+  const m = DOUBLE.exec(e.fileName || "");
+  const last = m && Number(m[1]) === first ? Number(/\d+$/.exec(m[2])[0]) : first;
+  return last > first && last - first < 4 ? last : first;
+};
 
 const sameEp = (a, b) => !!a && !!b && Number(a.season) === Number(b.season) && Number(a.episode) === Number(b.episode);
 
@@ -52,8 +63,9 @@ const decide = ({ cur, libFlat = null, show = null, real = null, imdbId = null, 
   if (!file || !Number.isFinite(Number(file.season)) || !Number.isFinite(Number(file.episode))) {
     return { next: onDisk && lib[i + 1] ? asLibrary(lib[i + 1], show) : null, why: "no-number" };
   }
-  const here = { season: Number(file.season), episode: Number(file.episode) };
-  const nextFile = onDisk ? lib.slice(i + 1).find((e) => !sameEp(e, file)) || null : null;
+  const here = { season: Number(file.season), episode: lastIn(file) };
+  const inHere = (e) => Number(e.season) === here.season && Number(e.episode) >= Number(file.episode) && Number(e.episode) <= here.episode;
+  const nextFile = onDisk ? lib.slice(i + 1).find((e) => !inHere(e)) || null : null;
   // (5, first half) the file right after this one: trusted as it is
   if (nextFile && Number(nextFile.season) === Number(here.season) && Number(nextFile.episode) === Number(here.episode) + 1) {
     return { next: asLibrary(nextFile, show), why: "adjacent" };
@@ -113,4 +125,4 @@ const nextFor = async (q, deps = {}) => {
   return decide({ cur: { season, episode }, libFlat: null, show: null, real, imdbId, findOwned, now });
 };
 
-module.exports = { decide, nextFor, _internals: { flatReal, sameEp } };
+module.exports = { decide, nextFor, lastIn, _internals: { flatReal, sameEp } };
