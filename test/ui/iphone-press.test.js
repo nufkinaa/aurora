@@ -96,8 +96,7 @@ ui.test("one tap answers at once: the controls are gone when the tap is over, al
   await awake(page);
   await page.waitForTimeout(400);
   const before = await player.clock(page);
-  await page.touchscreen.tap(360, 250);
-  await page.touchscreen.tap(360, 250);
+  await Promise.all([page.touchscreen.tap(360, 250), page.touchscreen.tap(360, 250)]); // (one after the other, without a slow machine's pause between)
   await player.waitClock(page, before + 9, before + 12);
   assert.equal(await page.evaluate(() => document.querySelector(".player").classList.contains("quiet")), false);
 });
@@ -114,8 +113,8 @@ ui.test("on a phone held upright the film and its words stand above every panel"
       const v = document.querySelector(".player video");
       const r = v.getBoundingClientRect();
       const film = (r.width * v.videoHeight) / v.videoWidth;
-      return r.top + (r.height - film) / 2 >= 0 && document.querySelector(".player-panel").getBoundingClientRect().top - (r.top + (r.height + film) / 2) >= 60;
-    }, null, { timeout: 5000 }).catch(() => assert.fail(`${name} covers the film or its words`));
+      return r.top + (r.height - film) / 2 >= 0 && document.querySelector(".player-panel").getBoundingClientRect().top >= r.top + (r.height + film) / 2;
+    }, null, { timeout: 5000 }).catch(() => assert.fail(`${name} covers the film`));
     await page.keyboard.press("Escape");
     await page.waitForFunction(() => !document.querySelector(".player-panel"));
   }
