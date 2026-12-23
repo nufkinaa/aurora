@@ -159,11 +159,17 @@ const chaptersOf = async (file) => {
   }
 };
 
-// "Intro", "Opening", "OP"/"OP1", "Opening Credits", "Main Title(s)",
-// "Title Sequence", "Theme Song"
-const INTRO_CHAPTER = /\b(intro|opening|op\d?|main titles?|title sequence|theme song)\b/i;
+// What a release calls the opening titles, the plainest name first: where one has both
+// ("Intro", "OP", "Part A": most anime), the "Intro" is the scene before the titles.
+// (An "Opening Scene", a "Cold Opening" are never the titles.)
+const INTRO_CHAPTERS = [
+  /\b(op\d?|opening (credits|titles?|theme|song)|main titles?|title sequence|theme song)\b/i,
+  /(?<!\bcold )\bopening\b(?! scene)/i,
+  /\bintro\b/i,
+];
 const fromChapters = (chapters, duration) => {
-  const intro = chapters.find((c) => INTRO_CHAPTER.test(c.title) && c.end - c.start >= 5 && c.end - c.start <= 240);
+  const sized = chapters.filter((c) => c.end - c.start >= 5 && c.end - c.start <= 240);
+  const intro = INTRO_CHAPTERS.map((name) => sized.find((c) => name.test(c.title))).find(Boolean);
   const credits = chapters.find((c) => /\b(credits|ending|ed|outro)\b/i.test(c.title) && (!duration || c.start > duration * 0.6));
   return {
     intro: intro ? { start: intro.start, end: intro.end } : null,
