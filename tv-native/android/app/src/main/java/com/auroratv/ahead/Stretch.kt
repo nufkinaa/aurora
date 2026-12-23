@@ -8,7 +8,9 @@ import kotlin.concurrent.withLock
  * One stretch of a film's bytes, [from, to), held in memory: one request fills it while the player
  * already reads it.
  */
-class Stretch(val from: Long, val to: Long) {
+class Stretch(val from: Long, to: Long) {
+  @Volatile var to = to
+    private set
   private val lock = ReentrantLock()
   private val more = lock.newCondition()
   private val pieces = arrayOfNulls<ByteArray>(((to - from + PIECE - 1) / PIECE).toInt())
@@ -29,7 +31,7 @@ class Stretch(val from: Long, val to: Long) {
       val piece = (have / PIECE).toInt()
       val into = (have % PIECE).toInt()
       val buf = pieces[piece] ?: ByteArray(minOf(PIECE.toLong(), to - from - piece * PIECE.toLong()).toInt()).also { pieces[piece] = it }
-      val n = minOf(count - at, buf.size - into)
+      val n = minOf((count - at).toLong(), (buf.size - into).toLong(), to - from - have).toInt()
       System.arraycopy(bytes, at, buf, into, n)
       at += n
       have += n
@@ -41,6 +43,15 @@ class Stretch(val from: Long, val to: Long) {
   /** The request is over, however it ended. */
   fun end() = lock.withLock {
     over = true
+    more.signalAll()
+  }
+
+  /** Nothing from `end` on is wanted any more: what came of it goes, and its request stops there. */
+  fun cut(end: Long) = lock.withLock {
+    if (end >= to) return@withLock
+    to = maxOf(from, end)
+    have = minOf(have, to - from)
+    for (k in ((to - from + PIECE - 1) / PIECE).toInt() until pieces.size) pieces[k] = null
     more.signalAll()
   }
 
