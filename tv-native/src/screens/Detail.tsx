@@ -141,7 +141,7 @@ export default function Detail({route, navigation}: NativeStackScreenProps<RootS
         ) : (
           <Empty message="It isn't here any more" detail="Somebody took it off the server." actionLabel="Go to Home" onAction={home} />
         )}
-        <NavRail active={section} />
+        <NavRail key="menu" active={section} />
       </View>
     );
   }
@@ -249,7 +249,7 @@ export default function Detail({route, navigation}: NativeStackScreenProps<RootS
         ))}
         <View style={{height: safeBottom}} />
       </Column>
-      <NavRail active={section} />
+      <NavRail key="menu" active={section} />
     </View>
   );
 }

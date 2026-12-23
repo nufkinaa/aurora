@@ -370,7 +370,8 @@ export default function Home({navigation}: NativeStackScreenProps<RootStackParam
             <Btn uiId="home.switchprofile" ref={escape} label="Switch profile" hasTVPreferredFocus edgeLeft onPress={switchProfile} />
           </>
         )}
-        <NavRail active="home" />
+        {/* (the key: a menu opened while the page loads stays open as it comes) */}
+        <NavRail key="menu" active="home" />
       </View>
     );
   }
@@ -398,7 +399,7 @@ export default function Home({navigation}: NativeStackScreenProps<RootStackParam
         {rows.slice(0, reach + 1).map(renderRow)}
         <View style={{height: safeBottom}} />
       </Column>
-      <NavRail active="home" />
+      <NavRail key="menu" active="home" />
     </View>
   );
 }

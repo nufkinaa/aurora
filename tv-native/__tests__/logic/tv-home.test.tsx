@@ -9,14 +9,17 @@ function mockHost(name: string) {
   return {__esModule: true, default: (p: Record<string, unknown>) => R.createElement(name, null, p.children as never)};
 }
 const mockItem = {id: 'm1', type: 'movie', title: 'Arrival', progress: {position: 600, duration: 1200}};
+jest.mock('react-native', () => ({...jest.requireActual('./rn-stub.js'), ActivityIndicator: () => null, BackHandler: {addEventListener: () => ({remove: () => {}})}}));
 jest.mock('@react-navigation/native', () => ({StackActions: {}, createNavigationContainerRef: () => ({isReady: () => false})}));
 jest.mock('../../src/rootNav', () => ({navRef: {isReady: () => false}}));
 jest.mock('../../src/AppContext', () => ({useApp: () => ({profileId: 'p1', switchProfile: () => {}})}));
 jest.mock('../../src/navSection', () => ({useMe: () => ({name: 'A'})}));
-jest.mock('../../src/useHome', () => ({useHome: () => ({data: {hero: [], rows: [{id: 'continue', title: 'Continue Watching', items: [mockItem]}]}, error: null, retry: () => {}, remove: () => {}, viewMoved: () => {}})}));
+let mockHome: object | null = {hero: [], rows: [{id: 'continue', title: 'Continue Watching', items: [mockItem]}]};
+jest.mock('../../src/useHome', () => ({useHome: () => ({data: mockHome, error: null, retry: () => {}, remove: () => {}, viewMoved: () => {}})}));
 jest.mock('../../src/components/Column', () => mockHost('Column'));
 jest.mock('../../src/components/Row', () => ({...mockHost('Row'), shelfGeom: () => ({})}));
-jest.mock('../../src/components/NavRail', () => mockHost('NavRail'));
+const mockMenu = jest.fn();
+jest.mock('../../src/components/NavRail', () => ({__esModule: true, default: () => (jest.requireActual('react').useEffect(() => mockMenu(), []), null)}));
 jest.mock('../../src/components/Btn', () => mockHost('Btn'));
 jest.mock('../../src/components/States', () => ({Empty: () => null, ErrorState: () => null}));
 jest.mock('../../src/components/HeroTrailer', () => ({makeFilm: () => ({get: () => null}), useQuietTrailer: () => () => {}}));
@@ -43,8 +46,20 @@ jest.mock('../../src/turns', () => ({nextOf: () => undefined, picksOf: () => [],
 
 import Home from '../../src/screens/Home';
 
+const nav = {push: () => {}, addListener: () => () => {}} as never;
 test('a Home nobody sees yet already has the title of its first screen', async () => {
-  const nav = {push: () => {}, addListener: () => () => {}} as never;
   await act(async () => void TestRenderer.create(<Activity mode="hidden"><Home navigation={nav} route={{} as never} /></Activity>));
   expect(mockWords[0]).toBe('Arrival');
+});
+
+test('a menu opened while Home loads is the one Home has when it comes', async () => {
+  const home = mockHome;
+  mockHome = null;
+  mockMenu.mockClear();
+  let tree: TestRenderer.ReactTestRenderer;
+  await act(async () => void (tree = TestRenderer.create(<Home navigation={nav} route={{} as never} />)));
+  mockHome = home;
+  await act(async () => tree.update(<Home navigation={nav} route={{key: 'h'} as never} />));
+  expect(mockWords.at(-1)).toBe('Arrival');
+  expect(mockMenu).toHaveBeenCalledTimes(1);
 });

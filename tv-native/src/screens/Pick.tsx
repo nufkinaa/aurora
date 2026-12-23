@@ -64,7 +64,7 @@ export default function Pick({navigation}: NativeStackScreenProps<RootStackParam
         ) : (
           <Empty message="Nothing to suggest yet" detail="Watch or rate a few titles, and suggestions follow." actionLabel="Go to Home" onAction={() => navigation.navigate('Home')} />
         )}
-        <NavRail active="ai" />
+        <NavRail key="menu" active="ai" />
       </View>
     );
   }
@@ -145,7 +145,7 @@ export default function Pick({navigation}: NativeStackScreenProps<RootStackParam
           {kid ? null : <Btn uiId="choose.together" icon="people" label="Choose together" edgeLeft={!before} onPress={() => navigation.push('GroupPick')} />}
         </TVFocusGuideView>
       </View>
-      <NavRail active="ai" />
+      <NavRail key="menu" active="ai" />
     </View>
   );
 }
