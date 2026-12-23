@@ -42,6 +42,7 @@ jest.mock('../../src/api', () => ({
 }));
 
 import {clearPendingPlay, takePendingPlay} from '../../src/remote/handoff';
+import {MSG} from '../../src/remote/protocol';
 import ProfileGate from '../../src/screens/ProfileGate';
 
 let tree: TestRenderer.ReactTestRenderer;
@@ -92,4 +93,19 @@ test('"Enter your password to play Arrival" stands for as long as it takes: whoe
   await pass(1000);
   expect(chosen).toHaveBeenCalledWith('bob', 't', null, undefined);
   expect(takePendingPlay('bob')?.item.title).toBe('Arrival');
+});
+
+test('a TV that came on before the server: a title from a phone asks for the faces again', async () => {
+  const faces = mockApi.profiles.getMockImplementation()!;
+  mockApi.profiles.mockImplementation(async () => Promise.reject(new Error('down')));
+  await show();
+  expect(tree.root.findAllByType('ErrorState' as never)).toHaveLength(1);
+  await play('Arrival');
+  await pass(3500);
+  expect(answers()).toEqual([MSG.wallFailed]); // (not "That profile isn't on this TV")
+  mockApi.profiles.mockImplementation(faces);
+  await play('Arrival');
+  await pass(1000);
+  expect(answers()[1]).toBe('playing');
+  expect(takePendingPlay('ann')?.item.title).toBe('Arrival');
 });
