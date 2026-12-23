@@ -53,6 +53,7 @@ object DownloadNotices {
   private const val KEY_IDS = "announced"
   private const val KEY_ASKED = "askedPermission"
   private const val CHANNEL_ID = "downloads"
+  private const val TAG_PREFIX = "dl-"
   private const val MAX_IDS = 120
   private const val FRESH_MS = 3 * 24 * 60 * 60 * 1000L
   // a download that lands in the same minutes as the very first run still counts
@@ -153,7 +154,11 @@ object DownloadNotices {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
     val id = job.optString("id", "")
     if (id.isEmpty() || job.optString("status") != "done" || !job.optBoolean("mine", false) || job.optBoolean("smart")) return false
-    if (!job.isNull("seenAt") && job.optString("seenAt", "").isNotEmpty()) return false
+    if (!job.isNull("seenAt") && job.optString("seenAt", "").isNotEmpty()) {
+      // opened since, here or on another device: its notice is old news
+      if (announcedIds(ctx).contains(id)) NotificationManagerCompat.from(ctx).cancel(TAG_PREFIX + id, 1)
+      return false
+    }
     val entry = HomeScreenRows.landedItem(job) ?: return false
     val done = doneAtMs(job) ?: return false
     synchronized(lock) {
@@ -214,7 +219,7 @@ object DownloadNotices {
       .setCategory(NotificationCompat.CATEGORY_RECOMMENDATION)
       .setPriority(NotificationCompat.PRIORITY_HIGH)
     poster(job, base, session)?.let { b.setLargeIcon(it) }
-    NotificationManagerCompat.from(ctx).notify("dl-$id", 1, b.build())
+    NotificationManagerCompat.from(ctx).notify(TAG_PREFIX + id, 1, b.build())
     Log.i(TAG, "posted: $what")
   }
 
