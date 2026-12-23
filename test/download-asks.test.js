@@ -123,6 +123,8 @@ test("Try again on a further version of a film that is here: that version, not '
   const { another, year, ...again } = film(A, { title: "Twice", year: 2015, another: true }); // (again: what the website and the apps send)
   const first = await ask({ ...again, year, another });
   downloads.cancel(first, "admin");
+  await flush();
+  engine.define(A);
   assert.ok(downloads.create({ ...again, infoHash: B }).alreadyAvailable, "another copy, not asked for as a further one");
   const id = await ask(again);
   downloads.remove(first);
@@ -160,9 +162,9 @@ test("the admin's Try again starts now, and from the first copy again: not tomor
 
 test("the admin's Try again on something that came from another copy meanwhile: it is not fetched a second time", async () => {
   await reset();
-  const [A, B, C] = ["a", "b", "c"].map(HASH);
-  for (const h of [A, B, C]) engine.define(h);
-  for (const [make, more] of [[film, { title: "Second Try" }], [episode, { title: "Second Show", imdbId: "tt7700601" }]]) {
+  for (const [make, more, hashes] of [[film, { title: "Second Try" }, "abc"], [episode, { title: "Second Show", imdbId: "tt7700601" }, "def"]]) {
+    const [A, B, C] = [...hashes].map(HASH);
+    for (const h of [A, B, C]) engine.define(h);
     const req = make(A, more);
     const id = await ask(req);
     downloads.cancel(id, "admin");
@@ -179,9 +181,6 @@ test("the admin's Try again on something that came from another copy meanwhile: 
     await flush();
     assert.equal(jobOf(more2).status, "downloading");
     downloads.cancel(more2, "admin");
-    engine.define(C);
-    engine.define(A);
-    engine.define(B);
   }
 });
 
@@ -194,6 +193,40 @@ test("the film was in before the admin's Stop was pressed: it stays a finished d
   assert.deepEqual(downloads.cancel(id, "admin"), { error: "already finished" });
   assert.equal(jobOf(id).status, "done");
   assert.ok(fs.existsSync(destPath));
+});
+
+test("the film is in the library and only its poster is still coming: 'Stop' and 'No' come too late, and nobody is told it is not coming", async (t) => {
+  await reset();
+  const [upstream, realtime] = [S("lib/upstream"), S("realtime")];
+  const real = [upstream.fetch, realtime.broadcastEach];
+  t.after(() => { [upstream.fetch, realtime.broadcastEach] = real; });
+  let poster;
+  upstream.fetch = () => new Promise((r) => { poster = r; });
+  const told = [];
+  realtime.broadcastEach = (fn) => told.push(fn({ profileId: "aaaaaaaaaaaa" }).job.status);
+  const [A, B, C] = ["a", "b", "c"].map(HASH);
+  for (const h of [A, B, C]) engine.define(h);
+  const id = await ask(film(A, { title: "Nearly There", poster: "https://image.tmdb.org/t/p/w500/x.jpg" }));
+  engine.finish(A);
+  T += 1000;
+  await D.poll();
+  await until(() => poster, "the poster is asked for");
+  assert.ok(fs.existsSync(inLibrary("Nearly There (2020)", "Nearly There (2020).mkv")));
+  for (const no of [downloads.cancelOwn(id, { id: "aaaaaaaaaaaa" }), downloads.cancel(id, "admin"), downloads.decline(id)]) assert.deepEqual(no, { error: "already finished" });
+  poster(new Response(Buffer.from("a poster")));
+  await until(() => jobOf(id).status === "done", "the end of it");
+  assert.deepEqual([...new Set(told)], ["downloading", "done"]);
+  assert.deepEqual(downloads.decline(id), { error: "already finished" });
+  // …and a No that does stop one lets the next in line begin
+  const settings = S("lib/settings").data;
+  const { maxActiveDownloads } = settings;
+  t.after(() => { settings.maxActiveDownloads = maxActiveDownloads; });
+  settings.maxActiveDownloads = 1;
+  const [one, two] = [await ask(film(B)), await ask(film(C))];
+  assert.deepEqual([jobOf(one).status, jobOf(two).status], ["downloading", "approved"]);
+  downloads.decline(one);
+  await flush();
+  assert.equal(jobOf(two).status, "downloading");
 });
 
 test("an episode out of a season pack brings its own subtitles, not the neighbour's that came with a shared piece", async () => {

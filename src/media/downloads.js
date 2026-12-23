@@ -56,6 +56,9 @@ const POLL_MS = 1000;      // how often aria2 is asked where the running jobs ar
 // the finished file has to land.
 //   jobId -> { gid, fileIndex (1-based), dir, base, copying }
 const active = new Map();
+// The jobs whose file is in the library while its poster and subtitles are still coming
+// (finish()): too late to say no.
+const landing = new Set();
 
 // ---------- helpers ----------
 // (the wall clock through the seam, so a test's clock and the stamps agree)
@@ -795,6 +798,7 @@ const approve = (id) => {
 const decline = (id) => {
   const job = findJob(id);
   if (!job) return { error: "not found" };
+  if (job.status === "done" || landing.has(id)) return { error: "already finished" };
   stopActive(id, "declined");
   job.status = "declined";
   job.resolvedAt = now();
@@ -804,6 +808,7 @@ const decline = (id) => {
   tellWishes(job, "declined");
   endOfJob(job);
   purgeIfUnused(job.infoHash, job.id);
+  pump();
   return { job: publicJob(job) };
 };
 
@@ -813,7 +818,7 @@ const decline = (id) => {
 const cancel = (id, by = null) => {
   const job = findJob(id);
   if (!job) return { error: "not found" };
-  if (job.status === "done") return { error: "already finished" }; // (while the admin was asked "Stop it?")
+  if (job.status === "done" || landing.has(id)) return { error: "already finished" }; // (while they were asked "Stop it?")
   stopActive(id, "canceled");
   job.status = "canceled";
   if (by === "self" || by === "admin") job.canceledBy = by;
@@ -1022,6 +1027,7 @@ const endOfJob = (job) => {
 };
 
 const fail = (job, message) => {
+  landing.delete(job.id);
   stopActive(job.id, "failed");
   job.status = "error";
   job.error = String(message || "download failed").slice(0, 300);
@@ -2775,6 +2781,7 @@ const preemptTick = (t) => {
 
 // The file is in the library — record it, fetch the poster, index it.
 const finish = async (job, destPath) => {
+  landing.add(job.id);
   const destDir = path.dirname(destPath);
 
   // The viewer picked this title BY IMDb id; file that under the name the scanner is
@@ -2812,6 +2819,7 @@ const finish = async (job, destPath) => {
   }
 
   stopActive(job.id); // releases the aria2 download if no sibling job needs it
+  landing.delete(job.id);
   job.status = "done";
   job.progress = 1;
   job.downloadSpeed = 0;
