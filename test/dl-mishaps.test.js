@@ -317,6 +317,23 @@ test("the torrent finishes before the engine was told which file it is: the righ
   assert.equal(jobOf(id).tried, undefined, "and the copy is not held to be a bad one");
 });
 
+test("the engine does not answer for a moment: its downloads stay in it", async (t) => {
+  await reset();
+  const A = HASH("a");
+  engine.define(A);
+  const id = await start(film(A));
+  engine.set(A, 1, 30000, { speed: 1e6, seeders: 3, connections: 3 });
+  await run(10);
+  const real = engine.status;
+  t.after(() => { engine.status = real; });
+  engine.status = async () => { throw Object.assign(new Error("The operation was aborted due to timeout"), { name: "TimeoutError" }); };
+  const gid = engine.gidOf(A);
+  await run(20);
+  engine.status = real;
+  await run(10);
+  assert.deepEqual([jobOf(id).status, engine.gidOf(A), engine.log.removed.length], ["downloading", gid, 0]);
+});
+
 test("the engine goes down while a copy's details are looked for: the copy is not called a fake for it", async () => {
   await reset();
   const A = HASH("a");
@@ -340,4 +357,19 @@ test("the engine goes down while a copy's details are looked for: the copy is no
     assert.deepEqual([jobOf(id).status, jobOf(id).infoHash, jobOf(id).tried], ["approved", A, undefined], e.message);
   }
   assert.deepEqual(badreleases.forTitle(req.imdbId), []);
+});
+
+test("the computer slept: what was running goes on, no copy is given up on for the hours nobody was there", async () => {
+  await reset();
+  const [A, B] = ["a", "b"].map(HASH);
+  engine.define(A);
+  engine.define(B);
+  const req = film(A);
+  sources[req.imdbId] = [source(A), source(B)];
+  const id = await start(req);
+  engine.set(A, 1, 30000, { speed: 1e6, seeders: 0, connections: 3 });
+  await run(30);
+  T += 8 * 3600e3;
+  await run(10);
+  assert.deepEqual([jobOf(id).infoHash, jobOf(id).health.state, jobOf(id).tried], [A, "ok", undefined]);
 });

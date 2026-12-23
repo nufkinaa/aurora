@@ -1509,6 +1509,7 @@ const attemptVanished = (jobId, att, why) => {
 let poller = null;
 let saveCounter = 0;
 let engineFailAt = 0;   // the last time a status call failed (see raceEnv)
+let answeredAt = 0;     // the last poll the engine answered; 0: nothing was running
 // All downloads together: the smoothed total and its decaying high-water
 // mark: how the race tells "this source is slow" from "the line is full".
 const line = { total: 0, at: 0, peak: null };
@@ -1524,7 +1525,23 @@ const startPolling = () => {
 };
 
 const stopPolling = () => {
-  if (poller && !active.size) { clearInterval(poller); poller = null; }
+  if (active.size) return;
+  answeredAt = 0;
+  if (poller) { clearInterval(poller); poller = null; }
+};
+
+// The computer slept, or the engine did not answer for a while: that time counts against
+// no download (all of them would be stalled or dead at once).
+const LOST_MS = 60 * 1000;
+const CLOCKS = ["startedAt", "metaAt", "connectedAt", "seededAt", "lastProgressAt"];
+const giveBack = (ms, t) => {
+  for (const { main, ch } of active.values()) {
+    for (const att of ch ? [main, ch] : [main]) {
+      for (const k of CLOCKS) if (att[k]) att[k] = Math.min(t, att[k] + ms);
+      att.availLowSince = 0;
+      if (att.hs) att.hs.slowSince = 0;
+    }
+  }
 };
 
 // Fold one status answer into an attempt.
@@ -1597,15 +1614,18 @@ const poll = async () => {
   }
 
   let total = 0;
+  let silent = false;
   for (const [gid, users] of byGid) {
     let st;
     try {
       st = await aria2.status(gid);
     } catch (e) {
-      // The download is gone from aria2 (removed behind our back, or the daemon
-      // restarted): the jobs go back in the queue. An attempt that was released while we
-      // were asking is not "gone".
+      // An attempt that was released while we were asking is not "gone".
       if (users.some((u) => !u.att.dead)) engineFailAt = seams.clock();
+      // No answer at all: its downloads are still in it, or the next answer says they are not.
+      if (ENGINE_SILENT.test(errText(e))) { silent = true; break; }
+      // The download is gone from aria2 (removed behind our back, or the daemon
+      // restarted): the jobs go back in the queue.
       for (const u of users) attemptVanished(u.jobId, u.att, e && e.message);
       continue;
     }
@@ -1661,7 +1681,10 @@ const poll = async () => {
     }
   }
 
+  if (silent) return;
   const t = seams.clock();
+  if (answeredAt && t - answeredAt > LOST_MS) giveBack(t - answeredAt, t);
+  answeredAt = t;
   line.total = line.at ? dlrace.ewma(line.total, total, t - line.at, cfg.speedTauSec * 1000) : total;
   line.at = t;
   line.peak = dlrace.updatePeak(line.peak, line.total, t, cfg);

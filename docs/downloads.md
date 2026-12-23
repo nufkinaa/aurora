@@ -46,7 +46,8 @@ swarm that lives on this machine (nothing leaves it).
 
 A stalled download keeps looking (four at most), so a seeder that comes back is
 used at once. It counts as healthy again after 2 MiB, or at 96 KiB/s. All timers
-run on a clock that cannot jump.
+run on a clock that cannot jump, and time in which the computer slept or the
+engine did not answer counts against no download.
 
 **The next copy** comes from the normal source list: never one already tried or
 blocked, a cinema copy, a dub (unless the first was one) or the wrong size; the
