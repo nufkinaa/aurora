@@ -996,7 +996,7 @@ router.get("/api/profiles/:id/wrapped", gate, (req, res) => {
     }
     return fits.get(name);
   });
-  const w = telemetry.wrappedFor(p, allows);
+  const w = telemetry.wrappedFor(p.name, allows);
   if (w.empty) return res.json({ empty: true });
   const genreSec = new Map();
   for (const t of w.titlesFull || []) {
@@ -1040,7 +1040,8 @@ router.get("/api/profiles/:id/wrapped", gate, (req, res) => {
   // Children-mode accounts are not in the field, nor is anyone under an hour.
   try {
     if (!profiles.kidsOf(p.id)) {
-      const rows = profiles.list().filter((x) => !profiles.kidsOf(x.id)).map((x) => ({ id: x.id, sec: telemetry.hoursOf(x) }));
+      const board = telemetry.hoursBoard();
+      const rows = profiles.list().filter((x) => !profiles.kidsOf(x.id)).map((x) => ({ id: x.id, sec: board.get(x.name) || 0 }));
       // (this person's own seconds are the ones just counted: the place always agrees with the hours shown)
       const mine = rows.find((r) => r.id === p.id);
       if (mine) mine.sec = w.totalSec;
