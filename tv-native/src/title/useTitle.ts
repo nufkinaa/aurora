@@ -2,7 +2,7 @@
 // person is, and what is on its way.
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {api, DiscoverMeta, forgetMemo, HeroItem, Item, MarkEntry, MyDownload, ProfileState, Stream} from '../api';
-import {adminWord} from '../authFlow';
+import {adminWord, noAnswer} from '../authFlow';
 import {libMatch, resolveImdb, SLOW_READ_MS} from '../detailLogic';
 import {shareOf, whenWords} from '../downloadsPage';
 import {imdbOf} from '../leadWords';
@@ -86,8 +86,10 @@ export function useTitle(card: HeroItem, profileId: string, live: boolean, onEnd
         // (a copy that has gone: the title's page stays, as one that is not here)
         const err = e as Refused;
         if (!on) return;
-        if (!err.status) setCut(true);
-        if (!err.status && now.current.lib) return; // (asked again: what the page shows stays)
+        if (noAnswer(err)) {
+          setCut(true);
+          if (now.current.lib || !id) return; // (asked again: what the page shows stays, and not known is not "not here")
+        }
         if (id && (err.status !== 404 || !imdb)) return setGone(goneOf(err));
       }
       if (!on) return;
@@ -178,10 +180,10 @@ export function useTitle(card: HeroItem, profileId: string, live: boolean, onEnd
           setStateKnown(true);
           return true;
         },
-        (e: Refused) => {
-          if (!e?.status) setCut(true);
+        e => {
+          if (noAnswer(e)) setCut(true);
           setStateKnown(true);
-          return !!e?.status || !!api.stateKept(profileId);
+          return !noAnswer(e) || !!api.stateKept(profileId);
         },
       ),
     [profileId],

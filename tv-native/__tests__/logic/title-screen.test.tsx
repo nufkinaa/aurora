@@ -322,6 +322,20 @@ describe('a film that is not here', () => {
     expect(calls.asked).toEqual([]);
     expect(nav.goBack).toHaveBeenCalled();
   });
+  test('the server was starting as the page asked what is here: it is asked again, and the copy that is here plays', async () => {
+    server.streams = [good];
+    server.item = () => ({id: 'here', type: 'movie', title: 'The Film', imdbId: 'tt1', duration: 6000});
+    const starting = async () => {
+      throw refused(502, 'Bad gateway');
+    };
+    Object.assign(api, {shelf: starting});
+    await open(card);
+    await press('detail.play');
+    Object.assign(api, {shelf: async () => [{id: 'here', type: 'movie', imdbId: 'tt1', title: 'The Film'}]});
+    await flush(6000);
+    expect(calls.asked).toEqual([]);
+    expect(nav.push).toHaveBeenLastCalledWith('Player', expect.objectContaining({id: 'here'}));
+  });
 });
 
 describe('a show with one episode here', () => {
@@ -411,8 +425,11 @@ describe('a show that is here', () => {
     await flush();
     plays('e2');
   });
-  test('how far this person is gets no answer: Play waits and it is asked again, never the first episode for the third', async () => {
-    const lost = {state: async () => Promise.reject(new TypeError('Network request failed'))};
+  test.each([
+    ['no answer', new TypeError('Network request failed')],
+    ['only the word of what stands before a server that is starting', refused(502, 'Bad gateway')],
+  ])('how far this person is gets %s: Play waits and it is asked again, never the first episode for the third', async (_what, why) => {
+    const lost = {state: async () => Promise.reject(why)};
     Object.assign(api, lost);
     await open(card);
     await press('detail.play');
