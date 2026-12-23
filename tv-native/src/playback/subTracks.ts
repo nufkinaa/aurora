@@ -114,6 +114,10 @@ export const subLabel = (t: SubLike, i: number): string => {
   return label || `Track ${i + 1}`;
 };
 
+/** Within one language: whole ones, then those for the deaf, then signs only; of equals the one that is timed for
+ *  this very file. (lang.ts bestTrackIndex, for every language.) */
+export const byBest = (a: SubLike, b: SubLike): number => trackRank(a) - trackRank(b) || Number(!!b.star) - Number(!!a.star);
+
 /** One for each file, with a `key` of its own that never changes when more tracks arrive: what is on
  *  is known by it. */
 export const buildTracks = <T extends SubLike>(subs: T[]): Track<T>[] => {
@@ -195,7 +199,7 @@ export const autoPick = (
   const name = langName(tracks[0].lang);
   const best = firstLang
     ? bestTrackIndex(tracks, firstLang)
-    : tracks.reduce((b, t, i) => (name && langName(t.lang) === name && trackRank(t) < trackRank(tracks[b]) ? i : b), 0);
+    : tracks.reduce((b, t, i) => (name && langName(t.lang) === name && byBest(t, tracks[b]) < 0 ? i : b), 0);
   return {index: best, upgradeTo, why: 'first'};
 };
 
