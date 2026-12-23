@@ -157,10 +157,11 @@ const titleFacts = async (kind, id) => {
   if (!config.TMDB_KEY || !id) return NOTHING;
   const [path, part] = kind === "show" ? ["tv", "content_ratings"] : ["movie", "release_dates"];
   try {
-    const res = await require("../lib/upstream").fetch(
-      `https://api.themoviedb.org/3/${path}/${id}?api_key=${config.TMDB_KEY}&append_to_response=${part}`,
-      { timeoutMs: 6000 },
-    );
+    const upstream = require("../lib/upstream");
+    const url = `https://api.themoviedb.org/3/${path}/${id}?api_key=${config.TMDB_KEY}&append_to_response=${part}`;
+    const asked = upstream.fetch(url, { timeoutMs: 6000 });
+    upstream.hurry(url); // (a title's words wait for it)
+    const res = await asked;
     if (!res.ok) return res.status === 404 ? null : NOTHING;
     const d = await res.json();
     const results = d[part] && d[part].results;

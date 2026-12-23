@@ -81,7 +81,7 @@ const pictures = () => {
     // that browses fetches thousands a day, and the cache keeps 4,000)
     for (let i = 0; i < 40 && (await srv.exec(path.join(__dirname, "inproc", "pictures-idle.js"))) === false; i++) await sleep(500);
     const originals = path.join(srv.root, "data", "cache", "posters-web");
-    for (const f of fs.readdirSync(originals)) if (f.endsWith(".img")) fs.rmSync(path.join(originals, f), { force: true });
+    for (const f of fs.readdirSync(originals)) if (f.endsWith(".img")) fs.rmSync(path.join(originals, f), { force: true, maxRetries: 20, retryDelay: 100 });
     await sleep(31000);
     add("Home: the same 24, their originals gone", await Promise.all([...new Set(cards.map((i) => i.cover || i.poster))].map((u) => ask(ext(u, 360)))));
     // title pages nobody opened: words and the picture behind them, asked when the words are there

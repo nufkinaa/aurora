@@ -20,10 +20,11 @@ const TMDB = "https://api.themoviedb.org/3";
 // a random wait, and not while TMDB's breaker is open): a row is ~45 calls, and one
 // slow answer must not sink the whole thing.
 const tmdb = async (pathname, params = "") => {
-  const res = await require("../lib/upstream").fetch(`${TMDB}/${pathname}?api_key=${config.TMDB_KEY}${params}`, {
-    timeoutMs: 8000,
-    retries: 1,
-  });
+  const upstream = require("../lib/upstream");
+  const url = `${TMDB}/${pathname}?api_key=${config.TMDB_KEY}${params}`;
+  const asked = upstream.fetch(url, { timeoutMs: 8000, retries: 1 });
+  upstream.hurry(url); // (a title's page is open)
+  const res = await asked;
   if (!res.ok) throw new Error(`tmdb ${res.status}`);
   return res.json();
 };

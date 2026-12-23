@@ -36,7 +36,7 @@ const R = (seed) => () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; ret
   const out = { at: new Date().toISOString(), ref: ref || "working tree", minutes, think, weak, steps: [] };
   try {
     await srv.waitWarm();
-    await srv.waitQuiet();
+    if (!arg("soon")) await srv.waitQuiet(); // (--soon: as in routes.js)
     // past the torrent engine's code preload (media/torrent.js preload(): 60 s
     // after boot, seconds of the loop on this PC) — a one-off of every start,
     // not part of browsing

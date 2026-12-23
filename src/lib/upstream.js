@@ -9,7 +9,9 @@
 //              the call goes on up to its timeout; what it brings back is kept for the
 //              next ask ("late fill", counted as `lateFills`).
 //   FAIR SHARE at most `concurrency` calls in flight per host, then a short queue, then
-//              "busy" at once.
+//              "busy" at once. A call with a DEADLINE stands before the ones nobody waits
+//              for (what a server fetches ahead after a start), and so does one that a
+//              person comes to wait for while it stands there: hurry(url).
 //   BREAKER    per host: after `failThreshold` failures in a row (network error, timeout,
 //              5xx, 429) the host is not called for 30 s, doubling to 5 min while it
 //              stays down. Callers fail in microseconds or get the cached answer. After
@@ -194,7 +196,7 @@ const strike = (h, p, startedAt) => {
 };
 
 // A slot among the host's `concurrency`. Resolves to release().
-const acquire = (h, s, waitMs) => {
+const acquire = (h, s, url, waitMs) => {
   const grant = () => {
     h.active++;
     let done = false;
@@ -214,6 +216,7 @@ const acquire = (h, s, waitMs) => {
   return new Promise((resolve, reject) => {
     let timer = null;
     const go = () => { if (timer) clock.clearTimeout(timer); resolve(grant()); };
+    go.url = url;
     h.waiting.push(go);
     timer = clock.setTimeout(() => {
       const i = h.waiting.indexOf(go);
@@ -222,6 +225,17 @@ const acquire = (h, s, waitMs) => {
       reject(new UpstreamError("busy", h.host, `${h.host}: no free slot in ${waitMs} ms`, 503));
     }, waitMs);
   });
+};
+
+// Somebody waits for this one: before every call that nobody waits for.
+const hurry = (url) => {
+  const { waiting } = stateOf(hostOf(url));
+  const i = waiting.findIndex((go) => go.url === url && !go.urgent);
+  if (i < 0) return;
+  const [go] = waiting.splice(i, 1);
+  go.urgent = true;
+  const at = waiting.findIndex((x) => !x.urgent);
+  waiting.splice(at < 0 ? waiting.length : at, 0, go);
 };
 
 const noteLatency = (h, ms) => {
@@ -285,7 +299,7 @@ const tellSignals = (url, status) => {
 // One attempt: slot, call, body. Resolves a Response (or the stub's own
 // object, when a test hands one back that is not a Response).
 const attempt = async (h, s, url, opts, startedAt, deadlineAt) => {
-  const release = await acquire(h, s, Math.max(0, Math.min(s.queueWaitMs, deadlineAt - clock.now())));
+  const release = await acquire(h, s, url, Math.max(0, Math.min(s.queueWaitMs, deadlineAt - clock.now())));
   try {
     const timeoutMs = Math.max(1, opts.timeoutMs || s.timeoutMs); // the call site knows its own need
     const { timeoutMs: _t, deadlineMs: _d, retries: _r, maxBytes: _m, site: _s, breaker: _b, ...init } = opts;
@@ -400,6 +414,7 @@ const run = async (url, opts = {}) => {
 const upFetch = (url, opts = {}) => {
   const p = run(url, opts);
   if (!opts.deadlineMs) return p;
+  hurry(url);
   return withDeadline(p, opts.deadlineMs, hostOf(url));
 };
 
@@ -540,6 +555,7 @@ const json = (url, opts = {}) => {
     throw e;
   });
   if (!opts.deadlineMs) return covered;
+  hurry(url);
   p.catch(() => {}); // a late failure is nobody's to hear
   covered.catch(() => {});
   return withDeadline(covered, opts.deadlineMs, host, () => {
@@ -598,6 +614,7 @@ const tooSlow = (url, promise, startedAt) => strike(stateOf(hostOf(url)), promis
 // goes on and its owner keeps the answer.
 const within = (url, promise, ms, startedAt) => {
   const h = stateOf(hostOf(url));
+  hurry(url);
   return withDeadline(promise, ms, h.host, () => {
     if (promise.upstreamLate) return;
     promise.upstreamLate = true;
@@ -678,7 +695,7 @@ const stream = async (url, opts = {}) => {
 
 module.exports = {
   stream,
-  fetch: upFetch, json, within, status, failureCount, tooSlow, UpstreamError,
+  fetch: upFetch, json, within, hurry, status, failureCount, tooSlow, UpstreamError,
   DEFAULTS, HOSTS,
   _internals: { clock, hosts, cache, inflight, settingsFor, stateOf, _reset },
 };
