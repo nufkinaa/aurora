@@ -169,3 +169,24 @@ test("a film made well ahead: what comes next is looked for on the disk once, no
   assert.ok(looks < 60 * 4, `${looks} looks for 60 requests`);
   J.dropJob(dir);
 });
+
+test("the owner is told of a film that is given up, not of a lighter picture or a finer cut of one that plays on", () => {
+  const signatures = require("../src/lib/healer-checks/signatures");
+  const run = (job) => job.producers.push({ fromSeg: 0, nextSeg: 0, cursor: 0, gops: [{ start: 1 }, { start: 9 }], queue: Promise.resolve(), pdir: tmp, stopped: false });
+  const table = [{ start: 0, dur: 6 }, { start: 6, dur: 6 }];
+  const { error, warn } = console;
+  const said = [];
+  console.error = console.warn = (m) => said.push(m);
+  try {
+    for (const [name, key, enc] of [["0a1b2c3d4e5f-7-h264-720", "0a1b2c3d4e5f-7", true], ["0a1b2c3d4e5f-7", "0a1b2c3d4e5f-7", false]]) {
+      const dir = path.join(tmp, name);
+      const job = jit.jobFor(dir, { key, table }, { enc });
+      run(job);
+      J.advance(dir, job, job.producers[0]);
+      assert.ok(jit.refused(job));
+      J.dropJob(dir);
+    }
+  } finally { console.error = error; console.warn = warn; }
+  assert.equal(said.length, 1);
+  assert.equal(signatures.classify(said[0]).id, "jit-declined");
+});

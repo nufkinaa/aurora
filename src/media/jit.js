@@ -868,7 +868,9 @@ const failJob = (dir, job, why, declineFile) => {
   if (job.broken) return;
   job.broken = why;
   job.brokenAt = Date.now();
-  console.error(`[jit] ${path.basename(dir)}: ${why}${declineFile ? " — declining this file" : ""}`);
+  // (a lighter rendition or a finer cut refused is no news for the owner: the film plays as before)
+  if (declineFile && job.key !== job.title) console.log(`[jit] ${path.basename(dir)}: ${why} — declining this rendition of it`);
+  else console.error(`[jit] ${path.basename(dir)}: ${why}${declineFile ? " — declining this file" : ""}`);
   if (declineFile) decline(job.key, why);
   stopProducers(job);
   wake(job);
