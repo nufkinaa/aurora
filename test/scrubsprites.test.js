@@ -44,7 +44,7 @@ test("the ffmpeg run: key frames only, one input read, low on threads, the chain
   const s = a.join(" ");
   assert.match(s, /-skip_frame nokey -i \/m\/film\.mkv/);
   assert.match(s, /-threads 1 /);
-  assert.match(s, /-vf fps=1\/10:eof_action=pass,scale=240:-2:flags=bilinear,tile=10x10 /);
+  assert.match(s, /-vf fps=1\/10:eof_action=pass,scale=240:round\(120\/dar\)\*2:flags=bilinear,tile=10x10 /);
   assert.match(s, /-an -sn -dn/);
   assert.equal(a[a.length - 1], path.join("/out", "%d.jpg"));
   // an HDR source's tone-map chain replaces the plain scale
@@ -113,6 +113,20 @@ test("a real file: the picture at 0, 10, 20 … s is the one the film shows ther
     const disk = JSON.parse(fs.readFileSync(path.join(deps.dir, dir[0], "index.json"), "utf8"));
     assert.equal(disk.count, 6);
     assert.equal(disk.w, 240);
+  } finally {
+    deps.dir = before;
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("a DVD's film: the pictures have the shape it is shown in, not the disc's narrow one", { skip: media.skip, timeout: 60000 }, async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-scrub-"));
+  const dvd = media.film("dvd.mkv", ["-f", "lavfi", "-i", "color=c=red:s=720x576:r=5:d=20", "-vf", "setsar=64/45", "-c:v", "libx264", "-preset", "ultrafast", "-g", "5", "-pix_fmt", "yuv420p"]);
+  const before = deps.dir;
+  deps.dir = path.join(tmp, "scrub");
+  try {
+    const { index } = await sprites.make(dvd, 20, { threads: 1 });
+    assert.deepEqual([index.w, index.h], [240, 136]); // (16:9)
   } finally {
     deps.dir = before;
     fs.rmSync(tmp, { recursive: true, force: true });

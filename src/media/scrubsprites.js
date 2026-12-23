@@ -57,13 +57,14 @@ const tileAt = (index, t) => {
 // The ffmpeg arguments that make the sheets of `file` into `outDir`.
 // `film`: the filters go by the film's clock (Dolby Vision profile 5, media/dv5.js: a
 // scene's own curves), so they come before fps, which gives every picture a new time.
+// The height goes by the shape the film is shown in (`dar`): a DVD's pixels are not square.
 const argsFor = (file, outDir, plan, { threads = 1, vf = null, film = false } = {}) => [
   "-hide_banner", "-nostdin", "-nostats", "-benchmark",
   "-threads", String(threads),
   "-skip_frame", "nokey",
   "-i", file,
   "-map", "0:v:0", "-an", "-sn", "-dn",
-  "-vf", `${film ? `${vf},` : ""}fps=1/${plan.interval}:eof_action=pass,${film ? "" : `${vf || `scale=${TILE_W}:-2:flags=bilinear`},`}tile=${COLS}x${ROWS}`,
+  "-vf", `${film ? `${vf},` : ""}fps=1/${plan.interval}:eof_action=pass,${film ? "" : `${vf || `scale=${TILE_W}:round(${TILE_W / 2}/dar)*2:flags=bilinear`},`}tile=${COLS}x${ROWS}`,
   "-fps_mode", "vfr",
   "-q:v", String(JPEG_Q),
   "-start_number", "0",
