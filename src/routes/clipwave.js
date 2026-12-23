@@ -28,6 +28,7 @@ const config = require("../config");
 const scanner = require("../media/scanner");
 const tokens = require("../lib/clipwavetokens");
 const lazy = require("../lib/lazy");
+const { awake } = require("../lib/awake");
 const realtime = require("../realtime");
 
 const identityLib = lazy(require, "../media/identity");
@@ -475,7 +476,7 @@ router.get(`${BASE}/items/:id/poster`, async (req, res) => {
   if (!hit) return fail(res, "not_found", `No item with id ${String(req.params.id).slice(0, 64)}`);
   const cover = hit.kind === "episode" ? hit.show.cover : hit.item.cover;
   const src = posterFileOf(cover);
-  if (!src || !fs.existsSync(src)) return fail(res, "not_found", "No poster for this item.");
+  if (!src || !(await awake(src, { waitMs: 10 * 1000 })) || !fs.existsSync(src)) return fail(res, "not_found", "No poster for this item.");
   let out = src;
   const w = parseInt(req.query.w, 10);
   if (w > 0) {
