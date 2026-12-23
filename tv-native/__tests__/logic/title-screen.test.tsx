@@ -50,6 +50,7 @@ jest.mock('../../src/navSection', () => ({useMe: () => ({id: 'p1', follows: []})
 jest.mock('../../src/focus', () => ({
   useFocusFallback: () => {},
   useKeyTrap: () => {},
+  useUnderPanel: () => false,
   useTVKeys: () => {},
   useIsLive: () => true,
   pressMovedFocus: () => false,
