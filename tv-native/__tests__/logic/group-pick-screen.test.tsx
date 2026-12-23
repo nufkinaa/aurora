@@ -287,6 +287,20 @@ test('Play: not by an OK meant for the page before; then it starts the library f
   expect(nav.replace).toHaveBeenCalledTimes(1);
 });
 
+test('a phone turns to another film just as Play is pressed here: that one is not started', async () => {
+  await open(resultOf());
+  await wait(720);
+  const second = resultOf();
+  second.result!.index = 1;
+  await push(second);
+  mockGroup.choose.mockResolvedValue({session: resultOf()});
+  await press('group.play'); // (it was meant for Alpha)
+  expect(mockGroup.choose).not.toHaveBeenCalled();
+  await wait(720);
+  await press('group.play');
+  expect(mockGroup.choose).toHaveBeenCalledWith('AB7K', 'b');
+});
+
 test("a phone pressed Play: the TV, the room's screen, opens it by itself (a catalogue series: its page)", async () => {
   await open(resultOf());
   await push(session({phase: 'chosen', members: [TV, DANA], chosen: {key: 'b', by: 'Dana', card: CARD_B}}));

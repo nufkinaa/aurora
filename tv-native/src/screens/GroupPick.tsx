@@ -325,7 +325,6 @@ const useReady = (s: GroupSession, c?: GroupCard) => {
 
 function Result({g, s, main, quiet, onMore, letAurora}: {g: Group; s: GroupSession; main: Main; quiet: boolean; onMore: (items: ActionItem[]) => void; letAurora: (() => void) | null}) {
   const {heroH} = useTvMetrics();
-  const armed = useArmed();
   const calm = useCalm();
   const come = useValue(0);
   useEffect(() => {
@@ -333,6 +332,7 @@ function Result({g, s, main, quiet, onMore, letAurora}: {g: Group; s: GroupSessi
   }, [come, calm]);
   const pick = currentPick(s)!;
   const c = pick.card;
+  const armed = useArmed(pick.key); // (a phone may turn to another one just as Play is pressed)
   const r = s.result!;
   const next = hasNextPick(s);
   const armedLast = useArmed(next); // (at the last pick "Something else" turns into "More movies" under the finger)
