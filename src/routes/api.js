@@ -613,6 +613,13 @@ router.get("/sw-manifest.json", async (req, res) => {
   res.json(kept.data);
 });
 
+// (a disk that sleeps, a network drive that hangs: routes/stream.js)
+router.use("/api/offline/:what(options|prepare|status|cancel)/:id", (req, res, next) => {
+  const entry = scanner.resolve(req.params.id);
+  if (!entry || !entry.path) return next();
+  require("./stream").lookFirst(entry.path, req, res, next);
+});
+
 // Offline copies (media/offline.js): ask for one, then poll until ready.
 // `q`: original | 1080 | 720 | 480 (default 720). `hevc=1`: this device's
 // browser plays HEVC in MP4, so "original" may be a plain repackage.

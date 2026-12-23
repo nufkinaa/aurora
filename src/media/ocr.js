@@ -18,6 +18,7 @@ let running = null;
 const enqueue = (videoPath, displayName) => {
   if (!config.ocrAvailable || !config.AUTO_OCR) return;
   if (queued.has(videoPath) || running === videoPath) return;
+  if (require("../lib/libroots").under(videoPath)) return; // (its drive is away: a look at a share that hangs never comes back)
 
   let mtime = 0;
   try {

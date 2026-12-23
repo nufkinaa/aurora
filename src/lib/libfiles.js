@@ -1,6 +1,6 @@
 // Deleting ONE library video file, carefully:
 //  • the file must live INSIDE one of the given roots; anything else is refused before
-//    any I/O;
+//    anything is touched;
 //  • sidecar subtitles go with it: same basename, any language infix ("Name.srt",
 //    "Name.en.srt"), but never those of ANOTHER copy in the folder ("Name.1080p.mkv"
 //    owns "Name.1080p.en.srt": the longer basename wins), nor those a same-named copy
@@ -9,6 +9,7 @@
 //  • any failure throws: the caller reports it instead of half-deleting silently.
 const fs = require("fs");
 const path = require("path");
+const { heldOpen } = require("./heldopen");
 
 const SUB_EXTS = [".srt", ".vtt"];
 // Every extension a video in the library may have (config.VIDEO_EXTENSIONS),
@@ -73,4 +74,4 @@ const deleteVideoFile = (absPath, roots, subExts = SUB_EXTS, videoExts = VIDEO_E
   return { deleted, freedBytes };
 };
 
-module.exports = { deleteVideoFile, insideARoot };
+module.exports = { deleteVideoFile: (absPath, ...more) => heldOpen(absPath, () => deleteVideoFile(absPath, ...more)), insideARoot };

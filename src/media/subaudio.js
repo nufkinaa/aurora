@@ -19,6 +19,7 @@ const config = require("../config");
 const { JsonStore } = require("../lib/jsonstore");
 const audiosync = require("./audiosync");
 const statsnap = require("../lib/statsnap");
+const { awake } = require("../lib/awake");
 
 const V = 1; // bump when the alignment changes: background results are made again
 const store = new JsonStore(path.join(config.DATA_DIR, "sub-audiosync.json"), {});
@@ -217,6 +218,7 @@ const runJob = async (job) => {
   if (emb.length) {
     const place = await require("./cpuwork").background.gate("sublang", { label: path.basename(job.video), pausable: true });
     try {
+      if (!(await awake(job.video, { waitMs: 30 * 1000 }))) return; // (it waited for its place)
       await deps.subtitles().extractAll(job.video, emb, { spawned: (child) => place.attach(child) });
     } finally {
       place.release();
@@ -246,7 +248,9 @@ const pump = () => {
   const job = queue.shift();
   queuedVideos.delete(job.video);
   running = job.video;
-  runJob(job)
+  // (nothing is asked of a drive that does not answer: the next scan brings the job again)
+  awake(job.video, { waitMs: 30 * 1000 })
+    .then((there) => there && runJob(job))
     .catch((e) => console.warn(`[subsync] background sync of ${path.basename(job.video)} failed: ${e.message}`))
     .finally(() => {
       running = null;

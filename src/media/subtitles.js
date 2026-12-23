@@ -228,7 +228,7 @@ const deps = {
   lower: (pid) => {
     const os = require("os");
     try { os.setPriority(pid, os.constants.priority.PRIORITY_BELOW_NORMAL); } catch {}
-    if (process.platform === "linux") { try { require("child_process").execFile("ionice", ["-c", "3", "-p", String(pid)], { timeout: 3000 }, () => {}); } catch {} }
+    require("../lib/idleio").idleIo(pid);
   },
 };
 

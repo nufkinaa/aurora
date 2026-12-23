@@ -583,7 +583,7 @@ scanner.events.on("scanned", (info) => {
 // downloads whose files are still on disk, and every job as stored (it needs
 // `profile` and `destPath`, which publicJob deliberately hides).
 const smartOnDisk = () =>
-  store.data.filter((j) => j.smart && j.status === "done" && j.destPath && fs.existsSync(j.destPath));
+  store.data.filter((j) => j.smart && j.status === "done" && j.destPath && !require("../lib/libroots").under(j.destPath) && fs.existsSync(j.destPath));
 const rawJobs = () => store.data.slice();
 // What this person asked for and that has come, for Home's "Ready to watch" (media/readyrow.js).
 // `moved()` is a number that changes whenever that may have.

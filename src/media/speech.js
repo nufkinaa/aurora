@@ -17,6 +17,8 @@ const { spawn, execFile } = require("child_process");
 const { Worker } = require("worker_threads");
 const config = require("../config");
 const vad = require("./vad");
+const statsnap = require("../lib/statsnap");
+const { awake } = require("../lib/awake");
 
 const V = 2; // bump when the detector changes: every timeline is made again
 const DIR = path.join(config.CACHE_DIR, "speech");
@@ -38,7 +40,7 @@ const deps = {
   }),
 };
 
-const mtimeOf = (p) => { try { return fs.statSync(p).mtimeMs; } catch { return null; } };
+const mtimeOf = (p) => statsnap.mtimeMs(p);
 const keyOf = (videoPath, mtime, audio) => crypto.createHash("md5").update(`${videoPath}|${mtime}|${audio}|v${V}`).digest("hex");
 const fileOf = (key) => path.join(deps.dir(), `${key}.u8`);
 
@@ -412,6 +414,8 @@ const startJob = (key, videoPath, audio, urgent, signal, partsWanted) => {
     }
     try {
       if (stop.signal.aborted) throw new Error("stopped");
+      // (its disk may have gone to sleep while this waited, or its drive hang)
+      if (!(await awake(videoPath, { waitMs: 30 * 1000 }))) throw new Error("the film's drive does not answer");
       // (an urgent run may have made it while this waited for its place)
       const again = cached(videoPath, audio);
       if (again) return again;

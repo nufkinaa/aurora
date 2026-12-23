@@ -7,6 +7,8 @@
 // group() is pure; collect() reads the live library, queue, progress and
 // lib/inuse.js. Which copy may go: deletable().
 const fs = require("fs");
+const libroots = require("../lib/libroots");
+const { NOT_ANSWERING } = require("../lib/awake");
 const path = require("path");
 const { titleKey: norm } = require("../lib/util");
 const { finish } = require("../lib/slices");
@@ -136,7 +138,8 @@ const inside = (root, abs) => {
 };
 
 // → { abs, root, kind } or { error }. `libraries` is config.LIBRARIES.
-const resolveRef = (ref, libraries, videoExts) => {
+// look: false asks only where a ref points, with no look at the disk.
+const resolveRef = (ref, libraries, videoExts, { look = true } = {}) => {
   const m = /^(movies|shows):(\d{1,3}):(.+)$/s.exec(String(ref || ""));
   if (!m) return { error: "bad ref" };
   const [, kind, idx, relRaw] = m;
@@ -148,6 +151,9 @@ const resolveRef = (ref, libraries, videoExts) => {
   const abs = path.resolve(root, ...parts);
   if (!inside(root, abs)) return { error: "Refusing a path outside the library" };
   if (!(videoExts || []).includes(path.extname(abs).toLowerCase())) return { error: "Not a video file" };
+  if (!look) return { abs, root, kind };
+  // (its file is not gone, and a look at a share that hangs never comes back)
+  if (libroots.under(abs)) return { error: NOT_ANSWERING };
   let real;
   try { real = fs.realpathSync(abs); } catch { return { error: "File not found", notFound: true }; }
   let realRoot;
@@ -204,7 +210,8 @@ const collecting = function* (only = null) {
     let size = known ? known.sizeBytes : 0;
     let addedAt = known ? known.addedAt : 0;
     if (!known) {
-      try { const st = fs.statSync(abs); size = st.size; addedAt = st.mtimeMs; } catch { return null; }
+      // (as the last walk saw it: its disk may sleep, and a look at a share that hangs never comes back)
+      try { const st = scanner.walkedStat(abs) || fs.statSync(abs); size = st.size; addedAt = st.mtimeMs; } catch { return null; }
     }
     // (a second file of a film has an id too: it can be chosen and played)
     const libraryId = known ? known.id : scanner.idForPath(abs);

@@ -28,7 +28,7 @@ const lastProgress = (out) => {
 // moving a title never slows a stream down.
 const lower = (pid) => {
   try { require("os").setPriority(pid, 19); } catch {}
-  if (process.platform === "linux") { try { require("child_process").execFile("ionice", ["-c", "3", "-p", String(pid)], { timeout: 3000 }, () => {}); } catch {} }
+  require("../idleio").idleIo(pid);
 };
 const ask = (op, args = {}, { timeoutMs = 8000, key = null, env = process.env, low = false } = {}) =>
   new Promise((resolve) => {
