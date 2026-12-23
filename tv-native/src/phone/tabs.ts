@@ -77,8 +77,8 @@ registerProfileCache('phone/tabs', () => {
 /** The system's Back on a tab: Home first, and only Home leaves the app. */
 export const backOnTab = (tab: Tab): 'home' | 'leave' => (tab === 'home' ? 'leave' : 'home');
 
-// Which place a page that was opened belongs to. (One that is not here, a title or a person, keeps the
-// place it was opened from.)
+// Which place a page that was opened belongs to. (One that is not here keeps the place it was opened
+// from: a title, a person, and what people recommend, which both Home and You lead to.)
 const PLACE: Record<string, Tab> = {
   Browse: 'browse',
   Search: 'browse',
@@ -87,7 +87,6 @@ const PLACE: Record<string, Tab> = {
   MyList: 'list',
   Calendar: 'list',
   Downloads: 'downloads',
-  Household: 'home',
   Settings: 'you',
   PairTv: 'you',
   WhatsNew: 'you',

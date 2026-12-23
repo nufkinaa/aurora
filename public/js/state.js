@@ -212,7 +212,7 @@ const enterProfile = async (profile, token = null) => {
   await refreshProgress();
   if (state.ws && state.ws.readyState === WebSocket.OPEN) {
     // (the same hello ws.js sends: the heartbeat promise and visibility ride along)
-    state.ws.send(JSON.stringify({ type: "hello", profile: profile.name, profileId: profile.id, hb: 60, app: "web", visible: document.visibilityState !== "hidden" }));
+    state.ws.send(JSON.stringify({ type: "hello", age: 0, profile: profile.name, profileId: profile.id, hb: 60, app: "web", visible: document.visibilityState !== "hidden" }));
   }
   // `relist`: the lists this person may see differ from the last one's —
   // screens drop what they remembered (browse.js, search.js).
