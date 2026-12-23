@@ -38,7 +38,7 @@ ui.test("320 px: the dock's five places fit and lead there, and every line of Yo
   };
   await fits("Home");
   for (const [ui, hash] of [["nav.search", "#/search"], ["nav.mylist", "#/list"], ["nav.downloads", "#/downloads"], ["nav.you", "#/you"], ["nav.home", "#/"]]) {
-    await page.locator(`#dock [data-ui="${ui}"]`).click();
+    await page.locator(`#dock [data-ui="${ui}"]:visible`).click(); // (a tablet's dock has a second one)
     await page.waitForFunction((h) => (location.hash || "#/") === h && document.querySelector("#dock [aria-current]")?.getAttribute("href") === h, hash);
     await fits(hash);
   }
