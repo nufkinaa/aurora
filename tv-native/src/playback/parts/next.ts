@@ -46,6 +46,8 @@ export const addNext = (p: Session) => {
       const {upNext: u, series: f} = p.s;
       const left = u?.countdown ?? f?.countdown ?? null;
       if (p.gone || left == null) return p.stopCount();
+      // (asked to stop after this one while it counted: it is offered, and nothing more)
+      if (u && sleepsAfter(p)) return p.set({upNext: {...u, countdown: null}});
       const held = countHeld(p);
       if (held || left > 1) again();
       if (held) return;
