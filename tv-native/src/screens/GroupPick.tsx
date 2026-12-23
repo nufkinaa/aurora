@@ -64,12 +64,12 @@ export default function GroupPick({navigation, route}: NativeStackScreenProps<Ro
 
   const host = !!s?.you?.host;
   const voting = s?.you?.role === 'voter';
-  const step =
-    g.step === 'vibed' && voting && again != null && again === s?.ai?.round
-      ? 'vibe'
-      : g.step === 'waiting' && flying && s?.phase === 'swiping'
-        ? 'swipe' // (the last card is still on its way out)
-        : g.step;
+  const changing = g.step === 'vibed' && voting && again != null && again === s?.ai?.round;
+  const step = changing
+    ? 'vibe'
+    : g.step === 'waiting' && flying && s?.phase === 'swiping'
+      ? 'swipe' // (the last card is still on its way out)
+      : g.step;
 
   // ---------- leaving
   const close = useCallback(
@@ -87,7 +87,7 @@ export default function GroupPick({navigation, route}: NativeStackScreenProps<Ro
   const more = (items: ActionItem[]) => openActions({title: 'Choose together', items: [...items, ...leaving]});
   const back = useRef<() => boolean>(() => false);
   back.current = () => {
-    if (step === 'vibe' && again != null) {
+    if (changing) {
       setAgain(null);
       return true;
     }

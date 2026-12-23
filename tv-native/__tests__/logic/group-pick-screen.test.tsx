@@ -543,6 +543,19 @@ test('the moods with the remote, changing them, the three picks, Play', async ()
   expect(nav.replace).toHaveBeenCalledWith('Player', {id: 'lib-a', title: 'Alpha'});
 });
 
+test('a mood that was being changed when the round ended does not swallow Back in the next one', async () => {
+  mockGroup.options.mockResolvedValue({...OPTIONS, ai: true, vibes: VIBES});
+  const mine = {moods: ['cozy'], text: '', given: true};
+  await open(vibeOf({}, {vibed: 1, mine}));
+  await press('group.vibe.change');
+  expect(all('group.vibe')).toHaveLength(3);
+  await push(vibeOf({phase: 'thinking', deadline: null}, {vibed: 2, asking: true, mine})); // (the time was up)
+  await push(vibeOf({}, {round: 2, mine: {...mine, given: false}}));
+  expect(all('group.vibe')).toHaveLength(3);
+  await back();
+  expect(mockPanel.up?.title).toBe('Leave this room?');
+});
+
 test('nothing found: the plain word, and the ways on', async () => {
   mockGroup.options.mockResolvedValue({...OPTIONS, ai: true, vibes: VIBES});
   await open(vibeOf({phase: 'ai', deadline: null}, {picks: [], source: 'none', note: 'No answer in time.'}));
