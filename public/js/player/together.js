@@ -44,6 +44,7 @@ export const addTogether = (player) => {
   // and committed seeks. Not the raw video events, which the player's own restarts fire all the
   // time. The echo mute does not apply: a press right after someone else's is still a press.
   player.partyUser = (playing) => {
+    player.partyStands = false;
     if (!inParty()) return;
     sendPartyState(playing, effTime(), playing ? "play" : "pause");
   };
@@ -55,7 +56,17 @@ export const addTogether = (player) => {
   const heavyStream = () => player.usingTranscode || isTorrent;
   const partyTarget = (st) => targetOf(st, serverNow());
   player.partyStartTimer = null;
-  player.partyStarting = false; // (standing until the clock gets to a start together)
+  // Its film stands for the others only: they wait for somebody, or a start together is on its way.
+  player.partyStands = false;
+  // The party is over for this one: such a film goes on.
+  const free = () => {
+    clearTimeout(player.partyStartTimer);
+    clearTimeout(player.partyLandTimer);
+    tapJoin.classList.add("hidden");
+    partyBuffering = false;
+    if (player.partyStands && !document.hidden) video.play().catch(() => {});
+    player.partyStands = false;
+  };
   // The browser may refuse a play no one pressed (iPhones, mostly): a big
   // "Tap to join in" that starts the film where the party is.
   player.tapJoinPress = () => {
@@ -83,16 +94,15 @@ export const addTogether = (player) => {
       if (Math.abs(effTime() - partyTarget(st)) <= (heavy ? SYNC.farOverHeavy : SYNC.farOver)) return;
     }
     clearTimeout(player.partyStartTimer);
-    player.partyStarting = false;
     showWaiting(st.kind === "wait" ? st.waiting : null);
     const lead = startsIn(st, serverNow());
+    player.partyStands = st.kind === "wait" || (st.playing && lead > 0);
     if (st.playing && lead > 0) {
       // a start together: at the frame now, moving when the clock gets there
       player.partyEcho = Date.now() + lead + 1500;
       if (!video.paused) video.pause();
       if (Math.abs(effTime() - st.position) > (heavy ? 3 : 0.05)) seekTo(st.position, { party: true });
-      player.partyStarting = true;
-      player.partyStartTimer = setTimeout(() => { player.partyStarting = false; partyPlay(); }, lead);
+      player.partyStartTimer = setTimeout(() => { player.partyStands = false; partyPlay(); }, lead);
     } else {
       player.partyEcho = Date.now() + 1500;
       const target = partyTarget(st);
@@ -145,6 +155,7 @@ export const addTogether = (player) => {
   };
   const leave = (words, opts) => {
     leaveParty(opts);
+    free();
     paintParty();
     player.closePanel();
     player.note(words);
@@ -223,11 +234,7 @@ export const addTogether = (player) => {
     onPartyReact(showReaction),
     onPartyEnded(() => {
       paintParty();
-      clearTimeout(player.partyStartTimer);
-      player.partyStarting = false;
-      clearTimeout(player.partyLandTimer);
-      tapJoin.classList.add("hidden");
-      partyBuffering = false;
+      free();
     }),
     // The host moved to another title (Up next, mostly): follow it, party intact.
     onPartyItem(({ item: next, party: p, moved }) => {

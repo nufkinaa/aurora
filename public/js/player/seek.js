@@ -157,7 +157,7 @@ export const addSeek = (player) => {
     player.pendingSeek = null;
     // A person's jump goes to the others, however soon after the last one (its start together may
     // still be on the way: the film stands, and goes on). One that came from them never does.
-    if (party.current && !forParty) sendPartyState(!video.paused || !!player.partyStarting, target, "seek");
+    if (party.current && !forParty) sendPartyState(!video.paused || player.partyStands, target, "seek");
     if (player.usingTranscode) {
       // The live playlist spans only [windowStart, transcoded edge]: a seek outside it restarts
       // the transcode at the target, for torrents once the target's bytes are here

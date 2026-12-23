@@ -206,3 +206,23 @@ test("Play while everyone waits for somebody: the words go", (t) => together(t, 
   await pass(500);
   assert.deepEqual([playing(), video.paused, words("party-wait")], [true, false, ""]);
 }));
+
+test("the party ends while he stands for the others: his film goes on; one that a person paused stays paused", (t) => together(t, async ({ player, video, pass, server, dana, code, send, where }) => {
+  const kim = { id: "kim", profile: "Kim", profileId: "pk" };
+  server.join(kim, code, send, { device: "k" });
+  server.setBuffering(kim, { buffering: true, position: where() }, send);
+  await pass(200);
+  assert.equal(video.paused, true);
+  server.leave(dana, send);
+  await pass(200);
+  assert.equal(player.inParty(), false);
+  assert.equal(video.paused, false);
+}));
+
+test("…paused by a person", (t) => together(t, async ({ video, pass, server, dana, send }) => {
+  server.setState(dana, { playing: false, position: 1010, kind: "pause" }, send);
+  await pass(200);
+  server.leave(dana, send);
+  await pass(200);
+  assert.equal(video.paused, true);
+}));
