@@ -375,6 +375,10 @@ const build = (titles, deps = {}, opts = {}) => {
   const entries = [];
   let pending = 0; // titles whose dates are not known yet (metadata not fetched so far)
   const inWindow = (d) => d && d.day >= from && d.day <= to;
+  // (which day a moment falls on in a zone costs Intl some microseconds: not asked for the
+  // thousands of episodes that are years from the window)
+  const near = [keyMs(from) - DAY_MS, keyMs(to) + 2 * DAY_MS];
+  const isNear = (value) => { const at = typeof value === "number" ? value : Date.parse(value); return at >= near[0] && at < near[1]; };
 
   // What to open: the library copy when there is one, else the catalogue page.
   const openCard = (t, meta) => {
@@ -397,7 +401,7 @@ const build = (titles, deps = {}, opts = {}) => {
       for (const s of meta.seasons) {
         if (!(Number(s.number) > 0)) continue; // specials are not on the calendar
         for (const e of s.episodes || []) {
-          const d = readDate(e.released, tz);
+          const d = isNear(e.released) ? readDate(e.released, tz) : null;
           if (!inWindow(d)) continue;
           const ep = { season: Number(s.number), episode: Number(e.episode), title: e.title || null, d };
           if (!Number.isFinite(ep.episode)) continue;

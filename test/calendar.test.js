@@ -418,6 +418,20 @@ test("refresh(): every title on every profile's calendar, each once, two at a ti
   assert.match(summary, /^3 shows \(2 asked again\), 2 movies$/);
 });
 
+test("at the window's edges, in the zones furthest from UTC: every hour is on its day or left out", () => {
+  for (const tz of ["Pacific/Kiritimati", "Pacific/Pago_Pago", JLM]) {
+    const today = dayIn(NOW, tz);
+    const [from, to] = [addDays(today, -14), addDays(today, 60)];
+    const hours = [];
+    for (let t = Date.parse(from) - 3 * DAY; t < Date.parse(to) + 4 * DAY; t += 3600 * 1000 * 5) hours.push(new Date(t + 60000).toISOString());
+    const meta = show("tt0000300", "Hourly", hours.map((h, i) => ep(1, i + 1, h)));
+    const cal = build([{ imdbId: "tt0000300", type: "show", title: "Hourly", why: ["list"] }], { metaOf: () => meta }, { now: NOW, tz, locale: "en-GB", grid: false });
+    const got = [...cal.upcoming, ...cal.recent].map((g) => g.day).sort();
+    const want = [...new Set(hours.map((h) => dayIn(Date.parse(h), tz)).filter((d) => d >= from && d <= to))].sort();
+    assert.deepEqual(got, want, tz);
+  }
+});
+
 test("the window edges move with the household's day", () => {
   assert.equal(addDays("2026-11-09", 60), "2027-01-08");
   assert.equal(addDays("2026-11-09", -14), "2026-10-26");
