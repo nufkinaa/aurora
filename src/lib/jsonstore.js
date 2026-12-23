@@ -165,6 +165,11 @@ const NEW_FILE = 0o666;
 const modeIn = (st) => (st.mode & 0o777) | 0o200;
 const modeOf = (file) => { try { return modeIn(fs.statSync(file)); } catch { return NEW_FILE; } };
 const modeOfAsync = (file) => fs.promises.stat(file).then(modeIn, () => NEW_FILE);
+// And it belongs to the same user. Only root can give a file away, and only root has to: after
+// a restore with sudo a closed file would be root's, and the server's own user could not read it.
+const isRoot = () => !!process.getuid && process.getuid() === 0;
+const giveBack = (fd, file) => { if (isRoot()) { try { const { uid, gid } = fs.statSync(file); fs.fchownSync(fd, uid, gid); } catch {} } };
+const giveBackAsync = async (fh, file) => { if (isRoot()) { try { const { uid, gid } = await fs.promises.stat(file); await fh.chown(uid, gid); } catch {} } };
 
 // Write `text` to `file` so that the file is always whole: temp file, fsync (unless
 // `durable: false`), rename with retries, fsync of the folder. The temp file never
@@ -176,6 +181,7 @@ const atomicWriteSync = (file, text, { durable = true } = {}) => {
   let fd = null;
   try {
     fd = io.openSync(tmp, "w", modeOf(file));
+    giveBack(fd, file);
     // (on a disk that is just running full Linux writes a part, and says how much)
     const bytes = Buffer.isBuffer(text) ? text : Buffer.from(text);
     for (let at = 0; at < bytes.length;) at += io.writeSync(fd, bytes, at);
@@ -264,6 +270,7 @@ class FileWriter {
     try {
       await aio.mkdir(path.dirname(file), { recursive: true });
       fh = await aio.open(tmp, "w", await modeOfAsync(file));
+      await giveBackAsync(fh, file);
       for (const part of Array.isArray(text) ? text : [text]) await fh.writeFile(part);
       if (this.durable) await fh.sync();
       await fh.close();
@@ -911,7 +918,7 @@ class JsonStore {
     const tmp = `${g1}.${process.pid}.tmp`;
     try {
       const fd = fs.openSync(tmp, "w", modeOf(this.filePath));
-      try { fs.writeSync(fd, text); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+      try { giveBack(fd, this.filePath); fs.writeSync(fd, text); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
       const back = fs.readFileSync(tmp, "utf-8");
       if (back !== text) throw new Error("the copy did not read back as written");
       if (fs.existsSync(g1)) { try { renameRetry(g1, g2); } catch {} }
@@ -1159,6 +1166,7 @@ class JsonStore {
     try {
       const blocks = Array.isArray(text) ? text : [Buffer.from(text)];
       fh = await aio.open(tmp, "w", await modeOfAsync(this.filePath));
+      await giveBackAsync(fh, this.filePath);
       for (const b of blocks) await fh.writeFile(b);
       await fh.sync();
       await fh.close();

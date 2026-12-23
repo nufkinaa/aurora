@@ -475,6 +475,36 @@ test("a disk that stays full: a large store is tried less and less often, a smal
   }
 });
 
+test("a command run once with sudo (a restore, a start by hand) leaves the files to the user who had them, both ways of writing", async () => {
+  const dir = tmp();
+  const { s, file } = await crowdStore(dir);
+  const { uid, gid } = fs.statSync(file);
+  const real = { getuid: process.getuid, fchownSync: fs.fchownSync, open: I.aio.open };
+  const given = [];
+  fs.fchownSync = (fd, ...who) => { given.push(["sync", ...who]); };
+  I.aio.open = async (f, ...a) => { const fh = await real.open(f, ...a); fh.chown = async (...who) => { given.push([/\.good1/.test(f) ? "good" : "async", ...who]); }; return fh; };
+  try {
+    process.getuid = () => 0;
+    s.lastGoodAt = 0;
+    s.data.state.p1.watchlist.push("tt1");
+    await s.persist();
+    await s.idle();
+    js.atomicWriteSync(file, JSON.stringify(s.data));
+    assert.deepEqual(given, [["async", uid, gid], ["good", uid, gid], ["sync", uid, gid]]);
+    // anybody else may not give files away, and does not try
+    given.length = 0;
+    process.getuid = () => 1000;
+    js.atomicWriteSync(file, JSON.stringify(s.data));
+    assert.deepEqual(given, []);
+  } finally {
+    if (real.getuid) process.getuid = real.getuid; else delete process.getuid;
+    fs.fchownSync = real.fchownSync;
+    I.aio.open = real.open;
+    forget(s);
+    rm(dir);
+  }
+});
+
 // ------------------------------------------------ a flush meets a write under way
 
 test("a flush while an older write is being given its name: the store knows which of the two the disk holds", async () => {
