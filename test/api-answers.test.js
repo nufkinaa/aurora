@@ -1,5 +1,5 @@
 // What the short answers of src/routes/api.js say to one person: the titles under an empty search
-// box, whose file a catalogue title is.
+// box, whose file a catalogue title is, a title's own page.
 "use strict";
 const { test, before, beforeEach } = require("node:test");
 const assert = require("node:assert/strict");
@@ -68,6 +68,14 @@ test("popular: a child gets the household's titles for its age, not what is left
   for (const who of ["ann", "bob"]) for (let i = 1; i <= 14; i++) watched(who, titled(`Loud Film ${i}`).id);
   watched("cat", titled("Quiet Cartoon").id);
   assert.deepEqual(await popular("kid"), ["Quiet Cartoon"]);
+});
+
+test("opening a film's page changes nobody's Home: the same bytes, so a device that has them downloads nothing", async () => {
+  const before = JSON.stringify(await get("/api/home"));
+  assert.match(before, /Harbour Lights/);
+  assert.equal((await get(`/api/item/${titled("Harbour Lights").id}`)).age, null, "the page says its age rating (unknown here)");
+  S("lib/answermemo").clear();
+  assert.equal(JSON.stringify(await get("/api/home")), before);
 });
 
 test("library/for: another title that only begins with the same letters is not the one we have", async () => {
