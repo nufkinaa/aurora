@@ -8,6 +8,7 @@ import Focusable from '../../components/Focusable';
 import Line from '../../components/Line';
 import Sheet, {LIST_FADE, Group, Say, sheetStyles} from '../../components/Sheet';
 import Words, {Word} from '../../components/Words';
+import {useMe} from '../../navSection';
 import {nextHost, party, REACTIONS, sendPartyReaction} from '../../party';
 import theme from '../../theme';
 import {iso, ltr} from '../../householdRecs';
@@ -131,6 +132,7 @@ const PAGES = {main: 'Settings', wrong: 'What is wrong?', together: 'Watch toget
 export default function GearSheet({p}: {p: Session}) {
   const {rate, sleep, party: one, item, prefs} = p.s;
   const {another, versions} = useOthers(p);
+  const kids = !!useMe(p.profileId)?.kids;
   const [page, setPage] = useState<keyof typeof PAGES>('main');
   // which line led to the page: the focus is back on it
   const [from, setFrom] = useState<keyof typeof PAGES>('main');
@@ -165,7 +167,7 @@ export default function GearSheet({p}: {p: Session}) {
       <View style={styles.gap} />
       {skips ? <Line uiId="player.skipintro.always" label="Skips the intros of this show" on onPress={() => p.setPref('skipShows', withoutShow(prefs.skipShows, show))} /> : null}
       {versions && !one ? <Line uiId="player.versions" label="Versions" onPress={() => toVersions(p, versions)} /> : null}
-      <Line uiId="player.party" focus={from === 'together'} label="Watch together" sub={one ? 'You are watching together' : null} onPress={() => go('together')} />
+      {kids && !one ? null : <Line uiId="player.party" focus={from === 'together'} label="Watch together" sub={one ? 'You are watching together' : null} onPress={() => go('together')} />}
       <Line uiId="player.wrong" focus={from === 'wrong'} label="Something wrong with this one?" onPress={() => go('wrong')} />
     </Sheet>
   );

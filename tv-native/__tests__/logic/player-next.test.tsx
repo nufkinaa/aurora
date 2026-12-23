@@ -326,3 +326,21 @@ test('an answer that was not kept is told on the last screen too', async () => {
   await wait(300);
   expect(said()).toContain("That wasn't kept. Try again from its page");
 });
+
+test('a child asks nobody in to watch together, as on the phone; one who is in a party sees who is there', async () => {
+  mockServer.profiles = [{id: 'me', name: 'Me', kids: {age: 7}}];
+  await open(film);
+  await start();
+  await key('menu');
+  await wait(300);
+  expect(said()).toContain('Something wrong with this one?');
+  expect(said()).not.toContain('Watch together');
+  await close();
+  await open(film, {party: 'ABCD'});
+  await told('party_joined', {party: room('me', 'f1')});
+  await start(300);
+  await key('menu');
+  await wait(300);
+  expect(said()).toContain('You are watching together');
+  await told('party_ended', {code: 'ABCD'});
+});
