@@ -10,6 +10,7 @@ import {subForLang} from '../../remote/playItem';
 import {savePrefs} from '../../storage';
 import {trail} from '../../trail';
 import {loadCues} from '../cueFile';
+import type {Cue} from '../cues';
 import {
   aiPending,
   endWords,
@@ -31,6 +32,8 @@ import {autoPick, buildTracks, followPick, hasLang, langName} from '../subTracks
 
 const SLOW_FILE_MS = 4000;
 const SAID_MS = 6000;
+// (subtitles whose lines stay in memory: what somebody compares, or switches off and on)
+const KEPT = 3;
 
 export const trackOn = (p: Session): Track | null => p.s.tracks.find(t => t.key === p.s.subKey) || null;
 
@@ -194,20 +197,22 @@ export const useSubtitles = (p: Session) => {
   }, [p, item, prefsLoaded, prefs.subsDefault, prefs.subLang]);
 
   const url = tracks.find(t => t.key === subKey)?.url || null;
-  const shown = useRef<string | null>(null); // whose lines are on the screen
+  const shown = useRef<string | null>(null);
+  const kept = useRef(new Map<string, Cue[]>());
   useEffect(() => {
-    if (!url) return p.set({cues: null});
+    // loaded anew because its timing changed, or the person asked
+    const again = !!url && shown.current === url;
+    shown.current = url;
+    // one that was on before has its lines at once; they stay until the new ones are in, and stay when
+    // those do not come
+    const had = kept.current.get(url || '');
+    p.set({cues: had || null});
+    if (!url) return;
     let live = true;
-    // the same one again: its old lines stay until the new ones are in, and stay when they do not come
-    const again = shown.current === url;
-    if (!again) {
-      shown.current = null;
-      p.set({cues: null});
-    }
     let here = -1; // the lines are in up to this second
-    const slow = again ? null : setTimeout(() => live && here < p.time() && p.tell('Getting the subtitles ready'), SLOW_FILE_MS);
+    const slow = had ? null : setTimeout(() => live && here < p.time() && p.tell('Getting the subtitles ready'), SLOW_FILE_MS);
     const failed = () => {
-      if (again) return p.tell("Aurora didn't answer. The subtitles stay as they were");
+      if (had) return again && p.tell("Aurora didn't answer. The subtitles stay as they were");
       p.set({cues: null});
       if (!p.subHand && !bad.current.has(url)) {
         bad.current.add(url);
@@ -215,16 +220,18 @@ export const useSubtitles = (p: Session) => {
       } else p.tell("These subtitles couldn't be loaded. Try another one");
     };
     const file = loadCues(url, cueLoad, cues => {
-      if (!live || again) return;
+      if (!live || had) return;
       here = cues[cues.length - 1].start;
       p.set({cues});
     });
     file.all
       .then(cues => {
         if (!live) return;
-        console.log(`[player] cues loaded: ${cues.length} from ${url}${again ? ' (again)' : ''}`);
+        console.log(`[player] cues loaded: ${cues.length} from ${url}${had ? ' (again)' : ''}`);
         if (!cues.length) return failed();
-        shown.current = url;
+        kept.current.delete(url);
+        kept.current.set(url, cues);
+        if (kept.current.size > KEPT) kept.current.delete(kept.current.keys().next().value!);
         p.set({cues});
       })
       .catch(e => {
