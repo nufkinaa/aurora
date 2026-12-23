@@ -672,7 +672,10 @@ const isCopyName = (fileName) => {
   const m = COPY_MARK.exec(path.basename(fileName, path.extname(fileName)));
   return !!m && Number(m[1]) >= 2;
 };
-const copyLastCompare = (a, b) => (isCopyName(a) ? 1 : 0) - (isCopyName(b) ? 1 : 0) || naturalCompare(a, b);
+// …and a piece of it ("Film-trailer.mkv", "sample.mkv") after both.
+const PIECE = /(?:^|[\s._-])(?:sample|trailer)$/i;
+const lateness = (fileName) => (PIECE.test(path.basename(fileName, path.extname(fileName))) ? 2 : isCopyName(fileName) ? 1 : 0);
+const copyLastCompare = (a, b) => lateness(a) - lateness(b) || naturalCompare(a, b);
 
 // What belongs to one FILE of a film (the rest belongs to the film).
 const filmFile = (root, dir, videoFile) => {

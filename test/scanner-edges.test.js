@@ -168,6 +168,14 @@ test("the health check does not call the recycle bin a film nobody picked up", a
   assert.ok(!/RECYCLE|Gone/.test(said.text), said.text);
 });
 
+test("a film's trailer or sample beside it is not the film", () => {
+  const f = put(movies, "Alpha (2001)", "Alpha (2001).mkv");
+  put(movies, "Alpha (2001)", "Alpha (2001)-trailer.mkv");
+  put(movies, "Alpha (2001)", "Alpha (2001) sample.mkv");
+  scanner.scan();
+  assert.equal(scanner.resolve(film("Alpha").id).path, f);
+});
+
 test("the recycle bin of a drive whose root is the library folder is no show", () => {
   put(shows, "$RECYCLE.BIN", "S-1-5-21", "$R1ABCDE.mkv");
   put(shows, "System Volume Information", "x.mkv");
