@@ -59,7 +59,7 @@ test('no page that opens over the places changes them without going away itself'
   for (const f of fs.readdirSync(dir)) if (!own.includes(f)) expect([f, /\bsetTab\(/.test(fs.readFileSync(path.join(dir, f), 'utf8'))]).toEqual([f, false]);
 });
 
-// A field that makes capitals of what is typed: with a keyboard that suggests words, "ab" came out as "AAB".
+// A field that makes capitals of what is typed: a keyboard that suggests words can put a letter in twice.
 test('every field for a code asks for a keyboard without suggestions', () => {
   const src = path.join(__dirname, '../../src/phone');
   const files = (fs.readdirSync(src, {recursive: true}) as string[]).filter(f => /\.tsx$/.test(f));

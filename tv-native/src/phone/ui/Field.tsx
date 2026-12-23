@@ -25,8 +25,9 @@ type Props = Omit<TextInputProps, 'style'> & {
   style?: StyleProp<ViewStyle>;
 };
 
-/** What a code is typed with: capitals, and a keyboard that suggests nothing. (One that does puts the word it is
- *  busy with in again when the field makes a small letter a capital: "ab" came out as "AAB".) */
+/** What a code is typed with: capitals, and a keyboard that suggests nothing, the same in every such field. (A
+ *  keyboard that is still busy with a word can put it in again when the field makes a small letter a capital;
+ *  Google's does not do it here, others are not tried.) */
 export const CODE_KEYS = {autoCapitalize: 'characters', autoCorrect: false, autoComplete: 'off', importantForAutofill: 'no', keyboardType: 'visible-password'} as const;
 
 const Field = forwardRef<TextInput, Props>(function Field({icon, left, label, error, wrong, onClear, uiIdClear, right, big, code, over, style, onFocus, onBlur, onSubmitEditing, multiline, ...rest}, ref) {
