@@ -43,11 +43,12 @@ export const trailScreen = (prefix: string, r: {name: string; params?: object} |
   const kind = typeof p.kind === 'string' ? `/${p.kind}` : '';
   trail('nav', {s: `${prefix}:${r.name.toLowerCase()}${kind}`, id: id != null ? String(id).slice(0, 48) : undefined});
 };
-/** A key on the remote (telemetry.ts' one global listener). Key-ups and focus moves are not steps. */
+/** A key on the remote (telemetry.ts' one global listener): one press, one step; a focus move is none.
+ *  Android tells of a short press only as the key comes up (1); of a held one when it is known to be held
+ *  (0), as `longDown`, and again as it comes up. */
 export const trailKey = (evt: {eventType?: string; eventKeyAction?: number | string} | null | undefined) => {
-  if (!evt || Number(evt.eventKeyAction) === 1) return;
-  const name = tvKeyName(evt.eventType);
-  if (name) trail('key', {key: name});
+  const name = evt && tvKeyName(evt.eventType);
+  if (name && name.startsWith('long') !== (Number(evt.eventKeyAction) === 1)) trail('key', {key: name});
 };
 /** A request answered (api.ts send): every one is timed; the trail gets a write, a failure, a slow answer. */
 const NOISE = /^\/api\/(usage|play-mark|reports|caps|presence|torrents\/perf-mark)(\/|$)|\/(progress|status|poll|heartbeat)$/;

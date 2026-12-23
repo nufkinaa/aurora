@@ -19,17 +19,20 @@ test('another profile: the trail starts over, and says so', () => {
   expect(recentRequests()).toEqual([]);
 });
 
-test('keys: by name, key-downs only, never a focus move', () => {
-  trailKey({eventType: 'down', eventKeyAction: 0});
-  trailKey({eventType: 'down', eventKeyAction: 1}); // its key-up
-  trailKey({eventType: 'down', eventKeyAction: 0});
+test('keys: by name, once a press, never a focus move — a short press is told as it comes up, a held one twice', () => {
+  // (ReactAndroidHWInputDeviceHelper: 1 is the key coming up, 0 the moment it is known to be held)
+  trailKey({eventType: 'down', eventKeyAction: 1});
+  trailKey({eventType: 'down', eventKeyAction: 1});
   trailKey({eventType: 'focus'});
   trailKey({eventType: 'blur'});
-  trailKey({eventType: 'select'});
+  trailKey({eventType: 'select', eventKeyAction: 1});
+  trailKey({eventType: 'longRight', eventKeyAction: 0});
+  trailKey({eventType: 'longRight', eventKeyAction: 1});
   const keys = trailTake().filter(e => e.k === 'key');
   expect(keys.map(e => [e.key, e.n || 1])).toEqual([
     ['down', 2],
     ['select', 1],
+    ['longRight', 1],
   ]);
 });
 
