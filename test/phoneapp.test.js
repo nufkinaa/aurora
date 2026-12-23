@@ -180,6 +180,16 @@ test("assetlinks: the config's fingerprint in any spelling, else the APK's, else
     fs.writeFileSync(missing, fakeApk(signingBlock([[0x7109871a, schemeValue(cert)]])));
     assert.deepEqual(assetlinks.fingerprints({ configured: "", apkPath: missing }), { fingerprints: [fp(cert)], source: "apk" });
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  // over the wire: the statement is kept an hour, "not known" by nobody
+  const answer = () => { const r = { code: 200, setHeader: (k, v) => { r[k] = v; }, status: (c) => { r.code = c; return r; }, json: () => r, type: () => r, send: () => r }; assetlinks.handler({}, r); return [r.code, r["Cache-Control"]]; };
+  const config = require("../src/config"), was = config.PHONE_CERT_SHA256;
+  const published = fs.existsSync(path.join(__dirname, "..", "public", "aurora-phone.apk"));
+  try {
+    config.PHONE_CERT_SHA256 = "";
+    if (!published) assert.deepEqual(answer(), [404, "no-store"]);
+    config.PHONE_CERT_SHA256 = FP;
+    assert.deepEqual(answer(), [200, "public, max-age=3600"]);
+  } finally { config.PHONE_CERT_SHA256 = was; }
   assert.deepEqual(assetlinks.statement([FP]), [{
     relation: ["delegate_permission/common.handle_all_urls"],
     target: { namespace: "android_app", package_name: "com.aurora.phone", sha256_cert_fingerprints: [FP] },

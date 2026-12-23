@@ -47,7 +47,8 @@ const statement = (list) => [{
 const handler = (req, res) => {
   let f;
   try { f = fingerprints(); } catch (e) { f = { error: String((e && e.message) || e) }; }
-  res.setHeader("Cache-Control", "public, max-age=3600");
+  // (nobody keeps a "not known": the app may be put there the next minute)
+  res.setHeader("Cache-Control", f.error ? "no-store" : "public, max-age=3600");
   if (f.error) return res.status(404).json({ error: f.error });
   res.type("application/json").send(JSON.stringify(statement(f.fingerprints)));
 };
