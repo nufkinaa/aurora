@@ -10,6 +10,7 @@ const lazy = require("../lib/lazy");
 const onlineLib = lazy(require, "./online");
 const cpuworkLib = lazy(require, "./cpuwork");
 const discoverLib = lazy(require, "./discover");
+const posterfallback = lazy(require, "./posterfallback");
 const stillsLib = lazy(require, "./stills");
 
 const WIDTHS = [256, 480];
@@ -18,7 +19,12 @@ const BREATH_MS = 60;
 const BUSY_MS = 30 * 1000;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms).unref());
 
-const fileOf = (cover) => {
+const fileOf = async ({ cover, imdbId, type, title, year }) => {
+  // a title without a poster of its own: the replacement is looked for now
+  if (/^\/img\/poster\//.test(cover || "")) {
+    const name = await posterfallback().resolve({ imdbId, type, title, year });
+    return name && onlineLib().posterFile(name);
+  }
   const [, meta, name] = /^\/img\/(meta\/)?([A-Za-z0-9._-]+)$/.exec(cover || "") || [];
   if (!name) return null;
   if (meta) return onlineLib().posterFile(name);
@@ -32,9 +38,9 @@ const pass = async ({ breath = BREATH_MS } = {}) => {
   let made = 0;
   for (const item of scanner.allItems()) {
     if (!item.cover || done.has(item.cover)) continue;
-    const file = fileOf(item.cover);
-    if (!file) continue;
     await quiet();
+    const file = await fileOf(item);
+    if (!file) continue;
     let all = true;
     for (const w of WIDTHS) {
       const opts = { ahead: true, maxWaitMs: 60 * 1000 };
