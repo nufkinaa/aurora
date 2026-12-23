@@ -271,6 +271,15 @@ const mayControl = (ctl, t) => {
   return !!deps.household();
 };
 
+// How a device is now. It says where its film is every 30 s when nobody has its remote open, and a
+// remote counts on from the moment it hears it: so the time since is added here.
+const stateNow = (t) => {
+  const n = t.state.now;
+  if (!n || n.paused || n.buffering) return t.state;
+  const position = n.position + Math.max(0, deps.now() - t.stateAt) / 1000;
+  return { ...t.state, now: { ...n, position: n.duration ? Math.min(n.duration, position) : position } };
+};
+
 const publicDevice = (t, ctl) => {
   const p = t.wall ? null : deps.profile(t.profileId) || { id: t.profileId, name: "Someone", avatar: null };
   return {
@@ -283,7 +292,7 @@ const publicDevice = (t, ctl) => {
     mine: !!ctl && !t.wall && ctl.profileId === t.profileId,
     wall: !!t.wall,
     caps: t.caps,
-    state: t.state,
+    state: stateNow(t),
     since: t.since,
     stateAt: t.stateAt,
   };
