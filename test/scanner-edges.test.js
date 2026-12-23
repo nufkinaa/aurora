@@ -176,6 +176,14 @@ test("a film's trailer or sample beside it is not the film", () => {
   assert.equal(scanner.resolve(film("Alpha").id).path, f);
 });
 
+test("a year that has not come yet is part of the title", () => {
+  const years = { "Alpha (2001)": 2001, "Blade Runner 2049": null, "Blade Runner 2049 (2017)": 2017, "Blade Runner 2049 2017": 2017, "Tomorrow (2049)": 2049 };
+  for (const name of Object.keys(years)) put(movies, name, `${name}.mkv`);
+  scanner.scan();
+  for (const m of scanner.index.movies) assert.equal(m.year, years[path.basename(scanner.resolve(m.id).path, ".mkv")], m.title);
+  assert.equal(scanner.index.movies.length, 5);
+});
+
 test("the recycle bin of a drive whose root is the library folder is no show", () => {
   put(shows, "$RECYCLE.BIN", "S-1-5-21", "$R1ABCDE.mkv");
   put(shows, "System Volume Information", "x.mkv");
