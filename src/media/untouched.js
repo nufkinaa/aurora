@@ -225,7 +225,7 @@ const judge = ({ now, settings, items = [], plays = {}, boosts = {}, jobs = [], 
       if (askedByPerson(j) && j.at) asked = newer(asked, { at: j.at, by: j.by || null });
       if (LIVE_JOB.has(j.status)) writing = j;
     }
-    const up = uploads.get(at) || uploads.get(`id:${it.id}`);
+    const up = Math.max(uploads.get(at) || 0, ...[it.id, ...(it.copies || [])].map((id) => uploads.get(`id:${id}`) || 0));
     if (up) landed = Math.max(landed, up);
     const all = [
       played && { kind: "played", at: played.at, by: nameOf(played.by) || played.by || null },

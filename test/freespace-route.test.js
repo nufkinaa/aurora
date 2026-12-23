@@ -207,6 +207,23 @@ test("a film copied in by hand keeps its old date, and is as old here as its cop
   assert.ok(Math.abs(scanner.walkedStat(paths.safe).born - fs.statSync(paths.safe).birthtimeMs) <= 1, "the library's look at the disk brings it");
 });
 
+test("a film with the admin's own file among its versions is the admin's: removing it removes that one too", async () => {
+  const untouched = S("media/untouched");
+  const list = async () => (await call("GET", "/api/admin/library/freeup?days=60")).body;
+  const offered = (d) => d.never.some((x) => x.id === ids.twiceA);
+  assert.ok(offered(await list()));
+  untouched.noteUpload(paths.twiceB);
+  const { uploads } = untouched._internals.data();
+  for (const k of Object.keys(uploads)) uploads[k] = Date.now() - 94 * DAY;
+  let d = await list();
+  assert.ok(!offered(d), "added by hand, long ago");
+  assert.equal(d.untouched.exempt.uploads, 1);
+  untouched.setSettings({ untouchedUploads: true });
+  assert.ok(offered(await list()), "offered when the admin says so");
+  untouched.setSettings({ untouchedUploads: false });
+  for (const k of Object.keys(uploads)) delete uploads[k];
+});
+
 test("the list: finished by everyone who started it, on nobody's My List, old enough — plus the extra copy; with the forecast", async () => {
   const r = await call("GET", "/api/admin/library/freeup?days=60");
   assert.equal(r.status, 200, JSON.stringify(r.body));
