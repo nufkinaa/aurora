@@ -8,7 +8,7 @@ const IPHONE_UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleW
 
 const inPage = (ua) => {
   Object.defineProperty(navigator, "userAgent", { get: () => ua });
-  const wk = window.__wk = { refused: 0, fs: [], full: null };
+  const wk = window.__wk = { refused: 0, fs: [], full: null, small: null };
   const free = new WeakSet();
   let press = false;
   addEventListener("click", (e) => { if (e.isTrusted) { press = true; setTimeout(() => { press = false; }, 0); } }, true);
@@ -24,7 +24,9 @@ const inPage = (ua) => {
   };
   Object.defineProperty(P, "autoplay", { get: () => false, set: () => {} });
   Element.prototype.setAttribute = function (k, v) { if (!(k === "autoplay" && this instanceof HTMLMediaElement)) setAttribute.call(this, k, v); };
-  Object.defineProperty(P, "webkitDisplayingFullscreen", { get() { return wk.full === this; } });
+  // (true of the small window as well: HTMLMediaElement::isFullscreen asks for any mode)
+  Object.defineProperty(P, "webkitDisplayingFullscreen", { get() { return wk.full === this || wk.small === this; } });
+  Object.defineProperty(P, "webkitPresentationMode", { get() { return wk.full === this ? "fullscreen" : wk.small === this ? "picture-in-picture" : "inline"; } });
   Object.defineProperty(document, "fullscreenEnabled", { get: () => false });
   P.webkitEnterFullscreen = function () {
     if (this.readyState < 1 || !free.has(this)) throw new DOMException("", "InvalidStateError");
@@ -33,8 +35,8 @@ const inPage = (ua) => {
     this.dispatchEvent(new Event("webkitbeginfullscreen"));
   };
   P.webkitExitFullscreen = function () {
-    if (wk.full !== this) return;
-    wk.full = null;
+    if (wk.full !== this && wk.small !== this) return;
+    wk.full = wk.small = null;
     wk.fs.push("out");
     this.dispatchEvent(new Event("webkitendfullscreen"));
   };

@@ -155,7 +155,7 @@ export const addNext = (player) => {
     // The party comes along: the others are told and follow, and the next player finds it running.
     player.keepParty = inParty;
     if (inParty) setPartyItem(player.partySnapshotOf(next));
-    player.keepNativeFs();
+    player.keepNativeFs(next.id);
     player.goPlay(`#/play/${next.id}${inParty ? `?party=${party.current.code}` : next._savedCopy ? "?offline=1" : next._localFile ? "?local=1" : ""}`);
   };
 

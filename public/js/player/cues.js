@@ -12,10 +12,12 @@ export const addCues = (player) => {
   // line count and the height Chrome gives a line (max(1.53 x font, 6 % of the video's
   // height)). Safari and Firefox take lineAlign "end".
   let cuesLifted = false;
+  // (where the film stands by itself: a panel moves it up, and for a moment it is on its way)
+  const filmBox = () => { const { offsetTop: top, offsetWidth: width, offsetHeight: height } = video; return { left: 0, top, width, height, bottom: top + height }; };
   const liftedCues = new WeakMap(); // cue -> the line it was given
   const LINE_ALIGN = typeof VTTCue !== "undefined" && "lineAlign" in VTTCue.prototype;
   const liftLine = () => {
-    const v = video.getBoundingClientRect();
+    const v = filmBox();
     const d = dockEl && dockEl.getBoundingClientRect();
     if (!v.height || !d || !d.height) return null;
     // (a phone upright: news, the skip button and the next card take the width above the controls)
@@ -31,7 +33,7 @@ export const addCues = (player) => {
   // where the eyes are, and nothing on the screen ever moves them.
   let native = false; // (iPhone's own fullscreen: it draws them itself)
   const underPicture = () => {
-    const v = video.getBoundingClientRect();
+    const v = filmBox();
     if (native || !video.videoWidth || !v.height || styleNow().subPos === "raised") return null;
     const bottom = (v.height + (v.width * video.videoHeight) / video.videoWidth) / 2;
     const lines = cueFontPx() * 1.53 * 2.5; // (two)
@@ -52,14 +54,14 @@ export const addCues = (player) => {
   // Beside "Subtitles and sound" on a wide screen, and beside every panel on a phone or a tablet: what
   // is chosen there is read at once, not under it. On a phone on its side also beside the next card.
   const atTheSide = () => {
-    const v = video.getBoundingClientRect();
+    const v = filmBox();
     const touch = matchMedia("(pointer: coarse)").matches;
-    const card = touch && cuesLifted && v.height <= 500 && v.width > v.height ? ", .player-card:not(.big)" : "";
+    const card = touch && v.height <= 500 && v.width > v.height ? ", .player-card:not(.big)" : "";
     return overlay.querySelector(`.player-panel${touch ? "" : ".at-sound"}:not(.leaving)${card}`);
   };
   const asideCues = new WeakMap(); // cue -> where its middle was put
   const besidePanel = () => {
-    const v = video.getBoundingClientRect();
+    const v = filmBox();
     const touch = matchMedia("(pointer: coarse)").matches;
     const panel = atTheSide();
     const free = panel ? panel.offsetLeft - v.left : 0;
@@ -106,7 +108,7 @@ export const addCues = (player) => {
   // the higher of the two.
   const restLine = () => {
     if (styleNow().subPos !== "raised") return null;
-    const v = video.getBoundingClientRect();
+    const v = filmBox();
     return v.height ? { pct: RAISED_PCT, w: v.width, h: v.height } : null;
   };
   const aimNow = () => {
@@ -153,8 +155,8 @@ export const addCues = (player) => {
   video.addEventListener("webkitbeginfullscreen", () => { native = true; cuesLifted = false; placeAllCues(); });
   video.addEventListener("webkitendfullscreen", () => { native = false; placeAllCues(); });
   // (the picture's shape is known, or another one came)
-  video.addEventListener("resize", () => placeAllCues());
   // a resize / fullscreen flip moves the dock and the picture — aimed again
   const onLiftResize = player.onLiftResize = () => { player.giveWay(); placeAllCues(); };
+  video.addEventListener("resize", onLiftResize);
   window.addEventListener("resize", onLiftResize);
 };

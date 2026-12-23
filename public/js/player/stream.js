@@ -97,8 +97,8 @@ export const addStream = (player) => {
   // tap that asked, and that tap is long gone by now. NotAllowedError means blocked (show the
   // button); AbortError only means a newer source replaced this one.
   player.playBlocked = false;
-  // (the person pressed play: it is watched over again)
-  video.addEventListener("playing", () => { if (player.playBlocked) { player.playBlocked = false; player.note(null); player.paintPlay(); } });
+  // (the person pressed play: it is watched over again, and the wait for the picture is a wait like any)
+  video.addEventListener("play", () => { if (player.playBlocked) { player.playBlocked = false; player.note(null); } });
   const tryPlay = player.tryPlay = () => {
     const p = video.play();
     if (!p || !p.catch) return;

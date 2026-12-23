@@ -13,7 +13,7 @@
 export const appleWebKit = (ua = (typeof navigator !== "undefined" && navigator.userAgent) || "") =>
   /iPhone|iPad|iPod/.test(ua) || (/AppleWebKit/.test(ua) && !/Chrome|Chromium|Android/.test(ua));
 
-const READY = 8; // short episodes until "Still watching?" (next.js)
+const READY = 24; // as many short episodes as fit before "Still watching?" (next.js)
 const ready = [];
 
 const make = () => {

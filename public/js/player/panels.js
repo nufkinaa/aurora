@@ -37,8 +37,9 @@ export const addPanels = (player) => {
   const giveWay = player.giveWay = () => {
     const { video } = player;
     const { clientWidth: w, clientHeight: h } = overlay;
+    if (open && h > w && isPhone() && !video.videoWidth) return; // (its stream is made again: where it was)
     player.sheet = null;
-    if (open && h > w && isPhone() && video.videoWidth) {
+    if (open && h > w && isPhone()) {
       const top = h - open.node.offsetHeight;
       const free = (h - Math.min(h, (w * video.videoHeight) / video.videoWidth)) / 2; // the black above it, and under it
       const safe = parseFloat(getComputedStyle(overlay.querySelector(".player-top")).paddingTop) || 0;
