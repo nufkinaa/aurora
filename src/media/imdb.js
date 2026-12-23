@@ -29,6 +29,8 @@ const resolve = async (title, type, year) => {
 
   const hit = store.data[key];
   if (hit && hit.custom) return null; // someone's own video (markCustom)
+  // (one with a Hebrew name, added when all of those had one key: online.js has its mark)
+  if (!/[a-z]/i.test(clean) && require("./online").isCustom(kind, clean)) return null;
   if (hit && (hit.imdbId || Date.now() - (hit.at || 0) < NEGATIVE_TTL)) {
     return hit.imdbId || null;
   }

@@ -100,3 +100,11 @@ test("titles in other alphabets are filed under their own names", () => {
   assert.equal(imdb.cachedIdFor("ואלס עם באשיר", "movie", null), "tt1185616");
   assert.equal(imdb.cachedIdFor("החתונה שלנו", "movie", null), null);
 });
+
+test("an own video with a Hebrew name, added before those names had keys of their own, is still never looked up", async (t) => {
+  let asked = 0;
+  t.mock.method(require("../src/media/discover"), "search", async () => { asked++; return { movies: [{ title: "Some Film", imdbId: "tt0000001" }], shows: [] }; });
+  require("../src/media/online").markCustom("movie", "יום הולדת 2");
+  assert.equal(await imdb.resolve("יום הולדת 2", "movie", null), null);
+  assert.equal(asked, 0);
+});
