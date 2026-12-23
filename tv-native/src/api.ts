@@ -1321,6 +1321,8 @@ const readHome = (path: string): Promise<Home> => {
   homeFlight = {path, who: activeProfile, gen: historyGen, p};
   return p;
 };
+/** The Home this device holds of `profileId`: nothing is asked. */
+export const homeNow = (profileId: string): Home | null => (homeKept?.who === profileId ? homeKept.value : null);
 const readLibrary = (): Promise<Library> =>
   readKept<Library>('/api/library', libraryKept, k => {
     libraryKept = k;
