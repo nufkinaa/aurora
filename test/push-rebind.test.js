@@ -233,8 +233,10 @@ test("three episodes land at once: the phone is called once and reads all three;
   }
 });
 
-test("the push service cannot be reached as the film lands: it is asked again, until it takes the call or the message was read", async () => {
+test("the push service cannot be reached as the film lands: it is asked again, until it takes the call or the message was read", async (t) => {
   reset();
+  const warned = [];
+  t.mock.method(console, "warn", (...a) => warned.push(a.join(" ")));
   const again = push._internals.AGAIN_MS;
   const real = again.splice(0, 3, 20, 20, 20);
   let n = 0;
@@ -247,6 +249,7 @@ test("the push service cannot be reached as the film lands: it is asked again, u
     await until(() => n === 3, "the third call, which is taken", 5000);
     await new Promise((r) => setTimeout(r, 80));
     assert.equal(n, 3, "taken: not called again");
+    assert.deepEqual(warned, ["[push] send failed: fcm.googleapis.com: no line"], "one message, one warning: three would be \"Notifications are failing to send\" (healer-checks/signatures.js)");
     assert.equal(push.takePending(keyOf(EP)).length, 1);
 
     // read meanwhile (Aurora was opened): nobody is called to find nothing

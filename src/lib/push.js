@@ -196,6 +196,8 @@ const tickle = async (sub, again = 0) => {
   let came = false;
   let later = false;
   const count = (how) => { try { require("./signals").hit("push", how); } catch {} };
+  // (a message that is late is one warning, not one for each try: at three the healer says "failing to send")
+  const warn = (...said) => (later && again ? console.log : console.warn)(...said);
   try {
     if (!okEndpoint(sub.endpoint)) return void unsubscribe(sub.endpoint); // never POST anywhere else
     const r = await require("./upstream").fetch(sub.endpoint, { // timeout, a fair share per push service, its breaker
@@ -218,12 +220,12 @@ const tickle = async (sub, again = 0) => {
     else if (!r.ok) {
       // the push service's own reason (Apple answers {"reason":"BadJwtToken"} and the like) is the whole diagnosis
       const why = await r.text().catch(() => "");
-      console.warn(`[push] ${new URL(sub.endpoint).host} answered ${r.status} ${why.slice(0, 160)}`);
+      warn(`[push] ${new URL(sub.endpoint).host} answered ${r.status} ${why.slice(0, 160)}`);
     } else console.log(`[push] sent to ${new URL(sub.endpoint).host} (${r.status})`);
   } catch (e) {
     later = true;
     if (!again) count("fail:network");
-    console.warn("[push] send failed:", e && e.message);
+    warn("[push] send failed:", e && e.message);
   } finally {
     if (!came) called.delete(sub.key);
   }
