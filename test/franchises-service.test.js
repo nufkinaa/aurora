@@ -110,9 +110,12 @@ test("a film the curated list lacks gets its TMDB collection; nothing else gets 
 
 test("a film that came after the list was written is the newest part of the listed franchise, not a second one", async () => {
   const w = world();
-  // the saga's file ends with F4 (2004); its TMDB collection knows F5 and F6 since
+  // the saga's file ends with F4 (2004); its TMDB collection knows F5 and F6 since, and
+  // F9, which was there when the file was written and left out of it
+  const day = (n) => new Date(Date.parse(franchises.CHECKED) + n * 86400e3).toISOString().slice(0, 10);
+  const release = [e(9, "2006-01-01"), e(5, day(1)), e(6, day(2))];
   w.catalogue = [{ ...SAGA, tmdbCollections: [555] }, SIDE];
-  w.colls[555] = TMDB_COLL;
+  w.colls[555] = { ...TMDB_COLL, entries: release, orders: { release } };
   assert.equal((await service.forTitle("tt0000005", "p1")).franchise.line, "Part of the Saga · 4 of 5");
   assert.equal((await service.forTitle("tt0000001", "p1")).franchise.line, "Part of the Saga · 1 of 5");
   assert.equal((await service.nextFor("tt0000004", "p1")).next.entry.imdbId, "tt0000005");

@@ -121,14 +121,14 @@ const onServerOf = () => {
 };
 
 // ---------- which franchises a title is in ----------
-// A curated franchise with the films that came out since its file was written, as far as
-// the TMDB collections it covers are known here: last, in both orders.
+// A curated franchise with the films that came out since the lists were checked, as far
+// as the TMDB collections it covers are known here: last, in both orders.
 const grown = (fr) => {
   const listed = new Set(fr.entries.map((e) => e.imdbId));
   const { date } = fr.entries[fr.entries.length - 1];
   const more = fr.tmdbCollections
     .flatMap((c) => (D.tmdb().cached(c) || { entries: [] }).entries)
-    .filter((e) => e.date > date && !listed.has(e.imdbId))
+    .filter((e) => e.date > franchises.CHECKED && e.date > date && !listed.has(e.imdbId))
     .sort((a, b) => a.date.localeCompare(b.date));
   if (!more.length) return fr;
   const orders = {};
