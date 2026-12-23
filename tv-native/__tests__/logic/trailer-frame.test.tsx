@@ -50,6 +50,11 @@ const moves = (at = 1) =>
     mockVideo.onPlaybackStateChanged?.({isPlaying: true, isSeeking: false});
     mockVideo.onProgress({currentTime: at});
   });
+const stalls = () =>
+  act(async () => {
+    mockVideo.onPlaybackStateChanged?.({isPlaying: false, isSeeking: false});
+    mockVideo.onBuffer?.({isBuffering: true});
+  });
 beforeEach(() => {
   said = [];
   mockVideo = null;
@@ -67,3 +72,53 @@ test('it plays from the moment the player says so, not from the next look at whe
   expect(said).toEqual(['ready', 'playing']);
 });
 
+test('the line gives out: it waits, and then goes on; the wait at its beginning is not one', async () => {
+  await open();
+  await stalls();
+  expect(said).toEqual([]);
+  await moves();
+  await stalls();
+  expect(said).toEqual(['playing', 'waiting']);
+  await moves(2);
+  expect(said).toEqual(['playing', 'waiting', 'playing']);
+});
+
+test('refused part-way: got again, and on from there; it waits meanwhile', async () => {
+  await open();
+  await moves(61.4);
+  await act(async () => void mockVideo.onError(refused));
+  expect(said).toEqual(['playing', 'waiting']);
+  await act(async () => mockFresh({...YT, uri: 'file://b.mpd'}));
+  expect(mockVideo.source).toMatchObject({uri: 'file://b.mpd', startPosition: 61400});
+  expect(mockFailed).not.toHaveBeenCalled();
+});
+
+const window = async () => {
+  const Overlays = require('../../src/components/Overlays').default;
+  const {closeOverlay, openTrailer} = require('../../src/overlay');
+  closeOverlay();
+  let tree!: TestRenderer.ReactTestRenderer;
+  await act(async () => void (tree = TestRenderer.create(<Overlays />)));
+  await act(async () => openTrailer(['videoAAAA'], 'The Film', {imdbId: 'tt1'}));
+  return {tree, turns: () => tree.root.findAll(n => (n.type as unknown) === 'ActivityIndicator').length > 0};
+};
+test('over the whole screen: something turns whenever the picture stands still', async () => {
+  const {tree, turns} = await window();
+  expect(turns()).toBe(true);
+  await moves();
+  expect(turns()).toBe(false);
+  await stalls();
+  expect(turns()).toBe(true);
+  await moves(2);
+  expect(turns()).toBe(false);
+  await act(async () => tree.unmount());
+});
+
+test('…and while YouTube is asked for another address part-way', async () => {
+  const {tree, turns} = await window();
+  await moves();
+  expect(turns()).toBe(false);
+  await act(async () => void mockVideo.onError(refused));
+  expect(turns()).toBe(true);
+  await act(async () => tree.unmount());
+});

@@ -6,11 +6,12 @@
 // ancestor's opacity reaches it the same way on every Android.
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {StyleSheet, View, ViewStyle, StyleProp} from 'react-native';
-import Video, {OnPlaybackStateChangedData, OnProgressData, OnVideoErrorData, SelectedTrack, SelectedTrackType, ViewType} from 'react-native-video';
+import Video, {OnBufferData, OnPlaybackStateChangedData, OnProgressData, OnVideoErrorData, SelectedTrack, SelectedTrackType, ViewType} from 'react-native-video';
 import {refreshTrailer, ResolvedTrailer, trailerPlayFailed} from '../trailers';
 import {track} from '../usage';
 
-export type TrailerState = 'ready' | 'playing' | 'ended' | 'error';
+// 'waiting': it stands still until more of it is here.
+export type TrailerState = 'ready' | 'playing' | 'waiting' | 'ended' | 'error';
 
 // Apple's playlists go up to 4K HEVC; a 4K decode under the UI janks a weak TV, so 1080p is the cap.
 const MAX_BITRATE_HERO = 6_000_000;
@@ -94,6 +95,12 @@ export default function TrailerFrame({
     },
     [onState, src],
   );
+  const onBuffer = useCallback(
+    ({isBuffering}: OnBufferData) => {
+      if (isBuffering && started.current) onState('waiting');
+    },
+    [onState],
+  );
   const onProgress = useCallback((p: OnProgressData) => {
     pos.current = p.currentTime || 0;
   }, []);
@@ -107,6 +114,7 @@ export default function TrailerFrame({
       // where it was.
       if (src.source === 'youtube' && started.current && !retried.current) {
         retried.current = true;
+        onState('waiting');
         const at = pos.current;
         const next = await refreshTrailer(src);
         if (gone.current) return;
@@ -165,6 +173,7 @@ export default function TrailerFrame({
         progressUpdateInterval={500}
         onLoad={() => onState('ready')}
         onPlaybackStateChanged={onPlaying}
+        onBuffer={onBuffer}
         onProgress={onProgress}
         onEnd={() => onState('ended')}
         onError={onError}
