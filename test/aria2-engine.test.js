@@ -62,3 +62,18 @@ test("people connected and bytes on their way are seen before the first whole pi
   assert.deepEqual([(await aria2.status("gid1")).peers, (await aria2.status("gid1")).checking], [3, true]);
   told = {};
 });
+
+test("a finished film without its resume file is checked and kept, not refused", async () => {
+  const added = async (c, names) => {
+    const dir = aria2.stagingDir(HASH(c));
+    for (const n of names) { fs.mkdirSync(path.dirname(path.join(dir, n)), { recursive: true }); fs.writeFileSync(path.join(dir, n), "x"); }
+    files = [file(1, 0, true)];
+    asked = [];
+    await aria2.add(MAGNET(HASH(c)), HASH(c), 1);
+    fs.rmSync(dir, { recursive: true, force: true });
+    return asked.find(([m]) => m === "aria2.addUri")[1][1]["check-integrity"];
+  };
+  assert.equal(await added("b", []), undefined, "a new download");
+  assert.equal(await added("c", ["c.torrent", "Film/film.mkv", "Film.aria2"]), undefined, "half of it, with its resume file: goes on from there");
+  assert.equal(await added("d", ["d.torrent", "Film/film.mkv"]), "true");
+});

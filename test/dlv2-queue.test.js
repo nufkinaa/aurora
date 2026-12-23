@@ -423,6 +423,23 @@ test("big pieces from slow people: bytes that arrive count before the first whol
   assert.equal(D.active.get(j.id).main.hs.state, "stalled", "nothing more comes");
 });
 
+test("a big film on disk already (the server was started again as it was finished): the minutes its check takes are not held against it", async () => {
+  await reset();
+  const [A, B] = ["a", "b"].map(HASH);
+  engine.define(A);
+  engine.define(B);
+  const req = movie(A);
+  sources[req.imdbId] = [source(A), source(B)];
+  const j = downloads.create(req).job;
+  await flush();
+  engine.set(A, 1, null, { checking: true });
+  await run(10 * 60);
+  assert.equal(jobOf(j.id).infoHash, A);
+  engine.set(A, 1, "all", { speed: 1, seeders: 1 });
+  await run(10);
+  await until(() => jobOf(j.id).status === "done", "the film");
+});
+
 test("two episodes of one pack: what the one gets does not make the other look alive", async () => {
   await reset();
   const A = HASH("a");
