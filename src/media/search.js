@@ -343,7 +343,7 @@ const parseQuery = (q) => {
   }
   return {
     text, f, base, yq, len: f.raw.q.length, words,
-    num: !!base && yq.length < 4 && !NO_NAME.has(base.raw.s), // (a name and a number)
+    num: !!base && yq.length < 4 && !NO_NAME.has(base.raw.s) && !/\d$/.test(base.raw.s), // (a name and a number, not "33 1/3")
     // the name without the year, when a whole year was typed ("her 2013" → "her")
     baseText: base && yq.length === 4 ? words.slice(0, -1).join(" ") : null,
     // Hebrew letters: what they SOUND like, to compare with English titles
@@ -614,6 +614,7 @@ const place = (Q, d, m, livePop, typing) => {
   // first answer for these letters: it goes right under "starts with"
   if (slip && (d.inLibrary || livePop >= 0.9)) m.tier = LIFTED;
   if (!typing) return 0;
+  if (m.tier === NUMBERED && !d.notable) m.tier = 900; // ("apollo 1" is somebody typing Apollo 13)
   if (m.tier === 900) return d.notable ? G_NOTABLE : 0;
   if (m.tier === 1000) {
     if (d.notable || m.ym) return 0;

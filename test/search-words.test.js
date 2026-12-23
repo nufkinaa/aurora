@@ -153,8 +153,9 @@ test("the name and its number: that one before the first film, whatever year the
   }
   assert.equal(engine.suggest("the 1")[0].title, "The 100", "an article is no name");
   assert.equal((await found("the 3")).includes("The Hangover"), false);
-  house({ shows: [cat("show", "Episodes", 2011)] });
+  house({ movies: [cat("movie", "Apollo 13", 1995)], shows: [cat("show", "Episodes", 2011)], seenTitles: () => [cat("movie", "Apollo 1: The Fire", 2017)] });
   assert.deepEqual(await found("episode 10"), [], "nor is what is counted");
+  assert.deepEqual(engine.suggest("apollo 1").map((s) => s.title), ["Apollo 13", "Apollo 1: The Fire"], "nor, while it is typed, a title nobody knows");
 });
 
 test("an episode asked for by a loosely typed name: the show is there, not \"No results\"", async () => {
