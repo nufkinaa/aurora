@@ -97,3 +97,16 @@ describe('joining a film that plays', () => {
     expect(mockVideo.props.paused).toBe(true);
   });
 });
+
+test('on to the next episode with the others, whose film was there first: it starts where they are by then', async () => {
+  Object.assign(party, {current: room({playing: false, position: 0}, {item: {id: 'e4'}}), role: 'guest', me: 'me'});
+  await open(episode, {party: 'ABCD'});
+  await state('play', true, 0);
+  await wait(2500);
+  await picture();
+  await wait(100);
+  expect(mockVideo.props.paused).toBe(true);
+  const held = mockVideo.seeks[mockVideo.seeks.length - 1];
+  expect(held).toBeGreaterThan(4);
+  expect(held).toBeLessThan(6);
+});

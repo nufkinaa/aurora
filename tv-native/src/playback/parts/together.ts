@@ -221,6 +221,8 @@ export const openAt = (p: Session): number | null => {
   const at = targetOf(st, serverNow()) + (st.playing ? OPEN_AHEAD_S : 0);
   return p.dur ? Math.min(at, Math.max(0, p.dur - 10)) : at;
 };
+// Its film has begun, or somebody has moved it: there is a place to land on.
+const begun = (one: NonNullable<typeof party.current>) => !!one.state && (one.state.playing || one.state.position > 0);
 
 const syncs = new WeakMap<Session, ReturnType<typeof makeSync>>();
 
@@ -283,7 +285,10 @@ export const useTogether = (p: Session) => {
       // (nothing to move before the film has loaded: it lands on what they are doing by then; nor while
       // it is out of sight: it catches up when it is back)
       onPartyState(st => {
-        if (p.ours() && !p.pendingLand && !p.unseen()) sync.apply(st, true);
+        const one = p.ours();
+        if (!one || p.unseen()) return;
+        if (p.loaded) sync.apply(st, true);
+        else if (begun(one)) p.pendingLand = landing(one);
       }),
       onPartyUpdate(one => p.ours() && p.set({party: {...one}, waiting: one.waiting || []})),
       onPartyReact(({emoji, by}) => {
