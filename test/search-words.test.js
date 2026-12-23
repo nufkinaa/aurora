@@ -156,3 +156,14 @@ test("the name and its number: that one before the first film, whatever year the
   house({ shows: [cat("show", "Episodes", 2011)] });
   assert.deepEqual(await found("episode 10"), [], "nor is what is counted");
 });
+
+test("an episode asked for by a loosely typed name: the show is there, not \"No results\"", async () => {
+  house({ movies: [cat("movie", "Dune", 2021), cat("movie", "The Second Season", 2010)], shows: [cat("show", "House of the Dragon", 2022), cat("show", "Game of Thrones", 2011)] });
+  const r = await engine.search("house of dragon s2e1", { wait: true, commit: true });
+  assert.equal(r.results[0].title, "House of the Dragon");
+  assert.deepEqual([r.episode.season, r.episode.episode], [2, 1]);
+  assert.deepEqual(await found("game of throne season 2"), ["Game of Thrones"]);
+  assert.deepEqual(await found("dune season 1"), ["Dune"]);
+  assert.equal((await engine.search("game of throne season 2", { wait: true, commit: true })).q, "game of throne season 2");
+  assert.deepEqual(await found("second season"), ["The Second Season"]);
+});

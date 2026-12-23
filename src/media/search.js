@@ -1404,9 +1404,15 @@ const episodeSearch = async (asked, Q, idx, opts) => {
   const whole = opts.asked ? null : rank(Q, idx, { allow: opts.allow || null, limit: 1 })[0];
   if (whole && (whole.kind === "title" || whole.kind === "aka") && whole.tier >= 900) return null;
   const r = await search(asked.title.slice(0, 80), { ...opts, noEpisode: true });
-  const bar = asked.season == null || asked.episode == null ? 1000 : 820;
+  const bar = asked.season == null || asked.episode == null ? 1000 : 760; // ("house of dragon s2e1")
   const i = r.results.findIndex((x) => x.type === "show" && x.match && (x.match.tier >= bar || (x.match.tier >= 560 && x.inLibrary) || x.match.kind === "aka"));
-  if (i < 0) return r.pending ? { ...r, results: [], related: [], relatedLabel: null, relatedKind: null, anchor: null } : null;
+  if (i < 0) {
+    if (r.pending) return { ...r, results: [], related: [], relatedLabel: null, relatedKind: null, anchor: null };
+    if (opts.asked) return null;
+    // no show is called that: what has all the words, or else what the name finds without the numbers
+    const all = await search(Q.text, { ...opts, noEpisode: true });
+    return all.results.length || all.pending ? all : r;
+  }
   const [show] = r.results.splice(i, 1);
   r.results.unshift(show);
   const now = ensureIndex();
