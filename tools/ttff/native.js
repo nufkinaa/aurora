@@ -85,7 +85,7 @@ const main = async () => {
         const since = () => Math.round(performance.now() - t0);
         const row = { label: LABEL, tree, line, run, title: key, kind, spot, at };
         try {
-          if (OLD_PRESS && tree !== "mine" && asked === "h264") get(new http.Agent(), `http://127.0.0.1:${proxy.port}/stream/transcode/${t.id}/0/index.m3u8?v=h264`).catch(() => {});
+          if (OLD_PRESS && tree === "base" && asked === "h264") get(new http.Agent(), `http://127.0.0.1:${proxy.port}/stream/transcode/${t.id}/0/index.m3u8?v=h264`).catch(() => {});
           await get(page, `${base}index.m3u8?${q}`, { "X-Aurora-Start": `at=${at}` });
           const until = Math.floor(Date.now() / 1000) + 300;
           const pl = await get(phone, `${base}index.m3u8?${q}${at > 0 ? `&start=${at}&until=${until}` : ""}`);
