@@ -46,6 +46,20 @@ test("the drive the library is on is unplugged: what was prepared for its titles
   assert.deepEqual(removed, [["film|copy", "the title is no longer in the library"]]);
 });
 
+test("the server started again today: what last night's plan still wanted is not thrown away before the next plan", () => {
+  files = [rec("ep", { madeAt: NOW - 9 * DAY })];
+  hourly();
+  assert.deepEqual(removed, []);
+  // a plan was made, and it does not want it
+  run.lastPlan = { keep: [], make: [] };
+  hourly();
+  assert.deepEqual(removed, [["ep|copy", "not needed for 7 days"]]);
+  // turned off: no plan will ever be made
+  removed = []; run.lastPlan = null; settings.data.overnight = { on: false };
+  hourly();
+  assert.deepEqual(removed, [["ep|copy", "not needed for 7 days"]]);
+});
+
 test("watched by everyone it was made for: the file's own row or the title's, whichever is newer, and one row read, not a whole history", (t) => {
   const kept = ["list", "getProgress", "getTitleRow", "getProgressView"].map((n) => [n, profiles[n]]);
   const stamped = identity.ensureStamped;

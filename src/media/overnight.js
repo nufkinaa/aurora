@@ -414,8 +414,7 @@ const closeRun = (now, why) => {
   run.planAt = 0;
 };
 
-const tidyWith = (wantedKeys, now) => {
-  const t = timing();
+const tidyWith = (wantedKeys, now, staleDays = timing().staleDays) => {
   const gone = plan.cleanup(prepared.list(), {
     mtimeOf: (id) => { const s = prepared.sourceOf(id); return s ? s.mtime : null; },
     finished: finishedBy,
@@ -423,7 +422,7 @@ const tidyWith = (wantedKeys, now) => {
     playing: (id) => { try { return require("../lib/inuse").streamingNow(id); } catch { return false; } },
     wanted: wantedKeys,
     away: require("../lib/libroots").missing().length > 0,
-  }, { now, staleDays: t.staleDays });
+  }, { now, staleDays });
   let freed = 0;
   for (const g of gone) freed += prepared.remove(g.key, g.why);
   return { removed: gone, freed };
@@ -675,7 +674,8 @@ const start = () => {
   tidyTimer = deps.setInterval(() => {
     try {
       const w = run.lastPlan ? new Set([...run.lastPlan.keep, ...run.lastPlan.make.map((x) => x.key)]) : new Set();
-      if (!run.job) tidyWith(w, deps.now());
+      // (no plan since the start: what is still wanted is not known before tonight's)
+      if (!run.job) tidyWith(w, deps.now(), !run.lastPlan && settings().on ? Infinity : undefined);
     } catch {}
   }, 3600 * 1000);
 };
