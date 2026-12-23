@@ -67,3 +67,46 @@ test("a film is read 256 KB at a time from an SSD", async (t) => {
     assert.equal(Math.max(...asked), 256 * 1024, p);
   }
 });
+
+// The drives as they are now: `down` holds the folder that does not answer (null: all do).
+const drivesNow = (down) => {
+  const { live } = H.S("lib/drives")._internals;
+  live.mountsAt = Date.now();
+  live.drives = [{ id: nas, mount: nas, network: true }];
+  live.state.set(nas, { total: null, free: null, answering: !down, roots: {} });
+};
+// Every look at a file on `root` that would hold the server while it lasts, and the ones that would not.
+const looksAt = (t, root) => {
+  const looks = { held: [], free: [] };
+  for (const [o, name, list] of [[fs, "existsSync", looks.held], [fs, "statSync", looks.held], [fs, "openSync", looks.held], [fs.promises, "stat", looks.free]]) {
+    const real = o[name];
+    o[name] = (p, ...rest) => { if (String(p).startsWith(root)) list.push(`${name} ${path.basename(String(p))}`); return real.call(o, p, ...rest); };
+    t.after(() => { o[name] = real; });
+  }
+  return looks;
+};
+
+test("a goodbye does not wait for a drive that hangs: the title's other version is on one", async (t) => {
+  const here = idOf(files.here);
+  const there = idOf(files.there);
+  const said = [];
+  const remux = H.S("media/remux");
+  const versions = H.S("media/versions"); // (one film in two folders is one title by its IMDb id, which nobody asks for here)
+  const real = [remux.release, versions.group];
+  remux.release = (id) => { said.push(id); };
+  versions.group = () => ({ ids: [here, there] });
+  t.after(() => { [remux.release, versions.group] = real; drivesNow(false); });
+  const bye = async () => (await fetch(`${base}/stream/transcode/${here}/jit/bye`, { method: "POST" })).status;
+
+  drivesNow(false);
+  const looks = looksAt(t, nas);
+  assert.equal(await bye(), 204);
+  assert.deepEqual(said.sort(), [here, there].sort());
+  assert.deepEqual(looks.held, [], "a drive that begins to hang now would hold the whole server");
+
+  drivesNow(true);
+  said.length = looks.free.length = 0;
+  assert.equal(await bye(), 204);
+  assert.deepEqual(said, [here]);
+  assert.deepEqual([...looks.held, ...looks.free], [], "a drive known not to answer is not asked");
+});

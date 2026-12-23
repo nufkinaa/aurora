@@ -693,7 +693,7 @@ router.get("/stream/transcode/:id/jit/index.m3u8", async (req, res) => {
 // (remux.release, same ownership rule — media/goodbye.js): the TV app plays
 // those, and sends this beacon on leaving the player; before, its job ran on
 // until the idle sweep, 2.5 minutes later, holding an encoder for nobody.
-router.post("/stream/transcode/:id/jit/bye", (req, res) => {
+router.post("/stream/transcode/:id/jit/bye", async (req, res) => {
   const viewer = viewerOf(req);
   // (every version of the title: the one the person chose played, and an older app says
   // goodbye to the one it had asked for)
@@ -702,7 +702,9 @@ router.post("/stream/transcode/:id/jit/bye", (req, res) => {
     const entry = resolveKind(id, "video");
     if (!entry) continue;
     try {
-      const st = fs.statSync(entry.path);
+      // (another version may lie on another drive than the one this request was let through for)
+      if (drivesLib().isDown(entry.path)) continue;
+      const st = await fs.promises.stat(entry.path);
       jit.release(`${id}-${Math.floor(st.mtimeMs)}`, viewer);
       remux.release(id, st.mtimeMs, viewer);
     } catch {}
