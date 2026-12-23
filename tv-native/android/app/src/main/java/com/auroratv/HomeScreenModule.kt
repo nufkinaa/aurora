@@ -32,6 +32,10 @@ import com.facebook.react.bridge.ReadableArray
 class HomeScreenModule(private val ctx: ReactApplicationContext) : ReactContextBaseJavaModule(ctx) {
   override fun getName() = "AuroraHomeScreen"
 
+  // The rows are written and cleared one after the other, as they were asked for: a thread each could
+  // clear the next profile's rows with the last one's.
+  private val rows = java.util.concurrent.Executors.newSingleThreadExecutor()
+
   // Copied out of the bridge's array on the calling thread, so the worker
   // thread below never touches a bridge object.
   private fun entries(items: ReadableArray): List<Map<String, Any?>> {
@@ -50,13 +54,13 @@ class HomeScreenModule(private val ctx: ReactApplicationContext) : ReactContextB
       return
     }
     val list = entries(items)
-    Thread {
+    rows.execute {
       try {
         promise.resolve(HomeScreenRows.writeWatchNext(ctx.applicationContext, list, base, session))
       } catch (e: Exception) {
         promise.reject("homescreen", e.message ?: "could not write the Continue watching row")
       }
-    }.start()
+    }
   }
 
   @ReactMethod
@@ -66,13 +70,13 @@ class HomeScreenModule(private val ctx: ReactApplicationContext) : ReactContextB
       return
     }
     val list = entries(items)
-    Thread {
+    rows.execute {
       try {
         promise.resolve(HomeScreenRows.writeChannel(ctx.applicationContext, name, list, base, session))
       } catch (e: Exception) {
         promise.reject("homescreen", e.message ?: "could not write the channel")
       }
-    }.start()
+    }
   }
 
   /**
@@ -159,8 +163,7 @@ class HomeScreenModule(private val ctx: ReactApplicationContext) : ReactContextB
   /** Signing out, or the viewer switching the feature off: take our rows away. */
   @ReactMethod
   fun clear(promise: Promise) {
-    Thread {
-      promise.resolve(HomeScreenRows.clear(ctx.applicationContext))
-    }.start()
+    HomeScreenRows.forget(ctx.applicationContext)
+    rows.execute { promise.resolve(HomeScreenRows.clear(ctx.applicationContext)) }
   }
 }

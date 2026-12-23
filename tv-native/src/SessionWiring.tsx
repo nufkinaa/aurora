@@ -11,6 +11,7 @@ import {onDownloadLanded, setDownloadNotices, setPersonReadyNotice} from './home
 import {patchMe, useMe} from './navSection';
 import {enterPerson, leavePerson, onPersonPrefs, personNow, refreshPerson, setProfileReadSink} from './personSync';
 import {readyText} from './readyNotice';
+import {downloadsUnsure, onDownloadGone} from './homeScreen';
 import {setPrefetchProfile, stopPrefetch} from './prefetch';
 import {connect, disconnect, onMessage, setIdentity} from './realtime';
 import {replaceEndedToast} from './replaceLogic';
@@ -125,7 +126,13 @@ export default function SessionWiring() {
       // and a TV notification is posted when it is news (DownloadNotices.kt).
       onDownloadLanded(job);
     });
+    const e = onMessage('download_removed', d => onDownloadGone(String(d.id)));
+    const f = onMessage('welcome', downloadsUnsure);
+    const g = onMessage('library_updated', downloadsUnsure);
     return () => {
+      e();
+      f();
+      g();
       p();
       a();
       b();

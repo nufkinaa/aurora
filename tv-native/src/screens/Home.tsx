@@ -39,6 +39,7 @@ import {warmItem, warmSections} from '../prefetch';
 import {overHome} from '../remote/open';
 import {restWindow} from '../rowWindow';
 import {homeUsable} from '../telemetry';
+import {showToast} from '../toast';
 import theme, {useTvMetrics} from '../theme';
 import {nextOf, picksOf, stays, useTurns} from '../turns';
 import {track} from '../usage';
@@ -119,7 +120,8 @@ export default function Home({navigation}: NativeStackScreenProps<RootStackParam
   const join = useCallback(
     async (p: PartySummary) => {
       const route = await resolvePartyRoute(p.code);
-      if (!route || !canNavigate(navigation)) return;
+      if (!route) return showToast('That watch party has ended');
+      if (!canNavigate(navigation)) return;
       track('feat', {f: 'party_join'});
       navigation.push('Player', {...route, party: p.code});
     },
@@ -361,10 +363,10 @@ export default function Home({navigation}: NativeStackScreenProps<RootStackParam
     // Every one of these holds a button: without a focused view no key reaches the app.
     return (
       <View style={styles.center}>
-        {error ? (
-          <ErrorState message="Can't reach Aurora" detail="Check your connection, or give it a moment." onAction={retry} />
-        ) : data ? (
+        {data ? (
           <Empty message={emptyLine.message} detail={emptyLine.detail} actionLabel="Try again" onAction={retry} />
+        ) : error ? (
+          <ErrorState message="Can't reach Aurora" detail="Check your connection, or give it a moment." onAction={retry} />
         ) : (
           <>
             <ActivityIndicator color={colors.text} size="large" />

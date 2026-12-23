@@ -114,8 +114,12 @@ const logos = new Map<string, {width: number; height: number} | null>();
 /** The title's drawn name, or its name in type. */
 export function Name({name, imdb}: {name: string; imdb: string | null}) {
   const [, redraw] = useState(0);
+  // One that did not come this time (the server still fetches it, or starts again): in type while it is on
+  // screen, asked for again the next time.
+  const [late, setLate] = useState<string | null>(null);
   const src = logoArt(imdb);
-  const box = src ? logos.get(src.uri) : null;
+  if (late && late !== src?.uri) setLate(null);
+  const box = !src || late === src.uri ? null : logos.get(src.uri);
   const learn = (v: {width: number; height: number} | null) => {
     logos.set(src!.uri, v);
     redraw(n => n + 1);
@@ -141,7 +145,7 @@ export function Name({name, imdb}: {name: string; imdb: string | null}) {
           const k = width && height ? Math.min(LOGO.w / width, LOGO.h / height) : 0;
           learn(k ? {width: Math.round(width * k), height: Math.round(height * k)} : null);
         }}
-        onError={() => learn(null)}
+        onError={e => (/\bcode=404\b/.test(String(e.nativeEvent?.error)) ? learn(null) : setLate(src.uri))}
       />
     </View>
   );
