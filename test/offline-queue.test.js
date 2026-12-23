@@ -256,6 +256,33 @@ test("cancel: a queued copy leaves the line, a running one is stopped, and a mad
   });
 });
 
+test("cancel: a device that asked twice (it paused, its line was gone) is one, and a wish's copy is nobody's once the wish is gone", async () => {
+  await harness(async ({ spawned }) => {
+    const phone = { who: "phone" }, laptop = { who: "laptop" };
+    offline.prepare("hevcfilm0001", "720", {}, phone);
+    offline.prepare("hevcfilm0001", "720", {}, phone);
+    offline.prepare("hevcfilm0001", "720", {}, laptop);
+    await tick();
+    assert.equal(offline.cancel("hevcfilm0001", "720", {}, phone).cancelled, false, "the laptop waits still");
+    assert.equal(offline.cancel("hevcfilm0001", "720", {}, phone).cancelled, false, "and is not counted out by a phone that says it twice");
+    assert.equal(offline.cancel("hevcfilm0001", "720", {}, laptop).cancelled, true);
+    await tick(); await tick();
+    assert.deepEqual(spawned[0].signals, ["SIGKILL"]);
+    // a wish keeps its copy for days, but nobody made it ahead of time
+    const wish = { who: "wish:a", keepMs: 3 * 24 * 3600 * 1000, person: true };
+    offline.prepare("hevcfilm0002", "720", {}, wish);
+    await tick();
+    assert.equal(offline.cancel("hevcfilm0002", "720", {}, { who: "wish:a" }).cancelled, true);
+    await tick(); await tick();
+    assert.deepEqual(spawned[1].signals, ["SIGKILL"], "the server does not encode a film for a wish that is gone");
+    // both: the one who asked by hand has it still
+    offline.prepare("hevcfilm0003", "720", {}, wish);
+    offline.prepare("hevcfilm0003", "720", {}, phone);
+    assert.equal(offline.cancel("hevcfilm0003", "720", {}, { who: "wish:a" }).cancelled, false);
+    assert.equal(offline.status("hevcfilm0003", "720").state, "queued");
+  });
+});
+
 test("a copy that failed can be asked for again, and one the sweep removed is made again", async () => {
   await harness(async ({ spawned }) => {
     offline.prepare("h264mkv00001", "original", {});

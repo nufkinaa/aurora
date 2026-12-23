@@ -38,10 +38,12 @@ const MAX_BYTES = Math.max(1, Number(config.offlineCacheGb) || 8) * 1024 ** 3;
 const IN_USE_MS = 30 * 60 * 1000;
 const HEADROOM_BYTES = 5 * 1024 ** 3; // free space that must remain after a copy is made
 
-// "<id>|<quality>" -> { state, progress, error, caps, keepMs, ahead, wanted,
+// "<id>|<quality>" -> { state, progress, error, caps, keepMs, ahead, house, wanted,
 //   lane, child, place, startedAt, queuedAt, lastOutputAt, shed, cancelled, stalled }
 //   ahead   made ahead of time (preconvert.js): nobody is waiting for it
-//   wanted  how many people's requests are waiting for it (cancel() counts down)
+//   house   it was asked for ahead of time as well: a person's cancel does not stop it
+//   wanted  who waits for it (a Set): a device that asks again (it paused, it was off the line)
+//           is one still, or its cancel would leave the server making a copy for nobody
 const jobs = new Map();
 const queue = []; // { id, q, ahead, lane } — in the order asked; a person's go first (takeNext)
 const lanes = { copy: null, encode: null }; // the job key running in each lane
@@ -432,8 +434,10 @@ const status = (id, quality, caps = {}) => {
 // A request WITHOUT keepMs is a person's: it goes ahead of every copy made ahead of
 // time, and one of those running in its lane is set aside for it. `person: true`
 // with a keepMs: a device's wish (offlinewish.js), kept until the phone comes back
-// and still ahead of the copies made ahead of time.
-const prepare = (id, quality, caps = {}, { keepMs = 0, person: asPerson = null } = {}) => {
+// and still ahead of the copies made ahead of time. `who`: whose request it is
+// (a session, a wish); a caller that does not say is somebody else every time.
+let nobody = 0;
+const prepare = (id, quality, caps = {}, { keepMs = 0, person: asPerson = null, who = null } = {}) => {
   const e = entryFor(id);
   const q = e ? variantOf(e.path, normQuality(quality), caps).v : normQuality(quality);
   const key = jobKey(id, q);
@@ -445,8 +449,10 @@ const prepare = (id, quality, caps = {}, { keepMs = 0, person: asPerson = null }
   if (st.state === "ready") return st;
   if (st.state === "working" || st.state === "queued") {
     const job = jobs.get(key);
-    if (job && person) {
-      job.wanted = (job.wanted || 0) + 1;
+    job.keepMs = Math.max(job.keepMs || 0, keepMs);
+    if (!person) job.house = true;
+    if (person) {
+      job.wanted.add(who || `?${++nobody}`);
       if (job.ahead) {
         // the copy being made ahead of time is the one this person wants: it
         // is theirs now, with their place in the line
@@ -472,7 +478,7 @@ const prepare = (id, quality, caps = {}, { keepMs = 0, person: asPerson = null }
     return { state: "error", quality: splitV(q).q, error: SHORT };
   }
   const lane = isEncode(q) ? "encode" : "copy";
-  jobs.set(key, { state: "queued", progress: 0, caps, keepMs, ahead: !person, wanted: person ? 1 : 0, lane, queuedAt: Date.now() });
+  jobs.set(key, { state: "queued", progress: 0, caps, keepMs, ahead: !person, house: !person, wanted: new Set(person ? [who || `?${++nobody}`] : []), lane, queuedAt: Date.now() });
   queue.push({ id, q, ahead: !person, lane });
   if (person) makeRoomFor(key);
   pump();
@@ -497,15 +503,15 @@ const makeRoomFor = (key) => {
 
 // A person's Cancel. The copy stops when nobody else is waiting for it; one that is
 // also being made ahead of time goes back to being that.
-const cancel = (id, quality, caps = {}) => {
+const cancel = (id, quality, caps = {}, { who = null } = {}) => {
   const e = entryFor(id);
   const q = e ? variantOf(e.path, normQuality(quality), caps).v : normQuality(quality);
   const key = jobKey(id, q);
   const job = jobs.get(key);
   if (!job || (job.state !== "queued" && job.state !== "working")) return { state: "idle", quality: splitV(q).q, cancelled: false };
-  if (job.wanted > 0) job.wanted--;
-  if (job.wanted > 0) return { ...status(id, q, job.caps || {}), cancelled: false };
-  if (job.keepMs > 0) {
+  if (!job.wanted.delete(who)) job.wanted.delete([...job.wanted].find((x) => x.startsWith("?")));
+  if (job.wanted.size) return { ...status(id, q, job.caps || {}), cancelled: false };
+  if (job.house) {
     job.ahead = true;
     for (const x of queue) if (jobKey(x.id, x.q) === key) x.ahead = true;
     return { ...status(id, q, job.caps || {}), cancelled: false };

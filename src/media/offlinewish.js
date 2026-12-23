@@ -149,7 +149,7 @@ const remove = (profileId, id, { saved = false } = {}) => {
   const gone = [w, ...(saved ? [] : data().filter((x) => x.parentId === w.id))];
   for (const x of gone) {
     if (!saved && x.asked && x.libraryId) {
-      try { deps.offline.cancel(x.libraryId, x.readyQuality || x.quality, capsOf(x)); } catch {}
+      try { deps.offline.cancel(x.libraryId, x.readyQuality || x.quality, capsOf(x), { who: `wish:${x.id}` }); } catch {}
     }
   }
   const ids = new Set(gone.map((x) => x.id));
@@ -212,7 +212,7 @@ const makeReady = (w, libId, { quiet = false } = {}) => {
   // copies, and the copy folder keeps it a few days, in case the phone only comes back
   // tomorrow.
   try {
-    const st = deps.offline.prepare(libId, q, capsOf(w), { keepMs: KEEP_COPY_MS, person: true });
+    const st = deps.offline.prepare(libId, q, capsOf(w), { keepMs: KEEP_COPY_MS, person: true, who: `wish:${w.id}` });
     w.asked = st && (st.state === "queued" || st.state === "working");
     if (st && st.state === "error") w.note = [w.note, `The server could not prepare it yet: ${st.error}.`].filter(Boolean).join(" ");
     else if (st && st.state === "ready") pushReady(w);
