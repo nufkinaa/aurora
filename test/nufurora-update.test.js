@@ -399,6 +399,39 @@ describe("nufurora auto-update (scripts/nufurora/update.sh)", { concurrency: tru
     assert.doesNotMatch(await git(fx.srv, "for-each-ref", "--format=%(refname)", "refs/remotes"), /somebody/);
   });
 
+  // git stops at a file it cannot write (a full disk; here a filter that fails) when it has
+  // written those before it.
+  it("a merge that stops half-way leaves nothing of the new version, and the next run takes it", async (t) => {
+    const fx = await fixture(t);
+    const old = await head(fx);
+    const sha = await release(fx, "1.1.0", { files: { "README.md": "new\n", "a-new.txt": "new\n", "z-last.txt": "new\n" } });
+    fs.writeFileSync(path.join(fx.srv, ".git", "info", "attributes"), "z-last.txt filter=full\n");
+    await git(fx.srv, "config", "filter.full.smudge", "false");
+    await git(fx.srv, "config", "filter.full.required", "true");
+    fs.writeFileSync(path.join(fx.srv, "my-notes.txt"), "untracked\n");
+    let r = await run(fx);
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.log, /git merge --ff-only failed/);
+    assert.equal(await head(fx), old);
+    assert.equal(await git(fx.srv, "status", "--porcelain"), "?? my-notes.txt");
+    assert.equal(fs.readFileSync(path.join(fx.srv, "README.md"), "utf8"), "aurora\n");
+    assert.doesNotMatch(stateOf(fx), /pending=/);
+
+    // the same, stopped by a power cut: only the state file knows
+    writeFiles(fx.srv, { "README.md": "new\n", "a-new.txt": "ne", "z-last.txt": "mine, and not from there\n" });
+    fs.appendFileSync(path.join(fx.srv, "data", "auto-update.state"), `pending=${old} ${sha}\n`);
+    r = await run(fx);
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.log, /stopped half-way/);
+    assert.equal(await git(fx.srv, "status", "--porcelain"), "?? my-notes.txt\n?? z-last.txt", "a file somebody else put there stays");
+    fs.rmSync(path.join(fx.srv, "z-last.txt"));
+    await git(fx.srv, "config", "filter.full.smudge", "cat");
+    r = await run(fx);
+    assert.equal(r.code, 0, r.out);
+    assert.equal(await head(fx), sha);
+    assert.equal(fx.fake.restarts, 1);
+  });
+
   it("the example of the settings shows the defaults the script really has", () => {
     const example = fs.readFileSync(path.join(ROOT, "scripts", "nufurora", "update.conf.example"), "utf8");
     const shown = Object.fromEntries([...example.matchAll(/^#([A-Z0-9_]+)=(.*)$/gm)].map(([, k, v]) => [k, v.replace(/^"(.*)"$/, "$1")]));

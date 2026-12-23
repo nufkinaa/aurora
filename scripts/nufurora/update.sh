@@ -88,15 +88,15 @@ state_get() {
 }
 state_set() {
   [ "$DRY_RUN" = 1 ] && return 0
-  local tmp="$STATE_FILE.tmp.$$" val=${2//[$'\r\n']/ } line
-  {
-    if [ -f "$STATE_FILE" ]; then
-      while IFS= read -r line || [ -n "$line" ]; do
-        case "$line" in "$1="*) ;; *) printf '%s\n' "$line" ;; esac
-      done < "$STATE_FILE"
-    fi
-    if [ -n "$val" ]; then printf '%s=%s\n' "$1" "$val"; fi
-  } > "$tmp" && mv -f "$tmp" "$STATE_FILE"
+  local tmp="$STATE_FILE.tmp.$$" val=${2//[$'\r\n']/ } line all=""
+  if [ -f "$STATE_FILE" ]; then
+    while IFS= read -r line || [ -n "$line" ]; do
+      case "$line" in "$1="*) ;; *) all+="$line"$'\n' ;; esac
+    done < "$STATE_FILE"
+  fi
+  if [ -n "$val" ]; then all+="$1=$val"$'\n'; fi
+  # (in one piece: on a full disk the old file stays whole)
+  if printf '%s' "$all" 2>/dev/null > "$tmp"; then mv -f "$tmp" "$STATE_FILE"; else rm -f "$tmp"; fi
   return 0
 }
 
@@ -289,6 +289,22 @@ run_npm() {
   return 1
 }
 
+# A merge that stops half-way (the disk is full, the machine goes down) leaves the files it
+# had written and moves nothing: "changed by hand" from then on, and half a new version for
+# the next restart. The folder ($1) was clean before, so of what $2 changes the tracked files
+# go back, and new ones go where they are $2's as far as they were written.
+undo_half_merge() {
+  local old=$1 new=$2 f size lock
+  lock="$(g rev-parse --absolute-git-dir)/index.lock"
+  if [ -e "$lock" ]; then echo "$lock is there: another git is at work, or one was killed (then delete that file)"; return 1; fi
+  while IFS= read -r -d '' f; do
+    [ -f "$AURORA_DIR/$f" ] && [ ! -L "$AURORA_DIR/$f" ] || continue
+    size=$(wc -c < "$AURORA_DIR/$f")
+    if g show "$new:$f" 2>/dev/null | head -c "$size" | cmp -s - "$AURORA_DIR/$f"; then rm -f "$AURORA_DIR/$f"; fi
+  done < <(g diff -z --no-renames --name-only --diff-filter=A "$old" "$new")
+  g diff -z --no-renames --name-only --diff-filter=a "$old" "$new" | (cd "$AURORA_DIR" && xargs -0 -r git checkout -q "$old" -- 2>&1)
+}
+
 # Wait for /healthz to say ok, with version $1 (when known), from a process
 # younger than the restart issued at $2 (epoch s).
 wait_healthy() {
@@ -382,10 +398,15 @@ apply_update() {
     log "updating to $label: $(short "$old") (${old_ver:-?}) -> $(short "$new") (${new_ver:-?}); npm ci: $npm_word; restart via $RESTART_METHOD ($RESTART_WHY)"
     if ! out=$(g merge --ff-only "$new" 2>&1); then
       log "git merge --ff-only failed: $(printf '%s' "$out" | oneline)"
-      state_set pending ""
       if [ "$(g rev-parse HEAD)" != "$old" ]; then
+        state_set pending ""
         g reset -q --keep "$old" >/dev/null 2>&1 || { log "could not move back to $(short "$old"): a person must look"; alert "Aurora auto-update: git merge failed and the folder could not be moved back to $(short "$old")"; return 3; }
+      elif [[ "$out" != *index.lock* ]] && ! out=$(undo_half_merge "$old" "$new"); then # (the next run tries again: pending stays)
+        log "could not put the files of $(short "$old") back: $(printf '%s' "$out" | oneline)"
+        count_failure "git merge failed, and the files could not be put back"
+        return 1
       fi
+      state_set pending ""
       count_failure "git merge failed"
       return 1
     fi
@@ -556,6 +577,10 @@ main() {
       return $?
     fi
     log "an earlier run was stopped half-way ($(short "$p_old") -> $(short "$p_new")); the folder is at $(short "$head") now, so it is left as it is"
+    if [ "$head" = "$p_old" ] && [ "$DRY_RUN" != 1 ] && ! out=$(undo_half_merge "$p_old" "$p_new"); then
+      refuse halfmerge "could not put the files of $(short "$p_old") back: $(printf '%s' "$out" | oneline)"
+      return 1
+    fi
     state_set pending ""
   fi
 
