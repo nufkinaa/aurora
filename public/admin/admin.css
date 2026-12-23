@@ -298,3 +298,10 @@ body:has(dialog[open]) #toast { inset: calc(14px + env(safe-area-inset-top)) aut
 /* a short window: only the pages of the place one is in */
 @media (min-width: 1000px) and (max-height: 860px) { .pages { display: none; } .in .pages { display: block; } }
 @media (pointer: coarse) { .btn.small { position: relative; } .btn.small::after { content: ""; position: absolute; inset: -4px; } .sw { box-sizing: content-box; margin: -7px; border: 7px solid transparent; border-radius: 23px; background-clip: padding-box; } }
+/* a tablet: a finger, and room */
+@media (pointer: coarse) and (min-width: 700px) and (max-width: 1250px) { .numbers { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (pointer: coarse) and (min-width: 1000px) {
+  #app:not(.locked) { grid-template-columns: 214px minmax(0, 1fr); gap: 40px; } .two { gap: 0 40px; }
+  .place > a { min-height: 46px; } .place a { min-height: 44px; font-size: 15px; } .pages { display: none; } .in .pages { display: block; }
+  .find { height: 46px; } .find kbd { display: none; }
+}

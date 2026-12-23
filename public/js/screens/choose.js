@@ -1,7 +1,7 @@
 // Help me choose: one title that fills the screen, one honest line that says
 // why, when it would end, and two answers: Play, or "Not this". Nothing comes
 // twice until everything was shown, and the one before is a press away.
-import { el, icons, emptyState, fmtDuration, endsAt, scoreMark, viewWidth } from "../ui.js";
+import { el, icons, emptyState, fmtDuration, endsAt, scoreMark, isPhone } from "../ui.js";
 import { api } from "../api.js";
 import { state, watchState, audienceKey } from "../state.js";
 import { navigate } from "../router.js";
@@ -118,7 +118,7 @@ export const renderChoose = async (root) => {
     let was = past.length - 2;
     while (was >= 0 && kind && past[was].it.type !== kind) was--;
     const before = past[was];
-    const small = viewWidth() <= 760;
+    const small = isPhone();
     foot.replaceChildren(...[
       before && el("button", { type: "button", class: "btn quiet small focusable", "data-ui": "choose.back", "aria-label": `Back to ${before.it.title}`, onclick: () => { past = past.slice(0, was + 1); ahead = e; paint(); } }, el("span", { html: icons.back, "aria-hidden": "true" }), el("span", { dir: "auto" }, small ? "Previous" : `Back to ${before.it.title}`)),
       !(state.profile && state.profile.kids) && el("a", { class: "btn quiet small focusable", href: "#/group", "data-ui": "choose.together" }, el("span", { html: icons.people, "aria-hidden": "true" }), "Choose together"),

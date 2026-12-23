@@ -1,8 +1,9 @@
-// The frame round every screen: the bar (desktop), the dock (phone), the light
-// that follows your pointer or finger, your face with the ring of what is on
+// The frame round every screen: the bar (computers), the dock (phones, and
+// tablets: on a wide one it is the rail at the left), the light that follows your pointer or finger, your face with the ring of what is on
 // its way. The markup is in index.html, so it is there with the first paint;
 // this file makes it answer.
-import { $, $$ } from "./ui.js";
+import { $, $$, isTablet, hasRail } from "./ui.js";
+import { cameFrom, navigate } from "./router.js";
 import { fillAvatar } from "./avatar.js";
 import { track } from "./usage.js";
 
@@ -16,10 +17,12 @@ const PLACES = {
   search: "search", discover: "search", person: "search", downloads: "downloads", saved: "downloads",
   you: "you", preferences: "you", new: "you", wrapped: "you", taste: "you", household: "home", group: "you", choose: "search", franchise: "search",
 };
-const IN_DOCK = { movies: "browse", shows: "browse", search: "browse" };
+const IN_DOCK = { movies: "browse", shows: "browse", search: "browse" }; // (a phone's; a tablet has them all)
+const TOPS = new Set(["", "movies", "shows", "list", "search", "downloads"]); // what a place opens with; anything else is a page inside
 let place = null;
 const setPlace = (hash = location.hash) => {
   const word = hash.replace(/^#\/?/, "").split(/[/?]/)[0];
+  document.documentElement.classList.toggle("deep", !TOPS.has(word));
   // (a title or a person opened from somewhere keeps that place lit)
   if (word === "discover" || word === "movie" || word === "show" || word === "person") { if (place) return; }
   place = PLACES[word] ?? place ?? "home";
@@ -55,19 +58,23 @@ const light = (box) => {
   pool.className = "pool";
   box.prepend(pool);
   let off = 0;
+  let stood = false; // in the rail it lies beside a place, not under it
   const go = (a, near = true) => {
     clearTimeout(off);
-    const fresh = !pool.classList.contains("lit");
+    const stands = box === dock && hasRail();
+    const fresh = !pool.classList.contains("lit") || stands !== stood;
+    stood = stands;
     if (fresh) pool.style.transition = "opacity 200ms";
-    pool.style.width = `${a.offsetWidth}px`;
-    pool.style.transform = `translateX(${a.offsetLeft}px)`;
+    pool.style.width = stands ? "" : `${a.offsetWidth}px`;
+    pool.style.height = stands ? `${a.offsetHeight}px` : "";
+    pool.style.transform = stands ? `translateY(${a.offsetTop}px)` : `translateX(${a.offsetLeft}px)`;
     if (fresh) { void pool.offsetWidth; pool.style.transition = ""; }
     pool.classList.add("lit");
     pool.classList.toggle("near", near);
   };
   const home = () => {
-    const a = box.querySelector("[aria-current]");
-    if (a && a.offsetWidth) go(a, false); else pool.classList.remove("lit", "near");
+    const a = $$("[aria-current]", box).find((x) => x.offsetWidth);
+    if (a) go(a, false); else pool.classList.remove("lit", "near");
   };
   const away = (ms) => { clearTimeout(off); off = setTimeout(home, ms); };
   homes.push(home);
@@ -107,6 +114,7 @@ const find = $("#find");
 const send = (name, q) => dispatchEvent(new CustomEvent(name, { detail: { q } }));
 const onSearch = () => /^#\/search/.test(location.hash);
 export const wideField = () => (find && find.offsetParent !== null ? find : null);
+const ownField = () => $("#find-own")?.focus({ preventScroll: true });
 
 export const initShell = ({ onFace }) => {
   light($("#tabs"));
@@ -115,17 +123,30 @@ export const initShell = ({ onFace }) => {
   for (const box of [bar, dock]) box.addEventListener("click", (e) => {
     const a = e.target.closest("[data-place]");
     if (!a) return;
+    // (a tablet's You is the menu a computer has behind your face)
+    if (a.dataset.place === "you" && isTablet()) { e.preventDefault(); return onFace(a, e.isTrusted && e.detail === 0); }
     track("nav", { to: a.getAttribute("href") });
     // The place you are already in: back to its top, as every phone app does.
-    if (a.getAttribute("href") === (location.hash || "#/")) { e.preventDefault(); scrollTo({ top: 0, behavior: "smooth" }); }
+    if (a.getAttribute("href") !== (location.hash || "#/")) return;
+    e.preventDefault();
+    scrollTo({ top: 0, behavior: "smooth" });
+    if (a.dataset.place === "search") ownField(); // (Search once more is the keyboard)
   });
+  $("#back").addEventListener("click", () => (cameFrom() ? history.back() : navigate("#/")));
+  // What only a tablet needs comes when it is one.
+  let tablet = false;
+  const forTablet = () => { if (!tablet && isTablet()) { tablet = true; import("./tablet.js").catch(() => { tablet = false; }); } };
+  addEventListener("resize", forTablet);
+  forTablet();
   addEventListener("hashchange", () => { setPlace(); showBar(); });
   addEventListener("aurora-route-start", () => setPlace()); // (an address put in the place of another tells nobody)
   // "/" is the search, from anywhere that is not a field
   document.addEventListener("keydown", (e) => {
     if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || "") || document.querySelector(".ui-overlay, .player")) return;
     e.preventDefault();
-    if (wideField()) { find.focus(); find.select(); } else location.hash = "#/search";
+    if (wideField()) { find.focus(); find.select(); }
+    else if (onSearch()) ownField();
+    else { location.hash = "#/search"; addEventListener("aurora-route", ownField, { once: true }); }
   });
   // Typing in the bar opens the search with the first letter; a press on the
   // field opens it at once (what others look for is worth seeing). Reaching

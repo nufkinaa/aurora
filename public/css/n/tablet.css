@@ -1,0 +1,88 @@
+/* A tablet: a finger, and room (n/tokens.css says when). It has what a computer has,
+   and here is what a hand needs on top: its places at the thumb, whole cards with the
+   next one looking round the edge, and nothing smaller than a fingertip. */
+@media (--tablet) {
+  .dock { padding-inline: calc(max(10px, 50vw - 390px) + var(--safe-l)) calc(max(10px, 50vw - 390px) + var(--safe-r)); -webkit-user-select: none; user-select: none; }
+  .dock a { font-size: .78rem; -webkit-touch-callout: none; }
+  /* (the bar goes, and leaves a strip of itself behind the clock) */
+  .bar.away { transform: translateY(calc(var(--safe-t) - 100%)); } .bar > * { transition: opacity 160ms; } .bar.away > * { opacity: 0; }
+
+  /* rows: so many whole cards, and a look at the next */
+  :root { --cards: 3.4; --gaps: 48px; --wides: 2.3; --wide-gaps: 32px; }
+  .card { width: calc((100vw - var(--rail, 0px) - var(--x) - var(--gaps)) / var(--cards)); }
+  .card.wide { width: calc((100vw - var(--rail, 0px) - var(--x) - var(--wide-gaps)) / var(--wides)); }
+  .row-scroller { scroll-padding-left: calc(var(--x) + var(--safe-l)); }
+  .grid { grid-template-columns: repeat(auto-fill, minmax(146px, 1fr)); }
+
+  /* a fingertip is 44 */
+  .btn.small, .modal-x, .file-bar .icon-btn { min-height: 44px; } .btn-icon.small, .modal-x { width: 44px; }
+  .card-more { width: 44px; height: 44px; right: -10px; top: -7px; }
+  .search-mic, .find-field .search-mic, .find-field .icon-btn { width: 44px; height: 44px; }
+  .words > * { padding-block: 11px; min-width: 44px; } .seasons .icon-btn { margin-inline-start: 0; } .find-looked button { min-width: 44px; }
+  .panel-more, .end-card > .btn, .end-next .btn.quiet { min-height: 44px; } .party-reacts button { width: 44px; }
+  .row-link { min-height: 44px; margin-block: 0 -10px; } .list-tools { gap: 12px; }
+}
+@media (--tablet) and (max-width: 999px) {
+  .title-page .hero-story { max-width: 560px; }
+  .title-page .hero-art::after { background: linear-gradient(90deg, rgba(7, 7, 13, .62), rgba(7, 7, 13, .34) 46%, transparent 86%), linear-gradient(0deg, rgba(7, 7, 13, .84), rgba(7, 7, 13, .62) 26%, rgba(7, 7, 13, .24) 48%, transparent 66%); }
+  .find-best { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 26px; } .find-acts > .btn-icon { flex: none; }
+}
+@media (--tablet) and (min-width: 660px) { :root { --cards: 4.4; --gaps: 64px; } }
+@media (--rail) { :root { --cards: 5.4; --gaps: 80px; --wides: 3.3; --wide-gaps: 48px; } }
+@media (--rail) and (min-width: 1100px) { :root { --cards: 6.4; --gaps: 96px; } }
+@media (--rail) and (min-width: 1300px) { :root { --cards: 7.4; --gaps: 112px; --wides: 4.3; --wide-gaps: 64px; } }
+
+/* The rail: the dock, stood up at the left where the thumb of a hand that holds a wide tablet is.
+   The picture and the night run on under it. */
+@media (--rail) {
+  .dock { inset: 0 auto 0 0; width: var(--safe-l); height: auto; padding: calc(116px + var(--safe-t)) 0 calc(20px + max(var(--safe-b), 0px)) env(safe-area-inset-left, 0px); flex-direction: column; justify-content: center; gap: 4px; overflow: visible; background: none; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; }
+  .dock::before { content: ""; position: absolute; z-index: -1; inset: 0 -30px 0 0; background: linear-gradient(90deg, rgba(7, 7, 13, .93), rgba(7, 7, 13, .9) 52%, rgba(7, 7, 13, .62) 72%, rgba(7, 7, 13, .22) 88%, transparent); pointer-events: none; }
+  .dock a { flex: 0 1 70px; min-height: 52px; gap: 6px; }
+  .dock svg { width: 25px; height: 25px; }
+  .pool { bottom: auto; top: 0; width: 100%; height: 70px; left: 0; }
+  .pool::before { inset: 0 auto 0 0; width: 60px; height: auto; background: radial-gradient(100% 50% at 0 50%, rgba(104, 226, 214, .3), rgba(120, 140, 255, .14) 52%, transparent 78%); }
+  .pool::after { left: 0; right: auto; top: 50%; bottom: auto; width: 3px; height: 30px; margin: -15px 0 0; border-radius: 0 3px 3px 0; background: linear-gradient(180deg, #46f0a6, #6f8dff); }
+
+  .bar { z-index: 41; inset: 0 auto auto 0; width: var(--safe-l); height: auto; padding: calc(18px + var(--safe-t)) 0 0 env(safe-area-inset-left, 0px); flex-direction: column; gap: 10px; }
+  .bar .brand { font-size: 0; gap: 0; width: 44px; justify-content: center; } .bar .brand :is(img, svg) { width: 34px; height: 34px; border-radius: 11px; }
+  .bar.away { transform: none; } .bar.away > * { opacity: 1; }
+  .bar::before, .bar::after { inset: 0 auto auto 0; width: 100vw; height: var(--safe-t); } .bar::before { opacity: 0; }
+
+  /* what stands at the page's edge by itself stands beside the rail */
+  .page-pad, .page-head, .dl-page, .lobby, .loved-foot, .found, .numbers { padding-left: calc(var(--x) + var(--safe-l)); }
+  .note { margin-left: calc(var(--x) + var(--safe-l)); } .pick-bar { left: var(--safe-l); } .net-line { left: calc(50% + 44px); }
+  /* (what covers the rail has the whole width) */
+  .door { --bar-h: calc(58px + var(--safe-t)); } html.door .bar { inset: 0 0 auto; width: auto; height: calc(58px + var(--safe-t)); padding: var(--safe-t) 0 0; flex-direction: row; } html.door .bar .brand :is(img, svg) { width: 28px; height: 28px; border-radius: 8px; }
+  .player, .door, html.film #toasts, html:is(.stage, .remote-open) #app { --safe-l: env(safe-area-inset-left, 0px); }
+  .find-field { max-width: 680px; } .cal-in { column-gap: 36px; } .loved .grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+}
+/* (the words stand further in, so does the dark behind them; and the rail's own shade has no edge on the picture) */
+@media (--rail) and (min-width: 1300px) { .hero-art::after { background: linear-gradient(90deg, rgba(7, 7, 13, .72) 88px, rgba(7, 7, 13, .36) 26%, transparent 48%), linear-gradient(0deg, rgba(7, 7, 13, .5), transparent 40%); } }
+@media (--rail) and (max-width: 1299px) { .hero-art::after { background: linear-gradient(90deg, rgba(7, 7, 13, .74) 42%, transparent 82%), linear-gradient(0deg, rgba(7, 7, 13, .56), transparent 42%); } .title-page .hero-art::after { background: linear-gradient(90deg, rgba(7, 7, 13, .76) 44%, rgba(7, 7, 13, .5) 66%, transparent 94%), linear-gradient(0deg, rgba(7, 7, 13, .6), transparent 46%); } }
+@media (--rail) and (max-height: 640px) { .bar .brand { display: none; } .dock { padding-top: calc(12px + var(--safe-t)); padding-bottom: 12px; } .dock a { flex-basis: 62px; } }
+
+/* what the TV plays, and news, above the dock */
+@media (--dock) { .tvbar { bottom: calc(var(--dock-h) + 14px); } html.tv-on #toasts { bottom: calc(var(--dock-h) + 88px); } }
+
+/* The player: a time line that is easy to hold, and its picture above the hand, not under it */
+@media (--tablet) {
+  .player { --deck: 138px; } .scrubber { height: 50px; } .track-line { height: 6px; } .track-dot::before { width: 22px; height: 22px; left: -11px; top: -11px; }
+  .scrub-tip { bottom: 62px; font-size: 1.15rem; } .track-time { font-size: 1.05rem; }
+  .player.panel-open .player-card:not(.big) { visibility: hidden; }
+  /* (Safari lays its own way out of full screen over the corner: Back stands below it) */
+  .player:is(:fullscreen, :-webkit-full-screen) .player-top { padding-top: calc(16px + max(var(--safe-t), env(fullscreen-inset-top, 0px))); }
+}
+
+/* a trackpad on its case: while one is used, what lies under the pointer lights up as on a computer (js/tablet.js) */
+@media (--tablet) and (any-hover: hover) {
+  .pad .card:hover .card-pic { transform: translateY(-5px) scale(1.03); box-shadow: 0 22px 44px -18px rgba(0, 0, 0, .85), 0 0 0 2px rgba(255, 255, 255, .88); }
+  .pad .btn:hover::after { opacity: 1; }
+  .pad :is(.icon-btn, .tool, .menu-line, .pbtn):hover { background: var(--fill-2); color: #fff; }
+  .pad :is(.words > *, .set-side a, .dock a, .link-btn, .toast-act):hover { color: #fff; }
+}
+
+/* Back, where the browser's own is not there: Aurora opened from the Home Screen */
+#back { display: none; }
+@media (--tablet) and (display-mode: standalone) { html.deep #back { display: grid; color: #fff; } html.deep .bar { padding-left: calc(var(--x) + var(--safe-l) - 12px); } html.deep .bar .brand { display: none; } }
+@media (--rail) and (display-mode: standalone) { html.deep .bar { padding-left: env(safe-area-inset-left, 0px); } html.deep .bar .brand { display: flex; } #back { order: 1; } }
+@media (--rail) and (display-mode: standalone) and (max-height: 640px) { html.deep .bar .brand { display: none; } html.deep .dock { padding-top: calc(66px + var(--safe-t)); } }

@@ -3,7 +3,7 @@
 // The server makes the days and their words (src/media/calendar.js).
 //   Keys: arrows move by day, PageUp / PageDown by month, Home / End to the ends
 //   of the week, Enter into the day's titles. A phone swipes the month.
-import { el, icons, posterImg, restoreScrollY, emptyState, reducedMotion, viewWidth } from "../ui.js";
+import { el, icons, posterImg, restoreScrollY, emptyState, reducedMotion, viewWidth, isPhone } from "../ui.js";
 import { api } from "../api.js";
 import { state } from "../state.js";
 import { openItem } from "../components.js";
@@ -29,7 +29,7 @@ const WAITS = { saving: "Getting ready", waiting: "Asked for" };
 export const renderCalendar = async (root) => {
   if (!state.profile) { navigate("#/"); return; }
   track("feat", { f: "calendar" });
-  const phone = viewWidth() <= 760;
+  const phone = isPhone();
   const title = el("h1", { class: "page-title", id: "cal-month", "aria-live": "polite" }, new Date().toLocaleDateString(intl().locale, { month: "long" }));
   const nav = el("div", { class: "cal-nav" });
   const body = el("div", { class: "cal-in", "aria-busy": "true" },

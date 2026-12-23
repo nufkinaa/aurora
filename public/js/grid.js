@@ -1,11 +1,11 @@
 // A grid of titles that stays light however long it is: a card is made when the
 // page comes near it, and the next page is asked for the same way. Nothing that
 // is on screen is ever made again.
-import { el, icons, reducedMotion, debounce, viewWidth } from "./ui.js";
+import { el, icons, reducedMotion, debounce, isPhone } from "./ui.js";
 import { canList, inMyList, setInMyList } from "./mylist.js";
 
 const STEP = 36; // cards made at a time
-const first = () => (viewWidth() <= 760 ? 15 : STEP); // …and before the page is first seen: a phone's screen full
+const first = () => (isPhone() ? 15 : STEP); // …and before the page is first seen: a phone's screen full
 const AHEAD = "1500px 0px"; // how long before the end of what is made
 
 export const placeholders = (n) => Array.from({ length: n }, () => el("div", { class: "card", "aria-hidden": "true" }, el("div", { class: "card-pic skeleton" })));

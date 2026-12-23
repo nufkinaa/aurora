@@ -1,4 +1,12 @@
 /* Aurora's design: "the horizon". A night sky, a planet's edge, and one light that says how far you are. */
+/* What kind of screen this is, in one place (src/lib/cssbundle.js writes the names out; js/ui.js asks the same).
+   A phone, or a window as narrow as one. A tablet: a finger, and room; what it has not got from these
+   sheets it has from the computer. Its dock stands at the bottom, or, where it is 1000 wide, as a rail at the left. */
+@custom-media --phone (max-width: 560px), (max-width: 760px) and (max-height: 499.98px), (max-width: 760px) and (pointer: fine), (max-width: 760px) and (pointer: none);
+@custom-media --tablet (pointer: coarse) and (min-width: 560.02px) and (min-height: 500px);
+@custom-media --rail (pointer: coarse) and (min-width: 1000px) and (min-height: 560px);
+@custom-media --dock (--tablet) and (max-width: 999.98px), (--tablet) and (max-height: 559.98px);
+@custom-media --wide (min-width: 761px), (--tablet);
 @font-face { font-family: "Aurora Text"; src: url("/fonts/aurora-text-latin.woff2") format("woff2"); font-weight: 200 900; font-display: optional; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
 /* (its rarer letters are a family of their own, next in line: as a part of the first, Chrome opens a stand-in from the system for it at every weight on the page, before a word is drawn) */
 @font-face { font-family: "Aurora Text Ext"; src: url("/fonts/aurora-text-latin-ext.woff2") format("woff2"); font-weight: 200 900; font-display: optional; unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+20A0-20AB, U+20AD-20C0, U+2C60-2C7F, U+A720-A7FF; }
@@ -50,9 +58,12 @@
   --dock-h: 0px;
   --bend: 34px;                /* how far the planet's edge falls from the middle to the side */
 }
-@media (max-width: 760px) {
+@media (--phone) {
   :root { --x: 18px; --bar-h: calc(58px + var(--safe-t)); --dock-h: calc(64px + max(var(--safe-b), 8px)); --bend: 13px; }
 }
 /* A weak device, or one that asked for less: no live blur, no light that moves */
 [data-fx="low"] { --glass: var(--glass-solid); --glass-panel: var(--glass-solid); --blur: none; }
 @media (prefers-reduced-transparency: reduce) { :root { --glass: var(--glass-solid); --glass-panel: var(--glass-solid); --blur: none; } }
+/* (the rail takes its room from the left as a notch does, so every page that keeps clear of one stands beside it) */
+@media (--tablet) { :root { --bar-h: calc(58px + var(--safe-t)); --dock-h: calc(64px + max(var(--safe-b), 8px)); } }
+@media (--rail) { :root { --rail: 88px; --safe-l: calc(env(safe-area-inset-left, 0px) + var(--rail)); --x: clamp(26px, 2.9vw, 40px); --bar-h: calc(18px + var(--safe-t)); --dock-h: 0px; } }

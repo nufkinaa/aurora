@@ -4,7 +4,7 @@
 //   { icon, label, note, to, do, on, danger, ui }   to: "#/…" or an address; do: a function
 //   "-"                                              a hairline (dropped at the ends)
 // A falsy line is left out.
-import { el } from "./ui.js";
+import { el, isPhone, isTablet, hasRail } from "./ui.js";
 import { navigate } from "./router.js";
 import { pushScope, popScope } from "./focus.js";
 import { holdBack } from "./back.js";
@@ -31,7 +31,7 @@ export const openMenu = (anchor, lines, { label = "Menu", title = null, head = n
     open.close(same);
     if (same) return null;
   }
-  const phone = matchMedia("(max-width: 760px)").matches;
+  const phone = isPhone();
   const line = (l) => {
     if (l === "-") return el("hr");
     const here = l.to && l.to.startsWith("#/") && (location.hash || "#/") === l.to;
@@ -69,6 +69,8 @@ export const openMenu = (anchor, lines, { label = "Menu", title = null, head = n
   };
   const onBack = (e) => { e.preventDefault(); e.stopImmediatePropagation(); close(true); };
   const onAway = () => close(false);
+  // (a tablet turned, or given another width, keeps its menu: it goes where its button went)
+  const onResize = () => { if (!isPhone() && !isTablet()) return close(false); at = null; if (anchor.isConnected) stand(); else close(false); };
   const close = (back) => {
     if (!open || open.wrap !== wrap) return;
     open = null;
@@ -76,7 +78,7 @@ export const openMenu = (anchor, lines, { label = "Menu", title = null, head = n
     window.removeEventListener("keydown", onKey, true);
     document.removeEventListener("ui-back", onBack, true);
     window.removeEventListener("hashchange", onAway);
-    window.removeEventListener("resize", onAway);
+    window.removeEventListener("resize", onResize);
     popScope(wrap);
     anchor.setAttribute("aria-expanded", "false");
     wrap.classList.add("leaving");
@@ -88,24 +90,32 @@ export const openMenu = (anchor, lines, { label = "Menu", title = null, head = n
   window.addEventListener("keydown", onKey, true);
   document.addEventListener("ui-back", onBack, true);
   window.addEventListener("hashchange", onAway);
-  if (!phone) window.addEventListener("resize", onAway);
+  if (!phone || matchMedia("(pointer: coarse)").matches) window.addEventListener("resize", onResize);
   (document.fullscreenElement || document.body).append(wrap);
   anchor.setAttribute("aria-haspopup", "menu");
   anchor.setAttribute("aria-expanded", "true");
-  if (!phone) {
+  const stand = () => {
+    for (const k of ["left", "top", "bottom", "maxHeight"]) panel.style[k] = "";
+    if (isPhone()) return;
     // Under the button, their edges on one line; above it when there is no room.
     // (`at`: where a card was held or right-clicked)
     const a = at ? { left: at.x, right: at.x, top: at.y, bottom: at.y - 8 } : anchor.getBoundingClientRect();
     const w = panel.offsetWidth;
     const h = panel.offsetHeight;
-    const right = a.left + w > innerWidth - 12;
-    const up = a.bottom + 10 + h > innerHeight - 12 && a.top - 10 - h > 12;
-    panel.style.left = `${Math.max(12, right ? a.right - w : a.left)}px`;
-    const top = up ? a.top - 10 - h : Math.min(a.bottom + 10, Math.max(12, innerHeight - 12 - h));
-    panel.style.top = `${top}px`;
-    panel.style.maxHeight = `${innerHeight - 12 - top}px`; // (a line that comes later stays inside)
-    panel.style.setProperty("--from", `${right ? "100%" : "0"} ${up ? "100%" : "0"}`);
-  }
+    // (from the rail: beside it)
+    const beside = hasRail() && anchor.closest(".dock");
+    const right = !beside && a.left + w > innerWidth - 12;
+    const up = !beside && a.bottom + 10 + h > innerHeight - 12 && a.top - 10 - h > 12;
+    panel.style.left = `${Math.max(12, beside ? a.right + 6 : right ? Math.min(a.right, innerWidth - 12) - w : a.left)}px`;
+    // (it grows away from its button, and stays inside, when a line comes later)
+    const from = up || beside ? "bottom" : "top";
+    const gap = up ? innerHeight - a.top + 10 : beside ? innerHeight - a.bottom : a.bottom + 10;
+    const edge = Math.max(12, Math.min(gap, innerHeight - 12 - h));
+    panel.style[from] = `${edge}px`;
+    panel.style.maxHeight = `${innerHeight - 12 - edge}px`;
+    panel.style.setProperty("--from", `${right ? "100%" : "0"} ${from === "bottom" ? "100%" : "0"}`);
+  };
+  stand();
   pushScope(wrap);
   land(keys ? items()[0] : panel);
   return { close, panel };

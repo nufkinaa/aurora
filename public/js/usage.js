@@ -29,7 +29,7 @@ export const deviceClass = () => {
   const ua = navigator.userAgent || "";
   const coarse = matchMedia("(pointer: coarse)").matches;
   if (/Android TV|SMART-TV|SmartTV|Tizen|Web0S|BRAVIA|AFT[A-Z]/i.test(ua)) return "tv";
-  if (coarse && matchMedia("(hover: none)").matches && innerWidth >= 1200) return "tv";
+  if (coarse && matchMedia("(hover: none)").matches && innerWidth >= 1200 && !navigator.maxTouchPoints) return "tv"; // (an iPad on its side is as wide)
   if (coarse && Math.min(innerWidth, innerHeight) < 700) return "phone";
   if (coarse) return "tablet";
   return "desktop";

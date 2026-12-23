@@ -38,6 +38,26 @@ test("the real sheets bundle with only the file markers left as comments", () =>
   assert.ok(css.indexOf("/* n/tokens.css */") >= 0 && css.indexOf("/* n/tokens.css */") < css.indexOf("/* n/shell.css */"));
 });
 
+// ---------- the names of screens ----------
+test("a named kind of screen is written out in every @media line, in all its ways", () => {
+  const { nameScreens } = require("../src/lib/cssbundle");
+  assert.strictEqual(
+    nameScreens("@custom-media --a (x), (y) and (z);\n@custom-media --b (w), (--a);\n@media (--a) and (q) { i {} }\n@media (--b) { i {} }\n@media (q) { i {} }"),
+    "@media (x) and (q), (y) and (z) and (q) { i {} }\n@media (w), (x), (y) and (z) { i {} }\n@media (q) { i {} }");
+});
+
+test("no name is left in the bundle, and the code asks what the styles ask", () => {
+  const dir = path.join(__dirname, "..", "public");
+  const { css } = get(path.join(dir, "css"));
+  assert.ok(!/@custom-media|@media[^{]*\(--/.test(css), "a browser does not know these");
+  const tokens = fs.readFileSync(path.join(dir, "css", "n", "tokens.css"), "utf8");
+  const ui = fs.readFileSync(path.join(dir, "js", "ui.js"), "utf8");
+  for (const kind of ["phone", "tablet", "rail"]) {
+    const asked = new RegExp(`\\n  ${kind}: "([^"]+)"`).exec(ui.replace(/\r/g, ""))[1];
+    assert.strictEqual(asked, new RegExp(`@custom-media --${kind} ([^;]+);`).exec(tokens)[1], kind);
+  }
+});
+
 // ---------- compressed once per version ----------
 {
   const zlib = require("zlib");

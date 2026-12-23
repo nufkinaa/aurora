@@ -1,6 +1,6 @@
 // My List: what comes out next, then what you saved. A show with a new episode
 // leads; what you have finished lies folded at the bottom.
-import { el, icons, toast, emptyState, posterImg, restoreScrollY, releaseInView, viewWidth } from "../ui.js";
+import { el, icons, toast, emptyState, posterImg, restoreScrollY, releaseInView, isPhone } from "../ui.js";
 import { state, pageProgress, watchState } from "../state.js";
 import { api } from "../api.js";
 import { navigate } from "../router.js";
@@ -75,7 +75,7 @@ export const renderMyList = async (root) => {
   const pid = state.profile ? state.profile.id : null;
   const back = kept && kept.pid === pid ? kept : null;
   const st = { sort: "added", kind: null, open: false, y: 0, made: 0, ...(back || {}) };
-  const phone = viewWidth() <= 760;
+  const phone = isPhone();
 
   const tools = el("div", { class: "list-tools" });
   const head = el("header", { class: "browse-head" }, el("h1", { class: "page-title" }, "My List"), tools);
