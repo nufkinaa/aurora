@@ -140,6 +140,46 @@ test("a library film's colours come from what is kept of it: no probe, and none 
   scanner.idForPath = was.idForPath;
 });
 
+test("a Dolby Vision 5 film whose curves cannot be read just now has colours that are near, not green and purple until it is asked again", async () => {
+  await machine(235);
+  const dv5 = require("../src/media/dv5");
+  const { EventEmitter } = require("events");
+  io.filters = async () => ["zscale", "tonemap", ...dv5.FILTERS].map((n) => ` T.. ${n} V->V x\n`).join("");
+  const { spawn } = dv5._internals.io;
+  let reads = 0;
+  dv5._internals.io.spawn = () => {
+    reads++;
+    const c = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stderr: new EventEmitter(), kill() {} });
+    setImmediate(() => c.emit("close", 1)); // (its drive went away)
+    return c;
+  };
+  const warn = console.warn;
+  console.warn = () => {};
+  const file = path.join(tmp, "five.mkv");
+  fs.writeFileSync(file, "a film");
+  const facts = { ...HDR, dv: { profile: 5, compat: 0 } };
+  try {
+    await lines(async () => {
+      for (let i = 0; i < 2; i++) { // (two pieces of it)
+        const got = await tonemap.dv5Ready(facts, file);
+        assert.ok(got, "colours");
+        const enc = await ladder.encFor({ name: "h264-720", w: 1280, h: 720 }, facts, { dv5: got });
+        assert.match(enc.videoArgs.join(" "), /lut3d=/);
+        assert.equal(enc.early, true, "in a folder of their own: what comes after it is made with the curves");
+      }
+    });
+    assert.equal(reads, 1, "the film is not read again for every piece");
+    // what is made ahead of time and kept is not made in colours that are only near
+    scanner.idForPath = (p) => (p === file ? "film7" : null);
+    ladder._internals.seedFacts(`film7-${Math.floor(fs.statSync(file).mtimeMs)}`, facts);
+    assert.equal(await tonemap.mapped(file, "scale=-2:720", { whole: true }), null);
+  } finally {
+    scanner.idForPath = was.idForPath;
+    console.warn = warn;
+    dv5._internals.io.spawn = spawn;
+  }
+});
+
 const hdrFilm = () => media.film("colour-live-hdr.mkv", ["-f", "lavfi", "-i", "testsrc2=size=320x180:rate=24:duration=14", "-f", "lavfi", "-i", "sine=frequency=440:duration=14",
   "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-g", "24", "-color_primaries", "bt2020", "-color_trc", "smpte2084", "-colorspace", "bt2020nc", "-c:a", "aac", "-shortest"]);
 

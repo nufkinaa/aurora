@@ -342,6 +342,12 @@ const probeDv5 = async () => {
 //   whole  nobody is waiting: the curves of the whole film
 //   picture  one frame of it: the curves that are here already (`early` when there are none)
 const DV5_WAIT_MS = 4000;
+// Curves that could not be read just now (the drive went away, ffmpeg was stopped): the colours
+// without them, near and no more, where the film would be green and purple until it is asked again.
+const near = async () => {
+  const film = { ...(await dv5.plain()), early: true };
+  return { film, lut: await dv5.lutFile(film.peak) };
+};
 const dv5Ready = async (f, input, { http = false, whole = false, picture = false } = {}) => {
   if (!enabled() || hdrKind(f) !== "dv5") return null;
   try {
@@ -353,7 +359,7 @@ const dv5Ready = async (f, input, { http = false, whole = false, picture = false
     return film && { film, lut: await dv5.lutFile(film.peak) };
   } catch (e) {
     console.warn(`[dv5] ${path.basename(input)}: ${e.message}`);
-    return null;
+    return near().catch(() => null);
   }
 };
 
@@ -527,8 +533,12 @@ const colourFacts = (key, input, opts) => {
 
 // For pictures and copies nobody waits for in real time: `scale`, and for an HDR file its
 // colours mapped after it. Null: HDR, and it cannot be mapped here. `from`: where the job
-// starts in the file, in seconds; `whole`: it is worth reading all of a profile 5 film first.
-const mapped = async (file, scale, { from = 0, whole = false } = {}) => (await mapping(file, scale, from, { whole })).vf;
+// starts in the file, in seconds; `whole`: it is worth reading all of a profile 5 film first, and
+// near is not good enough: null then, too.
+const mapped = async (file, scale, { from = 0, whole = false } = {}) => {
+  const { vf, early } = await mapping(file, scale, from, { whole });
+  return whole && early ? null : vf;
+};
 const mapping = async (file, scale, from, o) => {
   const v = (require("./metadata").getCached(file) || {}).video;
   if (v && !v.hdr) return { vf: scale };
