@@ -12,10 +12,11 @@ jest.mock('react-native', () => ({
   AccessibilityInfo: {isReduceMotionEnabled: async () => mockCalm},
   AppState: {
     currentState: 'active',
-    addEventListener: (_: string, fn: (s: string) => void) => {
-      mockAway.add(fn);
+    // (one put on as the file is read comes before there is a list)
+    addEventListener: jest.fn((_: string, fn: (s: string) => void) => {
+      mockAway?.add(fn);
       return {remove: () => void mockAway.delete(fn)};
-    },
+    }),
   },
   StyleSheet: {create: (x: unknown) => x},
 }));
