@@ -1,6 +1,6 @@
 // Which subtitles are on, and their lines: chosen, switched off and on, not to be had for a moment.
 import {act} from 'react-test-renderer';
-import {film, key, mockServer, mockVideo, open, press, report, said, start, told, wait} from './player-rig';
+import {close, film, key, mockServer, mockVideo, open, press, report, said, start, told, wait} from './player-rig';
 
 const HE = 'WEBVTT\n\n00:00.000 --> 00:59.000\nשלום\n';
 const EN = 'WEBVTT\n\n00:00.000 --> 00:59.000\nHello there\n';
@@ -120,4 +120,54 @@ test('the film stops to fill up: the line on the screen stays, and none comes ea
   await fills(false);
   await wait(250);
   expect(said()).toContain('at 5;');
+});
+
+// The server listens to the film by itself, and serves the lines moved from then on.
+describe('put in time by hand, and then by the server', () => {
+  const [english, hebrew] = film.subtitles;
+  const moved = {...film, subtitles: [{...english, timing: {verdict: 'moved', by: 'audio', words: 'Moved 1.0 s later', r: 0.6}}, hebrew]};
+  const byHand = async () => {
+    files(both);
+    await open(film);
+    await start();
+    await key('up');
+    await press('Not in time?');
+    await press('Later');
+    await press('Later');
+    expect(said()).toContain('1.0 s later');
+  };
+
+  test('while it plays: the own shift goes, or they would be a second late', async () => {
+    await byHand();
+    mockServer.item = moved;
+    await told('subtitle_sync', {id: 'f1'});
+    expect(said()).toContain('As it came');
+  });
+
+  test('before the next evening: the same', async () => {
+    await byHand();
+    await close();
+    await open(moved);
+    await start();
+    await key('up');
+    await press('Not in time?');
+    expect(said()).toContain('As it came');
+  });
+
+  test('found in time as they are, or moved before the shift was chosen: it stays', async () => {
+    await byHand();
+    mockServer.item = {...film, subtitles: [{...english, timing: {verdict: 'in-time', by: 'audio', words: 'Already in time', r: 0.6}}, hebrew]};
+    await told('subtitle_sync', {id: 'f1'});
+    expect(said()).toContain('1.0 s later');
+    mockServer.item = moved;
+    await told('subtitle_sync', {id: 'f1'});
+    await press('Earlier');
+    expect(said()).toContain('0.5 s earlier');
+    await close();
+    await open(moved);
+    await start();
+    await key('up');
+    await press('Not in time?');
+    expect(said()).toContain('0.5 s earlier');
+  });
 });

@@ -22,12 +22,13 @@ import {
   resyncBody,
   resyncMode,
   runResync,
+  servedShift,
   syncPlan,
   takesServerTiming,
 } from '../resync';
 import {Session, sleep, Track} from '../session';
 import {fileOf} from './label';
-import {delaysForItem, loadDelays, roundDelay, saveDelay} from '../subDelay';
+import {delaysForItem, loadDelays, oversForItem, roundDelay, saveDelay} from '../subDelay';
 import {autoPick, buildTracks, followPick, hasLang, langName} from '../subTracks';
 
 const SLOW_FILE_MS = 4000;
@@ -69,7 +70,7 @@ export const addSubtitles = (p: Session) => {
   p.setDelay = (url, sec) => {
     const v = roundDelay(sec);
     p.set({delays: {...p.s.delays, [url]: v}});
-    saveDelay(p.id, url, v);
+    saveDelay(p.id, url, v, servedShift(p.s.subs.find(t => t.url === url)?.timing));
   };
 
   let said: ReturnType<typeof setTimeout> | null = null;
@@ -114,6 +115,8 @@ export const addSubtitles = (p: Session) => {
       console.log(`[player] resync: ${o.kind}${'words' in o ? ` (${o.words})` : ''}`);
       if (o.kind === 'old-server') return loadAgain(url);
       if (takesServerTiming(o)) {
+        const timing = {verdict: o.kind === 'applied' ? 'moved' : o.kind, by: 'audio', words: endWords(o)};
+        put(p.s.subs.map(t => (t.url === url ? {...t, timing} : t)));
         p.setDelay(url, 0);
         p.reloadCues(url);
       }
@@ -259,9 +262,25 @@ export const useSubtitles = (p: Session) => {
     };
   }, [p, url, cueLoad]);
 
+  const over = useRef<Record<string, string>>({});
   useEffect(() => {
-    loadDelays().then(map => !p.gone && p.set({delays: {...delaysForItem(map, p.id), ...p.s.delays}}));
+    loadDelays().then(map => {
+      over.current = {...oversForItem(map, p.id), ...over.current};
+      if (!p.gone) p.set({delays: {...delaysForItem(map, p.id), ...p.s.delays}});
+    });
   }, [p]);
+  // A shift puts right the lines it was chosen over. Moved by the server since, here or while nobody
+  // watched, they would be that much wrong again the other way.
+  const {delays} = p.s;
+  useEffect(() => {
+    for (const t of tracks) {
+      const now = servedShift(t.timing);
+      const was = over.current[t.url] ?? now;
+      if (delays[t.url] && was === now) over.current[t.url] = now;
+      else delete over.current[t.url];
+      if (delays[t.url] && was !== now) p.setDelay(t.url, 0);
+    }
+  }, [p, tracks, delays]);
 
   // The server lined up a subtitle of this title (a match here or on another device, its own check, or
   // back to the file's own): the title is read again, and what is on the screen only if it moved.

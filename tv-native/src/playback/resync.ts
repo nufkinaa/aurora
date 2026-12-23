@@ -76,6 +76,8 @@ export const resyncBody = (
 /** The track is served moved, here or from elsewhere: its own timing is offered as the way back. */
 export const undoable = (mode: 'audio' | 'reload' | 'none', timing: SubTiming | null | undefined): boolean =>
   mode === 'audio' && !!timing && (timing.verdict === 'moved' || timing.verdict === 'parts');
+/** How the server has moved the lines it serves, '' for as they came. */
+export const servedShift = (timing: SubTiming | null | undefined): string => (undoable('audio', timing) ? `${timing!.by || ''} ${timing!.words || ''}` : '');
 export const ORIGINAL_TIMING: SubTiming = {verdict: 'original', by: 'audio', words: "The file's own timing"};
 
 /** No Hebrew to be found, and the server makes one: said once. */
