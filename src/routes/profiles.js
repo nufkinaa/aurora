@@ -308,7 +308,7 @@ router.post("/api/kids/enter", async (req, res) => {
   const id = String((req.body || {}).profile || "");
   const k = profiles.kidsOf(id);
   if (!k) return res.status(400).json({ error: "not a kids profile" });
-  const cur = liveLock(req);
+  const cur = liveLock(req) || kidsSession(req); // (signed in as one, from another device's switch: no lock here)
   if (cur && cur.profile !== id && k.maxAge > cur.maxAge && (canLeave(cur.profile) || profiles.kidsPinSet())) {
     const r = await passAttempt(req, cur.profile, (req.body || {}).pin);
     if (!r.ok) return res.status(r.status).json({ error: r.error, pinRequired: true });

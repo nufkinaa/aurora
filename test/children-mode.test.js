@@ -400,6 +400,20 @@ test("…and so are guesses at the household PIN", withServer("open", async (srv
   for (let i = 0; i < 12; i++) assert.equal((await guess("4321")).status, 200, "the right one, however often");
 }));
 
+test("from one child's account to a less strict one takes the passcode, also in a browser that is only signed in", withServer("open", async (srv) => {
+  await family();
+  const S = signIn("mum");
+  const jar = {};
+  await srv.call("POST", "/api/profiles/mum/child-mode", { maxAge: 7, newPasscode: "2468" }, S); // (from another device: this browser has no lock)
+  await addProfile("teen");
+  profiles.setChildMode("teen", 16);
+  const no = await srv.call("POST", "/api/kids/enter", { profile: "teen" }, S, jar);
+  assert.deepEqual([no.status, no.body.pinRequired, jar.aurora_kid], [401, true, undefined]);
+  assert.equal((await srv.call("POST", "/api/kids/enter", { profile: "teen", pin: "2468" }, S, jar)).status, 200);
+  assert.ok(jar.aurora_kid.startsWith("teen."));
+  assert.equal((await srv.call("POST", "/api/kids/enter", { profile: "mum" }, S, {})).status, 200, "into its own: nothing asked");
+}));
+
 test("no way out without the passcode: old exit, old kids switch, plain update, sign-in changes, reset, other accounts", withServer("open", async (srv) => {
   await family();
   await addProfile("kidpw", { username: "kidpw", password: "kid-pass" });
