@@ -3,6 +3,7 @@
 const mockBox = {
   answers: {} as Record<string, unknown>,
   asked: 0,
+  at25: {} as object,
   on: {} as Record<string, (e?: unknown) => void>,
 };
 const mockAv = {
@@ -10,7 +11,7 @@ const mockAv = {
     mockBox.asked++;
     return {...mockBox.answers};
   },
-  matchFrameRate: async () => ({switched: true, fromHz: 60, toHz: 24}),
+  matchFrameRate: async (fps: number) => (fps === 25 ? mockBox.at25 : {switched: true, fromHz: 60, toHz: 24}),
   restoreFrameRate: () => {},
   setPassthrough: () => {},
   watchOutputs: () => {},
@@ -75,6 +76,24 @@ test('the blink of our own change of rate is no soundbar switched on: what stood
   await wait(60000); // and now somebody switches the soundbar on
   await outputs();
   expect(last()).toEqual(['ac3', 'eac3', 'dts']);
+});
+
+test('a TV without 50 Hz: a film in 25 waits for nothing, but for the screen that goes back from the film before', async () => {
+  mockBox.at25 = {switched: false, reason: 'no mode for 25.0 fps'};
+  await av.matchFrameRate(25, 450);
+  expect(av.knownNoMode(25)).toBe(true);
+  await av.matchFrameRate(23.976, 450);
+  await wait(3000000);
+  av.restoreFrameRate(1500);
+  await wait(500); // (the next episode is there before the screen has gone back)
+  expect(av.knownNoMode(25)).toBe(false);
+  mockBox.at25 = {switched: true, fromHz: 24, toHz: 60};
+  await av.matchFrameRate(25, 450);
+  mockBox.at25 = {switched: false, reason: 'no mode for 25.0 fps'};
+  await av.matchFrameRate(25, 450);
+  av.restoreFrameRate(1500);
+  await wait(2000);
+  expect(av.knownNoMode(25)).toBe(true);
 });
 
 test('the soundbar comes back while the box is being asked about its going: it is heard of', async () => {

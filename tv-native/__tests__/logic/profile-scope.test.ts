@@ -304,7 +304,7 @@ const DEVICE: Record<string, Record<string, string>> = {
     looking: 'the box is being asked again right now',
     missed: 'its screen or sound changed once more meanwhile',
     blinks: 'until when a change is our own change of the screen’s rate',
-    changes: 'whether this screen changes its rate',
+    ownAgain: 'when this screen is back in its own mode after a film',
     through: 'whether Dolby and DTS go out as they are: each player sets it for its person as it opens',
     watching: 'the screen and the sound output are watched (once per launch)',
     line: 'the line this box last measured (its network, not a person’s)',

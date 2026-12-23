@@ -245,21 +245,25 @@ export const noteHeard = async (form: string) => {
 // soundbar had been switched on. Until `blinks` a change is taken for our own.
 const BLINK_MS = 10000;
 let blinks = 0;
-let changes = false; // this screen has changed its rate for a film
+// When this screen is back in its own mode after a film that had changed it: 0 for never changed, Infinity
+// while it stands in a film's.
+let ownAgain = 0;
 
 /** The screen to the film's frame rate. Never throws: an answer of "not
  *  switched" (no matching mode, already right, no native side) is as good as
  *  any for the caller, which starts the film either way. */
 export const matchFrameRate = async (fps: number, settleMs: number): Promise<FrameRateResult> => {
+  if (Date.now() < ownAgain) ownAgain = Infinity; // (the restore is called off)
   const r = await askMode(fps, settleMs);
   if (/^no mode/.test(r.reason || '')) noMode.add(fps);
   else noMode.delete(fps);
   return r;
 };
 // The rates this screen has said it has no mode for. It is asked again all the same (that also calls a
-// restore off), but a film need not wait to hear it a second time.
+// restore off), but a film need not wait to hear it a second time: unless the screen still stands in the mode
+// of the film before, and changes back for this one.
 const noMode = new Set<number>();
-export const knownNoMode = (fps: number) => noMode.has(fps);
+export const knownNoMode = (fps: number) => noMode.has(fps) && Date.now() >= ownAgain;
 
 const askMode = async (fps: number, settleMs: number): Promise<FrameRateResult> => {
   const n = native();
@@ -274,7 +278,7 @@ const askMode = async (fps: number, settleMs: number): Promise<FrameRateResult> 
     const r = await Promise.race([n.matchFrameRate(fps, FRAME_RATE_WAIT_MS, settleMs), late]);
     if (timer) clearTimeout(timer);
     if (r.switched) {
-      changes = true;
+      ownAgain = Infinity;
       blinks = Date.now() + BLINK_MS;
     }
     return r;
@@ -285,7 +289,8 @@ const askMode = async (fps: number, settleMs: number): Promise<FrameRateResult> 
 
 /** The screen's own mode again (after `delayMs`; a match asked meanwhile cancels it). */
 export const restoreFrameRate = (delayMs = 1500) => {
-  if (changes) blinks = Date.now() + delayMs + BLINK_MS;
+  if (ownAgain) blinks = Date.now() + delayMs + BLINK_MS;
+  if (ownAgain === Infinity) ownAgain = Date.now() + delayMs;
   try {
     native()?.restoreFrameRate(delayMs);
   } catch {}
