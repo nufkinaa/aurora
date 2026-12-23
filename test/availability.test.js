@@ -72,7 +72,7 @@ test("on the day a film comes out it is out, though TMDB was asked the evening b
   assert.equal(statusOf({ avail: availability.cached(f.imdbId, morning), now: morning }), null, "not 'Not out to watch at home yet, out to stream since 23 Dec'");
 });
 
-test("a film nobody has a date for is in neither row while its sources do not answer, or are off", async () => {
+test("a film nobody has a date for is not under Coming soon while its sources do not answer, or are off", async () => {
   for (const dates of [null, []]) { // TMDB does not know it; knows it, without any date
     const f = film();
     world({ dates, sources: () => { throw new Error("timeout"); } });
