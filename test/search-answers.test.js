@@ -82,6 +82,29 @@ test("the matched letters of a suggestion are marked in Hebrew and in a name typ
   assert.deepEqual(hl("fast & fur"), [[0, 4], [7, 10]]);
 });
 
+test("a library read again while the index was on its way is built behind too, not by the next search", async () => {
+  let stamp = 1;
+  let reads = 0;
+  const library = [lib("L1", "movie", "Blindspotting", 2018, null)];
+  house({
+    library, stamp: () => stamp,
+    libraryItems: () => { reads++; return [...library]; },
+    trending: () => {
+      if (stamp === 1) { // (the building is past the library: now a scan ends)
+        library.push(lib("NEW", "movie", "Walnut Harbour", 2020, null));
+        stamp = 2;
+        require("../src/media/scanner").events.emit("scanned", { changed: true });
+      }
+      return { movies: [], shows: [] };
+    },
+  });
+  engine.warm();
+  for (let i = 0; i < 60 && reads < 2; i++) await new Promise((r) => setTimeout(r, 5));
+  assert.equal(reads, 2, "read again although nobody has searched");
+  assert.deepEqual((await find("walnut harbour")).map((x) => x.id), ["NEW"]);
+  assert.equal(reads, 2, "and the search has nothing left to read");
+});
+
 test("two Hebrew searches within the hour are two questions to the catalogue", async () => {
   const discover = require("../src/media/discover");
   const asked = [];

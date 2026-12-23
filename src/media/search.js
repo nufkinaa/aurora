@@ -958,7 +958,8 @@ const buildSoon = async () => {
   try {
     const next = await slices.slowly(own.steps);
     if (making === own) index = next;
-  } catch {} finally { if (making === own) making = null; }
+  } catch { return; } finally { if (making === own) making = null; }
+  warm(); // (a scan that ended meanwhile found this one on its way, and left it at that)
 };
 
 const knownStamp = () => {
