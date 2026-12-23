@@ -45,7 +45,10 @@ const processQueue = () => {
   require("./cpuwork").background.gate("ocr", { label: job.displayName }).then((place) => runJob(job, place));
 };
 
+const dateOf = (file) => { try { return fs.statSync(file).mtimeMs; } catch { return null; } };
+
 const runJob = (job, place) => {
+  job.mtime = dateOf(job.videoPath); // (it may have waited here for hours)
   console.log(`Auto-OCR: generating subtitles for ${job.displayName}...`);
   events.emit("job", { status: "started", name: job.displayName });
 
@@ -71,7 +74,13 @@ const runJob = (job, place) => {
 
     const srtPath =
       job.videoPath.slice(0, -path.extname(job.videoPath).length) + ".srt";
-    if (code === 0 && fs.existsSync(srtPath)) {
+    if (dateOf(job.videoPath) !== job.mtime) {
+      // Deleted, or another version of the film has its name now: these lines are timed for
+      // the old one. The new one's turn comes with the next look at the library.
+      if (code === 0) fs.rmSync(srtPath, { force: true });
+      console.log(`Auto-OCR: ${job.displayName} was replaced or removed while it was read`);
+      events.emit("job", { status: "failed", name: job.displayName });
+    } else if (code === 0 && fs.existsSync(srtPath)) {
       console.log(`Auto-OCR: subtitles ready for ${job.displayName}`);
       events.emit("job", { status: "done", name: job.displayName });
     } else {
