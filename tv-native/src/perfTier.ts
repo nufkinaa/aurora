@@ -79,6 +79,7 @@ const GB = 1024 * 1024 * 1024;
 const LOW_RAM_TOTAL_BYTES = 2.5 * GB;
 const LOW_RAM_MEMORY_CLASS_MB = 192;
 const LOW_RAM_FRAME_P90_MS = 33;
+const SMOOTH_MS = 25;
 
 let lite = typeof Platform.Version === 'number' && Platform.Version <= 28;
 let measuring = false;
@@ -102,11 +103,31 @@ const markLowRam = (why: string) => {
   if (!lowRamWhy) lowRamWhy = why;
 };
 
+/** A smooth box shows it within a second, and Home's first trailer need not wait for the whole measure below:
+ *  one second of three without a slow tenth is enough. */
+export function glance() {
+  let last = 0;
+  let looks = 3;
+  let deltas: number[] = [];
+  const tick = (t: number) => {
+    if (judged || measuring || lite || !looks) return;
+    if (last) deltas.push(t - last);
+    last = t;
+    if (deltas.length === 60) {
+      judged = deltas.sort((a, b) => a - b)[54] <= SMOOTH_MS;
+      deltas = [];
+      looks--;
+    }
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+
 /** Time ~150 frames once (a few seconds); mark the session lite if they are slow. */
 export function measureOnce() {
   // (lite, as before; and Home's frames through the frame monitor for low-RAM)
   measureHome();
-  if (measuring || lite) return;
+  if (measuring || judged || lite) return;
   measuring = true;
   const deltas: number[] = [];
   let last = 0;

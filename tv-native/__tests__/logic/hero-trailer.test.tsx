@@ -103,6 +103,43 @@ test('five seconds of rest, then it plays without sound; at its end the picture 
   expect(mockAsked).toEqual([item.imdbId]);
 });
 
+test('the light on the horizon goes along by itself: it is told at the start, when the film stands still, and when it is elsewhere', async () => {
+  const words: unknown[][] = [];
+  f.light = (...w) => void words.push(w);
+  await open();
+  f.placed(0, 120, true);
+  await plays();
+  const at = Date.now();
+  /** The player's word, twice a second; `lost`: seconds it has stood still. */
+  const runs = async (s: number, lost = 0) => {
+    for (let i = 0; i < s * 2; i++) {
+      f.placed(0.4 + (Date.now() - at) / 1000 - lost, 120, true);
+      await wait(500);
+    }
+  };
+  await runs(40);
+  expect(words).toEqual([[1, 400, 120_000, true]]);
+  f.placed(40.4, 120, false); // (it waits for the line)
+  await wait(3000);
+  expect(words[1]).toEqual([1, 40_400, 120_000, false]);
+  await runs(20, 3);
+  expect(words.length).toBe(3);
+  expect(words[2]).toEqual([1, 40_400, 120_000, true]);
+  await runs(1, 4);
+  expect(words.length).toBe(4);
+  f.said('ended');
+  f.placed(120, 120, true);
+  expect(words.length).toBe(4);
+  // another title: another film, told of at once
+  await wait(600);
+  item = film(++seq);
+  cmds = [];
+  await plays();
+  f.placed(0.4, 90, true);
+  f.placed(0.4, 0, true);
+  expect(words.slice(4)).toEqual([[2, 400, 90_000, true]]);
+});
+
 test('down to the shelves: the picture is back', async () => {
   await open();
   await plays();
