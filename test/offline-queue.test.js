@@ -278,6 +278,27 @@ test("a copy that failed can be asked for again, and one the sweep removed is ma
   });
 });
 
+test("a film with more in its index than room was kept for is made once more the old way, never handed out broken", async (t) => {
+  await harness(async ({ spawned, files }) => {
+    const { statSync } = fs;
+    fs.statSync = (p, ...a) => { const st = statSync(p, ...a); if (p === files.h264mkv00001) st.size = 3 * 1024 ** 3; return st; };
+    t.after(() => { fs.statSync = statSync; });
+    const facts = metadata.getCached(files.h264mkv00001);
+    facts.video.fps = 24;
+    offline.prepare("h264mkv00001", "original", {});
+    await tick();
+    assert.ok(spawned[0].args.includes("-moov_size"));
+    spawned[0].stderr.emit("data", "[mp4 @ 0x4] reserved_moov_size is too small, needed 62385 additional\nError writing trailer: Invalid argument\n");
+    spawned[0].finish(); // (ffmpeg 6 ends with 0 all the same)
+    await tick(); await tick();
+    assert.equal(offline.status("h264mkv00001", "original").state, "working");
+    assert.ok(spawned[1].args.includes("+faststart") && !spawned[1].args.includes("-moov_size"));
+    spawned[1].finish();
+    await tick();
+    assert.equal(offline.status("h264mkv00001", "original").state, "ready");
+  });
+});
+
 test("an ffmpeg that cannot start, or goes silent, ends as a failure the phone can show — never 'working' for ever", async () => {
   await harness(async ({ spawned, logs }) => {
     const realSpawn = O.spawner.spawn;
