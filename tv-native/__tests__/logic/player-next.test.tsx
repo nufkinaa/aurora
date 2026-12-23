@@ -56,4 +56,14 @@ describe('the next episode counts', () => {
     await wait(1000 * left);
     expect(nav.replace).toHaveBeenCalledWith('Player', begun);
   });
+
+  test('from where it stood, when the TV was at its own Home meanwhile (Android stops the clock there)', async () => {
+    await atCredits();
+    await wait(1000);
+    jest.setSystemTime(Date.now() + 10 * 60000);
+    await wait(2000);
+    expect(nav.replace).not.toHaveBeenCalled();
+    await wait(7000);
+    expect(nav.replace).toHaveBeenCalledWith('Player', begun);
+  });
 });

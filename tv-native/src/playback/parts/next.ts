@@ -30,11 +30,13 @@ export const addNext = (p: Session) => {
   };
   p.count = () => {
     p.stopCount();
-    // (by the clock, not by ticks: a slow TV would count nine seconds for eight)
+    // (by the clock, not by ticks: a slow TV would count nine seconds for eight. But Android stops the
+    // ticks while the TV is at its own Home: what was missed there is not caught up with)
     let due = Date.now();
     const again = () => {
-      due += 1000;
-      clock = setTimeout(second, Math.max(0, due - Date.now()));
+      const now = Date.now();
+      due = Math.max(due, now - 1000) + 1000;
+      clock = setTimeout(second, due - now);
     };
     const second = () => {
       const {upNext: u, series: f} = p.s;
