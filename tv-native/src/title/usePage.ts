@@ -2,6 +2,7 @@
 // what is not here and waiting for it, My List, who recommended it, and the few things its menus change.
 import {useEffect, useMemo, useRef, useState} from 'react';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
+import {again} from '../again';
 import {api, Copy, LIST_ADDED, MyDownload, Stream} from '../api';
 import {useApp} from '../AppContext';
 import {fmtAirDate} from '../detailLogic';
@@ -9,7 +10,7 @@ import {failedWords, shareOf, whenWords} from '../downloadsPage';
 import {askWithDownload} from '../homeScreen';
 import {householdChanged} from '../householdLive';
 import {titleKey, WORDS as HH} from '../householdRecs';
-import {onMyList, setMyList} from '../myList';
+import {onMyList as readMyList, setMyList} from '../myList';
 import type {RootStackParamList} from '../navigation';
 import {canNavigate, navWait} from '../navLock';
 import {openActions, overlayOpen} from '../overlay';
@@ -67,6 +68,9 @@ type Doors = {
   /** Play is in focus: the film's first bytes may be asked for ahead */
   onPlay?: () => boolean;
 };
+
+// (with no answer the button said it is not on the list, for as long as the page stood there)
+const onMyList: typeof readMyList = (who, i) => again(() => readMyList(who, i));
 
 export function usePage(
   {item: card, save, versions}: RootStackParamList['Detail'],
@@ -202,7 +206,7 @@ export function usePage(
   useEffect(() => {
     if (!seen || !hhKey || !profileId) return;
     let on = true;
-    api.householdFor(profileId, hhKey).then(
+    again(() => api.householdFor(profileId, hhKey), () => on).then(
       r => {
         if (!on || r.dismissed || !r.from?.length) return;
         setFrom(r.from);
