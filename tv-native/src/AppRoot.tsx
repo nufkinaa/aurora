@@ -46,14 +46,12 @@ import React, {Activity, useEffect, useInsertionEffect, useMemo, useRef, useStat
 import './errors'; // the global error ring, installed once
 import {clearProfileCaches} from './profileScope';
 import {markLaunch, paintable, primedSnapshot, whenSnapshot} from './homeSnapshot';
-import {disconnect, onMessage} from './realtime';
+import {disconnect, isHeld, onMessage} from './realtime';
 import {showToast} from './toast';
-import {overlayOpen} from './overlay';
+import {closeOverlay, overlayOpen} from './overlay';
 import {AppContext} from './AppContext';
 import {ChildChange, fromAudience, fromWord, limitOf, onChildModeChanged, own, toastFor} from './childMode';
-import {closeOverlay} from './overlay';
 import {AppState} from 'react-native';
-import {isHeld} from './realtime';
 import {
   api,
   ApiError,

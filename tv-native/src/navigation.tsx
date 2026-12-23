@@ -10,12 +10,11 @@ import Night from './components/Night';
 import Overlays from './components/Overlays';
 import {HeroItem, TorrentPlayItem} from './api';
 import {browseId, dropPageAhead, titleId} from './pageAhead';
-import {onlyFromTheTop} from './navLock';
 import {navRef} from './rootNav';
 import {routeStarted} from './routeTiming';
 import {frameScreen} from './perfTier';
 import {focusJustMoved} from './focus';
-import {lastNavAt} from './navLock';
+import {lastNavAt, onlyFromTheTop} from './navLock';
 import {wireVoiceKey} from './voiceKey';
 import {trailScreen} from './trail'; // [report trail]
 import {useApp} from './AppContext';

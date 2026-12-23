@@ -149,9 +149,8 @@ export async function changeServer(from: Session, to: string): Promise<SignIn> {
   if (serverUrl && (profileId || session)) rest[serverUrl] = {profileId, token, session};
   // (a TV that is locked to a child goes to nobody else without the passcode)
   const now = there && (!lock || lock.id === there.profileId) ? there : {profileId: null, token: null, session: null};
-  const put = (key: string, value: string | null) => (value ? AsyncStorage.setItem(key, value) : AsyncStorage.removeItem(key)).catch(() => {});
   await put(SIGN_INS_KEY, JSON.stringify(rest));
-  await Promise.all([put(KEYS.profileId, now.profileId), put(KEYS.token, now.token), put(KEYS.session, now.session)]);
+  await Promise.all([put(KEYS.profileId, now.profileId || null), put(KEYS.token, now.token || null), put(KEYS.session, now.session || null)]);
   return now;
 }
 /** Somebody left this TV by hand: they are signed in nowhere on it. */

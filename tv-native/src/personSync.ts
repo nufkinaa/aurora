@@ -18,7 +18,7 @@
 //
 // Offline, or against a server too old to store a key, the remembered value
 // keeps applying: nothing here can make a setting stop working.
-import {api, Profile} from './api';
+import {api, forgetMemo, Profile} from './api';
 import {
   afterPush,
   changePerson,
@@ -32,7 +32,6 @@ import {
   sameValue,
   seedFromBox,
 } from './personPrefs';
-import {forgetMemo} from './api';
 import {registerProfileCache} from './profileScope';
 import {loadBoxPrefs, loadPersonRecord, savePersonRecord, savePrefs, setPersonOverlay} from './storage';
 
