@@ -4,7 +4,7 @@ import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 import type {HeroItem} from '../../src/api';
 
-const mockSaw = {list: 0, cards: [] as string[], scrolls: [] as number[], rail: false, focus: [] as (() => void)[]};
+const mockSaw = {list: 0, cards: [] as string[], scrolls: [] as number[], focus: [] as (() => void)[]};
 type MockList = {data: {key: string}[]; renderItem: (x: {item: unknown}) => unknown; ListHeaderComponent: unknown; ListFooterComponent: unknown; ListEmptyComponent: unknown};
 jest.mock('react-native', () => {
   const R = require('react');
@@ -32,7 +32,7 @@ jest.mock('../../src/components/Card', () => {
   });
   return {__esModule: true, default: Card, CARD_W: 124, CARD_H: 186};
 });
-jest.mock('../../src/focus', () => ({atRightEdge: () => false, focusJustMoved: () => false, pressMovedFocus: () => false, railOpen: () => mockSaw.rail, useListClaim: (_: string, ready: boolean) => (i: number) => ready && i === 0, useTVKeys: () => true, useIsLive: () => true, useFocusFallback: () => {}, noteOwnFocusMove: () => {}}));
+jest.mock('../../src/focus', () => ({atRightEdge: () => false, focusJustMoved: () => false, pressMovedFocus: () => false, railOpen: () => false, useListClaim: (_: string, ready: boolean) => (i: number) => ready && i === 0, useTVKeys: () => true, useIsLive: () => true, useFocusFallback: () => {}, noteOwnFocusMove: () => {}}));
 jest.mock('../../src/useArrived', () => ({useArrived: () => true}));
 jest.mock('../../src/prefetch', () => ({warmItem: () => {}}));
 jest.mock('../../src/openItem', () => ({pageOf: () => {}}));
@@ -98,16 +98,11 @@ test('the next page is asked for before a held key is at the end', () => {
   expect(onEnd).toHaveBeenCalled();
 });
 
-test('the first poster takes the focus, but not out of the rail that was opened while the posters were awaited', () => {
+test('the first poster takes the focus, but not out of the panel that was opened while the posters were awaited', () => {
   const groups = [{items: many(12, 'a')}];
-  mockSaw.rail = true; // (the last page's: it closes as this one comes on)
   expect(taking(show({groups}))).toEqual(['a0']);
-  mockSaw.rail = false;
-  const r = show({});
-  mockSaw.rail = true;
-  act(() => r.update(wall({groups})));
-  expect(taking(r)).toEqual([]);
-  mockSaw.rail = false;
-  act(() => r.update(wall({groups, dim: true})));
+  const r = show({claim: false});
+  act(() => r.update(wall({groups, claim: false})));
+  act(() => r.update(wall({groups, claim: true})));
   expect(taking(r)).toEqual([]);
 });

@@ -169,7 +169,7 @@ export default function Grid({
     [came, cols, screens],
   );
 
-  const live = useTVKeys(
+  useTVKeys(
     useCallback(
       evt => {
         if (evt.eventType === 'right' && onRight && atRightEdge() && !railOpen() && !focusJustMoved(120) && !pressMovedFocus()) onRight();
@@ -178,14 +178,9 @@ export default function Grid({
     ),
   );
 
-  // The first poster takes the focus as the posters come, but not out of the rail, opened while they were
-  // awaited. (Only the page's own: the one it was opened from is still closing as it comes on.)
-  const here = useRef(false);
-  useEffect(() => {
-    here.current = live;
-  }, [live]);
+  // (decided as they come: a panel that closes later gives the focus back to where it was)
   const takes = useRef<boolean | null>(null);
-  if (items.length && takes.current === null) takes.current = claim && !(here.current && railOpen());
+  if (items.length && takes.current === null) takes.current = claim;
   const claims = useListClaim('grid', items.length > 0);
   const claimFirst = !!takes.current && claims(0);
   const renderItem = useCallback(
