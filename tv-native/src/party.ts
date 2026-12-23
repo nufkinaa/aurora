@@ -156,12 +156,15 @@ export const inviteWords = (what: string, code: string) => `Watch ${what} with m
 export const askMore = (to: string[]) => party.current && send({type: 'party_ask', to});
 let back = false; // it is seen again, and waits for the server's word where the others are
 let pressed: number | null = null; // Play, pressed while aside: where
+// Pressed while there was no line: said when it is back, unless the others are long past it by then.
+let unsaid: {playing: boolean; position: number; kind: PartyStateMsg['kind']; at: number} | null = null;
+const UNSAID_MS = 20000;
 const out = () => {
   party.current = null;
   party.role = null;
   party.me = null;
   party.aside = back = false;
-  pressed = null;
+  pressed = unsaid = null;
 };
 // `handover`: a host leaves the party running — the next member hosts.
 export const leaveParty = ({handover = false}: {handover?: boolean} = {}) => {
@@ -222,7 +225,7 @@ registerProfileCache('party', () => {
   asks++;
   settle(false, 'left the profile');
   back = false;
-  pressed = null;
+  pressed = unsaid = null;
   leaveParty({handover: true});
 });
 // Host only: the party moves to another title (Up next); guests follow.
@@ -249,7 +252,8 @@ export const sendPartyState = (playing: boolean, position: number, kind: PartySt
   const pos = Math.max(0, position || 0);
   const at = clockKnown() ? Math.round(serverNow()) : undefined;
   party.current.state = {playing: !!playing, position: pos, at: at || serverNow()};
-  send({type: 'party_state', playing: !!playing, position: pos, kind, ...(at ? {at} : {})});
+  const went = send({type: 'party_state', playing: !!playing, position: pos, kind, ...(at ? {at} : {})});
+  if (kind !== 'sync') unsaid = went ? null : {playing: !!playing, position: pos, kind, at: Date.now()};
 };
 
 onMessage('party_created', d => answered(d.party as Party));
@@ -271,6 +275,10 @@ onMessage('party_joined', d => {
     for (const fn of listeners.item) fn({item: p.item, party: p, moved: true});
     return;
   }
+  const late = unsaid;
+  unsaid = null;
+  const since = late ? Date.now() - late.at : 0;
+  if (late && since < UNSAID_MS && !party.aside) return sendPartyState(late.playing, late.position + (late.playing ? since / 1000 : 0), late.kind);
   const waiting = p.waiting || [];
   const alone = p.members.length < 2;
   const from = pressed;

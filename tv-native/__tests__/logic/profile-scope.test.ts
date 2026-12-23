@@ -33,7 +33,7 @@ const PROFILE: Record<string, string[]> = {
   'householdLive.ts': ['profile', 'newest', 'asking'],
   'overlay.ts': ['current'],
   'navSection.ts': ['cache', 'cacheAt', 'loading'],
-  'party.ts': ['pending', 'asks', 'back', 'pressed'],
+  'party.ts': ['pending', 'asks', 'back', 'pressed', 'unsaid'],
   'personSync.ts': ['active', 'asking', 'entering'],
   // [android-phone] the tab the phone's bottom bar is on goes back to Home for the next profile
   'phone/tabs.ts': ['current'],

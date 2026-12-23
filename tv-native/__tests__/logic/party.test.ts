@@ -13,7 +13,7 @@ jest.mock('../../src/realtime', () => {
 });
 const mockToasts: string[] = [];
 jest.mock('../../src/toast', () => ({showToast: (t: string) => void mockToasts.push(t)}));
-import {createParty, joinParty, leaveParty, onPartyUpdate, party, sendPartyState, serverNow} from '../../src/party';
+import {createParty, joinParty, leaveParty, onPartyState, onPartyUpdate, party, sendPartyState, serverNow} from '../../src/party';
 import {startsIn} from '../../src/partySync';
 import {clearProfileCaches} from '../../src/profileScope';
 const mockLine = jest.requireMock('../../src/realtime').line as {open: boolean; sent: Msg[]; hears: [string, (d: Msg) => void][]; opens: Set<() => void>; hurried: number};
@@ -146,6 +146,52 @@ test('started on a box whose clock is two hours fast: its film is not taken for 
   await tick(20);
   hear('party_pong', {t0, now: there + 10});
   expect(startsIn(party.current!.state, serverNow())).toBeLessThan(100);
+});
+
+describe('pressed while there is no line', () => {
+  const heard: object[] = [];
+  let off = () => {};
+  beforeEach(() => {
+    heard.length = 0;
+    off = onPartyState(d => heard.push(d));
+  });
+  afterEach(() => off());
+  const back = async (ms: number) => {
+    await tick(ms);
+    opened();
+    await tick(100);
+    mockLine.sent.length = 0;
+    hear('party_joined', {rejoin: true, party: one('ABCD', {state: {playing: true, position: 510, at: Date.now()}})});
+  };
+
+  test('Pause: it is everybody’s as soon as the line is back, and the film does not go on by itself', async () => {
+    await join();
+    mockLine.open = false;
+    sendPartyState(false, 505, 'pause');
+    await back(5000);
+    expect(mockLine.sent.filter(d => d.type === 'party_state')).toMatchObject([{playing: false, position: 505, kind: 'pause'}]);
+    expect(heard).toEqual([]);
+    expect(party.current?.state).toMatchObject({playing: false, position: 505});
+  });
+
+  test('Play: from where this film is by then', async () => {
+    await join();
+    mockLine.open = false;
+    sendPartyState(true, 505, 'play');
+    await back(5000);
+    const said = mockLine.sent.filter(d => d.type === 'party_state');
+    expect(said).toMatchObject([{playing: true, kind: 'play'}]);
+    expect(said[0].position).toBeCloseTo(510.1, 1);
+  });
+
+  test('long ago: nobody is taken back there', async () => {
+    await join();
+    mockLine.open = false;
+    sendPartyState(false, 505, 'pause');
+    await back(40000);
+    expect(types()).toEqual([]);
+    expect(heard).toHaveLength(1);
+  });
 });
 
 test('the line goes twice in a moment: the place in the party is taken again on the second one too', async () => {
