@@ -537,17 +537,19 @@ const picture = (file, scale, from) => mapping(file, scale, from, { picture: tru
 
 // For a call site: the -vf for this job (starting with the job's own scale filter),
 // or null to leave the job exactly as it was. Logs what it did for an HDR source,
-// once per decision.
+// once per decision (every piece of a film asks again).
+const said = new Map(); // film and size -> the last line
 const vfFor = (f, { scale, outHeight = 0, busy = false, label = "", from = null } = {}) => {
   if (!f || f.veto) return null;
   const d = decide({ ...f, scale, outHeight, busy, from, available: support });
   if (d.kind) {
     const sp = d.speed != null ? ` (predicted ${d.speed.toFixed(1)}x real time)` : "";
-    console.log(
-      d.vf
-        ? `[tonemap] ${d.kind.toUpperCase()} → SDR ${label}${sp}`
-        : `[tonemap] ${d.kind.toUpperCase()} left untouched ${label}: ${d.why}${sp}`,
-    );
+    const line = d.vf
+      ? `[tonemap] ${d.kind.toUpperCase()} → SDR ${label}${sp}`
+      : `[tonemap] ${d.kind.toUpperCase()} left untouched ${label}: ${d.why}${sp}`;
+    if (said.get(`${outHeight} ${label}`) !== line) console.log(line);
+    if (said.size > 500) said.clear();
+    said.set(`${outHeight} ${label}`, line);
   }
   return d.vf;
 };

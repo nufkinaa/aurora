@@ -79,6 +79,15 @@ test("one person whose player goes to a lighter picture keeps the colours: the e
   other.producers.length = 0;
 });
 
+test("the server's log says once what became of a film's colours, not for every piece of it", async () => {
+  await machine(235);
+  const piece = (over = {}) => tonemap.vfFor({ ...HDR }, { scale: "scale=-2:720", outHeight: 720, label: "a film.mkv", ...over });
+  const said = await lines(() => { for (let i = 0; i < 50; i++) piece(); });
+  assert.equal(said.length, 1, said.slice(0, 3).join(" | "));
+  // …another size, another answer: said
+  assert.equal((await lines(() => { piece({ outHeight: 480 }); piece({ busy: true }); piece({ busy: true }); })).length, 2);
+});
+
 test("a film whose filters failed is plain until the next start, not for ever", async () => {
   await machine(235);
   const probeJson = tonemap.probeJson;
