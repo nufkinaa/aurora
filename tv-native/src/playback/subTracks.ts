@@ -1,5 +1,5 @@
 // Subtitle and sound tracks: their names, and which subtitles go on by themselves.
-import {bestTrackIndex, langCode, langOf, Lang, normPick, SubPick} from '../lang';
+import {bestTrackIndex, langCode, langOf, Lang, normPick, SubPick, trackRank} from '../lang';
 
 // (what is not here is shown as its code, in capitals)
 const NAMES: Record<string, string> = {
@@ -192,8 +192,11 @@ export const autoPick = (
   if (!tracks.length) return {index: -1, upgradeTo, why: 'none'};
   // (the best track of the first one's language, not simply the first)
   const firstLang = langOf(tracks[0]);
-  const best = firstLang ? bestTrackIndex(tracks, firstLang) : -1;
-  return {index: best >= 0 ? best : 0, upgradeTo, why: 'first'};
+  const name = langName(tracks[0].lang);
+  const best = firstLang
+    ? bestTrackIndex(tracks, firstLang)
+    : tracks.reduce((b, t, i) => (name && langName(t.lang) === name && trackRank(t) < trackRank(tracks[b]) ? i : b), 0);
+  return {index: best, upgradeTo, why: 'first'};
 };
 
 /** What a fresh pick changes: the first one everything, a later one only ever on, or to a better track;
