@@ -2097,6 +2097,9 @@ const raceTick = (t, cfg) => {
       continue;
     }
 
+    // (both held to a trickle for somebody's next episode: their speeds are ours)
+    if (rec.heldBack) { rec.ko = null; ch.racingAt = t; continue; }
+
     // 8. early knockout — on time remaining
     const etaMain = etaOf(job, rec.main);
     const etaCh = etaOf(job, ch);
