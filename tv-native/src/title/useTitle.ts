@@ -16,6 +16,8 @@ import {alive, bestOf, isLive} from './get';
 export const FAILED = "That didn't work. Try again.";
 // What is here waits this long for the catalogue's half, no longer.
 const LATE_MS = 700;
+// The server waits 2.5 seconds for the catalogue, answers 502, and has it a moment later: asked again after these.
+const NOT_YET_MS = [1000, 4000];
 // A download that landed this recently may not be in the kept library list yet.
 const JUST_NOW_MS = 10 * 60000;
 
@@ -113,21 +115,28 @@ export function useTitle(card: HeroItem, profileId: string, live: boolean, onEnd
   useEffect(() => {
     if (!imdbId) return;
     let on = true;
-    api.discoverMeta(kind === 'show' ? 'series' : 'movie', imdbId).then(
-      m => {
-        if (!on) return;
-        setMeta(m);
-        setAsked(true);
-      },
-      (e: Refused) => {
-        if (!on) return;
-        if (goneOf(e).why === 'closed') setGone(goneOf(e));
-        if (!e.status) setCut(true);
-        setAsked(true);
-      },
-    );
+    let again: ReturnType<typeof setTimeout> | undefined;
+    const ask = (nth: number) =>
+      api.discoverMeta(kind === 'show' ? 'series' : 'movie', imdbId).then(
+        m => {
+          if (!on) return;
+          setMeta(m);
+          setAsked(true);
+        },
+        (e: Refused) => {
+          if (!on) return;
+          if (goneOf(e).why === 'closed') setGone(goneOf(e));
+          if (!e.status) setCut(true);
+          const notYet = e.status === 502 && nth < NOT_YET_MS.length;
+          if (notYet) again = setTimeout(() => ask(nth + 1), NOT_YET_MS[nth]);
+          // (a film can do without; a show that is not here has no episodes yet: it waits for the first of these)
+          if (!notYet || nth || kind === 'movie') setAsked(true);
+        },
+      );
+    ask(0);
     return () => {
       on = false;
+      clearTimeout(again);
     };
   }, [imdbId, kind, tries]);
 

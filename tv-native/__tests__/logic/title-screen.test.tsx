@@ -352,6 +352,20 @@ describe('a show with one episode here', () => {
     expect(nav.push).not.toHaveBeenCalled();
     expect(pressable('detail.play')).toHaveLength(1);
   });
+  test('the catalogue is slower than the server waits for it: its answer comes in while the page is open', async () => {
+    const all = server.meta;
+    let asked = 0;
+    Object.assign(api, {
+      discoverMeta: async () => {
+        if (!asked++) throw refused(502, 'no answer in 2500 ms');
+        return all;
+      },
+    });
+    await open({id: 'tt7', imdbId: 'tt7', type: 'show', title: 'The Show', source: 'stream'});
+    await press('detail.play');
+    await flush(6000);
+    expect(calls.asked).toEqual([wish(1)]);
+  });
 });
 
 describe('a show that is here', () => {
