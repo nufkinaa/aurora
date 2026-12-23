@@ -37,8 +37,9 @@ const resolve = async (title, type, year) => {
   try {
     const results = await discover.search(clean);
     if (results && results.degraded) return null; // Cinemeta failed or was slow: not "no match"
-    const pool = (kind === "show" ? results.shows : results.movies).filter((m) => m.imdbId);
     const want = norm(clean);
+    // (a name without a Latin letter compares with nothing: every title would begin with it)
+    const pool = want ? (kind === "show" ? results.shows : results.movies).filter((m) => m.imdbId) : [];
     const exact = pool.filter((m) => norm(m.title) === want);
     // Folder names carry extra words ("Avatar Movie" for Avatar), so a candidate whose
     // title is a prefix of ours counts too, but only with the year agreeing: that keeps

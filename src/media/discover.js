@@ -12,6 +12,7 @@ const { RowStore } = require("../lib/rowstore");
 const lazy = require("../lib/lazy");
 const identityLib = lazy(require, "./identity");
 const kidsLib = lazy(require, "../lib/kids");
+const similarLib = lazy(require, "./similar");
 const titleindex = lazy(require, "./recs/titleindex");
 const { wordsOf: normalize } = require("../lib/util");
 
@@ -53,6 +54,7 @@ const showItem = (s) => ({
   synopsis: stripHtml(s.summary).slice(0, 400),
   rating: s.rating?.average || null,
   genres: s.genres || [],
+  imdbId: s.externals?.imdb || null, // (without it no screen can open the card, and search leaves it out)
 });
 
 const markLibrary = (items) => {
@@ -482,7 +484,7 @@ const searchMoviesTmdb = async (q, waiting = false) => {
   const data = await fetchJson(
     `https://api.themoviedb.org/3/search/movie?api_key=${config.TMDB_KEY}&query=${encodeURIComponent(q)}`, searchAsk(waiting)
   );
-  return (data.results || []).slice(0, 12).map((r) => ({
+  const items = (data.results || []).slice(0, 12).map((r) => ({
     type: "movie",
     title: r.title,
     year: r.release_date ? parseInt(r.release_date.slice(0, 4), 10) : null,
@@ -490,7 +492,9 @@ const searchMoviesTmdb = async (q, waiting = false) => {
     synopsis: (r.overview || "").slice(0, 400),
     rating: r.vote_average ? Math.round(r.vote_average * 10) / 10 : null,
     genres: [],
+    tmdbId: r.id,
   }));
+  return similarLib().addImdbIds(items, "movie");
 };
 
 // What the live lookup already answered for this query, or null — sync, no
