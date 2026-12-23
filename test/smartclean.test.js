@@ -54,6 +54,16 @@ test("somebody who gets to it soon keeps it; somebody far away, or who stopped, 
   assert.equal(decide(far).clean, true, "eleven episodes away");
 });
 
+test("somebody who begins a show again has it all in front of them, however long ago they saw it", () => {
+  const whole = [...Array(8)].map((_, i) => seen(1, i + 1, 400 - i)); // (all of it, a year ago)
+  const again = [seen(1, 1, 2), seen(1, 2, 1), ...whole.slice(2)];
+  assert.equal(why({ others: [again] }), "someone else gets to it soon", "they come to episode 3 tomorrow");
+  assert.equal(decide(base({ others: [whole] })).clean, true, "seen, and not begun again");
+  // the one it was fetched for: at episode 2 again, with 3 fetched just now
+  assert.equal(why({ mine: again }), "they are watching the show again");
+  assert.equal(decide(base({ mine: [seen(1, 1, 5), seen(1, 2, 4), seen(1, 3, 3), partway(1, 4, 0), ...whole.slice(4)] })).clean, true, "past it again: it goes");
+});
+
 test("how far somebody is counts across seasons", () => {
   const order = [...Array(10)].map((_, i) => ({ season: 1, episode: i + 1 })).concat([{ season: 2, episode: 1 }, { season: 2, episode: 2 }]);
   assert.equal(apart({ season: 1, episode: 9 }, { season: 2, episode: 2 }, order), 3);

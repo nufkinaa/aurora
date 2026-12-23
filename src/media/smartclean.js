@@ -6,7 +6,9 @@
 //     and goes like a film (media/untouched.js: the admin's list, after the days set there);
 //   - the person finished it KEEP_MS ago (KEEP_TIGHT_MS when the disk is nearly
 //     full) and has gone on to a later episode;
-//   - nobody else is part-way through it, or a few episodes before it (COMING_*);
+//   - nobody else is part-way through it;
+//   - nobody is a few episodes before it (COMING_*), whoever saw it long ago included:
+//     they are watching the show again;
 //   - nobody is playing the file right now (lib/fileinuse.js), and it is not on its
 //     way to another drive (lib/busyfiles.js);
 //   - the admin did not pin the show or the episode ("Always keep it", media/untouched.js);
@@ -55,13 +57,14 @@ const apart = (a, b, order) => {
   return b.season === a.season + 1 ? b.episode : Infinity;
 };
 
-// Somebody's rows of a show: will they get to `ep` soon? (They watched something of it
-// lately, and it is a few episodes further on.)
-const comesTo = (rows, ep, order, now) => {
+// Where somebody is in a show: the last thing they watched of it, or null when that is long ago.
+const placeOf = (rows, now) => {
   // (a season ticked off as seen in one go has one time: they are at its last episode)
   const last = rows.filter(watched).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0) || (before(a, b) ? 1 : -1))[0];
-  return !!last && last.updatedAt > 0 && now - last.updatedAt < COMING_MS && before(last, ep) && apart(last, ep, order) <= COMING_EPISODES;
+  return last && now - last.updatedAt < COMING_MS ? last : null;
 };
+// Will they get to `ep` soon: is it a few episodes further on?
+const comesTo = (at, ep, order) => !!at && before(at, ep) && apart(at, ep, order) <= COMING_EPISODES;
 
 // The whole rulebook, pure: every input is handed in.
 //   job, requester  the smart download as stored; { id, name, prefs }
@@ -85,12 +88,12 @@ const decide = ({ job, requester, mine = [], others = [], order = null, firstSha
   if (!own || !own.finished) return keep("not finished");
   if (!mine.some((r) => before(ep, r) && watched(r))) return keep("nothing later watched yet");
   if (now - (own.updatedAt || 0) < (tight ? KEEP_TIGHT_MS : KEEP_MS)) return keep("finished a short while ago");
+  if (comesTo(placeOf(mine, now), ep, order)) return keep("they are watching the show again");
   if (manualShare) return keep("someone asked for it by hand");
   for (const rows of others) {
     const theirs = rows.find((r) => same(r, ep));
-    if (theirs && theirs.finished) continue;
-    if (theirs && watched(theirs) && now - (theirs.updatedAt || 0) < PARTWAY_MS) return keep("someone else is part-way through it");
-    if (comesTo(rows, ep, order, now)) return keep("someone else gets to it soon");
+    if (theirs && !theirs.finished && watched(theirs) && now - (theirs.updatedAt || 0) < PARTWAY_MS) return keep("someone else is part-way through it");
+    if (comesTo(placeOf(rows, now), ep, order)) return keep("someone else gets to it soon");
   }
   if (inUse) return keep("someone is playing it right now");
   return { clean: true, why: "watched and moved on" };
@@ -114,12 +117,11 @@ const orderOf = (imdbId) => {
   }
 };
 
-// The library's episodes that somebody comes to next and has not seen: "Make room" does
-// not offer them either (media/untouched.js). -> Set of library ids
+// The library's episodes that somebody comes to next: "Make room" does not offer them
+// either (media/untouched.js). -> Set of library ids
 const comingNext = (now = Date.now()) => {
   require("./identity").ensureStamped();
   const out = new Set();
-  const lately = (rows) => rows.some((r) => now - r.updatedAt < COMING_MS);
   for (const p of profiles.list()) {
     const history = profiles.showHistories(p.id);
     let progress = null;
@@ -132,12 +134,11 @@ const comingNext = (now = Date.now()) => {
           return { season: Number(e.season), episode: Number(e.episode), position: r.position || 0, finished: !!r.finished, updatedAt: (r.marked && r.markedAt) || r.updatedAt || 0 };
         });
       }
-      if (!rows || !lately(rows)) continue;
+      const at = rows && placeOf(rows, now);
+      if (!at) continue;
       const order = s.imdbId ? orderOf(s.imdbId) : null;
-      const seen = new Set(rows.filter((r) => r.finished).map((r) => `${r.season}:${r.episode}`));
       for (const se of s.seasons) for (const e of se.episodes) {
-        const ep = { season: Number(e.season), episode: Number(e.episode) };
-        if (!seen.has(`${ep.season}:${ep.episode}`) && comesTo(rows, ep, order, now)) out.add(e.id);
+        if (comesTo(at, { season: Number(e.season), episode: Number(e.episode) }, order)) out.add(e.id);
       }
     }
   }
