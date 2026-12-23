@@ -25,14 +25,20 @@ const cardOf = (p: Session) => {
   const s = p.s;
   return s.stop ? StopCard : s.upNext ? NextCard : s.how ? HowCard : s.series ? SeriesCard : null;
 };
-/** The line of news. (How the matching of the subtitles ended is said in their panel while that is open.) */
-const newsOf = ({s}: Session) => s.note || (s.timing?.done && s.panel !== 'sound' ? s.timing : null);
+/** The line of news. (How the matching of the subtitles ended is said in their panel while that is open. A
+ *  question has the picture to itself; the card of a film that stopped is where a press may come to nothing.) */
+const newsOf = (p: Session) => {
+  const {note, timing, panel, stop} = p.s;
+  if (stop ? note?.act : cardOf(p)) return null;
+  return note || (timing?.done && panel !== 'sound' ? timing : null);
+};
 const beforeFilm = (p: Session) => !p.s.pictured || !!p.s.error || !!p.s.loadErr;
 
 /** How far the subtitles stand from the foot of the picture. */
 export const cueRoom = (p: Session) => {
-  if (cardOf(p)) return CARD_TOP;
-  const over = newsOf(p) || p.s.skip ? NEWS_H : 0; // above a line of news too, wherever that stands
+  const news = newsOf(p);
+  if (cardOf(p)) return CARD_TOP + (news ? NEWS_H : 0);
+  const over = news || p.s.skip ? NEWS_H : 0; // above a line of news too, wherever that stands
   return p.s.controls && !p.s.panel ? HIGH + over : over ? LOW + over : 48;
 };
 /** What a panel takes of the picture's width, with the most of its soft edge: the subtitles stay beside
@@ -93,11 +99,13 @@ export default function Face({p, fxWhy}: {p: Session; fxWhy: string | null}) {
           <Reactions p={p} />
           {bar ? <Bar p={p} hidden={!!s.panel} trackRef={track} /> : null}
           {canSkip ? <SkipButton key={s.skip === 'ask' ? 'ask' : 'skip'} p={p} bar={bar} btn={skip} /> : null}
-          {/* (away while the picture of another second stands where it is) */}
-          {said && !Card ? (
-            <Live value={p.marker}>{m => (m?.thumb && s.pics ? null : <News key={s.note?.n || 'timing'} p={p} bar={bar && !s.panel} text={said.text} />)}</Live>
-          ) : null}
           {Card ? <Card p={p} first={main as never} /> : null}
+          {/* (over the shade of the card; away while the picture of another second stands where it is) */}
+          {said ? (
+            <Live value={p.marker}>
+              {m => (m?.thumb && s.pics ? null : <News key={s.note?.n || 'timing'} p={p} bottom={Card ? CARD_TOP : bar && !s.panel ? HIGH : LOW} text={said.text} />)}
+            </Live>
+          ) : null}
           {s.panel === 'sound' ? <SoundSheet p={p} fxWhy={fxWhy} /> : s.panel === 'gear' ? <GearSheet p={p} /> : s.panel === 'episodes' ? <EpisodesSheet p={p} /> : s.panel === 'who' ? <PeopleSheet {...whoOf(p)} onClose={p.close} /> : null}
         </>
       )}

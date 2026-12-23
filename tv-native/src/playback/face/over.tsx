@@ -52,7 +52,7 @@ export function SkipButton({p, bar, btn}: {p: Session; bar: boolean; btn: React.
 }
 
 // ---- one line of news, with at most one thing to do about it: up or down goes to it ----------------------
-export function News({p, bar, text}: {p: Session; bar: boolean; text: string}) {
+export function News({p, bottom, text}: {p: Session; bottom: number; text: string}) {
   const act = p.s.note?.act;
   const focus = useZone(p, 'note');
   const run = () => {
@@ -61,7 +61,7 @@ export function News({p, bar, text}: {p: Session; bar: boolean; text: string}) {
     p.show();
   };
   return (
-    <Come style={[styles.news, {bottom: bar ? HIGH : LOW}]}>
+    <Come style={[styles.news, {bottom}]}>
       {text ? <Text style={styles.said}>{text}</Text> : null}
       {act ? <Btn uiId={act.uiId} label={act.label} onFocusChange={focus} onPress={run} /> : null}
     </Come>

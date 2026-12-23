@@ -297,3 +297,21 @@ test('"Keep watching" keeps the focus when the bar goes', async () => {
   await wait(70000);
   expect(nav.goBack).not.toHaveBeenCalled();
 });
+
+test('the film stopped, and a lighter picture cannot be had: it says so over the card', async () => {
+  const foot = () => drawn().findAll(n => n.props.cues !== undefined && n.props.bottom != null)[0].props.bottom;
+  await open(film);
+  await start(600);
+  for (let i = 0; i < 14 && !said().includes('Playback stopped'); i++) await breaks();
+  await wait(5000);
+  const low = foot();
+  (globalThis as {fetch?: unknown}).fetch = jest.fn(async () => ({ok: false, status: 500, text: async () => '', headers: {get: () => null}}));
+  await press('Lighter picture');
+  await wait(500);
+  expect(said()).toContain('Playback stopped');
+  expect(said()).toContain('A lighter picture is not possible right now');
+  expect(foot()).toBe(low + 60);
+  await wait(5000);
+  expect(said()).not.toContain('A lighter picture');
+  expect(foot()).toBe(low);
+});
