@@ -13,7 +13,7 @@ jest.mock('../../src/realtime', () => ({
   },
 }));
 const mockAgain = jest.fn();
-jest.mock('../../src/specs/AuroraCardNativeComponent', () => ({__esModule: true, default: 'Face', Commands: {unpark: (n: unknown) => mockAgain(n)}}));
+jest.mock('../../src/specs/AuroraCardNativeComponent', () => ({__esModule: true, default: 'Face', Commands: {again: (n: unknown) => mockAgain(n)}}));
 import Card from '../../src/components/Card';
 import Focusable from '../../src/components/Focusable';
 
@@ -77,5 +77,20 @@ describe('the words', () => {
     act(() => r.unmount());
     show({id: 'e4', showId: 'sh', showTitle: 'Silo', title: 'Truth', season: 2, episode: 4}, row);
     expect(read()).toBe('Silo, S2 E4 · Truth');
+  });
+});
+
+describe('a picture that does not come', () => {
+  const uri = `${BASE}/img/abc?w=256`;
+  const say = (what: string, e: object) => act(() => face().props[what]({nativeEvent: {uri, shown: uri, ...e}}));
+  test('the server went away and is back: the card asks at once, not when its next round comes', () => {
+    show({cover: '/img/abc'});
+    expect(mockHeard.has('welcome')).toBe(false); // (a card with its picture listens to nothing)
+    say('onImageFailed', {error: 'x', tries: 3, tile: true});
+    expect(plain(face().props.tileTitle)).toBe('Silo');
+    act(() => mockHeard.get('welcome')?.());
+    expect(mockAgain).toHaveBeenCalledTimes(1);
+    expect(face().props.tileTitle).toBeUndefined();
+    expect(mockHeard.has('welcome')).toBe(false);
   });
 });

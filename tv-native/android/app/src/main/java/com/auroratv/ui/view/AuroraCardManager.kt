@@ -66,7 +66,7 @@ class AuroraCardManager : SimpleViewManager<AuroraCardView>() {
 
   override fun receiveCommand(view: AuroraCardView, commandId: String, args: ReadableArray?) {
     when (commandId) {
-      "unpark" -> view.unpark()
+      "again" -> view.again()
       else -> super.receiveCommand(view, commandId, args)
     }
   }

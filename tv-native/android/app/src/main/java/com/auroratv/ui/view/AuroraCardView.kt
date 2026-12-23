@@ -229,7 +229,6 @@ class AuroraCardView(context: Context) : View(context) {
       putString("error", t?.message ?: "")
       putInt("tries", step.tries)
       putBoolean("tile", step.now == Show.TILE)
-      putBoolean("parked", step.parked)
     }
     if (step.now == Show.TILE) clearPicture()
     cancelPending()
@@ -250,11 +249,10 @@ class AuroraCardView(context: Context) : View(context) {
     main.postDelayed(r, step.delayMs)
   }
 
-  /** The `unpark` command: the server is back. */
-  fun unpark() {
-    if (!ladder.parked) return
+  /** The `again` command: the server is back. */
+  fun again() {
+    if (!ladder.again()) return
     cancelPending()
-    ladder.unpark()
     submit()
     invalidate()
   }

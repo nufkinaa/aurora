@@ -74,7 +74,6 @@ class CardImageLadderTest {
     assertEquals(listOf(30_000L, 120_000L, 480_000L), delays)
     assertTrue(last!!.parked)
     assertNull(last.then)
-    assertTrue(l.parked)
     assertEquals(Show.TILE, l.show())
     // parked: further failures schedule nothing
     val again = l.fail()
@@ -83,16 +82,24 @@ class CardImageLadderTest {
   }
 
   @Test
-  fun unparkResetsRoundsAndReturnsToFirst() {
+  fun theServerIsBack_aCardWithoutItsPictureAsksAtOnce() {
+    val l = CardImageLadder(false)
+    assertFalse(l.again()) // asking already
+    l.apply(l.fail())
+    l.fail() // the tile, and half a minute to wait
+    assertTrue(l.again())
+    assertEquals(Show.FIRST, l.show())
+  }
+
+  @Test
+  fun theServerIsBack_aParkedCardStartsOver() {
     val l = CardImageLadder(false)
     repeat(4) {
       l.apply(l.fail())
       val t = l.fail()
       if (t.then != null) l.apply(t)
     }
-    assertTrue(l.parked)
-    l.unpark()
-    assertFalse(l.parked)
+    assertTrue(l.again())
     assertEquals(Show.FIRST, l.show())
     // the rounds start over: the next tile gets round 0 (30 s), not a park
     l.apply(l.fail())

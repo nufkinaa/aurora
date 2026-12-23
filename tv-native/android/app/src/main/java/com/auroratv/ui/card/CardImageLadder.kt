@@ -3,7 +3,7 @@ package com.auroratv.ui.card
 /**
  * What a card tries when its picture fails: the same address once more after a breath, the backup
  * poster (if there is one), then the titled tile and three slow rounds of the whole chain. After
- * those it is parked until [unpark]. A new picture is a new ladder.
+ * those it is parked. The server coming back ([again]) starts it over; a new picture is a new ladder.
  *
  * It only decides; AuroraCardView owns the timers and the requests.
  */
@@ -16,8 +16,7 @@ class CardImageLadder(private val hasBackup: Boolean) {
   private val tileAt = if (hasBackup) 3 else 2
   private var tries = 0
   private var rounds = 0
-  var parked = false
-    private set
+  private var parked = false
 
   /** Which address the card shows now. */
   fun show(): Show =
@@ -50,12 +49,13 @@ class CardImageLadder(private val hasBackup: Boolean) {
     }
   }
 
-  /** The server is back: start over. */
-  fun unpark() {
-    if (!parked) return
+  /** The server is back: a card that shows its tile starts over at once, parked or not. False: it shows a picture, or is asking. */
+  fun again(): Boolean {
+    if (show() != Show.TILE) return false
     parked = false
     rounds = 0
     tries = 0
+    return true
   }
 
   private companion object {

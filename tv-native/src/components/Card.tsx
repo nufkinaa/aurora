@@ -123,17 +123,16 @@ function Card({
   const art = React.useRef<React.ElementRef<typeof AuroraCard> | null>(null);
   // The address native gave up on: the tile shows, with the title on it.
   const [tileUri, setTileUri] = React.useState<string | null>(null);
-  const [parked, setParked] = React.useState<string | null>(null);
-  const tileShown = !src || tileUri === src.uri;
-  // A parked card has stopped asking; it asks again when the server's socket reconnects.
+  const failed = !!src && tileUri === src.uri;
+  // The server is back: a card without its picture asks now, not when its next slow round comes
+  // (30 s, 2 or 8 minutes on; after three of them, never).
   React.useEffect(() => {
-    if (!parked) return;
+    if (!failed) return;
     return onMessage('welcome', () => {
-      if (art.current) CardCommands.unpark(art.current);
-      setParked(null);
-      setTileUri(t => (t === parked ? null : t));
+      if (art.current) CardCommands.again(art.current);
+      setTileUri(null);
     });
-  }, [parked]);
+  }, [failed]);
   const onImageLoaded = React.useCallback((e: {nativeEvent: ImageLoadedEvent}) => {
     const {uri} = e.nativeEvent;
     firstPoster(); // [analytics]
@@ -141,11 +140,10 @@ function Card({
     setTileUri(t => (t === uri ? null : t));
   }, []);
   const onImageFailed = React.useCallback((e: {nativeEvent: ImageFailedEvent}) => {
-    const {uri, error, tries, tile, parked: p} = e.nativeEvent;
+    const {uri, error, tries, tile} = e.nativeEvent;
     // (said to the server: a TV with no pictures in a living room cannot be diagnosed from here)
     if (tries === 1) trackError(`image ${shapeOf(uri)}: ${String(error || '').slice(0, 90)}`);
     if (tile) setTileUri(uri);
-    if (p) setParked(uri);
   }, []);
   const onImageRetry = React.useCallback((e: {nativeEvent: ImageRetryEvent}) => {
     const {uri} = e.nativeEvent;
@@ -187,7 +185,7 @@ function Card({
         title={title || undefined}
         sub={sub || undefined}
         pct={pct ?? undefined}
-        tileTitle={tileShown ? words.join('\n') : undefined}
+        tileTitle={failed || !src ? words.join('\n') : undefined}
         onImageLoaded={onImageLoaded}
         onImageFailed={onImageFailed}
         onImageRetry={onImageRetry}

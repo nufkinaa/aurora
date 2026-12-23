@@ -15,8 +15,6 @@ export type ImageFailedEvent = Readonly<{
   tries: CT.Int32;
   // The titled tile is showing now.
   tile: boolean;
-  // Three slow rounds failed: nothing more until the `unpark` command.
-  parked: boolean;
 }>;
 /** A slow round (30 s / 120 s / 480 s) expired: back to the first address, tile gone. */
 export type ImageRetryEvent = Readonly<{uri: string; round: CT.Int32}>;
@@ -52,12 +50,12 @@ interface NativeProps extends ViewProps {
 type ComponentType = HostComponent<NativeProps>;
 
 interface NativeCommands {
-  // The server is back: a parked card asks again.
-  unpark: (viewRef: React.ElementRef<ComponentType>) => void;
+  // The server is back: a card that shows its tile asks again.
+  again: (viewRef: React.ElementRef<ComponentType>) => void;
 }
 
 export const Commands: NativeCommands = codegenNativeCommands<NativeCommands>({
-  supportedCommands: ['unpark'],
+  supportedCommands: ['again'],
 });
 
 export default codegenNativeComponent<NativeProps>('AuroraCard') as ComponentType;
