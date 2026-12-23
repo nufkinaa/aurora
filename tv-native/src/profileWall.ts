@@ -16,6 +16,7 @@ import {useEffect, useMemo, useRef, useState} from 'react';
 import {AppState} from 'react-native';
 import {api, getSession, setSession, ApiError, Profile} from './api';
 import {serverWords, WORDS} from './authFlow';
+import {paintable, primeNext} from './homeSnapshot';
 import {
   clearKidsLock,
   KidsLock,
@@ -31,6 +32,15 @@ export type OnChosen = (profileId: string, token: string | null, sid?: string | 
 /** What a press on a tile came to ([play-on-tv]: the TV tells the phone that
  *  sent a title): in, the password is asked for, the PIN is, or it went wrong. */
 type Door = 'in' | 'password' | 'pin' | 'error';
+
+/** Home's last answer for them, kept on this device, is read while the server opens the door, and their Home starts
+ *  with it. Without one it is asked for as they come in, while its page is made. */
+const homeAhead = (p: Profile) => {
+  const comeIn = primeNext(p.id, p.kids);
+  return () => {
+    if (!paintable(p.id, comeIn())) api.home(p.id).catch(() => {});
+  };
+};
 
 export function useProfileWall(onChosen: OnChosen) {
   const [profiles, setProfiles] = useState<Profile[] | null>(null);
@@ -133,6 +143,7 @@ export function useProfileWall(onChosen: OnChosen) {
     setBusy(true);
     setPwError('');
     setPinError('');
+    const home = homeAhead(p);
     try {
       const res = await api.unlock(p.id, pw, withPin || undefined);
       if (res.token) {
@@ -152,6 +163,7 @@ export function useProfileWall(onChosen: OnChosen) {
         // A claimed profile's unlock signs the device in on the spot — carry
         // the session up so the eventual flip to closed mode costs nothing.
         onChosen(p.id, res.token, res.session || null, res.mustReset ? {mustReset: true, typed: pw} : undefined);
+        if (!res.mustReset) home();
         return 'in';
       } else {
         setPwError(res.error === 'wrong password' ? "That's not it. Try again." : "That didn't work. Try again.");
@@ -235,12 +247,14 @@ export function useProfileWall(onChosen: OnChosen) {
           return 'in';
         }
         if (who.user && who.user.profileId === p.id) {
+          const home = homeAhead(p);
           const t = await api.profileTokenFromSession();
           if (t.token && t.profileId === p.id) {
             await pushRecentProfile(p.id);
             if (p.kids) await saveKidsLock({id: p.id, maxAge: p.kids.maxAge});
             else await clearKidsLock();
             onChosen(p.id, t.token, null, who.user.mustReset || who.mustReset ? {mustReset: true, typed: null} : undefined);
+            if (!who.user.mustReset && !who.mustReset) home();
             return 'in';
           }
         }

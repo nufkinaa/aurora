@@ -9,7 +9,9 @@ jest.mock('../../src/api', () => ({
   api: new Proxy({}, {get: (_t, k: string) => (...a: unknown[]) => mockApi[k](...a)}),
 }));
 
-import {ApiError, Profile, setSession} from '../../src/api';
+import {ApiError, Profile, setBaseUrl, setSession} from '../../src/api';
+import {primedSnapshot, saveSnapshot} from '../../src/homeSnapshot';
+import {clearProfileCaches} from '../../src/profileScope';
 import {useProfileWall} from '../../src/profileWall';
 import {loadKidsLock, saveKidsLock} from '../../src/storage';
 
@@ -34,6 +36,7 @@ beforeEach(() => {
   for (const k of Object.keys(mockApi)) delete mockApi[k];
   house = [face('mum'), face('dad')];
   mockApi.profiles = jest.fn(async () => house.map(p => ({...p})));
+  mockApi.home = jest.fn(async () => ({}));
   mockApi.unlock = jest.fn(async (id: string) => ({token: `t:${id}`}));
 });
 afterEach(async () => {
@@ -131,4 +134,22 @@ describe('a TV that is signed in', () => {
     expect(await press('mum')).toBe('in');
     expect(chosen).toHaveBeenCalledWith('mum', null, null, {mustReset: true, typed: null});
   });
+});
+
+test("their Home starts with this TV's copy of it, or is on its way before its page is made", async () => {
+  setBaseUrl('https://here');
+  const text = '{"rows":[],"hero":[]}';
+  await saveSnapshot({v: 1, at: Date.now(), server: 'https://here', profileId: 'dad', audience: 'all', chars: text.length, text});
+  chosen.mockImplementation(clearProfileCaches); // (AppRoot: nothing of whoever was here before)
+  await stand();
+  await press('dad');
+  expect(primedSnapshot('dad')?.rec?.text).toBe(text);
+  expect(mockApi.home).not.toHaveBeenCalled();
+  await press('mum');
+  expect(mockApi.home).toHaveBeenCalledWith('mum');
+  // a copy from before children mode is not for the child
+  house[1].kids = {maxAge: 7};
+  await act(async () => wall.retry());
+  await press('dad');
+  expect(mockApi.home).toHaveBeenLastCalledWith('dad');
 });
