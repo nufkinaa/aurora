@@ -159,13 +159,14 @@ const otherShare = () => {
 const cpuTotals = () => {
   let busy = 0;
   let total = 0;
-  for (const c of deps.cpus()) {
+  const all = deps.cpus();
+  for (const c of all) {
     const t = c.times || {};
     const b = (t.user || 0) + (t.sys || 0) + (t.nice || 0) + (t.irq || 0);
     busy += b;
     total += b + (t.idle || 0);
   }
-  return { busy, total };
+  return { busy, total, cpus: all.length };
 };
 // Is something of ours working the CPUs? A viewer's encode, a warm-up, or a background job
 // that holds its place: also one whose own process nobody has named (intro detection reads
@@ -344,9 +345,11 @@ const sampleCpu = () => {
   const now = deps.now();
   const prev = state.cpuSample;
   if (prev && state.cpuBusy != null && now - prev.t < 2000) return state.cpuBusy;
-  const { busy, total } = cpuTotals();
+  const { busy, total, cpus } = cpuTotals();
   state.cpuSample = { t: now, busy, total };
-  if (prev && total > prev.total) state.cpuBusy = (busy - prev.busy) / (total - prev.total);
+  // (of the CPUs we may use, where that is not all of them: two of sixteen in full use are not 12% busy.
+  // What others do on the rest counts as well; judge() asks whose load it is)
+  if (prev && total > prev.total) state.cpuBusy = Math.min(1, ((busy - prev.busy) / (total - prev.total)) * (cpus / deps.logical()));
   return state.cpuBusy;
 };
 

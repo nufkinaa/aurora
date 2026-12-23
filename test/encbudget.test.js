@@ -494,6 +494,22 @@ test("the first slow film since the server started, on a slow drive with idle CP
   } finally { config.MEASURE = measure; }
 });
 
+test("a server that may use two of the machine's sixteen CPUs, and uses both: that is a busy machine, not an idle one", async () => {
+  await machine({ logical: 16, speed: 0.86 }, async (m) => {
+    B.deps.logical = () => 2; // (a container, a service with CPUQuota=, an affinity mask)
+    B.sampleCpu();
+    const film = { cost: 3 };
+    for (let s = 0; s <= 24; s += 2) {
+      budget.progress(film, s * 0.55, true);
+      for (const c of m.cpu) { c.times.user += 250; c.times.idle += 1750; } // two of sixteen
+      m.tick(2000);
+    }
+    assert.equal(budget.presetNow(), "ultrafast");
+    assert.equal(budget.overloaded(), true);
+    assert.equal(m.shed.length, 1, "the background work is set aside for the film");
+  });
+});
+
 test("the slowest encoders of all, whose next stretch takes longer than the half minute that is looked at, are seen to be behind", async () => {
   await machine({ logical: 4, speed: 0.5 }, async (m) => {
     B.sampleCpu();
