@@ -8,7 +8,7 @@ import { untilLeave } from "../router.js";
 import { dataMode, setDataMode } from "../net.js";
 import * as remote from "../remote.js";
 import { showReportSheet } from "../report.js";
-import { goLine, switchLine, choiceLine, part, later, prefNow, savePref, sinceWords } from "./lines.js";
+import { goLine, switchLine, choiceLine, part, later, prefNow, savePref, sinceWords, hasYou } from "./lines.js";
 
 const installed = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
 
@@ -29,6 +29,7 @@ const tvPart = () => {
   own.hidden = auto;
   return part("Your TVs", list,
     goLine({ label: "Sign in a TV", note: "Type the code the TV shows.", to: "#/pair", ui: "settings.pair" }),
+    !installed() && goLine({ label: "Get the apps", note: "For your TV, phone and computer.", to: "/install", ui: "settings.apps" }),
     switchLine({ label: "Automatic picture and sound", note: "Your TVs pick what suits them.", on: auto, ui: "settings.tvauto", set: async (on) => {
       own.hidden = on;
       if (!on) return;
@@ -116,8 +117,7 @@ export const devices = () => {
   return [
     !kid && tvPart(),
     thisPart(),
-    part("Help",
-      !installed() && goLine({ label: "Get the apps", note: "For your TV, phone and computer.", to: "/install", ui: "settings.apps" }),
+    !hasYou() && part("Help", // (on a phone and a tablet these two stand on You)
       goLine({ label: "What's new", to: "#/new", ui: "settings.whatsnew" }),
       goLine({ label: "Report a problem", ui: "you.report", do: () => showReportSheet() })),
     !kid && state.user && later(part("Signed in as you"), signedIn()),

@@ -18,7 +18,7 @@ const PLACES = {
   you: "you", preferences: "you", new: "you", wrapped: "you", taste: "you", household: "home", group: "you", choose: "search", franchise: "search",
 };
 const IN_DOCK = { movies: "browse", shows: "browse", search: "browse" }; // (a phone's; a tablet has them all)
-const TOPS = new Set(["", "movies", "shows", "list", "search", "downloads"]); // what a place opens with; anything else is a page inside
+const TOPS = new Set(["", "movies", "shows", "list", "search", "downloads", "you"]); // what a place opens with; anything else is a page inside
 let place = null;
 const setPlace = (hash = location.hash) => {
   const word = hash.replace(/^#\/?/, "").split(/[/?]/)[0];
@@ -123,8 +123,6 @@ export const initShell = ({ onFace }) => {
   for (const box of [bar, dock]) box.addEventListener("click", (e) => {
     const a = e.target.closest("[data-place]");
     if (!a) return;
-    // (a tablet's You is the menu a computer has behind your face)
-    if (a.dataset.place === "you" && isTablet()) { e.preventDefault(); return onFace(a, e.isTrusted && e.detail === 0); }
     track("nav", { to: a.getAttribute("href") });
     // The place you are already in: back to its top, as every phone app does.
     if (a.getAttribute("href") !== (location.hash || "#/")) return;
@@ -135,7 +133,7 @@ export const initShell = ({ onFace }) => {
   $("#back").addEventListener("click", () => (cameFrom() ? history.back() : navigate("#/")));
   // What only a tablet needs comes when it is one.
   let tablet = false;
-  const forTablet = () => { if (!tablet && isTablet()) { tablet = true; import("./tablet.js").catch(() => { tablet = false; }); } };
+  const forTablet = (e) => { if (!tablet && isTablet()) { tablet = true; import("./tablet.js").then((m) => { if (e) m.again(true); }).catch(() => { tablet = false; }); } }; // (e: it has just become one)
   addEventListener("resize", forTablet);
   forTablet();
   addEventListener("hashchange", () => { setPlace(); showBar(); });
