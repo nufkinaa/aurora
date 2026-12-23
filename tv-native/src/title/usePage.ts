@@ -293,7 +293,7 @@ export function usePage(
     if (!eager || !can) return;
     const soon = setTimeout(() => {
       setEager(false);
-      now.current.play(aim);
+      if (!overlayOpen()) now.current.play(aim); // (a menu was opened since: no film starts behind it)
     }, navWait());
     return () => clearTimeout(soon);
   }, [eager, can, aim]);

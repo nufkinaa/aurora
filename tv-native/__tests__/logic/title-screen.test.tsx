@@ -453,6 +453,16 @@ describe('a show that is here', () => {
     for (let i = 1; i <= 50; i++) await act(async () => mockSocket.hear.download_update({job: {...job, progress: 0.5 + i * 0.002}}));
     expect(share).toBeGreaterThan(0.59);
   });
+  test('Play pressed before the page knows, and then its menu opened: nothing starts behind the menu', async () => {
+    const now = later<Any>();
+    Object.assign(api, {state: () => now.answer});
+    await open(card);
+    await press('detail.play');
+    await press('detail.more');
+    await now.come({progress: {}});
+    await flush();
+    expect(nav.push).not.toHaveBeenCalled();
+  });
   test('two episodes on their way: how far each is draws the page only when it shows', async () => {
     const jobs = [1, 2].map(n => ({id: `j${n}`, status: 'downloading', progress: 0.5, etaSec: 600, mine: true, imdbId: 'tt7654321', season: 2, episode: n}));
     server.jobs = jobs;
