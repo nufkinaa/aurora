@@ -167,6 +167,26 @@ router.post("/api/admin/drives/stop-using", async (req, res) => {
 // this API may delete)
 const { insideARoot } = libfiles;
 
+// The file and its subtitles, off the disk: { result }, or the { status, body } of a refusal.
+// Windows: a file another process has open can't be unlinked. Usually it is the
+// server's own background readers (intros, credits, subtitle timing), which let go
+// within seconds.
+const removeVideo = async (abs) => {
+  const roots = [...config.LIBRARIES.movies, ...config.LIBRARIES.shows];
+  for (let tries = 0; ; tries++) {
+    try {
+      return { result: libfiles.deleteVideoFile(abs, roots, config.SUBTITLE_EXTENSIONS) };
+    } catch (err) {
+      const busy = err && /^(EBUSY|EPERM|EACCES)$/.test(err.code || "") && fs.existsSync(abs);
+      if (busy && tries < 40) { await new Promise((r) => setTimeout(r, 250)); continue; }
+      // (503, not 409: the page reads every 409 as "someone is playing it")
+      if (busy) return { status: 503, body: { error: "The server is still reading this file — try again in a minute.", code: "busy" } };
+      const refusal = /outside the library/.test(err.message);
+      return { status: refusal ? 400 : 500, body: { error: refusal ? err.message : `Delete failed: ${err.message}` } };
+    }
+  }
+};
+
 // Delete ONE video file: { status, body }, the answer the route sends (shared with
 // "Free up space" below). A HARD delete, no trash; watch-state is KEPT, it links
 // again if the file comes back. Paths resolve through scanner ids only. Sidecar
@@ -191,24 +211,8 @@ const deleteLibraryFile = async (id, { rescan = true } = {}) => {
     console.warn(`[admin] file delete refused (${busyWhy}): ${entry.path}`);
     return { status: 503, body: { error: `This file is ${busyWhy} — try again when that is done.`, code: "busy" } };
   }
-  const roots = [...config.LIBRARIES.movies, ...config.LIBRARIES.shows];
-  let result;
-  // Windows: a file another process has open can't be unlinked. Usually it is the
-  // server's own background readers (intros, credits, subtitle timing), which let go
-  // within seconds.
-  for (let tries = 0; ; tries++) {
-    try {
-      result = libfiles.deleteVideoFile(entry.path, roots, config.SUBTITLE_EXTENSIONS);
-      break;
-    } catch (err) {
-      const busy = err && /^(EBUSY|EPERM|EACCES)$/.test(err.code || "") && fs.existsSync(entry.path);
-      if (busy && tries < 40) { await new Promise((r) => setTimeout(r, 250)); continue; }
-      // (503, not 409: the page reads every 409 as "someone is playing it")
-      if (busy) return { status: 503, body: { error: "The server is still reading this file — try again in a minute.", code: "busy" } };
-      const refusal = /outside the library/.test(err.message);
-      return { status: refusal ? 400 : 500, body: { error: refusal ? err.message : `Delete failed: ${err.message}` } };
-    }
-  }
+  const { result, ...no } = await removeVideo(entry.path);
+  if (!result) return no;
   if (rescan) {
     scanner.scan(entry.path);
     realtime.libraryUpdated();
@@ -296,7 +300,7 @@ const noteRemoved = (rows) => { if (rows.length) require("../media/untouched").n
 // still one of a title's copies right now. A copy someone is playing is refused; the
 // last copy on disk needs confirmLast. The download jobs that wrote it go with it;
 // watch history stays (it is per title).
-const deleteCopy = (ref, confirmLast, { rescan = true } = {}) => {
+const deleteCopy = async (ref, confirmLast, { rescan = true } = {}) => {
   const copies = require("../media/copies");
   const R = (status, body) => ({ status, body });
   const where = copies.resolveRef(ref, config.LIBRARIES, config.VIDEO_EXTENSIONS);
@@ -314,14 +318,16 @@ const deleteCopy = (ref, confirmLast, { rescan = true } = {}) => {
     console.warn(`[admin] copy delete refused (${may.code}): ${where.abs}`);
     return R(409, { error: may.error, code: may.code });
   }
-  const roots = [...config.LIBRARIES.movies, ...config.LIBRARIES.shows];
-  let result;
-  try {
-    result = libfiles.deleteVideoFile(where.abs, roots, config.SUBTITLE_EXTENSIONS, config.VIDEO_EXTENSIONS);
-  } catch (err) {
-    const refusal = /outside the library/.test(err.message);
-    console.warn(`[admin] copy delete failed: ${where.abs}: ${err.message}`);
-    return R(refusal ? 400 : 500, { error: refusal ? err.message : `Delete failed: ${err.message}` });
+  // (the drive mover may be at it, as with a whole file)
+  const busyWhy = require("../lib/busyfiles").busyWhy(where.abs);
+  if (busyWhy) {
+    console.warn(`[admin] copy delete refused (${busyWhy}): ${where.abs}`);
+    return R(503, { error: `This file is ${busyWhy} — try again when that is done.`, code: "busy" });
+  }
+  const { result, ...no } = await removeVideo(where.abs);
+  if (!result) {
+    console.warn(`[admin] copy delete failed: ${where.abs}: ${no.body.error}`);
+    return no;
   }
   // The jobs that wrote this file are history about a file that is gone.
   const downloads = require("../media/downloads");
@@ -336,10 +342,9 @@ const deleteCopy = (ref, confirmLast, { rescan = true } = {}) => {
   console.log(`[admin] deleted copy of "${hit.grp.title}"${hit.grp.kind === "episode" ? ` S${hit.grp.season}E${hit.grp.episode}` : ""} → ${result.deleted.join(", ")} (${result.freedBytes} bytes)${hit.grp.files <= 1 ? " — it was the last copy" : ""}${jobsRemoved.length ? `; removed download ${jobsRemoved.join(", ")}` : ""}`);
   return R(200, { ok: true, ...result, jobsRemoved, wasLast: hit.grp.files <= 1 });
 };
-router.post("/api/admin/library/copies/delete", (req, res) => {
+router.post("/api/admin/library/copies/delete", (req, res, next) => {
   const { ref, confirmLast } = req.body || {};
-  const r = deleteCopy(ref, confirmLast);
-  res.status(r.status).json(r.body);
+  deleteCopy(ref, confirmLast).then((r) => res.status(r.status).json(r.body)).catch(next);
 });
 
 // ---------- Overnight (media/overnight.js) ----------
@@ -441,7 +446,7 @@ router.post("/api/admin/library/freeup/delete", async (req, res) => {
       }
       if (any) fail = null;
     } else if (row.kind === "copy") {
-      const r = deleteCopy(row.ref, false, { rescan: false });
+      const r = await deleteCopy(row.ref, false, { rescan: false });
       if (r.status === 200) bytes = typeof r.body.freedBytes === "number" ? r.body.freedBytes : row.sizeBytes;
       else fail = r;
     }
