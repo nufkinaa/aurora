@@ -32,8 +32,11 @@ export const filmKbpsOf = (it: Weight): number =>
 
 /** The lighter pictures are made to a ceiling of their own (the server's media/ladder.js). */
 const LIGHT_KBPS: Record<string, number> = {'h264-720': 2200, 'h264-480': 1000};
+/** …and so is the picture made anew, however heavy the film. */
+const ENCODE_KBPS = 10000;
 /** kbit/s of what the server sends in this form; 0 = unknown. */
-export const streamKbpsOf = (codec: string, it: Weight): number => LIGHT_KBPS[codec] || filmKbpsOf(it);
+export const streamKbpsOf = (codec: string, it: Weight): number =>
+  LIGHT_KBPS[codec] || (codec === 'h264' ? Math.min(filmKbpsOf(it), ENCODE_KBPS) : filmKbpsOf(it));
 /** The rate the line can be measured by; 0 = by none. An encode comes as fast as it is made, which says
  *  nothing of the line. (`codec` null: the file itself) */
 export const fillKbpsOf = (codec: string | null, it: Weight): number => (codec && codec !== 'copy' ? 0 : filmKbpsOf(it));

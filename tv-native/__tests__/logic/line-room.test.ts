@@ -80,6 +80,13 @@ describe('what a rate is of', () => {
     expect(roomForSurround(4000, streamKbpsOf('copy', {...film, duration: 16000}))).toBe(false); // 4,000 kbit/s
     expect(roomForSurround(4000, streamKbpsOf('h264-480', film))).toBe(true);
   });
+  test('a picture made anew is as heavy as the server makes it, not as the film: its 5.1 is asked for as before', () => {
+    const heavy = {...film, sizeBytes: 48e9}; // 60,000 kbit/s
+    expect(streamKbpsOf('h264', heavy)).toBe(10000);
+    expect(streamKbpsOf('h264', {...film, sizeBytes: 24e8})).toBe(3000);
+    expect(streamKbpsOf('h264', {duration: 6400})).toBe(0);
+    for (const dolby of [false, true]) expect(roomForSurround(4000, streamKbpsOf('h264', heavy), dolby)).toBe(true);
+  });
   test('a big film keeps its 5.1 on any line: next to it the extra is nothing', () => {
     expect(roomForSurround(12000, 25000, true)).toBe(true);
     expect(roomForSurround(12000, 8000, true)).toBe(false);

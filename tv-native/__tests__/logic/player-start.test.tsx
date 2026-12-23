@@ -160,6 +160,10 @@ test('the lighter picture of a heavy film: a TV with little memory keeps film be
   await wait(1000);
   expect(source()!.uri).toContain('v=h264-720');
   expect(behind()).toBe(25000); // (ten seconds back is still there, as in any light film)
+  await close();
+  await open({...film, sizeBytes: 45e9, play: {mode: 'transcode'}}); // (its picture is made anew for this TV: 10 Mbit/s at most)
+  expect(source()!.uri).toContain('v=h264');
+  expect(behind()).toBe(25000);
   jest.restoreAllMocks();
 });
 
