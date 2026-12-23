@@ -132,7 +132,8 @@ test('announces itself once it knows what it is — kind tv, the profile, its to
     profileId: 'p1',
     token: 'tok-1',
     caps: {navigate: true, volume: true, playItem: true, tracks: true},
-    state: {screen: 'Home', appState: 'active', now: null, volume: {supported: true, level: 0.4, muted: false, scope: 'system'}},
+    state: {screen: 'home', appState: 'active', now: null, // (the remotes' word for it: "On Home")
+      volume: {supported: true, level: 0.4, muted: false, scope: 'system'}},
   });
   expect(String(a[0].deviceId)).toMatch(/^[A-Za-z0-9_-]{8,48}$/);
 });
