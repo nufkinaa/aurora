@@ -1717,7 +1717,9 @@ const clearProgress = (profileId, itemId) => {
   ensureTitles();
   noteDismissed(state, itemId, titleKeyOf);
   hideSeries(state, itemId);
-  clearTitle(state, itemId, titleKeyOf);
+  // (a film nobody knows the IMDb id of: each of its files has a row of its own)
+  const files = titleKeyOf(itemId, state.streamItems[itemId]) ? null : require("./media/versions").group(itemId);
+  for (const id of files ? files.ids : [itemId]) clearTitle(state, id, titleKeyOf);
   store.save();
 };
 
