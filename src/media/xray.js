@@ -107,9 +107,11 @@ const cinemeta = async (type, imdbId) => {
   };
 };
 
-const tvmazeShow = async (imdbId) => {
+const tvmazeShow = async (imdbId, want) => {
   const s = await getJson(`https://api.tvmaze.com/lookup/shows?imdb=${imdbId}`);
   if (!s || !s.id) return null;
+  // the episode somebody waits for, beside the show's own cast: buildEpisode finds it asked for
+  if (want) quiet(tvmazeEpisode(s.id, want.season, want.episode));
   const cast = (await quiet(getJson(`https://api.tvmaze.com/shows/${s.id}/cast`))) || [];
   return {
     id: s.id,
@@ -213,12 +215,12 @@ const isAnthology = (regulars) => (regulars || []).length < 3;
 
 const crewLine = (crew, jobs) => [...new Set(crew.filter((c) => jobs.some((j) => new RegExp(j, "i").test(c.job || ""))).map((c) => c.name))];
 
-const buildTitle = async (type, imdbId) => {
+const buildTitle = async (type, imdbId, want = null) => {
   const isShow = type === "series";
   const words = quiet(cinemeta(type, imdbId)).then((c) => c || { billed: [], directors: [], writers: [], videos: [] });
   const [cm, tv, tm, wd] = await Promise.all([
     words,
-    isShow ? quiet(tvmazeShow(imdbId)) : null,
+    isShow ? quiet(tvmazeShow(imdbId, want)) : null,
     !isShow ? quiet(tmdbMovie(imdbId, words)) : null,
     !isShow && !config.TMDB_KEY ? quiet(wikidataCast(imdbId)) : null,
   ]);
@@ -308,12 +310,15 @@ const once = (key, fn) => {
 const get = async ({ type, imdbId, season = null, episode = null, rateKeys = [] }) => {
   type = type === "series" || type === "show" ? "series" : "movie";
   if (!/^tt\d{5,10}$/.test(String(imdbId || ""))) return { error: "no IMDb id for this title" };
+  season = parseInt(season, 10);
+  episode = parseInt(episode, 10);
+  const want = type === "series" && season >= 1 && episode >= 1 ? { season, episode } : null;
   const tKey = `t|${type}|${imdbId}`;
   let hit = store.get(tKey);
   if (!fresh(hit, hit && hit.empty ? EMPTY_TTL : TITLE_TTL)) {
     const make = () => once(tKey, async () => {
       const f0 = failures;
-      const data = await buildTitle(type, imdbId);
+      const data = await buildTitle(type, imdbId, want);
       const empty = !data.cast.length && !data.ratings.length;
       // (a renewal that came back with less than there was leaves it, for another day)
       if (whole(hit) && (empty || failures !== f0)) store.set(tKey, { ...hit, at: Date.now() - TITLE_TTL + EMPTY_TTL });
@@ -325,9 +330,7 @@ const get = async ({ type, imdbId, season = null, episode = null, rateKeys = [] 
   }
   const title = hit.data;
   let ep = null;
-  season = parseInt(season, 10);
-  episode = parseInt(episode, 10);
-  if (type === "series" && season >= 1 && episode >= 1) {
+  if (want) {
     const eKey = `e|${imdbId}|${season}|${episode}`;
     let eHit = store.get(eKey);
     if (!fresh(eHit, eHit && eHit.empty ? EMPTY_TTL : EPISODE_TTL)) {
