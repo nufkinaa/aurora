@@ -50,7 +50,7 @@ export const addSeek = (p: Session) => {
     p.set({uri: `${p.streamUrl(base, p.offset, p.codec)}&g=${++p.gen}`});
   };
 
-  p.commitSeek = async () => {
+  p.commitSeek = async mine => {
     if (p.pendingSeek == null) return;
     let target = p.pendingSeek;
     p.pendingSeek = null;
@@ -74,8 +74,8 @@ export const addSeek = (p: Session) => {
     p.settle = {target, at: Date.now()};
     seekStarted(target);
     trail('play', {e: 'seek', from: Math.round(p.cur), to: Math.round(target)});
-    // shared with the others, unless it came from them
-    if (p.ours() && Date.now() >= p.partyEcho) sendPartyState(!p.s.paused, target, 'seek');
+    // Shared with the others, unless it came from them. (Held for a moment, to start with them: it plays.)
+    if (p.ours() && (mine || Date.now() >= p.partyEcho)) sendPartyState(!p.s.paused || p.aboutToGo(), target, 'seek');
 
     // Every seek ends the ones before it, a near one included: else a late answer for the old place
     // would pull the film there.
@@ -117,14 +117,14 @@ export const addSeek = (p: Session) => {
     p.pendingSeek = target;
     p.set({current: target});
     if (p.seekTimer) clearTimeout(p.seekTimer);
-    p.seekTimer = setTimeout(p.commitSeek, GATHER_MS);
+    p.seekTimer = setTimeout(() => p.commitSeek(true), GATHER_MS);
   };
   // At once: a party's moves, whose whole lead is shorter than the gathering, and one press of a phone.
-  p.seekNow = sec => {
+  p.seekNow = (sec, mine = true) => {
     p.seekTo(sec);
     if (p.seekTimer) clearTimeout(p.seekTimer);
     p.seekTimer = null;
-    p.commitSeek();
+    p.commitSeek(mine);
   };
 
   // The jump buttons: ten seconds a press; on a television more, the longer the presses go on.

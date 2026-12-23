@@ -251,8 +251,9 @@ type Does = {
   addSubs: (list: SubtitleTrack[]) => void;
   // seeking
   seekTo: (sec: number) => void;
-  seekNow: (sec: number) => void;
-  commitSeek: () => void;
+  /** `mine`: a press of the person here, which the others are told of. */
+  seekNow: (sec: number, mine?: boolean) => void;
+  commitSeek: (mine?: boolean) => void;
   loadedAt: (sec: number) => boolean;
   skip: (dir: number) => void;
   dropScrub: () => number | null;

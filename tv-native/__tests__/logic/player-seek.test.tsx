@@ -43,4 +43,18 @@ describe('in a room', () => {
     await wait(1500);
     expect(jumps().map(d => Math.round(d.position))).toEqual([1035]);
   });
+
+  test('a second jump right after the first is told too, and the film goes on playing', async () => {
+    await together();
+    await key('right');
+    await wait(800);
+    await echo(1015);
+    await key('right');
+    await key('select');
+    await wait(100);
+    expect(jumps().map(d => [Math.round(d.position), d.playing])).toEqual([
+      [1015, true],
+      [1025, true],
+    ]);
+  });
 });
