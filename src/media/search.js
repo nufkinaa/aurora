@@ -968,7 +968,7 @@ const building = function* () {
     if (!d.synopsis && f.synopsis) d.synopsis = f.synopsis;
     for (const name of [...(f.cast || []), ...(f.director || [])]) if (name) notePerson(String(name), d);
     for (const r of f.roles || []) {
-      const n = norm(r.role);
+      const n = norm(String(r.role || "").replace(/\([^)]*\)|^(?:self|himself|herself)\b.*/gi, " ")); // ("Woody (voice)", "Self - Host")
       if (n && n.length >= 3 && !d.roles.some((x) => x.v.s === n)) d.roles.push({ name: r.name, role: r.role, v: mkView(n.split(" ")) });
     }
     const named = d.type !== "show" ? null : f.eps || episodeNames(f.episodes || []);

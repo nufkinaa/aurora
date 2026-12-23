@@ -46,3 +46,15 @@ test("a title that two lists call by two names is found by either", async () => 
     assert.deepEqual((await found(q)).map((r) => r.title), ["Harry Potter and the Sorcerer's Stone"], q);
   assert.equal(engine.suggest("harry potter and the ph")[0].imdbId, "tt0241527");
 });
+
+test("what a cast list says beside the character is no character", async () => {
+  // (TMDB writes "Woody (voice)" for every animated film and "Self" for everybody in a documentary)
+  const said = (imdbId, ...roles) => ({ imdbId, cast: roles.map(([name]) => name), roles: roles.map(([name, role]) => ({ name, role })) });
+  house({
+    trending: () => ({ movies: [cat("movie", "Toy Story", 1995, "tt0114709"), cat("movie", "Our Planet Now", 2020, "tt9900031")], shows: [cat("show", "The Voice", 2011, "tt1839337")] }),
+    facts: () => [said("tt0114709", ["Tom Hanks", "Woody (voice)"], ["Tim Allen", "Buzz Lightyear (voice)"]), said("tt9900031", ["Jane Doe", "Self"], ["John Doe", "Self - Host"])],
+  });
+  assert.deepEqual((await found("voice")).map((r) => r.title), ["The Voice"]);
+  assert.deepEqual(await found("self"), []);
+  assert.deepEqual((await found("buzz lightyear")).map((r) => r.meta), ["Tim Allen as Buzz Lightyear (voice)"]);
+});
