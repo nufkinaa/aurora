@@ -26,7 +26,9 @@ import {
   personNow,
   refreshPerson,
   setPersonPref,
+  setProfileReadSink,
 } from '../../src/personSync';
+import {patchMe, peekMe} from '../../src/navSection';
 import {loadPrefs, PREFS_DEFAULTS, savePrefs} from '../../src/storage';
 import {clearProfileCaches} from '../../src/profileScope';
 
@@ -301,6 +303,16 @@ describe('personSync', () => {
     // nothing changed: nobody is told again
     await refreshPerson();
     expect(seen).toHaveLength(1);
+  });
+
+  test('a new name and face too, also where the profile could not be read before', async () => {
+    setProfileReadSink(patchMe);
+    enterPerson('p1');
+    await flush();
+    expect(peekMe('p1')).toMatchObject({name: 'Elia'});
+    profiles.mockImplementation(async () => [{id: 'p1', name: 'Dana', avatar: 'x', prefs: {}}]);
+    await refreshPerson();
+    expect(peekMe('p1')).toMatchObject({name: 'Dana', avatar: 'x'});
   });
 
   test('leaving the profile (the registry every profile switch runs) takes its settings off', async () => {

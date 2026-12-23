@@ -17,7 +17,7 @@
 //
 // Offline, or against a server too old to store a key, the remembered value
 // keeps applying: nothing here can make a setting stop working.
-import {api} from './api';
+import {api, Profile} from './api';
 import {
   afterPush,
   changePerson,
@@ -41,7 +41,7 @@ const offered = new Set<string>();
 const subs = new Set<(p: PersonPrefs) => void>();
 // the profile record as the server last gave it, for whoever keeps a copy
 // (navSection's cache) — set by SessionWiring, so this file needs no screen code
-let onProfileRead: ((id: string, prefs: Record<string, unknown>) => void) | null = null;
+let onProfileRead: ((id: string, said: Partial<Profile>) => void) | null = null;
 export const setProfileReadSink = (fn: typeof onProfileRead) => {
   onProfileRead = fn;
 };
@@ -72,7 +72,7 @@ const push = async (id: string, values: Partial<PersonPrefs>) => {
   try {
     const answer = await api.updateProfile(id, {prefs: values as Record<string, string | boolean | null>});
     const said = (answer && (answer.prefs as Record<string, unknown>)) || {};
-    onProfileRead?.(id, said);
+    onProfileRead?.(id, {prefs: said as Profile['prefs']});
     if (!active || active.id !== id) return;
     const rec = afterPush(active.rec, values, readPerson(said));
     apply(id, rec, resolvePerson(readPerson(said), rec).effective);
@@ -92,9 +92,8 @@ export const refreshPerson = (): Promise<void> => {
       const list = await api.profiles();
       const me = list.find(p => p.id === id);
       if (me) {
-        const said = (me.prefs as Record<string, unknown>) || {};
-        server = readPerson(said);
-        onProfileRead?.(id, said);
+        server = readPerson((me.prefs as Record<string, unknown>) || {});
+        onProfileRead?.(id, me); // (their name and face too: changed on the phone, or never read here)
       }
     } catch {
       // not reachable: what the box remembers holds
