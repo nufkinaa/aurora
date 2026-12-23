@@ -197,7 +197,6 @@ const DEVICE: Record<string, Record<string, string>> = {
   'components/Focusable.tsx': {rings: 'which elements can light a ring (the phone)', litRing: 'the one lit ring', shadows: 'the few shadows there are, read once'},
   'components/NavRail.tsx': {railLinks: 'an id counter (the native rail’s link)'},
   'holdHint.ts': {known: 'whether this TV has said that a card can be held (AsyncStorage)', done: 'the same, once known', withdraw: 'how to take back the words that wait'},
-  'components/Row.tsx': {pinShelf: 'which mounted shelf last held focus (shelfPin.ts) — a view’s identity, let go when that shelf unmounts'},
   'components/HomeHero.tsx': {logos: 'the titles’ drawn names and their sizes, the same for everyone'},
   'screens/Detail.tsx': {columnLinks: 'an id counter (the native column’s link)'},
   'title/useTitle.ts': {before: 'the place a mark put away, keyed by that profile and only ever read for it (marked back, it is there again)'},
