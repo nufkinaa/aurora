@@ -442,11 +442,12 @@ const detectLanguage = (text) => {
 };
 
 // Sound descriptions and speaker labels — what makes a track SDH — as a share
-// of the cues.
+// of the cues. In round brackets in the alphabets with small letters ("(sighs)", "(вздыхает)"); names of
+// people stand so in Arabic and Persian.
 const sdhShare = (cueTexts) => {
   const list = (cueTexts || []).filter(Boolean);
   if (!list.length) return 0;
-  const hit = list.filter((t) => /\[[^\]]{2,}\]|\([A-Z][A-Za-z ,'-]{2,}\)|^[A-Z][A-Z .'-]{1,20}:\s|♪/m.test(t) && !/^\s*♪[^♪]*♪?\s*$/.test(t)).length;
+  const hit = list.filter((t) => /\[[^\]]{2,}\]|\([\p{Lu}\p{Ll}][\p{Lu}\p{Ll} ,'-]{2,}\)|^[A-Z][A-Z .'-]{1,20}:\s|♪/mu.test(t) && !/^\s*♪[^♪]*♪?\s*$/.test(t)).length;
   return hit / list.length;
 };
 

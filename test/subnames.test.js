@@ -136,6 +136,10 @@ test("too little text, or no clear winner, is no answer at all", () => {
 test("sound descriptions make a track SDH; a song mark alone does not", () => {
   const sdh = ["[door slams]", "JOHN: Where were you?", "(sighs)", "I was out.", "[phone ringing]", "Fine."];
   assert.ok(n.sdhShare(sdh) >= 0.1);
+  // small letters in round brackets, as Prime Video writes them
+  assert.ok(n.sdhShare(["(sighs)", "I was out.", "(door closes)", "Fine."]) >= 0.1);
+  assert.ok(n.sdhShare(["(вздыхает)", "Где ты был?", "(стук в дверь)", "Хорошо."]) >= 0.1);
+  assert.equal(n.sdhShare(["(فرهاد)", "کجا بودی؟", "In 1999 (B.C.)", "Fine."]), 0);
   const plain = ["Where were you?", "I was out.", "♪ la la la ♪", "Fine.", "Okay.", "Let's go."];
   assert.ok(n.sdhShare(plain) < 0.1);
 });
