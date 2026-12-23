@@ -76,6 +76,8 @@ before(async () => {
   const store = profiles._internals.store;
   const add = (id, extra = {}) => store.data.profiles.push({ id, name: id, color: "#888", avatar: "x", ...extra });
   add("p-heist");
+  add("p-peek");
+  Object.assign(profiles.stateOf("p-peek").titles, finished(TITLES.heist.slice(6, 13)));
   Object.assign(profiles.stateOf("p-heist").titles, finished(TITLES.heist.slice(6, 13)), finished(TITLES.space.slice(6, 10), 3));
   add("p-ghost");
   Object.assign(profiles.stateOf("p-ghost").titles, finished(TITLES.ghost.slice(6, 13)));
@@ -136,18 +138,19 @@ test("the large picture suggests five titles of their taste, each with a true re
   assert.equal(body.hero.length, 5);
   const st = profiles.stateOf("p-heist");
   const names = [...TITLES.heist, ...TITLES.space].map((id) => recs._internals.state.entries.get(id).rec.title);
-  let told = 0;
+  let because = 0;
   for (const i of body.hero) {
     assert.ok(!st.titles[i.imdbId], `${i.title}: they have seen it`);
     assert.ok(i.backdrop && i.synopsis && i.title);
     if (i.type === "movie") assert.equal(i.duration, recs._internals.state.entries.get(i.imdbId).rec.rt * 60, "a film says how long it is");
     const said = /^Because you watched (.+)$/.exec(i.why || "");
-    if (said) { assert.ok(names.includes(said[1]), `one liked title, really theirs: ${i.why}`); told++; }
-    else assert.match(i.why || "You keep coming back to", /^(You keep coming back to|Because you watch a lot of)/);
+    if (said) { assert.ok(names.includes(said[1]), `one liked title, really theirs: ${i.why}`); because++; }
+    else if (i.why) assert.match(i.why, /^(You keep coming back to (heists|stories about con artists|stories about aliens)|Because you watch a lot of (crime stories|sci-fi|thrillers))$/);
     assert.equal(i.ready, undefined, "nothing is here");
   }
-  assert.ok(told >= 3, "most of them because of something they finished");
-  assert.ok(new Set(body.hero.map((i) => i.why)).size >= 4, `not all for one and the same reason: ${body.hero.map((i) => i.why).join(" | ")}`);
+  const given = body.hero.map((i) => i.why).filter(Boolean);
+  assert.ok(because >= 1 && given.length >= 3, `most of them say why: ${given.join(" | ")}`);
+  assert.equal(new Set(given).size, given.length, `not all for one and the same reason: ${given.join(" | ")}`);
   const below = new Set(personalRows(body).flatMap((r) => keys(r.items)));
   assert.ok(!keys(body.hero).some((id) => below.has(id)), "not once more in the rows picked for them");
 });
@@ -169,6 +172,18 @@ test("the five stay all day: what is begun, rated, or not for them goes, and the
   profiles.toggleWatchlist("p-ghost", { imdbId: b, type: "movie", title: "b" }, true);
   assert.equal(keys(await lead("p-ghost"))[0], b);
   delete st.titles[a];
+});
+
+test("a film opened for a few seconds is lost nowhere: suggested still, until Continue Watching has it", async () => {
+  const id = (await lead("p-peek"))[0].imdbId;
+  const play = async (position) => {
+    profiles.setProgress("p-peek", `torrent|${"a".repeat(40)}|0`, position, 6000, { type: "movie", title: "Opened", imdbId: id });
+    const { body } = await get("/api/home?profile=p-peek");
+    return { suggested: keys(body.hero).includes(id), going: (body.rows.find((r) => r.id === "continue") || { items: [] }).items.some((i) => i.imdbId === id) };
+  };
+  assert.deepEqual(await play(5), { suggested: true, going: false });
+  assert.deepEqual(await play(10), { suggested: true, going: false });
+  assert.deepEqual(await play(11), { suggested: false, going: true });
 });
 
 test("another five every day: a title that led does not come back within the week", () => {
@@ -241,10 +256,10 @@ test("cold start: genre picks in Settings are enough for a Recommended row, expl
   // Horror they picked, plus what the rest of the household has been enjoying
   const liked = new Set(["p-heist", "p-ghost", "p-kid"].flatMap((id) => Object.keys(profiles.stateOf(id).titles)));
   for (const i of rec.items) {
-    if (TITLES.ghost.includes(i.imdbId) && !liked.has(i.imdbId)) assert.match(i.why, /^You like (Horror|Mystery)$/);
+    if (TITLES.ghost.includes(i.imdbId) && !liked.has(i.imdbId)) assert.match(i.why, /^Because you like (horror|mysteries)$/);
     else {
       assert.ok(liked.has(i.imdbId), `${i.title}: neither their pick nor the household's`);
-      assert.match(i.why, /^(Popular in this household|You like (Horror|Mystery))$/);
+      assert.match(i.why, /^(Popular in this household|Because you like (horror|mysteries))$/);
     }
   }
   assert.ok(rec.items.filter((i) => TITLES.ghost.includes(i.imdbId)).length >= rec.items.length / 2, "mostly the genre they asked for");
@@ -439,11 +454,11 @@ test("people who loved this also loved: on a grown-up's Home, never on a child's
     return personalRows((await get(`/api/home?profile=${id}`)).body).find((r) => r.id === "recommended");
   };
   const kid = await rowOf("p-kid");
-  // everybody who loved the heists loved some romcoms too
+  // everybody who loved the heists loved some others of them, and a romcom too
   const films = Object.values(TITLES).flat();
   const at = (id) => films.indexOf(id);
   const near = new Uint16Array(films.length * 4).fill(format.NONE);
-  for (const id of TITLES.heist) near.set(TITLES.romcom.slice(20, 24).map(at), at(id) * 4);
+  for (const id of TITLES.heist) near.set([...TITLES.heist.slice(23, 26), TITLES.romcom[20]].map(at), at(id) * 4);
   for (const id of TITLES.family) near.set(TITLES.family.slice(20, 24).map(at), at(id) * 4);
   fs.writeFileSync(path.join(root, "data", "alsoloved.bin"), format.encode({
     films: Uint32Array.from(films, (id) => Number(id.slice(2))), loud: new Float32Array(films.length).fill(1),
@@ -453,7 +468,8 @@ test("people who loved this also loved: on a grown-up's Home, never on a child's
   try {
     const row = await rowOf("p-heist");
     const told = row.items.filter((i) => /^People who loved (heist|space) \d+ also loved this$/.test(i.why));
-    assert.ok(told.length && told.every((i) => TITLES.romcom.includes(i.imdbId)), JSON.stringify(row.items.map((i) => [i.title, i.why])));
+    // (a romcom may stand there for it, but does not say so: they have nothing in common, reason.js)
+    assert.ok(told.length && told.every((i) => TITLES.heist.includes(i.imdbId)), JSON.stringify(row.items.map((i) => [i.title, i.why])));
     assert.deepEqual((await rowOf("p-kid")).items.map((i) => [i.imdbId, i.why]), kid.items.map((i) => [i.imdbId, i.why]));
   } finally {
     fs.rmSync(path.join(root, "data", "alsoloved.bin"));

@@ -126,7 +126,7 @@ const open = async (r, host, params) => {
       if (!host.isConnected) return null;
       if (first && !other) continue;
       if (await anew()) return new Promise(() => {}); // (on its way out)
-      host.replaceChildren(emptyState({ title: "This page didn't open", text: "The connection dropped on the way.", action: { label: "Try again", onclick: () => location.reload() } }));
+      host.replaceChildren(emptyState({ title: "This page didn't open", text: "The connection dropped on the way.", action: { label: "Try again", onclick: () => window.__auroraLoad() } }));
       throw err;
     }
   }

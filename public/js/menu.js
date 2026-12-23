@@ -9,7 +9,7 @@ import { navigate } from "./router.js";
 import { pushScope, popScope } from "./focus.js";
 import { holdBack } from "./back.js";
 import { land } from "./land.js";
-import { pullAway } from "./pull.js";
+import { pullAway, holdStill } from "./pull.js";
 
 let open = null; // { anchor, close }
 
@@ -59,6 +59,7 @@ export const openMenu = (anchor, lines, { label = "Menu", title = null, head = n
   }, panel);
 
   pullAway(panel, () => close(true));
+  holdStill(wrap);
 
   const items = () => [...panel.querySelectorAll(".menu-line")];
   const onKey = (e) => {

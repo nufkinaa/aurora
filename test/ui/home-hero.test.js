@@ -141,7 +141,10 @@ ui.test("a finger drawn across goes to the next suggestion and back; down the pa
     await at("touchEnd");
     await page.waitForTimeout(350);
   };
-  const is = async (n) => assert.equal((await said(page)).name, `Suggested ${n}`);
+  const is = async (n) => {
+    await page.waitForFunction((x) => document.querySelector(".hero-name").textContent === x, `Suggested ${n}`, { timeout: 4000 }).catch(() => {}); // (a busy computer turns late)
+    assert.equal((await said(page)).name, `Suggested ${n}`);
+  };
   await draw(300, 260, 110, 270);
   await is(1);
   assert.equal((await said(page)).why, null, "one without a reason says nothing");

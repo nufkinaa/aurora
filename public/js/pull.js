@@ -8,6 +8,19 @@ const FAST = 0.55; // px a millisecond
 // never becomes a press. (Under the 10 px at which the phone itself would begin to scroll.)
 const SLOP_PX = 8;
 
+// The page under a sheet lies still: a finger moves what scrolls in the sheet, or nothing (Safari
+// and Chrome both hand the drag on to the page). Sideways is left alone: rows, sliders.
+const scrolls = (n, top) => n !== top && ((n.scrollHeight > n.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(n).overflowY)) || scrolls(n.parentElement, top));
+export const holdStill = (wrap) => {
+  let x = 0, y = 0;
+  wrap.addEventListener("touchstart", (e) => { x = e.touches[0].clientX; y = e.touches[0].clientY; }, { passive: true });
+  wrap.addEventListener("touchmove", (e) => {
+    const dx = Math.abs(e.touches[0].clientX - x), dy = Math.abs(e.touches[0].clientY - y);
+    if (!e.cancelable || e.touches.length > 1 || dy < SLOP_PX || dx > dy || e.target.closest("input")) return;
+    if (!scrolls(e.target, wrap)) e.preventDefault();
+  }, { passive: false });
+};
+
 export const pullAway = (sheet, close) => {
   let from = null; // { x, y, at, on }
   const down = (e) => (from ? Math.max(0, (e.touches[0] || e.changedTouches[0]).clientY - from.y) : 0);
