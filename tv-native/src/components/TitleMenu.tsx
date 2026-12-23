@@ -15,6 +15,7 @@ import {listable, onMyList, onMyListKept, setMyList} from '../myList';
 import {useMe} from '../navSection';
 import {openItem} from '../openItem';
 import {closeOverlay, openRecommend} from '../overlay';
+import {titleParams} from '../pageAhead';
 import {currentRouteName, pushScreen, rootNav} from '../rootNav';
 import {showToast} from '../toast';
 import {track} from '../usage';
@@ -71,7 +72,8 @@ export default function TitleMenu({item, onRemove}: {item: HeroItem; onRemove?: 
   };
   const page = () => {
     closeOverlay();
-    pushScreen('Detail', {item: episode ? {id: item.showId!, title: item.showTitle || item.title, type: 'show'} : item});
+    // (a page made while focus was on the card is the one that comes; a show's says from the start whose it is)
+    pushScreen('Detail', episode ? {item: {id: item.showId!, title: item.showTitle || item.title, type: 'show', cover: item.cover, seriesKey: item.seriesKey}} : titleParams(item));
   };
   const list = async () => {
     const on = !listed;

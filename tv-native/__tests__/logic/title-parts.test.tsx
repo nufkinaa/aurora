@@ -25,6 +25,7 @@ jest.mock('../../src/toast', () => ({showToast: (...a: unknown[]) => mockToast(.
 
 import {api, HeroItem} from '../../src/api';
 import TitleMenu from '../../src/components/TitleMenu';
+import {imdbOf} from '../../src/leadWords';
 import {setMyList} from '../../src/myList';
 
 type Any = Record<string, unknown>;
@@ -61,5 +62,19 @@ describe('the menu of a card', () => {
     await setMyList('p1', film, false);
     await show(<TitleMenu item={film} />);
     expect(labels()).toEqual(menu[1]);
+  });
+  test('Details brings on the page that was made while focus rested on the card', async () => {
+    Object.assign(api, {watchlist: never, state: never});
+    await show(<TitleMenu item={film} />);
+    await press('Details');
+    expect(mockPush).toHaveBeenCalledWith('Detail', {item: film, ahead: 3});
+  });
+  test("Episodes: the show's page opens knowing its picture and its number in the catalogue", async () => {
+    Object.assign(api, {watchlist: never, state: never});
+    await show(<TitleMenu item={{id: 'e3', showId: 's1', showTitle: 'The Show', title: 'Name 3', season: 1, episode: 3, cover: '/img/s1', seriesKey: 's:tt7'} as HeroItem} />);
+    await press('Episodes');
+    const {item} = mockPush.mock.calls[0][1];
+    expect(item).toMatchObject({id: 's1', type: 'show', title: 'The Show', cover: '/img/s1'});
+    expect([item.season, item.episode, imdbOf(item)]).toEqual([undefined, undefined, 'tt7']);
   });
 });
