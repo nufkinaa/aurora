@@ -539,7 +539,9 @@ const ensureJob = (videoPath, id, { vcodec = "copy", ss = 0, seek = false, fmt =
       // the same speed, 20–40% less memory)
       ...(heavy ? ["-threads", String(require("./ladder")._internals.decodeThreads({ width: srcMeta.width, height: srcMeta.height }))] : []),
       "-i", videoPath,
-      "-map", "0:v:0", "-map", `0:a:${audio}`,
+      // (a film without any sound is a film; another of its sounds than the first is there, or
+      // this is not what was asked for)
+      "-map", "0:v:0", "-map", `0:a:${audio || "0?"}`,
       ...videoArgs,
       // An ENCODE's sound starts at 0 with its picture, whatever the file has there. Where
       // the source has no audio for the first seconds after the seek point, the first

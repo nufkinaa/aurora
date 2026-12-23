@@ -1,0 +1,41 @@
+// The life of a converted stream's folder (src/media/remux.js): who may still be reading it when
+// its ffmpeg dies, is killed, is told to stop, or was finished before the server started again;
+// and films without sound. Real ffmpeg.
+"use strict";
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+
+const remux = require("../src/media/remux");
+const disk = require("../src/lib/disk");
+const media = require("./support/media");
+const { jobs, failed } = remux._internals;
+
+const O = { skip: media.skip, timeout: 60000 };
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const until = async (fn, what) => {
+  for (let i = 0; i < 600; i++) { if (fn()) return; await wait(50); }
+  assert.fail(`never: ${what}`);
+};
+let n = 0;
+const newId = () => `life${process.pid.toString(36)}${n++}`;
+const listOf = (dir) => fs.readFileSync(path.join(dir, "index.m3u8"), "utf8");
+const pieces = (dir) => listOf(dir).match(/seg\d+\.ts/g) || [];
+const mtime = (film) => fs.statSync(film).mtimeMs;
+test.after(async () => {
+  for (const j of [...jobs.values()]) if (j.proc) { const p = j.proc; require("../src/lib/children").killNow(p); await new Promise((r) => (p.exitCode != null ? r() : p.once("close", r))); }
+  failed.clear();
+});
+
+const long = (name, ...sound) => media.film(name, [...media.picture(120, "640x360", "24", "testsrc2"), ...media.tone(120), ...media.x264(48, 2), ...media.AC3]);
+
+test("a film with no sound at all is copied and converted like any other", O, async () => {
+  const mute = media.film("mute.mkv", [...media.picture(20), ...media.x264(48)]);
+  for (const vcodec of ["copy", "h264"]) {
+    const dir = await remux.ensure(mute, newId(), { vcodec, ss: 4, seek: true });
+    await until(() => /ENDLIST/.test(listOf(dir)), "made to its end");
+    assert.ok(pieces(dir).length > 1);
+  }
+});
