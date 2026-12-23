@@ -2,7 +2,7 @@
 // ({versionName, notes}); when it names a newer build than this one, Home
 // offers it and UpdaterModule.kt fetches and installs it on the TV itself —
 // no computer, no sideloading tool. Silent no-op when the file is absent.
-import {AppState, NativeEventEmitter, NativeModules} from 'react-native';
+import {NativeEventEmitter, NativeModules} from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {getBaseUrl, getSession} from './api';
 import {isPhone} from './formFactor';
@@ -101,9 +101,9 @@ export const installUpdate = (path: string) => {
 // On Android 12+ the app may install its own update with no confirmation
 // dialog (UpdaterModule.installQuietly). So on those TVs a new build is not
 // announced at once: the APK is fetched in the background while the viewer
-// browses, and installed the moment the app goes to the BACKGROUND — the
-// viewer pressed Home, opened something else, or the TV went to sleep. The
-// next time Aurora is opened it is simply the new version.
+// browses, and installed the moment the viewer has LEFT (UpdaterModule.
+// installOnLeaving) — pressed Home, opened something else, or the TV went to
+// sleep. The next time Aurora is opened it is simply the new version.
 //
 // The ordinary prompt is the fallback, never removed: it is held back for at
 // most a day per version, and comes back at once if the quiet install was
@@ -114,28 +114,19 @@ const HOLD_MS = 24 * 3600 * 1000;
 type QuietNative = {
   quietStatus?: () => Promise<{supported: boolean; status: number; at: number}>;
   installQuietly?: (path: string) => Promise<string>;
+  installOnLeaving?: (path: string) => void;
   armRelaunch?: () => Promise<boolean>;
   canRelaunch?: () => Promise<boolean>;
   openRelaunchSettings?: () => Promise<boolean>;
 };
 const quiet = NativeModules.AuroraUpdater as (Native & QuietNative) | undefined;
 
-let quietPath: string | null = null; // the downloaded APK, waiting for the app to leave the screen
+let quietPath: string | null = null; // the downloaded APK, waiting for the viewer to leave
 let quietFor: string | null = null; // the version it is
 let quietFetching = false;
-let quietArmed = false;
 
 const prepareQuiet = (info: UpdateInfo) => {
   if (!quiet || !quiet.installQuietly) return;
-  if (!quietArmed) {
-    quietArmed = true;
-    AppState.addEventListener('change', s => {
-      if (s !== 'background' || !quietPath || !quiet || !quiet.installQuietly) return;
-      const p = quietPath;
-      quietPath = null; // one attempt per download
-      quiet.installQuietly(p).catch(() => {});
-    });
-  }
   if (quietFetching || quietFor === info.version) return;
   quietFetching = true;
   quiet
@@ -143,6 +134,7 @@ const prepareQuiet = (info: UpdateInfo) => {
     .then(p => {
       quietPath = p;
       quietFor = info.version;
+      quiet.installOnLeaving?.(p);
       // The build is on the TV. A streamer that never leaves Aurora would
       // wait for it indefinitely (elia, 2026-10-08), so say it is ready and
       // offer to restart now; "Later" keeps the install-on-leaving behaviour.
@@ -211,7 +203,10 @@ export async function holdPromptFor(info: UpdateInfo): Promise<boolean> {
       await AsyncStorage.setItem(QUIET_KEY, JSON.stringify(seen));
     }
     if (Date.now() - seen.at > HOLD_MS) return false; // a day has passed: just ask
-    if (st.at > seen.at && st.status !== 0) return false; // tried quietly, refused or failed: ask
+    if (st.at > seen.at && st.status !== 0) {
+      quietPath = null; // tried quietly, refused or failed: ask
+      return false;
+    }
     prepareQuiet(info);
     return true;
   } catch {

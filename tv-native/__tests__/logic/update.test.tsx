@@ -86,6 +86,31 @@ afterEach(() => {
   jest.useRealTimers();
 });
 
+describe('a TV that updates itself', () => {
+  const comes = async () => {
+    expect(await u.holdPromptFor(build)).toBe(true);
+    mockTv.done('/a.apk');
+    await later();
+  };
+
+  test('a question of Android over Aurora (the microphone, the assistant) is not leaving Aurora', async () => {
+    await comes();
+    mockTv.app.forEach(fn => fn('background')); // (React Native's word for a pause as well)
+    await later();
+    expect(mockTv.quiet).toEqual([]);
+    expect(mockTv.onLeaving).toEqual(['/a.apk']); // (UpdaterModule.kt knows when nothing of Aurora is to be seen)
+  });
+
+  test('refused as they left: it is not said to be ready again, the ordinary question comes', async () => {
+    await comes();
+    expect(u.updateReady()).toEqual(build);
+    await later(MIN);
+    Object.assign(mockTv, {status: 4, at: Date.now()});
+    expect(await u.holdPromptFor(build)).toBe(false);
+    expect(u.updateReady()).toBeNull();
+  });
+});
+
 describe('a TV that has to be asked', () => {
   beforeEach(() => void (mockTv.supported = false));
 

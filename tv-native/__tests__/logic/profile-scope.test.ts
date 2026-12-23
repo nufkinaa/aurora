@@ -317,7 +317,6 @@ const DEVICE: Record<string, Record<string, string>> = {
     quietPath: 'the app update',
     quietFor: 'the app update',
     quietFetching: 'the app update',
-    quietArmed: 'the app update',
     readyInfo: 'the app update',
     readyHandler: 'the app update',
   },

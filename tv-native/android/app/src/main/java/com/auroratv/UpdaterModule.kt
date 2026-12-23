@@ -1,5 +1,7 @@
 package com.auroratv
 
+import android.app.Activity
+import android.app.Application
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
@@ -7,6 +9,7 @@ import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import com.facebook.react.bridge.Arguments
@@ -14,6 +17,7 @@ import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
+import com.facebook.react.bridge.UiThreadUtil
 import com.facebook.react.modules.core.DeviceEventManagerModule
 import java.io.File
 
@@ -112,7 +116,7 @@ class UpdaterModule(private val ctx: ReactApplicationContext) : ReactContextBase
       try {
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         if (intent.resolveActivity(ctx.packageManager) == null) continue
-        ctx.startActivity(intent)
+        aside(intent)
         promise.resolve(true)
         return
       } catch (e: Exception) {
@@ -139,7 +143,7 @@ class UpdaterModule(private val ctx: ReactApplicationContext) : ReactContextBase
       intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
       intent.putExtra(Intent.EXTRA_NOT_UNKNOWN_SOURCE, true)
       intent.putExtra(Intent.EXTRA_RETURN_RESULT, false)
-      ctx.startActivity(intent)
+      aside(intent)
       promise.resolve(true)
     } catch (e: Exception) {
       promise.reject("install", e.message ?: "could not start the installer")
@@ -165,6 +169,7 @@ class UpdaterModule(private val ctx: ReactApplicationContext) : ReactContextBase
       promise.resolve("unsupported")
       return
     }
+    waiting = null // (leaving now is not a second time)
     Thread {
       try {
         putIn(File(path))
@@ -176,9 +181,10 @@ class UpdaterModule(private val ctx: ReactApplicationContext) : ReactContextBase
   }
 
   /**
-   * On a thread of its own: 50 MB are copied, and every native call of the app waits in one line.
+   * On a thread of its own: 50 MB are copied, and every native call of the app waits in one line. false when
+   * `still` says at the end that it is not wanted any more.
    */
-  private fun putIn(file: File) {
+  private fun putIn(file: File, still: () -> Boolean = { true }): Boolean {
     val installer = ctx.packageManager.packageInstaller
     var id = -1
     try {
@@ -197,6 +203,10 @@ class UpdaterModule(private val ctx: ReactApplicationContext) : ReactContextBase
           }
         }
         UpdateProfile.write(session, "aurora-tv.apk", file, prefs())
+        if (!still()) {
+          installer.abandonSession(id)
+          return false
+        }
         val pending = PendingIntent.getBroadcast(
           ctx,
           id,
@@ -205,6 +215,7 @@ class UpdaterModule(private val ctx: ReactApplicationContext) : ReactContextBase
         )
         session.commit(pending.intentSender)
       }
+      return true
     } catch (e: Exception) {
       // (what was copied keeps its room for days otherwise, and the ordinary way needs that room)
       if (id >= 0) try { installer.abandonSession(id) } catch (_: Exception) {}
@@ -215,6 +226,66 @@ class UpdaterModule(private val ctx: ReactApplicationContext) : ReactContextBase
         .apply()
       throw e
     }
+  }
+
+  // ---- the build that goes in when the viewer leaves ----
+
+  @Volatile private var waiting: String? = null
+  // Left is when nothing of Aurora can be seen any more. React Native says "background" as soon as anything lies
+  // over it: Android asking whether Aurora may hear the microphone, the assistant.
+  @Volatile private var gone = false
+  // One of Android's own screens, opened from here: whoever is in it comes back.
+  @Volatile private var beside = false
+
+  private fun aside(screen: Intent) {
+    beside = true
+    try {
+      ctx.startActivity(screen)
+    } catch (e: Exception) {
+      beside = false
+      throw e
+    }
+  }
+
+  private val seen = object : Application.ActivityLifecycleCallbacks {
+    override fun onActivityStarted(a: Activity) { gone = false }
+    override fun onActivityResumed(a: Activity) { beside = false }
+    override fun onActivityStopped(a: Activity) {
+      if (a.isChangingConfigurations) return
+      gone = true
+      leave()
+    }
+    override fun onActivityCreated(a: Activity, b: Bundle?) {}
+    override fun onActivityPaused(a: Activity) {}
+    override fun onActivitySaveInstanceState(a: Activity, b: Bundle) {}
+    override fun onActivityDestroyed(a: Activity) {}
+  }
+
+  init {
+    (ctx.applicationContext as? Application)?.registerActivityLifecycleCallbacks(seen)
+  }
+
+  override fun invalidate() {
+    (ctx.applicationContext as? Application)?.unregisterActivityLifecycleCallbacks(seen)
+    cancel()
+    super.invalidate()
+  }
+
+  @ReactMethod
+  fun installOnLeaving(path: String) {
+    waiting = path
+    UiThreadUtil.runOnUiThread { if (gone) leave() } // (they left while it came)
+  }
+
+  private fun leave() {
+    if (beside) return
+    val path = waiting ?: return
+    waiting = null // one attempt per download
+    Thread {
+      try {
+        if (!putIn(File(path)) { gone }) waiting = path // (they are back already)
+      } catch (_: Exception) {}
+    }.start()
   }
 
   /**
@@ -257,7 +328,7 @@ class UpdaterModule(private val ctx: ReactApplicationContext) : ReactContextBase
     for (i in candidates) {
       try {
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        ctx.startActivity(i)
+        aside(i)
         promise.resolve(true)
         return
       } catch (_: Exception) {}
