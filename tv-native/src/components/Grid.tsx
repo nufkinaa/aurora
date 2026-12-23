@@ -2,7 +2,7 @@
 // the screen exist, and a row is made once (ten thousand titles cost what fifty do). The keys of its
 // cells are their PLACES: another genre hands the cards on screen new titles instead of building new
 // cards, and the focus stays where it is.
-import React, {useCallback, useEffect, useImperativeHandle, useMemo, useRef} from 'react';
+import React, {useCallback, useDeferredValue, useEffect, useImperativeHandle, useMemo, useRef} from 'react';
 import {FlatList, StyleSheet, Text, TVFocusGuideView, View} from 'react-native';
 import Card, {CARD_H, CARD_W} from './Card';
 import Skeleton from './Skeleton';
@@ -49,6 +49,8 @@ const useShape = () => {
 
 type RowProps = {
   row: GridRow;
+  // It begins in the dark at the foot of the first screen, or under it.
+  below: boolean;
   gap: number;
   cols: number;
   dim?: boolean;
@@ -59,7 +61,11 @@ type RowProps = {
   onFocus: (item: HeroItem, index: number) => void;
 };
 const Cards = React.memo(
-  function CardsOfARow({row, gap, cols, dim, claim, nodeAt, markOf, onOpen, onFocus}: RowProps) {
+  function CardsOfARow({row: now, below, gap, cols, dim, claim, nodeAt, markOf, onOpen, onFocus}: RowProps) {
+    // Another list in the place of this one: the posters somebody sees come first, those under them right
+    // after. (Only on the very same places: `nodeAt` knows a card by its place.)
+    const later = useDeferredValue(below ? now : null);
+    const row = below && later && later.from === now.from && later.items.length === now.items.length ? later : now;
     if (row.title != null) return <Text style={styles.title}>{row.title}</Text>;
     return (
       // (LEFT and RIGHT end at the row's ends: there they belong to the rail and to the page's panel)
@@ -166,9 +172,9 @@ export default function Grid({
   const claimFirst = claims(0);
   const renderItem = useCallback(
     ({item: row}: {item: GridRow}) => (
-      <Cards row={row} gap={gap} cols={cols} dim={dim} claim={claimFirst} nodeAt={nodeAt} markOf={markOf} onOpen={onOpen} onFocus={onFocus} />
+      <Cards row={row} below={headH + row.y + REST > height} gap={gap} cols={cols} dim={dim} claim={claimFirst} nodeAt={nodeAt} markOf={markOf} onOpen={onOpen} onFocus={onFocus} />
     ),
-    [gap, cols, dim, claimFirst, nodeAt, markOf, onOpen, onFocus],
+    [headH, height, gap, cols, dim, claimFirst, nodeAt, markOf, onOpen, onFocus],
   );
   const layoutOf = useCallback(
     (data: ArrayLike<GridRow> | null | undefined, index: number) => ({index, length: data![index].h, offset: headH + data![index].y}),

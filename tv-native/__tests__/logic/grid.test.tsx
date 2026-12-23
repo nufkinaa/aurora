@@ -1,0 +1,71 @@
+// The wall of posters: in which order another list appears on it.
+import React from 'react';
+import TestRenderer, {act} from 'react-test-renderer';
+import type {HeroItem} from '../../src/api';
+
+const mockSaw = {list: 0, cards: [] as string[], scrolls: [] as number[], focus: [] as (() => void)[]};
+type MockList = {data: {key: string}[]; renderItem: (x: {item: unknown}) => unknown; ListHeaderComponent: unknown; ListFooterComponent: unknown; ListEmptyComponent: unknown};
+jest.mock('react-native', () => {
+  const R = require('react');
+  const part = (C: unknown) => (!C ? null : R.isValidElement(C) ? C : R.createElement(C));
+  class FlatList extends R.PureComponent {
+    scrollToOffset = ({offset}: {offset: number}) => mockSaw.scrolls.push(offset);
+    render() {
+      const p = this.props as MockList;
+      mockSaw.list++;
+      return [
+        R.createElement(R.Fragment, {key: 'head'}, part(p.ListHeaderComponent)),
+        ...p.data.map(item => R.createElement(R.Fragment, {key: item.key}, p.renderItem({item}))),
+        R.createElement(R.Fragment, {key: 'foot'}, part(p.data.length ? p.ListFooterComponent : p.ListEmptyComponent)),
+      ];
+    }
+  }
+  return {...jest.requireActual('react-native'), BackHandler: {addEventListener: () => ({remove() {}})}, FlatList};
+});
+jest.mock('../../src/components/Card', () => {
+  const R = require('react');
+  const Card = R.memo(({item, index, onFocus}: {item: HeroItem; index: number; onFocus: (i: HeroItem, n: number) => void}) => {
+    mockSaw.cards.push(item.id!);
+    mockSaw.focus[index] = () => onFocus(item, index);
+    return R.createElement('Card', {name: item.id});
+  });
+  return {__esModule: true, default: Card, CARD_W: 124, CARD_H: 186};
+});
+jest.mock('../../src/focus', () => ({atRightEdge: () => false, focusJustMoved: () => false, pressMovedFocus: () => false, railOpen: () => false, useListClaim: () => () => false, useTVKeys: () => true, useIsLive: () => true, useFocusFallback: () => {}, noteOwnFocusMove: () => {}}));
+jest.mock('../../src/useArrived', () => ({useArrived: () => true}));
+jest.mock('../../src/prefetch', () => ({warmItem: () => {}}));
+jest.mock('../../src/openItem', () => ({pageOf: () => {}}));
+jest.mock('../../src/holdHint', () => ({cardFocused: () => {}}));
+jest.mock('../../src/artPrefetch', () => ({artForget: () => {}, artIdle: () => {}, limits: () => ({gridRows: 0})}));
+
+import Grid from '../../src/components/Grid';
+
+const many = (n: number, p: string) => Array.from({length: n}, (_, i) => ({id: `${p}${i}`, title: p}) as HeroItem);
+const nothing = () => {};
+type Props = Partial<React.ComponentProps<typeof Grid>>;
+const wall = (p: Props) => <Grid head={<>{'Movies'}</>} headH={130} groups={[]} onOpen={nothing} {...p} />;
+const show = (p: Props) => {
+  let r!: TestRenderer.ReactTestRenderer;
+  act(() => void (r = TestRenderer.create(wall(p))));
+  mockSaw.list = 0;
+  mockSaw.cards = [];
+  mockSaw.scrolls = [];
+  return r;
+};
+const onScreen = (r: TestRenderer.ReactTestRenderer) => r.root.findAll(n => (n.type as unknown) === 'Card').map(n => n.props.name as string);
+
+test('another genre: the posters on the screen come first, and in the end all of them', () => {
+  const passes: string[][] = [];
+  const page = (p: string) => (
+    <React.Profiler id="wall" onRender={() => mockSaw.cards.length && passes.push(mockSaw.cards.splice(0))}>
+      {wall({groups: [{items: many(60, p)}]})}
+    </React.Profiler>
+  );
+  let r!: TestRenderer.ReactTestRenderer;
+  act(() => void (r = TestRenderer.create(page('a'))));
+  passes.length = 0;
+  act(() => r.update(page('b')));
+  expect(passes.map(p => p.length)).toEqual([12, 48]);
+  expect(passes[0]).toEqual(many(12, 'b').map(i => i.id));
+  expect(onScreen(r)).toEqual(many(60, 'b').map(i => i.id));
+});
