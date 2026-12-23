@@ -114,16 +114,20 @@ queue_kind() {
   [ -n "$i" ] || return 0
   tc qdisc show dev "$i" 2>/dev/null | awk '
     $4=="root" { root=$2 }
-    $4=="parent" && child=="" { child=$2 }
+    $4=="parent" && $5 !~ /^ffff:/ && child=="" { child=$2 }
     END { if (root=="mq" && child!="") print child; else print root }'
 }
 # set every leaf queue of the card to $2 (fq / fq_codel); 0 when all took it
 set_queue() {
   local i="$1" kind="$2" root parents p okq=0
   [ -n "$i" ] || return 1
-  root=$(tc qdisc show dev "$i" 2>/dev/null | awk '$4=="root"{print $2; exit}')
-  if [ "$root" = "mq" ]; then
-    parents=$(tc qdisc show dev "$i" 2>/dev/null | awk '$4=="parent"{print $5}')
+  root=$(tc qdisc show dev "$i" 2>/dev/null | awk '$4=="root"{print $2, $3; exit}')
+  # the mq a card starts with has the handle 0:, under which the kernel finds none of its
+  # queues ("Failed to find specified qdisc"): put in anew, it has a handle of its own
+  if [ "$root" = "mq 0:" ]; then tc qdisc replace dev "$i" root mq >/dev/null 2>&1 || return 1; fi
+  if [ "${root%% *}" = "mq" ]; then
+    # (ffff: is no queue: filters of other programs hang there)
+    parents=$(tc qdisc show dev "$i" 2>/dev/null | awk '$4=="parent" && $5 !~ /^ffff:/ {print $5}')
     for p in $parents; do
       [[ "$p" =~ ^[0-9a-f]*:[0-9a-f]+$ ]] || continue
       tc qdisc replace dev "$i" parent "$p" "$kind" >/dev/null 2>&1 || okq=1

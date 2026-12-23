@@ -18,6 +18,7 @@ const MQ = [
   "qdisc mq 0: root",
   "qdisc fq_codel 0: parent :2 limit 10240p flows 1024 quantum 1514 target 5ms interval 100ms memory_limit 32Mb ecn drop_batch 64",
   "qdisc fq_codel 0: parent :1 limit 10240p flows 1024 quantum 1514 target 5ms interval 100ms memory_limit 32Mb ecn drop_batch 64",
+  "qdisc clsact ffff: parent ffff:fff1",
   "",
 ].join("\n");
 const SINGLE = "qdisc fq_codel 0: root refcnt 2 limit 10240p flows 1024 quantum 1514 target 5ms interval 100ms\n";
@@ -49,7 +50,11 @@ f="$SIM/qdisc"
 if [ "$1 $2" = "qdisc show" ]; then cat "$f"; exit 0; fi
 if [ "$1 $2" = "qdisc replace" ]; then
   [ -n "\${STUB_TC_FAIL:-}" ] && exit 2
-  if [ "$5" = "root" ]; then awk -v k="$6" '$4=="root"{$2=k} {print}' "$f" > "$f.t"
+  # (as Linux 7.0 does it: a new mq has a handle and queues of the default kind; nothing is
+  # found under the handle 0: a card starts with, and ffff: takes no queue)
+  if [ "$5 $6" = "root mq" ]; then awk -v k="$(cat "$AURORA_NET_HELPER_ROOT/proc/sys/net/core/default_qdisc")" '$4=="root"{$3="8001:"} $4=="parent" && $5 ~ /^:/ {$2=k; $5="8001" $5} {print}' "$f" > "$f.t"
+  elif [[ "$6" == :* || "$6" == ffff:* ]]; then echo "Error: Failed to find specified qdisc." >&2; exit 2
+  elif [ "$5" = "root" ]; then awk -v k="$6" '$4=="root"{$2=k} {print}' "$f" > "$f.t"
   else awk -v p="$6" -v k="$7" '$4=="parent" && $5==p {$2=k} {print}' "$f" > "$f.t"; fi
   mv "$f.t" "$f"; exit 0
 fi
@@ -148,7 +153,7 @@ test("apply: BBR, fq on every queue of the card, no slow start after a pause, ke
     assert.equal(sb.proc("net/core/rmem_max"), "7500000", "HTTP/3's buffers raised");
     assert.equal(sb.proc("net/core/wmem_max"), "7500000");
     assert.doesNotMatch(sb.queues(), /fq_codel/, "both children of mq are fq now");
-    assert.match(sb.queues(), /^qdisc mq 0: root/m, "the multi-queue root stays");
+    assert.match(sb.queues(), /^qdisc mq 8001: root/m, "the multi-queue root stays, with a handle of its own");
     const conf = sb.file(CONF);
     for (const l of ["net.core.default_qdisc = fq", "net.ipv4.tcp_congestion_control = bbr", "net.ipv4.tcp_slow_start_after_idle = 0", "net.core.rmem_max = 7500000"]) assert.ok(conf.includes(l), conf);
     assert.equal(sb.file(MODS).trim(), "tcp_bbr");
@@ -169,8 +174,9 @@ test("undo after two applies: the values from before the FIRST one, files gone",
     assert.equal(u.defaultQdisc, "fq_codel");
     assert.equal(u.slowStartAfterIdle, "1");
     assert.equal(u.queue, "fq_codel");
+    assert.equal(u.queueNow, true);
     assert.equal(sb.proc("net/core/rmem_max"), "212992");
-    assert.equal(sb.queues(), MQ);
+    assert.equal(sb.queues().replaceAll("8001:", ":").replace("mq :", "mq 0:"), MQ, "the same queues, under a handle of their own");
     assert.equal(sb.file(CONF), null);
     assert.equal(sb.file(MODS), null);
     assert.equal(sb.file(STATE), null);
