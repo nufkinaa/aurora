@@ -251,7 +251,8 @@ const checkLibrary = async (ctx = {}) => {
 // ------------------------------------------------------------ backups
 
 // x: { enabled, newestAt, newestVerified, newestOkAt, sameDisk, maxAgeH, count, firstSeenAt }
-// (firstSeenAt: since when this server has been running, lib/health.js)
+// or { enabled, away, newestOkAt }. (firstSeenAt, and the newest backup seen while there is
+// nothing to look at: lib/health.js)
 const judgeBackups = (x, now) => {
   if (!x.enabled) return { status: "info", stale: false, text: "switched off in config.json (\"backups\": false)" };
   if (!x.count && !(x.firstSeenAt && now - x.firstSeenAt > x.maxAgeH * HOUR)) return { status: "ok", stale: false, none: true, text: "no backup has been made yet" };
@@ -288,16 +289,21 @@ const checkBackups = async (ctx = {}) => {
   const x = ctx.backup || await slowlyOr(ctx)("backups", async () => {
     const backup = require("../backup");
     if (!config.BACKUPS) return { enabled: false };
-    const list = await backup.listVerified();
-    const newest = list[0] || null;
-    const ok = list.find((s) => s.verified) || null;
     let maxAgeH = 48;
     let firstSeenAt = 0;
+    let lastSeen = 0;
     try {
       const health = require("../health")._internals;
       maxAgeH = health.thresholds(config.HEALTH || {}).backupMaxAgeHours;
-      firstSeenAt = health.live.store.data.firstSeenAt;
+      ({ firstSeenAt, newestBackupAt: lastSeen } = health.live.store.data);
     } catch {}
+    const says = driveSays(config.BACKUP_DIR);
+    const list = says ? [] : await backup.listVerified();
+    // A folder that cannot be reached is not an empty one (a NAS that restarts). One more
+    // backup into it would only fail, and that is told as urgent.
+    if (says || (!list.length && lastSeen && !(await readdirSoon(config.BACKUP_DIR)))) return { enabled: true, away: true, newestOkAt: lastSeen || null };
+    const newest = list[0] || null;
+    const ok = list.find((s) => s.verified) || null;
     const loc = backup.locations(config);
     const state = backup._internals.readState(config.DATA_DIR);
     return {
@@ -308,6 +314,7 @@ const checkBackups = async (ctx = {}) => {
       maxAgeH,
     };
   }, 10 * MIN);
+  if (x.away) return { status: "warn", quiet: true, summary: `the backup folder cannot be reached just now${x.newestOkAt ? ` · the newest working backup in it is ${fmtAge(now - x.newestOkAt)} old` : ""}` };
   const j = judgeBackups(x, now);
   if (j.text && !j.none) return { status: j.status, summary: j.text, quiet: true };
   const findings = [];

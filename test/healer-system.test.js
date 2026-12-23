@@ -290,6 +290,35 @@ test("the backups check: not one backup is nothing to say on a new server; weeks
   assert.equal(r.summary, "newest working backup missing · 0 snapshots · on a different disk from the data · a restore has not been tested yet");
 });
 
+test("the backups check: a backup folder that is away (the NAS restarts) is not an empty one, and no backup is tried into it", async () => {
+  const health = require("../src/lib/health");
+  const drives = require("../src/lib/drives");
+  const { live } = health._internals;
+  const was = { store: live.store, onPath: drives.onPath };
+  const away = require("path").join(require("os").tmpdir(), "no-such-nas", "backups");
+  const config = { BACKUPS: true, BACKUP_DIR: away, DATA_DIR: require("os").tmpdir() };
+  const asked = [];
+  const look = (data) => { live.store = { data: { firstSeenAt: NOW - 30 * DAY, ...data } }; return system.checkBackups({ now: NOW, config, store: store.useMemory(), repair: (name) => { asked.push(name); return ok(); } }); };
+  try {
+    // (a drive letter that is gone, a \\\\nas\\share: lib/drives does not know it)
+    const r = await look({ newestBackupAt: NOW - 5 * HOUR });
+    assert.deepEqual([r.status, r.quiet, r.summary, asked], ["warn", true, "the backup folder cannot be reached just now · the newest working backup in it is 5 h old", []]);
+    // known to be a network drive, and never one backup seen in it
+    drives.onPath = () => ({ drive: { id: "nas" }, network: true, answering: false });
+    assert.equal((await look({})).summary, "the backup folder cannot be reached just now");
+    assert.deepEqual(asked, []);
+    // there, and empty: that is no backup at all
+    drives.onPath = () => null;
+    config.BACKUP_DIR = require("fs").mkdtempSync(require("path").join(require("os").tmpdir(), "no-backups-"));
+    await look({ newestBackupAt: NOW - 5 * HOUR });
+    assert.deepEqual(asked, ["backup-now"]);
+  } finally {
+    live.store = was.store;
+    drives.onPath = was.onPath;
+    if (config.BACKUP_DIR !== away) require("fs").rmSync(config.BACKUP_DIR, { recursive: true, force: true });
+  }
+});
+
 test("the backups check: a stale backup starts ONE backup through the repair; 'same disk' is said once and then only in the summary", async () => {
   const st = store.useMemory();
   const asked = [];
