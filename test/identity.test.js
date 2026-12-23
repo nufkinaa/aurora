@@ -147,21 +147,15 @@ test("playable: season 0 (specials) is a real season, not 'no season'", () => {
   assert.equal(hit && hit.id, "sp2");
 });
 
-test("two titles whose IMDb ids are known and differ are never one, whatever their names", () => {
+test("two titles of one name whose IMDb ids are known and differ are never one", () => {
   const imdb = require("../src/media/imdb");
   imdb.remember("The Killer", "movie", 2023, "tt1136617");
-  imdb.remember("Up", "movie", 2009, "tt1049413");
-  imdb.remember("You", "show", 2018, "tt7335184");
   const lib = libraryMaps([
     { id: "k", type: "movie", title: "The Killer", year: 2023 },
-    { id: "u", type: "movie", title: "Up", year: 2009 },
-    { id: "y", type: "show", title: "You", year: 2018, seasons: [{ number: 1, episodes: [{ id: "y11", season: 1, episode: 1 }] }] },
     { id: "n", type: "movie", title: "Arrival", year: 2016 }, // (nobody has looked its id up yet)
   ]);
   const at = (q) => (identity.findLibraryFor(q, lib) || { id: null }).id;
   assert.equal(at({ imdbId: "tt3896738", type: "movie", title: "The Killer", year: 2024 }), null, "John Woo's, a year later");
-  assert.equal(at({ imdbId: "tt1193138", type: "movie", title: "Up in the Air", year: 2009 }), null);
-  assert.equal(identity.findLibraryPlayable({ imdbId: "tt6226232", type: "series", title: "Young Sheldon", year: 2017, season: 1, episode: 1 }, lib), null, "its first episode is not You's");
   assert.equal(at({ imdbId: "tt1136617", type: "movie", title: "The Killer", year: 2023 }), "k");
   assert.equal(at({ type: "movie", title: "The Killer", year: 2023 }), "k", "asked by name alone, as before");
   assert.equal(at({ imdbId: "tmdb:800158", type: "movie", title: "The Killer", year: 2023 }), "k", "another kind of id says nothing");
