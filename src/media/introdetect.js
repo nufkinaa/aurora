@@ -1252,7 +1252,7 @@ const trustedSource = (trust, each, kind) => {
 // ---------- which intro the player gets ----------
 //   chapters / our own audio answer, when it is sure (two comparisons or a
 //            known intro agreed, or an analysis older than 3);
-//   our own lone answer (one comparison), unless the databases say otherwise;
+//   our own lone answer (one comparison), unless the databases name another intro;
 //   the databases' answer, when we have none, as heard in this file's sound
 //            when it was checked (checkDbIntro); never when it was not heard
 //            although there was something to compare with.
@@ -1267,7 +1267,8 @@ const chooseIntro = (r, trust = {}) => {
   if (own) {
     const agrees = db && Math.abs(own.start - db.start) <= SAME_INTRO_S;
     const sure = ownSource === "chapters" || !(r.v >= 3) || (r.support || 0) >= 2 || !!r.introTrusted;
-    if (sure || !db || agrees) return { start: own.start, end: own.end, source: agrees ? `${ownSource}+database` : ownSource };
+    // (as long as theirs, elsewhere: the same intro in another cut, and this file's is ours)
+    if (sure || !db || agrees || dbShift(r)) return { start: own.start, end: own.end, source: agrees ? `${ownSource}+database` : ownSource };
     const t = trustedSource(trust, r.db.each, "intro");
     if (t && Number.isFinite(t.said.end) && Math.abs(t.said.start - own.start) <= SAME_INTRO_S) return { start: own.start, end: own.end, source: `${ownSource}+${t.name}` };
     return { start: db.start, end: db.end, source: "database (over a single comparison)" };
