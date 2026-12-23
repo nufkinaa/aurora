@@ -223,6 +223,8 @@ app.use(require("./src/lib/tel/timings").middleware);
 app.use(scanner.libraryReady);
 // Blur-up placeholders ride along on JSON answers for clients that ask (lib/blurup.js).
 app.use(require("./src/lib/blurup").middleware);
+// The pictures of an answer are fetched as it leaves (media/artahead.js).
+app.use(require("./src/media/artahead").middleware);
 app.use(require("./src/routes/auth"));
 app.use(require("./src/routes/api"));
 app.use(require("./src/routes/profiles"));

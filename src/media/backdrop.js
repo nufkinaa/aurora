@@ -22,6 +22,15 @@ const widthOf = (b) => {
   return null;
 };
 
+const find = (id, get) => get(`find/${id}`, "&external_source=imdb_id");
+/** The question to TMDB, asked now: a `get` for betterThan that already has its answer on the way. */
+const finder = (url) => {
+  if (!tmdb.hasKey()) return undefined;
+  const p = find(ONE.exec(url)[1], tmdb.get);
+  p.catch(() => {});
+  return () => p;
+};
+
 /** The address of a better picture than `buf`, which came from `url`; null = keep it. */
 const betterThan = async (url, buf, get = tmdb.get) => {
   const id = (ONE.exec(url) || [])[1];
@@ -30,9 +39,9 @@ const betterThan = async (url, buf, get = tmdb.get) => {
   const large = url.replace(/\/background\/\w+\//, "/background/large/");
   const own = large === url ? null : large;
   if (get === tmdb.get && !tmdb.hasKey()) return own;
-  const found = await get(`find/${id}`, "&external_source=imdb_id").catch(() => ({}));
+  const found = await find(id, get).catch(() => ({}));
   const t = [...(found.movie_results || []), ...(found.tv_results || [])][0];
   return t && t.backdrop_path ? `https://image.tmdb.org/t/p/w1920_and_h1080_bestv2${t.backdrop_path}` : own;
 };
 
-module.exports = { isOne, betterThan, widthOf };
+module.exports = { isOne, betterThan, finder, widthOf };

@@ -1,0 +1,172 @@
+// Pictures from the catalogue's hosts, here before anybody asks for them. The first
+// person to see one used to wait for its host (250 ms and more), then for the size
+// their screen wants (up to 400 ms).
+//
+//   answer(body)  an answer with pictures in it leaves: they are fetched now, not when
+//                 the screen has drawn itself and asks
+//   title(id)     a title page is asked for: the picture behind it and its drawn name
+//                 have a known address, so they are fetched beside its words
+//   pass()        a minute after a start, then twice an hour: what Home shows each
+//                 person who opened it lately, and the first page of each Movies and
+//                 Shows list, with the words of the titles that lead Home
+//
+// Sizes: what this house's screens asked for in the last two weeks (`asked`), nothing
+// else. The pass makes one picture at a time and none while a film is being converted.
+"use strict";
+const path = require("path");
+const config = require("../config");
+const extart = require("../lib/extart");
+const imgvariant = require("../lib/imgvariant");
+const { JsonStore } = require("../lib/jsonstore");
+const { BoundedMap } = require("../lib/caches");
+const lazy = require("../lib/lazy");
+const logoink = lazy(require, "../lib/logoink");
+const cpuwork = lazy(require, "./cpuwork");
+const discover = lazy(require, "./discover");
+
+const START_MS = 60 * 1000;
+const EVERY_MS = 30 * 60 * 1000;
+const KEEP_DAYS = 14;
+const SIZES = 4; // of one kind of picture, at most
+const PER_ANSWER = 60;
+const PER_ROW = 8;
+const PAGES = [["movie", "trending"], ["show", "trending"], ["movie", "top"], ["show", "top"], ["movie", "new"], ["show", "new"]];
+
+// sizes: { poster: { "360|0||1": [day last asked, times] } }, homes: { profileId: day }
+const store = new JsonStore(path.join(config.CACHE_DIR, "art-ahead.json"), { sizes: {}, homes: {} }, { kind: "cache" });
+const today = () => Math.floor(Date.now() / 86400000);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms).unref());
+
+const kindOf = (url) =>
+  logoink().isLogo(url) ? "logo"
+    : /\/background\/|\/t\/p\/(original|w1280|w1920)/.test(url) ? "backdrop"
+      : /episodes\.metahub/.test(url) ? "still" : "poster";
+
+// ---------- the sizes screens ask for ----------
+const lastOf = new BoundedMap({ max: 500, ttlMs: 24 * 3600 * 1000, name: "picture sizes per screen" }); // client -> { kind: how }
+const asked = (url, q, opts) => {
+  const how = { w: imgvariant.snap(q.w) || 0, blur: imgvariant.blurOf(q.blur), fmt: imgvariant.fmtOf(q.fmt), avif: !!opts.avif };
+  if (!how.w && !how.blur) return;
+  const kind = kindOf(url);
+  if (opts.client != null) lastOf.set(String(opts.client), { ...lastOf.get(String(opts.client)), [kind]: how });
+  const key = `${how.w}|${how.blur}|${how.fmt}|${how.avif ? 1 : 0}`;
+  const sizes = store.data.sizes[kind] || (store.data.sizes[kind] = {});
+  const row = sizes[key] || (sizes[key] = [0, 0]);
+  row[1]++;
+  if (row[0] !== today()) { row[0] = today(); store.save(); }
+};
+const sizesOf = (kind) =>
+  Object.entries(store.data.sizes[kind] || {})
+    .filter(([, [day]]) => today() - day <= KEEP_DAYS)
+    .sort((a, b) => b[1][1] - a[1][1])
+    .slice(0, SIZES)
+    .map(([key]) => { const [w, blur, fmt, avif] = key.split("|"); return { w: +w, blur: +blur, fmt, avif: avif === "1" }; });
+
+// The file a screen is sent before it is sized: fetched when it is not here.
+const original = async (url, how) => {
+  const file = extart.has(url) ? extart.fileOf(url) : await extart.get(url, how);
+  return logoink().isLogo(url) ? logoink().readable(file) : file;
+};
+
+// ---------- for somebody who is about to ask ----------
+const start = (url, client) => {
+  if (!extart.extAllowed(url) || extart.has(url) || extart.failed(url)) return;
+  const how = client != null && (lastOf.get(String(client)) || {})[kindOf(url)];
+  original(url).then((file) => how && imgvariant.variant(file, how.w, { ...how, client })).catch(() => {});
+};
+const title = (id, client) => {
+  if (!/^tt\d+$/.test(id)) return;
+  start(`https://images.metahub.space/background/medium/${id}/img`, client);
+  start(`https://images.metahub.space/logo/medium/${id}/img`, client);
+};
+// Every list of titles in an answer: the picture each card draws, in the order they stand in.
+const lists = (body) => [body.items, body.results, ...(Array.isArray(body.rows) ? body.rows.map((r) => r && r.items) : [])].filter(Array.isArray);
+const cardOf = (i) => i && (i.cover || i.poster);
+const answer = (body, client) => {
+  for (const i of (Array.isArray(body.hero) ? body.hero : []).slice(0, 3)) if (i) start(i.backdrop, client);
+  let n = 0;
+  for (const list of lists(body)) for (const i of list.slice(0, body.rows ? PER_ROW : PER_ANSWER)) {
+    if (n++ >= PER_ANSWER) return;
+    start(cardOf(i), client);
+  }
+};
+const LISTS = /^\/api\/(home|catalog|search|person\/|discover\/(similar|search|trending))/;
+const middleware = (req, res, next) => {
+  if (req.method !== "GET" || !LISTS.test(req.path)) return next();
+  const json = res.json.bind(res);
+  res.json = (body) => {
+    const sent = json(body);
+    if (body && typeof body === "object" && res.statusCode === 200) {
+      const client = require("../lib/admission").heavy.clientKey(req);
+      setImmediate(() => { try { answer(body, client); } catch {} });
+    }
+    return sent;
+  };
+  next();
+};
+
+// ---------- before anybody is there ----------
+let composeHome = null; // (profileId) => { hero, rows }: routes/api.js
+const homes = new Map(); // profileId -> the stamp its Home was looked through under
+const opened = (profileId) => {
+  if (!profileId || store.data.homes[profileId] === today()) return;
+  store.data.homes[profileId] = today();
+  store.save();
+};
+
+const quiet = async () => { while (cpuwork().viewer.busy() || imgvariant._internals.queue.length) await sleep(5000); };
+const seen = new Set(); // made since the start, in every size asked for until then
+const make = async (url) => {
+  if (!extart.extAllowed(url) || extart.failed(url)) return false;
+  const sizes = sizesOf(kindOf(url));
+  const done = `${url} ${sizes.map((s) => Object.values(s).join()).join()}`;
+  if (seen.has(done)) return false;
+  await quiet();
+  const file = await original(url, { ahead: true });
+  let all = true;
+  for (const how of sizes) {
+    await quiet();
+    const opts = { ...how, client: "ahead", maxWaitMs: 60 * 1000 };
+    if (!(await imgvariant.variant(file, how.w, opts)) || opts.shed) all = false;
+  }
+  if (all) { if (seen.size > 20000) seen.clear(); seen.add(done); }
+  await sleep(30);
+  return true;
+};
+
+const pass = async () => {
+  const urls = new Set();
+  const words = new Map();
+  for (const [id, day] of Object.entries(store.data.homes)) {
+    if (today() - day > KEEP_DAYS) { delete store.data.homes[id]; continue; }
+    const home = composeHome && composeHome(id, homes);
+    if (!home) continue;
+    for (const i of home.hero) {
+      if (i.backdrop) urls.add(i.backdrop);
+      if (i.imdbId) { urls.add(`https://images.metahub.space/logo/medium/${i.imdbId}/img`); words.set(i.imdbId, i.type); }
+    }
+    for (const row of home.rows) for (const i of row.items.slice(0, PER_ROW)) if (cardOf(i)) urls.add(cardOf(i));
+    await sleep(1000);
+  }
+  for (const type of ["movie", "show"]) await discover().genres(type).catch(() => {});
+  for (const [type, category] of PAGES) {
+    const page = await discover().catalog({ type, category, fresh: true }).catch(() => null);
+    for (const i of (page && page.items) || []) urls.add(cardOf(i));
+  }
+  for (const [id, type] of words) {
+    if (discover().metaAge(type, id) != null || discover().metaRecentlyFailed(type, id)) continue;
+    await discover().meta(type, id).catch(() => null);
+    await sleep(400);
+  }
+  let made = 0;
+  for (const url of urls) if (await make(url).catch(() => false)) made++;
+  return made;
+};
+
+const init = ({ home }) => {
+  composeHome = home;
+  const run = () => pass().catch((e) => console.warn(`[pictures] ahead: ${e.message}`)).finally(() => setTimeout(run, EVERY_MS).unref());
+  setTimeout(run, START_MS).unref();
+};
+
+module.exports = { middleware, title, asked, opened, init, pass, _internals: { store, sizesOf, kindOf, answer, lastOf, seen } };

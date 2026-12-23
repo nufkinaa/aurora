@@ -150,44 +150,30 @@ const strictestAge = (results, kind) => strictestOf(byCountry(results, kind));
 // null.
 //   { certificate, kidsAge }: the badge ("12+", first country in COUNTRY_ORDER) and
 //   the kids gate's number (strictest of STRICT_COUNTRIES), kept apart on purpose.
-const NOTHING = Object.freeze({ certificate: null, kidsAge: null });
-const fetchCertificates = async (kind, tmdbId) => {
+// `originalLanguage` (ISO 639-1): which audio track of a multi-dub file is the real one.
+const NOTHING = Object.freeze({ certificate: null, kidsAge: null, originalLanguage: null });
+const titleFacts = async (kind, tmdbId) => {
   if (!config.TMDB_KEY || !tmdbId) return NOTHING;
-  const endpoint =
-    kind === "show"
-      ? `tv/${tmdbId}/content_ratings`
-      : `movie/${tmdbId}/release_dates`;
+  const [path, part] = kind === "show" ? ["tv", "content_ratings"] : ["movie", "release_dates"];
   try {
     const res = await require("../lib/upstream").fetch(
-      `https://api.themoviedb.org/3/${endpoint}?api_key=${config.TMDB_KEY}`,
+      `https://api.themoviedb.org/3/${path}/${tmdbId}?api_key=${config.TMDB_KEY}&append_to_response=${part}`,
       { timeoutMs: 6000 },
     );
     if (!res.ok) return NOTHING;
-    const results = (await res.json()).results;
-    return { certificate: pickCertificate(results, kind), kidsAge: strictestAge(results, kind) };
+    const d = await res.json();
+    const results = d[part] && d[part].results;
+    return {
+      certificate: pickCertificate(results, kind),
+      kidsAge: strictestAge(results, kind),
+      originalLanguage: /^[a-z]{2}$/.test(d.original_language || "") ? d.original_language : null,
+    };
   } catch {
     return NOTHING;
   }
 };
 
-// The title's original language (ISO 639-1) from TMDB's details: which audio track
-// of a multi-dub file is the real one. Null without a TMDB key or id.
-const fetchOriginalLanguage = async (kind, tmdbId) => {
-  if (!config.TMDB_KEY || !tmdbId) return null;
-  try {
-    const res = await require("../lib/upstream").fetch(
-      `https://api.themoviedb.org/3/${kind === "show" ? "tv" : "movie"}/${tmdbId}?api_key=${config.TMDB_KEY}`,
-      { timeoutMs: 6000 },
-    );
-    if (!res.ok) return null;
-    const lang = (await res.json()).original_language;
-    return typeof lang === "string" && /^[a-z]{2}$/.test(lang) ? lang : null;
-  } catch {
-    return null;
-  }
-};
-
 module.exports = {
-  fetchCertificates, fetchOriginalLanguage, ageLabel, pickCertificate, COUNTRY_ORDER,
+  titleFacts, ageLabel, pickCertificate, COUNTRY_ORDER,
   STRICT_COUNTRIES, countryAge, strictestOf, strictestAge,
 };

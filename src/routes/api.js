@@ -17,6 +17,7 @@ const authmodeLib = lazy(require, "../lib/authmode");
 const authzLib = lazy(require, "../lib/authz");
 const sessionsLib = lazy(require, "../lib/sessions");
 const blurupLib = lazy(require, "../lib/blurup");
+const artaheadLib = lazy(require, "../media/artahead");
 const imdbLib = lazy(require, "../media/imdb");
 const recsLib = lazy(require, "../media/recs");
 const settingsLib = lazy(require, "../lib/settings");
@@ -998,16 +999,17 @@ const homeWho = (req, res, next) => {
       ? reqProfile
       : null;
   req.homeProfileId = profileId;
+  artaheadLib().opened(profileId);
   const key = `home|${profileId || ""}|${req.query.slim === "1" ? "slim" : "web"}|${kidKey(req)}|${blurKey(req)}`;
   if (answermemo.begin(req, res, { key, stamp: () => homeStamp(profileId) })) return;
   next();
 };
 
-router.get("/api/home", homeWho, heavy.middleware(), keptMeanwhile, (req, res) => {
-  const profileId = req.homeProfileId;
+router.get("/api/home", homeWho, heavy.middleware(), keptMeanwhile, (req, res) => res.json(composeHome(req.homeProfileId, kidsFor(req), req.query.slim === "1")));
+
+const composeHome = (profileId, kid, slim) => {
   // A kids profile's rows are built from what it may see, so they are full
   // rows; the gate in front of this router still has the last word.
-  const kid = kidsFor(req);
   const may = mayFor(kid);
   const fit = (list) => (may ? list.filter(may) : list);
   const movies = fit(scanner.index.movies);
@@ -1081,7 +1083,7 @@ router.get("/api/home", homeWho, heavy.middleware(), keptMeanwhile, (req, res) =
     // recommended each; `more` when there are more than that)
     mine.push(() => {
       try {
-        const row = householdRoutes()._internals.homeRow(profileId, { slim: req.query.slim === "1" });
+        const row = householdRoutes()._internals.homeRow(profileId, { slim });
         return row && { ...row, min: 1 };
       } catch (e) {
         console.warn("[household] home row failed:", e && e.message ? e.message : e);
@@ -1160,11 +1162,22 @@ router.get("/api/home", homeWho, heavy.middleware(), keptMeanwhile, (req, res) =
   // took this response from 1,060,613 B to ~270 KB. It was only ever left in out
   // of caution about changing the live app underneath the household; the
   // consumers turned out to all read seasons from /api/item/:id.
-  const strip = req.query.slim === "1" ? tvStrip : cardStrip;
-  res.json({
+  const strip = slim ? tvStrip : cardStrip;
+  return {
     hero: heroItems.map((i) => strip(i, { synopsis: true })),
     rows: rows.map((r) => ({ ...r, items: r.items.map((i) => strip(i)) })),
-  });
+  };
+};
+// (for the pictures: nothing when what Home is built from has not moved since `last`
+// was told, nor for a child's, whose Home needs a request to know its limit)
+artaheadLib().init({
+  home: (profileId, last) => {
+    if (!profiles.exists(profileId) || profiles.isLocked(profileId) || profiles.kidsOf(profileId)) return null;
+    const stamp = homeStamp(profileId);
+    if (last.get(profileId) === stamp) return null;
+    last.set(profileId, stamp);
+    return composeHome(profileId, null, true);
+  },
 });
 
 // Card-sized entries for the web's home rows. Measured 2026-08-23: the
