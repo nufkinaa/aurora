@@ -549,3 +549,11 @@ test("the admin asked for a new password: a reset does not take the old one agai
     assert.equal((await call("POST", "/api/auth/reset/complete", { token: again, newPassword: "dans-next" }, PHONE)).status, 200);
   });
 });
+
+test("an email from 'אורורה' has a header that every mail server takes", () => {
+  const { message } = require("../src/lib/mailer")._internals;
+  const fromOf = (from) => /^From: (.*)$/m.exec(message({ from, to: "dan@example.test", subject: "x", text: "y" }))[1].trim();
+  assert.equal(fromOf("אורורה <no-reply@example.test>"), `=?UTF-8?B?${Buffer.from("אורורה").toString("base64")}?= <no-reply@example.test>`);
+  assert.equal(fromOf('"אורורה בבית" <no-reply@example.test>'), `=?UTF-8?B?${Buffer.from("אורורה בבית").toString("base64")}?= <no-reply@example.test>`);
+  for (const plain of ["Aurora <no-reply@example.test>", "no-reply@example.test"]) assert.equal(fromOf(plain), plain);
+});
