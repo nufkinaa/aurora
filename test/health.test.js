@@ -444,6 +444,22 @@ test("a backup folder that is away for a while (the NAS restarts) is not an empt
   }
 });
 
+test("a full network drive that goes away and comes back is not told a second time", async () => {
+  const w = {};
+  const over = { BACKUPS: false, LIBRARIES: { movies: [path.join(NAS, "Movies")], shows: [] } };
+  const low = { drives: { [NAS]: { space: sp(30, 1000) } }, over };
+  const disk = () => w.said.filter((x) => x.startsWith(`disk:${NAS}`));
+  await round(w, low);
+  await round(w, low);
+  assert.equal(disk().length, 1, "said once");
+  for (let i = 0; i < 2; i++) await round(w, { over, drives: { [NAS]: { answering: false } } });
+  for (let i = 0; i < 3; i++) await round(w, low);
+  assert.equal(disk().length, 1, "still as full as it was: nothing new to say");
+  // …and one taken out of config.json is forgotten
+  await round(w, { over: { ...over, LIBRARIES: { movies: [], shows: [] } } });
+  assert.deepEqual(Object.keys(w.store.data.checks).filter((id) => id.startsWith(`disk:${NAS}`)), []);
+});
+
 // ---------- a round that changes nothing writes nothing ----------
 test("run(): health.json is saved when a round changed what is stored, and only then", async () => {
   const live = health._internals.live;

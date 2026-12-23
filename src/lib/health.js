@@ -451,10 +451,11 @@ const run = async () => {
     await attempt(async () => ({ ...decideProcess(require("./watchdog").status(), now), confirm: 3 }));
     for (const r of results) live.latest.set(r.id, { id: r.id, name: r.name, level: r.level, message: r.message });
     applyResults(results, now, { states: d.checks, repeatMs: t.repeatHours * HOUR, send: deliver });
-    // a library folder taken out of config.json leaves no ghost behind
+    // a library folder taken out of config.json leaves no ghost behind (one that is only
+    // away keeps its record: what was said about it is not news when it is back)
     const seenIds = new Set(results.map((r) => r.id));
     if ([...seenIds].some((id) => id.startsWith("disk:"))) {
-      for (const id of Object.keys(d.checks)) if (id.startsWith("disk:") && !seenIds.has(id)) { delete d.checks[id]; live.latest.delete(id); }
+      for (const id of Object.keys(d.checks)) if (id.startsWith("disk:") && !seenIds.has(id) && !live.away.has(id.slice(5))) { delete d.checks[id]; live.latest.delete(id); }
     }
     live.lastRunAt = now;
     // Written only when the round changed something: a save every minute would keep an
