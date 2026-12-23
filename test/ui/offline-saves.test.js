@@ -300,8 +300,10 @@ ui.test("on: episode 1 watched to the end → episode 2 is saved here by itself,
     assert.equal(await save(page, srv.lib.e1.id, "480"), "480");
     await page.evaluate(async () => (await import("/js/offline.js")).smartNext.set(true));
     assert.equal(await page.evaluate(async () => (await import("/js/offline.js")).smartNext.get()), true);
+    // (on a slow line: the note that it is finished is answered after the player is left)
+    await page.route("**/api/profiles/*/progress", async (r) => { await new Promise((ok) => setTimeout(ok, 3000)); await r.continue().catch(() => {}); });
     await finishInPlayer(page, srv.lib.e1.id);
-    await until(async () => (await savedIds(page)).includes(srv.lib.e2.id), "episode 2 saved by itself", 120000);
+    await until(async () => (await savedIds(page)).includes(srv.lib.e2.id), "episode 2 saved by itself", 60000);
     const saved = new Map((await listSaved(page)).map((s) => [s.id, s.quality]));
     assert.equal(saved.get(srv.lib.e2.id), "480", "the same quality");
     assert.ok(saved.has(srv.lib.e1.id), "nothing removed by itself");
