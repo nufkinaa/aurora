@@ -686,11 +686,12 @@ let src = {
   recTitles: function* () {
     for (const r of require("./recs/titleindex").all()) {
       if (!r || r.lite || !r.id || !r.title || !r.poster || r.adult) continue;
+      const names = (list, n) => (Array.isArray(list) ? list : []).slice(0, n).map((p) => p && p[1]).filter(Boolean);
       yield {
         imdbId: r.id, type: r.k === "tv" ? "show" : "movie", title: r.title, year: r.year || null, poster: r.poster,
         rating: r.va ? Math.round(r.va * 10) / 10 : null, genres: [], synopsis: r.ov || "", votes: r.vc || 0,
-        cast: (r.cast || []).slice(0, 4).map((p) => p && p[1]).filter(Boolean),
-        director: (r.dir || []).map((p) => p && p[1]).filter(Boolean),
+        cast: names(r.cast, 4),
+        director: names(r.dir),
       };
     }
   },
@@ -718,16 +719,18 @@ const pageFacts = function* () {
     live.add(key);
     let hit = factCache.get(key);
     if (!hit || hit.at !== at) {
-      const m = discover.metaOnFile(key);
-      if (!m) continue;
-      hit = {
-        at,
-        facts: {
-          imdbId: id, title: m.title, cast: m.cast || [], director: m.director ? String(m.director).split(/,\s*/) : [],
-          genres: m.genres || [], synopsis: m.synopsis || "",
-          eps: episodeNames(seasonEpisodes(m.seasons)),
-        },
-      };
+      try {
+        const m = discover.metaOnFile(key);
+        if (!m) continue;
+        hit = {
+          at,
+          facts: {
+            imdbId: id, title: m.title, cast: m.cast || [], director: m.director ? String(m.director).split(/,\s*/) : [],
+            genres: m.genres || [], synopsis: m.synopsis || "",
+            eps: episodeNames(seasonEpisodes(m.seasons)),
+          },
+        };
+      } catch { continue; } // (a damaged one)
       factCache.set(key, hit);
     }
     yield hit.facts;
@@ -785,13 +788,27 @@ const GENRE_ALIASES = {
 };
 
 // In steps, a title each (lib/slices.js). -> the index
+// What it is made of comes off the disk and from outside: a record that cannot be read costs
+// itself and never the index (every search would fail); a list that breaks off, what came after.
+let badSaid = null;
+const each = function* (list, fn) {
+  let bad = null;
+  try {
+    let i = 0;
+    for (const x of list() || []) {
+      try { fn(x, i++); } catch (e) { bad = e; }
+      yield;
+    }
+  } catch (e) { bad = e; }
+  if (bad && bad.message !== badSaid) console.warn(`[search] a damaged record was passed over: ${(badSaid = bad.message)}`);
+};
 const building = function* () {
   const made = { stamp: src.stamp(), knownStamp: knownStamp(), learned: learnedStamp() }; // (what comes in meanwhile is for the next one)
   const docs = [];
   const byLib = new Map();
   const byImdb = new Map();
   const byTitle = new Map(); // type|title|year → library doc (the belt under the id match)
-  for (const item of src.libraryItems()) {
+  yield* each(() => src.libraryItems(), (item) => {
     const d = libraryDoc(item, src.imdbIdFor(item));
     // the library's own episode names, when they are names ("Episode 3" is not)
     if (d.type === "show" && Array.isArray(item.seasons)) {
@@ -802,8 +819,7 @@ const building = function* () {
     byLib.set(d.libId, d);
     if (d.imdbId && !byImdb.has(d.imdbId)) byImdb.set(d.imdbId, d);
     byTitle.set(`${d.type}|${d.tf.raw.s}|${d.year || ""}`, d);
-    yield;
-  }
+  });
   // a catalogue twin of a library title folds INTO it: one card, the library's
   const absorb = (lib, m, pop) => {
     if (m.title && forms(m.title).raw.s !== lib.tf.raw.s && !lib.akas.some((a) => a.tf.raw.s === forms(m.title).raw.s))
@@ -840,7 +856,7 @@ const building = function* () {
   };
   const trending = src.trending();
   for (const list of trending ? [trending.movies || [], trending.shows || []] : []) {
-    list.forEach((m, i) => {
+    yield* each(() => list, (m, i) => {
       const d = addCatalog(m, 0.3 + 0.3 * (1 - i / Math.max(1, list.length)));
       if (d) d.notable = d.trending = true;
     });
@@ -850,27 +866,21 @@ const building = function* () {
   let known = [];
   try { known = src.knownTitles() || []; } catch {}
   const depth = { movie: 1, show: 1 };
-  for (const m of known) if (m.k >= depth[typeOf(m.type)]) depth[typeOf(m.type)] = m.k + 1;
-  for (const m of known) {
-    const d = addCatalog(m, 0.05 + 0.2 * (1 - (m.k || 0) / depth[typeOf(m.type)]));
-    if (!d) continue;
+  for (const m of known) if (m && m.k >= depth[typeOf(m.type)]) depth[typeOf(m.type)] = m.k + 1;
+  yield* each(() => known, (m) => {
+    const d = m && addCatalog(m, 0.05 + 0.2 * (1 - (m.k || 0) / depth[typeOf(m.type)]));
+    if (!d) return;
     d.notable = true;
     if ((m.cast && m.cast.length) || (m.director && m.director.length)) knownCast.push([d, m]);
-    yield;
-  }
+  });
   // …and what the recommender's title index knows, with its vote counts
-  let recs = [];
-  try { recs = src.recTitles() || []; } catch {}
-  for (const m of recs) {
+  yield* each(() => src.recTitles(), (m) => {
     const d = addCatalog(m, Math.min(0.25, Math.log10((m.votes || 0) + 1) / 20));
-    if (!d) continue;
+    if (!d) return;
     if ((m.votes || 0) >= NOTABLE_VOTES) d.notable = true;
     if (m.cast && m.cast.length) knownCast.push([d, m]);
-    yield;
-  }
-  let seenList = [];
-  try { seenList = src.markLibrary(src.seenTitles().map((m) => ({ ...m }))); } catch {}
-  for (const m of seenList) { addCatalog(m, 0.28 * (1 - Math.min(13, m.r || 0) / 14)); yield; }
+  });
+  yield* each(() => src.markLibrary(src.seenTitles().map((m) => ({ ...m }))), (m) => { addCatalog(m, 0.28 * (1 - Math.min(13, m.r || 0) / 14)); });
 
   // people, characters, episode names and the catalogue's spelling, by id
   const people = new Map(); // normalised name → { name, v, keys:Set }
@@ -882,12 +892,10 @@ const building = function* () {
     hit.keys.add(d.key);
     people.set(p.v.s, hit);
   };
-  let facts = [];
-  try { facts = src.facts(); } catch {}
-  for (const f of facts) {
-    yield; // (each may be a read of its own)
+  // (each may be a read of its own)
+  yield* each(() => src.facts(), (f) => {
     const d = byImdb.get(f.imdbId);
-    if (!d) continue;
+    if (!d) return;
     if (f.title && d.inLibrary && forms(f.title).raw.s !== d.tf.raw.s && !d.akas.some((a) => a.tf.raw.s === forms(f.title).raw.s))
       d.akas.push({ title: f.title, tf: forms(f.title) });
     if (!d.genres.length && f.genres && f.genres.length) d.genres = f.genres;
@@ -903,27 +911,24 @@ const building = function* () {
       const have = d.eps && new Set(d.eps.map((e) => e.n));
       d.eps = have ? [...d.eps, ...named.filter((e) => !have.has(e.n))] : named;
     }
-  }
-  for (const [d, m] of knownCast) {
-    if (d.people.length) continue; // a title page's own cast list is the better one
+  });
+  yield* each(() => knownCast, ([d, m]) => {
+    if (d.people.length) return; // a title page's own cast list is the better one
     for (const name of [...(m.cast || []), ...(m.director || [])]) if (name) notePerson(String(name), d);
-    yield;
-  }
+  });
   // people TMDB named in earlier searches: their titles are in the seen pool
-  try {
-    for (const p of src.seenPeople()) {
-      if (!p || !p.name) continue;
-      for (const id of p.ids || []) {
-        const d = byImdb.get(id);
-        if (d) notePerson(p.name, d);
-      }
-      yield;
+  yield* each(() => src.seenPeople(), (p) => {
+    if (!p || !p.name) return;
+    for (const id of p.ids || []) {
+      const d = byImdb.get(id);
+      if (d) notePerson(p.name, d);
     }
-  } catch {}
-  // the official Hebrew names (media/hetitles.js): another name of the title
-  for (const d of docs) { withHebrew(d); yield; }
+  });
   const genres = new Map(); // normalised → display
-  for (const d of docs) for (const g of d.genres) if (g && !genres.has(norm(g))) genres.set(norm(g), g);
+  yield* each(() => docs, (d) => {
+    withHebrew(d); // the official Hebrew names (media/hetitles.js): another name of the title
+    for (const g of d.genres) if (g && !genres.has(norm(g))) genres.set(norm(g), g);
+  });
   for (const [alias, g] of Object.entries(GENRE_ALIASES)) if (genres.has(norm(g)) && !genres.has(alias)) genres.set(alias, genres.get(norm(g)));
 
   return { docs, byLib, byImdb, byTitle, people, genres, ...made, at: Date.now() };
