@@ -855,15 +855,16 @@ const leave = (job, viewer) => {
 // canceled). Not cancel(), which would only flip the row to "Canceled". A finished one is
 // taken off for this person alone ("Ready to watch"): the film stays, and so does the job,
 // which the tidy-up and the night's work read.
-const removeOwn = (id, viewer) => {
+const removeOwn = (id, viewer, { undo = false } = {}) => {
   const job = findJob(id);
   if (!job) return { error: "not found" };
   if (!isRequester(job, viewer) && !joined(job, viewer)) return { error: "not your download" };
   if (!["error", "declined", "canceled", "done"].includes(job.status)) return { error: "still in progress" };
   if (job.status !== "done" && !(job.also || []).length) return remove(id);
   if (!viewer.id) return { error: "not your download" };
-  if (!isMine(job, viewer)) return { ok: true };
-  (job.offFor = job.offFor || []).push(viewer.id);
+  if (isMine(job, viewer) === undo) return { ok: true };
+  if (undo) job.offFor = job.offFor.filter((x) => x !== viewer.id);
+  else (job.offFor = job.offFor || []).push(viewer.id);
   landings++;
   store.save();
   broadcast(job);

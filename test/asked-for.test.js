@@ -78,6 +78,10 @@ test("what came is on Home until it is gone on with, watched, taken off or a mon
   assert.ok(!(await mine(ann)).includes(f.id));
   assert.ok((await mine(ben)).includes(f.id));
   assert.ok(fs.existsSync(film()));
+  // ...and Undo
+  assert.equal((await post(`/api/downloads/${f.id}/dismiss`, { profile: ann.id, undo: true })).status, 200);
+  assert.deepEqual(await ready(ann), ["Quiet Harbour"]);
+  await post(`/api/downloads/${f.id}/dismiss`, { profile: ann.id });
   assert.equal(eps.length, 3);
 });
 
