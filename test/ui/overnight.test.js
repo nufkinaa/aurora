@@ -66,7 +66,7 @@ ui.test("the real thing: Run now prepares a copy for this Chrome, and the next s
   assert.equal(prep.kind, "copy", "the picture copied, the sound made AAC: Chrome decodes H.264");
   assert.equal(prep.reason, "continue");
   assert.deepEqual(prep.people, [viewer.name]);
-  assert.match(st.line, /^Overnight: 1 film prepared/);
+  assert.match(st.line, /^Overnight: 1 movie prepared/);
   // the title read for this browser now names it
   const before = streams.length;
   const logFrom = srv.log().length;

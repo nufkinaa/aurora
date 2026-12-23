@@ -437,10 +437,15 @@ export const renderHome = async (root) => {
   let idleTimer = 0;
   let viewTimer = 0;
   // "Also watching" begins with the second title somebody is in the middle of. The merge keeps
-  // an empty shelf empty, so the row comes in here, while nobody has touched the page yet.
-  const withAlso = () => {
+  // an empty shelf empty, so the row comes in here: while nobody has touched the page yet, or once
+  // everything has been still for a while, at the top of the page.
+  const alsoWaits = () => {
     const also = fresh.rows.find((r) => r.id === CW);
-    if (touched || !also || !also.items.length || cwOf(shown).length) return shown;
+    return !!also && also.items.length > 0 && !cwOf(shown).length;
+  };
+  const withAlso = (still) => {
+    if (!alsoWaits() || (touched && !still)) return shown;
+    const also = fresh.rows.find((r) => r.id === CW);
     const rows = shown.rows.filter((r) => r.id !== CW);
     rows.splice(fresh.rows.indexOf(also), 0, also);
     return { ...shown, rows };
@@ -448,18 +453,18 @@ export const renderHome = async (root) => {
   const applyFresh = (mode) => {
     if (!fresh || !shown || !screen.isConnected) return;
     const before = shown;
-    shown = withAlso();
     const v = look();
     lastLook = v;
+    shown = withAlso(mode === "idle" && !v.focus && scrollY < innerHeight * 0.3);
     const locks = locksFor(mode, v, shown.rows);
     const r = mergeHome(shown, fresh, locks);
-    pending = r.pending;
     if (r.home !== before) {
       const moved = visibleMoves(before, r.home, v);
       patchRows(before, r.home);
       shown = r.home;
       screen.dataset.homeMoved = String((Number(screen.dataset.homeMoved) || 0) + (mode === "quiet" ? moved : 0));
     }
+    pending = r.pending || alsoWaits();
     screen.dataset.homeFresh = pending ? "pending" : "merged";
     // "idle" counts from the viewer's last touch, not from the server's last
     // answer: a new answer does not put it off (onActivity does)
@@ -567,6 +572,12 @@ export const renderHome = async (root) => {
     }
     if (e.type === "pointerdown" || e.type === "keydown") lastLook = look();
   };
+  // (a mouse on its way to a card: nothing moves under it)
+  const onMove = () => {
+    if (!idleTimer) return;
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(onIdle, IDLE_APPLY_MS);
+  };
   // A card taken off a shelf by hand (Continue Watching's ✕) — or put back
   // (Undo, a failed removal): what the page shows is read back from the shelf,
   // and a removed title leaves the newest answer too, so no merge returns it.
@@ -611,8 +622,10 @@ export const renderHome = async (root) => {
   });
   const ACTIVITY = ["scroll", "pointerdown", "keydown", "wheel", "touchstart", "focusin"];
   for (const t of ACTIVITY) document.addEventListener(t, onActivity, { passive: true, capture: true });
+  document.addEventListener("pointermove", onMove, { passive: true });
   cleanups.push(() => {
     for (const t of ACTIVITY) document.removeEventListener(t, onActivity, { capture: true });
+    document.removeEventListener("pointermove", onMove);
     clearTimeout(idleTimer);
     clearTimeout(viewTimer);
     // (Children mode went on or off: what stood here was for somebody else)
