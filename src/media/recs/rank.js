@@ -247,6 +247,53 @@ const whyFor = (s, model) => {
   return null;
 };
 
+// The same for the large picture, where there is room for one line: one liked title, never two;
+// nothing at all rather than something vague.
+const shortWhy = (s, model) => {
+  if (s.alsoLoved) return s.alsoLoved;
+  const first = s.nearest[0];
+  if (first && first.sim >= 0.2 && first.a.title !== "it") return `Because ${first.a.why}`;
+  const themes = model.taste.theme;
+  let best = null;
+  if (themes && s.c.v.theme) {
+    for (let i = 0; i < s.c.v.theme.k.length; i++) {
+      const val = (themes.get(s.c.v.theme.k[i]) || 0) * s.c.v.theme.w[i];
+      const slug = features.nameOf(s.c.v.theme.k[i]).slice(6);
+      // ("suspenseful" is true of a title and no reason to pick one)
+      if (val > 0.02 && (!best || val > best.val) && (tax.themeInfo(slug) || {}).row !== false) best = { val, slug };
+    }
+  }
+  if (best) return `You keep coming back to ${tax.themeLabel(best.slug)}`;
+  const g = (s.c.v.genres || []).find((x) => (model.genreShare[x] || 0) > 0.1);
+  return g ? `Because you watch a lot of ${g}` : null;
+};
+
+// What the large picture at the top of Home suggests today (media/suggest.js): the best for this
+// person among a seventh of the catalogue, another seventh each day, so that a title that led
+// comes back a week later at the earliest. Those that can be played at once (`ready`) take every
+// other place, the first one too, as long as they are nearly as good.
+const TURN_DAYS = 7;
+const turnOf = (who, id) => Math.floor(rand01(`${who}|turn`, id) * TURN_DAYS);
+const LEAD_READY = 0.55; // of the best score
+const leadSteps = function* (scored, { who, day, count, ready }, { target = null, simWeights = undefined } = {}) {
+  const today = ((day % TURN_DAYS) + TURN_DAYS) % TURN_DAYS;
+  const pool = [];
+  for (const s of scored) {
+    if (s.score <= 0 || pool.length >= 400) break;
+    if (turnOf(who, s.id) !== today || (s.dislike || 0) > 0.3 || s.quality < 0.3 || !s.c.rec.backdrop) continue;
+    pool.push(s);
+  }
+  if (!pool.length) return [];
+  const here = pool.filter((s) => ready(s.id) && s.score >= LEAD_READY * pool[0].score);
+  const how = { target, lambdaDiv: 0.35, lambdaCal: 0.4, simWeights };
+  const first = yield* rerankSteps(here, { ...how, size: Math.ceil(count / 2), pool: 40 });
+  const has = new Set(first.map((s) => s.id));
+  const rest = yield* rerankSteps(pool.filter((s) => !has.has(s.id)), { ...how, size: count, pool: 60 });
+  const out = [];
+  while (out.length < count && (first.length || rest.length)) out.push((out.length % 2 === 0 ? first.shift() || rest.shift() : rest.shift() || first.shift()));
+  return out;
+};
+
 // ---------- rows ----------
 const SIZES = { recommended: 16, because: 12, theme: 14, person: 12, stretch: 12 };
 
@@ -280,20 +327,21 @@ const becausePhrase = (a) => {
 // Build every personalised row.
 //   opts: { seed, household: Map, used: Set (ids already on the page: hero,
 //           continue watching, My List), isSeen(id), sizes, also (alsoloved.js),
-//           people: Map(personKey -> name) }
-// Returns { rows: [{ id, title, reason, items: [scored…] }], cold: bool }
+//           people: Map(personKey -> name), lead: { who, day, count, ready(id) } }
+// Returns { rows: [{ id, title, reason, items: [scored…] }], cold: bool, lead: [scored…] }
 const rowSteps = function* (model, cands, opts = {}) {
   const { seed = "", household = null, sizes = SIZES, personName = () => null, also = null } = opts;
   const used = new Set(opts.used || []);
   const fresh = cands.filter((c) => !model.seen.has(c.id) && !used.has(c.id));
   const rows = [];
+  let lead = [];
   const take = (items) => { for (const s of items) used.add(s.id); };
 
   if (model.mass < COLD_MASS) {
     // Cold start: no history to speak of. Settings genre picks + what the
     // household is watching + quality — still per-profile, still explained.
     const liked = new Set(model.likedGenres || []);
-    if (!liked.size && !(household && household.size)) return { rows, cold: true };
+    if (!liked.size && !(household && household.size)) return { rows, cold: true, lead };
     const scored = [];
     for (const c of fresh) {
       const gs = c.v.genres || [];
@@ -308,7 +356,11 @@ const rowSteps = function* (model, cands, opts = {}) {
     scored.sort((a, b) => b.score - a.score || (a.id < b.id ? -1 : 1));
     const target = {};
     for (const g of liked) target[g] = 1 / liked.size;
-    const items = yield* rerankSteps(scored, { size: sizes.recommended, target, lambdaCal: 0.4 });
+    if (opts.lead) {
+      lead = (yield* leadSteps(scored, opts.lead, { target })).map((s) => ({ ...s, why: s.why.replace(/^You like /, "Because you like ") }));
+      take(lead);
+    }
+    const items = yield* rerankSteps(scored.filter((s) => !used.has(s.id)), { size: sizes.recommended, target, lambdaCal: 0.4 });
     if (items.length >= 4) {
       rows.push({
         id: "recommended", title: "Picked for you", items,
@@ -316,7 +368,7 @@ const rowSteps = function* (model, cands, opts = {}) {
         sub: liked.size ? "From the genres you picked" : "Popular in this household",
       });
     }
-    return { rows, cold: true };
+    return { rows, cold: true, lead };
   }
 
   const plain = yield* scoreSteps(model, fresh, { seed, household, mix: opts.mix, simWeights: opts.simWeights, tasteWeights: opts.tasteWeights });
@@ -324,6 +376,12 @@ const rowSteps = function* (model, cands, opts = {}) {
   const scored = also ? also.reorder(plain, model) : plain;
   const byId = new Map(scored.map((s) => [s.id, s]));
   yield;
+
+  // 0. The large picture
+  if (opts.lead) {
+    lead = (yield* leadSteps(scored, opts.lead, { target: model.genreShare, simWeights: opts.simWeights })).map((s) => ({ ...s, why: shortWhy(s, model) }));
+    take(lead);
+  }
 
   // 1. Picked for you — the calibrated, diversified best
   const forYou = yield* recommendSteps(plain, scored, also, {
@@ -472,11 +530,11 @@ const rowSteps = function* (model, cands, opts = {}) {
     take(stretchItems);
   }
 
-  return { rows, cold: false, scored, byId };
+  return { rows, cold: false, lead, scored, byId };
 };
 const buildRows = (...args) => slices.finish(rowSteps(...args));
 
 module.exports = {
   scoreAll, rerank, recommend, buildRows, rowSteps, genreMix, klDivergence,
-  W_TASTE, MIX, COLD_MASS,
+  W_TASTE, MIX, COLD_MASS, TURN_DAYS, turnOf,
 };

@@ -345,6 +345,9 @@ const make = (deps) => {
     };
   };
 
+  // every title this person said "Not for me" to: IMDb ids and library ids
+  const dismissedBy = (to) => data().recs.filter((r) => r.to === to && r.dismissedAt).map((r) => String(r.key).replace(/^lib:/, ""));
+
   const dismiss = (to, key, undo = false) => {
     const recs = data().recs.filter((r) => r.to === to && r.key === key);
     if (!recs.length) return { ok: false };
@@ -486,7 +489,7 @@ const make = (deps) => {
   };
 
   return {
-    peopleFor, askState, askable, send, forRecipient, forTitle, dismiss, markSeen, sentBy,
+    peopleFor, askState, askable, send, forRecipient, forTitle, dismiss, dismissedBy, markSeen, sentBy,
     loved, takeLoved, hasLoved: (from) => lovedNews(from).length > 0,
     settingsFor, setSettings, prune, daily, stamp,
     _internals: { data, wait, visible, rev: () => allRev },
