@@ -100,9 +100,23 @@ class RowStore {
     this.readMs = 0;
     this.d = dbFor(this.dir);
     this.readOnly = false;
-    if (this.d) this._open(legacy); else this._openJson(legacy);
+    if (this.d) this._openOrStartAgain(legacy); else this._openJson(legacy);
     stores.add(this);
     try { require("./caches").register(`${name}: on disk`, () => ({ entries: this.rows.size, max: Number.isFinite(max) ? max : null, bytes: this.hotBytes })); } catch {}
+  }
+
+  // Opening the file does not look at all of it: after a power cut (it is not fsynced)
+  // a page further in may be damaged, and a cache must not keep the server from starting.
+  _openOrStartAgain(legacy) {
+    for (const again of [true, false]) {
+      try { if (this.d) return this._open(legacy); } catch (e) {
+        this.rows.clear();
+        this.unsaved.clear();
+        this._failed(e);
+        this.d = again && !this.readOnly && DAMAGE.test(String(e && e.message)) ? dbFor(this.dir) : null;
+      }
+    }
+    this._openJson(legacy);
   }
 
   _open(legacy) {
@@ -266,7 +280,7 @@ class RowStore {
   // The file is damaged: thrown away, and what is in memory written again.
   _failed(e) {
     const why = String((e && e.message) || e);
-    if (!DAMAGE.test(why)) {
+    if (this.readOnly || !DAMAGE.test(why)) { // (another server's file is not ours to throw away)
       if (this.saidAt && Date.now() - this.saidAt < 3600e3) return;
       this.saidAt = Date.now();
       console.warn(`[cache] ${this.name}: ${why}`);
@@ -282,7 +296,8 @@ class RowStore {
       for (const [k, { v }] of s.hot) if (!s.unsaved.has(k)) s.unsaved.set(k, v);
       for (const k of [...s.rows.keys()]) if (!s.unsaved.has(k)) s.rows.delete(k);
       s.d = d;
-      if (!d) { s.json = new JsonStore(path.join(s.dir, `${s.name}-rows.json`), {}); s.keepBytes = Infinity; }
+      if (d) { try { d.q.make.run(s.name, Date.now(), s.version); } catch {} }
+      else { s.json = new JsonStore(path.join(s.dir, `${s.name}-rows.json`), {}); s.keepBytes = Infinity; }
       s.rev++;
       s._soon();
     }

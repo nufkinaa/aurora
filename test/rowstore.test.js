@@ -111,3 +111,30 @@ test("without SQLite: the same store, in memory and one JSON file", () => {
     assert.equal(s.get("k2").at, 2);
   } finally { delete process.env.AURORA_SQLITE; }
 });
+
+test("pages that never reached the disk (a power cut): the file is started again, the stores already open keep what they have, the server starts", { skip: !sqlite && "no node:sqlite" }, () => {
+  const dir = folder();
+  const note = (v) => ({ at: v.at });
+  let s = new RowStore("films", { dir, note });
+  for (let i = 0; i < 1500; i++) s.set(`k${i}`, big(i, 700));
+  closeAll();
+  for (const ext of ["-wal", "-shm"]) fs.rmSync(path.join(dir, FILE + ext), { force: true });
+  const bytes = fs.readFileSync(path.join(dir, FILE));
+  for (let p = 60; p < bytes.length / 4096; p += 3) bytes.fill(0, p * 4096, (p + 1) * 4096);
+  fs.writeFileSync(path.join(dir, FILE), bytes);
+  const warn = console.warn;
+  console.warn = () => {};
+  try {
+    const first = new RowStore("first", { dir, version: 3 }); // (its own pages are whole)
+    first.set("a", { n: 1 });
+    s = new RowStore("films", { dir, note });
+    assert.equal(s.size, 0);
+    s.set("k1", { at: 1 });
+    assert.deepEqual(first.get("a"), { n: 1 });
+    closeAll();
+    assert.deepEqual(new RowStore("films", { dir }).get("k1"), { at: 1 });
+    assert.deepEqual(new RowStore("first", { dir, version: 3 }).get("a"), { n: 1 });
+    closeAll();
+    assert.equal(new RowStore("first", { dir, version: 4 }).size, 0, "rows of another version are still known as such");
+  } finally { console.warn = warn; }
+});
