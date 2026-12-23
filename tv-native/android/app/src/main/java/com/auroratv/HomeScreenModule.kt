@@ -6,6 +6,7 @@ import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
 import com.facebook.react.bridge.ReadableArray
+import com.facebook.react.modules.core.PermissionAwareActivity
 
 /**
  * Aurora on the TV's own home screen (elia, 2026-10-08: "like Disney+ does").
@@ -139,18 +140,22 @@ class HomeScreenModule(private val ctx: ReactApplicationContext) : ReactContextB
   /**
    * Android 13+ asks the viewer before an app may post. Asks once (or again
    * when [force] — the viewer just turned the switch on); resolves whether
-   * notifications are allowed right now. On Android 12 and earlier there is
-   * nothing to ask and this only reports.
+   * notifications are allowed, once they have answered. On Android 12 and
+   * earlier there is nothing to ask and this only reports.
    */
   @ReactMethod
   fun askNotificationPermission(force: Boolean, promise: Promise) {
     val app = ctx.applicationContext
     try {
-      val activity = ctx.currentActivity
+      val activity = ctx.currentActivity as? PermissionAwareActivity
       if (activity != null && DownloadNotices.shouldAsk(app, force)) {
-        androidx.core.app.ActivityCompat.requestPermissions(activity, arrayOf("android.permission.POST_NOTIFICATIONS"), 4816)
+        activity.requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 4816) { code, _, _ ->
+          if (code == 4816) promise.resolve(DownloadNotices.allowed(app))
+          code == 4816
+        }
+      } else {
+        promise.resolve(DownloadNotices.allowed(app))
       }
-      promise.resolve(DownloadNotices.allowed(app))
     } catch (e: Exception) {
       promise.resolve(false)
     }
