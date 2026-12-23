@@ -78,3 +78,29 @@ test("one person whose player goes to a lighter picture keeps the colours: the e
   assert.match(await ask(), /tonemap/);
   other.producers.length = 0;
 });
+
+const hdrFilm = () => media.film("colour-live-hdr.mkv", ["-f", "lavfi", "-i", "testsrc2=size=320x180:rate=24:duration=14", "-f", "lavfi", "-i", "sine=frequency=440:duration=14",
+  "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-g", "24", "-color_primaries", "bt2020", "-color_trc", "smpte2084", "-colorspace", "bt2020nc", "-c:a", "aac", "-shortest"]);
+
+test("real ffmpeg: a film converted for the TV: what a title page is warming up is not another viewer", { skip: media.skip, timeout: 60000 }, async () => {
+  await machine(235);
+  const remux = require("../src/media/remux");
+  const busy = [];
+  tonemap.vfFor = (f, o) => { busy.push(o.busy); return null; };
+  const film = path.join(tmp, "converted.mkv");
+  fs.copyFileSync(hdrFilm(), film);
+  const warming = encoder("film-6-h264-720", "film-6");
+  warming.producers[0].warm = 2;
+  const dirs = [];
+  const start = (ss) => lines(async () => { dirs.push(await remux.ensure(film, "converted", { vcodec: "h264", ss })); });
+  try {
+    await start(2);
+    warming.producers[0].warm = null; // somebody came for it
+    await start(4);
+    assert.deepEqual(busy, [false, true]);
+  } finally {
+    tonemap.vfFor = was.vfFor;
+    warming.producers.length = 0;
+    for (const d of dirs) { const p = (remux._internals.jobs.get(d) || {}).proc; if (p) { require("../src/lib/children").killNow(p); await new Promise((r) => (p.exitCode != null ? r() : p.once("close", r))); } }
+  }
+});
