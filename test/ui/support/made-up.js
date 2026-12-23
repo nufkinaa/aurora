@@ -68,6 +68,9 @@ const livedIn = async (srv, { tv = false } = {}) => {
   return p;
 };
 
+// Whose page it is (pages.js): one of the others, or a new one.
+const personOf = (srv, { as = "" } = {}) => async () => (as ? { ...srv.profiles[as], gone: async () => {} } : livedIn(srv, { tv: true }));
+
 // What the pages ask of the outside through the server and what no test may start for real:
 // the copies there are, and the downloads.
 const H = (c) => String(c).repeat(40);
@@ -88,7 +91,10 @@ const queue = (lib) => [
   job("d", "Test Film One", { status: "done", phase: null, progress: 1, doneAt: at(), libraryId: lib.film1.id }),
 ];
 const outside = async (page, { jobs = () => [] } = {}) => {
-  await page.route(/\/api\/torrents\/sources\?/, (r) => r.fulfill({ json: { imdbId: null, streams: [copy("a", { recommended: true }), copy("b", { quality: "2160p", qualityLabel: "4K", seeders: 12, sizeString: "14 GB", sizeBytes: 14e9 }), copy("c", { cam: true, seeders: 90 })], release: { state: "good", line: null, note: null } } }));
+  const streams = [copy("a", { recommended: true }), copy("b", { quality: "2160p", qualityLabel: "4K", seeders: 12, sizeString: "14 GB", sizeBytes: 14e9 }), copy("c", { cam: true, seeders: 90 })];
+  await page.route(/\/api\/torrents\/sources\?/, (r) => r.fulfill({ json: { imdbId: null, streams, release: { state: "good", line: null, note: null } } }));
+  await page.route(/\/api\/replace\/[^/]+\/sources\?/, (r) => r.fulfill({ json: { streams, note: null, current: null } }));
+  await page.route((url) => /^\/api\/replace\/[^/]+$/.test(url.pathname), (r) => (r.request().method() === "POST" ? r.fulfill({ json: { id: "r1", status: "approved", job: null } }) : r.fallback()));
   await page.route((url) => url.pathname === "/api/downloads", (r) => {
     if (r.request().method() !== "POST") return r.fulfill({ json: jobs() });
     const b = r.request().postDataJSON() || {};
@@ -97,4 +103,7 @@ const outside = async (page, { jobs = () => [] } = {}) => {
   await page.route(/\/api\/downloads\/[^/]+\/[a-z-]+$/, (r) => (r.request().method() === "GET" ? r.fallback() : r.fulfill({ json: { ok: true, removed: true } })));
 };
 
-module.exports = { server, setup, livedIn, outside, queue, cat };
+// (this server has no key to ask who somebody is: the sheet says that nothing more is known)
+const allow = [/^503 \/api\/person\//];
+
+module.exports = { allow, server, setup, livedIn, personOf, outside, queue, cat };

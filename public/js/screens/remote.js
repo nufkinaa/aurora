@@ -5,7 +5,7 @@
 import { state } from "../state.js";
 import { api } from "../api.js";
 import { el, icons, toast, fmtClock, emptyState, openDialog, artUrl } from "../ui.js";
-import { navigate, untilLeave } from "../router.js";
+import { navigate, untilLeave, cameFrom } from "../router.js";
 import { openMenu } from "../menu.js";
 import { pushScope, popScope } from "../focus.js";
 import { pickOne } from "../pickOne.js";
@@ -340,7 +340,7 @@ export const renderRemote = async (root, params = {}) => {
 
   const onBack = (e) => { e.preventDefault(); leave(); };
   document.addEventListener("ui-back", onBack);
-  const leave = () => (history.length > 1 ? history.back() : navigate("#/"));
+  const leave = () => (cameFrom() ? history.back() : navigate("#/")); // (opened from a link: what lies behind is not Aurora's)
 
   untilLeave(() => {
     gone = true;

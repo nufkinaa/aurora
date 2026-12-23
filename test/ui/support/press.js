@@ -1,13 +1,17 @@
 // The robot that presses everything (press.test.js). It opens a page as a person would, finds
-// every control a finger could press, press it with real touches, and writes down what came of
+// every control a finger could press, presses it with real touches, and writes down what came of
 // it: a page, a sheet, words, a change, or nothing. In a sheet it goes on, line by line. After
 // each press Back has to lead back.
 //
-//   const robot = await press(h, { which: phone });         h: what ui.test gives
-//   await robot.page({ name: "My List", hash: "#/list" });  -> notes, one line for each press
-//   robot.bad                                               what no person should meet
+//   const robot = await press(h, { which: phone, person });  h: what ui.test gives
+//   await robot.walk({ name: "My List", hash: "#/list" });   -> notes, one line for each press
+//   robot.bad                                                what no person should meet
+//
+// Without `all` it presses one of a kind: one card of a row, and what is the same everywhere
+// (the dock, a card's menu, the sheet to share from) once over all pages, kept in `seen`.
 "use strict";
 const { wear } = require("./webkit");
+const { shortTargets } = require("./finger");
 
 // ---------- in the page ----------
 const inPage = () => {
@@ -23,9 +27,9 @@ const inPage = () => {
   const CONTROL = "button, a[href], input:not([type=hidden]), select, textarea, summary, [role=button], [role=link], [role=switch], [role=tab], [role=slider], [role=option]";
   const seen = (n) => {
     const b = n.getBoundingClientRect();
-    return b.width > 0 && b.height > 0 && n.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && !n.closest("[inert]");
+    return b.width > 0 && b.height > 0 && n.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && !n.closest("[inert]") && !n.matches("[aria-hidden=true][tabindex='-1']");
   };
-  const words = (n) => (n.getAttribute("aria-label") || n.innerText || n.getAttribute("placeholder") || n.getAttribute("title") || n.textContent || "").replace(/\s+/g, " ").trim().slice(0, 60);
+  const words = (n) => (n.getAttribute("aria-label") || document.getElementById(n.getAttribute("aria-labelledby"))?.innerText || n.labels?.[0]?.innerText || n.innerText || n.getAttribute("placeholder") || n.getAttribute("title") || n.textContent || "").replace(/\s+/g, " ").trim().slice(0, 60);
   // what lies over the page, the top one last
   const over = () => [...document.querySelectorAll(".ui-overlay:not(.leaving), .player-panel:not(.leaving)")].filter(seen);
   const nameOf = (o) => { const n = o.matches("[role=dialog], [role=menu]") ? o : o.querySelector("[role=dialog], [role=menu]") || o; const by = n.getAttribute("aria-labelledby"); return (n.getAttribute("aria-label") || (by && document.getElementById(by)?.innerText) || n.querySelector("h1, h2, .menu-title")?.innerText || n.className).replace(/\s+/g, " ").trim().slice(0, 50); };
@@ -49,8 +53,9 @@ const inPage = () => {
       if (n.matches("label *") && n.matches("input[type=file]")) continue;
       const ui = n.dataset.ui || "", cls = String(n.className.baseVal ?? n.className).split(" ")[0];
       const said = words(n), where = part(n);
-      const many = n.matches(".card, .ep, .actor, .cal-day, .card-more") || (!ui && !n.matches(".line, .menu-line, .btn") && n.parentElement.querySelectorAll(`:scope > ${n.tagName}`).length > 5) || (ui && root.querySelectorAll(`[data-ui="${CSS.escape(ui)}"]`).length > 3 && !n.matches(".line, .menu-line"));
-      const key = [where, ui || cls || n.tagName, many ? "" : said].join("|");
+      const many = n.matches(".card, .ep, .actor, .cal-day, .card-more") || (!ui && cls && !n.matches(".line, .menu-line, .btn") && n.parentElement.querySelectorAll(`:scope > .${CSS.escape(cls)}`).length > 3) || (ui && root.querySelectorAll(`[data-ui="${CSS.escape(ui)}"]`).length > 3 && !n.matches(".line, .menu-line"));
+      const now = n === document.activeElement && n.matches("input, textarea") || (n.tagName === "A" && n.href === location.href.split("#")[0] + (location.hash || "#/")) || ["aria-current", "aria-checked", "aria-selected", "aria-pressed"].some((a) => n.hasAttribute(a) && n.getAttribute(a) !== "false");
+      const key = [where, ui || cls || n.tagName, many ? (now ? "(on)" : "") : said].join("|");
       const nth = times.get(key) || 0;
       times.set(key, nth + 1);
       n.__press = { key, nth };
@@ -58,7 +63,7 @@ const inPage = () => {
       out.push({
         key, nth, said, ui, where, tag: n.tagName.toLowerCase(), type: n.type || "", role: n.getAttribute("role") || "", hold: hears(n, "contextmenu"),
         off: n.disabled || n.getAttribute("aria-disabled") === "true" || n.getAttribute("aria-busy") === "true",
-        now: ["aria-current", "aria-checked", "aria-selected", "aria-pressed"].some((a) => n.hasAttribute(a) && n.getAttribute(a) !== "false"),
+        now,
         away: n.tagName === "A" && n.origin === location.origin && n.pathname !== location.pathname ? n.pathname : n.tagName === "A" && /^http/.test(n.protocol) && n.origin !== location.origin ? n.origin : "",
       });
     }
@@ -66,7 +71,9 @@ const inPage = () => {
   };
   const find = ({ key, nth }) => {
     controls(true);
-    return [...scope().querySelectorAll("*")].find((n) => n.__press && n.__press.key === key && n.__press.nth === nth && seen(n)) || null;
+    const all = [...scope().querySelectorAll("*")].filter((n) => n.__press && seen(n));
+    const [, kind, said] = key.split("|"); // (or under another heading: a row of another day)
+    return all.find((n) => n.__press.key === key && n.__press.nth === nth) || all.find((n) => { const k = n.__press.key.split("|"); return k[1] === kind && k[2] === said; }) || null;
   };
   // Brought into view, and where a finger would land on it. -> { x, y } | { covered } | null
   const place = async (c) => {
@@ -96,25 +103,29 @@ const inPage = () => {
     for (const s of skip) t = t.replace(s, "");
     return t.replace(/\s+/g, " ").trim();
   };
+  const doc = Math.random(); // (this page, until it is loaded anew)
   const look = () => {
     const app = document.getElementById("app"), hero = app.querySelector(".hero"), v = document.querySelector(".player video, video.trailer, .trailer video");
     const inHero = hero ? text(hero) : "";
     const field = document.activeElement?.matches("input:not([type=checkbox], [type=radio], [type=range]), textarea, select") ? document.activeElement : null;
     const player = document.querySelector(".player");
     return {
-      at: location.pathname + (location.hash || "#/"),
+      at: location.pathname + (location.hash || "#/"), doc,
       over: over().map(nameOf),
       said: [...document.querySelectorAll("#toasts .toast:not(.hide) .toast-words")].map((n) => n.innerText),
+      title: app.querySelector("h1")?.innerText || "?",
       words: text(app).replace(inHero, ""), hero: inHero, sheet: over().map(text).join("¦"),
       state: [...document.querySelectorAll(CONTROL)].filter((n) => !n.closest("label[aria-hidden=true]")).map((n) => ["aria-checked", "aria-pressed", "aria-expanded", "aria-selected", "aria-current", "aria-busy", "aria-disabled", "aria-label"].map((a) => (n.getAttribute(a) || "").replace("false", "")).join(",") + (n.disabled ? "off" : "") + (n.matches("input, select, textarea") ? n.type === "checkbox" || n.type === "radio" ? n.checked : n.value : "") + String(n.className.baseVal ?? n.className).replace(/\b(near|lit|focusable|pressed)\b/g, "")).join("¦"),
       page: document.documentElement.className.replace(/\btyping\b/, ""),
       scroll: [Math.round(scrollY / 10), ...[...document.querySelectorAll(".row-scroller, .modal-body, [data-scrolls]")].map((n) => Math.round((n.scrollLeft + n.scrollTop) / 10))].join(","),
       field: field ? words(field) || field.name || field.type : "",
-      film: v ? [v.paused ? "stopped" : "playing", v.muted ? "muted" : "", v.playbackRate, Math.round(v.volume * 10), document.fullscreenElement ? "full" : ""].join(" ") : "",
+      film: v ? [v.paused ? "stopped" : "playing", v.muted ? "muted" : "", v.playbackRate, Math.round(v.volume * 10), document.fullscreenElement ? "full" : "", document.pictureInPictureElement ? "small window" : ""].join(" ") : "",
       face: player ? player.className.replace(/\b(quiet|waiting)\b/g, "").trim() : "",
       line: v && Number.isFinite(v.currentTime) ? v.currentTime : 0,
     };
   };
+  // A name for whoever cannot see it, and for us: "the button" says nothing.
+  const nameless = () => controls().filter((c) => !c.said && c.type !== "file" && c.tag !== "video").map((c) => `a control without a name: ${c.key}`);
   const sideways = () => document.documentElement.scrollWidth - document.documentElement.clientWidth;
 
   // Letters cut off by their own box, and words that run off the screen.
@@ -148,8 +159,10 @@ const inPage = () => {
   // The end of the page stands clear of the dock.
   const foot = async () => {
     if (over().length || document.querySelector(".player")) return [];
-    scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" });
-    await new Promise((r) => setTimeout(r, 120));
+    const long = document.documentElement.scrollHeight;
+    scrollTo({ top: long, behavior: "instant" });
+    await new Promise((r) => setTimeout(r, 200));
+    if (document.documentElement.scrollHeight > long + 40) { scrollTo({ top: 0, behavior: "instant" }); return []; } // (it goes on: more comes as one scrolls)
     const dock = document.getElementById("dock").getBoundingClientRect();
     const beside = dock.height > dock.width;
     const last = [...document.querySelectorAll("#app *")].filter((n) => (n.matches(CONTROL) || [...n.childNodes].some((t) => t.nodeType === 3 && t.data.trim())) && seen(n) && getComputedStyle(n).position !== "fixed" && !n.closest("[aria-hidden=true]")).map((n) => [n, n.getBoundingClientRect()]).filter(([, b]) => b.bottom > 0 && b.top < innerHeight).sort((a, b) => b[1].bottom - a[1].bottom)[0];
@@ -175,7 +188,11 @@ const inPage = () => {
   const grip = () => { const o = over(), n = o.length && [...o[o.length - 1].querySelectorAll(".panel, .modal")].filter(seen).pop(); if (!n) return null; const b = n.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + 14, low: b.bottom >= innerHeight - 1 }; };
   const trips = [];
   addEventListener("hashchange", () => trips.push(location.hash || "#/"));
-  window.__press = { trips: () => trips, controls, place, look, sideways, cut, fields, foot, rest, over: () => over().map(nameOf), rows, row, slid, grip };
+  if (navigator.share) navigator.share = async () => { dispatchEvent(new Event("press-shares")); };
+  // (the address whose page is drawn, not only asked for)
+  let shown = "";
+  addEventListener("aurora-route-start", () => { shown = location.hash || "#/"; });
+  window.__press = { shown: () => shown, trips: () => trips, controls, place, look, scope, sideways, nameless, cut, fields, foot, rest, over: () => over().map(nameOf), rows, row, slid, grip };
 };
 
 // ---------- outside it ----------
@@ -184,9 +201,11 @@ const NO_LOGO = /^404 \/img\/ext.*%2Flogo%2F/; // (a film whose name nobody drew
 const QUIET = /\/api\/(usage|tel|telemetry|play-mark|client|trail|me\b|presence|heartbeat|.*\/seen|watch-time)|\/seen$/;
 // What only puts away what is open says so.
 const CLOSES = /^(close|cancel|done|not now|back|ok|got it|keep|no\b)/i;
+const ANEW = /^(delete|sign out)/i; // (the site starts again after it)
+const BEFORE = "#/preferences"; // a light page
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-const press = async (h, { which, person, all = false, deep = 3, allow = [], log = null }) => {
+const press = async (h, { which, person, all = false, deep = 3, allow = [], seen = new Set(), log = null, shots = "" }) => {
   const { page, srv } = h;
   const cdp = await wear(page, which);
   await page.addInitScript(inPage);
@@ -229,20 +248,25 @@ const press = async (h, { which, person, all = false, deep = 3, allow = [], log 
 
   // ---------- opening ----------
   let who = null; // the person; null: a new one is wanted
-  let loads = 0;
+  let loads = 0, from = "";
   let base = null; // what it looked like then
   let here = null; // the presses since the page was opened, null: it is not as it was
   const open = async (def) => {
     const hash = typeof def.hash === "function" ? def.hash(srv.lib) : def.hash;
-    if (person && (!who || told.length)) { const was = who; who = await person(def); if (was) await was.gone(); }
+    if (person && !def.nobody && (!who || told.length)) { const was = who; who = await person(def); if (was) await was.gone(); }
     told = [];
     const t = Date.now();
     const mark = (w) => { if (process.env.PRESS_TIMES && log) log(`          ${w} ${Date.now() - t}`); };
     mark("person");
-    await page.goto(`${srv.url}/?n=${++loads}${who && !def.nobody ? `&as=${who.id}` : ""}${hash}`, { waitUntil: "domcontentloaded", timeout: 45000 });
-    await page.waitForFunction((sel) => document.querySelector(sel) && !document.querySelector(".route-skel") && document.fonts.status === "loaded", def.ready || "#app .screen", { timeout: 30000 });
+    from = def.nobody ? hash : hash === BEFORE ? "#/new" : BEFORE; // (a person comes from somewhere: Back leads there)
+    const url = `${srv.url}/?n=${++loads}${who && !def.nobody ? `&as=${who.id}` : ""}${from}`;
+    const go = () => page.goto(url, { waitUntil: "domcontentloaded", timeout: 45000 });
+    await go().catch((e) => { if (!/ERR_ABORTED/.test(e.message)) throw e; return go(); }); // (the page was just on its way elsewhere)
+    const drawn = (sel) => page.waitForFunction((sel) => document.querySelector(sel) && !document.querySelector(".route-skel") && document.fonts.status === "loaded", sel, { timeout: 30000 });
+    if (from !== hash) { await drawn("#app .screen"); await page.evaluate((h) => { location.hash = h; }, hash); await page.waitForFunction((h) => window.__press.shown() === h, hash); }
+    await drawn(def.ready || "#app .screen");
     mark("ready");
-    if (def.then) await def.then({ page, tap, swipe, on, who, srv, lib: srv.lib });
+    if (def.then) await def.then({ page, tap, swipe, on, look, who, srv, lib: srv.lib });
     // what waits for the server has come: the same words twice, a while apart
     for (let was = "", i = 0; i < 24; i++) { const still = await on("rest", 600); if (still.length) mark(still.join(";")); const b = await look(); const now = b.words + b.state; if (now === was) break; was = now; await sleep(220); }
     base = await look();
@@ -250,6 +274,7 @@ const press = async (h, { which, person, all = false, deep = 3, allow = [], log 
     told = []; // (what a page tells by being opened)
     here = [];
   };
+  const asBase = (now) => ["words", "hero", "state", "page", "face"].every((k) => now[k] === base[k]);
   // The page as it was before anything was pressed: what lies over it put away, and the same words.
   const asNew = async () => {
     if (told.length || !base) return false;
@@ -257,7 +282,7 @@ const press = async (h, { which, person, all = false, deep = 3, allow = [], log 
       const now = await look();
       if (now.at !== base.at) return false;
       if (process.env.PRESS_TIMES && log) for (const k of ["words", "hero", "state", "page", "face"]) if (now[k] !== base[k]) { let i = 0; while (now[k][i] === base[k][i]) i++; log(`          differs ${k} at ${i}: ${base[k].slice(Math.max(0, i - 30), i + 60)} >> ${now[k].slice(Math.max(0, i - 30), i + 60)}`); }
-      if (!now.over.length) return ["words", "hero", "state", "page", "face"].every((k) => now[k] === base[k]);
+      if (now.over.length <= base.over.length) return now.doc === base.doc && asBase(now);
       await page.evaluate(() => history.back());
       await page.waitForFunction((n) => window.__press.over().length < n, now.over.length, { timeout: 1500 }).catch(() => {});
       await on("rest", 500);
@@ -266,11 +291,12 @@ const press = async (h, { which, person, all = false, deep = 3, allow = [], log 
   };
 
   // ---------- one press ----------
-  const SAME = ["at", "over", "said", "words", "sheet", "state", "page", "field", "film", "face", "scroll"];
+  const SAME = ["at", "doc", "over", "said", "words", "sheet", "state", "page", "field", "film", "face", "scroll"];
   const changes = (a, b, inHero) => [...SAME, ...(inHero ? ["hero"] : [])].filter((k) => JSON.stringify(a[k]) !== JSON.stringify(b[k])).concat(Math.abs(b.line - a.line) > 4 ? ["line"] : []);
   const says = (a, b, d) => {
     const out = [];
     if (d.includes("at")) out.push(`page ${b.at.replace(/[0-9a-f]{12,}/g, "…")}`);
+    if (d.includes("doc")) out.push("the whole site loads anew");
     if (d.includes("over")) out.push(b.over.length > a.over.length || (b.over.length === a.over.length && b.over.length) ? `sheet "${b.over[b.over.length - 1]}"` : "it closes");
     const fresh = b.said.filter((s) => !a.said.includes(s));
     if (fresh.length) out.push(`says "${fresh.join(" / ")}"`);
@@ -330,31 +356,42 @@ const press = async (h, { which, person, all = false, deep = 3, allow = [], log 
   const called = ({ c, how }) => `${how === "hold" ? "held " : ""}"${c.said || c.ui || c.key}"${c.where && !c.said.includes(c.where) ? ` (${c.where})` : ""}`;
 
   // The page with these presses done, whatever it is like now
-  const arrive = async (def, path) => {
+  let lost = "";
+  const arrive = async (def, path) => (await arrived(def, path)) || (here = null, base = null, arrived(def, path));
+  const arrived = async (def, path) => {
     const same = here && here.length <= path.length && here.every((s, i) => s === path[i]);
     if (!same && (await asNew().catch(() => false))) here = [];
     else if (!same || told.length) await open(def);
     while (here.length < path.length) {
       const s = path[here.length];
       const r = await act(s.c, s.how);
-      if (!r.d || !r.d.includes("over")) return false;
+      if (!r.d || !r.d.includes("over")) { lost = `${called(s)} ${r.gone ? "is not there" : r.covered ? `lies under ${r.covered}` : `does: ${r.what || "nothing"}`}`; return false; }
       here = [...here, s];
     }
     return true;
   };
 
+  // What a sheet offers, not whose it is: the same sheet of another title is not walked again.
+  const madeOf = async () => {
+    const list = await on("controls");
+    return `${[...new Set(list.map((c) => c.ui || (c.key.endsWith("|") ? c.key.split("|")[1] : c.said)))].sort().join("|")}`;
+  };
+
   const looks = async (def, path) => {
     const at = path.map(called);
+    if (shots) await page.screenshot({ path: `${shots}/${[def.name, ...at].join(" - ").replace(/[^\w .-]+/g, "").slice(0, 120)}.png` });
     const wide = await on("sideways");
     if (wide > 1) say(def, at, `scrolls sideways by ${wide} px`, true);
-    for (const w of [...(await on("cut")), ...(await on("fields")), ...(await on("foot"))]) say(def, at, w, true);
+    const short = await shortTargets(page, 44, "() => window.__press.scope()");
+    for (const t of short) if (!all && seen.has(`short ${t.cls}`)) continue; else if (seen.add(`short ${t.cls}`), t.w && Math.min(t.w, t.h) < 44) say(def, at, `"${t.text}" (${t.cls.split(" ").slice(0, 3).join(".")}) is ${t.w} x ${t.h} for a finger`, true); else if (t.over) say(def, at, `"${t.text}" lies on top of ${t.over}`, true);
+    for (const w of [...(await on("nameless")), ...(await on("cut")), ...(await on("fields")), ...(await on("foot"))]) say(def, at, w, true);
   };
 
   const explore = async (def, path, done) => {
     if (!(await arrive(def, path))) return;
     await looks(def, path);
     const here0 = await look();
-    for (const { i, name } of await on("rows")) {
+    for (const { i, name } of (await on("rows")).slice(0, all ? 99 : 3)) {
       if (!path.length) await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
       const at = await on("row", i);
       await swipe(at.x, at.y, -Math.min(260, at.x - 10), 0);
@@ -365,13 +402,15 @@ const press = async (h, { which, person, all = false, deep = 3, allow = [], log 
     const steps = list.flatMap((c) => [{ c, how: "tap" }, ...(c.hold ? [{ c, how: "hold" }] : [])]);
     for (const step of steps) {
       const { c } = step;
-      const id = `${path.length ? here0.over.join("/") : ""}|${step.how}|${c.key}|${c.nth}`;
-      if (done.has(id)) continue;
-      done.add(id);
+      const bars = c.where === "dock" || c.where === "bar"; // (the same on every page)
+      const id = bars ? `${step.how}|${c.key}` : `${path.length ? here0.over.join("/") : ""}|${step.how}|${c.key}|${c.nth}`;
+      const was = bars && !all ? seen : done;
+      if (was.has(id)) continue;
+      was.add(id);
       const at = [...path, step].map(called);
       if (c.off) { say(def, at, "(off)"); continue; }
       if (c.away) { say(def, at, `leads to ${c.away}`); continue; }
-      if (!(await arrive(def, path))) { say(def, at, "the way there did not open again", true); here = null; continue; }
+      if (!(await arrive(def, path))) { say(def, at, `the way there did not open again: ${lost}`, true); here = null; continue; }
       let r = await act(c, step.how);
       if (r.gone || r.covered || (!r.what && !c.now) || (r.wrong && r.wrong.length)) {
         // once more, on a page fresh from the server and with more patience: is it so?
@@ -383,27 +422,36 @@ const press = async (h, { which, person, all = false, deep = 3, allow = [], log 
       for (const w of r.wrong) say(def, at, w, true);
       if (!r.what) { say(def, at, c.now ? "nothing (it is the one that is on)" : "NOTHING", !c.now); here = null; continue; }
       const moved = r.d.includes("at"), opened = r.b.over.length && r.d.includes("over") && r.b.over.length >= r.a.over.length;
-      let end = r.been.length ? `it opened ${r.been[0]} and went back by itself` : "";
-      if (!end && r.what === "it closes" && !c.now && !CLOSES.test(c.said)) end = "NOTHING else";
-      if (moved) {
-        const b = r.b.at.startsWith("/#") ? await back(r.a.at, 0) : null;
+      const anew = r.d.includes("doc");
+      let end = anew && !ANEW.test(c.said) ? "a page of before this one was opened" : r.been.length ? `it opened ${r.been[0]} and went back by itself` : "";
+      if (!end && r.what === "it closes" && !c.now && !CLOSES.test(c.said) && !c.said.startsWith(base.title)) {
+        // (what was chosen in it shows on the page under it, now or in a moment)
+        let done = false;
+        for (let i = 0; i < 8 && !done; i++) { if (i) await sleep(200); done = !asBase(await look()); }
+        if (!done) end = "NOTHING else";
+      }
+      if (moved && !anew) {
+        // (one page beside another, as Settings has them on an iPad, is no step: Back leaves both)
+        const beside = def.beside && def.beside.test(c.said);
+        const b = r.b.at.startsWith("/#") ? await back(beside ? `/${from}` : base.at, beside ? 0 : base.over.length) : null;
         if (b) end = b;
-        here = b || r.told || r.went || !r.b.at.startsWith("/#") ? null : [];
+        here = b || beside || r.told || r.went || !r.b.at.startsWith("/#") ? null : [];
       }
       say(def, at, r.what + (end ? `; ${end}` : ""), !!end);
       if (opened && !moved) {
         const now = [...path, step];
         here = now;
-        const inside = r.b.over.join("/");
-        if (now.length < deep && !done.has(inside)) {
-          done.add(inside);
+        const inside = await madeOf();
+        const known = all ? done : seen;
+        if (now.length < deep && !known.has(inside)) {
+          known.add(inside);
           await explore(def, now, done);
           // …and it can be put away: by Back, and pulled down
-          if (await arrive(def, now)) {
-            const b = await back(r.a.at, r.b.over.length - 1);
+          if (r.b.over.length > r.a.over.length && (await arrive(def, now))) {
+            const b = await back(base.at, r.b.over.length - 1);
             if (b) say(def, at, b, true);
           }
-          const grip = (await arrive(def, now)) && (await on("grip"));
+          const grip = r.b.over.length > r.a.over.length && (await arrive(def, now)) && (await on("grip"));
           if (grip && grip.low) {
             await swipe(grip.x, grip.y, 0, 320, 160);
             const gone = await page.waitForFunction((n) => window.__press.over().length < n, r.b.over.length, { timeout: 1500 }).then(() => true, () => false);

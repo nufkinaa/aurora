@@ -21,6 +21,7 @@ const episodes = (id, list) => list.map(([season, episode, at, name]) => ({
 // (what is here is E1 to E3 of season 1)
 const HOUSE = [
   title("movie", "tt9000001", "Test Film One", 2020), title("movie", "tt9000002", "Test Film Two", 2021), title("movie", "tt9000004", "Test Film Three", 2022),
+  title("movie", "tt9100001", "Quick Film", 2024),
   title("series", "tt9000003", "Test Show", 2021, { releaseInfo: "2021-", videos: episodes("tt9000003", [[1, 1, -60], [1, 2, -53], [1, 3, -46], [1, 4, -39], [1, 5, -32], [1, 6, -25], [2, 1, -3], [2, 2, 4], [2, 3, 11]]) }),
   title("series", "tt8200001", "Night Harbour", 2024, { releaseInfo: "2024-", videos: episodes("tt8200001", [[1, 3, -8], [1, 4, -1, "Low Tide"], [1, 5, 1, "The Lighthouse"], [1, 6, 8]]) }),
 ];
@@ -52,6 +53,7 @@ const answer = (u) => {
     return json({ metas: cat.page(m[1], m[2], { genre: extra.genre || "", skip: Number(extra.skip || 0), search: extra.search || "" }) });
   }
   if (u.host === "episodes.metahub.space") return picture(u.pathname, 320, 180);
+  if (u.host === "image.tmdb.org") return picture(u.pathname, 180, 270);
   if (u.host === "images.metahub.space") {
     const m = /^\/(poster|background|logo)\//.exec(u.pathname);
     return !m || m[1] === "logo" ? none() : m[1] === "poster" ? picture(u.pathname, 120, 180) : picture(u.pathname, 480, 270);

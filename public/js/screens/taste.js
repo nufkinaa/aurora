@@ -7,7 +7,7 @@
 import { el, icons, posterImg, toast, haptic, debounce, emptyState } from "../ui.js";
 import { api } from "../api.js";
 import { state, setPersonPref } from "../state.js";
-import { navigate, untilLeave } from "../router.js";
+import { navigate, untilLeave, cameFrom } from "../router.js";
 
 const MANY = 12;
 const keyOf = (t) => t.imdbId || t.id;
@@ -21,7 +21,7 @@ export const renderTaste = async (root) => {
   const leave = () => {
     if (!state.profile.prefs?.tasteAsked) setPersonPref("tasteAsked", true);
     if (first) { history.replaceState(history.state, "", "#/"); dispatchEvent(new HashChangeEvent("hashchange")); } // (Back does not come here again)
-    else if (history.length > 1) history.back();
+    else if (cameFrom()) history.back();
     else navigate("#/preferences");
   };
 

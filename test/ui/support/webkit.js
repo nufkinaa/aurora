@@ -21,6 +21,11 @@ const shim = ({ iphone }) => {
     delete Element.prototype.requestFullscreen;
     delete Document.prototype.fullscreenEnabled;
   }
+  // …and what its WebKit does not have at all (a page that asks for it without looking stops there)
+  for (const k of ["requestIdleCallback", "cancelIdleCallback", "showOpenFilePicker", "showSaveFilePicker", "showDirectoryPicker", "scheduler", "navigation", "documentPictureInPicture", "onscrollend", "BackgroundFetchManager"]) delete window[k];
+  addEventListener("scrollend", (e) => e.stopImmediatePropagation(), true);
+  for (const k of ["connection", "getBattery", "deviceMemory", "keyboard", "userAgentData"]) delete Navigator.prototype[k];
+
   // 4. Opened from the Home Screen.
   Object.defineProperty(navigator, "standalone", { get: () => true });
 };

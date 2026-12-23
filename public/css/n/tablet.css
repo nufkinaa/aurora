@@ -86,3 +86,15 @@
 @media (--tablet) and (display-mode: standalone) { html.deep #back { display: grid; color: #fff; } html.deep .bar { padding-left: calc(var(--x) + var(--safe-l) - 12px); } html.deep .bar .brand { display: none; } }
 @media (--rail) and (display-mode: standalone) { html.deep .bar { padding-left: env(safe-area-inset-left, 0px); } html.deep .bar .brand { display: flex; } #back { order: 1; } }
 @media (--rail) and (display-mode: standalone) and (max-height: 640px) { html.deep .bar .brand { display: none; } html.deep .dock { padding-top: calc(66px + var(--safe-t)); } }
+
+/* A phone: the same fingertip. What is a word or a small square keeps its look, and answers as
+   far as half way to its neighbour. */
+@media (--phone) and (pointer: coarse) {
+  .btn.small, .modal-x { min-height: 44px; } .btn-icon.small, .modal-x { width: 44px; }
+  .search-mic, .find-field .search-mic, .find-field .icon-btn { width: 44px; height: 44px; }
+  .panel-more { min-height: 44px; }
+  .words > *, .row-link, .face-colours button { position: relative; }
+  .words > *::before, .row-link::before, .face-colours button::before { content: ""; position: absolute; inset: 0 -11px; }
+  .panel-row .words > *::before { inset: 0 -3px; }
+  .row-link::before { inset: -8px 0; } .face-colours button::before { inset: -5px; }
+}
