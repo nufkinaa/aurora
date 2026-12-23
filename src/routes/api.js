@@ -6,6 +6,8 @@ const profiles = require("../profiles");
 const discover = require("../media/discover");
 const hero = require("../media/hero");
 const homerows = require("../media/homerows");
+const readyRow = require("../media/readyrow");
+const goneTitles = require("../media/gonetitles");
 const availability = require("../media/availability");
 const newEpisodes = require("../media/newEpisodes");
 const identity = require("../media/identity");
@@ -21,6 +23,7 @@ const blurupLib = lazy(require, "../lib/blurup");
 const artaheadLib = lazy(require, "../media/artahead");
 const imdbLib = lazy(require, "../media/imdb");
 const recsLib = lazy(require, "../media/recs");
+const downloadsLib = lazy(require, "../media/downloads");
 const settingsLib = lazy(require, "../lib/settings");
 const householdLib = lazy(require, "../media/household");
 const householdRoutes = lazy(require, "./household");
@@ -697,7 +700,7 @@ const householdRev = (profileId) => { try { return householdLib().instance().sta
 // (its three great sources come into memory one after another when the server starts)
 const homeWhole = () => `${hero.poolCached().length ? 1 : 0}${discover.trendingCached() ? 1 : 0}${recsRev() ? 1 : 0}`;
 const homeStamp = (profileId) =>
-  `${libraryStamp()}.${homeWhole()}.${settingsLib().rev}.${profiles.shapeStamp()}.${profileId ? profiles.signalsStamp(profileId) : 0}.${profileId ? householdRev(profileId) : 0}.${dayNumber()}`;
+  `${libraryStamp()}.${homeWhole()}.${settingsLib().rev}.${profiles.shapeStamp()}.${profileId ? profiles.signalsStamp(profileId) : 0}.${profileId ? householdRev(profileId) : 0}.${profileId ? downloadsLib().moved() : 0}.${dayNumber()}`;
 const homeSoft = () => `${librarySoft()}.${hero.poolStamp()}.${availability.stamp()}.${recsRev()}`;
 
 // `?slim=1&type=movie|show`: one kind, and of a title only what a wall of posters draws, sorts and
@@ -782,6 +785,16 @@ const withOriginalAudio = (item) => {
   }
 };
 
+// "Not found", with what it was and where the same title is now, when that is known: every app
+// then says which title is gone and offers to get it again (media/gonetitles.js). A child's
+// answer names nothing.
+const goneAnswer = (req, id, item = null) => {
+  if (kidsFor(req)) return { error: "Not found" };
+  if (!item) return { error: "Not found", ...goneTitles.lookup(id) };
+  const title = item.showId ? scanner.findById(item.showId) || item : item;
+  return { error: "Not found", now: null, was: { imdbId: title.imdbId || null, type: item.showId ? "show" : "movie", title: title.title, ...(item.showId ? { season: item.season, episode: item.episode } : {}) } };
+};
+
 router.get("/api/item/:id", (req, res) => {
   let id = req.params.id;
 
@@ -825,7 +838,7 @@ router.get("/api/item/:id", (req, res) => {
   const several = versions.forItem(id, who);
   if (several && several.chosen && req.query.exact !== "1") id = several.chosen;
   const item = scanner.findById(id);
-  if (!item) return res.status(404).json({ error: "Not found" });
+  if (!item) return res.status(404).json(goneAnswer(req, req.params.id));
   let out = withOriginalAudio(profiles.realEpisodeName(item)); // ("Episode 5": its real name, when it is known)
   out.age = kids.ageOf(kidsCertOf(item)); // (kept with a copy saved on a device: Children mode, with no server to ask)
   if (several) out = { ...out, versions: several.ids.map(versions.brief).filter(Boolean) };
@@ -847,6 +860,10 @@ router.get("/api/item/:id", (req, res) => {
       if (net && net.network) {
         const down = require("../lib/drives").unavailableFor(entry.path);
         if (down) out = { ...out, unavailable: down };
+      } else if (entry && entry.kind === "video" && goneTitles.fileGone(entry.path)) {
+        // deleted by hand since the last look: the listing hears of it now
+        scanner.scanOf(entry.path).then(() => require("../realtime").libraryUpdated()).catch(() => {});
+        return res.status(404).json(goneAnswer(req, id, item));
       } else if (entry && entry.kind === "video") {
         // an MP4's index: how big, and whether it comes first (the player's "stream or file?")
         const index = playprep.indexInfo(entry.path);
@@ -1103,6 +1120,8 @@ const homeSteps = function* (profileId, kid, slim) {
     // the server sends it (public/js/homeMerge.js), so a finished film never
     // stays beside its successor. Each card names its series (`seriesKey`).
     mine.push({ id: "continue", title: "Continue Watching", items: cw, live: true });
+    // What they asked for and that has come since (media/readyrow.js)
+    if (!kid) mine.push(() => readyRow.rowFor(profileId, { cw, progress }));
 
     // Next for you: a new episode of a show you follow, and the next film of a
     // series you are in the middle of. Both read caches only.

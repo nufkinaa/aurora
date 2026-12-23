@@ -1051,9 +1051,11 @@ const use = (snap, inputs, next) => {
   if (next) {
     next.put();
     if (next.hash !== built.hash || !index.scannedAt) {
+      const before = { movies: index.movies, shows: index.shows };
       index.movies = next.movies;
       index.shows = next.shows;
       index.version++;
+      if (index.scannedAt) events.emit("swapped", before, index); // (media/gonetitles.js)
       index.changedAt = now;
       built.hash = next.hash;
       changed = true;

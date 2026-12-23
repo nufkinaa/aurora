@@ -50,7 +50,13 @@ export const openMenu = (anchor, lines, { label = "Menu", title = null, head = n
     return el("button", { ...attrs, type: "button", onclick: () => { close(!l.to); if (l.to) navigate(l.to); else l.do(); } }, ...kids);
   };
   const panel = el("div", { class: "panel menu", role: "menu", tabindex: "-1", "aria-label": label }, head || (title && phone ? el("div", { class: "menu-title" }, title) : null), ...trim(lines).map(line));
-  const wrap = el("div", { class: "menu-wrap ui-overlay", onpointerdown: (e) => { if (e.target === wrap) { e.preventDefault(); close(true); } } }, panel);
+  // A press beside it closes it: a mouse as it goes down, a finger when it has pressed (closed
+  // any sooner, the press would go on to whatever lies under the sheet).
+  const wrap = el("div", {
+    class: "menu-wrap ui-overlay",
+    onpointerdown: (e) => { if (e.target === wrap && e.pointerType !== "touch") { e.preventDefault(); close(true); } },
+    onclick: (e) => { if (e.target === wrap) close(true); },
+  }, panel);
 
   pullAway(panel, () => close(true));
 

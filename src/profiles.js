@@ -1799,6 +1799,12 @@ const noteDismissed = (state, itemId, keyFor, now = Date.now()) => {
   }
 };
 
+// When this person last took a title off Continue Watching, by any of its ids (0: never).
+const letGoAt = (profileId, { id = null, imdbId = null } = {}) => {
+  const state = stateFor(profileId);
+  return Math.max(0, ...[id, imdbId].filter(Boolean).flatMap((k) => [state.dismissed, state.cwHidden].map((m) => (m && m[k]) || 0)));
+};
+
 // ---------- marked watched, not watched ----------
 // "Mark watched" is a statement about the PAST, not playback: it must never look
 // like "finished it just now". A mark sets the finished flag and nothing else that
@@ -2015,6 +2021,7 @@ module.exports = {
   getTasteSkipped,
   tasteCounts,
   signalsStamp,
+  letGoAt,
   stateStamp,
   remove,
   setProgress,

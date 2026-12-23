@@ -3,7 +3,7 @@
 import { el, icons, isPhone, isTablet } from "./ui.js";
 import { avatarOf } from "./avatar.js";
 import { api } from "./api.js";
-import { state, myDownloads, readyToWatch, recentProfileIds } from "./state.js";
+import { state, myDownloads, recentProfileIds } from "./state.js";
 import { navigate } from "./router.js";
 import { openMenu } from "./menu.js";
 import { paintFace } from "./shell.js";
@@ -23,12 +23,10 @@ export const switchProfile = (pick = null) =>
 const childMode = () => document.dispatchEvent(new CustomEvent("aurora-child-mode"));
 const signOut = () => document.dispatchEvent(new CustomEvent("aurora-sign-out"));
 
-// "2 on the way", "3 ready", or nothing
+// "2 getting ready", or nothing
 const downloadsNote = () => {
-  const mine = myDownloads().filter((j) => !j.smart);
-  const moving = mine.filter((j) => ["pending", "approved", "downloading"].includes(j.status) || (j.status === "done" && !j.libraryId)).length;
-  const ready = readyToWatch({ fresh: true }).length;
-  return moving ? `${moving} on the way` : ready ? `${ready} ready` : "";
+  const n = myDownloads().filter((j) => !j.smart && ["pending", "approved", "downloading"].includes(j.status)).length;
+  return n ? `${n} getting ready` : "";
 };
 
 // The other people who use this device, the last one first: one press asks for their password.
