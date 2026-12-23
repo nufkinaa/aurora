@@ -36,23 +36,35 @@ const SUBS_AFTER = /^(?:subs?|subbed|subtitles?)$/i;
 const TECH = /^(?:\d{3,4}p|4k|uhd|web|webrip|webdl|web-dl|hdrip|bluray|blu-ray|bdrip|brrip|remux|dvdrip|hdtv|x26[45]|h26[45]|hevc|avc|av1)$/i;
 
 const EPISODE = /^(?:s\d{1,2}(?:-?e\d{1,3})*|\d{1,2}x\d{2,3})$/i;
+const MORE = /^(?:s\d{1,2}(?:-?e\d{1,3})*|e\d{1,3})$/i; // "S01-S03", "S01 E02", "S01E01-E02"
 const VO_MARKS = /^(?:mvo|dvo|avo)$/i;
 const ABOUT = /^(?:dl|dub|dubbed|dual|multi|audio|subs?|subbed)$/i;
+// what a release puts between its language and the technical words
+const AMONG = /^(?:e?ac3|aac\d?|dts|ddp?\d?|truehd|atmos|\d|proper|repack|internal|uncut|extended|remastered|hdr\d*|dv|sdr|\d+bit|amzn|nf|dsnp|hmax|atvp|hulu)$/i;
 
 const uniq = (list) => [...new Set(list.filter(Boolean))];
 
 // One release name → its words after the title. An episode's own name may stand behind its
 // number ("S06E15.The.French.Mistake.1080p"): of that part only the words right before the
-// technical ones count, when nothing else is there or they are in capitals ("S01E01.Pilot.GERMAN.1080p").
+// technical ones count, when nothing else is there or they cannot be its last word: in capitals
+// ("S01E01.Pilot.GERMAN.1080p"; "iTALiAN" is), several, or with "DL", "Dubbed" beside them.
+// A whole season has no such name.
 const tagsOf = (line) => {
   const { tokens, from } = tokensOf(line);
-  const ep = tokens.findIndex((t, i) => i >= from && EPISODE.test(t));
+  let ep = tokens.findIndex((t, i) => i >= from && EPISODE.test(t));
   const tech = tokens.findIndex((t, i) => i > ep && TECH.test(t));
   if (ep < 0 || tech < 0) return from > 0 ? tokens.slice(from) : tech < 0 ? [] : tokens.slice(tech);
+  const front = from > 0 ? tokens.slice(from, ep) : [];
+  while (MORE.test(tokens[ep + 1])) ep++;
+  const word = (t) => !!WORDS[t.toLowerCase()] || VO_MARKS.test(t);
   let i = tech;
-  while (i > ep + 1 && (WORDS[tokens[i - 1].toLowerCase()] || VO_MARKS.test(tokens[i - 1]) || ABOUT.test(tokens[i - 1]))) i--;
-  if (i > ep + 1 && tokens.slice(i, tech).some((t) => t !== t.toUpperCase())) i = tech;
-  return [...(from > 0 ? tokens.slice(from, ep) : []), ...tokens.slice(i)];
+  while (i > ep + 1 && (word(tokens[i - 1]) || ABOUT.test(tokens[i - 1]) || AMONG.test(tokens[i - 1]))) i--;
+  if (i > ep + 1 && !/^s\d+$/i.test(tokens[ep])) {
+    const run = tokens.slice(i, tech);
+    const sure = run.some((t) => ABOUT.test(t)) || run.filter(word).length > 1 || run.filter(word).every((t) => !/[a-hj-z]/.test(t));
+    if (!sure) i = tech;
+  } else i = ep + 1;
+  return [...front, ...tokens.slice(i)];
 };
 
 // The language words after the film's own title in one release name.

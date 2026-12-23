@@ -148,6 +148,17 @@ test("an episode's language stands between its number and the technical words", 
   assert.equal(says("Supernatural.S06E15.The.French.Mistake.1080p.BluRay"), "");
   assert.equal(says("Supernatural.2005.S06E15.The.French.Mistake.1080p.BluRay"), "");
   assert.equal(says("The.German.Doctor.S01E02.1080p.WEB"), "");
+  assert.equal(says("Dark.Matter.S01E01.The.German.1080p.WEB"), "", "nor as its last word");
+  // behind an episode's name, however it is written: in capitals, two of them, or with "DL"
+  assert.equal(says("Dark.2017.S01E01.Geheimnisse.German.DL.1080p.WEB.x264"), "de");
+  assert.equal(says("Dark.S01E01.Geheimnisse.German.EAC3.DL.1080p.WEB.x264"), "de");
+  assert.equal(says("Dark.S01E01.Pilot.iTALiAN.1080p.WEB"), "it");
+  assert.equal(says("Dark.S01E01.Pilot.iTA.ENG.1080p.WEB"), "it,en");
+  assert.equal(says("Dark.S01E01.GERMAN.PROPER.1080p.WEB"), "de");
+  assert.equal(says("Dark.S01E01-E02.German.1080p.WEB"), "de");
+  // a whole season has no episode's name
+  assert.equal(says("Dark.S01-S03.German.1080p.WEB"), "de");
+  assert.equal(says("Dark S01 Complete German 1080p WEB"), "de");
   assert.equal(copylang.voiceOverOf(src("Dark.Matter.S01E01.MVO.1080p.WEB")), "ru");
 
   const fit = copylang.fitFor({ copy: ["rus"], original: "en" });
