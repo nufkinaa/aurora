@@ -317,6 +317,8 @@ object HomeScreenRows {
       .build()
     val uri = cr.insert(TvContractCompat.Channels.CONTENT_URI, channel.toContentValues()) ?: throw Exception("the TV refused the channel")
     val id = ContentUris.parseId(uri)
+    // (a new one has no icon, also when it has the number of one that is gone: the TV's own store was cleared)
+    ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(KEY_LOGO).apply()
     storeLogo(ctx, id)
     // the first channel of an app is made visible without asking; later ones would prompt
     try { TvContractCompat.requestChannelBrowsable(ctx, id) } catch (_: Exception) {}
