@@ -131,6 +131,18 @@ test("somebody in the middle of a film's other version is in the middle of the f
   delete ben[other];
 });
 
+test("while a drive does not answer, nothing on it is offered, nor the copy that is left on another", async (t) => {
+  const list = async () => (await call("GET", "/api/admin/library/freeup?days=60")).body;
+  const before = await list();
+  assert.ok(before.safe.some((x) => x.key === `m:${ids.later}`));
+  assert.equal(before.duplicates[0].fileName, "B Twice Film 720p.mkv");
+  const drives = S("lib/drives");
+  t.mock.method(drives, "isDown", (abs) => abs === paths.later || abs === paths.twiceA);
+  const d = await list();
+  assert.ok(!d.safe.some((x) => x.key === `m:${ids.later}`), "a delete there would only hang");
+  assert.equal(d.duplicates.length, 0, "the 720p is the only one anybody can play now");
+});
+
 test("a film copied in by hand keeps its old date, and is as old here as its copy is", async () => {
   const list = async () => (await call("GET", "/api/admin/library/freeup?days=60")).body;
   assert.ok((await list()).safe.some((x) => x.key === `m:${ids.safe}`));

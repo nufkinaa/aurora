@@ -161,7 +161,7 @@ const gather = ({ days = DEFAULT_DAYS, now = Date.now() } = {}) => {
   const scanner = require("./scanner");
   const profiles = require("../profiles");
   const inuse = require("../lib/inuse");
-  const { cameAt } = require("./untouched");
+  const { cameAt, isDown } = require("./untouched");
   const addedAt = (it) => { const e = scanner.resolve(it.id); return e ? cameAt(e.path, it.addedAt) : it.addedAt || 0; };
   days = cleanDays(days);
   const people = profiles.list().map((p) => {
@@ -195,7 +195,9 @@ const gather = ({ days = DEFAULT_DAYS, now = Date.now() } = {}) => {
     console.warn("[freespace] copies view failed:", e && e.message ? e.message : e);
   }
   const skip = new Set(safe.filter((r) => r.kind === "movie").flatMap((r) => r.ids));
-  const duplicates = spareCopies(groups, skip);
+  // (a copy on a drive that is away is no copy to be left with)
+  const away = (c) => { const e = c.libraryId && scanner.resolve(c.libraryId); return !!e && isDown(e.path); };
+  const duplicates = spareCopies(groups.filter((g) => g.copies.length > 1 && !g.copies.some(away)), skip);
   const a = totalsOf(safe);
   const b = totalsOf(duplicates);
   const idle = u ? u.idle : [];

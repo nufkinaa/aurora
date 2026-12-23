@@ -286,9 +286,10 @@ const judge = ({ now, settings, items = [], plays = {}, boosts = {}, jobs = [], 
     }
     if (t.upload && !s.untouchedUploads) { keepIds.add(it.id); exempt.uploads++; continue; }
     if (s.untouchedKeepMyList && people.some((p) => p.list && (p.list.has(it.id) || (it.show && p.list.has(it.show.id))))) { keepIds.add(it.id); exempt.mylist++; continue; }
-    if (!t.last || now - t.last.at < limit) continue;
     const hold = t.writing ? "a download for it is on its way" : it.busy ? String(it.busy) : it.down ? "its drive is not answering" : null;
-    if (hold) { keepIds.add(it.id); held.push({ id: it.id, name: it.name, why: hold }); continue; }
+    if (hold) keepIds.add(it.id); // (nor offered as "watched by everybody", however lately)
+    if (!t.last || now - t.last.at < limit) continue;
+    if (hold) { held.push({ id: it.id, name: it.name, why: hold }); continue; }
     (t.played ? idle : never).push(rowOf(it, t, t.played ? "idle" : "never"));
   }
   const order = (a, b) => (a.lastTouch || 0) - (b.lastTouch || 0) || b.fileBytes - a.fileBytes || a.name.localeCompare(b.name);
@@ -505,6 +506,11 @@ const make = (deps) => {
 };
 
 // ---------- the server's own wiring ----------
+// The drive of this file cannot be read right now.
+const isDown = (abs) => {
+  try { if (require("../lib/drives").isDown(abs)) return true; } catch {}
+  try { return require("../lib/libroots").under(abs); } catch { return false; }
+};
 // When a file came into the library. Its date alone does not say: a film copied in by
 // hand keeps the date it had, years back. Then the day this copy was made counts.
 const cameAt = (abs, addedAt) => {
@@ -528,10 +534,6 @@ const realDeps = () => {
     } catch {}
     const root = path.parse(path.resolve(abs)).root;
     return process.platform === "win32" ? root.replace(/[\\/]+$/, "") : root === "/" ? "System disk" : root;
-  };
-  const isDown = (abs) => {
-    try { if (require("../lib/drives").isDown(abs)) return true; } catch {}
-    try { return require("../lib/libroots").under(abs); } catch { return false; }
   };
   return {
     store: new JsonStore(path.join(config.DATA_DIR, "untouched.json"), () => ({})),
@@ -621,6 +623,7 @@ module.exports = {
   setSettings: (body) => instance().setSettings(body),
   settings: () => instance().settings(),
   cameAt,
+  isDown,
   // "Always keep it": is this film, show or episode (library id) pinned by the admin?
   isPinned: (id) => !!(id && instance()._data().pins[id]),
   totalsOf,
