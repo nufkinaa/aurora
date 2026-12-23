@@ -32,9 +32,10 @@ const deps = {
   dir: () => DIR, // where timelines are kept (tests point it elsewhere)
   segmentSeconds: () => SEGMENT_S, // decodeStaged's pieces (tests make them short)
   stallMs: () => STALL_MS, // (tests make it short)
-  // a media file's own start time (s)
-  startOf: (file) => new Promise((resolve) => {
-    execFile(config.FFPROBE, ["-v", "error", "-show_entries", "format=start_time", "-of", "csv=p=0", file], { encoding: "utf-8", timeout: 15000, windowsHide: true }, (err, out) => resolve(err ? 0 : +String(out).trim() || 0));
+  // a media file's own start time (s). Not known is a failure, never 0: a piece from the
+  // middle would be laid over the beginning, and the timeline is kept.
+  startOf: (file) => new Promise((resolve, reject) => {
+    execFile(config.FFPROBE, ["-v", "error", "-show_entries", "format=start_time", "-of", "csv=p=0", file], { encoding: "utf-8", timeout: 15000, windowsHide: true }, (err, out) => (err ? reject(err) : resolve(+String(out).trim() || 0)));
   }),
 };
 

@@ -226,6 +226,25 @@ test("urgent, read once in pieces: the same timeline as one pass, on a track tha
   }
 });
 
+test("a piece whose start cannot be read is not laid over the beginning: the file is read again in one pass", { skip }, async () => {
+  const keepSeg = D.segmentSeconds;
+  const probe = config.FFPROBE;
+  D.segmentSeconds = () => 30;
+  try {
+    const fresh = async (opts) => {
+      speech._internals.memo.clear();
+      fs.rmSync(path.join(DIR, "cache"), { recursive: true, force: true });
+      return (await speech.timeline(MONO, { urgent: true, ...opts })).speech;
+    };
+    const one = await fresh({ parts: 1 });
+    config.FFPROBE = path.join(DIR, "no-such-program");
+    assert.deepEqual(await fresh(), one);
+  } finally {
+    config.FFPROBE = probe;
+    D.segmentSeconds = keepSeg;
+  }
+});
+
 test("5.1: heard through the centre channel — loud music in the others does not count", { skip }, async () => {
   SURROUND = make("surround", "5.1");
   const res = await speech.timeline(SURROUND, { urgent: true });
