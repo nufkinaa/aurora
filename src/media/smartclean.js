@@ -112,9 +112,10 @@ const sweep = async ({ now = Date.now(), tight = isTight } = {}) => {
   const all = downloads.rawJobs();
   const roots = [...config.LIBRARIES.movies, ...config.LIBRARIES.shows];
   const shows = new Map(); // imdbId -> { order, rows: Map(profile id -> rows) }
+  const history = new Map(people.map((p) => [p.id, profiles.showHistories(p.id)]));
   const showOf = (imdbId) => {
     if (!shows.has(imdbId)) {
-      shows.set(imdbId, { order: orderOf(imdbId), rows: new Map(people.map((p) => [p.id, profiles.showHistory(p.id, imdbId)])) });
+      shows.set(imdbId, { order: orderOf(imdbId), rows: new Map(people.map((p) => [p.id, history.get(p.id).get(imdbId) || []])) });
     }
     return shows.get(imdbId);
   };
