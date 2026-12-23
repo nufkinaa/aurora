@@ -479,7 +479,8 @@ const master = async (entry, { key, input, http = false, query = {}, jit, sound 
   const audio = audioFromQuery(query.a);
   const top = query.top === "h264" ? "h264" : "copy";
   const maxHeight = Math.max(0, parseInt(query.max, 10) || 0);
-  const f = await withOthers(key, input, await probe(key, input, { http }), http);
+  const f = await probe(key, input, { http });
+  if (top === "copy") await withOthers(key, input, f, http); // (nobody waits for what only the copy's rate is stated with)
   // a Dolby Vision profile 5 film: its curves are looked up while the player reads this
   // playlist, not when it asks for the first segment
   if (top === "h264") tonemap.dv5Ready(f, input, { http });

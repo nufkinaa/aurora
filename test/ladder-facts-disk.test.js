@@ -70,6 +70,33 @@ test("the sound tracks' bit rates: a probe that could not even be started (no me
   }
 });
 
+test("a device that cannot play the film's picture does not wait for the sound tracks' bit rates: only the copy is stated with them", async () => {
+  const ladder = require("../src/media/ladder");
+  const cp = require("child_process");
+  const real = cp.execFile;
+  const realProbe = config.FFPROBE;
+  const realEncoder = config.FFMPEG;
+  config.FFPROBE = config.FFPROBE || "ffprobe";
+  config.FFMPEG = config.FFMPEG || "ffmpeg";
+  let asked = 0;
+  cp.execFile = (cmd, args, opts, cb) => { asked++; setImmediate(() => cb(null, "640000\n", "")); };
+  const key = "encoded|1";
+  ladder._internals.seedFacts(key, { codec: "hevc", width: 1920, height: 1080, fps: 24 });
+  const play = (top) => ladder.master({ rate: { avg: 9_000_000, peak: 14_000_000 } }, { key, input: "x.mkv", query: { top }, jit: { encodeDeclined: () => null, encodeRoom: () => true } });
+  try {
+    const m = await play("h264");
+    assert.equal(m.rungs[0].name, "h264");
+    assert.equal(asked, 0);
+    await play("copy");
+    assert.equal(asked, 1);
+    assert.deepEqual((await play("h264")).text, m.text, "and it would have changed nothing");
+  } finally {
+    cp.execFile = real;
+    config.FFPROBE = realProbe;
+    config.FFMPEG = realEncoder;
+  }
+});
+
 test("a probe is asked once; after a restart it is read back, not asked again", async () => {
   const tonemap = require("../src/media/tonemap");
   const ladder = require("../src/media/ladder");
