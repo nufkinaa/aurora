@@ -393,8 +393,9 @@ const cleanup = (items, f, { now = Date.now(), staleDays = TIMING.staleDays } = 
     if (!it || !it.key) continue;
     if (f.playing && f.playing(it.id)) continue; // never from under somebody
     const mt = f.mtimeOf(it.id);
-    if (mt == null) { out.push({ key: it.key, why: "the title is no longer in the library" }); continue; }
-    if (it.srcMtime && Math.floor(mt) !== Math.floor(it.srcMtime)) { out.push({ key: it.key, why: "the file it was made from was replaced" }); continue; }
+    // (a library drive that is not there now: its titles are, once it is back)
+    if (mt == null && !f.away) { out.push({ key: it.key, why: "the title is no longer in the library" }); continue; }
+    if (mt != null && it.srcMtime && Math.floor(mt) !== Math.floor(it.srcMtime)) { out.push({ key: it.key, why: "the file it was made from was replaced" }); continue; }
     const wanted = !!(f.wanted && f.wanted.has(it.key));
     const persons = (it.persons || []).filter(Boolean);
     if (!wanted && persons.length && persons.every((p) => f.finished(it.id, p)) && !(f.partWay && f.partWay(it.id))) {

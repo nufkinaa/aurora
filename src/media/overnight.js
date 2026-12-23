@@ -422,6 +422,7 @@ const tidyWith = (wantedKeys, now) => {
     partWay,
     playing: (id) => { try { return require("../lib/inuse").streamingNow(id); } catch { return false; } },
     wanted: wantedKeys,
+    away: require("../lib/libroots").missing().length > 0,
   }, { now, staleDays: t.staleDays });
   let freed = 0;
   for (const g of gone) freed += prepared.remove(g.key, g.why);

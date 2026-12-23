@@ -35,6 +35,17 @@ test.beforeEach((t) => {
   t.after(() => { overnight.stop(); for (const [o, n, was] of kept.reverse()) o[n] = was; });
 });
 
+test("the drive the library is on is unplugged: what was prepared for its titles stays", () => {
+  files = [rec("film")];
+  sources = {};
+  away = [{ kind: "movies", dir: "E:/movies" }];
+  hourly();
+  assert.deepEqual(removed, []);
+  away = []; // the drive is there and the film is not
+  hourly();
+  assert.deepEqual(removed, [["film|copy", "the title is no longer in the library"]]);
+});
+
 test("watched by everyone it was made for: the file's own row or the title's, whichever is newer, and one row read, not a whole history", (t) => {
   const kept = ["list", "getProgress", "getTitleRow", "getProgressView"].map((n) => [n, profiles[n]]);
   const stamped = identity.ensureStamped;
