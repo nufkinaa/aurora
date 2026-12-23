@@ -263,9 +263,11 @@ const homeRow = (profileId, { limit = 12, used = null } = {}) => {
   const picks = [];
   const taken = new Set();
   // (a rating may be filed under the library's id)
-  const { ratings = {}, likedTitles = [], dislikedTitles = [] } = person.said;
+  const { ratings = {}, likedTitles = [], dislikedTitles = [], dismissed = {} } = person.said;
   const answered = new Set([...Object.keys(ratings), ...[...likedTitles, ...dislikedTitles].flatMap((t) => [t.imdbId, t.id]).filter(Boolean)]);
   const spoken = (e) => answered.has(e.imdbId) || answered.has((onServer(e) || {}).id);
+  // Begun and taken off Continue Watching with ✕ (its row went with it): not put back here.
+  const stateOf = (e) => person.stateOf(e) || (dismissed[e.imdbId] && !spoken(e) ? "started" : null);
   // Only in cinemas: nothing to play yet (media/availability.js; asked behind this answer).
   const ask = [];
   const athome = (e) => {
@@ -276,7 +278,7 @@ const homeRow = (profileId, { limit = 12, used = null } = {}) => {
   };
   for (const known of seen.values()) {
     const fr = known.source === "curated" ? grown(known) : known;
-    const c = logic.continueFor(fr, orderFor(profileId, fr), { stateOf: person.stateOf, lastAt: person.lastAt, seen: spoken, athome });
+    const c = logic.continueFor(fr, orderFor(profileId, fr), { stateOf, lastAt: person.lastAt, seen: spoken, athome });
     if (!c || taken.has(c.entry.imdbId) || (used && used.has(c.entry.imdbId))) continue;
     taken.add(c.entry.imdbId);
     picks.push({ fr, c });

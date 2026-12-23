@@ -44,7 +44,7 @@ const world = () => {
   const w = {
     films: {}, // imdbId -> {position, finished, updatedAt}
     eps: {}, // "tt:s:e" -> row
-    said: {}, // ratings, likedTitles, dislikedTitles
+    said: {}, // ratings, likedTitles, dislikedTitles, dismissed
     orders: {}, // `${profile}|${fr}` -> order
     library: { tt0000003: { id: "lib3", type: "movie", title: "F3", cover: "/img/lib3.jpg" } },
     titleMatches: {}, // imdbId -> library item found by title (its own id may differ)
@@ -264,6 +264,18 @@ test("continue the franchise: a film the person rated, loved or refused is stepp
   // saying so about a later one does not skip those before it
   w.said = { ratings: { tt0000004: 5 } };
   assert.deepEqual(next(), ["lib3"]);
+});
+
+test("continue the franchise: a film begun and taken off Continue Watching does not come back as the next one", async () => {
+  const w = world();
+  w.films.tt0000001 = { finished: true, updatedAt: 1 };
+  w.said = { dismissed: { tt0000003: 2 } }; // (the ✕ takes the film's own row away)
+  assert.deepEqual(service.homeRow("p1"), []);
+  w.said = { dismissed: { tt0000003: 2 }, ratings: { tt0000003: 4 } };
+  assert.deepEqual(service.homeRow("p1").map((x) => x.imdbId), ["tt0000004"], "seen elsewhere since: on it goes");
+  w.said = { dismissed: { tt0000003: 2 } };
+  w.films.tt0000003 = { finished: true, updatedAt: 3 };
+  assert.deepEqual(service.homeRow("p1").map((x) => x.imdbId).sort(), ["tt0000004", "tt0000007"], "watched after all");
 });
 
 test("continue the franchise: one card per title even when two franchises point at it", async () => {
