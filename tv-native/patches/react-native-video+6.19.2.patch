@@ -450,8 +450,8 @@ index bc285e0..e66f466 100644
          }
  
          boolean haveResumePosition = resumeWindow != C.INDEX_UNSET;
-+        // Aurora: a start lands exactly where it was sent (a viewer's seek may have
-+        // left a tolerance on this player), and its wait begins now.
++        // Aurora: as in seekTo. And exactly where it was sent (a seek may have left a tolerance).
++        if (player.getPlaybackState() == Player.STATE_ENDED) { hasAudioFocus = false; setPlayWhenReady(player.getPlayWhenReady()); }
 +        player.setSeekParameters(androidx.media3.exoplayer.SeekParameters.EXACT);
 +        auroraFillT0 = 0;
 +        auroraWaitIsStart = true;
@@ -500,13 +500,13 @@ index bc285e0..e66f466 100644
 +        seekTo(positionMs, 0);
 +    }
 +
-+    // Aurora: a seek may land on a sync point (a keyframe; in HLS, a segment's
-+    // start) within toleranceMs either side of its target, instead of decoding
-+    // every frame from the keyframe before it unseen (Mi TV: ~0.1 s per second
-+    // of GOP). 0 = exactly there, as always (the app's own seeks: resumes, the
-+    // stall nudge, a watch party).
++    // Aurora: a seek may land on a sync point (a keyframe; in HLS, a segment's start) within
++    // toleranceMs of its target, instead of decoding every frame from the one before it unseen
++    // (Mi TV: ~0.1 s per second of GOP). 0 = exactly there (the app's own seeks).
++    // The sound was given back at the end: going on from there, it is asked for again.
 +    public void seekTo(long positionMs, long toleranceMs) {
          if (player != null) {
++            if (player.getPlaybackState() == Player.STATE_ENDED) { hasAudioFocus = false; setPlayWhenReady(player.getPlayWhenReady()); }
 +            long tolUs = Math.max(0, toleranceMs) * 1000;
 +            player.setSeekParameters(tolUs > 0 ? new androidx.media3.exoplayer.SeekParameters(tolUs, tolUs) : androidx.media3.exoplayer.SeekParameters.EXACT);
 +            auroraFillT0 = 0;
