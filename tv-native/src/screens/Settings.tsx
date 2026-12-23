@@ -165,10 +165,8 @@ export default function Settings({navigation}: Props) {
 function Account({prefs, save, kid, navigation}: Shared) {
   const {switchProfile} = useApp();
   const signOut = async () => {
-    // (the server first; the TV forgets either way)
-    try {
-      await api.logout();
-    } catch {}
+    // (at once: a server that does not answer keeps nobody signed in here)
+    api.logout().catch(() => {});
     setSession(null);
     await saveAuthSession(null);
     switchProfile();

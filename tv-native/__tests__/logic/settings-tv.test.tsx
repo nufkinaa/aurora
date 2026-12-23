@@ -99,6 +99,15 @@ test('two quick presses down stay on the second one: a group that opens does not
   expect(at('Start with subtitles on')).toBeTruthy();
 });
 
+test('signing out does not wait for a server that does not answer', async () => {
+  mockApi.logout.mockReturnValue(new Promise(() => {}));
+  await press('Sign out on this TV');
+  await act(async () => mockAsk.mock.calls[0][0].items[0].onPress());
+  expect(mockApi.logout).toHaveBeenCalled();
+  expect(mockSession).toHaveBeenCalledWith(null);
+  expect(mockSwitch).toHaveBeenCalled();
+});
+
 test('one press that is two settings is one write to the profile', async () => {
   await rest('This TV');
   await press('Automatic picture and sound');
