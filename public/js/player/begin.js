@@ -133,6 +133,8 @@ export const addBegin = (player) => {
         if (res && (res.ok || res.status === 404)) break; // (404: this file cannot be served that way — no point asking again)
       }
       refused = !res || (!res.ok && res.status !== 404);
+      // (nothing of it is served: its file may have gone since this page read about it)
+      if (res && res.status === 404 && !isTorrent) import("../gone.js").then((m) => m.askStillHere(player));
       if (!res || !res.ok) throw new Error("not ready");
       // The probe above was the claim; a PTS-honest copy playlist's clock
       // rides its response headers.

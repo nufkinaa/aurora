@@ -987,6 +987,7 @@ export type SearchSuggestion = {
   count?: number;
 };
 
+export type GoneTitle = {imdbId: string | null; type: 'movie' | 'show'; title: string; season?: number; episode?: number};
 class ApiError extends Error {
   status: number;
   // Set when the server's error body carried {signinRequired:true} — the
@@ -1010,6 +1011,9 @@ class ApiError extends Error {
   // words next to that field; and on a 429, how many seconds to wait.
   field?: string;
   retryAfter?: number;
+  // A library id whose file has gone (404 of /api/item): what it was, and the id the same
+  // title has now, when there is a file of it (the server's media/gonetitles.js).
+  gone?: {was: GoneTitle | null; now: string | null};
   constructor(status: number, message: string) {
     super(message);
     this.status = status;
@@ -1192,13 +1196,14 @@ async function send(path: string, options: RequestInit = {}, allow304 = false, q
     httpFailed(options.method, path, res.status); // [analytics] "GET /api/item/:id → 404", counted
     // The server writes its error bodies for viewers ("too many attempts —
     // try again in a few minutes") — surface them instead of a status line.
-    let body: {error?: string; signinRequired?: boolean; pinRequired?: boolean; passwordResetRequired?: boolean; signedOut?: boolean; profileId?: string; code?: string; field?: string; retryAfter?: number} = {};
+    let body: {error?: string; signinRequired?: boolean; pinRequired?: boolean; passwordResetRequired?: boolean; signedOut?: boolean; profileId?: string; code?: string; field?: string; retryAfter?: number; was?: GoneTitle | null; now?: string | null} = {};
     try {
       body = await res.json();
     } catch {}
     const err = new ApiError(res.status, body.error || `${res.status} ${path}`);
     if (body.pinRequired) err.pinRequired = true;
     if (typeof body.code === 'string') err.code = body.code;
+    if (body.was || body.now) err.gone = {was: body.was || null, now: body.now || null};
     if (typeof body.field === 'string') err.field = body.field;
     if (typeof body.retryAfter === 'number') err.retryAfter = body.retryAfter;
     // FIRST, and instead of signinRequired: the refusal of a must-reset
@@ -1277,6 +1282,8 @@ let homeKept: Kept<Home> | null = null;
 export const keptHomeText = (profileId: string, value: Home): string | null =>
   homeKept && homeKept.who === profileId && homeKept.value === value ? homeKept.text : null;
 let libraryKept: Kept<Library> | null = null;
+// (a person's places, marks and stars: every title page asks, and a long history is 250 KB)
+let historyKept: Kept<ProfileState> | null = null;
 // NEVER MORE THAN ONE /api/home IN FLIGHT (docs/operations.md): a second ask
 // while the first is on its way — a return to Home during a library refresh —
 // shares its answer.
@@ -1460,6 +1467,7 @@ registerProfileCache('api', () => {
   memoStore.clear();
   homeKept = null;
   libraryKept = null;
+  historyKept = null;
   shelves.clear();
   homeFlight = null;
   lastState = null;
@@ -1925,7 +1933,9 @@ export const api = {
   /** The answer, kept as stars. `itemId` is what was playing; the server knows its title. */
   sayHow: (profileId: string, itemId: string, verdict: How) => post<{stars: number}>(`/api/profiles/${profileId}/verdict`, {itemId, verdict}),
   state: (profileId: string) =>
-    request<ProfileState>(`/api/profiles/${profileId}/state`).then(st => {
+    readKept<ProfileState>(`/api/profiles/${profileId}/state`, historyKept, k => {
+      historyKept = k;
+    }).then(st => {
       lastState = {profileId, at: Date.now(), st};
       return st;
     }),
@@ -2361,8 +2371,8 @@ export const api = {
     post<{ok: boolean}>(`/api/downloads/${encodeURIComponent(id)}/cancel`, {profile}),
   // Clear a DEAD request of your own (failed / declined / cancelled) off the
   // page. A live one is refused with 409 — that one is cancelled first.
-  downloadDismiss: (id: string, profile: string) =>
-    post<{ok: boolean}>(`/api/downloads/${encodeURIComponent(id)}/dismiss`, {profile}),
+  downloadDismiss: (id: string, profile: string, undo = false) =>
+    post<{ok: boolean}>(`/api/downloads/${encodeURIComponent(id)}/dismiss`, undo ? {profile, undo} : {profile}),
   usage: (body: unknown) => post<unknown>('/api/usage', body),
   // One playback mark (start time, path, stall, error) - the site's
   // /api/play-mark, which lands in the server's log.

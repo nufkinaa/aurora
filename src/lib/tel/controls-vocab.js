@@ -181,6 +181,7 @@ module.exports = {
   "player.episodes.pick": "wtp",
   "player.episodes.season": "wtp",
   "player.fullscreen": "w",
+  "player.getagain": "tp", // its file has gone: "Get it again"
   "player.mute": "w",
   "player.next": "wtp",
   "party.ask.close": "w", // the people one asks in to watch together (public/js/recommend.js askTogether)

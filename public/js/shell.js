@@ -135,7 +135,7 @@ export const initShell = ({ onFace }) => {
   $("#back").addEventListener("click", () => (cameFrom() ? history.back() : navigate("#/")));
   // What only a tablet needs comes when it is one.
   let tablet = false;
-  const forTablet = () => { if (!tablet && isTablet()) { tablet = true; import("./tablet.js").catch(() => { tablet = false; }); } };
+  const forTablet = (e) => { if (!tablet && isTablet()) { tablet = true; import("./tablet.js").then((m) => { if (e) m.again(true); }).catch(() => { tablet = false; }); } }; // (e: it has just become one)
   addEventListener("resize", forTablet);
   forTablet();
   addEventListener("hashchange", () => { setPlace(); showBar(); });

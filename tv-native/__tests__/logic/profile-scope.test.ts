@@ -22,10 +22,9 @@ const SRC = path.join(__dirname, '../../src');
 
 // file (relative to src/) → the variables in it that belong to the profile
 const PROFILE: Record<string, string[]> = {
-  'phone/arrivals.ts': ['lookedAt'],
   // whose suggestions have shown their trailer
   'components/HeroTrailer.tsx': ['had'],
-  'api.ts': ['homeKept', 'libraryKept', 'shelves', 'homeFlight', 'memoStore', 'lastState'],
+  'api.ts': ['homeKept', 'libraryKept', 'historyKept', 'shelves', 'homeFlight', 'memoStore', 'lastState'],
   'artPrefetch.ts': ['wants', 'queue', 'timer'],
   'homeSnapshot.ts': ['primed', 'owed'],
   'homeScreen.ts': ['lastNext', 'lastChannel', 'lastConfig', 'lastRows', 'lastProfile', 'lastJobs', 'personNotices'],
@@ -81,7 +80,6 @@ const DEVICE: Record<string, Record<string, string>> = {
   'childMode.ts': {listeners: 'listeners (AppRoot: the account went into or out of children mode)'},
   // [android-phone]
   'when.ts': {hourCycle: 'how this device writes the time (12 or 24 hours)'},
-  'phone/arrivals.ts': {subs: 'listeners (the dock)'},
   'phone/ui/Bone.tsx': {shown: 'how many waiting shapes are on the screen', loop: 'the one breath they all share'},
   'phone/ui/foot.ts': {standing: 'what stands above the dock on this phone', subs: 'listeners'},
   'phone/ui/Hero.tsx': {drawn: 'where the ink is in a drawn name, by its picture address'},

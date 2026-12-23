@@ -7,6 +7,7 @@ import { hero, playButton, moreButton, warmPicture } from "../hero.js";
 import { canPlay, openCardMenu, pageOf, playItem, warmMyList } from "../cardmenu.js";
 import { canList, inMyList, setInMyList } from "../mylist.js";
 import { shelfRow, continueRow, warmGoOn, ensureRowFilled, patchShelf } from "../components.js";
+import { readyRow } from "../readyRow.js";
 import { itemKey, locksFor, mergeHome, visibleMoves } from "../homeMerge.js";
 import { CW, cwOf, nextOf, opensOn, picksOf, staysOn } from "../homeLead.js";
 import { navigate } from "../router.js";
@@ -424,6 +425,7 @@ export const renderHome = async (root) => {
     const node =
       r.id === CW && state.profile
         ? continueRow(r.title, r.items, { eagerCards })
+        : r.id === "ready" && state.profile ? readyRow(r.title, r.items, { eagerCards })
         : shelfRow(r.title, r.items, { eagerCards, ...(r.id === "household" && { words: (x) => x.meta }) }); // (who it is from)
     if (node) {
       node.dataset.rowId = r.id;

@@ -359,17 +359,15 @@ const isNewRelease = (m, floor, genre) =>
 // recency-ordered one, but its extra slot holds the year; every meta carries its own
 // `genres`, so the genre is filtered here.
 //
-// This builds the WHOLE pool every time, on purpose: stopping once the requested
-// page is covered makes the pool a different length per request, the slice
-// boundaries move, and titles come back on two pages at once.
-const newPool = async (ct, genre, waiting, fresh) => {
+// The pool is read in one order, newest year first and then as the catalogue has it, so what
+// stands before `want` is the same however far the reading went: a page is cut from it as
+// soon as that much is there.
+const newPool = async (ct, genre, waiting, fresh, want = Infinity) => {
   const thisYear = new Date().getFullYear();
   const floor = thisYear - (NEW_SPAN - 1);
   const seen = new Set();
   const pool = [];
 
-  // Newest year first, then in catalog order — no re-sorting needed, and the
-  // order is identical on every call, which is what makes paging stable.
   for (let i = 0; i < NEW_SPAN; i++) {
     const year = String(thisYear - i);
     for (let p = 0; p < NEW_PAGES_PER_YEAR; p += NEW_BATCH) {
@@ -383,6 +381,7 @@ const newPool = async (ct, genre, waiting, fresh) => {
           pool.push(m);
         }
       }
+      if (pool.length > want) return pool;
       // A short page is Cinemeta saying that year is spent; asking for deeper
       // skips just buys empty replies.
       if (pages.some((e) => !isFullPage(e.rawCount))) break;
@@ -392,9 +391,10 @@ const newPool = async (ct, genre, waiting, fresh) => {
 };
 
 const newCatalog = async (ct, genre, page, waiting, fresh) => {
-  const pool = await newPool(ct, genre, waiting, fresh);
   const want = (page + 1) * PAGE_SIZE;
-  // Exact, because the pool is the same on every request.
+  const pool = await newPool(ct, genre, waiting, fresh, want);
+  // (the rest of it behind this answer: the next page is asked for as soon as somebody scrolls)
+  if (pool.length > want) newPool(ct, genre, false, fresh).catch(() => {});
   return { items: pool.slice(page * PAGE_SIZE, want), page, hasMore: pool.length > want };
 };
 
@@ -822,6 +822,7 @@ const fetchMeta = async (type, id) => {
   // meta(); no upstream cache — metaCache is the one)
   // (its rating and language beside its words: a film's by its IMDb id, a series' when its TMDB id is known)
   const kind = cinemetaType === "series" ? "show" : "movie";
+  if (kind === "show") await titleindex().openSoon();
   const early = kind === "movie" ? (/^tt\d+$/.test(id) ? id : null) : (titleindex().get(id) || {}).tm;
   const beside = early ? certification.titleFacts(kind, early) : null;
   const raw = await fetchJson(metaUrl(type, id), { negativeMs: 0 });
