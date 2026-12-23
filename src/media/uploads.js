@@ -34,7 +34,7 @@ const SUB_MAX = 20 * 1024 * 1024;
 const MAX_SUBS = 10;
 const KEEP_DONE = 100;
 const MAX_LINKS_AT_ONCE = 2;
-const LINK_RETRIES = 4; // automatic, on a network error or a stall (Range where possible)
+const LINK_RETRIES = 4; // automatic, on a network error or a stall (Range where possible); in a row without getting further
 // The disk keeps at least this free after the file lands: 2 GB, or 2 % of the volume.
 const floorFor = (total) => Math.max(2 * 1024 ** 3, (total || 0) * 0.02);
 
@@ -405,12 +405,15 @@ const runLink = async (job) => {
   save();
   tell(job, true);
   try {
+    let far = 0;
     for (let attempt = 0; ; attempt++) {
       try {
         await downloadOnce(job, ctrl.signal);
         break;
       } catch (e) {
         if (ctrl.signal.aborted || find(job.id) !== job || job.status === "canceled") return;
+        const got = job.parts[0].received;
+        if (got > far) { far = got; attempt = 0; } // (a film of hours over a line that drops now and then gets there)
         const retryable = e && (e.retry || (e.name === "UpstreamError" && ["network", "timeout"].includes(e.code)));
         if (!retryable || attempt >= LINK_RETRIES) throw e;
         console.warn(`[upload] ${job.id}: ${e.message} — trying again (${attempt + 1}/${LINK_RETRIES})`);

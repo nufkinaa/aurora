@@ -387,6 +387,7 @@ const FILM = Buffer.alloc(512 * 1024);
 for (let i = 0; i < FILM.length; i++) FILM[i] = (i * 13 + 1) & 255;
 const seen = [];
 let breakNext = false;
+let pieces = null; // (a line that drops after this many bytes, every time)
 before(async () => {
   srv = http.createServer((req, res) => {
     const u = new URL(req.url, "http://x");
@@ -414,6 +415,7 @@ before(async () => {
     if (cd) headers["Content-Disposition"] = cd;
     if (m) headers["Content-Range"] = `bytes ${start}-${FILM.length - 1}/${FILM.length}`;
     res.writeHead(m ? 206 : 200, headers);
+    if (pieces !== null && FILM.length - start > pieces) { res.flushHeaders(); res.write(FILM.subarray(start, start + pieces)); setTimeout(() => res.socket.destroy(), 50); return; }
     if (breakNext) { breakNext = false; res.write(FILM.subarray(start, start + 200 * 1024)); setTimeout(() => res.socket.destroy(), 50); return; }
     res.end(FILM.subarray(start));
   };
@@ -446,6 +448,23 @@ test("a direct link: progress to the end, named by its address", async () => {
   assert.equal(done.size, FILM.length);
   assert.equal(done.received, FILM.length);
   assert.ok(fs.existsSync(path.join(MOVIES, "UT Direct", "UT Direct.mp4")));
+});
+
+test("a link whose line drops again and again, each time a good way further on: the film arrives; one that gets no further is given up", async () => {
+  const real = global.setTimeout;
+  global.setTimeout = (f, ms, ...rest) => real(f, [3000, 6000, 12000, 24000].includes(ms) ? 5 : ms, ...rest); // (its own naps between two tries)
+  try {
+    pieces = 64 * 1024; // seven drops on the way
+    const r = await uploads.createLink({ ...PLACE, url: `${base}/film.mp4`, title: "UT Bad Line" });
+    const done = await waitFor(r.job.id, ["done", "error"]);
+    assert.equal(done.status, "done", done.error);
+    assert.ok(Buffer.compare(fs.readFileSync(path.join(MOVIES, "UT Bad Line", "UT Bad Line.mp4")), FILM) === 0, "whole and in order");
+    seen.length = 0;
+    pieces = 0; // not a byte comes through
+    const dead = await uploads.createLink({ ...PLACE, url: `${base}/film.mp4`, title: "UT Dead Line" });
+    assert.equal((await waitFor(dead.job.id, ["done", "error"])).status, "error");
+    assert.equal(seen.length, 5);
+  } finally { global.setTimeout = real; pieces = null; }
 });
 
 test("a web page or a text file where a video was expected, a Drive file that isn't public: clear errors, nothing placed", async () => {
