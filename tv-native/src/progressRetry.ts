@@ -9,7 +9,8 @@
 // again twice, 2 s and 8 s later, carrying the moment it was really made
 // (`at`), so the server keeps whichever of the device's saves is newest.
 // A newer save of the same title from this device makes the retry pointless:
-// it stops. A refusal (4xx) is an answer, never repeated.
+// it stops. A refusal (4xx) is an answer, never repeated. When both were in
+// vain, api.ts keeps the save until it next reads the history (historySettled).
 //
 // PURE (no network, no timers of its own): api.ts wires it, the logic tests drive it.
 
