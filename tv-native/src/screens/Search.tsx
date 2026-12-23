@@ -233,14 +233,15 @@ export default function Search({navigation, route}: NativeStackScreenProps<RootS
   const note = phase === 'shown' ? found?.note : null;
   const films = found?.films;
   const nothing = !finds?.lead && !finds?.person;
+  const claims = !!found?.sent && jump.current; // (who has gone back to the field is left there)
   const empty = speaking || start ? null : phase === 'waiting' ? (
     <GridWaiting />
   ) : note === 'offline' ? (
-    <ErrorState message="Can't reach Aurora" detail="Check your connection, or give it a moment." claimFocus={found!.sent} onAction={again} />
+    <ErrorState message="Can't reach Aurora" detail="Check your connection, or give it a moment." claimFocus={claims} onAction={again} />
   ) : note === 'unreachable' && nothing ? (
-    <ErrorState message="The catalogue didn't answer" detail="Nothing on this server is called that." claimFocus={found!.sent} onAction={again} />
+    <ErrorState message="The catalogue didn't answer" detail="Nothing on this server is called that." claimFocus={claims} onAction={again} />
   ) : note === 'none' && nothing ? (
-    <Empty message={`No results for “${asked}”`} detail="Check the spelling, or try fewer words." actionLabel="Help me choose" claimFocus={found!.sent} onAction={choose} />
+    <Empty message={`No results for “${asked}”`} detail="Check the spelling, or try fewer words." actionLabel="Help me choose" claimFocus={claims} onAction={choose} />
   ) : note === 'short' && nothing ? (
     <Text style={styles.note}>Keep typing, or press OK to look further.</Text>
   ) : null;

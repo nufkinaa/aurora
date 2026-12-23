@@ -126,6 +126,21 @@ describe('a sentence that was sent off, its films seconds away', () => {
   });
 });
 
+describe('nothing found', () => {
+  const none = async (away: boolean) => {
+    mockAsk.mockImplementation(() => new Promise(done => setTimeout(() => done(nothing), 2000)));
+    mockThink.mockResolvedValue({items: []});
+    await typed('qwerty');
+    await ok();
+    await act(async () => mic().onFocusChange?.(true));
+    if (away) await act(async () => mic().onFocusChange?.(false)); // (LEFT, to the field: the keyboard is open)
+    await pass(2100);
+    return all('Empty')[0].claimFocus;
+  };
+  test('takes who waited for it to its button', async () => expect(await none(false)).toBe(true));
+  test('leaves who types again in the field', async () => expect(await none(true)).toBe(false));
+});
+
 describe('the microphone heard nothing, and its words stand where the answer goes', () => {
   const answerShown = () => [all('Lead').length, all('Grid')[0].groups.length > 0, mockFocus.mock.calls.pop()];
   beforeEach(async () => {
