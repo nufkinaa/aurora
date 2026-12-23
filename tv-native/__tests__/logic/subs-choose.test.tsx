@@ -54,3 +54,40 @@ describe('one that was on before', () => {
     expect(said()).not.toContain('stay as they were');
   });
 });
+
+describe('no line to the server for a moment', () => {
+  const away = {
+    'a server that starts again': () => Promise.reject(new TypeError('Network request failed')),
+    'and the one before it that says so': (): Answer => ({ok: false, status: 502, text: async () => ''}),
+  };
+  test.each(Object.entries(away))('%s: the same subtitles come on when it is back', async (_, no) => {
+    files(no);
+    await open(film);
+    await start();
+    await wait(1000);
+    files(both);
+    await wait(8000);
+    expect(said()).toContain('Hello there');
+    expect(asked.every(u => /en$/.test(u))).toBe(true);
+  });
+
+  test('a file that is not there is passed over at once', async () => {
+    files(u => (/en$/.test(u) ? {ok: false, status: 404, text: async () => ''} : both(u)));
+    await open(film);
+    await start();
+    expect(said()).toContain('שלום');
+    await wait(5000);
+    expect(said()).not.toContain('Getting the subtitles ready');
+  });
+
+  test('gone for good: the next one after half a minute, as before', async () => {
+    files(u => (/en$/.test(u) ? Promise.reject(new TypeError('Network request failed')) : both(u)));
+    await open(film);
+    await start();
+    for (let t = 5; t < 40; t += 5) {
+      await wait(5000);
+      await report(t);
+    }
+    expect(said()).toContain('שלום');
+  });
+});

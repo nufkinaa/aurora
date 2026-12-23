@@ -32,6 +32,9 @@ import {autoPick, buildTracks, followPick, hasLang, langName} from '../subTracks
 
 const SLOW_FILE_MS = 4000;
 const SAID_MS = 6000;
+// A server that starts again, a line that was away: the film rides that out, and so do its subtitles.
+const ASK_AGAIN_MS = [2000, 4000, 8000, 16000];
+const AWAY = /^50[234]$/;
 // (subtitles whose lines stay in memory: what somebody compares, or switches off and on)
 const KEPT = 3;
 
@@ -213,37 +216,46 @@ export const useSubtitles = (p: Session) => {
     const slow = had ? null : setTimeout(() => live && here < p.time() && p.tell('Getting the subtitles ready'), SLOW_FILE_MS);
     const failed = () => {
       if (had) return again && p.tell("Aurora didn't answer. The subtitles stay as they were");
+      here = Infinity;
       p.set({cues: null});
       if (!p.subHand && !bad.current.has(url)) {
         bad.current.add(url);
         p.set({badSubs: p.s.badSubs + 1}); // the next best one
       } else p.tell("These subtitles couldn't be loaded. Try another one");
     };
-    const file = loadCues(url, cueLoad, cues => {
-      if (!live || had) return;
-      here = cues[cues.length - 1].start;
-      p.set({cues});
-    });
-    file.all
-      .then(cues => {
-        if (!live) return;
-        console.log(`[player] cues loaded: ${cues.length} from ${url}${had ? ' (again)' : ''}`);
-        if (!cues.length) return failed();
-        kept.current.delete(url);
-        kept.current.set(url, cues);
-        if (kept.current.size > KEPT) kept.current.delete(kept.current.keys().next().value!);
+    let file: ReturnType<typeof loadCues>;
+    let later: ReturnType<typeof setTimeout> | null = null;
+    const load = (tries: number) => {
+      file = loadCues(url, cueLoad, cues => {
+        if (!live || had || cues[cues.length - 1].start <= here) return;
+        here = cues[cues.length - 1].start;
         p.set({cues});
-      })
-      .catch(e => {
-        if (!live) return;
-        console.log(`[player] cues failed: ${url} (${(e as Error).message})`);
-        failed();
-      })
-      .finally(() => slow && clearTimeout(slow));
+      });
+      file.all
+        .then(cues => {
+          if (!live) return;
+          console.log(`[player] cues loaded: ${cues.length} from ${url}${had ? ' (again)' : ''}`);
+          if (!cues.length) return failed();
+          here = Infinity;
+          kept.current.delete(url);
+          kept.current.set(url, cues);
+          if (kept.current.size > KEPT) kept.current.delete(kept.current.keys().next().value!);
+          p.set({cues});
+        })
+        .catch(e => {
+          if (!live) return;
+          const {message} = e as Error;
+          console.log(`[player] cues failed: ${url} (${message})`);
+          const answered = /^\d+$/.test(message) && !AWAY.test(message);
+          if (had || answered || tries >= ASK_AGAIN_MS.length) return failed();
+          later = setTimeout(() => load(tries + 1), ASK_AGAIN_MS[tries]);
+        });
+    };
+    load(0);
     return () => {
       live = false;
       file.stop();
-      if (slow) clearTimeout(slow);
+      for (const t of [slow, later]) if (t) clearTimeout(t);
     };
   }, [p, url, cueLoad]);
 
