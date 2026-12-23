@@ -39,6 +39,7 @@ import kotlin.math.roundToInt
 class RemoteModule(private val ctx: ReactApplicationContext) : ReactContextBaseJavaModule(ctx) {
 
   private val WAKE_WAIT_MS = 1500L
+  private val WAKE_LOOK_MS = 30L
 
   override fun getName() = "AuroraRemote"
 
@@ -191,11 +192,11 @@ class RemoteModule(private val ctx: ReactApplicationContext) : ReactContextBaseJ
           } else if (SystemClock.uptimeMillis() - started >= WAKE_WAIT_MS) {
             promise.resolve(false)
           } else {
-            handler.postDelayed(this, 100L)
+            handler.postDelayed(this, WAKE_LOOK_MS)
           }
         }
       }
-      handler.postDelayed(poll, 100L)
+      handler.postDelayed(poll, WAKE_LOOK_MS)
     } catch (_: Throwable) {
       promise.resolve(false)
     }
