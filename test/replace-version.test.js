@@ -587,6 +587,27 @@ test("cancel while it waits for the old copy: the hidden new file is removed, th
   assert.equal(scanner.findById(f.id).container, "mp4");
 });
 
+test("a virus scanner holds the new file on a drive without hard links: the swap waits for it, the title never ends up with no copy", async () => {
+  await reset();
+  const f = seedFilm();
+  engine.define(B, { ext: ".mkv" });
+  const r = await ask(f.id, GROWN, B);
+  await flush();
+  engine.finish(B);
+  const was = { linkSync: fs.linkSync, renameSync: fs.renameSync };
+  const isNew = (p) => path.basename(String(p)).startsWith(".aurora-dl-");
+  let held = 3;
+  fs.linkSync = (a, b) => { if (isNew(a)) throw Object.assign(new Error("operation not permitted, link"), { code: "EPERM" }); return was.linkSync(a, b); };
+  fs.renameSync = (a, b) => { if (isNew(a) && held-- > 0) throw Object.assign(new Error("resource busy or locked, rename"), { code: "EBUSY" }); return was.renameSync(a, b); };
+  try {
+    await D.poll();
+    await until(() => ["done", "error"].includes(jobOf(r.body.job.id).status) || !videosIn(f.dir).length && jobOf(r.body.job.id).retryAt, "the swap to end");
+  } finally { Object.assign(fs, was); }
+  assert.equal(jobOf(r.body.job.id).status, "done");
+  assert.equal(videosIn(f.dir).length, 1, "one copy is there");
+  assert.equal(scanner.findById(f.id).container, "mkv");
+});
+
 test("a failed replacement keeps the old copy (and the bad-release mark)", async () => {
   await reset();
   const f = seedFilm();

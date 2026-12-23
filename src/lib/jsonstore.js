@@ -476,6 +476,12 @@ class JsonStore {
     const sql = got.backend;
     if (!sql) {
       if (got.why) noteSqlOff(path.dirname(this.filePath), got.why);
+      // Its rows are the truth all the same. The last-good copy is older, and once this run
+      // had saved it, the next start would take it over them.
+      if (got.held && mtimeOf(this.filePath) <= got.held.updatedAt) {
+        const data = JSON.parse(got.held.text);
+        if (!this._check(data)) return data;
+      }
       return this._loadJson(fallbackValue);
     }
     const look = sql.inspect(this.filePath);

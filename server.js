@@ -53,9 +53,15 @@ for (const ev of ["uncaughtException", "unhandledRejection"]) {
   }
 }
 
+// …but not a throw of this file itself, before its last line (one module could not be
+// read: a virus scanner held it, an update was half way). That left a process without a
+// port, alive for whoever watches it: the keeper waited ten minutes, pm2 for ever.
+// (Until that line it is not `loaded`. What a timer or a socket throws right after it is
+// survived like any other.)
 process.on("uncaughtException", (err) => {
   if (isDroppedWebPeer(err)) return noteDroppedWebPeer();
   console.error("[uncaughtException]", err && err.stack ? err.stack : err);
+  if (!module.loaded) process.exit(1);
 });
 process.on("unhandledRejection", (reason) => {
   if (isDroppedWebPeer(reason)) return noteDroppedWebPeer();

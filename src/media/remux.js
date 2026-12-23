@@ -615,6 +615,12 @@ const ensureJob = (videoPath, id, { vcodec = "copy", ss = 0, seek = false, fmt =
     proc.on("close", (code) => {
       job.done = true;
       job.proc = null;
+      // Its drive dropped out: ffmpeg wrote an end where the film could be read no further.
+      // As a finished job it would end there for everybody who plays it, for good.
+      if (code === 0 && require("./cutshort")(stderr)) {
+        code = 1;
+        try { fs.writeFileSync(playlist, fs.readFileSync(playlist, "utf8").replace("#EXT-X-ENDLIST", "")); } catch {}
+      }
       // code null = killed on purpose (idle sweeper) — not a failure.
       if (code !== 0 && code !== null) {
         console.error(`Remux failed for ${videoPath}:`, stderr.slice(-300));

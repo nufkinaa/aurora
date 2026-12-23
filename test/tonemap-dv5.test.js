@@ -431,6 +431,43 @@ test("what cannot be mapped is remembered; what could not be read is asked again
   });
 });
 
+test("the film's drive drops out half way: ffmpeg calls it a success, but the curves of half a film are not kept", async () => {
+  const child = fakeReader(TEN);
+  await withReader(child, async () => {
+    const p = dv5.curvesOf(filmFile());
+    const cut = (async () => {
+      while (!child.stdout.listenerCount("data")) await new Promise((r) => setTimeout(r, 2));
+      child.send(0, 5);
+      child.stderr.emit("data", "Error demuxing input file 0: Input/output error\nfilm.mkv: Input/output error\n"); // (ffmpeg 6, word for word)
+      child.emit("close", 0);
+    })();
+    await assert.rejects(p, /exited/);
+    await cut;
+  });
+});
+
+test("a virus scanner reads the new tables when their folder is to get its name (Windows): the film is not read again for it", async () => {
+  const child = fakeReader(TEN);
+  const { rename } = fs.promises;
+  let held = 2;
+  fs.promises.rename = async (from, to) => {
+    if (/\.part$/.test(from) && fs.statSync(from).isDirectory() && held-- > 0) throw Object.assign(new Error("EPERM: operation not permitted, rename"), { code: "EPERM" });
+    return rename(from, to);
+  };
+  try {
+    await withReader(child, async (spawns) => {
+      const p = dv5.curvesOf(filmFile());
+      while (!child.stdout.listenerCount("data")) await new Promise((r) => setTimeout(r, 2));
+      child.send(0, 10);
+      child.emit("close", 0);
+      const film = await p;
+      assert.ok(fs.existsSync(film.cmd));
+      assert.ok(held < 0);
+      assert.equal(spawns(), 1);
+    });
+  } finally { fs.promises.rename = rename; }
+});
+
 test("no curves in the table: the code is the value", () => {
   const t = tableOf(FLAT);
   assert.equal(t[0], 0);

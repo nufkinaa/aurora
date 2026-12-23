@@ -164,6 +164,11 @@ const probe = (videoPath) => {
   return result;
 };
 
+// A file with a date that nobody may read now (its permissions; another program holding it)
+// has said nothing about itself. An empty answer kept under that date outlived the reason:
+// the film stayed without length and tracks after the permissions were put right.
+const readable = (file) => fs.promises.open(file, "r").then((h) => h.close().then(() => true), () => false);
+
 // The same probe, answer and cache entry without holding the event loop: a blocking
 // ffprobe is 160 ms a file on a two-core box, 48 s of freezes for 300 new files.
 // Files are still probed one at a time.
@@ -183,6 +188,7 @@ const probeAsync = async (videoPath) => {
   const cached = store.data[videoPath];
   if (cached && cached.mtime === mtime && cached.v === PROBE_VERSION) return cached;
 
+  if (!(await readable(videoPath))) return null;
   const result = blankResult(mtime);
   try {
     const r = await require("../lib/spawner").run(config.FFPROBE, probeArgs(videoPath), { timeoutMs: 15000, name: "probe" });

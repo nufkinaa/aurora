@@ -4,6 +4,7 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const { spawn } = require("child_process");
+const cutShort = require("./cutshort");
 const config = require("../config");
 const scannerLib = require("../lib/lazy")(require, "./scanner");
 const childrenLib = require("../lib/lazy")(require, "../lib/children");
@@ -182,8 +183,10 @@ const extractRun = (videoPath, indices, opts = {}) =>
       if (code !== 0) console.error(`[subs] extracting ${todo.length} track(s) from ${path.basename(videoPath)} failed:`, stderr.trim().slice(-200) || code);
       resolve(out);
     };
+    let cut = false; // (half the subtitles: not to be kept)
+    proc.stderr.on("data", (d) => { if (cutShort(String(d))) cut = true; });
     proc.on("error", () => finish(-1));
-    proc.on("close", finish);
+    proc.on("close", (code) => finish(cut ? -1 : code));
   });
 
 // The same, unless a player is having them read this moment: that read goes through the whole
@@ -355,6 +358,7 @@ const extractEmbedded = (videoPath, trackIndex, res, { alone = false } = {}) => 
   });
 
   ffmpeg.on("close", (code) => {
+    if (cutShort(stderr)) code = -1; // (half the subtitles: not to be kept)
     fileStream.end(() => {
       finishSiblings(code);
       if (code === 0) {

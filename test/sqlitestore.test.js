@@ -658,6 +658,45 @@ test("writes that keep failing: unsaved and retried, then the store goes back to
   }
 });
 
+// (Windows has no folder that is closed to writing in this way; root may write everywhere)
+const closed = skip || (process.platform === "win32" || process.getuid() === 0 ? "needs a folder this user cannot write in" : false);
+test("a data folder closed to writing at the start (a disk made read-only after a fault): the stores are what the database holds, not an older copy, and stay so when it is open again", { skip: closed }, () => {
+  const dir = tmp();
+  const NAMES = ["watch-sessions.json", "downloads.json", "auth-log.json", "sub-langs.json"];
+  const mode = (m) => { for (const n of files(dir)) fs.chmodSync(path.join(dir, n), m ? 0o644 : 0o444); fs.chmodSync(dir, m ? 0o755 : 0o555); };
+  const fallbackOf = (n) => (Array.isArray(SEEDS[n]()) ? [] : {});
+  const all = (stores) => stores.map((s) => JSON.stringify(s.data));
+  try {
+    let stores = NAMES.map((n) => { write(path.join(dir, n), SEEDS[n]()); return open(path.join(dir, n), fallbackOf(n)); });
+    // an evening later: no last-good copy has it yet
+    quiet(() => { for (const s of stores) { MUTATE[s.name](s.data); s.flush(); } });
+    const evening = all(stores);
+    for (const s of stores) forget(s);
+    sq.closeAll();
+    mode(false);
+    const t0 = Date.now();
+    stores = NAMES.map((n) => open(path.join(dir, n), fallbackOf(n)));
+    const took = Date.now() - t0;
+    assert.deepEqual(all(stores), evening);
+    assert.deepEqual(stores.map((s) => s.recovered), [null, null, null, null], "nothing was damaged");
+    assert.ok(took < 4000, `${took} ms: the database is waited for once, not once a store`);
+    // open again while the server runs, and something is saved
+    mode(true);
+    stores[1].data.unshift({ id: "new", status: "queued" });
+    quiet(() => assert.equal(stores[1].flush(), true));
+    const later = all(stores);
+    for (const s of stores) forget(s);
+    sq.closeAll();
+    stores = NAMES.map((n) => open(path.join(dir, n), fallbackOf(n)));
+    assert.deepEqual(stores.map((s) => s.backend), ["sqlite", "sqlite", "sqlite", "sqlite"]);
+    assert.deepEqual(all(stores), later);
+    for (const s of stores) forget(s);
+  } finally {
+    try { mode(true); } catch {}
+    rm(dir);
+  }
+});
+
 test("start empty on purpose (.start-empty) works for a store in SQLite too", { skip }, () => {
   const dir = tmp();
   try {

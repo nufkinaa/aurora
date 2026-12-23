@@ -415,6 +415,7 @@ const onJob = (job) => {
 // path the new file now has, or null when the replacement was cancelled meanwhile
 // (the caller then removes `tmp` and nothing has changed).
 //   ctx: { tmp, ext, dir, base, stillWanted() → bool, waiting(on) , releaseSlot() }
+const locked = (e) => !!e && /^(EBUSY|EPERM|EACCES)$/.test(e.code || "");
 const land = async (job, ctx) => {
   const r = job.replaces;
   const old = r.path;
@@ -448,23 +449,31 @@ const land = async (job, ctx) => {
     } catch (e) {
       // the video itself went, a sidecar did not: the swap goes on
       if (!fs.existsSync(old)) break;
-      if (e && /^(EBUSY|EPERM|EACCES)$/.test(e.code || "")) { busy++; await sleep(seams.busyMs); continue; }
+      if (locked(e)) { busy++; await sleep(seams.busyMs); continue; }
       throw e; // a refusal or a real failure: nothing was removed, the old copy stays
     }
   }
   if (waited) ctx.waiting(false);
   // From here on the old copy is gone and the new one goes in NOW, in one
-  // synchronous step (no await until it has a name).
+  // synchronous step (no await until it has a name, unless the drive refuses it).
   const want = path.join(ctx.dir, `${ctx.base}${ctx.ext}`);
   let dest = null;
   const D = downloadsLib()._internals;
-  if (!D.nameTakenAny(ctx.dir, ctx.base, ctx.ext) && D.placeNoClobber(ctx.tmp, want)) dest = want;
-  else {
-    for (let tries = 0; tries < 99 && !dest; tries++) {
+  const place = () => {
+    if (!D.nameTakenAny(ctx.dir, ctx.base, ctx.ext) && D.placeNoClobber(ctx.tmp, want)) return want;
+    for (let tries = 0; tries < 99; tries++) {
       const pick = D.landingName(ctx.dir, ctx.base, ctx.ext, { movie: false });
-      if (D.placeNoClobber(ctx.tmp, pick.path)) dest = pick.path;
+      if (D.placeNoClobber(ctx.tmp, pick.path)) return pick.path;
     }
-    if (!dest) throw new Error(`could not find a free name for "${ctx.base}"`);
+    throw new Error(`could not find a free name for "${ctx.base}"`);
+  };
+  // (A virus scanner still reading the new file refuses the rename on a drive without hard
+  // links. Given up on here, the title would have no copy at all: it is tried until it goes.)
+  while (!dest) {
+    try { dest = place(); } catch (e) {
+      if (!locked(e)) throw e;
+      await sleep(seams.busyMs);
+    }
   }
   // The title keeps its library id: the new path is pinned to it when the
   // path (and so the id) would otherwise differ.

@@ -429,7 +429,14 @@ const run = async (job) => {
   const file = path.join(path.dirname(job.video), `${base}.${AI_NAME}.srt`);
   const tmp = `${file}.part`;
   await fs.promises.writeFile(tmp, srt, "utf8");
-  await fs.promises.rename(tmp, file);
+  // (Windows refuses while a virus scanner reads the new file: once more in a moment, or what was
+  // paid for is thrown away, and the film is left alone for a week)
+  for (let left = 240; ; left--) {
+    try { await fs.promises.rename(tmp, file); break; } catch (e) {
+      if (!left || !/^(EPERM|EBUSY|EACCES)$/.test(e.code)) throw e;
+      await new Promise((r) => setTimeout(r, 250));
+    }
+  }
   store.data.files[file] = {
     video: job.video,
     from: { label: src.label, lang: src.lang, url: src.url },

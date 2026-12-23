@@ -75,11 +75,12 @@ def render_and_grab_frames(video, track, w, h, events, tmpdir):
         f"[bg][0:s:{track}]overlay=shortest=1[ov];"
         f"[ov]negate,format=gray[out]"
     )
+    said = tempfile.TemporaryFile()
     proc = subprocess.Popen(
         ["ffmpeg", "-v", "error", "-i", video,
          "-filter_complex", filter_graph, "-map", "[out]",
          "-t", str(last_end), "-f", "rawvideo", "-pix_fmt", "gray", "-"],
-        stdout=subprocess.PIPE)
+        stdout=subprocess.PIPE, stderr=said)
 
     frame_size = w * h
     saved = {}
@@ -96,7 +97,15 @@ def render_and_grab_frames(video, track, w, h, events, tmpdir):
                     saved[n] = path
         idx += 1
     proc.stdout.close()
-    proc.wait()
+    code = proc.wait()
+    said.seek(0)
+    said = said.read().decode("utf-8", "replace")[-4000:]
+    # Its drive dropped out, or ffmpeg was ended: subtitles that stop half way would stay
+    # so, an .srt beside a film is never written again. (ffmpeg ends with 0 when a file
+    # cannot be read on, and says so only in words: src/media/cutshort.js.)
+    if idx <= max_idx and (code != 0 or re.search(
+            r"Input/output error|Error (?:during )?demuxing[^\n]*: (?!Invalid data)", said)):
+        sys.exit(f"the film could not be read to its end: {said.strip()[-200:] or code}")
     return saved
 
 def crop_and_save_pgm(frame, w, h, path):
@@ -168,9 +177,17 @@ def main():
         if text:
             entries.append((start, end, text))
 
-    with open(srt_path, "w", encoding="utf-8") as f:
-        for i, (start, end, text) in enumerate(entries, 1):
-            f.write(f"{i}\n{fmt_time(start)} --> {fmt_time(end)}\n{text}\n\n")
+    # (whole or not at all: a full disk left half of it there for good)
+    part = srt_path + ".part"
+    try:
+        with open(part, "w", encoding="utf-8") as f:
+            for i, (start, end, text) in enumerate(entries, 1):
+                f.write(f"{i}\n{fmt_time(start)} --> {fmt_time(end)}\n{text}\n\n")
+        os.replace(part, srt_path)
+    except OSError:
+        if os.path.exists(part):
+            os.remove(part)
+        raise
 
     print(f"wrote {len(entries)} cues -> {srt_path}")
 

@@ -1864,10 +1864,20 @@ const completeJob = async (job, rec, file, engineStatus) => {
 
     // The name is chosen now, with the complete file in hand, and the file put there in
     // the same synchronous step. The loop is for a name that something outside this
-    // process created between the two.
-    for (let tries = 0; ; tries++) {
+    // process created between the two. (And for a virus scanner that still reads the new file:
+    // on a drive without hard links it refuses the rename. Two minutes, or the whole download
+    // would be thrown away for it.)
+    for (let tries = 0, held = 0; ; tries++) {
       const pick = landingName(rec.dir, rec.base, ext, { movie: job.type !== "show" });
-      if (placeNoClobber(tmp, pick.path)) {
+      let placed;
+      try { placed = placeNoClobber(tmp, pick.path); } catch (e) {
+        if (!/^(EBUSY|EPERM|EACCES)$/.test(e.code || "") || ++held > 480) throw e;
+        await new Promise((r) => setTimeout(r, 250));
+        if (active.get(job.id) !== rec) throw Object.assign(new Error("stopped while copying"), { quiet: true });
+        tries--;
+        continue;
+      }
+      if (placed) {
         destPath = pick.path;
         if (pick.copyOf) {
           job.copyOf = pick.copyOf;
