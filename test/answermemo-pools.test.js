@@ -116,6 +116,19 @@ test("pools: separate entries, their own bound and age; recheck only answers fro
   memo.pools.delete(p);
 });
 
+test("an answer too old to be sent to anybody leaves the memory; one that is kept ready stays", () => {
+  const pool = memo.pool({ name: "leaves" });
+  const now = Date.now();
+  const ask = (key, make) => { const res = fakeRes(); if (!pool.begin(fakeReq(), res, { key, stamp: "1", make })) res.send(`"${key}"`); };
+  ask("a grown-up's", () => '"made ahead"');
+  for (let i = 0; i < 12; i++) ask(`child ${i}`);
+  const { entries, put } = pool._internals;
+  assert.equal(entries.size, 13);
+  put("somebody's", "1", "{}", now + pool.MAX_AGE_MS + 1000);
+  assert.deepEqual([...entries.keys()], ["a grown-up's", "somebody's"]);
+  memo.pools.delete(pool);
+});
+
 test("kept ready: sixty-three people with two devices each, and children beside them: every one is made again once, not one after the other for ever", () => {
   const pool = memo.pool({ name: "room" });
   let made = 0;
