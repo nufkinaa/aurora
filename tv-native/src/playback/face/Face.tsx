@@ -6,6 +6,7 @@ import Focusable from '../../components/Focusable';
 import {PeopleSheet} from '../../components/People';
 import {noteOwnFocusMove, useFocusFallback} from '../../focus';
 import {overlayOpen} from '../../overlay';
+import {Live} from '../liveValue';
 import {whoOf} from '../parts/asks';
 import type {Session} from '../session';
 import Bar from './Bar';
@@ -90,7 +91,10 @@ export default function Face({p, fxWhy}: {p: Session; fxWhy: string | null}) {
           <Reactions p={p} />
           {bar ? <Bar p={p} hidden={!!s.panel} trackRef={track} /> : null}
           {canSkip ? <SkipButton key={s.skip === 'ask' ? 'ask' : 'skip'} p={p} bar={bar} btn={skip} /> : null}
-          {said && !Card ? <News key={s.note?.n || 'timing'} p={p} bar={bar && !s.panel} text={said.text} /> : null}
+          {/* (away while the picture of another second stands where it is) */}
+          {said && !Card ? (
+            <Live value={p.marker}>{m => (m?.thumb && s.pics ? null : <News key={s.note?.n || 'timing'} p={p} bar={bar && !s.panel} text={said.text} />)}</Live>
+          ) : null}
           {Card ? <Card p={p} first={main as never} /> : null}
           {s.panel === 'sound' ? <SoundSheet p={p} fxWhy={fxWhy} /> : s.panel === 'gear' ? <GearSheet p={p} /> : s.panel === 'episodes' ? <EpisodesSheet p={p} /> : s.panel === 'who' ? <PeopleSheet {...whoOf(p)} onClose={p.close} /> : null}
         </>

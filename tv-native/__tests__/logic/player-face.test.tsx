@@ -6,6 +6,7 @@ import {along} from '../../src/playback/face/Light';
 
 const images = () => drawn().findAll(n => (n.type as unknown) === 'Image' && typeof n.props.source === 'object').map(n => n.props);
 const seconds = (words: string) => words.split(':').reduce((n, x) => n * 60 + Number(x), 0);
+const saved = {progress: {f1: {position: 900, duration: 6000}}};
 const pictures = {ready: true, v: 1, interval: 10, w: 320, h: 180, cols: 10, rows: 10, count: 600, sheets: ['/a', '/b', '/c', '/d', '/e', '/f']};
 
 test('OK: the film is told at once, not with the drawing of the bar', async () => {
@@ -62,5 +63,18 @@ describe('the marker', () => {
     await wait(5000);
     await key('right'); // (the bar comes anew, at the place of now)
     expect(drawn().findAll(n => 'marks' in n.props)[0].props.x).toBeCloseTo(3010 / 6000, 5);
+  });
+
+  test('"From 14:56, Start over" is away while the picture of another second stands there', async () => {
+    mockServer.state = saved;
+    mockServer.scrubIndex = pictures;
+    await open(film);
+    await start(896);
+    expect(said()).toContain('Start over');
+    await key('left');
+    expect(said()).toContain('14:50');
+    expect(said()).not.toContain('Start over');
+    await wait(1200);
+    expect(said()).toContain('Start over');
   });
 });
