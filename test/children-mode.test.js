@@ -52,7 +52,7 @@ const apiRouter = require("../src/routes/api");
 const profilesRouter = require("../src/routes/profiles");
 const householdRouter = require("../src/routes/household");
 const adminRouter = require("../src/routes/admin");
-const groupRouter = require("../src/routes/group");
+const discoverRouter = require("../src/routes/discover");
 const reportsRouter = require("../src/routes/reports");
 const { fails } = authRouter._internals;
 
@@ -102,8 +102,8 @@ const boot = async () => {
   app.use(apiRouter);
   app.use(profilesRouter);
   app.use(householdRouter);
-  app.use(groupRouter);
   app.use(adminRouter);
+  app.use(discoverRouter);
   const server = http.createServer(app);
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   const port = server.address().port;
@@ -321,36 +321,18 @@ test("what the parent reported, and is fixed since, waits for the parent", withS
   assert.deepEqual(await news(), [], "once");
 }));
 
-test("What do we watch tonight: a child's screen or a child who comes later sees no card above the age", withServer("closed", async (srv) => {
-  await family();
-  const [D, M] = [signIn("dad"), signIn("mum")];
-  await srv.call("POST", "/api/profiles/mum/child-mode", { maxAge: 7, newPasscode: "2468" }, M);
-  const room = async () => (await srv.call("POST", "/api/profiles/dad/group", { settings: { kind: "movie", mood: "any", length: "any" }, device: "d-1" }, D)).body.session.code;
-  const start = async (code) => (await srv.call("POST", `/api/profiles/dad/group/${code}/start`, { device: "d-1" }, D)).body.session.deck.map((c) => c.title).sort();
-  const join = (code, more = {}) => srv.call("POST", "/api/profiles/mum/group/join", { code, device: "m-1", ...more }, M);
-
-  const tv = await room();
-  assert.equal((await join(tv, { role: "screen" })).status, 200);
-  assert.deepEqual(await start(tv), ["Cartoon"], "the cards are on the child's screen");
-
-  const late = await room();
-  assert.ok((await start(late)).includes("Horror"), "two grown-ups' evening so far");
-  const no = await join(late);
-  assert.deepEqual([no.status, no.body.error], [403, "Not for everyone's age in this group"]);
-  assert.equal((await srv.call("GET", `/api/profiles/dad/group/${late}?device=d-1`, null, D)).body.session.members.length, 1, "nobody waits for a child who isn't in");
-}));
-
-test("the search page's popular titles: the house's twelve for a grown-up, twelve that fit for a child", withServer("closed", async (srv) => {
+test("More like this: a child's row is what fits of all that is known, not what is left of the first fourteen", withServer("closed", async (srv) => {
   await family();
   const S = signIn("mum");
-  const film = (i, certificate) => ({ id: `pop-${i}`, type: "movie", title: `Film ${i}`, certificate });
-  scanner.index.movies = [...Array.from({ length: 12 }, (_, i) => film(i, "18+")), film(12, "ALL"), film(13, "ALL")];
-  const seen = (i) => ({ position: 50, duration: 100, finished: false, updatedAt: Date.now() - i * 1000 });
-  profiles._internals.store.data.state.dad = { progress: Object.fromEntries(scanner.index.movies.map((m, i) => [m.id, seen(i)])) };
-  const popular = async () => (await srv.call("GET", "/api/popular?profile=mum", null, S)).body.items.map((i) => i.title);
-  assert.deepEqual([(await popular()).length, (await popular())[0]], [12, "Film 0"]);
-  await srv.call("POST", "/api/profiles/mum/child-mode", { maxAge: 7, newPasscode: "2468" }, S);
-  assert.deepEqual(await popular(), ["Film 12", "Film 13"], "not an empty page because grown-ups watch more");
+  const similar = require("../src/media/similar");
+  const real = similar.similar;
+  similar.similar = async () => ({ source: "vibe", items: Array.from({ length: 17 }, (_, i) => ({ type: "movie", imdbId: `tt770${String(i).padStart(4, "0")}`, title: `Film ${i}`, certificate: i < 14 ? "18+" : "ALL" })) });
+  try {
+    const row = async () => (await srv.call("GET", "/api/discover/similar/movie/tt7700099?profile=mum", null, S)).body.items.map((i) => i.title);
+    assert.equal((await row()).length, 14);
+    await srv.call("POST", "/api/profiles/mum/child-mode", { maxAge: 7, newPasscode: "2468" }, S);
+    assert.deepEqual(await row(), ["Film 14", "Film 15", "Film 16"]);
+  } finally { similar.similar = real; }
 }));
 
 test("an address in capitals, or with a slash at its end, is filtered like any other", withServer("closed", async (srv) => {

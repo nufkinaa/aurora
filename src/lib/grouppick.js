@@ -521,11 +521,6 @@ const peopleOf = (code) => {
   const s = sessions.get(tidyCode(code));
   return s ? [...new Set([...s.members.values()].map((m) => m.profileId))] : [];
 };
-// Every card there is to see in it: added, dealt, or picked.
-const cardsOf = (code) => {
-  const s = sessions.get(tidyCode(code));
-  return s ? [...s.adds.map((a) => a.card), ...s.deck, ...((s.ai && s.ai.picks) || []).map((p) => p.card)] : [];
-};
 const settingsOf = (code) => {
   const s = sessions.get(tidyCode(code));
   return s ? { ...s.settings } : null;
@@ -871,7 +866,7 @@ const reset = () => {
 module.exports = {
   create, join, get, leave, end, setSettings, setRole, start, again, vote, add, finish, extend, pickAt, choose,
   aiStart, aiVibe, aiAsk, aiRoom, aiResult,
-  watch, isMember, votersOf, peopleOf, cardsOf, settingsOf, shownOf, sweep, tick, startTicker, configure, count,
+  watch, isMember, votersOf, peopleOf, settingsOf, shownOf, sweep, tick, startTicker, configure, count,
   LIMITS,
   _internals: { sessions, opts, reset, memberKey, tidyCode, mergeAdds, everyoneDone, everyoneVibed, isAway, view },
 };

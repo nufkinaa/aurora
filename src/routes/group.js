@@ -282,11 +282,11 @@ const fitsFor = (pid, cands) => {
   return fits;
 };
 
-// The strictest kids limit in the room: a kids profile among the people in it (a TV that
-// only shows the cards is one of them), or the asking device's own kids lock.
-const allowFor = (req, people) => {
+// The strictest kids limit in the room: a kids profile among the voters, or
+// the asking device's own kids lock.
+const allowFor = (req, voters) => {
   const ages = [];
-  for (const pid of people) { const k = profiles.kidsOf(pid); if (k && typeof k.maxAge === "number") ages.push(k.maxAge); }
+  for (const pid of voters) { const k = profiles.kidsOf(pid); if (k && typeof k.maxAge === "number") ages.push(k.maxAge); }
   if (req.kids && typeof req.kids.maxAge === "number") ages.push(req.kids.maxAge);
   if (!ages.length) return null;
   const maxAge = Math.min(...ages);
@@ -331,7 +331,7 @@ const poolFor = (req, code, { exclude = new Set(), anyMood = false } = {}) => {
   const settings = grouppick.settingsOf(code) || {};
   let entries = null;
   try { const recs = recsLib(); if (recs.ready()) entries = recs._internals.state.entries; } catch {}
-  const allow = allowFor(req, grouppick.peopleOf(code));
+  const allow = allowFor(req, voters);
   // filter first (cheap), then ask each person's fit only for what is left
   const all = [...libraryCands(entries), ...catalogueCands(entries)];
   const seenKeys = new Set();
@@ -523,7 +523,7 @@ const titleCard = (raw, req, voters) => {
     }
   }
   if (!card) return null;
-  const allow = allowFor(req, grouppick.peopleOf(req.params.code));
+  const allow = allowFor(req, voters);
   if (allow && !allow(card)) return { refused: true };
   const seenBy = voters.filter((pid) => { const s = seenOf(pid); return s.has(card.imdbId) || (card.id && s.has(card.id)); });
   return cardOut({ ...card, seenBy });
@@ -561,9 +561,6 @@ router.post("/api/profiles/:id/group", gate, (req, res) => {
 
 router.post("/api/profiles/:id/group/join", gate, (req, res) => {
   const b = req.body || {};
-  // a child who comes when there are cards already: in, when every one of them fits
-  const allow = allowFor(req, [req.params.id]);
-  if (allow && !grouppick.cardsOf(b.code).every(allow)) return res.status(403).json({ error: "Not for everyone's age in this group" });
   const r = grouppick.join(actorOf(req), b.code, { device: deviceOf(req), role: b.role, app: b.app });
   if (r && r.session) noteKids(req, r.session.code);
   send(res, r);
@@ -623,7 +620,8 @@ router.get("/api/profiles/:id/group/:code/search", gate, (req, res) => {
   if (r.error) return send(res, r);
   const q = String(req.query.q || "").slice(0, 80);
   if (!q.trim()) return res.json({ results: [] });
-  const allow = allowFor(req, grouppick.peopleOf(req.params.code));
+  const voters = grouppick.votersOf(req.params.code);
+  const allow = allowFor(req, voters);
   let found = [];
   try { found = searchLib().suggest(q, { limit: 10 }).filter((x) => x.kind === "title"); } catch {}
   const s = r.session;
