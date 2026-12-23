@@ -210,6 +210,23 @@ test("approval refuses a username claimed while the request waited", async () =>
   profiles.rejectRequest(r.request.id);
 });
 
+test("a double tap asks once: two requests (or two claims) in the same moment do not both go through", async () => {
+  const ask = () => profiles.requestProfile({ name: "Twice", username: "twice", email: "twice@example.com", password: "abcd1234" });
+  const got = await Promise.all([ask(), ask()]);
+  assert.deepEqual(got.map((r) => !!r.ok), [true, false], "red before: the admin saw two, and two profiles came of it");
+  assert.equal(got[1].code, "taken");
+  assert.equal(profStore().pending.filter((r) => r.name === "Twice").length, 1);
+  profiles.rejectRequest(got[0].request.id);
+
+  addProfile({ id: "p-one", name: "One" });
+  addProfile({ id: "p-two", name: "Two" });
+  const both = await Promise.all(["p-one", "p-two"].map((profileId) => profiles.claimSignin({ profileId, username: "samename", password: "abcd1234" })));
+  assert.deepEqual(both.map((r) => !!r.ok), [true, false], "red before: one username, two profiles");
+  const same = await Promise.all(["abcd1234", "efgh5678"].map((password, i) => profiles.claimSignin({ profileId: "p-two", username: `two${i}`, password })));
+  assert.deepEqual(same.map((r) => !!r.ok), [true, false], "red before: the later password took the place of the one just answered with");
+  assert.equal((await profiles.login("two0", "abcd1234")).ok, true);
+});
+
 test("a Google signup request needs a password too (auth-round); sub uniqueness enforced", async () => {
   const none = await profiles.requestProfile({
     name: "Googler", googleSub: "sub-123", googleEmail: "g@example.com",

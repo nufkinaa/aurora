@@ -191,18 +191,26 @@ const claimableFor = (profileId) => {
 const claimSignin = async ({ profileId, username, email, password }) => {
   const p = getRaw(profileId);
   if (!p) return { error: "no such profile" };
-  if (p.locked) return { error: "that profile is locked" };
-  if (isClaimed(p)) return { error: "this profile is already set up — sign in instead", claimed: true };
   const uname = normUsername(username);
-  if (uname.length < 2) return { error: "pick a username (letters/numbers, 2+ chars)" };
-  if (usernameTaken(uname)) return { error: "that username is taken" };
   const e = normEmail(email);
-  if (e && !validEmail(e)) return { error: "that email doesn't look right" };
-  if (e && emailTaken(e)) return { error: "that email is already in use" };
+  const refusal = () => {
+    if (p.locked) return { error: "that profile is locked" };
+    if (isClaimed(p)) return { error: "this profile is already set up — sign in instead", claimed: true };
+    if (uname.length < 2) return { error: "pick a username (letters/numbers, 2+ chars)" };
+    if (usernameTaken(uname)) return { error: "that username is taken" };
+    if (e && !validEmail(e)) return { error: "that email doesn't look right" };
+    if (e && emailTaken(e)) return { error: "that email is already in use" };
+    return null;
+  };
+  const refused = refusal();
+  if (refused) return refused;
   if (!p.passwordHash) {
     const bad = require("./lib/passrules").check(password);
     if (bad) return bad;
     const { salt, hash } = await hashPassword(String(password));
+    // (the hash takes a moment: another device may have been quicker)
+    const late = refusal();
+    if (late) return late;
     p.passwordHash = hash;
     p.passwordSalt = salt;
     delete p.mustReset; // a password picked just now is what a reset asks for (as in setPassword)
@@ -698,15 +706,20 @@ const nameTaken = (name, by = null) => {
 const requestProfile = async ({ name, color, avatar, password, realName, note, ip, device, username, email, googleSub, googleEmail }) => {
   const clean = String(name || "").trim().slice(0, 24);
   if (!clean) return { error: "Enter your name.", field: "name" };
-  if (nameTaken(clean)) return { error: "That name is taken. Add a letter or a number to it.", field: "name", code: "taken" };
   // Sign-in identity (optional — the wall's flow sends none of these).
   const uname = normUsername(username);
-  if (username && uname.length < 2) return { error: "Use at least 2 letters or numbers.", field: "username" };
-  if (uname && usernameTaken(uname)) return { error: "That username is taken. Try another.", field: "username", code: "taken" };
   const e = normEmail(email);
-  if (e && !validEmail(e)) return { error: "That email doesn't look right.", field: "email" };
-  if (e && emailTaken(e)) return { error: "That email is already used by a profile.", field: "email", code: "taken" };
-  if (googleSub && byGoogleSub(googleSub)) return { error: "That Google account is already linked to a profile. Sign in with it instead." };
+  const refusal = () => {
+    if (nameTaken(clean)) return NAME_TAKEN;
+    if (username && uname.length < 2) return { error: "Use at least 2 letters or numbers.", field: "username" };
+    if (uname && usernameTaken(uname)) return { error: "That username is taken. Try another.", field: "username", code: "taken" };
+    if (e && !validEmail(e)) return { error: "That email doesn't look right.", field: "email" };
+    if (e && emailTaken(e)) return { error: "That email is already used by a profile.", field: "email", code: "taken" };
+    if (googleSub && byGoogleSub(googleSub)) return { error: "That Google account is already linked to a profile. Sign in with it instead." };
+    return null;
+  };
+  const refused = refusal();
+  if (refused) return refused;
   // A password is what makes the profile private: REQUIRED, for a Google request too.
   // The rule is lib/passrules.js, as for every new password.
   const bad = require("./lib/passrules").check(password);
@@ -717,6 +730,9 @@ const requestProfile = async ({ name, color, avatar, password, realName, note, i
     return { error: `The list of requests is full. Ask ${config.ADMIN_NAME} to go through it, then try again.` };
   }
   const hashed = password ? await hashPassword(String(password)) : null;
+  // (the hash takes a moment: a double tap's second request is in by now)
+  const late = refusal();
+  if (late) return late;
   const face = freshFace(store.data.profiles.map((p) => p.avatar));
   const req = {
     id: crypto.randomBytes(6).toString("hex"),
