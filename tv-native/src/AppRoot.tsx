@@ -52,12 +52,16 @@ import {overlayOpen} from './overlay';
 import {AppContext} from './AppContext';
 import {ChildChange, fromAudience, fromWord, limitOf, onChildModeChanged, own, toastFor} from './childMode';
 import {closeOverlay} from './overlay';
+import {AppState} from 'react-native';
+import {isHeld} from './realtime';
 import {
   api,
   ApiError,
   believe,
   getAuthMode,
   getBaseUrl,
+  onLockedOut,
+  sendRefused,
   onSigninRequired,
   onPasswordResetRequired,
   onAudienceChange,
@@ -599,7 +603,25 @@ export default function AppRoot({ui}: {ui: RootUi}) {
   leaveRef.current = leaveFor;
   useEffect(() => {
     let checking = false;
+    let met = false;
+    const ask = () => {
+      const pid = profileRef.current;
+      // (no such page is also what an older server says of the question itself: only the history's word counts)
+      if (pid && stageRef.current === 'home') api.childMode(pid).catch(e => void (e?.status === 404 && api.state(pid).catch(() => {})));
+    };
+    // This profile is shut to the TV (api.ts says when): the wall, which asks for its password. Not over a film.
+    onLockedOut((of, gone) => {
+      if (checking || stageRef.current !== 'home' || of !== profileRef.current || busy.current || isHeld()) return;
+      leaveRef.current(gone ? 'This profile was deleted' : 'You were signed out — sign in again.');
+    });
+    // Home is refused nothing, it only loses its rows: so it is asked once when the server is back, and when the TV is.
+    // (Also behind a film: Home is read when that is left, and then leads to the wall.)
+    const awake = AppState.addEventListener('change', now => now === 'active' && ask());
     const offs = [
+      onMessage('welcome', () => {
+        if (met) ask();
+        met = true;
+      }),
       // An admin signed this person out (People → Sign out, a forced reset)
       // or dropped this one socket. The server's reason is written for the
       // viewer; a bare kick has none.
@@ -630,8 +652,16 @@ export default function AppRoot({ui}: {ui: RootUi}) {
         }
       }),
     ];
-    return () => offs.forEach(off => off());
+    return () => {
+      offs.forEach(off => off());
+      awake.remove();
+      onLockedOut(null);
+    };
   }, []);
+  // The places of a film that went on meanwhile: its owner is in again.
+  useEffect(() => {
+    if (stage === 'home' && session.profileId) sendRefused(session.profileId);
+  }, [stage, session.profileId]);
 
   // The wall answered 401 {signinRequired:true} mid-session — the mode was
   // flipped to closed, or this session was revoked. Credentials are dead:

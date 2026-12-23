@@ -53,6 +53,7 @@ export const setBaseUrl = (url: string) => {
 export const getBaseUrl = () => baseUrl;
 export const setToken = (t: string | null) => {
   token = t || null;
+  shut = null;
 };
 // The signed-in session id (prompt 10, account = profile). Sent as X-Session on
 // every request — including images and video, which closed mode also gates.
@@ -137,6 +138,28 @@ let resetRequiredCb: ((profileId: string | null) => void) | null = null;
 let resetFiredAt = 0;
 export const onPasswordResetRequired = (cb: ((profileId: string | null) => void) | null) => {
   resetRequiredCb = cb;
+};
+
+// The profile this device is in is shut to it. One with a password and no sign-in is open by its unlock token
+// alone, and the server keeps those in memory: started again, it answers 401 "locked" to everything of that profile.
+// So it does (403) for one the admin locked, and one that was deleted from another device (`gone`) is not found.
+let lockedOutCb: ((profileId: string, gone: boolean) => void) | null = null;
+export const onLockedOut = (cb: typeof lockedOutCb) => {
+  lockedOutCb = cb;
+};
+const isShut = (status: number, error: string | undefined, path: string) =>
+  (status === 401 && error === 'locked' && !!token) ||
+  (status === 403 && error === 'locked by admin') ||
+  (status === 404 && error === 'Not found' && path.endsWith('/state'));
+// A film goes on over it, and the ones after that. What was known of the history then is all there is to know
+// (stateIfFresh), and the last place of each title waits until its owner is in again.
+let shut: {of: string; gone: boolean} | null = null;
+type Place = {itemId: string; position: number; duration: number; item?: Record<string, unknown>; at?: number; undo?: boolean};
+const refused = new Map<string, {of: string; place: Place}>();
+const keepRefused = (of: string, place: Place) => refused.set(`${of}|${place.itemId}`, {of, place: {at: Date.now(), ...place}});
+export const sendRefused = (profileId: string) => {
+  for (const [key, {of, place: p}] of [...refused])
+    if (of === profileId && refused.delete(key)) api.saveProgress(of, p.itemId, p.position, p.duration, p.item, {at: p.at, sentAt: Date.now(), undo: p.undo}).catch(() => {});
 };
 
 // The signed-in account card (prompt 10; profiles.signinPub). ACCOUNT =
@@ -1139,6 +1162,11 @@ export const __resetHeldMarks = () => {
 // of being signed out of the profile it is in. Every other call: unchanged.
 async function send(path: string, options: RequestInit = {}, allow304 = false, quietSignin = false): Promise<Response> {
   if (!baseUrl) throw new ApiError(0, 'No server configured');
+  // (Home is refused to nobody. For a profile that is shut it comes without anything of theirs, and is not wanted.)
+  if (shut && shut.of === activeProfile && path.startsWith('/api/home')) {
+    lockedOutCb?.(shut.of, shut.gone);
+    throw new ApiError(401, 'locked');
+  }
   const headers: Record<string, string> = {
     ...(options.headers as Record<string, string>),
   };
@@ -1222,6 +1250,12 @@ async function send(path: string, options: RequestInit = {}, allow304 = false, q
         signinFiredAt = Date.now();
         signinRequiredCb({signedOut: !!body.signedOut});
       }
+    }
+    // (not what was refused to the person before this one, or to a token that has been replaced)
+    if (activeProfile && path.startsWith(`/api/profiles/${activeProfile}/`) && headers['X-Profile-Token'] === (token || undefined) && isShut(res.status, body.error, path)) {
+      shut = {of: activeProfile, gone: res.status === 404};
+      if (path.endsWith('/progress')) keepRefused(activeProfile, JSON.parse(String(options.body)));
+      lockedOutCb?.(activeProfile, shut.gone);
     }
     throw err;
   }
@@ -1935,7 +1969,7 @@ export const api = {
   // asking again before it may begin (one round trip, on every start).
   // Forgotten the moment anything is written to it (forgetState).
   stateIfFresh: (profileId: string, maxAgeMs: number): ProfileState | null =>
-    lastState && lastState.profileId === profileId && Date.now() - lastState.at <= maxAgeMs
+    lastState && lastState.profileId === profileId && (shut?.of === profileId || Date.now() - lastState.at <= maxAgeMs)
       ? (lastState.st as ProfileState)
       : null,
   // The same, however old: a guess at the place, while the server is asked.

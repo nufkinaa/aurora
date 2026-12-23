@@ -22,12 +22,15 @@ import {titleShown} from '../telemetry';
 import {showToast} from '../toast';
 import {prepareTrailer} from '../trailers';
 import {track} from '../usage';
+import {useAwake} from '../useAwake';
 import {useSeen} from '../useSeen';
 import {airedOf, asCard, At, copiesOf, Ep, epCode, episodesOf, fileOf, findEp, firstWord, isWatched, likedOf, Place, placeIn, playWord, progressOf, SeasonOf} from './data';
 import {jobOf, waited, wishOf} from './get';
 import {FAILED, look, useTitle} from './useTitle';
 
 export const EARLY_WORDS = 'What there is now was filmed in a cinema: the picture and sound are poor. A good copy usually follows within weeks.';
+// The TV was off this long, and it came in meanwhile: whoever switches it on now did not come for it.
+const FORGOTTEN_MS = 3 * 3600000;
 // Play turned into "Keep browsing" under the finger: a second press right after the first means nothing.
 const SAME_PRESS_MS = 1200;
 const LANDED_MS = 60000;
@@ -75,9 +78,10 @@ const onMyList: typeof readMyList = (who, i) => again(() => readMyList(who, i));
 export function usePage(
   {item: card, save, versions}: RootStackParamList['Detail'],
   navigation: NativeStackNavigationProp<RootStackParamList, 'Detail'>,
-  live: boolean,
+  onTop: boolean,
   doors: Doors,
 ) {
+  const live = useAwake(onTop);
   const {brief} = doors;
   const {profileId: who} = useApp();
   const profileId = who || '';
@@ -85,10 +89,16 @@ export function usePage(
   const waitNow = useRef(wait);
   waitNow.current = wait;
 
-  const onEnded = (j: MyDownload) => {
+  const away = useRef(0); // how long nobody saw the page, before now
+  useEffect(() => {
+    if (live) return;
+    const since = Date.now();
+    return () => void (away.current = Date.now() - since);
+  }, [live]);
+  const onEnded = (j: MyDownload, meanwhile?: boolean) => {
     const w = waitNow.current;
     if (w?.id !== j.id) return;
-    if (j.status === 'done') return setWait({...w, landed: true});
+    if (j.status === 'done') return setWait(meanwhile && away.current > FORGOTTEN_MS ? null : {...w, landed: true});
     setWait(null);
     if (j.status === 'declined') showToast(failedWords(j, know.admin));
     if (j.status !== 'error') return;

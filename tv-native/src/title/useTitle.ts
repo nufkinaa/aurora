@@ -35,7 +35,8 @@ const findHere = async (kind: 'movie' | 'show', name: string, year: number | nul
   return (imdbId && pool.find(i => i.imdbId === imdbId)) || libMatch(pool, name, year) || null;
 };
 
-export function useTitle(card: HeroItem, profileId: string, live: boolean, onEnded: (job: MyDownload) => void) {
+/** `onEnded`: one on its way landed or came to nothing (`meanwhile`: while nobody saw the page). */
+export function useTitle(card: HeroItem, profileId: string, live: boolean, onEnded: (job: MyDownload, meanwhile?: boolean) => void) {
   const [lib, setLib] = useState<Item | null>(null);
   const [known, setKnown] = useState(false); // whether it is here has been answered
   const [meta, setMeta] = useState<DiscoverMeta | null>(null);
@@ -144,6 +145,13 @@ export function useTitle(card: HeroItem, profileId: string, live: boolean, onEnd
     },
     [],
   );
+  // (a page that lies under another one, or on a TV that sleeps, looks when it is seen again)
+  const older = useRef(false);
+  useEffect(() => {
+    if (live && older.current) rereadSoon();
+    older.current = false;
+    return onMessage('library_updated', () => (live ? rereadSoon() : void (older.current = true)));
+  }, [live, rereadSoon]);
 
   // ---- how far this person is: read each time the page is looked at -------------------------------------------
   const readState = useCallback(
@@ -186,18 +194,20 @@ export function useTitle(card: HeroItem, profileId: string, live: boolean, onEnd
     if (!live || !imdbId) return;
     let on = true;
     let readAt = 0;
+    let heard = false; // (a TV that wakes may have no Wi-Fi yet: its first answer counts, not its first question)
     const ours = (j: MyDownload) => j.imdbId === imdbId && !j.replaces;
     const read = async () => {
-      const fresh = !readAt;
       readAt = Date.now();
       const list = await api.myDownloads(profileId).catch(() => null);
       if (!on) return;
       setJobsKnown(true);
       if (!list) return;
+      const fresh = !heard;
+      heard = true;
       const mine = list.filter(ours);
       const running = mine.filter(isLive);
       const left = jobsNow.current.filter(j => !running.some(x => x.id === j.id));
-      left.forEach(j => ended.current(mine.find(x => x.id === j.id) || {...j, status: 'canceled'})); // (the socket missed it)
+      left.forEach(j => ended.current(mine.find(x => x.id === j.id) || {...j, status: 'canceled'}, fresh)); // (the socket missed it)
       if (left.length || (fresh && mine.some(j => j.status === 'done' && Date.now() - new Date(j.doneAt || 0).getTime() < JUST_NOW_MS))) rereadSoon();
       keep(running);
     };
@@ -217,7 +227,6 @@ export function useTitle(card: HeroItem, profileId: string, live: boolean, onEnd
       }),
       onMessage('download_removed', d => keep(jobsNow.current.filter(j => j.id !== String(d.id)))),
       onMessage('welcome', read), // (whatever the socket missed while it was down)
-      onMessage('library_updated', rereadSoon),
     ];
     return () => {
       on = false;
