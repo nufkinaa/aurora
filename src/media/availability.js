@@ -106,8 +106,8 @@ const cached = (imdbId, now = Date.now()) => {
 };
 
 // TMDB does not know the film or lists no release of any kind, and nobody has looked for
-// sources (or they did not answer): an absence of evidence. Counted as available, claimed
-// by neither row.
+// sources (or they did not answer): an absence of evidence. Counted as available, never
+// as coming.
 // isReleased is generous throughout: hiding a title on the strength of a failed
 // lookup is worse than showing one film a week early.
 const noEvidence = (entry) => entry.home === null && entry.streamed == null;
@@ -131,7 +131,7 @@ const isUpcoming = (item, now = Date.now()) => {
 
 // Fill in the cache for whichever pool items are still ambiguous. Called from the
 // background warm, never from a request path.
-const warm = async (items, now = Date.now()) => {
+const warm = async (items, now = Date.now(), max = MAX_LOOKUPS_PER_PASS) => {
   if (!config.TMDB_KEY) return;
   const seen = new Set();
   const todo = [];
@@ -139,7 +139,7 @@ const warm = async (items, now = Date.now()) => {
     if (!isAmbiguous(item, now) || seen.has(item.imdbId)) continue;
     seen.add(item.imdbId);
     if (!isFresh(store.data.titles[item.imdbId], now)) todo.push(item.imdbId);
-    if (todo.length >= MAX_LOOKUPS_PER_PASS) break;
+    if (todo.length >= max) break;
   }
   if (!todo.length) return;
 

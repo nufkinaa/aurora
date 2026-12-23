@@ -89,3 +89,17 @@ test("a film nobody has a date for is in neither row while its sources do not an
   await availability.warm([f], NOW);
   assert.deepEqual([availability.isReleased(f, NOW), availability.isUpcoming(f, NOW)], [true, false]);
 });
+
+test("the calendar asks again about a film whose dates are half a day old, a few at a time", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: NOW });
+  const { warmFew } = require("../src/media/calendar")._internals;
+  const films = [film(), film(), film()];
+  const mods = { discover: {}, collections: { learn: async () => {} }, availability };
+  world({ dates: [[3, -5], [4, 40]] });
+  await availability.warm(films, NOW - 13 * HOUR);
+  asked = [];
+  await warmFew(films, mods, [], 2);
+  assert.equal(asked.length, 2);
+  await warmFew(films, mods, [], 2);
+  assert.equal(asked.length, 3, "the third at the next visit, the first two are fresh");
+});
