@@ -84,6 +84,16 @@ export function UpdateSheet({info}: {info: UpdateInfo}) {
   const [got, setGot] = useState({received: 0, total: 0});
   const [err, setErr] = useState('');
   const path = useRef<string | null>(null);
+  // Once this sheet is gone (Later, a film sent from the phone, another person) nothing more is fetched or installed.
+  const here = useRef(true);
+  const coming = useRef(false);
+  useEffect(
+    () => () => {
+      here.current = false;
+      if (coming.current) cancelDownload();
+    },
+    [],
+  );
   const failed = (e: unknown, words: string) => {
     setErr((e as Error)?.message || words);
     setStage('failed');
@@ -98,13 +108,14 @@ export function UpdateSheet({info}: {info: UpdateInfo}) {
         setStage('coming');
         setGot({received: 0, total: 0});
         track('feat', {f: 'tv_update'});
-        path.current = await downloadUpdate(info.url, setGot);
+        coming.current = true;
+        path.current = await downloadUpdate(info.url, setGot).finally(() => (coming.current = false));
+        if (!here.current) return;
       }
       setStage('installing');
       await installUpdate(path.current);
     } catch (e) {
       path.current = null; // (what came may be damaged: Try again fetches it again)
-      if (/cancelled/i.test((e as Error)?.message || '')) return closeOverlay();
       failed(e, "The update didn't arrive.");
     }
   }, [info.url]);
@@ -112,14 +123,10 @@ export function UpdateSheet({info}: {info: UpdateInfo}) {
     if (stage === 'permission') canInstall().then(ok => (ok ? go() : undefined));
   });
 
-  const later = () => {
-    if (stage === 'coming') cancelDownload();
-    closeOverlay();
-  };
   const share = got.total > 0 ? Math.min(1, got.received / got.total) : 0;
 
   return (
-    <Sheet title={`Aurora ${info.version} is here`} onClose={later}>
+    <Sheet title={`Aurora ${info.version} is here`} onClose={closeOverlay}>
       {stage === 'offer' ? (
         <>
           <Say>{info.notes || 'A new version for this TV.'}</Say>
@@ -151,7 +158,7 @@ export function UpdateSheet({info}: {info: UpdateInfo}) {
         {stage === 'installing' ? (
           <Btn wide label="Close" onPress={closeOverlay} hasTVPreferredFocus />
         ) : (
-          <Btn wide uiId="update.later" label={stage === 'coming' ? 'Cancel' : 'Later'} onPress={later} hasTVPreferredFocus={stage === 'coming'} />
+          <Btn wide uiId="update.later" label={stage === 'coming' ? 'Cancel' : 'Later'} onPress={closeOverlay} hasTVPreferredFocus={stage === 'coming'} />
         )}
       </View>
     </Sheet>
