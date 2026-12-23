@@ -162,7 +162,8 @@ export function useQuietTrailer(film: Film, rules: Rules) {
           if (on && key === id) found = t;
         });
       }
-      if (found === null || rest > GIVE_UP_MS) {
+      if (found === null) return; // (perhaps only now: a TV that wakes has no line yet. Asked again when it comes round.)
+      if (rest > GIVE_UP_MS) {
         had.add(id);
         if (f && !ready) late++;
         if (f) end(true);

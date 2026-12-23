@@ -127,6 +127,22 @@ test('nothing for a title that is not a suggestion, one that turned before its t
   expect(f.get()).toBeNull();
 });
 
+test('nothing was found while the TV was only waking up: it comes when the title comes round again', async () => {
+  const one = item;
+  mockFound = null; // (the server is not to be reached yet)
+  await open();
+  await wait(20_000);
+  expect(mockAsked).toEqual([one.imdbId]);
+  item = film(++seq); // the page turned, and back
+  await wait(500);
+  item = one;
+  mockFound = {uri: 'u', source: 'apple'};
+  cmds = [];
+  await wait(250);
+  await plays();
+  expect(mockAsked).toEqual([one.imdbId, one.imdbId]);
+});
+
 test('not on a weak box, not when it is switched off, not for who asked for stillness', async () => {
   mockLite = true;
   await open();
