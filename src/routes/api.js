@@ -909,6 +909,7 @@ router.get("/api/item/:id", (req, res) => {
 // once more on the way out.
 const searchEngine = require("../media/search");
 const spokenLib = lazy(require, "../media/spoken");
+const watchedLib = lazy(require, "../media/watched");
 router.get("/api/search/suggest", (req, res) => {
   const q = String(req.query.q || "").slice(0, 80);
   if (!q.trim()) return res.json({ suggestions: [] });
@@ -1048,6 +1049,7 @@ const composeHome = (profileId, kid, slim) => {
   // counts as watched here too.
   const progress = profileId ? profiles.getProgressView(profileId) : {};
   const streamItems = profileId ? profiles.getStreamItems(profileId) : {};
+  const watched = watchedLib().watchedIndex({ progress, streamItems });
 
   // The lead title and the ones around it: src/media/hero.js. It reads its own
   // pool from memory and never blocks; the warm fills it for next time.
@@ -1059,6 +1061,7 @@ const composeHome = (profileId, kid, slim) => {
     likedGenres,
     progress,
     streamItems,
+    watched,
     allow: may,
     // Seeded per (profile, day): varied from day to day, and the same bytes
     // within one, so a second visit is answered with a 304.
@@ -1093,7 +1096,7 @@ const composeHome = (profileId, kid, slim) => {
       } catch (e) {
         console.warn("[franchises] home row failed:", e && e.message ? e.message : e);
       }
-      return { id: "new-episodes", title: "Next for you", min: 1, items: [...newEpisodes.select({ ...follow, progress, streamItems }), ...films] };
+      return { id: "new-episodes", title: "Next for you", min: 1, items: [...newEpisodes.select({ ...follow, watched }), ...films] };
     });
 
     // From people you know (routes/household.js: up to 15, by how many

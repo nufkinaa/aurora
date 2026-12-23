@@ -22,6 +22,7 @@ const imgvariant = require("../lib/imgvariant");
 const { JsonStore } = require("../lib/jsonstore");
 const { BoundedMap } = require("../lib/caches");
 const lazy = require("../lib/lazy");
+const admission = lazy(require, "../lib/admission");
 const logoink = lazy(require, "../lib/logoink");
 const cpuwork = lazy(require, "./cpuwork");
 const discover = lazy(require, "./discover");
@@ -131,7 +132,7 @@ const middleware = (req, res, next) => {
   res.json = (body) => {
     const sent = json(body);
     if (body && typeof body === "object" && res.statusCode === 200) {
-      const client = require("../lib/admission").heavy.clientKey(req);
+      const client = admission().heavy.clientKey(req);
       setImmediate(() => { try { answer(body, client); } catch {} });
     }
     return sent;
