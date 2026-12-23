@@ -1,6 +1,6 @@
 // Which subtitles are on, and their lines: chosen, switched off and on, not to be had for a moment.
 import {act} from 'react-test-renderer';
-import {film, key, mockServer, open, press, report, said, start, told, wait} from './player-rig';
+import {film, key, mockServer, mockVideo, open, press, report, said, start, told, wait} from './player-rig';
 
 const HE = 'WEBVTT\n\n00:00.000 --> 00:59.000\nשלום\n';
 const EN = 'WEBVTT\n\n00:00.000 --> 00:59.000\nHello there\n';
@@ -104,4 +104,20 @@ test('"Play on TV" in Hebrew, which is not here yet: what is chosen on the TV me
   await wait(500);
   expect(said()).toContain('Hebrew'); // (in the list)
   expect(said()).toContain('Bonjour');
+});
+
+test('the film stops to fill up: the line on the screen stays, and none comes early when it goes on', async () => {
+  // a line for every half second: "at 4", "at 4.5"
+  files(() => answer(`WEBVTT\n\n${Array.from({length: 60}, (_, i) => `00:${(i / 2).toFixed(3).padStart(6, '0')} --> 00:${((i + 1) / 2).toFixed(3).padStart(6, '0')}\nat ${i / 2};\n`).join('\n')}`));
+  await open(film);
+  await start(); // (the last word of where it is: 4 s)
+  await wait(900);
+  expect(said()).toContain('at 4.5;');
+  const fills = (isBuffering: boolean) => act(async () => mockVideo.props.onBuffer({isBuffering}));
+  await fills(true);
+  await wait(5000);
+  expect(said()).toContain('at 4.5;');
+  await fills(false);
+  await wait(250);
+  expect(said()).toContain('at 5;');
 });
