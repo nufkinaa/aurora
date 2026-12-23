@@ -274,3 +274,21 @@ test("on to the next episode: the last seconds of the one before are not where i
   assert.deepEqual([party.current.state.playing, party.current.state.position], [false, 0]);
   assert.deepEqual([server.get(party.current.code).state.playing, server.get(party.current.code).state.position], [false, 0]);
 }));
+
+test("back in his own party he is not told that he watches with himself", (t) => together(t, async ({ player, pass, server, dana, send, said, code }) => {
+  assert.deepEqual(said.splice(0), ["You are watching with Dana"]);
+  server.leave(dana, send, { handover: true });
+  await pass(200);
+  // (the page is loaded again)
+  const { party } = await load("party.js");
+  party.current = null;
+  const { addTogether } = await load("player/together.js");
+  const again = { ...player };
+  addTogether(again);
+  await pass(2000);
+  assert.ok(party.current && party.current.code === code && party.role === "host");
+  assert.deepEqual(said.filter((s) => /^You are watching/.test(s)), ["You are watching together"]);
+  clearInterval(again.partySync);
+  clearInterval(again.partyDrift);
+  for (const off of again.unsubParty) off();
+}));

@@ -268,7 +268,7 @@ export const addTogether = (player) => {
         const p = await joinParty(partyCode);
         if (player.exited) return goOut();
         paintParty();
-        player.note(p.host ? `You are watching with ${p.host.name}` : "You are watching together");
+        player.note(p.host && party.role !== "host" ? `You are watching with ${p.host.name}` : "You are watching together");
         landWhenReady(() => applyPartyState(landing(party.current || p), false));
       } catch (e) {
         player.note(`Joining didn't work. ${e.message}`);
