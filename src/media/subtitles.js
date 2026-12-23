@@ -9,7 +9,7 @@ const scannerLib = require("../lib/lazy")(require, "./scanner");
 const childrenLib = require("../lib/lazy")(require, "../lib/children");
 
 const VTT_CACHE_DIR = path.join(config.CACHE_DIR, "vtt");
-const inflight = new Map(); // cacheFile -> Promise<boolean>
+const inflight = new Map(); // cacheFile -> Promise<true: it is in the cache | false: it failed | null: that read left it out>
 
 // (the marks some files carry for other players, "{\an8}" and <font>, would be printed as words)
 const srtToVtt = (srt) =>
@@ -141,14 +141,34 @@ const serveExternal = async (subPath, res) => {
 const cacheFileFor = (videoPath, mtime, trackIndex) =>
   path.join(VTT_CACHE_DIR, `${crypto.createHash("md5").update(`${videoPath}|${mtime}|${trackIndex}`).digest("hex")}.vtt`);
 
+// Text tracks of a Matroska film by its own index, not out of the whole film
+// (media/mkvsubs.js). -> { indices: the tracks it has, start, mkv: what ffmpeg reads } | null
+const linesOf = async (videoPath, indices) => {
+  const meta = /\.(?:mkv|webm)$/i.test(videoPath) ? deps.meta(videoPath) : null;
+  if (!meta || !Number.isFinite(meta.start) || !indices.length) return null;
+  const lines = await deps.openLines(videoPath, indices, { count: (meta.subtitleStreams || []).length });
+  return lines && { ...lines, start: meta.start };
+};
+// (the film's clock begins where its first stream does: ffmpeg takes that off when it reads the
+// film, and cannot know it from the lines alone)
+const inputOf = (videoPath, lines) => (lines ? ["-copyts", "-itsoffset", (-lines.start).toFixed(6), "-f", "matroska", "-i", "pipe:0"] : ["-i", videoPath]);
+// (ended when what the index promised is not there)
+const feed = (ffmpeg, lines) => {
+  const wrong = () => ffmpeg.kill("SIGKILL");
+  ffmpeg.stdin.on("error", () => {});
+  if (lines.mkv.destroyed) return wrong();
+  lines.mkv.on("error", wrong);
+  lines.mkv.pipe(ffmpeg.stdin);
+};
+
 // Every listed embedded text track of a video in ONE pass over the file: a subtitle
 // stream is spread through the whole of it, so forty tracks one at a time would be
 // forty full reads. Written to the cache the player's requests are answered from;
 // tracks already cached are read, not extracted.
 //   -> Promise<{ [trackIndex]: vttText }>   (a track that failed is missing)
 // opts.spawned(child): handed the ffmpeg process (the background budget lowers and
-// pauses it, media/cpuwork.js).
-const extractAll = (videoPath, indices, opts = {}) =>
+// pauses it, media/cpuwork.js). opts.lines: what linesOf gave, to read instead.
+const extractRun = (videoPath, indices, opts = {}) =>
   new Promise((resolve) => {
     let mtime = 0;
     try { mtime = fs.statSync(videoPath).mtimeMs; } catch { return resolve({}); }
@@ -160,15 +180,17 @@ const extractAll = (videoPath, indices, opts = {}) =>
     }
     if (!todo.length || !config.ffmpegAvailable) return resolve(out);
     fs.mkdirSync(VTT_CACHE_DIR, { recursive: true });
-    const args = ["-v", "error", "-nostdin", "-i", videoPath];
-    for (const i of todo) args.push("-map", `0:s:${i}`, "-f", "webvtt", "-y", `${cacheFileFor(videoPath, mtime, i)}.part`);
+    const { lines } = opts;
+    const args = ["-v", "error", "-nostdin", ...inputOf(videoPath, lines)];
+    for (const i of todo) args.push("-map", `0:s:${lines ? lines.indices.indexOf(i) : i}`, "-f", "webvtt", "-y", `${cacheFileFor(videoPath, mtime, i)}.part`);
     let proc;
     try {
-      proc = spawn(config.FFMPEG, args, { stdio: ["ignore", "ignore", "pipe"], windowsHide: true });
+      proc = spawn(config.FFMPEG, args, { stdio: [lines ? "pipe" : "ignore", "ignore", "pipe"], windowsHide: true });
     } catch {
       return resolve(out);
     }
-    if (opts.spawned) { try { opts.spawned(proc); } catch {} }
+    if (lines) { deps.lower(proc.pid); feed(proc, lines); }
+    else if (opts.spawned) { try { opts.spawned(proc); } catch {} }
     let stderr = "";
     proc.stderr.on("data", (d) => { if (stderr.length < 4000) stderr += d; });
     const killer = setTimeout(() => { try { proc.kill("SIGKILL"); } catch {} }, opts.timeoutMs || 30 * 60 * 1000);
@@ -189,6 +211,16 @@ const extractAll = (videoPath, indices, opts = {}) =>
     proc.on("error", () => finish(-1));
     proc.on("close", finish);
   });
+
+// The same, by the film's index for the tracks it has one for.
+const extractAll = async (videoPath, indices, opts = {}) => {
+  let mtime = 0;
+  try { mtime = fs.statSync(videoPath).mtimeMs; } catch { return {}; }
+  const todo = indices.filter((i) => !fs.existsSync(cacheFileFor(videoPath, mtime, i)));
+  const lines = config.ffmpegAvailable ? await linesOf(videoPath, todo) : null;
+  if (lines) await extractRun(videoPath, lines.indices, { ...opts, lines });
+  return extractRun(videoPath, indices, opts);
+};
 
 // Extract an embedded text subtitle track as WebVTT, streaming to the response while
 // also caching to disk.
@@ -228,6 +260,8 @@ const deps = {
       return meta && Array.isArray(meta.subtitleStreams) ? meta.subtitleStreams.filter((x) => x && x.text).map((x) => x.index) : [];
     } catch { return []; }
   },
+  meta: (videoPath) => { try { return require("./metadata").getCached(videoPath); } catch { return null; } },
+  openLines: (...a) => require("./mkvsubs").open(...a),
   spawn: (...a) => spawn(...a),
   // Below normal for the CPU, and on Linux the idle I/O class: the read is the whole
   // film, on the disk the viewer's own stream comes from. Not the lowest CPU class, as
@@ -240,15 +274,19 @@ const deps = {
   },
 };
 
+// The whole track takes its place in the cache. -> is it there?
+const keep = (part, file) => { try { fs.renameSync(part, file); return true; } catch { drop(part); return false; } };
+const drop = (part) => { try { fs.unlinkSync(part); } catch {} };
+
 // The extraction itself (the file's own timing).
 //
-// Extracting one text track is a read of the whole film, so the first request for
-// any of a file's tracks extracts ALL of them in that one read: the asked one
-// streamed to the response, every other one into the cache, and a request for one
-// meanwhile waits on the same read. The player's hls.js can ask for all of them at
-// once, and an episode can have 43. Below normal priority (deps.lower): the picture
-// comes first.
-const extractEmbedded = (videoPath, trackIndex, res, { alone = false } = {}) => {
+// By the film's index when it has one for the track (linesOf). Else one text track is a read
+// of the whole film, so the first request for any of a file's tracks extracts ALL
+// of them in that one read: the asked one streamed to the response, every other one into
+// the cache, and a request for one meanwhile waits on the same read. The player's hls.js can
+// ask for all of them at once, and an episode can have 43. Below normal priority
+// (deps.lower): the picture comes first.
+const extractEmbedded = (videoPath, trackIndex, res, { alone = false, whole = false } = {}) => {
 
   let mtime = 0;
   try {
@@ -267,6 +305,9 @@ const extractEmbedded = (videoPath, trackIndex, res, { alone = false } = {}) => 
   if (inflight.has(cacheFile)) {
     inflight.get(cacheFile).then((ok) => {
       if (ok) res.sendFile(cacheFile);
+      // (that one read by the film's index, for its own track only; now others are waiting too: one
+      // read of the film for all of them)
+      else if (ok === null) extractEmbedded(videoPath, trackIndex, res, { whole: true });
       else if (!alone) extractEmbedded(videoPath, trackIndex, res, { alone: true });
       else res.status(500).send("Failed to extract subtitle");
     });
@@ -274,107 +315,95 @@ const extractEmbedded = (videoPath, trackIndex, res, { alone = false } = {}) => 
   }
 
   fs.mkdirSync(VTT_CACHE_DIR, { recursive: true });
-  const tmpFile = `${cacheFile}.part`;
   // the file's other text tracks not yet in the cache nor being read
   const siblings = alone ? [] : deps.textTracks(videoPath)
     .filter((i) => i !== trackIndex)
     .map((i) => ({ i, file: cacheFileFor(videoPath, mtime, i) }))
     .filter((x) => !fs.existsSync(x.file) && !inflight.has(x.file))
     .slice(0, MAX_SIBLINGS);
-  const args = ["-v", "error", "-nostdin", "-i", videoPath, "-map", `0:s:${trackIndex}`, "-f", "webvtt", "-"];
-  for (const x of siblings) args.push("-map", `0:s:${x.i}`, "-f", "webvtt", "-y", `${x.file}.part`);
-  const ffmpeg = deps.spawn(config.FFMPEG, args, { stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
-  deps.lower(ffmpeg.pid);
+  // Every line goes out as it is read: the apps put up what has come so far, and the whole read takes as long as
+  // the disk needs for the film. Gathered by ffmpeg (32 KB) or for the compression, all of it comes at the end.
+  res.setHeader("Cache-Control", "no-cache, no-transform");
 
-  const fileStream = fs.createWriteStream(tmpFile);
-  let sent = 0;
-  ffmpeg.stdout.on("data", (c) => { sent += c.length; });
-  // (not ended by the pipe: a failed read must still be able to answer 500,
-  // or be tried again for the asked track alone)
-  ffmpeg.stdout.pipe(res, { end: false });
-  ffmpeg.stdout.pipe(fileStream);
-
-  try { childrenLib().track(ffmpeg, "subtitle"); } catch {}
-  // Bounded: only the end of what it said is logged. And a time limit: a hung read
-  // would keep every later request for this subtitle waiting for ever.
-  let stderr = "";
-  ffmpeg.stderr.on("data", (d) => { stderr = (stderr + d.toString()).slice(-4000); });
-  const hung = setTimeout(() => { try { ffmpeg.kill("SIGKILL"); } catch {} }, 10 * 60 * 1000);
-  hung.unref?.();
-  ffmpeg.on("close", () => clearTimeout(hung));
-
-  let resolveJob;
-  inflight.set(cacheFile, new Promise((r) => (resolveJob = r)));
-  const sib = siblings.map((x) => {
-    let done;
-    inflight.set(x.file, new Promise((r) => (done = r)));
-    return { ...x, done };
-  });
-  const finishSiblings = (code) => {
-    for (const x of sib) {
-      let ok = false;
-      try {
-        if (code === 0) { fs.renameSync(`${x.file}.part`, x.file); ok = true; } else fs.unlinkSync(`${x.file}.part`);
-      } catch {}
-      inflight.delete(x.file);
-      x.done(ok);
-    }
+  const jobs = new Map(); // track -> { file, done }: what others wait for
+  for (const x of [{ i: trackIndex, file: cacheFile }, ...siblings]) inflight.set(x.file, new Promise((done) => jobs.set(x.i, { file: x.file, done })));
+  const settle = (i, ok) => {
+    const job = jobs.get(i);
+    jobs.delete(i);
+    inflight.delete(job.file);
+    job.done(ok);
   };
-  const finish = (ok) => {
-    inflight.delete(cacheFile);
-    resolveJob(ok);
-  };
-
-  ffmpeg.on("error", (err) => {
-    console.error("ffmpeg spawn error:", err.message);
-    fileStream.destroy();
-    try {
-      fs.unlinkSync(tmpFile);
-    } catch {}
-    finishSiblings(-1);
-    finish(false);
+  let sent = 0; // bytes of the track the client has
+  const fail = (why) => {
+    for (const i of [...jobs.keys()]) settle(i, false);
+    console.error(`ffmpeg failed extracting track ${trackIndex} from ${videoPath}:`, why);
     if (!res.headersSent) res.status(500).send("Failed to extract subtitle");
     else res.end();
-  });
+  };
 
-  ffmpeg.on("close", (code) => {
-    fileStream.end(() => {
-      finishSiblings(code);
-      if (code === 0) {
-        try {
-          fs.renameSync(tmpFile, cacheFile);
-          finish(true);
-        } catch {
-          try {
-            fs.unlinkSync(tmpFile);
-          } catch {}
-          finish(false);
+  const read = (lines) => {
+    // (what does not come by the index is another read, when somebody asks for it)
+    if (lines) for (const i of [...jobs.keys()]) if (!lines.indices.includes(i)) settle(i, null);
+    const parts = [...jobs].map(([i, { file }]) => ({ i, file, part: `${file}.part` }));
+    const [own, ...others] = parts;
+    const nth = (i) => (lines ? lines.indices.indexOf(i) : i);
+    const args = ["-v", "error", "-nostdin", ...inputOf(videoPath, lines), "-map", `0:s:${nth(trackIndex)}`, "-flush_packets", "1", "-f", "webvtt", "-"];
+    for (const x of others) args.push("-map", `0:s:${nth(x.i)}`, "-f", "webvtt", "-y", x.part);
+    const ffmpeg = deps.spawn(config.FFMPEG, args, { stdio: [lines ? "pipe" : "ignore", "pipe", "pipe"], windowsHide: true });
+    deps.lower(ffmpeg.pid);
+    if (lines) feed(ffmpeg, lines);
+
+    const fileStream = fs.createWriteStream(own.part);
+    ffmpeg.stdout.pipe(fileStream);
+    let seen = 0; // (a second run says again what the first one said)
+    ffmpeg.stdout.on("data", (c) => {
+      const fresh = c.subarray(Math.min(c.length, sent - seen));
+      seen += c.length;
+      if (!fresh.length) return;
+      sent += fresh.length;
+      // Not held back by a client that takes it slowly (a phone gone to sleep): others
+      // wait for the same read. Client gone? The extraction goes on, for the cache.
+      if (!res.destroyed) res.write(fresh);
+    });
+
+    try { childrenLib().track(ffmpeg, "subtitle"); } catch {}
+    // Bounded: only the end of what it said is logged. And a time limit: a hung read
+    // would keep every later request for this subtitle waiting for ever.
+    let stderr = "";
+    ffmpeg.stderr.on("data", (d) => { stderr = (stderr + d.toString()).slice(-4000); });
+    const hung = setTimeout(() => { try { ffmpeg.kill("SIGKILL"); } catch {} }, 10 * 60 * 1000);
+    hung.unref?.();
+    let over = false;
+    const end = (code) => {
+      if (over) return;
+      over = true;
+      clearTimeout(hung);
+      fileStream.end(() => {
+        if (code === 0) {
+          for (const x of parts) settle(x.i, keep(x.part, x.file));
+          return res.end();
         }
-        try { res.end(); } catch {}
-      } else {
-        try {
-          fs.unlinkSync(tmpFile);
-        } catch {}
+        for (const x of parts) drop(x.part);
+        // the index was wrong (a damaged film): out of the film itself
+        if (lines) return start(null);
+        if (!others.length || sent) return fail(stderr.trim().slice(-300) || "(no stderr)");
         // one of the others could not be written as WebVTT (a mislabelled
         // track): the asked one alone, when nothing was sent yet
-        if (sib.length && !sent && !res.headersSent) {
-          finish(false);
-          return extractEmbedded(videoPath, trackIndex, res, { alone: true });
-        }
-        finish(false);
-        console.error(
-          `ffmpeg failed extracting track ${trackIndex} from ${videoPath}:`,
-          stderr.trim().slice(-300) || "(no stderr)",
-        );
-        if (!res.headersSent)
-          res.status(500).send("Failed to extract subtitle");
-        else res.end();
-      }
+        for (const x of parts) settle(x.i, false);
+        extractEmbedded(videoPath, trackIndex, res, { alone: true, whole: true });
+      });
+    };
+    ffmpeg.on("error", (err) => {
+      console.error("ffmpeg spawn error:", err.message);
+      stderr = err.message;
+      end(-1);
     });
-  });
-
-  // Client gone? Keep extracting to warm the cache; just stop piping.
-  res.on("close", () => ffmpeg.stdout.unpipe(res));
+    ffmpeg.on("close", end);
+  };
+  // (no process to be had: whoever waits must hear of it)
+  const start = (lines) => { try { read(lines); } catch (e) { fail(e.message); } };
+  if (whole) start(null);
+  else linesOf(videoPath, [...jobs.keys()]).then(start, () => start(null));
 };
 
 // A subtitle's WebVTT as TEXT (null when it can't be had), for the AirPlay subtitle
