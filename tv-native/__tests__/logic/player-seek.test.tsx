@@ -149,16 +149,16 @@ describe('in a room', () => {
   const jumps = () => mockSent.filter(d => d.type === 'party_state' && d.kind === 'seek');
   // The server's answer to a jump: a start together, 400 ms ahead, for the one who jumped too.
   const echo = (position: number) => told('party_state', {code: 'ABCD', playing: true, position, at: Date.now() + 400, now: Date.now(), kind: 'seek', by: 'Me', self: true});
-  const together = async () => {
-    await open(film);
-    await start(1000);
+  const together = async (of: object = film, at = 1000) => {
+    await open(of);
+    await start(at);
     await key('menu');
     await press('Watch together');
     await press('Start with a code');
     await told('party_created', {party: room({playing: true, position: 1004})});
     await back();
     await back();
-    await report(1005, 60);
+    await report(at + 5, 60);
     mockSent.length = 0;
     mockVideo.seeks.length = 0;
   };
@@ -186,6 +186,23 @@ describe('in a room', () => {
       [1015, true],
       [1025, true],
     ]);
+  });
+
+  test('paused while a long jump is still loading: the others stop at the place it goes to, not at the old one', async () => {
+    mockServer.state = {progress: {f1: {position: 3004, duration: 6000}}};
+    await together({...film, play: {mode: 'transcode'}}, 0); // (the server's stream begins at 3000)
+    (globalThis as {fetch: unknown}).fetch = () => new Promise(() => {}); // (which is still being made at the new place)
+    await key('longLeft', 0);
+    await wait(3000);
+    await key('longLeft', 1);
+    await wait(900);
+    const [to] = jumps().map(d => d.position);
+    expect(to).toBeLessThan(2900);
+    await echo(to);
+    await wait(1500);
+    await key('select');
+    expect(mockVideo.props.paused).toBe(true);
+    expect(mockSent.filter(d => d.kind === 'pause').map(d => d.position)).toEqual([to]);
   });
 
   test('a jump while everybody waits for one of them: the film goes on there, it does not stop for all', async () => {
