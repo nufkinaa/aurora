@@ -57,6 +57,21 @@ test("an id learned later: the rows of that title alone move, for everybody, as 
   for (const id of ["ann", "bob"]) assert.equal(foldTitles(profiles.stateOf(id), H.S("media/identity").titleKeyFor), false, "a whole fold finds nothing more to do");
 });
 
+test("a file taken for another title: when its id is put right, the other title is not watched any more", () => {
+  listing([film("c1", "Crash", 1996)]);
+  imdb.remember("Crash", "movie", 1996, "tt0375679"); // (the Crash of 2004)
+  profiles.setProgress("ann", "c1", 5900, 6000);
+  const other = { id: `torrent|${"cr".padEnd(40, "0")}|0`, type: "movie", title: "Crash", imdbId: "tt0375679" };
+  profiles.setProgress("bob", other.id, 900, 6700, other, { at: Date.now() - 3600 * 1000 }); // Bob did begin that one, before
+  profiles.setProgress("bob", "c1", 300, 6000);
+  delete profiles.stateOf("ann").progress.c1; // (a title's row may be all there is of it)
+  assert.equal(profiles.getTitleRow("ann", "tt0375679").finished, true);
+  imdb.remember("Crash", "movie", 1996, "tt0115964");
+  assert.equal(profiles.getTitleRow("ann", "tt0375679"), null, "red before: watched, for good");
+  assert.equal(profiles.getTitleRow("ann", "tt0115964").finished, true);
+  assert.deepEqual([profiles.getTitleRow("bob", "tt0375679").position, profiles.getTitleRow("bob", "tt0115964").position], [900, 300]);
+});
+
 test("marked watched before the title's id is known: it stays a mark, not something watched", () => {
   listing([film("m3", "Alien", 1979)]);
   profiles.setProgress("bob", "m3", 1200, 7000);

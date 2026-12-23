@@ -1381,22 +1381,35 @@ const clearTitle = (state, itemId, keyFor) => {
 // A no-op while identity.js's map is the same one. The first time every row is folded;
 // after that the rows of the library ids whose title is new or another one: a row is
 // filed under its title as it is written, and only a library id's title can change later.
+// (A file that was taken for another title: its row leaves that one, or a title nobody
+// saw would go on counting as watched.)
 let titlesFor = null; // { keys, data }: the map and the store the rows were folded for
 const ensureTitles = () => {
   const identity = identityLib();
   const keys = identity.ensureStamped();
   if (titlesFor && titlesFor.keys === keys) return keys;
-  let moved = null;
+  let moved = null; // ids to fold, and the titles some of them were under (null: all there are)
+  let left = null;
   if (titlesFor && titlesFor.data === store.data) {
     moved = [];
     for (const [id, key] of keys) if (titlesFor.keys.get(id) !== key) moved.push(id);
-    if (moved.length > 1500) moved = null; // (a whole drive came: a walk of everybody's rows is shorter)
+    left = [...new Set(moved.map((id) => titlesFor.keys.get(id)).filter(Boolean))];
+    if (moved.length > 1500) moved = left = null; // (a whole drive came: a walk of everybody's rows is shorter)
   }
   let changed = false;
   // (only the profiles there are, not a state left behind for an id that is no profile)
   if (!moved || moved.length) for (const profileId of Object.keys(store.data.state || {})) {
     if (!exists(profileId)) continue;
-    if (foldTitles(stateFor(profileId), identity.titleKeyFor, moved)) changed = true;
+    const state = stateFor(profileId);
+    const wrong = [];
+    for (const key of left || Object.keys(state.titles)) {
+      const row = state.titles[key];
+      const now = row && keys.get(row.itemId);
+      if (now && now !== key) { wrong.push([now, row]); delete state.titles[key]; }
+    }
+    for (const [now, row] of wrong) writeTitle(state, now, row, row.itemId);
+    // (all of that person's rows then: the title it left may have one of its own)
+    if (foldTitles(state, identity.titleKeyFor, wrong.length ? null : moved) || wrong.length) changed = true;
   }
   titlesFor = { keys, data: store.data };
   if (changed) store.save();
