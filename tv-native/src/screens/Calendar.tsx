@@ -191,10 +191,6 @@ function Month({cal, onOpen, onPlay}: {cal: WithMonth; onOpen: (e: CalendarEntry
     ),
   );
 
-  // ---- the chosen day, and what comes after it ----
-  const days = useMemo(() => fromDay(grid, pick), [grid, pick]);
-  let row = 0;
-
   return (
     <>
       <PageHead title={info?.month || ''} fact={info && info.year !== today.slice(0, 4) ? info.year : null}>
@@ -230,23 +226,7 @@ function Month({cal, onOpen, onPlay}: {cal: WithMonth; onOpen: (e: CalendarEntry
             </View>
           ))}
         </TVFocusGuideView>
-        {/* (a new list for every day: RIGHT goes to its first title) */}
-        <TVFocusGuideView key={pick} autoFocus trapFocusRight style={styles.right}>
-          <ScrollView showsVerticalScrollIndicator={false} fadingEdgeLength={FADE} contentContainerStyle={styles.list}>
-            {days.map(d => (
-              <View key={d.key}>
-                <Text style={[styles.day, d.key !== pick && styles.later]} numberOfLines={1}>
-                  {dayName(grid, d.key)}
-                </Text>
-                {d.items.length ? null : <Text style={styles.nothing}>Nothing out on this day.</Text>}
-                {d.items.map(e => (
-                  <Release key={e.key} e={e} lineRef={row++ ? undefined : firstTitle} onOpen={onOpen} onPlay={onPlay} onFocus={outside} />
-                ))}
-              </View>
-            ))}
-            {cal.empty.pending ? <Text style={styles.nothing}>{cal.empty.pending}</Text> : null}
-          </ScrollView>
-        </TVFocusGuideView>
+        <Titles cal={cal} pick={pick} first={firstTitle} onFocus={outside} onOpen={onOpen} onPlay={onPlay} />
       </View>
     </>
   );
@@ -295,26 +275,83 @@ const Day = memo(function CalendarDay({
   );
 });
 
-function Release({e, lineRef, onOpen, onPlay, onFocus}: {e: CalendarEntry; lineRef?: React.Ref<Node>; onOpen: (e: CalendarEntry) => void; onPlay: (e: CalendarEntry) => void; onFocus: (f: boolean) => void}) {
+type TitleActs = {onOpen: (e: CalendarEntry) => void; onPlay: (e: CalendarEntry) => void; onFocus: (f: boolean) => void};
+/** The chosen day, and what comes after it. From day to day the lines that are in both lists stay: one made
+ *  anew for every day the remote rests on was most of what a press here cost. */
+const Titles = memo(function Titles({cal, pick, first, onFocus, ...acts}: TitleActs & {cal: WithMonth; pick: string; first: React.RefObject<Node>}) {
+  const {grid} = cal;
+  const days = useMemo(() => fromDay(grid, pick), [grid, pick]);
+  const lines = days.flatMap(d => d.items.map((e, i) => ({e, key: `${d.key} ${e.key}`, head: i || d.key === pick ? null : dayName(grid, d.key)})));
+  // RIGHT goes to the first title of a day, and then to the one it was left from.
+  const [at, setAt] = useState({pick, been: false});
+  if (at.pick !== pick) setAt({pick, been: false});
+  const [node, setNode] = useState<Node>(null);
+  const comesTo = useMemo(() => (node && !at.been ? [node as never] : []), [node, at]);
+  const firstRef = useCallback(
+    (n: Node) => {
+      first.current = n;
+      setNode(n);
+    },
+    [first],
+  );
+  const inside = useRef(false);
+  const focused = useCallback(
+    (f: boolean) => {
+      inside.current = f;
+      if (f) setAt(was => (was.been ? was : {...was, been: true}));
+      onFocus(f);
+    },
+    [onFocus],
+  );
+  const list = useRef<ScrollView>(null);
+  useEffect(() => {
+    list.current?.scrollTo({y: 0, animated: false});
+    if (inside.current) first.current?.requestTVFocus?.();
+  }, [pick, first]);
+  return (
+    <TVFocusGuideView autoFocus trapFocusRight destinations={comesTo} style={styles.right}>
+      <ScrollView ref={list} showsVerticalScrollIndicator={false} fadingEdgeLength={FADE} contentContainerStyle={styles.list}>
+        <Text style={styles.day} numberOfLines={1}>
+          {dayName(grid, pick)}
+        </Text>
+        {days[0].items.length ? null : <Text style={styles.nothing}>Nothing out on this day.</Text>}
+        {lines.map(({e, key, head}, i) => (
+          <Release key={key} e={e} head={head} lineRef={i ? undefined : firstRef} onFocus={focused} {...acts} />
+        ))}
+        {cal.empty.pending ? <Text style={styles.nothing}>{cal.empty.pending}</Text> : null}
+      </ScrollView>
+    </TVFocusGuideView>
+  );
+});
+
+// (`head`: its day, over the first of a later one)
+const Release = memo(function Release({e, head, lineRef, onOpen, onPlay, onFocus}: TitleActs & {e: CalendarEntry; head: string | null; lineRef?: React.Ref<Node>}) {
   const waits = waitsWord(e);
   return (
-    <View style={styles.release}>
-      <TitleLine
-        ref={lineRef}
-        title={e.title}
-        titleLines={1}
-        sub={waits || e.what}
-        detail={waits ? null : e.detail?.replace(' · ', ', ')}
-        poster={e.poster || e.item?.cover}
-        picW={44}
-        uiId="calendar.open"
-        onFocusChange={onFocus}
-        onPress={() => onOpen(e)}
-      />
-      {canPlay(e) || e.canSave ? <Btn uiId="calendar.play" small label="" icon="play" onFocusChange={onFocus} onPress={() => onPlay(e)} /> : null}
-    </View>
+    <>
+      {head ? (
+        <Text style={[styles.day, styles.later]} numberOfLines={1}>
+          {head}
+        </Text>
+      ) : null}
+      <View style={styles.release}>
+        <TitleLine
+          ref={lineRef}
+          title={e.title}
+          titleLines={1}
+          sub={waits || e.what}
+          detail={waits ? null : e.detail?.replace(' · ', ', ')}
+          poster={e.poster || e.item?.cover}
+          picW={44}
+          uiId="calendar.open"
+          onFocusChange={onFocus}
+          onPress={() => onOpen(e)}
+        />
+        {canPlay(e) || e.canSave ? <Btn uiId="calendar.play" small label="" icon="play" onFocusChange={onFocus} onPress={() => onPlay(e)} /> : null}
+      </View>
+    </>
   );
-}
+});
 
 const FADE = {start: 0, end: 40};
 const styles = StyleSheet.create({

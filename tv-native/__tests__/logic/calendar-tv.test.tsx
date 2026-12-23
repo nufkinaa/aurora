@@ -63,6 +63,7 @@ const calendar = (entries: CalendarEntry[], titles = 4, today = '2026-11-09') =>
 };
 
 const mockFocus = jest.fn();
+const mockScroll = jest.fn();
 let r: TestRenderer.ReactTestRenderer;
 const by = (id: string) => r.root.findAll(n => typeof n.type === 'string' && n.props.uiId === id);
 const day = (d: string) => by('calendar.day').find(n => n.props.accessibilityLabel.startsWith(d))!;
@@ -74,7 +75,7 @@ const mount = async (cal: unknown = calendar([HERE, AWAY, LATER])) => {
   else mockLoad.mockResolvedValue(cal);
   await act(async () => {
     r = TestRenderer.create(<CalendarScreen navigation={nav as never} route={{key: 'c', name: 'Calendar'} as never} />, {
-      createNodeMock: el => ({requestTVFocus: () => mockFocus((el.props as {title?: string; accessibilityLabel?: string}).title || (el.props as {accessibilityLabel?: string}).accessibilityLabel)}),
+      createNodeMock: el => ({scrollTo: mockScroll, requestTVFocus: () => mockFocus((el.props as {title?: string; accessibilityLabel?: string}).title || (el.props as {accessibilityLabel?: string}).accessibilityLabel)}),
     });
   });
 };
@@ -166,4 +167,25 @@ test('opened again it is where it was left, but only on the same day', async () 
   act(() => r.unmount());
   await mount(calendar([HERE, AWAY, LATER], 4, '2026-11-12'));
   expect(day('2026-11-12').props.hasTVPreferredFocus).toBe(true);
+});
+
+test('from day to day the lines on the right stay, and RIGHT goes to the first of them', async () => {
+  await mount();
+  const guide = () => r.root.findAll(n => (n.type as unknown) === 'TVFocusGuideView')[1].props;
+  const lines = by('calendar.open').map(n => n.instance);
+  const goes = () => guide().destinations.length;
+  expect(goes()).toBe(1);
+  act(() => by('calendar.open')[1].props.onFocusChange(true)); // (it was left from there: it comes back there)
+  expect(goes()).toBe(0);
+  act(() => by('calendar.open')[1].props.onFocusChange(false));
+  act(() => day('2026-11-10').props.onFocusChange(true));
+  await later(120);
+  expect(titles()).toEqual(['Away', 'Later']);
+  expect(by('calendar.open').map(n => n.instance)).toEqual(lines.slice(0, 2));
+  expect(mockScroll).toHaveBeenLastCalledWith({y: 0, animated: false});
+  expect(goes()).toBe(1);
+  act(() => day('2026-11-09').props.onFocusChange(true));
+  await later(120);
+  expect(goes()).toBe(1);
+  expect(mockFocus).not.toHaveBeenCalled();
 });
