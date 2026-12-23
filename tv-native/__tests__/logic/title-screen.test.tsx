@@ -322,6 +322,16 @@ describe('a film that is not here', () => {
     expect(calls.asked).toEqual([]);
     expect(nav.goBack).toHaveBeenCalled();
   });
+  test('it has come in: the page says no more when it comes out', async () => {
+    Object.assign(api, {torrentSources: async () => ({streams: [], release: {state: 'early', line: 'Only an early copy so far'}})});
+    await open(card);
+    expect(words()).toContain('Only an early copy so far');
+    server.shelf = [{id: 'new', imdbId: 'tt1', title: 'The Film'}];
+    server.item = () => ({id: 'new', type: 'movie', title: 'The Film', imdbId: 'tt1', duration: 6000});
+    await act(async () => mockSocket.hear.library_updated({}));
+    await flush(1500);
+    expect(words()).not.toContain('Only an early copy so far');
+  });
   test('the server was starting as the page asked what is here: it is asked again, and the copy that is here plays', async () => {
     server.streams = [good];
     server.item = () => ({id: 'here', type: 'movie', title: 'The Film', imdbId: 'tt1', duration: 6000});

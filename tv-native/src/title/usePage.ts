@@ -401,7 +401,7 @@ export function usePage(
     from,
     listed,
     list,
-    line,
+    line: missing ? line : null, // (it has come in since)
     /** Something is on its way, and the page waits for it. */
     waiting: waiting
       ? {ep: findEp(t, wait!.at), words: job ? whenWords(job, know.admin) : 'Almost ready', share: Math.max(0.02, job ? shareOf(job) || 0 : 0.98), stop: job && job.mine !== false ? stop : null}
