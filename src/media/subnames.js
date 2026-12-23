@@ -362,10 +362,11 @@ const detectLanguage = (text) => {
       return { lang: fa > n * 0.015 ? "per" : "ara", sure };
     }
     case "cyr": {
-      if (count(s, /[іїєґІЇЄҐ]/g) > n * 0.01) return { lang: "ukr", sure };
-      if (count(s, /[ђћџљњјЂЋЏЉЊЈ]/g) > n * 0.005) return { lang: "srp", sure };
-      if (count(s, /[ѓќѕЃЌЅ]/g) > n * 0.003) return { lang: "mac", sure };
+      // (Belarusian has the і of Ukrainian, Macedonian the ј, љ, њ of Serbian: their own letters first)
       if (count(s, /[ўЎ]/g) > n * 0.005) return { lang: "bel", sure };
+      if (count(s, /[іїєґІЇЄҐ]/g) > n * 0.01) return { lang: "ukr", sure };
+      if (count(s, /[ѓќѕЃЌЅ]/g) > n * 0.003) return { lang: "mac", sure };
+      if (count(s, /[ђћџљњјЂЋЏЉЊЈ]/g) > n * 0.005) return { lang: "srp", sure };
       const ru = count(s, /[ыэёЫЭЁ]/g);
       if (ru < n * 0.004 && count(s, /[ъ]/g) > n * 0.01) return { lang: "bul", sure };
       return { lang: "rus", sure };

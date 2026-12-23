@@ -87,6 +87,9 @@ test("scripts are told by their letters", () => {
   assert.equal(n.detectLanguage(repeat("مرحبا كيف حالك؟ أنا بخير شكرا جزيلا لك.")).lang, "ara");
   assert.equal(n.detectLanguage(repeat("Привет, как дела? Мы были здесь вчера, ты это знаешь.")).lang, "rus");
   assert.equal(n.detectLanguage(repeat("Привіт, як справи? Ми були тут вчора, і ти це знаєш.")).lang, "ukr");
+  assert.equal(n.detectLanguage(repeat("Не знам, јас ќе дојдам утре. Ова е мојата куќа, меѓу луѓето.")).lang, "mac");
+  assert.equal(n.detectLanguage(repeat("Не знам о чему причаш. Где је он? Био је овде синоћ, љубав је ту.")).lang, "srp");
+  assert.equal(n.detectLanguage(repeat("Я не ведаю, што рабіць. Дзе ён быў учора ўвечары? У нас няма часу.")).lang, "bel");
   assert.equal(n.detectLanguage(repeat("Γεια σου, τι κάνεις; Είμαι καλά, ευχαριστώ πολύ.")).lang, "gre");
   assert.equal(n.detectLanguage(repeat("こんにちは、元気ですか？私は元気です、ありがとう。")).lang, "jpn");
   assert.equal(n.detectLanguage(repeat("안녕하세요, 잘 지내세요? 저는 잘 지내요, 감사합니다.")).lang, "kor");
