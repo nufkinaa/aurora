@@ -198,6 +198,22 @@ test("watching: the next one is here already, but the one after is hard to get",
   await playing(2, 185);
   assert.deepEqual(asked(), [[4, "ahead"]]);
 });
+test("watching a file: the next one is fetched in the quality it is in", async () => {
+  const was = [scanner.findById, torrent.getSources];
+  let size = {};
+  scanner.findById = (id) => (id === "file2" ? { id, showId: "show1", season: 1, episode: 2, fileName: "Night.Show.S01E02.mkv", video: { codec: "hevc" }, ...size } : id === "show1" ? { id, imdbId: SHOW, seasons: [] } : null);
+  torrent.getSources = async (...a) => ({ streams: [...SOURCES(a[3], a[4]), { ...SOURCES(a[3], a[4])[0], infoHash: "4".repeat(40), quality: "2160p", recommended: false }, { ...SOURCES(a[3], a[4])[0], infoHash: "7".repeat(40), quality: "720p", recommended: false }] });
+  history = [{ season: 1, episode: 1, finished: true, position: 3000, updatedAt: 1 }];
+  try {
+    for (const [width, height, quality] of [[3840, 2160, "2160p"], [3840, 1600, "2160p"], [1920, 1080, "1080p"], [1920, 800, "1080p"], [1280, 720, "1080p"], [0, 0, "1080p"]]) {
+      size = { width, height };
+      created = []; queue = [];
+      smartdl._internals.tried.clear();
+      await smartdl.onProgress("p1", "file2", 185, 3000, null);
+      assert.deepEqual(created.map((c) => [c.episode, c.quality]), [[3, quality]], `${width}x${height}`);
+    }
+  } finally { [scanner.findById, torrent.getSources] = was; }
+});
 test("a file that holds two episodes: the second is here, the third is fetched", async () => {
   const file = { id: "file1", showId: "show1", season: 1, episode: 1, fileName: "Night.Show.S01E01E02.1080p.mkv", width: 1920, height: 1080 };
   const lib = { id: "show1", type: "show", imdbId: SHOW, seasons: [{ number: 1, episodes: [file] }] };

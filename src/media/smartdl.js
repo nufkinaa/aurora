@@ -28,7 +28,12 @@ const RETRY_MS = 6 * 3600 * 1000;
 const RETRY_NONE_MS = 3600 * 1000;
 const tried = new (require("../lib/caches").BoundedMap)({ max: 5000, name: "smart downloads: tried" }); // "profile|imdbId|s|e" -> last attempt (bounded)
 
-const QUALITY_BY_HEIGHT = (h) => (h >= 2000 ? "2160p" : h >= 1000 ? "1080p" : h >= 700 ? "720p" : h >= 400 ? "480p" : null);
+// What a file is called by its size: a wide picture has fewer lines than its name says
+// (1920×800 is "1080p"). Under that nothing is said: the next one may be better.
+const qualityOf = ({ width, height }) => {
+  const lines = Math.max(height || 0, ((width || 0) * 9) / 16);
+  return lines >= 2000 ? "2160p" : lines >= 1000 ? "1080p" : null;
+};
 
 // Which episode is being watched, and at what quality — from a torrent
 // play-item or a library file. `last`: the last one of a file that holds two.
@@ -47,7 +52,7 @@ const episodeOf = (itemId, meta) => {
     season: Number(item.season),
     episode: Number(item.episode),
     last: lastIn(item),
-    quality: item.video && item.video.height ? QUALITY_BY_HEIGHT(item.video.height) : null,
+    quality: qualityOf(item),
   };
 };
 
