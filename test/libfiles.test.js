@@ -104,3 +104,25 @@ test("insideARoot: strict descendants only", () => {
   assert.equal(insideARoot(path.join(root, ".."), [root]), false);
   fs.rmSync(root, { recursive: true, force: true });
 });
+
+test("a deleted film's space is given back off the event loop, and who measures the disk can wait for it", { skip: process.platform !== "linux" }, async (t) => {
+  const { close } = fs;
+  fs.close = (fd, done) => setTimeout(() => close(fd, done), 50); // (a disk that takes its time)
+  t.after(() => { fs.close = close; });
+  const root = mkTemp();
+  const vid = path.join(root, "Film", "Film.mkv");
+  write(vid, Buffer.alloc(1 << 20));
+  // (Linux frees it when the last one who has it open lets go)
+  const heldYet = () => fs.readdirSync("/proc/self/fd").some((n) => { try { return fs.readlinkSync(`/proc/self/fd/${n}`) === `${vid} (deleted)`; } catch { return false; } });
+  assert.deepEqual(deleteVideoFile(vid, [root]).deleted, ["Film.mkv"]);
+  assert.equal(fs.existsSync(path.dirname(vid)), false, "gone, with its folder");
+  assert.equal(heldYet(), true, "its space is not given back while the server stands still for it");
+  await require("../src/lib/heldopen").spaceBack();
+  assert.equal(heldYet(), false);
+  // one that cannot be deleted is let go of all the same
+  assert.throws(() => deleteVideoFile(path.join(root, "No", "Such.mkv"), [root]), /ENOENT/);
+  assert.throws(() => deleteVideoFile("/etc/hostname", [root]), /outside the library/);
+  await require("../src/lib/heldopen").spaceBack();
+  assert.equal(fs.readdirSync("/proc/self/fd").some((n) => { try { return fs.readlinkSync(`/proc/self/fd/${n}`) === "/etc/hostname"; } catch { return false; } }), false);
+  fs.rmSync(root, { recursive: true, force: true });
+});
