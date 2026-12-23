@@ -196,3 +196,14 @@ test('a film with no subtitles at all: the Hebrew that Aurora finds comes on, an
   expect(said()).toContain('שלום');
   expect(said()).toContain('Hebrew subtitles are here');
 });
+
+test('another speed: no line comes before its time', async () => {
+  files(() => answer('WEBVTT\n\n00:00.000 --> 00:05.700\nnow\n\n00:05.700 --> 00:59.000\ntoo early\n'));
+  await open(film);
+  await start(); // (the last word of where it is: 4 s)
+  await key('menu');
+  await press('1.5');
+  await wait(250);
+  expect(said()).toContain('now');
+  expect(said()).not.toContain('too early');
+});

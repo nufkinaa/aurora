@@ -408,11 +408,12 @@ export const useSession = (params: RootStackParamList['Player'], navigation: Fac
       const was = it.s as Record<string, unknown>;
       const to = patch as Record<string, unknown>;
       if (Object.keys(to).every(k => Object.is(was[k], to[k]))) return;
-      const stood = it.s.paused || it.s.buffering;
+      const speed = () => (it.s.paused || it.s.buffering ? 0 : it.s.rate);
+      const had = speed();
       const at = it.time();
       it.s = {...it.s, ...patch};
-      // (the subtitles' clock stands, and goes on, exactly here, whoever stopped the picture)
-      if (stood !== (it.s.paused || it.s.buffering)) {
+      // (the subtitles' clock stands, and goes on, exactly here, whoever stopped the picture or changed its speed)
+      if (had !== speed()) {
         it.clockCur = at;
         it.clockAt = Date.now();
       }
