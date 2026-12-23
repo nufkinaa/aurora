@@ -17,6 +17,8 @@ import {openPeek} from '../../overlay';
 import {resolvePartyRoute} from '../../party';
 import {showToast} from '../../toast';
 import {useHome} from '../../useHome';
+import {householdChanged} from '../../householdLive';
+import {takeOffReady} from '../../useMyDownloads';
 import {useParties} from '../../useParties';
 import {artNow} from '../../artPrefetch';
 import {nextOf, picksOf, useTurns} from '../../turns';
@@ -112,6 +114,7 @@ export default function Home() {
   const open = useCallback((i: HeroItem) => openItem(nav, i), [nav]);
   const letGo = useCallback((i: HeroItem) => remove(i, true), [remove]);
   const menu = useCallback((i: HeroItem) => openPeek(i), []);
+  const menuOfReady = useCallback((i: HeroItem) => openPeek(i, x => void takeOffReady(profileId, x, householdChanged)), [profileId]);
   const menuOfMine = useCallback((i: HeroItem) => openPeek(i, letGo, {removeLabel: 'Remove from this row'}), [letGo]);
   const menuOfLead = (i: HeroItem) =>
     openPeek(
@@ -150,7 +153,7 @@ export default function Home() {
           wide={r.id === CONTINUE}
           words={r.id === 'household' ? fromWhom : undefined}
           onPress={r.id === CONTINUE ? play : open}
-          onMenu={r.id === CONTINUE ? menuOfMine : menu}
+          onMenu={r.id === CONTINUE ? menuOfMine : r.id === 'ready' ? menuOfReady : menu}
           id={r.id}
           seen={cardsSeen}
           onAll={r.id === 'household' && r.more ? all : undefined}
@@ -159,7 +162,7 @@ export default function Home() {
         {index === 0 ? <YourYear profileId={profileId} /> : null}
       </>
     ),
-    [play, open, menu, menuOfMine, all, cardsSeen, profileId],
+    [play, open, menu, menuOfMine, menuOfReady, all, cardsSeen, profileId],
   );
   const onRows = useRef(({viewableItems}: {viewableItems: ViewToken<HomeRow>[]}) => {
     rowsSeen.current = viewableItems.map(v => v.item.id);

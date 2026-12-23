@@ -9,6 +9,7 @@ import {NO_FILE, Session, sleep} from '../session';
 import {refreshTuning, tuning} from '../tuning';
 import {dubFor, wayOf} from '../way';
 import {askRate, placed} from './arm';
+import {goneErr, itemOf} from './gone';
 
 // A film that is not in the library, as an item: everything after this asks nothing special of it.
 const itemOfStream = (p: Session): Item => {
@@ -106,7 +107,7 @@ export const useLoad = (p: Session) => {
         const guess = placeOf(api.stateKept(profileId)?.progress?.[p.id]);
         const asked = askReads(p.id, guess);
 
-        const it = await api.itemToPlay(p.id, profileId, !!p.partyCode);
+        const it = await itemOf(p.id, profileId, !!p.partyCode);
         if (!live) return;
         if (!it.videoUrl && !it.transcodeBase) return p.set({error: NO_FILE});
         // its disk does not answer: the server's own sentence, at once
@@ -152,9 +153,11 @@ export const useLoad = (p: Session) => {
           loadErr:
             !known || known.status === 0
               ? {title: "Can't reach Aurora", detail: known?.message}
-              : known.status === 403 || known.status === 404
-                ? {title: message || "This title can't be opened", retry: false}
-                : {title: "This title couldn't be loaded", detail: message},
+              : known.gone?.was
+                ? goneErr(known.gone.was)
+                : known.status === 403 || known.status === 404
+                  ? {title: message || "This title can't be opened", retry: false}
+                  : {title: "This title couldn't be loaded", detail: message},
         });
       }
     })();
