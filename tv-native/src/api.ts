@@ -1162,11 +1162,10 @@ async function send(path: string, options: RequestInit = {}, allow304 = false, q
       // pingUrl for why); a late answer after the race is simply dropped.
       res = await fetchBounded(baseUrl + path, {...options, headers}, requestLimitMs(path, options));
     } catch (e) {
-      if (e instanceof ApiError) throw e;
+      // Nobody answered (fetchBounded says why): counted and noted like a refusal is.
       httpFailed(options.method, path, 0); // [analytics] by its shape, never the address
       trailRequest(options.method, path, 0, Date.now() - t0); // [report trail]
-      // Network-level failure (server down, wrong IP, wifi) — normalize to a
-      // friendly, catchable shape instead of a raw TypeError.
+      if (e instanceof ApiError) throw e;
       throw new ApiError(0, 'Cannot reach server');
     }
     // "Too many requests at once" (server 1.6.93: more than a few heavy reads
