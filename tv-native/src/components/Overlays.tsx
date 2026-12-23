@@ -5,7 +5,6 @@ import {ActivityIndicator, BackHandler, Linking, StyleSheet, Text, TVFocusGuideV
 import Btn from './Btn';
 import Field from './Field';
 import Line from './Line';
-import {PeopleSheet} from './People';
 import RecommendSheet from './RecommendSheet';
 import Sheet, {Say, sheetStyles, Wrong} from './Sheet';
 import TitleMenu from './TitleMenu';
@@ -305,7 +304,6 @@ export default function Overlays() {
       {o?.kind === 'trailer' ? <TrailerModal ids={o.ids} title={o.title} imdbId={o.imdbId} type={o.type} year={o.year} /> : null}
       {o?.kind === 'actions' ? <ActionsSheet title={o.title} sub={o.sub} body={o.body} items={o.items} /> : null}
       {o?.kind === 'choose' ? <ChooseSheet {...o} /> : null}
-      {o?.kind === 'xray' ? <PeopleSheet query={o.query} title={o.title} onClose={o.onClose} /> : null}
       {o?.kind === 'recommend' ? <RecommendSheet title={o.title} imdbId={o.imdbId} /> : null}
       {o?.kind === 'replace' ? <WrongSheet libraryId={o.libraryId} title={o.title} context={o.context} onClose={o.onClose} /> : null}
       {o?.kind === 'panel' ? o.panel : null}

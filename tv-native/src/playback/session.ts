@@ -34,7 +34,7 @@ export const NO_FILE = 'This title has no file to play.';
 // The `?v=` of a server stream: the copy, the full encode, or a capped one for a slow line.
 export type VCodec = 'copy' | 'h264' | 'h264-720' | 'h264-480';
 export type Track = SubTrack<SubtitleTrack>;
-type Panel = 'sound' | 'gear' | 'episodes' | 'together' | 'speed'; // (the last two: the phone's)
+type Panel = 'sound' | 'gear' | 'episodes' | 'who' | 'together' | 'speed'; // (the last two: the phone's; who: the TV's)
 export type UpNext = {next: NextEp; countdown: number | null; still: boolean; scene: boolean};
 type LoadErr = {title: string; detail?: string; retry?: boolean};
 // One line said over the film for a few seconds, with at most one thing to do about it.

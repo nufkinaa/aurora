@@ -6,7 +6,6 @@ import Btn from '../../components/Btn';
 import Focusable from '../../components/Focusable';
 import Icon from '../../components/Icon';
 import theme, {EASE, useTvMetrics} from '../../theme';
-import {whoIsThis} from '../parts/asks';
 import {hasEpisodes, lineOf, nameOf} from '../parts/label';
 import {Live} from '../liveValue';
 import {thumbLeft} from '../scrubPreview';
@@ -137,7 +136,7 @@ export default function Bar({p, hidden, trackRef}: {p: Session; hidden: boolean;
           {next ? <Btn small uiId="player.next" icon="skip" label="Next episode" onFocusChange={inRow} onPress={() => p.goNext(next, false)} /> : null}
           <Btn small uiId="player.subtitles.open" icon="cc" label="Subtitles and sound" onFocusChange={inRow} onPress={() => p.open('sound')} />
           <Btn small uiId="player.settings.open" icon="gear" label="Settings" onFocusChange={inRow} onPress={() => p.open('gear')} />
-          {s.paused && s.item ? <Btn small uiId="player.xray" icon="people" label="Who is this?" onFocusChange={inRow} onPress={() => whoIsThis(p)} /> : null}
+          {s.paused && s.item ? <Btn small uiId="player.xray" icon="people" label="Who is this?" onFocusChange={inRow} onPress={() => p.open('who')} /> : null}
         </TVFocusGuideView>
       </Animated.View>
     </View>

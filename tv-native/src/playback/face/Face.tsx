@@ -3,8 +3,10 @@
 // always holds the focus, because without it no key reaches the app.
 import React, {useLayoutEffect, useRef} from 'react';
 import Focusable from '../../components/Focusable';
+import {PeopleSheet} from '../../components/People';
 import {noteOwnFocusMove, useFocusFallback} from '../../focus';
 import {overlayOpen} from '../../overlay';
+import {whoOf} from '../parts/asks';
 import type {Session} from '../session';
 import Bar from './Bar';
 import {HowCard, NextCard, SeriesCard, StopCard} from './cards';
@@ -90,7 +92,7 @@ export default function Face({p, fxWhy}: {p: Session; fxWhy: string | null}) {
           {canSkip ? <SkipButton key={s.skip === 'ask' ? 'ask' : 'skip'} p={p} bar={bar} btn={skip} /> : null}
           {said && !Card ? <News key={s.note?.n || 'timing'} p={p} bar={bar && !s.panel} text={said.text} /> : null}
           {Card ? <Card p={p} first={main as never} /> : null}
-          {s.panel === 'sound' ? <SoundSheet p={p} fxWhy={fxWhy} /> : s.panel === 'gear' ? <GearSheet p={p} /> : s.panel === 'episodes' ? <EpisodesSheet p={p} /> : null}
+          {s.panel === 'sound' ? <SoundSheet p={p} fxWhy={fxWhy} /> : s.panel === 'gear' ? <GearSheet p={p} /> : s.panel === 'episodes' ? <EpisodesSheet p={p} /> : s.panel === 'who' ? <PeopleSheet {...whoOf(p)} onClose={p.close} /> : null}
         </>
       )}
     </>

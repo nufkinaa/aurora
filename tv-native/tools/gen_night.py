@@ -136,9 +136,13 @@ py, px = np.mgrid[0:UP + FALL + 4, 0:PW].astype(float)
 pu = (px + .5) / PW
 high = (UP + FALL * (2 * pu - 1) ** 2 - (py + .5)) / np.sqrt(1 + (4 * FALL / PW * (2 * pu - 1)) ** 2)
 rim = np.clip(2.7 - np.abs(high - 1.9), 0, 1)       # above the edge: the planet is drawn over it
-glow = np.where(high > 0, .30 * np.exp(-np.clip(high, 0, None) / 40) * np.clip((UP - high) / 60, 0, 1) + .38 * np.exp(-(high / 9) ** 2), 0)
+hue = np.round(track(np.round(pu * 240) / 240))
+# (two pictures: the line is lit as far as the show has got; the air over it stands, or the light ends in a wall)
+glow = np.where(high > 0, .42 * np.exp(-(high / 9) ** 2), 0)
 lit = np.round(np.clip(np.maximum(rim, glow), 0, 1) * 255)
-save('year-edge.png', np.concatenate([np.round(track(np.round(pu * 240) / 240)) * (lit > 0)[..., None], lit[..., None]], -1), 'RGBA')
+save('year-edge.png', np.concatenate([hue * (lit > 0)[..., None], lit[..., None]], -1), 'RGBA')
+air = np.where(high > -6, .30 * np.exp(-np.clip(high, 0, None) / 40) * np.clip((UP - high) / 60, 0, 1), 0)
+save('year-air.png', np.concatenate([hue, np.round(air * 255)[..., None]], -1)[::2, ::2], 'RGBA')
 ground = np.clip(.5 - high, 0, 1) * 255
 save('year-ground.png', np.concatenate([np.broadcast_to(BG, (*high.shape, 3)), ground[..., None]], -1)[::2, ::2], 'RGBA')
 # one ray of that light: brightest at its foot, soft on both sides

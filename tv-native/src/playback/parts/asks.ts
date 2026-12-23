@@ -1,7 +1,7 @@
 // What a press in the player asks of the rest of the app: who is in it, another version, telling what
 // is wrong. The film waits while a panel is up, unless others are watching it too.
 import {useEffect, useState} from 'react';
-import {api} from '../../api';
+import {api, XrayQuery} from '../../api';
 import {afterFocusLeaves} from '../../focus';
 import {canNavigate} from '../../navLock';
 import {useMe} from '../../navSection';
@@ -22,14 +22,22 @@ const then = (p: Session, open: () => void) => {
   else afterFocusLeaves(open);
 };
 
-export const whoIsThis = (p: Session) => {
-  const {item: it, paused} = p.s;
+/** What to ask for the people of what plays. */
+export const whoOf = (p: Session): {query: XrayQuery; title: string} => {
+  const it = p.s.item;
   const s = p.stream;
-  if (!p.ours()) p.set({paused: true});
   const library = it?.id && !String(it.id).startsWith('torrent|');
-  openXray({
+  return {
     query: library ? {itemId: it.id} : {type: s?.season ? 'series' : 'movie', imdbId: s?.imdbId || it?.imdbId || null, season: seasonOf(p), episode: episodeOf(p)},
     title: nameOf(p),
+  };
+};
+
+export const whoIsThis = (p: Session) => {
+  const {paused} = p.s;
+  if (!p.ours()) p.set({paused: true});
+  openXray({
+    ...whoOf(p),
     onClose: () => {
       if (!paused && !p.ours()) p.set({paused: false});
     },

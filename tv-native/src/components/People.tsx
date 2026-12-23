@@ -8,7 +8,6 @@ import Sheet, {LIST_FADE, Group, Say, sheetStyles} from './Sheet';
 import {artSrc, HeroItem, ImgSource, LIST_ADDED, PersonCredit, XrayPerson, XrayQuery} from '../api';
 import {useFocusFallback} from '../focus';
 import {setMyList} from '../myList';
-import {closeOverlay} from '../overlay';
 import {rootNav} from '../rootNav';
 import {didOf, lifeOf, usePerson, useWhoIsIn, Who} from '../title/people';
 import {showToast} from '../toast';
@@ -18,20 +17,17 @@ import theme from '../theme';
 const {colors} = theme;
 const MAX_TITLES = 40;
 
-export function PeopleSheet({query, title, onClose}: {query: XrayQuery; title: string; onClose?: () => void}) {
+/** Beside a film that stands: whose face is that? The picture stays as bright as it is. */
+export function PeopleSheet({query, title, onClose: close}: {query: XrayQuery; title: string; onClose: () => void}) {
   const {data, groups, waiting, nobody} = useWhoIsIn(query);
   const [person, setPerson] = useState<XrayPerson | null>(null);
-  const close = useCallback(() => {
-    closeOverlay();
-    onClose?.();
-  }, [onClose]);
   useEffect(() => {
     track('feat', {f: 'xray_tv'});
   }, []);
   const ep = data?.episode;
   return (
     <>
-      <Sheet title="Who is in this" sub={ep ? `${title}, season ${ep.season}, episode ${ep.episode}` : data?.title || title} onClose={close}>
+      <Sheet overFilm title="Who is in this" sub={ep ? `${title}, season ${ep.season}, episode ${ep.episode}` : data?.title || title} onClose={close}>
         {waiting ? <Waiting /> : null}
         {nobody ? (
           <>
@@ -48,7 +44,7 @@ export function PeopleSheet({query, title, onClose}: {query: XrayQuery; title: s
           </React.Fragment>
         ))}
       </Sheet>
-      {person ? <PersonSheet who={person} of={data?.imdbId || query.imdbId} type={data?.type || query.type} onClose={() => setPerson(null)} /> : null}
+      {person ? <PersonSheet who={person} of={data?.imdbId || query.imdbId} type={data?.type || query.type} overFilm onClose={() => setPerson(null)} /> : null}
     </>
   );
 }
@@ -79,7 +75,7 @@ const Title = React.memo(function Title({c, listed, focus, first, onPress}: {c: 
 });
 
 /** One person and what they made. */
-export function PersonSheet({who, of, type, onClose}: Who & {onClose: () => void}) {
+export function PersonSheet({who, of, type, overFilm, onClose}: Who & {overFilm?: boolean; onClose: () => void}) {
   const {profileId} = rootNav();
   const {data, failed} = usePerson({who, of, type}, profileId);
   // pressed here: over what the server said, also when its second answer arrives late
@@ -124,6 +120,7 @@ export function PersonSheet({who, of, type, onClose}: Who & {onClose: () => void
 
   return (
     <Sheet
+      overFilm={overFilm}
       onClose={onClose}
       own={some}
       head={

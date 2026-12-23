@@ -11,6 +11,7 @@ import {edgeAt, Look} from './look';
 import {raysOf} from './story';
 
 const EDGE_SRC = require('../../assets/year-edge.png');
+const AIR_SRC = require('../../assets/year-air.png');
 const GROUND_SRC = require('../../assets/year-ground.png');
 const RAY_SRC = require('../../assets/year-ray.png');
 
@@ -98,6 +99,7 @@ function StageView({at, light, byHour, calm, look, children}: {
           <Image source={GLOW_SRC} fadeDuration={0} style={[styles.glow, {width: glow, height: glow}]} />
         </Animated.View>
       ) : null}
+      <Image source={AIR_SRC} fadeDuration={0} resizeMode="stretch" style={[picture, {top, opacity: 0.65}]} />
       <Image source={EDGE_SRC} fadeDuration={0} resizeMode="stretch" style={[picture, {top, opacity: 0.22}]} />
       {/* the lit part: a window that slides in from the left, its picture sliding back to stay in place */}
       <Animated.View style={[picture, styles.window, {top, transform: moves.window}]}>
