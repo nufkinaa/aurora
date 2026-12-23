@@ -28,6 +28,8 @@ before(async () => {
   app.get("/typed", (req, res) => { res.setHeader("Content-Type", req.query.t); res.sendFile(path.join(dir, "film.mkv")); });
   app.get("/file/:f", (req, res) => res.sendFile(path.join(dir, req.params.f)));
   app.get("/download/:f", (req, res) => res.download(path.join(dir, req.params.f)));
+  // (as the doors of the backups and of the apps do it: once the answer has begun they have nothing left to say)
+  app.get("/told/:f", (req, res) => res.sendFile(path.join(dir, req.params.f), (err) => { if (err && !res.headersSent) res.status(404).send("not there"); }));
   app.use("/static", express.static(dir));
   server = http.createServer(app);
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
@@ -100,6 +102,20 @@ test("nothing that goes this way is ever packed: the packing does not say when a
     const r = await through(p, { "Accept-Encoding": "gzip" });
     assert.deepEqual([r.headers["content-encoding"], r.through, zlib.gunzipSync(r.body).equals(whole)], ["gzip", 0, true], p);
   }
+});
+
+test("a drive that goes away in the middle ends the answer, also where somebody wanted to be told of it", { timeout: 20000 }, async (t) => {
+  sendfilms.install();
+  const read = fs.read;
+  t.after(() => { fs.read = read; });
+  for (const f of ["film.mkv", "words.txt"]) { // (through the buffers, and what may be packed the old way)
+    let n = 0;
+    fs.read = (...a) => (++n < 3 ? read(...a) : a.at(-1)(Object.assign(new Error("i/o error, read"), { code: "EIO", syscall: "read" }), 0));
+    for (const door of ["/told/", "/file/"]) { n = 0; await assert.rejects(get(door + f), /aborted|ECONNRESET|socket hang up/, door + f); }
+    fs.read = read;
+  }
+  const none = await get("/told/nothing.mkv");
+  assert.deepEqual([none.status, String(none.body)], [404, "not there"], "one that never began is still answered in words");
 });
 
 test("AURORA_FILM_BUFFERS=0: nothing is replaced, and the log says that it is switched off", () => {
