@@ -669,3 +669,25 @@ test("the newest copy is put back: last night's backup when it is newer than the
     rm(dir);
   }
 });
+
+test("a save that failed, and the change taken back: what the disk holds is what is wanted, so nothing is 'unsaved' any more", async () => {
+  const dir = tmp();
+  const real = { ...I.io };
+  const s = new JsonStore(path.join(dir, "settings.json"), { lang: "en" });
+  try {
+    s.data.lang = "he";
+    s.flush();
+    I.io.openSync = () => { throw Object.assign(new Error("ENOSPC: no space left on device"), { code: "ENOSPC" }); };
+    s.data.lang = "fr";
+    await quiet(async () => { assert.equal(s.flush(), false); });
+    assert.deepEqual(js.status().unsaved, ["settings.json"]);
+    s.data.lang = "he";
+    assert.equal(s.flush(), true);
+    assert.deepEqual(js.status().unsaved, [], "the admin's checks would go on saying 'cannot be saved, do not restart'");
+    assert.equal(s.failures, 0);
+  } finally {
+    Object.assign(I.io, real);
+    forget(s);
+    rm(dir);
+  }
+});

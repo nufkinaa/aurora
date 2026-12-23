@@ -926,6 +926,8 @@ class JsonStore {
   _unchanged(snap) {
     if (snap.digest !== this._written || this._writer.inflight || !fs.existsSync(this.filePath)) return false;
     if (this.rev === snap.rev) this.dirty = false;
+    this.unsavedSince = 0; // (a change that could not be written was taken back)
+    this.failures = 0;
     this.skipped++;
     this._wrote(snap);
     return true;
