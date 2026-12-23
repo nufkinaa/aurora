@@ -5,6 +5,8 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 
 const telemetry = require("../src/telemetry");
+const plan = require("../src/media/overnightplan");
+const { latestScheduled, nextScheduled, isDue } = require("../src/lib/drivecopies")._internals;
 const js = require("../src/lib/jsonstore");
 
 const kept = telemetry.sessions.data.splice(0);
@@ -20,4 +22,20 @@ test("the admin's chart of what was watched has every day once, late in the even
   assert.equal(autumn.reduce((sec, d) => sec + d.watchSec, 0), 3600, "an hour watched once is told once");
   const spring = days(at(2027, 3, 30, 0, 20), 7);
   assert.deepEqual(spring.map((d) => d.day), ["2027-03-24", "2027-03-25", "2027-03-26", "2027-03-27", "2027-03-28", "2027-03-29", "2027-03-30"]);
+});
+
+test("the quiet hours begin and end when the setting says, the night after the clocks went forward as well", () => {
+  const s = plan.settingsOf({}); // 02:00 to 07:00
+  assert.equal(plan.nextStart(at(2027, 3, 25, 18), s), at(2027, 3, 26, 3), "that night there is no 02:00");
+  assert.equal(plan.nextStart(at(2027, 3, 26, 18), s), at(2027, 3, 27, 2), "the next night there is");
+  assert.equal(plan.windowEnd(at(2027, 3, 26, 4), plan.settingsOf({ from: "23:00", to: "02:30" })), at(2027, 3, 27, 2, 30));
+  assert.equal(plan.nextStart(at(2026, 12, 31, 12), s), at(2027, 1, 1, 2), "over New Year");
+});
+
+test("the copies on every drive: once a day, the night of the change too", () => {
+  const made = { lastOkAt: at(2027, 3, 25, 2, 35) };
+  assert.equal(isDue(made, at(2027, 3, 26, 0, 10), "02:30"), false, "Thursday's copy was made at its time");
+  assert.equal(latestScheduled(at(2027, 3, 26, 0, 10), "02:30"), at(2027, 3, 25, 2, 30));
+  assert.equal(nextScheduled(at(2027, 3, 26, 12), "02:30"), at(2027, 3, 27, 2, 30));
+  assert.equal(nextScheduled(at(2026, 12, 31, 12), "04:00"), at(2027, 1, 1, 4));
 });
