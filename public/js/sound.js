@@ -6,6 +6,7 @@
 // A browser on two speakers downmixes it as ffmpeg did. localStorage aurora-surround=0 keeps a
 // device on stereo.
 import { ls } from "./store.js";
+import { appleWebKit } from "./player/element.js";
 import { dataMode } from "./net.js";
 
 const AAC = 'audio/mp4; codecs="mp4a.40.2"';
@@ -38,8 +39,7 @@ const aacDecodes = () => {
 
 // Apple's players: kept on stereo until a real iPhone has played a 5.1 stream
 // (aurora-surround=1 turns it on there, for that check).
-export const appleWebKit = (ua = (typeof navigator !== "undefined" && navigator.userAgent) || "") =>
-  /iPhone|iPad|iPod/.test(ua) || (/AppleWebKit/.test(ua) && /Safari\//.test(ua) && !/Chrome|Chromium|CriOS|Edg|Android/.test(ua));
+export { appleWebKit };
 
 /** Does this browser take more than two channels? */
 export const surroundOk = () => {

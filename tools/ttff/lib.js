@@ -32,23 +32,28 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // ---------- the instance ----------
 // `tree`: a snapshot made by snapshot.js — the app comes from there instead
 // of the working tree.
-const startInstance = async ({ verbose = false, config = {}, tree = null } = {}) => {
+// `cores`: the server (and every ffmpeg it starts) gets that many of this machine's CPU
+// threads, the lowest ones: 8 is the public server (docs/nufurora.md).
+// TTFF_MORE: a folder with more films ("Name (Year)/Name (Year).mkv"); their key is their name in
+// small letters with dashes.
+const MEASURED = ["encode-calibration.json", "tonemap-speed.json"];
+const startInstance = async ({ verbose = false, config = {}, tree = null, cores = 0 } = {}) => {
   media.build({ quiet: true });
   const server = require(tree ? path.join(require("./snapshot").treeDir(tree), "scripts", "ui-test-server.js") : "../../scripts/ui-test-server");
   // The machine's encode speed, as the server measured it the first time (a
   // real server keeps it in data/cache and measures once; every private
   // instance has an empty data folder and would measure again — twenty
   // seconds of 1080p encoding, half a minute after each boot, in the middle
-  // of what is being timed). The first instance's measurement is kept here
-  // and handed to the ones after it.
-  const calFile = path.join(__dirname, ".runs", "encode-calibration.json");
-  let cal = null;
-  try { cal = JSON.parse(require("fs").readFileSync(calFile, "utf8")); } catch {}
+  // of what is being timed; the tone mapping's at the first HDR film). The first
+  // instance's measurements are kept here and handed to the ones after it.
+  const kept = {};
+  for (const f of MEASURED) { try { kept[`cache/${f}`] = JSON.parse(require("fs").readFileSync(path.join(__dirname, ".runs", f), "utf8")); } catch {} }
   const srv = await server.start({
     verbose,
-    ...(cal ? { seed: { "cache/encode-calibration.json": cal } } : {}),
+    seed: kept,
+    ...(cores > 0 ? { preload: [path.join(__dirname, "pin.js")], env: { TTFF_CORES: String(cores) } } : {}),
     config: {
-      libraries: { movies: [path.join(media.ROOT, "movies")], shows: [path.join(media.ROOT, "shows")] },
+      libraries: { movies: [path.join(media.ROOT, "movies"), ...(process.env.TTFF_MORE ? [process.env.TTFF_MORE] : [])], shows: [path.join(media.ROOT, "shows")] },
       ...config,
     },
   });
@@ -95,18 +100,57 @@ const startInstance = async ({ verbose = false, config = {}, tree = null } = {})
       if (m) titles[t.key] = { key: t.key, id: m.id, duration: m.duration, item: m, why: t.why };
     }
   }
-  if (!cal) {
+  if (process.env.TTFF_MORE) {
+    for (const m of lib.movies) {
+      if (Object.values(titles).some((t) => t.id === m.id)) continue;
+      const key = m.title.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+      titles[key] = { key, id: m.id, duration: m.duration, item: m, why: "TTFF_MORE" };
+    }
+  }
+  if (Object.keys(kept).length < MEASURED.length) {
     const stop = srv.stop;
     srv.stop = async () => {
       try {
         const fs = require("fs");
-        const made = path.join(srv.dataDir, "cache", "encode-calibration.json");
-        if (fs.existsSync(made)) { fs.mkdirSync(path.dirname(calFile), { recursive: true }); fs.copyFileSync(made, calFile); }
+        for (const f of MEASURED) {
+          const made = path.join(srv.dataDir, "cache", f);
+          if (!kept[`cache/${f}`] && fs.existsSync(made)) { fs.mkdirSync(path.join(__dirname, ".runs"), { recursive: true }); fs.copyFileSync(made, path.join(__dirname, ".runs", f)); }
+        }
       } catch {}
       return stop();
     };
   }
   return { srv, api, titles };
+};
+
+// Other people watching an encode while a start is measured: each reads a film's H.264 the way a
+// player does, thirty seconds ahead of the one it plays. Returns stop().
+const otherViewers = async (inst, n, { except = [], leadSec = 30, settleMs = 6000 } = {}) => {
+  const films = Object.values(inst.titles).filter((t) => !t.showId && t.duration > 1000 && !except.includes(t.key)).slice(0, n);
+  let on = true;
+  for (const t of films) {
+    (async () => {
+      const base = `${inst.srv.url}/stream/transcode/${t.id}/jit/`;
+      const from = 300;
+      const text = await (await fetch(`${base}index.m3u8?v=h264`)).text();
+      const t0 = Date.now();
+      let at = 0;
+      let dur = 0;
+      for (const line of text.split("\n")) {
+        const m = /^#EXTINF:([\d.]+)/.exec(line);
+        if (m) dur = parseFloat(m[1]);
+        if (!line || line[0] === "#") continue;
+        const start = at;
+        at += dur;
+        if (at <= from) continue;
+        while (on && start - from > (Date.now() - t0) / 1000 + leadSec) await sleep(200);
+        if (!on) return;
+        await (await fetch(new URL(line, base))).arrayBuffer();
+      }
+    })().catch(() => {});
+  }
+  await sleep(settleMs);
+  return () => { on = false; };
 };
 
 // ---------- the browser ----------
@@ -480,4 +524,4 @@ const digest = ({ t0, videos, requests, watchMs, expectFrom = 0 }) => {
   return out;
 };
 
-module.exports = { CONDITIONS, rttOf, sleep, startInstance, launch, PAGE_PROBE, netlog, digest, median, throttle, media, kindOf };
+module.exports = { CONDITIONS, rttOf, sleep, startInstance, launch, PAGE_PROBE, netlog, digest, median, throttle, media, kindOf, otherViewers };

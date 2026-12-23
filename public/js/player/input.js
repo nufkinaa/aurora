@@ -1,5 +1,6 @@
 // Fingers, the mouse, the keyboard and remotes.
-//   a tap on the picture: shows the controls, or hides them; it never pauses on a phone
+//   a tap on the picture: shows the controls, or hides them (a film that stands still too, for
+//   its picture); it never pauses on a phone
 //   two taps on a side: 10 seconds; in the middle: full screen
 //   the picture held down: double speed for as long as it is held
 import { el } from "../ui.js";
@@ -52,12 +53,17 @@ export const addInput = (player) => {
   video.addEventListener("contextmenu", (e) => { if (down && down.touch) e.preventDefault(); });
 
   let taps = null;
+  let shown = false; // the controls were there when the first of two taps came
   let chain = { side: 0, until: 0 };
   const jump = (side, e) => {
     ripple(side < 0 ? "left" : "right", e.clientX, e.clientY);
     skip(side);
     chain = { side, until: Date.now() + 700 };
   };
+  // Safari wanted a press: any will do, on the picture or on what stands there before it.
+  const wanted = () => { const yes = player.playBlocked && video.paused; if (yes) togglePlay(); return yes; };
+  const wait = overlay.querySelector(".player-wait");
+  if (wait) wait.addEventListener("click", wanted);
   video.addEventListener("click", (e) => {
     if (held) { held = false; return; }
     if (player.panelOpen()) return player.closePanel(); // the picture closes what lies on it
@@ -71,14 +77,16 @@ export const addInput = (player) => {
     if (taps) {
       clearTimeout(taps);
       taps = null;
-      if (touch && side) return jump(side, e);
+      if (touch && side) { if (shown) showControls(); return jump(side, e); }
       return toggleFullscreen();
     }
-    // (a finger sees the controls at once: a second tap costs them nothing)
-    if (touch && hidden) showControls();
+    if (touch && wanted()) return;
+    // (a finger is answered at once: a second tap costs the controls nothing)
+    shown = !hidden;
+    if (touch) { if (hidden) showControls(); else hideControls(true); }
     taps = setTimeout(() => {
       taps = null;
-      if (touch) { if (!hidden) hideControls(); } else togglePlay();
+      if (!touch) togglePlay();
     }, TAP_GAP_MS);
   });
 

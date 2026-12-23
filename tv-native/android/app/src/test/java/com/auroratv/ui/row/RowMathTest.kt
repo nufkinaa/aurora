@@ -1,6 +1,7 @@
 package com.auroratv.ui.row
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class RowMathTest {
@@ -30,6 +31,20 @@ class RowMathTest {
     assertEquals(19, RowMath.indexOfLeft(84.0 + 30 * 136.0, 84.0, 136.0, 20))
     assertEquals(0, RowMath.indexOfLeft(0.0, 84.0, 136.0, 20))
     assertEquals(0, RowMath.indexOfLeft(500.0, 84.0, 0.0, 20)) // no geometry yet
+  }
+
+  @Test fun theShelfGoesWhereTheCardWithTheFocusIsNotWhereItsViewWas() {
+    val a = RowAim()
+    assertNull(a.focused(764.0)) // no geometry yet
+    a.step = 136.0
+    a.contentLeft = 84.0
+    a.count = 8
+    a.most = 6
+    assertEquals(-4 * 136.0, a.focused(84.0 + 5 * 136)!!, 0.0) // the slot of card 5 has the focus…
+    a.most = 2 // (the shelf itself changed: nothing moves until the next press)
+    assertNull(a.drawn(84.0 + 5 * 136))
+    assertEquals(0.0, a.drawn(84.0)!!, 0.0) // …and is laid out as the first card
+    assertNull(a.drawn(84.0))
   }
 
   @Test fun recycledSlotsArePaintedFromLeftToRight() {

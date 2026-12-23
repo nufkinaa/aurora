@@ -288,8 +288,9 @@ export const forgetWarm = (prefix = "") => {
   if (!prefix || "/api/home".startsWith(prefix)) homeInFlight.clear();
 };
 
-const post = (url, body) =>
+const post = (url, body, more = null) =>
   json(url, {
+    ...more,
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -537,7 +538,7 @@ export const api = {
   // session → profile unlock token (a signed-in device never retypes the password)
   sessionProfileToken: () => post("/api/auth/profile-token", {}),
   setProfileEmail: (profileId, email) => post(`/api/profiles/${encodeURIComponent(profileId)}/email`, { email }),
-  googleWebFinish: (state, keep) => post("/api/auth/google/web-finish", { state, keep }),
+  googleWebFinish: (state, keep, here) => post("/api/auth/google/web-finish", { state, keep, here }),
   // TV pairing by QR: the phone's confirm screen (#/pair/:code)
   devicePairDescribe: (code) => json(`/api/auth/device/describe/${encodeURIComponent(code)}`),
   devicePairApprove: (code) => post("/api/auth/device/approve", { code }),
@@ -634,7 +635,7 @@ export const api = {
   // at, sentAt } when the position was reached earlier (sentAt is this device's clock, so its
   // offset does not matter), or { undo: true }.
   saveProgress: (id, itemId, position, duration, item, extra = null) =>
-    historyWrite(post(`/api/profiles/${id}/progress`, { itemId, position, duration, item, ...(extra || {}) })),
+    historyWrite(post(`/api/profiles/${id}/progress`, { itemId, position, duration, item, ...(extra || {}) }, { keepalive: true })), // (it outlives a page that is closed)
   clearProgress: (id, itemId) =>
     historyWrite(json(`/api/profiles/${id}/progress/${encodeURIComponent(itemId)}`, { method: "DELETE" })),
   // What this person has watched, one line per film or show; one line of it gone, or (no key) all.
