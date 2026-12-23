@@ -141,7 +141,7 @@ ui.test("watched shows on the franchise page, and Home offers the next one", asy
   await goto("#/");
   const row = page.locator('#app section.row[data-row-id="new-episodes"]');
   await row.waitFor({ timeout: 20000 });
-  assert.match(await row.locator(".row-title, h2").first().innerText(), /Next for you/);
+  assert.match(await row.locator(".row-title, h2").first().textContent(), /Next for you/); // (a row far below is not laid out, and has no innerText)
   const labels = await row.locator(".card").evaluateAll((cs) => cs.map((c) => c.getAttribute("aria-label") || c.innerText));
   assert.equal(labels.length, 1);
   assert.match(labels[0], /Test Film Two/);
