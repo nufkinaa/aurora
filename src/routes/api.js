@@ -1098,14 +1098,15 @@ const homeSteps = function* (profileId, kid, slim) {
       }
       const follow = { watchlist: profiles.getWatchlist(profileId), ratings, catalogue };
       newEpisodes.warm(follow).catch(() => {});
+      const whole = may ? { cap: Infinity, limit: Infinity } : {}; // (a child's: chosen from all of them, not left over from the first few)
       let films = [];
       try {
         const used = new Set(cw.flatMap((i) => [i.imdbId, i.id]).filter(Boolean));
-        films = require("../media/franchises/service").homeRow(profileId, { used });
+        films = require("../media/franchises/service").homeRow(profileId, { used, ...whole });
       } catch (e) {
         console.warn("[franchises] home row failed:", e && e.message ? e.message : e);
       }
-      return { id: "new-episodes", title: "Next for you", min: 1, items: [...newEpisodes.select({ ...follow, watched }), ...films] };
+      return { id: "new-episodes", title: "Next for you", min: 1, items: fit([...newEpisodes.select({ ...follow, watched, ...whole }), ...films]) };
     });
 
     // From people you know (routes/household.js: up to 15, by how many

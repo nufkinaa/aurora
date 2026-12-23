@@ -156,3 +156,9 @@ test("Next for you: an episode seen from the library does not come back as new w
   S("lib/answermemo").clear();
   assert.deepEqual(await nextForYou("ann"), []);
 });
+
+test("Next for you in Children mode: the child's show is there behind more of the parent's than the row holds", async () => {
+  for (let n = 1; n <= 24; n++) follow("kid", n, { id: 2, title: "Grown", c: "TV-MA", a: 17 });
+  follow("kid", 30, { id: 3, title: "Cartoon", c: "TV-Y", a: 0 });
+  assert.deepEqual(await nextForYou("kid"), ["Cartoon 30"]);
+});
