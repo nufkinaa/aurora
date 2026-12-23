@@ -242,6 +242,19 @@ const roomFor = (bytes) => {
   } catch { return null; }
 };
 
+const SHORT = "the server is short on disk space — try a smaller size, or again later";
+// About what a copy will weigh: the file itself, or what the size says for its length.
+const weightOf = (srcPath, v) => {
+  const { q } = splitV(v);
+  const m = q === "original" ? null : metadata.getCached(srcPath);
+  return (m && m.duration ? Math.round((KBPS[q] * 1000 / 8) * m.duration) : 0) || fs.statSync(srcPath).size;
+};
+// ...and what the copy being made in the other lane still has to write
+const stillToWrite = (lane) => {
+  const job = lanes[lane] ? jobs.get(lanes[lane]) : null;
+  return job && job.state === "working" ? (job.weight || 0) * (1 - (job.progress || 0)) : 0;
+};
+
 // What a repackaging costs: the picture is copied in seconds, but a sound the device
 // can't play (AC-3, DTS, E-AC-3: most films) is converted, at roughly 20× real time
 // on a busy server. A 2-hour film is minutes.
@@ -454,11 +467,9 @@ const prepare = (id, quality, caps = {}, { keepMs = 0, person: asPerson = null }
   // Room first: clear what is not needed, then refuse rather than fill the disk the
   // library and the downloads live on.
   sweep();
-  const opt = (options(id, caps).options || []).find((o) => o.quality === splitV(q).q);
-  const need = (opt && opt.sizeBytes) || fs.statSync(e.path).size;
-  if (roomFor(need) === false) {
+  if (roomFor(weightOf(e.path, q)) === false) {
     console.warn(`[offline] ${id} at ${q}: not made — the server is short on disk space`);
-    return { state: "error", quality: splitV(q).q, error: "the server is short on disk space — try a smaller size, or again later" };
+    return { state: "error", quality: splitV(q).q, error: SHORT };
   }
   const lane = isEncode(q) ? "encode" : "copy";
   jobs.set(key, { state: "queued", progress: 0, caps, keepMs, ahead: !person, wanted: person ? 1 : 0, lane, queuedAt: Date.now() });
@@ -701,6 +712,10 @@ const start = ({ id, q, ahead, e, job, place, vf = null }) => {
   const meta = metadata.getCached(e.path);
   const duration = meta && meta.duration ? meta.duration : 0;
   const lane = job.lane || (place ? "encode" : "copy");
+  // (there was room when it was asked for; the copies before it in the line have been made since)
+  job.weight = weightOf(e.path, q);
+  const need = job.weight + stillToWrite(lane === "copy" ? "encode" : "copy");
+  if (roomFor(need) === false && (sweep(), roomFor(need) === false)) throw new Error(SHORT);
   job.state = "working";
   job.progress = 0;
   job.shed = false;

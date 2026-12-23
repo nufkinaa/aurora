@@ -314,6 +314,32 @@ test("the film's drive drops out half way: ffmpeg ends as if all were well, but 
   });
 });
 
+test("a season asked for in one go: each had room when it was asked for, but not all of them — the disk is not filled to the brim", async (t) => {
+  await harness(async ({ spawned }) => {
+    const GB = 1024 ** 3;
+    let free = 12 * GB;
+    const { statfsSync } = fs;
+    fs.statfsSync = () => ({ bavail: free, bsize: 1 });
+    t.after(() => { fs.statfsSync = statfsSync; });
+    // (600 s at 720p: about 170 MB; five gigabytes always stay free)
+    offline.prepare("hevcfilm0001", "720", {});
+    offline.prepare("hevcfilm0002", "720", {});
+    await tick();
+    assert.equal(offline.status("hevcfilm0002", "720").state, "queued");
+    free = 5.1 * GB; // the first one took what there was
+    spawned[0].finish();
+    await tick();
+    assert.equal(spawned.length, 1, "the second is not begun");
+    const st = offline.status("hevcfilm0002", "720");
+    assert.equal(st.state, "error");
+    assert.match(st.error, /short on disk space/);
+    free = 12 * GB;
+    offline.prepare("hevcfilm0002", "720", {});
+    await tick();
+    assert.equal(offline.status("hevcfilm0002", "720").state, "working", "asked again once there is room");
+  });
+});
+
 test("an ffmpeg that cannot start, or goes silent, ends as a failure the phone can show — never 'working' for ever", async () => {
   await harness(async ({ spawned, logs }) => {
     const realSpawn = O.spawner.spawn;
