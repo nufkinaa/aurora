@@ -6,6 +6,7 @@ import TestRenderer, {act} from 'react-test-renderer';
 
 let mockReads = 0;
 let mockKids: {maxAge: number} | null = null;
+let mockName = 'A';
 const mockHellos: unknown[] = [];
 jest.mock('../../src/api', () => {
   const real = jest.requireActual('../../src/api');
@@ -17,7 +18,7 @@ jest.mock('../../src/api', () => {
     api: {
       ...real.api,
       state: async () => ({}),
-      profiles: async () => (mockReads++, [{id: 'p1', name: 'A', prefs: {usageStats: false}, kids: mockKids}, {id: 'p2', name: 'B'}]),
+      profiles: async () => (mockReads++, [{id: 'p1', name: mockName, prefs: {usageStats: false}, kids: mockKids}, {id: 'p2', name: 'B'}]),
       updateProfile: async (_: string, b: {prefs: object}) => ({id: 'p1', name: 'A', prefs: b.prefs}),
     },
   };
@@ -71,6 +72,7 @@ beforeEach(() => {
   store.set('aurora.token', 't');
   mockReads = names.length = mockHellos.length = 0;
   mockKids = null;
+  mockName = 'A';
 });
 afterEach(() => act(async () => tree.unmount()));
 
@@ -91,6 +93,14 @@ test('back in front, the record is read again; one that says nothing new draws n
   expect(mockReads).toBe(2);
   expect(names.length).toBe(drawn);
   expect(mockHellos).toHaveLength(1);
+});
+
+test('a name or a face changed on the phone is on the rail when the TV is back in front', async () => {
+  await start();
+  mockName = 'Dana';
+  await act(async () => refreshPerson());
+  expect(names[names.length - 1]).toBe('Dana');
+  expect(mockHellos[mockHellos.length - 1]).toMatchObject({id: 'p1', name: 'Dana'}); // (and in a watch party)
 });
 
 test('a children\'s profile is locked to this TV by the same read', async () => {

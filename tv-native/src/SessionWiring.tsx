@@ -40,7 +40,7 @@ export default function SessionWiring() {
     // before the box's own copy has been read (loadPrefs waits for it) is
     // held, not sent — a person who said no is never reported for the first
     // seconds of a session, and one who said yes loses nothing of them.
-    setProfileReadSink((id, prefs) => patchMe(id, {prefs: prefs as never}));
+    setProfileReadSink(patchMe);
     enterPerson(profileId, id => loadMe(id, JUST_READ_MS));
     const offPerson = onPersonPrefs(p => {
       setUsageEnabled(p.usageStats !== false);
