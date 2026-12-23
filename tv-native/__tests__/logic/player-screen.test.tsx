@@ -512,6 +512,36 @@ describe('when it stops', () => {
     expect(mockVideo.props.source.uri).toMatch(comes);
   });
 
+  test('"Less data", then a jump far away the server says a quick no to at first: the lighter picture still comes', async () => {
+    await open({...film, audio: {compatible: false}});
+    await start();
+    await act(async () => mockVideo.props.onLoad({duration: 300, naturalSize: {}, audioTracks: [{selected: true}]}));
+    const usual = globalThis.fetch;
+    const answers = [() => new Promise(() => {}), async () => ({...busy(), status: 500})];
+    (globalThis as {fetch: unknown}).fetch = jest.fn((u: string) => (answers.shift() || usual)(u as never));
+    await key('menu');
+    await press('Less data');
+    await act(async () => void activePlayer()!.seekTo(3000));
+    await wait(3000);
+    expect(answers).toHaveLength(0);
+    expect(mockVideo.props.source.uri).toMatch(/f1\/2998\/index\.m3u8\?v=h264-720/);
+  });
+
+  test('another sound, then "Less data" that is refused before the sound is there: the sound still comes', async () => {
+    mockServer.features = {};
+    await open({...film, audioTracks: ['eng', 'fre'].map((language, index) => ({index, language, original: !index}))});
+    await start(600);
+    const usual = globalThis.fetch;
+    const refused = async () => ({...busy(), status: 500});
+    (globalThis as {fetch: unknown}).fetch = jest.fn((u: string) => new Promise(done => setTimeout(() => done((/v=h264-/.test(u) ? refused : usual)(u)), 1000)));
+    await act(async () => void activePlayer()!.setAudio('1'));
+    await key('menu');
+    await press('Less data');
+    await wait(5000);
+    expect(said()).toContain('A lighter picture is not possible right now');
+    expect(mockVideo.props.source.uri).toMatch(/v=copy&a=1/);
+  });
+
   test('"Less data" the server has no room for: the film goes on, and is not taken for one that waits', async () => {
     mockServer.features = {};
     await open(film);

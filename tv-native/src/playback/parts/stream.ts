@@ -128,6 +128,7 @@ export const addStream = (p: Session) => {
     p.localDur = 0;
     p.loadedUri = null;
     p.codec = v;
+    p.light = null;
     p.resumeAt = 0; // it begins there: no seek on top
     p.cur = p.buf = p.clockCur = p.heldFrom = sec;
     p.clockAt = Date.now();
@@ -153,7 +154,7 @@ export const addStream = (p: Session) => {
     const token = ++p.probeToken;
     const alive = () => !p.gone && token === p.probeToken;
     let clock: Clock | null = null;
-    p.probing = v;
+    p.probing = true;
     p.set({buffering: true, seekWait: {target, at: Date.now()}});
     try {
       const out = await whenRoom(
@@ -195,7 +196,7 @@ export const addStream = (p: Session) => {
   // unless this device cannot show the picture (one made overnight played in its place). A lighter picture
   // that was chosen and is not there yet stays chosen.
   p.formFor = dub => {
-    if (p.probing && p.probing.startsWith('h264-')) return p.probing;
+    if (p.light) return p.light;
     if (p.s.onServer || !p.s.item) return p.codec;
     const way = wayOf(p.s.item, dub);
     return way.kind === 'prepared' ? way.prep.kind : way.kind === 'server' ? way.v : 'copy';
@@ -241,9 +242,10 @@ export const addStream = (p: Session) => {
     const ask = async (sec: number): Promise<void> => {
       const g = p.gen;
       const ok = await p.startStreamAt(base!, sec, v, {fallbackToZero: sec < 5});
+      while (ok && p.probing && !p.gone) await sleep(300);
       if (p.gone || mine !== asks) return; // (one chosen after it goes on asking)
-      // (a jump in what plays took this one's place, and no stream came of it: the sound is wanted there)
-      if (ok && p.everPlayed && p.gen === g && !p.probing) return ask(p.s.seekPreview ?? p.cur);
+      // (a jump or a lighter picture took this one's place, and no stream came of it: the sound is wanted there)
+      if (ok && p.everPlayed && p.gen === g) return ask(p.s.seekPreview ?? p.cur);
       const was = before!;
       before = null;
       if (ok) return;

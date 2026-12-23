@@ -12,7 +12,7 @@ import {playerError} from '../../telemetry';
 import {track} from '../../usage';
 import {toMedia} from '../clock';
 import {againStep, CARD_RETRY_MS, REFUSED_UNDER_S, sameSpot, spotOf, watchNew, watchReset, watchTick} from '../recovery';
-import {APP_ID, PHONE, Session} from '../session';
+import {APP_ID, PHONE, Session, sleep} from '../session';
 import {tuning} from '../tuning';
 import {askWhole, dubFor, wayOf} from '../way';
 
@@ -159,6 +159,7 @@ export const addRepair = (p: Session) => {
     return true;
   };
   // A lighter picture, from the same second; the lightest when the line is the trouble.
+  let lowers = 0;
   p.lower = (v = 'h264-480') => {
     const base = p.s.item?.transcodeBase;
     if (!base) return;
@@ -169,14 +170,16 @@ export const addRepair = (p: Session) => {
     p.switched = true; // (nothing may undo this one)
     if (v === 'h264-480') track('feat', {f: 'slow_start_lower'});
     const {gen} = p;
+    const mine = ++lowers;
+    p.light = v;
     const ask = async (): Promise<void> => {
       const ok = await p.startStreamAt(base, p.s.seekPreview ?? spot(), v);
-      if (p.gone) return;
-      if (ok) {
-        // (a jump in what plays took its place, and no stream came of it: it is wanted there)
-        if (p.everPlayed && p.gen === gen && !p.probing) return ask();
-        return;
-      }
+      while (ok && p.probing && !p.gone) await sleep(300);
+      if (p.gone || mine !== lowers) return;
+      // (a jump or another sound took its place, and no stream came of it: it is wanted there)
+      if (ok && p.everPlayed && p.gen === gen) return ask();
+      p.light = null;
+      if (ok) return;
       // refused: what plays goes on, and is watched over as before
       p.switched = was;
       if (card) p.stopped(card);

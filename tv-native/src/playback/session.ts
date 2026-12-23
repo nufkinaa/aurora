@@ -151,7 +151,8 @@ const moving = (lastTouch: number) => ({
   clockBase: 0,
   localDur: 0,
   codec: 'copy' as VCodec,
-  probing: false as VCodec | false, // the stream that is being asked for
+  probing: false,
+  light: null as VCodec | null, // a lighter picture that was chosen and is not there yet
   waits: false, // the native player's own word: it has nothing to play right now
   probeToken: 0,
   seekSeq: 0,
