@@ -11,7 +11,7 @@ class CardImageLadder(private val hasBackup: Boolean) {
   enum class Show { FIRST, RETRY, BACKUP, TILE }
 
   /** One failure's outcome: show [now], then after [delayMs] move to [then] (null: it rests). */
-  class Step(val now: Show, val then: Show?, val delayMs: Long, val tries: Int, val round: Int)
+  class Step(val now: Show, val then: Show?, val delayMs: Long, val tries: Int)
 
   private var tries = 0
   private var rounds = 0
@@ -23,11 +23,11 @@ class CardImageLadder(private val hasBackup: Boolean) {
   /** The address that is showing failed. `gone`: there is no such picture, says the server, so it is not asked for again. */
   fun fail(gone: Boolean = false): Step {
     val n = ++tries
-    if (show == Show.FIRST && !gone) return Step(show, Show.RETRY, RETRY_MS, n, -1)
-    if (show != Show.BACKUP && hasBackup) return Step(show, Show.BACKUP, 0, n, -1)
+    if (show == Show.FIRST && !gone) return Step(show, Show.RETRY, RETRY_MS, n)
+    if (show != Show.BACKUP && hasBackup) return Step(show, Show.BACKUP, 0, n)
     show = Show.TILE
     val round = rounds++
-    return if (round < ROUND_MS.size) Step(show, Show.FIRST, ROUND_MS[round], n, round) else Step(show, null, -1, n, round)
+    return if (round < ROUND_MS.size) Step(show, Show.FIRST, ROUND_MS[round], n) else Step(show, null, -1, n)
   }
 
   /** The delay of a [Step] is over: move to its `then`. */

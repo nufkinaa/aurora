@@ -33,7 +33,6 @@ class CardImageLadderTest {
     assertEquals(Show.TILE, s3.now) // the tile shows immediately
     assertEquals(Show.FIRST, s3.then)
     assertEquals(30_000L, s3.delayMs)
-    assertEquals(0, s3.round)
     assertEquals(Show.TILE, l.show)
   }
 
@@ -80,7 +79,6 @@ class CardImageLadderTest {
       last = l.fail() // → tile
       assertEquals(Show.TILE, last.now)
       if (round < 3) {
-        assertEquals(round, last.round)
         delays.add(last.delayMs)
         l.apply(last) // the round timer fired
       }
@@ -110,10 +108,9 @@ class CardImageLadderTest {
     }
     assertTrue(l.again())
     assertEquals(Show.FIRST, l.show)
-    // the rounds start over: the next tile gets round 0 (30 s)
+    // the rounds start over: the next tile waits 30 s
     l.apply(l.fail())
     val t = l.fail()
-    assertEquals(0, t.round)
     assertEquals(30_000L, t.delayMs)
   }
 }

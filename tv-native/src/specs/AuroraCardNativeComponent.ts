@@ -13,11 +13,9 @@ export type ImageFailedEvent = Readonly<{
   error: string;
   // 1 on the first failure of this address (the one Card.tsx reports).
   tries: CT.Int32;
-  // The titled tile is showing now.
+  // The titled tile is showing now, and does until a picture is here.
   tile: boolean;
 }>;
-/** A slow round (30 s / 120 s / 480 s) expired: back to the first address, tile gone. */
-export type ImageRetryEvent = Readonly<{uri: string; round: CT.Int32}>;
 
 interface NativeProps extends ViewProps {
   // The picture: absent → the tile.
@@ -30,6 +28,8 @@ interface NativeProps extends ViewProps {
   backupUri?: string;
   backupHeadersJson?: string;
   backupSized?: CT.WithDefault<boolean, false>;
+  // Nobody knows whether there is such a picture: the tile stands until it is here.
+  guess?: CT.WithDefault<boolean, false>;
   // The 16-px placeholder (blur.ts), only when this run has not drawn `uri` yet.
   blurUri?: string;
   // Two lines over the picture's foot.
@@ -41,7 +41,6 @@ interface NativeProps extends ViewProps {
   tileTitle?: string;
   onImageLoaded?: CT.DirectEventHandler<ImageLoadedEvent>;
   onImageFailed?: CT.DirectEventHandler<ImageFailedEvent>;
-  onImageRetry?: CT.DirectEventHandler<ImageRetryEvent>;
 }
 
 type ComponentType = HostComponent<NativeProps>;

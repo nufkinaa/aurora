@@ -15,7 +15,7 @@ import {openPeek} from '../overlay';
 import theme from '../theme';
 import {firstPoster} from '../telemetry'; // [analytics]
 import {cardLinesShown, ltr, WORDS as HH} from '../householdRecs'; // [household]
-import AuroraCard, {Commands as CardCommands, ImageFailedEvent, ImageLoadedEvent, ImageRetryEvent} from '../specs/AuroraCardNativeComponent';
+import AuroraCard, {Commands as CardCommands, ImageFailedEvent, ImageLoadedEvent} from '../specs/AuroraCardNativeComponent';
 
 const {colors, radius, cardAura} = theme;
 
@@ -122,7 +122,6 @@ function Card({
     if (!failed) return;
     return onMessage('welcome', () => {
       if (art.current) CardCommands.again(art.current);
-      setTileUri(null);
     });
   }, [failed]);
   const onImageLoaded = React.useCallback((e: {nativeEvent: ImageLoadedEvent}) => {
@@ -137,14 +136,13 @@ function Card({
     if (tries === 1) trackError(`image ${shapeOf(uri)}: ${String(error || '').slice(0, 90)}`);
     if (tile) setTileUri(uri);
   }, []);
-  const onImageRetry = React.useCallback((e: {nativeEvent: ImageRetryEvent}) => {
-    const {uri} = e.nativeEvent;
-    setTileUri(t => (t === uri ? null : t));
-  }, []);
 
   const headersJson = src?.headers ? JSON.stringify(src.headers) : '';
   const backupHeadersJson = backup?.headers ? JSON.stringify(backup.headers) : '';
-  const blurUri = blur && src && !wasDrawn(src.uri) ? blur : undefined;
+  const fresh = !!src && !wasDrawn(src.uri);
+  const blurUri = (fresh && blur) || undefined;
+  // A poster the server has to look for (it may take seconds, and there may be none): the name stands meanwhile.
+  const guess = fresh && !blur && !!blurKey?.startsWith('/img/poster/');
   // [household] the row's Show all tile (after every hook: a recycled card may change kind)
   if (item.cta) return <ShowAllTile item={item} index={index} onPress={onPress} onFocus={onFocus} hasTVPreferredFocus={hasTVPreferredFocus} edgeRight={edgeRight} ref={ref} />;
   return (
@@ -171,14 +169,14 @@ function Card({
         backupUri={backup?.uri}
         backupHeadersJson={backupHeadersJson}
         backupSized={!!backupPath}
+        guess={guess}
         blurUri={blurUri}
         title={title || undefined}
         sub={sub || undefined}
         pct={pct ?? undefined}
-        tileTitle={failed || !src ? words.join('\n') : undefined}
+        tileTitle={failed || guess || !src ? words.join('\n') : undefined}
         onImageLoaded={onImageLoaded}
         onImageFailed={onImageFailed}
-        onImageRetry={onImageRetry}
       />
     </Focusable>
   );

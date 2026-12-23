@@ -46,6 +46,8 @@ class AuroraCardView(context: Context) : View(context) {
   var backupUri = ""
   var backupHeadersJson = ""
   var backupSized = false
+  /** Nobody knows whether there is such a picture: until it is here the card is its tile. */
+  var guess = false
   var blurUri = ""
 
   var title = ""
@@ -72,6 +74,8 @@ class AuroraCardView(context: Context) : View(context) {
   /** The address whose request waits for a layout pass (resize needs the view's px size). */
   private var deferredShow: Show? = null
   private var loaded = false
+  /** The card is its tile, with the name on it: from the last failure until a picture is here. */
+  private var tile = false
   private var blurShown = false
 
   private val main = Handler(Looper.getMainLooper())
@@ -118,6 +122,7 @@ class AuroraCardView(context: Context) : View(context) {
     cancelPending()
     ladder = CardImageLadder(hasBackup = backupUri.isNotEmpty())
     loaded = false
+    tile = guess
     submit()
   }
 
@@ -193,6 +198,7 @@ class AuroraCardView(context: Context) : View(context) {
   private fun onPictureLoaded(shown: String) {
     if (loaded) return // (its row or its page came back onto the screen: JS knows it has it)
     loaded = true
+    tile = false
     blurHolder.controller = null
     blurShown = false
     invalidate()
@@ -212,18 +218,15 @@ class AuroraCardView(context: Context) : View(context) {
       putInt("tries", step.tries)
       putBoolean("tile", step.now == Show.TILE)
     }
-    if (step.now == Show.TILE) clearPicture()
+    if (step.now == Show.TILE) {
+      tile = true
+      clearPicture()
+    }
     cancelPending()
-    val then = step.then ?: return
+    if (step.then == null) return
     val r = Runnable {
       pending = null
       ladder.apply(step)
-      if (then == Show.FIRST) {
-        emit("topImageRetry") {
-          putString("uri", uri)
-          putInt("round", step.round)
-        }
-      }
       submit()
       invalidate()
     }
@@ -259,7 +262,7 @@ class AuroraCardView(context: Context) : View(context) {
     if (w <= 0 || h <= 0) return
     rect.set(0f, 0f, w.toFloat(), h.toFloat())
     val radius = PixelUtil.toPixelFromDIP(UiTheme.cardRadius)
-    if (uri.isEmpty() || ladder.show == Show.TILE) {
+    if (uri.isEmpty() || tile) {
       drawTile(canvas, w, h, radius)
       drawRim(canvas, w, h, radius)
       if (tileWords.any) CardWords.draw(canvas, tileWords, w, h)

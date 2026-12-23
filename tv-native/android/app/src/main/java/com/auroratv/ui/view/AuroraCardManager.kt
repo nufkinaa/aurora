@@ -34,6 +34,9 @@ class AuroraCardManager : SimpleViewManager<AuroraCardView>() {
   @ReactProp(name = "backupSized")
   fun setBackupSized(view: AuroraCardView, v: Boolean) { view.backupSized = v }
 
+  @ReactProp(name = "guess")
+  fun setGuess(view: AuroraCardView, v: Boolean) { view.guess = v }
+
   @ReactProp(name = "blurUri")
   fun setBlurUri(view: AuroraCardView, v: String?) { view.blurUri = v ?: "" }
 
@@ -58,7 +61,7 @@ class AuroraCardManager : SimpleViewManager<AuroraCardView>() {
 
   override fun getExportedCustomDirectEventTypeConstants(): MutableMap<String, Any> =
     super.getExportedCustomDirectEventTypeConstants().withEvents(
-      "topImageLoaded" to "onImageLoaded", "topImageFailed" to "onImageFailed", "topImageRetry" to "onImageRetry",
+      "topImageLoaded" to "onImageLoaded", "topImageFailed" to "onImageFailed",
     )
 
   override fun receiveCommand(view: AuroraCardView, commandId: String, args: ReadableArray?) {

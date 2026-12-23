@@ -39,7 +39,19 @@ describe('the picture', () => {
     show({imdbId: 'tt1234567', type: 'movie', year: 2024, cover: null, source: 'stream'});
     expect(face().props.uri).toBe(`${BASE}${FOUND}&w=256`);
     expect(JSON.parse(face().props.headersJson)).toEqual({'X-Session': 's1'});
-    expect(face().props.tileTitle).toBeUndefined();
+  });
+  test('its name stands there while the server looks for one, and when there is none', () => {
+    const name = () => [face().props.guess, plain(face().props.tileTitle)];
+    const it = {imdbId: 'tt1234567', type: 'movie' as const, year: 2024, cover: null, source: 'stream' as const};
+    show(it);
+    expect(name()).toEqual([true, 'Silo']);
+    act(() => face().props.onImageLoaded({nativeEvent: {uri: face().props.uri, shown: face().props.uri}}));
+    act(() => r.unmount());
+    show(it); // (this run has drawn it: it is there within a frame)
+    expect(name()).toEqual([false, undefined]);
+    act(() => r.unmount());
+    show({...it, cover: '/img/abc'});
+    expect(name()).toEqual([false, undefined]);
   });
   test('one that has a poster keeps the other in reserve', () => {
     show({imdbId: 'tt1234567', type: 'movie', year: 2024, cover: '/img/abc'});
@@ -98,6 +110,8 @@ describe('a picture that does not come', () => {
     expect(plain(face().props.tileTitle)).toBe('Silo');
     act(() => mockHeard.get('welcome')?.());
     expect(mockAgain).toHaveBeenCalledTimes(1);
+    expect(plain(face().props.tileTitle)).toBe('Silo'); // (its name stands until the picture is there)
+    say('onImageLoaded', {});
     expect(face().props.tileTitle).toBeUndefined();
     expect(mockHeard.has('welcome')).toBe(false);
   });
