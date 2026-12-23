@@ -36,10 +36,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // threads, the lowest ones: 8 is the public server (docs/nufurora.md).
 // TTFF_MORE: a folder with more films ("Name (Year)/Name (Year).mkv"); their key is their name in
 // small letters with dashes.
-const pinTo = (pid, n) => {
-  if (process.platform !== "win32") return void require("child_process").execFileSync("taskset", ["-a", "-p", "-c", `0-${n - 1}`, String(pid)], { stdio: "ignore" });
-  require("child_process").execFileSync("powershell", ["-NoProfile", "-Command", `(Get-Process -Id ${pid}).ProcessorAffinity = ${2 ** n - 1}`], { windowsHide: true });
-};
+const MEASURED = ["encode-calibration.json", "tonemap-speed.json"];
 const startInstance = async ({ verbose = false, config = {}, tree = null, cores = 0 } = {}) => {
   media.build({ quiet: true });
   const server = require(tree ? path.join(require("./snapshot").treeDir(tree), "scripts", "ui-test-server.js") : "../../scripts/ui-test-server");
@@ -47,20 +44,19 @@ const startInstance = async ({ verbose = false, config = {}, tree = null, cores 
   // real server keeps it in data/cache and measures once; every private
   // instance has an empty data folder and would measure again — twenty
   // seconds of 1080p encoding, half a minute after each boot, in the middle
-  // of what is being timed). The first instance's measurement is kept here
-  // and handed to the ones after it.
-  const calFile = path.join(__dirname, ".runs", "encode-calibration.json");
-  let cal = null;
-  try { cal = JSON.parse(require("fs").readFileSync(calFile, "utf8")); } catch {}
+  // of what is being timed; the tone mapping's at the first HDR film). The first
+  // instance's measurements are kept here and handed to the ones after it.
+  const kept = {};
+  for (const f of MEASURED) { try { kept[`cache/${f}`] = JSON.parse(require("fs").readFileSync(path.join(__dirname, ".runs", f), "utf8")); } catch {} }
   const srv = await server.start({
     verbose,
-    ...(cal ? { seed: { "cache/encode-calibration.json": cal } } : {}),
+    seed: kept,
+    ...(cores > 0 ? { preload: [path.join(__dirname, "pin.js")], env: { TTFF_CORES: String(cores) } } : {}),
     config: {
       libraries: { movies: [path.join(media.ROOT, "movies"), ...(process.env.TTFF_MORE ? [process.env.TTFF_MORE] : [])], shows: [path.join(media.ROOT, "shows")] },
       ...config,
     },
   });
-  if (cores > 0) pinTo(srv.pid, cores);
   const call = async (method, url, body, headers = {}) => {
     const res = await fetch(srv.url + url, {
       method,
@@ -111,13 +107,15 @@ const startInstance = async ({ verbose = false, config = {}, tree = null, cores 
       titles[key] = { key, id: m.id, duration: m.duration, item: m, why: "TTFF_MORE" };
     }
   }
-  if (!cal) {
+  if (Object.keys(kept).length < MEASURED.length) {
     const stop = srv.stop;
     srv.stop = async () => {
       try {
         const fs = require("fs");
-        const made = path.join(srv.dataDir, "cache", "encode-calibration.json");
-        if (fs.existsSync(made)) { fs.mkdirSync(path.dirname(calFile), { recursive: true }); fs.copyFileSync(made, calFile); }
+        for (const f of MEASURED) {
+          const made = path.join(srv.dataDir, "cache", f);
+          if (!kept[`cache/${f}`] && fs.existsSync(made)) { fs.mkdirSync(path.join(__dirname, ".runs"), { recursive: true }); fs.copyFileSync(made, path.join(__dirname, ".runs", f)); }
+        }
       } catch {}
       return stop();
     };
