@@ -615,13 +615,13 @@ const searchesOf = (id) => {
   return (Array.isArray(s.searches) ? s.searches : []).map((x) => x.q);
 };
 const addSearch = (id, q) => {
-  if (getRaw(id) && noteSearch(stateFor(id), q)) store.save();
+  if (getRaw(id) && noteSearch(stateFor(id), q)) store.save(id);
   return searchesOf(id);
 };
 const removeSearch = (id, q) => {
   if (!getRaw(id)) return [];
   dropSearch(stateFor(id), q);
-  store.save();
+  store.save(id);
   return searchesOf(id);
 };
 
@@ -815,13 +815,13 @@ const recordAccess = (profileId, { ip, device, failed = false } = {}) => {
       rows.length = ACCESS_MAX_ROWS;
     }
     if (failed) row.fails++; else row.count++;
-    store.save();
+    store.save(profileId);
     return;
   }
   const stale = now - (row.last || 0) > ACCESS_TOUCH_MS;
   row.last = now;
   if (failed) row.fails++; else row.count++;
-  if (failed || stale) store.save();
+  if (failed || stale) store.save(profileId);
 };
 
 const accessFor = (profileId) =>
@@ -970,7 +970,7 @@ const update = (id, fields) => {
   }
   // Home row composition: {order: [rowIds], hidden: [rowIds]}. Ids are opaque strings,
   // bounded and never interpreted. Empty prefs delete the field (back to defaults).
-  store.save();
+  store.save(id);
   return pub(p);
 };
 
@@ -996,7 +996,7 @@ const setFranchiseOrder = (id, franchiseId, order) => {
   for (const k of keys.slice(0, Math.max(0, keys.length - 200))) delete m[k];
   if (Object.keys(m).length) p.prefs.franchiseOrder = m;
   else delete p.prefs.franchiseOrder;
-  store.save();
+  store.save(id);
   return order;
 };
 
@@ -1016,12 +1016,11 @@ const signalsStamp = (profileId) => signalStamps.get(profileId) || 0;
 // reader compares a serialisation of a few kilobytes.
 //
 // stateStamp: what one profile's /state answer is built from (routes/profiles.js).
-// Every write of profiles.json moves it (savedRev), and every playback save of THIS
-// profile, which goes to the watch journal (stateRevs); the library and the IMDb ids
-// decide the title rows a library id is filled from (ensureTitles). A write that
-// does not touch this profile still moves it.
+// Every write that names THIS profile (`store.save(id)`) or nobody (savedRev) moves it, and
+// every playback save of it, which goes to the watch journal (stateRevs); the library and the
+// IMDb ids decide the title rows a library id is filled from (ensureTitles).
 let savedRev = 0;
-const stateRevs = new Map(); // profile id -> playback saves (bounded by the profiles there are)
+const stateRevs = new Map(); // profile id -> its own writes (bounded by the profiles there are)
 const bumpState = (profileId) => {
   if (!stateRevs.has(profileId) && stateRevs.size >= 2000) stateRevs.clear(); // (never in practice; a bound all the same)
   stateRevs.set(profileId, (stateRevs.get(profileId) || 0) + 1);
@@ -1034,7 +1033,7 @@ let shapeSeen = "";
 let shapeN = 0;
 {
   const save = store.save.bind(store);
-  store.save = () => { shapeStale = true; savedRev++; return save(); };
+  store.save = (of = null) => { shapeStale = true; if (of) bumpState(of); else savedRev++; return save(); };
 }
 const shapeStamp = () => {
   if (shapeStale) {
@@ -1070,7 +1069,7 @@ const setLikedTitles = (profileId, list) => {
     if (state.dislikedTitles) state.dislikedTitles = state.dislikedTitles.filter((t) => !loved.has(t.imdbId));
     if (state.tasteSkipped) state.tasteSkipped = state.tasteSkipped.filter((t) => !loved.has(t.imdbId));
   }
-  store.save();
+  store.save(profileId);
   return state.likedTitles;
 };
 const getLikedTitles = (profileId) => stateFor(profileId).likedTitles || [];
@@ -1118,7 +1117,7 @@ const setTasteAnswer = (profileId, title, verdict) => {
   if (!state.tasteSkipped.length) delete state.tasteSkipped;
   // a skip says nothing about taste; love and "not for me" do
   if (verdict === "love" || verdict === "nope" || was === "love" || was === "nope") bumpSignals(profileId);
-  store.save();
+  store.save(profileId);
   return { verdict: verdict || null, was };
 };
 const getDislikedTitles = (profileId) => stateFor(profileId).dislikedTitles || [];
@@ -1463,7 +1462,7 @@ const toggleWatchlist = (profileId, item, add) => {
     const deps = { findLibrary: (r) => identity.findLibraryFor(r, maps) };
     state.watchlist = state.watchlist.filter((e) => !sameIdentity(e, item, deps));
   }
-  store.save();
+  store.save(profileId);
   return state.watchlist;
 };
 
@@ -1474,7 +1473,7 @@ const setRating = (profileId, itemId, stars) => {
   const n = Math.round(Number(stars) || 0);
   if (n >= 1 && n <= 5) state.ratings[itemId] = n;
   else delete state.ratings[itemId];
-  store.save();
+  store.save(profileId);
   return state.ratings;
 };
 
@@ -1505,7 +1504,7 @@ const askVerdict = (profileId, itemId) => {
   if (!ids.length || kidsOf(profileId) || ids.some((id) => state.ratings[id] || asked[id])) return false;
   const kept = Object.entries(asked).sort((a, b) => a[1] - b[1]).slice(-(ASKED_MAX - 1));
   state.verdictAsked = Object.fromEntries([...kept, [ids[ids.length - 1], Date.now()]]);
-  store.save();
+  store.save(profileId);
   return true;
 };
 // The answer (null takes it back). -> { itemId, stars } or null
@@ -1523,7 +1522,7 @@ const setLikedGenres = (profileId, genres) => {
   bumpSignals(profileId);
   const state = stateFor(profileId);
   state.likedGenres = Array.isArray(genres) ? genres.filter((g) => typeof g === "string").slice(0, 40) : [];
-  store.save();
+  store.save(profileId);
   return state.likedGenres;
 };
 
@@ -1718,7 +1717,7 @@ const clearProgress = (profileId, itemId) => {
   noteDismissed(state, itemId, titleKeyOf);
   hideSeries(state, itemId);
   clearTitle(state, itemId, titleKeyOf);
-  store.save();
+  store.save(profileId);
 };
 
 // ---------- what you've watched (Settings, Watching; media/watchhistory.js) ----------
@@ -1743,7 +1742,7 @@ const forgetHistory = (profileId, key = null) => {
   const n = key ? watchHistoryLib().forget(state, key, historyDeps()) : watchHistoryLib().forgetAll(state);
   if (!n) return 0;
   bumpSignals(profileId);
-  store.save();
+  store.save(profileId);
   return n;
 };
 
@@ -1930,7 +1929,7 @@ const markProgress = (profileId, entries) => {
     if (!e.watched && "restore" in e) restoreTitle(state, e.itemId, e.restore, opts, titleKeyOf);
     else markTitle(state, e.itemId, !!e.watched, opts, titleKeyOf);
   }
-  store.save();
+  store.save(profileId);
 };
 
 // Which file of a title this person plays, when the library holds several
@@ -1942,7 +1941,7 @@ const setVersion = (profileId, key, itemId) => {
   if ((versions[key] || null) === (itemId || null)) return;
   if (itemId) versions[key] = String(itemId);
   else delete versions[key];
-  store.save();
+  store.save(profileId);
 };
 
 // Hide the synthesized "up next" card for one show. clearProgress cannot do this:
@@ -1954,7 +1953,7 @@ const dismissUpNext = (profileId, showId, episodeId, hidden = true) => {
   const state = stateFor(profileId);
   if (hidden) state.upNextDismissed[String(showId)] = String(episodeId);
   else delete state.upNextDismissed[String(showId)];
-  store.save();
+  store.save(profileId);
 };
 
 module.exports = {

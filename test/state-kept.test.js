@@ -121,10 +121,14 @@ test("every write that changes the answer ends the kept one at once", async () =
   await fresh("the library changed", () => { scanner.index.version = (scanner.index.version || 0) + 1; });
 });
 
-test("somebody else watching leaves my kept answer alone; nothing is kept past two minutes", async () => {
+test("what somebody else does leaves my kept answer alone; nothing is kept past two minutes", async () => {
   await ask("ann", {});
   for (let i = 0; i < 5; i++) profiles.setProgress("bob", `torrent|${"d".repeat(40)}|0`, 100 + i * 5, 6000, { title: "Bob's", imdbId: "tt9288888", type: "movie" });
-  assert.equal((await ask("ann", {})).kept, true, "bob watching: ann's answer stays");
+  profiles.setRating("bob", "tt9288888", 5);
+  profiles.addSearch("bob", "dune");
+  profiles.setLikedGenres("bob", ["Comedy"]);
+  profiles.markProgress("bob", [{ itemId: `torrent|${"d".repeat(40)}|0`, watched: true, duration: 6000 }]);
+  assert.equal((await ask("ann", {})).kept, true, "bob's evening: ann's answer stays");
   const bob = await ask("bob", {});
   assert.equal(bob.text, composed("bob"));
   for (const e of pool._internals.entries.values()) e.at = Date.now() - pool.MAX_AGE_MS - 1;

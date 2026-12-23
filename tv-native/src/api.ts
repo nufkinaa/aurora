@@ -1277,6 +1277,8 @@ let homeKept: Kept<Home> | null = null;
 export const keptHomeText = (profileId: string, value: Home): string | null =>
   homeKept && homeKept.who === profileId && homeKept.value === value ? homeKept.text : null;
 let libraryKept: Kept<Library> | null = null;
+// (a person's places, marks and stars: every title page asks, and a long history is 250 KB)
+let historyKept: Kept<ProfileState> | null = null;
 // NEVER MORE THAN ONE /api/home IN FLIGHT (docs/operations.md): a second ask
 // while the first is on its way — a return to Home during a library refresh —
 // shares its answer.
@@ -1460,6 +1462,7 @@ registerProfileCache('api', () => {
   memoStore.clear();
   homeKept = null;
   libraryKept = null;
+  historyKept = null;
   shelves.clear();
   homeFlight = null;
   lastState = null;
@@ -1925,7 +1928,9 @@ export const api = {
   /** The answer, kept as stars. `itemId` is what was playing; the server knows its title. */
   sayHow: (profileId: string, itemId: string, verdict: How) => post<{stars: number}>(`/api/profiles/${profileId}/verdict`, {itemId, verdict}),
   state: (profileId: string) =>
-    request<ProfileState>(`/api/profiles/${profileId}/state`).then(st => {
+    readKept<ProfileState>(`/api/profiles/${profileId}/state`, historyKept, k => {
+      historyKept = k;
+    }).then(st => {
       lastState = {profileId, at: Date.now(), st};
       return st;
     }),
