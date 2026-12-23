@@ -45,13 +45,17 @@ type Props = {
   /** beside the title: a face, a poster */
   before?: React.ReactNode;
   children?: React.ReactNode;
-  /** false: what is inside scrolls by itself (a list with `nestedScrollEnabled`) */
+  /** false: what is inside scrolls by itself (a list with `nestedScrollEnabled`). With no `pad` and no
+   *  `footer` it runs to the edge of the screen and leaves room at its own end (useSheetEnd) */
   scroll?: boolean;
   /** stays in view under the scrolling part: the buttons (Btn's Stack) */
   footer?: React.ReactNode;
   /** room at the sides of what it holds */
   pad?: number;
 };
+
+/** What a list that runs to the edge of the screen leaves free after its last line. */
+export const useSheetEnd = () => useSafeAreaInsets().bottom + 14;
 
 const PAD = 20;
 // a field that is typed in stands this far over the keyboard: its word under it and the button's top
@@ -127,7 +131,7 @@ export default function Sheet({visible = true, onClose, title, sub, before, chil
 
   if (!up) return null;
   const foot = keys ? keys + insets.bottom + 10 : insets.bottom + 14;
-  const inside = {paddingHorizontal: pad, paddingBottom: now.footer ? 8 : foot};
+  const inside = {paddingHorizontal: pad, paddingBottom: now.footer ? 8 : scroll || pad ? foot : 0};
   return (
     <Modal visible transparent animationType="none" statusBarTranslucent navigationBarTranslucent onRequestClose={() => close()}>
       <AuroraSheet style={s.ground} open={open} scrim={colors.scrim} onGone={gone}>

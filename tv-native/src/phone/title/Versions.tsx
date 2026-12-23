@@ -14,7 +14,7 @@ import {phoneNative} from '../native';
 import Bone from '../ui/Bone';
 import Btn, {IconBtn} from '../ui/Btn';
 import Icon from '../ui/Icon';
-import Sheet, {useCloseSheet} from '../ui/Sheet';
+import Sheet, {useCloseSheet, useSheetEnd} from '../ui/Sheet';
 import Tap from '../ui/Tap';
 import Words from '../ui/Words';
 import {colors, size, type} from '../theme';
@@ -136,6 +136,7 @@ function Others({page, ep, here, found, onAll}: {page: TitlePage; ep: Ep | null;
 /** Every file there is: a press keeps it, the play mark at its end plays it without keeping. */
 function Files({page, ep, found, onBack}: {page: TitlePage; ep: Ep | null; found: Found | null; onBack?: () => void}) {
   const close = useCloseSheet();
+  const end = useSheetEnd();
   const [only, setOnly] = useState('');
   const streams = useMemo(() => found?.streams || [], [found]);
   const words = useMemo(() => {
@@ -159,7 +160,7 @@ function Files({page, ep, found, onBack}: {page: TitlePage; ep: Ep | null; found
         keyExtractor={(x, i) => `${x.infoHash}${x.fileIdx}${i}`}
         renderItem={({item, index}) => <File x={item} last={index === shown.length - 1} onGet={get} onPlay={play} />}
         style={s.files}
-        contentContainerStyle={s.filesIn}
+        contentContainerStyle={[s.filesIn, {paddingBottom: end}]}
         nestedScrollEnabled
         initialNumToRender={8}
         windowSize={7}
@@ -199,7 +200,7 @@ const s = StyleSheet.create({
   waits: {marginHorizontal: 20, marginVertical: 24},
   none: {paddingHorizontal: 20, paddingVertical: 14},
   files: {flexGrow: 0, flexShrink: 1},
-  filesIn: {paddingHorizontal: 20, paddingBottom: 28},
+  filesIn: {paddingHorizontal: 20},
   file: {flexDirection: 'row', alignItems: 'center', gap: 4, borderBottomWidth: 1, borderBottomColor: colors.line},
   fileGo: {flex: 1, minWidth: 0, minHeight: 64, justifyContent: 'center', paddingVertical: 11},
   fileName: {marginBottom: 2},
