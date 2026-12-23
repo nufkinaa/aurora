@@ -479,10 +479,17 @@ object HomeScreenRows {
       Log.w(TAG, "downloads not read: ${e.message}")
       null
     }
-    // the profile may have left the TV while the server was answering
-    if (prefs.getString(KEY_PROFILE, null) != profile) return "skipped: the profile changed"
-    if (rows == null) return "announced ${if (jobs != null) DownloadNotices.announceAll(ctx, jobs, base, session) else 0}"
-    val (next, row) = entriesFromHome(rows, base, jobs)
+    // The profile may have left the TV while the server was answering. clear() waits for the lock: all of
+    // it is written for one that is still here, or nothing.
+    synchronized(lock) {
+      if (prefs.getString(KEY_PROFILE, null) != profile) return "skipped: the profile changed"
+      if (rows == null) return "announced ${if (jobs != null) DownloadNotices.announceAll(ctx, jobs, base, session) else 0}"
+      return write(ctx, entriesFromHome(rows, base, jobs), jobs, base, session)
+    }
+  }
+
+  private fun write(ctx: Context, lists: Pair<List<Map<String, Any?>>, List<Map<String, Any?>>>, jobs: JSONArray?, base: String, session: String?): String {
+    val (next, row) = lists
     val n1 = writeWatchNext(ctx, next, base, session)
     val n2 = if (row.isNotEmpty()) writeChannel(ctx, CHANNEL_NAME, row, base, session) else 0
     val n3 = if (jobs != null) DownloadNotices.announceAll(ctx, jobs, base, session) else 0
