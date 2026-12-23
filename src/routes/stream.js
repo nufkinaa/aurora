@@ -296,7 +296,7 @@ router.get("/img/ext", async (req, res) => {
   if (!extart.extAllowed(url)) return res.status(403).send("host not allowed");
   const file = extart.fileOf(url);
   try {
-    if (!validImageFile(file)) {
+    if (!extart.has(url)) {
       const failed = extart.failed(url);
       if (failed) throw Object.assign(new Error("recently failed"), { none: failed.none });
       // a picture that has to be FETCHED counts against the client's

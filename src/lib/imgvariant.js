@@ -21,6 +21,7 @@
 // Blurred variants are never AVIF. The files sit beside the WebPs, under their own
 // cap.
 const fs = require("fs");
+const os = require("os");
 const path = require("path");
 const crypto = require("crypto");
 const { execFile } = require("child_process");
@@ -40,7 +41,9 @@ const LADDER = [256, 360, 480, 640, 800, 960, 1280, 1600, 1920];
 // a finer WebP (1920: ~0.98 SSIM against the source at 84, ~0.967 at 78).
 const HERO_STEP = 1600;
 const MAX_BLUR = 8;
-const MAX_CONCURRENT = 2; // ffmpeg encodes at once
+// ffmpeg encodes at once, each about 0.15 s of one core, below normal priority: a page
+// of new posters waits for them
+const MAX_CONCURRENT = Math.max(2, Math.min(6, Math.floor(os.availableParallelism() / 2)));
 // The wait behind those is bounded, for everyone together and for one client
 // (`opts.client`; a page of forty posters fits): past it the caller sends the
 // original straight away, cached briefly.

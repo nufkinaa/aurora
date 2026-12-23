@@ -4,7 +4,8 @@
 //   generate   three pools: /recommendations, /similar, and discover queries
 //              built from the source's own keywords
 //   pre-rank   cheaply, on the fields the list endpoints already carry
-//   enrich     the best ~36 with their keywords (one call each)
+//   enrich     the best ~36 with their keywords: from the recommender's title index,
+//              which knows most of them, else one call each
 //   rank       weighted keyword overlap (a rare shared keyword says a lot, a
 //              generic one nothing) and shared THEMES (recs/taxonomy.json); the
 //              director, genre, era, quality, language and runtime vote too
@@ -99,6 +100,26 @@ const profileOf = (raw, kind, pools = []) => {
     poster: raw.poster_path || null,
     backdrop: raw.backdrop_path || null,
     overview: raw.overview || "",
+    pools: new Set(pools),
+  };
+};
+
+// The same from what the title index keeps of a detail payload (recs/titleindex.js
+// fromTmdb), or null when it kept less than all of it: long lists and texts are cut there.
+const POSTER = /^https:\/\/image\.tmdb\.org\/t\/p\/w342(\/.+)$/;
+const BACKDROP = /^https:\/\/image\.tmdb\.org\/t\/p\/w780(\/.+)$/;
+const profileOfRecord = (rec, pools = []) => {
+  if (!rec || rec.lite || !rec.tm || !rec.gid || rec.kw.length >= 40 || rec.ov.length >= 600) return null;
+  const poster = POSTER.exec(rec.poster || "");
+  if (!poster) return null;
+  const keywords = rec.kw.map((k) => k[1]).filter(Boolean);
+  return {
+    tmdbId: rec.tm, kind: rec.k, title: rec.title, year: rec.year, genreIds: new Set(rec.gid), keywords,
+    runtime: rec.rt, lang: rec.lang, voteAverage: rec.va, voteCount: rec.vc, popularity: rec.pop,
+    collectionId: rec.col ? rec.col[0] : null,
+    makers: new Set([...(rec.dir || []), ...(rec.cre || [])].map((p) => p[0])),
+    themes: taxonomy.themesOf({ keywords, overview: rec.ov }),
+    imdbId: rec.id, poster: poster[1], backdrop: (BACKDROP.exec(rec.backdrop || "") || [])[1] || null, overview: rec.ov,
     pools: new Set(pools),
   };
 };
@@ -403,11 +424,10 @@ const gather = async (type, tmdbId, sourceImdbId, { seed = "both", shortlist = 3
         ).catch(() => ({ results: [] }))
       : Promise.resolve({ results: [] });
   const seeds = seedKeywords(srcRaw, seed);
-  const [rec, sim, ...kwPools] = await Promise.all([
-    tmdb(`${kind}/${tmdbId}/recommendations`).catch(() => ({ results: [] })),
-    tmdb(`${kind}/${tmdbId}/similar`).catch(() => ({ results: [] })),
-    ...seeds.flatMap((ks) => [kwQuery(ks, "vote_count.desc"), kwQuery(ks, "vote_average.desc")]),
-  ]);
+  // (TMDB's own two lists came with the source)
+  const rec = srcRaw.recommendations || {};
+  const sim = srcRaw.similar || {};
+  const kwPools = await Promise.all(seeds.flatMap((ks) => [kwQuery(ks, "vote_count.desc"), kwQuery(ks, "vote_average.desc")]));
   add(rec.results, "rec");
   add(sim.results, "sim");
   for (const p of kwPools) add(p.results, "kw");
@@ -427,22 +447,29 @@ const gather = async (type, tmdbId, sourceImdbId, { seed = "both", shortlist = 3
       .sort((a, b) => preScore(src, b) - preScore(src, a))
       .slice(0, Math.max(0, shortlist - recTop.length)),
   ];
-  const queue = [...list];
   const enriched = [];
+  const keep = (c, e) => { if (c.recRank != null) e.recRank = c.recRank; enriched.push(e); };
+  const queue = list.filter((c) => {
+    const known = titleindex.byTmdb(kind, c.tmdbId);
+    const e = titleindex.stale(known) ? null : profileOfRecord(known, [...c.pools]);
+    if (e) keep(c, e);
+    return !e;
+  });
   await Promise.all(
-    Array.from({ length: 6 }, async () => {
+    Array.from({ length: 8 }, async () => {
       while (queue.length) {
         const c = queue.shift();
         try {
           const raw = await tmdb(`${kind}/${c.tmdbId}`, APPEND);
           learn(raw);
-          const e = profileOf(raw, kind, [...c.pools]);
-          if (c.recRank != null) e.recRank = c.recRank;
-          enriched.push(e);
+          keep(c, profileOf(raw, kind, [...c.pools]));
         } catch {}
       }
     }),
   );
+  // (the order they were chosen in, however they arrived: it settles a tie)
+  const place = new Map(list.map((c, i) => [c.tmdbId, i]));
+  enriched.sort((a, b) => place.get(a.tmdbId) - place.get(b.tmdbId));
   return { src, candidates: enriched.filter((c) => c.imdbId && c.imdbId !== sourceImdbId) };
 };
 
@@ -456,7 +483,7 @@ const vibeRow = async (type, tmdbId, sourceImdbId, opts = {}) => {
 module.exports = {
   vibeRow,
   _internals: {
-    rankCandidates, gather, profileOf, hardMismatch, keywordSim, keywordWeights, themeSim, qualityOf,
+    rankCandidates, gather, profileOf, profileOfRecord, hardMismatch, keywordSim, keywordWeights, themeSim, qualityOf,
     preScore, toneFlips, seedKeywords, WEIGHTS, STOP, toItem,
   },
 };

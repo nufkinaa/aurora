@@ -21,12 +21,19 @@ const FAIL_TTL = 5 * 60 * 1000;
 
 // (+ "#2": the small backgrounds kept before 1.16 are fetched again)
 const fileOf = (url) => path.join(DIR, crypto.createHash("md5").update(backdrops().isOne(url) ? url + "#2" : url).digest("hex") + ".img");
-const has = (url) => validImageFile(fileOf(url));
+const used = new Map(); // file -> when somebody last asked for it (this run of the server)
+const has = (url) => {
+  const file = fileOf(url);
+  if (!validImageFile(file)) return false;
+  if (used.size >= 2 * MAX_FILES) used.clear();
+  used.set(file, Date.now());
+  return true;
+};
 
 let writes = 0;
 // every 100th write only, and then down to well under the cap (lib/dirsweep.js)
 const sweep = () =>
-  require("./dirsweep").trim(DIR, { max: MAX_FILES, down: MAX_FILES - 400, onRemoved: (f) => { forget(f); require("./logoink").forget(f); } }).catch(() => 0);
+  require("./dirsweep").trim(DIR, { max: MAX_FILES, down: MAX_FILES - 400, usedAt: (f) => used.get(f), onRemoved: (f) => { forget(f); require("./logoink").forget(f); } }).catch(() => 0);
 
 const bytesOf = async (url) => {
   // Redirects are validated hop-by-hop against the same allow-list — an

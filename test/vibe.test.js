@@ -184,3 +184,47 @@ test("the same director is a vote of its own", () => {
   assert.equal(ranked[0].parts.maker, 1);
   assert.equal(ranked[1].parts.maker, 0);
 });
+
+test("a candidate the title index knows is described as TMDB's own answer describes it", () => {
+  const { profileOf, profileOfRecord } = require("../src/media/vibe")._internals;
+  const { fromTmdb } = require("../src/media/recs/titleindex")._internals;
+  const film = {
+    id: 603, title: "T", release_date: "1999-03-30", genres: [{ id: 28, name: "Action" }, { id: 878, name: "Science Fiction" }], runtime: 136,
+    keywords: { keywords: [{ id: 1, name: "Saving The World " }, { id: 2, name: "heist" }] }, original_language: "en", vote_average: 8.2, vote_count: 24000, popularity: 80.5,
+    belongs_to_collection: { id: 2344, name: "C" }, credits: { crew: [{ id: 9, name: "D", job: "Director" }], cast: [] }, external_ids: { imdb_id: "tt0133093" },
+    poster_path: "/p.jpg", backdrop_path: "/b.jpg", overview: "A heist in space.",
+  };
+  const show = {
+    id: 7, name: "S", first_air_date: "2020-01-01", genres: [{ id: 18, name: "Drama" }], episode_run_time: [50], keywords: { results: [{ id: 3, name: "prison" }] },
+    created_by: [{ id: 4, name: "M" }], original_language: "he", vote_average: 7, vote_count: 90, popularity: 3, external_ids: { imdb_id: "tt9999999" }, poster_path: "/q.jpg", backdrop_path: null, overview: "Prison.",
+  };
+  for (const [raw, kind] of [[film, "movie"], [show, "tv"]]) assert.deepEqual(profileOfRecord(fromTmdb(raw, kind), ["kw"]), profileOf(raw, kind, ["kw"]));
+  assert.equal(profileOfRecord(fromTmdb({ ...film, overview: "x".repeat(700) }, "movie")), null, "a text the index cut short is asked for again");
+});
+
+test("a row older than its week is sent at once, and a refresh that fails does not cost it", async () => {
+  const config = require("../src/config");
+  const similar = require("../src/media/similar");
+  const { rows, ALGO, ROW_TTL } = similar._internals;
+  const items = [{ title: "Old", imdbId: "tt0000001" }];
+  rows.set("movie|tt0000009", { items, source: "tmdb", algo: ALGO, at: Date.now() - ROW_TTL - 1000 });
+  rows.set("coll|movie|tt0000009", { collection: { id: 1, name: "C", items }, director: null, at: Date.now() - ROW_TTL - 1000 });
+  const real = globalThis.fetch;
+  const key = config.TMDB_KEY;
+  let asked = 0;
+  globalThis.fetch = async () => { asked++; await new Promise((r) => setTimeout(r, 20)); throw new Error("offline"); };
+  config.TMDB_KEY = "k";
+  try {
+    const t0 = Date.now();
+    assert.equal((await similar.similar("movie", "tt0000009", 5)).items[0].title, "Old");
+    assert.equal((await similar.collection("movie", "tt0000009", 5)).collection.name, "C");
+    assert.ok(Date.now() - t0 < 20, "nobody waited for TMDB");
+    for (let i = 0; i < 100 && similar._internals.making.size; i++) await new Promise((r) => setTimeout(r, 30));
+    assert.ok(asked > 0, "it was asked behind the answer");
+    assert.equal(rows.get("movie|tt0000009").items[0].title, "Old");
+    assert.equal(rows.get("coll|movie|tt0000009").collection.name, "C");
+  } finally {
+    globalThis.fetch = real;
+    config.TMDB_KEY = key;
+  }
+});
