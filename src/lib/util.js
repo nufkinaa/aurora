@@ -35,6 +35,8 @@ const pathKey = (p) => {
 const wordsOf = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 // …with apostrophes dropped first (don't -> dont, not "don t"): titles.
 const titleKey = (s) => wordsOf(String(s || "").replace(/['’]/g, ""));
+// The same in any alphabet: by a-z alone every title in Hebrew has the same empty name.
+const nameKey = (s) => String(s || "").normalize("NFC").toLowerCase().replace(/['’]/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 // A library folder and a title are the same thing with or without "(2005)": a show
 // folder made by hand often lacks it, and an episode must not start a second copy.
 const folderKey = (name) => String(name || "").replace(/\s*\((?:19|20)\d{2}\)\s*$/, "").toLowerCase().replace(/[^a-z0-9]+/g, "");
@@ -84,6 +86,6 @@ const rand01 = (seed, id) => {
 module.exports = {
   pad2, plural, clockOf, dayKey, fmtGb, pct,
   readJson, mtimeOf, md5, sleepSync, pathKey,
-  wordsOf, titleKey, folderKey, isFolderOf, tidy, deviceWord, listEntry,
+  wordsOf, titleKey, nameKey, folderKey, isFolderOf, tidy, deviceWord, listEntry,
   numbersOver, rand01,
 };

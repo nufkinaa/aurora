@@ -25,7 +25,7 @@ const rules = require("./rules");
 const run = require("./run");
 const lazy = require("../lazy");
 const configLib = lazy(require, "../../config");
-const { clockOf: clock } = require("../util");
+const { clockOf: clock, nameKey } = require("../util");
 
 const SEC = 1000;
 const MIN = 60 * SEC;
@@ -173,9 +173,8 @@ const deps = {
     }
     let jobs = [];
     try { jobs = require("../../media/downloads").rawJobs().filter((j) => ["pending", "approved", "downloading"].includes(j.status)); } catch {}
-    const key = (t) => String(t || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
     const downloading = (kind, title, imdbId) => jobs.some((j) => (j.type === "show" ? "show" : "movie") === kind &&
-      ((imdbId && j.imdbId && String(j.imdbId).toLowerCase() === String(imdbId).toLowerCase()) || key(j.title) === key(title)));
+      ((imdbId && j.imdbId && String(j.imdbId).toLowerCase() === String(imdbId).toLowerCase()) || nameKey(j.title) === nameKey(title)));
     const rootOf = (abs, kind) => ((kind === "show" ? config.LIBRARIES.shows : config.LIBRARIES.movies) || []).find((r) => libroots.isUnder(abs, [r])) || null;
     const out = [];
     for (const m of scanner.index.movies) {

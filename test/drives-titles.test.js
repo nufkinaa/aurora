@@ -53,3 +53,22 @@ test("a show with only its later season on a drive counts there: the drive is no
   assert.equal(r.needsMove, true, JSON.stringify(r));
   assert.equal(r.titles, 1);
 });
+
+test("the titles of the library, one per folder, with what people did with them", () => {
+  const t = drives.deps.libraryTitles();
+  assert.deepEqual(t.map((x) => [x.kind, x.title, x.root, x.dir, x.ids.length]), [
+    ["movie", "Film", lib(A, "Movies"), path.join(lib(A, "Movies"), "Film (2001)"), 1],
+    ["show", "Long Show", lib(A, "Shows"), path.join(lib(A, "Shows"), "Long Show"), 1],
+    ["show", "Long Show", lib(B, "Shows"), path.join(lib(B, "Shows"), "Long Show"), 1],
+  ]);
+});
+
+test("a film in Hebrew that somebody asked for does not hold every other Hebrew title in its place", () => {
+  put(lib(A, "Movies"), "הבורר (2019)", "a.mkv");
+  put(lib(A, "Movies"), "פאודה (2020)", "b.mkv");
+  scanner.scan();
+  downloads.rawJobs = () => [{ status: "pending", type: "movie", title: "פאודה" }, { status: "done", type: "movie", title: "Film" }, { status: "approved", type: "show", title: "long show" }];
+  const of = Object.fromEntries(drives.deps.libraryTitles().map((t) => [t.title, t.downloading]));
+  assert.deepEqual(of, { "Film": false, "הבורר": false, "פאודה": true, "Long Show": true });
+  downloads.rawJobs = rows;
+});
