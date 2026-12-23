@@ -410,6 +410,8 @@ const refreshDue = (item, entry, now = Date.now()) => {
 // TMDB: the same one when the year agrees too. (Not the other way round: Wikipedia has no rating.)
 const sameTitle = (meta, old) => {
   const [now, was] = [meta.matchedTitle || "", old.matchedTitle || ""];
+  // (a remake that came out since, under the name of what is on the disk)
+  if (meta.year && old.year && Math.abs(meta.year - old.year) > 1 && !(meta.tmdbId && meta.tmdbId === old.tmdbId)) return false;
   if (!was || normalize(now) === normalize(was)) return true;
   return !!meta.tmdbId && normalize(now) === normalize(was.replace(FILM_TAG, "")) &&
     !!meta.year && !!old.year && Math.abs(meta.year - old.year) <= 1;
@@ -434,7 +436,7 @@ const refresh = async (items) => {
       asked++;
       let meta = null;
       try {
-        meta = item.type === "show" ? await fetchShowMeta(item.title)
+        meta = item.type === "show" ? await fetchShowMeta(old.matchedTitle || item.title, old.year)
           : old.tmdbId && config.TMDB_KEY ? fromTmdb(await require("./recs/tmdb").get(`movie/${old.tmdbId}`))
             : await fetchMovieMeta(item.title, item.year);
         down = 0;

@@ -152,6 +152,25 @@ test("a show whose folder says its year gets the words of that year's show, not 
   assert.equal(asked.length, before, "and that is that");
 });
 
+test("the daily round after a remake came out: the show and the film on the disk stay what they are, and are still kept up", async (t) => {
+  hurry(t, 50);
+  H.config.TMDB_KEY = "k";
+  const old = Date.now() - 40 * DAY;
+  store.data["show|matlock"] = { matchedTitle: "Matlock", genres: ["Crime"], synopsis: "Andy Griffith.", rating: 7, status: "Ended", year: 1986, poster: "a.jpg", fetchedAt: old };
+  store.data["movie|how to train your dragon"] = { matchedTitle: "How to Train Your Dragon", genres: ["Animation"], synopsis: "Drawn.", rating: 7.8, year: 2010, poster: "b.jpg", fetchedAt: old };
+  const shows = tvmazeOf([["Matlock", 2024], ["Matlock", 1986]]);
+  net = (u) => {
+    if (/tvmaze/.test(u.host)) return shows(u);
+    const film = { id: 1087192, title: "How to Train Your Dragon", overview: "With actors.", vote_average: 8, release_date: "2025-06-06", genres: [] };
+    return json(/search\/movie/.test(u.pathname) ? { results: [film] } : film);
+  };
+  const items = [show("Matlock"), film("How to Train Your Dragon", null)];
+  await online.refresh(items);
+  assert.equal(online.get("movie", items[1].title).synopsis, "Drawn.");
+  const { year, synopsis, rating } = online.get("show", "Matlock");
+  assert.deepEqual([year, synopsis, rating], [1986, "Matlock of 1986.", 8], "the show of that year, looked at again");
+});
+
 test("two films of one name without a TMDB key: each its own words", async (t) => {
   hurry(t, 50);
   net = (u) => {
@@ -221,7 +240,7 @@ test("the daily round while the internet is away: nothing counts as looked at, a
   await assert.rejects(online.refresh([show("Show 0")]), /do not answer/, "a house with one show too");
   assert.equal(names.filter((n) => kept("show", n).checkedAt).length, 0);
   later(HOUR);
-  net = (u) => tvmaze(u.searchParams.get("q"));
+  net = tvmazeOf(names.map((n) => [n, 2010]));
   assert.deepEqual(await online.refresh(names.map(show)), { asked: 30, changed: 30 });
   assert.equal(online.get("show", "Show 7").rating, 8);
 });
