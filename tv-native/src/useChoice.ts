@@ -32,12 +32,18 @@ const onward = (all: Choice[][], seen: Set<string>, {kind, past, ahead, n}: At):
 };
 /** What this person has watched, as far as the server can be asked. */
 const history = async (profileId: string) => api.stateIfFresh(profileId, FRESH_MS) || api.state(profileId).catch(() => api.stateKept(profileId));
-/** How it opens: where it was left, else with a title out of what Home was last told. */
+/** How it opens: where it was left (one on, if that was watched since), else with a title out of what Home was last told. */
 const opening = (profileId: string | null) => {
   const home = profileId ? homeThere(profileId) : null;
-  const found = home && heaps(home.rows || [], seenBy(api.stateKept(profileId!)));
+  const watched = seenBy(profileId ? api.stateKept(profileId) : null);
+  const found = home && heaps(home.rows || [], watched);
   const all = found && found.flat().length >= ENOUGH ? found : null;
-  if (last && last.profileId === profileId) return {all, at: last.at, seen: last.seen};
+  if (last && last.profileId === profileId) {
+    const {at, seen} = last;
+    const {past, ahead} = at;
+    const on = past.length && watched(past[past.length - 1].it) ? onward(all || NONE, seen, {...at, ahead: ahead && !watched(ahead.it) ? ahead : null}) : null;
+    return {all, at: on || at, seen};
+  }
   const seen = new Set<string>();
   return {all, at: (all && onward(all, seen, NEW)) || NEW, seen};
 };

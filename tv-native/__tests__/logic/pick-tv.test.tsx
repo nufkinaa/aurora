@@ -306,6 +306,27 @@ describe('what was watched to the end', () => {
     expect([...new Set(offered)].sort()).toEqual([`tt${films + 2}`, `tt${films + 5}`]);
   });
 
+  test('the one that stood there and was watched since: another one is there the next time, and it is a press back', async () => {
+    await open();
+    await flush();
+    const it = shown()!;
+    await act(async () => tree.unmount());
+    await choiceAhead('p1');
+    await open();
+    expect(shown()).toBe(it); // (nothing was watched: it is where one left it)
+    await act(async () => tree.unmount());
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 2 * 3600000);
+    watched(it);
+    await act(async () => void (await choiceAhead('p1')));
+    clock.mockRestore();
+    await open();
+    expect(shown()).toMatch(/^tt\d+$/);
+    expect(shown()).not.toBe(it);
+    await flush();
+    await press('choose.back');
+    expect(shown()).toBe(it);
+  });
+
   test('nor is it the first one that stands there, when that was read before', async () => {
     shelf();
     watched('lib1', 'lib3');
