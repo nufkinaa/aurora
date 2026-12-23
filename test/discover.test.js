@@ -80,3 +80,28 @@ test("a short page means the catalog is exhausted", () => {
   assert.strictEqual(isFullPage(3), false);
   assert.strictEqual(isFullPage(0), false);
 });
+
+test("a page of Movies outlives a restart, and an old one is sent while the new one is fetched", async () => {
+  const discover = require("../src/media/discover");
+  const { catalogCache, catalogStore, setFetchJson } = discover._internals;
+  const page = (name) => ({ metas: Array.from({ length: PAGE_SIZE }, (_, i) => ({ id: `tt70000${String(i).padStart(2, "0")}`, name: `${name} ${i}`, poster: "https://images.example/p.jpg", releaseInfo: "2020" })) });
+  const first = async () => (await discover.catalog({ type: "movie", category: "top" })).items[0].title;
+  let answer = async () => page("Old");
+  setFetchJson((...a) => answer(...a));
+  try {
+    assert.strictEqual(await first(), "Old 0");
+    catalogCache.clear(); // a restart: only the disk is left
+    answer = async () => { throw new Error("offline"); };
+    assert.strictEqual(await first(), "Old 0");
+    for (const e of catalogCache.values()) e.at -= 7 * 3600 * 1000;
+    assert.strictEqual(await first(), "Old 0", "hours old, and Cinemeta down");
+    answer = async () => page("New");
+    assert.strictEqual(await first(), "Old 0", "nobody waits for the new one");
+    await new Promise((r) => setTimeout(r, 20));
+    assert.strictEqual(await first(), "New 0");
+  } finally {
+    setFetchJson(null);
+    catalogCache.clear();
+    for (const k of [...catalogStore.keys()]) catalogStore.delete(k);
+  }
+});

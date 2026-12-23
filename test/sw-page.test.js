@@ -12,32 +12,36 @@ const SRC = fs.readFileSync(path.join(__dirname, "..", "public", "sw.js"), "utf8
 const DAY = 24 * 3600 * 1000;
 
 // A server at `site.now`: its page, its manifest and its files all say which update they are of.
-const setup = ({ now = 1, copied = 1, age = 60e3, stamped = true } = {}) => {
-  const site = { now, up: true, broken: false, asked: [] };
+const setup = ({ now = 1, copied = 1, age = 60e3, stamped = true, search = "" } = {}) => {
+  const site = { now, up: true, broken: false, asked: [], lost: null };
   const handlers = {}, store = new Map(), told = [];
   const page = (n) => `<html>page ${n}</html>`;
   const at = (k) => { const u = typeof k === "string" ? k : k.url; return u.replace("https://aurora.test", ""); };
   if (copied) {
     store.set("/", new Response(page(copied), { headers: { date: new Date(Date.now() - age).toUTCString() } }));
     store.set("/js/a.js", new Response(`code ${copied}`));
+    store.get("/js/a.js").from = `https://aurora.test/js/a.js?v=${copied}`;
+    store.set("/js/b.js", new Response(`more ${copied}`));
     if (stamped) store.set("/__shell-version", new Response(`v${copied}`));
   }
   const fetch = async (req) => {
     const u = at(req);
     site.asked.push(u);
     if (!site.up) throw new TypeError("Failed to fetch");
-    if (u === "/sw-manifest.json") return new Response(JSON.stringify({ version: `v${site.now}`, files: ["/", { url: "/js/a.js", from: `/js/a.js?v=${site.now}` }] }));
+    if (u.startsWith("/sw-manifest.json")) return new Response(JSON.stringify({ version: `v${site.now}`, files: ["/", { url: "/js/a.js", from: `/js/a.js?v=${site.now}` }, { url: "/js/b.js", from: `/js/b.js?v=${site.now}` }] }));
     if (site.broken) return new Response("bad gateway", { status: 502 });
-    const body = u === "/" ? page(site.now) : `code ${site.now}`;
+    if (site.lost === u || (/[?]v=/.test(u) && !u.endsWith(`?v=${site.now}`))) return new Response("Not found", { status: 404 });
+    const body = u === "/" ? page(site.now) : `${u.startsWith("/js/b") ? "more" : "code"} ${site.now}`;
     return new Response(body, { headers: { date: new Date().toUTCString() } });
   };
+  const again = (hit) => { const c = hit.clone(); if (hit.from) Object.defineProperty(c, "url", { value: hit.from }); return c; };
   const cache = {
-    match: async (k, o) => { const u = at(k); const hit = store.get(u) || (o && o.ignoreSearch ? store.get(u.split("?")[0]) : null); return hit && hit.clone(); },
+    match: async (k, o) => { const u = at(k); const hit = store.get(u) || (o && o.ignoreSearch ? store.get(u.split("?")[0]) : null); return hit && again(hit); },
     put: async (k, res) => { store.set(at(k), res); },
     keys: async () => [], delete: async () => true,
   };
   const sandbox = {
-    self: { addEventListener: (type, fn) => { handlers[type] = fn; }, location: { origin: "https://aurora.test" }, registration: {}, clients: { get: async (id) => ({ postMessage: (m) => told.push([id, m.type]) }) } },
+    self: { addEventListener: (type, fn) => { handlers[type] = fn; }, location: { origin: "https://aurora.test", search }, registration: {}, clients: { get: async (id) => ({ postMessage: (m) => told.push([id, m.type]) }) } },
     caches: { match: cache.match, open: async () => cache, keys: async () => [], delete: async () => true },
     fetch, location: { origin: "https://aurora.test" },
     URL, Request: class { constructor(u, o = {}) { this.url = new URL(u, "https://aurora.test").href; Object.assign(this, o); } },
@@ -57,7 +61,9 @@ const setup = ({ now = 1, copied = 1, age = 60e3, stamped = true } = {}) => {
     const res = await answer;
     return { said: await res.text(), behind: () => Promise.all(waits) };
   };
-  return { site, store, told, open, page, text: (k) => store.get(k).clone().text() };
+  const file = async (p) => { let answer; handlers.fetch({ request: { url: `https://aurora.test${p}`, method: "GET", mode: "cors", headers: new Headers() }, respondWith: (x) => { answer = x; }, waitUntil: () => {} }); const r = await answer; return [r.status, await r.text()]; };
+  const ping = async () => { const waits = []; handlers.message({ data: { type: "precache" }, waitUntil: (p) => waits.push(p) }); await Promise.all(waits); };
+  return { site, store, told, open, page, file, ping, text: (k) => store.get(k).clone().text() };
 };
 
 test("opened again, the page comes from the device, and the server is asked behind it", async () => {
@@ -102,4 +108,40 @@ test("no server, or one in trouble: the copy, and it stays as it is", async () =
     assert.equal(await w.text("/"), w.page(1));
     assert.deepEqual(w.told, []);
   }
+});
+
+test("the copy is one version, whole: a file that does not come leaves it as it was, and until then the pages are the server's", async () => {
+  const w = setup({ now: 2 });
+  w.site.lost = "/js/b.js?v=2";
+  await (await w.open()).behind();
+  const all = async () => [await w.text("/"), await w.text("/js/a.js"), await w.text("/js/b.js"), await w.text("/__shell-version")];
+  assert.deepEqual(await all(), [w.page(1), "code 1", "more 1", "v1"], "no part of the new one");
+  const v = await w.open();
+  assert.equal(v.said, w.page(2), "known to be old: not shown a second time");
+  await v.behind();
+  assert.deepEqual(await all(), [w.page(1), "code 1", "more 1", "v1"], "a page without its files is not put into it either");
+  w.site.lost = null;
+  await w.ping();
+  assert.deepEqual(await all(), [w.page(2), "code 2", "more 2", "v2"]);
+  w.site.asked.length = 0;
+  assert.equal((await w.open()).said, w.page(2));
+  w.site.up = false;
+  assert.equal((await w.open({ preload: false })).said, w.page(2), "and it is shown at once again");
+});
+
+test("an open page of the version before still gets its own code, never another day's", async () => {
+  const w = setup({ now: 2 });
+  assert.deepEqual(await w.file("/js/a.js?v=1"), [200, "code 1"], "the server has it no more, the copy has");
+  await w.ping();
+  assert.deepEqual(await w.file("/js/a.js?v=1"), [404, "Not found"], "a clean no: the page loads itself anew (js/router.js)");
+  assert.deepEqual(await w.file("/js/a.js?v=2"), [200, "code 2"]);
+});
+
+test("a browser without import maps has a worker of its own name: it asks for the modules one by one", async () => {
+  const w = setup({ now: 2, search: "?modules" });
+  await w.ping();
+  assert.equal(w.site.asked[0], "/sw-manifest.json?modules=1");
+  const usual = setup({ now: 2 });
+  await usual.ping();
+  assert.equal(usual.site.asked[0], "/sw-manifest.json");
 });

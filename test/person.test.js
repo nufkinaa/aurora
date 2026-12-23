@@ -87,8 +87,10 @@ const tmdb = (extra = {}) => {
     ...Object.fromEntries(Object.entries(TITLES).map(([k, v]) => [`${k}?`, v])),
     ...extra,
   };
+  let silent = null, go = () => {}; // hold(): it says nothing until go()
   const getJson = async (p) => {
     calls.push(p);
+    await silent;
     // the longest matching prefix answers
     const hit = Object.keys(routes).filter((k) => p.startsWith(k)).sort((a, b) => b.length - a.length)[0];
     if (!hit) { const e = new Error("tmdb 404"); e.status = 404; throw e; }
@@ -96,7 +98,7 @@ const tmdb = (extra = {}) => {
     if (v instanceof Error) throw v;
     return v;
   };
-  return { getJson, calls, routes };
+  return { getJson, calls, routes, hold: () => { silent = new Promise((r) => { go = r; }); }, go: () => go() };
 };
 const mem = () => ({ data: {}, saves: 0, save() { this.saves++; } });
 const make = (extra, o = {}) => {
@@ -225,8 +227,12 @@ test("the second answer costs nothing: person and titles come off the disk cache
   // two weeks later the person is asked again. A title's IMDb id and rating
   // are kept for months — only the two nobody had rated yet are asked about
   // again (rating boards catch up).
+  // Nobody waits for that: the sheet is sent as it was.
   clock.t += 15 * 24 * 3600 * 1000;
-  await p.get("tmdb:525");
+  t.hold();
+  assert.equal((await p.get("tmdb:525")).credits.length, 5);
+  t.go();
+  await new Promise((r) => setTimeout(r, 20));
   assert.deepEqual(t.calls.slice(n).sort(), [
     "/movie/4?append_to_response=external_ids,release_dates",
     "/movie/902?append_to_response=external_ids,release_dates",

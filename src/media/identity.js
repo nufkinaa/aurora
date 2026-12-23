@@ -61,7 +61,7 @@ const libraryMaps = (allItems) => {
 const buildMaps = (allItems) => {
   const byImdb = new Map();
   const byTitle = new Map();
-  const pools = { movie: [], show: [] };
+  const pools = { movie: new Map(), show: new Map() }; // first letter -> [{ item, nt }] (a prefix begins with it too)
   for (const item of allItems) {
     const id = cachedIdOf(item);
     if (id) byImdb.set(id, item);
@@ -71,7 +71,11 @@ const buildMaps = (allItems) => {
     // An empty normalized title (Hebrew/CJK/punctuation-only names: this norm is
     // ASCII-only by design) must NEVER enter the prefix pool: startsWith("") is true, so
     // it would match EVERY same-year query. titlesMatch refuses empties too.
-    if (nt) pools[item.type === "show" ? "show" : "movie"].push({ item, nt });
+    if (!nt) continue;
+    const pool = pools[item.type === "show" ? "show" : "movie"];
+    const same = pool.get(nt[0]);
+    if (same) same.push({ item, nt });
+    else pool.set(nt[0], [{ item, nt }]);
   }
   return { byImdb, byTitle, pools };
 };
@@ -96,7 +100,7 @@ const findLibraryFor = ({ imdbId, type, title, year } = {}, maps = null) => {
   // … then the strict prefix rule — which REQUIRES both years present and
   // within one, so a query with no year can skip the pool walk entirely.
   if (!year) return null;
-  for (const { item, nt } of m.pools[wantType]) {
+  for (const { item, nt } of m.pools[wantType].get(nq[0]) || []) {
     if (!item.year || Math.abs(item.year - year) > 1) continue;
     if (nt !== nq && (nt.startsWith(nq) || nq.startsWith(nt))) return item;
   }

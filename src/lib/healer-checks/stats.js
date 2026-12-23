@@ -184,7 +184,7 @@ const judgeTranscoding = (x) => {
     findings.push({ level: "warn", title: "Viewers are being refused", text: `${x.refused15} requests for a converted stream were refused in the last 15 minutes because every encoder was busy. Those viewers were moved to another quality or told the server is busy.`, evidence: `${x.refused15} in 15 min, ${x.refused24} in 24 h · ${x.slots.active} of ${x.slots.max} encoders in use`, setting: "It clears when a converting viewer stops. If it happens daily, more people are converting at once than this machine can serve." });
   }
   if (x.segAll >= 20 && x.segSlow >= 10 && x.segSlow / x.segAll >= 0.2) {
-    findings.push({ level: "warn", title: "Stream pieces are slow to arrive", text: `${x.segSlow} of the last ${x.segAll} pieces of repackaged video took over four seconds to hand to the player. That is what a spinning wheel in the middle of a movie is.`, evidence: `${pc(x.segSlow / x.segAll)} slow in 15 min`, setting: "Usually a busy or sleeping disk, or the CPU taken by encoders — see the Process and Disk lines." });
+    findings.push({ level: "warn", title: "Stream pieces are slow to arrive", text: `${x.segSlow} of the last ${x.segAll} pieces of repackaged video reached the player late (after four seconds, or after as long as the piece plays). That is what a spinning wheel in the middle of a movie is.`, evidence: `${pc(x.segSlow / x.segAll)} slow in 15 min`, setting: "Usually a busy or sleeping disk, or the CPU taken by encoders — see the Process and Disk lines." });
   }
   if (x.newDeclined && x.newDeclined.length) {
     findings.push({ level: "info", title: "Files newly sent down the slow path", text: `${x.newDeclined.slice(0, 5).map((n) => `“${n}”`).join(", ")}${x.newDeclined.length > 5 ? ` and ${x.newDeclined.length - 5} more` : ""} could not be repackaged the fast way since yesterday and now play through the slower stream.`, evidence: `${plural(x.newDeclined.length, "file")} in 24 h`, setting: "A damaged copy does this. Replace the file; the healer retries it by itself once the file has changed.", press: pressFor("jit-forget-changed") });
@@ -201,7 +201,7 @@ const checkTranscoding = async (ctx = {}) => {
   const remux = ctx.remux || require("../../media/remux");
   const seg = signals.byKey("seg-wait", 15 * MIN, now);
   const declined = jit.declinedList();
-  const fresh = declined.filter((d) => now - d.at < DAY && !/\|enc$/.test(d.key));
+  const fresh = declined.filter((d) => now - d.at < DAY && !/\|(enc|cut-[kg])$/.test(d.key));
   const nameOf = ctx.nameOf || nameOfId;
   const x = {
     refused15: signals.count("no-encoder", 15 * MIN, now),
@@ -236,7 +236,7 @@ const checkTranscoding = async (ctx = {}) => {
   const segLine = x.segAll ? ` · ${x.segSlow} of ${x.segAll} pieces slow in 15 min` : "";
   return {
     status: findings.some((f) => f.level === "warn") ? "warn" : "ok",
-    summary: `${plural(x.producers, "repackager")} running · ${x.slots.active} of ${x.slots.max} encoders in use · ${x.refused24} refused for lack of an encoder in 24 h${segLine} · ${plural(declined.filter((d) => !/\|enc$/.test(d.key)).length, "file")} on the slow path`,
+    summary: `${plural(x.producers, "repackager")} running · ${x.slots.active} of ${x.slots.max} encoders in use · ${x.refused24} refused for lack of an encoder in 24 h${segLine} · ${plural(declined.filter((d) => !/\|(enc|cut-[kg])$/.test(d.key)).length, "file")} on the slow path`,
     findings, healed,
   };
 };

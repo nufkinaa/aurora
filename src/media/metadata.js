@@ -2,7 +2,7 @@
 // One probe per file yields duration, resolution, and subtitle streams.
 const fs = require("fs");
 const path = require("path");
-const { execFileSync, execFile } = require("child_process");
+const { execFileSync } = require("child_process");
 const config = require("../config");
 const { JsonStore } = require("../lib/jsonstore");
 
@@ -153,13 +153,13 @@ const probe = (videoPath) => {
 
   const result = blankResult(mtime);
   try {
-    fillFromProbe(result, execFileSync(config.FFPROBE, probeArgs(videoPath), { encoding: "utf-8", timeout: 15000 }));
+    fillFromProbe(result, execFileSync(config.FFPROBE, probeArgs(videoPath), { encoding: "utf-8", timeout: 15000, windowsHide: true }));
   } catch {
     // Unprobeable file - cache the empty result so we don't retry every scan
   }
 
   store.data[videoPath] = result;
-  store.save();
+  store.save({ keys: [videoPath], within: 10 * 1000 }); // (a cache: ten seconds of it lost are ten files asked again)
   return result;
 };
 
@@ -181,21 +181,14 @@ const probeAsync = async (videoPath) => {
 
   const result = blankResult(mtime);
   try {
-    const out = await new Promise((resolve, reject) => {
-      execFile(
-        config.FFPROBE,
-        probeArgs(videoPath),
-        { encoding: "utf-8", timeout: 15000, windowsHide: true },
-        (err, stdout) => (err ? reject(err) : resolve(stdout)),
-      );
-    });
-    fillFromProbe(result, out);
+    const r = await require("../lib/spawner").run(config.FFPROBE, probeArgs(videoPath), { timeoutMs: 15000, name: "probe" });
+    if (r.code === 0) fillFromProbe(result, r.stdout.toString("utf8"));
   } catch {
     // Unprobeable file - cache the empty result so we don't retry every scan
   }
 
   store.data[videoPath] = result;
-  store.save();
+  store.save({ keys: [videoPath], within: 10 * 1000 }); // (a cache: ten seconds of it lost are ten files asked again)
   return result;
 };
 

@@ -325,8 +325,7 @@ const watchedGenresFrom = (watched, catalogue) => {
 
 // Everything shared by the billboard and the Recommended row: who you are, and
 // what is worth offering you.
-const taste = ({ local, streamAll, ratings, likedGenres, progress, streamItems, allow }) => {
-  const watched = watchedIndex({ progress, streamItems });
+const taste = ({ local, streamAll, ratings, likedGenres, progress, streamItems, watched = watchedIndex({ progress, streamItems }), allow }) => {
   const all = candidates({ local, streamAll, allow });
   const catalogue = catalogueOf(all);
   return {
@@ -364,6 +363,7 @@ const select = ({
   likedGenres = [],
   progress = {},
   streamItems = {},
+  watched, // (watchedIndex of the two, when the caller has it already)
   allow = null, // (a child: only what it may see is drawn from)
   count = 8,
   now = Date.now(),
@@ -376,6 +376,7 @@ const select = ({
     likedGenres,
     progress,
     streamItems,
+    watched,
     allow,
   });
 

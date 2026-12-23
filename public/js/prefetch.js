@@ -29,9 +29,9 @@ import { afterPictures } from "./ui.js";
 import { warmPicture } from "./hero.js";
 import { lite, fastNet, netTier } from "./net.js";
 
+const here = () => !state.switching && !document.hidden && navigator.onLine; // (switching: state.js setProfile)
 export const allowed = () => {
-  if (state.switching) return false; // a profile switch in flight (state.js setProfile)
-  if (document.hidden || !navigator.onLine) return false;
+  if (!here()) return false;
   // a slow line (measured, hinted, or chosen under Preferences → Data use)
   // keeps every byte for what the viewer actually asked for
   if (lite()) return false;
@@ -89,8 +89,9 @@ const warmedTitles = new Map(); // title -> when
 const TITLE_AGAIN_MS = 50 * 1000; // (its record is kept a minute: api.js item)
 // A title's page: its library record (the show's, for an episode) and its
 // Discover metadata — what the page asks for first. `art`: its picture and
-// drawn name too, as the page draws them.
-export const warmTitle = (item, { art = false } = {}) => {
+// drawn name too, as the page draws them. `seen`: it merely stands there: nothing is asked of
+// anybody outside for it.
+export const warmTitle = (item, { art = false, seen = false } = {}) => {
   if (!item || !allowed() || busy()) return;
   const id = String(item.id || "");
   if (id.startsWith("torrent|")) return;
@@ -101,11 +102,11 @@ export const warmTitle = (item, { art = false } = {}) => {
   // profile's to ask for — a kids profile is refused it
   if (libId && state.library && ![...(state.library.movies || []), ...(state.library.shows || [])].some((x) => x.id === libId)) return;
   // (with its picture is another matter than without: what was asked for already is in hand)
-  const key = `${art ? "art|" : ""}${item.imdbId || ""}|${item.showId || id}`;
+  const key = `${art ? "art|" : seen ? "seen|" : ""}${item.imdbId || ""}|${item.showId || id}`;
   if (Date.now() - (warmedTitles.get(key) || 0) < TITLE_AGAIN_MS) return;
   warmedTitles.set(key, Date.now());
   if (libId) quiet(api.item(libId, { low: true }));
-  if (item.imdbId) quiet(api.discoverMeta(item.type === "show" ? "show" : "movie", item.imdbId, { low: true }));
+  if (item.imdbId) quiet(api.discoverMeta(item.type === "show" ? "show" : "movie", item.imdbId, { low: true, ahead: seen }));
   // (art: after the pictures on screen are in — ui.js afterPictures)
   if (art && fast()) afterPictures(() => warmPicture(item));
 };
@@ -144,7 +145,7 @@ const warmInView = () => {
     const b = c._item && c._item.id && (home || c._item.source !== "stream") && c.getBoundingClientRect();
     return b && b.width > 0 && b.bottom > 0 && b.top < innerHeight && b.right > 0 && b.left < innerWidth;
   });
-  cards.slice(0, IN_VIEW).forEach((c, i) => setTimeout(() => warmTitle(c._item), i * 80));
+  cards.slice(0, IN_VIEW).forEach((c, i) => setTimeout(() => warmTitle(c._item, { seen: true }), i * 80));
 };
 const whenStill = () => { clearTimeout(still); still = setTimeout(warmInView, STILL_MS); };
 
@@ -158,14 +159,35 @@ const whenStill = () => { clearTimeout(still); still = setTimeout(warmInView, ST
 const WARM_PLAY_AGAIN_MS = 45000;
 const warmedPlay = new Map(); // item id -> when
 // `soft`: the title's page was merely opened (nobody has reached for Play):
-// only what costs the server next to nothing is asked for — see prestart.
+// only what costs the server next to nothing is asked for — see prestart. Play being reached for
+// counts on a slow line too: the start asks for the same few kilobytes a moment later.
 export const warmPlay = (item, { soft = false } = {}) => {
-  if (!item || !allowed() || busy()) return;
+  if (!item || !(soft ? allowed() : here()) || busy()) return;
   const key = `${item.id}|${soft ? "soft" : "hard"}`;
   if (Date.now() - (warmedPlay.get(key) || 0) < WARM_PLAY_AGAIN_MS) return;
   if (warmedPlay.size > 200) warmedPlay.clear();
   warmedPlay.set(key, Date.now());
   import("./screens/player.js").then((m) => m.warmPlayback(item, { soft })).catch(() => {});
+};
+
+// A press on this plays at once, with no title page before it (a card of Continue watching, the
+// billboard's button): the record the player reads first, then its start as above. Merely shown
+// (`soft`), nothing is converted for it.
+export const warmStart = (item, { soft = false } = {}) => {
+  if (!item || !item.id || item.away || item.source === "stream" || item.type === "show" || String(item.id).includes("|") || !allowed() || busy()) return;
+  quiet(api.item(item.id, { low: true }).then((it) => { if (!(soft && it.play && it.play.mode === "transcode")) warmPlay(it, { soft }); }));
+};
+// The pointer rests on it, focus stays on it, or it is pressed. (A mouse on its way across a row
+// passes over every card.)
+const REST_MS = 120;
+export const warmOnReach = (node, go) => {
+  let t = null;
+  const rest = () => { clearTimeout(t); t = setTimeout(go, REST_MS); };
+  const off = () => clearTimeout(t);
+  for (const ev of ["pointerenter", "focus"]) node.addEventListener(ev, rest, { passive: true });
+  for (const ev of ["pointerleave", "blur"]) node.addEventListener(ev, off, { passive: true });
+  node.addEventListener("pointerdown", () => { off(); go(); }, { passive: true });
+  return node;
 };
 
 // ---------- idle warm-up ----------

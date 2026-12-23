@@ -795,7 +795,7 @@ router.post("/api/profiles/:id/avatar-image", gate, rawImage, (req, res) => {
       // atomic-publish tmp name ends in ".tmp" ("unable to find a suitable output
       // format"). State the format.
       "-frames:v", "1", "-q:v", "4", "-f", "image2", tmpOut],
-    { timeout: 20000 },
+    { timeout: 20000, windowsHide: true },
     (err) => {
       try { fs.unlinkSync(tmpIn); } catch {}
       if (err) {

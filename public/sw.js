@@ -11,7 +11,7 @@
 //   /api/*  (GET)         network first; a short allow-list of answers is
 //                         kept for offline (profiles, state, library, home…)
 //   /img/*                cache first (posters don't change; fills as you go)
-//   the page itself       this device's copy at once, for a day; the server is asked behind it,
+//   the page itself       this device's copy at once, for a week; the server is asked behind it,
 //                         and what it says is the next page (keptPage below)
 //   everything else       network first, cache fallback (the app shell)
 const VERSION = "v1";
@@ -46,18 +46,24 @@ const LIVE_ONLY = [/^\/stream\//, /^\/api\/admin\//, /^\/proxy/, /^\/avatars\//,
 // the page's own 1.5 MB, at the page's own priority, before Home's data had
 // arrived. Four at a time and at low priority, so on a thin line it queues
 // behind whatever the page itself is asking for.
+//
+// A copy is one version of the site, whole: a newer one takes its place once every file of it is
+// here. A browser without import maps loads the modules one by one and gets a list of those
+// (js/offline.js registers this worker under that name).
+// -> true when the copy is the server's version
+const LIST = "/sw-manifest.json" + (self.location.search === "?modules" ? "?modules=1" : "");
 const PRECACHE_AT_ONCE = 4;
 let copying = null; // (the page and the worker may ask in the same moment)
 const precache = () => (copying = copying || copyShell().finally(() => { copying = null; }));
 const copyShell = async () => {
-  const res = await fetch("/sw-manifest.json", { cache: "no-store" });
-  if (!res.ok) return;
+  const res = await fetch(LIST, { cache: "no-store" });
+  if (!res.ok) return false;
   const manifest = await res.json();
   const c = await caches.open(SHELL);
   const stamp = await c.match("/__shell-version");
-  if (stamp && (await stamp.text()) === manifest.version) return;
+  if (stamp && (await stamp.text()) === manifest.version) return true;
   const files = (manifest.files || []).slice();
-  const have = [];
+  const got = [];
   let failed = 0;
   const worker = async () => {
     while (files.length) {
@@ -69,23 +75,27 @@ const copyShell = async () => {
       const from = typeof f === "string" ? f : f.from || f.url;
       try {
         const r = await fetch(new Request(from, { cache: /[?&]v=/.test(from) ? "default" : "no-cache", priority: "low" }));
-        if (r.ok) { await c.put(key, r); have.push(from); }
+        if (r.ok) { await r.clone().arrayBuffer(); got.push([key, r]); }
         else failed++;
       } catch { failed++; }
     }
   };
   await Promise.all(Array.from({ length: PRECACHE_AT_ONCE }, worker));
-  // (a copy with holes is not stamped: the next load tries again)
-  if (!failed) await c.put("/__shell-version", new Response(manifest.version));
-  await c.put("/__shell-files", new Response(JSON.stringify(have)));
+  if (failed && stamp) return false;
+  await Promise.all(got.map(([key, r]) => c.put(key, r)));
+  await c.put("/__shell-files", new Response(JSON.stringify(got.map(([key]) => key))));
   shellFiles = null;
+  // (a first copy with holes is not stamped: the next load tries again)
+  if (failed) return false;
+  await c.put("/__shell-version", new Response(manifest.version));
+  old = false;
+  return true;
 };
-// The content-addressed addresses the shell's copy was made from. A page load asks for some sixty
-// files; the ones the copy has are not written into it again.
+// What the copy has. A page load asks for these files too: they are not written into it one by one.
 let shellFiles = null;
-const inShell = (address) => {
+const inShell = (p) => {
   shellFiles = shellFiles || caches.open(SHELL).then((c) => c.match("/__shell-files")).then((r) => (r ? r.json() : [])).then((l) => new Set(l)).catch(() => new Set());
-  return shellFiles.then((s) => s.has(address));
+  return shellFiles.then((s) => s.has(p));
 };
 
 self.addEventListener("install", (e) => {
@@ -336,12 +346,14 @@ self.addEventListener("backgroundfetchclick", (e) => e.waitUntil(self.clients.op
 // ---- the page itself ----
 // Opened again within a week, the page comes from the copy: nothing is waited for, however far the
 // server is. The server is asked in the same moment. A page that says something else (an update) is
-// told to the one that is open, which goes over to it at its next change of screen (js/main.js), and
-// takes the copy's place: an update is one screen late, at most one visit. Asked to load again (the
-// browser's button, a pull, the app's own reload) the page comes from the server, always.
+// told to the one that is open, which goes over to it at its next change of screen, or at once if
+// nothing is drawn yet (index.html), and takes the copy's place with its files: an update is one
+// screen late, at most one visit. Asked to load again (the browser's button, a pull, the app's own
+// reload), or while the copy is known to be old, the page comes from the server, always.
 const KEPT_PAGE_MS = 7 * 24 * 3600 * 1000;
+let old = false;
 const keptPage = async (req) => {
-  if (req.cache !== "default") return null;
+  if (old || req.cache !== "default") return null;
   const c = await caches.open(SHELL);
   const [page, whole] = await Promise.all([c.match("/"), c.match("/__shell-version")]);
   const age = page && whole ? Date.now() - Date.parse(page.headers.get("date") || "") : NaN;
@@ -350,12 +362,21 @@ const keptPage = async (req) => {
 const newerPage = async (e, was, asked) => {
   const res = await asked.then((r) => r || fetch("/", { cache: "no-cache" }));
   if (!res.ok || res.redirected) return;
-  if ((await res.clone().text()) !== was) {
-    const page = e.resultingClientId && (await self.clients.get(e.resultingClientId));
-    if (page) page.postMessage({ type: "newer" });
-    await precache().catch(() => {});
-  }
-  await caches.open(SHELL).then((c) => c.put("/", res)); // (the same page: its date is today's)
+  const c = await caches.open(SHELL);
+  if ((await res.clone().text()) === was) return c.put("/", res); // (its date is today's)
+  old = true;
+  const page = e.resultingClientId && (await self.clients.get(e.resultingClientId));
+  if (page) page.postMessage({ type: "newer" });
+  // (into the copy with its files, never before them)
+  if (await precache()) { await c.put("/", res); old = false; }
+};
+// The page as it came from the server. Another one than the whole copy is of: that is old, and the
+// new page brings its files along when it has started ("precache").
+const cameAnew = async (res) => {
+  const c = await caches.open(SHELL);
+  const [page, whole] = await Promise.all([c.match("/"), c.match("/__shell-version")]);
+  old = !!(page && whole) && (await page.text()) !== (await res.clone().text());
+  if (!old) await c.put("/", res);
 };
 
 self.addEventListener("fetch", (e) => {
@@ -456,15 +477,19 @@ self.addEventListener("fetch", (e) => {
   if (early) e.waitUntil(kept.then(async (page) => page && newerPage(e, await page.clone().text(), early)).catch(() => {}));
   e.respondWith(kept.then((page) => (page ? page.clone() : (early ? early.then((r) => r || fetch(req)) : fetch(req))
       .then(async (res) => {
-        const address = p + url.search;
-        if (/[?&]v=/.test(url.search) && (await inShell(address))) return res;
-        if (res.ok && (req.mode === "navigate" || /\.(js|css|html)$/.test(p) || p === "/")) {
+        // (a page of the version before this one, whose code the server has no more: the copy still may)
+        if (res.status === 404 && /[?&]v=/.test(url.search)) {
+          const own = await caches.match(p);
+          if (own && own.url === url.href) return own;
+        }
+        if (res.ok && early && p === "/") e.waitUntil(cameAnew(res.clone()).catch(() => {}));
+        else if (res.ok && (early || (/\.(js|css|html)$/.test(p) && !(await inShell(p))))) {
           const copy = res.clone();
           // A content-addressed file (…?v=<hash>) is kept under its plain
           // path: one copy per file, replaced by the next version, instead of
           // one more entry for every version this phone ever saw. (The
           // offline fallback below already looks a file up without its query.)
-          const key = /[?&]v=/.test(url.search) && req.mode !== "navigate" ? p : req;
+          const key = /[?&]v=/.test(url.search) && !early ? p : req;
           caches.open(SHELL).then((c) => c.put(key, copy)).catch(() => {});
         }
         return res;

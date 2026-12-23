@@ -36,6 +36,7 @@ const producer = (job, fromSeg, nextSeg = fromSeg) => {
 const forget = () => {
   for (const d of dirs.splice(0)) { const j = J.jobs.get(d); if (j) j.producers.length = 0; J.dropJob(d); }
   J.warmStarts.length = 0;
+  J.warmRests.length = 0;
 };
 test.after(() => { forget(); fs.rmSync(tmp, { recursive: true, force: true }); });
 
@@ -240,14 +241,18 @@ test("a request with nobody hanging up waits as it always did", async () => {
 
 // ---------- warm-up: the bounds ----------
 
-test("warm-up never takes, re-aims or adds to a job's producers", () => {
+test("warm-up never takes or re-aims a job's producer, and adds one only to a copy of a file that is here", () => {
   forget();
   const job = mkJob();
   const run = producer(job, 100, 104);
   // about to be made by the producer that is there
   assert.equal(jit.warmSegment(job.dir, job, fakeInput, 105), "coming");
-  // far from it: a viewer's request would re-aim or add a producer — a hint does neither
-  assert.equal(jit.warmSegment(job.dir, job, fakeInput, 0), "busy");
+  // far from it, in a film that is still being fetched
+  assert.equal(jit.warmSegment(job.dir, job, { ...fakeInput, url: "http://127.0.0.1:1/x" }, 0), "busy");
+  // …or that is encoded
+  const enc = mkJob({ enc: true });
+  producer(enc, 100, 104);
+  assert.equal(jit.warmSegment(enc.dir, enc, fakeInput, 0), "busy");
   assert.equal(run.killed, undefined);
   assert.equal(job.producers.length, 1);
   assert.equal(job.readers.length, 0, "a hint is nobody's reader");
@@ -295,6 +300,11 @@ test("warm-up is rationed: no more than a handful of starts a minute across the 
   const job = mkJob();
   assert.equal(jit.warmSegment(job.dir, job, fakeInput, 0, now), "throttled");
   assert.equal(job.producers.length, 0);
+  // the pointer moving over a film's line has a budget of its own: it cannot use up the starts'
+  J.warmStarts.length = 0;
+  J.warmRests.push(...Array(J.WARM_MAX_PER_MIN).fill(now - 1000));
+  assert.equal(jit.warmSegment(job.dir, job, fakeInput, 0, now, true), "throttled");
+  assert.equal(J.warmStarts.length, 0);
   // a minute on, the budget is back (nothing is started here: the job is made unable to)
   job.broken = "stop";
   assert.equal(jit.warmSegment(job.dir, job, fakeInput, 0, now + 61000), "no");
@@ -379,6 +389,48 @@ test("real ffmpeg: a viewer who arrives while the warm-up is running keeps its p
     await media.remove(dir);
     forget();
   }
+});
+
+test("real ffmpeg: the pointer rests on another spot of a film that plays: that spot is made beside it, and the jump there ends the old one", { skip: media.skip }, async () => {
+  forget();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-jitwarm-real3-"));
+  J.setDeclinedFile(path.join(dir, "declined.json"));
+  const d = path.join(dir, "warm");
+  try {
+    const file = media.steady();
+    const buf = fs.readFileSync(file);
+    const entry = await jit.tableFor(`warm3-${Date.now()}`, media.rangeOf(buf), buf.length);
+    const input = { url: file, extra: [], fmt: null, vtagHvc1: false };
+    const job = jit.jobFor(d, entry);
+    const film = producer(job, 0, 1); // the viewer's own
+    const far = entry.table.length - 2;
+    assert.equal(jit.warmSegment(d, job, input, far), "started");
+    const hint = job.producers[1];
+    // the film plays on: neither is touched
+    jit.ensureSegment(d, job, input, 1, { gone: () => true });
+    assert.ok(hint.warm != null && !film.killed && job.producers.includes(film));
+    // the press
+    assert.ok(await jit.ensureSegment(d, job, input, far));
+    assert.equal(job.producers.includes(film), false);
+    assert.equal(job.gen, 1, "one start served the jump");
+  } finally {
+    J.dropJob(d);
+    await media.remove(dir);
+    forget();
+  }
+});
+
+// (a film far enough ahead has no producer of its own running: the only one is the hint's. It
+// was taken for the film's by the film's next request, and made four minutes nobody went to)
+test("the pointer rests on another spot, and the film plays on from what it has: the warm-up stays a warm-up", async () => {
+  forget();
+  const job = mkJob();
+  fs.mkdirSync(job.dir, { recursive: true });
+  for (const k of [3, 4]) fs.writeFileSync(jit.segPath(job.dir, k, null), "x");
+  const hint = Object.assign(producer(job, 600, 601), { warm: 602 });
+  assert.ok(await jit.ensureSegment(job.dir, job, fakeInput, 4));
+  assert.ok(hint.warm === 602 && !hint.killed && job.producers.includes(hint));
+  forget();
 });
 
 // ---------- an encoder a viewer is waiting on is not starved ----------

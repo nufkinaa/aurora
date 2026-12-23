@@ -15,7 +15,7 @@ const home = require("./support/home");
 const makeEngine = require("./support/fake-engine");
 
 let root;
-let downloads, D, config, scanner, inuse;
+let S, downloads, D, config, scanner, inuse;
 let engine;
 let T = Date.now();
 
@@ -35,7 +35,7 @@ before(() => {
   const H = home();
   root = H.root;
   const shows = H.shows;
-  const { S } = H;
+  S = H.S;
   config = S("config");
   downloads = S("media/downloads");
   scanner = S("media/scanner");
@@ -348,6 +348,43 @@ test("an episode asked for as type \"series\" (or \"episode\", \"tv\") lands in 
   const bad = downloads.create(episode(HASH("b"), { type: "anime" }));
   assert.match(bad.error || "", /Unknown download type "anime"/);
   assert.equal(downloads.rawJobs().length, 3, "no job for the unknown type");
+});
+
+test("the apps hear of a film once; when its subtitles come after it, once more, and a player that is open already gets them", async (t) => {
+  await reset();
+  const told = [];
+  t.mock.method(S("realtime"), "libraryUpdated", () => told.push(`film of ${scanner.index.movies.find((m) => m.title === `Landing Film ${n}`).duration} s`));
+  const metadata = S("media/metadata");
+  const probe = metadata.probeAsync;
+  t.mock.method(metadata, "probeAsync", async (f) => Object.assign(await probe(f), { duration: 5400 }));
+  t.mock.method(S("realtime"), "broadcastAll", (m) => { if (m.type === "subtitle_sync") told.push(`subtitles: ${scanner.findById(m.id).subtitles.map((s) => s.lang)}`); });
+  let come;
+  const subs = new Promise((r) => { come = r; });
+  let none = true;
+  t.mock.method(S("media/torrent"), "getSubtitleSources", async () => { if (none) return []; await subs; return [{ lang: "he" }]; });
+  t.mock.method(S("media/websubs"), "writeSidecars", async (tracks, dest) => {
+    for (const s of tracks) fs.writeFileSync(dest.replace(/\.mkv$/, `.${s.lang}.srt`), "1\n00:00:01,000 --> 00:00:02,000\nhi\n");
+    return { written: tracks, duplicates: 0 };
+  });
+
+  const A = HASH("a");
+  engine.define(A, { fill: 0x51 });
+  await land(A, await start(film(A)));
+  assert.deepEqual(told.splice(0), ["film of 5400 s"]);
+
+  none = false;
+  const B = HASH("b");
+  engine.define(B, { fill: 0x52 });
+  const id = await start(film(B));
+  engine.finish(B);
+  T += 1000;
+  await D.poll();
+  await until(() => told.length, "the film to be told of");
+  assert.deepEqual(told, ["film of 5400 s"], "it can be played, its subtitles still on their way");
+  come();
+  await until(() => jobOf(id).status === "done", "the landing");
+  await flush();
+  assert.deepEqual(told, ["film of 5400 s", "film of 5400 s", "subtitles: he"]);
 });
 
 test("on the same volume (not Windows) a finished file is a hard link into the library, not a second copy", async (t) => {

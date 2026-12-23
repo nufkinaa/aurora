@@ -7,7 +7,7 @@ import { state, progressFor } from "./state.js";
 import { api } from "./api.js";
 import { attachRowArrows } from "./rowArrows.js";
 import { attachMenu, canPlay, openCardMenu, playItem } from "./cardmenu.js";
-import { warmTitle, warmPress } from "./prefetch.js";
+import { warmTitle, warmPress, warmStart, warmOnReach } from "./prefetch.js";
 import { warmFirst, warmAllowed, warmScrolling } from "./warm.js";
 import { land } from "./land.js";
 
@@ -41,6 +41,8 @@ export const goOn = (item) => {
   takePlace(item);
   playItem(item);
 };
+
+export const warmGoOn = (item, how) => { takePlace(item); warmStart(item, how); };
 
 // Where this person is in it: the card's own place or this tab's, the newer.
 export const placeIn = (item) => {
@@ -123,6 +125,7 @@ export const card = (item, { wide = false, eager = false, onRemove = null, remov
     const intent = () => warmTitle(item);
     for (const t of ["pointerenter", "focus", "pointerdown"]) node.addEventListener(t, intent, { passive: true });
     if (open === openItem) node.addEventListener("pointerdown", (e) => { if (e.pointerType === "mouse" && !e.button) warmPress(item); }, { passive: true });
+    if (open === goOn) warmOnReach(node, () => warmGoOn(item));
   }
   return node;
 };

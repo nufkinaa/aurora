@@ -32,6 +32,8 @@ const GROUPS = {
   person: { rate: 10, burst: 40, label: "People" },
   xray: { rate: 20, burst: 60, label: "X-Ray and trailers" },
   "img-fetch": { rate: 150, burst: 300, label: "Pictures fetched from a picture host (misses only)" },
+  // (media/artahead.js: nobody asked for these, so nobody is refused, told or counted)
+  ahead: { rate: 40, burst: 150, label: "Fetched before it is asked for", silent: true },
   resync: { rate: 10, burst: 30, label: "Subtitle Resync" },
 };
 const LAN_FACTOR = 4;
@@ -96,14 +98,14 @@ const countOf = (g) => counts[g] || (counts[g] = { allowed: 0, refused: 0, would
 
 let clock = () => Date.now();
 
-// Take one token. { ok, retryAfterSec, mode }
-const take = (group, req) => {
+// Take one token. { ok, retryAfterSec, mode }. `who`: clientOf(req), for one who takes many.
+const take = (group, req, who = null) => {
   // the server asking itself (blur-up placeholders read /img/*): never counted
   try { if (require("./internalpass").ok(req)) return { ok: true, mode: "internal" }; } catch {}
   const st = readSettings();
   const g = st.groups[group];
   if (!g || g.mode === "off") return { ok: true, mode: "off" };
-  const who = clientOf(req);
+  who = who || clientOf(req);
   const factor = who.lan ? LAN_FACTOR : 1;
   const rate = g.rate * factor;
   const burst = g.burst * factor;
@@ -124,6 +126,7 @@ const take = (group, req) => {
     c.allowed++;
     return { ok: true, mode: g.mode };
   }
+  if (g.silent) return { ok: g.mode !== "enforce", mode: g.mode, over: true };
   // (at most 5 s: the website waits up to 5, the TV up to 10, before asking again)
   const retryAfterSec = Math.min(5, Math.max(1, Math.ceil((1 - b.tokens) / rate)));
   c.lastRefusedAt = now;
@@ -178,6 +181,6 @@ const status = () => {
 const _reset = () => { buckets.clear(); for (const k of Object.keys(counts)) delete counts[k]; said.clear(); settingsCache = null; };
 
 module.exports = {
-  middleware, take, refuse, groupOf, status, GROUPS,
-  _internals: { buckets, clientOf, sweep, readSettings, _reset, setClock: (fn) => { clock = fn || (() => Date.now()); } },
+  middleware, take, clientOf, refuse, groupOf, status, GROUPS,
+  _internals: { buckets, sweep, readSettings, _reset, setClock: (fn) => { clock = fn || (() => Date.now()); } },
 };

@@ -34,6 +34,7 @@ const dayOf = (now) => Math.floor(now / DAY);
 // handed, over a thousand times for a long history, and a require() inside a
 // function costs 40 µs.
 const lazy = require("../../lib/lazy");
+const slices = require("../../lib/slices");
 const dep = {
   scanner: lazy(require, "../scanner"),
   identity: lazy(require, "../identity"),
@@ -72,8 +73,6 @@ const scored = (all) => {
   return [...own, ...rest];
 };
 
-const yieldLoop = () => new Promise((r) => setImmediate(r));
-
 const prepare = async ({ force = false } = {}) => {
   if (state.building) return state.building;
   const stamp = titleindex.stamp();
@@ -83,21 +82,21 @@ const prepare = async ({ force = false } = {}) => {
       const all = scored(titleindex.all());
       // document frequencies drift slowly: recount when the index grew 5%
       if (!state.stats || force || Math.abs(all.length - state.statsN) > state.statsN * 0.05) {
-        state.stats = features.buildStats(all);
+        state.stats = await slices.slowly(features.statsSteps(all));
         state.statsN = all.length;
         state.statsGen = (state.statsGen || 0) + 1;
-        await yieldLoop();
       }
       const next = new Map();
-      let n = 0;
-      for (const rec of all) {
-        const cur = state.entries.get(rec.id);
-        if (cur && cur.rec === rec && cur.statsGen === state.statsGen) next.set(rec.id, cur);
-        else {
-          next.set(rec.id, { id: rec.id, rec, v: features.vectorOf(rec, state.stats), statsGen: state.statsGen });
-          if (++n % 150 === 0) await yieldLoop(); // never hold the event loop for long
+      await slices.slowly((function* () {
+        for (const rec of all) {
+          const cur = state.entries.get(rec.id);
+          if (cur && cur.rec === rec && cur.statsGen === state.statsGen) next.set(rec.id, cur);
+          else {
+            next.set(rec.id, { id: rec.id, rec, v: features.vectorOf(rec, state.stats), statsGen: state.statsGen });
+            yield;
+          }
         }
-      }
+      })());
       state.entries = next;
       state.list = [...next.values()];
       state.stamp = stamp;
@@ -230,15 +229,18 @@ const eventsFor = (profileId, now = Date.now()) => {
 // that fast: a value built less than HOLD_MS ago is reused all the same, so a home
 // screen opened during a film costs a map lookup, not a re-rank.
 const HOLD_MS = 45 * 1000;
-const held = (key, stamp, build, now = Date.now(), holdMs = HOLD_MS) => {
+const heldSteps = function* (key, stamp, steps, now = Date.now(), holdMs = HOLD_MS) {
   const hit = caches.get(key);
   if (hit && (hit.stamp === stamp || now - hit.at < holdMs)) return hit.value;
-  const value = build();
+  const { gen } = state;
+  const value = yield* steps();
+  if (gen !== state.gen) return value; // (of an index that was replaced meanwhile)
   caches.delete(key);
   if (caches.size > 300) for (const k of [...caches.keys()].slice(0, 60)) caches.delete(k); // the oldest
   caches.set(key, { stamp, at: now, value });
   return value;
 };
+const held = (key, stamp, build, now, holdMs) => slices.finish(heldSteps(key, stamp, function* () { return build(); }, now, holdMs));
 
 const modelFor = (profileId, now = Date.now()) => {
   const profiles = dep.profiles();
@@ -263,14 +265,16 @@ const likedBy = (profileId, now) => held(`liked|${profileId}|${dayOf(now)}`, dep
   } catch {}
   return liked;
 }, now, LIKED_MS);
-const householdFor = (profileId, now = Date.now()) => {
+const householdSteps = function* (profileId, now = Date.now()) {
   const counts = new Map();
   for (const p of dep.profiles().list()) {
     if (p.id === profileId) continue;
     for (const id of likedBy(p.id, now)) counts.set(id, (counts.get(id) || 0) + 1);
+    yield;
   }
   return counts;
 };
+const householdFor = (...args) => slices.finish(householdSteps(...args));
 
 // What a title scored for one person, without the lists it was worked out from: one
 // number a title, in the order of the index.
@@ -298,7 +302,8 @@ const candidatesFor = (now, allow) => {
 // Returns { rows: [{ id, title, reason, items: [card + why] }], cold, usedKeys:Set,
 // scoreOf(card) }, or null when there is nothing personal to say yet (not built, or
 // a profile with no history, no genre picks and no household to borrow from).
-const homeRows = ({ profileId, used = [], allow = null, allowKey = "", now = Date.now() } = {}) => {
+// homeRowSteps: the same, a little at a time (lib/slices.js).
+const homeRowSteps = function* ({ profileId, used = [], allow = null, allowKey = "", now = Date.now() } = {}) {
   if (!ready()) { prepareSoon(); return null; }
   prepareSoon();
   const profiles = dep.profiles();
@@ -316,14 +321,16 @@ const homeRows = ({ profileId, used = [], allow = null, allowKey = "", now = Dat
     }
   }
   const key = `rows|${ALGO}|${profileId}|${day}|${allow ? `kids${allowKey}` : ""}|${[...usedIds].sort().join(",")}`;
-  const built = held(key, profiles.signalsStamp(profileId), () => {
+  const built = yield* heldSteps(key, profiles.signalsStamp(profileId), function* () {
     const model = modelFor(profileId, now);
+    yield;
     // evidence the index cannot describe yet: learn it in the background
     if (model.unknown && model.unknown.length) learnSoon(profileId);
     const cands = candidatesFor(now, allow);
-    const out = rank.buildRows(model, cands, {
+    yield;
+    const out = yield* rank.rowSteps(model, cands, {
       seed: `${profileId}|${day}`,
-      household: householdFor(profileId, now),
+      household: yield* householdSteps(profileId, now),
       used: usedIds,
       also: allow ? null : alsoloved, // not for children: grown-ups' ratings
       personName: (key2) => personNames.get(key2) || null,
@@ -353,6 +360,7 @@ const homeRows = ({ profileId, used = [], allow = null, allowKey = "", now = Dat
   };
   return { rows, cold: out.cold, usedKeys, scoreOf, mass };
 };
+const homeRows = (opts) => slices.finish(homeRowSteps(opts));
 
 // director / creator names for "From the director of X — Denis Villeneuve"
 const personNames = {
@@ -446,7 +454,7 @@ const mightLove = async (imdbId, profileIds, { now = Date.now(), ms = 350 } = {}
         if (own.dislike < 0.3 && at < MIGHT) out.set(pid, at);
       }
     } catch {}
-    await yieldLoop();
+    await slices.breathe();
   }
   return out;
 };
@@ -678,7 +686,11 @@ const learnSoon = (profileId) => {
 // Boot: read the index, note the cards already cached, build the vectors.
 // No network. Called once from server.js a little after start.
 const warm = async () => {
-  try { titleindex.noteCards(cardsSeen()); } catch {}
+  try {
+    await titleindex.openSoon();
+    const cards = cardsSeen();
+    for (let i = 0; i < cards.length; i += 200) { titleindex.noteCards(cards.slice(i, i + 200)); await slices.breathe(); }
+  } catch {}
   return prepare();
 };
 
@@ -760,6 +772,6 @@ const status = () => ({
 
 module.exports = {
   mightLove,
-  ALGO, homeRows, personaliseSimilar, localSimilar, tasteSummary, sync, warm, prepare, ready, status, cardOf,
+  ALGO, homeRows, homeRowSteps, personaliseSimilar, localSimilar, tasteSummary, sync, warm, prepare, ready, status, cardOf,
   _internals: { state, modelFor, eventsFor, candidatesFor, householdFor, recommendable, BUDGET, caches, dep, evidenceWants },
 };

@@ -79,3 +79,39 @@ test("a picture made before its film's colours are read is shown, not kept; the 
     stills._internals.notYet.clear();
   }
 });
+
+test("the folder of frames keeps to its number: the oldest nobody looks at go, and those made ahead stop before it is full", async (t) => {
+  const { cap, made } = stills._internals;
+  const was = { ...cap };
+  const had = config.ffmpegAvailable;
+  const spawner = require("../src/lib/spawner");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-stills-"));
+  const video = path.join(dir, "Long.mkv");
+  fs.writeFileSync(video, "x");
+  const folder = path.join(config.CACHE_DIR, "stills");
+  const mine = [];
+  config.ffmpegAvailable = true;
+  t.mock.method(require("../src/media/tonemap"), "picture", async (_f, scale) => ({ vf: scale }));
+  t.mock.method(spawner, "run", async (_cmd, args) => { const f = args[args.length - 1]; fs.writeFileSync(f, "jpeg"); const at = new Date(Date.now() - 3600e3 + 1000 * mine.length); fs.utimesSync(f, at, at); mine.push(f); return { code: 0 }; });
+  try {
+    const there = fs.existsSync(folder) ? fs.readdirSync(folder).length : 0;
+    Object.assign(cap, { max: there + 12, down: there + 8, ahead: there + 5, every: 1 });
+    assert.equal(await stills.room(), 5);
+    const first = await stills.getFrame(video, 0);
+    for (let i = 1; i < 40; i++) {
+      await stills.getFrame(video, i * 10);
+      assert.equal(await stills.getFrame(video, 0), first);
+      await new Promise((r) => setTimeout(r, 5));
+    }
+    for (let i = 0; i < 100 && fs.readdirSync(folder).length > cap.max; i++) await new Promise((r) => setTimeout(r, 20));
+    assert.ok(fs.readdirSync(folder).length <= cap.max);
+    assert.equal(mine.filter((f) => f === first).length, 1, "the one that is looked at stayed");
+    assert.ok((await stills.room()) <= 0);
+  } finally {
+    Object.assign(cap, was);
+    config.ffmpegAvailable = had;
+    for (const f of mine) fs.rmSync(f, { force: true });
+    fs.rmSync(dir, { recursive: true, force: true });
+    made.clear();
+  }
+});

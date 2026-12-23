@@ -19,7 +19,7 @@ const WebSocket = require("ws");
 const call = (srv, method, url, body) =>
   new Promise((resolve) => {
     const data = body ? JSON.stringify(body) : null;
-    const req = http.request(`${srv.url}${url}`, { method, agent: false, timeout: 4000, headers: { "X-Admin-Password": srv.adminPassword, ...(data ? { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(data) } : {}) } }, (res) => {
+    const req = http.request(`${srv.url}${url}`, { method, agent: false, timeout: 20000, headers: { "X-Admin-Password": srv.adminPassword, ...(data ? { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(data) } : {}) } }, (res) => {
       let buf = "";
       res.on("data", (d) => (buf += d));
       res.on("end", () => { let json = null; try { json = JSON.parse(buf); } catch {} resolve({ status: res.statusCode, body: json }); });

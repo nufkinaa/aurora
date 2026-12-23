@@ -20,6 +20,7 @@
 "use strict";
 const fs = require("fs");
 const path = require("path");
+const slices = require("../../lib/slices");
 
 const DATA_DIR = path.join(__dirname, "list");
 const TYPES = new Set(["movie", "series"]);
@@ -27,24 +28,23 @@ const ID_RE = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const IMDB_RE = /^tt\d{7,10}$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-const readAll = (dir = DATA_DIR) => {
+const reading = function* (dir) {
   let files = [];
   try {
     files = fs.readdirSync(dir).filter((f) => f.endsWith(".json")).sort();
-  } catch {
-    return [];
-  }
+  } catch {}
   const out = [];
   for (const f of files) {
     try {
-      const fr = JSON.parse(fs.readFileSync(path.join(dir, f), "utf8"));
-      out.push({ ...fr, _file: f });
+      out.push({ ...JSON.parse(fs.readFileSync(path.join(dir, f), "utf8")), _file: f });
     } catch (e) {
       out.push({ _file: f, _broken: e.message });
     }
+    yield;
   }
   return out;
 };
+const readAll = (dir = DATA_DIR) => slices.finish(reading(dir));
 
 // → [problem, …] ([] = all good). `fixture` (imdbId → { type, name, year, released,
 // tmdbId }) is the catalogue snapshot; without one only the list's own shape and
@@ -161,57 +161,22 @@ const merge = (shipped, local) => {
   return [...shipped.filter((fr) => !mine.has(fr.id)), ...mine.values()];
 };
 
-const withLocal = () => {
-  const shipped = readAll();
-  let local = [];
-  try { local = readAll(localDir()); } catch {}
-  return merge(shipped, local);
+// A file at a time (lib/slices.js): read in one go by the first Home after a start, the
+// 165 files took 0.15 s of the event loop on a PC and 3.3 s on a busy one.
+const making = function* () {
+  const shipped = yield* reading(DATA_DIR);
+  const list = merge(shipped, yield* reading(localDir()));
+  if (!cache) cache = build(list);
 };
-
-// readAll's twin for warm(), with the file reads off the event loop, ONE AT A TIME:
-// libuv's thread pool (4 threads by default) also serves every static file and
-// picture, and 165 reads queued at once would hold those up.
-const readAllAsync = async (dir = DATA_DIR) => {
-  let files = [];
-  try {
-    files = (await fs.promises.readdir(dir)).filter((f) => f.endsWith(".json")).sort();
-  } catch {
-    return [];
-  }
-  const out = [];
-  for (const f of files) {
-    let text;
-    try {
-      text = await fs.promises.readFile(path.join(dir, f), "utf8");
-    } catch (e) {
-      out.push({ _file: f, _broken: e.message });
-      continue;
-    }
-    try {
-      out.push({ ...JSON.parse(text), _file: f });
-    } catch (e) {
-      out.push({ _file: f, _broken: e.message });
-    }
-  }
-  return out;
-};
-
 let cache = null;
-const catalogue = () => cache || (cache = build(withLocal()));
-const _reset = (list = null) => { cache = list ? build(list) : null; warming = null; };
+let steps = null;
+const catalogue = () => {
+  if (!cache) slices.finish((steps = steps || making()));
+  return cache;
+};
+const _reset = (list = null) => { cache = list ? build(list) : null; steps = null; };
+// Read ahead as soon as the server listens (server.js). Whoever needs the list before it
+// is done reads what is left of it.
+const warm = async () => { if (!cache) await slices.slowly((steps = steps || making())); };
 
-// Read the list ahead, after the server listens (server.js): read synchronously by
-// the first Home after a start it took 3.3 s of the event loop on a busy Windows
-// box. Whichever of this and a first catalogue() finishes first is the cache.
-let warming = null;
-const warm = () =>
-  warming ||
-  (warming = (async () => {
-    if (cache) return;
-    const shipped = await readAllAsync();
-    let local = [];
-    try { local = await readAllAsync(localDir()); } catch {}
-    if (!cache) cache = build(merge(shipped, local));
-  })().catch(() => {}));
-
-module.exports = { catalogue, warm, readAll, readAllAsync, validate, build, DATA_DIR, _reset };
+module.exports = { catalogue, warm, readAll, validate, build, DATA_DIR, _reset };

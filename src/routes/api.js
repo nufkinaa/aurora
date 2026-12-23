@@ -13,10 +13,12 @@ const identity = require("../media/identity");
 // instead of on every call — lib/lazy.js has the why.
 // (Three of these ran on EVERY request once a kids profile exists.)
 const lazy = require("../lib/lazy");
+const slices = require("../lib/slices");
 const authmodeLib = lazy(require, "../lib/authmode");
 const authzLib = lazy(require, "../lib/authz");
 const sessionsLib = lazy(require, "../lib/sessions");
 const blurupLib = lazy(require, "../lib/blurup");
+const artaheadLib = lazy(require, "../media/artahead");
 const imdbLib = lazy(require, "../media/imdb");
 const recsLib = lazy(require, "../media/recs");
 const settingsLib = lazy(require, "../lib/settings");
@@ -214,6 +216,7 @@ router.get("/api/tv/start/:id", async (req, res) => {
 // YouTube keys for the TV to resolve itself, else none. The site keeps its
 // own YouTube embed and does not ask this.
 router.get("/api/trailer", async (req, res) => {
+  artaheadLib().playsTrailers(heavy.clientKey(req));
   try {
     res.json(await require("../media/trailers").trailerFor({ imdbId: req.query.imdbId, type: req.query.type }));
   } catch (err) {
@@ -375,7 +378,7 @@ router.get("/api/changelog", (req, res) => {
 // Everything the app shell is made of, for the service worker to precache
 // so the app boots with no server in reach. Versioned by the files' mtimes,
 // so a deploy makes the worker re-fetch exactly once.
-let shellManifest = { at: 0, data: null };
+const shellManifests = [{ at: 0, data: null }, { at: 0, data: null }]; // (in packs, one by one)
 // A few dozen kilobytes of noise for the app to time (js/net.js): how fast
 // THIS device reaches THIS server. Random bytes so nothing between the two
 // can compress them, never cached, capped so it can't be used to pull data.
@@ -394,21 +397,18 @@ router.get("/api/netprobe", (req, res) => {
 // 45 days, then by how recently. What the asking profile already finished
 // is left out — this is for finding something, not for looking back.
 router.get("/api/popular", (req, res) => {
-  const profiles = require("../profiles");
   const me = String(req.query.profile || "");
   const since = Date.now() - 45 * 24 * 3600 * 1000;
-  const byEpisode = new Map(); // episode id -> its show
-  for (const s of scanner.index.shows) for (const se of s.seasons || []) for (const e of se.episodes || []) byEpisode.set(e.id, s);
-  const movies = new Map(scanner.index.movies.map((m) => [m.id, m]));
   const score = new Map(); // title id -> { item, who: Set, last }
   const mineDone = new Set();
   for (const p of profiles.list()) {
     const prog = profiles.getProgress(p.id) || {};
     for (const [itemId, pr] of Object.entries(prog)) {
       if (!pr || (pr.updatedAt || 0) < since) continue;
-      const movie = movies.get(itemId);
-      const show = byEpisode.get(itemId);
-      const item = movie || show;
+      const played = scanner.findById(itemId);
+      if (!played || played.copyOf) continue;
+      const movie = played.type === "movie";
+      const item = movie ? played : played.showId ? scanner.findById(played.showId) : null;
       if (!item) continue;
       if (p.id === me && movie && pr.finished) mineDone.add(item.id);
       const hit = score.get(item.id) || { item, who: new Set(), last: 0 };
@@ -549,7 +549,10 @@ router.get("/api/person/:id", async (req, res) => {
 router.get("/sw-manifest.json", async (req, res) => {
   const fs = require("fs");
   const pub = path.join(__dirname, "..", "..", "public");
-  if (Date.now() - shellManifest.at > 30000 || !shellManifest.data) {
+  // `?modules=1`: a browser without import maps loads each module by itself, from its plain address
+  const single = req.query.modules === "1";
+  const kept = shellManifests[single ? 1 : 0];
+  if (Date.now() - kept.at > 30000 || !kept.data) {
     // What the app shell is made of: the page, the ONE stylesheet it loads
     // (the bundle — the six source sheets used to be listed too, 76 KB a
     // phone downloaded and nothing ever asked its cache for) and every
@@ -559,7 +562,7 @@ router.get("/sw-manifest.json", async (req, res) => {
     // worker's copy costs no second download.
     const files = ["/", "/index.html", "/fonts/aurora-text-latin.woff2"];
     let stamp = 0;
-    let made = "";
+    let made = single ? "modules" : "";
     try {
       const assetver = require("../lib/assetver");
       const v = assetver.versionFor(path.join(pub, "css", "aurora.css"));
@@ -568,7 +571,7 @@ router.get("/sw-manifest.json", async (req, res) => {
     } catch { files.push("/css/aurora.css"); }
     const jsassets = require("../lib/jsassets");
     const packed = new Set();
-    for (const k of await require("../lib/jspacks").current(pub, require("../lib/assetver").BOOT_ENTRIES)) {
+    for (const k of single ? [] : await require("../lib/jspacks").current(pub, require("../lib/assetver").BOOT_ENTRIES)) {
       files.push({ url: k.url, from: `${k.url}?v=${k.hash}` });
       made += k.hash;
       for (const url of k.own) packed.add(url);
@@ -581,7 +584,7 @@ router.get("/sw-manifest.json", async (req, res) => {
             const url = `${prefix}/${e.name}`;
             if (packed.has(url)) continue;
             const a = jsassets.asset(pub, url);
-            files.push(a ? { url, from: `${url}?v=${a.hash}` } : url);
+            files.push(a && !single ? { url, from: `${url}?v=${a.hash}` } : url);
             made += a ? a.hash : "";
           }
           try { stamp = Math.max(stamp, Math.floor(fs.statSync(path.join(dir, e.name)).mtimeMs)); } catch {}
@@ -595,10 +598,10 @@ router.get("/sw-manifest.json", async (req, res) => {
     // same sources re-printed differently (esbuild added or removed) are a
     // different shell.
     const version = `${stamp}-${require("crypto").createHash("md5").update(made).digest("hex").slice(0, 8)}`;
-    shellManifest = { at: Date.now(), data: { version, files } };
+    Object.assign(kept, { at: Date.now(), data: { version, files } });
   }
   res.setHeader("Cache-Control", "no-store");
-  res.json(shellManifest.data);
+  res.json(kept.data);
 });
 
 // Offline copies (media/offline.js): ask for one, then poll until ready.
@@ -671,9 +674,18 @@ const blurRev = () => { try { return blurupLib().generation(); } catch { return 
 // placeholders ride along (lib/blurup.js adds them for clients that ask).
 const kidKey = (req) => (req.kids ? `${req.kids.profile}:${req.kids.maxAge}` : "");
 const blurKey = (req) => (req.get("X-Blur") === "1" ? "blur" : "");
-// Built from: the library, the IMDb ids stamped on it, the age ratings (the
-// kids filter reads them), the placeholders known so far.
-const libraryStamp = () => `${libRev}.${scanner.index.version}.${scanner.index.enriched ? 1 : 0}.${imdbLib().version()}.${discover.stamp()}.${blurRev()}`;
+// Built from: the library and the IMDb ids stamped on it; and, moving all day while
+// anybody browses, the age ratings and the placeholders known so far.
+const libraryStamp = () => `${libRev}.${scanner.index.version}.${scanner.index.enriched ? 1 : 0}.${imdbLib().version()}`;
+const librarySoft = () => `${discover.stamp()}.${blurRev()}`;
+// A grown-up's answer is kept ready, and may be behind by the soft part. A child's is
+// filtered by those age ratings, and by its request: made when it is asked for, by all of them.
+const keptAs = (req, { stamp, soft, make }, blur = blurKey(req)) => (req.kids ? { stamp: () => `${stamp()}.${soft()}` } : { stamp, soft, make: () => { const body = make(); return body && bodyOf(body, blur); } });
+// (the bytes res.json would send: with the placeholders, for those who ask for them)
+const bodyOf = (body, blur) => {
+  const map = blur ? blurupLib().annotate(body) : null;
+  return JSON.stringify(map ? { ...body, _blur: map } : body);
+};
 // Home is built from all of that plus: the billboard pool, release verdicts,
 // the recommender's index, the settings, who the profiles are and their
 // limits — and, for a profile, ITS OWN writes (progress, list, ratings,
@@ -682,8 +694,11 @@ const libraryStamp = () => `${libRev}.${scanner.index.version}.${scanner.index.e
 const recsRev = () => { try { return recsLib()._internals.state.gen; } catch { return 0; } };
 // (…and what the household recommended to this profile: media/household.js)
 const householdRev = (profileId) => { try { return householdLib().instance().stamp(profileId); } catch { return 0; } };
+// (its three great sources come into memory one after another when the server starts)
+const homeWhole = () => `${hero.poolCached().length ? 1 : 0}${discover.trendingCached() ? 1 : 0}${recsRev() ? 1 : 0}`;
 const homeStamp = (profileId) =>
-  `${libraryStamp()}.${hero.poolStamp()}.${availability.stamp()}.${recsRev()}.${settingsLib().rev}.${profiles.shapeStamp()}.${profileId ? profiles.signalsStamp(profileId) : 0}.${profileId ? householdRev(profileId) : 0}.${dayNumber()}`;
+  `${libraryStamp()}.${homeWhole()}.${settingsLib().rev}.${profiles.shapeStamp()}.${profileId ? profiles.signalsStamp(profileId) : 0}.${profileId ? householdRev(profileId) : 0}.${dayNumber()}`;
+const homeSoft = () => `${librarySoft()}.${hero.poolStamp()}.${availability.stamp()}.${recsRev()}`;
 
 // `?slim=1&type=movie|show`: one kind, and of a title only what a wall of posters draws, sorts and
 // filters by. Ten thousand titles are then 3 MB in a television's memory, not 20.
@@ -693,7 +708,8 @@ const slimEntry = ({ id, type, title, year, cover, backdrop, genres, rating, cer
 
 const libraryKept = (req, res, next) => {
   const shape = req.query.slim === "1" ? `slim-${kindOf(req) || "all"}` : "";
-  if (answermemo.begin(req, res, { key: `library|${shape}|${kidKey(req)}|${blurKey(req)}`, stamp: libraryStamp })) return;
+  const make = () => composeLibrary(req.query.slim === "1", kindOf(req));
+  if (answermemo.begin(req, res, { key: `library|${shape}|${kidKey(req)}|${blurKey(req)}`, ...keptAs(req, { stamp: libraryStamp, soft: librarySoft, make }) })) return;
   next();
 };
 // After waiting its turn: the same answer may have been composed meanwhile
@@ -703,21 +719,21 @@ const keptMeanwhile = (req, res, next) => {
   next();
 };
 
-router.get("/api/library", libraryKept, heavy.middleware(), keptMeanwhile, (req, res) => {
+router.get("/api/library", libraryKept, heavy.middleware(), keptMeanwhile, (req, res) => res.json(composeLibrary(req.query.slim === "1", kindOf(req))));
+const composeLibrary = (slim, only) => {
   // Library items carry the IMDb id we already know for them (identity.js
   // stamps the index; a no-op unless the library or the id cache changed).
   identity.ensureStamped();
-  const slim = req.query.slim === "1";
-  const kind = slim ? kindOf(req) : null;
-  res.json({
+  const kind = slim ? only : null;
+  return {
     movies: kind === "show" ? [] : slim ? scanner.index.movies.map(slimEntry) : scanner.index.movies,
     shows: kind === "movie" ? [] : scanner.index.shows.map(slim ? slimEntry : listEntry),
     // (when what the library holds last changed: a rescan that found nothing
     // new leaves this answer — and its validator — as it was)
     scannedAt: scanner.index.changedAt || scanner.index.scannedAt,
     enriched: scanner.index.enriched,
-  });
-});
+  };
+};
 
 // The library copy of a stream identity, if we own it: the movie, or the one
 // episode named by season+episode (a show we own without that episode is
@@ -901,6 +917,7 @@ router.get("/api/item/:id", (req, res) => {
 // once more on the way out.
 const searchEngine = require("../media/search");
 const spokenLib = lazy(require, "../media/spoken");
+const watchedLib = lazy(require, "../media/watched");
 router.get("/api/search/suggest", (req, res) => {
   const q = String(req.query.q || "").slice(0, 80);
   if (!q.trim()) return res.json({ suggestions: [] });
@@ -1006,16 +1023,22 @@ const homeWho = (req, res, next) => {
       ? reqProfile
       : null;
   req.homeProfileId = profileId;
-  const key = `home|${profileId || ""}|${req.query.slim === "1" ? "slim" : "web"}|${kidKey(req)}|${blurKey(req)}`;
-  if (answermemo.begin(req, res, { key, stamp: () => homeStamp(profileId) })) return;
+  artaheadLib().opened(profileId);
+  const slim = req.query.slim === "1";
+  const key = `home|${profileId || ""}|${slim ? "slim" : "web"}|${kidKey(req)}|${blurKey(req)}`;
+  // (a profile that is gone, or locked meanwhile, is not kept ready)
+  const make = () => (profileId && (!profiles.exists(profileId) || profiles.isLocked(profileId)) ? null : composeHome(profileId, null, slim));
+  if (answermemo.begin(req, res, { key, ...keptAs(req, { stamp: () => homeStamp(profileId), soft: homeSoft, make }) })) return;
   next();
 };
 
-router.get("/api/home", homeWho, heavy.middleware(), keptMeanwhile, (req, res) => {
-  const profileId = req.homeProfileId;
+router.get("/api/home", homeWho, heavy.middleware(), keptMeanwhile, (req, res) => res.json(composeHome(req.homeProfileId, kidsFor(req), req.query.slim === "1")));
+
+// (homeSteps: a little at a time, lib/slices.js, for one nobody is waiting for)
+const composeHome = (...who) => slices.finish(homeSteps(...who));
+const homeSteps = function* (profileId, kid, slim) {
   // A kids profile's rows are built from what it may see, so they are full
   // rows; the gate in front of this router still has the last word.
-  const kid = kidsFor(req);
   const may = mayFor(kid);
   const fit = (list) => (may ? list.filter(may) : list);
   const movies = fit(scanner.index.movies);
@@ -1037,6 +1060,7 @@ router.get("/api/home", homeWho, heavy.middleware(), keptMeanwhile, (req, res) =
   // counts as watched here too.
   const progress = profileId ? profiles.getProgressView(profileId) : {};
   const streamItems = profileId ? profiles.getStreamItems(profileId) : {};
+  const watched = watchedLib().watchedIndex({ progress, streamItems });
 
   // The lead title and the ones around it: src/media/hero.js. It reads its own
   // pool from memory and never blocks; the warm fills it for next time.
@@ -1048,11 +1072,13 @@ router.get("/api/home", homeWho, heavy.middleware(), keptMeanwhile, (req, res) =
     likedGenres,
     progress,
     streamItems,
+    watched,
     allow: may,
     // Seeded per (profile, day): varied from day to day, and the same bytes
     // within one, so a second visit is answered with a 304.
     random: dailyRandom(profileId),
   });
+  yield;
 
   // ---- the rows, in reading order (media/homerows.js decides who gets in) ----
   const mine = [];
@@ -1082,14 +1108,14 @@ router.get("/api/home", homeWho, heavy.middleware(), keptMeanwhile, (req, res) =
       } catch (e) {
         console.warn("[franchises] home row failed:", e && e.message ? e.message : e);
       }
-      return { id: "new-episodes", title: "Next for you", min: 1, items: [...newEpisodes.select({ ...follow, progress, streamItems }), ...films] };
+      return { id: "new-episodes", title: "Next for you", min: 1, items: [...newEpisodes.select({ ...follow, watched }), ...films] };
     });
 
     // From people you know (routes/household.js: up to 15, by how many
     // recommended each; `more` when there are more than that)
     mine.push(() => {
       try {
-        const row = householdRoutes()._internals.homeRow(profileId, { slim: req.query.slim === "1" });
+        const row = householdRoutes()._internals.homeRow(profileId, { slim });
         return row && { ...row, min: 1 };
       } catch (e) {
         console.warn("[household] home row failed:", e && e.message ? e.message : e);
@@ -1097,6 +1123,7 @@ router.get("/api/home", homeWho, heavy.middleware(), keptMeanwhile, (req, res) =
       }
     });
 
+    yield;
     // The recommender (media/recs). It answers null until its index is in
     // memory, a moment after a start, and for a person it knows nothing about.
     try {
@@ -1111,7 +1138,7 @@ router.get("/api/home", homeWho, heavy.middleware(), keptMeanwhile, (req, res) =
         seen.add(id);
         if (streamItems[id] && streamItems[id].imdbId) seen.add(streamItems[id].imdbId);
       }
-      engine = recsLib().homeRows({
+      engine = yield* recsLib().homeRowSteps({
         profileId,
         used: [...heroItems.flatMap((i) => [i.id, i.imdbId]), ...cw.flatMap((i) => [i.id, i.imdbId, i.showId]), ...seen]
           .filter((k) => typeof k === "string" && k),
@@ -1122,6 +1149,7 @@ router.get("/api/home", homeWho, heavy.middleware(), keptMeanwhile, (req, res) =
       console.warn("[recs] home rows failed:", e && e.message ? e.message : e);
     }
   }
+  yield;
   const { picked, why, other, themes } = homerows.placesFor(engine ? engine.rows : [], dayNumber());
 
   // New movies. Cinemeta's date is the one in CINEMAS, when nobody can watch it
@@ -1168,11 +1196,22 @@ router.get("/api/home", homeWho, heavy.middleware(), keptMeanwhile, (req, res) =
   // took this response from 1,060,613 B to ~270 KB. It was only ever left in out
   // of caution about changing the live app underneath the household; the
   // consumers turned out to all read seasons from /api/item/:id.
-  const strip = req.query.slim === "1" ? tvStrip : cardStrip;
-  res.json({
+  const strip = slim ? tvStrip : cardStrip;
+  return {
     hero: heroItems.map((i) => strip(i, { synopsis: true })),
     rows: rows.map((r) => ({ ...r, items: r.items.map((i) => strip(i)) })),
-  });
+  };
+};
+// (for the pictures: nothing when what Home is built from has not moved since `last`
+// was told, nor for a child's, whose Home needs a request to know its limit)
+artaheadLib().init({
+  home: (profileId, last) => {
+    if (!profiles.exists(profileId) || profiles.isLocked(profileId) || profiles.kidsOf(profileId)) return null;
+    const stamp = `${homeStamp(profileId)}.${homeSoft()}`;
+    if (last.get(profileId) === stamp) return null;
+    last.set(profileId, stamp);
+    return slices.slowly(homeSteps(profileId, null, true));
+  },
 });
 
 // Card-sized entries for the web's home rows. Measured 2026-08-23: the

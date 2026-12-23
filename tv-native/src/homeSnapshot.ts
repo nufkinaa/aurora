@@ -116,8 +116,17 @@ export async function loadSnapshot(profileId: string): Promise<Snapshot | null> 
   }
 }
 
+// Somebody who is still owed the page before their first Home (useFirstStop.ts) has none kept: the next
+// launch waits for that question instead of painting Home.
+let owed: string | null = null;
+export const keepNone = (profileId: string) => {
+  owed = profileId;
+  return dropSnapshot(profileId);
+};
+
 /** Keep this answer for the next launch. Quietly does nothing when it is too big. */
 export async function saveSnapshot(rec: Snapshot): Promise<boolean> {
+  if (rec.profileId === owed) return false;
   if (!rec.profileId || !rec.server || !rec.text || rec.text.length > SNAPSHOT_MAX_CHARS) return false;
   try {
     const meta: SnapshotMeta = {v: 1, at: rec.at, server: rec.server, profileId: rec.profileId, audience: rec.audience, chars: rec.text.length};
@@ -181,6 +190,7 @@ export const whenSnapshot = (profileId: string): Promise<Primed> => {
 };
 
 registerProfileCache('homeSnapshot', () => {
+  owed = null;
   primed = null;
 });
 

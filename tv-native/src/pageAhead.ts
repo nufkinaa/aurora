@@ -7,6 +7,7 @@ import type {HeroItem} from './api';
 import type {NavSection} from './navSection';
 import type {RootStackParamList} from './navigation';
 import {registerProfileCache} from './profileScope';
+import {onLibraryNews} from './realtime';
 import {navRef} from './rootNav';
 
 const PAGES: Partial<Record<NavSection, {name: keyof RootStackParamList; params?: object}>> = {
@@ -67,3 +68,5 @@ export function dropPageAhead() {
 }
 // (a title's page says how far THIS person is)
 registerProfileCache('pageAhead', dropPageAhead);
+// (and what is on the server: it listens to nothing until it is on the screen)
+onLibraryNews(dropPageAhead);

@@ -5,6 +5,11 @@
 // failed encode: the original. Sizes snap to a short ladder, so many screens share a
 // few variants.
 //
+// A size is found again by its source's path, date and length; a picture from outside by a
+// name that stands for its address (`opts.id`, lib/extart.js). That one needs no original:
+// the originals come and go (thousands a day in a house that browses), and a new date used
+// to mean every size was fetched and made again.
+//
 // ?blur=<px> (1..8): blurred here, because the TV's own blur works on the full-size
 // bitmap at every hero rotation. The SAME filter as Android's
 // IterativeBoxBlurPostProcessor(2, r): two passes of a (2r+1) box on the original
@@ -21,6 +26,7 @@
 // Blurred variants are never AVIF. The files sit beside the WebPs, under their own
 // cap.
 const fs = require("fs");
+const os = require("os");
 const path = require("path");
 const crypto = require("crypto");
 const { execFile } = require("child_process");
@@ -40,7 +46,9 @@ const LADDER = [256, 360, 480, 640, 800, 960, 1280, 1600, 1920];
 // a finer WebP (1920: ~0.98 SSIM against the source at 84, ~0.967 at 78).
 const HERO_STEP = 1600;
 const MAX_BLUR = 8;
-const MAX_CONCURRENT = 2; // ffmpeg encodes at once
+// ffmpeg encodes at once, each about 0.15 s of one core, below normal priority: a page
+// of new posters waits for them
+const MAX_CONCURRENT = Math.max(2, Math.min(6, Math.floor(os.availableParallelism() / 2)));
 // The wait behind those is bounded, for everyone together and for one client
 // (`opts.client`; a page of forty posters fits): past it the caller sends the
 // original straight away, cached briefly.
@@ -50,6 +58,10 @@ const waitingOf = new Map(); // client -> jobs waiting
 const shedStats = { shed: 0 };
 let running = 0;
 const queue = [];
+// Made ahead of anybody asking (`opts.ahead`): behind every one that somebody waits for, never
+// in the last free place, and moved to the other queue the moment somebody asks for it.
+const later = [];
+const MAX_LATER = 600;
 const inflight = new Map(); // out path -> promise
 const failed = new Map(); // out path -> failedAt (don't retry a broken source every request)
 const FAIL_TTL = 10 * 60 * 1000;
@@ -57,6 +69,11 @@ const FAIL_TTL = 10 * 60 * 1000;
 const MAX_FILES = 24000;
 let writes = 0;
 let avifWrites = 0;
+const used = new Map(); // file -> when a screen was last sent it (this run of the server)
+const sent = (file) => { if (used.size >= 2 * MAX_FILES) used.clear(); used.set(file, Date.now()); return file; };
+// A size of a picture from outside this old is sent, and made again behind the answer: a
+// film's poster changes before it comes out.
+const RENEW_MS = 14 * 24 * 3600 * 1000;
 
 // Snap a requested width onto the ladder (up, never down — the picture must
 // still cover the box it was asked for). Anything absurd → null (no variant).
@@ -148,14 +165,14 @@ const waitStats = { waited: 0, gaveNearest: 0, gaveOriginal: 0 };
 // so that they never push out the WebPs the TVs are sent.
 const isAvifName = (n) => n.endsWith(".avif");
 const sweep = () =>
-  require("./dirsweep").trim(DIR, { max: MAX_FILES, down: MAX_FILES - 500, filter: (n) => !isAvifName(n), onRemoved: () => { fast.clear(); bySrc.clear(); } }).catch(() => 0);
+  require("./dirsweep").trim(DIR, { max: MAX_FILES, down: MAX_FILES - 500, filter: (n) => !isAvifName(n), usedAt: (f) => used.get(f), onRemoved: () => { fast.clear(); bySrc.clear(); } }).catch(() => 0);
 const AVIF_MAX_FILES = 24000;
 const sweepAvif = () =>
-  require("./dirsweep").trim(DIR, { max: AVIF_MAX_FILES, down: AVIF_MAX_FILES - 500, filter: isAvifName, onRemoved: () => { fast.clear(); bySrc.clear(); } }).catch(() => 0);
+  require("./dirsweep").trim(DIR, { max: AVIF_MAX_FILES, down: AVIF_MAX_FILES - 500, filter: isAvifName, usedAt: (f) => used.get(f), onRemoved: () => { fast.clear(); bySrc.clear(); } }).catch(() => 0);
 
 const pump = () => {
-  while (running < MAX_CONCURRENT && queue.length) {
-    const job = queue.shift();
+  while (running < MAX_CONCURRENT && (queue.length || (later.length && running < MAX_CONCURRENT - 1))) {
+    const job = queue.shift() || later.shift();
     if (job.client != null) {
       const n = (waitingOf.get(job.client) || 1) - 1;
       if (n > 0) waitingOf.set(job.client, n); else waitingOf.delete(job.client);
@@ -192,7 +209,7 @@ const cpuworkLib = require("./lazy")(require, "../media/cpuwork");
 const avifDeps = { viewerBusy: () => { try { return cpuworkLib().viewer.busy(); } catch { return false; } } };
 const pumpAvif = () => {
   while (avifRunning < AVIF_CONCURRENT && avifQueue.length) {
-    if (queue.length || running > 0) return; // pump() calls again when one ends
+    if (queue.length || later.length || running > 0) return; // pump() calls again when one ends
     if (avifDeps.viewerBusy()) {
       if (!avifTimer) {
         avifStats.heldForViewers++;
@@ -213,9 +230,9 @@ const avifLater = (k, ms) => {
   if (avifWait.size > 4000) avifWait.clear();
   avifWait.set(k, Date.now() + ms);
 };
-const rememberAvif = (k, file) => {
+const rememberAvif = (k, file, old = false) => {
   if (fast.size >= FAST_MAX) fast.delete(fast.keys().next().value);
-  fast.set(k, { out: file, at: Date.now() });
+  fast.set(k, { out: file, at: Date.now(), old });
   return file;
 };
 // Put an AVIF on the queue (once, however many ask). true: it is being made.
@@ -317,6 +334,7 @@ const avifCodec = (width) => [
 const AVIF_TIMEOUT_MS = 60000;
 const avifFilter = (width) => `scale='min(${width},iw)':-2:out_range=full,format=yuv420p`;
 
+const ONE = ["-threads", "1", "-filter_threads", "1"];
 const encode = (src, out, width, blur = 0) =>
   new Promise((resolve, reject) => {
     const tmp = `${out}.tmp${path.extname(out)}`;
@@ -329,7 +347,9 @@ const encode = (src, out, width, blur = 0) =>
     // (started from a worker thread: lib/spawner.js — starting a process
     // blocked the event loop 50-90 ms each on a loaded Windows box)
     spawnerLib()
-      .run(config.FFMPEG, ["-v", "error", "-y", "-i", src, "-vf", vf, "-frames:v", "1", ...codec, tmp], { timeoutMs: isAvif ? AVIF_TIMEOUT_MS : 20000, name: isAvif ? "picture variant (avif)" : "picture variant", maxBuffer: 64 * 1024, lower: true })
+      // (one thread, but for the AVIF: the same bytes in half to four fifths of the time, as one
+      // picture is not worth starting a dozen threads for)
+      .run(config.FFMPEG, ["-v", "error", "-y", ...(isAvif ? [] : ONE), "-i", src, "-vf", vf, "-frames:v", "1", ...codec, ...(isAvif ? [] : ONE.slice(0, 2)), tmp], { timeoutMs: isAvif ? AVIF_TIMEOUT_MS : 20000, name: isAvif ? "picture variant (avif)" : "picture variant", maxBuffer: 64 * 1024, lower: true })
       .then((r) => {
         if (r.code !== 0) {
           fs.unlink(tmp, () => {});
@@ -374,40 +394,48 @@ const hasAlpha = (src) => {
 // The path of a variant of `src` at `width` (ladder-snapped), made if it doesn't
 // exist yet. Null when no variant can be had: the caller sends the original.
 //   opts.client  who is asking (the per-client limit)
+//   opts.id      a picture from outside: the name its sizes are found by (`src` may be gone)
+//   opts.anew    nothing made under its older name is taken over
+//   opts.look    only what is made already, never an encode
+//   opts.again   make it again over the one there is
+//   opts.ahead   nobody has asked for it yet
 //   opts.blur    pre-blurred, at `width` or, without a usable one, at the original size
 //   opts.fmt     "webp": the blurred variant as WebP (the JPEG where ffmpeg has no libwebp)
 //   opts.avif    the route's wantsAvif: the AVIF when it is made, else the other variant
 //   opts.shed          set here: too many waiting, keep this answer out of long caches
 //   opts.avifPending   set here: the AVIF is on its way, cache this answer briefly
+//   opts.old           set here: older than RENEW_MS
 const variant = async (src, width, opts = {}) => {
   const w = snap(width);
   const blur = blurOf(opts && opts.blur);
   const fmt = blur && hasWebp() ? fmtOf(opts && opts.fmt) : "";
   if ((!w && !blur) || !config.FFMPEG) return null;
-  const fastKey = `${src}|${w || 0}|${blur}|${fmt}`;
-  const known = fast.get(fastKey);
+  const id = (opts && opts.id) || null;
+  const own = id || src;
+  const fastKey = `${own}|${w || 0}|${blur}|${fmt}`;
+  const known = opts && opts.again ? null : fast.get(fastKey);
   const now = Date.now();
   // The AVIF first, for an asker that can have it: made → sent; on its way →
   // the WebP meanwhile; not known → looked for on disk below.
-  const avifKey = !blur && w && opts && opts.avif && hasAvif() && !hasAlpha(src) ? `${src}|${w}|0|avif` : null;
+  const avifKey = !blur && w && opts && opts.avif && hasAvif() && !opts.again && !hasAlpha(src) ? `${own}|${w}|0|avif` : null;
   let lookForAvif = false;
   if (avifKey) {
     const a = fast.get(avifKey);
-    if (a && now - a.at < TRUST_MS) { fastStats.hits++; return a.out; }
+    if (a && now - a.at < TRUST_MS) { fastStats.hits++; if (a.old) opts.old = true; return sent(a.out); }
     if (avifInflight.has(avifKey)) opts.avifPending = true;
     else if (now >= (avifWait.get(avifKey) || 0)) lookForAvif = true;
   }
-  if (known && now - known.at < TRUST_MS && !lookForAvif) { fastStats.hits++; return known.out; }
+  if (known && now - known.at < TRUST_MS && !lookForAvif) { fastStats.hits++; if (known.old) opts.old = true; return sent(known.out); }
   fastStats.misses++;
-  let st;
+  let st = null;
   try {
     st = fs.statSync(src);
   } catch {
-    return null;
+    if (!id) return null;
   }
   // these names are what the variants already on disk are found by; the blurred WebP
   // has a key and a name of its own
-  const key = crypto
+  const dated = !st ? null : crypto
     .createHash("md5")
     .update(
       blur
@@ -415,38 +443,55 @@ const variant = async (src, width, opts = {}) => {
         : `${src}|${st.mtimeMs}|${st.size}|${w}`,
     )
     .digest("hex");
-  const out = blur
-    ? path.join(DIR, `${key}-w${w || "full"}-b${blur}.${fmt || "jpg"}`)
-    : path.join(DIR, `${key}-w${w}.${hasWebp() ? "webp" : "jpg"}`);
-  const remember = (file) => {
+  const key = id || dated;
+  const tail = blur ? `-w${w || "full"}-b${blur}.${fmt || "jpg"}` : `-w${w}.${hasWebp() ? "webp" : "jpg"}`;
+  const out = path.join(DIR, `${key}${tail}`);
+  const remember = (file, old = false) => {
     if (fast.size >= FAST_MAX) fast.delete(fast.keys().next().value);
-    fast.set(fastKey, { out: file, at: Date.now() });
-    noteSize(src, w, blur, fmt, file);
-    return file;
+    fast.set(fastKey, { out: file, at: Date.now(), old });
+    noteSize(own, w, blur, fmt, file);
+    return sent(file);
+  };
+  // On disk, whole? `old`: due to be made again (only a picture from outside ever is).
+  // (sizes made before 1.16.2 are under their dated name: they keep, under the new one)
+  const there = (end) => {
+    const file = path.join(DIR, `${key}${end}`);
+    for (const first of [true, false]) {
+      try {
+        const s = fs.statSync(file);
+        if (s.size > 512) return { file, old: !!id && now - s.mtimeMs > RENEW_MS };
+      } catch {}
+      if (!first || !id || !dated || opts.anew) break;
+      try { fs.renameSync(path.join(DIR, `${dated}${end}`), file); } catch { break; }
+    }
+    return null;
   };
   if (lookForAvif) {
     // (the same key as the WebP's: the same source, the same width)
-    const avifOut = path.join(DIR, `${key}-w${w}.avif`);
-    try {
-      if (fs.statSync(avifOut).size > 512) return rememberAvif(avifKey, avifOut);
-    } catch {}
-    if (queueAvif(src, avifOut, w, avifKey)) opts.avifPending = true;
-    if (known && now - known.at < TRUST_MS) return known.out;
+    const avif = there(`-w${w}.avif`);
+    if (avif) { if (avif.old) opts.old = true; return sent(rememberAvif(avifKey, avif.file, avif.old)); }
+    if (st && queueAvif(src, path.join(DIR, `${key}-w${w}.avif`), w, avifKey)) opts.avifPending = true;
+    if (known && now - known.at < TRUST_MS) return sent(known.out);
   }
-  try {
-    if (fs.statSync(out).size > 512) return remember(out);
-  } catch {}
+  const made = opts && opts.again ? null : there(tail);
+  if (made) { if (made.old) opts.old = true; return remember(made.file, made.old); }
+  if (!st || (opts && opts.look)) return null;
   if (Date.now() - (failed.get(out) || 0) < FAIL_TTL) return null;
   let p = inflight.get(out);
+  const ahead = !!(opts && opts.ahead);
+  if (p && !ahead) {
+    const i = later.findIndex((j) => j.out === out);
+    if (i >= 0) { queue.push(later.splice(i, 1)[0]); pump(); }
+  }
   if (!p) {
-    const client = opts && opts.client != null ? String(opts.client) : null;
-    if (running >= MAX_CONCURRENT && !roomFor(client)) {
+    const client = !ahead && opts && opts.client != null ? String(opts.client) : null;
+    if (ahead ? later.length >= MAX_LATER : running >= MAX_CONCURRENT && !roomFor(client)) {
       shedStats.shed++;
       if (opts && typeof opts === "object") opts.shed = true;
       return null; // the original, now — not a place in a queue that long
     }
     p = new Promise((resolve, reject) => {
-      queue.push({ client, run: () => encode(src, out, w, blur).then(resolve, reject) });
+      (ahead ? later : queue).push({ out, client, run: () => encode(src, out, w, blur).then(resolve, reject) });
       if (client != null) waitingOf.set(client, (waitingOf.get(client) || 0) + 1);
       pump();
     });
@@ -454,7 +499,11 @@ const variant = async (src, width, opts = {}) => {
     const done = () => inflight.delete(out);
     p.then(done, done);
     // remembered when it is made, whoever is still waiting for it by then
-    p.then((made) => { if (made) remember(made); }, () => {});
+    // (made again: its AVIF is of the picture before, and made at the next ask)
+    p.then((made) => {
+      if (made) remember(made);
+      if (made && opts && opts.again && !blur) fs.unlink(path.join(DIR, `${key}-w${w}.avif`), () => fast.delete(`${own}|${w}|0|avif`));
+    }, () => {});
     p.catch(() => {
       if (failed.size > 2000) failed.clear();
       failed.set(out, Date.now());
@@ -464,16 +513,16 @@ const variant = async (src, width, opts = {}) => {
   let timer = null;
   const late = new Promise((resolve) => { timer = setTimeout(() => resolve(LATE), maxWait); });
   try {
-    const made = await Promise.race([p, late]);
-    if (made === LATE) {
+    const done = await Promise.race([p, late]);
+    if (done === LATE) {
       waitStats.waited++;
       if (opts && typeof opts === "object") opts.shed = true;
-      const near = nearest(src, w, blur, fmt);
+      const near = nearest(own, w, blur, fmt);
       if (near) waitStats.gaveNearest++;
       else waitStats.gaveOriginal++;
       return near;
     }
-    return made ? remember(made) : made;
+    return done ? remember(done) : done;
   } catch {
     return null;
   } finally {
@@ -482,4 +531,4 @@ const variant = async (src, width, opts = {}) => {
 };
 const LATE = Symbol("late");
 
-module.exports = { variant, snap, blurOf, fmtOf, acceptsAvif, wantsAvif, filterFor, blurChain, codecFor, hasWebp, hasAvif, LADDER, DIR, MAX_QUEUE, MAX_QUEUE_CLIENT, TRUST_MS, forget: () => { fast.clear(); bySrc.clear(); avifWait.clear(); }, _internals: { limits, queue, waitingOf, shedStats, waitStats, roomFor, inflight, fast, fastStats, sweep, sweepAvif, nearest, bySrc, avifQueue, avifInflight, avifWait, avifStats, avifDeps, pumpAvif, probe: { set: (v) => { if ("aom" in v) aom = v.aom; if ("avifMux" in v) avifMux = v.avifMux; if ("webp" in v) webp = v.webp; }, get: () => ({ aom, avifMux, webp }) } } };
+module.exports = { variant, RENEW_MS, snap, blurOf, fmtOf, acceptsAvif, wantsAvif, filterFor, blurChain, codecFor, hasWebp, hasAvif, LADDER, DIR, MAX_QUEUE, MAX_QUEUE_CLIENT, TRUST_MS, forget: () => { fast.clear(); bySrc.clear(); avifWait.clear(); }, _internals: { used, limits, queue, later, waitingOf, shedStats, waitStats, roomFor, inflight, fast, fastStats, sweep, sweepAvif, nearest, bySrc, avifQueue, avifInflight, avifWait, avifStats, avifDeps, pumpAvif, probe: { set: (v) => { if ("aom" in v) aom = v.aom; if ("avifMux" in v) avifMux = v.avifMux; if ("webp" in v) webp = v.webp; }, get: () => ({ aom, avifMux, webp }) } } };

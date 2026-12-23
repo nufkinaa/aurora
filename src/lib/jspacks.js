@@ -95,12 +95,16 @@ const make = async (es, publicDir, pack) => {
 
 let made = { stamp: null, packs: [] }; // the last ones
 let making = null; // { stamp, p }
+let printed = null; // the first look at every module, off the event loop: a promise, then true
 const stampOf = (publicDir) => publicDir + jsassets.list(publicDir).map((u) => (jsassets.asset(publicDir, u) || {}).hash).join();
 
-// The packs for the files as they are now: [] where there are none. A promise only while they are being made.
+// The packs for the files as they are now: [] where there are none. A promise only while they are being
+// made: the first second or so of a server, and after an edit.
 const current = (publicDir, bootEntries) => {
   const es = jsassets._minifier();
   if (!es) return [];
+  printed = printed || jsassets.warm(publicDir).catch(() => {}).then(() => { printed = true; });
+  if (printed !== true) return printed.then(() => current(publicDir, bootEntries));
   const stamp = stampOf(publicDir);
   if (made.stamp === stamp) return made.packs;
   if (making && making.stamp === stamp) return making.p;
@@ -116,14 +120,17 @@ const current = (publicDir, bootEntries) => {
   return p;
 };
 
-// GET /js/*.pack.js
-const serve = (publicDir) => (req, res, next) => {
-  const k = made.packs.find((x) => x.url === req.path);
-  if (!k) return next();
+// GET /js/*.pack.js. Asked for under a version (every page does), it is that version or a 404: code of
+// another day in an old page would lack a name the page imports. The page then loads itself anew.
+const serve = (publicDir, bootEntries) => async (req, res) => {
+  const { v } = req.query;
+  const of = (packs) => packs.find((x) => x.url === req.path && (!v || x.hash === v));
+  const k = (v && of(made.packs)) || of(await current(publicDir, bootEntries));
+  if (!k) return res.status(404).set("Cache-Control", "no-store").type("text/plain").send("Not found");
   const etag = `"${k.hash}"`;
   res.setHeader("Content-Type", "text/javascript; charset=utf-8");
   res.setHeader("ETag", etag);
-  res.setHeader("Cache-Control", req.query.v === k.hash ? "public, max-age=31536000, immutable" : "no-cache");
+  res.setHeader("Cache-Control", v ? "public, max-age=31536000, immutable" : "no-cache");
   if (req.headers["if-none-match"] === etag) return res.status(304).end();
   jsassets.send(req, res, `js:${k.hash}`, k.body);
 };

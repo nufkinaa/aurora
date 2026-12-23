@@ -31,7 +31,7 @@ const show = (id, title, year) => ({ id, type: "show", title, year, seasons: [] 
 const shape = (m) => ({
   byImdb: [...m.byImdb].map(([k, v]) => [k, v.id]),
   byTitle: [...m.byTitle].map(([k, v]) => [k, v.map((x) => x.id)]),
-  pools: { movie: m.pools.movie.map((x) => [x.nt, x.item.id]), show: m.pools.show.map((x) => [x.nt, x.item.id]) },
+  pools: [m.pools.movie, m.pools.show].map((p) => [...p].map(([letter, l]) => [letter, l.map((x) => [x.nt, x.item.id])])),
 });
 
 beforeEach(() => {

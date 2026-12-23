@@ -9,15 +9,16 @@
 //   · the order the person chose per franchise (profiles.franchiseOrderOf).
 // Every word a client shows comes from here, so the three say the same.
 "use strict";
+const lazy = require("../../lib/lazy");
 const franchises = require("./index");
 const logic = require("./logic");
 const tmdb = require("./tmdb");
 
 // (what this file reads, behind one switch the tests can swap)
 const D = {
-  profiles: () => require("../../profiles"),
-  identity: () => require("../identity"),
-  discover: () => require("../discover"),
+  profiles: lazy(require, "../../profiles"),
+  identity: lazy(require, "../identity"),
+  discover: lazy(require, "../discover"),
   catalogue: () => franchises.catalogue(),
   tmdb: () => tmdb,
 };

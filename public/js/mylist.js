@@ -9,6 +9,7 @@ let who = null; // the profile the set below was read for
 let have = new Map(); // key -> the title
 let readAt = 0;
 let writing = 0;
+let presses = 0; // (moves with every change made here)
 const keysOf = (item) => [item.imdbId, item.source === "stream" ? null : item.id].filter(Boolean).map(String);
 const isEpisode = (item) => !!item.showId && item.type !== "show";
 
@@ -17,7 +18,9 @@ export const canList = (item) => !!state.profile && !!item && !isEpisode(item) &
 export const loadMyList = async () => {
   if (!state.profile) return have;
   const pid = state.profile.id;
+  const from = presses;
   const { items } = await api.watchlist(pid);
+  if (from !== presses) return loadMyList(); // (that answer is of before the press)
   who = pid;
   have = new Map(items.flatMap((item) => keysOf(item).map((k) => [k, item])));
   readAt = Date.now();
@@ -50,9 +53,11 @@ onMessage("home_moved", () => changedElsewhere(0));
 export const setInMyList = async (item, on, { quiet = false } = {}) => {
   if (!canList(item)) return false;
   const mark = (yes) => {
+    presses++;
     for (const k of keysOf(item)) if (yes) have.set(k, item); else have.delete(k);
     tell(item, yes);
   };
+  if (who !== state.profile.id) { who = state.profile.id; have = new Map(); } // (pressed before the list has come)
   mark(on);
   writing++;
   try {

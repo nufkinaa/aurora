@@ -30,7 +30,11 @@ const fakeSimilar = {
     throw Object.assign(new Error("not found"), { status: 404 });
   },
   addImdbIds: async (items) => items.map((it) => ({ ...it, imdbId: `tt000000${it.tmdbId}` })),
-  collection: async (type, imdbId) => (imdbId === "tt0000001" || imdbId === "tt0000002" ? { collection: { id: 10, name: "Test Saga Collection", items: [] } } : { collection: null }),
+  title: async (type, imdbId) => {
+    if (failing) throw new Error("tmdb 503");
+    if (imdbId !== "tt0000001" && imdbId !== "tt0000002") calls.push(`title/${imdbId}`);
+    return { id: 77, belongs_to_collection: imdbId === "tt0000001" || imdbId === "tt0000002" ? { id: 10 } : null };
+  },
   _internals: { tmdbIdFor: async (imdbId) => (imdbId === "tt0000077" ? 77 : null) },
 };
 const simPath = require.resolve("../src/media/similar");
@@ -76,7 +80,7 @@ test("the calendar's films: what is new or still to come in the collection of on
 test("a film in no collection is remembered as such; one TMDB cannot place is not", async () => {
   calls.length = 0;
   assert.equal(await tmdb.forTitle("tt0000077"), null);
-  assert.deepEqual(calls, ["movie/77"]);
+  assert.deepEqual(calls, ["title/tt0000077"]);
   calls.length = 0;
   assert.equal(await tmdb.forTitle("tt0000077"), null);
   assert.deepEqual(calls, [], "the empty answer is kept a day");

@@ -14,6 +14,7 @@ Needs Node 22, `npm ci`, and `ffmpeg` / `ffprobe` on PATH.
 node tools/backend-perf/dataset.js                   # once: the library and the household (about 30 s)
 
 node tools/backend-perf/routes.js [--n 30] [--only state,home] [--profile]
+     --fresh   every answer made anew, as for somebody who comes back after a while; --soon   without waiting for a quiet server
                                      # every request the website, TV and phone make: first ms, p50/p95, CPU, bytes, ETag
 node tools/backend-perf/browse.js [--viewers 1,10,30] [--minutes 2] [--profile]
                                      # people going screen to screen: event-loop delay, /healthz, CPU, memory
@@ -21,6 +22,8 @@ node tools/backend-perf/scan.js   [--aftermath] [--cold 300]   # one library res
 node tools/backend-perf/memory.js [--snapshot]       # who owns the heap
 node tools/backend-perf/soak.js   --minutes 150      # memory over hours of ordinary use
 node tools/backend-perf/boot.js   [--runs 5]         # start -> listening -> warm
+node tools/backend-perf/pauses.js [--seconds 100]    # every moment the server answered nobody, and which function it was
+node tools/backend-perf/firsts.js [--after 150]      # what the first person waits for when the outside world is slow (made up: fakenet.js)
 node tools/backend-perf/pages.js  [--mbit 12] [--cpu 4] [--desktop]
                                      # the website in Chrome: start, pages opening, scrolling, search
 node tools/backend-perf/visit.js  [--runs 5] [--only phone-good,desk-far] [--pages]
@@ -37,6 +40,7 @@ a 512 MB heap).
 | File | What it is |
 | --- | --- |
 | `dataset.js` | Builds the household once. `EFF_SIZE=3tb` in front of any of the tools: 2,500 films and 250 shows of 30 episodes (10,000 files, about 3 TB of real ones). |
+| `lived.js` | Lets a private server run for a while and keeps its data folder: `EFF_LIVED=1` in front of any of the tools then starts from it (a server that has run before, not one on its first day). |
 | `instance.js` | Starts a private server on that data, network out refused, ending with its parent. |
 | `probe.js` | Preloaded into it: blocking file calls, writes, timers, child processes, CPU profiles; runs a script inside the process. |
 | `inproc/` | The scripts run inside the server. |

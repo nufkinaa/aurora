@@ -2,8 +2,7 @@
 // curated list (./list) does not cover. Without a TMDB key every answer is "none"
 // and nothing is asked.
 //
-// similar.collection() already reads the film's belongs_to_collection; the
-// collection itself (its parts in release order, with IMDb ids) is cached here for a
+// similar.title() has the film's belongs_to_collection; the collection itself (its parts in release order, with IMDb ids) is cached here for a
 // week, the title → collection answer for four, an empty answer a day.
 //
 // The shape is the curated one (index.js build()), so logic.js serves both:
@@ -83,33 +82,17 @@ const collection = async (collId, { network = true } = {}) => {
   }
 };
 
-// The collection a film belongs to: its id, or null. Cache first; with
-// network, what the title page's shelves already learned, else one TMDB ask.
+// The collection a film belongs to: its id, or null. Cache first; with network, one
+// TMDB ask, the one the rest of the title's page needs too.
 const collectionIdFor = async (imdbId, { tmdbHint = null, network = true } = {}) => {
   const hit = db().data.titles[imdbId];
   if (hit && (Date.now() - hit.at < (hit.coll ? TITLE_TTL : MISS_TTL) || !network || !config.TMDB_KEY)) return hit.coll || null;
   if (!network || !config.TMDB_KEY) return null;
   const similar = require("../similar");
-  let coll = null;
-  let known = false;
-  try {
-    const shelves = await similar.collection("movie", imdbId, tmdbHint);
-    if (shelves && shelves.collection && shelves.collection.id) {
-      coll = shelves.collection.id;
-      known = true;
-    }
-  } catch {}
-  if (!known) {
-    try {
-      const tmdbId = tmdbHint || (await similar._internals.tmdbIdFor(imdbId, "movie"));
-      if (tmdbId) {
-        const movie = await similar.tmdb(`movie/${tmdbId}`);
-        coll = (movie.belongs_to_collection && movie.belongs_to_collection.id) || null;
-        known = true;
-      }
-    } catch {}
-  }
-  if (!known) return hit ? hit.coll || null : null; // could not ask: nothing remembered
+  let movie = null;
+  try { movie = await similar.title("movie", imdbId, tmdbHint); } catch {}
+  if (!movie) return hit ? hit.coll || null : null; // could not ask, or not known there: nothing remembered
+  const coll = (movie.belongs_to_collection && movie.belongs_to_collection.id) || null;
   db().data.titles[imdbId] = { coll, at: Date.now() };
   db().save({ within: SAVE_WITHIN_MS });
   return coll;

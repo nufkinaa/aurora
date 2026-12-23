@@ -187,17 +187,6 @@ document.addEventListener("keydown", (e) => {
   }
 }
 
-// The page came from this device's copy and the server has a newer one (public/sw.js keptPage): it
-// goes over at the next change of screen. Not into a film or out of one.
-if (navigator.serviceWorker) navigator.serviceWorker.addEventListener("message", (e) => {
-  if (!e.data || e.data.type !== "newer") return;
-  addEventListener("hashchange", (h) => {
-    if (/#\/play\//.test(h.oldURL + h.newURL) || document.querySelector(".ui-overlay")) return;
-    h.stopImmediatePropagation();
-    location.reload();
-  }, true);
-});
-
 initPrefetch(); // the next screen's data, fetched while this one is read
 // The connection (net.js): one usage event per tab once it is known, another
 // when it changes — so the admin can see how many sessions are on a thin

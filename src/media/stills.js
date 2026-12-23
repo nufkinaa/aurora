@@ -24,10 +24,26 @@ const keyOf = (videoPath, mtime) => {
   return `${videoPath}|${mtime}${video && video.hdr ? "|sdr" : ""}`;
 };
 const fileOf = (key) => path.join(STILL_DIR, require("crypto").createHash("md5").update(key).digest("hex") + ".jpg");
+
+// The folder keeps to so many files, about 25 KB each (a film's 100, an episode's 15): those
+// nobody has looked at for longest go. What nobody has asked for yet (artwarm.js) stops at
+// `ahead`, so it never pushes out what somebody did.
+const cap = { max: 5000, down: 4500, ahead: 4000, every: 100 };
+const used = new Map(); // file -> when somebody last asked for it
+const use = (file) => {
+  if (used.size >= 2 * cap.max) used.clear();
+  used.set(file, Date.now());
+  return file;
+};
+let writes = 0;
+const sweep = () => require("../lib/dirsweep").trim(STILL_DIR, { max: cap.max, down: cap.down, usedAt: (f) => used.get(f), onRemoved: () => made.clear() }).catch(() => 0);
+/** How many more may be made before anybody asks. */
+const room = async () => cap.ahead - (await fs.promises.readdir(STILL_DIR).catch(() => [])).length;
+
 const inflight = new Map(); // file -> Promise<string|null>
 let active = 0;
 const queue = [];
-const MAX_CONCURRENT = 2;
+const MAX_CONCURRENT = require("os").availableParallelism() >= 8 ? 4 : 2; // (a series page asks for eight)
 
 const runNext = () => {
   if (active >= MAX_CONCURRENT || queue.length === 0) return;
@@ -57,7 +73,8 @@ const shoot = async (videoPath, at, scale, quality, name, keepAs) => {
   if (r.code !== 0 && vf && vf !== scale && require("./tonemap").vetoFile(videoPath, r.stderr)) return shoot(videoPath, at, scale, quality, name, keepAs);
   if (r.code !== 0 || !(await fs.promises.access(outFile).then(() => true, () => false))) return null;
   if (!early) fs.promises.rm(soonOf(keepAs), { force: true }).catch(() => {});
-  return outFile;
+  if (writes++ % cap.every === 0) sweep();
+  return use(outFile);
 };
 const generate = (videoPath, outFile) => {
   const meta = metadata.getCached(videoPath);
@@ -70,17 +87,22 @@ const generate = (videoPath, outFile) => {
 // a thumbnail.
 const generateAt = (videoPath, seconds, outFile) => shoot(videoPath, Math.max(0, Math.floor(seconds)), "scale=640:-2", "4", "frame", outFile);
 
+// Where in an episode the apps ask for its picture (title/episodes.js, Episodes.tsx).
+const episodeSecond = (duration) => Math.max(30, Math.floor((duration || 600) * 0.12));
+
 const getFrame = (videoPath, seconds) => {
   if (!config.ffmpegAvailable) return Promise.resolve(null);
-  let mtime = 0;
-  try {
-    mtime = Math.floor(fs.statSync(videoPath).mtimeMs);
-  } catch {
-    return Promise.resolve(null);
+  let mtime = walkedMtime(videoPath);
+  if (mtime == null) {
+    try {
+      mtime = Math.floor(fs.statSync(videoPath).mtimeMs);
+    } catch {
+      return Promise.resolve(null);
+    }
   }
   const bucket = Math.max(0, Math.floor((Number(seconds) || 0) / 10) * 10);
   const outFile = fileOf(`${keyOf(videoPath, mtime)}|frame|${bucket}`);
-  if (fs.existsSync(outFile)) return Promise.resolve(outFile);
+  if (fs.existsSync(outFile)) return Promise.resolve(use(outFile));
   const key = `frame|${outFile}`;
   if (inflight.has(key)) return inflight.get(key);
   fs.mkdirSync(STILL_DIR, { recursive: true });
@@ -111,7 +133,7 @@ const getStill = (videoPath) => {
 
   const key = keyOf(videoPath, mtime);
   const outFile = fileOf(key);
-  if (made.has(key) || fs.existsSync(outFile)) return Promise.resolve(outFile);
+  if (made.has(key) || fs.existsSync(outFile)) return Promise.resolve(use(outFile));
 
   if (inflight.has(outFile)) return inflight.get(outFile);
 
@@ -138,9 +160,8 @@ const getStill = (videoPath) => {
 
 // Is this film's still already made? (Without making it.) The blur-up placeholders
 // (lib/blurup.js) ask before they fetch /img/still/: otherwise a list of films has a
-// frame cut out of every video just for its placeholder. "Made" is remembered (a
-// still is never deleted while its file is unchanged); "not made" is asked again
-// after a minute.
+// frame cut out of every video just for its placeholder. "Made" is remembered (until
+// one is swept); "not made" is asked again after a minute.
 const MADE_MAX = 20000;
 const made = new Map(); // keyOf() -> true
 const notYet = new Map(); // videoPath -> checkedAt
@@ -169,4 +190,4 @@ const hasStill = (videoPath, now = Date.now()) => {
   return false;
 };
 
-module.exports = { getStill, getFrame, hasStill, isSoon, _internals: { made, notYet } };
+module.exports = { getStill, getFrame, episodeSecond, hasStill, isSoon, room, forget: () => made.clear(), _internals: { made, notYet, cap } };

@@ -61,7 +61,7 @@ const pass = async () => {
       // resolve() caches misses for a week, so an unknown title is asked
       // about once, not on every scan.
       imdbId = await imdb.resolve(item.title, type, item.year).catch(() => null);
-      ids++;
+      if (imdbId) ids++;
       await sleep(SPACING_MS);
     }
     if (type === "movie" && tmdb.hasKey()) imdbId = await settle(item, imdbId).catch(() => imdbId);

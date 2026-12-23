@@ -264,15 +264,24 @@ const afterPass = () => {
   if (next) setImmediate(() => enrich(next));
 };
 
+const TELL_EVERY_MS = 30 * 1000;
 // Fetch metadata for every item that doesn't have it yet, one at a time.
 const enrich = async (items) => {
   if (!config.ONLINE_METADATA) return;
   if (running) { pending = items; return; }
   running = true;
-  let fetched = 0;
   // Poster retries are bounded per pass: enrich() runs on every scan, and a backlog of
   // dead posters must not hold up new titles' metadata.
   let posterRetries = 0;
+  // Said at once for the first title (somebody may be looking at the film that just came
+  // in), then every half minute of a long pass, and at its end.
+  let news = 0, toldAt = 0;
+  const tell = (end = false) => {
+    if (!news || (!end && Date.now() - toldAt < TELL_EVERY_MS)) return;
+    events.emit("updated", news);
+    news = 0;
+    toldAt = Date.now();
+  };
 
   for (const item of items) {
     const key = keyOfItem(item);
@@ -292,11 +301,12 @@ const enrich = async (items) => {
           if (poster) {
             existing.poster = poster;
             delete existing.posterFailedAt;
-            fetched++;
+            news++;
           } else {
             existing.posterFailedAt = Date.now();
           }
           store.save();
+          tell();
           await sleep(900);
         }
         continue;
@@ -312,7 +322,7 @@ const enrich = async (items) => {
 
       if (meta) {
         await keep(key, meta);
-        fetched++;
+        news++;
       } else {
         store.data[key] = { failed: true, fetchedAt: Date.now() };
       }
@@ -321,11 +331,12 @@ const enrich = async (items) => {
       store.data[key] = { failed: true, fetchedAt: Date.now() };
     }
     store.save();
+    tell();
     await sleep(900); // be polite to the APIs
   }
 
   running = false;
-  if (fetched > 0) events.emit("updated", fetched);
+  tell(true);
   afterPass();
 };
 

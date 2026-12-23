@@ -257,97 +257,11 @@ router.get("/img/scrub/:id/:sheet", (req, res) => {
 // ~319 unique posters per home load, all from one host, at 200–650ms each.
 // That's the dominant real-world cold-load cost, and every CDN hiccup was a
 // grey tile. Fetch once, keep on disk, serve at LAN speed forever after.
-// STRICT allow-list — this must never become another open proxy (the /proxy
-// SSRF lesson): exact host match, https only, bytes sniffed before caching.
-// (the list itself: lib/imghosts.js)
-const { extAllowed } = require("../lib/imghosts");
-const EXT_IMG_DIR = path.join(configLib().CACHE_DIR, "posters-web");
-const MAX_EXT_IMAGES = 4000; // count cap; the byte cap below bounds each file
-const MAX_EXT_IMAGE_BYTES = 6 * 1024 * 1024; // backdrops can be big; originals aren't welcome
-const { MIN_IMAGE_BYTES, magicOk, validImageFile, mimeOfFile } = require("../lib/imgcheck");
-const crypto = require("crypto");
-try { fs.mkdirSync(EXT_IMG_DIR, { recursive: true }); } catch {}
-// Sweep with HYSTERESIS, every 100th write only: a per-write readdir+stat of
-// a 4000-entry dir would run synchronously on the same event loop that
-// serves video ranges — and at the cap it would run on EVERY write forever.
-// Trimming down to cap-400 means a full dir walk at most once per 400 writes.
-let extImgWrites = 0;
-// (asynchronous since the server round of 2026-10-18: lib/dirsweep.js)
-const extImgSweep = () =>
-  require("../lib/dirsweep").trim(EXT_IMG_DIR, { max: MAX_EXT_IMAGES, down: MAX_EXT_IMAGES - 400, onRemoved: (f) => { require("../lib/imgcheck").forget(f); require("../lib/logoink").forget(f); } }).catch(() => 0);
-const extImgInflight = new Map(); // url -> promise (a row of 20 cards must fetch once)
-// Negative cache: without it a CDN hiccup turns one home load (~300 distinct
-// posters, each with a client-side retry) into waves of 15s upstream fetches.
-const extImgFails = new Map(); // url -> { at, none }; none: the host said it has no such picture
-const EXT_FAIL_TTL = 5 * 60 * 1000;
+// (the fetching, the keeping and the allow-list: lib/extart.js)
+const extart = require("../lib/extart");
+const artahead = require("../media/artahead");
+const { mimeOfFile } = require("../lib/imgcheck");
 const EXT_WAIT_MS = 4000;
-const extImgBytes = async (url) => {
-  // Redirects are validated hop-by-hop against the same allow-list — an
-  // open redirect on a CDN must not turn this into a fetch of anything.
-  let target = url;
-  let res = null;
-  for (let hop = 0; hop < 3; hop++) {
-    // (Wikimedia refuses requests with no descriptive User-Agent)
-    // (lib/upstream.js: timeout over the whole picture, a fair share per
-    // picture host, its breaker, the size cap while reading)
-    res = await require("../lib/upstream").fetch(target, { timeoutMs: 15000, maxBytes: MAX_EXT_IMAGE_BYTES, redirect: "manual", headers: { "User-Agent": "Aurora/1.6 (personal media server)" } });
-    if (res.status < 300 || res.status >= 400) break;
-    const loc = new URL(res.headers.get("location") || "", target).href;
-    if (!extAllowed(loc)) throw new Error("redirect off allow-list");
-    target = loc;
-    res = null;
-  }
-  if (!res || !res.ok) throw Object.assign(new Error(`upstream ${res ? res.status : "redirect loop"}`), { none: !!res && (res.status === 404 || res.status === 410) });
-  const len = parseInt(res.headers.get("content-length") || "0", 10);
-  if (len > MAX_EXT_IMAGE_BYTES) throw new Error("image too large");
-  const buf = Buffer.from(await res.arrayBuffer());
-  if (buf.length > MAX_EXT_IMAGE_BYTES) throw new Error("image too large");
-  if (buf.length < MIN_IMAGE_BYTES || !magicOk(buf)) throw new Error("not an image");
-  return buf;
-};
-const keepExtImage = async (file, buf) => {
-  const tmp = `${file}.tmp`;
-  // (not blocking: this is on the way to answering the request)
-  await fs.promises.writeFile(tmp, buf);
-  await fs.promises.rename(tmp, file);
-  try { require("../lib/imgcheck").forget(file); } catch {}
-  if (++extImgWrites % 100 === 0) extImgSweep();
-};
-// The picture behind a title, when a better one is known (media/backdrop.js). Whoever asked waits
-// a little for it; a later one takes the first one's place on disk.
-const backdrops = lazy(require, "../media/backdrop");
-const BETTER_WAIT_MS = 1500;
-const smallForNow = new Set(); // files whose better picture is still on its way
-const fetchExtImage = (url, file) => {
-  let p = extImgInflight.get(url);
-  if (p) return p;
-  p = (async () => {
-    const buf = await extImgBytes(url);
-    const better = backdrops().isOne(url) ? backdrops().betterThan(url, buf).then((u) => u && extImgBytes(u)).catch(() => null) : null;
-    const now = better && await Promise.race([better, new Promise((r) => setTimeout(r, BETTER_WAIT_MS))]);
-    await keepExtImage(file, now || buf);
-    if (better && now === undefined) {
-      smallForNow.add(file);
-      better.then((b) => b && keepExtImage(file, b)).catch(() => {}).finally(() => smallForNow.delete(file));
-    }
-    return file;
-  })();
-  p.startedAt = Date.now();
-  extImgInflight.set(url, p);
-  const done = () => extImgInflight.delete(url);
-  p.then(done, done);
-  p.then(
-    () => extImgFails.delete(url),
-    (e) => {
-      // (a picture host that was only BUSY — every slot taken by a cold Home —
-      // has not said no: that picture is asked again at once next time)
-      if (e && e.code === "busy") return;
-      if (extImgFails.size > 2000) extImgFails.clear();
-      extImgFails.set(url, { at: Date.now(), none: !!(e && e.none) });
-    },
-  );
-  return p;
-};
 // ?w=<px>: a downscaled variant for the screen that asked (lib/imgvariant.js
 // — ffmpeg, cached; the original when it can't be had). The catalogue's
 // backdrops are 1920px, 0.8–1.3 MB JPEGs; a phone drew them 360px wide.
@@ -376,24 +290,33 @@ const artCache = (opts, long) =>
   // (the original sent because the variant queue was full is kept for a
   // minute only: the variant is asked for again once the rush is over)
   opts.shed ? "public, max-age=60" : opts.avifPending ? `public, max-age=${AVIF_PENDING_S}` : `public, max-age=${long}`;
+const SIZE_TYPE = { ".webp": "image/webp", ".avif": "image/avif", ".jpg": "image/jpeg" };
+const sendArtFile = (res, file, opts, sized) => {
+  res.setHeader("Content-Type", (sized && SIZE_TYPE[path.extname(file)]) || mimeOfFile(file) || "image/jpeg");
+  res.setHeader("Cache-Control", artCache(opts, 604800));
+  res.sendFile(file);
+};
 const sendArt = async (res, file, width, blur) => {
   const opts = artOpts(res.req, res);
-  if (smallForNow.has(file)) opts.shed = true;
   const v = width || blur ? await imgVariant(file, width, opts) : null;
-  const out = v || file;
-  res.setHeader("Content-Type", mimeOfFile(out) || "image/jpeg");
-  res.setHeader("Cache-Control", artCache(opts, 604800));
-  res.sendFile(out);
+  sendArtFile(res, v || file, opts, !!v);
 };
 router.get("/img/ext", async (req, res) => {
   const url = String(req.query.u || "");
-  if (!extAllowed(url)) return res.status(403).send("host not allowed");
-  // (+ "#2": the small backgrounds kept before 1.16 are fetched again)
-  const file = path.join(EXT_IMG_DIR, crypto.createHash("md5").update(backdrops().isOne(url) ? url + "#2" : url).digest("hex") + ".img");
+  if (!extart.extAllowed(url)) return res.status(403).send("host not allowed");
+  const { w, blur } = req.query;
+  const opts = artOpts(req, res);
+  artahead.asked(url, req.query, opts);
   try {
-    if (!validImageFile(file)) {
-      const failed = extImgFails.get(url);
-      if (failed && Date.now() - failed.at < EXT_FAIL_TTL) throw Object.assign(new Error("recently failed"), { none: failed.none });
+    // (a size made before is sent as it is: its original need not be here)
+    const made = w || blur ? await extart.sizeOf(url, w, opts) : null;
+    if (made) {
+      if (opts.old) artahead.renew(url, w, opts);
+      return sendArtFile(res, made, opts, true);
+    }
+    if (!extart.has(url)) {
+      const failed = extart.failed(url);
+      if (failed) throw Object.assign(new Error("recently failed"), { none: failed.none });
       // a picture that has to be FETCHED counts against the client's
       // allowance (lib/ratelimit.js); one already kept never does
       const rl = require("../lib/ratelimit").take("img-fetch", req);
@@ -405,7 +328,7 @@ router.get("/img/ext", async (req, res) => {
       // (a fetch already in flight for this picture counts from when IT
       // began: a card asking again for a picture that is still coming does
       // not wait a second EXT_WAIT_MS — it gets its placeholder at once)
-      const p = fetchExtImage(url, file);
+      const p = extart.get(url);
       const left = Math.max(0, EXT_WAIT_MS - (Date.now() - (p.startedAt || Date.now())));
       let timer = null;
       const late = left === 0 || await Promise.race([p.then(() => false), new Promise((r) => { timer = setTimeout(() => r(true), left); })]).finally(() => clearTimeout(timer));
@@ -415,8 +338,9 @@ router.get("/img/ext", async (req, res) => {
         throw new Error("still being fetched");
       }
     }
-    const ink = require("../lib/logoink");
-    await sendArt(res, ink.isLogo(url) ? await ink.readable(file) : file, req.query.w, req.query.blur);
+    if (extart.smallForNow.has(extart.fileOf(url))) opts.shed = true;
+    const { file, sized } = await extart.makeSize(url, w, opts);
+    sendArtFile(res, sized || file, opts, !!sized);
   } catch (e) {
     // said out loud: a TV with no pictures is otherwise a silent 502 (2026-10-09)
     // (a picture the catalogue does not have is one line, not one per screen that asks again)
@@ -583,6 +507,10 @@ const { viewerOf } = require("../lib/viewer");
 // The version of a file a jit segment URL names (&m=): its mtime, base 36, and a letter
 // for how its pieces are made (another one when that changes: browsers keep them).
 const segVersion = (st) => `${Math.floor(st.mtimeMs).toString(36)}-b`;
+// Which cut a jit address is about (jit.cutOf) is what it names, also when this file has been
+// refused that one since: whoever asks is in the film, and all their lists and pieces are of one
+// cut. And the name of its folder.
+const jitDir = (key, v, fmt, audio, tag, cut) => path.join(configLib().CACHE_DIR, "jit", ladder.dirName(key, v, fmt, audio, tag) + (cut ? `-${cut}` : ""));
 
 // The file's segment table (cached by jit; read from the file when it is not).
 // (the index is read with async reads: on a sleeping hard disk a read of
@@ -612,7 +540,7 @@ const libraryTable = async (entry, key, size) => {
 // server, a few starts a minute, the producer stops by itself).
 // (`at`: where the player begins when the request itself says so — a native
 // player's ?start=, which can send no header of its own)
-const warmStart = async (req, { entry, key, table, fmt, rungs = null, name = null, at = null }) => {
+const warmStart = async (req, { entry, key, table, fmt, cut = null, rungs = null, name = null, at = null }) => {
   const hint = ladder.parseStartHint(req.get("x-aurora-start")) || (Number.isFinite(at) ? { at, kbps: 0, v: null } : null);
   if (!hint) return;
   try {
@@ -625,14 +553,15 @@ const warmStart = async (req, { entry, key, table, fmt, rungs = null, name = nul
       v = (named || rungs[Math.max(0, ladder.startRung(rungs, hint.kbps))]).name;
     }
     const audio = ladder.audioFromQuery(req.query.a);
-    const k = jit.segmentAt(table.table, hint.at);
+    const view = jit.cutOf(table, cut);
+    const k = jit.segmentAt(view.table, hint.at);
     if (k < 0) return;
     const sound = await soundFor(entry.path, audio, req.query.snd);
-    let dir = path.join(require("../config").CACHE_DIR, "jit", ladder.dirName(key, v, fmt, audio, sound.tag));
+    let dir = jitDir(key, v, fmt, audio, sound.tag, cut);
     let input = { url: entry.path, extra: [], fmt, vtagHvc1: req.query.vtag === "hvc1", audio, sound };
     let hw = false;
     if (v !== "copy") {
-      if (jit.encodeDeclined(key)) return;
+      if (jit.encodeDeclined(key, cut)) return;
       const use = await ladder.useHw({ key, dir, input: entry.path, jit });
       input = await ladder.encInput(input, { key, name: v, fmt, audio, jit, label: path.basename(entry.path), hw: use.hw, why: use.why, sound });
       if (!input) return;
@@ -640,7 +569,7 @@ const warmStart = async (req, { entry, key, table, fmt, rungs = null, name = nul
       if (hw) dir += "-hw";
       if (input.enc.early) dir += "-early";
     }
-    jit.warmSegment(dir, jit.jobFor(dir, table, { enc: v !== "copy", hw }), input, k);
+    jit.warmSegment(dir, jit.jobFor(dir, view, { enc: v !== "copy", hw }), input, k);
   } catch {}
 };
 
@@ -664,7 +593,9 @@ router.get("/stream/transcode/:id/jit/master.m3u8", async (req, res) => {
     const table = await timed(res, "table", () => libraryTable(entry, key, st.size));
     if (!table) return res.status(404).send("No usable index in this file");
     const sound = await soundFor(entry.path, ladder.audioFromQuery(req.query.a), req.query.snd);
-    const m = await timed(res, "ladder", () => ladder.master(table, { key, input: entry.path, query: req.query, jit, sound }));
+    const fmt = req.query.seg === "fmp4" ? "fmp4" : null;
+    const cut = jit.cutFor(table, { encoded: req.query.top === "h264", rungs: true });
+    const m = await timed(res, "ladder", () => ladder.master(table, { key, input: entry.path, query: req.query, jit, sound, cut }));
     if (!m.text) {
       // (busy — not "this file cannot be encoded": say when to ask again, as every stream route does)
       if (m.status === 503) res.setHeader("Retry-After", "5");
@@ -673,7 +604,7 @@ router.get("/stream/transcode/:id/jit/master.m3u8", async (req, res) => {
     res.setHeader("Content-Type", "application/vnd.apple.mpegurl");
     res.setHeader("Cache-Control", "no-cache");
     res.send(m.text);
-    warmStart(req, { entry, key, table, fmt: req.query.seg === "fmp4" ? "fmp4" : null, rungs: m.rungs });
+    warmStart(req, { entry, key, table, fmt, cut, rungs: m.rungs });
   } catch (err) {
     res.status(500).send(err.message);
   }
@@ -711,14 +642,18 @@ router.get("/stream/transcode/:id/jit/index.m3u8", async (req, res) => {
     const v = ladder.renditionFromQuery(req.query.v);
     const audio = ladder.audioFromQuery(req.query.a);
     const sound = await soundFor(entry.path, audio, req.query.snd);
+    // (named by the master this playlist is a rendition of; one asked for by itself has no other
+    // to agree with: a master always names v, and Apple's player asks for every one by itself)
+    const alone = req.query.cut == null && (!!fmt || req.query.v == null);
+    const cut = alone ? jit.cutFor(table, { encoded: v !== "copy" }) : jit.cutFromQuery(req.query.cut);
     if (v !== "copy") {
-      if (jit.encodeDeclined(key)) return res.status(404).send("This file cannot be re-encoded on the full timeline");
+      if (jit.encodeDeclined(key, cut)) return res.status(404).send("This file cannot be re-encoded on the full timeline");
       if (!(await ladder.hasRendition(key, entry.path, v))) return res.status(404).send("No such rendition of this file");
       // no encoder free: say so now, before the player commits to the rendition
       // (&need=1: the master playlist offered this rung because the full
       // encode did not fit — it is this viewer's only way to play)
       // (a rendition the graphics card would make costs the CPU a sliver)
-      const onCard = (await ladder.useHw({ key, dir: path.join(configLib().CACHE_DIR, "jit", ladder.dirName(key, v, fmt, audio, sound.tag)), input: entry.path, jit })).hw;
+      const onCard = (await ladder.useHw({ key, dir: jitDir(key, v, fmt, audio, sound.tag, cut), input: entry.path, jit })).hw;
       if (!jit.encodeRoom(key, v === "h264" || req.query.need === "1", onCard ? ladder.HW_COST : 0)) {
         try { require("../lib/signals").hit("no-encoder", "rendition"); } catch {}
         res.setHeader("Retry-After", "5");
@@ -728,16 +663,16 @@ router.get("/stream/transcode/:id/jit/index.m3u8", async (req, res) => {
     // &m=: which version of the file the segments were cut from (its mtime) —
     // so a segment URL names bytes that never change, and may be kept by the
     // player's own cache (see the segment route); the routes ignore it otherwise
-    const suffix = `?v=${v}${fmt ? "&seg=fmp4" : ""}${req.query.vtag === "hvc1" ? "&vtag=hvc1" : ""}${audio ? `&a=${audio}` : ""}${sound.tag ? "&snd=mc" : ""}${v !== "copy" && req.query.need === "1" ? "&need=1" : ""}&m=${segVersion(st)}`;
+    const suffix = `?v=${v}${fmt ? "&seg=fmp4" : ""}${req.query.vtag === "hvc1" ? "&vtag=hvc1" : ""}${audio ? `&a=${audio}` : ""}${sound.tag ? "&snd=mc" : ""}${v !== "copy" && req.query.need === "1" ? "&need=1" : ""}${cut ? `&cut=${cut}` : ""}&m=${segVersion(st)}`;
     res.setHeader("Content-Type", "application/vnd.apple.mpegurl");
     res.setHeader("Cache-Control", "no-cache");
     // a native player's own start point (EXT-X-START: jit.playlistStart)
     const start = jit.playlistStart(req.query, { ua: req.get("user-agent"), durationSec: table.durationSec });
-    res.send(jit.playlistText(table, suffix, fmt, { start }));
+    res.send(jit.playlistText(jit.cutOf(table, cut), suffix, fmt, { start }));
     // (the server's side of this start, for the start-up line: lib/starttrace.js)
     const hinted = ladder.parseStartHint(req.get("x-aurora-start"));
     try { starttrace.playlist({ ip: clientIpOf(req), id: req.params.id, ms: Date.now() - reqAt, start: start != null ? start : hinted ? hinted.at : null }); } catch {}
-    warmStart(req, { entry, key, table, fmt, name: v, at: start });
+    warmStart(req, { entry, key, table, fmt, cut, name: v, at: start });
   } catch (err) {
     res.status(500).send(err.message);
   }
@@ -788,18 +723,19 @@ router.get("/stream/transcode/:id/jit/:file", async (req, res) => {
     // the player falls back; it used to be 409 "Playlist first", which a
     // player can only retry)
     if (jit.declinedReason(key)) return res.status(404).send("No usable index in this file");
-    const table = await libraryTable(entry, key, st.size).catch(() => null);
+    const cut = jit.cutFromQuery(req.query.cut);
+    const table = jit.cutOf(await libraryTable(entry, key, st.size).catch(() => null), cut);
     if (!table) return res.status(404).send("No usable index in this file");
     // fMP4 producers get their own dir — same table, different segment
     // files; so does every rendition of the ladder, and every audio track.
     const v = ladder.renditionFromQuery(req.query.v);
     const audio = ladder.audioFromQuery(req.query.a);
     const sound = await soundFor(entry.path, audio, req.query.snd);
-    let dir = path.join(configLib().CACHE_DIR, "jit", ladder.dirName(key, v, fmt, audio, sound.tag));
+    let dir = jitDir(key, v, fmt, audio, sound.tag, cut);
     let input = { url: entry.path, extra: [], fmt, vtagHvc1: req.query.vtag === "hvc1", audio, sound };
     let hw = false;
     if (v !== "copy") {
-      if (jit.encodeDeclined(key)) return res.status(404).send("This file cannot be re-encoded on the full timeline");
+      if (!cut && jit.encodeDeclined(key)) return res.status(404).send("This file cannot be re-encoded on the full timeline");
       // made on the graphics card, or not (ladder.useHw — sticky per rendition)
       const use = await ladder.useHw({ key, dir, input: entry.path, jit });
       input = await ladder.encInput(input, { key, name: v, fmt, audio, jit, label: path.basename(entry.path), need: req.query.need === "1", hw: use.hw, why: use.why, sound });
@@ -812,8 +748,9 @@ router.get("/stream/transcode/:id/jit/:file", async (req, res) => {
     // &warm=1: a start is coming (the pointer is on Play, or the player is
     // still loading its playlists) — begin making this segment now, send
     // nothing. Bounded in jit.warmSegment; the answer says what was done.
-    if (req.query.warm === "1") {
-      const did = isInit ? "no" : jit.warmSegment(dir, job, input, parseInt(m[1], 10));
+    // (&warm=line: the pointer rests on the film's own line)
+    if (req.query.warm === "1" || req.query.warm === "line") {
+      const did = isInit ? "no" : jit.warmSegment(dir, job, input, parseInt(m[1], 10), Date.now(), req.query.warm === "line");
       res.setHeader("X-Aurora-Warm", did);
       res.setHeader("Cache-Control", "no-store");
       return res.status(204).end();
@@ -830,7 +767,7 @@ router.get("/stream/transcode/:id/jit/:file", async (req, res) => {
       : jit.ensureSegment(dir, job, input, parseInt(m[1], 10), { gone: () => hungUp })), onDisk ? "ready" : "made");
     if (hungUp) return; // nobody to answer
     // how long a player waited for this segment — a tally, for the healer
-    if (!isInit) { try { require("../lib/signals").hit("seg-wait", !file ? "none" : Date.now() - askedAt >= 4000 ? "slow" : "ok"); } catch {} }
+    if (!isInit) { try { require("../lib/signals").hit("seg-wait", !file ? "none" : jit.slowPiece(table.table, parseInt(m[1], 10), Date.now() - askedAt) ? "slow" : "ok"); } catch {} }
     // …and for this start's server side (lib/starttrace.js)
     if (file) {
       try {
@@ -838,6 +775,8 @@ router.get("/stream/transcode/:id/jit/:file", async (req, res) => {
         else starttrace.segment({ ip: clientIpOf(req), id: req.params.id, k: parseInt(m[1], 10), waitMs: Date.now() - askedAt, made: !onDisk, table: table.table });
       } catch {}
     }
+    // refused for good: 404, and the list, asked for again, has another cut or lacks this rung
+    if (!file && jit.refused(job)) return res.status(404).send("This cannot be made of this file");
     // an encoded rendition with no encoder free: 503, so the player moves to
     // another rendition instead of waiting on this one
     if (!file && jit.refusedJustNow(job)) {

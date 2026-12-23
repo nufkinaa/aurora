@@ -136,6 +136,16 @@ test("at most `concurrency` calls are in hand at once; the queue is bounded", as
   assert.ok(maxInHand <= 2);
 });
 
+test("a call somebody waits for goes before the ones made ahead, also one that stands in line already", async () => {
+  HOSTS[host] = { ...HOSTS[host], concurrency: 1, queue: 16, queueWaitMs: 2000 };
+  const done = [];
+  const call = (n, opts) => upstream.json(`${base}/slow?ms=20&n=${n}`, { ttlMs: 1000, ...opts }).then(() => done.push(n));
+  const all = [1, 2, 3, 4].map((n) => call(n));
+  all.push(call("a page", { deadlineMs: 2000 }), call(4, { deadlineMs: 2000 }));
+  await Promise.all(all);
+  assert.deepEqual(done, [1, "a page", 4, 4, 2, 3]);
+});
+
 test("a GET is tried again after a 503 (with jitter); a POST never is", async () => {
   flaky = 1;
   const r = await upstream.fetch(`${base}/flaky`);

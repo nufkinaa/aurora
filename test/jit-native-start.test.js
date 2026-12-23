@@ -186,10 +186,10 @@ test("route: the native player's playlist carries EXT-X-START, the server begins
   const durs = text.split("\n").filter((l) => l.startsWith("#EXTINF:")).map((l) => parseFloat(l.slice(8)));
   let k = 0;
   for (let at = 0; k + 1 < durs.length && at + durs[k] <= 30; k++) at += durs[k];
-  const warm = await get(`/stream/transcode/film/jit/${names[k].replace(/\?.*/, "")}?v=copy&seg=fmp4&warm=1`);
+  const warm = await get(`/stream/transcode/film/jit/${names[k]}&warm=1`);
   assert.ok(["ready", "coming"].includes(warm.headers["x-aurora-warm"]), `the start segment is on its way (${warm.headers["x-aurora-warm"]})`);
   // the native player's own requests: init, then the start segment
-  const init = await get(`/stream/transcode/film/jit/init.mp4?v=copy&seg=fmp4`);
+  const init = await get(`/stream/transcode/film/jit/${/#EXT-X-MAP:URI="([^"]+)"/.exec(text)[1]}`);
   assert.equal(init.status, 200);
   const seg = await get(`/stream/transcode/film/jit/${names[k]}`);
   assert.equal(seg.status, 200);

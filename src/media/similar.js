@@ -7,20 +7,22 @@
 // trending pool; both cost no network.
 //
 // The cached row is the same for everyone and keeps more items than it shows, as the
-// route re-orders it per profile (recs.personaliseSimilar). Kept a week (a row costs
-// about 30 TMDB calls), keyed by algorithm version.
+// route re-orders it per profile (recs.personaliseSimilar). Kept a week (a row costs up
+// to 40 TMDB calls), keyed by algorithm version. After that week it is sent as it is and
+// made again behind it: only the first person ever waits for a row.
 const fs = require("fs");
 const path = require("path");
 const config = require("../config");
 const discover = require("./discover");
 const { JsonStore } = require("../lib/jsonstore");
 const { RowStore } = require("../lib/rowstore");
+const lazy = require("../lib/lazy");
 
 // "movie|tt123" -> { items, source, at } and "coll|movie|tt123" -> the franchise and
 // maker shelves: some 10 KB each, on disk as rows (lib/rowstore.js).
 const OLD_FILE = path.join(config.CACHE_DIR, "similar.json"); // where an older version kept both
 const rows = new RowStore("similar", { dir: config.CACHE_DIR, max: 5000, keepBytes: 3 * 1048576, legacy: { file: OLD_FILE, rows: (d) => d.rows } });
-// imdbId -> TMDB id. For good: an id does not change.
+// imdbId -> TMDB id, and "movie:603" / "tv:603" -> IMDb id. For good: an id does not change.
 const ids = new JsonStore(path.join(config.CACHE_DIR, "tmdb-ids.json"), {});
 if (!Object.keys(ids.data).length) {
   try {
@@ -46,14 +48,30 @@ const tmdb = async (pathname, params = "") => {
     throw new Error(`tmdb ${(e && e.status) || (e && e.code) || "error"}`);
   }
 };
+// The title itself, with everything (tmdbtitle.js).
+const title = async (type, imdbId, tmdbHint) => {
+  const series = type === "series";
+  const tmdbId = tmdbHint || (series ? await tmdbIdFor(imdbId, type) : null);
+  if (series && !tmdbId) return null;
+  try {
+    return await require("./tmdbtitle").full(series ? "tv" : "movie", { imdbId, tmdbId }, { deadlineMs: 2500 });
+  } catch (e) {
+    if (e && e.status === 404) return null;
+    tmdbFailures++;
+    throw new Error(`tmdb ${(e && e.status) || (e && e.code) || "error"}`);
+  }
+};
 // TMDB calls that failed (not "not found"): a row built while one did — an
 // id lookup dropped, say — is kept FAIL_TTL only, so it is built again soon.
 let tmdbFailures = 0;
 
 // imdbId -> TMDB id via /find, movie AND tv aware (availability.js's own
 // resolver is movie-only). Cached forever.
+const titleindex = lazy(require, "./recs/titleindex");
 const tmdbIdFor = async (imdbId, type) => {
   if (ids.data[imdbId]) return ids.data[imdbId];
+  const known = titleindex().get(imdbId);
+  if (known && known.tm && (known.k === "tv") === (type === "series")) return known.tm;
   const data = await tmdb(`find/${imdbId}`, "&external_source=imdb_id");
   const found =
     type === "series"
@@ -90,19 +108,24 @@ const mapItems = (results, type) =>
     }));
 
 // TMDB recommendations carry no IMDb id, and the client card navigates by it: one
-// external_ids pass attaches them (concurrency 6, misses dropped), once per title
-// per week thanks to the row cache.
+// external_ids pass attaches them (concurrency 8, misses dropped), once per title.
 const addImdbIds = async (items, type) => {
   const kind = type === "series" ? "tv" : "movie";
   const out = [];
   const queue = [...items];
   await Promise.all(
-    Array.from({ length: 6 }, async () => {
+    Array.from({ length: 8 }, async () => {
       while (queue.length) {
         const it = queue.shift();
+        const key = `${kind}:${it.tmdbId}`;
+        const known = ids.data[key] || (titleindex().byTmdb(kind, it.tmdbId) || {}).id;
+        if (known) { out.push({ ...it, imdbId: known }); continue; }
         try {
           const ext = await tmdb(`${kind}/${it.tmdbId}/external_ids`);
-          if (ext.imdb_id) out.push({ ...it, imdbId: ext.imdb_id });
+          if (!ext.imdb_id) continue;
+          out.push({ ...it, imdbId: ext.imdb_id });
+          ids.data[key] = ext.imdb_id;
+          ids.save({ within: 60 * 1000 });
         } catch {}
       }
     }),
@@ -163,26 +186,53 @@ const fresh = (hit) =>
   hit.algo === ALGO &&
   Date.now() - hit.at < (hit.failed ? FAIL_TTL : (hit.items || []).length ? ROW_TTL : MISS_TTL);
 
+// One making of a row at a time, whoever asked.
+const making = new Map(); // key -> Promise
+const once = (key, make) => {
+  if (!making.has(key)) making.set(key, make().finally(() => making.delete(key)));
+  return making.get(key);
+};
+
 const similar = async (type, imdbId, tmdbHint) => {
   const key = `${type}|${imdbId}`;
   const hit = rows.get(key);
-  if (fresh(hit)) {
-    return { items: hit.items, source: hit.source };
-  }
-
+  const sound = !!hit && hit.algo === ALGO && !hit.failed && hit.items.length > 0;
+  const now = fresh(hit) ? null : once(key, () => makeRow(type, imdbId, tmdbHint));
+  if (now && !sound) return now;
+  if (now) now.catch(() => {});
+  return { items: hit.items, source: hit.source };
+};
+// Shelves that were made go on disk. Where a call to TMDB failed on the way (`before`: their
+// number at the start), the ones that were there are worth more, and it is tried again
+// after FAIL_TTL.
+const keepShelves = (key, out, before) => {
+  const failed = tmdbFailures !== before;
+  const old = failed && rows.get(key);
+  const some = (r) => !!r && !!(r.collection || r.director || r.creator || r.network);
+  const row = some(old) ? old : out;
+  rows.set(key, { ...row, at: Date.now() - (failed ? (some(row) ? ROW_TTL : MISS_TTL) - FAIL_TTL : 0) });
+  return row;
+};
+const makeRow = async (type, imdbId, tmdbHint) => {
+  const key = `${type}|${imdbId}`;
   let result = { items: [], source: "tmdb" };
   const f0 = tmdbFailures;
   let failed = false;
   if (config.TMDB_KEY) {
     try {
-      const tmdbId = tmdbHint || (await tmdbIdFor(imdbId, type));
-      if (tmdbId) {
+      const tmdbId = tmdbHint || (type === "series" ? await tmdbIdFor(imdbId, type) : null);
+      if (tmdbId || type !== "series") {
         result.items = (await require("./vibe").vibeRow(type, tmdbId, imdbId, { limit: ROW_KEEP })).slice(0, ROW_KEEP);
       }
     } catch (err) {
       console.warn(`[similar] vibe row failed for ${key}: ${err.message}`);
       failed = true;
     }
+  }
+  const old = rows.get(key);
+  if (failed && old && old.algo === ALGO && !old.failed && old.items.length) {
+    rows.set(key, { ...old, at: Date.now() - ROW_TTL + FAIL_TTL });
+    return { items: old.items, source: old.source };
   }
   // No vibe row: what the server's own title index says is alike (keywords, themes,
   // makers, genre) beats a genre match over this week's trending by a distance.
@@ -218,25 +268,32 @@ const collection = async (type, imdbId, tmdbHint) => {
   if (!config.TMDB_KEY) return { collection: null, director: null };
   const key = `coll|movie|${imdbId}`;
   const hit = rows.get(key);
-  if (hit && Date.now() - hit.at < (hit.collection || hit.director ? ROW_TTL : MISS_TTL)) {
-    return { collection: hit.collection || null, director: hit.director || null };
-  }
+  const some = !!hit && !!(hit.collection || hit.director);
+  const now = hit && Date.now() - hit.at < (some ? ROW_TTL : MISS_TTL) ? null : once(key, () => filmShelves(key, imdbId, tmdbHint));
+  if (now && !some) return now;
+  if (now) now.catch(() => {});
+  return { collection: hit.collection || null, director: hit.director || null };
+};
+const filmShelves = async (key, imdbId, tmdbHint) => {
   const out = { collection: null, director: null };
+  const f0 = tmdbFailures;
   try {
-    const tmdbId = tmdbHint || (await tmdbIdFor(imdbId, "movie"));
-    if (tmdbId) {
-      const movie = await tmdb(`movie/${tmdbId}`, "&append_to_response=credits");
+    const movie = await title("movie", imdbId, tmdbHint);
+    if (movie) {
+      const tmdbId = movie.id;
       const coll = movie.belongs_to_collection;
-      if (coll && coll.id) {
+      const franchise = async () => {
+        if (!coll || !coll.id) return;
         const parts = (await tmdb(`collection/${coll.id}`)).parts || [];
         const ordered = parts
           .filter((m) => m.release_date) // unreleased entries have no poster worth showing
           .sort((a, b) => a.release_date.localeCompare(b.release_date));
         const items = await addImdbIds(mapItems(ordered, "movie"), "movie");
         if (items.length > 1) out.collection = { id: coll.id, name: coll.name, items }; // (id: media/franchises/tmdb.js)
-      }
+      };
       const director = ((movie.credits && movie.credits.crew) || []).find((c) => c.job === "Director");
-      if (director && director.id) {
+      const theirs = async () => {
+        if (!director || !director.id) return;
         const credits = (await tmdb(`person/${director.id}/movie_credits`)).crew || [];
         const seen = new Set();
         const directed = credits
@@ -246,11 +303,11 @@ const collection = async (type, imdbId, tmdbHint) => {
           .slice(0, 14);
         const items = await addImdbIds(mapItems(directed, "movie"), "movie");
         if (items.length) out.director = { name: director.name, items };
-      }
+      };
+      await Promise.allSettled([franchise(), theirs()]);
     }
   } catch {}
-  rows.set(key, { ...out, at: Date.now() });
-  return out;
+  return keepShelves(key, out, f0);
 };
 
 // ---------- series: the creator's other shows, and the network's ----------
@@ -262,16 +319,22 @@ const seriesShelves = async (imdbId, tmdbHint) => {
   if (!config.TMDB_KEY) return empty;
   const key = `coll|series|${imdbId}`;
   const hit = rows.get(key);
-  if (hit && Date.now() - hit.at < (hit.creator || hit.network ? ROW_TTL : MISS_TTL)) {
-    return { ...empty, creator: hit.creator || null, network: hit.network || null };
-  }
-  const out = { ...empty };
+  const some = !!hit && !!(hit.creator || hit.network);
+  const now = hit && Date.now() - hit.at < (some ? ROW_TTL : MISS_TTL) ? null : once(key, () => makeSeriesShelves(key, imdbId, tmdbHint));
+  if (now && !some) return now;
+  if (now) now.catch(() => {});
+  return { ...empty, creator: hit.creator || null, network: hit.network || null };
+};
+const makeSeriesShelves = async (key, imdbId, tmdbHint) => {
+  const out = { collection: null, director: null, creator: null, network: null };
+  const f0 = tmdbFailures;
   try {
-    const tmdbId = tmdbHint || (await tmdbIdFor(imdbId, "series"));
-    if (tmdbId) {
-      const show = await tmdb(`tv/${tmdbId}`);
+    const show = await title("series", imdbId, tmdbHint);
+    if (show) {
+      const tmdbId = show.id;
       const creator = (show.created_by || [])[0];
-      if (creator && creator.id) {
+      const theirs = async () => {
+        if (!creator || !creator.id) return;
         const credits = (await tmdb(`person/${creator.id}/tv_credits`)).crew || [];
         const seen = new Set([tmdbId]);
         const made = credits
@@ -281,18 +344,20 @@ const seriesShelves = async (imdbId, tmdbHint) => {
           .slice(0, 14);
         const items = await addImdbIds(mapItems(made, "series"), "series");
         if (items.length) out.creator = { name: creator.name, items };
-      }
+      };
       const network = (show.networks || [])[0];
-      if (network && network.id) {
+      const channel = async () => {
+        if (!network || !network.id) return;
         const disc = (await tmdb(`discover/tv`, `&with_networks=${network.id}&sort_by=popularity.desc`)).results || [];
         const others = disc.filter((s) => s.id !== tmdbId).slice(0, 16);
         const items = await addImdbIds(mapItems(others, "series"), "series");
         if (items.length) out.network = { name: network.name, items };
-      }
+      };
+      await Promise.allSettled([theirs(), channel()]);
     }
   } catch {}
-  rows.set(key, { creator: out.creator, network: out.network, at: Date.now() });
-  return out;
+  const row = keepShelves(key, { creator: out.creator, network: out.network }, f0);
+  return { ...out, creator: row.creator || null, network: row.network || null };
 };
 
 // The franchise / director shelves already built for a film, or null — sync,
@@ -302,4 +367,7 @@ const collectionCached = (imdbId) => {
   return hit ? { collection: hit.collection || null, director: hit.director || null } : null;
 };
 
-module.exports = { similar, similarCached, collection, SHOW_MAX, collectionCached, tmdb, addImdbIds, mapItems, _internals: { mapItems, genreFallback, tmdbIdFor, fresh, ALGO, FAIL_TTL, ROW_TTL, ROW_KEEP, SHOW_MAX } };
+// Has this title a row on file (however old)?
+const known = (type, imdbId) => rows.has(`${type}|${imdbId}`);
+
+module.exports = { similar, similarCached, collection, title, known, SHOW_MAX, collectionCached, tmdb, addImdbIds, mapItems, _internals: { rows, making, mapItems, genreFallback, tmdbIdFor, fresh, ALGO, FAIL_TTL, ROW_TTL, ROW_KEEP, SHOW_MAX } };

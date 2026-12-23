@@ -25,12 +25,21 @@ const loadWebTorrent = async () => {
 };
 
 // Loaded ahead, at a quiet moment after boot (preload, from server.js): the module
-// is hundreds of files, and reading them holds the event loop for 0.65 s on an idle
-// desktop core, ~4 s on a busy 2-CPU server. Only the code: no client is made, no
-// socket opened, until a torrent is played.
+// is hundreds of files, and reading them in one go holds the event loop for 0.5 s on
+// an idle desktop core, ~4 s on a busy 2-CPU server: its larger parts are read one at
+// a time first. Only the code: no client is made, no socket opened, until a torrent is
+// played.
+const PARTS = ["@silentbot1/nat-api", "bittorrent-dht", "torrent-discovery", "@thaunknown/simple-peer/lite.js", "@webtorrent/http-node", "bittorrent-protocol", "fs-chunk-store", "load-ip-set", "speed-limiter", "parse-torrent", "create-torrent"];
 const preload = (delayMs = 60 * 1000) => {
   if (!gate.enabled()) return;
-  const t = setTimeout(() => { loadWebTorrent().catch(() => {}); }, delayMs);
+  const t = setTimeout(async () => {
+    for (const part of PARTS) {
+      if (WebTorrent) return;
+      await import(part).catch(() => {});
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    loadWebTorrent().catch(() => {});
+  }, delayMs);
   t.unref?.();
 };
 

@@ -72,6 +72,28 @@ test("the walk reads what the scanner reads: roots, film folders, every folder o
   } finally { fs.rmSync(extra); }
 });
 
+test("one title's folder, a few milliseconds at a time: whatever else is looked at meanwhile, nothing that was found is lost", async () => {
+  scanner.scan();
+  const [a, b, c] = ["Delta (2004)", "Epsilon (2005)", "Zeta (2006)"].map((n) => path.join(movies, n, `${n}.mkv`));
+  const titles = () => scanner.index.movies.map((m) => m.title).sort();
+  try {
+    for (const f of [a, b]) touch(f);
+    const both = Promise.all([scanner.scanOf(a), scanner.scanOf(b)]);
+    assert.deepEqual(titles(), ["Alpha", "Beta"], "not in one go");
+    await new Promise((r) => setImmediate(r));
+    touch(c);
+    scanner.scan(c);
+    await both;
+    assert.deepEqual(titles(), ["Alpha", "Beta", "Delta", "Epsilon", "Zeta"]);
+    fs.rmSync(path.dirname(a), { recursive: true });
+    await Promise.all([scanner.scanOf(a), scanner.scanAsync(), scanner.scanOf(b)]);
+    assert.deepEqual(titles(), ["Alpha", "Beta", "Epsilon", "Zeta"]);
+  } finally {
+    for (const f of [a, b, c]) fs.rmSync(path.dirname(f), { recursive: true, force: true });
+    scanner.scan();
+  }
+});
+
 test("folder dates: an unchanged folder keeps its files' dates without a stat; a changed one is read again", () => {
   const opts = { movies: [movies], shows: [shows], statExts: EXTS };
   const first = scanwalk.walk(opts);
