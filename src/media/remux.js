@@ -606,7 +606,7 @@ const ensureJob = (videoPath, id, { vcodec = "copy", ss = 0, seek = false, fmt =
         clearInterval(check);
         reject(new Error("Remux did not start in time"));
       }
-    }, 100); // the playlist gate is on every seek's critical path — poll tight
+    }, 15); // (somebody waits for exactly this, at every start and every jump)
 
     proc.on("error", (err) => {
       clearInterval(check);
