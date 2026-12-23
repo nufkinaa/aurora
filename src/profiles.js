@@ -241,8 +241,8 @@ const setEmail = (profileId, email) => {
 };
 
 // Admin: give a profile a new password without knowing the old one. Live unlock
-// tokens end with the old password, as in setPassword.
-const adminSetPassword = async (profileId, newPassword) => {
+// tokens end with the old password, as in setPassword. `end`: how (revokeTokensFor).
+const adminSetPassword = async (profileId, newPassword, end) => {
   const p = getRaw(profileId);
   if (!p) return { error: "not found" };
   const { salt, hash } = await hashPassword(String(newPassword));
@@ -250,14 +250,14 @@ const adminSetPassword = async (profileId, newPassword) => {
   p.passwordSalt = salt;
   delete p.mustReset;
   delete p.mustSetPassword;
-  for (const [t, pid] of tokens) if (pid === profileId) tokens.delete(t);
+  revokeTokensFor(profileId, end);
   store.save();
   return { ok: true };
 };
 // A password set without the current one, after the person proved who they are
 // another way (a reset token, a trusted signed-in device). routes/auth.js decides
 // that, never this.
-const resetPassword = (profileId, newPassword) => adminSetPassword(profileId, newPassword);
+const resetPassword = (profileId, newPassword, end) => adminSetPassword(profileId, newPassword, end);
 
 // A profile that signs in with Google ONLY owes a password: the next Google sign-in
 // sets this, and until a password is saved its credentials are restricted ones

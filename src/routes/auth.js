@@ -339,7 +339,7 @@ router.post("/api/auth/password", async (req, res) => {
       if (await profiles.checkPassword(id, String(newPassword)).catch(() => false)) return res.status(400).json({ error: "That's the old password. Choose a different one.", code: "same", field: "newPassword" });
     }
     forgot = true;
-    r = await profiles.resetPassword(id, String(newPassword));
+    r = await profiles.resetPassword(id, String(newPassword), { remember: true, but: req.get("X-Profile-Token") });
   } else {
     r = await limit.guess(keys, () => profiles.setPassword(id, String(newPassword), currentPassword || ""), (x) => x.error === "wrong password");
   }
@@ -359,9 +359,10 @@ router.post("/api/auth/password", async (req, res) => {
   // (the change ended the profile's unlock tokens: this device gets a new one)
   // Every other BROWSER asks for the new password. The TVs and phones stay signed in,
   // unless "sign out the others" was asked or the old password was not given.
-  const others = sessions.revokeAllExcept(id, s.sessionKey, { web: !(signOutOthers || forgot) });
+  const web = !(signOutOthers || forgot);
+  const others = sessions.revokeAllExcept(id, s.sessionKey, { web });
   const { clientId } = req.body || {}; // (a page that does not say which it is would put itself out)
-  if (clientId) resetgate.tellSignedOut(id, clientId, { web: true });
+  if (clientId || !web) resetgate.tellSignedOut(id, clientId, { web });
   res.json({ ok: true, token: tokenFor(req, id), ...(others ? { signedOutOthers: others } : {}) });
 });
 
@@ -1043,13 +1044,12 @@ router.post("/api/auth/reset/complete", async (req, res) => {
     recordFail("rck:" + ip);
     return res.status(410).json({ error: "This reset has expired or was already used. Start again.", code: "expired" });
   }
-  const r = await profiles.resetPassword(p.id, String(newPassword));
+  const r = await profiles.resetPassword(p.id, String(newPassword), { remember: signOutOthers !== false });
   if (r.error) return res.status(400).json({ error: "Couldn't save that password. Try again." });
   pwreset.closeAllFor(p.id);
   let others = 0;
   if (signOutOthers !== false) {
     others = sessions.revokeAllFor(p.id, { remember: true });
-    profiles.revokeTokensFor(p.id, { remember: true });
     try {
       const msg = JSON.stringify({ type: "profile_signed_out", profileId: p.id });
       for (const c of realtime.clientsOfProfile(p)) { try { c.ws.send(msg); } catch {} }

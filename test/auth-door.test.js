@@ -113,6 +113,17 @@ const withServer = async (mode, fn) => {
 const cookieOf = (r) => r.cookies.map((c) => c.split(";")[0]).join("; ");
 const count = (rs, status) => rs.filter((r) => r.status === status).length;
 
+// Screens of a profile that are open: { name: how often it was told that it is signed out }
+const listen = (profileId, apps) => {
+  const heard = {};
+  realtime.clients.clear();
+  for (const [id, app] of Object.entries(apps)) {
+    heard[id] = 0;
+    realtime.clients.set(id, { id, app, profileId, ws: { readyState: 1, profileId, send: (m) => { if (JSON.parse(m).type === "profile_signed_out") heard[id]++; }, close() {} } });
+  }
+  return heard;
+};
+
 // ---------- guessing ----------
 
 test("forty wrong passwords sent at once are ten guesses, not forty: sign-in, the wall's unlock, a password change", async () => {
@@ -383,6 +394,30 @@ test("'Sign out everywhere else' reaches a TV that was asleep, on a server where
       // the phone goes on, and what it asked a moment ago with the token before is no sign-out
       assert.equal((await call("GET", "/api/library", null, phone)).status, 200);
       assert.equal((await call("GET", `/api/profiles/${id}/state`, null, { ...phone, "X-Profile-Token": r.body.token })).status, 200);
+    }
+  });
+});
+
+test("a new password without the old one ('I forgot it', a reset): every other device is out, and hears it", async () => {
+  await withServer("open", async (call) => {
+    await addProfile("p-dan", { username: "dan", password: "dans-pass" });
+    const login = async (app, more) => (await call("POST", "/api/auth/login", { username: "dan", password: "dans-pass", ...more }, app)).body;
+    const ways = {
+      forgot: async () => { const me = await login(PHONE); return () => call("POST", "/api/auth/password", { newPassword: "dans-pass", signOutOthers: true }, { ...PHONE, "X-Session": me.session, "X-Profile-Token": me.profileToken }); },
+      reset: async () => () => call("POST", "/api/auth/reset/complete", { token: pwreset.issueToken("p-dan", "google"), newPassword: "dans-pass" }, PHONE),
+    };
+    for (const [way, begin] of Object.entries(ways)) {
+      const tv = await login(TV);
+      // a tab that is not to keep him: all it has is its unlock
+      const tab = (await call("POST", "/api/profiles/p-dan/unlock", { password: "dans-pass", keep: false }, WEB)).body;
+      const change = await begin();
+      const heard = listen("p-dan", { tv: "tv", tab: "web" });
+      assert.equal((await change()).status, 200, way);
+      assert.deepEqual(heard, { tv: 1, tab: 1 }, `${way}: told`);
+      for (const h of [{ ...TV, "X-Session": tv.session, "X-Profile-Token": tv.profileToken }, { ...WEB, "X-Profile-Token": tab.token }]) {
+        const lib = await call("GET", "/api/library", null, h);
+        assert.deepEqual([lib.status, lib.body.signedOut], [401, true], way);
+      }
     }
   });
 });
