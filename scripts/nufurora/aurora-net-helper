@@ -244,9 +244,23 @@ case "$ACTION" in
     first=$(awk '!/^[[:space:]]*(#|$)/ { print NR ":" $0; exit }' "$CADDYFILE")
     firstno=${first%%:*}
     firstline=${first#*:}
-    if [ -n "$first" ] && [[ "$firstline" =~ ^[[:space:]]*\{[[:space:]]*$ ]]; then
-      # a global options block is there: our lines go in at its top
-      awk -v n="$firstno" -v a="$MARK_A" -v b="$MARK_B" '{ print } NR == n { print "\t" a; print "\tservers {"; print "\t\tprotocols h1 h2"; print "\t}"; print "\t" b }' "$CADDYFILE" > "$new"
+    if [ -n "$first" ] && [[ "$firstline" =~ ^[[:space:]]*\{[[:space:]]*(#.*)?$ ]]; then
+      # a global options block is there: our lines go in at its top. Caddy refuses two
+      # `servers` blocks for the same address, and one for an address (`servers :443`)
+      # wins over ours: a block that is there gets the line itself
+      awk -v n="$firstno" -v a="$MARK_A" -v b="$MARK_B" '
+        FNR == 1 { pass++; depth = 0 }
+        { s = $0; sub(/(^|[[:space:]])#.*$/, "", s); w = split(s, f); own = 0 }
+        FNR == n { depth = 1; own = pass == 2 && !plain }
+        FNR > n && depth > 0 {
+          if (f[1] == "}") depth--
+          if (depth == 1 && f[1] == "servers" && f[w] == "{") { if (pass == 1 && w == 2) plain = 1; own = 2 }
+          if (f[w] == "{") depth++
+        }
+        pass == 1 { next }
+        { print }
+        own == 1 { print "\t" a; print "\tservers {"; print "\t\tprotocols h1 h2"; print "\t}"; print "\t" b }
+        own == 2 { print "\t\t" a; print "\t\tprotocols h1 h2"; print "\t\t" b }' "$CADDYFILE" "$CADDYFILE" > "$new"
     else
       { printf '%s\n{\n\tservers {\n\t\tprotocols h1 h2\n\t}\n}\n%s\n' "$MARK_A" "$MARK_B"; cat "$CADDYFILE"; } > "$new"
     fi
@@ -258,7 +272,14 @@ case "$ACTION" in
     [ $# -eq 1 ] || out_fail args "caddy-h3 takes no arguments"
     [ "$(caddy_state)" = mine ] || { status_json; exit 0; }
     new="$CADDYFILE.aurora-new"
-    awk -v a="$MARK_A" -v b="$MARK_B" 'index($0, a) { skip = 1; next } skip && index($0, b) { skip = 0; next } !skip { print }' "$CADDYFILE" > "$new"
+    # (what somebody wrote between our two lines since then stays: only our own word goes)
+    awk -v a="$MARK_A" -v b="$MARK_B" '
+      function out() { if (all !~ /^({ )?(servers { )?protocols h1 h2( })?( })?$/) printf "%s", kept; mine = 0 }
+      index($0, a) { mine = 1; all = kept = ""; next }
+      mine && index($0, b) { out(); next }
+      mine { s = $0; gsub(/^[[:space:]]+|[[:space:]]+$/, "", s); all = all (all == "" ? "" : " ") s; if (s != "protocols h1 h2") kept = kept $0 "\n"; next }
+      { print }
+      END { if (mine) out() }' "$CADDYFILE" > "$new"
     caddy_install "$new"
     status_json
     ;;

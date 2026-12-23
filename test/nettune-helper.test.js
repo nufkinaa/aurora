@@ -295,6 +295,49 @@ test("caddy-h2 into an existing global block, checked, reloaded; caddy-h3 gives 
   } finally { sb.done(); }
 });
 
+// Caddy refuses two `servers` blocks for one address, and a block for an address
+// wins over the general one (both asked of Caddy 2.11.4).
+test("caddy-h2 with `servers` blocks of the owner's: each gets the line, a second general one is never made", { skip: SKIP }, () => {
+  const idle = "\t\ttimeouts {\n\t\t\twrite_idle 15m\n\t\t}\n\t}\n";
+  const site = "}\nexample.com {\n\treverse_proxy 127.0.0.1:4000\n}\n";
+  const line = (head) => new RegExp(`^\\t${head} \\{[^\\n]*\\n\\t\\t# aurora-net-helper: [^\\n]*\\n\\t\\tprotocols h1 h2\\n\\t\\t# /aurora-net-helper\\n\\t\\ttimeouts`, "m");
+  for (const [text, blocks, wanted] of [
+    [`{\n\temail a@example.com\n\tservers {\n${idle}${site}`, 1, [line("servers")]],
+    [`{ # for all\n\tservers :443 { # the door\n${idle}\tservers {\n${idle}${site}`, 2, [line("servers"), line("servers :443")]],
+    [`{\n\tservers :443 {\n${idle}${site}`, 2, [line("servers :443"), /^\tservers \{\n\t\tprotocols h1 h2\n\t\}$/m]],
+  ]) {
+    const sb = sandbox({ caddyfile: text });
+    try {
+      assert.equal(sb.run(["caddy-h2"]).caddy, "mine");
+      const now = sb.file(CF);
+      for (const re of wanted) assert.match(now, re);
+      assert.equal(now.match(/^\s*servers\b/gm).length, blocks, now);
+      assert.equal(now.match(/protocols h1 h2/g).length, blocks, now);
+      assert.equal(sb.run(["caddy-h3"]).caddy, "default");
+      assert.equal(sb.file(CF), text, "and back byte for byte");
+    } finally { sb.done(); }
+  }
+});
+
+test("what the owner wrote inside our block since then stays when HTTP/3 comes back", { skip: SKIP }, () => {
+  const sb = sandbox({ caddyfile: NO_GLOBAL });
+  try {
+    sb.run(["caddy-h2"]);
+    const f = path.join(sb.root, ...CF.split("/"));
+    fs.writeFileSync(f, sb.file(CF).replace("\t\tprotocols h1 h2\n", "\t\tprotocols h1 h2\n\t\ttimeouts {\n\t\t\twrite_idle 15m\n\t\t}\n"));
+    assert.equal(sb.run(["caddy-h3"]).caddy, "default");
+    assert.equal(sb.file(CF), `{\n\tservers {\n\t\ttimeouts {\n\t\t\twrite_idle 15m\n\t\t}\n\t}\n}\n${NO_GLOBAL}`);
+  } finally { sb.done(); }
+});
+
+test("the TLS versions of a site are not HTTP versions", { skip: SKIP }, () => {
+  const sb = sandbox({ caddyfile: "example.com {\n\ttls {\n\t\tprotocols tls1.2 tls1.3\n\t}\n\treverse_proxy 127.0.0.1:4000\n}\n" });
+  try {
+    assert.equal(sb.run(["status"]).caddy, "default");
+    assert.equal(sb.run(["caddy-h2"]).caddy, "mine");
+  } finally { sb.done(); }
+});
+
 test("caddy-h2 without a global block: one is put first, and taken out whole", { skip: SKIP }, () => {
   const sb = sandbox({ caddyfile: NO_GLOBAL });
   try {
