@@ -37,6 +37,25 @@ const FILM = { id: "film", title: "Film" };
 kept.set("aurora-offline-jobs", JSON.stringify([{ id: "film", title: "Film", item: FILM, quality: "720", audio: 0, state: "saving", at: 1 }]));
 const load = () => import(pathToFileURL(path.join(__dirname, "..", "public", "js", "offline.js")).href);
 
+test("minutes watched with no server: a row the server refuses does not keep everybody else's back", async () => {
+  const offline = await load();
+  await offline.queueProgress("locked", "a", 100, 1000);
+  await offline.queueProgress("gone", "b", 100, 1000);
+  await offline.queueProgress("dana", "c", 300, 1000);
+  answer = (url) => (/locked/.test(url) ? [401, { error: "locked" }] : /gone/.test(url) ? [404, { error: "Not found" }] : [200, { ok: true }]);
+  assert.equal(await offline.flushProgress(), 1);
+  assert.deepEqual([...stores.progress.keys()], ["a", "b"], "Dana's are sent, the others wait for who may send them");
+  // nobody there: one question, and all of them wait
+  await offline.queueProgress("dana", "c", 400, 1000);
+  for (const no of [[502, ""], [503, { error: "offline" }], [429, { error: "Slow down" }]]) {
+    asked.length = 0;
+    answer = () => no;
+    assert.equal(await offline.flushProgress(), 0);
+    assert.equal(asked.length, 1, String(no[0]));
+  }
+  assert.equal(stores.progress.size, 3);
+});
+
 test("a save that carries on while Aurora starts again behind its proxy waits for it, and has not failed", async (t) => {
   const offline = await load();
   t.mock.timers.enable({ apis: ["setTimeout"] });
