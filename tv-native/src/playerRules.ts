@@ -3,7 +3,7 @@
 // The server says which is next. 'library' is on its disk and may start by itself; 'stream' is not: it is
 // offered, and never started by itself.
 export type NextEp =
-  | {kind: 'library'; id: string; season: number; episode: number; name: string; label: string}
+  | {kind: 'library'; id: string; season: number; episode: number; name: string; label: string; /** a film's own picture (an episode has its show's) */ cover?: string | null}
   | {kind: 'stream'; imdbId: string; season: number; episode: number; name: string; label: string};
 
 const labelOf = (season: number, episode: number, name: string) => `S${season} E${episode}${name ? ` · ${name}` : ''}`;

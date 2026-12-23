@@ -281,3 +281,23 @@ test('"Always skip for this show?": Back is a no, and the episode plays on', asy
   expect(said()).not.toContain('Always skip for this show?');
   expect(await back()).toBe(false);
 });
+
+describe('the next film of a series, together', () => {
+  afterEach(() => told('party_ended', {code: 'ABCD'}));
+
+  test('its own picture goes to the others, not the one of the film before it', async () => {
+    mockServer.franchiseNext = part2;
+    await open({...film, cover: '/img/one'});
+    await start(300);
+    await key('menu');
+    await press('Watch together');
+    await press('Start with a code');
+    await told('party_created', {party: room('h', 'f1')});
+    while (said().includes('Watch')) await back();
+    await report(5990);
+    await over();
+    mockSent.length = 0;
+    await press('Play (15)');
+    expect(mockSent.find(d => d.type === 'party_item')?.item).toMatchObject({id: 'f2', title: 'Dune: Part Two', cover: '/img/two'});
+  });
+});

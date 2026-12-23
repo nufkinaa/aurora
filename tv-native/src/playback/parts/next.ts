@@ -139,7 +139,7 @@ export const addNext = (p: Session) => {
     if (next.kind === 'stream') return toTitle(p, next, byItself ? 'look' : 'play');
     if (together) {
       const of = it?.showTitle ? {showTitle: it.showTitle, season: next.season, episode: next.episode} : null;
-      setPartyItem({id: next.id, title: next.name || next.label, ...of, cover: it?.cover ?? null});
+      setPartyItem({id: next.id, title: next.name || next.label, ...of, cover: next.cover ?? it?.cover ?? null});
       p.keepParty = true;
     }
     p.navigation.replace('Player', {

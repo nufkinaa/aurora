@@ -3,7 +3,7 @@
 // whole screen when the picture has ended.
 import {api, artPath, FranchiseNext, HeroItem, HouseholdPerson, How, imgSrc} from '../../api';
 import {artFirst} from '../../artPrefetch';
-import {entryItem, franchiseEndStep, isImdbId, planFranchiseEnd, readFranchiseNext} from '../../franchiseRules';
+import {entryArt, entryItem, franchiseEndStep, isImdbId, planFranchiseEnd, readFranchiseNext} from '../../franchiseRules';
 import {sendTitle, titleKey} from '../../householdRecs';
 import {peekMe} from '../../navSection';
 import {track} from '../../usage';
@@ -156,7 +156,8 @@ export const addEnd = (p: Session) => {
     p.set({series: null});
     if (card.plan.primary === 'play' && lib) {
       track('feat', {f: byItself ? 'franchise_next_auto' : 'franchise_next_play'});
-      return p.goNext({kind: 'library', id: lib.id, season: 0, episode: 0, name: '', label: card.next.entry.title}, byItself);
+      const {entry} = card.next;
+      return p.goNext({kind: 'library', id: lib.id, season: 0, episode: 0, name: '', label: entry.title, cover: entryArt(entry)}, byItself);
     }
     track('feat', {f: 'franchise_next_open'});
     p.going = true;
