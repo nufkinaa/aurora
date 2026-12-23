@@ -100,17 +100,13 @@ const title = (type, id, client) => {
   start(`https://images.metahub.space/background/medium/${id}/img`, client, true);
   start(`https://images.metahub.space/logo/medium/${id}/img`, client, true);
 };
-// A series' words leave: the pictures of the episodes its page opens at, where the person is
-// in it (`seen(season, episode)`), else the first ones.
-const PER_SEASON = 8;
+// A series' words leave: the pictures of the episodes its page opens at, from the last one the
+// person has seen (`seen(season, episode)`), else the first ones.
+const EPISODES = 8;
 const episodes = (meta, client, seen) => {
-  const seasons = ((meta && meta.seasons) || []).filter((s) => s.episodes && s.episodes.length);
-  for (const s of [...seasons].reverse()) {
-    const at = s.episodes.findLastIndex((e) => seen(e.season, e.episode));
-    if (at < 0 && s !== seasons[0]) continue;
-    for (const e of s.episodes.slice(Math.max(0, at)).slice(0, PER_SEASON)) if (e.thumbnail) start(e.thumbnail, client);
-    return;
-  }
+  const all = meta.seasons.flatMap((s) => s.episodes);
+  const at = all.findLastIndex((e) => seen(e.season, e.episode));
+  for (const e of all.slice(Math.max(0, at)).slice(0, EPISODES)) if (e.thumbnail) start(e.thumbnail, client);
 };
 // Every list of titles in an answer: the picture each card draws, in the order they stand in.
 // (the calendar's are days, each with its items)
