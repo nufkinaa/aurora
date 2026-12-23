@@ -95,3 +95,28 @@ for (const [what, ask] of Object.entries(asks)) {
     assert.match((await r.json()).error, /not answering|isn't answering|drive/i);
   });
 }
+
+const idleSoon = async (q) => { for (let i = 0; i < 400 && !q.idle(); i++) await new Promise((r) => setTimeout(r, 20)); assert.ok(q.idle()); };
+test("subtitles worked on in the background: a disk that is asleep holds nobody, a drive that hangs is let be", async () => {
+  const sublang = H.S("media/sublang");
+  const subaudio = H.S("media/subaudio");
+  const listened = [];
+  subaudio._internals.deps.speech = () => ({ timeline: async (f) => { listened.push(f); throw new Error("no sound here"); } });
+  assert.equal(drives.isDown(away), true, "(it did not answer above)");
+  // (as the scanner hands them in: the dates are those of its walk)
+  const walked = (fn) => H.S("lib/statsnap").within(() => ({ size: 1, mtimeMs: 1 }), fn);
+  for (const file of [local, away]) {
+    const srt = file.replace(".mp4", ".English.srt");
+    woken = false;
+    if (awakeLib) awakeLib._internals.looked.clear();
+    walked(() => sublang.enqueue({ kind: "sync", path: file, ref: 0, subs: [srt] }));
+    await idleSoon(sublang);
+    assert.equal(!!sublang._internals.store.data[`sync:${srt}`], file === local);
+    woken = false;
+    if (awakeLib) awakeLib._internals.looked.clear();
+    walked(() => subaudio.enqueue({ video: file, subs: [{ kind: "file", path: srt }] }));
+    await idleSoon(subaudio);
+  }
+  assert.deepEqual(listened, [local]);
+  assert.deepEqual(held, []);
+});

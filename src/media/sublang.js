@@ -14,6 +14,7 @@ const config = require("../config");
 const { JsonStore } = require("../lib/jsonstore");
 const subnames = require("./subnames");
 const statsnap = require("../lib/statsnap");
+const { awake } = require("../lib/awake");
 
 const V = 1; // bump when detection changes: everything is read again
 const store = new JsonStore(path.join(config.DATA_DIR, "sub-langs.json"), {});
@@ -186,7 +187,9 @@ const pump = () => {
   const job = queue.shift();
   queued.delete(jobKey(job));
   running = jobKey(job);
-  (job.kind === "file" ? runFile(job) : job.kind === "sync" ? runSync(job) : runVideo(job))
+  // (nothing is asked of a drive that does not answer: the next scan brings the job again)
+  awake(job.path, { waitMs: 30 * 1000 })
+    .then((there) => there && (job.kind === "file" ? runFile(job) : job.kind === "sync" ? runSync(job) : runVideo(job)))
     .catch((e) => console.error(`[subs] language detection failed for ${path.basename(job.path)}:`, e.message))
     .finally(() => {
       running = null;
