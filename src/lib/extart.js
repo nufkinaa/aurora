@@ -43,10 +43,12 @@ const idOf = (url) => {
   return logoink().isLogo(url) ? `${name}-${logoink().RULE}` : name;
 };
 /** A size made before: its file, or null. `opts`: imgvariant.variant's. */
+// (`anew`: what an earlier version cut of a drawn name was cut of the drawing as it came)
 const sizeOf = async (url, w, opts) => {
   const id = idOf(url);
   const src = fileOf(url);
-  return id && !(logoink().isLogo(url) && !logoink().judged(src) && fs.existsSync(src)) ? variantLib().variant(src, w, Object.assign(opts, { id, look: true })) : null;
+  const logo = logoink().isLogo(url);
+  return id && !(logo && !logoink().judged(src) && fs.existsSync(src)) ? variantLib().variant(src, w, Object.assign(opts, { id, look: true, anew: logo })) : null;
 };
 /** The original is here: this size of it, made now. Answers { file, sized }. */
 const makeSize = async (url, w, opts) => {
@@ -54,7 +56,7 @@ const makeSize = async (url, w, opts) => {
   const logo = logoink().isLogo(url);
   const file = logo ? await logoink().readable(src) : src;
   const id = logo && !logoink().judged(src) ? null : idOf(url);
-  return { file, sized: await variantLib().variant(file, w, Object.assign(opts, { id, look: false })) };
+  return { file, sized: await variantLib().variant(file, w, Object.assign(opts, { id, look: false, anew: logo })) };
 };
 
 /** How long ago the original was fetched (ms); Infinity when it is not here. */
@@ -94,6 +96,7 @@ const keep = async (file, buf) => {
   await fs.promises.writeFile(tmp, buf);
   await fs.promises.rename(tmp, file);
   forget(file);
+  logoink().forget(file);
   if (++writes % 100 === 0) sweep();
 };
 

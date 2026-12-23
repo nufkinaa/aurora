@@ -395,6 +395,7 @@ const hasAlpha = (src) => {
 // exist yet. Null when no variant can be had: the caller sends the original.
 //   opts.client  who is asking (the per-client limit)
 //   opts.id      a picture from outside: the name its sizes are found by (`src` may be gone)
+//   opts.anew    nothing made under its older name is taken over
 //   opts.look    only what is made already, never an encode
 //   opts.again   make it again over the one there is
 //   opts.ahead   nobody has asked for it yet
@@ -460,7 +461,7 @@ const variant = async (src, width, opts = {}) => {
         const s = fs.statSync(file);
         if (s.size > 512) return { file, old: !!id && now - s.mtimeMs > RENEW_MS };
       } catch {}
-      if (!first || !id || !dated) break;
+      if (!first || !id || !dated || opts.anew) break;
       try { fs.renameSync(path.join(DIR, `${dated}${end}`), file); } catch { break; }
     }
     return null;
