@@ -36,6 +36,7 @@ const fakeData = () => {
   put(dataDir, "usage/events-2026-10.jsonl", "{\"e\":\"play\"}\n{\"e\":\"stop\"}\n");
   put(dataDir, "avatars/p1.jpg", crypto.randomBytes(3000)); // binary, not a multiple of 512
   put(dataDir, "avatars/empty.jpg", Buffer.alloc(0));
+  put(dataDir, "franchises/our-own.json", "{\"id\":\"our-own\"}"); // written by hand (media/franchises)
   // not state:
   put(dataDir, "metadata-cache.json", JSON.stringify({ big: "x".repeat(5000) }));
   put(dataDir, "online-metadata.json", "{}");
@@ -112,7 +113,7 @@ test("create → verify → restore gives back every state file byte for byte, a
   assert.deepEqual(got, [
     "config/.env", "config/config.json",
     "data/avatars/empty.jpg", "data/avatars/p1.jpg",
-    "data/downloads.json", "data/intros.json", "data/profiles.json", "data/push.json", "data/sessions.json", "data/settings.json",
+    "data/downloads.json", "data/franchises/our-own.json", "data/intros.json", "data/profiles.json", "data/push.json", "data/sessions.json", "data/settings.json",
     "data/usage/events-2026-10.jsonl",
   ]);
   assert.equal(snap.manifest.format, "aurora-backup");
@@ -121,11 +122,11 @@ test("create → verify → restore gives back every state file byte for byte, a
 
   const v = await backup.verify(snap.path);
   assert.equal(v.ok, true);
-  assert.equal(v.files, 11);
+  assert.equal(v.files, 12);
 
   const into = path.join(f.root, "restored");
   const r = await backup.restore(snap.path, { into });
-  assert.equal(r.files, 11);
+  assert.equal(r.files, 12);
   for (const file of snap.manifest.files) {
     const restored = fs.readFileSync(path.join(into, ...file.path.split("/")));
     const original = file.path.startsWith("config/")

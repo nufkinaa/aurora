@@ -14,7 +14,7 @@
 //                        JSON file would hold it)
 //   sqlite/aurora.db     a consistent copy (VACUUM INTO) of the database; restores do
 //                        not need it, the server imports the JSON files again
-//   data/usage/…  data/avatars/…
+//   data/usage/…  data/avatars/…  data/franchises/…
 //   config/config.json  config/.env
 //
 // Taken: every top-level *.json in the data folder EXCEPT the ones in EXCLUDE_FILES,
@@ -65,7 +65,7 @@ const EXCLUDE_FILES = new Set([
   "restore-pending.json",
   "restore-last.json",
 ]);
-const INCLUDE_DIRS = ["usage", "avatars"];
+const INCLUDE_DIRS = ["usage", "avatars", "franchises"]; // (franchises: the household's own orders, media/franchises)
 // Is this file of the data folder part of a backup? A dot file is the machine's:
 // .aurora-owner.json is the running server's lock, and a restored one would name an old
 // pid. <store>.json.sqlite-before-<time>.json is what a restore replaced, kept by
