@@ -237,6 +237,26 @@ test("More like this: what the person said \"Not for me\" to is gone from it", a
   profiles.setTasteAnswer("p-heist", { imdbId: second.imdbId, title: second.title }, null);
 });
 
+test("a film of the library whose IMDb number is learnt after the scan is suggested as the library's", () => {
+  const scanner = S("media/scanner");
+  const imdb = S("media/imdb");
+  const { movies } = scanner.index;
+  const [a, b] = TITLES.space.map((id) => recs._internals.state.entries.get(id).rec);
+  const file = (rec) => ({ type: "movie", id: `file-${rec.id}`, title: `${rec.title} by hand`, year: rec.year, genres: [] });
+  scanner.index.movies = [file(a), file(b)];
+  scanner.index.version++;
+  try {
+    imdb.remember(`${a.title} by hand`, "movie", a.year, a.id);
+    assert.equal(recs.cardOf(a).id, `file-${a.id}`);
+    assert.equal(recs.cardOf(b).source, "stream", "not known yet");
+    imdb.remember(`${b.title} by hand`, "movie", b.year, b.id); // (media/librarywarm.js, some seconds after the scan)
+    assert.equal(recs.cardOf(b).id, `file-${b.id}`);
+  } finally {
+    scanner.index.movies = movies;
+    scanner.index.version++;
+  }
+});
+
 test("More like this in a kids profile: the gate still has the last word", async () => {
   const r = await get(`/api/discover/similar/movie/${TITLES.family[0]}?profile=p-kid`);
   assert.equal(r.status, 200);

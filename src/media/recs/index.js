@@ -38,6 +38,7 @@ const slices = require("../../lib/slices");
 const dep = {
   scanner: lazy(require, "../scanner"),
   identity: lazy(require, "../identity"),
+  imdb: lazy(require, "../imdb"),
   discover: lazy(require, "../discover"),
   hero: lazy(require, "../hero"),
   availability: lazy(require, "../availability"),
@@ -124,7 +125,8 @@ const prepareSoon = () => {
 let libMap = { at: null, byImdb: new Map() };
 const libraryByImdb = () => {
   const scanner = dep.scanner();
-  if (libMap.at === scanner.index.version && libMap.byImdb.size) return libMap.byImdb;
+  const at = `${scanner.index.version}|${dep.imdb().version()}`; // (a file's IMDb number is learnt after the scan)
+  if (libMap.at === at && libMap.byImdb.size) return libMap.byImdb;
   const byImdb = new Map();
   try {
     const identity = dep.identity();
@@ -133,7 +135,7 @@ const libraryByImdb = () => {
       if (id && !byImdb.has(id)) byImdb.set(id, item);
     }
   } catch {}
-  libMap = { at: scanner.index.version, byImdb };
+  libMap = { at, byImdb };
   return byImdb;
 };
 
