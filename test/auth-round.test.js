@@ -602,6 +602,62 @@ test("the SMTP sender speaks SMTP (a local fake server; nothing leaves this mach
   }
 });
 
+// ---------- the website, where no window opened Google's ----------
+
+// Google's answer, as the browser it was given to reads it from the page: "<state>.<given>"
+const answered = async (srv, url) => (/var s="([^"]*)"/.exec(await (await fetch(srv.base + url)).text()) || [])[1];
+
+test("website: a link to Google sent to somebody else brings the one who sent it nothing", async () => {
+  await withServer(async (srv) => {
+    await addProfile("p-ana", { username: "ana", password: "ana-pass", googleSub: "g-ana" });
+    const Host = "nufurora.test";
+    for (const intent of ["login", "reset"]) {
+      const here = "w".repeat(24);
+      const start = await srv.call("GET", `/api/auth/google/web-start?intent=${intent}&here=${here}`, null, { Host });
+      const state = new URL(start.location).searchParams.get("state");
+      const url = googleSays(start.location, ANA);
+      const theirs = await answered(srv, url); // Ana's browser
+      assert.match(theirs, new RegExp(`^${state}\\.[0-9a-f]{32}$`));
+      assert.equal(await answered(srv, url), theirs, "the same answer loaded twice says the same");
+      // the sender knows the state and their own word, and can ask for the page without Google's code
+      assert.equal(await answered(srv, `/api/auth/google/web-callback?state=${state}`), state);
+      assert.equal(await answered(srv, `/api/auth/google/web-callback?state=${state}&code=guess`), state);
+      for (const s of [state, `${state}.`, `${state}.${"0".repeat(32)}`]) assert.equal((await srv.call("POST", "/api/auth/google/web-finish", { state: s, here })).status, 404);
+      // ...and Ana's browser never had the word
+      assert.equal((await srv.call("POST", "/api/auth/google/web-finish", { state: theirs })).status, 404);
+      assert.equal((await srv.call("POST", "/api/auth/google/web-finish", { state: theirs, here })).status, 200, "one browser with both");
+    }
+  });
+});
+
+test("website: an attempt begun with a word of the browser's own is finished only with that word", async () => {
+  await withServer(async (srv) => {
+    await addProfile("p-ana", { username: "ana", password: "ana-pass", googleSub: "g-ana" });
+    const Host = "nufurora.test";
+    const round = async (here) => {
+      const start = await srv.call("GET", `/api/auth/google/web-start?intent=login${here ? `&here=${here}` : ""}`, null, { Host });
+      assert.equal(start.status, 302);
+      return answered(srv, googleSays(start.location, ANA));
+    };
+    const word = "w".repeat(24);
+    const state = await round(word);
+    for (const here of [undefined, "", "x".repeat(24)]) assert.equal((await srv.call("POST", "/api/auth/google/web-finish", { state, here })).status, 404, `with ${here}`);
+    const got = await srv.call("POST", "/api/auth/google/web-finish", { state, here: word });
+    assert.equal(got.body.profile.id, "p-ana", "a wrong word does not use the attempt up");
+    assert.equal((await srv.call("POST", "/api/auth/google/web-finish", { state, here: word })).status, 404, "once");
+    // (a page from before this, still open in somebody's tab, sends no word)
+    assert.equal((await srv.call("POST", "/api/auth/google/web-finish", { state: await round() })).status, 200);
+  });
+});
+
+test("website: Google's way back never writes what its address says into the page as code", async () => {
+  await withServer(async (srv) => {
+    const res = await fetch(`${srv.base}/api/auth/google/web-callback?state=${encodeURIComponent("</script><script>alert(1)</script>")}`);
+    const text = await res.text();
+    assert.equal(text.match(/<\/?script/g).length, 2, "one script, the page's own");
+  });
+});
+
 // ---------- the audit log keeps no secret ----------
 
 test("the auth log records what happened and never a password, token, code or ticket", async () => {

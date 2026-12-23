@@ -79,9 +79,11 @@ const GB = 1024 * 1024 * 1024;
 const LOW_RAM_TOTAL_BYTES = 2.5 * GB;
 const LOW_RAM_MEMORY_CLASS_MB = 192;
 const LOW_RAM_FRAME_P90_MS = 33;
+const SMOOTH_MS = 25;
 
 let lite = typeof Platform.Version === 'number' && Platform.Version <= 28;
 let measuring = false;
+let judged = false;
 let lowRamWhy: string | null = device
   ? device.isLowRamDevice
     ? 'android'
@@ -93,17 +95,40 @@ let lowRamWhy: string | null = device
   : null;
 
 export const isLite = () => lite;
+/** Home's frames have been timed (or need not be). */
+export const measured = () => judged || lite;
 /** Invisible memory economies (see the header). */
 export const isLowRam = () => lowRamWhy !== null;
 const markLowRam = (why: string) => {
   if (!lowRamWhy) lowRamWhy = why;
 };
 
+/** A smooth box shows it within a second, and Home's first trailer need not wait for the whole measure below:
+ *  one second of three without a slow tenth is enough. Gives what stops it: another page says nothing of Home. */
+export function glance() {
+  let last = 0;
+  let looks = 3;
+  let deltas: number[] = [];
+  const tick = (t: number) => {
+    if (judged || measuring || lite || !looks) return;
+    if (last) deltas.push(t - last);
+    last = t;
+    if (deltas.length === 60) {
+      judged = deltas.sort((a, b) => a - b)[54] <= SMOOTH_MS;
+      deltas = [];
+      looks--;
+    }
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+  return () => void (looks = 0);
+}
+
 /** Time ~150 frames once (a few seconds); mark the session lite if they are slow. */
 export function measureOnce() {
   // (lite, as before; and Home's frames through the frame monitor for low-RAM)
   measureHome();
-  if (measuring || lite) return;
+  if (measuring || judged || lite) return;
   measuring = true;
   const deltas: number[] = [];
   let last = 0;
@@ -117,6 +142,7 @@ export function measureOnce() {
     const sorted = deltas.slice().sort((a, b) => a - b);
     const p90 = sorted[Math.floor(sorted.length * 0.9)] || 0;
     if (p90 > 40) lite = true;
+    judged = true;
   };
   requestAnimationFrame(tick);
 }
@@ -210,9 +236,18 @@ const report = async () => {
   if (quotaSpent()) stopReporting();
 };
 
+let named = '';
+/** While a trailer runs on Home, the light under it draws a small piece many times a second: that says nothing of how Home moves. */
+export const countFrames = (on: boolean) => {
+  try {
+    native?.setFrameScreen(on ? named : '');
+  } catch {}
+};
+
 let started = false;
 /** Tag the frames drawn from now on with the screen on show (navigation.tsx). */
 export function frameScreen(name: string) {
+  named = name;
   if (!native) return;
   // (after the quota, only until Home's judgement — the other reader — is in)
   if (started && quotaSpent() && homeJudged) return;

@@ -29,6 +29,10 @@ export function wishFor(wishes: OfflineWish[], t: Pick<WishTarget, 'type' | 'imd
   );
 }
 
+/** The wishes with a line of their own: not a title one of these downloads speaks for already. */
+export const wishesAlone = (wishes: OfflineWish[], jobs: {type?: string; imdbId?: string | null; season?: number | null; episode?: number | null}[]) =>
+  wishes.filter(w => !w.parentId && w.state !== 'ready' && !(w.scope === 'title' && jobs.some(j => wishFor([w], {...j, type: j.type === 'show' ? 'show' : 'movie', imdbId: j.imdbId || ''}))));
+
 /** A wish still standing (a failed one is offered again, like none). */
 export const wishOn = (w: OfflineWish | null | undefined) => !!w && w.state !== 'failed';
 

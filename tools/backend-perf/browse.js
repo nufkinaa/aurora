@@ -20,8 +20,7 @@
 const http = require("http");
 const { start } = require("./instance");
 const { round, saveJson, arg, table, sleep, median, pct } = require("./lib");
-
-const R = (seed) => () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
+const { make } = require("./people");
 
 (async () => {
   const ref = arg("ref") === true ? undefined : arg("ref");
@@ -41,66 +40,12 @@ const R = (seed) => () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; ret
     // after boot, seconds of the loop on this PC) — a one-off of every start,
     // not part of browsing
     { const s0 = await srv.snap(); if (s0.uptimeMs < 80000) await sleep(80000 - s0.uptimeMs); }
-    const ds = srv.ds;
-    const nP = ds.sessions.length;
-    const lib = await (await fetch(`${srv.url}/api/library`, { headers: srv.session(0) })).json();
-    const covers = lib.movies.filter((m) => m.cover && m.cover.startsWith("/img/")).map((m) => m.cover).slice(0, 48);
-    const films = ds.sample.films, eps = ds.sample.episodes, cat = ds.sample.catalogue;
-    const libFilms = lib.movies.filter((m) => m.imdbId).slice(0, 200);
-    const shows = lib.shows.slice(0, 60);
-    // pictures: made once before the windows (first-sight variant encodes are a cost of their own)
-    for (const w of [256, 360]) for (const c of covers) await fetch(`${srv.url}${c}?w=${w}`, { headers: srv.session(0) }).then((r) => r.arrayBuffer()).catch(() => {});
-    const words = ["si", "sil", "sile", "silent", "gol", "gold", "golden r", "mid", "midn", "broken", "elec", "pa", "fro", "lucky"];
-
-    // the screens: [kind, (device, i, rnd) -> list of request groups; a group's requests go out together]
-    const pic = (n, w, rnd) => Array.from({ length: n }, () => ({ p: `${covers[Math.floor(rnd() * covers.length)]}?w=${w}` }));
-    const screens = {
-      home: (d, i, rnd) => d.app === "web"
-        ? [[{ p: `/api/home?profile=${d.P}`, inm: true }, { p: `/api/profiles/${d.P}/wrapped` }, { p: "/api/party" }], pic(12, 360, rnd)]
-        : [[{ p: `/api/home?profile=${d.P}&slim=1`, inm: true }, { p: "/api/party" }], [{ p: `/api/downloads?profile=${d.P}` }], pic(10, 256, rnd)],
-      title: (d, i, rnd) => {
-        const f = libFilms[Math.floor(rnd() * libFilms.length)];
-        const meta = { p: `/api/discover/meta/movie/${f.imdbId}` };
-        return d.app === "web"
-          ? [[{ p: `/api/item/${f.id}?profile=${d.P}` }, meta, { p: `/api/profiles/${d.P}/state` }], [{ p: `/api/discover/similar/movie/${f.imdbId}?profile=${d.P}` }, { p: `/api/franchises/for/${f.imdbId}?type=movie&profile=${d.P}` }, { p: `/api/profiles/${d.P}/household/for?key=${f.imdbId}` }], pic(4, 360, rnd)]
-          : [[{ p: `/api/item/${f.id}?profile=${d.P}` }, { p: `/api/profiles/${d.P}/watchlist` }, { p: `/api/downloads?profile=${d.P}` }, meta, { p: `/api/profiles/${d.P}/household/for?key=${f.imdbId}` }, { p: `/api/profiles/${d.P}/state` }, { p: "/api/profiles" }],
-            [{ p: `/api/discover/similar/movie/${f.imdbId}?profile=${d.P}` }, { p: `/api/franchises/for/${f.imdbId}?type=movie&profile=${d.P}` }], pic(4, 256, rnd), ...(d.app === "tv" ? [[{ p: `/api/profiles/${d.P}/state` }]] : [])];
-      },
-      show: (d, i, rnd) => {
-        const s = shows[Math.floor(rnd() * shows.length)];
-        return [[{ p: `/api/item/${s.id}?profile=${d.P}` }, { p: `/api/profiles/${d.P}/state` }, ...(s.imdbId ? [{ p: `/api/discover/meta/series/${s.imdbId}` }] : [])], [{ p: `/api/next-episode?profile=${d.P}&imdbId=${s.imdbId || ""}&season=1&episode=1` }], pic(4, 256, rnd)];
-      },
-      episode: (d, i, rnd) => [[{ p: `/api/item/${eps[Math.floor(rnd() * eps.length)]}?profile=${d.P}` }, { p: `/api/intro/auto/${eps[Math.floor(rnd() * eps.length)]}` }]],
-      grid: (d, i, rnd) => [[{ p: `/api/library?profile=${d.P}`, inm: true }, { p: `/api/profiles/${d.P}/state` }], [{ p: "/api/catalog?type=movie&category=trending&page=0" }, { p: "/api/catalog/genres?type=movie" }], pic(12, 256, rnd)],
-      search: (d, i, rnd) => {
-        const w = words[Math.floor(rnd() * words.length)];
-        const keys = Array.from({ length: Math.min(w.length, 4) }, (_, k) => [{ p: `/api/search/suggest?v=2&q=${encodeURIComponent(w.slice(0, k + 2))}&profile=${d.P}` }]);
-        return [[{ p: `/api/profiles/${d.P}/searches` }, { p: `/api/popular?profile=${d.P}` }], ...keys, [{ p: `/api/search?v=2&q=${encodeURIComponent(w)}&profile=${d.P}` }]];
-      },
-      mylist: (d) => [[{ p: `/api/profiles/${d.P}/state` }, { p: `/api/profiles/${d.P}/watchlist` }]],
-      calendar: (d) => [[{ p: `/api/profiles/${d.P}/calendar?grid=1&tz=Europe/London&locale=en-GB` }]],
-      whatsnew: (d) => [[{ p: d.app === "web" ? "/api/changelog?head=1" : "/api/changelog" }]],
-    };
-    const weights = { home: 25, title: 25, show: 8, episode: 4, grid: 12, search: 14, mylist: 6, calendar: 4, whatsnew: 2 };
-    const deck = Object.entries(weights).flatMap(([k, w]) => Array(w).fill(k));
+    const people = await make(srv);
 
     const runStep = async (n) => {
-      const times = Object.fromEntries(Object.keys(screens).map((k) => [k, []]));
+      const times = Object.fromEntries(people.kinds.map((k) => [k, []]));
       const errors = {};
-      const devices = Array.from({ length: n }, (_, c) => ({ c, app: ["web", "tv", "phone"][c % 3], si: c % nP, P: srv.profile(c % nP), agent: new http.Agent({ keepAlive: true, maxSockets: 6 }), etags: new Map() }));
-      const one = (d, r) => new Promise((resolve) => {
-        const body = r.b ? JSON.stringify(r.b) : null;
-        const h = { ...srv.session(d.si), "Accept-Encoding": "gzip, deflate, br", ...(body ? {} : { "X-Blur": "1" }), ...(r.inm && d.app !== "web" && d.etags.get(r.p) ? { "If-None-Match": d.etags.get(r.p) } : {}), ...(body ? { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(body) } : {}) };
-        const req = http.request(srv.url + r.p, { agent: d.agent, method: r.m || "GET", headers: h }, (res) => {
-          if (r.inm && res.headers.etag) d.etags.set(r.p, res.headers.etag);
-          res.resume();
-          res.on("end", () => resolve(res.statusCode));
-        });
-        req.on("error", () => resolve(0));
-        req.setTimeout(60000, () => { req.destroy(); resolve(0); });
-        if (body) req.write(body);
-        req.end();
-      });
+      const devices = Array.from({ length: n }, (_, c) => people.device(c));
       // the healthz line
       const hz = [];
       const hzAgent = new http.Agent({ keepAlive: true, maxSockets: 1 });
@@ -114,29 +59,13 @@ const R = (seed) => () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; ret
       // memory every minute (a soak: --viewers 10 --minutes 15)
       const memSeries = [];
       const memTimer = setInterval(() => { srv.snap().then((m) => memSeries.push({ min: Math.round((Date.now() - t0) / 60000), rssMb: Math.round(m.mem.rss / 1048576), heapMb: Math.round(m.mem.heapUsed / 1048576), externalMb: Math.round(m.mem.external / 1048576) })).catch(() => {}); }, 60000);
-      const watchers = Array.from({ length: Math.max(1, Math.round(n / 10)) }, (_, k) => (async () => {
-        const P = srv.profile(k % nP);
-        const d = { si: k % nP, agent: new http.Agent({ keepAlive: true, maxSockets: 1 }), etags: new Map(), app: "web" };
-        let pos = 600;
-        while (Date.now() < end) { await one(d, { m: "POST", p: `/api/profiles/${P}/progress`, b: { itemId: films[k % films.length], position: (pos += 5), duration: 6000 } }); await sleep(5000); }
+      const note = (kind, ms, bad) => { times[kind].push(ms); for (const st of bad) errors[`${kind} ${st}`] = (errors[`${kind} ${st}`] || 0) + 1; };
+      const watchers = Array.from({ length: Math.max(1, Math.round(n / 10)) }, async (_, k) => {
+        const d = people.device(k * 3);
+        await people.watch(d, people.films[k % people.films.length], { until: end });
         d.agent.destroy();
-      })());
-      await Promise.all([...watchers, ...devices.map(async (d) => {
-        const rnd = R(1000 + d.c * 7919);
-        await sleep(rnd() * 10000);
-        let i = 0;
-        while (Date.now() < end) {
-          const kind = i === 0 ? "home" : deck[Math.floor(rnd() * deck.length)];
-          const t = Date.now();
-          for (const group of screens[kind](d, i, rnd)) {
-            const st = await Promise.all(group.map((r) => one(d, r)));
-            for (const s of st) if (s >= 400 || s === 0) errors[`${kind} ${s}`] = (errors[`${kind} ${s}`] || 0) + 1;
-          }
-          times[kind].push(Date.now() - t);
-          i++;
-          await sleep((think * (0.5 + rnd())) * 1000);
-        }
-      })]);
+      });
+      await Promise.all([...watchers, ...devices.map((d) => people.browse(d, { until: end, think, onScreen: note }))]);
       clearInterval(memTimer);
       const secs = (Date.now() - t0) / 1000;
       const prof = profile ? await srv.probe("/cpu/stop?top=60") : null;

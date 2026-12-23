@@ -9,6 +9,7 @@
 const fs = require("fs");
 const path = require("path");
 const { titleKey: norm } = require("../lib/util");
+const { finish } = require("../lib/slices");
 
 const LIVE = ["pending", "approved", "downloading", "done"];
 
@@ -156,7 +157,9 @@ const resolveRef = (ref, libraries, videoExts) => {
 };
 
 // ---------- the live part ----------
-const collect = () => {
+// Every file of the library, a few at a time (lib/slices.js): a library is thousands of
+// them. `only`: a Set of library ids; then just the titles those are, and their other copies.
+const collecting = function* (only = null) {
   const config = require("../config");
   const scanner = require("./scanner");
   const identity = require("./identity");
@@ -169,10 +172,19 @@ const collect = () => {
   const movieKey = (m) => keys.get(m.id) || `m:${norm(m.title)}:${m.year || ""}`;
   const epKey = (show, ep) => keys.get(ep.id) || (show.imdbId ? `${show.imdbId}:${Number(ep.season)}:${Number(ep.episode)}` : `e:${show.id}:${Number(ep.season)}:${Number(ep.episode)}`);
 
+  const movies = [];
+  const episodes = [];
+  for (const m of scanner.index.movies) movies.push([movieKey(m), m]);
+  for (const s of scanner.index.shows) for (const se of s.seasons || []) for (const ep of se.episodes || []) episodes.push([epKey(s, ep), ep, s]);
+  const asked = only && new Set([...movies, ...episodes].filter(([, x]) => only.has(x.id)).map(([key]) => key));
+  const wanted = (list) => (asked ? list.filter(([key]) => asked.has(key)) : list);
+  yield;
+
   // per library id: profiles part-way / finished
   const midway = new Map();
   const watched = new Map();
   for (const p of profiles.list()) {
+    yield;
     const prog = profiles.getProgress(p.id) || {};
     for (const [id, pr] of Object.entries(prog)) {
       if (!pr) continue;
@@ -181,13 +193,9 @@ const collect = () => {
     }
   }
   const chosen = profiles.chosenVersions();
-  const rootOf = (abs) => {
-    for (const kind of ["movies", "shows"]) {
-      const roots = config.LIBRARIES[kind] || [];
-      for (let i = 0; i < roots.length; i++) if (inside(roots[i], abs)) return { kind, i, root: roots[i] };
-    }
-    return null;
-  };
+  const roots = ["movies", "shows"].flatMap((kind) => (config.LIBRARIES[kind] || []).map((root, i) => ({ kind, i, root, lead: path.resolve(root).replace(/[\\/]+$/, "") + path.sep })));
+  // (by its first letters: a path worked out anew for each of thousands of files took a third of the time)
+  const rootOf = (abs) => roots.find((r) => abs.startsWith(r.lead)) || roots.find((r) => inside(r.root, abs)) || null;
   // Sizes and dates come from the scan for indexed files (a library is thousands of
   // them); only the unindexed extra videos of a movie folder are stat'ed.
   const fileRow = (abs, base, known) => {
@@ -201,11 +209,12 @@ const collect = () => {
     // (a second file of a film has an id too: it can be chosen and played)
     const libraryId = known ? known.id : scanner.idForPath(abs);
     const meta = metadata.getCached(abs);
+    const shown = (abs.startsWith(r.lead) ? abs.slice(r.lead.length) : path.relative(r.root, abs)).split(path.sep).join("/");
     return {
       ...base,
       abs,
-      ref: refOf(r.kind, r.i, r.root, abs),
-      display: path.relative(r.root, abs).split(path.sep).join("/"),
+      ref: `${r.kind}:${r.i}:${shown}`,
+      display: shown,
       fileName: path.basename(abs),
       sizeBytes: size || 0,
       addedAt: addedAt || 0,
@@ -221,10 +230,11 @@ const collect = () => {
   };
 
   const files = [];
-  for (const m of scanner.index.movies) {
+  for (const [key, m] of wanted(movies)) {
+    yield;
     const entry = scanner.resolve(m.id);
     if (!entry) continue;
-    const base = { key: movieKey(m), kind: "movie", title: m.title, year: m.year || null, cover: m.cover || null };
+    const base = { key, kind: "movie", title: m.title, year: m.year || null, cover: m.cover || null };
     const row = fileRow(entry.path, base, m);
     if (row) files.push(row);
     for (const other of scanner.otherVideosOf(m.id)) {
@@ -232,18 +242,15 @@ const collect = () => {
       if (extra) files.push(extra);
     }
   }
-  for (const s of scanner.index.shows) {
-    for (const se of s.seasons || []) {
-      for (const ep of se.episodes || []) {
-        const entry = scanner.resolve(ep.id);
-        if (!entry) continue;
-        const row = fileRow(entry.path, {
-          key: epKey(s, ep), kind: "episode", title: ep.title, showTitle: s.title, year: s.year || null,
-          season: ep.season, episode: ep.episode, cover: s.cover || null,
-        }, ep);
-        if (row) files.push(row);
-      }
-    }
+  for (const [key, ep, s] of wanted(episodes)) {
+    yield;
+    const entry = scanner.resolve(ep.id);
+    if (!entry) continue;
+    const row = fileRow(entry.path, {
+      key, kind: "episode", title: ep.title, showTitle: s.title, year: s.year || null,
+      season: ep.season, episode: ep.episode, cover: s.cover || null,
+    }, ep);
+    if (row) files.push(row);
   }
 
   const jobs = [];
@@ -276,14 +283,18 @@ const collect = () => {
 
 // The groups for the admin page: paths stay server-side (each copy carries
 // its `ref` and a display path relative to its library folder instead).
-const view = () => {
-  const { files, jobs } = collect();
+const viewing = function* (only) {
+  const { files, jobs } = yield* collecting(only);
+  yield;
   return group(files, jobs).map((x) => ({
     ...x,
     copies: x.copies.map(({ abs, key, ...c }) => ({ ...c, jobs: c.jobs.map(({ destPath, key: _k, ...j }) => j) })),
     downloads: x.downloads.map(({ destPath, key: _k, ...j }) => j),
   }));
 };
+
+const collect = () => finish(collecting());
+const view = () => finish(viewing());
 
 // The live group + copy a ref names, or null when that file is not one of a title's copies.
 const findCopy = (abs) => {
@@ -295,4 +306,4 @@ const findCopy = (abs) => {
   return null;
 };
 
-module.exports = { view, collect, group, deletable, resolveRef, findCopy, refOf, qualityOf, _internals: { norm, inside } };
+module.exports = { view, viewing, collect, group, deletable, resolveRef, findCopy, refOf, qualityOf, _internals: { norm, inside } };

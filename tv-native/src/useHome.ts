@@ -2,16 +2,16 @@
 // without moving what the viewer looks at (homeMerge.ts), read again when something changed.
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {AppState} from 'react-native';
-import {api, audienceOf, getBaseUrl, historyGeneration, Home, HeroItem, keptHomeText} from './api';
+import {api, audienceOf, getBaseUrl, historyGeneration, Home, HeroItem, HomeRow, keptHomeText} from './api';
 import {noteShown, onHouseholdChanged} from './householdLive';
-import {locksFor, Look, mergeHome, Mode, visibleMoves} from './homeMerge';
+import {locksFor, Look, mergeHome, Mode, sameItem, visibleMoves} from './homeMerge';
 import {syncHomeScreen} from './homeScreen';
 import {markLaunch, paintable, Primed, primedSnapshot, saveSnapshot, snapshotHome, whenSnapshot} from './homeSnapshot';
 import {onMessage, setHomeOnScreen} from './realtime';
 import {whenSettled} from './settle';
 import {showToast} from './toast';
+import {CONTINUE} from './turns';
 
-const CONTINUE = 'continue';
 // No press for this long with the new answer only partly on screen: the shelves on screen take it.
 const IDLE_APPLY_MS = 5000;
 // After focus lands somewhere new, once the slide has ended: the shelves that left the screen take it.
@@ -42,6 +42,32 @@ const withBack = (h: Home, item: HeroItem, at: number): Home => ({
   }),
 });
 
+/** The new answer over what is shown (homeMerge.ts), with two rules of this page's own. The suggestions are the
+ *  answer's: which one is on show, and for how long, is useSuggestion.ts's to say. And Continue Watching, when it
+ *  is new (somebody has begun the first thing there is to go on with), stands first; not over a shelf that
+ *  somebody is on: then it `waits` until they are not, or until Home is left. (`still`: they have only just
+ *  come back to that shelf and pressed nothing: it comes in, and the page keeps the shelf in its place.) */
+export function mergeAnswer(prev: Home, fresh: Home, mode: Mode, seen: Look & {still?: boolean}): {home: Home; pending: boolean; waits?: boolean; held: number} {
+  const going = (h: Home) => h.rows.find(r => r.id === CONTINUE && r.items.length);
+  const had = !!going(prev);
+  const hero = prev.hero.length === fresh.hero.length && prev.hero.every((x, i) => sameItem(x, fresh.hero[i])) ? prev.hero : fresh.hero;
+  const shown = hero === prev.hero && (had || !prev.rows.some(r => r.id === CONTINUE)) ? prev : {...prev, hero, rows: prev.rows.filter(r => had || r.id !== CONTINUE)};
+  const m = mergeHome(shown, {...fresh, hero}, locksFor(mode, seen, shown.rows));
+  const home = m.home || fresh;
+  const mine = going(home);
+  if (had || !mine) return {home, pending: m.pending, held: m.held};
+  const rest = home.rows.filter(r => r !== mine);
+  if (seen.focus ? mode === 'away' || seen.still : seen.heroVisible !== false) return {home: {...home, rows: [mine, ...rest]}, pending: m.pending, held: m.held};
+  const same = home.hero === prev.hero && rest.length === prev.rows.length && rest.every((r, i) => r === prev.rows[i]);
+  return {home: same ? prev : {...home, rows: rest}, pending: mode === 'quiet' && m.pending, waits: true, held: m.held};
+}
+/** What was begun here a moment ago stands first in Continue Watching, before the server has said so. */
+export const withBegun = (h: Home, item: HeroItem): Home => {
+  const row = h.rows.find(r => r.id === CONTINUE);
+  const made: HomeRow & {live: boolean} = {id: CONTINUE, title: 'Continue Watching', live: true, ...row, items: [item, ...(row?.items || []).filter(i => i.id !== item.id)]};
+  return {...h, rows: [made, ...h.rows.filter(r => r !== row)]};
+};
+
 /** `look`: what the viewer can see now (homeLook.ts). */
 export function useHome(profileId: string, live: boolean, look: React.RefObject<() => Look>) {
   const first = useRef<Snap | null | undefined>(undefined);
@@ -61,6 +87,9 @@ export function useHome(profileId: string, live: boolean, look: React.RefObject<
   const fresh = useRef<Home | null>(null);
   const pending = useRef(false);
   const shownAud = useRef<string | null>(first.current ? first.current.audience : null);
+  // how much had been watched, marked or removed here (api.ts) when the last read began, and the one on screen
+  const readGen = useRef(-1);
+  const asOf = useRef(historyGeneration());
   const liveRef = useRef(live);
   liveRef.current = live;
 
@@ -79,9 +108,9 @@ export function useHome(profileId: string, live: boolean, look: React.RefObject<
       const prev = dataRef.current;
       if (!h || !prev) return;
       const seen = look.current!();
-      const r = mergeHome(prev, h, locksFor(mode, seen, prev.rows));
-      pending.current = r.pending;
-      const next = r.home || h;
+      const r = mergeAnswer(prev, h, mode, seen);
+      pending.current = r.pending || !!r.waits;
+      const next = r.home;
       if (next !== prev) {
         // (adb logcat -s ReactNativeJS | grep "\[home\] fresh") moved = cards on screen that changed
         // place or title: 0 in "quiet", always
@@ -117,6 +146,7 @@ export function useHome(profileId: string, live: boolean, look: React.RefObject<
   const take = useCallback(
     (h: Home) => {
       fresh.current = h;
+      asOf.current = readGen.current;
       const aud = audienceOf(profileId) || null;
       const prev = dataRef.current;
       const firstAnswer = !savedText.current;
@@ -141,7 +171,6 @@ export function useHome(profileId: string, live: boolean, look: React.RefObject<
 
   // ---- reading ------------------------------------------------------------------------------------------
   const readAt = useRef(0);
-  const readGen = useRef(-1);
   const again = useCallback(() => {
     readAt.current = 0;
     if (liveRef.current) setTick(n => n + 1);
@@ -173,6 +202,14 @@ export function useHome(profileId: string, live: boolean, look: React.RefObject<
     const offs = [onMessage('library_updated', again), onHouseholdChanged(again)];
     return () => offs.forEach(off => off());
   }, [again]);
+
+  const begun = useCallback(
+    (item: HeroItem) => {
+      if (fresh.current) fresh.current = withBegun(fresh.current, item);
+      if (dataRef.current) put(withBegun(dataRef.current, item));
+    },
+    [put],
+  );
 
   /** The launcher's rows follow what was watched or removed here. */
   const tellLauncher = useCallback(() => {
@@ -215,6 +252,7 @@ export function useHome(profileId: string, live: boolean, look: React.RefObject<
   // Gone at once here, and put back when the server did not take it. The next episode of a show
   // ("up next") goes by its show: its own id has no saved place to clear.
   // `undo`: the toast can take it back (a finger reaches a toast, a remote does not).
+  const removals = useRef<Record<string, number>>({}); // (taken away once more before the server had said yes to the Undo)
   const remove = useCallback(
     (item: HeroItem, undo = false) => {
       if (!item.id || !dataRef.current) return;
@@ -224,14 +262,23 @@ export function useHome(profileId: string, live: boolean, look: React.RefObject<
         if (dataRef.current) put(withBack(dataRef.current, item, at));
       };
       const p = item.progress;
+      const mine = (removals.current[item.id] = (removals.current[item.id] || 0) + 1);
+      const away = () => {
+        if (fresh.current) fresh.current = without(fresh.current, item.id);
+        if (dataRef.current) put(without(dataRef.current, item.id));
+      };
+      // (back under the finger at once; and once more with the server's yes, in case Home was read between)
       const takeBack = () => {
         const {progress, upNext, ...stream} = item;
+        putBack();
         api
           .saveProgress(profileId, item.id, p!.position, p!.duration, item.id.startsWith('torrent|') ? stream : undefined, {undo: true, ...(p!.updatedAt ? {at: p!.updatedAt} : {})})
-          .then(putBack, () => showToast("Couldn't undo that"));
+          .then(() => removals.current[item.id] === mine && putBack(), () => {
+            away();
+            showToast("Couldn't undo that");
+          });
       };
-      if (fresh.current) fresh.current = without(fresh.current, item.id);
-      put(without(dataRef.current, item.id));
+      away();
       const call = item.upNext && item.showId ? api.dismissUpNext(profileId, item.showId, item.id) : api.clearProgress(profileId, item.id);
       call.then(
         () => {
@@ -274,5 +321,5 @@ export function useHome(profileId: string, live: boolean, look: React.RefObject<
     }
   }, [profileId, take, put]);
 
-  return {data, error, retry, pull, remove, viewMoved};
+  return {data, audience: shownAud, asOf, begun, error, retry, pull, remove, viewMoved};
 }

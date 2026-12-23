@@ -20,7 +20,10 @@ const { titleKey: norm } = require("../lib/util");
 const MAX_ITEMS = 12;
 const ALWAYS = 4; // the newest few stay however long somebody was away
 const LEAVES_MS = 60 * 86400e3; // the rest leave the row two months after they were last played
+// Begun: from here on it is this row's, and nobody's suggestion any more (routes/api.js,
+// recs/person.js ask the same). Opened for less, it is as if it had not been.
 const STARTED_S = 10;
+const begun = (row) => !!row && (!!row.finished || (row.position || 0) > STARTED_S);
 const PEEK_S = 120;
 const PEEK_PART = 0.25;
 const DAY = 86400e3;
@@ -261,7 +264,7 @@ const pick = (entries, deps, { max = MAX_ITEMS, now = Date.now() } = {}) => {
   const add = (card, e, itemId) => items.push({ ...card, seriesKey: seriesKeyOf(e.ser, card, itemId) });
   const known = new Map();
   const look = (id, prog) => { if (!known.has(id)) known.set(id, resolve(id, prog, deps)); return known.get(id); };
-  const started = (prog) => !!prog && prog.updatedAt > 0 && (prog.finished || (prog.position || 0) > STARTED_S);
+  const started = (prog) => !!prog && prog.updatedAt > 0 && begun(prog);
   const peek = (prog) => !prog.finished && (prog.position || 0) < Math.min(PEEK_S, prog.duration > 0 ? prog.duration * PEEK_PART : PEEK_S);
   // Something of this series that was really watched, further down the list?
   const watchedBefore = (from, ser) => {
@@ -338,6 +341,7 @@ const pick = (entries, deps, { max = MAX_ITEMS, now = Date.now() } = {}) => {
 
 module.exports = {
   pick,
+  begun,
   isDone,
   inCredits,
   seriesTitleOf,

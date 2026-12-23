@@ -60,6 +60,7 @@ class Screen {
     this.el = document.createElement("div");
     this.el.className = `screen t${PLACES.findIndex((p) => p.to === spot.place)}`;
     this.el.dataset.at = path;
+    this.missed = [];
   }
   get data() { return this.kept.data; }
   get ui() { return this.kept.ui; }
@@ -93,12 +94,23 @@ class Screen {
       if (e.status === 403) return lock("Please sign in again.");
       if (this.data && !quiet && e.status) toast(e.message);
     } finally { this.busy = false; }
+    for (const m of this.missed.splice(0)) this.hear(m);
     if (this.live) this.draw();
     if (this.more) { this.more = false; if (this.live) this.load({ quiet: true }); }
   }
+  // What the server says by itself. The screen moves with it, or asks again shortly after
+  // (many at once count as one). A word that comes while an answer is on its way is said
+  // again over that answer: the answer may be the older of the two.
+  hear(m) {
+    if (this.busy) { this.missed.push(m); if (!this.data) return; }
+    const d = this.def;
+    if (d.heard && this.data && d.heard(m, this) === true) return;
+    if (d.news && d.news.includes(m.type)) this.soon(/^client|history/.test(m.type) ? 2500 : 500);
+  }
   again() { if (here) here.draw(); } // (whichever screen is open by now)
   back() { if (trail.length > 1) history.back(); else location.hash = `#/${this.def.up || ""}`; }
-  soon(wait = 500) { clearTimeout(this.t); this.t = setTimeout(() => this.live && !document.hidden && this.load({ quiet: true }), wait); }
+  // (the first reason sets the time: when something happens every second, waiting for quiet would be waiting for ever)
+  soon(wait = 500) { this.t = this.t || setTimeout(() => { this.t = 0; if (this.live && !document.hidden) this.load({ quiet: true }); }, wait); }
 }
 
 // Home needs only the sheet that came with the page.
@@ -117,7 +129,8 @@ const go = async () => {
   if (here) { here.kept.scroll = scrollY; if (here.def.leave) here.def.leave(here); }
   markPlace(spot.place, path);
   // (its file is usually here already; when not, the press still shows at once)
-  const slow = setTimeout(() => { here = null; const m = document.getElementById("main"); if (m) { m.innerHTML = String(h`<div class="screen"><div class="top"></div>${waiting()}</div>`); scrollTo(0, 0); } }, 180);
+  // (gone elsewhere meanwhile: this one's waiting is over, and the other's page stays)
+  const slow = setTimeout(() => { if (path !== address()) return; here = null; const m = document.getElementById("main"); if (m) { m.innerHTML = String(h`<div class="screen"><div class="top"></div>${waiting()}</div>`); scrollTo(0, 0); } }, 180);
   let def;
   try { [{ default: def }] = await Promise.all([import(`/admin/${spot.file}.js`), spot.file === "home" || styles()]); } catch (e) { console.error(e); toast("That screen could not be opened. Try again."); return; } finally { clearTimeout(slow); }
   if (path !== address()) return;
@@ -173,13 +186,15 @@ addEventListener("keydown", (e) => {
 });
 
 // ---------- live ----------
-// What a message on the socket makes stale. A screen names the ones it cares
-// about in `news`; it asks again shortly after (many at once count as one).
+// What the server says goes to the open screen (Screen.hear): it names what concerns it
+// in `news`, and what it can take in without asking in `heard`.
 let sock = null;
+let joined = false;
 const listen = () => {
-  try { sock = new WebSocket(`${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}`); } catch { return; }
-  sock.onopen = () => subscribe(sock);
-  sock.onmessage = (e) => {
+  let ws;
+  try { ws = sock = new WebSocket(`${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}`); } catch { return; }
+  ws.onopen = () => subscribe(ws);
+  ws.onmessage = (e) => {
     let m;
     try { m = JSON.parse(e.data); } catch { return; }
     if (/^(profile|password)/.test(m.type)) forget("people");
@@ -188,11 +203,20 @@ const listen = () => {
     if (m.type === "report_new") toast("Somebody reported a problem");
     const s = here;
     if (!s || document.hidden) return;
-    if (s.def.heard && s.data) s.def.heard(m, s);
-    if (s.def.news && s.def.news.includes(m.type)) s.soon(/^client|history/.test(m.type) ? 2500 : 500);
+    // (the line was gone for a while: what was said meanwhile was not heard)
+    if (m.type === "admin_ok") { if (joined) s.load({ quiet: true }); joined = true; }
+    s.hear(m);
+    // (what waits, in the menus)
+    if (WAITS.test(m.type) && s.path) { forget("/api/admin/home"); waits(); }
   };
-  sock.onclose = () => { if (signedIn()) setTimeout(() => signedIn() && listen(), 5000); };
+  ws.onclose = () => {
+    if (!signedIn() || ws !== sock) return;
+    if (here) here.soon(300); // (is Aurora still there? the page says so if not)
+    setTimeout(() => { if (signedIn() && ws === sock) listen(); }, 5000);
+  };
 };
+const WAITS = /^(profile_request_new|password_reset_request|report_new|download_new|healer_update)$/;
+const waits = () => shared("/api/admin/home", 20000).then(fill).catch(() => {});
 setInterval(() => {
   const s = here;
   if (!s || document.hidden || !signedIn()) return;
@@ -201,10 +225,16 @@ setInterval(() => {
   s.age = (s.age || 0) + 1;
   if (every && s.age % every === 0) s.load({ quiet: true });
   // what waits, in the menus: Home asks for itself
-  if (++beat % 30 === 0 && s.path && !line.down) shared("/api/admin/home", 20000).then(fill).catch(() => {});
+  if (++beat % 120 === 0 && s.path && !line.down) waits();
 }, 1000);
 let beat = 0;
-document.addEventListener("visibilitychange", () => { if (!document.hidden && here && here.def.every) here.load({ quiet: true }); });
+// (a phone lets go of a page's socket while it lies in the pocket)
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden || !here) return;
+  if (here.def.every || here.def.news) here.load({ quiet: true });
+  if (sock && sock.readyState > 1) listen();
+});
+for (const kind of ["offline", "online"]) addEventListener(kind, () => { if (here) here.load({ quiet: true }); });
 line.watch = () => {
   const q = document.getElementById("quiet");
   if (!q) return;
@@ -223,10 +253,12 @@ const lock = (said = "") => {
   for (const d of document.querySelectorAll("dialog")) d.remove();
   app.className = "locked";
   app.innerHTML = String(h`<form class="gate">${arc()}<h1>Aurora admin</h1>
-    <label class="field"><span class="sr">Password</span><input type="password" name="password" placeholder="Password" autocomplete="off" required></label>
+    <input type="text" name="username" value="Aurora admin" autocomplete="username" tabindex="-1" aria-hidden="true">
+    <label class="field"><span class="sr">Password</span><input type="password" name="password" placeholder="Password" autocomplete="current-password" enterkeyhint="go" required></label>
     <button class="btn white">Open</button><p class="said" role="alert">${said}</p></form>`);
   const form = app.querySelector("form");
-  const [input, button, note] = [form.querySelector("input"), form.querySelector("button"), form.querySelector(".said")];
+  // (the name beside it is for a phone's password list: Face ID fills in this page's own password)
+  const [input, button, note] = [form.querySelector("[name=password]"), form.querySelector("button"), form.querySelector(".said")];
   input.focus();
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -236,6 +268,9 @@ const lock = (said = "") => {
     note.textContent = "";
     usePassword(pw);
     try {
+      // (typed with the keyboard still on Hebrew: a header cannot carry those letters, so the
+      // browser sends nothing, and that is not the server failing to answer)
+      if (/[^\x00-\xff]/.test(pw)) throw new Fail("", 403);
       const home = await shared("/api/admin/home", 5000);
       useClock(home.summary.clock);
       unlock();

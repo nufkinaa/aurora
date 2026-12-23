@@ -1,8 +1,8 @@
 // Downloads as they happen: the list is read for whoever is in, kept right by
 // the live socket, drawn as the ring round your face, and said once when
-// something you asked for is ready.
+// something you asked for is ready (from then on Home has it: "Ready to watch").
 import { toast } from "./ui.js";
-import { state, downloads, readyToWatch } from "./state.js";
+import { state, downloads } from "./state.js";
 import { api } from "./api.js";
 import { emit, onMessage } from "./ws.js";
 import { playNext } from "./router.js";
@@ -30,7 +30,7 @@ const paint = () => {
   const moving = [...downloads.values()].filter((j) => j.mine && !j.smart && MOVING.includes(j.status));
   paintBusy({
     share: moving.length ? moving.reduce((s, j) => s + (j.progress || 0), 0) / moving.length : null,
-    news: readyToWatch({ fresh: true }).length > 0 || isNews(),
+    news: isNews(),
   });
 };
 
@@ -60,6 +60,7 @@ const read = async () => {
   const pid = pidNow();
   if (!pid || (pid === readFor && !failed)) return; // (at the door there is nobody to read it for)
   readFor = pid;
+  askedAt = Date.now();
   clearTimeout(timer);
   try {
     const list = listOf(await api.downloads(pid));
@@ -79,9 +80,11 @@ const read = async () => {
     timer = setTimeout(read, RETRY_MS[Math.min(tries++, RETRY_MS.length - 1)]);
   }
 };
+let askedAt = 0;
 const catchUp = async () => {
   const pid = pidNow();
   if (!pid) return;
+  askedAt = Date.now();
   try {
     const list = listOf(await api.downloads(pid));
     if (pidNow() !== pid) return;
@@ -94,6 +97,11 @@ const catchUp = async () => {
     for (const job of list) emit({ type: "download_update", job, caughtUp: true });
   } catch {}
 };
+
+// Somebody looks at the list (the Downloads page opened, the app brought back to it): it is
+// asked for again. A phone that slept has missed what the socket said meanwhile, and hears
+// only half a minute later that the socket is dead.
+export const lookAgain = () => { if (readFor !== undefined && Date.now() - askedAt > 5000) catchUp(); };
 
 const pushOn = () => ls.get("aurora-push") === "1";
 // A film is on: a finished download may say one quiet line, nothing more.

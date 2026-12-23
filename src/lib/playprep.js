@@ -7,8 +7,8 @@
 //    (public/js/player/begin.js). A few 16-byte reads, remembered per file.
 //
 //  • warm: for a file the jit stream can serve from its own keyframe index (MKV), what
-//    its first playlist waits for is done now: the segment table and one ffprobe of the
-//    video stream (60 to 190 ms of a cold start). One at a time and never queued: a
+//    its first playlist waits for is done now: the segment table and what ffprobe
+//    says of the picture and of the sound (twice 60 to 190 ms of a cold start). One at a time and never queued: a
 //    skipped one is done by the playlist request.
 "use strict";
 const fs = require("fs");
@@ -112,7 +112,11 @@ const warm = (id, done = null) => {
         };
         const table = await jit.tableFor(key, readRange, st.size);
         // (no table: jit will not serve this file — nothing more to make ready)
-        if (table) await deps.ladder().probe(key, entry.path);
+        if (table) {
+          const ladder = deps.ladder();
+          const facts = await ladder.probe(key, entry.path);
+          if (ladder.withOthers) await ladder.withOthers(key, entry.path, facts, false);
+        }
       } finally {
         await fh.close().catch(() => {});
       }

@@ -20,7 +20,7 @@ export const joinRow = (p) => row({
   act: h`${btn("join", "Look", { id: p.id, cls: small("quiet") })}${btn("letin", "Let in", { id: p.id, cls: small("glass") })}`,
 });
 export const resetRow = (r) => row({
-  k: `reset-${r.id}`, ic: "key", cls: "asks", name: h`${nm(r.name)} forgot the password`, note: `Asked ${ago(r.requestedAt)}`,
+  k: `reset-${r.id}`, ic: "key", cls: "asks", name: h`${nm(r.name)} forgot the password`, note: `asked ${ago(r.requestedAt)}`,
   act: h`${btn("noreset", "No", { id: r.id, cls: small("quiet"), name: r.name })}${btn("givecode", "Give a code", { id: r.id, cls: small("glass"), name: r.name })}`,
 });
 export const downloadRow = (j) => row({
@@ -55,10 +55,7 @@ const letIn = async (id, name, s) => {
 
 export const answers = {
   join: async (id, s) => {
-    const all = (await shared("/api/admin/people", 5000)).requests;
-    const p = all.find((x) => x.id === id);
-    if (!p) return toast("That was already answered");
-    joinSheet(p, s);
+    joinSheet(find(s, id), s);
   },
   letin: async (id, s) => letIn(id, find(s, id).name, s),
   givecode: async (id, s, el) => {

@@ -38,7 +38,7 @@ const look = async () => {
   const all = candidates();
   const said = all.length > 1 ? await speaksFrom(all[0]) : null;
   best = said && all.includes(said) ? said : null;
-  return address();
+  return best || all[0] || null;
 };
 
 // → "192.168.1.20", or null when there is none

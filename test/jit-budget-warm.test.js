@@ -196,6 +196,7 @@ const until = async (fn, ms = 20000) => {
 };
 
 test("real ffmpeg, budget fixed at 2: two viewers and one warm-up — both viewers start, the warm-up is stopped for the first and refused beside them; a third viewer is told 'busy'; a goodbye frees the budget", { skip: media.skip, timeout: 420000 }, async () => {
+  require("./support/setup").realPriorities();
   forget();
   cpuwork._internals._reset();
   J.setOutsideEncodes(() => { try { return cpuwork.viewer.cost((v) => v.kind !== "ladder"); } catch { return 0; } });
@@ -242,12 +243,13 @@ test("real ffmpeg, budget fixed at 2: two viewers and one warm-up — both viewe
       // a second warm-up beside it: no
       const w2 = Bt.job("480warm");
       assert.equal(jit.warmSegment(w2.dir, w2, Bt.low, 0), "refused");
+      assert.ok(!w2.encArgs, "and nothing is settled for the film by a hint that was refused");
 
       // 2. viewer A presses Play on a film this device cannot decode
       const ajob = A.job("top");
       jit.noteViewer(ajob, "s:alice");
       const pa = jit.ensureSegment(ajob.dir, ajob, A.top, 0);
-      const arun = ajob.producers[0];
+      let arun = ajob.producers[0];
       assert.ok(arun && arun.proc && arun.viewer, "A's encoder started, as viewer work");
       assert.equal(wrun.stopped, true, "the warm-up was stopped for A");
       assert.equal(wjob.producers.length, 0);
@@ -255,10 +257,24 @@ test("real ffmpeg, budget fixed at 2: two viewers and one warm-up — both viewe
       assert.equal(cpuwork.viewer.count(), 1);
       assert.equal(os.getPriority(arun.proc.pid), os.constants.priority.PRIORITY_NORMAL, "normal priority while A waits for the first segment");
 
+      // beside one viewer there is room for the next start to be made ready (the next
+      // episode, a film on its page), once that viewer has their picture
+      const w4 = C.job("early");
+      assert.equal(jit.warmSegment(w4.dir, w4, C.top, 0), "refused", "A is waiting for the first piece");
+      assert.ok(await pa, `A's first segment (${ajob.broken || "ok"})`);
+      assert.ok(await until(() => ajob.producers.length && ajob.producers[0] !== arun), "the producer after A's first segment (jit.js handOver)");
+      arun = ajob.producers[0];
+      assert.equal(jit.warmSegment(w4.dir, w4, C.low, 0), "refused", "a courtesy never takes the last of the room");
+      assert.equal(jit.warmSegment(w4.dir, w4, C.top, 0), "started");
+      assert.ok(await until(() => fs.existsSync(jit.segPath(w4.dir, 0, null)), 120000), "it is made while A watches");
+      assert.equal(ajob.producers.length, 1, "and A's encoder runs on");
+      ajob.lastAccess = Date.now();
+
       // 3. viewer B, another film: the second slot
       const bjob = Bt.job("top");
       jit.noteViewer(bjob, "s:bob");
       const pb = jit.ensureSegment(bjob.dir, bjob, Bt.top, 0);
+      assert.equal(w4.producers.length, 0, "nothing is made ahead beside the two");
       const brun = bjob.producers[0];
       assert.ok(brun && brun.proc && brun.viewer, "B's encoder started beside A's");
       assert.equal(cpuwork.viewer.count(), 2);

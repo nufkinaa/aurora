@@ -1,5 +1,5 @@
 // Where Home's column rests for each shelf, and what is on screen there.
-import {columnTargets, layoutOf, NO_TARGET, restOffset, visibleBetween} from '../../src/homeLayout';
+import {columnTargets, homeHeroH, layoutOf, NO_TARGET, restOffset, visibleBetween} from '../../src/homeLayout';
 
 // The 960×540 canvas: the first screen's 350, Continue Watching under it, then poster shelves.
 const HERO = 350;
@@ -15,6 +15,14 @@ const rest = (f: number) => (f < 0 ? 0 : restOffset(f, L, COL_H, PAGE_Y)!);
 test('the first shelf stays under the title it drives; a taller one goes up just enough to show whole', () => {
   expect(rest(0)).toBe(0);
   expect(restOffset(0, layoutOf(HERO, [POSTER], VIEW), 2000, PAGE_Y)).toBe(HERO + POSTER - 21 + 19 - VIEW);
+});
+
+test("Home's large picture leaves Continue Watching whole, on a screen of any shape: the focus on it slides nothing", () => {
+  for (const view of [607.5, 675, 540]) {
+    const top = homeHeroH(view, 4) + 4;
+    expect(restOffset(0, layoutOf(top, [WIDE, POSTER], view), 3000, PAGE_Y)).toBe(0);
+    expect(top + WIDE).toBeGreaterThan(view); // (and the next heading is not on the screen)
+  }
 });
 
 test('the others rest at the top inset; the last two share one screen, with the heading in its place', () => {

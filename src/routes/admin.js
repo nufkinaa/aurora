@@ -12,12 +12,16 @@ const profiles = require("../profiles");
 const logbuffer = require("../lib/logbuffer");
 const disk = require("../lib/disk");
 const libfiles = require("../lib/libfiles");
+const { slowly } = require("../lib/slices");
 
 const router = express.Router();
 
 router.use("/api/admin", realtime.adminOnly);
 
-router.get("/api/admin/overview", (req, res) => {
+// (config.ocrAvailable starts python and waits for it when nobody has looked yet)
+const toolsKnown = (req, res, next) => config.lookForPython().then(() => next(), next);
+
+router.get("/api/admin/overview", toolsKnown, (req, res) => {
   const { movies, shows } = scanner.index;
   const episodeCount = shows.reduce((n, s) => n + s.episodeCount, 0);
   // watching = the player is open AND playing; paused players are counted apart
@@ -163,9 +167,39 @@ router.post("/api/admin/drives/stop-using", async (req, res) => {
   }
 });
 
+// Of a drive that is away every file is "not there": its titles, which stay listed, were
+// "deleted" and came back with it (or, on a share that hangs, the server hung with it).
+const onAwayDrive = (ids) => ids.map((id) => scanner.resolve(id)).some((f) => f && require("../lib/libroots").under(f.path));
+const AWAY = "The drive this is on isn't answering right now — try again when it is back.";
+router.delete("/api/admin/library/:type/:id", (req, res, next) => {
+  const show = req.params.type === "show" && scanner.index.shows.find((s) => s.id === req.params.id);
+  if (!onAwayDrive(show ? show.seasons.flatMap((s) => s.episodes.map((e) => e.id)) : [req.params.id])) return next();
+  res.status(503).json({ error: AWAY, code: "away" });
+});
+
 // (strictly INSIDE one of the roots, never a root itself: the only folders
 // this API may delete)
 const { insideARoot } = libfiles;
+
+// The file and its subtitles, off the disk: { result }, or the { status, body } of a refusal.
+// Windows: a file another process has open can't be unlinked. Usually it is the
+// server's own background readers (intros, credits, subtitle timing), which let go
+// within seconds.
+const removeVideo = async (abs) => {
+  const roots = [...config.LIBRARIES.movies, ...config.LIBRARIES.shows];
+  for (let tries = 0; ; tries++) {
+    try {
+      return { result: libfiles.deleteVideoFile(abs, roots, config.SUBTITLE_EXTENSIONS) };
+    } catch (err) {
+      const busy = err && /^(EBUSY|EPERM|EACCES)$/.test(err.code || "") && fs.existsSync(abs);
+      if (busy && tries < 40) { await new Promise((r) => setTimeout(r, 250)); continue; }
+      // (503, not 409: the page reads every 409 as "someone is playing it")
+      if (busy) return { status: 503, body: { error: "The server is still reading this file — try again in a minute.", code: "busy" } };
+      const refusal = /outside the library/.test(err.message);
+      return { status: refusal ? 400 : 500, body: { error: refusal ? err.message : `Delete failed: ${err.message}` } };
+    }
+  }
+};
 
 // Delete ONE video file: { status, body }, the answer the route sends (shared with
 // "Free up space" below). A HARD delete, no trash; watch-state is KEPT, it links
@@ -191,24 +225,8 @@ const deleteLibraryFile = async (id, { rescan = true } = {}) => {
     console.warn(`[admin] file delete refused (${busyWhy}): ${entry.path}`);
     return { status: 503, body: { error: `This file is ${busyWhy} — try again when that is done.`, code: "busy" } };
   }
-  const roots = [...config.LIBRARIES.movies, ...config.LIBRARIES.shows];
-  let result;
-  // Windows: a file another process has open can't be unlinked. Usually it is the
-  // server's own background readers (intros, credits, subtitle timing), which let go
-  // within seconds.
-  for (let tries = 0; ; tries++) {
-    try {
-      result = libfiles.deleteVideoFile(entry.path, roots, config.SUBTITLE_EXTENSIONS);
-      break;
-    } catch (err) {
-      const busy = err && /^(EBUSY|EPERM|EACCES)$/.test(err.code || "") && fs.existsSync(entry.path);
-      if (busy && tries < 40) { await new Promise((r) => setTimeout(r, 250)); continue; }
-      // (503, not 409: the page reads every 409 as "someone is playing it")
-      if (busy) return { status: 503, body: { error: "The server is still reading this file — try again in a minute.", code: "busy" } };
-      const refusal = /outside the library/.test(err.message);
-      return { status: refusal ? 400 : 500, body: { error: refusal ? err.message : `Delete failed: ${err.message}` } };
-    }
-  }
+  const { result, ...no } = await removeVideo(entry.path);
+  if (!result) return no;
   if (rescan) {
     scanner.scan(entry.path);
     realtime.libraryUpdated();
@@ -296,7 +314,7 @@ const noteRemoved = (rows) => { if (rows.length) require("../media/untouched").n
 // still one of a title's copies right now. A copy someone is playing is refused; the
 // last copy on disk needs confirmLast. The download jobs that wrote it go with it;
 // watch history stays (it is per title).
-const deleteCopy = (ref, confirmLast, { rescan = true } = {}) => {
+const deleteCopy = async (ref, confirmLast, { rescan = true } = {}) => {
   const copies = require("../media/copies");
   const R = (status, body) => ({ status, body });
   const where = copies.resolveRef(ref, config.LIBRARIES, config.VIDEO_EXTENSIONS);
@@ -314,14 +332,16 @@ const deleteCopy = (ref, confirmLast, { rescan = true } = {}) => {
     console.warn(`[admin] copy delete refused (${may.code}): ${where.abs}`);
     return R(409, { error: may.error, code: may.code });
   }
-  const roots = [...config.LIBRARIES.movies, ...config.LIBRARIES.shows];
-  let result;
-  try {
-    result = libfiles.deleteVideoFile(where.abs, roots, config.SUBTITLE_EXTENSIONS, config.VIDEO_EXTENSIONS);
-  } catch (err) {
-    const refusal = /outside the library/.test(err.message);
-    console.warn(`[admin] copy delete failed: ${where.abs}: ${err.message}`);
-    return R(refusal ? 400 : 500, { error: refusal ? err.message : `Delete failed: ${err.message}` });
+  // (the drive mover may be at it, as with a whole file)
+  const busyWhy = require("../lib/busyfiles").busyWhy(where.abs);
+  if (busyWhy) {
+    console.warn(`[admin] copy delete refused (${busyWhy}): ${where.abs}`);
+    return R(503, { error: `This file is ${busyWhy} — try again when that is done.`, code: "busy" });
+  }
+  const { result, ...no } = await removeVideo(where.abs);
+  if (!result) {
+    console.warn(`[admin] copy delete failed: ${where.abs}: ${no.body.error}`);
+    return no;
   }
   // The jobs that wrote this file are history about a file that is gone.
   const downloads = require("../media/downloads");
@@ -336,10 +356,9 @@ const deleteCopy = (ref, confirmLast, { rescan = true } = {}) => {
   console.log(`[admin] deleted copy of "${hit.grp.title}"${hit.grp.kind === "episode" ? ` S${hit.grp.season}E${hit.grp.episode}` : ""} → ${result.deleted.join(", ")} (${result.freedBytes} bytes)${hit.grp.files <= 1 ? " — it was the last copy" : ""}${jobsRemoved.length ? `; removed download ${jobsRemoved.join(", ")}` : ""}`);
   return R(200, { ok: true, ...result, jobsRemoved, wasLast: hit.grp.files <= 1 });
 };
-router.post("/api/admin/library/copies/delete", (req, res) => {
+router.post("/api/admin/library/copies/delete", (req, res, next) => {
   const { ref, confirmLast } = req.body || {};
-  const r = deleteCopy(ref, confirmLast);
-  res.status(r.status).json(r.body);
+  deleteCopy(ref, confirmLast).then((r) => res.status(r.status).json(r.body)).catch(next);
 });
 
 // ---------- Overnight (media/overnight.js) ----------
@@ -370,17 +389,16 @@ router.get("/api/admin/library/freeup", async (req, res) => {
   const freespace = require("../media/freespace");
   let out;
   // (Express 4 does not catch a throw in an async route: answer it here)
-  try { out = freespace.gather({ days: req.query.days }); } catch (err) {
+  try { out = await slowly(freespace.gathering({ days: req.query.days }), { ms: 20 }); } catch (err) {
     console.warn("[admin] free up space list failed:", err && err.message ? err.message : err);
     return res.status(500).json({ error: "Could not read what is safe to remove." });
   }
-  const roots = [...new Set([...config.LIBRARIES.movies, ...config.LIBRARIES.shows])];
-  let free = null;
-  let total = null;
-  for (const root of roots) {
-    const s = await disk.space(root);
-    if (s && (free == null || s.free < free)) { free = s.free; total = s.total; }
-  }
+  // (the same room as Home says: several drives in use count together)
+  const all = [];
+  for (const root of new Set([...config.LIBRARIES.movies, ...config.LIBRARIES.shows])) all.push(await disk.space(root));
+  let drives = [];
+  try { drives = require("../lib/drives").summaryFacts(); } catch {}
+  const { free = null, total = null } = require("../lib/adminsummary").roomOf(drives, all) || {};
   let forecast = null;
   try { forecast = require("../media/diskforecast").measure(free); } catch {}
   res.json({ ...out, disk: { free, total }, forecast });
@@ -397,7 +415,7 @@ router.post("/api/admin/library/freeup/delete", async (req, res) => {
   if (keys.length > 2000) return res.status(400).json({ error: "Too many at once" });
   const freespace = require("../media/freespace");
   let fresh;
-  try { fresh = freespace.gather({ days: req.body.days }); } catch (err) {
+  try { fresh = await slowly(freespace.gathering({ days: req.body.days }), { ms: 20 }); } catch (err) {
     console.warn("[admin] free up space check failed:", err && err.message ? err.message : err);
     return res.status(500).json({ error: "Could not check what is safe to remove — nothing was removed." });
   }
@@ -421,6 +439,10 @@ router.post("/api/admin/library/freeup/delete", async (req, res) => {
       skipped.push({ key, name: row.name, reason: "in-use", why: "Being watched right now — kept" });
       continue;
     }
+    if (onAwayDrive(row.ids || [row.id])) {
+      skipped.push({ key, name: row.name, reason: "failed", why: AWAY });
+      continue;
+    }
     let bytes = 0;
     let fail = null;
     if (row.group === "idle" || row.group === "never" || row.group === "away") {
@@ -441,7 +463,7 @@ router.post("/api/admin/library/freeup/delete", async (req, res) => {
       }
       if (any) fail = null;
     } else if (row.kind === "copy") {
-      const r = deleteCopy(row.ref, false, { rescan: false });
+      const r = await deleteCopy(row.ref, false, { rescan: false });
       if (r.status === 200) bytes = typeof r.body.freedBytes === "number" ? r.body.freedBytes : row.sizeBytes;
       else fail = r;
     }
@@ -613,11 +635,13 @@ router.get("/api/admin/sessions", (req, res) => {
   let out = telemetry.sessions.data;
   if (profile) out = out.filter((s) => (s.profile || "").toLowerCase() === profile);
   if (q) out = out.filter((s) => (s.content || "").toLowerCase().includes(q));
-  res.json(out.slice(0, limit));
+  // (an old viewing knows only the name: say whose it is, so the page can lead there)
+  const ids = new Map(profiles.list().map((p) => [p.name, p.id]));
+  res.json(out.slice(0, limit).map((s) => (s.profileId || !ids.has(s.profile) ? s : { ...s, profileId: ids.get(s.profile) })));
 });
 
 // Server + torrent health for the Server tab.
-router.get("/api/admin/server", (req, res) => {
+router.get("/api/admin/server", toolsKnown, (req, res) => {
   const mem = process.memoryUsage();
   const cl = torrent.clientIfLoaded();
   const torrents = (cl ? cl.torrents : []).map((t) => ({
@@ -689,13 +713,29 @@ router.post("/api/admin/profile-requests/:id/reject", (req, res) => {
 });
 
 // Lock or unlock a profile. Locked profiles can't be entered or unlocked (even
-// with the right password) and all their live sessions are revoked on lock.
+// with the right password), and their open screens are told to go: a film that is
+// playing asks nothing that would refuse it. Unlocked, their sign-ins count again.
 router.post("/api/admin/profiles/:id/lock", (req, res) => {
   const locked = !!(req.body || {}).locked;
   const p = profiles.setLocked(req.params.id, locked);
   if (!p) return res.status(404).json({ error: "Not found" });
+  // (somebody else may sit at a browser that keeps this one signed in)
+  if (locked) putOut(realtime.clientsOfProfile(p).filter((c) => !c.profileId || c.profileId === p.id), "Signed out by the admin");
   res.json(p);
 });
+
+// Tell these screens "kicked" and close them. -> how many were told
+const putOut = (clients, reason, extra = {}) => {
+  let told = 0;
+  for (const c of clients) {
+    try {
+      c.ws.send(JSON.stringify({ type: "kicked", reason: reason || "", ...extra }));
+      c.ws.close(1000, "Kicked");
+      told++;
+    } catch {}
+  }
+  return told;
+};
 
 // ---------- the People tab, in one payload ----------
 // Sign a profile out EVERYWHERE, now: every sign-in session and unlock token is
@@ -705,79 +745,72 @@ router.post("/api/admin/profiles/:id/lock", (req, res) => {
 // carrying on as a visitor (lib/resetgate.js). `extra` rides the message (`reset:
 // true` tells a tab why). -> { kicked: sockets told, sessions: sign-ins ended }
 const kickProfile = (p, reason, extra = {}) => {
-  let kicked = 0;
-  for (const c of realtime.clientsOfProfile(p)) {
-    try {
-      c.ws.send(JSON.stringify({ type: "kicked", reason: reason || "", ...extra }));
-      c.ws.close(1000, "Kicked");
-      kicked++;
-    } catch {}
-  }
+  const kicked = putOut(realtime.clientsOfProfile(p), reason, extra);
   const sessions = require("../lib/sessions").revokeAllFor(p.id, { remember: true });
   profiles.revokeTokensFor(p.id, { remember: true });
   return { kicked, sessions };
 };
 
-router.get("/api/admin/people", (req, res) => {
-  const replacedBy = require("../media/replace").forProfile;
-  const sessions = require("../lib/sessions");
+const openScreens = () => [...realtime.clients.values()].map(realtime.publicClient);
+// (by who they are; a screen that only knows a name goes by that)
+const screensOf = (p, clients) => clients.filter((c) => (c.profileId ? c.profileId === p.id : !!c.profile && (c.profile === p.name || c.profile === p.id)));
+// One person as a line of a list: who, how they sign in, what they do now.
+const personLine = (p, clients) => ({
+  id: p.id,
+  name: p.name,
+  realName: p.realName || null,
+  avatar: p.avatar,
+  avatarImage: p.avatarImage || null,
+  color: p.color,
+  username: p.username || null,
+  email: p.email || null,
+  hasGoogle: !!p.googleSub,
+  claimed: profiles.isClaimed(p),
+  hasPassword: !!p.passwordHash,
+  locked: !!p.locked,
+  mustReset: profiles.resetDue(p.id), // a new password is due: nothing else works for them until it is saved
+  kids: profiles.kidsOf(p.id), // { maxAge } while children mode is on, else null (older admin pages)
+  // children mode: on/off, the age, since when, and whether the account has its
+  // passcode (never the passcode itself)
+  childMode: { ...(profiles.childModeOf(p.id) || { maxAge: null, since: null }), on: !!profiles.childModeOf(p.id), passcodeSet: profiles.childPassSet(p.id), passcodeFromPin: !!(p.childPass && p.childPass.from === "household-pin") },
+  lastSeen: profiles.lastSeenBefore(p.id) || null,
+  live: screensOf(p, clients).map((c) => ({ id: c.id, activity: c.activity, details: c.details })),
+});
+// …and with everything their own page says.
+const personWhole = (p, clients) => {
   const downloads = require("../media/downloads");
   const bans = realtime.bans.data || {};
-  const clients = [...realtime.clients.values()].map(realtime.publicClient);
-  const jobs = (downloads.rawJobs ? downloads.rawJobs() : []) || [];
-  const ipNames = new Map(); // address → the people who have unlocked a profile from it
-  const people = profiles.list().map((p) => {
-    const rows = profiles.accessFor(p.id);
-    for (const r of rows) {
-      if (!ipNames.has(r.ip)) ipNames.set(r.ip, new Set());
-      ipNames.get(r.ip).add(p.name);
-    }
-    const entries = Object.entries(profiles.getProgress(p.id));
-    const mine = jobs
-      .filter((j) => j.profile && (j.profile === p.id || j.profile === p.name))
-      .sort((a, b) => (b.at || 0) - (a.at || 0));
-    const live = clients.filter((c) => c.profile && (c.profile === p.name || c.profile === p.id));
-    return {
-      id: p.id,
-      name: p.name,
-      realName: p.realName || null,
-      avatar: p.avatar,
-      avatarImage: p.avatarImage || null,
-      color: p.color,
-      username: p.username || null,
-      email: p.email || null,
-      hasGoogle: !!p.googleSub,
-      claimed: profiles.isClaimed(p),
-      claimedAt: p.claimedAt || null,
-      hasPassword: !!p.passwordHash,
-      locked: !!p.locked,
-      mustReset: profiles.resetDue(p.id), // a new password is due: nothing else works for them until it is saved
-      passwordSetup: profiles.setupDue(p.id), // ...a FIRST one (signs in with Google only)
-      authLog: require("../lib/authlog").forProfile(p.id, 8), // resets, password changes (no secrets)
-      kids: profiles.kidsOf(p.id), // { maxAge } while children mode is on, else null (older admin pages)
-      // children mode: on/off, the age, since when, and whether the account has its
-      // passcode (never the passcode itself)
-      childMode: { ...(profiles.childModeOf(p.id) || { maxAge: null, since: null }), on: !!profiles.childModeOf(p.id), passcodeSet: profiles.childPassSet(p.id), passcodeFromPin: !!(p.childPass && p.childPass.from === "household-pin") },
-      lastSeen: rows.reduce((m, r) => Math.max(m, r.last || 0), 0) || null,
-      ipCount: new Set(rows.map((r) => r.ip)).size,
-      fails: rows.reduce((n, r) => n + (r.fails || 0), 0),
-      access: rows.slice(0, 8).map((r) => ({
-        ip: r.ip, device: r.device, first: r.first, last: r.last,
-        count: r.count, fails: r.fails || 0, banned: !!bans[r.ip],
-      })),
-      sessions: sessions.listFor(p.id).length,
-      live: live.map((c) => ({
-        id: c.id, ip: c.ip, device: c.device, activity: c.activity, details: c.details, connectedAt: c.connectedAt,
-      })),
-      downloads: mine.slice(0, 5).map((j) => downloads.publicJob(j)),
-      downloadsTotal: mine.length,
-      // the copies this person replaced ("Get another version", media/replace.js): what, why, how it ended
-      replaced: (() => { try { return replacedBy(p.id).slice(0, 5); } catch { return []; } })(),
-      started: entries.length,
-      finished: entries.filter(([, v]) => v.finished).length,
-      watchlistCount: (profiles.watchlistItems(p.id) || []).length,
-    };
-  });
+  const rows = profiles.accessFor(p.id);
+  const mine = ((downloads.rawJobs ? downloads.rawJobs() : []) || [])
+    .filter((j) => j.profile && (j.profile === p.id || j.profile === p.name))
+    .sort((a, b) => (b.at || 0) - (a.at || 0));
+  return {
+    ...personLine(p, clients),
+    claimedAt: p.claimedAt || null,
+    passwordSetup: profiles.setupDue(p.id), // (a FIRST password is due: signs in with Google only)
+    authLog: require("../lib/authlog").forProfile(p.id, 8), // resets, password changes (no secrets)
+    fails: rows.reduce((n, r) => n + (r.fails || 0), 0),
+    access: rows.slice(0, 8).map((r) => ({
+      ip: r.ip, device: r.device, first: r.first, last: r.last,
+      count: r.count, fails: r.fails || 0, banned: !!bans[r.ip],
+    })),
+    sessions: require("../lib/sessions").listFor(p.id).length,
+    live: screensOf(p, clients).map((c) => ({
+      id: c.id, ip: c.ip, device: c.device, activity: c.activity, details: c.details, connectedAt: c.connectedAt,
+    })),
+    downloads: mine.slice(0, 5).map((j) => downloads.publicJob(j)),
+    downloadsTotal: mine.length,
+    // the copies this person replaced ("Get another version", media/replace.js): what, why, how it ended
+    replaced: (() => { try { return require("../media/replace").forProfile(p.id).slice(0, 5); } catch { return []; } })(),
+  };
+};
+
+// `?list=1`: a line for each person (the admin's lists); without it everything about
+// everybody. One person's own page asks for that person.
+router.get("/api/admin/people", (req, res) => {
+  const bans = realtime.bans.data || {};
+  const clients = openScreens();
+  const people = profiles.list().map((p) => (req.query.list ? personLine : personWhole)(p, clients));
   res.json({
     authMode: require("../lib/authmode").get(),
     // kids profiles: is the household PIN set, and the limits on offer
@@ -795,8 +828,21 @@ router.get("/api/admin/people", (req, res) => {
       return { id: r.id, profileId: r.profileId, name: p ? p.name : "?", note: r.note, requestedAt: r.requestedAt, ip: r.ip, device: r.device };
     }),
     bans: Object.entries(bans).map(([ip, b]) => ({ ip, reason: (b && b.reason) || "", at: b && b.at })),
-    clients: clients.map((c) => ({ ...c, names: [...(ipNames.get(c.ip) || [])] })),
+    ...(req.query.list ? {} : { clients }), // every open screen, whole
     people,
+  });
+});
+// One person: everything about them, what they watched lately, and what they watch this second.
+router.get("/api/admin/people/:id", (req, res) => {
+  const p = profiles.list().find((x) => x.id === req.params.id);
+  if (!p) return res.status(404).json({ error: "That person is not here any more." });
+  const live = require("../lib/activity").gather();
+  res.json({
+    ...personWhole(p, openScreens()),
+    recent: telemetry.sessions.data.filter((s) => (s.profileId ? s.profileId === p.id : s.profile === p.name) && (s.live || s.watchedSec >= 5)).slice(0, 60),
+    at: live.at,
+    now: live.now.filter((r) => r.person && r.person.id === p.id),
+    screens: live.screens.filter((g) => g.person && g.person.id === p.id),
   });
 });
 
@@ -851,12 +897,19 @@ router.post("/api/admin/profiles/:id/kick", (req, res) => {
 });
 
 // ---------- password resets people asked for (lib/pwreset.js) ----------
+// Why this person gets no code just now, or null: the sign-in page would not take it
+// (resetTarget in routes/auth.js).
+const noCodeFor = (p) => (profiles.kidsOf(p.id) ? { error: "A kids profile: use Set password instead.", kidsProfile: true }
+  : p.locked ? { error: "The profile is locked. Unlock it first." } : null);
 // Approve: the device that asked continues by itself (its ticket turns into a reset
 // token), and the admin gets a one-time code to read out, for when that screen was
 // closed. Decline: the waiting screen says so.
 router.post("/api/admin/reset-requests/:id/approve", (req, res) => {
   const pwreset = require("../lib/pwreset");
-  const r = pwreset.decide(req.params.id, true);
+  const asked = pwreset.pendingForAdmin().find((x) => x.id === req.params.id);
+  const p = asked && profiles.list().find((x) => x.id === asked.profileId);
+  if (p && noCodeFor(p)) return res.status(400).json(noCodeFor(p)); // (the request stays, for when it can be)
+  const r = p && pwreset.decide(asked.id, true);
   if (!r) return res.status(404).json({ error: "That request is gone (answered, expired or asked again)." });
   const c = pwreset.issueCode(r.profileId);
   require("../lib/authlog").add("reset-approved", { profileId: r.profileId, by: "admin" });
@@ -873,8 +926,7 @@ router.post("/api/admin/reset-requests/:id/decline", (req, res) => {
 router.post("/api/admin/profiles/:id/reset-code", (req, res) => {
   const p = profiles.list().find((x) => x.id === req.params.id);
   if (!p) return res.status(404).json({ error: "Not found" });
-  if (profiles.kidsOf(p.id)) return res.status(400).json({ error: "A kids profile: use Set password instead.", kidsProfile: true });
-  if (p.locked) return res.status(400).json({ error: "The profile is locked. Unlock it first." });
+  if (noCodeFor(p)) return res.status(400).json(noCodeFor(p));
   const c = require("../lib/pwreset").issueCode(p.id);
   require("../lib/authlog").add("reset-code-given", { profileId: p.id, by: "admin" });
   res.json({ ok: true, code: c.code, expiresAt: c.expiresAt });
@@ -926,8 +978,16 @@ router.delete("/api/admin/profiles/:id", (req, res) => {
   res.json({ ok: true, kicked: r.kicked, sessions: r.sessions });
 });
 
+// An IPv6 address as a connection is known by: a router's page writes it in capitals or
+// with all its zeros, a web server's log puts "::ffff:" before an IPv4 one, and a block on
+// that spelling blocked nobody.
+const known = (said) => {
+  const ip = String(said || "").replace(/^::ffff:(?=\d+\.)/i, "");
+  try { return require("net").isIPv6(ip) ? new URL(`http://[${ip}]`).hostname.slice(1, -1) : ip; } catch { return ip; }
+};
 router.post("/api/admin/ban", (req, res) => {
-  const { ip, reason } = req.body || {};
+  const { reason } = req.body || {};
+  const ip = known((req.body || {}).ip);
   if (!ip) return res.status(400).json({ error: "ip required" });
   // Bans apply to HTTP as well as websockets (server.js), so banning the address you
   // are administering FROM would lock you out of this API, with no way back but
@@ -994,10 +1054,12 @@ router.get("/api/admin/phone-app", (req, res) => {
 // The Restart button. The reply goes out first, then the server shuts down cleanly
 // (lib/shutdown.js) and exits with the code its supervisor reads as "start me again
 // now" (lib/supervisor.js). When nothing supervises the server it is NOT stopped:
-// 409 with the sentence to show.
+// 409 with the sentence to show. So too in the middle of an update.
 router.post("/api/admin/update/restart", (req, res) => {
   const supervisor = require("../lib/supervisor");
   if (!supervisor.detect()) return res.status(409).json({ ok: false, supervised: false, error: supervisor.NOT_SUPERVISED });
+  const updating = require("../lib/adminactions").updating();
+  if (updating) return res.status(409).json({ ok: false, error: updating });
   res.json({ ok: true, by: supervisor.detect() });
   setTimeout(() => { supervisor.requestRestart("restart from the admin page"); }, 400);
 });

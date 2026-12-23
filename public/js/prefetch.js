@@ -40,7 +40,7 @@ export const allowed = () => {
   return true;
 };
 // art is only worth fetching ahead on a connection that is not the bottleneck
-const fast = () => {
+export const fast = () => {
   if (netTier() === "slow") return false;
   if (fastNet()) return true;
   const c = navigator.connection;
@@ -75,6 +75,10 @@ const WARM = {
     quiet(loadLibrary());
     quiet(api.popular(state.profile ? state.profile.id : undefined, { low: true }));
     if (!isKids()) quiet(api.aiStatus({ low: true }));
+  },
+  "#/you": () => {
+    quiet(import("./screens/preferences.js"));
+    if (state.profile) quiet(api.mine(state.profile.id, { low: true }));
   },
 };
 

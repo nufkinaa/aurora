@@ -11,6 +11,7 @@ import {cardArt, CARD_W, CARD_H, WIDE_W, WIDE_H, COMPACT_W, COMPACT_H, FRAME_W, 
 import {onMessage} from '../realtime';
 import {trackError} from '../usage';
 import {blurOf, markDrawn, wasDrawn} from '../blur';
+import {goingWords} from '../leadWords';
 import {openPeek} from '../overlay';
 import theme from '../theme';
 import {firstPoster} from '../telemetry'; // [analytics]
@@ -121,7 +122,9 @@ function Card({
   const says = !hideLabel && (landscape || item.upNext || !!line);
   const name = ltr(String((isEpisode && item.showTitle) || item.title || ''));
   const title = says || mark ? name : '';
-  const sub = mark ? ltr(mark) : !says ? '' : isEpisode ? `S${item.season} E${item.episode}${item.title && item.title !== item.showTitle ? ` · ${item.title}` : ''}` : line;
+  // (in Continue Watching it says how much is left; the name of the episode the ring is on stands beside the heading)
+  const going = frame ? goingWords(item) : null;
+  const sub = mark ? ltr(mark) : !says ? '' : going ? [going.number, going.much].filter(Boolean).join(' · ') : isEpisode ? `S${item.season} E${item.episode}${item.title && item.title !== item.showTitle ? ` · ${item.title}` : ''}` : line;
 
   // ---- the picture's life, as native reports it -----------------------------
   const art = React.useRef<React.ElementRef<typeof AuroraCard> | null>(null);
@@ -189,6 +192,7 @@ function Card({
         title={title || undefined}
         sub={sub || undefined}
         pct={pct ?? undefined}
+        going={frame}
         tileTitle={tileShown ? [name, sub].filter(Boolean).join('\n') : undefined}
         onImageLoaded={onImageLoaded}
         onImageFailed={onImageFailed}

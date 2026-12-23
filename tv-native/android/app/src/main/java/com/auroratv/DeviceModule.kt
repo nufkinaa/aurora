@@ -224,6 +224,7 @@ class DeviceModule(private val ctx: ReactApplicationContext) :
 
   private val listener =
       JankStats.OnFrameListener { fd: FrameData ->
+        if (screen.isEmpty()) return@OnFrameListener
         val nanos = if (fd is FrameDataApi31) fd.frameDurationTotalNanos else fd.frameDurationUiNanos
         synchronized(stats) { stats.getOrPut(screen) { Histogram() }.add(nanos / 1_000_000.0, fd.isJank) }
       }
@@ -248,7 +249,7 @@ class DeviceModule(private val ctx: ReactApplicationContext) :
     }
   }
 
-  /** Start (or resume) counting frames, tagged with `name` from now on. */
+  /** Start (or resume) counting frames, tagged with `name` from now on; "": they are not counted. */
   @ReactMethod
   fun setFrameScreen(name: String) {
     main.post {

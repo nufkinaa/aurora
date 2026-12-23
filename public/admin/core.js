@@ -2,6 +2,7 @@
 // words for numbers and times, messages, dialogs.
 
 import { FACES, FACES_V } from "/js/facelist.js";
+import "/js/keyboard.js"; // (a panel stands on an iPhone's keyboard, not behind it)
 
 // ---------- html ----------
 class Html { constructor(s) { this.s = s; } toString() { return this.s; } }
@@ -92,6 +93,16 @@ export const shared = (path, ms = 20000) => {
   return answer;
 };
 export const forget = (part = "") => { for (const k of kept.keys()) if (k.includes(part)) kept.delete(k); };
+
+// A screen opens with what is quick (`d`); each of `late` (name → promise) takes its place
+// when it comes. Until then the screen shows what it knew before, or leaves it open.
+export const fillIn = (s, d, late) => {
+  const all = { ...s.data, ...d };
+  for (const [k, p] of Object.entries(late)) p.then((v) => { all[k] = v; if (s.data === all && s.live) s.draw(); }).catch(() => {});
+  return all;
+};
+// (an answer the screen can do without)
+export const soft = (path, fallback = null) => call(path).catch(() => fallback);
 
 // ---------- words ----------
 export const n = (count, one, many = one + "s") => `${count.toLocaleString("en")}\u00a0${count === 1 ? one : many}`;
@@ -246,7 +257,8 @@ export const words = (act, chosen, options) =>
   h`<div class="words" role="tablist">${options.map(([id, label]) => h`<button type="button" role="tab" aria-selected="${id === chosen ? "true" : "false"}" data-do="${act}" data-id="${id}">${label}</button>`)}</div>`;
 export const section = (title, inside, side = "") => h`<section data-k="${title}"><header><h2>${title}</h2>${side}</header>${inside}</section>`;
 // The house in numbers: { to, of (its place), ic, value, label, note, cls }
-export const numbers = (all) => h`<nav class="numbers" data-k="numbers">${all.map((x) => h`<a href="#/${x.to}" class="t${x.of} ${x.cls || ""}" data-k="${x.label}">${icon(x.ic)}<b>${x.value}</b><span>${x.label}</span><small>${x.note || ""}</small></a>`)}</nav>`;
+const number = (x) => h`${icon(x.ic)}<b>${x.value}</b><span>${x.label}</span><small>${x.note || ""}</small>`;
+export const numbers = (all) => h`<div class="numbers" data-k="numbers">${all.map((x) => (x.to ? h`<a href="#/${x.to}" class="t${x.of} ${x.cls || ""}" data-k="${x.label}">${number(x)}</a>` : h`<div class="t${x.of} ${x.cls || ""}" data-k="${x.label}">${number(x)}</div>`))}</div>`;
 // The field that narrows a list (its word is kept in s.ui.q, as the list is).
 export const seek = (s, label) => h`<label class="seek" data-k="seek"><span class="sr">${label}</span>${icon("find")}<input type="search" value="${s.ui.q || ""}" placeholder="${label}" data-input="q" enterkeyhint="search" autocomplete="off"></label>`;
 export const empty = (text, act = "") => h`<div class="empty">${arc()}<p>${text}</p>${act}</div>`;
@@ -286,8 +298,9 @@ export const copy = async (text, said = "Copied") => {
     ta.value = text;
     (document.querySelector("dialog[open]") || document.body).append(ta);
     ta.select();
-    document.execCommand("copy");
+    const done = document.execCommand("copy");
     ta.remove();
+    if (!done) return toast("That could not be copied. Press once more.");
   }
   toast(said);
 };

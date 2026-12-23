@@ -238,7 +238,7 @@ ui.test("Help me choose: one title with its reason, another at a press, the one 
   const name = () => page.evaluate(() => document.querySelector(".choose-hero [data-ui='choose.play']").getAttribute("aria-label").slice(5));
   const changes = (was) => page.waitForFunction((w) => !document.querySelector("[data-ui='choose.play']").getAttribute("aria-label").endsWith(w), was);
   const had = [await name()];
-  assert.match(await page.textContent(".choose-hero .hero-small"), /Because you watched Heat|Many people are watching it now/);
+  assert.match(await page.textContent(".choose-hero .hero-small"), /Because you watched Heat|Popular right now/);
   const facts = await page.textContent(".choose-hero .facts");
   assert.match(facts, /1h 30m/);
   assert.doesNotMatch(facts, /ends/, "this film has to come first: nobody knows when it would end");

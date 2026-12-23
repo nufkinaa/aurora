@@ -2,6 +2,7 @@
    and here is what a hand needs on top: its places at the thumb, whole cards with the
    next one looking round the edge, and nothing smaller than a fingertip. */
 @media (--tablet) {
+  html { touch-action: manipulation; } /* (two taps are not a magnifying glass; two fingers still are) */
   .dock { padding-inline: calc(max(10px, 50vw - 390px) + var(--safe-l)) calc(max(10px, 50vw - 390px) + var(--safe-r)); -webkit-user-select: none; user-select: none; }
   .dock a { font-size: .78rem; -webkit-touch-callout: none; }
   /* (the bar goes, and leaves a strip of itself behind the clock) */
@@ -18,7 +19,7 @@
   .btn.small, .modal-x, .file-bar .icon-btn { min-height: 44px; } .btn-icon.small, .modal-x { width: 44px; }
   .card-more { width: 44px; height: 44px; right: -10px; top: -7px; }
   .search-mic, .find-field .search-mic, .find-field .icon-btn { width: 44px; height: 44px; }
-  .words > * { padding-block: 11px; min-width: 44px; } .seasons .icon-btn { margin-inline-start: 0; } .find-looked button { min-width: 44px; }
+  .words > * { padding-block: 11px; min-width: 44px; } .pick-top .link-btn { min-width: 44px; text-align: end; } .seasons .icon-btn { margin-inline-start: 0; } .find-looked button { min-width: 44px; }
   .panel-more, .end-card > .btn, .end-next .btn.quiet { min-height: 44px; } .party-reacts button { width: 44px; }
   .row-link { min-height: 44px; margin-block: 0 -10px; } .list-tools { gap: 12px; }
 }
@@ -31,6 +32,10 @@
 @media (--rail) { :root { --cards: 5.4; --gaps: 80px; --wides: 3.3; --wide-gaps: 48px; } }
 @media (--rail) and (min-width: 1100px) { :root { --cards: 6.4; --gaps: 96px; } }
 @media (--rail) and (min-width: 1300px) { :root { --cards: 7.4; --gaps: 112px; --wides: 4.3; --wide-gaps: 64px; } }
+
+/* What stands at the page's edge by itself stands clear of an iPhone's island (the phone on its side), and beside the rail */
+.page-pad, .page-head, .dl-page, .lobby, .loved-foot, .found, .numbers { padding-left: calc(var(--x) + var(--safe-l)); padding-right: calc(var(--x) + var(--safe-r)); }
+.note { margin-left: calc(var(--x) + var(--safe-l)); margin-right: calc(var(--x) + var(--safe-r)); }
 
 /* The rail: the dock, stood up at the left where the thumb of a hand that holds a wide tablet is.
    The picture and the night run on under it. */
@@ -48,9 +53,7 @@
   .bar.away { transform: none; } .bar.away > * { opacity: 1; }
   .bar::before, .bar::after { inset: 0 auto auto 0; width: 100vw; height: var(--safe-t); } .bar::before { opacity: 0; }
 
-  /* what stands at the page's edge by itself stands beside the rail */
-  .page-pad, .page-head, .dl-page, .lobby, .loved-foot, .found, .numbers { padding-left: calc(var(--x) + var(--safe-l)); }
-  .note { margin-left: calc(var(--x) + var(--safe-l)); } .pick-bar { left: var(--safe-l); } .net-line { left: calc(50% + 44px); }
+  .pick-bar { left: var(--safe-l); } .net-line { left: calc(50% + 44px); }
   /* (what covers the rail has the whole width) */
   .door { --bar-h: calc(58px + var(--safe-t)); } html.door .bar { inset: 0 0 auto; width: auto; height: calc(58px + var(--safe-t)); padding: var(--safe-t) 0 0; flex-direction: row; } html.door .bar .brand :is(img, svg) { width: 28px; height: 28px; border-radius: 8px; }
   .player, .door, html.film #toasts, html:is(.stage, .remote-open) #app { --safe-l: env(safe-area-inset-left, 0px); }
@@ -66,7 +69,7 @@
 
 /* The player: a time line that is easy to hold, and its picture above the hand, not under it */
 @media (--tablet) {
-  .player { --deck: 138px; } .scrubber { height: 50px; } .track-line { height: 6px; } .track-dot::before { width: 22px; height: 22px; left: -11px; top: -11px; }
+  .player { --deck: 138px; } .scrubber { height: 50px; } .track-line { height: 6px; } .track-dot::before { width: 22px; height: 22px; right: -11px; top: -11px; }
   .scrub-tip { bottom: 62px; font-size: 1.15rem; } .track-time { font-size: 1.05rem; }
   .player.panel-open .player-card:not(.big) { visibility: hidden; }
   /* (Safari lays its own way out of full screen over the corner: Back stands below it) */
@@ -86,3 +89,23 @@
 @media (--tablet) and (display-mode: standalone) { html.deep #back { display: grid; color: #fff; } html.deep .bar { padding-left: calc(var(--x) + var(--safe-l) - 12px); } html.deep .bar .brand { display: none; } }
 @media (--rail) and (display-mode: standalone) { html.deep .bar { padding-left: env(safe-area-inset-left, 0px); } html.deep .bar .brand { display: flex; } #back { order: 1; } }
 @media (--rail) and (display-mode: standalone) and (max-height: 640px) { html.deep .bar .brand { display: none; } html.deep .dock { padding-top: calc(66px + var(--safe-t)); } }
+
+/* A phone, also on its side: the same fingertip. What is a word or a small square keeps its look, and answers as
+   far as half way to its neighbour. */
+@media (--phone) and (pointer: coarse), (pointer: coarse) and (max-height: 499.98px) {
+  .btn.small, .modal-x { min-height: 44px; } .btn-icon.small, .modal-x { width: 44px; }
+  :is(.find, .find-field) .search-mic, .find-field .icon-btn { width: 44px; height: 44px; }
+  .panel-more { min-height: 44px; }
+  .words > *, .row-link { position: relative; }
+  .words > *::before, .row-link::before { content: ""; position: absolute; inset: 0 -11px; }
+  .panel-row .words > * { min-width: 44px; text-align: center; } .panel-row .words > *::before { inset: 0 -3px; }
+  .row-link::before { inset: -11px 0; }
+  .pick-top .link-btn { min-width: 44px; min-height: 44px; margin-block: -6px; text-align: end; }
+}
+/* A phone on its side has the bar of a computer, for a finger; and the camera takes a strip of
+   the page, left or right. */
+@media (pointer: coarse) and (max-height: 499.98px) {
+  .bar .brand { min-width: 44px; } .bar .face { width: 44px; height: 44px; } .find { height: 44px; }
+  .browse-head .genres > :first-child { min-width: 33px; } /* ("All" stands at the very edge of its row: nothing to its left can be pressed) */
+}
+@media (pointer: coarse) { .face-colours button { position: relative; } .face-colours button::before { content: ""; position: absolute; inset: -5px; } }

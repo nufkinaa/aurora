@@ -180,10 +180,11 @@ test("facts read only this person's history (gathered from the live stores)", ()
   };
   const now = Date.now();
   const iso = (h) => new Date(now - h * 3600000).toISOString();
-  stub("src/telemetry.js", { sessions: { data: [
+  const rows = [
     { profile: "Eli", startedAt: iso(26), watchedSec: 6 * 3600, content: "Marathon" },
     { profile: "Dana", startedAt: iso(50), watchedSec: 1800, content: "Short" },
-  ] } });
+  ];
+  stub("src/telemetry.js", { sittingsOf: (p) => rows.filter((s) => s.profile === p.name) });
   stub("src/profiles.js", {
     stateOf: () => ({ progress: {}, titles: {}, ratings: {} }), getWatchlist: (id) => (id === "eli" ? new Array(40).fill({}) : []),
     getProgressView: () => ({}), getStreamItems: () => ({}), nextEpisode: () => null,

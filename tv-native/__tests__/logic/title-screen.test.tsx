@@ -210,6 +210,28 @@ describe('a film with three copies', () => {
   });
 });
 
+describe('marked by hand', () => {
+  test('Undo of "Mark as watched" gives the place back where it was', async () => {
+    const at = {position: 4028, duration: 8888, finished: false, updatedAt: 77};
+    const told: Any[] = [];
+    server.item = () => ({...version('best', 2160), type: 'movie', title: 'The Film', imdbId: 'tt1', duration: 8888, versions: []});
+    server.state = {progress: {best: at}};
+    (api as never as Any).markWatched = async (_p: string, entries: Any[]) => {
+      told.push(...entries);
+      server.state = {progress: {best: entries[0].watched ? {...at, position: 8888, finished: true} : entries[0].restore}};
+    };
+    await open({id: 'best', type: 'movie', title: 'The Film'});
+    await press('detail.more');
+    await press('Mark as watched');
+    expect(told).toEqual([expect.objectContaining({itemId: 'best', watched: true})]);
+    const [, , undo] = mockToast.mock.calls.slice(-1)[0];
+    expect(undo.label).toBe('Undo');
+    await act(async () => undo.onPress());
+    await flush();
+    expect(told[1]).toMatchObject({itemId: 'best', watched: false, restore: {position: 4028, duration: 8888, finished: false, updatedAt: 77}});
+  });
+});
+
 describe('a head start', () => {
   const rests = async (focused: boolean) => {
     mockRest.held = new Set();

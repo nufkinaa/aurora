@@ -1,6 +1,7 @@
 // LEFT and RIGHT on the TV's bar (scrubAccel.ts has the rules and the numbers): a tap steps ten seconds,
 // holding glides faster and faster, and one seek is made when the presses stop. OK goes there at once,
-// BACK puts the marker back. The marker is a live value, so a glide redraws the bar and nothing else.
+// BACK puts the marker back. The marker is a live value, so a glide redraws the bar and nothing else: the
+// time and the small picture here, thirty times a second; the light and the sun move by themselves.
 import {useEffect} from 'react';
 import {
   scrubAlreadyThere,
@@ -32,6 +33,7 @@ export const addScrub = (p: Session) => {
   const draw = (now: number) => {
     const t = scrubShown(p.scrub, now);
     p.marker.set(t == null ? null : {t, thumb: true});
+    p.glide.set(p.scrub.hold);
   };
   const hint = () => {
     const by = Math.round(p.scrub.target - p.scrub.origin);
@@ -82,6 +84,7 @@ export const addScrub = (p: Session) => {
   p.dropScrub = () => {
     const at = p.scrub.open ? scrubCommitTarget(p.scrub, Date.now()) : null;
     p.scrub = scrubClosed();
+    p.glide.set(null);
     stopClock();
     return at;
   };

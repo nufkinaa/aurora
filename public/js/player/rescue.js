@@ -91,7 +91,8 @@ export const addRescue = (player) => {
       if (onAir() || video.webkitCurrentPlaybackTargetIsWireless) return;
       clearInterval(player.audioProbe); // one-shot: decide once real playback ran
       const dec = video.webkitAudioDecodedByteCount;
-      if (typeof dec === "number" && dec === 0) {
+      // (no picture decoded either: this browser counts neither, as a WebKit may)
+      if (dec === 0 && video.webkitVideoDecodedByteCount > 0) {
         player.switchedToTranscode = true;
         if (player.stallTimer) {
           clearInterval(player.stallTimer);

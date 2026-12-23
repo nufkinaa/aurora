@@ -296,7 +296,7 @@ export default function Overlays() {
   const o = useOverlay();
   return (
     <>
-      {o?.kind === 'peek' ? <TitleMenu item={o.item} onRemove={o.onRemove} /> : null}
+      {o?.kind === 'peek' ? <TitleMenu {...o} /> : null}
       {o?.kind === 'report' ? <ReportSheet hint={o.hint} /> : null}
       {o?.kind === 'join' ? <JoinSheet /> : null}
       {o?.kind === 'update' ? <UpdateSheet info={o.info} /> : null}

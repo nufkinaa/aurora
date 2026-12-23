@@ -27,9 +27,16 @@ type Overlay =
   | {kind: 'panel'; panel: React.ReactElement} // a page's own panel (a Sheet), drawn above everything
   | null;
 
-// `removeLabel`: what onRemove is called there. `lead`: the title that carries the page, whose Play is
-// already on it.
-export type Peek = {removeLabel?: string; lead?: boolean};
+export type Peek = {
+  /** what onRemove is called there */
+  removeLabel?: string;
+  /** the title that carries the page: Play and Details stand beside the three dots; `listed`: My List does too */
+  lead?: boolean;
+  listed?: boolean;
+  /** a suggestion: another one in its place, or never this one again */
+  onAnother?: () => void;
+  onDismiss?: () => void;
+};
 
 // One row of the actions sheet (an episode's long-press menu).
 // (uiId: [analytics] which control the row is — "actions.pick" when absent)

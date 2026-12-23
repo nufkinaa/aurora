@@ -10,22 +10,17 @@
 //   - watched on another device meanwhile: the card shows that device's
 //     spot (the server's row), not "new" with no bar;
 //   - "Remove from this row" and its Undo: the card comes back in its place, on the server too.
-// Home opens on the newest of them (the big one, `lead`); the row below is the rest.
+// The row holds all of them, the newest first; the large picture above it is something else.
 const assert = require("node:assert/strict");
 const { suite, player, DESKTOP } = require("./helpers");
 const { IDS } = require("../../scripts/ui-test-server");
 
 const ui = suite();
 
-const PLAY = '[data-ui="home.hero.play"]';
 const CARDS = '[data-kind="continue"] .card';
-// in the page: what is being watched, first the big one, then the row's cards
-const watching = () => {
-  const words = (n) => (n.getAttribute("aria-label") || n.innerText).replace(/\s+/g, " ");
-  const big = document.querySelector(".home .hero-say:has(.hero-small, .hero-big)");
-  const name = big && (big.querySelector(".hero-name img[alt]")?.alt || big.querySelector(".hero-name")?.textContent || "");
-  return [...(big ? [`${name} ${big.innerText}`.replace(/\s+/g, " ")] : []), ...[...document.querySelectorAll('[data-kind="continue"] .card')].map(words)];
-};
+const PLAY = `:nth-match(${CARDS}, 1)`; // (one press on the first card goes on with it)
+// in the page: what is being watched, card by card
+const watching = () => [...document.querySelectorAll('[data-kind="continue"] .card')].map((n) => (n.getAttribute("aria-label") || n.innerText).replace(/\s+/g, " "));
 const labels = (page) => page.evaluate(watching);
 const serverRow = async (api, p) => {
   const h = await api.get(`/api/home?profile=${p.id}`, await api.as(p));
@@ -125,12 +120,15 @@ ui.test("two devices open: what is taken off or saved on one moves on the other 
   await signIn(p);
   await goto("#/");
   await rowIs(page, (ls) => ls.length === 2, "both");
+  const as = await api.as(p);
+  await page.waitForFunction(() => document.querySelector(".home[data-home-fresh=merged]"));
+  await page.waitForTimeout(1500); // (what this page asked for by itself is in)
+  // (taken off on a device whose own socket is down just now)
+  await api.call("DELETE", `/api/profiles/${p.id}/progress/${encodeURIComponent(lib.e2.id)}`, undefined, as);
+  await rowIs(page, (ls) => ls.length === 1 && /Test Film One/.test(ls[0]), "the episode is gone from the open Home");
   const other = await context.newPage();
   await other.goto(`${srv.url}/#/list`, { waitUntil: "domcontentloaded" });
   await other.getByText("Nothing saved yet").waitFor();
-  const as = await api.as(p);
-  await api.call("DELETE", `/api/profiles/${p.id}/progress/${encodeURIComponent(lib.e2.id)}`, undefined, as);
-  await rowIs(page, (ls) => ls.length === 1 && /Test Film One/.test(ls[0]), "the episode is gone from the open Home");
   await api.post(`/api/profiles/${p.id}/watchlist`, { itemId: lib.film2.id }, as);
   await other.locator('.card[aria-label^="Test Film Two"]').waitFor({ timeout: 10000 });
   await other.close();
@@ -180,7 +178,7 @@ ui.test("a series taken off comes back on the same visit once it is watched agai
   await rowIs(page, (ls) => ls.length === 2 && ls.some((l) => /S1 E3/.test(l)), "red before: the series stayed filtered out for the whole visit");
 });
 
-ui.test("Resume starts a film like an episode, the big one and its card; an episode up next, and a mark, can be taken back", async ({ page, api, lib, signIn, freshProfile, goto }) => {
+ui.test("one press on its card goes on with a film like with an episode; an episode up next, and a mark, can be taken back", async ({ page, api, lib, signIn, freshProfile, goto }) => {
   const p = await freshProfile();
   await save(api, p, lib.e1.id, 45, 45);
   await save(api, p, lib.film2.id, 20, 60);
@@ -204,20 +202,21 @@ ui.test("Resume starts a film like an episode, the big one and its card; an epis
   await undo.click();
   await rowIs(page, (ls) => ls.some((l) => /S1 E2/.test(l)), "and back");
   assert.ok((await serverRow(api, p)).some((x) => x.id === lib.e2.id), "the server has it back too");
-  // marked as watched from the big one's menu: Home moves on at once, and back
-  await page.click('[data-ui="home.hero.more"]');
+  // marked as watched from its menu: Home moves on at once, and back
+  await page.locator(CARDS).first().hover();
+  await page.locator(CARDS).first().locator(".card-more").click();
   await page.locator(".menu-wrap:not(.leaving) .menu-line", { hasText: "Mark as watched" }).click(); // (the last menu may still be fading out)
   await rowIs(page, (ls) => ls.length === 2, "the film that was marked is gone");
   await page.locator("#toasts button", { hasText: "Undo" }).last().click();
   await rowIs(page, (ls) => ls.length === 3, "and back again");
 });
 
-ui.test("the second title they begin puts the first one in Also watching at once", async ({ page, api, lib, signIn, freshProfile, goto }) => {
+ui.test("the second title they begin is the first card at once, and the first one stays", async ({ page, api, lib, signIn, freshProfile, goto }) => {
   const p = await freshProfile();
   await save(api, p, lib.film1.id, 20, 60);
   await signIn(p);
   await goto("#/");
-  await rowIs(page, (ls) => ls.length === 1 && /Test Film One/.test(ls[0]), "one title, the big one");
+  await rowIs(page, (ls) => ls.length === 1 && /Test Film One/.test(ls[0]), "one title");
   await page.evaluate((id) => { location.hash = `#/play/${id}`; }, lib.film2.id);
   await player.playing(page, { id: lib.film2.id, min: 0.3 });
   await page.evaluate(() => { document.querySelector(".player video").currentTime = 25; });

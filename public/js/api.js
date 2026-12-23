@@ -204,6 +204,8 @@ const json = async (url, options = {}, attempt = 0) => {
     // (refused by the age gate: children mode)
     if (body && body.kids === true) err.kids = true;
     if (body && body.code) err.code = body.code;
+    // (a title whose file has gone: what it was, and where it is now: gone.js)
+    if (body && (body.was || body.now)) { err.was = body.was || null; err.now = body.now || null; }
     // (auth-round) which input the refusal belongs to, and a 429's wait in seconds
     if (body && typeof body.field === "string") err.field = body.field;
     if (body && typeof body.retryAfter === "number") err.retryAfter = body.retryAfter;
@@ -286,8 +288,9 @@ export const forgetWarm = (prefix = "") => {
   if (!prefix || "/api/home".startsWith(prefix)) homeInFlight.clear();
 };
 
-const post = (url, body) =>
+const post = (url, body, more = null) =>
   json(url, {
+    ...more,
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -312,7 +315,11 @@ const listWrite = (p) => {
   p.then(done, done);
   return p;
 };
-const historyWrite = (p) => { historyGen++; return listWrite(p); };
+const historyWrite = (p) => {
+  historyGen++;
+  for (const k of warm.keys()) if (k.includes("/watch-history?")) warm.delete(k); // (what You shows: `mine`)
+  return listWrite(p);
+};
 const WRITE_WAIT_MS = 3000;
 export const writesSettled = () =>
   writes.size
@@ -531,7 +538,7 @@ export const api = {
   // session → profile unlock token (a signed-in device never retypes the password)
   sessionProfileToken: () => post("/api/auth/profile-token", {}),
   setProfileEmail: (profileId, email) => post(`/api/profiles/${encodeURIComponent(profileId)}/email`, { email }),
-  googleWebFinish: (state, keep) => post("/api/auth/google/web-finish", { state, keep }),
+  googleWebFinish: (state, keep, here) => post("/api/auth/google/web-finish", { state, keep, here }),
   // TV pairing by QR: the phone's confirm screen (#/pair/:code)
   devicePairDescribe: (code) => json(`/api/auth/device/describe/${encodeURIComponent(code)}`),
   devicePairApprove: (code) => post("/api/auth/device/approve", { code }),
@@ -596,11 +603,11 @@ export const api = {
   // `clientId`: this tab's own socket (ws.js keeps it), so the server does not
   // tell the tab that asked that it was signed out
   signOutEverywhere: (id, clientId) => post(`/api/profiles/${id}/signout-everywhere`, clientId ? { clientId } : {}),
-  setTaste: (id, liked) => post(`/api/profiles/${id}/taste`, { liked }),
+  setTaste: (id, liked) => { forgetWarm(`/api/profiles/${id}/watch-history`); return post(`/api/profiles/${id}/taste`, { liked }); }, // (You counts them)
   // the swipe picker: the next cards, and one answer (verdict null = take it back)
   tasteDeck: (id, { n = 6, queued = [] } = {}) =>
     json(`/api/profiles/${id}/taste/deck?n=${n}${queued.length ? `&queued=${queued.map(encodeURIComponent).join(",")}` : ""}`),
-  tasteAnswer: (id, body) => post(`/api/profiles/${id}/taste/answer`, body),
+  tasteAnswer: (id, body) => { forgetWarm(`/api/profiles/${id}/watch-history`); return post(`/api/profiles/${id}/taste/answer`, body); },
   updateProfile: (id, fields) =>
     json(`/api/profiles/${id}`, {
       method: "PUT",
@@ -628,13 +635,17 @@ export const api = {
   // at, sentAt } when the position was reached earlier (sentAt is this device's clock, so its
   // offset does not matter), or { undo: true }.
   saveProgress: (id, itemId, position, duration, item, extra = null) =>
-    historyWrite(post(`/api/profiles/${id}/progress`, { itemId, position, duration, item, ...(extra || {}) })),
+    historyWrite(post(`/api/profiles/${id}/progress`, { itemId, position, duration, item, ...(extra || {}) }, { keepalive: true })), // (it outlives a page that is closed)
   clearProgress: (id, itemId) =>
     historyWrite(json(`/api/profiles/${id}/progress/${encodeURIComponent(itemId)}`, { method: "DELETE" })),
   // What this person has watched, one line per film or show; one line of it gone, or (no key) all.
   watchHistory: (id) => json(`/api/profiles/${id}/watch-history`),
-  forgetHistory: (id, key = null) =>
-    historyWrite(json(`/api/profiles/${id}/watch-history${key ? `/${encodeURIComponent(key)}` : ""}`, { method: "DELETE", keepalive: true })),
+  // The page "You": the newest of it -> { items, movies, shows, loved, loves, sec } (in Children mode the items alone)
+  mine: (id, { low = false } = {}) => warmed(`/api/profiles/${id}/watch-history?n=15`, 15 * 1000, { low, after: writesSettled() }),
+  forgetHistory: (id, key = null) => {
+    dispatchEvent(new Event("aurora-forgotten")); // (You keeps its last answer: screens/you.js)
+    return historyWrite(json(`/api/profiles/${id}/watch-history${key ? `/${encodeURIComponent(key)}` : ""}`, { method: "DELETE", keepalive: true }));
+  },
   // Marked by hand: never read as "watched it just now". Unwatched puts back what the mark
   // replaced; `restore` sends the row to put back. One entry, or { items: [...] }.
   markWatched: (id, entry) => historyWrite(post(`/api/profiles/${id}/progress/mark`, entry)),
@@ -696,7 +707,7 @@ export const api = {
   downloadSeen: (id, profile) => post(`/api/downloads/${encodeURIComponent(id)}/seen`, { profile }),
   downloadCancel: (id, profile) => post(`/api/downloads/${encodeURIComponent(id)}/cancel`, { profile }),
   // Clear a failed / declined / canceled request of yours off the page.
-  downloadDismiss: (id, profile) => post(`/api/downloads/${encodeURIComponent(id)}/dismiss`, { profile }),
+  downloadDismiss: (id, profile, undo = false) => post(`/api/downloads/${encodeURIComponent(id)}/dismiss`, { profile, ...(undo ? { undo: true } : {}) }),
 
   // "Problem with this copy? → Get another version" (src/routes/replace.js)
   replaceInfo: (libId, profile) => json(`/api/replace/${encodeURIComponent(libId)}${profile ? `?profile=${encodeURIComponent(profile)}` : ""}`),

@@ -42,6 +42,8 @@ interface NativeProps extends ViewProps {
   sub?: string;
   // How far through, 0 to 100; -1 = no bar.
   pct?: CT.WithDefault<CT.Int32, -1>;
+  // Continue Watching: a point of light where they are, and a long name takes two lines.
+  going?: CT.WithDefault<boolean, false>;
   // The tile's title, drawn when the tile shows.
   tileTitle?: string;
   onImageLoaded?: CT.DirectEventHandler<ImageLoadedEvent>;

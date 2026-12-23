@@ -21,7 +21,7 @@ const JUST_NOW_MS = 10 * 60000;
 
 /** Why there is no page: not for this profile, not here any more, or it did not load. */
 export type Gone = {why: 'closed' | 'missing' | 'failed'; message: string};
-type Refused = Error & {status?: number; passwordResetRequired?: boolean};
+type Refused = Error & {status?: number; passwordResetRequired?: boolean; gone?: {was: {imdbId: string | null} | null}};
 const goneOf = (e: Refused): Gone => ({why: e.status === 403 && !e.passwordResetRequired ? 'closed' : e.status === 404 ? 'missing' : 'failed', message: e.message});
 // Where each place was before it was marked as watched here: marked back, it is there again.
 const before = new Map<string, Progress>();
@@ -63,6 +63,7 @@ export function useTitle(card: HeroItem, profileId: string, live: boolean, onEnd
     api.torrentsOff().then(off => on && setTorrentsOff(off));
     (async () => {
       let item: Item | null = null;
+      let was: string | null = null; // (the server's word on which title a file that has gone was)
       try {
         if (id) item = await api.item(id, profileId);
         else {
@@ -73,7 +74,8 @@ export function useTitle(card: HeroItem, profileId: string, live: boolean, onEnd
         // (a copy that has gone: the title's page stays, as one that is not here)
         const err = e as Refused;
         if (on && !err.status) setCut(true);
-        if (id && (err.status !== 404 || !imdb)) {
+        was = err.gone?.was?.imdbId || null;
+        if (id && (err.status !== 404 || !(imdb || was))) {
           if (on) setGone(goneOf(err));
           return;
         }
@@ -81,7 +83,7 @@ export function useTitle(card: HeroItem, profileId: string, live: boolean, onEnd
       if (!on) return;
       setLib(item);
       setKnown(true);
-      const which = imdb || item?.imdbId || (await resolveImdb(item?.type === 'show' ? 'show' : of, item?.title || c.title, item?.year || c.year));
+      const which = imdb || item?.imdbId || was || (await resolveImdb(item?.type === 'show' ? 'show' : of, item?.title || c.title, item?.year || c.year));
       if (!on) return;
       setImdbId(which);
       if (!which) setAsked(true);

@@ -234,10 +234,14 @@ ui.test("a refusal that says a new password is due raises the screen over a runn
     status: 200, contentType: "application/json",
     body: JSON.stringify({ authMode: "open", user: null, passwordResetRequired: true, resetProfile: { id: p.id, name: p.name, avatar: "🦊", color: "#2c9fe0" } }),
   }));
-  await page.route(`**/api/profiles/${p.id}/watchlist`, (route) => route.fulfill({
+  // (everything about the person is refused, as the server does it: My List itself may lie ready from
+  // before, and is then not asked for again)
+  await page.route(`**/api/profiles/${p.id}/**`, (route) => route.fulfill({
     status: 401, contentType: "application/json",
     body: JSON.stringify({ error: "A new password is needed before this profile can be used again.", signinRequired: true, passwordResetRequired: true, profileId: p.id }),
   }));
+  // (the list is asked for ahead once the page rests, and would open from that answer)
+  await page.evaluate(async () => (await import("/js/api.js")).forgetWarm());
   await goto("#/list", { wait: false });
   await page.waitForSelector(`${at} input[name="currentPassword"]`);
   assert.match(await page.textContent(at), new RegExp(p.name));

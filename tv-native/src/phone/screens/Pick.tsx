@@ -14,10 +14,10 @@ import {warmItem} from '../../prefetch';
 import {track} from '../../usage';
 import {useChoice} from '../../useChoice';
 import {lengthWords} from '../../when';
+import {useRouteShown} from '../../useRouteShown';
 import {phoneNative} from '../native';
-import {usePNav} from '../nav';
+import {goTab, pushPhone, usePNav} from '../nav';
 import {playTitle} from '../playTitle';
-import {setTab} from '../tabs';
 import Bone from '../ui/Bone';
 import Btn from '../ui/Btn';
 import {useDockHeight} from '../ui/Dock';
@@ -44,6 +44,7 @@ export default function Pick() {
   const dock = useDockHeight();
   const choice = useChoice(profileId);
   const {now, before, ahead, n, state, kind} = choice;
+  useRouteShown(!!now || state === 'failed');
   const [send, setSend] = useState('');
   const presses = useRef(0);
   const it = now?.it;
@@ -61,7 +62,7 @@ export default function Pick() {
     track('feat', {f: 'choose_next'});
     choice.again();
   };
-  const together = kid ? null : <Btn quiet small icon="people" label="Choose together" uiId="choose.together" onPress={() => nav.push('GroupPick')} />;
+  const together = kid ? null : <Btn quiet small icon="people" label="Choose together" uiId="choose.together" onPress={() => pushPhone('GroupPick')} />;
 
   return (
     <View style={s.root}>
@@ -73,7 +74,7 @@ export default function Pick() {
             <Empty
               title={kind ? `No ${kind === 'show' ? 'show' : 'movie'} to suggest yet` : 'Nothing to suggest yet'}
               text="Watch or rate a few titles, and suggestions follow."
-              action={kind ? undefined : {label: 'Go to Home', onPress: () => setTab('home')}}
+              action={kind ? undefined : {label: 'Go to Home', onPress: () => goTab('home')}}
             />
           )}
         </View>

@@ -194,6 +194,63 @@ closed("a forgotten password, with Google", {}, async ({ page }) => {
   await inside(page, "Cy");
 });
 
+// An iPhone's Home Screen app has one window: Google opens in it, and the answer finishes in a fresh page
+const IPHONE = { viewport: { width: 393, height: 852 }, device: { hasTouch: true, isMobile: true, deviceScaleFactor: 2 } };
+const onHomeScreen = (page) => page.addInitScript(() => Object.defineProperty(navigator, "standalone", { get: () => true }));
+const googleHere = async (page, words, account) => {
+  const windows = [];
+  page.on("popup", (p) => windows.push(p));
+  await page.locator(`${at} button`, { hasText: words }).tap();
+  await page.locator(account ? `#acct-${account}` : "#mock-cancel").tap();
+  assert.equal(windows.length, 0, "no second window");
+};
+const homeScreen = (name, fn) => ui.test(`Home Screen app: ${name}`, { ...IPHONE, allow: [WALL_401, /status of 404.*web-finish/] }, async (h) => {
+  await setMode(h.api, "closed");
+  try { await onHomeScreen(h.page); await fn(h); } finally { await setMode(h.api, "open"); }
+});
+
+homeScreen("Google signs in, and the title one was sent opens", async ({ page, goto, lib }) => {
+  await goto(`#/movie/${lib.film1.id}`, { wait: false });
+  await googleHere(page, "Continue with Google", "mock-sub-cy");
+  await inside(page, "Cy");
+  await page.waitForFunction((name) => (document.querySelector("#app h1") || {}).textContent === name, lib.film1.title);
+  assert.equal(await page.evaluate(() => localStorage.getItem("aurora-google")), null, "nothing of it is kept");
+});
+
+homeScreen("Google cancelled says so on the door; somebody new goes on asking for a profile", async ({ page, goto }) => {
+  await goto("#/", { wait: false });
+  await googleHere(page, "Continue with Google", null);
+  await says(page, /cancelled/i);
+  await googleHere(page, "Continue with Google", "mock-sub-ben");
+  await title(page, "What's your name?");
+  assert.equal(await field(page, "name").inputValue(), "Ben Test");
+});
+
+homeScreen("somebody else's answer from Google, sent as a link, signs nobody in", async ({ page, goto, srv }) => {
+  const start = await fetch(`${srv.url}/api/auth/google/web-start?intent=login&here=${"a".repeat(24)}`, { redirect: "manual" });
+  const to = new URL(start.headers.get("location"), srv.url);
+  const [state, redirect] = ["state", "redirect_uri"].map((k) => to.searchParams.get(k));
+  await fetch(`${srv.url}/__mock-google/choose?${new URLSearchParams({ state, redirect_uri: redirect, sub: "mock-sub-cy" })}`);
+  await goto(`#/google/${state}`, { wait: false });
+  await title(page, "Sign in");
+  assert.equal(await page.evaluate(() => location.hash), "#/");
+});
+
+ui.test("a TV's code scanned with an iPhone: the door says the TV is next, and where the Home Screen app takes the code", { ...IPHONE, allow: [WALL_401, /status of 404/] }, async ({ page, srv, api, profiles }) => {
+  await setMode(api, "closed");
+  try {
+    await page.addInitScript(() => Object.defineProperty(navigator, "standalone", { get: () => false }));
+    const tv = await api.post("/api/auth/device/start", {});
+    await page.goto(srv.url + tv.linkPath);
+    await page.locator(".door-sub", { hasText: `The TV is next. Aurora is on your Home Screen? Open it there: Settings, Devices, Sign in a TV, and type ${tv.code}.` }).waitFor();
+    await answer(page, "username", profiles.dana.username);
+    await answer(page, "password", profiles.dana.password);
+    await title(page, "Sign this TV in?");
+    await press(page, "Yes, sign it in");
+    await title(page, "Look at the TV");
+  } finally { await setMode(api, "open"); }
+});
+
 ui.test("a forgotten password on a face: nothing to type but the code, then straight in", async ({ page, goto, api, profiles }) => {
   const p = profiles.wally;
   await goto("#/", { wait: false });

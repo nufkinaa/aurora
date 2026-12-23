@@ -55,8 +55,8 @@ wall clock, so they line up.
   be a cold resume).
 - **next** — in the player of episode 1, the Next episode button.
 - **autonext** — the episode runs out; Up next counts down and starts the next.
-- **goon**, **goon2** — from Home: Resume on the billboard, or the card of the
-  title before that one in Continue watching.
+- **goon**, **goon2** — from Home: the first card of Continue Watching, or the
+  one beside it (the title before that one).
 - **seek** — four far clicks on the line, each a row (`from`: where the first
   picture was, against the click).
 
@@ -108,6 +108,9 @@ library.
 | `ep1`–`ep3` | a show: MKV H.264 + E-AC-3, 2½ min each | repackaged |
 | `ep1-mp4`, `ep2-mp4` | a show: MP4, direct play | the file |
 
+More films of your own: `TTFF_MORE=<folder>` (`Name (Year)/Name (Year).mkv`); the key is the
+name in small letters with dashes.
+
 ## Options
 
 ```
@@ -126,6 +129,8 @@ library.
 --front h2           TLS + HTTP/2 in front of the instance
 --no-hevc            a browser that cannot decode HEVC
 --first-visit        nothing in the browser's HTTP cache
+--cores N            the server gets N threads of this machine (8: the public server)
+--busy N             N other people are watching an encode meanwhile
 --set k=v            a localStorage key, set before the app starts (repeatable):
                        aurora-hls-progressive=0|1   segments played as they arrive
                        aurora-data-mode=saver       the app's own Data saver

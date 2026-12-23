@@ -1,11 +1,15 @@
-// Downloads, one page: what is on its way (from the server, onto this phone, or waited for), what could not
-// be had, what came and waits to be watched, and what is on this phone (../offline/Here.tsx).
+// Downloads: what is on this device. "Download" means that everywhere in Aurora (js/screens/downloads.js).
+//   Getting ready    what Aurora is still fetching, on the server, and what could not be had. What has come
+//                    is on Home ("Ready to watch"), never here: a poster on this page would say it is on the
+//                    phone. Only one that comes while you look stays as a line until you leave.
+//   On this device   what is coming onto it, and the copies (../offline/Here.tsx)
+// Without a connection only the second is here.
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {StyleSheet, Text, View} from 'react-native';
 import {useIsFocused} from '@react-navigation/native';
 import {api, HeroItem, MyDownload} from '../../api';
 import {useApp} from '../../AppContext';
-import {failedOf, failedWords, jobName, movingOf, readyOf, ReadyItem, shareOf, whenWords} from '../../downloadsPage';
+import {failedOf, failedWords, jobName, movingOf, shareOf, whenWords} from '../../downloadsPage';
 import {canNavigate} from '../../navLock';
 import {closeOverlay, openPanel} from '../../overlay';
 import {connect} from '../../realtime';
@@ -13,20 +17,20 @@ import {showToast} from '../../toast';
 import {useAdmin, useDownloadActions, useMyDownloads} from '../../useMyDownloads';
 import {pushPhone, usePNav} from '../nav';
 import {choose} from '../offline/choose';
-import {code, coverOf, HereItem, hereOf} from '../offline/hereRules';
-import {hereGroup, menuHere, openHere, useFree, watchedOf} from '../offline/Here';
+import {coverOf, HereItem, hereOf} from '../offline/hereRules';
+import {HereHead, menuHere, openHere, useFree, watchedOf} from '../offline/Here';
 import {copyLines} from '../offline/lines';
 import {useAway} from '../offline/reach';
 import {copyName, noteOf} from '../offline/rules';
 import {noteFromServer, offlineAvailable, Saved, saveItemOf, saveOffline, useOffline} from '../offline/store';
 import {openTrip} from '../offline/Trip';
 import {toggleWish} from '../offline/wishAsk';
-import {removeWish, useWishes, wishOf} from '../offline/wishes';
-import {wishName, wishNote} from '../offline/wishRules';
+import {addWish, removeWish, useWishes, wishOf} from '../offline/wishes';
+import {wishesAlone, wishName, wishNote} from '../offline/wishRules';
 import {onReselect, useTab} from '../tabs';
 import Btn, {IconBtn} from '../ui/Btn';
 import Empty from '../ui/Empty';
-import Grid, {BoneGrid, Group, GridList} from '../ui/Grid';
+import Grid, {BoneGrid, GridList} from '../ui/Grid';
 import Head from '../ui/Head';
 import Line from '../ui/Line';
 import Menu, {MenuLines} from '../ui/Menu';
@@ -35,7 +39,7 @@ import TitleLine from '../ui/TitleLine';
 import Top, {useTop} from '../ui/Top';
 import {colors, space, type} from '../theme';
 
-const FEW = 6; // on their way, before "All 40"
+const FEW = 6; // getting ready, before "All 40"; two above what is on the phone
 const PATIENCE_MS = 1200; // (a slow server does not keep back what is here)
 
 const play = (c: Saved) => pushPhone('OfflinePlayer', {id: c.id});
@@ -73,7 +77,6 @@ export default function Downloads() {
 
   const mine = useMemo(() => [...(jobs?.values() || [])], [jobs]);
   const lost = useMemo(() => failedOf(mine), [mine]);
-  const ready = useKept(useMemo(() => readyOf(mine, progress), [mine, progress]), i => [i.job.id, i.mark, i.progress?.position]);
   const done = useKept(
     saved.filter(c => c.state === 'done'),
     c => [c.id, c.position, c.finishedAt],
@@ -81,66 +84,98 @@ export default function Downloads() {
   const here = useMemo(() => hereOf(done, progress), [done, progress]);
   const free = useFree(done.length);
 
-  // ---- what is on its way ----
-  type Row = {key: string; title: string; poster?: string | null; note: string; share: number | null; lines: () => MenuLines};
-  const wanted = (j: MyDownload) => ({type: j.type === 'show' ? ('show' as const) : ('movie' as const), imdbId: j.imdbId!, season: j.season, episode: j.episode, jobId: j.id, title: jobName(j), showTitle: j.type === 'show' ? j.title : undefined, poster: j.poster});
-  const moving: Row[] = [
+  // ---- what Aurora is still getting, and what comes onto this phone ----
+  type Row = {key: string; title: string; poster?: string | null; note: string; share: number | null; uiId?: string; open?: () => void; lines: () => MenuLines};
+  const wanted = (j: MyDownload) => ({type: j.type === 'show' ? ('show' as const) : ('movie' as const), imdbId: j.imdbId || '', season: j.season, episode: j.episode, jobId: j.id, title: jobName(j), showTitle: j.type === 'show' ? j.title : undefined, poster: j.poster});
+  // (this phone waits for exactly this one: "Download" was pressed before it was there)
+  const waitingFor = (j: MyDownload) => {
+    const w = wishOf(wanted(j));
+    return w?.scope === 'title' ? w : null;
+  };
+  const unwish = (j: MyDownload, only?: 'failed') => {
+    const w = waitingFor(j);
+    if (w && (!only || w.state === only)) removeWish(w.id);
+  };
+  const going = movingOf(mine);
+  const watched = useRef(new Set<string>()).current; // seen on its way during this visit
+  going.forEach(j => watched.add(j.id));
+  const landed = mine.filter(j => watched.has(j.id) && j.status === 'done' && j.libraryId && !wishOf(wanted(j)) && !saved.some(c => c.id === j.libraryId));
+  const spoken = [...going, ...lost, ...mine.filter(j => j.status === 'canceled' && j.canceledBy === 'self')];
+  const alone = away ? [] : wishesAlone(wishes, spoken);
+  const wishRow = (w: (typeof wishes)[number]): Row => ({key: w.id, title: wishName(w), poster: w.poster, note: wishNote(w), share: null, lines: () => [{icon: 'close', label: 'Stop', uiId: 'download.unwish', onPress: () => removeWish(w.id)}]});
+  const getting: Row[] = away
+    ? []
+    : [
+        ...landed.map(j => ({
+          key: j.id,
+          title: jobName(j),
+          poster: j.poster,
+          note: 'Ready, plays with internet',
+          share: null,
+          uiId: 'downloads.play',
+          open: () => act.play(j),
+          lines: (): MenuLines => [
+            {icon: 'play', label: 'Play', uiId: 'downloads.play', onPress: () => act.play(j)},
+            offlineAvailable() && {icon: 'downloadDevice', label: 'Download', sub: 'To watch without internet', uiId: 'downloads.save', onPress: () => bring(j.libraryId!, profileId)},
+            !!j.imdbId && {icon: 'info', label: 'Details', uiId: 'downloads.open', onPress: () => act.page(j)},
+          ],
+        })),
+        ...going.map(j => {
+          const w = waitingFor(j);
+          const waits = !!w && w.state !== 'failed';
+          const when = whenWords(j, admin);
+          return {
+            key: j.id,
+            title: jobName(j),
+            poster: j.poster,
+            note: !waits ? when : when.endsWith('.') ? `${when} Then it downloads.` : `${when}, then it downloads`,
+            share: shareOf(j),
+            uiId: 'downloads.open',
+            open: j.imdbId ? () => act.page(j) : undefined,
+            lines: (): MenuLines => [
+              offlineAvailable() && !!j.imdbId && !wishOf(wanted(j)) && {icon: 'downloadDevice', label: "Download when it's ready", sub: 'To watch without internet', uiId: 'downloads.offline.wish', onPress: () => toggleWish(wanted(j), jobName(j))},
+              !!j.imdbId && {icon: 'info', label: 'Details', uiId: 'downloads.open', onPress: () => act.page(j)},
+              waits && {icon: 'close', label: "Don't download it after", uiId: 'download.unwish', onPress: () => unwish(j)},
+              j.status !== 'done' && {icon: 'close', label: 'Stop getting it', uiId: 'downloads.cancel', onPress: () => act.stop(j, () => unwish(j))},
+            ],
+          };
+        }),
+        ...alone.filter(w => w.scope === 'title').map(wishRow),
+      ];
+  const coming: Row[] = [
     ...saved.filter(c => c.state !== 'done').map(c => ({key: c.id, title: copyName(c), poster: coverOf(c), note: noteOf(c), share: (c.state === 'preparing' ? c.made : c.pct) || null, lines: () => copyLines(c)})),
-    ...movingOf(mine).map(j => ({
-      key: j.id,
-      title: jobName(j),
-      poster: j.poster,
-      note: whenWords(j, admin),
-      share: shareOf(j),
-      lines: (): MenuLines => [
-        offlineAvailable() && !!j.imdbId && !wishOf(wanted(j)) && {icon: 'downloadDevice', label: "Download when it's ready", sub: 'Onto this device', uiId: 'downloads.offline.wish', onPress: () => toggleWish(wanted(j), jobName(j))},
-        !!j.imdbId && {icon: 'info', label: 'Details', uiId: 'downloads.open', onPress: () => act.page(j)},
-        j.status !== 'done' && {icon: 'close', label: 'Stop getting it', uiId: 'downloads.cancel', onPress: () => act.stop(j)},
-      ],
-    })),
-    ...wishes
-      .filter(w => !w.parentId && w.state !== 'ready')
-      .map(w => ({key: w.id, title: wishName(w), poster: w.poster, note: wishNote(w), share: null, lines: (): MenuLines => [{icon: 'close', label: 'Stop', uiId: 'download.unwish', onPress: () => removeWish(w.id)}]})),
+    ...alone.filter(w => w.scope !== 'title').map(wishRow),
   ];
+  const dead = away ? [] : lost;
   const [all, setAll] = useState(false);
-  const few = !all && moving.length > FEW + 2 ? moving.slice(0, FEW) : moving;
+  // (what is on the phone is what this page is for: it is never pushed off the first screen)
+  const some = here.length || coming.length ? 2 : FEW;
+  const few = !all && getting.length > some + 1 ? getting.slice(0, some) : getting;
 
-  // ---- the posters: what came, and what is on this phone ----
-  const press = useCallback((i: HeroItem) => ('job' in i ? act.play((i as ReadyItem).job) : openHere(i as HereItem, play, progress)), [act, progress]);
-  const menu = useCallback(
-    (i: HeroItem) => {
-      if (!('job' in i)) return menuHere(i as HereItem, play, progress);
-      const {job: j, mark} = i as ReadyItem;
-      const several = / episodes$/.test(mark || '');
-      more(i.title, [
-        {icon: 'play', label: several ? `Play ${code(j)}` : 'Play', uiId: 'downloads.play', onPress: () => act.play(j)},
-        !!j.imdbId && {icon: 'info', label: 'Details', uiId: 'downloads.open', onPress: () => act.page(j)},
-        offlineAvailable() && !several && {icon: 'downloadDevice', label: 'Download to this device', uiId: 'downloads.save', onPress: () => bring(j.libraryId!, profileId)},
-      ]);
-    },
-    [act, progress, profileId],
-  );
-  const groups = useMemo(
-    (): Group[] => [
-      {key: 'ready', items: ready, head: ready.length ? <Text style={[type.row, s.title]} accessibilityRole="header">Ready to watch</Text> : null},
-      hereGroup(here, {free, watched: watchedOf(here, progress)}),
-    ],
-    [ready, here, free, progress],
-  );
+  // ---- the posters: what is on this phone ----
+  const press = useCallback((i: HeroItem) => openHere(i as HereItem, play, progress), [progress]);
+  const menu = useCallback((i: HeroItem) => menuHere(i as HereItem, play, progress), [progress]);
 
   // ---- the page ----
   const known = !!jobs || failed || (waited && saved.length > 0);
-  const nothing = known && !moving.length && !lost.length && !ready.length && !here.length;
+  const nothing = known && !getting.length && !dead.length && !coming.length && !here.length;
   const again = () => {
     connect();
     read();
+  };
+  // (asked for once more: this phone waits for it again too)
+  const againOf = (j: MyDownload) => {
+    const way = act.again(j);
+    const w = waitingFor(j);
+    if (!way || w?.state !== 'failed' || j.replaces) return way;
+    return {...way, onPress: () => (way.onPress(), void addWish(wanted(j), w.quality).catch(() => {}))};
   };
   const find = () => canNavigate(nav as never) && nav.push('Browse', {kind: 'movie'});
   return (
     <View style={s.root}>
       <Grid
         listRef={list}
-        groups={known ? groups : []}
+        items={known ? here : undefined}
         words={wordsOf}
         more
         onPress={press}
@@ -157,29 +192,39 @@ export default function Downloads() {
               ) : !jobs ? (
                 <Empty title="Can't reach Aurora" text="It tries again by itself." action={{label: 'Try again', uiId: 'saved.rest.retry', onPress: again}} />
               ) : (
-                <Empty title="Nothing here yet" text="Download a movie or an episode and it plays here, even without internet." action={{label: 'Find something', uiId: 'downloads.find', onPress: find}} />
+                <Empty title="Nothing on this device yet" text="Download a movie or an episode and it plays here, even without internet." action={{label: 'Find something', uiId: 'downloads.find', onPress: find}} />
               )
             ) : (
               <>
                 {away ? <Trouble left text={`${away === 'line' ? 'No connection' : "Can't reach Aurora"}. What's on this device still plays.`} uiId="saved.rest.retry" onAgain={again} /> : null}
-                {moving.length ? (
+                {getting.length ? (
                   <View style={s.part}>
                     <Text style={[type.row, s.over]} accessibilityRole="header">
-                      On its way
+                      Getting ready
                     </Text>
-                    {few.map(({key, title, note, lines, ...r}) => (
-                      <TitleLine key={key} {...r} title={title} sub={note} style={s.row} right={<IconBtn icon="more" says={`More about ${title}`} uiId="downloads.more" onPress={() => more(title, lines())} style={s.dots} />} />
-                    ))}
-                    {few !== moving ? <Btn small quiet uiId="downloads.all" label={`All ${moving.length}`} onPress={() => setAll(true)} style={s.all} /> : null}
+                    <Lines rows={few} />
+                    {few !== getting ? <Btn small quiet uiId="downloads.all" label={`All ${getting.length}`} onPress={() => setAll(true)} style={s.all} /> : null}
                   </View>
                 ) : null}
-                {lost.length ? (
+                {dead.length ? (
                   <View style={s.part}>
-                    {lost.map(j => (
-                      <Lost key={j.id} text={failedWords(j, admin)} again={act.again(j)} onForget={() => act.forget(j)} />
+                    {dead.map(j => (
+                      <Lost
+                        key={j.id}
+                        text={failedWords(j, admin)}
+                        again={againOf(j)}
+                        onForget={() => {
+                          unwish(j, 'failed');
+                          act.forget(j);
+                        }}
+                      />
                     ))}
                   </View>
                 ) : null}
+                <HereHead items={here} free={free} watched={watchedOf(here, progress)}>
+                  <Lines rows={coming} />
+                  {here.length || coming.length ? null : <Text style={type.small}>Nothing yet. What you download plays here, even without internet.</Text>}
+                </HereHead>
               </>
             )}
           </>
@@ -189,7 +234,16 @@ export default function Downloads() {
     </View>
   );
 }
-const wordsOf = (i: HeroItem) => (i as ReadyItem | HereItem).mark;
+const wordsOf = (i: HeroItem) => (i as HereItem).mark;
+
+/** On its way, a line each: a press opens its page, or plays what has come; hold it, or its dots, for the rest. */
+const Lines = ({rows}: {rows: {key: string; title: string; poster?: string | null; note: string; share: number | null; uiId?: string; open?: () => void; lines: () => MenuLines}[]}) => (
+  <>
+    {rows.map(({key, title, note, lines, open, ...r}) => (
+      <TitleLine key={key} {...r} title={title} sub={note} onPress={open} onLongPress={() => more(title, lines())} style={s.row} right={<IconBtn icon="more" says={`More about ${title}`} uiId="downloads.more" onPress={() => more(title, lines())} style={s.dots} />} />
+    ))}
+  </>
+);
 
 const bring = async (id: string, profileId: string) => {
   try {
@@ -223,5 +277,4 @@ const s = StyleSheet.create({
   all: {alignSelf: 'flex-start', marginLeft: -12, marginTop: 4},
   lost: {minHeight: 60, paddingVertical: 6, gap: 4, borderBottomColor: colors.line},
   ways: {flexDirection: 'row', alignItems: 'center'},
-  title: {paddingHorizontal: space.page, paddingTop: 14, marginBottom: 12},
 });

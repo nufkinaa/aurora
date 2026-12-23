@@ -38,6 +38,7 @@ let serverBeats = false; // (its welcome says it answers them)
 const visibleNow = () => document.visibilityState !== "hidden";
 const helloMsg = () => ({
   type: "hello",
+  age: Math.round(performance.now()), // how long this page has been open (realtime.js homeMoved)
   profile: state.profile ? state.profile.name : null,
   profileId: state.profile ? state.profile.id : null,
   hb: BEAT_MS / 1000,
@@ -227,6 +228,7 @@ const hideOfflineBanner = () => {
   if (!b) return;
   b.remove();
   document.documentElement.classList.remove("net-off");
+  dispatchEvent(new Event("aurora-net-on"));
   document.querySelector("#app .empty [data-again]")?.click(); // (a page that could not be had meanwhile asks again by itself)
 };
 // The device says it lost its connection: that is known now, not after two

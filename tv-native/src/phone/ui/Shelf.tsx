@@ -14,6 +14,8 @@ type Props = {
   heading?: React.ReactElement;
   items: HeroItem[];
   wide?: boolean;
+  /** what somebody is in the middle of (wide): each says where they are, and until when it runs */
+  going?: boolean;
   /** the line under each poster's name; without it posters have no words */
   words?: (i: HeroItem) => string | null;
   onPress: (i: HeroItem) => void;
@@ -26,12 +28,12 @@ type Props = {
   uiIdAll?: string;
 };
 
-function Shelf({title, heading, items, wide, words, onPress, onMenu, seen, id, onAll, uiIdAll}: Props) {
+function Shelf({title, heading, items, going, wide = going, words, onPress, onMenu, seen, id, onAll, uiIdAll}: Props) {
   const {width} = useWindowDimensions();
   const w = cardWidth(width, wide);
   const render = useCallback(
-    ({item}: ListRenderItemInfo<HeroItem>) => <Card item={item} width={w} wide={wide} words={words && words(item)} onPress={onPress} onMenu={onMenu} />,
-    [w, wide, words, onPress, onMenu],
+    ({item}: ListRenderItemInfo<HeroItem>) => <Card item={item} width={w} wide={wide} going={going} words={words && words(item)} onPress={onPress} onMenu={onMenu} />,
+    [w, wide, going, words, onPress, onMenu],
   );
   const onCards = useRef(({viewableItems}: {viewableItems: ViewToken<HeroItem>[]}) => {
     if (id) seen?.set(id, Math.max(0, ...viewableItems.map(v => (v.index ?? -1) + 1)));

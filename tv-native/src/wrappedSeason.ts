@@ -3,7 +3,7 @@
 // and nowhere else: the shortcut is gone at midnight between 2026 and 2027 in
 // Israel (2027-01-01 00:00 Asia/Jerusalem = 2026-12-31 22:00 UTC — winter
 // time, UTC+2). Wrapped itself stays where it always is (Settings on the TV,
-// More on the phone); only the shortcut leaves.
+// You on the phone); only the shortcut leaves.
 // Tested in __tests__/logic/wrapped-season.test.ts.
 
 export const WRAPPED_SHORTCUT_ENDS = '2026-12-31T22:00:00Z';

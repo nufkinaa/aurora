@@ -118,6 +118,16 @@ ui.test("a repackaged film resumes a few seconds before where it was left", asyn
   const me = await freshProfile();
   await api.setProgress(me, lib.film2.id, 30, FILM_SECONDS);
   await signIn(me);
+  // the first picture anybody sees. (Not `played`: a place set before the element has its metadata is
+  // where it starts, and Chrome still writes 0:00-0:26 down as played)
+  await page.addInitScript(() => new MutationObserver((_, watch) => {
+    const v = document.querySelector(".player video");
+    if (!v) return;
+    watch.disconnect();
+    v.requestVideoFrameCallback((_now, frame) => { window.__first = frame.mediaTime; });
+  }).observe(document, { childList: true, subtree: true }));
+  const asked = [];
+  page.on("request", (r) => { const k = /\/jit\/seg(\d+)/.exec(r.url()); if (k) asked.push(Number(k[1])); });
   await player.open(page, srv, lib.film2.id, { min: 0 });
   await player.waitClock(page, 22, 31);
   const t = await player.clock(page);
@@ -128,8 +138,9 @@ ui.test("a repackaged film resumes a few seconds before where it was left", asyn
   const starts = [0];
   for (const m of m3u.matchAll(/#EXTINF:([\d.]+)/g)) starts.push(starts.at(-1) + Number(m[1]));
   const at = starts.filter((s) => s <= 26).at(-1);
-  const from = await page.evaluate(() => { const v = document.querySelector(".player video"); return v.played.length ? v.played.start(0) : null; });
-  assert.ok(Math.abs(from - at) < 0.35, `the first second played is ${from}; the segment with 0:26 begins at ${at}`);
+  const from = await page.evaluate(() => window.__first);
+  assert.ok(Math.abs(from - at) < 0.35, `the first picture is ${from}; the segment with 0:26 begins at ${at}`);
+  assert.equal(Math.min(...asked), starts.indexOf(at), `nothing from before it is fetched: ${asked.slice(0, 6)}`);
   await player.advancing(page);
 });
 

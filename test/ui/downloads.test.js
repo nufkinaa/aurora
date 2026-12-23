@@ -1,4 +1,6 @@
-// Downloads: what is on its way, what is ready, and what went wrong, in plain words.
+// Downloads: what is on this device, what is still getting ready, and what went wrong, in plain
+// words. Nothing on it may read as "it is on my phone" when it is not (elia, 2026-12-23: "Not
+// downloaded", over a poster under "Ready to watch").
 //
 // The private instance cannot fetch anything (no network), so the queue's answer is stubbed in
 // the browser: these are the fields publicJob() sends. The queue itself is tested in test/.
@@ -79,7 +81,7 @@ ui.test("one that failed is one line with Try again; an old one is forgotten; th
 
 // The live messages are the only way a tab hears about a download. While the socket is down they
 // are lost, so when it comes back the list is asked for again.
-ui.test("a download that landed while the connection was down is caught up by itself: ready to watch, and a press plays it", async ({ page, goto, signIn, freshProfile, lib }) => {
+ui.test("a download that landed while the connection was down is caught up by itself: its line says so and plays, and only while you are here", async ({ page, goto, signIn, freshProfile, lib }) => {
   await page.addInitScript(() => {
     const Real = window.WebSocket;
     window.__sockets = [];
@@ -94,11 +96,50 @@ ui.test("a download that landed while the connection was down is caught up by it
   await page.waitForFunction(() => window.__sockets.some((s) => s.readyState === 1));
   jobs = [job("e", "Test Film One", { status: "done", phase: null, progress: 1, doneAt: now(), libraryId: lib.film1.id })];
   await page.evaluate(() => window.__sockets.filter((s) => s.readyState === 1).forEach((s) => s.close()));
-  const card = page.locator('.card[data-ui="downloads.play"]');
-  await card.waitFor({ timeout: 20000 });
-  assert.equal(await page.locator(".dl-row").count(), 0);
-  await card.click();
+  const play = row(page, "e").locator('[data-ui="downloads.play"]');
+  await play.waitFor({ timeout: 20000 });
+  assert.equal(await page.locator(".dl-row").count(), 1);
+  assert.equal(await row(page, "e").locator("small").innerText(), "Ready, plays with internet");
+  await play.click();
   await page.waitForFunction((id) => location.hash.startsWith(`#/play/${id}`), lib.film1.id);
+  await goto("#/downloads");
+  await page.waitForSelector(".empty");
+  assert.equal(await page.locator(".dl-row").count(), 0, "Home has it from now on");
+});
+
+ui.test("what Aurora has and this device has not is not here: not as a poster, not as a word", { viewport: PHONE }, async ({ page, goto, signIn, freshProfile }) => {
+  const three = [1, 2, 3].map((e) => job(String(e), "The Promised Land", { type: "show", season: 1, episode: e, label: `The Promised Land · S1 E${e}`, status: "done", phase: null, progress: 1, doneAt: now(), libraryId: `abc${e}` }));
+  let jobs = three;
+  await queue(page, () => jobs);
+  await signIn(await freshProfile());
+  await goto("#/downloads");
+  await page.waitForSelector(".empty");
+  assert.match(await page.innerText(".empty"), /Nothing on this device yet/);
+  assert.doesNotMatch(await page.innerText("#app"), /Promised|[Rr]eady/);
+  // with something on its way: what is on this device is still said for itself
+  jobs = [...three, job("a", "Quick Film", { etaSec: 125 })];
+  await goto("#/");
+  await page.waitForTimeout(5200); // (the list is not asked for twice in a moment)
+  await goto("#/downloads");
+  await row(page, "a").waitFor({ timeout: 20000 });
+  assert.deepEqual(await page.locator(".dl h2:visible").allInnerTexts(), ["Getting ready", "On this device"]);
+  assert.match(await page.innerText("#app"), /On this device\s*Nothing yet\. What you download plays here/);
+  assert.doesNotMatch(await page.innerText("#app"), /Promised/);
+  await row(page, "a").locator('[data-ui="downloads.open"]').click();
+  await page.waitForFunction(() => location.hash.startsWith("#/discover/movie/tt9100001"));
+});
+
+ui.test("the connection goes while the page is open: what needs it goes from the page, and is back with it", { viewport: PHONE, allow: [/ERR_INTERNET_DISCONNECTED|Failed to load resource|WebSocket/] }, async ({ page, context, goto, signIn, freshProfile }) => {
+  await queue(page, () => [job("a", "Quick Film", { etaSec: 125 })]);
+  await signIn(await freshProfile());
+  await goto("#/downloads");
+  await row(page, "a").waitFor();
+  await context.setOffline(true);
+  await row(page, "a").waitFor({ state: "detached" });
+  assert.match(await page.innerText("#app"), /No connection\./);
+  assert.doesNotMatch(await page.innerText("#app"), /still plays/, "nothing is on this device: nothing is promised");
+  await context.setOffline(false);
+  await row(page, "a").waitFor({ timeout: 20000 });
 });
 
 ui.test("a first read that fails is said, never shown as an empty page, and read again by itself", { allow: [/status of 503 .*\/api\/downloads/] }, async ({ page, goto, signIn, freshProfile }) => {

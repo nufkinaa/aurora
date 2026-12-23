@@ -18,13 +18,20 @@ const admin = () => state.adminName || "the admin";
 const LAST = "aurora-last";
 // …and a link to a title that brought somebody to the door
 const SENT = /^#\/(movie|show|discover|franchise|party|group)\/./;
+const sentHere = () => (SENT.test(location.hash) ? "The page you were sent opens right after." : /^#\/pair\/./.test(location.hash) ? `The TV is next.${inApp()}` : null);
+// An iPhone's camera opens Safari, which knows nothing of a sign-in in the app on the Home Screen:
+// there the TV's code can be typed, with nothing to sign in to.
+export const inApp = () => {
+  const code = (/^#\/pair\/([A-Za-z0-9]{6})/.exec(location.hash) || [])[1];
+  return navigator.standalone === false && code ? ` Aurora is on your Home Screen? Open it there: Settings, Devices, Sign in a TV, and type ${code.toUpperCase()}.` : "";
+};
 const button = (label, onclick, { primary = false, ui = null, html = null } = {}) =>
   el("button", { type: "button", class: `btn focusable${primary ? " btn-primary" : ""}`, "data-ui": ui, onclick, ...(html ? { html } : {}) }, ...(html ? [] : [label]));
 
 // view: "signin", "signup", "forgot" (with `profile`), "reset" (with `token`, from an emailed
-// link). `skippable`: there is a way on without signing in. `stay`: the caller opens the door
+// link), "google" (with `google`, what googleFinishHere brought). `skippable`: there is a way on without signing in. `stay`: the caller opens the door
 // (openDoor) itself, so the page waits for it. -> { user, profile, profileToken }, or null.
-export const showLoginScreen = ({ view = "signin", profile = null, token = null, skippable = false, stay = false } = {}) => new Promise((resolve) => {
+export const showLoginScreen = ({ view = "signin", profile = null, token = null, google: came = null, skippable = false, stay = false } = {}) => new Promise((resolve) => {
   let info = null; // the server's ways: { googleWeb, googleDevice }
   let ways = {}; // of a new password: { google, email }
   let timer = 0; // a page that waits for somebody
@@ -70,7 +77,7 @@ export const showLoginScreen = ({ view = "signin", profile = null, token = null,
     };
     show({
       label: "Sign in", back: skippable ? out : null, focus: f.input, foot: [askAccess()],
-      body: [question({ title: "Sign in", sub: SENT.test(location.hash) ? "The page you were sent opens right after." : null, field: f, onGo: go, under: [filled, googleBtn("login", (t) => f.say(t)), skippable ? el("div", { class: "door-links" }, quiet("Not now", out)) : null] })],
+      body: [question({ title: "Sign in", sub: sentHere(), field: f, onGo: go, under: [filled, googleBtn("login", (t) => f.say(t)), skippable ? el("div", { class: "door-links" }, quiet("Not now", out)) : null] })],
     });
     if (error) f.say(error);
   };
@@ -298,15 +305,15 @@ export const showLoginScreen = ({ view = "signin", profile = null, token = null,
 
   // ---------- Google ----------
   // In its own window where Google allows this address; else a code for another screen.
+  const got = (r, say, pollId) => {
+    if (r.reset) return newPassword({ token: r.reset.token, name: r.reset.name });
+    if (r.user && r.profile) return done(r);
+    if (r.signup) return signup({ pollId: r.pollId || pollId, email: r.signup.email, name: r.signup.name });
+    say("Google didn't finish. Try again.");
+  };
   const google = async (purpose, say) => {
-    const got = (r, pollId) => {
-      if (r.reset) return newPassword({ token: r.reset.token, name: r.reset.name });
-      if (r.user && r.profile) return done(r);
-      if (r.signup) return signup({ pollId: r.pollId || pollId, email: r.signup.email, name: r.signup.name });
-      say("Google didn't finish. Try again.");
-    };
     if (googleFlavor(info) === "web") {
-      try { got(await googleWebFlow(purpose, keepHere())); } catch (e) { say(cap(e && e.message) || "Google didn't finish. Try again."); }
+      try { got(await googleWebFlow(purpose, keepHere()), say); } catch (e) { say(cap(e && e.message) || "Google didn't finish. Try again."); }
       return;
     }
     let start;
@@ -320,7 +327,7 @@ export const showLoginScreen = ({ view = "signin", profile = null, token = null,
       body: [question({ title: "Type this code at Google", sub: el("span", {}, "On your phone, open ", el("a", { class: "door-a focusable", href: start.verificationUrl, target: "_blank", rel: "noopener" }, url)), under: [el("p", { class: "door-code", "aria-label": [...start.userCode].filter((c) => c !== "-").join(" ") }, start.userCode), line] })],
     });
     const look = async () => {
-      try { const r = await api.googlePoll(start.pollId, keepHere()); if (r.ok) return got(r, start.pollId); } catch (e) { return trouble(whyNot(e)); }
+      try { const r = await api.googlePoll(start.pollId, keepHere()); if (r.ok) return got(r, trouble, start.pollId); } catch (e) { return trouble(whyNot(e)); }
       if (page.open && line.isConnected) timer = setTimeout(look, 3000);
     };
     timer = setTimeout(look, 3000);
@@ -330,6 +337,7 @@ export const showLoginScreen = ({ view = "signin", profile = null, token = null,
   if (view === "signup") signup();
   else if (view === "forgot") forgot();
   else if (view === "reset" && token) link();
+  else if (view === "google" && came) { if (came.got) got(came.got, (t) => signin("", t)); else signin("", came.error); }
   else if (last && last.as && !skippable) password({ as: last.as, known: last });
   else signin();
 });

@@ -75,6 +75,18 @@ export function useMyDownloads(profileId: string, live: boolean) {
   return {jobs, progress, failed, read, drop};
 }
 
+/** Taken off Home's "Ready to watch" (a show with every episode of it that came), with the way back. */
+export async function takeOffReady(profileId: string, i: {id: string; imdbId?: string | null}, changed: () => void) {
+  try {
+    const jobs = (await api.myDownloads(profileId)).filter(j => j.mine && j.status === 'done' && (j.libraryId === i.id || j.showId === i.id || (!!j.imdbId && j.imdbId === i.imdbId)));
+    const all = (undo: boolean) => Promise.all(jobs.map(j => api.downloadDismiss(j.id, profileId, undo))).then(changed);
+    await all(false);
+    showToast('Removed', undefined, {label: 'Undo', onPress: () => void all(true).catch(() => showToast(FAILED))});
+  } catch {
+    showToast(FAILED);
+  }
+}
+
 /** Who says yes to a download here. */
 export function useAdmin(): string {
   const [admin, setAdmin] = useState('the admin');
@@ -121,12 +133,14 @@ export function useDownloadActions<R extends keyof RootStackParamList>(nav: Nati
         const epTitle = j.epTitle && !/^Episode \d+$/.test(j.epTitle) ? j.epTitle : undefined;
         nav.push('Player', {id: j.libraryId!, title: jobName(j), epTitle});
       },
-      stop: (j: MyDownload) => {
+      // (`then`: what goes with it on this device)
+      stop: (j: MyDownload, then?: () => void) => {
         const ask = cancelQuestion(j);
         const cancel = async () => {
           try {
             await api.downloadCancel(j.id, profileId);
             drop(j.id);
+            then?.();
             showToast(`Stopped. ${jobName(j)} is not coming.`);
           } catch (e) {
             showToast((e as Error).message || FAILED);

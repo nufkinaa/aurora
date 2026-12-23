@@ -10,6 +10,7 @@ import type {RootStackParamList} from '../../navigation';
 import {openItem} from '../../openItem';
 import {openPeek} from '../../overlay';
 import {useBrowse} from '../../useBrowse';
+import {useRouteShown} from '../../useRouteShown';
 import {usePNav} from '../nav';
 import {onReselect} from '../tabs';
 import {IconBtn} from '../ui/Btn';
@@ -43,6 +44,7 @@ function Page({kind, onOther}: {kind: Kind; onOther: (k: Kind) => void}) {
   const list = useRef<GridList>(null);
   const {shown, open, next} = useBrowse(kind, profileId);
   const {view, items, state} = shown;
+  useRouteShown(state !== 'first');
   const [genres, setGenres] = useState<string[]>([]);
   useEffect(() => {
     let on = true;

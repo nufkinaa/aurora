@@ -21,6 +21,16 @@ export function Light({share, width, height}: {share: number; width: number; hei
   return <Lit width={width} height={height} out={-rest} back={rest} />;
 }
 
+/** Lit as far as `x`, which moves by itself (0 to `width`). */
+export const LightTo = ({x, width, height}: {x: Animated.Value; width: number; height: number}) => (
+  <Lit
+    width={width}
+    height={height}
+    out={x.interpolate({inputRange: [0, width], outputRange: [-width, 0]})}
+    back={x.interpolate({inputRange: [0, width], outputRange: [width, 0]})}
+  />
+);
+
 /** Fills in `seconds`; stands still while `hold`. */
 export function CountLight({seconds, width, height, hold}: {seconds: number; width: number; height: number; hold?: boolean}) {
   const a = useRef(new Animated.Value(0)).current;

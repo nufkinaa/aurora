@@ -4,6 +4,7 @@ import React, {useEffect, useState} from 'react';
 import {Image, StyleSheet, Text, TVFocusGuideView, View} from 'react-native';
 import type {HeroItem} from '../../api';
 import {heroArt} from '../../cardArt';
+import {canNavigate} from '../../navLock';
 import theme, {tight, useTvMetrics} from '../../theme';
 import {canLower, tryLoading} from '../parts/asks';
 import {isEpisode, lineOf, nameOf} from '../parts/label';
@@ -88,7 +89,8 @@ export default function Stage({p, first}: {p: Session; first: React.Ref<unknown>
               {wrong ? (
                 <>
                   {again ? <Answer first={first} primary uiId="player.retry" label="Try again" onPress={() => tryLoading(p)} /> : null}
-                  <Answer first={again ? undefined : first} uiId="player.back" label="Back" onPress={p.leave} />
+                  {loadErr?.again ? <Answer first={first} primary uiId="player.getagain" label="Get it again" onPress={() => canNavigate(p.navigation) && p.navigation.replace('Detail', {item: loadErr.again!, save: true})} /> : null}
+                  <Answer first={again || loadErr?.again ? undefined : first} uiId="player.back" label="Back" onPress={p.leave} />
                 </>
               ) : (
                 <>

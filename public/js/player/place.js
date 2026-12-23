@@ -51,6 +51,7 @@ export const addPlace = (player) => {
     else if (Math.abs(t - landedPos) > 2) movedSinceLanding = true;
   });
   let progressRetry = null; // (a refused save's one retry, below)
+  let savedAt = null; // the place last sent
   const saveProgress = player.saveProgress = () => {
     if (!movedSinceLanding) return;
     // A file from this device: where it was left, kept on this device only.
@@ -82,6 +83,7 @@ export const addPlace = (player) => {
     // where the viewer actually stopped, not where the transcode session began. A stream being
     // opened again after an error has no clock yet: where the film was last seen moving.
     const pos = video.readyState < 1 && (player.errorPausedAt || !player.usingTranscode) ? player.backTo() : effTime();
+    savedAt = pos;
     // (left, and only now written down: a saved episode that is over may want the next one)
     const written = () => { if (player.exited) offline.smartNext.check().catch(() => {}); };
     api
@@ -193,7 +195,13 @@ export const addPlace = (player) => {
   let reportedAt = 0;
   const reportSoon = () => { if (performance.now() - reportedAt > 1000) { reportedAt = performance.now(); report(); } };
   for (const ev of ["pause", "playing", "ended"]) video.addEventListener(ev, reportSoon);
-  const onHidden = player.onHidden = () => { if (document.visibilityState === "hidden") report(); };
+  // (and the place, when the film went on since it was last kept: a phone may never bring the page back.
+  // A film that only stood still here may have been watched to its end on the TV meanwhile.)
+  const onHidden = player.onHidden = () => {
+    if (document.visibilityState !== "hidden") return;
+    report();
+    if (savedAt == null || Math.abs(effTime() - savedAt) > 1) saveProgress();
+  };
   document.addEventListener("visibilitychange", onHidden);
   player.saveTimer = setInterval(() => {
     if (!video.paused) saveProgress();

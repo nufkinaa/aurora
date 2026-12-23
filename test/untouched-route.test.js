@@ -56,6 +56,7 @@ before(async () => {
   shows = H.shows;
   S = H.S;
   const config = S("config");
+  S("lib/drives"); S("lib/libroots"); // (another folder has them first, as in the real server: then node looks up each require() anew)
   scanner = S("media/scanner");
   profiles = S("profiles");
   untouched = S("media/untouched");
@@ -124,6 +125,16 @@ test("the groups, with why — and listing never removes a file", async () => {
   assert.equal(d.untouched.days, 45);
   assert.deepEqual(d.untouched.settings, { untouchedDays: 45, untouchedUploads: false, untouchedKeepMyList: false });
   assert.equal(d.totals.all.count, d.idle.length + d.never.length + d.safe.length + d.duplicates.length);
+});
+
+// (a library of 10,000 files: two look-ups on the disk for each held the whole server for half a minute)
+test("listing looks no module up for every file", async () => {
+  const Module = require("node:module");
+  const real = Module._resolveFilename;
+  let asked = 0;
+  Module._resolveFilename = function (name, ...rest) { if (/lib\/(drives|libroots)$/.test(name)) asked++; return real.call(this, name, ...rest); };
+  try { await list(); await list(); } finally { Module._resolveFilename = real; }
+  assert.ok(asked <= 2, `${asked} look-ups`);
 });
 
 test("Keep pin: pinned is never suggested, listed as Kept by you; a mover's busy file is held and its delete refused", async () => {

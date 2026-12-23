@@ -6,7 +6,7 @@ import { api } from "../api.js";
 import { state } from "../state.js";
 import { navigate } from "../router.js";
 import { doorPage, ask, question, quiet, whyNot } from "../door.js";
-import { showLoginScreen } from "./login.js";
+import { showLoginScreen, inApp } from "./login.js";
 
 // What a TV writes (src/lib/devicepair.js): six, without 0 O 1 I L
 const CODE = /^[ABCDEFGHJKMNPQRSTUVWXYZ2-9]{6}$/;
@@ -50,7 +50,7 @@ export const renderPair = async (root, params) => {
     if (!info) return say("That code has ended", "A code lives five minutes. The TV has a new one by now.", button("Type the new code", () => navigate("#/pair")));
     if (info.approved) return say("Look at the TV", "It's signing in.", button("Done", home));
     if (!state.user) {
-      return say("Who are you?", "Sign in, and the TV is next.", button("Sign in", async () => {
+      return say("Who are you?", `Sign in, and the TV is next.${inApp()}`, button("Sign in", async () => {
         const r = await showLoginScreen({ skippable: true });
         if (r && r.user) { state.user = r.user; show(); }
       }));

@@ -16,7 +16,7 @@ const answer = async (page, which, more) => {
 };
 const sent = async (srv, startsWith) => (await srv.api.adminGet("/api/admin/reports")).reports.find((x) => x.text.startsWith(startsWith));
 
-ui.test("from Settings on a phone: an answer is enough; what the viewer did goes along, nothing typed but the search; and the person hears once when it is fixed", { viewport: PHONE }, async ({ page, srv, signIn, freshProfile, goto, api }) => {
+ui.test("from You on a phone: an answer is enough; what the viewer did goes along, nothing typed but the search; and the person hears once when it is fixed", { viewport: PHONE }, async ({ page, srv, signIn, freshProfile, goto, api }) => {
   await signIn(await freshProfile());
   await goto("#/movies");
   await page.evaluate(() => {
@@ -33,7 +33,7 @@ ui.test("from Settings on a phone: an answer is enough; what the viewer did goes
   await page.evaluate(() => document.getElementById("rt-fields").remove());
   await goto("#/search?q=zebra%20crossing");
   await page.waitForTimeout(1200);
-  await goto("#/preferences/devices");
+  await goto("#/you");
   await page.click('[data-ui="you.report"]');
   const send = page.locator('[data-ui="report.send"]');
   assert.equal(await send.isDisabled(), true, "nothing to send yet");

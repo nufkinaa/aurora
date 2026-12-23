@@ -16,7 +16,7 @@ import {openPeek} from '../../overlay';
 import {playFrom} from '../../playFrom';
 import {canAsk, useSearch} from '../../useSearch';
 import {useSearchVoice} from '../../useSearchVoice';
-import {usePNav} from '../nav';
+import {pushPhone, usePNav} from '../nav';
 import {phoneNative} from '../native';
 import {openPerson} from '../sheets/PersonSheet';
 import {onReselect} from '../tabs';
@@ -117,7 +117,7 @@ function Search({opened, given, voice: spoken}: {opened?: boolean; given?: strin
     kept.current();
     if (canNavigate(nav as never)) nav.push('Detail', {item: episode ? {...lead!, season: episode.season, episode: episode.episode || undefined} : lead!});
   };
-  const choose = () => nav.push('Pick', undefined);
+  const choose = () => pushPhone('Pick');
 
   // ---- the page ----
   const over = insets.top + 10; // where the field stands
@@ -152,9 +152,9 @@ function Search({opened, given, voice: spoken}: {opened?: boolean; given?: strin
       {start ? (
         <>
           <View style={s.places} accessibilityRole="tablist">
-            <Place label="Movies" uiId="nav.movies" onPress={() => nav.push('Browse', {kind: 'movie'})} />
-            <Place label="Shows" uiId="nav.shows" onPress={() => nav.push('Browse', {kind: 'show'})} />
-            <Place label="Calendar" uiId="nav.calendar" onPress={() => nav.push('Calendar', undefined)} />
+            <Place label="Movies" uiId="nav.movies" onPress={() => pushPhone('Browse', {kind: 'movie'})} />
+            <Place label="Shows" uiId="nav.shows" onPress={() => pushPhone('Browse', {kind: 'show'})} />
+            <Place label="Calendar" uiId="nav.calendar" onPress={() => pushPhone('Calendar')} />
           </View>
           {recent.length ? (
             <Lines title="You looked for">

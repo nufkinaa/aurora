@@ -16,7 +16,7 @@ test('three heaps, and why each title is there', () => {
   ]);
   expect(fits.map(c => [c.it.id, c.why])).toEqual([['a', 'Because you watched Dune'], ['d', null]]);
   expect(here.map(c => [c.it.id, c.why])).toEqual([['b', 'Because you watched Dune'], ['e', null]]);
-  expect(other.map(c => c.why)).toEqual(['Many people are watching it now']);
+  expect(other.map(c => c.why)).toEqual(['Popular right now']);
 });
 
 test('one at a time, mostly from what fits; nothing twice until everything was shown; a kind narrows it', () => {

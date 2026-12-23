@@ -1,5 +1,6 @@
 package com.auroratv.ui.view
 
+import com.facebook.react.bridge.ReadableArray
 import com.facebook.react.module.annotations.ReactModule
 import com.facebook.react.uimanager.ThemedReactContext
 import com.facebook.react.uimanager.annotations.ReactProp
@@ -52,6 +53,13 @@ class AuroraHeroArtManager : ReactViewManager() {
 
   @ReactProp(name = "fadeInAt", defaultDouble = 0.0)
   fun setFadeInAt(view: ReactViewGroup, v: Double) { a(view).fadeInAt = v }
+
+  override fun receiveCommand(view: ReactViewGroup, commandId: String, args: ReadableArray?) {
+    when (commandId) {
+      "film" -> if (args != null && args.size() > 3) a(view).onFilm(args.getInt(0), args.getDouble(1), args.getDouble(2), args.getBoolean(3))
+      else -> super.receiveCommand(view, commandId, args)
+    }
+  }
 
   override fun onAfterUpdateTransaction(view: ReactViewGroup) {
     super.onAfterUpdateTransaction(view)

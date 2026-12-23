@@ -43,7 +43,8 @@ const holdIt = () => {
     return !!top();
   });
 };
-const stepLanded = async () => { for (let i = 0; i < 20 && history.state?.over; i++) await new Promise((r) => setTimeout(r, 20)); };
+// (on time it takes a frame; on a phone that is busy it may take a second, and would then undo the page opened meanwhile)
+const stepLanded = async () => { for (let i = 0; i < 100 && history.state?.over; i++) await new Promise((r) => setTimeout(r, 20)); };
 // Escape from inside a field too (focus.js only leaves the field)
 const onKey = (e) => {
   if (e.key !== "Escape" || !night || !pages.length || currentScope() !== pages[pages.length - 1].node) return;

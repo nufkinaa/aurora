@@ -96,3 +96,23 @@ test("the recommender hears it at once: a new model, with the answer over what w
     assert.ok(weigh() > before);
   });
 });
+
+test("what the page You counts as loved: said of a title or picked from the list, once each, the newest first", () => {
+  household([{ id: "p1", name: "A" }], () => {
+    const mine = () => {
+      const st = router.stack.find((l) => l.route && l.route.path === "/api/profiles/:id/watch-history" && l.route.methods.get).route.stack;
+      let body = null;
+      st[st.length - 1].handle({ params: { id: "p1" }, query: { n: "15" } }, { json: (b) => { body = b; } });
+      return body;
+    };
+    assert.deepEqual([mine().loved, mine().loves], [0, []]);
+    profiles.setLikedTitles("p1", [{ id: "lib-film", imdbId: FILM, title: "A Film" }, { imdbId: "tt9999999", title: "Nobody here knows it" }]);
+    post({ itemId: "lib-film", verdict: "loved" }); // (the same film again, under its other id)
+    post({ itemId: "ep-7", verdict: "loved" });
+    assert.equal(mine().loved, 3);
+    assert.deepEqual(mine().loves.map((t) => [t.title, t.libraryId, t.imdbId, t.type]), [["A Show", "lib-show", SHOW, "show"], ["A Film", "lib-film", FILM, "movie"]]);
+    post({ itemId: "lib-film", verdict: "good" });
+    profiles.setLikedTitles("p1", []);
+    assert.equal(mine().loved, 1, "good is not loved");
+  });
+});

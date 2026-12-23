@@ -122,7 +122,10 @@ export default function PhoneNavigator() {
     setRoutes((navRef.getRootState()?.routes || [r]).map(x => x.name));
     return r;
   };
-  if (first === null) return null;
+  if (first === null) {
+    const {Outline} = require('./screens/Home') as typeof import('./screens/Home');
+    return <Outline />;
+  }
   return (
     <View style={s.root}>
       <NavigationContainer

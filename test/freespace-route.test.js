@@ -136,6 +136,32 @@ test("the list: finished by everyone who started it, on nobody's My List, old en
   assert.ok(zero.body.safe.some((x) => x.key === `m:${ids.fresh}`));
 });
 
+test("the list is worked out a few files at a time, and one title's copies without the rest of the library", async () => {
+  const freespace = S("media/freespace");
+  const work = freespace.gathering({ days: 60 });
+  let steps = 0;
+  let r;
+  while (!(r = work.next()).done) steps++;
+  assert.ok(steps > Object.keys(ids).length, `${steps} places to stop at`);
+  assert.deepEqual(r.value.duplicates, freespace.gather({ days: 60 }).duplicates);
+  const copies = S("media/copies");
+  const one = copies.view().find((g) => g.copies.some((c) => c.libraryId === ids.twiceA));
+  const { value } = (() => { const g = copies.viewing(new Set([ids.twiceA])); let x; do x = g.next(); while (!x.done); return x; })();
+  assert.deepEqual(value, [one], "both files of that film, and nothing else");
+});
+
+test("a film whose drive is away is not said to be deleted", async () => {
+  const libroots = S("lib/libroots");
+  fs.renameSync(movies, `${movies}-away`);
+  libroots._reset();
+  const r = await call("POST", "/api/admin/library/freeup/delete", { body: { keys: [`m:${ids.safe}`], days: 60 } });
+  fs.renameSync(`${movies}-away`, movies);
+  libroots._reset();
+  assert.deepEqual([r.status, r.body.deleted, r.body.freedBytes], [200, [], 0]);
+  assert.match(r.body.skipped[0].why, /drive/);
+  assert.deepEqual((await call("GET", "/api/admin/library/freeup?days=60")).body.removed, [], "nor listed under Deleted lately");
+});
+
 test("remove: only the confirmed keys, each checked again; a key no longer safe and a made-up key are kept", async () => {
   // between the list and the yes, Ben puts Later Film on his My List
   onList("p-ben", ids.later);
