@@ -93,9 +93,9 @@ describe('how far, on any device', () => {
     const s = state({f1: {...at(600, NOW - DAY), duration: 6900}}, {streamProgress: {tt1: {...at(3450, NOW), duration: 6900}}});
     expect(placeIn(t, s)).toMatchObject({resume: true, share: 0.5});
   });
-  test('marked back as not watched: the place it had is sent along', () => {
+  test('marked by hand: the file that is here, or the title that is not', () => {
     const t = buildTitle(filmCard, film(), null, null);
-    expect(markOf(t, null, false, at(1200, 5))).toMatchObject({itemId: 'f1', watched: false, duration: 6900, restore: {position: 1200, updatedAt: 5}});
+    expect(markOf(t, null, false)).toEqual({itemId: 'f1', watched: false, duration: 6900, item: undefined});
     const away = buildTitle({id: 'tt1', title: 'The Film', type: 'movie'} as HeroItem, null, null, 'tt1');
     expect(markOf(away, null, true)).toMatchObject({itemId: 'stream|tt1', item: {imdbId: 'tt1', type: 'movie'}});
   });

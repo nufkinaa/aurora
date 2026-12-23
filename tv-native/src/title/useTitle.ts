@@ -1,7 +1,7 @@
 // What a title's page knows, and how it keeps up: the copy that is here, the catalogue's half, how far this
 // person is, and what is on its way.
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {api, DiscoverMeta, forgetMemo, HeroItem, Item, MarkEntry, MyDownload, ProfileState, Progress, Stream} from '../api';
+import {api, DiscoverMeta, forgetMemo, HeroItem, Item, MarkEntry, MyDownload, ProfileState, Stream} from '../api';
 import {adminWord} from '../authFlow';
 import {libMatch, resolveImdb, SLOW_READ_MS} from '../detailLogic';
 import {shareOf, whenWords} from '../downloadsPage';
@@ -10,7 +10,7 @@ import {useMe} from '../navSection';
 import {isOpen, onMessage} from '../realtime';
 import type {ReleaseStatus} from '../releaseWords';
 import {showToast} from '../toast';
-import {buildTitle, Ep, isWatched, markOf, progressOf, Title, watchId} from './data';
+import {buildTitle, Ep, isWatched, markOf, Title} from './data';
 import {alive, bestOf, isLive} from './get';
 
 export const FAILED = "That didn't work. Try again.";
@@ -25,8 +25,6 @@ const JUST_NOW_MS = 10 * 60000;
 export type Gone = {why: 'closed' | 'missing' | 'failed'; message: string};
 type Refused = Error & {status?: number; passwordResetRequired?: boolean};
 const goneOf = (e: Refused): Gone => ({why: e.status === 403 && !e.passwordResetRequired ? 'closed' : e.status === 404 ? 'missing' : 'failed', message: e.message});
-// Where each place was before it was marked as watched here: marked back, it is there again.
-const before = new Map<string, Progress>();
 const MARKS_AT_ONCE = 250; // (one request takes at most this many)
 
 const libraryIdOf = (c: HeroItem): string | null =>
@@ -279,13 +277,9 @@ export function useTitle(card: HeroItem, profileId: string, live: boolean, onEnd
     readState();
   };
   const mark = (eps: (Ep | null)[], on: boolean, said = on ? 'Marked as watched' : 'Marked as not watched') => {
+    // (taken back, each is where it was: the server keeps that with the mark, and drops both once it is watched)
     const list = eps.filter(ep => isWatched(t, state, ep) !== on);
-    const keyOf = (ep: Ep | null) => `${profileId}|${watchId(t, ep)}`;
-    for (const ep of on ? list : []) {
-      const p = progressOf(t, state, ep);
-      if (p && !p.finished) before.set(keyOf(ep), p);
-    }
-    const as = (v: boolean) => list.map(ep => markOf(t, ep, v, v ? null : before.get(keyOf(ep))));
+    const as = (v: boolean) => list.map(ep => markOf(t, ep, v));
     return send(as(on), () => showToast(said, 5200, {label: 'Undo', onPress: () => send(as(!on), () => {})}));
   };
 

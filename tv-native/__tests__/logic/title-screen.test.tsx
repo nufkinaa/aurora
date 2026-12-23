@@ -247,6 +247,24 @@ describe('a film with three copies', () => {
     await press('detail.play');
     expect(nav.push).toHaveBeenLastCalledWith('Player', expect.objectContaining({id: 'best'}));
   });
+  test('ticked half way, watched to the end later, and taken back: not at that half again', async () => {
+    const sent: Any[] = [];
+    Object.assign(api, {markWatched: async (_p: string, entries: Any[]) => void sent.push(...entries)});
+    server.state = {progress: {best: {position: 3000, duration: 6000, finished: false, updatedAt: 1}}};
+    await open({id: 'best', type: 'movie', title: 'The Film', imdbId: 'tt1'});
+    await press('detail.more');
+    await press('Mark as watched');
+    await look(false);
+    server.state = {progress: {best: {position: 6000, duration: 6000, finished: true, updatedAt: 9}}};
+    await look(true);
+    await flush();
+    await press('detail.more');
+    await press('Mark as not watched');
+    expect(sent.map(e => [e.itemId, e.watched, e.restore])).toEqual([
+      ['best', true, undefined],
+      ['best', false, undefined],
+    ]);
+  });
 });
 
 describe('a head start', () => {
