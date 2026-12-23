@@ -79,3 +79,37 @@ test("a film's still is not made for its placeholder: no /img/still/ is queued u
   assert.equal(blur.get("/img/still/feedfacecafe"), "data:image/webp;base64,DDDD");
   queued.clear();
 });
+
+test("the folder keeps to so many: those not wanted for longest go, one that a screen was sent stays", async (t) => {
+  const fs = require("fs");
+  const path = require("path");
+  const crypto = require("crypto");
+  const { make } = blur._internals;
+  const cap = blur._internals.cap || {}; // (before there was one: nothing ever went)
+  const dir = path.join(require("../src/config").CACHE_DIR, "blur");
+  const fileOf = (u) => path.join(dir, crypto.createHash("md5").update(u).digest("hex") + ".b64");
+  const until = async (ok) => { for (let i = 0; i < 200 && !ok(); i++) await new Promise((r) => setTimeout(r, 20)); };
+  for (const n of fs.readdirSync(dir)) fs.rmSync(path.join(dir, n));
+  const was = { ...cap };
+  t.after(() => Object.assign(cap, was));
+  Object.assign(cap, { max: 11, down: 11, every: 10 });
+  t.mock.method(globalThis, "fetch", async () => new Response(Buffer.alloc(100), { status: 200 }));
+  t.mock.method(require("../src/lib/spawner"), "run", async () => ({ code: 0, stdout: Buffer.alloc(60, 1) }));
+  const config = require("../src/config");
+  const ffmpeg = config.FFMPEG;
+  config.FFMPEG = "ffmpeg";
+  t.after(() => { config.FFMPEG = ffmpeg; });
+  // made long ago: one that a screen is sent again today, one that nobody wanted since
+  const long = new Date(Date.now() - 90 * 86400000);
+  for (const u of ["/img/wanted", "/img/forgotten"]) {
+    fs.writeFileSync(fileOf(u), "data:image/webp;base64,AAAA");
+    fs.utimesSync(fileOf(u), long, long);
+  }
+  blur.get("/img/wanted");
+  await until(() => fs.statSync(fileOf("/img/wanted")).mtimeMs > long.getTime() + 1000);
+  for (let i = 0; i < 10; i++) { await make(`/img/new${i}`); await until(() => fs.existsSync(fileOf(`/img/new${i}`))); await new Promise((r) => setTimeout(r, 15)); }
+  await until(() => fs.readdirSync(dir).length <= 11);
+  assert.equal(fs.readdirSync(dir).length, 11);
+  assert.equal(fs.existsSync(fileOf("/img/forgotten")), false);
+  assert.equal(fs.existsSync(fileOf("/img/wanted")), true);
+});

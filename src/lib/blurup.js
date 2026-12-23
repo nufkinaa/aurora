@@ -41,6 +41,12 @@ const queued = new Set();
 const queue = [];
 let running = 0;
 
+// One small file for every picture address ever shown, and a house that browses the catalogue
+// shows a thousand new ones a day: the folder keeps to so many, those not wanted for longest go.
+const cap = { max: 30000, down: 27000, every: 500 };
+let writes = 0;
+const sweep = () => require("./dirsweep").trim(DIR, { max: cap.max, down: cap.down }).catch(() => 0);
+
 const fileFor = (u) => path.join(DIR, crypto.createHash("md5").update(u).digest("hex") + ".b64");
 
 // The address this server's own image routes answer for a picture, small.
@@ -78,7 +84,7 @@ const make = async (u) => {
   const webp = await shrink(Buffer.from(await r.arrayBuffer()));
   const uri = `data:image/webp;base64,${webp.toString("base64")}`;
   learn(u, uri);
-  fs.writeFile(fileFor(u), uri, () => {});
+  fs.writeFile(fileFor(u), uri, () => { if (++writes % cap.every === 0) sweep(); });
   return uri;
 };
 
@@ -131,6 +137,8 @@ const get = (u, { make = true } = {}) => {
     if (!err && text.startsWith("data:image/")) {
       learn(u, text);
       queued.delete(u);
+      const now = new Date();
+      fs.utimes(fileFor(u), now, now, () => {}); // (wanted today: the sweep goes by the date)
       return;
     }
     if (queue.length > 2000) return queued.delete(u); // a flood: let it be asked again later
@@ -203,4 +211,4 @@ const middleware = (req, res, next) => {
   next();
 };
 
-module.exports = { middleware, get, annotate, generation: () => generation, _internals: { collect, localUrl, mem, shrink, make, learn, queued, queue, stillMade, MAX_PER_RESPONSE } };
+module.exports = { middleware, get, annotate, generation: () => generation, _internals: { collect, localUrl, mem, shrink, make, learn, queued, queue, stillMade, MAX_PER_RESPONSE, cap, DIR } };
