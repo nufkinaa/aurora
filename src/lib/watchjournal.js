@@ -88,6 +88,7 @@ class WatchJournal {
     this.now = now;
     this.dirty = new Map(); // pid -> { progress: Map(key -> gen), titles: …, streamItems: … }
     this.gen = 0; // moves with every row noted: what a write of profiles.json covered is "up to gen N"
+    this.savedGen = 0; // and what this journal's file has
     this.stopping = new Map(); // pid -> until
     this.base = main.loadedMd5 || null;
     this.lastCheckpointAt = now();
@@ -98,7 +99,7 @@ class WatchJournal {
     this.store = new JournalStore(path.join(dir, FILE), blank, {
       shape,
       prepare: () => this._build(),
-      afterWrite: () => { this.diskRows = countRows(this.store.data.rows); },
+      afterWrite: (text, gen) => { this.savedGen = gen; this.diskRows = countRows(this.store.data.rows); },
     });
     this.diskRows = countRows(this.store.data && this.store.data.rows);
     // profiles.json in safe mode: the journal on disk is all there is of
@@ -167,13 +168,15 @@ class WatchJournal {
 
   // The player of a device on this profile paused, stopped or went away: what
   // is waiting is written now, and so is a last save that follows straight on.
+  // (A paused player says so every 5 s for as long as it stands: written once.)
   noteStop(pid) {
     if (this.disabled || !pid) return;
     this.stopping.set(String(pid), this.now() + STOP_WINDOW_MS);
-    if (this.dirty.has(String(pid))) this.store.save();
+    const d = this.dirty.get(String(pid));
+    if (d && KINDS.some((kind) => [...d[kind].values()].some((g) => g > this.savedGen))) this.store.save();
   }
 
-  // The journal's content, from memory, just before it is written.
+  // The journal's content, from memory, just before it is written. -> how far it goes
   _build() {
     const rows = {};
     for (const [pid, d] of this.dirty) {
@@ -189,6 +192,7 @@ class WatchJournal {
       rows[pid] = r;
     }
     this.store.data = { v: 1, base: this.base, at: this.now(), rows };
+    return this.gen;
   }
 
   // profiles.json was just written whole (or found already holding `text`): every row

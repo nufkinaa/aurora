@@ -454,6 +454,37 @@ test("the checkpoint of a large household while everybody plays: made once and w
   }
 });
 
+test("a film left standing paused: its place is written once, not every 5 seconds for as long as it stands", async (t) => {
+  const dir = tmp();
+  seed(dir);
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let clock = 5_000_000;
+  const h = open(dir, { now: () => clock });
+  const wait = async (ms) => { clock += ms; t.mock.timers.tick(ms); await settle(h); };
+  try {
+    h.tick("ann", "film", 100);
+    await wait(5000);
+    // paused: the player goes on reporting, and each report that stands still says so (realtime.js)
+    for (let i = 0; i < 60; i++) { h.journal.noteStop("ann"); await wait(5000); }
+    assert.equal(read(jfile(dir)).rows.ann.progress.film.position, 100);
+    assert.equal(h.journal.store.writes, 1, "in five minutes");
+    // somebody else plays on: their row is written, and the paused one still asks for nothing
+    h.tick("bob", "film", 7);
+    h.journal.noteStop("ann");
+    await wait(5000);
+    assert.equal(h.journal.store.writes, 1);
+    h.journal.noteStop("bob");
+    await wait(5000);
+    assert.equal(read(jfile(dir)).rows.bob.progress.film.position, 7);
+    // it goes on, and stops again: the new place is written at once
+    h.tick("ann", "film", 160);
+    h.journal.noteStop("ann");
+    await wait(5000);
+    assert.equal(read(jfile(dir)).rows.ann.progress.film.position, 160);
+    assert.equal(h.journal.store.writes, 3);
+  } finally { t.mock.timers.reset(); h.close(); rm(dir); }
+});
+
 test("profiles.json started fresh out of safe mode: from then on progress is kept again, without a restart", async () => {
   const dir = tmp();
   fs.writeFileSync(pfile(dir), "{\"profiles\":[{\"id\":\"an");
