@@ -244,6 +244,24 @@ test("the player's own ask: no Hebrew from the providers — the answer says one
   assert.equal(en.body && en.body.ai, undefined);
 });
 
+test("a virus scanner still reads the finished file when it is to get its name (Windows): what was paid for is kept", async (t) => {
+  const film = mkFilm("Scanned (2041)", { English: subsync.toSrt(englishCues(40)) });
+  scanner.scan();
+  const rename = fs.promises.rename;
+  t.after(() => { fs.promises.rename = rename; });
+  let refused = 0;
+  fs.promises.rename = async (from, to) => {
+    if (/Scanned.+Hebrew \(AI\)\.srt$/.test(to) && refused < 2) { refused++; throw Object.assign(new Error("EBUSY: resource busy or locked, rename"), { code: "EBUSY" }); }
+    return rename(from, to);
+  };
+  subai.ensure(idOf(film), { why: "test" });
+  await idle();
+  assert.equal(refused, 2);
+  assert.equal(subai._internals.store.data.tried[film], undefined);
+  assert.ok(itemOf(film).subtitles.some((s) => s.ai));
+  assert.deepEqual(fs.readdirSync(path.dirname(film)).filter((n) => /\.part$/.test(n)), []);
+});
+
 test("a line the model left out is asked for again, alone; too many holes and nothing is written", async () => {
   calls.length = 0;
   drop = new Set([2, 17]);
