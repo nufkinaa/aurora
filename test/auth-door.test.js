@@ -397,3 +397,15 @@ test("a TV that is asking when the phone says yes has its answer from that quest
     assert.equal(sessions.listFor("p-dan").length, 2, "the phone and the TV: nobody was signed in for the one that hung up");
   });
 });
+
+// ---------- the rest ----------
+
+test("a profile that is gone asks the admin for nothing", async () => {
+  await withServer("closed", async (call) => {
+    for (const id of ["p-dan", "p-ana"]) await addProfile(id, { username: id.slice(2), password: "some-pass" });
+    for (const identifier of ["dan", "ana"]) assert.equal((await call("POST", "/api/auth/reset/request", { identifier })).status, 200);
+    assert.equal(pwreset.pendingForAdmin().length, 2);
+    profiles._internals.store.data.profiles = profiles._internals.store.data.profiles.filter((p) => p.id !== "p-dan");
+    assert.deepEqual(pwreset.pendingForAdmin().map((r) => r.profileId), ["p-ana"]);
+  });
+});
