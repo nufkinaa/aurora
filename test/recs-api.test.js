@@ -257,6 +257,24 @@ test("a film of the library whose IMDb number is learnt after the scan is sugges
   }
 });
 
+test("a film the server hears is only in cinemas is suggested no more, the same day", () => {
+  const availability = S("media/availability");
+  const { isReleased, stamp } = availability;
+  const now = Date.now();
+  const suggested = () => recs.homeRows({ profileId: "p-heist", now }).rows.flatMap((r) => r.items.map((i) => i.imdbId));
+  const film = suggested()[0];
+  const { rec } = recs._internals.state.entries.get(film);
+  const { year } = rec;
+  rec.year = new Date(now).getUTCFullYear();
+  try {
+    assert.ok(suggested().includes(film) && recs._internals.candidatesFor(now, null).some((e) => e.id === film), "nobody has asked yet: it counts as out");
+    availability.isReleased = (i, at) => i.imdbId !== film && isReleased(i, at);
+    availability.stamp = () => "asked";
+    assert.ok(!suggested().includes(film), "gone from the rows that are kept");
+    assert.ok(!recs._internals.candidatesFor(now, null).some((e) => e.id === film), "and not in the next ones");
+  } finally { Object.assign(availability, { isReleased, stamp }); rec.year = year; }
+});
+
 test("More like this in a kids profile: the gate still has the last word", async () => {
   const r = await get(`/api/discover/similar/movie/${TITLES.family[0]}?profile=p-kid`);
   assert.equal(r.status, 200);

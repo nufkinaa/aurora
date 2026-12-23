@@ -290,7 +290,8 @@ const slimScores = (byId) => {
 
 const candidatesFor = (now, allow) => {
   const lib = libraryByImdb();
-  const base = cached(`cands|${dep.scanner().index.version}|${dayOf(now)}`, () =>
+  // (what is only in cinemas is asked twice a day: its answer is not the one of midnight)
+  const base = cached(`cands|${dep.scanner().index.version}|${dep.availability().stamp()}|${dayOf(now)}`, () =>
     state.list.filter((e) => recommendable(e.rec, now, lib)));
   if (!allow) return base;
   return base.filter((e) => allow(cardOf(e.rec, lib)));
@@ -351,7 +352,7 @@ const homeRowSteps = function* ({ profileId, used = [], allow = null, allowKey =
     title: r.title,
     reason: r.reason,
     ...(r.sub ? { sub: r.sub } : {}),
-    items: r.items.map((s) => {
+    items: r.items.filter((s) => recommendable(s.c.rec, now, lib)).map((s) => {
       const card = cardOf(s.c.rec, lib);
       usedKeys.add(s.id);
       if (card.id) usedKeys.add(card.id);
