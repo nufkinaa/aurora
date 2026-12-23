@@ -33,11 +33,17 @@ export function useWrong({libraryId, context}: About, app: 'tv' | 'phone', close
     },
     [],
   );
+  const going = useRef(false);
+  const leave = useRef(close);
+  leave.current = close;
   const read = useCallback(() => {
     api.replaceView(libraryId, who).then(
       async v => {
         const all = v.active?.jobId ? await api.myDownloads(who).catch(() => null) : null;
         if (!live.current) return;
+        // It is in, or it ended (a toast says which): not a word more about the copy that is here now.
+        if (going.current && !v.active) return leave.current();
+        going.current = !!v.active;
         setJob(all?.find(j => j.id === v.active!.jobId) || null);
         setView(v);
       },

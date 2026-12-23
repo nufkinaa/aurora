@@ -119,3 +119,18 @@ test('another version nobody has yet: said in whole sentences', async () => {
   await show(<Probe />);
   expect(wrong!.active!.words).toBe('No copy yet. Aurora keeps looking. This one plays until then.');
 });
+
+test('the other version is in while its panel is still up: the panel goes, and never asks what is wrong with the new one', async () => {
+  jest.useFakeTimers();
+  let active: Any | null = {jobId: 'j1', mine: true, status: 'downloading', progress: 0.9};
+  Object.assign(api, {replaceView: async () => ({can: !active, active}), myDownloads: async () => []});
+  const close = jest.fn();
+  const Probe = () => (useWrong({libraryId: 'f1', title: 'The Film'}, 'tv', close), null);
+  await show(<Probe />);
+  await act(async () => jest.advanceTimersByTime(4100));
+  expect(close).not.toHaveBeenCalled();
+  active = null;
+  await act(async () => jest.advanceTimersByTime(4100));
+  jest.useRealTimers();
+  expect(close).toHaveBeenCalledTimes(1);
+});
