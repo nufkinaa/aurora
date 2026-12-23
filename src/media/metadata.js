@@ -43,6 +43,17 @@ const blankResult = (mtime) => ({
   subtitleStreams: [],
 });
 
+// ffprobe ends with 0 or 1. Anything else is a probe that was cut off (15 s over on a disk still
+// waking up, a restart in the middle of it): it says nothing about the file, which is asked again an
+// hour later. An empty answer from before this was told apart is asked once more.
+const CUT_OFF_MS = 3600 * 1000;
+const isEmpty = (r) => r.duration === 0 && !r.video && !(r.audioStreams || []).length;
+const settle = (result, code) => {
+  if (code !== 0 && code !== 1) result.again = Date.now() + CUT_OFF_MS;
+  else if (isEmpty(result)) result.unreadable = true;
+};
+const stands = (r) => (r.again ? Date.now() < r.again : !!r.unreadable || !isEmpty(r));
+
 // "24000/1001" -> 23.976
 const frameRate = (r) => {
   const m = /^(\d+)\/(\d+)$/.exec(String(r || ""));
@@ -149,14 +160,17 @@ const probe = (videoPath) => {
   }
 
   const cached = store.data[videoPath];
-  if (cached && cached.mtime === mtime && cached.v === PROBE_VERSION) return cached;
+  if (cached && cached.mtime === mtime && cached.v === PROBE_VERSION && stands(cached)) return cached;
 
   const result = blankResult(mtime);
+  let code = 0;
   try {
     fillFromProbe(result, execFileSync(config.FFPROBE, probeArgs(videoPath), { encoding: "utf-8", timeout: 15000, windowsHide: true }));
-  } catch {
+  } catch (e) {
     // Unprobeable file - cache the empty result so we don't retry every scan
+    if (e && "status" in e) code = e.status;
   }
+  settle(result, code);
 
   store.data[videoPath] = result;
   store.save({ keys: [videoPath], within: 10 * 1000 }); // (a cache: ten seconds of it lost are ten files asked again)
@@ -177,15 +191,18 @@ const probeAsync = async (videoPath) => {
   }
 
   const cached = store.data[videoPath];
-  if (cached && cached.mtime === mtime && cached.v === PROBE_VERSION) return cached;
+  if (cached && cached.mtime === mtime && cached.v === PROBE_VERSION && stands(cached)) return cached;
 
   const result = blankResult(mtime);
+  let code = 0;
   try {
     const r = await require("../lib/spawner").run(config.FFPROBE, probeArgs(videoPath), { timeoutMs: 15000, name: "probe" });
-    if (r.code === 0) fillFromProbe(result, r.stdout.toString("utf8"));
+    code = r.timedOut ? null : r.code;
+    if (code === 0) fillFromProbe(result, r.stdout.toString("utf8"));
   } catch {
     // Unprobeable file - cache the empty result so we don't retry every scan
   }
+  settle(result, code);
 
   store.data[videoPath] = result;
   store.save({ keys: [videoPath], within: 10 * 1000 }); // (a cache: ten seconds of it lost are ten files asked again)
@@ -199,7 +216,7 @@ const getCached = (videoPath) => store.data[videoPath] || null;
 // has a new date, and its old probe is no answer for it.
 const needsProbe = (videoPath, mtime = null) => {
   const entry = store.data[videoPath];
-  if (!entry || entry.v !== PROBE_VERSION) return true;
+  if (!entry || entry.v !== PROBE_VERSION || !stands(entry)) return true;
   return mtime != null && entry.mtime !== mtime;
 };
 

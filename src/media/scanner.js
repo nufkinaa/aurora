@@ -863,7 +863,7 @@ const scanShows = function* () {
           )
         : null;
       const showId = makeId("show", relTo(root, showDir));
-      const web = online.get("show", title);
+      const web = online.get("show", title, extractYear(entry.name));
 
       shows.push({
         id: showId,

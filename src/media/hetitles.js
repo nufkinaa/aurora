@@ -104,7 +104,9 @@ const ensure = (wants, { budget = ROUND, get: getImpl = null } = {}) => {
           delete d.miss[w.imdbId];
           out.got++;
         } else {
-          d.miss[w.imdbId] = Date.now();
+          // (a name once known stays, and has been looked at now too)
+          if (d.titles[w.imdbId]) d.titles[w.imdbId].at = Date.now();
+          else d.miss[w.imdbId] = Date.now();
           out.missed++;
         }
       } catch {

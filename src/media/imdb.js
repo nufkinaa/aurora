@@ -8,6 +8,10 @@ const discover = require("./discover");
 const { JsonStore } = require("../lib/jsonstore");
 const { wordsOf: norm, nameKey } = require("../lib/util");
 
+// Two names, compared: without accents ("Shogun" is Shōgun). The keys below keep the names as they are.
+const { plainLetters } = require("../lib/util");
+const plain = (s) => norm(plainLetters(s));
+
 const store = new JsonStore(path.join(config.DATA_DIR, "imdb-map.json"), {});
 const NEGATIVE_TTL = 7 * 24 * 3600 * 1000; // retry "no match" after a week
 
@@ -40,14 +44,14 @@ const resolve = async (title, type, year) => {
     const results = await discover.search(clean);
     if (results && results.degraded) return null; // Cinemeta failed or was slow: not "no match"
     const pool = (kind === "show" ? results.shows : results.movies).filter((m) => m.imdbId);
-    const want = norm(clean);
-    const exact = pool.filter((m) => norm(m.title) === want);
+    const want = plain(clean);
+    const exact = pool.filter((m) => plain(m.title) === want);
     // Folder names carry extra words ("Avatar Movie" for Avatar), so a candidate whose
     // title is a prefix of ours counts too, but only with the year agreeing: that keeps
     // "Alien" off "Alien Romulus".
     const loose = pool.filter(
-      (m) => norm(m.title).startsWith(want) ||
-        (year && m.year && Math.abs(m.year - year) <= 1 && want.startsWith(norm(m.title)))
+      (m) => plain(m.title).startsWith(want) ||
+        (year && m.year && Math.abs(m.year - year) <= 1 && want.startsWith(plain(m.title)))
     );
     const ranked = (exact.length ? exact : loose).sort((a, b) => {
       if (!year) return 0;

@@ -76,6 +76,29 @@ test("no match returns null rather than a guess", () => {
   assert.equal(pick(pool, "Disclosure Day", 2021), null);
 });
 
+test("a folder typed without the accents gets the id of its title, not that of another one of the name", async (t) => {
+  const discover = require("../src/media/discover");
+  const real = discover.search;
+  t.after(() => { discover.search = real; });
+  const m = (title, year, imdbId) => ({ title, year, imdbId });
+  // (as Cinemeta writes them)
+  const known = {
+    Shogun: { movies: [], shows: [m("Shōgun", 2024, "tt2788316"), m("Shogun", 1980, "tt0080274"), m("Shogunned", 2025, "tt39294234")] },
+    "Les Miserables": { shows: [], movies: [m("Les Misérables", 2012, "tt1707386"), m("Les Misérables", 1998, "tt0119683")] },
+    "Cafe Society": { shows: [], movies: [m("Café Society", 2016, "tt4513674"), m("Cafe Society", 1995, "tt0112611"), m("Cafe Society", 2016, "tt4871152")] },
+    "Aeon Flux": { shows: [], movies: [m("Æon Flux", 2005, "tt0402022")] },
+  };
+  discover.search = async (q) => known[q];
+  assert.equal(await imdb.resolve("Shogun", "show", 2024), "tt2788316");
+  assert.equal(await imdb.resolve("Shogun", "show", 1980), "tt0080274");
+  assert.equal(await imdb.resolve("Les Miserables", "movie", 2012), "tt1707386");
+  assert.equal(await imdb.resolve("Les Miserables", "movie", 1998), "tt0119683");
+  assert.equal(await imdb.resolve("Cafe Society", "movie", 2016), "tt4513674", "the one the catalogue puts first");
+  assert.equal(await imdb.resolve("Aeon Flux", "movie", 2005), "tt0402022");
+  // (kept under the folder's own spelling, as before)
+  assert.equal(keyFor("show", "Shōgun", 2024), "show|sh gun|2024");
+});
+
 test("resolve rejects an empty title without calling anything", async () => {
   assert.equal(await imdb.resolve("", "movie", 2000), null);
   assert.equal(await imdb.resolve(null, "show", null), null);

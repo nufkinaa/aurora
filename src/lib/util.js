@@ -55,6 +55,11 @@ const isFolderOf = (name, title, year) => {
   const y = parseInt(year, 10);
   return !own || !y || Math.abs(Number(own[1]) - y) <= 1;
 };
+// Lower case, in the letters a plain keyboard has: "Shōgun" -> "shogun", "Æon Flux" -> "aeon flux".
+// (By a-z alone the first is "sh gun", and no folder is called that.)
+const LETTERS = { æ: "ae", œ: "oe", ø: "o", ł: "l", ß: "ss" };
+const plainLetters = (s) =>
+  String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[æœøłß]/g, (c) => LETTERS[c]);
 // A string from a client: no control characters, at most n long.
 const tidy = (v, n) => String(v == null ? "" : v).replace(/[\x00-\x1f\x7f]/g, "").slice(0, n);
 
@@ -92,6 +97,7 @@ const rand01 = (seed, id) => {
 };
 
 module.exports = {
+  plainLetters,
   pad2, plural, clockOf, dayKey, fmtGb, pct,
   readJson, mtimeOf, since, md5, sleepSync, pathKey,
   wordsOf, titleKey, folderKey, isFolderOf, tidy, deviceWord, listEntry,
