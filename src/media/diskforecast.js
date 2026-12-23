@@ -10,6 +10,9 @@
 // "infinite days". forecast() is pure; measure() reads the queues.
 "use strict";
 const { fmtGb } = require("../lib/util");
+const lazy = require("../lib/lazy");
+const drives = lazy(require, "../lib/drives");
+const summary = lazy(require, "../lib/adminsummary");
 
 const DAY = 86400e3;
 const WINDOW_DAYS = 7;
@@ -98,10 +101,9 @@ const eventsFrom = ({ downloads = [], uploads = [] } = {}) => {
 // drives in use a download goes where there is room, so the pace, which is that of all of
 // them, is held against the room on all that take new ones.
 const measure = (freeBytes, now = Date.now()) => {
-  let drives = [];
-  try { drives = require("../lib/drives").summaryFacts(); } catch {}
-  const open = drives.length > 1 ? drives.filter((d) => d.answering !== false && d.newDownloads !== false && d.free != null) : [];
-  if (open.length) freeBytes = open.reduce((n, d) => n + d.free, 0);
+  let room = null;
+  try { room = summary().roomOf(drives().summaryFacts()); } catch {}
+  if (room) freeBytes = room.free;
   let downloads = [];
   let uploads = [];
   try { downloads = require("./downloads").rawJobs(); } catch {}

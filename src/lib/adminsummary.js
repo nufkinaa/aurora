@@ -256,10 +256,8 @@ const gather = async () => {
     return rooms.get(root);
   }))).filter(Boolean);
   const drives = safe(() => require("./drives").summaryFacts(), []);
-  // (several drives in use: the forecast is for all of them together)
-  const pooled = drives.length > 1 ? drives.filter((d) => d.answering !== false && d.newDownloads !== false && d.free != null) : [];
-  const fullest = pooled.length ? { free: pooled.reduce((n, d) => n + d.free, 0) } : disks.reduce((m, d) => (!m || d.free < m.free ? d : m), null);
-  const forecast = fullest ? safe(() => require("../media/diskforecast").measure(fullest.free, now)) : null;
+  const room = roomOf(drives, disks);
+  const forecast = room ? safe(() => require("../media/diskforecast").measure(room.free, now)) : null;
   const jobs = safe(() => require("../media/downloads").list(), []);
   const health = safe(() => require("./health").status(), null);
   const healer = safe(() => require("./healer").status(), null);

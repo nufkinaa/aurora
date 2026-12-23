@@ -98,7 +98,7 @@ test("the records: finished downloads and finished uploads count; the oldest rec
 test("a second drive with room: the full first one is no reason to stop, for whoever asks", (t) => {
   const { measure } = require("../src/media/diskforecast");
   const { aheadDepth } = require("../src/media/overnightplan");
-  const drive = (mount, free, over = {}) => ({ mount, free: free * GB, total: 4000 * GB, answering: true, newDownloads: true, ...over });
+  const drive = (mount, free, over = {}) => ({ id: mount, mount, free: free * GB, total: 4000 * GB, answering: true, newDownloads: true, ...over });
   let drives = [];
   t.mock.method(require("../src/lib/drives"), "summaryFacts", () => drives);
   t.mock.method(require("../src/media/uploads"), "list", () => ({ jobs: [] }));
