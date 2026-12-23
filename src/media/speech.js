@@ -190,7 +190,7 @@ const decodePart = ({ videoPath, audio, stream, from, len, last, priority, onSpa
 // that starts late keeps its delay) and are placed on the 10 ms grid by their own
 // start.
 const SEGMENT_S = 300;
-// folders a stopped run could not remove (a file still open on Windows)
+// folders of a run that the server's own end cut short
 // (asynchronous: nothing waits for it)
 const sweepTmp = () => {
   const dir = deps.dir();
@@ -204,10 +204,10 @@ const sweepTmp = () => {
   }, () => {});
 };
 const decodeStaged = async ({ key, videoPath, audio, stream, dur, priority, concurrency, onProgress, signal }) => {
-  sweepTmp();
   const tmp = path.join(deps.dir(), `tmp-${key}-${process.pid}-${Date.now().toString(36)}`);
   fs.mkdirSync(tmp, { recursive: true });
   const list = path.join(tmp, "list.csv");
+  const ended = []; // settled when the programs that work in `tmp` have ended
   const stop = new AbortController();
   const onOuter = () => stop.abort();
   if (signal) {
@@ -230,6 +230,7 @@ const decodeStaged = async ({ key, videoPath, audio, stream, dur, priority, conc
     const killReader = () => { try { reader.kill("SIGKILL"); } catch {} };
     stop.signal.addEventListener("abort", killReader, { once: true });
     const readerDone = new Promise((resolve) => reader.on("close", (code) => resolve(code)));
+    ended.push(readerDone);
     reader.on("error", () => {});
     // 2. the pieces, decoded as they come
     const seen = new Set();
@@ -258,7 +259,7 @@ const decodeStaged = async ({ key, videoPath, audio, stream, dur, priority, conc
       while (running < concurrency && queue.length && !failed) {
         const { file, end } = queue.shift();
         running++;
-        decodeOne(file, end).then((r) => results.push(r), (e) => { failed = failed || e; stop.abort(); }).finally(() => { running--; kick(); });
+        ended.push(decodeOne(file, end).then((r) => results.push(r), (e) => { failed = failed || e; stop.abort(); }).finally(() => { running--; kick(); }));
       }
     };
     const poll = () => {
@@ -318,7 +319,11 @@ const decodeStaged = async ({ key, videoPath, audio, stream, dur, priority, conc
   } finally {
     if (signal) signal.removeEventListener("abort", onOuter);
     stop.abort();
-    try { fs.rmSync(tmp, { recursive: true, force: true }); } catch {}
+    try {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    } catch { // (on Windows nothing that is still open is removed, and what was just stopped has not ended yet)
+      Promise.all(ended).then(() => fs.promises.rm(tmp, { recursive: true, force: true })).catch(() => {});
+    }
   }
 };
 
@@ -373,6 +378,7 @@ const timeline = async (videoPath, { audio = 0, urgent = false, onProgress = nul
 };
 
 const startJob = (key, videoPath, audio, urgent, signal, partsWanted) => {
+  sweepTmp();
   const listeners = new Set();
   const progress = (x) => { for (const f of listeners) { try { f(x); } catch {} } };
   const stop = new AbortController(); // this job's own decode
