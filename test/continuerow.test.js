@@ -382,6 +382,19 @@ test("watching a show again: the next one is the next one, not the one after a y
   assert.deepEqual(ids(at(view)), ["silo-s1e4"]);
 });
 
+test("a special after the seasons: what was seen long ago is not next, only what was never seen", () => {
+  const eps = (season, list) => ({ number: season, episodes: list.map((n) => ep("luther", season, n)) });
+  const show = { id: "luther", type: "show", title: "Luther", imdbId: "tt1474684", seasons: [eps(0, [1]), eps(1, [1, 2]), eps(2, [1, 2])] };
+  const all = [show, ...show.seasons.flatMap((s) => s.episodes)];
+  for (const x of all) LIB.set(x.id, x);
+  const view = Object.fromEntries(["s1e1", "s1e2", "s2e1", "s2e2"].map((e, i) => [`luther-${e}`, row(3000, 3000, ago(200 - i))]));
+  view["luther-s0e1"] = row(3000, 3000, ago(0.1));
+  assert.deepEqual(ids(at(view)), [], "all of it seen: not S1 E1 again");
+  delete view["luther-s2e2"];
+  assert.deepEqual(ids(at(view)), ["luther-s2e2"], "the one they had not come to");
+  for (const x of all) LIB.delete(x.id);
+});
+
 test("two months untouched: it leaves the row, but the newest four stay", () => {
   const now = Date.UTC(2026, 11, 22);
   const day = 86400e3;
@@ -427,4 +440,86 @@ test("not out yet: the show leaves the row, and an episode seen as a stream is s
 test("taking such a card off holds until the next one", () => {
   const view = { "silo-s1e6": row(3000, 3000, ago(1)) };
   assert.deepEqual(ids(at(view, { ...real, upNextDismissed: { silo: "stream|tt14688458|1|7" } })), []);
+});
+
+test("…also when that episode is downloaded meanwhile, or its file is replaced", () => {
+  const view = { "silo-s1e2": row(3000, 3000, ago(1)) };
+  assert.deepEqual(ids(at(view, { ...real, upNextDismissed: { silo: "stream|tt14688458|1|3" } })), [], "it was not here when it was taken off");
+  assert.deepEqual(ids(at(view, { ...real, upNextDismissed: { silo: "stream|tt14688458|1|13" } })), ["silo-s1e3"], "(another episode)");
+});
+
+test("profiles: the ✕ on an up-next card files the episode, not the file it had that day", () => {
+  const scanner = require("../src/media/scanner");
+  const { store } = profiles._internals;
+  store.data.profiles.push({ id: "p-x", name: "x", color: "#888", avatar: "x" });
+  const { index } = scanner;
+  const shows = index.shows;
+  index.shows = [SILO];
+  index.version++;
+  profiles.dismissUpNext("p-x", "silo", "silo-s1e3");
+  const { upNextDismissed } = profiles.stateOf("p-x");
+  const later = { "silo-s1e2": row(3000, 3000, ago(1)) };
+  const replaced = { ...SILO, seasons: [{ number: 1, episodes: [1, 2, 3, 4].map((n) => (n === 3 ? { ...ep("silo", 1, 3), id: "silo-other-file" } : ep("silo", 1, n))) }] };
+  assert.deepEqual(ids(at(later, { upNextDismissed })), []);
+  assert.deepEqual(ids(at(later, { upNextDismissed, show: () => replaced })), [], "a better file of it");
+  profiles.dismissUpNext("p-x", "silo", "silo-s1e3", false);
+  assert.deepEqual(profiles.stateOf("p-x").upNextDismissed, {}, "and Undo");
+  index.shows = shows;
+  index.version++;
+  store.data.profiles.pop();
+});
+
+test("taken off \"until you watch it again\": watched again, the next episode is offered again", () => {
+  const { store } = profiles._internals;
+  const { index } = require("../src/media/scanner");
+  store.data.profiles.push({ id: "p-y", name: "y", color: "#888", avatar: "x" });
+  const { shows } = index;
+  index.shows = [SILO];
+  index.version++;
+  try {
+    for (const [seen, next, how] of [["silo-s1e2", "silo-s1e3", {}], ["silo-s1e6", "stream|tt14688458|1|7", real]]) {
+      profiles.dismissUpNext("p-y", "silo", next);
+      const { upNextDismissed } = profiles.stateOf("p-y");
+      const watched = (when) => ids(at({ [seen]: row(3000, 3000, when) }, { ...how, upNextDismissed }));
+      assert.deepEqual(watched(ago(1)), [], next);
+      assert.deepEqual(watched(Date.now() + 60e3), [next], `${seen} once more, after that`);
+    }
+  } finally { index.shows = shows; index.version++; store.data.profiles.pop(); }
+});
+
+test("a show numbered in a way of its own (S1 E1090): the next file, not season 2 of the catalogue", () => {
+  const show = { id: "piece", type: "show", title: "One Piece", imdbId: "tt14688458", seasons: [{ number: 1, episodes: [1090, 1091].map((n) => ep("piece", 1, n)) }] };
+  const all = [show, ...show.seasons[0].episodes];
+  for (const x of all) LIB.set(x.id, x);
+  assert.deepEqual(ids(at({ "piece-s1e1090": row(1400, 1400, ago(1)) }, real)), ["piece-s1e1091"]);
+  assert.deepEqual(ids(at({ "piece-s1e1091": row(1400, 1400, ago(1)) }, real)), [], "and after the last one nothing");
+  for (const x of all) LIB.delete(x.id);
+});
+
+test("an old show the catalogue has no dates of: the next episode is offered; one only announced is not", () => {
+  const dated = (days) => ({ seasonsOf: () => [{ number: 1, episodes: days.map((released, i) => ({ season: 1, episode: i + 1, title: `Name ${i + 1}`, released })) }] });
+  const view = { "silo-s1e6": row(3000, 3000, ago(1)) };
+  const old = "2004-01-01";
+  assert.deepEqual(ids(at(view, dated([null, null, null, null, null, null, null, null]))), ["stream|tt14688458|1|7"], "none has a date");
+  assert.deepEqual(ids(at(view, dated([old, old, old, old, old, old, null, old]))), ["stream|tt14688458|1|7"], "a later one is out");
+  assert.deepEqual(ids(at(view, dated([old, old, old, old, old, old, null]))), [], "only announced");
+});
+
+test("a file that holds two episodes: the third comes next, not its own second half", () => {
+  const two = { ...ep("duo", 1, 1), fileName: "Duo.S01E01-E02.1080p.mkv" };
+  const show = { id: "duo", type: "show", title: "Duo", imdbId: "tt14688458", seasons: [{ number: 1, episodes: [two, ep("duo", 1, 3)] }] };
+  const all = [show, ...show.seasons[0].episodes];
+  for (const x of all) LIB.set(x.id, x);
+  assert.deepEqual(ids(at({ [two.id]: row(5400, 5400, ago(1)) }, real)), ["duo-s1e3"]);
+  assert.deepEqual(ids(at({ [two.id]: row(5400, 5400, ago(45)) }, real)), ["duo-s1e3"]);
+  for (const x of all) LIB.delete(x.id);
+});
+
+test("half a film seen as a stream, and its file is here but nobody knows its IMDb number yet: the card stays", () => {
+  const s = { id: "torrent|ar|0", type: "movie", title: "Arrival", year: 2016, imdbId: "tt2543164" };
+  const view = { [s.id]: row(800, 6982, 300) };
+  const how = { streamItems: { [s.id]: s }, owned: () => LIB.get("arrival") };
+  assert.deepEqual(ids(run(view, how)), [s.id], "the library copy has no history: the stream goes on");
+  view.arrival = row(800, 6982, 300);
+  assert.deepEqual(ids(run(view, how)), ["arrival"], "its history found: the file");
 });

@@ -17,6 +17,25 @@ const flatReal = (seasons) =>
     .flatMap((s) => s.episodes || [])
     .filter((e) => e && Number.isFinite(Number(e.season)) && Number.isFinite(Number(e.episode)));
 
+// The last episode in a library file: "S01E01E02" and "S01E01-02" hold two (the same
+// names media/dlfallback.js takes for a double one).
+const DOUBLE = /s\d{1,2}[\s._-]*e(\d{1,3})((?:(?:-?e\d{1,3}|-\d{2,3})(?![\dp]|bit))+)/i;
+const lastIn = (e) => {
+  const first = Number(e.episode);
+  const m = DOUBLE.exec(e.fileName || "");
+  const last = m && Number(m[1]) === first ? Number(/\d+$/.exec(m[2])[0]) : first;
+  return last > first && last - first < 4 ? last : first;
+};
+
+// Is the episode after flat[i] out? What is only announced stands in the catalogue without
+// a date. So do some episodes of old shows, with later ones that are out, and every one of
+// a few shows: there a date says nothing.
+const nextIsOut = (flat, i, now) => {
+  const { released } = flat[i + 1];
+  if (released) return !(Date.parse(released) > now);
+  return !flat[i].released || flat.slice(i + 2).some((e) => Date.parse(e.released) <= now);
+};
+
 const sameEp = (a, b) => !!a && !!b && Number(a.season) === Number(b.season) && Number(a.episode) === Number(b.episode);
 
 const asLibrary = (e, show) => ({
@@ -112,4 +131,4 @@ const nextFor = async (q, deps = {}) => {
   return decide({ cur: { season, episode }, libFlat: null, show: null, real, imdbId, findOwned, now });
 };
 
-module.exports = { decide, nextFor, _internals: { flatReal, sameEp } };
+module.exports = { decide, nextFor, lastIn, nextIsOut, _internals: { flatReal, sameEp } };

@@ -10,6 +10,7 @@
 const discover = require("./discover");
 const scanner = require("./scanner");
 const availability = require("./availability");
+const identity = require("./identity");
 const { watchedIndex, makeIsSeen } = require("./watched");
 
 const DAY_MS = 24 * 3600 * 1000;
@@ -293,6 +294,9 @@ const sample = (tasteRanked, blindRanked, n, random) => {
 
 // ---------- selection ----------
 
+// (the pool is drawn for six hours: a film of it may have been downloaded since)
+const isHere = (imdbId) => identity._internals.libraryMaps().byImdb.has(imdbId);
+
 // Everything the billboard could show, from all three sources, deduped by title.
 const candidates = ({ local = [], streamAll = [], allow = null }) => {
   const out = [];
@@ -300,6 +304,7 @@ const candidates = ({ local = [], streamAll = [], allow = null }) => {
   for (const item of [...poolCached(), ...streamAll, ...local]) {
     const key = titleKey(item);
     if (!key || seen.has(key) || !item.cover || (allow && !allow(item))) continue;
+    if (item.source === "stream" && isHere(item.imdbId)) continue;
     seen.add(key);
     out.push(item);
   }
