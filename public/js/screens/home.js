@@ -1,7 +1,7 @@
 // Home: what you are watching, with the horizon lit as far as you are, then
 // the rows. Nobody in progress: one title picked for you.
 import { el, emptyState, icons, fmtDuration, endsAt, scoreMark, restoreScrollY, releaseInView, reducedMotion } from "../ui.js";
-import { api, forgetWarm } from "../api.js";
+import { api, forgetWarm, homeAhead, homeHasCome } from "../api.js";
 import { state, watchState, isKids } from "../state.js";
 import { hero, playButton, moreButton, warmPicture } from "../hero.js";
 import { openCardMenu, pageOf, warmMyList } from "../cardmenu.js";
@@ -81,6 +81,12 @@ const rememberHome = (pid, data, { device = true } = {}) => {
   homeMemo.set(pid + kidsTag(pid), data);
   if (device) keepOnDevice(pid, data);
 };
+// At a start the billboard's picture is asked for as soon as it is known which, not once the page is
+// drawn: the line stood idle in between.
+homeAhead(ls.get("aurora-profile") || "").then((home) => {
+  const { lead, pick } = home ? openOn(home) : {};
+  if (lead || pick) warmPicture(lead || pick, "high");
+}).catch(() => {});
 
 // The new answer only partly on screen and nothing touched for this long: the
 // shelves on screen take it in place, slot by slot (homeMerge.js "idle").
@@ -90,6 +96,7 @@ const IDLE_APPLY_MS = 5000;
 const VIEW_SETTLE_MS = 250;
 
 // Session-lived scroll memory (module scope survives route changes)
+let opened = false; // since the page was loaded
 let homeScrollY = 0;
 // ...and where each shelf was scrolled sideways (row id -> scrollLeft), so
 // coming back from a title finds the row you were browsing where you left
@@ -189,8 +196,17 @@ export const renderHome = async (root) => {
   // (what somebody told them to watch and they have begun since is not waiting any more)
   const waits = (r) => (r.id === "household" ? { ...r, items: (r.items || []).filter((x) => !watchState(x).started) } : r);
   let answer = lastHome(pid);
+  // (at a start the server's answer is often here already: the page is made of it at once, not of
+  // the kept one and then changed)
+  let come = null;
+  if (answer && !opened && homeHasCome(pid)) {
+    come = await Promise.race([api.home(pid).catch(() => null), new Promise((r) => setTimeout(r, 100, null))]);
+    if (come && !audOk(pid, come)) come = null;
+    if (come) rememberHome(pid, (answer = come));
+  }
+  opened = true;
   if (answer) answer = { ...answer, rows: answer.rows.map(waits) };
-  const painted = !!answer; // from what this device kept: asked again below
+  const painted = !!answer && !come; // from what this device kept: asked again below
   screen.dataset.homeSrc = painted ? "snapshot" : "network"; // (tests, timing bench)
   if (!answer) {
     screen.append(outline());
@@ -312,10 +328,12 @@ export const renderHome = async (root) => {
     if (r.more) h.append(el("a", { class: "row-all focusable", href: "#/household", "data-ui": "home.hh.all", "aria-label": `See all ${r.total || ""} recommended` }, "See all"));
   };
   // Append, then put the shelf back where it was (a detached node can't scroll).
+  rowsHost.addEventListener("scroll", (e) => { const row = e.target.closest?.("[data-row-id]"); if (row) row._scrolled = true; }, { capture: true, passive: true });
   const place = (node, r) => {
     if (!node) return;
     rowsHost.append(node);
     restoreRowScroll(node, rowScrollX.get(r.id));
+    if (rowScrollX.get(r.id)) node._scrolled = true;
   };
   // What a shelf shows, as one string: a refresh only rebuilds the shelves
   // whose contents actually changed (see the library_updated handler).
@@ -401,6 +419,8 @@ export const renderHome = async (root) => {
   const patchRows = (prev, next) => {
     ++renderToken; // a first-render pump still adding shelves stops; they are built here
     const have = rowNodes();
+    const at = new Map(); // where each shelf is scrolled to: asked while nothing has moved yet
+    for (const node of have.values()) if (node._scrolled) at.set(node, node.querySelector(".row-scroller").scrollLeft);
     const prevById = new Map(prev.rows.map((r) => [r.id, r]));
     const want = new Set(next.rows.map((r) => r.id));
     const nodes = [];
@@ -427,10 +447,8 @@ export const renderHome = async (root) => {
     for (const node of nodes) {
       if (promo && cursor === promo) cursor = promo.nextElementSibling;
       if (node === cursor) { cursor = node.nextElementSibling; continue; }
-      const x = node.querySelector(".row-scroller");
-      const keepX = x ? x.scrollLeft : 0;
       rowsHost.insertBefore(node, cursor);
-      if (x && Math.abs(x.scrollLeft - keepX) > 2) x.scrollTo({ left: keepX, behavior: "instant" });
+      if (at.get(node)) node.querySelector(".row-scroller").scrollTo({ left: at.get(node), behavior: "instant" });
     }
     placeYear();
   };

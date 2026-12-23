@@ -10,7 +10,7 @@ import { navigate, cameFrom, untilLeave } from "../router.js";
 import { onMessage } from "../ws.js";
 import { forgetWarm } from "../api.js";
 import { warmPlay } from "../prefetch.js";
-import { titleShown } from "../telemetry.js";
+import { titleShown, titleArt } from "../telemetry.js";
 import { openChooser } from "../offlineChoose.js";
 import { askCancelDownload } from "../dlcancel.js";
 import { openTitle, readLib, fill, placeIn, playWord } from "../title/data.js";
@@ -153,10 +153,13 @@ export const renderTitle = async (root, { source, type, address }) => {
       actions: [mainButton(now), tools.node],
     };
   };
-  // what the page knows before its first answer: the library's own list
-  const known = source === "library" && state.library ? [...(state.library.movies || []), ...(state.library.shows || [])].find((x) => x.id === id) : null;
+  // what the page knows before its first answer: the library's own list, or the card that was pressed
+  const card = state.pressed;
+  state.pressed = null;
+  const known = (source === "library" && state.library ? [...(state.library.movies || []), ...(state.library.shows || [])].find((x) => x.id === id) : null)
+    || (card && !card.showId && (source === "library" ? card.id : card.imdbId) === id ? card : null);
   const top = hero({
-    item: known ? { imdbId: known.imdbId, title: known.title, id: known.imdbId || known.id, cover: known.cover } : { imdbId: source === "library" ? null : id, title: "" , id },
+    item: known ? { imdbId: known.imdbId, title: known.title || "", id: known.imdbId || known.id, cover: known.cover } : { imdbId: source === "library" ? null : id, title: "" , id },
     facts: [bone("240px")], story: twoLines(),
     actions: [el("span", { class: "btn-bone", "aria-hidden": "true" }), tools.node],
   });
@@ -197,7 +200,8 @@ export const renderTitle = async (root, { source, type, address }) => {
     if (list) list.refresh();
   };
 
-  t = await openTitle({ source, type, id });
+  top.node.addEventListener("load", (e) => { if (e.target.matches(".hero-img")) titleArt(); }, true);
+  t = await openTitle({ source, type, id, ...(known && known.imdbId ? { imdbId: known.imdbId } : {}) });
   if (!screen.isConnected) return;
   if ("gone" in t) {
     const err = t.gone;
@@ -219,13 +223,15 @@ export const renderTitle = async (root, { source, type, address }) => {
   }
   document.title = `${t.title} \u00b7 Aurora`;
   untilLeave(() => { document.title = "Aurora"; });
-  titleShown(null);
+  titleShown();
 
   const lines = [fromThem(t), seriesNote(t)].map((p) => p.catch(() => null));
   const mine = jobOf(t, place().ep);
   if (mine && !(t.isShow ? place().ep.local : t.lib)) waiting = { ep: place().ep, job: mine };
   paintTop();
   arrived();
+  addEventListener("aurora-history", changed);
+  untilLeave(() => removeEventListener("aurora-history", changed));
   // Two lines that may be there wait a moment for their answer, so that they
   // push nothing down; later than that they go under the rest.
   const notes = el("div", { class: "notes" });

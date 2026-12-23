@@ -7,7 +7,7 @@ import { state, progressFor } from "./state.js";
 import { api } from "./api.js";
 import { attachRowArrows } from "./rowArrows.js";
 import { attachMenu, canPlay, openCardMenu, playItem } from "./cardmenu.js";
-import { warmTitle } from "./prefetch.js";
+import { warmTitle, warmPress } from "./prefetch.js";
 import { warmFirst, warmAllowed, warmScrolling } from "./warm.js";
 import { land } from "./land.js";
 
@@ -22,6 +22,7 @@ export const openItem = (item) => {
   // A made-up card (a party to join) knows where it goes.
   if (typeof item._open === "function") return item._open();
   takePlace(item);
+  state.pressed = item;
   // A stream already chosen once goes straight to the player, with its own
   // stored details (its address cannot be made from the id alone).
   if (item.id?.startsWith("torrent|")) {
@@ -121,6 +122,7 @@ export const card = (item, { wide = false, eager = false, onRemove = null, remov
     // the pointer arriving, or focus, warms the title's page (once, quietly)
     const intent = () => warmTitle(item);
     for (const t of ["pointerenter", "focus", "pointerdown"]) node.addEventListener(t, intent, { passive: true });
+    if (open === openItem) node.addEventListener("pointerdown", (e) => { if (e.pointerType === "mouse" && !e.button) warmPress(item); }, { passive: true });
   }
   return node;
 };

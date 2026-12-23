@@ -346,4 +346,18 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
   });
 }
 
+ui.test("a phone: the first titles of Continue Watching have their page's picture ahead, though every title in view was asked about before", { viewport: { width: 390, height: 844 }, allow: ALLOW }, async ({ page, signIn, freshProfile, goto, lib }) => {
+  const home = await serveHome(page);
+  home.body = answerA(lib);
+  const begun = [1, 2, 3].map((n) => ({ id: `tt770000${n}`, imdbId: `tt770000${n}`, source: "stream", type: "movie", title: `Begun ${n}`, year: 2001, cover: lib.film1.cover }));
+  home.body.rows.unshift({ id: "continue", title: "Continue Watching", items: begun });
+  const asked = new Set();
+  page.on("request", (r) => { const m = /background.*(tt770000\d)/.exec(decodeURIComponent(r.url())); if (m && +new URL(r.url()).searchParams.get("w") > 1000) asked.add(m[1]); });
+  await signIn(await freshProfile());
+  await goto("#/");
+  await page.waitForSelector("#app .home .card");
+  for (let i = 0; i < 60 && asked.size < 2; i++) await page.waitForTimeout(100);
+  assert.deepEqual([...asked].sort(), ["tt7700001", "tt7700002"]);
+});
+
 ui.run({ concurrency: 2 });

@@ -122,6 +122,7 @@ const handle = (data) => {
   switch (data.type) {
     case "welcome":
       state.clientId = data.clientId || null; // this socket's name on the server
+      state.wsSince = Date.now();
       serverBeats = !!data.presence;
       // (said with no profile too: the server then knows a screen on the
       // profile wall, and that it keeps a heartbeat)
@@ -289,6 +290,7 @@ export const connect = () => {
     ws.onclose = () => {
       if (state.ws !== ws) return; // (an older socket closing after a newer one opened)
       state.ws = null;
+      state.wsSince = 0;
       clearTimeout(answerTimer);
       if (planned) {
         planned = false;

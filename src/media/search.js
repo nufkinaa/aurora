@@ -1316,7 +1316,7 @@ const within = (p, ms) => Promise.race([p, new Promise((r) => { const t = setTim
 //   anchor, pending, catalogFailed, tookMs }
 // opts.wait: also wait (on a budget) for the live catalogue and for a related row
 // that has to be fetched; without it `pending` says a second call with wait would
-// add to the answer.
+// add to the answer. opts.ahead: nothing outside is asked at all (never with wait).
 //
 // This one: the words name an episode ("breaking bad s2e5"). The answer for the
 // show's name, with `episode` { key, season, episode, title, play }. Null when a
@@ -1374,7 +1374,9 @@ const search = async (q, opts = {}) => {
     let hit = null;
     try { hit = src.liveCached(ask); } catch {}
     if (!hit && wantLive) {
-      const p = Promise.resolve().then(() => src.live(ask)).catch(() => null);
+      // (`ahead`: asked at every letter, from what is in memory; the catalogue is
+      // left to the ask that comes when the typing stops)
+      const p = opts.ahead ? null : Promise.resolve().then(() => src.live(ask)).catch(() => null);
       if (opts.wait) hit = p; // awaited together, below
       else pending = true;
     }

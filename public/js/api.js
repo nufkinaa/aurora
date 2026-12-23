@@ -55,6 +55,19 @@ const takeEarly = (url, options) => {
   }
 };
 
+// Home as the page asked for it before any code was here: has it come?
+const earlyHome = (pid) => {
+  const store = (typeof window !== "undefined" && window.__auroraEarly) || {};
+  return store[Object.keys(store).find((k) => k.startsWith(`/api/home?profile=${encodeURIComponent(pid)}|`))] || null;
+};
+export const homeHasCome = (pid) => !!(earlyHome(pid) || {}).come;
+// …and what it says, read beside the call that will take it (null: it was not asked for, or refused)
+export const homeAhead = async (pid) => {
+  const early = earlyHome(pid);
+  const r = early && (await early.res);
+  return r && r.ok ? r.clone().json() : null;
+};
+
 // How long a request may take. Without a limit a server that goes silent leaves a screen on its
 // skeleton for minutes, and the boot blank. The limit is for the FIRST BYTE: once an answer has
 // started, only a silence ends it. Same rule and numbers as the TV app (tv-native/src/api.ts).
@@ -112,6 +125,9 @@ const readText = async (res, url, giveUp = null) => {
   }
 };
 
+export const SAME = Symbol("same");
+const tagOf = new WeakMap();
+export const etagOf = (answer) => tagOf.get(answer) || null;
 const json = async (url, options = {}, attempt = 0) => {
   let res = null;
   const limit = requestLimitMs(url, options);
@@ -215,6 +231,11 @@ const json = async (url, options = {}, attempt = 0) => {
     }
     throw err;
   }
+  const tag = res.headers && typeof res.headers.get === "function" ? res.headers.get("etag") : null;
+  if (options.known && tag === options.known) {
+    try { if (res.body) res.body.cancel().catch(() => {}); } catch {}
+    return SAME;
+  }
   // Children mode: Home and the library say whom they were filtered for (X-Aurora-Kids). An
   // answer that disagrees with this tab means the account changed elsewhere; js/childmode.js
   // follows.
@@ -229,6 +250,7 @@ const json = async (url, options = {}, attempt = 0) => {
   // the tiny pictures that ride beside an answer go to blur.js; the screen
   // gets the answer it always got
   const out = takeBlur(JSON.parse(await readText(res, url, giveUp)));
+  if (tag && out && typeof out === "object") tagOf.set(out, tag);
   // (Home's answer carries whom it was filtered for, out of sight of JSON:
   // home.js never keeps one made for another audience — screens/home.js audOk)
   if (path === "/api/home" && kidsSaid !== null && out && typeof out === "object") {
@@ -277,6 +299,7 @@ const homeInFlight = new Map(); // profile id -> { p, gen }: the request on its 
 // caller.
 const historyWrites = new Set();
 let historyGen = 0;
+export const historyWritten = () => historyGen; // (moves with every write made here)
 const historyWrite = (p) => {
   historyGen++;
   historyWrites.add(p);
@@ -332,9 +355,9 @@ export const api = {
   // The one ranked search (library + catalogue + a related tail). `wait`:
   // also wait for the live catalogue; `pin`: the card that is first now.
   // `voice`: q is what the microphone heard (the server tidies it, media/spoken.js).
-  searchAll: (q, { wait = false, commit = false, voice = false, pin = null, profileId = "", signal } = {}) =>
+  searchAll: (q, { wait = false, ahead = false, commit = false, voice = false, pin = null, profileId = "", signal } = {}) =>
     json(
-      `/api/search?v=2&q=${encodeURIComponent(q)}${wait ? "&wait=1" : ""}${commit ? "&commit=1" : ""}${voice ? "&voice=1" : ""}` +
+      `/api/search?v=2&q=${encodeURIComponent(q)}${wait ? "&wait=1" : ahead ? "&ahead=1" : ""}${commit ? "&commit=1" : ""}${voice ? "&voice=1" : ""}` +
         `${pin ? `&pin=${encodeURIComponent(pin)}` : ""}${profileId ? `&profile=${encodeURIComponent(profileId)}` : ""}`,
       { signal },
     ),
@@ -410,7 +433,7 @@ export const api = {
       of && `of=${encodeURIComponent(of)}`, type && `type=${encodeURIComponent(type)}`, profile && `profile=${encodeURIComponent(profile)}`,
     ].filter(Boolean).join("&")),
   // what the household has been watching lately (the empty Search screen)
-  popular: (profileId) => warmed(`/api/popular?profile=${encodeURIComponent(profileId || "")}`, 5 * 60 * 1000),
+  popular: (profileId, { low = false } = {}) => warmed(`/api/popular?profile=${encodeURIComponent(profileId || "")}`, 5 * 60 * 1000, { low }),
   party: (code) => json(`/api/party/${encodeURIComponent(code)}`),
   // q: original | 1080 | 720 | 480; hevc: this browser plays HEVC in MP4
   offlineOptions: (id, plays) => json(`/api/offline/options/${encodeURIComponent(id)}?${plays}`),
@@ -440,7 +463,7 @@ export const api = {
     const q = new URLSearchParams({ type });
     if (tmdbId) q.set("tmdbId", tmdbId);
     if (profileId) q.set("profile", profileId);
-    return json(`/api/franchises/for/${encodeURIComponent(imdbId)}?${q}`);
+    return warmed(`/api/franchises/for/${encodeURIComponent(imdbId)}?${q}`, 5000);
   },
   trailer: (imdbId, type) => json(`/api/trailer?imdbId=${imdbId}&type=${type}`),
   franchise: (id, { profileId = null, order = null } = {}) => {
@@ -583,7 +606,9 @@ export const api = {
   childModeForgot: (id, body) => post(`/api/profiles/${encodeURIComponent(id)}/child-mode/forgot`, body),
   kidsEnter: (profile, pin) => post("/api/kids/enter", { profile, pin }),
   kidsExit: (pin) => post("/api/kids/exit", { pin }),
-  profileState: (id) => json(`/api/profiles/${id}/state`),
+  // `known`: the answer in hand (its ETag). When the server still says the same -> SAME, unread:
+  // a long history is a quarter of a megabyte.
+  profileState: (id, known = null) => json(`/api/profiles/${id}/state`, known ? { known } : {}),
   // `item`: a stream's play-item meta, so Continue Watching can show and resume it. `extra`: {
   // at, sentAt } when the position was reached earlier (sentAt is this device's clock, so its
   // offset does not matter), or { undo: true }.
@@ -606,6 +631,7 @@ export const api = {
   // itemOrRef: a local id string, or a stream ref {imdbId, type, title, poster, year}
   toggleWatchlist: (id, itemOrRef, add) => {
     forgetWarm(`/api/profiles/${id}/watchlist`); // the list is about to change
+    forgetWarm(`/api/profiles/${id}/calendar`);
     return post(`/api/profiles/${id}/watchlist`,
       typeof itemOrRef === "string" ? { itemId: itemOrRef, add } : { stream: itemOrRef, add });
   },
@@ -625,13 +651,13 @@ export const api = {
   recommend: (id, to, title, note) => post(`/api/profiles/${encodeURIComponent(id)}/recommend`, { to, title, note }),
   // The Calendar (src/media/calendar.js). `locale`: the day names; ?tz=: this device's days;
   // ?grid=1: the month's days and the next-up line, only for apps that draw the month.
-  calendar: (id, locale, tz) => {
+  calendar: (id, locale, tz, { low = false } = {}) => {
     const q = ["grid=1", locale ? `locale=${encodeURIComponent(locale)}` : "", tz ? `tz=${encodeURIComponent(tz)}` : ""].filter(Boolean).join("&");
-    return json(`/api/profiles/${encodeURIComponent(id)}/calendar?${q}`);
+    return warmed(`/api/profiles/${encodeURIComponent(id)}/calendar?${q}`, 60 * 1000, { low });
   },
   household: (id, from = null) =>
     json(`/api/profiles/${encodeURIComponent(id)}/household${from ? `?from=${encodeURIComponent(from)}` : ""}`),
-  householdFor: (id, key) => json(`/api/profiles/${encodeURIComponent(id)}/household/for?key=${encodeURIComponent(key)}`),
+  householdFor: (id, key) => warmed(`/api/profiles/${encodeURIComponent(id)}/household/for?key=${encodeURIComponent(key)}`, 5000),
   householdDismiss: (id, key, undo = false) => post(`/api/profiles/${encodeURIComponent(id)}/household/dismiss`, { key, ...(undo ? { undo: true } : {}) }),
   householdSeen: (id) => post(`/api/profiles/${encodeURIComponent(id)}/household/seen`, {}),
   householdSent: (id) => json(`/api/profiles/${encodeURIComponent(id)}/household/sent`),
@@ -642,7 +668,7 @@ export const api = {
 
   // AI recommender (the "AI" tab). Status is what decides whether the nav
   // entry exists at all, so it must never throw.
-  aiStatus: () => json("/api/ai/status").catch(() => ({ enabled: false })),
+  aiStatus: ({ low = false } = {}) => warmed("/api/ai/status", 5 * 60 * 1000, { low }).catch(() => ({ enabled: false })),
   // `profile`: who is asking — their taste shapes the picks, and nothing they
   // have already seen comes back (the server checks the device may say so)
   aiRecommend: (vibe, mix, era, length, profile) =>

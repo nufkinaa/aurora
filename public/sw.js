@@ -11,6 +11,8 @@
 //   /api/*  (GET)         network first; a short allow-list of answers is
 //                         kept for offline (profiles, state, library, home…)
 //   /img/*                cache first (posters don't change; fills as you go)
+//   the page itself       this device's copy at once, for a day; the server is asked behind it,
+//                         and what it says is the next page (keptPage below)
 //   everything else       network first, cache fallback (the app shell)
 const VERSION = "v1";
 const SHELL = `aurora-shell-${VERSION}`;
@@ -45,7 +47,9 @@ const LIVE_ONLY = [/^\/stream\//, /^\/api\/admin\//, /^\/proxy/, /^\/avatars\//,
 // arrived. Four at a time and at low priority, so on a thin line it queues
 // behind whatever the page itself is asking for.
 const PRECACHE_AT_ONCE = 4;
-const precache = async () => {
+let copying = null; // (the page and the worker may ask in the same moment)
+const precache = () => (copying = copying || copyShell().finally(() => { copying = null; }));
+const copyShell = async () => {
   const res = await fetch("/sw-manifest.json", { cache: "no-store" });
   if (!res.ok) return;
   const manifest = await res.json();
@@ -329,6 +333,31 @@ self.addEventListener("backgroundfetchsuccess", (e) => e.waitUntil(storeBatch(e,
 self.addEventListener("backgroundfetchfail", (e) => e.waitUntil(storeBatch(e, false)));
 self.addEventListener("backgroundfetchclick", (e) => e.waitUntil(self.clients.openWindow("/#/saved")));
 
+// ---- the page itself ----
+// Opened again within a week, the page comes from the copy: nothing is waited for, however far the
+// server is. The server is asked in the same moment. A page that says something else (an update) is
+// told to the one that is open, which goes over to it at its next change of screen (js/main.js), and
+// takes the copy's place: an update is one screen late, at most one visit. Asked to load again (the
+// browser's button, a pull, the app's own reload) the page comes from the server, always.
+const KEPT_PAGE_MS = 7 * 24 * 3600 * 1000;
+const keptPage = async (req) => {
+  if (req.cache !== "default") return null;
+  const c = await caches.open(SHELL);
+  const [page, whole] = await Promise.all([c.match("/"), c.match("/__shell-version")]);
+  const age = page && whole ? Date.now() - Date.parse(page.headers.get("date") || "") : NaN;
+  return age >= 0 && age < KEPT_PAGE_MS ? page : null;
+};
+const newerPage = async (e, was, asked) => {
+  const res = await asked.then((r) => r || fetch("/", { cache: "no-cache" }));
+  if (!res.ok || res.redirected) return;
+  if ((await res.clone().text()) !== was) {
+    const page = e.resultingClientId && (await self.clients.get(e.resultingClientId));
+    if (page) page.postMessage({ type: "newer" });
+    await precache().catch(() => {});
+  }
+  await caches.open(SHELL).then((c) => c.put("/", res)); // (the same page: its date is today's)
+};
+
 self.addEventListener("fetch", (e) => {
   const req = e.request;
   // Entering or leaving a kids profile changes what every kept answer may
@@ -423,8 +452,9 @@ self.addEventListener("fetch", (e) => {
 
   // the shell: html, css, js — fresh when the server is there, cached when not
   const early = req.mode === "navigate" ? Promise.resolve(e.preloadResponse).catch(() => null) : null;
-  e.respondWith(
-    (early ? early.then((r) => r || fetch(req)) : fetch(req))
+  const kept = early && p === "/" ? keptPage(req).catch(() => null) : Promise.resolve(null);
+  if (early) e.waitUntil(kept.then(async (page) => page && newerPage(e, await page.clone().text(), early)).catch(() => {}));
+  e.respondWith(kept.then((page) => (page ? page.clone() : (early ? early.then((r) => r || fetch(req)) : fetch(req))
       .then(async (res) => {
         const address = p + url.search;
         if (/[?&]v=/.test(url.search) && (await inShell(address))) return res;
@@ -444,7 +474,7 @@ self.addEventListener("fetch", (e) => {
         if (hit) return hit;
         if (req.mode === "navigate") return (await caches.match("/")) || Response.error();
         return Response.error();
-      }),
+      }))),
   );
 });
 

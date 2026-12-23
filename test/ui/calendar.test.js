@@ -76,8 +76,7 @@ ui.test("phone: it fits; no answer has a way to try again", { viewport: PHONE, a
   await assertNoHorizontalOverflow(page, "the calendar");
   let fail = true;
   await page.route(/\/api\/profiles\/[^/]+\/calendar(\?|$)/, (route) => (fail ? route.fulfill({ status: 500, json: { error: "x" } }) : route.continue()));
-  await goto("#/");
-  await goto("#/calendar");
+  await page.reload(); // (an answer in hand is good for a minute: a page opened anew has none)
   await page.waitForSelector('[data-ui="calendar.retry"]');
   fail = false;
   await page.click('[data-ui="calendar.retry"]');

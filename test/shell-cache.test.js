@@ -9,6 +9,7 @@ const fs = require("fs");
 const path = require("path");
 const assetver = require("../src/lib/assetver");
 const cssbundle = require("../src/lib/cssbundle");
+const jspacks = require("../src/lib/jspacks");
 
 const PUBLIC = path.join(__dirname, "..", "public");
 const fakeRes = () => {
@@ -28,7 +29,8 @@ const countingFs = (fn) => {
   return n;
 };
 
-test("the shell: the second page load inside the window reads no file and sends the same bytes", () => {
+test("the shell: the second page load inside the window reads no file and sends the same bytes", async () => {
+  await jspacks.current(PUBLIC, assetver.BOOT_ENTRIES); // (until these are made, no page is kept)
   assetver._internals.finished.clear();
   const send = assetver.sendShell(PUBLIC);
   const a = fakeRes();
@@ -61,7 +63,8 @@ test("the stylesheet bundle: looked at once per window", () => {
   assert.ok(countingFs(() => cssbundle.get(dir)) > 0);
 });
 
-test("writing the shell looks at each module once (jsassets.within), not once per list it is on", () => {
+test("writing the shell looks at each module once (jsassets.within), not once per list it is on", async () => {
+  await jspacks.current(PUBLIC, assetver.BOOT_ENTRIES);
   const jsassets = require("../src/lib/jsassets");
   assetver._internals.finished.clear();
   const modules = jsassets.list(PUBLIC).length;

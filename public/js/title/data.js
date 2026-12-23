@@ -96,8 +96,18 @@ export const fill = (t, meta = t.meta) => {
 
 const within = (p, ms) => Promise.race([p, new Promise((r) => setTimeout(r, ms, undefined))]);
 
-export const openTitle = async ({ source, type, id }) => {
+// `imdbId`: when it is known before the page's first answer, what hangs on it is asked for with the
+// rest, not after it.
+export const openTitle = async ({ source, type, id, imdbId: early = source === "library" ? null : id }) => {
   const history = pageProgress().catch(() => {});
+  if (early) {
+    const pid = state.profile ? state.profile.id : null;
+    for (const p of [
+      api.discoverMeta(metaType(type !== "movie"), early),
+      type !== "movie" && api.franchiseFor(early, { type: "series", profileId: pid }),
+      pid && api.householdFor(pid, early),
+    ]) if (p) p.catch(() => {});
+  }
   let lib = null;
   let meta = null;
   let late = null;

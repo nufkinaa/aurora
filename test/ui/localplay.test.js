@@ -433,7 +433,11 @@ ui.test("fully offline: the worker's precache holds the player and every module 
     const cached = await page.evaluate(async () => {
       const c = await caches.open("aurora-shell-v1");
       const out = {};
-      for (const p of ["/js/localplay.js", "/js/localview.js", "/js/localnames.js", "/js/localsubs.js", "/js/screens/player.js", "/js/screens/downloads.js", "/js/main.js", "/"]) out[p] = !!(await c.match(p));
+      for (const p of ["/js/localplay.js", "/js/localview.js", "/js/localnames.js", "/js/localsubs.js", "/js/screens/player.js", "/js/screens/downloads.js", "/js/main.js", "/"]) {
+        // (kept under the address the page's import map gives it, without its version)
+        const { imports } = JSON.parse(document.querySelector("script[type=importmap]").textContent);
+        out[p] = !!(await c.match((imports[p] || p).split("?")[0]));
+      }
       out.keys = (await c.keys()).map((r) => new URL(r.url).pathname + new URL(r.url).search);
       return out;
     });

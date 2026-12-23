@@ -29,12 +29,17 @@ const widthFor = (at) => {
 };
 
 // The picture and the drawn name a title's page will show, fetched ahead (js/prefetch.js).
-export const warmPicture = (item) => {
-  const w = widthFor(box());
+export const warmPicture = (item, fetchPriority = "low") => {
   const id = imdbOf(item);
-  for (const src of [artUrl(picturesFor(item)[0], w), id && !plain.has(id) && artUrl(`${HUB}/logo/medium/${id}/img`, 440)]) {
-    if (src) Object.assign(new Image(), { fetchPriority: "low", src });
+  const src = artUrl(picturesFor(item)[0], widthFor(box()));
+  if (src) {
+    const img = Object.assign(new Image(), { fetchPriority, src });
+    // (and read, for the places a picture filled here before: it can show the moment its page is there. One that
+    // is only likely to be wanted is read when the page has nothing else to do.)
+    const read = () => { if (shapes.length && !looks[src] && !reading.has(src)) reading.set(src, readLook(img, shapes).finally(() => reading.delete(src))); };
+    img.onload = fetchPriority === "high" ? read : () => (window.requestIdleCallback || setTimeout)(read);
   }
+  if (id && !plain.has(id)) Object.assign(new Image(), { fetchPriority, src: artUrl(`${HUB}/logo/medium/${id}/img`, 440) });
 };
 
 // Titles known to have no drawn name: theirs is typed at once, no waiting.
@@ -61,24 +66,66 @@ const nameOf = (item, tag) => {
   return h;
 };
 
-// A picture in a window much narrower than itself: js/aim.js says which part of it shows.
-const aim = (img) => {
-  const seen = (img.clientWidth / img.clientHeight) / (img.naturalWidth / img.naturalHeight);
-  if (!(seen > 0 && seen < 0.72)) return;
+// Two things are read off a picture's own pixels before it shows: which part of it, and the light it throws
+// beside itself (below). For that it is taken apart away from the page (a quarter of a second on a slow
+// phone's one thread), and what came out is kept on this device: the next time it shows at once.
+const LOOKS = "aurora-looks"; // address -> { at: { how much of it shows: its place }, flow: colours }
+const looks = ls.json(LOOKS, {});
+const reading = new Map(); // address -> its look, on its way
+const SHAPES = "aurora-shapes"; // [width, height] of the places pictures filled on this device, the last three
+const shapes = ls.json(SHAPES, []);
+const pixelsOf = async (img) => {
+  try { return await createImageBitmap(await (await fetch(img.src, { cache: "force-cache" })).blob()); } catch { return img; }
+};
+const small = (pixels, w, h, ...from) => {
+  const g = Object.assign(document.createElement("canvas"), { width: w, height: h }).getContext("2d", { willReadFrequently: true });
+  g.imageSmoothingQuality = "high";
+  g.drawImage(pixels, ...from, 0, 0, w, h);
+  return g.getImageData(0, 0, w, h).data;
+};
+// How much of its width shows in a place much narrower than it (js/aim.js says which part); null: next to all.
+const seenIn = (img, [w, h]) => {
+  const seen = (w / h) / (img.naturalWidth / img.naturalHeight);
+  return seen > 0 && seen < 0.72 ? seen : null;
+};
+const readLook = async (img, places) => {
+  const src = img.getAttribute("src");
+  const look = { at: {}, ...looks[src] };
   try {
-    const g = Object.assign(document.createElement("canvas"), { width: AIM_W, height: AIM_H }).getContext("2d", { willReadFrequently: true });
-    g.imageSmoothingQuality = "high";
-    g.drawImage(img, 0, 0, AIM_W, AIM_H);
-    const at = aimAt(g.getImageData(0, 0, AIM_W, AIM_H).data, AIM_W, AIM_H, seen);
-    img.style.objectPosition = `${(Math.min(1, Math.max(0, (at - seen / 2) / (1 - seen))) * 100).toFixed(1)}% 0`;
-  } catch {}
+    const pixels = await pixelsOf(img);
+    const cuts = places.map((p) => seenIn(img, p)).filter((seen) => seen && !look.at[seen.toFixed(3)]);
+    const px = cuts.length ? small(pixels, AIM_W, AIM_H) : null;
+    for (const seen of cuts) {
+      const at = aimAt(px, AIM_W, AIM_H, seen);
+      look.at[seen.toFixed(3)] = `${(Math.min(1, Math.max(0, (at - seen / 2) / (1 - seen))) * 100).toFixed(1)}% 0`;
+    }
+    look.flow ||= flowOf(small(pixels, FLOW_W, FLOW_H, 0, 0, img.naturalWidth * 0.6, img.naturalHeight));
+    pixels.close?.();
+    delete looks[src];
+    looks[src] = look;
+    for (const old of Object.keys(looks).slice(0, -40)) delete looks[old];
+    ls.setJson(LOOKS, looks);
+  } catch {} // (a picture that may not be read: its middle, and the plain night)
+  return look;
+};
+const lookOf = async (img) => {
+  const src = img.getAttribute("src"), place = [img.clientWidth, img.clientHeight];
+  if (place[1] && String(shapes[0]) !== String(place)) {
+    shapes.unshift(place, ...shapes.splice(0).filter((p) => String(p) !== String(place)).slice(0, 2));
+    ls.setJson(SHAPES, shapes);
+  }
+  const seen = seenIn(img, place), cut = seen && seen.toFixed(3);
+  await reading.get(src);
+  const look = looks[src] && (!cut || looks[src].at[cut]) ? looks[src] : await readLook(img, [place]);
+  return { place: look.at[cut], flow: look.flow };
 };
 
 // In a wide window the picture stands at the right, and its light goes on behind
 // the words (elia, 2026-12-22): the colours of its left side, mirrored so that
 // they meet where it ends. Four by eight of them, so that no shape is left; the
 // stylesheet stretches and blurs them (.hero-flow), and the stars lie over it.
-const W4 = 4, H8 = 8;
+const wide = matchMedia("(min-width: 1000px)"); // (only there: css/n/hero.css)
+const W4 = 4, H8 = 8, FLOW_W = 64, FLOW_H = 32;
 const luma = ([r, g, b]) => 0.3 * r + 0.59 * g + 0.11 * b;
 // How strongly it shines: a dark edge gives all its light, a bright one only as much as words can stand
 // on; and how dark it is under the words. (Also while a trailer moves in the picture: js/quietTrailer.js.)
@@ -94,26 +141,23 @@ export const relight = (flow, shade) => {
   flow.style.setProperty("--flow", Math.max(0.3, Math.min(0.8, 80 / (edge + 1), 175 / (top + 1))).toFixed(2));
   shade.style.opacity = Math.max(0, Math.min(0.75, (low - 125) / 110)).toFixed(2);
 };
-const flowOf = (img, shade) => {
-  const W = 64, H = 32, w = W4, h = H8;
-  const c = el("canvas", { class: "hero-flow", width: w, height: h, "aria-hidden": "true" });
-  try {
-    const small = Object.assign(document.createElement("canvas"), { width: W, height: H }).getContext("2d", { willReadFrequently: true });
-    small.imageSmoothingQuality = "high";
-    small.drawImage(img, 0, 0, img.naturalWidth * 0.6, img.naturalHeight, 0, 0, W, H);
-    const px = small.getImageData(0, 0, W, H).data;
-    const mean = (x0, x1, y0, y1) => {
-      const sum = [0, 0, 0], n = (x1 - x0) * (y1 - y0);
-      for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) for (let k = 0; k < 3; k++) sum[k] += px[(y * W + x) * 4 + k] / n;
-      return sum;
-    };
-    const g = c.getContext("2d"), out = g.createImageData(w, h);
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-      out.data.set([...mean((w - 1 - x) * (W / w), (w - x) * (W / w), y * (H / h), (y + 1) * (H / h)), 255], (y * w + x) * 4);
-    }
-    g.putImageData(out, 0, 0);
+// px: the left of the picture, FLOW_W by FLOW_H -> the colours, four numbers each
+const flowOf = (px) => {
+  const w = W4, h = H8, bw = FLOW_W / w, bh = FLOW_H / h, out = new Uint8ClampedArray(w * h * 4);
+  const mean = (x0, y0) => {
+    const sum = [0, 0, 0];
+    for (let y = y0; y < y0 + bh; y++) for (let x = x0; x < x0 + bw; x++) for (let k = 0; k < 3; k++) sum[k] += px[(y * FLOW_W + x) * 4 + k] / (bw * bh);
+    return sum;
+  };
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) out.set([...mean((w - 1 - x) * bw, y * bh), 255], (y * w + x) * 4);
+  return [...out];
+};
+const flowNode = (colours, shade) => {
+  const c = el("canvas", { class: "hero-flow", width: W4, height: H8, "aria-hidden": "true" });
+  if (colours) {
+    c.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(colours), W4, H8), 0, 0);
     relight(c, shade);
-  } catch {} // (a picture that may not be read: the plain night)
+  }
   return c;
 };
 
@@ -143,14 +187,18 @@ export const hero = (first, { tag = "h1", cls = "" } = {}) => {
       img.src = artUrl(src, w);
     };
     img.addEventListener("error", next);
-    img.addEventListener("load", () => {
+    img.addEventListener("load", async () => {
+      const look = img === newest && (await lookOf(img));
       if (img !== newest) return img.remove();
-      aim(img);
-      flow = flowOf(img, shade);
-      stars.before(flow);
-      void flow.offsetWidth; // (so that it comes up with the picture)
+      if (look.place) img.style.objectPosition = look.place;
+      const light = () => {
+        flow = flowNode(look.flow, shade);
+        stars.before(flow);
+        void flow.offsetWidth; // (so that it comes up with the picture)
+        flow.classList.add("in");
+      };
+      if (wide.matches) light(); else wide.addEventListener("change", () => { if (img.isConnected && img === newest) light(); }, { once: true });
       img.classList.add("in");
-      flow.classList.add("in");
       alone();
     });
     shade.before(img);

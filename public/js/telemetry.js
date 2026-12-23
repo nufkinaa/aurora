@@ -81,7 +81,7 @@ window.addEventListener("touchmove", onMove, { capture: true, passive: true });
 let playAt = 0;
 const playStarting = () => playAt > 0 && t() - playAt < 60000;
 // usage.js asks before every batch (a hidden page sends regardless).
-export const quiet = () => idleNow({ sinceInputMs: t() - lastInput, playStarting: playStarting() });
+const quiet = () => idleNow({ sinceInputMs: t() - lastInput, playStarting: playStarting() });
 
 // ---------- controls ----------
 // One delegated listener. A control says what it is (`data-ui`); nothing is
@@ -135,15 +135,9 @@ export const sinceNav = (name, dim) => {
 export { playPath };
 // A title page: → content shown (the frame after its hero block is in the
 // page), → backdrop shown (the picture behind it has arrived). screens/title.js.
-export const titleShown = (backdropUrl) => {
-  const dim = location.hash.startsWith("#/discover/") ? "catalogue" : "library";
-  requestAnimationFrame(() => sinceNav("title_content", dim));
-  if (!backdropUrl || navOnce.has("title_backdrop")) return;
-  const asked = navAt;
-  const probe = new Image(); // the same address the page paints: one download, shared
-  probe.onload = () => { if (asked === navAt) sinceNav("title_backdrop", dim); };
-  probe.src = backdropUrl;
-};
+const whichTitle = () => (location.hash.startsWith("#/discover/") ? "catalogue" : "library");
+export const titleShown = () => { const dim = whichTitle(); requestAnimationFrame(() => sinceNav("title_content", dim)); };
+export const titleArt = () => sinceNav("title_backdrop", whichTitle());
 
 // App start → Home usable, and profile picked → Home usable. "Usable" is the
 // same moment on the TV: the first row's cards are on the screen (home.js

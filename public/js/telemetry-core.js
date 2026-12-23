@@ -72,14 +72,18 @@ export const urlPattern = (u) => {
 // Where an error came from, from its stack: the first two frames inside the
 // app's own files, as "screens/player.js:onStall" — no line, no column, no
 // host, no version stamp. Frames from vendor code or the browser are skipped.
-export const locOf = (stack, own = /\/js\/(?!vendor\/)/) => {
+// In a pack of modules (src/lib/jspacks.js) the line says which module it is: the pack brings the
+// list. Two functions of one name there are told apart by a number, which is not part of the name.
+export const locOf = (stack, own = /\/js\/(?!vendor\/)/, packs = globalThis.auroraPacks) => {
   const out = [];
   for (const line of String(stack || "").split("\n").slice(0, 12)) {
     // "    at fn (http://h/js/x.js?v=1:10:5)" (Chromium) · "fn@http://h/js/x.js:10:5" (Safari, Firefox)
     const m = /^\s*at (?:async )?(?:(.*?) \()?((?:https?|file):\/\/[^\s)]+)\)?$/.exec(line) || /^(.*?)@((?:https?|file):\/\/\S+)$/.exec(line.trim());
     if (!m || !own.test(m[2])) continue;
-    const file = m[2].replace(/^[a-z]+:\/\/[^/]*/i, "").replace(/[?#].*$/, "").replace(/(?::\d+){1,2}$/, "").split("/").filter(Boolean).slice(-2).join("/").replace(/^js\//, "");
-    const fn = String(m[1] || "").replace(/^(?:Object|Module|HTML\w+|Window)\./, "").replace(/[^A-Za-z0-9_$.]/g, "").slice(0, 40);
+    const at = /^[a-z]+:\/\/[^/]*(\/js\/[^/?#:]+\.pack\.js).*?:(\d+)(?::\d+)?$/i.exec(m[2]);
+    const packed = at && packs && packs[at[1]] && packs[at[1]][at[2] - 1];
+    const file = packed ? packed.split("/").slice(-2).join("/") : m[2].replace(/^[a-z]+:\/\/[^/]*/i, "").replace(/[?#].*$/, "").replace(/(?::\d+){1,2}$/, "").split("/").filter(Boolean).slice(-2).join("/").replace(/^js\//, "");
+    const fn = String(m[1] || "").replace(/^(?:Object|Module|HTML\w+|Window)\./, "").replace(/[^A-Za-z0-9_$.]/g, "").replace(packed ? /\d+$/ : "", "").slice(0, 40);
     out.push(file + (fn && !/^(anonymous|eval)$/.test(fn) ? `:${fn}` : ""));
     if (out.length >= 2) break;
   }

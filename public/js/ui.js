@@ -7,6 +7,7 @@ import { icons } from "./icons.js";
 import { holdBack } from "./back.js";
 import { land } from "./land.js";
 import { pullAway } from "./pull.js";
+import { ls } from "./store.js";
 export { icons };
 
 export const $ = (sel, root = document) => root.querySelector(sel);
@@ -355,7 +356,15 @@ export const releaseInView = (root) => {
   if (!imgs.length) return;
   const vh = window.innerHeight;
   const vw = window.innerWidth;
+  // (asked first where the shelf is: a shelf below the screen is not laid out at all, and a question
+  // about a picture in it would have it laid out)
+  const near = new Map();
+  const nearBy = (box) => {
+    if (!near.has(box)) { const b = box.getBoundingClientRect(); near.set(box, b.bottom > 0 && b.top < vh); }
+    return near.get(box);
+  };
   for (const im of imgs) {
+    if (!nearBy(im.closest(".row") || im.closest(".card") || im)) continue;
     const b = im.getBoundingClientRect();
     if (b.width > 0 && b.height > 0 && b.bottom > 0 && b.top < vh && b.right > 0 && b.left < vw) picRelease(im);
   }
@@ -530,9 +539,25 @@ export const fmtDuration = (seconds) => {
 export const scoreMark = (n) => (+n > 0 ? el("span", { class: "score", role: "img", "aria-label": `Rated ${(+n).toFixed(1)} of 10`, html: `${icons.star}<span>${(+n).toFixed(1)}</span>` }) : null);
 
 // "ends 22:41": what a start now would mean for the evening. It follows the clock.
-const endWords = (seconds) => `ends ${new Date(Date.now() + seconds * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`;
+// (How a clock is written here: a slow phone needs a tenth of a second to find that out, the first time in
+// every visit. So it is kept: what stands before and after the minutes, for each hour.)
+const CLOCK = "aurora-clock";
+const here = `${globalThis.navigator?.languages || ""}`;
+let clock = ls.json(CLOCK, {});
+let writes = null;
+const byBrowser = (d) => (writes ||= new Intl.DateTimeFormat([], { hour: "numeric", minute: "2-digit" })).format(d);
+const learnClock = () => {
+  const hours = Array.from({ length: 24 }, (_, h) => byBrowser(new Date(2001, 0, 1, h, 47)).split("47"));
+  if (hours.every((x) => x.length === 2)) ls.setJson(CLOCK, clock = { here, hours });
+};
+const endWords = (seconds) => {
+  const d = new Date(Date.now() + seconds * 1000);
+  const [before, after] = clock.here === here ? clock.hours[d.getHours()] : [];
+  return `ends ${before == null ? byBrowser(d) : before + String(d.getMinutes()).padStart(2, "0") + after}`;
+};
 let endClock = 0;
 export const endsAt = (seconds) => {
+  if (!endClock) afterPictures(() => (window.requestIdleCallback || setTimeout)(learnClock));
   endClock ||= setInterval(() => { if (!document.hidden) for (const n of document.querySelectorAll(".ends")) n.textContent = endWords(+n.dataset.left); }, 20000);
   return el("span", { class: "ends", "data-left": String(Math.round(seconds)) }, endWords(seconds));
 };

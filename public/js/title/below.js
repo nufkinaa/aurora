@@ -26,7 +26,8 @@ export const seriesNote = async (t) => {
   if (!t.imdbId) return null;
   const who = state.profile ? state.profile.id : null;
   const tmdbId = t.meta && t.meta.tmdbId;
-  const { franchise: f } = await api.franchiseFor(t.imdbId, { type: t.isShow ? "series" : "movie", tmdbId, profileId: who });
+  // (a show's is known by the id alone: openTitle has asked for it already, in the same words)
+  const { franchise: f } = await api.franchiseFor(t.imdbId, t.isShow ? { type: "series", profileId: who } : { type: "movie", tmdbId, profileId: who });
   if (f) {
     // (one that is optional in the series has no number: "Part of the Test Saga")
     const main = f.position ? ((await api.franchise(f.id, { profileId: who })).entries || []).filter((e) => e.position) : [];

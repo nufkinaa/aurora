@@ -195,6 +195,9 @@ export const renderMyList = async (root) => {
     paintEmpty();
   };
   addEventListener("aurora-watched", onWatched);
+  // the history had moved on another device (state.js pageProgress): what is finished now goes into the fold
+  const onHistory = () => { for (const item of [...all]) onWatched({ detail: { item } }); };
+  addEventListener("aurora-history", onHistory);
 
   // ---------- several at once ----------
   const bin = el("button", { type: "button", class: "btn danger focusable", "data-ui": "mylist.remove", onclick: async () => {
@@ -253,7 +256,7 @@ export const renderMyList = async (root) => {
   const calendarBtn = el("a", { class: "icon-btn focusable", href: "#/calendar", "data-ui": "mylist.calendar", "aria-label": "Calendar", title: "Calendar", html: icons.calendar });
 
   // ---------- on the page ----------
-  if (!root.isConnected) { grid.stop(); seen.stop(); removeEventListener("aurora-mylist", onList); removeEventListener("aurora-watched", onWatched); return; }
+  if (!root.isConnected) { grid.stop(); seen.stop(); removeEventListener("aurora-mylist", onList); removeEventListener("aurora-watched", onWatched); removeEventListener("aurora-history", onHistory); return; }
   soon = cal ? soonRow(cal) : null;
   body.replaceChildren(...[soon, grid.node, fold, bar].filter(Boolean));
   lay({ upTo: st.made });
@@ -275,5 +278,6 @@ export const renderMyList = async (root) => {
     seen.stop();
     removeEventListener("aurora-mylist", onList);
     removeEventListener("aurora-watched", onWatched);
+    removeEventListener("aurora-history", onHistory);
   };
 };
