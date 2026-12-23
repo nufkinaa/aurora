@@ -3,16 +3,10 @@ import React, {memo} from 'react';
 import {FlatList, Image, StyleSheet, Text, View, useWindowDimensions} from 'react-native';
 import type {XrayPerson} from '../../api';
 import {FADE_MS, LISTS} from '../lowEnd';
+import {initials} from '../../initials';
 import {artSrc} from '../ui/Pic';
 import Tap from '../ui/Tap';
 import {colors, radius, space, type} from '../theme';
-
-const initials = (name: string) =>
-  name
-    .split(/\s+/)
-    .map(w => w[0])
-    .slice(0, 2)
-    .join('');
 
 function Photo({who, w}: {who: XrayPerson; w: number}) {
   const {src} = artSrc(who.photo, w);

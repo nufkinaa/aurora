@@ -1,11 +1,12 @@
 // Who is in this, and one of them: the panel over a paused film or a title's page. A press on a person
 // opens what they made; a press on a title puts it on My List, or takes it off again.
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {ActivityIndicator, FlatList, Image, StyleSheet, Text, View} from 'react-native';
+import {ActivityIndicator, FlatList, StyleSheet, Text, View} from 'react-native';
 import Face from './Face';
 import Line from './Line';
+import SmallPoster from './SmallPoster';
 import Sheet, {LIST_FADE, Group, Say, sheetStyles} from './Sheet';
-import {artSrc, HeroItem, ImgSource, LIST_ADDED, PersonCredit, XrayPerson, XrayQuery} from '../api';
+import {HeroItem, LIST_ADDED, PersonCredit, XrayPerson, XrayQuery} from '../api';
 import {useFocusFallback} from '../focus';
 import {setMyList} from '../myList';
 import {rootNav} from '../rootNav';
@@ -58,11 +59,10 @@ const Waiting = () => (
 );
 
 const Title = React.memo(function Title({c, listed, focus, first, onPress}: {c: PersonCredit; listed: boolean; focus: boolean; first?: React.Ref<unknown>; onPress: (c: PersonCredit) => void}) {
-  const pic = artSrc(c.poster, 34).src;
   return (
     <Line
       ref={first}
-      leading={<View style={styles.poster}>{pic ? <Image source={pic as ImgSource} style={styles.posterPic} resizeMode="cover" fadeDuration={0} /> : null}</View>}
+      leading={<SmallPoster of={c} picture={c.poster} width={34} style={styles.poster} />}
       leadingW={34}
       label={c.title}
       sub={[c.year, didOf(c)].filter(Boolean).join(', ')}
@@ -167,5 +167,4 @@ const styles = StyleSheet.create({
   name: {color: colors.text, fontSize: 22, lineHeight: 27, fontWeight: '700'},
   life: {color: colors.textDim, fontSize: 15, lineHeight: 20, marginTop: 2},
   poster: {width: 34, height: 51, borderRadius: 5, overflow: 'hidden', backgroundColor: colors.picture},
-  posterPic: {width: 34, height: 51},
 });

@@ -1,14 +1,15 @@
 // What you've watched: one line per film or show, newest first. OK opens it or takes it off the list;
 // "Clear everything" asks once.
 import React, {useCallback, useEffect, useRef, useState} from 'react';
-import {FlatList, Image, StyleSheet, View} from 'react-native';
+import {FlatList, StyleSheet, View} from 'react-native';
 import {NativeStackScreenProps} from '@react-navigation/native-stack';
 import Btn from '../components/Btn';
 import Line from '../components/Line';
 import NavRail from '../components/NavRail';
 import PageHead from '../components/Page';
+import SmallPoster from '../components/SmallPoster';
 import {Empty, ErrorState} from '../components/States';
-import {api, artSrc, HeroItem, WatchedTitle} from '../api';
+import {api, HeroItem, WatchedTitle} from '../api';
 import {useApp} from '../AppContext';
 import {useFocusFallback, useListClaim} from '../focus';
 import {useMe} from '../navSection';
@@ -124,7 +125,6 @@ export default function Watched({navigation}: NativeStackScreenProps<RootStackPa
           windowSize={5}
           contentContainerStyle={[styles.list, {paddingBottom: safeBottom + spacing.lg}]}
           renderItem={({item: one, index}) => {
-            const pic = artSrc(one.cover, POSTER_W).src;
             return (
               <Line
                 ref={(n: Node | null) => {
@@ -137,7 +137,7 @@ export default function Watched({navigation}: NativeStackScreenProps<RootStackPa
                 label={one.title}
                 sub={one.type === 'show' ? `${one.episodes} episode${one.episodes === 1 ? '' : 's'}` : one.finished ? null : 'Not finished'}
                 value={capital(sinceWords(one.at))}
-                leading={<View style={styles.poster}>{pic ? <Image source={pic} style={StyleSheet.absoluteFill} fadeDuration={0} /> : null}</View>}
+                leading={<SmallPoster of={one} picture={one.cover} width={POSTER_W} style={styles.poster} />}
                 leadingW={POSTER_W + 10}
                 onPress={() => press(one)}
               />

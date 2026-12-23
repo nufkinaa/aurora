@@ -51,7 +51,7 @@
 /* what you've watched */
 .seen-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; } .seen-top .btn { margin-inline-end: -12px; }
 .seen .line { gap: 6px; padding: 9px 0; } .seen-go { display: flex; align-items: center; gap: 16px; text-align: start; }
-.seen-pic { position: relative; flex: none; width: 46px; aspect-ratio: 2 / 3; border-radius: 9px; corner-shape: squircle; overflow: hidden; background: var(--pic); } .seen-pic .card-fallback { padding: 2px; font-size: 0; }
+.seen-pic { position: relative; flex: none; width: 46px; aspect-ratio: 2 / 3; border-radius: 9px; corner-shape: squircle; overflow: hidden; background: var(--pic); } .seen-pic .card-fallback { padding: 2px; font-size: 1.05rem; }
 .seen .line .icon-btn { margin-inline-end: -11px; } .seen > .btn { margin-top: 20px; }
 
 /* a tablet: the names, each with its drawing, and more room beside them */

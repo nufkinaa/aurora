@@ -73,6 +73,10 @@ export function lyingPictures(item: HeroItem): string[] {
   return [backgroundOf(item), item.backdrop, item.cover || item.poster].filter(Boolean) as string[];
 }
 
+/** The poster the server finds elsewhere, for a title whose own does not come. */
+export const otherPoster = (i: {imdbId?: string | null; type?: string; title?: string; year?: number | string | null}): string | null =>
+  /^tt\d+$/.test(String(i.imdbId || '')) ? `/img/poster/${i.imdbId}?type=${i.type === 'show' ? 'show' : 'movie'}${i.title ? `&t=${encodeURIComponent(i.title.slice(0, 80))}` : ''}${i.year ? `&y=${i.year}` : ''}` : null;
+
 // ---- the first screen of Home and of a title's page ----
 export const HERO_PX = 1280;
 export const sizedArt = (url: string | null | undefined, px: number): ImgSource | null => (url ? imgSrc(artPath(url, px) || url) : null);

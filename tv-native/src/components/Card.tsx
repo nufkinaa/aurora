@@ -7,7 +7,7 @@ import {StyleSheet, Text, View} from 'react-native';
 import Focusable from './Focusable';
 import Icon from './Icon';
 import {artPath, artPx, imgSrc, HeroItem} from '../api';
-import {cardArt, CARD_W, CARD_H, WIDE_W, WIDE_H, COMPACT_W, COMPACT_H, FRAME_W, FRAME_H, LYING_SCALE} from '../cardArt';
+import {cardArt, CARD_W, CARD_H, WIDE_W, WIDE_H, COMPACT_W, COMPACT_H, FRAME_W, FRAME_H, LYING_SCALE, otherPoster} from '../cardArt';
 import {onMessage} from '../realtime';
 import {trackError} from '../usage';
 import {blurOf, markDrawn, wasDrawn} from '../blur';
@@ -106,13 +106,7 @@ function Card({
     prog && prog.duration > 0 && !prog.finished
       ? Math.min(100, Math.round((prog.position / prog.duration) * 100))
       : null;
-  const backupPath =
-    second ||
-    (/^tt\d+$/.test(String(item.imdbId || ''))
-      ? `/img/poster/${item.imdbId}?type=${item.type === 'show' || isEpisode ? 'show' : 'movie'}` +
-        (item.showTitle || item.title ? `&t=${encodeURIComponent(String(item.showTitle || item.title).slice(0, 80))}` : '') +
-        (item.year ? `&y=${item.year}` : '')
-      : null);
+  const backupPath = second || otherPoster({imdbId: item.imdbId, type: isEpisode ? 'show' : item.type, title: String(item.showTitle || item.title || ''), year: item.year});
   const backup = backupPath ? imgSrc(artPath(backupPath, artPx(artDp)) || backupPath) : null;
   const retryUri = src ? `${src.uri}${src.uri.includes('?') ? '&' : '?'}r=1` : undefined;
   const blur = blurOf(blurKey);
