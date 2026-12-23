@@ -239,32 +239,6 @@ test("the engine reports whether it can run at all", () => {
 
 // ---------- gone files fall off the list ----------
 
-test("pruneGone drops finished jobs whose file the admin deleted", () => {
-  const store = downloads._internals.store;
-  const before = store.data.slice();
-  // pruneGone() calls store.save(), whose debounced write would land AFTER
-  // the finally below — writing this process's stale snapshot of the LIVE
-  // data/downloads.json back to disk and clobbering whatever a running
-  // server wrote in the meantime (download progress, new jobs). No saves.
-  const realSave = store.save;
-  store.save = () => {};
-  const tmp = path.join(os.tmpdir(), `aurora-dl-${Date.now()}.mkv`);
-  fs.writeFileSync(tmp, "x");
-  store.data = [
-    { id: "keep", status: "done", destPath: tmp },
-    { id: "gone", status: "done", destPath: path.join(os.tmpdir(), "aurora-never-existed.mkv") },
-    { id: "moving", status: "downloading", destPath: null },
-  ];
-  try {
-    downloads.pruneGone();
-    assert.deepEqual(store.data.map((j) => j.id), ["keep", "moving"]);
-  } finally {
-    store.data = before;
-    store.save = realSave;
-    fs.unlinkSync(tmp);
-  }
-});
-
 test("a download whose title is in another library folder now is still that download", () => {
   const config = require("../src/config");
   const { store } = downloads._internals;
@@ -292,5 +266,31 @@ test("a download whose title is in another library folder now is still that down
     store.save = realSave;
     config.LIBRARIES = libraries;
     fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("pruneGone drops finished jobs whose file the admin deleted", () => {
+  const store = downloads._internals.store;
+  const before = store.data.slice();
+  // pruneGone() calls store.save(), whose debounced write would land AFTER
+  // the finally below — writing this process's stale snapshot of the LIVE
+  // data/downloads.json back to disk and clobbering whatever a running
+  // server wrote in the meantime (download progress, new jobs). No saves.
+  const realSave = store.save;
+  store.save = () => {};
+  const tmp = path.join(os.tmpdir(), `aurora-dl-${Date.now()}.mkv`);
+  fs.writeFileSync(tmp, "x");
+  store.data = [
+    { id: "keep", status: "done", destPath: tmp },
+    { id: "gone", status: "done", destPath: path.join(os.tmpdir(), "aurora-never-existed.mkv") },
+    { id: "moving", status: "downloading", destPath: null },
+  ];
+  try {
+    downloads.pruneGone();
+    assert.deepEqual(store.data.map((j) => j.id), ["keep", "moving"]);
+  } finally {
+    store.data = before;
+    store.save = realSave;
+    fs.unlinkSync(tmp);
   }
 });

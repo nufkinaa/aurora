@@ -205,6 +205,15 @@ test("a chunked upload: a wrong offset is told the right one, a broken chunk kee
   assert.equal((await uploads.writeChunk(id, 0, 0, fakeReq(Buffer.alloc(5)))).status, 409);
 });
 
+test("a second upload of the same title is a copy beside it, never over it", async () => {
+  const a = await uploads.createUpload({ ...PLACE, title: "UT My Clip", year: "2024", files: [{ name: "again.mkv", size: 4 }] });
+  await uploads.writeChunk(a.job.id, 0, 0, fakeReq(Buffer.from("abcd")));
+  const done = await waitFor(a.job.id, ["done", "error"]);
+  assert.equal(done.status, "done", done.error);
+  assert.equal(done.dest, path.join("UT My Clip (2024)", "UT My Clip (2024) (2).mkv"));
+  assert.equal(fs.readFileSync(path.join(MOVIES, "UT My Clip (2024)", "UT My Clip (2024) (2).mkv"), "utf8"), "abcd");
+});
+
 test("an own video is not looked up; once it is gone, a film of its name that is sent to be looked up is", async () => {
   const online = require("../src/media/online");
   const imdb = require("../src/media/imdb");
@@ -225,15 +234,6 @@ test("an own video is not looked up; once it is gone, a film of its name that is
     await require("../src/media/scanner").scanAsync({ force: true });
     assert.deepEqual(await send(true), { own: false, is: "tt0999999" });
   } finally { discover.search = search; }
-});
-
-test("a second upload of the same title is a copy beside it, never over it", async () => {
-  const a = await uploads.createUpload({ ...PLACE, title: "UT My Clip", year: "2024", files: [{ name: "again.mkv", size: 4 }] });
-  await uploads.writeChunk(a.job.id, 0, 0, fakeReq(Buffer.from("abcd")));
-  const done = await waitFor(a.job.id, ["done", "error"]);
-  assert.equal(done.status, "done", done.error);
-  assert.equal(done.dest, path.join("UT My Clip (2024)", "UT My Clip (2024) (2).mkv"));
-  assert.equal(fs.readFileSync(path.join(MOVIES, "UT My Clip (2024)", "UT My Clip (2024) (2).mkv"), "utf8"), "abcd");
 });
 
 test("an episode lands in the show's folder under Season NN", async () => {
