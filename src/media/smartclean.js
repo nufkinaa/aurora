@@ -2,6 +2,8 @@
 // someone leaves the disk once that person is done with it. Looked at once an hour;
 // it goes only when ALL of this holds:
 //   - smart downloads fetched it (never a file somebody also asked for by hand);
+//   - it is not the show's first episode: that one waits for the next person to begin the show,
+//     and goes like a film (media/untouched.js: the admin's list, after the days set there);
 //   - the person finished it KEEP_MS ago (KEEP_TIGHT_MS when the disk is nearly
 //     full) and has gone on to a later episode;
 //   - nobody else is part-way through it, or a few episodes before it (COMING_*);
@@ -32,6 +34,12 @@ const EVERY_MS = HOUR;
 const before = (a, b) => a.season < b.season || (a.season === b.season && a.episode < b.episode);
 const same = (a, b) => a.season === b.season && a.episode === b.episode;
 const watched = (r) => r.finished || r.position >= WATCHED_S;
+// The one a show begins with: S1 E1, or what the show's list has first (a pilot counted as 0).
+const isFirst = (job, order) => {
+  const at = { season: Number(job.season), episode: Number(job.episode) };
+  const first = (order || [])[0];
+  return same(at, { season: 1, episode: 1 }) || (!!first && same(at, { season: Number(first.season), episode: Number(first.episode) }));
+};
 
 // How many episodes lie between `a` (watched) and `b` (the file), by the show's real
 // list when it is known; without it a new season counts as near only at its start.
@@ -50,15 +58,17 @@ const apart = (a, b, order) => {
 //                [{ season, episode, position, finished, updatedAt }]
 //   others       [rows] of every other person who has any of this show
 //   order        the show's episodes in order ([{ season, episode }]) or null
+//   firstShare   true when the same file holds the show's first episode (two in one file)
 //   manualShare  true when a non-smart job points at the same file
 //   inUse        true when somebody is reading the file's bytes right now
 //   tight        true when the disk is nearly full
-const decide = ({ job, requester, mine = [], others = [], order = null, manualShare = false, inUse = false, tight = false, now = Date.now() }) => {
+const decide = ({ job, requester, mine = [], others = [], order = null, firstShare = false, manualShare = false, inUse = false, tight = false, now = Date.now() }) => {
   const keep = (why) => ({ clean: false, why });
   if (!job || !job.smart) return keep("not a smart download");
   if (job.status !== "done" || !job.destPath) return keep("not finished downloading");
   if (!requester || (job.profile !== requester.id && job.profile !== requester.name)) return keep("fetched for someone else");
   if (requester.prefs && requester.prefs.smartCleanup === false) return keep("switched off");
+  if (firstShare || isFirst(job, order)) return keep("the show's first episode");
   const ep = { season: Number(job.season), episode: Number(job.episode) };
   const own = mine.find((r) => same(r, ep));
   if (!own || !own.finished) return keep("not finished");
@@ -120,6 +130,7 @@ const sweep = async ({ now = Date.now(), tight = isTight } = {}) => {
       mine: show.rows.get(requester.id) || [],
       others: [...show.rows].filter(([id, rows]) => id !== requester.id && rows.length).map(([, rows]) => rows),
       order: show.order,
+      firstShare: all.some((j) => j !== job && j.destPath === job.destPath && j.imdbId === job.imdbId && isFirst(j, show.order)),
       manualShare: all.some((j) => j !== job && !j.smart && j.destPath === job.destPath),
       inUse: fileInUse(job.destPath),
       tight: tight(path.dirname(job.destPath)),

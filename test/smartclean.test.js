@@ -28,6 +28,17 @@ test("never right after: two days of grace, half a day when the disk is nearly f
   assert.equal(why({ mine: [seen(1, 3, 0.2), partway(1, 4, 0)], tight: true }), "finished a short while ago");
 });
 
+test("a show's first episode never goes by itself: the next person begins with it", () => {
+  const first = { job: job({ episode: 1 }), mine: [seen(1, 1, 90), seen(1, 2, 80)] };
+  assert.equal(why(first), "the show's first episode");
+  assert.equal(why({ ...first, tight: true }), "the show's first episode", "also when the disk is nearly full");
+  assert.equal(why({ firstShare: true }), "the show's first episode", "two episodes in one file");
+  const pilot = [{ season: 1, episode: 0 }, { season: 1, episode: 1 }];
+  assert.equal(why({ ...first, job: job({ episode: 0 }), order: pilot }), "the show's first episode");
+  // (another season's first one is an episode like any other)
+  assert.equal(decide(base({ job: job({ season: 2, episode: 1 }), mine: [seen(2, 1, 5), seen(2, 2, 3)] })).clean, true);
+});
+
 test("somebody who gets to it soon keeps it; somebody far away, or who stopped, does not", () => {
   assert.equal(why({ others: [[seen(1, 1, 4)]] }), "someone else gets to it soon");
   assert.equal(why({ others: [[partway(1, 2, 0)]] }), "someone else gets to it soon");

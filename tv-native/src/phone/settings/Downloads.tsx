@@ -57,7 +57,7 @@ export default function Downloads({prefs, save, kid}: Shared) {
       </Part>
       {kid === null ? (
         <Part title="What Aurora fetches">
-          <Toggle uiId="settings.tidy" label="Tidy up after me" sub="Episodes Aurora fetched by itself go once you've watched them. What you asked for stays." on={prefs.smartCleanup} set={smartCleanup => save({smartCleanup})} />
+          <Toggle uiId="settings.tidy" label="Tidy up after me" sub="Episodes Aurora fetched by itself go once you've watched them. A show's first episode and what you asked for stay." on={prefs.smartCleanup} set={smartCleanup => save({smartCleanup})} />
         </Part>
       ) : null}
     </>

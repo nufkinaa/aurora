@@ -56,7 +56,13 @@ file's git history.
 - **Watching together, back from another app**: the phone goes to where the others are by now, instead of taking them back to where it stopped. When nobody looks, the film stands and waits for the first one back. A film alone stays paused until you press Play.
 - **Whoever joined a party made on a title's page, or stayed for the next episode**, got a film that stood still: the party was never told that it plays. It begins with the film now.
 - **Website: a film you come back to shows its picture at once.** It lands where the nearest piece of the stream begins, a few seconds earlier, instead of loading everything up to the second first: measured on a thin far line, 1.3 seconds instead of 7, and on a good one 0.3 instead of 0.8.
-- **Hebrew subtitles: the dash of a conversation stands at the start of its line.** In the many files written for old players Aurora put the full stop back in its place, but left the dash at the wrong end ("שוב-."): 240 lines in one film.
+- **A show's first episode stays.** elia: "First episode of shows should not be deleted after watch and only be deleted like movies, after the time the admin specified". It is never tidied away after watching, so the next person can begin the show at once; it is offered for removal like a film, when nobody watched it for the days set in the admin.
+- **On a phone the picture shows what it is of.** A phone has room for a third of a wide picture, and Aurora picks which third. It took a wall for a face now and then ("East of Eden"); it looks at what is in focus now, on the website and in the app. Tuned and compared by eye on 630 pictures.
+- **Another version of the subtitles is one press away**, right under the language ("Another version, 1 of 2"); it was behind "Not in time?". On the website the subtitles stand beside the open panel, not under it.
+- **A screen that is stuck in a watch party is waited for.** A TV or phone on a bad line was left up to 23 seconds behind after a jump; now the others wait for it after 6.
+- **"Getting ready, 40%"**: a film the server first has to make fit for the phone says how far it is.
+- Fixed: "Switch profile" on the phone closed the app now and then; a title's drawn name that was half black on the night ("The Queen's Gambit").
+- **Hebrew subtitles: the dash of a conversation stands at the start of its line.** In the many files written for old players Aurora put the full stop back in its place, but left the dash at the wrong end ("שוב-."): 240 lines in one film. Quotation marks and "?!" go to their right ends too (163 of 209 Hebrew files on the house server were affected).
 - On Android Chrome a film saved onto the phone waits for Wi-Fi unless you say otherwise.
 - Asking for a profile of your own is done on a phone or a computer; the TV shows a code to sign in with.
 - The last way to sign in cannot be taken off an account by accident.

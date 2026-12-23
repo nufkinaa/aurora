@@ -49,6 +49,6 @@ export const downloads = () => {
       here ? goLine({ label: "What's on this device", to: "#/downloads", ui: "settings.link" })
         : goLine({ label: "Downloads don't work at this address", note: `They need Aurora's secure address (https). This one is ${location.host}.`, chevron: false, do: () => {} })),
     !state.profile.kids && part("What Aurora fetches",
-      switchLine({ label: "Tidy up after me", note: "Episodes Aurora fetched by itself go once you've watched them. What you asked for stays.", on: prefNow("smartCleanup", true) !== false, ui: "settings.tidy", set: (on) => savePref({ smartCleanup: on }) })),
+      switchLine({ label: "Tidy up after me", note: "Episodes Aurora fetched by itself go once you've watched them. A show's first episode and what you asked for stay.", on: prefNow("smartCleanup", true) !== false, ui: "settings.tidy", set: (on) => savePref({ smartCleanup: on }) })),
   ];
 };

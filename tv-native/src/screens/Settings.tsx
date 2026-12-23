@@ -335,7 +335,7 @@ function Downloads({prefs, save, navigation, profileId}: Shared) {
           askNotificationPermission(true).then(ok => setRefused(!ok));
         }}
       />
-      <Switch uiId="settings.tidy" label="Tidy up after me" sub="Episodes Aurora fetched by itself go once you've watched them." on={prefs.smartCleanup} set={smartCleanup => save({smartCleanup})} />
+      <Switch uiId="settings.tidy" label="Tidy up after me" sub="Episodes Aurora fetched by itself go once you've watched them. A show's first one stays." on={prefs.smartCleanup} set={smartCleanup => save({smartCleanup})} />
     </>
   );
 }
