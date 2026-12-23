@@ -5,11 +5,16 @@ import TestRenderer, {act} from 'react-test-renderer';
 
 let mockSize = {width: 360, height: 640, fontScale: 1};
 jest.mock('react-native', () => ({...jest.requireActual('./rn-stub.js'), useWindowDimensions: () => mockSize}));
+for (const m of ['Tap', 'Track', 'Rise', 'Icon']) jest.doMock(`../../src/phone/ui/${m}`, () => ({__esModule: true, default: m}));
+jest.mock('../../src/phone/touch', () => ({fingerOn: () => {}, fingerOff: () => {}}));
+jest.mock('../../src/phone/offline/reach', () => ({useRests: () => false}));
+jest.mock('../../src/phone/native', () => ({phoneNative: null}));
 jest.mock('../../src/phone/ui/Dock', () => ({useDockHeight: () => 84}));
 jest.mock('../../src/phone/ui/foot', () => ({useAboveDock: () => 0}));
 jest.mock('../../src/phone/ui/sides', () => ({useSides: () => ({out: null})}));
 
-import Hero, {HomeHero, useHomeHero} from '../../src/phone/ui/Hero';
+import type {HomeHero} from '../../src/phone/ui/Hero';
+const {default: Hero, useHomeHero} = require('../../src/phone/ui/Hero') as typeof import('../../src/phone/ui/Hero');
 
 const room = (width: number, height: number): HomeHero => {
   mockSize = {...mockSize, width, height};
