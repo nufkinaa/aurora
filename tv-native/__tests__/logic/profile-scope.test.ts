@@ -200,9 +200,9 @@ const DEVICE: Record<string, Record<string, string>> = {
   'components/Row.tsx': {pinShelf: 'which mounted shelf last held focus (shelfPin.ts) — a view’s identity, let go when that shelf unmounts'},
   'components/HomeHero.tsx': {logos: 'the titles’ drawn names and their sizes, the same for everyone'},
   'screens/Detail.tsx': {columnLinks: 'an id counter (the native column’s link)'},
-  'title/useTitle.ts': {before: 'the place a mark put away, keyed by that profile and only ever read for it (marked back, it is there again)'},
   'screens/Home.tsx': {columnLinks: 'an id counter (the native column’s link)', NO_ROWS: 'an empty list'},
   'errors.ts': {ring: 'the last errors of this run, for a report', playing: 'set and cleared by the player while it is mounted'},
+  'detailLogic.ts': {names: "a library list's names, letters only; kept for as long as that list is"},
   'focus.ts': {
     held: 'focus engine',
     coming: 'focus engine',

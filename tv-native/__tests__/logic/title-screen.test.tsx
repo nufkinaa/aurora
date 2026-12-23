@@ -46,14 +46,17 @@ jest.mock('../../src/playback/ahead', () => ({
   warmStart: (...a: Parameters<typeof mockWarm>) => mockWarm(...a),
   dropAhead: (url: string) => mockDrop(url),
 }));
-jest.mock('../../src/myList', () => ({onMyList: async () => false, setMyList: async () => {}}));
+const mockList = jest.fn(async (_on: boolean) => {});
+const mockListed = jest.fn(async () => false);
+jest.mock('../../src/myList', () => ({onMyList: () => mockListed(), setMyList: (_p: string, _i: unknown, on: boolean) => mockList(on)}));
 jest.mock('../../src/navSection', () => ({useMe: () => ({id: 'p1', follows: []}), patchMe: () => {}}));
 const mockMenu = {open: false};
+const mockLive = {on: true};
 jest.mock('../../src/focus', () => ({
   useFocusFallback: () => {},
   useKeyTrap: () => {},
   useTVKeys: () => {},
-  useIsLive: () => true,
+  useIsLive: () => mockLive.on,
   pressMovedFocus: () => false,
   requestRailOpen: () => {},
   railOpen: () => mockMenu.open,
@@ -93,6 +96,9 @@ beforeEach(() => {
   mockToast.mockClear();
   mockTook.mockClear();
   mockRest.held = null;
+  mockLive.on = true;
+  mockList.mockClear();
+  mockListed.mockImplementation(async () => false);
   mockWarm.mockClear();
   mockDrop.mockClear();
   mockSocket.hear = {};
@@ -150,16 +156,30 @@ const flush = async (ms = 0) => {
       await Promise.resolve();
     });
 };
+let shown: Any; // what the page was opened with
+const page = () => (
+  <>
+    <Detail navigation={nav as never} route={{key: 'd', name: 'Detail', params: shown} as never} />
+    <Panels />
+  </>
+);
 const open = async (item: Any, more: Any = {}) => {
+  shown = {item, ...more};
   await act(async () => {
-    tree = TestRenderer.create(
-      <>
-        <Detail navigation={nav as never} route={{key: 'd', name: 'Detail', params: {item, ...more}} as never} />
-        <Panels />
-      </>,
-    );
+    tree = TestRenderer.create(page());
   });
   await flush();
+};
+/** Another screen (the player) comes over the page, or goes again. */
+const look = async (on: boolean) => {
+  mockLive.on = on;
+  await act(async () => tree.update(page()));
+};
+/** An answer that comes when the test says so. */
+const later = <T,>() => {
+  let come!: (v: T) => void;
+  const answer = new Promise<T>(ok => (come = ok));
+  return {answer, come: (v: T) => act(async () => come(v))};
 };
 afterEach(async () => {
   await act(async () => {
@@ -211,6 +231,54 @@ describe('a film with three copies', () => {
     await flush(300);
     await press('detail.play');
     expect(nav.push).toHaveBeenLastCalledWith('Player', expect.objectContaining({id: 'small'}));
+  });
+  test('the one its card named was deleted: another that is here plays', async () => {
+    server.shelf = [{id: 'mid', type: 'movie', title: 'The Film', imdbId: 'tt1'}];
+    const all = server.item;
+    chosen = 'mid';
+    server.item = id => {
+      if (id === 'best') throw refused(404, 'Not found');
+      return all(id);
+    };
+    await open({id: 'best', type: 'movie', title: 'The Film', imdbId: 'tt1'});
+    await press('detail.play');
+    expect(nav.push).toHaveBeenLastCalledWith('Player', expect.objectContaining({id: 'mid'}));
+  });
+  test('Play waits for nothing but the copy', async () => {
+    const never = () => new Promise(() => {});
+    Object.assign(api, {discoverMeta: never, state: never});
+    await open({id: 'best', type: 'movie', title: 'The Film', imdbId: 'tt1'});
+    await press('detail.play');
+    expect(nav.push).toHaveBeenLastCalledWith('Player', expect.objectContaining({id: 'best'}));
+  });
+  test('the file that is here, asked for once more out of all of them: nothing is on its way', async () => {
+    server.streams = [{infoHash: 'a', fileIdx: 0, release: 'The.Film.1080p', quality: '1080p', sizeBytes: 6 * GB, seeders: 9}];
+    Object.assign(api, {requestDownload: async () => ({job: {id: 'j0', status: 'done', imdbId: 'tt1', mine: true}, duplicate: true})});
+    await open({id: 'best', type: 'movie', title: 'The Film', imdbId: 'tt1'});
+    await press('detail.more');
+    await press('Versions');
+    await press('All files');
+    await press('The.Film.1080p');
+    await press('Get this one');
+    expect(mockToast.mock.calls.map(c => c[0])).toEqual(['That one is here already']);
+  });
+  test('ticked half way, watched to the end later, and taken back: not at that half again', async () => {
+    const sent: Any[] = [];
+    Object.assign(api, {markWatched: async (_p: string, entries: Any[]) => void sent.push(...entries)});
+    server.state = {progress: {best: {position: 3000, duration: 6000, finished: false, updatedAt: 1}}};
+    await open({id: 'best', type: 'movie', title: 'The Film', imdbId: 'tt1'});
+    await press('detail.more');
+    await press('Mark as watched');
+    await look(false);
+    server.state = {progress: {best: {position: 6000, duration: 6000, finished: true, updatedAt: 9}}};
+    await look(true);
+    await flush();
+    await press('detail.more');
+    await press('Mark as not watched');
+    expect(sent.map(e => [e.itemId, e.watched, e.restore])).toEqual([
+      ['best', true, undefined],
+      ['best', false, undefined],
+    ]);
   });
 });
 
@@ -282,6 +350,30 @@ describe('a film that is not here', () => {
     expect(calls.asked).toEqual([]);
     expect(nav.goBack).toHaveBeenCalled();
   });
+  test('it has come in: the page says no more when it comes out', async () => {
+    Object.assign(api, {torrentSources: async () => ({streams: [], release: {state: 'early', line: 'Only an early copy so far'}})});
+    await open(card);
+    expect(words()).toContain('Only an early copy so far');
+    server.shelf = [{id: 'new', imdbId: 'tt1', title: 'The Film'}];
+    server.item = () => ({id: 'new', type: 'movie', title: 'The Film', imdbId: 'tt1', duration: 6000});
+    await act(async () => mockSocket.hear.library_updated({}));
+    await flush(1500);
+    expect(words()).not.toContain('Only an early copy so far');
+  });
+  test('the server was starting as the page asked what is here: it is asked again, and the copy that is here plays', async () => {
+    server.streams = [good];
+    server.item = () => ({id: 'here', type: 'movie', title: 'The Film', imdbId: 'tt1', duration: 6000});
+    const starting = async () => {
+      throw refused(502, 'Bad gateway');
+    };
+    Object.assign(api, {shelf: starting});
+    await open(card);
+    await press('detail.play');
+    Object.assign(api, {shelf: async () => [{id: 'here', type: 'movie', imdbId: 'tt1', title: 'The Film'}]});
+    await flush(6000);
+    expect(calls.asked).toEqual([]);
+    expect(nav.push).toHaveBeenLastCalledWith('Player', expect.objectContaining({id: 'here'}));
+  });
 });
 
 describe('a show with one episode here', () => {
@@ -330,6 +422,134 @@ describe('a show with one episode here', () => {
     expect(nav.push).not.toHaveBeenCalled();
     expect(pressable('detail.play')).toHaveLength(1);
   });
+  test('the catalogue is slower than the server waits for it: its answer comes in while the page is open', async () => {
+    const all = server.meta;
+    let asked = 0;
+    Object.assign(api, {
+      discoverMeta: async () => {
+        if (!asked++) throw refused(502, 'no answer in 2500 ms');
+        return all;
+      },
+    });
+    await open({id: 'tt7', imdbId: 'tt7', type: 'show', title: 'The Show', source: 'stream'});
+    await press('detail.play');
+    await flush(6000);
+    expect(calls.asked).toEqual([wish(1)]);
+  });
+});
+
+describe('a show that is here', () => {
+  const card = {id: 's1', imdbId: 'tt7654321', type: 'show', title: 'The Show'};
+  const at = (position: number) => ({position, duration: 3000, finished: position >= 3000, updatedAt: position});
+  const plays = (id: string) => expect(nav.push).toHaveBeenLastCalledWith('Player', expect.objectContaining({id}));
+  beforeEach(() => {
+    api.forgetState();
+    server.meta = {type: 'show', title: 'The Show', seasons: []};
+    server.item = () => ({id: 's1', type: 'show', title: 'The Show', imdbId: 'tt7654321', seasons: [{number: 1, episodes: [1, 2, 3].map(n => ({id: `e${n}`, episode: n, duration: 3000}))}]});
+  });
+  test('back from an episode, Play pressed before the server has said how far: the next one, not that one again', async () => {
+    server.state = {progress: {e1: at(2000)}};
+    await open(card);
+    await press('detail.play');
+    plays('e1');
+    nav.push.mockClear();
+    await look(false);
+    const now = later<Any>();
+    Object.assign(api, {state: () => now.answer});
+    await look(true);
+    await press('detail.play');
+    expect(nav.push).not.toHaveBeenCalled();
+    await now.come({progress: {e1: at(3000)}});
+    await flush();
+    plays('e2');
+  });
+  test.each([
+    ['no answer', new TypeError('Network request failed')],
+    ['only the word of what stands before a server that is starting', refused(502, 'Bad gateway')],
+  ])('how far this person is gets %s: Play waits and it is asked again, never the first episode for the third', async (_what, why) => {
+    const lost = {state: async () => Promise.reject(why)};
+    Object.assign(api, lost);
+    await open(card);
+    await press('detail.play');
+    expect(nav.push).not.toHaveBeenCalled();
+    Object.assign(api, {state: async () => ({progress: {e1: at(3000), e2: at(3000), e3: at(500)}})});
+    await flush(6000);
+    plays('e3');
+  });
+  test('a long download, less each time than can be seen: its light moves all the same', async () => {
+    const job = {id: 'j1', status: 'downloading', progress: 0.5, etaSec: 36000, mine: true, imdbId: 'tt7654321', season: 2, episode: 1};
+    server.jobs = [job];
+    let share = 0;
+    const Probe = () => {
+      share = useTitle(card as never, 'p1', true, () => {}).jobs[0]?.progress || 0;
+      return null;
+    };
+    await act(async () => {
+      tree = TestRenderer.create(<Probe />);
+    });
+    await flush();
+    for (let i = 1; i <= 50; i++) await act(async () => mockSocket.hear.download_update({job: {...job, progress: 0.5 + i * 0.002}}));
+    expect(share).toBeGreaterThan(0.59);
+  });
+  test('Play pressed before the page knows, and then its menu opened: nothing starts behind the menu', async () => {
+    const now = later<Any>();
+    Object.assign(api, {state: () => now.answer});
+    await open(card);
+    await press('detail.play');
+    await press('detail.more');
+    await now.come({progress: {}});
+    await flush();
+    expect(nav.push).not.toHaveBeenCalled();
+  });
+  test('two episodes on their way: how far each is draws the page only when it shows', async () => {
+    const jobs = [1, 2].map(n => ({id: `j${n}`, status: 'downloading', progress: 0.5, etaSec: 600, mine: true, imdbId: 'tt7654321', season: 2, episode: n}));
+    server.jobs = jobs;
+    let drawn = 0;
+    const Probe = () => {
+      useTitle(card as never, 'p1', true, () => {});
+      drawn++;
+      return null;
+    };
+    await act(async () => {
+      tree = TestRenderer.create(<Probe />);
+    });
+    await flush();
+    drawn = 0;
+    for (const job of [...jobs, ...jobs, ...jobs]) await act(async () => mockSocket.hear.download_update({job: {...job, progress: 0.501}}));
+    expect(drawn).toBe(0);
+    await act(async () => mockSocket.hear.download_update({job: {...jobs[0], progress: 0.52}}));
+    expect(drawn).toBe(1);
+  });
+  test('who is in it is asked for as the page opens, and again when there was no answer', async () => {
+    const item = later<Any>();
+    let down = true;
+    const xray = jest.fn(async () => {
+      if (down) throw new TypeError('Network request failed');
+      return {cast: [{name: 'Ada Lovelace'}]};
+    });
+    Object.assign(api, {item: () => item.answer, xray});
+    await open(card);
+    expect(xray).toHaveBeenCalledTimes(1); // (before the page knows what is here)
+    await item.come(server.item('s1'));
+    await flush();
+    down = false;
+    await look(false);
+    await look(true);
+    await flush();
+    expect(words()).toContain('Ada Lovelace');
+  });
+});
+
+test('My List pressed before it was read: the press stands', async () => {
+  server.item = () => ({id: 'best', type: 'movie', title: 'The Film', imdbId: 'tt1', duration: 6000});
+  const before = later<boolean>();
+  mockListed.mockImplementation(() => before.answer);
+  await open({id: 'best', type: 'movie', title: 'The Film', imdbId: 'tt1'});
+  await press('detail.mylist');
+  expect(mockList).toHaveBeenLastCalledWith(true);
+  await before.come(false);
+  await press('detail.mylist');
+  expect(mockList).toHaveBeenLastCalledWith(false);
 });
 
 test('closed to this profile: no Play, no way in, only the way home', async () => {

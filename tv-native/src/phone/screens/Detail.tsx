@@ -15,6 +15,7 @@ import {useAround} from '../../title/around';
 import {asCard, Ep, epCards, EpCard, epCode, foldAt, foldWords} from '../../title/data';
 import {jobOf} from '../../title/get';
 import {usePage} from '../../title/usePage';
+import {useArrived} from '../../useArrived';
 import {endsWords, lengthWords} from '../../when';
 import {useNoConnection} from '../offline/reach';
 import RestTitle, {copiesOfTitle} from '../offline/RestTitle';
@@ -55,7 +56,7 @@ export default function Detail({route, navigation}: NativeStackScreenProps<RootS
   const toTop = () => list.current?.scrollToOffset({offset: 0, animated: true});
   const {page, setSeason, from, listed, list: setList, line, waiting, act} = usePage(route.params, navigation, live, {versions: openVersions, onWait: toTop, brief: true});
   const {t, state, jobs, admin, gone, cut, ready, whole, season, place, canGet, retry} = page;
-  const around = useAround(t, ready, page.profileId);
+  const around = useAround(t, useArrived() && ready, page.profileId, live && !cut);
   const now = useRef(page);
   now.current = page;
 

@@ -1,6 +1,7 @@
 // The title page's rules (src/title/data.ts): which episode Play means, which of several copies it plays,
 // and the words on the page.
 import type {DiscoverMeta, Episode, HeroItem, Item, ProfileState, Progress} from '../../src/api';
+import {libMatch} from '../../src/detailLogic';
 import {asCard, buildTitle, copiesOf, copyWords, epCards, epCode, factsOf, findEp, firstWord, foldAt, markOf, placeIn, playWord, seriesWords, tierOf, watchId} from '../../src/title/data';
 
 const DAY = 86400e3;
@@ -92,9 +93,9 @@ describe('how far, on any device', () => {
     const s = state({f1: {...at(600, NOW - DAY), duration: 6900}}, {streamProgress: {tt1: {...at(3450, NOW), duration: 6900}}});
     expect(placeIn(t, s)).toMatchObject({resume: true, share: 0.5});
   });
-  test('marked back as not watched: the place it had is sent along', () => {
+  test('marked by hand: the file that is here, or the title that is not', () => {
     const t = buildTitle(filmCard, film(), null, null);
-    expect(markOf(t, null, false, at(1200, 5))).toMatchObject({itemId: 'f1', watched: false, duration: 6900, restore: {position: 1200, updatedAt: 5}});
+    expect(markOf(t, null, false)).toEqual({itemId: 'f1', watched: false, duration: 6900, item: undefined});
     const away = buildTitle({id: 'tt1', title: 'The Film', type: 'movie'} as HeroItem, null, null, 'tt1');
     expect(markOf(away, null, true)).toMatchObject({itemId: 'stream|tt1', item: {imdbId: 'tt1', type: 'movie'}});
   });
@@ -150,4 +151,30 @@ test('until the page knows, the button says what its card knew', () => {
   expect(firstWord(card({position: 4, duration: 3000}))).toBe('Play');
   expect(firstWord(card({position: 2990, duration: 3000, finished: true}))).toBe('Play');
   expect(firstWord(card())).toBe('Play');
+});
+
+describe('the copy that is here', () => {
+  const lib = (id: string, title: string, year?: number, imdbId?: string, type = 'movie') => ({id, title, year, imdbId, type});
+  test('of a name in another script: its own, never another with the same number in it', () => {
+    const pool = [lib('a', '\u05d0\u05e1\u05e7\u05d9\u05de\u05d5 \u05dc\u05d9\u05de\u05d5\u05df 2'), lib('b', '\u05d2\u05d1\u05e2\u05ea \u05d7\u05dc\u05e4\u05d5\u05df')];
+    expect(libMatch(pool, '\u05d2\u05d1\u05e2\u05ea \u05d7\u05dc\u05e4\u05d5\u05df')?.id).toBe('b');
+    expect(libMatch(pool, '\u05d4\u05d0\u05d7 \u05e9\u05dc\u05d9 2')).toBeNull();
+  });
+  test('another film of the same name is not it', () => {
+    const pool = [lib('old', 'Dune', 1984, 'tt0087182'), lib('plain', 'Alien', 1979)];
+    expect(libMatch(pool, 'Dune', 2021, 'tt1160419')).toBeNull();
+    expect(libMatch(pool, 'Dune', 1984, 'tt0087182')?.id).toBe('old');
+    expect(libMatch(pool, 'Alien', 2024, 'tt9')).toBeNull();
+    expect(libMatch(pool, 'Alien!', 1980, 'tt0078748')?.id).toBe('plain');
+    expect(libMatch(pool, 'Alien')?.id).toBe('plain');
+  });
+  test('its IMDb id comes before a name; a show may carry the year of a season', () => {
+    const pool = [lib('us', 'The Office', 2005, 'tt0386676', 'show'), lib('uk', 'The Office', 2001, 'tt0290978', 'show'), lib('s', 'Severance', 2025, undefined, 'show')];
+    expect(libMatch(pool, 'The Office', 2001, 'tt0290978')?.id).toBe('uk');
+    expect(libMatch(pool, 'Severance', 2022, 'tt11280740')?.id).toBe('s');
+  });
+  test('a folder with more words in its name, of the same year', () => {
+    expect(libMatch([lib('x', 'Avatar Movie', 2009)], 'Avatar', 2009, 'tt0499549')?.id).toBe('x');
+    expect(libMatch([lib('x', 'Avatar Movie')], 'Avatar', 2009)).toBeNull();
+  });
 });
