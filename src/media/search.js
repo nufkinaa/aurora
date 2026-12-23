@@ -1688,6 +1688,8 @@ const suggest = (q, opts = {}) => {
       genres.push(name);
     }
     genres.sort();
+    // (as with people: a genre with nothing in it that a child may see is not offered)
+    if (allow) while (genres.length && !idx.docs.some((d) => d.cover && d.genres.includes(genres[0]) && allow(cardItem(d)))) genres.shift();
   }
   const strong = titles.filter((c) => c.tier >= 900);
   const weak = titles.filter((c) => c.tier < 900);
