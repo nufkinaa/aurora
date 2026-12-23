@@ -28,7 +28,7 @@ const join = async (party: () => Promise<unknown>) => {
   startPartyInvites();
   hears.party_invite({by: 'Dana', party: {code: 'K7M4', title: 'Heat'}});
   mockToast.mock.calls.pop()![2].onPress();
-  await new Promise(r => setImmediate(r));
+  await new Promise<void>(r => setImmediate(() => r()));
 };
 const said = () => mockToast.mock.calls.map(c => c[0]);
 
