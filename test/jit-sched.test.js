@@ -136,6 +136,21 @@ test("readers: requests moving along the film are one reader; a seek is another"
   assert.deepEqual(job.readers.map((r) => r.seg), [20]);
 });
 
+test("readers: somebody trying one spot after another does not push out the one who has been watching all along", () => {
+  const job = mkJob();
+  const a = producer(job, 0, 5);
+  let t = T0;
+  noteReader(job, 0, t); // she watches, a piece every six seconds
+  for (let i = 1; i <= 8; i++) {
+    noteReader(job, 100 * i, (t += 3000)); // he looks for a scene
+    if (i % 2) noteReader(job, (i + 1) / 2, t + 500);
+  }
+  assert.equal(job.readers.length, 8, "the list stays short");
+  assert.ok(job.readers.some((r) => r.seg === 4), "she is still known");
+  assert.equal(usage(job, a, t).at, t - 2500);
+  assert.deepEqual(plan(job, t, { room: true }), { spawn: true }, "and her producer is not taken for him");
+});
+
 test("readers: going back and forth between two places is two players — for a while", () => {
   const job = mkJob();
   let t = T0;

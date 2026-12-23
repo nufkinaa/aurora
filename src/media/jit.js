@@ -585,7 +585,8 @@ const noteReader = (job, k, now) => {
   if (!hit) {
     hit = { seg: k, at: now, anchorSec: endOf(k), anchorAt: now, got: false };
     job.readers.push(hit);
-    if (job.readers.length > 8) job.readers.shift();
+    // (more than eight: the one heard from longest ago, not the one that came first)
+    if (job.readers.length > 8) job.readers.splice(job.readers.reduce((o, r, i, all) => (r.at < all[o].at ? i : o), 0), 1);
   } else {
     if (k >= hit.seg + 2) {
       const was = hit.anchorSec + (now - hit.anchorAt) / 1000;
