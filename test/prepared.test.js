@@ -198,6 +198,15 @@ test("a copy that is stuck is a fault, not a wish to stop: it is not tried again
   } finally { Object.assign(seams, was); global.setInterval = setI; }
 });
 
+test("a title gone from the library cannot be made; a stray file in the folder is tidied", { skip: media.skip }, async () => {
+  const r = await prepared.start({ id: "nosuchtitle1", kind: "copy", facts: factsOf("h264") });
+  assert.match(r.error, /no longer in the library/);
+  fs.writeFileSync(path.join(prepared.DIR, "stray-1-copy.mp4.part"), "x");
+  fs.writeFileSync(path.join(prepared.DIR, "unknown-1-h264.mp4"), "x");
+  const t = prepared.reconcile();
+  assert.equal(t.removed, 2);
+});
+
 test("Windows holds the finished file for a moment (a virus scanner reads it): it is kept, not hours of work thrown away", { skip: media.skip }, async () => {
   const { seams } = prepared._internals;
   const was = { spawn: seams.spawn, rename: fs.renameSync, resolve: scanner.resolve };
@@ -227,15 +236,6 @@ test("Windows holds the finished file for a moment (a virus scanner reads it): i
     seams.spawn = was.spawn; fs.renameSync = was.rename; scanner.resolve = was.resolve;
     prepared.remove(prepared.keyOf("held0000001", "copy"));
   }
-});
-
-test("a title gone from the library cannot be made; a stray file in the folder is tidied", { skip: media.skip }, async () => {
-  const r = await prepared.start({ id: "nosuchtitle1", kind: "copy", facts: factsOf("h264") });
-  assert.match(r.error, /no longer in the library/);
-  fs.writeFileSync(path.join(prepared.DIR, "stray-1-copy.mp4.part"), "x");
-  fs.writeFileSync(path.join(prepared.DIR, "unknown-1-h264.mp4"), "x");
-  const t = prepared.reconcile();
-  assert.equal(t.removed, 2);
 });
 
 test("an HDR10 source: the h264 one is tone mapped to SDR (bt709), never a grey 10-bit fold", { skip: media.skip }, async () => {
