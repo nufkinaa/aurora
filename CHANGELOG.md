@@ -4,28 +4,61 @@ Shown inside the app under What's new. Newest first; one "## version — date"
 heading per release, plain bullets under it. Releases before 1.15.31 are in this
 file's git history.
 
+## 1.16.1 — 2026-12-23 (TV 6.0.1, phone 2.0.1)
+
+The last round of testing: somebody with fresh eyes walked through the website, the phone, the TV and the admin page, and this is what they stumbled over.
+
+- **A film goes on where you stopped at once, untouched.** Some films (Arrival and Troy, for example) could not be resumed in the middle: after three seconds of trying, the server made a smaller copy. Now they start in one second with their own picture.
+- **A double click on Play** started the film twice, one of them unseen, and Back led nowhere.
+- **One name for one thing.** Every label and sentence says movie now; "Choose together", "Share" and "Versions" have one name each, on every device. Science fiction is one genre in Browse, not two.
+- **"10 seconds" is ten seconds**, however quickly it is pressed.
+- **Back** from a film that was opened out of a person's list returns to that list.
+- **An episode says when it is on its way** onto this device, in its own row.
+- **A child's Home** is never empty, and its large picture shows only what they may see.
+- **On the TV**, "Who is this?" leaves the film bright and stands beside it; large names keep the tails of their letters (y, g, and the Hebrew ones).
+- **Small phones, large text, and a phone on its side**: the button is on the first screen, and nothing lies over anything else.
+- **The door**: Enter opens the name you typed, and the field stays where it is while you type.
+- **Admin**: search fields keep their word, the search knows ordinary words (Hebrew too), two open pages no longer undo each other, and wrong passwords are slowed down.
+- **A sound system that says it can play a format and then stays silent** is asked three times at most, not at every film.
+- **Subtitles** too long for one line break into two of about the same length.
+
+**The phone app**
+
+- **A film saved on the phone goes on where you stopped**, also when you had stopped on the TV.
+- **Without a connection** Aurora opens your downloads at once instead of looking for the server first.
+- **What a download will take is honest**: the sizes are those your phone will really get, only what fits is ticked, and a smaller size never makes a copy larger than the film.
+- **Another film is no version of this one.** "Get another" offered a different film whose name shared a word; it no longer does (on every device).
+- **Subtitles, sound and speed while the phone is upright**: the picture moves up over the panel, so you see what you change. The languages stay in their order, whichever you choose.
+- **While a finger seeks**, only the picture of that second stands there; the keys and the subtitles step aside.
+- **Watch together asks who is coming first**, as on the website, and then starts.
+- **Help me choose**: Back goes to the last one of the kind you asked for.
+- **Pull Home down** to look again. "Mark as watched" has an Undo. A show's page says when an episode is on its way.
+- **A phone on its side**: nothing lies under the camera or under Back.
+- **A swipe from the edge** goes back and no longer moves the film, and the notification's keys jump ten seconds instead of going to the beginning.
+- **A jump on the line lands at once.** Films with few whole pictures in them could take several seconds to show the new place; the app now goes to the whole picture beside it (on the TV too, after a held key).
+
 ## 1.16.0 — 2026-12-23 (TV 6.0.0, phone 2.0.0)
 
-**A whole new Aurora**, on the website, the TV and the phone at once. elia: "make big changes, dont be afraid to try or experiment… something that looks and feels a lot better and not just small changes", "remove the auroras from the background lets just do subtle stars", "I still want the green purple aurora vibe".
+**A whole new Aurora**, on the website, the TV and the phone at once.
 
 - **The horizon.** The picture ends on the edge of a planet; its line is lit green to violet as far as you have watched, with a small sun where you stopped. The player's timeline is the same line. Behind everything: a still sky of small stars. One white button that plays, clear glass or plain words for the rest, no box in a box. Letters: Mona Sans.
-- **Your face came to life.** elia: "instead of just icons lets have something cute thats ours… every few character should have a different art style", "detailed and unique… cozy and cool but not all childish". Every old icon was drawn again as a character of Aurora's own, and eight are new ("add also one of a cannabis leaf its funny": Herb, among the snacks): 44 of them in 14 kinds of art (clay, cut paper, pixels, stickers, neon, origami, watercolour, comic, a cartoon of the 1930s, simple shapes, felt, light, crayon, a space poster). Everybody's face turned into its new self on the colour they had; it blinks where it stands large. The TV can change it too now (Settings, Your face), and somebody new gets one that few people have. Drawn in code, in tools/faces.
+- **Your face came to life.** Every old icon was drawn again as a character of Aurora's own, and eight are new (one of them Herb, a cannabis leaf, among the snacks): 44 of them in 14 kinds of art (clay, cut paper, pixels, stickers, neon, origami, watercolour, comic, a cartoon of the 1930s, simple shapes, felt, light, crayon, a space poster). Everybody's face turned into its new self on the colour they had; it blinks where it stands large. The TV can change it too now (Settings, Your face), and somebody new gets one that few people have. Drawn in code, in tools/faces.
 - **The website was written again**: a quiet bar on a computer (Home, Movies, Shows, My List, search, your face), a dock of five on a phone, Home that opens on what you are watching, one menu for every card, one sheet for every question, Settings in five plain groups, search with one answer that never moves, a player with two panels instead of nine menus. A fifth of the old style code (175 KB for 830 KB).
 - **The TV app**: one panel instead of seven kinds of dialog, five places at the left, title pages with one button and five quiet tools, a player with everything in one gear.
-- **More air on the TV.** elia: "it feels somewhat crammed on the tv, a bit claustrophobic". Everything stands an eighth smaller on the same screen, the title is larger and lower, and the picture is at the right beside the words, whole. The website does the same in a wide window.
-- **Home shows you things again, calmly.** elia: "did we removed the hero that shows you different stuff you might like completely?" Leave Home alone for ten seconds and its picture goes on to a title picked for you, then the next; touch anything and it stays where it is. What you are watching always comes first and comes back.
-- **Trailers in the picture, quietly.** elia: "do trailers still play automatically on the hero?", "of course with the option to do have sound if the user wants to". On the TV and on a computer a title Aurora suggests plays its trailer after five seconds of rest: without sound, once, and then the picture again. The name comes down to make room, on the website the light behind the words follows the film, and a button turns the sound on. Never for what you are already watching, on a phone, on a slow line, or for who asked their device for stillness; Settings, Watching, "Trailers on Home" turns it off everywhere. Without sound is without a sound track: a soundbar that takes the film's own sound stays silent too.
-- **The picture's light goes on behind the words**, on the website in a wide window and on the TV. elia: "we have a lot of dark on the left side of the hero, can we make the picture flow more to there?" Its own colours run out into the night, and the stars stand all over it. A very bright picture gets a soft shade where the words are.
+- **More air on the TV.** Everything stands an eighth smaller on the same screen, the title is larger and lower, and the picture is at the right beside the words, whole. The website does the same in a wide window.
+- **Home shows you things again, calmly.** Leave Home alone for ten seconds and its picture goes on to a title picked for you, then the next; touch anything and it stays where it is. What you are watching always comes first and comes back.
+- **Trailers in the picture, quietly.** On the TV and on a computer a title Aurora suggests plays its trailer after five seconds of rest: without sound, once, and then the picture again. The name comes down to make room, on the website the light behind the words follows the film, and a button turns the sound on. Never for what you are already watching, on a phone, on a slow line, or for who asked their device for stillness; Settings, Watching, "Trailers on Home" turns it off everywhere. Without sound is without a sound track: a soundbar that takes the film's own sound stays silent too.
+- **The picture's light goes on behind the words**, on the website in a wide window and on the TV. Its own colours run out into the night, and the stars stand all over it. A very bright picture gets a soft shade where the words are.
 - **The faint line round every poster is back**, at 12 % where it was 30 %: dark posters have an edge again, and it no longer looks like a box.
 - **The phone app** has the website's pages, made by hand for a phone: five places, sheets pulled down with a finger, episodes and trips saved with one question.
-- **Critic matching.** elia: "match the ratings and the stuff that someone liked to a few critics that also rated it about the same". Tested on 32 million ratings (MovieLens, GroupLens, University of Minnesota): people whose taste matches yours above 80 were too few to answer for most films, so Aurora asks the same question film by film: what did the people who loved what you loved also love, and what did they dislike. A verdict at the end of a film (Loved it, It was good, Not for me) counts at once. The server needs `data/alsoloved.bin` for it.
+- **Critic matching.** Aurora looks for people who rated what you rated the way you did, and suggests what they loved. Tested on 32 million ratings (MovieLens, GroupLens, University of Minnesota): people whose taste matches yours above 80 were too few to answer for most films, so Aurora asks the same question film by film: what did the people who loved what you loved also love, and what did they dislike. A verdict at the end of a film (Loved it, It was good, Not for me) counts at once. The server needs `data/alsoloved.bin` for it.
 - **Help me choose** offers one title at a time and says why; **Choose together** is one room that is still there when you come back.
 - **The copy you choose is the copy that plays**, on every app (it used to play the "best" one).
 - **Watch together is for the people you ask in.** Pick them from the title or from inside the player; nobody else sees it. A link still works.
 - **Recommending**: the people you send to and hear from come first, then who might love it, with a search field for a long list. When they loved it, you hear so once.
 - **Finds you again**: a film left for more than a day starts 20 seconds earlier; a film's end time is on its page ("ends 22:41"); what you have watched is one list you can clean.
 - **Downloads** that found nothing keep looking for 14 days and say so; what nobody watched for 60 days is offered for removal, never taken.
-- **Best means the film as it is.** elia: "if he chooses the best quality we should not bump him to a lower one or compress his movie". Every format was followed from the file to the screen, on the TV, the phone and the website:
+- **Best means the film as it is.** Every format was followed from the file to the screen, on the TV, the phone and the website:
   - **The TV and the phone app** play the original file, untouched, wherever the device plays it: 4K, HDR10, HDR10+, Dolby Vision, and Dolby Digital, Dolby Digital+ with Atmos, TrueHD, DTS, DTS-HD and DTS:X straight to a sound system that takes them. A film with several sounds in one language now plays the best one the device takes, not simply the first.
   - **Only what cannot play is converted.** A sound the device or the sound system does not take becomes Dolby Digital 5.1 where the TV takes that, else 5.1 AAC; the picture is not touched. A sound system that says yes and stays silent used to end in a compressed picture; now only the sound changes.
   - **A TV box whose screen was off, or without HDR**, was sent a 1080p version of every HDR film. A box that fits the picture to the screen by itself now gets the original, and Aurora asks again when the screen or the sound system changes.
@@ -34,9 +67,9 @@ file's git history.
   - **Dolby Vision profile 5** (many streaming releases) showed green and purple wherever it had to be converted. Now in the right colours. HDR films made smaller for a phone, and pictures cut from HDR films, were grey; not any more.
 - **Faster.** On a slow phone with a 3 TB library, against 1.15.55: Movies opens in 0.43 s (3.4 s), a scroll runs at 99 frames a second (32), a page takes 10 MB (23). On the TV the film is loaded while the screen changes to 24 frames, which was the longest wait at a start.
 - **The right film.** A folder's name alone was a guess: "Avatar Movie" on disk was shown as James Cameron's Avatar, and is Avatar Aang. A film that is clearly longer or shorter than the one it was taken for is now looked up again, and the one as long as the file wins. The large picture behind a title is full HD and no longer has the film's name printed in it a second time.
-- **The admin page, second try** (elia: "its too simplified and without icons… the live exact progress of what people watch now was good and you removed it"): see 1.15.57.
+- **The admin page, second try**: see 1.15.57.
 - The x on Continue Watching cards is gone: take a title off from its menu.
-- **The Calendar fills itself.** elia: "colander should fill up with series the user watched more then 50% of and sequels or prequels of movies he watched, and anything in his list. We should not have follow AND add to list". Exactly those three, each once; more than half of the newest season counts too, and what somebody said they did not like stays out. "Follow" is gone: what people followed is in their My List, and a new episode of a show you were through with is ready by itself.
+- **The Calendar fills itself.** The next episodes of shows you have seen more than half of, the sequels and prequels of films you watched, and what is on your My List, each once; more than half of the newest season counts too, and what somebody said they did not like stays out. "Follow" is gone: what people followed is in their My List, and a new episode of a show you were through with is ready by itself.
 - **Two devices at once**: what you begin, finish or take off on the phone moves on the TV's open Home and My List a second later.
 - "Other versions" in the player goes back to the page you came from, so Back passes it once.
 - **The TV's own home screen**: a film pressed there opens wherever Aurora was left, not only when it stood on Home.
@@ -56,7 +89,7 @@ file's git history.
 - **Watching together, back from another app**: the phone goes to where the others are by now, instead of taking them back to where it stopped. When nobody looks, the film stands and waits for the first one back. A film alone stays paused until you press Play.
 - **Whoever joined a party made on a title's page, or stayed for the next episode**, got a film that stood still: the party was never told that it plays. It begins with the film now.
 - **Website: a film you come back to shows its picture at once.** It lands where the nearest piece of the stream begins, a few seconds earlier, instead of loading everything up to the second first: measured on a thin far line, 1.3 seconds instead of 7, and on a good one 0.3 instead of 0.8.
-- **A show's first episode stays.** elia: "First episode of shows should not be deleted after watch and only be deleted like movies, after the time the admin specified". It is never tidied away after watching, so the next person can begin the show at once; it is offered for removal like a film, when nobody watched it for the days set in the admin.
+- **A show's first episode stays.** It is never tidied away after watching, so the next person can begin the show at once; it is offered for removal like a film, when nobody watched it for the days set in the admin.
 - **On a phone the picture shows what it is of.** A phone has room for a third of a wide picture, and Aurora picks which third. It took a wall for a face now and then ("East of Eden"); it looks at what is in focus now, on the website and in the app. Tuned and compared by eye on 630 pictures.
 - **Another version of the subtitles is one press away**, right under the language ("Another version, 1 of 2"); it was behind "Not in time?". On the website the subtitles stand beside the open panel, not under it.
 - **A screen that is stuck in a watch party is waited for.** A TV or phone on a bad line was left up to 23 seconds behind after a jump; now the others wait for it after 6.
@@ -72,7 +105,7 @@ file's git history.
 
 ## 1.15.57 — 2026-12-22
 
-The admin page only; the TV and phone apps stay at 5.9.17 and 1.1.14. elia: "its too simplified and without icons which makes things hard to find stuff and navigate around. also the live exact progress of what people watch now was good and you removed it."
+The admin page only; the TV and phone apps stay at 5.9.17 and 1.1.14.
 
 - **Everything can be found.** On a computer a menu at the left shows all five places and all twenty pages, each with its icon and a number where something waits. On a phone the search button opens the same map, and every place shows its pages as tiles. Each place has its own colour.
 - **Who watches what, to the second.** Poster, episode, person, device, the running clock ("20:31 / 51:00"), how long they have been at it and when it ends. It moves by itself and a pause shows at once. First on Home, whole on Activity, and on the person's own page.
@@ -86,7 +119,7 @@ The admin page only; the TV and phone apps stay at 5.9.17 and 1.1.14. elia: "its
 
 The server and the website; the TV and phone apps stay at 5.9.17 and 1.1.14. Nothing new to look at yet: this is what the coming redesign stands on.
 
-- **The server no longer restarts by itself.** elia: "the server restarts a lot lets find out why and fix". It was not a leak: large caches lived in memory and the watchdog's limit was fixed at 1,300 MB whatever the machine. The caches are on disk now (data/cache/cache.db, a bounded part in memory), the limits follow the machine, and above them the server tidies up first and restarts only when nobody has watched for a while. If it does restart, films go on where they were.
+- **The server no longer restarts by itself.** It was not a leak: large caches lived in memory and the watchdog's limit was fixed at 1,300 MB whatever the machine. The caches are on disk now (data/cache/cache.db, a bounded part in memory), the limits follow the machine, and above them the server tidies up first and restarts only when nobody has watched for a while. If it does restart, films go on where they were.
 - **On nufurora once, when nobody watches:** `pm2 delete aurora && pm2 start ecosystem.config.js && pm2 save` (a plain restart keeps the old memory settings).
 - **Films no longer stop on an iPhone.** A converted film's playlist stopped growing whenever the encoder rested; the phone now gets the whole film's playlist at once. Two people in the same film no longer stop each other's stream with a jump. AirPlay picked up again answers at once.
 - **Continue Watching follows what you watch now**: the episode you watched last leads, not the furthest one from long ago. (The x on its cards goes with the redesign.)
@@ -100,7 +133,7 @@ The server and the website; the TV and phone apps stay at 5.9.17 and 1.1.14. Not
 
 ## 1.15.55 — 2026-12-11 (TV 5.9.17, phone 1.1.14)
 
-- **One clean look** (website, TV, phone). elia: "can we make the btns the same across everything… that grey fade, it should be transparent + blur… the pill container on top of the seasons, why it's there?… also in the nav the pill inside a pill". Website: every button, chip, filter and the search field wear the top bar's clear glass (no grey), in three sizes (48 / 40 / 34 px) and one weight; a main button that cannot be pressed yet is an unlit key. Tabs are words with one small lit mark (the top bar and a phone's tab bar, a show's seasons, the Calendar's and the Household's switches); filters keep a violet capsule; a title's score, year, length and genres are words, FILM / SERIES a label.
+- **One clean look** (website, TV, phone). Website: every button, chip, filter and the search field wear the top bar's clear glass (no grey), in three sizes (48 / 40 / 34 px) and one weight; a main button that cannot be pressed yet is an unlit key. Tabs are words with one small lit mark (the top bar and a phone's tab bar, a show's seasons, the Calendar's and the Household's switches); filters keep a violet capsule; a title's score, year, length and genres are words, FILM / SERIES a label.
 - Website, a title's page: one main button, three labelled actions (Save to this device, My List, Trailer) and a More menu in place of up to eleven equal buttons; "Save episodes" and "Play an episode" in place of "Choose episodes" / "Choose episode".
 - Website: one layout for every dialog (title and a close button, the body scrolls, the buttons stay in view at the bottom right; a bottom sheet on a phone); the profile menu has icons and groups; content fades out under the floating bar; one empty page everywhere; words on the sky read (page sub-lines went from about 1.5:1 to 5:1 and more); every control answers a finger in 40 px; hover only under a mouse, a press on every button.
 - Fixed: the player's settings, scrolled down, showed the menu's edge riding up through the list; the remote's "No TV is on" and the taste list's Done stood off-centre; the Calendar's Month / List switch moved between views; a phone's download rows wrapped their buttons unevenly; Sign out could fall off a short window.

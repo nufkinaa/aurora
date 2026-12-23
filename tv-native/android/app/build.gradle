@@ -141,14 +141,14 @@ android {
         targetSdkVersion rootProject.ext.targetSdkVersion
         // BUMP THIS ON EVERY BUILD YOU INSTALL: Google TV's launcher caches the app's icon against
         // its versionCode, and a reinstall at the same one keeps the old icon.
-        versionCode 240
-        versionName "6.0.0"
+        versionCode 241
+        versionName "6.0.1"
         // Which app (see auroraPhone above). The phone app counts its own versions.
         buildConfigField "boolean", "PHONE", auroraPhone ? 'true' : 'false'
         if (auroraPhone) {
             applicationId "com.aurora.phone"
-            versionCode 23
-            versionName "2.0.0"
+            versionCode 24
+            versionName "2.0.1"
         }
     }
     if (auroraPhone) {
