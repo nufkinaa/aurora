@@ -3,6 +3,8 @@ package com.auroratv
 import android.app.Application
 import android.content.ComponentCallbacks2
 import android.content.Context
+import android.os.Build
+import android.webkit.WebView
 import com.auroratv.ahead.HeadStart
 import com.auroratv.audio.AudioFx
 import com.auroratv.audio.AudioFxPackage
@@ -76,6 +78,10 @@ class MainApplication : Application(), ReactApplication {
 
   override fun onCreate() {
     super.onCreate()
+    // React Native keeps cookies through the web view, which loaded all of Chromium with the first request
+    // (0.15 s of every start, and its memory). Aurora's apps sign every request themselves (X-Session) and
+    // show no web page: with the web view off, no cookie is kept or sent.
+    if (Build.VERSION.SDK_INT >= 28) runCatching { WebView.disableWebView() } // (throws when somebody was first)
     // react-native-video asks these about every film (night mode and dialogue boost; the head start;
     // Dolby Vision in two layers)
     AudioFx.install()
