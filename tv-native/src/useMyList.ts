@@ -8,7 +8,6 @@ import {onHouseholdChanged} from './householdLive';
 import {finishedOf, freshShows, ListView, ordered} from './listOrder';
 import {onListChanged, sameTitle, setMyList} from './myList';
 import {registerProfileCache} from './profileScope';
-import {onMessage} from './realtime';
 
 // The first look waits this long for the days; later ones are there the next time.
 const CALENDAR_WAIT = 2000;
@@ -90,8 +89,6 @@ export function useMyList(profileId: string, live: boolean) {
       if (alive.current && !kept) setFailed(true);
     }
   }, [profileId, show]);
-  // (the TV slept with it open: its Wi-Fi wakes later than its picture)
-  useEffect(() => (live ? onMessage('welcome', read) : undefined), [live, read]);
   // on every return: a title's page may have changed the list, or watched some of it
   useEffect(() => {
     if (live) read();
