@@ -14,7 +14,7 @@
 import {AppState, Platform} from 'react-native';
 import {isOpen, onMessage, onSocketOpen, send} from '../realtime';
 import {showToast} from '../toast';
-import {serverNow} from './clock';
+import {freshServerNow, serverNow} from './clock';
 import {answer, whoFrom, type HandlerCtx} from './handler';
 import {playFromWall, type WallDeps} from './handoff';
 import {loadDevice, onTvName} from './identity';
@@ -61,6 +61,7 @@ export const startWallTarget = (open: WallDeps['open']) => {
     toast: showToast,
     seen: w.seen,
     serverNow: () => serverNow(),
+    askServerNow: () => freshServerNow(() => announce(w)),
   });
   w.offs.push(
     onSocketOpen(() => announce(w)),

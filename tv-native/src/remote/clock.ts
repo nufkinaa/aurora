@@ -16,9 +16,23 @@ export const noteServerNow = (now: unknown, localNow = Date.now()) => {
 /** The server's time now, or null while it is not known. */
 export const serverNow = (localNow = Date.now()): number | null => (offset == null ? null : localNow + offset);
 
-onMessage('device_ok', d => noteServerNow(d.now));
+// Asked afresh, for a command that looks late: a TV that was just plugged in learns the server's clock and
+// may then put its own right, by hours, and would refuse everything from there on. `ask` announces again.
+let asked: ((now: number | null) => void)[] = [];
+export const freshServerNow = (ask: () => void) =>
+  new Promise<number | null>(tell => {
+    if (asked.push(tell) === 1) ask();
+  });
+
+onMessage('device_ok', d => {
+  noteServerNow(d.now);
+  const those = asked;
+  asked = [];
+  those.forEach(tell => tell(serverNow()));
+});
 
 /** Test-only. */
 export const _resetClock = () => {
   offset = null;
+  asked = [];
 };

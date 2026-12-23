@@ -27,7 +27,7 @@ import {activePlayer, onRemoteChange} from './player';
 import {loadDevice, onTvName, setTvName} from './identity';
 import {hasNativeRemote, nativeRemote} from './native';
 import {goHomeOnTv, playItemOnTv} from './open';
-import {serverNow} from './clock'; // [play-on-tv] a command that came too late is not carried out
+import {freshServerNow, serverNow} from './clock'; // [play-on-tv] a command that came too late is not carried out
 import {takePendingPlay} from './handoff'; // [play-on-tv] a title sent to this TV on its wall
 import {KEY_GAP_MS, type Caps, type CommandMsg, type NowState, type PlayItemArgs, type RemoteState, type VolumeState} from './protocol';
 
@@ -131,6 +131,7 @@ const ctxOf = (s: Session): HandlerCtx => ({
   toast: showToast,
   seen: s.seen,
   serverNow: () => serverNow(),
+  askServerNow: () => freshServerNow(() => announce(s)),
 });
 
 // [play-on-tv] A title sent while this TV was on its profile wall, for the

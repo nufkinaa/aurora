@@ -17,6 +17,7 @@
 //   - A command that reaches the TV after its `ttl` (by the server's clock,
 //     as device_ok taught it) is answered "expired" and NOT carried out — a
 //     film must never start by itself minutes after someone gave up on it.
+//     (The server is asked its time first: it may be this box's clock that moved.)
 import {MSG, type Ack, type CommandMsg, type From, type NowState, type Outcome, type PlayItemArgs, type RemoteKey, type VolumeState, KEYS} from './protocol';
 
 /** The player while it is up (Player.tsx registers one — remote/player.ts). */
@@ -67,6 +68,8 @@ export type HandlerCtx = {
   seen: Set<string>;
   /** the server's clock as this TV reckons it (null: not known yet — nothing expires) */
   serverNow?: () => number | null;
+  /** the same, asked of the server now */
+  askServerNow?: () => Promise<number | null>;
 };
 
 /** Leeway on top of a command's ttl: the clock was learned over the network. */
@@ -251,33 +254,33 @@ export function answer(
       resolve(ack);
     };
     const timer = timers.setTimeout(() => finish(no('timeout', MSG.failed)), ANSWER_MS);
-    let late = false;
-    try {
-      late = expired(msg, ctx.serverNow ? ctx.serverNow() : null);
-    } catch {}
-    if (late) {
+    const refuse = () => {
       console.log('[remote] a command came too late, not carried out:', msg.cmd);
       finish(no('expired', MSG.expired));
-      return;
-    }
-    try {
-      noteFirst(msg, ctx);
-    } catch {}
-    let run: Promise<Outcome>;
-    try {
-      run = runCommand(msg, ctx);
-    } catch (e) {
-      console.log('[remote] command threw:', msg.cmd, (e as Error)?.message);
-      finish(no('failed', MSG.failed));
-      return;
-    }
-    run.then(
-      o => finish(o || no('failed', MSG.failed)),
-      e => {
-        console.log('[remote] command failed:', msg.cmd, (e as Error)?.message);
+    };
+    const carryOut = () => {
+      try {
+        noteFirst(msg, ctx);
+      } catch {}
+      let run: Promise<Outcome>;
+      try {
+        run = runCommand(msg, ctx);
+      } catch (e) {
+        console.log('[remote] command threw:', msg.cmd, (e as Error)?.message);
         finish(no('failed', MSG.failed));
-      },
-    );
+        return;
+      }
+      run.then(
+        o => finish(o || no('failed', MSG.failed)),
+        e => {
+          console.log('[remote] command failed:', msg.cmd, (e as Error)?.message);
+          finish(no('failed', MSG.failed));
+        },
+      );
+    };
+    if (!expired(msg, ctx.serverNow?.())) carryOut();
+    else if (!ctx.askServerNow) refuse();
+    else ctx.askServerNow().then(now => !done && (expired(msg, now) ? refuse() : carryOut()));
   });
 }
 

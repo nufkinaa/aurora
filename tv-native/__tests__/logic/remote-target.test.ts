@@ -42,6 +42,7 @@ jest.mock('../../src/remote/open', () => ({
 import {AppState, NativeModules} from 'react-native';
 import {connect, disconnect} from '../../src/realtime';
 import {_targetSession, startTarget, stopTarget} from '../../src/remote/target';
+import {_resetClock} from '../../src/remote/clock';
 import {_resetIdentity, setTvName} from '../../src/remote/identity';
 import {registerRemotePlayer} from '../../src/remote/player';
 import {clearProfileCaches} from '../../src/profileScope';
@@ -80,6 +81,7 @@ beforeEach(async () => {
   const store = require('@react-native-async-storage/async-storage').__store as Map<string, string>;
   store.clear();
   _resetIdentity();
+  _resetClock();
   setNative(true);
   setBaseUrl('http://tv.test');
   setToken('tok-1');
@@ -173,6 +175,33 @@ test('every command is answered once, with its ref', async () => {
   });
   expect(nativeCalls).toEqual(expect.arrayContaining(['press left', 'step 1']));
   expect(mockPlayItem).toHaveBeenCalledWith(expect.objectContaining({position: 61, item: expect.objectContaining({id: 'm1'})}));
+});
+
+test("the TV's own clock is put right after the server's was learned: what the phone sends is still carried out; what really is late is not", async () => {
+  const sock = await started();
+  const server = Date.now(); // (the server's clock)
+  let gone = 0;
+  const say = (ref: string, at: number) => sock.say({type: 'remote_command', ref, cmd: 'key', args: {key: 'left'}, at, ttl: 6000, from: {label: 'iPhone'}});
+  const ok = () => sock.say({type: 'device_ok', deviceId: 'x', now: server + gone});
+  jest.setSystemTime(server - 9 * 3600_000); // a box without a battery wakes up with an old time…
+  ok();
+  jest.setSystemTime(server); // …and gets the right one a moment later
+  sock.sent.length = 0;
+  say('r1', server);
+  say('r2', server);
+  await wait(50);
+  expect(sock.of('device_announce')).toHaveLength(1); // (the server is asked, once)
+  expect(sock.of('remote_ack')).toEqual([]);
+  ok();
+  await wait(400);
+  expect(sock.of('remote_ack').map(a => [a.ref, a.ok])).toEqual([['r1', true], ['r2', true]]);
+  gone = 60_000; // (a minute later the one of a minute ago)
+  jest.setSystemTime(server + gone);
+  say('r3', server);
+  await wait(50);
+  ok();
+  await wait(50);
+  expect(sock.of('remote_ack').pop()).toMatchObject({ref: 'r3', ok: false, error: 'expired'});
 });
 
 test('with a player up: the state carries what plays, and a change is reported at once', async () => {
