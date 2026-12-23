@@ -245,6 +245,7 @@ test("the same for Dolby Vision profile 5's chain", async (t) => {
     io.runChain = runChain;
     speeds = [200];
     await later(t);
+    for (const until = Date.now() + 5000; Date.now() < until && !(await tonemap.probeDv5()).ok;) await settle(); // (it writes its table to the disk first)
     assert.equal((await tonemap.probeDv5()).ok, true);
   } finally {
     fs.rmSync(config.CACHE_DIR, { recursive: true, force: true });
