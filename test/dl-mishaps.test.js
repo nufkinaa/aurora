@@ -373,3 +373,19 @@ test("the computer slept: what was running goes on, no copy is given up on for t
   await run(10);
   assert.deepEqual([jobOf(id).infoHash, jobOf(id).health.state, jobOf(id).tried], [A, "ok", undefined]);
 });
+
+test("the admin said yes to a download on a full disk: its next copy needs no second yes", async () => {
+  await reset();
+  config.DOWNLOAD_MIN_FREE_PERCENT = 100;
+  const [A, B] = ["a", "b"].map(HASH);
+  engine.define(A);
+  engine.define(B);
+  const req = film(A);
+  sources[req.imdbId] = [source(A), source(B)];
+  const id = await start(req);
+  assert.equal(jobOf(id).status, "pending");
+  downloads.approve(id);
+  await flush();
+  await run(9 * 60);
+  assert.deepEqual([jobOf(id).status, jobOf(id).infoHash], ["downloading", B]);
+});

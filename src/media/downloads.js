@@ -2549,8 +2549,8 @@ const switchSource = async (job, rec, { kind, why, lead }) => {
       if (!keep) purgeAfterSwitch(job, old.infoHash);
       return waitAndRetry(job, rec, (pick && pick.reason) || "no other copy");
     }
-    // 5. the disk has to take it
-    const gate = diskGate(job.type, pick.source.sizeBytes, job.id);
+    // 5. the disk has to take it (unless the admin said yes to it: see approve())
+    const gate = job.autoApproved === false ? { ok: true } : diskGate(job.type, pick.source.sizeBytes, job.id);
     if (!gate.ok) {
       if (!keep) purgeAfterSwitch(job, old.infoHash);
       stopActive(job.id, "the next copy does not fit on the disk");
