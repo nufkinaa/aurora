@@ -149,7 +149,7 @@ test('a server that was away for longer hears where the film was left when it is
   queue(GONE, GONE, GONE);
   const lost = left().catch(e => e.status);
   await wait(20000);
-  expect(await lost).toBe(502);
+  expect(await lost).toBe(0); // (a proxy with nobody behind it)
   queue(ok(), ok({rows: []}), at(2400));
   api.home('p1');
   await wait(100);
@@ -217,4 +217,13 @@ test('a title left days ago and watched again just now was left just now', async
   await api.state('p1');
   api.noteProgress('p1', 'm1', 300, 6000);
   expect(resumePoint(api.stateIfFresh('p1', 30000)!.progress.m1, 6000)).toBe(296);
+});
+
+test('what one thought of a film is in the answer after it, also when a read from before it is still on its way', async () => {
+  queue({...ok({progress: {}, ratings: {}}), after: 60}, ok({ratings: {tt1: 5}}), ok({progress: {}, ratings: {tt1: 5}}));
+  const before = api.state('p1');
+  await api.rate('p1', 'tt1', 5);
+  expect((await api.state('p1')).ratings).toEqual({tt1: 5});
+  await before;
+  expect((api.stateIfFresh('p1', 30000) as {ratings?: object} | null)?.ratings).toEqual({tt1: 5});
 });

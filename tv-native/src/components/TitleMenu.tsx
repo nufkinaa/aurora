@@ -92,7 +92,6 @@ export default function TitleMenu({item, onRemove}: {item: HeroItem; onRemove?: 
     closeOverlay();
     try {
       await api.markWatched(profileId!, [{itemId: item.id, watched: on, duration: item.duration || p?.duration || 1}]);
-      api.forgetState();
       showToast(on ? 'Marked as watched' : 'Marked as not watched');
       householdChanged(); // (Home reads its rows again)
     } catch {

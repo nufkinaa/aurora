@@ -377,7 +377,6 @@ export type MarkEntry = {
   watched: boolean;
   duration?: number;
   item?: Record<string, unknown>;
-  restore?: Progress | null;
 };
 export type How = 'loved' | 'good' | 'notforme';
 export type ProfileState = {
@@ -1998,12 +1997,13 @@ export const api = {
       forgetMemo('/api/item/');
       return r;
     }),
+  // (kept with the history: a read of it that set out before is not the answer after it)
   rate: (profileId: string, itemId: string, stars: number) =>
-    post<{ratings: Record<string, number>}>(`/api/profiles/${profileId}/rating`, {itemId, stars}),
+    historyChange(post<{ratings: Record<string, number>}>(`/api/profiles/${profileId}/rating`, {itemId, stars})),
   /** "How was it?" at the end: may this title be asked about? A yes counts; once each, on any screen. */
   mayAskHow: (profileId: string, itemId: string) => post<{ask: boolean}>(`/api/profiles/${profileId}/verdict`, {itemId, ask: true}),
   /** The answer, kept as stars. `itemId` is what was playing; the server knows its title. */
-  sayHow: (profileId: string, itemId: string, verdict: How) => post<{stars: number}>(`/api/profiles/${profileId}/verdict`, {itemId, verdict}),
+  sayHow: (profileId: string, itemId: string, verdict: How) => historyChange(post<{stars: number}>(`/api/profiles/${profileId}/verdict`, {itemId, verdict})),
   // Read after the writes on their way, as Home is: leaving a film sends its last save and brings its
   // page back in the same moment, and the page showed, and Resume went to, the place from before a seek.
   // `of`: the one title whose place is wanted (the player's). What is being saved of another is not waited for.
@@ -2028,7 +2028,7 @@ export const api = {
   // null. The title page reads it to draw Play / Resume; the player, opened
   // from that page a moment later, starts from the same answer instead of
   // asking again before it may begin (one round trip, on every start).
-  // Forgotten the moment anything is written to it (forgetState).
+  // Forgotten the moment anything is written to it (historyChange; a saved place is written into it).
   stateIfFresh: (profileId: string, maxAgeMs: number): ProfileState | null =>
     lastState && lastState.profileId === profileId && Date.now() - lastState.at <= maxAgeMs
       ? (lastState.st as ProfileState)
@@ -2093,8 +2093,7 @@ export const api = {
   // Mark watched / unwatched by hand (src/routes/profiles.js /progress/mark):
   // never read as "watched it just now" — no smart download of the next
   // episode, no Continue Watching bump. Unwatched puts back what the mark
-  // replaced; `restore` sends this client's own snapshot of the row instead
-  // (null = there was none). One call for a whole season.
+  // replaced. One call for a whole season.
   markWatched: (profileId: string, items: MarkEntry[]) =>
     historyChange(
       post<{ok: boolean; count: number}>(`/api/profiles/${profileId}/progress/mark`, {items}).then(r => {
