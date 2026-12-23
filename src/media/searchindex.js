@@ -14,13 +14,13 @@ const discover = require("./discover");
 
 // Letters of every script stay (Hebrew, Russian, Arabic…): a name without a Latin letter must not
 // become an empty string. Accents go (café → cafe), and the letters that are no letter with an accent
-// are written as people type them (Æon → aeon, Kieślowski, Alien³ → alien 3).
-const PLAIN = { ø: "o", ł: "l", đ: "d", ð: "d", þ: "th", ı: "i", ß: "ss", æ: "ae", œ: "oe", "²": " 2", "³": " 3", "½": " 1 2" };
+// are written as people type them (Æon → aeon, Kieślowski, Alien³ → alien 3, 33⅓ → 33 1 3).
+const PLAIN = { ø: "o", ł: "l", đ: "d", ð: "d", þ: "th", ı: "i", ß: "ss", æ: "ae", œ: "oe" };
 const norm = (s) => {
   const t = String(s || "").toLowerCase().replace(/['’ʻʼ]/g, ""); // don't -> dont, not "don t"
   if (!/[^\x00-\x7f]/.test(t)) return t.replace(/[^a-z0-9]+/g, " ").trim();
   return t
-    .replace(/[øłđðþıßæœ²³½]/g, (c) => PLAIN[c])
+    .replace(/[øłđðþıßæœ²³¹¼-¾⅐-⅞]/g, (c) => PLAIN[c] || ` ${c.normalize("NFKD")}`)
     .normalize("NFD")
     .replace(/[̀-ͯ]/g, "")
     .replace(/[^\p{L}\p{N}\p{M}֐-׿]+/gu, " ")

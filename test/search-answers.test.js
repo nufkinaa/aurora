@@ -27,7 +27,7 @@ const titles = (list) => list.map((x) => x.title);
 test("a letter that is one sign of its own is found by the letters people type for it", async () => {
   house({
     library: [lib("L1", "movie", "Æon Flux", 2005, "tt0402022"), lib("L2", "movie", "Blindspotting", 2018, "tt7242142")],
-    movies: [cat("movie", "Alien³", 1992, "tt0103644"), cat("movie", "8½", 1963, "tt0056801"), cat("movie", "Alien", 1979, "tt0078748"), cat("movie", "Three Colors: Blue", 1993, "tt0108394")],
+    movies: [cat("movie", "Alien³", 1992, "tt0103644"), cat("movie", "8½", 1963, "tt0056801"), cat("movie", "Naked Gun 33⅓: The Final Insult", 1994, "tt0110622"), cat("movie", "9¾", 2016, "tt5606664"), cat("movie", "Alien", 1979, "tt0078748"), cat("movie", "Three Colors: Blue", 1993, "tt0108394")],
     facts: [{ imdbId: "tt0108394", cast: ["Juliette Binoche"], director: ["Krzysztof Kieślowski"] }],
   });
   const first = async (q) => { const [r] = await find(q); return r && `${r.title} ${r.match.tier}`; };
@@ -36,6 +36,8 @@ test("a letter that is one sign of its own is found by the letters people type f
   assert.equal(await first("alien 3"), "Alien³ 1000");
   assert.equal(await first("alien"), "Alien 1000", "and Alien is not Alien³");
   assert.equal(await first("8 1/2"), "8½ 1000");
+  assert.equal(await first("naked gun 33 1/3"), "Naked Gun 33⅓: The Final Insult 900");
+  assert.equal(await first("9 3/4"), "9¾ 1000");
   assert.equal(await first("krzysztof kieslowski"), "Three Colors: Blue 420");
   assert.deepEqual(engine.suggest("kieslowski").map((s) => s.name), ["Krzysztof Kieślowski"]);
 });
