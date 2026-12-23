@@ -56,7 +56,7 @@ class FakeSocket {
 }
 (globalThis as unknown as {WebSocket: unknown}).WebSocket = FakeSocket;
 
-import {connect, disconnect, isOpen, onMessage, setIdentity} from '../../src/realtime';
+import {connect, disconnect, hurry, isOpen, onMessage, setIdentity} from '../../src/realtime';
 
 const last = () => FakeSocket.all[FakeSocket.all.length - 1];
 const app = (to: string) => (AppState as unknown as {say: (s: string) => void}).say(to);
@@ -119,6 +119,47 @@ test('put away for a moment: the same line goes on', () => {
   app('active');
   expect(FakeSocket.all).toHaveLength(1);
   expect(last().sent.filter(m => m.type === 'presence')).toHaveLength(3);
+});
+
+test('somebody waits for the line: it is tried now, not when the wait of up to half a minute is over', () => {
+  connect();
+  last().opened();
+  last().ended();
+  for (let i = 0; i < 6; i++) {
+    jest.advanceTimersByTime(30000);
+    last().ended(); // the Wi-Fi is off
+  }
+  const n = FakeSocket.all.length;
+  jest.advanceTimersByTime(1000);
+  expect(FakeSocket.all).toHaveLength(n);
+  hurry();
+  expect(FakeSocket.all).toHaveLength(n + 1);
+  hurry(); // (one try at a time)
+  expect(FakeSocket.all).toHaveLength(n + 1);
+  last().opened();
+  jest.advanceTimersByTime(40000);
+  expect(FakeSocket.all).toHaveLength(n + 1);
+});
+
+test('a TV that wakes before its Wi-Fi: the line is there soon after the Wi-Fi, not up to half a minute later', () => {
+  connect();
+  last().opened();
+  last().ended();
+  for (let i = 0; i < 6; i++) {
+    jest.advanceTimersByTime(30000);
+    last().ended();
+  }
+  app('background');
+  app('active');
+  let ms = 0;
+  for (; ms < 60000; ms += 50) {
+    jest.advanceTimersByTime(50);
+    if (last().readyState !== 0) continue;
+    if (ms > 3000) break; // the Wi-Fi is there
+    last().ended();
+  }
+  last().opened();
+  expect(ms).toBeLessThan(6000);
 });
 
 test('a profile left while its line was still being opened: that line says nothing to the next one, and ends', () => {

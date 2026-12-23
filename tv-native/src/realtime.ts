@@ -213,12 +213,7 @@ AppState.addEventListener('change', s => {
   // (asleep for longer than the server waits for a word: it has ended this one, whatever it looks like here)
   if (s === 'active' && ws && serverBeats && Date.now() - saidAt > SILENT_MS) leave(ws);
   if (ws && ws.readyState === WebSocket.OPEN) beat();
-  else if (s === 'active' && !ws) {
-    // back in front with no socket: now, not after the backoff
-    if (timer) clearTimeout(timer);
-    timer = null;
-    open();
-  }
+  else if (s === 'active') hurry(); // back in front with no socket: now, not after the backoff
 });
 
 const hello = () => {
@@ -323,6 +318,14 @@ const open = () => {
     ws = null;
     if (wanted) again();
   }
+};
+/** Somebody waits for the line: it is tried now, not when the backoff is over. */
+export const hurry = () => {
+  if (!wanted || halted || ws) return;
+  if (timer) clearTimeout(timer);
+  timer = null;
+  delay = RECONNECT_FIRST_MS; // (and again soon: the Wi-Fi may need a moment)
+  open();
 };
 // The next try. After an announced restart: the wait the server asked for,
 // once, then short jittered steps — quietly. Otherwise a doubling wait

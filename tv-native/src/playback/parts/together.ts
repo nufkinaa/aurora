@@ -302,14 +302,7 @@ export const useTogether = (p: Session) => {
       return backInParty();
     }
     let live = true;
-    let tries = 0;
     const join = async () => {
-      if (!live) return;
-      if (!socketOpen()) {
-        if (++tries < 12) setTimeout(join, 600);
-        else p.tell("Joining didn't work. Can't reach Aurora");
-        return;
-      }
       try {
         const one = await joinParty(code);
         if (!live) return;
@@ -319,7 +312,7 @@ export const useTogether = (p: Session) => {
         if (p.loaded) sync.apply(land, false);
         else p.pendingLand = land;
       } catch (e) {
-        if (live) p.tell(`Joining didn't work. ${(e as Error).message}`);
+        if (live) p.tell(`Joining didn't work. ${socketOpen() ? (e as Error).message : "Can't reach Aurora"}`);
       }
     };
     join();

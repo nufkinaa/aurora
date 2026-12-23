@@ -3,7 +3,7 @@
 // sendState and listens for what the others did.
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {api, getBaseUrl, Party, PartyItem, TorrentPlayItem} from './api';
-import {isOpen, onMessage, onSocketOpen, send} from './realtime';
+import {hurry, isOpen, onMessage, onSocketOpen, send} from './realtime';
 import {showToast} from './toast';
 import {registerProfileCache} from './profileScope';
 import {bestClock, ClockSample, clockFrom} from './partySync';
@@ -84,13 +84,27 @@ const settle = (ok: boolean, value: unknown) => {
   if (ok) p.resolve(value as Party);
   else p.reject(new Error(String(value)));
 };
-const ask = (msg: Record<string, unknown>) =>
-  new Promise<Party>((resolve, reject) => {
+// No line right now (the Wi-Fi, a server that has just restarted): it is tried at once, and waited for.
+const line = (ms: number) =>
+  new Promise<void>(done => {
+    const end = () => {
+      off();
+      clearTimeout(t);
+      done();
+    };
+    const off = onSocketOpen(end);
+    const t = setTimeout(end, ms);
+    hurry();
+  });
+const ask = async (msg: Record<string, unknown>, waitMs: number) => {
+  if (!isOpen()) await line(waitMs);
+  return new Promise<Party>((resolve, reject) => {
     if (!isOpen()) return reject(new Error('not connected to the server'));
     settle(false, 'replaced by a newer request');
     pending = {resolve, reject, timer: setTimeout(() => settle(false, "the server didn't answer"), 6000)};
     send(msg);
   });
+};
 
 /** What the others call you: the name you went in with. */
 export const myPartyName = (): string | null => party.current?.members.find(m => m.id === party.me)?.name || null;
@@ -98,7 +112,7 @@ const roleOf = (p: Party | null) => (p && p.host && p.you && p.host.id === p.you
 
 // `to`: the people asked in (ids). They, whoever is in and whoever has the code see it.
 export const createParty = async (item: PartyItem, to: string[] = []) => {
-  const p = await ask({type: 'party_create', item, device: deviceId, to});
+  const p = await ask({type: 'party_create', item, device: deviceId, to}, 3000);
   party.current = p;
   party.role = 'host';
   party.me = p.you || null;
@@ -106,7 +120,7 @@ export const createParty = async (item: PartyItem, to: string[] = []) => {
   return p;
 };
 export const joinParty = async (code: string) => {
-  const p = await ask({type: 'party_join', code: String(code || '').toUpperCase().trim(), device: deviceId});
+  const p = await ask({type: 'party_join', code: String(code || '').toUpperCase().trim(), device: deviceId}, 7000);
   party.current = p;
   party.role = roleOf(p); // back on the same TV, a host is still the host
   party.me = p.you || null;

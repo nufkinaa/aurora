@@ -1,0 +1,69 @@
+// The party as this app keeps it, against a server that answers late, twice or not at all.
+type Msg = Record<string, any>;
+jest.mock('../../src/realtime', () => {
+  const line = {open: true, sent: [] as object[], hears: [] as unknown[], opens: new Set<() => void>(), hurried: 0};
+  return {
+    line,
+    isOpen: () => line.open,
+    hurry: () => void line.hurried++,
+    send: (d: object) => line.open && !!line.sent.push(d),
+    onMessage: (type: string, fn: unknown) => (line.hears.push([type, fn]), () => {}),
+    onSocketOpen: (fn: () => void) => (line.opens.add(fn), () => line.opens.delete(fn)),
+  };
+});
+const mockToasts: string[] = [];
+jest.mock('../../src/toast', () => ({showToast: (t: string) => void mockToasts.push(t)}));
+import {createParty, joinParty, leaveParty, onPartyUpdate, party, sendPartyState, serverNow} from '../../src/party';
+const mockLine = jest.requireMock('../../src/realtime').line as {open: boolean; sent: Msg[]; hears: [string, (d: Msg) => void][]; opens: Set<() => void>; hurried: number};
+
+const hear = (type: string, d: Msg = {}) => mockLine.hears.forEach(([t, fn]) => t === type && fn({type, ...d}));
+const opened = () => {
+  mockLine.open = true;
+  [...mockLine.opens].forEach(fn => fn());
+};
+const one = (code = 'ABCD', o: Msg = {}) => ({code, item: {id: 'f1'}, host: {id: 'h', name: 'Dana'}, you: 'me', members: [{id: 'h', name: 'Dana'}, {id: 'me', name: 'Me'}], now: Date.now(), state: {playing: true, position: 500, at: Date.now()}, ...o});
+const types = () => mockLine.sent.map(d => d.type).filter(t => t !== 'party_ping');
+const tick = async (ms = 0) => {
+  jest.advanceTimersByTime(ms);
+  for (let i = 0; i < 5; i++) await Promise.resolve();
+};
+const join = async (code = 'ABCD') => {
+  const p = joinParty(code);
+  hear('party_joined', {party: one(code)});
+  await p;
+  mockLine.sent.length = 0;
+};
+
+let day = 0; // (a day each: what one measured is long over in the next)
+beforeEach(() => {
+  jest.useFakeTimers({now: new Date(2026, 11, 23 + day++, 20).getTime()});
+  mockLine.open = true;
+  mockLine.hurried = 0;
+  mockLine.sent.length = mockToasts.length = 0;
+});
+afterEach(() => {
+  leaveParty();
+  jest.advanceTimersByTime(20000);
+  jest.useRealTimers();
+});
+
+test('asked for while there is no line: the line is tried at once, and the party is made as soon as it is there', async () => {
+  mockLine.open = false;
+  const made = createParty({id: 'f1', title: 'Dune'} as never);
+  made.catch(() => {});
+  expect(mockLine.hurried).toBe(1);
+  await tick(300);
+  opened();
+  await tick();
+  expect(types()).toEqual(['party_create']);
+  hear('party_created', {party: one('ABCD', {you: 'h'})});
+  expect((await made).code).toBe('ABCD');
+});
+
+test('no line, and none comes: that is said, a little later', async () => {
+  mockLine.open = false;
+  const said = createParty({id: 'f1', title: 'Dune'} as never).catch(e => e.message);
+  await tick(3000);
+  expect(await said).toBe('not connected to the server');
+  expect(mockLine.sent).toEqual([]);
+});
