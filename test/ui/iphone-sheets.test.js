@@ -238,8 +238,8 @@ ui.test("a press that moves six pixels is not taken for a pull; a real pull stil
   await stays(page, "#/movies", "pulled away");
 });
 
-// The keyboard lies over a sheet at the foot of the page, and a script's focus() does not
-// bring the field out from under it (WebKit bug 236584 made that so).
+// The keyboard lies over a sheet at the foot of the page. The site puts the cursor in a field
+// with preventScroll, and an iPhone keeps to that (WebKit bug 236584): it stays underneath.
 ui.test("while the keyboard is up a sheet with a field stands on it, and comes down again", on, async (h) => {
   const { page, goto } = h;
   await begin(h);
@@ -264,6 +264,11 @@ ui.test("while the keyboard is up a sheet with a field stands on it, and comes d
   assert.ok(await page.evaluate(() => document.querySelector(".modal").getBoundingClientRect().top > 0), "no taller than the screen");
   await keys(80); // (a bar of the browser's own)
   assert.equal(await foot(), PHONE.height);
+  // a field far down in a long sheet comes back into view when the sheet gets shorter
+  await page.evaluate(() => { const i = document.activeElement; i.before(Object.assign(document.createElement("div"), { style: "height: 520px" })); i.scrollIntoView({ block: "nearest" }); });
+  await keys(336);
+  const field = await page.evaluate(() => { const f = document.activeElement.getBoundingClientRect(); const b = document.querySelector(".modal-body").getBoundingClientRect(); return { above: Math.round(f.top - b.top), below: Math.round(b.bottom - f.bottom) }; });
+  assert.ok(field.above >= 0 && field.below >= 0, `the field is seen: ${JSON.stringify(field)}`);
 });
 
 // Safari paints a live blur in parts and loses some of them under a sheet that slides in
