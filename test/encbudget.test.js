@@ -494,6 +494,35 @@ test("the first slow film since the server started, on a slow drive with idle CP
   } finally { config.MEASURE = measure; }
 });
 
+test("the slowest encoders of all, whose next stretch takes longer than the half minute that is looked at, are seen to be behind", async () => {
+  await machine({ logical: 4, speed: 0.5 }, async (m) => {
+    B.sampleCpu();
+    // two 4K HDR films with a keyframe every ten seconds, each made at a quarter of its own speed
+    const films = [{ cost: 4 }, { cost: 4 }];
+    for (let made = 0; made <= 40; made += 10) {
+      for (const c of m.cpu) { c.times.user += 40 * 1000; }
+      m.tick(40 * 1000);
+      for (const f of films) budget.progress(f, made, true);
+    }
+    assert.equal(budget.presetNow(), "ultrafast", "the next one is started at the faster preset");
+    assert.equal(budget.overloaded(), true);
+    assert.ok(m.shed.length > 0);
+  });
+  // one that ran ahead of its reader, was stopped for a minute and is waited on again is not behind
+  await machine({ logical: 4, speed: 0.5 }, async (m) => {
+    B.sampleCpu();
+    const film = { cost: 1.23 };
+    budget.progress(film, 0, true);
+    m.tick(8 * 1000);
+    budget.progress(film, 20, false);
+    for (const c of m.cpu) { c.times.user += 60 * 1000; }
+    m.tick(60 * 1000);
+    budget.progress(film, 30, true);
+    assert.equal(budget.presetNow(), "superfast");
+    assert.equal(budget.overloaded(), false);
+  });
+});
+
 test("an encode that cannot keep up while watched: the next encoders start at the faster preset, for half an hour", async () => {
   const feed = (key, speed, waited, m, secs = 20) => {
     for (let t = 0; t <= secs; t += 2) { budget.progress(key, t * speed, waited); m.tick(2000); }

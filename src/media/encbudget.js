@@ -364,8 +364,10 @@ const progress = (key, filmSec, waited) => {
 const forget = (key) => { state.progress.delete(key); };
 
 const speedOf = (p, now) => {
-  const first = p.samples.find((s) => now - s.t <= BEHIND_FOR_MS * 2);
-  const last = p.samples[p.samples.length - 1];
+  const [before, last] = p.samples.slice(-2);
+  let first = p.samples.find((s) => now - s.t <= BEHIND_FOR_MS * 2);
+  // (one stretch took longer than all that is looked at, and somebody waited for it: the slowest there is)
+  if (first === last && before && before.waited && last.waited) first = before;
   if (!first || !last || last.t - first.t < BEHIND_FOR_MS) return null;
   return (last.film - first.film) / ((last.t - first.t) / 1000);
 };
