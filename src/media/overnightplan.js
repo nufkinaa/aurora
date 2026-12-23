@@ -215,8 +215,14 @@ const copyFacts = (f, { track = 0 } = {}) => {
   return { container: "mp4", width: f.width || 0, height: f.height || 0, video: { ...v }, audio: soundsOf(f, track) };
 };
 
-/** The height of the h264 rendition: the source's, never more than 1080 (never upscaled). */
-const h264Height = (f) => (f && f.height > 0 ? Math.min(1080, f.height) : 1080);
+/** The height of the h264 rendition: the source's, never more than fits 1920 x 1080 (never
+ *  upscaled). A film in 4K is mostly 3840 x 1600: 1080 lines of it are 2592 wide, which an
+ *  H.264 decoder made for 1080p does not play. */
+const h264Height = (f) => {
+  if (!(f && f.height > 0)) return 1080;
+  const wide = f.width > 1920 ? Math.floor((1920 * f.height) / f.width / 2) * 2 : 1080;
+  return Math.min(1080, f.height, wide);
+};
 
 /** The facts of the "h264" rendition, or null. `tonemap`: this server can map HDR to SDR. */
 const h264Facts = (f, { tonemap = true, track = 0 } = {}) => {
