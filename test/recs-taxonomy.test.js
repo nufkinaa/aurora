@@ -61,6 +61,13 @@ test("themes: a synopsis is read in every form a word comes in, and in no other 
     dystopia: ["in a dystopian future"],
     political: ["corrupt politicians"],
     "drug-trade": ["two drug dealers", "the drug lords of Medellin"],
+    survival: ["how he survives the winter", "those who survived"],
+    "time-travel": ["a time-traveling fighter pilot", "a time traveller from 2043", "caught in time loops"],
+    manhunt: ["two fugitives"],
+    "serial-killer": ["on the trail of serial killers"],
+    disappearance: ["unexplained disappearances"],
+    detective: ["his investigations lead him to Paris"],
+    heist: ["daring heists", "a string of bank robberies"],
     terrorism: ["a bomb on a bus", "the bombing of a train", "hijackers take a plane"],
   };
   for (const [slug, lines] of Object.entries(says)) {
