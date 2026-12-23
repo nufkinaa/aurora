@@ -192,9 +192,12 @@ const fullIn = (trend, freeNow, now = Date.now()) => {
   const first = trend[0];
   const span = now - first.at;
   if (span < DISK_TREND_MIN_MS) return null;
-  const used = first.free - freeNow; // bytes lost over the span
-  if (used <= 0) return null;
-  return Math.round((freeNow / used) * span);
+  // Over the whole time, and over the last hours alone: a library copied in one go says
+  // nothing about tomorrow. The slower of the two.
+  const recent = trend.filter((s) => now - s.at >= DISK_TREND_MIN_MS).pop();
+  const left = (since) => (since.free > freeNow ? (freeNow / (since.free - freeNow)) * (now - since.at) : Infinity);
+  const eta = Math.max(left(first), left(recent));
+  return eta < Infinity ? Math.round(eta) : null;
 };
 
 // Run `fn` at most every `everyMs`; between runs answer with the last result.

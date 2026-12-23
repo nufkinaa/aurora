@@ -71,6 +71,19 @@ test("disk forecast: silent without history or when not filling, a time when it 
   assert.equal(h.fullIn([{ at: now - 5 * H, free: 60 }, { at: now, free: 50 }], 50, now), 25 * H);
 });
 
+test("disk forecast: a library copied in one go is not a disk that goes on filling", () => {
+  const H = 3600 * 1000;
+  const now = 100 * H;
+  // 1,000 of 2,000 GB written in two hours; nothing since
+  const copied = (quiet) => [2000, 1500, ...Array(quiet).fill(1000)].map((free, i, all) => ({ at: now - (all.length - 1 - i) * H, free }));
+  assert.equal(h.fullIn(copied(4), 1000, now), null, "three hours later it is over");
+  assert.equal(h.fullIn(copied(20), 1000, now), null);
+  assert.equal(h.fullIn(copied(2), 1000, now), 3 * H, "it has only just stopped: nobody can tell yet");
+  // 10 an hour ever since: at that rate, not at the one of the first two hours
+  const slower = [2000, 1500, ...Array.from({ length: 11 }, (_, i) => 1000 - 10 * i)].map((free, i) => ({ at: now - (12 - i) * H, free }));
+  assert.equal(h.fullIn(slower, 900, now), 90 * H);
+});
+
 // What the Disk check says of two library folders. `space` and `dev`: what the system answers for each.
 const diskSays = async (t, folders, { at = Date.now() } = {}) => {
   const fs = require("fs");
