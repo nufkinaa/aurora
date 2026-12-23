@@ -42,7 +42,7 @@
 // sign-in is asked beside the ping, and Home is made from this box's copy, hidden (React's Activity: made,
 // but nothing in it runs or asks). When the ping and the sign-in are fine, it only has to be shown; when
 // anything is otherwise (another server, another sign-in mode, a kids limit), it is all done again.
-import React, {Activity, useEffect, useRef, useState} from 'react';
+import React, {Activity, useEffect, useInsertionEffect, useRef, useState} from 'react';
 import './errors'; // the global error ring, installed once
 import {clearProfileCaches} from './profileScope';
 import {markLaunch, paintable, primedSnapshot, primeSnapshot, whenSnapshot} from './homeSnapshot';
@@ -127,6 +127,14 @@ export type RootUi = {
 const LOOK_AGAIN_MS = 6000;
 // A question asked beside the ping that has no answer this long after it is asked again.
 const BESIDE_MS = 1500;
+// The sign-in is known to be fine and the hidden Home is nearly made: it is waited for this long at most.
+// (React would throw away what it has of it, and begin again.)
+const NEARLY_MS = 500;
+/** Said when what stands before it in a hidden tree is there: of all effects, this one runs in one. */
+const Made = ({done}: {done: () => void}) => {
+  useInsertionEffect(done, [done]);
+  return null;
+};
 type Stage = 'loading' | 'offline' | 'gate' | 'login' | 'home' | 'reset' | 'banned';
 // What a sign-in says beside the profile and its token: the admin wants a new
 // password picked (`typed` is the password just entered, when one was).
@@ -173,6 +181,7 @@ export default function AppRoot({ui}: {ui: RootUi}) {
   const [epoch, setEpoch] = useState(0);
   // The profile Home is being made for, hidden, while the server is asked.
   const [ahead, setAhead] = useState<string | null>(null);
+  const making = useRef<{whole: Promise<void>; done: () => void} | null>(null);
 
   // Boot: restore whatever we remembered and jump to the furthest valid stage.
   // The saved server URL decides nothing: the known addresses are tried in
@@ -188,6 +197,7 @@ export default function AppRoot({ui}: {ui: RootUi}) {
     quiet.current = false;
     if (!byItself) setStage('loading');
     setAhead(null);
+    making.current = null;
     const none = () => {
       setStage('offline');
       setTries(n => n + 1);
@@ -218,7 +228,13 @@ export default function AppRoot({ui}: {ui: RootUi}) {
         else state = api.state(who);
         for (const p of [me, unlock, state]) p?.catch(() => {}); // (heard below, or not wanted any more)
         whenSnapshot(who).then(got => {
-          if (alive && stageRef.current === 'loading' && paintable(who, got)) setAhead(who);
+          if (!alive || stageRef.current !== 'loading' || !paintable(who, got)) return;
+          let done = () => {};
+          const whole = new Promise<void>(r => (done = r));
+          making.current = {whole, done};
+          whole.then(() => markLaunch('made'));
+          markLaunch('kept');
+          setAhead(who);
         });
       }
       // No saved URL is not a special case any more: the addresses are in code.
@@ -275,7 +291,7 @@ export default function AppRoot({ui}: {ui: RootUi}) {
       // server lets the profile in.
       const owed = await loadMustReset();
       if (!alive) return;
-      const land = (profileId: string, forced = false) => {
+      const land = async (profileId: string, forced = false) => {
         if (forced) {
           setReset({profileId, typed: null});
           go('reset');
@@ -284,6 +300,8 @@ export default function AppRoot({ui}: {ui: RootUi}) {
           // (Home was made for somebody else's limit, or for another server: made again)
           if (!paintable(profileId, primedSnapshot(profileId))) setEpoch(n => n + 1);
           markLaunch('profile');
+          if (making.current && profileId === who) await Promise.race([making.current.whole, new Promise<void>(r => setTimeout(() => r(), NEARLY_MS))]);
+          if (!alive) return;
           go('home');
         }
       };
@@ -795,6 +813,7 @@ export default function AppRoot({ui}: {ui: RootUi}) {
         <Activity key={inside} mode={stage === 'home' ? 'visible' : 'hidden'}>
           <AppContext.Provider value={{profileId: inside, switchProfile}}>
             <Main key={`main-${epoch}`} />
+            {making.current ? <Made done={making.current.done} /> : null}
           </AppContext.Provider>
         </Activity>
       ) : null}
