@@ -27,6 +27,15 @@ const lastIn = (e) => {
   return last > first && last - first < 4 ? last : first;
 };
 
+// Is the episode after flat[i] out? What is only announced stands in the catalogue without
+// a date. So do some episodes of old shows, with later ones that are out, and every one of
+// a few shows: there a date says nothing.
+const nextIsOut = (flat, i, now) => {
+  const { released } = flat[i + 1];
+  if (released) return !(Date.parse(released) > now);
+  return !flat[i].released || flat.slice(i + 2).some((e) => Date.parse(e.released) <= now);
+};
+
 const sameEp = (a, b) => !!a && !!b && Number(a.season) === Number(b.season) && Number(a.episode) === Number(b.episode);
 
 const asLibrary = (e, show) => ({
@@ -122,4 +131,4 @@ const nextFor = async (q, deps = {}) => {
   return decide({ cur: { season, episode }, libFlat: null, show: null, real, imdbId, findOwned, now });
 };
 
-module.exports = { decide, nextFor, lastIn, _internals: { flatReal, sameEp } };
+module.exports = { decide, nextFor, lastIn, nextIsOut, _internals: { flatReal, sameEp } };

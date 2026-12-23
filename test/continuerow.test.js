@@ -496,6 +496,15 @@ test("a show numbered in a way of its own (S1 E1090): the next file, not season 
   for (const x of all) LIB.delete(x.id);
 });
 
+test("an old show the catalogue has no dates of: the next episode is offered; one only announced is not", () => {
+  const dated = (days) => ({ seasonsOf: () => [{ number: 1, episodes: days.map((released, i) => ({ season: 1, episode: i + 1, title: `Name ${i + 1}`, released })) }] });
+  const view = { "silo-s1e6": row(3000, 3000, ago(1)) };
+  const old = "2004-01-01";
+  assert.deepEqual(ids(at(view, dated([null, null, null, null, null, null, null, null]))), ["stream|tt14688458|1|7"], "none has a date");
+  assert.deepEqual(ids(at(view, dated([old, old, old, old, old, old, null, old]))), ["stream|tt14688458|1|7"], "a later one is out");
+  assert.deepEqual(ids(at(view, dated([old, old, old, old, old, old, null]))), [], "only announced");
+});
+
 test("a file that holds two episodes: the third comes next, not its own second half", () => {
   const two = { ...ep("duo", 1, 1), fileName: "Duo.S01E01-E02.1080p.mkv" };
   const show = { id: "duo", type: "show", title: "Duo", imdbId: "tt14688458", seasons: [{ number: 1, episodes: [two, ep("duo", 1, 3)] }] };

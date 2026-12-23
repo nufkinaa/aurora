@@ -16,7 +16,7 @@
 //   6. What nobody went on with for two months leaves; the newest four stay.
 
 const { titleKey: norm } = require("../lib/util");
-const { lastIn } = require("./nextep");
+const { lastIn, nextIsOut } = require("./nextep");
 
 const MAX_ITEMS = 12;
 const ALWAYS = 4; // the newest few stay however long somebody was away
@@ -156,13 +156,13 @@ const nextUnfinished = (show, from, deps, { inclusive = false, at = 0, offer = f
   const seasons = (offer && numbered && S > 0 && deps.seasonsOf && deps.seasonsOf(imdb)) || [];
   const real = seasons.filter((x) => Number(x.number) > 0).flatMap((x) => x.episodes || []);
   if (real.some((e) => keyOf(e) === `${S}:${E}`)) {
-    for (const e of real) {
+    for (const [i, e] of real.entries()) {
       if (!later(e)) continue;
       const key = keyOf(e);
       if (!seen.has(key) && deps.progressOfTitle) note(key, deps.progressOfTitle(imdb, Number(e.season), Number(e.episode)), () => null);
       if (seen.has(key)) continue;
       if (file.has(key)) return card(file.get(key));
-      if (!e.released || new Date(e.released).getTime() > now) return null; // not out yet: nothing is next
+      if (i > 0 && !nextIsOut(real, i - 1, now)) return null; // not out yet: nothing is next
       return { away: true, season: Number(e.season), episode: Number(e.episode), title: e.title || null, imdbId: imdb, show };
     }
     // (past the end of the catalogue's list: the files below have the word)
