@@ -219,6 +219,7 @@ const clock = () => {
   return { tz: tz || "UTC", locale: locale || "en-US", hourCycle };
 };
 
+const rooms = new Map(); // folder → its free room, as last heard
 const gather = async () => {
   const config = require("../config");
   const now = Date.now();
@@ -236,11 +237,11 @@ const gather = async () => {
   });
   const roots = safe(() => [...new Set([...config.LIBRARIES.movies, ...config.LIBRARIES.shows])], []);
   const disk = require("./disk");
-  const disks = [];
-  for (const root of roots) {
-    const s = await within(disk.space(root), 1500, null);
-    if (s) disks.push({ root, free: s.free, total: s.total });
-  }
+  const disks = (await Promise.all(roots.map(async (root) => {
+    const s = await within(disk.space(root), rooms.has(root) ? 300 : 1500, null); // (a busy drive is slow to say: what it said last will do)
+    if (s) rooms.set(root, { root, free: s.free, total: s.total });
+    return rooms.get(root);
+  }))).filter(Boolean);
   const drives = safe(() => require("./drives").summaryFacts(), []);
   // (several drives in use: the forecast is for all of them together)
   const pooled = drives.length > 1 ? drives.filter((d) => d.answering !== false && d.newDownloads !== false && d.free != null) : [];
@@ -249,7 +250,7 @@ const gather = async () => {
   const jobs = safe(() => require("../media/downloads").list(), []);
   const health = safe(() => require("./health").status(), null);
   const healer = safe(() => require("./healer").status(), null);
-  const update = await within(require("./updatecheck").check(false), 1500, null);
+  const update = safe(() => require("./updatecheck").known(), null);
   let version = null;
   safe(() => { version = require("../../package.json").version; });
   const profilesLib = safe(() => require("../profiles"));
