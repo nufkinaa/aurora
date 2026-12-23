@@ -1082,6 +1082,7 @@ const destinationFor = (job) => {
 // On the same volume (and not on Windows) it is a HARD LINK: no time and no second
 // copy, and safe, as aria2 never writes to a finished file again. On Windows a
 // second name could keep the staging folder from being deleted.
+const COPY_BYTES = 4 * 1024 * 1024;
 const copyIntoLibrary = (from, to, onBytes) =>
   new Promise((resolve, reject) => {
     fs.mkdirSync(path.dirname(to), { recursive: true });
@@ -1094,8 +1095,10 @@ const copyIntoLibrary = (from, to, onBytes) =>
       } catch {}
       // (another volume, a file system without links: copy)
     }
-    const rs = fs.createReadStream(from);
-    const ws = fs.createWriteStream(to);
+    // (in big pieces: at Node's 64 KB the pieces cost more than the disk, 82-274 MB/s
+    // against 790-990, and the event loop ~2.5 s per GB against 0.1)
+    const rs = fs.createReadStream(from, { highWaterMark: COPY_BYTES });
+    const ws = fs.createWriteStream(to, { highWaterMark: COPY_BYTES });
     let bytes = 0;
     let reported = 0;
     let settled = false;
@@ -2748,14 +2751,24 @@ const preemptTick = (t) => {
 const finish = async (job, destPath) => {
   const destDir = path.dirname(destPath);
 
+  // The viewer picked this title BY IMDb id; file that under the name the scanner is
+  // about to index it as, so the library copy is recognised as this exact title
+  // everywhere instead of being re-guessed from a folder name. Only now, with the file
+  // really in the library: a declined or canceled job must not seed it.
+  imdb.remember(job.title, job.type, job.year, job.imdbId);
+  // The film is there: it can be watched while its poster and subtitles are still coming.
+  scanner.scan(destPath);
+  realtime.libraryUpdated();
+
   // Poster (movies get their own folder; a show's cover lives at the show root,
   // one level up from the Season folder, written once).
   const coverDir = job.type === "show" ? path.dirname(destDir) : destDir;
   const coverPath = path.join(coverDir, "cover.jpg");
-  if (!fs.existsSync(coverPath)) await saveCover(job.poster, coverDir);
-
-  // Same subtitle choice the stream offered (best-effort; never fatal).
-  await saveExternalSubtitles(job, destPath).catch(() => {});
+  await Promise.all([
+    fs.existsSync(coverPath) ? null : saveCover(job.poster, coverDir),
+    // Same subtitle choice the stream offered (best-effort; never fatal).
+    saveExternalSubtitles(job, destPath).catch(() => {}),
+  ]);
 
   stopActive(job.id); // releases the aria2 download if no sibling job needs it
   job.status = "done";
@@ -2775,12 +2788,7 @@ const finish = async (job, destPath) => {
   endOfJob(job);
   store.save();
 
-  // The viewer picked this title BY IMDb id; file that under the name the scanner is
-  // about to index it as, so the library copy is recognised as this exact title
-  // everywhere instead of being re-guessed from a folder name. Only now, with the file
-  // really in the library: a declined or canceled job must not seed it.
-  imdb.remember(job.title, job.type, job.year, job.imdbId);
-  // Index it into the library FIRST, so the "done" update below already carries the
+  // Look again FIRST (poster, subtitles), so the "done" update below already carries the
   // library id, then tell everyone. (The scan also folds any history watched as a
   // stream into the new file's title: profiles.js.)
   scanner.scan(destPath);
