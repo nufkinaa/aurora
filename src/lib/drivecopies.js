@@ -32,7 +32,7 @@ const lazy = require("./lazy");
 const backup = require("./backup");
 
 const configLib = lazy(require, "../config");
-const { readJson } = require("./util");
+const { readJson, since } = require("./util");
 
 const SEC = 1000;
 const MIN = 60 * SEC;
@@ -133,8 +133,8 @@ const nextScheduled = (now, time) => {
 // (after a failed or skipped try) its retry time has come.
 const isDue = (rec, now, time) => {
   const at = latestScheduled(now, time);
-  if (rec.lastOkAt && rec.lastOkAt >= at) return false;
-  if (rec.lastAttemptAt && rec.lastAttemptAt >= at && now - rec.lastAttemptAt < RETRY_MS) return false;
+  if (since(rec.lastOkAt, now) <= now - at) return false;
+  if (rec.lastAttemptAt >= at && since(rec.lastAttemptAt, now) < RETRY_MS) return false;
   return true;
 };
 
@@ -190,31 +190,37 @@ const stripSecrets = (raw) => {
   return { buf: Buffer.from(JSON.stringify(cfg, null, 2) + "\n"), left };
 };
 
-// The archive, made once per round in a temporary folder.
-const stage = async (now) => {
+// The archive, made once per round in a temporary folder (`dir`).
+const stage = async (now, dir) => {
   const cfg = config();
-  try { require("./jsonstore").flushAll(); } catch {}
-  const dir = fs.mkdtempSync(path.join(deps.tmpdir(), "aurora-drive-copies-"));
-  let left = [".env"];
-  const snap = await backup.createSnapshot({
+  await require("./jsonstore").writePending();
+  const left = [".env"];
+  const configFiles = [];
+  try {
+    const r = stripSecrets(await fs.promises.readFile(path.join(cfg.HOME, "config.json")));
+    left.push(...r.left);
+    if (r.buf) configFiles.push({ as: "config/config.json", data: r.buf });
+  } catch {} // (there is none)
+  const snap = await backup._internals.live.offLoop("createSnapshot", {
     dataDir: cfg.DATA_DIR,
     backupDir: dir,
     now,
     version: deps.version(),
     previousSummary: loadState().lastSummary || null,
-    configFiles: [{ abs: path.join(cfg.HOME, "config.json"), as: "config/config.json", transform: (raw) => { const r = stripSecrets(raw); left = [...left, ...r.left]; return r.buf; } }],
+    configFiles,
     manifestExtra: {
       kind: "drive-copy",
-      get secretsLeftOut() { return left; },
+      secretsLeftOut: left,
       note: "A copy of the household's data from Aurora (src/lib/drivecopies.js). data/* goes into Aurora's data folder. config/config.json is the server's settings WITHOUT its secrets (the admin password, API keys, alert tokens) — put those back by hand; .env is not in this copy.",
     },
   });
-  const buf = fs.readFileSync(snap.path);
-  return { dir, path: snap.path, name: snap.name, size: snap.size, sha256: backup._internals.sha256(buf), warnings: snap.warnings, summary: snap.summary, secretsLeftOut: left };
+  return { path: snap.path, name: snap.name, size: snap.size, sha256: snap.sha256, warnings: snap.warnings, summary: snap.summary, secretsLeftOut: left };
 };
 
 const short = (e) => String((e && e.message) || e || "").slice(0, 300);
 const copyRows = (copies) => (copies || []).slice(0, 20).map((c) => ({ name: c.name, size: c.size, createdAt: c.createdAt, ok: !!c.ok, error: c.ok ? null : c.error || "damaged", summary: c.summary || null, version: c.version || null, kind: c.kind || null }));
+
+const failedCopy = (rec, now, error) => Object.assign(rec, { result: "failed", why: null, note: null, error, lastFailedAt: now });
 
 // One drive: the copy, its check, its rotation — in a child process.
 const copyTo = async (t, staged, now) => {
@@ -235,7 +241,7 @@ const copyTo = async (t, staged, now) => {
   } else if (res && (res.timeout || res.busy)) {
     skip("not-answering", `The drive did not answer in ${Math.round((t.network ? TIMEOUT.network : TIMEOUT.local) / SEC)} s — tried again in half an hour.`);
   } else {
-    Object.assign(rec, { result: "failed", why: null, note: null, error: short(res && res.error) || "the copy failed", lastFailedAt: now });
+    failedCopy(rec, now, short(res && res.error) || "the copy failed");
   }
   return rec;
 };
@@ -251,14 +257,21 @@ const run = ({ force = false, why = "the daily copy" } = {}) => {
     const all = (await targets()).filter((t) => !t.covered);
     const due = all.filter((t) => force || isDue(driveState(t.id), now, time));
     if (!due.length) return { made: 0, skipped: 0, failed: 0, drives: 0 };
+    let dir = null;
     let staged;
+    const tidy = () => { if (dir) { try { fs.rmSync(dir, { recursive: true, force: true }); } catch {} } };
     try {
-      staged = await stage(now);
+      dir = fs.mkdtempSync(path.join(deps.tmpdir(), "aurora-drive-copies-"));
+      staged = await stage(now, dir);
     } catch (e) {
+      tidy();
       const st = loadState();
       st.lastRun = { at: now, ok: false, error: short(e), why };
+      // (no drive got its copy: each is tried again and judged as after a copy that failed)
+      for (const t of due) failedCopy(driveState(t.id), now, short(e)).lastAttemptAt = now;
       saveState();
       console.error(`[drive-copies] the copy could not be made: ${short(e)}`);
+      judge(all, now);
       throw e;
     }
     let made = 0; let skipped = 0; let failed = 0;
@@ -271,11 +284,11 @@ const run = ({ force = false, why = "the daily copy" } = {}) => {
         else failed++;
         saveState();
       }
-    } finally {
-      try { fs.rmSync(staged.dir, { recursive: true, force: true }); } catch {}
-    }
+    } finally { tidy(); }
     const st = loadState();
-    if (made && !staged.warnings.length) st.lastSummary = staged.summary;
+    // (also when it had shrunk: said once and rotated nothing away, as the daily backup
+    // does; against the numbers from before, every copy after it would do so for good)
+    if (made && staged.summary.profiles != null) st.lastSummary = staged.summary;
     st.lastRun = { at: now, ok: failed === 0, why, name: staged.name, size: staged.size, warnings: staged.warnings, made, skipped, failed, drives: due.length, secretsLeftOut: staged.secretsLeftOut };
     saveState();
     console.log(`[drive-copies] ${staged.name} (${Math.round(staged.size / 1024)} KB): copied to ${made} of ${due.length} drive(s)${skipped ? `, ${skipped} skipped` : ""}${failed ? `, ${failed} FAILED` : ""}`);
@@ -292,8 +305,7 @@ const judge = (all, now) => {
   const bad = all.filter((t) => {
     const rec = driveState(t.id);
     if (rec.result !== "failed") return false;
-    const since = rec.lastOkAt || s.enabledAt || now;
-    return now - since >= ALERT_AFTER_MS;
+    return now - (rec.lastOkAt || s.enabledAt || now) >= ALERT_AFTER_MS;
   });
   deps.health((h) => {
     if (bad.length) h.raise("drive-copies", "warn", `The copy of the household's data could not be written to ${bad.map((t) => t.mount).join(", ")} for 3 days (${driveState(bad[0].id).error}). The older copies there are kept.`, "Backups");
@@ -338,28 +350,13 @@ const runNow = async () => {
 };
 
 // ---------- for the admin ----------
-// The daily backups' own folder, each snapshot checked (remembered until the file changes).
-const mainChecked = new Map(); // "name|size|mtime" -> { ok, error }
-const mainCopies = async (dir) => {
-  let snaps = [];
-  try { snaps = await backup.list(dir); } catch {}
-  const out = [];
-  for (const s of snaps.slice(0, 30)) {
-    const key = `${s.name}|${s.size}|${s.mtimeMs}`;
-    if (!mainChecked.has(key)) { const v = await backup.verify(s.path); mainChecked.set(key, { ok: v.ok, error: v.ok ? null : v.error }); }
-    const v = mainChecked.get(key);
-    out.push({ name: s.name, size: s.size, createdAt: s.createdAt, verified: v.ok, error: v.error });
-  }
-  return out;
-};
-
 const status = async () => {
   const s = getSettings();
   const cfg = config();
   const now = deps.now();
   const ts = await targets();
   const st = loadState();
-  const main = await mainCopies(cfg.BACKUP_DIR);
+  const main = await backup.listVerified({ dir: cfg.BACKUP_DIR });
   const drives = ts.map((t) => {
     if (t.covered) {
       const newest = main.find((m) => m.verified);
@@ -447,7 +444,7 @@ const restore = async ({ location, name, confirm } = {}) => {
     const dst = path.join(pendingDir, name);
     const res = await deps.ask("backupFetch", { dir: loc.dir, name, dst }, { timeoutMs: TIMEOUT.network, key: `${loc.id}:drive-copy-read`, low: true });
     if (!res || !res.ok) throw new Error(res && res.timeout ? "the drive did not answer in time" : short(res && res.error));
-    const v = await backup.verify(dst);
+    const v = await backup._internals.live.offLoop("verify", dst);
     if (!v.ok) throw new Error(`the fetched copy failed its check: ${v.error}`);
     requestedAt = deps.now();
     require("./jsonstore").atomicWriteSync(path.join(cfg.DATA_DIR, PENDING_FILE), JSON.stringify({

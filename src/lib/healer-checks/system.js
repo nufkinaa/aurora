@@ -245,7 +245,7 @@ const checkBackups = async (ctx = {}) => {
       enabled: true, count: list.length, newestAt: newest ? newest.createdAt : null, newestVerified: newest ? !!newest.verified : null, newestName: newest ? newest.name : null, newestOkAt: ok ? ok.createdAt : null,
       // "same disk" = no location at all is off the data's volume (the backup folder, or the second one)
       sameDisk: loc.offDisk ? false : true, mirrorDir: loc.mirrorDir, mirror: backup._internals.live.mirror || null,
-      drill: state.lastDrill || null, drillOkAt: state.lastDrillOkAt || null, oldestAt: list.length ? list[list.length - 1].createdAt : null,
+      drill: state.lastDrill || null, drillOkAt: state.lastDrillOkAt || null, oldestAt: list.length ? Math.min(...list.map((s) => s.createdAt)) : null,
       maxAgeH,
     };
   }, 10 * MIN);
