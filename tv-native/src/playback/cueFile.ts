@@ -23,28 +23,25 @@ export const loadCues = (url: string, retry: number, some: (cues: Cue[]) => void
     let cues: Cue[] = [];
     let read = 0;
     let given = Date.now();
-    const readTo = (end: number) => {
-      const more = parseVtt(xhr.responseText.slice(read, end));
+    xhr.onprogress = () => {
+      if (xhr.status !== 200 || Date.now() - given < GIVE_MS) return;
+      given = Date.now();
+      // (up to the last time that is here: the words under it may be here by half)
+      const text = xhr.responseText;
+      const end = text.lastIndexOf('\n\n', text.lastIndexOf('-->'));
+      if (end <= read) return;
+      const more = parseVtt(text.slice(read, end));
       read = end;
       if (!more.length) return;
       const late = cues.length > 0 && more[0].start < cues[cues.length - 1].start;
       cues = cues.concat(more);
       if (late) cues.sort((x, y) => x.start - y.start || x.end - y.end);
-    };
-    xhr.onprogress = () => {
-      if (xhr.status !== 200 || Date.now() - given < GIVE_MS) return;
-      given = Date.now();
-      const had = cues.length;
-      // (up to an empty line: what follows it may be here by half)
-      const end = xhr.responseText.lastIndexOf('\n\n');
-      if (end >= read) readTo(end + 2);
-      if (cues.length > had) some(cues);
+      some(cues);
     };
     xhr.onerror = () => reject(new Error('no answer'));
     xhr.onload = () => {
       if (xhr.status !== 200) return reject(new Error(String(xhr.status)));
-      readTo(xhr.responseText.length);
-      resolve(cues);
+      resolve(parseVtt(xhr.responseText)); // (as one: its language, and a line said twice, show in the whole)
     };
     xhr.open('GET', from, true);
     for (const [k, v] of Object.entries(mediaHeaders())) xhr.setRequestHeader(k, v as string);

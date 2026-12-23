@@ -92,6 +92,34 @@ test('another one chosen meanwhile: the reading is let go', async () => {
 const at0 = (n: number) => `00:${String(n).padStart(2, '0')}.000`;
 const file = (texts: string[]) => `WEBVTT\n\n${texts.map((t, i) => `${at0(i * 2 + 1)} --> ${at0(i * 2 + 3)}\n${t}\n`).join('\n')}`;
 
+test('words that begin with an empty line, cut right there on the way: they are there', async () => {
+  await open(inside);
+  await start();
+  const [here, rest] = file(['One', '\nTwo', 'Three']).split(/(?=\nTwo)/);
+  await wait(1000);
+  await comes(asked[0], `${here}\n`);
+  await wait(1000);
+  await comes(asked[0], rest.slice(1));
+  await at(4);
+  expect(said()).toContain('Two');
+  await ends(asked[0]);
+  await at(4);
+  expect(said()).toContain('Two');
+});
+
+test('a Hebrew film that begins in English: its lines are read as Hebrew once it is all here', async () => {
+  const whole = file(['Hello', 'Is anybody here?', 'FBI, פתחו', 'שלום', 'מי שם?', 'אני']);
+  const half = whole.indexOf('שלום');
+  await open(inside);
+  await start();
+  await wait(1000);
+  await comes(asked[0], whole.slice(0, half));
+  await wait(1000);
+  await ends(asked[0], whole.slice(half));
+  await at(6);
+  expect(said()).toContain('\u200FFBI, פתחו');
+});
+
 describe('put in time by hand', () => {
   const [english] = inside.subtitles;
   const timed = (o: object) => ({...inside, subtitles: [{...english, timing: {verdict: 'moved', by: 'audio', words: 'Moved 1.0 s later', r: 0.6, ...o}}]});
