@@ -132,7 +132,9 @@ export function usePage(
     const r = await api.requestDownload(wishOf(t, ep, s, profileId, another)).catch((e: Error) => ({error: e.message, job: undefined, alreadyAvailable: false}));
     ask(false);
     const job = r.job as MyDownload | undefined;
-    if (!job) return showToast(r.error || (r.alreadyAvailable ? 'That one is here already' : FAILED));
+    // (the server names the download it came with, however long ago)
+    const had = r.alreadyAvailable || (another && job?.status === 'done');
+    if (!job || had) return showToast(had ? 'That one is here already' : r.error || FAILED);
     know.addJob(job);
     askWithDownload();
     if (another) showToast(`Another one is on its way. ${whenWords(job, know.admin)}.`);

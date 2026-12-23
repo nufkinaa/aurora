@@ -247,6 +247,17 @@ describe('a film with three copies', () => {
     await press('detail.play');
     expect(nav.push).toHaveBeenLastCalledWith('Player', expect.objectContaining({id: 'best'}));
   });
+  test('the file that is here, asked for once more out of all of them: nothing is on its way', async () => {
+    server.streams = [{infoHash: 'a', fileIdx: 0, release: 'The.Film.1080p', quality: '1080p', sizeBytes: 6 * GB, seeders: 9}];
+    Object.assign(api, {requestDownload: async () => ({job: {id: 'j0', status: 'done', imdbId: 'tt1', mine: true}, duplicate: true})});
+    await open({id: 'best', type: 'movie', title: 'The Film', imdbId: 'tt1'});
+    await press('detail.more');
+    await press('Versions');
+    await press('All files');
+    await press('The.Film.1080p');
+    await press('Get this one');
+    expect(mockToast.mock.calls.map(c => c[0])).toEqual(['That one is here already']);
+  });
   test('ticked half way, watched to the end later, and taken back: not at that half again', async () => {
     const sent: Any[] = [];
     Object.assign(api, {markWatched: async (_p: string, entries: Any[]) => void sent.push(...entries)});
