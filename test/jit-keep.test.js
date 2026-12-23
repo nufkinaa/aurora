@@ -174,6 +174,35 @@ test("sweepDisk: a short disk takes the oldest dirs, and no more of them than it
   assert.ok(fs.existsSync(newer));
 });
 
+test("a disk that fills up between two sweeps: what is kept from earlier films makes room within half a minute", async (t) => {
+  fs.rmSync(path.join(tmp, "jit"), { recursive: true, force: true });
+  const kept = mkDir("q-kept", { made: { algo: 2, sig: sigOf(copyInput) }, ageMs: 60000, bytes: 4000 });
+  const file = require.resolve("../src/media/jit");
+  const mine = require.cache[file];
+  const every = [];
+  t.mock.method(global, "setInterval", (fn, ms) => { every.push([ms, fn]); return { unref() {} }; });
+  let left = 50e9;
+  t.mock.method(require("../src/lib/disk"), "freeBytesCached", () => left);
+  t.mock.method(fs.promises, "statfs", async () => ({ bavail: left, bsize: 1 }));
+  t.after(() => { require.cache[file] = mine; });
+  delete require.cache[file];
+  const server = require("../src/media/jit"); // (a server that has only just started)
+  const halfMinute = every.find(([ms]) => ms === 30000)[1];
+  left = 1e9;
+  halfMinute();
+  await settle();
+  assert.ok(fs.existsSync(kept), "a second server that did not get the port touches nothing");
+  server.bootSweep();
+  left = 50e9;
+  halfMinute();
+  await settle();
+  assert.ok(fs.existsSync(kept), "there is room");
+  left = 1e9;
+  halfMinute();
+  for (let i = 0; i < 40 && fs.existsSync(kept); i++) await settle();
+  assert.equal(fs.existsSync(kept), false);
+});
+
 test("a short disk: of a film being watched, what lies well behind its last viewer goes, and is made again for who jumps back", async () => {
   const { trimBehind, BEHIND, coversRun, noteReader } = jit._internals;
   const long = { key: "long-1", table: Array.from({ length: 300 }, (_, i) => ({ start: i * 6, dur: 6 })), durationSec: 1800 };

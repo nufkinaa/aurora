@@ -1787,7 +1787,12 @@ const trimBehind = async () => {
 // Idle reaper, and the producers a job has no reader for (see reapable).
 setInterval(() => {
   const now = Date.now();
-  if (jobs.size && require("../lib/disk").freeBytesCached(config.CACHE_DIR) < MIN_FREE) trimBehind().catch(() => {});
+  // (what is kept from films nobody watches goes at once too, not at the next sweep in ten
+  // minutes: below 2 GB no film starts. sweepTimer: only in the process that has the port)
+  if ((jobs.size || sweepTimer) && require("../lib/disk").freeBytesCached(config.CACHE_DIR) < MIN_FREE) {
+    trimBehind().catch(() => {});
+    if (sweepTimer) sweepDisk().catch(() => {});
+  }
   for (const [dir, job] of jobs) {
     if (now - job.lastAccess > IDLE_MS) {
       stopProducers(job);
