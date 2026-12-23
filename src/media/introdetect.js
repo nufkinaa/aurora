@@ -1046,8 +1046,9 @@ const cvPass = async () => {
         const mtime = mtimeOf(entry.path);
         const have = store.data[ep.id];
         if (!cvDue(have, mtime)) continue;
-        // a chapter titled "Credits" is the answer already (chooseCredits)
-        if (have && have.mtime === mtime && have.source === "chapters" && have.credits) continue;
+        // a chapter titled "Credits" is the answer already (chooseCredits); one titled
+        // "Intro" says nothing about the credits
+        if (have && have.mtime === mtime && have.credits && (have.creditsSource || have.source) === "chapters") continue;
         const meta = metadata.getCached(entry.path);
         if (!meta || !meta.duration) continue;
         // episodes nobody has a credits time for go first
