@@ -1368,7 +1368,7 @@ const episodeSearch = async (asked, Q, idx, opts) => {
   if (whole && (whole.kind === "title" || whole.kind === "aka") && whole.tier >= 900) return null;
   const r = await search(asked.title.slice(0, 80), { ...opts, noEpisode: true });
   const bar = asked.season == null || asked.episode == null ? 1000 : 820;
-  const i = r.results.findIndex((x) => x.type === "show" && x.match && (x.match.tier >= bar || (x.match.tier >= 560 && x.inLibrary) || x.match.kind === "aka"));
+  const i = r.results.findIndex((x) => x.type === "show" && x.match && (x.match.tier >= bar || (x.match.tier >= 560 && x.inLibrary) || (x.match.kind === "aka" && x.match.tier > 0)));
   if (i < 0) return r.pending ? { ...r, results: [], related: [], relatedLabel: null, relatedKind: null, anchor: null } : null;
   const [show] = r.results.splice(i, 1);
   r.results.unshift(show);

@@ -65,6 +65,15 @@ test("two films of one name and one year are two cards", async () => {
   assert.deepEqual((await find("beast")).map((x) => x.id), ["L1"]);
 });
 
+test("a show that has nothing of the words is not the one an episode was asked of", async () => {
+  house({
+    library: [lib("L1", "show", "Money Heist (Netflix)", 2017, "tt6468322", { seasons: [{ number: 1, episodes: [{ id: "e2", season: 1, episode: 2, title: "Do" }] }] })],
+    liveCached: () => ({ movies: [], shows: [cat("show", "Money Heist", 2017, "tt6468322")] }), // (the catalogue answers loosely, and calls it otherwise)
+  });
+  assert.equal((await engine.search("walnut harbour s1e2", { commit: true })).episode, undefined);
+  assert.equal((await engine.search("money heist s1e2", { commit: true })).episode.play.id, "e2");
+});
+
 test("the matched letters of a suggestion are marked in Hebrew and in a name typed on a Mac too", () => {
   house({ library: [lib("L1", "movie", "שלום לך", 1999, null), lib("L2", "movie", "Amélie".normalize("NFD"), 2001, null), lib("L3", "movie", "Fast & Furious", 2009, null)] });
   const hl = (q) => engine.suggest(q)[0].hl;
