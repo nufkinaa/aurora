@@ -222,7 +222,8 @@ export function useSearch(profileId: string) {
     (text: string, {sent = false, voice = false}: {sent?: boolean; voice?: boolean} = {}) => {
       setQ(text);
       const words = text.trim().slice(0, voice ? 200 : 80); // (as much as the server hears)
-      if (!sent && words && words === last.current) return; // (a space, before the next word)
+      // (a space before the next word; in a sentence, the wait for the question to be whole begins again)
+      if (!sent && words && words === last.current && words.split(/\s+/).length < 4) return;
       last.current = words;
       stop();
       const my = ++seq.current;
