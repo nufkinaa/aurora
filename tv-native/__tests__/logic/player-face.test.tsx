@@ -144,4 +144,17 @@ describe('over the credits', () => {
     expect(said()).toContain('Dune: Part Two');
     expect(said()).not.toContain('Watch together');
   });
+
+  test('an episode whose picture cannot be made leaves no empty box', async () => {
+    mockServer.nextEpisode = next;
+    mockServer.introAuto = {credits: {start: 2900}};
+    await open(episode);
+    await start(2890);
+    await report(2901);
+    const still = () => images().filter(x => x.source.uri === '/img/still/e5');
+    expect(still()).toHaveLength(1);
+    await act(async () => still()[0].onError?.());
+    expect(still()).toHaveLength(0);
+    expect(said()).toContain('Next episode');
+  });
 });

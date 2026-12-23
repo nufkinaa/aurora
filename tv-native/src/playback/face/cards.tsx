@@ -1,6 +1,6 @@
 // The questions the film asks over its credits, and when it has stopped: the next episode, how it was,
 // who would like it, the next film of the series, and what to do now.
-import React from 'react';
+import React, {useState} from 'react';
 import {Image, StyleSheet, Text, View} from 'react-native';
 import {HouseholdPerson, imgSrc} from '../../api';
 import Face from '../../components/Face';
@@ -17,6 +17,12 @@ import Foot, {Answer, useHeard} from './Foot';
 const {colors, fontSize} = theme;
 type First = React.Ref<unknown>;
 
+// (one that cannot be made leaves no empty box)
+const Still = ({id}: {id: string}) => {
+  const src = imgSrc(stillOf(id));
+  const [none, setNone] = useState(false);
+  return src && !none ? <Image source={src} style={styles.still} resizeMode="cover" fadeDuration={0} onError={() => setNone(true)} /> : null;
+};
 export function NextCard({p, first}: {p: Session; first: First}) {
   const {next, still, countdown, scene} = p.s.upNext!;
   const name = [at(next.season, next.episode), next.name && !/^Episode \d+$/.test(next.name) ? next.name : ''].filter(Boolean).join(' · ') || next.label;
@@ -29,10 +35,9 @@ export function NextCard({p, first}: {p: Session; first: First}) {
     );
   }
   const season = seasonOf(p);
-  const art = next.kind === 'library' ? imgSrc(stillOf(next.id)) : null;
   return (
     <Foot
-      picture={art ? <Image source={art} style={styles.still} resizeMode="cover" fadeDuration={0} /> : null}
+      picture={next.kind === 'library' ? <Still key={next.id} id={next.id} /> : null}
       kicker={season != null && next.season !== season ? `Season ${next.season} is here` : 'Next episode'}
       title={name}
       sub={scene ? 'There is a scene after the credits' : null}
