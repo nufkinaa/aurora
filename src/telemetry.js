@@ -359,10 +359,14 @@ const analytics = (days = 14) => {
     if (s.duration > 0 && s.position != null) t.completions.push(Math.min(1, s.position / s.duration));
   }
 
-  // Fill every day in range so the bar chart has no gaps
+  // Every day in range, so the bar chart has no gaps. Counted back on the calendar, not in
+  // steps of 24 hours: the day the clocks change has 23 or 25.
   const daysOut = [];
   for (let i = days - 1; i >= 0; i--) {
-    const dk = dayKey(new Date(Date.now() - i * 86400 * 1000));
+    const d = new Date();
+    d.setHours(12, 0, 0, 0);
+    d.setDate(d.getDate() - i);
+    const dk = dayKey(d);
     daysOut.push({ day: dk, watchSec: byDay[dk]?.watchSec || 0, plays: byDay[dk]?.plays || 0 });
   }
 
