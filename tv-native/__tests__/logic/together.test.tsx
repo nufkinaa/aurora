@@ -87,6 +87,30 @@ describe('joining a film that plays', () => {
     expect(mockVideo.props.paused).toBe(false);
   });
 
+  // (a copy begins on the picture's own keyframe before the second asked for, and its answer says where)
+  test.each([2.6, 5])('a copy that begins %s s before the second asked for: it is not held although it is behind, and is in step', async early => {
+    const t0 = Date.now();
+    answers({playing: true, position: 500});
+    const {fetch: was} = globalThis as Props;
+    let base = 0;
+    (globalThis as Props).fetch = async (u: string) => {
+      const m = /hls\/f1\/(\d+)\//.exec(u);
+      if (m) base = Number(m[1]) - early;
+      return {...(await was(u)), headers: {get: (name: string) => (m && name === 'X-Aurora-Base' ? String(base) : null)}};
+    };
+    await opened({...film, play: {mode: 'remux', fps: 0}});
+    await wait(500);
+    await picture(60);
+    let at = mockVideo.seeks.pop() ?? 0;
+    for (let i = 0; i < 40; i++) {
+      await wait(100);
+      if (!mockVideo.props.paused) at += 0.1;
+      if (i % 10 === 9) await act(async () => mockVideo.props.onProgress({currentTime: at, playableDuration: at + 20, seekableDuration: 60}));
+    }
+    expect(mockVideo.seeks).toEqual([]);
+    expect(Math.abs(base + at - (500 + (Date.now() - t0) / 1000))).toBeLessThan(1);
+  });
+
   test('the others stand: it is opened on their picture, and stands too', async () => {
     mockServer.tvTuning = {resumeAtSource: true};
     answers({playing: false, position: 700});
