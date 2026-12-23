@@ -50,6 +50,7 @@ const opener = function* () {
   if (!Object.keys(side.data.miss).length && !Object.keys(side.data.lists).length) {
     try { const old = JSON.parse(fs.readFileSync(OLD, "utf8")); side.data = { miss: old.miss || {}, lists: old.lists || {} }; side.save({ within: SAVE_MS }); } catch {}
   }
+  for (const [key, at] of Object.entries(side.data.miss)) if (Date.now() - at >= MISS_MS) delete side.data.miss[key];
   const data = { v: V, titles: {}, tm: {}, miss: side.data.miss, lists: side.data.lists };
   for (const id of [...rows.keys()]) {
     const rec = rows.get(id, { keep: false });
@@ -348,20 +349,23 @@ const ensure = async (wants, { budget = 100, concurrency = 3, refresh = false } 
   return out;
 };
 
-// Keep the file bounded: beyond MAX_TITLES the least-voted, oldest go first.
+// Keep the file bounded: beyond MAX_TITLES the least-voted, oldest go first. A library and
+// a catalogue that fill it by themselves leave a fifth of it, on top, to what was found
+// along people's taste: nothing new could ever be suggested otherwise.
 const prune = (keep = keepIds, max = MAX_TITLES) => {
   const s = open();
   const ids = Object.keys(s.data.titles);
   if (!keep || ids.length <= max) return 0;
-  const victims = ids
-    .map((id) => s.data.titles[id])
-    .filter((r) => !keep.has(r.id))
+  const others = ids.filter((id) => !keep.has(id)).map((id) => s.data.titles[id]);
+  const room = Math.max(max - (ids.length - others.length), max / 5);
+  const victims = others
     .sort((a, b) => (a.vc || 0) - (b.vc || 0) || (a.at || 0) - (b.at || 0))
-    .slice(0, ids.length - max);
+    .slice(0, Math.max(0, others.length - room));
   if (!victims.length) return 0;
   for (const r of victims) {
     delete s.data.titles[r.id];
-    if (r.tm) delete s.data.tm[`${r.k}:${r.tm}`];
+    // (found by its TMDB number, it is not looked up again the next day only to go again)
+    if (r.tm) { delete s.data.tm[`${r.k}:${r.tm}`]; noteMiss(`${r.k}:${r.tm}`); }
     saveSoon(r.id);
   }
   version++;

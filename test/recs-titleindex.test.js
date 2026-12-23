@@ -58,6 +58,37 @@ test("a full index: before it is known what the household has, nothing goes; whe
   useMemory();
 });
 
+test("a house that fills the index by itself: what is found along people's taste has a fifth on top, and what had to go is not looked up again the next day", async () => {
+  useMemory();
+  const key = config.TMDB_KEY;
+  const asked = [];
+  tmdb.setFetch(async (url) => {
+    const n = Number(/movie\/(?:tt)?(\d+)\?/.exec(url)[1]);
+    asked.push(n);
+    return { ok: true, status: 200, json: async () => ({ id: n, title: `Film ${n}`, genres: [], external_ids: { imdb_id: idOf(n) }, vote_count: n }) };
+  });
+  try {
+    config.TMDB_KEY = "test-key";
+    for (let n = 1; n <= 12; n++) titleindex.put(film(n));
+    titleindex.setKeep(Array.from({ length: 12 }, (_, i) => idOf(i + 1)));
+    const wants = [101, 102, 103].map((tmdbId) => ({ tmdbId, kind: "movie" }));
+    await titleindex.ensure(wants);
+    assert.equal(titleindex.prune(undefined, 10), 1);
+    assert.equal(titleindex.get(idOf(101)), null, "the least known of the three");
+    assert.ok(titleindex.get(idOf(102)) && titleindex.get(idOf(103)));
+    asked.length = 0;
+    await titleindex.ensure(wants);
+    assert.deepEqual(asked, []);
+    await titleindex.ensure([{ imdbId: idOf(101), kind: "movie" }]);
+    assert.deepEqual(asked, [101], "somebody has watched it: that is another matter");
+  } finally {
+    tmdb.setFetch(null);
+    config.TMDB_KEY = key;
+    titleindex.setKeep([]);
+    useMemory();
+  }
+});
+
 test("genres learnt from a card reach whoever has read the record already", () => {
   useMemory();
   titleindex.put(film(1));
