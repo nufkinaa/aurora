@@ -104,3 +104,32 @@ test("real ffmpeg: a film converted for the TV: what a title page is warming up 
     for (const d of dirs) { const p = (remux._internals.jobs.get(d) || {}).proc; if (p) { require("../src/lib/children").killNow(p); await new Promise((r) => (p.exitCode != null ? r() : p.once("close", r))); } }
   }
 });
+
+test("real ffmpeg: a film whose filters fail plays on, plain, at the player's next try", { skip: media.skip, timeout: 120000 }, async () => {
+  const file = hdrFilm();
+  const fh = await fs.promises.open(file, "r");
+  try {
+    const { size } = await fh.stat();
+    const entry = await jit.tableFor("film-5", async (at, len) => { const b = Buffer.alloc(len); await fh.read(b, 0, len, at); return b; }, size);
+    assert.ok(entry && entry.table.length > 1);
+    const facts = { ...HDR, width: 320, height: 180 };
+    ladder._internals.seedFacts("film-5", facts);
+    tonemap.vfFor = (f) => (f.veto ? null : "zscale=t=linear:npl=nonsense");
+    const dir = path.join(tmp, "film-5-h264");
+    const piece = async () => {
+      const input = await ladder.encInput({ url: file, extra: [] }, { key: "film-5", name: "h264", fmt: null, audio: 0, jit });
+      return jit.ensureSegment(dir, jit.jobFor(dir, entry, { enc: true }), input, 0);
+    };
+    const error = console.error;
+    console.error = () => {};
+    let got;
+    try { await lines(async () => { got = [await piece(), await piece()]; }); } finally { console.error = error; }
+    assert.equal(facts.veto, true);
+    assert.equal(got[0], null, "the first try fails with the filters");
+    assert.ok(got[1] && fs.statSync(got[1]).size > 0, "the next one is encoded without them");
+  } finally {
+    tonemap.vfFor = was.vfFor;
+    J.dropJob(path.join(tmp, "film-5-h264"));
+    await fh.close();
+  }
+});

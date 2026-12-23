@@ -439,7 +439,7 @@ const encFor = async (rung, f, { fmt = null, busy = false, label = "", need = fa
     videoArgs: encVideoArgs(rung, { vf, fmt }),
     audioRate: `${rateFor(rung.name, rung.h, sound).audio}k`,
     // a tone-mapped producer that died in its filters: plain encode from now on
-    onExit: vf ? (code, stderr) => { if (code) tonemap.veto(f, stderr); } : null,
+    onExit: vf ? (code, stderr) => !!code && tonemap.veto(f, stderr) : null,
   };
 };
 

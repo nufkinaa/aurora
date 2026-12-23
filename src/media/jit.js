@@ -1353,7 +1353,8 @@ const startProducer = (dir, job, input, fromSeg, { quiet = false, fast = false }
       advance(dir, job, run);
     } else if (code !== 0 && code !== null) {
       console.error(`[jit] producer exited ${code} (${path.basename(dir)} @seg${fromSeg}):`, errTail.trim());
-      if (input.enc && input.enc.onExit) { try { input.enc.onExit(code, errTail); } catch {} }
+      // (true: it is encoded another way from now on — the next request has the arguments for that)
+      if (input.enc && input.enc.onExit) { try { if (input.enc.onExit(code, errTail)) job.encArgs = null; } catch {} }
       // The graphics card said no (no session, no memory): this hardware rendition stops
       // here, its viewers get "busy" at once, and the next request for it is made in
       // software (ladder.useHw). Nothing is declined: the file is fine.
