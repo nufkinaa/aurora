@@ -47,7 +47,8 @@ beforeEach(() => {
   cpuwork._internals._reset();
   Object.assign(deps, {
     dir: fs.mkdtempSync(path.join(os.tmpdir(), "aurora-scrub-")),
-    now: () => clock, date: () => new Date(NOW), available: () => true, cpuBusy: () => false, spawn: ffmpeg, log() {},
+    now: () => clock, date: () => new Date(NOW), available: () => true, cpuBusy: () => false, free: () => 100e9, spawn: ffmpeg, log() {},
+    setTimeout: (fn, ms) => (ms > 5000 ? was.setTimeout(fn, ms) : setTimeout(fn, 5)),
     walkedStat: (p) => { const f = [...files.values()].find((x) => x.path === p); return f ? { size: 1, mtimeMs: f.at } : null; },
   });
   scanner.resolve = (id) => (files.has(id) ? { path: files.get(id).path, kind: "video" } : null);
@@ -95,4 +96,27 @@ test("by day only what landed; and the pictures of a title that left are thrown 
   assert.equal(made().length, 1);
   assert.ok(has("b"));
   assert.ok(!has("gone"), "its film is not in the library");
+});
+
+test("Windows holds the new pictures for a moment (a virus scanner reads them): they are kept all the same", async () => {
+  scanner.index.movies = [film("a", 1)];
+  const rename = fs.renameSync;
+  let refused = 0;
+  fs.renameSync = (...a) => { if (refused++ < 2) throw Object.assign(new Error("EPERM: operation not permitted, rename"), { code: "EPERM" }); return rename(...a); };
+  try { await sprites.pump(); } finally { fs.renameSync = rename; }
+  assert.deepEqual(ran, ["a.mkv"], "decoded once");
+  assert.ok(has("a"));
+});
+
+test("one title that cannot be kept is not the end of the night: the others get their pictures", async () => {
+  scanner.index.movies = [film("a", 1), film("b", 2), film("c", 3)];
+  const mkdir = fs.mkdirSync;
+  const a = keyOf(files.get("a").path, files.get("a").at);
+  fs.mkdirSync = (p, ...r) => { if (String(p).includes(a)) throw Object.assign(new Error("EACCES: permission denied, mkdir"), { code: "EACCES" }); return mkdir(p, ...r); };
+  try { await sprites.pump(); } finally { fs.mkdirSync = mkdir; }
+  assert.ok(has("b") && has("c"), "the rest of the library");
+  // …and it is not tried again every ten minutes
+  ran = [];
+  await sprites.pump();
+  assert.deepEqual(ran, []);
 });

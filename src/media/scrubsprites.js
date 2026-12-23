@@ -239,7 +239,13 @@ const make = async (file, duration, opts = {}) => {
   const f = await fs.promises.open(path.join(part, "index.json"), "w");
   try { await f.writeFile(JSON.stringify(index)); await f.sync(); } finally { await f.close(); }
   try { fs.rmSync(dir, { recursive: true, force: true }); } catch {}
-  fs.renameSync(part, dir);
+  // (Windows refuses while a virus scanner reads the new pictures: once more in a moment)
+  for (let left = 20; ; left--) {
+    try { fs.renameSync(part, dir); break; } catch (e) {
+      if (!left || !/^(EPERM|EBUSY|EACCES)$/.test(e.code)) throw e;
+      await new Promise((r) => deps.setTimeout(r, 250));
+    }
+  }
   memo.delete(dir);
   return { ok: true, index };
 };
@@ -281,7 +287,7 @@ const runOne = async (id, label = id) => {
       threads: 1,
       aborted: () => ref.aborted,
       onChild: (c) => { ref.child = c; place.attach(c); if (ref.aborted) stop(); },
-    });
+    }).catch((e) => ({ failed: true, why: e.message })); // (this title's trouble: the others still get theirs)
     if (out.aborted) return "aborted";
     if (out.failed) {
       failures.set(`${want.entry.path}|${want.mtime}`, { at: deps.now(), why: out.why });
