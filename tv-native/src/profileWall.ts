@@ -310,9 +310,7 @@ export function useProfileWall(onChosen: OnChosen) {
       !lock ||
         api.kidsStatus(lock.id).then(
           r => !!r.pinSet,
-          // can't tell (server unreachable): ask, never fail open. A server from before kids profiles has no such
-          // route and nothing to guard.
-          e => !(e instanceof ApiError && e.status === 404),
+          () => true, // can't tell (server unreachable): ask, never fail open
         ),
     ]);
     setBusy(false);
@@ -324,6 +322,14 @@ export function useProfileWall(onChosen: OnChosen) {
     }
     if (!child || !leavesKids(p, child)) return open(p);
     if (!pinSet) {
+      // Nothing to ask for. The server says whether it lets go all the same: not of an account in children mode, which
+      // only the admin can end then.
+      try {
+        await api.kidsExit('', child.id);
+      } catch (e) {
+        setLoadError(serverWords(e));
+        return 'error';
+      }
       console.log('[kids] leaving', child.id, '- no PIN is set, nothing to ask');
       await dropKidsSession(child.id);
       await clearKidsLock();

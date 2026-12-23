@@ -55,6 +55,23 @@ test('children mode with a passcode of its own: nobody else opens without it', a
   expect(await loadKidsLock()).toEqual({id: 'mum', maxAge: 7});
 });
 
+test('children mode, and no passcode anywhere: the server says whether it lets go, as on the website', async () => {
+  house[0] = face('mum', {kids: {maxAge: 7}});
+  await saveKidsLock({id: 'mum', maxAge: 7});
+  mockApi.kidsStatus = jest.fn(async () => ({pinSet: false}));
+  const words = 'This account has no passcode. Ask Elia to turn Children mode off in the admin page.';
+  mockApi.kidsExit = jest.fn(async () => Promise.reject(Object.assign(no(403), {message: words})));
+  await stand();
+  expect(await press('dad')).toBe('error');
+  expect(wall.loadError).toBe(words);
+  expect(chosen).not.toHaveBeenCalled();
+  expect(await loadKidsLock()).toEqual({id: 'mum', maxAge: 7});
+  // (a server from before children mode has nothing to check then)
+  mockApi.kidsExit.mockImplementation(async () => ({ok: true}));
+  expect(await press('dad')).toBe('in');
+  expect(await loadKidsLock()).toBeNull();
+});
+
 test('the passcode while the server starts again: words, not a status and an address', async () => {
   house[0] = face('mum', {kids: {maxAge: 7}});
   await saveKidsLock({id: 'mum', maxAge: 7});
