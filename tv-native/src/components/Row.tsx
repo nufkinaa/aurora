@@ -56,6 +56,14 @@ export const shelfGeom = (wide: boolean, viewportW: number): RowGeom => ({
   lead: LEAD,
 });
 
+/** A card in its place, drawn again only when either changes. (Absolute: a card that comes or goes never
+ *  moves those on screen.) */
+const Slot = React.memo(({left, ...card}: {left: number} & React.ComponentProps<typeof Card>) => (
+  <View style={[styles.slot, {left}]}>
+    <Card {...card} />
+  </View>
+));
+
 // A shelf nobody has focused holds only what shows: 7 posters or 4 frames. The
 // focused one adds a margin (rowWindow.ts) that stays small on purpose: every
 // mounted card holds a decoded picture, and Home keeps every shelf you passed.
@@ -199,7 +207,8 @@ function Row({
       focusKey.current = pinKey(item);
       focusItem.current = item;
 
-      if (index !== lastIdx.current) dirRef.current = index > lastIdx.current ? 1 : -1;
+      const same = index === lastIdx.current; // focus came back to the shelf, or only passes it
+      if (!same) dirRef.current = index > lastIdx.current ? 1 : -1;
       lastIdx.current = index;
       const dir = dirRef.current;
       // a held key leads further, either way (rowWindow.ts runMargins)
@@ -222,9 +231,11 @@ function Row({
       // committed NOW (an urgent update, the next frame), not in a transition
       // that a held key's stream of urgent work can keep postponing — the card
       // used to arrive a press or more late (Mi TV, 2026-10-18).
+      // And a shelf only passed on the way down needs no more than it has: its
+      // window widens with the first step along it.
       const follow = () => setAt(p => moved(p, index, dir, m, count, geom));
       if (behind) follow();
-      else defer(follow);
+      else if (!same) defer(follow);
 
       // And when the remote rests: the pictures of the cards beyond the
       // window, the way focus was travelling (artPrefetch.ts).
@@ -279,29 +290,23 @@ function Row({
         <AuroraRow style={[styles.track, {height: cardH}]} step={geom.step} lead={geom.lead} contentLeft={geom.contentLeft} count={n} most={mostSlid(n, geom)}>
           {slots.map((index, slot) =>
             index < 0 ? null : (
-              <View
+              <Slot
                 key={`slot-${slot}`}
-                // Absolute, so a card entering or leaving the window can never
-                // reflow the ones already on screen — with a flex row, mounting
-                // a card at the front would shove every other card sideways
-                // underneath the focus.
-                style={[styles.slot, {left: geom.contentLeft + index * geom.step}]}>
-                <Card
-                  item={list[index]}
-                  index={index}
-                  ref={refFor(index)}
-                  onPress={onSelect}
-                  onFocus={focusCard}
-                  wide={wide}
-                  frame={wide}
-                  onRemove={onRemove ? removeCard : undefined}
-                  caption={caption}
-                  // Nothing sits to the left of card 0, so LEFT from it belongs
-                  // to the nav rail. trapFocusLeft below stops the platform
-                  // moving focus; NavRail's own handler answers the press.
-                  edgeLeft={index === 0}
-                />
-              </View>
+                left={geom.contentLeft + index * geom.step}
+                item={list[index]}
+                index={index}
+                ref={refFor(index)}
+                onPress={onSelect}
+                onFocus={focusCard}
+                wide={wide}
+                frame={wide}
+                onRemove={onRemove ? removeCard : undefined}
+                caption={caption}
+                // Nothing sits to the left of card 0, so LEFT from it belongs
+                // to the nav rail. trapFocusLeft below stops the platform
+                // moving focus; NavRail's own handler answers the press.
+                edgeLeft={index === 0}
+              />
             ),
           )}
         </AuroraRow>

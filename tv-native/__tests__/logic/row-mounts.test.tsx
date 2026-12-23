@@ -98,6 +98,17 @@ test('every card on screen is mounted; cards that left are handed on, not unmoun
   expect(new Set(vals).size).toBe(vals.length);
 });
 
+test('a shelf only passed on the way down is given nothing more; its first step sideways brings the next cards', () => {
+  act(() => {
+    TestRenderer.create(<Row title="r" items={ITEMS} onSelect={onSelect} />);
+  });
+  press(0);
+  rest();
+  expect(mockSeen.mounts).toBe(7);
+  press(1);
+  expect(shown()).toEqual(range(0, 8));
+});
+
 test('Continue Watching (frame cards): 4 at rest, and never more than the frames around focus', () => {
   act(() => {
     TestRenderer.create(<Row title="r" items={ITEMS} onSelect={onSelect} wide />);
