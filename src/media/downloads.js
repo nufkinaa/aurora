@@ -2311,9 +2311,10 @@ const checkAvailability = (att) => {
     .catch(() => {});
 };
 
-// More stalled downloads in the engine than it should carry (PARKED_LIVE): the ones
-// stalled longest come out and try again in a few minutes, or, when they have been
-// stalled most of the way to "dead", move to their next copy now.
+// More stalled torrents in the engine than it should carry (PARKED_LIVE; a season pack is
+// one, however many of its episodes are wanted): the ones stalled longest come out and try
+// again in a few minutes, or, when they have been stalled most of the way to "dead", move
+// to their next copy now.
 const PARK_OUT_MS = 10 * 60 * 1000;
 const shelveExcess = (t) => {
   const parked = [];
@@ -2322,10 +2323,13 @@ const shelveExcess = (t) => {
     if (rec.health.state !== "stalled" && rec.health.state !== "dead") continue;
     parked.push({ id, rec, since: rec.health.since });
   }
-  if (parked.length <= dlslots.PARKED_LIVE) return;
   parked.sort((a, b) => a.since - b.since);
+  const torrents = [...new Set(parked.map((p) => lc(p.rec.main.infoHash)))];
+  const out = torrents.slice(0, Math.max(0, torrents.length - dlslots.PARKED_LIVE));
+  if (!out.length) return;
   const cfg = healthCfg();
-  for (const { id, rec } of parked.slice(0, parked.length - dlslots.PARKED_LIVE)) {
+  for (const { id, rec } of parked) {
+    if (!out.includes(lc(rec.main.infoHash))) continue;
     const job = findJob(id);
     if (!job) continue;
     if (t - rec.health.since >= Math.min(cfg.bytesDeadMs, cfg.metaDeadMs) / 2) {

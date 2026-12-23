@@ -510,6 +510,7 @@ test("the computer slept in the middle of a race, and with stalled downloads: ne
   }
   await run(3 * 60);
   assert.deepEqual(ids.map((x) => jobOf(x).tried), ids.map(() => undefined));
+  assert.equal(ids.filter((x) => jobOf(x).retryAt).length, 1, "the fifth is one too many, for ten minutes");
 });
 
 test("the first copy turns out a fake when the second is well on its way: the second carries on with what it has", async () => {
@@ -552,4 +553,21 @@ test("going back to a copy set aside: the job carries that copy's name and share
   await flush();
   assert.deepEqual([jobOf(id).infoHash, jobOf(id).release], [A, "Mishap.2021.1080p.BluRay-FIRST"], "its subtitles are looked for by this name");
   assert.equal(jobOf(id).progress, 0.6, "its bytes are still here");
+});
+
+test("a season pack goes quiet for a few minutes: all of its episodes wait it out, it is one download", async () => {
+  await reset();
+  const P = HASH("p");
+  engine.define(P, { names: Array.from({ length: 8 }, (_, i) => `Mishap.Show.S01E0${i + 1}.mkv`), reported: 1e9 });
+  const ids = [];
+  for (let e = 1; e <= 8; e++) ids.push(await start({ infoHash: P, fileIdx: e - 1, type: "show", imdbId: "tt5500997", title: "Mishap Show 3", season: 1, episode: e, quality: "1080p", sizeBytes: 1e9, seeders: 30 }));
+  const states = () => ids.map((id) => jobOf(id).status);
+  for (let e = 1; e <= 8; e++) engine.set(P, e, 1e8, { speed: 8e6, seeders: 9, connections: 9 });
+  await run(20);
+  assert.deepEqual(states(), ids.map(() => "downloading"));
+  engine.set(P, 1, null, { speed: 0, seeders: 0, connections: 2 });
+  await run(6 * 60);
+  assert.equal(jobOf(ids[0]).health.state, "stalled");
+  assert.deepEqual(states(), ids.map(() => "downloading"), "none of them is put out of the engine for ten minutes");
+  assert.deepEqual(engine.log.deselected, []);
 });
