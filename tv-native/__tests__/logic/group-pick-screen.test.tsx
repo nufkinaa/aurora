@@ -44,7 +44,9 @@ jest.mock('../../src/overlay', () => ({
   openChoose: (o: Panel) => (mockPanel.up = o),
   overlayOpen: () => !!mockPanel.up,
 }));
-jest.mock('../../src/api', () => ({artSrc: () => ({src: null}), getBaseUrl: () => 'https://nufurora.com'}));
+jest.mock('../../src/api', () => ({artSrc: (u?: string) => ({src: u ? {uri: u} : null}), getBaseUrl: () => 'https://nufurora.com'}));
+const mockAhead: string[] = []; // the pictures asked for before anything draws them
+jest.mock('../../src/artPrefetch', () => ({artNow: (l: ({uri: string} | null)[]) => mockAhead.push(...l.map(s => s!.uri))}));
 jest.mock('../../src/useRouteShown', () => ({useRouteShown: () => {}}));
 const mockKeys = new Set<(e: {eventType: string}) => void>();
 jest.mock('../../src/focus', () => ({
@@ -199,6 +201,7 @@ beforeEach(() => {
   mockKeys.clear();
   mockPanel.up = null;
   live.stopped = 0;
+  mockAhead.length = 0;
   rev = 1;
   mockGroup.options.mockResolvedValue(OPTIONS);
   mockGroup.vote.mockResolvedValue({ok: true, answered: 1, of: 2});
@@ -318,6 +321,15 @@ test('the TV answers too: OK or RIGHT is yes, LEFT no, DOWN maybe; Undo brings t
   expect(words()).toContain('Waiting for Dana');
   await remote('right'); // nothing left to answer: nothing happens
   expect(mockGroup.vote).toHaveBeenCalledTimes(4);
+});
+
+test('the posters after the next one are asked for before an answer brings them up', async () => {
+  const deck = ['a', 'b', 'c', 'd', 'e', 'f'].map(k => ({key: k, title: k, type: 'movie' as const, lib: false, poster: `/${k}.jpg`}));
+  await open(swiping({you: VOTER, members: [{...TV, role: 'voter'}, DANA], voters: 2, deck}));
+  expect(part('Image').map(i => i.props.source.uri)).toEqual(['/b.jpg', '/a.jpg']); // (drawn: this one and the next)
+  expect(mockAhead).toEqual(['/c.jpg', '/d.jpg', '/e.jpg']);
+  await act(async () => part('Focusable')[0].props.onPress());
+  expect(mockAhead.slice(3)).toEqual(['/d.jpg', '/e.jpg', '/f.jpg']);
 });
 
 test('an answer the server did not take comes back', async () => {

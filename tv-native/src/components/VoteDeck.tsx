@@ -7,6 +7,7 @@ import Focusable from './Focusable';
 import Icon from './Icon';
 import {Clock, Seats} from './Room';
 import {artSrc} from '../api';
+import {artNow} from '../artPrefetch';
 import {noteOwnFocusMove, pressMovedFocus, useFocusFallback, useTVKeys} from '../focus';
 import {addedLine, GroupCard, GroupSession, GroupVerdict, seenLine, unanswered} from '../groupPick';
 import {cardFacts, verdictForKey} from '../groupPickTv';
@@ -66,11 +67,16 @@ export default function VoteDeck({s, receivedAt, canUndo, quiet, onVote, onUndo,
   onFlying: (on: boolean) => void;
 }) {
   const calm = useCalm();
-  const [card, next] = unanswered(s);
-  const left = unanswered(s).length;
+  const open = unanswered(s);
+  const [card, next] = open;
+  const left = open.length;
   const cardRef = useRef<{requestTVFocus?: () => void} | null>(null);
   useFocusFallback(cardRef as never);
   const held = useRef(false);
+  // (the posters after the next one, before an answer brings them up)
+  useEffect(() => {
+    artNow(open.slice(2, 5).map(c => artSrc(c.poster, W).src));
+  }, [card?.key]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const out = useValue(0); // the answered card, thrown
   const up = useValue(1); // the next one, coming up
