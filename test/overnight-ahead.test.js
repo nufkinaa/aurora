@@ -198,6 +198,15 @@ test("watching: the next one is here already, but the one after is hard to get",
   await playing(2, 185);
   assert.deepEqual(asked(), [[4, "ahead"]]);
 });
+test("watching: an episode that was fetched ahead brings the one after it, too", async () => {
+  history = [{ season: 1, episode: 1, finished: true, position: 3000, updatedAt: 1 }];
+  await smartdl.ahead(ME, { imdbId: SHOW, anchor: { season: 1, episode: 1, quality: "1080p", finished: true }, depth: 1, now: Date.now() });
+  assert.deepEqual(asked(), [[2, "next"]]);
+  onDisk = new Set(["1:2"]);
+  queue = [];
+  await playing(2, 185); // …the same evening
+  assert.deepEqual(asked(), [[2, "next"], [3, "next"]]);
+});
 test("watching a file: the next one is fetched in the quality it is in", async () => {
   const was = [scanner.findById, torrent.getSources];
   let size = {};

@@ -26,7 +26,9 @@ const TRIAL_SHARE = 0.33;
 const FEW = 10; // sharers (the same line media/dlprio.js draws for a quick download)
 const RETRY_MS = 6 * 3600 * 1000;
 const RETRY_NONE_MS = 3600 * 1000;
-const tried = new (require("../lib/caches").BoundedMap)({ max: 5000, name: "smart downloads: tried" }); // "profile|imdbId|s|e" -> last attempt (bounded)
+// "profile|imdbId|s|e" -> last attempt to fetch that one (ahead, below); with "after|" in
+// front: to fetch what follows it (onProgress)
+const tried = new (require("../lib/caches").BoundedMap)({ max: 5000, name: "smart downloads: tried" });
 
 // What a file is called by its size: a wide picture has fewer lines than its name says
 // (1920×800 is "1080p"). Under that nothing is said: the next one may be better.
@@ -106,7 +108,7 @@ const onProgress = async (profileId, itemId, position, duration, meta) => {
   if (!profile || (profile.prefs && profile.prefs.smartDownloads === false)) return;
   const ep = playing || episodeOf(itemId, meta);
   if (!ep) return;
-  const key = `${profileId}|${ep.imdbId}|${ep.season}|${ep.episode}`;
+  const key = `after|${profileId}|${ep.imdbId}|${ep.season}|${ep.episode}`;
   if (Date.now() - (tried.get(key) || 0) < RETRY_MS) return;
   if (!farEnough(position, duration, isTrial(profileId, ep))) return;
   tried.set(key, Date.now());
