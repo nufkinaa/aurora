@@ -199,6 +199,7 @@ const readTrack = async (moov, trak, movieScale, breathe) => {
     if (!n || stss.start + 8 + n * 4 > stss.end) refuse("whole pictures");
     sync = numbers(moov, stss.start + 8, n).map((k) => k - 1);
     if (sync[0] !== 0) refuse("begins on half a picture");
+    if (sync.some((k, x) => k >= count || (x && k <= sync[x - 1]))) refuse("whole pictures out of order");
   }
   const pixels = kind === "video" ? moov.readUInt16BE(stsd.start + 40) * moov.readUInt16BE(stsd.start + 42) : 0;
   // (with no word about it from the file, the player gives a picture this much room)
