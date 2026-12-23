@@ -13,8 +13,13 @@ export function useListed(profileId: string, item: HeroItem) {
   useEffect(() => {
     if (!listable(item)) return;
     let live = true;
-    onMyList(profileId, item).then(on => live && setKnown({item, on}), () => {});
-    const off = onListChanged((i, on) => sameTitle(i, item) && setKnown({item, on}));
+    let changed = false; // (a press that is quicker than the answer: the answer is from before it)
+    onMyList(profileId, item).then(on => live && !changed && setKnown({item, on}), () => {});
+    const off = onListChanged((i, on) => {
+      if (!sameTitle(i, item)) return;
+      changed = true;
+      setKnown({item, on});
+    });
     return () => {
       live = false;
       off();

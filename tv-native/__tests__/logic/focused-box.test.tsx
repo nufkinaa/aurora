@@ -21,7 +21,7 @@ test('the TV\'s Focusable says where it stands', () => {
   const seen = jest.fn();
   expect(focusedBox(seen)).toBe(false);
   const native = r.root.find(n => (n.type as unknown) === 'AuroraNative');
-  act(() => native.props.onFocusChange({nativeEvent: {focused: true, edgeLeft: true, edgeRight: false}}));
+  act(() => native.props.onFocusChange({nativeEvent: {focused: true}}));
   expect(focusedBox(seen)).toBe(true);
   expect(seen).toHaveBeenCalledWith(84, 400, 210, 119);
   act(() => r.unmount());

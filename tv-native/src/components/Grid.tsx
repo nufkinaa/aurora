@@ -3,14 +3,14 @@
 // none is made while a key is held (a FlatList made and dropped seven a row, and dropped frames with them).
 // The keys of its cells are their PLACES: another genre hands the cards on screen new titles instead of
 // building new cards, and the focus stays where it is.
-import React, {useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState} from 'react';
+import React, {useCallback, useDeferredValue, useEffect, useImperativeHandle, useMemo, useRef, useState} from 'react';
 import {ScrollView, StyleSheet, Text, TVFocusGuideView, View} from 'react-native';
 import Card, {CARD_H, CARD_W} from './Card';
 import Skeleton from './Skeleton';
 import type {HeroItem} from '../api';
 import {artForget, artIdle, limits} from '../artPrefetch';
 import {prefetchable} from '../cardArt';
-import {atRightEdge, focusJustMoved, pressMovedFocus, railOpen, useListClaim, useTVKeys} from '../focus';
+import {atRightEdge, pressMovedFocus, railOpen, useListClaim, useTVKeys} from '../focus';
 import {FIRST_ROWS, GAP, GridGroup, gridOf, GridRow, headingsRound, rowOf, rowSlots, rowsRound, TITLE_H} from '../gridRows';
 import {cardFocused} from '../holdHint';
 import {useListFocus} from '../listFocus';
@@ -32,11 +32,16 @@ export const FADE = {start: 36, end: REST};
 const KEPT = 18;
 const KEPT_LOW = 12;
 const NEXT_ROW_MS = 32;
-const NEAR_END = 3;
+// The next page is asked for with this many rows left: a held key passes fifteen a second.
+const NEAR_END = 7;
 
 export type GridHandle = {
-  /** The first row and its first card. */
+  /** The first row and its first card. While there is none: the first one that comes takes the focus. */
   top: () => void;
+  /** The start of the page. (For what stands low in its head: Android scrolls no further than to it.) */
+  start: () => void;
+  /** What comes next takes no focus: who asked for it stays where he is. */
+  stay: () => void;
 };
 
 /** How many posters stand side by side, and what is between them. */
@@ -127,14 +132,16 @@ export default function Grid({
   const list = useRef<ScrollView>(null);
 
   const {height} = useTvMetrics();
-  const first = rows.find(r => r.items.length);
-  // The first row and the whole head go on the screen together: then the row brings the page's name back.
-  const headToo = !!first && headH + first.y + CARD_H + REST <= height;
-  const {nodeAt, at, top} = useListFocus(first?.items.length ?? 0, () => list.current?.scrollTo({y: 0, animated: false}));
-  useImperativeHandle(ref, () => ({top}), [top]);
+  const firstRow = rows.find(r => r.items.length)?.items.length ?? 0;
+  const {nodeAt, came, top} = useListFocus(firstRow, () => list.current?.scrollTo({y: 0, animated: false}));
 
-  const now = useRef({rows, items, onEnd});
-  now.current = {rows, items, onEnd};
+  const up = useRef(false); // the page was sent to its start, and may still be on its way
+  const toStart = useCallback(() => {
+    up.current = true;
+    list.current?.scrollTo({y: 0, animated: true});
+  }, []);
+  const now = useRef({rows, items, onEnd, firstRow, room: 0});
+  now.current = {rows, items, onEnd, firstRow, room: height - headH - CARD_H - REST};
   useEffect(() => () => artForget('grid'), []);
 
   // ---- the rows that exist ----
@@ -159,40 +166,90 @@ export default function Grid({
     held.current = rowSlots(held.current, rows, places, from, to, kept);
     return held.current.map(k => (k == null ? null : places.get(k)!));
   }, [rows, places, from, to, kept]);
-  const last = rows[rows.length - 1];
+  // Another list in the place of this one: the posters somebody sees come first, those under the first screen
+  // right after. (Only on the very same places: `nodeAt` knows a card by its place.)
+  const later = useDeferredValue(rows);
 
   const onFocus = useCallback(
     (item: HeroItem, index: number) => {
-      at.current = index;
+      came(index);
       cardFocused();
       warmItem(item, pageOf);
       const r = rowOf(now.current.rows, index);
       setRow(r);
-      if (headToo && index < cols) list.current?.scrollTo({y: 0, animated: true});
-      // the pictures below what is mounted, once the remote rests
+      if (up.current || index < now.current.firstRow) {
+        const least = Math.max(0, now.current.rows[r].y - now.current.room); // (less far down the row stands in the dark at the foot)
+        // the first row and the whole head go on the screen together: then the row brings the page's name back
+        if (!least) toStart();
+        // down again while the page still goes up: it would go all the way
+        else if (up.current) list.current?.scrollTo({y: least, animated: true});
+        up.current = !least;
+      }
+      // the pictures a DOWN brings next, once the remote rests: the row below is in sight already, those
+      // after it are made but not attached (removeClippedSubviews), and ask for nothing until they are
       artIdle('grid', () => {
-        const next = now.current.rows[rowsRound(now.current.rows.length, r, kept, kept).to];
-        return next ? now.current.items.slice(next.from, next.from + limits().gridRows * cols).map(i => prefetchable(i)) : [];
+        const from = (Math.floor(index / cols) + 2) * cols;
+        return now.current.items.slice(from, from + limits().gridRows * cols).map(i => prefetchable(i));
       });
       if (index >= now.current.items.length - cols * NEAR_END) now.current.onEnd?.();
     },
-    [at, cols, kept, headToo],
+    [came, toStart, cols],
   );
 
   useTVKeys(
     useCallback(
       evt => {
-        if (evt.eventType === 'right' && onRight && atRightEdge() && !railOpen() && !focusJustMoved(120) && !pressMovedFocus()) onRight();
+        if (evt.eventType === 'right' && onRight && atRightEdge() && !railOpen() && !pressMovedFocus(120)) onRight();
       },
       [onRight],
     ),
   );
 
-  const claims = useListClaim('grid', claim && items.length > 0);
-  const claimFirst = claims(0);
-  const cardsOf = (i: number, key: string) => (
-    <Cards key={key} row={rows[i]} top={headH + rows[i].y} gap={gap} cols={cols} dim={dim} claim={claimFirst} nodeAt={nodeAt} markOf={markOf} onOpen={onOpen} onFocus={onFocus} />
+  // The first card takes the focus as the posters come: with the page, and in the place of a button that was
+  // pressed. (Decided as they come: a panel that closes later gives the focus back to where it was.)
+  const takes = useRef<boolean | null>(null);
+  const turn = useRef(0);
+  if (items.length && takes.current === null) takes.current = claim;
+  const claims = useListClaim(`grid${turn.current}`, items.length > 0);
+  // (it is spent with the answer it came with; until the rows after it are made it stays said: taken back in the
+  // second pass of the same answer, `later`, the card could come to the screen without it)
+  const claimedFor = useRef<GridRow[] | null>(null);
+  if (takes.current && claims(0)) claimedFor.current = rows;
+  const claimFirst = !!takes.current && claimedFor.current === rows && ahead === FIRST_ROWS - 1;
+  useImperativeHandle(
+    ref,
+    () => ({
+      top: () => {
+        if (now.current.items.length) return top();
+        takes.current = null;
+        turn.current++;
+      },
+      start: toStart,
+      stay: () => {
+        takes.current = false;
+      },
+    }),
+    [top, toStart],
   );
+  // The page's head and foot change far more often than the posters (a letter typed, a page on its way, a panel):
+  // the wall is the same one then, and nothing in it is gone through.
+  const wall = useMemo(() => {
+    const last = rows[rows.length - 1];
+    if (!last) return null;
+    const cardsOf = (i: number, key: string) => {
+      const was = later[i];
+      const row = headH + rows[i].y + REST > height && was && was.key === rows[i].key && was.from === rows[i].from && was.items.length === rows[i].items.length ? was : rows[i];
+      return <Cards key={key} row={row} top={headH + rows[i].y} gap={gap} cols={cols} dim={dim} claim={claimFirst} nodeAt={nodeAt} markOf={markOf} onOpen={onOpen} onFocus={onFocus} />;
+    };
+    return (
+      // (from the page's top, not from under its head: places are rounded to pixels one by one, and in two
+      // steps every other row stood one off)
+      <AuroraWall removeClippedSubviews style={{marginTop: -headH, height: headH + last.y + last.h}}>
+        {slots.map((i, slot) => (i == null ? null : cardsOf(i, `slot-${slot}`)))}
+        {titles.map(i => cardsOf(i, rows[i].key))}
+      </AuroraWall>
+    );
+  }, [rows, later, slots, titles, headH, height, gap, cols, dim, claimFirst, nodeAt, markOf, onOpen, onFocus]);
 
   return (
     <ScrollView ref={list} style={styles.list} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} fadingEdgeLength={FADE} removeClippedSubviews>
@@ -200,16 +257,7 @@ export default function Grid({
       <View collapsable={false} style={{height: headH}}>
         {head}
       </View>
-      {/* (from the page's top, not from under its head: places are rounded to pixels one by one, and in two
-          steps every other row stood one off) */}
-      {last ? (
-        <AuroraWall removeClippedSubviews style={{marginTop: -headH, height: headH + last.y + last.h}}>
-          {slots.map((i, slot) => (i == null ? null : cardsOf(i, `slot-${slot}`)))}
-          {titles.map(i => cardsOf(i, rows[i].key))}
-        </AuroraWall>
-      ) : (
-        empty
-      )}
+      {wall || empty}
       {foot ? <View collapsable={false}>{foot}</View> : null}
     </ScrollView>
   );

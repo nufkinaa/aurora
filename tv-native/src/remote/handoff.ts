@@ -11,19 +11,18 @@
 //   4. once the profile is in, remote/target.ts takes the title
 //      (takePendingPlay) and plays it at the second it was sent with.
 //
-// A title waits PENDING_MS at most (somebody walks to the TV to type the
-// PIN); a press on another tile, or Back off the prompt, drops it.
+// The title waits as long as its prompt stands (somebody walks to the TV and
+// types); with no prompt, PENDING_MS at most. A press on another tile, or Back
+// off the prompt, drops it.
 import {MSG, type From, type Outcome, type PlayItemArgs, type WireItem} from './protocol';
 import {playOnTitle} from './playOnWords';
 
 export const PENDING_MS = 2 * 60 * 1000;
 
-type PendingPlay = {profileId: string; args: PlayItemArgs; at: number};
+type PendingPlay = {profileId: string; args: PlayItemArgs; at: number; asked?: boolean}; // (asked: the TV's prompt names it)
 let pending: PendingPlay | null = null;
+let opening: {profileId: string; door: Promise<WallDoor>} | null = null;
 
-const setPendingPlay = (p: PendingPlay) => {
-  pending = p;
-};
 export const clearPendingPlay = () => {
   pending = null;
 };
@@ -32,7 +31,7 @@ export const clearPendingPlay = () => {
 export const takePendingPlay = (profileId: string, now = Date.now()): PlayItemArgs | null => {
   const p = pending;
   pending = null;
-  if (!p || p.profileId !== profileId || now - p.at > PENDING_MS) return null;
+  if (!p || p.profileId !== profileId || (!p.asked && now - p.at > PENDING_MS)) return null;
   return p.args;
 };
 /** Test-only. */
@@ -42,7 +41,7 @@ export const _pending = () => pending;
 export const titleOf = (it: Pick<WireItem, 'title' | 'showTitle' | 'season' | 'episode'>): string => playOnTitle(it);
 
 /** The wall's answer for a profile (what WallOpener resolves). */
-export type WallDoor = 'in' | 'pin' | 'password' | 'locked' | 'missing' | 'error';
+export type WallDoor = 'in' | 'pin' | 'password' | 'locked' | 'missing' | 'away' | 'error';
 
 export const wallOutcome = (door: WallDoor): Outcome => {
   switch (door) {
@@ -56,6 +55,8 @@ export const wallOutcome = (door: WallDoor): Outcome => {
       return {ok: false, error: 'locked', message: MSG.profileLocked};
     case 'missing':
       return {ok: false, error: 'no-profile', message: MSG.noProfile};
+    case 'away':
+      return {ok: false, error: 'background', message: MSG.background};
     default:
       return {ok: false, error: 'failed', message: MSG.wallFailed};
   }
@@ -73,17 +74,21 @@ export type WallDeps = {
 export async function playFromWall(args: PlayItemArgs, from: From | null | undefined, deps: WallDeps): Promise<Outcome> {
   const profileId = from && typeof from.profileId === 'string' ? from.profileId : '';
   if (!profileId) return {ok: false, error: 'bad-command', message: MSG.badCommand};
-  setPendingPlay({profileId, args, at: (deps.now || Date.now)()});
-  if (!(await deps.forward())) {
-    clearPendingPlay();
-    return {ok: false, error: 'background', message: MSG.background};
-  }
-  let door: WallDoor = 'error';
-  try {
-    door = await deps.open(profileId, {title: titleOf(args.item), who: deps.who(from)});
-  } catch {
-    door = 'error';
-  }
-  if (door !== 'in' && door !== 'pin' && door !== 'password') clearPendingPlay();
+  const mine: PendingPlay = {profileId, args, at: (deps.now || Date.now)()};
+  pending = mine;
+  // (another title while the first one's door still opens: the later one plays, and nobody knocks twice)
+  if (opening?.profileId === profileId && (await opening.door) === 'in') return wallOutcome('in');
+  const knock = async (): Promise<WallDoor> => {
+    try {
+      return (await deps.forward()) ? await deps.open(profileId, {title: titleOf(args.item), who: deps.who(from)}) : 'away';
+    } catch {
+      return 'error';
+    }
+  };
+  const now = (opening = {profileId, door: knock()});
+  const door = await now.door;
+  if (opening === now) opening = null;
+  mine.asked = door === 'pin' || door === 'password';
+  if (door !== 'in' && !mine.asked && pending === mine) pending = null;
   return wallOutcome(door);
 }

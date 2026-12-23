@@ -118,7 +118,8 @@ test('under the month: the chosen day, also an empty one, and the days after it 
 test('Play: only when the server has some of it', () => {
   const play = {id: 'ep1', showId: 's1', season: 2, episode: 5};
   const is = (o: Partial<CalendarEntry>) => canPlay(entry('a', '2026-11-09', o));
-  expect([is({play, state: 'have'}), is({play, state: 'partial'}), is({play, state: 'saving'}), is({play: null, state: 'have'})]).toEqual([true, true, false, false]);
+  // (saving, waiting: two of the day are here and the third was asked for)
+  expect([is({play, state: 'have'}), is({play, state: 'partial'}), is({play, state: 'saving'}), is({play, state: 'waiting'}), is({play: null, state: 'saving'})]).toEqual([true, true, true, true, false]);
 });
 
 test('deviceLocale: the device’s, or en-GB when Intl has none', () => {

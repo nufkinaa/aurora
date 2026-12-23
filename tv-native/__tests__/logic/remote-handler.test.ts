@@ -274,6 +274,35 @@ describe('what needs no player', () => {
   });
 });
 
+describe('Aurora is not in front on the TV', () => {
+  const cmd = (c: string, args = {}): CommandMsg => ({type: 'remote_command', ref: 'r', cmd: c, args});
+  const away = (woke: boolean, paused = true) => {
+    const calls: string[] = [];
+    const n = nowState({paused, hasNext: true});
+    return ctxWith({calls, appState: () => 'background', wake: async () => (calls.push('wake'), woke), player: () => fakePlayer(calls, n)});
+  };
+
+  test('another app is on: nothing starts to sound behind it', async () => {
+    for (const c of ['play', 'toggle', 'next']) {
+      const ctx = away(false);
+      expect(await runCommand(cmd(c), ctx)).toEqual({ok: false, error: 'background', message: MSG.background});
+      expect(ctx.calls).toEqual(['wake']);
+    }
+    // (a film may be stopped from anywhere)
+    const ctx = away(false, false);
+    expect(await runCommand(cmd('toggle'), ctx)).toEqual({ok: true});
+    expect(await runCommand(cmd('pause'), ctx)).toEqual({ok: true});
+    expect(ctx.calls).toEqual(['toggle', 'pause']);
+  });
+
+  test('the screensaver is over it: the film is seen again when it goes on; the first press of a key only ends the screensaver', async () => {
+    const ctx = away(true);
+    expect(await runCommand(cmd('play'), ctx)).toEqual({ok: true});
+    expect(await runCommand(cmd('key', {key: 'ok'}), ctx)).toEqual({ok: true});
+    expect(ctx.calls).toEqual(['wake', 'play', 'wake']);
+  });
+});
+
 describe('every command is answered, exactly once', () => {
   const run = async (ctx: HandlerCtx, msg: CommandMsg) => {
     const acks: Ack[] = [];
@@ -392,6 +421,21 @@ describe('key pacing', () => {
     t = 5000;
     await press('up');
     expect(at[3]).toEqual(['up', 5000]);
+  });
+
+  test('Back, Back, Back, and the first one leaves Aurora: the others are not pressed when it is opened again', async () => {
+    let t = 1000;
+    const at: number[] = [];
+    let open = () => {};
+    const press = createPacer(async () => !!at.push(t), 130, {now: () => t, sleep: () => new Promise(r => (open = r))});
+    const all = [press('back'), press('back'), press('back')];
+    await all[0];
+    for (let i = 0; i < 5; i++) await Promise.resolve();
+    t += 20 * 60000; // (the wait stood still: somebody opens Aurora twenty minutes later)
+    open();
+    expect(await Promise.all(all)).toEqual([true, false, false]);
+    expect(at).toEqual([1000]);
+    expect(await press('back')).toBe(true);
   });
 
   test('a press that fails does not jam the ones after it', async () => {

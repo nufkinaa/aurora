@@ -50,8 +50,15 @@ describe('the line, from how fast a source fills its buffer', () => {
   });
   test('already full at the first event: a fast line (a lower bound)', () => {
     const r = fillStep(null, {...base, now: 10000, edge: 50, cur: 1});
-    expect(r.kbps).toBe(75000); // 50 s of film in 2 s since the source was handed over
+    expect(r.kbps).toBe(73500); // 49 s of film in 2 s since the source was handed over
     expect(fillStep(r.fill, {...base, now: 15000, edge: 55, cur: 6}).kbps).toBeNull(); // once per source
+  });
+  test('…and an hour into the film that hour did not come over the line', () => {
+    // fifty seconds of film in ten: five times the film, and not 365 times
+    const r = fillStep(null, {...base, now: 18000, edge: 3650, cur: 3600});
+    expect(r.kbps).toBe(15000);
+    expect(roomForSurround(r.kbps, 9000)).toBe(true); // (a heavy film's own rule)
+    expect(roomForSurround(fillStep(null, {...base, now: 38000, edge: 3650, cur: 3600}).kbps, 3000)).toBe(false);
   });
   test('a seek starts the window again', () => {
     let r = fillStep(null, base);
@@ -72,6 +79,13 @@ describe('what a rate is of', () => {
     expect(streamKbpsOf('h264-480', film)).toBe(1000);
     expect(roomForSurround(4000, streamKbpsOf('copy', {...film, duration: 16000}))).toBe(false); // 4,000 kbit/s
     expect(roomForSurround(4000, streamKbpsOf('h264-480', film))).toBe(true);
+  });
+  test('a picture made anew is as heavy as the server makes it, not as the film: its 5.1 is asked for as before', () => {
+    const heavy = {...film, sizeBytes: 48e9}; // 60,000 kbit/s
+    expect(streamKbpsOf('h264', heavy)).toBe(10000);
+    expect(streamKbpsOf('h264', {...film, sizeBytes: 24e8})).toBe(3000);
+    expect(streamKbpsOf('h264', {duration: 6400})).toBe(0);
+    for (const dolby of [false, true]) expect(roomForSurround(4000, streamKbpsOf('h264', heavy), dolby)).toBe(true);
   });
   test('a big film keeps its 5.1 on any line: next to it the extra is nothing', () => {
     expect(roomForSurround(12000, 25000, true)).toBe(true);

@@ -1,16 +1,18 @@
-// The subtitles, drawn here and not by the native player, in the person's own look. It looks five times
-// a second and draws only when the words change, so the player around it is never drawn for them.
+// The subtitles, drawn here and not by the native player, in the person's own look. It looks when the
+// words change, and five times a second for a film that was moved; only new words are drawn, so the
+// player around it is never drawn for them.
 import React, {useEffect, useState} from 'react';
 import {StyleSheet, View} from 'react-native';
 import {CueText} from '../../playerOptions';
 import type {CueLook} from '../../subStyle';
-import {Cue, cueTextAt} from '../cues';
+import {Cue, cuesAt} from '../cues';
 
 const LOOK_MS = 200;
 
-export default React.memo(function Cues({cues, time, late, sizePx, look, bottom, top, right}: {
+export default React.memo(function Cues({cues, time, rate, late, sizePx, look, bottom, top, right}: {
   cues: Cue[] | null;
   time: () => number; // where the film is, in seconds
+  rate: number; // of those in a second
   late: number; // the person's own shift, later is positive
   sizePx: number;
   look: CueLook;
@@ -22,11 +24,19 @@ export default React.memo(function Cues({cues, time, late, sizePx, look, bottom,
   const [text, setText] = useState('');
   useEffect(() => {
     if (!cues?.length) return setText('');
-    const tick = () => setText(cueTextAt(cues, time() - late));
+    let was = NaN;
+    let timer: ReturnType<typeof setTimeout>;
+    const tick = () => {
+      const at = time() - late;
+      const now = cuesAt(cues, at);
+      setText(now.text);
+      // (a film that stands has no next words)
+      timer = setTimeout(tick, at === was ? LOOK_MS : Math.max(10, Math.min(LOOK_MS, ((now.till - at) / rate) * 1000)));
+      was = at;
+    };
     tick();
-    const iv = setInterval(tick, LOOK_MS);
-    return () => clearInterval(iv);
-  }, [cues, time, late]);
+    return () => clearTimeout(timer);
+  }, [cues, time, rate, late]);
   if (!text) return null;
   return (
     <View pointerEvents="none" style={[styles.at, {bottom, top, right}, right > 0 && styles.beside]}>

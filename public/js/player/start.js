@@ -139,7 +139,7 @@ export const resumePoint = (item, restart = false) => {
 // language the one with the film's channels, where this device has the speakers (playpath.js `best`).
 export const startAudioIdx = (item) => {
   const tracks = (item && item.audioTracks) || [];
-  const orig = tracks.find((t) => t.original);
+  const orig = tracks.find((t) => t.original && !t.side) || tracks.find((t) => !t.side);
   const liked = profilePick("audioLang");
   const mine = liked ? tracks.find((t) => !t.side && sameAudio(t.language, liked)) : null;
   const pick = mine || orig;

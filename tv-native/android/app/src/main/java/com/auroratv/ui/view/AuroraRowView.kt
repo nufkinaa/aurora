@@ -6,10 +6,10 @@ import android.view.View
 import com.auroratv.ui.UiTheme
 import com.auroratv.ui.anim.AuroraClock
 import com.auroratv.ui.anim.AuroraDriver
-import com.auroratv.ui.anim.AuroraSpring
 import com.auroratv.ui.row.PaintOrder
 import com.auroratv.ui.row.RowAim
 import com.auroratv.ui.row.RowMath
+import com.auroratv.ui.row.Slide
 import com.facebook.react.uimanager.PixelUtil
 import com.facebook.react.views.view.ReactViewGroup
 
@@ -23,13 +23,15 @@ class AuroraRowView(context: Context) : ReactViewGroup(context) {
 
   /** translateX, dp. */
   private var value = 0.0
-  private var spring: AuroraSpring? = null
+  private var slide: Slide? = null
+  /** Where it rests, or will, dp. */
+  private var rest = 0.0
   private val driver = object : AuroraDriver {
     override fun step(frameTimeNanos: Long): Boolean {
-      val d = spring ?: return true
+      val d = slide ?: return true
       value = d.step(frameTimeNanos, value)
       apply()
-      if (d.finished) spring = null
+      if (d.finished) slide = null
       return d.finished
     }
   }
@@ -45,8 +47,13 @@ class AuroraRowView(context: Context) : ReactViewGroup(context) {
 
   private fun leftOf(slot: View) = PixelUtil.toDIPFromPixel(slot.left.toFloat()).toDouble()
 
+  /** To where the card in focus has it: also when the shelf became shorter or longer (rowWindow.ts mounts for there). */
+  fun fit() = slideTo(aim.rest())
+
   private fun slideTo(to: Double?) {
-    spring = AuroraSpring(UiTheme.slideSpring, to ?: return)
+    if (to == null || to == rest) return
+    rest = to
+    slide = Slide(UiTheme.slideSpring, to)
     AuroraClock.add(driver)
   }
 
@@ -95,12 +102,13 @@ class AuroraRowView(context: Context) : ReactViewGroup(context) {
   fun resetForRecycle() {
     onDropped()
     value = 0.0
+    rest = 0.0
     translationX = 0f
     aim.reset()
   }
 
   fun onDropped() {
-    spring = null
+    slide = null
     AuroraClock.remove(driver)
   }
 }

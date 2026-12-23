@@ -79,7 +79,7 @@ One entry per **kind of thing that went wrong**, with a count — forty failed p
 
 | Field | Meaning |
 |---|---|
-| `k` | the kind: `js` uncaught error · `promise` unhandled rejection · `console` console.error / console.warn · `http` a request answered ≥ 400 or not at all · `img` a picture that would not load · `media` the video element, hls.js or ExoPlayer · `sw` service worker · `stall` the main/JS thread or the player stood still · `crash` the last run ended while on screen · `mem` the system asked for memory back · `ws` the live socket · `update` the TV's self-update |
+| `k` | the kind: `js` uncaught error · `promise` unhandled rejection · `console` console.error / console.warn · `http` a request answered ≥ 400 or not at all · `img` a picture that would not load · `media` the video element, hls.js or ExoPlayer · `sw` service worker · `stall` the main/JS thread or the player stood still · `crash` the last run ended while on screen (an uncaught error that closed the app is said by the next run, as `js` with `fatal`) · `mem` the system asked for memory back · `ws` the live socket · `update` the TV's self-update |
 | `l` | `error` or `warn` |
 | `m` | the reduced message. For `http` and `img`: the method and the address's shape — the server builds the sentence (`GET /api/item/:id → 404`) itself |
 | `s` | where, website only: the first two frames in the app's own files as `screens/player.js:onStall` — no line, column, host or version stamp. The TV sends none (Hermes stacks are byte offsets) |
@@ -89,11 +89,11 @@ One entry per **kind of thing that went wrong**, with a count — forty failed p
 
 The fingerprint — the id a kind is known by — is made **on the server**: `sha1(app | kind | reduced message | reduced location)`, ten characters. Because numbers, ids, hosts, paths and line numbers are gone before it is computed, the same fault from any device in any week is the same fingerprint, and a new release does not make every error "new".
 
-Client limits: one entry per kind (repeats count up), 40 kinds a session, 120 kinds a device a day, 20 entries a batch; a batch that did not get through keeps its reports for the next one; nothing is sent offline; everything held is forgotten when the switch is off.
+Client limits: one entry per kind (repeats count up), 40 kinds a session (an app that runs on into another day begins again), 120 kinds a device a day, 20 entries a batch; a batch that did not get through keeps its reports for the next one; nothing is sent offline; everything held is forgotten when the switch is off.
 
 ### Timings (`tel.t`)
 
-`[name, milliseconds, split]`. The same names and the same definitions on the website and the TV, so the two compare.
+`[name, milliseconds, split]`. The same names and the same definitions on the website and the TV, so the two compare. In the apps, what the app was left in the middle of (another app, the TV switched off) is not timed; an update is.
 
 | Name | From → to | Split |
 |---|---|---|

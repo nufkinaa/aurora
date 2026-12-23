@@ -1,12 +1,13 @@
 // A poster to press, with something laid over it: for the few big pictures one chooses from. (A shelf's
 // or a grid's card is Card.tsx, which native draws.)
-import React from 'react';
+import React, {useState} from 'react';
 import {Image, StyleSheet, Text, View} from 'react-native';
 import Focusable from './Focusable';
 import {artSrc} from '../api';
 import theme from '../theme';
 
 const {cardAura, colors, radius} = theme;
+const AGAIN_MS = 1500; // (as a card: CardImageLadder.kt)
 
 export default function Pic({title, uri, width, focus, edgeLeft, onPress, onLongPress, onFocusChange, children, label, uiId, ref}: {
   title: string;
@@ -25,6 +26,9 @@ export default function Pic({title, uri, width, focus, edgeLeft, onPress, onLong
   ref?: React.Ref<unknown>;
 }) {
   const src = artSrc(uri, width).src;
+  // The address that did not come (the server was still fetching it): it is asked for once more.
+  const [late, setLate] = useState('');
+  const again = !!src && late === src.uri;
   return (
     <Focusable
       ref={ref as never}
@@ -42,7 +46,14 @@ export default function Pic({title, uri, width, focus, edgeLeft, onPress, onLong
       <Text style={styles.name} numberOfLines={4}>
         {title}
       </Text>
-      {src ? <Image source={src} style={styles.image} fadeDuration={0} /> : null}
+      {src ? (
+        <Image
+          source={again ? {...src, uri: `${src.uri}${src.uri.includes('?') ? '&' : '?'}r=1`} : src}
+          style={styles.image}
+          fadeDuration={0}
+          onError={again ? undefined : () => setTimeout(setLate, AGAIN_MS, src.uri)}
+        />
+      ) : null}
       <View style={styles.rim} />
       {children ? <View style={StyleSheet.absoluteFill}>{children}</View> : null}
     </Focusable>

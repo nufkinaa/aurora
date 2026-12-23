@@ -155,9 +155,9 @@ const wire = () => {
   cap("seeking", (v) => {
     const last = ring.items[ring.items.length - 1];
     // a drag along the bar is one seek: from where it began to where it ends
-    if (last && last.k === "play" && last.e === "seek" && Date.now() - last.at < 1500) {
+    if (last && last.k === "play" && last.e === "seek" && Date.now() - last.when < 1500) {
       last.to = at(v);
-      last.at = Date.now();
+      last.when = Date.now();
     } else trail("play", { e: "seek", from: Math.round(pos * 10) / 10, to: at(v) });
     seekAt = Date.now();
   });

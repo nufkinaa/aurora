@@ -9,11 +9,12 @@ import Btn from '../components/Btn';
 import Icon from '../components/Icon';
 import {ErrorState} from '../components/States';
 import Words from '../components/Words';
-import {api, ApiError, ChildModeView} from '../api';
+import {api, ChildModeView} from '../api';
 import {useApp} from '../AppContext';
-import {adminWord, WORDS} from '../authFlow';
-import {AGES, ageWords, childModeChanged, keepsLine, limitOf, validCode} from '../childMode';
+import {adminWord, serverWords, WORDS} from '../authFlow';
+import {AGES, ageWords, childModeChanged, keepsLine, limitOf, own, validCode} from '../childMode';
 import {RootStackParamList} from '../navigation';
+import {leavePage} from '../navLock';
 import theme from '../theme';
 import {useRouteShown} from '../useRouteShown';
 import ChooseSecret from './ChooseSecret';
@@ -30,7 +31,6 @@ const PASSCODE = {
   clean: digits,
   input: PIN,
 };
-const wordsOf = (e: unknown) => (e instanceof ApiError && e.status ? e.message : WORDS.offline);
 
 type Step = 'ages' | 'choose' | 'older' | 'leave' | 'forgot';
 
@@ -47,14 +47,14 @@ export default function ChildMode({navigation}: NativeStackScreenProps<RootStack
   useRouteShown(!!view);
 
   const load = useCallback(() => {
-    setWrong('');
     api
       .childMode(profileId)
       .then(v => {
+        setWrong(''); // (not before: "Try again" would go while it tries, and the remote's focus with it)
         setView(v);
         if (v.on && v.maxAge !== null) setAge(v.maxAge);
       })
-      .catch(e => setWrong(wordsOf(e)));
+      .catch(e => setWrong(serverWords(e)));
   }, [profileId]);
   useEffect(() => {
     load();
@@ -73,14 +73,18 @@ export default function ChildMode({navigation}: NativeStackScreenProps<RootStack
         },
   );
 
-  // (AppRoot follows: the lock, everything held dropped, Home, the toast)
+  // (AppRoot follows: the lock, everything held dropped, Home, the toast. Its socket hears of the change first,
+  // and would say it without the note)
   const ours = async (request: Promise<{profile: Parameters<typeof limitOf>[0]}>, note?: string) => {
+    own.asking = true;
     try {
       const r = await request;
       childModeChanged({profileId, kids: limitOf(r.profile), note});
     } catch (e) {
       setCode('');
-      return wordsOf(e);
+      return serverWords(e);
+    } finally {
+      own.asking = false;
     }
   };
   const press = async (request: () => Promise<{profile: Parameters<typeof limitOf>[0]}>) => {
@@ -193,7 +197,7 @@ export default function ChildMode({navigation}: NativeStackScreenProps<RootStack
         ) : (
           <Btn uiId="child.off" primary label="Leave Children mode" hasTVPreferredFocus onPress={() => setStep('leave')} />
         )}
-        <Btn label={now === null ? 'Cancel' : 'Stay'} onPress={() => navigation.goBack()} />
+        <Btn label={now === null ? 'Cancel' : 'Stay'} onPress={() => leavePage(navigation)} />
       </View>
       {wrong ? <Text style={styles.wrong}>{wrong}</Text> : null}
     </View>

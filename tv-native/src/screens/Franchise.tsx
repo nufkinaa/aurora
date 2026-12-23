@@ -1,7 +1,7 @@
 // A series of films and shows in order, as posters: one button plays the next one not seen, a press on a
 // poster opens it. The order (as they came out, or as the story goes) is kept for this person on the server.
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {ActivityIndicator, FlatList, StyleSheet, View} from 'react-native';
+import {ActivityIndicator, AppState, FlatList, StyleSheet, View} from 'react-native';
 import {NativeStackScreenProps} from '@react-navigation/native-stack';
 import Btn from '../components/Btn';
 import Card, {CARD_W} from '../components/Card';
@@ -13,17 +13,20 @@ import {api, FranchiseEntry, FranchiseOrderId, FranchisePage, HeroItem} from '..
 import {useApp} from '../AppContext';
 import {useFocusFallback, useIsLive} from '../focus';
 import {entryItem, entryNumber, entryStateWord, firstFocusIndex, FR_WORDS, showOrderSwitch} from '../franchiseRules';
+import {sameItem} from '../homeMerge';
 import {RootStackParamList} from '../navigation';
 import {canNavigate} from '../navLock';
 import theme, {useTvMetrics} from '../theme';
 import {showToast} from '../toast';
+import {onHouseholdChanged} from '../householdLive';
 import {useRouteShown} from '../useRouteShown';
 
 const {colors, spacing, CLEARANCE} = theme;
 type Poster = HeroItem & {entry: FranchiseEntry};
 const posterOf = (entry: FranchiseEntry): Poster => {
   const n = entryNumber(entry);
-  return {...entryItem(entry), title: n ? `${n}. ${entry.title}` : entry.title, meta: entryStateWord(entry) || (n ? String(entry.year || '') : FR_WORDS.optional), entry};
+  // (`showTitle`: its poster is looked for by the name alone, not by "1. Iron Man")
+  return {...entryItem(entry), title: n ? `${n}. ${entry.title}` : entry.title, showTitle: entry.title, meta: entryStateWord(entry) || (n ? String(entry.year || '') : FR_WORDS.optional), entry};
 };
 
 export default function Franchise({route, navigation}: NativeStackScreenProps<RootStackParamList, 'Franchise'>) {
@@ -48,9 +51,18 @@ export default function Franchise({route, navigation}: NativeStackScreenProps<Ro
       on = false;
     };
   }, [id, profileId, want, tries, live]);
+  // (or on a phone, while the app was put away with this open)
+  useEffect(() => {
+    if (!live) return;
+    const sub = AppState.addEventListener('change', s => s === 'active' && setTries(n => n + 1));
+    return () => sub.remove();
+  }, [live]);
+  // (or on another device, while this page stands open)
+  useEffect(() => (live ? onHouseholdChanged(() => setTries(n => n + 1)) : undefined), [live]);
   const order = (o: string) => {
     api.franchiseSetOrder(id, profileId, o as FranchiseOrderId).catch(() => showToast("That didn't work. Try again."));
     setWant(o as FranchiseOrderId);
+    setTries(n => n + 1); // (the same word again, when it did not work the first time)
   };
 
   const open = useCallback(
@@ -59,7 +71,12 @@ export default function Franchise({route, navigation}: NativeStackScreenProps<Ro
     },
     [navigation],
   );
-  const posters = useMemo(() => (page?.entries || []).map(posterOf), [page]);
+  // (back from a title: what did not change is the same poster, and its card is not made again)
+  const last = useRef<Poster[]>([]);
+  const posters = useMemo(() => {
+    const was = last.current;
+    return (last.current = (page?.entries || []).map(posterOf).map((p, i) => (sameItem(was[i], p) ? was[i] : p)));
+  }, [page]);
   const next = page?.entries[firstFocusIndex(page.entries)];
   const play = () => {
     if (!next || !canNavigate(navigation)) return;
@@ -86,9 +103,10 @@ export default function Franchise({route, navigation}: NativeStackScreenProps<Ro
           keyExtractor={(p, i) => `${p.imdbId}${i}`}
           columnWrapperStyle={styles.row}
           contentContainerStyle={[styles.grid, {paddingBottom: CLEARANCE.below + safeBottom}]}
-          initialNumToRender={cols * 2}
-          maxToRenderPerBatch={cols}
-          windowSize={5}
+          // (these count rows)
+          initialNumToRender={3}
+          maxToRenderPerBatch={2}
+          windowSize={11}
           removeClippedSubviews={false} // (a clipped head cannot be reached with UP)
           ListHeaderComponentStyle={styles.head}
           ListHeaderComponent={

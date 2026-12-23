@@ -103,9 +103,17 @@ test('the subtitle track for a language: by tag, by label for the three, the ★
   expect(subForLang(tracks, 'off')).toBeNull();
   expect(subForLang([], 'he')).toBeNull();
 });
+test('"Play on TV" in English: the whole subtitle, not the one for the deaf that is listed first', () => {
+  const tracks = buildTracks([
+    {label: 'English (SDH)', url: '/s/1', lang: 'en', sdh: true},
+    {label: 'English', url: '/s/2', lang: 'en'},
+  ]);
+  expect(subForLang(tracks, 'en')?.url).toBe('/s/2');
+});
 
 test('the dub for a language', () => {
   const list = [
+    {index: 3, language: 'eng', side: true}, // (a commentary that comes first in the file)
     {index: 0, language: 'eng'},
     {index: 1, language: 'heb'},
     {index: 2, language: null},

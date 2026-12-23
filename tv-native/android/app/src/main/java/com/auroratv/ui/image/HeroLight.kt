@@ -39,16 +39,18 @@ object HeroLight {
     // a picture with a dark edge gives all its light, a bright one only as much as words can stand on
     val edge = luma(mean(px, w, 0, max(1, (w * .28).toInt()), 0, h))
     val strength = minOf(.8, 80 / (edge + 1), 175 / (cells.maxOf { luma(it) } + 1)).coerceAtLeast(.3)
+    // how much of each cell reaches a dot: so much for its column, so much for its row
+    val across = DoubleArray(W * COLS) { i -> reach((i / COLS + .5) / W * COLS - (i % COLS + .5), .5) }
+    val down = DoubleArray(H * ROWS) { i -> reach((i / ROWS + .5) / H * ROWS - (i % ROWS + .5), .72) }
     val out = IntArray(W * H)
+    val rgb = DoubleArray(3)
     for (y in 0 until H) for (x in 0 until W) {
       val u = (x + .5) / W
       val v = (y + .5) / H
-      val rgb = DoubleArray(3)
+      rgb.fill(0.0)
       var sum = 0.0
       for (i in cells.indices) {
-        val dx = u * COLS - (i % COLS + .5)
-        val dy = v * ROWS - (i / COLS + .5)
-        val k = exp(-(dx * dx) / .5 - (dy * dy) / .72)
+        val k = across[x * COLS + i % COLS] * down[y * ROWS + i / COLS]
         sum += k
         for (c in 0..2) rgb[c] += cells[i][c] * k
       }
@@ -63,6 +65,8 @@ object HeroLight {
     }
     return out
   }
+
+  private fun reach(d: Double, wide: Double) = exp(-(d * d) / wide)
 
   private fun luma(c: DoubleArray) = .3 * c[0] + .59 * c[1] + .11 * c[2]
 

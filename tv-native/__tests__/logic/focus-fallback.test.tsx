@@ -5,14 +5,14 @@ import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 
 jest.mock('react-native', () => ({useTVEventHandler: () => {}, TextInput: 'TextInput'}));
-jest.mock('../../src/components/Sheet', () => ({sheetStyles: {}}));
+jest.mock('../../src/components/Sheet', () => ({sheetStyles: {}, PanelFocus: require('react').createContext(() => {})}));
 jest.mock('../../src/theme', () => ({__esModule: true, default: {colors: {}}}));
 jest.mock('@react-navigation/native', () => ({NavigationContext: require('react').createContext(null)}));
 jest.mock('../../src/settle', () => ({noteMove: () => {}}));
 
 import {NavigationContext} from '@react-navigation/native';
 import Field from '../../src/components/Field';
-import {atLeftEdge, captureFocus, noteFocus, noteFocusLost, useFocusFallback} from '../../src/focus';
+import {atLeftEdge, captureFocus, noteFocus, noteFocusLost, useFocusFallback, useKeyTrap} from '../../src/focus';
 
 const Ctx = NavigationContext as unknown as React.Context<unknown>;
 const node = () => ({requestTVFocus: jest.fn()});
@@ -95,6 +95,33 @@ describe('a page that was covered', () => {
     expect(button.requestTVFocus).not.toHaveBeenCalled();
   });
 
+  // Hold OK on a card, Details, Back: Home stood at its top.
+  it('has it go back to the card whose sheet opened the other page', () => {
+    const Sheet = () => (useKeyTrap(true), null);
+    const button = node();
+    const card = node();
+    const line = node();
+    const on: {on: boolean; blur?: () => void} = {on: true};
+    const at = (sheet: boolean) => <><Ctx.Provider value={nav(on)}><Screen target={button} /></Ctx.Provider>{sheet ? <Sheet /> : null}</>;
+    noteFocus(card, false);
+    show(at(true));
+    noteFocus(line, false);
+    // "Details": the sheet goes and the page is left in one breath; Android's word of the card comes later, or never
+    act(() => tree!.update(at(false)));
+    noteFocusLost(line);
+    expect(card.requestTVFocus).toHaveBeenCalledTimes(1);
+    on.on = false;
+    on.blur!();
+    const player = node();
+    noteFocus(player, false);
+    on.on = true;
+    card.requestTVFocus.mockImplementation(() => noteFocus(card, false));
+    noteFocusLost(player);
+    jest.advanceTimersByTime(500);
+    expect(card.requestTVFocus).toHaveBeenCalledTimes(2);
+    expect(button.requestTVFocus).not.toHaveBeenCalled();
+  });
+
   it('gives it to its first button when that is gone', () => {
     const {button, card, player} = cover();
     noteFocusLost(player);
@@ -141,4 +168,18 @@ it("LEFT in the search field is the menu's, which gives the focus to the button 
   act(() => tree?.unmount());
   show(<Field />);
   expect(atLeftEdge()).toBe(false);
+});
+
+// "Type somebody else's code", then Back: the panel had taken its own field for what opened it.
+it('a panel with a text field gives the focus back to what opened it', () => {
+  const Panel = () => {
+    useKeyTrap(true);
+    return <Field />;
+  };
+  const opener = node();
+  noteFocus(opener, false);
+  show(<Panel />);
+  act(() => tree!.unmount());
+  tree = null;
+  expect(opener.requestTVFocus).toHaveBeenCalledTimes(1);
 });

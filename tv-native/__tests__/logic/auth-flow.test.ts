@@ -23,6 +23,13 @@ test('a wrong sign-in reads the same whatever was wrong (no account is given awa
   }
 });
 
+test('the right password of somebody the admin locked: the server says so, not that the two do not match', () => {
+  expect(refusalWords({status: 401, message: 'that profile is locked — talk to Elia'}, 'signin')).toEqual({
+    field: null,
+    words: 'That profile is locked — talk to Elia.',
+  });
+});
+
 test('too many tries carries the wait; no answer is the connection words', () => {
   expect(refusalWords({status: 429, message: 'slow down', retryAfter: 600}, 'signin').words).toBe(
     'Too many tries. Wait 10 minutes, then try again.',

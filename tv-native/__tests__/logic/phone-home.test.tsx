@@ -55,11 +55,13 @@ const open = async () => {
 const hero = (tree: TestRenderer.ReactTestRenderer) => tree.root.findByType('Hero' as never).props;
 const shelf = (tree: TestRenderer.ReactTestRenderer) => tree.root.findByType('Shelf' as never).props;
 const press = (tree: TestRenderer.ReactTestRenderer) => act(async () => tree.root.findByProps({uiId: 'home.hero.play'}).props.onPress());
+declare const performance: {now: () => number};
 let clock = 1000;
 beforeEach(() => {
   mockFocused = true;
   mockNav.push.mockClear();
   jest.spyOn(Date, 'now').mockImplementation(() => (clock += 1));
+  jest.spyOn(performance, 'now').mockImplementation(() => (clock += 1));
   clock += 10000;
 });
 afterEach(() => jest.restoreAllMocks());

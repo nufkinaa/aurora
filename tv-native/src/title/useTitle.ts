@@ -1,21 +1,23 @@
 // What a title's page knows, and how it keeps up: the copy that is here, the catalogue's half, how far this
 // person is, and what is on its way.
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {api, DiscoverMeta, forgetMemo, HeroItem, Item, MarkEntry, MyDownload, ProfileState, Progress, saidOf, Stream} from '../api';
-import {adminWord} from '../authFlow';
+import {api, DiscoverMeta, forgetMemo, HeroItem, Item, MarkEntry, MyDownload, ProfileState, saidOf, Stream} from '../api';
+import {adminWord, noAnswer} from '../authFlow';
 import {libMatch, resolveImdb, SLOW_READ_MS} from '../detailLogic';
 import {shareOf, whenWords} from '../downloadsPage';
-import {imdbOf} from '../leadWords';
+import {imdbOf, libraryIdOf} from '../leadWords';
 import {useMe} from '../navSection';
 import {isOpen, onMessage} from '../realtime';
 import type {ReleaseStatus} from '../releaseWords';
 import {showToast} from '../toast';
-import {buildTitle, Ep, isWatched, markOf, progressOf, Title, watchId} from './data';
+import {buildTitle, Ep, isWatched, markOf, Title} from './data';
 import {alive, bestOf, isLive} from './get';
 
 export const FAILED = "That didn't work. Try again.";
 // What is here waits this long for the catalogue's half, no longer.
 const LATE_MS = 700;
+// The server waits 2.5 seconds for the catalogue, answers 502, and has it a moment later: asked again after these.
+const NOT_YET_MS = [1000, 4000];
 // A download that landed this recently may not be in the kept library list yet.
 const JUST_NOW_MS = 10 * 60000;
 
@@ -23,19 +25,30 @@ const JUST_NOW_MS = 10 * 60000;
 export type Gone = {why: 'closed' | 'missing' | 'failed'; message: string};
 type Refused = Error & {status?: number; passwordResetRequired?: boolean; gone?: {was: {imdbId: string | null} | null}};
 const goneOf = (e: Refused): Gone => ({why: e.status === 403 && !e.passwordResetRequired ? 'closed' : e.status === 404 ? 'missing' : 'failed', message: saidOf(e)});
-// Where each place was before it was marked as watched here: marked back, it is there again.
-const before = new Map<string, Progress>();
+/** The server's word on which title a file that has gone was. */
+const wasOf = (e: Refused): string | null => e.gone?.was?.imdbId || null;
 const MARKS_AT_ONCE = 250; // (one request takes at most this many)
 
-const libraryIdOf = (c: HeroItem): string | null =>
-  c.source === 'stream' ? c.inLibrary || (c.away && c.showId) || null : /^(tt\d|torrent\||stream\|)/.test(String(c.id)) || !c.id ? c.inLibrary || null : c.id;
-
-const findHere = async (kind: 'movie' | 'show', name: string, year: number | null | undefined, imdbId: string | null, fresh = false) => {
-  const pool = await api.shelf(kind, fresh);
-  return (imdbId && pool.find(i => i.imdbId === imdbId)) || libMatch(pool, name, year) || null;
+type Which = {kind: 'movie' | 'show'; name: string; year?: number | null; imdbId: string | null};
+/** The copy that is here. One whose id is gone may have another beside it (a version was deleted, and the card is
+ *  older than that): then that one. */
+const findHere = async (id: string | null, {kind, name, year, imdbId}: Which, profileId: string, again = false): Promise<Item | null> => {
+  let lost: Refused | null = null;
+  if (id)
+    try {
+      return await api.item(id, profileId, again);
+    } catch (e) {
+      lost = e as Refused;
+      if (lost.status !== 404) throw e;
+    }
+  const hit = libMatch(await api.shelf(kind, again || !!lost), name, year, imdbId || (lost && wasOf(lost)));
+  if (hit && hit.id !== id) return api.item(hit.id, profileId, again);
+  if (lost) throw lost;
+  return null;
 };
 
-export function useTitle(card: HeroItem, profileId: string, live: boolean, onEnded: (job: MyDownload) => void) {
+/** `onEnded`: one on its way landed or came to nothing (`meanwhile`: while nobody saw the page). */
+export function useTitle(card: HeroItem, profileId: string, live: boolean, onEnded: (job: MyDownload, meanwhile?: boolean) => void) {
   const [lib, setLib] = useState<Item | null>(null);
   const [known, setKnown] = useState(false); // whether it is here has been answered
   const [meta, setMeta] = useState<DiscoverMeta | null>(null);
@@ -51,6 +64,10 @@ export function useTitle(card: HeroItem, profileId: string, live: boolean, onEnd
   const [sure, setSure] = useState(false);
   const [torrentsOff, setTorrentsOff] = useState<boolean | null>(null);
   const [tries, setTries] = useState(0);
+  const askAgain = useCallback(() => {
+    setCut(false);
+    setTries(n => n + 1);
+  }, []);
   const kids = !!useMe(profileId)?.kids;
   const kind = (lib || card).type === 'show' ? 'show' : 'movie';
 
@@ -64,24 +81,22 @@ export function useTitle(card: HeroItem, profileId: string, live: boolean, onEnd
     api.torrentsOff().then(off => on && setTorrentsOff(off));
     (async () => {
       let item: Item | null = null;
-      let was: string | null = null; // (the server's word on which title a file that has gone was)
+      let was: string | null = null;
       try {
-        if (id) item = await api.item(id, profileId);
-        else {
-          const hit = await findHere(of, c.title, c.year, imdb);
-          if (hit) item = await api.item(hit.id, profileId);
-        }
+        item = await findHere(id, {kind: of, name: c.title, year: c.year, imdbId: imdb}, profileId);
       } catch (e) {
         // (a copy that has gone: the title's page stays, as one that is not here)
         const err = e as Refused;
-        if (on && !err.status) setCut(true);
-        was = err.gone?.was?.imdbId || null;
-        if (id && (err.status !== 404 || !(imdb || was))) {
-          if (on) setGone(goneOf(err));
-          return;
+        if (!on) return;
+        if (noAnswer(err)) {
+          setCut(true);
+          if (now.current.lib || !id) return; // (asked again: what the page shows stays, and not known is not "not here")
         }
+        was = wasOf(err);
+        if (id && (err.status !== 404 || !(imdb || was))) return setGone(goneOf(err));
       }
       if (!on) return;
+      setGone(g => (g?.why === 'failed' ? null : g)); // (asked again, and it answers)
       setLib(item);
       setKnown(true);
       const which = imdb || item?.imdbId || was || (await resolveImdb(item?.type === 'show' ? 'show' : of, item?.title || c.title, item?.year || c.year));
@@ -89,34 +104,44 @@ export function useTitle(card: HeroItem, profileId: string, live: boolean, onEnd
       setImdbId(which);
       if (!which) setAsked(true);
     })();
-    const slow = setTimeout(() => on && setLate(true), LATE_MS);
     return () => {
       on = false;
-      clearTimeout(slow);
     };
   }, [profileId, tries]);
+  useEffect(() => {
+    if (asked) return;
+    const slow = setTimeout(() => setLate(true), LATE_MS);
+    return () => clearTimeout(slow);
+  }, [asked]);
 
   // ---- the catalogue's half ----------------------------------------------------------------------------------
   useEffect(() => {
     if (!imdbId) return;
     let on = true;
-    api.discoverMeta(kind === 'show' ? 'series' : 'movie', imdbId).then(
-      m => {
-        if (!on) return;
-        setMeta(m);
-        setUnsaid(false);
-        setAsked(true);
-      },
-      (e: Refused) => {
-        if (!on) return;
-        if (goneOf(e).why === 'closed') setGone(goneOf(e));
-        if (!e.status) setCut(true);
-        setUnsaid(e.status !== 404);
-        setAsked(true);
-      },
-    );
+    let again: ReturnType<typeof setTimeout> | undefined;
+    const ask = (nth: number) =>
+      api.discoverMeta(kind === 'show' ? 'series' : 'movie', imdbId).then(
+        m => {
+          if (!on) return;
+          setMeta(m);
+          setUnsaid(false);
+          setAsked(true);
+        },
+        (e: Refused) => {
+          if (!on) return;
+          if (goneOf(e).why === 'closed') setGone(goneOf(e));
+          if (!e.status) setCut(true);
+          setUnsaid(e.status !== 404);
+          const notYet = e.status === 502 && nth < NOT_YET_MS.length;
+          if (notYet) again = setTimeout(() => ask(nth + 1), NOT_YET_MS[nth]);
+          // (a film can do without; a show that is not here has no episodes yet: it waits for the first of these)
+          if (!notYet || nth || kind === 'movie') setAsked(true);
+        },
+      );
+    ask(0);
     return () => {
       on = false;
+      clearTimeout(again);
     };
   }, [imdbId, kind, tries]);
 
@@ -130,8 +155,8 @@ export function useTitle(card: HeroItem, profileId: string, live: boolean, onEnd
       const was = now.current;
       forgetMemo('/api/item/');
       try {
-        const here = id || was.lib?.id || (await findHere(was.isShow ? 'show' : 'movie', was.name, was.year, was.imdbId, true))?.id;
-        if (here) setLib(await api.item(here, profileId, true));
+        const here = await findHere(id || was.lib?.id || null, {kind: was.isShow ? 'show' : 'movie', name: was.name, year: was.year, imdbId: was.imdbId}, profileId, true);
+        if (here) setLib(here);
       } catch (e) {
         if ((e as Refused).status === 404) setLib(null);
       }
@@ -149,26 +174,41 @@ export function useTitle(card: HeroItem, profileId: string, live: boolean, onEnd
     },
     [],
   );
+  // (a page that lies under another one, or on a TV that sleeps, looks when it is seen again)
+  const older = useRef(false);
+  useEffect(() => {
+    if (live && older.current) rereadSoon();
+    older.current = false;
+    return onMessage('library_updated', () => (live ? rereadSoon() : void (older.current = true)));
+  }, [live, rereadSoon]);
 
   // ---- how far this person is: read each time the page is looked at -------------------------------------------
+  /** Resolves to whether it is known now: with no answer and nothing kept, a show's Play would mean its first episode. */
   const readState = useCallback(
     () =>
       api.state(profileId).then(
         s => {
           setState(s);
           setStateKnown(true);
+          return true;
         },
-        (e: Refused) => {
-          if (!e?.status) setCut(true);
+        e => {
+          if (noAnswer(e)) setCut(true);
           setStateKnown(true);
+          return !noAnswer(e) || !!api.stateKept(profileId);
         },
       ),
     [profileId],
   );
+  if (sure && !live) setSure(false); // (back from the player, what was read before it is one episode old)
   const none = !stateKnown;
   useEffect(() => {
-    if (live) readState().then(() => setSure(true));
+    let on = true;
+    if (live) readState().then(yes => on && yes && setSure(true));
     else if (none) readState();
+    return () => {
+      on = false;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [live, readState, tries]);
 
@@ -177,32 +217,39 @@ export function useTitle(card: HeroItem, profileId: string, live: boolean, onEnd
   const [jobsKnown, setJobsKnown] = useState(false);
   const [admin, setAdmin] = useState(adminWord());
   const jobsNow = useRef(jobs);
+  const jobsDrawn = useRef(jobs);
   const ended = useRef(onEnded);
   ended.current = onEnded;
   const keep = useCallback((next: MyDownload[]) => {
-    const was = jobsNow.current;
-    // (the server says how far every second: only what the page can show draws it again)
+    const was = jobsDrawn.current;
+    // (the server says how far every second: only what is seen to be another than what stands there draws it again)
     const same = was.length === next.length && next.every((j, i) => j.id === was[i].id && whenWords(j) === whenWords(was[i]) && Math.abs((shareOf(j) || 0) - (shareOf(was[i]) || 0)) < 0.005);
     jobsNow.current = next;
-    if (!same) setJobs(next);
+    if (same) return;
+    jobsDrawn.current = next;
+    setJobs(next);
   }, []);
-  const addJob = useCallback((j: MyDownload) => keep([...jobsNow.current.filter(x => x.id !== j.id), {...j, mine: true}]), [keep]);
+  // (each keeps its place: with two on their way, moved to the end every second, the page was drawn every time)
+  const put = useCallback((j: MyDownload) => keep(jobsNow.current.some(x => x.id === j.id) ? jobsNow.current.map(x => (x.id === j.id ? j : x)) : [...jobsNow.current, j]), [keep]);
+  const addJob = useCallback((j: MyDownload) => put({...j, mine: true}), [put]);
   useEffect(() => {
     if (!live || !imdbId) return;
     let on = true;
     let readAt = 0;
+    let heard = false; // (a TV that wakes may have no Wi-Fi yet: its first answer counts, not its first question)
     const ours = (j: MyDownload) => j.imdbId === imdbId && !j.replaces;
     const read = async () => {
-      const fresh = !readAt;
       readAt = Date.now();
       const list = await api.myDownloads(profileId).catch(() => null);
       if (!on) return;
       setJobsKnown(true);
       if (!list) return;
+      const fresh = !heard;
+      heard = true;
       const mine = list.filter(ours);
       const running = mine.filter(isLive);
       const left = jobsNow.current.filter(j => !running.some(x => x.id === j.id));
-      left.forEach(j => ended.current(mine.find(x => x.id === j.id) || {...j, status: 'canceled'})); // (the socket missed it)
+      left.forEach(j => ended.current(mine.find(x => x.id === j.id) || {...j, status: 'canceled'}, fresh)); // (the socket missed it)
       if (left.length || (fresh && mine.some(j => j.status === 'done' && Date.now() - new Date(j.doneAt || 0).getTime() < JUST_NOW_MS))) rereadSoon();
       keep(running);
     };
@@ -215,25 +262,31 @@ export function useTitle(card: HeroItem, profileId: string, live: boolean, onEnd
         const j = d.job as MyDownload | undefined;
         if (!j || !ours(j)) return;
         const was = jobsNow.current.find(x => x.id === j.id);
-        if (isLive(j)) return keep([...jobsNow.current.filter(x => x.id !== j.id), {...was, ...j, mine: j.mine ?? was?.mine}]);
+        if (isLive(j)) return put({...was, ...j, mine: j.mine ?? was?.mine});
         keep(jobsNow.current.filter(x => x.id !== j.id));
         if (j.status === 'done') rereadSoon();
         if (was) ended.current(j);
       }),
       onMessage('download_removed', d => keep(jobsNow.current.filter(j => j.id !== String(d.id)))),
       onMessage('welcome', read), // (whatever the socket missed while it was down)
-      onMessage('library_updated', rereadSoon),
     ];
     return () => {
       on = false;
       clearInterval(timer);
       off.forEach(f => f());
     };
-  }, [live, imdbId, profileId, keep, rereadSoon]);
+  }, [live, imdbId, profileId, keep, put, rereadSoon]);
   const waitsForYes = jobs.some(j => j.status === 'pending');
   useEffect(() => {
     if (waitsForYes) api.serverInfo().then(i => setAdmin(adminWord(i.adminName)), () => {});
   }, [waitsForYes]);
+
+  // ---- watched on another device while the page stands open (a word said while this one had no line was not heard) ----
+  useEffect(() => {
+    if (!live) return;
+    const off = [onMessage('home_moved', d => void (String(d.profile || '') === profileId && readState())), onMessage('welcome', readState)];
+    return () => off.forEach(f => f());
+  }, [live, profileId, readState]);
 
   // ---- marked by hand ------------------------------------------------------------------------------------------
   const send = async (entries: MarkEntry[], then: () => void) => {
@@ -246,13 +299,9 @@ export function useTitle(card: HeroItem, profileId: string, live: boolean, onEnd
     readState();
   };
   const mark = (eps: (Ep | null)[], on: boolean, said = on ? 'Marked as watched' : 'Marked as not watched') => {
+    // (taken back, each is where it was: the server keeps that with the mark, and drops both once it is watched)
     const list = eps.filter(ep => isWatched(t, state, ep) !== on);
-    const keyOf = (ep: Ep | null) => `${profileId}|${watchId(t, ep)}`;
-    for (const ep of on ? list : []) {
-      const p = progressOf(t, state, ep);
-      if (p && !p.finished) before.set(keyOf(ep), p);
-    }
-    const as = (v: boolean) => list.map(ep => markOf(t, ep, v, v ? null : before.get(keyOf(ep))));
+    const as = (v: boolean) => list.map(ep => markOf(t, ep, v));
     return send(as(on), () => showToast(said, 5200, {label: 'Undo', onPress: () => send(as(!on), () => {})}));
   };
 
@@ -277,12 +326,14 @@ export function useTitle(card: HeroItem, profileId: string, live: boolean, onEnd
     /** Everything the page needs to say the right thing. */
     ready: known && stateKnown && torrentsOff !== null && (asked || (late && !!lib)),
     jobsKnown: jobsKnown || !imdbId,
+    /** Everything is asked again; what the page shows stays until there is an answer. */
+    askAgain,
+    /** The same, from the beginning. */
     retry: useCallback(() => {
+      askAgain();
       setGone(null);
-      setCut(false);
       if (!meta) setAsked(false);
-      setTries(n => n + 1);
-    }, [meta]),
+    }, [askAgain, meta]),
     reread,
     readState,
     addJob,

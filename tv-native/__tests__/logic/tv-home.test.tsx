@@ -14,6 +14,8 @@ const mockPeeks: any[] = [];
 let mockRail = 0;
 let mockFallback: {current: {requestTVFocus?: () => void} | null} = {current: null};
 const mockSettled: (() => void)[] = [];
+const mockWarmed: {id: string}[] = [];
+const mockMenu = jest.fn();
 function mockHost(name: string) {
   const R = jest.requireActual('react');
   return {__esModule: true, default: (p: Record<string, unknown>) => R.createElement(name, p, p.children as never)};
@@ -52,7 +54,7 @@ jest.mock('../../src/components/Row', () => {
   };
   return {__esModule: true, default: Row, shelfGeom: () => ({})};
 });
-jest.mock('../../src/components/NavRail', () => mockHost('NavRail'));
+jest.mock('../../src/components/NavRail', () => ({__esModule: true, askWhoElse: () => {}, default: () => (jest.requireActual('react').useEffect(() => mockMenu(), []), null)}));
 jest.mock('../../src/components/Btn', () => {
   const R = jest.requireActual('react');
   return {
@@ -73,6 +75,7 @@ jest.mock('../../src/focus', () => ({
   noteOwnFocusMove: () => {},
   pressMovedFocus: () => false,
   railOpen: () => false,
+  useUnderPanel: () => false,
   requestRailOpen: () => void mockRail++,
   useFocusFallback: (ref: typeof mockFallback) => void (mockFallback = ref),
   useIsLive: () => mockLive,
@@ -87,15 +90,14 @@ jest.mock('../../src/useListed', () => ({useListed: () => ({listed: false, toggl
 jest.mock('../../src/useParties', () => ({useParties: () => mockParties}));
 jest.mock('../../src/useRouteShown', () => ({useRouteShown: () => {}}));
 jest.mock('../../src/useUpdateOffer', () => ({useUpdateOffer: () => {}}));
-jest.mock('../../src/prefetch', () => ({warmItem: () => {}, warmSections: () => {}}));
-jest.mock('../../src/perfTier', () => ({glance: () => () => {}, measureOnce: () => {}, measured: () => true, isLite: () => false, readsAloud: async () => false}));
+jest.mock('../../src/prefetch', () => ({warmItem: (i: {id: string}) => void mockWarmed.push(i), warmSections: () => {}}));
+jest.mock('../../src/perfTier', () => ({glance: () => () => {}, measureOnce: () => () => {}, measured: () => true, isLite: () => false, readsAloud: async () => false}));
 
 import {api} from '../../src/api';
 import {notePlayed} from '../../src/playedHere';
 import Home from '../../src/screens/Home';
 
-const frames: (() => void)[] = [];
-(globalThis as {requestAnimationFrame?: unknown}).requestAnimationFrame = (f: () => void) => frames.push(f);
+(globalThis as {requestAnimationFrame?: unknown}).requestAnimationFrame = () => 1;
 (globalThis as {cancelAnimationFrame?: unknown}).cancelAnimationFrame = () => {};
 const film = (id: string, more: object = {}) => ({id, imdbId: `tt-${id}`, type: 'movie', title: id, source: 'downloaded', why: 'Because', ...more});
 const begun = film('begun', {progress: {position: 600, duration: 1200}});
@@ -115,7 +117,7 @@ const row = (t: Tree, title: string) => t.root.findAll(n => (n.type as unknown) 
 const name = (t: Tree) => t.root.findAll(n => typeof n.props.name === 'string' && 'imdb' in n.props)[0]?.props.name;
 let clock = 1000;
 beforeEach(() => {
-  mockFocused.length = mockPeeks.length = mockRail = 0;
+  mockFocused.length = mockPeeks.length = mockWarmed.length = mockRail = 0;
   mockLive = true;
   mockBegun = null;
   mockParties = [];
@@ -300,8 +302,8 @@ test('the words beside Continue Watching follow a new answer', async () => {
 test('Continue Watching comes in above the shelf they stand on: the page keeps that shelf in its place', async () => {
   mockData = page([film('v1')], []);
   const t = await open();
-  const slid: number[] = [];
-  t.root.findAll(n => (n.type as unknown) === 'Column')[0].props.api.current = {slideTo: (to: number) => slid.push(to), setTargets: () => {}};
+  let targets: number[] = []; // (where the column goes by itself for each shelf)
+  t.root.findAll(n => (n.type as unknown) === 'Column')[0].props.api.current = {setTargets: (to: number[]) => (targets = to)};
   const lies = (title: string, y: number, height: number) => {
     let n: TestRenderer.ReactTestInstance | null = row(t, title);
     while (n && !n.props.onLayout) n = n.parent;
@@ -309,15 +311,33 @@ test('Continue Watching comes in above the shelf they stand on: the page keeps t
   };
   lies('New', 415, 260);
   await act(async () => row(t, 'New').props.onItemFocus(film('n1'), 0));
-  slid.length = frames.length = 0;
   mockData = page([film('v1')], [begun]);
   await act(async () => t.update(el()));
   lies('Continue Watching', 415, 230);
   lies('New', 645, 260);
   t.root.findAll(n => (n.type as unknown) === 'Column')[0].props.onLayout({nativeEvent: {layout: {height: 2000}}});
-  await act(async () => frames.splice(0).forEach(f => f()));
-  expect(slid).toHaveLength(1);
-  expect(slid[0]).toBeLessThan(-300);
+  expect(targets[1]).toBeLessThan(-300);
+  expect([0, 1].map(i => row(t, 'New').props.holdsFocus(i))).toEqual([false, true]);
+});
+
+test('focus on a button of the suggestion: what the press needs is read, as for a card. Not on one about something else', async () => {
+  mockParties = [{code: 'x', host: 'Dana', title: 'Dune', mine: false}];
+  mockData = page([film('w1')], [begun]);
+  const t = await open();
+  await act(async () => btn(t, 'home.hero.party').props.onFocusChange(true));
+  expect(mockWarmed).toEqual([]);
+  await act(async () => btn(t, 'home.hero.play').props.onFocusChange(true));
+  expect(mockWarmed.map(i => i.id)).toEqual(['w1']);
+});
+
+test('a menu opened while Home loads is the one Home has when it comes', async () => {
+  mockData = null;
+  mockMenu.mockClear();
+  const t = await open();
+  mockData = page([film('w2')], [begun]);
+  await act(async () => t.update(el()));
+  expect(name(t)).toBe('w2');
+  expect(mockMenu).toHaveBeenCalledTimes(1);
 });
 
 test('a new answer while the ring is on its way to the next card: the words of that one still come', async () => {

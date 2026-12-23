@@ -1,5 +1,5 @@
 // Subtitle and sound tracks: their names, and which subtitles go on by themselves.
-import {bestTrackIndex, langCode, langOf, Lang, normPick, SubPick} from '../lang';
+import {bestTrackIndex, langCode, langOf, Lang, normPick, SubPick, trackRank} from '../lang';
 
 // (what is not here is shown as its code, in capitals)
 const NAMES: Record<string, string> = {
@@ -20,6 +20,10 @@ const NAMES: Record<string, string> = {
   lv: 'Latvian', lav: 'Latvian', lt: 'Lithuanian', lit: 'Lithuanian', is: 'Icelandic', ice: 'Icelandic', isl: 'Icelandic',
   ca: 'Catalan', cat: 'Catalan', eu: 'Basque', baq: 'Basque', eus: 'Basque', gl: 'Galician', glg: 'Galician',
   be: 'Belarusian', bel: 'Belarusian', ka: 'Georgian', geo: 'Georgian', kat: 'Georgian', hy: 'Armenian', arm: 'Armenian', hye: 'Armenian',
+  ml: 'Malayalam', mal: 'Malayalam', kn: 'Kannada', kan: 'Kannada', mr: 'Marathi', mar: 'Marathi', pa: 'Punjabi', pan: 'Punjabi',
+  km: 'Khmer', khm: 'Khmer', lo: 'Lao', lao: 'Lao', my: 'Burmese', bur: 'Burmese', mya: 'Burmese', ne: 'Nepali', nep: 'Nepali',
+  si: 'Sinhala', sin: 'Sinhala', mn: 'Mongolian', mon: 'Mongolian', ku: 'Kurdish', kur: 'Kurdish', af: 'Afrikaans', afr: 'Afrikaans',
+  sw: 'Swahili', swa: 'Swahili',
   bn: 'Bengali', ben: 'Bengali', ur: 'Urdu', urd: 'Urdu', yi: 'Yiddish', yid: 'Yiddish', am: 'Amharic', amh: 'Amharic',
   sq: 'Albanian', alb: 'Albanian', sqi: 'Albanian', mk: 'Macedonian', mac: 'Macedonian', mkd: 'Macedonian',
   bs: 'Bosnian', bos: 'Bosnian', kk: 'Kazakh', kaz: 'Kazakh', az: 'Azerbaijani', aze: 'Azerbaijani',
@@ -114,6 +118,10 @@ export const subLabel = (t: SubLike, i: number): string => {
   return label || `Track ${i + 1}`;
 };
 
+/** Within one language: whole ones, then those for the deaf, then signs only; of equals the one that is timed for
+ *  this very file. (lang.ts bestTrackIndex, for every language.) */
+export const byBest = (a: SubLike, b: SubLike): number => trackRank(a) - trackRank(b) || Number(!!b.star) - Number(!!a.star);
+
 /** One for each file, with a `key` of its own that never changes when more tracks arrive: what is on
  *  is known by it. */
 export const buildTracks = <T extends SubLike>(subs: T[]): Track<T>[] => {
@@ -192,8 +200,11 @@ export const autoPick = (
   if (!tracks.length) return {index: -1, upgradeTo, why: 'none'};
   // (the best track of the first one's language, not simply the first)
   const firstLang = langOf(tracks[0]);
-  const best = firstLang ? bestTrackIndex(tracks, firstLang) : -1;
-  return {index: best >= 0 ? best : 0, upgradeTo, why: 'first'};
+  const name = langName(tracks[0].lang);
+  const best = firstLang
+    ? bestTrackIndex(tracks, firstLang)
+    : tracks.reduce((b, t, i) => (name && langName(t.lang) === name && byBest(t, tracks[b]) < 0 ? i : b), 0);
+  return {index: best, upgradeTo, why: 'first'};
 };
 
 /** What a fresh pick changes: the first one everything, a later one only ever on, or to a better track;

@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Rect
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -24,6 +25,8 @@ import com.auroratv.ui.input.KeyRepeatGate
 import com.facebook.react.ReactActivity
 import com.facebook.react.ReactActivityDelegate
 import com.facebook.react.ReactApplication
+import com.facebook.react.bridge.Arguments
+import com.facebook.react.bridge.ReactContext
 import com.facebook.react.defaults.DefaultNewArchitectureEntryPoint.fabricEnabled
 import com.facebook.react.defaults.DefaultReactActivityDelegate
 import com.facebook.react.uimanager.DisplayMetricsHolder
@@ -40,6 +43,9 @@ class MainActivity : ReactActivity() {
    * a React context crashes the app at every launch (their documented fix).
    */
   override fun onCreate(savedInstanceState: Bundle?) {
+    // Made again (Android closed the process in the background, the TV's font or language changed): the intent is
+    // the one of its very first start, and its link was opened then. A newer one comes by onNewIntent.
+    if (savedInstanceState != null) intent = Intent(this, javaClass)
     searchToLink(intent)
     val was = shownWith
     val now = resources.configuration.fontScale
@@ -67,25 +73,26 @@ class MainActivity : ReactActivity() {
 
   override fun onNewIntent(intent: Intent) {
     searchToLink(intent)
+    // JS may not be there to hear it (closed with the process, or still at "Who's watching?"): Home asks for the
+    // link the activity was opened with when it comes, and is given this one (homeScreen.ts opens none twice).
+    setIntent(intent)
     super.onNewIntent(intent)
   }
+
+  /** Whoever is sent to another app from here (a trailer in YouTube, the TV's own voice page) comes back. */
+  @Suppress("OVERRIDE_DEPRECATION")
+  override fun startActivityForResult(intent: Intent, requestCode: Int, options: Bundle?) =
+    Viewer.beside { super.startActivityForResult(intent, requestCode, options) }
 
   /** A search sent by the TV's own search (res/xml/searchable.xml) reaches JS as a link (voiceKey.ts). */
   private fun searchToLink(i: Intent?) {
     if (i == null || i.action != Intent.ACTION_SEARCH) return
     val q = i.getStringExtra(SearchManager.QUERY)?.trim().orEmpty()
     i.action = Intent.ACTION_VIEW
-    i.data = Uri.parse("aurora://search?q=" + Uri.encode(q.take(80)))
+    i.data = Uri.parse("aurora://search?q=" + Uri.encode(q.take(200)))
   }
 
   // ---- keys -----------------------------------------------------------------------------------
-
-  // One press, one move: a swipe on a touchpad remote, or a bouncy key, delivers the same D-pad key
-  // twice within a few dozen milliseconds. The second press inside DOUBLE_PRESS_MS is dropped, with
-  // its key-up. (A held key repeats with repeatCount > 0 and is KeyRepeatGate's.)
-  private var lastDpadCode = 0
-  private var lastDpadAt = 0L
-  private var swallowingUp = false
 
   override fun dispatchKeyEvent(event: KeyEvent): Boolean {
     val code = event.keyCode
@@ -95,28 +102,41 @@ class MainActivity : ReactActivity() {
       return true
     }
     if (isDpad(code)) {
-      val press = event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0
-      if (press && code == lastDpadCode && event.eventTime - lastDpadAt < DOUBLE_PRESS_MS) {
-        swallowingUp = true
-        return true
-      }
+      freshPress = event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0
       if (gateKey(event)) return true
-      if (press) {
-        lastDpadCode = code
-        lastDpadAt = event.eventTime
-        swallowingUp = false
-      } else if (event.action == KeyEvent.ACTION_UP && swallowingUp && code == lastDpadCode) {
-        swallowingUp = false
-        return true
-      }
     }
     return super.dispatchKeyEvent(event)
+  }
+
+  /** The arrow going down now is a press, not a held key's repeat. */
+  private var freshPress = false
+
+  /**
+   * An arrow found nowhere to go. React Native tells JS about a key when it comes UP (and calls it something
+   * else once it repeats), because until then nobody knows whether it moves the focus. This one is known: JS hears
+   * it now, and drops its release (focus.ts acceptTvEvent). Never a held key that has run to the end of a row.
+   */
+  fun arrowIsStuck(ctx: ReactContext, direction: Int) {
+    if (!freshPress) return
+    freshPress = false
+    gate.stuck(focusNow())
+    val type = when (direction) {
+      View.FOCUS_LEFT -> "left"
+      View.FOCUS_RIGHT -> "right"
+      View.FOCUS_UP -> "up"
+      View.FOCUS_DOWN -> "down"
+      else -> return
+    }
+    ctx.emitDeviceEvent("onHWKeyEvent", Arguments.createMap().apply {
+      putString("eventType", type)
+      putInt("eventKeyAction", KeyEvent.ACTION_DOWN)
+    })
   }
 
   private fun isDpad(code: Int) = code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_DPAD_DOWN ||
     code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT
 
-  // ---- a held key: one move per frame at a steady rate (KeyRepeatGate has the rule) -----------
+  // ---- one press, one move; a held key: one move per frame at a steady rate (KeyRepeatGate has the rules) ---
 
   private val gate = KeyRepeatGate()
   /** The last hardware repeat of the held key: the template of the moves made here. */
@@ -130,14 +150,16 @@ class MainActivity : ReactActivity() {
   private fun gateKey(event: KeyEvent): Boolean {
     val down = event.action == KeyEvent.ACTION_DOWN
     if (!down && event.action != KeyEvent.ACTION_UP) return false
-    if (gate.onKey(event.keyCode, down, event.repeatCount, event.eventTime) == KeyRepeatGate.Verdict.CONSUME) {
+    val swallow = gate.onKey(event.keyCode, down, event.repeatCount, event.eventTime) == KeyRepeatGate.Verdict.CONSUME
+    if (swallow && gate.repeating) {
       heldRepeat = event
       postGateFrame()
-      return true
     }
     if (gate.heldCode == 0) heldRepeat = null
-    return false
+    return swallow
   }
+
+  private fun focusNow(): View? = window?.decorView?.findFocus()
 
   private fun postGateFrame() {
     if (gateFramePosted) return
@@ -154,7 +176,7 @@ class MainActivity : ReactActivity() {
       // delay that frame's own drawing. Asynchronous, so a layout barrier cannot hold it back.
       val ev = KeyEvent.changeTimeRepeat(template, SystemClock.uptimeMillis(), gate.repeatCount)
       val msg = Message.obtain(moveHandler) {
-        if (gate.heldCode == ev.keyCode && !super.dispatchKeyEvent(ev)) moveFocus(ev.keyCode)
+        if (gate.heldCode == ev.keyCode) gate.step(::focusNow) { if (!super.dispatchKeyEvent(ev)) moveFocus(ev.keyCode) }
       }
       msg.isAsynchronous = true
       moveHandler.sendMessageAtFrontOfQueue(msg)
@@ -178,7 +200,8 @@ class MainActivity : ReactActivity() {
     val root = window?.decorView as? ViewGroup ?: return
     val focused = root.findFocus()
     if (focused == null) {
-      root.restoreDefaultFocus()
+      // (Android 7 has no default focus: what ViewRootImpl did there)
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) root.restoreDefaultFocus() else root.requestFocus(direction)
       return
     }
     try {
@@ -261,9 +284,14 @@ class MainActivity : ReactActivity() {
     resetGate()
   }
 
+  /** (Not at onPause: a permission dialog over Aurora only pauses it.) */
+  override fun onStop() {
+    super.onStop()
+    VoiceModule.onLeft()
+  }
+
   companion object {
     private const val TAG = "AuroraTV"
-    private const val DOUBLE_PRESS_MS = 110L
     /** How long the screen stays on after the phone's last press. */
     private const val REMOTE_AWAKE_MS = 5 * 60 * 1000L
     /** The font scale this process last showed the app with (see onCreate). */

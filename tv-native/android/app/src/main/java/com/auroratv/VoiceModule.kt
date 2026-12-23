@@ -302,5 +302,10 @@ class VoiceModule(private val ctx: ReactApplicationContext) : ReactContextBaseJa
     }
 
     fun wantsKeys(): Boolean = current != null && keysWanted
+
+    /** MainActivity: another app or the screensaver is on; what is said now is not for Aurora. */
+    fun onLeft() {
+      current?.cancel()
+    }
   }
 }

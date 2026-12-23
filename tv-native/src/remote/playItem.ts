@@ -9,7 +9,7 @@
 // the remote asked for is (`remote.subLang` / `remote.audioLang`).
 import type {TorrentPlayItem} from '../api';
 import {langCode, langOf} from '../lang';
-import {langName} from '../playback/subTracks';
+import {byBest, langName} from '../playback/subTracks';
 import type {PlayItemArgs} from './protocol';
 
 /** What the player is told by a remote that opened it (navigation.tsx Player `remote`). */
@@ -72,19 +72,16 @@ export const sameLang = (a: unknown, b: unknown): boolean => {
   return !!na && na === langName(b);
 };
 
-type SubLike = {key: string; lang?: string; label: string; star?: boolean; forced?: boolean};
-/** The subtitle track for a language: one the language matches (by its tag,
- *  else its label for Hebrew / English / Russian), the server's ★ first, a
- *  "Forced" one last. null: none (yet). */
+type SubLike = {key: string; url: string; lang?: string; label: string; star?: boolean; forced?: boolean; sdh?: boolean};
+/** The best subtitle track for a language: one the language matches (by its tag,
+ *  else its label for Hebrew / English / Russian). null: none (yet). */
 export const subForLang = <T extends SubLike>(tracks: T[], lang: string): T | null => {
   if (!lang || lang === 'off') return null;
   const want = langCode(lang);
   const match = tracks.filter(t => (want ? langOf(t) === want : sameLang(t.lang, lang)));
-  if (!match.length) return null;
-  const rank = (t: T) => (t.forced ? 2 : 0) - (t.star ? 1 : 0);
-  return [...match].sort((x, y) => rank(x) - rank(y))[0];
+  return match.sort(byBest)[0] || null;
 };
 
-/** The dub for a language, or null. */
-export const audioForLang = <T extends {index: number; language?: string | null}>(list: T[], lang: string): T | null =>
-  (lang && list.find(t => sameLang(t.language, lang))) || null;
+/** The dub for a language, never the makers talking over the film, or null. */
+export const audioForLang = <T extends {index: number; language?: string | null; side?: boolean}>(list: T[], lang: string): T | null =>
+  (lang && list.find(t => !t.side && sameLang(t.language, lang))) || null;

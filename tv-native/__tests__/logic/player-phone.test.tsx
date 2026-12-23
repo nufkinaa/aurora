@@ -49,6 +49,7 @@ jest.mock('../../src/phone/offline/store', () => ({
   flushOfflineProgress: () => {},
 }));
 import {back, drawn, episode, film, last, mockSent, mockServer, mockVideo, nav, next, open, render, report, said, start, told, wait} from './player-rig';
+import {ApiError} from '../../src/api';
 import {party, setPartyItem} from '../../src/party';
 import * as line from '../../src/realtime';
 import {OfflinePlayerView} from '../../src/phone/screens/OfflinePlayer';
@@ -481,11 +482,34 @@ test('skip intro is one press, and the next episode a card that counts', async (
   await press('Skip intro');
   await wait(600);
   expect(sought()).toBe(80);
+  await report(81);
   await report(2901);
   expect(said()).toContain('Next episode');
   expect(said()).toContain('Five');
   await wait(12000);
   expect(nav.replace).toHaveBeenCalledWith('Player', expect.objectContaining({id: 'e5'}));
+});
+
+test('"At the end" chosen while the next episode counts: nothing starts by itself', async () => {
+  mockServer.nextEpisode = next;
+  mockServer.introAuto = {credits: {start: 2900}};
+  await open(episode);
+  await start(2890);
+  await report(2901);
+  if (!words().includes('Settings')) await tap(300);
+  await press('Settings');
+  await wait(400);
+  await press('At the end');
+  for (let at = 2903; at < 2915; at++) {
+    await wait(1000);
+    await report(at);
+  }
+  expect(nav.replace).not.toHaveBeenCalled();
+  expect(said()).toContain('Next episode');
+  nav.goBack.mockClear();
+  await report(5990);
+  await act(async () => film_().onEnd());
+  expect(nav.goBack).toHaveBeenCalled();
 });
 
 test('after a film: how it was, and what is like it', async () => {
@@ -528,6 +552,18 @@ test('no line at the start: it says so, and starts by itself when the line is ba
   await told('welcome', {});
   await start();
   expect(said()).not.toContain("Can't reach Aurora");
+  expect(words()).toContain('Pause');
+});
+
+test('…and while the server starts, when what stands before it answers in its place', async () => {
+  let up = false;
+  await open(film, {}, () => (up ? Promise.resolve(film) : Promise.reject(new ApiError(502, '502 /api/item/f1?profile=me'))));
+  expect(said()).toContain("Can't reach Aurora");
+  expect(said()).toContain('It starts by itself when the connection is back');
+  expect(said()).not.toContain('/api/');
+  up = true;
+  await told('welcome', {});
+  await start();
   expect(words()).toContain('Pause');
 });
 

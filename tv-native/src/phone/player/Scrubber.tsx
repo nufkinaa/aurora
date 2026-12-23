@@ -34,7 +34,7 @@ const Tip = ({p, drag, x, wide}: {p: Session; drag: Drag; x: Animated.Value; wid
   const left = half < 0.5 ? x.interpolate({inputRange: [half, 1 - half], outputRange: [0, wide - w], extrapolate: 'clamp'}) : 0;
   return (
     <Animated.View style={[s.tip, {width: w, transform: [{translateX: left}]}]} pointerEvents="none">
-      {pics ? <ScrubThumb index={pics.index} sources={pics.sources} t={at} width={LINE.thumb} showTime={false} /> : null}
+      {pics ? <ScrubThumb index={pics.index} sources={pics.sources} t={at} width={LINE.thumb} /> : null}
       <Text style={[s.tipTime, ON_FILM]} maxFontSizeMultiplier={FIXED}>
         {fmt(at)}
       </Text>

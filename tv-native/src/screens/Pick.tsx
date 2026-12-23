@@ -2,6 +2,7 @@
 // two answers: Play, or "Not this". The one before it is a press away.
 import React, {useEffect, useRef} from 'react';
 import {Animated, StyleSheet, Text, TVFocusGuideView, View} from 'react-native';
+import {useIsFocused} from '@react-navigation/native';
 import {NativeStackScreenProps} from '@react-navigation/native-stack';
 import Btn from '../components/Btn';
 import Ends from '../components/Ends';
@@ -13,6 +14,7 @@ import {Empty, ErrorState} from '../components/States';
 import Words from '../components/Words';
 import {useApp} from '../AppContext';
 import {choiceFacts, choiceKey, Kind} from '../choose';
+import {useFocusFallback} from '../focus';
 import {imdbOf} from '../leadWords';
 import {useMe} from '../navSection';
 import {RootStackParamList} from '../navigation';
@@ -20,10 +22,12 @@ import {canNavigate} from '../navLock';
 import {openPeek} from '../overlay';
 import {pageOf} from '../openItem';
 import {titleParams} from '../pageAhead';
+import {playFrom} from '../playFrom';
 import {warmItem} from '../prefetch';
+import {whenSettled} from '../settle';
 import theme, {EASE, useTvMetrics} from '../theme';
 import {track} from '../usage';
-import {useChoice} from '../useChoice';
+import {useChoice, warmChoice} from '../useChoice';
 import {useRouteShown} from '../useRouteShown';
 import {lengthWords} from '../when';
 
@@ -39,13 +43,20 @@ export default function Pick({navigation}: NativeStackScreenProps<RootStackParam
   const kid = !!useMe(profileId)?.kids;
   const {heroH, height, safeBottom} = useTvMetrics();
   const choice = useChoice(profileId);
-  const {now, before, state, kind} = choice;
+  const {now, before, ahead, state, kind} = choice;
   const it = now?.it;
   const key = it ? choiceKey(it) : '';
   useRouteShown(!!now);
+  const live = useIsFocused(); // (it may be made before it is opened, pageAhead.ts)
   useEffect(() => {
-    if (it) warmItem(it, pageOf);
-  }, [it]);
+    if (it && live) warmItem(it, pageOf);
+  }, [it, live]);
+  // ("Not this" finds its picture here)
+  useEffect(() => (ahead && live ? whenSettled(() => warmChoice(ahead)) : undefined), [ahead, live]);
+
+  // ("Back to …" goes with the last one there is to go back to, and the focus with it)
+  const playBtn = useRef(null);
+  useFocusFallback(playBtn);
 
   const fade = useRef(new Animated.Value(1)).current;
   const shown = useRef(key);
@@ -62,15 +73,20 @@ export default function Pick({navigation}: NativeStackScreenProps<RootStackParam
         {state === 'failed' ? (
           <ErrorState message="Can't reach Aurora" detail="Check your connection, or give it a moment." onAction={choice.retry} />
         ) : (
-          <Empty message="Nothing to suggest yet" detail="Watch or rate a few titles, and suggestions follow." actionLabel="Go to Home" onAction={() => navigation.navigate('Home')} />
+          <Empty message="Nothing to suggest yet" detail="Watch or rate a few titles, and suggestions follow." actionLabel="Go to Home" onAction={() => navigation.popToTop()} />
         )}
-        <NavRail active="ai" />
+        <NavRail key="menu" active="ai" />
       </View>
     );
   }
+  const play = () => {
+    if (!it) return;
+    if (it.type !== 'show') playFrom(navigation, profileId!, it);
+    // (its page knows which episode, also of those that are not here)
+    else if (canNavigate(navigation as never)) navigation.push('Detail', {item: it, save: true});
+  };
   const f = now && choiceFacts(now.it, choice.known(now));
   const lines = f ? [f.year, f.seasons || (f.long ? lengthWords(f.long) : null)].filter(Boolean) as string[] : [];
-  const go = (save: boolean) => it && canNavigate(navigation as never) && navigation.push('Detail', save ? {item: it, save} : titleParams(it));
 
   return (
     <View style={styles.root}>
@@ -108,6 +124,7 @@ export default function Pick({navigation}: NativeStackScreenProps<RootStackParam
         <TVFocusGuideView autoFocus style={hero.actions}>
           <Btn
             uiId="choose.play"
+            ref={playBtn}
             primary
             icon="play"
             label="Play"
@@ -116,7 +133,7 @@ export default function Pick({navigation}: NativeStackScreenProps<RootStackParam
             edgeLeft
             onPress={() => {
               track('feat', {f: 'choose_play'});
-              go(true);
+              play();
             }}
           />
           <Btn
@@ -127,7 +144,7 @@ export default function Pick({navigation}: NativeStackScreenProps<RootStackParam
               choice.again();
             }}
           />
-          <Btn uiId="choose.open" label="Details" onPress={() => go(false)} />
+          <Btn uiId="choose.open" label="Details" onPress={() => it && canNavigate(navigation as never) && navigation.push('Detail', titleParams(it))} />
           <Btn uiId="choose.more" label="" icon="more" onPress={() => it && openPeek(it)} />
         </TVFocusGuideView>
       </View>
@@ -139,13 +156,13 @@ export default function Pick({navigation}: NativeStackScreenProps<RootStackParam
           on={kind}
           onPick={id => choice.setKind(id as Kind) && choice.again()}
         />
-        {state === 'none' ? <Text style={[styles.fact, styles.none]}>{kind === 'show' ? 'No show to suggest right now' : 'No movie to suggest right now'}</Text> : null}
+        {state === 'none' ? <Text style={[styles.fact, styles.none]}>{kind ? `No ${kind} to suggest right now` : 'Nothing to suggest yet'}</Text> : null}
         <TVFocusGuideView autoFocus style={styles.quiet}>
           {before ? <Btn uiId="choose.back" icon="back" label={`Back to ${before.it.title.length > 30 ? `${before.it.title.slice(0, 29)}\u2026` : before.it.title}`} edgeLeft onPress={choice.back} /> : null}
-          {kid ? null : <Btn uiId="choose.together" icon="people" label="Choose together" edgeLeft={!before} onPress={() => navigation.push('GroupPick')} />}
+          {kid ? null : <Btn uiId="choose.together" icon="people" label="Choose together" edgeLeft={!before} onPress={() => canNavigate(navigation as never) && navigation.push('GroupPick')} />}
         </TVFocusGuideView>
       </View>
-      <NavRail active="ai" />
+      <NavRail key="menu" active="ai" />
     </View>
   );
 }

@@ -1,23 +1,27 @@
 package com.auroratv.ui.focus
 
 import java.util.ArrayDeque
-import java.util.WeakHashMap
 
 /**
  * The bookkeeping of the shared focus rings (SharedRing.kt), without Android types (RingPoolTest):
- * rings handed out per screen key (the context), taken back for reuse up to [keep] per key.
+ * rings handed out per screen key (the context), taken back for reuse up to [keep], for the screen
+ * asked for last. A ring holds its screen (a view its context): one kept for a screen that is gone
+ * would keep all of it, once more for every time the app is closed and opened again.
  *
  * [cap]: the most rings one screen may have out at once. A ring is out while lit and for its fade, so
  * a long hold has several; [evictable] names the oldest one already fading, which its owner hands
  * back early instead of another being made.
  */
 class RingPool<K : Any, T : Any>(private val keep: Int = 4, val cap: Int = 4) {
-  private val free = WeakHashMap<K, ArrayDeque<T>>()
+  private val free = ArrayDeque<T>()
+  private var freeOf: K? = null
   /** Out now, oldest first, with the screen each was taken for. */
   private val out = LinkedHashMap<T, K>()
 
   fun acquire(key: K, make: () -> T): T {
-    val t = free[key]?.pollFirst() ?: make()
+    if (freeOf != key) free.clear()
+    freeOf = key
+    val t = free.pollFirst() ?: make()
     out[t] = key
     return t
   }
@@ -25,8 +29,7 @@ class RingPool<K : Any, T : Any>(private val keep: Int = 4, val cap: Int = 4) {
   /** A ring given back twice, or one this pool never handed out, is ignored. */
   fun release(key: K, t: T) {
     if (out.remove(t) == null) return
-    val q = free.getOrPut(key) { ArrayDeque() }
-    if (q.size < keep) q.addFirst(t)
+    if (freeOf == key && free.size < keep) free.addFirst(t)
   }
 
   /** A ring that cannot be reused (still held by a view in an exit transition). */
@@ -34,7 +37,7 @@ class RingPool<K : Any, T : Any>(private val keep: Int = 4, val cap: Int = 4) {
     out.remove(t)
   }
 
-  fun freeCount(key: K): Int = free[key]?.size ?: 0
+  fun freeCount(key: K): Int = if (freeOf == key) free.size else 0
 
   /** How many rings screen [key] has out. */
   fun outCount(key: K): Int = out.values.count { it == key }

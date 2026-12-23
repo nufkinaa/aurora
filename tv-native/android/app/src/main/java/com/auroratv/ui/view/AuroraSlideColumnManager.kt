@@ -21,16 +21,6 @@ class AuroraSlideColumnManager : ReactViewManager() {
   @ReactProp(name = "link")
   fun setLink(view: ReactViewGroup, v: String?) { c(view).setLink(v) }
 
-  override fun receiveCommand(view: ReactViewGroup, commandId: String, args: ReadableArray?) {
-    when (commandId) {
-      "slideTo" -> if (args != null && args.size() > 0) c(view).slideTo(args.getDouble(0))
-      else -> super.receiveCommand(view, commandId, args)
-    }
-  }
-
-  override fun getExportedCustomDirectEventTypeConstants(): MutableMap<String, Any> =
-    super.getExportedCustomDirectEventTypeConstants().withEvents("topRowFocus" to "onRowFocus")
-
   override fun prepareToRecycleView(reactContext: ThemedReactContext, view: ReactViewGroup): ReactViewGroup? {
     c(view).resetForRecycle()
     return super.prepareToRecycleView(reactContext, view)

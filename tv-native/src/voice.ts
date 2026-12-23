@@ -310,7 +310,7 @@ export const searchLinkQuery = (url: string | null | undefined): string | null =
   const m = /[?&]q=([^&]*)/.exec(url);
   if (!m) return '';
   try {
-    return decodeURIComponent(m[1].replace(/\+/g, ' ')).trim().slice(0, 80);
+    return decodeURIComponent(m[1].replace(/\+/g, ' ')).trim().slice(0, 200); // (as much as the server hears)
   } catch {
     return '';
   }

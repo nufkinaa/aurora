@@ -27,7 +27,7 @@ import {activePlayer, onRemoteChange} from './player';
 import {loadDevice, onTvName, setTvName} from './identity';
 import {hasNativeRemote, nativeRemote} from './native';
 import {goHomeOnTv, playItemOnTv} from './open';
-import {serverNow} from './clock'; // [play-on-tv] a command that came too late is not carried out
+import {freshServerNow, serverNow} from './clock'; // [play-on-tv] a command that came too late is not carried out
 import {takePendingPlay} from './handoff'; // [play-on-tv] a title sent to this TV on its wall
 import {KEY_GAP_MS, type Caps, type CommandMsg, type NowState, type PlayItemArgs, type RemoteState, type VolumeState} from './protocol';
 
@@ -63,10 +63,16 @@ const nowOf = (): NowState | null => {
   }
 };
 
-const stateOf = (s: Session): RemoteState =>
-  buildState({screen: currentRouteName() || null, appState: s.appState, now: nowOf(), volume: s.volume});
+const stateOf = (s: Session): RemoteState => {
+  const n = nowOf();
+  // (put away, the film is held by the player itself: it is not paused, and it does not move)
+  const now = n && !n.paused && s.appState === 'background' ? {...n, buffering: true} : n;
+  return buildState({screen: currentRouteName().toLowerCase() || null, appState: s.appState, now, volume: s.volume});
+};
 
 const changedSoon = (s: Session, ms = 40) => {
+  // (in the background this app's timers stand still: said now, not when somebody opens it again)
+  if (s.appState === 'background') return s.reporter.changed();
   if (s.changeTimer) return;
   s.changeTimer = setTimeout(() => {
     s.changeTimer = null;
@@ -104,6 +110,7 @@ const readVolume = async (s: Session) => {
 const ctxOf = (s: Session): HandlerCtx => ({
   player: activePlayer,
   appState: () => s.appState,
+  wake: nativeRemote.wake,
   press: s.caps.navigate ? s.press : null,
   home: goHomeOnTv,
   volume: s.caps.volume
@@ -125,12 +132,14 @@ const ctxOf = (s: Session): HandlerCtx => ({
   toast: showToast,
   seen: s.seen,
   serverNow: () => serverNow(),
+  askServerNow: () => freshServerNow(() => announce(s)),
 });
 
 // [play-on-tv] A title sent while this TV was on its profile wall, for the
 // profile that has just come in: played once the screens are up (the
 // navigator mounts with Home; a few seconds at most).
 const READY_WAIT_MS = 10000;
+const READY_LOOK_MS = 30;
 const playWhenReady = (s: Session, args: PlayItemArgs) => {
   const started = Date.now();
   const tryNow = () => {
@@ -139,7 +148,7 @@ const playWhenReady = (s: Session, args: PlayItemArgs) => {
       playItemOnTv(args).then(o => console.log('[remote] the title sent to the wall:', o.ok ? 'playing' : o.error));
       return;
     }
-    if (Date.now() - started < READY_WAIT_MS) setTimeout(tryNow, 150);
+    if (Date.now() - started < READY_WAIT_MS) setTimeout(tryNow, READY_LOOK_MS);
   };
   tryNow();
 };

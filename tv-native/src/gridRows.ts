@@ -1,7 +1,7 @@
 // The rows of a wall of posters (components/Grid.tsx): where each one stands and what is on it. Pure.
 import type {HeroItem} from './api';
 import {CARD_H} from './cardArt';
-import {assignSlots, outside, Slots} from './shelfPool';
+import {assignSlots, Slots} from './shelfPool';
 
 export const GAP = 16;
 export const TITLE_H = 56;
@@ -55,8 +55,16 @@ export function rowsRound(n: number, at: number, most: number, ahead: number): {
 export const headingsRound = (rows: GridRow[], from: number, to: number): number[] =>
   rows.flatMap((r, i) => (r.title != null && (i < FIRST_ROWS || (i >= from && i < to)) ? [i] : []));
 
-/** Which row's cards each slot holds (by key), after the rows [from, to) and the first few are wanted. */
+/** Which row's cards each slot holds (by key), after the rows [from, to) and the first few are wanted. The slots
+ *  that are over keep the rows nearest to those, `most` and the first few in all: nothing is unmade on the way. */
 export function rowSlots(prev: Slots, rows: GridRow[], places: Map<string, number>, from: number, to: number, most: number): (string | null)[] {
   const want = [...rows.slice(0, Math.min(FIRST_ROWS, from)), ...rows.slice(from, to)].filter(r => r.title == null).map(r => r.key);
-  return assignSlots(prev, want, k => outside(places.get(k) ?? Infinity, from, to), null, Math.max(0, most + FIRST_ROWS - want.length));
+  const far = (k: string) => {
+    const at = places.get(k) ?? Infinity;
+    return at < from ? from - at : at - to + 1;
+  };
+  const over = prev.filter((k): k is string => k != null && !want.includes(k));
+  const free = over.length - want.filter(k => !prev.includes(k)).length;
+  const stay = over.filter(k => places.has(k)).sort((a, b) => far(a) - far(b));
+  return assignSlots(prev, [...want, ...stay.slice(0, Math.max(0, Math.min(free, most + FIRST_ROWS - want.length)))]);
 }

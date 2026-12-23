@@ -2,14 +2,17 @@
 // choice, and goes on following the list until they choose by hand, because the list keeps growing after
 // the start: the providers, a stream's own files, one the server makes.
 import {useEffect, useRef} from 'react';
-import {api, assetUrl, mediaHeaders} from '../../api';
+import {api} from '../../api';
 import {langCode, langOf, pickOf} from '../../lang';
+import {again} from '../../again';
+import {noAnswer} from '../../authFlow';
 import {profilePick, rememberPick} from '../../navSection';
 import {onMessage} from '../../realtime';
 import {subForLang} from '../../remote/playItem';
 import {savePrefs} from '../../storage';
 import {trail} from '../../trail';
-import {parseVtt} from '../cues';
+import {loadCues} from '../cueFile';
+import type {Cue} from '../cues';
 import {
   aiPending,
   endWords,
@@ -21,16 +24,22 @@ import {
   resyncBody,
   resyncMode,
   runResync,
+  servedShift,
   syncPlan,
   takesServerTiming,
 } from '../resync';
 import {Session, sleep, Track} from '../session';
 import {fileOf} from './label';
-import {delaysForItem, loadDelays, roundDelay, saveDelay} from '../subDelay';
+import {delaysForItem, loadDelays, oversForItem, roundDelay, saveDelay} from '../subDelay';
 import {autoPick, buildTracks, followPick, hasLang, langName} from '../subTracks';
 
 const SLOW_FILE_MS = 4000;
 const SAID_MS = 6000;
+// A server that starts again, a line that was away: the film rides that out, and so do its subtitles.
+const ASK_AGAIN_MS = [2000, 4000, 8000, 16000];
+const AWAY = /^50[234]$/;
+// (subtitles whose lines stay in memory: what somebody compares, or switches off and on)
+const KEPT = 3;
 
 export const trackOn = (p: Session): Track | null => p.s.tracks.find(t => t.key === p.s.subKey) || null;
 
@@ -63,7 +72,7 @@ export const addSubtitles = (p: Session) => {
   p.setDelay = (url, sec) => {
     const v = roundDelay(sec);
     p.set({delays: {...p.s.delays, [url]: v}});
-    saveDelay(p.id, url, v);
+    saveDelay(p.id, url, v, servedShift(p.s.subs.find(t => t.url === url)));
   };
 
   let said: ReturnType<typeof setTimeout> | null = null;
@@ -108,6 +117,8 @@ export const addSubtitles = (p: Session) => {
       console.log(`[player] resync: ${o.kind}${'words' in o ? ` (${o.words})` : ''}`);
       if (o.kind === 'old-server') return loadAgain(url);
       if (takesServerTiming(o)) {
+        const timing = {verdict: o.kind === 'applied' ? 'moved' : o.kind, by: 'audio', words: endWords(o), resync: true};
+        put(p.s.subs.map(t => (t.url === url ? {...t, timing} : t)));
         p.setDelay(url, 0);
         p.reloadCues(url);
       }
@@ -166,7 +177,7 @@ export const useSubtitles = (p: Session) => {
   // made anew says which file (a track need not name its language).
   const asked = useRef(p.remote?.subKey || p.remote?.subLang || null);
   useEffect(() => {
-    const want = asked.current;
+    const want = p.subHand ? null : asked.current; // (somebody chose here since)
     const t = want && want !== 'off' ? tracks.find(x => x.key === want) || (want === p.remote?.subKey ? null : subForLang(tracks, want)) : null;
     if (!want || (want !== 'off' && !t)) return;
     asked.current = null;
@@ -181,9 +192,16 @@ export const useSubtitles = (p: Session) => {
     if (p.stream || !item || !prefsLoaded || fetched.current || !prefs.subsDefault) return;
     const want = langCode(prefs.subLang);
     if (!want || hasLang(item.subtitles, want)) return;
-    fetched.current = true;
+    fetched.current = decided.current = true; // (what lands now was waited for, and says so)
     api
       .subtitlesFetch(fileOf(p), want)
+      .catch(async e => {
+        // (it looks for seconds, and the line may go meanwhile: what it found stands beside the film by then)
+        if (!noAnswer(e)) throw e;
+        const r = await again(() => api.subtitlesFetch(fileOf(p), want), () => !p.gone);
+        if (r?.tracks?.length || p.gone) return r;
+        return {...r, tracks: (await api.item(fileOf(p), profileId, true, !!p.ours())).subtitles || []};
+      })
       .then(r => {
         if (p.gone) return;
         const pending = aiPending(r);
@@ -194,53 +212,84 @@ export const useSubtitles = (p: Session) => {
   }, [p, item, prefsLoaded, prefs.subsDefault, prefs.subLang]);
 
   const url = tracks.find(t => t.key === subKey)?.url || null;
-  const shown = useRef<string | null>(null); // whose lines are on the screen
+  const shown = useRef<string | null>(null);
+  const kept = useRef(new Map<string, Cue[]>());
   useEffect(() => {
-    if (!url) return p.set({cues: null});
+    // loaded anew because its timing changed, or the person asked
+    const again = !!url && shown.current === url;
+    shown.current = url;
+    // one that was on before has its lines at once; they stay until the new ones are in, and stay when
+    // those do not come
+    const had = kept.current.get(url || '');
+    p.set({cues: had || null});
+    if (!url) return;
     let live = true;
-    // the same one again: its old lines stay until the new ones are in, and stay when they do not come
-    const again = shown.current === url;
-    if (!again) {
-      shown.current = null;
-      p.set({cues: null});
-    }
-    // (the number keeps a short or empty answer from being served from a cache for good)
-    const from = `${assetUrl(url)}${cueLoad ? `${url.includes('?') ? '&' : '?'}retry=${cueLoad}` : ''}`;
-    // one inside the film is read out of the whole file the first time
-    const slow = again ? null : setTimeout(() => live && p.tell('Getting the subtitles ready'), SLOW_FILE_MS);
+    let here = -1; // the lines are in up to this second
+    const slow = had ? null : setTimeout(() => live && here < p.time() && p.tell('Getting the subtitles ready'), SLOW_FILE_MS);
     const failed = () => {
-      if (again) return p.tell("Aurora didn't answer. The subtitles stay as they were");
+      if (had) return again && p.tell("Aurora didn't answer. The subtitles stay as they were");
+      here = Infinity;
       p.set({cues: null});
       if (!p.subHand && !bad.current.has(url)) {
         bad.current.add(url);
         p.set({badSubs: p.s.badSubs + 1}); // the next best one
       } else p.tell("These subtitles couldn't be loaded. Try another one");
     };
-    fetch(from, {headers: mediaHeaders()})
-      .then(r => (r.ok ? r.text() : Promise.reject(new Error(String(r.status)))))
-      .then(text => {
-        if (!live) return;
-        const cues = parseVtt(text);
-        console.log(`[player] cues loaded: ${cues.length} from ${url}${again ? ' (again)' : ''}`);
-        if (!cues.length) return failed();
-        shown.current = url;
+    let file: ReturnType<typeof loadCues>;
+    let later: ReturnType<typeof setTimeout> | null = null;
+    const load = (tries: number) => {
+      file = loadCues(url, cueLoad, cues => {
+        if (!live || had || cues[cues.length - 1].start <= here) return;
+        here = cues[cues.length - 1].start;
         p.set({cues});
-      })
-      .catch(e => {
-        if (!live) return;
-        console.log(`[player] cues failed: ${url} (${(e as Error).message})`);
-        failed();
-      })
-      .finally(() => slow && clearTimeout(slow));
+      });
+      file.all
+        .then(cues => {
+          if (!live) return;
+          console.log(`[player] cues loaded: ${cues.length} from ${url}${had ? ' (again)' : ''}`);
+          if (!cues.length) return failed();
+          here = Infinity;
+          kept.current.delete(url);
+          kept.current.set(url, cues);
+          if (kept.current.size > KEPT) kept.current.delete(kept.current.keys().next().value!);
+          p.set({cues});
+        })
+        .catch(e => {
+          if (!live) return;
+          const {message} = e as Error;
+          console.log(`[player] cues failed: ${url} (${message})`);
+          const answered = /^\d+$/.test(message) && (p.isTorrent || !AWAY.test(message)); // (a stream's: its provider is away, not Aurora)
+          if (had || answered || tries >= ASK_AGAIN_MS.length) return failed();
+          later = setTimeout(() => load(tries + 1), ASK_AGAIN_MS[tries]);
+        });
+    };
+    load(0);
     return () => {
       live = false;
-      if (slow) clearTimeout(slow);
+      file.stop();
+      for (const t of [slow, later]) if (t) clearTimeout(t);
     };
   }, [p, url, cueLoad]);
 
+  const over = useRef<Record<string, string>>({});
   useEffect(() => {
-    loadDelays().then(map => !p.gone && p.set({delays: {...delaysForItem(map, p.id), ...p.s.delays}}));
+    loadDelays().then(map => {
+      over.current = {...oversForItem(map, p.id), ...over.current};
+      if (!p.gone) p.set({delays: {...delaysForItem(map, p.id), ...p.s.delays}});
+    });
   }, [p]);
+  // A shift puts right the lines it was chosen over. Moved by the server since, here or while nobody
+  // watched, they would be that much wrong again the other way.
+  const {delays} = p.s;
+  useEffect(() => {
+    for (const t of tracks) {
+      const now = servedShift(t);
+      const was = over.current[t.url] ?? now;
+      if (delays[t.url] && was === now) over.current[t.url] = now;
+      else delete over.current[t.url];
+      if (delays[t.url] && was !== now) p.setDelay(t.url, 0);
+    }
+  }, [p, tracks, delays]);
 
   // The server lined up a subtitle of this title (a match here or on another device, its own check, or
   // back to the file's own): the title is read again, and what is on the screen only if it moved.

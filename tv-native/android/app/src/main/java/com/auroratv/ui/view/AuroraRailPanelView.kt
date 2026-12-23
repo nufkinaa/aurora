@@ -72,10 +72,9 @@ class AuroraRailPanelView(context: Context) : ReactViewGroup(context), RailLink.
     var timing: AuroraTiming? = null
     private var rising = true
 
-    fun start() {
-      value = 0.0
-      rising = true
-      timing = AuroraTiming(frames, 1.0)
+    /** On from where it stands. */
+    fun go() {
+      timing = AuroraTiming(frames, if (rising) 1.0 else 0.0)
     }
 
     /** 0 → 1 → 0, for ever. */
@@ -84,7 +83,7 @@ class AuroraRailPanelView(context: Context) : ReactViewGroup(context), RailLink.
       value = d.step(frameTimeNanos, value)
       if (d.finished) {
         rising = !rising
-        timing = AuroraTiming(frames, if (rising) 1.0 else 0.0)
+        go()
       }
     }
   }
@@ -198,8 +197,20 @@ class AuroraRailPanelView(context: Context) : ReactViewGroup(context), RailLink.
     if (huesStarted) return
     huesStarted = true
     if (lite) return
-    loopA = Loop(HUE_A_FRAMES).also { it.start() }
-    loopB = Loop(HUE_B_FRAMES).also { it.start() }
+    loopA = Loop(HUE_A_FRAMES)
+    loopB = Loop(HUE_B_FRAMES)
+    moveHues(windowVisibility == VISIBLE)
+  }
+
+  /** The glows move while the window is seen: not behind the screensaver, nor with another app on the
+   *  screen (the menu left open would wake the UI thread at every frame, for hours). */
+  private fun moveHues(seen: Boolean) {
+    if (!huesStarted) return // (shut)
+    val a = loopA ?: return
+    val b = loopB ?: return
+    if (!seen) return AuroraClock.remove(hueDriver)
+    a.go()
+    b.go()
     AuroraClock.add(hueDriver)
   }
 
@@ -207,6 +218,11 @@ class AuroraRailPanelView(context: Context) : ReactViewGroup(context), RailLink.
     if (!huesStarted) return
     huesStarted = false
     AuroraClock.remove(hueDriver)
+  }
+
+  override fun onWindowVisibilityChanged(visibility: Int) {
+    super.onWindowVisibilityChanged(visibility)
+    moveHues(visibility == VISIBLE)
   }
 
   private fun dropLink() {

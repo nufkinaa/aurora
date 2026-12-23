@@ -24,7 +24,8 @@ export const useFirstStop = (profileId: string): boolean | null => {
     const late = setTimeout(() => say(false), WAIT_MS);
     (async () => {
       if ((await loadPrefs()).tasteAsked) return say(false);
-      if ((await loadMe(profileId))?.kids) return say(false);
+      const me = await loadMe(profileId);
+      if (me?.kids || me?.prefs?.tasteAsked) return say(false);
       const {fresh} = await api.tasteNew(profileId);
       if (!fresh) setPersonPref('tasteAsked', true);
       else if (said.current === false) keepNone(profileId); // (too late for today: the next start waits for it)

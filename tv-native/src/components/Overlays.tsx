@@ -112,6 +112,13 @@ function ChooseSheet({title, sub, options, value, onPick}: Choose) {
   );
 }
 
+// (Back while an answer is on its way: it is not this panel's to close, or to open a film over, what is up by then)
+const useHere = () => {
+  const here = useRef(true);
+  useEffect(() => () => void (here.current = false), []);
+  return here;
+};
+
 // ---- something is wrong ------------------------------------------------------------------------------
 const QUICK = ["It won't play", 'It stops or freezes', 'It is the wrong movie or episode'];
 function ReportSheet({hint}: {hint?: string}) {
@@ -121,18 +128,24 @@ function ReportSheet({hint}: {hint?: string}) {
   const [err, setErr] = useState('');
   // exactly what is shown is what goes
   const [facts, setFacts] = useState<ReportContext | null>(null);
+  const here = useHere();
+  const sending = useRef(false); // (OK twice: one report)
   const send = async (words: string) => {
-    if (!words.trim() || busy) return;
+    if (!words.trim() || sending.current) return;
+    sending.current = true;
     setBusy(true);
     setErr('');
     try {
       await api.report(`${words.trim()}${hint ? `\n\n(${hint})` : ''}`, facts || reportContext('tv'), rootNav().profileName);
       track('feat', {f: 'report'});
-      closeOverlay();
+      if (here.current) closeOverlay();
       showToast('Sent. Thank you.');
     } catch (e) {
-      setErr((e as Error).message || 'That did not work. Try again.');
+      const no = (e as Error).message || 'That did not work. Try again.';
+      if (!here.current) return showToast(no); // (else they think it was sent)
+      setErr(no);
       setBusy(false);
+      sending.current = false;
     }
   };
   return (
@@ -168,14 +181,17 @@ function JoinSheet() {
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const here = useHere();
   const join = async () => {
     const c = code.trim().toUpperCase();
     if (c.length < 4 || busy) return;
     setBusy(true);
     setErr('');
-    const route = await resolvePartyRoute(c);
+    let away = false;
+    const route = await resolvePartyRoute(c, () => (away = true));
+    if (!here.current) return;
     if (!route) {
-      setErr('Nobody is watching with that code.');
+      setErr(away ? "Can't reach Aurora. Check your connection, or give it a moment." : 'Nobody is watching with that code.');
       return setBusy(false);
     }
     track('feat', {f: 'party_join'});
@@ -248,6 +264,7 @@ function TrailerModal({
   }, [ids, imdbId, type, title, year, attempt]);
   const onState = useCallback((s: TrailerState) => {
     if (s === 'playing') setPhase('playing');
+    else if (s === 'waiting') setPhase('loading');
     else if (s === 'ended') closeOverlay();
     else if (s === 'error') {
       setTrailer(null);

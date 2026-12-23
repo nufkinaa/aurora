@@ -44,8 +44,8 @@ import kotlin.math.roundToInt
 /**
  * "AuroraHeroArt": the picture that carries Home and a title's page, and the horizon where it ends.
  * Bottom to top: the picture (the last one stays until the next has loaded, then they cross-fade),
- * the React children (a trailer beside the words, with the picture over it until it moves; on the phone a shade of
- * the page's own), the shade the words lie on, beside the words the picture's own light
+ * the React children (on the TV a trailer beside the words, with the picture over it until it moves; a phone's own
+ * shades), the shade the words lie on, beside the words the picture's own light
  * ([HeroLight]), all cut along the planet's edge; then the light over it ([Horizon]), which slides from
  * the last title's place to this one's. While a film runs in the picture the light is the film's: it goes
  * along the horizon with it ([FilmLight]), and out when the picture is back.
@@ -72,8 +72,15 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
 
   // ---- the pictures: the one shown, and the one that comes ------------------------------------
   private class Slot(val holder: DraweeHolder<GenericDraweeHierarchy>) {
+    var there = false // its picture has come
     var light: Bitmap? = null
     var lit = 0.0
+    fun clear() {
+      holder.controller = null
+      there = false
+      light = null
+      lit = 0.0
+    }
   }
   private val slots = Array(2) {
     Slot(DraweeHolder.create(AuroraImages.hierarchy(context, ScalingUtils.ScaleType.FOCUS_CROP, 0), context))
@@ -84,6 +91,10 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
   private var applied: String? = null
   private var generation = 0
   private var aim: ((then: () -> Unit) -> Unit)? = null
+  private var stood: String? = null // what was asked for in the picture's place, because it did not come
+  private var bare = false          // there is no picture: the sky alone
+  private var asked = 0             // how often again, since there was none
+  private val again = Runnable { show() }
 
   // ---- the light ------------------------------------------------------------------------------
   private val horizon = Horizon()
@@ -141,6 +152,7 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
   private val spot = IntArray(2)
   private val shade = RectF()
   private val beside = RectF()
+  private val shadePaint = Paint(AuroraImages.BITMAP_PAINT)
   // light on light: the stars go on shining through it
   private val lightPaint = Paint(Paint.FILTER_BITMAP_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.SCREEN) }
 
@@ -170,9 +182,13 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
   }
 
   fun applyProps() {
-    val key = "$uri\n$headersJson\n$fallbackUri"
-    if (key != applied) {
+    // (a title's page learns of a better second choice while its picture is on the way, or there already:
+    // that one is not begun again for it)
+    val key = if (uri.isEmpty()) "$fallbackUri\n$fallbackHeadersJson" else "$uri\n$headersJson"
+    if (key != applied || (stood != null && stood != fallbackUri)) {
       applied = key
+      asked = 0
+      bare = false
       show()
       filmOut()
     }
@@ -230,7 +246,9 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
 
   private fun show() {
     val gen = ++generation
+    removeCallbacks(again)
     aim = null
+    stood = null
     // Two titles stepped over before either loaded: the slot that was still empty is used again.
     if (topAlpha > 0.0) {
       top = 1 - top
@@ -238,6 +256,7 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
     }
     moves.remove("art")?.let { AuroraClock.remove(it) }
     moves.remove("light")?.let { AuroraClock.remove(it) }
+    slots[top].there = false
     slots[top].light = null
     slots[top].lit = 0.0
     submit(gen, uri.ifEmpty { fallbackUri }, if (uri.isEmpty()) fallbackHeadersJson else headersJson, if (uri.isEmpty()) fallbackBlur else 0f)
@@ -247,39 +266,61 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
     val holder = slots[top].holder
     if (address.isEmpty()) {
       holder.controller = null
-      move("art", UiTheme.horizonFrames, 1.0, { topAlpha }, { topAlpha = it })
-      return
+      return none()
     }
     val at = AuroraImages.uriOf(context, address)
     val req = AuroraImages.request(at, AuroraImages.headersOf(headers), null, blurDp)
     val slot = top
-    val appear = { move("art", UiTheme.horizonFrames, 1.0, { topAlpha }, { topAlpha = it }) }
     holder.controller =
       Fresco.newDraweeControllerBuilder()
         .setImageRequest(req)
         .setControllerListener(object : BaseControllerListener<Any>() {
           override fun onFinalImageSet(id: String?, imageInfo: Any?, animatable: Animatable?) {
             if (gen != generation) return
+            if (bare && topAlpha >= 1.0) topAlpha = 0.0
+            bare = false
+            removeCallbacks(again)
+            slots[slot].there = true
+            if (aim != null) return // (the page is back on the screen: this picture has been looked at)
             if (stands < 1) shine(gen, slot, at, headers)
             aim = { then -> aimAt(gen, slot, at, headers, blurDp, then) }
-            aim?.invoke(appear)
+            if (height > 0) aim?.invoke(::appear) // (else it was in memory, and the page is not laid out yet: onSizeChanged)
           }
 
           override fun onFailure(id: String?, throwable: Throwable?) {
-            if (gen == generation && address != fallbackUri && fallbackUri.isNotEmpty()) {
+            if (gen != generation) return
+            stood = fallbackUri
+            if (address != fallbackUri && fallbackUri.isNotEmpty()) {
               post { if (gen == generation) submit(gen, fallbackUri, fallbackHeadersJson, fallbackBlur) }
+            } else {
+              none()
+              removeCallbacks(again)
+              if (asked < AGAIN_MS.size) postDelayed(again, AGAIN_MS[asked++])
             }
           }
         })
         .build()
   }
 
+  /** The new picture comes over the last one, which is let go of when it is no longer seen. */
+  private fun appear() = move("art", UiTheme.horizonFrames, 1.0, { topAlpha }, {
+    topAlpha = it
+    if (it >= 1.0) slots[1 - top].clear()
+  })
+
+  /** This title has no picture, or none came: the last one's does not stand under its name. */
+  private fun none() {
+    bare = true
+    appear()
+  }
+
   /** The picture's light behind the words: it comes a moment after the picture, once its colours are read. */
   private fun shine(gen: Int, slot: Int, at: Uri, headers: String) {
+    val from = 1 - stands
     PictureSense.read(
       context, at, AuroraImages.headersOf(headers), 72,
       { px, w, h ->
-        val light = Bitmap.createBitmap(HeroLight.of(px, w, h, 1 - stands, COMES_IN), HeroLight.W, HeroLight.H, Bitmap.Config.ARGB_8888)
+        val light = Bitmap.createBitmap(HeroLight.of(px, w, h, from, COMES_IN), HeroLight.W, HeroLight.H, Bitmap.Config.ARGB_8888)
         post {
           if (gen == generation) {
             val s = slots[slot]
@@ -345,7 +386,7 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
     super.onSizeChanged(w, h, oldw, oldh)
     place(w, h)
     if (filmGlow > 0) post { goOn(true) }
-    if (oldw > 0) aim?.invoke {} // (the phone was turned)
+    aim?.invoke(::appear) // (the picture was there first, or the phone was turned)
   }
 
   /** The picture fills its part of the width; what does not fit is cut mostly from its foot, not from heads. */
@@ -386,13 +427,13 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
   private val film get() = childCount > 0 && stands < 1
 
   private fun pictures(canvas: Canvas) {
-    if (topAlpha < 1.0) picture(canvas, 1 - top, 255)
-    picture(canvas, top, alpha8(topAlpha))
+    picture(canvas, 1.0)
     super.dispatchDraw(canvas)
-    if (film) picture(canvas, top, alpha8(still))
-    if (uri.isEmpty() && fallbackUri.isEmpty()) return
+    if (film) picture(canvas, still)
+    if (bare && (topAlpha >= 1.0 || !slots[1 - top].there)) return
     // (beside the words: the sky itself, which the picture's left side and its foot go over into)
-    AuroraBitmaps.raw(context, if (stands < 1) R.drawable.aurora_hero_side else R.drawable.aurora_hero_scrim)?.let { canvas.drawBitmap(it, null, shade, AuroraImages.BITMAP_PAINT) }
+    shadePaint.alpha = alpha8(if (bare) 1 - topAlpha else 1.0)
+    AuroraBitmaps.raw(context, if (stands < 1) R.drawable.aurora_hero_side else R.drawable.aurora_hero_scrim)?.let { canvas.drawBitmap(it, null, shade, shadePaint) }
     if (stands < 1) {
       // (the last one goes as the new picture comes)
       if (topAlpha < 1.0) light(canvas, 1 - top, 1 - topAlpha)
@@ -412,13 +453,19 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
     return opaque
   }
 
+  /** `k` of it: the last title's, and the new one's over it as far as that has come. (The last one goes where none comes.) */
+  private fun picture(canvas: Canvas, k: Double) {
+    if (topAlpha < 1.0) slot(canvas, 1 - top, alpha8(if (bare) k * (1 - topAlpha) else k))
+    slot(canvas, top, alpha8(k * topAlpha))
+  }
+
   private fun light(canvas: Canvas, slot: Int, k: Double) {
     val s = slots[slot]
     lightPaint.alpha = alpha8(s.lit * k)
     if (lightPaint.alpha > 0) s.light?.let { canvas.drawBitmap(it, null, beside, lightPaint) }
   }
 
-  private fun picture(canvas: Canvas, slot: Int, alpha: Int) {
+  private fun slot(canvas: Canvas, slot: Int, alpha: Int) {
     val holder = slots[slot].holder
     if (alpha <= 0 || holder.controller == null) return
     val d = holder.topLevelDrawable ?: return
@@ -478,6 +525,10 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
     uri = ""; headersJson = ""; fallbackUri = ""; fallbackHeadersJson = ""; fallbackBlur = 0f
     progress = 0.0; power = 1.0; bend = 0.0; stands = 1.0; moving = false; fadeOutAt = 0.0; fadeInAt = 0.0; linkProp = ""
     applied = null
+    aim = null
+    stood = null
+    bare = false
+    asked = 0
     top = 0
     topAlpha = 1.0
     still = 1.0
@@ -492,6 +543,7 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
 
   private fun release() {
     generation++
+    removeCallbacks(again)
     still()
     removeCallbacks(onward)
     waits = false
@@ -499,11 +551,7 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
     filmGlow = 0.0
     tip?.invalidate()
     dropLink()
-    for (s in slots) {
-      s.holder.controller = null
-      s.light = null
-      s.lit = 0.0
-    }
+    for (s in slots) s.clear()
   }
 
   companion object {
@@ -514,5 +562,7 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
     private const val NARROW = .72 // (of the picture's width)
     /** Over how much of its width the picture comes in (tools/gen_night.py, aurora_hero_side). */
     private const val COMES_IN = .42
+    /** None of a title's pictures came (the server is away): when they are asked for again. */
+    private val AGAIN_MS = longArrayOf(10_000L, 30_000L, 120_000L)
   }
 }

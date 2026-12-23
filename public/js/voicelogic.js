@@ -122,12 +122,13 @@ export const voiceReduce = (state, ev) => {
 export const voiceActive = (state) => !!state && (state.phase === "starting" || state.phase === "listening");
 
 // ---- the words ----
-// `platform`: "web" | "tv" — only where a fix is the device's own (its
-// settings) do the two say different things.
+// `platform`: "web" | "tv" | "phone" — only where a fix is the device's own (its
+// settings) do they say different things.
 export const voiceMessage = (state, platform = "web") => {
   const s = state || VOICE_IDLE;
   const name = LANG_NAME[s.lang] || "English";
-  const tv = platform === "tv";
+  const app = platform !== "web";
+  const box = platform === "tv" ? "TV" : "phone";
   switch (s.phase) {
     case "starting":
       return "Starting the microphone…";
@@ -140,12 +141,12 @@ export const voiceMessage = (state, platform = "web") => {
         case "denied":
           return "Aurora isn't allowed to use the microphone. Press the mic again and choose Allow.";
         case "blocked":
-          return tv
-            ? "The microphone is off for Aurora. Turn it on in the TV's Settings → Apps → Aurora → Permissions."
+          return app
+            ? `The microphone is off for Aurora. Turn it on in the ${box}'s Settings → Apps → Aurora → Permissions.`
             : "The microphone is blocked for this site. Allow it in the browser's site settings.";
         case "unavailable":
-          return tv
-            ? "This TV has no speech recognition. Install or update the Google app to search by voice."
+          return app
+            ? `This ${box} has no speech recognition. Install or update the Google app to search by voice.`
             : "This browser can't search by voice.";
         case "no-speech":
           return "Didn't hear anything. Press the mic and say a title.";
@@ -156,7 +157,7 @@ export const voiceMessage = (state, platform = "web") => {
         case "busy":
           return "The microphone is busy. Try again in a moment.";
         case "audio":
-          return tv ? "The remote's microphone didn't answer." : "No microphone was found.";
+          return platform === "tv" ? "The remote's microphone didn't answer." : "No microphone was found.";
         case "language":
           return `Listening in ${name} isn't available here. Switch to ${LANG_NAME[otherLang(s.lang)]}.`;
         default:

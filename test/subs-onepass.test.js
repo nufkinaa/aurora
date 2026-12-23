@@ -43,6 +43,7 @@ before(async () => {
   const realLower = subtitles._deps.lower;
   subtitles._deps.lower = (pid) => { lowered.push(pid); return realLower(pid); };
   const app = express();
+  app.use(require("compression")({ threshold: 0, filter: require("../src/lib/compressible").filter }));
   app.get("/e/:t", (req, res) => subtitles.serveEmbedded(film, parseInt(req.params.t, 10), res));
   server = http.createServer(app);
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
@@ -97,4 +98,27 @@ test("a sibling that cannot be written (no such stream): the asked track alone, 
   assert.equal(spawned.length, 2, "the combined read, then the asked track alone");
   assert.deepEqual(spawned[1], ["0:s:1"]);
   subtitles._deps.textTracks = () => [0, 1, 2];
+});
+
+// The apps put up what has come so far: a film of 8 GB on a slow disk takes a minute to read.
+test("a line goes out when it is found, not at the end of the read", { skip: !HAVE_FFMPEG && "no ffmpeg" }, async () => {
+  for (const f of fs.readdirSync(path.join(config.CACHE_DIR, "vtt"))) fs.rmSync(path.join(config.CACHE_DIR, "vtt", f));
+  // (a disk that needs four seconds for this film)
+  const spawn = subtitles._deps.spawn;
+  subtitles._deps.spawn = (cmd, args, o) => spawn(cmd, [...args.slice(0, args.indexOf("-i")), "-readrate", "5", ...args.slice(args.indexOf("-i"))], o);
+  try {
+    const t0 = Date.now();
+    const at = await new Promise((resolve, reject) => {
+      const seen = {};
+      http.get(`${base}/e/0`, { headers: { "Accept-Encoding": "gzip" } }, (res) => {
+        assert.equal(res.headers["content-encoding"], undefined);
+        let text = "";
+        res.on("data", (d) => { text += d; for (const n of [1, 6]) if (!seen[n] && text.includes(`alpha line ${n}`)) seen[n] = Date.now() - t0; });
+        res.on("end", () => resolve({ ...seen, end: Date.now() - t0 }));
+      }).on("error", reject);
+    });
+    assert.ok(at[1] < at.end - 1500, `first line, sixth, end: ${JSON.stringify(at)}`);
+  } finally {
+    subtitles._deps.spawn = spawn;
+  }
 });

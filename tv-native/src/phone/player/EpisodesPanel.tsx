@@ -3,7 +3,7 @@ import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {ActivityIndicator, FlatList, Image, StyleSheet, Text, View} from 'react-native';
 import {api, Episode, imgSrc, Item, ProfileState} from '../../api';
 import type {Session} from '../../playback/session';
-import {oneEach} from '../../playerRules';
+import {oneOfEach} from '../../playerRules';
 import {colors, radius, type} from '../theme';
 import Icon from '../ui/Icon';
 import Tap from '../ui/Tap';
@@ -94,7 +94,7 @@ export default function EpisodesPanel({p, foot}: {p: Session; foot: number}) {
     const at = places?.[e.id];
     return at?.duration ? at.position / at.duration : 0;
   };
-  const list = useMemo(() => oneEach(now?.episodes || [], id, show?.chosenVersions), [now, id, show]);
+  const list = useMemo(() => oneOfEach(now?.episodes || [], [id, ...(show?.chosenVersions || [])]), [now, id, show]);
   const at = Math.max(0, list.findIndex(e => e.id === id));
   // It opens with the one that plays second from the top. A short season is drawn whole first, and then moved:
   // a list that begins further down waits for a scroll to draw what stands before, and one that has no need

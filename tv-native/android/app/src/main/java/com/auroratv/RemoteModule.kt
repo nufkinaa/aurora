@@ -34,11 +34,14 @@ import kotlin.math.roundToInt
  *  - wake(): the screen on — "Play on TV" on a TV showing its screensaver (a dream). A short
  *    wake lock with ACQUIRE_CAUSES_WAKEUP makes the power manager wake the device, and waking
  *    ends a dream; Aurora, which the dream was drawn over, is in front again. Answers whether
- *    Aurora has the window focus within 1.5 s (waited for natively).
+ *    Aurora has the window focus within 1.5 s (waited for natively);
+ *  - after(ms): answers when so much time has passed, also while the app is in the background,
+ *    where React Native's own timers stand still (src/realtime.ts connects again with it).
  */
 class RemoteModule(private val ctx: ReactApplicationContext) : ReactContextBaseJavaModule(ctx) {
 
   private val WAKE_WAIT_MS = 1500L
+  private val WAKE_LOOK_MS = 30L
 
   override fun getName() = "AuroraRemote"
 
@@ -152,6 +155,11 @@ class RemoteModule(private val ctx: ReactApplicationContext) : ReactContextBaseJ
     promise.resolve(if (!name.isNullOrBlank()) name.trim() else (Build.MODEL ?: ""))
   }
 
+  @ReactMethod
+  fun after(ms: Double, promise: Promise) {
+    Handler(Looper.getMainLooper()).postDelayed({ promise.resolve(true) }, ms.toLong())
+  }
+
   /**
    * Aurora to the front (the TV shows another app, or its home screen). Android 10+ refuses an
    * activity start from an app in the background except in narrow cases — the "display over
@@ -191,11 +199,11 @@ class RemoteModule(private val ctx: ReactApplicationContext) : ReactContextBaseJ
           } else if (SystemClock.uptimeMillis() - started >= WAKE_WAIT_MS) {
             promise.resolve(false)
           } else {
-            handler.postDelayed(this, 100L)
+            handler.postDelayed(this, WAKE_LOOK_MS)
           }
         }
       }
-      handler.postDelayed(poll, 100L)
+      handler.postDelayed(poll, WAKE_LOOK_MS)
     } catch (_: Throwable) {
       promise.resolve(false)
     }

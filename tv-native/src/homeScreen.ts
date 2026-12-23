@@ -13,15 +13,14 @@ import {Linking, NativeModules} from 'react-native';
 import {api, assetUrl, getBaseUrl, getSession, getToken, HeroItem, HomeRow, MyDownload} from './api';
 import {lyingPictures} from './cardArt';
 import {registerProfileCache} from './profileScope';
+import {isOpen} from './realtime';
 
 type Native = {
   setWatchNext: (items: object[], base: string | null, session: string | null) => Promise<number>;
   setChannel: (name: string, items: object[], base: string | null, session: string | null) => Promise<number>;
   clear: () => Promise<boolean>;
-  // 5.1.20+: who the background refresh job asks the server as, and a way to
-  // run that job's work on demand. Optional — an older native build has neither.
+  // 5.1.20+: who the background refresh job asks the server as.
   configure?: (base: string | null, session: string | null, profileId: string | null, profileToken: string | null) => Promise<boolean>;
-  refreshNow?: () => Promise<string>;
   // 5.1.28+: "ready to watch" notifications (DownloadNotices.kt).
   announceDownload?: (jobJson: string, base: string | null, session: string | null) => Promise<boolean>;
   setDownloadNotices?: (on: boolean) => Promise<boolean>;
@@ -38,7 +37,7 @@ const NEW_MS = 7 * 24 * 60 * 60 * 1000;
 // Only what opening the title needs — a link is not the place for a synopsis.
 const KEEP: (keyof HeroItem)[] = [
   'id', 'type', 'title', 'year', 'cover', 'poster', 'backdrop', 'imdbId', 'inLibrary', 'source',
-  'showId', 'showTitle', 'season', 'episode', 'progress', 'videoUrl', 'transcodeBase', 'infoHash', 'transcodeV', 'quality',
+  'showId', 'showTitle', 'season', 'episode', 'progress', 'videoUrl', 'transcodeBase', 'infoHash', 'transcodeV', 'quality', 'away',
 ];
 const slim = (item: HeroItem) => {
   const out: Record<string, unknown> = {};
@@ -48,12 +47,17 @@ const slim = (item: HeroItem) => {
 const linkFor = (action: 'play' | 'detail', item: HeroItem) =>
   `aurora://open?a=${action}&d=${encodeURIComponent(JSON.stringify(slim(item)))}`;
 
-const isEpisode = (i: HeroItem) => !!i.showId && i.type !== 'show';
+// (`away`: the next one of a series, not here yet. Its card is the show's, with the episode's name beside it.)
+const isEpisode = (i: HeroItem) => !!i.showId && (i.type !== 'show' || !!i.away);
+const episodeName = (i: HeroItem): string | null => {
+  const name = i.away ? i.episodeTitle : i.title;
+  return isEpisode(i) && name && !/^Episode \d+$/.test(name) ? name : null;
+};
 
 // A resume entry's picture is the app's own Continue Watching card's, but what the title itself has comes
 // first: the launcher has no second choice when the catalogue knows no picture. An episode from /api/home
-// often carries none of its own at all: its show's then.
-const resumeArt = (i: HeroItem): string | null => i.backdrop || lyingPictures(i)[0] || (i.showId ? `/img/${i.showId}` : null);
+// often carries none at all: a frame of it then, as its entry had when it had just landed.
+const resumeArt = (i: HeroItem): string | null => i.backdrop || lyingPictures(i)[0] || (i.showId ? `/img/still/${encodeURIComponent(i.id)}` : null);
 
 let lastNext = '';
 let lastChannel = '';
@@ -62,7 +66,11 @@ let lastConfig = '';
 // without waiting for Home to fetch again.
 let lastRows: HomeRow[] | null = null;
 let lastProfile: string | null = null;
-let lastJobs: MyDownload[] = [];
+// Every download of the household, up to 200, and when they were read. Too much to read at each return to Home;
+// in between the socket says what landed, was opened or went (SessionWiring.tsx), as long as it is open.
+const NO_JOBS = {all: [] as MyDownload[], at: 0};
+let lastJobs = NO_JOBS;
+const JOBS_MS = 10 * 60 * 1000;
 
 // ---- a landed download → what opens it. THE SAME RULES AS HomeScreenRows.landedItem (Kotlin). ----
 const isLandedEpisode = (j: MyDownload) => j.type === 'show' && j.season != null && j.episode != null;
@@ -166,15 +174,17 @@ export function syncHomeScreen(rows: HomeRow[] | undefined, profileId?: string) 
   const next = cont.map(i => ({
     id: i.id,
     title: isEpisode(i) ? i.showTitle || i.title : i.title,
-    episodeTitle: isEpisode(i) && !/^Episode \d+$/.test(i.title) ? i.title : null,
+    episodeTitle: episodeName(i),
     season: isEpisode(i) ? i.season ?? null : null,
     episode: isEpisode(i) ? i.episode ?? null : null,
-    art: assetUrl(i.backdrop || i.cover || i.poster) || null,
+    art: assetUrl(i.backdrop || i.cover || i.poster || resumeArt(i)) || null,
     position: i.progress?.position || 0,
     duration: i.progress?.duration || 0,
+    at: i.progress?.updatedAt || 0, // (when it was watched: the TV sorts every app's titles by it)
     link: linkFor('play', i),
   }));
-  const sigNext = JSON.stringify(next.map(n => [n.id, Math.round(n.position / 30)]));
+  // (the picture and the name too: a download gets both after its first evening)
+  const sigNext = JSON.stringify(next.map(n => [n.id, Math.round(n.position / 30), n.title, n.episodeTitle, n.art]));
   if (sigNext !== lastNext) {
     lastNext = sigNext;
     native
@@ -187,17 +197,18 @@ export function syncHomeScreen(rows: HomeRow[] | undefined, profileId?: string) 
   }
 
   // another profile's downloads never stand in for this one's
-  if (profileId && profileId !== lastProfile) lastJobs = [];
+  if (profileId && profileId !== lastProfile) lastJobs = NO_JOBS;
   lastRows = rows;
   lastProfile = profileId || lastProfile;
   // The row waits for this profile's downloads (its "New: …" entries); if they
   // cannot be read, the last list known stands in.
   const pid = lastProfile;
   if (!pid) return writeChannel(rows, cont);
+  if (isOpen() && Date.now() - lastJobs.at < JOBS_MS) return writeChannel(rows, cont);
   api
     .myDownloads(pid)
     .then(jobs => {
-      if (Array.isArray(jobs)) lastJobs = jobs;
+      if (Array.isArray(jobs) && lastProfile === pid) lastJobs = {all: jobs, at: Date.now()};
     })
     .catch(() => {})
     .then(() => {
@@ -217,7 +228,7 @@ function writeChannel(rows: HomeRow[], cont: HeroItem[]) {
     id: `resume-${i.id}`,
     kind: isEpisode(i) ? 'show' : i.type === 'show' ? 'show' : 'movie',
     title: isEpisode(i) ? `${i.showTitle || i.title} · S${i.season} E${i.episode}` : i.title,
-    description: isEpisode(i) && !/^Episode \d+$/.test(i.title) ? i.title : 'Continue watching',
+    description: episodeName(i) || 'Continue watching',
     art: assetUrl(resumeArt(i)) || null,
     shape: 'wide',
     position: i.progress?.position || 0,
@@ -236,11 +247,12 @@ function writeChannel(rows: HomeRow[], cont: HeroItem[]) {
     link: linkFor('detail', i),
   }));
   // what the viewer is part-way through, then what just landed, then picks
-  const landed = landedEntries(lastJobs, new Set(cont.map(i => i.id)));
+  const landed = landedEntries(lastJobs.all, new Set(cont.map(i => i.id)));
   const row = [...resume, ...landed, ...picks];
-  // the title too: a "New: …" entry learns its episode name after indexing
-  const sigChannel = JSON.stringify(row.map(p => [p.id, Math.round(p.position / 30), p.title]));
-  if (row.length && sigChannel !== lastChannel) {
+  // what is read and seen too: an entry learns its episode's name, or gets its picture, after indexing
+  const sigChannel = JSON.stringify(row.map(p => [p.id, Math.round(p.position / 30), p.title, p.description, p.art]));
+  // (an empty one too: the film that was finished, or the titles of before Children mode, would stay there)
+  if (sigChannel !== lastChannel) {
     lastChannel = sigChannel;
     native
       .setChannel('Aurora', row, getBaseUrl() || null, getSession() || null)
@@ -268,11 +280,23 @@ export function onDownloadLanded(job: MyDownload) {
       .catch(() => {});
   }
   if (!lastRows) return;
-  const i = lastJobs.findIndex(j => j.id === job.id);
-  lastJobs = i >= 0 ? lastJobs.map(j => (j.id === job.id ? job : j)) : [job, ...lastJobs];
-  const cont = (lastRows.find(r => r.id === 'continue')?.items || []).slice(0, MAX_NEXT);
-  writeChannel(lastRows, cont);
+  const {all} = lastJobs;
+  known(all.some(j => j.id === job.id) ? all.map(j => (j.id === job.id ? job : j)) : [job, ...all]);
 }
+const known = (all: MyDownload[]) => {
+  lastJobs = {...lastJobs, all};
+  if (lastRows) writeChannel(lastRows, (lastRows.find(r => r.id === 'continue')?.items || []).slice(0, MAX_NEXT));
+};
+/** …and that this one is gone: its file, or its line in the list. */
+export function onDownloadGone(id: string) {
+  const left = lastJobs.all.filter(j => j.id !== id);
+  if (left.length < lastJobs.all.length) known(left);
+}
+/** Something may have changed that was not said: the socket only opened now, or the library changed (a landed film's
+ *  file was deleted). The next return to Home reads the list. */
+export const downloadsUnsure = () => {
+  lastJobs = {...lastJobs, at: 0};
+};
 
 // The Settings switch "Tell me when a download lands" (storage.ts downloadNotices,
 // this box's) AND the person's "Tell me when it's ready" (personPrefs.ts
@@ -312,7 +336,7 @@ export function clearHomeScreen() {
   lastConfig = '';
   lastRows = null;
   lastProfile = null;
-  lastJobs = [];
+  lastJobs = NO_JOBS;
   // the person's "Tell me when it's ready" leaves with them (the next one's
   // arrives with their settings: SessionWiring.tsx)
   if (!personNotices) {
@@ -353,7 +377,19 @@ const parse = (url: string | null): {action: 'play' | 'detail'; item: HeroItem} 
 let appRun = 0;
 /** App.tsx, once per mount of the root (before any screen mounts). */
 export const noteAppRun = () => ++appRun;
-const launch = {last: null as string | null, run: 0};
+type Heard = {last: string | null; run: number};
+const launch: Heard = {last: null, run: 0};
+/** This link is being opened: not a second time in this run by whoever keeps `st`. */
+export const linkHeard = (url: string, st: Heard) => {
+  st.last = url;
+  st.run = appRun;
+};
+/** The link the app was opened with, when `st` has not had it in this run. (A link that arrives later takes its
+ *  place, MainActivity.onNewIntent: one that came while the faces were up is there when Home comes.) */
+export const linkToOpen = async (st: Heard): Promise<string | null> => {
+  const u = await Linking.getInitialURL();
+  return shouldOpenInitial(u, st, appRun) ? u : null;
+};
 
 /** PURE: is the link the app was opened with one to open now? Not the one
  *  this run already opened; any link in a new run. */
@@ -379,11 +415,10 @@ export function useHomeScreenLinks(
   useEffect(() => {
     let on = true;
     {
-      Linking.getInitialURL()
+      linkToOpen(launch)
         .then(u => {
-          if (!shouldOpenInitial(u, launch, appRun)) return;
-          launch.last = u;
-          launch.run = appRun;
+          if (!u) return;
+          linkHeard(u, launch);
           const p = parse(u);
           if (!on || !p) return;
           try {
@@ -397,6 +432,7 @@ export function useHomeScreenLinks(
     const sub = Linking.addEventListener('url', e => {
       const p = parse(e.url);
       if (!p) return;
+      linkHeard(e.url, launch);
       try {
         warm?.(p.action, p.item);
       } catch {}

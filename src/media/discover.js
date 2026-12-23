@@ -387,6 +387,7 @@ const newPool = async (ct, genre, waiting, fresh, want = Infinity) => {
       for (let k = p; k < Math.min(p + NEW_BATCH, NEW_PAGES_PER_YEAR); k++) skips.push(k * PAGE_SIZE);
       const pages = await Promise.all(skips.map((s) => sourcePage(ct, "year", year, s, waiting, fresh)));
       for (const entry of pages) {
+        if (entry.failed) pool.failed = true;
         for (const m of entry.items) {
           if (!isNewRelease(m, floor, genre) || seen.has(m.imdbId)) continue;
           seen.add(m.imdbId);
@@ -407,7 +408,8 @@ const newCatalog = async (ct, genre, page, waiting, fresh) => {
   const pool = await newPool(ct, genre, waiting, fresh, want);
   // (the rest of it behind this answer: the next page is asked for as soon as somebody scrolls)
   if (pool.length > want) newPool(ct, genre, false, fresh).catch(() => {});
-  return { items: pool.slice(page * PAGE_SIZE, want), page, hasMore: pool.length > want };
+  const items = pool.slice(page * PAGE_SIZE, want);
+  return { items, page, hasMore: pool.length > want, ...(pool.failed && !items.length && { failed: true }) };
 };
 
 // Top rated: what many people know, the best of it first. Cinemeta does not say how many
@@ -485,12 +487,13 @@ const ratedCatalog = async (ct, genre, page, waiting, fresh) => {
   const from = page * PAGE_SIZE;
   const items = list.slice(from, from + PAGE_SIZE);
   if (items.length) remember(cacheKey(ct, "rated", genre, from), { at: Date.now(), items, rawCount: items.length }); // (opened: catalogCachedItems)
-  const { filling } = ratedLists.get(`${ct}|${genre || ""}`) || {};
-  return { items, page, hasMore: list.length > from + PAGE_SIZE || !!filling };
+  const { filling, whole } = ratedLists.get(`${ct}|${genre || ""}`) || {};
+  return { items, page, hasMore: list.length > from + PAGE_SIZE || !!filling, ...(!items.length && !whole && { failed: true }) };
 };
 
 // One page of one category. `page` is 0-based.
 // `fresh`: not a page older than its six hours (media/artahead.js, twice an hour).
+// `failed` in the answer: Cinemeta did not give the page, so this is not the end of the list (the apps ask again).
 const catalog = async ({ type, category = "trending", genre = null, page = 0, waiting = false, fresh = false }) => {
   const ct = cinemetaType(type);
   page = Math.max(0, page);
@@ -506,6 +509,7 @@ const catalog = async ({ type, category = "trending", genre = null, page = 0, wa
     items: toCards(entry.items),
     page,
     hasMore: isFullPage(entry.rawCount),
+    ...(entry.failed && { failed: true }),
   };
 };
 

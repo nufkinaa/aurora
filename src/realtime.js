@@ -142,7 +142,9 @@ const publicClient = (c) => ({
 //   - every socket is pinged every HEARTBEAT_MS; one that misses a ping is ended
 //   - a client that said it keeps a heartbeat (hello `hb`, seconds) and then says NOTHING
 //     for BEAT_MISSES heartbeats is ended too: its page is frozen or its app killed while
-//     the operating system kept the socket half open
+//     the operating system kept the socket half open. (A TV put away cannot beat: it is
+//     asked before that, devices.stillThere, and only one that is off says nothing. The
+//     film it was left on is no longer being watched; the TV itself stays.)
 // What it is doing (presenceOf):
 //   watching   the player is open and playing (playState from the session)
 //   paused     the player is open, not playing (paused, buffering, end screen)
@@ -719,13 +721,26 @@ const handleMessage = (client, data, ws) => {
   }
 };
 
+// Nothing is being watched there any more.
+const viewingOver = (c, why) => {
+  if (c.activity === "Watching") stoppedOn(c);
+  telemetry.onStopWatching(c.id, why);
+  c.activity = "Browsing";
+  c.details = c.playState = null;
+};
+
 // Clients that promised a heartbeat and went quiet are ended; the close handler then
 // does what a clean close does. Returns how many.
 const missedBeats = (nowMs = Date.now()) => {
   let n = 0;
   for (const c of clients.values()) {
     const limit = beatDeadlineMs(c);
-    if (!limit || nowMs - (c.lastMsgAt || 0) <= limit) continue;
+    const silent = nowMs - (c.lastMsgAt || 0);
+    if (limit && silent > c.hb * 1000 && silent <= limit && c.visible === false && devices.stillThere(c.id) && c.activity === "Watching") {
+      viewingOver(c, "silent");
+      broadcastAdmins({ type: "client_update", client: publicClient(c) });
+    }
+    if (!limit || silent <= limit) continue;
     c.goneWhy = "missed heartbeats";
     hygiene.missedBeats = (hygiene.missedBeats || 0) + 1;
     try { c.ws.terminate(); } catch {}
@@ -742,10 +757,7 @@ const bye = (clientId, why = "left") => {
   const c = clients.get(String(clientId || ""));
   if (!c) return false;
   c.goneWhy = why;
-  if (c.activity === "Watching") stoppedOn(c);
-  telemetry.onStopWatching(c.id, why);
-  c.activity = "Browsing";
-  c.playState = null;
+  viewingOver(c, why);
   c.visible = false;
   try { c.ws.close(1001, "left"); } catch {}
   return true;

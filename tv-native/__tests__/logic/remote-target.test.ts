@@ -32,6 +32,11 @@ class FakeSocket {
 }
 (globalThis as unknown as {WebSocket: unknown}).WebSocket = FakeSocket;
 
+jest.mock('react-native', () => {
+  const heard = new Set();
+  const AppState = {currentState: 'active', heard, addEventListener: (_: string, fn: unknown) => (heard.add(fn), {remove: () => heard.delete(fn)})};
+  return {...jest.requireActual('./rn-stub.js'), AppState};
+});
 jest.mock('../../src/rootNav', () => ({currentRouteName: () => 'Home', navRef: {isReady: () => false}}));
 const mockPlayItem = jest.fn(async (_a: unknown) => ({ok: true, message: 'Opening'}));
 jest.mock('../../src/remote/open', () => ({
@@ -39,9 +44,10 @@ jest.mock('../../src/remote/open', () => ({
   goHomeOnTv: () => true,
 }));
 
-import {NativeModules} from 'react-native';
+import {AppState, NativeModules} from 'react-native';
 import {connect, disconnect} from '../../src/realtime';
 import {_targetSession, startTarget, stopTarget} from '../../src/remote/target';
+import {_resetClock} from '../../src/remote/clock';
 import {_resetIdentity, setTvName} from '../../src/remote/identity';
 import {registerRemotePlayer} from '../../src/remote/player';
 import {clearProfileCaches} from '../../src/profileScope';
@@ -80,6 +86,7 @@ beforeEach(async () => {
   const store = require('@react-native-async-storage/async-storage').__store as Map<string, string>;
   store.clear();
   _resetIdentity();
+  _resetClock();
   setNative(true);
   setBaseUrl('http://tv.test');
   setToken('tok-1');
@@ -89,6 +96,24 @@ afterEach(() => {
   disconnect();
   jest.useRealTimers();
 });
+
+// The app put away, or back in front. (Put away, its timers stand still: only promises run.)
+const appTo = async (st: string) => {
+  Object.assign(AppState, {currentState: st});
+  [...(AppState as unknown as {heard: Set<(st: string) => void>}).heard].forEach(fn => fn(st));
+  await flush();
+};
+afterEach(() => void Object.assign(AppState, {currentState: 'active'}));
+const film = (n: object = {}) => ({
+  id: 'm1', title: 'Dune', showTitle: null, epTitle: null, season: null, episode: null, poster: '/img/m1.jpg', backdrop: null,
+  duration: 6000, position: 12, paused: false, buffering: false, canSeek: true, hasNext: false, nextLabel: null,
+  subs: [], sub: null, audios: [], audio: null, subDelay: 0, ...n,
+});
+const filmOn = (now: () => ReturnType<typeof film>, over: object = {}) =>
+  registerRemotePlayer({
+    now, play: () => {}, pause: () => {}, toggle: () => {}, stop: () => {}, position: () => 12, seekTo: () => {},
+    next: () => false, setSub: () => true, setAudio: () => true, subDelay: () => 0, setSubDelay: () => true, ...over,
+  });
 
 const started = async () => {
   connect();
@@ -111,7 +136,8 @@ test('announces itself once it knows what it is — kind tv, the profile, its to
     profileId: 'p1',
     token: 'tok-1',
     caps: {navigate: true, volume: true, playItem: true, tracks: true},
-    state: {screen: 'Home', appState: 'active', now: null, volume: {supported: true, level: 0.4, muted: false, scope: 'system'}},
+    state: {screen: 'home', appState: 'active', now: null, // (the remotes' word for it: "On Home")
+      volume: {supported: true, level: 0.4, muted: false, scope: 'system'}},
   });
   expect(String(a[0].deviceId)).toMatch(/^[A-Za-z0-9_-]{8,48}$/);
 });
@@ -153,18 +179,37 @@ test('every command is answered once, with its ref', async () => {
   expect(mockPlayItem).toHaveBeenCalledWith(expect.objectContaining({position: 61, item: expect.objectContaining({id: 'm1'})}));
 });
 
+test("the TV's own clock is put right after the server's was learned: what the phone sends is still carried out; what really is late is not", async () => {
+  const sock = await started();
+  const server = Date.now(); // (the server's clock)
+  let gone = 0;
+  const say = (ref: string, at: number) => sock.say({type: 'remote_command', ref, cmd: 'key', args: {key: 'left'}, at, ttl: 6000, from: {label: 'iPhone'}});
+  const ok = () => sock.say({type: 'device_ok', deviceId: 'x', now: server + gone});
+  jest.setSystemTime(server - 9 * 3600_000); // a box without a battery wakes up with an old time…
+  ok();
+  jest.setSystemTime(server); // …and gets the right one a moment later
+  sock.sent.length = 0;
+  say('r1', server);
+  say('r2', server);
+  await wait(50);
+  expect(sock.of('device_announce')).toHaveLength(1); // (the server is asked, once)
+  expect(sock.of('remote_ack')).toEqual([]);
+  ok();
+  await wait(400);
+  expect(sock.of('remote_ack').map(a => [a.ref, a.ok])).toEqual([['r1', true], ['r2', true]]);
+  gone = 60_000; // (a minute later the one of a minute ago)
+  jest.setSystemTime(server + gone);
+  say('r3', server);
+  await wait(50);
+  ok();
+  await wait(50);
+  expect(sock.of('remote_ack').pop()).toMatchObject({ref: 'r3', ok: false, error: 'expired'});
+});
+
 test('with a player up: the state carries what plays, and a change is reported at once', async () => {
   const sock = await started();
   let paused = false;
-  const now = () => ({
-    id: 'm1', title: 'Dune', showTitle: null, epTitle: null, season: null, episode: null, poster: '/img/m1.jpg', backdrop: null,
-    duration: 6000, position: 12, paused, buffering: false, canSeek: true, hasNext: false, nextLabel: null,
-    subs: [], sub: null, audios: [], audio: null, subDelay: 0,
-  });
-  const off = registerRemotePlayer({
-    now, play: () => (paused = false), pause: () => (paused = true), toggle: () => (paused = !paused), stop: () => {},
-    position: () => 12, seekTo: () => {}, next: () => false, setSub: () => true, setAudio: () => true, subDelay: () => 0, setSubDelay: () => true,
-  });
+  const off = filmOn(() => film({paused}), {pause: () => (paused = true)});
   await wait(100);
   const states = () => sock.of('device_state').map(m => m.state as {now: {paused: boolean} | null});
   expect(states().pop()?.now).toMatchObject({id: 'm1', paused: false});
@@ -175,6 +220,21 @@ test('with a player up: the state carries what plays, and a change is reported a
   off();
   await wait(100);
   expect(states().pop()?.now).toBeNull();
+});
+
+test('the TV is switched to another app while a film is on: the phones hear it now, though the timers of an app put away stand still', async () => {
+  const sock = await started();
+  const off = filmOn(() => film());
+  await wait(100);
+  sock.sent.length = 0;
+  await appTo('background');
+  expect(sock.of('device_state').map(m => (m.state as {appState: string}).appState)).toEqual(['background']);
+  // (the film is held where it was: a remote does not count on)
+  expect((sock.of('device_state')[0].state as {now: object}).now).toMatchObject({position: 12, paused: false, buffering: true});
+  await appTo('active');
+  await wait(100);
+  expect(sock.of('device_state').pop()?.state).toMatchObject({appState: 'active', now: {buffering: false}});
+  off();
 });
 
 test('remote_watch on: a state every second; off: quiet again', async () => {
@@ -188,6 +248,37 @@ test('remote_watch on: a state every second; off: quiet again', async () => {
   const n1 = sock.of('device_state').length;
   await wait(3000);
   expect(sock.of('device_state').length - n1).toBe(0);
+});
+
+test('the server restarts while a screensaver is over Aurora: the TV is back on the phones without anybody waking it', async () => {
+  await started();
+  const native: [number, () => void][] = [];
+  Object.assign((NativeModules as Record<string, object>).AuroraRemote, {after: (ms: number) => new Promise<boolean>(r => native.push([ms, () => r(true)]))});
+  const last = () => FakeSocket.all[FakeSocket.all.length - 1];
+  await appTo('background'); // (its timers stand still from here on: none is let run)
+  last().close();
+  await flush();
+  expect(native).toHaveLength(1);
+  native[0][1]();
+  await flush();
+  expect(FakeSocket.all).toHaveLength(2);
+  last().close(); // (it is not up yet)
+  await flush();
+  native[1][1]();
+  await flush();
+  expect(native[1][0]).toBeGreaterThan(native[0][0] / 2);
+  last().onopen?.();
+  await flush();
+  expect(last().of('device_announce')[0]).toMatchObject({profileId: 'p1', state: {appState: 'background'}});
+  // lost in front, and put away before the next try
+  await appTo('active');
+  last().close();
+  expect(native).toHaveLength(2);
+  await appTo('background');
+  native[2][1]();
+  await flush();
+  expect(FakeSocket.all).toHaveLength(4);
+  await appTo('active');
 });
 
 test('a new name is announced again', async () => {
