@@ -1,4 +1,4 @@
-// The robot that presses everything (press.test.js). It opens a page as a person would, finds
+// The robot that presses everything (press-*.test.js). It opens a page as a person would, finds
 // every control a finger could press, presses it with real touches, and writes down what came of
 // it: a page, a sheet, words, a change, or nothing. In a sheet it goes on, line by line. After
 // each press Back has to lead back.
@@ -79,7 +79,11 @@ const inPage = () => {
   const place = async (c) => {
     let n = find(c);
     if (!n) return null;
+    // (a box that hides what is wider than it can be moved from here, by no finger: it stays)
+    const still = [];
+    for (let p = n.parentElement; p; p = p.parentElement) { const cs = getComputedStyle(p); if (cs.overflowX === "hidden" || cs.overflowY === "hidden") still.push([p, p.scrollLeft, p.scrollTop, cs.overflowX === "hidden", cs.overflowY === "hidden"]); }
     n.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
+    for (const [p, left, top, x, y] of still) { if (x) p.scrollLeft = left; if (y) p.scrollTop = top; }
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     n = find(c) || n;
     const label = n.matches("input") && (n.closest("label") || (n.id && document.querySelector(`label[for="${CSS.escape(n.id)}"]`)));
@@ -126,6 +130,8 @@ const inPage = () => {
   };
   // A name for whoever cannot see it, and for us: "the button" says nothing.
   const nameless = () => controls().filter((c) => !c.said && c.type !== "file" && c.tag !== "video").map((c) => `a control without a name: ${c.key}`);
+  // …and one that the site itself has moved stays that way: nobody can bring it back.
+  const slipped = () => [...document.querySelectorAll("body, #app, .player, .player-panel, .ui-overlay, .panel, .modal")].filter((n) => n.scrollLeft && getComputedStyle(n).overflowX === "hidden").map((n) => `.${String(n.className || n.id || n.tagName).split(" ")[0]} has slid ${Math.round(n.scrollLeft)} px to the side`);
   const sideways = () => document.documentElement.scrollWidth - document.documentElement.clientWidth;
 
   // Letters cut off by their own box, and words that run off the screen.
@@ -204,7 +210,7 @@ const inPage = () => {
   // (the address whose page is drawn, not only asked for)
   let shown = "";
   addEventListener("aurora-route-start", () => { shown = location.hash || "#/"; });
-  window.__press = { shown: () => shown, trips: () => trips, controls, place, look, scope, sideways, nameless, cut, fields, under, foot, rest, over: () => over().map(nameOf), rows, row, slid, grip };
+  window.__press = { shown: () => shown, trips: () => trips, controls, place, look, scope, sideways, slipped, nameless, cut, fields, under, foot, rest, over: () => over().map(nameOf), rows, row, slid, grip };
 };
 
 // ---------- outside it ----------
@@ -420,7 +426,7 @@ const press = async (h, { which, person, all = false, deep = 3, allow = [], seen
       if (t.w && Math.min(t.w, t.h) < least) say(def, at, `"${t.text}" (${t.cls.split(" ").slice(0, 3).join(".")}) is ${t.w} x ${t.h} for a finger`, true);
       else if (t.over) say(def, at, `"${t.text}" lies on top of ${t.over}`, true);
     }
-    for (const w of [...(await on("nameless")), ...(await on("cut")), ...(await on("fields")), ...(await on("under")), ...(await on("foot"))]) say(def, at, w, true);
+    for (const w of [...(await on("slipped")), ...(await on("nameless")), ...(await on("cut")), ...(await on("fields")), ...(await on("under")), ...(await on("foot"))]) say(def, at, w, true);
   };
 
   const explore = async (def, path, done) => {
