@@ -137,8 +137,8 @@ const inside = (root, abs) => {
 };
 
 // → { abs, root, kind } or { error }. `libraries` is config.LIBRARIES.
-// placeOf: where a ref points, and no look at the disk.
-const placeOf = (ref, libraries, videoExts) => {
+// look: false asks only where a ref points, with no look at the disk.
+const resolveRef = (ref, libraries, videoExts, { look = true } = {}) => {
   const m = /^(movies|shows):(\d{1,3}):(.+)$/s.exec(String(ref || ""));
   if (!m) return { error: "bad ref" };
   const [, kind, idx, relRaw] = m;
@@ -150,12 +150,7 @@ const placeOf = (ref, libraries, videoExts) => {
   const abs = path.resolve(root, ...parts);
   if (!inside(root, abs)) return { error: "Refusing a path outside the library" };
   if (!(videoExts || []).includes(path.extname(abs).toLowerCase())) return { error: "Not a video file" };
-  return { abs, root, kind };
-};
-const resolveRef = (ref, libraries, videoExts) => {
-  const at = placeOf(ref, libraries, videoExts);
-  if (at.error) return at;
-  const { abs, root } = at;
+  if (!look) return { abs, root, kind };
   // (its file is not gone, and a look at a share that hangs never comes back)
   if (libroots.under(abs)) return { error: NOT_ANSWERING };
   let real;
@@ -163,7 +158,7 @@ const resolveRef = (ref, libraries, videoExts) => {
   let realRoot;
   try { realRoot = fs.realpathSync(root); } catch { return { error: "The library folder cannot be read" }; }
   if (!inside(realRoot, real)) return { error: "Refusing a path outside the library" };
-  return at;
+  return { abs, root, kind };
 };
 
 // ---------- the live part ----------
@@ -307,4 +302,4 @@ const findCopy = (abs) => {
   return null;
 };
 
-module.exports = { view, collect, group, deletable, placeOf, resolveRef, findCopy, refOf, qualityOf, _internals: { norm, inside } };
+module.exports = { view, collect, group, deletable, resolveRef, findCopy, refOf, qualityOf, _internals: { norm, inside } };

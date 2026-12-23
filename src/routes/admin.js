@@ -3,6 +3,7 @@ const fs = require("fs");
 const path = require("path");
 const os = require("os");
 const express = require("express");
+const { awake, NOT_ANSWERING } = require("../lib/awake");
 const config = require("../config");
 const scanner = require("../media/scanner");
 const realtime = require("../realtime");
@@ -12,7 +13,6 @@ const profiles = require("../profiles");
 const logbuffer = require("../lib/logbuffer");
 const disk = require("../lib/disk");
 const libfiles = require("../lib/libfiles");
-const { awake, NOT_ANSWERING } = require("../lib/awake");
 
 const router = express.Router();
 
@@ -302,7 +302,7 @@ const noteRemoved = (rows) => { if (rows.length) require("../media/untouched").n
 const deleteCopy = async (ref, confirmLast, { rescan = true } = {}) => {
   const copies = require("../media/copies");
   const R = (status, body) => ({ status, body });
-  const { abs } = copies.placeOf(ref, config.LIBRARIES, config.VIDEO_EXTENSIONS);
+  const { abs } = copies.resolveRef(ref, config.LIBRARIES, config.VIDEO_EXTENSIONS, { look: false });
   if (abs && !(await awake(abs, { waitMs: 30 * 1000 }))) return R(503, { error: NOT_ANSWERING, code: "away" });
   const where = copies.resolveRef(ref, config.LIBRARIES, config.VIDEO_EXTENSIONS);
   if (where.error) {
