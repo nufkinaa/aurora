@@ -396,32 +396,39 @@ router.get("/api/netprobe", (req, res) => {
 // titles only): a title scores by how many profiles touched it in the last
 // 45 days, then by how recently. What the asking profile already finished
 // is left out — this is for finding something, not for looking back.
-router.get("/api/popular", (req, res) => {
-  const me = String(req.query.profile || "");
-  const since = Date.now() - 45 * 24 * 3600 * 1000;
+// (Everybody's rows are read once a minute at most, the asking profile's own every time.)
+const LATELY_MS = 45 * 24 * 3600 * 1000;
+let lately = null; // { at, version, items }
+const watchedLately = function* (id, since) {
+  for (const [itemId, pr] of Object.entries(profiles.getProgress(id) || {})) {
+    if (!pr || (pr.updatedAt || 0) < since) continue;
+    const played = scanner.findById(itemId);
+    if (!played || played.copyOf) continue;
+    const item = played.type === "movie" ? played : played.showId ? scanner.findById(played.showId) : null;
+    if (item) yield { item, at: pr.updatedAt || 0, done: item === played && !!pr.finished };
+  }
+};
+const popularNow = () => {
+  const now = Date.now();
+  if (lately && lately.version === scanner.index.version && now - lately.at < 60 * 1000) return lately.items;
   const score = new Map(); // title id -> { item, who: Set, last }
-  const mineDone = new Set();
   for (const p of profiles.list()) {
-    const prog = profiles.getProgress(p.id) || {};
-    for (const [itemId, pr] of Object.entries(prog)) {
-      if (!pr || (pr.updatedAt || 0) < since) continue;
-      const played = scanner.findById(itemId);
-      if (!played || played.copyOf) continue;
-      const movie = played.type === "movie";
-      const item = movie ? played : played.showId ? scanner.findById(played.showId) : null;
-      if (!item) continue;
-      if (p.id === me && movie && pr.finished) mineDone.add(item.id);
+    for (const { item, at } of watchedLately(p.id, now - LATELY_MS)) {
       const hit = score.get(item.id) || { item, who: new Set(), last: 0 };
       hit.who.add(p.id);
-      hit.last = Math.max(hit.last, pr.updatedAt || 0);
+      hit.last = Math.max(hit.last, at);
       score.set(item.id, hit);
     }
   }
-  const items = [...score.values()]
-    .filter((h) => !mineDone.has(h.item.id))
-    .sort((a, b) => b.who.size - a.who.size || b.last - a.last)
-    .slice(0, 12)
-    .map((h) => (h.item.seasons ? listEntry(h.item) : h.item));
+  const items = [...score.values()].sort((a, b) => b.who.size - a.who.size || b.last - a.last).map((h) => h.item);
+  lately = { at: now, version: scanner.index.version, items };
+  return items;
+};
+router.get("/api/popular", (req, res) => {
+  const me = String(req.query.profile || "");
+  const done = new Set();
+  if (profiles.exists(me)) for (const w of watchedLately(me, Date.now() - LATELY_MS)) if (w.done) done.add(w.item.id);
+  const items = popularNow().filter((i) => !done.has(i.id)).slice(0, 12).map((i) => (i.seasons ? listEntry(i) : i));
   res.json({ items });
 });
 

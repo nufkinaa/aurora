@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // MEMORY OVER HOURS: does the process grow when a household just uses it?
 //
-//   node tools/backend-perf/soak.js [--weak] [--minutes 150] [--viewers 3] [--ref <commit>] [--label after]
+//   node tools/backend-perf/soak.js [--weak] [--minutes 150] [--viewers 3] [--ref <commit>] [--label new] [--after 60]
 //   -> <results>/soak[-weak][-label].json and a table
 //
 // The first 20 minutes nobody is connected. Then, until the end:
@@ -47,8 +47,8 @@ const req = (srv, i, method, p, body, extra = {}) => new Promise((resolve) => {
   };
   let t0 = Date.now();
   try {
-    await srv.waitWarm();
-    await srv.waitQuiet();
+    if (arg("after")) await sleep(1000 * +arg("after")); // (a machine without ffmpeg is never "warm")
+    else { await srv.waitWarm(); await srv.waitQuiet(); }
     t0 = Date.now();
     const end = t0 + minutes * 60000;
     const idleUntil = t0 + Math.min(20, minutes / 4) * 60000;

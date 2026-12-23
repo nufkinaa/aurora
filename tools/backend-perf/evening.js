@@ -4,8 +4,10 @@
 // it was: the pauses of the event loop, longest first, with the function each was spent in.
 //
 //   [EFF_LIVED=1] node tools/backend-perf/evening.js [--weak] [--people 30] [--seconds 150] [--min 15]
-//                                                    [--ref <commit>] [--label x]
+//                                                    [--ref <commit>] [--label x] [--films 5] [--after 60]
 //   -> <results>/evening[-weak][-label].json
+// --films 0 --after 60: on a machine without ffmpeg (nobody starts a film; it begins a minute after
+// the start, as the server never calls itself warm there).
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
@@ -25,16 +27,17 @@ const { WORK, round, saveJson, arg, table, sleep, median, pct } = require("./lib
   const minMs = +arg("min", 15);
   const ds = dataset.build();
   // films of its own: five to start, and a place for the one that lands
+  const films = +arg("films", 5);
   const own = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-evening-"));
   const sample = path.join(WORK, "jit-sample.mkv");
-  const names = Array.from({ length: 5 }, (_, i) => `Evening Film ${i + 1} (${2001 + i})`);
+  const names = Array.from({ length: films }, (_, i) => `Evening Film ${i + 1} (${2001 + i})`);
   for (const name of names) { fs.mkdirSync(path.join(own, name)); fs.copyFileSync(sample, path.join(own, name, `${name}.mkv`)); }
   const srv = await start({
     ds, weak, ref, probe: "light", loop: false, env: { EFF_BOOT_PROFILE: "1" },
     config: { libraries: { movies: [ds.library.movies, own], shows: [ds.library.shows] }, scanIntervalMinutes: 24 * 60 },
   });
   try {
-    await srv.waitWarm();
+    await (arg("after") ? sleep(1000 * +arg("after")) : srv.waitWarm());
     const people = await make(srv);
     // past the torrent engine's code (60 s after a start): not part of an evening
     { const s = await srv.snap(); if (s.uptimeMs < 85000) await sleep(85000 - s.uptimeMs); }
