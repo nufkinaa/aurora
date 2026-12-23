@@ -6,6 +6,7 @@
 // normalized name + year, or the library show + season + episode.
 // group() is pure; collect() reads the live library, queue, progress and
 // lib/inuse.js. Which copy may go: deletable().
+const crypto = require("crypto");
 const fs = require("fs");
 const libroots = require("../lib/libroots");
 const { NOT_ANSWERING } = require("../lib/awake");
@@ -127,10 +128,17 @@ const deletable = (grp, copy, { confirmLast = false } = {}) => {
 };
 
 // ---------- refs: how the page names a file ----------
-// "<movies|shows>:<root index>:<path inside that root>". Only turned back into a
-// path by resolveRef, which refuses anything that is not a video file strictly
-// inside that library root, after following links.
-const refOf = (kind, rootIndex, root, abs) => `${kind}:${rootIndex}:${path.relative(root, abs).split(path.sep).join("/")}`;
+// "<movies|shows>:<root index>~<mark of that root>:<path inside that root>". The mark
+// says which folder it is: its place in the list is another one when a drive before it is
+// let go of while the page is open. Only turned back into a path by resolveRef, which
+// refuses anything that is not a video file strictly inside that library root, after
+// following links.
+const marks = new Map();
+const markOf = (root) => {
+  if (!marks.has(root)) marks.set(root, crypto.createHash("md5").update(root).digest("hex").slice(0, 8));
+  return marks.get(root);
+};
+const refOf = (kind, rootIndex, root, abs) => `${kind}:${rootIndex}~${markOf(root)}:${path.relative(root, abs).split(path.sep).join("/")}`;
 
 const inside = (root, abs) => {
   const rel = path.relative(path.resolve(root), path.resolve(abs));
@@ -140,10 +148,11 @@ const inside = (root, abs) => {
 // → { abs, root, kind } or { error }. `libraries` is config.LIBRARIES.
 // look: false asks only where a ref points, with no look at the disk.
 const resolveRef = (ref, libraries, videoExts, { look = true } = {}) => {
-  const m = /^(movies|shows):(\d{1,3}):(.+)$/s.exec(String(ref || ""));
+  const m = /^(movies|shows):(\d{1,3})(?:~([0-9a-f]{8}))?:(.+)$/s.exec(String(ref || ""));
   if (!m) return { error: "bad ref" };
-  const [, kind, idx, relRaw] = m;
-  const root = ((libraries && libraries[kind]) || [])[Number(idx)];
+  const [, kind, idx, mark, relRaw] = m;
+  const roots = (libraries && libraries[kind]) || [];
+  const root = mark ? roots.find((r) => markOf(r) === mark) : roots[Number(idx)]; // (no mark: a page from before it)
   if (!root) return { error: "no such library folder" };
   if (relRaw.includes("\0") || path.isAbsolute(relRaw) || /^[a-z]:/i.test(relRaw)) return { error: "Refusing a path outside the library" };
   const parts = relRaw.split(/[\\/]/);
@@ -220,7 +229,7 @@ const collecting = function* (only = null) {
     return {
       ...base,
       abs,
-      ref: `${r.kind}:${r.i}:${shown}`,
+      ref: `${r.kind}:${r.i}~${markOf(r.root)}:${shown}`,
       display: shown,
       fileName: path.basename(abs),
       sizeBytes: size || 0,

@@ -49,10 +49,22 @@ const processQueue = () => {
 
   // Background work: it waits while somebody's stream is being encoded, and its
   // tesseract and ffmpeg children inherit the lowest priority.
-  require("./cpuwork").background.gate("ocr", { label: job.displayName }).then((place) => runJob(job, place));
+  require("./cpuwork").background.gate("ocr", { label: job.displayName }).then((place) => {
+    try { runJob(job, place); } catch (err) {
+      // (no memory left for a process: Node throws. The next look at the library asks for it again.)
+      console.error(`Auto-OCR: ${job.displayName} could not be started: ${err.message}`);
+      place.release();
+      running = null;
+      events.emit("job", { status: "failed", name: job.displayName });
+      processQueue();
+    }
+  });
 };
 
+const dateOf = (file) => { try { return fs.statSync(file).mtimeMs; } catch { return null; } };
+
 const runJob = (job, place) => {
+  job.mtime = dateOf(job.videoPath); // (it may have waited here for hours)
   console.log(`Auto-OCR: generating subtitles for ${job.displayName}...`);
   events.emit("job", { status: "started", name: job.displayName });
 
@@ -78,7 +90,13 @@ const runJob = (job, place) => {
 
     const srtPath =
       job.videoPath.slice(0, -path.extname(job.videoPath).length) + ".srt";
-    if (code === 0 && fs.existsSync(srtPath)) {
+    if (dateOf(job.videoPath) !== job.mtime) {
+      // Deleted, or another version of the film has its name now: these lines are timed for
+      // the old one. The new one's turn comes with the next look at the library.
+      if (code === 0) fs.rmSync(srtPath, { force: true });
+      console.log(`Auto-OCR: ${job.displayName} was replaced or removed while it was read`);
+      events.emit("job", { status: "failed", name: job.displayName });
+    } else if (code === 0 && fs.existsSync(srtPath)) {
       console.log(`Auto-OCR: subtitles ready for ${job.displayName}`);
       events.emit("job", { status: "done", name: job.displayName });
     } else {

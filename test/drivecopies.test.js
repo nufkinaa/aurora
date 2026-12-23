@@ -395,6 +395,44 @@ test("the schedule: the newest due moment, and a copy made after it is not due a
 });
 
 // ---------------------------------------------------------------- restore
+test("restore: pressed twice, or for another copy, while a slow drive is still being read: the first one is staged, the other is refused", async () => {
+  const r = fakeRoot();
+  const a = tmp("driveA");
+  let wait = null;
+  const h = harness(r, [{ id: a, name: "A", mount: a }], { askHook: (op) => (op === "backupInspect" ? wait : null) });
+  dc.setSettings({ enabled: true });
+  await dc.run({ force: true });
+  h.set(h.at() + DAY);
+  await dc.run({ force: true });
+  const [older, newer] = namesIn(path.join(a, "Aurora", ".backups"));
+  let go;
+  wait = new Promise((ok) => { go = ok; }); // the drive wakes up
+  const first = dc.restore({ location: a, name: older, confirm: "RESTORE" });
+  const second = dc.restore({ location: a, name: newer, confirm: "RESTORE" });
+  const daily = dc.tick();
+  go();
+  assert.equal((await first).ok, true);
+  assert.equal((await second).status, 409);
+  assert.equal(await daily, "restoring");
+  assert.equal(h.restarts(), 1);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(r.dataDir, "restore-pending.json"), "utf8")).name, older);
+  assert.deepEqual(fs.readdirSync(path.join(r.dataDir, ".restore-pending")), [older]);
+});
+
+test("restore: a copy that could not be read holds nothing up: the next press is taken", async () => {
+  const r = fakeRoot();
+  const a = tmp("driveA");
+  let broken = false;
+  harness(r, [{ id: a, name: "A", mount: a }], { askHook: (op) => (broken && op === "backupInspect" ? { ok: false, error: "gone" } : null) });
+  dc.setSettings({ enabled: true });
+  await dc.run({ force: true });
+  const [name] = namesIn(path.join(a, "Aurora", ".backups"));
+  broken = true;
+  assert.equal((await dc.restore({ location: a, name, confirm: "RESTORE" })).status, 502);
+  broken = false;
+  assert.equal((await dc.restore({ location: a, name, confirm: "RESTORE" })).ok, true);
+});
+
 test("restore: needs the typed word and a supervisor; then it is staged and the server restarts — and no copy is made meanwhile", async () => {
   const r = fakeRoot();
   const a = tmp("driveA");

@@ -1795,6 +1795,12 @@ const completeJob = async (job, rec, file, engineStatus) => {
   job.etaSec = null;
   broadcast(job);
 
+  // Its drive was let go of meanwhile ("Stop using this drive"): there, nobody would see it.
+  if (!job.replaces && !require("../lib/libroots").isUnder(rec.dir, rootsOf(job.type))) {
+    job.destRoot = null;
+    Object.assign(rec, destinationFor(job));
+    console.log(`[download] ${job.id.slice(0, 6)} its drive is no longer used — lands in ${rec.dir}`);
+  }
   // A destination on a network drive is asked first, in a child process with a
   // deadline (lib/drives): the landing below makes blocking calls there, and a drive
   // that stopped answering would hold the server.

@@ -159,7 +159,9 @@ const find = (id) => jobs().find((j) => j.id === String(id));
 const newId = () => crypto.randomBytes(6).toString("hex");
 
 const rootsOf = (type) => ((type === "show" ? config.LIBRARIES.shows : config.LIBRARIES.movies) || []);
-const rootFor = (job) => rootsOf(job.type)[job.rootIdx] || null;
+// (by its name: a folder that leaves the list — "Stop using this drive" — moves the ones after it up.
+// Jobs of an older version have only the place.)
+const rootFor = (job) => (job.root ? rootsOf(job.type).find((r) => norm(r) === norm(job.root)) : rootsOf(job.type)[job.rootIdx]) || null;
 const tempDirOf = (job) => path.join(rootFor(job), TEMP_DIR, job.id);
 const partPath = (job, i) => path.join(tempDirOf(job), `p${i}.part`);
 
@@ -208,7 +210,7 @@ const checkPlace = (body) => {
   if (!roots.length) return { error: `No ${type === "show" ? "shows" : "movies"} library folder is set up in config.json.` };
   const rootIdx = body.root == null || body.root === "" ? 0 : parseInt(body.root, 10);
   if (!(rootIdx >= 0 && rootIdx < roots.length)) return { error: "Pick one of the library folders." };
-  return { fields: { title, year, type, season, episode, rootIdx, lookup: body.lookup === true } };
+  return { fields: { title, year, type, season, episode, rootIdx, root: roots[rootIdx], lookup: body.lookup === true } };
 };
 
 const base = (fields) => ({
@@ -748,5 +750,5 @@ const resume = async () => {
 
 module.exports = {
   list, get, createUpload, writeChunk, createLink, cancel, retry, dismiss, resume,
-  _internals: { cleanName, cleanYear, parseLink, readHtmlAnswer, subSuffix, destinationFor, roomFor, floorFor, hosts, store, jobs, live, inside, NOT_SHARED },
+  _internals: { cleanName, cleanYear, parseLink, readHtmlAnswer, subSuffix, destinationFor, rootFor, roomFor, floorFor, hosts, store, jobs, live, inside, NOT_SHARED },
 };

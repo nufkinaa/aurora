@@ -547,8 +547,7 @@ const realDeps = () => {
       try {
         const up = require("./uploads");
         return up._internals.jobs().filter((j) => j.status === "done" && j.dest).map((j) => {
-          const roots = (j.type === "show" ? config.LIBRARIES.shows : config.LIBRARIES.movies) || [];
-          const root = roots[j.rootIdx];
+          const root = up._internals.rootFor(j);
           return root ? { path: path.join(root, j.dest), at: j.finishedAt || 0 } : null;
         }).filter(Boolean);
       } catch { return []; }

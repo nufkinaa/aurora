@@ -286,6 +286,7 @@ const askBatch = async (batch, from, context = "") => {
 // ---------- one title ----------
 const AI_NAME = T.AI_FILE_LABEL;
 
+const dateOf = (file) => fs.promises.stat(file).then((st) => st.mtimeMs, () => null);
 const cuesOfTrack = async (track, video) => {
   const subtitles = deps.subtitles();
   const emb = /^\/stream\/embedded\/[^/]+\/(\d+)$/.exec(track.url);
@@ -385,6 +386,7 @@ const run = async (job) => {
     return { ok: false, why: "no subtitle to translate from" };
   }
   const o = opts();
+  const made = await dateOf(job.video);
   const cues = await cuesOfTrack(src, job.video);
   if (cues.length < 5) { remember(job.video, `the ${src.label} track has no lines`); return { ok: false, why: "nothing to translate" }; }
   if (cues.length > o.maxCues) { remember(job.video, `too long (${cues.length} lines)`); return { ok: false, why: `too long (${cues.length} lines)` }; }
@@ -420,6 +422,8 @@ const run = async (job) => {
   // the folder may have got a Hebrew file meanwhile (a provider, the admin)
   item = fresh();
   if (item && hasHebrew(item.subtitles)) return { ok: false, why: "has Hebrew now" };
+  // …or another version of the film has its place: these lines are timed for the old one
+  if ((await dateOf(job.video)) !== made) return { ok: false, why: "the film was replaced or removed meanwhile" };
   const srt = deps.subsync().toSrt(r.cues);
   const base = path.basename(job.video, path.extname(job.video));
   const file = path.join(path.dirname(job.video), `${base}.${AI_NAME}.srt`);

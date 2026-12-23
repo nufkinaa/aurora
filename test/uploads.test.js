@@ -247,6 +247,31 @@ test("an episode lands in the show's folder under Season NN", async () => {
   assert.ok(done.showId, "the show's id for the Open button");
 });
 
+// "Stop using this drive" takes hours when its titles move off first, and then takes its folder out of
+// the middle of the list by itself (lib/drives finishRemove). An upload to the folder after it goes on.
+test("a library folder that leaves the list while a film is sent to another one: the film still arrives there", async () => {
+  const OLD = path.join(TMP, "old-drive");
+  fs.mkdirSync(OLD, { recursive: true });
+  config.LIBRARIES.movies.splice(0, Infinity, OLD, MOVIES);
+  try {
+    const film = Buffer.alloc(30000, 3);
+    const made = await uploads.createUpload({ lookup: true, root: 1, title: "UT Long Way", year: 2020, files: [{ name: "a.mp4", size: film.length }] });
+    assert.equal(made.job.root, MOVIES);
+    assert.equal((await uploads.writeChunk(made.job.id, 0, 0, fakeReq(film.subarray(0, 10000)))).status, 200);
+    config.LIBRARIES.movies.splice(0, 1);
+    assert.equal((await uploads.writeChunk(made.job.id, 0, 10000, fakeReq(film.subarray(10000)))).status, 200);
+    const done = await waitFor(made.job.id, ["done", "error"]);
+    assert.equal(done.status, "done", done.error);
+    assert.deepEqual(fs.readFileSync(path.join(MOVIES, "UT Long Way (2020)", "UT Long Way (2020).mp4")), film);
+    // ...and one whose own folder went is not sent on into whichever stands in its place
+    const gone = await uploads.createUpload({ lookup: true, root: 0, title: "UT Nowhere", files: [{ name: "a.mp4", size: 10 }] });
+    config.LIBRARIES.movies.splice(0, 1, OLD);
+    assert.equal(uploads.get(gone.job.id).root, null);
+  } finally {
+    config.LIBRARIES.movies.splice(0, Infinity, MOVIES);
+  }
+});
+
 test("cancel throws the bytes away; the job can be removed once it is over", async () => {
   const a = await uploads.createUpload({ ...PLACE, title: "UT Cancel Me", files: [{ name: "c.mp4", size: 10 }] });
   await uploads.writeChunk(a.job.id, 0, 0, fakeReq(Buffer.from("12345")));

@@ -382,8 +382,8 @@ const optValue = (p) => quoted(slashed(p).replace(/[\\':]/g, "\\$&"));
 const argValue = (p) => quoted(slashed(p));
 
 let parts = 0;
-// One after another. A film read twice side by side (for a stream, and when it was quiet) is
-// written once: an encode may be opening those tables already. `again`: the part of a film read
+// One after another. A film read twice (a quiet read that ended as a stream's began) is written
+// once: an encode may be opening those tables already. `again`: the part of a film read
 // so far, which a later start replaces.
 let writing = Promise.resolve();
 const writeFilm = (...a) => (writing = writing.catch(() => {}).then(() => writeTables(...a)));
@@ -424,7 +424,7 @@ const plainFile = () => once(path.join(DIR(), `plain-v${V}.cube`), () => tableTe
 const plain = async () => ({ first: await plainFile(), cmd: null, peak: DEFAULT_PEAK });
 
 const keyOf = (file, st) => crypto.createHash("md5").update(`${file}|${Math.floor(st.mtimeMs)}|${st.size}|${V}`).digest("hex").slice(0, 20);
-const films = new Map(); // key -> { done: promise, seen, quiet, early: promise } being read
+const films = new Map(); // key -> { done: promise, seen, quiet, early: promise, child, instead, had } being read
 const failed = new Map(); // key -> when reading it failed (not for every segment again)
 const RETRY_MS = 5 * 60 * 1000;
 // Quiet reads go one after another: an episode list asks for a whole season's pictures at once,
@@ -461,10 +461,13 @@ const curvesOf = async (file, { waitMs = 0, quiet = false } = {}) => {
   const kept = await readFilm(dir);
   if (kept) return answer(kept, dir);
   let job = films.get(key);
-  // (a stream does not wait for a quiet read's turn: it reads for itself)
+  // A stream does not wait for a quiet read's turn: it reads for itself, and the quiet read, waiting
+  // or half-way through the film, stops and takes what the stream's finds (`instead`). Side by side
+  // they were the same tens of GB twice, from the disk that film is playing from.
   if (!job || (job.quiet && !quiet)) {
     if (Date.now() - (failed.get(key) || 0) < RETRY_MS) throw new Error("its curves could not be read a moment ago");
-    job = { seen: collector(), quiet, early: null };
+    const before = job;
+    job = { seen: collector(), quiet, early: null, had: before ? before.seen : null };
     const own = job;
     films.set(key, own);
     own.done = (async () => {
@@ -475,7 +478,9 @@ const curvesOf = async (file, { waitMs = 0, quiet = false } = {}) => {
         const at = Date.now();
         const meanwhile = quiet && (await readFilm(dir));
         if (meanwhile) return await answer(meanwhile, dir);
-        const got = await readCurves(file, own.seen, { onChild: (c) => { require("../lib/children").track(c, "dv5"); if (place) place.attach(c); } });
+        if (own.instead) return own.instead;
+        const got = await readCurves(file, own.seen, { onChild: (c) => { own.child = c; require("../lib/children").track(c, "dv5"); if (place) place.attach(c); } });
+        if (!got.ok && got.retry && own.instead) return own.instead;
         if (!got.ok && got.retry) throw new Error(got.why);
         const cuts = got.ok ? own.seen.cuts : [];
         const peak = own.seen.peak || DEFAULT_PEAK;
@@ -493,6 +498,7 @@ const curvesOf = async (file, { waitMs = 0, quiet = false } = {}) => {
       }
     })();
     own.done.catch(() => { failed.set(key, Date.now()); });
+    if (before) { before.instead = own.done; if (before.child) before.child.kill("SIGKILL"); }
   }
   if (!waitMs) return job.done;
   if (job.early) return job.early;
@@ -502,11 +508,13 @@ const curvesOf = async (file, { waitMs = 0, quiet = false } = {}) => {
   if (got !== "late") return got;
   if (!job.early) {
     job.early = (async () => {
-      const cuts = job.seen.cuts.slice();
+      // (the quiet read it stopped may have come further)
+      const seen = job.had && job.had.until() > job.seen.until() ? job.had : job.seen;
+      const cuts = seen.cuts.slice();
       if (!cuts.length) return { ...(await plain()), early: true };
-      const peak = job.seen.peak || DEFAULT_PEAK;
+      const peak = seen.peak || DEFAULT_PEAK;
       await writeFilm(`${dir}-early`, cuts, peak, { again: true });
-      console.log(`[dv5] ${path.basename(file)}: started with the curves of its first ${Math.round(job.seen.until())} s; the rest is still being read`);
+      console.log(`[dv5] ${path.basename(file)}: started with the curves of its first ${Math.round(seen.until())} s; the rest is still being read`);
       return { ...filmAt(`${dir}-early`, { cuts: cuts.length, peak }), early: true };
     })();
   }

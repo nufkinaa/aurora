@@ -140,7 +140,7 @@ const cacheFileFor = (videoPath, mtime, trackIndex) =>
 //   -> Promise<{ [trackIndex]: vttText }>   (a track that failed is missing)
 // opts.spawned(child): handed the ffmpeg process (the background budget lowers and
 // pauses it, media/cpuwork.js).
-const extractAll = (videoPath, indices, opts = {}) =>
+const extractRun = (videoPath, indices, opts = {}) =>
   new Promise((resolve) => {
     let mtime = 0;
     try { mtime = fs.statSync(videoPath).mtimeMs; } catch { return resolve({}); }
@@ -154,34 +154,54 @@ const extractAll = (videoPath, indices, opts = {}) =>
     makeRoom();
     fs.mkdirSync(VTT_CACHE_DIR, { recursive: true });
     const args = ["-v", "error", "-nostdin", "-i", videoPath];
-    for (const i of todo) args.push("-map", `0:s:${i}`, "-f", "webvtt", "-y", `${cacheFileFor(videoPath, mtime, i)}.part`);
+    for (const i of todo) args.push("-map", `0:s:${i}`, "-f", "webvtt", "-y", `${cacheFileFor(videoPath, mtime, i)}.bg.part`);
     let proc;
     try {
       proc = spawn(config.FFMPEG, args, { stdio: ["ignore", "ignore", "pipe"], windowsHide: true });
     } catch {
       return resolve(out);
     }
+    reading.set(videoPath, proc);
     if (opts.spawned) { try { opts.spawned(proc); } catch {} }
     let stderr = "";
     proc.stderr.on("data", (d) => { if (stderr.length < 4000) stderr += d; });
     const killer = setTimeout(() => { try { proc.kill("SIGKILL"); } catch {} }, opts.timeoutMs || 30 * 60 * 1000);
     const finish = (code) => {
       clearTimeout(killer);
+      if (reading.get(videoPath) === proc) reading.delete(videoPath);
       for (const i of todo) {
         const f = cacheFileFor(videoPath, mtime, i);
         try {
           if (code === 0) {
-            fs.renameSync(`${f}.part`, f);
+            fs.renameSync(`${f}.bg.part`, f);
             out[i] = fs.readFileSync(f, "utf-8");
-          } else fs.unlinkSync(`${f}.part`);
+          } else fs.unlinkSync(`${f}.bg.part`);
         } catch {}
       }
+      if (proc.overtaken) return resolve(extractAll(videoPath, indices, opts));
       if (code !== 0) console.error(`[subs] extracting ${todo.length} track(s) from ${path.basename(videoPath)} failed:`, stderr.trim().slice(-200) || code);
       resolve(out);
     };
     proc.on("error", () => finish(-1));
     proc.on("close", finish);
   });
+
+// The same, unless a player is having them read this moment: that read goes through the whole
+// film too, and leaves them all in the cache. A player that comes while the background reads
+// does not wait for it (it may stand paused for hours): it stops it and reads (overtake).
+const reading = new Map(); // videoPath -> the background's ffmpeg
+const extractAll = async (videoPath, indices, opts = {}) => {
+  let mtime = 0;
+  try { mtime = fs.statSync(videoPath).mtimeMs; } catch { return {}; }
+  await Promise.all(indices.map((i) => inflight.get(cacheFileFor(videoPath, mtime, i))));
+  return extractRun(videoPath, indices, opts);
+};
+const overtake = (videoPath) => {
+  const proc = reading.get(videoPath);
+  if (!proc) return;
+  proc.overtaken = true;
+  proc.kill("SIGKILL");
+};
 
 // Extract an embedded text subtitle track as WebVTT, streaming to the response while
 // also caching to disk.
@@ -319,6 +339,8 @@ const extractEmbedded = (videoPath, trackIndex, res, { alone = false } = {}) => 
     inflight.delete(cacheFile);
     resolveJob(ok);
   };
+
+  overtake(videoPath);
 
   ffmpeg.on("error", (err) => {
     console.error("ffmpeg spawn error:", err.message);

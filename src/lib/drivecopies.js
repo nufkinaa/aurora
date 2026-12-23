@@ -441,11 +441,14 @@ const restore = async ({ location, name, confirm } = {}) => {
   if (restoringNow()) return { error: "A restore is already under way.", status: 409 };
   if (live.running) return { error: "A copy is being written to the drives right now — try again in a minute.", status: 409 };
   if (backup._internals.live.running) return { error: "The daily backup is running right now — try again in a minute.", status: 409 };
-  const look = await inspect({ location, name });
+  // From here on, the look too: on a slow drive it takes minutes, and a second press (or
+  // another copy chosen meanwhile) would wipe what this one has fetched.
+  live.restoring = { at: deps.now(), name, location };
+  const look = await inspect({ location, name }).catch((e) => ({ error: `Nothing was restored: ${short(e)}`, status: 500 }));
+  if (!look.ok) live.restoring = null;
   if (look.status) return look; // (could not be read at all)
   if (!look.ok) return { error: `Nothing was restored: ${look.error}`, status: 409 };
   const cfg = config();
-  live.restoring = { at: deps.now(), name, location: look.location };
   const pendingDir = path.join(cfg.DATA_DIR, PENDING_DIR);
   let requestedAt = null;
   try {
