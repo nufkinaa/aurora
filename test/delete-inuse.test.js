@@ -142,6 +142,28 @@ test("the in-use check finds a file by any spelling of its path (case on Windows
   assert.equal(fileinuse.folderInUse(path.dirname(f)), false);
 });
 
+test("a title's own page: its copies looked up for that title alone, the same as in the list of all", async () => {
+  const dir = (name) => path.join(movies, name);
+  writeVideo(path.join(dir("Twice Film (2019)"), "Twice Film (2019).mkv"), 6);
+  writeVideo(path.join(dir("Twice Film (2019)"), "Twice Film (2019) 720p.mkv"), 7);
+  writeVideo(path.join(dir("Other Film (2018)"), "Other Film (2018).mkv"), 8);
+  writeVideo(path.join(dir("Other Film (2018)"), "Other Film (2018) 720p.mkv"), 9);
+  writeVideo(path.join(dir("Once Film (2017)"), "Once Film (2017).mkv"), 10);
+  scanner.scan();
+  const copies = S("media/copies");
+  const of = (id) => copies.view().filter((g) => g.copies.some((c) => c.libraryId === id));
+  for (const [title, groups] of [["Twice Film", 1], ["Other Film", 1], ["Once Film", 0]]) {
+    const { id } = scanner.index.movies.find((m) => m.title === title);
+    const alone = copies.view(new Set([id]));
+    assert.equal(alone.length, groups);
+    assert.deepEqual(alone, of(id));
+    const page = await call("GET", `/api/admin/titles/${id}`, { headers: admin });
+    assert.equal(page.status, 200);
+    assert.equal(page.body.id, id);
+    assert.deepEqual(page.body.copies.flatMap((g) => g.copies.map((c) => c.fileName)), alone.flatMap((g) => g.copies.map((c) => c.fileName)));
+  }
+});
+
 test("smart cleanup postpones a watched episode someone is playing, and cleans it on a later check", async () => {
   const dir = path.join(shows, "Smart Show", "Season 01");
   const ep3 = writeVideo(path.join(dir, "Smart Show S01E03.mkv"), 5);

@@ -156,7 +156,9 @@ const resolveRef = (ref, libraries, videoExts) => {
 };
 
 // ---------- the live part ----------
-const collect = () => {
+// only: a Set of library ids. Their titles alone (a title's page asks for one), with
+// whatever else is a copy of them; null: the whole library.
+const collect = (only = null) => {
   const config = require("../config");
   const scanner = require("./scanner");
   const identity = require("./identity");
@@ -168,6 +170,12 @@ const collect = () => {
   const keys = identity.ensureStamped();
   const movieKey = (m) => keys.get(m.id) || `m:${norm(m.title)}:${m.year || ""}`;
   const epKey = (show, ep) => keys.get(ep.id) || (show.imdbId ? `${show.imdbId}:${Number(ep.season)}:${Number(ep.episode)}` : `e:${show.id}:${Number(ep.season)}:${Number(ep.episode)}`);
+  const wanted = new Set();
+  if (only) {
+    for (const m of scanner.index.movies) if (only.has(m.id)) wanted.add(movieKey(m));
+    for (const s of scanner.index.shows) for (const se of s.seasons || []) for (const ep of se.episodes || []) if (only.has(ep.id)) wanted.add(epKey(s, ep));
+  }
+  const leftOut = (key) => !!only && !wanted.has(key);
 
   // per library id: profiles part-way / finished
   const midway = new Map();
@@ -222,9 +230,10 @@ const collect = () => {
 
   const files = [];
   for (const m of scanner.index.movies) {
-    const entry = scanner.resolve(m.id);
+    const key = movieKey(m);
+    const entry = leftOut(key) ? null : scanner.resolve(m.id);
     if (!entry) continue;
-    const base = { key: movieKey(m), kind: "movie", title: m.title, year: m.year || null, cover: m.cover || null };
+    const base = { key, kind: "movie", title: m.title, year: m.year || null, cover: m.cover || null };
     const row = fileRow(entry.path, base, m);
     if (row) files.push(row);
     for (const other of scanner.otherVideosOf(m.id)) {
@@ -235,10 +244,11 @@ const collect = () => {
   for (const s of scanner.index.shows) {
     for (const se of s.seasons || []) {
       for (const ep of se.episodes || []) {
-        const entry = scanner.resolve(ep.id);
+        const key = epKey(s, ep);
+        const entry = leftOut(key) ? null : scanner.resolve(ep.id);
         if (!entry) continue;
         const row = fileRow(entry.path, {
-          key: epKey(s, ep), kind: "episode", title: ep.title, showTitle: s.title, year: s.year || null,
+          key, kind: "episode", title: ep.title, showTitle: s.title, year: s.year || null,
           season: ep.season, episode: ep.episode, cover: s.cover || null,
         }, ep);
         if (row) files.push(row);
@@ -276,8 +286,8 @@ const collect = () => {
 
 // The groups for the admin page: paths stay server-side (each copy carries
 // its `ref` and a display path relative to its library folder instead).
-const view = () => {
-  const { files, jobs } = collect();
+const view = (only = null) => {
+  const { files, jobs } = collect(only);
   return group(files, jobs).map((x) => ({
     ...x,
     copies: x.copies.map(({ abs, key, ...c }) => ({ ...c, jobs: c.jobs.map(({ destPath, key: _k, ...j }) => j) })),

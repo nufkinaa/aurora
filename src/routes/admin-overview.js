@@ -59,14 +59,16 @@ const marksOf = () => {
   return (id) => ({ watched: 0, midway: 0, lastWatched: 0, ...all.get(id), playing: inuse.streamingNow(id) });
 };
 const sizeOf = (list) => list.reduce((n, x) => n + (x.sizeBytes || 0), 0);
-const light = () => {
+// (only: one title by its id, for its own page)
+const light = (only = null) => {
+  const asked = (list) => (only ? list.filter((x) => x.id === only) : list);
   const marks = marksOf();
   const pins = require("../media/untouched")._internals.data().pins || {};
-  const films = scanner.index.movies.map((m) => ({
+  const films = asked(scanner.index.movies).map((m) => ({
     id: m.id, kind: "movie", title: m.title, year: m.year || null, cover: m.cover || null, sizeBytes: m.sizeBytes || 0, addedAt: m.addedAt || 0,
     ...marks(m.id), keep: !!pins[m.id],
   }));
-  const series = scanner.index.shows.map((s) => {
+  const series = asked(scanner.index.shows).map((s) => {
     const eps = s.seasons.flatMap((x) => x.episodes);
     const seen = eps.map((e) => marks(e.id));
     const most = (list, k) => list.reduce((n, e) => Math.max(n, e[k] || 0), 0);
@@ -102,10 +104,10 @@ const watchersOf = (ids) => {
   return rows.sort((a, b) => b.last.at - a.last.at);
 };
 
-const copiesOf = (test) => {
+const copiesOf = (ids) => {
   const out = [];
-  for (const g of require("../media/copies").view()) {
-    if (!g.copies.some((c) => c.libraryId && test(c.libraryId))) continue;
+  for (const g of require("../media/copies").view(ids)) {
+    if (!g.copies.some((c) => c.libraryId && ids.has(c.libraryId))) continue;
     out.push({
       season: g.season || null, episode: g.episode || null, spareBytes: g.spareBytes,
       copies: g.copies.map((c) => ({ ref: c.ref, quality: c.quality, sizeBytes: c.sizeBytes, fileName: c.fileName, plays: c.indexed, playing: c.streaming })),
@@ -122,11 +124,11 @@ const qualityOf = (x) => (x.height ? require("../media/copies").qualityOf(x.heig
 
 router.get("/api/admin/titles/:id", answer((req) => {
   const id = String(req.params.id);
-  const line = light().find((t) => t.id === id);
+  const [line] = light(id);
   if (!line) return null;
   if (line.kind === "movie") {
     const m = scanner.index.movies.find((x) => x.id === id);
-    return { ...line, fileName: fileOf(id), quality: qualityOf(m), watchers: watchersOf([[id, null]]), copies: copiesOf((x) => x === id) };
+    return { ...line, fileName: fileOf(id), quality: qualityOf(m), watchers: watchersOf([[id, null]]), copies: copiesOf(new Set([id])) };
   }
   const show = scanner.index.shows.find((x) => x.id === id);
   const eps = show.seasons.flatMap((s) => s.episodes);
@@ -143,7 +145,7 @@ router.get("/api/admin/titles/:id", answer((req) => {
       }),
     })),
     watchers: watchersOf(eps.map((e) => [e.id, `S${e.season} E${e.episode}`])),
-    copies: copiesOf((x) => ids.has(x)),
+    copies: copiesOf(ids),
   };
 }));
 
