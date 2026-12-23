@@ -91,9 +91,11 @@ const copyShell = async () => {
   old = false;
   return true;
 };
-// What the copy has. A page load asks for these files too: they are not written into it one by one.
+// What the copy has. A page load asks for these files too: they are not written into it one by one. (Nor is
+// hls.js, half a megabyte: with no server only saved copies play, and those are files. The browser keeps it.)
 let shellFiles = null;
 const inShell = (p) => {
+  if (p.startsWith("/js/vendor/")) return Promise.resolve(true);
   shellFiles = shellFiles || caches.open(SHELL).then((c) => c.match("/__shell-files")).then((r) => (r ? r.json() : [])).then((l) => new Set(l)).catch(() => new Set());
   return shellFiles.then((s) => s.has(p));
 };

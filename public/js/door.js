@@ -59,7 +59,7 @@ const raise = () => {
   const foot = el("div", { class: "door-foot" });
   const x = el("button", { type: "button", class: "icon-btn focusable", "aria-label": "Back", "data-ui": "door.back", html: icons.back, onclick: back });
   const node = el("div", { class: "door login-wrap ui-overlay" },
-    el("div", { class: "door-top" }, x, el("span", { class: "brand", "aria-hidden": "true" }, el("img", { src: "/icon-180.png", alt: "", width: "28", height: "28" }), "Aurora")),
+    el("div", { class: "door-top" }, x, el("span", { class: "brand", "aria-hidden": "true" }, el("img", { src: "/brand.webp", alt: "", width: "28", height: "28" }), "Aurora")),
     stage,
     el("div", { class: "door-ground" }, horizon(0), foot));
   document.documentElement.classList.add("door");
