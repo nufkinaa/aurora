@@ -25,10 +25,13 @@ const MORE = 12;
 // library:  [{ id, imdbId, type, title, year, cover, genres, synopsis, rating }]  (films and shows)
 // describe: imdbId -> a short line, or null (the title index's synopsis)
 // Returns [{ imdbId, id, type, title, year, poster, genres, rating, pop, lib, line }]
+
+// (the point after an initial or a "Dr." ends no sentence; "World War I." may)
+const SENTENCE = /^(.{20,}?[.!?])(?<!\b(?:[A-HJ-Z]|Mrs?|Ms|Dr|St|Jr|Sr|Lt|Sgt|Capt|Col|Gen|Prof|Rev|vs)\.)(?=\s|$)/;
 const firstSentence = (text, max = 140) => {
   const t = String(text || "").replace(/\s+/g, " ").trim();
   if (!t) return "";
-  const m = /^(.{20,}?[.!?])(\s|$)/.exec(t);
+  const m = SENTENCE.exec(t);
   let s = m ? m[1] : t;
   if (s.length > max) {
     s = s.slice(0, max);
@@ -183,7 +186,23 @@ const pick = ({ pool, answers = [], exclude = new Set(), queued = [], n = 6, all
     if (exclude.has(c.imdbId) || (c.id && exclude.has(c.id)) || answered.has(c.imdbId) || queuedSet.has(c.imdbId)) continue;
     if (shut(c, read)) continue;
     if (allow && !allow(c)) continue;
-    cands.push(c);
+    // what does not change from one card to the next: once for each of thousands
+    const gs = c.genres && c.genres.length ? c.genres : ["?"];
+    const dec = decadeOf(c.year);
+    // famous first; harder still when they keep saying "haven't seen"
+    let v = (1.0 + 1.4 * skipRate) * c.pop + (c.rating ? 0.25 * Math.max(0, Math.min(1, (c.rating - 5) / 4)) : 0.08);
+    // what the answers said about its genres and its decade
+    if (read.total) {
+      let aff = 0;
+      for (const x of gs) {
+        const e = read.g.get(x);
+        if (e) aff += (e.L + 0.5) / (e.L + e.N + 0.3 * e.S + 1) - 0.5;
+      }
+      v += 0.7 * learnt * (aff / gs.length);
+      const de = dec != null ? read.d.get(dec) : null;
+      if (de) v += 0.25 * learnt * ((de.L + 0.5) / (de.L + de.N + 0.3 * de.S + 1) - 0.5);
+    }
+    cands.push({ c, gs, dec, v: v + 0.3 * rand01(seed, c.imdbId) });
   }
   const out = [];
   const taken = new Set();
@@ -192,35 +211,21 @@ const pick = ({ pool, answers = [], exclude = new Set(), queued = [], n = 6, all
     const early = !earlyOff && read.total + out.length < EARLY;
     let best = null;
     let bestVal = -Infinity;
-    for (const c of cands) {
-      if (taken.has(c.imdbId)) continue;
+    for (const cand of cands) {
+      const { c, gs, dec } = cand;
       if (early && !c.lib && c.rank >= EARLY_RANK) continue;
-      // famous first; harder still when they keep saying "haven't seen"
-      let v = (1.0 + 1.4 * skipRate) * c.pop + (c.rating ? 0.25 * Math.max(0, Math.min(1, (c.rating - 5) / 4)) : 0.08);
+      if (taken.has(c.imdbId)) continue;
+      let { v } = cand;
       // variety: genres and decades not met yet
-      const gs = c.genres && c.genres.length ? c.genres : ["?"];
       let nov = 0;
       for (const x of gs) nov += 1 / (1 + (shownG.get(x) || 0));
       v += (0.9 - 0.35 * learnt) * (nov / gs.length);
-      const dec = decadeOf(c.year);
       v += 0.25 / (1 + 0.5 * (dec != null ? shownD.get(dec) || 0 : 2));
-      // what the answers said about its genres and its decade
-      if (read.total) {
-        let aff = 0;
-        for (const x of gs) {
-          const e = read.g.get(x);
-          if (e) aff += (e.L + 0.5) / (e.L + e.N + 0.3 * e.S + 1) - 0.5;
-        }
-        v += 0.7 * learnt * (aff / gs.length);
-        const de = dec != null ? read.d.get(dec) : null;
-        if (de) v += 0.25 * learnt * ((de.L + 0.5) / (de.L + de.N + 0.3 * de.S + 1) - 0.5);
-      }
       // the film / series balance
       const share = shown.all ? shown.show / shown.all : 0;
       v += c.type === "show" ? 0.5 * (showTarget - share) : 0.5 * (share - showTarget);
       // the library: a familiar face now and then, never most of the deck
       if (c.lib) v += shown.all && shown.lib / shown.all > 0.3 ? -0.3 : 0.12;
-      v += 0.3 * rand01(seed, c.imdbId);
       if (v > bestVal) { bestVal = v; best = c; }
     }
     if (!best) {

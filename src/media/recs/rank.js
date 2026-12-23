@@ -483,6 +483,6 @@ const rowSteps = function* (model, cands, opts = {}) {
 const buildRows = (...args) => slices.finish(rowSteps(...args));
 
 module.exports = {
-  scoreAll, rerank, recommend, buildRows, rowSteps, genreMix, klDivergence,
+  scoreSteps, scoreAll, rerank, recommend, buildRows, rowSteps, genreMix, klDivergence,
   W_TASTE, MIX, COLD_MASS, TURN_DAYS, turnOf,
 };

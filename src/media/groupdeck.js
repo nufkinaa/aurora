@@ -21,6 +21,7 @@
 // yes; everyone-said-yes titles come first. "Why" is counted, never named.
 "use strict";
 const { plural, rand01 } = require("../lib/util");
+const slices = require("../lib/slices");
 
 const DECK_SIZE = 20;
 const LIB_SHARE = 0.5;
@@ -118,7 +119,9 @@ const keyOf = (c) => c.key || (c.id ? `lib:${c.id}` : c.imdbId);
 // allow     optional predicate (the strictest kids limit in the room)
 // exclude   Set of keys never to show (an earlier round's cards)
 // -> [candidate + { key, groupFit, seenBy: [profileId] }], best first
-const buildDeck = ({ pool = [], voters = [], room = null, fitOf = () => null, seenOf = () => new Set(), unseenOf = () => new Set(), settings = {}, allow = null, exclude = new Set(), n = DECK_SIZE, seed = "", newFrom = new Date().getFullYear() - 1 } = {}) => {
+// (buildDeckSteps: the same, a step at a time, for a pool of thousands: lib/slices.js)
+const buildDeck = (o) => slices.finish(buildDeckSteps(o));
+const buildDeckSteps = function* ({ pool = [], voters = [], room = null, fitOf = () => null, seenOf = () => new Set(), unseenOf = () => new Set(), settings = {}, allow = null, exclude = new Set(), n = DECK_SIZE, seed = "", newFrom = new Date().getFullYear() - 1 } = {}) {
   const s = cleanSettings(settings);
   const people = room && room.length ? [...new Set([...room, ...voters])] : voters;
   const seen = new Map(people.map((pid) => [pid, seenOf(pid) || new Set()]));
@@ -128,7 +131,9 @@ const buildDeck = ({ pool = [], voters = [], room = null, fitOf = () => null, se
     return set.has(c.imdbId) || (c.id && set.has(c.id));
   });
   const keyed = new Map();
+  let at = 0;
   for (const c of pool) {
+    if (++at % 64 === 0) yield;
     if (!c || !c.title || (!c.id && !c.imdbId)) continue;
     const key = keyOf(c);
     if (keyed.has(key) || exclude.has(key) || (c.imdbId && exclude.has(c.imdbId))) continue;
@@ -152,11 +157,16 @@ const buildDeck = ({ pool = [], voters = [], room = null, fitOf = () => null, se
   if (fresh.length >= n) cands = fresh;
 
   // each voter's fit as a percentile among these candidates
-  const per = voters.map((pid) => percentiles(cands.map((c) => {
-    const f = fitOf(pid, c);
-    return f == null || !Number.isFinite(f) ? null : f;
-  })));
+  const per = [];
+  for (const pid of voters) {
+    yield;
+    per.push(percentiles(cands.map((c) => {
+      const f = fitOf(pid, c);
+      return f == null || !Number.isFinite(f) ? null : f;
+    })));
+  }
   for (let i = 0; i < cands.length; i++) {
+    if (i % 64 === 0) yield;
     const c = cands[i];
     const ps = per.map((list) => list[i]).filter((p) => p != null);
     // nobody knows anything: quality and fame speak
@@ -188,12 +198,14 @@ const buildDeck = ({ pool = [], voters = [], room = null, fitOf = () => null, se
   const out = [];
   const genreCount = new Map();
   const taken = new Set();
-  const libLeft = cands.filter((c) => c.lib).length;
-  const libWant = Math.min(libLeft, Math.ceil(n * LIB_SHARE));
-  const newWant = Math.min(cands.filter((c) => c._new).length, Math.ceil(n * NEW_SHARE));
+  // (of the unseen: a share is no reason to bring one somebody has seen before them)
+  const left = cands.filter((c) => !c.seenBy.length);
+  const libWant = Math.min(left.filter((c) => c.lib).length, Math.ceil(n * LIB_SHARE));
+  const newWant = Math.min(left.filter((c) => c._new).length, Math.ceil(n * NEW_SHARE));
   let libTaken = 0;
   let newTaken = 0;
   while (out.length < n && taken.size < cands.length) {
+    yield;
     const owedLib = Math.max(0, libWant - libTaken);
     const owedNew = Math.max(0, newWant - newTaken);
     // no room to spare: the card must pay a share still owed
@@ -275,12 +287,12 @@ const results = ({ deck = [], voters = [], ballots = new Map() } = {}) => {
     (b.everyone - a.everyone) || (b.score - a.score) || (b.yes - a.yes) || (a.no - b.no) ||
     ((b.card.lib ? 1 : 0) - (a.card.lib ? 1 : 0)) || ((b.card.groupFit || 0) - (a.card.groupFit || 0)) ||
     (a.key < b.key ? -1 : 1));
-  const method = !picks.length ? "none" : picks[0].everyone ? "everyone" : "best";
-  return { picks, method };
+  return { picks, method: methodOf(picks) };
 };
+const methodOf = (picks) => (!picks.length ? "none" : picks[0].everyone ? "everyone" : "best");
 
 module.exports = {
-  buildDeck, groupScore, results, whyOf, cleanSettings, moodMatch, lengthOk,
-  MOODS, LENGTHS, KINDS, VERDICTS, NEW_SHARE,
+  buildDeck, buildDeckSteps, groupScore, results, methodOf, whyOf, cleanSettings, moodMatch, lengthOk,
+  MOODS, LENGTHS, KINDS, VERDICTS, NEW_SHARE, FAMOUS_POP,
   _internals: { percentiles, rand01, keyOf },
 };

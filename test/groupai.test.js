@@ -100,6 +100,9 @@ test("filling the gaps: from the list, what suits the vibes first, different gen
   assert.equal(out[0].why, "Funny — the vibe Dana asked for");
   assert.equal(out[1].why, "Thrilling — the vibe Avi asked for");
   assert.match(out[2].why, /^A good all-round choice/);
+  // Avi's taste fits the comedy too, but it is not what he asked for tonight
+  const [funny] = ai.fill([], { cands: [cand(2, { genres: ["Comedy"], fits: [0.5, 0.9] })], seats, nameOf });
+  assert.deepEqual([funny.why, funny.for], ["Funny — the vibe Dana asked for", ["P1", "P2"]]);
   // a pick the model gave stays first; the rest is filled behind it
   const kept = ai.fill([{ cand: cands[2], why: "Dana and Avi both laugh", for: ["P1", "P2"] }], { cands, seats, check: (c) => !c.kidsNo, nameOf });
   assert.deepEqual(kept.map((p) => p.cand.cid), ["c3", "c4", "c1"]);

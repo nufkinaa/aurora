@@ -173,6 +173,16 @@ test("deck: what anyone in the room probably saw is out while the unseen fill it
   assert.ok(!deck.buildDeck({ pool: [film(1), film(2)], voters: ["a"], room: ["tv", "a"], seenOf: (p) => all[p] }).some((c) => c.title === "Film 1"));
 });
 
+test("deck: every title nobody has seen comes before one somebody has, also when all of the server's are seen", () => {
+  const pool = [];
+  for (let i = 1; i <= 15; i++) pool.push(film(i));
+  for (let i = 21; i <= 45; i++) pool.push(film(i, { id: `L${i}`, lib: true, year: 2026 }));
+  const seen = { a: new Set(pool.filter((c) => c.lib).map((c) => c.imdbId)), b: new Set() };
+  const d = deck.buildDeck({ pool, voters: ["a", "b"], seenOf: (pid) => seen[pid], settings: { kind: "movie" }, n: 20, seed: "s", newFrom: 2025 });
+  assert.equal(d.length, 20);
+  assert.equal(d.filter((c) => !c.seenBy.length).length, 15);
+});
+
 test("deck: a very famous catalogue title is presumed seen (sinks), unless someone said 'Haven't seen'", () => {
   const pool = [film(1, { known: true, pop: 0.99, rating: 8.5 }), film(2, { known: true, pop: 0.3, rating: 6.5 })];
   const order = (unseen) => deck.buildDeck({ pool, voters: ["a"], unseenOf: () => unseen, settings: { kind: "movie" }, n: 1, seed: "f" }).map((c) => c.title);
@@ -342,6 +352,22 @@ test("session: the soft time limit — the host can add a minute or show the res
   assert.equal(gp.get(s2.code, P("avi"), "x").session.result.method, "none");
 });
 
+test("session: one more minute counts from this round, also when the room never swiped before", () => {
+  // from "Let Aurora pick" straight to the deck: the first round there is
+  fresh();
+  const { session: s } = gp.create(P("elia", "Elia"), { limitSec: 180 }, { device: "ph" });
+  gp.aiStart(s.code, P("elia"), "ph");
+  gp.again(s.code, P("elia"), "ph", cards(4));
+  assert.equal(gp.extend(s.code, P("elia"), "ph").session.deadline, t0 + 240000);
+  clockNow = t0 + 241000;
+  gp.sweep();
+  assert.equal(gp.get(s.code, P("elia"), "ph").session.phase, "result", "the time still runs out");
+  // a round much later in the evening
+  clockNow = t0 + 29 * 60000;
+  const late = gp.again(s.code, P("elia"), "ph", cards(4, "n")).session.deadline;
+  assert.equal(gp.extend(s.code, P("elia"), "ph").session.deadline, late + 60000);
+});
+
 test("session: someone away does not hold up the result; someone leaving takes their ballot", () => {
   fresh();
   const { session: s } = gp.create(P("elia", "Elia"), {}, { device: "tv", role: "screen" });
@@ -393,6 +419,70 @@ test("session: the host leaving hands it on; the host ending it ends it for ever
   assert.equal(gp.get(s2.code, P("avi"), "z").status, 403);
 });
 
+test("session: the one who opened it is away: somebody who is here can start, until they are back", () => {
+  fresh();
+  const { session: s } = gp.create(P("elia", "Elia"), {}, { device: "ph", app: "phone" });
+  gp.join(P("dana", "Dana"), s.code, { device: "a" });
+  gp.watch(s.code, "dana", "a", +1);
+  gp.tick();
+  clockNow += 76000; // Elia's phone went dark
+  gp.tick();
+  assert.equal(gp.get(s.code, P("dana"), "a").session.host.name, "Dana");
+  // back again: it is theirs, and Dana hears it
+  const heard = notes.length;
+  assert.equal(gp.get(s.code, P("elia"), "ph").session.you.host, true);
+  assert.ok(notes.length > heard);
+  assert.equal(gp.start(s.code, P("dana"), "a", cards(2)).status, 403);
+  // away for good
+  clockNow += 76000;
+  gp.tick();
+  assert.equal(gp.start(s.code, P("dana"), "a", cards(2)).session.phase, "swiping");
+  // nobody else is here: it stays whose it was
+  const { session: s2 } = gp.create(P("avi", "Avi"), {}, { device: "x" });
+  gp.join(P("ben", "Ben"), s2.code, { device: "y" });
+  clockNow += 76000;
+  gp.tick();
+  assert.equal(gp.get(s2.code, P("ben"), "y").session.host.name, "Avi");
+  gp.tick();
+  assert.equal(gp.get(s2.code, P("ben"), "y").session.you.host, true, "Ben is here");
+});
+
+test("session: one device, one room of its own, also when somebody else leads it meanwhile", () => {
+  fresh();
+  const { session: s } = gp.create(P("elia", "Elia"), {}, { device: "ph" });
+  gp.join(P("dana", "Dana"), s.code, { device: "a" });
+  gp.watch(s.code, "dana", "a", +1);
+  clockNow += 76000;
+  gp.tick();
+  assert.equal(gp.get(s.code, P("dana"), "a").session.you.host, true);
+  // Dana opens one of her own: Elia's goes on without her
+  gp.create(P("dana", "Dana"), {}, { device: "a" });
+  assert.equal(gp.get(s.code, P("elia"), "ph").session.phase, "lobby");
+  clockNow += 76000;
+  gp.tick();
+  // Elia opens a new one: the old one is over
+  gp.create(P("elia", "Elia"), {}, { device: "ph" });
+  assert.equal(gp.get(s.code, P("dana"), "a").session.phase, "ended");
+});
+
+test("session: a connection that drops for a moment is not somebody gone, however long they only listened", () => {
+  fresh();
+  const { session: s } = gp.create(P("elia", "Elia"), {}, { device: "tv", role: "screen", app: "tv" });
+  gp.join(P("dana", "Dana"), s.code, { device: "a" });
+  gp.join(P("avi", "Avi"), s.code, { device: "b" });
+  for (const [who, on] of [["elia", "tv"], ["dana", "a"], ["avi", "b"]]) gp.watch(s.code, who, on, +1);
+  gp.start(s.code, P("elia"), "tv", cards(1));
+  clockNow += 100000; // Avi's app is in the background: its line is open, it asks nothing
+  gp.vote(s.code, P("dana"), "a", "c0", "yes");
+  gp.watch(s.code, "avi", "b", -1); // the wifi, for a second
+  const mid = gp.get(s.code, P("elia"), "tv").session;
+  assert.equal(mid.members.find((m) => m.name === "Avi").away, false);
+  assert.equal(mid.phase, "swiping", "Avi is still asked");
+  clockNow += 76000; // and gone for good
+  gp.sweep();
+  assert.equal(gp.get(s.code, P("elia"), "tv").session.phase, "result");
+});
+
 test("session: someone in the room coming back after Play sees the pick; a newcomer is told it is decided", () => {
   fresh();
   const { session: s } = gp.create(P("elia", "Elia"), {}, { device: "tv", role: "screen", app: "tv" });
@@ -418,6 +508,12 @@ test("session: rejoining on the same device takes the same place (a reload, a lo
   assert.equal(again.session.members.length, 2);
 });
 
+test("adding titles: one the deck has too is the added one, with who added it", () => {
+  const add = { key: "c0", imdbId: "tt200000", title: "Card 0", addedBy: { name: "Dana" } };
+  const out = gp._internals.mergeAdds([add], cards(4), 40);
+  assert.deepEqual(out.map((c) => [c.key, !!c.addedBy]), [["c1", false], ["c0", true], ["c2", false], ["c3", false]]);
+});
+
 test("adding titles: in the lobby they go in early and count as the adder's yes; during swiping they join the end", () => {
   fresh();
   const { session: s } = gp.create(P("elia", "Elia"), {}, { device: "tv", role: "screen" });
@@ -433,6 +529,7 @@ test("adding titles: in the lobby they go in early and count as the adder's yes;
   assert.equal(sw.deck.findIndex((c) => c.key === "lib:x1"), 1, "second card");
   assert.equal(sw.deck[1].addedBy, "Dana");
   assert.deepEqual(sw.mine, { "lib:x1": "yes" });
+  assert.deepEqual(gp.get(s.code, P("avi"), "b").session.mine, { "lib:x1": "yes" }, "Avi added it too");
   // during swiping: at the end of everyone's deck
   assert.equal(gp.add(s.code, P("avi"), "b", { key: "tt777", imdbId: "tt777", title: "Late Add", type: "movie" }).ok, true);
   const later = gp.get(s.code, P("dana"), "a").session;

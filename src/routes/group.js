@@ -52,6 +52,7 @@ const groupdealt = require("../lib/groupdealt");
 const config = require("../config");
 const tax = require("../media/recs/taxonomy");
 const lazy = require("../lib/lazy");
+const slices = require("../lib/slices");
 const profilesRoutes = lazy(require, "./profiles");
 const apiRoutes = lazy(require, "./api");
 const recsLib = lazy(require, "../media/recs");
@@ -60,7 +61,6 @@ const identityLib = lazy(require, "../media/identity");
 const wellknownLib = lazy(require, "../media/wellknown");
 const tastedeckLib = lazy(require, "../media/tastedeck");
 const searchLib = lazy(require, "../media/search");
-const watchedLib = lazy(require, "../media/watched");
 const kidsLib = lazy(require, "../lib/kids");
 const discoverLib = lazy(require, "../media/discover");
 const availabilityLib = lazy(require, "../media/availability");
@@ -71,7 +71,7 @@ const gate = (req, res, next) => profilesRoutes()._internals.gate(req, res, next
 
 const actorOf = (req) => {
   const p = profiles.list().find((x) => x.id === req.params.id);
-  return { profileId: req.params.id, name: (p && p.name) || "Someone", avatar: (p && p.avatar) || null, avatarImage: (p && p.avatarImage) || null, color: (p && p.color) || null };
+  return { profileId: req.params.id, name: (p && p.name) || "Someone", avatar: (p && p.avatar) || null, avatarImage: (p && p.avatarImage) || null, color: (p && p.color) || null, maxAge: req.kids ? req.kids.maxAge : null };
 };
 const deviceOf = (req) => String((req.body && req.body.device) || req.query.device || "").slice(0, 40);
 const send = (res, r) => {
@@ -80,110 +80,105 @@ const send = (res, r) => {
 };
 
 // ---------- the candidates ----------
-const firstSentence = (t) => {
-  try { return tastedeckLib()._internals.firstSentence(t); } catch { return String(t || "").slice(0, 140); }
+// Thousands of them, for a deck of twenty: whatever only a card needs (its line) is worked
+// out when the card is made (cardOut).
+const idOf = (it) => {
+  try { return it.imdbId || identityLib().imdbIdFor(it) || null; } catch { return null; }
 };
-const runtimeOf = (item) => (item && item.duration > 0 ? Math.round(item.duration / 60) : null);
+const entriesNow = () => { try { const recs = recsLib(); return recs.ready() ? recs._internals.state.entries : null; } catch { return null; } };
 
 // The library as candidates: always in (it plays now).
-const libraryCands = (entries) => {
-  const out = [];
-  let identity = null;
-  try { identity = identityLib(); } catch {}
-  for (const it of scanner.allItems()) {
-    if (!it || !it.id || !it.title) continue;
-    let imdbId = it.imdbId || null;
-    try { imdbId = imdbId || (identity && identity.imdbIdFor(it)) || null; } catch {}
-    const e = imdbId && entries ? entries.get(imdbId) : null;
-    out.push({
-      key: `lib:${it.id}`,
-      id: it.id,
-      ...(imdbId ? { imdbId } : {}),
-      type: it.type === "show" ? "show" : "movie",
-      title: it.title,
-      year: it.year || null,
-      poster: it.cover || null,
-      backdrop: it.backdrop || null,
-      genres: tax.canonGenres(it.genres || []).slice(0, 3),
-      themes: e && e.v ? e.v.themes : null,
-      runtime: it.type === "show" ? (e && e.rec.rt) || null : runtimeOf(it) || (e && e.rec.rt) || null,
-      rating: it.rating || (e && e.rec.va) || null,
-      line: firstSentence(it.synopsis || (e && e.rec.ov) || ""),
-      certificate: it.certificate || null,
-      lib: true,
-      pop: 0.5,
-    });
-  }
-  return out;
+const libraryCand = (it, entries) => {
+  if (!it || !it.id || !it.title) return null;
+  const imdbId = idOf(it);
+  const e = imdbId && entries ? entries.get(imdbId) : null;
+  return {
+    key: `lib:${it.id}`,
+    id: it.id,
+    ...(imdbId ? { imdbId } : {}),
+    type: it.type === "show" ? "show" : "movie",
+    title: it.title,
+    year: it.year || null,
+    poster: it.cover || null,
+    backdrop: it.backdrop || null,
+    genres: tax.canonGenres(it.genres || []).slice(0, 3),
+    themes: e && e.v ? e.v.themes : null,
+    runtime: (it.type !== "show" && it.duration > 0 ? Math.round(it.duration / 60) : null) || (e && e.rec.rt) || null,
+    rating: it.rating || (e && e.rec.va) || null,
+    about: it.synopsis || (e && e.rec.ov) || "",
+    certificate: it.certificate || null,
+    lib: true,
+    pop: 0.5,
+  };
 };
 
-// The recommender's index (when it is in memory) and the well-known list.
-const catalogueCands = (entries) => {
-  const out = [];
-  const recs = recsLib();
-  if (recs.ready()) {
+// The catalogue as candidates, one after the other: the recommender's index (when it is in
+// memory), the shelves, the well-known list. A title can come more than once.
+// `only`: just this IMDb id.
+const catalogueCands = function* (entries, only = null) {
+  const now = Date.now();
+  // a film still only in cinemas is not one for tonight (media/availability.js;
+  // a film it knows nothing about counts as released, as on Home)
+  const out = (type, m) => { try { return type !== "movie" || availabilityLib().isReleased({ imdbId: m.imdbId, type, year: m.year }, now); } catch { return true; } };
+  const real = (m) => !!m && (only ? m.imdbId === only : /^tt\d{4,12}$/.test(m.imdbId || "")) && !!m.poster && !!m.title;
+  const typeOf = (m) => (m.type === "show" || m.type === "series" ? "show" : "movie");
+  if (entries) {
     let list = [];
-    try { list = recs._internals.candidatesFor(Date.now(), null); } catch {}
+    try { list = recsLib()._internals.candidatesFor(now, null); } catch {}
     for (const e of list) {
       const r = e.rec;
-      if (!r || !r.poster || !r.title) continue;
-      out.push({
+      if (!r || (only && r.id !== only) || !r.poster || !r.title) continue;
+      yield {
         key: r.id, imdbId: r.id, type: r.k === "tv" ? "show" : "movie", title: r.title, year: r.year || null,
         poster: r.poster, backdrop: r.backdrop || null, genres: tax.canonGenres(r.g || []).slice(0, 3),
         themes: e.v ? e.v.themes : null, runtime: r.rt || null, rating: r.va ? Math.round(r.va * 10) / 10 : null,
-        line: firstSentence(r.ov || ""), lib: false,
+        about: r.ov || "", lib: false,
         pop: Math.max(0, Math.min(1, Math.log10(1 + (r.vc || 0)) / 5)),
         ...(r.cert ? { certificate: r.cert } : {}),
-      });
+      };
     }
   }
   // what is new and popular now: the catalogue's trending list and the
   // shelves Browse has fetched (cached only: nothing waits on the network)
+  const lists = [];
   try {
-    const d = discoverLib();
-    const t = d.trendingCached() || { movies: [], shows: [] };
-    const now = Date.now();
-    const lists = [[t.movies || [], "movie"], [t.shows || [], "show"]];
-    let shelves = [];
-    try { shelves = d.catalogCachedItems() || []; } catch {}
-    lists.push([shelves, null]);
-    for (const [list, kind] of lists) {
-      list.forEach((m, i) => {
-        if (!m || !/^tt\d{4,12}$/.test(m.imdbId || "") || !m.poster || !m.title) return;
-        const type = kind || (m.type === "show" || m.type === "series" ? "show" : "movie");
-        // a film still only in cinemas is not one for tonight (media/availability.js;
-        // a film it knows nothing about counts as released, as on Home)
-        if (type === "movie") { try { if (!availabilityLib().isReleased({ imdbId: m.imdbId, type: "movie", year: m.year }, now)) return; } catch {} }
-        const e = entries ? entries.get(m.imdbId) : null;
-        out.push({
-          key: m.imdbId, imdbId: m.imdbId, type, title: m.title, year: m.year || null, poster: m.poster,
-          ...(m.backdrop ? { backdrop: m.backdrop } : {}),
-          genres: tax.canonGenres(m.genres || []).slice(0, 3), themes: e && e.v ? e.v.themes : null,
-          runtime: (e && e.rec.rt) || null, rating: m.rating || (e && e.rec.va) || null, lib: false,
-          pop: kind ? Math.max(0.3, 1 - i / Math.max(1, list.length)) : 0.5,
-          line: firstSentence(m.synopsis || (e && e.rec.ov) || ""),
-        });
-      });
-    }
+    const t = discoverLib().trendingCached() || {};
+    lists.push([t.movies || [], "movie"], [t.shows || [], "show"]);
   } catch {}
+  try { lists.push([discoverLib().catalogCachedItems() || [], null]); } catch {}
+  for (const [list, kind] of lists) {
+    for (let i = 0; i < list.length; i++) {
+      const m = list[i];
+      if (!real(m)) continue;
+      const type = kind || typeOf(m);
+      if (!out(type, m)) continue;
+      const e = entries ? entries.get(m.imdbId) : null;
+      yield {
+        key: m.imdbId, imdbId: m.imdbId, type, title: m.title, year: m.year || null, poster: m.poster,
+        ...(m.backdrop ? { backdrop: m.backdrop } : {}),
+        genres: tax.canonGenres(m.genres || []).slice(0, 3), themes: e && e.v ? e.v.themes : null,
+        runtime: (e && e.rec.rt) || null, rating: m.rating || (e && e.rec.va) || null, lib: false,
+        pop: kind ? Math.max(0.3, 1 - i / Math.max(1, list.length)) : 0.5,
+        about: m.synopsis || (e && e.rec.ov) || "",
+      };
+    }
+  }
   // the "Swipe your taste" pool: the catalogue's best-known titles
-  try {
-    const known = wellknownLib().all();
-    for (const k of known) {
-      if (!k || !/^tt\d{4,12}$/.test(k.imdbId || "") || !k.poster || !k.title) continue;
-      const type = k.type === "show" || k.type === "series" ? "show" : "movie";
-      const depth = type === "show" ? 1000 : 1500;
-      if (!(k.k < depth)) continue;
-      const e = entries ? entries.get(k.imdbId) : null;
-      out.push({
-        key: k.imdbId, imdbId: k.imdbId, type, title: k.title, year: k.year || null, poster: k.poster,
-        genres: tax.canonGenres(k.genres || []).slice(0, 3), themes: e && e.v ? e.v.themes : null,
-        runtime: (e && e.rec.rt) || null, rating: k.rating || null, lib: false, pop: 1 - k.k / depth, known: true,
-        line: firstSentence((e && e.rec.ov) || ""),
-      });
-    }
-  } catch {}
-  return out;
+  let known = [];
+  try { known = wellknownLib().all(); } catch {}
+  for (const k of known) {
+    if (!real(k)) continue;
+    const type = typeOf(k);
+    const depth = type === "show" ? 1000 : 1500;
+    if (!(k.k < depth) || !out(type, k)) continue;
+    const e = entries ? entries.get(k.imdbId) : null;
+    yield {
+      key: k.imdbId, imdbId: k.imdbId, type, title: k.title, year: k.year || null, poster: k.poster,
+      genres: tax.canonGenres(k.genres || []).slice(0, 3), themes: e && e.v ? e.v.themes : null,
+      runtime: (e && e.rec.rt) || null, rating: k.rating || null, lib: false, pop: 1 - k.k / depth, known: true,
+      about: (e && e.rec.ov) || "",
+    };
+  }
 };
 
 // What a person has PROBABLY SEEN (or already knows): a Pick-together deck is for
@@ -191,8 +186,7 @@ const catalogueCands = (entries) => {
 //   - anything started or watched (progress, also an episode for its series; stream
 //     plays; the title rows), finished films;
 //   - rated, loved, "Not for me" in Swipe your taste; on My List;
-//   - the recommender's own "seen" set (media/recs/person.js collectEvents: the above
-//     plus titles removed from rows), when it is in memory.
+//   - removed from a row on Home.
 // A very famous catalogue title with none of these is presumed seen too
 // (media/groupdeck.js FAMOUS_POP) unless the person said "Haven't seen" to it
 // (unseenOf).
@@ -202,29 +196,20 @@ const seenOf = (pid) => {
   const addKey = (k) => {
     if (!k) return;
     const key = String(k).split(":")[0];
+    if (key.startsWith("torrent|")) return; // (its title: the stream items, below)
+    if (key.startsWith("stream|")) { out.add(key.split("|")[1]); return; }
     out.add(key);
-    try {
-      const it = scanner.findById(key);
-      if (it && it.showId) out.add(it.showId); // an episode: its series
-      const show = it && it.showId ? scanner.findById(it.showId) : it;
-      if (show && show.imdbId) out.add(show.imdbId);
-    } catch {}
+    const it = scanner.findById(key);
+    if (!it) return;
+    if (it.showId) out.add(it.showId); // an episode: its series
+    const show = it.showId ? scanner.findById(it.showId) : it;
+    if (show && show.imdbId) out.add(show.imdbId);
   };
-  try {
-    const w = watchedLib().watchedIndex({ progress: st.progress || {}, streamItems: st.streamItems || {} });
-    for (const k of w.movies) out.add(k);
-  } catch {}
-  for (const k of Object.keys(st.progress || {})) addKey(k);
-  for (const k of Object.keys(st.titles || {})) addKey(k);
+  for (const rows of [st.progress, st.titles, st.ratings, st.dismissed, st.upNextDismissed]) for (const k of Object.keys(rows || {})) addKey(k);
   for (const sm of Object.values(st.streamItems || {})) if (sm && sm.imdbId) out.add(sm.imdbId);
-  for (const k of Object.keys(st.ratings || {})) addKey(k);
   for (const t of st.likedTitles || []) { if (t && t.imdbId) out.add(t.imdbId); if (t && t.id) addKey(t.id); }
   for (const t of st.dislikedTitles || []) if (t && t.imdbId) out.add(t.imdbId);
   for (const e of st.watchlist || []) { const k = typeof e === "string" ? e : e && (e.imdbId || e.id); if (k) addKey(k); }
-  try {
-    const recs = recsLib();
-    if (recs.ready()) for (const id of recs._internals.eventsFor(pid).seen) out.add(id);
-  } catch {}
   return out;
 };
 // "Haven't seen" in Swipe your taste: said NOT seen, so a famous title is fine for them.
@@ -234,62 +219,43 @@ const unseenOf = (pid) => {
   return out;
 };
 
-// Each voter's fit for each candidate: the recommender's own score (rank.scoreAll)
-// for a person it knows; else the genres they said they like and their loved titles'
-// genres.
-const fitsFor = (pid, cands) => {
-  const fits = new Map();
+// One voter's fit for a candidate -> (candidate) => number | null. The recommender's own
+// score (rank.scoreSteps) for a person it knows; else the genres they said they like and
+// their loved titles' genres. `list`: the candidates the index knows, as its own entries.
+const fitSteps = function* (pid, list) {
   const recs = recsLib();
-  let warm = false;
   if (recs.ready()) {
     try {
       const model = recs._internals.modelFor(pid);
       if (model && model.mass >= rankLib().COLD_MASS) {
-        warm = true;
-        const entries = recs._internals.state.entries;
-        const list = [];
-        const listed = new Set();
-        for (const c of cands) {
-          const e = c.imdbId ? entries.get(c.imdbId) : null;
-          if (e && !listed.has(e.id)) { list.push(e); listed.add(e.id); }
-        }
-        const byImdb = new Map();
-        for (const c of cands) if (c.imdbId) { if (!byImdb.has(c.imdbId)) byImdb.set(c.imdbId, []); byImdb.get(c.imdbId).push(c); }
-        for (const s of rankLib().scoreAll(model, list, {})) for (const c of byImdb.get(s.id) || []) fits.set(c.key, s.fit);
+        const fits = new Map();
+        for (const s of yield* rankLib().scoreSteps(model, list, {})) fits.set(s.id, s.fit);
+        return (c) => fits.get(c.imdbId);
       }
-    } catch {}
+    } catch { return () => null; }
   }
-  if (!warm) {
-    const liked = new Map();
-    for (const g of profiles.getLikedGenres(pid) || []) for (const cg of tax.canonGenres([g])) liked.set(cg, (liked.get(cg) || 0) + 1);
-    const disliked = new Map();
-    const lib = new Map(scanner.allItems().map((it) => [it.id, it]));
-    for (const t of profiles.getLikedTitles(pid) || []) {
-      const it = t.id ? lib.get(t.id) : null;
-      for (const g of tax.canonGenres((it && it.genres) || t.genres || [])) liked.set(g, (liked.get(g) || 0) + 0.5);
-    }
-    for (const t of profiles.getDislikedTitles(pid) || []) for (const g of tax.canonGenres(t.genres || [])) disliked.set(g, (disliked.get(g) || 0) + 0.5);
-    if (liked.size || disliked.size) {
-      for (const c of cands) {
-        const gs = c.genres || [];
-        if (!gs.length) continue;
-        let v = 0;
-        for (const g of gs) v += (liked.get(g) || 0) - (disliked.get(g) || 0);
-        fits.set(c.key, v / gs.length);
-      }
-    }
+  const liked = new Map();
+  const add = (genres, w) => { for (const g of tax.canonGenres(genres || [])) liked.set(g, (liked.get(g) || 0) + w); };
+  for (const g of profiles.getLikedGenres(pid) || []) add([g], 1);
+  for (const t of profiles.getLikedTitles(pid) || []) {
+    const it = t.id ? scanner.findById(t.id) : null;
+    add((it && it.genres) || t.genres, 0.5);
   }
-  return fits;
+  for (const t of profiles.getDislikedTitles(pid) || []) add(t.genres, -0.5);
+  if (!liked.size) return () => null;
+  return (c) => {
+    const gs = c.genres || [];
+    return gs.length ? gs.reduce((v, g) => v + (liked.get(g) || 0), 0) / gs.length : null;
+  };
 };
 
-// The strictest kids limit in the room: a kids profile among the voters, or
-// the asking device's own kids lock.
-const allowFor = (req, voters) => {
-  const ages = [];
-  for (const pid of voters) { const k = profiles.kidsOf(pid); if (k && typeof k.maxAge === "number") ages.push(k.maxAge); }
-  if (req.kids && typeof req.kids.maxAge === "number") ages.push(req.kids.maxAge);
-  if (!ages.length) return null;
-  const maxAge = Math.min(...ages);
+// The strictest kids limit in the room: a kids profile among the people in it (a TV that
+// only shows the room is one of them), or what one of them asks with (req.kids).
+const allowFor = (code) => {
+  const ages = grouppick.peopleOf(code).map((pid) => (profiles.kidsOf(pid) || {}).maxAge);
+  const known = [...ages, ...grouppick.agesOf(code)].filter((a) => typeof a === "number");
+  if (!known.length) return null;
+  const maxAge = Math.min(...known);
   const certOf = apiRoutes()._internals.kidsCertOf;
   const kids = kidsLib();
   return (c) => {
@@ -298,6 +264,9 @@ const allowFor = (req, voters) => {
   };
 };
 
+const firstSentence = (t) => {
+  try { return tastedeckLib()._internals.firstSentence(t); } catch { return String(t || "").slice(0, 140); }
+};
 const cardOut = (c) => ({
   key: c.key,
   ...(c.id ? { id: c.id } : {}),
@@ -310,7 +279,8 @@ const cardOut = (c) => ({
   genres: c.genres || [],
   ...(c.runtime ? { runtime: c.runtime } : {}),
   ...(c.rating ? { rating: c.rating } : {}),
-  line: c.line || "",
+  line: firstSentence(c.about),
+  ...(c.certificate ? { certificate: c.certificate } : {}), // (for a child who comes later: grouppick.keepTo)
   lib: !!c.lib,
   groupFit: c.groupFit || 0,
   seenBy: c.seenBy || [],
@@ -323,53 +293,77 @@ const SEEN_FILL = "Running out of titles none of you has seen for these choices 
 // The candidates for this room by its rules: the pool (films / series, the mood
 // unless `anyMood`, the length), the strictest kids limit, never what this room was
 // dealt (or `exclude`), and each voter's fit; plus whose "seen" counts. Shared by
-// the deck and "Let Aurora pick".
-const poolFor = (req, code, { exclude = new Set(), anyMood = false } = {}) => {
+// the deck and "Let Aurora pick". A step at a time (lib/slices.js): for a full room it is
+// hundreds of milliseconds, and somebody else is watching a film.
+const poolSteps = function* (code, { exclude = new Set(), anyMood = false } = {}) {
   const voters = grouppick.votersOf(code);
   const dealt = groupdealt.dealtFor(grouppick.peopleOf(code));
   const used = (c) => exclude.has(c.key) || dealt.has(c.key) || (c.imdbId && (exclude.has(c.imdbId) || dealt.has(c.imdbId)));
   const settings = grouppick.settingsOf(code) || {};
-  let entries = null;
-  try { const recs = recsLib(); if (recs.ready()) entries = recs._internals.state.entries; } catch {}
-  const allow = allowFor(req, voters);
+  const entries = entriesNow();
+  const allow = allowFor(code);
   // filter first (cheap), then ask each person's fit only for what is left
-  const all = [...libraryCands(entries), ...catalogueCands(entries)];
-  const seenKeys = new Set();
-  const pool = [];
-  for (const c of all) {
-    if (seenKeys.has(c.key)) continue;
-    seenKeys.add(c.key);
-    if (!(settings.kind === "both" || c.type === settings.kind)) continue;
-    if ((!anyMood && !groupdeck.moodMatch(c, settings.mood)) || !groupdeck.lengthOk(c, settings.length)) continue;
-    pool.push(c);
+  const first = new Map(); // key -> the card that came first
+  const lately = new Date().getFullYear() - 1;
+  const allowed = [];
+  let fitting = 0;
+  let n = 0;
+  const take = (c) => {
+    if (!c) return;
+    const had = first.get(c.key);
+    // (only the well-known list says what everybody has seen: groupdeck.js FAMOUS_POP)
+    if (had && c.known && c.pop >= groupdeck.FAMOUS_POP && !(had.year >= lately)) { had.known = true; had.pop = c.pop; }
+    if (had) return;
+    first.set(c.key, c);
+    if (!(settings.kind === "both" || c.type === settings.kind)) return;
+    if ((!anyMood && !groupdeck.moodMatch(c, settings.mood)) || !groupdeck.lengthOk(c, settings.length)) return;
+    if (allow && !allow(c)) return;
+    fitting++;
+    if (!used(c)) allowed.push(c);
+  };
+  // (what the library has is judged by its own copy: the catalogue may not know its length)
+  const own = new Set();
+  for (const it of scanner.allItems()) {
+    const c = libraryCand(it, entries);
+    if (c && c.imdbId) own.add(c.imdbId);
+    take(c);
+    if (++n % 32 === 0) yield;
   }
-  const fitting = allow ? pool.filter(allow) : pool;
-  const allowed = fitting.filter((c) => !used(c));
+  for (const c of catalogueCands(entries)) { if (!own.has(c.imdbId)) take(c); if (++n % 32 === 0) yield; }
   if (!allowed.length) return { allowed, fitting, voters, settings, allow, used };
-  const fits = new Map(voters.map((pid) => [pid, fitsFor(pid, allowed)]));
+  const list = entries ? [...new Set(allowed.map((c) => entries.get(c.imdbId)).filter(Boolean))] : [];
+  const fits = new Map();
+  for (const pid of voters) { yield; fits.set(pid, yield* fitSteps(pid, list)); }
   // whose "seen" counts: everyone in the room, the screen's person too
   const room = [...new Set([...voters, ...grouppick.peopleOf(code)])];
-  const seen = new Map(room.map((pid) => [pid, seenOf(pid)]));
+  const seen = new Map();
+  for (const pid of room) { yield; seen.set(pid, seenOf(pid)); }
   const unseen = new Map(room.map((pid) => [pid, unseenOf(pid)]));
-  const fitOf = (pid, c) => (fits.get(pid) && fits.get(pid).has(c.key) ? fits.get(pid).get(c.key) : null);
+  const fitOf = (pid, c) => { const f = fits.has(pid) ? fits.get(pid)(c) : null; return f == null ? null : f; };
   return { allowed, fitting, voters, settings, allow, used, room, seen, unseen, fitOf };
 };
-const dealFor = (req, code, { exclude = new Set() } = {}) => {
-  const p = poolFor(req, code, { exclude });
-  if (!p.allowed.length) return { cards: [], dry: p.fitting.length > 0 };
-  const cards = groupdeck.buildDeck({
-    pool: p.allowed,
-    voters: p.voters,
-    room: p.room,
-    fitOf: p.fitOf,
-    seenOf: (pid) => p.seen.get(pid),
-    unseenOf: (pid) => p.unseen.get(pid),
-    settings: p.settings,
-    seed: `${code}|${Date.now()}|${Math.random()}`,
-  });
+const deckSteps = (p, more) => groupdeck.buildDeckSteps({
+  pool: p.allowed, voters: p.voters, room: p.room, fitOf: p.fitOf,
+  seenOf: (pid) => p.seen.get(pid), unseenOf: (pid) => p.unseen.get(pid),
+  settings: p.settings, ...more,
+});
+const dealSteps = function* (code, { exclude } = {}) {
+  const p = yield* poolSteps(code, { exclude });
+  if (!p.allowed.length) return { cards: [], dry: p.fitting > 0 };
+  const cards = yield* deckSteps(p, { seed: `${code}|${Date.now()}|${Math.random()}` });
   // the unseen ran short: some cards are ones someone here has seen — said plainly
-  const seenFill = cards.filter((c) => c.seenBy && c.seenBy.length).length;
+  const seenFill = cards.some((c) => c.seenBy && c.seenBy.length);
   return { cards: cards.map(cardOut), dry: false, notice: seenFill ? SEEN_FILL : null };
+};
+// Who and what a deal is for: when that changed while it was worked out (somebody came in),
+// it is worked out again.
+const dealFor = async (code, again = false) => {
+  const about = () => JSON.stringify([grouppick.peopleOf(code), grouppick.votersOf(code), grouppick.settingsOf(code)]);
+  for (let i = 0; ; i++) {
+    const was = about();
+    const deal = await slices.slowly(dealSteps(code, again ? { exclude: grouppick.shownOf(code) } : {}));
+    if (about() === was || i >= 3) return deal;
+  }
 };
 // The deck just dealt (or a card added mid-round): remembered for everyone in the room.
 const rememberDeal = (code, cards) => {
@@ -388,41 +382,23 @@ const warmShelves = () => {
 };
 
 // ---------- "Let Aurora pick" ----------
-// The strictest kids limit any device in the room has asked with (req.kids): the ask
-// runs later, from the session's clock, with no request in hand. In memory, like the
-// sessions.
-const roomKids = new Map(); // code -> maxAge
-const noteKids = (req, code) => {
-  const a = req && req.kids && typeof req.kids.maxAge === "number" ? req.kids.maxAge : null;
-  if (a == null) return;
-  const had = roomKids.get(code);
-  roomKids.set(code, had == null ? a : Math.min(had, a));
-  // (the sessions are gone after an evening: so is what was noted for them)
-  if (roomKids.size > 100) for (const k of roomKids.keys()) if (!grouppick._internals.sessions.has(k)) roomKids.delete(k);
-};
-const kidsReq = (code) => (roomKids.has(code) ? { kids: { maxAge: roomKids.get(code) } } : {});
-
 // The numbered list the model reads: the room's candidates ranked for these people
 // (groupdeck.buildDeck, mood "any"), and the same for each vibe the seats said,
 // interleaved, nothing anyone here has seen, at most LIST_MAX.
-const aiCandidates = (code, room) => {
-  const req = kidsReq(code);
-  const p = poolFor(req, code, { exclude: room.shown, anyMood: true });
+const aiSteps = function* (code, room) {
+  const p = yield* poolSteps(code, { exclude: room.shown, anyMood: true });
   if (!p.allowed.length) return { cands: [], p };
   const vibes = [];
   for (const s of room.seats) for (const id of s.vibe.moods) if (!vibes.includes(id)) vibes.push(id);
   const groups = [null, ...vibes];
   const per = Math.max(8, Math.ceil(groupai.LIST_MAX / groups.length) + 2);
   const seed = `${code}|ai|${room.askId}|${Math.random()}`;
-  const lists = groups.map((v) => {
+  const lists = [];
+  for (const v of groups) {
     const pool = v ? p.allowed.filter((c) => groupai.vibeMatch(c, v)) : p.allowed;
-    if (!pool.length) return [];
-    return groupdeck.buildDeck({
-      pool, voters: p.voters, room: p.room, fitOf: p.fitOf,
-      seenOf: (pid) => p.seen.get(pid), unseenOf: (pid) => p.unseen.get(pid),
-      settings: { ...p.settings, mood: "any" }, n: per, seed: `${seed}|${v || "any"}`,
-    }).filter((c) => !(c.seenBy && c.seenBy.length));
-  });
+    const deck = yield* deckSteps(p, { pool, settings: { ...p.settings, mood: "any" }, n: per, seed: `${seed}|${v || "any"}` });
+    lists.push(deck.filter((c) => !(c.seenBy && c.seenBy.length)));
+  }
   const out = [];
   const taken = new Set();
   for (let i = 0; out.length < groupai.LIST_MAX && lists.some((l) => i < l.length); i++) {
@@ -472,7 +448,7 @@ const runAsk = async (code, askId) => {
     let source = "none";
     let note = groupai.NOTHING;
     try {
-      const { cands, p } = aiCandidates(code, room);
+      const { cands, p } = await slices.slowly(aiSteps(code, room));
       const seats = room.seats.map((s, i) => {
         const first = room.seats.findIndex((o) => o.profileId === s.profileId);
         return { token: `P${i + 1}`, name: s.name, vibe: s.vibe, taste: first === i ? groupai.tasteOf(s.profileId) : "", ...(first !== i ? { sameAs: `P${first + 1}` } : {}) };
@@ -480,9 +456,11 @@ const runAsk = async (code, askId) => {
       const kids = !!(p.allow);
       const r = await groupai.pickFor({ seats, cands, settings: room.settings, kids, check: cands.length ? aiCheck(p, room.settings) : () => false });
       const nameOf = new Map(seats.map((s) => [s.token, s.name]));
-      picks = r.picks.map((x) => ({ key: x.cand.key, card: cardOut({ ...x.cand, seenBy: [] }), why: x.why, for: x.for.map((t) => nameOf.get(t)).filter(Boolean) }));
+      // (a child may have come in while the model thought)
+      const allow = allowFor(code);
+      picks = r.picks.filter((x) => !allow || allow(x.cand)).map((x) => ({ key: x.cand.key, card: cardOut({ ...x.cand, seenBy: [] }), why: x.why, for: x.for.map((t) => nameOf.get(t)).filter(Boolean) }));
       source = r.source;
-      note = r.note;
+      note = picks.length ? r.note : groupai.NOTHING;
     } catch (e) {
       console.warn(`[groupai] the ask failed: ${(e && e.message) || e}`);
     }
@@ -496,36 +474,31 @@ grouppick.configure({ onAsk: (code, askId) => { setImmediate(() => { runAsk(code
 
 // A title someone asked to add, as a card: a library id is looked up, a catalogue
 // title comes from the search's own records, never from the client's words.
-const titleCard = (raw, req, voters) => {
+const titleCard = (raw, code) => {
   if (!raw || typeof raw !== "object") return null;
   let card = null;
   if (typeof raw.id === "string" && raw.id && !raw.id.startsWith("torrent|")) {
     let item = scanner.findById(raw.id);
     if (item && item.showId) item = scanner.findById(item.showId) || item; // an episode stands for its show
     if (!item || (item.type !== "movie" && item.type !== "show")) return null;
-    card = libraryCands(null).find((c) => c.id === item.id) || null;
+    card = libraryCand(scanner.allItems().find((x) => x.id === item.id), null);
   } else if (/^tt\d{4,12}$/.test(String(raw.imdbId || ""))) {
     const imdbId = String(raw.imdbId);
-    const lib = libraryCands(null).find((c) => c.imdbId === imdbId);
-    if (lib) card = lib;
-    else {
-      let entries = null;
-      try { const recs = recsLib(); if (recs.ready()) entries = recs._internals.state.entries; } catch {}
-      card = catalogueCands(entries).find((c) => c.imdbId === imdbId) || null;
-      if (!card) {
-        // a title the search found that neither list holds: what the search knows of it
-        const type = raw.type === "show" ? "show" : "movie";
-        const title = String(raw.title || "").replace(/\s+/g, " ").trim().slice(0, 120);
-        if (!title) return null;
-        const poster = typeof raw.poster === "string" && /^(https:\/\/|\/img\/)/.test(raw.poster) ? raw.poster.slice(0, 400) : null;
-        card = { key: imdbId, imdbId, type, title, year: parseInt(raw.year, 10) || null, poster, genres: tax.canonGenres(Array.isArray(raw.genres) ? raw.genres.slice(0, 6).map(String) : []).slice(0, 3), lib: false, line: "" };
-      }
+    card = libraryCand(scanner.allItems().find((it) => it && it.id && it.title && idOf(it) === imdbId), null) ||
+      catalogueCands(entriesNow(), imdbId).next().value || null;
+    if (!card) {
+      // a title the search found that neither list holds: what the search knows of it
+      const type = raw.type === "show" ? "show" : "movie";
+      const title = String(raw.title || "").replace(/\s+/g, " ").trim().slice(0, 120);
+      if (!title) return null;
+      const poster = typeof raw.poster === "string" && /^(https:\/\/|\/img\/)/.test(raw.poster) ? raw.poster.slice(0, 400) : null;
+      card = { key: imdbId, imdbId, type, title, year: parseInt(raw.year, 10) || null, poster, genres: tax.canonGenres(Array.isArray(raw.genres) ? raw.genres.slice(0, 6).map(String) : []).slice(0, 3), lib: false };
     }
   }
   if (!card) return null;
-  const allow = allowFor(req, voters);
+  const allow = allowFor(code);
   if (allow && !allow(card)) return { refused: true };
-  const seenBy = voters.filter((pid) => { const s = seenOf(pid); return s.has(card.imdbId) || (card.id && s.has(card.id)); });
+  const seenBy = grouppick.votersOf(code).filter((pid) => { const s = seenOf(pid); return s.has(card.imdbId) || (card.id && s.has(card.id)); });
   return cardOut({ ...card, seenBy });
 };
 
@@ -555,14 +528,25 @@ router.post("/api/profiles/:id/group/tutorial", gate, (req, res) => {
 router.post("/api/profiles/:id/group", gate, (req, res) => {
   const b = req.body || {};
   const r = grouppick.create(actorOf(req), b.settings || {}, { device: deviceOf(req), role: b.role, app: b.app });
-  if (r && r.session) { warmShelves(); noteKids(req, r.session.code); }
+  if (r && r.session) warmShelves();
   send(res, r);
 });
 
 router.post("/api/profiles/:id/group/join", gate, (req, res) => {
   const b = req.body || {};
-  const r = grouppick.join(actorOf(req), b.code, { device: deviceOf(req), role: b.role, app: b.app });
-  if (r && r.session) noteKids(req, r.session.code);
+  let r = grouppick.join(actorOf(req), b.code, { device: deviceOf(req), role: b.role, app: b.app });
+  if (r.session) {
+    const { code } = r.session;
+    const allow = allowFor(code);
+    if (allow) {
+      grouppick.keepTo(code, allow);
+      r = { ...r, ...grouppick.get(code, actorOf(req), deviceOf(req)) };
+    }
+    // in the middle of it: they see what the others were dealt
+    const { phase, deck, result, ai } = r.session;
+    const there = phase === "swiping" ? deck : ((phase === "result" ? result : phase === "ai" ? ai : null) || { picks: [] }).picks.map((p) => p.card);
+    if (!r.rejoined) groupdealt.remember([req.params.id], there);
+  }
   send(res, r);
 });
 
@@ -589,21 +573,19 @@ const canDeal = (req, phase) => {
   if (!ok) return { status: 409, error: phase === "lobby" ? "The deck is already dealt" : "Not now" };
   return null;
 };
-router.post("/api/profiles/:id/group/:code/start", gate, (req, res) => {
+router.post("/api/profiles/:id/group/:code/start", gate, async (req, res) => {
   const no = canDeal(req, "lobby");
   if (no) return send(res, no);
-  let deal = { cards: [], dry: false };
-  try { deal = dealFor(req, req.params.code); } catch {}
+  const deal = await dealFor(req.params.code).catch(() => ({ cards: [], dry: false }));
   const r = grouppick.start(req.params.code, actorOf(req), deviceOf(req), deal.cards, { empty: deal.dry ? DRY : null, notice: deal.notice || null });
   if (r && r.session) rememberDeal(req.params.code, r.session.deck);
   send(res, r);
 });
 
-router.post("/api/profiles/:id/group/:code/again", gate, (req, res) => {
+router.post("/api/profiles/:id/group/:code/again", gate, async (req, res) => {
   const no = canDeal(req, "result");
   if (no) return send(res, no);
-  let deal = { cards: [], dry: false };
-  try { deal = dealFor(req, req.params.code, { exclude: grouppick.shownOf(req.params.code) }); } catch {}
+  const deal = await dealFor(req.params.code, true).catch(() => ({ cards: [], dry: false }));
   const r = grouppick.again(req.params.code, actorOf(req), deviceOf(req), deal.cards, { empty: deal.dry ? DRY : null, notice: deal.notice || null });
   if (r && r.session) rememberDeal(req.params.code, r.session.deck);
   send(res, r);
@@ -620,19 +602,16 @@ router.get("/api/profiles/:id/group/:code/search", gate, (req, res) => {
   if (r.error) return send(res, r);
   const q = String(req.query.q || "").slice(0, 80);
   if (!q.trim()) return res.json({ results: [] });
-  const voters = grouppick.votersOf(req.params.code);
-  const allow = allowFor(req, voters);
+  const allow = allowFor(req.params.code);
   let found = [];
-  try { found = searchLib().suggest(q, { limit: 10 }).filter((x) => x.kind === "title"); } catch {}
+  try { found = searchLib().suggest(q, { limit: 10, allow }).filter((x) => x.kind === "title"); } catch {}
   const s = r.session;
   const inDeck = new Set([...s.deck.map((c) => c.key), ...s.deck.map((c) => c.imdbId).filter(Boolean), ...s.added.map((a) => a.key)]);
   const results = [];
-  const libs = found.some((x) => x.id) ? new Map(libraryCands(null).map((c) => [c.id, c])) : new Map();
+  const libs = new Map(found.some((x) => x.id) ? scanner.allItems().map((it) => [it.id, it]) : []);
   for (const x of found) {
-    const card = x.id ? libs.get(x.id) || null : null;
-    const c = card || { key: x.imdbId, imdbId: x.imdbId, type: x.type === "show" ? "show" : "movie", title: x.title, year: x.year || null, poster: x.cover || null, lib: false, genres: [] };
+    const c = libraryCand(libs.get(x.id), null) || { key: x.imdbId, imdbId: x.imdbId, type: x.type === "show" ? "show" : "movie", title: x.title, year: x.year || null, poster: x.cover || null, lib: false, genres: [] };
     if (!c.key) continue;
-    if (allow && !allow(c)) continue;
     results.push({ key: c.key, ...(c.id ? { id: c.id } : {}), ...(c.imdbId ? { imdbId: c.imdbId } : {}), type: c.type, title: c.title, year: c.year, poster: c.poster, lib: !!c.lib, inDeck: inDeck.has(c.key) || (c.imdbId ? inDeck.has(c.imdbId) : false) });
     if (results.length >= 8) break;
   }
@@ -642,7 +621,7 @@ router.get("/api/profiles/:id/group/:code/search", gate, (req, res) => {
 router.post("/api/profiles/:id/group/:code/add", gate, (req, res) => {
   const r = grouppick.get(req.params.code, actorOf(req), deviceOf(req));
   if (r.error) return send(res, r);
-  const card = titleCard((req.body || {}).title, req, grouppick.votersOf(req.params.code));
+  const card = titleCard((req.body || {}).title, req.params.code);
   if (!card) return res.status(400).json({ error: "Which title?" });
   if (card.refused) return res.status(403).json({ error: "Not for everyone's age in this group" });
   const a = grouppick.add(req.params.code, actorOf(req), deviceOf(req), card);
@@ -664,16 +643,13 @@ router.post("/api/profiles/:id/group/:code/choose", gate, (req, res) => {
 });
 router.post("/api/profiles/:id/group/:code/ai", gate, (req, res) => {
   if (!groupai.enabled()) return res.status(409).json({ error: groupai.OFF });
-  noteKids(req, grouppick._internals.tidyCode(req.params.code));
   send(res, grouppick.aiStart(req.params.code, actorOf(req), deviceOf(req)));
 });
 router.post("/api/profiles/:id/group/:code/vibe", gate, (req, res) => {
-  noteKids(req, grouppick._internals.tidyCode(req.params.code));
   send(res, grouppick.aiVibe(req.params.code, actorOf(req), deviceOf(req), groupai.cleanVibe(req.body || {})));
 });
 router.post("/api/profiles/:id/group/:code/ask", gate, (req, res) => {
   if (!groupai.enabled()) return res.status(409).json({ error: groupai.OFF });
-  noteKids(req, grouppick._internals.tidyCode(req.params.code));
   send(res, grouppick.aiAsk(req.params.code, actorOf(req), deviceOf(req)));
 });
 
@@ -686,5 +662,5 @@ router.post("/api/profiles/:id/group/:code/end", gate, (req, res) => {
 
 grouppick.startTicker();
 
-router._internals = { dealFor, poolFor, aiCandidates, aiCheck, runAsk, titleCard, seenOf, unseenOf, fitsFor, allowFor, libraryCands, catalogueCands, DRY, SEEN_FILL };
+router._internals = { dealSteps, dealFor, poolSteps, aiSteps, aiCheck, runAsk, titleCard, seenOf, unseenOf, allowFor, catalogueCands, DRY, SEEN_FILL };
 module.exports = router;
