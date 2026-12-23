@@ -43,20 +43,42 @@ router.get("/api/admin/home", answer(async () => ({
 router.get("/api/admin/activity", answer(() => require("../lib/activity").gather()));
 
 // ---------- the library, one line per title ----------
+// Everybody's rows. A title is watched as a title, whichever of its files was played and
+// whatever that file was called then: profiles.js keeps a row per title (`titles`), and a
+// file's own row (`progress`) counts where nobody knows the title's IMDb id. `at`: under
+// what a file's title is found in the two; `filesOf`: a film with its other versions.
+const everybody = () => {
+  const keys = require("../media/identity").ensureStamped();
+  const versions = new Map(scanner.index.movies.filter((m) => m.copies).map((m) => [m.id, [m.id, ...m.copies]]));
+  const people = profiles.list().map((p) => {
+    profiles.getTitleRow(p.id, ""); // (files every row under its title first)
+    return { p, ...profiles.stateOf(p.id) };
+  });
+  return { people, known: (id) => keys.has(id), at: (id) => keys.get(id) || id, filesOf: (id) => versions.get(id) || [id] };
+};
 // "Is it safe to delete?", by library id: how many finished it, how many are
 // part-way through it, when it was last finished, whether it is playing now.
+const NOBODY = { watched: 0, midway: 0, lastWatched: 0 };
 const marksOf = () => {
+  const { people, known, at, filesOf } = everybody();
   const all = new Map();
-  for (const p of profiles.list()) {
-    for (const [id, x] of Object.entries(profiles.getProgress(p.id) || {})) {
-      if (!x) continue;
-      const m = all.get(id) || { watched: 0, midway: 0, lastWatched: 0 };
-      if (x.finished) { m.watched++; m.lastWatched = Math.max(m.lastWatched, x.updatedAt || 0); }
-      else if (x.position > 60) m.midway++;
-      all.set(id, m);
-    }
+  const count = (k, x) => {
+    if (!x) return;
+    const m = all.get(k) || { ...NOBODY };
+    if (x.finished) { m.watched++; m.lastWatched = Math.max(m.lastWatched, x.updatedAt || 0); }
+    else if (x.position > 60) m.midway++;
+    all.set(k, m);
+  };
+  for (const { titles, progress } of people) {
+    for (const k of Object.keys(titles)) count(k, titles[k]);
+    for (const id of Object.keys(progress)) if (!known(id)) count(id, progress[id]);
   }
-  return (id) => ({ watched: 0, midway: 0, lastWatched: 0, ...all.get(id), playing: inuse.streamingNow(id) });
+  return (id) => {
+    const files = filesOf(id);
+    const seen = files.map((f) => all.get(at(f)) || NOBODY);
+    const most = (k) => Math.max(...seen.map((x) => x[k]));
+    return { watched: most("watched"), midway: most("midway"), lastWatched: most("lastWatched"), playing: files.some((f) => inuse.streamingNow(f)) };
+  };
 };
 const sizeOf = (list) => list.reduce((n, x) => n + (x.sizeBytes || 0), 0);
 const light = () => {
@@ -83,13 +105,14 @@ router.get("/api/admin/titles", answer(() => ({ titles: light() })));
 
 // Everyone who finished it or is part-way: the newest first, one row a person.
 const watchersOf = (ids) => {
+  const { people, at, filesOf } = everybody();
+  const asked = new Map(ids.flatMap(([id, about]) => filesOf(id).map((f) => [at(f), about])));
   const rows = [];
-  for (const p of profiles.list()) {
-    const prog = profiles.getProgress(p.id) || {};
+  for (const { p, titles, progress } of people) {
     let done = 0;
     let last = null;
-    for (const [id, about] of ids) {
-      const x = prog[id];
+    for (const [k, about] of asked) {
+      const x = titles[k] || progress[k];
       if (!x) continue;
       if (x.finished) done++;
       else if (!((x.position || 0) > 60)) continue;
