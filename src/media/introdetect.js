@@ -835,15 +835,17 @@ const runEpisode = (ctx, cache, { urgent = false, mode = "full", threads = 2 } =
     if (mode === "credits") {
       if (!have || have.mtime !== ctx.mtime || !have.creditsDue) return;
       const credits = await analyzeCredits(ctx, cache, { threads });
-      // (and the recap the databases name, now there is time for it)
+      // (and the recap the databases name, now there is time for it; not while others wait
+      // to press Play: it reads whole episodes at the lowest priority, see pumpUrgent)
       const db = have.db || null;
-      const recapCheck = db && db.recap ? await checkRecap(ctx, cache, await headOf(cache, ctx.entry.path, ctx.duration), db.recap) : null;
+      const recapDue = !!(db && db.recap);
+      const recapCheck = recapDue && !cache.urgent ? await checkRecap(ctx, cache, await headOf(cache, ctx.entry.path, ctx.duration), db.recap) : null;
       const now = store.data[ctx.ep.id];
       if (!now || now.mtime !== ctx.mtime) return;
       const lost = !credits && (await tailUnread(ctx, cache));
       if (lost && !noteFailure(ctx.ep.id, cache)) return;
       const { creditsDue, ...rest } = now;
-      store.data[ctx.ep.id] = { ...rest, ...(lost ? { none: true, at: Date.now() } : {}), credits: credits || null, creditsSource: credits ? "audio" : null, source: rest.introSource || (credits ? "audio" : rest.source || "audio"), ...(recapCheck ? { recapCheck } : {}) };
+      store.data[ctx.ep.id] = { ...rest, ...(lost ? { none: true, at: Date.now() } : {}), credits: credits || null, creditsSource: credits ? "audio" : null, source: rest.introSource || (credits ? "audio" : rest.source || "audio"), ...(recapCheck ? { recapCheck } : {}), ...(recapDue && cache.urgent ? { checkDue: true } : {}) };
       store.save({ keys: [ctx.ep.id] });
       try { scoreSources(ctx, store.data[ctx.ep.id]); } catch {}
       return;
@@ -926,8 +928,10 @@ const serveSoon = async () => {
 // Urgent (somebody pressed Play on an episode with no answer measured on it): at
 // once, not behind the viewers, but bounded: one episode at a time, a short queue,
 // its ffmpeg at the lowest priority on one thread, the intro first and stored the
-// moment it is known, then the credits. The player asks again while the answer says
-// `pending`.
+// moment it is known, then the credits. What is read at the background's priority (a
+// recap's whole episodes, an analysis the season pass has begun) may take an evening
+// beside a viewer's encoder: the queue does not wait for it, or the next person's intro
+// would. The player asks again while the answer says `pending`.
 const urgentQ = [];
 const URGENT_MAX = 4;
 const URGENT_RETRY_MS = 30 * 60 * 1000; // one urgent try per file per half hour
@@ -953,7 +957,8 @@ const pumpUrgent = async () => {
             // (not "[intro] <episode>: …" — that shape is a failure to the healer, lib/healer-checks/logs.js)
             console.log(`[intro] read on Play — ${label} — ${r && r.intro ? `intro ${r.intro.start}–${r.intro.end} (${r.introSource})` : "no intro"} in ${Date.now() - started} ms`);
           }
-          await runEpisode(ctx, cache, { mode: "credits", threads: 1 });
+          if (!inflight.has(id)) await runEpisode(ctx, cache, { mode: "credits", threads: 1 });
+          if ((store.data[id] || {}).checkDue) landed(id);
         }
       } catch (e) {
         console.warn(`[intro] urgent ${id}: ${e && e.message ? e.message : e}`);
@@ -970,17 +975,18 @@ const pumpUrgent = async () => {
 const request = (episodeId) => {
   if (!config.ffmpegAvailable || !episodeId) return false;
   if (inflight.has(`urgent:${episodeId}`) || urgentQ.includes(episodeId)) return true;
+  const inHand = () => inflight.has(episodeId) || soon.has(episodeId); // (the background's)
   const entry = scanner.resolve(episodeId);
   if (!entry) return false;
   const mtime = mtimeOf(entry.path);
   const have = store.data[episodeId];
   if (!analysisDue(have, mtime)) return false;
   // (our own intro stands whatever the databases say now: the rest is for the background)
-  if (have && have.intro && modeFor(have, mtime) === "check") return false;
+  if (have && have.intro && modeFor(have, mtime) === "check") return inHand();
   const tried = urgentTried.get(episodeId);
   // (tried already: still worth asking again while the background has it in hand)
-  if (tried && tried.mtime === mtime && Date.now() - tried.at < URGENT_RETRY_MS) return inflight.has(episodeId);
-  if (urgentQ.length >= URGENT_MAX) return inflight.has(episodeId);
+  if (tried && tried.mtime === mtime && Date.now() - tried.at < URGENT_RETRY_MS) return inHand();
+  if (urgentQ.length >= URGENT_MAX) return inHand();
   urgentTried.set(episodeId, { mtime, at: Date.now() });
   if (urgentTried.size > 500) urgentTried.delete(urgentTried.keys().next().value);
   urgentQ.push(episodeId);

@@ -340,6 +340,29 @@ test("an urgent read that runs out of time leaves the episode to the background'
   assert.ok(introdetect.get("e2").intro);
 });
 
+test("pressing Play: the next person's intro does not wait for the episodes the one before needs read for a recap", async () => {
+  library(["e1", "e2", "e3", "e4", "e5"], { imdbId: "tt7000001" });
+  await introdetect.run();
+  const until = async (is, what) => { for (let i = 0; !is(); i++) { assert.ok(i < 400, what); await new Promise((r) => setTimeout(r, 5)); } };
+  for (const id of ["e4", "e5"]) delete I.store.data[id];
+  I.store.data.e4 = { mtime: 5, at: 1, intro: null, credits: null, source: null, db: answer({ recap: seg(0, 15) }) };
+  // (at the lowest priority, beside a viewer's encoder: it moves when that one is done)
+  let encoder;
+  const done = new Promise((r) => { encoder = r; });
+  stub(printPool, "read", async (file, start, length) => { if (length > 1000) await done; return read(file, start, length); });
+  assert.equal(introdetect.request("e4"), true);
+  assert.equal(introdetect.request("e5"), true);
+  await until(() => introdetect.get("e5").intro, "the intro of the second");
+  assert.ok(introdetect.get("e4").intro && introdetect.get("e4").credits);
+  // and the recap is looked at all the same, the player still asking
+  assert.equal(introdetect.request("e4"), true, "not all answers are there");
+  encoder();
+  await until(() => I.store.data.e4.recapCheck, "the recap's check");
+  await until(() => !introdetect.busy(), "the end of the round");
+  assert.equal(I.store.data.e4.checkDue, undefined);
+  assert.equal(introdetect.request("e4"), false);
+});
+
 test("a helper process that is let go after its idle minute gets no more work, and the next one is as good", async (t) => {
   const { lanes, broken } = printPool._internals;
   t.mock.timers.enable({ apis: ["setTimeout"] });
