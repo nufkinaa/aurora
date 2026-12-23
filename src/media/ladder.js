@@ -26,9 +26,12 @@ const TOP_AUDIO = 192;
 const COPY_AUDIO = 192;
 const topCeiling = (outH) => (outH > 720 ? 10000 : outH > 480 ? 5000 : 2500);
 
-// A segment is at least this long (jit's table rule; only the last one may be
-// shorter), which bounds how far a rate-controlled stream can exceed its ceiling
-// over one segment: maxrate + bufsize / duration.
+// A segment of the ordinary cut is at least this long (jit's table rule; only the last
+// one may be shorter), which bounds how far a rate-controlled stream can exceed its
+// ceiling over one segment: maxrate + bufsize / duration.
+// (Of a finer cut's 2 s pieces, jit.cutOf, one or two in forty go up to a quarter over the
+// peak stated by this, measured on seven films. It is not stated higher for them: players
+// choose by it, and a line of 4 Mbit/s would get 480p where it carries 720p with ease.)
 const SEG_MIN_SEC = 6;
 // What is served weighs more than the streams' nominal rates. Measured on produced
 // segments of three films:
