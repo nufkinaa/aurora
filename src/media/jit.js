@@ -28,6 +28,7 @@ const { parseMp4Index } = require("./mp4index");
 const sound = require("./sound");
 // a dir is never deleted on the event loop (renamed away, removed in the background)
 const { removeDir, isLeftover } = require("../lib/rmqueue");
+const joinfiles = require("../lib/joinfiles");
 let startfirstMod = null;
 const startfirst = () => startfirstMod || (startfirstMod = require("../lib/startfirst"));
 
@@ -883,7 +884,7 @@ const renameRetry = async (from, to) => {
   for (let n = 0; ; n++) {
     try { return await fs.promises.rename(from, to); } catch (err) {
       // a scanner or indexer briefly holding the file (Windows)…
-      if (n >= 5 || !["EPERM", "EBUSY", "EACCES"].includes(err.code)) throw err;
+      if (n >= 5 || !joinfiles.held(err)) throw err;
       // …or another producer of this job put the same segment there first
       if (fs.existsSync(to)) throw err;
       await new Promise((r) => setTimeout(r, 40 * (n + 1)));
@@ -894,12 +895,17 @@ const unlinkQuiet = (f) => fs.promises.unlink(f).catch(() => {});
 // Give `from` its public name. Losing a race for the name is not a failure: two
 // producers of one job can reach the same segment, and a published file is never
 // replaced.
-const moveInto = async (from, final) => {
+// Held for longer by a program that lets it be read but not moved (Windows): a copy goes there.
+const moveInto = async (from, final, copied = false) => {
   if (fs.existsSync(final)) return unlinkQuiet(from);
   try {
     await renameRetry(from, final);
   } catch (err) {
-    if (!fs.existsSync(final)) throw err;
+    if (!fs.existsSync(final)) {
+      if (copied || !joinfiles.held(err)) throw err;
+      await fs.promises.copyFile(from, `${from}.part`);
+      await moveInto(`${from}.part`, final, true);
+    }
     await unlinkQuiet(from);
   }
 };
@@ -966,27 +972,15 @@ const checkKept = (dir, job, input) => {
 // the bytes are complete (rename), so "exists" always means "servable".
 const publish = async (dir, job, run, k, members) => {
   const final = segPath(dir, k, run.fmt);
-  const files = members.map((i) => gopPath(run, i));
-  if (fs.existsSync(final)) {
-    // already published by another producer — same bytes by contract
-    await Promise.all(files.map(unlinkQuiet));
-    return;
+  let left = members.map((i) => gopPath(run, i));
+  // (or already published by another producer — same bytes by contract)
+  if (!fs.existsSync(final)) {
+    const whole = left.length > 1 ? await joinfiles.join(left, `${final}.${run.gen}.part`) : left[0];
+    await moveInto(whole, final);
+    left = left.filter((f) => f !== whole);
   }
-  if (files.length === 1) {
-    await moveInto(files[0], final);
-  } else {
-    const part = `${final}.${run.gen}.part`;
-    const out = await fs.promises.open(part, "w");
-    try {
-      // (not write(): on a disk that is just full it may take a part and say nothing)
-      for (const f of files) await out.appendFile(await fs.promises.readFile(f));
-    } finally {
-      await out.close();
-    }
-    await moveInto(part, final);
-    await Promise.all(files.map(unlinkQuiet));
-  }
-  wake(job);
+  wake(job); // (whoever waits for it does not wait for the clearing up)
+  await Promise.all(left.map(unlinkQuiet));
 };
 
 // The fMP4 init: written by ffmpeg before the first GOP file is opened, and
@@ -1077,7 +1071,6 @@ const advance = (dir, job, run) => {
     }
     run.queue = run.queue
       .then(async () => {
-        await Promise.all(drop.map((i) => unlinkQuiet(gopPath(run, i))));
         await publish(dir, job, run, seg, members);
         for (const m of alias) {
           const to = segPath(dir, m, run.fmt);
@@ -1087,6 +1080,7 @@ const advance = (dir, job, run) => {
           await moveInto(part, to);
         }
         if (alias.length) wake(job);
+        await Promise.all(drop.map((i) => unlinkQuiet(gopPath(run, i))));
       })
       .catch((err) => {
         if (!run.stopped) failJob(dir, job, `could not publish segment ${seg}: ${err.message}`, false);

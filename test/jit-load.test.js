@@ -150,7 +150,7 @@ test("a disk that is just full takes a part of a write and says nothing: a piece
   const run = { fromSeg: 0, nextSeg: 0, cursor: 0, gops: [{ start: 0 }, { start: 3 }, { start: 6 }], ended: false, stopped: false, proc: null, queue: Promise.resolve(), pdir, fmt: null };
   job.producers.push(run);
   const { open } = fs.promises;
-  fs.promises.open = async (...a) => { const h = await open(...a); const { write } = h; h.write = (b) => write.call(h, b, 0, Math.min(b.length, 1000)); return h; };
+  fs.promises.open = async (...a) => { const h = await open(...a); const { write } = h; h.write = (b, off = 0, len = b.length, pos = null) => write.call(h, b, off, Math.min(len, 1000), pos); return h; };
   try { J.advance(dir, job, run); await run.queue; } finally { fs.promises.open = open; }
   assert.equal(fs.statSync(jit.segPath(dir, 0, null)).size, 10000);
   J.dropJob(dir);
