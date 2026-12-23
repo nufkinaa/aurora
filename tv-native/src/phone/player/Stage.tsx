@@ -4,6 +4,7 @@ import React, {useEffect, useState} from 'react';
 import {StyleSheet, Text, View} from 'react-native';
 import type {HeroItem} from '../../api';
 import {imdbOf} from '../../leadWords';
+import {canNavigate} from '../../navLock';
 import {canLower, tryLoading} from '../../playback/parts/asks';
 import {nameOf} from '../../playback/parts/label';
 import {swarmNow} from '../../playback/parts/swarm';
@@ -108,8 +109,9 @@ export default function Stage({p, place}: {p: Session; place: Place}) {
           <Text style={[type.sheet, s.middle]}>{wrong}</Text>
           {detail ? <Text style={[type.body, s.middle, s.detail]}>{detail}</Text> : null}
           <View style={s.acts}>
+            {loadErr?.again ? <Btn primary uiId="player.getagain" label="Get it again" onPress={() => canNavigate(p.navigation) && p.navigation.replace('Detail', {item: loadErr.again!, save: true})} /> : null}
             {again ? <Btn primary uiId="player.retry" label="Try again" onPress={() => tryLoading(p)} /> : null}
-            <Btn quiet={again} uiId="player.back" label="Back" onPress={p.leave} />
+            <Btn quiet={again || !!loadErr?.again} uiId="player.back" label="Back" onPress={p.leave} />
           </View>
         </View>
       ) : null}

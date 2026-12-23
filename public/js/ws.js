@@ -227,6 +227,7 @@ const hideOfflineBanner = () => {
   if (!b) return;
   b.remove();
   document.documentElement.classList.remove("net-off");
+  dispatchEvent(new Event("aurora-net-on"));
   document.querySelector("#app .empty [data-again]")?.click(); // (a page that could not be had meanwhile asks again by itself)
 };
 // The device says it lost its connection: that is known now, not after two
