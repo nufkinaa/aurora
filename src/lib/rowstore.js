@@ -10,7 +10,7 @@
 //   s.get(k)      the value, or undefined (memory first, then the disk; sync)
 //   s.set(k, v)   kept at once, on disk within SAVE_MS
 //   s.note(k)     what `note` said about it, in memory for every row, no read
-//   s.has / delete / size / keys() / each((v, k) => …) / rev / flush()
+//   s.has / delete / size / keys() / rev / flush()
 //
 // A value handed out may be handed out again: treat it as read-only.
 //
@@ -62,7 +62,6 @@ const connect = (dir) => {
     db,
     q: {
       list: db.prepare("SELECT k, n, note FROM rows WHERE name = ? ORDER BY at"),
-      all: db.prepare("SELECT k, v FROM rows WHERE name = ? ORDER BY at"),
       get: db.prepare("SELECT v FROM rows WHERE name = ? AND k = ?"),
       put: db.prepare("INSERT INTO rows (name, k, at, n, note, v) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (name, k) DO UPDATE SET at = excluded.at, n = excluded.n, note = excluded.note, v = excluded.v"),
       del: db.prepare("DELETE FROM rows WHERE name = ? AND k = ?"),
@@ -97,7 +96,6 @@ class RowStore {
     this.unsaved = new Map(); // key -> value (undefined: to be deleted)
     this.timer = null;
     this.reads = 0;
-    this.readMs = 0;
     this.d = dbFor(this.dir);
     this.readOnly = false;
     if (this.d) this._openOrStartAgain(legacy); else this._openJson(legacy);
@@ -168,24 +166,15 @@ class RowStore {
       return hot.v;
     }
     if (this.unsaved.has(k)) return this.unsaved.get(k);
-    const t0 = performance.now();
     let v;
     try {
       const r = this.d.q.get.get(this.name, k);
       if (r) v = JSON.parse(r.v);
     } catch (e) { this._failed(e); }
     this.reads++;
-    this.readMs += performance.now() - t0;
     if (v === undefined) { this.rows.delete(k); return undefined; }
     if (keep) this._keep(k, v, row.n);
     return v;
-  }
-
-  // every value, oldest first, without keeping any in memory
-  each(fn) {
-    if (!this.d) { for (const [k, { v }] of this.hot) fn(v, k); return; }
-    this.flush();
-    for (const r of this.d.q.all.iterate(this.name)) fn(JSON.parse(r.v), r.k);
   }
 
   set(k, v) {
@@ -324,7 +313,4 @@ try {
   });
 } catch {}
 
-// How much each store is read: many reads for few rows means keepBytes is too small for them.
-const stats = () => [...stores].map((s) => ({ name: s.name, rows: s.size, inMemory: s.hot.size, bytes: s.hotBytes, reads: s.reads, readMs: Math.round(s.readMs) }));
-
-module.exports = { RowStore, FILE, closeAll, stats };
+module.exports = { RowStore, FILE, closeAll };

@@ -119,7 +119,6 @@ const kindFor = (filePath) => {
 
 // Test seam: the file-system calls a write makes, replaceable one by one.
 const io = {
-  writeFileSync: (...a) => fs.writeFileSync(...a),
   openSync: (...a) => fs.openSync(...a),
   writeSync: (...a) => fs.writeSync(...a),
   fsyncSync: (...a) => fs.fsyncSync(...a),
@@ -528,7 +527,6 @@ class JsonStore {
     this.skipped = 0;
     this._written = null; // digest of what the disk holds
     this._size = 0; // the length of its text, as last seen
-    this._fallback = fallback;
     const fallbackValue = () => (typeof fallback === "function" ? fallback() : fallback);
     const named = opts.shape || SHAPES[this.name.toLowerCase()] || null;
     const proto = fallbackValue();
@@ -1344,5 +1342,5 @@ module.exports = {
   claimOwnership, foreignOwnerOf, OWNER_FILE,
   status, inSafeMode, leaveSafeMode, announceRecoveries, acknowledgeRecoveries, recoverySentence,
   REBUILDABLE, SHAPES, SQLITE_STORES,
-  _internals: { instances, io, aio, kindFor, renameRetry, sameKind, readRecoveries, fmtSpan, digest, partsOf, SLICE_FROM, setBackupLookup: (fn) => { backupLookup = fn; }, DEBOUNCE_MS, GOOD_EVERY_MS, RETRY_LATER_MS },
+  _internals: { instances, io, aio, kindFor, readRecoveries, partsOf, SLICE_FROM, setBackupLookup: (fn) => { backupLookup = fn; }, DEBOUNCE_MS, GOOD_EVERY_MS, RETRY_LATER_MS },
 };

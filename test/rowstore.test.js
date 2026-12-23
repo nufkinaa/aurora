@@ -26,9 +26,7 @@ test("what was set is there after a restart, deletions too", () => {
   assert.deepEqual(s.get("k3"), { changed: true });
   assert.equal(s.get("k4"), undefined);
   assert.deepEqual(s.get("k7"), big(7));
-  const seen = [];
-  s.each((v, k) => seen.push(k));
-  assert.equal(seen.length, 49);
+  assert.equal([...s.keys()].length, 49);
 });
 
 test("memory is bounded by bytes and the number of rows by max, the oldest going first", { skip: !sqlite && "no node:sqlite" }, () => {
@@ -99,9 +97,7 @@ test("without SQLite: the same store, in memory and one JSON file", () => {
     let s = new RowStore("films", { dir, max: 3, note: (v) => ({ at: v.at }) });
     for (let i = 0; i < 5; i++) s.set(`k${i}`, big(i, 10));
     assert.equal(s.get("k4").at, 4);
-    const seen = [];
-    s.each((v, k) => seen.push(k));
-    assert.deepEqual(seen, ["k2", "k3", "k4"]);
+    assert.deepEqual([...s.keys()], ["k2", "k3", "k4"]);
     s.flush();
     s.json.flush();
     closeAll();
