@@ -78,7 +78,7 @@ const diskSays = async (t, folders, { at = Date.now() } = {}) => {
   const disk = require("../src/lib/disk");
   const was = { libraries: config.LIBRARIES, space: disk.space, stat: fs.promises.stat, now: Date.now };
   config.LIBRARIES = { movies: [folders[0].dir], shows: folders.slice(1).map((f) => f.dir) };
-  disk.space = async (dir) => { const f = folders.find((x) => x.dir === dir); return f ? { free: f.free, total: f.total, freePct: (f.free / f.total) * 100 } : null; };
+  disk.space = async (dir) => { const f = folders.find((x) => x.dir === dir); return f && f.total ? { free: f.free, total: f.total, freePct: (f.free / f.total) * 100 } : null; };
   fs.promises.stat = async (p, ...rest) => { const f = folders.find((x) => x.dir === p); return f ? { dev: f.dev } : was.stat(p, ...rest); };
   Date.now = () => at;
   try { return await h.CHECKS.find((c) => c[0] === "disk")[3](); } finally { config.LIBRARIES = was.libraries; disk.space = was.space; fs.promises.stat = was.stat; Date.now = was.now; }
@@ -94,6 +94,33 @@ test("disk forecast: two disks of one model are two disks: the fuller one is not
     assert.deepEqual([r.status, r.detail], ["ok", null], `after ${hour} hours in which nothing was written to either`);
   }
   h.state.diskTrend.clear();
+});
+
+test("what the health alerts announce themselves is not paged from here as well: a full or unplugged library drive, one long pause", async (t) => {
+  const GB = 1024 ** 3;
+  const full = await diskSays(t, [{ dir: "D:/Movies", dev: 1, total: 4000 * GB, free: GB }]);
+  assert.deepEqual([full.status, full.quiet], ["fail", true]);
+  const gone = await diskSays(t, [{ dir: "D:/Movies", dev: 1, total: 4000 * GB, free: 900 * GB }, { dir: "E:/Shows" }]);
+  assert.deepEqual([gone.status, gone.quiet], ["fail", true]);
+  assert.match(gone.summary, /E:\/Shows is not reachable/);
+  const watchdog = require("../src/lib/watchdog");
+  const was = watchdog.status;
+  watchdog.status = () => ({ now: { rss: 4e8, lagMs: 60000, ffmpeg: 0, uptimeSec: 600 }, thresholds: { restRss: 2e9, hardRss: 3e9, softLagMs: 1500, hardLagMs: 5000 } });
+  t.after(() => { watchdog.status = was; });
+  const stuck = await h.CHECKS.find((c) => c[0] === "process")[3]();
+  assert.deepEqual([stuck.status, stuck.quiet], ["fail", true]);
+});
+
+test("the disk check: a network drive Aurora is tuning is not an unreachable one", async (t) => {
+  const { live } = require("../src/lib/drives")._internals;
+  const was = { drives: live.drives, mountsAt: live.mountsAt };
+  const dir = require("path").resolve("/mnt/nas/films");
+  Object.assign(live, { drives: [{ id: dir, mount: dir, source: "nas:/films", fstype: "nfs", network: true }], mountsAt: Date.now() });
+  live.paused.set(dir, { release() {} });
+  t.after(() => { Object.assign(live, was); live.paused.delete(dir); live.state.delete(dir); });
+  const r = await diskSays(t, [{ dir }]);
+  assert.equal(r.status, "ok");
+  assert.match(r.summary, /is being tuned/);
 });
 
 test("a slow measurement that outlives its round is waited for, not begun again beside itself", async () => {

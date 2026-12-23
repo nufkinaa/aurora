@@ -124,7 +124,8 @@ const checkProcess = async () => {
   let manyFfmpeg = 6;
   try { manyFfmpeg = Math.max(6, require("../media/encbudget").slots() + 4); } catch {}
   if (n.ffmpeg > manyFfmpeg && status === "ok") { status = "warn"; notes.push(`${n.ffmpeg} ffmpeg children`); }
-  return { status, summary: bits.join(" · "), detail: notes.join("; ") || null };
+  // (one long pause is no fault: lib/health.js pages when three rounds in a row say it)
+  return { status, quiet: true, summary: bits.join(" · "), detail: notes.join("; ") || null };
 };
 
 // Which volume a folder is on. Its size does not say: two disks of one model have the same.
@@ -132,6 +133,9 @@ const volumeOf = async (dir) => {
   try { const o = require("./drives").onPath(dir); if (o && o.network) return o.drive.id; } catch {}
   try { return `dev:${(await fs.promises.stat(dir)).dev}`; } catch { return dir; }
 };
+
+// Aurora has set the drive aside for a few minutes itself (lib/drives/tune.js).
+const beingTuned = (dir) => { try { return !!(require("./drives").onPath(dir) || {}).paused; } catch { return false; } };
 
 const checkDisk = async () => {
   const config = require("../config");
@@ -146,8 +150,10 @@ const checkDisk = async () => {
   const lines = [];
   const forecast = [];
   let status = "ok";
+  let quiet = true; // the drives with the library and the data are lib/health.js's to announce, a network one lib/drives'
   for (const [kind, dir] of roots) {
     const sp = await disk.space(dir);
+    if (!sp && beingTuned(dir)) { lines.push(`${kind}: ${dir} is being tuned`); continue; }
     if (!sp) {
       if (kind !== "staging") { status = "fail"; lines.push(`${kind}: ${dir} is not reachable`); }
       continue;
@@ -156,7 +162,7 @@ const checkDisk = async () => {
     if (seen.has(key)) continue; // same volume as one already listed
     seen.add(key);
     let tone = "";
-    if (sp.free < 2 * 1024 ** 3) { status = "fail"; tone = " — nearly full"; }
+    if (sp.free < 2 * 1024 ** 3) { status = "fail"; tone = " — nearly full"; if (kind === "staging" && key !== await volumeOf(config.DATA_DIR)) quiet = false; }
     else if (sp.free < 10 * 1024 ** 3 || (sp.freePct != null && sp.freePct < 5)) { if (status === "ok") status = "warn"; tone = " — getting tight"; }
     lines.push(`${kind}: ${fmtBytes(sp.free)} free of ${fmtBytes(sp.total)}${tone}`);
     // Where is it heading? One sample an hour per volume; after a few hours a disk that
@@ -174,7 +180,7 @@ const checkDisk = async () => {
       forecast.push(`${kind}: filling — full in about ${fmtAge(eta)} at this rate`);
     }
   }
-  return { status, summary: lines.join(" · ") || "no library folders configured", detail: forecast.join(" · ") || null };
+  return { status, quiet, summary: lines.join(" · ") || "no library folders configured", detail: forecast.join(" · ") || null };
 };
 
 // Milliseconds until the disk is full at the rate the samples show, or null
