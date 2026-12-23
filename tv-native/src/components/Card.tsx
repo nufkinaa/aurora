@@ -105,14 +105,7 @@ function Card({
     prog && prog.duration > 0 && !prog.finished
       ? Math.min(100, Math.round((prog.position / prog.duration) * 100))
       : null;
-  const backupPath =
-    second ||
-    (/^tt\d+$/.test(String(item.imdbId || ''))
-      ? `/img/poster/${item.imdbId}?type=${item.type === 'show' || isEpisode ? 'show' : 'movie'}` +
-        (item.showTitle || item.title ? `&t=${encodeURIComponent(String(item.showTitle || item.title).slice(0, 80))}` : '') +
-        (item.year ? `&y=${item.year}` : '')
-      : null);
-  const backup = backupPath ? imgSrc(artPath(backupPath, artPx(artDp)) || backupPath) : null;
+  const backup = second ? imgSrc(artPath(second, artPx(artDp)) || second) : null;
   const retryUri = src ? `${src.uri}${src.uri.includes('?') ? '&' : '?'}r=1` : undefined;
   const blur = blurOf(blurKey);
   // ---- the words ------------------------------------------------------------

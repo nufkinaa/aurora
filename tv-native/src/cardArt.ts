@@ -21,7 +21,7 @@ type CardShape = {wide?: boolean; frame?: boolean; compact?: boolean};
 type CardArt = {
   isEpisode: boolean;
   landscape: boolean;
-  /** What a lying card tries when its picture does not come. */
+  /** What it tries when that picture does not come. */
   second: string | null;
   /** How wide it is drawn, dp. */
   artDp: number;
@@ -38,8 +38,8 @@ export function cardArt(item: HeroItem, {wide, frame, compact}: CardShape = {}):
   const landscape = !!wide || isEpisode;
   // Continue Watching shows the title's own artwork, as the website and the phone do. (It was the very frame
   // you stopped on: often a black one, or somebody's back.)
-  const lying = frame ? lyingPictures(item) : null;
-  const picture = lying ? lying[0] : item.cover || item.poster;
+  const own = frame ? lyingPictures(item) : [item.cover || item.poster];
+  const [picture, second] = [...new Set([...own, foundPoster(item, isEpisode)])].filter((p): p is string => !!p);
   // At the size it is drawn, when the server can size it (not a host it does not proxy).
   const artDp = frame
     ? FRAME_W
@@ -50,7 +50,7 @@ export function cardArt(item: HeroItem, {wide, frame, compact}: CardShape = {}):
     : CARD_W;
   const sizedPath = artPath(picture, artPx(artDp));
   const src = imgSrc(sizedPath || picture);
-  return {isEpisode, landscape, second: lying?.[1] || null, artDp, sizedPath, src, blurKey: picture};
+  return {isEpisode, landscape, second: second || null, artDp, sizedPath, src, blurKey: picture};
 }
 
 /** The card's picture, when it is one that can be fetched ahead and land in
@@ -67,6 +67,16 @@ const HUB = 'https://images.metahub.space';
 const backgroundOf = (item: HeroItem) => {
   const id = imdbOf(item);
   return id ? `${HUB}/background/medium/${id}/img` : null;
+};
+/** The poster the server looks for elsewhere, by the title's number (media/posterfallback.js). */
+const foundPoster = (item: HeroItem, isEpisode: boolean) => {
+  if (!/^tt\d+$/.test(String(item.imdbId || ''))) return null;
+  const name = item.showTitle || item.title;
+  return (
+    `/img/poster/${item.imdbId}?type=${item.type === 'show' || isEpisode ? 'show' : 'movie'}` +
+    (name ? `&t=${encodeURIComponent(String(name).slice(0, 80))}` : '') +
+    (item.year ? `&y=${item.year}` : '')
+  );
 };
 /** A title's lying pictures, best first: the catalogue's, its own, and last its poster. */
 export function lyingPictures(item: HeroItem): string[] {
