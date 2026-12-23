@@ -84,8 +84,8 @@ export function Busy({p}: {p: Session}) {
   );
 }
 
-/** Play or pause, for half a second. */
-export const Flash = ({paused}: {paused: boolean}) => {
+/** Play or pause, for half a second. (It stays, unseen, until the next one.) */
+export const Flash = React.memo(({paused}: {paused: boolean}) => {
   const a = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     Animated.timing(a, {toValue: 1, duration: 500, useNativeDriver: true, isInteraction: false}).start();
@@ -104,7 +104,7 @@ export const Flash = ({paused}: {paused: boolean}) => {
       </Animated.View>
     </View>
   );
-};
+});
 
 // ---- the others in the room --------------------------------------------------------------------------------
 export const WaitingFor = ({p}: {p: Session}) =>
