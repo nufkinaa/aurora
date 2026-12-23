@@ -191,6 +191,17 @@ ui.test("You: a newer answer changes the shelf where it stands; what is cleared 
   assert.equal(await page.locator(SEEN).count(), 0);
 });
 
+ui.test("a tablet: every name at the left is one line, Children mode's long one too", { viewport: { width: 744, height: 1133 }, device: { isMobile: true, hasTouch: true } }, async (h) => {
+  const { page, goto, api } = h;
+  const p = await h.freshProfile();
+  await api.childMode(p, 7);
+  await h.signIn(p);
+  await goto("#/you");
+  await page.locator(".set-side .focusable", { hasText: "Leave Children mode" }).waitFor();
+  const tall = await page.evaluate(() => [...document.querySelectorAll(".set-side .focusable")].filter((e) => { const r = document.createRange(); r.selectNodeContents(e); const at = [...r.getClientRects()].filter((b) => b.width > 1 && b.height > 1).map((b) => b.bottom); return Math.max(...at) - Math.min(...at) > 14; }).map((e) => e.innerText));
+  assert.deepEqual(tall, []);
+});
+
 ui.test("a tablet: You left and opened again before its answer is here still gets it", { viewport: { width: 820, height: 1180 }, device: { isMobile: true, hasTouch: true } }, async (h) => {
   const { page, goto } = h;
   await watchedSome(h);
