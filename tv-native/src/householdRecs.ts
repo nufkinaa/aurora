@@ -5,6 +5,7 @@
 // `names` / `fromLine`, and __tests__/logic/household-recs.test.ts holds the
 // two to the letter. No React Native, no network: the screens, the sheet and
 // householdLive.ts (the live-socket half) call into this.
+import {byName} from './listOrder';
 
 export const NOTE_MAX = 140;
 
@@ -135,7 +136,7 @@ export const lately = (got: {hh?: {from?: {id: string; at: number}[]}}[], sent: 
 export const pickerOrder = <P extends {id: string; name: string; might?: number}>(people: P[], recent: ReadonlyMap<string, number>): {near: P[]; might: P[]; rest: P[]} => {
   const near = people.filter(p => recent.has(p.id)).sort((a, b) => recent.get(b.id)! - recent.get(a.id)!).slice(0, 8);
   const might = people.length < 9 ? [] : people.filter(p => p.might !== undefined && !near.includes(p)).sort((a, b) => a.might! - b.might!).slice(0, 5);
-  return {near, might, rest: people.filter(p => !near.includes(p) && !might.includes(p)).sort((a, b) => a.name.localeCompare(b.name))};
+  return {near, might, rest: people.filter(p => !near.includes(p) && !might.includes(p)).sort((a, b) => byName(a.name, b.name))};
 };
 type PickState = 'ok' | 'sent' | 'seen' | 'kids' | 'off' | 'limit';
 export type PickPerson = {

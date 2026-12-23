@@ -5,7 +5,8 @@ import type {Calendar, CalendarEntry} from './calendar';
 
 // (one collator for the whole app: Hermes builds a new one inside every localeCompare, seconds for a big list)
 let collator: Intl.Collator | undefined;
-const byTitle = (a: HeroItem, b: HeroItem) => (collator ??= new Intl.Collator()).compare(a.title || '', b.title || '');
+export const byName = (a?: string | null, b?: string | null) => (collator ??= new Intl.Collator()).compare(a || '', b || '');
+const byTitle = (a: HeroItem, b: HeroItem) => byName(a.title, b.title);
 
 type Sort = {id: string; label: string; by?: (a: HeroItem, b: HeroItem) => number};
 export const LIST_SORTS: Sort[] = [
