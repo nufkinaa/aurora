@@ -235,13 +235,18 @@ export const addStream = (p: Session) => {
       else p.playFile(way.url, at, way.heard);
       return;
     }
-    p.startStreamAt(base!, at, p.formFor(idx), {fallbackToZero: at < 5}).then(ok => {
+    const ask = async (sec: number): Promise<void> => {
+      const g = p.gen;
+      const ok = await p.startStreamAt(base!, sec, p.formFor(idx), {fallbackToZero: sec < 5});
       if (p.gone || mine !== asks) return; // (one chosen after it goes on asking)
+      // (a jump in what plays took this one's place, and no stream came of it: the sound is wanted there)
+      if (ok && p.everPlayed && p.gen === g && !p.probing) return ask(p.s.seekPreview ?? p.cur);
       const was = before!;
       before = null;
       if (ok) return;
       p.set({audioIdx: was, buffering: p.waits, seekPreview: null});
       p.tell("That sound isn't ready yet. Try again in a moment");
-    });
+    };
+    ask(at);
   };
 };

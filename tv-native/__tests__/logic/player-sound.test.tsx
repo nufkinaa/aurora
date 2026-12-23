@@ -99,6 +99,22 @@ test('back at a sound of the file before the server had the other one ready: the
   expect(now()).toEqual([FILE, 1]);
 });
 
+test('a jump before the server had the other sound ready: it comes, at the new place', async () => {
+  await open(dubbed);
+  await loads(1);
+  await runs(100);
+  const answers = held();
+  await choose(3);
+  await key('right');
+  await wait(1500);
+  const place = mockVideo.seeks[mockVideo.seeks.length - 1];
+  expect(place).toBeGreaterThan(105);
+  await answers();
+  await answers();
+  expect(now()[0]).toMatch(/v=copy&a=3/);
+  expect(Math.abs(Number(/f1\/(\d+)\//.exec(now()[0] as string)![1]) - place)).toBeLessThan(5);
+});
+
 test('the player gives another sound than was asked for, or sees other sounds in the file: the server’s copy', async () => {
   await open(dubbed);
   await loads(0);
