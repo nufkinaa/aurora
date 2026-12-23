@@ -406,3 +406,29 @@ test("a next copy the disk has no room for is the one that starts when the admin
   assert.deepEqual([jobOf(id).status, jobOf(id).infoHash], ["downloading", B]);
   assert.ok(engine.log.purged.includes(A), "the dead one's bytes are gone");
 });
+
+test("taken back while it is copied into the library: the copying stops there and then", async (t) => {
+  await reset();
+  const [linkWas, realCWS] = [D.seams.link, fs.createWriteStream];
+  t.after(() => { D.seams.link = linkWas; fs.createWriteStream = realCWS; });
+  D.seams.link = false;
+  let wrote = 0;
+  let more = null;
+  fs.createWriteStream = (p, ...rest) => {
+    if (!/\.aurora-dl-/.test(String(p))) return realCWS(p, ...rest);
+    fs.writeFileSync(p, "");
+    return new Writable({ highWaterMark: 1, write: (c, e, cb) => { wrote += c.length; fs.appendFileSync(p, c); more = cb; } });
+  };
+  const A = HASH("a");
+  engine.define(A, { length: 64 * 1024 * 1024 });
+  const req = film(A, { sizeBytes: 64 * 1024 * 1024 });
+  const id = await start(req);
+  engine.set(A, 1, "all");
+  await run(10);
+  await until(() => more, "the first piece");
+  downloads.cancel(id, "self");
+  const at = wrote;
+  await until(() => { const cb = more; more = null; if (cb) cb(); return !inLibrary(req).length; }, "the half copy to go");
+  assert.ok(wrote - at <= 8 * 1024 * 1024, `${Math.round((wrote - at) / 1048576)} MB more were copied for nobody`);
+  assert.equal(jobOf(id).status, "canceled");
+});

@@ -1085,7 +1085,8 @@ const destinationFor = (job) => {
 // copy, and safe, as aria2 never writes to a finished file again. On Windows a
 // second name could keep the staging folder from being deleted.
 const COPY_BYTES = 4 * 1024 * 1024;
-const copyIntoLibrary = (from, to, onBytes) =>
+// `stopped()`: nobody wants it any more: the copying ends there.
+const copyIntoLibrary = (from, to, onBytes, stopped) =>
   new Promise((resolve, reject) => {
     fs.mkdirSync(path.dirname(to), { recursive: true });
     if (seams.link) {
@@ -1113,6 +1114,7 @@ const copyIntoLibrary = (from, to, onBytes) =>
       reject(err);
     };
     rs.on("data", (chunk) => {
+      if (stopped()) return settle(Object.assign(new Error("stopped while copying"), { quiet: true }));
       bytes += chunk.length;
       const t = Date.now();
       if (onBytes && t - reported >= 1000) { reported = t; try { onBytes(bytes); } catch {} }
@@ -1810,7 +1812,7 @@ const completeJob = async (job, rec, file, engineStatus) => {
     await copyIntoLibrary(file.path, tmp, (bytes) => {
       job.copyProgress = file.length ? Math.min(1, bytes / file.length) : 0;
       broadcast(job);
-    });
+    }, () => active.get(job.id) !== rec);
 
     // Never let a short file into the library — the scanner would index it as a
     // playable title.
