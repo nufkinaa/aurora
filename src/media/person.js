@@ -390,7 +390,11 @@ const create = (deps = {}) => {
     }
     const d = await getJson(show
       ? `/tv/${c.id}?append_to_response=external_ids,content_ratings`
-      : `/movie/${c.id}?append_to_response=external_ids,release_dates`);
+      : `/movie/${c.id}?append_to_response=external_ids,release_dates`).catch(gone);
+    if (!d) { // TMDB has taken it away: what was known of it stays, and nobody waits for more
+      const { at, v, ...was } = titles().get(titleKey(c)) || {};
+      return put(titles(), titleKey(c), { i: null, c: null, a: null, ...was });
+    }
     const results = show ? d.content_ratings && d.content_ratings.results : d.release_dates && d.release_dates.results;
     const kind = show ? "show" : "movie";
     const imdbId = (d.external_ids && d.external_ids.imdb_id) || d.imdb_id || null;

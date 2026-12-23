@@ -389,6 +389,17 @@ test("the title could not be asked who a name is: the best guess is kept for an 
   assert.equal((await p.get("name:Bryan Cran", of)).id, "tmdb:17419");
 });
 
+test("a credit TMDB has taken away does not leave the sheet waiting for more every time", async () => {
+  const gone = Object.assign(new Error("tmdb 404"), { status: 404 });
+  const { p, t } = make({ "/movie/3?": gone });
+  const r = await p.get("tmdb:525");
+  assert.equal(r.partial, false);
+  assert.equal(r.credits.length, 4);
+  const n = t.calls.length;
+  await p.get("tmdb:525");
+  assert.equal(t.calls.length, n);
+});
+
 test("on disk: what an older build kept in its JSON files is still known", async () => {
   const fs = require("fs");
   const { CACHE_DIR } = require("../src/config");
