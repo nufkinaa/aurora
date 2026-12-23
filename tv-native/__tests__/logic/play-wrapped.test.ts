@@ -136,9 +136,24 @@ test('the hours chapter says what the number feels like', () => {
     unit: 'hours',
     lines: ["That's 5 days and 16 hours, back to back.", 'Or flying London to Sydney 6 times — without the jet lag.'],
   });
+  expect(mine.hoursFelt(71.6 * 3600)).toMatchObject({value: '72', lines: ["That's 3 days, back to back.", expect.anything()]}); // (not "2 days and 24 hours")
+  expect(mine.hoursFelt(9.97 * 3600).value).toBe('10'); // (not "10.0", nor "60 minutes")
+  expect(mine.fmtH(9.97 * 3600)).toBe('10 hours');
+  expect(mine.hoursFelt(3590)).toEqual(mine.hoursFelt(3600));
   expect(mine.hoursFelt(2400).unit).toBe('minutes');
   expect(mine.hoursFelt(2400).lines).toEqual(['One episode and a snack. A gentle start.']);
   expect(mine.hoursFelt(1234 * 3600).value).toBe('1,234');
+});
+
+test('a day is said in the language of the sentence around it, on a TV set to Hebrew too', () => {
+  const plain = Date.prototype.toLocaleDateString;
+  const he = jest.spyOn(Date.prototype, 'toLocaleDateString').mockImplementation(function (this: Date, l, o) {
+    return plain.call(this, !l || (Array.isArray(l) && !l.length) ? 'he' : l, o);
+  });
+  const w = {...BIG, binge: {title: 'Northern Static', day: '2026-11-03', episodes: 6}, biggestDay: {day: '2026-11-03', sec: 7 * 3600}};
+  expect(mine.awardsFor(w)[0].line).toBe('6 episodes of “Northern Static” on November 3. “Next episode” never stood a chance.');
+  expect(mine.roastsFor(w, 'Elia').join(' ')).toContain('On November 3 you watched 7.0 hours.');
+  he.mockRestore();
 });
 
 test('the viewer type: fewer than three sittings is The Newcomer, nothing past a bar is The Casual, a tie goes to the earlier row', () => {

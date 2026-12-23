@@ -1,25 +1,28 @@
 // "Pick a few you loved", as a screen uses it: the twelve posters, what was said about them, and a title one
 // has in mind. Every press is saved at once and put back when that failed. The TV and the phone share it.
-import {useCallback, useEffect, useRef, useState} from 'react';
+import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {api} from './api';
 import {personNow, setPersonPref} from './personSync';
 import {dealTwelve, MANY, Said, saidKey, Verdict} from './tasteTwelve';
 import {showToast} from './toast';
 
 export type Mark = 'love' | 'nope';
-// what a title was before this answer: taking the answer back puts it there again
-export type Answers = Map<string, {t: Said; was: Verdict | null}>;
-const answers = (list: Said[]): Answers => new Map(list.map(t => [saidKey(t), {t, was: null}]));
+// one answer a title; what it was before this one, taking it back puts there again
+type Answer = {t: Said; mark: Mark; was: Verdict | null};
+export type Answers = Map<string, Answer>;
+const answers = (list: Said[], mark: Mark) => list.map((t): [string, Answer] => [saidKey(t), {t, mark, was: null}]);
+const backTo = ({t, was}: Answer): Answer | undefined => (was === 'love' || was === 'nope' ? {t, mark: was, was: null} : undefined);
 const LOOK_MS = 300;
 
 /** `onLost`: the page did not load (somebody new is not kept from Home by it). */
 export function useTwelve(profileId: string, onLost?: () => void) {
   const [twelve, setTwelve] = useState<Said[] | null>(null);
   const [failed, setFailed] = useState(false);
-  const [loves, setLoves] = useState<Answers>(new Map());
-  const [nopes, setNopes] = useState<Answers>(new Map());
-  const now = useRef({love: loves, nope: nopes});
-  now.current = {love: loves, nope: nopes};
+  const [all, setAll] = useState<Answers>(new Map());
+  const now = useRef(all); // (two presses can come before the screen is drawn again)
+  const set = useCallback((next: Answers) => setAll((now.current = next)), []);
+  const [loves, nopes] = useMemo(() => (['love', 'nope'] as const).map(mark => new Map([...all].filter(([, a]) => a.mark === mark))), [all]);
+  const kept = useRef(all); // what the server has said it has
   // what stood there when the page opened
   const before = useRef<{loved: Said[]; not: Said[]}>({loved: [], not: []});
   const shown = useRef(new Set<string>());
@@ -32,42 +35,48 @@ export function useTwelve(profileId: string, onLost?: () => void) {
       .then(([deck, had]) => {
         for (const c of deck.cards) shown.current.add(c.imdbId);
         before.current = {loved: [...had.liked].reverse(), not: [...had.disliked].reverse()};
-        setLoves(answers(had.liked));
-        setNopes(answers(had.disliked));
+        kept.current = new Map([...answers(had.liked, 'love'), ...answers(had.disliked, 'nope')]);
+        set(kept.current);
         setTwelve(deck.cards);
       })
       .catch(() => (lost.current ? lost.current() : setFailed(true)));
-  }, [profileId]);
+  }, [profileId, set]);
   useEffect(load, [load]);
 
   /** On, or off again. */
+  const sends = useRef(new Map<string, Promise<void>>()).current;
   const press = useCallback(
-    async (t: Said, mark: Mark) => {
-      const set = mark === 'love' ? setLoves : setNopes;
+    (t: Said, mark: Mark) => {
       const key = saidKey(t);
-      const had = now.current[mark].get(key);
-      const put = (row: {t: Said; was: Verdict | null} | undefined) =>
-        set(cur => {
-          const next = new Map(cur);
-          if (row) next.set(key, row);
-          else next.delete(key);
-          return next;
-        });
-      put(had ? undefined : {t, was: null});
-      try {
-        if (!t.imdbId) {
-          const rest = [...now.current.love.values()].map(x => x.t).filter(x => saidKey(x) !== key);
-          await api.setTaste(profileId, had ? rest : [...rest, t]);
-          return;
+      const had = now.current.get(key);
+      const off = had?.mark === mark;
+      const being = (list: Answers, a: Answer | undefined) => {
+        const next = new Map(list);
+        if (a) next.set(key, a);
+        else next.delete(key);
+        return next;
+      };
+      const is = off ? backTo(had) : {t, mark, was: had ? had.mark : null};
+      set(being(now.current, is));
+      const send = async () => {
+        try {
+          if (t.imdbId) {
+            const r = await api.tasteAnswer(profileId, {imdbId: t.imdbId, id: t.id, title: t.title, verdict: off ? had.was : mark});
+            if (is && !off && r.was && r.was !== mark) is.was = r.was;
+          } else await api.setTaste(profileId, [...now.current.values()].filter(a => a.mark === 'love').map(a => a.t));
+          kept.current = being(kept.current, is);
+        } catch {
+          const has = kept.current.get(key);
+          // (pressed again since: that one says how it ends; or it is so already, an earlier press not having arrived either)
+          if (now.current.get(key) !== is || has?.mark === is?.mark) return;
+          set(being(now.current, has));
+          showToast("That wasn't saved. Try again.");
         }
-        const r = await api.tasteAnswer(profileId, {imdbId: t.imdbId, id: t.id, title: t.title, verdict: had ? had.was : mark});
-        if (!had && r.was && r.was !== mark && now.current[mark].has(key)) put({t, was: r.was});
-      } catch {
-        put(had);
-        showToast("That wasn't saved. Try again.");
-      }
+      };
+      // (one after the other: the last press is what the server ends with, and it knows what the one before replaced)
+      sends.set(key, (sends.get(key) || Promise.resolve()).then(send));
     },
-    [profileId],
+    [profileId, set, sends],
   );
 
   const [asking, setAsking] = useState(false);
@@ -77,7 +86,7 @@ export function useTwelve(profileId: string, onLost?: () => void) {
       const r = await api.tasteDeck(profileId, MANY, [...shown.current].slice(-120));
       if (r.cards.length) {
         for (const c of r.cards) shown.current.add(c.imdbId);
-        setTwelve(cur => dealTwelve(cur || [], r.cards as Said[], t => now.current.love.has(saidKey(t))));
+        setTwelve(cur => dealTwelve(cur || [], r.cards as Said[], t => now.current.get(saidKey(t))?.mark === 'love'));
       } else showToast('That was all of them.');
     } catch {
       showToast("Can't reach Aurora. Try again.");
@@ -95,8 +104,10 @@ export function useTwelve(profileId: string, onLost?: () => void) {
     const t = setTimeout(() => {
       api
         .searchAll(q, {wait: true, profileId})
-        .then(r => (r.results || []).filter(x => x.imdbId).slice(0, MANY), () => [])
-        .then(list => live && setHits({of: q, list: list as Said[]}));
+        .then(
+          r => live && setHits({of: q, list: (r.results || []).filter(x => x.imdbId).slice(0, MANY) as Said[]}),
+          () => live && showToast("Can't reach Aurora. Try again."),
+        );
     }, LOOK_MS);
     return () => {
       live = false;

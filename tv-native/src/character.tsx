@@ -16,13 +16,18 @@ const pictureOf = (asset: number) => {
   return p;
 };
 
-export default function CharacterPic({of, size, alive = false}: {of: Character; size: number; alive?: boolean}) {
-  const box = {position: 'absolute', width: size, height: size} as const;
-  const calm = useCalm();
-  return alive && !calm ? <Living key={of.name} of={of} box={box} /> : <Image source={pictureOf(size * PixelRatio.get() > 140 ? of.art : of.small)} style={box} fadeDuration={0} />;
-}
+type Pic = {of: Character; size: number};
+const boxOf = (size: number) => ({position: 'absolute', width: size, height: size}) as const;
+const Still = ({of, size}: Pic) => <Image source={pictureOf(size * PixelRatio.get() > 140 ? of.art : of.small)} style={boxOf(size)} fadeDuration={0} />;
 
-function Living({of, box}: {of: Character; box: {position: 'absolute'; width: number; height: number}}) {
+export default function CharacterPic({of, size, alive = false}: Pic & {alive?: boolean}) {
+  return alive ? <Alive of={of} size={size} /> : <Still of={of} size={size} />;
+}
+// (only one that would move asks the system whether it may)
+const Alive = (p: Pic) => (useCalm() ? <Still {...p} /> : <Living key={p.of.name} {...p} />);
+
+function Living({of, size}: Pic) {
+  const box = boxOf(size);
   const lid = useRef(new Animated.Value(0)).current;
   const [ready, setReady] = useState(false); // (the closed eyes are there)
   useEffect(() => {

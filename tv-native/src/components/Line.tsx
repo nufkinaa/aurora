@@ -11,8 +11,9 @@ const DIM: Record<string, string> = {[colors.text]: colors.textDim, [colors.bg]:
 
 export type LineProps = {
   label: string;
-  // Under the label: one short line.
+  // Under the label: one short line, or as many as `subLines`.
   sub?: string | null;
+  subLines?: number;
   // At the end.
   value?: string | null;
   icon?: IconName;
@@ -35,7 +36,7 @@ export type LineProps = {
   ref?: React.Ref<unknown>;
 };
 
-export default function Line({label, sub, value, icon, leading, leadingW = 40, on, danger, quiet, off, focus, edgeLeft, onPress, onFocusChange, uiId, ref}: LineProps) {
+export default function Line({label, sub, subLines = 1, value, icon, leading, leadingW = 40, on, danger, quiet, off, focus, edgeLeft, onPress, onFocusChange, uiId, ref}: LineProps) {
   const line = (
     <Focusable
       ref={ref as never}
@@ -58,7 +59,7 @@ export default function Line({label, sub, value, icon, leading, leadingW = 40, o
                 {label}
               </Text>
               {sub ? (
-                <Text style={[styles.sub, {color: DIM[ink]}]} numberOfLines={1}>
+                <Text style={[styles.sub, {color: DIM[ink]}]} numberOfLines={subLines}>
                   {sub}
                 </Text>
               ) : null}

@@ -35,13 +35,10 @@ export function TvCanvas({children}: {children: React.ReactNode}) {
   const {width, height} = useWindowDimensions();
   const canvas = useMemo<Canvas>(() => {
     const scale = width / BASE_W;
+    if (Math.abs(scale - 1) < 0.01) return {width, height, scale: 1};
     return {width: BASE_W, height: Math.round(height / scale), scale};
   }, [width, height]);
-  if (Math.abs(canvas.scale - 1) < 0.01) {
-    return (
-      <CanvasContext.Provider value={{width, height, scale: 1}}>{children}</CanvasContext.Provider>
-    );
-  }
+  if (canvas.scale === 1) return <CanvasContext.Provider value={canvas}>{children}</CanvasContext.Provider>;
   // Positioned at the origin at its logical size, then moved so its centre
   // meets the window's centre and scaled about that centre: it fills the
   // window exactly.

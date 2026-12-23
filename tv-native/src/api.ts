@@ -1270,12 +1270,15 @@ async function readJson<T>(res: Response): Promise<T> {
 // name the profile (a kids profile's list is a different list under the same
 // path), so a kept answer is only ever used — and its ETag only ever sent —
 // as the profile that read it.
-type Kept<T> = {path: string; who: string | null; etag: string | null; text: string; value: T};
+type Kept<T> = {path: string; who: string | null; etag: string | null; text: string; value: T; gen?: number};
 let homeKept: Kept<Home> | null = null;
 /** The text of the last Home answer read as `profileId` (homeSnapshot.ts keeps
  *  it for the next launch), when `value` is that answer. */
 export const keptHomeText = (profileId: string, value: Home): string | null =>
   homeKept && homeKept.who === profileId && homeKept.value === value ? homeKept.text : null;
+/** Home as it was last read for `profileId`, unless something was watched here since: then it has to be asked. */
+export const homeThere = (profileId: string): Home | null =>
+  homeKept && homeKept.who === profileId && homeKept.gen === historyGen ? homeKept.value : null;
 let libraryKept: Kept<Library> | null = null;
 // NEVER MORE THAN ONE /api/home IN FLIGHT (docs/operations.md): a second ask
 // while the first is on its way — a return to Home during a library refresh —
@@ -1315,10 +1318,17 @@ const readHome = (path: string): Promise<Home> => {
       homeKept = k;
     });
   const wait = historySettled();
-  const p: Promise<Home> = (wait ? wait.then(read) : read()).finally(() => {
-    if (homeFlight && homeFlight.p === p) homeFlight = null;
-  });
-  homeFlight = {path, who: activeProfile, gen: historyGen, p};
+  const gen = historyGen;
+  const p: Promise<Home> = (wait ? wait.then(read) : read())
+    .then(h => {
+      // (homeThere: only of the read that is still wanted; the clearer below lets go of one set out as somebody else)
+      if (homeFlight && homeFlight.p === p && homeKept && homeKept.value === h) homeKept.gen = gen;
+      return h;
+    })
+    .finally(() => {
+      if (homeFlight && homeFlight.p === p) homeFlight = null;
+    });
+  homeFlight = {path, who: activeProfile, gen, p};
   return p;
 };
 /** The Home this device holds of `profileId`: nothing is asked. */
