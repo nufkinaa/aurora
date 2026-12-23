@@ -323,6 +323,10 @@ const start = (getGauges) => {
 const analytics = (days = 14) => {
   const cutoff = iso(Date.now() - days * 86400 * 1000);
   const inRange = sessions.data.filter((s) => s.startedAt >= cutoff); // (these times compare as text)
+  // One person is one row under the name of now, whatever they were called at the time.
+  const nameNow = new Map();
+  try { for (const p of require("./profiles").list()) nameNow.set(p.id, p.name); } catch {}
+  const nameOf = (s) => nameNow.get(s.profileId) || s.profile;
 
   const byDay = {};
   const heatmap = Array.from({ length: 7 }, () => Array(24).fill(0)); // [weekday][hour] watch seconds
@@ -333,6 +337,7 @@ const analytics = (days = 14) => {
   for (const s of inRange) {
     const started = new Date(s.startedAt);
     const watched = s.watchedSec || 0;
+    const name = nameOf(s);
 
     const dk = dayKey(started);
     const day = byDay[dk] || (byDay[dk] = { watchSec: 0, plays: 0 });
@@ -341,7 +346,7 @@ const analytics = (days = 14) => {
 
     heatmap[started.getDay()][started.getHours()] += watched;
 
-    const pk = s.profile || "(no profile)";
+    const pk = name || "(no profile)";
     const p = byProfile[pk] || (byProfile[pk] = { watchSec: 0, plays: 0, titles: new Set() });
     p.watchSec += watched;
     p.plays++;
@@ -355,7 +360,7 @@ const analytics = (days = 14) => {
     const t = byTitle[s.content] || (byTitle[s.content] = { watchSec: 0, plays: 0, viewers: new Set(), completions: [] });
     t.watchSec += watched;
     t.plays++;
-    t.viewers.add(s.profile || s.ip);
+    t.viewers.add(name || s.ip);
     if (s.duration > 0 && s.position != null) t.completions.push(Math.min(1, s.position / s.duration));
   }
 
