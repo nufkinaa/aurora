@@ -318,7 +318,7 @@ const ended = (job, how) => {
 // The copy the server prepared for a ready wish is done: the browser that
 // asked hears it on its lock screen (when it switched push on) — once.
 const pushReady = (w) => {
-  if (!w.pushKey || w.pushed) return;
+  if (!w.pushKey || w.pushed || (deps.forChild && !deps.forChild(w))) return;
   w.pushed = true;
   try {
     deps.push(w.profileId, w.pushKey, {
@@ -377,6 +377,8 @@ const realDeps = () => {
     liveJobs: () => require("./downloads").list().filter((j) => ["pending", "approved", "downloading"].includes(j.status)),
     broadcast: (profileId, msg) => require("../realtime").broadcastEach((c) => ((c.profileId || (c.ws && c.ws.profileId)) === profileId ? msg : null)),
     push: (profileId, key, msg) => require("../lib/push").sendToKey(profileId, key, msg),
+    // (in Children mode: only of what fits)
+    forChild: (w) => { const may = require("../realtime").mayOf(w.profileId); return !may || may({ imdbId: w.imdbId, _isTorrent: true }); },
     profileExists: (id) => require("../profiles").exists(id),
   };
 };
