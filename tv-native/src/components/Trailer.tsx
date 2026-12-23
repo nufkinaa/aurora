@@ -7,6 +7,7 @@
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {StyleSheet, View, ViewStyle, StyleProp} from 'react-native';
 import Video, {OnBufferData, OnPlaybackStateChangedData, OnProgressData, OnVideoErrorData, SelectedTrack, SelectedTrackType, ViewType} from 'react-native-video';
+import {lastLineKbps} from '../av';
 import {refreshTrailer, ResolvedTrailer, trailerPlayFailed} from '../trailers';
 import {track} from '../usage';
 
@@ -19,6 +20,9 @@ const MAX_BITRATE_SHEET = 9_000_000;
 // (a good line is supposed: the first pictures are the ones that are looked at, and on a bad line it is
 // not here in time and the picture stays. Little ahead: it may be left at any moment.)
 const HERO_BUFFERS = {initialBitrate: 9_000_000, minBufferMs: 8000, maxBufferMs: 20_000};
+// The full screen's begins in the picture the line had room for when a film last played. (Left to itself the
+// player takes it for 1 Mbit/s after every start of Aurora, and the first ten seconds are a blur.)
+const sheetBuffers = () => ({initialBitrate: Math.min(lastLineKbps() || 5000, 13_000) * 1000, minBufferMs: 15_000, maxBufferMs: 30_000});
 
 // 'stop' ends the player's work for good, for an owner that cannot unmount it
 // at once (Home, while its screen is frozen on the way out).
@@ -136,7 +140,7 @@ export default function TrailerFrame({
       uri: src.uri,
       type: src.type,
       headers: src.headers,
-      ...(hero ? {bufferConfig: HERO_BUFFERS} : {}),
+      bufferConfig: hero ? HERO_BUFFERS : sheetBuffers(),
       startPosition: resumeAt.current > 0 ? Math.round(resumeAt.current * 1000) : undefined,
     }),
     [src, hero],

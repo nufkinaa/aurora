@@ -105,6 +105,17 @@ test("Home's does not stand still for that: it is over at once", async () => {
   expect(mockFailed).toHaveBeenCalledWith(YT, expect.stringContaining('BAD_HTTP_STATUS'), true);
 });
 
+test('the first picture is as sharp as the line was when a film last played, and never more than a trailer has', async () => {
+  const guess = async (kbps: number | null) => {
+    mockLine = kbps;
+    await open();
+    return mockVideo.source.bufferConfig.initialBitrate;
+  };
+  expect(await guess(null)).toBe(5_000_000);
+  expect(await guess(2500)).toBe(2_500_000);
+  expect(await guess(3_000_000)).toBe(13_000_000); // (more than the player can count to)
+});
+
 const window = async () => {
   const Overlays = require('../../src/components/Overlays').default;
   const {closeOverlay, openTrailer} = require('../../src/overlay');
