@@ -1014,10 +1014,11 @@ const advance = (dir, job, run) => {
     if (step.fail && step.backoff != null && run.fromSeg === step.backoff && step.backoff > 0) {
       // the run began where the file has no keyframe: begin a segment of the ordinary cut
       // earlier (at most MAX_BRIDGE before the one asked for), where the damaged-stretch
-      // rule applies
+      // rule applies. (Of an encode at most 3, as each run costs its viewer seconds: it is
+      // never bridged, below, and what helps it is only a seek that landed too late.)
       const k = run.asked ?? step.backoff;
       const from = Math.max(0, run.fromSeg - (job.per || 1));
-      if (k - from <= MAX_BRIDGE * (job.per || 1)) {
+      if (k - from <= (job.enc && job.cut !== "g" ? 3 : MAX_BRIDGE) * (job.per || 1)) {
         job.startFrom.set(k, from);
         console.warn(`[jit] ${path.basename(dir)}: ${step.fail} — a damaged stretch? starting from segment ${from} instead`);
         stopRun(job, run);

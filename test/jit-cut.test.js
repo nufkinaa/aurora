@@ -165,6 +165,31 @@ test("a film damaged between the ordinary cut's keyframes: who is in it plays to
   }
 });
 
+// Every try of an encode is an encoder's start, and none of them can get it over the damage: its
+// viewer waits for the 404 that sends them back to the film itself.
+test("a film damaged for a minute, watched in a lighter picture: refused after four encoder starts at the most", { skip: media.skip }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-cut-"));
+  J.setDeclinedFile(path.join(dir, "declined.json"));
+  J.setOutsideEncodes(() => 0);
+  const d = path.join(dir, "job");
+  try {
+    const file = await damaged(dir, [6, 9, 12, 15, 18]); // (what the ordinary cut begins its pieces 2 to 6 with)
+    const buf = fs.readFileSync(file);
+    const key = `minute-${Date.now()}`;
+    const entry = await jit.tableFor(key, media.rangeOf(buf), buf.length);
+    const input = await ladder.encInput({ url: file, extra: [], fmt: null, vtagHvc1: false, audio: 0 }, { key, name: "h264", fmt: null, audio: 0, jit });
+    const job = jit.jobFor(d, entry, { enc: true });
+    assert.equal(await jit.ensureSegment(d, job, input, 6), null);
+    assert.ok(job.broken, "refused in one go");
+    assert.ok(job.gen <= 4, `${job.gen} encoders were started`);
+    assert.equal(jit.declinedReason(key), null, "the film itself is not to blame");
+  } finally {
+    J.dropJob(d);
+    await media.remove(dir);
+    J.setDeclinedFile(path.join(os.tmpdir(), "aurora-jit-declined-test.json"));
+  }
+});
+
 test("a piece is slow when it took longer than it plays", () => {
   const table = [{ start: 0, dur: 2 }, { start: 2, dur: 9 }];
   assert.equal(jit.slowPiece(table, 0, 1900), false);
