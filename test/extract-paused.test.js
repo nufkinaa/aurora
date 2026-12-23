@@ -45,6 +45,7 @@ test("two hours paused for somebody's film do not use up the half hour the readi
   const place = await cpuwork.background.gate("sublang", { label: "Film", pausable: true });
   let ended = false;
   const texts = subtitles.extractAll(video, [0], { spawned: (child) => place.attach(child) }).then((x) => { ended = true; return x; });
+  for (let i = 0; i < 100 && !started.length; i++) await new Promise(setImmediate); // (the film's index is asked first)
   const ffmpeg = started[0];
   const minutes = (n) => { for (let i = 0; i < n * 2; i++) t.mock.timers.tick(30 * 1000); };
   minutes(5);
