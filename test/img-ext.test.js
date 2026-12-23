@@ -94,6 +94,47 @@ test("an episode still comes through, is kept, and is asked of the catalogue's h
   });
 });
 
+test("a size made once is sent again without the original; two weeks old, it is sent and made again behind the answer", { skip: !config.FFMPEG }, async () => {
+  const iv = require("../src/lib/imgvariant");
+  const u = `https://images.metahub.space/poster/small/tt77${parseInt(run, 16) % 1e6}/img`;
+  const drawn = (colour) => {
+    const f = path.join(config.CACHE_DIR, `drawn-${colour}-${run}.jpg`);
+    require("child_process").execFileSync(config.FFMPEG, ["-v", "error", "-y", "-f", "lavfi", "-i", `color=${colour}:size=600x900,noise=alls=60`, "-frames:v", "1", f], { windowsHide: true });
+    const b = fs.readFileSync(f);
+    fs.unlinkSync(f);
+    return b;
+  };
+  let now = drawn("red");
+  const limit = iv._internals.limits.waitMs;
+  iv._internals.limits.waitMs = 60000;
+  const sizes = () => fs.readdirSync(iv.DIR).filter((n) => n.startsWith(path.basename(cacheFile(u), ".img"))).map((n) => path.join(iv.DIR, n));
+  const later = () => { iv.forget(); require("../src/lib/imgcheck").forget(cacheFile(u)); };
+  try {
+    await withProxy(async () => ok(now), async ({ get, asked }) => {
+      const first = await get(u, "&w=256");
+      assert.equal(first.status, 200);
+      assert.equal(sizes().length, 1);
+      fs.unlinkSync(cacheFile(u));
+      later();
+      assert.deepEqual(await get(u, "&w=256"), first);
+      assert.equal(asked.length, 1, "nothing was fetched for it");
+
+      now = drawn("blue");
+      const [file] = sizes();
+      const old = new Date(Date.now() - iv.RENEW_MS - 60000);
+      fs.utimesSync(file, old, old);
+      later();
+      assert.deepEqual(await get(u, "&w=256"), first, "the old one, at once");
+      for (let i = 0; i < 300 && fs.statSync(file).mtimeMs < Date.now() - 60000; i++) await new Promise((r) => setTimeout(r, 50));
+      assert.equal(asked.length, 2);
+      assert.notEqual((await get(u, "&w=256")).bytes, first.bytes, "then the new one");
+    });
+  } finally {
+    iv._internals.limits.waitMs = limit;
+    for (const f of sizes()) try { fs.unlinkSync(f); } catch {}
+  }
+});
+
 test("a redirect is followed only to a host on the list — one that points anywhere else ends there, with nothing kept", async () => {
   const inside = `https://commons.wikimedia.org/wiki/Special:FilePath/x-${run}.jpg`;
   const landed = `https://upload.wikimedia.org/wikipedia/commons/x-${run}.jpg`;

@@ -62,17 +62,19 @@ const sizesOf = (kind) =>
     .slice(0, SIZES)
     .map(([key]) => { const [w, blur, fmt, avif] = key.split("|"); return { w: +w, blur: +blur, fmt, avif: avif === "1" }; });
 
-// The file a screen is sent before it is sized: fetched when it is not here.
-const original = async (url, how) => {
-  const file = extart.has(url) ? extart.fileOf(url) : await extart.get(url, how);
-  return logoink().isLogo(url) ? logoink().readable(file) : file;
+// One size of a picture, on this disk: made before, or fetched and made now.
+const size = async (url, w, opts, how) => {
+  const made = await extart.sizeOf(url, w, opts);
+  if (made) return made;
+  if (!extart.has(url)) await extart.get(url, how);
+  return (await extart.makeSize(url, w, opts)).sized;
 };
 
 // ---------- for somebody who is about to ask ----------
 const start = (url, client) => {
-  if (!extart.extAllowed(url) || extart.has(url) || extart.failed(url)) return;
+  if (!extart.extAllowed(url) || extart.failed(url)) return;
   const how = client != null && (lastOf.get(String(client)) || {})[kindOf(url)];
-  original(url).then((file) => how && imgvariant.variant(file, how.w, { ...how, client })).catch(() => {});
+  (how ? size(url, how.w, { ...how, client }) : extart.has(url) || extart.get(url)).catch(() => {});
 };
 const title = (id, client) => {
   if (!/^tt\d+$/.test(id)) return;
@@ -121,17 +123,38 @@ const make = async (url) => {
   const sizes = sizesOf(kindOf(url));
   const done = `${url} ${sizes.map((s) => Object.values(s).join()).join()}`;
   if (seen.has(done)) return false;
-  await quiet();
-  const file = await original(url, { ahead: true });
   let all = true;
   for (const how of sizes) {
     await quiet();
     const opts = { ...how, client: "ahead", maxWaitMs: 60 * 1000 };
-    if (!(await imgvariant.variant(file, how.w, opts)) || opts.shed) all = false;
+    if (!(await size(url, how.w, opts, { ahead: true })) || opts.shed) all = false;
   }
+  if (!sizes.length && !extart.has(url)) { await quiet(); await extart.get(url, { ahead: true }); }
   if (all) { if (seen.size > 20000) seen.clear(); seen.add(done); }
   await sleep(30);
   return true;
+};
+
+// A size that was sent although it is two weeks old: the picture is fetched again and the
+// size made again, one at a time.
+const due = new Map(); // `${url}|${w}` -> what to make
+let renewing = false;
+const renew = (url, w, { blur, fmt }) => {
+  if (due.size < 2000) due.set(`${url}|${w}|${blur}`, { url, w, blur, fmt });
+  if (renewing) return;
+  renewing = true;
+  (async () => {
+    for (const [key, d] of due) {
+      due.delete(key);
+      await quiet();
+      if (extart.failed(d.url)) continue;
+      try {
+        if (extart.age(d.url) > imgvariant.RENEW_MS) await extart.get(d.url, { ahead: true });
+        await extart.makeSize(d.url, d.w, { blur: d.blur, fmt: d.fmt, client: "ahead", again: true, maxWaitMs: 60 * 1000 });
+      } catch {}
+      await sleep(200);
+    }
+  })().finally(() => { renewing = false; });
 };
 
 const pass = async () => {
@@ -169,4 +192,4 @@ const init = ({ home }) => {
   setTimeout(run, START_MS).unref();
 };
 
-module.exports = { middleware, title, asked, opened, init, pass, _internals: { store, sizesOf, kindOf, answer, lastOf, seen } };
+module.exports = { middleware, title, asked, opened, renew, init, pass, _internals: { store, sizesOf, kindOf, answer, lastOf, seen } };

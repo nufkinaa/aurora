@@ -2,7 +2,8 @@
 // FIRSTS: what the first person waits for when the server has to ask the outside world, which
 // is made up here (fakenet.js) and as slow as you say. After a start: Movies in three
 // categories, the genres, Home and the pictures of its first screen; then title pages nobody
-// opened before: the words, and the picture behind them.
+// opened before: the words, the picture behind them, and what stands under them (the cast,
+// "More like this", the films of its series; on a TV the trailer), and one person's page.
 //
 //   node tools/backend-perf/firsts.js [--weak] [--net 250] [--pic 250] [--titles 20] [--after 0]
 //                                     [--ref <commit>] [--label x]
@@ -76,6 +77,13 @@ const pictures = () => {
     const got = await Promise.all([...new Set(cards.map((i) => i.cover || i.poster))].map((u) => ask(ext(u, 360))));
     add("Home: the first 24 posters", got);
     rows[rows.length - 1].last = Date.now() - t0;
+    // the same posters half a minute later, their originals pushed out of the cache meanwhile (a house
+    // that browses fetches thousands a day, and the cache keeps 4,000)
+    for (let i = 0; i < 40 && (await srv.exec(path.join(__dirname, "inproc", "pictures-idle.js"))) === false; i++) await sleep(500);
+    const originals = path.join(srv.root, "data", "cache", "posters-web");
+    for (const f of fs.readdirSync(originals)) if (f.endsWith(".img")) fs.rmSync(path.join(originals, f), { force: true });
+    await sleep(31000);
+    add("Home: the same 24, their originals gone", await Promise.all([...new Set(cards.map((i) => i.cover || i.poster))].map((u) => ask(ext(u, 360)))));
     // title pages nobody opened: words and the picture behind them, asked when the words are there
     const words = [], behind = [], both = [];
     for (let i = 0; i < nTitles; i++) {
@@ -91,8 +99,28 @@ const pictures = () => {
     add("Title page: the words", words);
     add("Title page: then the picture", behind);
     add("Title page: press to picture", both);
+    // the same, now everything that page asks for as soon as it has its words
+    const under = { cast: [], alike: [], series: [], trailer: [] }, people = [];
+    for (let i = 0; i < nTitles; i++) {
+      const id = `tt42${String(i * 7919).padStart(6, "0")}`;
+      const m = JSON.parse((await ask(`/api/discover/meta/movie/${id}`, plain)).body.toString());
+      const [cast, alike, series, trailer] = await Promise.all([
+        ask(`/api/xray?type=movie&imdbId=${id}&keys=`, plain), ask(`/api/discover/similar/movie/${id}?tmdbId=${m.tmdbId || ""}&profile=${P}`, plain),
+        ask(`/api/franchises/for/${id}?type=movie&tmdbId=${m.tmdbId || ""}&profile=${P}`, plain), ask(`/api/trailer?imdbId=${id}&type=movie`, plain),
+      ]);
+      under.cast.push(cast); under.alike.push(alike); under.series.push(series); under.trailer.push(trailer);
+      const p = i < 6 && (JSON.parse(cast.body.toString()).cast || [])[0];
+      if (p && p.id) people.push(await ask(`/api/person/${encodeURIComponent(p.id)}?of=${id}&type=movie`, plain));
+      await sleep(300);
+    }
+    add("Title page: then the cast", under.cast);
+    add("Title page: then More like this", under.alike);
+    add("Title page: then its series", under.series);
+    add("Title page: then the trailer (TV)", under.trailer);
+    if (people.length) add("A person's page", people);
     const s = await srv.snap();
-    const f = saveJson(`firsts${weak ? "-weak" : ""}${label ? `-${label}` : ""}.json`, { at: new Date().toISOString(), ref: ref || "working tree", weak, net, pic, after, rows, cpuMs: (s.cpuTotal.user + s.cpuTotal.system) / 1000 });
+    const asked = await srv.exec(path.join(__dirname, "inproc", "net-counts.js")); // calls to the outside, per host
+    const f = saveJson(`firsts${weak ? "-weak" : ""}${label ? `-${label}` : ""}.json`, { at: new Date().toISOString(), ref: ref || "working tree", weak, net, pic, after, rows, asked, cpuMs: (s.cpuTotal.user + s.cpuTotal.system) / 1000 });
     console.log(table(rows, [["", "what"], ["n", "n"], ["p50 ms", "p50"], ["p90 ms", "p90"], ["last ms", "last"], ["KB", "kb"], ["not in its size", "unsized"], ["failed", "failed"]]));
     console.log(`\n${f}`);
   } finally { agent.destroy(); await srv.stop(); }

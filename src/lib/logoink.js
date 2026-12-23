@@ -74,6 +74,9 @@ const done = new Map(); // file -> promise of the path to send
 const MAX = 4000;
 // Judged before this moment: by an older rule, so once more.
 const RULE_SINCE = Date.parse("2026-12-23T03:00:00Z");
+// (part of the name its sizes are kept under, so a new rule makes them afresh)
+const RULE = RULE_SINCE.toString(36);
+const judged = (file) => fs.existsSync(`${file}.ink`);
 const look = async (file) => {
   const own = `${file}.ink`;
   try {
@@ -103,4 +106,4 @@ const readable = (file) => {
 const forget = (file) => { done.delete(file.replace(/\.ink$/, "")); };
 const isLogo = (url) => /\/logo\/\w+\/tt\d+\//.test(url);
 
-module.exports = { readable, forget, isLogo, inkOf, cropOf, WHITE, LIGHTER, PART };
+module.exports = { readable, judged, RULE, forget, isLogo, inkOf, cropOf, WHITE, LIGHTER, PART };

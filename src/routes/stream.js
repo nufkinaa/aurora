@@ -251,7 +251,7 @@ router.get("/img/scrub/:id/:sheet", (req, res) => {
 // (the fetching, the keeping and the allow-list: lib/extart.js)
 const extart = require("../lib/extart");
 const artahead = require("../media/artahead");
-const { mimeOfFile, validImageFile } = require("../lib/imgcheck");
+const { mimeOfFile } = require("../lib/imgcheck");
 const EXT_WAIT_MS = 4000;
 // ?w=<px>: a downscaled variant for the screen that asked (lib/imgvariant.js
 // — ffmpeg, cached; the original when it can't be had). The catalogue's
@@ -281,21 +281,30 @@ const artCache = (opts, long) =>
   // (the original sent because the variant queue was full is kept for a
   // minute only: the variant is asked for again once the rush is over)
   opts.shed ? "public, max-age=60" : opts.avifPending ? `public, max-age=${AVIF_PENDING_S}` : `public, max-age=${long}`;
-const sendArt = async (res, file, width, blur, url = null) => {
-  const opts = artOpts(res.req, res);
-  if (url) artahead.asked(url, res.req.query, opts);
-  if (extart.smallForNow.has(file)) opts.shed = true;
-  const v = width || blur ? await imgVariant(file, width, opts) : null;
-  const out = v || file;
-  res.setHeader("Content-Type", mimeOfFile(out) || "image/jpeg");
+const SIZE_TYPE = { ".webp": "image/webp", ".avif": "image/avif", ".jpg": "image/jpeg" };
+const sendArtFile = (res, file, opts, sized) => {
+  res.setHeader("Content-Type", (sized && SIZE_TYPE[path.extname(file)]) || mimeOfFile(file) || "image/jpeg");
   res.setHeader("Cache-Control", artCache(opts, 604800));
-  res.sendFile(out);
+  res.sendFile(file);
+};
+const sendArt = async (res, file, width, blur) => {
+  const opts = artOpts(res.req, res);
+  const v = width || blur ? await imgVariant(file, width, opts) : null;
+  sendArtFile(res, v || file, opts, !!v);
 };
 router.get("/img/ext", async (req, res) => {
   const url = String(req.query.u || "");
   if (!extart.extAllowed(url)) return res.status(403).send("host not allowed");
-  const file = extart.fileOf(url);
+  const { w, blur } = req.query;
+  const opts = artOpts(req, res);
+  artahead.asked(url, req.query, opts);
   try {
+    // (a size made before is sent as it is: its original need not be here)
+    const made = w || blur ? await extart.sizeOf(url, w, opts) : null;
+    if (made) {
+      if (opts.old) artahead.renew(url, w, opts);
+      return sendArtFile(res, made, opts, true);
+    }
     if (!extart.has(url)) {
       const failed = extart.failed(url);
       if (failed) throw Object.assign(new Error("recently failed"), { none: failed.none });
@@ -320,8 +329,9 @@ router.get("/img/ext", async (req, res) => {
         throw new Error("still being fetched");
       }
     }
-    const ink = require("../lib/logoink");
-    await sendArt(res, ink.isLogo(url) ? await ink.readable(file) : file, req.query.w, req.query.blur, url);
+    if (extart.smallForNow.has(extart.fileOf(url))) opts.shed = true;
+    const { file, sized } = await extart.makeSize(url, w, opts);
+    sendArtFile(res, sized || file, opts, !!sized);
   } catch (e) {
     // said out loud: a TV with no pictures is otherwise a silent 502 (2026-10-09)
     // (a picture the catalogue does not have is one line, not one per screen that asks again)

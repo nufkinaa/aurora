@@ -12,10 +12,12 @@ const { MIN_IMAGE_BYTES, magicOk, validImageFile, forget } = require("./imgcheck
 const lazy = require("./lazy");
 const backdrops = lazy(require, "../media/backdrop");
 const upstream = lazy(require, "./upstream");
+const logoink = lazy(require, "./logoink");
+const variantLib = lazy(require, "./imgvariant");
 
 const DIR = path.join(config.CACHE_DIR, "posters-web");
 try { fs.mkdirSync(DIR, { recursive: true }); } catch {}
-const MAX_FILES = 6000; // the byte cap below bounds each file
+const MAX_FILES = 4000; // the byte cap below bounds each file
 const MAX_BYTES = 6 * 1024 * 1024; // backdrops can be big; originals aren't welcome
 const FAIL_TTL = 5 * 60 * 1000;
 
@@ -30,10 +32,38 @@ const has = (url) => {
   return true;
 };
 
+// ---------- the sizes of it that screens ask for (lib/imgvariant.js) ----------
+// They are found by a name that stands for the address, whether or not the original is
+// still here. A picture whose better one is on its way, and a drawn name nobody could look
+// at, keep the old way (the file's date), as what is made of them now is not to last.
+const idOf = (url) => {
+  const file = fileOf(url);
+  if (smallForNow.has(file)) return null;
+  const name = path.basename(file, ".img");
+  return logoink().isLogo(url) ? `${name}-${logoink().RULE}` : name;
+};
+/** A size made before: its file, or null. `opts`: imgvariant.variant's. */
+const sizeOf = async (url, w, opts) => {
+  const id = idOf(url);
+  const src = fileOf(url);
+  return id && !(logoink().isLogo(url) && !logoink().judged(src) && fs.existsSync(src)) ? variantLib().variant(src, w, Object.assign(opts, { id, look: true })) : null;
+};
+/** The original is here: this size of it, made now. Answers { file, sized }. */
+const makeSize = async (url, w, opts) => {
+  const src = fileOf(url);
+  const logo = logoink().isLogo(url);
+  const file = logo ? await logoink().readable(src) : src;
+  const id = logo && !logoink().judged(src) ? null : idOf(url);
+  return { file, sized: await variantLib().variant(file, w, Object.assign(opts, { id, look: false })) };
+};
+
+/** How long ago the original was fetched (ms); Infinity when it is not here. */
+const age = (url) => { try { return Date.now() - fs.statSync(fileOf(url)).mtimeMs; } catch { return Infinity; } };
+
 let writes = 0;
 // every 100th write only, and then down to well under the cap (lib/dirsweep.js)
 const sweep = () =>
-  require("./dirsweep").trim(DIR, { max: MAX_FILES, down: MAX_FILES - 400, usedAt: (f) => used.get(f), onRemoved: (f) => { forget(f); require("./logoink").forget(f); } }).catch(() => 0);
+  require("./dirsweep").trim(DIR, { max: MAX_FILES, down: MAX_FILES - 400, usedAt: (f) => used.get(f), onRemoved: (f) => { forget(f); logoink().forget(f); } }).catch(() => 0);
 
 const bytesOf = async (url) => {
   // Redirects are validated hop-by-hop against the same allow-list — an
@@ -115,4 +145,4 @@ const get = (url, { ahead = false } = {}) => {
   return p;
 };
 
-module.exports = { DIR, extAllowed, fileOf, has, get, failed, smallForNow };
+module.exports = { DIR, extAllowed, fileOf, has, get, sizeOf, makeSize, age, failed, smallForNow };
