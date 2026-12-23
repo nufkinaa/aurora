@@ -226,6 +226,25 @@ test("urgent, read once in pieces: the same timeline as one pass, on a track tha
   }
 });
 
+test("the film's drive drops out half way: the speech of half a film is not kept as all of it", { skip }, async () => {
+  const film = path.join(DIR, "half.wav");
+  fs.copyFileSync(MONO, film);
+  const spawn = D.spawn;
+  // ffmpeg made what it could read and exits 0; this is what it says (6, word for word)
+  D.spawn = (cmd, args, o) => {
+    const c = spawn(cmd, args, o);
+    if (args.includes(film)) setImmediate(() => c.stderr.emit("data", Buffer.from("Error demuxing input file 0: Input/output error\nhalf.wav: Input/output error\n")));
+    return c;
+  };
+  try {
+    await assert.rejects(speech.timeline(film, { urgent: true }), /Input\/output/); // (in pieces, then in one pass)
+    assert.equal(speech.cached(film, 0), null);
+  } finally {
+    D.spawn = spawn;
+  }
+  assert.ok((await speech.timeline(film, { urgent: true })).speech.length > 1000, "the drive is back");
+});
+
 test("5.1: heard through the centre channel — loud music in the others does not count", { skip }, async () => {
   SURROUND = make("surround", "5.1");
   const res = await speech.timeline(SURROUND, { urgent: true });
