@@ -236,6 +236,19 @@ test("the picture of a film whose name begins with dots, where it is sent as it 
   assert.deepEqual([r.status, r.n], [200, 3004]);
 });
 
+test("a phone goes on fetching its copy while the film's own drive is away for a moment", async (t) => {
+  const offline = H.S("media/offline");
+  const id = idOf(files.short);
+  const copy = big(path.relative(HOME, offline._internals.outFileFor(id, files.short, "720")));
+  t.after(() => fs.rmSync(copy, { force: true }));
+  const dir = path.dirname(files.short);
+  fs.renameSync(dir, `${dir}-away`);
+  t.after(() => fs.renameSync(`${dir}-away`, dir));
+  const r = await get(`/offline/file/${id}?q=720`, { headers: { Range: "bytes=1000-1999" } });
+  assert.deepEqual([r.status, r.n], [206, 1000]); // (404 is "the copy is gone": the phone gives up, the website asks for a new one and hears "not found")
+  assert.equal((await get(`/offline/file/${id}?q=480`)).status, 404, "one that was never made");
+});
+
 test("a copy that is still on its way to a phone is not cleared away, however long its line takes", async () => {
   const offline = H.S("media/offline");
   const id = idOf(files.long);

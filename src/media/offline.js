@@ -77,7 +77,9 @@ const entryFor = (id) => {
 };
 
 const mtimeOf = (p) => {
-  try { return Math.floor(fs.statSync(p).mtimeMs); } catch { return 0; }
+  try { return Math.floor(fs.statSync(p).mtimeMs); } catch {}
+  const seen = scanner.walkedStat(p); // (its drive is away for a moment: its date as the last walk saw it)
+  return seen ? Math.floor(seen.mtimeMs) : 0;
 };
 
 // 720 has no quality in its file name: older copies are still found.
@@ -810,10 +812,11 @@ const checkStalls = (now = Date.now()) => {
 };
 setInterval(() => { try { checkStalls(); } catch {} }, 60 * 1000).unref();
 
-// The prepared file for /offline/file/:id, or null.
+// The prepared file for /offline/file/:id, or null. (The copy lies on the server's own disk: a device goes on
+// fetching it while the drive of the film itself is away.)
 const fileFor = (id, quality) => {
-  const e = entryFor(id);
-  if (!e) return null;
+  const e = scanner.resolve(id);
+  if (!e || e.kind !== "video") return null;
   const file = outFileFor(id, e.path, normQuality(quality));
   if (!fs.existsSync(file)) return null;
   touchCopy(file);
