@@ -36,7 +36,7 @@ const Timing = ({p, on}: {p: Session; on: Track}) => {
         <Small uiId="player.subtitles.nudge" label="Later" says="Later, they come too early" onPress={() => p.setDelay(on.url, late + STEP_S)} />
       </View>
       {isSaved(p) ? null : <Pick uiId="player.subtitles.resync" label={timing ? timing.text : mode === 'audio' ? 'Match them to the sound' : 'Load them again'} disabled={!!timing && !timing.done} onPress={() => p.matchSubs()} />}
-      {undoable(mode, on.timing) && !timing ? <Pick uiId="player.subtitles.undo" label="Back to how they came" onPress={() => p.unmatchSubs()} /> : null}
+      {undoable(mode, on) && !timing ? <Pick uiId="player.subtitles.undo" label="Back to how they came" onPress={() => p.unmatchSubs()} /> : null}
     </View>
   );
 };

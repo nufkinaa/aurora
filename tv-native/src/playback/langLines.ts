@@ -1,9 +1,9 @@
 // The subtitles of a title as the panel lists them: one line for each language, the best version of it,
 // the person's own languages first. (The website's: public/js/player/choose.js.)
-import {bestTrackIndex, langOf, trackRank} from '../lang';
-import {langName} from './subTracks';
+import {langOf} from '../lang';
+import {byBest, langName} from './subTracks';
 
-type Sub = {key: string; label: string; lang?: string; ai?: boolean; star?: boolean; forced?: boolean; sdh?: boolean};
+type Sub = {key: string; label: string; url: string; lang?: string; ai?: boolean; star?: boolean; forced?: boolean; sdh?: boolean};
 export type LangLine<T extends Sub = Sub> = {code: string; name: string; tracks: T[]}; // the best one first
 
 const OURS = ['he', 'en', 'ru'];
@@ -18,10 +18,7 @@ export const langLines = <T extends Sub>(tracks: T[], o: {wanted?: string | null
     line.tracks.push(t);
     lines.set(name, line);
   });
-  for (const l of lines.values()) {
-    const best = l.tracks[bestTrackIndex(l.tracks, l.code)];
-    l.tracks.sort((a, b) => Number(b === best) - Number(a === best) || trackRank(a) - trackRank(b));
-  }
+  for (const l of lines.values()) l.tracks.sort(byBest);
   const rank = (l: LangLine<T>) => (l.code === o.wanted ? 0 : l.tracks.some(t => t.key === o.on) ? 1 : OURS.includes(l.code) ? 2 : 3);
   const all = [...lines.values()].sort((a, b) => rank(a) - rank(b));
   const near = all.length <= NEAR ? all : all.filter(l => rank(l) < 3);

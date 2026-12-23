@@ -7,6 +7,7 @@ import {
   mergeSubInfo,
   ORIGINAL_TIMING,
   resyncMode,
+  SubTiming,
   undoable,
 } from '../../src/playback/resync';
 
@@ -21,24 +22,31 @@ const P = (o: Partial<PickPrefs> = {}): PickPrefs => ({
 });
 
 describe('Not in time?', () => {
+  const own = (timing: SubTiming | null | undefined) => undoable('audio', {url: '/stream/subtitle/en', timing});
   test('a library track is matched to the sound; a stream’s, or a file of this device, is loaded again', () => {
     expect(resyncMode({isTorrent: false, url: '/stream/subtitle/abc'})).toBe('audio');
     expect(resyncMode({isTorrent: true, url: '/stream/torrent/x/0/sub'})).toBe('reload');
     expect(resyncMode({isTorrent: false, url: 'file:///sdcard/x.srt'})).toBe('reload');
   });
   test('the file’s own timing is offered when the track is served moved — by a Fix timing or by the server’s own check', () => {
-    expect(undoable('audio', {verdict: 'moved', by: 'audio', resync: true})).toBe(true);
-    expect(undoable('audio', {verdict: 'moved', by: 'audio'})).toBe(true); // the background, sure of it
-    expect(undoable('audio', {verdict: 'parts', by: 'audio'})).toBe(true);
-    expect(undoable('audio', {verdict: 'moved', by: 'track'})).toBe(true);
-    for (const v of ['in-time', 'unmatched', 'original']) expect(undoable('audio', {verdict: v})).toBe(false);
-    expect(undoable('audio', null)).toBe(false);
-    expect(undoable('audio', undefined)).toBe(false);
-    expect(undoable('reload', {verdict: 'moved'})).toBe(false);
+    expect(own({verdict: 'moved', by: 'audio', resync: true})).toBe(true);
+    expect(own({verdict: 'moved', by: 'audio'})).toBe(true); // the background, sure of it
+    expect(own({verdict: 'parts', by: 'audio'})).toBe(true);
+    expect(own({verdict: 'moved', by: 'track'})).toBe(true);
+    for (const v of ['in-time', 'unmatched', 'original']) expect(own({verdict: v})).toBe(false);
+    expect(own(null)).toBe(false);
+    expect(own(undefined)).toBe(false);
+    expect(undoable('reload', {url: '/stream/torrent/x/0/sub', timing: {verdict: 'moved'}})).toBe(false);
+  });
+  test('one inside the film: the server’s own check leaves it as it is, a Fix timing moves it', () => {
+    const inside = (timing: SubTiming) => undoable('audio', {url: '/stream/embedded/f1/0', timing});
+    expect(inside({verdict: 'moved', by: 'audio', words: 'Moved 1.0 s later'})).toBe(false);
+    expect(inside({verdict: 'parts', by: 'audio'})).toBe(false);
+    expect(inside({verdict: 'moved', by: 'audio', resync: true})).toBe(true);
   });
   test('after the way back the track reads as the original, and the row goes away', () => {
     expect(ORIGINAL_TIMING.verdict).toBe('original');
-    expect(undoable('audio', ORIGINAL_TIMING)).toBe(false);
+    expect(own(ORIGINAL_TIMING)).toBe(false);
   });
 });
 
