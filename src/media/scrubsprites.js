@@ -23,6 +23,7 @@ const scannerLib = lazy(require, "./scanner");
 const metadataLib = lazy(require, "./metadata");
 const cpuworkLib = lazy(require, "./cpuwork");
 const tonemapLib = lazy(require, "./tonemap");
+const { breathe } = require("../lib/slices");
 
 const V = 1; // bump when what is made changes: every title is made again (quiet hours)
 const INTERVAL_S = 10;
@@ -234,7 +235,9 @@ const make = async (file, duration, opts = {}) => {
     count, sheets: sheets.length, duration: Math.round(duration), bytes, cpuMs: cpuMsOf(r.stderr), wallMs, at: deps.now(),
     file: path.basename(file), mtime, ...(vf ? { tonemapped: true } : {}),
   };
-  fs.writeFileSync(path.join(part, "index.json"), JSON.stringify(index));
+  // (on the disk before the folder gets its name: a named folder is a finished one, after a power cut too)
+  const f = await fs.promises.open(path.join(part, "index.json"), "w");
+  try { await f.writeFile(JSON.stringify(index)); await f.sync(); } finally { await f.close(); }
   try { fs.rmSync(dir, { recursive: true, force: true }); } catch {}
   fs.renameSync(part, dir);
   memo.delete(dir);
@@ -306,20 +309,30 @@ const waitWhileBusy = async () => {
   while (deps.cpuBusy()) await new Promise((r) => deps.setTimeout(r, BUSY_WAIT_MS));
 };
 
-// Every library video, newest file first (what just arrived is what people open).
+// Every library video, newest file first (what just arrived is what people open): [{ id, path, at }].
 const libraryVideos = () => {
   const out = [];
   const scanner = scannerLib();
-  for (const m of scanner.index.movies || []) out.push(m.id);
-  for (const show of scanner.index.shows || []) {
-    for (const season of show.seasons || []) for (const ep of season.episodes || []) out.push(ep.id);
-  }
-  const at = new Map();
-  for (const id of out) {
+  const add = (id) => {
     const e = scanner.resolve(id);
-    at.set(id, e ? mtimeOf(e.path) || 0 : 0);
+    const at = e && mtimeOf(e.path);
+    if (at) out.push({ id, path: e.path, at });
+  };
+  for (const m of scanner.index.movies || []) add(m.id);
+  for (const show of scanner.index.shows || []) {
+    for (const season of show.seasons || []) for (const ep of season.episodes || []) add(ep.id);
   }
-  return out.filter((id) => at.get(id)).sort((a, b) => at.get(b) - at.get(a));
+  return out.sort((a, b) => b.at - a.at);
+};
+// Those without pictures, one after the other. What is made is known from the folder's list,
+// read once: an index read per title was 20,000 files for every picture made, on the main thread.
+const unmade = async function* () {
+  const made = new Set(await fs.promises.readdir(baseDir()).catch(() => []));
+  let n = 0;
+  for (const v of libraryVideos()) {
+    if (++n % 200 === 0) await breathe();
+    if (!made.has(keyOf(v.path, v.at)) && wantsPictures(v.id)) yield v.id;
+  }
 };
 
 const quietNow = () => inQuiet(deps.date());
@@ -330,6 +343,8 @@ const pump = async () => {
   if (pumping || !deps.available()) return;
   pumping = true;
   try {
+    const rest = unmade();
+    let again = null;
     for (;;) {
       let id = null;
       let night = false;
@@ -337,18 +352,22 @@ const pump = async () => {
         id = queue.values().next().value;
         queue.delete(id);
       } else if (quietNow()) {
-        id = libraryVideos().find((x) => wantsPictures(x));
+        id = again || (await rest.next()).value;
         night = true;
       }
-      if (!id) break;
+      if (!id) {
+        await sweep();
+        if (queue.size) continue; // (landed meanwhile)
+        break;
+      }
       await waitWhileBusy();
-      if (night && !quietNow() && !queue.size) break;
+      if (night && !quietNow()) continue; // (morning: only what landed)
       const r = await runOne(id, labelOf(id));
       // stopped for a viewer: back in line (a landing first); the gate waits for the quiet
-      if (r === "aborted" && !night) queue.add(id);
-      await new Promise((res) => setImmediate(res));
+      if (night) again = r === "aborted" ? id : null;
+      else if (r === "aborted") queue.add(id);
+      await breathe();
     }
-    sweep();
   } catch (e) {
     console.warn("[scrub] pass failed:", e && e.message ? e.message : e);
   } finally {
@@ -366,18 +385,17 @@ const landed = (id) => {
 // Pictures of files that left the library go, but never while a library folder
 // cannot be read: an unplugged drive makes every title on it "gone".
 let lastSweep = 0;
-const sweep = (now = deps.now()) => {
+const sweep = async (now = deps.now()) => {
   if (now - lastSweep < 6 * 3600 * 1000) return 0;
   lastSweep = now;
   try { if (require("../lib/libroots").missing().length > 0) return 0; } catch { return 0; }
   let names;
-  try { names = fs.readdirSync(baseDir()); } catch { return 0; }
+  try { names = await fs.promises.readdir(baseDir()); } catch { return 0; }
   const keep = new Set();
-  const scanner = scannerLib();
-  for (const id of libraryVideos()) {
-    const e = scanner.resolve(id);
-    const m = e && mtimeOf(e.path);
-    if (m != null) keep.add(keyOf(e.path, m));
+  let k = 0;
+  for (const v of libraryVideos()) {
+    if (++k % 200 === 0) await breathe();
+    keep.add(keyOf(v.path, v.at));
   }
   if (!keep.size) return 0; // an empty library is not a reason to throw everything away
   let n = 0;
@@ -385,7 +403,7 @@ const sweep = (now = deps.now()) => {
     const base = name.replace(/\.part$/, "");
     if (keep.has(base) && !name.endsWith(".part")) continue;
     if (name.endsWith(".part") && current) continue; // (the one being made)
-    try { fs.rmSync(path.join(baseDir(), name), { recursive: true, force: true }); n++; } catch {}
+    try { await fs.promises.rm(path.join(baseDir(), name), { recursive: true, force: true }); n++; } catch {}
   }
   memo.clear();
   if (n) deps.log(`[scrub] swept the pictures of ${n} file(s) no longer in the library`);
@@ -403,5 +421,5 @@ const start = () => {
 module.exports = {
   answerFor, sheetFile, landed, start, pump, make,
   V,
-  _internals: { planFor, tileAt, argsFor, cpuMsOf, jpegSize, inQuiet, keyOf, deps, queue, memo, failures, readIndex, wantsPictures, libraryVideos, quietNow },
+  _internals: { planFor, tileAt, argsFor, cpuMsOf, jpegSize, inQuiet, keyOf, deps, queue, memo, failures, readIndex, wantsPictures, libraryVideos, unmade, sweep, quietNow },
 };
