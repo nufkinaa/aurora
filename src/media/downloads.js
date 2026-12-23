@@ -567,7 +567,7 @@ const pruneGone = () => {
 // downloads whose files are still on disk, and every job as stored (it needs
 // `profile` and `destPath`, which publicJob deliberately hides).
 const smartOnDisk = () =>
-  store.data.filter((j) => j.smart && j.status === "done" && j.destPath && fs.existsSync(j.destPath));
+  store.data.filter((j) => j.smart && j.status === "done" && j.destPath && !require("../lib/libroots").under(j.destPath) && fs.existsSync(j.destPath));
 const rawJobs = () => store.data.slice();
 const listFor = (viewer) => {
   pruneGone();

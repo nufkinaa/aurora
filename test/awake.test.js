@@ -136,3 +136,18 @@ test("two versions of a film on a drive that hangs: listed as the last walk saw 
   }
   assert.deepEqual(held, []);
 });
+
+test("the hourly tidy-up and the reading of picture subtitles leave a film on a drive that hangs alone", () => {
+  assert.equal(drives.isDown(away), true, "(it did not answer above)");
+  H.S("lib/libroots")._reset();
+  const downloads = H.S("media/downloads");
+  const job = (id, destPath) => ({ id, type: "movie", title: id, smart: true, status: "done", destPath });
+  downloads._internals.store.data.push(job("a1", away), job("b2", local));
+  woken = true;
+  assert.deepEqual(downloads.smartOnDisk().map((j) => j.id), ["b2"]);
+  const config = H.S("config");
+  Object.defineProperty(config, "ocrAvailable", { get: () => true });
+  config.AUTO_OCR = true;
+  H.S("media/ocr").enqueue(away, "Hanging (2002).mp4");
+  assert.deepEqual(held, []);
+});
