@@ -321,6 +321,8 @@ export const requestRailOpen = () => {
 };
 
 let traps = 0;
+/** A panel is up: what comes on the page under it leaves the focus where it is. */
+export const trapped = () => traps > 0;
 
 /** A focus trap, both halves of it — §5.8(a), which is the site's own
  *  `pushScope`/`popScope` (`public/js/focus.js:15-19`).

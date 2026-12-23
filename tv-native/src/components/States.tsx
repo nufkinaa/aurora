@@ -1,9 +1,9 @@
 // A screen with nothing on it: the bare horizon, one sentence, one button. The button is not optional
 // on a TV (without a focused view no key reaches the app), and it is where focus goes if it is lost.
-import React, {useRef} from 'react';
+import React, {useRef, useState} from 'react';
 import {Image, StyleSheet, Text, View} from 'react-native';
 import Btn from './Btn';
-import {useFocusFallback} from '../focus';
+import {trapped, useFocusFallback} from '../focus';
 import theme from '../theme';
 
 const {colors, spacing} = theme;
@@ -29,13 +29,14 @@ export function Empty({
 }) {
   const action = useRef(null);
   useFocusFallback(action);
+  const [under] = useState(trapped);
   return (
     <View style={styles.wrap}>
       <Image source={ARC} style={styles.arc} fadeDuration={0} />
       <Text style={styles.message}>{message}</Text>
       {detail ? <Text style={styles.detail}>{detail}</Text> : null}
       <View style={styles.action}>
-        <Btn uiId="state.action" ref={action} label={actionLabel} hasTVPreferredFocus={claimFocus} edgeLeft={edgeLeft} onPress={onAction} />
+        <Btn uiId="state.action" ref={action} label={actionLabel} hasTVPreferredFocus={claimFocus && !under} edgeLeft={edgeLeft} onPress={onAction} />
       </View>
     </View>
   );
