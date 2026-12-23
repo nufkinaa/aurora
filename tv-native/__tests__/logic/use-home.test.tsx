@@ -32,7 +32,7 @@ jest.mock('../../src/realtime', () => ({
 }));
 const mockLauncher = jest.fn();
 jest.mock('../../src/homeScreen', () => ({syncHomeScreen: (...a: unknown[]) => mockLauncher(...a)}));
-jest.mock('../../src/toast', () => ({showToast: () => {}}));
+jest.mock('../../src/toast', () => ({showToast: jest.fn()}));
 let mockMerges = 0;
 jest.mock('../../src/homeMerge', () => {
   const real = jest.requireActual('../../src/homeMerge');
@@ -368,5 +368,76 @@ describe('the picks the first screen goes on to', () => {
     await a.live(true);
     await p.later(100);
     expect(a.now().data.hero.map((i: Item) => i.id)).toEqual(['p3', 'p4']);
+  });
+});
+
+describe('a shelf whose last card was taken off here', () => {
+  // (what the TV's Home says it shows: the first two shelves with something in them, focus on the first of them)
+  const tv = (home: () => Answer | null, focus: string | null) => () => {
+    const rows = (home()?.rows || []).filter(r => r.items.length);
+    const on = rows.find(r => r.id === focus);
+    return {rows: rows.slice(0, 2).map(r => ({id: r.id, from: 0, to: 3})), above: 0, focus: on ? {rowId: on.id, key: on.items[0].id, index: 0} : null};
+  };
+
+  test('Continue Watching: what is begun after that is in it', async () => {
+    server.home = homeOf(['x']);
+    const p = start();
+    let a: Awaited<ReturnType<typeof p.open>>;
+    a = await p.open(() => tv(() => a?.now().data, 'fresh')());
+    await p.later(100);
+    server.home = homeOf([]);
+    await p.act(async () => a.now().remove(a.now().data.rows[0].items[0]));
+    await p.later(20000);
+    expect(a.row('continue')).toEqual([]);
+    await a.live(false); // a film from the shelf below
+    p.api.api.saveProgress(ME, 'a', 120, 6000);
+    await p.later(100);
+    server.home = homeOf(['a']);
+    await a.live(true);
+    await p.later(20000);
+    expect(a.row('continue')).toEqual(['a']);
+  });
+
+  test('...and an Undo puts it back in its place', async () => {
+    server.home = homeOf(['x']);
+    const p = start();
+    let a: Awaited<ReturnType<typeof p.open>>;
+    a = await p.open(() => tv(() => a?.now().data, 'fresh')());
+    await p.later(100);
+    const {showToast} = require('../../src/toast');
+    server.home = homeOf([]);
+    await p.act(async () => a.now().remove(a.now().data.rows[0].items[0], true));
+    await p.later(100);
+    await p.hear('library_updated');
+    await p.later(1000);
+    expect(a.row('continue')).toEqual([]);
+    const undo = showToast.mock.calls.pop()[2];
+    server.home = homeOf(['x']);
+    await p.act(async () => undo.onPress());
+    await p.later(100);
+    expect(a.now().data.rows.map((r: {id: string}) => r.id)).toEqual(['continue', 'fresh']);
+    expect(a.row('continue')).toEqual(['x']);
+  });
+
+  test('From people you know: Undo, or somebody who recommends something else', async () => {
+    const told = (id: string) => film(id, {hh: {key: `k-${id}`, from: [{id: 'dana', name: 'Dana', at: 1}]}});
+    const withHousehold = (...items: Item[]): Answer => {
+      const h = homeOf(['x']);
+      return {...h, rows: [h.rows[0], {id: 'household', title: 'From people you know', items}, h.rows[1]].filter(r => r.items.length)};
+    };
+    server.home = withHousehold(told('one'));
+    const p = start();
+    let a: Awaited<ReturnType<typeof p.open>>;
+    a = await p.open(() => tv(() => a?.now().data, 'fresh')());
+    await p.later(100);
+    const {householdChanged} = require('../../src/householdLive');
+    server.home = withHousehold();
+    await p.act(async () => householdChanged((hh: {key: string}) => hh.key === 'k-one'));
+    await p.later(2000);
+    expect(a.row('household')).toEqual([]);
+    server.home = withHousehold(told('one'));
+    await p.act(async () => householdChanged());
+    await p.later(2000);
+    expect(a.row('household')).toEqual(['one']);
   });
 });

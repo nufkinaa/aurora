@@ -2,7 +2,7 @@
 // without moving what the viewer looks at (homeMerge.ts), read again when something changed.
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {AppState} from 'react-native';
-import {api, audienceOf, getActiveProfile, getBaseUrl, historyGeneration, Home, HeroItem, keptHome} from './api';
+import {api, audienceOf, getActiveProfile, getBaseUrl, historyGeneration, Home, HeroItem, HomeRow, keptHome} from './api';
 import {noteShown, onHouseholdChanged, Which} from './householdLive';
 import {itemKey, locksFor, Look, mergeHome, Mode, sameItem, visibleMoves} from './homeMerge';
 import {syncHomeScreen} from './homeScreen';
@@ -28,24 +28,24 @@ function snapshotFor(profileId: string, got: Primed | undefined): Snap | null {
   return home ? {home, audience: rec.audience, at: rec.at} : null;
 }
 
-const without = (h: Home, id: string): Home => ({
-  ...h,
-  rows: h.rows.map(r => (r.id === CONTINUE ? {...r, items: r.items.filter(i => i.id !== id)} : r)),
-});
-/** `h` without the recommendations that were waved off; the same object when it has none of them. */
-const withoutThose = (h: Home, which: Which): Home => {
-  const goes = (i: HeroItem) => !!i.hh && which(i.hh);
-  return h.rows.some(r => r.items.some(goes)) ? {...h, rows: h.rows.map(r => (r.items.some(goes) ? {...r, items: r.items.filter(i => !goes(i))} : r))} : h;
+/** `h` without some cards; the same object when it has none of them. A shelf that has none left goes with them:
+ *  one that is shown empty stays empty (homeMerge.ts), whatever the server has for it later. */
+const without = (h: Home, goes: (i: HeroItem, rowId: string) => boolean): Home => {
+  const out = (r: HomeRow) => (i: HeroItem) => goes(i, r.id);
+  if (!h.rows.some(r => r.items.some(out(r)))) return h;
+  return {...h, rows: h.rows.map(r => (r.items.some(out(r)) ? {...r, items: r.items.filter(i => !out(r)(i))} : r)).filter(r => r.items.length)};
 };
-const withBack = (h: Home, item: HeroItem, at: number): Home => ({
-  ...h,
-  rows: h.rows.map(r => {
-    if (r.id !== CONTINUE || r.items.some(i => i.id === item.id)) return r;
-    const items = r.items.slice();
-    items.splice(Math.max(0, Math.min(at, items.length)), 0, item);
-    return {...r, items};
-  }),
-});
+/** The card is back where it was: `at` in its shelf, and that shelf the `nth`, as `head` says, if it went too. */
+const withBack = (h: Home, item: HeroItem, at: number, head: HomeRow, nth: number): Home => {
+  const rows = h.rows.slice();
+  let n = rows.findIndex(r => r.id === head.id);
+  if (n < 0) rows.splice((n = Math.min(nth, rows.length)), 0, {...head, items: []});
+  if (rows[n].items.some(i => i.id === item.id)) return h;
+  const items = rows[n].items.slice();
+  items.splice(at, 0, item);
+  rows[n] = {...rows[n], items};
+  return {...h, rows};
+};
 
 /** `h` with the picks of a new answer (those that did not change as the same objects). */
 function withPicks(h: Home, picks: HeroItem[]): Home {
@@ -217,8 +217,9 @@ export function useHome(profileId: string, live: boolean, look: React.RefObject<
       onMessage('library_updated', again),
       onHouseholdChanged(which => {
         if (which && dataRef.current) {
-          if (fresh.current) fresh.current = withoutThose(fresh.current, which);
-          put(withoutThose(dataRef.current, which));
+          const goes = (i: HeroItem) => !!i.hh && which(i.hh);
+          if (fresh.current) fresh.current = without(fresh.current, goes);
+          put(without(dataRef.current, goes));
         }
         again();
       }),
@@ -280,10 +281,13 @@ export function useHome(profileId: string, live: boolean, look: React.RefObject<
   const remove = useCallback(
     (item: HeroItem, undo = false) => {
       if (!item.id || !dataRef.current) return;
-      const at = dataRef.current.rows.find(r => r.id === CONTINUE)?.items.findIndex(i => i.id === item.id) ?? 0;
+      const nth = dataRef.current.rows.findIndex(r => r.id === CONTINUE);
+      const head = dataRef.current.rows[nth];
+      const at = Math.max(0, head?.items.findIndex(i => i.id === item.id) ?? 0);
       const putBack = () => {
-        if (fresh.current) fresh.current = withBack(fresh.current, item, at);
-        if (dataRef.current) put(withBack(dataRef.current, item, at));
+        if (!head) return; // (it had gone by itself while its menu was open)
+        if (fresh.current) fresh.current = withBack(fresh.current, item, at, head, nth);
+        if (dataRef.current) put(withBack(dataRef.current, item, at, head, nth));
       };
       const p = item.progress;
       const takeBack = () => {
@@ -292,8 +296,9 @@ export function useHome(profileId: string, live: boolean, look: React.RefObject<
           .saveProgress(profileId, item.id, p!.position, p!.duration, item.id.startsWith('torrent|') ? stream : undefined, {undo: true, ...(p!.updatedAt ? {at: p!.updatedAt} : {})})
           .then(putBack, () => showToast("Couldn't undo that"));
       };
-      if (fresh.current) fresh.current = without(fresh.current, item.id);
-      put(without(dataRef.current, item.id));
+      const goes = (i: HeroItem, rowId: string) => rowId === CONTINUE && i.id === item.id;
+      if (fresh.current) fresh.current = without(fresh.current, goes);
+      put(without(dataRef.current, goes));
       const call = item.upNext && item.showId ? api.dismissUpNext(profileId, item.showId, item.id) : api.clearProgress(profileId, item.id);
       call.then(
         () => {
