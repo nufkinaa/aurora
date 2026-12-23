@@ -169,8 +169,9 @@ test("the disk runs full while somebody watches: theirs goes on, only a new one 
   } finally { was ? free.set(remux.HLS_ROOT, was) : free.delete(remux.HLS_ROOT); }
 });
 
-test("a film nobody has looked at yet: its own channels from the first list on, and on its own clock", O, async () => {
-  const film = media.film("new.ts", [...media.picture(30), ...media.tone(30), ...media.x264(48), "-c:a", "ac3", "-ac", "6", "-output_ts_offset", "100", "-f", "mpegts"]);
+test("a film nobody has looked at yet, or a better one put in its place: its own channels from the first list on, and on its own clock", O, async () => {
+  const better = media.film("new.ts", [...media.picture(30), ...media.tone(30), ...media.x264(48), "-c:a", "ac3", "-ac", "6", "-output_ts_offset", "100", "-f", "mpegts"]);
+  const film = path.join(os.tmpdir(), `aurora-new-${process.pid}.ts`);
   const id = newId();
   const app = require("express")();
   require("../src/media/scanner").resolve = (i) => (i === id ? { kind: "video", path: film } : null);
@@ -178,9 +179,20 @@ test("a film nobody has looked at yet: its own channels from the first list on, 
   const server = http.createServer(app);
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   try {
-    const r = await fetch(`http://127.0.0.1:${server.address().port}/stream/transcode/${id}/8/index.m3u8?v=copy&snd=mc&seek=1`);
-    assert.match(await r.text(), /seg00000\.ts\?v=copy&snd=mc/);
-    const at = Number(r.headers.get("x-aurora-base"));
-    assert.ok(at > 4 && at < 9, `it begins at ${at} s of the film`);
-  } finally { await new Promise((r) => { server.closeAllConnections(); server.close(r); }); }
+    for (const before of [null, media.film("old.ts", [...media.picture(30), ...media.tone(30), ...media.x264(48), "-c:a", "ac3", "-ac", "2", "-f", "mpegts"])]) {
+      if (before) {
+        fs.copyFileSync(before, film);
+        await require("../src/media/metadata").probeAsync(film);
+      }
+      fs.copyFileSync(better, film);
+      fs.utimesSync(film, 1.7e9, 1.7e9 + (before ? 60 : 0));
+      const r = await fetch(`http://127.0.0.1:${server.address().port}/stream/transcode/${id}/8/index.m3u8?v=copy&snd=mc&seek=1`);
+      assert.match(await r.text(), /seg00000\.ts\?v=copy&snd=mc/);
+      const at = Number(r.headers.get("x-aurora-base"));
+      assert.ok(at > 4 && at < 9, `it begins at ${at} s of the film`);
+    }
+  } finally {
+    await new Promise((r) => { server.closeAllConnections(); server.close(r); });
+    fs.rmSync(film, { force: true, maxRetries: 5, retryDelay: 200 });
+  }
 });
