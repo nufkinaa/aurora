@@ -59,6 +59,7 @@ jest.mock('../../src/focus', () => ({
 const mockSocket: {hear: Record<string, (d: unknown) => void>} = {hear: {}};
 jest.mock('../../src/realtime', () => ({
   isOpen: () => true,
+  onLibraryNews: () => () => {},
   onMessage: (type: string, fn: (d: unknown) => void) => {
     mockSocket.hear[type] = fn;
     return () => {};
