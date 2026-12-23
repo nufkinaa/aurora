@@ -194,3 +194,21 @@ test('the phone’s player is a player too: a start holds the batches back, its 
   await wait(100);
   expect(await lastRun(new Map(store))).toEqual(['the last run ended while playing']);
 });
+
+test('a film left in the middle of a seek: the next one is not seeking', async () => {
+  const {tel, enter, tell} = boot();
+  await wait(100);
+  enter('ann');
+  tel.setScreen('tv:player');
+  tel.playFirstFrame(900, {});
+  tel.seekStarted(3000);
+  tel.setScreen('tv:player'); // the next episode takes its place
+  tel.playFirstFrame(800, {});
+  expect(tel.seeking()).toBe(false);
+  await wait(600000);
+  tel.seekStarted(600);
+  await wait(700);
+  tel.seekResumed(600);
+  await tell();
+  expect(timed('seek_resume')).toEqual([700]);
+});

@@ -321,7 +321,7 @@ export const setScreen = (pattern: string, back = false) => {
   const was = inPlayer;
   inPlayer = pattern.endsWith(':player'); // (the phone's too)
   playAt = inPlayer ? Date.now() : 0;
-  if (!inPlayer) seekAt = 0;
+  seekAt = 0; // (a seek ends with its film: the next episode opens over this one)
   if (active && inPlayer !== was) markRun(inPlayer ? 'play' : 'fg');
 };
 const sinceNav = (name: string, dim?: string) => {
