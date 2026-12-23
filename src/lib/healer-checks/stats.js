@@ -503,6 +503,6 @@ const checkTrailers = async (ctx = {}) => {
 };
 
 module.exports = {
-  checkPlayback, checkSessions, checkTranscoding, checkDownloadStats, checkMemTrend, checkHelpers, checkTrailers,
+  checkPlayback, checkSessions, checkTranscoding, checkDownloadStats, checkMemTrend, checkHelpers, checkTrailers, fileChangedAt,
   _internals: { judgeTrailers, TRAILER_MIN, judgePlayback, judgeSessions, judgeTranscoding, downloadNumbers, judgeDownloads, memTrend, stuckHelpers, watchSecIn, baselineDays, pruneDays, pathLine },
 };

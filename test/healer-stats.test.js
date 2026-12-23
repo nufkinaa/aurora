@@ -299,6 +299,31 @@ test("a declined file on a drive that is not answering is not asked for: a block
   assert.deepEqual([looks, asked], [["async"], ["0a1b2c3d4e5f-1000"]], "on a drive that answers: looked at, without holding everybody else up");
 });
 
+test("the retry itself, which the healer presses, holds nobody up either: it looks at the one file it was sent for", async (t) => {
+  const fs = require("fs");
+  const scanner = require("../src/media/scanner");
+  const jit = require("../src/media/jit");
+  const actions = require("../src/lib/adminactions");
+  const at = { "0a1b2c3d4e5f": "/mnt/nas/A Film/a.mkv", "111111111111": "/mnt/nas/Another/b.mkv" };
+  const was = { resolve: scanner.resolve, statSync: fs.statSync, stat: fs.promises.stat, list: jit.declinedList, forget: jit.forgetDeclined };
+  const looks = [];
+  const forgot = [];
+  const mine = (p) => Object.values(at).includes(p);
+  scanner.resolve = (id) => (at[id] ? { path: at[id] } : was.resolve(id));
+  fs.statSync = (p, ...rest) => (mine(p) ? (looks.push(`sync ${p}`), { mtimeMs: 5 }) : was.statSync(p, ...rest));
+  fs.promises.stat = (p, ...rest) => (mine(p) ? (looks.push(`async ${p}`), Promise.resolve({ mtimeMs: 5 })) : was.stat(p, ...rest));
+  jit.declinedList = () => [{ key: "0a1b2c3d4e5f-1000", why: "bad index", at: NOW }, { key: "111111111111-2000", why: "bad index", at: NOW }];
+  jit.forgetDeclined = (key) => { forgot.push(key); return true; };
+  t.after(() => { scanner.resolve = was.resolve; fs.statSync = was.statSync; fs.promises.stat = was.stat; jit.declinedList = was.list; jit.forgetDeclined = was.forget; });
+  const press = async (o) => new Promise((done) => actions.start("jit-forget-changed", { ...o, onDone: done }));
+  const run = await press({ by: "healer", subject: "0a1b2c3d4e5f-1000", why: "its file changed" });
+  assert.deepEqual([looks, forgot], [["async /mnt/nas/A Film/a.mkv"], ["0a1b2c3d4e5f-1000"]]);
+  assert.match(run.output, /forgot a\.mkv[\s\S]*Forgot 1 entry whose file changed/);
+  forgot.length = 0;
+  await press({ by: "admin" });
+  assert.deepEqual(forgot, ["0a1b2c3d4e5f-1000", "111111111111-2000"], "pressed by a person: every one that changed");
+});
+
 // ------------------------------------------------------------ downloads
 
 const iso = (ms) => new Date(ms).toISOString();
