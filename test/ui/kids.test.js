@@ -150,11 +150,18 @@ kidsTest("leaving Children mode asks for the passcode: a wrong one is refused, t
   await page.waitForFunction(() => /passcode/.test((document.querySelector('.modal .ask.no .ask-note') || {}).textContent || ""));
   assert.equal(await page.evaluate(() => document.documentElement.hasAttribute("data-kids")), true, "still in Children mode");
 
+  // (a slow line: the whole library takes a moment, and another page is opened before it is there)
+  await page.route("**/api/library*", async (route) => { await new Promise((r) => setTimeout(r, 1200)); await route.continue(); });
   await sheet(page).locator('input[name="pin"]').fill(PIN);
   await sheet(page).locator('[data-ui="child.off"]').click();
   await sheet(page).waitFor({ state: "detached" });
   await page.waitForFunction(() => !document.documentElement.hasAttribute("data-kids"));
   assert.equal((await page.evaluate(async (id) => (await (await fetch(`/api/profiles/${id}/child-mode`)).json()).on, kid.id)), false, "off for the account");
+  // it ends on Home, but nobody is taken there from a page they opened meanwhile
+  await goto("#/shows");
+  await page.waitForFunction(() => /Children mode is off/.test(document.getElementById("toasts").textContent));
+  assert.equal(new URL(page.url()).hash, "#/shows");
+  await gridIs(page, ["Test Show"]);
   // the whole library — the list is asked for again, not reused
   await goto("#/movies");
   await gridIs(page, ["Test Film One", "Test Film Two"]);
