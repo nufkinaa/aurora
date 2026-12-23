@@ -261,6 +261,31 @@ test("a moved title keeps the timing somebody chose for its subtitles, and the p
   assert.deepEqual(Object.keys(subaudio._internals.store.data).filter((k) => k.includes(there)), [], "nothing stays of the files that are gone");
 });
 
+// "Get another version" put an .mp4 where an .mkv was: the title keeps the .mkv's id, by a pin on
+// the new file's path. Without it the film is a new one: no progress, not on My List, unrated.
+test("a title that was replaced by another version keeps its id on the drive it is moved to", { timeout: 150000 }, async () => {
+  const idpins = require("../src/media/idpins");
+  const scanner = require("../src/media/scanner");
+  lowFast();
+  const name = "Replaced Film (2003)";
+  const there = film(A, name);
+  const old = path.join(there, `${name}.mkv`);
+  const video = path.join(there, `${name}.mp4`);
+  fs.renameSync(old, video);
+  const id = scanner.makeId("video", path.join(name, `${name}.mkv`));
+  idpins.pin(video, id, old, Date.now() - 5 * DAY);
+  meta = { [name]: { lastPlayed: Date.now() - 200 * DAY } };
+  playing = [];
+  await fresh([A, B], { scores: { [A]: 92, [B]: 66 } });
+  scanner.scan();
+  assert.equal(scanner.idForPath(video), id);
+  await settle();
+  const here = path.join(lib(B, "Movies"), name, `${name}.mp4`);
+  assert.ok(!fs.existsSync(video) && fs.existsSync(here), "it moved");
+  scanner.scan();
+  assert.equal(scanner.idForPath(here), id, "what people have of it is filed under this id");
+});
+
 test("a restart in the middle of a copy: the move goes on from where it stopped", { timeout: 150000 }, async (t) => {
   for (const d of [A, B]) for (const k of ["Movies", "Shows"]) fs.rmSync(lib(d, k), { recursive: true, force: true }), fs.mkdirSync(lib(d, k), { recursive: true });
   const dir = film(A, "Big Old Film (1990)", 40);

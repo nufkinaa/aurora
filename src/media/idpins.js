@@ -44,6 +44,21 @@ const unpinId = (id) => {
   return n > 0;
 };
 
+// Files Aurora moved to another drive (old path -> { path }): their pins go along. (`at`: a walk
+// that set out before the move does not see the file here)
+const moved = (files, now = Date.now()) => {
+  const d = data();
+  let n = 0;
+  for (const [old, f] of files) {
+    const v = d[norm(old)];
+    if (!v) continue;
+    delete d[norm(old)];
+    d[norm(f.path)] = { ...v, path: f.path, at: now };
+    n++;
+  }
+  if (n) store.save();
+};
+
 // The pins in force for one walk, as a Map(normalised path → id). `lookup` is the
 // walk's own view of a path (scanner.js snapLookup: a stat, null when the folder was
 // read and the file is not in it, undefined when the walk did not look). A pin whose
@@ -68,4 +83,4 @@ const active = (lookup, now = Date.now()) => {
 const rev = () => store.rev;
 const list = () => ({ ...data() });
 
-module.exports = { pin, unpinId, active, rev, list, norm, _internals: { store } };
+module.exports = { pin, unpinId, moved, active, rev, list, norm, _internals: { store } };
