@@ -163,9 +163,15 @@ const extractAll = (videoPath, indices, opts = {}) =>
     if (opts.spawned) { try { opts.spawned(proc); } catch {} }
     let stderr = "";
     proc.stderr.on("data", (d) => { if (stderr.length < 4000) stderr += d; });
-    const killer = setTimeout(() => { try { proc.kill("SIGKILL"); } catch {} }, opts.timeoutMs || 30 * 60 * 1000);
+    // (half an hour of its own: while it stands paused for somebody's film, hours maybe, it does not count)
+    let left = opts.timeoutMs || 30 * 60 * 1000;
+    const step = Math.min(left, 30 * 1000);
+    const killer = setInterval(() => {
+      if (require("./cpuwork").background.isPaused(proc) || (left -= step) > 0) return;
+      try { proc.kill("SIGKILL"); } catch {}
+    }, step);
     const finish = (code) => {
-      clearTimeout(killer);
+      clearInterval(killer);
       for (const i of todo) {
         const f = cacheFileFor(videoPath, mtime, i);
         try {

@@ -274,6 +274,9 @@ const background = {
   // A small helper process (a placeholder picture, a probe): the lowest
   // priority is all its manners — it is not counted and not held back.
   lower,
+  // Is this process paused now, for a viewer's encode? (A time limit on it does not count that
+  // time: subtitles.js extractAll.)
+  isPaused: (child) => [...jobs.values()].some((j) => j.child === child && j.paused),
   list: () => [...jobs.values()].map((j) => ({ id: j.id, kind: j.kind, label: j.label, weight: j.weight, paused: j.paused, since: j.since, pid: (j.child && j.child.pid) || null })),
   // The viewers' encoders are falling behind: stop the newest background job
   // that can be put back in its queue. Returns its label, or null.
