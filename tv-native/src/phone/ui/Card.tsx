@@ -11,6 +11,7 @@ import {lengthWords} from '../../when';
 import {phoneNative} from '../native';
 import {useRests} from '../offline/reach';
 import {colors, radius, ramp, size, type} from '../theme';
+import {fingerOff, fingerOn} from '../touch';
 
 const NEW_FOR = 7 * 24 * 3600 * 1000;
 type Extra = {newEpisode?: boolean; newEpisodeCount?: number; badge?: {text: string} | null};
@@ -79,6 +80,8 @@ function Card({item, width, wide, words, more, picked, onPress, onMenu}: Props) 
       accessibilityActions={menu ? MENU : undefined}
       onAccessibilityAction={menu}
       onPress={() => onPress(item)}
+      onPressIn={choosing ? undefined : () => fingerOn(item)}
+      onPressOut={fingerOff}
       onLongPress={
         menu &&
         (() => {

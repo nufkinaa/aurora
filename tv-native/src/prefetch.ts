@@ -122,6 +122,22 @@ onMove(() => {
   dwell?.();
   dwell = onCard = null;
 });
+/** What a title's page opens with, read into api.ts's memo. */
+const read = (item: HeroItem): Promise<unknown> => {
+  const kind = item.type === 'show' ? 'series' : 'movie';
+  const reads: Promise<unknown>[] = [];
+  if (item.imdbId) reads.push(api.discoverMeta(kind, item.imdbId));
+  if (item.id && !String(item.id).startsWith('torrent|') && item.source !== 'stream') {
+    // (a film to go on with starts right from its card)
+    if (item.type === 'movie' && item.progress && profileId) warmStart(item.id, profileId, item.progress);
+    else reads.push(api.item(item.showId && item.type !== 'show' ? item.showId : item.id, profileId || undefined));
+  }
+  return Promise.all(reads);
+};
+/** The same at once: a finger is on it. */
+export const warmTouch = (item: HeroItem) => {
+  read(item).catch(() => {});
+};
 /** `page` makes the title's page (openItem.ts pageOf), where a press on the card opens it. */
 export const warmItem = (item: HeroItem | null, page?: (item: HeroItem) => void) => {
   dwell?.();
@@ -132,19 +148,11 @@ export const warmItem = (item: HeroItem | null, page?: (item: HeroItem) => void)
     dwell = null;
     // (its page opens with this picture and this name)
     artFirst([heroArt(item), logoArt(imdbOf(item))]);
-    const kind = item.type === 'show' ? 'series' : 'movie';
-    const reads: Promise<unknown>[] = [];
-    if (item.imdbId) reads.push(api.discoverMeta(kind, item.imdbId));
-    if (item.id && !String(item.id).startsWith('torrent|') && item.source !== 'stream') {
-      // (a film to go on with starts right from its card)
-      if (item.type === 'movie' && item.progress && profileId) warmStart(item.id, profileId, item.progress);
-      else reads.push(api.item(item.showId && item.type !== 'show' ? item.showId : item.id, profileId || undefined));
-    }
     const make = () => {
       if (page && onCard === item) dwell = whenSettled(() => page(item), PAGE_DWELL_MS);
     };
     // (made of what was read: one that could not be is not made)
-    Promise.all(reads).then(make, () => {});
+    read(item).then(make, () => {});
   }, DWELL_MS);
 };
 
