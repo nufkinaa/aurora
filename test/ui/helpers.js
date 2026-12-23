@@ -508,11 +508,14 @@ const player = {
       },
     };
   },
+  // (Safari's engine on this machine plays a film only as its file: Test Film Two is an MKV.)
+  here: (srv, id) => { if (safari.on && id === srv.lib.film2.id) throw new safari.NotInWebkit("this build has no HLS and no MediaSource"); },
   // Open #/play/<id> and wait until the picture is really moving.
   // (From a screen of the app, as a viewer gets there: leaving the player
   // goes back in history, and a tab that began on the player has nothing of
   // the app to go back to.)
   open: async (page, srv, id, { query = "", min = 0.5 } = {}) => {
+    player.here(srv, id);
     if (!page.url().startsWith(srv.url)) await goto(page, srv, "#/movies");
     await goto(page, srv, `#/play/${id}${query}`, { selector: "#app .player video" });
     await player.playing(page, { id, min });
@@ -615,10 +618,13 @@ const player = {
   // Move the film without touching anything a viewer would touch (so it does
   // not count as "someone is there"): for getting near the end of an episode.
   jump: (page, seconds) => page.evaluate((s) => { document.querySelector(".player video").currentTime = s; }, seconds),
-  mediaSession: (page) => page.evaluate(() => {
-    const m = navigator.mediaSession && navigator.mediaSession.metadata;
-    return m ? { title: m.title, artist: m.artist, album: m.album, artwork: m.artwork.length } : null;
-  }),
+  mediaSession: async (page) => {
+    if (safari.on && !await page.evaluate(() => "mediaSession" in navigator)) throw new safari.NotInWebkit("this build has no Media Session");
+    return page.evaluate(() => {
+      const m = navigator.mediaSession && navigator.mediaSession.metadata;
+      return m ? { title: m.title, artist: m.artist, album: m.album, artwork: m.artwork.length } : null;
+    });
+  },
 };
 let wakeX = 500;
 

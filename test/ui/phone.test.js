@@ -112,7 +112,7 @@ const measure = () => {
   };
 };
 
-ui.test("an iPhone with an island, from the Home Screen: every screen starts clear of the top controls", { viewport: { width: 393, height: 852 }, device: { screen: { width: 393, height: 852 }, deviceScaleFactor: 2, userAgent: IPHONE } }, async ({ page, context, lib, signIn, freshProfile, goto }) => {
+ui.test("an iPhone with an island, from the Home Screen: every screen starts clear of the top controls", { viewport: { width: 393, height: 852 }, device: { screen: { width: 393, height: 852 }, deviceScaleFactor: 2, hasTouch: true, userAgent: IPHONE } }, async ({ page, context, lib, signIn, freshProfile, goto }) => {
   await emulate(page, context, 59);
   await signIn(await freshProfile());
   const bad = [];
@@ -191,7 +191,7 @@ ui.test("an iPhone, upright and on its side: no field is so small that Safari zo
   assert.deepEqual(small, []);
 });
 
-ui.test("an iPhone on its side: nothing to read or press lies under the island, and the bar's words keep to one line", { viewport: { width: 852, height: 393 }, device: { screen: { width: 852, height: 393 }, deviceScaleFactor: 2, userAgent: IPHONE } }, async ({ page, context, goto, signIn, freshProfile, lib }) => {
+ui.test("an iPhone on its side: nothing to read or press lies under the island, and the bar's words keep to one line", { viewport: { width: 852, height: 393 }, device: { screen: { width: 852, height: 393 }, deviceScaleFactor: 2, hasTouch: true, userAgent: IPHONE } }, async ({ page, context, goto, signIn, freshProfile, lib }) => {
   const cdp = await context.newCDPSession(page);
   await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 0, right: 59, bottom: 21, left: 59 } });
   await signIn(await freshProfile());
@@ -214,13 +214,15 @@ ui.test("an iPhone on its side: nothing to read or press lies under the island, 
       if (Math.max(...high) > Math.min(...high) + 2) out.push(`${route}: the bar's words are ${high.map(Math.round)} high`);
       const mark = document.querySelector("#bar .brand img, #bar .brand svg").getBoundingClientRect();
       if (Math.abs(mark.width - mark.height) > 1) out.push(`${route}: the mark is ${Math.round(mark.width)}x${Math.round(mark.height)}`);
+      const bar = document.getElementById("bar"), over = document.getElementById("face").getBoundingClientRect().right - (innerWidth - parseFloat(getComputedStyle(bar).paddingRight));
+      if (over > 1) out.push(`${route}: the bar runs ${Math.round(over)} px past the page's edge`);
       return out;
     }, route));
   }
   assert.deepEqual([...new Set(bad)], []);
 });
 
-ui.test("a small iPhone on its side: the name of a show under way stands clear of the mark", { viewport: { width: 667, height: 375 }, device: { screen: { width: 667, height: 375 }, deviceScaleFactor: 2, userAgent: IPHONE } }, async ({ page, api, goto, signIn, freshProfile, lib }) => {
+ui.test("a small iPhone on its side: the name of a show under way stands clear of the mark", { viewport: { width: 667, height: 375 }, device: { screen: { width: 667, height: 375 }, deviceScaleFactor: 2, hasTouch: true, userAgent: IPHONE } }, async ({ page, api, goto, signIn, freshProfile, lib }) => {
   const p = await freshProfile();
   await api.setProgress(p, lib.e1.id, 30, 45);
   await signIn(p);
