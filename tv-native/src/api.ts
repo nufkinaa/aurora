@@ -1850,10 +1850,16 @@ export const api = {
   },
   // The genres the catalog can actually serve, so the picker never offers one
   // that comes back empty.
-  catalogGenres: (type: 'movie' | 'show') =>
-    memo(`genres:${type}`, 10 * 60000, () =>
-      request<{ genres: string[] }>(`/api/catalog/genres?type=${encodeURIComponent(type)}`),
-    ),
+  // Kept for the day: the page has its words with its first picture (genresThere), and they are read again behind it.
+  catalogGenres: (type: 'movie' | 'show') => {
+    const key = `genres:${type}`;
+    const run = () =>
+      request<{genres: string[]}>(`/api/catalog/genres?type=${encodeURIComponent(type)}`).then(r => {
+        if (!r.genres?.length) forgetMemo(key); // (the server has none yet)
+        return r;
+      });
+    return memo(key, 10 * 60000, run, false, 24 * 3600000);
+  },
   genresThere: (type: 'movie' | 'show') => there<{genres: string[]}>(`genres:${type}`)?.genres,
   // The AI tab (src/routes/ai.js). status says whether a key is configured.
   aiStatus: () => request<{enabled: boolean}>('/api/ai/status'),

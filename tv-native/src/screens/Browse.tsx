@@ -39,6 +39,8 @@ export default function Browse({route, navigation}: NativeStackScreenProps<RootS
   useRouteShown(!waiting);
 
   const [genres, setGenres] = useState<string[]>(() => api.genresThere(kind) || []);
+  // (they did not come, but posters did: the server is there again)
+  const missing = !genres.length && state === 'ready';
   useEffect(() => {
     let on = true;
     api.catalogGenres(kind).then(
@@ -48,7 +50,7 @@ export default function Browse({route, navigation}: NativeStackScreenProps<RootS
     return () => {
       on = false;
     };
-  }, [kind]);
+  }, [kind, missing]);
 
   const grid = useRef<GridHandle>(null);
 

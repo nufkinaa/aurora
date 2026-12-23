@@ -94,6 +94,17 @@ afterEach(async () => {
   jest.useRealTimers();
 });
 
+test('Movies opened while the server starts again: the genres come with the posters', async () => {
+  for (const k of ['shelf', 'catalog', 'catalogGenres']) mockApi[k].mockRejectedValue(new Error('no line'));
+  await show(Browse, {kind: 'movie'});
+  expect(words().words.length).toBe(2);
+  mockApi.shelf.mockResolvedValue([]);
+  mockApi.catalog.mockResolvedValue({items: films(50), hasMore: true});
+  mockApi.catalogGenres.mockResolvedValue({genres: ['Comedy', 'Drama']});
+  await pass(4000);
+  expect(words().words.map((w: Any) => w.label)).toEqual(['All', 'Recently added', 'Comedy', 'Drama']);
+});
+
 test('"Look again" looks', async () => {
   mockApi.catalog.mockResolvedValue({items: [], hasMore: false});
   await show(Browse, {kind: 'movie'});
