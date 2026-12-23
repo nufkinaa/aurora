@@ -147,6 +147,41 @@ describe('the Detail warm-up on a dwell', () => {
     expect(meta).not.toHaveBeenCalled(); // (the old private timer fired regardless)
   });
 
+  describe('what the press on it needs', () => {
+    let start: jest.SpyInstance;
+    let state: jest.SpyInstance;
+    beforeEach(() => {
+      state = jest.spyOn(api, 'state').mockResolvedValue({progress: {}} as never);
+      start = jest.spyOn(api, 'start').mockResolvedValue({v: 1, reads: null});
+      jest.spyOn(api, 'tvTuning').mockResolvedValue({});
+      setPrefetchProfile('p1');
+    });
+    afterEach(() => {
+      setPrefetchProfile(null);
+      jest.restoreAllMocks();
+    });
+    const rest = (it: object) => {
+      noteMove();
+      warmItem(it as HeroItem);
+      jest.advanceTimersByTime(DWELL_MS);
+      return item.mock.calls.map(c => c[0]);
+    };
+    test('an episode plays from its card: its own file is asked about, not its whole show', () => {
+      expect(rest({id: 'e4', showId: 's1', season: 1, episode: 4, title: 'Four', progress: {position: 604, duration: 2400}})).toEqual(['e4']);
+      expect(start.mock.calls.map(c => c.slice(0, 2))).toEqual([['e4', 600]]);
+      expect(state).toHaveBeenCalledTimes(1); // (where it was left: the player asks nothing before it starts)
+    });
+    test('an episode that is not here opens its show, which is', () => {
+      expect(rest({id: 'stream|tt9|2|1', source: 'stream', away: true, type: 'show', showId: 's1', imdbId: 'tt9', title: 'S'})).toEqual(['s1']);
+      expect(start).not.toHaveBeenCalled();
+      expect(state).not.toHaveBeenCalled();
+    });
+    test('a title of the catalogue that is here opens with the copy that is here', () => {
+      expect(rest({id: 'tt5', source: 'stream', type: 'movie', imdbId: 'tt5', inLibrary: 'lib5', title: 'F'})).toEqual(['lib5']);
+      expect(rest({id: 'tt6', source: 'stream', type: 'movie', imdbId: 'tt6', title: 'G'})).toEqual(['lib5']);
+    });
+  });
+
   const read = async () => {
     for (let i = 0; i < 10; i++) await Promise.resolve();
   };

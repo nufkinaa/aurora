@@ -5,7 +5,7 @@ import {api, DiscoverMeta, forgetMemo, HeroItem, Item, MarkEntry, MyDownload, Pr
 import {adminWord} from '../authFlow';
 import {libMatch, resolveImdb, SLOW_READ_MS} from '../detailLogic';
 import {shareOf, whenWords} from '../downloadsPage';
-import {imdbOf} from '../leadWords';
+import {imdbOf, libraryIdOf} from '../leadWords';
 import {useMe} from '../navSection';
 import {isOpen, onMessage} from '../realtime';
 import type {ReleaseStatus} from '../releaseWords';
@@ -26,9 +26,6 @@ const goneOf = (e: Refused): Gone => ({why: e.status === 403 && !e.passwordReset
 // Where each place was before it was marked as watched here: marked back, it is there again.
 const before = new Map<string, Progress>();
 const MARKS_AT_ONCE = 250; // (one request takes at most this many)
-
-const libraryIdOf = (c: HeroItem): string | null =>
-  c.source === 'stream' ? c.inLibrary || (c.away && c.showId) || null : /^(tt\d|torrent\||stream\|)/.test(String(c.id)) || !c.id ? c.inLibrary || null : c.id;
 
 const findHere = async (kind: 'movie' | 'show', name: string, year: number | null | undefined, imdbId: string | null, fresh = false) => {
   const pool = await api.shelf(kind, fresh);
