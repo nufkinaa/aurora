@@ -480,7 +480,16 @@ scanner.events.on("enriched", async (info) => {
 // back for the library. `gapMs` after the last one at the earliest; somebody waiting
 // (Resync, Undo) gets theirs at once. files: false: no file was written, so no folder
 // is read again.
-const BG_RESCAN_GAP_MS = 30 * 1000;
+//
+// A new library's passes go on for days, and nobody waits for most of what they learn: it
+// comes every five minutes, and every half minute only for a film somebody is watching
+// or one that came in today.
+const BG_RESCAN_GAP_MS = 5 * 60 * 1000;
+const BG_RESCAN_SOON_MS = 30 * 1000;
+const waitedFor = (video) => {
+  const file = scanner.walkedStat(video);
+  return !file || Date.now() - file.mtimeMs < 24 * 3600 * 1000 || require("./src/lib/inuse").streamingNow(scanner.idForPath(video));
+};
 const bgRescan = (() => {
   let timer = null;
   let due = Infinity;
@@ -532,6 +541,7 @@ const bgRescan = (() => {
     }
   };
   require("./src/media/subaudio").events.on("synced", ({ video, source }) => {
+    if (waitedFor(video)) bgRescan({ files: false, gapMs: BG_RESCAN_SOON_MS });
     touched.set(video, source);
     bgRescan({ now: source === "resync" || source === "undo", after: tell });
   });
@@ -543,7 +553,7 @@ const bgRescan = (() => {
   });
 }
 // A file's tracks were just named from their text: the library learns the names.
-require("./src/media/sublang").events.on("detected", () => bgRescan({ files: false }));
+require("./src/media/sublang").events.on("detected", (video) => bgRescan({ files: false, gapMs: waitedFor(video) ? BG_RESCAN_SOON_MS : BG_RESCAN_GAP_MS }));
 
 // Online metadata (genres, synopsis, art) fills in after each scan
 scanner.events.on("scanned", () => online.enrich(scanner.allItems()));
@@ -635,7 +645,7 @@ require("./src/lib/drivecopies").start();
 online.events.on("updated", () => bgRescan({ files: false, waitMs: 0, gapMs: 10 * 1000 }));
 
 ocr.events.on("job", (job) => {
-  if (job.status === "done") bgRescan(); // pick up the new .srt
+  if (job.status === "done") bgRescan({ gapMs: BG_RESCAN_SOON_MS }); // pick up the new .srt
   realtime.broadcastAll({ type: "subtitle_ocr", ...job });
 });
 
