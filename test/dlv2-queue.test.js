@@ -453,6 +453,22 @@ test("two episodes of one pack: what the one gets does not make the other look a
   assert.equal(D.active.get(two.id).main.hs.state, "stalled");
 });
 
+test("a copy that only did not work this time is tried again another week, unlike a fake", async () => {
+  await reset();
+  const [A, B] = ["a", "b"].map(HASH);
+  engine.define(A);
+  engine.define(B);
+  const req = movie(A);
+  sources[req.imdbId] = [source(A), source(B)];
+  const j = downloads.create(req).job;
+  await flush();
+  engine.fail(A, "unknown error");
+  await run(10);
+  assert.equal(jobOf(j.id).infoHash, B);
+  assert.ok(badreleases.match(req.imdbId, { infoHash: A }), "not now");
+  assert.deepEqual(badreleases.forTitle(req.imdbId, T + 7 * 86400e3), []);
+});
+
 test("the bytes are all there and ffprobe says it is not a film: nothing lands, the next copy", async () => {
   await reset();
   const [A, B] = ["a", "b"].map(HASH);

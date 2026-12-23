@@ -2468,7 +2468,7 @@ const switchSource = async (job, rec, { kind, why, lead }) => {
     if (kind !== "language") remember(job, old.infoHash, kind === "dead" ? "stalled" : "failed");
     if (key) {
       try {
-        badreleases.record(key, { infoHash: old.infoHash, release: job.release || old.src.release || null, reason: kind === "dead" ? "dead" : kind === "language" ? "language" : "fake", auto: true, byName: "Aurora" }, wall);
+        badreleases.record(key, { infoHash: old.infoHash, release: job.release || old.src.release || null, reason: kind === "dead" ? "dead" : kind === "language" ? "language" : "fake", passing: kind === "failed", auto: true, byName: "Aurora" }, wall);
       } catch (e) { console.warn("[download] could not file the copy:", errText(e)); }
     }
     const tried = (job.tried || []).filter((x) => !sameHash(x.h, old.infoHash));

@@ -34,3 +34,12 @@ test("a full list: the server's own marks make room, a person's word stays", () 
   assert.equal(B.forTitle("tt3").length, 20);
   assert.ok(marks("tt3").includes("a:sound"));
 });
+
+test("the server's marks: dead and \"did not work\" pass after a few days, a fake does not", () => {
+  const now = Date.now(), week = now + 7 * 86400e3;
+  B.record("tt4", { infoHash: H("a"), reason: "dead", auto: true }, now);
+  B.record("tt4", { infoHash: H("b"), reason: "fake", auto: true, passing: true }, now);
+  B.record("tt4", { infoHash: H("c"), reason: "fake", auto: true }, now);
+  assert.equal(B.forTitle("tt4", now).length, 3);
+  assert.deepEqual(B.forTitle("tt4", week).map((e) => e.h), [H("c")]);
+});

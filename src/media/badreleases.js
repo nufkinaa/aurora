@@ -29,7 +29,8 @@ const REASONS = [
 ];
 // What the SERVER files by itself when a copy will not download (media/downloads.js,
 // media/dlfallback.js), never offered to a person as a reason. A dead swarm can come
-// back, so "dead" expires (DEAD_DAYS); a fake or broken file does not get better.
+// back, so "dead" expires (DEAD_DAYS), and so does what only did not work this time
+// (`passing`); a fake or broken file does not get better.
 const AUTO_REASONS = [
   { id: "dead", label: "No one was sharing it" },
   { id: "fake", label: "Fake or broken file" },
@@ -62,7 +63,7 @@ const match = (key, src) => {
 };
 
 // `auto`: the server filing a copy that would not download ("dead", "fake").
-const record = (key, { infoHash, release, reason, by, byName, rid, auto = false } = {}, now = Date.now()) => {
+const record = (key, { infoHash, release, reason, by, byName, rid, auto = false, passing = false } = {}, now = Date.now()) => {
   if (!key || (!infoHash && !release)) return false;
   const why = auto && validAutoReason(reason) ? reason : validReason(reason) ? reason : "other";
   const k = lc(key);
@@ -77,7 +78,7 @@ const record = (key, { infoHash, release, reason, by, byName, rid, auto = false 
   rest.unshift({
     h, r, rel: release ? String(release).slice(0, 200) : null, why, at: now, by: by || null, byName: byName || null, rid: rid || null,
     ...(auto ? { auto: true } : {}),
-    ...(auto && why === "dead" ? { exp: now + DEAD_DAYS * 86400e3 } : {}),
+    ...(auto && (why === "dead" || passing) ? { exp: now + DEAD_DAYS * 86400e3 } : {}),
     // (a request that is cancelled gives back what was said about the copy before it)
     ...(rid && prev.length ? { was: prev.map(({ was, ...e }) => e) } : {}),
   });
