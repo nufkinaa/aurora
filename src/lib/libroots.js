@@ -7,7 +7,8 @@
 //   under(absPath)   is this path inside one of them?
 //
 // Whoever prunes records of "gone" files asks under() first and keeps what it cannot
-// see. Cached for a few seconds: synchronous stats on a hot path.
+// see. Cached for a few seconds: synchronous stats on a hot path. That they are all
+// there for one second only: the file that is asked about has gone a moment ago.
 "use strict";
 const fs = require("fs");
 const path = require("path");
@@ -40,7 +41,7 @@ const readable = (dir) => {
 };
 
 const missing = (now = Date.now()) => {
-  if (now - cache.at < CACHE_MS) return cache.list;
+  if (now - cache.at < (cache.list.length ? CACHE_MS : 1000)) return cache.list;
   cache = { at: now, list: roots().filter((r) => !readable(r.dir)) };
   return cache.list;
 };

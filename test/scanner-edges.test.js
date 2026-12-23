@@ -353,3 +353,18 @@ test("a look at the new files that found none of them there is no news for anybo
   scanner.enrich();
   assert.equal((await said).probed, 0);
 });
+
+test("a drive pulled out a moment after it was looked at: its files are away, not deleted", () => {
+  const libroots = H.S("lib/libroots");
+  const f = put(second, "Beta (2002)", "Beta (2002).mkv");
+  H.config.LIBRARIES.movies = [movies, second];
+  libroots._reset();
+  assert.equal(libroots.under(f), false);
+  const disk = path.dirname(second);
+  fs.renameSync(disk, `${disk}-pulled`);
+  const clock = Date.now;
+  Date.now = () => clock() + 3000;
+  try {
+    assert.equal(libroots.under(f), true, "(downloads.pruneGone would have forgotten who asked for it)");
+  } finally { Date.now = clock; fs.renameSync(`${disk}-pulled`, disk); libroots._reset(); }
+});
