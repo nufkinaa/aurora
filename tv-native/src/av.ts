@@ -61,7 +61,7 @@ AsyncStorage.getItem(MC_KEY)
   })
   .catch(() => {});
 export const outputsMultichannel = (): boolean => multichannel === true;
-export const outputsDolby = (): boolean => dolby;
+export const outputsDolby = (): boolean => dolby && through; // (not to a player that was built for stereo)
 
 // [round 3] The line this TV last measured (kbit/s; playback/lineRoom.ts reads
 // it from the player's buffer), kept for the next launch. A week old is
@@ -112,8 +112,10 @@ const loadHung = (): Promise<Hung> => AsyncStorage.getItem(HUNG_KEY).then(v => (
 const keepHung = (kept: Hung) => AsyncStorage.setItem(HUNG_KEY, JSON.stringify(kept)).catch(() => {});
 
 const LESS_AGAIN_MS = 5000;
-const read = async (n: AvNative) => {
-  const [caps, lies] = await Promise.all([n.getCapabilities(), loadLies()]);
+let box: NativeAv | null = null; // its last answer
+const read = async (n: AvNative, known: NativeAv | null = null) => {
+  const [caps, lies] = await Promise.all([known || n.getCapabilities(), loadLies()]);
+  box = caps;
   return buildReport(caps, mergeLies(lies, hung), isPhone() ? 'phone' : 'tv');
 };
 let said: Awaited<ReturnType<typeof read>> | null = null;
@@ -121,17 +123,24 @@ let said: Awaited<ReturnType<typeof read>> | null = null;
 // The screen or the sound output is another one than when it was asked, or only now awake: a box that
 // starts before its TV can do nothing, by its own word, and every HDR film came to it made anew.
 let looking = false;
+let missed = false; // it changed once more since the box was asked
 const lookAgain = async () => {
   const n = native();
-  if (!n || !said || !lastPost || !reportedFor || looking) return;
+  if (!n || !said || !lastPost || !reportedFor) return;
+  missed = true;
+  if (looking) return;
   looking = true;
   try {
-    let now = await read(n);
-    if (saysLess(said, now)) {
-      await new Promise<void>(r => setTimeout(r, LESS_AGAIN_MS));
-      now = await read(n);
+    while (missed && reportedFor) {
+      missed = false;
+      let now = await read(n);
+      if (saysLess(said, now)) {
+        await new Promise<void>(r => setTimeout(r, LESS_AGAIN_MS));
+        missed = false;
+        now = await read(n);
+      }
+      if (saysOf(now) !== saysOf(said)) await reportCaps(lastPost, reportedFor, true);
     }
-    if (saysOf(now) !== saysOf(said)) await reportCaps(lastPost, reportedFor, true);
   } catch {
   } finally {
     looking = false;
@@ -143,6 +152,7 @@ const watchOutputs = (n: AvNative) => {
   watching = true;
   n.watchOutputs();
   DeviceEventEmitter.addListener('AuroraAvOutputs', () => {
+    if (Date.now() < blinks) return void lookAgain();
     hung = {};
     noMode.clear();
     lookAgain();
@@ -151,7 +161,8 @@ const watchOutputs = (n: AvNative) => {
 };
 
 /** Say what this box can play, to the server at `serverKey` (once per launch
- *  per server; `force` sends it again — after a lie, or another screen). */
+ *  per server; `force` sends it again, after a lie or on another screen, from
+ *  what the box said last: a film may stand still meanwhile). */
 export const reportCaps = (post: (r: unknown) => Promise<{id?: string}>, serverKey: string, force = false): Promise<string | null> => {
   const n = native();
   if (!n) return Promise.resolve(null);
@@ -160,7 +171,7 @@ export const reportCaps = (post: (r: unknown) => Promise<{id?: string}>, serverK
   reportedFor = serverKey;
   reporting = (async () => {
     try {
-      const report = (said = await read(n));
+      const report = (said = await read(n, force ? box : null));
       multichannel = takesMultichannel(report.audio);
       dolby = takesDolby(report.audio);
       AsyncStorage.setItem(MC_KEY, dolby ? 'dolby' : multichannel ? '1' : '0').catch(() => {});
@@ -181,15 +192,30 @@ export const reportCaps = (post: (r: unknown) => Promise<{id?: string}>, serverK
   return reporting;
 };
 
+// Does the box still say that it takes this sound? With a soundbar that is still waking, or headphones just
+// put on, what the film was started on is an old answer.
+const stillTakes = async (forms: string[]) => {
+  const n = native();
+  if (n) box = await n.getCapabilities();
+  return forms.every(x => !!box?.passthrough?.includes(x));
+};
+
 /** A capability this box claimed and could not deliver: kept on the box, and
- *  the report sent again without it (the next title already plays by it). */
-export const noteLie = async (lie: Lies | null): Promise<void> => {
-  if (!lie) return;
+ *  the report sent again without it (the next title already plays by it).
+ *  `silent`: the player found no output for the sound at all. It asks as the report does, so the box says
+ *  another thing by now, or it is this film's channels (an old one in mono): nothing against the others. */
+export const noteLie = async (lie: Lies | null, silent = false): Promise<void> => {
+  // (stereo was asked for: it was the app that let nothing through, not the box)
+  if (!lie || (lie.passthrough && !through)) return;
   if (lie.passthrough?.includes('ac3')) dolby = false; // (at once: the next address is made now)
   try {
-    const next = mergeLies(await loadLies(), lie);
-    await AsyncStorage.setItem(LIES_KEY, JSON.stringify({at: Date.now(), lies: next}));
-    console.log('[av] a capability did not hold:', JSON.stringify(lie));
+    if (!lie.passthrough || ((await stillTakes(lie.passthrough)) && !silent)) {
+      const kept = await loadLies();
+      const next = mergeLies(kept, lie);
+      // (one that is known already does not begin the month again, for the others with it)
+      if (JSON.stringify(next) !== JSON.stringify(kept)) await AsyncStorage.setItem(LIES_KEY, JSON.stringify({at: Date.now(), lies: next}));
+      console.log('[av] a capability did not hold:', JSON.stringify(lie));
+    }
   } catch {}
   if (lastPost && reportedFor) await reportCaps(lastPost, reportedFor, true);
 };
@@ -215,6 +241,12 @@ export const noteHeard = async (form: string) => {
 };
 
 // ---------------------------------------------------------------- the screen
+// Our own change of rate takes the sound's connection down for a moment as well, and comes back as if a
+// soundbar had been switched on. Until `blinks` a change is taken for our own.
+const BLINK_MS = 10000;
+let blinks = 0;
+let changes = false; // this screen has changed its rate for a film
+
 /** The screen to the film's frame rate. Never throws: an answer of "not
  *  switched" (no matching mode, already right, no native side) is as good as
  *  any for the caller, which starts the film either way. */
@@ -241,6 +273,10 @@ const askMode = async (fps: number, settleMs: number): Promise<FrameRateResult> 
     });
     const r = await Promise.race([n.matchFrameRate(fps, FRAME_RATE_WAIT_MS, settleMs), late]);
     if (timer) clearTimeout(timer);
+    if (r.switched) {
+      changes = true;
+      blinks = Date.now() + BLINK_MS;
+    }
     return r;
   } catch (e) {
     return {switched: false, reason: String((e as Error)?.message || e)};
@@ -249,13 +285,16 @@ const askMode = async (fps: number, settleMs: number): Promise<FrameRateResult> 
 
 /** The screen's own mode again (after `delayMs`; a match asked meanwhile cancels it). */
 export const restoreFrameRate = (delayMs = 1500) => {
+  if (changes) blinks = Date.now() + delayMs + BLINK_MS;
   try {
     native()?.restoreFrameRate(delayMs);
   } catch {}
 };
 
 // ---------------------------------------------------------------- the sound
+let through = true;
 export const setPassthrough = (on: boolean) => {
+  through = on;
   try {
     native()?.setPassthrough(on);
   } catch {}

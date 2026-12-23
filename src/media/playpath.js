@@ -189,9 +189,13 @@ const videoVerdict = (f, caps) => {
   return { ok: true, why: `${v.codec} ${need || ""}${h.as !== "sdr" ? ` ${h.as}` : ""}${h.why ? ` (${h.why})` : ""}`.replace(/\s+/g, " ").trim() };
 };
 
-// The forms a track can be passed through as, the richest first.
-const passForms = (t) =>
-  t.codec === "eac3" && t.atmos ? ["eac3-joc", "eac3"] : t.codec === "dtshd" ? ["dtshd", "dts"] : t.codec === "truehd" ? ["truehd"] : [t.codec];
+// The forms a track can be passed through as, the richest first. (DTS-HD in 7.1 has the one: the box was
+// asked for just that, its DTS core with it, and one that takes DTS in 5.1 alone plays the film silent.)
+// `refused`: the richer ones a box claims and did not deliver. Its player sends them all the same.
+const passForms = (t, refused = []) => {
+  const [rich, plain] = t.codec === "eac3" && t.atmos ? ["eac3-joc", "eac3"] : t.codec === "dtshd" ? ["dtshd", t.channels > 6 ? null : "dts"] : [t.codec];
+  return plain && !refused.includes(rich) ? [rich, plain] : [rich];
+};
 // The decoder that plays the track (a DTS core decoder plays DTS-HD's core,
 // an E-AC-3 decoder plays Atmos' E-AC-3 bed).
 const decodeForms = (t) => (t.codec === "dtshd" ? ["dtshd", "dts"] : t.codec === "eac3" ? ["eac3"] : [t.codec]);
@@ -203,7 +207,7 @@ const audioVerdict = (t, caps, prefs = {}) => {
   if (!t || !t.codec) return { audio: "decode", why: "no audio" };
   const a = caps.audio || {};
   if (prefs.surround !== "stereo" && BITSTREAM.has(t.codec)) {
-    const form = passForms(t).find((x) => (a.passthrough || []).includes(x));
+    const form = passForms(t, a.refused).find((x) => (a.passthrough || []).includes(x));
     if (form) return { audio: "passthrough", form, why: `${form} passthrough${form === "eac3-joc" ? " (atmos)" : ""}` };
   }
   const dec = decodeForms(t).find((x) => (a.decode || []).includes(x));
