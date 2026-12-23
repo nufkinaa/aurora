@@ -436,10 +436,8 @@ const step = ({ on = true, inWindow: inside = false, forced = false, busy = fals
       if (!job.paused) return "pause";
       return job.pausedMs >= timing.maxPauseMs ? "stop" : "hold";
     }
-    if (job.paused) {
-      if (job.pausedMs >= timing.maxPauseMs) return "stop";
-      return quietMs >= timing.resumeQuietMs ? "resume" : "hold";
-    }
+    // (they are done: it goes on in a moment, however long they watched)
+    if (job.paused) return quietMs >= timing.resumeQuietMs ? "resume" : "hold";
     return "go-on";
   }
   if (!allowed || !pending) return "idle";
