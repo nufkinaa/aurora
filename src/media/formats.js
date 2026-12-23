@@ -30,7 +30,7 @@ const DTSHDMA = reSnd("dts[ ._-]?hd[ ._-]?ma");
 const DTSHD = reSnd("dts[ ._-]?hd(?:[ ._-]?hra)?");
 const TRUEHD = reSnd("true[ ._-]?hd");
 const DTS = reSnd("dts");
-const DDP = /(?<![A-Za-z0-9])(?:ddp|dd\+|e[ ._-]?ac[ ._-]?3|dolby[ ._-]?digital[ ._-]?plus)(?![A-Za-z])/i;
+const DDP = /(?<![A-Za-z0-9])(?:ddp(?:lus)?|dd\+|e[ ._-]?ac[ ._-]?3|dolby[ ._-]?digital[ ._-]?plus)(?![A-Za-z])/i;
 const DD = /(?<![A-Za-z0-9])(?:dd|ac[ ._-]?3|dolby[ ._-]?digital)(?:[ ._-]?[257]\.?[01])?(?![A-Za-z])/i;
 
 const formats = (...parts) => {

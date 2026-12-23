@@ -30,6 +30,7 @@ test("sound: one badge, the best the name says", () => {
     ["Film.2024.1080p.BluRay.DTS.x264-GRP", ["DTS"]],
     ["Film.2024.1080p.WEB-DL.DD+5.1.H.264", ["Dolby Digital+"]],
     ["Film.2024.1080p.WEB-DL.EAC3.H.264", ["Dolby Digital+"]],
+    ["Film.2024.1080p.WEB-DL.DDPlus5.1.H.264", ["Dolby Digital+"]],
     ["Film.2024.1080p.WEB-DL.DD5.1.H.264", ["Dolby Digital"]],
     ["Film.2024.720p.BluRay.AC3.x264", ["Dolby Digital"]],
     ["Film.2024.1080p.BluRay.TrueHD.Atmos.7.1", ["Dolby Atmos"]],
