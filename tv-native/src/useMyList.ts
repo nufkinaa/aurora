@@ -9,7 +9,6 @@ import {finishedOf, freshShows, ListView, ordered} from './listOrder';
 import {onListChanged, sameTitle, setMyList} from './myList';
 import {registerProfileCache} from './profileScope';
 import {onMessage} from './realtime';
-import {useAwake} from './useAwake';
 
 // The first look waits this long for the days; later ones are there the next time.
 const CALENDAR_WAIT = 2000;
@@ -91,14 +90,12 @@ export function useMyList(profileId: string, live: boolean) {
       if (alive.current && !kept) setFailed(true);
     }
   }, [profileId, show]);
-  // on every return: a title's page may have changed the list, or watched some of it (and so may the phone, while
-  // the TV slept: its Wi-Fi wakes later than its picture)
-  const awake = useAwake(live);
+  // (the TV slept with it open: its Wi-Fi wakes later than its picture)
+  useEffect(() => (live ? onMessage('welcome', read) : undefined), [live, read]);
+  // on every return: a title's page may have changed the list, or watched some of it
   useEffect(() => {
-    if (!awake) return;
-    read();
-    return onMessage('welcome', read);
-  }, [awake, read]);
+    if (live) read();
+  }, [live, read]);
   useEffect(() => onHouseholdChanged(read), [read]);
 
   const drop = useCallback(
