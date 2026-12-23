@@ -68,9 +68,9 @@ const backgroundOf = (item: HeroItem) => {
   const id = imdbOf(item);
   return id ? `${HUB}/background/medium/${id}/img` : null;
 };
-/** A title's lying pictures, best first: the catalogue's, its own, and last its poster. */
+/** A title's lying pictures, best first: the catalogue's, its own (mostly the same one), and last its poster. */
 export function lyingPictures(item: HeroItem): string[] {
-  return [backgroundOf(item), item.backdrop, item.cover || item.poster].filter(Boolean) as string[];
+  return [...new Set([backgroundOf(item), item.backdrop, item.cover || item.poster])].filter(Boolean) as string[];
 }
 
 // ---- the first screen of Home and of a title's page ----

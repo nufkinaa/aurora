@@ -2,7 +2,7 @@
 // the address and headers are the card's own, the plan is bounded, nothing
 // starts during a run of presses, and a move drops what had not started.
 import {setActiveProfile, setBaseUrl, setSession, HeroItem} from '../../src/api';
-import {cardArt, heroArt, heroStandIn, prefetchable} from '../../src/cardArt';
+import {cardArt, heroArt, heroStandIn, lyingPictures, prefetchable} from '../../src/cardArt';
 import {blurOf, forgetDrawn, markDrawn, takeBlur, wasDrawn} from '../../src/blur';
 import {clearImageMemory} from '../../src/perfTier';
 import {clearProfileCaches} from '../../src/profileScope';
@@ -84,6 +84,11 @@ describe('what stands in for a title\'s large picture', () => {
     const it = {...poster(4), imdbId: 'tt1004', backdrop: 'https://image.tmdb.org/t/p/original/a.jpg'} as HeroItem;
     expect(heroStandIn(it).src!.uri).toContain(encodeURIComponent(it.backdrop!));
     expect(heroStandIn(it).blur).toBe(false);
+  });
+  test('a lying card tries each picture once: the same address again would never answer, and the poster never come', () => {
+    const it = {...poster(4), imdbId: 'tt1004', backdrop: hub} as HeroItem;
+    expect(lyingPictures(it)).toEqual([hub, it.poster]);
+    expect(lyingPictures({...it, backdrop: 'https://image.tmdb.org/t/p/original/a.jpg'})).toHaveLength(3);
   });
   test('nothing, when it has nothing', () => {
     expect(heroStandIn({id: 'n', title: 'n', type: 'movie'} as HeroItem).src).toBeNull();
