@@ -9,11 +9,12 @@ import {showToast} from './toast';
 import {registerProfileCache} from './profileScope';
 import {bestClock, ClockSample, clockFrom} from './partySync';
 
-export const party: {current: Party | null; role: 'host' | 'guest' | null; me: string | null; aside: boolean} = {
+export const party: {current: Party | null; role: 'host' | 'guest' | null; me: string | null; aside: boolean; fresh: boolean} = {
   current: null,
   role: null,
   me: null, // this member's id in the party (person + device)
   aside: false, // its film stands, out of sight (sayAside)
+  fresh: false, // made here from a title's page, nobody has pressed anything: it begins with this one's film
 };
 
 // This TV's id for parties: the server knows a member by person + device,
@@ -124,6 +125,7 @@ export const createParty = async (item: PartyItem, to: string[] = []) => {
   const p = await ask({type: 'party_create', item, device: deviceId, to}, 3000);
   party.current = p;
   party.role = 'host';
+  party.fresh = true;
   party.me = p.you || null;
   syncClock();
   return p;
@@ -132,6 +134,7 @@ export const joinParty = async (code: string) => {
   const p = await ask({type: 'party_join', code: String(code || '').toUpperCase().trim(), device: deviceId}, 7000);
   party.current = p;
   party.role = roleOf(p); // back on the same TV, a host is still the host
+  party.fresh = false;
   party.me = p.you || null;
   if (p.now) clockOffset = p.now - Date.now(); // (nearly; the pings make it exact)
   syncClock();
@@ -231,6 +234,7 @@ export const sendPartyState = (playing: boolean, position: number, kind: PartySt
     party.current.waiting = [];
     for (const fn of listeners.update) fn(party.current);
   }
+  if (playing || kind !== 'sync') party.fresh = false;
   const pos = Math.max(0, position || 0);
   const at = clockKnown() ? Math.round(serverNow()) : undefined;
   party.current.state = {playing: !!playing, position: pos, at: at || serverNow()};
@@ -292,6 +296,7 @@ onMessage('party_update', d => {
 onMessage('party_state', d => {
   if (!party.current || d.code !== party.current.code) return;
   const st = d as unknown as PartyStateMsg;
+  party.fresh = false;
   party.current.state = {playing: st.playing, position: st.position, at: st.at};
   party.current.waiting = st.kind === 'wait' ? st.waiting || [] : [];
   for (const fn of listeners.state) fn(st);

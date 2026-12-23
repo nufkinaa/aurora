@@ -252,8 +252,9 @@ export const openAt = (p: Session): number | null => {
   const at = targetOf(st, serverNow()) + (st.playing ? OPEN_AHEAD_S : 0);
   return p.dur ? Math.min(at, Math.max(0, p.dur - 10)) : at;
 };
-// Its film has begun, or somebody has moved it: there is a place to land on.
-const begun = (one: NonNullable<typeof party.current>) => !!one.state && (one.state.playing || one.state.position > 0);
+// Its film has begun, or somebody has moved it: there is a place to land on. (Made from the page of a film
+// begun before it has a place too, but begins only with the film that asks here.)
+const begun = (one: NonNullable<typeof party.current>) => !!one.state && (one.state.playing || (one.state.position > 0 && !party.fresh));
 /** Out again: a leader hands over, and nobody else's film stops. */
 const goOut = (one: NonNullable<typeof party.current>) => leaveParty({handover: party.role === 'host' && one.members.length > 1});
 
@@ -302,6 +303,7 @@ export const addTogether = (p: Session) => {
       p.set({party: one});
       track('feat', {f: 'party_start'});
       sendPartyState(!p.s.paused, p.cur, 'sync'); // it begins where this film is
+      party.fresh = false;
     } catch (e) {
       p.tell(`That didn't work. ${(e as Error).message}`);
     } finally {

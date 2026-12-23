@@ -2,7 +2,7 @@
 // how long it stands before it goes with them, and what is left of the party when one of them goes.
 import {act} from 'react-test-renderer';
 import {close, episode, film, key, mockSent, mockServer, mockVideo, nav, open, press, Props, report, said, settle, start, told, wait} from './player-rig';
-import {party} from '../../src/party';
+import {createParty, party, sendPartyState} from '../../src/party';
 
 const room = (state: object, o: object = {}) => ({
   code: 'ABCD',
@@ -47,7 +47,7 @@ const sent = () => mockSent.filter(d => d.type !== 'party_ping');
 afterEach(() => {
   delete (mockSent as {push?: unknown}).push;
   // (what a player left behind on purpose, for the next one)
-  Object.assign(party, {current: null, role: null, me: null, aside: false});
+  Object.assign(party, {current: null, role: null, me: null, aside: false, fresh: false});
 });
 
 describe('joining a film that plays', () => {
@@ -126,6 +126,37 @@ describe('a player made anew in the party ("Picture: Best", "Try again")', () =>
     await picture();
     await wait(2000);
     expect(sent()).toContainEqual({type: 'party_buffer', buffering: false, position: 700});
+  });
+});
+
+describe('a party made from the title’s page, of a film begun before', () => {
+  const made = async () => {
+    const one = createParty({id: 'f1'} as never);
+    await told('party_created', {party: room({playing: false, position: 0}, {you: 'h'})});
+    await one;
+    sendPartyState(false, 1200, 'sync'); // (where it was: src/phone/title/More.tsx)
+    await told('party_update', {party: room({playing: false, position: 1200}, {you: 'h'}), joined: 'Me'});
+  };
+  beforeEach(() => {
+    mockServer.state = {progress: {f1: {position: 1200, duration: 6000}}};
+  });
+
+  test('it begins with the film of the one who made it', async () => {
+    await made();
+    await open(film, {party: 'ABCD'});
+    await picture();
+    await wait(2000);
+    expect(mockVideo.props.paused).toBe(false);
+    expect(sent().pop()).toMatchObject({type: 'party_state', playing: true});
+  });
+
+  test('somebody pressed Pause before that film was there: it stands with them', async () => {
+    await made();
+    await open(film, {party: 'ABCD'});
+    await state('pause', false, 1200, {by: 'Me'});
+    await picture();
+    await wait(2000);
+    expect(mockVideo.props.paused).toBe(true);
   });
 });
 
