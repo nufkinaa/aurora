@@ -69,6 +69,7 @@ const PROFILE: Record<string, string[]> = {
 // file → variable → why it is NOT a profile's
 const DEVICE: Record<string, Record<string, string>> = {
   'character.tsx': {byId: "a constant (Aurora's own faces, by their emoji)"},
+  'components/HeroTrailer.tsx': {late: 'about the line: how many trailers were not there in time'},
   // children mode (2026-11-11)
   'choose.ts': {SKIP: 'a constant (the rows Help me choose leaves out)'},
   'listOrder.ts': {collator: 'a cache: how this device sorts titles'},

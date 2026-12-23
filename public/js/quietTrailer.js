@@ -11,6 +11,7 @@ import { playerPrefs } from "./store.js";
 import { trailersWanted } from "./state.js";
 import { loadHlsScript } from "./player/hls.js";
 import { allowed } from "./prefetch.js";
+import { carries } from "./net.js";
 import { relight } from "./hero.js";
 import { land } from "./land.js";
 import { track } from "./usage.js";
@@ -19,6 +20,7 @@ const REST_MS = 5000; // this long still, and it begins
 const AHEAD_MS = 1200; // fetched from here on, so that it begins at once
 const GIVE_UP_MS = 12000; // not here by then: the picture stays
 const STUCK_MS = 2500;
+const FILM_KBPS = 4000; // the line must be known to carry this: a slow one is found out only after half a minute
 const IN_A_ROW = 4; // nobody is there: no more than this many
 const TICK_MS = 125;
 const FADE_MS = 900; // (css/n/hero.css, .hero-film)
@@ -250,7 +252,7 @@ export const quietTrailer = ({ onEnd }) => {
     r.rest = !busyPage() && scrollY < 40 ? r.rest + TICK_MS : 0;
     if (r.asked) r.late += TICK_MS;
     if (r.late > GIVE_UP_MS) return stop();
-    if (r.rest >= AHEAD_MS && !r.asked) { r.asked = true; fetchIt(r); }
+    if (r.rest >= AHEAD_MS && !r.asked && carries(FILM_KBPS)) { r.asked = true; fetchIt(r); }
     if (r.rest >= REST_MS && !r.going && film && film.ready()) {
       r.going = true;
       Promise.resolve(film.start()).then(() => { if (run === r) show(r); }).catch(() => { if (run === r) stop(); });

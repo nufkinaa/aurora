@@ -25,6 +25,8 @@ const LOAD_MS = 3250; // and from here on the first of it is fetched
 const GIVE_UP_MS = 14_000;
 const IN_A_ROW = 4; // nobody is there: no more than this many
 const had = new Set<string>(); // each title once, until Aurora is opened again
+const LATE = 2; // so many were not there in time: the line is too thin for them, until Aurora is opened again
+let late = 0;
 registerProfileCache('quiet trailers', () => had.clear());
 
 type Showing = {trailer: ResolvedTrailer; key: string; on: boolean; muted: boolean};
@@ -121,7 +123,7 @@ export function useQuietTrailer(film: Film, rules: Rules) {
       if (AppState.currentState !== 'active') return end(true);
       const f = film.get();
       if (f?.on) return r.current.there() ? undefined : end();
-      const item = row < IN_A_ROW && !isLite() && personNow()?.homeTrailers !== false ? r.current.may() : null;
+      const item = row < IN_A_ROW && late < LATE && !isLite() && personNow()?.homeTrailers !== false ? r.current.may() : null;
       const id = item && imdbOf(item);
       if (!item || !id || had.has(id) || id !== key) {
         if (f && !had.has(f.key)) end(true);
@@ -140,6 +142,7 @@ export function useQuietTrailer(film: Film, rules: Rules) {
       }
       if (found === null || rest > GIVE_UP_MS) {
         had.add(id);
+        if (f && !ready) late++;
         if (f) end(true);
         return;
       }

@@ -60,6 +60,7 @@ file's git history.
 - **On a phone the picture shows what it is of.** A phone has room for a third of a wide picture, and Aurora picks which third. It took a wall for a face now and then ("East of Eden"); it looks at what is in focus now, on the website and in the app. Tuned and compared by eye on 630 pictures.
 - **Another version of the subtitles is one press away**, right under the language ("Another version, 1 of 2"); it was behind "Not in time?". On the website the subtitles stand beside the open panel, not under it.
 - **A screen that is stuck in a watch party is waited for.** A TV or phone on a bad line was left up to 23 seconds behind after a jump; now the others wait for it after 6.
+- **A slow line is known sooner**, and with less asked of it: 43 seconds instead of 58, three test downloads instead of six (on 800 kbit/s). A trailer on Home waits until the line is known to carry one; on the TV two that did not come in time are the last.
 - **"Getting ready, 40%"**: a film the server first has to make fit for the phone says how far it is.
 - Fixed: "Switch profile" on the phone closed the app now and then; a title's drawn name that was half black on the night ("The Queen's Gambit").
 - **Hebrew subtitles: the dash of a conversation stands at the start of its line.** In the many files written for old players Aurora put the full stop back in its place, but left the dash at the wrong end ("שוב-."): 240 lines in one film. Quotation marks and "?!" go to their right ends too (163 of 209 Hebrew files on the house server were affected).

@@ -305,10 +305,11 @@ export const probe = async ({ kb = PROBE_KB } = {}) => {
     }
     const m = timeProbe({ t0, tHeaders, chunks });
     if (!m) return null;
-    // One slow reading is not a slow line (the probe may have shared it with a screenful of
+    // One small slow reading is not a slow line (the probe may have shared it with a screenful of
     // posters): look again when the page is quiet, with a bigger download; it counts when the
-    // second look agrees. The caller still gets the reading.
-    if (m.kbps < SLOW_KBPS && tier !== "slow" && !confirming) {
+    // second look agrees. The caller still gets the reading. (The bigger ones are second looks
+    // already, and count: asking twice each time took 79 s and 2.3 MB to find a slow line slow.)
+    if (m.kbps < SLOW_KBPS && kb < CONFIRM_KB && tier !== "slow" && !confirming) {
       confirming = true;
       setTimeout(() => whenQuiet(() => {
         if (behindFilm()) { confirming = false; return; }
@@ -334,6 +335,8 @@ export const netTier = () => tier;
 // "be lighter": smaller pictures, no prefetch, no trailers
 export const lite = () => tier === "slow";
 export const fastNet = () => tier === "fast";
+// The line was measured, and carries this much: for what nobody asked for (a trailer in the hero).
+export const carries = (kbps) => dataMode() === "full" || (measured().kbps || 0) >= kbps;
 
 // Which capped stream fits a line: the 720p one runs at up to ~2.4 Mbit/s all
 // in, the 480p one at ~1.1 — so 720p only for a line with room for it. With
