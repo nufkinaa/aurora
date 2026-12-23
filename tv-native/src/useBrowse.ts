@@ -14,9 +14,14 @@ const BACKOFF = [3000, 8000, 20000];
 // The first posters wait this long for what is here; after that it is woven in from the next page on.
 const LIBRARY_WAIT = 700;
 const KEPT_FOR = 60 * 60 * 1000;
+// Two rows of posters. When less of a page fits (Children mode, "Not watched yet"), the next one is read too.
+const ENOUGH = 14;
+// This many pages in a row with nothing new are the end (Children mode can take all of a page out).
+const EMPTY = 4;
 
-type Run = {view: View; shelf: Shelf | null; items: HeroItem[]; page: number; over: boolean; at: number};
-const startOf = (view: View): Run => ({view, shelf: null, items: [], page: -1, over: false, at: Date.now()});
+// `met`: what the catalogue has sent of it; `empty`: pages in a row that brought nothing new
+type Run = {view: View; shelf: Shelf | null; items: HeroItem[]; page: number; over: boolean; at: number; met: Set<string>; empty: number};
+const startOf = (view: View): Run => ({view, shelf: null, items: [], page: -1, over: false, at: Date.now(), met: new Set(), empty: 0});
 export type Shown = {
   view: View;
   items: HeroItem[];
@@ -55,20 +60,24 @@ async function readOn(r: Run, kind: Kind, mine: Mine, left: () => boolean): Prom
       const page = await api.catalog({type: kind, category: catalogueOf(view), genre: genreOf(view) || null, page: r.page + 1});
       let on = r.shelf;
       if (!on) {
-        const l = await Promise.race([library.catch(() => null), nothing(LIBRARY_WAIT)]);
+        const all = library.catch(() => null);
+        const l = await (page.items?.length ? Promise.race([all, nothing(LIBRARY_WAIT)]) : all);
         on = await shelf(l || []);
         if (l) r.shelf = on;
       }
       if (left()) return null;
-      r.items = append(r.items, on.add(page.items || [], !page.hasMore));
-      r.over = !page.hasMore;
+      const fresh = (page.items || []).filter(i => i.imdbId && !r.met.has(i.imdbId) && r.met.add(i.imdbId));
+      r.empty = fresh.length ? 0 : r.empty + 1;
+      // (and not before what is here has come in too)
+      r.over = (!page.hasMore && !!r.shelf) || r.empty >= EMPTY;
+      r.items = append(r.items, on.add(fresh, r.over));
     }
     r.page++;
     kept.set(kind, r);
     return true;
   } catch {
     // the catalogue is out of reach: what is here can be seen all the same
-    if (r.page < 0 && !hereOnly(view) && !r.items.length) {
+    if (!hereOnly(view) && !r.items.length) {
       const l = await library.catch(() => null);
       if (l) {
         r.shelf = await shelf(l);
@@ -96,7 +105,7 @@ const append = (have: HeroItem[], more: HeroItem[]) => {
 export function useBrowse(kind: Kind, profileId: string) {
   const [back] = useState(() => still(kind));
   const run = useRef<Run>(back || startOf(PLAIN));
-  const [shown, setShown] = useState<Shown>({view: run.current.view, items: run.current.items, state: back ? 'ready' : 'first'});
+  const [shown, setShown] = useState<Shown>({view: run.current.view, items: run.current.items, state: back && (back.items.length || back.over) ? 'ready' : 'first'});
   const live = useIsLive();
   const liveRef = useRef(live);
   liveRef.current = live;
@@ -116,19 +125,23 @@ export function useBrowse(kind: Kind, profileId: string) {
     busy.current = true;
     const my = turn.current;
     const old = () => my !== turn.current;
-    const first = r.page < 0;
     const {view} = r;
-    if (!first) defer(() => setShown(s => ({...s, state: 'more'})));
-    const well = await readOn(r, kind, history, old);
-    if (well === null) return;
-    busy.current = false;
-    if (well) {
+    const enough = r.items.length + ENOUGH;
+    for (let more = true; more; ) {
+      const first = r.page < 0 || !r.items.length;
+      if (!first) defer(() => setShown(s => (s.state === 'more' ? s : {...s, state: 'more'})));
+      const well = await readOn(r, kind, history, old);
+      if (well === null) return;
+      if (!well) break;
       fails.current = 0;
-      const now: Shown = {view, items: r.items, state: 'ready'};
-      if (first) setShown(now);
-      else defer(() => setShown(now));
-      return;
+      more = !r.over && r.items.length < enough;
+      busy.current = more;
+      const now: Shown = {view, items: r.items, state: more ? 'more' : 'ready'};
+      if (!first) defer(() => setShown(now));
+      else if (r.items.length || !more) setShown(now);
+      if (!more) return;
     }
+    busy.current = false;
     setShown({view, items: r.items, state: 'failed'});
     const after = BACKOFF[fails.current++];
     const again = () => {
@@ -154,7 +167,7 @@ export function useBrowse(kind: Kind, profileId: string) {
   );
 
   useEffect(() => {
-    if (run.current.page < 0) next();
+    if (run.current.items.length < ENOUGH) next();
     return () => {
       turn.current++;
       if (timer.current) clearTimeout(timer.current);

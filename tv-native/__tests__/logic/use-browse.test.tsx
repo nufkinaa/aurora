@@ -85,3 +85,40 @@ test('a page warmed long ago is warmed again', async () => {
   await enter();
   expect([names()[0], b.shown.state, mockCatalog.mock.calls.length]).toEqual(['Film 100', 'ready', 2]); // (and the page opens with it)
 });
+
+test('Children mode takes all of the first page out: the wall is what the next pages have', async () => {
+  pages({items: [], hasMore: true}, {items: films(0, 3), hasMore: true}, {items: films(3, 20), hasMore: true});
+  await enter();
+  expect([names().length, b.shown.state, mockCatalog.mock.calls.length]).toEqual([23, 'ready', 3]);
+});
+
+test('four pages in a row with nothing are the end', async () => {
+  mockCatalog.mockResolvedValue({items: [], hasMore: true});
+  await enter();
+  expect([names(), b.shown.state, mockCatalog.mock.calls.length]).toEqual([[], 'ready', 4]);
+});
+
+test('"Not watched yet": a page this person has seen all of is not the end', async () => {
+  mockState.mockResolvedValue({streamProgress: Object.fromEntries(films(0, 50).map(i => [i.imdbId, {finished: true}]))});
+  pages({items: films(0, 50), hasMore: true}, {items: films(50, 50), hasMore: true});
+  await enter();
+  await open({unseen: true});
+  expect([names().length, names()[0], b.shown.state]).toEqual([50, 'Film 50', 'ready']);
+});
+
+test('a catalogue that sends its last page again and again ends', async () => {
+  mockCatalog.mockResolvedValue({items: films(0, 50), hasMore: true});
+  await enter();
+  for (let i = 0; i < 8; i++) await more();
+  expect([names().length, mockCatalog.mock.calls.length]).toEqual([50, 5]);
+});
+
+test('what is here comes in also when it is slower than the only page of a genre', async () => {
+  mockShelf.mockReturnValue(new Promise(ok => setTimeout(() => ok([mine(900, 1), mine(901, 2)]), 5000)));
+  pages({items: films(0, 5), hasMore: false});
+  await enter();
+  await pass(1000);
+  expect([names().length, b.shown.state]).toEqual([5, 'more']);
+  await pass(5000);
+  expect([names().length, b.shown.state]).toEqual([7, 'ready']);
+});
