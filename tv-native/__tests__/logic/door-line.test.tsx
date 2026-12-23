@@ -1,4 +1,5 @@
-// The TV's door on a slow line: this TV's code is made once, not again for every little thing the page hears.
+// The TV's door on a bad line: what a page there asks once is asked again when nobody answered, and this
+// TV's code is made once, not again for every little thing the page hears.
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 
@@ -28,12 +29,15 @@ jest.mock('../../src/api', () => ({
   api: new Proxy({}, {get: (_t, k: string) => (...a: unknown[]) => mockApi[k](...a)}),
 }));
 
+import {ApiError} from '../../src/api';
+import {ResetScreen} from '../../src/screens/Reset';
 import SignIn from '../../src/screens/SignIn';
 
 let tree: TestRenderer.ReactTestRenderer;
 const show = (el: React.ReactElement) => act(async () => void (tree = TestRenderer.create(el)));
 const pass = (ms: number) => act(async () => void (await jest.advanceTimersByTimeAsync(ms)));
 const labels = (type: string) => tree.root.findAll(n => (n.type as unknown) === type).map(n => n.props.label);
+const noLine = () => new ApiError(0, 'Cannot reach server');
 
 beforeEach(() => {
   jest.useFakeTimers();
@@ -75,4 +79,24 @@ test('sign-in: the one it was last drawn with is who hears of it', async () => {
   await pass(4000);
   expect(before).not.toHaveBeenCalled();
   expect(now).toHaveBeenCalledTimes(1);
+});
+
+test('sign-in, opened while nobody answers: "Continue with Google" comes once there is a line', async () => {
+  mockApi.serverInfo.mockRejectedValueOnce(noLine());
+  await show(<SignIn onSignedIn={() => {}} />);
+  expect(labels('Btn')).not.toContain('Continue with Google');
+  await pass(2100);
+  expect(labels('Btn')).toContain('Continue with Google');
+});
+
+test('a forgotten password, while nobody answers: the admin at once, the other ways when there is a line', async () => {
+  mockApi.serverInfo.mockRejectedValueOnce(noLine());
+  mockApi.resetOptions = jest.fn(async () => ({google: true, email: true, admin: true}));
+  mockApi.resetOptions.mockRejectedValueOnce(noLine());
+  await show(<ResetScreen who={{profileId: 'p1', name: 'Dana'}} onSignedIn={() => {}} onExit={() => {}} />);
+  expect(labels('Line')).toEqual(['Ask the admin', 'I have a code from the admin', 'Back']);
+  await pass(2100);
+  expect(labels('Line')).toEqual(['Email me a link', 'Use Google', 'Ask Elia', 'I have a code from Elia', 'Back']);
+  // (the focus stays where it is)
+  expect(tree.root.findAll(n => (n.type as unknown) === 'Line' && n.props.focus).map(n => n.props.label)).toEqual(['Ask Elia']);
 });

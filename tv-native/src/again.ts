@@ -4,7 +4,7 @@
 import {noAnswer} from './authFlow';
 import {onMessage} from './realtime';
 
-const AGAIN_MS = [2000, 5000, 15000, 60000];
+const AGAIN_MS = [2000, 5000, 15000, 60000, 600000];
 
 const helloOr = (ms: number) =>
   new Promise<void>(done => {

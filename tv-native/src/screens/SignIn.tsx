@@ -2,6 +2,7 @@
 // that a signed-in phone or computer says yes to. Typing is the second way, one question at a time.
 import React, {useCallback, useEffect, useRef, useState} from 'react';
 import Svg, {Path} from 'react-native-svg';
+import {again} from '../again';
 import Btn from '../components/Btn';
 import {api, ApiError, getBaseUrl, SigninResult} from '../api';
 import {adminWord, cap, refusalWords, WORDS} from '../authFlow';
@@ -120,8 +121,7 @@ export default function SignIn({onSignedIn, notice}: {onSignedIn: OnSignedIn; no
 
   useEffect(() => {
     let live = true;
-    api
-      .serverInfo()
+    again(() => api.serverInfo(), () => live)
       .then(i => {
         if (!live) return;
         setHasGoogle(!!i.googleDevice);
