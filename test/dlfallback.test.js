@@ -45,6 +45,20 @@ test("the next copy: never tried, reported, a cinema copy, a dub, burned-in, the
   assert.match(none.reason, /found bad here/);
 });
 
+test("the next copy: after a 60 GB remux an ordinary copy of the film is one, when nothing nearer in size is left", () => {
+  const remux = job({ quality: "2160p", sizeBytes: 60e9 });
+  const dead = src("a", { quality: "2160p", sizeBytes: 60e9 });
+  const hd = [src("b", { sizeBytes: 12e9, seeders: 300 }), src("c", { sizeBytes: 6e9, seeders: 900 })];
+  assert.equal(F.chooseFallback({ job: remux, streams: [dead, ...hd] }).source.infoHash, H("c"), "one step down, and hundreds share it");
+  const uhd = src("d", { quality: "2160p", sizeBytes: 14e9, seeders: 40 });
+  assert.equal(F.chooseFallback({ job: remux, streams: [dead, ...hd, uhd] }).source.infoHash, H("d"), "the same resolution first");
+  const near = src("e", { quality: "2160p", sizeBytes: 22e9, seeders: 5 });
+  assert.equal(F.chooseFallback({ job: remux, streams: [dead, ...hd, uhd, near] }).source.infoHash, H("e"), "one of about the size asked for before all of them");
+  // what is no film at any size still is none
+  assert.match(F.chooseFallback({ job: remux, streams: [dead, src("f", { sizeBytes: 0.3e9 })] }).reason, /1 the wrong size/);
+  assert.match(F.chooseFallback({ job: job(), streams: [src("a"), src("f", { sizeBytes: 9e9 })] }).reason, /1 the wrong size/);
+});
+
 test("the next copy: a season pack already downloading for a sibling goes first", () => {
   const streams = [src("a"), src("b", { seeders: 500 }), src("p", { seeders: 20, fileIdx: 3 })];
   const p = F.chooseFallback({ job: job({ type: "show" }), streams, live: [{ infoHash: H("p"), fileIdx: 1, running: true }] });

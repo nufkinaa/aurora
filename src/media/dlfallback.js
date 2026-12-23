@@ -11,12 +11,15 @@
 //   3. inside a step: a season pack ALREADY downloading (one more file costs
 //      nothing), then the best seeded by order of magnitude, then the list's
 //      own ranking;
-//   4. at most MAX_SOURCES copies per job; then it waits and tries again later.
+//   4. of about the size asked for; an ordinary copy (ORDINARY_BYTES) far smaller than
+//      that, as every copy is beside a remux of 60 GB, when nothing nearer is left;
+//   5. at most MAX_SOURCES copies per job; then it waits and tries again later.
 "use strict";
 const path = require("path");
 const config = require("../config");
 
 const MAX_SOURCES = 4;        // the original + three others
+const ORDINARY_BYTES = { movie: 1e9, show: 200e6 };
 
 const lc = (s) => String(s || "").toLowerCase();
 
@@ -60,21 +63,23 @@ const chooseFallback = ({ job, streams, tried, exclude, live, accept, original }
   const reportsSeeders = list.some((s) => (s.seeders || 0) > 0);
   const skipped = { tried: 0, bad: 0, kind: 0, size: 0, dead: 0, busy: 0, lang: 0 };
   const ok = [];
+  const small = [];
   list.forEach((s, rank) => {
     const h = lc(s.infoHash);
     if (h === own || triedSet.has(h) || never.has(h)) { skipped.tried++; return; }
     if (s.badHere) { skipped.bad++; return; }
     if (s.cam || s.prerelease || (s.dubbed && !me.dubbed && !job.dubbed)) { skipped.kind++; return; }
     if (!(s.sizeBytes > 0)) { skipped.size++; return; }               // the disk gate could not count it
-    if (size > 0 && (s.sizeBytes < size * 0.25 || s.sizeBytes > size * 3)) { skipped.size++; return; }
+    const far = size > 0 && s.sizeBytes < size * 0.25;
+    if (size > 0 && (s.sizeBytes > size * 3 || (far && s.sizeBytes < ORDINARY_BYTES[job.type === "show" ? "show" : "movie"]))) { skipped.size++; return; }
     if (reportsSeeders && !(s.seeders > 0)) { skipped.dead++; return; }
     if (liveFiles.has(`${h}|${s.fileIdx || 0}`)) { skipped.busy++; return; }
     if (accept && !accept(s)) { skipped.lang++; return; }
-    ok.push({ s, rank });
+    (far ? small : ok).push({ s, rank });
   });
   const want = resolutionOf(job.quality || me.quality);
-  for (const step of steps(want)) {
-    let pool = ok.filter(({ s }) => step == null || resolutionOf(s.quality) === step);
+  for (const from of [ok, small]) for (const step of steps(want)) {
+    let pool = from.filter(({ s }) => step == null || resolutionOf(s.quality) === step);
     // one step UP only when it is not much bigger than what was asked for
     if (want && step && LADDER.indexOf(step) > LADDER.indexOf(want) && size > 0) pool = pool.filter(({ s }) => s.sizeBytes <= size * 1.5);
     // burned-in subtitles only when nothing clean is left at this step

@@ -52,7 +52,8 @@ run on a clock that cannot jump.
 **The next copy** comes from the normal source list: never one already tried or
 blocked, a cinema copy, a dub (unless the first was one) or the wrong size; the
 same resolution first, then one step down, then one step up if it is not much
-bigger. It switches in place: same job, same slot. The copy given up on is
+bigger. An ordinary copy far smaller than the one asked for (a remux of 60 GB)
+is taken when nothing of about its size is left. It switches in place: same job, same slot. The copy given up on is
 remembered for three days as dead or as one that did not work, or as fake for good. At most four copies, then
 the job waits (15, 30, 60, 120, 240 minutes) and fails in plain words. A fake, or
 a copy in the wrong language, is never fetched twice: with nothing else left only
