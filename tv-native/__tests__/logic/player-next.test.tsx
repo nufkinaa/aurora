@@ -150,8 +150,21 @@ test('what is like a film is asked for over its credits: there when the picture 
 describe('the episodes beside the film', () => {
   const rows = () => drawn().findAll(n => (n.type as unknown) === 'Focusable' && n.props.uiId === 'player.episodes.pick').map(n => n.props.accessibilityLabel);
 
+  const at = (position: number, more = {}) => ({position, duration: 3000, updatedAt: 1, ...more});
+
+  test('drawn at once from what is known here; the places the server knows by now follow', async () => {
+    await open(episode);
+    await start();
+    mockServer.itemThere = show;
+    mockServer.stateKept = {progress: {e3: at(1000)}};
+    mockServer.state = () => new Promise(r => setTimeout(() => r({progress: {e3: at(3000)}}), 1000));
+    await key('down');
+    expect(rows()).toEqual(['Name 3, episode 3', 'Name 4, episode 4, you are watching this one', 'Name 5, episode 5']);
+    await wait(1100);
+    expect(rows()[0]).toBe('Name 3, episode 3, watched');
+  });
+
   test('one left in its credits is watched, as on its page', async () => {
-    const at = (position: number, more = {}) => ({position, duration: 3000, updatedAt: 1, ...more});
     mockServer.state = {progress: {e3: at(2790, {finished: true}), e5: at(1000)}};
     await open(episode);
     await start();

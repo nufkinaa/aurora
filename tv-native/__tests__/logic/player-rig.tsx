@@ -109,6 +109,7 @@ jest.mock('../../src/api', () => ({
         mockCalls.push([name, a]);
         if (name === 'stateIfFresh') return name in mockServer ? mockServer[name] : mockServer.state;
         if (name === 'stateKept') return mockServer.stateKept ?? mockServer.state;
+        if (name === 'itemThere') return mockServer.itemThere;
         if (name === 'itemToPlay') name = 'item';
         if (name === 'forgetState' || name === 'noteProgress') return undefined;
         const r = mockServer[name];

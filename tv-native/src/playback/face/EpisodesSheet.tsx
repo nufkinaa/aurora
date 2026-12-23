@@ -61,18 +61,22 @@ const Row = React.memo(function EpisodeRow({e, name, share, here, focus, onPick}
 export default function EpisodesSheet({p}: {p: Session}) {
   const showId = p.s.item!.showId!;
   const {id, profileId} = p;
-  const [show, setShow] = useState<Item | null>(null);
-  const [places, setPlaces] = useState<ProfileState['progress']>({});
+  // (drawn from what is known on this device: the places are asked for again beside it)
+  const [show, setShow] = useState<Item | null>(() => api.itemThere(showId, profileId) || null);
+  const [places, setPlaces] = useState<ProfileState['progress']>(() => api.stateKept(profileId)?.progress || {});
   const [names, setNames] = useState<Map<string, string | undefined>>(new Map());
   const [failed, setFailed] = useState(false);
   const [season, setSeason] = useState(p.s.item!.season ?? 0);
   const [moved, setMoved] = useState(false); // to another season: the focus stays on its word
   useEffect(() => {
     let live = true;
-    Promise.all([api.item(showId, profileId), api.state(profileId).catch(() => null)]).then(
-      ([one, st]) => {
+    api.state(profileId).then(
+      st => live && setPlaces(st.progress || {}),
+      () => {},
+    );
+    Promise.resolve(api.itemThere(showId, profileId) || api.item(showId, profileId)).then(
+      one => {
         if (!live) return;
-        setPlaces(st?.progress || {});
         setShow(one);
         if (!one.imdbId || !(one.seasons || []).some(s => s.episodes.some(e => bare(e.title)))) return;
         api
