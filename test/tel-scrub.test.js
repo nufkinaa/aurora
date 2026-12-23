@@ -98,3 +98,11 @@ test("the last gate: anything that still looks personal is replaced whole", () =
   assert.equal(scrub.label("anna@example.com"), "", "a label that is somebody's address is no label");
   assert.equal(scrub.label("<script>alert(1)</script>"), "scriptalert(1)/script");
 });
+
+test("the household's names go whole, also when somebody is called what another's name begins with", () => {
+  scrub.setDictionary({ people: ["Dana", "Dana Levi", "Omer"] });
+  try {
+    assert.equal(scrub.normMessage("could not save for Dana Levi and Dana"), "could not save for <name> and <name>");
+    assert.equal(scrub.label("Dana Levi"), "");
+  } finally { scrub.setDictionary({}); }
+});

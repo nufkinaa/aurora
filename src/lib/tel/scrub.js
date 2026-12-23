@@ -66,7 +66,7 @@ const setDictionary = ({ titles = [], people = [] } = {}) => {
     if (phrases.length >= 5000) break;
   }
   phrases.sort((a, b) => b.length - a.length); // the longest first: "Some Show Returns" before "Some Show"
-  names = [...new Set(people.map((n) => String(n || "").trim()).filter((n) => n.length >= 3 && n.length <= 40 && !GENERIC.has(n.toLowerCase())))].slice(0, 500);
+  names = [...new Set(people.map((n) => String(n || "").trim()).filter((n) => n.length >= 3 && n.length <= 40 && !GENERIC.has(n.toLowerCase())))].sort((a, b) => b.length - a.length).slice(0, 500); // (the longest first here too)
 };
 const withoutHouseholdWords = (s) => {
   if (!phrases.length && !names.length) return s;
