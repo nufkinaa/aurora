@@ -118,6 +118,34 @@ describe("server.js on another day", { skip, concurrency: true }, () => {
     return require("../scripts/ui-test-server").start({ waitForLibrary: false, preload: [path.join(dir, name)] });
   };
 
+  it("on a rented server, its folders on a share that hangs, the server before it still leaving: it starts, and says that the internet can see it", async () => {
+    const srv = await start("rented.js", `
+      if (require("worker_threads").isMainThread) {
+        const fs = require("fs"), net = require("net"), os = require("os"), path = require("path");
+        os.networkInterfaces = () => ({ eth0: [{ address: "93.184.216.34", family: "IPv4", internal: false }] });
+        const movies = JSON.parse(fs.readFileSync(path.join(process.env.AURORA_HOME, "config.json"))).libraries.movies[0];
+        const { statSync } = fs;
+        fs.statSync = (p, ...r) => { if (p === movies) console.log("[test] everybody waits for the share"); return statSync(p, ...r); };
+        const { listen } = net.Server.prototype;
+        let before = 0;
+        net.Server.prototype.listen = function (...a) {
+          if (!a[0] || a[0].backlog !== 4096 || before++) return listen.apply(this, a);
+          const old = net.createServer();
+          listen.call(old, a[0].port);
+          listen.apply(this, a);
+          return old.close();
+        };
+      }
+    `);
+    try {
+      await until(() => srv.log().some((l) => /auto-OCR/.test(l)), "the first lines");
+      const said = srv.log(), first = said.findIndex((l) => /Network {2}http:\/\/93\.184\.216\.34:/.test(l));
+      assert.ok(first > 0);
+      assert.ok(said.some((l) => /93\.184\.216\.34 is not a private LAN address and sign-in is not required/.test(l)));
+      assert.deepEqual(said.slice(0, first).filter((l) => /everybody waits/.test(l)), []);
+    } finally { await srv.stop(); }
+  });
+
   it("with a module missing (an update without npm install) it ends, for its supervisor to see, instead of holding the port with half a server", async () => {
     await assert.rejects(start("missing.js", `
       const Module = require("module"), { _load } = Module;

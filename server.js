@@ -16,7 +16,16 @@ const config = require("./src/config");
 // wait for the end of this file, which runs in one go.
 // Keep-alive, header and request timeouts: lib/httplimits.js has the numbers and why.
 let app = null;
-const server = require("./src/lib/httplimits").createServer((req, res) => app(req, res), config.HTTP);
+const newServer = () => require("./src/lib/httplimits").createServer((req, res) => app(req, res), config.HTTP);
+// Connections waiting to be accepted. Node's default (511) overflows when hundreds
+// of devices reconnect at the same instant after a library change (500 devices:
+// 2,168 refused). The OS caps it: net.core.somaxconn on Linux, about 200 on desktop
+// Windows.
+const AT = { port: config.PORT, backlog: 4096 };
+let server = newServer().on("error", () => {});
+server.listen(AT);
+// (the server before us may still be on its way out: asked for again at the end of this file)
+if (!server.listening) server = newServer();
 // Failing to bind must end the process, and this listener must be registered FIRST:
 // realtime.attach's WebSocketServer re-emits server errors on the wss, which has no
 // error listener, so it throws and later listeners never run. The keep-alive guard
@@ -26,11 +35,6 @@ server.on("error", (err) => {
   console.error("[fatal] server failed to listen:", err && err.message ? err.message : err);
   process.exit(1);
 });
-// Connections waiting to be accepted. Node's default (511) overflows when hundreds
-// of devices reconnect at the same instant after a library change (500 devices:
-// 2,168 refused). The OS caps it: net.core.somaxconn on Linux, about 200 on desktop
-// Windows.
-server.listen({ port: config.PORT, backlog: 4096 });
 
 const express = require("express");
 // A restore the admin asked for (lib/restoreboot.js) is put in place NOW, before any
@@ -773,4 +777,6 @@ server.on("listening", async () => {
   }
   if (!config.ADMIN_PASSWORD || !isPrivate(network)) console.log("");
 });
+// (the port was not free yet at the top of this file)
+if (!server.listening) server.listen(AT);
 whole = true;
