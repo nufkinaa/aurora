@@ -115,3 +115,14 @@ test("a drive being emptied stays when the library could not be read again", { t
   assert.ok(I.data().evacuate[A]);
   assert.equal(filmOn(A), true);
 });
+
+test("a drive let go of as it is, when only the original was left to delete there, does not hold up later moves", { timeout: 120000 }, async () => {
+  await landed();
+  playing = [];
+  const ask = drives.deps.ask;
+  drives.deps.ask = async (op, args, o) => (String(args.dir || args.path || "").startsWith(A) ? { ok: false, timeout: true } : ask(op, args, o)); // (hung for good)
+  I.finishRemove(A, { forced: true });
+  const r = await drives.mover().drain();
+  assert.deepEqual([I.data().moves.current, r.at(-1)], [null, "idle"]);
+  assert.equal(filmOn(B), true);
+});

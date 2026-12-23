@@ -300,9 +300,11 @@ module.exports = (ctx) => {
       if (cur.phase === "removing") {
         // both copies are complete now; the original goes only while nobody plays it
         if (cur.ids.some((x) => playingIds().has(x))) return pause(cur, "it is being played — the original goes when it stops");
-        if (!answering(cur.from)) return pause(cur, "a drive isn't answering");
+        // (a drive that was let go of as it is keeps it: it is not the library's any more)
+        const inUse = ctx.candidatesFor(cur.kind).some((c) => c.root === cur.fromRoot);
+        if (inUse && !answering(cur.from)) return pause(cur, "a drive isn't answering");
         try { deps.carryProbes(cur.src, cur.dst, cur.files); } catch {}
-        const r = await ask(cur.from, "drop", { dir: cur.src, moved: cur.dst }, L.stepTimeoutMs);
+        const r = inUse ? await ask(cur.from, "drop", { dir: cur.src, moved: cur.dst }, L.stepTimeoutMs) : { ok: true };
         if (!r || !r.ok) return pause(cur, "the original could not be deleted yet");
         await Promise.resolve(deps.rescan()).catch(() => {});
         if (cur.reason === "evacuate" && evac()[cur.from]) evac()[cur.from].moved = (evac()[cur.from].moved || 0) + 1;
