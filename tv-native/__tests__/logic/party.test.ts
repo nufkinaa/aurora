@@ -13,7 +13,7 @@ jest.mock('../../src/realtime', () => {
 });
 const mockToasts: string[] = [];
 jest.mock('../../src/toast', () => ({showToast: (t: string) => void mockToasts.push(t)}));
-import {createParty, joinParty, leaveParty, onPartyState, onPartyUpdate, party, sendPartyState, serverNow} from '../../src/party';
+import {askMore, createParty, joinParty, leaveParty, onPartyState, onPartyUpdate, party, sendPartyState, serverNow} from '../../src/party';
 import {startsIn} from '../../src/partySync';
 import {clearProfileCaches} from '../../src/profileScope';
 const mockLine = jest.requireMock('../../src/realtime').line as {open: boolean; sent: Msg[]; hears: [string, (d: Msg) => void][]; opens: Set<() => void>; hurried: number};
@@ -192,6 +192,19 @@ describe('pressed while there is no line', () => {
     expect(types()).toEqual([]);
     expect(heard).toHaveLength(1);
   });
+});
+
+test('somebody asked in while there is no line: asked when it is back, once', async () => {
+  await join();
+  mockLine.open = false;
+  askMore(['noa']);
+  askMore(['avi']);
+  const rejoined = () => hear('party_joined', {rejoin: true, party: one('ABCD')});
+  opened();
+  rejoined();
+  expect(mockLine.sent.filter(d => d.type === 'party_ask')).toEqual([{type: 'party_ask', to: ['noa', 'avi']}]);
+  rejoined();
+  expect(mockLine.sent.filter(d => d.type === 'party_ask')).toHaveLength(1);
 });
 
 test('the line goes twice in a moment: the place in the party is taken again on the second one too', async () => {

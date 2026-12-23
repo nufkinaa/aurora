@@ -152,8 +152,11 @@ export const joinParty = async (code: string) => {
 };
 // What somebody without Aurora open is sent.
 export const inviteWords = (what: string, code: string) => `Watch ${what} with me on Aurora. Code ${code}: ${getBaseUrl()}/#/party/${code}`;
-// More people, while it runs.
-export const askMore = (to: string[]) => party.current && send({type: 'party_ask', to});
+// More people, while it runs. (Asked in while there is no line: asked when it is back.)
+let unasked: string[] = [];
+export const askMore = (to: string[]) => {
+  if (party.current && !send({type: 'party_ask', to})) unasked.push(...to);
+};
 let back = false; // it is seen again, and waits for the server's word where the others are
 let pressed: number | null = null; // Play, pressed while aside: where
 // Pressed while there was no line: said when it is back, unless the others are long past it by then.
@@ -165,6 +168,7 @@ const out = () => {
   party.me = null;
   party.aside = back = false;
   pressed = unsaid = null;
+  unasked = [];
 };
 // `handover`: a host leaves the party running — the next member hosts.
 export const leaveParty = ({handover = false}: {handover?: boolean} = {}) => {
@@ -226,6 +230,7 @@ registerProfileCache('party', () => {
   settle(false, 'left the profile');
   back = false;
   pressed = unsaid = null;
+  unasked = [];
   leaveParty({handover: true});
 });
 // Host only: the party moves to another title (Up next); guests follow.
@@ -268,6 +273,7 @@ onMessage('party_joined', d => {
   party.role = roleOf(p);
   party.me = p.you || party.me;
   if (back) party.aside = back = false;
+  if (unasked.length) askMore(unasked.splice(0));
   for (const fn of listeners.update) fn(p);
   // The party is on another title: along, or (from the one who leads) the word that it moved was lost.
   if (item && p.item && String(p.item.id) !== String(item.id)) {
