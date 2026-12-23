@@ -13,7 +13,7 @@ const store = new JsonStore(path.join(config.DATA_DIR, "daily.json"), {});
 const DAY_MS = 24 * 3600 * 1000;
 const DUE_MS = DAY_MS - 30 * 60 * 1000; // a little slack so the hourly check doesn't drift a day
 const CHECK_MS = 60 * 60 * 1000;
-const RETRY_MS = CHECK_MS - 5 * 60 * 1000; // (slack too: a task fails a moment after its check)
+const RETRY_MS = CHECK_MS / 2; // (slack too: the tasks before it in a round can take minutes)
 const BOOT_DELAY_MS = 3 * 60 * 1000; // let boot, the first scan and enrichment settle
 
 const tasks = new Map(); // name -> fn
