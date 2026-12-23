@@ -159,9 +159,12 @@ export const addTogether = (player) => {
     }
     if (player.panelOpen("together")) player.paintPanel();
   };
+  // (left before the answer: the place is given back)
+  const goOut = () => leaveParty({ handover: party.role === "host" && party.current.members.length > 1 });
   const startParty = async (to) => {
     try {
       await createParty(partySnapshotOf(item), to);
+      if (player.exited) return void goOut();
       track("feat", { f: "party_start" });
       // the party starts from where we are, in our state
       sendPartyState(!video.paused, effTime(), "sync");
@@ -251,8 +254,10 @@ export const addTogether = (player) => {
     backInParty(); // (followed after it was put away)
   } else if (partyCode) {
     const tryJoin = async () => {
+      if (player.exited) return;
       try {
         const p = await joinParty(partyCode);
+        if (player.exited) return goOut();
         paintParty();
         player.note(p.host ? `You are watching with ${p.host.name}` : "You are watching together");
         landWhenReady(() => applyPartyState(landing(party.current || p), false));
