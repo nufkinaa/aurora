@@ -4,9 +4,11 @@
 // title) every 25 ms. What a GB costs the server, and how long the person waits.
 //
 //   node tools/backend-perf/films.js [--viewers 30] [--mbit 60] [--seconds 25] [--rounds 1]
-//        [--flags "--max-semi-space-size=64"] [--env UV_THREADPOOL_SIZE=4] [--label x] [--ref <commit>]
+//        [--flags "--max-semi-space-size=64"] [--env UV_THREADPOOL_SIZE=4] [--label x] [--disk hdd|ssd|unknown]
+//        [--ref <commit>] [--calm] [--short]
 //   -> one line of JSON per window on stdout, <results>/films[-label].json
 //
+// --calm: a server that has matched its subtitles already (inproc/no-subsync.js).
 // The film is mostly in the machine's memory (read once before), so the disk is not in it. The
 // receivers are a process of their own on the same machine (loopback): no network card, no TLS.
 const fs = require("fs");
@@ -28,7 +30,7 @@ if (process.argv[2] === "--pull") {
     const open = () => {
       const from = Math.floor(((i * 0.37) % 1) * size * 0.5);
       const s = (v.s = net.connect({ port, host: "127.0.0.1", onread: { buffer: buf, callback: (k) => { bytes += k; v.got += k; if (rate && v.got > (Date.now() - t0 + 200) * rate) { s.pause(); return false; } return true; } } }));
-      s.write(`GET ${p} HTTP/1.1\r\nHost: x\r\nRange: bytes=${from}-\r\n${Object.entries(headers).map(([k, x]) => `${k}: ${x}\r\n`).join("")}\r\n`);
+      s.write(`GET ${p} HTTP/1.1\r\nHost: x\r\nConnection: close\r\nRange: bytes=${from}-\r\n${Object.entries(headers).map(([k, x]) => `${k}: ${x}\r\n`).join("")}\r\n`);
       s.on("error", () => {});
       s.on("end", () => { if (Date.now() - t0 < ms) open(); });
     };
@@ -73,19 +75,19 @@ const mainMs = (pid) => { try { const x = fs.readFileSync(`/proc/${pid}/task/${p
   const ms = +arg("seconds", 25) * 1000;
   const label = arg("label", "now");
   const ref = arg("ref") === true ? undefined : arg("ref");
-  const ds = dataset.build({ profiles: +arg("profiles", 60) });
+  const ds = dataset.build({ profiles: arg("profiles") });
   const big = bigFilm(ds);
   fs.readFileSync(big.file);
   const srv = await start({
     ds, ref, probe: "light",
-    nodeArgs: arg("flags") ? String(process.argv[process.argv.indexOf("--flags") + 1]).split(" ").filter(Boolean) : [],
+    nodeArgs: [...(arg("calm") ? ["-r", path.join(__dirname, "inproc", "no-subsync.js")] : []), ...(arg("flags") ? String(process.argv[process.argv.indexOf("--flags") + 1]).split(" ").filter(Boolean) : [])],
     env: { UV_THREADPOOL_SIZE: "16", ...require(path.join(__dirname, "..", "..", "src", "lib", "memlimits")).mallocEnv({}), ...(arg("env") ? Object.fromEntries(String(arg("env")).split(",").map((x) => x.split("="))) : {}) },
     config: { libraries: { movies: [ds.library.movies, big.root], shows: [ds.library.shows] }, scanIntervalMinutes: 24 * 60, ...(arg("disk") ? { diskTypes: { "/": arg("disk") } } : {}) },
   });
   const out = [];
   try {
     await srv.waitWarm();
-    await srv.waitQuiet(90000);
+    await srv.waitQuiet(+arg("quiet", 90) * 1000);
     const lib = await (await fetch(`${srv.url}/api/library`, { headers: srv.session(0) })).json();
     const film = lib.movies.find((m) => /Zz Big Film/.test(m.title));
     const some = lib.movies.filter((m) => m.imdbId).slice(0, 50);
@@ -129,9 +131,9 @@ const mainMs = (pid) => { try { const x = fs.readFileSync(`/proc/${pid}/task/${p
     for (let k = 0; k < +arg("rounds", 1); k++) {
       await window("nobody watches", { n: 0 });
       await window(`${viewers} at ${mbit} Mbit/s`, { n: viewers, mbit, p: direct });
-      await window("30 at 8 Mbit/s", { n: 30, mbit: 8, p: direct });
+      if (!arg("short")) await window("30 at 8 Mbit/s", { n: 30, mbit: 8, p: direct });
       await window("4 as fast as it goes", { n: 4, mbit: 0, p: direct });
-      await window("sendFile: 4 as fast as it goes", { n: 4, mbit: 0, p: `/stream/download/${film.id}` });
+      if (!arg("short")) await window("sendFile: 4 as fast as it goes", { n: 4, mbit: 0, p: `/stream/download/${film.id}` });
     }
   } finally { await srv.stop(); }
   saveJson(`films-${label}.json`, out);

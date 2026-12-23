@@ -18,6 +18,8 @@ node tools/backend-perf/routes.js [--n 30] [--only state,home] [--profile]
                                      # every request the website, TV and phone make: first ms, p50/p95, CPU, bytes, ETag
 node tools/backend-perf/browse.js [--viewers 1,10,30] [--minutes 2] [--profile]
                                      # people going screen to screen: event-loop delay, /healthz, CPU, memory
+node tools/backend-perf/films.js  [--viewers 30] [--mbit 60] [--calm]
+                                     # films sent as they are while one person browses: CPU per GB, collections, how long the person waits
 node tools/backend-perf/scan.js   [--aftermath] [--cold 300]   # one library rescan; a first scan of 300 new files
 node tools/backend-perf/memory.js [--snapshot]       # who owns the heap
 node tools/backend-perf/soak.js   --minutes 150      # memory over hours of ordinary use
