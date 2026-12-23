@@ -40,11 +40,13 @@ const EpisodeCard = React.memo(function EpisodeCard({
   share,
   waits,
   page,
+  onPlay,
+  onMore,
   index,
   ref,
   focus,
   onFocus,
-}: Pick<EpCard, 'ep' | 'title' | 'sub' | 'share' | 'waits'> & CardProps & {page: {current: TitlePage}}) {
+}: Pick<EpCard, 'ep' | 'title' | 'sub' | 'share' | 'waits'> & CardProps & {page: {current: TitlePage}; onPlay: (ep: Ep) => void; onMore: (ep: Ep) => void}) {
   const {src, sized, backup} = stillOf(page.current.t, ep);
   return (
     <Focusable
@@ -56,8 +58,8 @@ const EpisodeCard = React.memo(function EpisodeCard({
       hasTVPreferredFocus={focus}
       edgeLeft={!index}
       accessibilityLabel={[title, sub].filter(Boolean).join(', ')}
-      onPress={() => page.current.play(ep)}
-      onLongPress={waits ? undefined : () => openEpisode(page.current, ep)}
+      onPress={() => onPlay(ep)}
+      onLongPress={waits ? undefined : () => onMore(ep)}
       onFocusChange={f => f && onFocus(index)}
       style={styles.card}>
       <AuroraCard
@@ -98,14 +100,17 @@ export default function Episodes({
   onFocus: () => void;
   holdsFocus: () => boolean;
 }) {
-  const {t, state, season, place, jobs, admin, canGet} = page;
+  const {t, state, place, jobs, admin, canGet} = page;
   const now = useRef(page);
   now.current = page;
 
   // While focus is here the fold stays as it is: no card may go from under it.
   const [open, setOpen] = useState<number | null>(null); // the season whose fold was opened
-  const number = season ? season.number : -1;
   const kept = useRef({number: -1, n: 0});
+  // (nor a season, when its last one was marked on its card; after watching it the page goes on to the next)
+  const marked = useRef(false);
+  const season = (marked.current && holdsFocus() && t.seasons.find(s => s.number === kept.current.number)) || page.season;
+  const number = season ? season.number : -1;
   const fold = !season || open === number ? 0 : kept.current.number === number && holdsFocus() ? kept.current.n : foldAt(t, state, season, place);
   kept.current = {number, n: fold};
 
@@ -135,10 +140,21 @@ export default function Episodes({
     },
     [onFocus],
   );
+  const play = useCallback((ep: Ep) => {
+    marked.current = false;
+    now.current.play(ep);
+  }, []);
+  const more = useCallback((ep: Ep) => {
+    const mark: TitlePage['mark'] = (...a) => {
+      marked.current = true;
+      return now.current.mark(...a);
+    };
+    openEpisode({...now.current, mark}, ep);
+  }, []);
   const render = useCallback(
     (c: Card, p: CardProps) => {
       // (one that is not out yet has nothing to mark and nothing to get)
-      if (!isFold(c)) return <EpisodeCard ep={c.ep} title={c.title} sub={c.sub} share={c.share} waits={c.waits && !c.seen} page={now} {...p} />;
+      if (!isFold(c)) return <EpisodeCard ep={c.ep} title={c.title} sub={c.sub} share={c.share} waits={c.waits && !c.seen} page={now} onPlay={play} onMore={more} {...p} />;
       return (
         <Focusable
           uiId="detail.sources.fold"
@@ -155,7 +171,7 @@ export default function Episodes({
         </Focusable>
       );
     },
-    [number],
+    [number, play, more],
   );
 
   if (!season) return null;
@@ -168,6 +184,7 @@ export default function Episodes({
           on={String(number)}
           onPick={id => {
             setOpen(null); // (an opened fold takes focus as it appears: not from the words)
+            marked.current = false;
             onSeason(+id);
           }}
           inset={spacing.contentLeft}

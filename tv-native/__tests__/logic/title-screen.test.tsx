@@ -384,6 +384,19 @@ describe('a show with two seasons, all of the first here', () => {
   });
   const card = {id: 's1', imdbId: 'tt7', type: 'show', title: 'The Show'};
 
+  test('the last of a season is marked on its card: that card stays under the focus; the next season comes once focus is gone, or its word is pressed', async () => {
+    await open(card);
+    expect(names()).toEqual([expect.stringContaining('S1 Name 3')]); // (the two before it are one card)
+    await act(async () => cardOf('S1 Name 3').onFocusChange(true));
+    await act(async () => cardOf('S1 Name 3').onLongPress());
+    await press('Mark as watched');
+    expect(words()).toContain('Play S2 E1');
+    expect(names()).toEqual([expect.stringContaining('S1 Name 3')]);
+    await press('Season 2');
+    expect(names()[0]).toContain('S2 Name 1');
+    await press('Season 1');
+    expect(names()[0]).toContain('S1 Name 1');
+  });
   test('one that is not out yet has no menu: nothing in it could be true', async () => {
     await open(card);
     await press('Season 2');
