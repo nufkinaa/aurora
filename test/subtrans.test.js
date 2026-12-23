@@ -115,6 +115,8 @@ test("finish: two lines at most and about 40 characters each, one line per speak
   assert.equal(T.finish("- מי שם?\n- אני.", dlg), "- מי שם?\n- אני.");
   assert.equal(T.finish("- מי שם? - אני.", dlg), "- מי שם?\n- אני.");
   assert.equal(T.finish("מי שם?\nאני.", dlg), "- מי שם?\n- אני.");
+  // only the second speaker has a dash, in the film's own file: still a line each
+  assert.equal(T.finish("איפה היית?\n- בחוץ.", T.prepare("Where were you?\n- Out.")), "איפה היית?\n- בחוץ.");
   // a cue italic as a whole: italic again, line by line
   assert.equal(T.finish("אני יודע.", T.prepare("<i>I know.</i>")), "<i>אני יודע.</i>");
   // a tag the model kept inside: kept; one it invented: dropped

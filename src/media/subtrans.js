@@ -132,9 +132,12 @@ const finish = (answer, prep, { max = LINE_MAX } = {}) => {
   s = cleanTags(s);
   if (prep.italic) s = s.replace(/<\/?i>/g, "");
   let lines = s.split("\n").map((l) => l.trim()).filter((l) => plain(l).trim());
-  if (prep.dialogue && lines.length >= 2) {
+  const spoken = (l) => /^(?:<[ibu]>)*\s*[-–—]/.test(l);
+  if (!prep.dialogue && lines.length === 2 && spoken(lines[1])) {
+    // the second speaker alone has a dash, in the source as here: a line each
+  } else if (prep.dialogue && lines.length >= 2) {
     // one line per speaker, each led by a dash
-    lines = lines.map((l) => (/^(?:<[ibu]>)*\s*[-–—]/.test(l) ? l : `- ${l}`));
+    lines = lines.map((l) => (spoken(l) ? l : `- ${l}`));
   } else if (prep.dialogue && lines.length === 1) {
     // the speakers came back on one line: split them at the second dash
     const m = /^(.*?\S)\s+([-–—]\s*\S.*)$/.exec(lines[0].replace(/^\s*[-–—]\s*/, ""));
