@@ -226,6 +226,17 @@ test("More like this for a person: what they have watched is gone, the flag says
   assert.deepEqual(bad.body, { items: [] });
 });
 
+test("More like this: what the person said \"Not for me\" to is gone from it", async () => {
+  const src = TITLES.heist[0];
+  const url = `/api/discover/similar/movie/${src}?profile=p-heist`;
+  const [first, second] = (await get(url)).body.items;
+  profiles.setTasteAnswer("p-heist", { imdbId: second.imdbId, title: second.title }, "nope");
+  const now = (await get(url)).body.items.map((i) => i.imdbId);
+  assert.ok(!now.includes(second.imdbId));
+  assert.ok(now.includes(first.imdbId));
+  profiles.setTasteAnswer("p-heist", { imdbId: second.imdbId, title: second.title }, null);
+});
+
 test("More like this in a kids profile: the gate still has the last word", async () => {
   const r = await get(`/api/discover/similar/movie/${TITLES.family[0]}?profile=p-kid`);
   assert.equal(r.status, 200);

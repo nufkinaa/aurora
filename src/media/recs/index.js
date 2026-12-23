@@ -379,11 +379,9 @@ const personNames = {
 };
 
 // ---------- more like this ----------
-const CONSUMED = /^(finished|rewatch|mostly|devoted|regular|binge|marked|rated\d|dismissed|abandoned|dropped)$/;
-
 // Re-order a "More like this" row for one person: what they have watched (or walked
-// out of) goes, the rest keep the row's own order nudged by how well each fits their
-// taste. `items` are client cards with imdbId.
+// out of, or said "Not for me" to) goes, the rest keep the row's own order nudged by
+// how well each fits their taste. `items` are client cards with imdbId.
 const personaliseSimilar = (items, profileId, { now = Date.now(), limit = 14 } = {}) => {
   const list = Array.isArray(items) ? items : [];
   if (!profileId || !ready() || list.length < 2) return { items: list.slice(0, limit), personalised: false };
@@ -391,7 +389,7 @@ const personaliseSimilar = (items, profileId, { now = Date.now(), limit = 14 } =
   try { model = modelFor(profileId, now); } catch { return { items: list.slice(0, limit), personalised: false }; }
   const events = eventsFor(profileId, now);
   const gone = new Set();
-  for (const t of events.titles.values()) if ([...t.kinds].some((k) => CONSUMED.test(k))) gone.add(t.id);
+  for (const t of events.titles.values()) if ([...t.kinds].some((k) => SEEN_KINDS.test(k))) gone.add(t.id);
   const kept = list.filter((i) => !(i.imdbId && gone.has(i.imdbId)));
   if (model.mass < rank.COLD_MASS) return { items: kept.slice(0, limit), personalised: kept.length !== list.length };
   const cands = [];
