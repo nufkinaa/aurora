@@ -188,12 +188,14 @@ class UpdaterModule(private val ctx: ReactApplicationContext) : ReactContextBase
    * On a thread of its own: 50 MB are copied, and every native call of the app waits in one line. false when
    * `still` says at the end that it is not wanted any more.
    */
-  private fun putIn(path: String, still: () -> Boolean = { true }): Boolean {
+  private fun putIn(path: String, still: () -> Boolean = { true }): Boolean = synchronized(oneAtATime) {
     val file = File(path)
     val installer = ctx.packageManager.packageInstaller
     fun drop(id: Int) = try { installer.abandonSession(id) } catch (_: Exception) {}
     var id = -1
     try {
+      // (a copy cut short, Aurora closed by Android or the TV unplugged, keeps its 50 MB for days)
+      for (old in installer.mySessions) if (!old.isCommitted) drop(old.sessionId)
       if (!file.exists()) throw Exception("the update file is missing")
       if (!ctx.packageManager.canRequestPackageInstalls()) throw Exception("not allowed to install apps yet")
       val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
@@ -233,6 +235,8 @@ class UpdaterModule(private val ctx: ReactApplicationContext) : ReactContextBase
       throw e
     }
   }
+
+  private val oneAtATime = Any()
 
   // ---- the build that goes in when the viewer leaves ----
 
