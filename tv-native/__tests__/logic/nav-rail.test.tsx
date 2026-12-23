@@ -1,0 +1,119 @@
+// The menu at the left, with the real focus bookkeeping and the real buttons: where the focus is after it.
+import React from 'react';
+import TestRenderer, {act} from 'react-test-renderer';
+
+type Key = {eventType: string; eventKeyAction: number};
+const mockKeys = new Set<(e: Key) => void>();
+const mockBack: (() => boolean)[] = [];
+const mockAsked: string[] = []; // what was asked to take the focus, in order
+jest.mock('react-native', () => {
+  const R = jest.requireActual('react');
+  return {
+    ...jest.requireActual('./rn-stub.js'),
+    BackHandler: {addEventListener: (_: string, fn: () => boolean) => (mockBack.push(fn), {remove: () => void mockBack.splice(mockBack.indexOf(fn), 1)})},
+    useTVEventHandler: (fn: (e: Key) => void) => R.useEffect(() => (mockKeys.add(fn), () => void mockKeys.delete(fn)), [fn]),
+  };
+});
+jest.mock('@react-navigation/native', () => {
+  const R = jest.requireActual('react');
+  const NavigationContext = R.createContext(null);
+  return {NavigationContext, useNavigation: () => R.useContext(NavigationContext)};
+});
+// (one stub for every native view: a button has a label, the menu a `part`)
+jest.mock('../../src/specs/AuroraFocusableNativeComponent', () => ({__esModule: true, default: 'AuroraNative', Commands: {requestTVFocus: (host: {label: string}) => mockAsked.push(host.label)}}));
+jest.mock('../../src/AppContext', () => ({useApp: () => ({profileId: 'p1', switchProfile: () => {}})}));
+jest.mock('../../src/api', () => ({api: {profiles: () => Promise.resolve([{id: 'p1', name: 'Dana'}])}, getAuthMode: () => 'open'}));
+jest.mock('../../src/storage', () => ({loadNewSeen: () => Promise.resolve(null), saveNewSeen: () => {}}));
+jest.mock('../../src/update', () => ({APP_VERSION: '0.0.0'}));
+jest.mock('../../src/overlay', () => ({openActions: () => {}}));
+jest.mock('../../src/perfTier', () => ({isLite: () => false}));
+jest.mock('../../src/pageAhead', () => ({dropPageAhead: () => {}, pageAhead: () => {}}));
+jest.mock('../../src/prefetch', () => ({leaveSections: () => {}, warmSection: () => {}}));
+jest.mock('../../src/wrappedSeason', () => ({useWrappedShortcut: () => false, WRAPPED_LABEL: 'Wrapped'}));
+jest.mock('../../src/telemetry', () => ({uiHit: () => {}}));
+jest.mock('../../src/components/Icon', () => ({__esModule: true, default: () => null}));
+jest.mock('../../src/components/Face', () => ({__esModule: true, default: () => null}));
+
+import {NavigationContext} from '@react-navigation/native';
+import Focusable from '../../src/components/Focusable';
+import NavRail from '../../src/components/NavRail';
+import {useFocusFallback} from '../../src/focus';
+
+const Ctx = NavigationContext as unknown as React.Context<unknown>;
+let tree: TestRenderer.ReactTestRenderer;
+const button = (label: string) => tree.root.findAll(n => (n.type as unknown) === 'AuroraNative' && n.props.accessibilityLabel === label)[0];
+const strip = () => tree.root.findAll(n => (n.type as unknown) === 'AuroraNative' && n.props.part === 'strip')[0].props;
+const focus = (label: string) => act(() => button(label).props.onFocusChange({nativeEvent: {focused: true, edgeLeft: !!button(label).props.edgeLeft, edgeRight: !!button(label).props.edgeRight}}));
+const ok = (label: string) => act(() => button(label).props.onPress());
+const key = (eventType: string, eventKeyAction = 1) => {
+  const e = {eventType, eventKeyAction};
+  act(() => [...mockKeys].forEach(fn => fn(e)));
+};
+const later = (ms: number) => act(() => jest.advanceTimersByTime(ms));
+const slidOut = () => act(() => strip().onSlideEnd({nativeEvent: {open: false}}));
+
+function Page() {
+  const first = React.useRef(null);
+  useFocusFallback(first);
+  return (
+    <>
+      <Focusable ref={first} accessibilityLabel="Play" edgeLeft />
+      <Focusable accessibilityLabel="Arrival" edgeLeft />
+      <NavRail active="movies" />
+    </>
+  );
+}
+let clock = 1e12;
+let nav: {on: boolean; went: string[]; hear: Record<string, Set<() => void>>};
+beforeEach(async () => {
+  jest.useFakeTimers({now: (clock += 60_000)}); // (each test well after the last one's press)
+  mockAsked.length = 0;
+  nav = {on: true, went: [], hear: {focus: new Set(), blur: new Set()}};
+  const navigation = {
+    isFocused: () => nav.on,
+    addListener: (what: string, fn: () => void) => (nav.hear[what].add(fn), () => void nav.hear[what].delete(fn)),
+    getState: () => ({index: 0, routes: [{name: 'Browse', params: {kind: 'movie'}}]}),
+    popToTop: () => {},
+    push: (name: string) => nav.went.push(name),
+  };
+  await act(async () => {
+    tree = TestRenderer.create(<Ctx.Provider value={navigation}><Page /></Ctx.Provider>, {createNodeMock: e => ({label: (e.props as {accessibilityLabel?: string}).accessibilityLabel})});
+  });
+  focus('Play');
+  later(1000);
+  focus('Arrival');
+  later(1000);
+});
+afterEach(() => {
+  act(() => tree.unmount());
+  later(500);
+  jest.useRealTimers();
+});
+const open = () => {
+  key('left');
+  expect(strip().open).toBe(true);
+  focus('Movies');
+  later(1000);
+};
+
+test('OK on the section one is in shuts the menu and gives the focus back', () => {
+  open();
+  ok('Movies');
+  expect(nav.went).toEqual([]);
+  expect(mockAsked).toEqual(['Arrival']);
+  slidOut();
+  expect(strip().open).toBe(false);
+});
+
+test('so does one that comes too soon after another page was opened', () => {
+  open();
+  ok('Search');
+  expect(nav.went).toEqual(['Search']); // (this page stays on the screen here: only the next press matters)
+  mockAsked.length = 0;
+  key('left');
+  later(100);
+  focus('Shows');
+  ok('Shows');
+  expect(nav.went).toEqual(['Search']);
+  expect(mockAsked).toEqual(['Arrival']);
+});

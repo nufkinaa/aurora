@@ -234,14 +234,16 @@ export default function NavRail({
       );
       return;
     }
-    // Do NOT restore focus on the way out: this screen is being left. Restoring
-    // would hand focus to an element that is about to unmount.
+    if (key === 'wrapped') {
+      if (!canNavigate(navigation as never)) return close();
+      (navigation as unknown as {push: (name: string) => void}).push('Wrapped');
+    } else if (key !== 'profile') {
+      // (already there: the menu shuts as with RIGHT, and the page has its focus back)
+      if (!goSection(navigation as never, active, key)) return close();
+      // (Children mode: nobody switches; leaving it, with the passcode, is the way back)
+    } else (navigation as {navigate: (name: string) => void}).navigate('ChildMode');
     restore.current = null;
     instantClose();
-    if (key === 'wrapped') canNavigate(navigation as never) && (navigation as unknown as {push: (name: string) => void}).push('Wrapped');
-    else if (key !== 'profile') goSection(navigation as never, active, key);
-    // (Children mode: nobody switches; leaving it, with the passcode, is the way back)
-    else (navigation as {navigate: (name: string) => void}).navigate('ChildMode');
   };
 
   const face = {name: me?.name || '', emoji: me?.avatar, uri: me?.avatarImage, color: me?.color, kids: !!me?.kids};
