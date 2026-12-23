@@ -22,6 +22,10 @@ const post = async (url, body, headers = {}) => {
   const r = await fetch(base + url, { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(body) });
   return { status: r.status, body: await r.json().catch(() => null) };
 };
+const get = async (url, headers = {}) => {
+  const r = await fetch(base + url, { headers });
+  return { status: r.status, body: await r.json().catch(() => null) };
+};
 const jobOf = (id) => downloads.rawJobs().find((j) => j.id === id);
 let n = 0;
 const film = (over = {}) => {
@@ -41,7 +45,7 @@ before(async () => {
   const { salt, hash } = await profiles._internals.hashPassword("pw-1234");
   const who = (id, more = {}) => ({ id, name: id, avatar: "x", color: "#fff", ...more });
   profiles._internals.store.data = {
-    profiles: [who("dana", { username: "dana", passwordHash: hash, passwordSalt: salt }), who("avi", { username: "avi" }), who("noa", { kids: { maxAge: 7 } })],
+    profiles: [who("dana", { username: "dana", passwordHash: hash, passwordSalt: salt }), who("roni", { username: "roni", passwordHash: hash, passwordSalt: salt }), who("avi", { username: "avi" }), who("noa", { kids: { maxAge: 7 } })],
     state: {}, pending: [], access: {},
   };
   D = downloads._internals;
@@ -54,7 +58,7 @@ before(async () => {
   D.seams.findSources = async () => { throw new Error("no second sources in this test"); };
   const app = require("express")();
   app.use(require("express").json());
-  for (const r of ["routes/auth", "routes/downloads", "routes/replace"]) app.use(S(r));
+  for (const r of ["routes/auth", "routes/api", "routes/profiles", "routes/downloads", "routes/replace", "routes/reports"]) app.use(S(r));
   server = http.createServer(app);
   realtime.attach(server);
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
@@ -171,4 +175,17 @@ test("on a server where faces are picked freely, a download of somebody with a p
 
   const { body: { job: next } } = await post("/api/downloads", film({ profile: "avi" }));
   assert.equal((await post(`/api/downloads/${next.id}/cancel`, { profile: "avi" })).status, 200, "nobody with a password: as it was");
+});
+
+// ---------- what a sign-out and a new password end ----------
+
+test("signed out, the unlock this device had opens nothing any more, in another tab or in a kept copy", async () => {
+  settings.data.authMode = "open";
+  const mine = { "X-Profile-Token": profiles.issueToken("dana") };
+  assert.equal((await get("/api/profiles/dana/watch-history", mine)).status, 200);
+  // (the phone app lets go of somebody else's sign-in with the unlock of its own person beside it)
+  await post("/api/auth/logout", {}, { ...mine, "X-Session": sessions.create("roni", { kind: "phone" }) });
+  assert.equal((await get("/api/profiles/dana/watch-history", mine)).status, 200);
+  await post("/api/auth/logout", {}, mine);
+  assert.equal((await get("/api/profiles/dana/watch-history", mine)).status, 401);
 });
