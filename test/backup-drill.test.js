@@ -276,6 +276,19 @@ test("a real restore: the present is snapshotted FIRST, then the data files are 
   } finally { rm(f.root); }
 });
 
+test("a real restore beside a running server changes nothing, also when it does not answer on the port (it hangs, or listens on another one)", async () => {
+  const f = dataFolder(6, 4);
+  try {
+    const good = await backup.createSnapshot({ dataDir: f.dataDir, backupDir: f.backupDir, now: T0 });
+    const now = JSON.stringify(house(2, 1));
+    put(f.dataDir, "profiles.json", now);
+    put(f.dataDir, ".aurora-owner.json", JSON.stringify({ pid: process.ppid })); // (what a server that holds the folder leaves there: some other living process)
+    await assert.rejects(backup.restoreLive({ archivePath: good.path, dataDir: f.dataDir, backupDir: f.backupDir, now: T0 + 3600e3 }), /running.*nothing was changed/);
+    assert.equal(fs.readFileSync(path.join(f.dataDir, "profiles.json"), "utf8"), now);
+    assert.deepEqual(fs.readdirSync(f.backupDir), [good.name]);
+  } finally { rm(f.root); }
+});
+
 test("a real restore that cannot write one of the files leaves the data as it was, and says so; a journal the snapshot does not know goes", async () => {
   const f = dataFolder(6, 4);
   try {

@@ -1036,6 +1036,11 @@ const drillIfDue = async (now = Date.now()) => {
 // Returns { restored, preRestore, summary, configRestored }.
 const restoreLive = async ({ archivePath, dataDir, backupDir, root, withConfig = false, version = null, now = Date.now() } = {}) => {
   if (!archivePath || !dataDir || !backupDir) throw new Error("restoreLive needs archivePath, dataDir and backupDir");
+  const { atomicWriteSync, foreignOwnerOf, OWNER_FILE } = require("./jsonstore");
+  // (one that hangs, or listens on another port than this shell knows, answers nobody and would
+  // still save its memory over the restored files)
+  const owner = foreignOwnerOf(path.join(dataDir, "x"));
+  if (owner) throw new Error(`Aurora is running (process ${owner}) and holds ${dataDir}. Stop it first — nothing was changed. (If process ${owner} is not Aurora, delete ${OWNER_FILE} in that folder.)`);
   const gz = await fs.promises.readFile(archivePath);
   const check = await verifyBuffer(gz);
   if (!check.ok) throw new Error(`this snapshot is damaged (${check.error}) — nothing was changed`);
@@ -1054,7 +1059,6 @@ const restoreLive = async ({ archivePath, dataDir, backupDir, root, withConfig =
     if (parts[0] === "data") todo.push({ abs: path.join(dataDir, ...parts.slice(1)), from: f.path });
     else if (parts[0] === "config" && withConfig && root && parts.length === 2) todo.push({ abs: path.join(root, parts[1]), from: f.path, config: true });
   }
-  const { atomicWriteSync } = require("./jsonstore");
   const done = [];
   try {
     for (const t of todo) {
