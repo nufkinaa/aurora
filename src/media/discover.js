@@ -699,6 +699,8 @@ const pumpCertificates = () => {
           c: prev.c || null, t: prev.t || (type === "series" ? "show" : "movie"), n: prev.n || "", y: prev.y || null,
           at: Date.now(), v: CERT_V, ...(isAge(prev.a) ? { a: prev.a } : {}),
         };
+        // (Cinemeta was away: that says nothing about the title, so in an hour, not in a week)
+        certStore.data[imdbId].at -= CERT_RETRY - 3600 * 1000;
         certStore.save();
       })
       .finally(() => {

@@ -29,3 +29,17 @@ test("a film with five stars keeps its age rating when Home asks whether it is a
   assert.equal(discover.certificateByTitle("movie", "The Shawshank Redemption", 1994), 17, "and it is still found by its name");
   assert.ok(!asked.some((u) => u.includes("/tv/278")));
 });
+
+test("a rating that could not be asked for while Cinemeta was away is asked for an hour later, not a week later", async () => {
+  const film = "tt7200001";
+  metaFails.clear();
+  global.fetch = async () => json({ original_language: "en", release_dates: { results: [{ iso_3166_1: "US", release_dates: [{ certification: "G" }] }] } });
+  setFetchJson(async () => { throw new Error("ECONNREFUSED"); });
+  assert.equal(discover.warmCertificate("movie", film), true, "a child's Home hides it, and asks");
+  await until(() => certStore.data[film]);
+  await until(() => !discover.warmCertificate("movie", film));
+  certStore.data[film].at -= 61 * 60 * 1000;
+  setFetchJson(async () => ({ meta: { name: "For everyone", releaseInfo: "2024" } }));
+  assert.equal(discover.warmCertificate("movie", film), true, "asked again");
+  await until(() => discover.certificateAge(film) === 0);
+});
