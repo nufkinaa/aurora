@@ -198,6 +198,32 @@ test("subtitles worked on in the background: the disk went to sleep again while 
   assert.deepEqual(held, []);
 });
 
+test("picture subtitles: the disk went to sleep while the film waited for its turn, and its drive went away while it was read", async (t) => {
+  const { EventEmitter } = require("node:events");
+  let reader = null;
+  t.mock.method(require("node:child_process"), "spawn", () => (reader = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stderr: new EventEmitter(), kill() {}, pid: 0 })));
+  t.mock.method(H.S("media/cpuwork").background, "gate", async () => {
+    woken = false;
+    awakeLib._internals.looked.clear();
+    return { attach() {}, release() {} };
+  });
+  Object.defineProperty(H.S("config"), "ocrAvailable", { value: true, configurable: true });
+  H.S("config").AUTO_OCR = true;
+  const file = require.resolve("../src/media/ocr");
+  delete require.cache[file];
+  const ocr = require(file);
+  const said = [];
+  ocr.events.on("job", (j) => said.push(j.status));
+  woken = true;
+  ocr.enqueue(local, "Asleep");
+  for (let i = 0; i < 100 && !reader; i++) await new Promise((r) => setTimeout(r, 20));
+  assert.deepEqual([said, held], [["started"], []]);
+  t.mock.method(H.S("lib/libroots"), "under", () => true);
+  woken = false;
+  reader.emit("close", 1);
+  assert.deepEqual([said, held], [["started", "failed"], []]);
+});
+
 test("the date of a film on a drive that hangs is the last walk's", () => {
   assert.equal(drives.isDown(away), true, "(it did not answer above)");
   H.S("lib/libroots")._reset();
