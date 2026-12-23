@@ -1180,6 +1180,8 @@ const setProgress = (profileId, itemId, position, duration, meta, opts = {}) => 
     const t = tkey ? state.titles[tkey] : null;
     if (Math.max((cur && cur.updatedAt) || 0, (t && t.updatedAt) || 0) > stamp) return false;
   }
+  // Seen to its end, and opened again for a moment: it stays seen, whichever copy was opened.
+  if (!continueRowLib().begun({ position }) && seenBefore(state, itemId, meta)) return true;
   bumpSignals(profileId);
   const finished = duration > 0 && position / duration > 0.95;
   const row = {
@@ -1217,6 +1219,12 @@ const setProgress = (profileId, itemId, position, duration, meta, opts = {}) => 
   // full write now, a restart would bring the hide back)
   if (opts && opts.undo) store.save();
   return true;
+};
+
+const seenBefore = (state, itemId, meta) => {
+  const key = titleKeyOf(itemId, state.streamItems[itemId] || (typeof meta === "object" ? meta : null));
+  const row = (key && state.titles[key]) || state.progress[itemId];
+  return !!row && (!!row.finished || stoppedAtEnd(state, key || itemId, row));
 };
 
 // Is this save one more tick of steady playback of the same title? Not when it

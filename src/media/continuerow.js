@@ -20,7 +20,10 @@ const { titleKey: norm } = require("../lib/util");
 const MAX_ITEMS = 12;
 const ALWAYS = 4; // the newest few stay however long somebody was away
 const LEAVES_MS = 60 * 86400e3; // the rest leave the row two months after they were last played
+// Begun: from here on it is this row's, and nobody's suggestion any more (routes/api.js,
+// recs/person.js ask the same). Opened for less, it is as if it had not been.
 const STARTED_S = 10;
+const begun = (row) => !!row && (!!row.finished || (row.position || 0) > STARTED_S);
 const PEEK_S = 120;
 const PEEK_PART = 0.25;
 const DAY = 86400e3;
@@ -245,7 +248,7 @@ const seriesFor = (itemId, deps) => {
 };
 
 // (one marked watched and never played here keeps the stamp it found, 0 when there was none)
-const started = (prog) => !!prog && prog.updatedAt > 0 && (prog.finished || (prog.position || 0) > STARTED_S);
+const started = (prog) => !!prog && prog.updatedAt > 0 && begun(prog);
 const peek = (prog) => !prog.finished && (prog.position || 0) < Math.min(PEEK_S, prog.duration > 0 ? prog.duration * PEEK_PART : PEEK_S);
 // 0 not begun, 1 an episode only looked into, 2 being watched, 3 over.
 const stageOf = (prog, how) => (!started(prog) ? 0 : isDone(prog, how) ? 3 : how.episode && peek(prog) ? 1 : 2);
@@ -341,6 +344,7 @@ const pick = (entries, deps, { max = MAX_ITEMS, now = Date.now() } = {}) => {
 
 module.exports = {
   pick,
+  begun,
   isDone,
   inCredits,
   stageOf,

@@ -79,6 +79,24 @@ test("going on with an older episode or film changes the row, and the other Home
   assert.deepEqual(await save("film", 3010), { moved: false, told: 0 });
 });
 
+test("an episode or a film seen to its end and opened again for a moment stays seen", async () => {
+  const seen = (id) => profiles.clientHistory(P).progress[id].finished;
+  await save("e1", 2390, 2400);
+  await save("e2", 2390, 2400);
+  await save("film", 5990);
+  assert.deepEqual(row(), ["e3"], "episode 3 is next");
+  assert.deepEqual(await save("e2", 4, 2400), { moved: false, told: 0 }, "not episode 2 again");
+  await save("film", 6);
+  assert.deepEqual([seen("e2"), seen("film")], [true, true]);
+  // stopped in the credits is seen too
+  await save("e3", 2345, 2400);
+  await save("e3", 7, 2400);
+  assert.equal(seen("e3"), true);
+  // really begun again: from the eleventh second on
+  assert.equal((await save("film", 11)).moved, true);
+  assert.deepEqual([seen("film"), row()], [false, ["film"]]);
+});
+
 test("a mark by an older app, and what is taken out of the history, are told too", async () => {
   await save("film", 3000);
   await save("film2", 3000);
