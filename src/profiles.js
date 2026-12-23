@@ -1859,19 +1859,31 @@ const unmarkRow = (row) => {
   return false;
 };
 
+// The rows played under each title, `itemId`'s own with them: one walk of the history,
+// however many episodes are marked at once.
+const rowsByTitle = (state, keyFor) => {
+  const by = new Map();
+  const rowsOf = (key, itemId) => {
+    const ids = by.get(key);
+    if (!ids) by.set(key, [itemId]);
+    else if (!ids.includes(itemId)) ids.push(itemId);
+    return by.get(key);
+  };
+  for (const id of Object.keys(state.progress || {})) {
+    const key = keyFor(id, state.streamItems && state.streamItems[id]);
+    if (key) rowsOf(key, id);
+  }
+  return rowsOf;
+};
+
 // Pure over the state + a key resolver (like clearTitle): the row played
 // under `itemId`, every alias of the same title, and the title row itself.
-const markTitle = (state, itemId, watched, opts, keyFor) => {
+const markTitle = (state, itemId, watched, opts, keyFor, rowsOf = rowsByTitle(state, keyFor)) => {
   const { duration, meta, now = Date.now() } = opts || {};
   const dur = Number.isFinite(duration) && duration > 0 ? Math.floor(duration) : 1;
   if (meta && typeof meta === "object" && /^(torrent|stream)\|/.test(itemId)) state.streamItems[itemId] = meta;
   const key = keyFor(itemId, state.streamItems[itemId]);
-  const ids = new Set([itemId]);
-  if (key) {
-    for (const id of Object.keys(state.progress || {})) {
-      if (keyFor(id, state.streamItems && state.streamItems[id]) === key) ids.add(id);
-    }
-  }
+  const ids = key ? rowsOf(key, itemId) : [itemId];
   if (watched) {
     const base = key && state.titles[key];
     if (!state.progress[itemId]) {
@@ -1908,8 +1920,8 @@ const markTitle = (state, itemId, watched, opts, keyFor) => {
 // row it names: the snapshot wins for that row, the server's `prior` rule covers
 // every alias. A null snapshot means "nothing was there", which the prior rule
 // already handles.
-const restoreTitle = (state, itemId, snap, opts, keyFor) => {
-  markTitle(state, itemId, false, opts, keyFor);
+const restoreTitle = (state, itemId, snap, opts, keyFor, rowsOf) => {
+  markTitle(state, itemId, false, opts, keyFor, rowsOf);
   if (!snap || typeof snap !== "object") return;
   const num = (v) => (Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0);
   const row = {
@@ -1929,10 +1941,11 @@ const markProgress = (profileId, entries) => {
   bumpSignals(profileId); // the recommender's cache stamp only — not a watch
   const state = stateFor(profileId);
   ensureTitles();
+  const rowsOf = rowsByTitle(state, titleKeyOf);
   for (const e of entries) {
     const opts = { duration: e.duration, meta: e.meta };
-    if (!e.watched && "restore" in e) restoreTitle(state, e.itemId, e.restore, opts, titleKeyOf);
-    else markTitle(state, e.itemId, !!e.watched, opts, titleKeyOf);
+    if (!e.watched && "restore" in e) restoreTitle(state, e.itemId, e.restore, opts, titleKeyOf, rowsOf);
+    else markTitle(state, e.itemId, !!e.watched, opts, titleKeyOf, rowsOf);
   }
   store.save();
 };
