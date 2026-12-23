@@ -17,6 +17,19 @@ test("names in other alphabets are compared by their letters: two Russian or Heb
   assert.notEqual(B._internals.relKey("חולית 1080p"), B._internals.relKey("פאודה 1080p"));
 });
 
+test("nobody shares one torrent of a release, or it is a fake: another torrent of the same release is still good", () => {
+  const release = "Film.2020.1080p.WEB-GROUP";
+  B.record("tt5", { infoHash: H("a"), release, reason: "dead", auto: true });
+  assert.equal(B.match("tt5", { infoHash: H("a"), release }).why, "dead");
+  assert.equal(B.match("tt5", { infoHash: H("b"), release }), null, "a second torrent, with people on it");
+  B.record("tt5", { infoHash: H("b"), release, reason: "fake", auto: true });
+  assert.deepEqual(marks("tt5"), ["b:fake:auto", "a:dead:auto"], "each has its own mark");
+  // what is wrong with the release itself is wrong with every torrent of it
+  B.record("tt6", { infoHash: H("a"), release, reason: "language", auto: true });
+  B.record("tt7", { infoHash: H("a"), release, reason: "burned", by: "one", rid: "r1" });
+  for (const k of ["tt6", "tt7"]) assert.ok(B.match(k, { infoHash: H("b"), release: "film 2020 1080p web group" }), k);
+});
+
 test("a cancelled request takes back its own mark, not what somebody said about the same copy before", () => {
   B.record("tt2", { infoHash: H("a"), reason: "burned", by: "one", rid: "r1" });
   B.record("tt2", { infoHash: H("a"), reason: "sound", by: "two", rid: "r2" });

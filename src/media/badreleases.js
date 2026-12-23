@@ -51,7 +51,10 @@ const data = () => (store.data && typeof store.data === "object" && !Array.isArr
 const live = (e, now = Date.now()) => !!e && !(e.exp && e.exp <= now);
 const forTitle = (key, now = Date.now()) => (key && Array.isArray(data()[lc(key)]) ? data()[lc(key)].filter((e) => live(e, now)) : []);
 
-const sameCopy = (e, h, r) => (!!h && e.h === h) || (!!r && e.r === r);
+// What the server found wrong with one torrent (nobody shares it, its bytes are a fake) says
+// nothing about another torrent of the same release: only what a person said about the
+// release, or its language, goes by the name.
+const sameCopy = (e, h, r) => (!!h && e.h === h) || (!!r && e.r === r && !(e.auto && validAutoReason(e.why)));
 
 // The entry that marks this source bad for the title, or null.
 const match = (key, src) => {

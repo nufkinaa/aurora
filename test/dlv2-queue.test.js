@@ -193,6 +193,19 @@ test("a dead copy: the next-best copy, in place — same job, same place; filed 
   console.log(`[dlv2] dead copy detected ${detect}s after the start, the next copy running at once (${(T - t0) / 1000}s in all)`);
 });
 
+test("nobody shares one torrent, and another torrent of the very same release is alive: that one, not a lower resolution", async () => {
+  await reset();
+  const [A, B, C] = ["a", "b", "c"].map(HASH);
+  for (const h of [A, B, C]) engine.define(h);
+  const release = "Film.2021.1080p.WEB-GROUP";
+  const req = movie(A, { release });
+  sources[req.imdbId] = [source(A, { release }), source(B, { release }), source(C, { quality: "720p" })];
+  const j = downloads.create(req).job;
+  await flush();
+  await runUntil(() => jobOf(j.id).infoHash !== A, 900);
+  assert.equal(jobOf(j.id).infoHash, B);
+});
+
 test("no copy left: it waits and tries again (15, 30, 60, 120, 240 min), then says plainly no one is sharing it — never a loop", async () => {
   await reset();
   const A = HASH("a");
