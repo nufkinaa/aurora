@@ -678,7 +678,7 @@ router.get("/stream/transcode/:id/jit/index.m3u8", async (req, res) => {
       const onCard = (await ladder.useHw({ key, dir: own, input: entry.path, jit })).hw;
       // (a list read again by who is being encoded for already: the same one)
       const made = alone && jit.jobState(own);
-      const room = (made && !made.broken && Date.now() - made.lastAccess < 60 * 1000) || jit.encodeRoom(key, v === "h264" || need, onCard ? ladder.HW_COST : await ladder.priceOf(key, entry.path, v));
+      const room = (made && !made.broken && Date.now() - made.lastAccess < 60 * 1000) || jit.encodeRoom(key, v === "h264" || need, onCard ? ladder.HW_COST : await ladder.priceOf(key, entry.path, v), true);
       // (an iPhone asks for the full encode by itself, with no master to name a lower rung: it
       // is given what a master would have offered)
       const other = !room && alone && v === "h264" ? await ladder.roomFor(key, await ladder.probe(key, entry.path), { jit, onCard }) : null;
@@ -749,6 +749,11 @@ router.get("/stream/transcode/:id/jit/:file", async (req, res) => {
   const m = String(req.params.file).match(fmt ? /^seg(\d{5})\.m4s$/ : /^seg(\d{5})\.ts$/);
   const isInit = fmt && req.params.file === "init.mp4";
   if (!m && !isInit) return res.status(404).send("Not found");
+  // The client hanging up (a seek, a level change, the player closing) ends the wait for a piece
+  // still being made (jit.ensureSegment), and starts nothing. (Heard from here on: the film's
+  // index may have to be read first, from a disk that sleeps.)
+  let hungUp = false;
+  res.on("close", () => { if (!res.writableEnded) hungUp = true; });
   try {
     const st = fs.statSync(entry.path);
     const key = `${req.params.id}-${Math.floor(st.mtimeMs)}`;
@@ -761,8 +766,21 @@ router.get("/stream/transcode/:id/jit/:file", async (req, res) => {
     // player can only retry)
     if (jit.declinedReason(key)) return res.status(404).send("No usable index in this file");
     const cut = jit.cutFromQuery(req.query.cut);
-    const table = jit.cutOf(await libraryTable(entry, key, st.size).catch(() => null), cut);
+    let table = null;
+    try { table = jit.cutOf(await libraryTable(entry, key, st.size), cut); } catch {
+      // (it could not be read just now, which says nothing about the file: the player leaves this
+      // stream for good at a 404, and asks again at a 503)
+      res.setHeader("Retry-After", "2");
+      return res.status(503).send("The film cannot be read right now");
+    }
     if (!table) return res.status(404).send("No usable index in this file");
+    // The film was replaced by another file of its name since this player got its list (&m=): the
+    // piece of that number is another place in this one. 404: the player opens the film again.
+    const listed = /^([0-9a-z]{1,11})-/.exec(String(req.query.m || ""));
+    if (listed && req.query.m !== segVersion(st)) {
+      const was = jit.cutOf(await jit.tableFor(`${req.params.id}-${parseInt(listed[1], 36)}`, null, 0), cut);
+      if (was && !jit.sameCut(was, table)) return res.status(404).send("Another file has taken this one's place");
+    }
     // fMP4 producers get their own dir — same table, different segment
     // files; so does every rendition of the ladder, and every audio track.
     const v = ladder.renditionFromQuery(req.query.v);
@@ -781,6 +799,7 @@ router.get("/stream/transcode/:id/jit/:file", async (req, res) => {
       if (hw) dir += "-hw";
       if (input.enc.early) dir += "-early"; // (a Dolby Vision film still being read: media/dv5.js)
     }
+    if (hungUp) return;
     const job = jit.jobFor(dir, table, { enc: v !== "copy", hw });
     // &warm=1: a start is coming (the pointer is on Play, or the player is
     // still loading its playlists) — begin making this segment now, send
@@ -795,12 +814,8 @@ router.get("/stream/transcode/:id/jit/:file", async (req, res) => {
     const askedAt = Date.now();
     jit.noteViewer(job, viewerOf(req)); // (whose goodbye may stop this job's producers: jit.release)
     const onDisk = !isInit && fs.existsSync(jit.segPath(dir, parseInt(m[1], 10), fmt));
-    // The client hanging up (a seek, a level change, the player closing)
-    // ends the wait for a segment still being made — see jit.ensureSegment.
-    let hungUp = false;
-    res.on("close", () => { if (!res.writableEnded) hungUp = true; });
     const file = await timed(res, "seg", () => (isInit
-      ? jit.ensureInit(dir, job, input)
+      ? jit.ensureInit(dir, job, input, { gone: () => hungUp })
       : jit.ensureSegment(dir, job, input, parseInt(m[1], 10), { gone: () => hungUp })), onDisk ? "ready" : "made");
     if (hungUp) return; // nobody to answer
     // how long a player waited for this segment — a tally, for the healer

@@ -34,6 +34,7 @@ node tools/backend-perf/pages.js  [--mbit 12] [--cpu 4] [--desktop]
 node tools/backend-perf/visit.js  [--runs 5] [--only phone-good,desk-far] [--pages]
                                      # opening the website over HTTPS and a shaped line, its caches and service worker on;
                                      # --pages: from page to page, and a search
+node --expose-gc tools/backend-perf/joins.js [--rounds 7]    # a piece of a film put together from its keyframe groups: the old way against today's, in turns
 ```
 
 Every tool takes `--ref <commit>` (that commit's `server.js` and `src/` instead

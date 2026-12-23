@@ -92,6 +92,27 @@ test("admission: the abandoned encoder is parked when the next title wants the s
   }
 });
 
+test("a hint that makes nothing leaves what was kept of the film as it is, and says nothing of how it was made", async () => {
+  forget();
+  J.setOutsideEncodes(() => 0);
+  try {
+    // yesterday's pieces, tone-mapped; the hint comes while another film is encoded, and would do without
+    const input = (vf) => ({ ...fakeInput, enc: { name: "h264", essential: true, videoArgs: ["-vf", vf], audioRate: "192k" } });
+    const dir = path.join(tmp, `job${made}`);
+    fs.mkdirSync(dir);
+    fs.writeFileSync(jit.segPath(dir, 0, null), "toned");
+    fs.writeFileSync(path.join(dir, J.MADE), JSON.stringify({ algo: 2, sig: J.sigOf(input("tonemap")), at: Date.now() }));
+    const job = mkJob({ enc: true, title: "film H" });
+    producer(mkJob({ enc: true, title: "film O" }), 0, 2);
+    assert.equal(jit.warmSegment(dir, job, input("scale"), 0), "refused");
+    assert.equal(await jit.ensureSegment(dir, job, input("tonemap"), 0), jit.segPath(dir, 0, null));
+    assert.equal(fs.readFileSync(jit.segPath(dir, 0, null), "utf8"), "toned");
+    assert.equal(J.readMade(dir).sig, J.sigOf(input("tonemap")), "the next evening goes by how the viewer's own were made");
+  } finally {
+    forget();
+  }
+});
+
 test("admission: encodes outside jit are never 'abandoned' — they still count", () => {
   forget();
   J.setOutsideEncodes(() => 1);
