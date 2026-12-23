@@ -370,14 +370,15 @@ const requestsFor = (vibe, mix, eraId, lenId, { taste = null, avoid = [] } = {})
   }));
 };
 
+// -> { picks, cut }: cut when it broke off, or was no JSON
 const callModel = async (req) => {
   if (MOCK) {
     await new Promise((r) => setTimeout(r, 1200)); // a visible "thinking" moment
-    return req.flavour === "A" ? MOCK_ANSWER : "[]";
+    return { picks: req.flavour === "A" ? parseSuggestions(MOCK_ANSWER) : [] };
   }
   const r = await deps.ask({ ...req.prompt, ...req.options });
   if (r.refused) throw new Error(`the model refused (${r.model})`);
-  return r.json || r.text || "";
+  return { picks: parseSuggestions(r.json || r.text), cut: r.truncated || !r.json };
 };
 
 // The reply -> suggestions. With the strict schema it arrives parsed ({picks:
@@ -607,13 +608,13 @@ const answer = async ({ key, vibe, mix, eraId, lenId, kind, profileId, taste, se
   // last one has. One that fails costs a quarter of the list, not the whole answer.
   let named = 0;
   let failed = 0; // calls
-  let missed = 0; // lookups
+  let missed = 0; // lookups that failed, answers that broke off
   const parts = requestsFor(vibe, mix, eraId, lenId, { taste, avoid }).map((req) => {
     const part = { picks: [] };
-    part.done = callModel(req).then(async (reply) => {
-      const all = parseSuggestions(reply);
-      named += all.length;
-      part.picks = all.filter(suits);
+    part.done = callModel(req).then(async ({ picks, cut }) => {
+      named += picks.length;
+      if (cut) missed++;
+      part.picks = picks.filter(suits);
       await Promise.all(part.picks.map(async (s) => { try { s.card = await resolveOne(s); } catch { missed++; } }));
     }).catch((e) => {
       failed++;
@@ -672,8 +673,8 @@ const answer = async ({ key, vibe, mix, eraId, lenId, kind, profileId, taste, se
     return { error: "Nothing it offered fits those filters. Try loosening one." };
   }
 
-  // Kept for a day when nothing is missing from it: a quarter that failed or is late, a lookup
-  // that failed, somebody whose taste was not read yet (the server had just started).
+  // Kept for a day when nothing is missing from it: a quarter that failed, broke off or is late, a
+  // lookup that failed, somebody whose taste was not read yet (the server had just started).
   const keep = () => {
     const cards = list();
     const good = whole && !failed && !missed && (!profileId || taste || MOCK);

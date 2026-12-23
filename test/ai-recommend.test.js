@@ -316,6 +316,11 @@ test("kept for a day only when nothing is missing: a call or a lookup that faile
   D.search = async (q) => { if (q === "Thief") throw new Error("Cinemeta is slow"); return search(q); };
   assert.equal(names(await recommend()).length, 4);
   assert.equal(await callsAfter(11), 4);
+  // …or that broke off half-way
+  t.mock.timers.setTime(start);
+  setup({ A, B: () => ({ json: null, text: `{"picks":[${JSON.stringify(pick("Sexy Beast", 2000))},{"title":"The Ni`, truncated: true }) }, { taste: null });
+  assert.equal(names(await recommend()).length, 4);
+  assert.deepEqual([await callsAfter(5), await callsAfter(11)], [0, 4]);
   t.mock.timers.setTime(start);
   setup({ A, B }, { taste: null });
   await recommend();
