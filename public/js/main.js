@@ -14,7 +14,7 @@ import { initShell, paintFace } from "./shell.js";
 import { openFaceMenu } from "./face.js";
 import { askNews } from "./news.js";
 import { watchDownloads } from "./arrivals.js";
-import { route, startRouter, navigate } from "./router.js";
+import { route, startRouter, navigate, cameFrom } from "./router.js";
 import { reload } from "./back.js";
 import { state, loadProfiles, setProfile, refreshPersonPrefs, isKids } from "./state.js";
 import { api, setAuthToken, forgetWarm, trustEarly } from "./api.js";
@@ -325,7 +325,7 @@ document.addEventListener("ui-back", (e) => {
   if (document.querySelector(".ui-overlay")) return;
   e.preventDefault();
   if (hash === "#/" || hash === "") return;
-  if (history.length > 1) history.back();
+  if (cameFrom()) history.back();
   else navigate("#/");
 });
 
