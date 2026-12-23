@@ -32,9 +32,10 @@ export const addEnd = (p: Session) => {
   let next: FranchiseNext | null = null;
   let nextP: Promise<void> | null = null;
 
-  // An episode stands for its show, as the ratings and the recommendations know it.
+  // An episode stands for its show, as the ratings and the recommendations know it. (Here and below: a
+  // question that failed over the credits is asked again when the picture ends.)
   let showP: Promise<string | null> | null = null;
-  const show = (id: string) => (showP ??= api.item(id, p.profileId).then(s => s.imdbId || null, () => null));
+  const show = (id: string) => (showP ??= api.item(id, p.profileId).then(s => s.imdbId || null, () => (showP = null)));
   const key = async () => {
     const it = p.s.item;
     if (p.stream?.imdbId) return p.stream.imdbId;
@@ -54,7 +55,7 @@ export const addEnd = (p: Session) => {
       : imdbId()
           .then(id => (isImdbId(id) ? api.franchiseNext(id, p.profileId) : null))
           .then(r => void (next = readFranchiseNext(r)))
-          .catch(() => {}));
+          .catch(() => void (nextP = null)));
   };
   const alike = async (): Promise<HeroItem[]> => {
     const id = await imdbId();
@@ -70,7 +71,14 @@ export const addEnd = (p: Session) => {
     if (!PHONE) artFirst(shown.map(posterOf));
   };
   // Once for a title, and only one they have not rated.
-  const unrated = () => (mayAsk ??= api.mayAskHow(p.profileId, p.id).then(r => r.ask, () => false));
+  const unrated = () =>
+    (mayAsk ??= api.mayAskHow(p.profileId, p.id).then(
+      r => r.ask,
+      () => {
+        mayAsk = null;
+        return false;
+      },
+    ));
 
   const plan = () =>
     next && planFranchiseEnd({next, autoplayPref: p.s.prefs.autoplayNext && !sleepsAfter(p), guest: isGuest(p), asleep: asleepNow(p)});

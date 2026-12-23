@@ -210,3 +210,46 @@ describe('the episodes beside the film', () => {
     expect(nav.replace).toHaveBeenCalledWith('Player', expect.objectContaining({id: 'e5b'}));
   });
 });
+
+// ---- the end once more ---------------------------------------------------------------------------------------
+const part2 = {next: {kicker: 'Next', position: 2, total: 3, entry: {title: 'Dune: Part Two', type: 'movie', cover: '/img/two', onServer: {id: 'f2', type: 'movie'}}}};
+const both = [{id: 'h', name: 'Dana'}, {id: 'me', name: 'Me'}];
+const room = (you: string, id: string) => ({code: 'ABCD', item: {id}, host: both[0], you, members: both, now: Date.now(), state: {playing: true, position: 304, at: Date.now()}});
+const over = async () => {
+  await act(async () => mockVideo.props.onEnd());
+  await wait(300);
+};
+
+describe('a server that was away over the credits', () => {
+  let away = true;
+  const unlessAway = (then: unknown) => () => (away ? Promise.reject(new Error('502')) : then);
+
+  test('is asked again when the picture ends: how it was, and the next film of the series', async () => {
+    away = true;
+    mockServer.mayAskHow = unlessAway({ask: true});
+    mockServer.franchiseNext = unlessAway(part2);
+    await open(film);
+    await start(5890);
+    await report(5940);
+    expect(last('franchiseNext')).toBeTruthy();
+    expect(last('mayAskHow')).toBeTruthy();
+    expect(said()).not.toContain('in the series');
+    away = false;
+    await over();
+    expect(said()).toContain('How was it?');
+    expect(said()).toContain('2 of 3 in the series');
+  });
+
+  test('and what is like a show, which is asked by the show\'s own number', async () => {
+    away = false;
+    mockServer.introAuto = {credits: {start: 2900}};
+    mockServer.similar = {items: [{id: 'a', imdbId: 'tta', title: 'Show A', type: 'show'}]};
+    await open(episode, {}, (id: string) => (id === 's1' ? unlessAway(show)() : {...episode, id}));
+    await start(2890);
+    away = true;
+    await report(2950);
+    away = false;
+    await over();
+    expect(said()).toContain('More like it');
+  });
+});
