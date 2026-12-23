@@ -142,7 +142,7 @@ test("the in-use check finds a file by any spelling of its path (case on Windows
   assert.equal(fileinuse.folderInUse(path.dirname(f)), false);
 });
 
-test("smart cleanup postpones a watched episode someone is playing, and cleans it on a later check", async () => {
+test("smart cleanup postpones a watched episode someone is playing or that is being moved, and cleans it on a later check", async () => {
   const dir = path.join(shows, "Smart Show", "Season 01");
   const ep3 = writeVideo(path.join(dir, "Smart Show S01E03.mkv"), 5);
   scanner.scan();
@@ -167,8 +167,15 @@ test("smart cleanup postpones a watched episode someone is playing, and cleans i
   assert.deepEqual(r.cleaned, []);
   assert.equal(fs.existsSync(ep3), true, "not from under a viewer");
 
-  // later: nobody on it any more, the next hourly look cleans it
+  // nobody on it any more, but the show is on its way to another drive
   stopPlaying(id3);
+  const arrived = S("lib/busyfiles").register((abs) => (abs.startsWith(path.join(shows, "Smart Show")) ? "being moved to another drive" : null));
+  r = await smartclean.sweep();
+  assert.deepEqual(r.cleaned, [], "not out of a move");
+  assert.equal(fs.existsSync(ep3), true);
+  arrived();
+
+  // later: the next hourly look cleans it
   r = await smartclean.sweep();
   assert.equal(r.cleaned.length, 1);
   assert.equal(fs.existsSync(ep3), false);

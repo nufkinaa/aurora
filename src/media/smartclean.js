@@ -7,7 +7,8 @@
 //   - the person finished it KEEP_MS ago (KEEP_TIGHT_MS when the disk is nearly
 //     full) and has gone on to a later episode;
 //   - nobody else is part-way through it, or a few episodes before it (COMING_*);
-//   - nobody is playing the file right now (lib/fileinuse.js);
+//   - nobody is playing the file right now (lib/fileinuse.js), and it is not on its
+//     way to another drive (lib/busyfiles.js);
 //   - the person did not switch this off (prefs.smartCleanup === false).
 // Deletion goes through libfiles.deleteVideoFile, which refuses anything outside a library root.
 const path = require("path");
@@ -19,6 +20,7 @@ const downloads = require("./downloads");
 const profiles = require("../profiles");
 const libfiles = require("../lib/libfiles");
 const { fileInUse } = require("../lib/fileinuse");
+const { busyWhy } = require("../lib/busyfiles");
 const realtime = require("../realtime");
 
 const HOUR = 3600e3;
@@ -137,7 +139,8 @@ const sweep = async ({ now = Date.now(), tight = isTight } = {}) => {
       tight: tight(path.dirname(job.destPath)),
       now,
     });
-    if (!verdict.clean) continue;
+    // (half-way to another drive it would come back there, or the move would fail)
+    if (!verdict.clean || busyWhy(job.destPath)) continue;
     try {
       const r = libfiles.deleteVideoFile(job.destPath, roots, config.SUBTITLE_EXTENSIONS);
       gone.push(job.destPath);
