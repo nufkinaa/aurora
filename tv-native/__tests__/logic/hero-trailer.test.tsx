@@ -161,6 +161,27 @@ test('a TV that takes long to find it: too late for this rest, and there for the
   await plays();
 });
 
+test('found only just before the time is up: that says nothing about the line', async () => {
+  await open();
+  for (let i = 0; i < 2; i++) {
+    mockSlow = 11_500;
+    await wait(13_750);
+    expect(f.get()).toMatchObject({on: false}); // it begins to be fetched
+    await wait(1000);
+    expect(f.get()).toBeNull();
+    if (!i) item = film(++seq);
+    await wait(250);
+  }
+  mockSlow = 0;
+  const one = item;
+  item = null;
+  await wait(500);
+  item = one;
+  cmds = [];
+  await wait(250);
+  await plays();
+});
+
 test('not on a weak box, not when it is switched off, not for who asked for stillness', async () => {
   mockLite = true;
   await open();
