@@ -1331,33 +1331,13 @@ const foldTitles = (state, keyFor) => {
 const pickRow = (t) => ({ position: t.position, duration: t.duration, finished: !!t.finished, updatedAt: t.updatedAt, ...(t.marked ? { marked: true } : {}) });
 const materializeProgress = (state, titleKeys) => {
   const out = { ...(state.progress || {}) };
-  const { ids, first, copy } = titlePlaces(titleKeys);
-  const at = [];
-  for (const key of Object.keys(state.titles || {})) for (let i = first.get(key); i !== undefined; i = copy.get(i)) at.push(i);
-  // (in the library's order, as the rows of one second are read in it)
-  for (const i of at.sort((a, b) => a - b)) {
-    const libId = ids[i];
-    const t = state.titles[titleKeys.get(libId)];
+  for (const [libId, key] of titleKeys) {
+    const t = state.titles && state.titles[key];
+    if (!t) continue;
     const cur = out[libId];
-    if (t && (!cur || (cur.updatedAt || 0) < (t.updatedAt || 0))) out[libId] = pickRow(t);
+    if (!cur || (cur.updatedAt || 0) < (t.updatedAt || 0)) out[libId] = pickRow(t);
   }
   return out;
-};
-
-// identity.js's map (library id -> title key) read the other way round, made once per
-// map: the walk above is as long as one person's history, not as the library.
-let places = { of: null };
-const titlePlaces = (titleKeys) => {
-  if (places.of === titleKeys) return places;
-  const ids = [...titleKeys.keys()];
-  const first = new Map(); // title key -> the place of its first file in `ids`
-  const copy = new Map(); // place -> the place of the title's next file
-  for (let i = ids.length - 1; i >= 0; i--) {
-    const key = titleKeys.get(ids[i]);
-    if (first.has(key)) copy.set(i, first.get(key));
-    first.set(key, i);
-  }
-  return (places = { of: titleKeys, ids, first, copy });
 };
 
 // Everything filed under one title: the title row itself and every alias row
@@ -1388,9 +1368,12 @@ const ensureTitles = (profileId) => {
   const stamp = `${scanner.index.version}|${imdbLib().version()}`;
   if (titlesFor.get(profileId) === stamp) return keys;
   const state = stateFor(profileId);
-  const wrong = Object.entries(state.titles).filter(([key, row]) => (keys.get(row.itemId) || key) !== key);
-  for (const [key] of wrong) delete state.titles[key];
-  for (const [, row] of wrong) writeTitle(state, keys.get(row.itemId), row, row.itemId);
+  const wrong = [];
+  for (const key of Object.keys(state.titles)) {
+    const row = state.titles[key];
+    if ((keys.get(row.itemId) || key) !== key) { wrong.push(row); delete state.titles[key]; }
+  }
+  for (const row of wrong) writeTitle(state, keys.get(row.itemId), row, row.itemId);
   if (foldTitles(state, identity.titleKeyFor) || wrong.length) store.save(profileId);
   titlesFor.set(profileId, stamp);
   return keys;

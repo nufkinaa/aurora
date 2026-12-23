@@ -39,7 +39,7 @@ test("a request for a profile brings no colour and no face but such as a profile
   assert.deepEqual([fine.color, fine.avatar], ["#8b7bff", "🦊"]);
 });
 
-test("an id learned later: the rows of that title alone move, for everybody, as a whole fold would", () => {
+test("an id learned later: everybody's rows of that title are found under it", () => {
   listing([film("m1", "Heat", 1995), film("m2", "Ronin", 1998)], [show("s1", "Silo", [["e1", 1], ["e2", 2]])]);
   imdb.remember("Heat", "movie", 1995, "tt0113277");
   profiles.setProgress("ann", "m1", 600, 6000);
