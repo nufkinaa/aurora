@@ -91,6 +91,23 @@ test('a file shorter than its length on paper: its last seconds are not played f
   throw new Error('it goes on and on');
 });
 
+test('back ten minutes on a slow line, just after the start: a wait, not a film this TV cannot play', async () => {
+  mockServer.state = {progress: {f1: {position: 3000, duration: 6000}}};
+  await open(film);
+  await start(3000);
+  const was = uri();
+  await act(async () => activePlayer()!.seekTo(2400));
+  await act(async () => mockVideo.props.onBuffer({isBuffering: true}));
+  await wait(12000); // (the player says nothing while it waits)
+  expect(uri()).toBe(was);
+  expect(said()).not.toContain('plays better another way');
+  await act(async () => mockVideo.props.onBuffer({isBuffering: false}));
+  for (let i = 0; i < 4; i++) await report(2400 + i);
+  // …and one that really stands there, with film to show, still goes the other way
+  await wait(9000);
+  expect(uri()).toMatch(/v=h264/);
+});
+
 describe('the server starts again under its own stream', () => {
   test('a no at once is asked again every two seconds: there within two of the server', async () => {
     await onServer();

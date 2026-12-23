@@ -347,6 +347,10 @@ export const addRepair = (p: Session) => {
   p.cameBack = back;
 };
 
+// Seconds of film that are there and not shown. (After a seek the player's last word is about the place
+// that was left: until it speaks again that is a wait, not a film that does not move.)
+const unshown = (p: Session) => (p.lastStep === p.cur ? p.buf - p.cur : 0);
+
 export const useRepair = (p: Session) => {
   const {item, onServer, error, loadErr} = p.s;
   useEffect(() => () => p.stopRepairs(), [p]);
@@ -386,7 +390,7 @@ export const useRepair = (p: Session) => {
         // a reader that gave up starts again at a seek; a server stream only loses what was arriving
         p.mark('stall-nudge', {at: Math.round(ct), app: APP_ID});
         (p.video.current as VideoRef | null)?.seek(toMedia(p.clockBase, ct));
-      } else if (step === 'rebuild' && p.buf - ct > 3 && p.soundStuck()) {
+      } else if (step === 'rebuild' && unshown(p) > 3 && p.soundStuck()) {
         watchReset(p.stall);
       } else if (step === 'rebuild') {
         p.mark('stall-rebuild', {at: Math.round(ct), app: APP_ID});
@@ -409,7 +413,7 @@ export const useRepair = (p: Session) => {
     const iv = setInterval(() => {
       if (p.switched || p.s.onServer || p.s.stop) return;
       const t = tuning();
-      const ahead = p.buf - p.cur > (t.realBuffer ? Math.max(3, t.rebufferMs / 1000 + 2) : 3);
+      const ahead = unshown(p) > (t.realBuffer ? Math.max(3, t.rebufferMs / 1000 + 2) : 3);
       n = !p.s.paused && ahead && p.cur === was ? n + 1 : 0;
       was = p.cur;
       if (p.pathPlayed >= REFUSED_UNDER_S) return;
