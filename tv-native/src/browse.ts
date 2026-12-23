@@ -69,6 +69,8 @@ export type Shelf = {
   local: HeroItem[];
   /** The next page of the catalogue, as the posters to add. `last`: there is no other page. */
   add: (page: HeroItem[], last: boolean) => HeroItem[];
+  /** The first `n` of what is here, before the catalogue has said anything: its pages go on from there. */
+  begin: (n: number) => HeroItem[];
 };
 
 export function shelfFor(view: View, here: HeroItem[], seen: Wanted, taste: Set<string>): Shelf {
@@ -87,17 +89,23 @@ export function shelfFor(view: View, here: HeroItem[], seen: Wanted, taste: Set<
   let since = 0;
   let next = 0;
   const own = (m: HeroItem) => (m.inLibrary && byId.get(String(m.inLibrary))) || byImdb.get(m.imdbId!) || null;
+  const into = (out: HeroItem[]) => (i: HeroItem) => {
+    const k = keyOf(i);
+    if (taken.has(k)) return false;
+    taken.add(k);
+    out.push(i);
+    return true;
+  };
   return {
     local,
+    begin: n => {
+      const out: HeroItem[] = [];
+      for (const push = into(out); next < local.length && out.length < n; next++) push(local[next]);
+      return out;
+    },
     add: (page, last) => {
       const out: HeroItem[] = [];
-      const push = (i: HeroItem) => {
-        const k = keyOf(i);
-        if (taken.has(k)) return false;
-        taken.add(k);
-        out.push(i);
-        return true;
-      };
+      const push = into(out);
       let found = page.filter(m => m.imdbId).map(m => own(m) || ({...m, source: 'stream'} as HeroItem));
       if (view.unseen) found = found.filter(i => !seen(i));
       if (view.order === 'foryou') found = [...found.filter(liked), ...found.filter(i => !liked(i))];
