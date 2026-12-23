@@ -45,7 +45,7 @@ test('a second with slow frames says nothing: the next one may, else the long me
   expect(weak.isLite()).toBe(true);
 });
 
-test('Home is left: another page's smooth frames say nothing of this box', () => {
+test('Home is left: the smooth frames of another page say nothing of this box', () => {
   const p = box();
   const enough = p.glance();
   frames(30, 50);
