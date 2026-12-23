@@ -1,4 +1,4 @@
-// The wall of posters: in which order another list appears on it.
+// The wall of posters: what a change of the page around it costs, and in which order another list appears.
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 import type {HeroItem} from '../../src/api';
@@ -53,6 +53,14 @@ const show = (p: Props) => {
   return r;
 };
 const onScreen = (r: TestRenderer.ReactTestRenderer) => r.root.findAll(n => (n.type as unknown) === 'Card').map(n => n.props.name as string);
+
+test('the head or the foot changes: no poster and no row is looked at', () => {
+  const groups = [{items: many(60, 'a')}];
+  const r = show({groups});
+  act(() => r.update(wall({groups, head: <>{'Movies, newest'}</>, foot: <>{'the rest is coming'}</>})));
+  expect(JSON.stringify(r.toJSON())).toMatch(/Movies, newest.*the rest is coming/);
+  expect(mockSaw.list).toBe(0);
+});
 
 test('another genre: the posters on the screen come first, and in the end all of them', () => {
   const passes: string[][] = [];

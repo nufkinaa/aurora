@@ -2,7 +2,7 @@
 // the screen exist, and a row is made once (ten thousand titles cost what fifty do). The keys of its
 // cells are their PLACES: another genre hands the cards on screen new titles instead of building new
 // cards, and the focus stays where it is.
-import React, {useCallback, useDeferredValue, useEffect, useImperativeHandle, useMemo, useRef} from 'react';
+import React, {createContext, useCallback, useContext, useDeferredValue, useEffect, useImperativeHandle, useMemo, useRef} from 'react';
 import {FlatList, StyleSheet, Text, TVFocusGuideView, View} from 'react-native';
 import Card, {CARD_H, CARD_W} from './Card';
 import Skeleton from './Skeleton';
@@ -93,6 +93,15 @@ const Cards = React.memo(
   },
 );
 
+// The page's head and foot change far more often than the posters (a letter typed, a page on its way, a panel):
+// they are handed down past the list, which then has nothing to go through.
+const Around = createContext<{head: React.ReactNode; headH: number; foot: React.ReactNode}>({head: null, headH: 0, foot: null});
+const Head = () => {
+  const {head, headH} = useContext(Around);
+  return <View style={{height: headH}}>{head}</View>;
+};
+const Foot = () => useContext(Around).foot;
+
 export default function Grid({
   ref,
   head,
@@ -182,25 +191,27 @@ export default function Grid({
   );
 
   return (
-    <FlatList
-      ref={list}
-      data={rows}
-      renderItem={renderItem}
-      keyExtractor={placeOf}
-      getItemLayout={layoutOf}
-      ListHeaderComponent={<View style={{height: headH}}>{head}</View>}
-      ListEmptyComponent={empty}
-      ListFooterComponent={foot}
-      style={styles.list}
-      contentContainerStyle={styles.content}
-      showsVerticalScrollIndicator={false}
-      fadingEdgeLength={FADE}
-      initialNumToRender={FIRST_ROWS}
-      maxToRenderPerBatch={BATCH_ROWS}
-      // (what nobody sees yet is made once the page has come on)
-      windowSize={arrived ? screens : 1}
-      removeClippedSubviews
-    />
+    <Around.Provider value={{head, headH, foot}}>
+      <FlatList
+        ref={list}
+        data={rows}
+        renderItem={renderItem}
+        keyExtractor={placeOf}
+        getItemLayout={layoutOf}
+        ListHeaderComponent={Head}
+        ListEmptyComponent={rows.length ? null : empty}
+        ListFooterComponent={Foot}
+        style={styles.list}
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+        fadingEdgeLength={FADE}
+        initialNumToRender={FIRST_ROWS}
+        maxToRenderPerBatch={BATCH_ROWS}
+        // (what nobody sees yet is made once the page has come on)
+        windowSize={arrived ? screens : 1}
+        removeClippedSubviews
+      />
+    </Around.Provider>
   );
 }
 const placeOf = (row: GridRow) => row.key;

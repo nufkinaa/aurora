@@ -1,6 +1,6 @@
 // Movies and Shows: the word, the genres as words, then posters. RIGHT from the end of a row opens the
 // panel with the order and what to leave out. What is on it, and in which order: browse.ts, useBrowse.ts.
-import React, {useCallback, useEffect, useRef, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {StyleSheet, Text, View} from 'react-native';
 import {NativeStackScreenProps} from '@react-navigation/native-stack';
 import Btn from '../components/Btn';
@@ -72,23 +72,27 @@ export default function Browse({route, navigation}: NativeStackScreenProps<RootS
     if (pick) afterFocusLeaves(() => openTitle(pick));
   };
 
-  const pickWord = (word: string) => open({...view, word, ...(word === ADDED ? {order: 'popular' as const, here: false} : null)});
+  const pickWord = useCallback((word: string) => open({...view, word, ...(word === ADDED ? {order: 'popular' as const, here: false} : null)}), [open, view]);
   const says = saysOf(view);
   const genre = genreOf(view);
   const what = title.toLowerCase();
-  const head = (
-    <>
-      <PageHead title={title} fact={says}>
-        <Btn uiId="browse.sort.open" small label="" icon="sliders" edgeLeft onPress={openPanel} />
-      </PageHead>
-      <Words
-        words={[{id: '', label: 'All'}, {id: ADDED, label: 'Recently added'}, ...genres.map(g => ({id: g, label: g}))]}
-        on={view.word}
-        onPick={pickWord}
-        inset={spacing.contentLeft}
-        uiId="browse.genre.pick"
-      />
-    </>
+  // (the same one while it says the same: the panel, or a page on its way, does not draw two dozen words again)
+  const head = useMemo(
+    () => (
+      <>
+        <PageHead title={title} fact={says}>
+          <Btn uiId="browse.sort.open" small label="" icon="sliders" edgeLeft onPress={openPanel} />
+        </PageHead>
+        <Words
+          words={[{id: '', label: 'All'}, {id: ADDED, label: 'Recently added'}, ...genres.map(g => ({id: g, label: g}))]}
+          on={view.word}
+          onPick={pickWord}
+          inset={spacing.contentLeft}
+          uiId="browse.genre.pick"
+        />
+      </>
+    ),
+    [title, says, openPanel, genres, view.word, pickWord],
   );
 
   const failed = state === 'failed';
