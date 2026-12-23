@@ -472,3 +472,18 @@ test('Back to a film from a page opened over it: it does not start again, so a s
   await tell();
   expect(timed('seek_resume')).toEqual([700]);
 });
+
+test('a copy on the phone is a film as well: an end in it is “while playing”, and its seeks are not a stream’s', async () => {
+  (globalThis as {__AURORA_PHONE__?: boolean}).__AURORA_PHONE__ = true;
+  const {tel, enter, tell, store} = boot();
+  await wait(5000);
+  enter('ann');
+  tel.setScreen('phone:offlineplayer');
+  expect(tel.quiet()).toBe(true); // (it says no first picture: nothing would end the wait for one)
+  tel.seekStarted(600);
+  await wait(60);
+  tel.seekResumed(600);
+  await tell();
+  expect(sent.flatMap(b => b.tel?.t || []).filter(t => t[0] === 'seek_resume')).toEqual([['seek_resume', 60, 'offline']]);
+  expect(await lastRun(new Map(store))).toEqual(['the last run ended while playing']);
+});

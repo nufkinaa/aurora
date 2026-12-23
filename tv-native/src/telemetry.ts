@@ -359,8 +359,10 @@ export const setScreen = (pattern: string, back = false) => {
   navAt = now();
   navOnce = back ? {title_content: 1, grid_first_poster: 1} : {};
   const was = inPlayer;
-  inPlayer = pattern.endsWith(':player'); // (the phone's too)
-  playAt = inPlayer && !back ? now() : 0; // (come back to, a film has long begun)
+  const saved = pattern.endsWith(':offlineplayer'); // (a copy on the phone: it says no first frame)
+  if (saved) lastPath = 'offline';
+  inPlayer = saved || pattern.endsWith(':player'); // (the phone's too)
+  playAt = inPlayer && !saved && !back ? now() : 0; // (come back to, a film has long begun)
   seekAt = 0; // (a seek ends with its film: the next episode opens over this one)
   if (active && inPlayer !== was) markRun(inPlayer ? 'play' : 'fg');
   // Home after another screen (a new person is asked what they like first, a link opened a title) is not
