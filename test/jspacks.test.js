@@ -70,6 +70,36 @@ test("two modules with one name: served one by one, never a page that cannot sta
   assert.equal((await jspacks.current(dir, assetver.BOOT_ENTRIES)).length, 2, "and after the next edit they are made again");
 });
 
+test("the first moment of a server: page and code wait for the packs. A pack of another version, or of no name, is a clean 404", { skip: none }, async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-packs-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.cpSync(path.join(PUBLIC, "js"), path.join(dir, "js"), { recursive: true });
+  fs.copyFileSync(path.join(PUBLIC, "index.html"), path.join(dir, "index.html"));
+  fs.appendFileSync(path.join(dir, "js", "main.js"), "\nconsole.log('another server');\n");
+  const app = require("express")();
+  app.get("/", (req, res) => assetver.sendShell(dir)(res, "index.html"));
+  app.get(/^\/js\/[^/]+\.pack\.js$/, jspacks.serve(dir, assetver.BOOT_ENTRIES));
+  app.get("*", (req, res) => res.send("<html>the page, whatever was asked for</html>"));
+  const server = require("http").createServer(app);
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  t.after(() => { server.closeAllConnections(); server.close(); });
+  const get = async (p) => { const r = await fetch(`http://127.0.0.1:${server.address().port}${p}`); return { status: r.status, type: r.headers.get("content-type"), cache: r.headers.get("cache-control"), text: await r.text() }; };
+  const [page, boot] = await Promise.all([get("/"), get("/js/boot.pack.js")]);
+  const at = /\/js\/boot\.pack\.js\?v=[0-9a-f]{10}/.exec(page.text);
+  assert.ok(at, "the very first page has the packs");
+  assert.match(boot.type, /javascript/);
+  assert.match(boot.text, /another server/);
+  assert.equal(boot.cache, "no-cache");
+  const own = await get(at[0]);
+  assert.equal(own.text, boot.text);
+  assert.match(own.cache, /immutable/);
+  for (const p of ["/js/boot.pack.js?v=0000000000", "/js/nothing.pack.js"]) {
+    const r = await get(p);
+    assert.equal(r.status, 404, p);
+    assert.equal(r.cache, "no-store");
+  }
+});
+
 test("an error in a pack is reported under the module's own name", { skip: none }, async (t) => {
   const { locOf } = await import(pathToFileURL(path.join(PUBLIC, "js", "telemetry-core.js")).href);
   const boot = (await packsOf()).find((k) => k.url === "/js/boot.pack.js");

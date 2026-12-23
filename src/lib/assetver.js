@@ -147,13 +147,13 @@ const withModules = (html, publicDir, packs = []) => {
 // shows on the next reload.
 const SHELL_RECHECK_MS = 2000;
 const finished = new Map(); // abs path -> { at, html }
+// (a promise while the modules are being put together, jspacks.js: the page waits for them. Sent
+// without, it would be another page than the one a moment later, with another copy on each device.)
 const renderShell = (publicDir, name) => {
-  let whole = true;
   const run = () => {
-    // (packs still being made: the modules one by one this once, and the page is not kept)
     let packs = [];
     try { packs = require("./jspacks").current(publicDir, BOOT_ENTRIES); } catch {}
-    if (packs.then) { whole = false; packs = []; }
+    if (packs.then) return packs;
     return withModules(readShell(path.join(publicDir, name)), publicDir, packs).replace(
       /href="(\/css\/[^"?]+\.css)"/g,
       (all, href) => {
@@ -165,18 +165,19 @@ const renderShell = (publicDir, name) => {
   // (each module looked at once for the whole shell: jsassets.within)
   let js = null;
   try { js = require("./jsassets"); } catch {}
-  const html = js && js.within ? js.within(run) : run();
-  return { at: whole ? Date.now() : 0, html };
+  return js && js.within ? js.within(run) : run();
 };
-const sendShell = (publicDir) => (res, name) => {
+const sendShell = (publicDir) => function send(res, name) {
   const abs = path.join(publicDir, name);
   const now = Date.now();
   let hit = finished.get(abs);
   if (!hit || now - hit.at > SHELL_RECHECK_MS) {
     try {
+      const html = renderShell(publicDir, name);
+      if (html.then) return html.then(() => send(res, name));
       // The window starts when the shell is written, not when it was asked for: a cold
       // first render takes seconds and would be stale before it was kept.
-      hit = renderShell(publicDir, name);
+      hit = { at: Date.now(), html };
     } catch {
       finished.delete(abs);
       return res.status(404).type("text/plain").send("Not found");

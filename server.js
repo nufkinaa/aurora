@@ -269,7 +269,7 @@ app.get("/css/aurora.css", (req, res) => {
   const { css, hash } = cssbundle.get(path.join(__dirname, "public", "css"));
   res.setHeader("Content-Type", "text/css; charset=utf-8");
   res.setHeader("ETag", `"${hash}"`);
-  res.setHeader("Cache-Control", req.query.v ? "public, max-age=31536000, immutable" : "no-cache");
+  res.setHeader("Cache-Control", req.query.v === hash ? "public, max-age=31536000, immutable" : "no-cache");
   if (req.headers["if-none-match"] === `"${hash}"`) return res.status(304).end();
   // compressed once per version, not once per request (cssbundle.compressed);
   // the compression middleware sees Content-Encoding and leaves it alone
@@ -380,17 +380,18 @@ app.get("/.well-known/assetlinks.json", require("./src/lib/assetlinks").handler)
 // (lib/jsassets.js): immutable with ?v=<hash>, no-cache + ETag without. An unknown
 // path falls through to the static mount. x.js.map leads developer tools back to the
 // file as written.
-app.get(/^\/js\/[^/]+\.pack\.js$/, require("./src/lib/jspacks").serve(path.join(__dirname, "public")));
+app.get(/^\/js\/[^/]+\.pack\.js$/, require("./src/lib/jspacks").serve(path.join(__dirname, "public"), require("./src/lib/assetver").BOOT_ENTRIES));
 app.get(/^\/js\/.+\.js(?:\.map)?$/, require("./src/lib/jsassets").serve(path.join(__dirname, "public")));
 
 // Code revalidates on every load so updates land at once; images cache for a day. A
-// stylesheet or a face asked for with its ?v= content hash is immutable.
+// face asked for with a ?v=, and a stylesheet with its own content hash, is immutable.
 app.use(
   express.static(path.join(__dirname, "public"), {
     setHeaders: (res, filePath) => {
       // A typeface that changes gets another file name, so it is immutable too. The
       // version files must always revalidate, or a TV hears of a release a day late.
-      if (/\.woff2$/i.test(filePath) || (/\.css$|[\\/]faces[\\/]/i.test(filePath) && /[?&]v=/.test((res.req && res.req.originalUrl) || ""))) {
+      const v = res.req && res.req.query && res.req.query.v;
+      if (/\.woff2$/i.test(filePath) || (v && (/[\\/]faces[\\/]/i.test(filePath) || (/\.css$/i.test(filePath) && v === require("./src/lib/assetver").versionFor(filePath))))) {
         res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
       } else if (/\.(js|css|html)$/i.test(filePath) || /(tv|phone)-version\.json$/i.test(filePath)) {
         res.setHeader("Cache-Control", "no-cache");
@@ -401,10 +402,10 @@ app.use(
   })
 );
 
-// SPA fallback: any unknown non-API path serves the app shell. Unknown API and
-// stream paths get a real 404 — clients expecting JSON must never parse HTML.
+// SPA fallback: any unknown non-API path serves the app shell. Unknown API, stream
+// and code paths get a real 404: who expects JSON or a script must never get HTML.
 app.get("*", (req, res) => {
-  if (/^\/(api|stream)\//.test(req.path)) {
+  if (/^\/(api|stream|js|css)\//.test(req.path)) {
     return res.status(404).json({ error: "Not found" });
   }
   shell(res, "index.html");
@@ -700,11 +701,11 @@ server.listen({ port: config.PORT, backlog: 4096 }, () => {
   setTimeout(() => { require("./src/media/uploads").resume().catch((e) => console.warn("[upload] resume:", e && e.message)); }, 3000).unref();
   require("./src/lib/supervisor").tell({ type: "listening", port: config.PORT, pid: process.pid });
 
-  // The website's modules re-printed now, off the event loop, instead of
-  // on the first page load (lib/jsassets.js warm).
+  // The website's modules re-printed and put together now, off the event loop,
+  // instead of on the first page load (lib/jsassets.js warm, lib/jspacks.js).
   try {
     const site = path.join(__dirname, "public");
-    require("./src/lib/jsassets").warm(site).then(() => require("./src/lib/jspacks").current(site, require("./src/lib/assetver").BOOT_ENTRIES)).catch(() => {});
+    Promise.resolve(require("./src/lib/jspacks").current(site, require("./src/lib/assetver").BOOT_ENTRIES)).catch(() => {});
   } catch {}
   // The franchise list (165 small files), read with async reads now instead of
   // synchronously by the first Home (3.3 s of the event loop on a busy Windows box).
