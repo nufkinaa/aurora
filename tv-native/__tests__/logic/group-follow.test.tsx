@@ -24,6 +24,7 @@ const mockServer = {
   reads: 0,
   posts: [] as string[],
   wait: null as Promise<void> | null,
+  fails: [] as (number | null)[], // what the next posts are refused with
   change(o: Partial<GroupSession>) {
     this.s = {...this.s, ...o, rev: this.s.rev + 1};
     if (mockSocket.open) for (const fn of [...mockSocket.on]) fn({code: this.s.code, rev: this.s.rev});
@@ -40,6 +41,8 @@ jest.mock('../../src/api', () => ({
   apiPost: async (path: string, body: {key?: string; verdict?: string}) => {
     mockServer.posts.push(path.replace('/api/profiles/elia/group', '') || '/');
     if (mockServer.wait) await mockServer.wait;
+    const status = mockServer.fails.shift();
+    if (status != null) throw Object.assign(new Error('no'), {status});
     if (!path.endsWith('/vote')) return {session: mockServer.s};
     mockServer.change({mine: {...mockServer.s.mine, [body.key!]: body.verdict as 'yes'}});
     return {ok: true, answered: 1, of: 3};
@@ -68,6 +71,7 @@ const open = async (code?: string) => {
 beforeEach(() => {
   mockSocket.open = true;
   mockServer.wait = null;
+  mockServer.fails = [];
   mockServer.reads = 0;
   mockServer.posts = [];
   mockServer.s = {
@@ -121,4 +125,23 @@ test("the page was left while somebody else's code was asked for: this TV does n
   expect(said).toBeNull();
   expect(mockServer.posts).toEqual(['/QQ22/leave']);
   expect(mockSocket.on.size).toBe(0); // (nothing follows it any more)
+});
+
+test.each([0, 502, 429])("a friend's link, and no answer (%d): trying again asks for that room, not for one of one's own", async status => {
+  mockServer.fails = [status];
+  await open('qq22');
+  expect(g.failed).toBe('reach');
+  await act(async () => g.begin());
+  await flush();
+  expect(mockServer.posts).toEqual(['/join', '/join']);
+  expect(g).toMatchObject({failed: null, step: 'swipe'});
+});
+
+test("a friend's link to a room that is over: closed, and from there a room of one's own", async () => {
+  mockServer.fails = [404];
+  await open('qq22');
+  expect(g.failed).toBe('closed');
+  await act(async () => g.begin());
+  await flush();
+  expect(mockServer.posts).toEqual(['/join', '/']);
 });

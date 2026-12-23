@@ -15,6 +15,11 @@ export const wrongOf = (e: unknown): string => {
 };
 export const NOBODY = 'Nobody has that code now. Look at their screen again.';
 const statusOf = (e: unknown) => (e as {status?: number})?.status;
+// (no such room, or no place in it; everything else may be asked again)
+const refused = (e: unknown) => {
+  const n = statusOf(e) || 0;
+  return n >= 400 && n < 500 && n !== 429;
+};
 
 // The room this phone answers in: going to another page does not leave it, and coming back lands in it.
 let mine: string | null = null;
@@ -34,6 +39,7 @@ export function useGroup(linked: string | undefined, onStart: (card: GroupCard) 
   const code = useRef<string | null>(null);
   const history = useRef<string[]>([]);
   const gone = useRef(false);
+  const wanted = useRef<string | undefined>(undefined); // the room this page was opened for, until there is an answer
 
   // ---------- being in a room
   const enter = useCallback((s: GroupSession) => {
@@ -48,17 +54,21 @@ export function useGroup(linked: string | undefined, onStart: (card: GroupCard) 
     f.take(s);
   }, [role]);
   const begin = useCallback(
-    async (join?: string) => {
+    async (join = wanted.current) => {
+      wanted.current = join;
       setFailed(null);
       groupApi.options().then(o => !gone.current && setOptions(o), () => {});
       try {
         const had = join || !mine ? null : await groupApi.join(mine, role).catch(() => null);
         const {session} = had && sessionLive(had.session, null) ? had : await (join ? groupApi.join(join, role) : groupApi.create(FIRST, role));
+        wanted.current = undefined;
         // (left before it was there)
         if (gone.current) groupApi.leave(session.code).catch(() => {});
         else enter(session);
       } catch (e) {
-        if (!gone.current) setFailed(join && statusOf(e) ? 'closed' : 'reach');
+        const closed = !!join && refused(e);
+        if (closed) wanted.current = undefined;
+        if (!gone.current) setFailed(closed ? 'closed' : 'reach');
       }
     },
     [enter, role],
