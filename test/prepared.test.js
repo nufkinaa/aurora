@@ -198,6 +198,34 @@ test("a copy that is stuck is a fault, not a wish to stop: it is not tried again
   } finally { Object.assign(seams, was); global.setInterval = setI; }
 });
 
+test("a big one keeps room for its index in front and is written once; should the index not fit, it is no copy, and the next try writes it twice", { skip: media.skip }, async () => {
+  const seams = prepared._internals.seams;
+  const was = { ...seams };
+  const { statSync } = fs;
+  const { EventEmitter } = require("events");
+  const asked = [];
+  let said = "";
+  fs.statSync = (p, ...a) => { const st = statSync(p, ...a); if (p === files.ac3) st.size = 20 * 1024 ** 3; return st; };
+  seams.spawn = (cmd, args) => {
+    asked.push(args);
+    const child = Object.assign(new EventEmitter(), { pid: 0, stdout: new EventEmitter(), stderr: new EventEmitter(), kill: () => true });
+    setImmediate(() => { fs.writeFileSync(args.at(-1), "x"); child.stderr.emit("data", said); child.emit("close", 0); });
+    return child;
+  };
+  const make = async () => (await prepared.start({ id: "ac3film0001", kind: "copy", facts: factsOf("h264"), duration: 7200 })).done;
+  try {
+    said = "[mp4 @ 0x4] reserved_moov_size is too small, needed 62385 additional\nError writing trailer: Invalid argument\n";
+    assert.equal((await make()).ok, false);
+    assert.equal(prepared.list().length, 0);
+    said = "";
+    assert.equal((await make()).ok, true);
+    const [first, second] = asked;
+    assert.ok(Number(first[first.indexOf("-moov_size") + 1]) > 14e6 && !first.includes("+faststart"));
+    assert.ok(second.includes("+faststart") && !second.includes("-moov_size"));
+    prepared.remove("ac3film0001|copy");
+  } finally { Object.assign(seams, was); fs.statSync = statSync; }
+});
+
 test("half a film is not kept: a drive that drops out while it is read ends ffmpeg as if all were well", { skip: media.skip }, async () => {
   const seams = prepared._internals.seams;
   const was = { ...seams };

@@ -43,7 +43,7 @@ test("a sized copy is a real encode at that height, never upscaled", () => {
 });
 
 test("a big film that is copied keeps room for its index in front; a small one, an encode, and one of unknown length are written twice as before", () => {
-  const { indexRoom } = offline._internals;
+  const { indexRoom } = require("../src/media/prepared");
   const two = { duration: 7200, video: { fps: 23.976 } };
   const room = indexRoom(two, 8e9);
   assert.ok(room > 1.9 * 7e6 && room < 20e6, `twice what a real one took (7 MB), nothing beside the film: ${room}`);

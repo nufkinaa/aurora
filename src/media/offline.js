@@ -569,25 +569,9 @@ const cancel = (id, quality, caps = {}, { who = null } = {}) => {
   return { state: "idle", quality: splitV(q).q, cancelled: true };
 };
 
-// An MP4 opens at once when its index stands in front, but the index is known only at the end:
-// "faststart" then writes the whole file a second time. For a big film that is copied, that is
-// most of the disk's work and up to half of the wait, so the index's room is kept free from the
-// beginning: the most a picture and a piece of sound can take, about twice what they do (7 MB for
-// two hours). → bytes, or 0: the second writing (a small file, or one whose length nobody knows).
-const FRONT_FROM = 2 * 1024 ** 3;
-const indexRoom = (m, sizeBytes) => {
-  const secs = (m && m.duration) || 0;
-  const fps = (m && m.video && m.video.fps) || 0;
-  if (!(secs > 0 && fps > 0 && sizeBytes >= FRONT_FROM)) return 0;
-  const pictures = secs * fps;
-  const sounds = secs * 100;
-  return Math.ceil(1024 ** 2 + pictures * 40 + sounds * 6 + Math.min(pictures, sounds) * 20);
-};
-const NO_ROOM = /reserved_moov_size is too small/; // (it ends as if all were well, with a file nothing opens)
-
 // The ffmpeg arguments for one job: this is where "original" becomes a copy instead
 // of an encode. `threads` (the background cap, cpuwork.js) is set on decoder,
-// filters and encoder alike, or ffmpeg takes every core for each. `room`: indexRoom.
+// filters and encoder alike, or ffmpeg takes every core for each. `room`: prepared.indexRoom.
 const argsFor = (srcPath, tmp, v, { threads = 0, vf = null, room = 0 } = {}) => {
   const { q, a: audio, s: as } = splitV(v);
   const m = metadata.getCached(srcPath);
@@ -771,7 +755,7 @@ const start = ({ id, q, ahead, e, job, place, vf = null }) => {
   job.startedAt = Date.now();
   job.lastOutputAt = job.startedAt;
   job.place = place || null;
-  const room = isEncode(q) || job.noRoom ? 0 : indexRoom(meta, fs.statSync(e.path).size);
+  const room = isEncode(q) || job.noRoom ? 0 : prepared.indexRoom(meta, fs.statSync(e.path).size);
   console.log(`[offline] preparing ${id} at ${q} (${path.basename(e.path)})${ahead ? " — made ahead of time" : ""}`);
   const child = require("../lib/children").track(
     spawner.spawn(config.FFMPEG, argsFor(e.path, tmp, q, { threads: place ? cpuwork.background.threads() : 0, vf, room }), { windowsHide: true, stdio: ["ignore", "pipe", "pipe"] }),
@@ -830,7 +814,7 @@ const start = ({ id, q, ahead, e, job, place, vf = null }) => {
       console.log(`[offline] ${id} at ${q} was set aside — queued again`);
       return pump();
     }
-    if (room && NO_ROOM.test(err)) {
+    if (room && prepared.NO_ROOM.test(err)) {
       // more pictures or pieces of sound than its facts said: once more, the index moved in at the end
       try { fs.unlinkSync(tmp); } catch {}
       job.noRoom = true;
@@ -921,4 +905,4 @@ const load = () => {
   return { running: running || null, since: j ? j.startedAt : null, progress: j ? j.progress || 0 : 0, queued: queue.length, waitingSince: oldest };
 };
 
-module.exports = { normQuality, status, prepare, cancel, fileFor, options, wishOptions, sweep, load, onReady, DIR, MAX_BYTES, QUALITIES, STALL_MS, _internals: { repackNote, toRemove, KEEP_MS, isDirect, originalMode, originalOf, argsFor, indexRoom, normQuality, outFileFor, DIRECT_CONTAINERS, isEncode, spawner, jobs, queue, lanes, pump, checkStalls, waitOf, _reset: () => { if (kept) kept.flush(); kept = null; recalled = false; jobs.clear(); queue.length = 0; lanes.copy = null; lanes.encode = null; encodeAsk = null; } } };
+module.exports = { normQuality, status, prepare, cancel, fileFor, options, wishOptions, sweep, load, onReady, DIR, MAX_BYTES, QUALITIES, STALL_MS, _internals: { repackNote, toRemove, KEEP_MS, isDirect, originalMode, originalOf, argsFor, normQuality, outFileFor, DIRECT_CONTAINERS, isEncode, spawner, jobs, queue, lanes, pump, checkStalls, waitOf, _reset: () => { if (kept) kept.flush(); kept = null; recalled = false; jobs.clear(); queue.length = 0; lanes.copy = null; lanes.encode = null; encodeAsk = null; } } };
