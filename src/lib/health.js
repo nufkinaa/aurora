@@ -261,7 +261,7 @@ const decideProcess = (w, now) => {
 
 const live = {
   started: false,
-  store: null, // JsonStore over data/health.json: { firstSeenAt, boots, checks, events }
+  store: null, // JsonStore over data/health.json: { firstSeenAt, boots, wanted, checks, events }
   mem: { firstSeenAt: 0, boots: [], checks: {}, events: [] }, // used until start() (and in tests)
   latest: new Map(), // id -> { id, name, level, message } as last observed
   lastRunAt: 0,
@@ -313,6 +313,9 @@ const applyResults = (results, now, { states, repeatMs, send }) => {
     send(r, action);
   }
 };
+
+// the starts nobody asked for: Restart pressed three times is no sign of trouble
+const unasked = (d) => (d.boots || []).filter((b) => !(d.wanted || []).includes(b));
 
 const cfg = () => {
   const config = require("../config");
@@ -453,7 +456,7 @@ const run = async () => {
     await attempt("download engine", async () => ({ ...decideDownloader(await gatherDownloader()), confirm: 3 }));
     await attempt("backups", async () => decideBackup(await gatherBackup(config, now), now, t));
     await attempt("restarts", async () => {
-      const r = decideRestarts({ boots: d.boots || [], crashes: gatherCrashes(now) }, now, t);
+      const r = decideRestarts({ boots: unasked(d), crashes: gatherCrashes(now) }, now, t);
       return { ...r, confirm: 1 }; // a server that keeps dying may not live to see a second round
     });
     await attempt("process", async () => ({ ...decideProcess(require("./watchdog").status(), now), confirm: 3 }));
@@ -539,8 +542,15 @@ const start = () => {
   d.events = d.events || [];
   // The boot counter: this start, written to disk NOW (a server that dies in
   // its first second must still have been counted).
-  d.boots = [...(d.boots || []), Date.now()].slice(-BOOTS_KEPT);
+  const boot = Date.now();
+  d.boots = [...(d.boots || []), boot].slice(-BOOTS_KEPT);
+  if (d.restartAsked) d.wanted = [...(d.wanted || []), boot].slice(-BOOTS_KEPT);
+  delete d.restartAsked;
   live.store.flush();
+  // "Restart now" (exit code 75) or `keeper.js --restart`: the next start was asked for
+  shutdownLib().register("health", ({ reason, code }) => {
+    if (code === require("./supervisor").EXIT.RESTART || /^the keeper asked/.test(reason)) { data().restartAsked = true; persist(); }
+  });
 
   if (enabled) {
     let channels = [];
@@ -550,7 +560,7 @@ const start = () => {
     // a crash loop is judged at once: there may be no "one minute from now"
     try {
       const now = Date.now();
-      const r = { ...decideRestarts({ boots: d.boots, crashes: 0 }, now, t), confirm: 1 };
+      const r = { ...decideRestarts({ boots: unasked(d), crashes: 0 }, now, t), confirm: 1 };
       if (r.level === "critical") {
         live.latest.set(r.id, { id: r.id, name: r.name, level: r.level, message: r.message });
         applyResults([r], now, { states: d.checks, repeatMs: t.repeatHours * HOUR, send: deliver });

@@ -486,6 +486,42 @@ test("a check that never answers (a mount that hangs) is left behind; the others
   }
 });
 
+test("three restarts somebody asked for are no crash loop; three crashes are", async () => {
+  const shutdown = require("../src/lib/shutdown");
+  const { EXIT } = require("../src/lib/supervisor");
+  const live = health._internals.live;
+  const was = { store: live.store, deliver: live.deliver, latest: new Map(live.latest) };
+  const said = [];
+  live.deliver = (c, a) => said.push(`${c.id} ${a.type}`);
+  // the server starts, and ends: { reason, code } of a clean stop, or a crash (nothing runs)
+  const life = async (end) => {
+    shutdown._internals._reset();
+    live.store = null;
+    await new Promise((r) => setTimeout(r, 5)); // (two starts are never in the same millisecond)
+    health.start();
+    health.stop();
+    if (end) for (const h of shutdown._internals.state.hooks) await h.fn(end);
+    live.store.flush();
+  };
+  try {
+    await life({ reason: "restart from the admin page", code: EXIT.RESTART });
+    await life({ reason: "the keeper asked (asked to restart (keeper.js --restart))", code: 0 });
+    await life({ reason: "restart from the admin page", code: EXIT.RESTART });
+    assert.equal(live.store.data.boots.length, 3, "every start is still written down");
+    await life(null); // this one was asked for; the next ones were not
+    assert.deepEqual(said, []);
+    await life(null);
+    await life(null);
+    assert.deepEqual(said, ["restarts alert"]);
+  } finally {
+    shutdown._internals._reset();
+    live.store = was.store;
+    live.deliver = was.deliver;
+    live.latest.clear();
+    for (const [k, v] of was.latest) live.latest.set(k, v);
+  }
+});
+
 // ---------- a round that changes nothing writes nothing ----------
 test("run(): health.json is saved when a round changed what is stored, and only then", async () => {
   const live = health._internals.live;
