@@ -507,6 +507,23 @@ test('Add a title: found, added once, and what is in already says so', async () 
   expect(lines()).toEqual([['Gamma', 'In'], ['Delta', 'In']]);
 });
 
+test('Add a title: a search that did not come through does not say that there is no such title', async () => {
+  await open();
+  await press('group.more');
+  await choose('Add a title');
+  mockGroup.search.mockRejectedValueOnce(new Error('Cannot reach server')).mockResolvedValueOnce({results: []});
+  await act(async () => part('Field')[0].props.onChangeText('dune'));
+  await wait(330);
+  expect(words()).toContain("That didn't work. Try again.");
+  expect(words()).not.toContain('Nothing called “dune”.');
+  await act(async () => part('Field')[0].props.onChangeText('dune 2'));
+  await wait(330);
+  expect(words()).not.toContain("That didn't work. Try again.");
+  expect(words()).toContain('Nothing called “dune 2”.');
+  await act(async () => part('Field')[0].props.onChangeText('dune 21'));
+  expect(words().filter(w => /^Nothing/.test(w))).toEqual([]); // (not asked yet)
+});
+
 // ---------- let Aurora choose
 const VIBES = [{id: 'funny', label: 'Funny'}, {id: 'cozy', label: 'Cozy'}, {id: 'scary', label: 'Scary'}];
 const vibeOf = (o: Partial<GroupSession> = {}, ai: Partial<NonNullable<GroupSession['ai']>> = {}) =>

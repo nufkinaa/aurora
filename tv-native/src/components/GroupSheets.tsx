@@ -51,16 +51,24 @@ export function CodeSheet({join, onClose}: {join: (code: string) => Promise<stri
 export function AddSheet({code, onAdded, onClose}: {code: string; onAdded: () => void; onClose: () => void}) {
   const [q, setQ] = useState('');
   const [hits, setHits] = useState<GroupSearchHit[] | null>(null);
+  const [wrong, setWrong] = useState('');
   const [added, setAdded] = useState<Record<string, boolean>>({});
   const words = q.trim();
   useEffect(() => {
-    if (!words) return setHits(null);
+    setWrong('');
+    // (what is there stays while more is typed; "Nothing" was said of the words before)
+    setHits(h => (words && h?.length ? h : null));
+    if (!words) return;
     let live = true;
     const t = setTimeout(() => {
-      groupApi
-        .search(code, words)
-        .then(r => r.results || [], () => [])
-        .then(found => live && setHits(found));
+      groupApi.search(code, words).then(
+        r => live && setHits(r.results || []),
+        e => {
+          if (!live) return;
+          setHits(null);
+          setWrong(wrongOf(e));
+        },
+      );
     }, 300);
     return () => {
       live = false;
@@ -98,6 +106,7 @@ export function AddSheet({code, onAdded, onClose}: {code: string; onAdded: () =>
         );
       })}
       {hits && !hits.length ? <Say>{`Nothing called “${words}”.`}</Say> : null}
+      {wrong ? <Wrong>{wrong}</Wrong> : null}
     </Sheet>
   );
 }
