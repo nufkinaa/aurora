@@ -34,6 +34,17 @@ describe('on its own', () => {
     expect(said()).not.toContain('10 s');
   });
 
+  test('one press that says where: Skip intro, Start over: at once', async () => {
+    mockServer.state = {progress: {f1: {position: 900, duration: 6000}}};
+    mockServer.introAuto = {intro: {start: 890, end: 950}};
+    await open({...film, showId: 's1'});
+    await start(896);
+    await press('Skip intro');
+    expect(sought()).toBe(950);
+    await press('Start over');
+    expect(sought()).toBe(0);
+  });
+
   test('a held key comes up: the film goes there at once; the marker keeps its picture for a press that corrects it', async () => {
     await open(film);
     await start(1000);

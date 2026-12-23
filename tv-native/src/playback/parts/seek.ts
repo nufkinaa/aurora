@@ -124,7 +124,7 @@ export const addSeek = (p: Session) => {
     if (p.seekTimer) clearTimeout(p.seekTimer);
     p.seekTimer = setTimeout(() => p.commitSeek(true), GATHER_MS);
   };
-  // At once: a party's moves, whose whole lead is shorter than the gathering, and one press of a phone.
+  // At once: a party's moves, whose whole lead is shorter than the gathering, and one press that says where.
   p.seekNow = (sec, mine = true) => {
     p.seekTo(sec);
     if (p.seekTimer) clearTimeout(p.seekTimer);

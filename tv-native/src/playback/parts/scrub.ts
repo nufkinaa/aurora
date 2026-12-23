@@ -51,7 +51,7 @@ export const addScrub = (p: Session) => {
     }
     p.show();
     if (glided && Math.abs(target - was.origin) >= SLIP_S) {
-      p.tell('', {label: `Back to ${fmt(was.origin)}`, uiId: 'player.undoseek', run: () => p.seekTo(was.origin)});
+      p.tell('', {label: `Back to ${fmt(was.origin)}`, uiId: 'player.undoseek', run: () => p.seekNow(was.origin)});
     }
   };
   // The seek goes ahead of the pause, and more presses move the marker on from there. (A room is told once.)

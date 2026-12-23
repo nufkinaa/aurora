@@ -73,7 +73,7 @@ export const sayFrom = (p: Session) => {
   p.resumed = at;
   // (a player made anew for the same film goes on; nobody has come back to it. In a party the film stands
   // where the others are, and starting over would take them along.)
-  if (at > 0 && !p.partyCode && !p.ours() && p.remote?.audioIdx == null) p.tell(`From ${fmt(at)}`, {label: 'Start over', uiId: 'player.startover', run: () => p.seekTo(0)}, START_OVER_MS);
+  if (at > 0 && !p.partyCode && !p.ours() && p.remote?.audioIdx == null) p.tell(`From ${fmt(at)}`, {label: 'Start over', uiId: 'player.startover', run: () => p.seekNow(0)}, START_OVER_MS);
 };
 
 const armWhenReady = (p: Session) => {
