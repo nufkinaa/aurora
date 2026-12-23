@@ -158,3 +158,21 @@ test('is it on the list: the server says yes or no; an older one sends the list'
   mockHas.mockResolvedValue({items: [film('b')]});
   expect([await onMyList('ann', film('a')), await onMyList('ann', film('b')), await onMyList('ann', film('other', {imdbId: film('b').imdbId}))]).toEqual([false, true, true]);
 });
+
+test('the best match of a search, pressed before it is known whether it is on the list', async () => {
+  let s!: ReturnType<typeof useListed>;
+  const lead = film('a');
+  const Lead = () => {
+    s = useListed('ann', lead);
+    return null;
+  };
+  mockHas.mockReturnValue(later(2000, {on: false}));
+  mockList.mockReturnValue(later(2000, {items: []}));
+  await act(async () => {
+    r = TestRenderer.create(<Lead />);
+  });
+  await act(async () => void (await s.toggle()));
+  expect(s.listed).toBe(true);
+  await pass(3000); // the answer from before the press
+  expect(s.listed).toBe(true);
+});
