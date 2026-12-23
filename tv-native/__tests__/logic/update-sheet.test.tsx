@@ -164,3 +164,16 @@ describe('the same build came by itself (useUpdateOffer.ts)', () => {
     expect(buttons()).toEqual(['Open that screen', 'Later']);
   });
 });
+
+test('no to Android: Aurora asks again, and has not to fetch it again', async () => {
+  act(() => openUpdate(info));
+  await press('Update now');
+  await later(() => mockTv.running!.done('/a.apk'));
+  expect(buttons()).toEqual(['Close']);
+  await app('background');
+  await app('active');
+  expect(buttons()).toEqual(['Update now', 'Later']);
+  await press('Update now');
+  expect(mockTv.installed).toEqual(['/a.apk', '/a.apk']);
+  expect(mockTv.fetched).toBe(1);
+});

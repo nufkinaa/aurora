@@ -125,6 +125,8 @@ export function UpdateSheet({info, wrong = ''}: {info: UpdateInfo; wrong?: strin
   }, [info.url]);
   useFront(() => {
     if (stage === 'permission') canInstall().then(ok => (ok ? go() : undefined));
+    // (still this Aurora: Android was told no. What came is kept.)
+    if (stage === 'installing') setStage('offer');
   });
 
   const share = got.total > 0 ? Math.min(1, got.received / got.total) : 0;
