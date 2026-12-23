@@ -238,6 +238,8 @@ ui.test("a refusal that says a new password is due raises the screen over a runn
     status: 401, contentType: "application/json",
     body: JSON.stringify({ error: "A new password is needed before this profile can be used again.", signinRequired: true, passwordResetRequired: true, profileId: p.id }),
   }));
+  // (the list is asked for ahead once the page rests, and would open from that answer)
+  await page.evaluate(async () => (await import("/js/api.js")).forgetWarm());
   await goto("#/list", { wait: false });
   await page.waitForSelector(`${at} input[name="currentPassword"]`);
   assert.match(await page.textContent(at), new RegExp(p.name));

@@ -439,7 +439,12 @@ const goto = async (page, srv, hash = "#/", { wait = true, selector } = {}) => {
     if (wait) await waitForScreen(page, { ...(selector ? { selector } : {}), timeout: 30000 });
     return;
   } else {
-    await page.evaluate((h) => { if (location.hash === h) window.dispatchEvent(new HashChangeEvent("hashchange")); else location.hash = h; }, hash);
+    // (done when the page has been told: WebKit says so a moment later, and the page before still stands there)
+    await page.evaluate((h) => new Promise((told) => {
+      addEventListener("hashchange", () => setTimeout(told, 0), { once: true, capture: true });
+      setTimeout(told, 1000);
+      if (location.hash === h) window.dispatchEvent(new HashChangeEvent("hashchange")); else location.hash = h;
+    }), hash);
   }
   if (wait) await waitForScreen(page, selector ? { selector } : {});
 };

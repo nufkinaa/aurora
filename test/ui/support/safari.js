@@ -47,6 +47,13 @@ const launch = async (options) => {
     const context = await open({ ...(phone ? { userAgent: IPHONE } : {}), ...o }); // (an iPad says it is a Mac, as this build does)
     if (o.hasTouch) await dress(context);
     context.newCDPSession = async (page) => session(context, page);
+    const page = context.newPage.bind(context);
+    context.newPage = async () => {
+      const p = await page(), size = p.setViewportSize.bind(p);
+      // (the page hears of its new size with the next picture)
+      p.setViewportSize = async (to) => { await size(to); await p.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))).catch(() => {}); };
+      return p;
+    };
     return context;
   };
   return browser;
