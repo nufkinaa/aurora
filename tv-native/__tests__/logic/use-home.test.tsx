@@ -511,3 +511,38 @@ describe('news that comes while Home is being read', () => {
     expect(homes().length).toBe(1);
   });
 });
+
+describe('the page is pulled down', () => {
+  test('a title taken off while it is being read does not come back', async () => {
+    const p = start();
+    const a = await p.open();
+    await p.later(100);
+    let come = () => {};
+    server.gate = new Promise<void>(r => (come = r));
+    let pulled: Promise<boolean>;
+    await p.act(async () => void (pulled = a.now().pull()));
+    await p.later(100);
+    server.home = homeOf(['y']);
+    server.gate = null;
+    await p.act(async () => a.now().remove(a.now().data.rows[0].items[0], true));
+    await p.act(async () => come());
+    await p.later(1000);
+    expect(await pulled!).toBe(true);
+    expect(a.row('continue')).toEqual(['y']);
+  });
+
+  test('the title at the top holds still at the next news: what was taken off is known', async () => {
+    const p = start();
+    const a = await p.open(() => ({heroVisible: true}));
+    await p.later(100);
+    server.home = homeOf(['y']);
+    await p.act(async () => a.now().remove(a.now().data.rows[0].items[0], true));
+    await p.later(100);
+    await p.act(async () => void a.now().pull());
+    await p.later(100);
+    server.home = homeOf(['y'], ['p3', 'p4']);
+    await p.hear('library_updated');
+    await p.later(1000);
+    expect(a.now().data.hero.map((i: Item) => i.id)).toEqual(['p1', 'p2']);
+  });
+});

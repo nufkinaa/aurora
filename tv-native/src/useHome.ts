@@ -338,9 +338,15 @@ export function useHome(profileId: string, live: boolean, look: React.RefObject<
   /** A finger pulled the page down: read now, and all of the answer is taken. False: it did not come. */
   const pull = useCallback(async () => {
     try {
-      const h = await api.home(profileId);
+      let h: Home;
+      let gen: number;
+      do {
+        gen = historyGeneration();
+        h = await api.home(profileId, true);
+      } while (gen !== historyGeneration()); // (a title was taken off meanwhile: this answer may still have it)
       readAt.current = Date.now();
-      readGen.current = historyGeneration();
+      readGen.current = takenGen.current = gen;
+      owed.current = 0;
       take(h);
       pending.current = false;
       put(h);
