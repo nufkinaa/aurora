@@ -76,7 +76,7 @@ export default function Face({p, fxWhy}: {p: Session; fxWhy: string | null}) {
           ref={rest as never}
           ring="none"
           noScale
-          hasTVPreferredFocus={!Card && !s.panel}
+          hasTVPreferredFocus={!Card && !s.panel && p.zone !== 'note'} // (nor from "Keep watching", as the bar goes)
           onFocusChange={on => {
             if (on) p.zone = null;
           }}

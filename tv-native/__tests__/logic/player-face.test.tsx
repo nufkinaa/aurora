@@ -1,7 +1,7 @@
 // What the TV draws over the film, where two of its things meet: a line of news and the picture of
 // another second, a card and the bar, the skip button and a button somebody is on his way to.
 import {act} from 'react-test-renderer';
-import {back, drawn, episode, film, key, mockFocus, mockServer, mockVideo, next, open, press, report, said, start, told, wait} from './player-rig';
+import {back, drawn, episode, film, key, mockFocus, mockServer, mockVideo, nav, next, open, press, report, said, start, told, wait} from './player-rig';
 import {along} from '../../src/playback/face/Light';
 
 const images = () => drawn().findAll(n => (n.type as unknown) === 'Image' && typeof n.props.source === 'object').map(n => n.props);
@@ -277,4 +277,23 @@ test('paused with the remote\'s own key while a panel is open: the focus stays i
   await back();
   await wait(300);
   expect(mockFocus.on?.id).toBe('Dune, paused');
+});
+
+test('"Keep watching" keeps the focus when the bar goes', async () => {
+  await open(film, {sleepAt: Date.now() + 70000});
+  await start();
+  await wait(9000);
+  expect(said()).toContain('This stops in a minute');
+  await key('info');
+  const to = drawn().findAll(n => (n.type as unknown) === 'Focusable' && n.props.uiId === 'player.sleep.off')[0];
+  await act(async () => to.props.node.requestTVFocus());
+  await key('up');
+  expect(said()).toContain('Settings');
+  await wait(6000);
+  expect(said()).not.toContain('Settings');
+  expect(mockFocus.on?.id).toBe('Keep watching');
+  await key('select');
+  expect(mockVideo.does).toEqual([]);
+  await wait(70000);
+  expect(nav.goBack).not.toHaveBeenCalled();
 });
