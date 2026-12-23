@@ -393,7 +393,8 @@ const priceOf = async (key, input, name) => priced(await probe(key, input))(name
 //                   4 threads 539 MB, 14.2 s (too few for 4K)
 //   1080p HEVC      default 480 MB, 6.2 s · 4 threads 383 MB, 6.3 s
 //   1080p H.264     default 369 MB, 7.8 s · 4 threads 299 MB, 7.5 s
-const decodeThreads = (f) => (f && f.width * f.height > 1920 * 1088 ? 6 : 4);
+const big = (f) => !!(f && f.width * f.height > 1920 * 1088);
+const decodeThreads = (f) => (big(f) ? 6 : 4);
 
 // An encoded rendition's side of a producer input: { name, essential, videoArgs,
 // audioRate, onExit }. Async only for an HDR source.
@@ -437,7 +438,7 @@ const encFor = async (rung, f, { fmt = null, busy = false, label = "", need = fa
     grey: !!(f && !vf && tonemap.enabled() && tonemap.isHdr(f)), // (an HDR film there was no time to tone-map)
     // a source this large is decoded for most of the time, and a second producer (jit.js, THE
     // FIRST SEGMENT FAST) decodes it again from the keyframe before: one from the start
-    oneRun: !!(f && f.width * f.height > 1920 * 1088),
+    oneRun: big(f),
     // the decoder's threads (input side; the figures are at decodeThreads)
     inputArgs: ["-threads", String(decodeThreads(f))],
     encoder: vf ? "x264 on the CPU, tone-mapped" : "x264 on the CPU",
@@ -516,7 +517,7 @@ const master = async (entry, { key, input, http = false, query = {}, jit, sound 
   }
   const q = (name) =>
     `?v=${name}${fmt ? "&seg=fmp4" : ""}${name === "copy" && query.vtag === "hvc1" ? "&vtag=hvc1" : ""}${audio ? `&a=${audio}` : ""}${sound && sound.tag ? "&snd=mc" : ""}${need && name !== "copy" ? "&need=1" : ""}${cut !== undefined ? `&cut=${cut || 0}` : ""}`;
-  return { text: masterText(rungs, q, fmt), rungs, degraded: need || null };
+  return { text: masterText(rungs, q, fmt), rungs, degraded: need || null, big: big(f) && !onCard };
 };
 
 // Is there such a rendition of this file at all? (No 480p of a film that is 360

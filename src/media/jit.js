@@ -186,6 +186,19 @@ const cutOf = (entry, cut) => {
   }
   return kept[cut];
 };
+// Where a resume of a film that is dear to decode (4K) has its picture sooner: ffmpeg decodes
+// everything from the keyframe before, up to ten seconds of 4K for two that are shown. So
+// the first piece after that keyframe (and after the second a producer reaches back), a few
+// seconds before `at`. null: no such place, `at` as it is.
+const EASY_BACK_SEC = 8;
+const easyStart = (view, at) => {
+  if (!view || view.cut !== "g" || !view.cues || !(at > 0)) return null;
+  let key = null;
+  for (const t of view.cues) { if (t > at) break; key = t; }
+  if (key == null) return null;
+  const s = view.table.find((x) => x.start >= key + SEEK_BACK_SEC + 0.15);
+  return s && s.start > 0 && at - s.start >= 1 && at - s.start <= EASY_BACK_SEC ? s.start : null;
+};
 const cutFromQuery = (q) => (q === "k" || q === "g" ? q : null);
 // The cut a new playlist gets. `encoded`: every rendition its player can move to is one.
 // `rungs`: there are encodes beside the copy (one of them failed on k: the ordinary cut for
@@ -1919,6 +1932,7 @@ module.exports = {
   playlistText,
   playlistStart,
   cutOf,
+  easyStart,
   cutFor,
   cutFromQuery,
   cutDeclined: (key, cut) => !!cut && !!declinedReason(cutKey(key, cut)),

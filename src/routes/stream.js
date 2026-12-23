@@ -541,7 +541,7 @@ const libraryTable = async (entry, key, size) => {
 // (`at`: where the player begins when the request itself says so — a native
 // player's ?start=, which can send no header of its own)
 // (`need`: a lower rung offered because the full encode does not fit, ladder.master)
-const warmStart = async (req, { entry, key, table, fmt, cut = null, rungs = null, name = null, at = null, need = false }) => {
+const warmStart = async (req, { entry, key, table, fmt, cut = null, rungs = null, name = null, at = null, need = false, easy = null }) => {
   const hint = ladder.parseStartHint(req.get("x-aurora-start")) || (Number.isFinite(at) ? { at, kbps: 0, v: null } : null);
   if (!hint) return;
   try {
@@ -555,7 +555,7 @@ const warmStart = async (req, { entry, key, table, fmt, cut = null, rungs = null
     }
     const audio = ladder.audioFromQuery(req.query.a);
     const view = jit.cutOf(table, cut);
-    const k = jit.segmentAt(view.table, hint.at);
+    const k = jit.segmentAt(view.table, easy != null ? easy : hint.at);
     if (k < 0) return;
     const sound = await soundFor(entry.path, audio, req.query.snd);
     let dir = jitDir(key, v, fmt, audio, sound.tag, cut);
@@ -604,8 +604,12 @@ router.get("/stream/transcode/:id/jit/master.m3u8", async (req, res) => {
     }
     res.setHeader("Content-Type", "application/vnd.apple.mpegurl");
     res.setHeader("Cache-Control", "no-cache");
-    res.send(m.text);
-    warmStart(req, { entry, key, table, fmt, cut, rungs: m.rungs, need: !!m.degraded });
+    // a resume of a 4K film that has to be encoded: the spot just before it that is there
+    // sooner (jit.easyStart), in a line of our own: any other player takes no notice of it
+    const hint = m.big && req.query.top === "h264" ? ladder.parseStartHint(req.get("x-aurora-start")) : null;
+    const easy = hint ? jit.easyStart(jit.cutOf(table, cut), hint.at) : null;
+    res.send(easy != null ? m.text.replace("#EXTM3U\n", `#EXTM3U\n#EXT-X-AURORA-START:${easy.toFixed(3)}\n`) : m.text);
+    warmStart(req, { entry, key, table, fmt, cut, rungs: m.rungs, need: !!m.degraded, easy });
   } catch (err) {
     res.status(500).send(err.message);
   }
