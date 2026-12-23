@@ -1,6 +1,6 @@
 // The person sheet's data (src/media/person.js) and the route's per-profile
 // marks and kids gate (routes/api.js personCredit). TMDB is a table of canned
-// answers here: no key, no disk, no network.
+// answers here: no key, no network.
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const person = require("../src/media/person");
@@ -100,7 +100,7 @@ const tmdb = (extra = {}) => {
   };
   return { getJson, calls, routes, hold: () => { silent = new Promise((r) => { go = r; }); }, go: () => go() };
 };
-const mem = () => ({ data: {}, saves: 0, save() { this.saves++; } });
+const mem = () => ({ rows: new Map(), get(k) { return this.rows.get(k); }, set(k, v) { this.rows.set(k, v); } });
 const make = (extra, o = {}) => {
   const t = tmdb(extra);
   const clock = { t: 1_800_000_000_000 };
@@ -220,7 +220,7 @@ test("a TMDB id answers with the person, sized photo addresses through the image
 test("the second answer costs nothing: person and titles come off the disk cache until their time is up", async () => {
   const { p, t, clock, store, titleStore } = make();
   await p.get("tmdb:525");
-  assert.ok(store.saves > 0 && titleStore.saves > 0, "kept on disk");
+  assert.ok(store.rows.size > 0 && titleStore.rows.size > 0, "kept on disk");
   const n = t.calls.length;
   await p.get("525");
   assert.equal(t.calls.length, n);
@@ -358,12 +358,18 @@ test("no TMDB key: a clear 503 for a stranger, the cached sheet for someone alre
   assert.equal((await keyless.get("name:Bryan Cran")).status, 503);
 });
 
-test("the stores stay bounded", async () => {
-  const { p, store, clock } = make();
-  for (let i = 0; i < 1100; i++) store.data[`r|n|filler ${i}|`] = { at: clock.t - 1000 - i, v: 1, id: i };
+test("on disk: what an older build kept in its JSON files is still known", async () => {
+  const fs = require("fs");
+  const { CACHE_DIR } = require("../src/config");
+  const { store, titleStore, clock, p } = make();
   await p.get("name:Bryan Cran");
-  assert.ok(Object.keys(store.data).length < 1100);
-  assert.ok(store.data["p|17419"], "the newest entry survives the trim");
+  fs.mkdirSync(CACHE_DIR, { recursive: true });
+  fs.writeFileSync(`${CACHE_DIR}/person.json`, JSON.stringify(Object.fromEntries(store.rows)));
+  fs.writeFileSync(`${CACHE_DIR}/person-titles.json`, JSON.stringify(Object.fromEntries(titleStore.rows)));
+  const t = tmdb();
+  const after = person.create({ getJson: t.getJson, key: "k", now: () => clock.t });
+  assert.deepEqual(await after.get("name:Bryan Cran"), await p.get("name:Bryan Cran"));
+  assert.equal(t.calls.length, 0);
 });
 
 // ---------- the route's half: this profile's marks, and the kids gate ----------

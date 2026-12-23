@@ -22,7 +22,7 @@ const RESOLVE_TTL = 90 * 24 * 3600 * 1000;
 const MISS_TTL = 24 * 3600 * 1000;
 const TITLE_TTL = 120 * 24 * 3600 * 1000;
 const TITLE_UNRATED_TTL = 7 * 24 * 3600 * 1000; // no certificate yet: boards catch up
-const MAX_PEOPLE = 250; // ~15 kB each
+const MAX_PEOPLE = 1000; // rows: some 15 kB for a person, 50 bytes for whom a name means
 const MAX_TITLES = 8000; // ~90 bytes each
 const KEEP_CREDITS = 90; // per person, on disk
 const MAX_CREDITS = 40; // per answer
@@ -252,17 +252,16 @@ const roleLine = (credit, dept) => {
 const create = (deps = {}) => {
   const now = deps.now || (() => Date.now());
   const key = () => (deps.key !== undefined ? deps.key : require("../config").TMDB_KEY);
-  const stores = {};
-  const store = (name, file) => {
-    if (deps[name]) return deps[name];
-    if (!stores[name]) {
-      const { JsonStore } = require("../lib/jsonstore");
-      stores[name] = new JsonStore(path.join(require("../config").CACHE_DIR, file), {});
-    }
-    return stores[name];
-  };
-  const people = () => store("store", "person.json");
-  const titles = () => store("titleStore", "person-titles.json");
+  // On disk as rows (lib/rowstore.js): "p|525" a person, "r|n|<name>|tt…" whom a name on a
+  // title means; and "m|603" what a title's IMDb id and age rating are.
+  const rows = {};
+  const store = (dep, name, opts) => deps[dep] || rows[name] || (rows[name] = (() => {
+    const { RowStore } = require("../lib/rowstore");
+    const dir = require("../config").CACHE_DIR;
+    return new RowStore(name, { dir, ...opts, legacy: { file: path.join(dir, `${name}.json`), rows: (d) => d } });
+  })());
+  const people = () => store("store", "person", { max: MAX_PEOPLE, keepBytes: 1048576 });
+  const titles = () => store("titleStore", "person-titles", { max: MAX_TITLES, keepBytes: 1048576 });
   // (lib/upstream.js: a person is waiting — 2.5 s each at most, a slower
   // answer is kept for the next ask; a 404 is remembered; errors carry .status)
   const getJson = deps.getJson || ((p) =>
@@ -272,14 +271,7 @@ const create = (deps = {}) => {
   const certs = deps.certs || (() => require("./certification"));
 
   const fresh = (hit, ttl) => !!hit && hit.v === V && now() - hit.at < ttl;
-  const put = (st, k, value, cap) => {
-    const keys = Object.keys(st.data);
-    if (keys.length > cap) {
-      keys.sort((a, b) => (st.data[a].at || 0) - (st.data[b].at || 0)).slice(0, Math.ceil(cap / 5)).forEach((x) => delete st.data[x]);
-    }
-    st.data[k] = { at: now(), v: V, ...value };
-    st.save();
-  };
+  const put = (st, k, value) => { st.set(k, { at: now(), v: V, ...value }); };
   const inflight = new Map();
   const once = (k, fn) => {
     if (inflight.has(k)) return inflight.get(k);
@@ -311,12 +303,17 @@ const create = (deps = {}) => {
     const exact = list.filter((x) => norm(x.name) === want).sort((a, b) => (b.popularity || 0) - (a.popularity || 0));
     return (exact[0] || list[0] || {}).id || null;
   };
-  const resolve = async (parsed, { of = null, type = null } = {}) => {
-    if (parsed.kind === "tmdb") return parsed.id;
+  // What is on file for a name: { tt, rKey, hit } (hit: null when it is to be asked again).
+  const onFile = (parsed, of) => {
     const tt = /^tt\d{5,10}$/.test(String(of || "")) ? of : null;
     const rKey = parsed.kind === "imdb" ? `r|${parsed.id}` : `r|n|${norm(parsed.name)}|${tt || ""}`;
-    const hit = people().data[rKey];
-    if (fresh(hit, hit && hit.id ? RESOLVE_TTL : MISS_TTL)) return hit.id || null;
+    const hit = people().get(rKey);
+    return { tt, rKey, hit: fresh(hit, hit && hit.id ? RESOLVE_TTL : MISS_TTL) ? hit : null };
+  };
+  const resolve = async (parsed, { of = null, type = null } = {}) => {
+    if (parsed.kind === "tmdb") return parsed.id;
+    const { tt, rKey, hit } = onFile(parsed, of);
+    if (hit) return hit.id || null;
     return once(rKey, async () => {
       let id = null;
       if (parsed.kind === "imdb") {
@@ -326,7 +323,7 @@ const create = (deps = {}) => {
         if (tt) id = await quiet(fromTitle(parsed.name, tt, type));
         if (!id) id = await fromSearch(parsed.name);
       }
-      put(people(), rKey, { id }, MAX_PEOPLE * 4);
+      put(people(), rKey, { id });
       return id;
     });
   };
@@ -351,11 +348,11 @@ const create = (deps = {}) => {
   };
   const person = async (id) => {
     const k = `p|${id}`;
-    const hit = people().data[k];
+    const hit = people().get(k);
     if (fresh(hit, hit && hit.partial ? PARTIAL_TTL : PERSON_TTL)) return hit.data;
     const asked = once(k, async () => {
       const { data, partial } = await fetchPerson(id);
-      put(people(), k, { data, ...(partial ? { partial: true } : {}) }, MAX_PEOPLE);
+      put(people(), k, { data, ...(partial ? { partial: true } : {}) });
       return data;
     });
     if (hit && hit.v === V && hit.data && !hit.partial) { asked.catch(() => {}); return hit.data; } // (an old one is sent, and renewed behind it)
@@ -370,7 +367,7 @@ const create = (deps = {}) => {
   // ----- one title's IMDb id and age rating -----
   const titleKey = (c) => `${c.k}|${c.id}`;
   const titleCached = (c) => {
-    const hit = titles().data[titleKey(c)];
+    const hit = titles().get(titleKey(c));
     return fresh(hit, hit && hit.a == null && !hit.c ? TITLE_UNRATED_TTL : TITLE_TTL) ? hit : null;
   };
   // (the recommender's record of a title says the same, by the same rules, and costs no call;
@@ -383,8 +380,7 @@ const create = (deps = {}) => {
     const show = c.k === "t";
     const known = indexed(c);
     if (known) {
-      put(titles(), titleKey(c), { i: known.id, c: known.cert, a: known.age, ...(known.adult ? { x: 1 } : {}) }, MAX_TITLES);
-      return titles().data[titleKey(c)];
+      return put(titles(), titleKey(c), { i: known.id, c: known.cert, a: known.age, ...(known.adult ? { x: 1 } : {}) });
     }
     const d = await getJson(show
       ? `/tv/${c.id}?append_to_response=external_ids,content_ratings`
@@ -398,8 +394,7 @@ const create = (deps = {}) => {
       a: certs().strictestAge(results, kind),
       ...(d.adult ? { x: 1 } : {}),
     };
-    put(titles(), titleKey(c), value, MAX_TITLES);
-    return titles().data[titleKey(c)];
+    put(titles(), titleKey(c), value);
   });
 
   // The answer. `owned(credit)` → truthy when the household has the title
@@ -418,14 +413,11 @@ const create = (deps = {}) => {
     try {
       id = parsed.kind === "tmdb" ? parsed.id : null;
       if (!id) {
-        const tt = /^tt\d{5,10}$/.test(String(of || "")) ? of : null;
-        const rKey = parsed.kind === "imdb" ? `r|${parsed.id}` : `r|n|${norm(parsed.name)}|${tt || ""}`;
-        const hit = people().data[rKey];
-        if (!fresh(hit, hit && hit.id ? RESOLVE_TTL : MISS_TTL) && !key()) return noKey;
+        if (!key() && !onFile(parsed, of).hit) return noKey;
         id = await resolve(parsed, { of, type });
       }
       if (!id) return { error: "Nobody by that name was found.", status: 404 };
-      const hit = people().data[`p|${id}`];
+      const hit = people().get(`p|${id}`);
       if (!(hit && hit.v === V && hit.data) && !key()) return noKey;
       data = key() || !hit ? await person(id) : hit.data;
     } catch (e) {
@@ -440,9 +432,9 @@ const create = (deps = {}) => {
     const picked = choose(data, { owned: ownedOf });
     // Titles not seen before: look them up, PARALLEL at a time, until the
     // budget is spent. The lookups carry on after it — the next answer has them.
-    // (one that is only due again is taken as it is, and looked up behind the answer.)
+    // (one that is only due again is taken as it is, and looked up behind the answer)
     const due = picked.map((x) => x.credit).filter((c) => !titleCached(c));
-    const isKnown = (c) => { const t = titles().data[titleKey(c)]; return !!t && t.v === V && t.a == null && !t.c; }; // (no age rating yet: due every week)
+    const isKnown = (c) => { const t = titles().get(titleKey(c)); return !!t && t.v === V && t.a == null && !t.c; }; // (no age rating yet: due every week)
     const missing = due.filter((c) => !isKnown(c));
     const again = due.filter(isKnown);
     const lookUp = (list) => {
@@ -466,7 +458,7 @@ const create = (deps = {}) => {
     }
     const credits = [];
     for (const { credit: c, dept, owned: own } of picked) {
-      const t = titles().data[titleKey(c)];
+      const t = titles().get(titleKey(c));
       if (!t || t.v !== V) { partial = true; continue; } // not known yet (or the lookup failed)
       if (!t.i || t.x) continue; // no IMDb id: nothing My List could hold on to
       credits.push({
