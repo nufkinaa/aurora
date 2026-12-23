@@ -185,6 +185,19 @@ const checkDisk = async () => {
   return { status, quiet, summary: lines.join(" · ") || "no library folders configured", detail: forecast.join(" · ") || null };
 };
 
+// The same for a house that downloads every evening and is quiet all day: what each 24 hours
+// of the last three days took at the least (nothing, when it was one copy).
+const DAY_MS = 24 * 3600 * 1000;
+const everyDay = (trend, freeNow, now) => {
+  if (now - trend[0].at < 3 * DAY_MS - 2 * 3600 * 1000) return Infinity;
+  let least = Infinity; // bytes per ms
+  for (const end of [...trend, { at: now, free: freeNow }]) {
+    const begin = trend.filter((s) => end.at - s.at >= DAY_MS).pop();
+    if (begin) least = Math.min(least, (begin.free - end.free) / (end.at - begin.at));
+  }
+  return least > 0 ? freeNow / least : Infinity;
+};
+
 // Milliseconds until the disk is full at the rate the samples show, or null
 // when it is not filling (or there is too little history to say).
 const fullIn = (trend, freeNow, now = Date.now()) => {
@@ -196,7 +209,7 @@ const fullIn = (trend, freeNow, now = Date.now()) => {
   // nothing about tomorrow. The slower of the two.
   const recent = trend.filter((s) => now - s.at >= DISK_TREND_MIN_MS).pop();
   const left = (since) => (since.free > freeNow ? (freeNow / (since.free - freeNow)) * (now - since.at) : Infinity);
-  const eta = Math.max(left(first), left(recent));
+  const eta = Math.min(Math.max(left(first), left(recent)), everyDay(trend, freeNow, now));
   return eta < Infinity ? Math.round(eta) : null;
 };
 

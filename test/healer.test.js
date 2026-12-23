@@ -84,6 +84,24 @@ test("disk forecast: a library copied in one go is not a disk that goes on filli
   assert.equal(h.fullIn(slower, 900, now), 90 * H);
 });
 
+test("disk forecast: downloads every evening fill a disk that is quiet all day", () => {
+  const H = 3600 * 1000;
+  const now = 1000 * H; // four in the afternoon
+  // 72 samples, one an hour; `took(h)` GB went in the hour that ended h hours ago
+  const days = (end, took) => { let free = end; const out = []; for (let h = 0; h < 72; h++) { out.unshift({ at: now - h * H, free }); free += took(h); } return out; };
+  const evening = (h) => h % 24 >= 16 && h % 24 < 20;
+  // 40 GB an evening, 60 left: tomorrow evening
+  assert.equal(Math.round(h.fullIn(days(60, (x) => (evening(x) ? 10 : 0)), 60, now) / H), 36);
+  // one evening only: over
+  assert.equal(h.fullIn(days(60, (x) => (evening(x) && x < 24 ? 10 : 0)), 60, now), null);
+  // one copy that went on around this time yesterday
+  assert.equal(h.fullIn(days(60, (x) => (x >= 20 && x < 28 ? 10 : 0)), 60, now), null);
+  // two evenings and a day without
+  assert.equal(h.fullIn(days(60, (x) => (evening(x) && x < 48 ? 10 : 0)), 60, now), null);
+  // as much was deleted in between
+  assert.equal(h.fullIn(days(60, (x) => (evening(x) ? 10 : x % 24 === 2 ? -40 : 0)), 60, now), null);
+});
+
 // What the Disk check says of two library folders. `space` and `dev`: what the system answers for each.
 const diskSays = async (t, folders, { at = Date.now() } = {}) => {
   const fs = require("fs");
