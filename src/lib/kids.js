@@ -261,12 +261,17 @@ const createGate = (deps) => {
     if (!watched || /^\/api\/(admin|auth|kids)(\/|$)/.test(p)) return next();
     let kid = null;
     try { kid = deps.kidsFor(req); } catch { kid = null; }
-    if (!kid) return next();
+    if (!kid) {
+      // Said too, and not left out: the apps' and the browsers' own store goes on with a header
+      // that a 304 does not bring, and what a child had read would stay "for a child" for good.
+      if (p.startsWith("/api/")) try { res.setHeader("X-Aurora-Kids", ""); } catch {}
+      return next();
+    }
     req.kids = kid;
     const max = kid.maxAge;
     // The answer says whom it was filtered for: a device that paints the next launch
     // from Home's last answer (the TV's homeSnapshot.ts) must never paint a grown-up's
-    // shelves for a profile that has become a kids one since. No header = not filtered.
+    // shelves for a profile that has become a kids one since. Empty = not filtered.
     try { res.setHeader("X-Aurora-Kids", String(max)); } catch {}
     const method = String(req.method || "GET").toUpperCase();
 

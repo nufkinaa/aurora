@@ -2,7 +2,7 @@
 // under it, and what comes later is added below: nothing that is on screen moves (finds.ts,
 // useSearch.ts). Before a word is typed: what was looked for, a few things to say, what others watch.
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {Keyboard, StyleSheet, Text, View} from 'react-native';
+import {Animated, Keyboard, StyleSheet, Text, View} from 'react-native';
 import {NativeStackScreenProps} from '@react-navigation/native-stack';
 import Btn from '../components/Btn';
 import Face from '../components/Face';
@@ -37,6 +37,8 @@ const RECENT = 4;
 const SAY = ['Something funny for the whole family', 'A crime show like Breaking Bad', 'A sad movie set in space'];
 const startH = (lines: number) => 34 + lines * 52 + 16;
 const JOB: Record<string, string> = {Acting: 'Actor', Directing: 'Director', Writing: 'Writer', Production: 'Producer'};
+const LOUD = {inputRange: [0, 1], outputRange: [0.45, 1]};
+const SIZE = {inputRange: [0, 1], outputRange: [1, 1.6]};
 type Node = {requestTVFocus?: () => void} | null;
 
 export default function Search({navigation, route}: NativeStackScreenProps<RootStackParamList, 'Search'>) {
@@ -76,8 +78,11 @@ export default function Search({navigation, route}: NativeStackScreenProps<RootS
   );
   useFocusFallback(spare as React.RefObject<Node>);
   // What was sent off (OK, a line of the page, the microphone) lands on its answer. The microphone
-  // holds the focus meanwhile: the field would open the keyboard again.
+  // holds the focus meanwhile: the field would open the keyboard again. Who leaves it is somewhere else by now.
   const jump = useRef(false);
+  const micFocus = useCallback((on: boolean) => {
+    if (!on) jump.current = false;
+  }, []);
   const finds = found?.finds;
   const something = !!found && (!!finds?.lead || !!finds?.person || !!finds?.list.length || !!found.tail.length || !!found.films?.items.length);
   const land = useCallback(() => {
@@ -86,32 +91,47 @@ export default function Search({navigation, route}: NativeStackScreenProps<RootS
     if (best.current) best.current.requestTVFocus?.();
     else grid.current?.top();
   }, []);
+  // (opened with the microphone or with words: no keyboard)
+  const ready = useRef(!!route.params?.voice || !!route.params?.q).current;
+  const voice = useSearchVoice(navigation, !!route.params?.voice, text => send(text, true));
+  const speaking = voice.on || voice.failed;
+  const {on: listening, stop: hush} = voice;
+  const [person, setPerson] = useState<SearchPerson | null>(null);
+  const closePerson = useCallback(() => setPerson(null), []);
+  useEffect(closePerson, [closePerson, speaking]);
   const shown = useRef('');
-  shown.current = phase === 'shown' && something && !found!.note ? found!.q : '';
+  shown.current = phase === 'shown' && !speaking && something && !found!.note ? found!.q : '';
   const send = useCallback(
-    (text: string, voice = false) => {
+    (text: string, spoken = false) => {
       const words = text.trim();
       if (!words) return;
-      if (!voice && words === shown.current && words.split(/\s+/).length < 4) {
+      hush(); // (what it says stands where the answer goes, and a person's sheet would lie over it)
+      closePerson();
+      if (!spoken && words === shown.current && words.split(/\s+/).length < 4) {
         remember(words);
         return land(); // (it stands there already, from the typing)
       }
       jump.current = true;
       noteOwnFocusMove();
       mic.current?.requestTVFocus?.();
-      type(text, {sent: true, voice});
+      type(text, {sent: true, voice: spoken});
     },
-    [type, remember, land],
+    [type, remember, land, hush, closePerson],
   );
   useEffect(() => {
     if (jump.current && phase === 'shown' && something) land();
   }, [phase, something, land]);
 
-  // ---- the microphone, and the TV's own search ----
-  // (opened with the microphone or with words: no keyboard)
-  const ready = useRef(!!route.params?.voice || !!route.params?.q).current;
-  const voice = useSearchVoice(navigation, !!route.params?.voice, text => send(text, true));
-  const speaking = voice.on || voice.failed;
+  // The remote's microphone key, pressed while somebody types: the keyboard would stay, over the words and their answer.
+  const inField = useRef(false);
+  useEffect(() => {
+    if (!listening || !inField.current) return;
+    Keyboard.dismiss();
+    noteOwnFocusMove();
+    mic.current?.requestTVFocus?.();
+  }, [listening]);
+
+  // ---- the TV's own search ----
   const openedWith = route.params?.q;
   useEffect(() => {
     if (openedWith == null) return;
@@ -141,8 +161,6 @@ export default function Search({navigation, route}: NativeStackScreenProps<RootS
     const e = finds.episode;
     playFrom(navigation, profileId, finds.lead, e ? {season: e.season, episode: e.episode, id: e.play?.id} : null);
   };
-  const [person, setPerson] = useState<SearchPerson | null>(null);
-  const closePerson = useCallback(() => setPerson(null), []);
   const choose = () => goSection(navigation, 'search', 'ai');
 
   // ---- the page ----
@@ -169,14 +187,16 @@ export default function Search({navigation, route}: NativeStackScreenProps<RootS
             jump.current = false;
             type(t);
           }}
-          onSubmitEditing={() => send(q)}
+          onSubmitEditing={e => send(e.nativeEvent.text)} // (its last words may not be drawn yet)
+          onFocus={() => (inField.current = true)}
+          onBlur={() => (inField.current = false)}
           autoFocus={!ready}
           returnKeyType="search"
           autoCorrect={false}
           placeholder="Movies, shows, people"
           style={styles.input}
         />
-        <Btn uiId="search.voice" ref={mic} icon={voice.on ? 'close' : 'mic'} label={voice.on ? 'Stop' : 'Speak'} hasTVPreferredFocus={ready} onPress={voice.press} />
+        <Btn uiId="search.voice" ref={mic} icon={voice.on ? 'close' : 'mic'} label={voice.on ? 'Stop' : 'Speak'} hasTVPreferredFocus={ready} onPress={voice.press} onFocusChange={micFocus} />
       </View>
       {speaking ? (
         <View style={styles.voice}>
@@ -184,7 +204,7 @@ export default function Search({navigation, route}: NativeStackScreenProps<RootS
             {voice.words || voice.says}
           </Text>
           <View style={styles.says}>
-            {voice.on ? <View style={[styles.level, {opacity: 0.45 + 0.55 * voice.level, transform: [{scale: 1 + 0.6 * voice.level}]}]} /> : null}
+            {voice.on ? <Animated.View style={[styles.level, {opacity: voice.level.interpolate(LOUD), transform: [{scale: voice.level.interpolate(SIZE)}]}]} /> : null}
             {voice.words ? <Text style={styles.small}>{voice.says}</Text> : null}
             {voice.other ? <Btn uiId="search.voice.lang" small label={voice.other} edgeLeft onPress={voice.switchLang} /> : null}
           </View>
@@ -221,18 +241,19 @@ export default function Search({navigation, route}: NativeStackScreenProps<RootS
     </>
   );
 
-  const again = () => send(q);
+  const again = () => send(q, found?.voice);
   const note = phase === 'shown' ? found?.note : null;
   const films = found?.films;
   const nothing = !finds?.lead && !finds?.person;
+  const claims = !!found?.sent && jump.current; // (who has gone back to the field is left there)
   const empty = speaking || start ? null : phase === 'waiting' ? (
     <GridWaiting />
   ) : note === 'offline' ? (
-    <ErrorState message="Can't reach Aurora" detail="Check your connection, or give it a moment." claimFocus={found!.sent} onAction={again} />
+    <ErrorState message="Can't reach Aurora" detail="Check your connection, or give it a moment." claimFocus={claims} onAction={again} />
   ) : note === 'unreachable' && nothing ? (
-    <ErrorState message="The catalogue didn't answer" detail="Nothing on this server is called that." claimFocus={found!.sent} onAction={again} />
+    <ErrorState message="The catalogue didn't answer" detail="Nothing on this server is called that." claimFocus={claims} onAction={again} />
   ) : note === 'none' && nothing ? (
-    <Empty message={`No results for “${asked}”`} detail="Check the spelling, or try fewer words." actionLabel="Help me choose" claimFocus={found!.sent} onAction={choose} />
+    <Empty message={`No results for “${asked}”`} detail="Check the spelling, or try fewer words." actionLabel="Help me choose" claimFocus={claims} onAction={choose} />
   ) : note === 'short' && nothing ? (
     <Text style={styles.note}>Keep typing, or press OK to look further.</Text>
   ) : null;

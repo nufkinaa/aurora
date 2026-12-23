@@ -3,7 +3,7 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {AppState} from 'react-native';
 import {api, audienceOf, getActiveProfile, getBaseUrl, historyGeneration, Home, HeroItem, HomeRow, keptHome} from './api';
-import {noteShown, onHouseholdChanged, Which} from './householdLive';
+import {noteShown, onHouseholdChanged} from './householdLive';
 import {itemKey, locksFor, Look, mergeHome, Mode, sameItem, visibleMoves} from './homeMerge';
 import {syncHomeScreen} from './homeScreen';
 import {keepSnapshot, markLaunch, paintable, Primed, primedSnapshot, saveDue, snapshotHome, whenSnapshot} from './homeSnapshot';

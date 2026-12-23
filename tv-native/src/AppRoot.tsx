@@ -412,6 +412,8 @@ export default function AppRoot({ui}: {ui: RootUi}) {
             try {
               const t = await api.profileTokenFromSession();
               if (!alive) return;
+              // (somebody else's, who signed in here before: it opens neither this profile nor, unasked, theirs)
+              if (t.profileId !== s.profileId) throw new ApiError(403, 'not theirs');
               setToken(t.token);
               setActiveProfile(t.profileId);
               saveProfile(t.profileId, t.token);

@@ -61,7 +61,7 @@ export const useLoad = (p: Session) => {
     const history = async (): Promise<ProfileState | null> => {
       const fresh = api.stateIfFresh(profileId, 30000);
       if (fresh) return fresh;
-      const read = () => api.state(profileId).catch(() => null);
+      const read = () => api.state(profileId, p.id).catch(() => null);
       const got = await read();
       if (got || !live) return got;
       await sleep(1000);

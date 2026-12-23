@@ -54,7 +54,8 @@ type NodeRef = {requestTVFocus?: () => void} | null;
 // One link per mounted rail, shared by its strip and its panel.
 let railLinks = 0;
 
-export default function NavRail({
+// (a title's page draws itself four times and more while it comes: the menu is the same all along)
+export default React.memo(function NavRail({
   active,
   disabled,
 }: {
@@ -82,7 +83,7 @@ export default function NavRail({
   const closingRef = useRef(false);
   const link = useRef(`rail-${++railLinks}`).current;
   // Who had focus before the rail took it, so closing can give it straight back.
-  const restore = useRef<(() => void) | null>(null);
+  const restore = useRef<ReturnType<typeof captureFocus> | null>(null);
   // The panel's focusables, for the wrap at either end.
   const items = useRef<NodeRef[]>([]);
   const at = useRef(0);
@@ -116,13 +117,13 @@ export default function NavRail({
   // way the panel closes — RIGHT, Back, blur, navigation — retracts it.
   useEffect(() => {
     if (!open || closing) return;
-    noteRail(true);
+    noteRail(true, restore.current, close);
     return () => {
       noteRail(false);
       leaveSections();
       dropPageAhead();
     };
-  }, [open, closing]);
+  }, [open, closing, close]);
 
   const onTV = useCallback(
     (evt: {eventType: string}) => {
@@ -203,14 +204,15 @@ export default function NavRail({
     }
   }, [live, open, instantClose]);
 
+  // (sliding out, it is shut already: Back is the page's)
   useEffect(() => {
-    if (!open || !live) return;
+    if (!open || closing || !live) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       close();
       return true;
     });
     return () => sub.remove();
-  }, [open, live, close]);
+  }, [open, closing, live, close]);
 
   // Nothing at all while a modal owns the screen — not even the collapsed strip,
   // which would otherwise sit on top of the panel.
@@ -234,14 +236,18 @@ export default function NavRail({
       );
       return;
     }
-    // Do NOT restore focus on the way out: this screen is being left. Restoring
-    // would hand focus to an element that is about to unmount.
+    if (key === 'wrapped') {
+      if (!canNavigate(navigation as never)) return close();
+      (navigation as unknown as {push: (name: string) => void}).push('Wrapped');
+    } else if (key !== 'profile') {
+      // (already there: the menu shuts as with RIGHT, and the page has its focus back)
+      if (!goSection(navigation as never, active, key)) return close();
+      // (Children mode: nobody switches; leaving it, with the passcode, is the way back)
+    } else (navigation as {navigate: (name: string) => void}).navigate('ChildMode');
+    // The page is left with its focus where it was: that is what it, and the system, come back to.
+    restore.current?.();
     restore.current = null;
     instantClose();
-    if (key === 'wrapped') canNavigate(navigation as never) && (navigation as unknown as {push: (name: string) => void}).push('Wrapped');
-    else if (key !== 'profile') goSection(navigation as never, active, key);
-    // (Children mode: nobody switches; leaving it, with the passcode, is the way back)
-    else (navigation as {navigate: (name: string) => void}).navigate('ChildMode');
   };
 
   const face = {name: me?.name || '', emoji: me?.avatar, uri: me?.avatarImage, color: me?.color, kids: !!me?.kids};
@@ -305,7 +311,7 @@ export default function NavRail({
       ) : null}
     </>
   );
-}
+});
 
 // The same places, closed and open: the mark and the sections at the top, clear of the horizon that
 // crosses the strip on Home and on a title's page; Settings and the profile at the foot.

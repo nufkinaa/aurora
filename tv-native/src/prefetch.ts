@@ -22,9 +22,10 @@
 import {api, HeroItem} from './api';
 import {artFirst} from './artPrefetch';
 import {heroArt, logoArt, prefetchable} from './cardArt';
-import {imdbOf} from './leadWords';
+import {imdbOf, libraryIdOf} from './leadWords';
 import type {NavSection} from './navSection';
 import {registerProfileCache} from './profileScope';
+import {isHeld} from './realtime';
 import {onMove, whenSettled} from './settle';
 import {warmStart} from './playback/ahead';
 import {refreshTuning} from './playback/tuning';
@@ -77,6 +78,7 @@ export const leaveSections = () => {
 let idleTimer: ReturnType<typeof setTimeout> | null = null;
 let idleRest: (() => void) | null = null;
 let warmedSections = false;
+const FILM_ON_MS = 5000;
 export const warmSections = () => {
   if (warmedSections || !profileId) return;
   warmedSections = true;
@@ -97,9 +99,16 @@ export const warmSections = () => {
   const next = () => {
     idleRest = null;
     if (i >= steps.length) return;
+    // (a film started meanwhile has the line and the processor to itself; they go on after it)
+    if (isHeld()) {
+      idleTimer = setTimeout(rested, FILM_ON_MS);
+      return;
+    }
     const step = steps[i++];
+    let here = true;
+    idleRest = () => void (here = false); // (the person left while it was read)
     step().catch(() => {}).finally(() => {
-      idleTimer = setTimeout(rested, 700);
+      if (here) idleTimer = setTimeout(rested, 700);
     });
   };
   // each read STARTS at rest: the gap has passed AND focus is not moving
@@ -122,16 +131,20 @@ onMove(() => {
   dwell?.();
   dwell = onCard = null;
 });
-/** What a title's page opens with, read into api.ts's memo. */
+const STATE_NEW_MS = 15000;
+/** What a press on it needs, read into api.ts's memo: its page's reads, or the start of its film. */
 const read = (item: HeroItem): Promise<unknown> => {
   const kind = item.type === 'show' ? 'series' : 'movie';
   const reads: Promise<unknown>[] = [];
   if (item.imdbId) reads.push(api.discoverMeta(kind, item.imdbId));
-  if (item.id && !String(item.id).startsWith('torrent|') && item.source !== 'stream') {
-    // (a film to go on with starts right from its card)
-    if (item.type === 'movie' && item.progress && profileId) warmStart(item.id, profileId, item.progress);
-    else reads.push(api.item(item.showId && item.type !== 'show' ? item.showId : item.id, profileId || undefined));
-  }
+  const id = libraryIdOf(item);
+  // (an episode, and a film to go on with, start right from their card)
+  const plays = item.type ? item.type === 'movie' && !!item.progress : !!item.showId;
+  if (id && plays && profileId) {
+    warmStart(id, profileId, item.progress);
+    // (the player asks where it was left, unless that has just been read)
+    if (!api.stateIfFresh(profileId, STATE_NEW_MS)) api.state(profileId).catch(() => {});
+  } else if (id) reads.push(api.item(id, profileId || undefined));
   return Promise.all(reads);
 };
 /** The same at once: a finger is on it. */

@@ -1,6 +1,7 @@
 // My List as its page shows it: what was saved, how far each is, and the days of "Coming up". Kept for
 // this visit, so the page is there at once and read again behind it.
 import {useCallback, useEffect, useRef, useState} from 'react';
+import {AppState} from 'react-native';
 import {api, HeroItem, ProfileState} from './api';
 import {Calendar, loadComingUp} from './calendar';
 import {sameItem} from './homeMerge';
@@ -21,25 +22,53 @@ let view = PLAIN;
 let lost: {item: HeroItem; at: number}[] = [];
 let turnOf = 0; // counts the profiles that were here
 let shown = 0; // pages that show it
+let presses = 0; // that put something on it or took something off
+let changes = 0; // of the list, that the server knows of
 registerProfileCache('useMyList', () => {
   turnOf++;
   kept = null;
   view = PLAIN;
   lost = [];
 });
+// (the days are made of the list: the ones from before a change are not its days)
+onListChanged(() => {
+  changes++;
+  if (kept) kept = {...kept, calAt: 0};
+});
 
-/** What the page shows, read. (What is late for `first` look is kept for the next one; nothing on screen moves.) */
-async function readList(profileId: string, first: boolean): Promise<MyListData> {
-  const old = kept && Date.now() - kept.calAt < CALENDAR_KEPT ? kept.cal : null;
+const ROWS = ['progress', 'episodeProgress', 'streamProgress'] as const;
+/** Nothing was watched in between. (Row by row: as text it is 300 KB for somebody who watches a lot.) */
+const sameState = (a: ProfileState | null | undefined, b: ProfileState | null) =>
+  a === b ||
+  ROWS.every(k => {
+    const was = a?.[k] || {};
+    const now = b?.[k] || {};
+    const ids = Object.keys(now);
+    return ids.length === Object.keys(was).length && ids.every(i => was[i] && was[i].position === now[i].position && was[i].duration === now[i].duration && was[i].finished === now[i].finished);
+  });
+const dayOf = (at: number) => new Date(at).toDateString();
+/** What the page shows, read. The days are waited for when there are none, or those there are are wrong: of
+ *  another day, or of the list before it changed. (Late ones are kept for the next look; nothing on screen moves.) */
+async function readList(profileId: string): Promise<MyListData> {
+  const who = turnOf;
+  const before = changes;
+  const wrong = !kept || (!!kept.cal && dayOf(kept.calAt) !== dayOf(Date.now()));
+  const old = kept && !wrong && Date.now() - kept.calAt < CALENDAR_KEPT ? kept.cal : null;
   const days = old ? Promise.resolve(old) : loadComingUp(profileId).catch(() => null);
-  if (!old) days.then(cal => cal && kept && (kept = {...kept, cal, calAt: Date.now()}));
-  const [list, state, now] = await Promise.all([
-    api.watchlist(profileId),
-    api.state(profileId).catch(() => null),
-    first ? Promise.race([days, new Promise<null>(r => setTimeout(() => r(null), CALENDAR_WAIT))]) : null,
+  const late: {cal: Calendar | null} = {cal: null};
+  if (!old)
+    days.then(cal => {
+      if (!cal || who !== turnOf || before !== changes) return;
+      late.cal = cal;
+      if (kept) kept = {...kept, cal, calAt: Date.now()};
+    });
+  const [list, state] = await Promise.all([
+    api.myList(profileId),
+    api.state(profileId).catch(() => kept?.state ?? null),
+    wrong ? Promise.race([days, new Promise<null>(r => setTimeout(() => r(null), CALENDAR_WAIT))]) : null,
   ]);
-  const was = kept || {cal: now, calAt: now ? Date.now() : 0};
-  return {items: asBefore(kept?.items, list.items || []), state: sameItem(kept?.state, state) ? kept!.state : state, cal: was.cal, calAt: was.calAt};
+  const was = kept || {cal: late.cal, calAt: late.cal ? Date.now() : 0};
+  return {items: asBefore(kept?.items, list.items || []), state: kept?.state && sameState(kept.state, state) ? kept.state : state, cal: was.cal, calAt: was.calAt};
 }
 /** What did not change is the same object still: its card is not made again. */
 const asBefore = (old: HeroItem[] | undefined, now: HeroItem[]) => {
@@ -55,12 +84,15 @@ const asBefore = (old: HeroItem[] | undefined, now: HeroItem[]) => {
 export async function warmMyList(profileId: string): Promise<HeroItem[]> {
   const who = turnOf;
   if (!shown) {
-    const d = await readList(profileId, !kept);
+    const d = await readList(profileId);
     if (who !== turnOf) return [];
     if (!shown) kept = d;
   }
   return kept ? lotsOf(kept, view).next : [];
 }
+
+/** What is on it, by what was read last (null: nothing yet). */
+export const listThere = () => kept && kept.items;
 
 /** `live`: somebody looks at it. */
 export function useMyList(profileId: string, live: boolean) {
@@ -82,21 +114,34 @@ export function useMyList(profileId: string, live: boolean) {
     if (alive.current) setData(d);
   }, []);
   const read = useCallback(async () => {
+    const who = turnOf;
     setFailed(false);
     try {
-      show(await readList(profileId, !kept));
+      let d: MyListData;
+      let at: number;
+      do {
+        at = presses;
+        d = await readList(profileId);
+        if (who !== turnOf) return;
+      } while (at !== presses); // (what was read may be from before it)
+      show(d);
     } catch {
       if (alive.current && !kept) setFailed(true);
     }
   }, [profileId, show]);
   // on every return: a title's page may have changed the list, or watched some of it
   useEffect(() => {
-    if (live) read();
+    if (!live) return;
+    read();
+    // (the app was put away with it open: it may have been watched on a phone meanwhile, and a day gone by)
+    const sub = AppState.addEventListener('change', s => s === 'active' && read());
+    return () => sub.remove();
   }, [live, read]);
   useEffect(() => onHouseholdChanged(read), [read]);
 
   const drop = useCallback(
     (gone: HeroItem[]) => {
+      presses++;
       if (!kept) return;
       const is = (x: HeroItem) => gone.some(i => sameTitle(x, i));
       const out = kept.items.flatMap((item, at) => (is(item) ? [{item, at}] : []));
@@ -108,6 +153,7 @@ export function useMyList(profileId: string, live: boolean) {
   );
   const back = useCallback(
     (i: HeroItem) => {
+      presses++;
       if (!kept || kept.items.some(x => sameTitle(x, i))) return true;
       const n = lost.findIndex(l => sameTitle(l.item, i));
       if (n < 0) return false;
@@ -153,11 +199,12 @@ type Seen = HeroItem & {newEpisode?: boolean; newEpisodeCount?: number};
 export function lotsOf(d: MyListData, by: ListView) {
   const fresh = freshShows(d.cal, d.state);
   const {next, seen} = ordered(d.items, by, fresh, finishedOf(d.state));
-  const progress = d.state?.progress || {};
+  const {progress = {}, streamProgress = {}} = d.state || {};
   const said = (i: HeroItem): Seen => {
     const news = i.type === 'show' && i.imdbId ? fresh.get(i.imdbId) : null;
     if (news) return {...i, newEpisode: true, newEpisodeCount: news.count};
-    const p = i.type !== 'show' && progress[i.id];
+    // (a film that is not here is known by its title)
+    const p = i.type !== 'show' && (progress[i.id] || streamProgress[i.imdbId || '']);
     return p && !p.finished ? {...i, progress: p} : i;
   };
   return {next: next.map(said), seen};

@@ -83,7 +83,7 @@ class MainActivity : ReactActivity() {
     if (i == null || i.action != Intent.ACTION_SEARCH) return
     val q = i.getStringExtra(SearchManager.QUERY)?.trim().orEmpty()
     i.action = Intent.ACTION_VIEW
-    i.data = Uri.parse("aurora://search?q=" + Uri.encode(q.take(80)))
+    i.data = Uri.parse("aurora://search?q=" + Uri.encode(q.take(200)))
   }
 
   // ---- keys -----------------------------------------------------------------------------------

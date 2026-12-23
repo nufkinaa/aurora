@@ -742,8 +742,16 @@ router.post("/api/profiles/:id/upnext-dismiss", gate, (req, res) => {
   res.json({ ok: true });
 });
 
+// `?has=<id>&imdb=<tt…>`: is this title on it. `?slim=1`: cards, and of a show's episodes only which there
+// are (My List says what is watched to the end). Without either: whole items, for the website and older apps.
 router.get("/api/profiles/:id/watchlist", gate, (req, res) => {
-  res.json({ items: profiles.watchlistItems(req.params.id) });
+  const items = profiles.watchlistItems(req.params.id);
+  const { has, imdb, slim } = req.query;
+  if (has || imdb) return res.json({ on: items.some((i) => i.id === has || (!!imdb && i.imdbId === imdb)) });
+  if (slim !== "1") return res.json({ items });
+  const { tvStrip } = apiRoutes()._internals;
+  const which = (s) => ({ number: s.number, episodes: s.episodes.map((e) => ({ id: e.id, episode: e.episode })) });
+  res.json({ items: items.map((i) => (i.seasons ? { ...tvStrip(i), seasons: i.seasons.map(which) } : tvStrip(i))) });
 });
 
 // ---------- custom avatar image ----------

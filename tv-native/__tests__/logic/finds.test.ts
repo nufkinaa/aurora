@@ -2,7 +2,7 @@
 import {grown, isSentence, isSure, lineOf, nextEpisode, viewOf} from '../../src/finds';
 import type {SearchItem} from '../../src/api';
 
-const it_ = (key: string, tier: number, over: object = {}) => ({key, id: key, title: key, type: 'movie', imdbId: `tt-${key}`, match: {tier, kind: 'title'}, ...over}) as unknown as SearchItem;
+const it_ = (key: string, tier: number, over: object = {}) => ({key, id: key, title: key, type: 'movie', year: 2020, imdbId: `tt-${key}`, match: {tier, kind: 'title'}, ...over}) as unknown as SearchItem;
 const keys = (l: SearchItem[]) => l.map(x => x.key);
 const person = (name: string, count: number, first = true) => ({id: name, name, first, count, items: []}) as never;
 
@@ -13,6 +13,17 @@ test('the title that was typed stands large, the rest under it', () => {
   expect(isSure({results: [it_('x', 650)]})).toBe(false);
   // a word in a story is not the title that was meant
   expect(viewOf({results: [it_('x', 200, {match: {tier: 200, kind: 'synopsis'}})]}).lead).toBeNull();
+});
+
+test('what is called that stands under the title, before what only has the letters in it', () => {
+  const v = viewOf({results: [it_('silo', 1000), it_('silo2019', 900), it_('chicago', 420, {rating: 8}), it_('nameless', 900, {year: null}), it_('drawn', 900, {year: null, cover: '/x.jpg'})]});
+  expect(keys(v.list)).toEqual(['silo2019', 'drawn', 'chicago']); // (neither a picture nor a year: nothing to choose by)
+  // …and while the catalogue is still asked, the rest waits for it
+  const weak = [it_('destroyer', 700), it_('coda', 360)];
+  const first = viewOf({pending: true, results: [it_('troy', 1000), it_('troy2', 900), ...weak]});
+  expect([first.lead?.key, keys(first.list)]).toEqual(['troy', ['troy2']]);
+  expect(keys(grown(first, viewOf({results: [it_('troy', 1000), it_('fall', 900), it_('troy2', 900), ...weak]})).list)).toEqual(['troy2', 'fall', 'destroyer', 'coda']);
+  expect(keys(viewOf({pending: true, results: weak}).list)).toEqual(['coda']); // (nothing is called that: what there is)
 });
 
 test('a person stands first with their titles; what only carries the name comes after', () => {

@@ -9,12 +9,18 @@
 // arrives as `aurora://search?q=<words>` — Search opens on those words.
 import {Linking} from 'react-native';
 import {captureVoiceKey, onVoiceKey, searchLinkQuery, searchVoiceKey} from './voice';
+import {closeOverlay, overlayOpen} from './overlay';
 import {currentRouteName, navRef, pushScreen} from './rootNav';
 import {linkHeard, linkToOpen} from './homeScreen';
 
 const heard = {last: null as string | null, run: 0}; // (the screens are made again when somebody else comes in)
 export const wireVoiceKey = () => {
+  // Search comes under a sheet that is up, and the sheet would keep the keys.
+  const clear = () => {
+    if (overlayOpen()) closeOverlay();
+  };
   const offKey = captureVoiceKey(() => {
+    if (currentRouteName() !== 'Player') clear();
     onVoiceKey(currentRouteName(), searchVoiceKey(), () => pushScreen('Search', {voice: true}));
   });
   const open = (url: string | null) => {
@@ -25,6 +31,7 @@ export const wireVoiceKey = () => {
     let tries = 0;
     const go = () => {
       if (navRef.isReady() && currentRouteName()) {
+        clear();
         // a Search that is open takes the words: Back leaves it, not the searches before
         return currentRouteName() === 'Search' ? navRef.navigate('Search', {q}) : pushScreen('Search', {q});
       }

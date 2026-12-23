@@ -25,7 +25,7 @@ const PROFILE: Record<string, string[]> = {
   'phone/arrivals.ts': ['lookedAt'],
   // whose suggestions have shown their trailer
   'components/HeroTrailer.tsx': ['had'],
-  'api.ts': ['homeKept', 'libraryKept', 'shelves', 'homeFlight', 'memoStore', 'lastState'],
+  'api.ts': ['homeKept', 'libraryKept', 'answers', 'homeFlight', 'memoStore', 'lastState', 'stateFlight'],
   'artPrefetch.ts': ['wants', 'queue', 'timer'],
   'homeSnapshot.ts': ['primed', 'owed', 'due', 'onBox'],
   'homeScreen.ts': ['lastNext', 'lastChannel', 'lastConfig', 'lastRows', 'lastProfile', 'lastJobs', 'personNotices'],
@@ -52,7 +52,7 @@ const PROFILE: Record<string, string[]> = {
   'realtime.ts': ['identity', 'lastActivity', 'lastLibraryMsg'],
   // [phone-remote] this TV as the profile's target (device_leave when the profile is left)
   'remote/target.ts': ['session'],
-  'screens/Calendar.tsx': ['lastPick'],
+  'screens/Calendar.tsx': ['lastPick', 'kept'],
   // (telemetry's unsent books — errors, timings, control counts — are objects
   // this table's pattern does not see; its registration empties them: clear())
   'telemetry.ts': ['off'],
@@ -62,6 +62,7 @@ const PROFILE: Record<string, string[]> = {
   'useBrowse.ts': ['kept', 'turnOf'],
   'useChoice.ts': ['last'],
   'useGroup.ts': ['mine'],
+  'myList.ts': ['pressed'],
   'useMyList.ts': ['kept', 'view', 'lost', 'turnOf'],
   'useSearch.ts': ['askable', 'answers'],
   'usage.ts': ['queue', 'profile', 'errors', 'profileAllows'],
@@ -69,7 +70,7 @@ const PROFILE: Record<string, string[]> = {
 
 // file → variable → why it is NOT a profile's
 const DEVICE: Record<string, Record<string, string>> = {
-  'useMyList.ts': {shown: 'how many pages show it now'},
+  'useMyList.ts': {shown: 'how many pages show it now', presses: 'counts them', changes: 'counts those of the list'},
   'pageAhead.ts': {made: 'counts the pages made ahead, for their keys'},
   'character.tsx': {byId: "a constant (Aurora's own faces, by their emoji)", pictures: "the app's own pictures of them"},
   'glyph.ts': {sizes: 'a style per size of icon'},
@@ -174,7 +175,7 @@ const DEVICE: Record<string, Record<string, string>> = {
     audiences: 'whom each profile’s answers are filtered for, keyed by that profile and only ever read for it (Home’s snapshot check)',
     historyWrites: 'writes in flight to the server (a Home read waits for them; each is gone once answered, whoever’s it was)',
     historyGen: 'a count of this box’s writes to the watch history (only ever compared with itself: "anything written since?")',
-    saveSeq: 'the newest progress save per profile|title still being retried (keyed by the profile; each entry is gone once its save is answered or given up)',
+    unsaved: 'the newest progress save per profile|title the server has not taken yet (sent only while its own profile is in; gone once it is answered)',
   },
   'homeSnapshot.ts': {
     marked: 'which launch marks this run has logged',
@@ -201,11 +202,12 @@ const DEVICE: Record<string, Record<string, string>> = {
   'holdHint.ts': {known: 'whether this TV has said that a card can be held (AsyncStorage)', done: 'the same, once known', withdraw: 'how to take back the words that wait'},
   'components/HomeHero.tsx': {logos: 'the titles’ drawn names and their sizes, the same for everyone'},
   'screens/Detail.tsx': {columnLinks: 'an id counter (the native column’s link)'},
-  'title/useTitle.ts': {before: 'the place a mark put away, keyed by that profile and only ever read for it (marked back, it is there again)'},
   'screens/Home.tsx': {columnLinks: 'an id counter (the native column’s link)', NO_ROWS: 'an empty list'},
   'errors.ts': {ring: 'the last errors of this run, for a report', playing: 'set and cleared by the player while it is mounted'},
+  'detailLogic.ts': {names: "a library list's names, letters only; kept for as long as that list is"},
   'focus.ts': {
     held: 'focus engine',
+    coming: 'focus engine',
     heldEdgeLeft: 'focus engine',
     heldEdgeRight: 'focus engine',
     lastFocusMoveAt: 'focus engine',
@@ -218,8 +220,8 @@ const DEVICE: Record<string, Record<string, string>> = {
     fallbacks: 'focus engine (mounted fallbacks)',
     checking: 'focus engine',
     railOpenCount: 'the rail',
-    railOpenFns: 'the rail',
-    railCloseFns: 'the rail',
+    under: 'the rail',
+    shut: 'the rail',
     railOpener: 'the rail',
     traps: 'focus engine',
     goesDown: 'key timing',

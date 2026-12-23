@@ -90,7 +90,7 @@ class SearchProvider : ContentProvider() {
       cursor.addRow(arrayOf<Any?>(
         n.toLong(),
         title,
-        listOfNotNull(if (year > 0) year.toString() else null, if (type == "show") "Series" else "Film").joinToString(" · "),
+        listOfNotNull(if (year > 0) year.toString() else null, if (type == "show") "Show" else "Movie").joinToString(" · "),
         art,
         Intent.ACTION_VIEW,
         link,

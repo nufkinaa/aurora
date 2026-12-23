@@ -4,7 +4,7 @@ import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {api, MyDownload, ProfileState} from './api';
 import {adminWord} from './authFlow';
-import {cancelQuestion} from './downloadsLogic';
+import {cancelQuestion, noNews, note, withNews} from './downloadsLogic';
 import {jobName, shareOf, whenWords} from './downloadsPage';
 import {canNavigate} from './navLock';
 import type {RootStackParamList} from './navigation';
@@ -20,42 +20,56 @@ type Jobs = Map<string, MyDownload>;
 // What of a download can be seen: news that changes none of it draws nothing.
 const looks = (j: MyDownload) => [j.status, whenWords(j), Math.round((shareOf(j) || 0) * 100), j.libraryId, j.seenAt].join('|');
 
+// The news is of everybody's downloads, and of those Aurora gets by itself: these pages show neither.
+const shown = (j: MyDownload) => j.mine && !j.smart;
+
 export function useMyDownloads(profileId: string, live: boolean) {
   const [jobs, setJobs] = useState<Jobs | null>(null);
+  const here = useRef(jobs);
+  here.current = jobs;
   const [progress, setProgress] = useState<ProfileState['progress']>();
   const [failed, setFailed] = useState(false);
-  const wait = useRef<{n: number; timer: ReturnType<typeof setTimeout> | null}>({n: 0, timer: null}).current;
+  const wait = useRef<{n: number; live: boolean; timer: ReturnType<typeof setTimeout> | null}>({n: 0, live: false, timer: null}).current;
+  const news = useRef(noNews()).current;
   const read = useCallback(async () => {
     if (wait.timer) clearTimeout(wait.timer);
     wait.timer = null;
+    const {n} = news;
     try {
       const [list, state] = await Promise.all([api.myDownloads(profileId), api.state(profileId).catch(() => null)]);
       wait.n = 0;
       if (state) setProgress(state.progress);
-      setJobs(new Map(list.map(j => [j.id, j])));
+      setJobs(withNews(list.filter(shown), news, n));
       setFailed(false);
     } catch {
       setFailed(true);
-      wait.timer = setTimeout(read, AGAIN_MS[Math.min(wait.n++, AGAIN_MS.length - 1)]);
+      if (wait.live) wait.timer = setTimeout(read, AGAIN_MS[Math.min(wait.n++, AGAIN_MS.length - 1)]);
     }
-  }, [profileId, wait]);
+  }, [profileId, wait, news]);
   const drop = useCallback(
-    (id: string) =>
+    (id: string) => {
+      note(news, id, null);
       setJobs(was => {
         if (!was?.has(id)) return was;
         const next = new Map(was);
         next.delete(id);
         return next;
-      }),
-    [],
+      });
+    },
+    [news],
   );
   useEffect(() => {
     if (!live) return;
+    wait.live = true;
     read();
     const offs = [
       onMessage('download_update', d => {
         const job = d.job as MyDownload | undefined;
         if (!job) return;
+        // (one that is here and is said to be somebody else's: stopped on the phone while others want it too, or
+        // the connection is so new that the server does not know yet whose it is. The list knows.)
+        if (!shown(job)) return void (here.current?.has(job.id) && read());
+        note(news, job.id, job);
         setJobs(was => {
           const old = was?.get(job.id);
           return !was || (old && looks(old) === looks(job)) ? was : new Map(was).set(job.id, job);
@@ -66,12 +80,13 @@ export function useMyDownloads(profileId: string, live: boolean) {
     ];
     const poll = setInterval(() => !isOpen() && read(), 15000);
     return () => {
+      wait.live = false;
       offs.forEach(off => off());
       clearInterval(poll);
       if (wait.timer) clearTimeout(wait.timer);
       wait.timer = null;
     };
-  }, [live, read, drop, wait]);
+  }, [live, read, drop, wait, news]);
   return {jobs, progress, failed, read, drop};
 }
 

@@ -12,7 +12,7 @@ import PageHead from '../components/Page';
 import Sheet from '../components/Sheet';
 import {Empty, ErrorState} from '../components/States';
 import Words from '../components/Words';
-import {api, HeroItem} from '../api';
+import {api, forgetLibraryReads, HeroItem} from '../api';
 import {useApp} from '../AppContext';
 import {ADDED, genreOf, hereOnly, ORDERS, PLAIN, saysOf, View as BrowseView} from '../browse';
 import {afterFocusLeaves} from '../focus';
@@ -39,6 +39,8 @@ export default function Browse({route, navigation}: NativeStackScreenProps<RootS
   useRouteShown(!waiting);
 
   const [genres, setGenres] = useState<string[]>(() => api.genresThere(kind) || []);
+  // (they did not come, but posters did: the server is there again)
+  const missing = !genres.length && state === 'ready';
   useEffect(() => {
     let on = true;
     api.catalogGenres(kind).then(
@@ -48,7 +50,7 @@ export default function Browse({route, navigation}: NativeStackScreenProps<RootS
     return () => {
       on = false;
     };
-  }, [kind]);
+  }, [kind, missing]);
 
   const grid = useRef<GridHandle>(null);
 
@@ -124,7 +126,10 @@ export default function Browse({route, navigation}: NativeStackScreenProps<RootS
       message={child ? 'Nothing for this age here yet' : 'Nothing here yet'}
       detail={`${title} appear here as soon as they are in the library.`}
       actionLabel="Look again"
-      onAction={next}
+      onAction={() => {
+        forgetLibraryReads();
+        open(PLAIN);
+      }}
     />
   );
   const foot =

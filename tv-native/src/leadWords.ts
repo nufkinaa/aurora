@@ -25,6 +25,10 @@ export type LeadWords = {
 const isEpisode = (i: HeroItem) => i.season != null && i.episode != null;
 export const imdbOf = (i: HeroItem): string | null => (/tt\d+/.exec(`${i.imdbId || ''} ${i.seriesKey || ''}`) || [null])[0];
 
+/** What a card is called in the library, when it is here. */
+export const libraryIdOf = (c: HeroItem): string | null =>
+  c.source === 'stream' ? c.inLibrary || (c.away && c.showId) || null : /^(tt\d|torrent\||stream\|)/.test(String(c.id)) || !c.id ? c.inLibrary || null : c.id;
+
 export function leadWords(i: HeroItem): LeadWords {
   const p = i.upNext ? null : i.progress;
   const share = p && p.duration > 0 && !p.finished ? Math.min(1, p.position / p.duration) : 0;
