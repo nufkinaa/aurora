@@ -350,7 +350,10 @@ test("the daily round: no key → not one request; with a key → capped, and wh
 
 test("people who loved this also loved: on a grown-up's Home, never on a child's (alsoloved.js)", async () => {
   const { format } = S("media/recs/alsoloved");
-  const rowOf = async (id) => personalRows((await get(`/api/home?profile=${id}`)).body).find((r) => r.id === "recommended");
+  const rowOf = async (id) => {
+    S("lib/answermemo").clear(); // (a Home made now, not the one kept from before the file)
+    return personalRows((await get(`/api/home?profile=${id}`)).body).find((r) => r.id === "recommended");
+  };
   const kid = await rowOf("p-kid");
   // everybody who loved the heists loved some romcoms too
   const films = Object.values(TITLES).flat();

@@ -5,7 +5,9 @@
 // one picture everywhere.
 "use strict";
 
+const lazy = require("../lib/lazy");
 const tmdb = require("./recs/tmdb");
+const titleindex = lazy(require, "./recs/titleindex");
 
 const ONE = /^https:\/\/images\.metahub\.space\/background\/\w+\/(tt\d{5,10})\/img$/;
 const FULL = 1900;
@@ -23,23 +25,32 @@ const widthOf = (b) => {
 };
 
 const find = (id, get) => get(`find/${id}`, "&external_source=imdb_id");
+/** What the recommender keeps of TMDB's answer about a title: a `get`, or null. */
+const kept = (id) => {
+  const t = titleindex().get(id);
+  const path = t && !t.lite && (/^https:\/\/image\.tmdb\.org\/t\/p\/\w+(\/[\w.-]+)$/.exec(t.backdrop || "") || [])[1];
+  return path ? async () => ({ movie_results: [{ backdrop_path: path }] }) : null;
+};
 /** The question to TMDB, asked now: a `get` for betterThan that already has its answer on the way. */
 const finder = (url) => {
   if (!tmdb.hasKey()) return undefined;
-  const p = find(ONE.exec(url)[1], tmdb.get);
+  const id = ONE.exec(url)[1];
+  const known = kept(id);
+  if (known) return known;
+  const p = find(id, tmdb.getNow);
   p.catch(() => {});
   return () => p;
 };
 
 /** The address of a better picture than `buf`, which came from `url`; null = keep it. */
-const betterThan = async (url, buf, get = tmdb.get) => {
+const betterThan = async (url, buf, get = null) => {
   const id = (ONE.exec(url) || [])[1];
   const wide = id && widthOf(buf);
   if (!wide || wide >= FULL) return null;
   const large = url.replace(/\/background\/\w+\//, "/background/large/");
   const own = large === url ? null : large;
-  if (get === tmdb.get && !tmdb.hasKey()) return own;
-  const found = await find(id, get).catch(() => ({}));
+  if (!get && !tmdb.hasKey()) return own;
+  const found = await find(id, get || kept(id) || tmdb.get).catch(() => ({}));
   const t = [...(found.movie_results || []), ...(found.tv_results || [])][0];
   return t && t.backdrop_path ? `https://image.tmdb.org/t/p/w1920_and_h1080_bestv2${t.backdrop_path}` : own;
 };
