@@ -31,7 +31,8 @@ jest.mock('../../src/components/Focusable', () => ({__esModule: true, default: m
 jest.mock('../../src/components/States', () => ({ErrorState: mockHost('ErrorState')}));
 jest.mock('../../src/components/Skeleton', () => ({__esModule: true, default: () => null}));
 jest.mock('../../src/realtime', () => ({connect: () => {}, disconnect: () => {}, onMessage: () => () => {}}));
-jest.mock('../../src/remote/wall', () => ({startWallTarget: () => {}, stopWallTarget: () => {}}));
+let mockPlayFrom: (profileId: string, ask: {title: string; who: string}) => Promise<string>;
+jest.mock('../../src/remote/wall', () => ({startWallTarget: (open: typeof mockPlayFrom) => void (mockPlayFrom = open), stopWallTarget: () => {}}));
 jest.mock('../../src/navSection', () => ({useMe: () => ({avatar: '🐼'}), patchMe: () => {}}));
 jest.mock('../../src/AppContext', () => ({useApp: () => ({profileId: 'p1'})}));
 jest.mock('../../src/useRouteShown', () => ({useRouteShown: () => {}}));
@@ -218,4 +219,17 @@ test('in with a new password from "Forgot it?": the TV remembers who watched, li
   await act(async () => void (await props('Ask').onGo('a new one', true)));
   expect(chosen).toHaveBeenCalledWith('p1', 't', 's', undefined);
   expect(await loadRecentProfiles()).toEqual(['p1']);
+});
+
+test('"Play on TV" from somebody who came to this home since the faces were read: the TV knows them', async () => {
+  const house = [{id: 'p1', name: 'Dan'}];
+  mockApi.profiles = jest.fn(async () => [...house]);
+  await show(<ProfileGate onChosen={() => {}} />);
+  house.push({id: 'p2', name: 'Ann', hasPassword: true} as never);
+  let door = '';
+  await act(async () => void (door = await mockPlayFrom('p2', {title: 'Arrival', who: "Ann's phone"})));
+  expect(door).toBe('password');
+  expect(props('Ask').sub).toBe("Ann, sent from Ann's phone");
+  await act(async () => void (door = await mockPlayFrom('p3', {title: 'Arrival', who: 'somebody'})));
+  expect(door).toBe('missing');
 });

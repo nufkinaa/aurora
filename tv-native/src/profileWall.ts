@@ -395,6 +395,7 @@ export function useProfileWall(onChosen: OnChosen) {
     open,
     onTile,
     submitPin,
+    read,
     retry: () => setAttempt(n => n + 1),
   };
 }

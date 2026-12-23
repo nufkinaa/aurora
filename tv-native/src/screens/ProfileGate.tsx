@@ -82,7 +82,9 @@ export default function ProfileGate({onChosen, notice}: {
       // (a TV just woken: the faces may still be on their way)
       for (let i = 0; i < 30 && !wallRef.current.profiles; i++) await new Promise<void>(r => setTimeout(r, 100));
       const w = wallRef.current;
-      const p = (w.profiles || []).find(x => x.id === profileId);
+      const sender = (list: Profile[] | null) => list?.find(x => x.id === profileId);
+      // (nobody we know: they came to this home since the faces were read)
+      const p = sender(w.profiles) || (await w.read().then(now => sender(now.list), () => undefined));
       if (!p) return 'missing';
       setInstead(null);
       w.setPwFor(null);
