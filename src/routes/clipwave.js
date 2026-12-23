@@ -533,7 +533,8 @@ const runCut = (req, res, args, type, label) => {
       console.warn(`[clipwave] ${label} failed (${code}): ${err.trim().split("\n").slice(-2).join(" | ").slice(0, 300)}`);
       return fail(res, "internal", "The cut could not be made from this file.");
     }
-    if (code === 0) res.end(); else res.destroy();
+    // (half of it, when the film's drive dropped out: broken off, or the app keeps it for the whole)
+    if (code === 0 && !require("../media/cutshort")(err)) res.end(); else res.destroy();
   });
   res.on("close", () => {
     if (proc.exitCode == null && proc.signalCode == null) { try { require("../lib/children").killNow(proc); } catch { try { proc.kill("SIGKILL"); } catch {} } }
@@ -606,5 +607,5 @@ router.delete("/api/admin/clipwave/tokens/:id", adminOnly, (req, res) => {
   res.json({ ok: true });
 });
 
-router._internals = { search, norm, scoreOf, subtitleTracksOf, audioTracksOfMeta, find, jobs: () => jobs, resetOpus: (v = null) => { opusKnown = v; } };
+router._internals = { search, norm, scoreOf, subtitleTracksOf, audioTracksOfMeta, find, runCut, jobs: () => jobs, resetOpus: (v = null) => { opusKnown = v; } };
 module.exports = router;
