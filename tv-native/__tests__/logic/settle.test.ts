@@ -5,8 +5,9 @@ jest.mock('@react-navigation/native', () => ({NavigationContext: require('react'
 import {noteMove, whenSettled, isSettled, onMove, SETTLE_MS, _settleInternals} from '../../src/settle';
 import {api, setBaseUrl, HeroItem} from '../../src/api';
 import {_artInternals} from '../../src/artPrefetch';
-import {setPrefetchProfile, warmItem, warmSection, stopPrefetch, DWELL_MS} from '../../src/prefetch';
+import {setPrefetchProfile, warmItem, warmSection, warmSections, stopPrefetch, DWELL_MS} from '../../src/prefetch';
 import {clearProfileCaches} from '../../src/profileScope';
+import {holdLibraryRefresh} from '../../src/realtime';
 
 beforeEach(() => {
   jest.useFakeTimers();
@@ -147,6 +148,41 @@ describe('the Detail warm-up on a dwell', () => {
     expect(meta).not.toHaveBeenCalled(); // (the old private timer fired regardless)
   });
 
+  describe('what the press on it needs', () => {
+    let start: jest.SpyInstance;
+    let state: jest.SpyInstance;
+    beforeEach(() => {
+      state = jest.spyOn(api, 'state').mockResolvedValue({progress: {}} as never);
+      start = jest.spyOn(api, 'start').mockResolvedValue({v: 1, reads: null});
+      jest.spyOn(api, 'tvTuning').mockResolvedValue({});
+      setPrefetchProfile('p1');
+    });
+    afterEach(() => {
+      setPrefetchProfile(null);
+      jest.restoreAllMocks();
+    });
+    const rest = (it: object) => {
+      noteMove();
+      warmItem(it as HeroItem);
+      jest.advanceTimersByTime(DWELL_MS);
+      return item.mock.calls.map(c => c[0]);
+    };
+    test('an episode plays from its card: its own file is asked about, not its whole show', () => {
+      expect(rest({id: 'e4', showId: 's1', season: 1, episode: 4, title: 'Four', progress: {position: 604, duration: 2400}})).toEqual(['e4']);
+      expect(start.mock.calls.map(c => c.slice(0, 2))).toEqual([['e4', 600]]);
+      expect(state).toHaveBeenCalledTimes(1); // (where it was left: the player asks nothing before it starts)
+    });
+    test('an episode that is not here opens its show, which is', () => {
+      expect(rest({id: 'stream|tt9|2|1', source: 'stream', away: true, type: 'show', showId: 's1', imdbId: 'tt9', title: 'S'})).toEqual(['s1']);
+      expect(start).not.toHaveBeenCalled();
+      expect(state).not.toHaveBeenCalled();
+    });
+    test('a title of the catalogue that is here opens with the copy that is here', () => {
+      expect(rest({id: 'tt5', source: 'stream', type: 'movie', imdbId: 'tt5', inLibrary: 'lib5', title: 'F'})).toEqual(['lib5']);
+      expect(rest({id: 'tt6', source: 'stream', type: 'movie', imdbId: 'tt6', title: 'G'})).toEqual(['lib5']);
+    });
+  });
+
   const read = async () => {
     for (let i = 0; i < 10; i++) await Promise.resolve();
   };
@@ -208,6 +244,47 @@ describe('a section the rail rests on', () => {
     jest.advanceTimersByTime(60);
     await soon();
     expect(catalog).toHaveBeenCalledTimes(1);
+  });
+
+  describe('all of them, after Home', () => {
+    let genres: jest.SpyInstance;
+    const pass = async (ms: number) => {
+      for (let t = 0; t < ms; t += 100) {
+        jest.advanceTimersByTime(100);
+        await soon();
+      }
+    };
+    beforeEach(() => {
+      genres = jest.spyOn(api, 'catalogGenres').mockResolvedValue({genres: ['Drama']});
+      jest.spyOn(api, 'watchlist').mockResolvedValue({items: []});
+      jest.spyOn(api, 'state').mockResolvedValue({progress: {}} as never);
+      jest.spyOn(api, 'tvTuning').mockResolvedValue({});
+      warmSections();
+    });
+    test('one after the other', async () => {
+      await pass(10000);
+      expect(catalog).toHaveBeenCalledTimes(2);
+      expect(genres).toHaveBeenCalledTimes(2);
+    });
+    test('a film that starts has the line to itself; they go on after it', async () => {
+      holdLibraryRefresh('player:1', true);
+      await pass(20000);
+      expect(catalog).not.toHaveBeenCalled();
+      holdLibraryRefresh('player:1', false);
+      await pass(20000);
+      expect(catalog).toHaveBeenCalledTimes(2);
+    });
+    test('the person left while one was read: the others are not asked for', async () => {
+      let answer: (v: object) => void = () => {};
+      catalog.mockImplementationOnce(() => new Promise(r => (answer = r)));
+      await pass(3000);
+      expect(catalog).toHaveBeenCalledTimes(1);
+      stopPrefetch();
+      answer({items: [], page: 0, hasMore: false});
+      await pass(20000);
+      expect(genres).not.toHaveBeenCalled();
+      expect(catalog).toHaveBeenCalledTimes(1);
+    });
   });
 
   test('walked over: nothing is asked for it', async () => {

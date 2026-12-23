@@ -63,6 +63,14 @@ test('a player that opens takes what a page read within ten minutes, if it can b
   await expect(api.itemToPlay('a', 'p1')).resolves.toMatchObject({videoUrl: '/stream/video/other'});
 });
 
+test('subtitles the server fetched for a film are there when it is played again', async () => {
+  const he = {lang: 'he', url: '/stream/subtitle/s1'};
+  queue(ok({id: 'a', videoUrl: '/v', subtitles: []}), ok({tracks: [he]}), ok({id: 'a', videoUrl: '/v', subtitles: [he]}));
+  await api.itemToPlay('a', 'p1');
+  await api.subtitlesFetch('a', 'he');
+  await expect(api.itemToPlay('a', 'p1')).resolves.toMatchObject({subtitles: [he]});
+});
+
 test('a key asked again after it expired moves to the young end', async () => {
   let now = 2_000_000;
   jest.spyOn(Date, 'now').mockImplementation(() => now);
@@ -79,6 +87,31 @@ test('a failed read is not kept', async () => {
   queue({status: 500, body: '{"error":"no"}'});
   await expect(api.item('zz')).rejects.toMatchObject({status: 500});
   expect(_memoInternals.keys()).toEqual([]);
+});
+
+test('"none", which the server also says when it could not find out, is asked again soon', async () => {
+  let now = 3_000_000;
+  jest.spyOn(Date, 'now').mockImplementation(() => now);
+  queue(ok({imdbId: null}), ok({imdbId: 'tt1'}), ok({genres: []}), ok({genres: ['Drama']}), ok({items: []}), ok({items: [{id: 'a'}]}));
+  const asks = [() => api.imdbFor('movie', 'Troy', 2004), () => api.catalogGenres('movie'), () => api.similar('movie', 'tt1', 'p1')];
+  for (const ask of asks) {
+    await ask();
+    now += 31_000;
+    const got = await ask();
+    now += 200_000;
+    expect(await ask()).toBe(got); // (and an answer is kept)
+  }
+  expect(sent).toHaveLength(6);
+  expect(api.genresThere('movie')).toEqual(['Drama']);
+});
+
+test('another version under the same id: the places in the old file are forgotten with it', async () => {
+  queue(ok({v: 1, reads: null}), ok({v: 1, keys: [0, 2]}), ok({v: 1, reads: null}), ok({v: 1, keys: [0, 3]}));
+  await api.start('a', 0, false);
+  await api.keyframes('a');
+  forgetLibraryReads();
+  await api.start('a', 0, false);
+  await expect(api.keyframes('a')).resolves.toMatchObject({keys: [0, 3]});
 });
 
 test('library_updated forgets the library, its items and the catalogue pages, and nothing else', async () => {

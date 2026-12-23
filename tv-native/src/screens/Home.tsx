@@ -304,8 +304,10 @@ export default function Home({navigation}: NativeStackScreenProps<RootStackParam
       focusRow.current = -1;
       slide(0);
       viewMoved();
+      // (what Play needs is read while focus rests on it, as for a card)
+      if (!own) warmItem(lead.get());
     },
-    [slide, viewMoved],
+    [lead, slide, viewMoved],
   );
   useTVKeys(
     useCallback((evt: {eventType: string}) => {

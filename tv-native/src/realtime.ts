@@ -113,6 +113,8 @@ export const holdLibraryRefresh = (why: string, on: boolean) => {
   if (on) holds.add(why);
   else if (holds.delete(why)) refresher.release();
 };
+/** A film plays, or Aurora is not in front: nothing is read that nobody waits for. */
+export const isHeld = () => holds.size > 0;
 if (AppState.currentState && AppState.currentState !== 'active') holds.add('background');
 AppState.addEventListener('change', s => holdLibraryRefresh('background', s !== 'active'));
 

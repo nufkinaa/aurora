@@ -16,7 +16,7 @@ import type {Play, Prepared} from './avCaps';
 import type {ReleaseStatus} from './releaseWords';
 import {currentCapsId} from './av';
 import {isPhone} from './formFactor';
-import {withSaveRetry} from './progressRetry';
+import {retryableSave, withSaveRetry} from './progressRetry';
 
 declare const __DEV__: boolean;
 
@@ -1313,25 +1313,42 @@ let libraryKept: Kept<Library> | null = null;
 // is next, the old spot on the bar) — and the TV's own Watch Next was written
 // from that. A Home read now waits for the writes on their way (three
 // seconds at most), and a read begun before a write is not shared after it.
-const historyWrites = new Set<Promise<unknown>>();
-// [round 3] the newest progress save per profile|title (progressRetry.ts)
-const saveSeq = new Map<string, number>();
+// (with the title each is about, when it is about one)
+const historyWrites = new Map<Promise<unknown>, string | undefined>();
+// The newest save of each title (profile|title) that the server has not taken yet. `again` sends one that
+// waits, at once.
+type Unsaved = {profileId: string; at: number; again?: () => void};
+const unsaved = new Map<string, Unsaved>();
+/** The person said otherwise since: what still waits of these titles is not sent any more. */
+const overruled = (profileId: string, itemIds: string[]) => itemIds.forEach(id => unsaved.delete(`${profileId}|${id}`));
 let historyGen = 0;
-const historyWrite = <T,>(p: Promise<T>): Promise<T> => {
+const historyWrite = <T,>(p: Promise<T>, itemId?: string): Promise<T> => {
   historyGen++;
-  historyWrites.add(p);
+  historyWrites.set(p, itemId);
   const done = () => {
     historyWrites.delete(p);
   };
   p.then(done, done);
   return p;
 };
+/** A write whose outcome only the server knows: what is kept of the history (api.state) is not it any more. */
+const historyChange = <T,>(p: Promise<T>, itemId?: string): Promise<T> => {
+  lastState = null;
+  return historyWrite(p, itemId);
+};
 /** Moves on every write to the watch history from this device (a progress
  *  save, a ✕ on Continue Watching, a mark): Home reads again after one. */
 export const historyGeneration = (): number => historyGen;
 const HISTORY_WAIT_MS = 3000;
-const historySettled = (): Promise<unknown> | null =>
-  historyWrites.size ? Promise.race([Promise.allSettled([...historyWrites]), new Promise<void>(r => setTimeout(() => r(), HISTORY_WAIT_MS))]) : null;
+/** When the writes on their way are done, or those of one title. Null: there are none.
+ *  A save that did not arrive goes again first: the history is read with the place it holds. */
+const historySettled = (itemId?: string): Promise<unknown> | null => {
+  const waiting = [...unsaved.values()].filter(u => u.again && u.profileId === activeProfile);
+  waiting.forEach(u => u.again!());
+  if (waiting.length) return new Promise<void>(r => setTimeout(() => r(), 0)).then(() => historySettled(itemId));
+  const on = [...historyWrites].flatMap(([p, of]) => (!itemId || !of || of === itemId ? [p] : []));
+  return on.length ? Promise.race([Promise.allSettled(on), new Promise<void>(r => setTimeout(() => r(), HISTORY_WAIT_MS))]) : null;
+};
 let homeFlight: {path: string; who: string | null; gen: number; p: Promise<Home>} | null = null;
 const readHome = (path: string): Promise<Home> => {
   if (homeFlight && homeFlight.path === path && homeFlight.who === activeProfile && homeFlight.gen === historyGen) return homeFlight.p;
@@ -1350,40 +1367,42 @@ const readLibrary = (): Promise<Library> =>
   readKept<Library>('/api/library', libraryKept, k => {
     libraryKept = k;
   });
-// The posters of one kind (the server's `?slim=1`): what a list draws, sorts and filters by. Asked again
-// it is a 304, so ten thousand titles are carried and read once, and kept once.
-const shelves = new Map<string, {who: string | null; etag: string | null; items: HeroItem[]}>();
-async function readShelf(kind: 'movie' | 'show'): Promise<HeroItem[]> {
+/** With the mark of the answer that is kept: 304 says it still holds. */
+const ask = (path: string, etag?: string | null): Promise<Response> =>
+  etag
+    ? send(path, {headers: {'If-None-Match': etag}}, true).catch(e => {
+        // An answer from the server (401, 500…) is the answer. Anything else — the line, or a network
+        // stack that will not carry a conditional read — is asked once more the plain way, so this can
+        // never be the reason a page stops refreshing.
+        if (e instanceof ApiError && e.status !== 0) throw e;
+        return send(path);
+      })
+    : send(path);
+// What nearly every page asks for and is nearly always what it was: the history (hundreds of KB for
+// somebody who watches a lot), My List, the downloads, the posters of one kind. Each is carried and read
+// once, and kept once; asked again it is a 304 and THE SAME OBJECT, which draws nothing again.
+const answers = new Map<string, {who: string | null; etag: string | null; value: unknown}>();
+async function readAgain<T, A = T>(path: string, take: (answer: A) => T = a => a as unknown as T): Promise<T> {
   const who = activeProfile;
-  const kept = shelves.get(kind);
-  const mine = kept && kept.who === who ? kept : null;
-  const path = `/api/library?slim=1&type=${kind}`;
-  const res = mine?.etag ? await send(path, {headers: {'If-None-Match': mine.etag}}, true).catch(() => send(path)) : await send(path);
-  if (mine && res.status === 304) return mine.items;
-  const l = await readJson<{movies?: HeroItem[]; shows?: HeroItem[]}>(res);
-  const items = (kind === 'show' ? l.shows : l.movies) || [];
-  for (const i of items) i.source = 'downloaded';
-  shelves.set(kind, {who, etag: res.headers.get('etag'), items});
-  return items;
+  const was = answers.get(path);
+  const mine = was && was.who === who ? was : null;
+  const res = await ask(path, mine?.etag);
+  if (mine && res.status === 304) return mine.value as T;
+  const value = take(await readJson<A>(res));
+  answers.set(path, {who, etag: res.headers.get('etag'), value});
+  return value;
 }
+// (the server's `?slim=1`: what a list draws, sorts and filters by)
+const readShelf = (kind: 'movie' | 'show') =>
+  readAgain(`/api/library?slim=1&type=${kind}`, (l: {movies?: HeroItem[]; shows?: HeroItem[]}) => {
+    const items = (kind === 'show' ? l.shows : l.movies) || [];
+    for (const i of items) i.source = 'downloaded';
+    return items;
+  });
 async function readKept<T>(path: string, last: Kept<T> | null, keep: (k: Kept<T>) => void): Promise<T> {
   const who = activeProfile;
   const kept = last && last.path === path && last.who === who ? last : null;
-  let res: Response;
-  if (kept?.etag) {
-    try {
-      res = await send(path, {headers: {'If-None-Match': kept.etag}}, true);
-    } catch (e) {
-      // An answer from the server (401, 500…) is the answer. Anything else —
-      // the line, or a network stack that will not carry a conditional read —
-      // is asked once more the plain way, so this can never be the reason
-      // Home's rows stop refreshing.
-      if (e instanceof ApiError && e.status !== 0) throw e;
-      res = await send(path);
-    }
-  } else {
-    res = await send(path);
-  }
+  const res = await ask(path, kept?.etag);
   if (kept && res.status === 304) return kept.value;
   const text = await res.text();
   if (kept && text === kept.text) {
@@ -1441,12 +1460,17 @@ const memoStore = new Map<string, Memo>();
 // api.stateIfFresh): a screen that has just read it need not make the next
 // one wait for the same answer.
 let lastState: {profileId: string; at: number; st: unknown} | null = null;
+// …and the read on its way: shared, like Home's, unless something was written since it set out.
+let stateFlight: {profileId: string; gen: number; p: Promise<ProfileState>} | null = null;
 
 const kept = <T>(key: string): Promise<T> | null => {
   const hit = memoStore.get(key);
   return hit && hit.who === activeProfile && Date.now() - hit.at < hit.keep ? (hit.p as Promise<T>) : null;
 };
-const memo = <T>(key: string, ttl: number, fn: () => Promise<T>, fresh = false, keep = ttl): Promise<T> => {
+// `known`: false for an answer that is also given when the server could not find out. It is asked again soon.
+const UNKNOWN_MS = 30000;
+type MemoOpts<T> = {fresh?: boolean; keep?: number; known?: (v: T) => boolean};
+const memo = <T>(key: string, ttl: number, fn: () => Promise<T>, {fresh = false, keep = ttl, known}: MemoOpts<T> = {}): Promise<T> => {
   const hit = memoStore.get(key);
   const now = Date.now();
   if (hit && !fresh && hit.who === activeProfile && now - hit.at < hit.ttl) return hit.p as Promise<T>;
@@ -1456,7 +1480,13 @@ const memo = <T>(key: string, ttl: number, fn: () => Promise<T>, fresh = false, 
   while (memoStore.size >= MEMO_MAX) memoStore.delete(memoStore.keys().next().value as string);
   const it: Memo = {at: now, ttl, keep, who: activeProfile, p};
   memoStore.set(key, it);
-  p.then(v => (it.v = v), () => memoStore.delete(key)); // a failure is never cached
+  p.then(
+    v => {
+      it.v = v;
+      if (known && !known(v)) it.ttl = it.keep = UNKNOWN_MS;
+    },
+    () => memoStore.delete(key), // a failure is never cached
+  );
   return p;
 };
 /** What a read came to, for a page's first picture: at once, or not at all. */
@@ -1468,7 +1498,8 @@ export const forgetMemo = (prefix = '') => {
   for (const k of [...memoStore.keys()]) if (k.startsWith(prefix)) memoStore.delete(k);
 };
 // The library changed on the server: the reads it decides are forgotten — the
-// library list, every library item, and the catalogue pages (their cards
+// library list, every library item, the places in its file a start and a seek
+// go by (another version keeps the id), and the catalogue pages (their cards
 // carry `inLibrary`). What it does not touch stays: a title's Cinemeta
 // metadata, the genre lists, trailer answers, IMDb lookups, the changelog.
 // (This used to empty the whole store, so every screen then read everything
@@ -1476,6 +1507,7 @@ export const forgetMemo = (prefix = '') => {
 export const forgetLibraryReads = () => {
   forgetMemo('library');
   forgetMemo('/api/item/');
+  forgetMemo('/api/tv/');
   forgetMemo('/api/catalog');
 };
 /** Test-only. */
@@ -1485,9 +1517,9 @@ registerProfileCache('api', () => {
   memoStore.clear();
   homeKept = null;
   libraryKept = null;
-  shelves.clear();
+  answers.clear();
   homeFlight = null;
-  lastState = null;
+  lastState = stateFlight = null;
 });
 
 // ?caps=: this box's capability report (av.ts) — the answer then says how the file plays HERE
@@ -1789,8 +1821,8 @@ export const api = {
   home: (profileId: string) =>
     readHome(`/api/home?slim=1&profile=${encodeURIComponent(profileId)}`),
   /** Everything about everything that is here: the phone's. A television asks `shelf`. */
-  library: (fresh = false) => memo('library', 60000, readLibrary, fresh),
-  shelf: (kind: 'movie' | 'show', fresh = false) => memo(`library:${kind}`, 60000, () => readShelf(kind), fresh),
+  library: (fresh = false) => memo('library', 60000, readLibrary, {fresh}),
+  shelf: (kind: 'movie' | 'show', fresh = false) => memo(`library:${kind}`, 60000, () => readShelf(kind), {fresh}),
   setPreferences: (profileId: string, likedGenres: string[]) =>
     post<{ ok: boolean }>(`/api/profiles/${profileId}/preferences`, { likedGenres }),
   // What this person said about titles; whether anything is known of them yet; and the liked list as a
@@ -1829,7 +1861,7 @@ export const api = {
     const path =
       `/api/imdb-for?type=${encodeURIComponent(type)}&title=${encodeURIComponent(title)}` +
       (year ? `&year=${encodeURIComponent(String(year))}` : '');
-    return memo(path, 30 * 60000, () => request<{ imdbId: string | null }>(path));
+    return memo(path, 30 * 60000, () => request<{ imdbId: string | null }>(path), {known: r => !!r.imdbId});
   },
   // One page of a Browse category. Paged SERVER-side and per genre, which is the
   // whole point: the old client fetched a fixed slice of trending and filtered it
@@ -1861,6 +1893,7 @@ export const api = {
       (profileId ? `?profile=${encodeURIComponent(profileId)}` : '');
     return memo(path, 10 * 60000, () =>
       request<{ items: HeroItem[]; source?: string; personalised?: boolean }>(path),
+      {known: r => !!r.items?.length},
     );
   },
   // The films the catalogue files together ("The Before Trilogy").
@@ -1873,6 +1906,7 @@ export const api = {
   catalogGenres: (type: 'movie' | 'show') =>
     memo(`genres:${type}`, 10 * 60000, () =>
       request<{ genres: string[] }>(`/api/catalog/genres?type=${encodeURIComponent(type)}`),
+      {known: r => !!r.genres?.length},
     ),
   genresThere: (type: 'movie' | 'show') => there<{genres: string[]}>(`genres:${type}`)?.genres,
   // The AI tab (src/routes/ai.js). status says whether a key is configured.
@@ -1928,7 +1962,7 @@ export const api = {
   // `exact`: this very file, whichever of its title this person chose (a party watches one and the same).
   item: (id: string, profileId?: string, fresh = false, exact = false) => {
     const path = itemPath(id, profileId, exact);
-    return memo(path, 45000, () => request<Item>(path), fresh, 600000);
+    return memo(path, 45000, () => request<Item>(path), {fresh, keep: 600000});
   },
   // For the player: what a page read within ten minutes (a change in the library forgets it), unless
   // it said the file cannot be played.
@@ -1949,11 +1983,26 @@ export const api = {
   mayAskHow: (profileId: string, itemId: string) => post<{ask: boolean}>(`/api/profiles/${profileId}/verdict`, {itemId, ask: true}),
   /** The answer, kept as stars. `itemId` is what was playing; the server knows its title. */
   sayHow: (profileId: string, itemId: string, verdict: How) => post<{stars: number}>(`/api/profiles/${profileId}/verdict`, {itemId, verdict}),
-  state: (profileId: string) =>
-    request<ProfileState>(`/api/profiles/${profileId}/state`).then(st => {
-      lastState = {profileId, at: Date.now(), st};
+  // Read after the writes on their way, as Home is: leaving a film sends its last save and brings its
+  // page back in the same moment, and the page showed, and Resume went to, the place from before a seek.
+  // `of`: the one title whose place is wanted (the player's). What is being saved of another is not waited for.
+  state: (profileId: string, of?: string): Promise<ProfileState> => {
+    if (stateFlight && stateFlight.profileId === profileId && stateFlight.gen === historyGen) return stateFlight.p;
+    const read = async () => {
+      const gen = historyWrites.size ? -1 : historyGen;
+      const st = await readAgain<ProfileState>(`/api/profiles/${profileId}/state`);
+      // (an answer from beside a write may be from before it: what is kept knows better)
+      if (gen === historyGen) lastState = {profileId, at: Date.now(), st};
       return st;
-    }),
+    };
+    const wait = historySettled(of);
+    const p: Promise<ProfileState> = (wait ? wait.then(read) : read()).finally(() => {
+      if (stateFlight?.p === p) stateFlight = null;
+    });
+    // (one that did not wait for them all is for its asker alone)
+    if (!of || !historyWrites.size) stateFlight = {profileId, gen: historyGen, p};
+    return p;
+  },
   // The state a screen read from the server within the last `maxAgeMs`, or
   // null. The title page reads it to draw Play / Resume; the player, opened
   // from that page a moment later, starts from the same answer instead of
@@ -1972,13 +2021,16 @@ export const api = {
   // place of forgetting it all): the one row it changed is the one row that
   // was stale. The player starting the NEXT episode reads the same state
   // without another round trip for it (streaming round 2), and a title opened
-  // again a moment later still resumes where it was just left. The row's other
-  // fields stay as the server said.
+  // again a moment later still resumes where it was just left. Finished is what
+  // the server will call it: a film seen before and begun again is not, one
+  // whose credits the server knew to have begun still is, further on in them.
   noteProgress: (profileId: string, itemId: string, position: number, duration: number) => {
     if (!lastState || lastState.profileId !== profileId) return;
     const st = lastState.st as ProfileState;
-    const was = (st.progress && st.progress[itemId]) || {};
-    lastState = {...lastState, st: {...st, progress: {...(st.progress || {}), [itemId]: {...was, position, duration, updatedAt: Date.now()}}}};
+    const was = st.progress?.[itemId];
+    const seen = position / duration;
+    const finished = seen > 0.95 || (!!was?.finished && seen >= was.position / was.duration);
+    lastState = {...lastState, st: {...st, progress: {...(st.progress || {}), [itemId]: {...was, position, duration, finished, updatedAt: Date.now()}}}};
   },
   // The player's start-up tuning, as this server's admin set it (the
   // server's lib/tvtuning.js). {} — or no answer at all, from a server that
@@ -2008,11 +2060,14 @@ export const api = {
     ),
   // "Back on the pile" — the site's Mark-unwatched.
   clearProgress: (profileId: string, itemId: string) =>
-    historyWrite(
+    historyChange(
       request<{ ok: boolean }>(
         `/api/profiles/${profileId}/progress/${encodeURIComponent(itemId)}`,
         { method: 'DELETE' },
-      ),
+      ).then(r => {
+        overruled(profileId, [itemId]);
+        return r;
+      }),
     ),
   // Mark watched / unwatched by hand (src/routes/profiles.js /progress/mark):
   // never read as "watched it just now" — no smart download of the next
@@ -2020,11 +2075,16 @@ export const api = {
   // replaced; `restore` sends this client's own snapshot of the row instead
   // (null = there was none). One call for a whole season.
   markWatched: (profileId: string, items: MarkEntry[]) =>
-    historyWrite(post<{ok: boolean; count: number}>(`/api/profiles/${profileId}/progress/mark`, {items})),
+    historyChange(
+      post<{ok: boolean; count: number}>(`/api/profiles/${profileId}/progress/mark`, {items}).then(r => {
+        overruled(profileId, items.map(i => i.itemId));
+        return r;
+      }),
+    ),
   // Everything this person has watched, one line per film or show; one line gone, or (no key) all of it.
   watchHistory: (profileId: string) => request<{items: WatchedTitle[]}>(`/api/profiles/${profileId}/watch-history`),
   forgetHistory: (profileId: string, key?: string) =>
-    historyWrite(request<{ok: boolean}>(`/api/profiles/${profileId}/watch-history${key ? `/${encodeURIComponent(key)}` : ''}`, {method: 'DELETE'})),
+    historyChange(request<{ok: boolean}>(`/api/profiles/${profileId}/watch-history${key ? `/${encodeURIComponent(key)}` : ''}`, {method: 'DELETE'})),
   // What a saved copy played with no server (phone/offline/store.ts): the
   // server records each sitting once (by reportId), bounded (telemetry.addOfflinePlay).
   reportWatched: (
@@ -2056,14 +2116,28 @@ export const api = {
   ) => {
     // [round 3] a save that did not arrive (no line, a 502) goes again, as of
     // the moment it was made, unless a newer save of this title went since
-    // (progressRetry.ts)
+    // (progressRetry.ts). When that did not help either it stays, and goes
+    // before the history is read the next time (historySettled).
     const key = `${profileId}|${itemId}`;
-    const seq = (saveSeq.get(key) || 0) + 1;
-    saveSeq.set(key, seq);
     const madeAt = extra && extra.at && extra.at > 0 ? extra.at : Date.now();
+    const mine: Unsaved = {profileId, at: madeAt};
+    if (!((unsaved.get(key)?.at || 0) > madeAt)) unsaved.set(key, mine);
+    const newest = () => unsaved.get(key) === mine;
+    const pause = (ms: number) =>
+      new Promise<boolean>(r => {
+        const go = (early: boolean) => {
+          clearTimeout(timer);
+          mine.again = undefined;
+          r(early);
+        };
+        const timer = setTimeout(go, ms, false);
+        mine.again = () => go(true);
+      });
+    // (a late one may not be the newest any more: the server knows)
+    const write = extra ? historyChange : historyWrite;
     return withSaveRetry(
       n =>
-        historyWrite(
+        write(
           post<{ ok: boolean; stale?: boolean }>(`/api/profiles/${profileId}/progress`, {
             itemId,
             position,
@@ -2076,11 +2150,28 @@ export const api = {
               : {}),
             ...(extra && extra.undo ? {undo: true} : {}),
           }),
+          itemId,
         ),
-      () => saveSeq.get(key) === seq,
-    ).finally(() => {
-      if (saveSeq.get(key) === seq) saveSeq.delete(key);
-    });
+      newest,
+      pause,
+    ).then(
+      r => {
+        if (newest()) unsaved.delete(key);
+        return r;
+      },
+      e => {
+        if (newest()) {
+          // (refused, or an Undo that was said not to have worked: over)
+          if (!retryableSave(e) || extra?.undo) unsaved.delete(key);
+          else
+            mine.again = () => {
+              unsaved.delete(key);
+              api.saveProgress(profileId, itemId, position, duration, item, {at: madeAt, sentAt: Date.now()}).catch(() => {});
+            };
+        }
+        throw e;
+      },
+    );
   },
   // Torrent sources for a title (movie) or episode (series). `title` is the
   // IMDb id; the server does the ranking (BEST/CAM/dubbed) and caps the list.
@@ -2309,7 +2400,11 @@ export const api = {
   // (src/media/subai.js) — "queued" | "translating"; it arrives with
   // `subtitle_sync` as a new track, "עברית (AI)".
   subtitlesFetch: (id: string, lang: 'he' | 'en' | 'ru') =>
-    post<{tracks: SubtitleTrack[]; ai?: string | null}>('/api/subtitles/fetch', {id, lang}),
+    post<{tracks: SubtitleTrack[]; ai?: string | null}>('/api/subtitles/fetch', {id, lang}).then(r => {
+      // (they lie beside the film from now on, and the server names what it fetched only this once)
+      if (r?.tracks?.length) forgetMemo('/api/item/');
+      return r;
+    }),
   // The Resync button (playback/resync.ts): start — or join — the server's
   // match of one library track against the playing audio track, then ask
   // how it goes about once a second. A server from before these answers 404.
@@ -2379,7 +2474,7 @@ export const api = {
   },
   // This profile's own download requests (`mine`), for the My downloads page.
   myDownloads: (profileId: string) =>
-    request<MyDownload[]>(`/api/downloads?profile=${encodeURIComponent(profileId)}`),
+    readAgain<MyDownload[]>(`/api/downloads?profile=${encodeURIComponent(profileId)}`),
   downloadSeen: (id: string, profile: string) =>
     post<{ok: boolean}>(`/api/downloads/${encodeURIComponent(id)}/seen`, {profile}),
   downloadCancel: (id: string, profile: string) =>
@@ -2427,7 +2522,7 @@ export const api = {
     post<{ok?: boolean; request?: unknown; error?: string}>('/api/auth/signup', fields),
 
   watchlist: (profileId: string) =>
-    request<{ items: HeroItem[] }>(`/api/profiles/${profileId}/watchlist`),
+    readAgain<{ items: HeroItem[] }>(`/api/profiles/${profileId}/watchlist`),
   toggleWatchlist: (
     profileId: string,
     itemOrRef: string | StreamRef,
