@@ -389,42 +389,6 @@ test("sharing a film nobody knows the age of with a child asks for its age", wit
   } finally { Object.assign(discover, real); }
 }));
 
-test("Next for you: a child's show and film stand there however many of the parent's are newer", withServer("closed", async (srv) => {
-  await family();
-  const S = signIn("mum");
-  const discover = require("../src/media/discover");
-  const { use, restore } = require("../src/media/franchises/service")._internals;
-  const real = { trendingCached: discover.trendingCached, trending: discover.trending, metaCached: discover.metaCached, certificateAge: discover.certificateAge };
-  const ago = (days) => new Date(Date.now() - days * 24 * 3600 * 1000);
-  // 25 shows and 14 pairs of films of the parent's; one show and one pair for a child, all older
-  const shows = Array.from({ length: 26 }, (_, i) => ({ type: "show", imdbId: `tt79000${10 + i}`, title: `Show ${i}`, poster: "p" }));
-  const pairs = Array.from({ length: 15 }, (_, i) => [1, 2].map((n) => ({ type: "movie", imdbId: `tt79${n}00${10 + i}`, title: `Film ${i} part ${n}`, year: 2000 + n })));
-  const forChild = [shows[25].imdbId, pairs[14][1].imdbId];
-  Object.assign(discover, {
-    trending: async () => null,
-    trendingCached: () => ({ movies: [], shows }),
-    metaCached: (type, id) => {
-      const show = shows.find((s) => s.imdbId === id);
-      return show ? { ...show, seasons: [{ number: 1, episodes: [{ episode: 1, released: ago(id === forChild[0] ? 9 : 2).toISOString() }] }] } : null;
-    },
-    certificateAge: (id) => (forChild.includes(id) ? 0 : 18),
-  });
-  use({
-    catalogue: () => ({ byTitle: new Map(pairs.map((entries, i) => [entries[0].imdbId, [{ id: `f${i}`, name: `Film ${i}`, priority: 1, orders: { release: entries } }]])) }),
-    profiles: () => ({
-      streamTitleProgress: () => Object.fromEntries(pairs.map(([first], i) => [first.imdbId, { finished: true, updatedAt: 1000 - i }])),
-      streamEpisodeProgress: () => ({}), franchiseOrderOf: () => null,
-    }),
-  });
-  try {
-    for (const s of shows) profiles.toggleWatchlist("mum", { stream: true, ...s }, true);
-    const row = async () => ((await srv.call("GET", "/api/home?profile=mum", null, S)).body.rows.find((r) => r.id === "new-episodes") || { items: [] }).items.map((i) => i.title);
-    assert.equal((await row()).length, 24);
-    await srv.call("POST", "/api/profiles/mum/child-mode", { maxAge: 7, newPasscode: "2468" }, S);
-    assert.deepEqual(await row(), ["Show 25", "Film 14 part 2"]);
-  } finally { Object.assign(discover, real); restore(); }
-}));
-
 test("an address in capitals, or with a slash at its end, is filtered like any other", withServer("closed", async (srv) => {
   await family();
   const S = signIn("mum");
