@@ -83,3 +83,51 @@ test("a film found through Wikipedia gets TMDB's rating once there is a TMDB key
   assert.equal(online.get("movie", "Dune").synopsis, "Paul goes to Arrakis.");
   assert.deepEqual([online.get("movie", "Solaris").rating, online.get("movie", "Solaris").synopsis], [null, "From Wikipedia."], "1972's stays 1972's");
 });
+
+test("the internet away while a new library is looked up: asked again within hours, not in a week", async (t) => {
+  hurry(t, 50);
+  const items = [...Array.from({ length: 12 }, (_, i) => film(`Film ${i}`)), show("Lost")];
+  await online.enrich(items);
+  assert.equal(online.get("show", "Lost"), null);
+  const before = asked.length;
+  assert.ok(before < 12, `a provider that does not answer is not asked about every title (${before})`);
+  await online.enrich(items.slice(0, 5));
+  assert.equal(asked.length, before, "nor at every scan");
+  net = (u) => {
+    if (u.host === "api.tvmaze.com") return tvmaze(u.searchParams.get("q"));
+    if (/api\.php/.test(u.pathname)) return json({ query: { search: [{ title: u.searchParams.get("srsearch").replace(/ 2010 film$/, "") }] } });
+    const title = decodeURIComponent(u.pathname.split("/").pop()).replace(/_/g, " ");
+    return json({ title, extract: `${title} is a 2010 American drama film.` });
+  };
+  later(2 * HOUR);
+  await online.enrich(items);
+  for (const { type, title } of items) assert.ok(online.get(type, title), `${title} has its words`);
+});
+
+test("a title nobody knows is still left alone for a week", async (t) => {
+  hurry(t, 50);
+  net = (u) => (u.host === "api.tvmaze.com" ? json({}, 404) : json({ query: { search: [] } }));
+  const items = [show("Grandma's birthday"), film("Summer in the garden", null)];
+  await online.enrich(items);
+  assert.equal(asked.length, 2);
+  later(30 * HOUR);
+  await online.enrich(items);
+  assert.equal(asked.length, 2);
+});
+
+test("TMDB away and Wikipedia without the film: that is not 'no such film'", async (t) => {
+  hurry(t, 50);
+  H.config.TMDB_KEY = "k";
+  let up = false;
+  net = (u) => {
+    if (!/themoviedb/.test(u.host)) return json({ query: { search: [] } });
+    if (!up) return json({}, 503);
+    return /search\/movie/.test(u.pathname) ? json({ results: [{ id: 9, title: "Footnote" }] }) : json({ id: 9, title: "Footnote", overview: "A father and a son.", genres: [], release_date: "2011-06-02" });
+  };
+  await online.enrich([film("Footnote", 2011)]);
+  assert.equal(online.get("movie", "Footnote"), null);
+  up = true;
+  later(2 * HOUR);
+  await online.enrich([film("Footnote", 2011)]);
+  assert.equal(online.get("movie", "Footnote").synopsis, "A father and a son.");
+});

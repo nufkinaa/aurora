@@ -15,7 +15,9 @@ const events = new EventEmitter();
 const store = new JsonStore(path.join(config.DATA_DIR, "online-metadata.json"), {});
 const POSTER_DIR = path.join(config.CACHE_DIR, "posters");
 
-const RETRY_FAILED_MS = 7 * 24 * 3600 * 1000;
+const RETRY_FAILED_MS = 7 * 24 * 3600 * 1000; // nobody knows the title
+const RETRY_DOWN_MS = 3600 * 1000; // whoever would know could not be asked (offline, down, busy)
+const DOWN_AFTER = 5; // so many in a row: the rest of the list waits for the next pass
 const RETRY_POSTER_MS = 24 * 3600 * 1000; // failed poster downloads retry daily
 
 const keyFor = (type, title) => `${type}|${title.toLowerCase().trim()}`;
@@ -170,16 +172,27 @@ const fetchMovieMetaTmdb = async (title, year) => {
   return fromTmdb(await fetchJson(`https://api.themoviedb.org/3/movie/${best.id}?api_key=${config.TMDB_KEY}`));
 };
 
-// Wikipedia (keyless fallback): lead paragraph gives synopsis, year, poster,
-// and enough of a description to extract genres.
+// (an answer like "404" is about the title; anything else is about the provider)
+const isAnswer = (err) => /^4(?!03|08|29)\d\d$/.test(err.status || err.message);
+
 const fetchMovieMeta = async (title, year) => {
+  let down = null;
   if (config.TMDB_KEY) {
     try {
       const viaTmdb = await fetchMovieMetaTmdb(title, year);
       if (viaTmdb) return viaTmdb;
-    } catch {}
+    } catch (err) {
+      if (!isAnswer(err)) down = err;
+    }
   }
+  const viaWiki = await fetchMovieMetaWiki(title, year);
+  if (!viaWiki && down) throw down; // (Wikipedia alone does not say there is no such film)
+  return viaWiki;
+};
 
+// Wikipedia (keyless fallback): lead paragraph gives synopsis, year, poster,
+// and enough of a description to extract genres.
+const fetchMovieMetaWiki = async (title, year) => {
   const search = await fetchJson(
     `https://en.wikipedia.org/w/api.php?action=query&list=search&format=json&srlimit=5` +
       `&srsearch=${encodeURIComponent(`${title} ${year || ""} film`.trim())}`
@@ -291,6 +304,7 @@ const enrich = async (items) => {
   // Films and shows side by side: they come from different places, and a house's shows do not
   // wait for its thousand films.
   const lane = async (type) => {
+    let down = 0;
     for (const item of items) {
       if ((item.type === "show") !== (type === "show")) continue;
       const key = keyOfItem(item);
@@ -335,12 +349,16 @@ const enrich = async (items) => {
         } else {
           store.data[key] = { failed: true, fetchedAt: Date.now() };
         }
+        down = 0;
       } catch (err) {
         console.warn(`Metadata fetch failed for "${item.title}": ${err.message}`);
-        store.data[key] = { failed: true, fetchedAt: Date.now() };
+        const answered = isAnswer(err);
+        store.data[key] = { failed: true, fetchedAt: Date.now() - (answered ? 0 : RETRY_FAILED_MS - RETRY_DOWN_MS) };
+        down = answered ? 0 : down + 1;
       }
       store.save(SAVE);
       tell();
+      if (down >= DOWN_AFTER) return;
       await pause(type);
     }
   };
