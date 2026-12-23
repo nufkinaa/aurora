@@ -18,8 +18,8 @@ const CAP = 20;
 
 const IMDB_ID = /^tt\d+$/;
 // A rating is stored as id -> stars with no type, so a 5-star film looks like a
-// show. Asking Cinemeta settles it, but for a film the answer is a failed request:
-// remembered here, or every Home load spends one per rated film.
+// show. Asking Cinemeta settles it: a film has no episodes there. Remembered here, or
+// Home would spend a request per rated film.
 const notSeries = new Map();
 const NOT_SERIES_TTL = 24 * 3600 * 1000;
 const MAX_WARM = 12;
@@ -125,14 +125,14 @@ const warm = async ({ watchlist, ratings, catalogue, now = Date.now() } = {}) =>
   for (const key of followKeys({ watchlist, ratings })) {
     if (spent >= MAX_WARM) break;
     if (!IMDB_ID.test(key)) continue;
-    if (discover.metaAge("series", key) != null) continue;
+    if (discover.metaAge("series", key) != null || discover.metaRecentlyFailed("series", key)) continue;
     const known = catalogue && catalogue.get(key);
     if (known && known.type !== "show") continue;
     const marked = notSeries.get(key);
     if (marked && now - marked < NOT_SERIES_TTL) continue;
     spent += 1;
     const meta = await discover.meta("series", key).catch(() => null);
-    if (!meta || !meta.seasons) notSeries.set(key, now);
+    if (meta && !(meta.seasons || []).length) notSeries.set(key, now); // (no answer says nothing)
   }
 };
 
