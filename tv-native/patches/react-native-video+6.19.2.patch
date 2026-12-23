@@ -460,7 +460,17 @@ index bc285e0..e66f466 100644
          if (haveResumePosition) {
              player.seekTo(resumeWindow, resumePosition);
              player.setMediaSource(mediaSource, false);
-@@ -2435,9 +2599,22 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -2114,6 +2278,9 @@ public class ReactExoplayerView extends FrameLayout implements
+ 
+     public void setPreventsDisplaySleepDuringVideoPlayback(boolean preventsDisplaySleepDuringVideoPlayback) {
+         this.preventsDisplaySleepDuringVideoPlayback = preventsDisplaySleepDuringVideoPlayback;
++        // Aurora: heard at once, not at the player's next event (a paused film has none: a party that began
++        // over it let the screen sleep, one that ended kept it lit)
++        if (player != null && player.getPlaybackState() != Player.STATE_ENDED) setKeepScreenOn(preventsDisplaySleepDuringVideoPlayback);
+     }
+ 
+     public void disableTrack(int rendererIndex) {
+@@ -2435,9 +2602,22 @@ public class ReactExoplayerView extends FrameLayout implements
          if (!loadVideoStarted) setSelectedTrack(C.TRACK_TYPE_VIDEO, videoTrackType, videoTrackValue);
      }
  
@@ -483,7 +493,7 @@ index bc285e0..e66f466 100644
  
          if (!controls && player != null && trackSelector != null) {
              setSelectedTrack(C.TRACK_TYPE_AUDIO, audioTrackType, audioTrackValue);
-@@ -2584,7 +2761,21 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -2584,7 +2764,21 @@ public class ReactExoplayerView extends FrameLayout implements
      }
  
      public void seekTo(long positionMs) {
