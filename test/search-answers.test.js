@@ -85,6 +85,37 @@ test("a title that has nothing of the words is no result, though the catalogue a
   assert.deepEqual(titles(await find("avatar")), ["Avatar Movie"]);
 });
 
+test("a film asked for by its name in another language is there, not only the obscure ones called that", async () => {
+  // (the catalogue's own answers, their first ones)
+  const downfall = cat("movie", "Downfall", 2004, "tt0363163");
+  const usher = cat("show", "The Fall of the House of Usher", 2023, "tt15567174");
+  const heist = cat("show", "Money Heist", 2017, "tt6468322");
+  const guide = cat("movie", "Scouts Guide to the Zombie Apocalypse", 2015, "tt1727776");
+  const answers = {
+    "der untergang": { movies: [downfall, cat("movie", "Der Untergang der Pamir", 2006, "tt0473716")], shows: [usher] },
+    "la casa de papel": { movies: [cat("movie", "Money Heist: The Phenomenon", 2020, "tt12078990"), cat("movie", "La Casa de Papel: O Jogo", 2019, "tt26340796")], shows: [heist] },
+    "boxing day": { movies: [cat("movie", "Boxing Day", 2021, "tt13659918")], shows: [usher] },
+    "zombie apocalypse": { movies: [downfall, cat("movie", "Zombie Apocalypse", 2011, "tt1876547"), guide], shows: [] },
+    "sad war film": { movies: [downfall], shows: [] },
+    "wilma harbour": { movies: [downfall, cat("movie", "Wilma Harbour: A Life", 2011, "tt1876000")], shows: [] },
+  };
+  const asked = [];
+  house({
+    knownTitles: () => [downfall, usher, heist, guide].map((m, i) => ({ ...m, k: 9 - i })),
+    liveCached: (q) => answers[q] || null,
+    canFetchPeople: () => true, personFetch: async (name) => { asked.push(name); return null; },
+  });
+  assert.deepEqual(titles(await find("la casa de papel")), ["Money Heist", "La Casa de Papel: O Jogo"], "the first of the other kind");
+  assert.deepEqual(titles(await find("boxing day")), ["Boxing Day"], "the catalogue means that one too");
+  assert.deepEqual(titles(await find("der untergang")), ["Downfall", "Der Untergang der Pamir"]);
+  assert.deepEqual(titles(await find("zombie apocalypse")), ["Zombie Apocalypse", "Scouts Guide to the Zombie Apocalypse"], "one that people know is called that: nothing is added");
+  assert.deepEqual(titles(await find("sad war film")), [], "nothing is called that: a question, not a name");
+  assert.deepEqual(titles(await find("der untergang", { allow: (x) => x.imdbId !== "tt0363163" })), ["Der Untergang der Pamir"], "a child's search stays a child's");
+  asked.length = 0;
+  await find("wilma harbour", { wait: true });
+  assert.deepEqual(asked, ["wilma harbour"], "and somebody's name is still asked about");
+});
+
 test("the matched letters of a suggestion are marked in Hebrew and in a name typed on a Mac too", () => {
   house({ library: [lib("L1", "movie", "שלום לך", 1999, null), lib("L2", "movie", "Amélie".normalize("NFD"), 2001, null), lib("L3", "movie", "Fast & Furious", 2009, null)] });
   const hl = (q) => engine.suggest(q)[0].hl;

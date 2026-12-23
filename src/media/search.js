@@ -994,7 +994,8 @@ const withLive = (idx, live) => {
   const extra = [];
   const pops = new Map(); // doc.key → popularity for this query
   const akas = new Map(); // doc → [{title, tf}]
-  if (!live) return { extra, pops, akas };
+  const first = []; // the film and the show it answers first
+  if (!live) return { extra, pops, akas, first };
   const lists = [live.movies || [], live.shows || []];
   const fresh = new Map();
   for (const list of lists) {
@@ -1005,6 +1006,7 @@ const withLive = (idx, live) => {
       const twin = lib || (m.imdbId && (idx.byImdb.get(m.imdbId) || fresh.get(m.imdbId)));
       if (twin) {
         pops.set(twin.key, Math.max(pops.get(twin.key) || 0, pop));
+        if (!i) first.push(twin);
         if (norm(m.title) !== twin.tf.raw.s) {
           const list2 = akas.get(twin) || [];
           list2.push({ title: m.title, tf: forms(m.title) });
@@ -1017,9 +1019,10 @@ const withLive = (idx, live) => {
       pops.set(d.key, pop);
       fresh.set(d.imdbId, d);
       extra.push(d);
+      if (!i) first.push(d);
     });
   }
-  return { extra, pops, akas };
+  return { extra, pops, akas, first };
 };
 
 // The other keyboard layout (layoutOf): when nothing matched the query as typed
@@ -1089,7 +1092,7 @@ const matchesOf = (Q, idx) => {
 };
 
 const rank = (Q, idx, { live = null, allow = null, pin = null, limit = 60, type = null, noSynopsis = false, typing = false } = {}) => {
-  const { extra, pops, akas } = withLive(idx, live);
+  const { extra, pops, akas, first } = withLive(idx, live);
   const cands = [];
   const consider = (d, m) => {
     if (type && d.type !== type) return;
@@ -1111,6 +1114,19 @@ const rank = (Q, idx, { live = null, allow = null, pin = null, limit = 60, type 
     const livePop = pops.get(d.key) || 0;
     return { doc: d, ...m, grp: place(LQ, d, m, livePop, typing), pop: d.pop + 0.5 * livePop };
   });
+  // The name it has in another language: "der untergang", "la casa de papel". The catalogue answers
+  // Downfall and Money Heist first, by their English names; here only something obscure is called
+  // that. (A film if that is one; the other kind only when neither answer begins with what is.)
+  const called = Q.len >= 5 ? cands.filter((c) => c.tier >= 900) : [];
+  if (called.length && !cands.some((c) => known(c.doc) && c.tier >= 360)) {
+    const meant = first.filter((d) => known(d) && called.some((c) => c.doc.type === d.type));
+    const itself = first.some((d) => called.some((c) => c.doc === d));
+    for (const d of meant.length || itself ? meant : first.filter(known)) {
+      const i = cands.findIndex((c) => c.doc === d);
+      if (i >= 0) cands.splice(i, 1);
+      consider(d, { tier: 900, ym: 0, lit: 0, kind: "aka", label: null, foreign: true });
+    }
+  }
   cands.sort(cmp);
   // the title was named exactly: no near-misses under it (one that a child may not see names nothing)
   let named = false;
@@ -1473,7 +1489,7 @@ const search = async (q, opts = {}) => {
   const genreName = idx.genres.get(Q.f.raw.s) || null;
   const ranked = rank(Q, idx, { live, allow, pin: opts.pin || null, limit, type: opts.type || null, noSynopsis: !!genreName, typing: !opts.commit });
   const exclude = ranked.map((c) => c.doc.key);
-  const bestTitle = ranked.find((c) => c.kind === "title" || c.kind === "aka");
+  const bestTitle = ranked.find((c) => (c.kind === "title" || c.kind === "aka") && !c.foreign);
   const anchor = anchorOf(ranked);
   const genre = !bestTitle || bestTitle.tier < 1000 ? genreName : null;
   // a person: someone the index knows, or a name TMDB knows (asked only when no
