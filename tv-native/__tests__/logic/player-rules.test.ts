@@ -14,6 +14,7 @@ import {
   upNextState,
   upNextWindow,
 } from '../../src/playerRules';
+import {fmtAirDate} from '../../src/detailLogic';
 
 const lib: NextEp = {kind: 'library', id: 'e5', season: 1, episode: 5, name: 'Five', label: 'S1 E5 · Five'};
 const str: NextEp = {kind: 'stream', imdbId: 'tt1', season: 1, episode: 5, name: 'Five', label: 'S1 E5 · Five'};
@@ -79,6 +80,24 @@ describe('the card for what comes next', () => {
     expect(on(new Date(2026, 11, 1))).toBeNull();
     expect(nextComes({next: null}, now)).toBeNull();
     expect(nextComes(null, now)).toBeNull();
+  });
+
+  test('a plain date is that day west of Greenwich too, as in the calendar', () => {
+    const env = jest.requireActual('vm').runInThisContext('process').env as Record<string, string | undefined>; // (jest's own is a copy)
+    const was = env.TZ;
+    env.TZ = 'America/New_York';
+    try {
+      const on = (released: string) => nextComes({next: null, soon: {released}}, Date.parse('2026-12-28T17:00:00Z'));
+      expect(on('2027-01-01T00:00:00.000Z')).toBe('The next episode comes on Friday');
+      expect(on('2027-01-15T00:00:00.000Z')).toBe('The next episode comes on 15 January');
+      expect(on('2027-01-01T02:00:00.000Z')).toBe('The next episode comes on Thursday'); // (a real moment: 21:00 there)
+      expect(fmtAirDate('1994-09-22T00:00:00.000Z')).toBe('22 Sep 1994');
+      expect(fmtAirDate('1994-09-22T01:00:00.000Z')).toBe('21 Sep 1994');
+      expect(fmtAirDate('soon')).toBe('');
+    } finally {
+      if (was === undefined) delete env.TZ;
+      else env.TZ = was;
+    }
   });
 });
 

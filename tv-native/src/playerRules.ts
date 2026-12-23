@@ -1,5 +1,7 @@
 // The player's small rules: what is next and when it is offered, what the skip button skips, what Back
 // does, and when a standing picture is acted on.
+import {airDay} from './when';
+
 // The server says which is next. 'library' is on its disk and may start by itself; 'stream' is not: it is
 // offered, and never started by itself.
 export type NextEp =
@@ -72,7 +74,8 @@ export const nextComes = (answer: unknown, now = Date.now()): string | null => {
   const at = soon?.released ? new Date(soon.released) : null;
   if (!at || !(at.getTime() > now)) return null;
   const near = at.getTime() - now < 7 * 86400000;
-  return `The next episode comes on ${near ? DAYS[at.getDay()] : `${at.getDate()} ${MONTHS[at.getMonth()]}`}`;
+  const day = airDay(soon!.released!);
+  return `The next episode comes on ${near ? DAYS[day.getDay()] : `${day.getDate()} ${MONTHS[day.getMonth()]}`}`;
 };
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
