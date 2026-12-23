@@ -43,16 +43,17 @@
 // but nothing in it runs or asks). When the ping and the sign-in are fine, it only has to be shown; when
 // anything is otherwise (another server, another sign-in mode, a kids limit), it is all done again.
 import React, {Activity, useEffect, useInsertionEffect, useRef, useState} from 'react';
-import {AppState} from 'react-native';
 import './errors'; // the global error ring, installed once
 import {clearProfileCaches} from './profileScope';
 import {markLaunch, paintable, primedSnapshot, primeSnapshot, whenSnapshot} from './homeSnapshot';
-import {disconnect, isHeld, onMessage} from './realtime';
+import {disconnect, onMessage} from './realtime';
 import {showToast} from './toast';
 import {overlayOpen} from './overlay';
 import {AppContext} from './AppContext';
 import {ChildChange, fromAudience, fromWord, limitOf, onChildModeChanged, own, toastFor} from './childMode';
 import {closeOverlay} from './overlay';
+import {AppState} from 'react-native';
+import {isHeld} from './realtime';
 import {
   api,
   ApiError,
@@ -60,13 +61,12 @@ import {
   getAuthMode,
   getBaseUrl,
   onLockedOut,
+  sendRefused,
   onSigninRequired,
   onPasswordResetRequired,
   onAudienceChange,
   resolveServer,
   saidBy,
-  sendRefused,
-  SERVER_CANDIDATES,
   setActiveProfile,
   setBaseUrl,
   setSession,
@@ -75,8 +75,6 @@ import {
 import {noAnswer} from './authFlow';
 import {isPhone} from './formFactor';
 import {
-  changeServer,
-  forgetSignIns,
   loadSaid,
   loadSession,
   saveSaid,
@@ -272,9 +270,6 @@ export default function AppRoot({ui}: {ui: RootUi}) {
       if (live !== s.serverUrl) await saveServerUrl(live);
       if (!alive) return;
       setBaseUrl(live);
-      // (an address of an app before this one is no other server: only the two of today are)
-      if (live !== s.serverUrl && SERVER_CANDIDATES.includes(s.serverUrl || '')) Object.assign(s, await changeServer(s, live));
-      if (!alive) return;
       setToken(s.token);
       setSession(s.session);
       const mode = getAuthMode(); // captured by the ping that found the server
@@ -561,7 +556,6 @@ export default function AppRoot({ui}: {ui: RootUi}) {
     setReset(null);
     await saveMustReset(null);
     clearProfileCaches();
-    forgetSignIns();
     api.logout().catch(() => {});
     setSession(null);
     await saveAuthSession(null);
@@ -794,7 +788,6 @@ export default function AppRoot({ui}: {ui: RootUi}) {
     // of this one's. Again once the screens have unmounted (the effect below).
     ui.onLeaveProfile?.();
     clearProfileCaches();
-    forgetSignIns();
     await clearProfile();
     // Two frames, so that whatever those lines changed on the page is drawn before the page goes. A view
     // that moves to another parent in the frame its screen is taken away closes the whole app
