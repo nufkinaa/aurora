@@ -26,8 +26,9 @@ export default function Touch({p, shell}: {p: Session; shell: PhoneShell}) {
   now.current = shell;
   const [level, setLevel] = useState<Level>(null);
   const [ripples, setRipples] = useState<{key: number; x: number; y: number}[]>([]);
+  const ripple = useRef(0);
 
-  const pan = useMemo(() => {
+  const {pan, gone} = useMemo(() => {
     const taps = makeTaps();
     let at = {x: 0, y: 0};
     let kind: DragKind | null = null;
@@ -53,6 +54,12 @@ export default function Touch({p, shell}: {p: Session; shell: PhoneShell}) {
       p.hush();
       return true;
     };
+    const drop = () => {
+      letGo();
+      if (kind === 'seek') now.current.drag.cancel();
+      kind = null;
+      for (const t of [later, levelOff]) if (t) clearTimeout(t);
+    };
     const run = (what: ReturnType<typeof taps.tap>['now']) => {
       if (what === 'show') p.show();
       else if (what === 'hide') p.hide();
@@ -61,13 +68,13 @@ export default function Touch({p, shell}: {p: Session; shell: PhoneShell}) {
         now.current.setFit(fit);
       } else if (what) {
         phoneNative.haptic('tick');
-        const key = Date.now();
+        const key = ++ripple.current; // (not the time: a busy phone hands over two taps in one millisecond)
         setRipples(l => [...l.slice(-2), {key, x: at.x, y: at.y}]);
         setTimeout(() => setRipples(l => l.filter(r => r.key !== key)), 620);
         p.skip(what.jump);
       }
     };
-    return PanResponder.create({
+    const given = PanResponder.create({
       onStartShouldSetPanResponder: () => true,
       onMoveShouldSetPanResponder: () => true,
       onPanResponderTerminationRequest: () => false,
@@ -144,13 +151,14 @@ export default function Touch({p, shell}: {p: Session; shell: PhoneShell}) {
         if (does.later) later = setTimeout(() => run(does.later), TAP_GAP_MS);
       },
       onPanResponderTerminate: () => {
-        letGo();
-        if (kind === 'seek') now.current.drag.cancel();
-        kind = null;
+        drop();
         setLevel(null);
       },
     });
+    return {pan: given, gone: drop};
   }, [p]);
+  // The film failed or ended under a finger: nobody hears it lift. It goes on as fast as it was, from where it was.
+  useEffect(() => gone, [gone]);
 
   return (
     <>

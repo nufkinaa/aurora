@@ -132,7 +132,7 @@ export default function Home() {
     if (!r) return showToast('That watch party has ended');
     if (canNavigate(nav as never)) nav.push('Player', {...r, party: p.code});
   };
-  const all = useCallback(() => nav.push('Household', undefined), [nav]);
+  const all = useCallback(() => pushPhone('Household'), []);
   const [pulled, setPulled] = useState(false);
   const refresh = () => {
     setPulled(true);
@@ -216,7 +216,7 @@ export default function Home() {
         ListFooterComponent={
           nothing ? null : (
             <View style={s.choose}>
-              <Btn label="Help me choose" uiId="home.choose" onPress={() => nav.push('Pick', undefined)} />
+              <Btn label="Help me choose" uiId="home.choose" onPress={() => pushPhone('Pick')} />
             </View>
           )
         }
@@ -281,8 +281,8 @@ function YourYear({profileId}: {profileId: string}) {
   return <Note icon="star" text="Your 2026 is ready" action="See it" uiId="home.wrapped" onPress={() => pushPhone('Wrapped')} onHide={hide} uiIdHide="home.wrapped.hide" />;
 }
 
-/** The page's own shape while the first answer is on its way. */
-function Outline() {
+/** The page's own shape while the first answer is on its way (and while it is asked whether somebody is new: navigation.tsx). */
+export function Outline() {
   const h = useHeroHeight();
   return (
     <View importantForAccessibility="no-hide-descendants">

@@ -9,6 +9,7 @@ import {useApp} from '../../AppContext';
 import {useCalm} from '../../play/anim';
 import {MANY, Said, saidKey} from '../../tasteTwelve';
 import {Answers, askedNow, Mark, useTwelve} from '../../useTwelve';
+import {useRouteShown} from '../../useRouteShown';
 import {phoneNative} from '../native';
 import type {PhoneStackParamList} from '../navigation';
 import Bone from '../ui/Bone';
@@ -40,6 +41,7 @@ export default function Taste({navigation, route}: NativeStackScreenProps<PhoneS
   const list = useRef<ScrollView>(null);
   const home = useCallback(() => navigation.replace('Home'), [navigation]);
   const t = useTwelve(profileId!, first ? home : undefined);
+  useRouteShown(!!t.twelve || !!t.failed);
 
   const leave = useCallback(() => {
     askedNow();
