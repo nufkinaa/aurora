@@ -51,6 +51,19 @@ test('one that is not in focus says nothing about the edge', () => {
   b.gone();
 });
 
+// The calendar: one day on, the first title of the day before is gone, and for one commit the focus guide beside
+// the month is still told to go there. findNodeHandle throws for a thing without a number, and the app ended.
+test('one that is gone still says which it was, for a focus guide that has not heard yet', () => {
+  let at: {_nativeTag?: number} | null = null;
+  let r!: TestRenderer.ReactTestRenderer;
+  act(() => {
+    r = TestRenderer.create(<Focusable ref={((n: never) => (at = n || at)) as never}>{null}</Focusable>, {createNodeMock: () => ({__nativeTag: 42})});
+  });
+  expect(at!._nativeTag).toBe(42);
+  act(() => r.unmount());
+  expect(at!._nativeTag).toBe(42);
+});
+
 describe('what crosses to the native view', () => {
   const sent = (el: React.ReactElement) => {
     const v = show(el);
