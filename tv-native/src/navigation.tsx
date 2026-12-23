@@ -146,7 +146,7 @@ export default function AppNavigator() {
   // the remote's search / voice key opens Search, listening (voiceKey.ts)
   useEffect(() => wireVoiceKey(), []);
   const first = useFirstStop(useApp().profileId);
-  const onShow = useRef<unknown>(null);
+  const onShow = useRef('');
   if (first === null) return <Night />;
   return (
     <View style={styles.root}>
@@ -169,8 +169,8 @@ export default function AppNavigator() {
         // screen's name, which the admin page read as a load time (audit X5).
         onStateChange={() => {
           const r = navRef.getCurrentRoute();
-          if (!r || r === onShow.current) return; // (a page was made ahead)
-          onShow.current = r;
+          if (!r || r.key === onShow.current) return; // (a page was made ahead, or its words were used up)
+          onShow.current = r.key;
           const p = r.params as {kind?: string} | undefined;
           const name = r.name === 'Browse' && p?.kind ? `${r.name}/${p.kind}` : r.name;
           routeStarted(`tv:${name.toLowerCase()}`, r.key);
