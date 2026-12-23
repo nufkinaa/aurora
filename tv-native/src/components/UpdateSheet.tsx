@@ -41,7 +41,10 @@ export function UpdateReadySheet({info}: {info: UpdateInfo}) {
     canRelaunch().then(setReopens);
   }, []);
   useFront(() => canRelaunch().then(setReopens));
+  const pressed = useRef(false); // (OK twice on a TV that is busy: both come before the button can say so)
   const now = async () => {
+    if (pressed.current) return;
+    pressed.current = true;
     setBusy(true);
     try {
       await restartIntoUpdate(); // (the system replaces the app from here)
@@ -103,10 +106,13 @@ export function UpdateSheet({info, wrong = ''}: {info: UpdateInfo; wrong?: strin
   };
 
   // The permission comes first, before 40 MB are fetched: back from Android's screen, it carries on by itself.
+  const going = useRef(false); // (OK twice: one update)
   const go = useCallback(async () => {
-    if (!(await canInstall())) return setStage('permission');
-    setErr('');
+    if (going.current) return;
+    going.current = true;
     try {
+      if (!(await canInstall())) return setStage('permission');
+      setErr('');
       if (!path.current) {
         setStage('coming');
         setGot({received: 0, total: 0});
@@ -121,6 +127,8 @@ export function UpdateSheet({info, wrong = ''}: {info: UpdateInfo; wrong?: strin
     } catch (e) {
       path.current = null; // (what came may be damaged: Try again fetches it again)
       failed(e, "The update didn't arrive.");
+    } finally {
+      going.current = false;
     }
   }, [info.url]);
   useFront(() => {

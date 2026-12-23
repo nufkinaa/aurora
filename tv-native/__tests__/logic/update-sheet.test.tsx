@@ -166,6 +166,31 @@ describe('the same build came by itself (useUpdateOffer.ts)', () => {
   });
 });
 
+describe('OK twice, on a TV too busy to change the button in between', () => {
+  const twice = (label: string) =>
+    act(async () => {
+      const b = hosts('Focusable').find(x => x.props.accessibilityLabel === label)!;
+      b.props.onPress();
+      b.props.onPress();
+    });
+  test('Update now: fetched once, and Android asks once', async () => {
+    act(() => openUpdate(info));
+    await twice('Update now');
+    expect(words()).toContain('Fetching it');
+    await later(() => mockTv.running!.done('/a.apk'));
+    expect(mockTv.installed).toEqual(['/a.apk']);
+    expect(mockTv.fetched).toBe(1);
+  });
+  test('Restart now: it is installed, and nothing says that it is not there', async () => {
+    await act(async () => void (await holdPromptFor(info)));
+    await later(() => mockTv.running!.done('/a.apk'));
+    act(() => openUpdateReady(info));
+    await twice('Restart now');
+    expect(mockTv.quiet).toEqual(['/a.apk']);
+    expect(buttons()).toEqual(['Installing']);
+  });
+});
+
 test('no to Android: Aurora asks again, and has not to fetch it again', async () => {
   act(() => openUpdate(info));
   await press('Update now');
