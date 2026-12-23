@@ -337,6 +337,20 @@ export const letGo = async (item, put) => {
   }
 };
 
+// put(false): a card off its shelf; put(true): back where it was. The shelf itself may have
+// gone meanwhile (it was the last card, and an answer came): Home is asked for it then.
+export const offAndOn = (item, node) => {
+  const parent = node.parentNode;
+  const anchor = node.nextSibling;
+  const row = node.closest("[data-row-id]")?.dataset.rowId;
+  return (on) => {
+    if (!parent || !parent.isConnected) return void (on && row && dispatchEvent(new CustomEvent("aurora-put-back", { detail: { row, item } })));
+    if (on) parent.insertBefore(node, anchor && anchor.isConnected ? anchor : null);
+    else node.remove();
+    parent.dispatchEvent(new CustomEvent("aurora-shelf-changed", { bubbles: true }));
+  };
+};
+
 // What you are watching: landscape, with how much is left. Its cards can go.
 export const continueRow = (title, items, extra = {}) => {
   const row = shelfRow(title, items, {
@@ -345,16 +359,7 @@ export const continueRow = (title, items, extra = {}) => {
     going: true,
     open: goOn,
     removeLabel: "Remove from this row",
-    onRemove: (item, node) => {
-      const parent = node.parentNode;
-      const anchor = node.nextSibling;
-      letGo(item, (on) => {
-        if (!parent || !parent.isConnected) return;
-        if (on) parent.insertBefore(node, anchor && anchor.isConnected ? anchor : null);
-        else node.remove();
-        parent.dispatchEvent(new CustomEvent("aurora-shelf-changed", { bubbles: true }));
-      });
-    },
+    onRemove: (item, node) => letGo(item, offAndOn(item, node)),
   });
   if (row) {
     row._live = true; // (patchShelf: its focused card is replaced too)

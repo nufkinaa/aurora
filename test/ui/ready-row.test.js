@@ -51,6 +51,14 @@ ui.test("it lands: Home has it at once under Ready to watch, its menu takes it o
   await ready(page).locator(".card").waitFor({ state: "detached" });
   await page.locator("#toasts .toast-act", { hasText: "Undo" }).click();
   await card(page, "Harbour Film").waitFor();
+  // ...and once more, with an answer of the server between the two: the shelf itself is gone by then
+  await card(page, "Harbour Film").click({ button: "right" });
+  await page.locator(".menu-line", { hasText: "Remove from this row" }).click();
+  await ready(page).locator(".card").waitFor({ state: "detached" });
+  await page.evaluate(async () => (await import("/js/ws.js")).emit({ type: "library_updated" }));
+  await ready(page).waitFor({ state: "detached" });
+  await page.locator("#toasts .toast-act", { hasText: "Undo" }).last().click();
+  await card(page, "Harbour Film").waitFor();
   const rows = async () => (await api.get(`/api/home?profile=${me.id}`)).rows;
   for (let i = 0; i < 50 && !(await rows()).some((r) => r.id === "ready"); i++) await page.waitForTimeout(100);
   const row = (await rows()).find((r) => r.id === "ready");

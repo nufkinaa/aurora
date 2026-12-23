@@ -592,19 +592,23 @@ export const renderHome = async (root) => {
   // comes in here: while nobody has touched the page yet, or once everything has been still for a while,
   // at the top of the page.
   const watchingWaits = () => cwOf(fresh).length > 0 && !cwOf(shown).length;
-  const withWatching = (still) => {
-    if (!watchingWaits() || (touched && !still)) return shown;
-    const row = fresh.rows.find((r) => r.id === CW);
-    const rows = shown.rows.filter((r) => r.id !== CW);
+  const withWatching = (still) => (!watchingWaits() || (touched && !still) ? shown : withRow(CW));
+  const withRow = (id) => {
+    const row = fresh.rows.find((r) => r.id === id);
+    if (!row || shown.rows.some((r) => r.id === id && r.items.length)) return shown;
+    const rows = shown.rows.filter((r) => r.id !== id);
     rows.splice(fresh.rows.indexOf(row), 0, row);
     return { ...shown, rows };
   };
+  let putBack = null; // the id of a shelf somebody has just asked for (onPutBack)
   const applyFresh = (mode) => {
     if (!fresh || !shown || !screen.isConnected) return;
     const before = shown;
     const v = look();
     lastLook = v;
     shown = withWatching(mode === "idle" && !v.focus && scrollY < innerHeight * 0.3);
+    if (putBack) shown = withRow(putBack);
+    putBack = null;
     const locks = locksFor(mode, v, shown.rows);
     const r = mergeHome(shown, fresh, locks);
     if (r.home !== before) {
@@ -757,6 +761,16 @@ export const renderHome = async (root) => {
     shown = { ...shown, rows: shown.rows.map((r) => (r.id === id ? { ...r, items } : r)) };
     if (fresh && gone.size) fresh = { ...fresh, rows: fresh.rows.map((r) => (r.id === id ? { ...r, items: r.items.filter((x) => !gone.has(offKey(id, x))) } : r)) };
   });
+  // Undo for the last card of a shelf that has gone since: the shelf comes back, in its place
+  const onPutBack = async ({ detail: { row, item } }) => {
+    for (const k of [item.id, itemKey(item)]) takenOff.get(row)?.delete(k);
+    forgetWarm("/api/home");
+    const raw = await api.home(pid).catch(() => null);
+    putBack = row;
+    if (raw) takeFresh(raw);
+  };
+  addEventListener("aurora-put-back", onPutBack);
+  cleanups.push(() => removeEventListener("aurora-put-back", onPutBack));
   const ACTIVITY = ["scroll", "pointerdown", "keydown", "wheel", "touchstart", "focusin"];
   for (const t of ACTIVITY) document.addEventListener(t, onActivity, { passive: true, capture: true });
   document.addEventListener("pointermove", onMove, { passive: true });

@@ -55,6 +55,7 @@ Everything is quicker, on every device, and Aurora is at home on a tablet. No pi
 - **Menus and sheets stand still on an iPhone**: the page behind them no longer moves with the finger, and Search no longer zooms in when the phone is on its side.
 - **On an iPhone and an iPad one tap on Play plays**, with sound, and the next episode begins by itself, in full screen too. Safari had left the movie standing still until a second tap.
 - **The player's panels no longer cover the movie**: picture and subtitles stay beside or above them, upright and sideways.
+- **Undo always brings it back**: the last movie taken off "Continue Watching" or "Ready to watch" could stay away until Home was opened again.
 - **A jump back starts at once.** On a slow line the player first finished loading the place you had left, up to two seconds long.
 - **At the end of an episode** the card for the next one no longer lies on the keys or the subtitles of a small phone, and "Start over" never lies on "Back 10 seconds".
 - **Your place is kept when the app goes to the background.**
