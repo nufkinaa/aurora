@@ -9,7 +9,20 @@
 
 # Add any project specific keep options here:
 
-# NewPipeExtractor (trailers): its README's rules, for if minify is ever switched on
+# crash reports are read as they come
+-dontobfuscate
+-keepattributes SourceFile,LineNumberTable
+
+# made by their names in Aurora's own code or in the layouts of a player
+-keep class com.auroratv.** { *; }
+
+# NewPipeExtractor (trailers): its README's rules
 -keep class org.mozilla.javascript.** { *; }
 -keep class org.mozilla.classfile.ClassFileWriter
 -dontwarn org.mozilla.javascript.tools.**
+# (its messages to YouTube find their own fields by name; a trailer with dubbed sound broke without them)
+-keepclassmembers class * extends com.google.protobuf.GeneratedMessageLite { <fields>; }
+# (parts of a desktop's Java that Android does not have, for uses Aurora has not)
+-dontwarn java.beans.**
+-dontwarn javax.script.**
+-dontwarn jdk.dynalink.**

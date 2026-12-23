@@ -35,3 +35,14 @@ describe('what is compiled ahead (baseline-prof.txt)', () => {
       expect(methods.some(l => /^HS?PL/.test(l) && l.includes(`L${c}**`))).toBe(true);
   });
 });
+
+test('with the shrinker on, nothing that is found by its name is taken out', () => {
+  const g = read('android/app/build.gradle');
+  if (!/def enableProguardInReleaseBuilds = true/.test(g)) return;
+  const r = read('android/app/proguard-rules.pro');
+  expect(r).toMatch(/^-dontobfuscate$/m);
+  expect(r).toMatch(/^-keep class com\.auroratv\.\*\* \{ \*; \}$/m);
+  expect(r).toMatch(/^-keep class org\.mozilla\.javascript\.\*\* \{ \*; \}$/m);
+  // NewPipeExtractor's protobuf messages read their fields by name: "Field key_ not found"
+  expect(r).toMatch(/^-keepclassmembers class \* extends com\.google\.protobuf\.GeneratedMessageLite \{ <fields>; \}$/m);
+});
