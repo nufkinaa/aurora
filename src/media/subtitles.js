@@ -356,7 +356,11 @@ const extractEmbedded = (videoPath, trackIndex, res, { alone = false, whole = fa
 
     const fileStream = fs.createWriteStream(own.part);
     let kept = true; // (a full drive: nothing is better than half a track in the cache)
-    fileStream.on("error", (e) => { kept = false; console.error(`[subs] ${path.basename(videoPath)}: track ${trackIndex} could not be cached: ${e.message}`); });
+    fileStream.on("error", (e) => {
+      kept = false;
+      ffmpeg.stdout.resume(); // (Node stops the whole flow when a pipe's end breaks, the viewer's too)
+      console.error(`[subs] ${path.basename(videoPath)}: track ${trackIndex} could not be cached: ${e.message}`);
+    });
     ffmpeg.stdout.pipe(fileStream);
     let seen = 0; // (a second run says again what the first one said)
     ffmpeg.stdout.on("data", (c) => {

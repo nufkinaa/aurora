@@ -128,6 +128,33 @@ test("the cache folder's drive is full: the viewer has the whole track, and no h
   assert.match((await get("/e/0")).text, /alpha line 6/, "asked again");
 });
 
+// (more than the pipes between ffmpeg and here hold)
+test("the drive is full and the track is a long one: it goes on to the last line", { skip: !HAVE_FFMPEG && "no ffmpeg", timeout: 30000 }, async () => {
+  const text = path.join(tmp, "long.srt");
+  const at = (n) => new Date(n * 1000).toISOString().slice(11, 19) + ",000";
+  fs.writeFileSync(text, Array.from({ length: 4000 }, (_, i) => `${i + 1}\n${at(i)} --> ${at(i + 1)}\nline ${i} ${"of a long story ".repeat(10)}\n`).join("\n"));
+  const long = path.join(tmp, "long.mkv");
+  execFileSync(config.FFMPEG, ["-v", "error", "-i", text, "-c:s", "srt", long], { windowsHide: true });
+  const real = fs.createWriteStream;
+  fs.createWriteStream = (file) => {
+    const out = real(file);
+    out._write = (chunk, _, done) => done(Object.assign(new Error("no space left on device"), { code: "ENOSPC" }));
+    out._writev = null;
+    return out;
+  };
+  try {
+    const text = await new Promise((done) => {
+      const res = Object.assign(new PassThrough(), { setHeader() {} });
+      let all = "";
+      res.on("data", (d) => { all += d; }).on("end", () => done(all));
+      subtitles.serveEmbedded(long, 0, res);
+    });
+    assert.match(text, /line 3999 /);
+  } finally {
+    fs.createWriteStream = real;
+  }
+});
+
 test("a film of 60 GB on a USB drive is half an hour's reading: not stopped after ten minutes, and still not left for ever", { skip: !HAVE_FFMPEG && "no ffmpeg" }, async (t) => {
   const big = path.join(tmp, "big.mp4");
   fs.writeFileSync(big, "x");
