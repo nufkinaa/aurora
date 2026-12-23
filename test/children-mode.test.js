@@ -374,6 +374,27 @@ test("Home asks for the age of a title it has to leave out for having none", wit
   } finally { Object.assign(discover, real); }
 }));
 
+test("the year in Children mode counts what was begun and finished without the parent's films", withServer("closed", async (srv) => {
+  await family();
+  const S = signIn("mum");
+  const telemetry = require("../src/telemetry");
+  const discover = require("../src/media/discover");
+  const real = { wrappedFor: telemetry.wrappedFor, certificateAge: discover.certificateAge };
+  telemetry.wrappedFor = () => ({ totalSec: 9000, topTitles: [] });
+  discover.certificateAge = (id) => (id === "tt7800005" ? 18 : null);
+  const seen = (finished) => ({ position: 50, duration: 100, finished, updatedAt: 1000 });
+  profiles._internals.store.data.state.mum = {
+    progress: { "m-18": seen(true), "torrent|x|0": seen(true), "m-12": seen(false), "m-all": seen(true) },
+    streamItems: { "torrent|x|0": { title: "Horror 2", type: "movie", imdbId: "tt7800005" } },
+  };
+  try {
+    const counts = async () => { const { started, finished } = (await srv.call("GET", "/api/profiles/mum/wrapped", null, S)).body; return [started, finished]; };
+    assert.deepEqual(await counts(), [1, 3]);
+    await srv.call("POST", "/api/profiles/mum/child-mode", { maxAge: 7, newPasscode: "2468" }, S);
+    assert.deepEqual(await counts(), [0, 1]);
+  } finally { telemetry.wrappedFor = real.wrappedFor; discover.certificateAge = real.certificateAge; }
+}));
+
 test("sharing a film nobody knows the age of with a child asks for its age", withServer("closed", async (srv) => {
   await family();
   const discover = require("../src/media/discover");

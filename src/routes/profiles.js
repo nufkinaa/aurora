@@ -1026,9 +1026,12 @@ router.get("/api/profiles/:id/wrapped", gate, (req, res) => {
 
   // commitment issues: how many shows were started vs actually finished
   const progress = profiles.getProgress(req.params.id);
+  const may = apiRoutes()._internals.mayFor(child);
+  const streams = profiles.getStreamItems(req.params.id);
   let started = 0;
   let finished = 0;
-  for (const row of Object.values(progress)) {
+  for (const [id, row] of Object.entries(progress)) {
+    if (may && !may(scanner.findById(id) || { ...streams[id], id })) continue;
     if (row.finished) finished++;
     else if (row.position > 0) started++;
   }
