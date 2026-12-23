@@ -25,6 +25,7 @@
 // again.
 "use strict";
 const { plural } = require("../lib/util");
+const { breathe } = require("../lib/slices");
 
 const DAY_MS = 24 * 3600 * 1000;
 const AHEAD_DAYS = 60;
@@ -755,11 +756,15 @@ const dueForRefresh = (meta, age, now = Date.now()) => {
 };
 const refresh = async (mods = live(), now = Date.now()) => {
   const { profiles, discover, availability, collections } = mods;
-  await collections.learn(profiles.list().flatMap((p) => filmsOf(p.id, mods)), { now }).catch(() => {});
+  // (everybody's histories: a person at a time)
+  const seen = [];
+  for (const p of profiles.list()) { seen.push(...filmsOf(p.id, mods)); await breathe(); }
+  await collections.learn(seen, { now }).catch(() => {});
   const shows = new Map();
   const films = new Map();
   for (const p of profiles.list()) {
     for (const t of titlesOf(p.id, mods, now)) (t.type === "show" ? shows : films).set(t.imdbId, t);
+    await breathe();
   }
   const todo = [];
   for (const id of shows.keys()) {

@@ -120,7 +120,7 @@ const patchSteps = function* (prev, { movies = [], shows = [], statExts = [], fo
       for (const dir of titleFolders(root, read(root))) {
         yield;
         had.delete(dir);
-        if (!touched(dir) && out.dirs[dir]) { out.reused++; continue; }
+        if (!touched(dir) && prev.dirs[dir] && out.dirs[dir]) { out.reused++; continue; }
         drop(dir);
         again(dir);
       }

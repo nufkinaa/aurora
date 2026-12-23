@@ -180,7 +180,7 @@ test("a keeper that is killed takes its server with it (the channel closes), so 
   }
 });
 
-// A server that listens the way Aurora does (lib/supervisor.js listen), and takes a while to start.
+// A server that listens the way Aurora does (lib/supervisor.js listen), and takes a while to start. (Its port in quotes, as a config.json may have it.)
 const KEPT_SERVER = `
 const http = require("http");
 const server = http.createServer((req, res) => {
@@ -193,7 +193,7 @@ process.on("message", (m) => { if (m && m.type === "shutdown") stop(); });
 process.on("disconnect", () => process.exit(0));
 server.on("error", () => process.exit(1));
 Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 700);
-require(${JSON.stringify(path.join(__dirname, "..", "src", "lib", "supervisor"))}).listen(server, { port: Number(process.env.TEST_PORT), backlog: 100 }, () => {});
+require(${JSON.stringify(path.join(__dirname, "..", "src", "lib", "supervisor"))}).listen(server, { port: process.env.TEST_PORT, backlog: 100 }, () => {});
 `;
 const freePort = () => new Promise((resolve) => { const s = http.createServer(); s.listen(0, "127.0.0.1", () => { const { port } = s.address(); s.close(() => resolve(port)); }); });
 

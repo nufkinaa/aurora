@@ -210,7 +210,7 @@ const roomForFiles = () => {
   if (process.platform !== "linux") return null;
   try {
     const soft = Number(/^Max open files\s+(\d+)/m.exec(fs.readFileSync("/proc/self/limits", "utf8"))[1]);
-    return soft >= 1024 ? fs.openSync("/dev/null", "r") : null;
+    return soft > 1024 ? fs.openSync("/dev/null", "r") : null;
   } catch { return null; }
 };
 
@@ -365,16 +365,22 @@ class Keeper {
       ...require("./memlimits").mallocEnv(this.env),
     };
     const stdio = ["ignore", "pipe", "pipe", "ipc"];
-    const roomy = roomForFiles();
-    if (roomy != null) stdio[1023] = roomy;
-    const proc = spawn(process.execPath, [...(this.nodeArgs || []), this.script, ...this.args], {
+    const start = (files) => spawn(process.execPath, [...(this.nodeArgs || []), this.script, ...this.args], {
       cwd: this.cwd,
       env,
-      stdio: Array.from(stdio, (x) => x ?? "ignore"),
+      stdio: files,
       windowsHide: true,
       detached: process.platform !== "win32", // its own process group, so the whole tree can be ended
     });
-    if (roomy != null) fs.closeSync(roomy);
+    const roomy = roomForFiles();
+    let proc = null;
+    if (roomy != null) {
+      const files = stdio.slice();
+      files[1023] = roomy;
+      try { proc = start(Array.from(files, (x) => x ?? "ignore")); } catch {} // (then without)
+      fs.closeSync(roomy);
+    }
+    if (!proc) proc = start(stdio);
     const pipe = (stream, key, echo) => {
       if (!stream) return;
       stream.on("data", (chunk) => {

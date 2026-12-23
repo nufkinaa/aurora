@@ -166,7 +166,7 @@ const listen = (server, { port, backlog }, onListening, deps = {}) => {
   };
   const got = (m, handle) => {
     if (!m || m.type !== "port") return;
-    if (handle && m.port === port) return done(handle);
+    if (handle && m.port === Number(port)) return done(handle);
     // (the port was changed in config.json: the old one is not ours any more)
     if (handle) handle.close();
     done(null);
