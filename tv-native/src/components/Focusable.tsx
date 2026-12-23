@@ -26,21 +26,12 @@ const {colors, radius, focus} = theme;
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
-// The default ring is WHITE. Violet is `.btn-primary:focus` only (Play, Stream). Both
-// carry a dark drop shadow: it separates a focused element from whatever it sits on, which
-// is what makes a white ring work on a white fill. `light` holds the ring off a light fill
-// with a page-coloured gap.
+// The ring is WHITE, and carries a dark drop shadow: it separates a focused element from
+// whatever it sits on, which is what makes a white ring work on a white fill. `light` holds
+// the ring off a light fill with a page-coloured gap.
 const LIGHT_GAP = 3;
 const LIGHT_RING = focus.borderWidth + 1;
 const TOKEN_SHADOW = '0 10px 24px rgba(0,0,0,0.5)';
-
-// Ring colour, per the two tokens above.
-type FocusRing = 'white' | 'violet' | 'none';
-const RING_COLOR: Record<FocusRing, string> = {
-  white: colors.focusRing,
-  violet: colors.accent,
-  none: 'transparent',
-};
 
 type Props = {
   children?: React.ReactNode;
@@ -50,9 +41,8 @@ type Props = {
   highlightColor?: string;
   hasTVPreferredFocus?: boolean;
   round?: boolean; // pill vs rounded-rect focus ring
-  // 'violet' belongs only to the primary buttons; 'none' is for elements that signal focus
-  // another way (a white fill, a background change).
-  ring?: FocusRing;
+  // 'none' is for elements that signal focus another way (a white fill, a background change).
+  ring?: 'white' | 'none';
   // Hold the ring off the element's edge with a page-coloured gap: needed on a light fill.
   light?: boolean;
   // Opt out of the focus scale: for anything the width of the screen, where even a small
@@ -70,10 +60,6 @@ type Props = {
   // light ink and once in the dark one on white, which fades in with the focus. No render per move.
   // Use it in place of `children`; there is no ring then.
   invert?: (ink: string) => React.ReactNode;
-  // Ring geometry for a card (2dp, a little lighter). The reserved border stays 3dp either
-  // way, so nothing reflows.
-  ringWidth?: number;
-  ringColor?: string;
   // Take this element out of the d-pad's reach without unmounting it (the rail while it
   // slides out: focus must not wander into a row that is about to unmount).
   focusDisabled?: boolean;
@@ -146,8 +132,6 @@ function TouchFocusable({
   shadow,
   accessibilityLabel,
   focusOverlay: overlay,
-  ringWidth,
-  ringColor,
   focusDisabled,
   onLongPress,
   edgeLeft,
@@ -261,7 +245,7 @@ function TouchFocusable({
             pointerEvents="none"
             style={[
               styles.lightRing,
-              {borderRadius: ringRadius + LIGHT_GAP + LIGHT_RING, opacity: anim, borderColor: RING_COLOR[ring === 'none' ? 'white' : ring]},
+              {borderRadius: ringRadius + LIGHT_GAP + LIGHT_RING, opacity: anim},
             ]}
           />
         </>
@@ -270,9 +254,7 @@ function TouchFocusable({
           pointerEvents="none"
           style={[
             styles.ring,
-            {borderRadius: ringRadius, opacity: anim, borderColor: RING_COLOR[ring]},
-            ringWidth != null ? {borderWidth: ringWidth} : null,
-            ringColor ? {borderColor: ringColor} : null,
+            {borderRadius: ringRadius, opacity: anim},
             shadow ? {boxShadow: shadow} : null,
           ]}
         />
@@ -297,19 +279,21 @@ const readShadow = (s: string) => {
     else colorParts.push(p);
   }
   return {
-    offsetX: nums[0] ?? 0,
-    offsetY: nums[1] ?? 0,
-    blur: nums[2] ?? 0,
-    spread: nums[3] ?? 0,
-    color: colorParts.join(' ') || 'black',
+    shadowOffsetX: nums[0] || undefined,
+    shadowOffsetY: nums[1] ?? 0,
+    shadowBlur: nums[2] ?? 0,
+    shadowSpread: nums[3] || undefined,
+    shadowColor: colorParts.join(' ') || 'black',
   };
 };
-const shadows = new Map<string, ReturnType<typeof readShadow>>(); // (a handful, asked for by every button there is)
+const shadows = new Map<string, ReturnType<typeof readShadow>>(); // (a handful, asked for by every card there is)
 const shadowOf = (s: string) => {
   let sh = shadows.get(s);
   if (!sh) shadows.set(s, (sh = readShadow(s)));
   return sh;
 };
+// The spec's default ring is TOKEN_SHADOW, theme.radius.m, theme.focus: only what is another crosses to native.
+const but = <T,>(v: T, usual: T) => (v === usual ? undefined : v);
 
 function NativeFocusable({
   children: plain,
@@ -326,8 +310,6 @@ function NativeFocusable({
   shadow,
   accessibilityLabel,
   focusOverlay: overlay,
-  ringWidth,
-  ringColor,
   focusDisabled,
   onLongPress,
   edgeLeft,
@@ -374,7 +356,6 @@ function NativeFocusable({
   const children = invert ? invert(colors.text) : plain;
   const focusOverlay = invert ? <White style={flat}>{invert(colors.bg)}</White> : overlay;
   const ringRadius = (flat.borderRadius as number) ?? radius.m;
-  const sh = shadowOf(shadow ?? TOKEN_SHADOW);
 
   const handleFocusChange = useCallback(
     (e: {nativeEvent: FocusChangeEvent}) => {
@@ -396,26 +377,18 @@ function NativeFocusable({
       ref={setRef}
       style={[styles.base, round && {borderRadius: radius.pill}, style]}
       accessibilityLabel={accessibilityLabel}
-      ringKind={ring}
-      ringWidth={ringWidth ?? focus.borderWidth}
-      ringColor={ringColor ?? RING_COLOR[ring]}
-      ringRadius={ringRadius}
-      shadowOffsetX={sh.offsetX}
-      shadowOffsetY={sh.offsetY}
-      shadowBlur={sh.blur}
-      shadowSpread={sh.spread}
-      shadowColor={sh.color}
-      light={!!light}
-      lightRingColor={RING_COLOR[ring === 'none' ? 'white' : ring]}
-      lightGapColor={colors.bg}
+      ringKind={but(ring, 'white')}
+      ringRadius={but(ringRadius, radius.m)}
+      {...(shadow ? shadowOf(shadow) : null)}
+      light={but(!!light, false)}
       highlightColor={highlightColor}
-      scaleTo={scaleTo ?? focus.scale}
-      noScale={!!noScale}
-      holdLeft={!!holdLeft}
-      focusDisabled={!!focusDisabled}
-      preferredFocus={!!hasTVPreferredFocus}
-      hasPress={!!onPress}
-      hasLongPress={!!onLongPress}
+      scaleTo={scaleTo}
+      noScale={but(!!noScale, false)}
+      holdLeft={but(!!holdLeft, false)}
+      focusDisabled={but(!!focusDisabled, false)}
+      preferredFocus={but(!!hasTVPreferredFocus, false)}
+      hasPress={but(!!onPress, true)}
+      hasLongPress={but(!!onLongPress, false)}
       onFocusChange={handleFocusChange}
       onPress={handlePress}
       onLongPress={handleLongPress}>

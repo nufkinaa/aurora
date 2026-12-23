@@ -9,10 +9,9 @@ export type FocusChangeEvent = Readonly<{focused: boolean}>;
 type PressEvent = Readonly<{}>;
 
 interface NativeProps extends ViewProps {
-  // 'white' | 'violet' | 'none'
+  // Focusable.tsx sends only what differs from these defaults; the native ones are the same.
+  // 'white' | 'none'
   ringKind?: CT.WithDefault<string, 'white'>;
-  ringWidth?: CT.WithDefault<CT.Double, 3>;
-  ringColor?: ColorValue;
   ringRadius?: CT.WithDefault<CT.Double, 12>;
   // The ring's drop shadow.
   shadowOffsetX?: CT.WithDefault<CT.Double, 0>;
@@ -22,8 +21,6 @@ interface NativeProps extends ViewProps {
   shadowColor?: ColorValue;
   // A 3dp gap and a 4dp ring outside the box, for elements that are white themselves.
   light?: CT.WithDefault<boolean, false>;
-  lightRingColor?: ColorValue;
-  lightGapColor?: ColorValue;
   // Whether there is a handler (event props do not reach native): a long press only arms its timer,
   // and a press only plays the key sound, when there is one.
   hasPress?: CT.WithDefault<boolean, true>;
