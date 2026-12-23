@@ -147,18 +147,13 @@ const told = ({ keywords = [], overview = "", genres = [], themes = null } = {})
 const said = (slug) => SAYS.get(slug).as;
 
 const themeInfo = (slug) => THEMES[slug] || null;
-// "More heists & capers" — the row title for a theme.
-const themeTitle = (slug) => {
-  const t = THEMES[slug];
-  return t ? t.title || t.label || slug : slug;
-};
 const themeLabel = (slug) => {
   const t = THEMES[slug];
   return t ? t.label || slug.replace(/-/g, " ") : slug;
 };
 
 module.exports = {
-  canonGenres, themesOf, told, said, themeInfo, themeTitle, themeLabel, STOP,
+  canonGenres, themesOf, told, said, themeInfo, themeLabel, STOP,
   THEMES,
   _internals: { slugsForKeyword, GENRE_ALIASES },
 };

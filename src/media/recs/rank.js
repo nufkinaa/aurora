@@ -14,7 +14,7 @@
 const features = require("./features");
 const tax = require("./taxonomy");
 const slices = require("../../lib/slices");
-const { reasonOf } = require("./reason");
+const { reasonOf, tieOf, becauseOf, themeOf, genreOf, seen } = require("./reason");
 const { rand01 } = require("../../lib/util");
 
 // Taste-vector block weights. People and franchise matter more to a person than to
@@ -276,15 +276,6 @@ const becauseAnchors = (model, max = 2) => {
   return out;
 };
 
-const becausePhrase = (a) => {
-  const k = a.kinds;
-  if (k.has("rated5") || k.has("loved")) return `Because you loved ${a.title}`;
-  if (k.has("rewatch")) return `Because you rewatched ${a.title}`;
-  if (k.has("finished")) return `Because you finished ${a.title}`;
-  if (k.has("devoted") || k.has("regular") || k.has("binge")) return `Because you watched ${a.title}`;
-  return `Because you liked ${a.title}`;
-};
-
 // Build every personalised row.
 //   opts: { seed, household: Map, used: Set (ids already on the page: hero,
 //           continue watching, My List), isSeen(id), sizes, also (alsoloved.js),
@@ -311,14 +302,14 @@ const rowSteps = function* (model, cands, opts = {}) {
       const q = features.qualityOf(c.rec);
       if (!g && !h) continue;
       const score = 0.5 * Math.min(1, g) + 0.3 * h + 0.2 * q + 0.03 * features.freshnessOf(c.rec, model.now) + 0.02 * rand01(seed, c.id);
-      const why = h >= g && h > 0 ? "Popular in this household" : `You like ${gs.find((x) => liked.has(x))}`;
+      const why = h >= g && h > 0 ? "Popular in this household" : genreOf(gs.find((x) => liked.has(x)));
       scored.push({ id: c.id, c, score, fit: score, quality: q, nearest: [], why });
     }
     scored.sort((a, b) => b.score - a.score || (a.id < b.id ? -1 : 1));
     const target = {};
     for (const g of liked) target[g] = 1 / liked.size;
     if (opts.lead) {
-      lead = (yield* leadSteps(scored, opts.lead, { target })).map((s) => ({ ...s, why: s.why.replace(/^You like /, "Because you like ") }));
+      lead = yield* leadSteps(scored, opts.lead, { target });
       take(lead);
     }
     const items = yield* rerankSteps(scored.filter((s) => !used.has(s.id)), { size: sizes.recommended, target, lambdaCal: 0.4 });
@@ -359,7 +350,7 @@ const rowSteps = function* (model, cands, opts = {}) {
     take(forYou);
   }
 
-  // 2. Because you finished X — the neighbourhood of one liked title
+  // 2. Because you watched X: the neighbourhood of one liked title, and only what has a tie to it
   let because = 0;
   for (const a of becauseAnchors(model)) {
     if (because >= 2) break;
@@ -370,13 +361,13 @@ const rowSteps = function* (model, cands, opts = {}) {
       const s = scored[si];
       if (used.has(s.id) || s.score <= 0) continue;
       const sim = features.similarity(s.c.v, a.v, opts.simWeights);
-      if (sim < 0.2) continue;
+      if (sim < 0.2 || !tieOf(s.c.v, a.v)) continue;
       near.push({ ...s, score: 0.75 * sim + 0.25 * Math.max(0, s.score), anchorSim: sim });
     }
     near.sort((x, y) => y.score - x.score || (x.id < y.id ? -1 : 1));
     const items = yield* rerankSteps(near, { size: sizes.because, pool: 60, lambdaDiv: 0.15, lambdaCal: 0, perFranchise: 2 });
     if (items.length < 5) continue;
-    const phrase = becausePhrase(a);
+    const phrase = becauseOf(a);
     for (const s of items) s.why = phrase;
     rows.push({ id: `because-${a.id}`, title: phrase, reason: phrase, anchor: { imdbId: a.id, title: a.title }, items });
     take(items);
@@ -384,14 +375,15 @@ const rowSteps = function* (model, cands, opts = {}) {
   }
 
   // 3. More <theme> — the themes their liked titles keep sharing
-  const themeSupport = new Map(); // slug -> { eff, titles: [] }
+  const themeSupport = new Map(); // slug -> { eff, titles: [], n: how many of them watched }
   for (const a of model.pos) {
-    for (const [slug, w] of Object.entries(a.v.themes || {})) {
-      if (w < 1) continue; // solid evidence only (two keywords, or keyword + synopsis)
+    // (only what a title clearly carries and may be named: taxonomy.js, told)
+    for (const slug of a.v.told || []) {
       let t = themeSupport.get(slug);
-      if (!t) themeSupport.set(slug, (t = { eff: 0, titles: [] }));
-      t.eff += a.eff * w;
+      if (!t) themeSupport.set(slug, (t = { eff: 0, titles: [], n: 0 }));
+      t.eff += a.eff * a.v.themes[slug];
       t.titles.push(a.title);
+      if (seen(a)) t.n++;
     }
   }
   const themes = [...themeSupport.entries()]
@@ -402,22 +394,19 @@ const rowSteps = function* (model, cands, opts = {}) {
   for (const [slug, t] of themes) {
     if (themeRows >= 2) break;
     const info = tax.themeInfo(slug);
-    // some themes are true of a title without being a reason to pick one
-    // ("suspenseful", "epic scale"): they shape the taste vector, never a row
-    if (!info || info.row === false) continue;
     // two rows from different groups read better than "heists" + "cons"
     if (themeGroups.has(info.group) && themes.length > 3) continue;
     // solidly on theme, in the person's own order (and the more a title is
     // built on the theme, the higher)
     const pool = scored
-      .filter((s) => !used.has(s.id) && s.score > 0 && (s.c.v.themes[slug] || 0) >= 1)
+      .filter((s) => !used.has(s.id) && s.score > 0 && (s.c.v.told || []).includes(slug))
       .map((s) => ({ ...s, score: s.score * (0.7 + 0.2 * Math.min(1.5, s.c.v.themes[slug])) }))
       .sort((x, y) => y.score - x.score || (x.id < y.id ? -1 : 1));
     const items = yield* rerankSteps(pool, { size: sizes.theme, pool: 60, lambdaDiv: 0.2, lambdaCal: 0 });
     if (items.length < 6) continue;
-    const why = `More ${tax.themeLabel(slug)} — like ${joinTitles(t.titles.slice(0, 2))}`;
-    for (const s of items) s.why = why;
-    rows.push({ id: `theme-${slug}`, title: `More ${tax.themeTitle(slug)}`, reason: why, sub: `Like ${joinTitles(t.titles.slice(0, 2))}`, items });
+    const like = joinTitles(t.titles.slice(0, 2));
+    for (const s of items) s.why = themeOf(slug, t.n);
+    rows.push({ id: `theme-${slug}`, title: `More ${tax.said(slug)}`, reason: `More ${tax.said(slug)}, like ${like}`, sub: `Like ${like}`, items });
     take(items);
     themeGroups.add(info.group);
     themeRows++;
@@ -481,10 +470,7 @@ const rowSteps = function* (model, cands, opts = {}) {
   stretch.sort((x, y) => y.score - x.score || (x.id < y.id ? -1 : 1));
   const stretchItems = yield* rerankSteps(stretch, { size: sizes.stretch, pool: 80, lambdaDiv: 0.45, lambdaCal: 0 });
   if (stretchItems.length >= 5) {
-    for (const s of stretchItems) {
-      const g = (s.c.v.genres || [])[0];
-      s.why = `Something different: highly rated${g ? ` ${g}` : ""} you haven't tried`;
-    }
+    for (const s of stretchItems) s.why = "Something different, and highly rated";
     rows.push({
       id: "stretch", title: "Something different", items: stretchItems,
       reason: "Well-made titles outside what you usually watch", sub: "Well made, and outside your usual",

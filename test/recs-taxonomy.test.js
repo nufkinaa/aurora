@@ -108,7 +108,7 @@ test("themes: genre fences hold (a slasher needs to be horror or a thriller)", (
   assert.ok(!comedy.slasher);
 });
 
-test("the mapping file is well formed: every theme has a group, a label, a row title and lower-case keywords", () => {
+test("the mapping file is well formed: every theme has a group, a label and lower-case keywords", () => {
   const groups = Object.keys(raw.groups);
   assert.ok(groups.length >= 5);
   const slugs = Object.keys(raw.themes);
@@ -117,12 +117,11 @@ test("the mapping file is well formed: every theme has a group, a label, a row t
     const t = raw.themes[slug];
     assert.match(slug, /^[a-z0-9-]+$/);
     assert.ok(groups.includes(t.group), `${slug}: group "${t.group}"`);
-    assert.ok(t.label && t.title, `${slug}: label + title`);
+    assert.ok(t.label, `${slug}: label`);
     assert.ok(Array.isArray(t.kw) && t.kw.length >= 3, `${slug}: keywords`);
     for (const k of t.kw) assert.equal(k, k.toLowerCase(), `${slug}: "${k}" is lower-case`);
     assert.equal(new Set(t.kw).size, t.kw.length, `${slug}: no keyword listed twice`);
     if (t.plot) assert.doesNotThrow(() => new RegExp(t.plot, "i"), `${slug}: plot pattern compiles`);
-    assert.equal(tax.themeTitle(slug), t.title);
   }
 });
 

@@ -23,16 +23,18 @@ addEventListener("aurora-end", () => { at = 59.5; });
 addEventListener("aurora-at", (e) => { at = e.detail; });
 </script>`;
 
-const prepare = async ({ page, lib }, { none = false, source } = {}) => {
+const prepare = async ({ page, lib }, { none = false, only = false, source } = {}) => {
   const st = { asked: 0, films: 0 };
   const card = (x, i) => ({ id: x.id, type: x.seasons ? "show" : "movie", title: x.title, year: x.year, cover: x.cover, backdrop: x.backdrop || x.cover, imdbId: `tt990000${i}` });
   const hero = [lib.film1, lib.film2].map(card);
   const shelf = Array.from({ length: 18 }, (_, i) => ({ id: `fake-${i}`, type: "movie", title: `Shelf title ${i}`, year: 2001, cover: lib.film1.cover }));
   const watching = [{ id: "continue", title: "Continue Watching", items: [{ ...hero[0], progress: { position: 600, duration: 1500 } }] }];
-  const body = { hero: none ? hero.slice(0, 1) : [card(lib.film3 || lib.show, 3), ...hero], rows: [...watching, ...["recs", "because", "movies"].map((id) => ({ id, title: `Shelf ${id}`, items: shelf.map((x) => ({ ...x, id: `${id}-${x.id}` })) }))] };
+  const body = { hero: none ? hero.slice(0, 1) : only ? [card(lib.film3 || lib.show, 3)] : [card(lib.film3 || lib.show, 3), ...hero], rows: [...watching, ...["recs", "because", "movies"].map((id) => ({ id, title: `Shelf ${id}`, items: shelf.map((x) => ({ ...x, id: `${id}-${x.id}` })) }))] };
   await page.route(/\/api\/home\?/, (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) }));
   await page.route(/\/api\/trailer\?/, (r) => { st.asked++; return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(source || { source: "youtube", ids: ["abcdefghijk"] }) }); });
   await page.route(/^https:\/\/www\.youtube-nocookie\.com\//, (r) => { st.films++; return r.fulfill({ status: 200, contentType: "text/html", body: FAKE }); });
+  // (what the page heard last of the film's time)
+  await page.addInitScript(() => addEventListener("message", (e) => { try { const { info } = JSON.parse(e.data); if (info.currentTime != null) window.filmTime = info.currentTime; } catch {} }));
   return st;
 };
 const fakeFrame = (page) => page.frames().find((f) => f.url().startsWith("https://www.youtube-nocookie.com"));
@@ -43,7 +45,7 @@ const pictureBack = (page) => page.waitForFunction(() => !document.querySelector
 ui.test("a suggestion: it plays without sound after a rest, a button turns the sound on, and at the end the picture is back for good", { allow: ALLOW }, async (h) => {
   const { page, goto, signIn, freshProfile } = h;
   await signIn(await freshProfile());
-  const st = await prepare(h);
+  const st = await prepare(h, { only: true }); // (no other title comes after it, with a film of its own)
   await goto("#/");
   await page.waitForSelector(".hero-shade", { state: "attached" });
   await page.waitForTimeout(2500);
@@ -74,15 +76,15 @@ const lightAt = (page) => page.evaluate(() => {
   const window = document.querySelector(".film-lit > div").getBoundingClientRect(), p = (sun.left - line.left) / line.width;
   return { p, low: (sun.top - line.top) / line.height, reach: (window.right - line.left) / line.width - p };
 });
-const filmAt = (page, s) => fakeFrame(page).evaluate((x) => dispatchEvent(new CustomEvent("aurora-at", { detail: x })), s);
+const filmAt = async (page, s) => {
+  await fakeFrame(page).evaluate((x) => dispatchEvent(new CustomEvent("aurora-at", { detail: x })), s);
+  await page.waitForFunction((x) => window.filmTime >= x && window.filmTime < x + 5, s);
+};
 // (within a second of the film's time: both go on while they are asked)
-const together = (page) => page.waitForFunction(async (long) => {
+const together = (page) => page.waitForFunction((long) => {
   const sun = document.querySelector(".film-light .sun").getBoundingClientRect(), line = document.querySelector(".hero").getBoundingClientRect();
-  return Math.abs(((sun.left - line.left) / line.width) * long - (await new Promise((ok) => {
-    const hear = (e) => { let m; try { m = JSON.parse(e.data); } catch { return; } if (m.info && m.info.currentTime != null) { removeEventListener("message", hear); ok(m.info.currentTime); } };
-    addEventListener("message", hear);
-  }))) < 1;
-}, LONG, { polling: 200 });
+  return Math.abs(((sun.left - line.left) / line.width) * long - window.filmTime) < 1;
+}, LONG);
 
 ui.test("while it plays, the horizon is lit as far as the film is: evenly, never back, and gone with the film", { allow: ALLOW }, async (h) => {
   const { page, goto, signIn, freshProfile } = h;
@@ -113,11 +115,12 @@ ui.test("while it plays, the horizon is lit as far as the film is: evenly, never
   assert.equal(await page.locator(".film-light").getAttribute("aria-hidden"), "true");
 
   // the film falls behind (it waited for the line): the light waits for it, and does not go back
-  await filmAt(page, 17);
+  await filmAt(page, 5);
   const seen = [];
-  for (let i = 0; i < 8; i++) { seen.push((await lightAt(page)).p); await page.waitForTimeout(100); }
-  assert.ok(seen.every((p, i) => !i || p >= seen[i - 1] - 0.0005), `never back: ${seen}`);
-  assert.ok(seen[7] - seen[5] < 0.002, `it waits: ${seen}`);
+  const waits = () => seen.length > 2 && seen[seen.length - 1] - seen[seen.length - 3] < 0.0001;
+  while (!waits() && seen.length < 40) { seen.push((await lightAt(page)).p); await page.waitForTimeout(100); }
+  assert.ok(waits(), `it waits: ${seen}`);
+  assert.ok(seen.every((p, i) => p >= (i ? seen[i - 1] : third.p) - 0.0005), `never back: ${seen}`);
 
   await fakeFrame(page).evaluate(() => dispatchEvent(new Event("aurora-end")));
   await page.waitForFunction(() => !document.querySelector(".film-light"));
@@ -137,13 +140,32 @@ ui.test("another suggestion: the light goes with its film, and the next one's be
   await page.locator('[data-ui="home.hero.more"]').click();
   await page.locator('[data-ui="home.hero.another"]').click();
   await page.waitForFunction((was) => document.querySelector(".hero-name").innerText !== was, name);
-  const left = await page.evaluate(() => { const s = document.querySelector(".film-light .sun"); return s && s.getBoundingClientRect().left / document.querySelector(".hero").offsetWidth; });
-  assert.ok(left == null || Math.abs(left - at) < 0.05, `it fades where it stood (${at}), and jumps nowhere: ${left}`);
+  const [left, film] = await page.evaluate(() => { const s = document.querySelector(".film-light .sun"); return [s && s.getBoundingClientRect().left / document.querySelector(".hero").offsetWidth, window.filmTime]; });
+  assert.ok(left == null || (left > at - 0.001 && left < film / LONG + 0.03), `it fades where the film was (from ${at}, the film at ${film / LONG}), and jumps nowhere: ${left}`);
   await pictureBack(page);
   assert.equal(await page.locator(".film-light").count(), 0);
   await plays(page);
   await together(page);
   assert.ok((await lightAt(page)).p < 0.3, "the next title's own film");
+});
+
+ui.test("a picture that comes late does not take the film away that waits in its place", { allow: ALLOW }, async (h) => {
+  const { page, goto, signIn, freshProfile } = h;
+  await signIn(await freshProfile());
+  const st = await prepare(h, { only: true });
+  let late = 0;
+  await page.route(/\/img\//, async (r) => {
+    if (!/[?&]w=1\d\d\d\b/.test(r.request().url())) return r.fallback(); // (the large picture alone)
+    late++;
+    for (const end = Date.now() + 15000; !st.films && Date.now() < end;) await new Promise((ok) => setTimeout(ok, 50));
+    await r.fallback();
+  });
+  await goto("#/");
+  await plays(page);
+  assert.ok(late, "the picture did wait for the film");
+  await page.waitForSelector(".hero-img.in", { state: "attached" });
+  await page.waitForTimeout(1000); // (what goes is taken out after 700 ms)
+  assert.equal(await page.locator(".filmed .hero-film.in").count(), 1);
 });
 
 ui.test("down to the shelves ends it; the same title does not begin again", { allow: ALLOW }, async (h) => {

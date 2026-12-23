@@ -177,7 +177,7 @@ test("the five stay all day: what is begun, rated, or not for them goes, and the
 test("a film opened for a few seconds is lost nowhere: suggested still, until Continue Watching has it", async () => {
   const id = (await lead("p-peek"))[0].imdbId;
   const play = async (position) => {
-    profiles.setProgress("p-peek", `torrent|${"a".repeat(40)}|0`, { position, duration: 6000 }, { type: "movie", title: "Opened", imdbId: id });
+    profiles.setProgress("p-peek", `torrent|${"a".repeat(40)}|0`, position, 6000, { type: "movie", title: "Opened", imdbId: id });
     const { body } = await get("/api/home?profile=p-peek");
     return { suggested: keys(body.hero).includes(id), going: (body.rows.find((r) => r.id === "continue") || { items: [] }).items.some((i) => i.imdbId === id) };
   };
@@ -256,10 +256,10 @@ test("cold start: genre picks in Settings are enough for a Recommended row, expl
   // Horror they picked, plus what the rest of the household has been enjoying
   const liked = new Set(["p-heist", "p-ghost", "p-kid"].flatMap((id) => Object.keys(profiles.stateOf(id).titles)));
   for (const i of rec.items) {
-    if (TITLES.ghost.includes(i.imdbId) && !liked.has(i.imdbId)) assert.match(i.why, /^You like (Horror|Mystery)$/);
+    if (TITLES.ghost.includes(i.imdbId) && !liked.has(i.imdbId)) assert.match(i.why, /^Because you like (horror|mysteries)$/);
     else {
       assert.ok(liked.has(i.imdbId), `${i.title}: neither their pick nor the household's`);
-      assert.match(i.why, /^(Popular in this household|You like (Horror|Mystery))$/);
+      assert.match(i.why, /^(Popular in this household|Because you like (horror|mysteries))$/);
     }
   }
   assert.ok(rec.items.filter((i) => TITLES.ghost.includes(i.imdbId)).length >= rec.items.length / 2, "mostly the genre they asked for");

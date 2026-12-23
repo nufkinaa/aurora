@@ -169,15 +169,17 @@ test("rows: the kinds the owner asked for exist, and say what they are", () => {
   const ids = built.rows.map((r) => r.id);
   assert.equal(ids[0], "recommended");
   const because = built.rows.find((r) => r.id.startsWith("because-"));
-  assert.ok(because, "a 'Because you finished …' row");
-  assert.match(because.title, /^Because you finished (heist|space) \d+$/);
+  assert.ok(because, "a 'Because you watched …' row");
+  assert.match(because.title, /^Because you watched (heist|space) \d+$/);
   assert.equal(because.anchor.imdbId, because.id.slice(8));
   const theme = built.rows.find((r) => r.id.startsWith("theme-"));
   assert.ok(theme, "a 'More <theme>' row");
   assert.match(theme.title, /^More /);
+  // …and each of its titles says why in a sentence, the same one the large picture would say
+  assert.ok(theme.items.every((s) => /^(You keep coming back to|Because you like) /.test(s.why)), theme.items[0].why);
   // every title in a theme row is solidly on that theme
   const slug = theme.id.slice(6);
-  assert.ok(theme.items.every((s) => (s.c.v.themes[slug] || 0) >= 1));
+  assert.ok(theme.items.every((s) => s.c.v.told.includes(slug)));
   const stretch = built.rows.find((r) => r.id === "stretch");
   assert.ok(stretch, "the exploration row");
   assert.equal(stretch.title, "Something different");
@@ -234,7 +236,7 @@ test("cold start: no history → the Settings picks + the household + quality; n
   const kinds = picks.rows[0].items.map((s) => kindOf(s.id));
   assert.ok(kinds.every((k) => k === "ghost" || k === "romcom"), `${kinds}`);
   assert.ok(kinds.includes("ghost") && kinds.includes("romcom"), "both picked genres are in the row");
-  assert.ok(picks.rows[0].items.every((s) => /^You like (Horror|Romance|Comedy|Mystery)$/.test(s.why)));
+  assert.ok(picks.rows[0].items.every((s) => /^Because you like (horror|romances|comedies|mysteries)$/.test(s.why)));
 
   const household = new Map(BY_KIND.family.slice(0, 6).map((r) => [r.id, 2]));
   const borrowed = rank.buildRows(modelOf({ titles: {} }), CANDS, { seed: "x", household });

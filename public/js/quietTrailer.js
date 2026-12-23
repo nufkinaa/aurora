@@ -171,7 +171,7 @@ const lightOf = (node, film) => {
   return {
     follow() {
       const off = film.time()[0] - all[0].currentTime / 1000;
-      if (Math.abs(off) > EVEN_S) at(off > 0 ? 1 + 2 * Math.ceil(off) : 0);
+      if (Math.abs(off) > EVEN_S) at(off > 0 ? 1 + 2 * off : 0); // (half of what is left in a third of a second: never past it, however late this comes)
       else if (pace > 1 ? off <= 0 : off >= 0) at(1);
     },
     end() {

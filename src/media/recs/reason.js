@@ -1,5 +1,6 @@
-// Why this title, in one short line that is true, or nothing: what Home's large
-// picture says, and the cards of "Picked for you".
+// Why this title, in one short line that is true, or nothing: what Home's large picture
+// says, the cards of its rows and the rows' own headings, and so "Help me choose", which
+// takes its titles from those rows. All that is said of a person's taste is written here.
 //
 // What the ranking goes by is too loose to be said aloud: two thrillers of the same
 // decade are 0.35 alike, and one stray keyword gives a title a theme ("mysterious
@@ -57,15 +58,23 @@ const tieOf = (a, b, sim = features.similarity(a, b)) => {
   return sim >= 0.3 && share(a.told || [], b.told || []).length && ga.includes(gb[0]) && gb.includes(ga[0]) ? 1 : 0;
 };
 
-// (Drama, Adventure, Mystery and the like are true of nearly anything, and say nothing)
 const GENRES = {
-  Action: "action", Animation: "animation", Comedy: "comedies", Crime: "crime stories", Documentary: "documentaries",
-  Fantasy: "fantasy", Horror: "horror", Romance: "romances", "Sci-Fi": "sci-fi", Sport: "sports stories", Thriller: "thrillers",
-  War: "war stories", Western: "westerns", "Reality-TV": "reality TV", "Game-Show": "game shows",
+  Action: "action", Adventure: "adventures", Animation: "animation", Biography: "true stories", Comedy: "comedies", Crime: "crime stories",
+  Documentary: "documentaries", Drama: "dramas", Family: "family films", Fantasy: "fantasy", "Game-Show": "game shows", History: "history", Horror: "horror",
+  Music: "music", Mystery: "mysteries", News: "news", "Reality-TV": "reality TV", Romance: "romances", "Sci-Fi": "sci-fi", Short: "short films",
+  Sport: "sports stories", "Talk-Show": "talk shows", Thriller: "thrillers", War: "war stories", Western: "westerns",
 };
+// (true of nearly anything: nobody "watches a lot of" them)
+const VAGUE = new Set(["Adventure", "Biography", "Drama", "Family", "History", "Music", "Mystery", "News", "Short", "Talk-Show"]);
 // (some come in the order of the alphabet: This Is Us is "Comedy, Drama, Romance")
 const NOT_WITH = { Comedy: "Drama", Action: "Comedy", Horror: "Comedy" };
 const mainly = (v) => (v.genres || []).slice(0, 2).filter((g) => !v.genres.includes(NOT_WITH[g]));
+
+// The lines themselves, for a title and for the heading of a row alike.
+const OFTEN = 3; // this many watched: somebody "keeps coming back"
+const becauseOf = (a) => `Because ${a.why.replace(/^(you finished|you watched most of|you've seen) /, "you watched ")}`;
+const themeOf = (slug, watched) => `${watched >= OFTEN ? "You keep coming back to" : "Because you like"} ${tax.said(slug)}`;
+const genreOf = (g) => `Because you like ${GENRES[g] || g.toLowerCase()}`; // (one they chose in Preferences)
 
 // s: a scored title (rank.js); model: person.js's. `said`: what the day's other ones say, so that
 // not all five are there for the same reason while another is as true.
@@ -78,22 +87,22 @@ const reasonOf = (s, model, said = new Set()) => {
 
   const ties = model.pos.filter((a) => a.title !== "it").map((a) => { const sim = features.similarity(v, a.v); return { a, sim, tie: tieOf(v, a.v, sim) }; })
     .filter((t) => t.tie).sort((p, q) => q.tie - p.tie || q.sim - p.sim);
-  const because = ({ a }) => say(a.title, `Because ${a.why.replace(/^you finished /, "you watched ")}`);
+  const because = ({ a }) => say(a.title, becauseOf(a));
   const other = ties.find((t) => !said.has(t.a.title));
   if (other) return because(other);
 
   const watched = model.pos.filter(seen);
   const theme = (v.told || []).filter((t) => !said.has(t)).map((t) => ({ t, n: watched.filter((a) => (a.v.told || []).includes(t)).length }))
-    .filter((x) => x.n >= 3).sort((p, q) => q.n - p.n)[0];
-  if (theme) return say(theme.t, `You keep coming back to ${tax.said(theme.t)}`);
+    .filter((x) => x.n >= OFTEN).sort((p, q) => q.n - p.n)[0];
+  if (theme) return say(theme.t, themeOf(theme.t, theme.n));
 
   if (ties.length) return because(ties[0]);
   if (fans) return `Loved by fans of ${fans[1]}`;
   const genre = mainly(v).find((g) => {
     const n = watched.filter((a) => mainly(a.v).includes(g)).length;
-    return GENRES[g] && !said.has(g) && n >= 4 && n / watched.length >= 0.3;
+    return GENRES[g] && !VAGUE.has(g) && !said.has(g) && n >= 4 && n / watched.length >= 0.3;
   });
   return genre ? say(genre, `Because you watch a lot of ${GENRES[genre]}`) : null;
 };
 
-module.exports = { reasonOf, tieOf, GENRES };
+module.exports = { reasonOf, tieOf, becauseOf, themeOf, genreOf, seen };
