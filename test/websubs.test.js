@@ -309,6 +309,22 @@ test("MicroDVD without a declared frame rate still converts", () => {
   assert.equal((srt.match(/-->/g) || []).length, 2);
 });
 
+test("MicroDVD that declares no frame rate is read at the one the provider says", async () => {
+  const lines = Array.from({ length: 8 }, (_, i) => `{${25 * 60 * (i + 1)}}{${25 * 60 * (i + 1) + 50}}this is a test subtitle line ${i}`).join("\n");
+  assert.match(toSrt(lines, 25), /^1\n00:01:00,000 --> 00:01:02,000\n/);
+  // a rate in the file itself wins
+  assert.match(toSrt(`{1}{1}23.976\n${lines}`, 25), /^1\n00:01:02,563 --> /);
+  // …and the same rate is what the file's timing is judged by: a 25 fps file on a 23.976
+  // fps film is stretched once, not twice
+  const video = tmpVideo();
+  await websubs.writeSidecars([{ ...track("English", "a"), fps: 25 }], video, { fetch: async () => lines, facts: { fps: 23.976, duration: 700 } });
+  const srt = fs.readFileSync(path.join(path.dirname(video), "Some Show S01E01.English.srt"), "utf8");
+  const first = /(\d+):(\d+):(\d+),(\d+) -->/.exec(srt).slice(1).map(Number);
+  const at = first[0] * 3600 + first[1] * 60 + first[2] + first[3] / 1000;
+  assert.ok(Math.abs(at - 60 * (25 / 23.976)) < 0.1, `the first line at ${at} s`);
+  fs.rmSync(path.dirname(video), { recursive: true, force: true });
+});
+
 test("SubStation (.ass/.ssa) is converted to SRT", () => {
   const ass = [
     "[Script Info]",

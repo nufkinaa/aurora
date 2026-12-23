@@ -314,16 +314,17 @@ const srtTime = (totalMs) => {
 };
 
 // MicroDVD is frame-based, so it needs a frame rate. The format's convention is to
-// declare it in the first cue; 23.976 is the near-universal fallback.
-const microDvdToSrt = (text) => {
-  const lines = text.split(/\r?\n/).filter((l) => l.trim());
-  let fps = 23.976;
-  const declared = lines[0] && lines[0].match(/^\{\d+\}\{\d+\}([\d.]+)\s*$/);
-  if (declared) {
-    const n = parseFloat(declared[1]);
-    if (n > 10 && n < 200) fps = n;
-    lines.shift();
-  }
+// declare it in the first cue; else the provider's word for it (`said`), else 23.976,
+// the near-universal one. null for a file of another format.
+const DECLARED = /^\s*\{\d+\}\{\d+\}([\d.]+)[^\S\n]*(?:\n|$)/;
+const microDvdFps = (text, said = null) => {
+  if (isSrt(text) || !isMicroDvd(text)) return null;
+  const n = parseFloat((DECLARED.exec(text) || [])[1]);
+  return n > 10 && n < 200 ? n : said || 23.976;
+};
+const microDvdToSrt = (text, said = null) => {
+  const fps = microDvdFps(text, said);
+  const lines = text.replace(DECLARED, "").split(/\r?\n/);
   const out = [];
   let n = 0;
   for (const line of lines) {
@@ -374,11 +375,12 @@ const subStationToSrt = (text) => {
 };
 
 // Whatever the provider sent, as SRT — or "" when it isn't a subtitle at all.
-const toSrt = (text) => {
+// `fps`: the frame rate the provider says it was timed for.
+const toSrt = (text, fps = null) => {
   if (!text) return "";
   if (isSrt(text)) return text;
   if (isSubStation(text)) return subStationToSrt(text);
-  if (isMicroDvd(text)) return microDvdToSrt(text);
+  if (isMicroDvd(text)) return microDvdToSrt(text, fps);
   return "";
 };
 
@@ -427,14 +429,14 @@ const writeSidecars = async (tracks, videoPath, opts = {}) => {
       if (!raw || raw.length > 5 * 1024 * 1024) return null;
       // Convert MicroDVD/SubStation to SRT, then refuse anything that isn't a
       // usable subtitle in the language it claims (see rejectReason).
-      let text = toSrt(raw);
+      let text = toSrt(raw, t.fps);
       if (rejectReason(text, t.lang)) return null;
       // The timing repairs that can be made from evidence (media/subsync.js). Lining a
       // track up against one the video carries happens later, in the background
       // (media/sublang.js), because that track has to be extracted first.  opts.facts: {
       // fps, duration }.
       const facts = opts.facts || {};
-      const fixed = require("./subsync").repair(text, { fps: facts.fps, duration: facts.duration, subFps: t.fps });
+      const fixed = require("./subsync").repair(text, { fps: facts.fps, duration: facts.duration, subFps: microDvdFps(raw, t.fps) || t.fps });
       if (fixed.how.length) console.log(`[subs] ${t.langName} (${t.release || t.ref}): ${fixed.how.join("; ")}`);
       text = fixed.srt;
       return { track: t, text, sha: crypto.createHash("sha1").update(text).digest("hex") };
