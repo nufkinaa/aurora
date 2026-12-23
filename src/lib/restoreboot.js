@@ -78,15 +78,16 @@ const putAside = (dataDir, asideDir, backupDir, now, version) => {
     entries.push({ name: `data/${f.rel}`, data, mtime: st.mtimeMs });
     files.push({ path: `data/${f.rel}`, size: data.length, sha256: sha256(data), mtime: new Date(st.mtimeMs).toISOString() });
   }
+  const notIn = (what, why) => console.warn(`[restore] ${what} not in the snapshot of the data before the restore (${why}); what the restore replaces of it is kept beside the database`);
   try {
-    for (const s of require("./sqlitestore").rowsAsFiles(dataDir)) {
+    for (const s of require("./sqlitestore").rowsAsFiles(dataDir, (name, why) => notIn(`${name} is`, why))) {
       const at = files.findIndex((f) => f.path === s.as);
       if (at >= 0) { files.splice(at, 1); entries.splice(at, 1); }
       entries.push({ name: s.as, data: s.data, mtime: s.mtime });
       files.push({ path: s.as, size: s.data.length, sha256: sha256(s.data), mtime: new Date(s.mtime).toISOString() });
     }
   } catch (e) {
-    console.warn(`[restore] the stores in SQLite are not in the snapshot of the data before the restore (${(e && e.message) || e}); what the restore replaces of them is kept beside the database`);
+    notIn("the stores in SQLite are", (e && e.message) || e);
   }
   let snapshot = null;
   try {

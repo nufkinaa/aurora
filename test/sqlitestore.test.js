@@ -44,6 +44,7 @@ const same = (a, b, msg) => assert.equal(JSON.stringify(a), JSON.stringify(b), m
 
 // Data shaped like each store's real content (see the callers).
 const now = 1762680000000;
+const T1 = Date.UTC(2026, 9, 8);
 const session = (i) => ({ id: `s${i}`, clientId: `c${i % 7}`, profile: `p${i % 5}`, ip: "192.168.1.20", device: { device: "TV", os: "Android" }, content: { title: `Film ${i}`, type: "movie" }, startedAt: now - i * 3600e3, updatedAt: now - i * 3600e3 + 60e3, position: i * 10, watchSec: i, live: false });
 const SEEDS = {
   "watch-sessions.json": () => Array.from({ length: 300 }, (_, i) => session(i)),
@@ -759,6 +760,41 @@ test("a backup holds the rows, not an old JSON file whose renaming was refused a
     assert.equal(backup._internals.copyFromSnapshotsSync(s.name, [bdir]).text, '[{"id":"written as a file"}]');
     forget(s);
   } finally {
+    rm(dir);
+    rm(bdir);
+  }
+});
+
+test("one damaged row costs a backup, and the way back to an older build, only its own store; no room in the temp folder costs nothing", { skip }, async () => {
+  const backup = require("../src/lib/backup");
+  const dir = tmp();
+  const bdir = tmp();
+  const env = { TEMP: process.env.TEMP, TMP: process.env.TMP, TMPDIR: process.env.TMPDIR };
+  try {
+    const names = ["downloads.json", "reports.json", "watch-sessions.json"];
+    for (const n of names) { write(path.join(dir, n), SEEDS[n]()); forget(open(path.join(dir, n), Array.isArray(SEEDS[n]()) ? [] : {})); }
+    sq.closeAll();
+    const inIt = async (now) => {
+      const snap = await backup.createSnapshot({ dataDir: dir, backupDir: bdir, now });
+      return { warnings: snap.warnings, stores: snap.manifest.files.map((f) => f.path).filter((p) => /^data\/\w/.test(p)).map((p) => p.slice(5)).sort() };
+    };
+    for (const k of Object.keys(env)) process.env[k] = path.join(dir, "no such folder"); // (stands for a full one: the copy of the database cannot be made there)
+    assert.deepEqual(await inIt(T1), { warnings: [], stores: names });
+    Object.assign(process.env, env);
+    // a disk that loses a bit: SQLite has no checksum over its rows and finds nothing wrong
+    const db = new (sq.loadEngine().DatabaseSync)(path.join(dir, sq.DB_NAME));
+    db.exec("UPDATE rows SET v = '{\"id\":' WHERE store = 'downloads.json' AND k = '3'");
+    db.close();
+    const got = await inIt(T1 + 1000);
+    assert.deepEqual(got.stores, ["reports.json", "watch-sessions.json"]);
+    assert.equal(got.warnings.length, 1);
+    assert.match(got.warnings[0], /downloads\.json/);
+    const out = spawnSync(process.execPath, [path.join(__dirname, "..", "scripts", "sqlite-export.js"), "--data", dir], { encoding: "utf8", timeout: 30000 });
+    assert.equal(out.status, 1);
+    assert.match(out.stderr, /downloads\.json\s+FAILED/);
+    assert.match(out.stdout, /2 of 3 stores written/);
+  } finally {
+    for (const [k, v] of Object.entries(env)) if (v === undefined) delete process.env[k]; else process.env[k] = v;
     rm(dir);
     rm(bdir);
   }

@@ -473,7 +473,8 @@ const createSnapshot = async (opts) => {
   // its file would hold, all from ONE consistent VACUUM INTO copy, plus that copy as
   // sqlite/aurora.db.
   let sqlEntries = [];
-  try { sqlEntries = require("./sqlitestore").backupEntries(dataDir); } catch (e) { warnings.push(`the stores in SQLite could not be copied (${(e && e.message) || e}) — this snapshot does not hold them`); }
+  const broken = (name, why) => warnings.push(`${name} could not be read out of the database (${why}) — this snapshot does not hold it`);
+  try { sqlEntries = require("./sqlitestore").backupEntries(dataDir, broken); } catch (e) { warnings.push(`the stores in SQLite could not be copied (${(e && e.message) || e}) — this snapshot does not hold them`); }
   for (const e of sqlEntries) {
     // (an older JSON file still lying beside the database, its renaming refused at the
     // start: the rows are the truth, backupEntries leaves out what a newer file replaces)

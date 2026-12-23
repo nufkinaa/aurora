@@ -778,8 +778,9 @@ const backendFor = (filePath, { foreign = false } = {}) => {
 
 // ------------------------------------------------------------- exports
 // Every store a database file holds, as the JSON its file would hold:
-// { name: { text, rows, updatedAt } }. Read in one transaction.
-const exportFromFile = (file) => {
+// { name: { text, rows, updatedAt } }. Read in one transaction. One that cannot be read
+// (a damaged row) is `broken`'s, (name, why), and is not among them.
+const exportFromFile = (file, broken) => {
   const sqlite = loadEngine();
   if (!sqlite) throw new Error(engineProblem);
   const db = new sqlite.DatabaseSync(file);
@@ -791,10 +792,12 @@ const exportFromFile = (file) => {
       const regs = db.prepare("SELECT name, head, rows, updated_at FROM stores").all();
       const rowsOf = db.prepare("SELECT coll, k, pos, v FROM rows WHERE store = ? ORDER BY coll, pos");
       for (const reg of regs) {
-        const rows = rowsOf.all(reg.name);
-        if (rows.length !== reg.rows) throw new Error(`${reg.name}: ${reg.rows} rows were written, ${rows.length} are there`);
-        for (const r of rows) r.val = JSON.parse(r.v);
-        out[reg.name] = { text: JSON.stringify(rebuild(reg.head, rows)), rows: rows.length, updatedAt: reg.updated_at };
+        try {
+          const rows = rowsOf.all(reg.name);
+          if (rows.length !== reg.rows) throw new Error(`${reg.rows} rows were written, ${rows.length} are there`);
+          for (const r of rows) r.val = JSON.parse(r.v);
+          out[reg.name] = { text: JSON.stringify(rebuild(reg.head, rows)), rows: rows.length, updatedAt: reg.updated_at };
+        } catch (e) { broken(reg.name, (e && e.message) || String(e)); }
       }
     } finally {
       try { db.exec("COMMIT"); } catch {}
@@ -832,11 +835,10 @@ const snapshotTo = (dir, to) => {
 
 // The stores of `dataDir` whose truth is the database, as the files they would be in a
 // backup: [{ as: "data/<name>.json", data: Buffer, mtime }]. A JSON file newer than its
-// rows is not among them. `stores`: exportFromFile's answer, asked for here when missing.
-const rowsAsFiles = (dataDir, stores = null) => {
-  const file = path.join(dataDir, DB_NAME);
-  if (!stores) stores = fs.existsSync(file) && loadEngine() ? exportFromFile(file) : {};
-  return Object.entries(stores)
+// rows is not among them. `file`: a copy of the database to read them from.
+const rowsAsFiles = (dataDir, broken, file = path.join(dataDir, DB_NAME)) => {
+  if (!fs.existsSync(file) || !loadEngine()) return [];
+  return Object.entries(exportFromFile(file, broken))
     .filter(([name, s]) => !(mtimeOf(path.join(dataDir, name)) > s.updatedAt))
     .map(([name, s]) => ({ as: `data/${name}`, data: Buffer.from(s.text), mtime: s.updatedAt }));
 };
@@ -859,14 +861,16 @@ const restored = (dataDir, names) => {
 
 // For lib/backup.js: what a snapshot of `dataDir` holds for the stores in SQLite:
 // rowsAsFiles of one consistent copy, and the copy itself as sqlite/aurora.db. Empty when
-// there is no database.
-const backupEntries = (dataDir) => {
+// there is no database. When the copy cannot be made (no room in the temp folder) the rows
+// are read where they are: no restore needs the copy.
+const backupEntries = (dataDir, broken) => {
   const abs = path.resolve(dataDir);
-  if (!fs.existsSync(path.join(abs, DB_NAME)) || !loadEngine()) return [];
-  const snap = snapshotTo(abs);
-  if (!snap) return [];
+  if (!loadEngine()) return [];
+  let snap = null;
+  try { snap = snapshotTo(abs); } catch {}
+  if (!snap) return rowsAsFiles(abs, broken);
   try {
-    const out = rowsAsFiles(abs, exportFromFile(snap));
+    const out = rowsAsFiles(abs, broken, snap);
     out.push({ as: `sqlite/${DB_NAME}`, data: fs.readFileSync(snap), mtime: Date.now() });
     return out;
   } finally {
