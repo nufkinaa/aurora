@@ -103,7 +103,8 @@ export const addEvents = (p: Session) => {
       const was = p.pathPlayed;
       p.pathPlayed += step;
       const as = p.decision;
-      if (was < HEARD_S && p.pathPlayed >= HEARD_S && way === 'direct' && as?.audio === 'passthrough' && as.form) noteHeard(as.form);
+      const form = way !== 'direct' ? p.madeDolby() && 'ac3' : as?.audio === 'passthrough' && as.form;
+      if (was < HEARD_S && p.pathPlayed >= HEARD_S && form) noteHeard(form);
     }
     // a server stream grows as it is made, and so does what can be reached in it
     if (p.s.onServer && d.seekableDuration && d.seekableDuration > p.localDur) {

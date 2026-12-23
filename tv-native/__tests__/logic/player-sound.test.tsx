@@ -1,6 +1,7 @@
 // The film's own sounds: the file is played whichever of them is heard, another one is there at once, and
 // the server is asked only for what this box does not take (src/playback/way.ts, parts/stream.ts).
 import {act} from 'react-test-renderer';
+import {reportCaps} from '../../src/av';
 import {activePlayer} from '../../src/remote/player';
 import {film, key, mockServer, mockVideo, open, report, said, settle, wait} from './player-rig';
 
@@ -112,6 +113,37 @@ test('…and when nothing of it fits, the copy with its sound made to fit', asyn
   await loads(0, 1);
   await standsStill();
   expect(now()[0]).toMatch(/hls\/f1\/\d+\/index\.m3u8\?v=copy/);
+});
+
+// Dolby Digital made by the server, for a TV that takes it
+const kept = () => require('@react-native-async-storage/async-storage').__store as Map<string, string>;
+const madeDolby = async () => {
+  Object.assign(NativeModules.AuroraAv as object, {getCapabilities: async () => ({passthrough: ['ac3'], maxChannels: 8}), watchOutputs: () => {}});
+  const told: string[][] = [];
+  await reportCaps(async r => (told.push((r as {audio: {passthrough: string[]}}).audio.passthrough), {}), 'http://srv', true);
+  await open({...film, play: {...play, mode: 'remux', audio: 'convert', tracks: [{index: 0, audio: 'convert'}]}});
+  expect(now()[0]).toContain('&snd=dd');
+  await loads(0, 1);
+  return told;
+};
+test('Dolby made by the server came through: the times it stood still before are forgotten', async () => {
+  kept().set('aurora.av.hung', '{"ac3":2}');
+  await madeDolby();
+  await runs(0);
+  for (let i = 5; i <= 36; i++) await report(i);
+  expect(kept().get('aurora.av.hung')).toBe('{}');
+});
+test('…it stands still (the amplifier may be off): the same without it, and it is tried again another day', async () => {
+  const told = await madeDolby();
+  await act(async () => mockVideo.props.onReadyForDisplay());
+  for (let i = 0; i < 30; i++) {
+    await report(0);
+    await wait(1000);
+  }
+  expect(now()[0]).toContain('v=copy&snd=mc');
+  expect(told).toEqual([['ac3'], []]);
+  expect(kept().get('aurora.av.hung')).toBe('{"ac3":1}');
+  expect(kept().get('aurora.av.lies') || '').not.toContain('"ac3"');
 });
 
 test('one made overnight carries the film’s channels beside the stereo', async () => {

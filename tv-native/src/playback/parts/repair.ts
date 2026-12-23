@@ -130,7 +130,7 @@ export const addRepair = (p: Session) => {
     const {item, pictured, onServer} = p.s;
     const base = p.streamBase();
     if (!pictured || !item || !base || p.isTorrent) return false;
-    if (onServer) return p.madeDolby() && p.noDolby(spot());
+    if (onServer) return p.madeDolby() && p.noDolby(spot(), true);
     const form = p.decision?.audio === 'passthrough' ? p.decision.form : null;
     if (!form || stuckWith.has(form)) return false;
     stuckWith.add(form);
@@ -267,12 +267,13 @@ export const addRepair = (p: Session) => {
   };
 
   // The server made this film's sound Dolby Digital for this TV, and the TV does not take it after all:
-  // the same place again without it.
+  // the same place again without it. (`stuck`: it stands still, as it does with an amplifier that is off.)
   p.madeDolby = () => p.s.onServer && !!p.s.uri?.includes('&snd=dd');
-  p.noDolby = from => {
+  p.noDolby = (from, stuck) => {
     const base = p.streamBase();
     if (!base) return false;
-    noteLie({passthrough: ['ac3']});
+    if (stuck) noteHung('ac3');
+    else noteLie({passthrough: ['ac3']});
     p.mark('decision', {mode: p.codec, why: 'no dolby'});
     p.startStream(base, from, p.codec);
     return true;
