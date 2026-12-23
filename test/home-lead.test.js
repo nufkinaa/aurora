@@ -29,6 +29,8 @@ test("a visit opens on the one after the last once that one's picture is here, e
   assert.equal(opensOn(picks, ["q", "gone"]).id, "q");
   assert.equal(opensOn(picks, ["yesterday", "too"]).id, "p");
   assert.equal(opensOn([], ["p", "q"]), null);
+  assert.equal(opensOn([], null), null);
+  assert.equal(opensOn(picks, null).id, "p");
 });
 
 test("on through them and back, by itself or under a finger", async () => {

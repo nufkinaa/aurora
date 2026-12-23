@@ -626,7 +626,7 @@ export const renderHome = async (root) => {
     rememberHome(pid, raw);
     suggested = raw.hero;
     picks = picksOf(raw, begun);
-    pick = staysOn(raw, pick, begun) || opensOn(picks, pick && itemKey(pick));
+    pick = staysOn(raw, pick, begun) || opensOn(picks);
     if (!screen.isConnected) return;
     fresh = rowsOf({ ...raw, rows: raw.rows.map(waits) });
     paintTop();

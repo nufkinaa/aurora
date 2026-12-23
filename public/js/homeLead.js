@@ -23,7 +23,10 @@ const after = (picks, key, by) => {
 };
 // led: the keys of the one that led last, and of the one after it once its picture is on this device. (On a
 // slow line it never came: the same one again, at once, and not another one late.)
-export const opensOn = (picks, [last, next] = []) => after(picks, next, 0) || after(picks, last, 0) || picks[0] || null;
+export const opensOn = (picks, led) => {
+  const [last, next] = led || [];
+  return after(picks, next, 0) || after(picks, last, 0) || picks[0] || null;
+};
 // The one after the one on show, or before it (`by` -1); null when there is no other.
 export const nextOf = (picks, on, by = 1) => {
   const to = on && (after(picks, itemKey(on), by) || picks[0]);
