@@ -26,3 +26,12 @@ test("a well-known title is found by what it is about, once any list says what t
   assert.deepEqual(r.map((x) => x.title), ["March of the Penguins"]);
   assert.equal(r[0].synopsis, "Emperor penguins cross Antarctica to breed.");
 });
+
+test("an episode that has no name yet is not found by the words that stand for one", async () => {
+  const show = (id, title, names) => lib(id, "show", title, 2024, { seasons: [{ number: 1, episodes: names.map((t, i) => ({ id: `${id}e${i}`, season: 1, episode: i + 1, title: t })) }] });
+  house({ libraryItems: () => [show("S1", "Harbour Lights", ["Episode #1.1", "Episode #1.2", "The Lantern"]), show("S2", "Quarry", ["Episode 1", "TBA", "TBD"])], trending: () => ({ movies: [], shows: [cat("show", "Episodes", 2011, "tt1582350")] }) });
+  assert.deepEqual((await found("episode")).map((r) => r.title), ["Episodes"], "not every show with a nameless episode");
+  assert.deepEqual((await found("episode 1")).filter((r) => r.match.kind === "episode"), []);
+  assert.deepEqual(await found("tba"), []);
+  assert.deepEqual((await found("the lantern")).map((r) => r.meta), ["S1 E3 · The Lantern"]);
+});

@@ -411,7 +411,8 @@ const canName = (Q, d, exact = false) => {
 
 const NOTHING = { tier: 0, ym: 0, lit: 0, kind: "title", label: null };
 const STOP = new Set("the a an of and in on at to for with from by is it as or be this that his her their about into".split(" "));
-const GENERIC_EPISODE = /^(episode|chapter|part|ep|pilot)?\s*\d*$/;
+// (names that say no more than which one it is: "Episode 3", "Episode #1.3", "TBA")
+const GENERIC_EPISODE = /^(?:(?:episode|chapter|part|ep|pilot)(?: ?\d+){0,2}|\d+|tb[ad])$/;
 
 // Which of the index's people the query names, and how well: worked out once
 // per query over the distinct names (thousands), not once per title per name.
@@ -462,7 +463,7 @@ const soundScore = (Q, d, strong = false) => {
 // An episode's name, as little of it as there can be (a library has tens of
 // thousands): the name, what it is compared as, its letters. The rest of what
 // tierView reads is made for the few a query could be the start of, or has all its
-// words in. "Episode 3" is not a name.
+// words in. "Episode 3" is not a name (GENERIC_EPISODE).
 const episodeNames = (list) => {
   const out = [];
   const have = new Set();
