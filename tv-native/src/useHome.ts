@@ -3,7 +3,7 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {AppState} from 'react-native';
 import {api, audienceOf, getActiveProfile, getBaseUrl, historyGeneration, Home, HeroItem, keptHome} from './api';
-import {noteShown, onHouseholdChanged} from './householdLive';
+import {noteShown, onHouseholdChanged, Which} from './householdLive';
 import {itemKey, locksFor, Look, mergeHome, Mode, sameItem, visibleMoves} from './homeMerge';
 import {syncHomeScreen} from './homeScreen';
 import {keepSnapshot, markLaunch, paintable, Primed, primedSnapshot, saveDue, snapshotHome, whenSnapshot} from './homeSnapshot';
@@ -32,6 +32,11 @@ const without = (h: Home, id: string): Home => ({
   ...h,
   rows: h.rows.map(r => (r.id === CONTINUE ? {...r, items: r.items.filter(i => i.id !== id)} : r)),
 });
+/** `h` without the recommendations that were waved off; the same object when it has none of them. */
+const withoutThose = (h: Home, which: Which): Home => {
+  const goes = (i: HeroItem) => !!i.hh && which(i.hh);
+  return h.rows.some(r => r.items.some(goes)) ? {...h, rows: h.rows.map(r => (r.items.some(goes) ? {...r, items: r.items.filter(i => !goes(i))} : r))} : h;
+};
 const withBack = (h: Home, item: HeroItem, at: number): Home => ({
   ...h,
   rows: h.rows.map(r => {
@@ -210,12 +215,18 @@ export function useHome(profileId: string, live: boolean, look: React.RefObject<
   useEffect(() => {
     const offs = [
       onMessage('library_updated', again),
-      onHouseholdChanged(again),
+      onHouseholdChanged(which => {
+        if (which && dataRef.current) {
+          if (fresh.current) fresh.current = withoutThose(fresh.current, which);
+          put(withoutThose(dataRef.current, which));
+        }
+        again();
+      }),
       // (a TV that wakes asks before its Wi-Fi is back: once more when the line is)
       onMessage('welcome', () => missed.current && again()),
     ];
     return () => offs.forEach(off => off());
-  }, [again]);
+  }, [again, put]);
 
   /** The launcher's rows follow what was watched or removed here, and so does what the next start draws. */
   const tellLauncher = useCallback(() => {

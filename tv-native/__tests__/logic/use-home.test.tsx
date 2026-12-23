@@ -311,6 +311,30 @@ test('a library with nothing in it says so, not that Aurora cannot be reached', 
   expect(a.now().error).toBe('');
 });
 
+test('"Not for me": the card goes at once, from a shelf that is on screen too', async () => {
+  const told = (id: string, ...who: string[]) => film(id, {hh: {key: `k-${id}`, from: who.map(w => ({id: w, name: w, at: 1}))}});
+  const all = [told('one', 'dana'), told('two', 'dana', 'avi'), told('three', 'dana')];
+  const withHousehold = (items: Item[]): Answer => {
+    const h = homeOf(['x']);
+    return {...h, rows: [h.rows[0], {id: 'household', title: 'From people you know', items}, h.rows[1]].filter(r => r.items.length)};
+  };
+  server.home = withHousehold(all);
+  const p = start();
+  const a = await p.open(() => ({heroVisible: false, rows: [{id: 'household', from: 0, to: 3}], focus: {rowId: 'household', key: 'one', index: 0}}));
+  await p.later(100);
+  const {householdGone} = require('../../src/householdLive');
+  server.home = withHousehold(all.slice(1));
+  await p.act(async () => householdGone((hh: {key: string}) => hh.key === 'k-one'));
+  expect(a.row('household')).toEqual(['two', 'three']);
+  await p.later(20000);
+  expect(a.row('household')).toEqual(['two', 'three']);
+  // no more from Dana: what Avi told them too stays
+  server.home = withHousehold([told('two', 'avi')]);
+  await p.act(async () => householdGone((hh: {from: {id: string}[]}) => hh.from.every(f => f.id === 'dana')));
+  await p.later(20000);
+  expect(a.row('household')).toEqual(['two']);
+});
+
 describe('the picks the first screen goes on to', () => {
   test('a film that was just finished is no longer one of them (TV)', async () => {
     const p = start();

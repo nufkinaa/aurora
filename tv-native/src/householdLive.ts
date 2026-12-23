@@ -20,8 +20,9 @@
 //
 // householdChanged() / onHouseholdChanged(): anything that changes what the
 // row holds (a ping, Not for me, a send) tells Home, which reads its rows
-// again the way it does on library_updated.
-import {api} from './api';
+// again the way it does on library_updated. What was waved off ("Not for me",
+// "No more from Dana") it names, and Home takes those cards out at once.
+import {api, HeroItem} from './api';
 import {arrivalToast, lovedToast, ltr, newestAt, HhCard} from './householdRecs';
 import {registerProfileCache} from './profileScope';
 import {onMessage} from './realtime';
@@ -32,22 +33,31 @@ let profile: string | null = null;
 let newest = 0;
 let asking = false;
 let another = false; // a ping that came while one was being asked about
-const changeFns = new Set<() => void>();
+export type Which = (hh: NonNullable<HeroItem['hh']>) => boolean;
+let gone: Which[] = [];
+const changeFns = new Set<(which?: Which) => void>();
 
 /** Home (and the Show all page) re-read when this fires. Returns the unsubscribe. */
-export const onHouseholdChanged = (fn: () => void) => {
+export const onHouseholdChanged = (fn: (which?: Which) => void) => {
   changeFns.add(fn);
   return () => {
     changeFns.delete(fn);
   };
 };
-export const householdChanged = () => {
+export const householdChanged = (which?: Which) => {
   for (const fn of [...changeFns]) {
     try {
-      fn();
+      fn(which);
     } catch {}
   }
 };
+/** These recommendations were waved off: their cards go now. */
+export const householdGone = (which: Which) => {
+  gone.push(which);
+  householdChanged(which);
+};
+/** (a shelf holds the title focus is on when a new answer no longer has it, but not one that was waved off) */
+export const wavedOff = (item: HeroItem | undefined): boolean => !!item?.hh && gone.some(which => which(item.hh!));
 
 /** What this TV has already shown (Home's household row, the Show all page): no toast for it. */
 export const noteShown = (items: HhCard[] | null | undefined) => {
@@ -115,6 +125,7 @@ registerProfileCache('householdLive', () => {
   profile = null;
   newest = 0;
   asking = another = false;
+  gone = [];
 });
 
 /** for the tests */
@@ -124,5 +135,6 @@ export const _householdLive = {check, state: () => ({profile, newest, asking})};
 export async function hear(profileId: string, who: string, on: boolean) {
   const muted = ((await api.householdSettings(profileId)).people || []).filter(p => p.muted && p.id !== who).map(p => p.id);
   await api.setHouseholdSettings(profileId, {muted: on ? muted : [...muted, who]});
-  householdChanged();
+  if (on) householdChanged();
+  else householdGone(hh => hh.from.every(f => f.id === who));
 }

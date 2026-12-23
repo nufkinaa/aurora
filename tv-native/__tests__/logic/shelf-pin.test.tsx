@@ -47,6 +47,7 @@ jest.mock('../../src/components/Card', () => {
 });
 
 import Row from '../../src/components/Row';
+import {householdGone} from '../../src/householdLive';
 
 const mk = (ids: string[]) => ids.map(id => ({id, title: id}) as HeroItem);
 const ITEMS = mk(Array.from({length: 30}, (_, i) => `c${i}`));
@@ -209,6 +210,25 @@ test('the focused title removed (the ✕ on Continue Watching): not brought back
   // and focus goes to the card that took its place (not to the billboard)
   rest();
   expect(mockSeen.focused).toEqual(['c3']);
+});
+
+test('"Not for me" on a recommendation: it is not held under the focus, the next one gets it', () => {
+  const told = (ids: string[]) => mk(ids).map(i => ({...i, hh: {key: `k-${i.id}`, from: [{id: 'd', name: 'Dana', at: 1}]}}) as HeroItem);
+  const items = told(['a', 'b', 'c', 'd']);
+  let r!: TestRenderer.ReactTestRenderer;
+  act(() => {
+    r = TestRenderer.create(<Row title="From people you know" items={items} onSelect={onSelect} rowIndex={1} holdsFocus={() => true} />);
+  });
+  press(0);
+  press(1);
+  rest();
+  householdGone(hh => hh.key === 'k-b');
+  act(() => {
+    r.update(<Row title="From people you know" items={items.filter(i => i.id !== 'b')} onSelect={onSelect} rowIndex={1} holdsFocus={() => true} />);
+  });
+  rest();
+  expect(mockSeen.at.has('b')).toBe(false);
+  expect(mockSeen.focused).toEqual(['c']);
 });
 
 test('the last card removed: focus goes to the one before it', () => {

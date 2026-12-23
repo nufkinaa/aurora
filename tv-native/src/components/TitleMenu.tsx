@@ -8,7 +8,7 @@ import {api, artSrc, HeroItem, ImgSource, LIST_ADDED} from '../api';
 import {lyingPictures} from '../cardArt';
 import {afterFocusLeaves} from '../focus';
 import {holdKnown} from '../holdHint';
-import {hear, householdChanged} from '../householdLive';
+import {hear, householdChanged, householdGone} from '../householdLive';
 import {fromLine, ltr, noteLineShown, titleKey} from '../householdRecs';
 import {leadWords} from '../leadWords';
 import {listable, onMyList, setMyList} from '../myList';
@@ -97,7 +97,7 @@ export default function TitleMenu({item, onRemove}: {item: HeroItem; onRemove?: 
       await api.householdDismiss(profileId!, from!.key);
       track('feat', {f: 'hhrec-dismiss'});
       showToast('You will not see this one again');
-      householdChanged();
+      householdGone(hh => hh.key === from!.key);
     } catch {
       showToast(FAILED);
     }
