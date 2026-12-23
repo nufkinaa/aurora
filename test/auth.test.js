@@ -246,6 +246,17 @@ test("a Google signup request needs a password too (auth-round); sub uniqueness 
   assert.ok(again.error, "one Google identity, one profile");
 });
 
+test("one Google account never ends up on two profiles", async () => {
+  const first = await profiles.requestProfile({ name: "Hana", googleSub: "sub-hana", googleEmail: "h@example.com", password: "goog-pass" });
+  assert.equal(first.ok, true);
+  // while the request waits she links the account to the profile she already had
+  addProfile({ id: "p-hana", name: "Hana old" });
+  profiles.linkGoogle("p-hana", "sub-hana");
+  assert.ok(profiles.approveRequest(first.request.id).error, "red before: a second profile Google could never open");
+  assert.equal(profStore().profiles.filter((p) => p.googleSub === "sub-hana").length, 1);
+  profiles.rejectRequest(first.request.id);
+});
+
 test("on a closed server the only name somebody signs in with cannot be taken off", () => {
   const settings = require("../src/lib/settings");
   const { save } = settings, was = settings.data.authMode;

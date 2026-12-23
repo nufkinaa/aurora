@@ -771,6 +771,9 @@ const approveRequest = (reqId) => {
   if (r.email && byEmail(r.email)) {
     return { error: `${r.email} got claimed while this request waited — reject it and have them re-request` };
   }
+  if (byGoogleSub(r.googleSub)) {
+    return { error: "That Google account got linked to a profile while this request waited — reject it and have them re-request" };
+  }
   const [req] = store.data.pending.splice(i, 1);
   const profile = {
     id: req.id,
