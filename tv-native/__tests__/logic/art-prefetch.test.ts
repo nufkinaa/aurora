@@ -2,7 +2,7 @@
 // the address and headers are the card's own, the plan is bounded, nothing
 // starts during a run of presses, and a move drops what had not started.
 import {setActiveProfile, setBaseUrl, setSession, HeroItem} from '../../src/api';
-import {cardArt, prefetchable} from '../../src/cardArt';
+import {cardArt, heroArt, heroStandIn, prefetchable} from '../../src/cardArt';
 import {forgetDrawn, markDrawn, wasDrawn} from '../../src/blur';
 import {clearImageMemory} from '../../src/perfTier';
 import {clearProfileCaches} from '../../src/profileScope';
@@ -63,6 +63,29 @@ describe('the address is the card\'s', () => {
     setSession(null);
     setActiveProfile(null);
     expect(prefetchable(poster(3))!.headers).toBeUndefined();
+  });
+});
+
+describe('what stands in for a title\'s large picture', () => {
+  const hub = 'https://images.metahub.space/background/medium/tt1004/img';
+  const ext = (u: string, w: number) => `${BASE}/img/ext?u=${encodeURIComponent(u)}&w=${w}`;
+  test('its poster, when its own backdrop is the very picture that did not come', () => {
+    const it = {...poster(4), imdbId: 'tt1004', backdrop: hub} as HeroItem;
+    expect(heroArt(it)!.uri).toContain(encodeURIComponent(hub));
+    expect(heroStandIn(it).src!.uri).toBe(ext(it.poster!, 480));
+    expect(heroStandIn(it).blur).toBe(true);
+    // (one of the library, without the catalogue's id: its backdrop was asked for first already)
+    const lib = {id: 'l', title: 'x', type: 'movie', backdrop: '/img/bd', cover: '/img/l'} as HeroItem;
+    expect(heroArt(lib)!.uri).toContain('/img/bd');
+    expect(heroStandIn(lib).src!.uri).toBe(`${BASE}/img/l?w=480`);
+  });
+  test('its own backdrop, when that is another one', () => {
+    const it = {...poster(4), imdbId: 'tt1004', backdrop: 'https://image.tmdb.org/t/p/original/a.jpg'} as HeroItem;
+    expect(heroStandIn(it).src!.uri).toContain(encodeURIComponent(it.backdrop!));
+    expect(heroStandIn(it).blur).toBe(false);
+  });
+  test('nothing, when it has nothing', () => {
+    expect(heroStandIn({id: 'n', title: 'n', type: 'movie'} as HeroItem).src).toBeNull();
   });
 });
 
