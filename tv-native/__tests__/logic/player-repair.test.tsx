@@ -169,9 +169,9 @@ test('stopped during a pause: "Try again" plays it, one press', async () => {
   await key('select');
   expect(mockVideo.props.paused).toBe(true);
   for (let i = 0; i < 12 && !said().includes('Playback stopped'); i++) {
+    if (i) await loads();
     await fails();
     await wait(4000);
-    await loads();
   }
   await press('Try again');
   await wait(500);
@@ -226,6 +226,25 @@ test('a sound of the file itself, chosen while a long jump is asked for: an erro
   await wait(1000);
   expect(uri()).not.toBe(was);
   expect(uri()).toMatch(/stream.file.f1/);
+});
+
+test('stopped, and then paused: the film is there again, the card goes, and nothing is asked for all night', async () => {
+  await onServer();
+  stream = null;
+  await fails('network');
+  await wait(50000);
+  expect(said()).toContain('Playback stopped');
+  await act(async () => activePlayer()!.pause()); // (the phone that is the remote)
+  stream = 200;
+  await wait(31000);
+  await loads();
+  expect(said()).not.toContain('Playback stopped');
+  expect(mockVideo.props.paused).toBe(true);
+  const was = uri();
+  await wait(50000);
+  expect(uri()).toBe(was);
+  await key('playPause');
+  expect(mockVideo.props.paused).toBe(false);
 });
 
 describe('the server starts again under its own stream', () => {

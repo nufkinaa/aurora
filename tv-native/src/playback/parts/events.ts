@@ -59,6 +59,11 @@ export const addEvents = (p: Session) => {
       p.resumeAt = p.from = 0; // their place, not the saved one
       setTimeout(() => !p.gone && !p.unseen() && p.applyParty(land, false), 50);
     }
+    if (p.s.stop && p.s.paused) {
+      // (paused it will not move, which is how the card goes else: that it is there again is enough)
+      p.cameBack();
+      p.show();
+    }
     if (p.resumeAt <= 0) return;
     const at = p.resumeAt;
     p.resumeAt = 0;
