@@ -322,6 +322,13 @@ test("the one-request form failing: the parts are asked for, and credits come ba
   assert.ok(t.calls.length > n);
 });
 
+test("TMDB said what they were in, and not who they are: out of reach, not 'nobody by that name' for an hour", async () => {
+  const { p, t } = make({ "/person/525?": new Error("timeout"), "/person/525": new Error("timeout"), "/person/525/combined_credits": DIRECTOR.combined_credits });
+  assert.equal((await p.get("tmdb:525")).status, 502);
+  t.routes["/person/525?"] = DIRECTOR;
+  assert.equal((await p.get("tmdb:525")).name, "Nora Chris");
+});
+
 test("TMDB down: someone already known is still answered from the last copy; a stranger is a 502", async () => {
   const { p, t, clock } = make();
   await p.get("tmdb:525");

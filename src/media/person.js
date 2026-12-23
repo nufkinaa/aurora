@@ -342,9 +342,9 @@ const create = (deps = {}) => {
         quiet(getJson(`/person/${id}/combined_credits`)),
         quiet(getJson(`/person/${id}/images`)),
       ]);
-      if (!base && !cc) throw new Error("tmdb unreachable");
-      p = { ...(base || { id }), combined_credits: cc || {}, images: im || {} };
-      partial = !base || !cc || !im;
+      if (!base) throw new Error("tmdb unreachable"); // (without a name there is no sheet: asked again at the next press)
+      p = { ...base, combined_credits: cc || {}, images: im || {} };
+      partial = !cc || !im;
     }
     return { data: slim(p), partial };
   };
