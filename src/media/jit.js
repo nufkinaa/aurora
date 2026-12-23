@@ -1260,7 +1260,7 @@ const handOver = (dir, job, run) => {
 let lastGen = Date.now();
 const startProducer = (dir, job, input, fromSeg, { quiet = false, fast = false } = {}) => {
   checkKept(dir, job, input);
-  job.leadParked = false;
+  if (!quiet) job.leadParked = false; // (a warm-up is not the film's own)
   // (a segment whose own keyframe is missing is made by a run from earlier)
   const asked = fromSeg;
   if (job.startFrom && job.startFrom.has(fromSeg)) fromSeg = job.startFrom.get(fromSeg);
