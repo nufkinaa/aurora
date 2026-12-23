@@ -32,7 +32,6 @@ import {usePage} from '../title/usePage';
 import {openVersions} from '../title/Versions';
 import {useArrived} from '../useArrived';
 import {useRouteShown} from '../useRouteShown';
-import {useSeen} from '../useSeen';
 
 const {colors, spacing, motion} = theme;
 let columnLinks = 0;
@@ -53,8 +52,8 @@ export default function Detail({route, navigation}: NativeStackScreenProps<RootS
     onPlay: () => onPlay.current,
   });
   const {t, gone, ready, season, place, profileId, cut, askAgain} = page;
-  const around = useAround(t, ready, profileId, useSeen(live));
   const arrived = useArrived(MAKE_WHOLE_MS);
+  const around = useAround(t, ready && arrived, profileId, live && !cut);
   useRouteShown(ready || !!gone);
   // (the server did not answer: what the page could not say is asked for again)
   useEffect(() => {
@@ -66,7 +65,7 @@ export default function Detail({route, navigation}: NativeStackScreenProps<RootS
   // ---- the column -------------------------------------------------------------------------------------------------------
   const link = useRef(`title-${++columnLinks}`).current;
   const column = useRef<ColumnApi | null>(null);
-  const rows = [season && 'episodes', arrived && around.people.length && 'people', arrived && around.similar.length && 'similar', arrived && around.series && 'series'].filter(Boolean) as string[];
+  const rows = [season && 'episodes', around.people.length && 'people', around.similar.length && 'similar', around.series && 'series'].filter(Boolean) as string[];
   const rowsNow = useRef(rows);
   rowsNow.current = rows;
   const box = useRef(new Map<string, {y: number; h: number}>()).current;

@@ -408,6 +408,24 @@ describe('a show that is here', () => {
     await act(async () => mockSocket.hear.download_update({job: {...jobs[0], progress: 0.52}}));
     expect(drawn).toBe(1);
   });
+  test('who is in it is asked for as the page opens, and again when there was no answer', async () => {
+    const item = later<Any>();
+    let down = true;
+    const xray = jest.fn(async () => {
+      if (down) throw new TypeError('Network request failed');
+      return {cast: [{name: 'Ada Lovelace'}]};
+    });
+    Object.assign(api, {item: () => item.answer, xray});
+    await open(card);
+    expect(xray).toHaveBeenCalledTimes(1); // (before the page knows what is here)
+    await item.come(server.item('s1'));
+    await flush();
+    down = false;
+    await look(false);
+    await look(true);
+    await flush();
+    expect(words()).toContain('Ada Lovelace');
+  });
 });
 
 test('My List pressed before it was read: the press stands', async () => {
