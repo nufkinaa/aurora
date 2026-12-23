@@ -139,6 +139,9 @@ test('the hours chapter says what the number feels like', () => {
   expect(mine.hoursFelt(2400).unit).toBe('minutes');
   expect(mine.hoursFelt(2400).lines).toEqual(['One episode and a snack. A gentle start.']);
   expect(mine.hoursFelt(1234 * 3600).value).toBe('1,234');
+  // no day of 24 hours beside the days: 71.6 hours were "2 days and 24 hours"
+  expect(mine.hoursFelt(71.6 * 3600).lines[0]).toBe("That's 3 days, back to back.");
+  for (let h = 48; h < 800; h += 0.1) expect(mine.hoursFelt(h * 3600).lines[0]).not.toContain('24 hours');
 });
 
 test('the viewer type: fewer than three sittings is The Newcomer, nothing past a bar is The Casual, a tie goes to the earlier row', () => {
