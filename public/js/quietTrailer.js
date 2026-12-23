@@ -149,6 +149,7 @@ const youtube = (ids, failed) => {
 // with the film's own time: ahead of it, it waits; behind, it hurries. It never goes back.
 // The sun's way is the line's own curve, a parabola, which two of these eases are exactly.
 const EVEN_S = 0.3; // this far apart is together
+const LOST_S = 3; // this far behind (the computer slept): straight to where the film is
 const LIT_MS = 400;
 const lightOf = (node, film) => {
   const [from, long] = film.time();
@@ -171,9 +172,10 @@ const lightOf = (node, film) => {
   const at = (p) => { if (p !== pace) for (const a of all) a.updatePlaybackRate(p); pace = p; };
   return {
     follow() {
-      if (all[0].pending) return; // (the last pace has not begun: on a busy computer another one now would only put it off again)
       const off = film.time()[0] - all[0].currentTime / 1000;
-      if (Math.abs(off) > EVEN_S) at(off > 0 ? 1 + off : 0); // (what is left, in a second: never past it, however late this comes)
+      if (off > LOST_S) for (const a of all) a.currentTime = film.time()[0] * 1000;
+      // (a busy computer takes a second and more to change its pace: a quarter faster cannot run past the film by much)
+      else if (Math.abs(off) > EVEN_S) at(off > 0 ? 1.25 : 0);
       else if (pace > 1 ? off <= 0 : off >= 0) at(1);
     },
     end() {
