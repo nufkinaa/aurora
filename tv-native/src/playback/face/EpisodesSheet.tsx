@@ -7,7 +7,7 @@ import Icon from '../../components/Icon';
 import Line from '../../components/Line';
 import Sheet, {LIST_FADE, Say, sheetStyles} from '../../components/Sheet';
 import Words from '../../components/Words';
-import {oneOfEach} from '../../episodeRules';
+import {oneOfEach} from '../../playerRules';
 import theme from '../../theme';
 import {nameOf} from '../parts/label';
 import {stillOf} from '../parts/next';

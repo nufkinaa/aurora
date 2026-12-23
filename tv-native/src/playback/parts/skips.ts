@@ -2,8 +2,7 @@
 // by itself for a show once someone said so.
 import {useEffect} from 'react';
 import {api, Episode, Segments} from '../../api';
-import {oneOfEach} from '../../episodeRules';
-import {AUTO_ASK_MS, nextSkipStartIn, rangeOf, skippableAt} from '../../playerRules';
+import {AUTO_ASK_MS, nextSkipStartIn, oneOfEach, rangeOf, skippableAt} from '../../playerRules';
 import {loadIgnoredIntros, loadSkipRun, saveSkipRun} from '../../storage';
 import {track} from '../../usage';
 import type {Session} from '../session';
@@ -32,17 +31,23 @@ export const addSkips = (p: Session) => {
     return p.s.prefs.skipIntros === true || (!!show && (p.s.prefs.skipShows || []).includes(show));
   };
 
-  p.skipNow = () => {
-    if (p.scrub.open) return p.scrubOk(); // (OK while the marker is moved goes there)
-    // (what the button says, not where the film was last heard: it is there up to a second before that)
+  // What the button says, not where the film was last heard: it is there up to a second before that. (And
+  // for a moment still when a seek has gone past the end.)
+  const offered = () => {
     const {skip} = p.s;
     const range = skip && skip !== 'ask' ? ranges(p)[skip] : null;
-    if (!range || p.time() >= range.end) return; // (or a seek has gone past it a moment ago)
-    track('feat', {f: skip === 'recap' ? 'skip_recap' : 'skip_intro'});
+    return range && p.time() < range.end ? {kind: skip, range} : null;
+  };
+
+  p.skipNow = () => {
+    if (p.scrub.open) return p.scrubOk(); // (OK while the marker is moved goes there)
+    const seg = offered();
+    if (!seg) return;
+    track('feat', {f: seg.kind === 'recap' ? 'skip_recap' : 'skip_intro'});
     p.set({skip: null});
-    p.seekTo(range.end);
+    p.seekTo(seg.range.end);
     const show = showOf(p);
-    if (skip !== 'intro' || !show || p.stream || wanted()) return;
+    if (seg.kind !== 'intro' || !show || p.stream || wanted()) return;
     loadSkipRun(p.profileId).then(was => {
       const {run, ask} = afterSkip(was, show, p.id);
       saveSkipRun(p.profileId, run);

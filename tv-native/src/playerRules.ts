@@ -26,6 +26,19 @@ export const readNext = (answer: unknown): NextEp | null | undefined => {
   return undefined;
 };
 
+/** The episodes of a season, each once. The library lists every file, so one that is here in two versions
+ *  is there twice: the one named first in `first` (what plays, then what was chosen), else the best,
+ *  which the server puts first (the title's page: title/data.ts). */
+export const oneOfEach = <E extends {id: string; episode: number}>(files: E[], first: string[]): E[] => {
+  const place = (e: E) => first.indexOf(e.id) + 1 || Infinity;
+  const out = new Map<number, E>();
+  for (const e of files) {
+    const was = out.get(e.episode);
+    if (!was || place(e) < place(was)) out.set(e.episode, e);
+  }
+  return [...out.values()];
+};
+
 /** The next file of the show, which may skip an episode that is not on the disk. */
 export const nextFile = (
   seasons: {episodes?: {id: string; season?: number; episode?: number; title?: string}[]}[] | null | undefined,

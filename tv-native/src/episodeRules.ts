@@ -27,16 +27,3 @@ export const resumePoint = (
 /** The skip steps on repeated presses (player.js :59). The TV's last step was
  *  300 under a comment that said "ported verbatim". */
 export const SKIP_STEPS = [10, 10, 10, 30, 60, 60, 120, 180];
-
-/** The episodes of a season, each once. The library lists every file, so one that is here in two versions
- *  is there twice: the one named first in `first` (what plays, then what was chosen), else the best,
- *  which the server puts first (the title's page: title/data.ts). */
-export const oneOfEach = <E extends {id: string; episode: number}>(files: E[], first: string[]): E[] => {
-  const place = (e: E) => first.indexOf(e.id) + 1 || Infinity;
-  const out = new Map<number, E>();
-  for (const e of files) {
-    const was = out.get(e.episode);
-    if (!was || place(e) < place(was)) out.set(e.episode, e);
-  }
-  return [...out.values()];
-};
