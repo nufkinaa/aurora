@@ -2126,9 +2126,10 @@ export const api = {
   forgetState: () => {
     lastState = null;
   },
-  /** Something was watched on another device: a read on its way may be from before that, and what is kept is
-   *  only a guess now (stateKept). */
-  stateElsewhere: () => {
+  /** The next one who asks for the history asks the server: something was watched on another device (a read on
+   *  its way may be from before that), or that read hangs, or went to another server. What is kept is only a
+   *  guess now (stateKept). */
+  stateAnew: () => {
     stateNews++;
     stateFlight = null;
     if (lastState) lastState = {...lastState, at: 0};

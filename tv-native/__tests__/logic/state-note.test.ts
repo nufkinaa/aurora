@@ -103,14 +103,14 @@ test('asked by two at once it is carried once; not after a write in between', as
 test('watched on the phone while this page still reads: read again, and the older answer is not kept', async () => {
   queue(at(100), at(2400));
   const page = api.state('p1');
-  api.stateElsewhere();
+  api.stateAnew();
   const after = api.state('p1');
   expect(after).not.toBe(page);
   expect(place(await after)).toBe(2400);
   await page;
   expect(place(api.stateIfFresh('p1', 30000))).toBe(2400);
   // and what was read before it is a guess at the place, no more
-  api.stateElsewhere();
+  api.stateAnew();
   expect(api.stateIfFresh('p1', 30000)).toBeNull();
   expect(place(api.stateKept('p1'))).toBe(2400);
 });

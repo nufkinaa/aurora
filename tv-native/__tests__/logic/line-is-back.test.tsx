@@ -8,7 +8,7 @@ let mockList = ['Dune'];
 let mockAsked = 0;
 jest.mock('../../src/api', () => {
   const list = async () => (mockAsked++, {items: mockList.map(title => ({id: title, type: 'movie', title}))});
-  return {api: {watchlist: list, myList: list, state: async () => ({progress: {}}), stateElsewhere: () => {}}, apiRequest: async () => ({today: '2026-12-23', upcoming: [], recent: []})};
+  return {api: {watchlist: list, myList: list, state: async () => ({progress: {}}), stateAnew: () => {}}, apiRequest: async () => ({today: '2026-12-23', upcoming: [], recent: []})};
 });
 jest.mock('../../src/realtime', () => ({
   onMessage: (type: string, fn: (d: object) => void) => {

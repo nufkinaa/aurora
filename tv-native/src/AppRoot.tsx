@@ -398,7 +398,11 @@ export default function AppRoot({ui}: {ui: RootUi}) {
       if (s.profileId) {
         try {
           const pid = s.profileId;
-          await had(state, () => api.state(pid)); // 200 = profile accessible with this token
+          // 200 = profile accessible with this token
+          await had(state, () => {
+            api.stateAnew(); // (not the one that hangs, or was asked of another server)
+            return api.state(pid);
+          });
           if (!alive) return;
         } catch (err) {
           if (!alive) return;
