@@ -2,7 +2,7 @@
 // count nobody watches, a server that is slow or away.
 import {act} from 'react-test-renderer';
 import {closeOverlay, openReport, overlayOpen} from '../../src/overlay';
-import {back, close, episode, film, key, mockSent, mockServer, mockVideo, nav, next, open, press, report, said, start, told, wait} from './player-rig';
+import {back, close, drawn, episode, film, key, mockSent, mockServer, mockVideo, nav, next, open, press, report, said, start, told, wait} from './player-rig';
 
 const atCredits = async () => {
   mockServer.nextEpisode = next;
@@ -133,4 +133,18 @@ test('something wrong with a film: once it is told the film goes on, unless it s
   await act(async () => closeOverlay());
   await wait(1000);
   expect(mockVideo.props.paused).toBe(true);
+});
+
+describe('the episodes beside the film', () => {
+  const rows = () => drawn().findAll(n => (n.type as unknown) === 'Focusable' && n.props.uiId === 'player.episodes.pick').map(n => n.props.accessibilityLabel);
+
+  test('one left in its credits is watched, as on its page', async () => {
+    const at = (position: number, more = {}) => ({position, duration: 3000, updatedAt: 1, ...more});
+    mockServer.state = {progress: {e3: at(2790, {finished: true}), e5: at(1000)}};
+    await open(episode);
+    await start();
+    await key('down');
+    await wait(100);
+    expect(rows()).toEqual(['Name 3, episode 3, watched', 'Name 4, episode 4, you are watching this one', 'Name 5, episode 5']);
+  });
 });

@@ -98,6 +98,8 @@ export default function EpisodesSheet({p}: {p: Session}) {
   const shareOf = (e: Episode) => {
     if (e.id === id) return p.dur ? p.cur / p.dur : 0;
     const at = places?.[e.id];
+    // (left in its credits it is watched, as on its page and on Home: the server says so)
+    if (at?.finished) return 1;
     return at?.duration ? at.position / at.duration : 0;
   };
   const list = now?.episodes || [];
