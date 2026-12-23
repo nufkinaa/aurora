@@ -42,6 +42,8 @@ function More({page}: {page: TitlePage}) {
   const at = ep ? epCode(ep) : null;
   const aired = season ? airedOf(season) : [];
   const all = aired.length > 0 && aired.every(e => isWatched(t, state, e));
+  // (an episode that is not out yet has no copies anywhere)
+  const canAsk = canGet && !kids && (!t.isShow || t.seasons.some(s => airedOf(s).includes(ep!)));
 
   return (
     <Sheet title={t.name} onClose={closeOverlay}>
@@ -50,7 +52,7 @@ function More({page}: {page: TitlePage}) {
         t.trailers.length > 0 && (
           <Line key="trailer" icon="film" label="Trailer" uiId="detail.trailer" onPress={then(() => openTrailer(t.trailers, t.name, {imdbId: t.imdbId, type: t.isShow ? 'show' : 'movie', year: t.year}))} />
         ),
-        ((canGet && !kids && (!t.isShow || !!ep)) || copies > 1) && (
+        (canAsk || copies > 1) && (
           <Line key="versions" icon="reel" label="Versions" value={at || (copies > 1 ? String(copies) : null)} uiId="detail.sources" onPress={then(() => openVersions(page, ep))} />
         ),
         !t.isShow && <Line key="seen" icon={seen ? 'close' : 'check'} label={seen ? 'Mark as not watched' : 'Mark as watched'} uiId="detail.watched" onPress={now(() => page.mark([null], !seen))} />,
@@ -69,7 +71,7 @@ function More({page}: {page: TitlePage}) {
         !!file && canReplace(page, file.id) && (
           <Line key="wrong" icon="warning" label={`Something wrong with ${at || 'this one'}?`} uiId="detail.replace" onPress={then(() => openReplace({libraryId: file.id, title: at ? `${t.name}, ${at}` : t.name}))} />
         ),
-        !file && canGet && !kids && (!t.isShow || !!ep) && <Line key="stream" icon="play" label="Play without waiting" sub="It may stop now and then" uiId="detail.source.play" onPress={now(() => page.straight(ep))} />,
+        !file && canAsk && <Line key="stream" icon="play" label="Play without waiting" sub="It may stop now and then" uiId="detail.source.play" onPress={now(() => page.straight(ep))} />,
       ])}
       {(place.done || seen) && rate ? (
         <>

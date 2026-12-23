@@ -455,6 +455,19 @@ describe('a show with two seasons, all of the first here', () => {
     await act(async () => cardOf('S2 Name 3').onPress());
     expect(mockToast).toHaveBeenLastCalledWith(expect.stringMatching(/^It comes out on /));
   });
+  test('at one that is not out yet: More offers no copy of it', async () => {
+    await open({...card, season: 2, episode: 3});
+    await press('detail.more');
+    expect(pressable('Mark season 2 as watched')).toHaveLength(1);
+    expect(pressable('Versions')).toHaveLength(0);
+    expect(pressable('Play without waiting')).toHaveLength(0);
+    await act(async () => closeOverlay());
+    await act(async () => tree.unmount());
+    await open({...card, season: 2, episode: 2});
+    await press('detail.more');
+    expect(pressable('Versions')).toHaveLength(1);
+    expect(pressable('Play without waiting')).toHaveLength(1);
+  });
   test('all up to an episode is seen: there is nothing to mark up to there', async () => {
     await open(card);
     await press('detail.sources.fold');
