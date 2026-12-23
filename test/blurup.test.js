@@ -50,6 +50,21 @@ test("one step of ffmpeg makes it: 16 wide, from a big picture and from a poster
   assert.equal(spawned.mock.callCount(), 2);
 });
 
+test("the folder of placeholders keeps to its number; what answers carry now stays", async (t) => {
+  const fs = require("fs"), path = require("path");
+  const { cap, DIR, make } = blur._internals;
+  const was = { ...cap };
+  t.after(() => { Object.assign(cap, was); for (const n of fs.readdirSync(DIR)) fs.unlinkSync(path.join(DIR, n)); });
+  for (let i = 0; i < 40; i++) { const f = path.join(DIR, `old${i}.b64`); fs.writeFileSync(f, "x"); fs.utimesSync(f, 1, i); }
+  Object.assign(cap, { max: 20, down: 10, every: 1 });
+  t.mock.method(require("../src/lib/extart"), "has", () => true);
+  t.mock.method(require("../src/lib/spawner"), "run", async () => ({ code: 0, stdout: Buffer.alloc(100) }));
+  await make("https://images.metahub.space/poster/small/tt5/img");
+  for (let i = 0; i < 100 && fs.readdirSync(DIR).length > cap.max; i++) await new Promise((r) => setTimeout(r, 20));
+  assert.equal(fs.readdirSync(DIR).length, 10);
+  assert.ok(fs.readdirSync(DIR).some((n) => !n.startsWith("old")));
+});
+
 test("annotate returns only what is already known", () => {
   mem.set("/img/known1", "data:image/webp;base64,AAAA");
   const map = blur.annotate({ items: [{ cover: "/img/known1" }, { cover: "data:nope" }] });

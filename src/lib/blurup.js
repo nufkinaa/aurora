@@ -49,6 +49,16 @@ const queued = new Set();
 const queue = [];
 let running = 0;
 
+// (one small file per address there ever was, and people browse to thousands of new ones a day)
+const cap = { max: 30000, down: 27000, every: 500 };
+let writes = 0;
+const used = new Map(); // file -> when an answer first carried it (this run of the server)
+const use = (file) => {
+  if (used.size >= 2 * cap.max) used.clear();
+  used.set(file, Date.now());
+};
+const sweep = () => require("./dirsweep").trim(DIR, { max: cap.max, down: cap.down, usedAt: (f) => used.get(f) }).catch(() => 0);
+
 const fileFor = (u) => path.join(DIR, crypto.createHash("md5").update(u).digest("hex") + ".b64");
 
 // Is it a picture this server has, or may fetch?
@@ -92,7 +102,9 @@ const make = async (u) => {
   const webp = await shrink(file);
   const uri = `data:image/webp;base64,${webp.toString("base64")}`;
   learn(u, uri);
-  fs.writeFile(fileFor(u), uri, () => {});
+  const kept = fileFor(u);
+  use(kept);
+  fs.writeFile(kept, uri, () => { if (++writes % cap.every === 0) sweep(); });
   return uri;
 };
 
@@ -138,8 +150,10 @@ const get = (u, { make = true } = {}) => {
   if (!stillMade(u)) return null;
   queued.add(u);
   // a restart finds yesterday's on disk — cheap, async, never blocks a request
-  fs.readFile(fileFor(u), "utf8", (err, text) => {
+  const kept = fileFor(u);
+  fs.readFile(kept, "utf8", (err, text) => {
     if (!err && text.startsWith("data:image/")) {
+      use(kept);
       learn(u, text);
       queued.delete(u);
       return;
@@ -214,4 +228,4 @@ const middleware = (req, res, next) => {
   next();
 };
 
-module.exports = { middleware, get, annotate, generation: () => generation, _internals: { collect, mayHave, fileOf, mem, shrink, make, learn, queued, queue, stillMade, MAX_PER_RESPONSE } };
+module.exports = { middleware, get, annotate, generation: () => generation, _internals: { collect, mayHave, fileOf, mem, shrink, make, learn, queued, queue, stillMade, MAX_PER_RESPONSE, cap, DIR } };

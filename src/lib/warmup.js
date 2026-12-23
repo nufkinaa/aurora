@@ -13,7 +13,7 @@
 
 const MODULES = [
   "../media/untouched", // GET /api/me
-  "./internalpass", // the server reading its own pictures (blur-up)
+  "./internalpass", // the wall
   "../media/stills", // the first Home
   "./playprep", // the first title page
   "../media/similar", // More like this
