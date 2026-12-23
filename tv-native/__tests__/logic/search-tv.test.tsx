@@ -56,12 +56,13 @@ jest.mock('../../src/playFrom', () => ({playFrom: jest.fn()}));
 jest.mock('../../src/telemetry', () => ({tmLap: () => {}, tmStart: () => {}}));
 jest.mock('../../src/usage', () => ({track: () => {}}));
 jest.mock('../../src/useRouteShown', () => ({useRouteShown: () => {}}));
-const mockMic = {on: false, failed: false};
+const mockMic = {on: false, failed: false, heard: (_: string) => {}};
 const mockStop = jest.fn();
 jest.mock('../../src/useSearchVoice', () => {
   const R = jest.requireActual('react');
   return {
-    useSearchVoice: () => {
+    useSearchVoice: (_nav: object, _opened: boolean, heard: (text: string) => void) => {
+      mockMic.heard = heard;
       const [, draw] = R.useState(0);
       const stop = R.useCallback(() => {
         mockStop();
@@ -150,6 +151,16 @@ describe('the microphone heard nothing, and its words stand where the answer goe
     await pass(50);
     expect(answerShown()).toEqual([1, true, ['play']]);
   });
+});
+
+test('Try again asks for what was said as what was said', async () => {
+  const said = 'search for the movie dune';
+  mockAsk.mockRejectedValueOnce(new Error('down'));
+  await act(async () => mockMic.heard(said));
+  await pass(50);
+  await act(async () => all('ErrorState')[0].onAction());
+  await pass(50);
+  expect(mockAsk.mock.calls.map(([q, o]) => [q, o.voice])).toEqual([[said, true], [said, true]]);
 });
 
 test('a person’s sheet does not lie over the next question', async () => {

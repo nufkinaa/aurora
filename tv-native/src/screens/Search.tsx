@@ -229,7 +229,7 @@ export default function Search({navigation, route}: NativeStackScreenProps<RootS
     </>
   );
 
-  const again = () => send(q);
+  const again = () => send(q, found?.voice);
   const note = phase === 'shown' ? found?.note : null;
   const films = found?.films;
   const nothing = !finds?.lead && !finds?.person;

@@ -23,6 +23,8 @@ export type Found = {
   // what it answers, and whether that was sent off (OK, the microphone) rather than being typed
   q: string;
   sent: boolean;
+  /** …and by the microphone: asked again, it is still what somebody said. */
+  voice: boolean;
   finds: Finds;
   /** Under the rest: a person known only now, "More like …". */
   tail: {title: string; items: HeroItem[]; person?: SearchPerson}[];
@@ -137,7 +139,7 @@ export function useSearch(profileId: string) {
       const show = () => {
         if (finds || !first || !live()) return;
         finds = viewOf(first, isSentence(text, first));
-        setFound({q: name, sent, finds, tail: [], films: null, note: null});
+        setFound({q: name, sent, voice, finds, tail: [], films: null, note: null});
         setPhase('shown');
         if (sent && some(finds)) remember(name); // (they may be gone again before it settles)
         if (ask) askFilms();
@@ -183,7 +185,7 @@ export function useSearch(profileId: string) {
       stop();
       const r = done.answer;
       if (!r) {
-        setFound({q: name, sent, finds: viewOf({}), tail: [], films: null, note: 'offline'});
+        setFound({q: name, sent, voice, finds: viewOf({}), tail: [], films: null, note: 'offline'});
         return setPhase('shown');
       }
       if (!finds) {
