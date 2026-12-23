@@ -13,6 +13,7 @@ import {api, FranchiseEntry, FranchiseOrderId, FranchisePage, HeroItem} from '..
 import {useApp} from '../AppContext';
 import {useFocusFallback, useIsLive} from '../focus';
 import {entryItem, entryNumber, entryStateWord, firstFocusIndex, FR_WORDS, showOrderSwitch} from '../franchiseRules';
+import {sameItem} from '../homeMerge';
 import {RootStackParamList} from '../navigation';
 import {canNavigate} from '../navLock';
 import theme, {useTvMetrics} from '../theme';
@@ -59,7 +60,12 @@ export default function Franchise({route, navigation}: NativeStackScreenProps<Ro
     },
     [navigation],
   );
-  const posters = useMemo(() => (page?.entries || []).map(posterOf), [page]);
+  // (back from a title: what did not change is the same poster, and its card is not made again)
+  const last = useRef<Poster[]>([]);
+  const posters = useMemo(() => {
+    const was = last.current;
+    return (last.current = (page?.entries || []).map(posterOf).map((p, i) => (sameItem(was[i], p) ? was[i] : p)));
+  }, [page]);
   const next = page?.entries[firstFocusIndex(page.entries)];
   const play = () => {
     if (!next || !canNavigate(navigation)) return;

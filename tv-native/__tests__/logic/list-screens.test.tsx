@@ -127,3 +127,15 @@ const series = (order = 'release', seen = 0) => ({
   ],
   entries: Array.from({length: 53}, (_, i) => ({imdbId: `tt${i}`, type: 'movie', title: `Part ${i}`, year: 2000 + i, position: i + 1, optional: false, state: i < seen ? 'watched' : null, onServer: {id: `f${i}`, type: 'movie'}})),
 });
+
+test('a series: back from a title only the poster that changed is made again', async () => {
+  mockApi.franchise.mockImplementation(async () => series());
+  await show(Franchise, {id: 'x'});
+  expect(mockMade.length).toBe(53);
+  mockMade.length = 0;
+  await away();
+  expect([mockApi.franchise.mock.calls.length, mockMade]).toEqual([2, []]);
+  mockApi.franchise.mockImplementation(async () => series('release', 1));
+  await away();
+  expect(mockMade).toEqual(['1. Part 0']);
+});
