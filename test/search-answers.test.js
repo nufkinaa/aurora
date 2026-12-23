@@ -105,6 +105,16 @@ test("a library read again while the index was on its way is built behind too, n
   assert.equal(reads, 2, "and the search has nothing left to read");
 });
 
+test("a Hebrew name with its year: the catalogue is asked for the name as it is written", async () => {
+  const asked = [];
+  house({ live: async (q) => { asked.push(q); return { movies: [], shows: [] }; } });
+  await engine.search("ספיידרמן 2002", { commit: true, wait: true, noHebrewFallback: true });
+  assert.deepEqual(asked, ["ספיידרמן 2002", "ספיידרמן"]);
+  asked.length = 0;
+  await engine.search("her (2013)", { commit: true, wait: true });
+  assert.deepEqual(asked, ["her 2013", "her"]);
+});
+
 test("two Hebrew searches within the hour are two questions to the catalogue", async () => {
   const discover = require("../src/media/discover");
   const asked = [];
