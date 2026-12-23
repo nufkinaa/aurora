@@ -129,7 +129,8 @@ const go = async () => {
   if (here) { here.kept.scroll = scrollY; if (here.def.leave) here.def.leave(here); }
   markPlace(spot.place, path);
   // (its file is usually here already; when not, the press still shows at once)
-  const slow = setTimeout(() => { here = null; const m = document.getElementById("main"); if (m) { m.innerHTML = String(h`<div class="screen"><div class="top"></div>${waiting()}</div>`); scrollTo(0, 0); } }, 180);
+  // (gone elsewhere meanwhile: this one's waiting is over, and the other's page stays)
+  const slow = setTimeout(() => { if (path !== address()) return; here = null; const m = document.getElementById("main"); if (m) { m.innerHTML = String(h`<div class="screen"><div class="top"></div>${waiting()}</div>`); scrollTo(0, 0); } }, 180);
   let def;
   try { [{ default: def }] = await Promise.all([import(`/admin/${spot.file}.js`), spot.file === "home" || styles()]); } catch (e) { console.error(e); toast("That screen could not be opened. Try again."); return; } finally { clearTimeout(slow); }
   if (path !== address()) return;

@@ -55,10 +55,7 @@ const letIn = async (id, name, s) => {
 
 export const answers = {
   join: async (id, s) => {
-    const all = (await shared("/api/admin/people?list=1", 5000)).requests;
-    const p = all.find((x) => x.id === id);
-    if (!p) return toast("That was already answered");
-    joinSheet(p, s);
+    joinSheet(find(s, id), s);
   },
   letin: async (id, s) => letIn(id, find(s, id).name, s),
   givecode: async (id, s, el) => {

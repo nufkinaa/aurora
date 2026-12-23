@@ -298,7 +298,7 @@ const gather = async () => {
     healerAt: (healer && healer.last && healer.last.at) || null,
     // the work that waits on a person — not health
     waiting: {
-      people: people.map((r) => ({ id: r.id, name: r.name, realName: r.realName || null, avatar: r.avatar || null, requestedAt: r.requestedAt || null })),
+      people, // whole: "Look" opens at once
       resets,
       downloads: jobs.filter((j) => j.status === "pending").map((j) => ({ id: j.id, label: j.label || j.title, by: j.by || null, autoFor: j.autoFor || null, at: j.at || null, sizeBytes: j.sizeBytes || 0, holdReason: j.holdReason || null })),
       reports: safe(() => require("../routes/reports").openCount(), 0),

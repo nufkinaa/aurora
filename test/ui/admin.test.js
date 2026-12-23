@@ -153,6 +153,16 @@ ui.test("while people watch, a page follows them by itself: a jump in the film s
   } finally { viewer.close(); }
 });
 
+ui.test("away and back again before the other screen came: the one you are on stays", { viewport: PHONE }, async ({ page, srv }) => {
+  let come;
+  const file = new Promise((ok) => { come = ok; });
+  await page.route("**/admin/people.js", async (r) => { await file; await r.continue(); });
+  await openAdmin(page, srv);
+  await page.evaluate(() => { location.hash = "#/people"; setTimeout(() => { location.hash = "#/"; }, 60); });
+  await page.waitForTimeout(700);
+  try { assert.ok(await page.locator('.screen[data-at=""] .verdict').isVisible()); } finally { come(); }
+});
+
 // (Chrome has no iPhone keyboard: the part of the page that is seen says what WebKit's says while one is up)
 ui.test("an iPhone's keyboard: a panel stands on it, buttons and all, and comes back down after", { viewport: PHONE }, async ({ page, srv, freshProfile }) => {
   const p = await freshProfile();
