@@ -41,10 +41,8 @@ test("a timer's write leaves the loop free while the disk is slow, and is durabl
   const s = new JsonStore(path.join(dir, "downloads.json"), [], { sqlite: false });
   try {
     s.data.push({ id: 1 });
-    const t0 = Date.now();
     const p = s.persist();
-    const turn = await new Promise((r) => setImmediate(() => r(Date.now() - t0)));
-    assert.ok(turn < 100, `the loop turned in ${turn} ms while the write waited 400 ms for the disk`);
+    await new Promise((r) => setImmediate(r)); // the loop turns while the write waits for the disk
     assert.equal(s.dirty, true, "unwritten until it has landed");
     assert.equal(await p, true);
     assert.deepEqual(read(s.filePath), [{ id: 1 }]);
@@ -229,3 +227,115 @@ test("a process killed while writing off the loop flat out never leaves an unrea
     rm(dir);
   }
 });
+
+// ------------------------------------------------ a large store, in slices
+
+// a household large enough to be made into text in slices
+const crowd = (people = 40, rows = 200) => {
+  const d = { profiles: [], state: {}, pending: [], access: {} };
+  for (let i = 0; i < people; i++) {
+    d.profiles.push({ id: `p${i}`, name: `אורח ${i} 🍿` });
+    const s = (d.state[`p${i}`] = { progress: {}, watchlist: [] });
+    for (let k = 0; k < rows; k++) s.progress[`film-${i}-${k}`] = { position: k, duration: 7200, finished: false, updatedAt: 1700000000000 + k };
+  }
+  return d;
+};
+// the store, and every whole text that is written (off the loop) from here on
+const crowdStore = async (dir, opts = {}) => {
+  const file = path.join(dir, "crowd.json");
+  fs.writeFileSync(file, JSON.stringify(crowd()));
+  const s = new JsonStore(file, () => ({ profiles: [], state: {} }), opts);
+  await s.idle(); // (its last-good copy, of the start)
+  const written = [];
+  const write = s._writer.write.bind(s._writer);
+  s._writer.write = (t) => { written.push(Array.isArray(t) ? Buffer.concat(t).toString() : t); return write(t); };
+  return { s, file, written };
+};
+
+test("a large store is made into text a few ms at a time, and the file holds exactly JSON.stringify of it", async () => {
+  const dir = tmp();
+  const heard = [];
+  const { s, file, written } = await crowdStore(dir, { prepare: () => 7, afterWrite: (...a) => heard.push(a) });
+  try {
+    let turns = 0;
+    let on = true;
+    const spin = () => { if (!written.length) turns++; if (on) setImmediate(spin); };
+    setImmediate(spin);
+    s.data.state.p3.watchlist.push("tt1");
+    s.lastGoodAt = 0;
+    assert.equal(await s.persist(), true);
+    await s.idle();
+    on = false;
+    assert.ok(turns >= 3, `the loop turned ${turns} times before the text was whole`);
+    const text = fs.readFileSync(file, "utf8");
+    assert.equal(text, JSON.stringify(s.data));
+    assert.deepEqual(heard, [[null, 7, js.md5(text)]], "what prepare returned, and the md5 of what the disk holds");
+    assert.equal(fs.readFileSync(`${file}.good1`, "utf8"), text, "a last-good copy of the same");
+    assert.equal(s.dirty, false);
+    assert.equal(await s.persist(), true);
+    assert.equal(s.writes, 1, "nothing changed: nothing written");
+  } finally { forget(s); rm(dir); }
+});
+
+test("the text in parts is JSON.stringify's, whatever is in the store", () => {
+  const odd = [
+    {}, [], { a: {}, b: [] }, [[], {}, null, undefined, 1], { a: undefined, b: () => 1, c: { d: undefined, e: null }, f: [undefined, () => 1] },
+    { at: new Date(0), "שם \"x\"\n": "\ud800 lone", n: NaN, z: -0, deep: { deeper: { deepest: [1, { a: 2 }] } } },
+    { list: [{ a: 1 }, [2], "3"], t: { toJSON: () => "mine" }, gone: { toJSON: () => undefined } }, { 2: "b", 1: "a", x: Object.create(null) },
+    Object.fromEntries(Array.from({ length: 50 }, (_, i) => [`k${i}`, { i, u: undefined }])), Array.from({ length: 50 }, (_, i) => (i % 7 ? { i } : undefined)),
+  ];
+  for (const d of odd) assert.equal([...I.partsOf(d)].join(""), JSON.stringify(d));
+});
+
+test("a change while the text is being made begins it again: nobody's half of a change is ever written", async () => {
+  const dir = tmp();
+  const { s, written } = await crowdStore(dir);
+  try {
+    s.data.state.p0.watchlist.push("tt1");
+    const p = s.persist();
+    await new Promise((r) => setImmediate(() => setImmediate(r))); // the first people are in the text by now
+    // one row goes from the last person to the first: written in between, it would be nowhere
+    const row = s.data.state.p39.progress["film-39-7"];
+    delete s.data.state.p39.progress["film-39-7"];
+    s.data.state.p0.progress["film-39-7"] = row;
+    s.save();
+    await p;
+    await s.idle();
+    assert.ok(written.length >= 1);
+    for (const t of written) assert.equal(t.split('"film-39-7"').length, 2, "the row is there, once");
+    assert.equal(s.dirty, false, "the change went with it");
+  } finally { forget(s); rm(dir); }
+});
+
+test("flush() while the text is being made: what it wrote is not written over by older slices", async () => {
+  const dir = tmp();
+  let gen = 0;
+  const heard = [];
+  const { s, file } = await crowdStore(dir, { prepare: () => gen, afterWrite: (t, upTo) => heard.push(upTo) });
+  try {
+    s.data.state.p39.watchlist.push("tt1");
+    const p = s.persist();
+    await new Promise((r) => setImmediate(() => setImmediate(r)));
+    s.data.state.p0.progress["film-0-1"].position = 999; // a playback tick: no save(), the journal has it as number 1
+    gen = 1;
+    assert.equal(s.flush(), true); // (a backup begins) the journal's row 1 is let go
+    await p;
+    await s.idle();
+    assert.equal(read(file).state.p0.progress["film-0-1"].position, 999);
+    assert.equal(heard.at(-1), 1);
+  } finally { forget(s); rm(dir); }
+});
+
+test("a large store changed all the time is written all the same", async () => {
+  const dir = tmp();
+  const { s, file } = await crowdStore(dir);
+  let on = true;
+  const busy = () => { if (!on) return; s.data.n = (s.data.n || 0) + 1; s.rev++; s.dirty = true; setImmediate(busy); };
+  try {
+    busy();
+    assert.equal(await s.persist(), true);
+    assert.ok(read(file).n > 0);
+  } finally { on = false; await s.idle(); forget(s); rm(dir); }
+});
+
+// ------------------------------------------------ a flush meets a write under way

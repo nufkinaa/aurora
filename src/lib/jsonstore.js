@@ -8,6 +8,10 @@
 // again until it goes through, and the store stays marked unsaved meanwhile.
 // Unchanged content is not written.
 //
+// A LARGE STORE (profiles.json of 63 people with years behind them: 12 MB) is made into
+// text a few ms at a time, requests answered in between (_writeSliced): in one go every
+// star somebody gave held everybody's requests for 130 ms.
+//
 // LAST GOOD COPIES. Beside every store that is not a cache: <name>.good1 (newer) and
 // <name>.good2, taken at most every ten minutes, only from content that passed its
 // shape check.
@@ -30,7 +34,9 @@
 "use strict";
 const fs = require("fs");
 const path = require("path");
+const crypto = require("crypto");
 const sqlitestore = require("./sqlitestore");
+const slices = require("./slices");
 const { sleepSync, md5, mtimeOf } = require("./util");
 
 const DEBOUNCE_MS = 1500;
@@ -43,6 +49,10 @@ const RENAME_TRIES = 6; // at once: 10 + 20 + 40 + 80 + 160 ms
 const RETRY_LATER_MS = 2000; // and then again, without blocking
 const RECOVERIES_KEPT = 50;
 const LOCKED = /^(EPERM|EBUSY|EACCES)$/;
+const SLICE_FROM = 512 * 1024; // of JSON: a store this large is made into text in slices
+const SLICE_MS = 4;
+const SLICE_TRIES = 3; // begun again when the store changed meanwhile; then in one go
+const BLOCK = 256 * 1024;
 
 // Stores the household cannot be without. By file name, so that whoever
 // constructs the store does not have to remember to say so.
@@ -205,7 +215,8 @@ class FileWriter {
   }
 
   // Resolves true once `text` (or a newer text) is on disk, "superseded" when
-  // a synchronous write overtook it; rejects when the write failed.
+  // a synchronous write overtook it; rejects when the write failed. `text`: a string,
+  // or a list of buffers.
   write(text) {
     if (this.inflight) {
       if (this.next) this.next.text = text;
@@ -238,7 +249,7 @@ class FileWriter {
     try {
       await aio.mkdir(path.dirname(file), { recursive: true });
       fh = await aio.open(tmp, "w");
-      await fh.writeFile(text);
+      for (const part of Array.isArray(text) ? text : [text]) await fh.writeFile(part);
       if (this.durable) await fh.sync();
       await fh.close();
       fh = null;
@@ -306,10 +317,52 @@ const readChecked = (file, check, { keepRaw = false } = {}) => {
   try { data = JSON.parse(raw); } catch { return { ok: false, problem: "not valid JSON" }; }
   const bad = check ? check(data) : null;
   if (bad) return { ok: false, problem: `the wrong shape (${bad})` };
-  return { ok: true, data, bytes: Buffer.byteLength(raw), ...(keepRaw ? { raw } : {}) };
+  return { ok: true, data, size: raw.length, ...(keepRaw ? { raw } : {}) };
 };
 
 const digest = (text) => (text.length < 4096 ? text : `${text.length}:${md5(text)}`);
+const md5In = (dig) => (/^\d+:[0-9a-f]{32}$/.test(dig) ? dig.slice(-32) : null); // (a short text is its own digest)
+
+// JSON.stringify(data) in parts, cut between its entries; one level further in where
+// there are only a few (profiles.json: every person's state is a part).
+const plain = (v) => Array.isArray(v) || (isObject(v) && [Object.prototype, null].includes(Object.getPrototypeOf(v)) && typeof v.toJSON !== "function");
+const partsOf = function* (v, further = true) {
+  const list = Array.isArray(v);
+  const keys = list ? v : Object.keys(v);
+  const into = further && keys.length <= 32;
+  let lead = list ? "[" : "{";
+  for (let i = 0; i < keys.length; i++) {
+    const el = list ? v[i] : v[keys[i]];
+    const name = list ? "" : `${JSON.stringify(keys[i])}:`;
+    if (into && plain(el)) {
+      yield lead + name;
+      yield* partsOf(el, false);
+    } else {
+      const text = JSON.stringify(el);
+      if (text === undefined && !list) continue;
+      yield lead + name + (text === undefined ? "null" : text);
+    }
+    lead = ",";
+  }
+  yield (lead === "," ? "" : lead) + (list ? "]" : "}");
+};
+// The same text as UTF-8, and its digest: { blocks, size, digest }. For lib/slices.js;
+// null once `still()` says no.
+const textSlowly = function* (data, still) {
+  const hash = crypto.createHash("md5");
+  const blocks = [];
+  let size = 0;
+  let text = "";
+  const cut = () => { const b = Buffer.from(text); hash.update(b); blocks.push(b); size += text.length; text = ""; };
+  for (const part of partsOf(data)) {
+    text += part;
+    if (text.length >= BLOCK) cut();
+    yield;
+    if (!still()) return null;
+  }
+  cut();
+  return { blocks, size, digest: `${size}:${hash.digest("hex")}` };
+};
 
 // ------------------------------------------------------ the recovery record
 // <dir>/store-recovery.json: what was recovered, from what, and what was lost. A
@@ -403,7 +456,10 @@ class JsonStore {
   //         backupLookup,
   //         prepare: () => void            called just before each write (a store
   //                                        whose data is built from elsewhere fills it in)
-  //         afterWrite: (text) => void     called once the disk holds `text`
+  //         afterWrite: (text, token, sum) => void
+  //                                        called once the disk holds `text` (null for a
+  //                                        store written in slices), with what prepare
+  //                                        returned and the text's md5 (null: not known)
   //         digestOnLoad: true             keep the md5 of the text this run started
   //                                        from in `loadedMd5` }
   // All optional; the kind and the shape follow the file's name.
@@ -434,6 +490,7 @@ class JsonStore {
     this.writes = 0;
     this.skipped = 0;
     this._written = null; // digest of what the disk holds
+    this._size = 0; // the length of its text, as last seen
     this._fallback = fallback;
     const fallbackValue = () => (typeof fallback === "function" ? fallback() : fallback);
     const named = opts.shape || SHAPES[this.name.toLowerCase()] || null;
@@ -654,6 +711,7 @@ class JsonStore {
     if (live.ok) {
       if (this._digestOnLoad) this.loadedMd5 = md5(live.raw);
       this._written = null;
+      this._size = live.size;
       if (this.kind !== "cache") this._noteGoodAtLoad();
       return live.data;
     }
@@ -699,6 +757,7 @@ class JsonStore {
       // the literal the healer's "store-corrupt" signature reads
       console.error(`Corrupt store ${file} — backed up to ${keptAs || "(nothing to keep: it was " + live.problem + ")"}, RESTORED from ${c.from}${lostMs != null ? `; changes from the ${fmtSpan(lostMs)} before the damage are lost` : ""}`);
       const text = JSON.stringify(c.data);
+      this._size = text.length;
       if (this._digestOnLoad) this.loadedMd5 = md5(text);
       try {
         atomicWriteSync(file, text);
@@ -794,23 +853,29 @@ class JsonStore {
     }
   }
 
-  // What is to be written, now: { text, digest, token, rev } — or null (safe
-  // mode; nothing serialisable).
-  _snapshot() {
-    if (this.safeMode) return null; // never: see the note at the top
+  // Never in safe mode (see the note at the top), nor in a folder another server owns.
+  _mayWrite() {
+    if (this.safeMode) return false;
     const other = foreignOwnerOf(this.filePath);
-    if (other) {
-      if (!refusedOnce.has(this.filePath)) {
-        refusedOnce.add(this.filePath);
-        console.warn(`[store] ${this.name}: not written — the running server (pid ${other}) owns this data folder`);
-      }
-      this.dirty = false;
-      return null;
+    if (!other) return true;
+    if (!refusedOnce.has(this.filePath)) {
+      refusedOnce.add(this.filePath);
+      console.warn(`[store] ${this.name}: not written — the running server (pid ${other}) owns this data folder`);
     }
-    let token;
-    if (this._prepare) {
-      try { token = this._prepare(); } catch (err) { console.error(`Failed to prepare ${this.filePath}:`, err.message); }
-    }
+    this.dirty = false;
+    return false;
+  }
+
+  _prepared() {
+    if (!this._prepare) return undefined;
+    try { return this._prepare(); } catch (err) { console.error(`Failed to prepare ${this.filePath}:`, err.message); return undefined; }
+  }
+
+  // What is to be written, now: { text, digest, token, rev } — or null (it may not be
+  // written; nothing serialisable).
+  _snapshot() {
+    if (!this._mayWrite()) return null;
+    const token = this._prepared();
     let text;
     try {
       text = JSON.stringify(this.data);
@@ -819,6 +884,7 @@ class JsonStore {
       return null;
     }
     if (typeof text !== "string") return null;
+    this._size = text.length;
     return { text, digest: digest(text), token, rev: this.rev };
   }
 
@@ -826,7 +892,7 @@ class JsonStore {
     if (snap.digest !== this._written || !fs.existsSync(this.filePath)) return false;
     if (this.rev === snap.rev) this.dirty = false;
     this.skipped++;
-    this._wrote(snap.text, snap.token);
+    this._wrote(snap);
     return true;
   }
 
@@ -855,10 +921,10 @@ class JsonStore {
       try { fine = !this._check(this.data); } catch {}
       if (fine) {
         if (good === "sync") this._writeGood(snap.text);
-        else this._writeGoodAsync(snap.text);
+        else this._writeGoodAsync(snap.blocks || snap.text);
       }
     }
-    this._wrote(snap.text, snap.token);
+    this._wrote(snap);
   }
 
   // ------------------------------------------------ writing into SQLite
@@ -868,20 +934,8 @@ class JsonStore {
   // rest of the run, and the next start imports it again.
   // good: "sync" | "async", how a due last-good copy is taken.
   _writeSql(good) {
-    if (this.safeMode) return false;
-    const other = foreignOwnerOf(this.filePath);
-    if (other) {
-      if (!refusedOnce.has(this.filePath)) {
-        refusedOnce.add(this.filePath);
-        console.warn(`[store] ${this.name}: not written — the running server (pid ${other}) owns this data folder`);
-      }
-      this.dirty = false;
-      return false;
-    }
-    let token;
-    if (this._prepare) {
-      try { token = this._prepare(); } catch (err) { console.error(`Failed to prepare ${this.filePath}:`, err.message); }
-    }
+    if (!this._mayWrite()) return false;
+    const token = this._prepared();
     const rev = this.rev;
     let r;
     try {
@@ -910,7 +964,7 @@ class JsonStore {
     }
     if (this._afterWrite) {
       try { if (text === null) text = JSON.stringify(this.data); } catch {}
-      if (text !== null) this._wrote(text, token);
+      if (text !== null) this._wrote({ text, token });
     }
     return true;
   }
@@ -947,13 +1001,14 @@ class JsonStore {
   _writeAsync() {
     if (this.backend === "sqlite") return Promise.resolve(this._writeSql("async"));
     if (this._busy) { this._again = true; return this._busy; }
-    const snap = this._snapshot();
-    if (!snap) return Promise.resolve(false);
-    if (this._unchanged(snap)) return Promise.resolve(true);
-    const p = this._writer.write(snap.text).then(
-      (r) => { if (r !== "superseded") this._succeeded(snap, "async"); return true; },
-      (err) => { this._failed(err); return false; },
-    );
+    let p;
+    if (this._size >= SLICE_FROM && plain(this.data)) p = this._writeSliced();
+    else {
+      const snap = this._snapshot();
+      if (!snap) return Promise.resolve(false);
+      if (this._unchanged(snap)) return Promise.resolve(true);
+      p = this._put(snap);
+    }
     this._busy = p;
     p.then(() => {
       this._busy = null;
@@ -963,6 +1018,36 @@ class JsonStore {
       }
     });
     return p;
+  }
+
+  _put(snap) {
+    return this._writer.write(snap.blocks || snap.text).then(
+      (r) => { if (r !== "superseded") this._succeeded(snap, "async"); return true; },
+      (err) => { this._failed(err); return false; },
+    );
+  }
+
+  // The text is made without holding the loop, and begun again when the store changed (or
+  // flush() wrote it) before it was whole: half of a change is never written. Changed all
+  // the time, it is written in one go after a few tries, as a small store is.
+  async _writeSliced() {
+    if (!this._mayWrite()) return false;
+    for (let i = 0; i < SLICE_TRIES; i++) {
+      const token = this._prepared();
+      const { rev, data } = this;
+      const { syncSeq } = this._writer;
+      const still = () => this.rev === rev && this.data === data && this._writer.syncSeq === syncSeq;
+      let got;
+      try { got = await slices.slowly(textSlowly(data, still), { ms: SLICE_MS * 2 ** i }); } catch { break; } // (nothing serialisable: said below)
+      if (got && still()) { // (no await from here to the write: a flush() in between would be written over)
+        this._size = got.size;
+        const snap = { ...got, token, rev };
+        return this._unchanged(snap) || this._put(snap);
+      }
+      if (!this.dirty) return true; // flush() was faster
+    }
+    const snap = this._snapshot();
+    return snap ? this._unchanged(snap) || this._put(snap) : false;
   }
 
   // Write now, off the loop (no debounce). Returns the promise.
@@ -985,6 +1070,7 @@ class JsonStore {
 
   // The last-good copy, off the loop (a temp file of its own; the same
   // read-back check before it is given its name).
+  // `text`: a string, or a list of buffers.
   async _writeGoodAsync(text) {
     if (this._goodBusy) return false;
     this._goodBusy = true;
@@ -993,13 +1079,15 @@ class JsonStore {
     const tmp = `${g1}.${process.pid}.a${++tmpSeq}.tmp`;
     let fh = null;
     try {
+      const blocks = Array.isArray(text) ? text : [Buffer.from(text)];
       fh = await aio.open(tmp, "w");
-      await fh.writeFile(text);
+      for (const b of blocks) await fh.writeFile(b);
       await fh.sync();
       await fh.close();
       fh = null;
-      const back = await aio.readFile(tmp, "utf-8");
-      if (back !== text) throw new Error("the copy did not read back as written");
+      const back = await aio.readFile(tmp);
+      let at = 0;
+      if (!blocks.every((b) => back.subarray(at, (at += b.length)).equals(b)) || at !== back.length) throw new Error("the copy did not read back as written");
       if (fs.existsSync(g1)) { try { await aio.rename(g1, g2); } catch {} }
       await aio.rename(tmp, g1);
       this.lastGoodAt = Date.now();
@@ -1013,9 +1101,9 @@ class JsonStore {
     }
   }
 
-  _wrote(text, token) {
+  _wrote({ text = null, digest: dig = "", token }) {
     if (!this._afterWrite) return;
-    try { this._afterWrite(text, token); } catch (err) { console.error(`[store] ${this.name}: after-write step failed:`, err.message); }
+    try { this._afterWrite(text, token, md5In(dig)); } catch (err) { console.error(`[store] ${this.name}: after-write step failed:`, err.message); }
   }
 
   _retryLater() {
@@ -1212,5 +1300,5 @@ module.exports = {
   claimOwnership, foreignOwnerOf, OWNER_FILE,
   status, inSafeMode, leaveSafeMode, announceRecoveries, acknowledgeRecoveries, recoverySentence,
   REBUILDABLE, SHAPES, SQLITE_STORES,
-  _internals: { instances, io, aio, kindFor, renameRetry, sameKind, readRecoveries, fmtSpan, digest, setBackupLookup: (fn) => { backupLookup = fn; }, DEBOUNCE_MS, GOOD_EVERY_MS, RETRY_LATER_MS },
+  _internals: { instances, io, aio, kindFor, renameRetry, sameKind, readRecoveries, fmtSpan, digest, partsOf, SLICE_FROM, setBackupLookup: (fn) => { backupLookup = fn; }, DEBOUNCE_MS, GOOD_EVERY_MS, RETRY_LATER_MS },
 };

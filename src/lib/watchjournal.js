@@ -191,10 +191,10 @@ class WatchJournal {
 
   // profiles.json was just written whole (or found already holding `text`): every row
   // noted up to `upTo` is in it (the gen when its text was taken: the write happened
-  // off the loop, and ticks went on meanwhile).
-  mainWritten(text, upTo) {
+  // off the loop, and ticks went on meanwhile). `sum`: the text's md5 when it is known.
+  mainWritten(text, upTo, sum = null) {
     if (this.disabled) return;
-    this.base = md5(text);
+    this.base = sum || md5(text);
     this.lastCheckpointAt = this.now();
     this.stats.checkpoints++;
     const limit = Number.isFinite(upTo) ? upTo : Infinity;
