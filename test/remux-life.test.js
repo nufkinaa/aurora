@@ -39,3 +39,17 @@ test("a film with no sound at all is copied and converted like any other", O, as
     assert.ok(pieces(dir).length > 1);
   }
 });
+
+test("the disk runs full while somebody watches: theirs goes on, only a new one is refused", O, async () => {
+  const film = long("long.mkv");
+  const id = newId();
+  const dir = await remux.ensure(film, id, { vcodec: "h264", ss: 30, seek: true });
+  const { free } = disk._internals;
+  const was = free.get(remux.HLS_ROOT);
+  free.set(remux.HLS_ROOT, { bytes: 1e9, at: Date.now() + 60000, refreshing: false });
+  try {
+    assert.equal(await remux.ensure(film, id, { vcodec: "h264", ss: 30 }), dir);
+    await assert.rejects(remux.ensure(film, id, { vcodec: "h264", ss: 60, seek: true }), /disk is nearly full/);
+    assert.ok(jobs.get(dir)?.proc || /ENDLIST/.test(listOf(dir)), "and the refusal ended nothing");
+  } finally { was ? free.set(remux.HLS_ROOT, was) : free.delete(remux.HLS_ROOT); }
+});

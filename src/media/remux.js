@@ -410,12 +410,6 @@ const ensureJob = (videoPath, id, { vcodec = "copy", ss = 0, seek = false, fmt =
   ss = Math.max(0, Math.floor(Number(ss) || 0));
   vcodec = effectiveVcodec(vcodec, ss);
   if (fmt !== "fmp4") fmt = null;
-  // Disk guard: a full disk kills segment muxing with noise instead of answers. Refuse
-  // loudly while there is still headroom (lib/disk.js keeps the figure fresh off the
-  // event loop).
-  if (require("../lib/disk").freeBytesCached(HLS_ROOT) < 2 * 1024 * 1024 * 1024) {
-    return Promise.reject(new Error("Server disk is nearly full — free space to stream"));
-  }
   const heavy = isHeavy(vcodec);
   const cap = capOf(vcodec);
 
@@ -479,6 +473,13 @@ const ensureJob = (videoPath, id, { vcodec = "copy", ss = 0, seek = false, fmt =
   // (failed here: never again for a poll, and after twice not for a seek either, for a
   // while: see `failed`. A 404, so the player does not ask again)
   if (failedHere(dir, { seek })) return Promise.reject(Object.assign(new Error("This part of the file could not be prepared — it failed here"), { status: 404 }));
+
+  // Disk guard: a full disk kills segment muxing with noise instead of answers. A new job is
+  // refused loudly while there is still headroom (lib/disk.js keeps the figure fresh off the
+  // event loop); one that runs goes on, and its viewer with it.
+  if (require("../lib/disk").freeBytesCached(HLS_ROOT) < 2 * 1024 * 1024 * 1024) {
+    return Promise.reject(new Error("Server disk is nearly full — free space to stream"));
+  }
 
   // Hard cap on simultaneous h264 transcodes. The jobs THIS request is taking over
   // from don't count: they are the same viewer's old position, and counting them would
