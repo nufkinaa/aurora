@@ -13,6 +13,7 @@ import android.graphics.Region
 import android.graphics.drawable.Animatable
 import android.graphics.drawable.Drawable
 import android.net.Uri
+import android.os.Build
 import android.os.SystemClock
 import android.view.View
 import com.auroratv.R
@@ -36,6 +37,8 @@ import com.facebook.drawee.generic.GenericDraweeHierarchy
 import com.facebook.drawee.view.DraweeHolder
 import com.facebook.react.uimanager.PixelUtil
 import com.facebook.react.views.view.ReactViewGroup
+import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.roundToInt
 
 /**
@@ -94,6 +97,37 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
   private var waits = false // for the light to have come a point further
   private val onward = Runnable {
     waits = false
+    goOn()
+  }
+
+  /**
+   * The end of the film's light, and the sun on it: all that changes on the screen while a film runs. A view of
+   * its own (in the picture's overlay), so that only this piece is drawn again: anything React Native's views draw
+   * anew has the whole window drawn anew, which takes the Mi TV longer than a frame.
+   */
+  private inner class Tip : View(context) {
+    override fun onDraw(canvas: Canvas) {
+      if (filmGlow <= 0) return
+      canvas.translate(-left.toFloat(), -top.toFloat())
+      val p = filmLight.share(SystemClock.uptimeMillis()).toFloat()
+      horizon.light(canvas, p, filmGlow.toFloat())
+      horizon.sun(canvas, p, filmGlow.toFloat())
+      // again when it has come a point further: some fifteen times a second, not in every frame
+      val ms = filmLight.wait(1.0 / this@AuroraHeroArtView.width)
+      if (waits || ms < 0) return
+      waits = true
+      this@AuroraHeroArtView.postOnAnimationDelayed(onward, maxOf(0L, ms - PART_OF_A_FRAME))
+    }
+  }
+  private var tip: Tip? = null
+
+  /** The light has come further. The rest of the horizon follows in steps. */
+  private fun goOn(again: Boolean = false) {
+    val t = tip ?: Tip().also { tip = it; overlay.add(it) }
+    val x = filmLight.share(SystemClock.uptimeMillis()) * width
+    if (!again && x + horizon.reach <= t.right) return t.invalidate()
+    val from = floor(x - horizon.reach).toInt()
+    t.layout(from, horizon.top.toInt(), ceil(x + horizon.reach).toInt() + STEP, ceil(horizon.foot).toInt())
     invalidate()
   }
 
@@ -172,7 +206,10 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
 
   /** Where the film is (src/components/HeroTrailer.tsx says it at its start, and when the light cannot know it). */
   fun onFilm(film: Int, at: Double, of: Double, runs: Boolean) {
-    if (filmLight.word(film, at, of, runs, SystemClock.uptimeMillis())) filmGlow = 0.0
+    if (filmLight.word(film, at, of, runs, SystemClock.uptimeMillis())) {
+      filmGlow = 0.0
+      goOn(true)
+    }
     filmFade()
   }
 
@@ -183,8 +220,11 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
   }
 
   private fun filmFade() {
-    move("film", UiTheme.horizonFrames, if (filmLight.lit) 1.0 else 0.0, { filmGlow }, { filmGlow = it })
-    invalidate()
+    move("film", UiTheme.horizonFrames, if (filmLight.lit) 1.0 else 0.0, { filmGlow }) {
+      filmGlow = it
+      tip?.invalidate()
+    }
+    tip?.invalidate()
   }
 
   private fun show() {
@@ -303,6 +343,7 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
   override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
     super.onSizeChanged(w, h, oldw, oldh)
     place(w, h)
+    if (filmGlow > 0) post { goOn(true) }
     if (oldw > 0) aim?.invoke {} // (the phone was turned)
   }
 
@@ -331,14 +372,13 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
     horizon.cut(canvas)
     pictures(canvas)
     canvas.restore()
-    if (filmGlow <= 0) return horizon.draw(canvas, lit.toFloat(), glow.toFloat(), sun.toFloat())
-    val g = filmGlow.toFloat()
-    horizon.draw(canvas, filmLight.share(SystemClock.uptimeMillis()).toFloat(), g, g)
-    // drawn again when it has come a point further: some fifteen times a second, not in every frame
-    val ms = filmLight.wait(1.0 / width)
-    if (waits || ms < 0) return
-    waits = true
-    postOnAnimationDelayed(onward, maxOf(0L, ms - PART_OF_A_FRAME))
+    val t = tip
+    if (t == null || filmGlow <= 0) return horizon.draw(canvas, lit.toFloat(), glow.toFloat(), sun.toFloat())
+    canvas.save()
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) canvas.clipOutRect(t.left, t.top, t.right, t.bottom)
+    else @Suppress("DEPRECATION") canvas.clipRect(t.left.toFloat(), t.top.toFloat(), t.right.toFloat(), t.bottom.toFloat(), Region.Op.DIFFERENCE)
+    horizon.light(canvas, filmLight.share(SystemClock.uptimeMillis()).toFloat(), filmGlow.toFloat())
+    canvas.restore()
   }
 
   /** A film lies in here: only where the picture stands beside the words (the TV). */
@@ -455,6 +495,7 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
     waits = false
     filmLight.clear()
     filmGlow = 0.0
+    tip?.invalidate()
     dropLink()
     for (s in slots) {
       s.holder.controller = null
@@ -467,6 +508,7 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
     private const val HEADROOM = .22f // (components/HomeHero.tsx, `standsAt`, puts a film in the same place)
     private const val FILM_LIGHT = .35
     private const val PART_OF_A_FRAME = 10 // (ms: the wait ends at the next frame)
+    private const val STEP = 128 // px
     private const val NARROW = .72 // (of the picture's width)
     /** Over how much of its width the picture comes in (tools/gen_night.py, aurora_hero_side). */
     private const val COMES_IN = .42

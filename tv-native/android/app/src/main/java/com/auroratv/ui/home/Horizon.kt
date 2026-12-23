@@ -91,8 +91,18 @@ class Horizon {
     else @Suppress("DEPRECATION") canvas.clipPath(planet, Region.Op.DIFFERENCE)
   }
 
+  /** The end of the light, with the sun, lies this far to each side of its place, between these heights. */
+  val reach get() = maxOf(SOFT * bend, SUN * dp) + w / STRIPS
+  val top get() = airTop
+  val foot get() = h + SUN * dp
+
   /** `p`: how far through, 0 to 1. `power`: the light's strength. `sun`: the sun's, 0 = none. */
   fun draw(canvas: Canvas, p: Float, power: Float, sun: Float) {
+    light(canvas, p, power)
+    sun(canvas, p, sun)
+  }
+
+  fun light(canvas: Canvas, p: Float, power: Float) {
     if (w <= 0f) return
     val x = p * w
     air?.let { a ->
@@ -106,7 +116,7 @@ class Horizon {
           tints[i + STRIPS + 1] = tint
         }
         canvas.save()
-        canvas.clipRect(0f, airTop, minOf(w, x + soft), h)
+        canvas.clipRect(0f, airTop, minOf(w, x + soft + w / STRIPS), h)
         canvas.drawBitmapMesh(a, STRIPS, 1, net, 0, tints, 0, litPaint)
         canvas.restore()
       }
@@ -120,14 +130,16 @@ class Horizon {
       canvas.drawPath(edge, linePaint)
       canvas.restore()
     }
-    if (sun > 0f) {
-      val k = 2 * p - 1
-      sunPaint.alpha = (sun * 255).toInt()
-      canvas.save()
-      canvas.translate(x, h - bend + bend * k * k)
-      canvas.drawCircle(0f, 0f, SUN * dp, sunPaint)
-      canvas.restore()
-    }
+  }
+
+  fun sun(canvas: Canvas, p: Float, sun: Float) {
+    if (w <= 0f || sun <= 0f) return
+    val k = 2 * p - 1
+    sunPaint.alpha = (sun * 255).toInt()
+    canvas.save()
+    canvas.translate(p * w, h - bend + bend * k * k)
+    canvas.drawCircle(0f, 0f, SUN * dp, sunPaint)
+    canvas.restore()
   }
 
   companion object {
