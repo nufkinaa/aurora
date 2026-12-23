@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Rect
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -183,7 +184,8 @@ class MainActivity : ReactActivity() {
     val root = window?.decorView as? ViewGroup ?: return
     val focused = root.findFocus()
     if (focused == null) {
-      root.restoreDefaultFocus()
+      // (Android 7 has no default focus: what ViewRootImpl did there)
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) root.restoreDefaultFocus() else root.requestFocus(direction)
       return
     }
     try {
