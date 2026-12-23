@@ -10,7 +10,7 @@ const path = require("path");
 const home = require("./support/home");
 const makeEngine = require("./support/fake-engine");
 
-let root, S;
+let root, S, listen;
 let downloads, D, replace, R, badreleases, idpins, scanner, profiles, imdb, smartdl, config, reports;
 let engine;
 let T = Date.now();
@@ -53,6 +53,7 @@ before(() => {
   fs.mkdirSync(showsRoot, { recursive: true });
   fs.writeFileSync(path.join(root, "data", "profiles.json"), JSON.stringify(PROFILES));
   S = H.S;
+  listen = H.listen;
   config = S("config");
   downloads = S("media/downloads");
   replace = S("media/replace");
@@ -166,6 +167,21 @@ const land = async (jobId, hash) => {
 };
 
 // ====================================================================
+
+test("a plain download that says it replaces a library file does not: only the sheet's own request may", async () => {
+  await reset();
+  const f = seedFilm();
+  engine.define(X, { ext: ".mkv" });
+  const base = await listen("routes/downloads");
+  const res = await fetch(`${base}/api/downloads`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
+    infoHash: X, fileIdx: 0, type: "movie", title: "Something Else Entirely", year: 2021, sizeBytes: 4096, profile: KID.id,
+    replaces: { libraryId: f.id, path: f.file, id: "x", reason: "other" } }) });
+  const { job } = await res.json();
+  assert.equal(job.replaces, null, "an ordinary download, for the Movies folder");
+  assert.equal(jobOf(job.id).replaces, undefined);
+  await land(job.id, X);
+  assert.ok(fs.existsSync(f.file), "the copy in the library is untouched");
+});
 
 test("a film: the replacement lands under the same library id; progress, My List and ratings carry over; the old file goes", async () => {
   await reset();
