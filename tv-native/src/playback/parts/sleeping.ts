@@ -6,7 +6,14 @@ import type {Session} from '../session';
 const WARN_MS = 60000;
 
 export const addSleeping = (p: Session) => {
-  p.sleepIn = m => p.set({sleep: m == null ? null : {at: m === 'end' ? null : Date.now() + m * 60000}});
+  p.sleepIn = m => {
+    p.set({sleep: m == null ? null : {at: m === 'end' ? null : Date.now() + m * 60000}});
+    const {upNext} = p.s;
+    if (m !== 'end' || upNext?.countdown == null) return;
+    // the next one was counting already: it is there to be pressed, and does not come by itself
+    p.stopCount();
+    p.set({upNext: {...upNext, countdown: null}});
+  };
 };
 
 /** No next one by itself: they asked to stop after this. */
