@@ -321,22 +321,20 @@ const start = (getGauges) => {
 // ---------- analytics (computed from sessions) ----------
 
 const analytics = (days = 14) => {
-  const cutoff = Date.now() - days * 86400 * 1000;
-  const inRange = sessions.data.filter((s) => new Date(s.startedAt).getTime() >= cutoff);
+  const cutoff = iso(Date.now() - days * 86400 * 1000);
+  const inRange = sessions.data.filter((s) => s.startedAt >= cutoff); // (these times compare as text)
 
   const byDay = {};
   const heatmap = Array.from({ length: 7 }, () => Array(24).fill(0)); // [weekday][hour] watch seconds
   const byProfile = {};
   const byDevice = {};
-  const byOs = {};
   const byTitle = {};
-  const byViewer = {};
 
   for (const s of inRange) {
     const started = new Date(s.startedAt);
     const watched = s.watchedSec || 0;
 
-    const dk = dayKey(s.startedAt);
+    const dk = dayKey(started);
     const day = byDay[dk] || (byDay[dk] = { watchSec: 0, plays: 0 });
     day.watchSec += watched;
     day.plays++;
@@ -344,91 +342,58 @@ const analytics = (days = 14) => {
     heatmap[started.getDay()][started.getHours()] += watched;
 
     const pk = s.profile || "(no profile)";
-    const p = byProfile[pk] || (byProfile[pk] = { watchSec: 0, plays: 0, titles: new Set(), lastSeen: null });
+    const p = byProfile[pk] || (byProfile[pk] = { watchSec: 0, plays: 0, titles: new Set() });
     p.watchSec += watched;
     p.plays++;
     p.titles.add(s.content);
-    if (!p.lastSeen || s.startedAt > p.lastSeen) p.lastSeen = s.startedAt;
 
-    const dev = s.device || {};
-    const dvk = dev.device || "Other";
+    const dvk = (s.device && s.device.device) || "Other";
     byDevice[dvk] = (byDevice[dvk] || { watchSec: 0, plays: 0 });
     byDevice[dvk].watchSec += watched;
     byDevice[dvk].plays++;
-    const osk = dev.os || "Other";
-    byOs[osk] = (byOs[osk] || { watchSec: 0, plays: 0 });
-    byOs[osk].watchSec += watched;
-    byOs[osk].plays++;
 
-    const t = byTitle[s.content] || (byTitle[s.content] = {
-      watchSec: 0, plays: 0, viewers: new Set(), completions: [], lastPlayed: null,
-    });
+    const t = byTitle[s.content] || (byTitle[s.content] = { watchSec: 0, plays: 0, viewers: new Set(), completions: [] });
     t.watchSec += watched;
     t.plays++;
     t.viewers.add(s.profile || s.ip);
     if (s.duration > 0 && s.position != null) t.completions.push(Math.min(1, s.position / s.duration));
-    if (!t.lastPlayed || s.startedAt > t.lastPlayed) t.lastPlayed = s.startedAt;
-
-    const v = byViewer[s.ip] || (byViewer[s.ip] = {
-      watchSec: 0, plays: 0, profiles: new Set(), devices: new Set(), lastSeen: null,
-    });
-    v.watchSec += watched;
-    v.plays++;
-    if (s.profile) v.profiles.add(s.profile);
-    v.devices.add(dvk);
-    if (!v.lastSeen || s.startedAt > v.lastSeen) v.lastSeen = s.startedAt;
   }
 
   // Fill every day in range so the bar chart has no gaps
   const daysOut = [];
   for (let i = days - 1; i >= 0; i--) {
-    const dk = dayKey(new Date(Date.now() - i * 86400 * 1000).toISOString());
+    const dk = dayKey(new Date(Date.now() - i * 86400 * 1000));
     daysOut.push({ day: dk, watchSec: byDay[dk]?.watchSec || 0, plays: byDay[dk]?.plays || 0 });
   }
 
-  const setSize = (s) => (s instanceof Set ? s.size : 0);
+  const mostFirst = (a, b) => b.watchSec - a.watchSec;
   return {
     days,
     totals: {
       watchSec: inRange.reduce((n, s) => n + (s.watchedSec || 0), 0),
       plays: inRange.length,
-      uniqueTitles: Object.keys(byTitle).length,
-      uniqueViewers: Object.keys(byViewer).length,
+      uniqueViewers: new Set(inRange.map((s) => s.ip)).size,
     },
     byDay: daysOut,
     heatmap,
     byProfile: Object.entries(byProfile)
-      .map(([name, p]) => ({ name, watchSec: p.watchSec, plays: p.plays, titles: setSize(p.titles), lastSeen: p.lastSeen }))
-      .sort((a, b) => b.watchSec - a.watchSec),
+      .map(([name, p]) => ({ name, watchSec: p.watchSec, plays: p.plays, titles: p.titles.size }))
+      .sort(mostFirst),
     byDevice: Object.entries(byDevice)
       .map(([name, d]) => ({ name, ...d }))
-      .sort((a, b) => b.watchSec - a.watchSec),
-    byOs: Object.entries(byOs)
-      .map(([name, d]) => ({ name, ...d }))
-      .sort((a, b) => b.watchSec - a.watchSec),
+      .sort(mostFirst),
     topTitles: Object.entries(byTitle)
       .map(([content, t]) => ({
         content,
         watchSec: t.watchSec,
         plays: t.plays,
-        viewers: setSize(t.viewers),
+        viewers: t.viewers.size,
         avgCompletion: t.completions.length
           ? t.completions.reduce((a, b) => a + b, 0) / t.completions.length
           : null,
-        lastPlayed: t.lastPlayed,
       }))
-      .sort((a, b) => b.watchSec - a.watchSec)
+      .sort(mostFirst)
       .slice(0, 30),
-    byViewer: Object.entries(byViewer)
-      .map(([ip, v]) => ({
-        ip,
-        watchSec: v.watchSec,
-        plays: v.plays,
-        profiles: [...v.profiles],
-        devices: [...v.devices],
-        lastSeen: v.lastSeen,
-      }))
-      .sort((a, b) => b.watchSec - a.watchSec),
   };
 };
 
