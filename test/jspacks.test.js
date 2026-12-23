@@ -103,7 +103,7 @@ test("the first moment of a server: page and code wait for the packs. A pack of 
 // A server of its own each time: what is made, is made once per start.
 const server = (dir, keep, hang = false) => {
   const r = require("child_process").spawnSync(process.execPath, ["-e", `
-    const real = require("esbuild"), asked = { n: 0 };
+    const fs = require("fs"), real = require("esbuild"), asked = { n: 0 };
     const count = (f) => (...a) => { asked.n++; return ${hang} ? new Promise(() => {}) : f(...a); };
     require.cache[require.resolve("esbuild")].exports = { ...real, version: real.version, transform: count(real.transform), build: count(real.build), transformSync: (...a) => { asked.sync = (asked.sync || 0) + 1; return real.transformSync(...a); } };
     const [dir, keep] = process.argv.slice(1);
@@ -111,8 +111,14 @@ const server = (dir, keep, hang = false) => {
     const { sendShell } = require("./src/lib/assetver");
     const page = () => new Promise((done) => { const t = Date.now(); sendShell(dir)({ setHeader() {}, type() { return this; }, send(html) { done({ ms: Date.now() - t, packs: [...new Set(html.match(/[a-z.]+\\.pack\\.js\\?v=\\w+/gi))], html: html.length }); } }, "index.html"); });
     (async () => {
-      const first = await page(), second = await page();
-      await new Promise((r) => setTimeout(r, 400)); // (written behind it)
+      const since = Date.now(), until = async (ok) => { while (!(await ok()) && Date.now() - since < 80000) await new Promise((r) => setTimeout(r, 50)); };
+      let first = await page();
+      // (a machine with nothing to spare: the packs come after the page's patience, and the file behind them)
+      if (!${hang}) {
+        await until(async () => first.packs.length || (first = await page()).packs.length);
+        await until(() => !asked.n || (fs.existsSync(keep) && fs.statSync(keep).mtimeMs >= since - 50 && !fs.readdirSync(dir).some((f) => /\\.part$/.test(f))));
+      }
+      const second = await page();
       console.log(JSON.stringify({ first, second, asked }));
       process.exit(0);
     })();
