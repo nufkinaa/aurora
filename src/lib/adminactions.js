@@ -230,6 +230,7 @@ const ACTIONS = [
     kind: "task",
     run: async (log) => {
       const healer = require("./healer");
+      healer.forget();
       await healer.run();
       const last = healer.status().last || {};
       for (const c of last.checks || []) log(`${String(c.status || "ok").toUpperCase().padEnd(8)} ${c.name || c.id}: ${c.summary || ""}
@@ -407,14 +408,15 @@ const ACTIONS = [
     run: async (log, run, ctx) => {
       const jit = require("../media/jit");
       const scanner = require("../media/scanner");
-      const mtimeOf = (id) => {
-        const e = scanner.resolve(id);
-        if (!e) return null; // not in the library right now (or its drive is away): not "changed"
-        try { return Math.floor(fs.statSync(e.path).mtimeMs); } catch { return null; }
-      };
+      const { fileChangedAt } = require("./healer-checks/stats"); // (not in the library right now, or its drive is away: not "changed")
       // the healer names ONE entry; it is checked again here, never taken on trust
-      let stale = staleDeclined(jit.declinedList(), mtimeOf);
-      if (ctx && ctx.subject) stale = stale.filter((s) => s.key === ctx.subject);
+      const list = jit.declinedList().filter((d) => !(ctx && ctx.subject) || d.key === ctx.subject);
+      const changedAt = new Map();
+      for (const id of new Set(list.map((d) => String(d.key).slice(0, 12)))) {
+        changedAt.set(id, await fileChangedAt(id));
+        if (changedAt.get(id) === undefined) break; // the disk does not answer: ask it nothing more
+      }
+      const stale = staleDeclined(list, (id) => changedAt.get(id));
       let n = 0;
       for (const s of stale) {
         if (!jit.forgetDeclined(s.key)) continue;

@@ -182,6 +182,24 @@ test("two problems inside the cooldown go out together, later — never two aler
   tel._reset();
 });
 
+test("what somebody hid, or said they know about, while its alert was waiting is not announced after all", () => {
+  tel._reset();
+  const now = Date.now();
+  const twoBoxes = (m, at) => { for (const box of ["boxaaaaaaaaaaaa1", "boxaaaaaaaaaaaa2"]) tel.record(batch({ iid: box, tel: { e: [{ k: "js", m }] } }), {}, at); };
+  twoBoxes("first fault", now);
+  assert.ok(clients.round(now).sent);
+  for (const m of ["hidden fault", "known fault", "open fault"]) twoBoxes(m, now + 5 * MIN);
+  const waiting = clients.round(now + 7 * MIN).hits;
+  const fp = (m) => waiting.find((h) => h.msg.includes(m)).fp;
+  tel.errors.setState(fp("hidden fault"), "ignored");
+  tel.errors.setState(fp("known fault"), "known");
+  const { sent } = clients.round(now + 31 * MIN);
+  assert.equal(sent.items, 1);
+  assert.match(sent.body, /open fault/);
+  assert.doesNotMatch(sent.body, /hidden fault|known fault/);
+  tel._reset();
+});
+
 test("the healer sends the alert down its own path — and only when the check hands one over", async () => {
   tel._reset();
   const now = Date.now();

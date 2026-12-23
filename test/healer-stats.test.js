@@ -177,6 +177,32 @@ test("the playback check saves the day's numbers as tomorrow's baseline and phra
   assert.match((await stats.checkPlayback({ now: NOW, store: store.useMemory(), sessions: [] })).summary, /nothing has been played/);
 });
 
+test("the playback check: a restart in the evening does not wipe what the day had so far", async () => {
+  const play = (i, at, shown = true) => {
+    const p = { id: "aaaaaaaaaaaa", ip: `10.0.0.${i}`, ua: CHROME };
+    playmarks.record({ ...p, name: "mount", now: at });
+    if (shown) playmarks.record({ ...p, name: "first-frame", ms: 700, now: at + 700 });
+  };
+  const at = (h) => NOW + (h - 21) * HOUR; // (NOW is nine in the evening)
+  playmarks._reset();
+  let st = store.useMemory();
+  play(0, at(-2)); // ten o'clock the evening before: yesterday's
+  for (let i = 1; i <= 5; i++) play(i, at(18));
+  play(6, at(19), false);
+  await stats.checkPlayback({ now: NOW, store: st, sessions: [] });
+  // started again: the marks are gone, the healer's records are not
+  playmarks._reset();
+  st = store.useMemory(st.data);
+  await stats.checkPlayback({ now: at(21.1), store: st, sessions: [] });
+  play(7, at(22));
+  for (const h of [22.5, 23.9]) await stats.checkPlayback({ now: at(h), store: st, sessions: [] });
+  const d = st.data.days[dayKey(NOW)];
+  assert.deepEqual([d.plays, d.started, d.startFailures, d.ttffP50], [7, 6, 1, 700], "tomorrow's yardstick is the whole day, each play once");
+  await stats.checkPlayback({ now: at(24.5), store: st, sessions: [] });
+  assert.equal(st.data.days[dayKey(at(24.5))].plays, 0, "a new day starts at nothing");
+  playmarks._reset();
+});
+
 // ------------------------------------------------------------ sessions
 
 test("sessions: abnormal ends are a rate, and a finding only when it jumps", () => {
@@ -243,6 +269,61 @@ test("the transcoding check retries ONE declined file whose file changed, throug
   signals._reset();
 });
 
+test("a file only the graphics card could not encode is not on the slow path, and nobody is told to replace it", async () => {
+  const jit = { declinedList: () => [{ key: "0a1b2c3d4e5f-1000|hw", why: "the card missed a boundary", at: NOW - HOUR }], liveCount: () => 0 };
+  const r = await stats.checkTranscoding({ now: NOW, force: true, jit, remux: { encodeLoad: () => ({ active: 0, max: 2 }) }, signals: require("../src/lib/signals"), nameOf: () => "Sound.mkv", mtimeOf: () => 1000 });
+  assert.deepEqual(r.findings, []);
+  assert.match(r.summary, /0 files on the slow path/);
+});
+
+test("a declined file on a drive that is not answering is not asked for: a blocking look at it would stop the whole server", async (t) => {
+  const fs = require("fs");
+  const scanner = require("../src/media/scanner");
+  const drives = require("../src/lib/drives");
+  const file = "/mnt/nas/A Film/a.mkv";
+  const was = { resolve: scanner.resolve, isDown: drives.isDown, statSync: fs.statSync, stat: fs.promises.stat };
+  const looks = [];
+  scanner.resolve = () => ({ path: file });
+  drives.isDown = (p) => p === file;
+  fs.statSync = (p, ...rest) => (p === file ? (looks.push("sync"), { mtimeMs: 1 }) : was.statSync(p, ...rest));
+  fs.promises.stat = (p, ...rest) => (p === file ? (looks.push("async"), Promise.resolve({ mtimeMs: 1 })) : was.stat(p, ...rest));
+  t.after(() => { scanner.resolve = was.resolve; drives.isDown = was.isDown; fs.statSync = was.statSync; fs.promises.stat = was.stat; });
+  const jit = { declinedList: () => [{ key: "0a1b2c3d4e5f-1000", why: "bad index", at: NOW - 5 * DAY }], liveCount: () => 0 };
+  const ctx = { now: NOW, force: true, jit, remux: { encodeLoad: () => ({ active: 0, max: 2 }) }, signals: require("../src/lib/signals"), nameOf: (id) => id };
+  const asked = [];
+  ctx.repair = (name, o) => { asked.push(o.subject); return { ran: true, sentence: "" }; };
+  await stats.checkTranscoding(ctx);
+  assert.deepEqual([looks, asked], [[], []]);
+  drives.isDown = () => false;
+  await stats.checkTranscoding(ctx);
+  assert.deepEqual([looks, asked], [["async"], ["0a1b2c3d4e5f-1000"]], "on a drive that answers: looked at, without holding everybody else up");
+});
+
+test("the retry itself, which the healer presses, holds nobody up either: it looks at the one file it was sent for", async (t) => {
+  const fs = require("fs");
+  const scanner = require("../src/media/scanner");
+  const jit = require("../src/media/jit");
+  const actions = require("../src/lib/adminactions");
+  const at = { "0a1b2c3d4e5f": "/mnt/nas/A Film/a.mkv", "111111111111": "/mnt/nas/Another/b.mkv" };
+  const was = { resolve: scanner.resolve, statSync: fs.statSync, stat: fs.promises.stat, list: jit.declinedList, forget: jit.forgetDeclined };
+  const looks = [];
+  const forgot = [];
+  const mine = (p) => Object.values(at).includes(p);
+  scanner.resolve = (id) => (at[id] ? { path: at[id] } : was.resolve(id));
+  fs.statSync = (p, ...rest) => (mine(p) ? (looks.push(`sync ${p}`), { mtimeMs: 5 }) : was.statSync(p, ...rest));
+  fs.promises.stat = (p, ...rest) => (mine(p) ? (looks.push(`async ${p}`), Promise.resolve({ mtimeMs: 5 })) : was.stat(p, ...rest));
+  jit.declinedList = () => [{ key: "0a1b2c3d4e5f-1000", why: "bad index", at: NOW }, { key: "111111111111-2000", why: "bad index", at: NOW }];
+  jit.forgetDeclined = (key) => { forgot.push(key); return true; };
+  t.after(() => { scanner.resolve = was.resolve; fs.statSync = was.statSync; fs.promises.stat = was.stat; jit.declinedList = was.list; jit.forgetDeclined = was.forget; });
+  const press = async (o) => new Promise((done) => actions.start("jit-forget-changed", { ...o, onDone: done }));
+  const run = await press({ by: "healer", subject: "0a1b2c3d4e5f-1000", why: "its file changed" });
+  assert.deepEqual([looks, forgot], [["async /mnt/nas/A Film/a.mkv"], ["0a1b2c3d4e5f-1000"]]);
+  assert.match(run.output, /forgot a\.mkv[\s\S]*Forgot 1 entry whose file changed/);
+  forgot.length = 0;
+  await press({ by: "admin" });
+  assert.deepEqual(forgot, ["0a1b2c3d4e5f-1000", "111111111111-2000"], "pressed by a person: every one that changed");
+});
+
 // ------------------------------------------------------------ downloads
 
 const iso = (ms) => new Date(ms).toISOString();
@@ -264,6 +345,13 @@ test("downloads: success and failure over the last days, time to finish, second 
   assert.match(f[0].text, /1 download request has been waiting more than a day for your approval; the oldest for 3 d/);
   const bad = S.judgeDownloads({ ...n, failed: 4, pendingOld: 0, lastError: "no seeders" });
   assert.match(bad[0].text, /4 of the last 7 downloads failed — the most recent said: no seeders/);
+});
+
+test("downloads: \"the most recent said\" is the last to fail, not the last to be asked for", () => {
+  const failed = (askedAgo, failedAgo, error) => ({ status: "error", at: iso(NOW - askedAgo), resolvedAt: iso(NOW - failedAgo), error });
+  // (the list goes by when a download was asked for, newest first)
+  const n = S.downloadNumbers([failed(2 * DAY, 2 * DAY, "no one is sharing it"), failed(3 * DAY, HOUR, "the disk is full"), failed(4 * DAY, 4 * DAY, "timed out")], NOW);
+  assert.equal(n.lastError, "the disk is full");
 });
 
 test("the download-results check phrases the numbers", async () => {

@@ -599,7 +599,7 @@ router.get("/api/admin/healer", (req, res) => {
 router.post("/api/admin/healer/run", async (req, res) => {
   try {
     const healer = require("../lib/healer");
-    for (const id of ["backups", "updates"]) healer.forget(id); // (asked by hand: look, do not remember)
+    healer.forget();
     await healer.run();
     res.json({ ok: true, ...healer.status() });
   } catch (e) {
