@@ -11,7 +11,7 @@ const body = {
 };
 const reads: [string, string, () => Promise<unknown>][] = [
   ['the history', body.state, () => api.state('p1')],
-  ['My List', body.list, () => api.watchlist('p1')],
+  ['My List', body.list, () => api.myList('p1')],
   ['the downloads', body.jobs, () => api.myDownloads('p1')],
 ];
 

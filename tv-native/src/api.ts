@@ -1049,7 +1049,7 @@ const IDLE_MS = 30000;
 // The long answers (40 KB to over a megabyte). As text React Native hands them over 8 KB at a time, each piece
 // a turn of the thread the keys are answered on, only to put it behind the ones before: thirty for a long watch
 // history. As a blob they come over whole, once; progress still says that they are on their way.
-const LONG = /^\/api\/(home|library|search|profiles\/[^/?]+\/(state|watchlist|calendar|watch-history))(\?|$)/;
+const LONG = /^\/api\/(home|library|search|profiles\/[^/?]+\/(state|watchlist(?!\?has)|calendar|watch-history))(\?|$)/;
 const fetchBounded = (url: string, init: RequestInit, firstByteMs: number, long: boolean): Promise<Response> =>
   new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
@@ -1881,7 +1881,12 @@ export const api = {
     if (params.genre) q.set('genre', params.genre);
     const path = `/api/catalog?${q.toString()}`;
     // Only the first page is memoised — that is the one prefetch warms.
-    const run = () => request<{ items: HeroItem[]; page: number; hasMore: boolean }>(path);
+    // (`failed`: the catalogue did not answer the server, so this is not the end of it and is not kept)
+    const run = () =>
+      request<{items: HeroItem[]; page: number; hasMore: boolean; failed?: boolean}>(path).then(r => {
+        if (r.failed) forgetMemo(path);
+        return r;
+      });
     return (params.page ?? 0) === 0 ? memo(path, 60000, run) : run();
   },
   // "More like this" for one title — the server's row, the same one the website
@@ -1903,11 +1908,16 @@ export const api = {
   },
   // The genres the catalog can actually serve, so the picker never offers one
   // that comes back empty.
-  catalogGenres: (type: 'movie' | 'show') =>
-    memo(`genres:${type}`, 10 * 60000, () =>
-      request<{ genres: string[] }>(`/api/catalog/genres?type=${encodeURIComponent(type)}`),
-      {known: r => !!r.genres?.length},
-    ),
+  // Kept for the day: the page has its words with its first picture (genresThere), and they are read again behind it.
+  catalogGenres: (type: 'movie' | 'show') => {
+    const key = `genres:${type}`;
+    const run = () =>
+      request<{genres: string[]}>(`/api/catalog/genres?type=${encodeURIComponent(type)}`).then(r => {
+        if (!r.genres?.length) forgetMemo(key); // (the server has none yet)
+        return r;
+      });
+    return memo(key, 10 * 60000, run, {keep: 24 * 3600000});
+  },
   genresThere: (type: 'movie' | 'show') => there<{genres: string[]}>(`genres:${type}`)?.genres,
   // The AI tab (src/routes/ai.js). status says whether a key is configured.
   aiStatus: () => request<{enabled: boolean}>('/api/ai/status'),
@@ -2522,7 +2532,12 @@ export const api = {
     post<{ok?: boolean; request?: unknown; error?: string}>('/api/auth/signup', fields),
 
   watchlist: (profileId: string) =>
-    readAgain<{ items: HeroItem[] }>(`/api/profiles/${profileId}/watchlist`),
+    request<{ items: HeroItem[] }>(`/api/profiles/${profileId}/watchlist`),
+  // The same as cards, with only the ids of a show's episodes (a tenth of it), and one title of it, yes or
+  // no. (An older server answers both with the whole list.)
+  myList: (profileId: string) => readAgain<{items: HeroItem[]}>(`/api/profiles/${profileId}/watchlist?slim=1`),
+  onMyList: (profileId: string, id: string, imdbId: string) =>
+    request<{on?: boolean; items?: HeroItem[]}>(`/api/profiles/${profileId}/watchlist?has=${encodeURIComponent(id)}&imdb=${encodeURIComponent(imdbId)}`),
   toggleWatchlist: (
     profileId: string,
     itemOrRef: string | StreamRef,
@@ -2576,12 +2591,15 @@ export const api = {
       (profileId ? `&profile=${encodeURIComponent(profileId)}` : '');
     return memo(path, 5 * 60000, () => request<{franchise: FranchiseLine | null; others?: FranchiseLine[]}>(path));
   },
-  // The franchise page, in `order` (or the person's own order when absent).
-  franchise: (id: string, profileId?: string | null, order?: FranchiseOrderId | null) =>
-    request<FranchisePage>(
+  // The franchise page, in `order` (or the person's own order when absent). Read after the writes on their
+  // way, as Home is: a part played from it brings it back in the moment its last save goes out.
+  franchise: async (id: string, profileId?: string | null, order?: FranchiseOrderId | null) => {
+    await historySettled();
+    return request<FranchisePage>(
       `/api/franchises/${encodeURIComponent(id)}?` +
         [profileId ? `profile=${encodeURIComponent(profileId)}` : '', order ? `order=${order}` : ''].filter(Boolean).join('&'),
-    ),
+    );
+  },
   // The person's order for this franchise, kept on the server (every device and the website).
   franchiseSetOrder: (id: string, profileId: string, order: FranchiseOrderId) =>
     post<{ok: boolean; order: FranchiseOrderId}>(`/api/franchises/${encodeURIComponent(id)}/order`, {profile: profileId, order}).then(r => {

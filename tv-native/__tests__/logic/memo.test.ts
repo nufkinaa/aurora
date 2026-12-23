@@ -115,7 +115,7 @@ test('another version under the same id: the places in the old file are forgotte
 });
 
 test('library_updated forgets the library, its items and the catalogue pages, and nothing else', async () => {
-  queue(ok({movies: [], shows: []}), ok({id: 'a'}), ok({items: [], page: 0, hasMore: false}), ok({trailers: []}), ok({genres: []}), ok({source: 'none'}), ok({imdbId: 'tt1'}), ok({versions: []}));
+  queue(ok({movies: [], shows: []}), ok({id: 'a'}), ok({items: [], page: 0, hasMore: false}), ok({trailers: []}), ok({genres: ['Drama']}), ok({source: 'none'}), ok({imdbId: 'tt1'}), ok({versions: []}));
   await api.library();
   await api.item('a', 'p1');
   await api.catalog({type: 'movie', category: 'trending', page: 0});
@@ -129,4 +129,37 @@ test('library_updated forgets the library, its items and the catalogue pages, an
   expect(_memoInternals.keys().sort()).toEqual(
     ['/api/imdb-for?type=movie&title=Troy&year=2004', 'changelog', 'genres:movie', 'meta:series:tt2', 'trailer:show:tt2'].sort(),
   );
+});
+
+test('a page the catalogue did not give, and genres that are not there yet, are asked for again', async () => {
+  queue(ok({items: [], hasMore: false, failed: true}), ok({items: [{id: 'a'}], hasMore: true}));
+  const page = {type: 'movie', category: 'trending', page: 0} as const;
+  expect((await api.catalog(page)).failed).toBe(true);
+  expect((await api.catalog(page)).items).toHaveLength(1);
+  await api.catalog(page);
+  expect(sent).toHaveLength(2);
+  queue(ok({genres: []}), ok({genres: ['Drama']}));
+  await api.catalogGenres('movie');
+  expect((await api.catalogGenres('movie')).genres).toEqual(['Drama']);
+});
+
+test('the genres are there with the page’s first picture for a day, and are read again behind it', async () => {
+  let now = 1_000_000;
+  jest.spyOn(Date, 'now').mockImplementation(() => now);
+  queue(ok({genres: ['Drama']}), ok({genres: ['Drama', 'War']}));
+  await api.catalogGenres('movie');
+  now += 60 * 60000;
+  expect(api.genresThere('movie')).toEqual(['Drama']);
+  await api.catalogGenres('movie');
+  expect([api.genresThere('movie'), sent.length]).toEqual([['Drama', 'War'], 2]);
+});
+
+test('a series of films is read after the last save of the part that was played from it', async () => {
+  queue(ok({ok: true}), ok({entries: []}));
+  const save = api.saveProgress('p1', 'f1', 90, 100);
+  const page = api.franchise('x', 'p1');
+  await Promise.resolve();
+  expect(sent.map(r => r.method)).toEqual(['POST']);
+  await Promise.all([save, page]);
+  expect(sent.map(r => r.method)).toEqual(['POST', 'GET']);
 });

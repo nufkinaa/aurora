@@ -49,7 +49,7 @@ jest.mock('../../src/playback/ahead', () => ({
 }));
 const mockList = jest.fn(async (_on: boolean) => {});
 const mockListed = jest.fn(async () => false);
-jest.mock('../../src/myList', () => ({onMyList: () => mockListed(), setMyList: (_p: string, _i: unknown, on: boolean) => mockList(on)}));
+jest.mock('../../src/myList', () => ({onMyList: () => mockListed(), setMyList: (_p: string, _i: unknown, on: boolean) => mockList(on), onListChanged: () => () => {}}));
 jest.mock('../../src/navSection', () => ({useMe: () => ({id: 'p1', follows: []}), patchMe: () => {}}));
 const mockMenu = {open: false};
 const mockLive = {on: true};
