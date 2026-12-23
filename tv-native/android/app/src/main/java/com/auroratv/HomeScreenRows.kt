@@ -356,6 +356,7 @@ object HomeScreenRows {
   fun clear(ctx: Context): Boolean {
     cancel(ctx)
     synchronized(lock) {
+      DownloadNotices.takeDown(ctx)
       return try {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply()
         val cr = ctx.contentResolver

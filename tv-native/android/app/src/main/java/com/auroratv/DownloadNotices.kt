@@ -107,6 +107,12 @@ object DownloadNotices {
     }
   }
 
+  /** The person these were for leaves this TV (HomeScreenRows.clear): what is still up goes with them. */
+  fun takeDown(ctx: Context) {
+    val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+    for (n in nm.activeNotifications) if (n.tag?.startsWith(TAG_PREFIX) == true) nm.cancel(n.tag, n.id)
+  }
+
   /** May this app post at all? Android 13+ asks the viewer; before that it is on unless switched off in the TV's settings. */
   fun allowed(ctx: Context): Boolean {
     if (Build.VERSION.SDK_INT >= 33 &&
