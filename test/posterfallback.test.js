@@ -42,3 +42,24 @@ test("a provider that throws is skipped, not fatal", async () => {
   const urls = await collect({ imdbId: "tt5", type: "show", title: "X" }, async () => { throw new Error("down"); });
   assert.deepEqual(urls, ["https://images.metahub.space/poster/medium/tt5/img"]);
 });
+
+test("a phone asked by the number alone and nothing was found: a TV that brings the name still finds one", async (t) => {
+  const online = require("../src/media/online");
+  const upstream = require("../src/lib/upstream");
+  const { resolve, known } = require("../src/media/posterfallback");
+  const asked = [];
+  t.mock.method(upstream, "fetch", async (url) => {
+    asked.push(url);
+    return { ok: true, json: async () => (url.includes("itunes") ? { results: [{ trackName: "Arrival", releaseDate: "2016-11-11", artworkUrl100: "https://c/100x100bb.jpg" }] } : {}) };
+  });
+  t.mock.method(online, "cachePoster", async (url) => (url.includes("600x900") ? "arrival.jpg" : null));
+  t.mock.method(online, "posterFile", (name) => `/posters/${name}`);
+  const phone = { imdbId: "tt7770001", type: "movie", title: "" };
+  assert.equal(await resolve(phone), null);
+  const n = asked.length;
+  assert.equal(await resolve(phone), null);
+  assert.equal(asked.length, n, "the phone's own answer is kept");
+  assert.equal(known("tt7770001", ""), true);
+  assert.equal(known("tt7770001", "Arrival"), false);
+  assert.equal(await resolve({ ...phone, title: "Arrival", year: 2016 }), "arrival.jpg");
+});
