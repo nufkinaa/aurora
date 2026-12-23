@@ -63,6 +63,7 @@ export const addRepair = (p: Session) => {
       return;
     }
     const url = anew(uri.replace(/[?&]g=\d+$/, ''));
+    p.heldFrom = at;
     if (at > (p.s.onServer ? p.clockBase : 0) + 5) {
       // (a file is opened at the place: its first picture is never seen on the way)
       if (!p.s.onServer && !p.isTorrent && tuning().resumeAtSource) {
