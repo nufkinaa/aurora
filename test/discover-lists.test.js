@@ -93,3 +93,13 @@ test("no TMDB key and Cinemeta away: the films most read about last month, on th
   });
   assert.deepEqual((await discover.trending()).movies.map((m) => m.title), ["Dune"]);
 });
+
+test("a first start while Cinemeta is away: the films TMDB names instead can be opened", async (t) => {
+  config.TMDB_KEY = "k";
+  t.after(() => { config.TMDB_KEY = ""; });
+  const { fetch } = global;
+  global.fetch = async (url) => new Response(JSON.stringify(String(url).includes("/movie/31/external_ids") ? { imdb_id: "tt0109830" } : {}));
+  t.after(() => { global.fetch = fetch; });
+  answer((url) => (url.includes("/trending/movie/") ? { results: [{ id: 31, title: "Forrest Gump", release_date: "1994-07-06", poster_path: "/g.jpg" }] } : down()));
+  assert.deepEqual((await discover.trending()).movies.map((m) => [m.title, m.imdbId]), [["Forrest Gump", "tt0109830"]]);
+});

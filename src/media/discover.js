@@ -138,11 +138,8 @@ const trendingMoviesWiki = async () => {
   return items;
 };
 
-const trendingMoviesTmdb = async () => {
-  const data = await fetchJson(
-    `https://api.themoviedb.org/3/trending/movie/week?api_key=${config.TMDB_KEY}`
-  );
-  return (data.results || []).slice(0, 30).map((r) => ({
+// TMDB's films as cards. (its lists have no IMDb number, and no screen can open a card without one)
+const tmdbFilms = (data, max) => similarLib().addImdbIds((data.results || []).slice(0, max).map((r) => ({
     type: "movie",
     title: r.title,
     year: r.release_date ? parseInt(r.release_date.slice(0, 4), 10) : null,
@@ -150,7 +147,13 @@ const trendingMoviesTmdb = async () => {
     synopsis: (r.overview || "").slice(0, 400),
     rating: r.vote_average ? Math.round(r.vote_average * 10) / 10 : null,
     genres: [],
-  }));
+    tmdbId: r.id,
+  })), "movie");
+const trendingMoviesTmdb = async () => {
+  const data = await fetchJson(
+    `https://api.themoviedb.org/3/trending/movie/week?api_key=${config.TMDB_KEY}`
+  );
+  return tmdbFilms(data, 30);
 };
 
 // The first pages of the "Popular" lists Movies and Shows open with (sourcePage, below):
@@ -484,17 +487,7 @@ const searchMoviesTmdb = async (q, waiting = false) => {
   const data = await fetchJson(
     `https://api.themoviedb.org/3/search/movie?api_key=${config.TMDB_KEY}&query=${encodeURIComponent(q)}`, searchAsk(waiting)
   );
-  const items = (data.results || []).slice(0, 12).map((r) => ({
-    type: "movie",
-    title: r.title,
-    year: r.release_date ? parseInt(r.release_date.slice(0, 4), 10) : null,
-    poster: r.poster_path ? `https://image.tmdb.org/t/p/w342${r.poster_path}` : null,
-    synopsis: (r.overview || "").slice(0, 400),
-    rating: r.vote_average ? Math.round(r.vote_average * 10) / 10 : null,
-    genres: [],
-    tmdbId: r.id,
-  }));
-  return similarLib().addImdbIds(items, "movie");
+  return tmdbFilms(data, 12);
 };
 
 // What the live lookup already answered for this query, or null — sync, no
