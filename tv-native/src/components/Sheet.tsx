@@ -61,7 +61,7 @@ export default function Sheet({
         style={[
           styles.panel,
           {width: w + nav.feather, opacity: come, transform: [{translateX: come.interpolate({inputRange: [0, 1], outputRange: [44, 0]})}]},
-          {experimental_backgroundImage: `linear-gradient(90deg, rgba(9,9,16,0) 0px, rgba(9,9,16,0.97) ${nav.feather}px, ${nav.body} 100%)`},
+          {experimental_backgroundImage: `linear-gradient(90deg, rgba(9,9,16,0) 0px, ${nav.body} ${nav.feather}px, ${nav.body} 100%)`},
         ]}>
         <TVFocusGuideView autoFocus trapFocusUp trapFocusDown trapFocusLeft trapFocusRight style={styles.inside}>
           {head ?? (title ? (

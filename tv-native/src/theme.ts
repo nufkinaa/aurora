@@ -52,6 +52,13 @@ export const fontSize = {
   small: 14,
 };
 
+/** Large words set tight. Android cuts a text off at its box, and the tails of y, g, ק and ן hang out of a
+ *  line this low: they get their room below, and what follows stands where it stood. */
+export const tight = (size: number, lineHeight: number) => {
+  const tails = Math.max(0, Math.ceil(0.58 * size - lineHeight / 2));
+  return {fontSize: size, lineHeight, paddingBottom: tails, marginBottom: -tails};
+};
+
 // pageX and pageY are the TV's safe inset, near 5 % of the canvas: some sets crop the edges.
 // contentLeft is the closed rail plus 12.
 const spacing = {

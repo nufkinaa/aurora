@@ -1,7 +1,7 @@
 // Where everything stands in the year's show, and how big it is said, for one screen: a TV, a phone, a phone
 // on its side. The pictures under it were baked for a TV (tools/gen_night.py), 960 wide.
 import type {TextStyle} from 'react-native';
-import theme from '../../theme';
+import theme, {tight} from '../../theme';
 import {FAMILY} from '../../typeface';
 
 const {fontSize, spacing} = theme;
@@ -44,7 +44,7 @@ export type Look = {
 export const edgeAt = ({crest, fall, width}: Look, x: number) => crest + fall * (2 * (x / width) - 1) ** 2;
 export const boxOf = (l: Look, id: string) => (id === 'top' ? l.box.top : id === 'podium' ? l.box.podium : l.box.page);
 
-const words = (size: number, line: number, letter = 0, weight: TextStyle['fontWeight'] = '700'): TextStyle => ({fontFamily: FAMILY, fontSize: size, lineHeight: line, letterSpacing: letter, fontWeight: weight});
+const words = (size: number, line: number, letter = 0, weight: TextStyle['fontWeight'] = '700'): TextStyle => ({fontFamily: FAMILY, ...tight(size, line), letterSpacing: letter, fontWeight: weight});
 
 export const tvLook = (width: number, height: number): Look => {
   const k = width / 960;

@@ -3,7 +3,7 @@
 import {act} from 'react-test-renderer';
 import {back, close, drawn, episode, film, key, last, mockBack, mockFocus, mockPlayed, mockSent, mockServer, mockVideo, nav, next, open, press, report, said, start, told, wait} from './player-rig';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import {cueRoom} from '../../src/playback/face/Face';
+import {cueBeside, cueRoom} from '../../src/playback/face/Face';
 import {activePlayer} from '../../src/remote/player';
 
 describe('while it plays', () => {
@@ -176,6 +176,22 @@ describe('the panels', () => {
     expect(mockFocus.on?.id).toContain('Name 4');
     await press('Name 3');
     expect(nav.replace).toHaveBeenCalledWith('Player', expect.objectContaining({id: 'e3'}));
+  });
+
+  test('Who is this?: beside the standing picture, the subtitles make room, Back returns to the bar', async () => {
+    mockServer.xray = {cast: [{name: 'Zendaya', role: 'Chani'}]};
+    await open(film);
+    await start();
+    await key('select');
+    await press('Who is this?');
+    await wait(200);
+    expect(said()).toContain('Zendaya');
+    expect(cueBeside({s: {panel: 'who'}} as never, 32).right).toBeGreaterThan(400);
+    expect(mockVideo.props.paused).toBe(true);
+    await back();
+    expect(said()).not.toContain('Zendaya');
+    expect(said()).toContain('Settings');
+    expect(mockVideo.props.paused).toBe(true);
   });
 });
 

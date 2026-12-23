@@ -1,9 +1,9 @@
 // The phone app's one theme: every colour, size, kind of text and time. They are the website's at phone
 // width (public/css/n/tokens.css, kit.css); a css pixel there is a dp here.
 import {Easing, Platform, StyleSheet} from 'react-native';
-import {colors as shared, track} from '../theme';
+import {colors as shared, tight, track} from '../theme';
 
-export {track};
+export {tight, track};
 
 export const colors = {
   bg: shared.bg,
@@ -104,7 +104,7 @@ export const size = {
 export const type = StyleSheet.create({
   page: {color: colors.text, fontSize: 31, lineHeight: 36, fontWeight: '700', letterSpacing: -1.05},
   // a question on the door
-  ask: {color: colors.text, fontSize: 28.8, lineHeight: 33, fontWeight: '700', letterSpacing: -1, textAlign: 'center'},
+  ask: {color: colors.text, ...tight(28.8, 33), fontWeight: '700', letterSpacing: -1, textAlign: 'center'},
   sheet: {color: colors.text, fontSize: 21.5, lineHeight: 26, fontWeight: '700', letterSpacing: -0.4},
   menu: {color: colors.text, fontSize: 17.5, lineHeight: 24, fontWeight: '700', letterSpacing: -0.35},
   row: {color: colors.text, fontSize: 18.9, lineHeight: 24, fontWeight: '700', letterSpacing: -0.42},

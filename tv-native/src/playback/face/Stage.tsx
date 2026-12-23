@@ -4,7 +4,7 @@ import React, {useEffect, useState} from 'react';
 import {Image, StyleSheet, Text, TVFocusGuideView, View} from 'react-native';
 import type {HeroItem} from '../../api';
 import {heroArt} from '../../components/HomeHero';
-import theme, {useTvMetrics} from '../../theme';
+import theme, {tight, useTvMetrics} from '../../theme';
 import {canLower, tryLoading} from '../parts/asks';
 import {isEpisode, lineOf, nameOf} from '../parts/label';
 import {stillOf} from '../parts/next';
@@ -116,7 +116,7 @@ const styles = StyleSheet.create({
   shade: {experimental_backgroundImage: 'linear-gradient(0deg, rgba(5,5,10,0.96) 0%, rgba(5,5,10,0.72) 36%, rgba(5,5,10,0.4) 100%)'},
   // (its last line stands where the film's own name will be)
   foot: {position: 'absolute', left: spacing.pageX, right: spacing.pageX, bottom: LINE_AT + REACH},
-  name: {color: colors.text, fontSize: fontSize.hero, lineHeight: 46, fontWeight: '800', letterSpacing: -1, maxWidth: 620},
+  name: {color: colors.text, ...tight(fontSize.hero, 46), fontWeight: '800', letterSpacing: -1, maxWidth: 620},
   line: {color: colors.textDim, fontSize: fontSize.body, lineHeight: 22, fontWeight: '500', maxWidth: 620},
   now: {minHeight: 50, marginTop: 12},
   words: {color: colors.text, fontSize: 17, lineHeight: 24, fontWeight: '600', maxWidth: 620},

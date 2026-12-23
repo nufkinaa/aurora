@@ -13,7 +13,7 @@ import Ends from '../../components/Ends';
 import {imdbOf} from '../../leadWords';
 import AuroraHeroArt from '../../specs/AuroraHeroArtNativeComponent';
 import {endsWords} from '../../when';
-import {colors, EASE, motion, ramp, size, space, type} from '../theme';
+import {colors, EASE, motion, ramp, size, space, tight, type} from '../theme';
 
 const HUB = 'https://images.metahub.space';
 const ART_PX = 1280;
@@ -269,8 +269,7 @@ const s = StyleSheet.create({
   unknown: {position: 'absolute', bottom: 0, width: LOGO.w, height: LOGO.h},
   typed: {
     color: colors.text,
-    fontSize: 40,
-    lineHeight: 42,
+    ...tight(40, 42),
     fontWeight: '700',
     letterSpacing: -1.6,
     maxWidth: 320,
@@ -279,7 +278,7 @@ const s = StyleSheet.create({
     textShadowRadius: 18,
     textShadowOffset: {width: 0, height: 4},
   },
-  long: {fontSize: 32, lineHeight: 34, letterSpacing: -1.2, maxWidth: 340},
+  long: {...tight(32, 34), letterSpacing: -1.2, maxWidth: 340},
   facts: {flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', columnGap: 12, rowGap: 4, marginTop: 14},
   factsLeft: {justifyContent: 'flex-start'},
   fact: {flexDirection: 'row', alignItems: 'center', gap: 5},

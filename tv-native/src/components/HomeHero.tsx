@@ -13,7 +13,7 @@ import {COL_TOP_ID} from '../homeLayout';
 import {itemKey} from '../homeMerge';
 import {imdbOf, leadWords} from '../leadWords';
 import {whenSettled} from '../settle';
-import theme, {EASE, onPicture, useTvMetrics} from '../theme';
+import theme, {EASE, onPicture, tight, useTvMetrics} from '../theme';
 import {track} from '../usage';
 
 const {colors, fontSize, spacing, motion} = theme;
@@ -275,8 +275,8 @@ export const HeroWords = React.memo(function HeroWordsBlock({
 export const styles = StyleSheet.create({
   art: {position: 'absolute', top: 0, left: 0, right: 0},
   words: {justifyContent: 'flex-end', paddingLeft: spacing.contentLeft, paddingRight: spacing.pageX, paddingBottom: LOW + GAP},
-  name: {...onPicture, color: colors.text, fontSize: fontSize.hero, lineHeight: 51, fontWeight: '800', letterSpacing: -1.5, maxWidth: 520},
-  nameLong: {fontSize: 38, lineHeight: 42},
+  name: {...onPicture, color: colors.text, ...tight(fontSize.hero, 51), fontWeight: '800', letterSpacing: -1.5, maxWidth: 520},
+  nameLong: tight(38, 42),
   logoRoom: {height: LOGO.h, justifyContent: 'flex-end', alignItems: 'flex-start'},
   logoUnknown: {width: LOGO.w, height: LOGO.h},
   small: {...onPicture, color: colors.text, fontSize: 16, lineHeight: 22, fontWeight: '600', marginTop: 16, maxWidth: 520},
