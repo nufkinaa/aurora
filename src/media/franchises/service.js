@@ -30,29 +30,41 @@ const discover = () => D.discover();
 const metahubPoster = (imdbId) => `https://images.metahub.space/poster/small/${imdbId}/img`;
 
 // ---------- the person ----------
+// Read where it lies, never written: for a person with thousands of episodes behind
+// them, a copy of it all was most of what this file cost each Home.
 const personOf = (profileId, now = Date.now()) => {
-  if (!profileId) return { stateOf: () => null, lastAt: () => 0, has: false };
-  let films = {};
-  let eps = {};
-  try { films = profilesLib().streamTitleProgress(profileId) || {}; } catch {}
-  try { eps = profilesLib().streamEpisodeProgress(profileId) || {}; } catch {}
-  const shows = new Map(); // imdbId -> { done, any, at }
-  for (const [k, row] of Object.entries(eps)) {
-    const id = k.split(":")[0];
-    const s = shows.get(id) || { done: 0, any: false, at: 0 };
-    if (row.finished) s.done++;
-    if (row.finished || row.position > 0) s.any = true;
-    s.at = Math.max(s.at, row.updatedAt || 0);
-    shows.set(id, s);
-  }
+  if (!profileId) return { stateOf: () => null, lastAt: () => 0, titles: {} };
+  let titles = {}; // "tt123" and "tt123:1:4" -> row
+  try {
+    profilesLib().getTitleRow(profileId, ""); // (what was played from the library is filed under its title by this)
+    titles = profilesLib().stateOf(profileId).titles || {};
+  } catch {}
+  let shows = null; // imdbId -> { done, any, updatedAt }: only once a series is asked about
+  const showOf = (imdbId) => {
+    if (!shows) {
+      shows = new Map();
+      for (const key in titles) {
+        const cut = key.indexOf(":");
+        if (cut < 0) continue;
+        const row = titles[key];
+        const id = key.slice(0, cut);
+        const s = shows.get(id) || { done: 0, any: false, updatedAt: 0 };
+        if (row.finished) s.done++;
+        if (row.finished || row.position > 0) s.any = true;
+        s.updatedAt = Math.max(s.updatedAt, row.updatedAt || 0);
+        shows.set(id, s);
+      }
+    }
+    return shows.get(imdbId);
+  };
   const stateOf = (e) => {
     if (e.type !== "series") {
-      const r = films[e.imdbId];
+      const r = titles[e.imdbId];
       if (!r) return null;
       if (r.finished) return "watched";
       return r.position > 0 ? "started" : null;
     }
-    const s = shows.get(e.imdbId);
+    const s = showOf(e.imdbId);
     if (!s || !s.any) return null;
     // every aired episode finished (the catalogue's list, cache only) = watched
     let aired = 0;
@@ -64,8 +76,8 @@ const personOf = (profileId, now = Date.now()) => {
     } catch {}
     return aired && s.done >= aired ? "watched" : "started";
   };
-  const lastAt = (e) => (e.type !== "series" ? (films[e.imdbId] && films[e.imdbId].updatedAt) || 0 : (shows.get(e.imdbId) || {}).at || 0);
-  return { stateOf, lastAt, has: true, films };
+  const lastAt = (e) => ((e.type === "series" ? showOf(e.imdbId) : titles[e.imdbId]) || {}).updatedAt || 0;
+  return { stateOf, lastAt, titles };
 };
 
 const orderFor = (profileId, fr) => {
@@ -215,8 +227,8 @@ const homeRow = (profileId, { limit = 12, used = null } = {}) => {
   const person = personOf(profileId);
   const cat = D.catalogue();
   const seen = new Map();
-  for (const [imdbId, row] of Object.entries(person.films || {})) {
-    if (!row || !row.finished) continue;
+  for (const imdbId in person.titles) {
+    if (imdbId.includes(":") || !person.titles[imdbId].finished) continue;
     for (const fr of cat.byTitle.get(imdbId) || []) seen.set(fr.id, fr);
     if (!(cat.byTitle.get(imdbId) || []).length) {
       const coll = D.tmdb().cachedFor(imdbId);

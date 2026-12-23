@@ -33,6 +33,7 @@ const world = () => {
   const w = {
     films: {}, // imdbId -> {position, finished, updatedAt}
     eps: {}, // "tt:s:e" -> row
+    said: {}, // ratings, likedTitles, dislikedTitles
     orders: {}, // `${profile}|${fr}` -> order
     library: { tt0000003: { id: "lib3", type: "movie", title: "F3", cover: "/img/lib3.jpg" } },
     titleMatches: {}, // imdbId -> library item found by title (its own id may differ)
@@ -41,8 +42,8 @@ const world = () => {
   service._internals.use({
     catalogue: () => franchises.build([SAGA, SIDE]),
     profiles: () => ({
-      streamTitleProgress: () => w.films,
-      streamEpisodeProgress: () => w.eps,
+      getTitleRow: () => null,
+      stateOf: () => ({ titles: { ...w.films, ...w.eps }, ...w.said }),
       franchiseOrderOf: (p, fr) => w.orders[`${p}|${fr}`] || null,
       setFranchiseOrder: (p, fr, o) => { w.orders[`${p}|${fr}`] = o; return o; },
     }),
