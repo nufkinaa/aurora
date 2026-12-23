@@ -4,6 +4,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {api, getBaseUrl, Party, PartyItem, TorrentPlayItem} from './api';
 import {hurry, isOpen, onMessage, onSocketOpen, send} from './realtime';
+import {ltr} from './householdRecs';
 import {showToast} from './toast';
 import {registerProfileCache} from './profileScope';
 import {bestClock, ClockSample, clockFrom} from './partySync';
@@ -282,10 +283,10 @@ onMessage('party_update', d => {
   party.current = p;
   if (p.you) party.me = p.you;
   party.role = roleOf(p);
-  if (d.joined) showToast(`${d.joined} joined the party`);
-  if (d.left) showToast(`${d.left} left the party`);
+  if (d.joined) showToast(ltr(`${d.joined} joined the party`));
+  if (d.left) showToast(ltr(`${d.left} left the party`));
   if (d.host && party.role === 'host' && !wasHost) showToast("You're the host now");
-  else if (d.host) showToast(`${d.host} is the host now`);
+  else if (d.host) showToast(ltr(`${d.host} is the host now`));
   for (const fn of listeners.update) fn(p);
 });
 onMessage('party_state', d => {
@@ -308,7 +309,7 @@ onMessage('party_item', d => {
 onMessage('party_ended', d => {
   if (!party.current || d.code !== party.current.code) return;
   out();
-  showToast(String(d.reason || 'The party ended'));
+  showToast(ltr(String(d.reason || 'The party ended')));
   for (const fn of listeners.ended) fn({reason: d.reason as string | undefined});
 });
 

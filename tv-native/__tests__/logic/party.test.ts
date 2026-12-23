@@ -130,3 +130,11 @@ test.each([
   hear('party_pong', {t0: t1, now: t1 + 20});
   expect(Math.abs(serverNow() - Date.now())).toBeLessThan(50);
 });
+
+test('a name written from the right: the line about it still reads from the left', async () => {
+  await join();
+  hear('party_update', {party: one(), joined: 'נועה'});
+  hear('party_update', {party: one(), left: 'נועה'});
+  hear('party_ended', {code: 'ABCD', reason: 'נועה ended the party'});
+  expect(mockToasts).toEqual(['\u200eנועה joined the party', '\u200eנועה left the party', '\u200eנועה ended the party']);
+});

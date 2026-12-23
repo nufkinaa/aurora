@@ -23,6 +23,7 @@ import {
   serverNow,
 } from '../../party';
 import type {PartyItem} from '../../api';
+import {ltr} from '../../householdRecs';
 import {decide, landTolerance, startsIn, SYNC, SyncState, targetOf} from '../../partySync';
 import {isOpen as socketOpen} from '../../realtime';
 import {track} from '../../usage';
@@ -180,9 +181,9 @@ const makeSync = (p: Session) => {
     }
     if (st.kind === 'resume' && st.gaveUp?.length) p.tell(`Going on without ${st.gaveUp.join(' and ')}. They will catch up`);
     if (announce && st.by && !st.self) {
-      if (st.kind === 'pause') p.tell(`${st.by} paused`);
-      else if (st.kind === 'play') p.tell(`${st.by} pressed play`);
-      else if (st.kind === 'seek') p.tell(`${st.by} went to ${fmt(st.position || 0)}`);
+      if (st.kind === 'pause') p.tell(ltr(`${st.by} paused`));
+      else if (st.kind === 'play') p.tell(ltr(`${st.by} pressed play`));
+      else if (st.kind === 'seek') p.tell(ltr(`${st.by} went to ${fmt(st.position || 0)}`));
     }
   };
   return {apply, stop, aboutToGo: () => !!startTimer};
