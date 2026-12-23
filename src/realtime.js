@@ -249,7 +249,9 @@ const tellParties = () => broadcastEach((c, ws) => {
   const id = c.profileId || ws.profileId || null;
   return { type: "party_list", parties: party.list(id, mayOf(id)) };
 });
-// Asked in: a word in their open apps, else on their phone.
+// Asked in: a word in their open apps, else on their phone (one that was off until the film
+// is over is not told of it the next morning).
+const PARTY_WORD_MS = 2 * 3600 * 1000;
 const askIn = (client, to) => {
   const from = client.profileId || (client.ws && client.ws.profileId);
   if (!from || !Array.isArray(to) || !to.length) return {};
@@ -261,7 +263,7 @@ const askIn = (client, to) => {
   const by = client.profile || "Someone";
   for (const id of r.fresh) {
     tellPerson(id, { type: "party_invite", party: r.party, by });
-    try { require("./lib/push").nudge(id, { title: `${by} is watching ${r.party.title}`, body: "Watch it with them.", url: `/#/party/${r.party.code}`, tag: `party-${r.party.code}` }); } catch {}
+    try { require("./lib/push").nudge(id, { title: `${by} is watching ${r.party.title}`, body: "Watch it with them.", url: `/#/party/${r.party.code}`, tag: `party-${r.party.code}`, forMs: PARTY_WORD_MS }); } catch {}
   }
   tellParties();
   return r;

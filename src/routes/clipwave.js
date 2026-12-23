@@ -36,6 +36,7 @@ const onlineLib = lazy(require, "../media/online");
 const subtitlesLib = lazy(require, "../media/subtitles");
 const subsyncLib = lazy(require, "../media/subsync");
 const metadataLib = lazy(require, "../media/metadata");
+const posterfallbackLib = lazy(require, "../media/posterfallback");
 const rangeserve = require("../lib/rangeserve");
 const langLib = lazy(require, "../lib/lang");
 
@@ -84,6 +85,7 @@ const norm = (s) =>
     .normalize("NFD")
     .replace(/[̀-ͯ]/g, "")
     .toLowerCase()
+    .replace(/&/g, " and ")
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
 const iso1 = (code) => {
@@ -102,15 +104,16 @@ const creditsOf = (item) => {
   try { return xrayLib().cachedCredits(item.type === "show" ? "series" : "movie", imdbId) || { directors: [], studios: [] }; } catch { return { directors: [], studios: [] }; }
 };
 // The first time an item's details are asked for, its credits are looked up (X-Ray's
-// sources, kept on disk for a month): waited for this long at most.
-const CREDITS_WAIT_MS = 4000;
+// sources, kept on disk for a month), and so is a poster it has none of its own for:
+// waited for this long at most.
+const LOOK_WAIT_MS = 4000;
+const within = (look) => Promise.race([look.catch(() => null), new Promise((r) => setTimeout(r, LOOK_WAIT_MS).unref())]);
 const creditsFresh = async (item) => {
   const have = creditsOf(item);
   if (have.directors.length || have.studios.length) return have;
   const imdbId = imdbOf(item);
   if (!imdbId) return have;
-  const look = xrayLib().get({ type: item.type === "show" ? "series" : "movie", imdbId }).catch(() => null);
-  await Promise.race([look, new Promise((r) => setTimeout(r, CREDITS_WAIT_MS).unref())]);
+  await within(xrayLib().get({ type: item.type === "show" ? "series" : "movie", imdbId }));
   return creditsOf(item);
 };
 
@@ -221,9 +224,25 @@ router.get(`${BASE}/ping`, async (req, res) => {
 });
 
 // ---------- 2. search ----------
-// How well `text` (and its year) answers the query; 0 = not at all.
-const scoreOf = (text, year, qn, tokensQ, yearQ) => {
-  const t = norm(text);
+// The library's titles as norm() leaves them, kept while somebody searches: 20,000
+// episodes cost 15 to 60 ms of the server at every search without them.
+const NORMED_MS = 10 * 60 * 1000;
+let normed = new Map();
+let forget = null;
+const titleOf = (s) => {
+  let t = normed.get(s);
+  if (t === undefined) normed.set(s, (t = norm(s)));
+  return t;
+};
+// What was asked, its words, and the same letters as whole words however they are spaced:
+// "spiderman" is "Spider-Man", "oceans eleven" is "Ocean's Eleven".
+const asked = (qn) => {
+  const letters = [...qn.replace(/ /g, "")];
+  return { qn, words: qn.split(" ").filter(Boolean), spaced: letters.length > 3 ? new RegExp(`(?:^| )${letters.join(" ?")}(?: |$)`, "u") : null };
+};
+// How well `text` (and its year) answers what was asked; 0 = not at all.
+const scoreOf = (text, year, { qn, words, spaced }, yearQ) => {
+  const t = titleOf(text);
   if (!t) return 0;
   let s = 0;
   if (t === qn) s = 100;
@@ -231,26 +250,30 @@ const scoreOf = (text, year, qn, tokensQ, yearQ) => {
   else if (` ${t} `.includes(` ${qn} `)) s = 70;
   else if (t.includes(qn)) s = 60;
   else {
-    const hay = `${t} ${year || ""}`;
-    if (tokensQ.length && tokensQ.every((w) => hay.includes(w))) s = 40;
+    const hay = words.length ? `${t} ${year || ""}` : "";
+    if ((hay && words.every((w) => hay.includes(w))) || (spaced && spaced.test(t))) s = 40;
   }
   if (s && yearQ && Number(year) === yearQ) s += 5;
   return s;
 };
 const GENERIC_EP = /^episode \d+$/i;
-const search = (q, type) => {
+const search = (q, type, asTitle = false) => {
   const raw = String(q || "").trim();
-  const sxe = /\bs(\d{1,2})\s*e(\d{1,3})\b|\b(\d{1,2})x(\d{1,3})\b/i.exec(raw);
+  const sxe = asTitle ? null : /\bs(\d{1,2})\s*e(\d{1,3})\b|\b(\d{1,2})x(\d{1,3})\b/i.exec(raw);
   const wantS = sxe ? parseInt(sxe[1] || sxe[3], 10) : null;
   const wantE = sxe ? parseInt(sxe[2] || sxe[4], 10) : null;
   const qn = norm(sxe ? raw.replace(sxe[0], " ") : raw);
   const yearM = /\b(19\d{2}|20\d{2})\b/.exec(qn);
   const yearQ = yearM ? parseInt(yearM[1], 10) : null;
-  const tokensQ = qn.split(" ").filter(Boolean);
-  const qNoYear = yearQ ? norm(qn.replace(yearM[0], " ")) : qn;
-  const out = [];
+  const wanted = asked(qn);
+  const qNoYear = yearQ ? norm(qn.replace(yearM[0], " ")) : "";
+  const noYear = qNoYear ? asked(qNoYear) : null;
+  const inOnePiece = { qn, words: [], spaced: null }; // (all that counts for an episode's own title)
+  const out = sxe && sxe[3] ? search(raw, type, true) : []; // ("10x10" is a film, "3x3 Eyes" a show)
   if (!qn && wantS == null) return out;
-  const score = (text, year) => Math.max(scoreOf(text, year, qn, tokensQ, yearQ), yearQ && qNoYear ? scoreOf(text, year, qNoYear, qNoYear.split(" "), yearQ) : 0);
+  clearTimeout(forget);
+  forget = setTimeout(() => { normed = new Map(); }, NORMED_MS).unref();
+  const score = (text, year) => Math.max(scoreOf(text, year, wanted, yearQ), noYear ? scoreOf(text, year, noYear, yearQ) : 0);
   if ((type === "all" || type === "movie") && wantS == null) {
     for (const m of scanner.index.movies) {
       const s = score(m.title, m.year);
@@ -261,13 +284,14 @@ const search = (q, type) => {
     const showScore = qn ? score(show.title, show.year) : 0;
     if ((type === "all" || type === "show") && showScore && wantS == null) out.push({ s: showScore, title: show.title, sum: () => summaryOfShow(show) });
     if (type !== "all" && type !== "episode") continue;
+    if (asTitle && !(type === "episode" && showScore)) continue;
     for (const ep of episodesOfShow(show)) {
       if (wantS != null) {
         // "haven s03e07": that episode of the shows the rest of the query names
         if (ep.season === wantS && ep.episode === wantE && (showScore || !qn)) out.push({ s: (showScore || 50) + 1, title: show.title, sum: () => summaryOfEpisode(ep, show) });
         continue;
       }
-      const own = !GENERIC_EP.test(ep.title || "") ? scoreOf(ep.title, null, qn, tokensQ, null) : 0;
+      const own = !GENERIC_EP.test(ep.title || "") ? scoreOf(ep.title, null, inOnePiece, null) : 0;
       // type=episode: the episodes of a show the query names count too
       const s = own >= 60 ? own : type === "episode" && showScore ? showScore - 10 : 0;
       if (s > 0) out.push({ s, title: `${show.title} ${String(ep.season).padStart(3, "0")} ${String(ep.episode).padStart(4, "0")}`, sum: () => summaryOfEpisode(ep, show) });
@@ -283,6 +307,7 @@ router.get(`${BASE}/search`, (req, res) => {
   const q = String(req.query.q || "");
   if (!q.trim()) return fail(res, "bad_request", "q is required.");
   if (q.length > 200) return fail(res, "bad_request", "q is too long.");
+  try { identityLib().ensureStamped(); } catch {} // (a film that landed just now: its id, a borrowed poster)
   const hits = search(q, type);
   const { limit, offset } = pageOf(req.query);
   res.json({ total: hits.length, items: hits.slice(offset, offset + limit).map((h) => h.sum()) });
@@ -373,7 +398,7 @@ router.get(`${BASE}/items/:id`, async (req, res) => {
   const credits = await creditsFresh(titleItem);
   const base = hit.kind === "episode" ? summaryOfEpisode(hit.item, hit.show, credits) : summaryOfMovie(hit.item, credits);
   const meta = metaOf(file);
-  const st = rangeserve.statOf(file);
+  const st = driveDown(file) ? null : rangeserve.statOf(file); // (nobody waits on a drive that is not there)
   const it = hit.item;
   res.json({
     ...base,
@@ -394,13 +419,19 @@ router.get(`${BASE}/items/:id`, async (req, res) => {
 });
 
 // ---------- 6. subtitle text (SRT) ----------
+// What a WebVTT file writes in its own way: "Tom &amp; Jerry", <v Dana>, <c.yellow>, <00:01.500>.
+const VTT_CHAR = { amp: "&", lt: "<", gt: ">", nbsp: "\u00a0", lrm: "\u200e", rlm: "\u200f" };
+const fromVtt = (text) =>
+  text
+    .replace(/<(\/?)(?:([biu])(?:\.[^>]*)?|[a-z\d][^>]*|)>/gi, (_, end, kept) => (kept ? `<${end}${kept}>` : ""))
+    .replace(/&(amp|lt|gt|nbsp|lrm|rlm);/g, (_, c) => VTT_CHAR[c]);
 router.get(`${BASE}/items/:id/subtitles/:subId`, async (req, res) => {
   const hit = find(req.params.id);
   if (!hit || hit.kind === "show") return fail(res, "not_found", `No item with id ${String(req.params.id).slice(0, 64)}`);
   const file = fileOf(hit.item.id);
   const track = file && subtitleTracksOf(hit.item, metaOf(file)).find((t) => t.id === req.params.subId);
   if (!track) return fail(res, "not_found", `No subtitle ${String(req.params.subId).slice(0, 64)} on this item`);
-  if (track.source === "embedded" && driveDown(file)) return fail(res, "busy", "The drive this file is on is not answering right now.", { retryAfter: 60 });
+  if (driveDown(track._path || file)) return fail(res, "busy", "The drive this file is on is not answering right now.", { retryAfter: 60 });
   let vtt = null;
   try {
     vtt = track.source === "external"
@@ -413,6 +444,7 @@ router.get(`${BASE}/items/:id/subtitles/:subId`, async (req, res) => {
     res.setHeader("Content-Type", "text/vtt; charset=utf-8");
     return res.send(vtt);
   }
+  if (/\.vtt$/i.test(track._path || "")) for (const c of cues) c.text = fromVtt(c.text);
   res.setHeader("Content-Type", "application/x-subrip; charset=utf-8");
   res.send(subsyncLib().toSrt(cues));
 });
@@ -458,10 +490,17 @@ router.get(`${BASE}/items/:id/file`, (req, res) => {
 });
 
 // ---------- 8. poster ----------
-const posterFileOf = (cover) => {
+const posterFileOf = async (cover) => {
   if (!cover) return null;
   let m = /^\/img\/meta\/([^/?#]+)/.exec(cover);
   if (m) { try { return onlineLib().posterFile(decodeURIComponent(m[1])); } catch { return null; } }
+  // a title without a cover of its own: the one found by its IMDb id (posterfallback.urlFor)
+  m = /^\/img\/poster\/(tt\d+)\?(.*)$/.exec(cover);
+  if (m) {
+    const q = new URLSearchParams(m[2]);
+    const name = await within(posterfallbackLib().resolve({ imdbId: m[1], type: q.get("type"), title: q.get("t") || "", year: Number(q.get("y")) || null }));
+    return name ? onlineLib().posterFile(name) : null;
+  }
   m = /^\/img\/([A-Za-z0-9_-]+)$/.exec(cover);
   if (m) {
     const entry = scanner.resolve(m[1]);
@@ -474,7 +513,8 @@ router.get(`${BASE}/items/:id/poster`, async (req, res) => {
   const hit = find(req.params.id);
   if (!hit) return fail(res, "not_found", `No item with id ${String(req.params.id).slice(0, 64)}`);
   const cover = hit.kind === "episode" ? hit.show.cover : hit.item.cover;
-  const src = posterFileOf(cover);
+  const src = await posterFileOf(cover);
+  if (src && driveDown(src)) return fail(res, "busy", "The drive this file is on is not answering right now.", { retryAfter: 60 });
   if (!src || !fs.existsSync(src)) return fail(res, "not_found", "No poster for this item.");
   let out = src;
   const w = parseInt(req.query.w, 10);
@@ -503,6 +543,7 @@ const audioIndexOf = (req, meta) => {
 };
 const runCut = (req, res, args, type, label) => {
   if (!config.ffmpegAvailable) return fail(res, "internal", "ffmpeg is not available on this server.");
+  if (res.destroyed) return; // (it hung up while the server looked)
   if (jobs >= MAX_JOBS) return fail(res, "busy", "The server is already cutting other parts — try again in a moment.", { retryAfter: 5 });
   // HEAD: the type is the answer — nothing is cut
   if (req.method === "HEAD") { res.writeHead(200, { "Content-Type": type, "Cache-Control": "private, no-store" }); return res.end(); }
@@ -524,8 +565,9 @@ const runCut = (req, res, args, type, label) => {
   proc.stdout.once("data", () => {
     started = true;
     res.writeHead(200, { "Content-Type": type, "Cache-Control": "private, no-store" });
+    rangeserve.watch(res); // (a laptop asleep in the middle of a cut does not keep its place)
   });
-  proc.stdout.on("data", (d) => { if (!res.write(d)) { proc.stdout.pause(); res.once("drain", () => proc.stdout.resume()); } });
+  proc.stdout.pipe(res, { end: false });
   proc.on("error", () => { finish(); if (!started) fail(res, "internal", "ffmpeg failed."); else res.destroy(); });
   proc.on("close", (code) => {
     finish();
@@ -536,6 +578,9 @@ const runCut = (req, res, args, type, label) => {
     if (code === 0) res.end(); else res.destroy();
   });
   res.on("close", () => {
+    // what nobody reads any more is let go: until its output has ended the cut counts as running
+    proc.stdout.unpipe(res);
+    proc.stdout.resume();
     if (proc.exitCode == null && proc.signalCode == null) { try { require("../lib/children").killNow(proc); } catch { try { proc.kill("SIGKILL"); } catch {} } }
   });
 };
@@ -544,8 +589,8 @@ router.get(`${BASE}/items/:id/clip`, (req, res) => {
   const hit = find(req.params.id);
   if (!hit || hit.kind === "show") return fail(res, "not_found", `No item with id ${String(req.params.id).slice(0, 64)}`);
   const file = fileOf(hit.item.id);
+  if (file && driveDown(file)) return fail(res, "busy", "The drive this file is on is not answering right now.", { retryAfter: 60 });
   if (!file || !rangeserve.statOf(file)) return fail(res, "not_found", "This item has no file.");
-  if (driveDown(file)) return fail(res, "busy", "The drive this file is on is not answering right now.", { retryAfter: 60 });
   const start = Number(req.query.start);
   const end = Number(req.query.end);
   if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end <= start) return fail(res, "bad_request", "start and end are seconds, with end after start.");
@@ -571,9 +616,9 @@ router.get(`${BASE}/items/:id/audio`, async (req, res) => {
   const hit = find(req.params.id);
   if (!hit || hit.kind === "show") return fail(res, "not_found", `No item with id ${String(req.params.id).slice(0, 64)}`);
   const file = fileOf(hit.item.id);
+  if (file && driveDown(file)) return fail(res, "busy", "The drive this file is on is not answering right now.", { retryAfter: 60 });
   if (!file || !rangeserve.statOf(file)) return fail(res, "not_found", "This item has no file.");
   if (!(await hasOpus())) return fail(res, "not_found", "This server's ffmpeg cannot make Opus audio — use /file with Range instead.");
-  if (driveDown(file)) return fail(res, "busy", "The drive this file is on is not answering right now.", { retryAfter: 60 });
   const meta = metaOf(file);
   const a = audioIndexOf(req, meta);
   if (a.error) return fail(res, "bad_request", a.error);
