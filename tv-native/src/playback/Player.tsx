@@ -58,6 +58,9 @@ export function Film({p, source, shell}: Of & {source: React.ComponentProps<type
       bufferingStrategy={p.lowRam ? BufferingStrategyType.DEPENDING_ON_MEMORY : BufferingStrategyType.DEFAULT}
       style={styles.film}
       paused={s.paused}
+      // (left out, the library keeps the screen lit all night over a film that stands. With others it
+      // stays lit: it goes on when they do.)
+      preventsDisplaySleepDuringVideoPlayback={!s.paused || !!p.ours()}
       rate={s.rate}
       resizeMode={shell ? shell.resizeMode : 'contain'}
       progressUpdateInterval={1000}

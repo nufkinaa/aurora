@@ -31,6 +31,17 @@ describe('while it plays', () => {
     expect(mockFocus.on?.id).toBe('rest');
   });
 
+  test('a film that stands lets the TV fall asleep, one that plays does not', async () => {
+    const awake = () => mockVideo.props.preventsDisplaySleepDuringVideoPlayback;
+    await open(film);
+    await start();
+    expect(awake()).toBe(true);
+    await key('select');
+    expect(awake()).toBe(false);
+    await key('select');
+    expect(awake()).toBe(true);
+  });
+
   test('an arrow steps ten seconds and one seek is made; Back takes the marker back', async () => {
     await open(film);
     await start();
@@ -380,6 +391,7 @@ describe('watching together', () => {
     expect(mockVideo.seeks).toEqual([]);
     await told('party_state', {code: 'ABCD', playing: false, position: 520, at: Date.now(), kind: 'pause', by: 'Dana'});
     expect(mockVideo.props.paused).toBe(true);
+    expect(mockVideo.props.preventsDisplaySleepDuringVideoPlayback).toBe(true); // (it goes on when they do)
     await wait(600);
     expect(mockVideo.seeks.pop()).toBe(520);
     expect(said()).toContain('Dana paused');
