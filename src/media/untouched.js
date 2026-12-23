@@ -137,7 +137,7 @@ const askedByPerson = (j) => !j.smart && !j.auto;
 // ---------- the rule, pure ----------
 //   items    every film and episode on disk: { id, kind: "movie"|"episode",
 //            name, title, path, sizeBytes, addedAt, key, cover, show, season,
-//            episode, inUse, drive, down, busy }
+//            episode, inUse, drive, down, busy, copies: a film's other versions (ids) }
 //   plays    { id|key: { at, by } } the last real play, and who
 //   boosts   { id|key: { at, by } } a person came back to it (their last title)
 //   jobs     downloads: { status, smart, auto, destPath, imdbId, type, season,
@@ -178,7 +178,7 @@ const judge = ({ now, settings, items = [], plays = {}, boosts = {}, jobs = [], 
     if (!lp || !lp.at) continue;
     const back = (p.returned && p.returned.watchAt === lp.at) || (p.lastSeen || 0) > lp.at + RETURN_GAP_MS;
     if (back) continue;
-    const targets = items.filter((it) => it.id === lp.itemId || (lp.key && it.key === lp.key));
+    const targets = items.filter((it) => it.id === lp.itemId || (lp.key && it.key === lp.key) || (it.copies && it.copies.includes(lp.itemId)));
     const awaySince = Math.max(p.lastSeen || 0, lp.at);
     awayPeople.push({ id: p.id, name: p.name, awaySince, lastAt: lp.at, items: targets.map((t) => t.id) });
     const add = (it, isNext) => {
@@ -206,8 +206,9 @@ const judge = ({ now, settings, items = [], plays = {}, boosts = {}, jobs = [], 
 
   const pinOf = (it) => pins[it.id] || (it.show && pins[it.show.id]) || null;
   const touchOf = (it) => {
-    const played = newer(plays[it.id], it.key ? plays[it.key] : null);
+    let played = newer(plays[it.id], it.key ? plays[it.key] : null);
     let back = newer(boosts[it.id], it.key ? boosts[it.key] : null);
+    for (const c of it.copies || []) { played = newer(played, plays[c]); back = newer(back, boosts[c]); }
     // the episode after a person's last one came back with it
     const before = it.kind === "episode" ? prev.get(it.id) : null;
     if (before) back = newer(back, newer(boosts[before.id], before.key ? boosts[before.key] : null));
@@ -590,7 +591,7 @@ const realDeps = () => {
         });
       };
       for (const m of scanner.index.movies) {
-        add({ kind: "movie", name: m.title + (m.year ? ` (${m.year})` : ""), title: m.title, sizeBytes: m.sizeBytes || 0, addedAt: m.addedAt || 0, cover: m.cover || null, show: null }, m.id);
+        add({ kind: "movie", name: m.title + (m.year ? ` (${m.year})` : ""), title: m.title, sizeBytes: m.sizeBytes || 0, addedAt: m.addedAt || 0, cover: m.cover || null, show: null, copies: m.copies || null }, m.id);
       }
       for (const s of scanner.index.shows) {
         const show = { id: s.id, title: s.title, cover: s.cover || null };

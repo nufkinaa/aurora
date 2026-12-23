@@ -25,13 +25,18 @@ const names = (list) => {
 const daysWord = (d) => (d === 1 ? "1 day" : `${d} days`);
 
 // people: [{ id, name, progress: { itemId: { finished, position, updatedAt } }, list: Set<library id> }]
-// → for one library id: { finishers: [names], midway: n, lastWatched }
-const watchOf = (people, id) => {
+// → for one library id: { finishers: [names], midway: n, lastWatched }. A film's other
+// versions (`copies`: ids) have rows of their own: where somebody was last is what counts.
+const watchOf = (people, id, copies = null) => {
   const finishers = [];
   let midway = 0;
   let lastWatched = 0;
   for (const p of people) {
-    const pr = p.progress && p.progress[id];
+    let pr = p.progress && p.progress[id];
+    for (const c of copies || []) {
+      const other = p.progress && p.progress[c];
+      if (other && (!pr || (other.updatedAt || 0) > (pr.updatedAt || 0))) pr = other;
+    }
     if (!pr) continue;
     if (pr.finished) {
       finishers.push(p.name);
@@ -57,7 +62,7 @@ const safeTitles = ({ movies = [], shows = [], people = [], now = Date.now(), da
   const rows = [];
   for (const m of movies) {
     if (!(m.sizeBytes > 0) || !oldEnough(m.addedAt) || exclude.has(m.id)) continue;
-    const w = watchOf(people, m.id);
+    const w = watchOf(people, m.id, m.copies);
     if (!w.finishers.length || w.midway) continue;
     if (onListOf(people, m.id).length) continue;
     const age = ageDays(m.addedAt);
@@ -168,7 +173,7 @@ const gather = ({ days = DEFAULT_DAYS, now = Date.now() } = {}) => {
   });
   const movies = scanner.index.movies.map((m) => ({
     id: m.id, title: m.title, year: m.year, cover: m.cover || null, addedAt: addedAt(m), sizeBytes: m.sizeBytes || 0,
-    streaming: inuse.streamingNow(m.id),
+    streaming: inuse.streamingNow(m.id), copies: m.copies || null,
   }));
   const shows = scanner.index.shows.map((s) => ({
     id: s.id, title: s.title, year: s.year, cover: s.cover || null,

@@ -178,6 +178,16 @@ test("downloading, being moved, a drive not answering: held, never offered", () 
   for (const id of ["f1", "f2", "f3"]) assert.ok(g.keepIds.has(id), `${id} is kept out of every other list too`);
 });
 
+test("a film's other version counts: its plays, and who watched it last", () => {
+  const twice = { ...film("f1", "Twice"), copies: ["f1b"] };
+  const never = judge({ now: day(200), settings: {}, items: [twice], people: [] });
+  assert.equal(never.never.length, 1);
+  const seen = judge({ now: day(200), settings: {}, items: [twice], plays: { f1b: { at: day(190), by: "pa" } }, people: [] });
+  assert.equal(seen.never.length + seen.idle.length, 0, "played ten days ago");
+  const away = judge({ now: day(200), settings: {}, items: [twice], plays: { f1b: { at: day(100), by: "pa" } }, people: [{ id: "pa", name: "Ann", lastPlay: { itemId: "f1b", key: null, at: day(100) }, lastSeen: day(100), returned: null, list: new Set() }] });
+  assert.equal(away.away.length, 1, "Ann is away, and it is the last thing she watched");
+});
+
 test("a play waits to be written together with the others; what the admin does is written at once", () => {
   const w = world({ items: [film("f1", "Film")] });
   w.u.notePlay("pa", "f1", { position: 0 }, 30, null, w.now); // (the first call also takes over the history that is there)

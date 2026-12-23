@@ -111,6 +111,26 @@ test("admin only", async () => {
   assert.equal((await call("POST", "/api/admin/library/freeup/delete", { body: { keys: ["m:x"] }, headers: {} })).status, 403);
 });
 
+test("somebody in the middle of a film's other version is in the middle of the film: removing it removes both", async () => {
+  const other = scanner.filmCopiesOf(ids.twiceA)[0].id;
+  const list = async () => (await call("GET", "/api/admin/library/freeup?days=60")).body;
+  const offered = (d) => [...d.safe.flatMap((x) => x.ids), ...d.never.map((x) => x.id)].includes(ids.twiceA);
+  const untouched = S("media/untouched")._internals.data();
+  const ann = pstate("p-ann").progress;
+  const ben = pstate("p-ben").progress;
+  assert.ok(offered(await list()), "nobody played it for 94 days");
+  finished("p-ann", ids.twiceA);
+  assert.ok(offered(await list()), "Ann finished it, nobody else began it");
+  partway("p-ben", other);
+  untouched.plays[other] = { at: Date.now(), by: "p-ben" };
+  assert.ok(!offered(await list()), "Ben is in the middle of the 720p");
+  finished("p-ben", other);
+  delete untouched.plays[other];
+  assert.ok(offered(await list()), "Ben finished it too");
+  delete ann[ids.twiceA];
+  delete ben[other];
+});
+
 test("a film copied in by hand keeps its old date, and is as old here as its copy is", async () => {
   const list = async () => (await call("GET", "/api/admin/library/freeup?days=60")).body;
   assert.ok((await list()).safe.some((x) => x.key === `m:${ids.safe}`));
