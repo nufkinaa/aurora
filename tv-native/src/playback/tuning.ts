@@ -36,6 +36,8 @@ type Tuning = {
   headStartMb: number;
   headStartLowRamMb: number;
   headStartPageKb: number;
+  /** an MP4 with its index in small pieces beside the film (way.ts) */
+  packed: boolean;
   /** after the screen says it changed its rate: this long more before the film, or its first second is
    *  lost to a screen that is still dark */
   rateSettleMs: number;
@@ -61,6 +63,7 @@ export const TUNING_DEFAULTS: Tuning = {
   headStartMb: 8,
   headStartLowRamMb: 4,
   headStartPageKb: 0,
+  packed: false,
   rateSettleMs: 1200,
 };
 
@@ -103,6 +106,7 @@ export const applyTuning = (raw: unknown, base: Tuning = TUNING_DEFAULTS): Tunin
   if (aheadLow != null) out.headStartLowRamMb = aheadLow;
   const page = num(r.headStartPageKb, 0, 4096);
   if (page != null) out.headStartPageKb = page;
+  if (typeof r.packed === 'boolean') out.packed = r.packed;
   const settle = num(r.rateSettleMs, 0, 4000);
   if (settle != null) out.rateSettleMs = settle;
   return out;

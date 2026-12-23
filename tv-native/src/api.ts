@@ -1956,8 +1956,9 @@ export const api = {
       request<{v: number; keys: number[] | null}>(`/api/tv/keyframes/${encodeURIComponent(id)}`),
     ),
   // Which bytes a start at `at` seconds reads, and the keyframes around it (playback/ahead.ts).
-  start: (id: string, at: number) => {
-    const path = `/api/tv/start/${encodeURIComponent(id)}?at=${Math.floor(at)}`;
+  // `packed`: of the film as its address with ?pk=1 gives it (playback/way.ts).
+  start: (id: string, at: number, packed: boolean) => {
+    const path = `/api/tv/start/${encodeURIComponent(id)}?at=${Math.floor(at)}${packed ? '&pk=1' : ''}`;
     return memo(path, 600000, () => request<unknown>(path));
   },
   // Hide a show's synthesized "up next" card. clearProgress can't (the card's
