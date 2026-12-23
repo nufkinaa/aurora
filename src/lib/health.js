@@ -319,33 +319,35 @@ const cfg = () => {
 // ---- gathering the inputs (the only part that touches the machine)
 
 // The nearest folder that exists: a backup folder not created yet is measured by the
-// drive it will be created on.
-const existing = (dir) => {
+// drive it will be created on. (Never with the event loop held: a \\nas\share that is
+// off answers after 21 seconds.)
+const existing = async (dir) => {
   let cur = path.resolve(dir);
-  while (!fs.existsSync(cur) && path.dirname(cur) !== cur) cur = path.dirname(cur);
+  while (path.dirname(cur) !== cur && !(await fs.promises.access(cur).then(() => true, () => false))) cur = path.dirname(cur);
   return cur;
 };
 
 const gatherVolumes = async (config) => {
   const disk = require("./disk");
   const wanted = [];
-  for (const kind of ["movies", "shows"]) for (const dir of (config.LIBRARIES && config.LIBRARIES[kind]) || []) wanted.push(["media", dir, dir]);
-  wanted.push(["data", config.DATA_DIR, config.DATA_DIR]);
-  if (config.BACKUPS) wanted.push(["backups", config.BACKUP_DIR, existing(config.BACKUP_DIR)]);
+  for (const kind of ["movies", "shows"]) for (const dir of (config.LIBRARIES && config.LIBRARIES[kind]) || []) wanted.push(["media", dir]);
+  wanted.push(["data", config.DATA_DIR]);
+  if (config.BACKUPS) wanted.push(["backups", config.BACKUP_DIR]);
   const byVolume = new Map();
-  for (const [role, dir, probe] of wanted) {
+  for (const [role, dir] of wanted) {
     // A network drive is never asked from here (a hung one would hold this round for
     // ever): its numbers come from lib/drives, and while it is not answering that module
     // alone tells the admin.
     let net = null;
-    try { net = require("./drives").onPath(probe); } catch {}
+    try { net = require("./drives").onPath(dir); } catch {}
     if (net && net.network && !net.answering) continue;
+    const probe = role === "backups" && !(net && net.network) ? await existing(dir) : dir;
     const space = await disk.space(probe);
     let key;
     if (!space) key = `gone:${dir}`;
     else if (net && net.network) key = `drive:${net.drive.id}:${space.total}`;
     else {
-      try { key = `dev:${fs.statSync(probe).dev}:${space.total}`; } catch { key = `size:${space.total}`; }
+      try { key = `dev:${(await fs.promises.stat(probe)).dev}:${space.total}`; } catch { key = `size:${space.total}`; }
     }
     const v = byVolume.get(key) || { roles: [], dirs: [], space };
     if (!v.roles.includes(role)) v.roles.push(role);

@@ -3,6 +3,9 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert");
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
 const health = require("../src/lib/health");
 const { step, freshState, thresholds, diskLevel, decideDisk, decideTools, decideDownloader, decideBackup, decideRestarts, decideProcess, applyResults, validPingUrl, DEFAULTS } = health._internals;
 
@@ -375,6 +378,51 @@ test("the ping URL must be http(s); requiring the module starts no timers", () =
   assert.equal(live.timer, null);
   assert.equal(live.pingTimer, null);
   assert.equal(live.store, null); // data/health.json is only opened by start()
+});
+
+// ---------- a round against stand-ins for the machine ----------
+// A round of health.run() with `over` laid over the config, network drives as `drives` says ({ id: { answering, space } })
+// and the backups as `backups` says; what is stored and what was said stay in `w`.
+const round = async (w, { over = {}, drives = {}, backups = {} } = {}) => {
+  const config = require("../src/config");
+  const D = require("../src/lib/drives");
+  const B = require("../src/lib/backup");
+  const live = health._internals.live;
+  w.store = w.store || { data: { firstSeenAt: 1, boots: [], checks: {}, events: [] }, save() {}, flush() {} };
+  w.said = w.said || [];
+  const was = { config: {}, D: { ...D }, B: { ...B }, live: { ...live }, latest: new Map(live.latest) };
+  for (const k of Object.keys(over)) { was.config[k] = config[k]; config[k] = over[k]; }
+  const on = (p) => { const id = Object.keys(drives).find((d) => p === d || p.startsWith(d + path.sep)); return id ? { id, ...drives[id] } : null; };
+  D.onPath = (p) => { const d = on(p); return d ? { drive: { id: d.id }, network: true, answering: d.answering !== false, state: {} } : null; };
+  D.spaceOf = (p) => { const d = on(p); return d ? (d.answering === false ? null : d.space || sp(500, 1000)) : undefined; };
+  Object.assign(B, backups);
+  live.store = w.store;
+  live.deliver = (c, a) => w.said.push(`${c.id} ${a.type} ${a.level}`);
+  live.backup = w.backup || { at: 0, newestAt: null };
+  try {
+    await health.run();
+  } finally {
+    w.backup = live.backup;
+    Object.assign(config, was.config);
+    Object.assign(D, was.D);
+    Object.assign(B, was.B);
+    Object.assign(live, { store: was.live.store, deliver: was.live.deliver, backup: was.live.backup, lastRunAt: was.live.lastRunAt });
+    live.latest.clear();
+    for (const [k, v] of was.latest) live.latest.set(k, v);
+  }
+};
+const NAS = path.resolve("/mnt/nas");
+
+test("a round never holds the event loop with a question to a network place, nor for the backup folder", async () => {
+  const asked = [];
+  const real = { existsSync: fs.existsSync, statSync: fs.statSync };
+  for (const k of Object.keys(real)) fs[k] = (p, ...a) => { asked.push(String(p)); return real[k](p, ...a); };
+  try {
+    const over = { BACKUPS: true, BACKUP_DIR: path.join(NAS, "aurora", "backups"), BACKUP_MIRROR_DIR: path.join(NAS, "second") };
+    await round({}, { over, drives: { [NAS]: {} }, backups: { newestVerifiedAt: async () => Date.now() } });
+    await round({}, { over, backups: { newestVerifiedAt: async () => Date.now(), locations: () => ({ offDisk: true }) } }); // (not known to be one)
+  } finally { Object.assign(fs, real); }
+  assert.deepEqual(asked.filter((p) => p.startsWith(NAS)), []);
 });
 
 // ---------- a round that changes nothing writes nothing ----------
