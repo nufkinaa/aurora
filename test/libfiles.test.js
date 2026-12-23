@@ -104,3 +104,22 @@ test("insideARoot: strict descendants only", () => {
   assert.equal(insideARoot(path.join(root, ".."), [root]), false);
   fs.rmSync(root, { recursive: true, force: true });
 });
+
+test("a subtitle somebody has open does not turn a deleted video into an error", (t) => {
+  const root = mkTemp();
+  const vid = path.join(root, "M", "M.mkv");
+  write(vid);
+  write(path.join(root, "M", "M.en.srt"), "sub");
+  write(path.join(root, "M", "M.he.srt"), "sub");
+  const real = fs.unlinkSync;
+  let locked = "M.en.srt";
+  t.mock.method(fs, "unlinkSync", (p) => { if (path.basename(p) === locked) throw Object.assign(new Error("busy"), { code: "EBUSY" }); return real(p); });
+  assert.deepEqual(deleteVideoFile(vid, [root]).deleted, ["M.mkv", "M.he.srt"]);
+  // the video itself: an error, and nothing is touched
+  write(vid);
+  locked = "M.mkv";
+  assert.throws(() => deleteVideoFile(vid, [root]), /busy/);
+  assert.ok(fs.existsSync(path.join(root, "M", "M.en.srt")));
+  t.mock.restoreAll();
+  fs.rmSync(root, { recursive: true, force: true });
+});
