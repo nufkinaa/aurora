@@ -33,28 +33,26 @@ const langOf = (code) => {
 
 // The player's subtitle menu waits this long at most; a slower answer is still
 // fetched and kept for half an hour, so the next open of the menu has it at once.
+// `patient`: nobody is waiting (a download landed), the whole time-out it is.
 const SEARCH_WAIT_MS = 4000;
-const fetchJson = async (url, ms = 12000) => {
-  try {
-    return await require("../lib/upstream").json(url, {
-      headers: { "User-Agent": "Aurora/1.0" }, timeoutMs: ms, deadlineMs: SEARCH_WAIT_MS, ttlMs: 30 * 60 * 1000,
-    });
-  } catch (e) {
-    throw new Error(`${(e && e.status) || (e && e.code) || "error"}`);
-  }
-};
+const fetchJson = (url, patient) =>
+  require("../lib/upstream").json(url, {
+    headers: { "User-Agent": "Aurora/1.0" }, timeoutMs: 12000, ttlMs: 30 * 60 * 1000, ...(patient ? {} : { deadlineMs: SEARCH_WAIT_MS }),
+  });
+// null: it did not answer (which is not "it has none", what a 404 or an empty page says)
+const silent = (e) => (e.status === 404 || e.status === 410 || /not JSON/.test(e.message) ? [] : null);
 
 // ---------- providers ----------
 
 // The Stremio OpenSubtitles addon: one call gives every language, which we then
-// throw all but two of away.
-const fromOpenSubtitles = async (ttType, imdbId, season, episode) => {
+// throw all but three of away.
+const fromOpenSubtitles = async (ttType, imdbId, season, episode, patient) => {
   const id = ttType === "series" ? `${imdbId}:${season}:${episode}` : imdbId;
   let data;
   try {
-    data = await fetchJson(`${OPENSUBS_BASE}/subtitles/${ttType}/${id}.json`);
-  } catch {
-    return [];
+    data = await fetchJson(`${OPENSUBS_BASE}/subtitles/${ttType}/${id}.json`, patient);
+  } catch (e) {
+    return silent(e);
   }
   const out = [];
   for (const s of data.subtitles || []) {
@@ -80,7 +78,7 @@ const fromOpenSubtitles = async (ttType, imdbId, season, episode) => {
 // Wizdom, the Hebrew source. Its search is by IMDb id (season/episode 0 for a film)
 // and every result is Hebrew. The file arrives zipped, which is why tracks carry a
 // provider instead of a plain URL.
-const fromWizdom = async (ttType, imdbId, season, episode) => {
+const fromWizdom = async (ttType, imdbId, season, episode, patient) => {
   const qs = new URLSearchParams({
     action: "by_id",
     imdb: imdbId,
@@ -89,9 +87,9 @@ const fromWizdom = async (ttType, imdbId, season, episode) => {
   });
   let data;
   try {
-    data = await fetchJson(`${WIZDOM_SEARCH}?${qs}`);
-  } catch {
-    return [];
+    data = await fetchJson(`${WIZDOM_SEARCH}?${qs}`, patient);
+  } catch (e) {
+    return silent(e);
   }
   const list = Array.isArray(data) ? data : data && Array.isArray(data.subs) ? data.subs : [];
   return list
@@ -170,7 +168,8 @@ const releaseScore = (target, cand, { targetFps = null, candFps = null } = {}) =
 // `opts.release`: the name of the release being watched; `opts.fps`: its frame rate.
 // Without a release, CAM/Telesync files still go to the back. Ties keep the
 // providers' interleaved order (Wizdom first for Hebrew).
-// `opts.lang`: this language only ("heb", "eng", "rus").
+// `opts.lang`: this language only ("heb", "eng", "rus"); `opts.patient`: see fetchJson.
+// The list says `unanswered: true` when a provider did not answer.
 const known = (n) => n != null && n !== "" && Number.isInteger(Number(n));
 const list = async (type, imdbId, season, episode, opts = {}) => {
   if (!/^tt\d+$/i.test(imdbId || "")) return [];
@@ -179,12 +178,14 @@ const list = async (type, imdbId, season, episode, opts = {}) => {
   // look up, and the show's own would be another episode's)
   if (ttType === "series" && !(known(season) && known(episode))) return [];
 
-  const { lang = null } = opts;
+  const { lang = null, patient = false } = opts;
   const [os, wz] = await Promise.all([
-    fromOpenSubtitles(ttType, imdbId, season, episode),
-    lang && lang !== "heb" ? [] : fromWizdom(ttType, imdbId, season, episode).catch(() => []),
+    fromOpenSubtitles(ttType, imdbId, season, episode, patient),
+    lang && lang !== "heb" ? [] : fromWizdom(ttType, imdbId, season, episode, patient),
   ]);
-  return rank(os, wz, opts).filter((t) => !lang || t.lang === lang);
+  const out = rank(os || [], wz || [], opts).filter((t) => !lang || t.lang === lang);
+  if (!os || !wz) out.unanswered = true;
+  return out;
 };
 
 const rank = (os, wz, { release = null, fps = null } = {}) => {
@@ -431,10 +432,12 @@ const writeSidecars = async (tracks, videoPath, opts = {}) => {
 
   // `opts.fetch` exists so tests can drive this without the network.
   const get = opts.fetch || fetchSrt;
+  let failed = 0; // files the provider did not hand over
   // Fetch in parallel — one at a time would take a minute for sixteen tracks.
   const fetched = await Promise.all((tracks || []).map(async (t) => {
+    let raw;
+    try { raw = await get(t); } catch { failed++; return null; }
     try {
-      const raw = await get(t);
       if (!raw || raw.length > 5 * 1024 * 1024) return null;
       // Convert MicroDVD/SubStation to SRT, then refuse anything that isn't a
       // usable subtitle in the language it claims (see rejectReason).
@@ -477,7 +480,7 @@ const writeSidecars = async (tracks, videoPath, opts = {}) => {
       written.push(path.basename(file));
     } catch {}
   }
-  return { written, duplicates, considered: (tracks || []).length };
+  return { written, duplicates, failed, considered: (tracks || []).length };
 };
 
 // SRT (or anything close to it) as WebVTT, for the browser player.

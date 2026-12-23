@@ -536,6 +536,44 @@ test("a season that landed waits while somebody watches: what a player asks for 
   assert.deepEqual(done, [0, 4, 3, 1, 2]);
 });
 
+test("a provider that did not answer when a title landed is asked again in an hour, before a model is", async (t) => {
+  const film = newFilm();
+  let hour;
+  const answers = [{ tracks: [], unanswered: true }, { tracks: [{ lang: "he" }] }];
+  const asks = [];
+  swap(t, {
+    wait: (ms) => (ms > 36e5 ? new Promise((r) => { hour = r; }) : Promise.resolve()),
+    providerFetch: async (id, lang) => { asks.push(lang); return answers.shift(); },
+  });
+  calls.length = 0;
+  subai.landed(film, ["p-he"]);
+  await idle();
+  assert.equal(calls.length, 0, "no model yet");
+  tried(film).until = Date.now(); // (an hour later)
+  const told = ready();
+  hour();
+  assert.equal((await told).video, film, "whoever is watching gets the person's translation");
+  await idle();
+  assert.deepEqual(asks, ["he", "he"]);
+  assert.equal(calls.length, 0);
+});
+
+test("still no answer an hour later: then it is translated", async (t) => {
+  const film = newFilm();
+  let hour;
+  swap(t, {
+    wait: (ms) => (ms > 36e5 ? new Promise((r) => { hour = r; }) : Promise.resolve()),
+    providerFetch: async () => ({ tracks: [], unanswered: true }),
+  });
+  subai.landed(film, ["p-he"]);
+  await idle();
+  tried(film).until = Date.now();
+  hour();
+  await new Promise((r) => setImmediate(r));
+  await idle();
+  assert.ok(fs.existsSync(aiFile(film)));
+});
+
 // ---------- the route, over providers that are stand-ins (lib/upstream.js) ----------
 const provider = (t, { search, file }) => {
   const upstream = S("lib/upstream");
@@ -554,3 +592,13 @@ test("the first two files a provider lists are no Hebrew: the next ones are look
   assert.equal(r.body.tracks[0].lang, "he");
 });
 
+test("a provider slower than a player waits is asked again, with time, before a model is", async (t) => {
+  const film = newFilm();
+  const { UpstreamError } = S("lib/upstream");
+  provider(t, { search: () => { throw new UpstreamError("deadline", "opensubtitles-v3.strem.io", "slow", 504); }, file: async () => new Response("") });
+  providerCalls.length = 0;
+  const r = await call("POST", "/api/subtitles/fetch", { id: idOf(film), lang: "he" });
+  assert.ok(r.body.ai, r.text);
+  await idle();
+  assert.deepEqual(providerCalls.map((c) => c.lang), ["he"]);
+});

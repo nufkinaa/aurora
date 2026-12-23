@@ -469,7 +469,7 @@ const saveExternalSubtitles = async (job, destPath) => {
       job.imdbId,
       job.season,
       job.episode,
-      { release: job.release || null, fps }
+      { release: job.release || null, fps, patient: true }
     );
   } catch {
     return 0;

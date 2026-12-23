@@ -141,7 +141,7 @@ const main = async () => {
     try {
       tracks = await websubs.list(
         item.kind === "show" ? "series" : "movie",
-        imdbId, item.season, item.episode
+        imdbId, item.season, item.episode, { patient: true }
       );
     } catch (e) {
       failed++;

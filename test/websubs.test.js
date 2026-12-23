@@ -266,6 +266,21 @@ test("a special is asked for as season 0; an episode without a number is not ask
   assert.deepEqual(urls, []);
 });
 
+test("a provider that does not answer is told apart from one that has nothing; who has time waits longer", async (t) => {
+  let fail = null;
+  const urls = asking(t, (url) => { if (fail && wizdom.test(url)) throw fail; return wizdom.test(url) ? [] : { subtitles: [] }; });
+  const error = (code, status) => new upstream.UpstreamError(code, "wizdom.xyz", code, status);
+  assert.equal((await websubs.list("movie", "tt1234567")).unanswered, undefined);
+  fail = error("status", 404);
+  assert.equal((await websubs.list("movie", "tt1234567")).unanswered, undefined, "404: it has none");
+  fail = error("deadline", 504);
+  assert.equal((await websubs.list("movie", "tt1234567")).unanswered, true);
+  assert.ok(urls.every((x) => x.opts.deadlineMs === 4000));
+  urls.length = 0;
+  await websubs.list("movie", "tt1234567", null, null, { patient: true });
+  assert.ok(urls.length === 2 && urls.every((x) => x.opts.deadlineMs === undefined));
+});
+
 // ---------- formats that arrive wearing an .srt name ----------
 //
 // A real library turned up three of these, and every one of them is unplayable

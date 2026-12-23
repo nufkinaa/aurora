@@ -404,18 +404,31 @@ const run = async (job) => {
   if (hasHebrew(item.subtitles)) return { ok: false, why: "has Hebrew now" };
   // the providers first: a person's translation beats a model's
   if (!job.skipProviders) {
-    const r = await deps.providerFetch(job.id, "he").catch(() => null);
+    const r = await deps.providerFetch(job.id, "he").catch(() => ({ unanswered: true }));
     item = fresh();
-    if ((r && r.tracks && r.tracks.length) || (item && hasHebrew(item.subtitles))) return { ok: false, why: "the providers had Hebrew" };
+    if (!item) return { ok: false, why: "gone from the library" };
+    if ((r && r.tracks && r.tracks.length) || hasHebrew(item.subtitles)) {
+      events.emit("ready", { video: job.video, id: job.id }); // (whoever is watching gets it now)
+      return { ok: false, why: "the providers had Hebrew" };
+    }
+    // A provider that did not answer is no "there is none". Nobody waits for a title
+    // that just landed: they are asked once more in an hour, before a model is.
+    if (r && r.unanswered && job.why === "landed" && !(store.data.tried[job.video] || {}).passing) {
+      putOff(job.video, "the subtitle providers did not answer");
+      deps.wait(61 * 60e3).then(() => ensure(job.id, { why: job.why })).catch(() => {});
+      return { ok: false, why: "the subtitle providers did not answer" };
+    }
   }
   let src = pickSource(item.subtitles);
+  let unanswered = false;
   if (!src) {
-    await deps.providerFetch(job.id, "en").catch(() => null);
+    const r = await deps.providerFetch(job.id, "en").catch(() => ({ unanswered: true }));
+    unanswered = !!(r && r.unanswered);
     item = fresh();
     src = item ? pickSource(item.subtitles) : null;
   }
   if (!src) {
-    remember(job.video, "no subtitle to translate from");
+    (unanswered ? putOff : remember)(job.video, "no subtitle to translate from");
     return { ok: false, why: "no subtitle to translate from" };
   }
   const o = opts();
