@@ -214,8 +214,8 @@ const extractRun = (videoPath, indices, opts = {}) =>
     fs.mkdirSync(VTT_CACHE_DIR, { recursive: true });
     const { lines } = opts;
     const args = ["-v", "error", "-nostdin", ...inputOf(videoPath, lines)];
-    const parts = todo.map((i) => { const file = cacheFileFor(videoPath, mtime, i); return { i, file, part: partOf(file) }; });
-    for (const { i, part } of parts) args.push("-map", `0:s:${lines ? lines.indices.indexOf(i) : i}`, "-f", "webvtt", "-y", part);
+    const parts = new Map(todo.map((i) => [i, partOf(cacheFileFor(videoPath, mtime, i))]));
+    for (const [i, part] of parts) args.push("-map", `0:s:${lines ? lines.indices.indexOf(i) : i}`, "-f", "webvtt", "-y", part);
     let proc;
     try {
       proc = spawn(config.FFMPEG, args, { stdio: [lines ? "pipe" : "ignore", "ignore", "pipe"], windowsHide: true });
@@ -229,10 +229,11 @@ const extractRun = (videoPath, indices, opts = {}) =>
     const killer = setTimeout(() => { try { proc.kill("SIGKILL"); } catch {} }, opts.timeoutMs || 30 * 60 * 1000);
     const finish = (code) => {
       clearTimeout(killer);
-      for (const { i, file, part } of parts) {
-        if (code === 0) keep(part, file);
-        else drop(part);
-        try { out[i] = cachedText(videoPath, i, file); } catch {}
+      for (const i of todo) {
+        const f = cacheFileFor(videoPath, mtime, i);
+        if (code === 0) keep(parts.get(i), f);
+        else drop(parts.get(i));
+        try { out[i] = cachedText(videoPath, i, f); } catch {}
       }
       if (code !== 0) console.error(`[subs] extracting ${todo.length} track(s) from ${path.basename(videoPath)} failed:`, stderr.trim().slice(-200) || code);
       resolve(out);
