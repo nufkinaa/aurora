@@ -21,6 +21,8 @@ export type OnSignedIn = (profileId: string, token: string, session: string, ext
  *  locked to that child, as entering from "Who's watching?" does. */
 export function useFinish(onSignedIn: OnSignedIn) {
   const done = useRef(false);
+  const signedIn = useRef(onSignedIn);
+  signedIn.current = onSignedIn;
   const finish = useCallback(
     (r: Partial<SigninResult>, typed: string | null = null) => {
       if (done.current || !r.profile?.id || !r.profileToken || !r.session) return;
@@ -29,9 +31,9 @@ export function useFinish(onSignedIn: OnSignedIn) {
       if (kids && typeof kids.maxAge === 'number') saveKidsLock({id, maxAge: kids.maxAge});
       else loadKidsLock().then(l => l && clearKidsLock());
       pushRecentProfile(id).catch(() => {});
-      onSignedIn(id, r.profileToken, r.session, r.mustReset ? {mustReset: true, typed} : undefined);
+      signedIn.current(id, r.profileToken, r.session, r.mustReset ? {mustReset: true, typed} : undefined);
     },
-    [onSignedIn],
+    [],
   );
   return {finish, done};
 }
@@ -84,7 +86,9 @@ export function PhoneCode({title, notice, admin, finish, done, children}: {title
       live = false;
       stop();
     };
-  }, [finish, done, admin]);
+    // (the admin's name comes in a moment after the page: no reason for another code)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [finish, done]);
   const base = getBaseUrl();
   return (
     <CodePage
