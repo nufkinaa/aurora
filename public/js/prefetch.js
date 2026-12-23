@@ -100,7 +100,8 @@ export const warmTitle = (item, { art = false } = {}) => {
   // Home until the new one paints, the billboard's timer): not this
   // profile's to ask for — a kids profile is refused it
   if (libId && state.library && ![...(state.library.movies || []), ...(state.library.shows || [])].some((x) => x.id === libId)) return;
-  const key = `${item.imdbId || ""}|${item.showId || id}`;
+  // (with its picture is another matter than without: what was asked for already is in hand)
+  const key = `${art ? "art|" : ""}${item.imdbId || ""}|${item.showId || id}`;
   if (Date.now() - (warmedTitles.get(key) || 0) < TITLE_AGAIN_MS) return;
   warmedTitles.set(key, Date.now());
   if (libId) quiet(api.item(libId, { low: true }));
