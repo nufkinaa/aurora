@@ -323,6 +323,7 @@ describe('in a room', () => {
     await told('party_state', {code: 'ABCD', playing: true, position: 2000, at: Date.now() + 400, now: Date.now(), kind: 'seek', by: 'Dana'});
     await wait(6000);
     expect(waits()).toEqual([true, true]);
+    expect(mockSent.filter(d => d.type === 'party_buffer').pop()!.position).toBe(2000); // (not where it still stood)
   });
 
   test('...and its word that it waits, which crossed the jump on the way, is taken back when it is there', async () => {

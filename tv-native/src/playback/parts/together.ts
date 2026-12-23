@@ -71,10 +71,10 @@ const makeSync = (p: Session) => {
   };
   const heavy = () => p.s.onServer || p.isTorrent;
   const settling = () => p.s.buffering || p.pendingSeek != null;
-  // Its film is not there: the others wait for it.
+  // Its film is not there: the others wait for it, where it is or is on its way to.
   const stall = () => {
     p.partyStalled = true;
-    if (!givenUp) sendPartyBuffering(true, p.time());
+    if (!givenUp) sendPartyBuffering(true, p.s.seekPreview ?? p.time());
   };
   // It is there again. (They have gone on without it: to where they are now.)
   const ready = () => {
