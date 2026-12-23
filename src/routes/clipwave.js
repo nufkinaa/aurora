@@ -36,6 +36,7 @@ const onlineLib = lazy(require, "../media/online");
 const subtitlesLib = lazy(require, "../media/subtitles");
 const subsyncLib = lazy(require, "../media/subsync");
 const metadataLib = lazy(require, "../media/metadata");
+const posterfallbackLib = lazy(require, "../media/posterfallback");
 const rangeserve = require("../lib/rangeserve");
 const langLib = lazy(require, "../lib/lang");
 
@@ -102,15 +103,16 @@ const creditsOf = (item) => {
   try { return xrayLib().cachedCredits(item.type === "show" ? "series" : "movie", imdbId) || { directors: [], studios: [] }; } catch { return { directors: [], studios: [] }; }
 };
 // The first time an item's details are asked for, its credits are looked up (X-Ray's
-// sources, kept on disk for a month): waited for this long at most.
-const CREDITS_WAIT_MS = 4000;
+// sources, kept on disk for a month), and so is a poster it has none of its own for:
+// waited for this long at most.
+const LOOK_WAIT_MS = 4000;
+const within = (look) => Promise.race([look.catch(() => null), new Promise((r) => setTimeout(r, LOOK_WAIT_MS).unref())]);
 const creditsFresh = async (item) => {
   const have = creditsOf(item);
   if (have.directors.length || have.studios.length) return have;
   const imdbId = imdbOf(item);
   if (!imdbId) return have;
-  const look = xrayLib().get({ type: item.type === "show" ? "series" : "movie", imdbId }).catch(() => null);
-  await Promise.race([look, new Promise((r) => setTimeout(r, CREDITS_WAIT_MS).unref())]);
+  await within(xrayLib().get({ type: item.type === "show" ? "series" : "movie", imdbId }));
   return creditsOf(item);
 };
 
@@ -458,10 +460,17 @@ router.get(`${BASE}/items/:id/file`, (req, res) => {
 });
 
 // ---------- 8. poster ----------
-const posterFileOf = (cover) => {
+const posterFileOf = async (cover) => {
   if (!cover) return null;
   let m = /^\/img\/meta\/([^/?#]+)/.exec(cover);
   if (m) { try { return onlineLib().posterFile(decodeURIComponent(m[1])); } catch { return null; } }
+  // a title without a cover of its own: the one found by its IMDb id (posterfallback.urlFor)
+  m = /^\/img\/poster\/(tt\d+)\?(.*)$/.exec(cover);
+  if (m) {
+    const q = new URLSearchParams(m[2]);
+    const name = await within(posterfallbackLib().resolve({ imdbId: m[1], type: q.get("type"), title: q.get("t") || "", year: Number(q.get("y")) || null }));
+    return name ? onlineLib().posterFile(name) : null;
+  }
   m = /^\/img\/([A-Za-z0-9_-]+)$/.exec(cover);
   if (m) {
     const entry = scanner.resolve(m[1]);
@@ -474,7 +483,7 @@ router.get(`${BASE}/items/:id/poster`, async (req, res) => {
   const hit = find(req.params.id);
   if (!hit) return fail(res, "not_found", `No item with id ${String(req.params.id).slice(0, 64)}`);
   const cover = hit.kind === "episode" ? hit.show.cover : hit.item.cover;
-  const src = posterFileOf(cover);
+  const src = await posterFileOf(cover);
   if (src && driveDown(src)) return fail(res, "busy", "The drive this file is on is not answering right now.", { retryAfter: 60 });
   if (!src || !fs.existsSync(src)) return fail(res, "not_found", "No poster for this item.");
   let out = src;
