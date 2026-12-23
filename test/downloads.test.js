@@ -20,6 +20,7 @@ test("safeName strips characters Windows refuses", () => {
   assert.equal(safeName('Deadpool & Wolverine: "Legacy"'), "Deadpool & Wolverine Legacy");
   assert.equal(safeName("Trailing dots..."), "Trailing dots");
   assert.equal(safeName("  spaced   out  "), "spaced out");
+  assert.equal(safeName("...And Justice for All"), "And Justice for All", "no hidden folder");
   assert.equal(safeName(""), "Untitled");
   assert.equal(safeName(null), "Untitled");
   assert.ok(!/[<>:"/\\|?*]/.test(safeName('a<b>c:d"e/f\\g|h?i*j')));

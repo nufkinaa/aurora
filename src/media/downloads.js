@@ -335,12 +335,14 @@ const markSeen = (id, viewer) => {
   return { job: publicJobFor(job, viewer) };
 };
 
-// Windows-safe folder/file component.
+// Windows-safe folder/file component, and none the library walk takes for hidden
+// ("...And Justice for All").
 const safeName = (s) =>
   String(s || "")
     .replace(/[<>:"/\\|?*\x00-\x1f]/g, "")
     .replace(/\s+/g, " ")
     .trim()
+    .replace(/^[. ]+/, "")
     .replace(/[. ]+$/, "") // no trailing dot/space (Windows)
     .slice(0, 120) || "Untitled";
 
