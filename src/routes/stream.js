@@ -810,6 +810,12 @@ router.get("/stream/transcode/:id/jit/:file", async (req, res) => {
     res.status(500).send(err.message);
   }
 });
+// The piece was swept or could not be read as it was sent: no player keeps that answer for the day it
+// would have kept the piece.
+router.use("/stream/transcode", (err, req, res, next) => {
+  if (!res.headersSent) res.removeHeader("Cache-Control");
+  next(err);
+});
 
 // (/base/:ss/index.m3u8?v=) so the player reuses one code path — and unlike
 // torrents, the file is complete on disk so ANY offset works (resume + seek).
