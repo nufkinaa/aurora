@@ -1,4 +1,5 @@
-// The wall of posters: what a change of the page around it costs, and in which order another list appears.
+// The wall of posters: what a change of the page around it costs, in which order another list appears,
+// and where the page stands when the focus comes to a poster.
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 import type {HeroItem} from '../../src/api';
@@ -76,6 +77,14 @@ test('another genre: the posters on the screen come first, and in the end all of
   expect(passes.map(p => p.length)).toEqual([12, 48]);
   expect(passes[0]).toEqual(many(12, 'b').map(i => i.id));
   expect(onScreen(r)).toEqual(many(60, 'b').map(i => i.id));
+});
+
+test('My List with three to watch: a poster under "Watched" does not send the page back to its start', () => {
+  show({groups: [{items: many(3, 'next')}, {title: 'Watched', items: many(8, 'seen')}], headH: 83});
+  act(() => mockSaw.focus[4]());
+  expect(mockSaw.scrolls).toEqual([]);
+  act(() => mockSaw.focus[1]());
+  expect(mockSaw.scrolls).toEqual([0]);
 });
 
 test('the next page is asked for before a held key is at the end', () => {

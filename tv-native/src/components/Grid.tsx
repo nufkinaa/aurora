@@ -148,8 +148,8 @@ export default function Grid({
   const {nodeAt, at, top} = useListFocus(first?.items.length ?? 0, () => list.current?.scrollToOffset({offset: 0, animated: false}));
   useImperativeHandle(ref, () => ({top}), [top]);
 
-  const now = useRef({items, onEnd});
-  now.current = {items, onEnd};
+  const now = useRef({items, onEnd, firstRow: 0});
+  now.current = {items, onEnd, firstRow: headToo ? first.items.length : 0};
   useEffect(() => () => artForget('grid'), []);
   const screens = isLowRam() ? SCREENS_LOW : SCREENS;
   const arrived = useArrived();
@@ -158,7 +158,7 @@ export default function Grid({
       at.current = index;
       cardFocused();
       warmItem(item, pageOf);
-      if (headToo && index < cols) list.current?.scrollToOffset({offset: 0, animated: true});
+      if (index < now.current.firstRow) list.current?.scrollToOffset({offset: 0, animated: true});
       // the pictures below what is mounted, once the remote rests
       artIdle('grid', () => {
         const from = (Math.floor(index / cols) + 2 + Math.round(((screens - 1) / 2) * ROWS_PER_SCREEN)) * cols;
@@ -166,7 +166,7 @@ export default function Grid({
       });
       if (index >= now.current.items.length - cols * NEAR_END) now.current.onEnd?.();
     },
-    [at, cols, screens, headToo],
+    [at, cols, screens],
   );
 
   useTVKeys(
