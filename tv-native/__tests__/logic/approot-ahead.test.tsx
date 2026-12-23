@@ -10,6 +10,8 @@ let mockOut: (how: {signedOut: boolean}) => void = () => {};
 let mockAudience: string | undefined;
 const mockAsked: string[] = [];
 let mockMe: () => Promise<unknown> = async () => ({user: {profileId: 'p1'}});
+let mockState: () => Promise<unknown> = async () => ({});
+let mockSignedIn = 'p1';
 // (a slow box: Home is made, and says so only when it is let)
 let mockHeld: (() => void)[] | null = null;
 jest.mock('react', () => {
@@ -28,8 +30,8 @@ jest.mock('../../src/api', () => {
     api: {
       ...real.api,
       me: () => (mockAsked.push('me'), mockMe()),
-      profileTokenFromSession: async () => (mockAsked.push('unlock'), {profileId: 'p1', token: 't2'}),
-      state: async () => (mockAsked.push('state'), {}),
+      profileTokenFromSession: async () => (mockAsked.push('unlock'), {profileId: mockSignedIn, token: 't2'}),
+      state: () => (mockAsked.push('state'), mockState()),
       profiles: async () => [],
     },
   };
@@ -91,6 +93,8 @@ beforeEach(async () => {
   mockWhere = URL;
   mockSaid = {url: URL, authMode: 'closed', imgBlur: true, hosts: []};
   mockMe = async () => ({user: {profileId: 'p1'}});
+  mockState = async () => ({});
+  mockSignedIn = 'p1';
   (saveSaid as jest.Mock).mockClear();
   await saveSnapshot({v: 1, at: Date.now(), server: URL, profileId: 'p1', audience: 'all', chars: 23, text: '{"rows":[],"hero":[]}  '});
 });
@@ -117,6 +121,27 @@ test('an open server is asked for the profile in the same way', async () => {
   await pass();
   expect(seen).toContain('runs 1');
   expect(mockAsked).toEqual(['state']);
+});
+
+test('the server started again and knows the unlock no more: a sign-in on this TV opens its own profile, never another', async () => {
+  const {ApiError} = jest.requireActual('../../src/api');
+  mockMode = 'open';
+  mockSaid = {...mockSaid, authMode: 'open'};
+  mockState = async () => Promise.reject(new ApiError(401, 'locked'));
+  await open();
+  await act(async () => mockPing(URL));
+  await pass();
+  expect(mockAsked).toEqual(['state', 'unlock']);
+  expect(seen).toContain('runs 1');
+  // the same, but it was somebody else who signed in here: p1 unlocked with a password at the wall after that
+  await act(async () => tree.unmount());
+  seen.length = made = 0;
+  mockSignedIn = 'p2';
+  await open();
+  await act(async () => mockPing(URL));
+  await pass();
+  expect(seen[seen.length - 1]).toBe('gate');
+  expect(seen.join()).not.toContain('runs');
 });
 
 test('a server never met before: nothing is guessed, and what it says is kept for the next start', async () => {

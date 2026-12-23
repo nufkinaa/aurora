@@ -64,3 +64,20 @@ test('one refused while flushing is dropped, the rest still go', async () => {
   await flushHeldMarks();
   expect(heldMarkCount()).toBe(0);
 });
+
+test('one that comes to a full list while the first is being sent costs only the oldest', async () => {
+  for (let i = 0; i < MARKS_HELD_MAX; i++) {
+    queue({status: 0, fail: true});
+    await api.playMark('m', {name: `n${i}`}).catch(() => {});
+  }
+  // the server is back and takes n0; one asked for before that runs out of time only now
+  queue({status: 0, fail: true, after: 5}, {status: 200, body: '{"ok":true}', after: 20});
+  const late = api.playMark('m', {name: 'late'}).catch(() => {});
+  const before = sent.length;
+  const flushed = flushHeldMarks();
+  queue(...Array.from({length: MARKS_HELD_MAX}, () => ({status: 200, body: '{"ok":true}'})));
+  await Promise.all([late, flushed]);
+  const names = sent.slice(before).map(x => JSON.parse(String(x.body)).name);
+  expect(names).toEqual([...Array.from({length: MARKS_HELD_MAX}, (_, i) => `n${i}`), 'late']);
+  expect(heldMarkCount()).toBe(0);
+});

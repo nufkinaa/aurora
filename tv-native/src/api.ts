@@ -80,27 +80,29 @@ export const getActiveProfile = () => activeProfile;
 // "kids:<age>" when it filtered them (its kids gate sends X-Aurora-Kids on
 // every answer it filters — src/lib/kids.js), "all" when it did not. Read
 // off any answer the gate covers (everything under /api/ but the admin,
-// sign-in and kids routes), for the profile the request named (in its path,
-// else X-Profile). Home's snapshot (homeSnapshot.ts) is only painted for the
+// sign-in and kids routes, and /api/me, which says it in words), for the
+// profile the request named (in its path, else the X-Profile it was sent
+// with). Home's snapshot (homeSnapshot.ts) is only painted for the
 // audience the profile has now. Keyed by profile: never read for another.
 const audiences = new Map<string, string>();
 const PROFILE_PATH = /^\/api\/profiles\/([^/?]+)/;
-function noteAudience(path: string, res: Response) {
+function noteAudience(who: string, kids: string | null) {
+  const said = kids ? `kids:${kids}` : 'all';
+  const was = audiences.get(who);
+  audiences.set(who, said);
+  // (children mode: an answer for the profile this app is in that is
+  // filtered differently from the last one — the account went into or out
+  // of children mode while the socket was not listening; childMode.ts asks)
+  if (was !== undefined && was !== said && who === activeProfile && audienceCb) {
+    try { audienceCb(who, said); } catch {}
+  }
+}
+function readAudience(path: string, res: Response, sentAs: string | null) {
   try {
-    if (!path.startsWith('/api/') || /^\/api\/(admin|auth|kids)(\/|$|\?)/.test(path)) return;
+    if (!path.startsWith('/api/') || /^\/api\/(admin|auth|kids|me)(\/|$|\?)/.test(path)) return;
     const m = PROFILE_PATH.exec(path);
-    const who = m ? decodeURIComponent(m[1]) : activeProfile;
-    if (!who) return;
-    const kids = res.headers && typeof res.headers.get === 'function' ? res.headers.get('x-aurora-kids') : null;
-    const said = kids ? `kids:${kids}` : 'all';
-    const was = audiences.get(who);
-    audiences.set(who, said);
-    // (children mode: an answer for the profile this app is in that is
-    // filtered differently from the last one — the account went into or out
-    // of children mode while the socket was not listening; childMode.ts asks)
-    if (was !== undefined && was !== said && who === activeProfile && audienceCb) {
-      try { audienceCb(who, said); } catch {}
-    }
+    const who = m ? decodeURIComponent(m[1]) : sentAs;
+    if (who) noteAudience(who, res.headers && typeof res.headers.get === 'function' ? res.headers.get('x-aurora-kids') : null);
   } catch {}
 }
 let audienceCb: ((profileId: string, said: string) => void) | null = null;
@@ -115,9 +117,16 @@ export const audienceOf = (profileId: string | null): string | undefined => (pro
 export const getToken = () => token;
 // The auth mode the last successful ping reported: 'open' | 'transition' |
 // 'closed'. Boot reads it to pick gate-vs-login; it is advisory anywhere else
-// (the server enforces per request).
+// (the server enforces per request). Every later answer that names it counts too: a TV runs for weeks, and the
+// owner may change it meanwhile.
 let authMode = 'open';
 export const getAuthMode = () => authMode;
+const sayingMode = async <T extends {authMode?: string}>(path: string): Promise<T> => {
+  const from = baseUrl;
+  const r = await request<T>(path);
+  if (r.authMode && from === baseUrl) authMode = r.authMode;
+  return r;
+};
 // The app-level reaction to a 401 {signinRequired:true} — App.tsx registers
 // "clear credentials, show the login screen". One hook, so no screen has to
 // remember; fired at most once per burst. `signedOut`: the server said the
@@ -1037,7 +1046,11 @@ const requestLimitMs = (path: string, options: RequestInit = {}) => {
 // twenty pictures shared it, 2026-10-08.) XMLHttpRequest, because it is the
 // one network API here that reports progress.
 const IDLE_MS = 30000;
-const fetchBounded = (url: string, init: RequestInit, firstByteMs: number): Promise<Response> =>
+// The long answers (40 KB to over a megabyte). As text React Native hands them over 8 KB at a time, each piece
+// a turn of the thread the keys are answered on, only to put it behind the ones before: thirty for a long watch
+// history. As a blob they come over whole, once; progress still says that they are on their way.
+const LONG = /^\/api\/(home|library|search|profiles\/[^/?]+\/(state|watchlist|calendar|watch-history))(\?|$)/;
+const fetchBounded = (url: string, init: RequestInit, firstByteMs: number, long: boolean): Promise<Response> =>
   new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     let timer: ReturnType<typeof setTimeout> | null = null;
@@ -1057,7 +1070,7 @@ const fetchBounded = (url: string, init: RequestInit, firstByteMs: number): Prom
     };
     xhr.open(String(init.method || 'GET').toUpperCase(), url, true);
     for (const [k, v] of Object.entries((init.headers as Record<string, string>) || {})) xhr.setRequestHeader(k, v);
-    xhr.responseType = 'text';
+    xhr.responseType = long ? 'blob' : 'text';
     xhr.onprogress = () => arm(IDLE_MS, 'The connection went quiet');
     xhr.onreadystatechange = () => {
       if (xhr.readyState === 2) arm(IDLE_MS, 'The connection went quiet'); // headers in: the first byte
@@ -1075,7 +1088,11 @@ const fetchBounded = (url: string, init: RequestInit, firstByteMs: number): Prom
       }
       // (a 304 has no body by definition — and a Response that follows the
       // standard refuses to be built with one, even an empty string)
-      resolve(new Response(xhr.status === 304 ? null : xhr.response, {status: xhr.status, statusText: xhr.statusText, headers: h}));
+      const answer = (body: string | null) => resolve(new Response(body, {status: xhr.status, statusText: xhr.statusText, headers: h}));
+      const got = xhr.response as string | (Blob & {close: () => void});
+      if (typeof got === 'string') return answer(xhr.status === 304 ? null : got);
+      const text: Promise<string | null> = xhr.status === 304 ? Promise.resolve(null) : new Response(got).text();
+      text.then(answer, () => reject(new ApiError(0, 'Cannot reach server'))).finally(() => got.close()); // (its bytes, held on the native side)
     };
     arm(firstByteMs, 'The server took too long to answer');
     xhr.send(init.body == null ? null : (init.body as string));
@@ -1118,11 +1135,11 @@ export const flushHeldMarks = async (): Promise<void> => {
           headers: {'Content-Type': 'application/json'},
           body: JSON.stringify({...m.body, queued: Math.round((Date.now() - m.at) / 1000)}),
         });
-        heldMarks.shift();
       } catch (e) {
         if (e instanceof ApiError && e.status === 0) return; // still away: keep them all
-        heldMarks.shift(); // refused: drop this one, go on
+        // refused: drop this one, go on
       }
+      heldMarks = heldMarks.filter(x => x !== m); // (not "the first": the list may have moved on while it was sent)
     }
   } finally {
     flushingMarks = false;
@@ -1142,9 +1159,11 @@ async function send(path: string, options: RequestInit = {}, allow304 = false, q
   const headers: Record<string, string> = {
     ...(options.headers as Record<string, string>),
   };
+  const [sentToken, sentSession] = [token, session];
   if (token) headers['X-Profile-Token'] = token;
   if (session) headers['X-Session'] = session;
-  if (activeProfile) headers['X-Profile'] = activeProfile;
+  const sentAs = activeProfile;
+  if (sentAs) headers['X-Profile'] = sentAs;
   // [auth-round] which app is asking: the server keeps it on a new session
   // (a TV session never changes a password without the old one).
   headers['X-Aurora-App'] = isPhone() ? 'phone' : 'tv';
@@ -1160,13 +1179,12 @@ async function send(path: string, options: RequestInit = {}, allow304 = false, q
       // viewer's report, 2026-10-08) — nothing was wrong with the box. The
       // timer is raced rather than relied on through AbortController (see
       // pingUrl for why); a late answer after the race is simply dropped.
-      res = await fetchBounded(baseUrl + path, {...options, headers}, requestLimitMs(path, options));
+      res = await fetchBounded(baseUrl + path, {...options, headers}, requestLimitMs(path, options), LONG.test(path));
     } catch (e) {
-      if (e instanceof ApiError) throw e;
+      // Nobody answered (fetchBounded says why): counted and noted like a refusal is.
       httpFailed(options.method, path, 0); // [analytics] by its shape, never the address
       trailRequest(options.method, path, 0, Date.now() - t0); // [report trail]
-      // Network-level failure (server down, wrong IP, wifi) — normalize to a
-      // friendly, catchable shape instead of a raw TypeError.
+      if (e instanceof ApiError) throw e;
       throw new ApiError(0, 'Cannot reach server');
     }
     // "Too many requests at once" (server 1.6.93: more than a few heavy reads
@@ -1186,8 +1204,9 @@ async function send(path: string, options: RequestInit = {}, allow304 = false, q
   }
   trailRequest(options.method, path, res.status, Date.now() - t0); // [report trail]
   // the server answers again: the play marks held while it did not go now
-  if (res.ok && heldMarks.length) setTimeout(flushHeldMarks, 0);
-  if (res.ok) noteAudience(path, res);
+  // (304 is an answer too: at rest on Home there is hardly another)
+  if ((res.ok || res.status === 304) && heldMarks.length) setTimeout(flushHeldMarks, 0);
+  if (res.ok || res.status === 304) readAudience(path, res, sentAs); // (at rest most answers are a 304)
   if (!res.ok && !(allow304 && res.status === 304)) {
     httpFailed(options.method, path, res.status); // [analytics] "GET /api/item/:id → 404", counted
     // The server writes its error bodies for viewers ("too many attempts —
@@ -1196,11 +1215,17 @@ async function send(path: string, options: RequestInit = {}, allow304 = false, q
     try {
       body = await res.json();
     } catch {}
+    // Without a word from Aurora: what stands before it (Caddy) says that nobody is there, as it does while
+    // the server starts again. That is no answer, not a refusal: waited for, held and said like one.
+    if (!body.error && res.status >= 502 && res.status <= 504) throw new ApiError(0, 'Cannot reach server');
     const err = new ApiError(res.status, body.error || `${res.status} ${path}`);
     if (body.pinRequired) err.pinRequired = true;
     if (typeof body.code === 'string') err.code = body.code;
     if (typeof body.field === 'string') err.field = body.field;
     if (typeof body.retryAfter === 'number') err.retryAfter = body.retryAfter;
+    // An answer long on its way can refuse a credential that is no longer the one held here (somebody signed
+    // in again, a new password was saved): it says nothing about the new one.
+    const ours = sentToken === token && sentSession === session;
     // FIRST, and instead of signinRequired: the refusal of a must-reset
     // credential carries both (401 {signinRequired, passwordResetRequired,
     // profileId}). Read as a plain "sign in again" it would clear the very
@@ -1208,7 +1233,7 @@ async function send(path: string, options: RequestInit = {}, allow304 = false, q
     // round: sign in, refused, sign in.
     if (body.passwordResetRequired) {
       err.passwordResetRequired = true;
-      if (resetRequiredCb && Date.now() - resetFiredAt > 3000) {
+      if (ours && resetRequiredCb && Date.now() - resetFiredAt > 3000) {
         resetFiredAt = Date.now();
         resetRequiredCb(typeof body.profileId === 'string' ? body.profileId : null);
       }
@@ -1218,7 +1243,7 @@ async function send(path: string, options: RequestInit = {}, allow304 = false, q
       // The wall went up (mode flipped, session revoked/expired): route the
       // app to the login screen — once per burst, because every in-flight
       // request on the screen fails together.
-      if (!quietSignin && signinRequiredCb && Date.now() - signinFiredAt > 3000) {
+      if (ours && !quietSignin && signinRequiredCb && Date.now() - signinFiredAt > 3000) {
         signinFiredAt = Date.now();
         signinRequiredCb({signedOut: !!body.signedOut});
       }
@@ -2136,7 +2161,7 @@ export const api = {
     }>('/api/downloads', fields),
   // ---- sign-in (prompt 10) ----
   serverInfo: () =>
-    request<{
+    sayingMode<{
       adminName?: string;
       authMode: string;
       google?: boolean;
@@ -2152,7 +2177,7 @@ export const api = {
   // cannot be asked is taken to have them on (the request itself then says).
   torrentsOff: () =>
     memo('server-info:torrents', 5 * 60000, () =>
-      request<{torrents?: boolean}>('/api/server-info').then(i => i.torrents === false),
+      sayingMode<{authMode?: string; torrents?: boolean}>('/api/server-info').then(i => i.torrents === false),
     ).catch(() => false),
   // Is the stored session alive? user === null means no/dead session.
   // With a must-reset credential: `user: null, passwordResetRequired: true`
@@ -2160,14 +2185,14 @@ export const api = {
   // `user.kids`: whom this account's answers are filtered for, known before anything else is asked (Home
   // is drawn from last evening's answer at once: homeSnapshot.ts). Older servers do not say.
   me: async () => {
-    const r = await request<{
+    const r = await sayingMode<{
       authMode: string;
       user: (SigninUser & {mustReset?: boolean; kids?: {maxAge: number} | null}) | null;
       mustReset?: boolean;
       passwordResetRequired?: boolean;
       resetProfile?: {id: string; name: string; avatar?: string | null; color?: string | null} | null;
     }>('/api/me');
-    if (r.user?.profileId && r.user.kids !== undefined) audiences.set(r.user.profileId, r.user.kids ? `kids:${r.user.kids.maxAge}` : 'all');
+    if (r.user?.profileId && r.user.kids !== undefined) noteAudience(r.user.profileId, r.user.kids ? String(r.user.kids.maxAge) : null);
     return r;
   },
   // Username OR email + the profile's password.
