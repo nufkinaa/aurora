@@ -351,6 +351,16 @@ test("the offline worker's list (/sw-manifest.json) is the page, the stylesheet 
   }
 });
 
+test("a module is kept once, however its address is spelled: nobody fills the server's memory by asking", () => {
+  const dir = tmpPublic({ "js/a.js": "export const a = 1;\n" });
+  const serve = jsassets.serve(dir);
+  const ask = (p) => { let went = "answered"; serve({ path: p, query: {}, headers: {}, method: "GET" }, { setHeader() {}, send() {}, end() {} }, () => { went = "not a module"; }); return went; };
+  assert.equal(ask("/js/a.js"), "answered");
+  const kept = jsassets._internals.assets.size;
+  for (const p of ["/js//a.js", "/js/./a.js", "/js/././a.js", "/js//./a.js", "/js//a.js.map"]) assert.equal(ask(p), "not a module", p);
+  assert.equal(jsassets._internals.assets.size, kept);
+});
+
 // ---- a server that is stopping, and the build after it (1.6.93: lib/shutdown.js) ----
 test("through the shutdown middleware a module still arrives whole (pre-compressed too); after a restart an old tab's old address gets the current code, not a year's licence", async () => {
   const http = require("http");
