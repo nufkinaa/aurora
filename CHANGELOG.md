@@ -75,7 +75,7 @@ Everything is quicker, on every device, and Aurora is at home on a tablet. No pi
 
 **The server**
 
-- **A restart turns nobody away**: requests wait for the next server instead of failing.
+- **A restart turns nobody away** when Aurora runs under its keeper: requests wait for the next server instead of failing. (Restart the keeper itself once after this update.)
 - **"Make room" no longer holds everybody up** (half a minute, on a large library).
 - **It no longer stands still** while a film lands, thirty people come home at once, or the lists are made: those are done a few milliseconds at a time. Its longest pause on a busy evening fell from 160 to 60 ms.
 - **A finished download is in the library at once**, copied 3 to 12 times faster on Windows; poster and subtitles follow.
