@@ -198,7 +198,7 @@ const episodeLookup = () => {
 const whoAsked = (j) => {
   if (!j) return null;
   try {
-    const p = j.profile && require("../profiles").list().find((x) => x.id === j.profile);
+    const p = require("../profiles").list().find((x) => x.id === j.profile);
     if (p && p.name) return p.name;
   } catch {}
   if (j.profileName) return j.profileName;
