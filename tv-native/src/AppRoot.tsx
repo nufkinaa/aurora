@@ -607,7 +607,7 @@ export default function AppRoot({ui}: {ui: RootUi}) {
     const ask = () => {
       const pid = profileRef.current;
       // (no such page is also what an older server says of the question itself: only the history's word counts)
-      if (pid && stageRef.current === 'home' && !isHeld()) api.childMode(pid).catch(e => void (e?.status === 404 && api.state(pid).catch(() => {})));
+      if (pid && stageRef.current === 'home') api.childMode(pid).catch(e => void (e?.status === 404 && api.state(pid).catch(() => {})));
     };
     // This profile is shut to the TV (api.ts says when): the wall, which asks for its password. Not over a film.
     onLockedOut((of, gone) => {
@@ -615,6 +615,7 @@ export default function AppRoot({ui}: {ui: RootUi}) {
       leaveRef.current(gone ? 'This profile was deleted' : 'You were signed out — sign in again.');
     });
     // Home is refused nothing, it only loses its rows: so it is asked once when the server is back, and when the TV is.
+    // (Also behind a film: Home is read when that is left, and then leads to the wall.)
     const awake = AppState.addEventListener('change', now => now === 'active' && ask());
     const offs = [
       onMessage('welcome', () => {

@@ -194,6 +194,40 @@ test('not over a film; and the place it was left at is there when they are back'
   expect(saved[0].body.at).toBeLessThanOrEqual(saved[0].body.sentAt as number);
 });
 
+test('a film was opened and left at once: Home behind it is not read as nobody\'s', async () => {
+  holdLibraryRefresh('player:2', true);
+  good = 't2';
+  await act(async () => void api.state('dana').catch(() => {}));
+  await pass();
+  expect(now).toBe('home');
+  holdLibraryRefresh('player:2', false);
+  sent.length = 0;
+  const went = jest.fn();
+  await act(async () => void (await api.home('dana').catch(went)));
+  expect(went.mock.calls[0]?.[0]).toMatchObject({status: 401});
+  await pass();
+  expect(sent.filter(s => s.url.includes('/api/home'))).toHaveLength(0);
+  expect([now, notice]).toEqual(['gate', 'You were signed out — sign in again.']);
+  await act(async () => choose('dana', 't2'));
+  await act(async () => void (await api.home('dana')));
+  await pass();
+  expect(now).toBe('home');
+  expect(sent.filter(s => s.url.includes('/api/home'))).toHaveLength(1);
+});
+
+test('the server started again behind a film that stands: known once one is back on Home', async () => {
+  await hears('welcome');
+  holdLibraryRefresh('player:3', true);
+  good = 't2';
+  await hears('welcome');
+  await pass();
+  expect(now).toBe('home');
+  holdLibraryRefresh('player:3', false);
+  await act(async () => void (await api.home('dana').catch(() => {})));
+  await pass();
+  expect(now).toBe('gate');
+});
+
 test('somebody else gets in: the place of the one before is not theirs', async () => {
   good = 't2';
   await act(async () => void api.saveProgress('dana', 'film1', 4200, 6000).catch(() => {}));
