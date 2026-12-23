@@ -156,7 +156,7 @@ const flush = (force = false) => {
 function arm() {
   if (!timer) timer = setTimeout(flush, FLUSH_MS);
 }
-tel.wire({poke: arm, version: runningVersion()});
+tel.wire({poke: arm, version: runningVersion(), app: appId()});
 
 // track('feat', {f: 'party_start'}) — props are short strings, numbers, booleans.
 export const track = (name: string, props: Record<string, string | number | boolean> = {}) => {

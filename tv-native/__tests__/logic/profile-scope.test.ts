@@ -324,6 +324,7 @@ const DEVICE: Record<string, Record<string, string>> = {
   'telemetry.ts': {
     iid: 'this install’s id (one per box, never per person)',
     ready: 'the install id has been read',
+    start: 'what the wall and the sign-in are called',
     screen: 'which screen is on show',
     lastInput: 'the idle gate: when the remote was last used',
     firstBatch: 'this run’s first batch',

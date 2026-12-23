@@ -487,3 +487,34 @@ test('a copy on the phone is a film as well: an end in it is “while playing”
   expect(sent.flatMap(b => b.tel?.t || []).filter(t => t[0] === 'seek_resume')).toEqual([['seek_resume', 60, 'offline']]);
   expect(await lastRun(new Map(store))).toEqual(['the last run ended while playing']);
 });
+
+test('at the wall and the sign-in nobody is on the page the last person left', async () => {
+  const {tel, enter, change, store} = boot();
+  await wait(100);
+  enter('ann');
+  tel.setScreen('tv:player');
+  tel.playFirstFrame(900, {});
+  await wait(100);
+  change();
+  change(); // the wall is up
+  tel.uiHit('profile.pick');
+  tel.httpFailed('POST', '/api/profiles/ben/unlock', 500);
+  await wait(100);
+  expect(JSON.parse(store.get('aurora.telRun')!).s).toBe('fg');
+  change();
+  enter('ben');
+  await wait(21000);
+  const his = sent.find(b => b.profile === 'ben');
+  expect(his?.tel?.e?.map(e => (e as {r?: string}).r)).toEqual(['tv:start']);
+  expect(his?.tel?.u?.map(u => u.slice(0, 2))).toEqual([['tv:start', 'profile.pick']]);
+});
+
+test('…and on a phone it is the phone’s', async () => {
+  (globalThis as {__AURORA_PHONE__?: boolean}).__AURORA_PHONE__ = true;
+  const {tel, enter} = boot();
+  await wait(100);
+  tel.reportError('js', 'before the first page');
+  enter('ann');
+  await wait(21000);
+  expect(sent[0].tel?.e?.map(e => (e as {r?: string}).r)).toEqual(['phone:start']);
+});

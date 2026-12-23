@@ -61,7 +61,8 @@ const timers = new Timers(now);
 
 let iid = '';
 let ready = false; // the install id and the day's count have been read
-let screen = 'tv:start'; // "tv:home", "tv:browse/movie" — from the navigator's own route event
+let start = 'tv:start'; // no page yet, the wall, the sign-in
+let screen = start; // "tv:home", "tv:browse/movie" — from the navigator's own route event
 let lastInput = 0;
 let firstBatch = true;
 let poke: () => void = () => {};
@@ -79,10 +80,13 @@ export const setOff = (v: boolean) => {
   timers.value = (name: string, ms: number, dim?: string) => (off ? null : value(name, ms, dim));
 }
 
-/** usage.ts: "call me when there is something to carry", and this build's version. */
-export const wire = (o: {poke: () => void; version: string}) => {
+/** usage.ts: "call me when there is something to carry", this build's version, and which app this is. */
+export const wire = (o: {poke: () => void; version: string; app: string}) => {
   poke = o.poke;
   version = o.version;
+  const first = `${o.app}:start`;
+  if (screen === start) screen = first;
+  start = first;
   boot();
 };
 
@@ -367,7 +371,7 @@ export const setScreen = (pattern: string, back = false) => {
   if (active && inPlayer !== was) markRun(inPlayer ? 'play' : 'fg');
   // Home after another screen (a new person is asked what they like first, a link opened a title) is not
   // what a start or the wall is timed to.
-  if (!pattern.endsWith(':home')) {
+  if (pattern !== start && !pattern.endsWith(':home')) {
     gateAt = 0;
     homeSeen = true;
   }
@@ -526,6 +530,7 @@ export const clear = () => {
 // nothing left to send.
 registerProfileCache('telemetry', () => {
   off = false;
+  setScreen(start); // (their pages are gone: the wall is none of them)
   homeSeen = true; // (this start did not open straight onto Home)
   timers.cancel('ws_reconnect'); // (the next person's connection was never lost)
 });
