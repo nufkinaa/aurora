@@ -45,6 +45,15 @@ Start one by hand to click around in it: `node scripts/ui-test-server.js` prints
 | Test Show, episodes 1 to 3 | next episode, Up next, Still watching |
 | Test Film Three | dropped into a running library by the live-update test |
 
+### The robot that presses everything
+
+`test/ui/press-*.test.js` open every page as an iPhone and as an iPad, press every control with a finger (and hold it, and swipe the rows), and go on inside every sheet. A press has to do something, Back has to lead back, and nothing may fail, lie under something else, be smaller than a fingertip or be cut off. The pages are a list in `test/ui/support/pages.js`: a new page needs one line there. It is Chrome with what is known to differ on an iPhone (`support/iphone.js`, `support/apple.js`), not Safari.
+
+```
+PRESS="iPhone: My List" PRESS_LOG=1 node test/ui/press-1.test.js   # one page, and what each press did
+PRESS_SHOTS=dir node test/ui/press-2.test.js                       # a picture of every page and sheet
+```
+
 ### Writing one
 
 ```js

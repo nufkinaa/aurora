@@ -141,7 +141,8 @@ const inPage = () => {
       const left = Math.min(...rects.map((b) => b.left)), right = Math.max(...rects.map((b) => b.right)), bottom = Math.max(...rects.map((b) => b.bottom));
       const said = `"${t.data.trim().slice(0, 40)}"`;
       let fine = false, dots = false, layer = null;
-      const box = { l: left, r: right, t: Math.min(...rects.map((b) => b.top)), b: bottom };
+      const air = rects[0].height * 0.2; // (over and under the letters of a line)
+      const box = { l: left, r: right, t: Math.min(...rects.map((b) => b.top)) + air, b: bottom - air };
       for (let p = n; p && p !== document.body && !fine; p = p.parentElement) {
         const cs = getComputedStyle(p), b = p.getBoundingClientRect();
         if (cs.textOverflow === "ellipsis" || cs.webkitLineClamp !== "none") dots = true; // (it says so itself: …)
@@ -158,7 +159,7 @@ const inPage = () => {
         if (cs.overflowY !== "visible") { box.t = Math.max(box.t, b.top); box.b = Math.min(box.b, b.bottom); }
         if (!layer && /fixed|sticky/.test(cs.position)) layer = p;
       }
-      for (const o of all) if (o.layer === layer && o.n !== n && Math.min(o.box.r, box.r) - Math.max(o.box.l, box.l) > 2 && Math.min(o.box.b, box.b) - Math.max(o.box.t, box.t) > 7) out.push(`${o.said} and ${said} lie on each other`);
+      for (const o of all) if (o.layer === layer && o.n !== n && Math.min(o.box.r, box.r) - Math.max(o.box.l, box.l) > 2 && Math.min(o.box.b, box.b) - Math.max(o.box.t, box.t) > 3) out.push(`${o.said} and ${said} lie on each other`);
       all.push({ n, layer, box, said });
     }
     return [...new Set(out)];
@@ -331,6 +332,7 @@ const press = async (h, { which, person, all = false, deep = 3, allow = [], seen
   const acted = async (c, how, patience) => {
     let p = await on("place", c);
     if (p && p.keys) { await page.evaluate(() => document.activeElement.blur()); await sleep(200); p = await on("place", c); } // (put away first, as one does)
+    for (let i = 0; i < 5 && p && p.covered; i++) { await sleep(300); p = await on("place", c); } // (a page that is still coming in)
     if (!p) return { gone: true };
     if (p.covered) return { covered: p.covered };
     await sleep(30);

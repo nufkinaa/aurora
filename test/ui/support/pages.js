@@ -45,7 +45,7 @@ const PAGES = [
   { name: "Downloads: full", hash: "#/downloads", ready: ".dl-row", jobs: true },
   { name: "You", hash: "#/you", ready: ".you-lines .line", only: "iPhone" },
   { name: "Settings", hash: "#/preferences", iPad: GROUPS },
-  ...["account", "watching", "watched", "subtitles", "downloads", "devices"].map((g) => ({ name: `Settings: ${g}`, hash: `#/preferences/${g}`, ready: LINES, iPad: GROUPS })),
+  ...["account", "watching", "watched", "subtitles", "downloads", "devices"].map((g) => ({ name: `Settings: ${g}`, hash: `#/preferences/${g}`, ready: LINES, iPad: g === "watched" ? {} : GROUPS })), // (what was watched is a page under Watching)
   { name: "Help me choose", hash: "#/choose", ready: ".screen .btn" },
   { name: "Choose together", hash: "#/group", ready: ".lobby" },
   { name: "Wrapped", hash: "#/wrapped", as: "Wren", ready: ".year" },
