@@ -86,13 +86,15 @@ const inPage = () => {
     for (const [p, left, top, x, y] of still) { if (x) p.scrollLeft = left; if (y) p.scrollTop = top; }
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     if (!n.isConnected) n = find(c) || n; // (the same one: the same film may stand in two rows)
+    // (a bar that went away as the page went down is back as soon as one goes up)
+    if (n.closest(".bar") && n.getBoundingClientRect().bottom <= 0) { scrollTo({ top: 0, behavior: "instant" }); for (let i = 0; i < 20 && n.getBoundingClientRect().top < 0; i++) await new Promise((r) => setTimeout(r, 50)); }
     const label = n.matches("input") && (n.closest("label") || (n.id && document.querySelector(`label[for="${CSS.escape(n.id)}"]`)));
     const b = n.getBoundingClientRect();
     let by = null;
     for (const [fx, fy] of [[0.5, 0.5], [0.3, 0.5], [0.7, 0.5], [0.5, 0.3], [0.5, 0.75], [0.15, 0.5]]) {
       const x = b.left + b.width * fx, y = b.top + b.height * fy;
       const hit = document.elementFromPoint(x, y);
-      if (hit && (n.contains(hit) || (label && label.contains(hit)))) return { x, y, keys: y > visualViewport.height };
+      if (hit && (n.contains(hit) || (label && label.contains(hit)))) return { x, y, keys: y > visualViewport.height, on: words(n) };
       by = by || hit;
     }
     return { covered: by ? `${by.tagName.toLowerCase()}.${String(by.className.baseVal ?? by.className).split(" ")[0]} "${words(by).slice(0, 24)}"` : `it is off the screen (${Math.round(b.left)}, ${Math.round(b.top)})` };
@@ -137,6 +139,7 @@ const inPage = () => {
   // Letters cut off by their own box, and words that run off the screen.
   const cut = () => {
     const out = [], all = [];
+    const dock = document.querySelector(".dock")?.getBoundingClientRect(), rail = dock && dock.height > innerHeight / 2 ? dock.right : 0;
     const walk = document.createTreeWalker(scope(), NodeFilter.SHOW_TEXT);
     for (let t = walk.nextNode(); t; t = walk.nextNode()) {
       const n = t.parentElement;
@@ -159,6 +162,7 @@ const inPage = () => {
         if (dots && cs.overflowX !== "visible") fine = true;
       }
       if (!fine && (right > innerWidth + 1 || left < -1)) out.push(`${said} runs off the screen`);
+      else if (!fine && !over().length && left < rail - 4 && !n.closest(".dock, .bar")) out.push(`${said} begins under the rail`);
       for (let p = n; p && p !== document.body; p = p.parentElement) {
         const cs = getComputedStyle(p), b = p.getBoundingClientRect();
         if (cs.overflowX !== "visible") { box.l = Math.max(box.l, b.left); box.r = Math.min(box.r, b.right); }
@@ -220,10 +224,11 @@ const QUIET = /\/api\/(usage|tel|telemetry|play-mark|client|trail|me\b|presence|
 // What only puts away what is open says so.
 const CLOSES = /^(close|cancel|done|not now|back|ok|got it|keep|no\b)/i;
 const ANEW = /^(delete|sign out)/i; // (the site starts again after it)
-const BEFORE = "#/preferences"; // a light page
+const BEFORE = "#/new"; // a light page
+const plain = (t) => String(t || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-const press = async (h, { which, person, all = false, deep = 3, allow = [], seen = new Set(), log = null, shots = "", slow = 0 }) => {
+const press = async (h, { which, person, all = false, deep = 3, allow = [], passing = null, seen = new Set(), log = null, shots = "", slow = 0 }) => {
   const { page, srv } = h;
   const cdp = await wear(page, which);
   await page.addInitScript(inPage);
@@ -260,7 +265,9 @@ const press = async (h, { which, person, all = false, deep = 3, allow = [], seen
 
   // ---------- a finger ----------
   const touch = (type, points) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: points.map(([x, y]) => ({ x, y })) });
-  const tap = async (x, y) => { await touch("touchStart", [[x, y]]); await sleep(40); await touch("touchEnd", []); };
+  // (on a full machine the finger may lift so late that the page took it for a hold: no fault of the page)
+  let late = false;
+  const tap = async (x, y) => { const t = Date.now(); await touch("touchStart", [[x, y]]); await sleep(40); await touch("touchEnd", []); late = Date.now() - t > 350; };
   // (held until something has come up, as one does: a slow phone counts its half second later)
   const hold = async (x, y) => {
     const n = (await on("over")).length;
@@ -287,7 +294,7 @@ const press = async (h, { which, person, all = false, deep = 3, allow = [], seen
     const t = Date.now();
     const mark = (w) => { if (process.env.PRESS_TIMES && log) log(`          ${w} ${Date.now() - t}`); };
     mark("person");
-    from = def.nobody ? hash : hash === BEFORE ? "#/new" : BEFORE; // (a person comes from somewhere: Back leads there)
+    from = def.nobody ? hash : hash === BEFORE ? "#/you" : BEFORE; // (a person comes from somewhere: Back leads there)
     const url = `${srv.url}/?n=${++loads}${who && !def.nobody ? `&as=${who.id}` : ""}${from}`;
     const go = () => page.goto(url, { waitUntil: "domcontentloaded", timeout: 45000 });
     await go().catch((e) => { if (!/ERR_ABORTED/.test(e.message)) throw e; return go(); }); // (the page was just on its way elsewhere)
@@ -340,7 +347,8 @@ const press = async (h, { which, person, all = false, deep = 3, allow = [], seen
   const t0 = Date.now();
   const act = async (c, how, { patience = slow ? slow * 0.7 : 1600 } = {}) => {
     far = true;
-    try { return await acted(c, how, patience); } finally { far = false; }
+    late = false;
+    try { const r = await acted(c, how, patience); return { ...r, late: late && how === "tap", on: r.on }; } finally { far = false; }
   };
   const acted = async (c, how, patience) => {
     let p = await on("place", c);
@@ -376,7 +384,7 @@ const press = async (h, { which, person, all = false, deep = 3, allow = [], seen
     }
     // (a page it opened and left again by itself)
     const been = b.at === a.at ? (await on("trips").catch(() => [])).slice(trips) : [];
-    return { a, b, d, been, what: [d.length ? says(a, b, d) : "", ...told.slice(n[1]).map((t) => `tells the server (${t})`), ...went.slice(n[2])].filter(Boolean).join(", "), wrong: wrong.slice(n[0]), told: told.length > n[1], went: went.length > n[2] };
+    return { a, b, d, been, on: p.on, what: [d.length ? says(a, b, d) : "", ...told.slice(n[1]).map((t) => `tells the server (${t})`), ...went.slice(n[2])].filter(Boolean).join(", "), wrong: wrong.slice(n[0]), told: told.length > n[1], went: went.length > n[2] };
   };
 
   // Back, and what it led to
@@ -402,7 +410,10 @@ const press = async (h, { which, person, all = false, deep = 3, allow = [], seen
   // The page with these presses done, whatever it is like now
   let lost = "";
   const arrive = async (def, path) => (await arrived(def, path)) || (here = null, base = null, arrived(def, path));
+  // (a made-up film is short: at its end the next one begins by itself, whatever is pressed)
+  const ending = () => page.evaluate(() => { const v = document.querySelector(".player video"); return !!v && v.duration - v.currentTime < 14; }).catch(() => false);
   const arrived = async (def, path) => {
+    if (here && (await ending())) { here = null; base = null; }
     const same = here && here.length <= path.length && here.every((s, i) => s === path[i]);
     if (!same && (await asNew().catch(() => false))) here = [];
     else if (!same || told.length) await open(def);
@@ -447,7 +458,8 @@ const press = async (h, { which, person, all = false, deep = 3, allow = [], seen
       await sleep(260);
       if ((await on("slid", i)) <= at.at) say(def, [...path.map(called), `the row "${name}"`], "NOTHING when it is swiped", true);
     }
-    const list = (await on("controls", all)).filter((c) => !def.skip || !def.skip.test(c.key));
+    const list = (await on("controls", all)).filter((c) => !def.skip || !def.skip.test(c.key))
+      .filter((c) => !passing || !passing.test(c.said) || (who && c.said.startsWith(who.name))); // (somebody of the test beside this one: gone any moment)
     const steps = list.flatMap((c) => [{ c, how: "tap" }, ...(c.hold ? [{ c, how: "hold" }] : [])]);
     for (const step of steps) {
       const { c } = step;
@@ -461,7 +473,7 @@ const press = async (h, { which, person, all = false, deep = 3, allow = [], seen
       if (c.away) { say(def, at, `leads to ${c.away}`); continue; }
       if (!(await arrive(def, path))) { say(def, at, `the way there did not open again: ${lost}`, true); here = null; continue; }
       let r = await act(c, step.how);
-      if (r.gone || r.covered || (!r.what && !c.now) || (r.wrong && r.wrong.length)) {
+      if (r.late || r.gone || r.covered || (!r.what && !c.now) || (r.wrong && r.wrong.length)) {
         // once more, on a page fresh from the server and with more patience: is it so?
         here = null; base = null;
         if (await arrive(def, path)) { const again = await act(c, step.how, { patience: slow ? undefined : 3500 }); if (!again.gone || r.gone) r = again; }
@@ -479,11 +491,14 @@ const press = async (h, { which, person, all = false, deep = 3, allow = [], seen
         for (let i = 0; i < (slow ? 1 : 8) && !done; i++) { if (i) await sleep(200); done = !asBase(await look()); }
         if (!done) end = "NOTHING else";
       }
+      // (the menu of what was held, not of its neighbour)
+      const menu = step.how === "hold" && opened && !moved ? plain(r.b.over[r.b.over.length - 1]) : "";
+      if (!end && menu && c.where !== "dock" && r.on && !plain(r.on).includes(menu)) end = `on the screen it was "${r.on}"`;
       if (!end && moved && r.b.at.startsWith("/#/play/") && !r.b.film.startsWith("playing")) end = "the film does not start";
       if (moved && !anew) {
         const left = r.b.at === `/${from}` && CLOSES.test(c.said); // (that was the way back)
         // (one page beside another, as Settings has them on an iPad, is no step: Back leaves both)
-        const beside = def.beside && def.beside.test(c.said);
+        const beside = def.beside && !bars && def.beside.test(c.said);
         // (a page opened together with a sheet of its own: Back closes that first)
         const to = [beside ? `/${from}` : base.at, beside ? 0 : base.over.length];
         let b = left || !r.b.at.startsWith("/#") ? null : await back(...to);

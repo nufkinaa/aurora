@@ -45,6 +45,8 @@ const setup = async (srv) => {
   profiles.Noa = await api.createProfile("Noa"); // (with a password)
   profiles.Wren = await api.createProfile("Wren", { open: true });
   profiles.kid = await api.createProfile("Kiddo", { open: true, kids: { maxAge: 7 } });
+  // (what is popular in the house: not only with those who come and go)
+  for (const p of [profiles.Avi, profiles.Wren]) for (const x of [srv.lib.e1, srv.lib.film1]) await api.setProgress(p, x.id, (x.duration || 45) - 1, x.duration || 45);
 };
 
 // Somebody who has been here a while. A new one whenever a press has changed something.
@@ -112,5 +114,6 @@ const outside = async (page, { jobs = () => [] } = {}) => {
 
 // (this server has no key to ask who somebody is: the sheet says that nothing more is known)
 const allow = [/^503 \/api\/person\//];
+const passing = /^(Dana|Kiddo) \w/; // (the people of one test: they come and go)
 
-module.exports = { allow, server, setup, livedIn, personOf, outside, queue, cat };
+module.exports = { allow, passing, server, setup, livedIn, personOf, outside, queue, cat };

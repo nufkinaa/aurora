@@ -6,6 +6,8 @@ const { iphone, UA } = require("./iphone");
 
 // A page that asks for one of these without looking stops there on an iPhone.
 const lacks = ({ phone }) => {
+  // (how the site knows an iPad from a Mac)
+  for (const [k, v] of [["maxTouchPoints", 5], ["platform", phone ? "iPhone" : "MacIntel"]]) Object.defineProperty(Navigator.prototype, k, { configurable: true, get: () => v });
   for (const k of ["requestIdleCallback", "cancelIdleCallback", "showOpenFilePicker", "showSaveFilePicker", "showDirectoryPicker", "scheduler", "navigation", "documentPictureInPicture", "BackgroundFetchManager"]) delete window[k];
   for (const k of ["connection", "getBattery", "deviceMemory", "keyboard", "userAgentData"]) delete Navigator.prototype[k];
   addEventListener("scrollend", (e) => e.stopImmediatePropagation(), true);

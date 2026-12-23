@@ -11,7 +11,7 @@ const tapOn = (sel) => async ({ page }) => { await page.locator(sel).first().tap
 const typed = (...steps) => async ({ page }) => { for (const [name, text] of steps) await door.answer(page, name, text); };
 
 // (on an iPad the groups stand beside the one that is open)
-const GROUPS = { beside: /^(Account|Watching|Subtitles|Downloads|Devices)/ };
+const GROUPS = { beside: /^(You$|Account|Watching|Subtitles|Downloads|Devices)/ };
 const LINES = ".set-main .line, .set-main .card, .set-main .btn";
 const film = ({ film1 }) => `#/movie/${film1.id}`;
 const show = ({ show }) => `#/show/${show.id}`;
@@ -44,8 +44,7 @@ const PAGES = [
   { name: "Calendar", hash: "#/calendar", ready: ".cal-day" },
   { name: "Downloads: empty", hash: "#/downloads" },
   { name: "Downloads: full", hash: "#/downloads", ready: ".dl-row", jobs: true },
-  { name: "You", hash: "#/you", ready: ".you-lines .line", only: "iPhone" },
-  { name: "Settings", hash: "#/preferences", iPad: GROUPS },
+  { name: "You", hash: "#/you", ready: ".you-lines .line", iPad: { ...GROUPS, ready: ".set-main .line" } },
   ...["account", "watching", "watched", "subtitles", "downloads", "devices"].map((g) => ({ name: `Settings: ${g}`, hash: `#/preferences/${g}`, ready: LINES, iPad: g === "watched" ? {} : GROUPS })), // (what was watched is a page under Watching)
   { name: "Help me choose", hash: "#/choose", ready: ".screen .btn" },
   { name: "Choose together", hash: "#/group", ready: ".lobby" },

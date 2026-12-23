@@ -49,7 +49,7 @@ const noDeck = async (h) => {
 ui.test("Pick a few you loved, from a link: Done leads to You", { viewport: PHONE }, async (h) => {
   await noDeck(h);
   await press(h.page, "Done");
-  await inAurora(h.page, "#/preferences");
+  await inAurora(h.page, "#/you");
 });
 
 ui.test("Pick a few you loved: says so when there is nothing to pick", { viewport: PHONE }, async (h) => {

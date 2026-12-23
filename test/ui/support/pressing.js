@@ -34,7 +34,7 @@ const pressing = (pages, { part = 1, of = 1, devices = ["iPhone", "iPad"], allow
     ui.test(name, { viewport: which.viewport, device: which.device, timeout: 280000, allow: [/./] }, async (h) => { // (the robot reads the console itself)
       await world.outside(h.page, { jobs: () => (page.jobs ? world.queue(h.srv.lib) : []) });
       const robot = await press(h, {
-        which, person: world.personOf(h.srv, page), all: !!all, seen: seen[page.device], allow: [...world.allow, ...allow], shots: PRESS_SHOTS, log: PRESS_LOG ? (l) => console.log(l) : null,
+        which, person: world.personOf(h.srv, page), all: !!all, seen: seen[page.device], allow: [...world.allow, ...allow], passing: world.passing, shots: PRESS_SHOTS, log: PRESS_LOG ? (l) => console.log(l) : null,
       });
       try { await robot.walk(page); } finally { await robot.close(); }
       assert.deepEqual(robot.bad, []);
