@@ -31,12 +31,13 @@ if (!isMainThread && parentPort) {
   // ---- the server's side
   let worker = null;
   let seq = 0;
-  const waiting = new Map(); // id -> { resolve, reject }
+  const waiting = new Map(); // id -> { w: its worker, resolve, reject }
   const stats = { walks: 0, fallbacks: 0, restarts: 0 };
 
-  const failAll = (err) => {
-    for (const w of waiting.values()) w.reject(err);
-    waiting.clear();
+  // (only this worker's own walks: one that was given up ends whenever its drive lets go of it,
+  // in the middle of its successor's walk, which would then be done on the main thread)
+  const failAll = (w, err) => {
+    for (const [id, p] of waiting) if (p.w === w) { waiting.delete(id); p.reject(err); }
   };
   const ensure = () => {
     if (worker) return worker;
@@ -51,8 +52,8 @@ if (!isMainThread && parentPort) {
       if (m.error) p.reject(new Error(m.error));
       else p.resolve(m.same ? { ...p.have, ...m.same, saved: false } : m.snap);
     });
-    w.on("error", (e) => { if (worker === w) worker = null; failAll(e); });
-    w.on("exit", (code) => { if (worker === w) worker = null; if (waiting.size) failAll(new Error(`scan worker exited (${code})`)); });
+    w.on("error", (e) => { if (worker === w) worker = null; failAll(w, e); });
+    w.on("exit", (code) => { if (worker === w) worker = null; failAll(w, new Error(`scan worker exited (${code})`)); });
     // (after the listeners: attaching a "message" listener refs the port again)
     w.unref();
     worker = w;
@@ -82,7 +83,7 @@ if (!isMainThread && parentPort) {
         reject(Object.assign(new Error(`the library walk did not finish in ${Math.round(timeoutMs / 1000)} s`), { timeout: true }));
       }, timeoutMs);
       timer.unref?.();
-      waiting.set(id, { have, resolve: (v) => { clearTimeout(timer); resolve(v); }, reject: (e) => { clearTimeout(timer); reject(e); } });
+      waiting.set(id, { w, have, resolve: (v) => { clearTimeout(timer); resolve(v); }, reject: (e) => { clearTimeout(timer); reject(e); } });
       w.ref(); // held while a walk is out (a script with nothing else to do waits for it)
       try {
         w.postMessage({ type: "walk", id, opts, reset, have: have && have.hash });
