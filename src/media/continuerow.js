@@ -16,6 +16,7 @@
 //   6. What nobody went on with for two months leaves; the newest four stay.
 
 const { titleKey: norm } = require("../lib/util");
+const { lastIn } = require("./nextep");
 
 const MAX_ITEMS = 12;
 const ALWAYS = 4; // the newest few stay however long somebody was away
@@ -119,10 +120,13 @@ const nextUnfinished = (show, from, deps, { inclusive = false, at = 0, offer = f
   const files = show.seasons.flatMap((s) => s.episodes || []);
   const keyOf = (e) => `${Number(e.season)}:${Number(e.episode)}`;
   const imdb = deps.showImdb(show) || null;
-  const S = Number(from.season);
-  const E = Number(from.episode);
-  const numbered = from.season != null && from.episode != null && Number.isFinite(S) && Number.isFinite(E);
   const own = from.id ? files.findIndex((e) => e.id === from.id) : -1;
+  const S = Number(from.season);
+  // (after a file that holds two episodes comes the third; unless only the first was seen, as
+  // a stream half as long)
+  const both = own !== -1 && !inclusive && (deps.progressOf(from.id) || {}).duration > files[own].duration * 0.75;
+  const E = both ? lastIn(files[own]) : Number(from.episode);
+  const numbered = from.season != null && from.episode != null && Number.isFinite(S) && Number.isFinite(E);
   if (own === -1 && !numbered) return null;
 
   // Seen: any copy of it on disk is (a 1080p and a 4K of one episode are two ids), or

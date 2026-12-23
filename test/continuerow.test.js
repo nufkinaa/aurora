@@ -419,6 +419,15 @@ test("the next episode is not here: it is offered, nothing is jumped over", () =
   assert.deepEqual(ids(at({ "silo-s1e6": row(3000, 3000, ago(45)) }, real)), ["silo-s2e1"], "a month later nothing is fetched for a show left alone");
 });
 
+test("a file that holds two episodes, finished: the third is next, not the second again", () => {
+  const two = { ...ep("silo", 1, 7), fileName: "Silo.S01E07E08.1080p.mkv", duration: 6000 }; // the end of season 1
+  const lib = { ...SILO, seasons: [{ number: 1, episodes: [...SILO.seasons[0].episodes, two] }, SILO.seasons[1]] };
+  const deep = { ...real, libraryItem: (id) => (id === two.id ? two : LIB.get(id) || null), show: () => lib };
+  assert.deepEqual(ids(at({ [two.id]: row(6000, 6000, ago(1)) }, deep)), ["silo-s2e1"]);
+  assert.deepEqual(ids(at({ [two.id]: row(2900, 6000, ago(1)) }, deep)), [two.id], "half-way: it goes on");
+  assert.deepEqual(ids(at({ [two.id]: row(3000, 3000, ago(1)) }, deep)), ["stream|tt14688458|1|8"], "E7 alone, streamed before this file came");
+});
+
 test("not out yet: the show leaves the row, and an episode seen as a stream is stepped over", () => {
   assert.deepEqual(ids(at({ "silo-s2e3": row(3000, 3000, ago(1)) }, { ...real, progressOfTitle: (i, s, e) => (s === 2 && e === 4 ? row(3000, 3000, ago(0.5)) : null) })), []);
   assert.deepEqual(ids(at({ "silo-s2e3": row(3000, 3000, ago(1)) }, real)), ["stream|tt14688458|2|4"]);
