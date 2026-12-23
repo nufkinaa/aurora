@@ -14,6 +14,7 @@ const fs = require("fs");
 const path = require("path");
 const { fmtBytes, fmtAge, plural, lookSoon, pressFor } = require("./util");
 const { readJson } = require("../util");
+const { breathe } = require("../slices");
 
 const MIN = 60 * 1000;
 const HOUR = 60 * MIN;
@@ -62,6 +63,7 @@ const judgeRoots = (prev, observed, now, rescannedAt = 0) => {
 //   truncated  too small to be a video, or far too small for its length
 // A file changed in the last ten minutes may still be copying: left alone.
 const TINY = 64 * 1024;
+const tooSmall = (f) => f.size < TINY || (f.duration >= 60 && f.size / f.duration < 3000);
 const judgeFiles = (files, awayRoots, now) => {
   const away = new Set(awayRoots);
   const out = { gone: [], empty: [], truncated: [], checked: 0 };
@@ -71,12 +73,12 @@ const judgeFiles = (files, awayRoots, now) => {
     if (!f.exists) { out.gone.push(f.name); continue; }
     if (now - (f.mtimeMs || 0) < 10 * MIN) continue;
     if (f.size === 0) out.empty.push(f.name);
-    else if (f.size < TINY || (f.duration >= 60 && f.size / f.duration < 3000)) out.truncated.push(f.name);
+    else if (tooSmall(f)) out.truncated.push(f.name);
   }
   return out;
 };
 
-const readdirSoon = (p, ms) => lookSoon(p, (dir) => fs.promises.readdir(dir), ms);
+const readdirSoon = (p, ms) => lookSoon(p, (dir) => fs.promises.readdir(dir, { withFileTypes: true }), ms);
 // What lib/drives knows of the drive a library folder is on (it asks the network ones
 // from a process of its own, with a deadline): "down", "paused", or null: look yourself.
 const driveSays = (dir) => {
@@ -86,27 +88,40 @@ const driveSays = (dir) => {
   } catch { return null; }
 };
 
-// Every video file the index holds, with what the disk says about it.
-// Bounded (a library of tens of thousands of episodes is not stat'ed whole).
-const gatherFiles = async (scanner, roots, away = [], budget = 6000) => {
+// Every video file the index holds in the folders that can be read now, with its size and
+// date, and which entries of those folders the index knows. The scanner has walked all of
+// it a few minutes ago (scanner.walkedStat), so the disk is asked only about what is not
+// where the walk saw it, or looks wrong: a file that was still being copied then may be
+// whole by now.
+//   tops: library folder -> its entries, read this round
+const gatherFiles = async (scanner, tops, budget = 6000) => {
   const items = [];
   for (const m of scanner.index.movies || []) items.push(m);
   for (const s of scanner.index.shows || []) for (const se of s.seasons || []) for (const ep of se.episodes || []) items.push(ep);
-  const out = [];
-  const silent = new Set(away); // not judged (judgeFiles), and it may never answer
+  const roots = [...tops].map(([dir, ents]) => ({ dir, start: path.join(dir, path.sep), here: new Set(ents.map((e) => e.name)), known: new Set() }));
+  const files = [];
+  const silent = new Set();
   let n = 0;
   for (const it of items) {
-    if (n++ >= budget) break;
+    if (++n % 500 === 0) await breathe();
     const e = scanner.resolve(it.id);
-    if (!e) continue;
-    const root = (roots.find((r) => librootsLib().isUnder(e.path, [r.dir])) || {}).dir || null;
-    if (silent.has(root)) continue;
-    const st = await lookSoon(e.path, (p) => fs.promises.stat(p));
-    if (st === undefined) { silent.add(root); continue; }
-    out.push({ name: path.basename(e.path), root, size: st ? st.size : 0, mtimeMs: st ? st.mtimeMs : 0, duration: it.duration || 0, exists: !!st });
-    if (n % 200 === 0) await new Promise((r) => setImmediate(r));
+    const root = e && roots.find((r) => e.path.startsWith(r.start));
+    if (!root) continue; // (in a folder that is away: not judged)
+    const top = e.path.slice(root.start.length).split(path.sep, 1)[0];
+    root.known.add(top);
+    const f = { name: path.basename(e.path), root: root.dir, duration: it.duration || 0, size: 0, mtimeMs: 0, exists: false };
+    const saw = (st) => Object.assign(f, { size: st.size, mtimeMs: st.mtimeMs, exists: true });
+    const walked = root.here.has(top) && scanner.walkedStat ? scanner.walkedStat(e.path) : null;
+    if (walked) saw(walked);
+    if (!walked || tooSmall(f)) {
+      if (silent.has(root) || budget-- <= 0) continue;
+      const st = await lookSoon(e.path, (p) => fs.promises.stat(p));
+      if (st === undefined) { silent.add(root); continue; }
+      if (st) saw(st); else f.exists = false;
+    }
+    files.push(f);
   }
-  return out;
+  return { files, known: new Map(roots.map((r) => [r.dir, r.known])) };
 };
 
 // What a system keeps at the top of a drive for itself: with a whole drive as the library
@@ -116,21 +131,22 @@ const NOT_TITLES = /^(\$recycle\.bin|recycler|system volume information|lost\+fo
 // Top-level folders of a library folder that hold video files, none of which the
 // index knows: a film or a show copied in and not picked up. Folders touched since
 // the last scan wait. (A copy keeps the date of the original: when it arrived is ctime.)
-const gatherUnscanned = async (scanner, roots, config, olderThanMs, now = Date.now()) => {
+const gatherUnscanned = async (scanner, tops, known, config, olderThanMs, now = Date.now()) => {
   const exts = (config.VIDEO_EXTENSIONS || [".mkv", ".mp4"]).map((x) => x.toLowerCase());
   const isVideo = (name) => exts.includes(path.extname(name).toLowerCase());
   const out = [];
   let budget = 4000;
-  for (const r of roots) {
+  for (const [root, ents] of tops) {
+    const have = known.get(root) || new Set();
     let silent = false;
     const list = async (p) => {
       const ents = silent ? null : await lookSoon(p, (dir) => fs.promises.readdir(dir, { withFileTypes: true }));
       if (ents === undefined) silent = true;
       return ents || [];
     };
-    for (const d of await list(r.dir)) {
-      if (!d.isDirectory() || d.name.startsWith(".") || NOT_TITLES.test(d.name) || budget <= 0) continue;
-      const dir = path.join(r.dir, d.name);
+    for (const d of ents) {
+      if (!d.isDirectory() || have.has(d.name) || d.name.startsWith(".") || NOT_TITLES.test(d.name) || budget <= 0) continue;
+      const dir = path.join(root, d.name);
       const vids = [];
       const walk = async (p, depth) => {
         for (const e of await list(p)) {
@@ -163,15 +179,19 @@ const checkLibrary = async (ctx = {}) => {
   if (!roots.length) return { status: "info", summary: "no library folders are configured" };
   // every round: can each folder be read, and does it hold anything?
   const observed = [];
+  const tops = new Map(); // folder -> its entries
+  // how many titles the library has from it: only a folder that is not simply fine needs it
+  const titlesIn = (r) => ((r.kind === "movies" ? scanner.index.movies : scanner.index.shows) || []).filter((it) => {
+    const e = scanner.resolve(it.id) || (it.seasons && it.seasons[0] && it.seasons[0].episodes[0] && scanner.resolve(it.seasons[0].episodes[0].id));
+    return e && librootsLib().isUnder(e.path, [r.dir]);
+  }).length;
   for (const r of roots) {
     const says = driveSays(r.dir);
     if (says === "paused") { observed.push({ kind: r.kind, dir: r.dir, paused: true }); continue; }
-    const names = says ? null : await readdirSoon(r.dir, ctx.waitMs);
-    const indexed = ((r.kind === "movies" ? scanner.index.movies : scanner.index.shows) || []).filter((it) => {
-      const e = scanner.resolve(it.id) || (it.seasons && it.seasons[0] && it.seasons[0].episodes[0] && scanner.resolve(it.seasons[0].episodes[0].id));
-      return e && librootsLib().isUnder(e.path, [r.dir]);
-    }).length;
-    observed.push({ kind: r.kind, dir: r.dir, ok: !!names, entries: names ? names.filter((n) => !n.startsWith(".")).length : 0, indexed });
+    const ents = says ? null : await readdirSoon(r.dir, ctx.waitMs);
+    if (ents) tops.set(r.dir, ents);
+    const entries = ents ? ents.filter((e) => !e.name.startsWith(".")).length : 0;
+    observed.push({ kind: r.kind, dir: r.dir, ok: !!ents, entries, indexed: entries && st.data.roots[r.dir] ? 0 : titlesIn(r) });
   }
   const before = JSON.stringify(st.data.roots);
   const j = judgeRoots(st.data.roots, observed, now, ctx.rescannedAt === undefined ? rescannedByHand() : ctx.rescannedAt);
@@ -199,11 +219,11 @@ const checkLibrary = async (ctx = {}) => {
   // every few minutes: the files themselves
   const away = [...j.missing, ...j.suspicious, ...observed.filter((r) => r.paused)].map((r) => r.dir);
   const deep = await slowlyOr(ctx)("library-files", async () => {
-    const readable = roots.filter((r) => !away.includes(r.dir));
-    const files = ctx.files || await gatherFiles(scanner, roots, away);
+    for (const dir of away) tops.delete(dir);
+    const { files, known } = ctx.files ? { files: ctx.files, known: new Map() } : await gatherFiles(scanner, tops);
     const verdict = judgeFiles(files, away, Date.now());
     let unscanned = [];
-    try { unscanned = ctx.unscanned || await gatherUnscanned(scanner, readable, config, 2 * (config.SCAN_INTERVAL_MS || 10 * MIN) + MIN, now); } catch {}
+    try { unscanned = ctx.unscanned || await gatherUnscanned(scanner, tops, known, config, 2 * (config.SCAN_INTERVAL_MS || 10 * MIN) + MIN, now); } catch {}
     return { ...verdict, unscanned };
   }, 10 * MIN);
   const list = (a) => `${a.slice(0, 4).map((n) => `“${n}”`).join(", ")}${a.length > 4 ? ` and ${a.length - 4} more` : ""}`;

@@ -204,6 +204,30 @@ test("the library check: a drive Aurora has set aside to tune is not a missing o
   assert.deepEqual(st.data.roots, { [dir]: { ok: true, since: NOW - DAY, indexed: 3 } });
 });
 
+test("the library check: what the scanner's walk saw is not read again; only what looks wrong, is gone or is new is looked at", async (t) => {
+  const fs = require("fs");
+  const dir = fs.mkdtempSync(path.join(require("os").tmpdir(), "aurora-walked-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const put = (f, bytes) => { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), Buffer.alloc(bytes)); fs.utimesSync(path.join(dir, f), new Date(NOW - DAY), new Date(NOW - DAY)); };
+  put("Fine (2001)/fine.mkv", 1);
+  put("Copied (2002)/copied.mkv", 100 * 1024); // half there when the walk came by, whole now
+  put("Cut (2003)/cut.mkv", 10);
+  const paths = { fine: "Fine (2001)/fine.mkv", copied: "Copied (2002)/copied.mkv", cut: "Cut (2003)/cut.mkv", gone: "Gone (2004)/gone.mkv" };
+  const at = Object.fromEntries(Object.entries(paths).map(([id, f]) => [id, path.join(dir, f)]));
+  const walked = { [at.fine]: 3e9, [at.copied]: 10, [at.cut]: 10, [at.gone]: 3e9 };
+  const sc = {
+    index: { movies: Object.keys(paths).map((id) => ({ id })), shows: [] },
+    resolve: (id) => ({ path: at[id] }), idForPath: () => null,
+    walkedStat: (p) => ({ size: walked[p], mtimeMs: NOW - DAY }),
+  };
+  const looks = countLooks(t, dir);
+  const r = await system.checkLibrary({ now: NOW, store: store.useMemory(), roots: [{ kind: "movies", dir }], scanner: sc, config: {} });
+  assert.match(r.summary, /4 files checked: 1 gone, 1 damaged, 0 not yet in the library/);
+  assert.match(r.findings.find((f) => /cut short/.test(f.title)).text, /“cut\.mkv”/);
+  assert.match(r.findings.find((f) => /no longer on disk/.test(f.title)).text, /“gone\.mkv”/);
+  assert.deepEqual(looks.sort(), [dir, at.copied, at.cut, at.gone].sort());
+});
+
 test("the library check: a film in the drive's recycle bin is not a folder the library has missed", async (t) => {
   const fs = require("fs");
   const dir = fs.mkdtempSync(path.join(require("os").tmpdir(), "aurora-wholedrive-"));
