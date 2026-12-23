@@ -49,6 +49,7 @@ const world = () => {
     library: { tt0000003: { id: "lib3", type: "movie", title: "F3", cover: "/img/lib3.jpg" } },
     titleMatches: {}, // imdbId -> library item found by title (its own id may differ)
     meta: {},
+    credits: {}, // imdbId -> where its end credits start
     asked: [], // whose release was asked about
     colls: {}, // TMDB collections known here
     catalogue: [SAGA, SIDE],
@@ -57,6 +58,7 @@ const world = () => {
     catalogue: () => franchises.build(w.catalogue),
     profiles: () => ({
       getTitleRow: () => null,
+      streamCreditsAt: ({ imdbId }) => w.credits[imdbId] || null,
       stateOf: () => ({ titles: { ...w.films, ...w.eps }, ...w.said }),
       franchiseOrderOf: (p, fr) => w.orders[`${p}|${fr}`] || null,
       setFranchiseOrder: (p, fr, o) => { w.orders[`${p}|${fr}`] = o; return o; },
@@ -208,6 +210,19 @@ test("continue the franchise: the next film for each franchise mid-way, most rec
   // F3 started → it is in Continue Watching, the Saga waits
   w.films.tt0000003 = { position: 300, finished: false, updatedAt: 300 };
   assert.deepEqual(service.homeRow("p1").map((x) => x.imdbId), ["tt0000006"]);
+});
+
+test("a film or an episode left in the end credits is seen, by the rule of Continue Watching", async () => {
+  const w = world();
+  w.films.tt0000001 = { position: 6700, duration: 7200, finished: false, updatedAt: 1 };
+  assert.deepEqual(service.homeRow("p1").map((x) => x.id), ["lib3"]);
+  w.meta.tt0000002 = { seasons: [{ number: 1, episodes: [{ released: "2002-05-01" }] }] };
+  w.eps["tt0000002:1:1"] = { position: 1150, duration: 1200, finished: false, updatedAt: 1 };
+  assert.deepEqual((await service.page("saga", "p1")).entries.map((x) => x.state), ["watched", "watched", null, null]);
+  w.films.tt0000001.position = 6300;
+  assert.deepEqual(service.homeRow("p1"), [], "a quarter of an hour to go: it is in Continue Watching");
+  w.credits.tt0000001 = 6250;
+  assert.deepEqual(service.homeRow("p1").map((x) => x.id), ["lib3"], "all of it credits");
 });
 
 test("continue the franchise: a film that is only in cinemas is no card, its copy on the server is", async () => {

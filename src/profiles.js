@@ -1959,6 +1959,7 @@ const dismissUpNext = (profileId, showId, episodeId, hidden = true) => {
 
 module.exports = {
   versionFor,
+  streamCreditsAt,
   chosenVersions,
   setVersion,
   PREF_SWITCHES,

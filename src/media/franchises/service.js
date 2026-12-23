@@ -13,6 +13,7 @@ const lazy = require("../../lib/lazy");
 const franchises = require("./index");
 const logic = require("./logic");
 const tmdb = require("./tmdb");
+const { isDone } = require("../continuerow");
 
 // (what this file reads, behind one switch the tests can swap)
 const D = {
@@ -31,6 +32,7 @@ const discover = () => D.discover();
 const metahubPoster = (imdbId) => `https://images.metahub.space/poster/small/${imdbId}/img`;
 
 // ---------- the person ----------
+// Seen is what Continue Watching calls seen (a stop in the end credits is).
 // Read where it lies, never written: for a person with thousands of episodes behind
 // them, a copy of it all was most of what this file cost each Home.
 const personOf = (profileId, now = Date.now()) => {
@@ -42,6 +44,10 @@ const personOf = (profileId, now = Date.now()) => {
   } catch {}
   const titles = said.titles || {}; // "tt123" and "tt123:1:4" -> row
   let shows = null; // imdbId -> { done, any, updatedAt }: only once a series is asked about
+  // (where the credits start is asked for only when that could settle it)
+  const creditsAt = (r, imdbId, season = null, episode = null) =>
+    (!r.finished && r.position > r.duration * 0.6 ? profilesLib().streamCreditsAt({ imdbId, season, episode }, r) : null);
+  const filmDone = (imdbId) => isDone(titles[imdbId], { creditsAt: creditsAt(titles[imdbId], imdbId) });
   const showOf = (imdbId) => {
     if (!shows) {
       shows = new Map();
@@ -51,7 +57,7 @@ const personOf = (profileId, now = Date.now()) => {
         const row = titles[key];
         const id = key.slice(0, cut);
         const s = shows.get(id) || { done: 0, any: false, updatedAt: 0 };
-        if (row.finished) s.done++;
+        if (isDone(row, { episode: true, creditsAt: creditsAt(row, id, ...key.slice(cut + 1).split(":").map(Number)) })) s.done++;
         if (row.finished || row.position > 0) s.any = true;
         s.updatedAt = Math.max(s.updatedAt, row.updatedAt || 0);
         shows.set(id, s);
@@ -63,7 +69,7 @@ const personOf = (profileId, now = Date.now()) => {
     if (e.type !== "series") {
       const r = titles[e.imdbId];
       if (!r) return null;
-      if (r.finished) return "watched";
+      if (filmDone(e.imdbId)) return "watched";
       return r.position > 0 ? "started" : null;
     }
     const s = showOf(e.imdbId);
@@ -79,7 +85,7 @@ const personOf = (profileId, now = Date.now()) => {
     return aired && s.done >= aired ? "watched" : "started";
   };
   const lastAt = (e) => ((e.type === "series" ? showOf(e.imdbId) : titles[e.imdbId]) || {}).updatedAt || 0;
-  return { stateOf, lastAt, titles, said };
+  return { stateOf, lastAt, titles, said, filmDone };
 };
 
 const orderFor = (profileId, fr) => {
@@ -247,7 +253,7 @@ const homeRow = (profileId, { limit = 12, used = null } = {}) => {
   const person = personOf(profileId);
   const seen = new Map();
   for (const imdbId in person.titles) {
-    if (imdbId.includes(":") || !person.titles[imdbId].finished) continue;
+    if (imdbId.includes(":") || !person.filmDone(imdbId)) continue;
     const listed = D.catalogue().byTitle.get(imdbId);
     for (const fr of listed || byCollection(D.tmdb().cachedFor(imdbId), imdbId)) seen.set(fr.id, fr);
   }
