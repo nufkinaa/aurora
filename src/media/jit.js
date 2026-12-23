@@ -973,7 +973,8 @@ const publish = async (dir, job, run, k, members) => {
     const part = `${final}.${run.gen}.part`;
     const out = await fs.promises.open(part, "w");
     try {
-      for (const f of files) await out.write(await fs.promises.readFile(f));
+      // (not write(): on a disk that is just full it may take a part and say nothing)
+      for (const f of files) await out.appendFile(await fs.promises.readFile(f));
     } finally {
       await out.close();
     }

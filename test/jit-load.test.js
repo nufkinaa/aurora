@@ -140,3 +140,18 @@ test("memory runs short: the table of a film that is watched at a lighter pictur
   assert.ok(!J.tables.has("left-1"));
   J.dropJob(dir);
 });
+
+test("a disk that is just full takes a part of a write and says nothing: a piece is whole, or not there", async () => {
+  const dir = path.join(tmp, "part");
+  const job = jit.jobFor(dir, { key: "part-1", table: [{ start: 0, dur: 6 }, { start: 6, dur: 6 }] });
+  const pdir = path.join(dir, "p0");
+  fs.mkdirSync(pdir);
+  for (const i of [0, 1]) fs.writeFileSync(path.join(pdir, `g00000${i}.ts`), Buffer.alloc(5000, i + 1));
+  const run = { fromSeg: 0, nextSeg: 0, cursor: 0, gops: [{ start: 0 }, { start: 3 }, { start: 6 }], ended: false, stopped: false, proc: null, queue: Promise.resolve(), pdir, fmt: null };
+  job.producers.push(run);
+  const { open } = fs.promises;
+  fs.promises.open = async (...a) => { const h = await open(...a); const { write } = h; h.write = (b) => write.call(h, b, 0, Math.min(b.length, 1000)); return h; };
+  try { J.advance(dir, job, run); await run.queue; } finally { fs.promises.open = open; }
+  assert.equal(fs.statSync(jit.segPath(dir, 0, null)).size, 10000);
+  J.dropJob(dir);
+});
