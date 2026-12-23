@@ -131,6 +131,28 @@ test("somebody in the middle of a film's other version is in the middle of the f
   delete ben[other];
 });
 
+test("a film on somebody's My List is on it whichever version they chose to play", async () => {
+  const other = scanner.filmCopiesOf(ids.twiceA)[0].id;
+  assert.equal(scanner.findById(other).id, other, "(its page has the chosen version's id, and My List gets that)");
+  const untouched = S("media/untouched");
+  const offered = async () => {
+    const d = (await call("GET", "/api/admin/library/freeup?days=60")).body;
+    return [d.safe.some((x) => x.ids.includes(ids.twiceA)), d.never.some((x) => x.id === ids.twiceA)];
+  };
+  assert.deepEqual(await offered(), [false, true], "nobody ever watched it");
+  onList("p-ben", other);
+  untouched.setSettings({ untouchedKeepMyList: true });
+  assert.deepEqual(await offered(), [false, false], "Ben's My List is kept, as the admin says");
+  untouched.setSettings({ untouchedKeepMyList: false });
+  finished("p-ann", ids.twiceA);
+  untouched._internals.data().plays[ids.twiceA] = { at: Date.now() - 5 * DAY, by: "p-ann" };
+  assert.deepEqual(await offered(), [false, false], "nor as \"everybody finished it\"");
+  pstate("p-ben").watchlist.pop();
+  assert.deepEqual(await offered(), [true, false], "off his list again");
+  delete pstate("p-ann").progress[ids.twiceA];
+  delete untouched._internals.data().plays[ids.twiceA];
+});
+
 test("the episodes somebody comes to next are not offered: not as \"everybody finished it\", not as \"nobody ever watched it\"", async () => {
   const offered = async () => {
     const d = (await call("GET", "/api/admin/library/freeup?days=60")).body;

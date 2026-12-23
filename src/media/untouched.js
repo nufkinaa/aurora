@@ -528,6 +528,9 @@ const cameAt = (abs, addedAt) => {
   instance();
   return Math.max(addedAt || 0, liveDeps.bornAt(abs));
 };
+// What is on somebody's My List: a film is, whichever of its versions they put there (who
+// chose another one to play has that one's id on its page).
+const listed = (profiles, pid) => new Set((profiles.watchlistItems(pid) || []).map((c) => c && (c.copyOf || c.id)).filter(Boolean));
 const realDeps = () => {
   const path = require("path");
   const config = require("../config");
@@ -562,7 +565,7 @@ const realDeps = () => {
     sessionsLast: (pid) => {
       try { return (require("../lib/sessions").listFor(pid) || []).reduce((m, s) => Math.max(m, s.lastSeenAt || 0), 0); } catch { return 0; }
     },
-    watchlist: (pid) => { try { return new Set((profiles.watchlistItems(pid) || []).map((c) => c && c.id).filter(Boolean)); } catch { return new Set(); } },
+    watchlist: (pid) => { try { return listed(profiles, pid); } catch { return new Set(); } },
     jobs: () => {
       let list = [];
       try { list = require("./downloads").rawJobs(); } catch {}
@@ -638,6 +641,7 @@ module.exports = {
   settings: () => instance().settings(),
   cameAt,
   isDown,
+  listed,
   // "Always keep it": is this film, show or episode (library id) pinned by the admin?
   isPinned: (id) => !!(id && instance()._data().pins[id]),
   totalsOf,

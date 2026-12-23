@@ -161,14 +161,14 @@ const gather = ({ days = DEFAULT_DAYS, now = Date.now() } = {}) => {
   const scanner = require("./scanner");
   const profiles = require("../profiles");
   const inuse = require("../lib/inuse");
-  const { cameAt, isDown } = require("./untouched");
+  const { cameAt, isDown, listed } = require("./untouched");
   const addedAt = (it) => { const e = scanner.resolve(it.id); return e ? cameAt(e.path, it.addedAt) : it.addedAt || 0; };
   days = cleanDays(days);
   const people = profiles.list().map((p) => {
     let progress = {};
     let list = new Set();
     try { progress = profiles.getProgressView(p.id) || {}; } catch {}
-    try { list = new Set((profiles.watchlistItems(p.id) || []).map((c) => c && c.id).filter(Boolean)); } catch {}
+    try { list = listed(profiles, p.id); } catch {}
     return { id: p.id, name: p.name, progress, list };
   });
   const movies = scanner.index.movies.map((m) => ({
