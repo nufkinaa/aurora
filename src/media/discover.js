@@ -623,6 +623,7 @@ const isAge = (v) => typeof v === "number" && Number.isFinite(v) && v >= 0;
 const noteCertificate = (data, { save = true } = {}) => {
   if (!data || !/^tt\d{4,12}$/.test(String(data.imdbId || ""))) return;
   const prev = certStore.data[data.imdbId];
+  if (!data.title && prev) return; // (Cinemeta does not know it as this kind of title: nothing was learnt)
   // a failed re-ask never erases a known rating — neither the label nor the age
   const c = data.certificate || (prev && prev.c) || null;
   const a = isAge(data.kidsAge) ? data.kidsAge : prev && isAge(prev.a) ? prev.a : null;
@@ -800,7 +801,9 @@ const fetchMeta = async (type, id) => {
   // meta(); no upstream cache — metaCache is the one)
   // (its rating and language beside its words: a film's by its IMDb id, a series' when its TMDB id is known)
   const kind = cinemetaType === "series" ? "show" : "movie";
-  const early = kind === "movie" ? (/^tt\d+$/.test(id) ? id : null) : (titleindex().get(id) || {}).tm;
+  // (a film somebody loves is asked for as a series too, media/newEpisodes.js: its TMDB number is another title's there)
+  const known = kind === "movie" ? null : titleindex().get(id);
+  const early = kind === "movie" ? (/^tt\d+$/.test(id) ? id : null) : known && known.k === "tv" ? known.tm : null;
   const beside = early ? certification.titleFacts(kind, early) : null;
   const raw = await fetchJson(metaUrl(type, id), { negativeMs: 0 });
   const m = raw.meta || {};
