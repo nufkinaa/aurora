@@ -18,7 +18,7 @@ type Said = {title: string; words: string; reason?: string};
 type About = {libraryId: string; title: string; context?: Record<string, unknown>};
 
 /** `close`: takes the panel down. Undo is for whoever draws a toast with a button (a phone). */
-export function useWrong({libraryId, context}: About, app: 'tv' | 'phone', close: () => void) {
+export function useWrong({libraryId, title, context}: About, app: 'tv' | 'phone', close: () => void) {
   const {profileId, profileName} = rootNav();
   const who = profileId || '';
   const [view, setView] = useState<ReplaceView | null>(null);
@@ -65,7 +65,7 @@ export function useWrong({libraryId, context}: About, app: 'tv' | 'phone', close
     return () => clearInterval(t);
   }, [active, read]);
 
-  const facts = (note: string | null) => ({...clientContext(), route: `${app}:${currentRouteName()}`, ...(context || {}), note});
+  const facts = (note: string | null) => ({...clientContext(), route: `${app}:${currentRouteName()}`, title, itemId: libraryId, ...(context || {}), note});
   const cancel = () => api.replaceCancel(libraryId, who).then(() => showToast(STOPPED), (e: Error) => showToast(e?.message || FAILED));
   const pick = async (reason: string, label: string) => {
     setLooking(true);

@@ -117,6 +117,17 @@ describe('Back before the server has answered: whatever is open by then stays op
   });
 });
 
+test('nothing better is found, and whoever runs Aurora is told: also which title it is', async () => {
+  const told = jest.fn(async (..._: unknown[]) => ({}));
+  Object.assign(api, {replaceView: async () => ({can: true, active: null}), replaceSources: async () => ({streams: []}), report: told});
+  let wrong: ReturnType<typeof useWrong>;
+  const Probe = () => ((wrong = useWrong({libraryId: 'e3', title: 'The Show, S1 E3'}, 'tv', () => {})), null);
+  await show(<Probe />);
+  await act(async () => wrong.pick('sound', 'The sound is bad'));
+  await act(async () => wrong.tell());
+  expect(told).toHaveBeenCalledWith('Problem with this copy: The sound is bad', expect.objectContaining({title: 'The Show, S1 E3', itemId: 'e3'}), 'Dana');
+});
+
 test('another version nobody has yet: said in whole sentences', async () => {
   const job: Any = {id: 'j1', status: 'approved', retryAt: 5, mine: true};
   Object.assign(api, {replaceView: async () => ({can: false, active: {jobId: 'j1', mine: true, status: 'approved'}}), myDownloads: async () => [job]});
