@@ -91,7 +91,7 @@ const send = async (id, it) => {
         merge(d.job);
       } else if (r && r.status === 413 && piece > 512 << 10) piece = Math.max(512 << 10, piece >> 2); // a proxy that takes smaller ones
       else if (r && (r.status === 409 || r.status === 400) && Number.isFinite(d.offset)) at = d.offset;
-      else if (r && (r.status < 500 || r.status === 507)) { merge(d.job); throw new Fail(d.error || "The server refused the file.", r.status); }
+      else if (r && ((r.status < 500 && r.status !== 408) || r.status === 507)) { merge(d.job); throw new Fail(d.error || "The server refused the file.", r.status); }
       else {
         if (++fails > 30) throw new Fail("The connection keeps dropping. Press Go on to try again.", 0);
         it.note = "The connection dropped. Trying again…";
