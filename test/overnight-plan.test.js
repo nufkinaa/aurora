@@ -207,6 +207,21 @@ test("needs: 4K HDR with DTS — the HDR TV is never handed a 1080p H.264 (it on
   assert.equal(plan.h264Facts(HEVC_HDR_4K).video.hdr, null);
 });
 
+test("needs: a film in 4K as most are, 3840 x 1600: the H.264 is 1920 wide, so a device whose decoder ends at 1080p has it made and plays it", () => {
+  const HD = avcaps.normalize({
+    client: "tv", model: "HD stick",
+    video: { h264: { profiles: ["high"], maxW: 1920, maxH: 1080 }, hevc: { profiles: ["main"], maxW: 1920, maxH: 1080 } },
+    audio: { decode: ["aac", "ac3"] }, containers: { mp4: true, mkv: true },
+  });
+  const wide = { ...HEVC_HDR_4K, width: 3840, height: 1600 };
+  assert.deepEqual([...plan.needsOf(wide, [dev("s", HD)]).kinds], ["h264"]);
+  const made = plan.h264Facts(wide);
+  assert.deepEqual([made.width, made.height], [1920, 800]);
+  assert.equal(plan.pickReady([{ kind: "h264", facts: made }], HD, playpath.decide(wide, HD)).play.mode, "direct");
+  assert.equal(plan.h264Facts({ ...wide, height: 1606 }).height, 802, "an even number of lines, never wider than 1920");
+  assert.equal(plan.h264Facts({ ...wide, width: 1080, height: 1920 }).height, 1080, "a phone's upright video as before");
+});
+
 test("needs: no tone mapping here — no h264 of an HDR file (grey is worse than live); Dolby Vision without a base layer: profile 5 only", () => {
   assert.equal(plan.needsOf(HEVC_HDR_4K, [dev("o", TV_SDR)], { tonemap: false }).kinds.size, 0);
   const dv5 = facts({ video: { codec: "hevc", bitDepth: 10, hdr: "dolby-vision", dvProfile: 5, dvCompat: 0, fps: 24, profile: "Main 10" } });

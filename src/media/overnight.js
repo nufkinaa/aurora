@@ -161,7 +161,30 @@ const progressRows = (pid, since) => {
   return rows;
 };
 
-const rowOf = (pid, id) => { try { return (profilesLib().getProgressView(pid) || {})[id] || null; } catch { return null; } };
+// The shows this person is in (plan.activeShows). What they marked as watched is not what they
+// play next. (Finished, and then an earlier one again: they are watching it anew.)
+const showsOf = (pid, now) => {
+  const t = timing();
+  const shows = plan.activeShows(progressRows(pid, now - t.activeDays * DAY), { now, activeDays: t.activeDays, watchedSec: t.watchedSec });
+  for (const { imdbId, anchor } of shows) {
+    anchor.seen = (season, episode) => {
+      const r = profilesLib().getTitleRow(pid, `${imdbId}:${season}:${episode}`);
+      return !!(r && r.marked);
+    };
+  }
+  return shows;
+};
+
+// One line of getProgressView, without the view: that is a walk over the whole library.
+const rowOf = (pid, id) => {
+  try {
+    const P = profilesLib();
+    const own = P.getProgress(pid)[id] || null;
+    const key = identityLib().ensureStamped().get(id);
+    const shared = key && P.getTitleRow(pid, key);
+    return shared && (!own || (own.updatedAt || 0) < (shared.updatedAt || 0)) ? shared : own;
+  } catch { return null; }
+};
 const finishedBy = (id, pid) => plan.isFinished(rowOf(pid, id));
 const partWay = (id) => {
   try {
@@ -225,9 +248,9 @@ const gatherWants = async (now = deps.now()) => {
     if (person) w.persons.add(person);
   };
   for (const p of P.list()) {
-    const rows = progressRows(p.id, now - t.activeDays * DAY);
+    await new Promise((r) => setImmediate(r)); // (as in sweepAhead: requests in between)
     // 1. the next episodes of the shows this person is in
-    for (const sh of plan.activeShows(rows, { now, activeDays: t.activeDays, watchedSec: t.watchedSec })) {
+    for (const sh of showsOf(p.id, now)) {
       const m = await discoverLib().meta("series", sh.imdbId).catch(() => null);
       if (m && m.seasons) {
         for (const e of plan.upcoming(m.seasons, sh.anchor, 2, now)) {
@@ -333,7 +356,7 @@ const sweepAhead = (now = deps.now()) => {
       await new Promise((r) => setImmediate(r)); // (nobody's request waits for all the people at once)
       let shows = [], back = [];
       try {
-        shows = plan.activeShows(progressRows(p.id, now - t.activeDays * DAY), { now, activeDays: t.activeDays, watchedSec: t.watchedSec });
+        shows = showsOf(p.id, now);
         back = backAgain(p.id, new Set(shows.map((s2) => s2.imdbId)), now);
       } catch (e) { console.warn(`[overnight] what ${p.name} watches could not be read: ${e.message}`); }
       if (shows.length || back.length) out.people++;
@@ -405,15 +428,15 @@ const closeRun = (now, why) => {
   run.planAt = 0;
 };
 
-const tidyWith = (wantedKeys, now) => {
-  const t = timing();
+const tidyWith = (wantedKeys, now, staleDays = timing().staleDays) => {
   const gone = plan.cleanup(prepared.list(), {
     mtimeOf: (id) => { const s = prepared.sourceOf(id); return s ? s.mtime : null; },
     finished: finishedBy,
     partWay,
     playing: (id) => { try { return require("../lib/inuse").streamingNow(id); } catch { return false; } },
     wanted: wantedKeys,
-  }, { now, staleDays: t.staleDays });
+    away: require("../lib/libroots").missing().length > 0,
+  }, { now, staleDays });
   let freed = 0;
   for (const g of gone) freed += prepared.remove(g.key, g.why);
   return { removed: gone, freed };
@@ -656,7 +679,9 @@ const start = () => {
   if (timer) return;
   try { prepared.reconcile(); } catch {}
   const t = timing();
-  timer = deps.setInterval(() => { tick().catch(() => {}); }, t.tickMs);
+  // (not before the folders have been read once, on a start that has no list of the last run: every
+  // title would have left the library, and all that is prepared would go)
+  timer = deps.setInterval(() => { if (scannerLib().index.scannedAt) tick().catch(() => {}); }, t.tickMs);
   // the downloads ahead: a while after boot, then every hour
   const first = setTimeout(() => { if (settings().aheadEpisodes > 0) sweepAhead(); }, 5 * 60 * 1000);
   first.unref?.();
@@ -664,8 +689,10 @@ const start = () => {
   // the clean-up, by the day too (what has been watched since goes)
   tidyTimer = deps.setInterval(() => {
     try {
-      const w = run.lastPlan ? new Set([...run.lastPlan.keep, ...run.lastPlan.make.map((x) => x.key)]) : new Set();
-      if (!run.job) tidyWith(w, deps.now());
+      const { on } = settings(); // (turned off: the last plan wants nothing any more)
+      const w = on && run.lastPlan ? new Set([...run.lastPlan.keep, ...run.lastPlan.make.map((x) => x.key)]) : new Set();
+      // (no plan since the start: what is still wanted is not known before tonight's)
+      if (!run.job) tidyWith(w, deps.now(), on && !run.lastPlan ? Infinity : undefined);
     } catch {}
   }, 3600 * 1000);
 };

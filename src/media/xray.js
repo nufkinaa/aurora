@@ -12,7 +12,6 @@
 const path = require("path");
 const config = require("../config");
 const { RowStore } = require("../lib/rowstore");
-const { wordsOf: norm } = require("../lib/util");
 
 const UA = { "User-Agent": "Aurora/1.6 (personal media server; X-Ray)" };
 const TITLE_TTL = 14 * 24 * 3600 * 1000;
@@ -52,6 +51,9 @@ const { stripHtml } = require("../lib/htmltext");
 const list = (v) => (Array.isArray(v) ? v : v ? String(v).split(/,\s*/) : []).map((s) => String(s).trim()).filter(Boolean);
 
 // ---------- people ----------
+// A name in any letters (Hebrew, Korean), its accents aside: Penélope is Penelope. (Only a
+// Latin letter's marks are accents: the vowels of Hindi and Thai are marks too, राम is not रमा.)
+const norm = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]+/g, "").toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").trim();
 // { name, role, photo } — one entry per person (a second character is folded
 // into the first: "Jesse Plemons — Robert Daly / Captain Daly").
 const mergePeople = (people, max = 40) => {
@@ -107,10 +109,12 @@ const cinemeta = async (type, imdbId) => {
   };
 };
 
-const tvmazeShow = async (imdbId) => {
+const tvmazeShow = async (imdbId, want) => {
   const s = await getJson(`https://api.tvmaze.com/lookup/shows?imdb=${imdbId}`);
   if (!s || !s.id) return null;
-  const cast = (await quiet(getJson(`https://api.tvmaze.com/shows/${s.id}/cast`))) || [];
+  // the episode somebody waits for, beside the show's own cast: buildEpisode finds it asked for
+  if (want) quiet(tvmazeEpisode(s.id, want.season, want.episode));
+  const cast = await quiet(getJson(`https://api.tvmaze.com/shows/${s.id}/cast`));
   return {
     id: s.id,
     rating: s.rating && s.rating.average ? s.rating.average : null,
@@ -118,7 +122,8 @@ const tvmazeShow = async (imdbId) => {
     status: s.status || null,
     premiered: s.premiered || null,
     ended: s.ended || null,
-    cast: cast.map((c) => ({
+    // (null: it did not say, which is not an empty cast)
+    cast: cast && cast.map((c) => ({
       name: c.person && c.person.name,
       role: c.character && c.character.name,
       photo: (c.person && c.person.image && c.person.image.medium) || (c.character && c.character.image && c.character.image.medium) || null,
@@ -209,23 +214,23 @@ const household = (keys) => {
 
 // ---------- assembly ----------
 // An anthology is a series with (almost) no regular cast: every episode brings its own.
-const isAnthology = (regulars) => (regulars || []).length < 3;
+const isAnthology = (regulars) => regulars.length < 3;
 
 const crewLine = (crew, jobs) => [...new Set(crew.filter((c) => jobs.some((j) => new RegExp(j, "i").test(c.job || ""))).map((c) => c.name))];
 
-const buildTitle = async (type, imdbId) => {
+const buildTitle = async (type, imdbId, want = null) => {
   const isShow = type === "series";
   const words = quiet(cinemeta(type, imdbId)).then((c) => c || { billed: [], directors: [], writers: [], videos: [] });
   const [cm, tv, tm, wd] = await Promise.all([
     words,
-    isShow ? quiet(tvmazeShow(imdbId)) : null,
+    isShow ? quiet(tvmazeShow(imdbId, want)) : null,
     !isShow ? quiet(tmdbMovie(imdbId, words)) : null,
     !isShow && !config.TMDB_KEY ? quiet(wikidataCast(imdbId)) : null,
   ]);
   const sourced = isShow ? (tv && tv.cast) || [] : (tm && tm.cast) || wd || [];
   // Only a series TVMaze actually answered for can be called an anthology —
   // a failed lookup is not an empty cast.
-  const anthology = isShow && !!tv && isAnthology(tv.cast);
+  const anthology = isShow && !!tv && !!tv.cast && isAnthology(tv.cast);
   // An anthology has no cast of its own: the names Cinemeta bills are just
   // some episode's actors, and belong to that episode's list, not the show's.
   const cast = anthology ? [] : mergePeople(billedFirst([...sourced, ...cm.billed.map((name) => ({ name }))], cm.billed));
@@ -304,16 +309,32 @@ const once = (key, fn) => {
   return p;
 };
 
+// One episode looked up and kept: a month. One that has not aired, or only in the last days, a
+// day: its guests are not listed yet. One made while a source did not answer (now, or when the
+// title was looked up: without its TVMaze number nobody was asked for the guests) ten minutes.
+const NEW_MS = 3 * 24 * 3600 * 1000;
+const lookUp = (key, titleHit, season, episode) => once(key, async () => {
+  const f0 = failures;
+  const data = await buildEpisode(titleHit.data, season, episode);
+  const partial = failures !== f0 || !!titleHit.partial;
+  const had = store.get(key);
+  if (whole(had) && partial) return store.set(key, { ...had, at: Date.now() - EPISODE_TTL + EMPTY_TTL });
+  remember(key, data, (!data.guests.length && !data.overview) || Date.now() - Date.parse(data.aired) < NEW_MS, partial);
+});
+
 // The whole answer for the page. `season`/`episode` optional (series only).
 const get = async ({ type, imdbId, season = null, episode = null, rateKeys = [] }) => {
   type = type === "series" || type === "show" ? "series" : "movie";
   if (!/^tt\d{5,10}$/.test(String(imdbId || ""))) return { error: "no IMDb id for this title" };
+  season = parseInt(season, 10);
+  episode = parseInt(episode, 10);
+  const want = type === "series" && season >= 1 && episode >= 1 ? { season, episode } : null;
   const tKey = `t|${type}|${imdbId}`;
   let hit = store.get(tKey);
   if (!fresh(hit, hit && hit.empty ? EMPTY_TTL : TITLE_TTL)) {
     const make = () => once(tKey, async () => {
       const f0 = failures;
-      const data = await buildTitle(type, imdbId);
+      const data = await buildTitle(type, imdbId, want);
       const empty = !data.cast.length && !data.ratings.length;
       // (a renewal that came back with less than there was leaves it, for another day)
       if (whole(hit) && (empty || failures !== f0)) store.set(tKey, { ...hit, at: Date.now() - TITLE_TTL + EMPTY_TTL });
@@ -325,16 +346,13 @@ const get = async ({ type, imdbId, season = null, episode = null, rateKeys = [] 
   }
   const title = hit.data;
   let ep = null;
-  season = parseInt(season, 10);
-  episode = parseInt(episode, 10);
-  if (type === "series" && season >= 1 && episode >= 1) {
+  if (want) {
     const eKey = `e|${imdbId}|${season}|${episode}`;
     let eHit = store.get(eKey);
     if (!fresh(eHit, eHit && eHit.empty ? EMPTY_TTL : EPISODE_TTL)) {
-      const f1 = failures;
-      const data = await once(eKey, () => buildEpisode(title, season, episode));
-      remember(eKey, data, !data.guests.length && !data.overview, failures !== f1);
-      eHit = store.get(eKey);
+      const made = lookUp(eKey, hit, season, episode);
+      if (whole(eHit)) made.catch(() => {}); // (a month old: sent as it is, like the title)
+      else { await made; eHit = store.get(eKey); }
     }
     ep = eHit.data;
     // Someone stepping through a season asks for the next one next: have it
@@ -342,11 +360,7 @@ const get = async ({ type, imdbId, season = null, episode = null, rateKeys = [] 
     const next = (title._videos || []).find((v) => (v.season === season && v.episode === episode + 1) || (v.season === season + 1 && v.episode === 1));
     if (next) {
       const nKey = `e|${imdbId}|${next.season}|${next.episode}`;
-      if (!store.has(nKey) && !inflight.has(nKey)) {
-        once(nKey, () => buildEpisode(title, next.season, next.episode))
-          .then((data) => remember(nKey, data, !data.guests.length && !data.overview))
-          .catch(() => {});
-      }
+      if (!store.has(nKey)) lookUp(nKey, hit, next.season, next.episode).catch(() => {});
     }
   }
   const home = household([imdbId, ...rateKeys]);
