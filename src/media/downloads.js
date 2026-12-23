@@ -3038,9 +3038,9 @@ const resume = () => {
 };
 
 module.exports = {
-  list, listFor, create, approve, decline, cancel, cancelOwn, removeOwn, remove, resume, publicJob, publicJobFor, markSeen, played, pruneGone, diskGate,
+  list, listFor, create, approve, decline, cancel, cancelOwn, removeOwn, remove, resume, publicJob, publicJobFor, markSeen, pruneGone, diskGate,
   queueHealth, liveInfoHashes, restartJob, pumpNow, smartOnDisk, rawJobs, slots, setMaxActive,
-  markUrgent, urgentAfter,
+  markUrgent, urgentAfter, played,
   // For the tests only, never in a running server: the pure rules, and the seams that
   // play the queue out against a fake engine.
   _internals: {
