@@ -85,6 +85,6 @@ export const subForLang = <T extends SubLike>(tracks: T[], lang: string): T | nu
   return [...match].sort((x, y) => rank(x) - rank(y))[0];
 };
 
-/** The dub for a language, or null. */
-export const audioForLang = <T extends {index: number; language?: string | null}>(list: T[], lang: string): T | null =>
-  (lang && list.find(t => sameLang(t.language, lang))) || null;
+/** The dub for a language, never the makers talking over the film, or null. */
+export const audioForLang = <T extends {index: number; language?: string | null; side?: boolean}>(list: T[], lang: string): T | null =>
+  (lang && list.find(t => !t.side && sameLang(t.language, lang))) || null;

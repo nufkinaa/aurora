@@ -106,6 +106,7 @@ test('the subtitle track for a language: by tag, by label for the three, the ★
 
 test('the dub for a language', () => {
   const list = [
+    {index: 3, language: 'eng', side: true}, // (a commentary that comes first in the file)
     {index: 0, language: 'eng'},
     {index: 1, language: 'heb'},
     {index: 2, language: null},

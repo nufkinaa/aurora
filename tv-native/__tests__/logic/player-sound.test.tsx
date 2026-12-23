@@ -64,6 +64,12 @@ test('…and a player made anew for the same film stays with the very sound that
   expect(now()).toEqual([FILE, 0]);
 });
 
+test('a commentary that lies before the film’s own sound is not what it starts in', async () => {
+  const tracks = [of(0, 'rus', 'Russian', 'Dolby Digital 5.1'), of(1, 'eng', 'English · Commentary', 'Stereo', {side: true}), of(2, 'eng', 'English', 'Dolby Digital 5.1')];
+  await open({...film, audioTracks: tracks, play: {...play, tracks: [0, 1, 2].map(index => ({index, audio: 'decode'}))}});
+  expect(now()).toEqual([FILE, 2]);
+});
+
 test('a file with one sound names none', async () => {
   await open({...film, play: {mode: 'direct', audio: 'decode', decodes: true, container: true, tracks: [{index: 0, audio: 'decode', form: 'aac'}]}});
   expect(now()).toEqual([FILE, undefined]);

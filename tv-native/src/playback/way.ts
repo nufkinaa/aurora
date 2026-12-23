@@ -20,7 +20,7 @@ export const dubFor = (profileId: string, item: Item): number => {
   const list = item.audioTracks || [];
   const liked = profilePick(profileId, 'audioLang');
   const film = list.filter(t => !t.side);
-  const pick = (liked && film.find(t => sameAudio(t.language, liked))) || list.find(t => t.original);
+  const pick = (liked && film.find(t => sameAudio(t.language, liked))) || film.find(t => t.original);
   return bestTrack(readPlay(item.play), pick && pick.index > 0 ? pick.index : 0);
 };
 
