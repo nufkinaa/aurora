@@ -106,7 +106,7 @@ const syncKnown = (subPath, videoPath) => {
 
 // The embedded text tracks of a probe result that nothing names (as subnames.js subtitleName names them).
 const unnamedTracks = (meta) =>
-  ((meta && meta.subtitleStreams) || []).filter((s) => s.text && !subnames.normLang(s.language) && !subnames.titleLang(s.title));
+  ((meta && meta.subtitleStreams) || []).filter((s) => s.text && !subnames.normLang(s.language) && !subnames.subtitleName({ title: s.title }).lang);
 
 // ---------- the queue ----------
 

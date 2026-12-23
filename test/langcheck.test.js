@@ -22,6 +22,11 @@ test("a track's title beats its tag (a dub tagged 'eng')", () => {
   assert.equal(L.verdict({ audio: [t("eng", "עברית")], want: ["he"] }).verdict, "right");
   assert.deepEqual(L.verdict({ audio: [t("und", "Русский дубляж")], want: ["he", "en"] }), { verdict: "wrong", has: ["ru"], named: [], untagged: 0 });
   assert.equal(L.verdict({ audio: [t(null, "Swedish 5.1")], want: ["sv"] }).verdict, "right");
+  // (the film's name is not)
+  assert.equal(L.verdict({ audio: [t("eng", "Swedish.Auto.2010.1080p.BluRay")], want: ["en"] }).verdict, "right");
+  assert.equal(L.verdict({ audio: [t("eng", "Swedish Auto")], want: ["en"] }).verdict, "right");
+  assert.equal(L.verdict({ audio: [t("eng", "The.Italian.Job.2003.1080p.BluRay.x264")], want: ["en"] }).verdict, "right");
+  assert.equal(L.verdict({ audio: [t("eng", "The.Italian.Job.2003.1080p.BluRay.RUSSIAN")], want: ["en"] }).verdict, "wrong");
 });
 
 test("wrong: every track says its language and none is wanted", () => {

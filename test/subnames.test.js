@@ -192,7 +192,7 @@ test("an untagged track says its language wherever the title names it, and the p
 test("a track its title names is not read again off its text (a whole pass over the film)", () => {
   const { unnamedTracks } = require("../src/media/sublang");
   const of = (title) => unnamedTracks({ subtitleStreams: [{ index: 3, text: true, language: "und", title }] }).length;
-  assert.deepEqual(["[English]", "Forced English", "English.SDH", "Ice Age", "Track 2", null].map(of), [0, 0, 0, 1, 1, 1]);
+  assert.deepEqual(["[English]", "Forced English", "English.SDH", "Ice Age", "Track 2", null, "English (Kametsu)", "French.Kiss.1995.720p.WEB-DL", "French Kiss 1995 720p"].map(of), [0, 0, 0, 1, 1, 1, 0, 1, 1]);
 });
 
 test("forced, for the hard of hearing and commentary in the track's own language", () => {

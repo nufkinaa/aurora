@@ -112,7 +112,7 @@ const NO_LANGUAGE = /^(und|unknown|mis|mul|zxx|qaa|none|n\/a)$/i;
 const WORDS_TOO = new Set(("en no is it in he my be am id hi la el de da et mr ms ne si pa uk ice sin cat ben dan may mar mon " +
   "mac fin per arm lit bel est kat pan latin").split(" "));
 const AFTER_TAG = new RegExp("^(?:[a-z]{2}|\\d|\\d{3}|[a-z]+\\d[a-z\\d]*|hans|hant|latn|cyrl|arab|guru|forced|sdh|full|subs?|subtitles?|signs?|songs?|commentary|" +
-  "track|default|srt|dub|dubbed|original|audio|stereo|mono|surround|aac|dts|hdma|dolby|digital|plus|atmos|truehd|flac|opus|l?pcm|kbps)$");
+  "track|default|srt|dub|dubbed|дубляж|original|audio|stereo|mono|surround|aac|dts|hdma|dolby|digital|plus|atmos|truehd|flac|opus|l?pcm|kbps)$");
 const headLang = (raw, cut) => {
   const head = raw.split(cut)[0];
   const lang = BY_TAG.get(head) || BY_NAME.get(head) || null;
@@ -131,14 +131,19 @@ const normLang = (tag) => {
 
 // ---------- what a track title says ----------
 
-// The language a title names: at its start ("Hebrew (SDH)"), or as the one word in it that is no region, flag or
-// format of the sound ("British English", "[English]", "Forced ENG", "AC3 5.1 ITA", "En español").
+// A release's own name as a title: up to its year or number it is the film's name, which says nothing of the
+// track ("Star.Wars.The.Force.Awakens.2015.1080p", "French.Kiss.1995.BluRay")
+const RELEASE_NAME = /^.*\b(?:(?:19|20)\d\d|s\d\de\d\d+)\b(?=.*\b(?:\d{3,4}p|x26[45]|h\.?26[45]|hevc|web(?:-?dl|-?rip)?|blu-?ray|b[dr]rip|hdtv)\b)/i;
+// The language that is all a title names: beside it stand only regions, flags and formats of the sound
+// ("English SDH", "British English", "[English]", "AC3 5.1 ITA", "En español", "DE - Deutsch").
+const BREAKS = /[^\p{L}\p{M}\p{N}]+/u;
 const titleLang = (title) => {
-  const raw = String(title || "").toLowerCase();
-  const led = normLang(raw) || headLang(raw, /[\s(\[,.:;\/-]+/);
-  if (led) return led;
-  const left = raw.replace(REGIONS, (m) => (BY_NAME.has(m) ? m : " ")).split(/[^\p{L}\p{M}\p{N}]+/u).filter((w) => w && !AFTER_TAG.test(w));
-  return (left.length === 1 && (BY_NAME.get(left[0]) || (!WORDS_TOO.has(left[0]) && BY_TAG.get(left[0])))) || null;
+  const raw = String(title || "").replace(RELEASE_NAME, " ").trim().toLowerCase();
+  const left = raw.replace(REGIONS, (m) => (BY_NAME.has(m) ? m : " ")).split(BREAKS).filter((w) => w && !AFTER_TAG.test(w));
+  if (!left.length) return headLang(raw, BREAKS); // ("he forced")
+  const langs = left.map((w) => BY_NAME.get(w) || BY_TAG.get(w));
+  const sure = left.length > 1 || raw === left[0] || BY_NAME.has(left[0]) || !WORDS_TOO.has(left[0]);
+  return (sure && langs.every((l) => l === langs[0]) && langs[0]) || null;
 };
 
 // Whole words, in the alphabets below: \b knows the plain Latin one only, "forcé" and "форсированные" have no
@@ -154,9 +159,6 @@ const SDH = say("sdh|cc|hoh|closed[ -]?captions?|(?:for (?:the )?)?(?:(?:deaf (?
 const COMMENTARY = say("commentar(?:y|ies)|comment|director'?s? (?:track|commentary)|commentaires?|kommentar%|comentarios?|commento|комментари%");
 // "English (Non-SDH)", "Not forced": what the track is NOT
 const NOT_RE = /\b(?:non|not)[ -]?(?:forced|sdh|cc)\b/gi;
-// A release's own name as a title: up to its year or number it is the film's name, which says nothing of the
-// track ("Star.Wars.The.Force.Awakens.2015.1080p", "French.Kiss.1995.BluRay")
-const RELEASE_NAME = /^.*\b(?:(?:19|20)\d\d|s\d\de\d\d+)\b(?=.*\b(?:\d{3,4}p|x26[45]|h\.?26[45]|hevc|web(?:-?dl|-?rip)?|blu-?ray|b[dr]rip|hdtv)\b)/i;
 // A title that names nothing: what muxers and rippers write by default.
 const JUNK_RE = /^(?:track|stream|subtitles?|subs?|text|caption|captions|srt|subrip|ass|ssa|pgs|vobsub|sup|utf-?8|full|dialog(?:ue)?|default|normal|regular|complete|main|mixed|untitled|und|unknown|\d+(?:\.\d)?(?: ?ch)?|stereo|mono|surround(?: \d\.\d)?)(?:[ ._#-]*\d+)?$/i;
 // Sound that is not the film's own: described for the blind, the score alone.
@@ -196,7 +198,7 @@ const titleFacts = (title, langName) => {
   out.commentary = says(COMMENTARY, t);
   if (isJunkTitle(t)) return out;
   // a title that is a language name of its own (an untagged track titled "Hebrew")
-  const lang = titleLang(t);
+  const lang = titleLang(t) || headLang(t.toLowerCase(), /[\s(\[,.:;\/-]+/); // ("Hebrew by Kametsu")
   if (lang) out.name = lang.name;
   // take out the language name(s), the flags and the generic words
   let rest = t;
@@ -452,6 +454,6 @@ const sdhShare = (cueTexts) => {
 };
 
 module.exports = {
-  normLang, titleLang, subtitleName, audioName, uniqueLabels,
+  normLang, titleLang, RELEASE_NAME, subtitleName, audioName, uniqueLabels,
   detectLanguage, sdhShare,
 };
