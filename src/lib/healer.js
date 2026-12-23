@@ -502,7 +502,7 @@ const checkScanner = async () => {
     note("scan run", `last scan was ${fmtAge(age)} ago (every ${fmtAge(every)})`);
     return { status: "warn", summary: `library scan was ${fmtAge(age)} overdue`, healed: "ran a scan" };
   }
-  return { status: "ok", summary: `library scanned ${fmtAge(age)} ago · ${scanner.index.movies.length} films, ${scanner.index.shows.length} series` };
+  return { status: "ok", summary: `library scanned ${fmtAge(age)} ago · ${scanner.index.movies.length} movies, ${scanner.index.shows.length} series` };
 };
 
 const checkStreaming = async () => {
@@ -551,7 +551,7 @@ const CHECKS = [
   ["errtrend", "How many errors", "Logs", logChecks.checkErrorTrend],
   ["clienterrors", "Errors on people's devices", "Logs", clientChecks.checkClientErrors], // lib/tel + its own alert
 
-  ["playback", "Playing films", "Playback", statChecks.checkPlayback],
+  ["playback", "Playing movies", "Playback", statChecks.checkPlayback],
   ["sessions", "People watching", "Playback", statChecks.checkSessions],
   ["realtime", "Devices", "Playback", checkRealtime],
   ["trailers", "Trailers on TV", "Playback", statChecks.checkTrailers],

@@ -12,7 +12,7 @@ const who = (j) => (j.autoFor === "next" ? h`The next episode for ${nm(j.by || "
 const state = (j) => {
   const st = j.health && j.health.state;
   if (j.replaceWait) return "Ready. Waits until nobody watches the old copy";
-  if (j.heldBack) return `Lets ${j.heldBack.for || "a film somebody is watching"} go first`;
+  if (j.heldBack) return `Lets ${j.heldBack.for || "a movie somebody is watching"} go first`;
   if (st === "stalled" || st === "dead") return j.note || "Nobody is sharing this copy. Looking for another";
   if (j.status === "approved") return j.retryAt ? `No copy found yet. Tries again ${when(j.retryAt)}` : j.accountLimit ? "Waits for this person's other downloads" : "In line";
   if (j.phase === "copying") return "Putting it in the library";
@@ -105,11 +105,11 @@ const rulesView = ({ limits: L, night }) => {
       ${row({ ic: "up", name: "Going out", note: "What Aurora shares back while it downloads.", act: speedPick("upload", L.saved.upload, "Speed going out") })}</div>`)
       : h`<p class="lead">Downloads are switched off on this server.</p>`}
     ${section("At night", h`<div class="rows">
-      ${row({ ic: "moon", name: "Get tomorrow's films ready", note: "While everybody sleeps, Aurora prepares what people will likely watch next, so it starts at once.", act: toggle("night", o.on, "Get tomorrow's films ready") })}
+      ${row({ ic: "moon", name: "Get tomorrow's movies ready", note: "While everybody sleeps, Aurora prepares what people will likely watch next, so it starts at once.", act: toggle("night", o.on, "Get tomorrow's movies ready") })}
       ${o.on ? h`${row({ ic: "clock", name: "Between", act: h`<span class="times"><input type="time" value="${o.from}" data-change="from" aria-label="From"><span>and</span><input type="time" value="${o.to}" data-change="to" aria-label="To"></span>` })}
       ${row({ ic: "drive", name: "Room it may use", note: night.budget ? `${bytes(night.budget.usedBytes)} used now.` : "", act: pick("budgetPct", o.budgetPct, range(5, 10, 20, 30, o.budgetPct).map((x) => [x, `${x}% of what is free`]), "Room it may use") })}` : ""}
       ${row({ ic: "film", name: "Download the next episodes", note: "For shows people are in the middle of.", act: pick("aheadEpisodes", o.aheadEpisodes, [[0, "Off"], [1, "The next one"], [2, "The next two"]], "Download the next episodes") })}</div>
-      ${o.on ? h`<p class="still">${night.making ? h`Now: ${nm(night.making.label)}, ${Math.round((night.making.progress || 0) * 100)}%${night.making.paused ? ", paused while somebody watches" : ""}.` : night.prepared.length ? `${n(night.prepared.length, "film or episode", "films and episodes")} ready.` : ""} ${night.nextRunAt ? `Next time: ${when(night.nextRunAt)}.` : ""}</p>${btn("run", "Do it now", { cls: "more" })}` : ""}`)}`;
+      ${o.on ? h`<p class="still">${night.making ? h`Now: ${nm(night.making.label)}, ${Math.round((night.making.progress || 0) * 100)}%${night.making.paused ? ", paused while somebody watches" : ""}.` : night.prepared.length ? `${n(night.prepared.length, "movie or episode", "movies and episodes")} ready.` : ""} ${night.nextRunAt ? `Next time: ${when(night.nextRunAt)}.` : ""}</p>${btn("run", "Do it now", { cls: "more" })}` : ""}`)}`;
 };
 const saveLimits = async (s, patch) => {
   await post("/api/admin/aria2-limits", patch); // (only what changed: another page may be open)

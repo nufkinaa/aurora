@@ -491,7 +491,7 @@ test('nothing found: the plain word, and the ways on', async () => {
   expect(one('group.ask').props.hasTVPreferredFocus).toBe(true);
   mockGroup.again.mockResolvedValue({session: swiping()});
   await press('group.more');
-  await choose('Answer films instead');
+  await choose('Answer movies instead');
   expect(mockGroup.again).toHaveBeenCalledWith('AB7K');
 });
 

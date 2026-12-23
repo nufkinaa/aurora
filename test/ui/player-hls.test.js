@@ -207,7 +207,7 @@ ui.test("when the rebuilt stream does not come back: the card that says so, and 
   const card = page.locator(".player .player-error");
   await card.waitFor({ timeout: 60000 });
   assert.equal(await card.getAttribute("role"), "alert");
-  assert.equal(await card.locator("h2").textContent(), "The film stopped");
+  assert.equal(await card.locator("h2").textContent(), "Playback stopped");
   assert.deepEqual((await card.locator("button").allTextContents()).map((t) => t.trim()), ["Try again"]);
 
   // the server is back; Try again picks the film up where it froze

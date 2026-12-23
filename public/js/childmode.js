@@ -87,7 +87,7 @@ const ages = (now, onPick) => {
 };
 // What a child finds, in plain words
 const sees = (a) => el("ul", { class: "child-sees" },
-  el("li", {}, a === 0 ? "Only films and shows made for all ages." : `Only films and shows rated ${a} and under.`),
+  el("li", {}, a === 0 ? "Only movies and shows made for all ages." : `Only movies and shows rated ${a} and under.`),
   el("li", {}, "Search and Home show nothing else."),
   el("li", {}, "No downloads, and nobody switches to another person."));
 const passcode = (more = {}) => ask({ key: "pin", label: "Passcode", type: "password", inputmode: "numeric", pattern: "[0-9]*", maxlength: "6", placeholder: "Passcode", arrow: false, ...more });

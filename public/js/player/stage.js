@@ -133,7 +133,7 @@ export const addStage = (player) => {
     overlay.classList.remove("failed");
   };
   // (`retry` null: nothing to try again, a file this browser cannot play)
-  player.showErrorCard = (message, retry, { title = "The film stopped", back = "Back" } = {}) => {
+  player.showErrorCard = (message, retry, { title = "Playback stopped", back = "Back" } = {}) => {
     if (player.exited) return;
     reportError("media", "the player showed its error card"); // [analytics] that it happened, never the words on it
     trail("err", { w: "card", m: `${title}: ${message}` }); // [report trail] the words the viewer read

@@ -100,7 +100,7 @@ export default function GroupPick({navigation, route}: NativeStackScreenProps<Ro
   const swap = (role: 'voter' | 'screen') => run('role', c => groupApi.role(c, role));
   const add: ActionItem = {label: 'Add a title', uiId: 'group.add', onPress: () => afterFocusLeaves(() => setSheet('add'))};
   const theirs: ActionItem = {label: "Type somebody else's code", uiId: 'group.join', onPress: () => afterFocusLeaves(() => setSheet('code'))};
-  const films: ActionItem = {label: 'Answer films instead', uiId: 'group.swipe', onPress: () => run('again', groupApi.again)};
+  const films: ActionItem = {label: 'Answer movies instead', uiId: 'group.swipe', onPress: () => run('again', groupApi.again)};
   const letAurora = () => run('ai', groupApi.ai);
   // (a page that changes under a panel leaves the focus in the panel)
   const quiet = !!sheet || overlayOpen();
@@ -136,7 +136,7 @@ export default function GroupPick({navigation, route}: NativeStackScreenProps<Ro
       case 'nomatch':
         return (
           <Said title="No match this time" under="Nobody said yes to the same one.">
-            <Btn uiId="group.again" ref={main as never} primary label="More films" busy={g.busy === 'again'} hasTVPreferredFocus={!quiet} onPress={() => run('again', groupApi.again)} />
+            <Btn uiId="group.again" ref={main as never} primary label="More movies" busy={g.busy === 'again'} hasTVPreferredFocus={!quiet} onPress={() => run('again', groupApi.again)} />
             {options?.ai ? <Btn uiId="group.ai" label="Let Aurora choose" busy={g.busy === 'ai'} onPress={letAurora} /> : null}
             <Btn uiId="group.more" label="" icon="more" onPress={() => more([])} />
           </Said>
@@ -244,7 +244,7 @@ function Lobby({g, s, main, quiet, guest, voting, swap, letAurora, onMore}: {
           {guest ? "You're in" : 'Choose together'}
         </Text>
         <Text style={styles.sub}>
-          {guest ? `${s?.host?.name || 'Whoever opened it'} starts when everybody is here.` : 'Everybody says yes or no to the same films, each on their own phone. What you all like wins.'}
+          {guest ? `${s?.host?.name || 'Whoever opened it'} starts when everybody is here.` : 'Everybody says yes or no to the same movies, each on their own phone. What you all like wins.'}
         </Text>
         <TVFocusGuideView autoFocus style={styles.wish}>
           {options && s
@@ -315,7 +315,7 @@ function Result({g, s, main, quiet, onMore, letAurora}: {g: Group; s: GroupSessi
   const note = isTie(r) ? 'It was a tie. The stars decided.' : seenLine(c.seenBy);
   const again = () => g.run('again', groupApi.again);
   const others: ActionItem[] = [
-    ...(next ? [{label: 'Answer more films', uiId: 'group.again', onPress: again}] : []),
+    ...(next ? [{label: 'Answer more movies', uiId: 'group.again', onPress: again}] : []),
     ...(letAurora ? [{label: 'Let Aurora choose', uiId: 'group.ai', onPress: letAurora}] : []),
   ];
   return (
@@ -334,7 +334,7 @@ function Result({g, s, main, quiet, onMore, letAurora}: {g: Group; s: GroupSessi
           {next ? (
             <Btn uiId="group.next" label="Something else" busy={g.busy === 'next'} onPress={() => g.run('next', code => groupApi.pick(code, r.index + 1))} />
           ) : (
-            <Btn uiId="group.again" label="More films" busy={g.busy === 'again'} onPress={again} />
+            <Btn uiId="group.again" label="More movies" busy={g.busy === 'again'} onPress={again} />
           )}
           <Btn uiId="group.more" label="" icon="more" onPress={() => onMore(others)} />
         </TVFocusGuideView>

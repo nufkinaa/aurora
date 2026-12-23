@@ -39,7 +39,7 @@ before(async () => {
   for (const id of ["ann", "bob"]) store.data.profiles.push({ id, name: id, color: "#888", avatar: "x" });
   memo = S("lib/answermemo");
   scanner = S("media/scanner");
-  // a history worth keeping: films and episodes, streamed and not
+  // a history worth keeping: movies and episodes, streamed and not
   for (let i = 0; i < 300; i++) profiles.setProgress("ann", `torrent|${String(i).padStart(40, "a")}|0`, 600 + i, 6000, { title: `Film ${i}`, imdbId: `tt${9200000 + i}`, type: "movie" });
   profiles.setRating("ann", "tt9200001", 4);
 

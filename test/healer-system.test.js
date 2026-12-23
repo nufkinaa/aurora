@@ -94,7 +94,7 @@ test("the library check: an unplugged drive is a failure said loudly, nothing ab
   assert.match(r.summary, /1 of 1 library folders is away/);
   assert.match(r.findings[0].text, /cannot be read — the drive is unplugged, asleep or not mounted/);
   assert.match(r.findings[0].text, /Its titles are NOT deleted/);
-  assert.doesNotMatch(r.summary + r.findings[0].text, /library is empty|0 films/);
+  assert.doesNotMatch(r.summary + r.findings[0].text, /library is empty|0 movies/);
 });
 
 test("the library check: a drive that comes back gets ONE rescan through the repair; an empty mount point alerts by itself", async () => {

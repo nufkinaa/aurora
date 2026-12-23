@@ -60,7 +60,7 @@ export default function GroupPick({navigation, route}: NativeStackScreenProps<Ph
       host && (s?.members.length || 0) > 1 && {label: 'Close the room for everybody', icon: 'close', uiId: 'group.end', danger: true, onPress: () => close(true)},
     ]);
   const add: MenuLines[number] = {label: 'Add a title', icon: 'plus', uiId: 'group.add', onPress: () => setSheet('add')};
-  const films: MenuLines[number] = {label: 'Answer films instead', icon: 'film', uiId: 'group.swipe', onPress: () => run('again', groupApi.again)};
+  const films: MenuLines[number] = {label: 'Answer movies instead', icon: 'film', uiId: 'group.swipe', onPress: () => run('again', groupApi.again)};
   const dots = (lines: MenuLines) => <Btn icon="more" says="More" uiId="group.more" onPress={() => more(lines)} />;
   const letAurora = () => run('ai', groupApi.ai);
 
@@ -99,7 +99,7 @@ export default function GroupPick({navigation, route}: NativeStackScreenProps<Ph
             under="Nobody said yes to the same one."
             foot={
               <>
-                <Btn primary wide label="More films" uiId="group.again" busy={g.busy === 'again'} onPress={() => run('again', groupApi.again)} style={g.options?.ai && FIRST} />
+                <Btn primary wide label="More movies" uiId="group.again" busy={g.busy === 'again'} onPress={() => run('again', groupApi.again)} style={g.options?.ai && FIRST} />
                 {g.options?.ai ? <Btn wide label="Let Aurora choose" uiId="group.ai" busy={g.busy === 'ai'} onPress={letAurora} /> : null}
                 {dots([])}
               </>

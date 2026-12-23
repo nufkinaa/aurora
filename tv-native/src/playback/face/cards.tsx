@@ -107,7 +107,7 @@ export function SeriesCard({p, first}: {p: Session; first: First}) {
 
 export function StopCard({p, first}: {p: Session; first: First}) {
   return (
-    <Foot title="The film stopped" sub={STOPPED}>
+    <Foot title="Playback stopped" sub={STOPPED}>
       <Answer first={first} primary uiId={p.s.stop === 'film' ? 'player.retry' : 'player.stall.retry'} label="Try again" onPress={p.tryAgain} />
       {canLower(p) ? <Answer uiId="player.stall.lower" label="Lighter picture" onPress={() => p.lower()} /> : null}
       <Answer uiId="player.back" label="Back" onPress={p.leave} />

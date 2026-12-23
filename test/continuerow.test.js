@@ -197,7 +197,7 @@ test("finished rules: thresholds", () => {
   assert.equal(isDone({ position: 10, duration: 3000, finished: true }), true, "marked watched");
 });
 
-test("finished films and episodes never show; half-watched ones do, newest first", () => {
+test("finished movies and episodes never show; half-watched ones do, newest first", () => {
   const s = streamEp("ff", 1, 1);
   const view = {
     arrival: row(6982, 6982, 300),

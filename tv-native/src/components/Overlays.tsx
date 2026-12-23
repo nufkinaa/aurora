@@ -113,7 +113,7 @@ function ChooseSheet({title, sub, options, value, onPick}: Choose) {
 }
 
 // ---- something is wrong ------------------------------------------------------------------------------
-const QUICK = ["It won't play", 'It stops or freezes', 'It is the wrong film or episode'];
+const QUICK = ["It won't play", 'It stops or freezes', 'It is the wrong movie or episode'];
 function ReportSheet({hint}: {hint?: string}) {
   const [more, setMore] = useState(false);
   const [text, setText] = useState('');

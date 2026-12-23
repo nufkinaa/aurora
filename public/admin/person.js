@@ -11,7 +11,7 @@ const EVENT = {
   "google-signup": "Asked to join with Google", "child-mode-on": "Turned Children mode on", "child-mode-off": "Turned Children mode off", "child-mode-age": "Changed the age in Children mode",
   "child-passcode-reset": "Cleared the Children mode passcode", "child-passcode-google": "Used Google instead of the passcode",
 };
-const upTo = (age) => (age === 0 ? "films for all ages" : `films up to age ${age}`);
+const upTo = (age) => (age === 0 ? "movies for all ages" : `movies up to age ${age}`);
 
 const view = (p, s) => {
   const cm = p.childMode || {};
@@ -39,7 +39,7 @@ const view = (p, s) => {
         ${cm.on ? row({ ic: "person", name: "Children mode", note: `Shows ${upTo(cm.maxAge)}. Turned on ${cm.since ? ago(cm.since) : "in their settings"}.`, act: toggle("child", true, "Children mode") }) : ""}
         ${cm.passcodeSet ? row({ ic: "key", name: "Children mode passcode", note: "Forgotten? Clear it: the mode goes off and they choose a new one.", act: btn("passcode", "Clear", { cls: "small glass" }) }) : ""}
         ${p.locked ? "" : row({ ic: "pause", name: "Pause this profile", note: "Nobody can use it until you let them back in.", act: btn("lock", "Pause", { cls: "small glass" }) })}
-        ${row({ ic: "bin", name: "Delete this profile", note: "Their list, ratings and places in films go with it.", act: btn("remove", "Delete", { cls: "small quiet red" }) })}</div>`)}
+        ${row({ ic: "bin", name: "Delete this profile", note: "Their list, ratings and places in movies go with it.", act: btn("remove", "Delete", { cls: "small quiet red" }) })}</div>`)}
       ${p.authLog.length ? h`<section data-k="log"><details><summary>Sign-in history</summary><div class="rows">${p.authLog.map((e, i) => row({ k: `${e.at}-${i}`, name: EVENT[e.type] || e.type, note: `${when(e.at)}${e.device ? `, ${e.device}` : ""}${e.ip ? `, ${e.ip}` : ""}` }))}</div></details></section>` : ""}
     </div></div>`;
 };
@@ -114,7 +114,7 @@ const on = {
   free: async (ip, s) => { await post("/api/admin/unban", { ip }); toast(`${ip} can come in again`); return again(s); },
   remove: async (_, s) => {
     const { name } = s.data;
-    if (!await ask({ title: `Delete ${name}?`, text: "Their list, their ratings and their place in every film are gone for good.", yes: "Delete", danger: true, word: "DELETE" })) return;
+    if (!await ask({ title: `Delete ${name}?`, text: "Their list, their ratings and their place in every movie are gone for good.", yes: "Delete", danger: true, word: "DELETE" })) return;
     await del(at(s));
     forget("people");
     toast(`${name} is deleted`);

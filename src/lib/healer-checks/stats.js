@@ -37,12 +37,12 @@ const judgePlayback = (today, base = [], nameOf = (id) => id) => {
 
   const failRate = rate(today.startFailures, today.plays);
   if (today.plays >= 5 && today.startFailures >= 3 && failRate >= Math.max(0.25, 2 * bFail + 0.1)) {
-    findings.push({ level: "warn", title: "Films are failing to start", text: `${today.startFailures} of the last ${today.plays} plays never showed a first frame — people pressed Play and got nothing.`, evidence: `${pc(failRate)} failed to start${versus(pc(bFail))}` });
+    findings.push({ level: "warn", title: "Movies are failing to start", text: `${today.startFailures} of the last ${today.plays} plays never showed a first frame — people pressed Play and got nothing.`, evidence: `${pc(failRate)} failed to start${versus(pc(bFail))}` });
   }
   const p50 = today.ttff && today.ttff.p50;
   if (today.started >= 5 && p50 != null && p50 >= (bTtff ? Math.max(4000, 2 * bTtff) : 8000)) {
     const slowest = Object.entries(today.byPath || {}).filter(([, v]) => v.n >= 2).sort((a, b) => b[1].p50 - a[1].p50)[0];
-    findings.push({ level: "warn", title: "Films are slow to start", text: `Half of all plays now take ${fmtMs(p50)} or more to show a picture${slowest ? `; the slowest path is “${slowest[0]}” at ${fmtMs(slowest[1].p50)}` : ""}.`, evidence: `first frame: ${fmtMs(p50)} median, ${fmtMs(today.ttff.p90)} p90${versus(bTtff ? fmtMs(bTtff) : "–")}` });
+    findings.push({ level: "warn", title: "Movies are slow to start", text: `Half of all plays now take ${fmtMs(p50)} or more to show a picture${slowest ? `; the slowest path is “${slowest[0]}” at ${fmtMs(slowest[1].p50)}` : ""}.`, evidence: `first frame: ${fmtMs(p50)} median, ${fmtMs(today.ttff.p90)} p90${versus(bTtff ? fmtMs(bTtff) : "–")}` });
   }
   const hours = (today.watchSec || 0) / 3600;
   const stallRate = rate(today.stalls, Math.max(hours, 0.5));
@@ -144,7 +144,7 @@ const judgeSessions = (recent, base) => {
   const r = rate(recent.abnormal, recent.ended);
   const b = base && base.ended >= 10 ? rate(base.abnormal, base.ended) : 0.05;
   if (recent.abnormal >= 3 && r >= Math.max(0.2, 2 * b + 0.1)) {
-    return [{ level: "warn", title: "Viewers are being cut off", text: `${recent.abnormal} of the last ${recent.ended} viewings ended in the middle of the film right after a stall or an error — people gave up, or the player did.`, evidence: `${pc(r)} ended abnormally (usual: ${base && base.ended >= 10 ? pc(b) : "no baseline yet"})`, setting: "The Playback line and Server → Server log (find: play) say which titles." }];
+    return [{ level: "warn", title: "Viewers are being cut off", text: `${recent.abnormal} of the last ${recent.ended} viewings ended in the middle of the movie right after a stall or an error — people gave up, or the player did.`, evidence: `${pc(r)} ended abnormally (usual: ${base && base.ended >= 10 ? pc(b) : "no baseline yet"})`, setting: "The Playback line and Server → Server log (find: play) say which titles." }];
   }
   return [];
 };
@@ -184,7 +184,7 @@ const judgeTranscoding = (x) => {
     findings.push({ level: "warn", title: "Viewers are being refused", text: `${x.refused15} requests for a converted stream were refused in the last 15 minutes because every encoder was busy. Those viewers were moved to another quality or told the server is busy.`, evidence: `${x.refused15} in 15 min, ${x.refused24} in 24 h · ${x.slots.active} of ${x.slots.max} encoders in use`, setting: "It clears when a converting viewer stops. If it happens daily, more people are converting at once than this machine can serve." });
   }
   if (x.segAll >= 20 && x.segSlow >= 10 && x.segSlow / x.segAll >= 0.2) {
-    findings.push({ level: "warn", title: "Stream pieces are slow to arrive", text: `${x.segSlow} of the last ${x.segAll} pieces of repackaged video took over four seconds to hand to the player. That is what a spinning wheel in the middle of a film is.`, evidence: `${pc(x.segSlow / x.segAll)} slow in 15 min`, setting: "Usually a busy or sleeping disk, or the CPU taken by encoders — see the Process and Disk lines." });
+    findings.push({ level: "warn", title: "Stream pieces are slow to arrive", text: `${x.segSlow} of the last ${x.segAll} pieces of repackaged video took over four seconds to hand to the player. That is what a spinning wheel in the middle of a movie is.`, evidence: `${pc(x.segSlow / x.segAll)} slow in 15 min`, setting: "Usually a busy or sleeping disk, or the CPU taken by encoders — see the Process and Disk lines." });
   }
   if (x.newDeclined && x.newDeclined.length) {
     findings.push({ level: "info", title: "Files newly sent down the slow path", text: `${x.newDeclined.slice(0, 5).map((n) => `“${n}”`).join(", ")}${x.newDeclined.length > 5 ? ` and ${x.newDeclined.length - 5} more` : ""} could not be repackaged the fast way since yesterday and now play through the slower stream.`, evidence: `${plural(x.newDeclined.length, "file")} in 24 h`, setting: "A damaged copy does this. Replace the file; the healer retries it by itself once the file has changed.", press: pressFor("jit-forget-changed") });
@@ -444,7 +444,7 @@ const judgeTrailers = (x) => {
       title: "Apple's trailer catalogue answers differently",
       text: `Apple's TV catalogue refused or answered in an unexpected shape ${appleErr} times in 24 h (${api.filter(([k]) => k.startsWith("apple:")).map(([k, c]) => `${k.slice(6)} ×${c}`).join(", ")}). Titles fall back to their YouTube trailer.`,
       evidence: `${appleErr} Apple catalogue errors in 24 h`,
-      setting: "Open tv.apple.com in a browser, find any film's page, and compare the uts-api request's utsk / sf / v parameters with APPLE_QS in src/media/trailers.js.",
+      setting: "Open tv.apple.com in a browser, find any movie's page, and compare the uts-api request's utsk / sf / v parameters with APPLE_QS in src/media/trailers.js.",
     });
   }
   const wdErr = api.filter(([k]) => k.startsWith("wikidata:")).reduce((n, [, c]) => n + c, 0);

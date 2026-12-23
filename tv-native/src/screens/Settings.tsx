@@ -249,7 +249,7 @@ function Watching({prefs, save, kid, navigation, people}: Shared & {people: Retu
         </>
       ) : null}
       <Group>With others</Group>
-      <Row uiId="settings.party" label="Join somebody's film" sub="With the four letters on their screen." onPress={openJoinParty} />
+      <Row uiId="settings.party" label="Join somebody's movie" sub="With the four letters on their screen." onPress={openJoinParty} />
     </>
   );
 }
@@ -283,9 +283,9 @@ function Subtitles({prefs, save}: Shared) {
       <Switch uiId="settings.subs.pos" label="A little higher" sub="Clear of words that are part of the picture." on={look.subPos === 'raised'} set={on => save({subPos: on ? 'raised' : 'lower'})} />
       <Group>Sound</Group>
       {cannot ? (
-        <Row label="How a film sounds" sub={cannot} value="Normal" off />
+        <Row label="How a movie sounds" sub={cannot} value="Normal" off />
       ) : (
-        <Choice uiId="settings.sound" label="How a film sounds" options={SOUNDS} value={soundOf(prefs)} set={id => save(soundPrefs(id as Sound))} />
+        <Choice uiId="settings.sound" label="How a movie sounds" options={SOUNDS} value={soundOf(prefs)} set={id => save(soundPrefs(id as Sound))} />
       )}
     </>
   );
@@ -384,7 +384,7 @@ function ThisTv({prefs, save, navigation, newUnseen}: Shared & {newUnseen: boole
       />
       {open ? (
         <>
-          <Switch uiId="settings.av.fps" label="Match the film's frame rate" sub="Slow camera moves stay smooth. The screen goes dark for a second first." on={rate} set={on => save({matchFrameRate: on ? 'auto' : 'off'})} />
+          <Switch uiId="settings.av.fps" label="Match the movie's frame rate" sub="Slow camera moves stay smooth. The screen goes dark for a second first." on={rate} set={on => save({matchFrameRate: on ? 'auto' : 'off'})} />
           <Switch uiId="settings.av.surround" label="Surround sound" sub="Dolby and DTS go to your TV or soundbar as they are." on={surround} set={on => save({surround: on ? 'auto' : 'stereo'})} />
         </>
       ) : null}

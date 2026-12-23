@@ -93,7 +93,7 @@ export default function Scrubber({p, drag}: {p: Session; drag: Drag}) {
         onLayout={e => setWide(e.nativeEvent.layout.width)}
         accessible
         accessibilityRole="adjustable"
-        accessibilityLabel="Where the film is"
+        accessibilityLabel="Position"
         accessibilityValue={{text: duration ? `${fmt(current)} of ${fmt(duration)}` : fmt(current)}}
         accessibilityActions={[{name: 'increment'}, {name: 'decrement'}]}
         onAccessibilityAction={act}

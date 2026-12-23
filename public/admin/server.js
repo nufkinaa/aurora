@@ -93,14 +93,14 @@ const checksView = (d) => {
 // ---------- the repairs ----------
 // The server's named jobs, in plain words: name, what it does, icon.
 const REPAIRS = {
-  rescan: ["Look for new files", "After you added, moved or deleted films by hand.", "find"],
+  rescan: ["Look for new files", "After you added, moved or deleted movies by hand.", "find"],
   "subs-backfill": ["Fetch missing subtitles", "Hebrew and English, for every title that has none. Can take long.", "subs"],
   "ratings-refresh": ["Ask again for age ratings", "What children may see depends on them.", "flag"],
   "daily-now": ["Do the nightly round now", "Title details, skip-intro times and the backup.", "clock"],
   "clear-images": ["Make the pictures again", "Deletes the small copies of posters. They come back as pages ask for them.", "film"],
   "clear-meta": ["Forget stored title details", "They are fetched again. The first pages are slower.", "bin"],
-  "sweep-streams": ["Tidy up after films", "Stops converting for people who left, and deletes what is left over.", "chip"],
-  "jit-forget": ["Try difficult files again", "After you replaced a film that would not play well.", "again"],
+  "sweep-streams": ["Tidy up after movies", "Stops converting for people who left, and deletes what is left over.", "chip"],
+  "jit-forget": ["Try difficult files again", "After you replaced a movie that would not play well.", "again"],
   "jit-forget-changed": ["Try replaced files again", "Only those whose file changed.", "again"],
   "patch-webtorrent": ["Repair the download part", "Harmless to run again.", "wrench"],
   "backup-now": ["Make a backup", "People, progress and settings.", "past"],
@@ -114,7 +114,7 @@ const repairsView = (d) => {
   const have = new Map(d.actions.map((a) => [a.id, a]));
   return GROUPS.map(([title, ids]) => section(title, h`<div class="rows">${ids.filter((id) => have.has(id)).map((id) => row({ k: id, ic: REPAIRS[id][2], name: REPAIRS[id][0], note: REPAIRS[id][1], act: btn("run", "Do it", { id, cls: "small word" }) }))}</div>`));
 };
-const SURE = { "subs-backfill": { title: "Fetch missing subtitles?", text: "It can run for many minutes. Films keep playing.", yes: "Fetch them" }, "clear-meta": { title: "Forget stored title details?", text: "Pages are slower until they are fetched again.", yes: "Forget them" } };
+const SURE = { "subs-backfill": { title: "Fetch missing subtitles?", text: "It can run for many minutes. Movies keep playing.", yes: "Fetch them" }, "clear-meta": { title: "Forget stored title details?", text: "Pages are slower until they are fetched again.", yes: "Forget them" } };
 
 export default {
   server: {

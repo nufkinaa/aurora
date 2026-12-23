@@ -182,7 +182,7 @@ const SIGNATURES = [
   {
     id: "subtitles-provider", title: "Subtitle providers are failing", level: "warn",
     signal: { kind: "provider", key: /^subtitles:(?:4\d\d|5\d\d)$/, min: 5, windowMs: HOUR },
-    means: "The subtitle providers failed {n} requests in the last hour. Films may start without subtitles; fetch them again later from the title's page.",
+    means: "The subtitle providers failed {n} requests in the last hour. Movies may start without subtitles; fetch them again later from the title's page.",
   },
   {
     id: "provider-down", title: "A provider is failing", level: "warn",

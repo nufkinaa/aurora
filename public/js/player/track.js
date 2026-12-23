@@ -22,7 +22,7 @@ export const addTrack = (player) => {
   const thumb = el("div", { class: "scrub-thumb", "aria-hidden": "true" });
   const tipTime = el("span", { class: "scrub-tip-time" });
   const tip = el("div", { class: "scrub-tip hidden" }, thumb, tipTime);
-  const scrubber = player.scrubber = el("div", { "data-ui": "player.scrub", class: "scrubber focusable", tabindex: "0", role: "slider", "aria-label": "Where the film is", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": "0" },
+  const scrubber = player.scrubber = el("div", { "data-ui": "player.scrub", class: "scrubber focusable", tabindex: "0", role: "slider", "aria-label": "Position", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": "0" },
     el("div", { class: "track-line" }, buffered, done, marks), dot, tip);
   player.trackRow = el("div", { class: "track-row" }, timeNow, scrubber, timeLeft);
 

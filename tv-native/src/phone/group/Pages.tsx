@@ -110,7 +110,7 @@ export function Lobby({g, s, guest, colours, onCode, onMore}: {g: Group; s: Grou
         <>
           {title}
           <Text style={[type.body, st.centre, st.intro]} textBreakStrategy="balanced">
-            {guest ? `${s?.host?.name || 'Whoever opened it'} starts when everybody is here.` : 'Everybody says yes or no to the same films, each on their own phone. What you all like wins.'}
+            {guest ? `${s?.host?.name || 'Whoever opened it'} starts when everybody is here.` : 'Everybody says yes or no to the same movies, each on their own phone. What you all like wins.'}
           </Text>
         </>
       )}
@@ -182,7 +182,7 @@ export function Result({g, s, onMore}: {g: Group; s: GroupSession; onMore: (line
           {next ? (
             <Btn wide label="Something else" uiId="group.next" busy={g.busy === 'next'} onPress={() => g.run('next', code => groupApi.pick(code, r.index + 1))} />
           ) : (
-            <Btn wide label="More films" uiId="group.again" busy={g.busy === 'again'} onPress={again} />
+            <Btn wide label="More movies" uiId="group.again" busy={g.busy === 'again'} onPress={again} />
           )}
           <Btn
             icon="more"
@@ -190,7 +190,7 @@ export function Result({g, s, onMore}: {g: Group; s: GroupSession; onMore: (line
             uiId="group.more"
             onPress={() =>
               onMore([
-                next && {label: 'Answer more films', icon: 'replay', uiId: 'group.again', onPress: again},
+                next && {label: 'Answer more movies', icon: 'replay', uiId: 'group.again', onPress: again},
                 !!g.options?.ai && {label: 'Let Aurora choose', icon: 'new', uiId: 'group.ai', onPress: () => g.run('ai', groupApi.ai)},
               ])
             }
@@ -282,7 +282,7 @@ export function Found({g, s, onMore}: {g: Group; s: GroupSession; onMore: (films
         foot={
           <>
             <Btn primary wide label="Another mood" uiId="group.ai" busy={g.busy === 'ai'} onPress={mood} style={FIRST} />
-            <Btn wide label="Answer films instead" uiId="group.swipe" busy={g.busy === 'again'} onPress={() => g.run('again', groupApi.again)} />
+            <Btn wide label="Answer movies instead" uiId="group.swipe" busy={g.busy === 'again'} onPress={() => g.run('again', groupApi.again)} />
             <Btn icon="more" says="More" uiId="group.more" onPress={() => onMore(false)} />
           </>
         }

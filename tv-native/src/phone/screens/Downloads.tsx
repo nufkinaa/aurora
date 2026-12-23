@@ -157,7 +157,7 @@ export default function Downloads() {
               ) : !jobs ? (
                 <Empty title="Can't reach Aurora" text="It tries again by itself." action={{label: 'Try again', uiId: 'saved.rest.retry', onPress: again}} />
               ) : (
-                <Empty title="Nothing here yet" text="Download a film or an episode and it plays here, even without internet." action={{label: 'Find something', uiId: 'downloads.find', onPress: find}} />
+                <Empty title="Nothing here yet" text="Download a movie or an episode and it plays here, even without internet." action={{label: 'Find something', uiId: 'downloads.find', onPress: find}} />
               )
             ) : (
               <>

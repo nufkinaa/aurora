@@ -6,8 +6,8 @@ import {ageWords, childModeChanged, fromAudience, fromWord, keepsLine, limitOf, 
 test('the ages and their words are the website’s', () => {
   expect([...AGES]).toEqual([0, 7, 12, 16]);
   expect(AGES.map(ageWords)).toEqual(['All ages', 'Up to 7', 'Up to 12', 'Up to 16']);
-  expect(keepsLine(0)).toBe('Only films and shows made for all ages.');
-  expect(keepsLine(12)).toBe('Only films and shows rated 12 and under.');
+  expect(keepsLine(0)).toBe('Only movies and shows made for all ages.');
+  expect(keepsLine(12)).toBe('Only movies and shows rated 12 and under.');
 });
 
 test('a passcode is 4 to 6 digits', () => {

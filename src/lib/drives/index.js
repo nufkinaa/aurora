@@ -891,7 +891,7 @@ const stopUsing = async (id, how = "remove") => {
   const drive = live.drives.find((d) => d.id === id);
   if (!drive) return { error: "That drive is not on this server's list — reload." };
   const libs = libraryDirsOf(id);
-  if (!libs.length) return { error: "Aurora keeps no films or shows on this drive." };
+  if (!libs.length) return { error: "Aurora keeps no movies or shows on this drive." };
   const d = data();
   if (!d.evacuate || typeof d.evacuate !== "object") d.evacuate = {};
   if (how === "cancel") {
@@ -979,7 +979,7 @@ const use = async (id) => {
   if (!live.mountsAt) await refreshMounts();
   const drive = live.drives.find((d) => d.id === id);
   if (!drive) return { error: "That drive is not on this server's list — reload." };
-  if (dirsOn(drive).some((d) => d.kind === "movies" || d.kind === "shows")) return { error: "Aurora already keeps films or shows on this drive." };
+  if (dirsOn(drive).some((d) => d.kind === "movies" || d.kind === "shows")) return { error: "Aurora already keeps movies or shows on this drive." };
   if (drive.readOnly) return { error: "This drive is mounted read-only — Aurora can't write there." };
   const s = await check(drive);
   if (s.answering === false) return { error: `The drive is not answering (${s.why || "no answer"}).` };
@@ -1013,7 +1013,7 @@ const use = async (id) => {
 const setNewDownloads = (id, on) => {
   const drive = live.drives.find((d) => d.id === id);
   if (!drive) return { error: "That drive is not on this server's list — reload." };
-  if (!dirsOn(drive).some((d) => d.kind === "movies" || d.kind === "shows")) return { error: "Aurora keeps no films or shows on this drive." };
+  if (!dirsOn(drive).some((d) => d.kind === "movies" || d.kind === "shows")) return { error: "Aurora keeps no movies or shows on this drive." };
   if (on) delete data().noNew[id];
   else data().noNew[id] = true;
   save();

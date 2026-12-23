@@ -5,9 +5,9 @@ import { pickOne } from "./pickOne.js";
 import { preferredQuality, setPreferredQuality, qualityLike, soundLabel } from "./offline.js";
 
 export const SIZES = [
-  { quality: "original", label: "Best", sub: "As good as the film itself. Takes the most room." },
-  { quality: "720", label: "Good", sub: "About 1.7 GB for a film" },
-  { quality: "480", label: "Smaller", sub: "About 800 MB for a film" },
+  { quality: "original", label: "Best", sub: "As good as the movie itself. Takes the most room." },
+  { quality: "720", label: "Good", sub: "About 1.7 GB for a movie" },
+  { quality: "480", label: "Smaller", sub: "About 800 MB for a movie" },
 ];
 
 // options: what the server can make of this file ([{ quality, sizeBytes }], with .audio and

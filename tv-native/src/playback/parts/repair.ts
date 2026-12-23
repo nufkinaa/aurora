@@ -294,7 +294,7 @@ export const addRepair = (p: Session) => {
     if (p.s.onServer && base && (p.everPlayed || /PlaylistStuck|playlist|Source error/i.test(detail))) return streamAgain(base);
     if (p.everPlayed) {
       if (base && !p.switched) return p.toEncode();
-      return p.set({error: 'The film stopped. Try again, or go back and choose another version'});
+      return p.set({error: 'Playback stopped. Try again, or go back and choose another version'});
     }
     // the server had this device's own word that it plays: not true for this kind of file, kept for the next
     if (!p.s.onServer && p.decision) {

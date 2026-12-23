@@ -34,7 +34,7 @@ const take = (files, s) => {
     const it = items.find((i) => stem(f.name).startsWith(stem(i.video.name))) || (items.length === 1 ? items[0] : null);
     if (it) it.subs.push(f);
   }
-  if (!items.length) return toast(all.some((f) => SUB.test(f.name)) ? "Choose the film together with its subtitles" : "That is not a video file");
+  if (!items.length) return toast(all.some((f) => SUB.test(f.name)) ? "Choose the movie together with its subtitles" : "That is not a video file");
   s.ui.items = [...(s.ui.items || []), ...items];
   s.draw();
 };

@@ -86,7 +86,7 @@ test("the hours, felt: the number, its unit, and a comparison that fits the size
   assert.deepEqual(hoursFelt(136 * H), { value: "136", unit: "hours", lines: ["That's 5 days and 16 hours, back to back.", "Or flying London to Sydney 6 times — without the jet lag."] });
   assert.equal(hoursFelt(2496 * H).value, "2,496");
   assert.deepEqual(hoursFelt(20 * H).lines, ["Enough to fly London to New York 3 times."]);
-  assert.deepEqual(hoursFelt(6 * H), { value: "6.0", unit: "hours", lines: ["About 3 feature films, credits included."] });
+  assert.deepEqual(hoursFelt(6 * H), { value: "6.0", unit: "hours", lines: ["About 3 feature-length movies, credits included."] });
   assert.deepEqual(hoursFelt(42 * 60), { value: "42", unit: "minutes", lines: ["One episode and a snack. A gentle start."] });
   assert.equal(hoursFelt(60).unit, "minute");
   assert.equal(hoursFelt(48 * H).lines[0], "That's 2 days, back to back.");

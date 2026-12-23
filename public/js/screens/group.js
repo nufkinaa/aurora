@@ -205,7 +205,7 @@ const room = ({ page, pid, options, first, anew }) => {
     host() && s.members.length > 1 && { icon: icons.close, label: "Close the room for everybody", do: () => closeRoom("end"), ui: "group.end", danger: true },
   ], { label: "More" }));
   const add = () => ({ icon: icons.plus, label: "Add a title", do: openSearch, ui: "group.add" });
-  const films = () => ({ icon: icons.film, label: "Answer films instead", do: () => act("again"), ui: "group.swipe" });
+  const films = () => ({ icon: icons.film, label: "Answer movies instead", do: () => act("again"), ui: "group.swipe" });
 
   // What to look for, as words in a line; pressing one changes it for the room.
   const wish = () => {
@@ -230,7 +230,7 @@ const room = ({ page, pid, options, first, anew }) => {
     return el("div", { class: `lobby${shows ? "" : " guest"}` },
       el("div", { class: "lobby-say" },
         el("h1", {}, leads ? "Choose together" : "You're in"),
-        el("p", {}, leads ? "Everybody says yes or no to the same films, each on their own phone. What you all like wins."
+        el("p", {}, leads ? "Everybody says yes or no to the same movies, each on their own phone. What you all like wins."
           : `${(s.host && s.host.name) || "Whoever opened it"} starts when everybody is here.`),
         wish(), row,
         leads ? el("p", { class: "lobby-who", "aria-live": "polite" }, alone ? "Waiting for the others" : G.joinedLine(s)) : null,
@@ -264,7 +264,7 @@ const room = ({ page, pid, options, first, anew }) => {
     if (!pick) {
       shown = null;
       return el("div", { class: "room-wait" }, el("h1", {}, "No match this time"), el("p", {}, "Nobody said yes to the same one."),
-        el("div", { class: "room-do" }, button("More films", (e) => act("again", {}, e.currentTarget), { primary: true, ui: "group.again" }),
+        el("div", { class: "room-do" }, button("More movies", (e) => act("again", {}, e.currentTarget), { primary: true, ui: "group.again" }),
           options.ai ? button("Let Aurora choose", (e) => act("ai", {}, e.currentTarget), { ui: "group.ai" }) : null, more([])));
     }
     const c = pick.card;
@@ -276,8 +276,8 @@ const room = ({ page, pid, options, first, anew }) => {
       actions: [
         playButton(G.playLabel(s), (e) => { pressedPlay = true; act("choose", { key: pick.key }, e.currentTarget); }, { "data-ui": "group.play" }),
         G.hasNextPick(s) ? button("Something else", (e) => act("pick", { index: r.index + 1 }, e.currentTarget), { ui: "group.next" })
-          : button("More films", (e) => act("again", {}, e.currentTarget), { ui: "group.again" }),
-        more([G.hasNextPick(s) && { icon: icons.replay, label: "Answer more films", do: () => act("again"), ui: "group.again" }, options.ai && { icon: icons.new, label: "Let Aurora choose", do: () => act("ai"), ui: "group.ai" }]),
+          : button("More movies", (e) => act("again", {}, e.currentTarget), { ui: "group.again" }),
+        more([G.hasNextPick(s) && { icon: icons.replay, label: "Answer more movies", do: () => act("again"), ui: "group.again" }, options.ai && { icon: icons.new, label: "Let Aurora choose", do: () => act("ai"), ui: "group.ai" }]),
       ],
       after: tie(r) || seen ? el("p", { class: "hero-note" }, tie(r) ? "It was a tie. The stars decided." : seen) : null,
     };
@@ -322,7 +322,7 @@ const room = ({ page, pid, options, first, anew }) => {
     const picks = a.picks || [];
     const other = () => button("Another mood", (e) => act("ai", {}, e.currentTarget), { primary: !picks.length, ui: "group.ai" });
     if (!picks.length) return el("div", { class: "room-wait" }, el("h1", {}, "Nothing this time"), el("p", {}, a.note || ""),
-      el("div", { class: "room-do" }, other(), button("Answer films instead", (e) => act("again", {}, e.currentTarget), { ui: "group.swipe" }), more([])));
+      el("div", { class: "room-do" }, other(), button("Answer movies instead", (e) => act("again", {}, e.currentTarget), { ui: "group.swipe" }), more([])));
     return el("div", { class: "found" },
       el("h1", {}, "For tonight"), a.note ? el("p", { class: "found-note" }, a.note) : null,
       el("div", { class: "found-list" }, picks.map((p, i) => el("article", {}, picture(p.card, 480),

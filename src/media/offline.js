@@ -293,7 +293,7 @@ const options = (id, caps = {}) => {
         sizeBytes: duration ? Math.round((KBPS[q] * 1000 / 8) * duration) : 0,
         estimated: true,
         instant: false,
-        note: "Converted on the server first; that takes a while for a long film.",
+        note: "Converted on the server first; that takes a while for a long movie.",
         ready: fs.existsSync(outFileFor(id, e.path, q)),
       });
     }
@@ -342,7 +342,7 @@ const wishOptions = ({ type, imdbId, season, episode, duration = 0 } = {}) => {
         sizeBytes: secs ? Math.round((KBPS[q] * 1000 / 8) * secs) : 0,
         estimated: true,
         instant: false,
-        note: secs ? "Converted on the server once it arrives; that takes a while for a long film." : `Converted on the server once it arrives — ${per(q)}.`,
+        note: secs ? "Converted on the server once it arrives; that takes a while for a long movie." : `Converted on the server once it arrives — ${per(q)}.`,
         ready: false,
       });
     }
@@ -628,7 +628,7 @@ const pumpEncode = () => {
       const key = lanes.encode || (p && jobKey(p.id, p.q));
       const job = key ? jobs.get(key) : null;
       const e = key ? entryFor(key.split("|")[0]) : null;
-      return `${job && job.ahead ? "play-ready copy" : "copy"} of ${e ? path.basename(e.path) : "a film"}`;
+      return `${job && job.ahead ? "play-ready copy" : "copy"} of ${e ? path.basename(e.path) : "a movie"}`;
     },
     pausable: true,
     // shed (the viewers' encoders fell behind): stop, and back to the front of this queue

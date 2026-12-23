@@ -9,7 +9,7 @@ const videoView = (d) => {
   const jobs = [...((d.cpu && d.cpu.viewers) || []), ...((d.cpu && d.cpu.background) || [])];
   const active = (d.running && d.running.active) || 0;
   return h`<div class="room" data-k="fact"><p class="fact">${d.overloaded ? "It is at its limit" : active ? `Converting for ${n(active, "person", "people")}` : "Not converting now"}</p>
-      <p class="still">${d.overloaded ? d.overloadWhy || "" : "A film is converted when a device cannot play it as it is, or when the line is too slow for it."}</p></div>
+      <p class="still">${d.overloaded ? d.overloadWhy || "" : "A movie is converted when a device cannot play it as it is, or when the line is too slow for it."}</p></div>
     <div class="rows" data-k="set">
       ${row({ ic: "people", name: "People at the same time", note: d.setting === "auto" ? `Aurora works it out from this computer. Now ${d.limit}.` : `Always ${d.limit}.`, act: pick("max", d.setting, [["auto", "Automatic"], ...Array.from({ length: d.maxFixed }, (_, i) => [i + 1, `${i + 1}`])], "People at the same time") })}
       ${row({ ic: "chip", name: "The graphics card", note: hw.sentence ? hw.sentence.replace(/^Hardware encoding: /, "").replace(/^\w/, (c) => c.toUpperCase()) : "", act: pick("card", hw.mode, [["auto", "Automatic"], ["on", "Use it"], ["off", "Off"]], "The graphics card") })}</div>
@@ -25,7 +25,7 @@ const networkView = (d) => {
   const setup = !ready || d.helper.outdated;
   const web = ready ? { default: ["Video also goes over HTTP/3", "The steady sending does not work there. HTTP/2 is the calmer choice.", "http2", "Use HTTP/2"], mine: ["Video goes over HTTP/2", "So the steady sending works for all of it.", "http3", "Allow HTTP/3 again"], hand: ["The web server has its own setting", "Somebody wrote it by hand. Aurora leaves it alone.", null] }[d.caddy] : null;
   return h`<div class="room" data-k="fact"><p class="fact">${d.on ? "Steady sending is on" : "Steady sending is off"}</p>
-      <p class="still">${d.on ? "Films keep their speed when a little gets lost on the way." : "When a little gets lost on the way, films slow down more than they need to."}</p></div>
+      <p class="still">${d.on ? "Movies keep their speed when a little gets lost on the way." : "When a little gets lost on the way, movies slow down more than they need to."}</p></div>
     ${setup ? section("Once, on the server", h`<p class="lead">Aurora may not change the network by itself. Run this there once.</p><pre>${d.setup}</pre><div class="ends start">${btn("copy", "Copy it", { cls: "white" })}</div>`) : ""}
     <div class="rows" data-k="set">
       ${row({ ic: "gauge", name: "Steady sending", note: d.helper.error || "Its technical name is BBR.", act: d.on ? btn("undo", "Turn off", { cls: "small quiet", off: !ready }) : btn("apply", "Turn on", { cls: "small glass", off: !ready }) })}
@@ -87,7 +87,7 @@ export default {
   network: {
     title: "Network", up: "server", view: networkView, load: () => call("/api/admin/net"),
     on: {
-      apply: net("apply", "Turn on steady sending?", "New films use it at once. Those already playing switch when they next connect.", "Turn on"),
+      apply: net("apply", "Turn on steady sending?", "New movies use it at once. Those already playing switch when they next connect.", "Turn on"),
       undo: net("undo", "Turn off steady sending?", "The network goes back to how it was.", "Turn off"),
       http2: net("http2", "Use HTTP/2 for video?", "The web server reloads. Nobody is interrupted.", "Use it"),
       http3: net("http3", "Allow HTTP/3 again?", "The web server reloads. Nobody is interrupted.", "Allow it"),

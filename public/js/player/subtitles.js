@@ -280,14 +280,14 @@ export const addSubtitles = (player) => {
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     let job = null;
     try {
-      sayTiming("Listening to the film…");
+      sayTiming("Listening to the sound…");
       job = await api.subtitleResync(body);
       const until = Date.now() + 5 * 60 * 1000;
       while (job && (job.state === "listening" || job.state === "matching") && !player.exited && Date.now() < until) {
         sayTiming(
           job.state === "matching"
             ? "Matching the lines to what is said…"
-            : `Listening to the film… ${Math.round((job.progress || 0) * 100)}%`,
+            : `Listening to the sound… ${Math.round((job.progress || 0) * 100)}%`,
         );
         await sleep(1000);
         job = await api.subtitleResyncStatus(body);

@@ -9,7 +9,7 @@ const GO = [
   ["Give somebody a new password", "people", "key", "reset forgot password code locked out איפוס סיסמה שכחתי"],
   ["Sign somebody out, pause or delete them", "people", "person", "sign out logout kick remove user pause lock stop account ניתוק השהיה מחיקת משתמש"],
   ["Let somebody in", "people", "person", "add new person user account create join invite approve accept allow הוספת משתמש אישור"],
-  ["Delete a film or a show", "library", "bin", "delete remove movie film series show מחיקת סרט סדרה"],
+  ["Delete a movie or a show", "library", "bin", "delete remove movie film series show מחיקת סרט סדרה"],
   ...PLACES.flatMap((p) => [[p.name, p.to, p.ic, p.words], ...p.pages.map(([to, name, ic, words]) => [name, to, ic, words])]),
 ];
 const placeOf = (to) => PLACES.findIndex((p) => p.to === to || p.pages.some((x) => x[0] === to));

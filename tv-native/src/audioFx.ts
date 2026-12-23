@@ -19,7 +19,7 @@ type AudioFxKey = 'nightMode' | 'dialogueBoost';
 // The two as one choice: how a film sounds.
 export type Sound = 'normal' | 'voices' | 'night';
 export const SOUNDS: {id: Sound; label: string; sub: string}[] = [
-  {id: 'normal', label: 'Normal', sub: 'The film as it was made'},
+  {id: 'normal', label: 'Normal', sub: 'The movie as it was made'},
   {id: 'voices', label: 'Clear voices', sub: 'Speech stands out from the music'},
   {id: 'night', label: 'Quiet night', sub: 'No sudden loud parts'},
 ];

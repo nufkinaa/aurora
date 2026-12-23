@@ -53,7 +53,7 @@ function Tvs({prefs, save}: Shared) {
       />
       {open ? (
         <>
-          <Toggle uiId="settings.av.fps" label="Match the film's frame rate" sub="Slow camera moves stay smooth. The screen goes dark for a second when a film starts." on={rate} set={on => save({matchFrameRate: on ? 'auto' : 'off'})} />
+          <Toggle uiId="settings.av.fps" label="Match the movie's frame rate" sub="Slow camera moves stay smooth. The screen goes dark for a second when a movie starts." on={rate} set={on => save({matchFrameRate: on ? 'auto' : 'off'})} />
           <Toggle uiId="settings.av.surround" label="Surround sound" sub="Dolby and DTS go to your TV or soundbar as they are." on={surround} set={on => save({surround: on ? 'auto' : 'stereo'})} />
         </>
       ) : null}

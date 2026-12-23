@@ -42,7 +42,7 @@ export default function Subtitles({prefs, save}: Shared) {
         <Toggle uiId="settings.subs.pos" label="A little higher" sub="Clear of words that are part of the picture." on={look.subPos === 'raised'} set={on => save({subPos: on ? 'raised' : 'lower'})} />
       </Part>
       <Part title="Sound">
-        {cannot ? <Line label="How a film sounds" sub={cannot} value="Normal" disabled /> : <Choice uiId="settings.sound" label="How a film sounds" options={SOUNDS} value={soundOf(prefs)} set={id => save(soundPrefs(id as Sound))} />}
+        {cannot ? <Line label="How a movie sounds" sub={cannot} value="Normal" disabled /> : <Choice uiId="settings.sound" label="How a movie sounds" options={SOUNDS} value={soundOf(prefs)} set={id => save(soundPrefs(id as Sound))} />}
       </Part>
     </>
   );

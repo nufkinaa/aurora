@@ -20,7 +20,7 @@ const view = ({ main: m, drives: c }, s) => {
   const lr = c.lastRestore;
   const others = c.drives.filter((x) => !x.covered);
   return h`<div class="room" data-k="fact"><p class="fact">${m.running ? "Copying now" : newest ? `Last copy ${ago(newest.at)}` : "No copy yet"}</p>
-      <p class="still">People, what they watched, lists and settings. The films themselves are not in it.${m.dir ? h` The copies are in ${m.dir}.` : ""}</p>
+      <p class="still">People, what they watched, lists and settings. The movies themselves are not in it.${m.dir ? h` The copies are in ${m.dir}.` : ""}</p>
       ${old ? h`<p class="alarm">It should be younger than two days.</p>` : ""}
       <div class="ends start">${btn("make", "Make a copy now", { cls: "white", off: m.running })}</div></div>
     ${lr && Date.now() - (lr.at || lr.endedAt || 0) < 7 * 86400e3 ? h`<p class="${lr.status === "done" || lr.status === "applying" ? "lead" : "alarm"}" data-k="lr">${LAST[lr.status] || ""}${lr.createdAt ? `, made ${when(lr.createdAt)}` : ""}.${lr.error ? ` ${lr.error}` : ""}</p>` : ""}
@@ -40,7 +40,7 @@ const lookSheet = async (place, name, s) => {
   const c = r.summary || {};
   const yes = await sheet(() => h`<h2>The copy of ${when(r.createdAt || c.createdAt)}</h2>
     <dl>${[["People", c.profiles], ["Watched", c.historyRows != null ? n(c.historyRows, "title") : null], ["Newest change", c.newestChangeAt ? when(c.newestChangeAt) : null], ["Size", r.size ? bytes(r.size) : null]].filter(([, v]) => v != null).map(([k, v]) => h`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>
-    <p>${ready ? "Putting it back restarts Aurora, and people, progress and lists go back to that day. What is there now is kept aside first. Films stay as they are." : "It cannot be put back from here: nothing on that computer would start Aurora again."}</p>
+    <p>${ready ? "Putting it back restarts Aurora, and people, progress and lists go back to that day. What is there now is kept aside first. Movies stay as they are." : "It cannot be put back from here: nothing on that computer would start Aurora again."}</p>
     ${buttons(place === "main" ? btn("save", "Save a copy", { cls: "quiet" }) : "", btn("close", "Close", { cls: "glass" }), ready ? btn("back", "Put it back", { cls: "red" }) : "")}`, { back: ({ sheet: x }) => x.close(true), save: () => save(name) }).done;
   if (!yes || !await ask({ title: "Put this copy back?", text: "Anyone watching stops for a minute. What people watched since that day is gone from their lists.", yes: "Put it back", danger: true, word })) return;
   const res = await post(`${DRIVES}/restore`, { location: place, name, confirm: word });

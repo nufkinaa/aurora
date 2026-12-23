@@ -257,7 +257,7 @@ export const addSteady = (player) => {
     waitTimer = setTimeout(() => {
       if (toldSlow || !heldAtBest() || video.paused || player.probing || player.seekWait || video.readyState >= 3) return;
       toldSlow = true;
-      player.note("Your connection is slower than this film at its best", { label: "Automatic", ui: "player.quality.pick", ms: 12000, run: () => player.setQuality("auto") }); // data-ui
+      player.note("Your connection is too slow for the best picture", { label: "Automatic", ui: "player.quality.pick", ms: 12000, run: () => player.setQuality("auto") }); // data-ui
     }, BEST_WAIT_MS);
   });
   video.addEventListener("playing", () => clearTimeout(waitTimer));

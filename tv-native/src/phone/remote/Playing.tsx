@@ -62,7 +62,7 @@ function SeekLine({tv, can}: {tv: Tv; can: boolean}) {
         onLayout={e => setWide(e.nativeEvent.layout.width)}
         accessible
         accessibilityRole="adjustable"
-        accessibilityLabel="Where the film is"
+        accessibilityLabel="Position"
         accessibilityValue={{text: duration ? `${fmt(sec)} of ${fmt(duration)}` : fmt(sec)}}
         accessibilityActions={[{name: 'increment'}, {name: 'decrement'}]}
         onAccessibilityAction={act}

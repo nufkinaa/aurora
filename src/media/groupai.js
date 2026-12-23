@@ -431,7 +431,7 @@ const fill = (picks, { cands = [], seats = [], check = () => true, nameOf = () =
 // The room's plain words for how the picks came about.
 const FALLBACK_NOTE = "The AI didn't answer, so these are Aurora's own picks from your tastes and vibes.";
 const OFF = "AI picks are off on this server.";
-const NOTHING = "Nothing new fits the room's choices — try films and series, or another length.";
+const NOTHING = "Nothing new fits the room's choices — try movies and shows, or another length.";
 const TIMEOUT_MS = 25000;
 
 const withTimeout = (p, ms) => new Promise((resolve, reject) => {

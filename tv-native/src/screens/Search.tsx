@@ -33,7 +33,7 @@ const FIELD_H = 27 + 54 + 18;
 const VOICE_H = 220;
 const PERSON_H = 106;
 const RECENT = 4;
-const SAY = ['Something funny for the whole family', 'A crime show like Breaking Bad', 'A sad film set in space'];
+const SAY = ['Something funny for the whole family', 'A crime show like Breaking Bad', 'A sad movie set in space'];
 const startH = (lines: number) => 34 + lines * 52 + 16;
 const JOB: Record<string, string> = {Acting: 'Actor', Directing: 'Director', Writing: 'Writer', Production: 'Producer'};
 type Node = {requestTVFocus?: () => void} | null;
@@ -228,7 +228,7 @@ export default function Search({navigation, route}: NativeStackScreenProps<RootS
   ) : note === 'offline' ? (
     <ErrorState message="Can't reach Aurora" detail="Check your connection, or give it a moment." claimFocus={found!.sent} onAction={again} />
   ) : note === 'unreachable' && nothing ? (
-    <ErrorState message="The film catalogue didn't answer" detail="Nothing on this server is called that." claimFocus={found!.sent} onAction={again} />
+    <ErrorState message="The catalogue didn't answer" detail="Nothing on this server is called that." claimFocus={found!.sent} onAction={again} />
   ) : note === 'none' && nothing ? (
     <Empty message={`No results for “${asked}”`} detail="Check the spelling, or try fewer words." actionLabel="Help me choose" claimFocus={found!.sent} onAction={choose} />
   ) : note === 'short' && nothing ? (
@@ -247,7 +247,7 @@ export default function Search({navigation, route}: NativeStackScreenProps<RootS
       </View>
     ) : note === 'partial' ? (
       <View style={styles.foot}>
-        <Text style={styles.small}>There may be more: the film catalogue didn't answer.</Text>
+        <Text style={styles.small}>There may be more: the catalogue didn't answer.</Text>
         <Btn uiId="search.retry" small label="Try again" edgeLeft onPress={again} />
       </View>
     ) : null;

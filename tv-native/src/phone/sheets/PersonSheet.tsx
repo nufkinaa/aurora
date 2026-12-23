@@ -103,7 +103,7 @@ function Body({data, titles, failed, name, onRetry, again}: {data: PersonData | 
     ) : failed ? (
       <Empty title="Can't reach Aurora" text="Check your connection, or give it a moment." action={{label: 'Try again', uiId: 'person.retry', onPress: onRetry}} />
     ) : data ? (
-      <Empty small text={data.kids ? 'Nothing of theirs is for you yet.' : 'No films or shows are known.'} />
+      <Empty small text={data.kids ? 'Nothing of theirs is for you yet.' : 'No movies or shows are known.'} />
     ) : (
       <View style={[s.row, {gap: space.gap}]}>
         {[0, 1, 2].map(i => (

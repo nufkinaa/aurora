@@ -78,8 +78,8 @@ export const hoursFelt = (sec: number) => {
   }
   if (h >= 44) lines.push(`Or flying London to Sydney ${plural(Math.round(h / 22), 'time')} — without the jet lag.`);
   else if (h >= 16) lines.push(`Enough to fly London to New York ${Math.round(h / 8)} times.`);
-  else if (h >= 4) lines.push(`About ${Math.round(h / 2)} feature films, credits included.`);
-  else if (h >= 1) lines.push('About one feature film, credits and all.');
+  else if (h >= 4) lines.push(`About ${Math.round(h / 2)} feature-length movies, credits included.`);
+  else if (h >= 1) lines.push('About one feature-length movie, credits and all.');
   else lines.push('One episode and a snack. A gentle start.');
   return {value, unit, lines};
 };
@@ -413,7 +413,7 @@ export const rankFor = (w: WrappedStats, {kids = false}: {kids?: boolean} = {}):
     lines.push('The couch has your name on it. Engraved.');
   } else {
     if (behind != null) {
-      if (behind < 3600) lines.push(`${capital(fmtGap(behind))} behind #${rank - 1}. One more film would have done it.`);
+      if (behind < 3600) lines.push(`${capital(fmtGap(behind))} behind #${rank - 1}. One more movie would have done it.`);
       else if (behind >= 100 * 3600) lines.push(`${capital(fmtGap(behind))} behind #${rank - 1}. Some gaps are best admired from a distance.`);
       else if (rank === 2) lines.push(`${capital(fmtGap(behind))} behind #1. One long weekend would close that.`);
       else lines.push(`${capital(fmtGap(behind))} behind #${rank - 1}. A project for next year.`);

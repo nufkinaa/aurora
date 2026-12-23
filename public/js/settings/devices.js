@@ -22,7 +22,7 @@ const tvPart = () => {
   paint();
   untilLeave(remote.onDevices(paint));
   // "Automatic" is one word for two settings the TV app reads (the person's, on every TV)
-  const rate = switchLine({ label: "Match the film's frame rate", note: "Slow camera moves stay smooth. The screen goes dark for a second when a film starts.", on: prefNow("matchFrameRate", "auto") !== "off", ui: "settings.tvauto", set: (on) => savePref({ matchFrameRate: on ? "auto" : "off" }) });
+  const rate = switchLine({ label: "Match the movie's frame rate", note: "Slow camera moves stay smooth. The screen goes dark for a second when a movie starts.", on: prefNow("matchFrameRate", "auto") !== "off", ui: "settings.tvauto", set: (on) => savePref({ matchFrameRate: on ? "auto" : "off" }) });
   const surround = switchLine({ label: "Surround sound", note: "Dolby and DTS go to your TV or soundbar as they are.", on: prefNow("surround", "auto") !== "stereo", ui: "settings.tvauto", set: (on) => savePref({ surround: on ? "auto" : "stereo" }) });
   const own = el("div", { class: "set-under" }, rate, surround);
   const auto = prefNow("matchFrameRate", "auto") !== "off" && prefNow("surround", "auto") !== "stereo";
@@ -43,7 +43,7 @@ const thisPart = () => part("This device",
     const v = await promptSheet({ title: "This device's name", text: "Your phone calls it this.", value: remote.deviceName(), placeholder: remote.defaultDeviceName(), ok: "Save" });
     if (v) { remote.setDeviceName(v); line.show(remote.deviceName()); }
   } }),
-  remote.targetAllowed() && switchLine({ label: "Let my phone play here", note: "Start and control films on this device from your phone.", on: remote.targetEnabled(), ui: "settings.target", set: (on) => remote.setTargetEnabled(on) }),
+  remote.targetAllowed() && switchLine({ label: "Let my phone play here", note: "Start and control movies on this device from your phone.", on: remote.targetEnabled(), ui: "settings.target", set: (on) => remote.setTargetEnabled(on) }),
   choiceLine({
     label: "Internet use", ui: "settings.internet", value: dataMode, set: setDataMode,
     options: [["auto", "Automatic", "Lighter only when your line is slow"], ["saver", "Use less", "Smaller pictures and lighter video, always"], ["full", "Best picture", "Never lighter, even if it has to wait"]],

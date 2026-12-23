@@ -165,7 +165,7 @@ const makeMiddleware = (depsIn = null) => {
     try { innerPath = decodeURIComponent(innerPath); } catch { return refuse(res, 400, "Bad address"); }
     const p = verify(token);
     if (!p) return refuse(res, 401, "This AirPlay link has expired — start AirPlay again from the player.");
-    if (!allowed(p, req.method, innerPath)) return refuse(res, 403, "This AirPlay link is for one film's stream only.");
+    if (!allowed(p, req.method, innerPath)) return refuse(res, 403, "This AirPlay link is for one movie's stream only.");
     const why = stale(p, deps);
     if (why) return refuse(res, 401, why);
     // exactly the link's own permission from here on

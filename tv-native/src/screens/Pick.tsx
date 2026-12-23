@@ -137,7 +137,7 @@ export default function Pick({navigation}: NativeStackScreenProps<RootStackParam
           on={kind}
           onPick={id => choice.setKind(id as Kind) && choice.again()}
         />
-        {state === 'none' ? <Text style={[styles.fact, styles.none]}>{kind === 'show' ? 'No show to suggest right now' : 'No film to suggest right now'}</Text> : null}
+        {state === 'none' ? <Text style={[styles.fact, styles.none]}>{kind === 'show' ? 'No show to suggest right now' : 'No movie to suggest right now'}</Text> : null}
         <TVFocusGuideView autoFocus style={styles.quiet}>
           {before ? <Btn uiId="choose.back" icon="back" label={`Back to ${before.it.title.length > 30 ? `${before.it.title.slice(0, 29)}\u2026` : before.it.title}`} edgeLeft onPress={choice.back} /> : null}
           {kid ? null : <Btn uiId="choose.together" icon="people" label="Choose together" edgeLeft={!before} onPress={() => navigation.push('GroupPick')} />}

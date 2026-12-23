@@ -22,7 +22,7 @@ const drivesView = (d) => {
   return h`
     ${used.length ? h`<div class="rows" data-k="used">${used.map(driveRow)}</div>` : empty("Aurora has no drive yet.")}
     ${rest.length ? section("Could be used too", h`<div class="rows">${rest.map(driveRow)}</div>`) : ""}
-    ${used.length > 1 ? section("Which goes where", h`<div class="rows">${row({ ic: "gauge", name: "Keep the fast drive for new and 4K films", note: "Films nobody has played for 60 days move to a slower one, never while somebody is watching.", act: toggle("fast", d.keepFast !== false, "Keep the fast drive for new and 4K films") })}</div>`) : ""}
+    ${used.length > 1 ? section("Which goes where", h`<div class="rows">${row({ ic: "gauge", name: "Keep the fast drive for new and 4K movies", note: "Movies nobody has played for 60 days move to a slower one, never while somebody is watching.", act: toggle("fast", d.keepFast !== false, "Keep the fast drive for new and 4K movies") })}</div>`) : ""}
     ${c ? h`<p class="still" data-k="moving">${c.paused ? "Paused" : "Moving"}: ${nm(c.title)}, from ${c.from} to ${c.to}${c.bytes ? `, ${Math.round((c.copied / c.bytes) * 100)}%` : ""}.</p>` : ""}
     ${m.recent && m.recent.length ? h`<section data-k="moved"><details><summary>Moved lately<span class="val">${m.recent.length}</span></summary><div class="rows">${m.recent.slice(0, 20).map((x, i) => row({ k: `${x.at}-${i}`, name: nm(x.title), note: `${x.result === "moved" ? `to ${x.to}` : x.result}, ${ago(x.at)}` }))}</div></details></section>` : ""}`;
 };
@@ -82,7 +82,7 @@ export default {
       test: (_, s) => act(s, "test", {}, (r) => (r.waiting ? "It is measured as soon as the drive is quiet" : "Measuring. About 20 seconds")),
       use: async (_, s) => {
         const d = s.data;
-        if (await ask({ title: `Use ${name(d)} too?`, text: "Aurora makes a folder of its own there for films and shows. What is already on the drive is not touched.", yes: "Use it" })) return act(s, "use", {}, `Aurora uses ${name(d)} now`);
+        if (await ask({ title: `Use ${name(d)} too?`, text: "Aurora makes a folder of its own there for movies and shows. What is already on the drive is not touched.", yes: "Use it" })) return act(s, "use", {}, `Aurora uses ${name(d)} now`);
       },
       leave: async (_, s) => {
         const d = s.data;

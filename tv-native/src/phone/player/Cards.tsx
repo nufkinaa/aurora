@@ -169,7 +169,7 @@ export function SeriesCard({p, place}: {p: Session; place: Place}) {
 
 export function StopCard({p, place}: {p: Session; place: Place}) {
   return (
-    <Card place={place} title="The film stopped" sub={STOPPED}>
+    <Card place={place} title="Playback stopped" sub={STOPPED}>
       <Acts>
         <Btn primary small uiId={p.s.stop === 'film' ? 'player.retry' : 'player.stall.retry'} label="Try again" onPress={p.tryAgain} style={s.main} />
         {canLower(p) ? <Word uiId="player.stall.lower" label="Lighter picture" onPress={() => p.lower()} /> : null}

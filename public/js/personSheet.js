@@ -96,7 +96,7 @@ export const openPerson = (who, { inPlayer = false, down = 0 } = {}) => {
       story.hidden = !d.bio;
       films.replaceChildren(...add(d.credits));
       if (down) dlg.body.scrollTop = down;
-      if (!d.credits.length && !d.partial) say(emptyState({ compact: true, text: d.kids ? "Nothing of theirs is for you yet." : "No films or shows are known." }));
+      if (!d.credits.length && !d.partial) say(emptyState({ compact: true, text: d.kids ? "Nothing of theirs is for you yet." : "No movies or shows are known." }));
     }
     if (d.partial && !again) timer = setTimeout(() => load(true), 2600);
   };

@@ -23,7 +23,7 @@ const house = (d) => {
   const fast = coming.reduce((t, j) => t + (j.downloadSpeed || 0), 0);
   return numbers([
     { to: "activity/time", of: 3, ic: "clock", value: today.watchSec >= 60 ? dur(today.watchSec) : "0 min", label: "watched today", note: today.people ? `by ${n(today.people, "person", "people")}` : "" },
-    { to: "activity/play", of: 3, ic: "gauge", value: startMs ? `${(startMs / 1000).toFixed(1)} s` : "–", label: "until a film starts", cls: startMs > 6000 ? "slow" : "" },
+    { to: "activity/play", of: 3, ic: "gauge", value: startMs ? `${(startMs / 1000).toFixed(1)} s` : "–", label: "until a movie starts", cls: startMs > 6000 ? "slow" : "" },
     { to: "library/downloads", of: 2, ic: "down", value: jobs.length, label: "on the way", note: fast ? speed(fast) : "" },
     disk ? { to: "library/room", of: 2, ic: "drive", value: bytes(disk.free), label: "free", note: `of ${bytes(disk.total)}`, cls: disk.free / disk.total < 0.08 ? "slow" : "" } : null,
     converting ? { to: "server/video", of: 4, ic: "chip", value: converting.now, label: "converting", note: converting.most ? `room for ${converting.most}` : "" } : null,

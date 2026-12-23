@@ -184,7 +184,7 @@ test("sessions: abnormal ends are a rate, and a finding only when it jumps", () 
   assert.deepEqual(S.judgeSessions({ ended: 4, abnormal: 2 }, { ended: 100, abnormal: 4 }), [], "two is not a pattern");
   const f = S.judgeSessions({ ended: 20, abnormal: 7 }, { ended: 100, abnormal: 4 });
   assert.equal(f.length, 1);
-  assert.match(f[0].text, /7 of the last 20 viewings ended in the middle of the film right after a stall or an error/);
+  assert.match(f[0].text, /7 of the last 20 viewings ended in the middle of the movie right after a stall or an error/);
   assert.match(f[0].evidence, /35% ended abnormally \(usual: 4%\)/);
   // a house where a quarter always end that way is not alarmed by 30%
   assert.deepEqual(S.judgeSessions({ ended: 20, abnormal: 6 }, { ended: 100, abnormal: 25 }), []);

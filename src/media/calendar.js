@@ -187,7 +187,7 @@ const monthNames = (mk, locale) => {
 
 // ---------- words ----------
 
-const WHY_WORDS = { list: "In My List", watching: "Watching", sequel: "Goes with a film you watched" };
+const WHY_WORDS = { list: "In My List", watching: "Watching", sequel: "Goes with a movie you watched" };
 const WHY_ORDER = ["list", "watching", "sequel"];
 const whyLine = (why) => WHY_ORDER.filter((w) => why.includes(w)).map((w) => WHY_WORDS[w]).join(" · ");
 
@@ -578,7 +578,7 @@ const restrict = (body, keep) => {
 
 // The words a calendar with nothing in it says (both tabs, every app).
 const EMPTY = {
-  noTitles: "What is in your list, the shows you watch and the sequels of films you watched show up here on the day they come out.",
+  noTitles: "What is in your list, the shows you watch and the sequels of movies you watched show up here on the day they come out.",
   upcoming: "Nothing coming up in the next 60 days.",
   recent: "Nothing came out in the last 14 days.",
   // the month grid's: a month with nothing on it, a picked day with nothing
@@ -760,7 +760,7 @@ const refresh = async (mods = live(), now = Date.now()) => {
     );
   }
   await availability.warm([...films.values()].map((t) => ({ imdbId: t.imdbId, type: "movie", year: t.year }))).catch(() => {});
-  return `${shows.size} shows (${asked} asked again${failed ? `, ${failed} failed` : ""}), ${films.size} films`;
+  return `${shows.size} shows (${asked} asked again${failed ? `, ${failed} failed` : ""}), ${films.size} movies`;
 };
 
 // ---------- Save & watch ----------
@@ -801,7 +801,7 @@ const save = async (profileId, { imdbId, type, season = null, episode = null } =
         if (st && st.line) return { ok: false, why: "none", line: st.line };
       } catch {}
     }
-    return { ok: false, why: "none", line: isShow ? "No good copy of this episode yet — open the show to pick one." : "No good copy yet — open the film to pick one." };
+    return { ok: false, why: "none", line: isShow ? "No good copy of this episode yet — open the show to pick one." : "No good copy yet — open the movie to pick one." };
   }
   const profile = profiles.list().find((p) => p.id === profileId) || null;
   const label = isShow ? `${title} · S${s} E${e}` : title;

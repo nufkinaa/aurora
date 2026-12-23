@@ -66,7 +66,7 @@ export const addEnd = (player) => {
     }
     const it = await api.item(e.onServer.id).catch(() => null);
     if (player.exited) return;
-    if (!it || !it.id) { going = false; count = 0; paint(); return player.note("Aurora couldn't open the next film. Try again"); }
+    if (!it || !it.id) { going = false; count = 0; paint(); return player.note("Aurora couldn't open the next one. Try again"); }
     track("feat", { f: byItself ? "franchise_next_auto" : "franchise_next_play" });
     if (byItself && !player.inParty()) player.carryTouch(it.id);
     player.goNext(it);

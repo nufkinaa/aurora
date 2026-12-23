@@ -160,7 +160,7 @@ test('a finger drawn sideways moves the marker; the film goes there once, and th
 test('a tap on the line goes there, and one drawn along it too', async () => {
   await open(film);
   await start(600);
-  const track = () => drawn().find(n => n.props.accessibilityLabel === 'Where the film is' && n.props.onPanResponderGrant).props;
+  const track = () => drawn().find(n => n.props.accessibilityLabel === 'Position' && n.props.onPanResponderGrant).props;
   await act(async () => track().onLayout({nativeEvent: {layout: {width: 600}}}));
   const touch = async (x: number, dx: number) => {
     await act(async () => track().onPanResponderGrant({nativeEvent: {locationX: x}}));

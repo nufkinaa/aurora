@@ -33,12 +33,12 @@ const mkvBox = (c) => /mkv|matroska/i.test(c || "");
 const isTorrent = (item) => !!item && (String(item.id || "").startsWith("torrent|") || !!item._isTorrent);
 
 export const MESSAGES = {
-  offline: "This is the copy saved on this device. AirPlay sends the film from the server — play it from Aurora's library to watch it on a TV.",
+  offline: "This is the copy saved on this device. AirPlay sends the movie from the server — play it from Aurora's library to watch it on a TV.",
   format: "This file's format can't be sent to an Apple TV. Play it here, or pick another source.",
   none: "This can't be sent with AirPlay.",
   local: "AirPlay needs Aurora opened by its network address — this page is on \"localhost\", which the TV can't reach, and the server found no home-network address to give it instead.",
   refused: "The server didn't allow AirPlay for this title.",
-  failed: "The TV couldn't play this film. Try AirPlay again, or play it here.",
+  failed: "The TV couldn't play this movie. Try AirPlay again, or play it here.",
   onTv: "Playing on the TV.",
   noPicture: "No picture there?",
   simpler: "Sending the TV the simpler picture every Apple TV shows…",

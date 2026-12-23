@@ -26,7 +26,7 @@ export const WORDS = {
   hidden: 'Hidden from your recommendations',
   settingsSection: 'Recommendations',
   settingsSwitch: 'Recommendations from the household',
-  settingsSwitchNote: 'People on this server can recommend films and shows to you. They show on Home.',
+  settingsSwitchNote: 'People on this server can recommend movies and shows to you. They show on Home.',
   muteLine: "Mute someone and their recommendations stop reaching you. They aren't told.",
   mute: 'Mute',
   muted: 'Muted',

@@ -31,7 +31,7 @@ export default function Watching({prefs, save, kid, profileId}: Shared) {
         ) : null}
       </Part>
       <Part title="With others">
-        <Go uiId="settings.party" label="Join somebody's film" sub="With the four letters on their screen." onPress={openJoinParty} />
+        <Go uiId="settings.party" label="Join somebody's movie" sub="With the four letters on their screen." onPress={openJoinParty} />
       </Part>
     </>
   );

@@ -122,33 +122,38 @@ ui.test("Watch together: pick who to ask in; it reaches them where they are, and
   const dana = await person(api, "Dana");
   const avi = await person(api, "Avi");
   const ben = await person(api, "Ben");
+  const cleo = await person(api, "Cleo");
   await signIn(dana);
   const others = [];
-  for (const who of [avi, ben]) {
+  for (const [who, where] of [[avi, "#/"], [ben, "#/"], [cleo, "#/movies"]]) {
     const ctx = await context.browser().newContext({ viewport: PHONE, serviceWorkers: "block" });
     const pg = await ctx.newPage();
     await signInAs(pg, srv, who);
     const hello = new Promise((ok) => pg.on("websocket", (ws) => ws.on("framesent", (f) => { if (/"type":"hello"/.test(String(f.payload))) ok(); })));
-    await gotoOn(pg, srv, "#/");
+    await gotoOn(pg, srv, where);
     await pg.waitForSelector("#app .screen");
     await hello;
     others.push({ ctx, pg });
   }
-  const [a, b] = others;
+  const [a, b, c] = others;
   try {
     await goto(`#/movie/${lib.film1.id}`);
     await page.locator('[data-ui="detail.more"]').click();
     await page.locator('[data-ui="detail.party"]').click();
-    await page.locator(`.share-people [data-pid="${avi.id}"]`).click();
+    for (const who of [avi, cleo]) await page.locator(`.share-people [data-pid="${who.id}"]`).click();
     await shot(page, "phone-16-ask-in");
     await page.locator('[data-ui="party.ask.send"]').click();
     await page.waitForFunction(() => /^#\/play\/.*party=/.test(location.hash));
-    await toastSays(a.pg, new RegExp(`${dana.name} is watching`));
+    // away from Home a notice says it; on Home the page's own line does, and that is enough
+    await toastSays(c.pg, new RegExp(`${dana.name} is watching`));
     await a.pg.waitForSelector('[data-ui="home.party"]');
+    await a.pg.waitForTimeout(900);
+    assert.equal(await a.pg.locator("#toasts .toast", { hasText: "is watching" }).count(), 0, "said once");
     await shot(a.pg, "phone-17-asked-in");
     assert.equal(await b.pg.locator('[data-ui="home.party"]').count(), 0, "who was not asked sees nothing");
-    await a.pg.locator("#toasts .toast", { hasText: "is watching" }).locator(".toast-act").click();
-    await a.pg.waitForFunction(() => /^#\/play\/.*party=/.test(location.hash));
+    await c.pg.locator("#toasts .toast", { hasText: "is watching" }).locator(".toast-act").click();
+    await a.pg.locator('[data-ui="home.party"]').click();
+    for (const pg of [a.pg, c.pg]) await pg.waitForFunction(() => /^#\/play\/.*party=/.test(location.hash));
   } finally {
     for (const o of others) await o.ctx.close();
   }

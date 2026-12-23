@@ -171,7 +171,7 @@ ui.test("Resync listens to the film and moves a late subtitle onto what is said,
   await signIn(await freshProfile());
   await player.open(page, srv, srv.talk.id);
   const { seen, words } = await resync(page, "Hebrew");
-  assert.ok(seen.some((s) => /^Listening to the film…/.test(s)), `progress was shown: ${JSON.stringify(seen)}`);
+  assert.ok(seen.some((s) => /^Listening to the sound…/.test(s)), `progress was shown: ${JSON.stringify(seen)}`);
   // (the detector reads speech ~80 ms after its onset on purpose — real
   // subtitles lead the voice by that much — so these exact bursts read 2.5)
   // (2.4 seen too on a loaded machine: within the 0.2 s a "fixed" result allows)

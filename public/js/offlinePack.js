@@ -206,7 +206,7 @@ export const openTrip = () => {
       l.node.onclick = () => go(p.rows);
     }
     note.hidden = some;
-    if (!some) note.textContent = rows.length ? "There is no room left on this device." : "Everything you're watching is already here. Add films and shows to My List, and they come along.";
+    if (!some) note.textContent = rows.length ? "There is no room left on this device." : "Everything you're watching is already here. Add movies and shows to My List, and they come along.";
     const first = lines.find((l) => !l.node.hidden);
     if (first && dlg.card.contains(document.activeElement)) land(first.node);
   });

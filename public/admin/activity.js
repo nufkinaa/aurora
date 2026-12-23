@@ -83,7 +83,7 @@ const quiet = (a) => {
 
 // ---------- how well it plays ----------
 const secs = (t) => `${(t / 1000).toFixed(t < 9950 ? 1 : 0)} s`;
-const WAITED = { open: "the player to open", item: "the title's details", history: "where they left off", probe: "the source to answer", mount: "the player to be ready", decide: "choosing how to play it", claim: "the server to begin converting", ask: "asking for the film", byte: "the first piece of the film", tracks: "the film to open", sound: "the sound to be ready", picture: "the first picture", frame: "the picture to move" };
+const WAITED = { open: "the player to open", item: "the title's details", history: "where they left off", probe: "the source to answer", mount: "the player to be ready", decide: "choosing how to play it", claim: "the server to begin converting", ask: "asking for the movie", byte: "the first piece of the movie", tracks: "the movie to open", sound: "the sound to be ready", picture: "the first picture", frame: "the picture to move" };
 const APPS = { web: "Website", tv: "TV app", phone: "Phone app" };
 const HOW = { direct: "Played as it is", "direct+ahead": "Played as it is, with a head start", copy: "Packed anew, picture untouched", encode: "Converted while playing", jit: "Converted while playing", hls: "Converted while playing", transcode: "Converted while playing", torrent: "While still downloading", offline: "From the device", saved: "From the device" };
 const errorRow = (e) => h`<details data-k="${e.fp}"><summary><span class="grow"><b>${e.message}</b><small>${APPS[e.app] || e.app}, ${n(e.devices, "device")}, ${n(e.n, "time")}, last ${ago(e.last)}${e.state === "known" ? ". You know about it" : ""}</small></span></summary>
@@ -94,8 +94,8 @@ const playingView = ({ starts: t, errors: e }) => {
   const rest = new Set();
   const once = (list) => list.filter((x) => !rest.has(x.fp) && rest.add(x.fp));
   const groups = [["Happening a lot right now", once(e.spiking)], ["New", once(e.fresh)], ["Others", once(e.top)]];
-  return h`<div class="room" data-k="fact">${t.n ? h`<p class="fact">Films start in ${secs(t.p50)}</p>
-      <p class="still">Nine out of ten within ${secs(t.p90)}. ${t.slow.n ? `${t.slow.n} of ${n(t.n, "start")} took longer than ${Math.round(t.slow.overMs / 1000)} seconds.` : `None of ${n(t.n, "start")} took long.`} The last 24 hours.</p>` : h`<p class="lead">Nobody started a film in the last 24 hours.</p>`}</div>
+  return h`<div class="room" data-k="fact">${t.n ? h`<p class="fact">Movies start in ${secs(t.p50)}</p>
+      <p class="still">Nine out of ten within ${secs(t.p90)}. ${t.slow.n ? `${t.slow.n} of ${n(t.n, "start")} took longer than ${Math.round(t.slow.overMs / 1000)} seconds.` : `None of ${n(t.n, "start")} took long.`} The last 24 hours.</p>` : h`<p class="lead">Nobody started a movie in the last 24 hours.</p>`}</div>
     <div class="two"><div>
     ${slow.length ? section("The slow ones waited for", h`<div class="rows">${slow.map(([k, c]) => row({ k, name: (WAITED[k] || k).replace(/^\w/, (x) => x.toUpperCase()), value: c }))}</div>`) : ""}
     ${t.recent.length ? section("Slow starts", h`<div class="rows">${t.recent.slice(0, 8).map((r) => row({ k: `${r.at}${r.id}`, name: nm(r.title || "A title"), note: `${APPS[r.app] || r.device || "A device"}, ${ago(r.at)}. Mostly ${WAITED[r.slow] || "waiting"}`, value: secs(r.total) }))}</div>`) : ""}
@@ -110,7 +110,7 @@ const FRESH = "/api/admin/telemetry";
 
 // ---------- what people use ----------
 // A control's id ("detail.episode.play") in words: where it is, and what it does.
-const AREA = { detail: "Title page", player: "Player", home: "Home", browse: "Movies and shows", card: "A poster", more: "Menu", search: "Search", settings: "Settings", downloads: "Downloads", calendar: "Calendar", group: "Choose together", party: "Watch party", child: "Children", household: "Household", franchise: "Film series", profile: "Profile", remote: "Phone as remote", livetv: "Live TV", live: "Live TV", nav: "Menu", wrapped: "The year in films" };
+const AREA = { detail: "Title page", player: "Player", home: "Home", browse: "Movies and shows", card: "A poster", more: "Menu", search: "Search", settings: "Settings", downloads: "Downloads", calendar: "Calendar", group: "Choose together", party: "Watch party", child: "Children", household: "Household", franchise: "Movie series", profile: "Profile", remote: "Phone as remote", livetv: "Live TV", live: "Live TV", nav: "Menu", wrapped: "The year in movies" };
 const FIX = { mylist: "My List", playontv: "play on TV", xray: "X-Ray", hh: "household", loadmore: "show more", ai: "Aurora picks", votehere: "vote here", howto: "how it works", rollagain: "roll again", nextep: "next episode", subs: "subtitles" };
 const control = (id) => {
   const [first, ...rest] = id.split(".");

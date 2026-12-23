@@ -35,7 +35,7 @@ const HOLD = 900; // a weak first answer waits this long for the catalogue's
 const HOLD_SENTENCE = 3000; // …and a sentence longer: it may be a title's whole name
 const THINK = 1100; // a sentence left standing this long is a question
 const CATALOG_MIN = 3; // letters, while typing: the server asks the catalogue from here
-const EXAMPLES = ["Something funny for the whole family", "A crime show like Breaking Bad", "A sad film set in space"];
+const EXAMPLES = ["Something funny for the whole family", "A crime show like Breaking Bad", "A sad movie set in space"];
 const touch = () => matchMedia("(hover: none)").matches;
 let ai = null; // (a promise) whether this server can answer a sentence
 const askable = () => (ai ||= api.aiStatus().then((s) => !!s.enabled).catch(() => false));
@@ -255,9 +255,9 @@ export const renderSearch = async (root) => {
     const settle = (asked) => {
       if (!live() || !parts) return;
       const empty = !some && !asked;
-      parts.note.replaceChildren(...(done.failed && some ? ["There may be more: the film catalogue didn't answer. ", again]
+      parts.note.replaceChildren(...(done.failed && some ? ["There may be more: the catalogue didn't answer. ", again]
         : !empty ? []
-        : [done.failed ? emptyState({ title: "The film catalogue didn't answer", text: "Nothing on this server is called that.", action: { label: "Try again", ui: "search.retry", onclick: () => search(text, { committed: true, voice }) } })
+        : [done.failed ? emptyState({ title: "The catalogue didn't answer", text: "Nothing on this server is called that.", action: { label: "Try again", ui: "search.retry", onclick: () => search(text, { committed: true, voice }) } })
           : done.note === "short" ? emptyState({ compact: true, text: "Keep typing, or press Enter to look further." })
           : emptyState({ title: noResultsText(q), text: "Check the spelling, or try fewer words.", action: { label: "Help me choose", href: "#/choose", ui: "search.choose", primary: false } })]));
     };

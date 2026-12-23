@@ -97,7 +97,7 @@ export const addSubtitles = (p: Session) => {
     if (resyncMode({isTorrent: p.isTorrent, url}) !== 'audio') return loadAgain(url);
     if (p.matching) return;
     p.matching = true;
-    say('Listening to the film…');
+    say('Listening to the sound…');
     runResync(
       {start: api.subtitleResync, status: api.subtitleResyncStatus, sleep, now: Date.now, live: () => !p.gone, onProgress: line => say(line)},
       bodyOf(url),

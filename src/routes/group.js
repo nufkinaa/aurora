@@ -318,7 +318,7 @@ const cardOut = (c) => ({
 
 // The deck for the people in this session right now: { cards, dry }. `dry`:
 // something fits the choices, but all of it was dealt to this room before.
-const DRY = "You've been dealt every title that fits these choices — try another mood, length or films / series";
+const DRY = "You've been dealt every title that fits these choices — try another mood, another length, or shows instead of movies";
 const SEEN_FILL = "Running out of titles none of you has seen for these choices — the last cards are ones someone here has seen";
 // The candidates for this room by its rules: the pool (films / series, the mood
 // unless `anyMood`, the length), the strictest kids limit, never what this room was

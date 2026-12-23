@@ -335,8 +335,8 @@ export const renderDownloads = async (root) => {
       ? emptyState({ title: "Can't reach Aurora", text: "It tries again by itself." })
       : emptyState({
         title: "Nothing here yet",
-        text: can ? "Download a film or an episode and it plays here, even without internet." : "What you ask Aurora to get shows up here.",
-        hint: can ? null : "To keep films on this device, open Aurora at its secure address.",
+        text: can ? "Download a movie or an episode and it plays here, even without internet." : "What you ask Aurora to get shows up here.",
+        hint: can ? null : "To keep movies on this device, open Aurora at its secure address.",
         action: net ? { label: "Find something", onclick: () => navigate("#/movies"), ui: "downloads.find" } : null,
       }));
   };

@@ -55,7 +55,7 @@ const TIMINGS = {
   search_results: { label: "Search keystroke → results", max: 2 * MIN, dims: ["library", "catalogue"] },
   play_first_frame: { label: "Play pressed → first frame", max: 10 * MIN, dims: PATHS },
   seek_resume: { label: "Seek → playing again", max: 5 * MIN, dims: PATHS },
-  play_freeze: { label: "Picture stopped mid-film → moving again", max: 10 * MIN, dims: PATHS },
+  play_freeze: { label: "Picture stopped mid-movie → moving again", max: 10 * MIN, dims: PATHS },
   ws_reconnect: { label: "Live socket lost → back", max: 30 * MIN },
   update_check: { label: "TV update check", max: 2 * MIN },
   update_download: { label: "TV update download", max: 60 * MIN },

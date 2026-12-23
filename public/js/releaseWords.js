@@ -10,7 +10,7 @@ import { confirmSheet } from "./ui.js";
 
 const EARLY_CONFIRM = {
   title: "This is not the real release",
-  text: (s) => `${s.warning || "A cinema recording"}. Picture and sound are usually poor — a good copy normally follows once the film is out to stream or buy.`,
+  text: (s) => `${s.warning || "A cinema recording"}. Picture and sound are usually poor — a good copy normally follows once the movie is out to stream or buy.`,
   download: "Download it anyway",
   play: "Play it anyway",
 };

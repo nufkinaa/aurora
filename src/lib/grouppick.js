@@ -435,7 +435,7 @@ const join = (actor, code, { device, role, app } = {}) => {
   const known = s.members.get(key);
   // someone already in the room (a reload, a phone unlocked) comes back even after
   // Play was pressed and sees "Enjoy"; only a newcomer is told it is decided
-  if (s.phase === "chosen" && !known) return err(409, "They have already picked — enjoy the film");
+  if (s.phase === "chosen" && !known) return err(409, "They have already picked — enjoy the movie");
   if (known) {
     // the same person on the same device: back from a reload or a lost connection
     known.seenAt = now();

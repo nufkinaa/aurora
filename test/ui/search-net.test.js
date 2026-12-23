@@ -50,7 +50,7 @@ ui.test("a catalogue that is down: it says so with a button, which finds the tit
   const { page, srv } = h;
   setCatalogue(srv, { mode: "down" });
   await look(h, "tampopo");
-  await page.waitForSelector(`.find-body .empty:has-text("The film catalogue didn't answer")`, { timeout: 20000 });
+  await page.waitForSelector(`.find-body .empty:has-text("The catalogue didn't answer")`, { timeout: 20000 });
   assert.doesNotMatch(await said(page), /No results/);
   const asked = JSON.parse(fs.readFileSync(path.join(srv.root, "slow-catalogue-asked.json"), "utf-8")).filter((a) => a.q === "tampopo" && a.type === "movie");
   assert.ok(asked.length >= 2, `asked, then asked once more (${asked.length})`);

@@ -42,7 +42,7 @@ const preview = () => {
 };
 
 const SOUND = [
-  ["normal", "Normal", "The film as it was made"],
+  ["normal", "Normal", "The movie as it was made"],
   ["voices", "Clear voices", "Speech stands out from the music"],
   ["night", "Quiet night", "No sudden loud parts"],
 ];
@@ -79,7 +79,7 @@ export const subtitles = () => {
       first, second),
     part("How they look", sample.box, ...lines),
     part("Sound", choiceLine({
-      label: "How a film sounds", note: why ? "On your TV and computers. iPhone and Safari don't allow it." : null, options: SOUND, value: soundNow, ui: "settings.sound",
+      label: "How a movie sounds", note: why ? "On your TV and computers. iPhone and Safari don't allow it." : null, options: SOUND, value: soundNow, ui: "settings.sound",
       set: (v) => set({ nightMode: v === "night", dialogueBoost: v === "voices" }),
     })),
   ];

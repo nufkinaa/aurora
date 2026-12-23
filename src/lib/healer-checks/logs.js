@@ -321,7 +321,7 @@ const checkOffenders = async (ctx = {}) => {
       level: "warn", title: o.name,
       text: `“${o.name}” has failed ${o.n} times. When one file fails again and again the file is usually the problem, not the server.`,
       evidence: o.doing,
-      setting: "Replace the file with another copy (ask for it again in Aurora, or add a good one: Library → Add a film or an episode).",
+      setting: "Replace the file with another copy (ask for it again in Aurora, or add a good one: Library → Add a movie or an episode).",
       press: pressFor("jit-forget-changed"),
     })),
   };

@@ -29,7 +29,7 @@ export const addSeek = (p: Session) => {
     p.set({seekPreview: target, buffering: true});
     if (p.isTorrent) {
       p.fetchRegion(target);
-      p.tell('Getting that part of the film');
+      p.tell('Getting that part');
     }
     for (let i = 0; i < 4; i++) {
       if (i) {

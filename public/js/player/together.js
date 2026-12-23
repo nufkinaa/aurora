@@ -123,7 +123,7 @@ export const addTogether = (player) => {
     const p = party.current;
     if (!p) return;
     const url = partyInviteUrl(p.code);
-    const text = `Watch ${item.showTitle ? `${item.showTitle} S${item.season} E${item.episode}` : item.title || "a film"} with me on Aurora. Code ${p.code}`;
+    const text = `Watch ${item.showTitle ? `${item.showTitle} S${item.season} E${item.episode}` : item.title || "a movie"} with me on Aurora. Code ${p.code}`;
     try {
       if (navigator.share && /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent)) {
         await navigator.share({ title: "Watch together", text, url });

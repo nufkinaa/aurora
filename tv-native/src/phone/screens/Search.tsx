@@ -36,7 +36,7 @@ import {useTop} from '../ui/Top';
 import {colors, FIXED, radius, ramp, size, space, type} from '../theme';
 
 const LOOKED = 4;
-const SAY = ['Something funny for the whole family', 'A crime show like Breaking Bad', 'A sad film set in space'];
+const SAY = ['Something funny for the whole family', 'A crime show like Breaking Bad', 'A sad movie set in space'];
 const JOB: Record<string, string> = {Acting: 'Actor', Directing: 'Director', Writing: 'Writer', Production: 'Producer'};
 const words = (i: HeroItem) => lineOf(i as SearchItem, ' · ');
 const menu = (i: HeroItem) => openPeek(i);
@@ -138,7 +138,7 @@ function Search({opened, given, voice: spoken}: {opened?: boolean; given?: strin
   const said = !nothing ? null : note === 'offline' ? (
     <Empty title="Can't reach Aurora" text="Check your connection, or give it a moment." action={{label: 'Try again', uiId: 'search.retry', onPress: again}} />
   ) : note === 'unreachable' ? (
-    <Empty title="The film catalogue didn't answer" text="Nothing on this server is called that." action={{label: 'Try again', uiId: 'search.retry', onPress: again}} />
+    <Empty title="The catalogue didn't answer" text="Nothing on this server is called that." action={{label: 'Try again', uiId: 'search.retry', onPress: again}} />
   ) : note === 'short' ? (
     <Empty small text="Keep typing, or press Search to look further." />
   ) : note === 'none' ? (
@@ -188,7 +188,7 @@ function Search({opened, given, voice: spoken}: {opened?: boolean; given?: strin
         {films?.state === 'failed' || films?.state === 'busy' ? (
           <Trouble left text={films.state === 'busy' ? 'That was a lot of questions. Try again in a minute.' : 'No answer to that this time.'} uiId="search.retry" onAgain={() => ask(q, {sent: true})} />
         ) : null}
-        {note === 'partial' ? <Trouble left text="There may be more: the film catalogue didn't answer." uiId="search.retry" onAgain={() => ask(q, {sent: true})} /> : null}
+        {note === 'partial' ? <Trouble left text="There may be more: the catalogue didn't answer." uiId="search.retry" onAgain={() => ask(q, {sent: true})} /> : null}
         {said}
       </>
     );

@@ -5,9 +5,9 @@ import {lengthWords} from '../../when';
 export type OfflineQuality = 'ask' | 'original' | '1080' | '720' | '480';
 /** How big a download is, in words: the website's (offlinePicker.js). */
 export const SIZES: {id: OfflineQuality; label: string; sub: string}[] = [
-  {id: 'original', label: 'Best', sub: 'As good as the film itself. Takes the most room.'},
-  {id: '720', label: 'Good', sub: 'About 1.7 GB for a film'},
-  {id: '480', label: 'Smaller', sub: 'About 800 MB for a film'},
+  {id: 'original', label: 'Best', sub: 'As good as the movie itself. Takes the most room.'},
+  {id: '720', label: 'Good', sub: 'About 1.7 GB for a movie'},
+  {id: '480', label: 'Smaller', sub: 'About 800 MB for a movie'},
 ];
 /** The one that was chosen; none while every download asks. (1080 was a choice of its own once.) */
 export const sizeChosen = (q: OfflineQuality) => SIZES.find(s => s.id === (q === '1080' ? 'original' : q));

@@ -95,9 +95,9 @@ describe('which Resync a track gets', () => {
 
 describe('a job’s answers', () => {
   test('progress line', () => {
-    expect(progressLine({state: 'listening', progress: 0.4})).toBe('Listening to the film… 40%');
-    expect(progressLine({state: 'listening', progress: 1})).toBe('Listening to the film… 99%');
-    expect(progressLine({state: 'listening'})).toBe('Listening to the film… 0%');
+    expect(progressLine({state: 'listening', progress: 0.4})).toBe('Listening to the sound… 40%');
+    expect(progressLine({state: 'listening', progress: 1})).toBe('Listening to the sound… 99%');
+    expect(progressLine({state: 'listening'})).toBe('Listening to the sound… 0%');
     expect(progressLine({state: 'matching', progress: 0.92})).toMatch(/^Matching/);
   });
   test('running → null', () => {
@@ -187,7 +187,7 @@ describe('the Resync flow (runResync)', () => {
     ]);
     const o = await runResync(r.deps, BODY);
     expect(o).toEqual({kind: 'applied', words: 'Moved 1.8 s later'});
-    expect(r.lines).toEqual(['Listening to the film… 0%', 'Listening to the film… 40%', 'Listening to the film… 80%', 'Matching the lines to what is said…']);
+    expect(r.lines).toEqual(['Listening to the sound… 0%', 'Listening to the sound… 40%', 'Listening to the sound… 80%', 'Matching the lines to what is said…']);
     expect(r.polls()).toBe(4);
     expect(r.time()).toBe(4000);
     expect(r.bodies.every(b => JSON.stringify(b) === JSON.stringify(BODY))).toBe(true);

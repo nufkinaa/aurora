@@ -28,12 +28,12 @@ ui.test("the MP4 plays as the file itself, and the clock runs", async ({ page, s
 
 ui.test("a double click on Play is one film: one player, and Back leads to the page it was pressed on", async ({ page, srv, goto, signIn, freshProfile, lib }) => {
   await signIn(await freshProfile());
+  await goto(`#/movie/${lib.film1.id}`);
   await page.evaluate(() => {
     window.madeVideos = [];
     const make = document.createElement.bind(document);
     document.createElement = (tag, ...rest) => { const n = make(tag, ...rest); if (tag === "video") window.madeVideos.push(n); return n; };
   });
-  await goto(`#/movie/${lib.film1.id}`);
   const box = await page.locator('[data-ui="detail.play"]').first().boundingBox();
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   for (const clickCount of [1, 2]) { await page.mouse.down({ clickCount }); await page.mouse.up({ clickCount }); }

@@ -521,14 +521,14 @@ describe('when it stops', () => {
     const was = (globalThis as {fetch: unknown}).fetch;
     (globalThis as {fetch: unknown}).fetch = jest.fn(() => new Promise(r => setTimeout(() => r({...busy(), status: 500}), 2000)));
     await press('Lighter picture');
-    expect(said()).not.toContain('The film stopped');
+    expect(said()).not.toContain('Playback stopped');
     await wait(3000);
-    expect(said()).toContain('The film stopped');
+    expect(said()).toContain('Playback stopped');
     (globalThis as {fetch: unknown}).fetch = was;
     await press('Lighter picture');
     await wait(500);
     expect(mockVideo.props.source.uri).toContain('v=h264-480');
-    expect(said()).not.toContain('The film stopped');
+    expect(said()).not.toContain('Playback stopped');
   });
 
   test('a place chosen while the film is being made again is where it comes back', async () => {
@@ -554,7 +554,7 @@ describe('when it stops', () => {
     const was = (globalThis as {fetch: unknown}).fetch;
     (globalThis as {fetch: unknown}).fetch = jest.fn(async () => ({...busy(), status: 500}));
     await wait(9000); // (film is there, and the picture stands)
-    expect(said()).toContain('The film stopped');
+    expect(said()).toContain('Playback stopped');
     (globalThis as {fetch: unknown}).fetch = was;
     await press('Try again');
     await wait(1000);

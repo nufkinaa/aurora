@@ -95,7 +95,7 @@ export default {
     on: {
       mode: async (mode, s) => {
         const was = s.data.authMode;
-        const text = mode === "closed" ? "Everyone who is not signed in has to sign in before the next film." : mode === "open" ? "Anyone who can reach the address can then watch, and see everybody's lists." : MODE.transition.note;
+        const text = mode === "closed" ? "Everyone who is not signed in has to sign in before the next movie." : mode === "open" ? "Anyone who can reach the address can then watch, and see everybody's lists." : MODE.transition.note;
         s.data.authMode = mode;
         if (!await ask({ title: `${MODE[mode].name}?`, text, yes: "Change it", danger: mode === "open" })) { s.data.authMode = was; s.el.querySelector(`[value=${was}]`).checked = true; return s.draw(); }
         try { await post("/api/admin/auth-mode", { mode }); toast(MODE[mode].name); } catch (e) { s.data.authMode = was; s.el.querySelector(`[value=${was}]`).checked = true; throw e; } finally { forget("people"); s.draw(); }

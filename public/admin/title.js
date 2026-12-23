@@ -27,7 +27,7 @@ const view = (t) => h`<div class="two flip"><div data-k="facts">
   ${t.fileName ? h`<p class="still" data-k="file">${nm(t.fileName)}</p>` : ""}
   <div class="rows" data-k="keep">
     ${row({ ic: "wish", name: "Always keep it", note: "Never offered when you make room.", act: toggle("keep", t.keep, "Always keep it") })}
-    ${row({ ic: "bin", name: t.kind === "show" ? "Delete the whole show" : "Delete this film", note: t.playing ? "Not while somebody is watching it." : `Gives back ${bytes(t.sizeBytes)}.`, act: btn("remove", "Delete", { cls: "small quiet red", off: t.playing }) })}</div></div>
+    ${row({ ic: "bin", name: t.kind === "show" ? "Delete the whole show" : "Delete this movie", note: t.playing ? "Not while somebody is watching it." : `Gives back ${bytes(t.sizeBytes)}.`, act: btn("remove", "Delete", { cls: "small quiet red", off: t.playing }) })}</div></div>
   <div data-k="rest">${t.list ? seasonsView(t) : ""}${section("Who watched it", watchersView(t))}${copiesView(t)}</div></div>`;
 
 const stale = () => { forget("titles"); forget("freeup"); };

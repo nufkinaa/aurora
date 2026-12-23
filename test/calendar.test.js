@@ -415,7 +415,7 @@ test("refresh(): every title on every profile's calendar, each once, two at a ti
   assert.deepEqual(asked.sort(), ["film:tt0000095", "film:tt0000097", "tt0000090", "tt0000091"]); // tt0000092 was asked an hour ago
   assert.deepEqual(learnt, ["tt0000096"], "first which collections the films people watched belong to");
   assert.ok(most <= 2);
-  assert.match(summary, /^3 shows \(2 asked again\), 2 films$/);
+  assert.match(summary, /^3 shows \(2 asked again\), 2 movies$/);
 });
 
 test("the window edges move with the household's day", () => {

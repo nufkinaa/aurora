@@ -6,7 +6,7 @@
 
 export const AGES = [0, 7, 12, 16] as const;
 export const ageWords = (a: number) => (a === 0 ? 'All ages' : `Up to ${a}`);
-export const keepsLine = (a: number) => (a === 0 ? 'Only films and shows made for all ages.' : `Only films and shows rated ${a} and under.`);
+export const keepsLine = (a: number) => (a === 0 ? 'Only movies and shows made for all ages.' : `Only movies and shows rated ${a} and under.`);
 
 /** The toast every device shows when the account changes (the one that did it and the ones that followed). */
 export const toastFor = (was: number | null, now: number | null, note = ''): string | null => {

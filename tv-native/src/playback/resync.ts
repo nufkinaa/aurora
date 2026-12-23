@@ -87,7 +87,7 @@ export const aiPending = (r: {tracks?: unknown[]; ai?: string | null} | null | u
 export const progressLine = (a: Pick<ResyncAnswer, 'state' | 'progress'>): string => {
   if (a.state === 'matching') return 'Matching the lines to what is said…';
   const p = Math.max(0, Math.min(0.99, Number(a.progress) || 0));
-  return `Listening to the film… ${Math.round(p * 100)}%`;
+  return `Listening to the sound… ${Math.round(p * 100)}%`;
 };
 
 const MSG = {

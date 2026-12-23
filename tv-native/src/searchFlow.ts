@@ -14,7 +14,7 @@
 //      on the server (lib/upstream.js), so this is usually the one that finds
 //      it.
 //   4. settled: the cards, or what to say — and a failure is said as a
-//      failure ("The film catalogue didn't answer", with a button),
+//      failure ("The catalogue didn't answer", with a button),
 //      never as "No results" (2026-10-26: "La Cocina" said "not found" until
 //      Search was left and opened again).
 

@@ -27,7 +27,7 @@ const waitFor = async (s, said, before) => {
   s.stage = r.back ? "back" : "lost"; s.now = r; s.paint();
   return r;
 };
-const away = (s) => (s.stage === "away" ? h`${arc()}<h2>${s.said}</h2><p>This takes about half a minute. Films carry on by themselves.</p>`
+const away = (s) => (s.stage === "away" ? h`${arc()}<h2>${s.said}</h2><p>This takes about half a minute. Movies carry on by themselves.</p>`
   : s.stage === "back" ? h`${arc("good")}<h2>Aurora is back</h2><p>Version ${s.now.version} is running.${s.now.changed ? " This page is still the old one: open it again to get the new one." : ""}</p>${buttons(s.now.changed ? btn("reload", "Open it again", { cls: "white" }) : btn("close", "Done", { cls: "white" }))}`
     : h`${arc("bad")}<h2>Aurora did not come back</h2><p>There was no answer for two and a half minutes. Look at the computer it runs on: is it on, and is Aurora started?</p>${buttons(btn("again", "Look again", { cls: "white" }))}`);
 const common = (screen, before) => ({
@@ -35,7 +35,7 @@ const common = (screen, before) => ({
   again: ({ sheet: s }) => { waitFor(s, "Looking for Aurora", before); },
 });
 
-const cutsOff = (d) => (busy(d) ? `${busy(d)} Their film stops for a few seconds, then carries on.` : "Nobody is watching.");
+const cutsOff = (d) => (busy(d) ? `${busy(d)} Their movie stops for a few seconds, then carries on.` : "Nobody is watching.");
 export const restart = async (screen) => {
   const { summary, ...d } = await call("/api/admin/home");
   if (!await ask({ title: "Restart Aurora?", text: cutsOff(d), yes: "Restart" })) return;
