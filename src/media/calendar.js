@@ -273,6 +273,8 @@ const mostlyWatched = (meta, eps, now) => {
   }
   return all > 0 && (seen > all / 2 || seenLast > last / 2);
 };
+// …now, or before what has just come out did (a whole season on one day)
+const follows = (meta, eps, now) => mostlyWatched(meta, eps, now) || mostlyWatched(meta, eps, now - RECENT_DAYS * DAY_MS);
 
 // deps: { watchlist, episodeRows, films, unwanted, metaOf, latestOf, findById, imdbIdFor, now }
 //   watchlist    profiles.getWatchlist: library id strings / stream refs
@@ -326,7 +328,7 @@ const collect = ({ watchlist = [], episodeRows = {}, films = [], unwanted = new 
   for (const [imdbId, { eps }] of [...shows].sort((a, b) => b[1].at - a[1].at)) {
     if (unwanted.has(imdbId)) continue;
     const meta = metaOf(imdbId);
-    if (!meta || !Array.isArray(meta.seasons) || mostlyWatched(meta, eps, now)) add(imdbId, { type: "show" }, "watching");
+    if (!meta || !Array.isArray(meta.seasons) || follows(meta, eps, now)) add(imdbId, { type: "show" }, "watching");
   }
   const seen = new Set(films);
   for (const film of films) {

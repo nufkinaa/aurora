@@ -340,6 +340,25 @@ test("My List, the shows watched more than half of, and the sequels of films wat
   assert.equal(said["A Film"].detail, null);
 });
 
+// which of these shows, each with what somebody finished of it, are on their calendar
+const kept = (metas, watched, now = NOW) =>
+  collect({
+    episodeRows: Object.fromEntries(Object.entries(watched).flatMap(([id, eps]) => eps.map(([s, e]) => [`${id}:${s}:${e}`, { finished: true, updatedAt: now - 400 * DAY }]))),
+    metaOf: (id) => metas[id] || null,
+    now,
+  }).map((t) => t.imdbId);
+const upTo = (n, season = 1) => Array.from({ length: n }, (_, i) => [season, i + 1]);
+
+test("a whole new season out at once: the show stays on the calendar of those who watched the season before", () => {
+  const show2 = show("tt0000110", "Comes Back", [...upTo(8).map(([s, e]) => ep(s, e, dateIn(-500))), ...upTo(10, 2).map(([s, e]) => ep(s, e, dateIn(0)))]);
+  const metas = { tt0000110: show2, tt0000111: { seasons: [show2.seasons[1]] } };
+  const watched = { tt0000110: upTo(8), tt0000111: upTo(1, 2) };
+  for (const days of [-1, 0, 5, 13]) assert.deepEqual(kept(metas, watched, NOW + days * DAY), ["tt0000110"], `${days} days after it came out`);
+  assert.deepEqual(kept(metas, watched, NOW + 15 * DAY), [], "not begun in the fortnight it is in Recently out");
+  const r = build([{ imdbId: "tt0000110", type: "show", title: "Comes Back", why: ["watching"] }], { metaOf: () => show2 }, { now: NOW, tz: JLM, locale: "en-GB" });
+  assert.equal(r.upcoming[0].items[0].what, "Season 2 premiere");
+});
+
 test("one title in My List twice (a library copy and a stream ref) is still one title", () => {
   const titles = collect({
     watchlist: ["lib-b", { stream: true, imdbId: "tt0000070", type: "show", title: "Twin" }],
