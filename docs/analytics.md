@@ -142,6 +142,8 @@ Aggregates, not logs. Nothing below grows with use beyond its cap.
 | `tel-timings.json` | one histogram per metric × app × version × device class × connection × split: 140 buckets, each 15 % wider than the last (a percentile is within ±7 %) | 3000 histograms, the 4 newest versions per app, 45 days untouched |
 | `tel-controls.json` | per day × app × control: presses, sessions that used it, by screen, by input | 30 days |
 
+Each is written whole: the errors at most twice a minute, the other two every ten minutes, all three when the server stops.
+
 Per device per day the server accepts at most 3000 batches, 400 error reports, 3000 timings and 4000 control rows; one address may post 60 batches a minute.
 
 ## Alerts

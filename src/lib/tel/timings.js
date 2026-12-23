@@ -23,7 +23,7 @@ const MAX_KEYS = 3000;
 const KEEP_VERSIONS = 4;
 const KEEP_MS = 45 * 24 * 3600 * 1000;
 const MAX_PER_BATCH = 60;
-const SAVE_EVERY_MS = 60 * 1000;
+const SAVE_EVERY_MS = 10 * 60 * 1000; // (the whole file each time, and a stopping server writes at once)
 
 const bucketOf = (ms) => (ms <= 1 ? 0 : Math.min(BUCKETS - 1, Math.ceil(Math.log(ms) / LOG_RATIO)));
 // the middle of a bucket (geometric): what a percentile reports
