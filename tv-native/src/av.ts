@@ -194,7 +194,8 @@ export const reportCaps = (post: (r: unknown) => Promise<{id?: string}>, serverK
 /** A capability this box claimed and could not deliver: kept on the box, and
  *  the report sent again without it (the next title already plays by it). */
 export const noteLie = async (lie: Lies | null): Promise<void> => {
-  if (!lie) return;
+  // (stereo was asked for: it was the app that let nothing through, not the box)
+  if (!lie || (lie.passthrough && !through)) return;
   if (lie.passthrough?.includes('ac3')) dolby = false; // (at once: the next address is made now)
   try {
     const next = mergeLies(await loadLies(), lie);
@@ -265,7 +266,9 @@ export const restoreFrameRate = (delayMs = 1500) => {
 };
 
 // ---------------------------------------------------------------- the sound
+let through = true;
 export const setPassthrough = (on: boolean) => {
+  through = on;
   try {
     native()?.setPassthrough(on);
   } catch {}

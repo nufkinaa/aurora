@@ -89,3 +89,15 @@ test('the soundbar comes back while the box is being asked about its going: it i
   await wait(5000);
   expect(last()).toEqual(['ac3', 'eac3', 'dts']);
 });
+
+test('"Surround sound" switched off: a film that was read before still says "as it is", and no sound of it is a lie', async () => {
+  av.setPassthrough(false);
+  await av.noteLie({passthrough: ['ac3']}); // (the player found no output for it: only stereo was allowed)
+  await av.noteLie({decode: ['eac3']});
+  av.setPassthrough(true);
+  await outputs();
+  expect(last()).toEqual(['ac3', 'eac3', 'dts']);
+  expect(av.outputsDolby()).toBe(true);
+  await av.noteLie({passthrough: ['ac3']});
+  expect(last()).toEqual(['eac3', 'dts']);
+});
