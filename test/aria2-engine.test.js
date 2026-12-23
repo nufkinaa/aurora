@@ -50,6 +50,24 @@ before(async () => {
 });
 after(() => { server.close(); server.closeAllConnections(); });
 
+test("aria2 is told which files to fetch only when that changes (being told, it lets everybody go and starts over)", async () => {
+  files = [file(1, 0, true), file(2, 0, false), file(3, 0, false)];
+  asked = [];
+  assert.equal(await aria2.add(MAGNET(HASH("a")), HASH("a"), 1), "gid1");
+  assert.equal(count("changeOption"), 0, "it was added with that file");
+  await aria2.select("gid1", 2, true);
+  assert.deepEqual(asked.filter(([m]) => m === "aria2.changeOption").map(([, p]) => p), [["gid1", { "select-file": "1,2" }]], "a second episode");
+  files = [file(1, 1000, true), file(2, 300, true), file(3, 0, false)];
+  asked = [];
+  await aria2.select("gid1", 1, false);
+  assert.equal(count("changeOption"), 0, "the first one is complete: the second goes on undisturbed");
+  await aria2.select("gid1", 3, false);
+  assert.equal(count("changeOption"), 0, "it was not being fetched");
+  files = [file(1, 400, true), file(2, 300, true), file(3, 0, false)];
+  await aria2.select("gid1", 1, false);
+  assert.deepEqual(asked.at(-1), ["aria2.changeOption", ["gid1", { "select-file": "2" }]], "taken back halfway: no more of it");
+});
+
 test("people connected and bytes on their way are seen before the first whole piece is in", async () => {
   files = [file(1, 0, true)];
   told = { numSeeders: "0", connections: "2", completedLength: "700", downloadSpeed: "50" };

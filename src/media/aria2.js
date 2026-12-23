@@ -306,7 +306,10 @@ const findByInfoHash = async (infoHash) => {
 };
 
 // Add (or drop) a file from what this download is fetching. aria2 takes the complete
-// list every time, so read the current selection and adjust it.
+// list every time, so read the current selection and adjust it. A new list makes it
+// start the download over, everybody it was connected to let go: so none is sent when
+// nothing is left to change by it, the file that is wanted already is, or the one to
+// drop is complete.
 //
 // One change at a time PER DOWNLOAD: two episodes of a pack joining at once would
 // read the same selection, and the second write would drop the first episode, which
@@ -324,6 +327,9 @@ const selectNow = async (gid, fileIndex, wanted) => {
   const chosen = new Set(
     files.filter((f) => f.selected === "true").map((f) => Number(f.index))
   );
+  const mine = files.find((f) => Number(f.index) === Number(fileIndex));
+  const done = !!mine && Number(mine.completedLength) >= Number(mine.length);
+  if (chosen.has(Number(fileIndex)) === !!wanted || (!wanted && done)) return true;
   if (wanted) chosen.add(Number(fileIndex));
   else chosen.delete(Number(fileIndex));
   if (!chosen.size) return false;            // nothing left to want
