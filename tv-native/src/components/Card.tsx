@@ -132,8 +132,9 @@ function Card({
   }, []);
   const onImageFailed = React.useCallback((e: {nativeEvent: ImageFailedEvent}) => {
     const {uri, error, tries, tile} = e.nativeEvent;
-    // (said to the server: a TV with no pictures in a living room cannot be diagnosed from here)
-    if (tries === 1) trackError(`image ${shapeOf(uri)}: ${String(error || '').slice(0, 90)}`);
+    // (said to the server: a TV with no pictures in a living room cannot be diagnosed from here. That nobody has
+    // a poster of a title is no fault, and its address carries the title's name)
+    if (tries === 1 && !uri.includes('/img/poster/')) trackError(`image ${shapeOf(uri)}: ${String(error || '').slice(0, 90)}`);
     if (tile) setTileUri(uri);
   }, []);
 

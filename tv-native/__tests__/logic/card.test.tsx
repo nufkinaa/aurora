@@ -15,6 +15,7 @@ jest.mock('../../src/realtime', () => ({
 const mockAgain = jest.fn();
 jest.mock('../../src/specs/AuroraCardNativeComponent', () => ({__esModule: true, default: 'Face', Commands: {again: (n: unknown) => mockAgain(n)}}));
 import Card from '../../src/components/Card';
+import * as usage from '../../src/usage';
 import Focusable from '../../src/components/Focusable';
 
 const BASE = 'http://192.168.1.10:4000';
@@ -101,8 +102,22 @@ describe('the words', () => {
 });
 
 describe('a picture that does not come', () => {
-  const uri = `${BASE}/img/abc?w=256`;
-  const say = (what: string, e: object) => act(() => face().props[what]({nativeEvent: {uri, shown: uri, ...e}}));
+  const say = (what: string, e: object) => {
+    const {uri} = face().props;
+    act(() => face().props[what]({nativeEvent: {uri, shown: uri, ...e}}));
+  };
+  test('is said to the server once; a title nobody has a poster of is no fault, and its name stays here', () => {
+    const said = jest.spyOn(usage, 'trackError').mockImplementation(() => {});
+    show({cover: '/img/abc'});
+    say('onImageFailed', {error: 'x', tries: 1, tile: false});
+    say('onImageFailed', {error: 'x', tries: 2, tile: true});
+    expect(said.mock.calls).toEqual([['image /img/abc?w=256: x']]);
+    act(() => r.unmount());
+    show({imdbId: 'tt7654321', type: 'movie', cover: null});
+    say('onImageFailed', {error: 'x', tries: 1, tile: false});
+    expect(said).toHaveBeenCalledTimes(1);
+    said.mockRestore();
+  });
   test('the server went away and is back: the card asks at once, not when its next round comes', () => {
     show({cover: '/img/abc'});
     expect(mockHeard.has('welcome')).toBe(false); // (a card with its picture listens to nothing)
