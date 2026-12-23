@@ -17,7 +17,9 @@ export const takeBlur = <T>(body: T): T => {
   if (!b || typeof b !== 'object' || !b._blur) return body;
   try {
     for (const [u, uri] of Object.entries(b._blur)) {
-      if (typeof uri === 'string' && uri.startsWith('data:image/')) map.set(u, uri);
+      if (typeof uri !== 'string' || !uri.startsWith('data:image/')) continue;
+      map.delete(u); // (sent again: Home's, which came first of all, would be the first to go)
+      map.set(u, uri);
     }
     // oldest out first: a Map keeps the order things were put in
     if (map.size > MAX) for (const k of [...map.keys()].slice(0, map.size - MAX)) map.delete(k);
