@@ -596,8 +596,11 @@ main() {
   fi
   dirty=$(g status --porcelain --untracked-files=no)
   if [ "$dirty" = " M package-lock.json" ]; then # (npm by hand, or by a run that was stopped)
-    reset_lock
-    dirty=$(g status --porcelain --untracked-files=no)
+    dirty=""
+    if [ "$DRY_RUN" != 1 ]; then
+      reset_lock
+      dirty=$(g status --porcelain --untracked-files=no)
+    fi
   fi
   if [ -n "$dirty" ]; then
     refuse dirty "not updating to $label: files changed by hand in the folder: $(printf '%s\n' "$dirty" | head -n 5 | oneline)"

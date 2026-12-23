@@ -377,6 +377,17 @@ describe("nufurora auto-update (scripts/nufurora/update.sh)", { concurrency: tru
     assert.equal(await head(fx), sha);
   });
 
+  it("DRY_RUN=1 leaves a changed package-lock.json as it is, and says what it would do", async (t) => {
+    const fx = await fixture(t);
+    await release(fx, "1.1.0");
+    const file = path.join(fx.srv, "package-lock.json");
+    fs.appendFileSync(file, "rewritten\n");
+    const r = await run(fx, { DRY_RUN: "1" });
+    assert.equal(r.code, 0, r.out);
+    assert.match(r.log, /DRY RUN: would update to server-1\.1\.0-stable/);
+    assert.match(fs.readFileSync(file, "utf8"), /rewritten/);
+  });
+
   it("the example of the settings shows the defaults the script really has", () => {
     const example = fs.readFileSync(path.join(ROOT, "scripts", "nufurora", "update.conf.example"), "utf8");
     const shown = Object.fromEntries([...example.matchAll(/^#([A-Z0-9_]+)=(.*)$/gm)].map(([, k, v]) => [k, v.replace(/^"(.*)"$/, "$1")]));
