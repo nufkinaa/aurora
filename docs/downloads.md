@@ -46,7 +46,8 @@ swarm that lives on this machine (nothing leaves it).
 
 A stalled download keeps looking (four at most), so a seeder that comes back is
 used at once. It counts as healthy again after 2 MiB, or at 96 KiB/s. All timers
-run on a clock that cannot jump.
+run on a clock that cannot jump, and time in which the computer slept or the
+engine did not answer counts against no download.
 
 **The next copy** comes from the normal source list: never one already tried or
 blocked, a cinema copy, a dub (unless the first was one) or the wrong size; the
@@ -85,7 +86,8 @@ tag; the release name counts too).
   copy is tried; unknown lands and the person is told to say so if it is wrong.
 - For any other download: checked only when the person chose an audio language.
   Wanted is that language or the title's own. Wrong goes to the next copy, but
-  lands anyway when there is none, and says so.
+  lands anyway when there is none, and says so. A copy listed as a dub, which only
+  a person ever picks, lands as it is.
 
 "Tell me when it's ready" (Settings) decides whether a person hears about a title
 they asked for: in the app, and by push on devices that allowed it.

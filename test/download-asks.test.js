@@ -374,6 +374,13 @@ test("the disk gate: what downloads to another drive has all of its file still t
   downloads.cancel("m2", "admin");
   await flush();
   assert.equal(await goesOn({ retryAt: new Date(T - 1000).toISOString() }), "pending", "but not what another copy had brought");
+  // held because the disk was full: what it has counts there too
+  await goesOn({ status: "pending", diskHold: true });
+  D.diskRecheck();
+  await flush();
+  assert.equal(jobOf("m2").status, "downloading", "it goes on when the rest of it fits");
+  downloads.cancel("m2", "admin");
+  await flush();
   tempOn = "C:";
   assert.equal(await goesOn({}), "pending", "nor what is on another drive");
 });

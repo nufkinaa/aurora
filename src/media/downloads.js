@@ -847,10 +847,12 @@ const approve = (id) => {
   return { job: publicJob(job) };
 };
 
+// In the library: done, or its poster and subtitles are still coming (after a restart too: resume()).
+const landed = (job) => job.status === "done" || landing.has(job.id) || !!job.landed;
 const decline = (id) => {
   const job = findJob(id);
   if (!job) return { error: "not found" };
-  if (job.status === "done" || landing.has(id)) return { error: "already finished" };
+  if (landed(job)) return { error: "already finished" };
   stopActive(id, "declined");
   job.status = "declined";
   job.resolvedAt = now();
@@ -870,7 +872,7 @@ const decline = (id) => {
 const cancel = (id, by = null) => {
   const job = findJob(id);
   if (!job) return { error: "not found" };
-  if (job.status === "done" || landing.has(id)) return { error: "already finished" }; // (while they were asked "Stop it?")
+  if (landed(job)) return { error: "already finished" }; // (while they were asked "Stop it?")
   stopActive(id, "canceled");
   job.status = "canceled";
   if (by === "self" || by === "admin") job.canceledBy = by;
@@ -1101,6 +1103,7 @@ const endOfJob = (job) => {
 
 const fail = (job, message) => {
   landing.delete(job.id);
+  delete job.landed;
   stopActive(job.id, "failed");
   job.status = "error";
   job.error = String(message || "download failed").slice(0, 300);
@@ -1188,7 +1191,8 @@ const destinationFor = (job) => {
 // copy, and safe, as aria2 never writes to a finished file again. On Windows a
 // second name could keep the staging folder from being deleted.
 const COPY_BYTES = 4 * 1024 * 1024;
-const copyIntoLibrary = (from, to, onBytes) =>
+// `stopped()`: nobody wants it any more: the copying ends there.
+const copyIntoLibrary = (from, to, onBytes, stopped) =>
   new Promise((resolve, reject) => {
     fs.mkdirSync(path.dirname(to), { recursive: true });
     if (seams.link) {
@@ -1216,6 +1220,7 @@ const copyIntoLibrary = (from, to, onBytes) =>
       reject(err);
     };
     rs.on("data", (chunk) => {
+      if (stopped()) return settle(Object.assign(new Error("stopped while copying"), { quiet: true }));
       bytes += chunk.length;
       const t = Date.now();
       if (onBytes && t - reported >= 1000) { reported = t; try { onBytes(bytes); } catch {} }
@@ -1386,7 +1391,7 @@ const adopt = (job, src) => {
   job.quality = src.quality || job.quality;
   job.sizeBytes = src.sizeBytes || job.sizeBytes;
   job.provider = src.provider || null;
-  job.release = src.release ? String(src.release).slice(0, 200) : job.release || null;
+  job.release = src.release ? String(src.release).slice(0, 200) : null; // (never the name of the copy before it)
   job.seeders = src.seeders || 0;
 };
 
@@ -1480,7 +1485,7 @@ const startJob = async (job) => {
   // otherwise both start this job.
   const att = newAttempt("original", {
     infoHash: job.infoHash, fileIdx: job.fileIdx || 0, magnet: job.magnet, announce: job.announce,
-    quality: job.quality, sizeBytes: job.sizeBytes, provider: job.provider, seeders: job.seeders,
+    quality: job.quality, sizeBytes: job.sizeBytes, provider: job.provider, seeders: job.seeders, release: job.release,
   }, seams.clock());
   const rec = makeRec(dest, att);
   active.set(job.id, rec);
@@ -1519,6 +1524,11 @@ const runAttempt = async (job, rec, att) => {
   startPolling();
 };
 
+// What aria2.js says when the engine does not answer (it hangs, goes down, does not come
+// up), and when it does not know a download (it was started anew, or told to forget it).
+const ENGINE_SILENT = /^(fetch failed|terminated|The operation was aborted|aria2 did not start)/;
+const ENGINE_FORGOT = /: (GID \S+ is not found|No such download)/;
+
 // An attempt's download reported an error (or could not even be added). With a
 // second attempt alive the job does not fail. Else what the error MEANS decides
 // (dlfallback.classifyError):
@@ -1526,8 +1536,11 @@ const runAttempt = async (job, rec, att) => {
 //   dup      the engine already has this torrent: queued again, to join it
 //   broken   this copy's data or details are bad: filed as broken here, next copy
 //   source   it just did not work: the next copy
+//   (the engine itself did not answer, or came back without its downloads: nothing
+//   against the copy, it is asked for again)
 const attemptFailed = (job, rec, att, message, code = null) => {
   if (active.get(job.id) !== rec || att.dead) return;
+  if (ENGINE_SILENT.test(message) || ENGINE_FORGOT.test(message)) return attemptVanished(job.id, att, message);
   if (att === rec.ch) {
     challengerOut(job, rec, "failed", `A second source (${sourceLabel(att.src)}) failed: ${message}`);
     return;
@@ -1549,16 +1562,22 @@ const attemptFailed = (job, rec, att, message, code = null) => {
 };
 
 // Is there room for the rest of it, where it comes in and where it goes? null: unknown.
-const roomFor = (job) => {
-  const left = Math.max(0, (Number(job.sizeBytes) || 0) * (1 - (job.progress || 0))) + 500e6;
-  const spaces = [aria2.STAGING_ROOT, job.destRoot || destRoot(job.type)].filter(Boolean).map(disk.spaceSync);
-  if (spaces.some((s) => s && s.free < left)) return false;
-  return spaces.every(Boolean) ? true : null;
+// (Once it is all in, the library still has the whole of it to take.)
+const roomFor = (job, root = job.destRoot || goesTo(job)) => {
+  const size = Number(job.sizeBytes) || 0;
+  const left = Math.max(0, size * (1 - (job.progress || 0)));
+  const room = [[aria2.STAGING_ROOT, left], [root, left || size]].filter(([dir]) => dir)
+    .map(([dir, bytes]) => { const s = disk.spaceSync(dir); return s ? s.free >= bytes + 500e6 : null; });
+  return room.includes(false) ? false : room.includes(null) ? null : true;
 };
+
+// Where it would go if it started now: a replacement to the copy it replaces, anything else to
+// the drive with room for it.
+const goesTo = (job) => (job.replaces && job.replaces.path ? path.dirname(job.replaces.path) : destRoot(job.type, job));
 
 // The drive filled up under a running download: it waits, with what it has, for an
 // admin or for room, and never fails (another copy would not fit either). It starts
-// again by itself once the disk gate passes (healthTick).
+// again by itself once there is room (watchDisk).
 const holdForDisk = (job, message) => {
   stopActive(job.id, `held: the disk is full (${message})`);
   const root = job.destRoot || destRoot(job.type);
@@ -1572,6 +1591,7 @@ const holdForDisk = (job, message) => {
   broadcast(job);
   realtime.broadcastAdmins({ type: "download_new", job: publicJob(job) });
   notify.send("Aurora: disk full", `"${job.label || job.title}" stopped: the disk is full. It carries on by itself when there is room, or approve it in /admin → Downloads.`);
+  watchDisk();
   pump();
 };
 
@@ -1601,6 +1621,7 @@ const attemptVanished = (jobId, att, why) => {
 let poller = null;
 let saveCounter = 0;
 let engineFailAt = 0;   // the last time a status call failed (see raceEnv)
+let answeredAt = 0;     // the last poll the engine answered; 0: nothing was running
 // All downloads together: the smoothed total and its decaying high-water
 // mark: how the race tells "this source is slow" from "the line is full".
 const line = { total: 0, at: 0, peak: null };
@@ -1616,7 +1637,24 @@ const startPolling = () => {
 };
 
 const stopPolling = () => {
-  if (poller && !active.size) { clearInterval(poller); poller = null; }
+  if (active.size) return;
+  answeredAt = 0;
+  if (poller) { clearInterval(poller); poller = null; }
+};
+
+// The computer slept, or the engine did not answer for a while: that time counts against
+// no download (all of them would be stalled or dead at once).
+const LOST_MS = 60 * 1000;
+const CLOCKS = ["startedAt", "metaAt", "connectedAt", "seededAt", "lastProgressAt", "racingAt"];
+const giveBack = (ms, t) => {
+  for (const rec of active.values()) {
+    rec.ko = null;
+    for (const att of rec.ch ? [rec.main, rec.ch] : [rec.main]) {
+      for (const k of CLOCKS) if (att[k]) att[k] = Math.min(t, att[k] + ms);
+      att.availLowSince = 0;
+      if (att.hs) { att.hs.slowSince = 0; att.hs.since = Math.min(t, att.hs.since + ms); }
+    }
+  }
 };
 
 // Fold one status answer into an attempt.
@@ -1641,7 +1679,7 @@ const sample = (att, f, st, sharers, t, cfg) => {
 
 // Put the job's public numbers where the card reads them: the leading
 // attempt's during a race, the only attempt's otherwise.
-const publish = (job, rec) => {
+const publish = (job, rec, t) => {
   const main = rec.main;
   const ch = rec.ch;
   let lead = main;
@@ -1656,6 +1694,7 @@ const publish = (job, rec) => {
     job.attempts = [persisted(job, main), persisted(job, ch)];
   }
   if (!lead.lastSampleAt) return;        // torrent details not in yet
+  const phaseWas = job.phase;
   job.progress = lead.fraction;
   // The speed shown is THIS file's share, smoothed over about a minute: the engine's
   // number is the whole torrent's and jumps every second, and every client works its
@@ -1670,8 +1709,15 @@ const publish = (job, rec) => {
   // lands, so there is a real window where the engine is working hard and the number
   // is still 0. Say "starting" instead.
   job.phase = lead.completed > 0 ? "downloading" : "starting";
+  // Every phone, TV and page open hears of this one. Told when there is something to see (a
+  // fifth of a percent, another phase or source), else every few seconds: a large film
+  // moves less than that in a second.
+  const said = rec.said;
+  if (said && phaseWas === job.phase && said.lead === lead && Math.abs(job.progress - said.progress) < 0.002 && t - said.at < TELL_MS) return;
+  rec.said = { lead, progress: job.progress, at: t };
   broadcast(job);
 };
+const TELL_MS = 3000;
 
 const poll = async () => {
   if (!active.size) return stopPolling();
@@ -1689,15 +1735,18 @@ const poll = async () => {
   }
 
   let total = 0;
+  let silent = false;
   for (const [gid, users] of byGid) {
     let st;
     try {
       st = await aria2.status(gid);
     } catch (e) {
-      // The download is gone from aria2 (removed behind our back, or the daemon
-      // restarted): the jobs go back in the queue. An attempt that was released while we
-      // were asking is not "gone".
+      // An attempt that was released while we were asking is not "gone".
       if (users.some((u) => !u.att.dead)) engineFailAt = seams.clock();
+      // No answer at all: its downloads are still in it, or the next answer says they are not.
+      if (ENGINE_SILENT.test(errText(e))) { silent = true; break; }
+      // The download is gone from aria2 (removed behind our back, or the daemon
+      // restarted): the jobs go back in the queue.
       for (const u of users) attemptVanished(u.jobId, u.att, e && e.message);
       continue;
     }
@@ -1733,6 +1782,12 @@ const poll = async () => {
           claimWin(job, rec, att, f, st);
           continue;
         }
+        // It was finishing as it was told that this file is wanted too (the listed one was a
+        // small sample; another episode of the pack was the last): it is asked for anew.
+        if ((st.files || []).some((x) => x.index === att.fileIndex && !x.selected)) {
+          attemptVanished(jobId, att, "the torrent finished without this file");
+          continue;
+        }
       }
 
       const f = aria2.fileProgress(st, att.fileIndex);
@@ -1747,14 +1802,17 @@ const poll = async () => {
     }
   }
 
+  if (silent) return;
   const t = seams.clock();
+  if (answeredAt && t - answeredAt > LOST_MS) giveBack(t - answeredAt, t);
+  answeredAt = t;
   line.total = line.at ? dlrace.ewma(line.total, total, t - line.at, cfg.speedTauSec * 1000) : total;
   line.at = t;
   line.peak = dlrace.updatePeak(line.peak, line.total, t, cfg);
 
   for (const [jobId, rec] of active) {
     const job = findJob(jobId);
-    if (job && job.status === "downloading" && !rec.copying) publish(job, rec);
+    if (job && job.status === "downloading" && !rec.copying) publish(job, rec, t);
   }
   if (++saveCounter % 10 === 0) store.save();
 
@@ -1768,7 +1826,8 @@ const poll = async () => {
 // tests first: exactly one attempt per job can get past it. The order matters:
 //   1. rec.copying = true
 //   2. the job takes the winner's source as its own; the race is cleared
-//   3. the loser is released and its staging purged
+//   3. the loser is released; its staging is purged once the winner's file was looked at
+//      (a winner that is not the film: back to the loser, with what it had)
 //   4. the queue is written to disk NOW, so a crash during the copy restarts
 //      with one attempt, the winner
 //   5. only then does the copy into the library start (completeJob)
@@ -1796,16 +1855,29 @@ const claimWin = (job, rec, att, file, engineStatus) => {
     job.raceNote = null;
     remember(job, loserHash, "lost");
     console.log(`[download] ${job.id.slice(0, 6)} race won by ${att.infoHash.slice(0, 8)}…, ${loserHash.slice(0, 8)}… cancelled`);
-    releaseAttempt(loser).then(() => purgeIfUnused(loserHash, job.id));
+    const letGo = releaseAttempt(loser);
+    rec.dropLoser = () => { rec.dropLoser = null; letGo.then(() => purgeIfUnused(loserHash, job.id)); };
     store.flush();
   }
 
   completeJob(job, rec, file, engineStatus).catch((e) => {
     rec.copying = false;
+    const mine = active.get(job.id) === rec;
+    // the bytes are all there and they are not the film, or not in the language: the one it
+    // left behind in the race, else the next copy
+    if (e && (e.fakeFile || e.wrongLanguage) && mine) {
+      const fits = acceptFor(job);
+      const back = hadRace && (!fits || fits(loser.src)) ? loser : null;
+      if (back) rec.dropLoser = null;
+      else if (rec.dropLoser) rec.dropLoser();
+      return switchNow(job, rec, { kind: e.fakeFile ? "fake" : "language", why: e.message, lead: e.lead, back });
+    }
+    if (rec.dropLoser) rec.dropLoser();
     if (e && e.quiet) return;
-    // the bytes are all there and they are not the film: the next copy
-    if (e && e.fakeFile && active.get(job.id) === rec) return switchNow(job, rec, { kind: "fake", why: e.message });
-    if (e && e.wrongLanguage && active.get(job.id) === rec) return switchNow(job, rec, { kind: "language", why: e.message, lead: e.lead });
+    // Taken back while its file was looked at, and perhaps asked for anew: nothing here is
+    // about it any more. (A replacement that handed its slot back runs on without one.)
+    if (!mine && (active.has(job.id) || findJob(job.id) !== job || job.status !== "downloading")) return;
+    if (e && e.code === "ENOSPC") return holdForDisk(job, e.message); // the library's drive: every byte of it is here already
     fail(job, errText(e));
   });
   return true;
@@ -1833,6 +1905,7 @@ const completeJob = async (job, rec, file, engineStatus) => {
   const lang = await languageGate(job, facts);
   if (lang) throw Object.assign(new Error(lang.why), { wrongLanguage: true, lead: lang.lead });
   if (active.get(job.id) !== rec) throw Object.assign(new Error("stopped before it was copied"), { quiet: true });
+  if (rec.dropLoser) rec.dropLoser();
 
   job.phase = "copying";
   job.progress = 1;
@@ -1868,7 +1941,7 @@ const completeJob = async (job, rec, file, engineStatus) => {
     await copyIntoLibrary(file.path, tmp, (bytes) => {
       job.copyProgress = file.length ? Math.min(1, bytes / file.length) : 0;
       broadcast(job);
-    });
+    }, () => active.get(job.id) !== rec);
 
     // Never let a short file into the library — the scanner would index it as a
     // playable title.
@@ -1927,6 +2000,9 @@ const completeJob = async (job, rec, file, engineStatus) => {
   }
 
   copyBundledSubtitles(engineStatus && engineStatus.files, destPath, job, file.path);
+  // Its poster and subtitles can take a minute: a restart meanwhile goes on from here (resume()).
+  job.landed = destPath;
+  store.flush();
   await finish(job, destPath);
 };
 
@@ -2233,10 +2309,10 @@ const sourceDesc = (src) => [src.quality, gbText(src.sizeBytes)].filter(Boolean)
 // ---------- is the file the torrent hands us the right one? ----------
 // The first look at a copy's file list (media/dlfallback.js checkFiles): the listed
 // file may be a sample, an extra, another episode, or the torrent may be a fake (a
-// program, an archive, no video at all). → true when the copy was given up on (the
-// caller skips it for this poll).
+// program, an archive, no video at all). A second source is looked at the same way: one
+// that is a fake would win the race with a file of no size. → true when the copy was
+// given up on (the caller skips it for this poll).
 const checkTorrentFiles = (job, rec, att, st) => {
-  if (att !== rec.main) return false;        // a second source is judged by its probe
   const files = st.files.map((f) => ({ index: f.index, path: f.path, length: f.length }));
   const v = dlfallback.checkFiles(files, {
     type: job.type, season: job.season, episode: job.episode,
@@ -2249,7 +2325,7 @@ const checkTorrentFiles = (job, rec, att, st) => {
     att.fileIndex = v.fileIndex;
     att.fileIdx = v.fileIndex - 1;
     att.src = { ...att.src, fileIdx: v.fileIndex - 1 };
-    job.fileIdx = v.fileIndex - 1;
+    if (att === rec.main) job.fileIdx = v.fileIndex - 1;
     if (f && f.length) att.src.sizeBytes = f.length;
     store.save();
     console.log(`[download] ${job.id.slice(0, 6)} "${job.label || job.title}": ${v.why} — fetching ${f ? path.basename(f.path) : `file #${v.fileIndex}`} instead`);
@@ -2261,14 +2337,14 @@ const checkTorrentFiles = (job, rec, att, st) => {
       .catch((e) => console.warn(`[download] ${job.id.slice(0, 6)} could not change the file: ${errText(e)}`));
     return false;
   }
-  switchNow(job, rec, { kind: "fake", why: v.why });
+  // (of two on their way the other one carries on, whichever this is)
+  if (rec.ch) attemptFailed(job, rec, att, v.why);
+  else switchNow(job, rec, { kind: "fake", why: v.why });
   return true;
 };
 
 // ---------- health: stalled jobs stop holding a slot ----------
 const AVAIL_EVERY_MS = 30 * 1000;   // the availability check, at most this often per stalled download
-const DISK_RECHECK_MS = 60 * 1000;  // a download held for a full disk: look for room this often
-let diskCheckedAt = 0;
 // The line and the admin's cap have room: a slow download may stop counting against
 // "Downloads at once" (if everything is slow because the line is full, starting more
 // would only make each one slower).
@@ -2336,7 +2412,6 @@ const healthTick = (t) => {
     if (v.state === "dead" && !rec.ch && !rec.raceBusy) switchNow(job, rec, { kind: "dead", why: v.why, code: v.code });
   }
   shelveExcess(t);
-  if (t - diskCheckedAt >= DISK_RECHECK_MS) { diskCheckedAt = t; diskRecheck(); }
   if (slotsChanged) Promise.resolve().then(pump);
 };
 
@@ -2352,9 +2427,10 @@ const checkAvailability = (att) => {
     .catch(() => {});
 };
 
-// More stalled downloads in the engine than it should carry (PARKED_LIVE): the ones
-// stalled longest come out and try again in a few minutes, or, when they have been
-// stalled most of the way to "dead", move to their next copy now.
+// More stalled torrents in the engine than it should carry (PARKED_LIVE; a season pack is
+// one, however many of its episodes are wanted): the ones stalled longest come out and try
+// again in a few minutes, or, when they have been stalled most of the way to "dead", move
+// to their next copy now.
 const PARK_OUT_MS = 10 * 60 * 1000;
 const shelveExcess = (t) => {
   const parked = [];
@@ -2363,10 +2439,13 @@ const shelveExcess = (t) => {
     if (rec.health.state !== "stalled" && rec.health.state !== "dead") continue;
     parked.push({ id, rec, since: rec.health.since });
   }
-  if (parked.length <= dlslots.PARKED_LIVE) return;
   parked.sort((a, b) => a.since - b.since);
+  const torrents = [...new Set(parked.map((p) => lc(p.rec.main.infoHash)))];
+  const out = torrents.slice(0, Math.max(0, torrents.length - dlslots.PARKED_LIVE));
+  if (!out.length) return;
   const cfg = healthCfg();
-  for (const { id, rec } of parked.slice(0, parked.length - dlslots.PARKED_LIVE)) {
+  for (const { id, rec } of parked) {
+    if (!out.includes(lc(rec.main.infoHash))) continue;
     const job = findJob(id);
     if (!job) continue;
     if (t - rec.health.since >= Math.min(cfg.bytesDeadMs, cfg.metaDeadMs) / 2) {
@@ -2384,12 +2463,21 @@ const shelveExcess = (t) => {
   scheduleRetry();
 };
 
-// A download held for a full disk carries on once the disk gate passes.
+// A download held for a full disk carries on once the disk gate passes and the rest of it
+// fits. Its own timer: the poller only runs while something is downloading, and what is
+// held may be all there is.
+const DISK_RECHECK_MS = 60 * 1000;
+let diskTimer = null;
+const watchDisk = () => {
+  if (diskTimer || !seams.auto || !store.data.some((j) => j.status === "pending" && j.diskHold)) return;
+  diskTimer = setTimeout(() => { diskTimer = null; diskRecheck(); watchDisk(); }, DISK_RECHECK_MS);
+  diskTimer.unref?.();
+};
 const diskRecheck = () => {
   let any = false;
   for (const j of store.data) {
     if (j.status !== "pending" || !j.diskHold) continue;
-    if (!diskGate(j.type, j.sizeBytes, j.id).ok) continue;
+    if (!diskGate(j.type, j.sizeBytes, j.id, j.progress).ok || roomFor(j, goesTo(j)) === false) continue;
     j.status = "approved";
     j.approvedAt = j.approvedAt || now();
     j.holdReason = null;
@@ -2488,7 +2576,7 @@ const langWish = async (job) => {
 //     unknown (untagged audio) -> swap, and the person is told so plainly.
 //   any other download: only when its tracks say their language; wrong -> the
 //     next copy, or, when there is no other copy to try, it lands as it is and
-//     says so.
+//     says so. A copy listed as a dub is what the person picked: it lands.
 const languageGate = async (job, facts) => {
   const audio = facts && Array.isArray(facts.audio) ? facts.audio : null;
   const replace = isLanguageReplace(job);
@@ -2510,15 +2598,18 @@ const languageGate = async (job, facts) => {
     const was = job.langFit;
     job.langFit = next;
     let pick = null;
+    let asked = false;
     if ((job.tried || []).length + 1 < dlfallback.MAX_SOURCES) {
       try {
-        const found = await seams.findSources(job);
-        pick = pickNext({ ...job, tried: [...(job.tried || []), { h: lc(job.infoHash) }] }, (found && found.streams) || [], job.infoHash);
+        const streams = ((await seams.findSources(job)) || {}).streams || [];
+        // (listed as a dub: nothing takes one of those by itself, somebody picked it for that)
+        asked = streams.some((s) => s.dubbed && sameHash(s.infoHash, job.infoHash));
+        if (!asked) pick = pickNext({ ...job, tried: [...(job.tried || []), { h: lc(job.infoHash) }] }, streams, job.infoHash);
       } catch { pick = null; }
     }
     if (!pick || !pick.source) {
       if (was) job.langFit = was; else delete job.langFit;
-      job.langCheck = { verdict: "kept", has: v.has, want: wish.want };
+      job.langCheck = { verdict: asked ? "right" : "kept", has: v.has, want: wish.want };
       return null;
     }
   }
@@ -2545,8 +2636,8 @@ const LEADS = {
 // Give up on the job's copy and move to the next one, inside its running slot, so it
 // keeps its place. `kind`: "dead" (nobody sharing it), "fake" (not the film, or
 // damaged), "failed" (the engine gave up on it), "language" (its sound is not in the
-// language wanted; `lead` says which).
-const switchSource = async (job, rec, { kind, why, lead }) => {
+// language wanted; `lead` says which). `back`: the attempt to go back to, not a new one.
+const switchSource = async (job, rec, { kind, why, lead, back }) => {
   if (rec.switching || active.get(job.id) !== rec) return;
   rec.switching = true;
   const old = rec.main;
@@ -2583,7 +2674,9 @@ const switchSource = async (job, rec, { kind, why, lead }) => {
     if (active.get(job.id) !== rec || job.status !== "downloading") return;
     // 4. the next copy
     let pick;
-    if (tried.length >= dlfallback.MAX_SOURCES) {
+    if (back) {
+      pick = { source: { ...back.src, sizeBytes: back.length || back.src.sizeBytes } };
+    } else if (tried.length >= dlfallback.MAX_SOURCES) {
       pick = { source: null, reason: `${tried.length} copies were tried` };
     } else {
       let found = null;
@@ -2597,23 +2690,24 @@ const switchSource = async (job, rec, { kind, why, lead }) => {
       if (!keep) purgeAfterSwitch(job, old.infoHash);
       return waitAndRetry(job, rec, (pick && pick.reason) || "no other copy");
     }
-    // 5. the disk has to take it
-    const gate = diskGate(job.type, pick.source.sizeBytes, job.id);
+    // 5. it is the job's copy from here on, also when the disk makes it wait: the admin's yes
+    // starts this one, not the one just given up on
+    const src = asSource(pick.source);
+    adopt(job, src);
+    job.progress = back ? back.fraction : 0;
+    if (!keep) purgeAfterSwitch(job, old.infoHash);
+    // 6. the disk has to take it (unless the admin said yes to it: see approve())
+    const gate = job.autoApproved === false ? { ok: true } : diskGate(job.type, pick.source.sizeBytes, job.id, job.progress);
     if (!gate.ok) {
-      if (!keep) purgeAfterSwitch(job, old.infoHash);
       stopActive(job.id, "the next copy does not fit on the disk");
       return demote(job, gate.reason);
     }
-    // 6. switch, in place
-    const src = asSource(pick.source);
-    adopt(job, src);
-    if (!keep) purgeAfterSwitch(job, old.infoHash);
+    // 7. start it, in the same slot
     const att = newAttempt("original", src, seams.clock());
     rec.main = att;
     rec.health = null;
     rec.whyNot = null;
     job.phase = "finding";
-    job.progress = 0;
     job.downloadSpeed = 0;
     job.peers = 0;
     job.etaSec = null;
@@ -2672,6 +2766,7 @@ const waitAndRetry = (job, rec, reason) => {
   ];
   const next = pool.length ? pool[(job.retries - 1) % pool.length] : null;
   if (next) adopt(job, asSource(next));
+  job.progress = (next && next.fraction) || 0; // (what is kept of that one)
   // (four copies are the most one round tries: a new day begins from none, and the one
   // it starts with failing brings the whole list again)
   if (daily) job.tried = (job.tried || []).filter((x) => x.kind === "language");
@@ -2741,6 +2836,8 @@ const urgentAfter = ({ imdbId, season, episode }, untilWall) => {
   const nextSeason = same ? null : live.find((j) => Number(j.season) === s + 1 && Number(j.episode) === 1);
   const target = same || nextSeason;
   if (!target) return [];
+  // (the season goes on with one that is in the library already: nobody waits for the next season yet)
+  if (!same && require("./identity").findLibraryPlayable({ imdbId, type: "show", title: target.title, year: target.year, season: s, episode: e + 1 })) return [];
   return markUrgent({ imdbId, season: target.season, episode: target.episode }, untilWall, "the episode before it is playing");
 };
 
@@ -2778,11 +2875,15 @@ function releaseVictim(id) {
   if (!preempt) return;
   const gids = preempt.victims.get(id) || [];
   preempt.victims.delete(id);
-  for (const g of gids) aria2.limit(g, 0).catch(() => {});
+  // (one torrent, one speed: not while another episode of the pack is still held)
+  const held = [...preempt.victims.values()].flat();
+  for (const g of gids) if (!held.includes(g)) aria2.limit(g, 0).catch(() => {});
   const rec = active.get(id);
   if (rec) {
     rec.heldBack = false;
-    if (rec.main.hs) rec.main.hs.slowSince = 0;   // its slow minutes were ours
+    // its quiet and slow minutes were ours: judged like one that has only just connected
+    if (rec.main.hs) rec.main.hs.slowSince = 0;
+    if (rec.main.connectedAt) rec.main.connectedAt = seams.clock();
   }
   const j = findJob(id);
   if (j) {
@@ -2901,6 +3002,7 @@ const finish = async (job, destPath) => {
   job.phase = null;
   job.copyProgress = null;
   job.destPath = destPath;
+  delete job.landed;
   delete job.replaceWait;
   job.doneAt = now();
   require("../lib/tel/timings").downloadDone(job); // [analytics] started → in the library
@@ -3091,6 +3193,14 @@ const resume = () => {
   let any = false;
   const dropped = [];
   for (const job of store.data) {
+    // In the library already, without its poster and subtitles: those, and it is done.
+    if (job.status === "downloading" && job.landed && fs.existsSync(job.landed)) {
+      later(() => {
+        if (findJob(job.id) === job && job.status === "downloading") finish(job, job.landed).catch((e) => fail(job, errText(e)));
+      }, 4000);
+      continue;
+    }
+    delete job.landed;
     if (job.status === "downloading" || job.status === "approved") {
       // Stopped in the middle of a second-source race: the attempt with more
       // of the file on disk carries on alone, the other is dropped.
@@ -3137,6 +3247,7 @@ const resume = () => {
     // Defer so the server finishes booting before we hit the network.
     later(pump, 4000);
   }
+  watchDisk();
 };
 
 module.exports = {
@@ -3150,7 +3261,7 @@ module.exports = {
     safeName, folderKey, chooseFolder, diskGate, destinationFor, store, typeOf,
     landingName, placeNoClobber, tempNameFor, nameTakenAny: nameTaken,
     active, seams, line, resume: () => resume(), poll: () => poll(), raceTick: () => raceTick(seams.clock(), raceCfg()),
-    healthTick: () => healthTick(seams.clock()), preemptTick: () => preemptTick(seams.clock()),
+    healthTick: () => healthTick(seams.clock()), diskRecheck: () => diskRecheck(), preemptTick: () => preemptTick(seams.clock()),
     preempt: () => preempt, endPreempt: (why) => endPreempt(why), resetPreempt: () => { preempt = null; preemptEndedAt = 0; },
     setEngine: (engine) => { aria2 = engine; },
   },
