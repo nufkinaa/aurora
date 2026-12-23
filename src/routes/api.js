@@ -383,7 +383,7 @@ router.get("/api/changelog", (req, res) => {
 // Everything the app shell is made of, for the service worker to precache
 // so the app boots with no server in reach. Versioned by the files' mtimes,
 // so a deploy makes the worker re-fetch exactly once.
-const shellManifests = [{ at: 0, data: null }, { at: 0, data: null }]; // (in packs, one by one)
+const shellManifests = [{ page: null, data: null }, { page: null, data: null }]; // (in packs, one by one)
 // A few dozen kilobytes of noise for the app to time (js/net.js): how fast
 // THIS device reaches THIS server. Random bytes so nothing between the two
 // can compress them, never cached, capped so it can't be used to pull data.
@@ -557,7 +557,11 @@ router.get("/sw-manifest.json", async (req, res) => {
   // `?modules=1`: a browser without import maps loads each module by itself, from its plain address
   const single = req.query.modules === "1";
   const kept = shellManifests[single ? 1 : 0];
-  if (Date.now() - kept.at > 30000 || !kept.data) {
+  // Kept for as long as the page is the same: it names every file with its version. (By the clock, a
+  // device that saw an update first got the list from before it, and kept the new page with the old files.)
+  let page = null;
+  try { page = await require("../lib/assetver").shell(pub, "index.html"); } catch {}
+  if (!page || kept.page !== page) {
     // What the app shell is made of: the page, the ONE stylesheet it loads
     // (the bundle — the six source sheets used to be listed too, 76 KB a
     // phone downloaded and nothing ever asked its cache for) and every
@@ -606,7 +610,7 @@ router.get("/sw-manifest.json", async (req, res) => {
     // same sources re-printed differently (esbuild added or removed) are a
     // different shell.
     const version = `${stamp}-${require("crypto").createHash("md5").update(made).digest("hex").slice(0, 8)}`;
-    Object.assign(kept, { at: Date.now(), data: { version, files } });
+    Object.assign(kept, { page, data: { version, files } });
   }
   res.setHeader("Cache-Control", "no-store");
   res.json(kept.data);
