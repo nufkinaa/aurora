@@ -225,6 +225,47 @@ test("an episode lands in the show's folder under Season NN", async () => {
   assert.ok(done.showId, "the show's id for the Open button");
 });
 
+test("a drive that is away for a moment, or not mounted yet when the server starts, costs none of what was sent", async () => {
+  const video = Buffer.alloc(300 * 1024, "film ");
+  const HALF = 100 * 1024;
+  const c = await uploads.createUpload({ ...PLACE, title: "UT Away", files: [{ name: "a.mp4", size: video.length }] });
+  const { id } = c.job;
+  const received = () => uploads.get(id).parts[0].received;
+  await uploads.writeChunk(id, 0, 0, fakeReq(video.subarray(0, HALF)));
+  assert.equal(received(), HALF);
+  const away = `${MOVIES}-away`;
+  fs.renameSync(MOVIES, away);
+  try {
+    // unplugged: the next piece is not taken, and the page is told to wait, not to begin again
+    const r = await uploads.writeChunk(id, 0, HALF, fakeReq(video.subarray(HALF)));
+    assert.equal(r.status, 503);
+    assert.equal(received(), HALF);
+    // a restart before the share is mounted: its mount point is an empty folder
+    fs.mkdirSync(MOVIES, { recursive: true });
+    await uploads.resume();
+    assert.equal(uploads.get(id).status, "waiting");
+    assert.equal(received(), HALF);
+    assert.equal((await uploads.writeChunk(id, 0, HALF, fakeReq(video.subarray(HALF)))).status, 503);
+    assert.deepEqual(fs.readdirSync(MOVIES), [], "nothing is written where the drive will be");
+  } finally {
+    fs.rmSync(MOVIES, { recursive: true, force: true });
+    fs.renameSync(away, MOVIES);
+  }
+  // it is back: the rest goes on from there
+  assert.equal((await uploads.writeChunk(id, 0, HALF, fakeReq(video.subarray(HALF)))).status, 200);
+  assert.equal((await waitFor(id, ["done", "error"])).status, "done");
+  assert.ok(fs.readFileSync(path.join(MOVIES, "UT Away", "UT Away.mp4")).equals(video));
+});
+
+test("a file that somebody deleted under an upload begins again", async () => {
+  const c = await uploads.createUpload({ ...PLACE, title: "UT Deleted", files: [{ name: "a.mp4", size: 10 }] });
+  await uploads.writeChunk(c.job.id, 0, 0, fakeReq(Buffer.from("12345")));
+  fs.rmSync(path.join(MOVIES, ".aurora-uploads"), { recursive: true });
+  const r = await uploads.writeChunk(c.job.id, 0, 5, fakeReq(Buffer.from("67890")));
+  assert.deepEqual([r.status, r.offset], [400, 0]);
+  await uploads.cancel(c.job.id);
+});
+
 test("cancel throws the bytes away; the job can be removed once it is over", async () => {
   const a = await uploads.createUpload({ ...PLACE, title: "UT Cancel Me", files: [{ name: "c.mp4", size: 10 }] });
   await uploads.writeChunk(a.job.id, 0, 0, fakeReq(Buffer.from("12345")));
