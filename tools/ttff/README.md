@@ -55,6 +55,15 @@ wall clock, so they line up.
   be a cold resume).
 - **next** — in the player of episode 1, the Next episode button.
 - **autonext** — the episode runs out; Up next counts down and starts the next.
+- **goon**, **goon2** — from Home: Resume on the billboard, or the card of the
+  title before that one in Continue watching.
+- **seek** — four far clicks on the line, each a row (`from`: where the first
+  picture was, against the click).
+
+`tools/ttff/native.js` stands in for an iPhone, which no test here can be: it
+takes whole pieces one after the other, as Apple's player does, and times the
+first (`--trees base,mine` for before and after). `TTFF_MEDIA=<folder>` lends the
+test library of another worktree.
 
 One instance and one browser profile per (line × run × pass). Titles are
 played one after the other in it, as a household does.
@@ -105,7 +114,8 @@ library.
 --label <name>       results go to tools/ttff/.runs/<name>.jsonl (appended to)
 --conditions a,b     lines (default: the four corners)
 --titles a,b         media keys
---modes a,b          cold,warm,resume,next,autonext
+--modes a,b          cold,warm,resume,next,autonext,seek,goon,goon2
+--cpu <n>            the page's processor n times slower (4: a phone)
 --watch-all          watch the full --watch on a fast line too
 --runs N             default 5
 --watch S            seconds watched after the first frame on a thin line (default 30; 8 at most on a fast one)
