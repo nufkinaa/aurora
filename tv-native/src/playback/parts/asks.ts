@@ -145,7 +145,10 @@ export const playBest = (p: Session) => {
 /** The title could not be read: read again. Played and failed for good: a player made anew, which goes on
  *  from the saved place and tries every way again. */
 export const tryLoading = (p: Session) => {
-  if (p.s.loadErr) return p.set({loadErr: null, loadTry: p.s.loadTry + 1});
+  if (p.s.loadErr) {
+    p.openedAt = Date.now(); // (a start of its own: what was waited before it does not make this one slow)
+    return p.set({loadErr: null, loadTry: p.s.loadTry + 1});
+  }
   if (!canNavigate(p.navigation)) return;
   track('feat', {f: 'player_retry'});
   p.keepParty = true;

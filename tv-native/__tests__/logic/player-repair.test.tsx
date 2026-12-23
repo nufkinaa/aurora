@@ -178,6 +178,19 @@ test('stopped during a pause: "Try again" plays it, one press', async () => {
   expect(mockVideo.props.paused).toBe(false);
 });
 
+test('"Can\'t reach Aurora" for minutes, then "Try again": it only begins now, and is not called slow', async () => {
+  let there = false;
+  await open(film, {}, (id: string) => (there ? {...film, id} : Promise.reject(new Error('down'))));
+  expect(said()).toContain("Can't reach Aurora");
+  await wait(120000);
+  there = true;
+  await press('Try again');
+  await wait(3000);
+  expect(said()).not.toContain('Keep waiting');
+  await wait(25000);
+  expect(said()).toContain('Keep waiting');
+});
+
 describe('the server starts again under its own stream', () => {
   test('a no at once is asked again every two seconds: there within two of the server', async () => {
     await onServer();
