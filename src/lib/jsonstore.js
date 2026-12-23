@@ -317,10 +317,11 @@ const readChecked = (file, check, { keepRaw = false } = {}) => {
   }
   if (!raw.trim()) return { ok: false, problem: "empty" };
   let data;
-  try { data = JSON.parse(raw); } catch { return { ok: false, problem: "not valid JSON" }; }
+  const marked = raw.charCodeAt(0) === 0xfeff; // edited by hand: Notepad and PowerShell put a mark in front of UTF-8
+  try { data = JSON.parse(marked ? raw.slice(1) : raw); } catch { return { ok: false, problem: "not valid JSON" }; }
   const bad = check ? check(data) : null;
   if (bad) return { ok: false, problem: `the wrong shape (${bad})` };
-  return { ok: true, data, size: raw.length, ...(keepRaw ? { raw } : {}) };
+  return { ok: true, data, marked, size: raw.length, ...(keepRaw ? { raw } : {}) };
 };
 
 const digest = (text) => (text.length < 4096 ? text : `${text.length}:${md5(text)}`);
@@ -715,6 +716,7 @@ class JsonStore {
       if (this._digestOnLoad) this.loadedMd5 = md5(live.raw);
       this._written = null;
       this._size = live.size;
+      if (live.marked) { this.dirty = true; this._retryLater(); } // written again without it: a backup reads the file too
       if (this.kind !== "cache") this._noteGoodAtLoad();
       return live.data;
     }

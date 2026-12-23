@@ -600,3 +600,20 @@ test("a disk that takes only a part of a write (Linux, just before it is full) n
     rm(dir);
   }
 });
+
+test("a file edited by hand with a byte order mark (Notepad, PowerShell) is read, not taken for damaged", () => {
+  const dir = tmp();
+  const file = path.join(dir, "settings.json");
+  fs.writeFileSync(`${file}.good1`, JSON.stringify({ authMode: "open" }));
+  fs.writeFileSync(file, `\ufeff${JSON.stringify({ authMode: "closed" }, null, 2)}`);
+  const s = new JsonStore(file, {});
+  try {
+    assert.equal(s.data.authMode, "closed");
+    assert.equal(s.recovered, null);
+    js.flushAll();
+    assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")), { authMode: "closed" }, "and is plain JSON again for whoever reads it next (a backup)");
+  } finally {
+    forget(s);
+    rm(dir);
+  }
+});
