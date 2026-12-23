@@ -1568,7 +1568,7 @@ const sample = (att, f, st, sharers, t, cfg) => {
 
 // Put the job's public numbers where the card reads them: the leading
 // attempt's during a race, the only attempt's otherwise.
-const publish = (job, rec) => {
+const publish = (job, rec, t) => {
   const main = rec.main;
   const ch = rec.ch;
   let lead = main;
@@ -1583,6 +1583,7 @@ const publish = (job, rec) => {
     job.attempts = [persisted(job, main), persisted(job, ch)];
   }
   if (!lead.lastSampleAt) return;        // torrent details not in yet
+  const phaseWas = job.phase;
   job.progress = lead.fraction;
   // The speed shown is THIS file's share, smoothed over about a minute: the engine's
   // number is the whole torrent's and jumps every second, and every client works its
@@ -1597,8 +1598,15 @@ const publish = (job, rec) => {
   // lands, so there is a real window where the engine is working hard and the number
   // is still 0. Say "starting" instead.
   job.phase = lead.completed > 0 ? "downloading" : "starting";
+  // Every phone, TV and page open hears of this one. Told when there is something to see (a
+  // fifth of a percent, another phase or source), else every few seconds: a large film
+  // moves less than that in a second.
+  const said = rec.said;
+  if (said && phaseWas === job.phase && said.lead === lead && Math.abs(job.progress - said.progress) < 0.002 && t - said.at < TELL_MS) return;
+  rec.said = { lead, progress: job.progress, at: t };
   broadcast(job);
 };
+const TELL_MS = 3000;
 
 const poll = async () => {
   if (!active.size) return stopPolling();
@@ -1693,7 +1701,7 @@ const poll = async () => {
 
   for (const [jobId, rec] of active) {
     const job = findJob(jobId);
-    if (job && job.status === "downloading" && !rec.copying) publish(job, rec);
+    if (job && job.status === "downloading" && !rec.copying) publish(job, rec, t);
   }
   if (++saveCounter % 10 === 0) store.save();
 
