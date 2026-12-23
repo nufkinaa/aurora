@@ -31,21 +31,31 @@ export function useListFocus(firstRow: number, toStart: () => void) {
   const first = useRef(firstRow);
   first.current = firstRow;
   const above = useRef(false); // the focus went up from the first row, to the page's head
-  const came = useCallback((index: number) => {
-    at.current = index;
-    above.current = false;
-  }, []);
+  const has = useRef<Node>(null);
+  const came = useCallback(
+    (index: number) => {
+      at.current = index;
+      has.current = nodes.get(index) ?? null;
+      above.current = false;
+    },
+    [nodes],
+  );
+  // (it has another place when cells came or went before it)
+  const find = useCallback(() => {
+    for (const [i, n] of nodes) if (n === has.current) at.current = i;
+    return at.current;
+  }, [nodes]);
   const nearest = useMemo(
     () => ({
       get current(): Node {
-        for (let i = at.current; i >= 0; i--) {
+        for (let i = find(); i >= 0; i--) {
           const n = nodes.get(i);
           if (n) return n;
         }
         return null;
       },
     }),
-    [nodes],
+    [nodes, find],
   );
   useFocusFallback(nearest as React.RefObject<Node>);
 
@@ -61,7 +71,7 @@ export function useListFocus(firstRow: number, toStart: () => void) {
   useEffect(() => {
     if (!live) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (!nodes.size || above.current || at.current < first.current) return false; // (an empty list has no top to go to)
+      if (!nodes.size || above.current || find() < first.current) return false; // (an empty list has no top to go to)
       top();
       return true;
     });
@@ -72,6 +82,6 @@ export function useListFocus(firstRow: number, toStart: () => void) {
       sub.remove();
       off();
     };
-  }, [live, nodes, top]);
+  }, [live, nodes, find, top]);
   return {nodeAt, at, came, top};
 }

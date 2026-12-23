@@ -82,3 +82,20 @@ test('a panel over the page: Back closes it, also when the list under it has cha
   expect(asked).toEqual(['panel']);
   mockAsked.pop();
 });
+
+test('My List, under "Watched": a title added on a phone moves its poster on by a place, and Back still goes to the top', () => {
+  const posters = Array.from({length: 9}, (_, i) => ({requestTVFocus: () => asked.push(`poster ${i}`)}) as never);
+  let shift = 0;
+  const Page = () => {
+    list = useListFocus(3 + shift, () => asked.push('scroll'));
+    for (let i = 0; i < 12; i++) list.nodeAt(i)(null);
+    posters.forEach((p, i) => list.nodeAt(i < 3 ? i : i + shift)(p));
+    return null;
+  };
+  act(() => void (tree = TestRenderer.create(<Page />)));
+  focus(4); // (the second of the watched)
+  shift = 2;
+  act(() => tree.update(<Page />));
+  expect(back()).toBe(true);
+  expect(asked).toEqual(['scroll', 'poster 0']);
+});
