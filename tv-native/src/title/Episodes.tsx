@@ -66,7 +66,7 @@ const EpisodeCard = React.memo(function EpisodeCard({
         sized={sized}
         backupUri={backup?.uri}
         backupHeadersJson={headers(backup)}
-        tile={!src}
+        backupSized
         title={title}
         sub={sub || undefined}
         pct={share == null ? undefined : Math.round(share * 100)}

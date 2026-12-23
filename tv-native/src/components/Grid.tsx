@@ -31,7 +31,6 @@ const FIRST_ROWS = 3;
 const BATCH_ROWS = 2;
 const SCREENS = 11;
 const SCREENS_LOW = 7;
-const ROWS_PER_SCREEN = 2.7;
 // The next page is asked for with this many rows left: a held key passes fifteen a second.
 const NEAR_END = 7;
 
@@ -173,14 +172,15 @@ export default function Grid({
         else if (up.current) list.current?.scrollToOffset({offset: least, animated: true});
         up.current = !least;
       }
-      // the pictures below what is mounted, once the remote rests
+      // the pictures a DOWN brings next, once the remote rests: the row below is in sight already, those
+      // after it are made but not attached (removeClippedSubviews), and ask for nothing until they are
       artIdle('grid', () => {
-        const from = (Math.floor(index / cols) + 2 + Math.round(((screens - 1) / 2) * ROWS_PER_SCREEN)) * cols;
+        const from = (Math.floor(index / cols) + 2) * cols;
         return now.current.items.slice(from, from + limits().gridRows * cols).map(i => prefetchable(i));
       });
       if (index >= now.current.items.length - cols * NEAR_END) now.current.onEnd?.();
     },
-    [came, toStart, cols, screens],
+    [came, toStart, cols],
   );
 
   useTVKeys(
