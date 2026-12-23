@@ -33,7 +33,8 @@ jest.mock('../../src/components/Skeleton', () => ({__esModule: true, default: ()
 jest.mock('../../src/realtime', () => ({connect: () => {}, disconnect: () => {}, onMessage: () => () => {}}));
 let mockPlayFrom: (profileId: string, ask: {title: string; who: string}) => Promise<string>;
 jest.mock('../../src/remote/wall', () => ({startWallTarget: (open: typeof mockPlayFrom) => void (mockPlayFrom = open), stopWallTarget: () => {}}));
-jest.mock('../../src/navSection', () => ({useMe: () => ({avatar: '🐼'}), patchMe: () => {}}));
+let mockMe: object = {avatar: '🐼'};
+jest.mock('../../src/navSection', () => ({useMe: () => mockMe, patchMe: () => {}}));
 jest.mock('../../src/AppContext', () => ({useApp: () => ({profileId: 'p1'})}));
 jest.mock('../../src/useRouteShown', () => ({useRouteShown: () => {}}));
 const mockApi: Record<string, jest.Mock> = {};
@@ -185,6 +186,15 @@ test('"Your face": a step of the remote shows the next one large, and draws noth
   await act(async () => tree.root.findAllByType('Focusable' as never)[1].props.onFocusChange(true));
   expect(said()).toEqual(['Cat', 'Clay']);
   expect(mockCells).toBe(0);
+});
+
+test('"Your face", in children mode, of somebody whose face it does not offer: the remote has a face to start on', async () => {
+  mockMe = {avatar: '🌿', kids: {maxAge: 7}};
+  await show(<YourFace navigation={{goBack: () => {}} as never} route={{} as never} />);
+  mockMe = {avatar: '🐼'};
+  const faces = tree.root.findAllByType('Focusable' as never);
+  expect(faces.some(f => /^Herb/.test(f.props.accessibilityLabel))).toBe(false);
+  expect(faces.filter(f => f.props.hasTVPreferredFocus).map(f => f.props.accessibilityLabel)).toEqual(['Panda, Clay']);
 });
 
 test('the new password is the old one, typed twice out of sight: the page goes back to the first question for another', async () => {

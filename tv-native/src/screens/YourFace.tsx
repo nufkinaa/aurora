@@ -48,8 +48,9 @@ export default function YourFace({navigation}: NativeStackScreenProps<RootStackP
   const {profileId} = useApp();
   const {safeBottom} = useTvMetrics();
   const me = useMe(profileId);
-  const [start] = useState(() => (me?.avatarImage ? null : characterOf(me?.avatar)) || FACES[0]);
   const [offered] = useState(() => FACES.filter(f => !(f.grown && me?.kids)));
+  // (theirs, when it is one of these: children mode does not offer all of them)
+  const [start] = useState(() => offered.find(f => !me?.avatarImage && f === characterOf(me?.avatar)) || offered[0]);
   const seen = useRef<(f: Character) => void>(null);
   const see = useCallback((f: Character) => seen.current?.(f), []);
   useRouteShown(true);
