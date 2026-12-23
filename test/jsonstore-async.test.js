@@ -354,7 +354,7 @@ test("on a server so busy that it gives few slices, the text is whole after a fe
   const { s, written } = await crowdStore(dir);
   const real = performance.now;
   let ahead = 0;
-  performance.now = () => real.call(performance) + ahead;
+  performance.now = () => ++ahead; // (a clock of its own: the same on a fast machine)
   let turns = 0;
   let on = true;
   const busy = () => { if (!on) return; turns++; ahead += 1000; setImmediate(busy); }; // (every turn of the loop takes a second)
