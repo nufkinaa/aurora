@@ -68,3 +68,18 @@ test("a poster that could not be fetched is tried again the next day, also when 
   assert.deepEqual(asked.map((u) => u.pathname), ["/11.jpg"], "the one that is due, and only that one");
   assert.ok(kept("movie", "Film 11").poster);
 });
+
+test("a film found through Wikipedia gets TMDB's rating once there is a TMDB key; another film of the name is not taken for it", async (t) => {
+  hurry(t, 50);
+  const now = Date.now();
+  const wiki = (title, year) => ({ matchedTitle: `${title} (${year} film)`, genres: ["Drama"], synopsis: "From Wikipedia.", rating: null, year, poster: "a.jpg", fetchedAt: now - 40 * DAY });
+  store.data["movie|dune"] = wiki("Dune", 2021);
+  store.data["movie|solaris"] = wiki("Solaris", 1972);
+  H.config.TMDB_KEY = "k";
+  const tmdb = { Dune: { id: 438631, title: "Dune", overview: "Paul goes to Arrakis.", vote_average: 7.8, release_date: "2021-09-15", genres: [] }, Solaris: { id: 2103, title: "Solaris", overview: "Clooney.", vote_average: 6, release_date: "2002-11-27", genres: [] } };
+  net = (u) => (/search\/movie/.test(u.pathname) ? json({ results: [tmdb[u.searchParams.get("query")]] }) : json(Object.values(tmdb).find((m) => u.pathname.endsWith(`/${m.id}`))));
+  await online.refresh([film("Dune", 2021), film("Solaris", null)]);
+  assert.equal(online.get("movie", "Dune").rating, 7.8);
+  assert.equal(online.get("movie", "Dune").synopsis, "Paul goes to Arrakis.");
+  assert.deepEqual([online.get("movie", "Solaris").rating, online.get("movie", "Solaris").synopsis], [null, "From Wikipedia."], "1972's stays 1972's");
+});

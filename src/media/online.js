@@ -369,6 +369,16 @@ const refreshDue = (item, entry, now = Date.now()) => {
   return now - last >= (airing ? REFRESH_AIRING_MS : REFRESH_SETTLED_MS);
 };
 
+// Is this answer about the title found before? What Wikipedia calls "Dune (2021 film)" is "Dune" to
+// TMDB: the same one when the year agrees too. (Not the other way round: Wikipedia has no rating.)
+const FILM_TAG = /\s*\([^)]*film\)$/i;
+const sameTitle = (meta, old) => {
+  const [now, was] = [meta.matchedTitle || "", old.matchedTitle || ""];
+  if (!was || normalize(now) === normalize(was)) return true;
+  return !!meta.tmdbId && normalize(now) === normalize(was.replace(FILM_TAG, "")) &&
+    !!meta.year && !!old.year && Math.abs(meta.year - old.year) <= 1;
+};
+
 const refresh = async (items) => {
   if (!config.ONLINE_METADATA) return "off (onlineMetadata: false)";
   // enrich() may be mid-pass after a scan; take turns, never both at once
@@ -394,7 +404,8 @@ const refresh = async (items) => {
       } catch {}
       const cur = store.data[key];
       cur.checkedAt = Date.now();
-      if (meta && (!old.matchedTitle || normalize(meta.matchedTitle || "") === normalize(old.matchedTitle))) {
+      if (meta && sameTitle(meta, old)) {
+        if (meta.tmdbId) cur.tmdbId = meta.tmdbId; // (asked for by it from now on)
         let diff = false;
         for (const f of FIELDS) {
           const v = meta[f];
