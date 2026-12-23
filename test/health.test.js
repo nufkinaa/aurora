@@ -462,6 +462,32 @@ test("a full network drive that goes away and comes back is not told a second ti
   assert.deepEqual(Object.keys(w.store.data.checks).filter((id) => id.startsWith(`disk:${NAS}`)), []);
 });
 
+test("one drive that is unplugged is told once, whatever is on it, and so is its return", async () => {
+  const usb = path.resolve(process.platform === "win32" ? "Q:\\" : "/mnt/usb"); // (neither exists here)
+  const [movies, shows] = [path.join(usb, "Movies"), path.join(usb, "Series")];
+  const D = require("../src/lib/disk");
+  const space = D.space;
+  let there = true;
+  D.space = async (dir) => (dir.startsWith(usb) ? (there ? sp(105, 1000) : null) : usb.startsWith(dir) ? null : space(dir));
+  const w = {};
+  const said = [];
+  const go = async (n) => {
+    for (let i = 0; i < n; i++) await round(w, { over: { BACKUPS: false, LIBRARIES: { movies: [movies], shows: [shows] } } });
+    said.push(...w.store.data.events.splice(0).filter((e) => /disk:/.test(e.id) && e.id.includes(usb)).map((e) => `${e.type}: ${e.message}`));
+  };
+  try {
+    await go(2);
+    there = false;
+    await go(3);
+    there = true;
+    await go(3);
+  } finally { D.space = space; }
+  assert.deepEqual(said, [
+    `alert: The media drive cannot be reached (${movies}, ${shows}) — it may be unplugged, asleep or offline. Nothing on it can be played until it is back.`,
+    `recovered: The media drive (${movies}, ${shows}) is reachable again.`,
+  ]);
+});
+
 test("a check that never answers (a mount that hangs) is left behind; the others go on being asked", { timeout: 30000 }, async () => {
   const live = health._internals.live;
   const patience = live.patienceMs;

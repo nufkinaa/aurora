@@ -153,16 +153,17 @@ const joinRoles = (roles) => {
   return words.length > 1 ? `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}` : words[0];
 };
 
-// volumes: [{ id, roles: ["media","data","backups"], dir, space | null }]
+// volumes: [{ id, roles: ["media","data","backups"], dir, dirs, space | null }]
 // prevLevels: { id: level }. One result per volume.
 const decideDisk = (volumes, t, prevLevels = {}) =>
   volumes.map((v) => {
     const name = v.roles.length === 1 && v.roles[0] === "media" ? "The media drive" : `The drive holding ${joinRoles(v.roles)}`;
     if (!v.space) {
+      const on = (v.dirs || [v.dir]).join(", ");
       return {
-        id: v.id, name: `Disk (${v.roles.join(", ")})`, level: "critical",
-        message: `${name} cannot be reached (${v.dir}) — it may be unplugged, asleep or offline. ${v.roles.includes("media") ? "Nothing on it can be played until it is back." : "Aurora cannot save to it."}`,
-        recovered: `${name} (${v.dir}) is reachable again.`,
+        id: v.id, name: `Disk (${v.roles.join(", ")})`, level: "critical", gone: true,
+        message: `${name} cannot be reached (${on}) — it may be unplugged, asleep or offline. ${v.roles.includes("media") ? "Nothing on it can be played until it is back." : "Aurora cannot save to it."}`,
+        recovered: `${name} (${on}) is reachable again.`,
       };
     }
     const level = diskLevel(v.space, t, prevLevels[v.id], { byPercent: v.roles.includes("media") });
@@ -307,9 +308,13 @@ const deliver = (check, action) => {
 const applyResults = (results, now, { states, repeatMs, send }) => {
   for (const r of results) {
     const { state, action } = step(states[r.id], { level: r.level, message: r.message }, now, { confirm: r.confirm, clearAfter: r.clearAfter, repeatMs });
+    // a drive that was gone and is back says that, not that it has room again
+    const { back } = states[r.id] || {};
+    if (r.gone && state.level === r.level) state.back = r.recovered;
+    else if (r.level !== "ok" || state.level === "ok") delete state.back;
     states[r.id] = state;
     if (!action) continue;
-    if (action.type === "recovered") action.message = r.recovered || `${r.name} is fine again.`;
+    if (action.type === "recovered") action.message = back || r.recovered || `${r.name} is fine again.`;
     send(r, action);
   }
 };
@@ -351,8 +356,11 @@ const gatherVolumes = async (config) => {
     const probe = role === "backups" && !(net && net.network) ? await existing(dir) : dir;
     const space = await disk.space(probe);
     let key;
-    if (!space) { key = `gone:${dir}`; live.away.add(dir); }
-    else if (net && net.network) key = `drive:${net.drive.id}:${space.total}`;
+    if (!space) {
+      // (told once for the drive, not for each folder on it)
+      key = `gone:${process.platform === "win32" ? path.parse(path.resolve(dir)).root.toLowerCase() : await existing(dir)}`;
+      live.away.add(dir);
+    } else if (net && net.network) key = `drive:${net.drive.id}:${space.total}`;
     else {
       try { key = `dev:${(await fs.promises.stat(probe)).dev}:${space.total}`; } catch { key = `size:${space.total}`; }
     }
@@ -362,7 +370,7 @@ const gatherVolumes = async (config) => {
     byVolume.set(key, v);
   }
   // the id has to survive restarts: the volume's first configured folder
-  return [...byVolume.values()].map((v) => ({ id: `disk:${v.dirs[0]}`, roles: v.roles, dir: v.dirs[0], space: v.space }));
+  return [...byVolume.values()].map((v) => ({ id: `disk:${v.dirs[0]}`, roles: v.roles, dir: v.dirs[0], dirs: v.dirs, space: v.space }));
 };
 
 const runs = (exe) =>
@@ -448,7 +456,7 @@ const run = async () => {
     };
     await attempt("disks", async () => {
       const prev = {};
-      for (const [id, s] of Object.entries(d.checks)) prev[id] = s.level;
+      for (const [id, s] of Object.entries(d.checks)) prev[id] = s.back ? "ok" : s.level; // (gone says nothing about its room)
       return decideDisk(await gatherVolumes(config), t, prev);
     });
     await attempt("tools", async () => decideTools(await gatherTools(config, now)));
