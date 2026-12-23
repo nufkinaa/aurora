@@ -49,6 +49,7 @@ const fileFor = (month) => path.join(DIR, `events-${month}.jsonl`);
 // (a table keyed by a client's own words: one that says "constructor" gets a row like any other)
 const table = () => Object.create(null);
 const fresh = () => ({
+  month: monthOf(Date.now()), // whose numbers these are
   since: null,
   last: null,
   events: 0,
@@ -252,6 +253,7 @@ const prune = () => {
 const record = (body, { persist = true } = {}) => {
   const batch = validate(body);
   if (!batch) return 0;
+  if (agg.month !== monthOf(Date.now())) agg = fresh(); // (a new month, and the server was up all the while)
   apply(batch);
   if (persist) {
     pending.push(JSON.stringify(batch) + "\n");

@@ -82,6 +82,23 @@ test("a start reads the month's file beside everything else, and counts what com
   }
 });
 
+test("a server that is up when a month ends begins the new one from nothing", (t) => {
+  usage._reset();
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-31T23:59:00Z") });
+  try {
+    const plays = (n) => usage.record(batch(Array.from({ length: n }, () => ({ n: "play", t: Date.now(), p: { kind: "library", path: "h264-720", ms: 1500 } }))), { persist: false });
+    plays(20);
+    assert.strictEqual(usage.summary().plays[0].n, 20);
+    t.mock.timers.setTime(Date.parse("2027-01-01T00:01:00Z"));
+    plays(3);
+    const s = usage.summary();
+    assert.deepStrictEqual([s.plays[0].n, new Date(s.since).toISOString().slice(0, 7)], [3, "2027-01"], "what a restart would count, too");
+  } finally {
+    t.mock.timers.reset();
+    usage._reset();
+  }
+});
+
 test("what came in just before the server stopped is in the month's file", () => {
   const home = fs.mkdtempSync(path.join(require("os").tmpdir(), "usage-stop-"));
   const said = JSON.stringify(batch([{ n: "feat", t: Date.now(), p: { f: "peek" } }]));
