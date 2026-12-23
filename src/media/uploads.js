@@ -326,6 +326,9 @@ const writeChunk = async (id, partIdx, offset, req) => {
   if (err && part.received < offset + len) {
     save();
     tell(job);
+    // the disk, not the line: told to go on from the offset, the page would send the same piece for ever
+    const why = /^(open|write|mkdir)$/.test(err.syscall || "") && ((await roomFor(rootFor(job), 0)) || (/^(ENOSPC|EDQUOT|EFBIG)$/.test(err.code) && err.message));
+    if (why) return { status: 507, error: why, job: publicJob(job) };
     return { status: 400, error: "The chunk did not arrive whole — continue from the server's offset.", offset: part.received, job: publicJob(job) };
   }
   if (job.parts.every((p) => p.received >= p.size)) {

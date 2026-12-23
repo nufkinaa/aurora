@@ -218,6 +218,29 @@ test("a chunked upload: a wrong offset is told the right one, a broken chunk kee
   assert.equal((await uploads.writeChunk(id, 0, 0, fakeReq(Buffer.alloc(5)))).status, 409);
 });
 
+test("the disk fills up half way through a piece: the page is told so (507), not to send the same piece again", async () => {
+  const a = await uploads.createUpload({ ...PLACE, title: "UT Full Disk", files: [{ name: "f.mkv", size: 1000 }] });
+  const was = { open: fs.createWriteStream, space: disk.space };
+  fs.createWriteStream = (...args) => {
+    const ws = was.open(...args);
+    ws._write = (chunk, enc, cb) => cb(Object.assign(new Error("ENOSPC: no space left on device, write"), { code: "ENOSPC", errno: -28, syscall: "write" }));
+    return ws;
+  };
+  try {
+    disk.space = async () => ({ free: 0, total: 1000 * 1024 ** 3, freePct: 0 });
+    const r = await uploads.writeChunk(a.job.id, 0, 0, fakeReq(Buffer.alloc(500)));
+    assert.equal(r.status, 507, r.error);
+    assert.match(r.error, /^Not enough room: 0\.0 GB free/);
+    assert.equal(r.offset, undefined, "(an offset is what the page goes on from at once)");
+    // a stick that takes no file of this size: there is room, and still it does not go
+    disk.space = async () => ({ free: 500 * 1024 ** 3, total: 1000 * 1024 ** 3, freePct: 50 });
+    assert.equal((await uploads.writeChunk(a.job.id, 0, 0, fakeReq(Buffer.alloc(500)))).status, 507);
+  } finally { fs.createWriteStream = was.open; disk.space = was.space; }
+  // room again: "Go on" goes on
+  assert.equal((await uploads.writeChunk(a.job.id, 0, 0, fakeReq(Buffer.alloc(500)))).status, 200);
+  await uploads.cancel(a.job.id);
+});
+
 test("a second upload of the same title is a copy beside it, never over it", async () => {
   const a = await uploads.createUpload({ ...PLACE, title: "UT My Clip", year: "2024", files: [{ name: "again.mkv", size: 4 }] });
   await uploads.writeChunk(a.job.id, 0, 0, fakeReq(Buffer.from("abcd")));
