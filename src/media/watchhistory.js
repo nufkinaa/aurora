@@ -90,6 +90,10 @@ const forget = (state, key, deps) => {
   }
   for (const k of Object.keys(state.titles || {})) if (k.split(":")[0] === key) { delete state.titles[k]; n++; }
   for (const map of [state.dismissed, state.cwHidden]) if (map) delete map[key];
+  // (and a next episode taken off Home, noted under the library's id of its show: seen from the
+  // start again, the show offers it)
+  const lib = d.byImdb(key);
+  if (state.upNextDismissed) for (const id of [key, lib && lib.id]) delete state.upNextDismissed[id];
   return n;
 };
 const forgetAll = (state) => {

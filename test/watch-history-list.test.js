@@ -26,7 +26,7 @@ const state = () => ({
     "torrent|c|0": { imdbId: "tt3", title: "Never started" },
   },
   titles: { "tt1:1:1": row(10), "tt1:1:2": row(30, false), tt2: row(20) },
-  dismissed: { tt1: 1 }, cwHidden: {},
+  dismissed: { tt1: 1 }, cwHidden: {}, upNextDismissed: { sh1: "ep103", sh2: "ep900" },
 });
 
 test("one line per title, newest first, with what a person knows it by", () => {
@@ -60,6 +60,8 @@ test("removing a show takes all its episodes, wherever they were played from, an
   assert.deepEqual(history.list(s, deps).map((l) => l.title), ["Arrival", "Our holiday"]);
   assert.deepEqual(Object.keys(s.titles), ["tt2"]);
   assert.deepEqual(s.dismissed, {});
+  // its episode 3 was taken off Home once: begun again, the show offers it after episode 2
+  assert.deepEqual(s.upNextDismissed, { sh2: "ep900" });
 });
 
 test("an episode whose file was tidied away stays with its show, and goes with it; what nothing can name is left out", () => {
