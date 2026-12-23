@@ -7,6 +7,7 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const { skip } = require("./support/media");
+const until = require("./support/until");
 
 const HASH = "a".repeat(40);
 const TWO_DAYS_AGO = (Date.now() - 48 * 3600 * 1000) / 1000;
@@ -46,6 +47,13 @@ describe("server.js", { skip }, () => {
     fs.rmSync(dir, { recursive: true, force: true });
   });
 
+  it("answers, and names the address of the good adapter in its first lines", async () => {
+    assert.equal((await fetch(srv.url + "/api/ping")).status, 200);
+    assert.equal((await fetch(srv.url + "/")).status, 200, "the page itself");
+    const line = await until(() => srv.log().find((l) => /Network {2}http/.test(l)), "the first lines");
+    assert.match(line, /192\.168\.77\.20:/);
+  });
+
   it("answers an address that cannot be read with 400, and nothing about itself", async () => {
     for (const path of ["/%c0%ae", "/download/%E0%A4%A/latest"]) {
       const [status, body] = await new Promise((resolve, reject) => require("http").get({ host: "127.0.0.1", port: srv.port, path }, (res) => {
@@ -58,13 +66,11 @@ describe("server.js", { skip }, () => {
     assert.deepEqual(srv.log().filter((l) => /URIError/.test(l)), [], "and no stack in the log for each");
   });
 
-
   it("keeps an unfinished download that waited for two days, and drops old streaming leftovers", () => {
     const tmp = path.join(srv.root, "tmp");
     assert.equal(fs.readFileSync(path.join(tmp, "aurora-downloads", HASH, "half.mkv"), "utf8"), "the first half");
     assert.ok(!fs.existsSync(path.join(tmp, "webtorrent", "old")));
   });
-
 
   it("has the port before it reads the library and the stores: who comes during a restart waits, and is not turned away", () => {
     const loaded = JSON.parse(fs.readFileSync(path.join(srv.root, "bound.json"), "utf8"));

@@ -674,11 +674,10 @@ setInterval(() => {
   scanner.scanAsync().catch((e) => { console.warn(`[scan] rescan failed: ${(e && e.message) || e}`); }).then(() => scanner.enrich());
 }, config.SCAN_INTERVAL_MS);
 
-lanaddr.look().catch(() => {}); // (known by the time it is printed; again every hour)
 setInterval(() => lanaddr.look().catch(() => {}), 3600 * 1000).unref();
 
 // (bound at the top of this file)
-server.on("listening", () => {
+server.on("listening", async () => {
   // Last run's unfinished transcodes go only now that the port is OURS: a second
   // instance that lost the port must not delete the live one's. Synchronous, so it is
   // done before any request.
@@ -744,7 +743,8 @@ server.on("listening", () => {
       if (!fromSaved) console.log(`[scan] library: ${scanner.index.movies.length} movies, ${scanner.index.shows.length} shows`);
     });
   const { movies, shows } = scanner.index;
-  const network = lanaddr.address() || "localhost";
+  // (of two adapters the good one is named, which the system is asked for)
+  const network = (await lanaddr.look().catch(() => null)) || "localhost";
   console.log("");
   console.log("  ⌘ Aurora is running");
   console.log("");
