@@ -89,6 +89,27 @@ test("two devices of one home begin the same film together: two plays that both 
   playmarks._reset();
 });
 
+test("the website giving up is an error, once for all its tries behind the card", () => {
+  playmarks._reset();
+  const a = { id: "aaaaaaaaaaaa", ip: "10.0.0.2", ua: CHROME };
+  playmarks.record({ ...a, name: "mount", now: NOW });
+  playmarks.record({ ...a, name: "first-frame", ms: 800, now: NOW + 800 });
+  playmarks.record({ ...a, name: "media-error", extra: { did: "rebuild", why: "bufferAppendError" }, now: NOW + MIN });
+  assert.equal(playmarks.summarize(playmarks.list(), NOW + 2 * MIN).errors, 0, "put right by itself");
+  for (let i = 0; i < 4; i++) playmarks.record({ ...a, name: "media-error", extra: { did: "card", why: "bufferAppendError" }, now: NOW + 2 * MIN + i * 32 * 1000 });
+  const s = playmarks.summarize(playmarks.list(), NOW + 5 * MIN);
+  assert.equal(s.errors, 1);
+  assert.deepEqual(s.failuresByTitle, { aaaaaaaaaaaa: 1 });
+  assert.equal(playmarks.troubledJustNow("10.0.0.2", NOW + 4 * MIN), true, "left in front of the card: an abnormal end");
+  // the TV says "error" beside its own media-error: not counted twice
+  const tv = { id: "bbbbbbbbbbbb", ip: "10.0.0.3", ua: "okhttp" };
+  playmarks.record({ ...tv, name: "mount", extra: { app: "tv" }, now: NOW });
+  playmarks.record({ ...tv, name: "error", extra: { app: "tv", m: "decoder" }, now: NOW + 1000 });
+  playmarks.record({ ...tv, name: "media-error", extra: { app: "tv", did: "card" }, now: NOW + 1001 });
+  assert.equal(playmarks.summarize(playmarks.list(), NOW + 5 * MIN).errors, 2);
+  playmarks._reset();
+});
+
 test("troubledJustNow: a stall that never ended, or an error, moments before a session closed", () => {
   playmarks._reset();
   const a = { id: "aaaaaaaaaaaa", ip: "10.0.0.2", ua: CHROME };

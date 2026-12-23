@@ -16,6 +16,7 @@ const MAX_PLAYS = 1500;
 const KEEP_MS = 26 * 3600 * 1000;
 const SAME_PLAY_MS = 6 * 3600 * 1000; // marks this long after a mount still belong to it
 const START_GRACE_MS = 60 * 1000; // a mount with no first frame after this long failed to start
+const CARD_AGAIN_MS = 60 * 1000; // the website tries again every 30 s behind its error card: one failure
 
 const plays = []; // oldest first
 const latest = new Map(); // `${ip}|${id}|${user agent}` -> play (two devices of one home, one film: two plays)
@@ -47,7 +48,7 @@ const record = ({ id, name, ms = 0, extra = {}, ip = "", ua = "", now = Date.now
     p = {
       key, id: String(id), ip, at: now - (name === "mount" ? 0 : ms || 0), mounted: name === "mount",
       app: appOf(extra.app), device: deviceOf(ua, extra.app), path: appOf(extra.app) !== "web" ? appOf(extra.app) : null,
-      ffMs: null, stalls: 0, stallOpenAt: 0, errors: 0, errMsg: null, lastAt: now, lastName: name,
+      ffMs: null, stalls: 0, stallOpenAt: 0, cardAt: 0, errors: 0, errMsg: null, lastAt: now, lastName: name,
     };
     plays.push(p);
     latest.set(key, p);
@@ -74,7 +75,12 @@ const record = ({ id, name, ms = 0, extra = {}, ip = "", ua = "", now = Date.now
     if (!stage || stage === "nudge") { if (!bySeek) p.stalls++; p.stallOpenAt = now; }
     if (stage === "card") { p.errors++; p.errMsg = "playback stopped after a stall"; p.stallOpenAt = now; }
   } else if (name === "stall-end") p.stallOpenAt = 0;
-  else if (name === "error") { p.errors++; p.errMsg = String(extra.m || "error").slice(0, 60); p.stallOpenAt = p.stallOpenAt || now; }
+  else if (name === "media-error" && extra.did === "card" && p.app === "web") {
+    // the website's word for "gave up" (the apps say "error")
+    if (!(now - p.cardAt < CARD_AGAIN_MS)) { p.errors++; p.errMsg = "the player gave up"; }
+    p.cardAt = now;
+    p.stallOpenAt = p.stallOpenAt || now;
+  } else if (name === "error") { p.errors++; p.errMsg = String(extra.m || "error").slice(0, 60); p.stallOpenAt = p.stallOpenAt || now; }
   return p;
 };
 
