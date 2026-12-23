@@ -110,12 +110,18 @@ test('the last film is finished and there is nothing else to show: the row is em
 test('a picture or a name that comes later reaches both rows', async () => {
   const going = {id: 'e1', showId: 's1', showTitle: 'A show', season: 1, episode: 2, progress: {position: 300, duration: 3000}};
   await home(rowsOf([{...going, title: 'Episode 2'}]));
-  expect(mockNext.mock.calls[0][0][0]).toMatchObject({episodeTitle: null, art: null});
+  expect(mockNext.mock.calls[0][0][0]).toMatchObject({episodeTitle: null});
   await home(rowsOf([{...going, title: 'The one with a name', backdrop: '/img/e1-wide'}]));
   expect(mockNext).toHaveBeenCalledTimes(2);
   expect(mockNext.mock.calls[1][0][0].episodeTitle).toBe('The one with a name');
   expect(mockNext.mock.calls[1][0][0].art).toMatch(/e1-wide$/);
   expect(mockRow.mock.calls[mockRow.mock.calls.length - 1][1][0]).toMatchObject({description: 'The one with a name', art: expect.stringMatching(/e1-wide$/)});
+});
+
+test('an episode of a show nobody has a picture of: a frame of it, on both rows', async () => {
+  await home(rowsOf([{id: 'e7', showId: 's9', showTitle: 'Our own films', title: 'Episode 7', season: 1, episode: 7, cover: null, progress: {position: 300, duration: 3000}}]));
+  expect(mockNext.mock.calls[0][0][0].art).toMatch(/\/img\/still\/e7$/); // (/img/<a show's id> is no picture: 404)
+  expect(mockRow.mock.calls[0][1][0].art).toMatch(/\/img\/still\/e7$/);
 });
 
 test('nothing new: nothing is written', async () => {

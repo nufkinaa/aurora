@@ -481,11 +481,11 @@ object HomeScreenRows {
   private val IMDB = Regex("tt\\d+")
 
   // A resume entry's picture, as homeScreen.ts picks it: the title's own, the catalogue's wide art, its
-  // cover, or its show's.
+  // cover, or a frame of the episode.
   private fun resumeArt(o: JSONObject): String? =
     text(o, "backdrop") ?: IMDB.find("${text(o, "imdbId") ?: ""} ${text(o, "seriesKey") ?: ""}")?.let { "https://images.metahub.space/background/medium/${it.value}/img" }
       ?: firstText(o, "cover", "poster")
-      ?: text(o, "showId")?.let { "/img/$it" }
+      ?: text(o, "showId")?.let { "/img/still/${Uri.encode(text(o, "id"))}" }
 
   private fun itemsOf(row: JSONObject?, max: Int): List<JSONObject> {
     val arr: JSONArray = row?.optJSONArray("items") ?: return emptyList()
@@ -624,7 +624,7 @@ object HomeScreenRows {
           "episodeTitle" to (if (named) title else null),
           "season" to (if (ep) intOrNull(o, "season") else null),
           "episode" to (if (ep) intOrNull(o, "episode") else null),
-          "art" to assetUrl(base, firstText(o, "backdrop", "cover", "poster")),
+          "art" to assetUrl(base, firstText(o, "backdrop", "cover", "poster") ?: resumeArt(o)),
           "position" to position,
           "duration" to duration,
           "link" to link,

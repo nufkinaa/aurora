@@ -53,8 +53,8 @@ const isEpisode = (i: HeroItem) => !!i.showId && i.type !== 'show';
 
 // A resume entry's picture is the app's own Continue Watching card's, but what the title itself has comes
 // first: the launcher has no second choice when the catalogue knows no picture. An episode from /api/home
-// often carries none of its own at all: its show's then.
-const resumeArt = (i: HeroItem): string | null => i.backdrop || lyingPictures(i)[0] || (i.showId ? `/img/${i.showId}` : null);
+// often carries none at all: a frame of it then, as its entry had when it had just landed.
+const resumeArt = (i: HeroItem): string | null => i.backdrop || lyingPictures(i)[0] || (i.showId ? `/img/still/${encodeURIComponent(i.id)}` : null);
 
 let lastNext = '';
 let lastChannel = '';
@@ -174,7 +174,7 @@ export function syncHomeScreen(rows: HomeRow[] | undefined, profileId?: string) 
     episodeTitle: isEpisode(i) && !/^Episode \d+$/.test(i.title) ? i.title : null,
     season: isEpisode(i) ? i.season ?? null : null,
     episode: isEpisode(i) ? i.episode ?? null : null,
-    art: assetUrl(i.backdrop || i.cover || i.poster) || null,
+    art: assetUrl(i.backdrop || i.cover || i.poster || resumeArt(i)) || null,
     position: i.progress?.position || 0,
     duration: i.progress?.duration || 0,
     link: linkFor('play', i),
