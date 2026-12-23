@@ -27,7 +27,7 @@
 // This file imports nothing of the app's own but the profile registry (which
 // imports nothing): usage.ts hands it what it needs, so anything may import it
 // without a cycle.
-import {AppState, TVEventHandler} from 'react-native';
+import {AppState, DeviceEventEmitter, TVEventHandler} from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   ControlCounter,
@@ -96,6 +96,11 @@ try {
   TVEventHandler.addListener(evt => {
     lastInput = now();
     trailKey(evt as {eventType?: string; eventKeyAction?: number}); // [report trail] the key, by name
+  });
+  // (Back never comes there: Android hands it to whoever listens for Back)
+  DeviceEventEmitter.addListener('hardwareBackPress', () => {
+    lastInput = now();
+    trail('key', {key: 'back'}); // [report trail]
   });
 } catch {}
 let playAt = 0; // a play is starting: from the player's route to its first frame

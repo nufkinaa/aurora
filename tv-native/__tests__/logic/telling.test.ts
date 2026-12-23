@@ -433,3 +433,12 @@ test('a page that could not be drawn closes the app, and the next run says why: 
       ['js', "Cannot read property 'map' of undefined", 1],
     ]);
   }));
+
+test('Back is a key: it is in a report’s steps, and holds a batch back like any other', async () => {
+  const {tel, trail, back} = boot();
+  await wait(5000);
+  expect(tel.quiet()).toBe(true);
+  back();
+  expect(tel.quiet()).toBe(false);
+  expect(trail.trailTake().slice(-1)).toEqual([expect.objectContaining({k: 'key', key: 'back'})]);
+});
