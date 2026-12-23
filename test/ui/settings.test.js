@@ -187,6 +187,23 @@ ui.test("You: a newer answer changes the shelf where it stands; what is cleared 
   assert.equal(await page.locator(".you-seen .card:not(:has(.skeleton))").count(), 0);
 });
 
+ui.test("a tablet: You left and opened again before its answer is here still gets it", { viewport: { width: 820, height: 1180 }, device: { isMobile: true, hasTouch: true } }, async (h) => {
+  const { page, goto } = h;
+  await watchedSome(h);
+  await page.evaluate(async () => (await import("/js/api.js")).forgetWarm());
+  let answer;
+  const held = new Promise((r) => { answer = r; });
+  await page.route(/watch-history\?n=/, async (r) => { await held; await r.fallback(); });
+  await goto("#/you");
+  await page.locator('.set-side a:has-text("Account")').click();
+  await page.locator(".set-main h2", { hasText: "Account" }).waitFor();
+  await page.locator('.set-side a:has-text("You")').click();
+  await page.locator(".you-seen .skeleton").first().waitFor();
+  answer();
+  await page.locator(".you-seen .card:not(:has(.skeleton))").nth(1).waitFor();
+  assert.equal(await page.locator(".you-seen .skeleton").count(), 0);
+});
+
 ui.test("You: while there is news, What's new stands near the top; once read, in its own place", { viewport: PHONE }, async (h) => {
   const { page, goto } = h;
   await h.signIn(await h.freshProfile());

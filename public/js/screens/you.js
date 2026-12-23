@@ -81,13 +81,16 @@ export const yours = ({ redraw, news = false }) => {
   };
   const who = whoNow();
   if (!had || had.who !== who) had = null;
+  let shown = had && had.said; // (what THIS one shows: the page may be drawn anew before the answer is here)
   paint(had && had.mine);
   api.mine(p.id).then((mine) => {
     const said = JSON.stringify(mine);
-    if (who !== whoNow() || (had && had.said === said)) return;
+    if (who !== whoNow()) return;
     had = { who, said, mine };
-    if (seen.isConnected) paint(mine);
-  }).catch(() => { if (!had && seen.isConnected) paint({}); });
+    if (said === shown || !seen.isConnected) return;
+    shown = said;
+    paint(mine);
+  }).catch(() => { if (!shown && seen.isConnected) paint({}); });
   return [head, seen, lines];
 };
 
