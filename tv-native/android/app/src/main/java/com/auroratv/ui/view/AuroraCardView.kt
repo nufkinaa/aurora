@@ -61,12 +61,8 @@ class AuroraCardView(context: Context) : View(context) {
   private var appliedUri: String? = null
   private var appliedRetry = ""
   private var appliedBackup = ""
-  private var appliedHeaders = ""
-  private var appliedBackupHeaders = ""
   private var appliedSized = false
   private var appliedBlur: String? = null
-  private var headers: ReadableMap? = null
-  private var backupHeaders: ReadableMap? = null
 
   private val pictureHolder: DraweeHolder<GenericDraweeHierarchy> =
     DraweeHolder.create(AuroraImages.hierarchy(context, ScalingUtils.ScaleType.CENTER_CROP, 0), context)
@@ -103,14 +99,6 @@ class AuroraCardView(context: Context) : View(context) {
   // ---- Props → requests ----------------------------------------------------------------------------
 
   fun applyProps() {
-    if (headersJson != appliedHeaders) {
-      appliedHeaders = headersJson
-      headers = AuroraImages.headersOf(headersJson)
-    }
-    if (backupHeadersJson != appliedBackupHeaders) {
-      appliedBackupHeaders = backupHeadersJson
-      backupHeaders = AuroraImages.headersOf(backupHeadersJson)
-    }
     val pictureChanged =
       uri != appliedUri || retryUri != appliedRetry || backupUri != appliedBackup || sized != appliedSized
     if (pictureChanged) {
@@ -120,7 +108,8 @@ class AuroraCardView(context: Context) : View(context) {
       appliedSized = sized
       restartPicture()
     }
-    if (blurUri != appliedBlur) {
+    // (after the picture: one that is in memory is there by now, and needs none)
+    if (pictureChanged || blurUri != appliedBlur) {
       appliedBlur = blurUri
       submitBlur()
     }
@@ -129,13 +118,11 @@ class AuroraCardView(context: Context) : View(context) {
     invalidate()
   }
 
-  /** A new address: the ladder and the blur start over. */
+  /** A new address: the ladder starts over. */
   private fun restartPicture() {
     cancelPending()
     ladder = CardImageLadder(hasBackup = backupUri.isNotEmpty())
     loaded = false
-    blurShown = blurUri.isNotEmpty()
-    if (blurShown && blurHolder.controller == null) submitBlur()
     submit()
   }
 
@@ -164,20 +151,20 @@ class AuroraCardView(context: Context) : View(context) {
     }
     when (val show = ladder.show) {
       Show.TILE -> clearPicture()
-      Show.FIRST -> request(show, uri, headers, resize = !sized)
-      Show.RETRY -> request(show, retryUri.ifEmpty { uri + (if (uri.contains('?')) "&" else "?") + "r=1" }, headers, resize = !sized)
-      Show.BACKUP -> request(show, backupUri, backupHeaders, resize = false)
+      Show.FIRST -> request(show, uri, headersJson, resize = !sized)
+      Show.RETRY -> request(show, retryUri.ifEmpty { uri + (if (uri.contains('?')) "&" else "?") + "r=1" }, headersJson, resize = !sized)
+      Show.BACKUP -> request(show, backupUri, backupHeadersJson, resize = false)
     }
   }
 
-  private fun request(show: Show, address: String, hdrs: ReadableMap?, resize: Boolean) {
+  private fun request(show: Show, address: String, headers: String, resize: Boolean) {
     // a resize needs the view's size: wait for layout
     if (resize && (width <= 0 || height <= 0)) {
       deferredShow = show
       return
     }
     val resizeOptions = if (resize) ResizeOptions(width, height) else null
-    val req = AuroraImages.request(AuroraImages.uriOf(context, address), hdrs, resizeOptions, 0f)
+    val req = AuroraImages.request(AuroraImages.uriOf(context, address), headersOf(headers), resizeOptions, 0f)
     val token = ++requestSeq
     val listener = object : BaseControllerListener<ImageInfo>() {
       override fun onFinalImageSet(id: String?, imageInfo: ImageInfo?, animatable: Animatable?) {
@@ -212,6 +199,7 @@ class AuroraCardView(context: Context) : View(context) {
   // ---- Fresco callbacks → the ladder → JS ----------------------------------------------------------
 
   private fun onPictureLoaded(shown: String) {
+    if (loaded) return // (its row or its page came back onto the screen: JS knows it has it)
     loaded = true
     blurHolder.controller = null
     blurShown = false
@@ -223,6 +211,7 @@ class AuroraCardView(context: Context) : View(context) {
   }
 
   private fun onPictureFailed(shown: String, t: Throwable?) {
+    loaded = false
     val step = ladder.fail(gone(t))
     emit("topImageFailed") {
       putString("uri", uri)
@@ -374,8 +363,8 @@ class AuroraCardView(context: Context) : View(context) {
     uri = ""; headersJson = ""; sized = false; retryUri = ""; backupUri = ""; backupHeadersJson = ""; blurUri = ""
     tile = false; title = ""; sub = ""; pct = -1; tileTitle = ""
     words = CardContent(); tileWords = CardContent()
-    appliedUri = null; appliedRetry = ""; appliedBackup = ""; appliedHeaders = ""; appliedBackupHeaders = ""
-    appliedSized = false; appliedBlur = null; headers = null; backupHeaders = null
+    appliedUri = null; appliedRetry = ""; appliedBackup = "";
+    appliedSized = false; appliedBlur = null
     ladder = CardImageLadder(false)
   }
 
@@ -393,5 +382,13 @@ class AuroraCardView(context: Context) : View(context) {
 
   private companion object {
     const val BLUR_RADIUS_DP = 1f
+
+    /** Every card asks with the same headers: read once, not twice per card. UI thread only. */
+    private var headersRead = "" to (null as ReadableMap?)
+    fun headersOf(json: String): ReadableMap? {
+      if (json.isEmpty()) return null
+      if (json != headersRead.first) headersRead = json to AuroraImages.headersOf(json)
+      return headersRead.second
+    }
   }
 }
