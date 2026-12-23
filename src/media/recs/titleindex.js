@@ -83,10 +83,11 @@ const flush = () => {
 beforeFlushAll(() => flush());
 
 // Titles that must never be pruned whatever their vote count: what profiles
-// have watched, the library, the catalogue being browsed. Set by the engine.
-let keepIds = new Set();
-const setKeep = (ids) => { keepIds = new Set(ids || []); };
-const keepSet = () => keepIds;
+// have watched, the library, the catalogue being browsed. Set by the engine; until
+// it has, nothing is pruned.
+let keepIds = null;
+const setKeep = (ids) => { keepIds = new Set(ids); };
+const keepSet = () => keepIds || new Set();
 
 // tests and the evaluation harness: an in-memory store, never the disk
 const useMemory = (data = null) => {
@@ -337,12 +338,13 @@ const ensure = async (wants, { budget = 100, concurrency = 3, refresh = false } 
 const prune = (keep = keepIds, max = MAX_TITLES) => {
   const s = open();
   const ids = Object.keys(s.data.titles);
-  if (ids.length <= max) return 0;
+  if (!keep || ids.length <= max) return 0;
   const victims = ids
     .map((id) => s.data.titles[id])
-    .filter((r) => !(keep && keep.has(r.id)))
+    .filter((r) => !keep.has(r.id))
     .sort((a, b) => (a.vc || 0) - (b.vc || 0) || (a.at || 0) - (b.at || 0))
     .slice(0, ids.length - max);
+  if (!victims.length) return 0;
   for (const r of victims) {
     delete s.data.titles[r.id];
     if (r.tm) delete s.data.tm[`${r.k}:${r.tm}`];

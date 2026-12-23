@@ -536,6 +536,15 @@ const evidenceWants = (profileId) => {
   return [...wants.values()];
 };
 
+// What must outlive pruning: everything a profile touched, the library, and the
+// catalogue as it stands today. -> the first of these, as index wants
+const keepKnown = async (cards) => {
+  const evidence = [];
+  for (const p of dep.profiles().list()) { evidence.push(...evidenceWants(p.id)); await slices.breathe(); }
+  titleindex.setKeep([...cards, ...evidence].map((w) => w.imdbId));
+  return evidence;
+};
+
 // A wrong film/series guess leaves a title unknown; try the other kind once.
 const ensureEitherKind = async (wants, budget) => {
   const first = await titleindex.ensure(wants, { budget });
@@ -556,14 +565,7 @@ const sync = async ({ budget = null } = {}) => {
   const out = { titles: 0, learned: 0, catalogue: 0, expanded: 0, refreshed: 0, calls: 0 };
   const cards = cardsSeen();
   titleindex.noteCards(cards); // lite records: no network, works offline
-  // what must outlive pruning: everything a profile touched, the library,
-  // and the catalogue as it stands today
-  try {
-    titleindex.setKeep([
-      ...cards.map((c) => c.imdbId),
-      ...dep.profiles().list().flatMap((p) => evidenceWants(p.id).map((w) => w.imdbId)),
-    ]);
-  } catch {}
+  const evidence = await keepKnown(cards);
   if (!tmdb.hasKey()) {
     await prepare();
     out.titles = titleindex.size();
@@ -576,7 +578,6 @@ const sync = async ({ budget = null } = {}) => {
   const profiles = dep.profiles();
 
   // 1. what people actually touched — the evidence must be describable
-  const evidence = profiles.list().flatMap((p) => evidenceWants(p.id));
   out.learned = spend(await ensureEitherKind(evidence, Math.max(0, left))).got;
 
   // 2. the catalogue the clients browse (lite -> full), most of the budget
@@ -690,6 +691,7 @@ const warm = async () => {
     await titleindex.openSoon();
     const cards = cardsSeen();
     for (let i = 0; i < cards.length; i += 200) { titleindex.noteCards(cards.slice(i, i + 200)); await slices.breathe(); }
+    await keepKnown(cards);
   } catch {}
   return prepare();
 };

@@ -41,3 +41,19 @@ test("an id that is no film is asked about as a series, too: people rate both, a
     useMemory();
   }
 });
+
+test("a full index: before it is known what the household has, nothing goes; when all of it is theirs, nobody is told of a change", () => {
+  useMemory();
+  for (let n = 1; n <= 6; n++) titleindex.put(film(n));
+  assert.equal(titleindex.prune(undefined, 4), 0, "just started: the least known titles may be their own library");
+  assert.equal(titleindex.size(), 6);
+  titleindex.setKeep([1, 2, 3, 4, 5, 6].map(idOf));
+  const before = titleindex.stamp();
+  assert.equal(titleindex.prune(undefined, 4), 0);
+  assert.equal(titleindex.stamp(), before, "everybody's rows and the search would be made again for nothing");
+  titleindex.setKeep([1, 2].map(idOf));
+  assert.equal(titleindex.prune(undefined, 4), 2);
+  assert.deepEqual(titleindex.all().map((r) => r.id), [1, 2, 5, 6].map(idOf), "the least known of the others went");
+  assert.notEqual(titleindex.stamp(), before);
+  useMemory();
+});
