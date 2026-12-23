@@ -468,7 +468,6 @@ const wrappedFor = (who, allows = null) => {
   if (allows) mine = mine.filter((s) => allows(showOf(s.content), showOf(s.content) !== String(s.content || "").trim()));
   if (!mine.length) return { empty: true };
 
-  const dayKey = (iso) => new Date(iso).toLocaleDateString("sv"); // YYYY-MM-DD, local
   const byDay = new Map();
   const byTitle = new Map();
   const byWeekday = Array(7).fill(0);
