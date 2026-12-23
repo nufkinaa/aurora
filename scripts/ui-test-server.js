@@ -394,7 +394,7 @@ const start = async (opts = {}) => {
     });
 
     const url = `http://127.0.0.1:${port}`;
-    const deadline = Date.now() + 40000;
+    const deadline = Date.now() + (Number(process.env.UI_START_MS) || 40000); // (longer on a computer that is doing much else)
     for (;;) {
       if (child.exitCode !== null) throw new Error(`the test server exited (${child.exitCode}) before it was up:\n${log.slice(-30).join("\n")}`);
       if (Date.now() > deadline) throw new Error(`the test server did not come up in 40s:\n${log.slice(-30).join("\n")}`);
