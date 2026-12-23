@@ -76,7 +76,7 @@ test("a reader that is gone before its cut begins starts none", async (t) => {
 test("a drive that is away: \"try again in a minute\", and nobody waits for the drive", async (t) => {
   const away = path.join(path.parse(__filename).root, "away", "Paper Harbor.mkv");
   file = away;
-  t.after(() => { file = __filename; ITEM.cover = null; });
+  t.after(() => { file = __filename; });
   t.mock.method(require("../src/lib/drives"), "unavailableFor", (abs) => (abs === away ? { name: "Films" } : null));
   const touched = [];
   for (const how of ["statSync", "existsSync"]) {
@@ -84,8 +84,6 @@ test("a drive that is away: \"try again in a minute\", and nobody waits for the 
     t.mock.method(fs, how, (p, ...rest) => { if (p === away) touched.push(how); return real.call(fs, p, ...rest); });
   }
   resetOpus(true);
-  ITEM.cover = `/img/${ITEM.id}`;
-  scanner.resolve = (id) => (id === ITEM.id ? { kind: "video", path: away } : null);
   for (const p of ["/clip?start=0&end=5", "/audio"]) {
     const r = await ask(p);
     assert.equal(r.status, 503, p);

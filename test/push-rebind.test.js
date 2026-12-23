@@ -35,6 +35,7 @@ const stubFetch = () => {
     return { ok: true, status: 201, text: async () => "" };
   };
 };
+stubFetch(); // (for good: a call still on its way when its test ends is not made for real)
 const reset = () => {
   sent.length = 0;
   for (const ep of [EP, EP2]) push.takePending(keyOf(ep)); // (whoever was called has come)
@@ -48,7 +49,6 @@ const flush = () => new Promise((r) => setTimeout(r, 20));
 
 test("the same endpoint filed under another profile moves there; the old profile no longer gets this browser's pushes", async () => {
   reset();
-  stubFetch();
   try {
     assert.deepEqual(push.subscribe("p-a", EP, "ua"), { ok: true });
     assert.equal(push.countFor("p-a"), 1);
@@ -71,14 +71,12 @@ test("the same endpoint filed under another profile moves there; the old profile
     assert.deepEqual(sent, [EP]);
     assert.deepEqual(push.takePending(keyOf(EP)).map((m) => m.body), ["B's film"]);
   } finally {
-    global.fetch = realFetch;
     reset();
   }
 });
 
 test("a word from somebody goes to the phone only when Aurora is nowhere in front of them, and not all day long", async () => {
   reset();
-  stubFetch();
   const realtime = require("../src/realtime");
   const was = realtime.inFront;
   try {
@@ -92,14 +90,12 @@ test("a word from somebody goes to the phone only when Aurora is nowhere in fron
     assert.equal(push.takePending(keyOf(EP)).length, 3);
   } finally {
     realtime.inFront = was;
-    global.fetch = realFetch;
     reset();
   }
 });
 
 test("what was waiting for the previous owner is dropped on the move, and kept when the same profile files again", async () => {
   reset();
-  stubFetch();
   try {
     push.subscribe("p-a", EP, "ua");
     push.send("p-a", { title: "Ready to watch", body: "A's film" });
@@ -115,15 +111,14 @@ test("what was waiting for the previous owner is dropped on the move, and kept w
     push.subscribe("p-b", EP, "ua");
     assert.equal(push.countFor("p-a"), 1);
     assert.equal(push.countFor("p-b"), 1);
+    await flush();
   } finally {
-    global.fetch = realFetch;
     reset();
   }
 });
 
 test("the route files a subscription under the profile in the address only for someone inside that profile; on:false takes it off", async () => {
   reset();
-  stubFetch();
   const { salt, hash } = await profiles._internals.hashPassword("pw-locked-1");
   profiles._internals.store.data.profiles = [
     { id: "p-open", name: "Open", avatar: "🦊", color: "#fff" },
@@ -171,7 +166,6 @@ test("the route files a subscription under the profile in the address only for s
     await flush();
     assert.deepEqual(sent, [], "no push was sent by any of this");
   } finally {
-    global.fetch = realFetch;
     server.closeAllConnections();
     await new Promise((r) => server.close(r));
     profiles._internals.store.data.profiles = [];
@@ -182,7 +176,6 @@ test("the route files a subscription under the profile in the address only for s
 // The routes of a person's own pushes, with the sender stubbed. fn(post)
 const withRoutes = async (fn) => {
   reset();
-  stubFetch();
   profiles._internals.store.data.profiles = [{ id: "p-open", name: "Open", avatar: "🦊", color: "#fff" }];
   const app = express();
   app.use(express.json());
@@ -192,7 +185,6 @@ const withRoutes = async (fn) => {
   try {
     await fn((path, body, headers = {}) => realFetch(`http://127.0.0.1:${server.address().port}/api/profiles/p-open${path}`, { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(body) }));
   } finally {
-    global.fetch = realFetch;
     server.closeAllConnections();
     await new Promise((r) => server.close(r));
     profiles._internals.store.data.profiles = [];
@@ -236,7 +228,7 @@ test("three episodes land at once: the phone is called once and reads all three;
     push.send("p-a", { title: "Haven · S1 E6" });
     await calls(4);
   } finally {
-    global.fetch = realFetch;
+    stubFetch();
     reset();
   }
 });
