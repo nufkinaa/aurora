@@ -1227,6 +1227,8 @@ const setProgress = (profileId, itemId, position, duration, meta, opts = {}) => 
     const last = (r) => (r ? Math.max(r.updatedAt || 0, (r.marked && r.markedAt) || 0) : 0);
     if (Math.max(last(cur), last(t), off) > stamp) return false;
   }
+  // Seen to its end, and opened again for a moment: it stays seen, whichever copy was opened.
+  if (!continueRowLib().begun({ position }) && seenBefore(state, itemId, meta)) return true;
   bumpSignals(profileId);
   const finished = duration > 0 && position / duration > 0.95;
   const row = {
@@ -1264,6 +1266,12 @@ const setProgress = (profileId, itemId, position, duration, meta, opts = {}) => 
   // full write now, a restart would bring the hide back)
   if (opts && opts.undo) store.save();
   return true;
+};
+
+const seenBefore = (state, itemId, meta) => {
+  const key = titleKeyOf(itemId, state.streamItems[itemId] || (typeof meta === "object" ? meta : null));
+  const row = (key && state.titles[key]) || state.progress[itemId];
+  return !!row && (!!row.finished || leftInCredits(state, key || itemId, row));
 };
 
 // Is this save one more tick of steady playback of the same title? Not when it
@@ -1489,6 +1497,13 @@ const leftInCredits = (state, id, p) => {
   const { episode, creditsAt } = what();
   return episode ? isDone(p, { episode, creditsAt }) : inCredits(p, creditsAt);
 };
+// The title view alone, told the same way: what Home counts as seen.
+const getSeenView = (profileId) => {
+  const state = stateFor(profileId);
+  const rows = getProgressView(profileId);
+  for (const [id, p] of Object.entries(rows)) if (leftInCredits(state, id, p)) rows[id] = { ...p, finished: true };
+  return rows;
+};
 
 // One title's shared history row as stored ("tt123" / "tt123:1:4"), marks
 // and all. Null when this profile has no history of it.
@@ -1568,11 +1583,15 @@ const toggleWatchlist = (profileId, item, add) => {
   return state.watchlist;
 };
 
-// 1..5 stars; 0/null clears the rating.
+// 1..5 stars; 0/null clears the rating. A title has one rating: what stands under its other
+// id goes (the answer at the end of a film is kept under the library's id, its page rates
+// by the IMDb id, and shows whichever there is).
 const setRating = (profileId, itemId, stars) => {
   bumpSignals(profileId);
   const state = stateFor(profileId);
   const n = Math.round(Number(stars) || 0);
+  const ids = titleIdsOf(profileId, itemId);
+  if (ids.includes(itemId)) for (const id of ids) delete state.ratings[id];
   if (n >= 1 && n <= 5) state.ratings[itemId] = n;
   else delete state.ratings[itemId];
   store.save(profileId);
@@ -1640,6 +1659,18 @@ const continueWatching = (profileId) => {
   const items = continueRowLib().pick(Object.entries(view), continueDeps(state, view));
   return items.map(realEpisodeName);
 };
+
+// Where a row stands in those rules (continuerow.stageOf): only when that changes does a
+// save change what a Home holds.
+const homeStage = (profileId, itemId, row) => {
+  const e = continueRowLib().resolve(itemId, row, continueDeps(stateFor(profileId)), { keepOwned: true });
+  return continueRowLib().stageOf(row, { episode: !!(e && e.ser), creditsAt: row && e ? e.creditsAt() : null });
+};
+// …or one begun earlier is gone on with after something else was played: its card comes first
+// again, and a show's card turns into that episode.
+const takenUpAgain = (profileId, was, is) =>
+  !!was && !!is && is.updatedAt - was.updatedAt > TICK_GAP_MS &&
+  Object.values(stateFor(profileId).progress).some((r) => r.updatedAt > was.updatedAt && r.updatedAt < is.updatedAt);
 
 // The lookups the Continue Watching rules need, over one profile's state.
 const continueDeps = (state, view = null) => {
@@ -1968,19 +1999,31 @@ const unmarkRow = (row, over = () => false) => {
   return false;
 };
 
+// The rows played under each title, `itemId`'s own with them: one walk of the history,
+// however many episodes are marked at once.
+const rowsByTitle = (state, keyFor) => {
+  const by = new Map();
+  const rowsOf = (key, itemId) => {
+    const ids = by.get(key);
+    if (!ids) by.set(key, [itemId]);
+    else if (!ids.includes(itemId)) ids.push(itemId);
+    return by.get(key);
+  };
+  for (const id of Object.keys(state.progress || {})) {
+    const key = keyFor(id, state.streamItems && state.streamItems[id]);
+    if (key) rowsOf(key, id);
+  }
+  return rowsOf;
+};
+
 // Pure over the state + a key resolver (like clearTitle): the row played
 // under `itemId`, every alias of the same title, and the title row itself.
-const markTitle = (state, itemId, watched, opts, keyFor) => {
+const markTitle = (state, itemId, watched, opts, keyFor, rowsOf = rowsByTitle(state, keyFor)) => {
   const { duration, meta, now = Date.now(), over = () => false } = opts || {};
   const dur = Number.isFinite(duration) && duration > 0 ? Math.floor(duration) : 1;
   if (meta && typeof meta === "object" && /^(torrent|stream)\|/.test(itemId)) state.streamItems[itemId] = meta;
   const key = keyFor(itemId, state.streamItems[itemId]);
-  const ids = new Set([itemId]);
-  if (key) {
-    for (const id of Object.keys(state.progress || {})) {
-      if (keyFor(id, state.streamItems && state.streamItems[id]) === key) ids.add(id);
-    }
-  }
+  const ids = key ? rowsOf(key, itemId) : [itemId];
   if (watched) {
     const base = key && state.titles[key];
     if (!state.progress[itemId]) {
@@ -2017,8 +2060,8 @@ const markTitle = (state, itemId, watched, opts, keyFor) => {
 // row it names: the snapshot wins for that row, the server's `prior` rule covers
 // every alias. A null snapshot means "nothing was there", which the prior rule
 // already handles.
-const restoreTitle = (state, itemId, snap, opts, keyFor) => {
-  markTitle(state, itemId, false, opts, keyFor);
+const restoreTitle = (state, itemId, snap, opts, keyFor, rowsOf) => {
+  markTitle(state, itemId, false, opts, keyFor, rowsOf);
   if (!snap || typeof snap !== "object") return;
   const num = (v) => (Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0);
   const row = {
@@ -2038,10 +2081,11 @@ const markProgress = (profileId, entries) => {
   bumpSignals(profileId); // the recommender's cache stamp only — not a watch
   const state = stateFor(profileId);
   ensureTitles(profileId);
+  const rowsOf = rowsByTitle(state, titleKeyOf);
   for (const e of entries) {
     const opts = { duration: e.duration, meta: e.meta };
-    if (!e.watched && "restore" in e) restoreTitle(state, e.itemId, e.restore, opts, titleKeyOf);
-    else markTitle(state, e.itemId, !!e.watched, { ...opts, over: (id, row) => leftInCredits(state, id, row) }, titleKeyOf);
+    if (!e.watched && "restore" in e) restoreTitle(state, e.itemId, e.restore, opts, titleKeyOf, rowsOf);
+    else markTitle(state, e.itemId, !!e.watched, { ...opts, over: (id, row) => leftInCredits(state, id, row) }, titleKeyOf, rowsOf);
   }
   store.save(profileId);
 };
@@ -2143,6 +2187,7 @@ module.exports = {
   getProgress,
   stateOf,
   getProgressView,
+  getSeenView,
   clientHistory,
   getStreamItem,
   getTitleRow,
@@ -2158,6 +2203,8 @@ module.exports = {
   forgetHistory,
   toggleWatchlist,
   continueWatching,
+  homeStage,
+  takenUpAgain,
   watchlistItems,
   nextEpisode,
   realEpisodeName,

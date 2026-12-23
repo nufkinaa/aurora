@@ -31,8 +31,9 @@ export const WORDS = [{ stars: 5, label: "Loved it", icon: icons.heart }, { star
 const wordFor = (stars) => (!stars ? null : stars >= 5 ? WORDS[0] : stars >= 3 ? WORDS[1] : WORDS[2]);
 const rate = async (t, stars) => {
   const key = t.imdbId || (t.lib && t.lib.id);
-  const before = state.ratings[key];
-  const set = (n) => { if (n) state.ratings[key] = n; else delete state.ratings[key]; };
+  const before = starsOf(t);
+  // (one title, one rating: the answer at the end of a film stands under the library's id)
+  const set = (n) => { if (t.lib) delete state.ratings[t.lib.id]; if (n) state.ratings[key] = n; else delete state.ratings[key]; };
   set(stars);
   haptic(8);
   try {

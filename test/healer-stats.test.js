@@ -74,6 +74,42 @@ test("a start failure needs a sane wait: a mount seconds ago is not one yet; a s
   playmarks._reset();
 });
 
+test("two devices of one home begin the same film together: two plays that both started", () => {
+  playmarks._reset();
+  const home = { id: "aaaaaaaaaaaa", ip: "10.0.0.2" };
+  const tv = { ...home, ua: "okhttp/4.12" };
+  const app = { app: "tv" };
+  playmarks.record({ ...home, ua: CHROME, name: "mount", now: NOW });
+  playmarks.record({ ...tv, name: "mount", extra: app, now: NOW + 300 });
+  playmarks.record({ ...home, ua: CHROME, name: "first-frame", ms: 900, extra: { transcode: "false" }, now: NOW + 900 });
+  playmarks.record({ ...tv, name: "first-frame", ms: 1500, extra: app, now: NOW + 1800 });
+  const s = playmarks.summarize(playmarks.list(), NOW + 5 * MIN);
+  assert.deepEqual([s.plays, s.started, s.startFailures], [2, 2, 0]);
+  assert.deepEqual([s.byPath.direct.p50, s.byPath.tv.p50], [900, 1500], "each its own time");
+  playmarks._reset();
+});
+
+test("the website giving up is an error, once for all its tries behind the card", () => {
+  playmarks._reset();
+  const a = { id: "aaaaaaaaaaaa", ip: "10.0.0.2", ua: CHROME };
+  playmarks.record({ ...a, name: "mount", now: NOW });
+  playmarks.record({ ...a, name: "first-frame", ms: 800, now: NOW + 800 });
+  playmarks.record({ ...a, name: "media-error", extra: { did: "rebuild", why: "bufferAppendError" }, now: NOW + MIN });
+  assert.equal(playmarks.summarize(playmarks.list(), NOW + 2 * MIN).errors, 0, "put right by itself");
+  for (let i = 0; i < 4; i++) playmarks.record({ ...a, name: "media-error", extra: { did: "card", why: "bufferAppendError" }, now: NOW + 2 * MIN + i * 32 * 1000 });
+  const s = playmarks.summarize(playmarks.list(), NOW + 5 * MIN);
+  assert.equal(s.errors, 1);
+  assert.deepEqual(s.failuresByTitle, { aaaaaaaaaaaa: 1 });
+  assert.equal(playmarks.troubledJustNow("10.0.0.2", NOW + 4 * MIN), true, "left in front of the card: an abnormal end");
+  // the TV says "error" beside its own media-error: not counted twice
+  const tv = { id: "bbbbbbbbbbbb", ip: "10.0.0.3", ua: "okhttp" };
+  playmarks.record({ ...tv, name: "mount", extra: { app: "tv" }, now: NOW });
+  playmarks.record({ ...tv, name: "error", extra: { app: "tv", m: "decoder" }, now: NOW + 1000 });
+  playmarks.record({ ...tv, name: "media-error", extra: { app: "tv", did: "card" }, now: NOW + 1001 });
+  assert.equal(playmarks.summarize(playmarks.list(), NOW + 5 * MIN).errors, 2);
+  playmarks._reset();
+});
+
 test("troubledJustNow: a stall that never ended, or an error, moments before a session closed", () => {
   playmarks._reset();
   const a = { id: "aaaaaaaaaaaa", ip: "10.0.0.2", ua: CHROME };
@@ -89,6 +125,22 @@ test("troubledJustNow: a stall that never ended, or an error, moments before a s
   playmarks.record({ ...tv, name: "stall", extra: { app: "tv" }, now: NOW - 40 * 1000 });
   playmarks.record({ ...tv, name: "stall-end", extra: { app: "tv" }, now: NOW - 30 * 1000 });
   assert.equal(playmarks.troubledJustNow("10.0.0.3", NOW), false, "the stall ended: an ordinary stop");
+  playmarks._reset();
+});
+
+test("troubledJustNow: the TV stuck in front of its film counts although a phone of the same home began one after it", () => {
+  playmarks._reset();
+  const tv = { id: "bbbbbbbbbbbb", ip: "10.0.0.2", ua: "okhttp/4.12", extra: { app: "tv" } };
+  const phone = { id: "aaaaaaaaaaaa", ip: "10.0.0.2", ua: "Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X)" };
+  playmarks.record({ ...tv, name: "mount", now: NOW - 40 * MIN });
+  playmarks.record({ ...phone, name: "mount", now: NOW - 20 * MIN });
+  playmarks.record({ ...phone, name: "first-frame", ms: 700, now: NOW - 20 * MIN + 700 });
+  assert.equal(playmarks.troubledJustNow("10.0.0.2", NOW), false);
+  playmarks.record({ ...tv, name: "stall", now: NOW - 30 * 1000 });
+  assert.equal(playmarks.troubledJustNow("10.0.0.2", NOW), true);
+  // the TV went on to another film that runs: its stuck one is behind it
+  playmarks.record({ ...tv, id: "cccccccccccc", name: "mount", now: NOW - 10 * 1000 });
+  assert.equal(playmarks.troubledJustNow("10.0.0.2", NOW), false);
   playmarks._reset();
 });
 

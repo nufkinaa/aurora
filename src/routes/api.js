@@ -1092,8 +1092,8 @@ const homeSteps = function* (profileId, kid, slim) {
   const ratings = profileId ? profiles.getRatings(profileId) : {};
   const likedGenres = profileId ? profiles.getLikedGenres(profileId) : [];
   // The title view: a library copy of something first watched as a stream
-  // counts as watched here too.
-  const progress = profileId ? profiles.getProgressView(profileId) : {};
+  // counts as watched here too, and so does a stop in the end credits.
+  const progress = profileId ? profiles.getSeenView(profileId) : {};
   const streamItems = profileId ? profiles.getStreamItems(profileId) : {};
   const watched = watchedLib().watchedIndex({ progress, streamItems });
 

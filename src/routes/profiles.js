@@ -622,12 +622,14 @@ router.post("/api/profiles/:id/progress", gate, (req, res) => {
     const watched =
       typeof req.body.finished === "boolean" ? req.body.finished : duration > 0 && position / duration > 0.95;
     profiles.markProgress(req.params.id, [markEntry({ itemId, watched, duration, item })]);
+    realtime.homeMoved(req.params.id, viewerOf(req));
     return res.json({ ok: true });
   }
   // the row before this save: did this one PLAY? (media/untouched.js: the admin's
   // "nobody watched for 45 days" counts real play only, not opening)
-  const prevRow = (profiles.getProgress(req.params.id) || {})[itemId];
+  const prevRow = (profiles.getProgress(req.params.id) || {})[itemId] || null;
   const prev = prevRow ? { position: prevRow.position, finished: !!prevRow.finished } : null;
+  const stood = profiles.homeStage(req.params.id, itemId, prevRow);
   // `at`: when a late save (a queued offline one) was really made; `undo`:
   // the Undo of a ✕ on Continue Watching (profiles.setProgress)
   const at = typeof req.body.at === "number" && Number.isFinite(req.body.at) && req.body.at > 0 ? req.body.at : null;
@@ -636,8 +638,9 @@ router.post("/api/profiles/:id/progress", gate, (req, res) => {
   // (older than what the history holds: nothing was written, and nothing downstream is told)
   if (saved === false) return res.json({ ok: true, stale: true });
   res.json({ ok: true });
-  // (begun, or seen to the end: the only saves that change what a Home holds)
-  if (!prev || prev.finished !== (duration > 0 && position / duration > 0.95)) realtime.homeMoved(req.params.id, viewerOf(req));
+  // (begun, really watched, over, or gone on with: the only saves that change what a Home holds)
+  const row = profiles.getProgress(req.params.id)[itemId];
+  if (stood !== profiles.homeStage(req.params.id, itemId, row) || profiles.takenUpAgain(req.params.id, prevRow, row)) realtime.homeMoved(req.params.id, viewerOf(req));
   untouchedLib().notePlay(req.params.id, itemId, prev, position, item);
   // a title with no Hebrew subtitles played by somebody who watches with Hebrew ones:
   // one is translated (media/subai.js; only with an AI key, and a title is queued
@@ -717,11 +720,15 @@ router.get("/api/profiles/:id/watch-history", gate, (req, res) => {
   res.json({ items: items.slice(0, n), movies: items.length - shows, shows, ...love, sec: Math.round(telemetry.secondsOf(me)) });
 });
 router.delete("/api/profiles/:id/watch-history", gate, notAChild, (req, res) => {
-  res.json({ ok: true, removed: profiles.forgetHistory(req.params.id) });
+  const removed = profiles.forgetHistory(req.params.id);
+  realtime.homeMoved(req.params.id, viewerOf(req));
+  res.json({ ok: true, removed });
 });
 router.delete("/api/profiles/:id/watch-history/:key", gate, notAChild, (req, res) => {
   if (badItemId(req.params.key)) return res.status(400).json({ error: "key required" });
-  res.json({ ok: true, removed: profiles.forgetHistory(req.params.id, req.params.key) });
+  const removed = profiles.forgetHistory(req.params.id, req.params.key);
+  realtime.homeMoved(req.params.id, viewerOf(req));
+  res.json({ ok: true, removed });
 });
 
 // What this person reported and the admin has closed since: each is told once.
@@ -1103,6 +1110,7 @@ router.post("/api/profiles/:id/follow", gate, (req, res) => {
   if (on !== false) {
     const m = discoverLib().metaCached("series", imdbId) || {};
     profiles.toggleWatchlist(req.params.id, { stream: true, imdbId, type: "show", title: m.title || String(title || "").slice(0, 120), poster: m.poster || null, year: m.year || null }, true);
+    realtime.homeMoved(req.params.id, viewerOf(req));
   }
   res.json({ ok: true, follows: on !== false ? [imdbId] : [] });
 });

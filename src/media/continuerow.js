@@ -247,6 +247,12 @@ const seriesFor = (itemId, deps) => {
   return e ? e.ser : null;
 };
 
+// (one marked watched and never played here keeps the stamp it found, 0 when there was none)
+const started = (prog) => !!prog && prog.updatedAt > 0 && begun(prog);
+const peek = (prog) => !prog.finished && (prog.position || 0) < Math.min(PEEK_S, prog.duration > 0 ? prog.duration * PEEK_PART : PEEK_S);
+// 0 not begun, 1 an episode only looked into, 2 being watched, 3 over.
+const stageOf = (prog, how) => (!started(prog) ? 0 : isDone(prog, how) ? 3 : how.episode && peek(prog) ? 1 : 2);
+
 // entries: [[itemId, progressRow]] — the progress VIEW (library ids filled in
 // from their title rows), any order.
 const pick = (entries, deps, { max = MAX_ITEMS, now = Date.now() } = {}) => {
@@ -264,8 +270,6 @@ const pick = (entries, deps, { max = MAX_ITEMS, now = Date.now() } = {}) => {
   const add = (card, e, itemId) => items.push({ ...card, seriesKey: seriesKeyOf(e.ser, card, itemId) });
   const known = new Map();
   const look = (id, prog) => { if (!known.has(id)) known.set(id, resolve(id, prog, deps)); return known.get(id); };
-  const started = (prog) => !!prog && prog.updatedAt > 0 && begun(prog);
-  const peek = (prog) => !prog.finished && (prog.position || 0) < Math.min(PEEK_S, prog.duration > 0 ? prog.duration * PEEK_PART : PEEK_S);
   // Something of this series that was really watched, further down the list?
   const watchedBefore = (from, ser) => {
     const mine = seriesSet();
@@ -282,8 +286,7 @@ const pick = (entries, deps, { max = MAX_ITEMS, now = Date.now() } = {}) => {
   for (let i = 0; i < sorted.length; i++) {
     const [itemId, prog] = sorted[i];
     if (items.length >= (prog && now - (prog.updatedAt || 0) > LEAVES_MS ? Math.min(ALWAYS, max) : max)) break;
-    // barely started: neither a card nor a claim on the series. So is one marked watched
-    // and never played here: a mark keeps the stamp it found, 0 when there was none.
+    // barely started: neither a card nor a claim on the series
     if (!started(prog)) continue;
     const e = look(itemId, prog);
     if (!e) continue;
@@ -344,6 +347,8 @@ module.exports = {
   begun,
   isDone,
   inCredits,
+  stageOf,
+  resolve,
   seriesTitleOf,
   hiddenKey,
   seriesFor,
