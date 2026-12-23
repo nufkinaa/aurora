@@ -169,10 +169,11 @@ const runFile = async (job) => {
 const runVideo = async (job) => {
   const subtitles = require("./subtitles");
   const place = await require("./cpuwork").background.gate("sublang", { label: path.basename(job.path), pausable: true });
-  const mtime = mtimeOf(job.path);
+  let mtime;
   let texts = {};
   try {
     if (!(await awake(job.path, { waitMs: 30 * 1000 }))) return; // (it waited for its place)
+    mtime = mtimeOf(job.path);
     texts = await subtitles.extractAll(job.path, job.indices, { spawned: (child) => place.attach(child) });
   } finally {
     place.release();
@@ -197,10 +198,11 @@ const runSync = async (job) => {
   const subtitles = require("./subtitles");
   const subsync = require("./subsync");
   const place = await require("./cpuwork").background.gate("sublang", { label: path.basename(job.path), pausable: true });
-  const videoMtime = mtimeOf(job.path);
+  let videoMtime;
   let texts = {};
   try {
     if (!(await awake(job.path, { waitMs: 30 * 1000 }))) return; // (it waited for its place)
+    videoMtime = mtimeOf(job.path);
     texts = await subtitles.extractAll(job.path, [job.ref], { spawned: (child) => place.attach(child) });
   } finally {
     place.release();
