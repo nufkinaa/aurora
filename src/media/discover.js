@@ -12,6 +12,7 @@ const { RowStore } = require("../lib/rowstore");
 const lazy = require("../lib/lazy");
 const identityLib = lazy(require, "./identity");
 const kidsLib = lazy(require, "../lib/kids");
+const titleindex = lazy(require, "./recs/titleindex");
 const { wordsOf: normalize } = require("../lib/util");
 
 const cache = new JsonStore(path.join(config.CACHE_DIR, "discover.json"), {
@@ -819,6 +820,10 @@ const fetchMeta = async (type, id) => {
 
   // (the full answer, never a page deadline: a waiting page races this in
   // meta(); no upstream cache — metaCache is the one)
+  // (its rating and language beside its words: a film's by its IMDb id, a series' when its TMDB id is known)
+  const kind = cinemetaType === "series" ? "show" : "movie";
+  const early = kind === "movie" ? (/^tt\d+$/.test(id) ? id : null) : (titleindex().get(id) || {}).tm;
+  const beside = early ? certification.titleFacts(kind, early) : null;
   const raw = await fetchJson(metaUrl(type, id), { negativeMs: 0 });
   const m = raw.meta || {};
 
@@ -845,7 +850,7 @@ const fetchMeta = async (type, id) => {
       }));
   }
 
-  const facts = await certification.titleFacts(cinemetaType === "series" ? "show" : "movie", m.moviedb_id);
+  const facts = (await beside) || (await certification.titleFacts(kind, m.moviedb_id)) || certification.NOTHING;
   const data = {
     id,
     type: cinemetaType === "series" ? "show" : "movie",

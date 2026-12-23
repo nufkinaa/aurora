@@ -70,7 +70,7 @@ router.get("/api/imdb-for", async (req, res) => {
 
 // Full metadata (backdrop, cast, episodes) for the Discover detail page
 router.get("/api/discover/meta/:type/:id", async (req, res) => {
-  artahead.title(req.params.id, admission.heavy.clientKey(req));
+  artahead.title(req.params.type, req.params.id, admission.heavy.clientKey(req));
   try {
     res.json(await discover.meta(req.params.type, req.params.id, { waiting: true }));
   } catch (err) {

@@ -380,6 +380,7 @@ const seedKeywords = (srcRaw, mode) => {
 
 // Network half: the source, its candidate pools, and the enriched shortlist. Split
 // from ranking so the evaluation can fetch once and re-rank many ways.
+// (a film needs no TMDB id: tmdbtitle.js)
 const gather = async (type, tmdbId, sourceImdbId, { seed = "both", shortlist = 36 } = {}) => {
   const kind = type === "series" ? "tv" : "movie";
   // The full append (credits, ratings, TMDB's own neighbour lists) costs no
@@ -392,7 +393,8 @@ const gather = async (type, tmdbId, sourceImdbId, { seed = "both", shortlist = 3
       if (rec) titleindex.put(rec);
     } catch {}
   };
-  const srcRaw = await tmdb(`${kind}/${tmdbId}`, APPEND);
+  const srcRaw = await require("./tmdbtitle").full(kind, { imdbId: sourceImdbId, tmdbId });
+  tmdbId = srcRaw.id;
   learn(srcRaw, sourceImdbId);
   const src = profileOf(srcRaw, kind);
 

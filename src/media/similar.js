@@ -48,6 +48,19 @@ const tmdb = async (pathname, params = "") => {
     throw new Error(`tmdb ${(e && e.status) || (e && e.code) || "error"}`);
   }
 };
+// The title itself, with everything (tmdbtitle.js).
+const title = async (type, imdbId, tmdbHint) => {
+  const series = type === "series";
+  const tmdbId = tmdbHint || (series ? await tmdbIdFor(imdbId, type) : null);
+  if (series && !tmdbId) return null;
+  try {
+    return await require("./tmdbtitle").full(series ? "tv" : "movie", { imdbId, tmdbId }, { deadlineMs: 2500 });
+  } catch (e) {
+    if (e && e.status === 404) return null;
+    tmdbFailures++;
+    throw new Error(`tmdb ${(e && e.status) || (e && e.code) || "error"}`);
+  }
+};
 // TMDB calls that failed (not "not found"): a row built while one did — an
 // id lookup dropped, say — is kept FAIL_TTL only, so it is built again soon.
 let tmdbFailures = 0;
@@ -207,8 +220,8 @@ const makeRow = async (type, imdbId, tmdbHint) => {
   let failed = false;
   if (config.TMDB_KEY) {
     try {
-      const tmdbId = tmdbHint || (await tmdbIdFor(imdbId, type));
-      if (tmdbId) {
+      const tmdbId = tmdbHint || (type === "series" ? await tmdbIdFor(imdbId, type) : null);
+      if (tmdbId || type !== "series") {
         result.items = (await require("./vibe").vibeRow(type, tmdbId, imdbId, { limit: ROW_KEEP })).slice(0, ROW_KEEP);
       }
     } catch (err) {
@@ -265,9 +278,9 @@ const filmShelves = async (key, imdbId, tmdbHint) => {
   const out = { collection: null, director: null };
   const f0 = tmdbFailures;
   try {
-    const tmdbId = tmdbHint || (await tmdbIdFor(imdbId, "movie"));
-    if (tmdbId) {
-      const movie = await tmdb(`movie/${tmdbId}`, "&append_to_response=credits");
+    const movie = await title("movie", imdbId, tmdbHint);
+    if (movie) {
+      const tmdbId = movie.id;
       const coll = movie.belongs_to_collection;
       const franchise = async () => {
         if (!coll || !coll.id) return;
@@ -316,9 +329,9 @@ const makeSeriesShelves = async (key, imdbId, tmdbHint) => {
   const out = { collection: null, director: null, creator: null, network: null };
   const f0 = tmdbFailures;
   try {
-    const tmdbId = tmdbHint || (await tmdbIdFor(imdbId, "series"));
-    if (tmdbId) {
-      const show = await tmdb(`tv/${tmdbId}`);
+    const show = await title("series", imdbId, tmdbHint);
+    if (show) {
+      const tmdbId = show.id;
       const creator = (show.created_by || [])[0];
       const theirs = async () => {
         if (!creator || !creator.id) return;
@@ -354,4 +367,7 @@ const collectionCached = (imdbId) => {
   return hit ? { collection: hit.collection || null, director: hit.director || null } : null;
 };
 
-module.exports = { similar, similarCached, collection, SHOW_MAX, collectionCached, tmdb, addImdbIds, mapItems, _internals: { rows, making, mapItems, genreFallback, tmdbIdFor, fresh, ALGO, FAIL_TTL, ROW_TTL, ROW_KEEP, SHOW_MAX } };
+// Has this title a row on file (however old)?
+const known = (type, imdbId) => rows.has(`${type}|${imdbId}`);
+
+module.exports = { similar, similarCached, collection, title, known, SHOW_MAX, collectionCached, tmdb, addImdbIds, mapItems, _internals: { rows, making, mapItems, genreFallback, tmdbIdFor, fresh, ALGO, FAIL_TTL, ROW_TTL, ROW_KEEP, SHOW_MAX } };

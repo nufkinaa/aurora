@@ -20,14 +20,14 @@ const meta = (id, type, year) => ({
   description: "A made-up title.", imdbRating: "7.1", genres: [GENRES[num(id) % 8], GENRES[(num(id) >> 4) % 8]], runtime: "112 min", cast: ["A B", "C D"], director: ["E F"], moviedb_id: 1000 + (num(id) % 900000),
   ...(type === "series" ? { videos: Array.from({ length: 20 }, (_, i) => ({ season: 1 + Math.floor(i / 10), episode: 1 + (i % 10), name: `Episode ${i}`, released: "2021-01-01T00:00:00.000Z", thumbnail: `https://episodes.metahub.space/${id}/1/${i}/w780.jpg` })) } : {}),
 });
-// TMDB, every title of it out of one neighbourhood of 900 (a house's titles share their neighbours)
+// TMDB, every title of it out of one neighbourhood of 240 (a real house knew 85 % of the neighbours of the titles it opened)
 const WORDS = ["heist", "prison", "space travel", "small town", "detective", "revenge plot", "time loop", "road trip", "chess", "submarine", "haunted house", "boxing", "witness", "undercover", "volcano", "spy"];
 const pick = (seed, n, of) => Array.from({ length: n }, (_, i) => num(`${seed}|${i}`) % of);
 const listed = (id, tv) => ({
   id, [tv ? "name" : "title"]: `Film ${id}`, [tv ? "first_air_date" : "release_date"]: `${1990 + (id % 35)}-05-05`, genre_ids: [18, [35, 53, 80, 878][id % 4]], original_language: "en",
   poster_path: `/p${id}.jpg`, backdrop_path: `/b${id}.jpg`, overview: "A made-up film.", vote_average: 5 + (id % 40) / 10, vote_count: 300 + id, popularity: id % 90,
 });
-const near = (seed, tv) => ({ page: 1, results: [...new Set(pick(seed, 20, 900))].map((n) => listed(2000000 + n, tv)) });
+const near = (seed, tv) => ({ page: 1, results: [...new Set(pick(seed, 20, 240))].map((n) => listed(2000000 + n, tv)) });
 const person = (n) => ({ id: 7000 + n, name: `Person ${n}`, profile_path: `/f${n}.jpg` });
 const detail = (id, imdbId, tv) => ({
   ...listed(id, tv), genre_ids: undefined, genres: [{ id: 18, name: "Drama" }, { id: [35, 53, 80, 878][id % 4], name: "X" }], runtime: 90 + (id % 60), budget: 1e7, revenue: 5e7,

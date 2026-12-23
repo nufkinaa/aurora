@@ -215,6 +215,7 @@ router.get("/api/tv/start/:id", async (req, res) => {
 // YouTube keys for the TV to resolve itself, else none. The site keeps its
 // own YouTube embed and does not ask this.
 router.get("/api/trailer", async (req, res) => {
+  artaheadLib().playsTrailers(heavy.clientKey(req));
   try {
     res.json(await require("../media/trailers").trailerFor({ imdbId: req.query.imdbId, type: req.query.type }));
   } catch (err) {

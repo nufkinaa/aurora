@@ -5,7 +5,8 @@
 //   answer(body)  an answer with pictures in it leaves: they are fetched now, not when
 //                 the screen has drawn itself and asks
 //   title(id)     a title page is asked for: the picture behind it and its drawn name
-//                 have a known address, so they are fetched beside its words
+//                 have a known address, so they are fetched beside its words; and so is
+//                 what the rest of the page is made of (under)
 //   pass()        a minute after a start, then twice an hour: what Home shows each
 //                 person who opened it lately, and the first page of each Movies and
 //                 Shows list, with the words of the titles that lead Home
@@ -24,6 +25,9 @@ const logoink = lazy(require, "../lib/logoink");
 const cpuwork = lazy(require, "./cpuwork");
 const discover = lazy(require, "./discover");
 const calendar = lazy(require, "./calendar");
+const xray = lazy(require, "./xray");
+const similar = lazy(require, "./similar");
+const trailers = lazy(require, "./trailers");
 
 const START_MS = 60 * 1000;
 const EVERY_MS = 30 * 60 * 1000;
@@ -72,13 +76,25 @@ const size = async (url, w, opts, how) => {
 };
 
 // ---------- for somebody who is about to ask ----------
+// What stands under a title's words: who is in it, and TMDB's one answer about it, which its
+// "More like this" and its series are made from. And its trailer, for a screen that asks for
+// trailers (a TV: it starts one by itself after a while).
+const trailersFor = new BoundedMap({ max: 500, ttlMs: 7 * 24 * 3600 * 1000, name: "screens that play trailers" });
+const under = async (type, id, client) => {
+  if (client != null && trailersFor.get(String(client))) trailers().trailerFor({ imdbId: id, type }).catch(() => {});
+  await Promise.allSettled([
+    xray().get({ type, imdbId: id }),
+    config.TMDB_KEY && !similar().known(type, id) ? similar().title(type, id) : null,
+  ]);
+};
 const start = (url, client, soon) => {
   if (!extart.extAllowed(url) || extart.failed(url)) return;
   const how = client != null && (lastOf.get(String(client)) || {})[kindOf(url)];
   (how ? size(url, how.w, { ...how, client, ahead: !soon }) : extart.has(url) || extart.get(url)).catch(() => {});
 };
-const title = (id, client) => {
+const title = (type, id, client) => {
   if (!/^tt\d+$/.test(id)) return;
+  under(type === "series" || type === "show" ? "series" : "movie", id, client).catch(() => {});
   start(`https://images.metahub.space/background/medium/${id}/img`, client, true);
   start(`https://images.metahub.space/logo/medium/${id}/img`, client, true);
 };
@@ -121,6 +137,7 @@ const opened = (profileId) => {
 };
 
 const quiet = async () => { while (cpuwork().viewer.busy() || imgvariant._internals.queue.length || imgvariant._internals.later.length) await sleep(5000); };
+const led = new Set(); // titles that led somebody's Home since the start: their rows are made
 const seen = new Set(); // made since the start, in every size asked for until then
 const make = async (url) => {
   if (!extart.extAllowed(url) || extart.failed(url)) return false;
@@ -184,10 +201,18 @@ const pass = async () => {
     const page = await discover().catalog({ type, category, fresh: true }).catch(() => null);
     for (const i of (page && page.items) || []) urls.add(cardOf(i));
   }
-  for (const [id, type] of words) {
-    if (discover().metaAge(type, id) != null || discover().metaRecentlyFailed(type, id)) continue;
-    await discover().meta(type, id).catch(() => null);
-    await sleep(400);
+  // What leads Home is opened first: its words, and the rows under them.
+  for (const [id, kind] of words) {
+    if (discover().metaAge(kind, id) == null && !discover().metaRecentlyFailed(kind, id)) {
+      await discover().meta(kind, id).catch(() => null);
+      await sleep(400);
+    }
+    const type = kind === "movie" ? "movie" : "series";
+    if (led.has(id) || !config.TMDB_KEY) continue;
+    led.add(id);
+    await under(type, id, null).catch(() => {});
+    if (!similar().known(type, id)) await similar().similar(type, id).catch(() => null);
+    await sleep(2000);
   }
   let made = 0;
   for (const url of urls) if (await make(url).catch(() => false)) made++;
@@ -200,4 +225,4 @@ const init = ({ home }) => {
   setTimeout(run, START_MS).unref();
 };
 
-module.exports = { middleware, title, asked, opened, renew, init, pass, _internals: { store, sizesOf, kindOf, answer, lastOf, seen } };
+module.exports = { middleware, title, playsTrailers: (client) => trailersFor.set(String(client), true), asked, opened, renew, init, pass, _internals: { store, sizesOf, kindOf, answer, lastOf, seen } };

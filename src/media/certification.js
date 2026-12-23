@@ -152,15 +152,16 @@ const strictestAge = (results, kind) => strictestOf(byCountry(results, kind));
 //   the kids gate's number (strictest of STRICT_COUNTRIES), kept apart on purpose.
 // `originalLanguage` (ISO 639-1): which audio track of a multi-dub file is the real one.
 const NOTHING = Object.freeze({ certificate: null, kidsAge: null, originalLanguage: null });
-const titleFacts = async (kind, tmdbId) => {
-  if (!config.TMDB_KEY || !tmdbId) return NOTHING;
+// `id`: its TMDB id; a film's IMDb id does too. null: TMDB does not know it by that one.
+const titleFacts = async (kind, id) => {
+  if (!config.TMDB_KEY || !id) return NOTHING;
   const [path, part] = kind === "show" ? ["tv", "content_ratings"] : ["movie", "release_dates"];
   try {
     const res = await require("../lib/upstream").fetch(
-      `https://api.themoviedb.org/3/${path}/${tmdbId}?api_key=${config.TMDB_KEY}&append_to_response=${part}`,
+      `https://api.themoviedb.org/3/${path}/${id}?api_key=${config.TMDB_KEY}&append_to_response=${part}`,
       { timeoutMs: 6000 },
     );
-    if (!res.ok) return NOTHING;
+    if (!res.ok) return res.status === 404 ? null : NOTHING;
     const d = await res.json();
     const results = d[part] && d[part].results;
     return {
@@ -174,6 +175,6 @@ const titleFacts = async (kind, tmdbId) => {
 };
 
 module.exports = {
-  titleFacts, ageLabel, pickCertificate, COUNTRY_ORDER,
+  titleFacts, NOTHING, ageLabel, pickCertificate, COUNTRY_ORDER,
   STRICT_COUNTRIES, countryAge, strictestOf, strictestAge,
 };
