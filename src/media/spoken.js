@@ -158,6 +158,16 @@ const SOFT = new Set([
 ]);
 const TAIL = ["please", "thanks", "thank you", "בבקשה", "תודה"].map((p) => p.split(" ")).sort((a, b) => b.length - a.length);
 const startsWith = (lw, at, phrase) => phrase.every((p, k) => lw[at + k] === p);
+// Are the first `end` words nothing but such words ("play the series")?
+const onlyLead = (lw, end) => {
+  let at = 0;
+  while (at < end) {
+    const p = LEAD.find((ph) => at + ph.length <= end && startsWith(lw, at, ph));
+    if (!p) return false;
+    at += p.length;
+  }
+  return true;
+};
 
 const SEASON = /^(?:season|series|[ובה]?עונה|[ובה]?עונת|העונה)$/;
 const EPISODE = /^(?:episode|ep|[ובה]?פרק|הפרק)$/;
@@ -196,6 +206,8 @@ const normalize = (input) => {
     if (!isSeason && !EPISODE.test(lw[i])) continue;
     // "the second season" / "העונה השנייה": the number may come first in English
     let n = numberAt(lw, i + 1);
+    // "the series Six Feet Under": the kind, not season six (but "series two of Luther")
+    if (n && lw[i] === "series" && onlyLead(lw, i + 1) && !OF.has(lw[n.end])) continue;
     let from = i;
     let to = n ? n.end : i + 1;
     if (!n && i > 0 && EN_ORD[lw[i - 1]] != null) {

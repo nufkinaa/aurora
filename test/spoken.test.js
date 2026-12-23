@@ -27,6 +27,14 @@ test("English: the command, the kind and courtesy words are not the title", () =
   assert.equal(said("play").q, "play");
 });
 
+test("\"the series\" before a title that starts with a number is the kind, not a season", () => {
+  assert.deepEqual([said("play the series 24").q, said("play the series 24").season], ["24", null]);
+  assert.deepEqual([said("the series Six Feet Under").q, said("the series Six Feet Under").season], ["6 Feet Under", null]);
+  // British: series two is season two
+  assert.deepEqual([said("series two of Luther").q, said("series two of Luther").season], ["Luther", 2]);
+  assert.deepEqual([said("Luther series two").q, said("Luther series two").season], ["Luther", 2]);
+});
+
 test("English: season and episode are read off the title", () => {
   assert.deepEqual(said("Breaking Bad season two episode three"), {
     q: "Breaking Bad", season: 2, episode: 3, spellings: ["Breaking Bad", "Breaking Bad season 2 episode 3"],
