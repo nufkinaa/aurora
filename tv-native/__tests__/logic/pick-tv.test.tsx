@@ -17,7 +17,7 @@ jest.mock('../../src/settle', () => ({
   whenSettled: (fn: () => void) => (mockStill.add(fn), () => void mockStill.delete(fn)),
 }));
 const mockScreen = {on: true};
-jest.mock('@react-navigation/native', () => ({useIsFocused: () => mockScreen.on, useRoute: () => ({key: 'r'}), createNavigationContainerRef: () => ({isReady: () => false}), StackActions: {}}));
+jest.mock('@react-navigation/native', () => ({NavigationContext: jest.requireActual('react').createContext(null), useIsFocused: () => mockScreen.on, useRoute: () => ({key: 'r'}), createNavigationContainerRef: () => ({isReady: () => false}), StackActions: {}}));
 jest.mock('../../src/components/Focusable', () => {
   const R = jest.requireActual('react');
   return {
@@ -263,6 +263,23 @@ describe('the server does not answer', () => {
     await press('choose.again');
     expect(shown()).toMatch(/^tt\d+$/);
     expect([was, second]).not.toContain(shown());
+  });
+
+  test('a server without the internet: the few titles it has itself are what one chooses from', async () => {
+    server['/api/home'] = homeOf([film(films + 1, {id: 'lib1', source: 'downloaded'})]);
+    await open();
+    await flush();
+    expect(shown()).toBe(`tt${films + 1}`);
+    await press('choose.again'); // the only one there is
+    expect(shown()).toBe(`tt${films + 1}`);
+    expect(texts()).toContain('Nothing to suggest yet');
+    // with nothing of its own either, it is the server that has to be reached
+    await act(async () => tree.unmount());
+    clearProfileCaches();
+    server['/api/home'] = homeOf([]);
+    await open();
+    await flush();
+    expect(texts()).toContain("Can't reach Aurora");
   });
 
   test('a title that stands there is not "nothing to suggest" (a phone takes the page away for that)', async () => {

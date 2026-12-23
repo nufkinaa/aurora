@@ -77,8 +77,10 @@ export function useChoice(profileId: string | null) {
     try {
       const found = heaps((await api.home(profileId!)).rows || []);
       if (found.flat().length < ENOUGH) {
-        const {items} = await api.catalog({type: 'movie', category: 'trending', page: 0});
-        found[2].push(...items.map(it => ({it, why: TRENDING})));
+        const more = await api.catalog({type: 'movie', category: 'trending', page: 0}).catch(e => {
+          if (!found.flat().length) throw e;
+        });
+        if (more) found[2].push(...more.items.map(it => ({it, why: TRENDING})));
       }
       all.current = found;
       const {kind, past, ahead} = live.current;
