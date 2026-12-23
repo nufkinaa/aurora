@@ -156,7 +156,8 @@ test("rows: nothing watched, nothing twice across the whole set, every card says
   assert.ok(ids.every((id) => !watched.has(id)), "nothing they have finished");
   for (const r of built.rows) {
     assert.ok(r.title && r.reason, `${r.id}: a title and a reason`);
-    for (const s of r.items) assert.ok(typeof s.why === "string" && s.why.length > 8, `${r.id}/${s.id}: why`);
+    // ("Picked for you" says a reason or nothing: reason.js)
+    for (const s of r.items) assert.ok((r.id === "recommended" && s.why === null) || (typeof s.why === "string" && s.why.length > 8), `${r.id}/${s.id}: why`);
   }
 });
 
@@ -266,5 +267,54 @@ test("the large picture: two films seen are no reason to say 'you keep coming ba
   assert.ok(two.some((w) => /^Because you (loved|watched) ghost/.test(w)), two.join(" | "));
   assert.deepEqual(two.filter((w) => /keep coming back|a lot of/.test(w)), []);
   const many = said(GHOST_FAN);
-  assert.ok(many.some((w) => /keep coming back|a lot of/.test(w)), many.join(" | "));
+  assert.ok(many.some((w) => /^You keep coming back to (ghost stories|horror about possession)$|^Because you watch a lot of horror$/.test(w)), many.join(" | "));
+  // on My List, and never watched: nobody keeps coming back to that
+  const listed = said({ titles: finished(BY_KIND.heist.slice(5, 9)), watchlist: BY_KIND.ghost.slice(5, 11).map((r) => ({ imdbId: r.id, addedAt: NOW - DAY })) });
+  assert.deepEqual(listed.filter((w) => /ghost stories|possession|horror/.test(w)), []);
+});
+
+// Two titles, as the catalogue has them; everything else about them is bland.
+const { reasonOf, tieOf } = require("../src/media/recs/reason");
+let extra = 5000;
+const title = (name, genres, kw, more = {}) => {
+  const id = extra++;
+  const rec = fromTmdb({
+    id, title: name, release_date: `${more.year || 2010}-05-01`, status: "Released", genres: genres.map((g, i) => ({ id: i, name: g })),
+    keywords: { keywords: kw.map((k, i) => ({ id: 5000 + i, name: k })) }, credits: { crew: (more.by || []).map((d) => ({ id: d, name: `D ${d}`, job: "Director" })), cast: [] },
+    external_ids: { imdb_id: `tt${String(id).padStart(7, "0")}` }, vote_average: 7, vote_count: 900, overview: more.overview || "",
+    recommendations: { results: (more.recs || []).map((x) => ({ id: x, media_type: "movie" })) },
+    ...(more.saga ? { belongs_to_collection: { id: more.saga, name: "Saga" } } : {}),
+    ...(more.cert ? { release_dates: { results: [{ iso_3166_1: "US", release_dates: [{ certification: more.cert }] }] } } : {}),
+  }, "movie");
+  return { id: rec.id, tm: id, rec, v: features.vectorOf(rec, stats) };
+};
+const why = (t, seen, kind = "finished") => reasonOf({ c: t, nearest: [] }, { genreShare: {}, pos: seen.map((x) => ({ id: x.id, title: x.rec.title, v: x.v, eff: 1, kinds: new Set([kind]), why: `you finished ${x.rec.title}` })) });
+
+test("'Because you watched X' only when X is a reason somebody who knows both would accept", () => {
+  const severance = title("Severance", ["Drama", "Mystery", "Science Fiction"], ["office", "memory", "brain surgery"]);
+  const bloods = title("Blue Bloods", ["Crime", "Drama", "Mystery"], ["police", "police procedural", "police station"]);
+  assert.ok(features.similarity(severance.v, bloods.v) > 0.2, "the ranking finds them alike");
+  assert.equal(tieOf(severance.v, bloods.v), 0);
+  assert.equal(why(bloods, [severance]), null, "and nothing is better than something untrue");
+
+  const heat = title("Heat", ["Crime", "Drama"], ["heist", "bank robbery"], { by: [1] });
+  assert.equal(why(title("The Town", ["Crime", "Drama"], ["bank robber", "heist"], { by: [2] }), [heat]), "Because you watched Heat", "the same clear subject, the same kind of film");
+  assert.equal(why(title("Collateral", ["Crime", "Drama"], ["taxi"], { by: [1] }), [heat]), "Because you watched Heat", "the same maker");
+  assert.equal(why(title("Ronin", ["Crime", "Drama"], ["paris"], { recs: [heat.tm, 1, 2] }), [heat]), null, "recommended beside it, and not alike");
+  const [one, two] = [title("Saga I", ["Fantasy"], ["ring"], { saga: 77 }), title("Saga II", ["War"], ["siege"], { saga: 77 })];
+  assert.equal(why(two, [one]), "Because you watched Saga I");
+  // a children's film is no reason for one for grown-ups
+  const kids = title("The Incredibles", ["Animation", "Action"], ["superhero", "super power"], { cert: "G" });
+  const grown = title("Invincible", ["Animation", "Action"], ["superhero", "super power"], { cert: "R" });
+  assert.equal(why(grown, [kids]), null);
+});
+
+test("'You keep coming back to …' only when the title clearly carries it, and three they have watched do", () => {
+  const seen = ["one", "two", "three"].map((n, i) => title(n, ["Drama"], ["alien", "first contact", "alien invasion"], { year: 1970 + i * 10 }));
+  const loose = title("Wildwood", ["Animation", "Fantasy"], ["alien", "forest"], { overview: "A girl looks for her brother in a forest." });
+  const sure = title("Contact", ["Romance"], ["extraterrestrial", "alien contact"]);
+  assert.equal(why(sure, seen), "You keep coming back to stories about aliens");
+  assert.equal(why(loose, seen), null, "one word of the catalogue is not enough");
+  assert.equal(why(sure, seen.slice(1)), null, "two are not 'keep coming back'");
+  assert.equal(why(sure, seen, "listed"), null, "on My List is not watched");
 });

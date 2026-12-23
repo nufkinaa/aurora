@@ -76,6 +76,8 @@ before(async () => {
   const store = profiles._internals.store;
   const add = (id, extra = {}) => store.data.profiles.push({ id, name: id, color: "#888", avatar: "x", ...extra });
   add("p-heist");
+  add("p-peek");
+  Object.assign(profiles.stateOf("p-peek").titles, finished(TITLES.heist.slice(6, 13)));
   Object.assign(profiles.stateOf("p-heist").titles, finished(TITLES.heist.slice(6, 13)), finished(TITLES.space.slice(6, 10), 3));
   add("p-ghost");
   Object.assign(profiles.stateOf("p-ghost").titles, finished(TITLES.ghost.slice(6, 13)));
@@ -143,7 +145,7 @@ test("the large picture suggests five titles of their taste, each with a true re
     if (i.type === "movie") assert.equal(i.duration, recs._internals.state.entries.get(i.imdbId).rec.rt * 60, "a film says how long it is");
     const said = /^Because you watched (.+)$/.exec(i.why || "");
     if (said) { assert.ok(names.includes(said[1]), `one liked title, really theirs: ${i.why}`); told++; }
-    else assert.match(i.why || "You keep coming back to", /^(You keep coming back to|Because you watch a lot of)/);
+    else if (i.why) assert.match(i.why, /^(You keep coming back to (heists|stories about con artists|stories about aliens)|Because you watch a lot of (crime stories|sci-fi|thrillers))$/);
     assert.equal(i.ready, undefined, "nothing is here");
   }
   assert.ok(told >= 3, "most of them because of something they finished");
@@ -169,6 +171,18 @@ test("the five stay all day: what is begun, rated, or not for them goes, and the
   profiles.toggleWatchlist("p-ghost", { imdbId: b, type: "movie", title: "b" }, true);
   assert.equal(keys(await lead("p-ghost"))[0], b);
   delete st.titles[a];
+});
+
+test("a film opened for a few seconds is lost nowhere: suggested still, until Continue Watching has it", async () => {
+  const id = (await lead("p-peek"))[0].imdbId;
+  const play = async (position) => {
+    profiles.setProgress("p-peek", `torrent|${"a".repeat(40)}|0`, { position, duration: 6000 }, { type: "movie", title: "Opened", imdbId: id });
+    const { body } = await get("/api/home?profile=p-peek");
+    return { suggested: keys(body.hero).includes(id), going: body.continueWatching.some((i) => i.imdbId === id) };
+  };
+  assert.deepEqual(await play(5), { suggested: true, going: false });
+  assert.deepEqual(await play(10), { suggested: true, going: false });
+  assert.deepEqual(await play(11), { suggested: false, going: true });
 });
 
 test("another five every day: a title that led does not come back within the week", () => {
