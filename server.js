@@ -3,7 +3,6 @@
 // The log buffer FIRST: it patches console, and anything logged before it never
 // reaches the admin's log view.
 require("./src/lib/logbuffer");
-require("./src/lib/requirefast").install(); // (before anything asks for a module twice)
 
 const os = require("os");
 const path = require("path");
