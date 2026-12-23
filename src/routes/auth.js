@@ -450,8 +450,14 @@ router.post("/api/auth/device/approve", (req, res) => {
 });
 
 // The TV's poll: code + its secret. Single-use — the session is minted once.
-router.post("/api/auth/device/poll", (req, res) => {
+//
+// A poll that finds nothing yet is held a moment: the TV asks every 3 s, and goes on at once
+// when the phone says yes meanwhile. (Under SLOW_MS of lib/metrics.js, or each is a "slow" line.)
+const HOLD_MS = 900;
+router.post("/api/auth/device/poll", async (req, res) => {
   const { code, secret } = req.body || {};
+  await devicepair.answered(code, secret, HOLD_MS);
+  if (res.destroyed) return; // (the TV has gone: the pairing is not spent on nobody)
   const r = devicepair.consume(code, secret);
   if (r.gone) return res.status(410).json({ error: "that code expired — start again" });
   if (r.pending) return res.json({ pending: true });

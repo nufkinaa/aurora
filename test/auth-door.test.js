@@ -369,3 +369,31 @@ test("a device's 'still here' may wait for its write; a sign-in and a sign-out d
   sessions.revoke(sid);
   assert.deepEqual(saves.splice(0), [{}]);
 });
+
+// ---------- pairing ----------
+
+test("a TV that is asking when the phone says yes has its answer from that question; one that hung up spends nothing", async () => {
+  await withServer("closed", async (call) => {
+    await addProfile("p-dan", { username: "dan", password: "dans-pass" });
+    const phone = (await call("POST", "/api/auth/login", { username: "dan", password: "dans-pass" }, PHONE)).body;
+    const pair = (await call("POST", "/api/auth/device/start", {}, TV)).body;
+    const ask = (opts) => call("POST", "/api/auth/device/poll", { code: pair.code, secret: pair.secret }, TV, opts);
+    assert.deepEqual((await ask()).body, { pending: true });
+    assert.equal((await call("POST", "/api/auth/device/poll", { code: pair.code, secret: "no" }, TV)).status, 410);
+
+    // (the phone says yes the moment the server holds a question, however slow this machine is)
+    const waiting = devicepair._internals.pairs.get(pair.code).waiting;
+    const held = async (n) => { while (waiting.length < n) await sleep(5); };
+    const gone = new AbortController();
+    const first = ask({ signal: gone.signal });
+    await held(1);
+    gone.abort();
+    await assert.rejects(first);
+    const second = ask();
+    await held(2);
+    assert.equal(devicepair.approve(pair.code, sessions.get(phone.session).profileId).ok, true);
+    const got = await second;
+    assert.equal(got.body.user?.id, "p-dan", JSON.stringify(got.body));
+    assert.equal(sessions.listFor("p-dan").length, 2, "the phone and the TV: nobody was signed in for the one that hung up");
+  });
+});
