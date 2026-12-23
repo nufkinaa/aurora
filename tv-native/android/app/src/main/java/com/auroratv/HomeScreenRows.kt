@@ -171,7 +171,7 @@ object HomeScreenRows {
       // yesterday's copy rather than losing it to the sweep
       used.add(name)
       val file = File(dir, name)
-      if (!file.exists() || file.length() < 500 || System.currentTimeMillis() - file.lastModified() > 3 * DAY_MS) {
+      if (!file.exists() || file.length() < 500 || System.currentTimeMillis() - file.lastModified() > 3 * DAY_MS) try {
         val sep = if (art.contains("?")) "&" else "?"
         val conn = URL(art + sep + "w=640").openConnection() as HttpURLConnection
         conn.connectTimeout = 6000
@@ -185,6 +185,9 @@ object HomeScreenRows {
         } finally {
           conn.disconnect()
         }
+      } catch (e: Exception) {
+        if (file.length() < 500) throw e // else: the copy that is here goes on being shown
+        Log.w(TAG, "art not refreshed: ${e.message}")
       }
       // our own exported, read-only provider (ArtProvider.kt)
       return Uri.parse("content://${ctx.packageName}.art/$name")
