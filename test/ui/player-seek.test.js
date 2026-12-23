@@ -105,25 +105,38 @@ const openSlow = async ({ page, srv, signIn, freshProfile, lib }) => {
   await player.open(page, viaLine, lib.film2.id, { min: 0.5 });
   return line;
 };
-// a segment past `fromSn` half in (its first part played as it came, the rest on its way)
-const halfIn = (page, fromSn = 0) => page.waitForFunction((from) => Object.keys(window.__partial).some((sn) => Number(sn) > from && !window.__done[sn]), fromSn, { timeout: 30000 });
+// How far in the segment being loaded is at the moment of a seek decides what has to happen, and a click
+// takes as long as the machine is busy (a segment lasts under two seconds). So the moment is not left to
+// chance: the segments after `after` are watched, and the seek to `sec` given from inside the page when one
+// has between `from` and `to` bytes (below nothing: counted from its end) and, with `part`, its first part
+// is in the buffer. window.__sought is when; answers which segment it was.
+const seekWhen = (page, { after, from, to, part = false, sec }) => page.evaluate(({ after, from, to, part, sec }) => new Promise((done) => {
+  const look = setInterval(() => {
+    const f = window.__hls.streamController.fragCurrent;
+    if (!f || f.sn <= after || window.__done[f.sn] || (part && !window.__partial[f.sn])) return;
+    const n = from < 0 ? f.stats.loaded - (f.stats.total || Infinity) : f.stats.loaded;
+    if (n < from || n > to) return;
+    clearInterval(look);
+    window.__sought = performance.now();
+    document.querySelector(".player video").currentTime = sec;
+    done(f.sn);
+  }, 4);
+}), { after, from, to, part, sec });
 const landedNear = (page, want) => page.waitForFunction((w) => { const v = document.querySelector(".player video"); return v && Math.abs(v.currentTime - w) < 6 && !v.seeking && v.readyState >= 3; }, want, { timeout: 45000 });
 
 ui.test("a far seek loads the wanted segment first, never the one before it", async (ctx) => {
   const { page } = ctx;
   const line = await openSlow(ctx);
   try {
-    await page.waitForFunction(() => window.__loads.length >= 2, null, { timeout: 30000 });
-    await halfIn(page, 0);
-    const at = await page.evaluate(() => performance.now());
-    await player.scrubTo(page, 0.8);
+    // (a segment's first part is playing, and the rest of it is cut off)
+    await seekWhen(page, { after: 0, from: 1, to: 1e9, part: true, sec: FILM_SECONDS * 0.8 });
     await landedNear(page, FILM_SECONDS * 0.8);
-    const after = await page.evaluate((at) => window.__loads.filter((l) => l.t > at), at);
+    const after = await page.evaluate(() => window.__loads.filter((l) => l.t > window.__sought));
     const landed = await page.evaluate(() => document.querySelector(".player video").currentTime);
     const warns = await page.evaluate(() => window.__warn.filter((w) => /missing keyframe/.test(w)));
     assert.ok(after.length >= 1, "the seek loaded something");
     const first = after[0];
-    assert.ok(first.start <= landed + 0.5 && landed < first.start + 12, `the first load after the click is the wanted segment (sn ${first.sn} at ${first.start.toFixed(1)} s, landed at ${landed.toFixed(1)} s)`);
+    assert.ok(first.start <= landed + 0.5 && landed < first.start + 12, `the first load after the seek is the wanted segment (sn ${first.sn} at ${first.start.toFixed(1)} s, landed at ${landed.toFixed(1)} s)`);
     const back = after.filter((l) => l.sn < first.sn);
     assert.deepEqual(back, [], `no going back for an earlier segment: ${JSON.stringify(after.map((l) => [l.sn, l.level]))}`);
     assert.deepEqual(warns, [], "no frame from the old spot reached the new segment");
@@ -133,9 +146,7 @@ ui.test("a far seek loads the wanted segment first, never the one before it", as
   }
 });
 
-// How far in the segment being loaded is at the moment of a seek back decides, so that moment is not
-// left to chance: the piece after the one landed on is watched, and the seek given when it is as said.
-// [what is told, how much of it is here (bytes): from, to, is it loaded to its end]
+// [what is told of the segment after the one landed on, how much of it is here (bytes): from, to, is it loaded to its end]
 for (const [story, from, to, finished] of [
   ["has only been asked for", 0, 0, false],
   ["has just begun", 1, 45000, false],
@@ -147,20 +158,8 @@ for (const [story, from, to, finished] of [
     // forward to 70 %, and from there back to 15 %
     await player.scrubTo(page, 0.7);
     await landedNear(page, FILM_SECONDS * 0.7);
-    const old = await page.evaluate(({ from, to, sec }) => new Promise((done) => {
-      const v = document.querySelector(".player video");
-      const landed = window.__loads.at(-1).sn;
-      const look = setInterval(() => {
-        const f = window.__hls.streamController.fragCurrent;
-        if (!f || f.sn <= landed) return;
-        const n = from < 0 ? f.stats.loaded - (f.stats.total || Infinity) : f.stats.loaded;
-        if (n < from || n > to) return;
-        clearInterval(look);
-        window.__sought = performance.now();
-        v.currentTime = sec;
-        done(f.sn);
-      }, 4);
-    }), { from, to, sec: FILM_SECONDS * 0.15 });
+    const landed = await page.evaluate(() => window.__loads.at(-1).sn);
+    const old = await seekWhen(page, { after: landed, from, to, sec: FILM_SECONDS * 0.15 });
     await landedNear(page, FILM_SECONDS * 0.15);
     const { waited, done } = await page.evaluate(({ old, want }) => {
       const ask = window.__loads.find((l) => l.t > window.__sought && l.start <= want && want < l.start + 12);
