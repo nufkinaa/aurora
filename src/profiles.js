@@ -1382,17 +1382,16 @@ const titleRows = (profileId, wantEpisodes) => {
 // page and Home name the same episode. A film is said to be finished only where its credits are
 // known: the row may leave out one stopped at 92 %, but opened again it goes on from there and
 // not from the beginning. The stored rows stay as they are.
-const clientHistory = (profileId) => {
+const clientHistory = (profileId) => ({
+  progress: getSeenView(profileId),
+  episodeProgress: said(profileId, titleRows(profileId, true)),
+  streamProgress: said(profileId, titleRows(profileId, false)),
+});
+const getSeenView = (profileId) => said(profileId, getProgressView(profileId));
+const said = (profileId, rows) => {
   const state = stateFor(profileId);
-  const said = (rows) => {
-    for (const [id, p] of Object.entries(rows)) if (stoppedAtEnd(state, id, p)) rows[id] = { ...p, finished: true };
-    return rows;
-  };
-  return {
-    progress: said(getProgressView(profileId)),
-    episodeProgress: said(titleRows(profileId, true)),
-    streamProgress: said(titleRows(profileId, false)),
-  };
+  for (const [id, p] of Object.entries(rows)) if (stoppedAtEnd(state, id, p)) rows[id] = { ...p, finished: true };
+  return rows;
 };
 // `id`: a library id, a stream's, or a title's key ("tt123", "tt123:1:4").
 const stoppedAtEnd = (state, id, p) => {
@@ -2073,6 +2072,7 @@ module.exports = {
   getProgress,
   stateOf,
   getProgressView,
+  getSeenView,
   clientHistory,
   getStreamItem,
   getTitleRow,
