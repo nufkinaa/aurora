@@ -1493,8 +1493,10 @@ const resumeAhead = (dir, job, input, k) => {
   // and one a warm-up made is started when it is asked for, as always)
   if (!job.enc && !job.leadParked) return;
   const last = Math.min(k + leadMin(job), job.table.length - 1);
-  for (let m = k + 1; m <= last; m++) {
-    if (fs.existsSync(segPath(dir, m, input.fmt))) continue;
+  // (what was found on disk is not looked for again at the next request, a segment further on)
+  const seen = job.seen && k + 1 >= job.seen.from && k <= job.seen.to ? job.seen : (job.seen = { from: k + 1, to: k });
+  for (let m = seen.to + 1; m <= last; m++) {
+    if (fs.existsSync(segPath(dir, m, input.fmt))) { seen.to = m; continue; }
     if (covering(job, m)) return;
     for (const run of job.runs) if (m >= run.fromSeg && m < run.nextSeg) return; // on its way to disk
     acquire(dir, job, input, m, Date.now(), true);

@@ -155,3 +155,17 @@ test("a disk that is just full takes a part of a write and says nothing: a piece
   assert.equal(fs.statSync(jit.segPath(dir, 0, null)).size, 10000);
   J.dropJob(dir);
 });
+
+test("a film made well ahead: what comes next is looked for on the disk once, not at every request", async () => {
+  const dir = path.join(tmp, "ahead");
+  const job = jit.jobFor(dir, { key: "ahead-1", table: Array.from({ length: 200 }, (_, i) => ({ start: i * 2, dur: 2 })), per: 3 });
+  for (let k = 0; k < 120; k++) fs.writeFileSync(jit.segPath(dir, k, null), "x");
+  job.leadParked = true;
+  const { existsSync } = fs;
+  let looks = 0;
+  fs.existsSync = (f) => { looks++; return existsSync(f); };
+  try { for (let k = 0; k < 60; k++) await jit.ensureSegment(dir, job, { url: "film.mkv", extra: [], fmt: null }, k); } finally { fs.existsSync = existsSync; }
+  assert.equal(job.gen, 0);
+  assert.ok(looks < 60 * 4, `${looks} looks for 60 requests`);
+  J.dropJob(dir);
+});
