@@ -231,3 +231,28 @@ test("the server restarts after a film is in place and before its subtitles are:
   assert.equal(engine.log.added.length, 0, "nothing was fetched again");
   assert.ok(downloads.publicJob(jobOf(id)).libraryId, "it can be played from the list");
 });
+
+test("a download that was held back for an episode somebody watches is not given up on for the quiet that made", async () => {
+  await reset();
+  const [X, E] = ["1", "e"].map(HASH);
+  engine.define(X, { reported: 9e9 });
+  engine.define(E, { reported: 1.4e9 });
+  const req = film(X, { sizeBytes: 9e9 });
+  sources[req.imdbId] = [source(X, { sizeBytes: 9e9 }), source(HASH("2"), { sizeBytes: 9e9 })];
+  engine.define(HASH("2"), { reported: 9e9 });
+  const id = await start(req);
+  engine.set(X, 1, 3e9, { speed: 9e6, connections: 30 }); // (many people, none with the whole file)
+  await run(60);
+  const ep = downloads.create({ infoHash: E, fileIdx: 0, type: "show", imdbId: "tt5500999", title: "Mishap Show", season: 1, episode: 3, quality: "1080p", sizeBytes: 1.4e9, seeders: 120, smart: true, auto: "next" }).job.id;
+  downloads.markUrgent({ imdbId: "tt5500999", season: 1, episode: 3 }, T + 60 * MIN);
+  await flush();
+  engine.set(E, 1, 1e6, { speed: 1.9e6, seeders: 40, connections: 40 }); // (held for all of the 12 minutes a hold may last)
+  engine.set(X, 1, null, { speed: 24000 }); // (a trickle: no piece of 16 MB is whole for many minutes)
+  await run(10);
+  assert.ok(jobOf(id).heldBack, "held back");
+  for (let got = 1e6; jobOf(id).heldBack; got += 19e6) { engine.set(E, 1, got); await run(10); }
+  engine.set(X, 1, null, { speed: 9e6 });
+  await run(20);
+  assert.deepEqual([jobOf(id).infoHash, jobOf(id).health.state, jobOf(id).tried], [X, "ok", undefined]);
+  downloads.remove(ep);
+});

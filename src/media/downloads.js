@@ -2696,7 +2696,9 @@ function releaseVictim(id) {
   const rec = active.get(id);
   if (rec) {
     rec.heldBack = false;
-    if (rec.main.hs) rec.main.hs.slowSince = 0;   // its slow minutes were ours
+    // its quiet and slow minutes were ours: judged like one that has only just connected
+    if (rec.main.hs) rec.main.hs.slowSince = 0;
+    if (rec.main.connectedAt) rec.main.connectedAt = seams.clock();
   }
   const j = findJob(id);
   if (j) {
