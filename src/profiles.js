@@ -809,6 +809,7 @@ const rejectRequest = (reqId) => {
 // row's `last` is only persisted every few minutes; a new row or a failed password
 // is saved at once, since those are what an admin wants to see.
 const ACCESS_MAX_ROWS = 30;
+const ACCESS_MAX_GUESSES = 10; // of them, rows that never got in
 const ACCESS_TOUCH_MS = 5 * 60 * 1000;
 
 const rowsFor = (profileId) => {
@@ -827,15 +828,15 @@ const recordAccess = (profileId, { ip, device, failed = false } = {}) => {
   const now = Date.now();
   let row = rows.find((r) => r.key === key);
   if (!row) {
-    row = { key, ip: addr, device: device || null, first: now, last: now, count: 0, fails: 0 };
+    row = { key, ip: addr, device: device || null, first: now, last: now, count: failed ? 0 : 1, fails: failed ? 1 : 0 };
     rows.push(row);
-    // Oldest-seen rows fall off first so an attacker cycling IPs can't push the
-    // legitimate devices out of the list.
+    // The one not seen for the longest goes: an old guess while there are many of them,
+    // so that an attacker cycling IPs can't push the person's own devices out.
     if (rows.length > ACCESS_MAX_ROWS) {
-      rows.sort((a, b) => b.last - a.last);
-      rows.length = ACCESS_MAX_ROWS;
+      const guesses = rows.filter((r) => !r.count);
+      const from = guesses.length > ACCESS_MAX_GUESSES ? guesses : rows.filter((r) => r.count);
+      rows.splice(rows.indexOf(from.reduce((a, b) => (b.last < a.last ? b : a))), 1);
     }
-    if (failed) row.fails++; else row.count++;
     store.save(profileId);
     return;
   }

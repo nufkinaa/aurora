@@ -137,6 +137,21 @@ test("an episode left in its end credits is over for the tidy-up too", () => {
   assert.equal(profiles.getProgress("ann").t2.finished, false, "(the row stays as it was: opened again it goes on there)");
 });
 
+test("somebody guessing a password from ever new addresses does not push the person's own devices off the list", () => {
+  const phone = { ip: "10.0.0.7", device: { browser: "Chrome", os: "Android" } };
+  profiles.recordAccess("bob", phone);
+  for (let i = 0; i < 40; i++) profiles.recordAccess("bob", { ip: `203.0.113.${i}`, device: phone.device, failed: true });
+  const rows = profiles.accessFor("bob");
+  assert.ok(rows.some((r) => r.ip === "10.0.0.7"), "red before: forty strangers, and not one device of Bob's");
+  assert.ok(rows.length <= 30 && rows.some((r) => r.ip === "203.0.113.39"), "and the newest guesses are there to be seen");
+  // a phone on the road has a new address every day: a guess is seen all the same
+  store.data.access.bob = [];
+  for (let i = 0; i < 40; i++) profiles.recordAccess("bob", { ip: `198.51.100.${i}`, device: phone.device });
+  profiles.recordAccess("bob", { ip: "203.0.113.9", device: phone.device, failed: true });
+  assert.equal(profiles.accessFor("bob").length, 30);
+  assert.ok(profiles.accessFor("bob").some((r) => r.fails === 1));
+});
+
 test("a profile that is deleted takes its photo with it", () => {
   const fs = require("fs"), path = require("path");
   const file = path.join(H.config.DATA_DIR, "avatars", "cleo.jpg");
