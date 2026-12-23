@@ -122,6 +122,10 @@ export const useSkips = (p: Session) => {
     }
     // found by the server: in the file for a library episode, by its numbers for one that is not here
     const lib = !s && !!item.showId;
+    // one nobody has measured is read by the server when it is asked about
+    const askLater = (n: number) => {
+      if (live && lib && n < AUTO_ASK_MS.length) again = setTimeout(() => live && take(n + 1, api.introAuto(fileOf(p))), AUTO_ASK_MS[n]);
+    };
     const take = (n: number, answer: Promise<Segments>) => {
       Promise.all([answer, loadIgnoredIntros()])
         .then(([r, wrong]) => {
@@ -133,10 +137,9 @@ export const useSkips = (p: Session) => {
             p.creditsScene = !!r.credits.scene;
           }
           p.set({marks: p.s.marks + 1});
-          // one nobody has measured is read by the server when it is asked about
-          if (r.pending && lib && n < AUTO_ASK_MS.length) again = setTimeout(() => live && take(n + 1, api.introAuto(fileOf(p))), AUTO_ASK_MS[n]);
+          if (r.pending) askLater(n);
         })
-        .catch(() => {});
+        .catch(() => askLater(n)); // (a server that starts again, a line that was gone: no reason to do without for the whole episode)
     };
     if (lib) take(0, api.introAuto(fileOf(p)));
     else if (s?.imdbId && s.season && s.episode) take(0, api.segments({imdbId: s.imdbId, season: s.season, episode: s.episode, duration: item.duration || 0}));
