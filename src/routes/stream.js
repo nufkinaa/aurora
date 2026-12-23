@@ -763,7 +763,7 @@ router.get("/stream/transcode/:id/jit/:file", async (req, res) => {
     let hungUp = false;
     res.on("close", () => { if (!res.writableEnded) hungUp = true; });
     const file = await timed(res, "seg", () => (isInit
-      ? jit.ensureInit(dir, job, input)
+      ? jit.ensureInit(dir, job, input, { gone: () => hungUp })
       : jit.ensureSegment(dir, job, input, parseInt(m[1], 10), { gone: () => hungUp })), onDisk ? "ready" : "made");
     if (hungUp) return; // nobody to answer
     // how long a player waited for this segment — a tally, for the healer

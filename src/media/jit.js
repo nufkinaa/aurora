@@ -1109,9 +1109,10 @@ const advance = (dir, job, run) => {
     } else if (run.leadLow) {
       try { require("../lib/leadprio").step(run, run.proc && run.proc.pid, 0); } catch {}
     }
-    // An encoder far ahead of anything its reader asked for stops here. (A warm-up has
-    // its own bound, above; a copy with no reader at all yet is not "ahead" of anyone.)
-    if (run.warm == null && !waitedOn(job, run) && (job.enc || job.readers.length) && usage(job, run, Date.now()).lead >= leadMax(job)) {
+    // One far ahead of anything its reader asked for, or of where it began when nobody has
+    // asked for a piece (an iPhone that left with the head of the film), stops here. (A warm-up
+    // has its own bound, above.)
+    if (run.warm == null && !waitedOn(job, run) && usage(job, run, Date.now()).lead >= leadMax(job)) {
       console.log(`[jit] parked ${path.basename(dir)} (${leadMax(job)} segments ahead of its reader)`);
       job.leadParked = true; // (resumeAhead starts one again in time)
       stopRun(job, run);
@@ -1670,8 +1671,8 @@ const segmentAt = (table, sec) => {
 };
 
 // The fMP4 init segment (codec parameters, no media). Any producer writes
-// it first thing, so if none is running, aim one at seg0.
-const ensureInit = async (dir, job, input) => {
+// it first thing, so if none is running, aim one at seg0. `gone`: as in ensureSegment.
+const ensureInit = async (dir, job, input, { gone = null } = {}) => {
   job.lastAccess = Date.now();
   if (job.enc) input = { ...input, enc: job.encArgs || (job.encArgs = input.enc) };
   checkKept(dir, job, input);
@@ -1680,12 +1681,11 @@ const ensureInit = async (dir, job, input) => {
   const deadline = Date.now() + SEGMENT_WAIT_MS;
   while (Date.now() < deadline) {
     if (fs.existsSync(file)) return file;
-    if (job.broken) return null;
+    if (job.broken || (gone && gone())) return null;
     if (!job.producers.length) {
       if (spawns >= MAX_SPAWNS_PER_WAIT) return null;
-      if (job.enc && !admitEncode(job, input.enc.essential)) return null;
+      if (acquire(dir, job, input, 0, Date.now()) === "refused") return null;
       spawns++;
-      startProducer(dir, job, input, 0);
     }
     await tick(job);
     job.lastAccess = Date.now();
