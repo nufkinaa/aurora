@@ -222,17 +222,16 @@ const cleanTitle = (name) =>
     .replace(/\s+/g, " ")
     .trim();
 
-// "Show S01E02", "Show (1x11)", "Show 1x11"
+// "Show S01E02", "Show (1x11)", "Show 1x11", "Show Season 1 Episode 2", "Episode 2", "E02"
 const PICTURE_SIZE = /(?<!\d)\d{3,4}x\d{3,4}(?!\d)/gi; // ("1920x1080" is no season 20)
+const IN_WORDS = /(?<![^\s._-])(?:(?:season|\u05e2\u05d5\u05e0\u05d4)[\s._-]*(\d{1,4})(?!\d).*?[\s._-])?(?:(?:ep(?:isode)?|\u05e4\u05e8\u05e7)[\s._-]*|e(?=\d\d))(\d{1,4})(?!\d)/i;
 const parseEpisode = (fileName) => {
   const base = path.basename(fileName, path.extname(fileName)).replace(PICTURE_SIZE, "");
   const m =
     base.match(/S(\d{1,4})[\s._-]*E(\d{1,4})/i) ||
-    base.match(/\(?(\d{1,2})x(\d{1,3})\)?/);
-  if (m) {
-    return { season: parseInt(m[1], 10), episode: parseInt(m[2], 10) };
-  }
-  return { season: null, episode: null };
+    base.match(/\(?(\d{1,2})x(\d{1,3})\)?/) ||
+    base.match(IN_WORDS);
+  return { season: m && m[1] ? parseInt(m[1], 10) : null, episode: m ? parseInt(m[2], 10) : null };
 };
 
 // "Ted - Just Say Yes (1x1)", "Ted S01E01 Just Say Yes": the show's own name in front is
@@ -250,12 +249,14 @@ const cleanEpisodeTitle = (fileName, showTitle = "") => {
   return /^\(\d\)$/.test(cleaned) ? "" : cleaned; // ("S01E02 (2)": a second copy's mark, no name)
 };
 
-// The name as cleanEpisodeTitle knows it: "S21E1071", "S2019E01" with fewer digits.
-const shortNumbers = (fileName) =>
-  fileName.replace(PICTURE_SIZE, "").replace(/(S\d{1,2})\d*([\s._-]*E\d{1,3})\d*/i, "$1$2");
+// The name as cleanEpisodeTitle knows it: "S21E1071", "S2019E01" with fewer digits, words as numbers.
+const shortNumbers = (fileName) => {
+  const name = fileName.replace(PICTURE_SIZE, "");
+  return /S\d{1,4}[\s._-]*E\d|\dx\d/i.test(name) ? name.replace(/(S\d{1,2})\d*([\s._-]*E\d{1,3})\d*/i, "$1$2") : name.replace(IN_WORDS, "S1E1");
+};
 
 const seasonFromFolder = (relDir) => {
-  const m = relDir.match(/season[\s._-]*(\d{1,4})/i);
+  const m = relDir.match(/(?:season|\u05e2\u05d5\u05e0\u05d4|(?<![^\\/\s._-])s(?=\d))[\s._-]*(\d{1,4})/i);
   if (m) return parseInt(m[1], 10);
   return /(^|[\\/])specials$/i.test(relDir) ? 0 : null;
 };

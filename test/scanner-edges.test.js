@@ -224,6 +224,20 @@ test("a video without a number beside numbered episodes comes after them, not as
   assert.deepEqual(numbers(show("Zeta")), ["1x1 Pilot", "1x2 Episode 2", "1x3 Episode 3"]);
 });
 
+test("a season and an episode said in words, in English and in Hebrew", () => {
+  for (const f of ["Words Season 1 Episode 1.mkv", "Words Season 2 Episode 1 - The Name.mkv", "Words Season 2 Episode 12.mkv"]) put(shows, "Words", f);
+  for (const f of ["Episode 05.mkv", "Ep. 6 - Six.mkv", "E07.mkv"]) put(shows, "Late", "Season 3", f);
+  put(shows, "שטיסל", "עונה 2", "פרק 4.mkv");
+  put(shows, "Short", "S02", "Part one.mkv");
+  put(shows, "Free", "Season 1", "Free 1x05 Episode 7.mkv");
+  scanner.scan();
+  assert.deepEqual(numbers(show("Words")), ["1x1 Episode 1", "2x1 The Name", "2x12 Episode 12"]);
+  assert.deepEqual(numbers(show("Late")), ["3x5 Episode 5", "3x6 Six", "3x7 Episode 7"]);
+  assert.deepEqual(numbers(show("שטיסל")), ["2x4 Episode 4"]);
+  assert.deepEqual(numbers(show("Short")), ["2x1 Part one"]);
+  assert.deepEqual(numbers(show("Free")), ["1x5 Episode 7"]);
+});
+
 // ---------- a library folder whose drive is away (lib/libroots.js) ----------
 test("the empty mount point of a drive that is not mounted is no emptied library", async () => {
   const libroots = H.S("lib/libroots");
