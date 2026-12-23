@@ -228,6 +228,11 @@ test("a row made while half of TMDB's answers were missing is a stopgap, and doe
     const row = await similar.similar("movie", "tt7000799", 799);
     assert.equal(row.items.length, 6, "what there is, is shown");
     assert.ok(rows.get("movie|tt7000799").failed, "…and asked for again within the hour, not in a week");
+    // the next person sees it at once, and the whole one is made behind it
+    rows.set("movie|tt7000799", { ...rows.get("movie|tt7000799"), at: Date.now() - 3600e3 });
+    assert.equal((await similar.similar("movie", "tt7000799", 799)).items.length, 6);
+    assert.equal(similar._internals.making.size, 1, "nobody waits for the second making");
+    for (let i = 0; i < 100 && similar._internals.making.size; i++) await new Promise((r) => setTimeout(r, 20));
 
     const whole = { items: [{ title: "Whole", imdbId: "tt1" }], source: "tmdb", algo: ALGO, at: Date.now() - ROW_TTL - 1000 };
     rows.set("movie|tt7000799", whole);

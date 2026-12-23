@@ -196,7 +196,8 @@ const once = (key, make) => {
 const similar = async (type, imdbId, tmdbHint) => {
   const key = `${type}|${imdbId}`;
   const hit = rows.get(key);
-  const sound = !!hit && hit.algo === ALGO && !hit.failed && hit.items.length > 0;
+  // (one that TMDB answered in part is a row too: it is shown while the whole one is made)
+  const sound = !!hit && hit.algo === ALGO && (!hit.failed || hit.source === "tmdb") && hit.items.length > 0;
   const now = fresh(hit) ? null : once(key, () => makeRow(type, imdbId, tmdbHint));
   if (now && !sound) return now;
   if (now) now.catch(() => {});
