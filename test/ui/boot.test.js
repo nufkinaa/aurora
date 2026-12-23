@@ -421,6 +421,37 @@ for (const [times, what] of [[1, "it is loaded again by itself"], [2, "lost agai
   });
 }
 
+// After an update the server has the old page's files no more (404). `times`: how many loads still bring the old page.
+for (const [times, what] of [[1, "the new page comes by itself"], [2, "Try again ends on the new page"], [99, "where there is no new page the words stand; nothing goes round in a circle"]]) {
+  ui.test(`a part that an update took away: ${what}`, { allow: [/Failed to load resource|Importing a module script failed/] }, async ({ page, signIn, srv, freshProfile }) => {
+    await setMode(srv.api, "open");
+    await signIn(await freshProfile());
+    let pages = 0;
+    const gone = [];
+    page.on("response", (r) => { if (r.status() === 404 && /boot\.pack\.js/.test(r.url())) gone.push(pages); });
+    await page.route(`${srv.url}/`, async (route) => {
+      if (++pages > times) return route.continue();
+      const res = await route.fetch();
+      await route.fulfill({ response: res, body: (await res.text()).replace(/(boot\.pack\.js\?v=)\w+/g, "$1anolderone") });
+    });
+    await page.goto(`${srv.url}/`, { waitUntil: "domcontentloaded" });
+    if (times > 1) {
+      await page.waitForSelector("#not-whole button");
+      assert.equal(pages, 2, "once by itself, then it asks");
+      await page.click("#not-whole button");
+    }
+    if (times < 99) {
+      await waitForScreen(page, { timeout: 30000 });
+      assert.equal(await page.locator("#not-whole").count(), 0);
+    } else {
+      await page.waitForTimeout(2500);
+      await page.waitForSelector("#not-whole button");
+    }
+    assert.equal(pages, Math.min(times, 2) + 1);
+    assert.ok(gone.length && Math.max(...gone) <= times, `the server had it no more: ${gone}`);
+  });
+}
+
 ui.test("phone: the styles are lost for good: the words and the way on are on the screen", { viewport: PHONE, allow: [/Failed to (load resource|fetch)/] }, async ({ page, srv, signIn, freshProfile }) => {
   await signIn(await freshProfile());
   await page.route(/\/css\/aurora\.css/, (route) => route.abort());
