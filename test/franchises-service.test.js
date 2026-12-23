@@ -22,7 +22,7 @@ const SIDE = {
   entries: [e(3, "2003-05-01"), e(7, "2007-05-01"), e(8, "2008-05-01")],
 };
 const TMDB_COLL = {
-  id: "tmdb-555", name: "Other Films", the: false, priority: 0, source: "tmdb",
+  id: "tmdb-555", name: "Other Films", the: false, priority: 0, source: "tmdb", tmdbCollection: 555,
   orders: { release: [e(5, "2005-01-01"), e(6, "2006-01-01")] },
   entries: [e(5, "2005-01-01"), e(6, "2006-01-01")],
   sources: ["https://www.themoviedb.org/collection/555"],
@@ -38,9 +38,11 @@ const world = () => {
     library: { tt0000003: { id: "lib3", type: "movie", title: "F3", cover: "/img/lib3.jpg" } },
     titleMatches: {}, // imdbId -> library item found by title (its own id may differ)
     meta: {},
+    colls: {}, // TMDB collections known here
+    catalogue: [SAGA, SIDE],
   };
   service._internals.use({
-    catalogue: () => franchises.build([SAGA, SIDE]),
+    catalogue: () => franchises.build(w.catalogue),
     profiles: () => ({
       getTitleRow: () => null,
       stateOf: () => ({ titles: { ...w.films, ...w.eps }, ...w.said }),
@@ -55,6 +57,7 @@ const world = () => {
     discover: () => ({ metaCached: (type, id) => w.meta[id] || null }),
     tmdb: () => ({
       forTitle: async (id) => (id === "tt0000005" || id === "tt0000006" ? TMDB_COLL : null),
+      cached: (cid) => w.colls[cid] || null,
       cachedFor: (id) => (id === "tt0000005" || id === "tt0000006" ? TMDB_COLL : null),
       collection: async (cid) => (String(cid) === "555" ? TMDB_COLL : null),
     }),
@@ -85,6 +88,22 @@ test("a film the curated list lacks gets its TMDB collection; nothing else gets 
   assert.equal(r.franchise.line, "Part of Other Films · 1 of 2");
   assert.equal((await service.forTitle("tt0000009", null)).franchise, null);
   assert.equal((await service.forTitle("tt0000009", null, { type: "series" })).franchise, null);
+});
+
+test("a film that came after the list was written is the newest part of the listed franchise, not a second one", async () => {
+  const w = world();
+  // the saga's file ends with F4 (2004); its TMDB collection knows F5 and F6 since
+  w.catalogue = [{ ...SAGA, tmdbCollections: [555] }, SIDE];
+  w.colls[555] = TMDB_COLL;
+  assert.equal((await service.forTitle("tt0000005", "p1")).franchise.line, "Part of the Saga · 4 of 5");
+  assert.equal((await service.forTitle("tt0000001", "p1")).franchise.line, "Part of the Saga · 1 of 5");
+  assert.equal((await service.nextFor("tt0000004", "p1")).next.entry.imdbId, "tt0000005");
+  assert.deepEqual((await service.page("saga", "p1")).entries.map((x) => x.position), [1, null, 2, 3, 4, 5]);
+  assert.deepEqual((await service.page("saga", "p1", "story")).entries.map((x) => x.imdbId).slice(-3), ["tt0000003", "tt0000005", "tt0000006"]);
+  w.films.tt0000004 = { finished: true, updatedAt: 1 };
+  assert.deepEqual(service.homeRow("p1").map((x) => [x.imdbId, x.franchise.line]), [["tt0000005", "Next in the Saga · 4 of 5"]]);
+  w.films.tt0000005 = { finished: true, updatedAt: 2 };
+  assert.deepEqual(service.homeRow("p1").map((x) => [x.imdbId, x.franchise.id]), [["tt0000006", "saga"]], "one franchise, one card");
 });
 
 test("the franchise page: every entry in the order, what is on the server, what this person watched", async () => {

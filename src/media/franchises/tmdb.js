@@ -103,12 +103,13 @@ const collectionIdFor = async (imdbId, { tmdbHint = null, network = true } = {})
   return coll;
 };
 
-// Sync, cache only: the collection of a film as far as this server knows.
+// Sync, cache only: a collection, and the one of a film, as far as this server knows.
+// (no key: the store was never needed)
+const cached = (collId) => (store || config.TMDB_KEY ? asFranchise(collId, db().data.colls[collId]) : null);
 const cachedFor = (imdbId) => {
-  if (!store && !config.TMDB_KEY) return null; // (no key: the store was never needed)
+  if (!store && !config.TMDB_KEY) return null;
   const t = db().data.titles[imdbId];
-  if (!t || !t.coll) return null;
-  return asFranchise(t.coll, db().data.colls[t.coll]);
+  return t && t.coll ? cached(t.coll) : null;
 };
 
 // THE CALENDAR'S (media/calendar.js): sequels and prequels of what somebody watched.
@@ -148,4 +149,4 @@ const forTitle = async (imdbId, opts = {}) => {
   return id ? collection(id, opts) : null;
 };
 
-module.exports = { forTitle, collection, cachedFor, latestOf, learn, cleanName, _internals: { db, asFranchise, useFile: (f) => { storeFile = f; store = null; } } };
+module.exports = { forTitle, collection, cached, cachedFor, latestOf, learn, cleanName, _internals: { db, asFranchise, useFile: (f) => { storeFile = f; store = null; } } };

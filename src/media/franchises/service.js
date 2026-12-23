@@ -113,22 +113,40 @@ const onServerOf = () => {
 };
 
 // ---------- which franchises a title is in ----------
-// Curated first (best priority first); a TMDB collection only for a film the curated
-// list does not have, and not when a curated franchise already covers it.
-const franchisesFor = async (imdbId, { network = true, tmdbHint = null, type = "movie" } = {}) => {
-  const cat = D.catalogue();
-  const curated = cat.byTitle.get(imdbId) || [];
-  if (curated.length) return curated;
-  if (type === "series") return [];
-  const coll = network ? await D.tmdb().forTitle(imdbId, { tmdbHint }) : D.tmdb().cachedFor(imdbId);
-  if (!coll || !coll.orders.release.some((e) => e.imdbId === imdbId)) return [];
-  return [coll];
+// A curated franchise with the films that came out since its file was written, as far as
+// the TMDB collections it covers are known here: last, in both orders.
+const grown = (fr) => {
+  const listed = new Set(fr.entries.map((e) => e.imdbId));
+  const { date } = fr.entries[fr.entries.length - 1];
+  const more = fr.tmdbCollections
+    .flatMap((c) => (D.tmdb().cached(c) || { entries: [] }).entries)
+    .filter((e) => e.date > date && !listed.has(e.imdbId))
+    .sort((a, b) => a.date.localeCompare(b.date));
+  if (!more.length) return fr;
+  const orders = {};
+  for (const [k, list] of Object.entries(fr.orders)) orders[k] = [...list, ...more];
+  return { ...fr, entries: orders.release, orders };
+};
+
+// Curated first (best priority first); for a film the curated list does not have, the
+// curated franchise that covers its TMDB collection, or else that collection.
+const curatedFor = (imdbId) => (D.catalogue().byTitle.get(imdbId) || []).map(grown);
+const byCollection = (coll, imdbId) => {
+  if (!coll) return [];
+  const fr = D.catalogue().byTmdbCollection.get(coll.tmdbCollection);
+  return [fr && grown(fr), coll].filter((x) => x && x.entries.some((e) => e.imdbId === imdbId)).slice(0, 1);
+};
+const franchisesFor = async (imdbId, { tmdbHint = null, type = "movie" } = {}) => {
+  const curated = curatedFor(imdbId);
+  if (curated.length || type === "series") return curated;
+  return byCollection(await D.tmdb().forTitle(imdbId, { tmdbHint }), imdbId);
 };
 
 const byId = async (id, { network = true } = {}) => {
   const m = /^tmdb-(\d{1,9})$/.exec(String(id || ""));
   if (m) return D.tmdb().collection(m[1], { network });
-  return D.catalogue().byId.get(String(id || "")) || null;
+  const fr = D.catalogue().byId.get(String(id || ""));
+  return fr ? grown(fr) : null;
 };
 
 // ---------- the answers ----------
@@ -225,21 +243,18 @@ const nextFor = async (imdbId, profileId, opts = {}) => {
 const homeRow = (profileId, { limit = 12, used = null } = {}) => {
   if (!profileId) return [];
   const person = personOf(profileId);
-  const cat = D.catalogue();
   const seen = new Map();
   for (const imdbId in person.titles) {
     if (imdbId.includes(":") || !person.titles[imdbId].finished) continue;
-    for (const fr of cat.byTitle.get(imdbId) || []) seen.set(fr.id, fr);
-    if (!(cat.byTitle.get(imdbId) || []).length) {
-      const coll = D.tmdb().cachedFor(imdbId);
-      if (coll) seen.set(coll.id, coll);
-    }
+    const listed = D.catalogue().byTitle.get(imdbId);
+    for (const fr of listed || byCollection(D.tmdb().cachedFor(imdbId), imdbId)) seen.set(fr.id, fr);
   }
   if (!seen.size) return [];
   const onServer = onServerOf();
   const picks = [];
   const taken = new Set();
-  for (const fr of seen.values()) {
+  for (const known of seen.values()) {
+    const fr = known.source === "curated" ? grown(known) : known;
     const c = logic.continueFor(fr, orderFor(profileId, fr), { stateOf: person.stateOf, lastAt: person.lastAt });
     if (!c || taken.has(c.entry.imdbId) || (used && used.has(c.entry.imdbId))) continue;
     taken.add(c.entry.imdbId);
