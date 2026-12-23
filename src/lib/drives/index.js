@@ -248,6 +248,19 @@ const deps = {
     }
     if (n) store.save();
   },
+  // …and what somebody said about its subtitles' timing, and the pictures of its seek bar: all
+  // of it is kept by path and date ({ rel, size, mtimeMs } of each file, there and here)
+  carryMade: async (src, was, dst, is) => {
+    const at = new Map(is.map((f) => [f.rel, f]));
+    const files = new Map();
+    for (const f of was) {
+      const now = at.get(f.rel);
+      if (now && now.size === f.size) files.set(path.join(src, f.rel), { path: path.join(dst, f.rel), was: f.mtimeMs, now: now.mtimeMs });
+    }
+    require("../../media/sublang").moved(files);
+    require("../../media/subaudio").moved(files);
+    await require("../../media/scrubsprites").moved(files);
+  },
 };
 
 const spaceSeam = (x) => (x && x.space && x.space.total > 0 && x.space.free >= 0 ? { total: x.space.total, free: x.space.free, used: x.space.total - x.space.free } : null);

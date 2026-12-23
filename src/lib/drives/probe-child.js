@@ -386,8 +386,8 @@ const tree = ({ dir }) => {
       if (e.isSymbolicLink()) continue;
       if (e.isDirectory()) { stack.push(r); continue; }
       if (!e.isFile()) continue;
-      const size = fs.statSync(path.join(dir, r)).size;
-      files.push({ rel: r, size });
+      const { size, mtimeMs } = fs.statSync(path.join(dir, r));
+      files.push({ rel: r, size, mtimeMs });
       bytes += size;
     }
   }

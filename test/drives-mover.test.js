@@ -223,6 +223,44 @@ test("cold titles leave the fast drive when it runs low — oldest first, never 
   I.data().keepFast = true; // (not setKeepFast: that starts the mover, and the next test starts afresh)
 });
 
+// All of it is kept by the file's path and date, and both are others after a move.
+test("a moved title keeps the timing somebody chose for its subtitles, and the pictures of its seek bar", { timeout: 150000 }, async () => {
+  const subaudio = require("../src/media/subaudio");
+  const sublang = require("../src/media/sublang");
+  const scrub = require("../src/media/scrubsprites");
+  scrub._internals.deps.dir = path.join(base, "scrub");
+  lowFast();
+  const name = "Timed Film (2002)";
+  const there = film(A, name);
+  const video = path.join(there, `${name}.mkv`);
+  const srt = path.join(there, `${name}.English.srt`);
+  fs.writeFileSync(srt, Array.from({ length: 40 }, (_, i) => `${i + 1}\n00:00:${10 + i},000 --> 00:00:${10 + i},900\nWhere have you been all of this time?\n`).join("\n"));
+  sublang.enqueue({ kind: "file", path: srt });
+  for (const end = Date.now() + 20000; !sublang.idle() && Date.now() < end;) await new Promise((r) => setTimeout(r, 20));
+  assert.equal(sublang.forFile(srt).lang, "eng");
+  // "Original timing" on the file beside it; "Fix timing" on the track inside it
+  subaudio.undo({ videoPath: video, sub: { kind: "file", path: srt } });
+  const at = fs.statSync(video).mtimeMs;
+  const plan = { parts: [{ from: 0, offset: 2.5, scale: 1 }] };
+  subaudio._internals.store.data[`emb:${video}#3`] = { v: 1, subMtime: at, video, videoMtime: at, audio: 0, source: "resync", result: { verdict: "moved", apply: true, plan, words: "2.5 s later" } };
+  const pictures = path.join(base, "scrub", scrub._internals.keyOf(video, Math.floor(at)));
+  fs.mkdirSync(pictures, { recursive: true });
+  fs.writeFileSync(path.join(pictures, "index.json"), JSON.stringify({ v: scrub.V, count: 1, sheets: 1 }));
+
+  meta = { [name]: { lastPlayed: Date.now() - 200 * DAY } };
+  playing = [];
+  await fresh([A, B], { scores: { [A]: 92, [B]: 66 } });
+  await settle();
+  const here = path.join(lib(B, "Movies"), name);
+  assert.ok(!fs.existsSync(video) && fs.existsSync(path.join(here, `${name}.mkv`)), "it moved");
+  const nowAt = (f) => path.join(here, path.basename(f));
+  assert.equal((subaudio.timingOf({ kind: "file", path: nowAt(srt) }) || {}).source, "undo", "the file's own timing, still");
+  assert.deepEqual((subaudio.planFor({ kind: "emb", video: nowAt(video), index: 3 }) || {}).plan, plan, "the track stays lined up");
+  assert.equal((sublang.forFile(nowAt(srt)) || {}).lang, "eng");
+  assert.equal((scrub._internals.readIndex(nowAt(video)) || {}).count, 1, "its pictures are not made again");
+  assert.deepEqual(Object.keys(subaudio._internals.store.data).filter((k) => k.includes(there)), [], "nothing stays of the files that are gone");
+});
+
 test("a restart in the middle of a copy: the move goes on from where it stopped", { timeout: 150000 }, async (t) => {
   for (const d of [A, B]) for (const k of ["Movies", "Shows"]) fs.rmSync(lib(d, k), { recursive: true, force: true }), fs.mkdirSync(lib(d, k), { recursive: true });
   const dir = film(A, "Big Old Film (1990)", 40);
