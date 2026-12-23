@@ -100,6 +100,18 @@ test("a file that is still being copied is dated again at the next walk, though 
   assert.equal(film("Copied").sizeBytes, fs.statSync(f).size);
 });
 
+test("a title that lands while the folders are walked does not cost the walk what else it found", async () => {
+  put(shows, "Gamma", "Season 1", "Gamma S01E01.mkv");
+  await scanner.scanAsync();
+  const byHand = put(shows, "Gamma", "Season 1", "Gamma S01E02.mkv");
+  const walk = scanner.scanAsync();
+  const landed = put(movies, "Landed (2012)", "Landed (2012).mkv");
+  scanner.scan(landed);
+  await walk;
+  assert.ok(scanner.idForPath(landed));
+  assert.ok(scanner.idForPath(byHand), "the walk is made once more");
+});
+
 // ---------- a library folder whose drive is away (lib/libroots.js) ----------
 test("the empty mount point of a drive that is not mounted is no emptied library", async () => {
   const libroots = H.S("lib/libroots");

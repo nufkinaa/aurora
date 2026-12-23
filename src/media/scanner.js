@@ -1113,10 +1113,10 @@ const patched = function* (paths) {
   const snap = folders.length && lastSnap && lastSnap.sums ? yield* scanwalk.patching(lastSnap, { ...walkOpts(false), folders }) : null;
   return snap ? keepUnread(snap) : null;
 };
-// What was just read a few ms at a time is newer than a walk that is out: that one is made once more
+// What was just read is newer than a walk that is out: that one is made once more
 const overtake = () => { syncScans++; if (asyncRun) asyncAgain = asyncWalk = true; };
 const scan = (paths) => {
-  syncScans++;
+  overtake();
   return apply(slices.finish(patched(paths)) || keepUnread(scanwalk.walk(walkOpts(false))));
 };
 
