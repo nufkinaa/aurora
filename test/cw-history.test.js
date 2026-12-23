@@ -122,6 +122,25 @@ test("a late save from a device whose clock is behind: how long ago is read from
   assert.equal(profiles.setProgress("ann", e.id, 900, 3000, e, { at, sentAt: phoneNow + 5 * 60 * 1000 }), false);
 });
 
+test("minutes from the plane, delivered late, take back neither a mark nor a ✕ made since", () => {
+  const plane = Date.now() - 3600 * 1000;
+  const e = SILO("e9", 5, 1);
+  // 20 minutes on the phone with no server; back home it is marked watched on the TV first
+  profiles.markProgress("ann", [{ itemId: `stream|${e.imdbId}|5|1`, watched: true, duration: 3000 }]);
+  assert.equal(profiles.setProgress("ann", e.id, 1200, 3000, e, { at: plane, sentAt: Date.now() }), false);
+  assert.equal(profiles.getTitleRow("ann", `${e.imdbId}:5:1`).finished, true, "red before: 20 minutes in, and back on the row");
+  assert.ok(!ids("ann").includes(e.id));
+  // watched on after the mark: that counts
+  assert.equal(profiles.setProgress("ann", e.id, 1500, 3000, e, { at: Date.now() + 60 * 1000 }), true);
+  assert.equal(profiles.getTitleRow("ann", `${e.imdbId}:5:1`).finished, false);
+
+  const film = { id: `torrent|${"f9".padEnd(40, "0")}|0`, type: "movie", title: "Heat", imdbId: "tt0113277" };
+  profiles.setProgress("ann", film.id, 600, 10200, film);
+  profiles.clearProgress("ann", film.id); // the ✕ on the TV
+  assert.equal(profiles.setProgress("ann", film.id, 1200, 10200, film, { at: plane, sentAt: Date.now() }), false);
+  assert.ok(!ids("ann").includes(film.id), "red before: the film came back");
+});
+
 test("the Undo of a ✕ is written to profiles.json (the journal does not carry the lifted hide)", () => {
   const ep = SILO("u5", 4, 2);
   profiles.setProgress("bob", ep.id, 800, 3000, ep);

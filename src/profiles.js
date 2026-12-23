@@ -1178,7 +1178,11 @@ const setProgress = (profileId, itemId, position, duration, meta, opts = {}) => 
     const cur = state.progress[itemId];
     const tkey = titleKeyOf(itemId, (meta && typeof meta === "object" ? meta : null) || state.streamItems[itemId]);
     const t = tkey ? state.titles[tkey] : null;
-    if (Math.max((cur && cur.updatedAt) || 0, (t && t.updatedAt) || 0) > stamp) return false;
+    // (a mark by hand and the ✕ are history too: a mark keeps the row's old stamp, and
+    // a film's ✕ takes the row away. A series the ✕ hid stays hidden by itself.)
+    const off = !(opts && opts.undo) && state.dismissed && tkey && !tkey.includes(":") ? state.dismissed[tkey] || 0 : 0;
+    const last = (r) => (r ? Math.max(r.updatedAt || 0, (r.marked && r.markedAt) || 0) : 0);
+    if (Math.max(last(cur), last(t), off) > stamp) return false;
   }
   bumpSignals(profileId);
   const finished = duration > 0 && position / duration > 0.95;
