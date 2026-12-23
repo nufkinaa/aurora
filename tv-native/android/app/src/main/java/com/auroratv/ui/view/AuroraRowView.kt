@@ -8,6 +8,7 @@ import com.auroratv.ui.anim.AuroraClock
 import com.auroratv.ui.anim.AuroraDriver
 import com.auroratv.ui.anim.AuroraSpring
 import com.auroratv.ui.row.PaintOrder
+import com.auroratv.ui.row.RowAim
 import com.auroratv.ui.row.RowMath
 import com.facebook.react.uimanager.PixelUtil
 import com.facebook.react.views.view.ReactViewGroup
@@ -18,11 +19,7 @@ import com.facebook.react.views.view.ReactViewGroup
  * frame as the ring, however busy JS is.
  */
 class AuroraRowView(context: Context) : ReactViewGroup(context) {
-  var step = 0.0
-  var lead = 1
-  var contentLeft = 0.0
-  var count = 0
-  var most = Int.MAX_VALUE
+  val aim = RowAim()
 
   /** translateX, dp. */
   private var value = 0.0
@@ -43,10 +40,13 @@ class AuroraRowView(context: Context) : ReactViewGroup(context) {
 
   override fun requestChildFocus(child: View, focused: View) {
     super.requestChildFocus(child, focused)
-    if (step <= 0) return
-    val left = PixelUtil.toDIPFromPixel(child.left.toFloat()).toDouble()
-    val index = RowMath.indexOfLeft(left, contentLeft, step, count)
-    spring = AuroraSpring(UiTheme.slideSpring, RowMath.slideTarget(index, step, lead, most))
+    slideTo(aim.focused(leftOf(child)))
+  }
+
+  private fun leftOf(slot: View) = PixelUtil.toDIPFromPixel(slot.left.toFloat()).toDouble()
+
+  private fun slideTo(to: Double?) {
+    spring = AuroraSpring(UiTheme.slideSpring, to ?: return)
     AuroraClock.add(driver)
   }
 
@@ -60,7 +60,7 @@ class AuroraRowView(context: Context) : ReactViewGroup(context) {
   private fun melt() {
     for (i in 0 until childCount) {
       val c = getChildAt(i)
-      val a = RowMath.passed(PixelUtil.toDIPFromPixel(c.left.toFloat()) + value, contentLeft, step)
+      val a = RowMath.passed(leftOf(c) + value, aim.contentLeft, aim.step)
       if (c.alpha != a) c.alpha = a
     }
   }
@@ -77,7 +77,8 @@ class AuroraRowView(context: Context) : ReactViewGroup(context) {
   private val order = PaintOrder()
 
   override fun dispatchDraw(canvas: Canvas) {
-    melt() // (a slot may stand for another card by now)
+    melt() // (a slot may stand for another card by now, the one with the focus too)
+    focusedChild?.let { slideTo(aim.drawn(leftOf(it))) }
     order.begin(childCount) { getChildAt(it).left }
     cull.beginDraw()
     super.dispatchDraw(canvas)
@@ -95,11 +96,7 @@ class AuroraRowView(context: Context) : ReactViewGroup(context) {
     onDropped()
     value = 0.0
     translationX = 0f
-    step = 0.0
-    lead = 1
-    contentLeft = 0.0
-    count = 0
-    most = Int.MAX_VALUE
+    aim.reset()
   }
 
   fun onDropped() {

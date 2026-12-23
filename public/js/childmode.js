@@ -60,7 +60,7 @@ const recheck = () => {
 let asking = false;
 const ours = async (d, request, more) => {
   asking = true;
-  try { const r = await request; d.close(); await applyProfile(r.profile, more); } finally { asking = false; }
+  try { const r = await request; if (d) d.close(); await applyProfile(r.profile, more); } finally { asking = false; }
 };
 // The socket's word: { type: "child_mode", profileId, childMode }.
 export const onWord = (msg) => {
@@ -190,6 +190,12 @@ const forgot = (d, view) => {
     body: [f ? f.node : wrong],
     actions: [button("Back", () => whileOn(d, view)), ways.google && button("Use Google", google, { ui: "child.google" }), f && button("Turn it off", go, { primary: true, ui: "child.forgot" })],
   });
+};
+
+// …with Google, where its answer comes to a fresh page (google.js oneWindow)
+export const forgotWithGoogle = async (googleToken) => {
+  try { await ours(null, api.childModeForgot(state.profile.id, { googleToken }), { note: "You choose a new passcode next time." }); }
+  catch (e) { toast(whyNot(e)); }
 };
 
 // The menu's "Children mode" / "Leave Children mode".
