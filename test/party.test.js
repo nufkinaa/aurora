@@ -442,3 +442,22 @@ test("taken in again from a pocket after the grace: not somebody looking", () =>
   party.setAside(host, { position: 20 }, send);
   assert.deepEqual([party.get(code).state.playing, party.get(code).state.position], [false, 20]);
 });
+
+test("a jump while everyone waits for somebody: they wait there, and go on from there", () => {
+  reset();
+  const { log, send } = sentTo();
+  const p = three(send);
+  const host = mkd("h", "Elia", "pe"), slow = mkd("g", "Dana", "pd"), kim = mkd("k", "Kim", "pk");
+  party.setState(host, { playing: true, position: 100, kind: "play" }, send);
+  party.setBuffering(slow, { buffering: true, position: 100 }, send);
+  log.length = 0;
+  // (Kim's film stands like everybody's while they wait: that is what "playing: false" says)
+  party.setState(kim, { playing: false, position: 700, kind: "seek" }, send);
+  const wait = log.filter((m) => m.data.kind === "wait");
+  assert.deepEqual(wait.map((m) => m.id).sort(), ["g", "h", "k"]);
+  assert.deepEqual([wait[0].data.position, wait[0].data.waiting], [700, ["Dana"]]);
+  log.length = 0;
+  party.setBuffering(slow, { buffering: false }, send);
+  assert.deepEqual(log.filter((m) => m.data.kind === "resume").map((m) => m.id).sort(), ["g", "h", "k"], "nobody is left on a standing picture");
+  assert.deepEqual([party.get(p.code).state.playing, party.get(p.code).state.position], [true, 700]);
+});

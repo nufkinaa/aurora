@@ -378,10 +378,18 @@ const setState = (client, data, send) => {
     sendMembers(p, { type: "party_state", code: p.code, playing, position, at: stamp, now, ...(begins ? { kind: "play", by: null } : { kind, by }) }, send, key);
     return { ok: true };
   }
+  if (who) who.aside = false; // (whoever presses is there)
+  // A jump while everyone waits for somebody: they wait there, and go on from there together.
+  // (Every film stands meanwhile, the jumper's too, so its "not playing" is nobody's pause.)
+  if (kind === "seek" && p.hold) {
+    p.hold.position = position;
+    p.state = { playing: false, position, at: now };
+    sendWait(p, send);
+    return { ok: true };
+  }
   // a person's own press: whatever the party was waiting for is over
   clearWait(p);
   p.fresh = false;
-  if (who) who.aside = false; // (whoever presses is there)
   if (playing && kind === "play") {
     const sentAt = Number(data.at);
     const stamp = Number.isFinite(sentAt) && Math.abs(sentAt - now) < 3000 ? Math.min(sentAt, now) : now;
