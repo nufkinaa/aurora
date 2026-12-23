@@ -954,6 +954,16 @@ const emptyDir = (dir) => {
   removeDir(dir);
   fs.mkdirSync(dir, { recursive: true });
 };
+// THE POWER FAILED. The system writes a file's bytes up to half a minute after its name, so the
+// last pieces before it are there and empty, or zeros: the viewer who goes on from there would be
+// sent those, and told to keep them. When the computer was started after the job that made this
+// dir, what was written in the last minute goes, and is made again.
+const UNSURE_MS = 60 * 1000;
+const dropUnsure = (dir, names) => {
+  const at = names.filter((f) => /^(seg|init)/.test(f)).map((f) => [f, fs.statSync(path.join(dir, f)).mtimeMs]);
+  const last = at.reduce((m, [, t]) => Math.max(m, t), 0);
+  for (const [f, t] of at) if (t > last - UNSURE_MS) fs.unlinkSync(path.join(dir, f));
+};
 // Before a job serves or makes anything: the segments a previous job left
 // here are this job's only if they were made the same way.
 const checkKept = (dir, job, input) => {
@@ -1719,10 +1729,12 @@ const jobFor = (dir, entry, { enc = false, hw = false } = {}) => {
     if (made) {
       keptSig = made.sig;
       try {
-        for (const f of fs.readdirSync(dir)) {
+        const names = fs.readdirSync(dir);
+        for (const f of names) {
           if (/^p\d+$/.test(f)) fs.promises.rm(path.join(dir, f), { recursive: true, force: true }).catch(() => {});
           else if (f.endsWith(".part")) unlinkQuiet(path.join(dir, f));
         }
+        if (made.at < Date.now() - os.uptime() * 1000) dropUnsure(dir, names.filter((f) => !f.endsWith(".part")));
       } catch {}
       touchMade(dir);
     } else {
