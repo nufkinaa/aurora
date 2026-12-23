@@ -1288,13 +1288,14 @@ let libraryKept: Kept<Library> | null = null;
 // is next, the old spot on the bar) — and the TV's own Watch Next was written
 // from that. A Home read now waits for the writes on their way (three
 // seconds at most), and a read begun before a write is not shared after it.
-const historyWrites = new Set<Promise<unknown>>();
+// (with the title each is about, when it is about one)
+const historyWrites = new Map<Promise<unknown>, string | undefined>();
 // [round 3] the newest progress save per profile|title (progressRetry.ts)
 const saveSeq = new Map<string, number>();
 let historyGen = 0;
-const historyWrite = <T,>(p: Promise<T>): Promise<T> => {
+const historyWrite = <T,>(p: Promise<T>, itemId?: string): Promise<T> => {
   historyGen++;
-  historyWrites.add(p);
+  historyWrites.set(p, itemId);
   const done = () => {
     historyWrites.delete(p);
   };
@@ -1305,8 +1306,11 @@ const historyWrite = <T,>(p: Promise<T>): Promise<T> => {
  *  save, a ✕ on Continue Watching, a mark): Home reads again after one. */
 export const historyGeneration = (): number => historyGen;
 const HISTORY_WAIT_MS = 3000;
-const historySettled = (): Promise<unknown> | null =>
-  historyWrites.size ? Promise.race([Promise.allSettled([...historyWrites]), new Promise<void>(r => setTimeout(() => r(), HISTORY_WAIT_MS))]) : null;
+/** When the writes on their way are done, or those of one title. Null: there are none. */
+const historySettled = (itemId?: string): Promise<unknown> | null => {
+  const on = [...historyWrites].flatMap(([p, of]) => (!itemId || !of || of === itemId ? [p] : []));
+  return on.length ? Promise.race([Promise.allSettled(on), new Promise<void>(r => setTimeout(() => r(), HISTORY_WAIT_MS))]) : null;
+};
 let homeFlight: {path: string; who: string | null; gen: number; p: Promise<Home>} | null = null;
 const readHome = (path: string): Promise<Home> => {
   if (homeFlight && homeFlight.path === path && homeFlight.who === activeProfile && homeFlight.gen === historyGen) return homeFlight.p;
@@ -1926,11 +1930,20 @@ export const api = {
   mayAskHow: (profileId: string, itemId: string) => post<{ask: boolean}>(`/api/profiles/${profileId}/verdict`, {itemId, ask: true}),
   /** The answer, kept as stars. `itemId` is what was playing; the server knows its title. */
   sayHow: (profileId: string, itemId: string, verdict: How) => post<{stars: number}>(`/api/profiles/${profileId}/verdict`, {itemId, verdict}),
-  state: (profileId: string) =>
-    readAgain<ProfileState>(`/api/profiles/${profileId}/state`).then(st => {
-      lastState = {profileId, at: Date.now(), st};
+  // Read after the writes on their way, as Home is: leaving a film sends its last save and brings its
+  // page back in the same moment, and the page showed, and Resume went to, the place from before a seek.
+  // `of`: the one title whose place is wanted (the player's). What is being saved of another is not waited for.
+  state: (profileId: string, of?: string) => {
+    const read = async () => {
+      const gen = historyWrites.size ? -1 : historyGen;
+      const st = await readAgain<ProfileState>(`/api/profiles/${profileId}/state`);
+      // (an answer from beside a write may be from before it: what is kept knows better)
+      if (gen === historyGen) lastState = {profileId, at: Date.now(), st};
       return st;
-    }),
+    };
+    const wait = historySettled(of);
+    return wait ? wait.then(read) : read();
+  },
   // The state a screen read from the server within the last `maxAgeMs`, or
   // null. The title page reads it to draw Play / Resume; the player, opened
   // from that page a moment later, starts from the same answer instead of
@@ -2053,6 +2066,7 @@ export const api = {
               : {}),
             ...(extra && extra.undo ? {undo: true} : {}),
           }),
+          itemId,
         ),
       () => saveSeq.get(key) === seq,
     ).finally(() => {

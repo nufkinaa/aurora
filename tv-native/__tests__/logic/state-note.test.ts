@@ -44,6 +44,42 @@ test('a new row is added', async () => {
   expect(resumePoint(api.stateIfFresh('p1', 30000)!.progress.m1, 6000)).toBe(296);
 });
 
+// Back out of the film right after a seek: its last save and the page's read of the history leave together.
+const place = (st: {progress: Record<string, {position: number}>} | null) => st?.progress.m1?.position;
+const at = (position: number) => ok({progress: {m1: {position, duration: 6000}}});
+const left = () => {
+  api.noteProgress('p1', 'm1', 2400, 6000);
+  return api.saveProgress('p1', 'm1', 2400, 6000);
+};
+const ways = () => sent.map(s => s.method).join(' ');
+
+test('the history is read after the save that is on its way, not beside it', async () => {
+  queue(ok(), at(2400));
+  const saved = left();
+  const read = api.state('p1');
+  expect(ways()).toBe('POST');
+  await saved;
+  expect(place(await read)).toBe(2400);
+  expect(ways()).toBe('POST GET');
+});
+
+test('an answer that set out before a save is not where the film goes on from', async () => {
+  queue(at(100));
+  await api.state('p1');
+  queue(at(100), ok());
+  const read = api.state('p1');
+  await Promise.all([left(), read]);
+  expect(place(api.stateIfFresh('p1', 30000))).toBe(2400);
+});
+
+test('the next episode does not wait for the last save of the one before it', async () => {
+  queue(ok(), at(0));
+  const saved = left();
+  const read = api.state('p1', 'e2');
+  expect(ways()).toBe('POST GET');
+  await Promise.all([saved, read]);
+});
+
 test('a title left days ago and watched again just now was left just now', async () => {
   queue(ok({progress: {m1: {position: 100, duration: 6000, updatedAt: Date.now() - 3 * 86400000}}}));
   await api.state('p1');
