@@ -37,6 +37,17 @@ test('subtitles come with their first word and go with their last', async () => 
   expect(said()).not.toContain('Hello there');
 });
 
+test('and at twice the speed no later', async () => {
+  (globalThis as {fetch?: unknown}).fetch = jest.fn(async () => ({ok: true, status: 200, text: async () => 'WEBVTT\n\n00:00:05.190 --> 00:00:08.000\nHello there\n', headers: {get: () => null}}));
+  await open(film, {rate: 2});
+  await start();
+  await act(async () => mockVideo.props.onProgress({currentTime: 5, playableDuration: 60, seekableDuration: 0}));
+  await act(async () => void jest.advanceTimersByTime(90));
+  expect(said()).not.toContain('Hello there');
+  await act(async () => void jest.advanceTimersByTime(20));
+  expect(said()).toContain('Hello there');
+});
+
 describe('the marker', () => {
   test('the picture is centred on it and stays over the line, drawn there or moved by Android', () => {
     const left = (x: number) => along(x, 0, 800, 0.1, 0.9);

@@ -9,9 +9,10 @@ import {Cue, cuesAt} from '../cues';
 
 const LOOK_MS = 200;
 
-export default React.memo(function Cues({cues, time, late, sizePx, look, bottom, top, right}: {
+export default React.memo(function Cues({cues, time, rate, late, sizePx, look, bottom, top, right}: {
   cues: Cue[] | null;
   time: () => number; // where the film is, in seconds
+  rate: number; // of those in a second
   late: number; // the person's own shift, later is positive
   sizePx: number;
   look: CueLook;
@@ -30,12 +31,12 @@ export default React.memo(function Cues({cues, time, late, sizePx, look, bottom,
       const now = cuesAt(cues, at);
       setText(now.text);
       // (a film that stands has no next words)
-      timer = setTimeout(tick, at === was ? LOOK_MS : Math.max(10, Math.min(LOOK_MS, (now.till - at) * 1000)));
+      timer = setTimeout(tick, at === was ? LOOK_MS : Math.max(10, Math.min(LOOK_MS, ((now.till - at) / rate) * 1000)));
       was = at;
     };
     tick();
     return () => clearTimeout(timer);
-  }, [cues, time, late]);
+  }, [cues, time, rate, late]);
   if (!text) return null;
   return (
     <View pointerEvents="none" style={[styles.at, {bottom, top, right}, right > 0 && styles.beside]}>
