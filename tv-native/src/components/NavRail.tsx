@@ -54,7 +54,8 @@ type NodeRef = {requestTVFocus?: () => void} | null;
 // One link per mounted rail, shared by its strip and its panel.
 let railLinks = 0;
 
-export default function NavRail({
+// (a title's page draws itself four times and more while it comes: the menu is the same all along)
+export default React.memo(function NavRail({
   active,
   disabled,
 }: {
@@ -310,7 +311,7 @@ export default function NavRail({
       ) : null}
     </>
   );
-}
+});
 
 // The same places, closed and open: the mark and the sections at the top, clear of the horizon that
 // crosses the strip on Home and on a title's page; Settings and the profile at the foot.
