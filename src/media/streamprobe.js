@@ -136,33 +136,18 @@ const probe = (infoHash, fileIdx) => {
 // Native HLS players keep the raw PTS clock: base 0, and EXT-X-START = offset.
 // Cached per file path: segments are immutable.
 const segStarts = new Map();
-const segmentStart = (file) => {
-  if (segStarts.has(file)) return Promise.resolve(segStarts.get(file));
-  return new Promise((resolve) => {
-    if (!config.FFPROBE) return resolve(null);
-    const proc = spawn(
-      config.FFPROBE,
-      ["-v", "error", "-show_entries", "stream=start_time", "-of", "csv=p=0", file],
-      { stdio: ["ignore", "pipe", "ignore"], windowsHide: true },
-    );
-    let out = "";
-    proc.stdout.on("data", (d) => (out += d));
-    const timer = setTimeout(() => { try { proc.kill("SIGKILL"); } catch {} }, 8000);
-    proc.on("error", () => { clearTimeout(timer); resolve(null); });
-    proc.on("close", (code) => {
-      clearTimeout(timer);
-      if (code !== 0) return resolve(null);
-      const starts = out.split(/\r?\n/).map(parseFloat).filter((n) => isFinite(n));
-      if (!starts.length) return resolve(null);
-      const r = {
-        base: Math.min(...starts),
-        offset: Math.max(0, Math.max(...starts) - Math.min(...starts)),
-      };
-      segStarts.set(file, r);
-      if (segStarts.size > 500) segStarts.clear();
-      resolve(r);
-    });
-  });
+const segmentStart = async (file) => {
+  if (segStarts.has(file)) return segStarts.get(file);
+  const told = await require("./tsstart").startsOf(file).catch(() => null);
+  const starts = told || ((await run(["-v", "error", "-show_entries", "stream=start_time", "-of", "csv=p=0", file])) || "").split(/\r?\n/).map(parseFloat).filter((n) => isFinite(n));
+  if (!starts.length) return null;
+  const r = {
+    base: Math.min(...starts),
+    offset: Math.max(0, Math.max(...starts) - Math.min(...starts)),
+  };
+  if (segStarts.size >= 500) segStarts.clear();
+  segStarts.set(file, r);
+  return r;
 };
 
 // ---------- the fMP4 (iPhone) copy job's clock ----------

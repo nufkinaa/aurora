@@ -199,6 +199,12 @@ test("refused, the file is served as it is", { skip: media.skip }, async () => {
   fs.writeFileSync(cut, all.subarray(0, all.length - 5000));
   await no(cut, /cut short|not an MP4/);
   await no(media.film("live.mkv", [...picture, ...media.x264(48), "-f", "matroska", "-live", "1"]), /no index/);
+  // a list of whole pictures that names one long after the last (counted up to it, that was 5 s of a server standing still)
+  const late = path.join(tmp, "late.mp4");
+  const at = all.lastIndexOf("stss");
+  all.writeUInt32BE(0x79000000, at + 12 + 4 * (all.readUInt32BE(at + 8) - 1));
+  fs.writeFileSync(late, all);
+  await no(late, /whole pictures/);
 });
 
 test("planFor: one answer for one file, read again when it changes; a disk that fails is an error and is asked again", { skip: media.skip }, async () => {

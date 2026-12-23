@@ -100,7 +100,7 @@ router.get("/stream/video/:id", async (req, res) => {
   if (req.query.pk === "1") {
     try { packed = await packedFilm.planFor(entry.path, stat); } catch { return onErr(); }
   }
-  if (!packed) { try { plan = await faststart.planForAsync(entry.path, stat); } catch { plan = null; } }
+  if (!packed) { try { plan = await faststart.planForAsync(entry.path, stat); } catch { return onErr(); } }
   if (res.destroyed || res.writableEnded) return;
   const total = packed ? packed.size : stat.size;
   const etag = rangeserve.etagOf(stat, packed ? "pk" : plan ? "fs" : "");
@@ -820,6 +820,10 @@ router.get("/stream/transcode/:id/:ss/index.m3u8", async (req, res) => {
     const audio = Math.max(0, Math.min(31, parseInt(req.query.a, 10) || 0)); // which audio stream (multi-dub)
     // &snd=mc / dd: the film's own channels (remux.soundOf); rides every segment URI below
     const want = soundLib.wantFromQuery(req.query.snd);
+    // (a film nobody has looked at yet, or another one under the old one's name: how many
+    // channels it has and when its clock begins is asked first, or the next list would be of
+    // another stream than this one)
+    await require("../media/metadata").probeAsync(entry.path);
     const snd = want && remux.soundOf(entry.path, audio, want).tag ? want : null;
     const dir = await timed(res, "job", () => remux.ensure(entry.path, req.params.id, { vcodec: v, ss, seek: req.query.seek === "1", fmt, vtag, audio, snd, viewer: viewerOf(req) }));
     remux.noteViewer(dir, viewerOf(req)); // whose goodbye may stop it (the bye route below)

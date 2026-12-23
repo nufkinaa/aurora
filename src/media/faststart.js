@@ -133,7 +133,8 @@ const buildAsync = async (filePath, fileSize) => {
     let r = it.next();
     while (!r.done) r = it.next((await fh.read(r.value.buf, 0, r.value.len, r.value.pos)).bytesRead);
     return r.value;
-  } catch {
+  } catch (e) {
+    if (e.syscall) throw e; // (the disk did not answer: that says nothing about the file)
     return null;
   } finally {
     if (fh) { try { await fh.close(); } catch {} }
@@ -160,7 +161,9 @@ const planFor = (filePath, stat) => {
   return plan;
 };
 // The same, built off the event loop (the route): a plan already kept is
-// answered at once; a file being looked at is looked at once.
+// answered at once; a file being looked at is looked at once. Rejects when the file could
+// not be read this time: "as it is on disk" would be other bytes under the same address, for
+// a player in the middle of the film.
 const building = new Map(); // key -> Promise<plan|null>
 const planForAsync = async (filePath, stat) => {
   if (!/\.(mp4|m4v|mov)$/i.test(filePath)) return null;
@@ -172,13 +175,12 @@ const planForAsync = async (filePath, stat) => {
   }
   if (!building.has(key)) {
     building.set(key, buildAsync(filePath, stat.size).then((plan) => {
-      building.delete(key);
       plans.set(key, { plan, at: Date.now() });
       const held = [...plans].filter(([, v]) => v.plan).sort((a, b) => a[1].at - b[1].at);
       while (held.length > KEEP) plans.delete(held.shift()[0]);
       if (plans.size > 500) for (const [k, v] of plans) if (!v.plan) plans.delete(k);
       return plan;
-    }));
+    }).finally(() => building.delete(key)));
   }
   return building.get(key);
 };
