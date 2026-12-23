@@ -91,3 +91,5 @@
   .file-bar { padding: 0 20px 6px; } .share-find { padding: 4px 20px 10px; } .share.many { height: calc(100dvh - var(--safe-t) - 28px); }
   .share .modal-foot .btn { width: auto; min-height: 50px; } .share .modal-foot .in { min-height: 50px; }
 }
+/* a small phone on its side: a show under way has a line more, and its name does not slip under the bar */
+@media (max-width: 760px) and (max-height: 480px) { .of-show .hero { min-height: calc(var(--bar-h) + 285px); } .title-page .logo-art { height: 48px; } }

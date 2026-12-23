@@ -212,10 +212,23 @@ ui.test("an iPhone on its side: nothing to read or press lies under the island, 
       }
       const high = [...document.querySelectorAll(".tabs a")].map((a) => a.getBoundingClientRect().height);
       if (Math.max(...high) > Math.min(...high) + 2) out.push(`${route}: the bar's words are ${high.map(Math.round)} high`);
+      const mark = document.querySelector("#bar .brand img, #bar .brand svg").getBoundingClientRect();
+      if (Math.abs(mark.width - mark.height) > 1) out.push(`${route}: the mark is ${Math.round(mark.width)}x${Math.round(mark.height)}`);
       return out;
     }, route));
   }
   assert.deepEqual([...new Set(bad)], []);
+});
+
+ui.test("a small iPhone on its side: the name of a show under way stands clear of the mark", { viewport: { width: 667, height: 375 }, device: { screen: { width: 667, height: 375 }, deviceScaleFactor: 2, userAgent: IPHONE } }, async ({ page, api, goto, signIn, freshProfile, lib }) => {
+  const p = await freshProfile();
+  await api.setProgress(p, lib.e1.id, 30, 45);
+  await signIn(p);
+  await goto(`#/show/${lib.show.id}`);
+  await page.locator(".title-page .btn", { hasText: "Resume" }).waitFor();
+  await page.waitForTimeout(400);
+  const [say, mark] = await page.evaluate(() => [".hero-say", "#bar .brand"].map((s) => document.querySelector(s).firstElementChild.getBoundingClientRect()));
+  assert.ok(say.top >= mark.bottom, `the name begins at ${Math.round(say.top)}, the mark ends at ${Math.round(mark.bottom)}`);
 });
 
 ui.run({ concurrency: 3 });
