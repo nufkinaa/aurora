@@ -121,6 +121,9 @@ test("somebody in the middle of a film's other version is in the middle of the f
   assert.ok(offered(await list()), "nobody played it for 94 days");
   finished("p-ann", ids.twiceA);
   assert.ok(offered(await list()), "Ann finished it, nobody else began it");
+  untouched.plays[ids.twiceA] = { at: Date.now() - 5 * DAY, by: "p-ann" };
+  assert.equal((await list()).safe.find((x) => x.ids.includes(ids.twiceA)).fileBytes, 80000, "and says what both take: \"give me 100 GB\" ticks until there is enough");
+  delete untouched.plays[ids.twiceA];
   partway("p-ben", other);
   untouched.plays[other] = { at: Date.now(), by: "p-ben" };
   assert.ok(!offered(await list()), "Ben is in the middle of the 720p");

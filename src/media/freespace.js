@@ -175,8 +175,10 @@ const gather = ({ days = DEFAULT_DAYS, now = Date.now() } = {}) => {
     try { list = listed(profiles, p.id); } catch {}
     return { id: p.id, name: p.name, progress, list };
   });
+  // (a film goes with all its versions: that is what comes back)
   const movies = scanner.index.movies.map((m) => ({
-    id: m.id, title: m.title, year: m.year, cover: m.cover || null, addedAt: addedAt(m), sizeBytes: m.sizeBytes || 0,
+    id: m.id, title: m.title, year: m.year, cover: m.cover || null, addedAt: addedAt(m),
+    sizeBytes: scanner.filmCopiesOf(m.id).reduce((n, c) => n + (c.sizeBytes || 0), m.sizeBytes || 0),
     streaming: inuse.streamingNow(m.id), copies: m.copies || null,
   }));
   const shows = scanner.index.shows.map((s) => ({
