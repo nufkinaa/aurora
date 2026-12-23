@@ -1521,9 +1521,16 @@ const stopPolling = () => {
   if (poller && !active.size) { clearInterval(poller); poller = null; }
 };
 
-// Fold one status answer into an attempt.
-const sample = (att, f, st, sharers, t, cfg) => {
-  if (f.fraction > att.fraction || !att.lastSampleAt) att.lastProgressAt = t; // the healer's stall clock
+// Fold one status answer into an attempt. `users`: every attempt riding on the torrent.
+// Bytes of a piece still under way are bytes arriving too: with big pieces from slow
+// people the first whole one takes many minutes. In a pack they may be a sibling's: once
+// one of them has got a piece, only this file's own count.
+const sample = (att, f, st, users, t, cfg) => {
+  const own = f.fraction > att.fraction;
+  const more = st.arrived > (att.arrived || 0);
+  if (own) att.pieceAt = t;
+  if (own || !att.lastSampleAt || (more && !users.some((u) => u.att !== att && u.att.pieceAt > att.lastProgressAt))) att.lastProgressAt = t; // the healer's stall clock
+  if (more) att.arrived = st.arrived;
   att.fraction = f.fraction;
   att.completed = f.completed;
   att.length = f.length;
@@ -1531,12 +1538,13 @@ const sample = (att, f, st, sharers, t, cfg) => {
   att.seeders = st.seeders != null ? st.seeders : st.peers || 0;
   att.connections = st.connections != null ? st.connections : st.peers || 0;
   att.rawSpeed = st.downloadSpeed || 0;
-  if (!att.metaAt) att.metaAt = t;
-  if (!att.connectedAt && (att.seeders > 0 || att.connections > 0 || att.rawSpeed > 0 || f.completed > 0)) att.connectedAt = t;
+  // (what is on disk already is being checked, which takes minutes: it is only then that it begins)
+  if (!att.metaAt || st.checking) att.metaAt = t;
+  if (!att.connectedAt && (att.seeders > 0 || att.connections > 0 || att.rawSpeed > 0 || f.completed > 0 || st.arrived > 0)) att.connectedAt = t;
   if (!att.seededAt && (att.seeders > 0 || att.rawSpeed > 0 || f.completed > 0)) att.seededAt = t;
   // aria2's speed is per TORRENT. Episodes of one pack share it, so each
   // attempt riding on the download is credited an equal share.
-  const share = att.rawSpeed / Math.max(1, sharers);
+  const share = att.rawSpeed / Math.max(1, users.length);
   att.speed = att.lastSampleAt ? dlrace.ewma(att.speed, share, t - att.lastSampleAt, cfg.speedTauSec * 1000) : share;
   att.lastSampleAt = t;
 };
@@ -1631,7 +1639,7 @@ const poll = async () => {
         const done = (st.files || []).find((x) => x.index === att.fileIndex && x.selected && x.length > 0);
         if (done) {
           const f = { ...done, completed: done.length, fraction: 1 };
-          sample(att, f, { ...st, downloadSpeed: 0 }, users.length, t, cfg);
+          sample(att, f, { ...st, downloadSpeed: 0 }, users, t, cfg);
           claimWin(job, rec, att, f, st);
           continue;
         }
@@ -1639,7 +1647,7 @@ const poll = async () => {
 
       const f = aria2.fileProgress(st, att.fileIndex);
       if (!f) continue;                       // torrent details not in yet
-      sample(att, f, st, users.length, t, cfg);
+      sample(att, f, st, users, t, cfg);
       // what the availability check needs (dlhealth.availability)
       att.engine = { files: st.files, pieceLength: st.pieceLength, numPieces: st.numPieces, bitfield: st.bitfield };
 

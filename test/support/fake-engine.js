@@ -37,7 +37,7 @@ module.exports = ({ staging, fileProgress, speed = 0, people = 0, length: defaul
       const t = get(infoHash);
       const f = t.files.find((x) => x.index === fileIndex);
       if (completed != null) f.completed = completed === "all" ? f.length : completed;
-      for (const k of ["speed", "seeders", "connections", "state", "error", "errorCode"]) if (over[k] != null) t[k] = over[k];
+      for (const k of ["speed", "seeders", "connections", "state", "error", "errorCode", "arrived", "checking"]) if (over[k] != null) t[k] = over[k];
     },
     finish(infoHash) { const t = get(infoHash); t.files[0].completed = t.files[0].length; t.speed = 1000; },
     fail(infoHash, error) { const t = get(infoHash); t.state = "error"; t.error = error; },
@@ -72,6 +72,7 @@ module.exports = ({ staging, fileProgress, speed = 0, people = 0, length: defaul
       return {
         state: t.state, error: t.error, errorCode: t.errorCode, downloadSpeed: t.speed, peers: t.seeders || t.connections,
         seeders: t.seeders, connections: t.connections, infoHash: t.infoHash,
+        arrived: t.arrived ?? t.files.reduce((n, f) => n + f.completed, 0), checking: !!t.checking,
         pieceLength: 16384, numPieces: 10, bitfield: "000",
         files: t.files.map((f) => ({ ...f })),
       };

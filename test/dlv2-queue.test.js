@@ -406,6 +406,36 @@ test("a short film lands: the catalogue knows it is seven minutes long", async (
   } finally { D.seams.minutes = known; }
 });
 
+test("big pieces from slow people: bytes that arrive count before the first whole piece is in", async () => {
+  await reset();
+  const [A, B] = ["a", "b"].map(HASH);
+  engine.define(A);
+  engine.define(B);
+  const req = movie(A);
+  sources[req.imdbId] = [source(A), source(B)];
+  const j = downloads.create(req).job;
+  await flush();
+  let arrived = 0;
+  await run(15 * 60, 10, () => engine.set(A, 1, null, { speed: 20000, connections: 2, arrived: (arrived += 200000) }));
+  assert.equal(jobOf(j.id).infoHash, A, "not given up on");
+  assert.equal(D.active.get(j.id).main.hs.state, "slow");
+  await run(5 * 60, 10, () => engine.set(A, 1, null, { speed: 0, connections: 2 }));
+  assert.equal(D.active.get(j.id).main.hs.state, "stalled", "nothing more comes");
+});
+
+test("two episodes of one pack: what the one gets does not make the other look alive", async () => {
+  await reset();
+  const A = HASH("a");
+  engine.define(A, { files: 2 });
+  const ep = (n) => downloads.create({ infoHash: A, fileIdx: n - 1, type: "show", imdbId: "tt6600950", title: "Pack Show", season: 1, episode: n, quality: "1080p", sizeBytes: 100000, seeders: 5, profile: "aaaaaaaaaaaa" }).job;
+  const [one, two] = [ep(1), ep(2)];
+  await flush();
+  let got = 0;
+  await run(6 * 60, 10, () => engine.set(A, 1, (got += 1000), { speed: 1e6, connections: 2 }));
+  assert.equal(D.active.get(one.id).main.hs.state, "ok");
+  assert.equal(D.active.get(two.id).main.hs.state, "stalled");
+});
+
 test("the bytes are all there and ffprobe says it is not a film: nothing lands, the next copy", async () => {
   await reset();
   const [A, B] = ["a", "b"].map(HASH);

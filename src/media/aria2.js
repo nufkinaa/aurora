@@ -322,7 +322,7 @@ const selectNow = async (gid, fileIndex, wanted) => {
 const status = async (gid) => {
   const st = await rpc("aria2.tellStatus", [gid, [
     "status", "errorCode", "errorMessage", "downloadSpeed", "connections", "numSeeders", "files", "infoHash",
-    "pieceLength", "numPieces", "bitfield",
+    "pieceLength", "numPieces", "bitfield", "completedLength", "verifiedLength", "verifyIntegrityPending",
   ]]);
   return {
     state: st.status,                                   // active | waiting | paused | complete | error | removed
@@ -334,12 +334,16 @@ const status = async (gid) => {
     numPieces: Number(st.numPieces || 0),
     bitfield: st.bitfield || null,
     downloadSpeed: Number(st.downloadSpeed || 0),
-    peers: Number(st.numSeeders || st.connections || 0),
+    // (they come as text, and "0" is a text like any other)
+    peers: Number(st.numSeeders) || Number(st.connections) || 0,
     // The two numbers `peers` is made of, kept apart: "connected to someone"
     // and "connected to someone who HAS the file" are different questions.
     seeders: Number(st.numSeeders || 0),
     connections: Number(st.connections || 0),
     infoHash: st.infoHash || null,
+    // Bytes in, the pieces still under way too: a file's own `completed` counts whole ones only.
+    arrived: Number(st.completedLength || 0),
+    checking: !!st.verifiedLength || st.verifyIntegrityPending === "true", // the pieces on disk, before it goes on
     files: (st.files || []).map((f) => ({
       index: Number(f.index),
       path: f.path,
