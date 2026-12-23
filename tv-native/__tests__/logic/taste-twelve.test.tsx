@@ -127,3 +127,30 @@ describe('one answer a title', () => {
     expect(mockToast).toHaveBeenCalledWith("That wasn't saved. Try again.");
   });
 });
+
+describe('looking for one', () => {
+  test('a server that does not answer is not "Nothing called …"', async () => {
+    await start();
+    await act(async () => t.setWords('dune'));
+    await flush(340);
+    expect(t.hits).toBeNull();
+    expect(mockToast).toHaveBeenCalledWith("Can't reach Aurora. Try again.");
+    mockServer.search = {results: []};
+    await act(async () => t.setWords('dune 9'));
+    await flush(340);
+    expect(t.hits).toEqual({of: 'dune 9', list: []});
+  });
+
+  test('posters that come while somebody types leave the focus with the field', async () => {
+    let come!: (d: unknown) => void;
+    mockServer.deck = new Promise(r => (come = r));
+    await start(<Taste navigation={{goBack: () => {}, replace: () => {}} as never} route={{} as never} />);
+    const all = () => tree.root.findAll(n => (n.type as unknown) === 'Focusable');
+    act(() => all().find(n => n.props.uiId === 'taste.search')!.props.onPress());
+    await act(async () => come({cards: [film(1), film(2)]}));
+    await flush();
+    const posters = all().filter(n => n.props.uiId === 'taste.love');
+    expect(posters.length).toBeGreaterThan(1);
+    expect(posters.filter(n => n.props.hasTVPreferredFocus)).toHaveLength(0);
+  });
+});

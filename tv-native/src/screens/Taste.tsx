@@ -96,7 +96,7 @@ export default function Taste({navigation, route}: NativeStackScreenProps<RootSt
         )}
         <TVFocusGuideView autoFocus style={styles.grid}>
           {list
-            ? list.map((t, i) => <Poster key={saidKey(t)} t={t} on={loves.has(saidKey(t))} mark="love" width={W} focus={claim(i)} onPress={press} />)
+            ? list.map((t, i) => <Poster key={saidKey(t)} t={t} on={loves.has(saidKey(t))} mark="love" width={W} focus={!looking && claim(i)} onPress={press} />)
             : Array.from({length: MANY}, (_, i) => <Skeleton key={i} width={W} height={W * 1.5} />)}
         </TVFocusGuideView>
         {looking && hits && !hits.list.length ? <Text style={styles.none}>{`Nothing called “${hits.of}”.`}</Text> : null}

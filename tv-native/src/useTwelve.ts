@@ -98,8 +98,10 @@ export function useTwelve(profileId: string, onLost?: () => void) {
     const t = setTimeout(() => {
       api
         .searchAll(q, {wait: true, profileId})
-        .then(r => (r.results || []).filter(x => x.imdbId).slice(0, MANY), () => [])
-        .then(list => live && setHits({of: q, list: list as Said[]}));
+        .then(
+          r => live && setHits({of: q, list: (r.results || []).filter(x => x.imdbId).slice(0, MANY) as Said[]}),
+          () => live && showToast("Can't reach Aurora. Try again."),
+        );
     }, LOOK_MS);
     return () => {
       live = false;
