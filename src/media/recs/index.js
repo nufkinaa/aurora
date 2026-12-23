@@ -79,6 +79,7 @@ const prepare = async ({ force = false } = {}) => {
   if (!force && stamp === state.stamp && state.gen > 0) return state;
   state.building = (async () => {
     try {
+      await titleindex.openSoon(); // (after a start, the first Home asks before it has been read)
       const all = scored(titleindex.all());
       // document frequencies drift slowly: recount when the index grew 5%
       if (!state.stats || force || Math.abs(all.length - state.statsN) > state.statsN * 0.05) {
