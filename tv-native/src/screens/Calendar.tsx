@@ -16,7 +16,7 @@ import TitleLine from '../components/TitleLine';
 import {artSrc, ImgSource} from '../api';
 import {useApp} from '../AppContext';
 import {Calendar as Cal, CalendarCell, CalendarEntry, CalendarGrid, CAL_WORDS, canPlay, cellLabel, cellOf, dayName, firstPick, fromDay, hasGrid, loadCalendar, monthInfo, monthKeys, monthOf, monthOpens, monthPick, monthWeeks, waitsWord} from '../calendar';
-import {noteOwnFocusMove, useFocusFallback, useIsLive, useTVKeys} from '../focus';
+import {useFocusFallback, useIsLive, useTVKeys} from '../focus';
 import {goSection} from '../navSection';
 import {RootStackParamList} from '../navigation';
 import {openItem} from '../openItem';
@@ -170,10 +170,7 @@ function Month({cal, onOpen, onPlay}: {cal: WithMonth; onOpen: (e: CalendarEntry
   useEffect(() => {
     if (!turned.current) return;
     turned.current = false;
-    const take = () => {
-      noteOwnFocusMove();
-      dayRef.current?.requestTVFocus?.();
-    };
+    const take = () => dayRef.current?.requestTVFocus?.();
     take();
     const t = setTimeout(take, 150);
     return () => clearTimeout(t);

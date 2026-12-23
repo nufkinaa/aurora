@@ -23,7 +23,8 @@ class SpringSpec(val stiffness: Double, val damping: Double) {
 
 /**
  * `Animated.spring` on the native driver. It starts from the value the last frame left, at rest: a
- * new target while moving is a new spring.
+ * new target while moving is a new spring. As in [AuroraTiming] the first frame is already one step on:
+ * otherwise a shelf under a held key stands still for one frame in four.
  */
 class AuroraSpring(private val spec: SpringSpec, private val to: Double) {
   private var from = 0.0
@@ -39,7 +40,7 @@ class AuroraSpring(private val spec: SpringSpec, private val to: Double) {
     if (last < 0) {
       from = current
       position = current
-      last = ms
+      last = ms - FRAME_MS
     }
     if (!finished) {
       time += Math.min((ms - last) / 1000.0, MAX_STEP_SEC)
@@ -75,6 +76,7 @@ class AuroraSpring(private val spec: SpringSpec, private val to: Double) {
 
   private companion object {
     const val REST = 0.001
+    const val FRAME_MS = 16L
     const val MAX_STEP_SEC = 0.064
   }
 }

@@ -2,7 +2,7 @@
 // focused one goes; and Back, which from below the first row goes to the top, and from there leaves.
 import React, {useCallback, useEffect, useMemo, useRef} from 'react';
 import {BackHandler, View} from 'react-native';
-import {noteOwnFocusMove, useFocusFallback, useIsLive} from './focus';
+import {noteOwnFocusMove, passFocus, useFocusFallback, useIsLive} from './focus';
 
 type Node = {requestTVFocus?: () => void} | null;
 
@@ -15,14 +15,15 @@ export function useListFocus(firstRow: number, toStart: () => void) {
       let fn = setters.get(index);
       if (!fn) {
         fn = n => {
-          if (n) nodes.set(index, n as unknown as Node);
-          else nodes.delete(index);
+          if (n) return void nodes.set(index, n as unknown as Node);
+          passFocus(nodes.get(index), () => nearest.current);
+          nodes.delete(index);
         };
         setters.set(index, fn);
       }
       return fn;
     },
-    [nodes, setters],
+    [nodes, setters], // eslint-disable-line react-hooks/exhaustive-deps -- `nearest` never changes
   );
   const at = useRef(0);
   const nearest = useMemo(

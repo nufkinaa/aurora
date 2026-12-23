@@ -30,7 +30,9 @@ export const useKeys = (p: Session) => {
       if (!p.s.controls || p.zone === 'scrub' || p.zone === 'skip') return p.scrubHold(t === 'longRight' ? 1 : -1);
       return p.show();
     }
-    if (!acceptTvEvent(evt)) return;
+    // (LEFT and RIGHT are answered as they come up: only then is it known whether they were held)
+    const side = t === 'left' || t === 'right';
+    if (side ? Number(evt.eventKeyAction) === 0 : !acceptTvEvent()) return;
     p.scrubStopGlide();
     p.lastTouch = Date.now();
     if (overlayOpen()) return; // the remote is the sheet's

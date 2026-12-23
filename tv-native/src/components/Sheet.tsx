@@ -1,7 +1,7 @@
 // Whatever opens over a page opens here: a dark panel at the right that bleeds into the darkened page,
 // as the rail does at the left. Focus stays inside; Back closes. A menu, a question, a form and a list of
 // people are all this one panel, so there is one place to look and one way out.
-import React, {useEffect, useRef} from 'react';
+import React, {createContext, useCallback, useEffect, useRef} from 'react';
 import {Animated, BackHandler, ScrollView, StyleSheet, Text, TVFocusGuideView, View} from 'react-native';
 import {useKeyTrap} from '../focus';
 import theme, {EASE, useTvMetrics} from '../theme';
@@ -10,6 +10,8 @@ const {colors, fontSize, motion, nav, spacing} = theme;
 // A panel's list melts at both ends. The platform draws that at every place, also at the list's own
 // ends, so its first and last line keep this much clear.
 export const LIST_FADE = {start: 12, end: 28};
+/** Brings the focus back into the panel, to what had it last. */
+export const PanelFocus = createContext(() => {});
 
 export default function Sheet({
   title,
@@ -41,6 +43,8 @@ export default function Sheet({
   children?: React.ReactNode;
 }) {
   useKeyTrap(true);
+  const inside = useRef<{requestTVFocus?: () => void} | null>(null);
+  const back = useCallback(() => inside.current?.requestTVFocus?.(), []);
   useEffect(() => {
     const sub_ = BackHandler.addEventListener('hardwareBackPress', () => {
       onClose();
@@ -63,7 +67,7 @@ export default function Sheet({
           {width: w + nav.feather, opacity: come, transform: [{translateX: come.interpolate({inputRange: [0, 1], outputRange: [44, 0]})}]},
           {experimental_backgroundImage: `linear-gradient(90deg, rgba(9,9,16,0) 0px, ${nav.body} ${nav.feather}px, ${nav.body} 100%)`},
         ]}>
-        <TVFocusGuideView autoFocus trapFocusUp trapFocusDown trapFocusLeft trapFocusRight style={styles.inside}>
+        <TVFocusGuideView ref={inside as never} autoFocus trapFocusUp trapFocusDown trapFocusLeft trapFocusRight style={styles.inside}>
           {head ?? (title ? (
             <Text style={styles.title} numberOfLines={3}>
               {title}
@@ -78,7 +82,7 @@ export default function Sheet({
             <View style={styles.body}>{children}</View>
           ) : (
             <ScrollView ref={scrollRef} style={styles.body} contentContainerStyle={sheetStyles.body} showsVerticalScrollIndicator={false} fadingEdgeLength={LIST_FADE}>
-              {children}
+              <PanelFocus.Provider value={back}>{children}</PanelFocus.Provider>
             </ScrollView>
           )}
           {footer ? <View style={styles.footer}>{footer}</View> : null}

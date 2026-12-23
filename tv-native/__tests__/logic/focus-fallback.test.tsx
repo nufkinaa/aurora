@@ -5,14 +5,14 @@ import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 
 jest.mock('react-native', () => ({useTVEventHandler: () => {}, TextInput: 'TextInput'}));
-jest.mock('../../src/components/Sheet', () => ({sheetStyles: {}}));
+jest.mock('../../src/components/Sheet', () => ({sheetStyles: {}, PanelFocus: require('react').createContext(() => {})}));
 jest.mock('../../src/theme', () => ({__esModule: true, default: {colors: {}}}));
 jest.mock('@react-navigation/native', () => ({NavigationContext: require('react').createContext(null)}));
 jest.mock('../../src/settle', () => ({noteMove: () => {}}));
 
 import {NavigationContext} from '@react-navigation/native';
 import Field from '../../src/components/Field';
-import {noteFocus, noteFocusLost, useFocusFallback} from '../../src/focus';
+import {noteFocus, noteFocusLost, useFocusFallback, useKeyTrap} from '../../src/focus';
 
 const Ctx = NavigationContext as unknown as React.Context<unknown>;
 const node = () => ({requestTVFocus: jest.fn()});
@@ -130,4 +130,18 @@ it('a field that has just come keeps the focus, before Android has said so', () 
   show(<><Screen target={signIn} /><Field /></>);
   jest.advanceTimersByTime(400);
   expect(signIn.requestTVFocus).not.toHaveBeenCalled();
+});
+
+// "Type somebody else's code", then Back: the panel had taken its own field for what opened it.
+it('a panel with a text field gives the focus back to what opened it', () => {
+  const Panel = () => {
+    useKeyTrap(true);
+    return <Field />;
+  };
+  const opener = node();
+  noteFocus(opener, false);
+  show(<Panel />);
+  act(() => tree!.unmount());
+  tree = null;
+  expect(opener.requestTVFocus).toHaveBeenCalledTimes(1);
 });

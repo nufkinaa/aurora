@@ -64,6 +64,23 @@ describe('while it plays', () => {
     expect(mockVideo.seeks.pop()).toBeCloseTo(1004, 0);
   });
 
+  test('an arrow told as it goes down: UP opens the sound at once and once, LEFT and RIGHT wait for the release', async () => {
+    await open(film);
+    await start();
+    await key('right', 0);
+    await wait(800);
+    expect(mockVideo.seeks).toEqual([]);
+    await key('right', 1);
+    await wait(800);
+    expect(mockVideo.seeks).toHaveLength(1);
+    await back();
+    await wait(1500);
+    await key('up', 0);
+    expect(said()).toContain('Subtitles and sound');
+    await key('up', 1);
+    expect(said().split('Subtitles and sound')).toHaveLength(2);
+  });
+
   test('a remote with keys for play and pause; the menu key is the gear', async () => {
     await open(film);
     await start();
@@ -232,6 +249,25 @@ describe('the intro', () => {
     expect(mockVideo.seeks.pop()).toBe(20);
     await report(21);
     expect(mockVideo.seeks).toEqual([]); // (once is enough: it is not taken away again)
+  });
+
+  // (it leaves the focus with someone on the bar's buttons, and the app said it had moved it: the next UP
+  // was taken for one that moved nothing, and opened the subtitles)
+  test('it comes while someone is on the bar: UP from the buttons goes to the time line, and no more', async () => {
+    mockServer.introAuto = {intro: {start: 20, end: 80}};
+    const go = (id: string) => act(async () => drawn().findAll(n => n.props.uiId === id && n.props.node)[0].props.node.requestTVFocus());
+    await open({...episode, id: 'f1', showId: 's2', showTitle: 'Fargo'}); // (nobody said "always" of this one)
+    await start(10);
+    await key('select');
+    await key('select');
+    await go('player.settings.open');
+    await key('down', 1);
+    await report(21);
+    expect(said()).toContain('Skip intro');
+    expect(mockFocus.on?.id).toContain('Settings');
+    await go('player.scrub');
+    await key('up', 1);
+    expect(mockFocus.on?.id).toContain('playing');
   });
 });
 

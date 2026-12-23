@@ -24,6 +24,8 @@ import com.auroratv.ui.input.KeyRepeatGate
 import com.facebook.react.ReactActivity
 import com.facebook.react.ReactActivityDelegate
 import com.facebook.react.ReactApplication
+import com.facebook.react.bridge.Arguments
+import com.facebook.react.bridge.ReactContext
 import com.facebook.react.defaults.DefaultNewArchitectureEntryPoint.fabricEnabled
 import com.facebook.react.defaults.DefaultReactActivityDelegate
 import com.facebook.react.uimanager.DisplayMetricsHolder
@@ -80,13 +82,6 @@ class MainActivity : ReactActivity() {
 
   // ---- keys -----------------------------------------------------------------------------------
 
-  // One press, one move: a swipe on a touchpad remote, or a bouncy key, delivers the same D-pad key
-  // twice within a few dozen milliseconds. The second press inside DOUBLE_PRESS_MS is dropped, with
-  // its key-up. (A held key repeats with repeatCount > 0 and is KeyRepeatGate's.)
-  private var lastDpadCode = 0
-  private var lastDpadAt = 0L
-  private var swallowingUp = false
-
   override fun dispatchKeyEvent(event: KeyEvent): Boolean {
     val code = event.keyCode
     // the remote's voice key, while the app wants it (VoiceModule.captureKeys)
@@ -95,28 +90,41 @@ class MainActivity : ReactActivity() {
       return true
     }
     if (isDpad(code)) {
-      val press = event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0
-      if (press && code == lastDpadCode && event.eventTime - lastDpadAt < DOUBLE_PRESS_MS) {
-        swallowingUp = true
-        return true
-      }
+      freshPress = event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0
       if (gateKey(event)) return true
-      if (press) {
-        lastDpadCode = code
-        lastDpadAt = event.eventTime
-        swallowingUp = false
-      } else if (event.action == KeyEvent.ACTION_UP && swallowingUp && code == lastDpadCode) {
-        swallowingUp = false
-        return true
-      }
     }
     return super.dispatchKeyEvent(event)
+  }
+
+  /** The arrow going down now is a press, not a held key's repeat. */
+  private var freshPress = false
+
+  /**
+   * An arrow found nowhere to go. React Native tells JS about a key when it comes UP (and calls it something
+   * else once it repeats), because until then nobody knows whether it moves the focus. This one is known: JS hears
+   * it now, and drops its release (focus.ts acceptTvEvent). Never a held key that has run to the end of a row.
+   */
+  fun arrowIsStuck(ctx: ReactContext, direction: Int) {
+    if (!freshPress) return
+    freshPress = false
+    gate.stuck(focusNow())
+    val type = when (direction) {
+      View.FOCUS_LEFT -> "left"
+      View.FOCUS_RIGHT -> "right"
+      View.FOCUS_UP -> "up"
+      View.FOCUS_DOWN -> "down"
+      else -> return
+    }
+    ctx.emitDeviceEvent("onHWKeyEvent", Arguments.createMap().apply {
+      putString("eventType", type)
+      putInt("eventKeyAction", KeyEvent.ACTION_DOWN)
+    })
   }
 
   private fun isDpad(code: Int) = code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_DPAD_DOWN ||
     code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT
 
-  // ---- a held key: one move per frame at a steady rate (KeyRepeatGate has the rule) -----------
+  // ---- one press, one move; a held key: one move per frame at a steady rate (KeyRepeatGate has the rules) ---
 
   private val gate = KeyRepeatGate()
   /** The last hardware repeat of the held key: the template of the moves made here. */
@@ -130,14 +138,16 @@ class MainActivity : ReactActivity() {
   private fun gateKey(event: KeyEvent): Boolean {
     val down = event.action == KeyEvent.ACTION_DOWN
     if (!down && event.action != KeyEvent.ACTION_UP) return false
-    if (gate.onKey(event.keyCode, down, event.repeatCount, event.eventTime) == KeyRepeatGate.Verdict.CONSUME) {
+    val swallow = gate.onKey(event.keyCode, down, event.repeatCount, event.eventTime) == KeyRepeatGate.Verdict.CONSUME
+    if (swallow && gate.repeating) {
       heldRepeat = event
       postGateFrame()
-      return true
     }
     if (gate.heldCode == 0) heldRepeat = null
-    return false
+    return swallow
   }
+
+  private fun focusNow(): View? = window?.decorView?.findFocus()
 
   private fun postGateFrame() {
     if (gateFramePosted) return
@@ -154,7 +164,7 @@ class MainActivity : ReactActivity() {
       // delay that frame's own drawing. Asynchronous, so a layout barrier cannot hold it back.
       val ev = KeyEvent.changeTimeRepeat(template, SystemClock.uptimeMillis(), gate.repeatCount)
       val msg = Message.obtain(moveHandler) {
-        if (gate.heldCode == ev.keyCode && !super.dispatchKeyEvent(ev)) moveFocus(ev.keyCode)
+        if (gate.heldCode == ev.keyCode) gate.step(::focusNow) { if (!super.dispatchKeyEvent(ev)) moveFocus(ev.keyCode) }
       }
       msg.isAsynchronous = true
       moveHandler.sendMessageAtFrontOfQueue(msg)
@@ -263,7 +273,6 @@ class MainActivity : ReactActivity() {
 
   companion object {
     private const val TAG = "AuroraTV"
-    private const val DOUBLE_PRESS_MS = 110L
     /** How long the screen stays on after the phone's last press. */
     private const val REMOTE_AWAKE_MS = 5 * 60 * 1000L
     /** The font scale this process last showed the app with (see onCreate). */

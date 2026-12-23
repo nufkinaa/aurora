@@ -1,6 +1,7 @@
 package com.auroratv.ui.view
 
 import android.view.View
+import com.auroratv.ui.UiTheme
 import com.facebook.react.bridge.ReadableArray
 import com.facebook.react.module.annotations.ReactModule
 import com.facebook.react.uimanager.ThemedReactContext
@@ -25,53 +26,35 @@ class AuroraFocusableManager : ReactViewManager() {
   @ReactProp(name = "ringKind")
   fun setRingKind(view: ReactViewGroup, v: String?) { f(view).ringKind = v ?: "white" }
 
-  @ReactProp(name = "ringWidth", defaultDouble = 0.0)
-  fun setRingWidth(view: ReactViewGroup, v: Double) { f(view).ringWidth = v }
-
-  @ReactProp(name = "ringColor", customType = "Color", defaultInt = 0)
-  fun setRingColor(view: ReactViewGroup, v: Int) { f(view).ringColor = v }
-
-  @ReactProp(name = "ringRadius", defaultDouble = 0.0)
-  fun setRingRadius(view: ReactViewGroup, v: Double) { f(view).ringRadius = v }
+  @ReactProp(name = "ringRadius", defaultDouble = Double.NaN)
+  fun setRingRadius(view: ReactViewGroup, v: Double) { f(view).ringRadius = if (v.isNaN()) UiTheme.cardRadius.toDouble() else v }
 
   @ReactProp(name = "shadowOffsetX", defaultDouble = 0.0)
   fun setShadowOffsetX(view: ReactViewGroup, v: Double) { f(view).shadowOffsetX = v }
 
-  @ReactProp(name = "shadowOffsetY", defaultDouble = 0.0)
+  @ReactProp(name = "shadowOffsetY", defaultDouble = AuroraFocusableView.SHADOW_Y)
   fun setShadowOffsetY(view: ReactViewGroup, v: Double) { f(view).shadowOffsetY = v }
 
-  @ReactProp(name = "shadowBlur", defaultDouble = 0.0)
+  @ReactProp(name = "shadowBlur", defaultDouble = AuroraFocusableView.SHADOW_BLUR)
   fun setShadowBlur(view: ReactViewGroup, v: Double) { f(view).shadowBlur = v }
 
   @ReactProp(name = "shadowSpread", defaultDouble = 0.0)
   fun setShadowSpread(view: ReactViewGroup, v: Double) { f(view).shadowSpread = v }
 
-  @ReactProp(name = "shadowColor", customType = "Color", defaultInt = 0)
+  @ReactProp(name = "shadowColor", customType = "Color", defaultInt = AuroraFocusableView.SHADOW_COLOR)
   override fun setShadowColor(view: ReactViewGroup, v: Int) { f(view).shadowColor = v }
 
   @ReactProp(name = "light")
   fun setLight(view: ReactViewGroup, v: Boolean) { f(view).light = v }
 
-  @ReactProp(name = "lightRingColor", customType = "Color", defaultInt = 0)
-  fun setLightRingColor(view: ReactViewGroup, v: Int) { f(view).lightRingColor = v }
-
-  @ReactProp(name = "lightGapColor", customType = "Color", defaultInt = 0)
-  fun setLightGapColor(view: ReactViewGroup, v: Int) { f(view).lightGapColor = v }
-
   @ReactProp(name = "highlightColor", customType = "Color")
   fun setHighlightColor(view: ReactViewGroup, v: Int?) { f(view).highlightColor = v }
 
-  @ReactProp(name = "scaleTo", defaultDouble = 1.0)
-  fun setScaleTo(view: ReactViewGroup, v: Double) { f(view).scaleTo = v }
+  @ReactProp(name = "scaleTo", defaultDouble = Double.NaN)
+  fun setScaleTo(view: ReactViewGroup, v: Double) { f(view).scaleTo = if (v.isNaN()) UiTheme.focusScale else v }
 
   @ReactProp(name = "noScale")
   fun setNoScale(view: ReactViewGroup, v: Boolean) { f(view).noScale = v }
-
-  @ReactProp(name = "edgeLeft")
-  fun setEdgeLeft(view: ReactViewGroup, v: Boolean) { f(view).edgeLeft = v }
-
-  @ReactProp(name = "edgeRight")
-  fun setEdgeRight(view: ReactViewGroup, v: Boolean) { f(view).edgeRight = v }
 
   @ReactProp(name = "holdLeft")
   fun setHoldLeft(view: ReactViewGroup, v: Boolean) { f(view).holdLeft = v }
