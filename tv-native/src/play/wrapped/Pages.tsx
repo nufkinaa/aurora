@@ -117,9 +117,13 @@ const ICONS: Record<string, string> = {
   sofa: 'M5 11V8.5A2.5 2.5 0 0 1 7.5 6h9A2.5 2.5 0 0 1 19 8.5V11M5 11a2 2 0 0 0-2 2v5h18v-5a2 2 0 0 0-4 0v1.5H7V13a2 2 0 0 0-2-2z',
 };
 
+const pictureOf = (t: Place | undefined, width: number) => (t?.poster ? imgSrc(artPath(t.poster, artPx(width)) || t.poster) : null);
+/** The pictures of all that will stand on the planet (Standing). */
+export const picturesOf = ({top}: Story, {stand}: Look) => [pictureOf(top[0], stand.top), pictureOf(top[0], stand.first), pictureOf(top[1], stand.side), pictureOf(top[2], stand.side)];
+
 function Poster({t, width}: {t: Place; width: number}) {
   const [lost, setLost] = useState(false);
-  const src = t.poster && !lost ? imgSrc(artPath(t.poster, artPx(width)) || t.poster) : null;
+  const src = lost ? null : pictureOf(t, width);
   // (the letter is for a title with no picture, not for one still on its way)
   return (
     <View style={[styles.poster, {width, height: width * 1.5}]}>
