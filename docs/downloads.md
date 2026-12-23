@@ -28,7 +28,8 @@ swarm that lives on this machine (nothing leaves it).
 2. **Queued** by class, then by who has waited longest.
 3. **Fetched** into a staging folder on the local disk.
 4. **Checked.** The file list is checked as soon as it is known (a program, an
-   archive, only a sample or another episode is a fake). The finished file must
+   archive, only a sample, another episode, or a kind of file the library does
+   not list, like `.ts`, is a fake). The finished file must
    be a real video, and its language is read from its audio tracks.
 5. **Landed**: linked (Linux, same disk) or copied into the library under a
    hidden name and then put in place, with subtitles and a cover.

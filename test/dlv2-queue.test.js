@@ -352,6 +352,23 @@ test("a fake: a program where the film should be is filed as fake (for good) and
   assert.equal(mark.exp, undefined, "a fake does not get better");
 });
 
+test("a film that comes as a kind of file the library does not list (.m2ts) is not fetched: the next copy", async () => {
+  await reset();
+  const [A, B] = ["a", "b"].map(HASH);
+  engine.define(A, { ext: ".m2ts" });
+  engine.define(B);
+  const req = movie(A);
+  sources[req.imdbId] = [source(A), source(B)];
+  const j = downloads.create(req).job;
+  await flush();
+  await run(10);
+  assert.equal(jobOf(j.id).infoHash, B);
+  engine.set(B, 1, "all");
+  await run(10);
+  await until(() => jobOf(j.id).status === "done", "the copy that can be shown");
+  assert.equal(libraryFiles(jobOf(j.id)).length, 1);
+});
+
 test("the listed file is a sample: the feature is fetched instead, from the same copy", async () => {
   await reset();
   const A = HASH("a");

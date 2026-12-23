@@ -14,6 +14,7 @@
 //   4. at most MAX_SOURCES copies per job; then it waits and tries again later.
 "use strict";
 const path = require("path");
+const config = require("../config");
 
 const MAX_SOURCES = 4;        // the original + three others
 
@@ -98,7 +99,8 @@ const chooseFallback = ({ job, streams, tried, exclude, live, accept, original }
 };
 
 // ---------- is this the right file? ----------
-const VIDEO = [".mkv", ".mp4", ".m4v", ".avi", ".mov", ".webm", ".ts", ".m2ts", ".wmv", ".mpg", ".mpeg"];
+// (what the library lists: a .ts or .wmv would land and never be seen there)
+const VIDEO = config.VIDEO_EXTENSIONS;
 const DANGER = [".exe", ".scr", ".bat", ".cmd", ".com", ".lnk", ".msi", ".vbs", ".js", ".jar", ".apk", ".ps1"];
 const ARCHIVE = /\.(zip|rar|7z|r\d\d|tar|gz)$/i;
 const JUNK = /(?<![^\s._\-\[(\\/])(?:sample|trailer|teaser|extras?|featurettes?|behind[\s._-]the[\s._-]scenes|deleted[\s._-]scenes|bonus)(?![^\s._\-\])\\/])/gi;
@@ -194,7 +196,7 @@ const checkFiles = (files, job) => {
   const biggest = list.slice().sort(bySize)[0];
   const ext = path.extname(String(biggest.path || "")).toLowerCase();
   if (DANGER.includes(ext)) return { verdict: "fake", fileIndex: null, why: `it is a program (${ext}), not a video` };
-  if (!allVideos.length) return { verdict: "fake", fileIndex: null, why: ARCHIVE.test(String(biggest.path || "")) ? "it is a packed archive, not a video" : "there is no video in it" };
+  if (!allVideos.length) return { verdict: "fake", fileIndex: null, why: ARCHIVE.test(String(biggest.path || "")) ? "it is a packed archive, not a video" : "there is no video in it that the library can show" };
   if (!videos.length) return { verdict: "fake", fileIndex: null, why: "its only video is a sample" };
   if (listed > 0 && !videos.some(bigEnough)) return { verdict: "fake", fileIndex: null, why: "its video is far smaller than the copy was listed as — a sample or a fake" };
   // a video, but not clearly this one: take what was listed (most packs name

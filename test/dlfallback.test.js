@@ -110,6 +110,17 @@ test("files: fakes — a program, an archive, no video, a lone sample", () => {
   assert.equal(F.checkFiles(files(["Film.mkv", 20e6]), { type: "movie", fileIndex: 1, sizeBytes: 0 }).verdict, "ok", "no listed size: a lone video is given the benefit of the doubt");
 });
 
+test("files: a kind of video the library does not list is not taken: it would land and never be seen", () => {
+  for (const ext of ["m2ts", "ts", "wmv", "mpg"]) {
+    const v = F.checkFiles(files([`Film.2020.1080p.${ext}`, 1.4e9]), { type: "movie", title: "Film", fileIndex: 1, sizeBytes: 1.4e9 });
+    assert.equal(v.verdict, "fake", ext);
+    assert.match(v.why, /the library can show/);
+  }
+  const both = F.checkFiles(files(["Film/STREAM/00001.m2ts", 9e9], ["Film/Film.mkv", 4e9]), { type: "movie", title: "Film", fileIndex: 1, sizeBytes: 9e9 });
+  assert.deepEqual([both.verdict, both.fileIndex], ["switch", 2]);
+  for (const ext of require("../src/config").VIDEO_EXTENSIONS) assert.equal(F.checkFiles(files([`Film${ext.toUpperCase()}`, 1.4e9]), { type: "movie", title: "Film", fileIndex: 1, sizeBytes: 1.4e9 }).verdict, "ok");
+});
+
 test("files: a word like 'extras' or 'trailer' in the release's name or the title's own makes no extra of it", () => {
   const M = (title, ...list) => F.checkFiles(files(...list), { type: "movie", title, fileIndex: 1, sizeBytes: 1.4e9 });
   assert.equal(M("Film", ["C:/tmp/abc/Film (2010) + Extras (1080p)/Film (2010).mkv", 1.4e9], ["C:/tmp/abc/Film (2010) + Extras (1080p)/Extras/Making of.mkv", 3e8]).verdict, "ok");
