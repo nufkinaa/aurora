@@ -6,6 +6,7 @@ import { playerPrefs } from "../store.js";
 import { button } from "./stage.js";
 
 const IDLE_MS = 3000; // this long without a sign of life and the controls leave
+let fsFor = null; // the episode that a film in an iPhone's own full screen gave way to
 
 export const addFace = (player) => {
   const { item, isTorrent, isEpisode, video, overlay } = player;
@@ -62,17 +63,18 @@ export const addFace = (player) => {
   const quiet = () => overlay.classList.contains("quiet");
   player.controlsHidden = quiet;
   player.controlsTimer = null;
+  player.liftCues = () => {}; // (the film may play before cues.js is there)
   const showControls = player.showControls = () => {
     // (the player has been closed: its last `pause` arrives after the clean-up, and a new timer
     // would hold the closed player and its <video>)
     if (player.exited) return;
     overlay.classList.remove("quiet");
     clearTimeout(player.controlsTimer);
-    player.controlsTimer = setTimeout(hideControls, IDLE_MS);
+    player.controlsTimer = setTimeout(() => hideControls(), IDLE_MS);
     player.liftCues(true);
   };
-  const hideControls = player.hideControls = () => {
-    if (video.paused || player.waiting() || player.panelOpen() || player.scrubDragging) return;
+  const hideControls = player.hideControls = (asked = false) => {
+    if ((video.paused && !asked) || player.waiting() || player.panelOpen() || player.scrubDragging) return;
     overlay.classList.add("quiet");
     const at = document.activeElement;
     if (at && controls.contains(at)) at.blur();
@@ -195,6 +197,14 @@ export const addFace = (player) => {
     fullBtn.title = on ? "Leave full screen" : "Full screen";
   };
   for (const ev of ["fullscreenchange", "webkitfullscreenchange"]) document.addEventListener(ev, onFull);
+  // An iPhone's own full screen shows the film and nothing of ours, and it closes with its film.
+  // The next episode opens it again with its first picture; what waits for an answer closes it.
+  // (WebKit says "displaying full screen" of the small window too)
+  const nativeFs = () => !!video.webkitDisplayingFullscreen && (video.webkitPresentationMode || "fullscreen") === "fullscreen";
+  player.leaveNativeFs = () => { try { if (nativeFs()) video.webkitExitFullscreen(); } catch {} };
+  player.keepNativeFs = (id) => { fsFor = nativeFs() ? String(id) : null; };
+  if (fsFor && location.hash.startsWith(`#/play/${encodeURIComponent(fsFor)}`)) video.addEventListener("playing", enterNativeVideoFs, { once: true });
+  fsFor = null;
 
   // ---------- what the film does ----------
   video.addEventListener("timeupdate", () => {
