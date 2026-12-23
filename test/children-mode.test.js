@@ -52,6 +52,7 @@ const apiRouter = require("../src/routes/api");
 const profilesRouter = require("../src/routes/profiles");
 const householdRouter = require("../src/routes/household");
 const adminRouter = require("../src/routes/admin");
+const groupRouter = require("../src/routes/group");
 const reportsRouter = require("../src/routes/reports");
 const { fails } = authRouter._internals;
 
@@ -101,6 +102,7 @@ const boot = async () => {
   app.use(apiRouter);
   app.use(profilesRouter);
   app.use(householdRouter);
+  app.use(groupRouter);
   app.use(adminRouter);
   const server = http.createServer(app);
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
@@ -317,6 +319,25 @@ test("what the parent reported, and is fixed since, waits for the parent", withS
   await srv.call("POST", "/api/profiles/mum/child-mode/off", { passcode: "2468" }, S);
   assert.deepEqual(await news(), ["The end of Horror is cut off"]);
   assert.deepEqual(await news(), [], "once");
+}));
+
+test("What do we watch tonight: a child's screen or a child who comes later sees no card above the age", withServer("closed", async (srv) => {
+  await family();
+  const [D, M] = [signIn("dad"), signIn("mum")];
+  await srv.call("POST", "/api/profiles/mum/child-mode", { maxAge: 7, newPasscode: "2468" }, M);
+  const room = async () => (await srv.call("POST", "/api/profiles/dad/group", { settings: { kind: "movie", mood: "any", length: "any" }, device: "d-1" }, D)).body.session.code;
+  const start = async (code) => (await srv.call("POST", `/api/profiles/dad/group/${code}/start`, { device: "d-1" }, D)).body.session.deck.map((c) => c.title).sort();
+  const join = (code, more = {}) => srv.call("POST", "/api/profiles/mum/group/join", { code, device: "m-1", ...more }, M);
+
+  const tv = await room();
+  assert.equal((await join(tv, { role: "screen" })).status, 200);
+  assert.deepEqual(await start(tv), ["Cartoon"], "the cards are on the child's screen");
+
+  const late = await room();
+  assert.ok((await start(late)).includes("Horror"), "two grown-ups' evening so far");
+  const no = await join(late);
+  assert.deepEqual([no.status, no.body.error], [403, "Not for everyone's age in this group"]);
+  assert.equal((await srv.call("GET", `/api/profiles/dad/group/${late}?device=d-1`, null, D)).body.session.members.length, 1, "nobody waits for a child who isn't in");
 }));
 
 test("an address in capitals, or with a slash at its end, is filtered like any other", withServer("closed", async (srv) => {
