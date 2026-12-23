@@ -411,14 +411,16 @@ test("the first slow film since the server started, on a slow drive with idle CP
       };
       const film = (key, share) => { for (let s = 0; s <= 24; s += 2) { budget.progress(key, s * 0.5, true); seconds(2, share); } };
       seconds(60, 0.02);
-      film({ cost: 8 }, 0.2); // half the film's own speed: the network drive has no more
+      film({ cost: 8 }, 0.12); // half the film's own speed: the network drive has no more
       assert.equal(budget.overloaded(), false);
       assert.deepEqual(m.shed, []);
       assert.equal(budget.admit({ cost: 1.23, running: 1.23 }).ok, true, "the next viewer is let in");
+      assert.equal(budget.presetNow(), "superfast", "nor is every picture made softer for half an hour: the CPUs had time enough");
       // the same with the CPUs full, and by us: that is what it is for
       seconds(3600, 0.02);
       film({ cost: 16 }, 0.97);
       assert.equal(budget.overloaded(), true);
+      assert.equal(budget.presetNow(), "ultrafast");
     });
   } finally { config.MEASURE = measure; }
 });

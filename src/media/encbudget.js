@@ -44,6 +44,8 @@ const BEHIND_SPEED = 1.0; // film seconds per second
 const BEHIND_FOR_MS = 15 * 1000;
 const OVERLOAD_HOLD_MS = 30 * 1000;
 const BUSY_CPU = 0.85;
+// Under this nobody is computing: a slow encode waits for its film (a network drive, a disk).
+const IDLE_CPU = 0.2;
 
 const deps = {
   cpus: () => os.cpus(),
@@ -364,13 +366,13 @@ const judge = (key, p, now) => {
   if (s == null || s >= BEHIND_SPEED) return;
   // only when it was being waited on the whole time (a reader was short of film)…
   if (!p.samples.every((x) => x.waited || now - x.t > BEHIND_FOR_MS * 2)) return;
+  const busy = sampleCpu();
   // (whoever the load is: the next encoders on this machine are started at
-  // the faster preset for a while — presetNow)
-  state.slowAt = now;
-  state.slowSpeed = s;
+  // the faster preset for a while — presetNow. With no load at all a softer picture
+  // would bring the film no sooner)
+  if (busy == null || busy >= IDLE_CPU) { state.slowAt = now; state.slowSpeed = s; }
   // …and the CPUs are busy: a torrent that is slow to arrive also makes an
   // encoder slow, and refusing other viewers would not help it
-  const busy = sampleCpu();
   if (busy != null && busy < BUSY_CPU) return;
   // …and it is AURORA's encoders that keep them busy. When other programs slow an
   // encode, refusing our own viewers does not give their CPU back: the gate closes
