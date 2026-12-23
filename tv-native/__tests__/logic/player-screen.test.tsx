@@ -3,6 +3,7 @@
 import {act} from 'react-test-renderer';
 import {back, close, drawn, episode, film, key, last, mockBack, mockFocus, mockPlayed, mockSent, mockServer, mockVideo, nav, next, open, press, report, said, start, told, wait} from './player-rig';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import {ApiError} from '../../src/api';
 import {cueBeside, cueRoom} from '../../src/playback/face/Face';
 import {HOLD_SAFETY_MS, holdDistance, holdVmax} from '../../src/playback/scrubAccel';
 import {activePlayer} from '../../src/remote/player';
@@ -207,6 +208,16 @@ describe('the panels', () => {
     expect(mockFocus.on?.id).toContain('Name 4');
     await press('Name 3');
     expect(nav.replace).toHaveBeenCalledWith('Player', expect.objectContaining({id: 'e3'}));
+  });
+
+  test('the episodes of a short season: all of them are there, once each, whatever files there are', async () => {
+    const files = [1, 2, 3, 3, 4, 5, 6].map((n, i) => ({id: n === 4 ? 'e4' : `f${i}`, season: 1, episode: n, title: `Name ${n}`}));
+    await open(episode, {}, (id: string) => (id === 's1' ? {id, type: 'show', title: 'Dark', seasons: [{number: 1, episodes: files}]} : {...episode, id}));
+    await start();
+    await key('down');
+    await wait(100);
+    expect(said().match(/Name \d/g)).toEqual([1, 2, 3, 4, 5, 6].map(n => `Name ${n}`));
+    expect(drawn().findAll(n => n.props.getItemLayout)[0].props.initialScrollIndex).toBe(0); // (else the first ones are never drawn)
   });
 
   test('Who is this?: beside the standing picture, the subtitles make room, Back returns to the bar', async () => {
@@ -710,6 +721,12 @@ describe('when it stops', () => {
     await open({id: 'x', title: 'Lost'}, {}, () => Promise.reject(new Error('gone')));
     expect(said()).toContain("Can't reach Aurora");
     expect(mockFocus.on?.id).toContain('Try again');
+  });
+
+  test('an answer without words is said in words, not as the address that was asked', async () => {
+    await open({id: 'x', title: 'Lost'}, {}, () => Promise.reject(new ApiError(503, '503 /api/item/x?profile=me')));
+    expect(said()).toContain("Aurora didn't answer");
+    expect(said()).not.toContain('/api/');
   });
 });
 

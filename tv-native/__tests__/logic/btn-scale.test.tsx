@@ -44,3 +44,7 @@ test('no button is white at rest, the primary one neither; its words are drawn i
   });
   expect((StyleSheet.flatten(words.root.findByType('Text' as never).props.style) as {color: string}).color).toBe('#123456');
 });
+
+test('LEFT that must not go to a card below is held by the button', () => {
+  expect(props(<Btn label="Play" edgeLeft holdLeft onPress={() => {}} />)).toMatchObject({edgeLeft: true, holdLeft: true});
+});

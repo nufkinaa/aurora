@@ -989,6 +989,9 @@ export type SearchSuggestion = {
   count?: number;
 };
 
+/** What went wrong, for people: the server's own words. (An answer without any has "503 /api/…" for its message, and that is for a report.) */
+export const saidOf = (e: {message?: string}): string => (e.message && !/^\d{3} \//.test(e.message) ? e.message : "Aurora didn't answer. Try again in a moment.");
+
 export type GoneTitle = {imdbId: string | null; type: 'movie' | 'show'; title: string; season?: number; episode?: number};
 class ApiError extends Error {
   status: number;

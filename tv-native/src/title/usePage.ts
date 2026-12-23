@@ -387,7 +387,9 @@ export function usePage(
     if (seen && ready) titleShown(!here);
   }, [seen, ready, here]);
 
-  const nothing = ready && (t.isShow && !episodesOf(t).length ? 'No episodes yet' : !file && !canGet ? 'Not on this server' : null);
+  const none = ready && t.isShow && !episodesOf(t).length;
+  const again = none && know.unsaid; // (there may be a hundred: nobody has said)
+  const nothing = again ? null : none ? 'No episodes yet' : ready && !file && !canGet ? 'Not on this server' : null;
   return {
     page,
     setSeason: setPicked,
@@ -401,11 +403,13 @@ export function usePage(
       : null,
     /** The one button: its word (`nothing`: there is nothing it could do), and a press on it. */
     act: {
-      word: waiting ? 'Keep browsing' : nothing || (ready ? playWord(t, place, !!asked, !brief) : firstWord(card)),
+      word: waiting ? 'Keep browsing' : again ? 'Try again' : nothing || (ready ? playWord(t, place, !!asked, !brief) : firstWord(card)),
       nothing: !!nothing,
+      /** It plays something. */
+      plays: !waiting && !nothing && !again,
       busy: asking || eager,
       looking: asking,
-      press: () => (waiting ? leave() : sure ? play(place.ep) : setEager(true)),
+      press: () => (waiting ? leave() : again ? know.retry() : sure ? play(place.ep) : setEager(true)),
     },
   };
 }
