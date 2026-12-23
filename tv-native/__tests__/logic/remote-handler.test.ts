@@ -423,6 +423,21 @@ describe('key pacing', () => {
     expect(at[3]).toEqual(['up', 5000]);
   });
 
+  test('Back, Back, Back, and the first one leaves Aurora: the others are not pressed when it is opened again', async () => {
+    let t = 1000;
+    const at: number[] = [];
+    let open = () => {};
+    const press = createPacer(async () => !!at.push(t), 130, {now: () => t, sleep: () => new Promise(r => (open = r))});
+    const all = [press('back'), press('back'), press('back')];
+    await all[0];
+    for (let i = 0; i < 5; i++) await Promise.resolve();
+    t += 20 * 60000; // (the wait stood still: somebody opens Aurora twenty minutes later)
+    open();
+    expect(await Promise.all(all)).toEqual([true, false, false]);
+    expect(at).toEqual([1000]);
+    expect(await press('back')).toBe(true);
+  });
+
   test('a press that fails does not jam the ones after it', async () => {
     let n = 0;
     const press = createPacer(

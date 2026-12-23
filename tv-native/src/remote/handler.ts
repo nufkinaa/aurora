@@ -295,7 +295,9 @@ export function answer(
 /** Key presses one after another, never closer than `gapMs` apart — however
  *  the network bunched them. (MainActivity drops a second press of the same
  *  D-pad key within 110 ms, as it must for a bouncy remote: two phone presses
- *  that arrive together must not look like one.) */
+ *  that arrive together must not look like one.) The wait stands still while
+ *  the app is away — a few Backs, the first of which left Aurora: what is left
+ *  of them is dropped, or it would leave again whoever opens it next. */
 export function createPacer<K>(
   press: (key: K) => Promise<boolean>,
   gapMs: number,
@@ -307,9 +309,11 @@ export function createPacer<K>(
   let chain: Promise<unknown> = Promise.resolve();
   let lastAt = -Infinity;
   return (key: K): Promise<boolean> => {
+    const asked = clock.now();
     const run = chain.then(async () => {
       const wait = lastAt + gapMs - clock.now();
       if (wait > 0) await clock.sleep(wait);
+      if (clock.now() - asked > ANSWER_MS) return false; // (the phone has been told it did not work)
       lastAt = clock.now();
       return press(key);
     });
