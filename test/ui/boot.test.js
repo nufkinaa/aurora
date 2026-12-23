@@ -391,7 +391,7 @@ ui.test("the server does not answer at the start: Downloads, lit, saying so; it 
   let down = true;
   await page.route(/\/api\//, (route) => (down ? route.abort() : route.continue()));
   await page.goto(`${srv.url}/#/movie/${lib.film1.id}`);
-  const says = page.locator(".dl-note", { hasText: "No connection" });
+  const says = page.locator(".dl-note", { hasText: "Can't reach Aurora" });
   await says.waitFor();
   assert.equal(await page.getAttribute("#dock [aria-current]", "data-place"), "downloads");
   down = false;

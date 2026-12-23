@@ -6,6 +6,7 @@ import {capital, sinceWords} from './when';
 const DAY = 86400e3;
 const FAILED_FOR = 7 * DAY; // then a failed one is forgotten
 const READY_FOR = 30 * DAY;
+const LISTED_IN = 3600e3; // (done, and the library has not listed it yet: longer than this it never will)
 const ms = (iso?: string | null) => Date.parse(iso || '') || 0;
 export const jobName = (j: MyDownload) => (j.label || j.title || '').replace(/ — another version$/, '');
 
@@ -43,8 +44,8 @@ export const failedWords = (j: MyDownload, admin = 'the admin'): string => {
 
 // what is being fetched first, then what waits its turn, then what waits for a yes
 const RANK: Record<string, number> = {done: 0, downloading: 0, approved: 1, pending: 2};
-export const movingOf = (jobs: MyDownload[]) =>
-  jobs.filter(j => j.mine && !j.smart && j.status in RANK && !(j.status === 'done' && j.libraryId)).sort((a, b) => RANK[a.status] - RANK[b.status] || ms(a.at) - ms(b.at));
+export const movingOf = (jobs: MyDownload[], now = Date.now()) =>
+  jobs.filter(j => j.mine && !j.smart && j.status in RANK && !(j.status === 'done' && (j.libraryId || (j.doneAt && now - ms(j.doneAt) > LISTED_IN)))).sort((a, b) => RANK[a.status] - RANK[b.status] || ms(a.at) - ms(b.at));
 /** (not what the person stopped themselves) */
 export const failedOf = (jobs: MyDownload[], now = Date.now()) =>
   jobs
@@ -89,6 +90,6 @@ export function readyOf(jobs: MyDownload[], progress: ProfileState['progress'] |
 
 /** The page in a line, for Settings: exactly what stands on it. */
 export const pageLine = (jobs: MyDownload[], progress?: ProfileState['progress'], now = Date.now()): string => {
-  const [moving, ready, lost] = [movingOf(jobs).length, readyOf(jobs, progress, now).length, failedOf(jobs, now).length];
+  const [moving, ready, lost] = [movingOf(jobs, now).length, readyOf(jobs, progress, now).length, failedOf(jobs, now).length];
   return [moving && `${moving} on the way`, ready && `${ready} ready`, lost && `${lost} not found`].filter(Boolean).join(', ');
 };

@@ -5,10 +5,10 @@ import { blurOf } from "./blur.js";
 import { warmOffer, warmReset, warmGo } from "./warm.js";
 import { icons } from "./icons.js";
 import { holdBack } from "./back.js";
+import "./keyboard.js";
 import { land } from "./land.js";
 import { pullAway } from "./pull.js";
 import { ls } from "./store.js";
-import "./keyboard.js"; // (sheets stand on an iPhone's keyboard, not behind it)
 export { icons };
 
 export const $ = (sel, root = document) => root.querySelector(sel);

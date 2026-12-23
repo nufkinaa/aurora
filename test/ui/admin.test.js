@@ -191,7 +191,7 @@ ui.test("an iPhone's keyboard: a panel stands on it, buttons and all, and comes 
   await page.waitForTimeout(400);
   assert.ok(await foot() >= 380, `the button is ${await foot()} px from the bottom`);
   await page.evaluate(() => { document.activeElement.blur(); keyboard(24); }); // (iOS 26 leaves a little)
-  await page.waitForFunction(() => getComputedStyle(document.documentElement).getPropertyValue("--kb").trim() === "0px");
+  await page.waitForFunction(() => getComputedStyle(document.documentElement).getPropertyValue("--keys").trim() === "0px");
 });
 
 ui.test("on a phone what waits for an answer stands above who is watching; the name of Aurora's own password is there for the phone's list", { viewport: PHONE }, async ({ page, srv, api, freshProfile }) => {

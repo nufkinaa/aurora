@@ -1,26 +1,21 @@
-// An iPhone's or iPad's keyboard lies over the page and moves nothing out of its way
-// (WebKit has no interactive-widget: bugs.webkit.org 259770), so the buttons at the foot
-// of a sheet end up behind it. While somebody types, --kb is how much of the page it
-// covers at the bottom; sheets stand on it (css/n/kit.css .modal-backdrop, admin.css .sheet).
-// (ui.js, which asks for this file, is also read by tests that have no window)
-const seen = typeof window === "undefined" ? null : window.visualViewport;
-const TYPES = /^(text|search|email|password|tel|url|number)$/;
-const typing = () => {
-  const e = document.activeElement;
-  return !!e && (e.tagName === "TEXTAREA" || (e.tagName === "INPUT" && TYPES.test(e.type)));
-};
+// A phone's keyboard lies over the page, and only the visual viewport is told. While it is up a
+// dialog stands on it (html.keys-up, css/n/kit.css), so the field it opened with is seen: the
+// site focuses with preventScroll, and an iPhone keeps to that.
+const LEAST = 120; // (less than this is one of the browser's own bars)
+const ROOM = 260; // less left over it (a phone on its side): the phone scrolls to the field by itself
+const vv = typeof window !== "undefined" && window.visualViewport;
+
 let was = 0;
-const measure = () => {
-  // (not while the page is pinched larger; and only while typing: iOS 26 leaves the seen
-  // part a little shorter after the keyboard has gone)
-  const covered = typing() && seen.scale < 1.02 ? Math.round(innerHeight - seen.height - seen.offsetTop) : 0;
-  const kb = covered > 80 ? covered : 0;
-  if (kb === was) return;
-  was = kb;
-  document.documentElement.style.setProperty("--kb", `${kb}px`);
+const tell = () => {
+  const root = document.documentElement;
+  const keys = vv.scale > 1.05 ? 0 : root.clientHeight - vv.height;
+  const covered = keys < LEAST || vv.height < ROOM ? 0 : Math.max(0, Math.round(keys - vv.offsetTop)); // (offsetTop: what the phone has scrolled away already)
+  if (covered === was) return;
+  was = covered;
+  root.classList.toggle("keys-up", covered > 0);
+  root.style.setProperty("--keys", `${covered}px`);
+  // (a long sheet has just become shorter: the field may have gone below its fold)
+  const at = covered && document.activeElement;
+  if (at && at.closest(".modal-body")) at.scrollIntoView({ block: "nearest" });
 };
-if (seen) {
-  seen.addEventListener("resize", measure);
-  seen.addEventListener("scroll", measure);
-  document.addEventListener("focusout", () => setTimeout(measure, 60));
-}
+if (vv) for (const t of ["resize", "scroll"]) vv.addEventListener(t, tell);

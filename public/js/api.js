@@ -204,6 +204,8 @@ const json = async (url, options = {}, attempt = 0) => {
     // (refused by the age gate: children mode)
     if (body && body.kids === true) err.kids = true;
     if (body && body.code) err.code = body.code;
+    // (a title whose file has gone: what it was, and where it is now: gone.js)
+    if (body && (body.was || body.now)) { err.was = body.was || null; err.now = body.now || null; }
     // (auth-round) which input the refusal belongs to, and a 429's wait in seconds
     if (body && typeof body.field === "string") err.field = body.field;
     if (body && typeof body.retryAfter === "number") err.retryAfter = body.retryAfter;
@@ -696,7 +698,7 @@ export const api = {
   downloadSeen: (id, profile) => post(`/api/downloads/${encodeURIComponent(id)}/seen`, { profile }),
   downloadCancel: (id, profile) => post(`/api/downloads/${encodeURIComponent(id)}/cancel`, { profile }),
   // Clear a failed / declined / canceled request of yours off the page.
-  downloadDismiss: (id, profile) => post(`/api/downloads/${encodeURIComponent(id)}/dismiss`, { profile }),
+  downloadDismiss: (id, profile, undo = false) => post(`/api/downloads/${encodeURIComponent(id)}/dismiss`, { profile, ...(undo ? { undo: true } : {}) }),
 
   // "Problem with this copy? → Get another version" (src/routes/replace.js)
   replaceInfo: (libId, profile) => json(`/api/replace/${encodeURIComponent(libId)}${profile ? `?profile=${encodeURIComponent(profile)}` : ""}`),
