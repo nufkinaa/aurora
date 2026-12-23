@@ -21,8 +21,11 @@ const { arg, sleep } = require("./lib");
   await srv.stop();
   const to = `${ds.seedDir}-lived`;
   fs.rmSync(to, { recursive: true, force: true });
-  fs.cpSync(path.join(srv.root, "data"), to, { recursive: true, filter: (f) => !/[\\/]cache[\\/]blur$/.test(f) && !/\.aurora-owner\.json$/.test(f) });
-  try { fs.rmdirSync(path.join(srv.root, "data", "cache", "blur")); } catch {} // (a link: only the link)
+  // (put there whole: half a household looks like one)
+  dataset.whole(to, ".dataset.json", (at) => {
+    fs.cpSync(path.join(srv.root, "data"), at, { recursive: true, filter: (f) => !/[\\/]cache[\\/]blur$/.test(f) && !/\.aurora-owner\.json$/.test(f) });
+    fs.copyFileSync(path.join(ds.seedDir, ".dataset.json"), path.join(at, ".dataset.json"));
+  });
   fs.rmSync(srv.root, { recursive: true, force: true });
   console.log(to);
 })().catch((e) => { console.error(e); process.exit(1); });

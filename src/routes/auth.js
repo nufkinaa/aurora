@@ -247,7 +247,7 @@ const profileProof = (req, profileId) => {
 // claiming.
 const claimingOpen = (res) => {
   if (authmodeLib().get() === "closed") {
-    res.status(403).json({ error: `sign-in setup is over — ask ${config.ADMIN_NAME} for access` });
+    res.status(403).json({ error: `sign-in setup is over — ask ${adminNameFor(res.req)} for access` });
     return false;
   }
   return true;

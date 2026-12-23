@@ -81,10 +81,10 @@ const routesFor = (srv) => {
     { name: "tv tuning", path: "/api/tv/tuning", c: "tv" },
     { name: "kids status", path: "/api/kids/status", c: "web tv" },
     { name: "searches", path: `/api/profiles/${P}/searches`, c: "web tv phone" },
-    { name: "push pending", path: `/api/push/pending`, c: "web" },
+    { name: "push pending", path: `/api/push/pending?k=${"0".repeat(64)}`, c: "web" },
     { name: "household for", path: `/api/profiles/${P}/household/for`, c: "web tv phone" },
     { name: "netprobe", path: "/api/netprobe?kb=48", c: "web" },
-    { name: "tv-version.json", path: "/tv-version.json", c: "tv" },
+    // (not /tv-version.json: it is read from the app's package, and a private server has none)
     // browse / title pages
     { name: "item film", path: (i) => `/api/item/${f[i % f.length]}`, blur: true, c: "web tv phone" },
     { name: "item show", path: `/api/item/${show.id}`, blur: true, c: "web tv phone" },
@@ -95,7 +95,7 @@ const routesFor = (srv) => {
     { name: "next-episode", path: `/api/next-episode?profile=${P}&imdbId=${show.imdbId}&season=1&episode=1`, c: "web tv phone" },
     { name: "franchise for", path: `/api/franchises/for/${cat[0].imdbId}?profile=${P}`, c: "web tv phone" },
     { name: "intro auto", path: (i) => `/api/intro/auto/${e[i % e.length]}`, c: "web tv phone" },
-    { name: "segments", path: (i) => `/api/segments?itemId=${e[i % e.length]}`, c: "web tv phone" },
+    { name: "segments", path: (i) => `/api/segments?imdbId=${show.imdbId}&season=1&episode=${1 + (i % 5)}`, c: "web tv phone" },
     { name: "catalog trending", path: "/api/catalog?type=movie&category=trending&page=0", blur: true, c: "web tv phone" },
     { name: "catalog genres", path: "/api/catalog/genres?type=movie", c: "web tv phone" },
     { name: "popular", path: `/api/popular?profile=${P}`, blur: true, c: "web tv phone" },
@@ -192,7 +192,10 @@ const table = (rows) => {
   return lines.join("\n");
 };
 
-module.exports = { routesFor, ask, measure, prepare };
+// An address that is refused costs next to nothing, and says nothing about the route.
+const refused = (rows) => rows.filter((r) => !(r.status >= 200 && r.status < 400)).map((r) => `${r.name} (${r.status})`);
+
+module.exports = { routesFor, ask, measure, prepare, refused };
 
 if (require.main === module) (async () => {
   const weak = !!arg("weak");
@@ -235,6 +238,8 @@ if (require.main === module) (async () => {
   const f = saveJson(`routes${weak ? "-weak" : ""}${label ? `-${label}` : ""}.json`, out);
   console.log(table(out.rows));
   if (wantProfile) for (const r of out.rows) if (r.profile) console.log(`\n${r.name}:\n  ${r.profile.join("\n  ")}`);
+  const no = refused(out.rows);
+  if (no.length) { console.log(`\nNOT MEASURED, the server refuses the address: ${no.join(", ")}`); process.exitCode = 1; }
   console.log(`\n${f}`);
   agent.destroy();
 })().catch((e) => { console.error(e); process.exit(1); });

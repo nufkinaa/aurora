@@ -660,6 +660,18 @@ test("website: Google's way back never writes what its address says into the pag
 
 // ---------- the audit log keeps no secret ----------
 
+test("setting up a sign-in once the wall is closed: refused, and a stranger does not learn the admin's name from it", async () => {
+  await withServer(async (srv) => {
+    await addProfile("p-ana");
+    for (const [m, p, b] of [["GET", "/api/auth/claimable/p-ana", null], ["POST", "/api/auth/claim", { profileId: "p-ana" }]]) {
+      const r = await srv.call(m, p, b);
+      assert.deepEqual([r.status, r.body.error], [403, "sign-in setup is over — ask the admin for access"], p);
+    }
+    const r = await srv.call("GET", "/api/auth/claimable/p-ana", null, { "X-Session": sessions.create("p-ana", {}) });
+    assert.deepEqual([r.status, r.body.error], [403, "sign-in setup is over — ask Elia for access"], "somebody of the house does");
+  });
+});
+
 test("the auth log records what happened and never a password, token, code or ticket", async () => {
   await withServer(async (srv) => {
     await addProfile("p-ben", { username: "ben", password: "ben-pass", googleSub: "g-ben" });

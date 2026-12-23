@@ -10,12 +10,20 @@
 //   const srv = await start({ weak: true });            // 2 cores + 512 MB heap
 //   srv.url, srv.pid, srv.session(i) -> headers, srv.snap(), srv.reset(), srv.exec(file, arg), srv.stop()
 //
-//   node tools/backend-perf/instance.js [--weak] [--ref <commit>] [--films N --shows N]
+//   node tools/backend-perf/instance.js [--weak] [--ref <commit>|<folder>] [--films N --shows N]
 //       the same by hand: prints the address, CTRL-C tears it down
+//
+// The instance lives in a folder of this tree (.cache/homes/, not tracked), so that its
+// node_modules is found further up as every program's is. Nothing is linked: neither a
+// junction nor a symlink is made anywhere.
 //
 // opts:
 //   ds       a dataset (dataset.build()); default: the default one
-//   ref      a git commit / branch: server.js + src/ come from it instead of the working tree
+//   ref      a git commit or branch, or another folder with Aurora in it: server.js, src/ and public/ come
+//            from there instead of the working tree (a folder is copied from, never written to)
+//   runtime  the program that runs the server instead of this Node: another Node, or Bun
+//            (EFF_RUNTIME=C:/elia/bun/bun.exe in front of any tool; Bun cannot carry the probe)
+//   sameTimes  every file of the website gets one fixed date
 //   weak     pin to two physical cores and cap the heap at 512 MB (lib.WEAK)
 //   probe    "full" (default) | "light" | "off"        loop: false -> no event-loop delay timer
 //   cold     start WITHOUT the probe cache, so the server ffprobes every file
@@ -32,6 +40,53 @@ const { spawn, spawnSync, execFileSync } = require("child_process");
 const { REPO, WEAK, pin, sleep, arg } = require("./lib");
 const ui = require(path.join(REPO, "scripts", "ui-test-server"));
 const dataset = require("./dataset");
+
+const HOMES = path.join(__dirname, ".cache", "homes");
+const CODE = ["server.js", "src", "package.json", "CHANGELOG.md", "public"];
+const KEEPER = "scripts/keeper.js"; // (for `keeper` only: the oldest versions have none)
+const APK = /\.(apk|dm)$/i;
+const isBun = (program) => /^bun(-|\.|$)/i.test(path.basename(program));
+
+// The placeholders (dataset.js: 12,000 small files and more) as a folder of the instance's own.
+// Linking them one by one takes 15 s on a busy Windows PC and removing them 30 s, so a folder
+// that was used is kept beside the original, and the next instance takes it by renaming it.
+const names = (dir) => fs.readdirSync(dir);
+const blurIn = (from, to) => {
+  const spare = names(path.dirname(from)).filter((n) => n.startsWith(`${path.basename(from)}.spare-`));
+  let taken = false;
+  for (const n of spare) { try { fs.renameSync(path.join(path.dirname(from), n), to); taken = true; break; } catch {} } // (another run was quicker; another drive)
+  if (!taken) fs.mkdirSync(to, { recursive: true });
+  // exactly the original's files: what the last server made in it goes, what it swept comes back
+  const want = new Set(names(from)), have = new Set(names(to));
+  for (const n of have) if (!want.has(n)) fs.rmSync(path.join(to, n), { force: true, recursive: true });
+  for (const n of want) if (!have.has(n)) { try { fs.linkSync(path.join(from, n), path.join(to, n)); } catch { fs.copyFileSync(path.join(from, n), path.join(to, n)); } }
+};
+const SPARES = 4;
+const blurOut = (used, from) => {
+  if (names(path.dirname(from)).filter((n) => n.startsWith(`${path.basename(from)}.spare-`)).length >= SPARES) return;
+  const to = `${from}.spare-${process.pid}-${crypto.randomBytes(3).toString("hex")}`;
+  // (Windows lets go of a killed process's files a beat late)
+  for (let i = 0; i < 20; i++) {
+    try { return fs.renameSync(used, to); } catch (e) { if (e.code === "ENOENT" || e.code === "EXDEV") return; Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 150); }
+  }
+};
+
+// The code of a commit, a folder or the working tree, into the instance's folder.
+const putCode = (root, { ref, sameTimes, keeper }) => {
+  const folder = !ref ? REPO : fs.existsSync(path.join(String(ref), "server.js")) ? path.resolve(ref) : null;
+  if (!folder) {
+    const tar = path.join(root, "code.tar");
+    execFileSync("git", ["-C", REPO, "archive", "--format=tar", "-o", tar, ref, "--", ...CODE, ...(keeper ? [KEEPER] : []), ":(exclude)public/*.apk", ":(exclude)public/*.dm"], { stdio: ["ignore", "ignore", "pipe"] });
+    execFileSync("tar", ["-xf", "code.tar"], { cwd: root, stdio: "ignore" });
+    fs.rmSync(tar);
+  } else {
+    for (const f of keeper ? [...CODE, KEEPER] : CODE) fs.cpSync(path.join(folder, f), path.join(root, f), { recursive: true, filter: (src) => !APK.test(src) });
+  }
+  // (a file's date is in its ETag: two copies of one tree get the same one)
+  if (sameTimes) for (const f of fs.readdirSync(path.join(root, "public"), { recursive: true })) fs.utimesSync(path.join(root, "public", String(f)), 1.7e9, 1.7e9);
+  // (the command line never says "server.js": see scripts/ui-test-server.js start)
+  fs.renameSync(path.join(root, "server.js"), path.join(root, "ui-instance.js"));
+};
 
 const freePort = () => new Promise((resolve, reject) => {
   const s = net.createServer();
@@ -56,9 +111,12 @@ const hook = () => {
 
 const startOnce = async (opts = {}) => {
   hook();
-  ui.sweepStale();
+  fs.mkdirSync(HOMES, { recursive: true });
+  ui.sweepStale(HOMES);
+  const program = opts.runtime || process.env.EFF_RUNTIME || process.execPath;
+  if (isBun(program)) opts = { ...opts, probe: "off" };
   const ds = opts.ds || dataset.build();
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), ui.PREFIX));
+  const root = fs.mkdtempSync(path.join(HOMES, ui.PREFIX));
   fs.writeFileSync(path.join(root, ".owner-pid"), String(process.pid));
   const inst = { root, child: null, stopped: false };
   live.add(inst);
@@ -67,39 +125,27 @@ const startOnce = async (opts = {}) => {
     inst.stopped = true;
     live.delete(inst);
     killTree(inst.child);
+    if (inst.blur) { try { blurOut(inst.blur, ds.blurDir); } catch {} }
     if (opts.keepRoot) return;
-    // the link goes first, by itself: removing a link never removes what it points at
-    if (inst.blurLink) { try { fs.rmdirSync(inst.blurLink); } catch { try { fs.unlinkSync(inst.blurLink); } catch {} } }
     try { if (!ui.removeRoot(root)) process.stderr.write(`[eff] could not remove ${root}\n`); } catch (e) { process.stderr.write(`[eff] could not remove ${root}: ${e.message}\n`); }
   };
   try {
-    // the code: the working tree, or a commit
-    if (opts.ref) {
-      const tar = path.join(root, "code.tar");
-      execFileSync("git", ["-C", REPO, "archive", "--format=tar", "-o", tar, opts.ref, "server.js", "src", "scripts/keeper.js", "package.json", "CHANGELOG.md"], { stdio: "ignore" });
-      execFileSync("tar", ["-xf", "code.tar"], { cwd: root, stdio: "ignore" });
-      fs.rmSync(tar);
-      fs.renameSync(path.join(root, "server.js"), path.join(root, "ui-instance.js"));
-    } else {
-      for (const f of ["package.json", "CHANGELOG.md"]) fs.copyFileSync(path.join(REPO, f), path.join(root, f));
-      fs.copyFileSync(path.join(REPO, "server.js"), path.join(root, "ui-instance.js"));
-      fs.cpSync(path.join(REPO, "src"), path.join(root, "src"), { recursive: true });
-      fs.cpSync(path.join(REPO, "scripts", "keeper.js"), path.join(root, "scripts", "keeper.js"));
-    }
+    putCode(root, opts);
     fs.writeFileSync(path.join(root, "ui-preload.js"), `require(${JSON.stringify(path.join(REPO, "test", "ui", "support", "server-preload.js"))});\n`);
     fs.copyFileSync(path.join(__dirname, "probe.js"), path.join(root, "eff-probe.js"));
+    fs.copyFileSync(path.join(__dirname, "fence.js"), path.join(root, "eff-fence.js"));
     if (opts.script) fs.copyFileSync(opts.script, path.join(root, "eff-script.js"));
-    fs.cpSync(path.join(REPO, "public"), path.join(root, "public"), { recursive: true, filter: (src) => !/\.apk$/i.test(src) });
-    fs.symlinkSync(path.join(REPO, "node_modules"), path.join(root, "node_modules"), "junction");
     // (EFF_LIVED=1: the household after its first minutes on an Aurora, see lived.js)
-    fs.cpSync(process.env.EFF_LIVED === "1" ? `${ds.seedDir}-lived` : ds.seedDir, path.join(root, "data"), { recursive: true });
+    const seed = process.env.EFF_LIVED === "1" ? `${ds.seedDir}-lived` : ds.seedDir;
+    if (seed !== ds.seedDir && !fs.existsSync(path.join(seed, ".dataset.json"))) throw new Error(`EFF_LIVED=1 starts from what lived.js made today, and ${seed} is not there: node tools/backend-perf/lived.js`);
+    fs.cpSync(seed, path.join(root, "data"), { recursive: true });
     fs.rmSync(path.join(root, "data", ".dataset.json"), { force: true });
     if (opts.cold) fs.rmSync(path.join(root, "data", "metadata-cache.json"), { force: true });
-    // the blur-up placeholders of a settled server (dataset.js): a link to the shared folder
+    // the blur-up placeholders of a settled server (dataset.js)
     if (ds.blurDir && !opts.noBlur && !opts.cold) {
       fs.mkdirSync(path.join(root, "data", "cache"), { recursive: true });
-      inst.blurLink = path.join(root, "data", "cache", "blur");
-      fs.symlinkSync(ds.blurDir, inst.blurLink, "junction");
+      inst.blur = path.join(root, "data", "cache", "blur");
+      blurIn(ds.blurDir, inst.blur);
     }
     for (const [relPath, value] of Object.entries(opts.seed || {})) {
       const file = path.join(root, "data", relPath);
@@ -129,21 +175,22 @@ const startOnce = async (opts = {}) => {
 
     const env = { ...process.env };
     for (const k of Object.keys(env)) {
-      if (/^(TMDB_|OPENROUTER_|GOOGLE_|AURORA_|VAPID_|TELEGRAM_|NTFY_|pm_|PM2_)/i.test(k) || k === "NODE_OPTIONS" || k === "NODE_TEST_CONTEXT") delete env[k];
+      if (/^(TMDB_|OPENROUTER_|GOOGLE_|AURORA_|VAPID_|TELEGRAM_|NTFY_|pm_|PM2_)/i.test(k) || ["NODE_OPTIONS", "NODE_TEST_CONTEXT", "INVOCATION_ID"].includes(k)) delete env[k];
     }
     Object.assign(env, {
       AURORA_UI_PARENT_PID: String(process.pid), EFF_PROBE_PORT: String(probePort), EFF_PROBE: opts.probe === "light" ? "light" : "full",
       ...(opts.loop === false ? { EFF_PROBE_LOOP: "0" } : {}),
+      GIT_DIR: path.join(root, "no-git"), // (its folder is inside a repository: this one's)
       TEMP: path.join(root, "tmp"), TMP: path.join(root, "tmp"), TMPDIR: path.join(root, "tmp"),
       ...(opts.env || {}),
     });
     const nodeArgs = [...(opts.weak ? [`--max-old-space-size=${WEAK.heapMb}`] : []), "--expose-gc", ...(opts.nodeArgs || []),
-      "-r", "./ui-preload.js", ...(opts.probe === "off" ? [] : ["-r", "./eff-probe.js"]), ...(opts.keeper ? [] : [opts.script ? "eff-script.js" : "ui-instance.js"])];
+      "-r", "./ui-preload.js", "-r", "./eff-fence.js", ...(opts.probe === "off" ? [] : ["-r", "./eff-probe.js"]), ...(opts.keeper ? [] : [opts.script ? "eff-script.js" : "ui-instance.js"])];
     // (keeper: as an installed server runs. `pid` is then the keeper's.)
     if (opts.keeper) nodeArgs.splice(0, nodeArgs.length, path.join("scripts", "keeper.js"), "--script", path.join(root, "ui-instance.js"), "--data", path.join(root, "data"), "--no-alert", ...nodeArgs.flatMap((a) => ["--node-arg", a]));
     const log = [];
     const spawnedAt = Date.now();
-    const child = spawn(process.execPath, nodeArgs, { cwd: root, env, windowsHide: true, stdio: ["ignore", "pipe", "pipe"], detached: process.platform !== "win32" });
+    const child = spawn(program, nodeArgs, { cwd: root, env, windowsHide: true, stdio: ["ignore", "pipe", "pipe"], detached: process.platform !== "win32" });
     inst.child = child;
     const pinned = opts.weak ? pin(child.pid, WEAK.mask) : false;
     const keep = (chunk) => {
@@ -168,7 +215,10 @@ const startOnce = async (opts = {}) => {
     }
     let pingAt = 0;
     for (;;) {
-      if (child.exitCode !== null) throw new Error(`the instance exited (${child.exitCode}) before it was up:\n${log.slice(-30).join("\n")}`);
+      if (child.exitCode !== null || child.signalCode) {
+        // (its port, too, was chosen before it started: the caller starts it again)
+        throw Object.assign(new Error(`the instance exited (${child.exitCode ?? child.signalCode}) before it was up:\n${log.slice(-30).join("\n")}`), { retry: log.some((l) => /EADDRINUSE/.test(l)) });
+      }
       if (Date.now() > deadline) throw new Error(`the instance did not come up:\n${log.slice(-30).join("\n")}`);
       try { const r = await fetch(`${url}/api/ping`, { signal: AbortSignal.timeout(3000) }); if (r.status === 200) { pingAt = Date.now(); break; } } catch {}
       await sleep(25);
