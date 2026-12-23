@@ -225,6 +225,26 @@ test("cold titles leave the fast drive when it runs low — oldest first, never 
   I.data().keepFast = true; // (not setKeepFast: that starts the mover, and the next test starts afresh)
 });
 
+test("what smart downloads brought is still known as theirs on the other drive: the tidy-up finds it there", { timeout: 150000 }, async (t) => {
+  for (const d of [A, B]) for (const k of ["Movies", "Shows"]) fs.rmSync(lib(d, k), { recursive: true, force: true }), fs.mkdirSync(lib(d, k), { recursive: true });
+  const downloads = require("../src/media/downloads");
+  const { store } = downloads._internals;
+  t.after(() => { store.data.length = 0; });
+  const season = path.join(show(A, "Smart Show"), "Season 01");
+  const there = path.join(lib(B, "Shows"), "Smart Show", "Season 01");
+  fs.mkdirSync(there, { recursive: true });
+  fs.writeFileSync(path.join(there, "Smart Show S01E01.mkv"), "somebody's own copy");
+  store.data.push(...[1, 2].map((e) => ({ id: `smart${e}`, type: "show", title: "Smart Show", season: 1, episode: e, status: "done", smart: true, destPath: path.join(season, `Smart Show S01E0${e}.mkv`) })));
+  meta = { "Smart Show": { lastPlayed: Date.now() - 200 * DAY } };
+  lowFast();
+  playing = [];
+  await fresh([A, B], { scores: { [A]: 92, [B]: 66 } });
+  await settle();
+  assert.equal(fs.existsSync(season), false, "it moved");
+  downloads.pruneGone();
+  assert.deepEqual(downloads.smartOnDisk().map((j) => path.relative(there, j.destPath)), ["Smart Show S01E01 (moved).mkv", "Smart Show S01E02.mkv"]);
+});
+
 test("a restart in the middle of a copy: the move goes on from where it stopped", { timeout: 150000 }, async (t) => {
   for (const d of [A, B]) for (const k of ["Movies", "Shows"]) fs.rmSync(lib(d, k), { recursive: true, force: true }), fs.mkdirSync(lib(d, k), { recursive: true });
   const dir = film(A, "Big Old Film (1990)", 40);

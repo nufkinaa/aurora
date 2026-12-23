@@ -123,7 +123,6 @@ test("end to end: the watched episode + its subtitles leave the disk; everything
   config.LIBRARIES.shows = [root];
   config.LIBRARIES.movies = [];
   scanner.scan();
-  scanner.scanOf = async () => {}; // the real scan would re-index the live library roots
 
   const dstore = downloads._internals.store;
   dstore.save = () => {};

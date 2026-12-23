@@ -312,6 +312,7 @@ module.exports = (ctx) => {
         // (a drive that was let go of as it is keeps it: it is not the library's any more)
         const inUse = ctx.candidatesFor(cur.kind).some((c) => c.root === cur.fromRoot);
         if (inUse && !answering(cur.from)) return pause(cur, "a drive isn't answering");
+        try { deps.carryDownloads(cur); } catch {}
         try { deps.carryProbes(cur.src, cur.dst, cur.files); } catch {}
         const r = inUse ? await ask(cur.from, "drop", { dir: cur.src, moved: cur.dst }, L.stepTimeoutMs) : { ok: true };
         if (!r || !r.ok) return pause(cur, "the original could not be deleted yet");
