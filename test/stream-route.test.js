@@ -124,6 +124,26 @@ test("a goodbye does not wait for a drive that hangs: the title's other version 
   assert.deepEqual([said, hung], [[here], 1]);
 });
 
+test("an iPhone with an Apple TV in reach plays through a link: its goodbye frees the encoder too", async (t) => {
+  const jit = H.S("media/jit");
+  const airtoken = H.S("lib/airtoken");
+  const id = idOf(files.long);
+  const key = `${id}-${Math.floor(fs.statSync(files.long).mtimeMs)}`;
+  const dir = path.join(HOME, "fake-encode");
+  const job = jit.jobFor(dir, { key, table: [{ start: 0, dur: 6 }, { start: 6, dur: 6 }] }, { enc: true });
+  let stopped = false;
+  job.producers.push({ fromSeg: 0, nextSeg: 1, proc: { kill() { stopped = true; } } });
+  t.after(() => { job.producers.length = 0; jit._internals.dropJob(dir); });
+  const { token } = airtoken.mint({ title: `l:${id}` });
+  jit.noteViewer(job, H.S("lib/viewer").viewerOf({ air: { viewer: airtoken.verify(token).n, title: `l:${id}` } }));
+  const bye = (body) => fetch(`${base}/stream/transcode/${id}/jit/bye`, { method: "POST", ...(body ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {}) });
+  await bye();
+  await bye({ link: "no.link" });
+  assert.equal(stopped, false, "the goodbye of somebody else, on another device");
+  assert.equal((await bye({ link: token })).status, 204);
+  assert.equal(stopped, true, "it ran on for two and a half minutes, and the next film found no encoder free");
+});
+
 test("a saved copy of a film on a drive that hangs: told to come back later, not that the copy is gone", async (t) => {
   drivesNow(true);
   t.after(() => drivesNow(false));

@@ -510,6 +510,7 @@ const clientIpOf = (req) => { try { return require("../realtime").clientIp(req);
 // remux.release for the offset jobs): the sign-in session, the TV app's own
 // tag, else the device's address and browser — lib/viewer.js.
 const { viewerOf } = require("../lib/viewer");
+const airtoken = require("../lib/airtoken");
 
 // The version of a file a jit segment URL names (&m=): its mtime, base 36, and a letter
 // for how its pieces are made (another one when that changes: browsers keep them).
@@ -695,8 +696,12 @@ router.get("/stream/transcode/:id/jit/index.m3u8", async (req, res) => {
 // (remux.release, same ownership rule — media/goodbye.js): the TV app plays
 // those, and sends this beacon on leaving the player; before, its job ran on
 // until the idle sweep, 2.5 minutes later, holding an encoder for nobody.
+// `link`: the AirPlay link the player itself played through (an iPhone with a TV in reach,
+// js/airplay.js "THE IPHONE"). That reader is this player, and leaves with it.
 router.post("/stream/transcode/:id/jit/bye", async (req, res) => {
   const viewer = viewerOf(req);
+  const link = airtoken.verify((req.body || {}).link);
+  const leaving = link ? [viewer, viewerOf({ air: { viewer: link.n, title: link.t } })] : [viewer];
   // (every version of the title: the one the person chose played, and an older app says
   // goodbye to the one it had asked for)
   const several = require("../media/versions").group(req.params.id);
@@ -707,8 +712,10 @@ router.post("/stream/transcode/:id/jit/bye", async (req, res) => {
       // (another version may lie on another drive than the one this request was let through for)
       if (drivesLib().isDown(entry.path) || !(await drivesLib().guard(entry.path, viewer)).ok) continue;
       const st = await fs.promises.stat(entry.path);
-      jit.release(`${id}-${Math.floor(st.mtimeMs)}`, viewer);
-      remux.release(id, st.mtimeMs, viewer);
+      for (const who of leaving) {
+        jit.release(`${id}-${Math.floor(st.mtimeMs)}`, who);
+        remux.release(id, st.mtimeMs, who);
+      }
     } catch {}
   }
   res.status(204).end();

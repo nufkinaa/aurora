@@ -121,7 +121,8 @@ export const streamPathOf = (addr, origin = null) => {
   if (origin && u.origin !== parse(origin).origin) return null;
   return u.pathname.startsWith("/stream/") ? u.pathname + u.search : null;
 };
-const tokenOf = (url) => {
+// The link's own name in such an address, or null.
+export const tokenOf = (url) => {
   const u = url ? parse(url) : null;
   const m = u ? LINK_RE.exec(u.pathname) : null;
   return m ? m[1] : null;

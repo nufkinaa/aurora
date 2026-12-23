@@ -433,7 +433,7 @@ test("a browser without WebKit's AirPlay (Chrome, Firefox): nothing is listened 
 const IPHONE_JIT = "/stream/transcode/0123456789ab/jit/index.m3u8?seg=fmp4";
 
 test("addresses: the stream an address names, whether plain or a link; what is a link", async () => {
-  const { streamPathOf, isLink } = await load();
+  const { streamPathOf, isLink, tokenOf } = await load();
   assert.equal(streamPathOf(IPHONE_JIT, "https://tv.example"), IPHONE_JIT);
   assert.equal(streamPathOf(`https://tv.example${IPHONE_JIT}`, "https://tv.example"), IPHONE_JIT);
   assert.equal(streamPathOf(`https://tv.example/air/abc.def${IPHONE_JIT}`), IPHONE_JIT);
@@ -446,6 +446,9 @@ test("addresses: the stream an address names, whether plain or a link; what is a
   assert.equal(isLink("/air/abc.def/stream/video/x"), true);
   assert.equal(isLink(IPHONE_JIT), false);
   assert.equal(isLink("blob:https://tv.example/x"), false);
+  // what the player's goodbye names (screens/player.js)
+  assert.equal(tokenOf(`https://tv.example/air/abc.def${IPHONE_JIT}`), "abc.def");
+  for (const plain of [IPHONE_JIT, "blob:https://tv.example/x", null]) assert.equal(tokenOf(plain), null);
 });
 
 test("the twin: a TV in reach and a server that requires sign-in — the element is moved to the link's twin of exactly what it plays, and later starts use it too", async () => {

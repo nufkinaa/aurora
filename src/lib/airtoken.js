@@ -179,7 +179,7 @@ const makeMiddleware = (depsIn = null) => {
     delete h["x-aurora-internal"];
     // The TV app's viewer tag goes too (lib/viewer.js): a receiver is a viewer of its
     // own, named by its link (`req.air.viewer`), so the asker's goodbye does not stop
-    // what the receiver is playing.
+    // what the receiver is playing (unless it names the link: routes/stream.js, the goodbye).
     delete h["x-aurora-viewer"];
     req.url = inner;
     req.air = { profile: p.p || null, maxAge: p.k >= 0 ? p.k : null, title: p.t, expiresAt: p.e * 1000, viewer: String(p.n || "") };
