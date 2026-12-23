@@ -1448,29 +1448,33 @@ const titleRows = (profileId, wantEpisodes) => {
 // known: the row may leave out one stopped at 92 %, but opened again it goes on from there and
 // not from the beginning. The stored rows stay as they are.
 const clientHistory = (profileId) => {
-  const { isDone, inCredits } = continueRowLib();
   const state = stateFor(profileId);
-  const said = (rows, what) => {
-    for (const [id, p] of Object.entries(rows)) {
-      if (!p || p.finished || !(p.duration > 0) || p.position < p.duration * 0.6) continue;
-      const { episode, creditsAt } = what(id, p);
-      if (episode ? isDone(p, { episode, creditsAt }) : inCredits(p, creditsAt)) rows[id] = { ...p, finished: true };
-    }
+  const said = (rows) => {
+    for (const [id, p] of Object.entries(rows)) if (leftInCredits(state, id, p)) rows[id] = { ...p, finished: true };
     return rows;
   };
-  const stream = (meta, p) => ({ episode: !!meta && meta.season != null && meta.season !== "", creditsAt: streamCreditsAt(meta, p) });
   return {
-    progress: said(getProgressView(profileId), (id, p) => {
-      if (/^(torrent|stream)\|/.test(id)) return stream(state.streamItems[id], p);
-      const it = scanner.findById(id);
-      return it && it.showId ? { episode: true, creditsAt: libraryCreditsAt(id, it.showId, p) } : { episode: false, creditsAt: null };
-    }),
-    episodeProgress: said(titleRows(profileId, true), (key, p) => {
-      const [imdbId, season, episode] = key.split(":");
-      return stream({ imdbId, season: Number(season), episode: Number(episode) }, p);
-    }),
-    streamProgress: said(titleRows(profileId, false), (imdbId, p) => stream({ imdbId }, p)),
+    progress: said(getProgressView(profileId)),
+    episodeProgress: said(titleRows(profileId, true)),
+    streamProgress: said(titleRows(profileId, false)),
   };
+};
+// `id`: what was played, or a title's key.
+const leftInCredits = (state, id, p) => {
+  if (!p || p.finished || !(p.duration > 0) || p.position < p.duration * 0.6) return false;
+  const { isDone, inCredits } = continueRowLib();
+  const stream = (meta) => ({ episode: !!meta && meta.season != null && meta.season !== "", creditsAt: streamCreditsAt(meta, p) });
+  const what = () => {
+    if (/^(torrent|stream)\|/.test(id)) return stream(state.streamItems[id]);
+    if (/^tt\d/.test(id)) {
+      const [imdbId, season, episode] = id.split(":");
+      return stream(season == null ? { imdbId } : { imdbId, season: Number(season), episode: Number(episode) });
+    }
+    const it = scanner.findById(id);
+    return it && it.showId ? { episode: true, creditsAt: libraryCreditsAt(id, it.showId, p) } : { episode: false, creditsAt: null };
+  };
+  const { episode, creditsAt } = what();
+  return episode ? isDone(p, { episode, creditsAt }) : inCredits(p, creditsAt);
 };
 
 // One title's shared history row as stored ("tt123" / "tt123:1:4"), marks
@@ -1908,8 +1912,8 @@ const letGoAt = (profileId, { id = null, imdbId = null } = {}) => {
 // It is reversible: the first mark of a row keeps what was there in `prior`
 // ({position, duration, finished, updatedAt}, or null when the mark created the
 // row), and unmarking puts it back. A row finished by real watching (no prior)
-// unmarks by clearing the flag; its position stays, unless it sits in the credits
-// (>95%), where it goes to 0. Real progress after a mark replaces the row wholesale
+// unmarks by clearing the flag; its position stays, unless it sits in the credits,
+// where it goes to 0. Real progress after a mark replaces the row wholesale
 // (setProgress / writeTitle), mark included.
 const snapRow = (r) =>
   r ? { position: r.position || 0, duration: r.duration || 0, finished: !!r.finished, updatedAt: r.updatedAt || 0 } : null;
@@ -1925,8 +1929,9 @@ const markRow = (row, dur, now) => {
   row.markedAt = now;
 };
 
-// true = the mark created this row, so it goes
-const unmarkRow = (row) => {
+// true = the mark created this row, so it goes. `over`: it stands in the end credits
+// without being finished, which every app shows as watched (clientHistory).
+const unmarkRow = (row, over = () => false) => {
   if (row.marked) {
     const prior = row.prior;
     delete row.marked;
@@ -1937,19 +1942,18 @@ const unmarkRow = (row) => {
     row.duration = prior.duration;
     row.finished = !!prior.finished;
     row.updatedAt = prior.updatedAt;
-    return false;
-  }
-  if (row.finished) {
+  } else if (row.finished) {
     row.finished = false;
     if (row.duration > 0 && row.position / row.duration > 0.95) row.position = 0;
   }
+  if (over(row)) row.position = 0;
   return false;
 };
 
 // Pure over the state + a key resolver (like clearTitle): the row played
 // under `itemId`, every alias of the same title, and the title row itself.
 const markTitle = (state, itemId, watched, opts, keyFor) => {
-  const { duration, meta, now = Date.now() } = opts || {};
+  const { duration, meta, now = Date.now(), over = () => false } = opts || {};
   const dur = Number.isFinite(duration) && duration > 0 ? Math.floor(duration) : 1;
   if (meta && typeof meta === "object" && /^(torrent|stream)\|/.test(itemId)) state.streamItems[itemId] = meta;
   const key = keyFor(itemId, state.streamItems[itemId]);
@@ -1983,12 +1987,12 @@ const markTitle = (state, itemId, watched, opts, keyFor) => {
   }
   for (const id of ids) {
     const row = state.progress[id];
-    if (row && unmarkRow(row)) {
+    if (row && unmarkRow(row, (r) => over(id, r))) {
       delete state.progress[id];
       if (id.startsWith("stream|")) delete state.streamItems[id];
     }
   }
-  if (key && state.titles[key] && unmarkRow(state.titles[key])) delete state.titles[key];
+  if (key && state.titles[key] && unmarkRow(state.titles[key], (r) => over(key, r))) delete state.titles[key];
 };
 
 // Unmark, then lay the client's own snapshot (what it saw before it marked) over the
@@ -2019,7 +2023,7 @@ const markProgress = (profileId, entries) => {
   for (const e of entries) {
     const opts = { duration: e.duration, meta: e.meta };
     if (!e.watched && "restore" in e) restoreTitle(state, e.itemId, e.restore, opts, titleKeyOf);
-    else markTitle(state, e.itemId, !!e.watched, opts, titleKeyOf);
+    else markTitle(state, e.itemId, !!e.watched, { ...opts, over: (id, row) => leftInCredits(state, id, row) }, titleKeyOf);
   }
   store.save(profileId);
 };
