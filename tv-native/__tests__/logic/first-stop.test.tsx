@@ -4,11 +4,13 @@ import TestRenderer, {act} from 'react-test-renderer';
 
 let mockFresh = true;
 let mockAfter = 0;
+let mockAsks = 0;
+let mockMe: object = {};
 jest.mock('../../src/api', () => {
   const real = jest.requireActual('../../src/api');
-  return {...real, api: {...real.api, tasteNew: () => new Promise(r => setTimeout(() => r({fresh: mockFresh}), mockAfter))}};
+  return {...real, api: {...real.api, tasteNew: () => (mockAsks++, new Promise(r => setTimeout(() => r({fresh: mockFresh}), mockAfter)))}};
 });
-jest.mock('../../src/navSection', () => ({loadMe: async () => ({})}));
+jest.mock('../../src/navSection', () => ({loadMe: async () => mockMe}));
 
 import {loadSnapshot, primeSnapshot, saveSnapshot, whenSnapshot} from '../../src/homeSnapshot';
 import {clearProfileCaches} from '../../src/profileScope';
@@ -36,4 +38,12 @@ test('the answer came too late: Home opened, none of it is kept, and the next st
   expect(await loadSnapshot('p1')).toBeNull();
   mockAfter = 0;
   expect(await start(30)).toEqual([null, true]);
+});
+
+test('somebody who had that page on another device: Home on a box new to them, with nothing more to ask', async () => {
+  mockMe = {prefs: {tasteAsked: true}};
+  mockFresh = false;
+  mockAsks = 0;
+  expect(await start(30)).toEqual([null, false]);
+  expect(mockAsks).toBe(0);
 });

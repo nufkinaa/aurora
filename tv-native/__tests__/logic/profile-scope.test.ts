@@ -288,6 +288,7 @@ const DEVICE: Record<string, Record<string, string>> = {
   'remote/wall.ts': {wall: 'this TV as a target while it is on its profile wall — nobody is signed in to it'},
   // [/phone-remote]
   'settle.ts': {waiting: 'the at-rest clock', moveFns: 'the at-rest clock', lastMove: 'the at-rest clock', timer: 'the at-rest clock', timerDue: 'the at-rest clock'},
+  'startRead.ts': {first: 'what the storage said before the app was taken in: the first start has it, once'},
   'storage.ts': {
     lockSubs: 'listeners',
     person: 'the active person’s settings: personSync.ts owns it and clears it (its own registration)',

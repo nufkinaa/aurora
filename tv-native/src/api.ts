@@ -19,6 +19,7 @@ import {isPhone} from './formFactor';
 import {withSaveRetry} from './progressRetry';
 
 declare const __DEV__: boolean;
+declare const performance: {now: () => number};
 
 let baseUrl = '';
 let token: string | null = null;
@@ -1320,6 +1321,10 @@ const HISTORY_WAIT_MS = 3000;
 const historySettled = (): Promise<unknown> | null =>
   historyWrites.size ? Promise.race([Promise.allSettled([...historyWrites]), new Promise<void>(r => setTimeout(() => r(), HISTORY_WAIT_MS))]) : null;
 let homeFlight: {path: string; who: string | null; gen: number; p: Promise<Home>} | null = null;
+/** The read of Home that is on its way is not one to wait for: another server's, or of a start that failed (AppRoot.tsx). */
+export const forgetHomeRead = () => {
+  homeFlight = null;
+};
 const readHome = (path: string): Promise<Home> => {
   if (homeFlight && homeFlight.path === path && homeFlight.who === activeProfile && homeFlight.gen === historyGen) return homeFlight.p;
   const read = () =>
@@ -1587,7 +1592,9 @@ const pingUrl = (url: string, timeoutMs = 2000): Promise<boolean> => {
 export const resolveServer = async (_savedUrl?: string | null, onWait?: (round: number, spentMs: number) => void): Promise<string | null> => {
   const deps = {
     ping: pingUrl,
-    now: Date.now,
+    // (not the time of day: a TV that was without power has it wrong until the network is up, and it is put
+    // right in the middle of this very wait)
+    now: () => performance.now(),
     sleep: (ms: number) => new Promise<void>(r => setTimeout(r, ms)),
     // [android-phone] a phone on mobile data gets twice the TV's waits
     scale: isPhone() ? 2 : 1,

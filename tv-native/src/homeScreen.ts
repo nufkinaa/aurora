@@ -378,7 +378,19 @@ const parse = (url: string | null): {action: 'play' | 'detail'; item: HeroItem} 
 let appRun = 0;
 /** App.tsx, once per mount of the root (before any screen mounts). */
 export const noteAppRun = () => ++appRun;
-const launch = {last: null as string | null, run: 0};
+type Heard = {last: string | null; run: number};
+const launch: Heard = {last: null, run: 0};
+/** This link is being opened: not a second time in this run by whoever keeps `st`. */
+export const linkHeard = (url: string, st: Heard) => {
+  st.last = url;
+  st.run = appRun;
+};
+/** The link the app was opened with, when `st` has not had it in this run. (A link that arrives later takes its
+ *  place, MainActivity.onNewIntent: one that came while the faces were up is there when Home comes.) */
+export const linkToOpen = async (st: Heard): Promise<string | null> => {
+  const u = await Linking.getInitialURL();
+  return shouldOpenInitial(u, st, appRun) ? u : null;
+};
 
 /** PURE: is the link the app was opened with one to open now? Not the one
  *  this run already opened; any link in a new run. */
@@ -404,11 +416,10 @@ export function useHomeScreenLinks(
   useEffect(() => {
     let on = true;
     {
-      Linking.getInitialURL()
+      linkToOpen(launch)
         .then(u => {
-          if (!shouldOpenInitial(u, launch, appRun)) return;
-          launch.last = u;
-          launch.run = appRun;
+          if (!u) return;
+          linkHeard(u, launch);
           const p = parse(u);
           if (!on || !p) return;
           try {
@@ -422,6 +433,7 @@ export function useHomeScreenLinks(
     const sub = Linking.addEventListener('url', e => {
       const p = parse(e.url);
       if (!p) return;
+      linkHeard(e.url, launch);
       try {
         warm?.(p.action, p.item);
       } catch {}

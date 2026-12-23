@@ -42,10 +42,10 @@
 // sign-in is asked beside the ping, and Home is made from this box's copy, hidden (React's Activity: made,
 // but nothing in it runs or asks). When the ping and the sign-in are fine, it only has to be shown; when
 // anything is otherwise (another server, another sign-in mode, a kids limit), it is all done again.
-import React, {Activity, useEffect, useInsertionEffect, useRef, useState} from 'react';
+import React, {Activity, useEffect, useInsertionEffect, useMemo, useRef, useState} from 'react';
 import './errors'; // the global error ring, installed once
 import {clearProfileCaches} from './profileScope';
-import {markLaunch, paintable, primedSnapshot, primeSnapshot, whenSnapshot} from './homeSnapshot';
+import {markLaunch, paintable, primedSnapshot, whenSnapshot} from './homeSnapshot';
 import {disconnect, onMessage} from './realtime';
 import {showToast} from './toast';
 import {overlayOpen} from './overlay';
@@ -56,6 +56,7 @@ import {
   api,
   ApiError,
   believe,
+  forgetHomeRead,
   getAuthMode,
   getBaseUrl,
   onSigninRequired,
@@ -63,6 +64,7 @@ import {
   onAudienceChange,
   resolveServer,
   saidBy,
+  SERVER_CANDIDATES,
   setActiveProfile,
   setBaseUrl,
   setSession,
@@ -70,9 +72,11 @@ import {
 } from './api';
 import {noAnswer} from './authFlow';
 import {isPhone} from './formFactor';
+import {JUST_READ_MS, loadMe} from './navSection';
+import {startRead} from './startRead';
 import {
-  loadSaid,
-  loadSession,
+  changeServer,
+  forgetSignIns,
   saveSaid,
   saveAuthSession,
   saveServerUrl,
@@ -81,7 +85,6 @@ import {
   loadKidsLock,
   clearKidsLock,
   clearProfile,
-  loadMustReset,
   saveMustReset,
   Session,
 } from './storage';
@@ -208,11 +211,7 @@ export default function AppRoot({ui}: {ui: RootUi}) {
     const go = (to: Stage) => (byItself && (busy.current || overlayOpen()) ? none() : setStage(to));
     (async () => {
       markLaunch('boot');
-      const [s, said] = await Promise.all([loadSession(), loadSaid()]);
-      // Home's last answer for the profile this box was in, read from storage
-      // NOW, while the server is found and the profile checked — so Home can
-      // draw it in its first frame (homeSnapshot.ts says when it may).
-      primeSnapshot(s.profileId);
+      const [s, said, owed] = await startRead();
       const who = s.profileId;
       const closed = said?.authMode === 'closed';
       // (a phone is carried into other houses: over plain http something else may stand at that address there)
@@ -221,6 +220,7 @@ export default function AppRoot({ui}: {ui: RootUi}) {
       let me: ReturnType<typeof api.me> | undefined;
       let unlock: ReturnType<typeof api.profileTokenFromSession> | undefined;
       let state: ReturnType<typeof api.state> | undefined;
+      forgetHomeRead(); // (of a start before this one)
       const base = getBaseUrl();
       if (trusted && alive) {
         setBaseUrl(said.url);
@@ -232,7 +232,15 @@ export default function AppRoot({ui}: {ui: RootUi}) {
         else state = api.state(who);
         for (const p of [me, unlock, state]) p?.catch(() => {}); // (heard below, or not wanted any more)
         whenSnapshot(who).then(got => {
-          if (!alive || stageRef.current !== 'loading' || !paintable(who, got)) return;
+          if (!alive || stageRef.current !== 'loading') return;
+          if (!paintable(who, got)) {
+            // Nothing of theirs that may be shown (the TV was off since the day before yesterday): it is the
+            // server's Home they will wait for. It is asked for the moment they are known to be in, not when its
+            // page has been made, and that page finds it on its way.
+            const isIn = closed ? me!.then(w => !!w.user) : state!.then(() => true);
+            isIn.then(yes => (yes && alive && stageRef.current === 'loading' ? api.home(who) : null)).catch(() => {});
+            return;
+          }
           let done = () => {};
           const whole = new Promise<void>(r => (done = r));
           making.current = {whole, done};
@@ -263,9 +271,12 @@ export default function AppRoot({ui}: {ui: RootUi}) {
         return;
       }
       wasBanned.current = false;
-      if (live !== s.serverUrl) await saveServerUrl(live);
-      if (!alive) return;
+      // (what is written down on the way in is not waited for, here and below: the person waits for Home)
+      if (live !== s.serverUrl) saveServerUrl(live);
       setBaseUrl(live);
+      // (an address of an app before this one is no other server: only the two of today are)
+      if (live !== s.serverUrl && SERVER_CANDIDATES.includes(s.serverUrl || '')) Object.assign(s, await changeServer(s, live));
+      if (!alive) return;
       setToken(s.token);
       setSession(s.session);
       const mode = getAuthMode(); // captured by the ping that found the server
@@ -293,20 +304,28 @@ export default function AppRoot({ui}: {ui: RootUi}) {
       // server enforced it) decides nothing any more — a password changed on
       // the phone must not be asked for again here — and is dropped once the
       // server lets the profile in.
-      const owed = await loadMustReset();
-      if (!alive) return;
-      const land = async (profileId: string, forced = false) => {
+      // What is known now is said in one go with the page it is for: drawing this root while the hidden Home is
+      // made throws away what there is of it, and it is begun again.
+      const land = async (now: Session, forced = false) => {
+        const profileId = now.profileId!;
+        const inAs = () => {
+          setLocal(now);
+          setNotice(''); // (they are in: why they had to start over is not for the next time somebody leaves)
+        };
         if (forced) {
+          inAs();
           setReset({profileId, typed: null});
           go('reset');
         } else {
           if (owed) saveMustReset(null);
+          if (!same) forgetHomeRead();
           // (Home was made for somebody else's limit, or for another server: made again)
           if (!paintable(profileId, primedSnapshot(profileId))) setEpoch(n => n + 1);
           markLaunch('profile');
           const outs = signedOuts.current;
           if (making.current && profileId === who) await Promise.race([making.current.whole, new Promise<void>(r => setTimeout(() => r(), NEARLY_MS))]);
           if (!alive || outs !== signedOuts.current) return;
+          inAs();
           go('home');
         }
       };
@@ -333,8 +352,7 @@ export default function AppRoot({ui}: {ui: RootUi}) {
             if (who.passwordResetRequired && who.resetProfile?.id) {
               const pid = who.resetProfile.id;
               setActiveProfile(pid);
-              setLocal({...s, serverUrl: live, profileId: pid});
-              land(pid, true);
+              land({...s, serverUrl: live, profileId: pid}, true);
               return;
             }
             if (who.user) {
@@ -350,10 +368,8 @@ export default function AppRoot({ui}: {ui: RootUi}) {
               if (!alive) return;
               setToken(t.token);
               setActiveProfile(t.profileId);
-              await saveProfile(t.profileId, t.token);
-              if (!alive) return;
-              setLocal({...s, serverUrl: live, profileId: t.profileId, token: t.token});
-              land(t.profileId, !t.token || !!who.user.mustReset || !!who.mustReset);
+              saveProfile(t.profileId, t.token);
+              land({...s, serverUrl: live, profileId: t.profileId, token: t.token}, !t.token || !!who.user.mustReset || !!who.mustReset);
               return;
             }
           } catch (e) {
@@ -387,8 +403,7 @@ export default function AppRoot({ui}: {ui: RootUi}) {
           // dead: straight to that screen, still as this profile.
           if (resetRefused(err)) {
             setActiveProfile(s.profileId);
-            setLocal({...s, serverUrl: live});
-            land(s.profileId, true);
+            land({...s, serverUrl: live}, true);
             return;
           }
           // A live session can revive the profile with no password typing: it
@@ -399,10 +414,8 @@ export default function AppRoot({ui}: {ui: RootUi}) {
               if (!alive) return;
               setToken(t.token);
               setActiveProfile(t.profileId);
-              await saveProfile(t.profileId, t.token);
-              if (!alive) return;
-              setLocal({...s, serverUrl: live, profileId: t.profileId, token: t.token});
-              land(t.profileId);
+              saveProfile(t.profileId, t.token);
+              land({...s, serverUrl: live, profileId: t.profileId, token: t.token});
               return;
             } catch (e) {
               if (!alive) return;
@@ -434,22 +447,6 @@ export default function AppRoot({ui}: {ui: RootUi}) {
       // server filtering.
       setActiveProfile(s.profileId);
       if (s.profileId) console.log('[kids] boot: back in profile', s.profileId, '(X-Profile set)');
-      // A TV that was already inside a kids profile when this build arrived
-      // (or when the admin switched kids mode on) has no lock written yet:
-      // write it now, so "Switch profile" asks for the PIN. Never awaited.
-      if (s.profileId) {
-        const pid = s.profileId;
-        api
-          .profiles()
-          .then(list => {
-            const me = list.find(p => p.id === pid);
-            if (me && me.kids) {
-              console.log('[kids] boot: profile', pid, 'is a kids profile - TV locked to it');
-              saveKidsLock({id: pid, maxAge: me.kids.maxAge});
-            }
-          })
-          .catch(() => {});
-      }
       // A HOUSE WITH ONE PROFILE AND NO PASSWORD ON IT has nothing to choose:
       // straight in, as the website does at start (public/js/main.js — a lone
       // profile, not admin-locked, no password). Only here, at start: after
@@ -468,11 +465,9 @@ export default function AppRoot({ui}: {ui: RootUi}) {
               if (only.kids) await saveKidsLock({id: only.id, maxAge: only.kids.maxAge});
               setToken(res.token);
               setActiveProfile(only.id);
-              await saveProfile(only.id, res.token);
-              if (!alive) return;
-              setLocal({...s, serverUrl: live, profileId: only.id, token: res.token});
+              saveProfile(only.id, res.token);
               if (res.mustReset) saveMustReset(only.id);
-              land(only.id, !!res.mustReset);
+              land({...s, serverUrl: live, profileId: only.id, token: res.token}, !!res.mustReset);
               return;
             }
           }
@@ -480,9 +475,11 @@ export default function AppRoot({ui}: {ui: RootUi}) {
           if (!alive) return;
         }
       }
-      setLocal({...s, serverUrl: live});
-      if (s.profileId) land(s.profileId);
-      else go('gate');
+      if (s.profileId) land({...s, serverUrl: live});
+      else {
+        setLocal({...s, serverUrl: live});
+        go('gate');
+      }
     })();
     return () => {
       alive = false;
@@ -503,27 +500,27 @@ export default function AppRoot({ui}: {ui: RootUi}) {
       setStage('home');
     }
   };
-  const onChosen = async (profileId: string, token: string | null, sid?: string | null, extra?: SignInExtra) => {
+  const onChosen = (profileId: string, token: string | null, sid?: string | null, extra?: SignInExtra) => {
     clearProfileCaches(); // nothing of whoever was here before
     setToken(token);
     setActiveProfile(profileId);
     if (sid) {
       setSession(sid);
-      await saveAuthSession(sid);
+      saveAuthSession(sid);
     }
-    await saveProfile(profileId, token);
+    saveProfile(profileId, token);
     setLocal(s => ({...s, profileId, token, session: sid || s.session}));
     enter(extra, profileId);
   };
 
   // From the login screen (closed mode, or anyone preferring QR/typed login).
-  const onSignedIn = async (profileId: string, token: string, sid: string, extra?: SignInExtra) => {
+  const onSignedIn = (profileId: string, token: string, sid: string, extra?: SignInExtra) => {
     clearProfileCaches();
     setToken(token);
     setActiveProfile(profileId);
     setSession(sid);
-    await saveAuthSession(sid);
-    await saveProfile(profileId, token);
+    saveAuthSession(sid);
+    saveProfile(profileId, token);
     setLocal(s => ({...s, profileId, token, session: sid}));
     enter(extra, profileId);
   };
@@ -552,6 +549,7 @@ export default function AppRoot({ui}: {ui: RootUi}) {
     setReset(null);
     await saveMustReset(null);
     clearProfileCaches();
+    forgetSignIns();
     api.logout().catch(() => {});
     setSession(null);
     await saveAuthSession(null);
@@ -690,20 +688,17 @@ export default function AppRoot({ui}: {ui: RootUi}) {
     }
     const pid = session.profileId;
     let live = true;
-    // what the account is now, without moving anything (entering it took care of the rest)
-    api
-      .profiles()
-      .then(list => {
-        if (live && profileRef.current === pid && kidsRef.current === undefined) {
-          const me = list.find(p => p.id === pid);
-          const k = limitOf(me);
-          kidsRef.current = k ? k.maxAge : null;
-          // (it was switched on or off elsewhere while this app was closed: the lock kept here follows)
-          if (k) saveKidsLock({id: pid, maxAge: k.maxAge});
-          else if (me) loadKidsLock().then(lock => (lock?.id === pid ? clearKidsLock() : undefined));
-        }
-      })
-      .catch(() => {});
+    // what the account is now, without moving anything (entering it took care of the rest). The record the
+    // rail and the settings are reading in this same moment: everybody's profiles are asked for once.
+    loadMe(pid, JUST_READ_MS).then(me => {
+      if (me && live && profileRef.current === pid && kidsRef.current === undefined) {
+        const k = limitOf(me);
+        kidsRef.current = k ? k.maxAge : null;
+        // (it was switched on or off elsewhere while this app was closed: the lock kept here follows)
+        if (k) saveKidsLock({id: pid, maxAge: k.maxAge});
+        else loadKidsLock().then(lock => (lock?.id === pid ? clearKidsLock() : undefined));
+      }
+    });
     const recheck = () =>
       api
         .profiles()
@@ -761,6 +756,7 @@ export default function AppRoot({ui}: {ui: RootUi}) {
     // of this one's. Again once the screens have unmounted (the effect below).
     ui.onLeaveProfile?.();
     clearProfileCaches();
+    forgetSignIns();
     await clearProfile();
     // Two frames, so that whatever those lines changed on the page is drawn before the page goes. A view
     // that moves to another parent in the frame its screen is taken away closes the whole app
@@ -800,6 +796,18 @@ export default function AppRoot({ui}: {ui: RootUi}) {
 
   const {Frame, Loading, Offline, Banned, Gate, SignIn, NewPassword, Main} = ui;
   const inside = stage === 'home' ? session.profileId : stage === 'loading' ? ahead : null;
+  // The app itself, made once: this root is drawn again for reasons of its own (the hidden Home is shown, a line on
+  // the loading page), and a new context would draw every screen again with it.
+  const app = useMemo(
+    () =>
+      inside ? (
+        <AppContext.Provider value={{profileId: inside, switchProfile}}>
+          <Main key={`main-${epoch}`} />
+          {making.current ? <Made done={making.current.done} /> : null}
+        </AppContext.Provider>
+      ) : null,
+    [inside, epoch], // eslint-disable-line react-hooks/exhaustive-deps
+  );
   return (
     <Frame>
       {stage === 'loading' ? <Loading note={loadingNote} /> : null}
@@ -817,10 +825,7 @@ export default function AppRoot({ui}: {ui: RootUi}) {
       {stage === 'banned' ? <Banned reason={banReason} onRetry={() => setBoot(n => n + 1)} /> : null}
       {inside ? (
         <Activity key={inside} mode={stage === 'home' ? 'visible' : 'hidden'}>
-          <AppContext.Provider value={{profileId: inside, switchProfile}}>
-            <Main key={`main-${epoch}`} />
-            {making.current ? <Made done={making.current.done} /> : null}
-          </AppContext.Provider>
+          {app}
         </Activity>
       ) : null}
     </Frame>

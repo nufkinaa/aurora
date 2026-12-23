@@ -8,7 +8,7 @@ import {MyDownload} from './api';
 import {api, getBaseUrl} from './api';
 import {reportCaps} from './av'; // what this box can play (TV round 2026-10-19)
 import {onDownloadLanded, setDownloadNotices, setPersonReadyNotice} from './homeScreen';
-import {patchMe, useMe} from './navSection';
+import {JUST_READ_MS, loadMe, patchMe, useMe} from './navSection';
 import {enterPerson, leavePerson, onPersonPrefs, personNow, refreshPerson, setProfileReadSink} from './personSync';
 import {readyText} from './readyNotice';
 import {downloadsUnsure, onDownloadGone} from './homeScreen';
@@ -41,8 +41,8 @@ export default function SessionWiring() {
     // before the box's own copy has been read (loadPrefs waits for it) is
     // held, not sent — a person who said no is never reported for the first
     // seconds of a session, and one who said yes loses nothing of them.
-    setProfileReadSink((id, prefs) => patchMe(id, {prefs: prefs as never}));
-    enterPerson(profileId);
+    setProfileReadSink(patchMe);
+    enterPerson(profileId, id => loadMe(id, JUST_READ_MS));
     const offPerson = onPersonPrefs(p => {
       setUsageEnabled(p.usageStats !== false);
       // "Tell me when it's ready" (the person's): the toast below and this
@@ -105,6 +105,12 @@ export default function SessionWiring() {
     const p = onMessage('profile_updated', d => {
       if (String(d.profileId || '') === profileId) refreshPerson();
     });
+    // The line is there again: such a word was not heard meanwhile, and a TV that wakes asks before its Wi-Fi is up.
+    let heard = false;
+    const w = onMessage('welcome', () => {
+      refreshPerson(heard ? undefined : id => loadMe(id, JUST_READ_MS)); // (a start's first: mostly just read)
+      heard = true;
+    });
     const a = onMessage('admin_message', d => d.message && showToast(String(d.message)));
     const b = onMessage('server_notice', d => d.message && showToast(String(d.message)));
     const c = onMessage('download_update', d => {
@@ -134,6 +140,7 @@ export default function SessionWiring() {
       f();
       g();
       p();
+      w();
       a();
       b();
       c();
