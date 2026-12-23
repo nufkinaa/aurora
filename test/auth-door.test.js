@@ -114,6 +114,51 @@ const count = (rs, status) => rs.filter((r) => r.status === status).length;
 
 // ---------- guessing ----------
 
+test("forty wrong passwords sent at once are ten guesses, not forty: sign-in, the wall's unlock, a password change", async () => {
+  await withServer("open", async (call) => {
+    await addProfile("p-dan", { username: "dan", password: "dans-pass" });
+    // (the test's scrypt is instant; the real one takes 78 ms)
+    const real = { login: profiles.login, unlock: profiles.unlock, setPassword: profiles.setPassword };
+    for (const k of Object.keys(real)) profiles[k] = async (...a) => { await sleep(150); return real[k](...a); };
+    try {
+      const all = (fn) => Promise.all(Array.from({ length: 40 }, (_, i) => fn(`guess-${i}`)));
+      const logins = await all((password) => call("POST", "/api/auth/login", { username: "dan", password }));
+      assert.deepEqual([count(logins, 401), count(logins, 429)], [10, 30], "sign-in");
+
+      limit.fails.clear();
+      const unlocks = await all((password) => call("POST", "/api/profiles/p-dan/unlock", { password }));
+      assert.deepEqual([count(unlocks, 401), count(unlocks, 429)], [10, 30], "unlock");
+
+      limit.fails.clear();
+      const S = { "X-Session": sessions.create("p-dan", { kind: "tv" }) };
+      const changes = await all((currentPassword) => call("POST", "/api/auth/password", { currentPassword, newPassword: "his-now" }, S));
+      assert.deepEqual([count(changes, 401), count(changes, 429)], [10, 30], "password change");
+    } finally { Object.assign(profiles, real); }
+  });
+});
+
+test("a right password costs no try, and nor does a check that failed by itself", async () => {
+  await withServer("open", async (call) => {
+    await addProfile("p-dan", { username: "dan", password: "dans-pass" });
+    for (let i = 0; i < 15; i++) assert.equal((await call("POST", "/api/auth/login", { username: "dan", password: "dans-pass" })).status, 200);
+    const real = profiles.login;
+    profiles.login = async () => { throw new Error("scrypt: out of memory"); };
+    try { for (let i = 0; i < 15; i++) assert.equal((await call("POST", "/api/auth/login", { username: "dan", password: "x" })).status, 500); } finally { profiles.login = real; }
+    assert.equal((await call("POST", "/api/auth/login", { username: "dan", password: "dans-pass" })).status, 200);
+  });
+});
+
+test("one person is one count, however the name is written", async () => {
+  await withServer("closed", async (call) => {
+    await addProfile("p-dan", { username: "dan", email: "dan@example.test", password: "dans-pass" });
+    const names = ["dan", "Dan", "dan!", "d a n", "(dan)", "d,an", "dan@example.test", "DAN@example.test", "@dan", "da/n", "dan?", "*dan"];
+    const said = [];
+    // (each from an address of its own, or the address would be stopped)
+    for (const [i, username] of names.entries()) said.push((await call("POST", "/api/auth/login", { username, password: `guess-${i}` }, from(`203.0.113.${i + 1}`))).status);
+    assert.deepEqual(said, [...Array(10).fill(401), 429, 429]);
+  });
+});
+
 test("an IPv6 line is one address, not 2^64; the home network's devices stay apart", async () => {
   await withServer("closed", async (call) => {
     const guess = async (ip, i) => (await call("POST", "/api/auth/login", { username: `nobody${i}`, password: "x" }, from(ip))).status;
