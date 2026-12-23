@@ -144,3 +144,13 @@ test("its own pool: Home's kept answers are not pushed out, and the pool is boun
   assert.equal(pool._internals.entries.size, 2);
   assert.ok(pool.MAX_ENTRIES <= 64);
 });
+
+test("after a scan everybody's history is found under its titles again, and each person's by themselves when they ask first", async () => {
+  const row = { position: 60, duration: 6000, finished: false, updatedAt: Date.now() };
+  for (const [p, id] of [["ann", "tt9300001"], ["bob", "tt9300002"]]) profiles.stateOf(p).progress[`stream|${id}`] = { ...row };
+  scanner.index.version++;
+  scanner.events.emit("scanned", { changed: true, version: scanner.index.version });
+  assert.equal(profiles.getTitleRow("bob", "tt9300002").position, 60, "asked in the same moment");
+  for (let i = 0; i < 100 && !profiles.stateOf("ann").titles.tt9300001; i++) await new Promise((r) => setTimeout(r, 5));
+  assert.equal(profiles.stateOf("ann").titles.tt9300001.position, 60, "and the one nobody asked for");
+});

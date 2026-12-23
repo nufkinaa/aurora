@@ -1319,30 +1319,24 @@ const clearTitle = (state, itemId, keyFor) => {
   }
 };
 
-// Keep every profile's title rows current with the library and the IMDb cache.
+// Keep a profile's title rows current with the library and the IMDb cache.
 // Memoized on identity.js's stamp: a no-op on the hot path, a full fold when
-// something changed.
-let titlesFor = null;
-const ensureTitles = () => {
+// something changed. After a scan everybody's are folded, a person at a time.
+const titlesFor = new Map(); // profileId -> the stamp its rows were folded under
+const ensureTitles = (profileId) => {
   const identity = identityLib();
   const keys = identity.ensureStamped();
-  const imdb = imdbLib();
-  const stamp = `${scanner.index.version}|${imdb.version()}`;
-  if (stamp === titlesFor) return keys;
-  let changed = false;
-  // (only the profiles there are, not a state left behind for an id that is no profile)
-  for (const profileId of Object.keys(store.data.state || {})) {
-    if (!exists(profileId)) continue;
-    if (foldTitles(stateFor(profileId), identity.titleKeyFor)) changed = true;
-  }
-  titlesFor = stamp;
-  if (changed) store.save();
+  const stamp = `${scanner.index.version}|${imdbLib().version()}`;
+  if (titlesFor.get(profileId) === stamp) return keys;
+  if (foldTitles(stateFor(profileId), identity.titleKeyFor)) store.save(profileId);
+  titlesFor.set(profileId, stamp);
   return keys;
 };
 scanner.events.on("scanned", () => {
-  try { ensureTitles(); } catch (e) {
-    console.warn("[profiles] title history fold failed:", e && e.message ? e.message : e);
-  }
+  require("./lib/slices").slowly((function* () {
+    // (only the profiles there are, not a state left behind for an id that is no profile)
+    for (const id of Object.keys(store.data.state || {})) if (exists(id)) { ensureTitles(id); yield; }
+  })()).catch((e) => console.warn("[profiles] title history fold failed:", e && e.message ? e.message : e));
 });
 
 // Raw alias rows — what was played, as played. Aggregators (Wrapped, taste)
@@ -1354,12 +1348,12 @@ const getProgress = (profileId) => stateFor(profileId).progress;
 const stateOf = (profileId) => stateFor(profileId);
 
 // The client-facing view: raw rows plus library ids filled from their title.
-const getProgressView = (profileId) => materializeProgress(stateFor(profileId), ensureTitles());
+const getProgressView = (profileId) => materializeProgress(stateFor(profileId), ensureTitles(profileId));
 
 // Title rows split the way the browser reads them: episodes keyed
 // "imdbId:season:episode", films keyed by IMDb id. Covers library-played titles too.
 const titleRows = (profileId, wantEpisodes) => {
-  ensureTitles();
+  ensureTitles(profileId);
   const out = {};
   for (const [key, t] of Object.entries(stateFor(profileId).titles)) {
     if (key.includes(":") !== wantEpisodes) continue;
@@ -1402,7 +1396,7 @@ const clientHistory = (profileId) => {
 // One title's shared history row as stored ("tt123" / "tt123:1:4"), marks
 // and all. Null when this profile has no history of it.
 const getTitleRow = (profileId, key) => {
-  ensureTitles();
+  ensureTitles(profileId);
   return stateFor(profileId).titles[key] || null;
 };
 
@@ -1423,7 +1417,7 @@ const getWatchlist = (profileId) => stateFor(profileId).watchlist;
 const showHistory = (profileId, imdbId) => showHistories(profileId).get(imdbId) || [];
 /** Every show of theirs at once: imdbId -> the same rows. */
 const showHistories = (profileId) => {
-  ensureTitles();
+  ensureTitles(profileId);
   const out = new Map();
   for (const [key, t] of Object.entries(stateFor(profileId).titles)) {
     if (!t || !key.includes(":")) continue;
@@ -1713,7 +1707,7 @@ const watchlistItems = (profileId) => {
 const clearProgress = (profileId, itemId) => {
   bumpSignals(profileId);
   const state = stateFor(profileId);
-  ensureTitles();
+  ensureTitles(profileId);
   noteDismissed(state, itemId, titleKeyOf);
   hideSeries(state, itemId);
   clearTitle(state, itemId, titleKeyOf);
@@ -1732,12 +1726,12 @@ const historyDeps = () => {
   };
 };
 const watchHistory = (profileId) => {
-  ensureTitles();
+  ensureTitles(profileId);
   return watchHistoryLib().list(stateFor(profileId), historyDeps());
 };
 // One line of it (a film, or a show with all its episodes), or all of it with no key.
 const forgetHistory = (profileId, key = null) => {
-  ensureTitles();
+  ensureTitles(profileId);
   const state = stateFor(profileId);
   const n = key ? watchHistoryLib().forget(state, key, historyDeps()) : watchHistoryLib().forgetAll(state);
   if (!n) return 0;
@@ -1923,7 +1917,7 @@ const restoreTitle = (state, itemId, snap, opts, keyFor) => {
 const markProgress = (profileId, entries) => {
   bumpSignals(profileId); // the recommender's cache stamp only — not a watch
   const state = stateFor(profileId);
-  ensureTitles();
+  ensureTitles(profileId);
   for (const e of entries) {
     const opts = { duration: e.duration, meta: e.meta };
     if (!e.watched && "restore" in e) restoreTitle(state, e.itemId, e.restore, opts, titleKeyOf);
