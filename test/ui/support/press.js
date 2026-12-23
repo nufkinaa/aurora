@@ -261,7 +261,14 @@ const press = async (h, { which, person, all = false, deep = 3, allow = [], seen
   // ---------- a finger ----------
   const touch = (type, points) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: points.map(([x, y]) => ({ x, y })) });
   const tap = async (x, y) => { await touch("touchStart", [[x, y]]); await sleep(40); await touch("touchEnd", []); };
-  const hold = async (x, y) => { await touch("touchStart", [[x, y]]); await sleep(640); await touch("touchEnd", []); };
+  // (held until something has come up, as one does: a slow phone counts its half second later)
+  const hold = async (x, y) => {
+    const n = (await on("over")).length;
+    await touch("touchStart", [[x, y]]);
+    await sleep(640);
+    await page.waitForFunction((n) => window.__press.over().length > n, n, { timeout: 1500 }).catch(() => {});
+    await touch("touchEnd", []);
+  };
   const swipe = async (x, y, dx, dy, ms = 120) => {
     await touch("touchStart", [[x, y]]);
     for (let i = 1; i <= 8; i++) { await sleep(ms / 8); await touch("touchMove", [[x + (dx * i) / 8, y + (dy * i) / 8]]); }

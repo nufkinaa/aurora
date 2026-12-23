@@ -15,6 +15,7 @@ const kit = require("./apple");
 const { press } = require("./press");
 
 const { PRESS: only, PRESS_ALL: all, PRESS_LOG, PRESS_SHOTS } = process.env;
+const LONG = /^(Home|a film|a show|Shows|Movies|The player|Choose together|Settings: (subtitles|account))/;
 const DEVICES = { iPhone: kit.phone, "small iPhone": kit.small, iPad: kit.tablet, "iPad on its side": kit.tabletSide };
 
 const pressing = (pages, { part = 1, of = 1, devices = ["iPhone", "iPad"], allow = [], closed = false } = {}) => {
@@ -23,7 +24,8 @@ const pressing = (pages, { part = 1, of = 1, devices = ["iPhone", "iPad"], allow
     setup: async (srv) => { await world.setup(srv); if (closed) await srv.api.adminPost("/api/admin/auth-mode", { mode: "closed" }); },
   });
   const wanted = devices.flatMap((device) => pages.map((p) => ({ ...p, ...p[device.includes("iPad") ? "iPad" : "iPhone"], device })))
-    .filter((p) => !p.only || p.device.includes(p.only));
+    .filter((p) => !p.only || p.device.includes(p.only))
+    .sort((a, b) => LONG.test(b.name) - LONG.test(a.name)); // (a file may take five minutes on GitHub: each gets its share of the long ones)
   const seen = Object.fromEntries(devices.map((d) => [d, new Set()]));
   wanted.forEach((page, i) => {
     const name = `${page.device}: ${page.name}`;

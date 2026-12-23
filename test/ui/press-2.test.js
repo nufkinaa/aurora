@@ -1,3 +1,3 @@
 "use strict";
 const { PAGES } = require("./support/pages");
-require("./support/pressing").pressing(PAGES, { part: 2, of: 4 });
+require("./support/pressing").pressing(PAGES, { part: 2, of: 10 });

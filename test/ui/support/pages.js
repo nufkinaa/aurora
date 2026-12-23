@@ -69,13 +69,19 @@ const PAGES = [
 // The sign-in, on a server that asks for one (press-door.test.js).
 const ASK = `${door.at} input.in`;
 const asking = async ({ page }) => { await page.locator(".door").getByText("Ask for a profile").first().tap(); await page.waitForSelector(`${door.at} input.in[name="name"]`); };
+// (somebody new every time: a name can be asked for once)
+const dana = (...upTo) => async (h) => {
+  const n = Date.now().toString(36);
+  await asking(h);
+  await typed(...[["name", `Dana ${n}`], ["email", `dana${n}@example.com`], ["password", "a long enough one 7"]].slice(0, upTo.length))(h);
+};
 const DOOR = [
   { name: "Sign in" },
   { name: "Sign in: the password", then: typed(["username", "dana"]) },
   { name: "Ask for a profile", then: asking },
-  { name: "Ask for a profile: the email", then: async (h) => { await asking(h); await typed(["name", "Dana"])(h); } },
-  { name: "Ask for a profile: the password", then: async (h) => { await asking(h); await typed(["name", "Dana"], ["email", "dana@example.com"])(h); } },
-  { name: "Ask for a profile: a word", then: async (h) => { await asking(h); await typed(["name", "Dana"], ["email", "dana@example.com"], ["password", "a long enough one 7"])(h); } },
+  { name: "Ask for a profile: the email", then: dana("name") },
+  { name: "Ask for a profile: the password", then: dana("name", "email") },
+  { name: "Ask for a profile: a word", then: dana("name", "email", "password") },
   { name: "A forgotten password", then: async (h) => { await typed(["username", "dana"])(h); await h.page.getByText("Forgot your password?").tap(); await h.page.getByText("I have a code").waitFor(); } },
   { name: "A code", then: async (h) => { await typed(["username", "dana"])(h); await h.page.getByText("Forgot your password?").tap(); await h.page.getByText("I have a code").tap(); await h.page.waitForSelector(`${door.at} input.in[name="code"]`); } },
 ].map((p) => ({ hash: "#/", nobody: true, ready: ASK, ...p }));
