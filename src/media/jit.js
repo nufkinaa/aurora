@@ -1254,13 +1254,17 @@ const handOver = (dir, job, run) => {
   startProducer(dir, job, input, from);
   wake(job);
 };
+// A producer's scratch folder has a name of its own, for this run of the server and the next: one
+// that a stopped producer, or a killed server, left behind is being deleted meanwhile.
+let lastGen = Date.now();
 const startProducer = (dir, job, input, fromSeg, { quiet = false, fast = false } = {}) => {
   checkKept(dir, job, input);
   job.leadParked = false;
   // (a segment whose own keyframe is missing is made by a run from earlier)
   const asked = fromSeg;
   if (job.startFrom && job.startFrom.has(fromSeg)) fromSeg = job.startFrom.get(fromSeg);
-  const gen = ++job.gen;
+  job.gen++;
+  const gen = ++lastGen;
   const run = {
     gen, fromSeg, asked, fmt: input.fmt, avc: job.avc, cut: job.cut, per: job.per, lastPlain: job.lastPlain, table: job.table,
     pdir: path.join(dir, `p${gen}`),
@@ -1723,7 +1727,8 @@ const jobFor = (dir, entry, { enc = false, hw = false } = {}) => {
     job = {
       producers: [], // live producers (runs), see "producers" above
       runs: new Set(), // every run whose publishes are not all on disk yet
-      gen: 0, lastAccess: Date.now(),
+      gen: 0, // producers started
+      lastAccess: Date.now(),
       table: entry.table, avc: !!entry.avc, key: blamed(entry, enc, hw),
       cut: entry.cut || null, per: entry.per || 1, lastPlain: entry.lastPlain, // (cutOf)
       hw: !!(enc && hw),

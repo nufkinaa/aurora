@@ -121,3 +121,17 @@ test("sweepDisk: a disk short of space gives up kept dirs even under budget", as
   await jit.sweepDisk({ budget: 1e12, minFree: 10, free: () => free });
   assert.ok(fs.existsSync(b));
 });
+
+test("a server that was killed in the middle of a film: the next one's producer does not work in the folder that is being deleted", async () => {
+  const dir = mkDir("killed", { made: { algo: 2, sig: sigOf(copyInput) } });
+  fs.mkdirSync(path.join(dir, "p1"));
+  const job = jit.jobFor(dir, table);
+  let left = false;
+  const asked = jit.ensureSegment(dir, job, copyInput, 2, { gone: () => left });
+  const folders = [...job.runs].map((run) => path.basename(run.pdir));
+  left = true;
+  jit._internals.dropJob(dir);
+  await asked;
+  assert.equal(folders.length, 1, "it has a producer");
+  assert.ok(!["p1", "p3"].includes(folders[0]), folders[0]);
+});
