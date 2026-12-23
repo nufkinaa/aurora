@@ -64,6 +64,23 @@ describe('while it plays', () => {
     expect(mockVideo.seeks.pop()).toBeCloseTo(1004, 0);
   });
 
+  test('an arrow told as it goes down: UP opens the sound at once and once, LEFT and RIGHT wait for the release', async () => {
+    await open(film);
+    await start();
+    await key('right', 0, true);
+    await wait(800);
+    expect(mockVideo.seeks).toEqual([]);
+    await key('right', 1);
+    await wait(800);
+    expect(mockVideo.seeks).toHaveLength(1);
+    await back();
+    await wait(1500);
+    await key('up', 0, true);
+    expect(said()).toContain('Subtitles and sound');
+    await key('up', 1);
+    expect(said().split('Subtitles and sound')).toHaveLength(2);
+  });
+
   test('a remote with keys for play and pause; the menu key is the gear', async () => {
     await open(film);
     await start();

@@ -1,8 +1,8 @@
 // The phone's D-pad on the TV (src/remote/target.ts → RemoteModule.kt →
 // MainActivity.injectRemoteKey) is a REAL key press: a key-down and its key-up
 // with the same uptime, through the activity's own dispatch. For the JS that
-// decides what a key-up means (src/focus.ts pressMovedFocus / focusJustMoved,
-// the NavRail's LEFT rule) the difference from the remote in the hand is one
+// decides what a key-up means (src/focus.ts pressMovedFocus, the
+// NavRail's LEFT rule) the difference from the remote in the hand is one
 // thing only: the focus move and the key-up of ONE press arrive in the same
 // millisecond, in either order (the key-up can reach JS before the focus
 // event does). These run focus.ts's real exports on both orders, and against
@@ -21,7 +21,7 @@ jest.mock('react-native', () => ({
 jest.mock('@react-navigation/native', () => ({NavigationContext: require('react').createContext(null)}));
 jest.mock('../../src/settle', () => ({noteMove: () => {}}));
 
-import {atLeftEdge, focusJustMoved, noteFocus, pressMovedFocus, useTVKeys} from '../../src/focus';
+import {atLeftEdge, noteFocus, pressMovedFocus, useTVKeys} from '../../src/focus';
 import {KEY_GAP_MS} from '../../src/remote/protocol';
 
 // What the components ask, as they ask it: the NavRail's LEFT (open the rail
@@ -30,7 +30,7 @@ import {KEY_GAP_MS} from '../../src/remote/protocol';
 const seen = {railOpened: 0, acted: 0, arrived: 0};
 function Listener() {
   useTVKeys(e => {
-    if (e.eventType === 'left' && atLeftEdge() && !focusJustMoved(120) && !pressMovedFocus()) seen.railOpened++;
+    if (e.eventType === 'left' && atLeftEdge() && !pressMovedFocus(120)) seen.railOpened++;
     if (pressMovedFocus()) seen.arrived++;
     else seen.acted++;
   });

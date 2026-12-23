@@ -24,6 +24,8 @@ import com.auroratv.ui.input.KeyRepeatGate
 import com.facebook.react.ReactActivity
 import com.facebook.react.ReactActivityDelegate
 import com.facebook.react.ReactApplication
+import com.facebook.react.bridge.Arguments
+import com.facebook.react.bridge.ReactContext
 import com.facebook.react.defaults.DefaultNewArchitectureEntryPoint.fabricEnabled
 import com.facebook.react.defaults.DefaultReactActivityDelegate
 import com.facebook.react.uimanager.DisplayMetricsHolder
@@ -88,9 +90,35 @@ class MainActivity : ReactActivity() {
       return true
     }
     if (isDpad(code)) {
+      freshPress = event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0
       if (gateKey(event)) return true
     }
     return super.dispatchKeyEvent(event)
+  }
+
+  /** The arrow going down now is a press, not a held key's repeat. */
+  private var freshPress = false
+
+  /**
+   * An arrow found nowhere to go. React Native tells JS about a key when it comes UP (and calls it something
+   * else after 0.3 s), because until then nobody knows whether it moves the focus. This one is known: JS hears it now,
+   * and drops its release (focus.ts acceptTvEvent). Never a held key that has run to the end of a row.
+   */
+  fun arrowIsStuck(ctx: ReactContext, direction: Int) {
+    if (!freshPress) return
+    freshPress = false
+    val type = when (direction) {
+      View.FOCUS_LEFT -> "left"
+      View.FOCUS_RIGHT -> "right"
+      View.FOCUS_UP -> "up"
+      View.FOCUS_DOWN -> "down"
+      else -> return
+    }
+    ctx.emitDeviceEvent("onHWKeyEvent", Arguments.createMap().apply {
+      putString("eventType", type)
+      putInt("eventKeyAction", KeyEvent.ACTION_DOWN)
+      putBoolean("stuck", true)
+    })
   }
 
   private fun isDpad(code: Int) = code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_DPAD_DOWN ||

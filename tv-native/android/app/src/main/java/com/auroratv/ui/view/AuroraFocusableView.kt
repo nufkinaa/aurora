@@ -10,6 +10,7 @@ import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
+import com.auroratv.MainActivity
 import com.auroratv.ui.TvCanvas
 import com.auroratv.ui.UiTheme
 import com.auroratv.ui.anim.AuroraClock
@@ -19,6 +20,7 @@ import com.auroratv.ui.anim.AuroraTiming
 import com.auroratv.ui.focus.AuroraRingRegistry
 import com.facebook.react.R
 import com.facebook.react.bridge.Arguments
+import com.facebook.react.bridge.ReactContext
 import com.facebook.react.bridge.ReadableArray
 import com.facebook.react.uimanager.BackgroundStyleApplicator
 import com.facebook.react.uimanager.LengthPercentage
@@ -539,6 +541,12 @@ class AuroraFocusableView(context: Context) : ReactViewGroup(context) {
       tooSmall = requestFocus() && width == 0
     }
     main.postDelayed(disarmRunnable, PREFERRED_DISARM_MS)
+  }
+
+  override fun dispatchUnhandledMove(focused: View?, direction: Int): Boolean {
+    val ctx = context as? ReactContext
+    (ctx?.currentActivity as? MainActivity)?.arrowIsStuck(ctx, direction)
+    return super.dispatchUnhandledMove(focused, direction)
   }
 
   // ---- OK: a press on release, or a long press while held -------------------------------------

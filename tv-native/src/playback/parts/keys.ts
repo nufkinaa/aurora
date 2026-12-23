@@ -16,7 +16,7 @@ export const useKeys = (p: Session) => {
   // something else has the remote: a panel, an offer, a card
   const taken = () => !!(p.s.panel || p.s.upNext || p.s.series || p.s.how || p.s.ended || p.s.slow || p.s.stop);
 
-  useTVEventHandler((evt: {eventType: string; eventKeyAction?: number | string}) => {
+  useTVEventHandler((evt: {eventType: string; eventKeyAction?: number | string; stuck?: boolean}) => {
     // (a player under another screen hears every key too)
     if (!p.navigation.isFocused()) return;
     noteKey(evt);
@@ -30,6 +30,8 @@ export const useKeys = (p: Session) => {
       if (!p.s.controls || p.zone === 'scrub' || p.zone === 'skip') return p.scrubHold(t === 'longRight' ? 1 : -1);
       return p.show();
     }
+    // (LEFT and RIGHT are answered as they come up: only then is it known whether they were held)
+    if (evt.stuck && (t === 'left' || t === 'right')) return;
     if (!acceptTvEvent(evt)) return;
     p.scrubStopGlide();
     p.lastTouch = Date.now();

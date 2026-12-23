@@ -54,6 +54,7 @@ let pressMoveSeq = 0;
 let keySeq = 0;
 let prevKeySeq = 0;
 let lastKeyEvt: unknown = null;
+let stuck = false;
 let lastKeyAt = 0;
 // Shorter than any gap a hand leaves between releasing a key and pressing the next.
 const SAME_PRESS_MS = 40;
@@ -132,9 +133,16 @@ export const focusJustMoved = (withinMs: number) =>
  *  press's: that bounds what a focus move the app did not announce (a screen's
  *  first focus, Android's own restore after BACK) can cost — one press, made
  *  within PRESS_MS of it. The moves the app makes itself and announces
- *  (noteOwnFocusMove) cost nothing. */
-export const pressMovedFocus = () =>
-  pressMoveSeq > prevKeySeq && Date.now() - lastFocusMoveAt < PRESS_MS;
+ *  (noteOwnFocusMove) cost nothing.
+ *
+ *  An arrow that found nowhere to go is told as it goes DOWN, marked `stuck`
+ *  (MainActivity.arrowIsStuck): it moved nothing, whatever moved just before.
+ *
+ *  `any`: true as well while any move, also the app's own, is younger than this. */
+export const pressMovedFocus = (any = 0) => {
+  const age = Date.now() - lastFocusMoveAt;
+  return !stuck && (age < any || (pressMoveSeq > prevKeySeq && age < PRESS_MS));
+};
 const PRESS_MS = 600;
 
 /** Every key event JS hears takes a ticket, once (the same event object goes
@@ -143,6 +151,7 @@ const PRESS_MS = 600;
 export const noteKey = (evt: unknown) => {
   if (evt === lastKeyEvt) return;
   lastKeyEvt = evt;
+  stuck = !!(evt as {stuck?: boolean}).stuck;
   prevKeySeq = keySeq;
   keySeq = ++seq;
   lastKeyAt = Date.now();
@@ -345,16 +354,17 @@ export function useKeyTrap(active: boolean) {
   }, [active]);
 }
 
-// One press, one event. react-native-tvos reports a D-pad press TWICE on
-// Android — once when the key goes down (eventKeyAction 0) and once when it
-// comes up (1) — and a handler that acts on both moves two steps for one
-// press. Seen on a touchpad remote ("sometimes two clicks", elia,
+// One press, one event. A D-pad press can reach JS TWICE — once when the key
+// goes down (eventKeyAction 0: an arrow that found nowhere to go, `stuck`) and
+// once when it comes up (1) — and a handler that acts on both moves two steps
+// for one press. Seen on a touchpad remote ("sometimes two clicks", elia,
 // 2026-10-08): a swipe's down and up arrive far enough apart to read as two
 // presses. The key-down is acted on (it is the one the native focus engine
 // moves on, so the app and the system agree); the key-up is ignored when its
 // key-down was seen a moment ago, and honoured only when it was not (an
 // input path that reports only key-ups keeps working).
 const lastDown = new Map<string, number>();
+let answered: unknown = null; // the key-up of the last press that was acted on as it went down
 export function acceptTvEvent(evt: {eventType: string; eventKeyAction?: number | string}): boolean {
   const action = Number(evt.eventKeyAction);
   const now = Date.now();
@@ -363,8 +373,11 @@ export function acceptTvEvent(evt: {eventType: string; eventKeyAction?: number |
     return true;
   }
   if (action === 1) {
-    const down = lastDown.get(evt.eventType) || 0;
-    return now - down > 1500;
+    if (evt === answered) return false; // (every mounted handler asks)
+    if (now - (lastDown.get(evt.eventType) || 0) > 1500) return true;
+    lastDown.delete(evt.eventType);
+    answered = evt;
+    return false;
   }
   return true;
 }

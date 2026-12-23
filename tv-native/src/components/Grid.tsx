@@ -9,7 +9,7 @@ import Skeleton from './Skeleton';
 import type {HeroItem} from '../api';
 import {artForget, artIdle, limits} from '../artPrefetch';
 import {prefetchable} from '../cardArt';
-import {atRightEdge, focusJustMoved, pressMovedFocus, railOpen, useListClaim, useTVKeys} from '../focus';
+import {atRightEdge, pressMovedFocus, railOpen, useListClaim, useTVKeys} from '../focus';
 import {GAP, GridGroup, gridOf, GridRow, TITLE_H} from '../gridRows';
 import {cardFocused} from '../holdHint';
 import {useListFocus} from '../listFocus';
@@ -156,7 +156,7 @@ export default function Grid({
   useTVKeys(
     useCallback(
       evt => {
-        if (evt.eventType === 'right' && onRight && atRightEdge() && !railOpen() && !focusJustMoved(120) && !pressMovedFocus()) onRight();
+        if (evt.eventType === 'right' && onRight && atRightEdge() && !railOpen() && !pressMovedFocus(120)) onRight();
       },
       [onRight],
     ),
