@@ -7,7 +7,8 @@
 //   - when few people share the next episode (FEW), the one after it is queued
 //     right behind it: slow copies need the head start.
 // One attempt per (profile, episode) per six hours (one hour when nothing was
-// found). Per-profile switch: prefs.smartDownloads, on by default.
+// found, five minutes when nobody answered). Per-profile switch:
+// prefs.smartDownloads, on by default.
 const scanner = require("./scanner");
 // Imports that have to stay inside functions (circular), asked for once
 // instead of on every call — lib/lazy.js has the why.
@@ -26,6 +27,7 @@ const TRIAL_SHARE = 0.33;
 const FEW = 10; // sharers (the same line media/dlprio.js draws for a quick download)
 const RETRY_MS = 6 * 3600 * 1000;
 const RETRY_NONE_MS = 3600 * 1000;
+const RETRY_AWAY_MS = 5 * 60 * 1000;
 // "profile|imdbId|s|e" -> last attempt to fetch that one (ahead, below); with "after|" in
 // front: to fetch what follows it (onProgress)
 const tried = new (require("../lib/caches").BoundedMap)({ max: 5000, name: "smart downloads: tried" });
@@ -109,17 +111,18 @@ const onProgress = async (profileId, itemId, position, duration, meta) => {
   const ep = playing || episodeOf(itemId, meta);
   if (!ep) return;
   const key = `after|${profileId}|${ep.imdbId}|${ep.season}|${ep.episode}`;
+  const again = (ms) => { tried.set(key, Date.now() - RETRY_MS + ms); };
   if (Date.now() - (tried.get(key) || 0) < RETRY_MS) return;
   if (!farEnough(position, duration, isTrial(profileId, ep))) return;
   tried.set(key, Date.now());
 
   const m = await discover.meta("series", ep.imdbId).catch(() => null);
-  if (!m) return;
+  if (!m) return again(RETRY_AWAY_MS);
   const next = nextEpisode(m, ep.season, ep.last || ep.episode);
   if (!next) return;
   const said = (r, e, why = "") => { if (r.state === "queued") console.log(`[smart] queued ${m.title} S${e.season}E${e.episode} for ${profileId} (${r.pick.quality}, ${r.pick.seeders} seeders${why})`); };
   const r = await queueEpisode({ profile, imdbId: ep.imdbId, meta: m, season: next.season, episode: next.episode, quality: ep.quality, auto: "next" });
-  if (r.state === "no-source" || r.state === "error") return void tried.set(key, Date.now() - RETRY_MS + RETRY_NONE_MS);
+  if (r.state === "no-source" || r.state === "error") return again(r.away ? RETRY_AWAY_MS : RETRY_NONE_MS);
   // …and it is wanted NOW. One already in the queue has the urgency from the top of
   // this function; a create that joined another copy is marked here.
   if (r.job && (r.state === "queued" || r.viaCreate) && position / duration < 0.98) {
@@ -146,7 +149,7 @@ const onDisk = (want) => {
 // "ahead" (Background: the episode after next). `onlyIfFew`: queued only when few
 // people share its best copy.
 // → { state: "on-disk" | "in-queue" | "queued" | "no-source" | "plenty" | "error",
-// job?, pick?, error? }
+// job?, pick?, error?, away? (nobody answered) }
 const queueEpisode = async ({ profile, imdbId, meta: m, season, episode, quality = null, auto = "next", onlyIfFew = false }) => {
   const want = { imdbId, type: "show", title: m.title, year: m.year, season, episode };
   if (onDisk(want)) return { state: "on-disk" };
@@ -158,9 +161,9 @@ const queueEpisode = async ({ profile, imdbId, meta: m, season, episode, quality
       !["error", "declined", "canceled"].includes(j.status),
   );
   if (queued) return { state: "in-queue", job: queued };
-  const { streams } = await torrent.getSources("series", imdbId, m.year, season, episode).catch(() => ({ streams: [] }));
+  const { streams, away = false } = await torrent.getSources("series", imdbId, m.year, season, episode).catch(() => ({ streams: [], away: true }));
   const pick = pickSource(streams, quality);
-  if (!pick) return { state: "no-source" };
+  if (!pick) return { state: "no-source", away };
   if (onlyIfFew && !few(pick.seeders)) return { state: "plenty", pick };
   const r = downloads.create({
     infoHash: pick.infoHash,
@@ -212,7 +215,7 @@ const ahead = async (profile, { imdbId, anchor, depth = 2, kind = null, now = Da
     if (onDisk(want)) { out.push({ ...e, state: "on-disk" }); continue; }
     if (now - (tried.get(key) || 0) < RETRY_MS) { out.push({ ...e, state: "tried-lately" }); continue; }
     const r = await queueEpisode({ profile, imdbId, meta: m, season: e.season, episode: e.episode, quality: anchor && anchor.quality, auto: kind || (e.nth === 0 ? "next" : "ahead") });
-    if (r.state !== "on-disk" && r.state !== "in-queue") tried.set(key, now);
+    if (r.state !== "on-disk" && r.state !== "in-queue" && !r.away) tried.set(key, now);
     if (r.state === "queued") console.log(`[ahead] queued ${m.title} S${e.season}E${e.episode} for ${profile.name || profile.id} (${kind ? "a new one" : e.nth === 0 ? "next episode" : "the one after"}; ${r.pick.quality}, ${r.pick.seeders} seeders)`);
     out.push({ ...e, state: r.state, jobId: r.job ? r.job.id : null, ...(r.error ? { error: r.error } : {}) });
   }

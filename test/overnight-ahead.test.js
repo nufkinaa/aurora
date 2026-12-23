@@ -207,6 +207,26 @@ test("watching: an episode that was fetched ahead brings the one after it, too",
   await playing(2, 185); // …the same evening
   assert.deepEqual(asked(), [[2, "next"], [3, "next"]]);
 });
+test("watching: nobody answered, so it is asked again in a few minutes, not after the episode", async (t) => {
+  history = [{ season: 1, episode: 1, finished: true, position: 3000, updatedAt: 1 }];
+  const start = Date.now();
+  t.mock.timers.enable({ apis: ["Date"], now: start });
+  const back = [torrent.getSources, discover.meta];
+  try {
+    torrent.getSources = async () => { throw new Error("timeout"); };
+    await playing(2, 185);
+    torrent.getSources = back[0];
+    t.mock.timers.setTime(start + 6 * 60000);
+    discover.meta = async () => { throw new Error("busy"); };
+    await playing(2, 545);
+    discover.meta = back[1];
+    await playing(2, 600);
+    assert.deepEqual(asked(), [], "not at every beat of the player");
+    t.mock.timers.setTime(start + 12 * 60000);
+    await playing(2, 905);
+    assert.deepEqual(asked(), [[3, "next"]]);
+  } finally { [torrent.getSources, discover.meta] = back; }
+});
 test("watching a file: the next one is fetched in the quality it is in", async () => {
   const was = [scanner.findById, torrent.getSources];
   let size = {};
