@@ -132,7 +132,8 @@ const audioTracksOf = (meta) => {
     const name = subnames.audioName(a, i);
     return {
       index: a.index != null ? a.index : i,
-      language: a.language || null,
+      // (a track without a tag whose title names its language: the players choose by this field)
+      language: (!subnames.normLang(a.language) && name.lang) || a.language || null,
       title: a.title || null,
       codec: a.codec || null,
       channels: a.channels || 2,
@@ -327,41 +328,47 @@ const subtitleBelongsTo = (subBase, videoBase) => {
   );
 };
 
+const wordsOf = (s) => s.toLowerCase().split(/[^\p{L}]+/u).filter(Boolean);
+// The words a subtitle's name adds to the video's: a film's own words name no language ("The English
+// Patient.Hebrew.srt", "Parasite.2019.KOREAN.1080p.Hebrew.srt", "Ice Age (2002).srt"). A name that does
+// not begin as the film's does is all its own: "2_English.srt" beside The English Patient, "3_Korean.srt"
+// beside that Parasite, "French.forced.srt" beside French Kiss.
+const wordsAdded = (base, videoBase) => {
+  const words = wordsOf(base);
+  const own = wordsOf(videoBase);
+  if (words[0] !== own[0] || (own.length > 1 && words[1] !== own[1] && languageName(words[0]))) return words;
+  return words.filter((w) => {
+    const i = own.indexOf(w);
+    if (i >= 0) own.splice(i, 1);
+    return i < 0;
+  });
+};
 const KNOWN_LANGUAGE_WORDS = new Set(Object.values(LANGUAGE_NAMES).map((n) => n.toLowerCase()));
-const externalSubtitleLabel = (subFile, videoFile) => {
+const TRACK_WORDS = new Set(["sdh", "cc", "hi", "forced", "default", "full"]);
+// What a subtitle's file name says of it: { label, lang (null: it names none), sdh, forced }
+const sidecarName = (subFile, videoFile) => {
   const base = path.basename(subFile, path.extname(subFile));
   const videoBase = path.basename(videoFile, path.extname(videoFile));
-  if (base === videoBase) return "Subtitles";
+  const plain = { label: "Subtitles", lang: null, sdh: false, forced: false };
+  if (base === videoBase) return plain;
   // the Hebrew track Aurora translated (media/subai.js): one name everywhere
-  if (subtrans.isAiFile(subFile)) return subtrans.AI_LABEL;
+  if (subtrans.isAiFile(subFile)) return { ...plain, label: subtrans.AI_LABEL, lang: "he" };
 
-  const known = KNOWN_LANGUAGE_WORDS;
-
+  const suffix = base.startsWith(videoBase) ? base.slice(videoBase.length).replace(/^[ ._\-()[\]]+/, "") : "";
+  const added = wordsAdded(base, videoBase);
+  const words = added.filter((w) => !TRACK_WORDS.has(w));
+  // ("en.hi" and "SDH.eng.HI" are for the hard of hearing; "hi" alone is Hindi)
+  const forced = added.includes("forced");
+  const sdh = added.includes("sdh") || added.includes("cc") || (added.includes("hi") && words.length > 0);
+  const known = words.find((w) => KNOWN_LANGUAGE_WORDS.has(w));
+  const name = languageName(known || (words.length ? words.join(" ") : added.includes("hi") ? "hi" : null));
+  if (!name) return { label: suffix || base, lang: null, sdh, forced };
   // "<video>.Hebrew 2.srt": a numbered track of one language. Several alternatives per
   // language are normal (a downloaded title keeps every track the stream offered), so
   // the number has to survive into the label.
-  if (base.startsWith(videoBase)) {
-    const suffix = base.slice(videoBase.length).replace(/^[ ._\-()[\]]+/, "");
-    const m = suffix.match(/^([A-Za-z]{2,})[ ._-]*(\d{1,2})$/);
-    if (m) {
-      const lang =
-        languageName(m[1]) ||
-        (known.has(m[1].toLowerCase())
-          ? m[1].charAt(0).toUpperCase() + m[1].slice(1).toLowerCase()
-          : null);
-      if (lang) return `${lang} ${m[2]}`;
-    }
-  }
-  for (const token of base.toLowerCase().split(/[^a-z]+/)) {
-    if (known.has(token)) return token.charAt(0).toUpperCase() + token.slice(1);
-  }
-
-  let label = base;
-  if (base.startsWith(videoBase)) {
-    const suffix = base.slice(videoBase.length).replace(/^[ ._\-()[\]]+/, "");
-    if (suffix) label = suffix;
-  }
-  return languageName(label) || label;
+  const n = /^[A-Za-z]{2,}[ ._-]*(\d{1,2})$/.exec(suffix);
+  const flags = [forced && "Forced", sdh && "SDH"].filter(Boolean);
+  return { label: n ? `${name} ${n[1]}` : flags.length ? `${name} (${flags.join(", ")})` : name, lang: subnames.normLang(name).code, sdh, forced };
 };
 
 // The subtitle and video files of a folder with their names less the ending. A season's folder is
@@ -413,13 +420,6 @@ const findSubtitleFiles = (dir, videoFile, extraDirs = []) => {
 // stream the file left untagged, the language media/sublang.js read off its text.
 const embeddedSubtitleTrack = (stream, detected) => subnames.subtitleName(stream, detected, stream.index);
 
-// The language a sidecar's label names ("Hebrew 2" -> he), or null.
-const labelLang = (label) => {
-  const l = subnames.normLang(String(label || "").replace(/\s+\d+$/, "")) ||
-    subnames.normLang(String(label || "").split(/[\s(]/)[0]);
-  return l ? l.code : null;
-};
-
 // Two different tracks can arrive with the same name (a sidecar called "English"
 // beside an embedded English stream). Both stay, and later collisions get numbered,
 // or the menu has two identical entries.
@@ -437,7 +437,7 @@ const subtitleDownloadName = (videoAbs, subAbs) => {
   ) {
     return subFile;
   }
-  const label = externalSubtitleLabel(subFile, videoFile).replace(
+  const label = sidecarName(subFile, videoFile).label.replace(
     /[\\/:*?"<>|]/g,
     "_",
   );
@@ -458,11 +458,8 @@ const buildSubtitleTracks = (videoAbs, videoRel, videoFile, dir, extraDirs, vide
       subAbs,
       relTo(config.ROOT, subAbs),
     );
-    let label = externalSubtitleLabel(sub.file, videoFile);
+    let { label, lang, sdh, forced } = sidecarName(sub.file, videoFile);
     const ai = subtrans.isAiFile(sub.file);
-    let lang = ai ? "he" : labelLang(label);
-    let sdh = /\b(?:sdh|cc)\b/i.test(sub.file);
-    let forced = /\bforced\b/i.test(sub.file);
     if (!lang) {
       // a name that says no language ("Movie.srt", "2_Eng_track.srt" aside):
       // the text says it (media/sublang.js, read once in the background)
