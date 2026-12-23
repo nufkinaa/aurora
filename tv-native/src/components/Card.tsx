@@ -101,8 +101,8 @@ function Card({
   const backup = imgSrc(backupPath || second);
   const blur = blurOf(blurKey);
   // ---- the words ------------------------------------------------------------
-  // [household] the card's own line ("From Dana and 2 others"), when the shelf asks for it
-  const line = caption && !frame && !isEpisode && item.meta ? cardLinesShown(String(item.meta), item.hh?.from).filter(Boolean).join(' ') : '';
+  // [household] the card's own line, when the shelf asks for it: "From Dana", and under it "and 2 others"
+  const line = caption && !frame && !isEpisode && item.meta ? cardLinesShown(String(item.meta), item.hh?.from).filter(Boolean).join('\n') : '';
   const says = landscape || item.upNext || !!line;
   const name = ltr(String((isEpisode && item.showTitle) || item.title || ''));
   const title = says || mark ? name : '';
@@ -156,7 +156,7 @@ function Card({
       edgeLeft={edgeLeft}
       edgeRight={edgeRight}
       // (native draws the words: to TalkBack a card is what this says)
-      accessibilityLabel={words.join(', ')}
+      accessibilityLabel={words.join(', ').replace('\n', ' ')}
       onPress={() => onPress(item)}
       onLongPress={noPeek || item.cta ? undefined : () => openPeek(item, onRemove)}
       onFocusChange={onFocus ? f => f && onFocus(item, index ?? 0) : undefined}

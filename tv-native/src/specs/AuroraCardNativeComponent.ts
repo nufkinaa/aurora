@@ -32,7 +32,7 @@ interface NativeProps extends ViewProps {
   guess?: CT.WithDefault<boolean, false>;
   // The 16-px placeholder (blur.ts), only when this run has not drawn `uri` yet.
   blurUri?: string;
-  // Two lines over the picture's foot.
+  // Two lines over the picture's foot. (`sub` may hold two of its own.)
   title?: string;
   sub?: string;
   // How far through, 0 to 100; -1 = no bar.

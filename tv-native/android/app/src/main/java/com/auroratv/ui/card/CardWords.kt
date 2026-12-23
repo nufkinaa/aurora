@@ -94,7 +94,8 @@ object CardWords {
       canvas.restore()
       return
     }
-    for ((text, paint) in arrayOf(c.sub to sub, c.title to if (poster) name else title)) {
+    // (who a title is from may take two lines, each of which ends by itself: a poster is too narrow for both on one)
+    for ((text, paint) in c.sub.split('\n').asReversed().map { it to sub } + (c.title to if (poster) name else title)) {
       if (text.isEmpty()) continue
       val l = lay(text, paint, room, if (paint === name) 3 else 1, centre = false)
       foot -= l.height

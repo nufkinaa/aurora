@@ -24,7 +24,7 @@ beforeAll(() => {
   setSession('s1');
 });
 let r: TestRenderer.ReactTestRenderer;
-const show = (item: Partial<HeroItem>, props: {wide?: boolean; frame?: boolean} = {}) => {
+const show = (item: Partial<HeroItem>, props: {wide?: boolean; frame?: boolean; caption?: boolean} = {}) => {
   act(() => {
     r = TestRenderer.create(<Card item={{id: 'a', title: 'Silo', ...item} as HeroItem} onPress={() => {}} {...props} />, {createNodeMock: () => ({})});
   });
@@ -91,8 +91,13 @@ describe('the words', () => {
     show({type: 'show', cover: '/img/abc'});
     expect(says()).toEqual([undefined, undefined]);
   });
+  const read = () => plain(r.root.findByType(Focusable).props.accessibilityLabel);
+  test('who it is from: each on a line of its own, one line is wider than a poster', () => {
+    show({cover: '/img/abc', meta: 'From Dana and Avi', hh: {key: 'k', from: [{id: 'd', name: 'Dana', at: 2}, {id: 'a', name: 'Avi', at: 1}]} as never}, {caption: true});
+    expect(plain(face().props.sub)).toBe('From Dana\nand Avi');
+    expect(read()).toBe('Silo, From Dana and Avi');
+  });
   test('TalkBack reads every card, one whose picture says it all too', () => {
-    const read = () => plain(r.root.findByType(Focusable).props.accessibilityLabel);
     show({type: 'show', cover: '/img/abc'});
     expect(read()).toBe('Silo');
     act(() => r.unmount());
