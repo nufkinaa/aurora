@@ -237,6 +237,17 @@ test("a picture its host does not have is a 404, asked of the host once; a host 
   });
 });
 
+test("a host that is not asked for half a minute, after a hiccup: its pictures come as soon as it is asked again", async (t) => {
+  const u = `https://episodes.metahub.space/tt0000006/1/1/later-${run}.jpg`;
+  await withProxy(async () => ok(picture()), async ({ get }) => {
+    const up = require("../src/lib/upstream");
+    const resting = t.mock.method(up, "fetch", async () => { throw new up.UpstreamError("open", "episodes.metahub.space", "not asked just now"); });
+    assert.equal((await get(u)).status, 502);
+    resting.mock.restore();
+    assert.equal((await get(u)).status, 200);
+  });
+});
+
 test("the folder of pictures was deleted while the server runs: they are fetched and kept again", async () => {
   const u = `https://episodes.metahub.space/tt0000007/1/1/again-${run}.jpg`;
   await withProxy(async () => ok(picture()), async ({ get }) => {

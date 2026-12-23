@@ -141,9 +141,10 @@ const get = (url, { ahead = false } = {}) => {
   p.then(
     () => fails.delete(url),
     (e) => {
-      // (a picture host that was only BUSY — every slot taken by a cold Home —
-      // has not said no: that picture is asked again at once next time)
-      if (e && e.code === "busy") return;
+      // (a picture host that was only BUSY — every slot taken by a cold Home — has not said no,
+      // and one that is not asked at all just now (upstream.js, "open") was not even asked for
+      // this one: asked again at once next time)
+      if (e && (e.code === "busy" || e.code === "open")) return;
       if (fails.size > 2000) fails.clear();
       fails.set(url, { at: Date.now(), none: !!(e && e.none) });
     },
