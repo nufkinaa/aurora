@@ -80,14 +80,14 @@ jest.mock('../../src/components/Focusable', () => {
   };
 });
 // ---- the film
-export const mockVideo: {props: Props; seeks: number[]} = {props: {}, seeks: []};
+export const mockVideo: {props: Props; seeks: number[]; does: string[]} = {props: {}, seeks: [], does: []};
 jest.mock('react-native-video', () => {
   const R = jest.requireActual('react');
   return {
     __esModule: true,
     default: (p: Props) => {
       mockVideo.props = p;
-      R.useImperativeHandle(p.ref, () => ({seek: (t: number) => mockVideo.seeks.push(t)}), []);
+      R.useImperativeHandle(p.ref, () => ({seek: (t: number) => mockVideo.seeks.push(t), pause: () => mockVideo.does.push('pause'), resume: () => mockVideo.does.push('resume')}), []);
       return null;
     },
     BufferingStrategyType: {DEFAULT: 'Default', DEPENDING_ON_MEMORY: 'DependingOnMemory'},
@@ -257,7 +257,7 @@ beforeEach(() => {
   _personInternals.reset();
   enterPerson('me');
   mockCalls.length = 0;
-  mockVideo.seeks.length = 0;
+  mockVideo.seeks.length = mockVideo.does.length = 0;
   mockSent.length = 0;
   mockPlayed.s = 0;
   mockFocus.on = null;

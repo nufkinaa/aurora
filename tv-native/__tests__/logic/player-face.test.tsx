@@ -7,6 +7,14 @@ const images = () => drawn().findAll(n => (n.type as unknown) === 'Image' && typ
 const seconds = (words: string) => words.split(':').reduce((n, x) => n * 60 + Number(x), 0);
 const pictures = {ready: true, v: 1, interval: 10, w: 320, h: 180, cols: 10, rows: 10, count: 600, sheets: ['/a', '/b', '/c', '/d', '/e', '/f']};
 
+test('OK: the film is told at once, not with the drawing of the bar', async () => {
+  await open(film);
+  await start();
+  await key('select');
+  await key('select');
+  expect(mockVideo.does).toEqual(['pause', 'resume']);
+});
+
 describe('the marker', () => {
   test('the picture is centred on it and stays over the line, drawn there or moved by Android', () => {
     const left = (x: number) => along(x, 0, 800, 0.1, 0.9);

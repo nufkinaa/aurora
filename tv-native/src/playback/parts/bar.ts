@@ -85,6 +85,9 @@ export const addBar = (p: Session) => {
     p.clockCur = at;
     p.clockAt = Date.now();
     trail('play', {e: paused ? 'pause' : 'play', at: Math.round(p.cur || 0)});
+    // (told at once: the drawing below, with the whole bar in it, would keep it waiting)
+    if (paused) p.video.current?.pause();
+    else p.video.current?.resume();
     p.set({paused, flash: {paused, n: Date.now()}});
     // (only what a person pressed goes to the others)
     if (p.ours()) sendPartyState(!paused, at, paused ? 'pause' : 'play');
