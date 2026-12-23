@@ -398,7 +398,8 @@ router.get("/api/netprobe", (req, res) => {
 // is left out — this is for finding something, not for looking back.
 router.get("/api/popular", (req, res) => {
   const since = Date.now() - 45 * 24 * 3600 * 1000;
-  const score = new Map(); // title id -> { item, who: Set, last }
+  identity.ensureStamped();
+  const score = new Map(); // title -> { item, who: Set, last }
   for (const p of profiles.list()) {
     const prog = profiles.getProgress(p.id) || {};
     for (const [itemId, pr] of Object.entries(prog)) {
@@ -407,10 +408,11 @@ router.get("/api/popular", (req, res) => {
       const own = played && (played.copyOf || played.showId); // (another file of a film; an episode)
       const item = own ? scanner.findById(own) : played;
       if (!item) continue;
-      const hit = score.get(item.id) || { item, who: new Set(), last: 0 };
+      const title = item.imdbId || item.id; // (one title may lie in two folders)
+      const hit = score.get(title) || { item, who: new Set(), last: 0 };
       hit.who.add(p.id);
       hit.last = Math.max(hit.last, pr.updatedAt || 0);
-      score.set(item.id, hit);
+      score.set(title, hit);
     }
   }
   // finished by the one who asks: whenever that was, whichever file or stream it was

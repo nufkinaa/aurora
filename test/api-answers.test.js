@@ -30,6 +30,8 @@ before(async () => {
   film("Her (2013)");
   for (let i = 1; i <= 14; i++) film(`Loud Film ${i} (2015)`);
   film("Quiet Cartoon (2016)");
+  film("Long Road (2018)");
+  film("Long Road Extended (2018)");
   scanner = S("media/scanner");
   scanner.scan();
   profiles = S("profiles");
@@ -110,4 +112,12 @@ test("library/for: another title that only begins with the same letters is not t
   assert.equal((await ask("tt1049413", "Up", 2009)).title, "Up");
   assert.equal(await ask("tt1193138", "Up in the Air", 2009), null, "both IMDb numbers are known, and they differ");
   assert.equal(await ask("tt1267297", "Hercules", 2014), null, "Her is no word of Hercules");
+});
+
+test("popular: one film in two folders is one card, and everybody who watched either counts for it", async () => {
+  for (const name of ["Long Road", "Long Road Extended"]) imdb.remember(name, "movie", 2018, "tt9300001");
+  watched("ann", titled("Long Road").id, { finished: false, days: 3 });
+  watched("bob", titled("Long Road Extended").id, { finished: false, days: 3 });
+  watched("bob", titled("Harbour Lights").id, { finished: false });
+  assert.deepEqual(await popular("cat"), ["Long Road", "Harbour Lights"]);
 });
