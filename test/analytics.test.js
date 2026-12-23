@@ -64,3 +64,17 @@ test("what was watched stands at the hours it went on for, not all at the hour i
   only(sitting(at(20, 30)));
   assert.deepEqual(hours(), [[20, 600]]);
 });
+
+test("a title that was opened and never played is nobody's play, as on the page that says who watched today", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date(2026, 10, 10, 12) });
+  const now = Date.now();
+  const opened = { watchedSec: 0, content: "Never began", profile: "Bob", profileId: "p-bob" };
+  only(sitting(now - 1000), sitting(now - 2000, opened), sitting(now - 3000, { ...opened, watchedSec: 4 }));
+  const a = telemetry.analytics(1);
+  assert.deepEqual([a.totals.plays, a.byProfile.map((p) => p.name), a.topTitles.map((x) => x.content)], [1, ["Ann"], ["Some film"]]);
+  const { today } = require("../src/lib/activity").build({ now, clients: [], sessions: telemetry.sessions.data });
+  assert.deepEqual([today.plays, today.people], [a.totals.plays, a.byProfile.length]);
+  // (one that is just beginning is on both)
+  only(sitting(now - 1000, { ...opened, live: true }));
+  assert.equal(telemetry.analytics(1).totals.plays, 1);
+});

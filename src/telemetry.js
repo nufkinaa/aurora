@@ -330,7 +330,8 @@ const start = (getGauges) => {
 
 const analytics = (days = 14) => {
   const cutoff = iso(Date.now() - days * 86400 * 1000);
-  const inRange = sessions.data.filter((s) => s.startedAt >= cutoff); // (these times compare as text)
+  // (these times compare as text; opened and never played is no play: lib/activity.js, the same)
+  const inRange = sessions.data.filter((s) => s.startedAt >= cutoff && (s.live || s.watchedSec >= 5));
   // One person is one row under the name of now, whatever they were called at the time.
   const nameNow = new Map();
   try { for (const p of require("./profiles").list()) nameNow.set(p.id, p.name); } catch {}
