@@ -185,3 +185,14 @@ describe('a TV that has to be asked', () => {
     expect(mockTv.steps).toEqual(['armRelaunch', 'install']);
   });
 });
+
+test('Cancel is no fault of the update: only one that breaks off is reported', async () => {
+  const one = u.downloadUpdate(build.url, () => {}).catch(e => e.message);
+  u.cancelDownload();
+  expect(await one).toBe('cancelled');
+  expect(mockTv.errors).toEqual([]);
+  const two = u.downloadUpdate(build.url, () => {}).catch(e => e.message);
+  mockTv.fail(new Error('timeout'));
+  expect(await two).toBe('timeout');
+  expect(mockTv.errors).toEqual(['the update did not download']);
+});

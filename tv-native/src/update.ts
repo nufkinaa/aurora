@@ -76,7 +76,7 @@ export const downloadUpdate = async (url: string, onProgress: (p: Progress) => v
     tmValue('update_download', Date.now() - startedAt); // [analytics]
     return path;
   } catch (e) {
-    reportError('update', 'the update did not download'); // [analytics]
+    if ((e as Error)?.message !== 'cancelled') reportError('update', 'the update did not download'); // [analytics]
     throw e;
   } finally {
     sub.remove();
