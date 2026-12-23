@@ -57,6 +57,7 @@ const get = (id, name) => new Promise((resolve, reject) => {
     res.on("end", () => resolve({ status: res.statusCode, headers: res.headers, text: Buffer.concat(parts).toString("latin1") }));
   }).on("error", reject);
 });
+const pieces = async (id) => (await get(id, "index.m3u8")).text.split("\n").filter((l) => l.startsWith("seg"));
 
 test("who leaves while the film's index is still being read: nothing is made for them", { skip }, async () => {
   const id = newFilm();
@@ -82,4 +83,18 @@ test("an index that cannot be read just now is no film without one: 503 (a playe
   assert.ok(Number(r.headers["retry-after"]) > 0);
   fs.promises.open = real.open;
   assert.equal((await get(id, "seg00003.ts")).status, 200);
+});
+
+test("the film is replaced while somebody is in it: no piece of another place in the new one", { skip }, async () => {
+  const id = newFilm();
+  const file = path.join(tmp, `${id}.mkv`);
+  const list = await pieces(id);
+  assert.equal((await get(id, list[3])).status, 200);
+  const later = new Date(Date.now() + 5000);
+  fs.utimesSync(file, later, later);
+  assert.equal((await get(id, list[4])).status, 200, "only touched: it plays on");
+  fs.copyFileSync(media.minute(), `${file}.new`);
+  await until(() => { try { fs.renameSync(`${file}.new`, file); return true; } catch { return false; } }, "Windows lets go of it (nobody reads it any more)");
+  assert.equal((await get(id, list[5])).status, 404);
+  assert.equal((await get(id, (await pieces(id))[5])).status, 200, "opened again, it plays");
 });

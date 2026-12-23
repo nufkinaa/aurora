@@ -737,6 +737,13 @@ router.get("/stream/transcode/:id/jit/:file", async (req, res) => {
       return res.status(503).send("The film cannot be read right now");
     }
     if (!table) return res.status(404).send("No usable index in this file");
+    // The film was replaced by another file of its name since this player got its list (&m=): the
+    // piece of that number is another place in this one. 404: the player opens the film again.
+    const listed = /^([0-9a-z]{1,11})-/.exec(String(req.query.m || ""));
+    if (listed && req.query.m !== segVersion(st)) {
+      const was = jit.cutOf(await jit.tableFor(`${req.params.id}-${parseInt(listed[1], 36)}`, null, 0), cut);
+      if (was && !jit.sameCut(was, table)) return res.status(404).send("Another file has taken this one's place");
+    }
     // fMP4 producers get their own dir — same table, different segment
     // files; so does every rendition of the ladder, and every audio track.
     const v = ladder.renditionFromQuery(req.query.v);

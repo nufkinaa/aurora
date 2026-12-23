@@ -187,6 +187,8 @@ const cutOf = (entry, cut) => {
   }
   return kept[cut];
 };
+// Two versions of a film whose pieces are the same stretches of it (one only touched, or its sound changed).
+const sameCut = (a, b) => a.table.length === b.table.length && a.table.every((s, k) => Math.abs(s.start - b.table[k].start) < 0.002);
 const cutFromQuery = (q) => (q === "k" || q === "g" ? q : null);
 // The cut a new playlist gets. `encoded`: every rendition its player can move to is one.
 // `rungs`: there are encodes beside the copy (one of them failed on k: the ordinary cut for
@@ -1962,6 +1964,7 @@ module.exports = {
   playlistText,
   playlistStart,
   cutOf,
+  sameCut,
   cutFor,
   cutFromQuery,
   cutDeclined: (key, cut) => !!cut && !!declinedReason(cutKey(key, cut)),
