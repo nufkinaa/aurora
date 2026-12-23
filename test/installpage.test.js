@@ -66,6 +66,13 @@ test("what the app's own What's new page says is there to read, a title and a se
   assert.deepEqual(ip.cards("something else"), [], "a page of another shape says nothing");
 });
 
+test("a server with its hands full reads them slower, and still says them", (t) => {
+  const vm = require("vm");
+  const real = vm.runInNewContext;
+  t.mock.method(vm, "runInNewContext", (code, ...a) => real(`{ const t = Date.now(); while (Date.now() - t < 250); }\n${code}`, ...a));
+  assert.ok(ip.cards().length >= 3);
+});
+
 test("which device is asking", () => {
   const is = (ua) => ip.deviceOf(ua);
   assert.equal(is("Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36"), "android");

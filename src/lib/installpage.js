@@ -103,7 +103,7 @@ const scrub = (lines, words) => lines.filter((t) => /\s\S/.test(t || "") && !NOT
 // ones, a title and one sentence each.
 const cards = (text = read("public", "js", "screens", "whatsnew.js")) => {
   try {
-    const of = (name) => vm.runInNewContext(new RegExp(`const ${name} = (\\[[\\s\\S]*?\\n\\]);`).exec(text)[1], {}, { timeout: 200 });
+    const of = (name) => vm.runInNewContext(new RegExp(`const ${name} = (\\[[\\s\\S]*?\\n\\]);`).exec(text)[1]);
     const list = [...of("NOW"), ...of("EARLIER")];
     // (its first sentence; a question comes with its answer)
     return list.map((f) => ({ title: String(f.title), what: /^(?:[^.!?]*\?\s)*[^.!?]*[.!?]?/.exec(String(f.what))[0].trim() }));
