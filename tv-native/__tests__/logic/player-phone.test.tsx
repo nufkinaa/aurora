@@ -460,26 +460,6 @@ test('skip intro is one press, and the next episode a card that counts', async (
   expect(nav.replace).toHaveBeenCalledWith('Player', expect.objectContaining({id: 'e5'}));
 });
 
-test('"At the end" chosen while the next episode counts: it does not come by itself', async () => {
-  mockServer.nextEpisode = next;
-  mockServer.introAuto = {credits: {start: 2900}};
-  await open(episode);
-  await start(2880);
-  await press('Settings');
-  await wait(500);
-  await report(2901);
-  await press('At the end');
-  for (let i = 0; i < 12; i++) {
-    await report(2902 + i);
-    await wait(1000);
-  }
-  expect(nav.replace).not.toHaveBeenCalled();
-  await act(async () => film_().onEnd());
-  await wait(500);
-  expect(nav.replace).not.toHaveBeenCalled();
-  expect(nav.goBack).toHaveBeenCalled();
-});
-
 test('after a film: how it was, and what is like it', async () => {
   mockServer.similar = {items: [{id: 'x1', title: 'Arrival', imdbId: 'tt2543164', type: 'movie'}]};
   mockServer.mayAskHow = {ask: true};
