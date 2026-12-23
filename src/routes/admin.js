@@ -897,12 +897,19 @@ router.post("/api/admin/profiles/:id/kick", (req, res) => {
 });
 
 // ---------- password resets people asked for (lib/pwreset.js) ----------
+// Why this person gets no code just now, or null: the sign-in page would not take it
+// (resetTarget in routes/auth.js).
+const noCodeFor = (p) => (profiles.kidsOf(p.id) ? { error: "A kids profile: use Set password instead.", kidsProfile: true }
+  : p.locked ? { error: "The profile is locked. Unlock it first." } : null);
 // Approve: the device that asked continues by itself (its ticket turns into a reset
 // token), and the admin gets a one-time code to read out, for when that screen was
 // closed. Decline: the waiting screen says so.
 router.post("/api/admin/reset-requests/:id/approve", (req, res) => {
   const pwreset = require("../lib/pwreset");
-  const r = pwreset.decide(req.params.id, true);
+  const asked = pwreset.pendingForAdmin().find((x) => x.id === req.params.id);
+  const p = asked && profiles.list().find((x) => x.id === asked.profileId);
+  if (p && noCodeFor(p)) return res.status(400).json(noCodeFor(p)); // (the request stays, for when it can be)
+  const r = p && pwreset.decide(asked.id, true);
   if (!r) return res.status(404).json({ error: "That request is gone (answered, expired or asked again)." });
   const c = pwreset.issueCode(r.profileId);
   require("../lib/authlog").add("reset-approved", { profileId: r.profileId, by: "admin" });
@@ -919,8 +926,7 @@ router.post("/api/admin/reset-requests/:id/decline", (req, res) => {
 router.post("/api/admin/profiles/:id/reset-code", (req, res) => {
   const p = profiles.list().find((x) => x.id === req.params.id);
   if (!p) return res.status(404).json({ error: "Not found" });
-  if (profiles.kidsOf(p.id)) return res.status(400).json({ error: "A kids profile: use Set password instead.", kidsProfile: true });
-  if (p.locked) return res.status(400).json({ error: "The profile is locked. Unlock it first." });
+  if (noCodeFor(p)) return res.status(400).json(noCodeFor(p));
   const c = require("../lib/pwreset").issueCode(p.id);
   require("../lib/authlog").add("reset-code-given", { profileId: p.id, by: "admin" });
   res.json({ ok: true, code: c.code, expiresAt: c.expiresAt });

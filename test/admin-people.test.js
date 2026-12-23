@@ -44,3 +44,16 @@ test("an IPv6 address is blocked however it was written", async () => {
   assert.ok(realtime.bans.data["203.0.113.10"], "as nginx writes an IPv4 address");
   realtime.clients.clear();
 });
+
+test("a forgotten password, asked for before the profile was paused: no code until they are let back in", async () => {
+  const pwreset = H.S("lib/pwreset");
+  const { ticket, row } = pwreset.request({ profileId: "p-bob" });
+  const code = () => post(`/api/admin/reset-requests/${row.id}/approve`);
+  await post("/api/admin/profiles/p-bob/lock", { locked: true });
+  const paused = await code();
+  assert.equal(paused.status, 400);
+  assert.match(paused.body.error, /Unlock it first/);
+  assert.deepEqual(pwreset.status(ticket), { status: "pending" }, "the screen that asked goes on waiting");
+  await post("/api/admin/profiles/p-bob/lock", { locked: false });
+  assert.equal(pwreset.redeemCode("p-bob", (await code()).body.code), "ok");
+});
