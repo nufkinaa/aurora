@@ -459,9 +459,12 @@ const ABANDON_DAYS = 14;
 const WRAP_NIGHTS = 400;
 // ("Silo · S3 E1", and "Silo S3E1" as some streams were called: one show)
 const showOf = (content) => String(content || "").replace(/(?:\s*·\s*|\s+)S\d{1,3}\s*E\d+.*$/i, "").trim() || "?";
+// Whose session is it? By the profile's id: people change their name. A session from before
+// ids were kept has only the name. (`who`: { id, name }, or a name alone.)
+const theirs = (who) => (typeof who === "string" ? (s) => s.profile === who : (s) => (s.profileId ? s.profileId === who.id : s.profile === who.name));
 // `allows(title, isShow)`: Children mode's word on each title; what it refuses was never watched here.
-const wrappedFor = (profileName, allows = null) => {
-  let mine = sessions.data.filter((s) => s.profile === profileName && s.watchedSec > 0);
+const wrappedFor = (who, allows = null) => {
+  let mine = sessions.data.filter(theirs(who)).filter((s) => s.watchedSec > 0);
   if (allows) mine = mine.filter((s) => allows(showOf(s.content), showOf(s.content) !== String(s.content || "").trim()));
   if (!mine.length) return { empty: true };
 
@@ -593,7 +596,7 @@ const wrappedFor = (profileName, allows = null) => {
   };
 };
 
-// ---------- Wrapped's leaderboard: seconds watched per profile name ----------
+// ---------- Wrapped's leaderboard: seconds watched per person ----------
 // One walk of the sessions for everyone, held for BOARD_MS, so opening Wrapped does
 // not count the whole house again on the event loop. The same sum as wrappedFor's
 // totalSec, so a place on the board always agrees with the hours beside it. Who is
@@ -605,12 +608,14 @@ const hoursBoard = (now = Date.now()) => {
   if (board && now - board.at >= 0 && now - board.at < BOARD_MS) return board.map;
   const map = new Map();
   for (const s of sessions.data) {
-    if (!s.profile || !(s.watchedSec > 0)) continue;
-    map.set(s.profile, (map.get(s.profile) || 0) + s.watchedSec);
+    const key = s.profileId ? `#${s.profileId}` : s.profile;
+    if (!key || !(s.watchedSec > 0)) continue;
+    map.set(key, (map.get(key) || 0) + s.watchedSec);
   }
   board = { at: now, map };
   return map;
 };
+const hoursOf = (p, map = hoursBoard()) => (map.get(`#${p.id}`) || 0) + (map.get(p.name) || 0);
 
 module.exports = {
   sessions,
@@ -625,6 +630,7 @@ module.exports = {
   analytics,
   wrappedFor,
   hoursBoard,
+  hoursOf,
   LIVE_WRITE_MS,
   _internals: { isSeek, clock, banks, acct, liveByClient, pausedOut, tidyReport, BOARD_MS, boardReset: () => { board = null; } },
 };

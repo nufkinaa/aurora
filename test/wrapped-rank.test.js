@@ -63,6 +63,23 @@ test("the board: seconds per profile name, the same as each person's own Wrapped
   assert.equal(b.get("Wren"), telemetry.wrappedFor("Wren").totalSec);
 });
 
+test("a new name keeps the year: a session is the person's by their id, by the name only where it has no id", () => {
+  telemetry.sessions.data.length = 0;
+  telemetry.sessions.data.push(
+    { ...S("Wren", 60), profileId: "w1" }, // before she changed her name
+    { ...S("Birdie", 30), profileId: "w1" },
+    { ...S("Wren", 200), profileId: "d1" }, // somebody else who took the old name since
+    S("Birdie", 5), // from before ids were kept
+  );
+  telemetry._internals.boardReset();
+  const wren = { id: "w1", name: "Birdie" };
+  assert.equal(telemetry.wrappedFor(wren).totalSec, 95 * 60);
+  assert.equal(telemetry.hoursOf(wren), 95 * 60, "the place on the board says the same hours");
+  assert.equal(telemetry.wrappedFor({ id: "d1", name: "Wren" }).totalSec, 200 * 60);
+  assert.equal(telemetry.hoursOf({ id: "d1", name: "Wren" }), 200 * 60);
+  assert.deepEqual(telemetry.wrappedFor({ id: "n1", name: "Nobody" }), { empty: true });
+});
+
 test("the board is held: a request does not walk the sessions again (and is fresh after its time)", () => {
   telemetry.sessions.data.length = 0;
   telemetry.sessions.data.push(S("Wren", 60));
