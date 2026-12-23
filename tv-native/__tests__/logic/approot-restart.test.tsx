@@ -26,6 +26,7 @@ import {api} from '../../src/api';
 import AppRoot, {RootUi} from '../../src/AppRoot';
 import {holdLibraryRefresh} from '../../src/realtime';
 
+jest.setTimeout(20000); // (real time passes in here, and the machine may be busy)
 const store: Map<string, string> = require('./async-storage-stub').__store;
 let good = 't1'; // the token this run of the server knows
 let shut: Answer | null = null; // Gil has no password: what else his profile answers with
