@@ -72,8 +72,9 @@ const inPage = () => {
   const find = ({ key, nth }) => {
     controls(true);
     const all = [...scope().querySelectorAll("*")].filter((n) => n.__press && seen(n));
-    const [, kind, said] = key.split("|"); // (or under another heading: a row of another day)
-    return all.find((n) => n.__press.key === key && n.__press.nth === nth) || all.find((n) => { const k = n.__press.key.split("|"); return k[1] === kind && k[2] === said; }) || null;
+    const [where, kind, said] = key.split("|"); // (or under another heading: a row of another day; but "You" in a list is not "You" in the dock)
+    const bar = (w) => w === "dock" || w === "bar";
+    return all.find((n) => n.__press.key === key && n.__press.nth === nth) || all.find((n) => { const k = n.__press.key.split("|"); return k[1] === kind && k[2] === said && bar(k[0]) === bar(where); }) || null;
   };
   // Brought into view, and where a finger would land on it. -> { x, y } | { covered } | null
   const place = async (c) => {
@@ -354,7 +355,7 @@ const press = async (h, { which, person, all = false, deep = 3, allow = [], pass
   const acted = async (c, how, patience) => {
     let p = await on("place", c);
     if (p && p.keys) { await page.evaluate(() => document.activeElement.blur()); await sleep(200); p = await on("place", c); } // (put away first, as one does)
-    for (let i = 0; i < 5 && p && p.covered; i++) { await sleep(300); p = await on("place", c); } // (a page that is still coming in)
+    for (let i = 0; i < 5 && (!p || p.covered); i++) { await sleep(300); p = await on("place", c); } // (a page that is still coming in)
     if (!p) return { gone: true };
     if (p.covered) return { covered: p.covered };
     await sleep(30);
