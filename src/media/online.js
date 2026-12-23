@@ -303,8 +303,8 @@ const enrich = async (items) => {
           if (
             !existing.poster &&
             existing.posterUrl &&
-            posterRetries++ < 10 &&
-            Date.now() - (existing.posterFailedAt || 0) > RETRY_POSTER_MS
+            Date.now() - (existing.posterFailedAt || 0) > RETRY_POSTER_MS &&
+            posterRetries++ < 10
           ) {
             const poster = await cachePoster(existing.posterUrl);
             if (poster) {

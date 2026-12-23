@@ -56,3 +56,15 @@ test("films and shows are looked up side by side: a house's shows do not wait fo
   // no more than TVMaze allows: 20 questions in 10 seconds
   assert.equal(asked.filter((u) => u.host === "api.tvmaze.com").length, 2);
 });
+
+test("a poster that could not be fetched is tried again the next day, also when ten others are gone for good", async (t) => {
+  hurry(t, 50);
+  const now = Date.now();
+  const entry = (n, failedAt) => { store.data[`movie|film ${n}`] = { matchedTitle: `Film ${n}`, genres: [], synopsis: "x", posterUrl: `https://upload.wikimedia.org/${n}.jpg`, poster: null, posterFailedAt: failedAt, fetchedAt: now - 3 * DAY }; };
+  for (let n = 1; n <= 10; n++) entry(n, now - HOUR); // tried an hour ago
+  entry(11, now - 2 * DAY);
+  net = () => picture();
+  await online.enrich(Array.from({ length: 11 }, (_, i) => film(`Film ${i + 1}`)));
+  assert.deepEqual(asked.map((u) => u.pathname), ["/11.jpg"], "the one that is due, and only that one");
+  assert.ok(kept("movie", "Film 11").poster);
+});
