@@ -133,6 +133,15 @@ describe('parseVtt', () => {
     expect(read('He said שלום to me', 'And left', 'For good')[0]).toBe('He said שלום to me');
   });
 
+  // (what ffmpeg makes of an .ass track: two shapes, then a sign of two lines in two layers)
+  test('the signs of a cartoon: no shapes, and each line once', () => {
+    const at = (n: number, text: string) => `00:0${n}.000 --> 00:0${n + 1}.000\n${text}\n`;
+    const vtt = ['WEBVTT\n', at(1, 'm 0 0 l 1280 0 1280 720 0 720'), at(1, 'm 28.13 0 b 28.13 0 25.2 5.67 -23.6 7.3 l 0 0'), at(1, 'THE CLUB'), at(1, 'Open'), at(1, 'THE CLUB'), at(1, 'Open'), at(2, 'THE CLUB'), at(3, 'm 5 5')].join('\n');
+    const cues = parseVtt(vtt);
+    expect(cueTextAt(cues, 1.5)).toBe('THE CLUB\nOpen');
+    expect(cues.map(c => c.text)).toEqual(['THE CLUB', 'Open', 'THE CLUB', 'm 5 5']);
+  });
+
   test('nothing to read', () => {
     expect(parseVtt('')).toEqual([]);
     expect(parseVtt('WEBVTT\n\n')).toEqual([]);

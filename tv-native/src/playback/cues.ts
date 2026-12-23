@@ -86,6 +86,14 @@ const markRtl = (cues: Cue[]) => {
   }
 };
 
+// The signs of a cartoon, taken out of the film by the server: the shapes under them come as the pen's
+// moves ("m 0 0 l 1280 0 1280 720"), and each layer of one says its words again.
+const DRAWN = /^m(?:\s+-?[\d.]+){2}(?:\s+(?:[mnlbspc]|-?[\d.]+))+$/;
+const once = (c: Cue, i: number, all: Cue[]) => {
+  for (let j = i - 1; j >= 0 && all[j].start === c.start && all[j].end === c.end; j--) if (all[j].text === c.text) return false;
+  return true;
+};
+
 export const parseVtt = (raw: string): Cue[] => {
   const out: Cue[] = [];
   if (typeof raw !== 'string' || !raw) return out;
@@ -95,7 +103,7 @@ export const parseVtt = (raw: string): Cue[] => {
   const close = () => {
     if (cur) {
       const text = cleanCueText(body.join('\n'));
-      if (text && cur.end > cur.start) out.push({start: cur.start, end: cur.end, text});
+      if (text && !DRAWN.test(text) && cur.end > cur.start) out.push({start: cur.start, end: cur.end, text});
     }
     cur = null;
     body = [];
@@ -127,7 +135,7 @@ export const parseVtt = (raw: string): Cue[] => {
   close();
   out.sort((x, y) => x.start - y.start || x.end - y.end);
   markRtl(out);
-  return out;
+  return out.filter(once);
 };
 
 // (two speakers at once, a sign held over what is said)
