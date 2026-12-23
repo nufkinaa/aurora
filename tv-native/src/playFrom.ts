@@ -24,8 +24,9 @@ export async function playFrom<R extends keyof RootStackParamList>(nav: Nav<R>, 
   if (item.type !== 'show') return copy ? file(copy) : page();
   if (!copy || at) return page();
   try {
-    const [show, state] = await Promise.all([api.item(copy, profileId), api.state(profileId).catch(() => null)]);
-    const next = nextEpisode(show, state?.progress || {});
+    // (the page has read the history already, for its own marks)
+    const [show, state] = await Promise.all([api.item(copy, profileId), api.stateIfFresh(profileId, 30000) || api.state(profileId)]);
+    const next = nextEpisode(show, state.progress || {});
     if (next?.id) file(next.id, next);
     else page();
   } catch {
