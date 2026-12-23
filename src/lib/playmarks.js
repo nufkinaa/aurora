@@ -18,7 +18,7 @@ const SAME_PLAY_MS = 6 * 3600 * 1000; // marks this long after a mount still bel
 const START_GRACE_MS = 60 * 1000; // a mount with no first frame after this long failed to start
 
 const plays = []; // oldest first
-const latest = new Map(); // `${ip}|${id}` -> play
+const latest = new Map(); // `${ip}|${id}|${user agent}` -> play (two devices of one home, one film: two plays)
 
 // The apps say what they are (their requests carry okhttp's user-agent,
 // which reads as a TV below): "tv" the TV app, "phone" the phone app.
@@ -41,7 +41,7 @@ const prune = (now) => {
 // One mark from a client. `extra` is the rest of the posted body.
 const record = ({ id, name, ms = 0, extra = {}, ip = "", ua = "", now = Date.now() }) => {
   if (!id || !name) return null;
-  const key = `${ip}|${id}`;
+  const key = `${ip}|${id}|${ua || ""}`;
   let p = latest.get(key);
   if (name === "mount" || !p || now - p.at > SAME_PLAY_MS) {
     p = {

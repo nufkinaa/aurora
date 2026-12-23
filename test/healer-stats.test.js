@@ -74,6 +74,21 @@ test("a start failure needs a sane wait: a mount seconds ago is not one yet; a s
   playmarks._reset();
 });
 
+test("two devices of one home begin the same film together: two plays that both started", () => {
+  playmarks._reset();
+  const home = { id: "aaaaaaaaaaaa", ip: "10.0.0.2" };
+  const tv = { ...home, ua: "okhttp/4.12" };
+  const app = { app: "tv" };
+  playmarks.record({ ...home, ua: CHROME, name: "mount", now: NOW });
+  playmarks.record({ ...tv, name: "mount", extra: app, now: NOW + 300 });
+  playmarks.record({ ...home, ua: CHROME, name: "first-frame", ms: 900, extra: { transcode: "false" }, now: NOW + 900 });
+  playmarks.record({ ...tv, name: "first-frame", ms: 1500, extra: app, now: NOW + 1800 });
+  const s = playmarks.summarize(playmarks.list(), NOW + 5 * MIN);
+  assert.deepEqual([s.plays, s.started, s.startFailures], [2, 2, 0]);
+  assert.deepEqual([s.byPath.direct.p50, s.byPath.tv.p50], [900, 1500], "each its own time");
+  playmarks._reset();
+});
+
 test("troubledJustNow: a stall that never ended, or an error, moments before a session closed", () => {
   playmarks._reset();
   const a = { id: "aaaaaaaaaaaa", ip: "10.0.0.2", ua: CHROME };
