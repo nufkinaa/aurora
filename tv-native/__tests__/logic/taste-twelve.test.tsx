@@ -117,6 +117,20 @@ describe('one answer a title', () => {
     expect(marks(3)).toEqual([false, false]);
   });
 
+  test('on, and off again, and neither arrived: it is what the server has', async () => {
+    mockServer.said.set('tt50', 'nope');
+    await start();
+    mockServer.hold = true;
+    for (const n of [3, 50]) {
+      await press(n, 'love');
+      await press(n, 'love');
+      for (let i = 0; i < 3; i++) await act(async () => mockServer.calls.splice(0).forEach(c => c.fail()));
+      await flush();
+    }
+    expect(marks(3)).toEqual([false, false]);
+    expect(marks(50)).toEqual([false, true]);
+  });
+
   test('one that was not saved is put back, and said', async () => {
     mockServer.said.set('tt50', 'nope');
     await start();

@@ -22,6 +22,7 @@ export function useTwelve(profileId: string, onLost?: () => void) {
   const now = useRef(all); // (two presses can come before the screen is drawn again)
   const set = useCallback((next: Answers) => setAll((now.current = next)), []);
   const [loves, nopes] = useMemo(() => (['love', 'nope'] as const).map(mark => new Map([...all].filter(([, a]) => a.mark === mark))), [all]);
+  const kept = useRef(all); // what the server has said it has
   // what stood there when the page opened
   const before = useRef<{loved: Said[]; not: Said[]}>({loved: [], not: []});
   const shown = useRef(new Set<string>());
@@ -34,7 +35,8 @@ export function useTwelve(profileId: string, onLost?: () => void) {
       .then(([deck, had]) => {
         for (const c of deck.cards) shown.current.add(c.imdbId);
         before.current = {loved: [...had.liked].reverse(), not: [...had.disliked].reverse()};
-        set(new Map([...answers(had.liked, 'love'), ...answers(had.disliked, 'nope')]));
+        kept.current = new Map([...answers(had.liked, 'love'), ...answers(had.disliked, 'nope')]);
+        set(kept.current);
         setTwelve(deck.cards);
       })
       .catch(() => (lost.current ? lost.current() : setFailed(true)));
@@ -48,22 +50,26 @@ export function useTwelve(profileId: string, onLost?: () => void) {
       const key = saidKey(t);
       const had = now.current.get(key);
       const off = had?.mark === mark;
-      const put = (a: Answer | undefined) => {
-        const next = new Map(now.current);
+      const being = (list: Answers, a: Answer | undefined) => {
+        const next = new Map(list);
         if (a) next.set(key, a);
         else next.delete(key);
-        set(next);
+        return next;
       };
       const is = off ? backTo(had) : {t, mark, was: had ? had.mark : null};
-      put(is);
+      set(being(now.current, is));
       const send = async () => {
         try {
-          if (!t.imdbId) return void (await api.setTaste(profileId, [...now.current.values()].filter(a => a.mark === 'love').map(a => a.t)));
-          const r = await api.tasteAnswer(profileId, {imdbId: t.imdbId, id: t.id, title: t.title, verdict: off ? had.was : mark});
-          if (is && !off && r.was && r.was !== mark) is.was = r.was;
+          if (t.imdbId) {
+            const r = await api.tasteAnswer(profileId, {imdbId: t.imdbId, id: t.id, title: t.title, verdict: off ? had.was : mark});
+            if (is && !off && r.was && r.was !== mark) is.was = r.was;
+          } else await api.setTaste(profileId, [...now.current.values()].filter(a => a.mark === 'love').map(a => a.t));
+          kept.current = being(kept.current, is);
         } catch {
-          if (now.current.get(key) !== is) return; // (pressed again since: that one says how it ends)
-          put(had);
+          const has = kept.current.get(key);
+          // (pressed again since: that one says how it ends; or it is so already, an earlier press not having arrived either)
+          if (now.current.get(key) !== is || has?.mark === is?.mark) return;
+          set(being(now.current, has));
           showToast("That wasn't saved. Try again.");
         }
       };
