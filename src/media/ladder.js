@@ -380,11 +380,12 @@ const specFor = (name, f, tonemapped = false) => ({
   outH: CAPS[name] ? CAPS[name].h : 0, tonemap: !!tonemapped,
 });
 const costFor = (name, f, tonemapped = false) => require("./encbudget").costFor(specFor(name, f, tonemapped));
-// The same, of a file: what the master counted when it offered this rendition.
-const priceOf = async (key, input, name) => {
-  const f = await probe(key, input);
-  return costFor(name, f, !!(f && tonemap.enabled() && tonemap.isHdr(f)));
+const priced = (f) => {
+  const hdr = !!(f && tonemap.enabled() && tonemap.isHdr(f)); // (the dearer case, for the asking)
+  return (name) => costFor(name, f, hdr);
 };
+// The same, of a file: what the master counted when it offered this rendition.
+const priceOf = async (key, input, name) => priced(await probe(key, input))(name);
 
 // Decoder threads for a software encode: ffmpeg's default is one per CPU, each
 // holding its own frames. On 16 threads:
@@ -451,6 +452,21 @@ const encFor = async (rung, f, { fmt = null, busy = false, label = "", need = fa
   };
 };
 
+// What there is room to encode now, for a viewer who can play the file no other way: the
+// full encode, else the highest lower rung. Room for nothing: it is looked for a while,
+// for the lightest, and then the best there is room for is taken. (The people already
+// watching are encoded for in bursts, two minutes of film and a rest: jit.encodeRoomSoon.)
+// Resolves the rendition's name, or null: busy.
+const roomFor = async (key, f, { jit, onCard = false }) => {
+  const price = onCard ? () => HW_COST : priced(f);
+  const srcH = f && f.height > 0 ? f.height : 1080;
+  const names = ["h264", ...Object.keys(CAPS).filter((n) => CAPS[n].h < srcH)];
+  const best = () => names.find((n) => jit.encodeRoom(key, true, price(n))) || null;
+  const now = best();
+  if (now || !jit.encodeRoomSoon) return now;
+  return (await jit.encodeRoomSoon(key, true, price(names[names.length - 1]))) ? best() : null;
+};
+
 // The master playlist for one source, from a request's query: the part the library
 // and the torrent routes share.
 //   ?top=copy|h264   the top rung: the file's video as it is (default), or the
@@ -477,21 +493,16 @@ const master = async (entry, { key, input, http = false, query = {}, jit, sound 
   // playlist, not when it asks for the first segment
   if (top === "h264") tonemap.dv5Ready(f, input, { http });
   const encodable = !!config.FFMPEG && !jit.encodeDeclined(key, cut);
-  const hdr = !!(f && tonemap.enabled() && tonemap.isHdr(f)); // (the dearer case, for the asking)
   // on the graphics card an encode costs the CPU a sliver (media/hwenc.js)
   const onCard = (() => { try { const hwenc = require("./hwenc"); return hwenc.mode() === "auto" && hwSource(f) && hwenc.canUse(f) && !(jit.hwDeclined && jit.hwDeclined(key)); } catch { return false; } })();
-  const fits = (name, essential) => jit.encodeRoom(key, essential, onCard ? HW_COST : costFor(name, f, hdr));
+  const fits = (name, essential) => jit.encodeRoom(key, essential, onCard ? HW_COST : priced(f)(name));
   let need = null; // a lower rung offered because the full encode does not fit
   if (top === "h264") {
     if (!encodable) return { status: 404, message: "This file cannot be re-encoded on the full timeline" };
-    if (!fits("h264", true)) {
-      const srcH = f && f.height > 0 ? f.height : 1080;
-      need = Object.keys(CAPS).find((n) => CAPS[n].h < srcH && fits(n, true)) || null;
-      if (!need) {
-        const soon = jit.encodeRoomSoon ? await jit.encodeRoomSoon(key, true, costFor("h264", f, hdr)) : false;
-        if (!soon) return { status: 503, message: "Server is busy transcoding other streams" };
-      }
-    }
+    const room = await roomFor(key, f, { jit, onCard });
+    // (asked again at once: the next request looks for room as long as this one did)
+    if (!room) return { status: 503, retryAfter: require("./encbudget").overloaded() ? 5 : 1, message: "Server is busy transcoding other streams" };
+    if (room !== "h264") need = room;
   }
   const lower = encodable && (need ? true : fits("h264-720", false));
   let rungs = describe({ facts: f, rate: entry.rate, top, maxHeight: need ? Math.min(maxHeight || Infinity, CAPS[need].h) : maxHeight, lower, sound });
@@ -602,6 +613,7 @@ module.exports = {
   encFor,
   costFor,
   priceOf,
+  roomFor,
   useHw,
   HW_COST,
   dirName,

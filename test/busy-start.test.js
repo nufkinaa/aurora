@@ -63,3 +63,15 @@ test("what the film's playlist offers beside two others is what the server then 
   assert.ok(!rungs.some((r) => /v=h264&/.test(r)), "the full encode is not: it does not fit");
   for (const r of rungs) assert.equal((await fetch(base + r)).status, 200, `${r} is refused, though the film's playlist has just offered it`);
 });
+
+test("an iPhone, which asks for the full encode by itself, is given a lower one that fits; no room at all: it is looked for, not refused at once", { skip }, async () => {
+  const pieces = async () => { const r = await fetch(`${base}index.m3u8?v=h264&seg=fmp4`); return r.ok ? (await r.text()).match(/^seg\S+/m)[0] : r.status; };
+  jit._internals.setOutsideEncodes(() => 0);
+  assert.match(await pieces(), /v=h264&/, "an idle server: what was asked for");
+  jit._internals.setOutsideEncodes(() => 2 * budget.unit());
+  assert.match(await pieces(), /v=h264-720&\S*need=1/);
+  // everything is taken, and one of them is far enough ahead a second later
+  const t0 = Date.now();
+  jit._internals.setOutsideEncodes(() => (Date.now() - t0 < 1000 ? 9 : 0));
+  assert.match(await pieces(), /v=h264&/);
+});

@@ -841,7 +841,7 @@ const encodeRoom = (title, essential, cost = 0) => {
 // The same question, asked for a little while: an encoder that is about to be parked
 // frees its room within seconds, and a person pressing Play is better served by a
 // short wait than by "busy". True as soon as there is room, false after `ms`.
-const encodeRoomSoon = async (title, essential, cost = 0, ms = 3000) => {
+const encodeRoomSoon = async (title, essential, cost = 0, ms = 7000) => {
   const until = Date.now() + ms;
   for (;;) {
     if (encodeRoom(title, essential, cost)) return true;

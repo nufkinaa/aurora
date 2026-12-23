@@ -599,7 +599,7 @@ router.get("/stream/transcode/:id/jit/master.m3u8", async (req, res) => {
     const m = await timed(res, "ladder", () => ladder.master(table, { key, input: entry.path, query: req.query, jit, sound, cut }));
     if (!m.text) {
       // (busy — not "this file cannot be encoded": say when to ask again, as every stream route does)
-      if (m.status === 503) res.setHeader("Retry-After", "5");
+      if (m.status === 503) res.setHeader("Retry-After", String(m.retryAfter || 5));
       return res.status(m.status).send(m.message);
     }
     res.setHeader("Content-Type", "application/vnd.apple.mpegurl");
@@ -640,7 +640,8 @@ router.get("/stream/transcode/:id/jit/index.m3u8", async (req, res) => {
     // ?v= names a rendition of the ladder (h264 / h264-720 / h264-480) and
     // ?a= an audio track; without them this is the copy with the first
     // track, and the answer is what it always was.
-    const v = ladder.renditionFromQuery(req.query.v);
+    let v = ladder.renditionFromQuery(req.query.v);
+    let need = v !== "copy" && req.query.need === "1";
     const audio = ladder.audioFromQuery(req.query.a);
     const sound = await soundFor(entry.path, audio, req.query.snd);
     // (named by the master this playlist is a rendition of; one asked for by itself has no other
@@ -657,7 +658,12 @@ router.get("/stream/transcode/:id/jit/index.m3u8", async (req, res) => {
       // master counted: a 720p rung asked for at the price of 1080p was refused here for as
       // long as two others were watching, right after the master had offered it)
       const onCard = (await ladder.useHw({ key, dir: jitDir(key, v, fmt, audio, sound.tag, cut), input: entry.path, jit })).hw;
-      if (!jit.encodeRoom(key, v === "h264" || req.query.need === "1", onCard ? ladder.HW_COST : await ladder.priceOf(key, entry.path, v))) {
+      const room = jit.encodeRoom(key, v === "h264" || need, onCard ? ladder.HW_COST : await ladder.priceOf(key, entry.path, v));
+      // (an iPhone asks for the full encode by itself, with no master to name a lower rung: it
+      // is given what a master would have offered)
+      const other = !room && alone && v === "h264" ? await ladder.roomFor(key, await ladder.probe(key, entry.path), { jit, onCard }) : null;
+      if (other && other !== v) { v = other; need = true; }
+      if (!room && !other) {
         try { require("../lib/signals").hit("no-encoder", "rendition"); } catch {}
         res.setHeader("Retry-After", "5");
         return res.status(503).send("Server is busy — that rendition isn't available right now");
@@ -666,7 +672,7 @@ router.get("/stream/transcode/:id/jit/index.m3u8", async (req, res) => {
     // &m=: which version of the file the segments were cut from (its mtime) —
     // so a segment URL names bytes that never change, and may be kept by the
     // player's own cache (see the segment route); the routes ignore it otherwise
-    const suffix = `?v=${v}${fmt ? "&seg=fmp4" : ""}${req.query.vtag === "hvc1" ? "&vtag=hvc1" : ""}${audio ? `&a=${audio}` : ""}${sound.tag ? "&snd=mc" : ""}${v !== "copy" && req.query.need === "1" ? "&need=1" : ""}${cut ? `&cut=${cut}` : ""}&m=${segVersion(st)}`;
+    const suffix = `?v=${v}${fmt ? "&seg=fmp4" : ""}${req.query.vtag === "hvc1" ? "&vtag=hvc1" : ""}${audio ? `&a=${audio}` : ""}${sound.tag ? "&snd=mc" : ""}${need ? "&need=1" : ""}${cut ? `&cut=${cut}` : ""}&m=${segVersion(st)}`;
     res.setHeader("Content-Type", "application/vnd.apple.mpegurl");
     res.setHeader("Cache-Control", "no-cache");
     // a native player's own start point (EXT-X-START: jit.playlistStart)
@@ -675,7 +681,7 @@ router.get("/stream/transcode/:id/jit/index.m3u8", async (req, res) => {
     // (the server's side of this start, for the start-up line: lib/starttrace.js)
     const hinted = ladder.parseStartHint(req.get("x-aurora-start"));
     try { starttrace.playlist({ ip: clientIpOf(req), id: req.params.id, ms: Date.now() - reqAt, start: start != null ? start : hinted ? hinted.at : null }); } catch {}
-    warmStart(req, { entry, key, table, fmt, cut, name: v, at: start, need: req.query.need === "1" });
+    warmStart(req, { entry, key, table, fmt, cut, name: v, at: start, need });
   } catch (err) {
     res.status(500).send(err.message);
   }
