@@ -2,7 +2,7 @@
 // without moving what the viewer looks at (homeMerge.ts), read again when something changed.
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {AppState} from 'react-native';
-import {api, audienceOf, getBaseUrl, historyGeneration, Home, HeroItem, keptHome} from './api';
+import {api, audienceOf, getActiveProfile, getBaseUrl, historyGeneration, Home, HeroItem, keptHome} from './api';
 import {noteShown, onHouseholdChanged} from './householdLive';
 import {locksFor, Look, mergeHome, Mode, visibleMoves} from './homeMerge';
 import {syncHomeScreen} from './homeScreen';
@@ -184,6 +184,8 @@ export function useHome(profileId: string, live: boolean, look: React.RefObject<
     api
       .home(profileId)
       .then(h => {
+        // (the profile was left meanwhile: its shelves went from the launcher with it)
+        if (getActiveProfile() !== profileId) return;
         syncHomeScreen(h.rows, profileId);
         keep(h);
       })

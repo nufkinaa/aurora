@@ -193,3 +193,19 @@ test('the TV is switched off right after a film: the next start knows where it s
   const b = await next.open();
   expect(idsOf(b.seen[0], 'continue')).toEqual(['film', 'x', 'y']);
 });
+
+test("the launcher's rows are not written for a profile that was left while the answer was on its way", async () => {
+  const p = start();
+  const a = await p.open();
+  await p.later(100);
+  let come = () => {};
+  server.gate = new Promise<void>(r => (come = r));
+  await p.app('background'); // the launcher is told what was watched
+  await p.app('active');
+  await a.close();
+  p.api.setActiveProfile('another');
+  mockLauncher.mockClear();
+  await p.act(async () => come());
+  await p.later(100);
+  expect(mockLauncher).not.toHaveBeenCalled();
+});
