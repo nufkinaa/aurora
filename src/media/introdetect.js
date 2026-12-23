@@ -146,21 +146,18 @@ const refineCreditsByCard = async (file, start, threads = null) => {
 };
 
 // Titled chapters, when the release carries them.
-const chaptersOf = (file) =>
-  new Promise((resolve) => {
-    execFile(config.FFPROBE, ["-v", "error", "-show_chapters", "-of", "json", file], { encoding: "utf-8", timeout: 15000, maxBuffer: 4 * 1024 * 1024 }, (err, out) => {
-      if (err) return resolve([]);
-      try {
-        resolve((JSON.parse(out).chapters || []).map((c) => ({
-          start: parseFloat(c.start_time) || 0,
-          end: parseFloat(c.end_time) || 0,
-          title: String((c.tags && c.tags.title) || ""),
-        })));
-      } catch {
-        resolve([]);
-      }
-    });
-  });
+const chaptersOf = async (file) => {
+  const r = await require("../lib/spawner").run(config.FFPROBE, ["-v", "error", "-show_chapters", "-of", "json", file], { timeoutMs: 15000, maxBuffer: 4 * 1024 * 1024, name: "chapters" });
+  try {
+    return (JSON.parse(r.stdout).chapters || []).map((c) => ({
+      start: parseFloat(c.start_time) || 0,
+      end: parseFloat(c.end_time) || 0,
+      title: String((c.tags && c.tags.title) || ""),
+    }));
+  } catch {
+    return [];
+  }
+};
 
 // "Intro", "Opening", "OP"/"OP1", "Opening Credits", "Main Title(s)",
 // "Title Sequence", "Theme Song"
@@ -704,11 +701,11 @@ const write = (id, mtime, res) => {
   const same = now && now.mtime === mtime ? now : null;
   if (!res) {
     const none = noneRecord(same, mtime);
-    if (none) { store.data[id] = none; store.save(); }
+    if (none) { store.data[id] = none; store.save({ keys: [id] }); }
     return;
   }
   store.data[id] = { mtime, at: Date.now(), v: ANALYSIS_V, ...res, ...(same && same.db ? { db: same.db } : {}), ...(same && same.cv ? { cv: same.cv } : {}) };
-  store.save();
+  store.save({ keys: [id] });
 };
 
 // One analysis per episode at a time, whoever asked: { id -> promise }.
@@ -737,7 +734,7 @@ const runEpisode = (ctx, cache, { urgent = false, mode = "full", threads = null 
       if (!now || now.mtime !== ctx.mtime) return;
       const { creditsDue, ...rest } = now;
       store.data[ctx.ep.id] = { ...rest, credits: credits || null, creditsSource: credits ? "audio" : null, source: rest.introSource || (credits ? "audio" : rest.source || "audio"), ...(recapCheck ? { recapCheck } : {}) };
-      store.save();
+      store.save({ keys: [ctx.ep.id] });
       try { scoreSources(ctx, store.data[ctx.ep.id]); } catch {}
       return;
     }
@@ -1015,7 +1012,7 @@ const cvPass = async () => {
     // (a failed read never replaces an answer this file already has)
     if (out.failed && base.cv && base.cv.v === CV_V && base.cv.start != null) continue;
     store.data[t.ep.id] = { ...base, cv: cvRecord(out.res || null, Date.now(), !!out.failed) };
-    store.save();
+    store.save({ keys: [t.ep.id] });
     done++;
     await new Promise((r) => setImmediate(r));
   }

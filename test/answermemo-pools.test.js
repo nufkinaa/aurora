@@ -115,3 +115,17 @@ test("pools: separate entries, their own bound and age; recheck only answers fro
   p.clear();
   memo.pools.delete(p);
 });
+
+test("kept ready: sixty-three people with two devices each, and children beside them: every one is made again once, not one after the other for ever", () => {
+  const pool = memo.pool({ name: "room" });
+  let made = 0;
+  const ask = (key, make) => { const res = fakeRes(); if (!pool.begin(fakeReq(), res, { key, stamp: "1", make })) res.send(`"${key}"`); };
+  for (let i = 0; i < 126; i++) ask(`home ${i}`, () => { made++; return '"made ahead"'; });
+  for (let i = 0; i < 10; i++) ask(`child ${i}`, null);
+  const start = Date.now() + memo.SETTLE_MS;
+  for (let at = 0; at < 20 * 60 * 1000; at += 3000) {
+    if (at % 60000 === 0) ask(`child ${at / 60000 + 10}`, null);
+    pool._internals.look(start + at, (run) => run(() => {}));
+  }
+  assert.equal(made, 126);
+});

@@ -21,9 +21,7 @@
 // while.
 "use strict";
 const fs = require("fs");
-const os = require("os");
 const path = require("path");
-const { execFile } = require("child_process");
 const config = require("../config");
 
 // Sessions the card may hold at once, by default. GeForce drivers allow 5 (8 on
@@ -51,14 +49,12 @@ const state = {
 
 const deps = {
   ffmpeg: () => config.FFMPEG,
-  run: (args, timeout = PROBE_TIMEOUT_MS) => new Promise((resolve) => {
-    const child = execFile(deps.ffmpeg(), args, { windowsHide: true, timeout, maxBuffer: 4 * 1024 * 1024 }, (err, stdout, stderr) => {
-      resolve({ ok: !err, code: err ? (err.code ?? 1) : 0, out: String(stdout || ""), err: String(stderr || "").slice(-600) });
-    });
-    // below normal, not the lowest: the idle class can be starved for minutes
-    // on a busy machine, and a starved check concludes "no card"
-    try { os.setPriority(child.pid, os.constants.priority.PRIORITY_BELOW_NORMAL); } catch {}
-  }),
+  // lower: below normal, not the lowest: the idle class can be starved for minutes
+  // on a busy machine, and a starved check concludes "no card"
+  run: async (args, timeout = PROBE_TIMEOUT_MS) => {
+    const r = await require("../lib/spawner").run(deps.ffmpeg(), args, { timeoutMs: timeout, maxBuffer: 4 * 1024 * 1024, lower: true });
+    return { ok: r.code === 0, code: r.code ?? 1, out: String(r.stdout || ""), err: r.stderr.slice(-600) };
+  },
   exists: (p) => fs.existsSync(p),
   tmpdir: () => path.join(config.CACHE_DIR, "hwprobe"),
   platform: () => process.platform,

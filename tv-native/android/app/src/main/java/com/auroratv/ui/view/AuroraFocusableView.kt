@@ -299,6 +299,10 @@ class AuroraFocusableView(context: Context) : ReactViewGroup(context) {
   override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
     super.onLayout(changed, l, t, r, b)
     layoutDecorations()
+    if (tooSmall && r > l && b > t) {
+      tooSmall = false
+      if (!isFocused && rootView.findFocus() == null) requestFocus()
+    }
   }
 
   /** They sit in the PADDING box, inside the element's own border, as an absolute child in Yoga does. */
@@ -505,6 +509,10 @@ class AuroraFocusableView(context: Context) : ReactViewGroup(context) {
   /** When it asked for the focus, before it was on the screen. */
   private var claimAt = 0L
 
+  /** It got the focus before it had a size. A page that was made hidden is laid out empty first, and Android
+   *  takes the focus from a view without a size: it is given back with the size, if nobody else has it. */
+  private var tooSmall = false
+
   /**
    * hasTVPreferredFocus, honoured once: disarmed by the first focus or after a moment, so a prop
    * applied again can never pull focus back (react-native-tvos#670). A page made ahead (prefetch.ts)
@@ -528,7 +536,7 @@ class AuroraFocusableView(context: Context) : ReactViewGroup(context) {
     if (mine > claimed || now - claimedAt > TOGETHER_MS) {
       claimed = mine
       claimedAt = now
-      requestFocus()
+      tooSmall = requestFocus() && width == 0
     }
     main.postDelayed(disarmRunnable, PREFERRED_DISARM_MS)
   }
@@ -627,6 +635,7 @@ class AuroraFocusableView(context: Context) : ReactViewGroup(context) {
     if (layers) setLayerType(LAYER_TYPE_NONE, null)
     justCame = false
     claimAt = 0L
+    tooSmall = false
     preferredArmed = false
     preferredDisarmed = false
     ringKind = "white"; ringWidth = 0.0; ringColor = 0; ringRadius = 0.0

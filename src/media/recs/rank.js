@@ -9,9 +9,11 @@
 //              Recommendations", 2018); never two from one franchise
 //   rows       no title appears in two of them, none has been watched, and each
 //              card says why
-// Pure. Deterministic for a given (model, candidates, seed).
+// Pure. Deterministic for a given (model, candidates, seed). The long ones go in steps
+// (lib/slices.js), so that a Home nobody is waiting for holds nobody up.
 const features = require("./features");
 const tax = require("./taxonomy");
+const slices = require("../../lib/slices");
 const { rand01 } = require("../../lib/util");
 
 // Taste-vector block weights. People and franchise matter more to a person than to
@@ -44,13 +46,14 @@ const tasteScore = (model, v, weights = W_TASTE) => {
 
 // Score every candidate. cands: [{ id, v (blocks), rec (index record) }]
 // Returns [{ id, c, score, fit, nearest: [{a, sim}], … }] sorted best first.
-const scoreAll = (model, cands, { seed = "", household = null, mix = MIX, simWeights = undefined, tasteWeights = W_TASTE } = {}) => {
+const scoreSteps = function* (model, cands, { seed = "", household = null, mix = MIX, simWeights = undefined, tasteWeights = W_TASTE } = {}) {
   const out = [];
   const pos = model.pos;
   const neg = model.neg;
   // the three most-liked anchors' weight: what a perfect "nearest" would be
   const top3 = pos.slice(0, 3).reduce((n, a) => n + a.eff, 0) || 1;
-  const tastes = cands.map((c) => tasteScore(model, c.v, tasteWeights));
+  const tastes = [];
+  for (const c of cands) { tastes.push(tasteScore(model, c.v, tasteWeights)); if (tastes.length % 64 === 0) yield; }
   let cut = -Infinity;
   if (cands.length > NEAR_POOL && mix.taste > 0) {
     cut = [...tastes].sort((a, b) => b - a)[NEAR_POOL - 1];
@@ -68,6 +71,7 @@ const scoreAll = (model, cands, { seed = "", household = null, mix = MIX, simWei
       out.push({ id: c.id, c, score: score0, fit: fit0, taste, near: 0, dislike: 0, quality: quality0, nearest: [] });
       continue;
     }
+    yield;
     // nearest liked titles
     let n1 = null;
     let n2 = null;
@@ -106,6 +110,7 @@ const scoreAll = (model, cands, { seed = "", household = null, mix = MIX, simWei
   out.sort((a, b) => b.score - a.score || (a.id < b.id ? -1 : 1));
   return out;
 };
+const scoreAll = (...args) => slices.finish(scoreSteps(...args));
 
 // Genre distribution of a picked list (each title's unit spread over its genres).
 const genreMix = (picked) => {
@@ -131,7 +136,7 @@ const klDivergence = (p, q) => {
 };
 
 // Greedy re-rank of the best `pool` scored candidates into a row of `size`.
-const rerank = (scored, { size = 16, pool = 120, lambdaDiv = 0.25, lambdaCal = 0.8, target = null, perFranchise = 1, exclude = null, simWeights = undefined } = {}) => {
+const rerankSteps = function* (scored, { size = 16, pool = 120, lambdaDiv = 0.25, lambdaCal = 0.8, target = null, perFranchise = 1, exclude = null, simWeights = undefined } = {}) {
   const cands = [];
   for (const s of scored) {
     if (exclude && exclude.has(s.id)) continue;
@@ -192,23 +197,26 @@ const rerank = (scored, { size = 16, pool = 120, lambdaDiv = 0.25, lambdaCal = 0
       const sim = features.similarity(cands[i].c.v, s.c.v, simWeights);
       if (sim > maxSim[i]) maxSim[i] = sim;
     }
+    yield;
   }
   return picked;
 };
+const rerank = (...args) => slices.finish(rerankSteps(...args));
 
 // The "Picked for you" row. `plain` is scoreAll's order, `scored` the same after
 // alsoloved.js. The series and the newer films, which `also` knows nothing of, keep
 // their places in the plain row: films people rated for twenty years must not crowd
 // out what came last month.
-const recommend = (plain, scored, also, opts) => {
-  const row = rerank(plain, opts);
+const recommendSteps = function* (plain, scored, also, opts) {
+  const row = yield* rerankSteps(plain, opts);
   if (scored === plain) return row;
   const saga = (s) => (s.c.rec.col ? s.c.rec.col[0] : null);
   const stay = row.filter((s) => !also.knows(s.id));
   const sagas = new Set(stay.map(saga).filter(Boolean));
-  const films = rerank(scored.filter((s) => also.knows(s.id) && !sagas.has(saga(s))), { ...opts, size: row.length - stay.length });
+  const films = yield* rerankSteps(scored.filter((s) => also.knows(s.id) && !sagas.has(saga(s))), { ...opts, size: row.length - stay.length });
   return row.map((s) => (stay.includes(s) ? s : films.shift())).filter(Boolean);
 };
+const recommend = (...args) => slices.finish(recommendSteps(...args));
 
 // ---------- reasons ----------
 const joinTitles = (list) => (list.length > 1 ? `${list.slice(0, -1).join(", ")} and ${list[list.length - 1]}` : list[0] || "");
@@ -274,7 +282,7 @@ const becausePhrase = (a) => {
 //           continue watching, My List), isSeen(id), sizes, also (alsoloved.js),
 //           people: Map(personKey -> name) }
 // Returns { rows: [{ id, title, reason, items: [scored…] }], cold: bool }
-const buildRows = (model, cands, opts = {}) => {
+const rowSteps = function* (model, cands, opts = {}) {
   const { seed = "", household = null, sizes = SIZES, personName = () => null, also = null } = opts;
   const used = new Set(opts.used || []);
   const fresh = cands.filter((c) => !model.seen.has(c.id) && !used.has(c.id));
@@ -300,7 +308,7 @@ const buildRows = (model, cands, opts = {}) => {
     scored.sort((a, b) => b.score - a.score || (a.id < b.id ? -1 : 1));
     const target = {};
     for (const g of liked) target[g] = 1 / liked.size;
-    const items = rerank(scored, { size: sizes.recommended, target, lambdaCal: 0.4 });
+    const items = yield* rerankSteps(scored, { size: sizes.recommended, target, lambdaCal: 0.4 });
     if (items.length >= 4) {
       rows.push({
         id: "recommended", title: "Picked for you", items,
@@ -311,13 +319,14 @@ const buildRows = (model, cands, opts = {}) => {
     return { rows, cold: true };
   }
 
-  const plain = scoreAll(model, fresh, { seed, household, mix: opts.mix, simWeights: opts.simWeights, tasteWeights: opts.tasteWeights });
+  const plain = yield* scoreSteps(model, fresh, { seed, household, mix: opts.mix, simWeights: opts.simWeights, tasteWeights: opts.tasteWeights });
   // …and what people of the same taste loved, when that is known (alsoloved.js)
   const scored = also ? also.reorder(plain, model) : plain;
   const byId = new Map(scored.map((s) => [s.id, s]));
+  yield;
 
   // 1. Picked for you — the calibrated, diversified best
-  const forYou = recommend(plain, scored, also, {
+  const forYou = yield* recommendSteps(plain, scored, also, {
     size: sizes.recommended, target: model.genreShare, exclude: used,
     lambdaDiv: opts.lambdaDiv ?? 0.25, lambdaCal: opts.lambdaCal ?? 0.8, simWeights: opts.simWeights,
   });
@@ -337,6 +346,7 @@ const buildRows = (model, cands, opts = {}) => {
     const near = [];
     // a neighbour worth showing is also somewhere in the person's top third
     for (let si = 0; si < scored.length && si < 800; si++) {
+      if (si % 64 === 0) yield;
       const s = scored[si];
       if (used.has(s.id) || s.score <= 0) continue;
       const sim = features.similarity(s.c.v, a.v, opts.simWeights);
@@ -344,7 +354,7 @@ const buildRows = (model, cands, opts = {}) => {
       near.push({ ...s, score: 0.75 * sim + 0.25 * Math.max(0, s.score), anchorSim: sim });
     }
     near.sort((x, y) => y.score - x.score || (x.id < y.id ? -1 : 1));
-    const items = rerank(near, { size: sizes.because, pool: 60, lambdaDiv: 0.15, lambdaCal: 0, perFranchise: 2 });
+    const items = yield* rerankSteps(near, { size: sizes.because, pool: 60, lambdaDiv: 0.15, lambdaCal: 0, perFranchise: 2 });
     if (items.length < 5) continue;
     const phrase = becausePhrase(a);
     for (const s of items) s.why = phrase;
@@ -383,7 +393,7 @@ const buildRows = (model, cands, opts = {}) => {
       .filter((s) => !used.has(s.id) && s.score > 0 && (s.c.v.themes[slug] || 0) >= 1)
       .map((s) => ({ ...s, score: s.score * (0.7 + 0.2 * Math.min(1.5, s.c.v.themes[slug])) }))
       .sort((x, y) => y.score - x.score || (x.id < y.id ? -1 : 1));
-    const items = rerank(pool, { size: sizes.theme, pool: 60, lambdaDiv: 0.2, lambdaCal: 0 });
+    const items = yield* rerankSteps(pool, { size: sizes.theme, pool: 60, lambdaDiv: 0.2, lambdaCal: 0 });
     if (items.length < 6) continue;
     const why = `More ${tax.themeLabel(slug)} — like ${joinTitles(t.titles.slice(0, 2))}`;
     for (const s of items) s.why = why;
@@ -449,7 +459,7 @@ const buildRows = (model, cands, opts = {}) => {
     stretch.push({ ...s, score: 0.5 * s.quality + 0.5 * rand01(`${seed}|stretch`, s.id) });
   }
   stretch.sort((x, y) => y.score - x.score || (x.id < y.id ? -1 : 1));
-  const stretchItems = rerank(stretch, { size: sizes.stretch, pool: 80, lambdaDiv: 0.45, lambdaCal: 0 });
+  const stretchItems = yield* rerankSteps(stretch, { size: sizes.stretch, pool: 80, lambdaDiv: 0.45, lambdaCal: 0 });
   if (stretchItems.length >= 5) {
     for (const s of stretchItems) {
       const g = (s.c.v.genres || [])[0];
@@ -464,8 +474,9 @@ const buildRows = (model, cands, opts = {}) => {
 
   return { rows, cold: false, scored, byId };
 };
+const buildRows = (...args) => slices.finish(rowSteps(...args));
 
 module.exports = {
-  scoreAll, rerank, recommend, buildRows, genreMix, klDivergence,
+  scoreAll, rerank, recommend, buildRows, rowSteps, genreMix, klDivergence,
   W_TASTE, MIX, COLD_MASS,
 };

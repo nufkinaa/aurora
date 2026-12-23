@@ -147,16 +147,13 @@ const tvmazeEpisode = async (showId, season, episode) => {
   };
 };
 
-const tmdbMovie = async (tmdbId, imdbId) => {
-  const key = config.TMDB_KEY;
-  if (!key) return null;
-  let id = tmdbId;
-  if (!id) {
-    const f = await getJson(`https://api.themoviedb.org/3/find/${imdbId}?external_source=imdb_id&api_key=${key}`);
-    id = f && f.movie_results && f.movie_results[0] && f.movie_results[0].id;
-  }
-  if (!id) return null;
-  const m = await getJson(`https://api.themoviedb.org/3/movie/${id}?append_to_response=credits&api_key=${key}`);
+const tmdbMovie = async (imdbId, words) => {
+  if (!config.TMDB_KEY) return null;
+  const ask = (ids) => require("./tmdbtitle").full("movie", ids, { headers: UA, timeoutMs: 7000, deadlineMs: 2500 })
+    .catch((e) => { if (e && e.status === 404) return null; failures++; throw e; });
+  // (TMDB does not know every film by its IMDb id; Cinemeta may have the other one)
+  const m = (await ask({ imdbId })) || ((await words).tmdbId ? await ask({ tmdbId: (await words).tmdbId }) : null);
+  if (!m) return null;
   const credits = m.credits || {};
   return {
     rating: m.vote_average ? Math.round(m.vote_average * 10) / 10 : null,
@@ -218,10 +215,11 @@ const crewLine = (crew, jobs) => [...new Set(crew.filter((c) => jobs.some((j) =>
 
 const buildTitle = async (type, imdbId) => {
   const isShow = type === "series";
-  const cm = (await quiet(cinemeta(type, imdbId))) || { billed: [], directors: [], writers: [], videos: [] };
-  const [tv, tm, wd] = await Promise.all([
+  const words = quiet(cinemeta(type, imdbId)).then((c) => c || { billed: [], directors: [], writers: [], videos: [] });
+  const [cm, tv, tm, wd] = await Promise.all([
+    words,
     isShow ? quiet(tvmazeShow(imdbId)) : null,
-    !isShow ? quiet(tmdbMovie(cm.tmdbId, imdbId)) : null,
+    !isShow ? quiet(tmdbMovie(imdbId, words)) : null,
     !isShow && !config.TMDB_KEY ? quiet(wikidataCast(imdbId)) : null,
   ]);
   const sourced = isShow ? (tv && tv.cast) || [] : (tm && tm.cast) || wd || [];
@@ -296,6 +294,8 @@ const remember = (key, data, empty, partial) => {
   store.set(key, { at: Date.now(), v: V, empty: !!empty, data, ...(partial ? { partial: true } : {}) });
 };
 
+const whole = (hit) => !!hit && hit.v === V && !hit.partial && !hit.empty;
+
 const inflight = new Map();
 const once = (key, fn) => {
   if (inflight.has(key)) return inflight.get(key);
@@ -311,11 +311,17 @@ const get = async ({ type, imdbId, season = null, episode = null, rateKeys = [] 
   const tKey = `t|${type}|${imdbId}`;
   let hit = store.get(tKey);
   if (!fresh(hit, hit && hit.empty ? EMPTY_TTL : TITLE_TTL)) {
-    const f0 = failures;
-    const data = await once(tKey, () => buildTitle(type, imdbId));
-    const empty = !data.cast.length && !data.ratings.length;
-    remember(tKey, data, empty, failures !== f0);
-    hit = store.get(tKey);
+    const make = () => once(tKey, async () => {
+      const f0 = failures;
+      const data = await buildTitle(type, imdbId);
+      const empty = !data.cast.length && !data.ratings.length;
+      // (a renewal that came back with less than there was leaves it, for another day)
+      if (whole(hit) && (empty || failures !== f0)) store.set(tKey, { ...hit, at: Date.now() - TITLE_TTL + EMPTY_TTL });
+      else remember(tKey, data, empty, failures !== f0);
+    });
+    // two weeks old: sent as it is, and renewed behind the answer
+    if (whole(hit)) make().catch(() => {});
+    else { await make(); hit = store.get(tKey); }
   }
   const title = hit.data;
   let ep = null;

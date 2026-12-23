@@ -28,7 +28,7 @@ const GIT_ENV = { ...process.env, GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "ne
 
 const git = (args, timeout = 5000) =>
   new Promise((resolve) => {
-    execFile("git", args, { cwd: ROOT, timeout, env: GIT_ENV }, (err, out) =>
+    execFile("git", args, { cwd: ROOT, timeout, env: GIT_ENV, windowsHide: true }, (err, out) =>
       resolve(err ? null : String(out).trim()),
     );
   });
@@ -39,7 +39,7 @@ const isAncestor = (sha) =>
     execFile(
       "git",
       ["merge-base", "--is-ancestor", sha, "HEAD"],
-      { cwd: ROOT, timeout: 5000, env: GIT_ENV },
+      { cwd: ROOT, timeout: 5000, env: GIT_ENV, windowsHide: true },
       (err) => resolve(!err),
     );
   });
@@ -88,9 +88,9 @@ const check = async (force = false) => {
 const LOCK = "package-lock.json";
 const resetLock = (root = ROOT) =>
   new Promise((resolve) => {
-    execFile("git", ["status", "--porcelain", "--", LOCK], { cwd: root, timeout: 15000, env: GIT_ENV }, (err, out) => {
+    execFile("git", ["status", "--porcelain", "--", LOCK], { cwd: root, timeout: 15000, env: GIT_ENV, windowsHide: true }, (err, out) => {
       if (err || !/^.M/m.test(String(out || ""))) return resolve("");
-      execFile("git", ["checkout", "--", LOCK], { cwd: root, timeout: 15000, env: GIT_ENV }, (err2) =>
+      execFile("git", ["checkout", "--", LOCK], { cwd: root, timeout: 15000, env: GIT_ENV, windowsHide: true }, (err2) =>
         resolve(err2
           ? `Could not put ${LOCK} back: ${err2.message}`
           : `${LOCK} had changes from npm install on this server; put back to the committed version.`),

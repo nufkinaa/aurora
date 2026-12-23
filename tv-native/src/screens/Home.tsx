@@ -162,6 +162,7 @@ export default function Home({navigation}: NativeStackScreenProps<RootStackParam
   const mayTurn = useRef(false); // and on one that every title has
   const picks = useMemo(() => picksOf(data), [data]);
   const turnedTo = useRef<HeroItem | null>(null); // the pick on show
+  if (!lead.get()) lead.set(own()); // (as Home is made, before anybody listens: a Home made ahead is whole)
   useLayoutEffect(() => {
     turnedTo.current = stays(turnedTo.current, data);
     lead.set(turnedTo.current || own());

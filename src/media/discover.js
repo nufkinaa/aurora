@@ -12,6 +12,7 @@ const { RowStore } = require("../lib/rowstore");
 const lazy = require("../lib/lazy");
 const identityLib = lazy(require, "./identity");
 const kidsLib = lazy(require, "../lib/kids");
+const titleindex = lazy(require, "./recs/titleindex");
 const { wordsOf: normalize } = require("../lib/util");
 
 const cache = new JsonStore(path.join(config.CACHE_DIR, "discover.json"), {
@@ -32,14 +33,12 @@ const UA = { "User-Agent": "Aurora/1.0 (personal media server)" };
 // work passes nothing and waits for the provider's full answer.
 const upstream = require("../lib/upstream");
 const PAGE_WAIT_MS = 2500;
-const PAGE_ASK = { deadlineMs: PAGE_WAIT_MS, ttlMs: 10 * 60 * 1000 };
 let fetchJsonImpl = null; // (tests stand in for the network here)
 const fetchJson = (url, opts) => (fetchJsonImpl ? fetchJsonImpl(url, opts) : upstream.json(url, { headers: UA, timeoutMs: 12000, ...(opts || {}) }));
-const ask = (waiting) => (waiting ? PAGE_ASK : undefined);
 // A search is often slower than the page waits while the host is fine: past the
 // deadline it is not a strike against the host (lib/upstream.js `strike`), or typing
 // into a slow Cinemeta opens its breaker for everything.
-const SEARCH_ASK = { ...PAGE_ASK, strike: false };
+const SEARCH_ASK = { deadlineMs: PAGE_WAIT_MS, ttlMs: 10 * 60 * 1000, strike: false };
 const searchAsk = (waiting) => (waiting ? SEARCH_ASK : undefined);
 
 // (the entities in TVMaze's HTML decoded too: see online.js)
@@ -234,8 +233,13 @@ const CATALOGS = {
   new: { id: "year" },
 };
 const PAGE_SIZE = 50;                       // what Cinemeta returns per skip step
-const catalogCache = new Map();              // key -> { at, items, rawCount }
+const catalogCache = new Map();              // key -> { at, items, rawCount }: the pages somebody opened since the start
 const CATALOG_TTL = 6 * 3600 * 1000;
+// Every page is on disk too: after a restart, or past its six hours, whoever opens Movies gets the
+// page as it was and the new one is fetched behind it.
+const CATALOG_STALE_MAX = 14 * 24 * 3600 * 1000;
+const catalogStore = new RowStore("catalogue", { dir: config.CACHE_DIR, max: 400, keepBytes: 0 });
+const catalogBusy = new Map(); // key -> Promise<entry>
 // "New" means released this year or last.
 const NEW_SPAN = 2;
 // Hard stop on how deep to walk one year's catalog. A year runs ~4 pages, so 6 is
@@ -243,7 +247,8 @@ const NEW_SPAN = 2;
 const NEW_PAGES_PER_YEAR = 6;
 const NEW_BATCH = 4;                        // source pages fetched concurrently
 const GENRE_TTL = 24 * 3600 * 1000;
-let genreCache = { at: 0, movie: [], series: [] };
+let genreCache = null; // { at, movie, series }
+let genreBusy = null;
 
 const cinemetaType = (type) => (type === "show" || type === "series" ? "series" : "movie");
 
@@ -266,18 +271,22 @@ const fromMeta = (m, type) => {
 
 // The genres Cinemeta itself offers, read from its manifest so the UI can never
 // show a genre that returns nothing.
+const MANIFEST = "https://v3-cinemeta.strem.io/manifest.json";
 const genres = async (type, { waiting = false } = {}) => {
   const ct = cinemetaType(type);
+  if (!genreCache) genreCache = catalogStore.get("genres") || { at: 0, movie: [], series: [] };
   if (Date.now() - genreCache.at < GENRE_TTL && genreCache[ct].length) return genreCache[ct];
-  try {
-    const manifest = await fetchJson("https://v3-cinemeta.strem.io/manifest.json", ask(waiting));
-    for (const t of ["movie", "series"]) {
+  const asked = genreBusy || (genreBusy = (async () => {
+    const manifest = await fetchJson(MANIFEST);
+    const of = (t) => {
       const cat = (manifest.catalogs || []).find((c) => c.type === t && c.id === "top");
       const extra = ((cat && cat.extra) || []).find((e) => e.name === "genre");
-      genreCache[t] = (extra && extra.options) || [];
-    }
-    genreCache.at = Date.now();
-  } catch {}
+      return (extra && extra.options) || [];
+    };
+    genreCache = { at: Date.now(), movie: of("movie"), series: of("series") };
+    catalogStore.set("genres", genreCache);
+  })().catch(() => {}).finally(() => { genreBusy = null; }));
+  if (!genreCache[ct].length) await (waiting ? upstream.within(MANIFEST, asked, PAGE_WAIT_MS).catch(() => {}) : asked);
   return genreCache[ct];
 };
 
@@ -288,22 +297,34 @@ const genres = async (type, { waiting = false } = {}) => {
 // that resolve to one catalogue would poison each other's page.
 const cacheKey = (ct, catalogId, extra, skip) => `${ct}|${catalogId}|${extra || ""}|${skip}`;
 
-const sourcePage = async (ct, catalogId, extra, skip, waiting = false) => {
+const sourcePage = async (ct, catalogId, extra, skip, waiting = false, fresh = false) => {
   const key = cacheKey(ct, catalogId, extra, skip);
-  const hit = catalogCache.get(key);
-  if (hit && Date.now() - hit.at < CATALOG_TTL) return hit;
+  let hit = catalogCache.get(key);
+  if (!hit && (hit = catalogStore.get(key))) catalogCache.set(key, hit);
+  const age = hit ? Date.now() - hit.at : Infinity;
+  if (age < CATALOG_TTL) return hit;
 
   const parts = [];
   if (extra) parts.push(`genre=${encodeURIComponent(extra)}`);
   if (skip) parts.push(`skip=${skip}`);
-  const suffix = parts.length ? `/${parts.join("&")}` : "";
-
+  const url = `https://v3-cinemeta.strem.io/catalog/${ct}/${catalogId}${parts.length ? `/${parts.join("&")}` : ""}.json`;
+  let p = catalogBusy.get(key);
+  if (!p) {
+    p = fetchPage(url, key, ct).finally(() => catalogBusy.delete(key));
+    p.startedAt = Date.now();
+    catalogBusy.set(key, p);
+  }
+  if (age < CATALOG_STALE_MAX && !fresh) return hit;
+  // (a page somebody waits for: past the deadline it goes on, and is there for the next ask)
+  return waiting ? upstream.within(url, p, PAGE_WAIT_MS, p.startedAt).catch(() => FAILED_PAGE) : p;
+};
+const FAILED_PAGE = Object.freeze({ at: 0, items: [], rawCount: 0, failed: true });
+const fetchPage = async (url, key, ct) => {
   let metas = [];
   try {
-    const data = await fetchJson(`https://v3-cinemeta.strem.io/catalog/${ct}/${catalogId}${suffix}.json`, ask(waiting));
-    metas = data.metas || [];
+    metas = (await fetchJson(url)).metas || [];
   } catch {
-    return { at: 0, items: [], rawCount: 0, failed: true };
+    return FAILED_PAGE;
   }
   const entry = {
     at: Date.now(),
@@ -312,6 +333,8 @@ const sourcePage = async (ct, catalogId, extra, skip, waiting = false) => {
   };
   catalogCache.set(key, entry);
   if (catalogCache.size > 400) catalogCache.delete(catalogCache.keys().next().value);
+  // (an empty answer does not take the place of a page that has titles)
+  if (metas.length || !catalogStore.has(key)) catalogStore.set(key, entry);
   return entry;
 };
 
@@ -339,7 +362,7 @@ const isNewRelease = (m, floor, genre) =>
 // This builds the WHOLE pool every time, on purpose: stopping once the requested
 // page is covered makes the pool a different length per request, the slice
 // boundaries move, and titles come back on two pages at once.
-const newPool = async (ct, genre, waiting = false) => {
+const newPool = async (ct, genre, waiting, fresh) => {
   const thisYear = new Date().getFullYear();
   const floor = thisYear - (NEW_SPAN - 1);
   const seen = new Set();
@@ -352,7 +375,7 @@ const newPool = async (ct, genre, waiting = false) => {
     for (let p = 0; p < NEW_PAGES_PER_YEAR; p += NEW_BATCH) {
       const skips = [];
       for (let k = p; k < Math.min(p + NEW_BATCH, NEW_PAGES_PER_YEAR); k++) skips.push(k * PAGE_SIZE);
-      const pages = await Promise.all(skips.map((s) => sourcePage(ct, "year", year, s, waiting)));
+      const pages = await Promise.all(skips.map((s) => sourcePage(ct, "year", year, s, waiting, fresh)));
       for (const entry of pages) {
         for (const m of entry.items) {
           if (!isNewRelease(m, floor, genre) || seen.has(m.imdbId)) continue;
@@ -368,25 +391,26 @@ const newPool = async (ct, genre, waiting = false) => {
   return pool;
 };
 
-const newCatalog = async (ct, genre, page, waiting = false) => {
-  const pool = await newPool(ct, genre, waiting);
+const newCatalog = async (ct, genre, page, waiting, fresh) => {
+  const pool = await newPool(ct, genre, waiting, fresh);
   const want = (page + 1) * PAGE_SIZE;
   // Exact, because the pool is the same on every request.
   return { items: pool.slice(page * PAGE_SIZE, want), page, hasMore: pool.length > want };
 };
 
 // One page of one category. `page` is 0-based.
-const catalog = async ({ type, category = "trending", genre = null, page = 0, waiting = false }) => {
+// `fresh`: not a page older than its six hours (media/artahead.js, twice an hour).
+const catalog = async ({ type, category = "trending", genre = null, page = 0, waiting = false, fresh = false }) => {
   const ct = cinemetaType(type);
   page = Math.max(0, page);
 
   if (category === "new") {
-    const out = await newCatalog(ct, genre, page, waiting);
+    const out = await newCatalog(ct, genre, page, waiting, fresh);
     return { ...out, items: markLibrary(out.items.map((i) => ({ ...i }))) };
   }
 
   const spec = CATALOGS[category] || CATALOGS.trending;
-  const entry = await sourcePage(ct, spec.id, genre, page * PAGE_SIZE, waiting);
+  const entry = await sourcePage(ct, spec.id, genre, page * PAGE_SIZE, waiting, fresh);
   return {
     items: markLibrary(entry.items.map((i) => ({ ...i }))),
     page,
@@ -796,6 +820,10 @@ const fetchMeta = async (type, id) => {
 
   // (the full answer, never a page deadline: a waiting page races this in
   // meta(); no upstream cache — metaCache is the one)
+  // (its rating and language beside its words: a film's by its IMDb id, a series' when its TMDB id is known)
+  const kind = cinemetaType === "series" ? "show" : "movie";
+  const early = kind === "movie" ? (/^tt\d+$/.test(id) ? id : null) : (titleindex().get(id) || {}).tm;
+  const beside = early ? certification.titleFacts(kind, early) : null;
   const raw = await fetchJson(metaUrl(type, id), { negativeMs: 0 });
   const m = raw.meta || {};
 
@@ -822,6 +850,7 @@ const fetchMeta = async (type, id) => {
       }));
   }
 
+  const facts = (await beside) || (await certification.titleFacts(kind, m.moviedb_id)) || certification.NOTHING;
   const data = {
     id,
     type: cinemetaType === "series" ? "show" : "movie",
@@ -852,24 +881,14 @@ const fetchMeta = async (type, id) => {
         ].filter((id) => typeof id === "string" && /^[\w-]{6,20}$/.test(id)),
       ),
     ].slice(0, 3),
-    // Cinemeta has no age rating, but it does hand back the TMDB id, so this costs one
-    // request. Null without a TMDB key. The badge and the kids gate's strict age come
-    // out of the same request, just below.
-    certificate: null,
-    kidsAge: null,
-    // The language the title was made in (TMDB): the players start a multi-dub file on
-    // the audio track in it.
-    originalLanguage: await certification.fetchOriginalLanguage(
-      cinemetaType === "series" ? "show" : "movie",
-      m.moviedb_id,
-    ),
+    // Cinemeta has neither of these, but it does hand back the TMDB id, so they cost one
+    // request (null without a TMDB key): the badge (one country's label); the strictest age
+    // across the countries certification.js trusts, the kids gate's number; the language the
+    // title was made in, in which the players start a multi-dub file.
+    certificate: facts.certificate,
+    kidsAge: facts.kidsAge,
+    originalLanguage: facts.originalLanguage,
   };
-
-  // `certificate` is the badge (one country's label); `kidsAge` the strictest
-  // age across the countries certification.js trusts — the kids gate's number.
-  const rated = await certification.fetchCertificates(cinemetaType === "series" ? "show" : "movie", m.moviedb_id);
-  data.certificate = rated.certificate;
-  data.kidsAge = rated.kidsAge;
 
   const had = metaCache.get(key, { keep: false });
   // (a refresh that brought nothing new does not make every answer built
@@ -925,5 +944,5 @@ module.exports = {
   trending, trendingCached, search, meta, metaCached, metaAge, metaRecentlyFailed, catalog, catalogCachedItems, genres, normalize,
   certificateCached, certificateAge, certificateByTitle, warmCertificate, refreshCertificates, noteCertificate,
   searchCached, metaIndex, metaOnFile,
-  _internals: { showItem, metaCache, metaInflight, metaFails, metaStats, fetchMetaOnce, META_TTL, META_STALE_MAX, META_FAIL_MS, setFetchJson: (fn) => { fetchJsonImpl = fn; }, cacheKey, isNewRelease, isFullPage, PAGE_SIZE, NEW_SPAN, certStore, noteCertificate, certFresh, CERT_V },
+  _internals: { showItem, catalogCache, catalogStore, metaCache, metaInflight, metaFails, metaStats, fetchMetaOnce, META_TTL, META_STALE_MAX, META_FAIL_MS, setFetchJson: (fn) => { fetchJsonImpl = fn; }, cacheKey, isNewRelease, isFullPage, PAGE_SIZE, NEW_SPAN, certStore, noteCertificate, certFresh, CERT_V },
 };

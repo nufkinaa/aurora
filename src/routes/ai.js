@@ -61,7 +61,7 @@ const askerOf = (req) => {
 router.post("/api/ai/recommend", async (req, res) => {
   if (!ai.enabled()) return res.status(503).json({ error: "The recommender isn't set up on this server." });
   let who;
-  try { who = require("../lib/ratelimit")._internals.clientOf(req).key; } catch { who = String((req.socket && req.socket.remoteAddress) || "?"); }
+  try { who = require("../lib/ratelimit").clientOf(req).key; } catch { who = String((req.socket && req.socket.remoteAddress) || "?"); }
   if (overBudget(who)) {
     return res.status(429).json({ error: "Easy. Give it a minute before asking again." });
   }

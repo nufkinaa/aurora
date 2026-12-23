@@ -41,7 +41,8 @@ const withProxy = async (upstream, fn) => {
   const get = async (u, extra = "") => {
     made.push(cacheFile(u));
     const res = await real(`${base}/img/ext?u=${encodeURIComponent(u)}${extra}`);
-    return { status: res.status, type: res.headers.get("content-type"), bytes: (await res.arrayBuffer()).byteLength };
+    const body = Buffer.from(await res.arrayBuffer());
+    return { status: res.status, type: res.headers.get("content-type"), bytes: body.byteLength, body };
   };
   const warn = console.warn;
   console.warn = () => {}; // (each refusal upstream is said out loud; not here)
@@ -92,6 +93,103 @@ test("an episode still comes through, is kept, and is asked of the catalogue's h
     assert.deepEqual(asked, [u], "the second answer came from the server's own copy");
     assert.ok(fs.existsSync(cacheFile(u)));
   });
+});
+
+test("a size made once is sent again without the original; two weeks old, it is sent and made again behind the answer", { skip: !config.FFMPEG }, async () => {
+  const iv = require("../src/lib/imgvariant");
+  const u = `https://images.metahub.space/poster/small/tt77${parseInt(run, 16) % 1e6}/img`;
+  const drawn = (colour) => {
+    const f = path.join(config.CACHE_DIR, `drawn-${colour}-${run}.jpg`);
+    require("child_process").execFileSync(config.FFMPEG, ["-v", "error", "-y", "-f", "lavfi", "-i", `color=${colour}:size=600x900,noise=alls=60`, "-frames:v", "1", f], { windowsHide: true });
+    const b = fs.readFileSync(f);
+    fs.unlinkSync(f);
+    return b;
+  };
+  let now = drawn("red");
+  const limit = iv._internals.limits.waitMs;
+  iv._internals.limits.waitMs = 60000;
+  const sizes = () => fs.readdirSync(iv.DIR).filter((n) => n.startsWith(path.basename(cacheFile(u), ".img"))).map((n) => path.join(iv.DIR, n));
+  const later = () => { iv.forget(); require("../src/lib/imgcheck").forget(cacheFile(u)); };
+  try {
+    await withProxy(async () => ok(now), async ({ get, asked }) => {
+      const first = await get(u, "&w=256");
+      assert.equal(first.status, 200);
+      assert.equal(sizes().length, 1);
+      fs.unlinkSync(cacheFile(u));
+      later();
+      assert.deepEqual(await get(u, "&w=256"), first);
+      assert.equal(asked.length, 1, "nothing was fetched for it");
+
+      now = drawn("blue");
+      const [file] = sizes();
+      const old = new Date(Date.now() - iv.RENEW_MS - 60000);
+      fs.utimesSync(file, old, old);
+      later();
+      assert.deepEqual(await get(u, "&w=256"), first, "the old one, at once");
+      for (let i = 0; i < 300 && fs.statSync(file).mtimeMs < Date.now() - 60000; i++) await new Promise((r) => setTimeout(r, 50));
+      assert.equal(asked.length, 2);
+      assert.notEqual((await get(u, "&w=256")).bytes, first.bytes, "then the new one");
+    });
+  } finally {
+    iv._internals.limits.waitMs = limit;
+    for (const f of sizes()) try { fs.unlinkSync(f); } catch {}
+  }
+});
+
+// A drawn name 400 x 160 in one colour, full of holes (so that no size of it is a suspiciously small
+// file) but whole in the middle; and what is in the middle of a picture.
+const letters = (colour) => {
+  const f = path.join(config.CACHE_DIR, `letters-${run}.png`);
+  const holes = "geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='if(gt(mod(X*X*7+Y*Y*13,31),12)+between(X,170,230)*between(Y,50,110),255,0)'";
+  require("child_process").execFileSync(config.FFMPEG, ["-v", "error", "-y", "-f", "lavfi", "-i", `color=${colour}:size=400x160,format=rgba,${holes}`, "-frames:v", "1", f], { windowsHide: true });
+  const b = fs.readFileSync(f);
+  fs.unlinkSync(f);
+  return b;
+};
+const middleOf = (body) => {
+  const f = path.join(config.CACHE_DIR, `middle-${run}`);
+  fs.writeFileSync(f, body);
+  try { return [...require("child_process").execFileSync(config.FFMPEG, ["-v", "error", "-i", f, "-vf", "format=rgb24,crop=1:1:iw/2:ih/2", "-frames:v", "1", "-f", "rawvideo", "-"], { windowsHide: true })]; } finally { fs.unlinkSync(f); }
+};
+const isWhite = ([r, g, b]) => Math.min(r, g, b) > 230;
+const isRed = ([r, g, b]) => r > 180 && Math.max(g, b) < 70;
+
+test("a drawn name: a size cut of it before it was made readable never comes back; a new drawing is looked at again", { skip: !config.FFMPEG }, async () => {
+  const iv = require("../src/lib/imgvariant");
+  const logoink = require("../src/lib/logoink");
+  const u = `https://images.metahub.space/logo/medium/tt78${parseInt(run, 16) % 1e6}/img`;
+  const file = cacheFile(u);
+  const limit = iv._internals.limits.waitMs;
+  iv._internals.limits.waitMs = 60000;
+  const before = new Set(fs.readdirSync(iv.DIR));
+  let now = letters("0x0a0a0a");
+  try {
+    await withProxy(async () => ok(now, { "content-type": "image/png" }), async ({ get }) => {
+      // as the version before left it: the black original, its white twin, a size cut of the original
+      fs.mkdirSync(CACHE, { recursive: true });
+      fs.writeFileSync(file, now);
+      assert.equal(await logoink.readable(file), `${file}.ink`);
+      assert.ok(!isWhite(middleOf(fs.readFileSync(await iv.variant(file, 256)))));
+      iv.forget();
+      assert.ok(isWhite(middleOf((await get(u, "&w=256")).body)), "black on the night again");
+
+      // two weeks later its host has another drawing
+      now = letters("0xe1191e");
+      const old = new Date(Date.now() - iv.RENEW_MS - 60000);
+      for (const f of [file, ...fs.readdirSync(iv.DIR).filter((n) => !before.has(n)).map((n) => path.join(iv.DIR, n))]) fs.utimesSync(f, old, old);
+      iv.forget();
+      let shown = null;
+      for (let i = 0; i < 200 && !(shown && isRed(shown)); i++) {
+        shown = middleOf((await get(u, "&w=256")).body);
+        await new Promise((r) => setTimeout(r, 50));
+      }
+      assert.ok(isRed(shown), `the drawing before is still shown: ${shown}`);
+    });
+  } finally {
+    iv._internals.limits.waitMs = limit;
+    fs.rmSync(`${file}.ink`, { force: true });
+    for (const n of fs.readdirSync(iv.DIR)) if (!before.has(n)) fs.rmSync(path.join(iv.DIR, n), { force: true });
+  }
 });
 
 test("a redirect is followed only to a host on the list — one that points anywhere else ends there, with nothing kept", async () => {

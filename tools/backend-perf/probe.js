@@ -368,6 +368,17 @@ if (process.env.EFF_PROBE_BOOTPROF === "1") {
   };
 }
 
+// EFF_BOOT_PROFILE=1: one CPU profile from here on, until /cpu/stop asks for it (pauses.js).
+if (process.env.EFF_BOOT_PROFILE === "1") {
+  if (!session) { session = new (require("inspector").Session)(); session.connect(); }
+  session.post("Profiler.enable");
+  session.post("Profiler.setSamplingInterval", { interval: 500 });
+  session.post("Profiler.start");
+  // …and when the loop turned: work done in slices is no idle time, but it is no pause either
+  const turns = (globalThis.__effTurns = { from: performance.now(), at: [] });
+  setInterval(() => turns.at.push(Math.round((performance.now() - turns.from) * 10) / 10), 4).unref();
+}
+
 // ---------- the control door ----------
 const ctx = { root: ROOT, req: (r) => require(path.join(ROOT, r)), snap, reset, now };
 const body = (req) => new Promise((resolve) => { let s = ""; req.on("data", (d) => (s += d)); req.on("end", () => resolve(s)); });
@@ -387,7 +398,7 @@ const control = http.createServer(async (req, res) => {
     if (u.pathname === "/cpu/stop") {
       const { profile } = await post("Profiler.stop");
       const f = u.searchParams.get("file");
-      if (f) fs.writeFileSync(f, JSON.stringify(profile));
+      if (f) fs.writeFileSync(f, JSON.stringify({ ...profile, turns: globalThis.__effTurns && globalThis.__effTurns.at }));
       return send(200, cpuSummary(profile, Number(u.searchParams.get("top")) || 40));
     }
     if (u.pathname === "/alloc/start") { await post("HeapProfiler.enable"); await post("HeapProfiler.startSampling", { samplingInterval: Number(u.searchParams.get("bytes")) || 4096, includeObjectsCollectedByMajorGC: true, includeObjectsCollectedByMinorGC: true }); return send(200, { ok: true }); }

@@ -248,8 +248,11 @@ test("a stream does not wait for the whole film: it starts with what is read, an
     assert.deepEqual(await dv5.curvesOf(file, { waitMs: 60000 }), early);
     child.send(6, 10);
     child.emit("close", 0);
-    await new Promise((r) => setTimeout(r, 50));
-    const whole = await dv5.curvesOf(file, { waitMs: 60000 });
+    let whole;
+    for (let i = 0; i < 200; i++) { // (it is being written)
+      await new Promise((r) => setTimeout(r, 50));
+      if (!(whole = await dv5.curvesOf(file, { waitMs: 60000 })).early) break;
+    }
     assert.equal(whole.early, undefined);
     assert.notEqual(path.dirname(whole.cmd), path.dirname(early.cmd));
     const lines = fs.readFileSync(whole.cmd, "utf8").trim().split("\n");

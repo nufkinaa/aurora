@@ -17,6 +17,7 @@
 // alike by the weighted sum of their per-block cosines (similarity()). Pure. `stats`
 // (document frequencies) comes from buildStats().
 const tax = require("./taxonomy");
+const slices = require("../../lib/slices");
 
 const W_SIM = { kw: 0.24, theme: 0.22, genre: 0.17, link: 0.12, people: 0.09, plot: 0.06, meta: 0.07, col: 0.03 };
 const BLOCKS = Object.keys(W_SIM);
@@ -43,7 +44,8 @@ const tokens = (text) => {
 
 // Document frequencies over the index. Rebuilt occasionally, not per record:
 // an IDF that is a few hundred titles out of date ranks the same.
-const buildStats = (records) => {
+const buildStats = (records) => slices.finish(statsSteps(records));
+const statsSteps = function* (records) {
   const kw = new Map();
   const term = new Map();
   const genre = new Map();
@@ -55,6 +57,7 @@ const buildStats = (records) => {
     for (const t of new Set(tokens(r.ov))) term.set(t, (term.get(t) || 0) + 1);
     for (const g of r.g || []) genre.set(g, (genre.get(g) || 0) + 1);
     for (const s of Object.keys(themesFor(r))) theme.set(s, (theme.get(s) || 0) + 1);
+    yield;
   }
   return { n: Math.max(1, n), kw, term, genre, theme };
 };
@@ -329,7 +332,7 @@ const freshnessOf = (rec, now = Date.now()) => {
 };
 
 module.exports = {
-  buildStats, vectorOf, similarity, sharedOf, dot, dotMap, unpack, intern, nameOf,
+  buildStats, statsSteps, vectorOf, similarity, sharedOf, dot, dotMap, unpack, intern, nameOf,
   qualityOf, popularityOf, freshnessOf,
   W_SIM, BLOCKS,
   _internals: { softGenreShare, eraOf, runtimeBand, ageBand },

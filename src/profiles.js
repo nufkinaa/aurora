@@ -17,6 +17,7 @@ const continueRowLib = lazy(require, "./media/continuerow");
 const watchHistoryLib = lazy(require, "./media/watchhistory");
 const introdetectLib = lazy(require, "./media/introdetect");
 const skipsegmentsLib = lazy(require, "./media/skipsegments");
+const torrentgateLib = lazy(require, "./lib/torrentgate");
 
 // profiles.json is written whole on every change except a playback tick; ticks go to
 // the watch journal between full writes (lib/watchjournal.js).
@@ -1570,7 +1571,7 @@ const continueDeps = (state, view = null) => {
     upNextDismissed: state.upNextDismissed,
     hidden: state.cwHidden || {},
     // ("torrents": false in config.json: a stream card could not be played)
-    streamsOff: () => { try { return !require("./lib/torrentgate").enabled(); } catch { return false; } },
+    streamsOff: () => { try { return !torrentgateLib().enabled(); } catch { return false; } },
     // A library episode id whose file is gone: which episode its history
     // says it was (the title row it last wrote), or null.
     goneEpisode: (id) => {

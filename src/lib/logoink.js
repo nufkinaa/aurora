@@ -74,12 +74,13 @@ const done = new Map(); // file -> promise of the path to send
 const MAX = 4000;
 // Judged before this moment: by an older rule, so once more.
 const RULE_SINCE = Date.parse("2026-12-23T03:00:00Z");
+// (part of the name its sizes are kept under, so a new rule makes them afresh)
+const RULE = RULE_SINCE.toString(36);
+const dateOf = (file) => { try { return fs.statSync(file).mtimeMs; } catch { return 0; } };
+const judged = (file) => dateOf(`${file}.ink`) >= Math.max(dateOf(file), RULE_SINCE);
 const look = async (file) => {
   const own = `${file}.ink`;
-  try {
-    const [a, b] = await Promise.all([fs.promises.stat(own), fs.promises.stat(file)]);
-    if (a.mtimeMs >= Math.max(b.mtimeMs, RULE_SINCE)) return a.size ? own : file;
-  } catch {}
+  if (judged(file)) return fs.statSync(own).size ? own : file;
   const seen = await ffmpeg(["-i", file, "-vf", `scale=${LOOK}:-1:flags=area,format=rgba`, "-frames:v", "1", "-f", "rawvideo", "-"], LOOK * LOOK * 32);
   if (seen.code !== 0 || !seen.stdout.length) return file;
   const how = [cropOf(seen.stdout, LOOK), inkOf(seen.stdout, LOOK)].filter(Boolean).join(",");
@@ -103,4 +104,4 @@ const readable = (file) => {
 const forget = (file) => { done.delete(file.replace(/\.ink$/, "")); };
 const isLogo = (url) => /\/logo\/\w+\/tt\d+\//.test(url);
 
-module.exports = { readable, forget, isLogo, inkOf, cropOf, WHITE, LIGHTER, PART };
+module.exports = { readable, judged, RULE, forget, isLogo, inkOf, cropOf, WHITE, LIGHTER, PART };

@@ -142,11 +142,11 @@ const select = ({
   ratings = {},
   progress = {},
   streamItems = {},
+  watched = watchedIndex({ progress, streamItems }),
   catalogue,
   now = Date.now(),
   cap = CAP,
 } = {}) => {
-  const watched = watchedIndex({ progress, streamItems });
   const rows = [];
   for (const show of followedShows({ watchlist, ratings, catalogue })) {
     const fresh = freshEpisodes(show, watched, now);
