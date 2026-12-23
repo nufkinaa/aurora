@@ -965,7 +965,9 @@ const writeConfig = (change) => {
     for (const f of olds.slice(0, Math.max(0, olds.length - 5))) fs.unlinkSync(path.join(dir, f));
   } catch {}
   const tmp = `${file}.tmp-${process.pid}`;
-  const fd = fs.openSync(tmp, "w");
+  let mode = 0o666;
+  try { mode = fs.statSync(file).mode & 0o777; } catch {} // (its passwords stay as private as the owner made them)
+  const fd = fs.openSync(tmp, "w", mode);
   try { fs.writeSync(fd, JSON.stringify(cfg, null, 2) + "\n"); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
   fs.renameSync(tmp, file);
   return { file, backup };

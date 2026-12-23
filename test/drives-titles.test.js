@@ -83,3 +83,9 @@ test("a drive so slow that it scores 0 is measured once, not again and again", a
   try { await I.round({ all: true }); } finally { config.MEASURE = was; }
   assert.deepEqual(I.live.speedQueue, []);
 });
+
+test("config.json keeps who may read it when a drive is added", { skip: process.platform === "win32" }, () => {
+  fs.chmodSync(CONFIG, 0o600);
+  I.addLibrariesToConfig({ movies: ["/mnt/new/Aurora/Movies"], shows: [] });
+  assert.equal(fs.statSync(CONFIG).mode & 0o777, 0o600);
+});
