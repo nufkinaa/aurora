@@ -23,6 +23,7 @@ module.exports = Object.freeze({
   bufferCap: true, // a low-RAM TV stops filling its buffer at…
   capHeapPct: 45, // …this share of the app's heap class, and then…
   capBackBufferMs: 10000, // …keeps this much film behind
+  longBackMs: 25000, // a film light enough for it: this much, so that ten seconds back is still loaded
   // The head start (tv-native playback/ahead.ts): the film's first bytes are asked for
   // while the screen changes its rate and the player is built. false: every start as before it.
   headStart: true,

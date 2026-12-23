@@ -7,8 +7,10 @@ import {seekStarted} from '../../telemetry';
 import {trail} from '../../trail';
 import {toMedia} from '../clock';
 import {seekOnKey} from '../keyframes';
+import {heldSince, tapLoaded} from '../scrubAccel';
 import {PHONE, Session, sleep} from '../session';
 import {tuning} from '../tuning';
+import {keptBehind} from './source';
 
 const GATHER_MS = 450;
 const CHAIN_MS = 900;
@@ -98,11 +100,17 @@ export const addSeek = (p: Session) => {
     const snap = tuning().seekSnapMs;
     if (snap > 0 && !p.s.onServer) target = seekOnKey(target, p.keys, snap / 1000);
     // (a person's own seek may land on a whole picture close by; a resume, a party, a skip land exactly)
+    const from = heldSince(p.heldFrom, p.cur, keptBehind(p));
+    p.heldFrom = target >= from && target <= p.buf ? from : target;
     p.video.current?.seek(toMedia(p.clockBase, target), near);
     p.cur = p.clockCur = target;
     p.clockAt = Date.now();
     p.settle = {target, at: Date.now(), near};
   };
+
+  p.loadedAt = sec =>
+    (!p.s.onServer || (sec >= p.clockBase && sec < p.clockBase + p.localDur)) &&
+    tapLoaded(sec, p.cur, p.buf, tuning().seekWindowMs / 1000 + 1, heldSince(p.heldFrom, p.cur, keptBehind(p)));
 
   p.seekTo = sec => {
     const target = Math.max(0, Math.min(p.dur ? p.dur - 1 : sec, sec));
@@ -136,7 +144,10 @@ export const addSeek = (p: Session) => {
     const from = p.pendingSeek ?? p.s.seekPreview ?? p.cur;
     p.show(); // (first: it puts the film's own second on the bar)
     p.looseSeek = true;
-    p.seekTo(from + dir * step);
+    const to = from + dir * step;
+    // (loaded already: at once, without waiting for more presses; a room is told once)
+    if (tuning().tapSeekNow && !p.isTorrent && !p.ours() && p.pendingSeek == null && p.s.seekPreview == null && p.loadedAt(to)) p.seekNow(to);
+    else p.seekTo(to);
     if (p.pendingSeek != null) p.marker.set({t: p.pendingSeek, thumb: true});
     p.set({hint: {dir, label: jumpWords(sum), n: now}});
   };
