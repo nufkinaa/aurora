@@ -75,7 +75,7 @@ const SCREENS = {
 
 // evaluated one at a time after Home has had its first seconds (the TV's warmScreens)
 function warm() {
-  const todo = [SCREENS.Detail, SCREENS.Player, SCREENS.Settings];
+  const todo = [SCREENS.Detail, SCREENS.Player, () => require('../playback/warm').warmPlayer(), SCREENS.Settings];
   let i = 0;
   let t: ReturnType<typeof setTimeout> | null = setTimeout(function next() {
     t = null;
