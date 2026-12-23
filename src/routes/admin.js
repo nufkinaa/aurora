@@ -689,13 +689,29 @@ router.post("/api/admin/profile-requests/:id/reject", (req, res) => {
 });
 
 // Lock or unlock a profile. Locked profiles can't be entered or unlocked (even
-// with the right password) and all their live sessions are revoked on lock.
+// with the right password), and their open screens are told to go: a film that is
+// playing asks nothing that would refuse it. Unlocked, their sign-ins count again.
 router.post("/api/admin/profiles/:id/lock", (req, res) => {
   const locked = !!(req.body || {}).locked;
   const p = profiles.setLocked(req.params.id, locked);
   if (!p) return res.status(404).json({ error: "Not found" });
+  // (somebody else may sit at a browser that keeps this one signed in)
+  if (locked) putOut(realtime.clientsOfProfile(p).filter((c) => !c.profileId || c.profileId === p.id), "Signed out by the admin");
   res.json(p);
 });
+
+// Tell these screens "kicked" and close them. -> how many were told
+const putOut = (clients, reason, extra = {}) => {
+  let told = 0;
+  for (const c of clients) {
+    try {
+      c.ws.send(JSON.stringify({ type: "kicked", reason: reason || "", ...extra }));
+      c.ws.close(1000, "Kicked");
+      told++;
+    } catch {}
+  }
+  return told;
+};
 
 // ---------- the People tab, in one payload ----------
 // Sign a profile out EVERYWHERE, now: every sign-in session and unlock token is
@@ -705,14 +721,7 @@ router.post("/api/admin/profiles/:id/lock", (req, res) => {
 // carrying on as a visitor (lib/resetgate.js). `extra` rides the message (`reset:
 // true` tells a tab why). -> { kicked: sockets told, sessions: sign-ins ended }
 const kickProfile = (p, reason, extra = {}) => {
-  let kicked = 0;
-  for (const c of realtime.clientsOfProfile(p)) {
-    try {
-      c.ws.send(JSON.stringify({ type: "kicked", reason: reason || "", ...extra }));
-      c.ws.close(1000, "Kicked");
-      kicked++;
-    } catch {}
-  }
+  const kicked = putOut(realtime.clientsOfProfile(p), reason, extra);
   const sessions = require("../lib/sessions").revokeAllFor(p.id, { remember: true });
   profiles.revokeTokensFor(p.id, { remember: true });
   return { kicked, sessions };
