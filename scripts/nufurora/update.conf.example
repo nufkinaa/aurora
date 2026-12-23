@@ -48,7 +48,8 @@
 #RESTART_CMD=auto
 
 # Run only when package-lock.json differs between the old and the new commit.
-#NPM_CI_CMD="npm ci --omit=dev --no-audit --no-fund"
+# (not `npm ci`: it empties node_modules under the running server first)
+#NPM_CI_CMD="npm install --omit=dev --no-audit --no-fund"
 
 # yes = a paused player counts as someone watching (the update waits).
 #COUNT_PAUSED=yes

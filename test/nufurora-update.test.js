@@ -345,6 +345,46 @@ describe("nufurora auto-update (scripts/nufurora/update.sh)", { concurrency: tru
     assert.equal(fx.fake.version, "1.2.0");
   });
 
+  // What `npm install` does on the server: it writes package-lock.json anew.
+  const NPM_REWRITES = "echo rewritten >> package-lock.json";
+
+  it("npm rewrites package-lock.json: a release that fails still goes back, and the next one is taken", async (t) => {
+    const fx = await fixture(t);
+    const old = await head(fx);
+    await release(fx, "1.1.0", { lockChange: true, files: { BROKEN: "1\n" } });
+    let r = await run(fx, { HEALTH_TIMEOUT: 3, NPM_CI_CMD: NPM_REWRITES });
+    assert.equal(r.code, 2, r.out);
+    assert.equal(await head(fx), old);
+    assert.equal(fx.fake.broken, false, "the old version runs again");
+    const good = await release(fx, "1.2.0", { remove: ["BROKEN"], lockChange: true });
+    r = await run(fx, { NPM_CI_CMD: NPM_REWRITES });
+    assert.equal(r.code, 0, r.out);
+    assert.equal(await head(fx), good);
+    assert.equal(await git(fx.srv, "status", "--porcelain", "--untracked-files=no"), "");
+  });
+
+  it("npm install by hand left package-lock.json changed: no reason to refuse; with another file it is", async (t) => {
+    const fx = await fixture(t);
+    const sha = await release(fx, "1.1.0", { lockChange: true });
+    fs.appendFileSync(path.join(fx.srv, "package-lock.json"), "rewritten\n");
+    fs.writeFileSync(path.join(fx.srv, "README.md"), "changed by hand\n");
+    let r = await run(fx);
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.log, /files changed by hand/);
+    await git(fx.srv, "checkout", "--", "README.md");
+    r = await run(fx);
+    assert.equal(r.code, 0, r.out);
+    assert.equal(await head(fx), sha);
+  });
+
+  it("the example of the settings shows the defaults the script really has", () => {
+    const example = fs.readFileSync(path.join(ROOT, "scripts", "nufurora", "update.conf.example"), "utf8");
+    const shown = Object.fromEntries([...example.matchAll(/^#([A-Z0-9_]+)=(.*)$/gm)].map(([, k, v]) => [k, v.replace(/^"(.*)"$/, "$1")]));
+    let seen = 0;
+    for (const [, k, v] of UPDATE_SH.matchAll(/^  ([A-Z0-9_]+)=\$\{\1:-([^$}]*)\}$/gm)) if (v) { seen++; assert.equal(shown[k], v, k); }
+    assert.ok(seen >= 14, `${seen} defaults read`);
+  });
+
   it("files changed by hand: refused; an untracked file alone does not block", async (t) => {
     const fx = await fixture(t);
     const before = await head(fx);

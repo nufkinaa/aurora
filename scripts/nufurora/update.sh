@@ -10,7 +10,7 @@
 #      nothing) when the folder has local commits, files changed by hand, is
 #      not on the master branch, or when no way to restart Aurora is found;
 #   3. waits while anyone is watching (asks the running server);
-#   4. moves the branch forward (git merge --ff-only), runs `npm ci` only when
+#   4. moves the branch forward (git merge --ff-only), runs npm only when
 #      package-lock.json changed, restarts Aurora the way it is supervised
 #      (keeper, systemd or pm2), and waits for the new version to answer
 #      GET /healthz;
@@ -269,6 +269,10 @@ do_restart() {
   return 0
 }
 
+# npm install rewrites package-lock.json on the server (src/lib/updatecheck.js). Left
+# like that, git refuses the way back of a release that fails, and the next release.
+reset_lock() { g checkout -q -- package-lock.json >/dev/null 2>&1; }
+
 run_npm() {
   local t0 rc outf
   t0=$(now)
@@ -276,6 +280,7 @@ run_npm() {
   log "package-lock.json changed: $NPM_CI_CMD"
   (cd "$AURORA_DIR" && with_timeout 1200 bash -c "$NPM_CI_CMD") > "$outf" 2>&1
   rc=$?
+  reset_lock
   if [ "$rc" = 0 ]; then
     log "npm done in $(( $(now) - t0 )) s"
     return 0
@@ -590,6 +595,10 @@ main() {
     return 1
   fi
   dirty=$(g status --porcelain --untracked-files=no)
+  if [ "$dirty" = " M package-lock.json" ]; then # (npm by hand, or by a run that was stopped)
+    reset_lock
+    dirty=$(g status --porcelain --untracked-files=no)
+  fi
   if [ -n "$dirty" ]; then
     refuse dirty "not updating to $label: files changed by hand in the folder: $(printf '%s\n' "$dirty" | head -n 5 | oneline)"
     return 1
