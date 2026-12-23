@@ -1224,7 +1224,7 @@ const setProgress = (profileId, itemId, position, duration, meta, opts = {}) => 
 const seenBefore = (state, itemId, meta) => {
   const key = titleKeyOf(itemId, state.streamItems[itemId] || (typeof meta === "object" ? meta : null));
   const row = (key && state.titles[key]) || state.progress[itemId];
-  return !!row && (!!row.finished || stoppedAtEnd(state, key || itemId, row));
+  return !!row && (!!row.finished || leftInCredits(state, key || itemId, row));
 };
 
 // Is this save one more tick of steady playback of the same title? Not when it
@@ -1382,26 +1382,41 @@ const titleRows = (profileId, wantEpisodes) => {
 // page and Home name the same episode. A film is said to be finished only where its credits are
 // known: the row may leave out one stopped at 92 %, but opened again it goes on from there and
 // not from the beginning. The stored rows stay as they are.
-const clientHistory = (profileId) => ({
-  progress: getSeenView(profileId),
-  episodeProgress: said(profileId, titleRows(profileId, true)),
-  streamProgress: said(profileId, titleRows(profileId, false)),
-});
-const getSeenView = (profileId) => said(profileId, getProgressView(profileId));
-const said = (profileId, rows) => {
+const clientHistory = (profileId) => {
   const state = stateFor(profileId);
-  for (const [id, p] of Object.entries(rows)) if (stoppedAtEnd(state, id, p)) rows[id] = { ...p, finished: true };
-  return rows;
+  const said = (rows) => {
+    for (const [id, p] of Object.entries(rows)) if (leftInCredits(state, id, p)) rows[id] = { ...p, finished: true };
+    return rows;
+  };
+  return {
+    progress: said(getProgressView(profileId)),
+    episodeProgress: said(titleRows(profileId, true)),
+    streamProgress: said(titleRows(profileId, false)),
+  };
 };
-// `id`: a library id, a stream's, or a title's key ("tt123", "tt123:1:4").
-const stoppedAtEnd = (state, id, p) => {
+// `id`: what was played, or a title's key.
+const leftInCredits = (state, id, p) => {
   if (!p || p.finished || !(p.duration > 0) || p.position < p.duration * 0.6) return false;
-  const lib = scanner.findById(id);
-  const [imdbId, season, episode] = id.split(":");
-  const meta = lib ? null : /^tt\d+$/.test(imdbId) ? { imdbId, season: episode ? Number(season) : null, episode: episode ? Number(episode) : null } : state.streamItems[id];
-  const isEpisode = lib ? !!lib.showId : !!meta && meta.season != null && meta.season !== "";
-  const creditsAt = lib ? (lib.showId ? libraryCreditsAt(id, lib.showId, p) : null) : streamCreditsAt(meta, p);
-  return isEpisode ? continueRowLib().isDone(p, { episode: true, creditsAt }) : continueRowLib().inCredits(p, creditsAt);
+  const { isDone, inCredits } = continueRowLib();
+  const stream = (meta) => ({ episode: !!meta && meta.season != null && meta.season !== "", creditsAt: streamCreditsAt(meta, p) });
+  const what = () => {
+    if (/^(torrent|stream)\|/.test(id)) return stream(state.streamItems[id]);
+    if (/^tt\d/.test(id)) {
+      const [imdbId, season, episode] = id.split(":");
+      return stream(season == null ? { imdbId } : { imdbId, season: Number(season), episode: Number(episode) });
+    }
+    const it = scanner.findById(id);
+    return it && it.showId ? { episode: true, creditsAt: libraryCreditsAt(id, it.showId, p) } : { episode: false, creditsAt: null };
+  };
+  const { episode, creditsAt } = what();
+  return episode ? isDone(p, { episode, creditsAt }) : inCredits(p, creditsAt);
+};
+// The title view alone, told the same way: what Home counts as seen.
+const getSeenView = (profileId) => {
+  const state = stateFor(profileId);
+  const rows = getProgressView(profileId);
+  for (const [id, p] of Object.entries(rows)) if (leftInCredits(state, id, p)) rows[id] = { ...p, finished: true };
+  return rows;
 };
 
 // One title's shared history row as stored ("tt123" / "tt123:1:4"), marks
@@ -1951,15 +1966,6 @@ const restoreTitle = (state, itemId, snap, opts, keyFor, rowsOf) => {
   if (key) state.titles[key] = { ...row, itemId };
 };
 
-// Not watched after all, and it was only stopped in its end credits: no row says finished then,
-// but every page does (clientHistory). It begins again, like one seen past 95 %.
-const notAtEnd = (state, itemId, rowsOf) => {
-  const key = titleKeyOf(itemId, state.streamItems[itemId]);
-  const rows = (key ? rowsOf(key, itemId) : [itemId]).map((id) => [id, state.progress[id]]);
-  if (key) rows.push([key, state.titles[key]], [itemId, state.titles[key]]);
-  for (const [id, row] of rows) if (stoppedAtEnd(state, id, row)) row.position = 0;
-};
-
 // entries: [{ itemId, watched, duration?, meta?, restore? }] — one save for
 // a whole season. `restore` (present, watched false) is a snapshot row/null.
 const markProgress = (profileId, entries) => {
@@ -1971,7 +1977,6 @@ const markProgress = (profileId, entries) => {
     const opts = { duration: e.duration, meta: e.meta };
     if (!e.watched && "restore" in e) restoreTitle(state, e.itemId, e.restore, opts, titleKeyOf, rowsOf);
     else markTitle(state, e.itemId, !!e.watched, opts, titleKeyOf, rowsOf);
-    if (!e.watched && !e.restore) notAtEnd(state, e.itemId, rowsOf);
   }
   store.save();
 };
