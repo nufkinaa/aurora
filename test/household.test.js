@@ -246,6 +246,21 @@ test("mute: the sender is not told, nothing arrives, and the picker does not giv
   assert.deepEqual(hh.settingsFor("avi").people.filter((p) => p.muted).map((p) => p.id), ["dana"]);
 });
 
+test("mute lifted: what was sent meanwhile stays unsaid, and the same title sent again arrives", () => {
+  const { hh, pinged, advance } = rig();
+  hh.setSettings("avi", { muted: ["dana"] });
+  hh.send("dana", ["avi"], T(1), "psst");
+  hh.markSeen("avi");
+  assert.equal(hh.sentBy("dana")[0].to[0].status, "sent", "never 'seen': they never saw it");
+  hh.setSettings("avi", { muted: [] });
+  assert.equal(hh.forRecipient("avi").items.length, 0);
+  advance(HOUR);
+  assert.equal(hh.send("dana", ["avi"], T(1), "really").sent.length, 1);
+  assert.deepEqual(hh.forRecipient("avi").items.map((g) => g.from.map((f) => f.note)), [["really"]]);
+  assert.deepEqual(pinged, ["avi"]);
+  assert.equal(hh.sentBy("dana")[0].to.length, 1);
+});
+
 test("off: the person is greyed for everyone, a send is refused, their row is empty", () => {
   const { hh } = rig();
   hh.send("dana", ["avi"], T(1), "");

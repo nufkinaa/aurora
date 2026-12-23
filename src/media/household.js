@@ -238,8 +238,9 @@ const make = (deps) => {
           continue;
         }
       }
+      const muted = settingsOf(to).muted.includes(from);
       const mine = existing(from, to, title.key);
-      if (mine) {
+      if (mine && (muted || !mine.muted)) {
         // the same title again: the note is updated, nothing is counted. They hear of it
         // when there is something new to read, and they would find it
         const news = !!note && note !== mine.note;
@@ -247,6 +248,7 @@ const make = (deps) => {
         mine.updatedAt = t;
         mine.title = { ...mine.title, ...title };
         sent.push({ to, name: p.name, updated: true });
+        if (muted) continue;
         touched.add(to);
         if (news && visible(to).some((g) => g.key === title.key)) heard.add(to);
         continue;
@@ -260,7 +262,7 @@ const make = (deps) => {
         refused.push({ to, name: p.name, reason: "limit", line: limitLine(w, p.name), waitMin: minutes(w.ms) });
         continue;
       }
-      const muted = settingsOf(to).muted.includes(from);
+      if (mine) data().recs.splice(data().recs.indexOf(mine), 1); // (sent while they had the sender muted: it arrives now)
       data().recs.push({
         id: `${t.toString(36)}${Math.random().toString(36).slice(2, 8)}`,
         from, to, key: title.key, title, note, at: t,
@@ -380,10 +382,10 @@ const make = (deps) => {
     const groups = new Map();
     for (const r of data().recs) {
       if (r.from !== from || !alive.has(r.to)) continue;
+      const st = stateOf(r.to, r.title);
       let g = groups.get(r.key);
       if (!g) groups.set(r.key, (g = { key: r.key, title: r.title, to: [], at: 0 }));
-      const st = r.muted ? {} : stateOf(r.to, r.title);
-      const status = st.watched ? "watched" : st.watching ? "watching" : st.inList ? "added" : r.seenAt || r.dismissedAt ? "seen" : "sent";
+      const status = r.muted ? "sent" : st.watched ? "watched" : st.watching ? "watching" : st.inList ? "added" : r.seenAt || r.dismissedAt ? "seen" : "sent";
       g.to.push({ id: r.to, name: alive.get(r.to).name, status, at: r.at, note: r.note || "", ...(r.lovedAt ? { loved: true } : {}) });
       g.at = Math.max(g.at, r.updatedAt || r.at);
       g.title = r.title;
