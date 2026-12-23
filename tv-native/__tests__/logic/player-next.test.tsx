@@ -1,6 +1,15 @@
 // The TV's player around the intro, the credits and the next episode: a press in the wrong moment, a
 // count nobody watches, a server that is slow or away.
-import {episode, key, mockServer, mockVideo, open, report, said, start, wait} from './player-rig';
+import {episode, key, mockServer, mockVideo, nav, next, open, report, said, start, wait} from './player-rig';
+
+const atCredits = async () => {
+  mockServer.nextEpisode = next;
+  mockServer.introAuto = {credits: {start: 2900}};
+  await open(episode);
+  await start(2890);
+  await report(2901);
+};
+const begun = expect.objectContaining({id: 'e5'});
 
 describe('the intro', () => {
   test('its button pressed the moment it is there skips, though the film has not told its place since', async () => {
@@ -24,5 +33,27 @@ describe('the intro', () => {
     await wait(2500);
     await report(21);
     expect(said()).toContain('Skip intro');
+  });
+});
+
+describe('the next episode counts', () => {
+  test('and stands still while the film is paused, or another page is over it; then it goes on from there', async () => {
+    await atCredits();
+    await wait(2000);
+    await key('playPause');
+    expect(mockVideo.props.paused).toBe(true);
+    const left = Number(/Play \((\d)\)/.exec(said())?.[1]);
+    expect(left).toBeGreaterThan(3);
+    await wait(60000);
+    expect(said()).toContain(`Play (${left})`);
+    await key('playPause');
+    await wait(1000);
+    const seen = nav.isFocused;
+    nav.isFocused = () => false;
+    await wait(60000);
+    nav.isFocused = seen;
+    expect(nav.replace).not.toHaveBeenCalled();
+    await wait(1000 * left);
+    expect(nav.replace).toHaveBeenCalledWith('Player', begun);
   });
 });

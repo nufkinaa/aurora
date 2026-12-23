@@ -9,7 +9,7 @@ import theme from '../../theme';
 import {canLower} from '../parts/asks';
 import {HOW} from '../parts/end';
 import {at, seasonOf} from '../parts/label';
-import {stillOf} from '../parts/next';
+import {countHeld, stillOf} from '../parts/next';
 import {STOPPED} from '../recovery';
 import type {Session} from '../session';
 import Foot, {Answer, useHeard} from './Foot';
@@ -36,7 +36,8 @@ export function NextCard({p, first}: {p: Session; first: First}) {
       kicker={season != null && next.season !== season ? `Season ${next.season} is here` : 'Next episode'}
       title={name}
       sub={scene ? 'There is a scene after the credits' : null}
-      seconds={countdown}>
+      seconds={countdown}
+      hold={countHeld(p)}>
       <Answer
         first={first}
         primary

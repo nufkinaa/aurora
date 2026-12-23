@@ -16,11 +16,13 @@ import {sleepsAfter} from './sleeping';
 /** An episode's own picture. */
 export const stillOf = (id: string) => `/img/still/${encodeURIComponent(id)}`;
 export const isGuest = (p: Session) => !!p.ours() && party.role !== 'host';
+/** Nothing begins by itself while someone is choosing who to tell, the film stands paused, or another page
+ *  is over it: what counts down stands still, and goes on from there. */
+export const countHeld = (p: Session) => p.s.how === 'people' || (p.s.paused && !p.over) || p.unseen();
 export const asleepNow = (p: Session) => asleep({lastTouch: p.lastTouch, now: Date.now(), together: !!p.ours()});
 
 export const addNext = (p: Session) => {
-  // One clock for whatever counts down (the next episode, the next film of a series), once a second. It
-  // stands still while someone is choosing who to tell.
+  // One clock for whatever counts down (the next episode, the next film of a series), once a second.
   let clock: ReturnType<typeof setTimeout> | null = null;
   p.stopCount = () => {
     if (clock) clearTimeout(clock);
@@ -35,11 +37,12 @@ export const addNext = (p: Session) => {
       clock = setTimeout(second, Math.max(0, due - Date.now()));
     };
     const second = () => {
-      const {upNext: u, series: f, how} = p.s;
+      const {upNext: u, series: f} = p.s;
       const left = u?.countdown ?? f?.countdown ?? null;
       if (p.gone || left == null) return p.stopCount();
-      if (how === 'people' || left > 1) again();
-      if (how === 'people') return;
+      const held = countHeld(p);
+      if (held || left > 1) again();
+      if (held) return;
       if (left > 1) return p.set(u ? {upNext: {...u, countdown: left - 1}} : {series: {...f!, countdown: left - 1}});
       p.stopCount();
       if (u) p.goNext(u.next, true);
