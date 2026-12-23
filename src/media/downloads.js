@@ -2881,6 +2881,8 @@ const queueHealth = () => {
   const approved = waitingJobs();
   const oldestApproved = approved.filter((j) => !overLimit.has(j.id)).reduce((m, j) => Math.max(m, nowMs - (Date.parse(j.approvedAt || j.at) || nowMs)), 0);
   const slots = slotState();
+  const failedAt = (j) => Date.parse(j.resolvedAt || j.at) || 0; // (the list goes by when it was asked for)
+  const failed = store.data.filter((j) => j.status === "error").sort((a, b) => failedAt(b) - failedAt(a));
   return {
     active: activeJobs,
     activeCount: active.size,
@@ -2894,8 +2896,8 @@ const queueHealth = () => {
     approvedWaiting: approved.length,
     oldestApprovedAgeMs: oldestApproved,
     pending: store.data.filter((j) => j.status === "pending").length,
-    errorsLastHour: store.data.filter((j) => j.status === "error" && nowMs - (Date.parse(j.resolvedAt || j.at) || 0) < 3600e3).length,
-    lastError: (store.data.find((j) => j.status === "error") || {}).error || null,
+    errorsLastHour: failed.filter((j) => nowMs - failedAt(j) < 3600e3).length,
+    lastError: (failed[0] || {}).error || null,
     doneLastDay: store.data.filter((j) => j.status === "done" && nowMs - (Date.parse(j.doneAt) || 0) < 86400e3).length,
     pollerExpected: [...active.values()].some((r) => !r.copying && (r.main.gid || (r.ch && r.ch.gid))),
     pollerRunning: !!poller,

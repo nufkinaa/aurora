@@ -590,3 +590,13 @@ test("the healer: a fourth download of one person waits for her own three, with 
   const other = downloads.create(movie(HASH("e"), { profile: "bbbbbbbbbbbb" })).job;
   assert.equal(jobOf(other.id).status, "downloading", "somebody else gets the fourth");
 });
+
+test("the healer: \"3 downloads failed in the last hour (last: …)\" quotes the last to fail, not the last to be asked for", async () => {
+  await reset();
+  const failedAgo = (min, error) => ({ id: `f${min}`, status: "error", error, title: "A film", at: new Date(Date.now() - 20 * 24 * 60 * MIN).toISOString(), resolvedAt: new Date(Date.now() - min * MIN).toISOString() });
+  D.store.data.push(failedAgo(10 * 24 * 60, "no such title"), failedAgo(30, "no peers"), failedAgo(5, "the drive is full"), failedAgo(50, "no peers")); // newest request first
+  const q = downloads.queueHealth();
+  assert.deepEqual([q.errorsLastHour, q.lastError], [3, "the drive is full"]);
+  D.store.data.length = 0;
+  assert.equal(downloads.queueHealth().lastError, null);
+});
