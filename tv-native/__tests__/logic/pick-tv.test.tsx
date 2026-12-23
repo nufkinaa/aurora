@@ -50,7 +50,6 @@ const mockToast = jest.fn();
 jest.mock('../../src/toast', () => ({showToast: (...a: unknown[]) => mockToast(...a)}));
 
 import {api, homeThere, setActiveProfile, setBaseUrl} from '../../src/api';
-import {heroArt} from '../../src/cardArt';
 import {clearProfileCaches} from '../../src/profileScope';
 import {setPrefetchProfile, warmSection} from '../../src/prefetch';
 import Pick from '../../src/screens/Pick';

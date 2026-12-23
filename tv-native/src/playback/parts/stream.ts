@@ -32,6 +32,7 @@ export const addStream = (p: Session) => {
   p.playFile = (url, at, heard) => {
     ++p.gen; // (whatever a stream before it still waits for is over)
     ++p.probeToken;
+    p.probing = false;
     p.offset = p.clockBase = p.localDur = 0;
     p.loadedUri = null;
     p.heard = heard;
@@ -44,7 +45,7 @@ export const addStream = (p: Session) => {
       p.clockAt = Date.now();
       p.set({current: at});
     }
-    p.set({onServer: false, track: heard ? heard.track : null, uri: url});
+    p.set({onServer: false, track: heard ? heard.track : null, uri: url, seekWait: null});
   };
 
   // `caps` is what this box can play, so the film's own sound is kept wherever it can be. `snd`: the
@@ -129,6 +130,7 @@ export const addStream = (p: Session) => {
     p.loadedUri = null;
     p.codec = v;
     p.resumeAt = 0; // it begins there: no seek on top
+    p.settle = null; // (and what it says of its place is so, wherever it begins)
     p.cur = p.buf = p.clockCur = p.heldFrom = sec;
     p.clockAt = Date.now();
     p.set({onServer: true, track: null, current: sec, buffering: true});
@@ -141,6 +143,7 @@ export const addStream = (p: Session) => {
         if (real === p.clockBase) return;
         console.log(`[player] copy job at ${sec}: its clock starts at ${real.toFixed(2)}`);
         p.clockBase = real;
+        if (p.cur === sec) p.cur = p.clockCur = real; // (nothing has moved yet: it stands there, not where it was asked for)
       });
     }
     if (!askFirst) p.set({uri: `${url}&g=${g}`});
@@ -166,7 +169,7 @@ export const addStream = (p: Session) => {
       if (out.kind === 'gone' || !alive()) return true;
       if (out.kind === 'busy') {
         console.log('[player] the server is still busy: this point is not started');
-        if (p.everPlayed) {
+        if (p.everPlayed || p.s.uri) {
           p.tell('Aurora is busy right now. Try again in a moment');
           return false;
         }

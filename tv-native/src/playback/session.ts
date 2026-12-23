@@ -251,8 +251,9 @@ type Does = {
   addSubs: (list: SubtitleTrack[]) => void;
   // seeking
   seekTo: (sec: number) => void;
-  seekNow: (sec: number) => void;
-  commitSeek: () => void;
+  /** `mine`: a press of the person here, which the others are told of. */
+  seekNow: (sec: number, mine?: boolean) => void;
+  commitSeek: (mine?: boolean) => void;
   loadedAt: (sec: number) => boolean;
   skip: (dir: number) => void;
   dropScrub: () => number | null;
@@ -273,6 +274,7 @@ type Does = {
   reload: () => void;
   stopped: (kind: StopKind) => void;
   tryAgain: () => void;
+  quietTry: () => void;
   toEncode: () => void;
   formFor: (dub: number) => VCodec;
   lower: (v?: VCodec) => void;
@@ -280,8 +282,9 @@ type Does = {
   keepWaiting: () => void;
   failed: (e?: {error?: {errorString?: string; errorException?: string; errorCode?: string}}) => void;
   madeDolby: () => boolean;
-  noDolby: (from: number) => boolean;
+  noDolby: (from: number, how?: 'stuck' | 'silent') => boolean;
   cameBack: () => void;
+  goesOn: () => void;
   stopRepairs: () => void;
   onLoad: (d: OnLoadData) => void;
   onProgress: (d: OnProgressData) => void;
@@ -293,6 +296,8 @@ type Does = {
   askNext: ((why: 'open' | 'news' | 'end') => void) | null;
   offerNext: () => void;
   takeBackNext: () => void;
+  /** The focus came to, or left, what leads to another episode (its id) or to the list (the show's). */
+  restsOn: (id: string, on: boolean) => void;
   goNext: (next: NextEp, byItself: boolean) => void;
   dismissNext: () => void;
   count: () => void;
@@ -408,7 +413,15 @@ export const useSession = (params: RootStackParamList['Player'], navigation: Fac
       const was = it.s as Record<string, unknown>;
       const to = patch as Record<string, unknown>;
       if (Object.keys(to).every(k => Object.is(was[k], to[k]))) return;
+      const speed = () => (it.s.paused || it.s.buffering ? 0 : it.s.rate);
+      const had = speed();
+      const at = it.time();
       it.s = {...it.s, ...patch};
+      // (the subtitles' clock stands, and goes on, exactly here, whoever stopped the picture or changed its speed)
+      if (had !== speed()) {
+        it.clockCur = at;
+        it.clockAt = Date.now();
+      }
       draw();
     };
     for (const add of parts) add(it);

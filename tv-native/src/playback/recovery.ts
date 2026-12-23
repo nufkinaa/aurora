@@ -18,6 +18,8 @@ export const REFUSED_UNDER_S = 30;
 /** Reloads for a standing picture, within a window. */
 export const STALL_MAX_REBUILDS = 2;
 export const STALL_BUDGET_MS = 5 * 60000;
+/** No tick for this long: the TV slept, and what stood still meanwhile did not stall. */
+const SLEPT_MS = 5000;
 
 export type StopKind = 'film' | 'stream';
 export const STOPPED = 'Aurora keeps trying, and goes on from the same spot.';
@@ -63,6 +65,7 @@ export const againStep = (
 };
 
 export type Watch = {
+  at: number;
   lastCt: number;
   since: number;
   nudged: boolean;
@@ -72,7 +75,7 @@ export type Watch = {
   hold: boolean;
   rebuilds: number[];
 };
-export const watchNew = (): Watch => ({lastCt: 0, since: 0, nudged: false, rebuilt: false, carded: false, hold: false, rebuilds: []});
+export const watchNew = (): Watch => ({at: 0, lastCt: 0, since: 0, nudged: false, rebuilt: false, carded: false, hold: false, rebuilds: []});
 const resetStall = (w: Watch) => {
   w.since = 0;
   w.nudged = false;
@@ -101,6 +104,8 @@ type WatchOut = 'moved' | 'nudge' | 'rebuild' | 'card' | null;
 export const watchTick = (w: Watch, i: WatchIn): WatchOut => {
   const delta = i.ct - w.lastCt;
   w.lastCt = i.ct;
+  if (i.now - w.at > SLEPT_MS) resetStall(w);
+  w.at = i.now;
   // playing: a step the size of a second or so
   if (delta > 0.2 && delta <= 4) {
     w.hold = false;

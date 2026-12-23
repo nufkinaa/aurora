@@ -47,6 +47,7 @@ let delay = RECONNECT_FIRST_MS;
 let restartWaitMs = 0;
 let restartTries = 0;
 let timer: ReturnType<typeof setTimeout> | null = null;
+let missed = false; // no line for longer than a blink: the library may have changed unheard
 let identity: {id: string; name: string; avatar?: string | null; avatarImage?: string | null} | null = null;
 
 export const onMessage = (type: string, fn: Handler) => {
@@ -105,6 +106,12 @@ export const onLibraryNews = (fn: Handler) => {
     newsNow.delete(fn);
   };
 };
+const libraryChanged = (data: Record<string, unknown> & {type: string}) => {
+  forgetLibraryReads();
+  lastLibraryMsg = data;
+  refresher.changed(); // the screens hear it later, once
+  for (const fn of [...newsNow]) fn(data); // (onLibraryNews: at once, held or not)
+};
 export const setHomeOnScreen = (on: boolean) => {
   homeOnScreen = on;
 };
@@ -122,6 +129,7 @@ export const send = (data: Record<string, unknown>) => {
   if (!isOpen()) return false;
   try {
     ws!.send(JSON.stringify(data));
+    saidAt = Date.now();
     return true;
   } catch {
     return false;
@@ -165,6 +173,8 @@ export const reportActivity = (
 // The app in front or in the background is said at once (the admin's "away").
 export const BEAT_MS = 60 * 1000;
 const ANSWER_MS = 15 * 1000;
+const SILENT_MS = 2.5 * BEAT_MS; // the server's own patience
+let saidAt = 0; // when this app last said a word
 let beatTimer: ReturnType<typeof setTimeout> | null = null;
 let answerTimer: ReturnType<typeof setTimeout> | null = null;
 // (beats are counted, not timed: a clock that jumps at a wake-up cannot fool it)
@@ -174,6 +184,16 @@ let beatsAnswered = 0;
 // an unanswered one held against the socket — an older server never answers
 let serverBeats = false;
 const foreground = () => !AppState.currentState || AppState.currentState === 'active';
+// Left behind, not waited for: native tells of the end of a line that nobody answers on a whole minute
+// after it was asked to close it (OkHttp waits that long for the other side's goodbye).
+const leave = (sock: WebSocket) => {
+  if (ws !== sock) return;
+  ws = null;
+  stopBeat();
+  try {
+    sock.close();
+  } catch {}
+};
 const beat = () => {
   if (beatTimer) clearTimeout(beatTimer);
   beatTimer = null;
@@ -186,9 +206,9 @@ const beat = () => {
   answerTimer = setTimeout(() => {
     if (serverBeats && ws === sock && beatsAnswered < asked) {
       console.log('[live] the server did not answer the heartbeat: connecting again');
-      try {
-        sock.close();
-      } catch {}
+      missed = true; // (it may have been dead since the beat before)
+      leave(sock);
+      again();
     }
   }, ANSWER_MS);
 };
@@ -199,13 +219,10 @@ const stopBeat = () => {
 };
 AppState.addEventListener('change', s => {
   if (!wanted || halted) return;
+  // (asleep for longer than the server waits for a word: it has ended this one, whatever it looks like here)
+  if (s === 'active' && ws && serverBeats && Date.now() - saidAt > SILENT_MS) leave(ws);
   if (ws && ws.readyState === WebSocket.OPEN) beat();
-  else if (s === 'active' && !ws) {
-    // back in front with no socket: now, not after the backoff
-    if (timer) clearTimeout(timer);
-    timer = null;
-    open();
-  }
+  else if (s === 'active') hurry(); // back in front with no socket: now, not after the backoff
 });
 
 const hello = () => {
@@ -234,7 +251,7 @@ const open = () => {
     const sock = new WebSocket(url, undefined, session ? {headers: {'X-Session': session}} : undefined);
     ws = sock;
     sock.onopen = () => {
-      if (ws !== sock) return;
+      if (ws !== sock) return sock.close(); // (left while it was being opened, which native cannot stop)
       serverBeats = false; // (until this server's welcome says so)
       wsUp(); // [analytics] lost → back, as a timing
       restartTries = 0; // the server is back
@@ -243,6 +260,10 @@ const open = () => {
         if (ws === sock && sock.readyState === WebSocket.OPEN) delay = RECONNECT_FIRST_MS;
       }, 5000);
       hello();
+      if (missed) {
+        missed = false;
+        libraryChanged({type: 'library_updated'});
+      }
       // [phone-remote] the TV says what it is to the phone remote again
       for (const fn of [...openFns]) {
         try {
@@ -252,6 +273,7 @@ const open = () => {
       // [/phone-remote]
     };
     sock.onmessage = e => {
+      if (ws !== sock) return;
       let data: (Record<string, unknown> & {type: string}) | null = null;
       try {
         data = JSON.parse(String(e.data));
@@ -260,10 +282,7 @@ const open = () => {
       }
       if (!data || typeof data.type !== 'string') return;
       if (data.type === 'library_updated') {
-        forgetLibraryReads();
-        lastLibraryMsg = data;
-        refresher.changed(); // the screens hear it later, once
-        for (const fn of [...newsNow]) fn(data); // (onLibraryNews: at once, held or not)
+        libraryChanged(data);
         return;
       }
       if (data.type === 'welcome') serverBeats = !!data.presence;
@@ -281,10 +300,9 @@ const open = () => {
       if (subs) for (const fn of subs) fn(data);
     };
     sock.onclose = (e?: {code?: number}) => {
-      if (ws === sock) {
-        ws = null;
-        stopBeat();
-      }
+      if (ws !== sock) return; // (left already: another one is on its way, or nobody wants one)
+      ws = null;
+      stopBeat();
       if (!wanted || halted) return;
       // (1012 = "service restart": a server that closed that way without its
       // message having arrived is treated the same)
@@ -295,16 +313,31 @@ const open = () => {
       again();
     };
     sock.onerror = () => {};
+    // (native waits for the answer to a handshake for ever)
+    setTimeout(() => {
+      if (ws !== sock || sock.readyState !== WebSocket.CONNECTING) return;
+      leave(sock);
+      again();
+    }, ANSWER_MS);
   } catch {
     ws = null;
     if (wanted) again();
   }
+};
+/** Somebody waits for the line: it is tried now, not when the backoff is over. */
+export const hurry = () => {
+  if (!wanted || halted || ws) return;
+  if (timer) clearTimeout(timer);
+  timer = null;
+  delay = RECONNECT_FIRST_MS; // (and again soon: the Wi-Fi may need a moment)
+  open();
 };
 // The next try. After an announced restart: the wait the server asked for,
 // once, then short jittered steps — quietly. Otherwise a doubling wait
 // (1 s → 30 s) of which a random part is waited, between half and all.
 const again = () => {
   if (timer) clearTimeout(timer);
+  if (restartTries > 0 || delay > RECONNECT_FIRST_MS) missed = true;
   if (restartTries > 0) {
     restartTries -= 1;
     const first = restartWaitMs > 0;

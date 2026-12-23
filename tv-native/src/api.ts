@@ -2034,6 +2034,8 @@ export const api = {
     const path = itemPath(id, profileId, exact);
     return memo(path, 45000, () => request<Item>(path), {fresh, keep: 600000});
   },
+  /** The same, when it was read within ten minutes (a change in the library forgets it): at once, or not at all. */
+  itemThere: (id: string, profileId?: string) => there<Item>(itemPath(id, profileId)),
   // For the player: what a page read within ten minutes (a change in the library forgets it), unless
   // it said the file cannot be played.
   itemToPlay: async (id: string, profileId: string, exact = false): Promise<Item> => {

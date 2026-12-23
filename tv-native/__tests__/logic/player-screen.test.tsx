@@ -274,7 +274,8 @@ describe('the intro', () => {
 test('an intro said to be wrong is not offered again in that episode; one an older Aurora put away stays away for the show', async () => {
   mockServer.introAuto = {intro: {start: 20, end: 80}};
   mockServer.report = {};
-  await open(episode);
+  const one = {...episode, showId: 's2'}; // (not the show whose intro was said to go by itself, above)
+  await open(one);
   await start(20);
   expect(said()).toContain('Skip intro');
   await key('menu');
@@ -284,16 +285,16 @@ test('an intro said to be wrong is not offered again in that episode; one an old
   await report(26);
   expect(said()).not.toContain('Skip intro');
   await close();
-  await open(episode);
+  await open(one);
   await start(20);
   expect(said()).not.toContain('Skip intro');
   await close();
-  await open({...episode, id: 'e5', episode: 5});
+  await open({...one, id: 'e5', episode: 5});
   await start(20);
   expect(said()).toContain('Skip intro');
   await close();
-  await AsyncStorage.setItem('aurora.introIgnore', JSON.stringify(['show:s1']));
-  await open({...episode, id: 'e6', episode: 6});
+  await AsyncStorage.setItem('aurora.introIgnore', JSON.stringify(['show:s2']));
+  await open({...one, id: 'e6', episode: 6});
   await start(20);
   expect(said()).not.toContain('Skip intro');
   await AsyncStorage.removeItem('aurora.introIgnore');

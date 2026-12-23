@@ -175,11 +175,12 @@ export const useReport = (p: Session) => {
       p.save();
     }, EVERY_MS);
     // Paused or well ahead, nothing else asks the server for anything, and it would put away the film's
-    // pieces and its stream within minutes. (Never while a seek asks: the old place would be made again.)
+    // pieces and its stream within minutes. (Never while a seek asks: the old place would be made again.
+    // And by the address that plays: one made now may ask for another sound, which is another stream.)
     const alive = setInterval(() => {
       if (p.stream?.infoHash) api.torrentStatus(p.stream.infoHash).catch(() => {});
-      const base = p.streamBase();
-      if (base && p.s.onServer && !p.probing) fetch(p.streamUrl(base, p.offset, p.codec), {headers: mediaHeaders()}).catch(() => {});
+      const {uri, onServer} = p.s;
+      if (uri && onServer && p.loadedUri === uri && !p.probing) fetch(uri.replace(/&g=\d+$/, ''), {headers: mediaHeaders()}).catch(() => {});
     }, 60000);
     return () => {
       clearInterval(iv);

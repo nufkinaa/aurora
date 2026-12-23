@@ -5,6 +5,7 @@ import {useMemo} from 'react';
 import {SelectedTrack, SelectedTrackType} from 'react-native-video';
 import {assetUrl, mediaHeaders} from '../../api';
 import {deviceInfo} from '../../perfTier';
+import {fileAt, streamKbpsOf} from '../lineRoom';
 import {lowRamBuffers} from '../memCap';
 import {tuning, TUNING_DEFAULTS} from '../tuning';
 import {PHONE, Session} from '../session';
@@ -59,10 +60,8 @@ const MIN_LOAD_RETRY = 50;
 // and an MKV's default track would be a second copy under them.
 export const NO_NATIVE_TEXT: SelectedTrack = {type: SelectedTrackType.DISABLED};
 
-const buffersOf = (p: Session) => {
-  const it = p.s.item;
-  return buffersFor(p.lowRam, it?.sizeBytes && it.duration ? it.sizeBytes / it.duration : 0);
-};
+// (by the rate of what plays: the lighter picture of a heavy film leaves room for more of it)
+const buffersOf = (p: Session) => buffersFor(p.lowRam, streamKbpsOf(p.s.onServer ? p.codec : '', fileAt(p.s.uri, p.s.item)) * 125);
 /** Seconds of film the player keeps behind the picture. */
 export const keptBehind = (p: Session) => buffersOf(p).backBufferDurationMs / 1000;
 

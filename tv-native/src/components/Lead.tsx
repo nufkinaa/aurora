@@ -8,6 +8,7 @@ import {lyingPictures} from '../cardArt';
 import {imdbOf} from '../leadWords';
 import {listable} from '../myList';
 import {openPeek} from '../overlay';
+import {warmPlay} from '../playFrom';
 import theme from '../theme';
 import {useListed} from '../useListed';
 
@@ -53,6 +54,10 @@ export default function Lead({
     };
   }, [own, episode, id, item.type]);
 
+  const playFocus = (on: boolean) => {
+    onFocusChange?.(on);
+    if (on) warmPlay(profileId, item, episode && {id: episode.play?.id});
+  };
   const facts = [item.type === 'show' ? 'Show' : 'Movie', item.year, ...(item.genres || []).slice(0, 2)].filter(Boolean).join(', ');
   return (
     <View collapsable={false} style={[styles.lead, dim && styles.dim]}>
@@ -84,7 +89,7 @@ export default function Lead({
           </Text>
         ) : null}
         <View style={styles.acts}>
-          <Btn uiId="search.best.play" ref={playRef} primary icon="play" label="Play" edgeLeft onPress={onPlay} onFocusChange={onFocusChange} />
+          <Btn uiId="search.best.play" ref={playRef} primary icon="play" label="Play" edgeLeft onPress={onPlay} onFocusChange={playFocus} />
           {listable(item) ? <Btn uiId="search.best.mylist" label="" icon={listed ? 'check' : 'plus'} onPress={toggle} onFocusChange={onFocusChange} /> : null}
           <Btn uiId="search.best.more" label="" icon="more" onPress={() => openPeek(item)} onFocusChange={onFocusChange} />
         </View>

@@ -39,6 +39,8 @@ class AvVocabTest {
     assertEquals("vp9", AvVocab.VIDEO_MIME["video/x-vnd.on2.vp9"])
     assertEquals("eac3", AvVocab.AUDIO_MIME["audio/eac3-joc"])
     assertEquals("dtshd", AvVocab.AUDIO_MIME["audio/vnd.dts.hd"])
+    // (a decoder's type is asked for in small letters: "audio/mpeg-L2" is what the box calls it)
+    for (type in AvVocab.AUDIO_MIME.keys + AvVocab.VIDEO_MIME.keys) assertEquals(type.lowercase(), type)
     assertEquals(listOf("ac3", "eac3", "eac3-joc", "dts", "dtshd", "truehd"), AvVocab.PASSTHROUGH.keys.toList())
     assertEquals("hdr10", AvVocab.hdrName(2))
     assertEquals("dv", AvVocab.hdrName(1))

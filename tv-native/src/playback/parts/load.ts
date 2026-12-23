@@ -3,11 +3,13 @@
 import {useEffect} from 'react';
 import {api, ApiError, Item, ProfileState} from '../../api';
 import {resumePoint} from '../../episodeRules';
+import {serverNow} from '../../party';
+import {targetOf} from '../../partySync';
 import {askReads, beginAhead, dropAhead, Reads} from '../ahead';
 import {KEYS_WAIT_MS, readKeys, resumeOnKey} from '../keyframes';
 import {NO_FILE, Session, sleep} from '../session';
 import {refreshTuning, tuning} from '../tuning';
-import {dubFor, wayOf} from '../way';
+import {dubAsked, dubFor, wayOf} from '../way';
 import {askRate, placed} from './arm';
 
 // A film that is not in the library, as an item: everything after this asks nothing special of it.
@@ -30,11 +32,13 @@ const itemOfStream = (p: Session): Item => {
 };
 
 const READS_WAIT_MS = 100;
+// No line, or what stands before the server answers for it while it starts.
+const AWAY = [0, 502, 504];
 
 // The file whose first bytes are worth asking for now: one that plays as it is.
 const aheadOf = (p: Session, it: Item): string | null => {
-  if (!tuning().headStart || p.remote?.audioLang) return null;
-  const way = wayOf(it, dubFor(p.profileId, it));
+  if (!tuning().headStart) return null;
+  const way = wayOf(it, dubAsked(it, p.remote) ?? dubFor(p.profileId, it));
   return way.kind === 'direct' ? way.url : null;
 };
 
@@ -51,9 +55,13 @@ export const useLoad = (p: Session) => {
       askRate(p);
     };
     type Saved = ProfileState['progress'][string] | undefined;
-    // (opened by "Play on TV": where the phone was)
-    const placeOf = (saved: Saved, it?: Item) =>
-      (p.restart ? 0 : p.remote?.position || resumePoint(saved, it?.duration ?? saved?.duration)) || 0;
+    // (opened by "Play on TV": where the phone was; to watch with others: where they are by now)
+    const placeOf = (saved: Saved, it?: Item) => {
+      if (p.restart) return 0;
+      if (p.remote?.position) return p.remote.position;
+      if (p.pendingLand) return Math.min(targetOf(p.pendingLand, serverNow()), it?.duration ? it.duration - 1 : Infinity);
+      return resumePoint(saved, it?.duration ?? saved?.duration) || 0;
+    };
 
     // The history is read before it is written: a failed read must never end in the first seconds of the
     // film written over a place an hour in. The answer the title page has just drawn counts, if it is
@@ -65,7 +73,12 @@ export const useLoad = (p: Session) => {
       const got = await read();
       if (got || !live) return got;
       await sleep(1000);
-      return read();
+      // (nobody answers at all: nor would the film, or it would begin at 0:00 when the server is back. "Try
+      // again" reads all of it anew)
+      return api.state(profileId).catch(e => {
+        if (e instanceof ApiError && AWAY.includes(e.status)) throw e;
+        return null;
+      });
     };
 
     (async () => {
@@ -78,6 +91,7 @@ export const useLoad = (p: Session) => {
           }
           return st?.progress?.[p.id];
         });
+        savedP.catch(() => {}); // (heard below, unless the title itself was not to be had)
 
         if (p.stream) {
           const saved = await savedP;
@@ -116,7 +130,7 @@ export const useLoad = (p: Session) => {
         p.addSubs(it.subtitles || []);
 
         const onKey = (at: number, reads: Reads | null) =>
-          tuning().resumeOnKey && !p.remote?.position ? resumeOnKey(at, reads && reads.near.map(k => k[0])) : at;
+          tuning().resumeOnKey && !p.remote?.position && !p.pendingLand ? resumeOnKey(at, reads && reads.near.map(k => k[0])) : at;
         const file = aheadOf(p, it);
         const ahead = (at: number, reads: Reads | null) => {
           const t = tuning();
@@ -144,7 +158,7 @@ export const useLoad = (p: Session) => {
         placed(p, to);
       } catch (e) {
         if (!live) return;
-        const known = e instanceof ApiError ? e : null;
+        const known = e instanceof ApiError && !(e.status && AWAY.includes(e.status)) ? e : null;
         const message = (e as Error).message;
         // No answer: the line is to blame, not the title. Refused (a children's limit, a title that is
         // gone): asking again gets the same answer.

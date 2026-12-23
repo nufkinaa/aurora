@@ -1,6 +1,6 @@
 // The pictures above the scrub point (src/playback/scrubPreview.ts): the
 // server's answer, which tile shows which second, the drawing, the warm-up.
-import {readScrubIndex, sheetsToWarm, thumbLeft, tileAt, tileLayout} from '../../src/playback/scrubPreview';
+import {readScrubIndex, sheetsToWarm, tileAt, tileLayout} from '../../src/playback/scrubPreview';
 
 const answer = {
   ready: true,
@@ -64,16 +64,7 @@ describe('the tile for a second', () => {
   });
 });
 
-describe('where it goes and what is fetched first', () => {
-  test('centred on the scrub point, kept inside the track', () => {
-    expect(thumbLeft(0.5, 1000, 200)).toBe(400);
-    expect(thumbLeft(0, 1000, 200)).toBe(0);
-    expect(thumbLeft(0.02, 1000, 200)).toBe(0);
-    expect(thumbLeft(1, 1000, 200)).toBe(800);
-    expect(thumbLeft(0.95, 1000, 200)).toBe(800);
-    expect(thumbLeft(0.5, 100, 200)).toBe(0); // a track narrower than the picture
-  });
-
+describe('what is fetched first', () => {
   test('the sheet under the playhead, then the way the scrub goes, then the other side', () => {
     const idx = readScrubIndex(answer)!;
     expect(sheetsToWarm(idx, 1200, 1, 3)).toEqual([1, 2, 0]);

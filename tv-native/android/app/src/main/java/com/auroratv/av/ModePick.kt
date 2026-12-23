@@ -19,7 +19,9 @@ import kotlin.math.roundToInt
  *    60 Hz, 25 on 50: no blink for nothing);
  *  - exact beats near; among equals, the lowest multiple (the film's own rate
  *    first, then twice it…), and nothing under 23 Hz;
- *  - near is taken only when the screen is not near already.
+ *  - near is taken only when the screen is not near already;
+ *  - nothing fits: `own`, the mode the screen had before a film was matched (a next
+ *    episode must not stay on the rate of the one before).
  */
 object ModePick {
   data class Mode(val id: Int, val w: Int, val h: Int, val hz: Float)
@@ -38,7 +40,7 @@ object ModePick {
   }
 
   /** The mode to switch to, or null when the screen should stay as it is. */
-  fun choose(current: Mode, modes: List<Mode>, fps: Float): Mode? {
+  fun choose(current: Mode, modes: List<Mode>, fps: Float, own: Int = 0): Mode? {
     if (fps < 10f || fps > 121f) return null
     val now = fit(current.hz, fps)
     if (now == 0) return null
@@ -47,7 +49,7 @@ object ModePick {
       .map { it to fit(it.hz, fps) }
       .filter { (_, f) -> f >= 0 }
       .sortedWith(compareBy({ it.second }, { (it.first.hz / fps).roundToInt() }, { it.first.id }))
-    val best = ranked.firstOrNull() ?: return null
+    val best = ranked.firstOrNull() ?: return same.find { it.id == own && it.id != current.id }
     if (best.second == 1 && now == 1) return null // near already: not worth the blink
     return if (best.first.id == current.id) null else best.first
   }

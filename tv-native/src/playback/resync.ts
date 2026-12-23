@@ -73,9 +73,16 @@ export const resyncBody = (
 };
 
 // ---------------------------------------------------------------- the menu's rows
+type Timed = {url: string; timing?: SubTiming | null};
+/** How the server has moved the lines it serves, '' for as they came. One inside the film it moves only when
+ *  somebody asks: its own check finds how far off that one is, and leaves it. */
+export const servedShift = (t: Timed | null | undefined): string => {
+  const {verdict, by, words, resync} = t?.timing || {};
+  const moved = verdict === 'moved' || verdict === 'parts';
+  return moved && (resync || !t!.url.startsWith('/stream/embedded/')) ? `${by || ''} ${words || ''}` : '';
+};
 /** The track is served moved, here or from elsewhere: its own timing is offered as the way back. */
-export const undoable = (mode: 'audio' | 'reload' | 'none', timing: SubTiming | null | undefined): boolean =>
-  mode === 'audio' && !!timing && (timing.verdict === 'moved' || timing.verdict === 'parts');
+export const undoable = (mode: 'audio' | 'reload' | 'none', t: Timed): boolean => mode === 'audio' && !!servedShift(t);
 export const ORIGINAL_TIMING: SubTiming = {verdict: 'original', by: 'audio', words: "The file's own timing"};
 
 /** No Hebrew to be found, and the server makes one: said once. */

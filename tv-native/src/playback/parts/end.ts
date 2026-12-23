@@ -1,8 +1,9 @@
 // The end of a film, or of a show with nothing after it: "How was it?" in three words, who would like
 // it, and what to watch next: the next film of its series, or three like it. Over the credits first; the
 // whole screen when the picture has ended.
-import {api, FranchiseNext, HouseholdPerson, How} from '../../api';
-import {entryItem, franchiseEndStep, isImdbId, planFranchiseEnd, readFranchiseNext} from '../../franchiseRules';
+import {api, artPath, FranchiseNext, HeroItem, HouseholdPerson, How, imgSrc} from '../../api';
+import {artFirst} from '../../artPrefetch';
+import {entryArt, entryItem, franchiseEndStep, isImdbId, planFranchiseEnd, readFranchiseNext} from '../../franchiseRules';
 import {sendTitle, titleKey} from '../../householdRecs';
 import {peekMe} from '../../navSection';
 import {track} from '../../usage';
@@ -17,6 +18,12 @@ export const HOW: [How, string][] = [
   ['notforme', 'Not for me'],
 ];
 
+/** A film's poster, as the last screen draws it. */
+export const posterOf = (it: {poster?: string | null; cover?: string | null}) => {
+  const url = it.poster || it.cover;
+  return url ? imgSrc(artPath(url, 320) || url) : null;
+};
+
 export const addEnd = (p: Session) => {
   let asked = false; // what comes after was asked for
   let began = false; // the credits were reached
@@ -25,9 +32,10 @@ export const addEnd = (p: Session) => {
   let next: FranchiseNext | null = null;
   let nextP: Promise<void> | null = null;
 
-  // An episode stands for its show, as the ratings and the recommendations know it.
+  // An episode stands for its show, as the ratings and the recommendations know it. (Here and below: a
+  // question that failed over the credits is asked again when the picture ends.)
   let showP: Promise<string | null> | null = null;
-  const show = (id: string) => (showP ??= api.item(id, p.profileId).then(s => s.imdbId || null, () => null));
+  const show = (id: string) => (showP ??= api.item(id, p.profileId).then(s => s.imdbId || null, () => (showP = null)));
   const key = async () => {
     const it = p.s.item;
     if (p.stream?.imdbId) return p.stream.imdbId;
@@ -47,10 +55,30 @@ export const addEnd = (p: Session) => {
       : imdbId()
           .then(id => (isImdbId(id) ? api.franchiseNext(id, p.profileId) : null))
           .then(r => void (next = readFranchiseNext(r)))
-          .catch(() => {}));
+          .catch(() => void (nextP = null)));
+  };
+  const alike = async (): Promise<HeroItem[]> => {
+    const id = await imdbId();
+    const like = isImdbId(id) ? await api.similar(isEpisode(p) ? 'series' : 'movie', id, p.profileId).catch(() => null) : null;
+    return (like?.items || []).slice(0, 3);
+  };
+  // What the last screen offers is asked for over the credits, with its pictures (api.ts keeps the answer):
+  // there when the picture ends.
+  const makeReady = async () => {
+    await ask();
+    if (p.gone) return;
+    const shown = next ? [next.entry] : await alike();
+    if (!PHONE) artFirst(shown.map(posterOf));
   };
   // Once for a title, and only one they have not rated.
-  const unrated = () => (mayAsk ??= api.mayAskHow(p.profileId, p.id).then(r => r.ask, () => false));
+  const unrated = () =>
+    (mayAsk ??= api.mayAskHow(p.profileId, p.id).then(
+      r => r.ask,
+      () => {
+        mayAsk = null;
+        return false;
+      },
+    ));
 
   const plan = () =>
     next && planFranchiseEnd({next, autoplayPref: p.s.prefs.autoplayNext && !sleepsAfter(p), guest: isGuest(p), asleep: asleepNow(p)});
@@ -58,11 +86,12 @@ export const addEnd = (p: Session) => {
     const how = plan();
     if (!next || !how) return;
     // (over the credits it waits to be asked)
-    p.set({series: {next, plan: how, countdown: p.s.ended ? how.countdown : null}});
+    p.set({series: {next, plan: how, countdown: p.s.ended ? how.countdown : null}, ...(PHONE ? null : {controls: false, panel: null})});
     if (p.s.series?.countdown != null) p.count();
   };
   const begin = async () => {
     began = true;
+    makeReady();
     const [, may] = await Promise.all([ask(), unrated()]);
     if (p.gone || !began || p.s.ended) return;
     if (may && !answered) p.set({how: 'ask', skip: null, ...(PHONE ? null : {controls: false, panel: null})});
@@ -99,7 +128,7 @@ export const addEnd = (p: Session) => {
           )
         : [];
       if (p.gone) return;
-      if (people.length && (began || p.s.ended)) return p.set({how: 'people', people, told: {}});
+      if (people.length && (began || p.s.ended)) return p.set({how: 'people', people, told: {}, ...(PHONE ? null : {controls: false, panel: null})});
     }
     p.afterHow();
   };
@@ -124,10 +153,13 @@ export const addEnd = (p: Session) => {
     const lib = card?.next.entry.onServer;
     if (!card || p.going) return;
     p.stopCount();
-    p.set({series: null});
+    // (on the last screen it stays with someone who has to wait for the one who leads: nothing else is there)
+    const waits = p.s.ended && isGuest(p) && card.plan.primary === 'play';
+    if (!waits) p.set({series: null});
     if (card.plan.primary === 'play' && lib) {
       track('feat', {f: byItself ? 'franchise_next_auto' : 'franchise_next_play'});
-      return p.goNext({kind: 'library', id: lib.id, season: 0, episode: 0, name: '', label: card.next.entry.title}, byItself);
+      const {entry} = card.next;
+      return p.goNext({kind: 'library', id: lib.id, season: 0, episode: 0, name: '', label: entry.title, cover: entryArt(entry)}, byItself);
     }
     track('feat', {f: 'franchise_next_open'});
     p.going = true;
@@ -155,8 +187,7 @@ export const addEnd = (p: Session) => {
     if (may && !answered) p.set({how: 'ask'});
     offerSeries();
     if (next) return;
-    const id = await imdbId();
-    const like = isImdbId(id) ? await api.similar(isEpisode(p) ? 'series' : 'movie', id, p.profileId).catch(() => null) : null;
-    if (!p.gone && p.over) p.set({alike: (like?.items || []).slice(0, 3)});
+    const like = await alike();
+    if (!p.gone && p.over) p.set({alike: like});
   };
 };

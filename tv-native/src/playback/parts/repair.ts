@@ -8,19 +8,24 @@ import {api} from '../../api';
 import {noteHung, noteLie} from '../../av';
 import {dolbyRefused, lieFrom} from '../../avCaps';
 import {fallbackFrom} from '../../startline';
+import {onSocketOpen} from '../../realtime';
 import {playerError} from '../../telemetry';
 import {track} from '../../usage';
 import {toMedia} from '../clock';
 import {againStep, CARD_RETRY_MS, REFUSED_UNDER_S, sameSpot, spotOf, watchNew, watchReset, watchTick} from '../recovery';
-import {APP_ID, PHONE, Session} from '../session';
+import {APP_ID, PHONE, Session, VCodec} from '../session';
 import {tuning} from '../tuning';
 import {askWhole, dubFor, wayOf} from '../way';
 
 const MAX_RECOVERIES = 4;
 const RECOVERY_WINDOW_MS = 30000;
+// a server that said no at once (it starts again, or the line is gone) is asked again this soon
+const QUICK_NO_MS = 5000;
+const SOON_MS = 2000;
 /** An error of a decoder or the sound output (ExoPlayer's 4001 to 5004), not of the file or the line. */
 const DEVICE = /decoder|AudioSink|MediaCodec|2[45]00\d\b/i;
 const NO_WAY = `This title can't be played on this ${PHONE ? 'phone' : 'TV'}.`;
+const BETTER = 'This one plays better another way. A moment';
 // no picture yet: said after this long, and why after that
 const SLOW_START_MS = 25000;
 const SLOW_BIG_MS = 90000;
@@ -32,7 +37,9 @@ export const addRepair = (p: Session) => {
   let lastErr: {at: number; played: number} | null = null;
   let againTimer: ReturnType<typeof setTimeout> | null = null;
   let quiet: ReturnType<typeof setTimeout> | null = null;
-  let owed = false; // this file is not for this device, and the server had no room yet for the other way
+  // another way of getting the film that was asked for and could not be had, while the source is still the same
+  let owed: {gen: number; v: VCodec} | null = null;
+  let wayProbe = 0; // the number of that asking
   p.stall = watchNew();
 
   const spot = () => spotOf({resumeAt: p.resumeAt, held: p.heldAt, cur: p.cur});
@@ -58,8 +65,22 @@ export const addRepair = (p: Session) => {
     const base = p.streamBase();
     if (p.s.onServer && base && at > p.clockBase + 5) {
       p.resumeAt = 0;
-      p.ownProbe = p.probeToken + 1; // (the number this one takes)
-      p.startStreamAt(base, at, p.codec);
+      const token = (p.ownProbe = p.probeToken + 1); // (the number this one takes)
+      const asked = Date.now();
+      p.startStreamAt(base, at, p.codec).then(ok => {
+        // (the card has its own tries; after a slow no the watch over a standing picture asks again, but
+        // it counts neither a pause nor a film that others watch too)
+        const watched = !p.s.paused && !p.ours();
+        if (ok || p.gone || p.s.stop || (watched && Date.now() - asked > QUICK_NO_MS)) return;
+        if (againTimer) clearTimeout(againTimer);
+        againTimer = setTimeout(
+          () => {
+            againTimer = null;
+            if (p.probeToken === token) p.reload();
+          },
+          p.s.paused ? CARD_RETRY_MS : SOON_MS,
+        );
+      });
       return;
     }
     const url = anew(uri.replace(/[?&]g=\d+$/, ''));
@@ -75,24 +96,27 @@ export const addRepair = (p: Session) => {
   };
 
   const anotherTry = () => {
-    if (!owed) return p.reload();
+    if (owed?.gen !== p.gen) return p.reload();
     p.heldAt = spot();
     p.stall.hold = true; // (the card goes when it moves)
-    p.toEncode();
+    if (owed.v === 'h264') p.tell(BETTER);
+    otherWay(owed.v);
   };
   p.stopped = kind => {
     if (p.gone) return;
     stopTimers();
     if (!p.s.stop) p.mark('stop-card', {kind, at: Math.round(spot()), app: APP_ID});
     p.set({stop: kind, controls: false, panel: null, skip: null});
-    const beat = () => {
-      quiet = null;
-      if (p.gone || !p.s.stop) return;
-      console.log('[player] the card is up: one more quiet try');
-      anotherTry();
-      quiet = setTimeout(beat, CARD_RETRY_MS);
-    };
-    quiet = setTimeout(beat, CARD_RETRY_MS);
+    p.stall.lastCt = p.cur; // (it moved until now: that is not the film coming back)
+    quiet = setTimeout(p.quietTry, CARD_RETRY_MS);
+  };
+  // Every half minute behind the card, and at once when the server is heard of again.
+  p.quietTry = () => {
+    if (p.gone || !p.s.stop) return;
+    if (quiet) clearTimeout(quiet);
+    console.log('[player] the card is up: one more quiet try');
+    anotherTry();
+    quiet = setTimeout(p.quietTry, CARD_RETRY_MS);
   };
   const back = () => {
     if (quiet) clearTimeout(quiet);
@@ -100,6 +124,7 @@ export const addRepair = (p: Session) => {
     p.set({stop: null});
   };
   p.tryAgain = () => {
+    if (p.s.paused && !p.ours()) p.set({paused: false}); // (it stopped during a pause: it goes on now)
     tries.length = 0;
     watchReset(p.stall);
     back();
@@ -107,20 +132,39 @@ export const addRepair = (p: Session) => {
     anotherTry();
   };
 
-  // The file is not played by this device after all: the encode, from where it stands (and only at the
-  // start when that is where it was).
-  p.toEncode = () => {
+  // Another way of getting the film, from where it stands (and only at the start when that is where it
+  // was). Not to be had: the card, and the next try asks for this again, not for what failed.
+  const otherWay = (v: VCodec) => {
     const base = p.streamBase();
-    if (p.switched || !base) return;
+    if (!base) return;
+    const {gen, switched, triedEncode} = p;
     p.switched = true;
-    p.tell('This one plays better another way. A moment');
+    if (p.s.onServer) p.triedEncode = true;
     const at = spot();
-    p.startStreamAt(base, at, 'h264', {fallbackToZero: at < 5}).then(ok => {
-      owed = !ok;
-      if (ok || p.gone) return;
-      p.switched = false;
+    wayProbe = p.probeToken + 1;
+    p.stall.lastCt = p.cur; // (it moved until now: that is not the film going on)
+    p.startStreamAt(base, at, v, {fallbackToZero: at < 5}).then(ok => {
+      if (p.gone || p.gen !== gen || p.probing) return; // (it plays, or something newer is asked for)
+      Object.assign(p, {switched, triedEncode}); // (what plays is still what played)
+      if (ok) return; // (a person went to another place meanwhile)
+      owed = {gen, v};
+      p.set({buffering: p.waits}); // (it may still move by itself: then nothing is waited for)
       p.stopped('film');
     });
+  };
+  // It goes on by itself while another way is still asked for (a soundbar that was slow to wake): it stays
+  // as it is.
+  p.goesOn = () => {
+    if (!p.probing || p.probeToken !== wayProbe) return;
+    ++p.probeToken;
+    p.probing = false;
+    p.set({seekWait: null, buffering: p.waits});
+  };
+  // The file is not played by this device after all: the encode.
+  p.toEncode = () => {
+    if (p.switched || !p.streamBase()) return;
+    p.tell(BETTER);
+    otherWay('h264');
   };
   // The picture is there, seconds of film are too, and nothing moves: a film goes by the clock of its
   // sound, so it is the sound output that does not take what it said it takes. The film stays as it is;
@@ -130,7 +174,7 @@ export const addRepair = (p: Session) => {
     const {item, pictured, onServer} = p.s;
     const base = p.streamBase();
     if (!pictured || !item || !base || p.isTorrent) return false;
-    if (onServer) return p.madeDolby() && p.noDolby(spot());
+    if (onServer) return p.madeDolby() && p.noDolby(spot(), 'stuck');
     const form = p.decision?.audio === 'passthrough' ? p.decision.form : null;
     if (!form || stuckWith.has(form)) return false;
     stuckWith.add(form);
@@ -153,8 +197,7 @@ export const addRepair = (p: Session) => {
           return p.playFile(anew(way.url), at, way.heard);
         }
         p.decision = null;
-        p.switched = true;
-        p.startStreamAt(base, at, way.kind === 'server' ? way.v : 'copy', {fallbackToZero: at < 5});
+        otherWay(way.kind === 'server' ? way.v : 'copy');
       });
     return true;
   };
@@ -213,21 +256,14 @@ export const addRepair = (p: Session) => {
       }, step.delayMs);
       return;
     }
-    if (step.kind === 'copy' && base) {
+    if (step.kind === 'copy') {
       tries.length = 0;
       lastErr = null;
-      p.switched = true;
-      p.startStreamAt(base, at, p.formFor(p.s.audioIdx), {fallbackToZero: at < 5});
-      return;
+      return otherWay(p.formFor(p.s.audioIdx));
     }
-    if (step.kind === 'encode' && base) {
+    if (step.kind === 'encode') {
       tries.length = 0;
-      if (!p.s.onServer) return p.toEncode();
-      p.triedEncode = p.switched = true;
-      p.startStreamAt(base, at, 'h264', {fallbackToZero: at < 5}).then(ok => {
-        if (!ok && !p.gone) p.stopped('film');
-      });
-      return;
+      return p.s.onServer ? otherWay('h264') : p.toEncode();
     }
     p.stopped('film');
   };
@@ -267,12 +303,14 @@ export const addRepair = (p: Session) => {
   };
 
   // The server made this film's sound Dolby Digital for this TV, and the TV does not take it after all:
-  // the same place again without it.
+  // the same place again without it. (`stuck`: it stands still, as it does with an amplifier that is off;
+  // `silent`: there is no output for it, as with an amplifier that has gone.)
   p.madeDolby = () => p.s.onServer && !!p.s.uri?.includes('&snd=dd');
-  p.noDolby = from => {
+  p.noDolby = (from, how) => {
     const base = p.streamBase();
     if (!base) return false;
-    noteLie({passthrough: ['ac3']});
+    if (how === 'stuck') noteHung('ac3');
+    else noteLie({passthrough: ['ac3']}, how === 'silent');
     p.mark('decision', {mode: p.codec, why: 'no dolby'});
     p.startStream(base, from, p.codec);
     return true;
@@ -329,13 +367,19 @@ export const addRepair = (p: Session) => {
   p.cameBack = back;
 };
 
+// Seconds of film that are there and not shown. (After a seek the player's last word is about the place
+// that was left: until it speaks again that is a wait, not a film that does not move.)
+const unshown = (p: Session) => (p.lastStep === p.cur ? p.buf - p.cur : 0);
+
 export const useRepair = (p: Session) => {
   const {item, onServer, error, loadErr} = p.s;
   useEffect(() => () => p.stopRepairs(), [p]);
+  useEffect(() => onSocketOpen(p.quietTry), [p]);
 
   // The picture stands still while it should move, whatever the player calls it: once a second.
   useEffect(() => {
     if (p.isTorrent) return;
+    let moving = 0; // seconds in a row
     const iv = setInterval(() => {
       const ct = p.cur;
       // (our own reload is part of the wait it mends; a person's seek is waited for)
@@ -356,6 +400,8 @@ export const useRepair = (p: Session) => {
         loaded: !!p.s.uri && p.loadedUri === p.s.uri,
         party: !!p.ours(),
       });
+      moving = step === 'moved' ? moving + 1 : 0;
+      if (moving >= 3) p.goesOn();
       if (step === 'moved') {
         if (p.heldAt > 0) console.log(`[player] moving again at ${ct.toFixed(1)}`);
         p.heldAt = 0;
@@ -367,7 +413,7 @@ export const useRepair = (p: Session) => {
         // a reader that gave up starts again at a seek; a server stream only loses what was arriving
         p.mark('stall-nudge', {at: Math.round(ct), app: APP_ID});
         (p.video.current as VideoRef | null)?.seek(toMedia(p.clockBase, ct));
-      } else if (step === 'rebuild' && p.buf - ct > 3 && p.soundStuck()) {
+      } else if (step === 'rebuild' && unshown(p) > 3 && p.soundStuck()) {
         watchReset(p.stall);
       } else if (step === 'rebuild') {
         p.mark('stall-rebuild', {at: Math.round(ct), app: APP_ID});
@@ -390,7 +436,7 @@ export const useRepair = (p: Session) => {
     const iv = setInterval(() => {
       if (p.switched || p.s.onServer || p.s.stop) return;
       const t = tuning();
-      const ahead = p.buf - p.cur > (t.realBuffer ? Math.max(3, t.rebufferMs / 1000 + 2) : 3);
+      const ahead = unshown(p) > (t.realBuffer ? Math.max(3, t.rebufferMs / 1000 + 2) : 3);
       n = !p.s.paused && ahead && p.cur === was ? n + 1 : 0;
       was = p.cur;
       if (p.pathPlayed >= REFUSED_UNDER_S) return;

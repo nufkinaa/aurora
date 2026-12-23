@@ -73,6 +73,7 @@ class AvModule(private val ctx: ReactApplicationContext) : ReactContextBaseJavaM
 
   private val main = Handler(Looper.getMainLooper())
   private val restore = Runnable { setPreferredMode(0) }
+  private var ownMode = 0 // the screen's, before a film was matched
 
   // ------------------------------------------------------------ capabilities
   @ReactMethod
@@ -286,7 +287,8 @@ class AvModule(private val ctx: ReactApplicationContext) : ReactContextBaseJavaM
       val cur = display.mode
       val now = ModePick.Mode(cur.modeId, cur.physicalWidth, cur.physicalHeight, cur.refreshRate)
       val modes = display.supportedModes.map { ModePick.Mode(it.modeId, it.physicalWidth, it.physicalHeight, it.refreshRate) }
-      val pick = ModePick.choose(now, modes, fps.toFloat())
+      if (act.window.attributes.preferredDisplayModeId == 0) ownMode = cur.modeId
+      val pick = ModePick.choose(now, modes, fps.toFloat(), ownMode)
       if (pick == null) {
         val why = if (ModePick.fit(cur.refreshRate, fps.toFloat()) >= 0) "the screen already shows ${cur.refreshRate} Hz" else "no mode for $fps fps"
         return@post promise.resolve(result(false, why))

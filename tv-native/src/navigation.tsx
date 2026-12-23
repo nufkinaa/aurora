@@ -64,7 +64,8 @@ const WARM_FIRST_MS = 6000; // after Home's own first seconds (its rows, its pic
 const WARM_GAP_MS = 600;
 const WARM_IDLE_MS = 1500; // "the remote is at rest": no focus move for this long
 function warmScreens() {
-  const todo = Object.values(SCREENS);
+  const {Detail, Player, ...others} = SCREENS;
+  const todo = [Detail, Player, () => require('./playback/warm').warmPlayer(), ...Object.values(others)];
   let i = 0;
   let timer: ReturnType<typeof setTimeout> | null = null;
   const next = () => {

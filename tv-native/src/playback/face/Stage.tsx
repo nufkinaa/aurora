@@ -36,15 +36,17 @@ export default function Stage({p, first}: {p: Session; first: React.Ref<unknown>
   const {loadErr, error, slow, onServer, note} = p.s;
   const {width} = useTvMetrics();
   const [waited, setWaited] = useState(0);
+  const wrong = loadErr ? loadErr.title : error;
+  // (counted anew when it is tried again)
   useEffect(() => {
+    setWaited(0);
     const one = setTimeout(() => setWaited(1), SAY_AFTER_MS);
     const two = setTimeout(() => setWaited(2), LONG_MS);
     return () => {
       clearTimeout(one);
       clearTimeout(two);
     };
-  }, []);
-  const wrong = loadErr ? loadErr.title : error;
+  }, [wrong]);
   const again = loadErr ? loadErr.retry !== false : error !== NO_FILE;
   const swarm = p.isTorrent && !wrong ? swarmNow(p) : null;
   const words = wrong

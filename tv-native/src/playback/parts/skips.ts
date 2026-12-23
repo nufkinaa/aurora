@@ -2,7 +2,7 @@
 // by itself for a show once someone said so.
 import {useEffect} from 'react';
 import {api, Episode, Segments} from '../../api';
-import {AUTO_ASK_MS, nextSkipStartIn, rangeOf, skippableAt} from '../../playerRules';
+import {AUTO_ASK_MS, nextSkipStartIn, oneOfEach, rangeOf, skippableAt} from '../../playerRules';
 import {loadIgnoredIntros, loadSkipRun, saveSkipRun} from '../../storage';
 import {track} from '../../usage';
 import type {Session} from '../session';
@@ -31,13 +31,21 @@ export const addSkips = (p: Session) => {
     return p.s.prefs.skipIntros === true || (!!show && (p.s.prefs.skipShows || []).includes(show));
   };
 
+  // What the button says, not where the film was last heard: it is there up to a second before that. (And
+  // for a moment still when a seek has gone past the end.)
+  const offered = () => {
+    const {skip} = p.s;
+    const range = skip && skip !== 'ask' ? ranges(p)[skip] : null;
+    return range && p.time() < range.end ? {kind: skip, range} : null;
+  };
+
   p.skipNow = () => {
     if (p.scrub.open) return p.scrubOk(); // (OK while the marker is moved goes there)
-    const seg = skippableAt(p.cur, ranges(p));
+    const seg = offered();
     if (!seg) return;
     track('feat', {f: seg.kind === 'recap' ? 'skip_recap' : 'skip_intro'});
     p.set({skip: null});
-    p.seekTo(seg.range.end);
+    p.seekNow(seg.range.end);
     const show = showOf(p);
     if (seg.kind !== 'intro' || !show || p.stream || wanted()) return;
     loadSkipRun(p.profileId).then(was => {
@@ -85,7 +93,7 @@ export const addSkips = (p: Session) => {
       p.tell(seg.kind === 'recap' ? 'Skipped the recap' : 'Skipped the intro', {
         label: 'Watch it',
         uiId: 'player.skipintro.undo',
-        run: () => p.seekTo(seg.range.start),
+        run: () => p.seekNow(seg.range.start),
       });
       return;
     }
@@ -120,6 +128,10 @@ export const useSkips = (p: Session) => {
     }
     // found by the server: in the file for a library episode, by its numbers for one that is not here
     const lib = !s && !!item.showId;
+    // one nobody has measured is read by the server when it is asked about
+    const askLater = (n: number) => {
+      if (live && lib && n < AUTO_ASK_MS.length) again = setTimeout(() => live && take(n + 1, api.introAuto(fileOf(p))), AUTO_ASK_MS[n]);
+    };
     const take = (n: number, answer: Promise<Segments>) => {
       Promise.all([answer, loadIgnoredIntros()])
         .then(([r, wrong]) => {
@@ -131,10 +143,9 @@ export const useSkips = (p: Session) => {
             p.creditsScene = !!r.credits.scene;
           }
           p.set({marks: p.s.marks + 1});
-          // one nobody has measured is read by the server when it is asked about
-          if (r.pending && lib && n < AUTO_ASK_MS.length) again = setTimeout(() => live && take(n + 1, api.introAuto(fileOf(p))), AUTO_ASK_MS[n]);
+          if (r.pending) askLater(n);
         })
-        .catch(() => {});
+        .catch(() => askLater(n)); // (a server that starts again, a line that was gone: no reason to do without for the whole episode)
     };
     if (lib) take(0, api.introAuto(fileOf(p)));
     else if (s?.imdbId && s.season && s.episode) take(0, api.segments({imdbId: s.imdbId, season: s.season, episode: s.episode, duration: item.duration || 0}));
@@ -152,7 +163,7 @@ export const useSkips = (p: Session) => {
     if (!asks || !showId) return;
     Promise.all([api.item(showId, p.profileId), api.state(p.profileId)])
       .then(([show, st]) => {
-        const all: Episode[] = (show.seasons || []).flatMap(x => x.episodes || []);
+        const all: Episode[] = (show.seasons || []).flatMap(x => oneOfEach(x.episodes || [], [p.id]));
         const before = all[all.findIndex(e => e.id === p.id) - 1];
         const seen = before && st.progress?.[before.id]?.updatedAt;
         p.beforeSeenAt = seen ? new Date(seen).getTime() || 0 : 0;

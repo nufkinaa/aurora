@@ -42,6 +42,10 @@ describe('the server’s answer', () => {
     expect(nextFile(seasons, 'e4')).toEqual({kind: 'library', id: 'e8', season: 1, episode: 8, name: 'Eight', label: 'S1 E8 · Eight'});
     expect(nextFile(seasons, 'e8')).toBeNull();
     expect(nextFile(null, 'e4')).toBeNull();
+    // (here in two versions: the other file of the same episode is not the next one)
+    const twice = [{episodes: [{id: 'e4', season: 1, episode: 4}, {id: 'e4b', season: 1, episode: 4}, {id: 'e8', season: 1, episode: 8}]}];
+    expect(nextFile(twice, 'e4')).toMatchObject({id: 'e8'});
+    expect(nextFile(twice, 'e4b')).toMatchObject({id: 'e8'});
   });
 });
 

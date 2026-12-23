@@ -273,7 +273,10 @@ const extractEmbedded = (videoPath, trackIndex, res, { alone = false } = {}) => 
     .map((i) => ({ i, file: cacheFileFor(videoPath, mtime, i) }))
     .filter((x) => !fs.existsSync(x.file) && !inflight.has(x.file))
     .slice(0, MAX_SIBLINGS);
-  const args = ["-v", "error", "-nostdin", "-i", videoPath, "-map", `0:s:${trackIndex}`, "-f", "webvtt", "-"];
+  // Every line goes out as it is read: the apps put up what has come so far, and the whole read takes as long as
+  // the disk needs for the film. Gathered by ffmpeg (32 KB) or for the compression, all of it comes at the end.
+  res.setHeader("Cache-Control", "no-cache, no-transform");
+  const args = ["-v", "error", "-nostdin", "-i", videoPath, "-map", `0:s:${trackIndex}`, "-flush_packets", "1", "-f", "webvtt", "-"];
   for (const x of siblings) args.push("-map", `0:s:${x.i}`, "-f", "webvtt", "-y", `${x.file}.part`);
   const ffmpeg = deps.spawn(config.FFMPEG, args, { stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
   deps.lower(ffmpeg.pid);

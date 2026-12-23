@@ -21,17 +21,25 @@ export const roomForSurround = (lineKbps: number | null, filmKbps: number | null
   return film >= 20 * extra || lineKbps >= 2 * (film + extra);
 };
 
+type Weight = {sizeBytes?: number | null; duration?: number | null} | null | undefined;
+/** The file at this address: the title's own, or the one made of it overnight, which is as big as it is. */
+export const fileAt = (uri: string | null, it: (Weight & {prepared?: {sizeBytes?: number}}) | null | undefined): Weight =>
+  it?.prepared && uri?.includes('/stream/prepared/') ? {sizeBytes: it.prepared.sizeBytes, duration: it.duration} : it;
+
 /** kbit/s; 0 = unknown. */
-export const filmKbpsOf = (it: {sizeBytes?: number | null; duration?: number | null} | null | undefined): number =>
+export const filmKbpsOf = (it: Weight): number =>
   it && it.sizeBytes && it.sizeBytes > 0 && it.duration && it.duration > 0 ? (it.sizeBytes * 8) / 1000 / it.duration : 0;
 
 /** The lighter pictures are made to a ceiling of their own (the server's media/ladder.js). */
 const LIGHT_KBPS: Record<string, number> = {'h264-720': 2200, 'h264-480': 1000};
+/** …and so is the picture made anew, however heavy the film. */
+const ENCODE_KBPS = 10000;
 /** kbit/s of what the server sends in this form; 0 = unknown. */
-export const streamKbpsOf = (codec: string, it: Parameters<typeof filmKbpsOf>[0]): number => LIGHT_KBPS[codec] || filmKbpsOf(it);
+export const streamKbpsOf = (codec: string, it: Weight): number =>
+  LIGHT_KBPS[codec] || (codec === 'h264' ? Math.min(filmKbpsOf(it), ENCODE_KBPS) : filmKbpsOf(it));
 /** The rate the line can be measured by; 0 = by none. An encode comes as fast as it is made, which says
  *  nothing of the line. (`codec` null: the file itself) */
-export const fillKbpsOf = (codec: string | null, it: Parameters<typeof filmKbpsOf>[0]): number => (codec && codec !== 'copy' ? 0 : filmKbpsOf(it));
+export const fillKbpsOf = (codec: string | null, it: Weight): number => (codec && codec !== 'copy' ? 0 : filmKbpsOf(it));
 
 export type Fill = {t0: number; e0: number; c0: number; done: boolean} | null;
 export type FillIn = {
@@ -49,7 +57,7 @@ export const fillStep = (f: Fill, i: FillIn): {fill: Fill; kbps: number | null} 
   if (!f) {
     // the first event of a source: already full = a fast line (a lower bound)
     if (ahead >= FULL_AHEAD_S && i.armedAt > 0 && i.now > i.armedAt) {
-      const rate = i.edge / ((i.now - i.armedAt) / 1000);
+      const rate = ahead / ((i.now - i.armedAt) / 1000);
       return {fill: {t0: i.now, e0: i.edge, c0: i.cur, done: true}, kbps: Math.round(rate * i.filmKbps)};
     }
     return {fill: {t0: i.now, e0: i.edge, c0: i.cur, done: false}, kbps: null};

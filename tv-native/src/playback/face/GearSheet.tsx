@@ -8,6 +8,7 @@ import Focusable from '../../components/Focusable';
 import Line from '../../components/Line';
 import Sheet, {LIST_FADE, Group, Say, sheetStyles} from '../../components/Sheet';
 import Words, {Word} from '../../components/Words';
+import {useMe} from '../../navSection';
 import {nextHost, party, REACTIONS, sendPartyReaction} from '../../party';
 import theme from '../../theme';
 import {iso, ltr} from '../../householdRecs';
@@ -120,7 +121,7 @@ const Together = ({p, asking, onAsk}: {p: Session; asking: boolean; onAsk: () =>
         </View>
       ) : null}
       <Line key="ask" focus={asking || !next} uiId="player.party.ask" label="Ask somebody in" onPress={onAsk} />
-      {leads && next ? <Line key="hand" focus={!asking} uiId="player.party.handover" label="Leave it to them" sub={`${next.name} has it then`} onPress={p.handOver} /> : null}
+      {leads && next ? <Line key="hand" focus={!asking} uiId="player.party.handover" label="Leave it to them" sub={ltr(`${next.name} has it then`)} onPress={p.handOver} /> : null}
       <Line key="end" focus={!asking && !leads && !!next} uiId="player.party.end" label={!leads ? 'Leave' : next ? 'End it for everyone' : 'Stop'} onPress={p.endParty} />
     </>
   );
@@ -131,6 +132,7 @@ const PAGES = {main: 'Settings', wrong: 'What is wrong?', together: 'Watch toget
 export default function GearSheet({p}: {p: Session}) {
   const {rate, sleep, party: one, item, prefs} = p.s;
   const {another, versions} = useOthers(p);
+  const kids = !!useMe(p.profileId)?.kids;
   const [page, setPage] = useState<keyof typeof PAGES>('main');
   // which line led to the page: the focus is back on it
   const [from, setFrom] = useState<keyof typeof PAGES>('main');
@@ -165,7 +167,7 @@ export default function GearSheet({p}: {p: Session}) {
       <View style={styles.gap} />
       {skips ? <Line uiId="player.skipintro.always" label="Skips the intros of this show" on onPress={() => p.setPref('skipShows', withoutShow(prefs.skipShows, show))} /> : null}
       {versions && !one ? <Line uiId="player.versions" label="Versions" onPress={() => toVersions(p, versions)} /> : null}
-      <Line uiId="player.party" focus={from === 'together'} label="Watch together" sub={one ? 'You are watching together' : null} onPress={() => go('together')} />
+      {kids && !one ? null : <Line uiId="player.party" focus={from === 'together'} label="Watch together" sub={one ? 'You are watching together' : null} onPress={() => go('together')} />}
       <Line uiId="player.wrong" focus={from === 'wrong'} label="Something wrong with this one?" onPress={() => go('wrong')} />
     </Sheet>
   );

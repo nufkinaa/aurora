@@ -73,13 +73,6 @@ export const tileLayout = (index: ScrubIndex, t: number, displayW: number) => {
   };
 };
 
-/** Its left edge: centred on the marker, kept inside the line. */
-export const thumbLeft = (pct: number, trackW: number, boxW: number): number => {
-  const p = Math.max(0, Math.min(1, Number.isFinite(pct) ? pct : 0));
-  const want = p * trackW - boxW / 2;
-  return Math.max(0, Math.min(Math.max(0, trackW - boxW), want));
-};
-
 /** Sheets had ready: each is 13 MB once decoded. */
 export const WARM_SHEETS = 3;
 export const WARM_SHEETS_LOW_RAM = 2;

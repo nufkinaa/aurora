@@ -7,19 +7,28 @@ import theme from '../../theme';
 const {track} = theme;
 const COLORS = `linear-gradient(90deg, ${track.colors.map((c, i) => `${c} ${track.stops[i] * 100}%`).join(', ')})`;
 
+/** How far something is, 0 to 1: drawn there, or a value that Android moves it by. */
+export type Far = number | Animated.Value;
 type Shift = number | Animated.AnimatedInterpolation<number>;
-const Lit = ({width, height, out, back}: {width: number; height: number; out: Shift; back: Shift}) => (
-  <View style={[styles.ground, {width, height, borderRadius: height / 2}]}>
-    <Animated.View style={[styles.window, {width, height, transform: [{translateX: out}]}]}>
-      <Animated.View style={[styles.light, {width, height, transform: [{translateX: back}]}]} />
-    </Animated.View>
-  </View>
-);
+/** A shift between two places; what is before `a` or past `b` stands at the end. */
+export const along = (x: Far, from: number, to: number, a = 0, b = 1): Shift =>
+  typeof x === 'number'
+    ? from + Math.max(0, Math.min(1, (x - a) / (b - a))) * (to - from)
+    : x.interpolate({inputRange: [a, b], outputRange: [from, to], extrapolate: 'clamp'});
 
-export function Light({share, width, height}: {share: number; width: number; height: number}) {
-  const rest = width * (1 - Math.max(0, Math.min(1, share || 0)));
-  return <Lit width={width} height={height} out={-rest} back={rest} />;
-}
+/** Where nothing moves, a view of the plain kind: it is there sooner. */
+export const boxOf = (x: Far) => (typeof x === 'number' ? View : Animated.View) as typeof Animated.View;
+
+export const Light = React.memo(({share, width, height}: {share: Far; width: number; height: number}) => {
+  const Box = boxOf(share);
+  return (
+    <View style={[styles.ground, {width, height, borderRadius: height / 2}]}>
+      <Box collapsable={false} style={[styles.window, {width, height, transform: [{translateX: along(share, -width, 0)}]}]}>
+        <Box collapsable={false} style={[styles.light, {width, height, transform: [{translateX: along(share, width, 0)}]}]} />
+      </Box>
+    </View>
+  );
+});
 
 /** Fills in `seconds`; stands still while `hold`. */
 export function CountLight({seconds, width, height, hold}: {seconds: number; width: number; height: number; hold?: boolean}) {
@@ -31,14 +40,7 @@ export function CountLight({seconds, width, height, hold}: {seconds: number; wid
     Animated.timing(a, {toValue: 1, duration: (1 - at.current) * whole * 1000, easing: Easing.linear, useNativeDriver: true, isInteraction: false}).start();
     return () => a.stopAnimation(v => void (at.current = v));
   }, [a, whole, hold]);
-  return (
-    <Lit
-      width={width}
-      height={height}
-      out={a.interpolate({inputRange: [0, 1], outputRange: [-width, 0]})}
-      back={a.interpolate({inputRange: [0, 1], outputRange: [width, 0]})}
-    />
-  );
+  return <Light share={a} width={width} height={height} />;
 }
 
 /** Something is on its way: a short light that travels along the line. */

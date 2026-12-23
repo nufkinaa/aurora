@@ -67,6 +67,17 @@ class ModePickTest {
     assertEquals(m50, ModePick.choose(m60, listOf(m60, m50), 25f))
   }
 
+  @Test fun aNextEpisodeNothingFitsGoesBackToTheScreensOwnMode() {
+    val us = listOf(m60, m24, m23976) // (a TV without 50 Hz)
+    // the screen still shows the film before's rate: 25 pictures a second on it would lose one of them each second
+    assertEquals(m60, ModePick.choose(m23976, us, 25f, m60.id))
+    assertNull(ModePick.choose(m60, us, 25f, m60.id))
+    assertNull(ModePick.choose(m23976, us, 23.976f, m60.id))
+    assertEquals(m24, ModePick.choose(m23976, us, 24f, m60.id))
+    // not ours, or not known: left alone
+    assertNull(ModePick.choose(m23976, us, 25f))
+  }
+
   @Test fun fitReadsExactNearAndNot() {
     assertEquals(0, ModePick.fit(23.976f, 24000f / 1001f))
     assertEquals(1, ModePick.fit(24f, 23.976f))

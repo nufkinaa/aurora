@@ -7,8 +7,10 @@ import {warmScrubAround} from '../ScrubThumb';
 import type {Session} from '../session';
 import {fileOf} from './label';
 
+const WARM_AGAIN_MS = 5 * 60000; // (a sheet is a quarter of an hour of film)
+
 export const usePictures = (p: Session) => {
-  const {item, controls} = p.s;
+  const {item, controls, pics, pictured} = p.s;
   const known = !!item && !p.stream;
   const again = useRef<{at: number; ask: () => void} | null>(null);
   useEffect(() => {
@@ -20,11 +22,8 @@ export const usePictures = (p: Session) => {
         .then(readScrubIndex, () => null)
         .then(index => {
           if (!live) return;
-          if (index) {
-            const sources = index.sheets.map(x => imgSrc(x));
-            p.set({pics: {index, sources}});
-            warmScrubAround(index, sources, p.cur);
-          } else if (!last) again.current = {at: Date.now(), ask: () => ask(true)};
+          if (index) p.set({pics: {index, sources: index.sheets.map(x => imgSrc(x))}});
+          else if (!last) again.current = {at: Date.now(), ask: () => ask(true)};
         });
     };
     ask(false);
@@ -33,6 +32,16 @@ export const usePictures = (p: Session) => {
       again.current = null;
     };
   }, [p, known]);
+  // The sheets round the place the film is at are ready before the first press: from the first picture on
+  // (before it the place is not known, and the start has better things to do), and on as the film goes on.
+  useEffect(() => {
+    if (!pics || !pictured) return;
+    const warm = () => warmScrubAround(pics.index, pics.sources, p.cur);
+    warm();
+    if (p.lowRam) return;
+    const iv = setInterval(warm, WARM_AGAIN_MS);
+    return () => clearInterval(iv);
+  }, [p, pics, pictured]);
   useEffect(() => {
     const r = again.current;
     if (!controls || !r || Date.now() - r.at < SCRUB_REASK_MS) return;

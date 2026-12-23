@@ -1,17 +1,16 @@
 // The bar over the film: its name, how much is left, the light with the sun at the place, and a row of
 // buttons. While the marker moves, the small picture of that second stands over it in place of the name.
-import React, {useEffect, useRef} from 'react';
+import React, {useEffect, useMemo, useRef, useState, useSyncExternalStore} from 'react';
 import {Animated, StyleSheet, Text, TVFocusGuideView, View} from 'react-native';
 import Btn from '../../components/Btn';
 import Focusable from '../../components/Focusable';
 import Icon from '../../components/Icon';
 import theme, {EASE, useTvMetrics} from '../../theme';
 import {hasEpisodes, lineOf, nameOf} from '../parts/label';
-import {Live} from '../liveValue';
-import {thumbLeft} from '../scrubPreview';
-import ScrubThumb, {thumbOuterWidth} from '../ScrubThumb';
+import {tileAt} from '../scrubPreview';
+import ScrubThumb, {ScrubPics, thumbOuterWidth} from '../ScrubThumb';
 import {fmt, Session} from '../session';
-import {Light} from './Light';
+import {along, boxOf, Far, Light} from './Light';
 import {BAR_FOOT, LINE, LINE_AT, LINE_ON, NAMES_AT, REACH, SHADE, useZone} from './place';
 
 const {colors, fontSize, motion, spacing} = theme;
@@ -20,42 +19,71 @@ const TIME_W = 160; // the time alone, where there are no pictures
 
 const share = (at: number, all: number) => (all > 0 ? Math.max(0, Math.min(1, at / all)) : 0);
 
-const Track = ({p, width, on}: {p: Session; width: number; on?: boolean}) => {
+type Marker = ReturnType<Session['marker']['get']>;
+/** What the marker says, drawn again only when `read` answers something else. */
+const useMarker = <T,>(p: Session, read: (m: Marker) => T): T => useSyncExternalStore(p.marker.subscribe, () => read(p.marker.get()));
+
+const farOf = (p: Session) => {
+  const m = p.marker.get();
+  return share(m ? m.t : p.s.seekPreview ?? p.s.current, p.s.duration);
+};
+/** How far the film is, 0 to 1. Once an arrow is held Android moves the light and the sun by it: that is
+ *  thirty times a second, and drawing them here each time was more than a weak TV can do in it. */
+const useFar = (p: Session): Far => {
   const {current, duration, seekPreview} = p.s;
+  const [live, setLive] = useState<Animated.Value | null>(null);
+  const at = useMarker(p, () => (live ? 0 : farOf(p)));
+  useEffect(
+    () =>
+      p.marker.subscribe(() => {
+        if (live) live.setValue(farOf(p));
+        else if (p.scrub.hold) setLive(new Animated.Value(farOf(p), {useNativeDriver: true}));
+      }),
+    [p, live],
+  );
+  useEffect(() => live?.setValue(farOf(p)), [p, live, current, duration, seekPreview]);
+  return live || at;
+};
+
+// (`marks`: the intro and the credits have changed)
+const Track = React.memo(({p, x, width, duration, on}: {p: Session; x: Far; width: number; duration: number; marks: number; on?: boolean}) => {
   const h = on ? LINE_ON : LINE;
+  const r = on ? 9 : 6;
+  const Box = boxOf(x);
   const intro = p.intro || p.autoIntro;
   const notches = [intro?.start, intro?.end, p.credits].filter((t): t is number => t != null && t > 1 && t < duration - 1);
   return (
-    <Live value={p.marker}>
-      {m => {
-        const at = share(m ? m.t : seekPreview ?? current, duration);
-        const r = on ? 9 : 6;
-        return (
-          <View style={{width, height: REACH, justifyContent: 'center'}}>
-            <Light share={at} width={width} height={h} />
-            {notches.map(t => (
-              <View key={t} style={[styles.notch, {height: h, top: (REACH - h) / 2, left: share(t, duration) * width - 1.5}]} />
-            ))}
-            <View style={[styles.sun, on && styles.sunOn, {width: 2 * r, height: 2 * r, borderRadius: r, top: REACH / 2 - r, transform: [{translateX: at * width - r}]}]} />
-          </View>
-        );
-      }}
-    </Live>
+    <View style={{width, height: REACH, justifyContent: 'center'}}>
+      <Light share={x} width={width} height={h} />
+      {notches.map(t => (
+        <View key={t} style={[styles.notch, {height: h, top: (REACH - h) / 2, left: share(t, duration) * width - 1.5}]} />
+      ))}
+      <Box style={[styles.sun, on && styles.sunOn, {width: 2 * r, height: 2 * r, borderRadius: r, top: REACH / 2 - r, transform: [{translateX: along(x, -r, width - r)}]}]} />
+    </View>
   );
-};
+});
 
 // What the marker points at.
-const Aim = ({p, t, width}: {p: Session; t: number; width: number}) => {
-  const {pics, hint, duration} = p.s;
+const Thumb = React.memo(ScrubThumb);
+const Picture = ({p, pics}: {p: Session; pics: ScrubPics}) => {
+  const i = useMarker(p, m => tileAt(pics.index, m ? m.t : 0).i);
+  return <Thumb index={pics.index} sources={pics.sources} t={i * pics.index.interval} width={THUMB_W} />;
+};
+const AimTime = ({p}: {p: Session}) => <Text style={styles.aimTime}>{useMarker(p, m => fmt(m ? m.t : 0))}</Text>;
+const Aim = ({p, x, width}: {p: Session; x: Far; width: number}) => {
+  const {pics, hint} = p.s;
   const w = pics ? thumbOuterWidth(THUMB_W) : TIME_W;
+  // (over the marker, and never past the ends of the line)
+  const left = useMemo(() => along(x, 0, width - w, w / 2 / width, 1 - w / 2 / width), [x, w, width]);
   return (
-    <View style={[styles.aim, {width: w, transform: [{translateX: thumbLeft(share(t, duration), width, w)}]}]}>
-      {pics ? <ScrubThumb index={pics.index} sources={pics.sources} t={t} width={THUMB_W} showTime={false} /> : null}
+    // (always of the moving kind: made anew when a tap becomes a held arrow, its picture would blink)
+    <Animated.View style={[styles.aim, {width: w, transform: [{translateX: left}]}]}>
+      {pics ? <Picture p={p} pics={pics} /> : null}
       <View style={styles.aimWords}>
-        <Text style={styles.aimTime}>{fmt(t)}</Text>
+        <AimTime p={p} />
         {hint ? <Text style={styles.aimBy}>{`${hint.dir < 0 ? '−' : '+'}${hint.label}`}</Text> : null}
       </View>
-    </View>
+    </Animated.View>
   );
 };
 
@@ -85,11 +113,7 @@ const Names = ({p}: {p: Session}) => {
 };
 const Left = ({p}: {p: Session}) => {
   const {current, duration, seekPreview} = p.s;
-  return (
-    <Live value={p.marker}>
-      {m => <Text style={styles.left}>{duration ? `−${fmt(duration - (m ? m.t : seekPreview ?? current))}` : ''}</Text>}
-    </Live>
-  );
+  return <Text style={styles.left}>{useMarker(p, m => (duration ? `−${fmt(duration - (m ? m.t : seekPreview ?? current))}` : ''))}</Text>;
 };
 
 export default function Bar({p, hidden, trackRef}: {p: Session; hidden: boolean; trackRef: React.Ref<unknown>}) {
@@ -106,7 +130,13 @@ export default function Bar({p, hidden, trackRef}: {p: Session; hidden: boolean;
     onRow(on);
     if (on) p.show(); // (longer, for someone who reads the buttons)
   };
-  const {next} = s;
+  const {next, marks, duration} = s;
+  const x = useFar(p);
+  const aims = useMarker(p, m => !!m?.thumb);
+  const leadsTo = (id: string | undefined) => (on: boolean) => {
+    inRow(on);
+    if (id) p.restsOn(id, on);
+  };
   return (
     // (two views: a plain opacity in place of the animated one never reaches the screen. Never collapsed:
     // a view that comes and goes with the opacity moves its children, and the focus with them.)
@@ -114,7 +144,7 @@ export default function Bar({p, hidden, trackRef}: {p: Session; hidden: boolean;
       <Animated.View style={[styles.bar, {opacity: come}]} pointerEvents="box-none">
         <View style={styles.shade} />
         <View style={styles.over}>
-          <Live value={p.marker}>{m => (m?.thumb ? <Aim p={p} t={m.t} width={width} /> : <Names p={p} />)}</Live>
+          {aims ? <Aim p={p} x={x} width={width} /> : <Names p={p} />}
         </View>
         <TVFocusGuideView trapFocusLeft trapFocusRight style={styles.track}>
           <Focusable
@@ -122,18 +152,18 @@ export default function Bar({p, hidden, trackRef}: {p: Session; hidden: boolean;
             uiId="player.scrub"
             noScale
             ring="none"
-            hasTVPreferredFocus
+            hasTVPreferredFocus={!hidden} // (not from the panel that lies over it)
             accessibilityLabel={`${nameOf(p)}, ${s.paused ? 'paused' : 'playing'}`}
             onFocusChange={onTrack}
             onPress={p.scrubOk}
             style={styles.reach}
-            focusOverlay={<Track p={p} width={width} on />}>
-            <Track p={p} width={width} />
+            focusOverlay={<Track p={p} x={x} width={width} duration={duration} marks={marks} on />}>
+            <Track p={p} x={x} width={width} duration={duration} marks={marks} />
           </Focusable>
         </TVFocusGuideView>
         <TVFocusGuideView autoFocus trapFocusLeft trapFocusRight style={styles.row}>
-          {hasEpisodes(p) ? <Btn small uiId="player.episodes.open" icon="series" label="Episodes" onFocusChange={inRow} onPress={() => p.open('episodes')} /> : null}
-          {next ? <Btn small uiId="player.next" icon="skip" label="Next episode" onFocusChange={inRow} onPress={() => p.goNext(next, false)} /> : null}
+          {hasEpisodes(p) ? <Btn small uiId="player.episodes.open" icon="series" label="Episodes" onFocusChange={leadsTo(s.item!.showId)} onPress={() => p.open('episodes')} /> : null}
+          {next ? <Btn small uiId="player.next" icon="skip" label="Next episode" onFocusChange={leadsTo(next.kind === 'library' ? next.id : undefined)} onPress={() => p.goNext(next, false)} /> : null}
           <Btn small uiId="player.subtitles.open" icon="cc" label="Subtitles and sound" onFocusChange={inRow} onPress={() => p.open('sound')} />
           <Btn small uiId="player.settings.open" icon="gear" label="Settings" onFocusChange={inRow} onPress={() => p.open('gear')} />
           {s.paused && s.item ? <Btn small uiId="player.xray" icon="people" label="Who is this?" onFocusChange={inRow} onPress={() => p.open('who')} /> : null}

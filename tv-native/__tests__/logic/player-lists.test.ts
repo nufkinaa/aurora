@@ -17,6 +17,12 @@ describe('one line for each language', () => {
     expect(en.tracks.map(t => t.label)[0]).toBe('English');
     expect(en.tracks).toHaveLength(2);
   });
+  test('of two alike, the one that is timed for this very file, in every language', () => {
+    const two = (lang: string, name: string) => buildTracks([sub(name, lang), sub(`${name} 2`, lang, {star: true}), sub(`${name} Forced`, lang, {forced: true, star: true})] as never);
+    for (const t of [two('fr', 'French'), two('he', 'Hebrew')]) {
+      expect(langLines(t, {}).near[0].tracks.map(x => x.key)).toEqual([t[1].key, t[0].key, t[2].key]);
+    }
+  });
   test('few languages: all of them', () => {
     expect(langLines(tracks.slice(0, 4), {}).far).toEqual([]);
   });

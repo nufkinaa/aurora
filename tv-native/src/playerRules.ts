@@ -3,7 +3,7 @@
 // The server says which is next. 'library' is on its disk and may start by itself; 'stream' is not: it is
 // offered, and never started by itself.
 export type NextEp =
-  | {kind: 'library'; id: string; season: number; episode: number; name: string; label: string}
+  | {kind: 'library'; id: string; season: number; episode: number; name: string; label: string; /** a film's own picture (an episode has its show's) */ cover?: string | null}
   | {kind: 'stream'; imdbId: string; season: number; episode: number; name: string; label: string};
 
 const labelOf = (season: number, episode: number, name: string) => `S${season} E${episode}${name ? ` · ${name}` : ''}`;
@@ -26,12 +26,25 @@ export const readNext = (answer: unknown): NextEp | null | undefined => {
   return undefined;
 };
 
+/** The episodes of a season, each once. The library lists every file, so one that is here in two versions
+ *  is there twice: the one named first in `first` (what plays, then what was chosen), else the best,
+ *  which the server puts first (the title's page: title/data.ts). */
+export const oneOfEach = <E extends {id: string; episode: number}>(files: E[], first: string[]): E[] => {
+  const place = (e: E) => first.indexOf(e.id) + 1 || Infinity;
+  const out = new Map<number, E>();
+  for (const e of files) {
+    const was = out.get(e.episode);
+    if (!was || place(e) < place(was)) out.set(e.episode, e);
+  }
+  return [...out.values()];
+};
+
 /** The next file of the show, which may skip an episode that is not on the disk. */
 export const nextFile = (
-  seasons: {episodes?: {id: string; season?: number; episode?: number; title?: string}[]}[] | null | undefined,
+  seasons: {episodes?: {id: string; season?: number; episode: number; title?: string}[]}[] | null | undefined,
   id: string,
 ): NextEp | null => {
-  const flat = (seasons || []).flatMap(s => s.episodes || []);
+  const flat = (seasons || []).flatMap(s => oneOfEach(s.episodes || [], [id]));
   const i = flat.findIndex(e => e.id === id);
   const n = i >= 0 ? flat[i + 1] : null;
   if (!n) return null;

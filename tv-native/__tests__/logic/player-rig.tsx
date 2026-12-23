@@ -10,6 +10,7 @@ export const mockBack: (() => boolean)[] = [];
 jest.mock('react-native', () => {
   const R = jest.requireActual('react');
   const stub = jest.requireActual('./rn-stub.js');
+  stub.NativeModules.AuroraArt = {prefetch: () => Promise.resolve('ok')}; // (into the one object, which tests put their own into)
   return {
     ...stub,
     Animated: {...stub.Animated, multiply: (a: unknown) => a, add: (a: unknown) => a},
@@ -49,13 +50,14 @@ jest.mock('../../src/components/Focusable', () => {
       const me = R.useRef(null);
       if (!me.current) {
         const it = {
+          gone: false,
           get id() {
             return now.current.accessibilityLabel || now.current.uiId || 'rest';
           },
           press: () => now.current.onPress?.(),
           blur: () => now.current.onFocusChange?.(false),
           requestTVFocus: () => {
-            if (mockFocus.on === it) return;
+            if (it.gone || mockFocus.on === it) return; // (what has left the screen cannot be given it)
             mockFocus.on?.blur();
             mockFocus.on = it;
             noteFocus(it, false);
@@ -70,6 +72,7 @@ jest.mock('../../src/components/Focusable', () => {
         const t = now.current.hasTVPreferredFocus ? setTimeout(me.current.requestTVFocus, 5) : undefined;
         return () => {
           clearTimeout(t);
+          me.current.gone = true;
           if (mockFocus.on === me.current) mockFocus.on = null;
           noteFocusLost(me.current);
         };
@@ -79,14 +82,14 @@ jest.mock('../../src/components/Focusable', () => {
   };
 });
 // ---- the film
-export const mockVideo: {props: Props; seeks: number[]} = {props: {}, seeks: []};
+export const mockVideo: {props: Props; seeks: number[]; does: string[]} = {props: {}, seeks: [], does: []};
 jest.mock('react-native-video', () => {
   const R = jest.requireActual('react');
   return {
     __esModule: true,
     default: (p: Props) => {
       mockVideo.props = p;
-      R.useImperativeHandle(p.ref, () => ({seek: (t: number) => mockVideo.seeks.push(t)}), []);
+      R.useImperativeHandle(p.ref, () => ({seek: (t: number) => mockVideo.seeks.push(t), pause: () => mockVideo.does.push('pause'), resume: () => mockVideo.does.push('resume')}), []);
       return null;
     },
     BufferingStrategyType: {DEFAULT: 'Default', DEPENDING_ON_MEMORY: 'DependingOnMemory'},
@@ -109,6 +112,7 @@ jest.mock('../../src/api', () => ({
         mockCalls.push([name, a]);
         if (name === 'stateIfFresh') return name in mockServer ? mockServer[name] : mockServer.state;
         if (name === 'stateKept') return mockServer.stateKept ?? mockServer.state;
+        if (name === 'itemThere') return mockServer.itemThere;
         if (name === 'itemToPlay') name = 'item';
         if (name === 'forgetState' || name === 'noteProgress') return undefined;
         const r = mockServer[name];
@@ -257,7 +261,7 @@ beforeEach(() => {
   _personInternals.reset();
   enterPerson('me');
   mockCalls.length = 0;
-  mockVideo.seeks.length = 0;
+  mockVideo.seeks.length = mockVideo.does.length = 0;
   mockSent.length = 0;
   mockPlayed.s = 0;
   mockFocus.on = null;

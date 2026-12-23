@@ -1,6 +1,7 @@
 // The film's own sounds: the file is played whichever of them is heard, another one is there at once, and
 // the server is asked only for what this box does not take (src/playback/way.ts, parts/stream.ts).
 import {act} from 'react-test-renderer';
+import {reportCaps, setPassthrough} from '../../src/av';
 import {activePlayer} from '../../src/remote/player';
 import {film, key, mockServer, mockVideo, open, report, said, settle, wait} from './player-rig';
 
@@ -52,6 +53,27 @@ afterEach(() => void delete NativeModules.AuroraAv);
 
 test('the film itself, in the best sound of its language', async () => {
   await open(dubbed);
+  expect(now()).toEqual([FILE, 1]);
+});
+
+test('"Play on TV" names the language the phone hears: the best sound of it here, as when the film is opened on the TV', async () => {
+  await open(dubbed, {remote: {position: 600, audioLang: 'en'}});
+  expect(now()).toEqual([FILE, 1]);
+});
+test('…and a player made anew for the same film stays with the very sound that was on', async () => {
+  await open(dubbed, {remote: {position: 600, audioIdx: 0}});
+  expect(now()).toEqual([FILE, 0]);
+});
+
+test('a commentary that lies before the film’s own sound is not what it starts in', async () => {
+  const tracks = [of(0, 'rus', 'Russian', 'Dolby Digital 5.1'), of(1, 'eng', 'English · Commentary', 'Stereo', {side: true}), of(2, 'eng', 'English', 'Dolby Digital 5.1')];
+  await open({...film, audioTracks: tracks, play: {...play, tracks: [0, 1, 2].map(index => ({index, audio: 'decode'}))}});
+  expect(now()).toEqual([FILE, 2]);
+});
+
+test('…nor where the film’s own language is not known, or not in the file', async () => {
+  const tracks = [of(0, 'eng', 'English · Commentary', 'Stereo', {side: true, original: false}), of(1, 'eng', 'English', 'Dolby Digital 5.1', {original: false})];
+  await open({...film, audioTracks: tracks, play: {...play, tracks: [0, 1].map(index => ({index, audio: 'decode'}))}});
   expect(now()).toEqual([FILE, 1]);
 });
 
@@ -112,6 +134,70 @@ test('…and when nothing of it fits, the copy with its sound made to fit', asyn
   await loads(0, 1);
   await standsStill();
   expect(now()[0]).toMatch(/hls\/f1\/\d+\/index\.m3u8\?v=copy/);
+});
+
+// Dolby Digital made by the server, for a TV that takes it
+const kept = () => require('@react-native-async-storage/async-storage').__store as Map<string, string>;
+let turn = 0;
+const madeDolby = async () => {
+  Object.assign(NativeModules.AuroraAv as object, {getCapabilities: async () => ({passthrough: ['ac3'], maxChannels: 8}), watchOutputs: () => {}});
+  const told: string[][] = [];
+  await reportCaps(async r => (told.push((r as {audio: {passthrough: string[]}}).audio.passthrough), {}), `http://srv/${++turn}`); // (another server: the box is asked anew)
+  await open({...film, play: {...play, mode: 'remux', audio: 'convert', tracks: [{index: 0, audio: 'convert'}]}});
+  expect(now()[0]).toContain('&snd=dd');
+  await loads(0, 1);
+  return told;
+};
+test('Dolby made by the server came through: the times it stood still before are forgotten', async () => {
+  kept().set('aurora.av.hung', '{"ac3":2}');
+  await madeDolby();
+  await runs(0);
+  for (let i = 5; i <= 36; i++) await report(i);
+  expect(kept().get('aurora.av.hung')).toBe('{}');
+});
+test('…"Surround sound" switched on again on the phone meanwhile: this player is still built for stereo, and gets it', async () => {
+  await madeDolby();
+  setPassthrough(false);
+  await loads(-1, 1);
+  expect(now()[0]).toContain('v=copy&snd=mc');
+});
+test('…or the soundbar has gone: the same without it, and nothing is held against it', async () => {
+  const told = await madeDolby();
+  Object.assign(NativeModules.AuroraAv as object, {getCapabilities: async () => ({passthrough: [], maxChannels: 8})});
+  await loads(-1, 1);
+  expect(now()[0]).toContain('v=copy&snd=mc');
+  expect(told).toEqual([['ac3'], []]);
+  expect(kept().get('aurora.av.lies') || '').not.toContain('"ac3"');
+});
+test('…it stands still (the amplifier may be off): the same without it, and it is tried again another day', async () => {
+  const told = await madeDolby();
+  await act(async () => mockVideo.props.onReadyForDisplay());
+  for (let i = 0; i < 30; i++) {
+    await report(0);
+    await wait(1000);
+  }
+  expect(now()[0]).toContain('v=copy&snd=mc');
+  expect(told).toEqual([['ac3'], []]);
+  expect(kept().get('aurora.av.hung')).toBe('{"ac3":1}');
+  expect(kept().get('aurora.av.lies') || '').not.toContain('"ac3"');
+});
+
+// an old DivX in an MKV: the server knows its kind by one name, the player by another it has no decoder for
+test('a picture nothing here decodes: the server’s encode, not its sound over a black screen', async () => {
+  await open(dubbed);
+  const tracks = {duration: 6000, audioTracks: Array.from({length: 5}, (_, i) => ({selected: i === 1})), videoTracks: [{width: 640, height: 480}]};
+  await act(async () => mockVideo.props.onLoad({...tracks, naturalSize: {orientation: 'square'}}));
+  await settle();
+  expect(now()[0]).toMatch(/hls\/f1\/\d+\/index\.m3u8\?v=h264&a=1/);
+  await act(async () => mockVideo.props.onLoad({...tracks, naturalSize: {width: 640, height: 480}}));
+  await settle();
+  expect(now()[0]).toContain('v=h264');
+});
+test('…one that is decoded stays the file', async () => {
+  await open(dubbed);
+  await act(async () => mockVideo.props.onLoad({duration: 6000, audioTracks: Array.from({length: 5}, (_, i) => ({selected: i === 1})), videoTracks: [{width: 640, height: 480}], naturalSize: {width: 640, height: 480}}));
+  await settle();
+  expect(now()).toEqual([FILE, 1]);
 });
 
 test('one made overnight carries the film’s channels beside the stereo', async () => {
