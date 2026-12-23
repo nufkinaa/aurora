@@ -550,10 +550,8 @@ const veto = (f, stderr) => {
 };
 
 // The same for a job that has only the file: a copy made for a phone.
-const vetoFile = (file, stderr) => {
-  for (const [key, f] of facts) if (key.startsWith(`${file}:`)) return veto(f, stderr);
-  return false;
-};
+// (every record of the file: a stream and a picture of it each keep their own)
+const vetoFile = (file, stderr) => [...facts].filter(([key, f]) => key.startsWith(`${file}:`) && veto(f, stderr)).length > 0;
 
 module.exports = {
   mapped,

@@ -82,6 +82,20 @@ test("one person whose player goes to a lighter picture keeps the colours: the e
 const hdrFilm = () => media.film("colour-live-hdr.mkv", ["-f", "lavfi", "-i", "testsrc2=size=320x180:rate=24:duration=14", "-f", "lavfi", "-i", "sine=frequency=440:duration=14",
   "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-g", "24", "-color_primaries", "bt2020", "-color_trc", "smpte2084", "-colorspace", "bt2020nc", "-c:a", "aac", "-shortest"]);
 
+test("real ffprobe: the filters failed on a film: its stream, its pictures and its copies all hear of it", { skip: media.skip }, async () => {
+  await machine(235);
+  const file = path.join(tmp, "watched.mkv");
+  fs.copyFileSync(hdrFilm(), file);
+  fs.utimesSync(file, 1700000000, 1700000000.4567); // (a disk's own clock is finer than a millisecond)
+  const { mtimeMs } = fs.statSync(file);
+  await tonemap.sourceFacts(`${file}:${mtimeMs}`, file); // it was watched on the TV
+  assert.match(await tonemap.mapped(file, "scale=-2:90"), /tonemap/); // …and is now copied to a phone
+  await lines(() => assert.equal(tonemap.vetoFile(file, "[Parsed_zscale_1] code 3074: no path between colorspaces"), true, "the copy is made again, without them"));
+  assert.equal(await tonemap.mapped(file, "scale=-2:90"), null);
+  assert.equal((await tonemap.sourceFacts(`${file}:${mtimeMs}`, file)).veto, true);
+  assert.equal(tonemap.vetoFile(file, "[Parsed_zscale_1] code 3074"), false, "once");
+});
+
 test("real ffmpeg: a film converted for the TV: what a title page is warming up is not another viewer", { skip: media.skip, timeout: 60000 }, async () => {
   await machine(235);
   const remux = require("../src/media/remux");
