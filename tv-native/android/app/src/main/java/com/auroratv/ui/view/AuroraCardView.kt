@@ -69,8 +69,8 @@ class AuroraCardView(context: Context) : View(context) {
 
   private val pictureHolder: DraweeHolder<GenericDraweeHierarchy> =
     DraweeHolder.create(AuroraImages.hierarchy(context, ScalingUtils.ScaleType.CENTER_CROP, 0), context)
-  private val blurHolder: DraweeHolder<GenericDraweeHierarchy> =
-    DraweeHolder.create(AuroraImages.hierarchy(context, ScalingUtils.ScaleType.CENTER_CROP, 0), context)
+  /** Made with the first blur: a picture this TV has drawn before comes without one. */
+  private var blurHolder: DraweeHolder<GenericDraweeHierarchy>? = null
 
   private var ladder = CardImageLadder(false)
   /** Monotonic token: a Fresco callback from a superseded request is ignored. */
@@ -96,7 +96,6 @@ class AuroraCardView(context: Context) : View(context) {
     isClickable = false
     importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
     pictureHolder.topLevelDrawable?.callback = this
-    blurHolder.topLevelDrawable?.callback = this
   }
 
   // ---- Props → requests ----------------------------------------------------------------------------
@@ -134,22 +133,27 @@ class AuroraCardView(context: Context) : View(context) {
     ladder = CardImageLadder(hasBackup = backupUri.isNotEmpty())
     loaded = false
     blurShown = blurUri.isNotEmpty()
-    if (blurShown && blurHolder.controller == null) submitBlur()
+    if (blurShown && blurHolder?.controller == null) submitBlur()
     submit()
   }
 
   private fun submitBlur() {
     if (blurUri.isEmpty() || loaded) {
-      blurHolder.controller = null
+      blurHolder?.controller = null
       blurShown = false
       return
     }
+    val holder = blurHolder ?: DraweeHolder.create(AuroraImages.hierarchy(context, ScalingUtils.ScaleType.CENTER_CROP, 0), context).also {
+      it.topLevelDrawable?.callback = this
+      if (seen) it.onAttach()
+      blurHolder = it
+    }
     val req = AuroraImages.request(AuroraImages.uriOf(context, blurUri), null, null, BLUR_RADIUS_DP)
-    blurHolder.controller =
+    holder.controller =
       Fresco.newDraweeControllerBuilder()
         .setImageRequest(req)
         .setAutoPlayAnimations(true)
-        .setOldController(blurHolder.controller)
+        .setOldController(holder.controller)
         .build()
     blurShown = true
   }
@@ -212,7 +216,7 @@ class AuroraCardView(context: Context) : View(context) {
 
   private fun onPictureLoaded(shown: String) {
     loaded = true
-    blurHolder.controller = null
+    blurHolder?.controller = null
     blurShown = false
     invalidate()
     emit("topImageLoaded") {
@@ -281,7 +285,7 @@ class AuroraCardView(context: Context) : View(context) {
     }
     val shade = if (words.any) AuroraBitmaps.raw(context, R.drawable.aurora_card_shade) else null
     RoundClip.draw(this, canvas, rect, radius) {
-      if (blurShown) blurHolder.topLevelDrawable?.let { it.setBounds(0, 0, w, h); it.draw(canvas) }
+      if (blurShown) blurHolder?.topLevelDrawable?.let { it.setBounds(0, 0, w, h); it.draw(canvas) }
       if (loaded) pictureHolder.topLevelDrawable?.let { it.setBounds(0, 0, w, h); it.draw(canvas) }
       if (shade != null) {
         // it reaches further up behind a poster's name, which may take two lines
@@ -315,10 +319,10 @@ class AuroraCardView(context: Context) : View(context) {
   // ---- DraweeHolder plumbing (what DraweeView does) ------------------------------------------------
 
   override fun verifyDrawable(who: Drawable): Boolean =
-    who === pictureHolder.topLevelDrawable || who === blurHolder.topLevelDrawable || super.verifyDrawable(who)
+    who === pictureHolder.topLevelDrawable || who === blurHolder?.topLevelDrawable || super.verifyDrawable(who)
 
   override fun invalidateDrawable(drawable: Drawable) {
-    if (drawable === pictureHolder.topLevelDrawable || drawable === blurHolder.topLevelDrawable) invalidate()
+    if (drawable === pictureHolder.topLevelDrawable || drawable === blurHolder?.topLevelDrawable) invalidate()
     else super.invalidateDrawable(drawable)
   }
 
@@ -351,13 +355,17 @@ class AuroraCardView(context: Context) : View(context) {
     syncAttach()
   }
 
+  /** In a window, and nothing round it is hidden: the pictures are held. */
+  private var seen = false
+
   private fun syncAttach() {
-    if (attachedToWindow && isShown) {
+    seen = attachedToWindow && isShown
+    if (seen) {
       pictureHolder.onAttach()
-      blurHolder.onAttach()
+      blurHolder?.onAttach()
     } else {
       pictureHolder.onDetach()
-      blurHolder.onDetach()
+      blurHolder?.onDetach()
     }
   }
 
@@ -383,7 +391,7 @@ class AuroraCardView(context: Context) : View(context) {
     loaded = false
     blurShown = false
     pictureHolder.controller = null
-    blurHolder.controller = null
+    blurHolder?.controller = null
   }
 
   private companion object {
