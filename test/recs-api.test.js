@@ -86,7 +86,7 @@ before(async () => {
   Object.assign(profiles.stateOf("p-kid").titles, finished(TITLES.family.slice(6, 12)), finished(TITLES.ghost.slice(6, 9), 3));
 
   recs = S("media/recs");
-  base = await H.listen("routes/api", "routes/requests");
+  base = await H.listen("routes/api", "routes/discover");
 });
 
 test("before the index is in memory /api/home answers at once, from the old path, in the old shape", async () => {

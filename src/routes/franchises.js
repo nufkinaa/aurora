@@ -15,7 +15,7 @@ const router = express.Router();
 const IMDB = /^tt\d{4,12}$/;
 
 // Whose watching may shape the answer: the profile the request names, when it would
-// be allowed that profile's home screen (the rule of routes/requests.js
+// be allowed that profile's home screen (the rule of routes/discover.js
 // personalFor), otherwise nobody's.
 const personFor = (req, id) => {
   if (!id || typeof id !== "string" || !/^[\w-]{1,40}$/.test(id)) return null;

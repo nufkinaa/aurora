@@ -9,7 +9,8 @@ const os = require("os");
 const path = require("path");
 const config = require("../../src/config");
 
-const DIR = path.join(os.tmpdir(), "aurora-test-media");
+// (beside this run's own folder: made once, kept for the next run)
+const DIR = path.join(process.env.AURORA_TEST_ROOT ? path.dirname(process.env.AURORA_TEST_ROOT) : os.tmpdir(), "aurora-test-media");
 const skip = !config.ffmpegAvailable && "no ffmpeg on this machine";
 const ff = (args, opts) => execFileSync(config.FFMPEG, ["-v", "error", "-y", ...args], { stdio: ["ignore", "ignore", "pipe"], windowsHide: true, ...opts });
 

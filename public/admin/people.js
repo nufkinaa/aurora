@@ -1,5 +1,5 @@
 // People: everyone who may watch, who is here now, and who can come in.
-import { h, nm, call, post, shared, forget, row, btn, section, toggle, face, sheet, ask, buttons, cancel, toast, empty, icon, n, ago, ms } from "/admin/core.js";
+import { h, nm, call, post, shared, forget, row, btn, section, toggle, face, sheet, ask, buttons, cancel, toast, empty, seek, n, ago, ms } from "/admin/core.js";
 import { answers, open, joinRow, resetRow } from "/admin/waits.js";
 import { tiles } from "/admin/places.js";
 
@@ -41,7 +41,7 @@ const view = (d, s) => {
   const found = q ? d.people.filter((p) => matches(p, q)) : null;
   return h`${tiles("people")}
     ${asks.length ? section("Waiting for you", h`<div class="rows">${asks}</div>`) : ""}
-    ${d.people.length > 8 ? h`<label class="seek" data-k="seek"><span class="sr">Find a person</span>${icon("find")}<input type="search" placeholder="Find one of ${d.people.length} people" data-input="q" enterkeyhint="search" autocomplete="off"></label>` : ""}
+    ${d.people.length > 8 ? seek(s, `Find one of ${d.people.length} people`) : ""}
     ${found ? (found.length ? h`<div class="rows" data-k="found">${found.map(personRow)}</div>` : h`<div data-k="found">${empty("Nobody by that name.")}</div>`)
       : d.people.length ? everybody(d.people, s)
         : empty("Nobody has a profile yet. They make one the first time they open Aurora.")}`;

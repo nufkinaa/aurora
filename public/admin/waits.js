@@ -1,13 +1,17 @@
 // What waits for an answer (people, passwords, downloads) and what is wrong: the
 // rows, and what their buttons do on any screen that shows them.
 import { h, nm, call, post, shared, forget, row, btn, buttons, sheet, later, toast, copy, bytes, ago, when } from "/admin/core.js";
+import { fill } from "/admin/places.js";
 
 // (several screens show the same rows; each drops a row the moment it is answered)
 const answered = new Set();
 export const open = (rows) => rows.filter((r) => !answered.has(r.id));
+export const gone = new Set(); // reports that were removed, until the server has forgotten them too
 const drop = (id, s) => { answered.add(id); s.draw(); };
 const back = (id) => (s) => { answered.delete(id); if (s.live) s.draw(); };
 
+// (the numbers in the menus follow at once)
+const told = () => { forget("/api/admin/home"); shared("/api/admin/home", 20000).then(fill).catch(() => {}); };
 const label = (j) => (j.label || j.title || "A download");
 const small = (cls = "") => `small ${cls}`;
 
@@ -38,13 +42,14 @@ const joinSheet = (p, s) => sheet(() => h`<h2>${nm(p.name)} wants to join</h2>
   no: ({ sheet: x }) => {
     x.close();
     drop(p.id, s);
-    later(`${p.name} was turned away`, (keepalive) => call(`/api/admin/profile-requests/${p.id}/reject`, { method: "POST", body: {}, keepalive }), () => back(p.id)(s));
+    later(`${p.name} was turned away`, (keepalive) => call(`/api/admin/profile-requests/${p.id}/reject`, { method: "POST", body: {}, keepalive }).then(told), () => back(p.id)(s));
   },
 });
 const letIn = async (id, name, s) => {
   await post(`/api/admin/profile-requests/${id}/approve`);
   forget("people");
   drop(id, s);
+  told();
   toast(`${name} can sign in now`);
 };
 
@@ -59,20 +64,22 @@ export const answers = {
   givecode: async (id, s, el) => {
     const r = await post(`/api/admin/reset-requests/${id}/approve`);
     drop(id, s);
+    told();
     codeSheet(el.dataset.name, r);
   },
   noreset: (id, s, el) => {
     drop(id, s);
-    later(`No code for ${el.dataset.name}`, (keepalive) => call(`/api/admin/reset-requests/${id}/decline`, { method: "POST", body: {}, keepalive }), () => back(id)(s));
+    later(`No code for ${el.dataset.name}`, (keepalive) => call(`/api/admin/reset-requests/${id}/decline`, { method: "POST", body: {}, keepalive }).then(told), () => back(id)(s));
   },
   download: async (id, s, el) => {
     await post(`/api/admin/downloads/${id}/approve`);
     drop(id, s);
+    told();
     toast(`${el.dataset.name} is on its way`);
   },
   nodownload: (id, s, el) => {
     drop(id, s);
-    later(`${el.dataset.name} was turned down`, (keepalive) => call(`/api/admin/downloads/${id}/decline`, { method: "POST", body: {}, keepalive }), () => back(id)(s));
+    later(`${el.dataset.name} was turned down`, (keepalive) => call(`/api/admin/downloads/${id}/decline`, { method: "POST", body: {}, keepalive }).then(told), () => back(id)(s));
   },
 };
 const find = (s, id) => {

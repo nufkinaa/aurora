@@ -228,7 +228,6 @@ const resolveKids = (req, deps) => {
 //   onUnknown(item)              -> optional; told about hidden unrated titles
 //   itemsByArt(path)             -> optional; the library titles a picture path
 //                                   ("/img/<id>", "/img/meta/<name>") is the cover of
-//   nameOf(profileId)            -> optional; the profile's display name
 //   kidsOf(profileId)            -> optional; { maxAge } for a kids profile, else null
 const HASH_TTL = 24 * 3600 * 1000;
 const HASH_MAX = 4000;
@@ -402,20 +401,6 @@ const createGate = (deps) => {
               return rest;
             }),
           };
-        });
-      }
-      // The household's wish list names every title anyone asked for. A kids profile sees
-      // the ones it may see (judged by title: a request carries no id) and its own.
-      if (p === "/api/requests") {
-        const mine = deps.nameOf ? String(deps.nameOf(kid.profile) || "").slice(0, 24) : "";
-        return rewrite((body) => {
-          if (!Array.isArray(body)) return body;
-          return body.filter((r) => {
-            if (!r || typeof r !== "object") return false;
-            if (mine && r.profile === mine) return true;
-            const age = ageOf(deps.certByTitle ? deps.certByTitle(r.type === "show" ? "series" : "movie", String(r.title || ""), null) : null);
-            return age != null && age <= max;
-          });
         });
       }
       if (p === "/api/discover" || p === "/api/discover/search") return fields("movies", "shows");

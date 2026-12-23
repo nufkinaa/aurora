@@ -59,11 +59,7 @@ router.post("/api/usage", (req, res) => {
   res.status(204).end();
 });
 
-const adminOnly = (req, res, next) => {
-  if (!realtime.isAdmin(req)) return res.status(403).json({ error: "Admin access required" });
-  res.setHeader("Cache-Control", "no-store");
-  next();
-};
+const adminOnly = [realtime.adminOnly, (req, res, next) => { res.setHeader("Cache-Control", "no-store"); next(); }];
 
 router.get("/api/admin/usage", adminOnly, (req, res) => {
   // the Copy button gets everything: usage, then errors, timings and most-used

@@ -14,10 +14,7 @@ const profiles = require("../profiles");
 const router = express.Router();
 
 // admin.js guards /api/admin too; this router does not lean on mount order.
-router.use("/api/admin", (req, res, next) => {
-  if (!realtime.isAdmin(req)) return res.status(403).json({ error: "Admin access required" });
-  next();
-});
+router.use("/api/admin", realtime.adminOnly);
 
 const answer = (build) => async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
@@ -40,7 +37,6 @@ router.get("/api/admin/home", answer(async () => ({
   summary: await require("../lib/adminsummary").gather(),
   ...require("../lib/activity").gather(),
   reports: openReports(),
-  requests: require("./requests").pending(),
   jobs: require("../media/downloads").list().filter((j) => UNDERWAY.has(j.status)),
 })));
 // The live part alone, for the screen that shows who is watching.

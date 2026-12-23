@@ -12,7 +12,7 @@ test("the failure answer of /api/discover/collection has every key of a real one
   const real = similar.collection;
   similar.collection = async () => { throw new Error("the catalogue is unreachable"); };
   const app = express();
-  app.use(require("../src/routes/requests"));
+  app.use(require("../src/routes/discover"));
   const server = http.createServer(app);
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   const base = `http://127.0.0.1:${server.address().port}`;

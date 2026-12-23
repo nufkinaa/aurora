@@ -1,5 +1,5 @@
 // Library: how much room is left, what is on its way, and every film and show.
-import { h, nm, call, shared, forget, row, section, words, icon, cover, btn, empty, n, bytes, ago } from "/admin/core.js";
+import { h, nm, call, shared, forget, row, section, words, cover, btn, empty, seek, n, bytes, ago } from "/admin/core.js";
 import { tiles } from "/admin/places.js";
 import { jobRow, underway, hearJobs, stop } from "/admin/downloads.js";
 import { answers, downloadRow, open } from "/admin/waits.js";
@@ -47,7 +47,7 @@ const view = (d, s) => {
         ${row({ to: "library/downloads", ic: "down", name: now.length > 4 ? `All ${now.length} on the way` : now.length || asks.length ? "All downloads" : "Nothing is downloading", note: failed ? `${n(failed, "download")} failed lately` : now.length || asks.length ? "" : "See what came before" })}</div>`)}
     </div>
     <section data-k="titles"><header><h2>${n(d.titles.length, "title")}</h2></header>
-      ${d.titles.length ? h`<label class="seek"><span class="sr">Find a title</span>${icon("find")}<input type="search" placeholder="Find a title" data-input="q" autocomplete="off" enterkeyhint="search"></label>
+      ${d.titles.length ? h`${seek(s, "Find a title")}
       ${q ? "" : words("sort", sort, Object.entries(SORTS).map(([k, v]) => [k, v[0]]))}
       ${all.length ? h`<div class="rows">${all.slice(0, show).map(titleRow)}</div>` : h`<p class="still">${q ? "No title by that name." : "Somebody watched everything here."}</p>`}
       ${all.length > show ? btn("more", `Show more of ${all.length}`, { cls: "more" }) : ""}` : empty("The library is empty. Films and shows land here when they finish downloading, or when you add a file.")}

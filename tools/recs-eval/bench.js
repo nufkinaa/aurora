@@ -111,7 +111,7 @@ const arg = (n, d) => { const i = process.argv.indexOf(`--${n}`); return i > -1 
   const app = express();
   app.use(express.json());
   app.use(S("routes/api"));
-  app.use(S("routes/requests"));
+  app.use(S("routes/discover"));
   const server = http.createServer(app);
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   const base = `http://127.0.0.1:${server.address().port}`;

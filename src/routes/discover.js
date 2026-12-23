@@ -1,27 +1,11 @@
-// Content requests: viewers ask for titles, admins fulfill them.
-// When a scan finds a matching title, the request auto-resolves.
-const path = require("path");
-const crypto = require("crypto");
+// What is out there: the catalogue Browse shows, a title's full details, and the
+// shelves on its page ("More like this", its series, its director).
 const express = require("express");
-const config = require("../config");
-const scanner = require("../media/scanner");
-const realtime = require("../realtime");
-const { JsonStore } = require("../lib/jsonstore");
-const { wordsOf: normalize } = require("../lib/util");
-
-const store = new JsonStore(path.join(config.DATA_DIR, "requests.json"), []);
-const router = express.Router();
-
-// Guard our own /api/admin endpoints. admin.js applies the same gate, but
-// relying on it would make this router's security depend on mount order.
-router.use("/api/admin", (req, res, next) => {
-  if (!realtime.isAdmin(req)) return res.status(403).json({ error: "Admin access required" });
-  next();
-});
 const discover = require("../media/discover");
 const imdb = require("../media/imdb");
 
-// Browsable catalogs for the Requests storefront
+const router = express.Router();
+
 router.get("/api/discover", async (req, res) => {
   try {
     res.json(await discover.trending());
@@ -152,90 +136,5 @@ router.get("/api/discover/collection/:type/:id", async (req, res) => {
     res.json({ collection: null, director: null, creator: null, network: null });
   }
 });
-
-router.get("/api/requests", (req, res) => {
-  res.json(store.data);
-});
-
-router.post("/api/requests", (req, res) => {
-  const { title, type, note, profile } = req.body || {};
-  if (!title || !String(title).trim()) {
-    return res.status(400).json({ error: "title required" });
-  }
-
-  const clean = String(title).trim().slice(0, 80);
-
-  // Already in the library?
-  const existing = scanner
-    .allItems()
-    .find((i) => normalize(i.title) === normalize(clean));
-  if (existing) {
-    return res.json({ alreadyAvailable: existing });
-  }
-
-  // Duplicate pending request?
-  const dupe = store.data.find(
-    (r) => r.status === "pending" && normalize(r.title) === normalize(clean)
-  );
-  if (dupe) return res.json({ request: dupe, duplicate: true });
-
-  const request = {
-    id: crypto.randomBytes(5).toString("hex"),
-    title: clean,
-    type: type === "show" ? "show" : "movie",
-    note: note ? String(note).slice(0, 200) : "",
-    profile: profile ? String(profile).slice(0, 24) : null,
-    status: "pending",
-    at: new Date().toISOString(),
-  };
-  store.data.unshift(request);
-  if (store.data.length > 200) store.data.pop();
-  store.save();
-
-  realtime.broadcastAdmins({ type: "request_new", request });
-  res.json({ request });
-});
-
-// Admin: change request status
-router.post("/api/admin/requests/:id/status", (req, res) => {
-  const request = store.data.find((r) => r.id === req.params.id);
-  if (!request) return res.status(404).json({ error: "Not found" });
-
-  const { status } = req.body || {};
-  if (!["pending", "added", "declined"].includes(status)) {
-    return res.status(400).json({ error: "bad status" });
-  }
-  request.status = status;
-  request.resolvedAt = new Date().toISOString();
-  store.save();
-
-  realtime.broadcastAll({ type: "request_update", request });
-  res.json({ request });
-});
-
-// After every scan, auto-resolve pending requests that now exist
-scanner.events.on("scanned", (info) => {
-  if (info && info.changed === false) return; // the library holds what it held
-  let changed = false;
-  for (const r of store.data) {
-    if (r.status !== "pending") continue;
-    const hit = scanner
-      .allItems()
-      .find((i) => normalize(i.title) === normalize(r.title));
-    if (hit) {
-      r.status = "added";
-      r.resolvedAt = new Date().toISOString();
-      changed = true;
-      realtime.broadcastAll({ type: "request_update", request: r });
-    }
-  }
-  if (changed) store.save();
-});
-
-// How many title requests still need an answer (the admin tab badge).
-router.pendingCount = () =>
-  store.data.filter((r) => r.status === "pending").length;
-
-router.pending = () => store.data.filter((r) => r.status === "pending");
 
 module.exports = router;

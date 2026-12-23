@@ -3,6 +3,8 @@
 //
 //  - AURORA_HOME: config.json, .env and data/ are a temp folder of the test
 //    file's own, never the repo's (src/config.js).
+//  - The temp folder itself is one of this run's own, removed when it ends: what
+//    a test leaves lying there goes with it.
 //  - AURORA_TOOLS: where ffmpeg & co live is looked up once, by the process
 //    that starts the test files, not by each of them (about a second each).
 //  - The helpers a test starts keep normal priority. Production runs many of
@@ -37,6 +39,9 @@ if (!root) {
   }
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), `${PREFIX}${process.pid}-`));
   process.env.AURORA_TEST_ROOT = dir;
+  const temp = path.join(dir, "tmp");
+  fs.mkdirSync(temp);
+  for (const name of ["TMPDIR", "TEMP", "TMP"]) process.env[name] = temp;
   process.on("exit", () => remove(dir));
   if (!process.env.AURORA_TOOLS) {
     process.env.AURORA_TOOLS = JSON.stringify(require("../../src/lib/whichtools").locate(["ffmpeg", "ffprobe", "tesseract", "aria2c", "python", "python3"]));

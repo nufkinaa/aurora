@@ -15,18 +15,7 @@ const libfiles = require("../lib/libfiles");
 
 const router = express.Router();
 
-const adminOnly = (req, res, next) => {
-  if (!realtime.isAdmin(req)) {
-    // a password WAS offered and it was wrong: one for the healer's "someone is guessing" count
-    if ((req.query && req.query.pw) || req.headers["x-admin-password"]) {
-      try { require("../lib/signals").hit("auth-fail", realtime.clientIp(req)); } catch {}
-    }
-    return res.status(403).json({ error: "Admin access required" });
-  }
-  next();
-};
-
-router.use("/api/admin", adminOnly);
+router.use("/api/admin", realtime.adminOnly);
 
 router.get("/api/admin/overview", (req, res) => {
   const { movies, shows } = scanner.index;
@@ -587,8 +576,10 @@ router.get("/api/admin/healer", (req, res) => {
 });
 router.post("/api/admin/healer/run", async (req, res) => {
   try {
-    await require("../lib/healer").run();
-    res.json({ ok: true, ...require("../lib/healer").status() });
+    const healer = require("../lib/healer");
+    for (const id of ["backups", "updates"]) healer.forget(id); // (asked by hand: look, do not remember)
+    await healer.run();
+    res.json({ ok: true, ...healer.status() });
   } catch (e) {
     res.status(500).json({ error: (e && e.message) || "the round failed" });
   }
@@ -1047,8 +1038,10 @@ router.get("/api/admin/aria2-limits", async (req, res) => {
 router.post("/api/admin/aria2-limits", async (req, res) => {
   const aria2 = require("../media/aria2");
   const settings = require("../lib/settings");
-  const download = String((req.body && req.body.download) ?? "0").trim().toUpperCase();
-  const upload = String((req.body && req.body.upload) ?? "0").trim().toUpperCase();
+  // (what is not sent stays as it is: another open page may have changed it)
+  const limitOf = (sent, saved) => String(sent ?? saved ?? "0").trim().toUpperCase();
+  const download = limitOf(req.body && req.body.download, settings.data.aria2MaxDownload);
+  const upload = limitOf(req.body && req.body.upload, settings.data.aria2MaxUpload);
   if (!ARIA2_LIMIT.test(download) || !ARIA2_LIMIT.test(upload)) {
     return res.status(400).json({ error: "limits look like 0 (unlimited), 500K or 5M" });
   }

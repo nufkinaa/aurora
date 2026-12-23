@@ -49,7 +49,6 @@ const SEEDS = {
   "watch-sessions.json": () => Array.from({ length: 300 }, (_, i) => session(i)),
   "downloads.json": () => Array.from({ length: 12 }, (_, i) => ({ id: `d${i}`, infoHash: `ih${i}`, type: "movie", title: `Film ${i}`, status: i % 2 ? "done" : "downloading", progress: i / 12, files: [{ name: "a.mkv", size: 123 }] })),
   "uploads.json": () => [{ id: "u1", name: "home video.mp4", parts: [{ received: 3 }, { received: 0 }], status: "receiving" }],
-  "requests.json": () => [{ id: "r1", title: "Dune", status: "open", by: "Ann" }, { id: "r2", title: "Heat", status: "done", by: "Bob" }],
   "reports.json": () => ({ reports: [{ id: "x1", text: "stutter", at: now, status: "open", errors: ["e1"] }] }),
   "replacements.json": () => ({ list: [{ id: "rp1", status: "done", title: "Arrival" }] }),
   "auth-log.json": () => ({ events: Array.from({ length: 50 }, (_, i) => ({ at: now - i, ip: "1.1.1.1", ok: i % 3 !== 0, who: "ann" })) }),
@@ -64,7 +63,6 @@ const MUTATE = {
   "watch-sessions.json": (d) => { d.unshift(session(999)); d[3].position = 12345; d.splice(10, 1); d.length = 290; },
   "downloads.json": (d) => { d.unshift({ id: "dn", status: "queued" }); d[2].progress = 1; d.splice(5, 1); },
   "uploads.json": (d) => { d[0].parts[1].received = 2; d.push({ id: "u2", parts: [], status: "receiving" }); },
-  "requests.json": (d) => { d.unshift({ id: "r3", title: "Up", status: "open" }); d[2].status = "done"; },
   "reports.json": (d) => { d.reports.unshift({ id: "x2", text: "no sound" }); d.reports[1].status = "closed"; },
   "replacements.json": (d) => { d.list.unshift({ id: "rp2", status: "running" }); },
   "auth-log.json": (d) => { d.events.push({ at: now + 1, ok: true }); d.events.splice(0, 5); },
@@ -328,13 +326,13 @@ test("damaged with nothing good anywhere: started from defaults and recorded (a 
   assert.ok(!js.SQLITE_STORES.has("profiles.json") && !js.SQLITE_STORES.has("sessions.json") && !js.SQLITE_STORES.has("settings.json"), "the critical stores stay JSON files with their safe mode");
   const dir = tmp();
   try {
-    const file = path.join(dir, "requests.json");
+    const file = path.join(dir, "downloads.json");
     fs.writeFileSync(file, "{not json");
     let s;
     const lines = quiet(() => { s = new JsonStore(file, [], { backupLookup: () => null }); });
     assert.ok(lines.some((l) => /^Corrupt store .+ starting from defaults/.test(l)));
     assert.ok(files(dir).some((n) => /\.corrupt-\d+$/.test(n)), "kept");
-    assert.ok(I.readRecoveries(dir).some((r) => r.store === "requests.json"), "recorded for the admin page");
+    assert.ok(I.readRecoveries(dir).some((r) => r.store === "downloads.json"), "recorded for the admin page");
     forget(s);
   } finally {
     rm(dir);
@@ -468,9 +466,9 @@ test("two processes writing the same store (no server owns the folder): last wri
 test("a process that does not own the folder reads the database but writes nothing — and moves nothing", { skip }, () => {
   const dir = tmp();
   try {
-    write(path.join(dir, "requests.json"), SEEDS["requests.json"]());
+    write(path.join(dir, "downloads.json"), SEEDS["downloads.json"]());
     write(path.join(dir, "reports.json"), SEEDS["reports.json"]());
-    let s = open(path.join(dir, "requests.json"), []);
+    let s = open(path.join(dir, "downloads.json"), []);
     assert.equal(s.backend, "sqlite");
     forget(s);
     sq.closeAll();
@@ -478,19 +476,19 @@ test("a process that does not own the folder reads the database but writes nothi
     fs.writeFileSync(path.join(dir, js.OWNER_FILE), JSON.stringify({ pid: process.ppid || 1, at: new Date().toISOString() }));
     const r = spawnSync(process.execPath, ["-e", `
       const { JsonStore } = require(${JSON.stringify(JSONSTORE)});
-      const a = new JsonStore(${JSON.stringify(path.join(dir, "requests.json"))}, []);
+      const a = new JsonStore(${JSON.stringify(path.join(dir, "downloads.json"))}, []);
       const b = new JsonStore(${JSON.stringify(path.join(dir, "reports.json"))}, { reports: [] });
       const n = a.data.length;
       a.data.push({ id: "foreign" }); a.flush(); b.flush();
       process.stdout.write(JSON.stringify({ a: a.backend, n, b: b.backend, bn: b.data.reports.length }));
     `], { encoding: "utf8", timeout: 30000 });
     const out = JSON.parse(r.stdout);
-    assert.equal(out.n, 2, "read from the database");
+    assert.equal(out.n, 12, "read from the database");
     assert.equal(out.b, "json", "reports.json is not moved by a process that does not own the folder");
     assert.ok(fs.existsSync(path.join(dir, "reports.json")));
     fs.unlinkSync(path.join(dir, js.OWNER_FILE));
-    s = open(path.join(dir, "requests.json"), []);
-    assert.equal(s.data.length, 2, "its write was refused");
+    s = open(path.join(dir, "downloads.json"), []);
+    assert.equal(s.data.length, 12, "its write was refused");
     forget(s);
   } finally {
     rm(dir);
@@ -663,8 +661,8 @@ test("writes that keep failing: unsaved and retried, then the store goes back to
 test("start empty on purpose (.start-empty) works for a store in SQLite too", { skip }, () => {
   const dir = tmp();
   try {
-    const file = path.join(dir, "requests.json");
-    write(file, SEEDS["requests.json"]());
+    const file = path.join(dir, "downloads.json");
+    write(file, SEEDS["downloads.json"]());
     let s = open(file, []);
     forget(s);
     sq.closeAll();
@@ -688,7 +686,7 @@ test("the checkpoint worker runs without the server's preloads (-r …), and a p
     const r = spawnSync(process.execPath, ["-r", pre, "-e", `
       const { JsonStore } = require(${JSON.stringify(JSONSTORE)});
       const sq = require(${JSON.stringify(SQLITESTORE)});
-      const s = new JsonStore(${JSON.stringify(path.join(dir, "requests.json"))}, []);
+      const s = new JsonStore(${JSON.stringify(path.join(dir, "downloads.json"))}, []);
       s.data.push({ id: 1 }); s.flush();
       Promise.resolve(sq._internals.dbFor(${JSON.stringify(dir)}).checkpoint()).then(() => {
         s.data.push({ id: 2 }); s.flush();
@@ -698,7 +696,7 @@ test("the checkpoint worker runs without the server's preloads (-r …), and a p
     assert.equal(r.status, 0, r.stderr); // (null: it hung and was stopped)
     assert.match(r.stdout, /worker$/, "checkpoints run in the worker");
     sq.closeAll();
-    const s = open(path.join(dir, "requests.json"), []);
+    const s = open(path.join(dir, "downloads.json"), []);
     assert.deepEqual(s.data, [{ id: 1 }, { id: 2 }]);
     forget(s);
   } finally {

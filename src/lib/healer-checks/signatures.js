@@ -27,7 +27,7 @@ const SIGNATURES = [
     id: "crash", title: "Unexpected error", level: "fail",
     re: /\[uncaughtException\]|\[unhandledRejection\]/, // server.js
     means: "Aurora hit an error nothing was prepared for. It kept running, but whatever it was doing at that moment was dropped.",
-    setting: "Server → What the server wrote → Errors: the lines starting [uncaughtException] say where it happened.",
+    setting: "Server → Server log → Errors: the lines starting [uncaughtException] say where it happened.",
   },
   {
     id: "disk-full", title: "A drive is full", level: "fail",
@@ -51,7 +51,7 @@ const SIGNATURES = [
     id: "permission", title: "Access refused", level: "warn",
     re: /\bEACCES\b|\bEPERM\b|permission denied|operation not permitted/i,
     means: "Aurora was refused access to a file or folder. Whatever lives there cannot be read, saved or cleaned up.",
-    setting: "Give the account Aurora runs under full access to the folder named in the line (Server → What the server wrote).",
+    setting: "Give the account Aurora runs under full access to the folder named in the line (Server → Server log).",
   },
   // ---- its own records ----
   {

@@ -234,7 +234,7 @@ app.use(require("./src/routes/ai"));
 app.use(require("./src/routes/admin"));
 app.use(require("./src/routes/admin-overview")); // what the admin screens open with
 app.use(require("./src/routes/uploads")); // admin "Add your own file": uploads and Drive/Dropbox/web links (media/uploads.js)
-app.use(require("./src/routes/requests"));
+app.use(require("./src/routes/discover"));
 app.use(require("./src/routes/torrent"));
 app.use(require("./src/routes/downloads"));
 app.use(require("./src/routes/replace")); // "Problem with this copy? → Get another version" (media/replace.js)

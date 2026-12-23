@@ -247,6 +247,8 @@ export const words = (act, chosen, options) =>
 export const section = (title, inside, side = "") => h`<section data-k="${title}"><header><h2>${title}</h2>${side}</header>${inside}</section>`;
 // The house in numbers: { to, of (its place), ic, value, label, note, cls }
 export const numbers = (all) => h`<nav class="numbers" data-k="numbers">${all.map((x) => h`<a href="#/${x.to}" class="t${x.of} ${x.cls || ""}" data-k="${x.label}">${icon(x.ic)}<b>${x.value}</b><span>${x.label}</span><small>${x.note || ""}</small></a>`)}</nav>`;
+// The field that narrows a list (its word is kept in s.ui.q, as the list is).
+export const seek = (s, label) => h`<label class="seek" data-k="seek"><span class="sr">${label}</span>${icon("find")}<input type="search" value="${s.ui.q || ""}" placeholder="${label}" data-input="q" enterkeyhint="search" autocomplete="off"></label>`;
 export const empty = (text, act = "") => h`<div class="empty">${arc()}<p>${text}</p>${act}</div>`;
 export const waiting = (rows = 4) => h`<div class="hold" aria-label="Loading">${Array.from({ length: rows }, () => h`<i></i>`)}</div>`;
 

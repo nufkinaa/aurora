@@ -1,12 +1,13 @@
 // Home: is everything all right, the house in numbers, what waits for you, who is watching.
-import { h, nm, call, shared, useClock, row, section, arc, numbers, n, bytes, dur, ago, list, line } from "/admin/core.js";
-import { answers, open, joinRow, resetRow, downloadRow, problems, fixing } from "/admin/waits.js";
+import { h, nm, call, shared, useClock, row, section, arc, numbers, n, bytes, dur, ago, line } from "/admin/core.js";
+import { answers, open, gone, joinRow, resetRow, downloadRow, problems, fixing } from "/admin/waits.js";
 import { stamp, nowList, screenButtons, hearLive, liveNews } from "/admin/live.js";
 import { jobRow, hearJobs, stop, speed, underway } from "/admin/downloads.js";
 import { fill, tiles } from "/admin/places.js";
 
 const verdict = (d, waits) => {
-  if (line.down) return { cls: "bad", head: "Aurora is not answering", say: `Nobody can watch. It stopped ${ago(line.down)}.` };
+  if (line.down && !navigator.onLine) return { cls: "asks", head: "This device is offline", say: "What you see is from before. Aurora may be fine." };
+  if (line.down) return { cls: "bad", head: "Aurora is not answering", say: `The last answer came ${ago(line.down)}. Unless it is only this device's connection, nobody can watch.` };
   const bad = d.summary.needs;
   const w = d.counts.watching;
   const who = w ? `${n(w, "person is", "people are")} watching.` : "Nobody is watching right now.";
@@ -33,13 +34,12 @@ const house = (d) => {
 const view = (d) => {
   d.jobs = d.jobs.filter(underway); // (one that finished drops out)
   const s = d.summary;
-  const reports = d.reports.length;
-  const asked = d.requests.length;
+  const sent = d.reports.filter((r) => !gone.has(r.id));
+  const reports = sent.length;
   const upd = s.waiting.update;
   const all = [
     ...open(s.waiting.people).map(joinRow), ...open(s.waiting.resets).map(resetRow), ...open(s.waiting.downloads).map(downloadRow),
-    reports ? row({ to: reports === 1 ? `reports/${d.reports[0].id}` : "reports", ic: "flag", cls: "asks", name: reports === 1 ? "Somebody reported a problem" : `${reports} problems were reported`, note: nm(d.reports[0].text || "") }) : null,
-    asked ? row({ to: "requests", ic: "wish", cls: "asks", name: asked === 1 ? h`${nm(d.requests[0].profile || "Somebody")} asks for ${nm(d.requests[0].title)}` : `${asked} films and shows are asked for`, note: asked > 1 ? nm(list(d.requests.map((r) => r.title), 2)) : `Asked ${ago(d.requests[0].at)}` }) : null,
+    reports ? row({ to: reports === 1 ? `reports/${sent[0].id}` : "reports", ic: "flag", cls: "asks", name: reports === 1 ? "Somebody reported a problem" : `${reports} problems were reported`, note: nm(sent[0].text || "") }) : null,
     upd ? row({ k: "update", to: "server", ic: "again", cls: "plain", name: upd.available ? "A new version is ready" : "Restart to finish the update", note: `You have ${s.version}` }) : null,
   ].filter(Boolean);
   const v = verdict(d, all.length);
@@ -74,6 +74,6 @@ export default {
     every: 15,
     tick: (s) => { if (s.data.now.length) s.draw(); },
     heard: (m, s) => { hearLive(m, s); hearJobs(m, s); },
-    news: [...liveNews, "request_new", "request_update", "profile_request_new", "password_reset_request", "report_new", "download_new", "healer_update"],
+    news: [...liveNews, "profile_request_new", "password_reset_request", "report_new", "download_new", "healer_update"],
   },
 };

@@ -56,7 +56,7 @@ const REBUILDABLE = new Set(["metadata-cache.json", "online-metadata.json", "ocr
 // (tests).
 const SQLITE_STORES = new Set([
   "watch-sessions.json",
-  "downloads.json", "uploads.json", "requests.json", "reports.json", "replacements.json", "auth-log.json",
+  "downloads.json", "uploads.json", "reports.json", "replacements.json", "auth-log.json",
   "sub-audiosync.json", "sub-langs.json", "intro-auto.json", "intro-prints.json", "healer.json",
 ]);
 

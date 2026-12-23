@@ -74,7 +74,8 @@ header > a, header > button { color: var(--ink2); font-size: 15px; font-weight: 
 .chev { color: var(--ink3); margin: 0 -4px 0 -6px; }
 .chev svg { width: 18px; height: 18px; }
 .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--ink3); flex: none; align-self: flex-start; margin-top: 7px; }
-@media (max-width: 560px) { .wrong { flex-wrap: wrap; } .wrong .grow { flex-basis: calc(100% - 40px); } .wrong .btn { margin-left: 38px; } }
+/* (on a phone the answers stand under the words, which then have the whole line) */
+@media (max-width: 560px) { .wrong, .asks { flex-wrap: wrap; } .wrong > .grow, .asks > .grow { flex-basis: calc(100% - 40px); } .wrong > .btn, .asks > .grow + .btn { margin-left: 38px; } }
 .wrong .dot { background: var(--red); } .wrong .ic { color: var(--red); }
 .good .dot, .dot.good { background: var(--green); }
 /* the house in numbers */
@@ -144,6 +145,7 @@ button.row { width: 100%; } .here .ic { color: var(--green); } .asks .ic { color
 .sw::before, .sw { overflow: visible; }
 .words { display: flex; gap: 22px; overflow-x: auto; scrollbar-width: none; margin: 0 calc(-1 * var(--side)); padding: 0 var(--side); }
 .words button { padding: 10px 0; font-size: 16px; font-weight: 600; color: var(--ink3); white-space: nowrap; }
+@media (max-width: 380px) { .words { gap: 16px; } .words button { font-size: 15px; } }
 .words [aria-selected=true] { color: #fff; font-weight: 680; }
 
 /* fields */
@@ -269,6 +271,7 @@ body:has(dialog[open]) #toast { inset: calc(14px + env(safe-area-inset-top)) aut
   .side .mark { display: flex; align-items: center; gap: 11px; font-size: 18px; font-weight: 700; letter-spacing: -.02em; margin: 0 10px 16px; } .side .mark img { border-radius: 9px; }
   .place { padding-bottom: 9px; }
   .place a { display: flex; align-items: center; gap: 11px; min-height: 28px; padding: 3px 10px; border-radius: 11px; corner-shape: squircle; font-size: 14px; line-height: 1.3; font-weight: 540; color: var(--ink2); transition: color .15s, background .15s; }
+  .side a:focus-visible { outline-offset: -2px; border-radius: 11px; }
   .place svg { width: 17px; height: 17px; color: var(--ink3); transition: color .15s; }
   .place > a { min-height: 34px; font-size: 16px; font-weight: 650; letter-spacing: -.01em; color: var(--ink); } .place > a svg { width: 20px; height: 20px; color: var(--c); }
   .pages a { padding-left: 12px; }

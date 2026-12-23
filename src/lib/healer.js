@@ -353,13 +353,18 @@ const checkAria2 = async () => {
     note("engine respawn", `aria2 was down with ${q.activeCount + q.approvedWaiting} job(s) wanting it — pumped the queue`);
     return { status: "warn", summary: "engine was down while jobs were waiting", healed: "restarted it through the queue" };
   }
-  const ok = await withTimeout(aria2.ping().then(() => true).catch(() => false), 6000, false);
-  if (ok) return { status: "ok", summary: `engine answering · ${q.activeCount} of ${q.maxActive} slots busy` };
+  const answers = () => withTimeout(aria2.ping().then(() => true).catch(() => false), 6000, false);
+  // (asked twice: one that is only just starting, or busy for a moment, is not a dead one)
+  if (await answers() || (await new Promise((r) => setTimeout(r, 4000)), await answers())) return { status: "ok", summary: `engine answering · ${q.activeCount} of ${q.maxActive} slots busy` };
   // running but deaf: a hung daemon fails every poll, every add, forever
   aria2.shutdown();
   downloads.pumpNow();
   note("engine respawn", "aria2 stopped answering its RPC — killed and restarted");
-  return { status: "fail", summary: "engine stopped answering", healed: "killed and restarted it" };
+  // put right already; it is a fault for a person when it keeps happening
+  const now = Date.now();
+  state.deaf = [...(state.deaf || []).filter((t) => now - t < 3600e3), now];
+  const often = state.deaf.length;
+  return { status: often > 2 ? "fail" : "warn", summary: often > 2 ? `Downloads keep stopping: the part that fetches them had to be started again ${often} times within an hour` : "It had stopped answering and was started again", healed: "killed and restarted it" };
 };
 
 const checkDownloads = async () => {

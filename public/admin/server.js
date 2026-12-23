@@ -43,6 +43,8 @@ const serverView = (d, s) => {
     </div></div>`;
 };
 
+const lines = (all) => [...all].sort((a, b) => b.n * b.meanMs - a.n * a.meanMs).slice(0, 40)
+  .map((r) => `${r.group}: ${r.n}, mean ${r.meanMs} ms, 95% ${r.p95Ms}, 99% ${r.p99Ms}, longest ${r.maxMs}${r.s5 ? `, ${r.s5} failed` : ""}${r.aborted ? `, ${r.aborted} left early` : ""}`).join("\n");
 // Everything a helper needs to find a fault, as plain text.
 const report = async () => {
   const get = (path) => soft(path).catch(() => null);
@@ -54,7 +56,7 @@ const report = async () => {
     part("Checks that are not fine", healer && healer.last && healer.last.checks.filter((c) => /fail|warn/.test(c.status))), part("Healer events", healer && healer.events && healer.events.slice(0, 20)),
     part("Watching", home && home.now), part("Downloads that are not finished", jobs && jobs.filter((j) => !/^(done|declined|canceled)$/.test(j.status)).slice(0, 30)),
     part("Drives", drives && drives.drives), part("Encoding", encoding), part("Backups", backups && { last: backups.last, drill: backups.drill, advice: backups.advice, count: backups.snapshots.length }),
-    part("Stores with a problem", stores && stores.stores.filter((x) => x.safeMode || x.unsavedSince || x.failures)), part("Server", server), part("Health", health), part("Metrics", metrics),
+    part("Stores with a problem", stores && stores.stores.filter((x) => x.safeMode || x.unsavedSince || x.failures)), part("Server", server), part("Health", health), part("Metrics", metrics && { ...metrics, requests: undefined }), part("Requests (the 40 that took the most time)", metrics && lines(metrics.requests)),
     part("Warnings and errors in the log", logs && logs.entries.map((e) => `${new Date(e.t).toISOString()} ${e.level} ${e.msg}`).join("\n")), part("Usage and app health", usage && usage.text)].join("\n").replace(/\n{3,}/g, "\n\n");
 };
 

@@ -1,5 +1,5 @@
 // Downloads: what is on its way, what waits, what came; and the rules they follow.
-import { h, nm, raw, call, post, row, btn, words, section, toggle, track, icon, ask, toast, later, n, bytes, dur, when, ms } from "/admin/core.js";
+import { h, nm, raw, call, post, row, btn, words, section, seek, toggle, track, icon, ask, toast, later, n, bytes, dur, when, ms } from "/admin/core.js";
 import { answers, downloadRow, open } from "/admin/waits.js";
 
 const OVER = new Set(["done", "error", "failed", "declined", "canceled", "cancelled", "removed"]);
@@ -18,7 +18,7 @@ const state = (j) => {
   if (j.phase === "copying") return "Putting it in the library";
   if (j.note) return j.note;
   if (st === "slow") return "Slow";
-  return j.downloadSpeed ? speed(j.downloadSpeed) : "Starting";
+  return j.downloadSpeed ? speed(j.downloadSpeed) : j.progress ? "Waiting for somebody who shares it" : "Looking for people who share it";
 };
 export const jobRow = (j) => {
   const stuck = j.health && /stalled|dead/.test(j.health.state);
@@ -57,7 +57,7 @@ const view = (d, s) => {
     ${section("On the way", now.length ? h`<div class="rows">${now.map(jobRow)}</div>` : h`<p class="still">Nothing is downloading.</p>`)}
     <section data-k="over"><header><h2>Before</h2></header>
       ${words("which", which, [["done", "Came"], ...(failed.length ? [["failed", `Failed ${failed.length}`]] : []), ["other", "Stopped"]])}
-      ${over.length > 12 ? h`<label class="seek" data-k="seek"><span class="sr">Find a title or a person</span>${icon("find")}<input type="search" placeholder="A title or a person" data-input="q" autocomplete="off"></label>` : ""}
+      ${over.length > 12 ? seek(s, "Find a title or a person") : ""}
       ${rest.length ? h`<div class="rows">${rest.slice(0, show).map(overRow)}</div>${rest.length > show ? btn("more", `Show more of ${rest.length}`, { cls: "more" }) : ""}` : h`<p class="still">Nothing here.</p>`}
       ${which === "failed" && failed.length > 1 ? btn("clearall", "Clear all failed", { cls: "more" }) : ""}
     </section>`;
@@ -112,16 +112,14 @@ const rulesView = ({ limits: L, night }) => {
       ${o.on ? h`<p class="still">${night.making ? h`Now: ${nm(night.making.label)}, ${Math.round((night.making.progress || 0) * 100)}%${night.making.paused ? ", paused while somebody watches" : ""}.` : night.prepared.length ? `${n(night.prepared.length, "film or episode", "films and episodes")} ready.` : ""} ${night.nextRunAt ? `Next time: ${when(night.nextRunAt)}.` : ""}</p>${btn("run", "Do it now", { cls: "more" })}` : ""}`)}`;
 };
 const saveLimits = async (s, patch) => {
-  const { download, upload } = s.data.limits.saved;
-  await post("/api/admin/aria2-limits", { download, upload, ...patch });
+  await post("/api/admin/aria2-limits", patch); // (only what changed: another page may be open)
   toast("Saved");
   return s.load({ quiet: true });
 };
 const saveNight = async (s, patch) => {
   Object.assign(s.data.night.settings, patch);
   s.draw();
-  const { on, from, to, budgetPct, aheadEpisodes } = s.data.night.settings;
-  try { await post("/api/admin/overnight/settings", { on, from, to, budgetPct, aheadEpisodes }); toast("Saved"); } finally { s.load({ quiet: true }); }
+  try { await post("/api/admin/overnight/settings", patch); toast("Saved"); } finally { s.load({ quiet: true }); }
 };
 
 export default {

@@ -1,6 +1,6 @@
 // The server's quieter corners: converting video, the network, the apps,
 // Clipwave's keys, and what the server wrote.
-import { h, nm, call, post, del, row, btn, words, section, icon, ask, sheet, buttons, copy, toast, n, bytes, ago, when } from "/admin/core.js";
+import { h, nm, call, post, del, row, btn, words, section, seek, ask, sheet, buttons, copy, toast, n, bytes, ago, when } from "/admin/core.js";
 import { pick } from "/admin/downloads.js";
 
 // ---------- converting video ----------
@@ -70,7 +70,7 @@ const LOG = "/api/admin/logs";
 const logView = (d, s) => {
   const shown = d.entries;
   return h`<div data-k="which">${words("level", s.ui.level || "warn", [["error", "Errors"], ["warn", "And warnings"], ["all", "Everything"]])}</div>
-    <label class="seek" data-k="seek"><span class="sr">Find in the log</span>${icon("find")}<input type="search" placeholder="Find a word" data-input="q" autocomplete="off"></label>
+    ${seek(s, "Find a word")}
     ${shown.length ? h`<ol class="log" data-k="log">${shown.map((e) => h`<li data-k="${e.id}" class="${e.level}"><time>${when(e.t)}</time>${e.msg}</li>`)}</ol>
     <div class="ends start">${shown.length >= (s.ui.limit || 150) ? btn("more", "Show older", { cls: "quiet" }) : ""}${btn("copylog", "Copy for Claude", { cls: "glass" })}</div>` : h`<p class="still">${s.ui.q ? "Nothing with that word." : "Nothing wrong was written since Aurora started."}</p>`}`;
 };

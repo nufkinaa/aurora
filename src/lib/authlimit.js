@@ -22,7 +22,7 @@ const retryAfter = (key, max = FAIL_MAX, windowMs = FAIL_WINDOW) => {
 };
 const recordFail = (key) => {
   // the healer reads these as a statistic ("many refusals from one address")
-  if (/^(ip|unlock):(?!p:)/.test(key)) { try { require("./signals").hit("auth-fail", key.replace(/^(ip|unlock):/, "")); } catch {} }
+  if (/^(ip|unlock|admin):(?!p:)/.test(key)) { try { require("./signals").hit("auth-fail", key.replace(/^(ip|unlock|admin):/, "")); } catch {} }
   const list = fails.get(key) || [];
   list.push(Date.now());
   fails.set(key, list);

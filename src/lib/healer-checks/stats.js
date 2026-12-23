@@ -144,7 +144,7 @@ const judgeSessions = (recent, base) => {
   const r = rate(recent.abnormal, recent.ended);
   const b = base && base.ended >= 10 ? rate(base.abnormal, base.ended) : 0.05;
   if (recent.abnormal >= 3 && r >= Math.max(0.2, 2 * b + 0.1)) {
-    return [{ level: "warn", title: "Viewers are being cut off", text: `${recent.abnormal} of the last ${recent.ended} viewings ended in the middle of the film right after a stall or an error — people gave up, or the player did.`, evidence: `${pc(r)} ended abnormally (usual: ${base && base.ended >= 10 ? pc(b) : "no baseline yet"})`, setting: "The Playback line and Server → What the server wrote (find: play) say which titles." }];
+    return [{ level: "warn", title: "Viewers are being cut off", text: `${recent.abnormal} of the last ${recent.ended} viewings ended in the middle of the film right after a stall or an error — people gave up, or the player did.`, evidence: `${pc(r)} ended abnormally (usual: ${base && base.ended >= 10 ? pc(b) : "no baseline yet"})`, setting: "The Playback line and Server → Server log (find: play) say which titles." }];
   }
   return [];
 };

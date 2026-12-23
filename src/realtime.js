@@ -7,6 +7,7 @@ const config = require("./config");
 const telemetry = require("./telemetry");
 const { JsonStore } = require("./lib/jsonstore");
 const netaddr = require("./lib/netaddr");
+const authlimit = require("./lib/authlimit");
 const { deviceWord } = require("./lib/util");
 // Imports that have to stay inside functions (circular), asked for once instead of
 // on every call (lib/lazy.js): one runs per socket per broadcast.
@@ -358,13 +359,30 @@ const validAdminPassword = (pw) => {
   const b = crypto.createHash("sha256").update(config.ADMIN_PASSWORD).digest();
   return crypto.timingSafeEqual(a, b);
 };
+// Guessing is slow: an address that offered GUESSES wrong ones within a quarter of an
+// hour is told to wait, whatever it offers then (lib/authlimit.js).
+const GUESSES = 20;
+const guessKey = (ip) => [`admin:${ip}`, GUESSES];
+const offered = (ip, pw) => {
+  if (typeof pw !== "string" || !pw || authlimit.tooMany(...guessKey(ip))) return false;
+  if (validAdminPassword(pw)) return true;
+  if (config.ADMIN_PASSWORD) authlimit.recordFail(guessKey(ip)[0]);
+  return false;
+};
 const isAdmin = (req) => {
-  const pw = (req.query && req.query.pw) || req.headers["x-admin-password"];
-  return validAdminPassword(pw);
+  const pw = (req.query && req.query.pw) || (req.headers && req.headers["x-admin-password"]);
+  if (!pw) return false;
+  // (several routers ask about the same request: it counts once)
+  if (!req.adminSaid || req.adminSaid.pw !== pw) req.adminSaid = { pw, ok: offered(netaddr.clientIp(req), pw) };
+  return req.adminSaid.ok;
 };
 // Middleware for the admin's own routes.
-const adminOnly = (req, res, next) =>
-  (module.exports.isAdmin(req) ? next() : res.status(403).json({ error: "Admin access required" }));
+const adminOnly = (req, res, next) => {
+  if (module.exports.isAdmin(req)) return next();
+  const key = req.adminSaid && guessKey(netaddr.clientIp(req));
+  if (key && authlimit.tooMany(...key)) return authlimit.refuse(res, [key]);
+  res.status(403).json({ error: "Admin access required" });
+};
 
 // Who is this socket? Read once, when it connects, from the session the upgrade
 // request carries (a browser's cookie; the TV's X-Session). Lazy require: authz
@@ -667,7 +685,7 @@ const handleMessage = (client, data, ws) => {
     case "admin_subscribe":
       // The password rides in the subscribe message: browsers can't set WS headers. Page
       // memory only, never a cookie; no localhost bypass.
-      if (validAdminPassword(data.pw)) {
+      if (offered(client.ip, data.pw)) {
         ws.isAdmin = true;
         send(ws, JSON.stringify({ type: "admin_ok" }));
       }

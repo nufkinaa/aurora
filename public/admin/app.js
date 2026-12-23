@@ -7,7 +7,7 @@ import { PLACES, sideMenu, dock, fill } from "/admin/places.js";
 // address → file, screen in it, and which place it belongs to
 const SCREENS = [
   [/^$/, "home", "home", ""],
-  [/^reports$/, "reports", "reports", ""], [/^reports\/(.+)$/, "reports", "report", ""], [/^requests$/, "reports", "requests", ""],
+  [/^reports$/, "reports", "reports", ""], [/^reports\/(.+)$/, "reports", "report", ""],
   [/^people$/, "people", "people", "people"], [/^people\/signin$/, "people", "signin", "people"], [/^people\/blocked$/, "people", "blocked", "people"], [/^people\/(.+)$/, "person", "person", "people"],
   [/^library$/, "library", "library", "library"], [/^library\/title\/(.+)$/, "title", "title", "library"], [/^library\/downloads$/, "downloads", "downloads", "library"], [/^library\/rules$/, "downloads", "rules", "library"],
   [/^library\/room$/, "room", "room", "library"], [/^library\/drives$/, "drives", "drives", "library"], [/^library\/drives\/(.+)$/, "drives", "drive", "library"], [/^library\/add$/, "add", "add", "library"],
@@ -96,6 +96,7 @@ class Screen {
     if (this.live) this.draw();
     if (this.more) { this.more = false; if (this.live) this.load({ quiet: true }); }
   }
+  again() { if (here) here.draw(); } // (whichever screen is open by now)
   back() { if (trail.length > 1) history.back(); else location.hash = `#/${this.def.up || ""}`; }
   soon(wait = 500) { clearTimeout(this.t); this.t = setTimeout(() => this.live && !document.hidden && this.load({ quiet: true }), wait); }
 }
@@ -207,7 +208,7 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden && he
 line.watch = () => {
   const q = document.getElementById("quiet");
   if (!q) return;
-  q.textContent = line.down ? "Aurora is not answering. Trying again…" : "";
+  q.textContent = !line.down ? "" : navigator.onLine ? "Aurora is not answering. Trying again…" : "This device is offline. Trying again…";
   q.classList.toggle("on", !!line.down);
   if (here && here.data) here.draw();
 };
@@ -243,7 +244,7 @@ const lock = (said = "") => {
       usePassword(null);
       input.value = "";
       input.focus();
-      note.textContent = err.status === 403 ? "That is not the password." : err.status ? "Aurora answered with an error. Try again." : "Aurora is not answering. Try again in a moment.";
+      note.textContent = err.status === 403 ? "That is not the password." : err.status === 429 ? err.message : err.status ? "Aurora answered with an error. Try again." : "Aurora is not answering. Try again in a moment.";
       form.classList.remove("no");
       requestAnimationFrame(() => form.classList.add("no"));
     }

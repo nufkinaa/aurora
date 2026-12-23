@@ -11,7 +11,7 @@
 //   4. most plays in the last hour failing to start (≥ 3 plays, ≥ half failed)
 //   5. under 5 GB free on a library drive
 // The rest is "minor": listed only when asked for, never red. Waiting work (people
-// to let in, reports, requests, downloads to approve) is `waiting`, not health.
+// to let in, reports, downloads to approve) is `waiting`, not health.
 //
 // decide() is pure; gather() reads the modules.
 "use strict";
@@ -83,7 +83,7 @@ const decide = (x = {}) => {
     const area = HEALER_AREA[c.id] || "site";
     const f = (c.findings || []).find((y) => y.level === "fail") || (c.findings || []).find((y) => y.level === "warn") || null;
     const fix = f && f.press ? { label: f.press.label, kind: "action", action: f.press.action } : null;
-    const item = { id: `healer:${c.id}`, area, title: c.name || c.id, why: (f && f.text) || c.summary || "", ...(fix ? { fix } : {}) };
+    const item = { id: `healer:${c.id}`, area, title: c.name || c.id, why: (f && (f.plain || f.text)) || c.summary || "", ...(fix ? { fix } : {}) };
     // one item per area from health already covers it: the healer's twin goes to minor
     const bad = c.status === "fail" && WATCH_CHECKS.has(c.id) && !needs.some((n) => n.area === area && n.id.startsWith("health:"));
     add(bad ? needs : minor, item);
@@ -292,7 +292,6 @@ const gather = async () => {
       resets,
       downloads: jobs.filter((j) => j.status === "pending").map((j) => ({ id: j.id, label: j.label || j.title, by: j.by || null, autoFor: j.autoFor || null, at: j.at || null, sizeBytes: j.sizeBytes || 0, holdReason: j.holdReason || null })),
       reports: safe(() => require("../routes/reports").openCount(), 0),
-      requests: safe(() => require("../routes/requests").pendingCount(), 0),
       update: update && !update.error ? { available: !!update.available, restartNeeded: !!update.restartNeeded } : null,
     },
     restart: x.supervisor || { supervised: false, by: null },

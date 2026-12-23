@@ -3,31 +3,30 @@
 import { h, icon } from "/admin/core.js";
 
 export const PLACES = [
-  { to: "", name: "Home", ic: "home", words: "overview start", pages: [
-    ["reports", "Problem reports", "flag", "bug problem complaint report"],
-    ["requests", "Asked-for titles", "wish", "request wish asked films shows"]] },
-  { to: "people", name: "People", ic: "people", words: "profiles users accounts", pages: [
-    ["people/signin", "Signing in", "key", "sign in login google closed open password mode"],
-    ["people/blocked", "Blocked addresses", "block", "ban block ip address"]] },
-  { to: "library", name: "Library", ic: "library", words: "films shows titles movies", pages: [
-    ["library/downloads", "Downloads", "down", "download queue waiting failed torrents"],
-    ["library/add", "Add a title", "add", "upload file add own link drive dropbox film episode"],
-    ["library/room", "Make room", "bin", "free up space disk full delete storage clean"],
-    ["library/drives", "Drives", "drive", "drive disk storage folder move"],
-    ["library/rules", "Download rules", "rules", "limit speed night overnight at once bandwidth"]] },
-  { to: "activity", name: "Activity", ic: "activity", words: "watching now live screens devices", pages: [
-    ["activity/time", "Watch time", "clock", "hours watched statistics charts top titles"],
-    ["activity/play", "Playback problems", "gauge", "start slow errors failures buffering devices"],
-    ["activity/used", "Most used buttons", "press", "buttons features used never"]] },
-  { to: "server", name: "Server", ic: "server", words: "restart reboot update version", pages: [
-    ["server/checks", "Checks", "pulse", "health healer check alerts problems notifications wrong"],
-    ["server/backups", "Backups", "past", "backup restore copy data lost"],
-    ["server/repairs", "Repairs", "wrench", "scan rescan library cache pictures subtitles clear refresh ratings"],
-    ["server/video", "Converting video", "chip", "encode transcode gpu graphics card cpu converting"],
-    ["server/network", "Network", "globe", "bbr http network caddy loss"],
-    ["server/apps", "TV and phone apps", "apps", "apk tv phone app version download"],
+  { to: "", name: "Home", ic: "home", words: "overview start waiting בית", pages: [
+    ["reports", "Problem reports", "flag", "bug problem complaint report wrong broken דיווח תקלה בעיה"]] },
+  { to: "people", name: "People", ic: "people", words: "profiles users accounts family children kids אנשים משתמשים פרופיל ילדים", pages: [
+    ["people/signin", "Signing in", "key", "sign in login google closed open password mode house pin settings התחברות סיסמה קוד"],
+    ["people/blocked", "Blocked addresses", "block", "ban block ip address חסימה"]] },
+  { to: "library", name: "Library", ic: "library", words: "films shows titles movies series ספרייה סרטים סדרות", pages: [
+    ["library/downloads", "Downloads", "down", "download queue waiting failed stuck approve cancel stop torrents הורדות תקוע"],
+    ["library/add", "Add a title", "add", "upload file add own link drive dropbox film episode הוספה העלאה סרט"],
+    ["library/room", "Make room", "bin", "free up space disk full delete remove storage clean unwatched how long keep days settings מקום מחיקה"],
+    ["library/drives", "Drives", "drive", "drive disk storage folder move כונן דיסק אחסון"],
+    ["library/rules", "Download rules", "rules", "limit speed night overnight at once bandwidth next episodes settings מהירות הגבלה לילה"]] },
+  { to: "activity", name: "Activity", ic: "activity", words: "watching now live screens devices history who צופים עכשיו", pages: [
+    ["activity/time", "Watch time", "clock", "hours watched history statistics stats charts top titles היסטוריה סטטיסטיקה שעות"],
+    ["activity/play", "Playback problems", "gauge", "start slow errors failures crash stuck buffering devices איטי שגיאות נתקע"],
+    ["activity/used", "Most used buttons", "press", "buttons features used never stats כפתורים"]] },
+  { to: "server", name: "Server", ic: "server", words: "restart reboot update version memory computer שרת", pages: [
+    ["server/checks", "Checks", "pulse", "health healer check alerts problems crash notifications ntfy telegram wrong בדיקות התראות"],
+    ["server/backups", "Backups", "past", "backup restore copy data lost גיבוי שחזור"],
+    ["server/repairs", "Repairs", "wrench", "scan rescan library cache pictures posters subtitles clear refresh ratings fix תיקון סריקה כתוביות"],
+    ["server/video", "Converting video", "chip", "encode transcode gpu graphics card cpu converting settings המרה"],
+    ["server/network", "Network", "globe", "internet bbr http network caddy loss speed רשת אינטרנט"],
+    ["server/apps", "TV and phone apps", "apps", "apk tv phone app version download install אפליקציה טלוויזיה טלפון"],
     ["server/clipwave", "Clipwave keys", "link", "clipwave key token"],
-    ["server/log", "Server log", "lines", "log errors output wrote"]] },
+    ["server/log", "Server log", "lines", "log errors output wrote crash יומן לוג"]] },
 ];
 // what waits for you, by address (fill() writes it into the menus)
 const count = (to) => h`<em data-count="${to}"></em>`;
@@ -47,7 +46,7 @@ let waiting = {};
 export const fill = (home) => {
   const w = home.summary.waiting;
   waiting = {
-    "": 0, reports: home.reports.length, requests: home.requests.length,
+    "": 0, reports: home.reports.length,
     people: w.people.length + w.resets.length, "library/downloads": w.downloads.length,
     "server/checks": home.summary.needs.length, server: w.update ? 1 : 0,
   };

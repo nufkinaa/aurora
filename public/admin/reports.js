@@ -1,5 +1,6 @@
-// What people sent: problem reports, and the films and shows they ask for.
+// Problem reports: what people sent, one by one.
 import { h, nm, call, post, shared, forget, row, btn, words, empty, later, copy, ago, when, n, Fail } from "/admin/core.js";
+import { gone } from "/admin/waits.js";
 
 const reportsNow = (s) => (s.data ? call : shared)("/api/admin/reports").then((d) => d.reports);
 const from = (r) => {
@@ -9,8 +10,9 @@ const from = (r) => {
 };
 
 // ---------- the list ----------
-const reportsView = (all, s) => {
+const reportsView = (reports, s) => {
   const which = s.ui.which || "open";
+  const all = reports.filter((r) => !gone.has(r.id));
   const rows = all.filter((r) => r.status === which);
   return h`${words("which", which, [["open", `Open${all.some((r) => r.status === "open") ? ` ${all.filter((r) => r.status === "open").length}` : ""}`], ["closed", "Fixed"]])}
     ${rows.length ? h`<div class="rows">${rows.slice(0, 100).map((r) => row({ to: `reports/${r.id}`, ic: "flag", name: nm(r.text), note: h`${from(r).map((x, i) => h`${i ? ", " : ""}${nm(x)}`)}, ${ago(r.at)}` }))}</div>`
@@ -42,32 +44,9 @@ const reportView = (r) => {
     ${device.length ? h`<details><summary>Their device</summary>${facts(device)}</details>` : ""}</section>`;
 };
 
-// ---------- asked-for films and shows ----------
-const requestsView = (all, s) => {
-  const which = s.ui.which || "pending";
-  const rows = all.filter((r) => (which === "pending" ? r.status === "pending" : r.status !== "pending")).sort((a, b) => Date.parse(b.at) - Date.parse(a.at) || b.at - a.at);
-  return h`${words("which", which, [["pending", "Waiting"], ["done", "Answered"]])}
-    ${rows.length ? h`<div class="rows">${rows.slice(0, 100).map((r) => row({
-      k: r.id, ic: r.type === "show" ? "tv" : "film", name: nm(r.title), note: h`${r.type === "show" ? "Show" : "Film"}, asked by ${nm(r.profile || "somebody")} ${ago(r.at)}${r.note ? h`. ${nm(`“${r.note}”`)}` : ""}`,
-      value: which === "done" ? (r.status === "added" ? "added" : "turned down") : "",
-      act: which === "pending" ? h`${btn("declined", "No", { id: r.id, cls: "small quiet" })}${btn("added", "It is in", { id: r.id, cls: "small glass" })}` : btn("pending", "Undo", { id: r.id, cls: "small quiet" }),
-    }))}</div>` : empty(which === "pending" ? "Nobody is asking for anything." : "Nothing here yet.")}
-    ${which === "pending" && rows.length ? h`<p class="still">When Aurora finds the title in the library it answers by itself.</p>` : ""}`;
-};
-const setRequest = (id, s, status) => {
-  const r = s.data.find((x) => x.id === id);
-  const was = r.status;
-  r.status = status;
-  s.draw();
-  const send = (keepalive) => call(`/api/admin/requests/${id}/status`, { method: "POST", body: { status }, keepalive });
-  if (status !== "declined") return send().catch((e) => { r.status = was; s.draw(); throw e; });
-  later(`${r.title} was turned down`, send, () => { r.status = was; if (s.live) s.draw(); });
-};
-
 const which = (id, s) => { s.ui.which = id; s.draw(); };
-const news = ["report_new", "request_new", "request_update"];
 export default {
-  reports: { title: "Problem reports", up: "", load: reportsNow, view: reportsView, on: { which }, news },
+  reports: { title: "Problem reports", up: "", load: reportsNow, view: reportsView, on: { which }, news: ["report_new"] },
   report: {
     title: "Problem report", up: "reports", view: reportView,
     load: async (s) => {
@@ -87,14 +66,11 @@ export default {
       claude: (_, s) => copy(reportText(s.data), "Copied. Paste it to Claude"),
       remove: (_, s) => {
         const { id } = s.data;
+        gone.add(id);
+        forget("reports");
         s.back();
-        later("The report is removed", (keepalive) => call(`/api/admin/reports/${id}`, { method: "DELETE", keepalive }).then(() => forget("reports")), () => {});
+        later("The report is removed", (keepalive) => call(`/api/admin/reports/${id}`, { method: "DELETE", keepalive }), () => { gone.delete(id); s.again(); });
       },
     },
-  },
-  requests: {
-    title: "Asked-for titles", up: "", view: requestsView, news,
-    load: () => call("/api/requests"),
-    on: { which, added: (id, s) => setRequest(id, s, "added"), declined: (id, s) => setRequest(id, s, "declined"), pending: (id, s) => setRequest(id, s, "pending") },
   },
 };

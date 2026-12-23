@@ -189,8 +189,7 @@ test("the places that count are wired: providers, refused sign-ins, connections,
     // one door, lib/llm.js, and it goes through lib/upstream.js
     ["src/lib/llm.js", './upstream")'],
     ["src/media/ai.js", 'lib/llm")'],
-    ["src/lib/authlimit.js", 'signals").hit("auth-fail"'], // (routes/auth.js counts through it)
-    ["src/routes/admin.js", 'signals").hit("auth-fail"'],
+    ["src/lib/authlimit.js", 'signals").hit("auth-fail"'], // (routes/auth.js and the admin's password count through it)
     ["src/realtime.js", 'signals").hit("ws", ip)'],
     ["src/media/jit.js", 'signals").hit("no-encoder"'],
     ["src/media/remux.js", 'signals").hit("no-encoder"'],

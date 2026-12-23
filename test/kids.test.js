@@ -1037,23 +1037,6 @@ test("gate: posters and covers of an over-age title are refused wherever the pic
   assert.equal(open.run({ path: "/img/c-m2" }).passed, true);
 });
 
-test("gate: the wish list shows a kids profile the titles it may see, and its own requests", () => {
-  const { run } = makeGate({ profile: "kid", maxAge: 12, source: "request" }, { nameOf: (id) => (id === "kid" ? "Little One" : "") });
-  const list = [
-    { id: "r1", title: "Slasher", type: "movie", profile: "Dad", status: "pending" },
-    { id: "r2", title: "Cartoon", type: "movie", profile: "Dad", status: "pending" },
-    { id: "r3", title: "Kid Show", type: "show", profile: "Mum", status: "done" },
-    { id: "r4", title: "Never Heard Of It", type: "movie", profile: "Mum", status: "pending" },
-    { id: "r5", title: "Never Heard Of It Either", type: "movie", profile: "Little One", status: "pending" },
-    null,
-  ];
-  const r = run({ path: "/api/requests" }, (req, res) => res.json(list));
-  assert.deepEqual(r.body.map((x) => x.id), ["r2", "r3", "r5"]);
-  assert.equal(list.length, 6, "the store's own array is not touched");
-  // posting one is not filtered (the answer is the child's own request)
-  assert.equal(run({ path: "/api/requests", method: "POST", body: { title: "Slasher" } }).passed, true);
-});
-
 test("gate: a suggest heading never names a title that was filtered out", () => {
   const { run } = makeGate(KID);
   const sug = () => ({ suggestions: [

@@ -36,7 +36,7 @@ const homeSays = async (page, change) => {
   });
   return says;
 };
-const calm = (d) => { d.summary.needs = []; d.summary.minor = []; d.summary.waiting = { people: [], resets: [], downloads: [], update: null }; d.reports = []; d.requests = []; d.now = []; d.counts.watching = 0; };
+const calm = (d) => { d.summary.needs = []; d.summary.minor = []; d.summary.waiting = { people: [], resets: [], downloads: [], update: null }; d.reports = []; d.now = []; d.counts.watching = 0; };
 
 ui.test("getting in: nothing is asked before the password, a wrong one is refused, a reload asks again", { allow: [refused] }, async ({ page, srv }) => {
   const calls = adminCalls(page);
@@ -170,13 +170,45 @@ ui.test("a problem report: read, marked as fixed, off the list", async ({ page, 
   await page.click("[data-do=fixed]");
   await until(async () => (await api.adminGet("/api/admin/reports")).reports.every((r) => r.status === "closed"), "closed");
   await page.waitForFunction(() => location.hash === "#/reports" && !/The sound is late/.test(document.querySelector(".screen").textContent));
+  // removed: off the list at once, back with Undo, and gone for good without it
+  await page.click("[data-do=which][data-id=closed]");
+  const line = page.locator(".rows a", { hasText: "The sound is late" });
+  for (const undo of [true, false]) {
+    await line.click();
+    await page.click("[data-do=remove]");
+    await page.waitForFunction(() => location.hash === "#/reports");
+    await line.waitFor({ state: "detached" });
+    if (undo) { await page.click("#toast button"); await line.waitFor(); }
+  }
+  await until(async () => !(await api.adminGet("/api/admin/reports")).reports.length, "removed");
+  assert.equal(await line.count(), 0);
+});
+
+ui.test("a search keeps its word when one comes back to the list, and finds pages by ordinary words", async ({ page, srv, freshProfile }) => {
+  let who;
+  for (let i = 0; i < 9; i++) who = await freshProfile();
+  await openAdmin(page, srv, "people");
+  const field = page.locator(".seek input");
+  await field.fill(who.name.toLowerCase());
+  await page.locator(".rows a", { hasText: who.name }).click();
+  await page.waitForSelector("[data-at^='people/']");
+  await page.goBack();
+  await page.waitForSelector("[data-at=people] .rows");
+  assert.equal(await field.inputValue(), who.name.toLowerCase());
+  assert.equal(await page.locator(".screen .rows a").count(), 1);
+  await page.keyboard.press("Escape");
+  await page.locator(".side [data-do=search]").click();
+  for (const [said, page1] of [["settings", "Signing in"], ["reset password", "Give somebody a new password"], ["internet", "Network"], ["history", "Watch time"], ["גיבוי", "Backups"], ["הורדות", "Downloads"]]) {
+    await page.locator(".finder input").fill(said);
+    await page.locator(".finder .hit", { hasText: page1 }).waitFor();
+  }
 });
 
 ui.test("every screen on a phone, on the real server: it opens, says something and fits", { viewport: PHONE }, async ({ page, srv, lib, api, freshProfile }) => {
   const who = await freshProfile();
   await api.setProgress(who, lib.film1.id, 20, 60);
   const drive = (await api.adminGet("/api/admin/drives")).drives[0];
-  const screens = ["", "reports", "requests", "people", "people/signin", "people/blocked", `people/${who.id}`, "library", `library/title/${lib.film1.id}`, `library/title/${lib.show.id}`, "library/downloads", "library/rules", "library/room", "library/drives", `library/drives/${encodeURIComponent(drive.id)}`, "library/add",
+  const screens = ["", "reports", "people", "people/signin", "people/blocked", `people/${who.id}`, "library", `library/title/${lib.film1.id}`, `library/title/${lib.show.id}`, "library/downloads", "library/rules", "library/room", "library/drives", `library/drives/${encodeURIComponent(drive.id)}`, "library/add",
     "activity", "activity/time", "activity/play", "activity/used", "server", "server/checks", "server/repairs", "server/backups", "server/video", "server/network", "server/apps", "server/clipwave", "server/log"];
   await openAdmin(page, srv);
   for (const to of screens) {

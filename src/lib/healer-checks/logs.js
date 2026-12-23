@@ -274,6 +274,7 @@ const checkNewErrors = async (ctx = {}) => {
       level: now - v.reported < NEW_WARN_MS ? "warn" : "info",
       title: "Never seen before",
       text: v.sample,
+      plain: "The log has a kind of error Aurora has not seen before. Under Checks is the line itself.",
       evidence: `${plural(v.countAtReport || NEW_REPEATS, "time")} in 15 min when first noticed, ${v.n} in all`,
     };
     if (v.ai && v.ai.text) {
@@ -287,7 +288,7 @@ const checkNewErrors = async (ctx = {}) => {
     summary: shown.length
       ? `${plural(shown.length, "new kind")} of error in the last day · ${plural(all.length, "kind")} on record`
       : `no new kind of error · ${plural(all.length, "kind")} seen before and only counted`,
-    detail: shown.length ? "Each is reported once, the first time it repeats; after that it is only counted. Server → What the server wrote has the full lines." : null,
+    detail: shown.length ? "Each is reported once, the first time it repeats; after that it is only counted. Server → Server log has the full lines." : null,
     findings,
   };
 };
@@ -337,7 +338,7 @@ const checkErrorTrend = async (ctx = {}) => {
   if (!s.spike) return { status: "ok", summary };
   return {
     status: "warn", summary,
-    findings: [{ level: "warn", title: "More errors than usual", text: `The log has ${s.count} warnings and errors this hour; ${s.usual} is usual. Something changed in the last hour — the “Errors in the log” line above says what kind.`, evidence: `${s.count} now against ${s.usual} (${s.basis})`, setting: "Server → What the server wrote, with warnings." }],
+    findings: [{ level: "warn", title: "More errors than usual", text: `The log has ${s.count} warnings and errors this hour; ${s.usual} is usual. Something changed in the last hour.`, evidence: `${s.count} now against ${s.usual} (${s.basis})`, setting: "What kind they are: Server → Server log, with warnings." }],
   };
 };
 

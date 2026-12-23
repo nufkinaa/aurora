@@ -703,6 +703,8 @@ const sameVolume = (a, b, deps = {}) => {
 };
 
 const tellHealth = (fn) => { try { fn(require("./health")); } catch {} };
+// (the healer remembers what it saw of the backups for ten minutes)
+const lookAgain = () => { try { require("./healer").forget("backups"); } catch {} };
 
 // Snapshot the live data folder now. `prune: true` also applies retention, unless
 // the snapshot carries warnings: an older one may then hold the last good copy.
@@ -751,6 +753,7 @@ const createNow = ({ prune: doPrune = true } = {}) => {
       } else {
         tellHealth((h) => h.clear("backup-failed", "Backups are working again: a new one was made and verified."));
       }
+      lookAgain();
       return live.last;
     } catch (e) {
       const error = String((e && e.message) || e).slice(0, 300);
@@ -913,6 +916,7 @@ const drillNow = async () => {
   const r = await drill({ backupDirs: [config.BACKUP_DIR, config.BACKUP_MIRROR_DIR] });
   const prev = readState(config.DATA_DIR);
   writeState(config.DATA_DIR, { lastDrill: r, lastDrillOkAt: r.ok ? r.at : prev.lastDrillOkAt || null });
+  lookAgain();
   if (r.ok) {
     console.log(`[backup] restore drill OK — ${drillSentence(r)} (${r.tookMs} ms, live data untouched)`);
     tellHealth((h) => h.clear("backup-drill", "A restore from the newest backup was tested and works again."));
@@ -930,6 +934,12 @@ const drillIfDue = async (now = Date.now()) => {
   if (!config.BACKUPS) return "switched off (\"backups\": false)";
   const last = readState(config.DATA_DIR).lastDrill;
   if (last && last.ok && now - last.at < DRILL_EVERY_MS) return `not due (tested ${Math.round((now - last.at) / DAY_MS)} day(s) ago)`;
+  if (!last) {
+    // a new house: its first copy may be older than its first profile
+    const [first] = await list(config.BACKUP_DIR);
+    const held = first && await summaryOf(first.path).catch(() => null);
+    if (held && !held.profiles && !(held.problems || []).length) return "nobody has a profile in the newest copy yet";
+  }
   const r = await drillNow();
   if (!r.ok && !r.snapshot) return r.error; // nothing to test yet: not a failure of the round
   if (!r.ok) throw new Error(r.error);
