@@ -14,6 +14,7 @@ import {Heads, IN, Said} from './Panel';
 const STILL = {w: 124, h: 70};
 const ROW = 88;
 const SEEN = 0.95;
+const SHORT = 12; // more than fit on the tallest phone
 
 const bare = (title?: string | null) => !title || /^Episode \d+$/.test(title);
 
@@ -116,9 +117,10 @@ export default function EpisodesPanel({p, foot}: {p: Session; foot: number}) {
         key={now?.number}
         data={list}
         keyExtractor={e => e.id}
-        initialScrollIndex={Math.max(0, at - 1)}
+        // (a list that has no need to scroll would wait for ever for what stands before its first row)
+        initialScrollIndex={list.length > SHORT ? Math.max(0, at - 1) : 0}
         getItemLayout={(_, i) => ({length: ROW, offset: ROW * i, index: i})}
-        initialNumToRender={7}
+        initialNumToRender={SHORT}
         windowSize={5}
         nestedScrollEnabled
         style={s.list}

@@ -458,6 +458,16 @@ test('each panel opens, and Back closes it before the player', async () => {
   expect(nav.goBack).toHaveBeenCalled();
 });
 
+test('the episodes of a short season: all of them are there, once each', async () => {
+  const files = [1, 2, 3, 3, 4, 5, 6].map((n, i) => ({id: n === 4 ? 'e4' : `f${i}`, season: 1, episode: n, title: `Name ${n}`}));
+  await open({...episode, id: 'e4', episode: 4} as never, {}, (id: string) => (id === 's1' ? {id, type: 'show', title: 'Dark', seasons: [{number: 1, episodes: files}]} : {...episode, id: 'e4', episode: 4}) as never);
+  await start();
+  await press('Episodes');
+  await wait(500);
+  expect(said().match(/Name \d/g)).toEqual([1, 2, 3, 4, 5, 6].map(n => `Name ${n}`));
+  expect(drawn().findAll(n => n.props.getItemLayout)[0].props.initialScrollIndex).toBe(0); // (else the first ones are never drawn)
+});
+
 test('skip intro is one press, and the next episode a card that counts', async () => {
   mockServer.nextEpisode = next;
   mockServer.introAuto = {intro: {start: 20, end: 80}, credits: {start: 2900}};
