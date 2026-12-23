@@ -14,7 +14,7 @@ const sessions = require("../lib/sessions");
 const { freshFace } = require("../lib/faces");
 const realtime = require("../realtime");
 const {
-  readCookie, setSessionCookie, visitOnly, clearSessionCookie, sessionFor, appKind, trustedForReset,
+  readCookie, setSessionCookie, renewCookie, visitOnly, clearSessionCookie, sessionFor, tokenFor, appKind, trustedForReset, isHttps,
 } = require("../lib/authz");
 const resetgate = require("../lib/resetgate");
 const limit = require("../lib/authlimit");
@@ -684,7 +684,7 @@ router.post("/api/auth/google/poll", async (req, res) => {
 //     /google/app-finish with the verifier only it holds.
 // A device that reached the server by raw IP can't use it (Google forbids IP
 // redirect URIs) and is told to use the code flow (the mock has no such rule).
-const gStates = new Map(); // state -> {createdAt, redirectUri, linkProfileId, intent, app: {challenge}, outcome}
+const gStates = new Map(); // state -> {createdAt, redirectUri, linkProfileId, intent, app: {challenge}, browser, outcome | info}
 const IP_HOST = /^(\d{1,3}\.){3}\d{1,3}(:\d+)?$|^\[/;
 const LOCAL_HOST = /^localhost(:\d+)?$/i;
 const STATE_TTL = 10 * 60 * 1000;
@@ -700,14 +700,24 @@ const googleAppFor = ({ host, mock, webId }) => {
 };
 
 // Shared by /web-start and /app-start: remember the attempt, send the browser on.
+//
+// The website's attempt is this browser's alone (BROWSER, a cookie of ten minutes): whoever
+// starts one and sends Google's address to somebody else would otherwise collect THAT person's
+// sign-in at /web-finish. (The phone's has the app's verifier for that.)
+const BROWSER = "aurora_google";
 const startWebFlow = (req, res, extra) => {
   const host = String(req.headers.host || "");
   for (const [k, v] of gStates) if (Date.now() - v.createdAt > STATE_TTL) gStates.delete(k);
   if (gStates.size > 2000) return res.status(429).json({ error: "Too many sign-ins at once. Try again in a minute." });
-  const proto = require("../lib/authz").isHttps(req) ? "https" : "http";
+  const proto = isHttps(req) ? "https" : "http";
   const redirectUri = `${proto}://${host}/api/auth/google/web-callback`;
   const state = crypto.randomBytes(16).toString("hex");
-  gStates.set(state, { createdAt: Date.now(), redirectUri, ...extra });
+  const at = { createdAt: Date.now(), redirectUri, ...extra };
+  if (!at.app) {
+    at.browser = readCookie(req, BROWSER) || crypto.randomBytes(16).toString("hex"); // (two windows at once: one cookie)
+    res.append("Set-Cookie", `${BROWSER}=${encodeURIComponent(at.browser)}; Path=/api/auth/google/; HttpOnly; SameSite=Lax; Max-Age=${STATE_TTL / 1000}${proto === "https" ? "; Secure" : ""}`);
+  }
+  gStates.set(state, at);
   res.redirect(google.authUrl({ redirectUri, state, origin: `${proto}://${host}` }));
 };
 
@@ -768,7 +778,7 @@ router.get("/api/auth/google/web-callback", async (req, res) => {
       `<!doctype html><meta charset="utf-8"><body style="background:#0a0e18;color:#9aa3ba;font:15px system-ui;display:grid;place-items:center;height:100vh;margin:0"><div>${msg}</div>` +
       `<script>try{window.opener&&window.opener.postMessage({auroraGoogle:{state:${JSON.stringify(stateKey)}}},location.origin)}catch(e){}setTimeout(function(){window.close()},800)</script>`,
     );
-  if (!st) return page("This sign-in attempt expired. Close this window and try again.");
+  if (!st || (st.browser && st.browser !== readCookie(req, BROWSER))) return page("This sign-in attempt expired. Close this window and try again.");
   if (st.done) return page("This sign-in attempt is already finished. Close this window.");
   st.done = true;
   try {

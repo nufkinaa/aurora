@@ -182,3 +182,33 @@ test("Google's way back never prints what the address says into the page", async
     assert.match(r.text, /expired/);
   });
 });
+
+const webStart = async (call, headers) => {
+  const r = await call("GET", "/api/auth/google/web-start", null, headers);
+  assert.equal(r.status, 302);
+  return { state: new URL(r.location).searchParams.get("state"), cookie: cookieOf(r) };
+};
+
+test("the website's Google sign-in is the browser's that began it: a link sent to somebody else brings nobody in", async () => {
+  await withServer("closed", async (call) => {
+    await addProfile("p-ana", { username: "ana", password: "ana-pass", googleSub: "g-ana" });
+    google.mockActive = () => true; // (the test's address is an IP)
+    try {
+      // a stranger begins, and sends Google's address to Ana, who signs in there
+      const his = await webStart(call, WEB);
+      const hers = await call("GET", `/api/auth/google/web-callback?code=g-ana&state=${his.state}`, null, WEB);
+      assert.match(hers.text, /expired/);
+      const got = await call("POST", "/api/auth/google/web-finish", { state: his.state }, WEB);
+      assert.equal(got.status, 404, JSON.stringify(got.body));
+      // her own, with a second window begun after it
+      const a = await webStart(call, WEB);
+      const b = await webStart(call, { ...WEB, Cookie: a.cookie });
+      for (const s of [a, b]) {
+        assert.match((await call("GET", `/api/auth/google/web-callback?code=g-ana&state=${s.state}`, null, { ...WEB, Cookie: b.cookie })).text, /Done/);
+        const ok = await call("POST", "/api/auth/google/web-finish", { state: s.state }, WEB);
+        assert.equal(ok.status, 200);
+        assert.equal(sessions.get(ok.body.session).profileId, "p-ana");
+      }
+    } finally { google.mockActive = () => false; }
+  });
+});
