@@ -74,3 +74,19 @@ test('Open opens its page; a child presses once, also with a remote that sends i
   await press('Heat');
   expect(nav.push).toHaveBeenCalledTimes(1);
 });
+
+test('two taken off one after the other while the server is away: both come back, where they were', async () => {
+  await mount([film('Heat'), film('Dune'), film('Alien')]);
+  const fail: ((e: Error) => void)[] = [];
+  mockApi.forgetHistory.mockImplementation(() => new Promise((_, no) => fail.push(no)));
+  await press('Heat');
+  await choose('Remove');
+  await press('Dune');
+  await choose('Remove');
+  expect(lines()).toEqual(['Alien']);
+  await act(async () => fail[0](new Error('away')));
+  expect(lines()).toEqual(['Heat', 'Alien']); // (Dune is still being taken off)
+  await act(async () => fail[1](new Error('away')));
+  expect(lines()).toEqual(['Heat', 'Dune', 'Alien']);
+  expect(mockToast).toHaveBeenCalledTimes(2);
+});

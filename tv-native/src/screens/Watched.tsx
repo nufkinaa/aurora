@@ -64,11 +64,17 @@ export default function Watched({navigation}: NativeStackScreenProps<RootStackPa
     const i = list.indexOf(one);
     const near = list[i + 1] || list[i - 1];
     next.current = (near && nodes.current.get(near.key)) || null;
-    setItems(list.filter(x => x !== one));
+    setItems(was => (Array.isArray(was) ? was.filter(x => x !== one) : was));
     try {
       await api.forgetHistory(profileId, one.key);
     } catch {
-      setItems(list);
+      // (this one alone comes back, where it was: another may have gone, or be on its way out)
+      const under = new Set(list.slice(i + 1));
+      setItems(was => {
+        if (!Array.isArray(was)) return was;
+        const at = was.findIndex(x => under.has(x));
+        return at < 0 ? [...was, one] : [...was.slice(0, at), one, ...was.slice(at)];
+      });
       showToast("Couldn't remove it. Try again.");
     }
   };
