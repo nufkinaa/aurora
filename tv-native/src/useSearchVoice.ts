@@ -1,7 +1,7 @@
 // The microphone on Search: its button, the remote's own key, and being opened by either. The words
 // are searched as they were heard; the server tidies them ("search for the film Inception").
 import {useCallback, useEffect, useLayoutEffect, useRef, useState} from 'react';
-import {BackHandler} from 'react-native';
+import {Animated, BackHandler} from 'react-native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import type {RootStackParamList} from './navigation';
 import {personNow, setPersonPref} from './personSync';
@@ -12,14 +12,14 @@ const OPEN_WAIT = 250; // (the screen is on its way in)
 
 export function useSearchVoice(navigation: NativeStackNavigationProp<RootStackParamList, 'Search'>, opened: boolean, onHeard: (text: string) => void) {
   const [state, setState] = useState<VoiceState>(VOICE_IDLE);
-  const [level, setLevel] = useState(0);
+  const level = useRef(new Animated.Value(0)).current; // (eight a second: they move the dot, not the page)
   const ctl = useRef<VoiceController | null>(null);
   const heard = useRef(onHeard);
   heard.current = onHeard;
   useEffect(() => {
     const c = createVoice(nativeVoiceDeps(), (s, l) => {
       setState(s);
-      setLevel(l);
+      level.setValue(l);
       if (s.phase !== 'heard') return;
       c.done();
       heard.current(s.text);
@@ -29,7 +29,7 @@ export function useSearchVoice(navigation: NativeStackNavigationProp<RootStackPa
       c.dispose();
       ctl.current = null;
     };
-  }, []);
+  }, [level]);
 
   // the person's language (on their profile, the same on the website), else the TV's
   const start = useCallback(async (lang?: VoiceLang) => {
@@ -94,6 +94,7 @@ export function useSearchVoice(navigation: NativeStackNavigationProp<RootStackPa
   return {
     on,
     failed,
+    /** How loud, 0 to 1. */
     level,
     /** The words so far. */
     words: on ? state.interim : '',

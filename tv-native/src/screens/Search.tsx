@@ -2,7 +2,7 @@
 // under it, and what comes later is added below: nothing that is on screen moves (finds.ts,
 // useSearch.ts). Before a word is typed: what was looked for, a few things to say, what others watch.
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {Keyboard, StyleSheet, Text, View} from 'react-native';
+import {Animated, Keyboard, StyleSheet, Text, View} from 'react-native';
 import {NativeStackScreenProps} from '@react-navigation/native-stack';
 import Btn from '../components/Btn';
 import Face from '../components/Face';
@@ -37,6 +37,8 @@ const RECENT = 4;
 const SAY = ['Something funny for the whole family', 'A crime show like Breaking Bad', 'A sad movie set in space'];
 const startH = (lines: number) => 34 + lines * 52 + 16;
 const JOB: Record<string, string> = {Acting: 'Actor', Directing: 'Director', Writing: 'Writer', Production: 'Producer'};
+const LOUD = {inputRange: [0, 1], outputRange: [0.45, 1]};
+const SIZE = {inputRange: [0, 1], outputRange: [1, 1.6]};
 type Node = {requestTVFocus?: () => void} | null;
 
 export default function Search({navigation, route}: NativeStackScreenProps<RootStackParamList, 'Search'>) {
@@ -183,7 +185,7 @@ export default function Search({navigation, route}: NativeStackScreenProps<RootS
             {voice.words || voice.says}
           </Text>
           <View style={styles.says}>
-            {voice.on ? <View style={[styles.level, {opacity: 0.45 + 0.55 * voice.level, transform: [{scale: 1 + 0.6 * voice.level}]}]} /> : null}
+            {voice.on ? <Animated.View style={[styles.level, {opacity: voice.level.interpolate(LOUD), transform: [{scale: voice.level.interpolate(SIZE)}]}]} /> : null}
             {voice.words ? <Text style={styles.small}>{voice.says}</Text> : null}
             {voice.other ? <Btn uiId="search.voice.lang" small label={voice.other} edgeLeft onPress={voice.switchLang} /> : null}
           </View>

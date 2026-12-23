@@ -2,8 +2,8 @@
 import {api, setBaseUrl} from '../../src/api';
 import {queue, resetXhr, sent} from './fake-xhr';
 
-const failed = jest.fn();
-jest.mock('../../src/telemetry', () => ({...jest.requireActual('../../src/telemetry'), httpFailed: (...a: unknown[]) => failed(...a)}));
+const mockFailed = jest.fn();
+jest.mock('../../src/telemetry', () => ({...jest.requireActual('../../src/telemetry'), httpFailed: (...a: unknown[]) => mockFailed(...a)}));
 
 test('an ask that is dropped is taken off the line and says nothing', async () => {
   resetXhr();
@@ -20,5 +20,5 @@ test('an ask that is dropped is taken off the line and says nothing', async () =
   // (one that was dropped before it began does not begin)
   api.searchAll('du', {signal: line.signal}).then(said, said);
   await new Promise(ok => setTimeout(ok, 5));
-  expect([sent.length, said.mock.calls.length, failed.mock.calls.length]).toEqual([2, 0, 0]);
+  expect([sent.length, said.mock.calls.length, mockFailed.mock.calls.length]).toEqual([2, 0, 0]);
 });
