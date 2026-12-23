@@ -505,59 +505,33 @@ const realDeps = () => {
   const realtime = require("../realtime");
   const certOf = (item) => require("../routes/api")._internals.kidsCertOf(item);
 
-  // Everything a person has a relationship with, by title key, worked out once per
-  // profile per change (their own writes move signalsStamp; the library moving moves
-  // scanner.index.version).
-  const memo = new Map(); // profileId -> { stamp, inList:Set, watching:Set, watched:Set }
-  const factsOf = (pid) => {
-    const st = `${profiles.signalsStamp(pid)}|${scanner.index.version}`;
-    const hit = memo.get(pid);
-    if (hit && hit.stamp === st) return hit;
-    const libKeyOf = (id) => {
-      const item = scanner.findById(id);
-      if (!item) return [`lib:${id}`];
-      const show = item.showId ? scanner.findById(item.showId) : null;
-      const t = show || item;
-      const imdb = t.imdbId || identity.imdbIdFor(t);
-      return [`lib:${t.id}`, ...(imdb ? [imdb] : [])];
+  // What one person has done with one title, read from their history as it is kept (by
+  // title: profiles.titlesOf) and asked for only when somebody looks at the answer. (The
+  // apps' view of a history goes over the whole library, for every person asked about.)
+  const begun = (row) => !!row && (row.position > 0 || !!row.finished);
+  const stateFor = (pid, title) => {
+    const titles = profiles.titlesOf(pid);
+    const { progress, ratings } = profiles.stateOf(pid);
+    const own = title.id ? scanner.findById(title.id) : null;
+    const imdbId = title.imdbId || (own && own.imdbId) || null; // (the library may have learned it since)
+    const lib = own || (imdbId && identity.findLibraryFor({ imdbId, type: title.type })) || null;
+    const id = lib ? lib.copyOf || lib.id : title.id;
+    // every library id of this title: its own, another version's, its episodes'
+    const ids = [id, ...scanner.filmCopiesOf(id).map((c) => c.id)];
+    for (const season of (lib && lib.seasons) || []) for (const e of season.episodes || []) ids.push(e.id);
+    const row = titles[imdbId] || progress[id];
+    return {
+      get inList() { return profiles.getWatchlist(pid).some((e) => (typeof e === "string" ? e === imdbId || ids.includes(e) : !!e && !!imdbId && e.imdbId === imdbId)); },
+      get watching() {
+        if (begun(row) || ids.some((k) => begun(progress[k]))) return true;
+        if (title.type === "show" && imdbId) for (const k in titles) if (k.startsWith(`${imdbId}:`) && begun(titles[k])) return true;
+        return false;
+      },
+      // (a rated title has been seen by definition: Home reads it the same way)
+      get watched() { return !!(row && row.finished) || imdbId in ratings || ids.some((k) => k in ratings); },
     };
-    const inList = new Set();
-    for (const e of profiles.getWatchlist(pid) || []) {
-      if (typeof e === "string") for (const k of libKeyOf(e)) inList.add(k);
-      else if (e && e.imdbId) inList.add(e.imdbId);
-    }
-    const watching = new Set();
-    const watched = new Set();
-    const view = profiles.getProgressView(pid) || {};
-    for (const [id, row] of Object.entries(view)) {
-      if (!row) continue;
-      const item = scanner.findById(id);
-      const isEpisode = !!(item && item.showId);
-      const keys = id.startsWith("torrent|") || id.startsWith("stream|") ? [] : libKeyOf(id);
-      for (const k of keys) {
-        if (row.finished && !isEpisode) watched.add(k);
-        else if (row.position > 0 || row.finished) watching.add(k);
-      }
-    }
-    const stateRaw = profiles.stateOf(pid) || {};
-    for (const [k, row] of Object.entries(stateRaw.titles || {})) {
-      if (!row) continue;
-      const [imdb, s] = String(k).split(":");
-      if (s === undefined && row.finished) watched.add(imdb);
-      else if (row.position > 0 || row.finished) watching.add(imdb);
-    }
-    // a rated title has been seen by definition (Home reads it the same way)
-    for (const k of Object.keys(stateRaw.ratings || {})) {
-      if (IMDB_RE.test(k)) watched.add(k);
-      else for (const x of libKeyOf(k)) watched.add(x);
-    }
-    const rec = { stamp: st, inList, watching, watched };
-    memo.set(pid, rec);
-    if (memo.size > 200) memo.delete(memo.keys().next().value);
-    return rec;
   };
   const ping = (id, type) => realtime.tellPerson(id, { type, profile: id });
-  const keysOf = (title) => [title.key, title.imdbId, title.id ? `lib:${title.id}` : null].filter(Boolean);
 
   return {
     store: new JsonStore(path.join(config.DATA_DIR, "household-recs.json"), blank),
@@ -566,22 +540,7 @@ const realDeps = () => {
       id: p.id, name: p.name, avatar: p.avatar, avatarImage: p.avatarImage || null, color: p.color,
       locked: !!p.locked, kids: profiles.kidsOf(p.id),
     })),
-    titleState: (pid, title) => {
-      const f = factsOf(pid);
-      const ks = keysOf(title);
-      // the library copy of a catalogue title is the same title
-      if (title.imdbId) {
-        try {
-          const lib = identity.findLibraryFor({ imdbId: title.imdbId, type: title.type });
-          if (lib) ks.push(`lib:${lib.id}`);
-        } catch {}
-      }
-      return {
-        inList: ks.some((k) => f.inList.has(k)),
-        watching: ks.some((k) => f.watching.has(k)),
-        watched: ks.some((k) => f.watched.has(k)),
-      };
-    },
+    titleState: stateFor,
     ageCheck: (pid, title) => {
       const k = profiles.kidsOf(pid);
       if (!k) return "ok";
