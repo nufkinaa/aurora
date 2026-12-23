@@ -12,6 +12,7 @@ import {Character, FACES} from '../faceList';
 import {saveFace} from '../faceSave';
 import {useMe} from '../navSection';
 import {RootStackParamList} from '../navigation';
+import {leavePage} from '../navLock';
 import theme, {useTvMetrics} from '../theme';
 import {showToast} from '../toast';
 import {useRouteShown} from '../useRouteShown';
@@ -41,7 +42,7 @@ export default function YourFace({navigation}: NativeStackScreenProps<RootStackP
   useRouteShown(true);
   const take = useCallback(
     (f: Character) => {
-      navigation.goBack();
+      leavePage(navigation);
       saveFace(profileId, {avatar: f.id, color: f.colour}, !!me?.avatarImage).catch(() => showToast("Couldn't save that. Try again."));
     },
     [navigation, profileId, me?.avatarImage],

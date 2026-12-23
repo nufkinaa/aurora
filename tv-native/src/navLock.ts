@@ -24,5 +24,11 @@ export const navReady = (): boolean => {
 
 type FocusAware = {isFocused: () => boolean};
 
+/** Back, on a button of the page. The router takes off the page on top, whoever asks: the second OK of two quick
+ *  ones came from a page that had gone already, and took the one beneath it along. */
+export const leavePage = (navigation: FocusAware & {goBack: () => void}) => {
+  if (navigation.isFocused()) navigation.goBack();
+};
+
 export const canNavigate = (navigation: FocusAware): boolean =>
   navigation.isFocused() && navReady();

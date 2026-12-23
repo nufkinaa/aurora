@@ -47,6 +47,7 @@ export default function Taste({navigation, route}: NativeStackScreenProps<RootSt
   const {safeBottom} = useTvMetrics();
 
   const leave = useCallback(() => {
+    if (!navigation.isFocused()) return; // (OK twice, see navLock.ts)
     askedNow();
     if (first) navigation.replace('Home');
     else navigation.goBack();
