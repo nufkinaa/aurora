@@ -10,6 +10,7 @@ const { skip } = require("./support/media");
 const until = require("./support/until");
 
 const HASH = "a".repeat(40);
+const RUNNING = "b".repeat(40);
 const TWO_DAYS_AGO = (Date.now() - 48 * 3600 * 1000) / 1000;
 // Runs in the instance before server.js: the leftovers get the age they would have after
 // two days with the machine off, and the first listen() says what was loaded by then.
@@ -20,6 +21,9 @@ const PRELOAD = `
   const v4 = (address) => [{ address, family: "IPv4", internal: false }];
   os.networkInterfaces = () => ({ weak: v4("192.168.77.9"), good: v4("192.168.77.20") });
   require("dgram").createSocket = () => ({ once() {}, close() {}, address: () => ({ address: "192.168.77.20" }), connect: (port, ip, cb) => setTimeout(cb, 5) });
+  // the download engine: it says whether it was asked to stop, or just ended
+  const cp = require("child_process"), spawn = cp.spawn;
+  cp.spawn = (cmd, args, o) => ((args || []).some((x) => /^--rpc-secret=/.test(x)) ? spawn(cmd, [path.join(__dirname, "engine.js")], o) : spawn(cmd, args, o));
   const listen = net.Server.prototype.listen;
   net.Server.prototype.listen = function (...a) {
     if (a[0] && a[0].backlog === 4096) fs.writeFileSync(path.join(process.env.AURORA_HOME, "bound.json"), JSON.stringify(Object.keys(require.cache).map((f) => path.basename(f))));
@@ -27,16 +31,34 @@ const PRELOAD = `
   };
 `;
 
+const ENGINE = `
+  const fs = require("fs"), path = require("path"), home = process.env.AURORA_HOME;
+  require("http").createServer((req, res) => {
+    let b = "";
+    req.on("data", (d) => (b += d)).on("end", () => {
+      const { id, method } = JSON.parse(b);
+      res.end(JSON.stringify({ id, result: method === "aria2.getVersion" ? { version: "1" } : "OK" }));
+      if (method === "aria2.forceShutdown") { fs.writeFileSync(path.join(home, "resume-files"), ""); setTimeout(process.exit, 50); }
+    });
+  }).listen(JSON.parse(fs.readFileSync(path.join(home, "config.json"))).aria2Port, "127.0.0.1");
+`;
+
 describe("server.js", { skip }, () => {
   let srv, dir;
   before(async () => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-entry-"));
     fs.writeFileSync(path.join(dir, "preload.js"), PRELOAD);
+    fs.writeFileSync(path.join(dir, "engine.js"), ENGINE);
     srv = await require("../scripts/ui-test-server").start({
       waitForLibrary: false,
       preload: [path.join(dir, "preload.js")],
+      config: { aria2Path: process.execPath },
+      env: { AURORA_SUPERVISED: "1" },
       seed: {
-        "downloads.json": [{ id: "j1", type: "movie", title: "Half Done", status: "pending", infoHash: HASH, requestedAt: Date.now() }],
+        "downloads.json": [
+          { id: "j1", type: "movie", title: "Half Done", status: "pending", infoHash: HASH, requestedAt: Date.now() },
+          { id: "j2", type: "movie", title: "Coming In", status: "downloading", infoHash: RUNNING, fileIdx: 0, magnet: `magnet:?xt=urn:btih:${RUNNING}`, requestedAt: Date.now(), startedAt: Date.now() },
+        ],
         [`../tmp/aurora-downloads/${HASH}/half.mkv`]: "the first half",
         "../tmp/webtorrent/old/piece": "x",
       },
@@ -76,5 +98,14 @@ describe("server.js", { skip }, () => {
     const loaded = JSON.parse(fs.readFileSync(path.join(srv.root, "bound.json"), "utf8"));
     assert.ok(loaded.includes("config.js"));
     assert.deepEqual(loaded.filter((f) => ["scanner.js", "realtime.js", "jsonstore.js", "profiles.js", "express.js"].includes(f)), []);
+  });
+
+  // (the last one: it ends the server)
+  it("a restart lets the download engine write its resume files", async () => {
+    await until(() => srv.log().some((l) => /\[aria2\] ready/.test(l)), "the engine");
+    const r = await fetch(srv.url + "/api/admin/update/restart", { method: "POST", headers: { "X-Admin-Password": srv.adminPassword } });
+    assert.equal(r.status, 200);
+    await until(() => srv.log().some((l) => /EXITED BY ITSELF \(code 75/.test(l)), "the server to go");
+    assert.ok(fs.existsSync(path.join(srv.root, "resume-files")));
   });
 });

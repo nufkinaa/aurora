@@ -455,12 +455,11 @@ app.use((err, req, res, next) => {
 
 realtime.attach(server);
 
-// Stopping well, on a signal or when the keeper asks (lib/shutdown.js). The download
-// engine gets its tidy stop here too.
+// Stopping well, on a signal or when the keeper asks (lib/shutdown.js). (The download
+// engine's own tidy stop: media/aria2.js.)
 {
   const shutdown = require("./src/lib/shutdown");
   shutdown.install({ server });
-  shutdown.register("download engine", () => { try { require("./src/media/aria2").shutdown(); } catch {} });
   shutdown.register("usage statistics", () => { try { require("./src/lib/tel").flush(); } catch {} });
   require("./src/lib/looplag").start();
 }
