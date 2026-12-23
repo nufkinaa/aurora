@@ -182,7 +182,8 @@ export const hero = (first, { tag = "h1", cls = "" } = {}) => {
     img.fetchPriority = "high";
     newest = img;
     let flow = null;
-    const alone = () => { for (const old of [...art.children]) if (old !== img && old !== stars && old !== shade && old !== flow) { old.classList.remove("in"); setTimeout(() => old.remove(), 700); } };
+    // (only pictures and their light: a trailer may stand here already, waiting for its turn, when a slow picture comes)
+    const alone = () => { for (const old of art.querySelectorAll(".hero-img, .hero-flow")) if (old !== img && old !== flow) { old.classList.remove("in"); setTimeout(() => old.remove(), 700); } };
     const next = () => {
       const src = tries.shift();
       if (!src) { if (img === newest) alone(); return img.remove(); } // (no picture is better than another title's)

@@ -391,7 +391,8 @@ export const watchState = (item) => {
   const seen = [...byKey.values()];
   const doneKeys = new Set([...byKey].filter(([, p]) => p.finished).map(([k]) => k));
   return {
-    started: seen.length > 0,
+    // (opened for ten seconds or less is not begun: media/continuerow.js, which has it from then on)
+    started: seen.some((p) => p.finished || p.plays > 0 || p.position > 10),
     // A series is only done when every episode we can see is done. For a
     // streamable one we cannot see the full run at all, so it stays "in
     // progress" rather than claiming you finished it after one episode.
