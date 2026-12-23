@@ -1,7 +1,7 @@
 // The door: what every page has before somebody is in. One question at a time on the night, high enough
 // that the TV's keyboard (it covers the lower 45 %) never hides the field or what is wrong with it.
 import React, {useEffect, useRef, useState} from 'react';
-import {BackHandler, Image, StyleSheet, Text, TextInput, View} from 'react-native';
+import {Animated, BackHandler, Image, StyleSheet, Text, TextInput, View} from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
 import Btn from '../components/Btn';
 import Field from '../components/Field';
@@ -27,14 +27,15 @@ export function useBack(back: (() => void) | null) {
   }, [on]);
 }
 
-export function Door({children}: {children?: React.ReactNode}) {
+/** `down`: how far the page has gone down; the mark goes with it. */
+export function Door({down, children}: {down?: Animated.Value; children?: React.ReactNode}) {
   return (
     <View style={styles.door}>
       <Night />
-      <View style={styles.brand} pointerEvents="none">
+      <Animated.View style={[styles.brand, !!down && {transform: [{translateY: Animated.multiply(down, -1)}]}]} pointerEvents="none">
         <Image source={MARK} style={styles.mark} resizeMode="contain" fadeDuration={0} />
         <Text style={styles.name}>Aurora</Text>
-      </View>
+      </Animated.View>
       {children}
     </View>
   );

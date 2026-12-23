@@ -62,6 +62,7 @@ module.exports = {
   "detail.episode.watched": "wtp",
   "detail.franchise": "wtp", // "Part of … · 12 of 34 — Watch in order" (franchise order, 2026-11-09)
   "detail.hh.dismiss": "wtp", // "Not for me" on a recommended title
+  "detail.hh.undo": "t", // and back (elsewhere: on the toast)
   "detail.more": "wtp", // a title's More: the menu with the rest of its actions
   "detail.mylist": "wtp",
   "detail.offline": "wp",
@@ -126,6 +127,7 @@ module.exports = {
   "home.hero.party": "t",
   "home.hero.play": "wtp",
   "home.hero.sound": "wt", // the sound of a suggestion's trailer
+  "home.hero.undo": "t", // takes back its Not for me (elsewhere: on the toast)
   "home.party": "wp", // somebody is watching together: Join
   "home.choose": "wp", // Help me choose, at the end of Home
   "home.retry": "wp",

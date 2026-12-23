@@ -13,6 +13,7 @@ import Icon from '../components/Icon';
 import NavRail from '../components/NavRail';
 import Row from '../components/Row';
 import {Empty, ErrorState} from '../components/States';
+import UndoBtn from '../components/UndoBtn';
 import type {StripApi} from '../components/Strip';
 import {HeroItem} from '../api';
 import {pressMovedFocus, afterFocusLeaves, requestRailOpen, useFocusFallback, useIsLive, useTVKeys} from '../focus';
@@ -43,6 +44,7 @@ export default function Detail({route, navigation}: NativeStackScreenProps<RootS
   const live = useIsLive();
   const {height, heroH, safeBottom} = useTvMetrics();
   const playRef = useRef<{requestTVFocus?: () => void} | null>(null);
+  const moreRef = useRef(null);
   useFocusFallback(playRef as never);
   const onPlay = useRef(false);
   const {page, setSeason, from, listed, list, line, waiting, act} = usePage(route.params, navigation, live, {
@@ -221,7 +223,8 @@ export default function Detail({route, navigation}: NativeStackScreenProps<RootS
                 {waiting?.stop ? <Btn key="stop" uiId="detail.download.cancel" label="Stop" onFocusChange={onHero} onPress={waiting.stop} /> : null}
                 {!waiting && season ? <Btn key="episodes" uiId="detail.season.open" label="Episodes" onFocusChange={onHero} onPress={() => strip.current?.focus()} /> : null}
                 <Btn key="list" uiId="detail.mylist" label="" icon={listed ? 'check' : 'plus'} onFocusChange={onHero} onPress={() => list(!listed)} />
-                <Btn key="more" uiId="detail.more" label="" icon="more" onFocusChange={onHero} onPress={() => openMore(page)} />
+                <Btn key="more" uiId="detail.more" ref={moreRef} label="" icon="more" onFocusChange={onHero} onPress={() => openMore(page)} />
+                <UndoBtn key="undo" uiId="detail.hh.undo" of={page.undo} from={moreRef} onFocusChange={onHero} />
               </>
             )}
           </Acts>

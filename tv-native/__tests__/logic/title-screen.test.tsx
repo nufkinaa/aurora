@@ -55,6 +55,7 @@ jest.mock('../../src/focus', () => ({
   pressMovedFocus: () => false,
   requestRailOpen: () => {},
   afterFocusLeaves: (fn: () => void) => fn(),
+  noteOwnFocusMove: () => {},
 }));
 const mockSocket: {hear: Record<string, (d: unknown) => void>} = {hear: {}};
 jest.mock('../../src/realtime', () => ({
@@ -66,7 +67,7 @@ jest.mock('../../src/realtime', () => ({
   },
 }));
 const mockToast = jest.fn();
-jest.mock('../../src/toast', () => ({showToast: (...a: unknown[]) => mockToast(...a)}));
+jest.mock('../../src/toast', () => ({UNDO_MS: 9000, showToast: (...a: unknown[]) => mockToast(...a)}));
 
 import {api} from '../../src/api';
 import {closeOverlay, useOverlay} from '../../src/overlay';
@@ -229,6 +230,22 @@ describe('marked by hand', () => {
     await act(async () => undo.onPress());
     await flush();
     expect(told[1]).toMatchObject({itemId: 'best', watched: false, restore: {position: 4028, duration: 8888, finished: false, updatedAt: 77}});
+  });
+});
+
+describe('recommended by somebody here', () => {
+  test('Not for me has its Undo beside the menu, and then offers Not for me again', async () => {
+    const told: unknown[] = [];
+    server.item = () => ({...version('best', 2160), type: 'movie', title: 'The Film', imdbId: 'tt1', duration: 6000, versions: []});
+    Object.assign(api, {householdFor: async () => ({from: [{name: 'Dana'}]}), householdDismiss: async (_p: string, _k: string, undo = false) => void told.push(undo)});
+    await open({id: 'best', type: 'movie', title: 'The Film', imdbId: 'tt1'});
+    expect(pressable('detail.hh.undo')).toHaveLength(0);
+    await press('detail.more');
+    await press('detail.hh.dismiss');
+    await press('detail.hh.undo');
+    expect([told, pressable('detail.hh.undo').length]).toEqual([[false, true], 0]);
+    await press('detail.more');
+    expect(pressable('detail.hh.dismiss')).toHaveLength(1);
   });
 });
 

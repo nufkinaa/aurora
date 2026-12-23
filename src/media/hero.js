@@ -21,7 +21,7 @@ const dayIndex = (now) => Math.floor(now / DAY_MS);
 // Never page deeper than this: page 2 already averages 2009.
 const MAX_PAGE = 2;
 const PER_TYPE_DRAWS = 4;
-const CATALOG_IDS = ["trending", "top", "new"];
+const CATALOG_IDS = ["trending", "recent", "new"]; // (not "top": the best of all time are old)
 const DRAW_BATCH = 4;
 const POOL_TTL = 6 * 3600 * 1000;
 

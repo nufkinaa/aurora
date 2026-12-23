@@ -25,6 +25,7 @@ jest.mock('../../src/specs/AuroraHeroArtNativeComponent', () => {
     Commands: {film: (...a: unknown[]) => void mockWords.push(a)},
   };
 });
+jest.mock('../../src/focus', () => ({noteOwnFocusMove: () => {}}));
 jest.mock('../../src/components/Btn', () => ({__esModule: true, default: () => null}));
 jest.mock('../../src/trailers', () => ({trailerPlayFailed: () => {}, refreshTrailer: async () => null}));
 jest.mock('../../src/usage', () => ({track: () => {}}));

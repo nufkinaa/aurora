@@ -1,6 +1,6 @@
 // Settings, Watching: what happens by itself while you watch, what Aurora knows you like, and
 // what it remembers you watched.
-import { el, icons, toast, confirmSheet, emptyState, posterImg, openDialog } from "../ui.js";
+import { el, icons, toast, confirmSheet, emptyState, posterImg, backupPosterUrl, initials, openDialog } from "../ui.js";
 import { state, setPersonPref, refreshProgress, trailersWanted } from "../state.js";
 import { api } from "../api.js";
 import { playerPrefs } from "../store.js";
@@ -83,7 +83,9 @@ export const watched = async () => {
   const line = (item) => {
     const words = [item.type === "show" ? `${item.episodes} episode${item.episodes === 1 ? "" : "s"}` : item.finished ? null : "Not finished", item.at ? sinceWords(item.at).replace(/^./, (c) => c.toUpperCase()) : null].filter(Boolean).join(" · ");
     const open = item.libraryId || item.imdbId ? () => openItem(item.libraryId ? { id: item.libraryId, type: item.type } : { source: "stream", type: item.type, imdbId: item.imdbId }) : null;
-    const pic = el("span", { class: "seen-pic" }, item.cover ? posterImg(item.cover, item.title, "card-poster", "card-fallback", { w: 120 }) : null);
+    const backup = backupPosterUrl(item);
+    const letters = initials(item.title); // (no room for the name, and it stands beside)
+    const pic = el("span", { class: "seen-pic" }, item.cover || backup ? posterImg(item.cover || backup, letters, "card-poster", "card-fallback", { w: 120, backup }) : el("div", { class: "card-fallback" }, letters));
     const node = el("div", { class: "line" },
       el(open ? "button" : "div", { class: `seen-go${open ? " focusable" : ""}`, type: open ? "button" : null, "data-ui": open ? "settings.history.open" : null, onclick: open }, pic, el("span", { class: "line-words" }, el("b", { dir: "auto" }, item.title), el("small", {}, words))),
       kid ? null : el("button", { type: "button", class: "icon-btn focusable", "aria-label": `Remove ${item.title}`, title: "Remove", "data-ui": "settings.history.remove", html: icons.close, onclick: () => remove(item, node) }));

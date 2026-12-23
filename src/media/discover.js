@@ -224,13 +224,16 @@ const trending = async () => {
 //
 // Cinemeta's three usable catalogs (from its manifest):
 //   top         popular      genre + skip
-//   imdbRating  best rated   genre + skip
+//   imdbRating  this year's  genre + skip. Not in the order of the ratings, whatever its
+//                            name says: the newest first, and at its head what is not out
+//                            or what nobody has rated. "Top rated" is made from `top`:
+//                            see ratedList() below.
 //   year        newest       the "genre" extra IS the year here, so it cannot
 //                            also filter by genre: see newPool() below.
+// ("recent" is on no page: the hero draws from it, hero.js)
 const CATALOGS = {
   trending: { id: "top" },
-  top: { id: "imdbRating" },
-  new: { id: "year" },
+  recent: { id: "imdbRating" },
 };
 const PAGE_SIZE = 50;                       // what Cinemeta returns per skip step
 const catalogCache = new Map();              // key -> { at, items, rawCount }: the pages somebody opened since the start
@@ -238,7 +241,7 @@ const CATALOG_TTL = 6 * 3600 * 1000;
 // Every page is on disk too: after a restart, or past its six hours, whoever opens Movies gets the
 // page as it was and the new one is fetched behind it.
 const CATALOG_STALE_MAX = 14 * 24 * 3600 * 1000;
-const catalogStore = new RowStore("catalogue", { dir: config.CACHE_DIR, max: 400, keepBytes: 0 });
+const catalogStore = new RowStore("catalogue", { dir: config.CACHE_DIR, max: 1000, keepBytes: 0 });
 const catalogBusy = new Map(); // key -> Promise<entry>
 // "New" means released this year or last.
 const NEW_SPAN = 2;
@@ -266,8 +269,10 @@ const fromMeta = (m, type) => {
     rating: m.imdbRating ? parseFloat(m.imdbRating) : null,
     genres: m.genres || [],
     imdbId,
+    released: m.released ? String(m.released).slice(0, 10) : null, // (stays here: toCards)
   };
 };
+const toCards = (items) => markLibrary(items.map(({ released, ...card }) => card));
 
 // The genres Cinemeta itself offers, read from its manifest so the UI can never
 // show a genre that returns nothing.
@@ -297,10 +302,12 @@ const genres = async (type, { waiting = false } = {}) => {
 // that resolve to one catalogue would poison each other's page.
 const cacheKey = (ct, catalogId, extra, skip) => `${ct}|${catalogId}|${extra || ""}|${skip}`;
 
-const sourcePage = async (ct, catalogId, extra, skip, waiting = false, fresh = false) => {
+// `keep: false`: read for a list that is made from it, not a page somebody opened, so it
+// stays out of memory (and out of catalogCachedItems).
+const sourcePage = async (ct, catalogId, extra, skip, waiting = false, fresh = false, keep = true) => {
   const key = cacheKey(ct, catalogId, extra, skip);
   let hit = catalogCache.get(key);
-  if (!hit && (hit = catalogStore.get(key))) catalogCache.set(key, hit);
+  if (!hit && (hit = catalogStore.get(key)) && keep) catalogCache.set(key, hit);
   const age = hit ? Date.now() - hit.at : Infinity;
   if (age < CATALOG_TTL) return hit;
 
@@ -310,7 +317,7 @@ const sourcePage = async (ct, catalogId, extra, skip, waiting = false, fresh = f
   const url = `https://v3-cinemeta.strem.io/catalog/${ct}/${catalogId}${parts.length ? `/${parts.join("&")}` : ""}.json`;
   let p = catalogBusy.get(key);
   if (!p) {
-    p = fetchPage(url, key, ct).finally(() => catalogBusy.delete(key));
+    p = fetchPage(url, key, ct, keep).finally(() => catalogBusy.delete(key));
     p.startedAt = Date.now();
     catalogBusy.set(key, p);
   }
@@ -319,7 +326,11 @@ const sourcePage = async (ct, catalogId, extra, skip, waiting = false, fresh = f
   return waiting ? upstream.within(url, p, PAGE_WAIT_MS, p.startedAt).catch(() => FAILED_PAGE) : p;
 };
 const FAILED_PAGE = Object.freeze({ at: 0, items: [], rawCount: 0, failed: true });
-const fetchPage = async (url, key, ct) => {
+const remember = (key, entry) => {
+  catalogCache.set(key, entry);
+  if (catalogCache.size > 400) catalogCache.delete(catalogCache.keys().next().value);
+};
+const fetchPage = async (url, key, ct, keep) => {
   let metas = [];
   try {
     metas = (await fetchJson(url)).metas || [];
@@ -331,8 +342,7 @@ const fetchPage = async (url, key, ct) => {
     items: metas.map((m) => fromMeta(m, ct)).filter((m) => m.poster && m.imdbId),
     rawCount: metas.length,
   };
-  catalogCache.set(key, entry);
-  if (catalogCache.size > 400) catalogCache.delete(catalogCache.keys().next().value);
+  if (keep || catalogCache.has(key)) remember(key, entry);
   // (an empty answer does not take the place of a page that has titles)
   if (metas.length || !catalogStore.has(key)) catalogStore.set(key, entry);
   return entry;
@@ -398,21 +408,70 @@ const newCatalog = async (ct, genre, page, waiting, fresh) => {
   return { items: pool.slice(page * PAGE_SIZE, want), page, hasMore: pool.length > want };
 };
 
+// Top rated: what many people know, the best of it first. Cinemeta does not say how many
+// rated a title, but its popular list does roughly: the farther down, the fewer. So that
+// list is read, what has no rating or is not out yet left out, and the rest put in the
+// order of its ratings less up to one point for its place there. Without that, a podcast
+// 30 people gave a 9.3 stands before Stranger Things. A title of this year counts half a
+// point less: the first to rate a film are the ones who waited for it.
+const RATED_PAGES = 20; // ~950 titles, 19 pages
+const RATED_TTL = 3600 * 1000;
+const FIRST_YEAR = 0.5;
+const ratedLists = new Map(); // type|genre -> { at, items, whole }
+const isOut = (m, now) => {
+  const at = Date.parse(m.released || "");
+  return Number.isFinite(at) ? at <= now : !!m.year && m.year <= new Date(now).getFullYear();
+};
+const byRating = (popular, now = Date.now()) => {
+  const year = new Date(now).getFullYear();
+  return popular
+    .map((m, place) => ({ m, s: m.rating - place / popular.length - (m.year >= year ? FIRST_YEAR : 0) }))
+    .filter(({ m }) => m.rating > 0 && isOut(m, now))
+    .sort((a, b) => b.s - a.s)
+    .map(({ m }) => m);
+};
+const ratedList = async (ct, genre, page, waiting, fresh) => {
+  const key = `${ct}|${genre || ""}`;
+  const had = ratedLists.get(key);
+  const age = had ? Date.now() - had.at : Infinity;
+  // (who scrolls on goes on in the list they began: a source page that was read again since
+  // would move titles, and one would come twice and another not at all)
+  if (page && age < CATALOG_TTL && page * PAGE_SIZE < had.items.length) return had.items;
+  if (!fresh && age < RATED_TTL && had.whole) return had.items;
+  const pages = await Promise.all(Array.from({ length: RATED_PAGES }, (_, p) => sourcePage(ct, "top", genre, p * PAGE_SIZE, waiting, fresh, false)));
+  const popular = [...new Map(pages.flatMap((p) => p.items).map((m) => [m.imdbId, m])).values()];
+  const whole = !pages.some((p) => p.failed);
+  // (a worse answer does not take the place of the list that is there)
+  if (!whole && had && had.items.length > popular.length) return had.items;
+  const items = byRating(popular);
+  ratedLists.delete(key);
+  ratedLists.set(key, { at: Date.now(), items, whole });
+  if (ratedLists.size > 12) ratedLists.delete(ratedLists.keys().next().value);
+  return items;
+};
+const ratedCatalog = async (ct, genre, page, waiting, fresh) => {
+  const list = await ratedList(ct, genre, page, waiting, fresh);
+  const from = page * PAGE_SIZE;
+  const items = list.slice(from, from + PAGE_SIZE);
+  if (items.length) remember(cacheKey(ct, "rated", genre, from), { at: Date.now(), items, rawCount: items.length }); // (opened: catalogCachedItems)
+  return { items, page, hasMore: list.length > from + PAGE_SIZE };
+};
+
 // One page of one category. `page` is 0-based.
 // `fresh`: not a page older than its six hours (media/artahead.js, twice an hour).
 const catalog = async ({ type, category = "trending", genre = null, page = 0, waiting = false, fresh = false }) => {
   const ct = cinemetaType(type);
   page = Math.max(0, page);
 
-  if (category === "new") {
-    const out = await newCatalog(ct, genre, page, waiting, fresh);
-    return { ...out, items: markLibrary(out.items.map((i) => ({ ...i }))) };
+  if (category === "new" || category === "top") {
+    const out = await (category === "new" ? newCatalog : ratedCatalog)(ct, genre, page, waiting, fresh);
+    return { ...out, items: toCards(out.items) };
   }
 
   const spec = CATALOGS[category] || CATALOGS.trending;
   const entry = await sourcePage(ct, spec.id, genre, page * PAGE_SIZE, waiting, fresh);
   return {
-    items: markLibrary(entry.items.map((i) => ({ ...i }))),
+    items: toCards(entry.items),
     page,
     hasMore: isFullPage(entry.rawCount),
   };
@@ -945,5 +1004,5 @@ module.exports = {
   trending, trendingCached, search, meta, metaCached, metaAge, metaRecentlyFailed, catalog, catalogCachedItems, genres, normalize,
   certificateCached, certificateAge, certificateByTitle, warmCertificate, refreshCertificates, noteCertificate,
   searchCached, metaIndex, metaOnFile,
-  _internals: { showItem, catalogCache, catalogStore, metaCache, metaInflight, metaFails, metaStats, fetchMetaOnce, META_TTL, META_STALE_MAX, META_FAIL_MS, setFetchJson: (fn) => { fetchJsonImpl = fn; }, cacheKey, isNewRelease, isFullPage, PAGE_SIZE, NEW_SPAN, certStore, noteCertificate, certFresh, CERT_V },
+  _internals: { showItem, catalogCache, catalogStore, ratedLists, byRating, metaCache, metaInflight, metaFails, metaStats, fetchMetaOnce, META_TTL, META_STALE_MAX, META_FAIL_MS, setFetchJson: (fn) => { fetchJsonImpl = fn; }, cacheKey, isNewRelease, isFullPage, PAGE_SIZE, NEW_SPAN, certStore, noteCertificate, certFresh, CERT_V },
 };

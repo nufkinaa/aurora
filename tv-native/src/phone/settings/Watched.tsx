@@ -11,7 +11,7 @@ import Bone from '../ui/Bone';
 import Btn, {IconBtn} from '../ui/Btn';
 import {useDockSpace} from '../ui/Dock';
 import Empty from '../ui/Empty';
-import Pic from '../ui/Pic';
+import Pic, {posterArt} from '../ui/Pic';
 import Tap from '../ui/Tap';
 import {colors, radius, space, type} from '../theme';
 
@@ -39,7 +39,7 @@ const Seen = React.memo(function Seen({one, onRemove}: SeenProps) {
   return (
     <View style={s.line}>
       <Tap flat uiId="settings.history.open" disabled={!known} onPress={() => open(one)} accessibilityRole={known ? 'button' : undefined} accessibilityLabel={`${name}, ${factsOf(one)}`} style={s.go}>
-        <View style={s.pic}>{one.cover ? <Pic from={[one.cover]} width={PIC.width} /> : null}</View>
+        <View style={s.pic}><Pic from={posterArt(itemOf(one))} width={PIC.width} name={name || '?'} /></View>
         <View style={s.words}>
           <Text style={type.name} numberOfLines={2}>
             {name}

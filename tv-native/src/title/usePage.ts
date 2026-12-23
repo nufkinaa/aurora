@@ -18,7 +18,7 @@ import {dropAhead, warmStart} from '../playback/ahead';
 import {isEarly} from '../releaseWords';
 import {whenSettled} from '../settle';
 import {titleShown} from '../telemetry';
-import {showToast} from '../toast';
+import {showToast, UNDO_MS, UndoOf} from '../toast';
 import {prepareTrailer} from '../trailers';
 import {track} from '../usage';
 import {useSeen} from '../useSeen';
@@ -53,6 +53,8 @@ export type TitlePage = ReturnType<typeof useTitle> & {
   bring: (ep: Ep | null) => void;
   /** Somebody recommended it to this person: takes it off their list. */
   notForMe: (() => void) | null;
+  /** Takes that back. */
+  undo: UndoOf | null;
   /** What they said of it, and saying it (0 takes it back). */
   liked: ReturnType<typeof likedOf>;
   rate: ((stars: number) => Promise<boolean>) | null;
@@ -214,6 +216,7 @@ export function usePage(
       on = false;
     };
   }, [seen, profileId, hhKey]);
+  const [undo, setUndo] = useState<UndoOf | null>(null);
   const notForMe = () =>
     api.householdDismiss(profileId, hhKey!).then(
       () => {
@@ -228,7 +231,8 @@ export function usePage(
             },
             () => showToast(FAILED),
           );
-        showToast(HH.hidden, 5200, {label: 'Undo', onPress: back});
+        setUndo({undo: back});
+        showToast(HH.hidden, UNDO_MS, {label: 'Undo', onPress: back});
       },
       () => showToast(FAILED),
     );
@@ -272,7 +276,7 @@ export function usePage(
       },
     );
 
-  const page: TitlePage = {...know, profileId, place, season, play, playFile, choose, stream, straight, fetch, bring: ep => get(ep, true), notForMe: from.length ? notForMe : null, liked, rate: key ? rate : null};
+  const page: TitlePage = {...know, profileId, place, season, play, playFile, choose, stream, straight, fetch, bring: ep => get(ep, true), notForMe: from.length ? notForMe : null, undo, liked, rate: key ? rate : null};
   const now = useRef(page);
   now.current = page;
 

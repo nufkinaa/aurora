@@ -3,9 +3,9 @@ import React, {useState} from 'react';
 import {Image, StyleSheet, Text, View} from 'react-native';
 import {artSrc, ImgSource} from '../api';
 import CharacterPic, {characterOf} from '../character';
+import {initials} from '../initials';
 import theme from '../theme';
 
-const initials = (name: string) => name.split(/\s+/).map(w => w[0]).filter(Boolean).slice(0, 2).join('').toUpperCase();
 
 export default function Face({name, uri, emoji, color, size = 40, alive}: {name: string; uri?: string | null; emoji?: string | null; color?: string | null; size?: number; alive?: boolean}) {
   const [broken, setBroken] = useState(false);

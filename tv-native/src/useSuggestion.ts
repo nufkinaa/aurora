@@ -8,7 +8,7 @@ import {keepLed, ledOf} from './led';
 import {makeLead} from './lead';
 import {playedSince} from './playedHere';
 import {whenSettled} from './settle';
-import {showToast} from './toast';
+import {showToast, UNDO_MS, UndoOf} from './toast';
 import type {Verdict} from './tasteTwelve';
 import {insteadOf, nextOf, opensOn, picksOf, staysOn, useTurns} from './turns';
 import {track} from './usage';
@@ -128,6 +128,7 @@ export function useSuggestion(rules: Rules) {
 
   // ---- what its menu offers ----
   const another = useCallback((by: 1 | -1 = 1) => void lead.set(nextOf(now.current, lead.get(), by) || lead.get(), true), [lead]);
+  const [undo, setUndo] = useState<UndoOf | null>(null);
   const dismiss = useCallback(
     (i: HeroItem) => {
       const say = (verdict: Verdict | null) => api.tasteAnswer(profileId, {imdbId: String(i.imdbId), id: i.id, title: i.title, verdict});
@@ -136,7 +137,7 @@ export function useSuggestion(rules: Rules) {
         () => {
           track('feat', {f: 'hero-dismiss'});
           setGone(g => [...g, key]);
-          const undo = () =>
+          const back = () =>
             say(null).then(
               () => {
                 setGone(g => g.filter(k => k !== key));
@@ -144,7 +145,8 @@ export function useSuggestion(rules: Rules) {
               },
               () => showToast("Couldn't undo that"),
             );
-          showToast("You won't see it here again", 5200, {label: 'Undo', onPress: undo});
+          setUndo({undo: back});
+          showToast("You won't see it here again", UNDO_MS, {label: 'Undo', onPress: back});
         },
         () => showToast('That did not work. Try again.'),
       );
@@ -153,5 +155,5 @@ export function useSuggestion(rules: Rules) {
   );
   const others = useCallback(() => !!nextOf(now.current, lead.get()), [lead]);
 
-  return {lead, start, stop, plays, another, others, dismiss};
+  return {lead, start, stop, plays, another, others, dismiss, undo};
 }
