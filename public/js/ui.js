@@ -7,7 +7,7 @@ import { icons } from "./icons.js";
 import { holdBack } from "./back.js";
 import "./keyboard.js";
 import { land } from "./land.js";
-import { pullAway } from "./pull.js";
+import { pullAway, holdStill } from "./pull.js";
 import { ls } from "./store.js";
 export { icons };
 
@@ -919,6 +919,7 @@ export const openDialog = ({
     onclick: (e) => { if (e.target === wrap && dismissible) close("outside"); },
   }, card);
   if (dismissible) pullAway(card, () => close("outside"));
+  holdStill(wrap);
   document.addEventListener("ui-back", onBack, true);
   (root || document.fullscreenElement || document.body).append(wrap);
   const pick = () => {

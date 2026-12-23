@@ -176,4 +176,19 @@ ui.test("phone: every control on the main screens answers a finger in at least 4
   assert.deepEqual(bad, [], `controls a finger can miss:\n${bad.join("\n")}`);
 });
 
+ui.test("an iPhone, upright and on its side: no field is so small that Safari zooms the page into it", { viewport: { width: 852, height: 393 }, device: { screen: { width: 852, height: 393 }, userAgent: IPHONE, isMobile: true, hasTouch: true } }, async ({ page, signIn, freshProfile, goto }) => {
+  await signIn(await freshProfile());
+  const small = [];
+  for (const size of [{ width: 852, height: 393 }, PHONE]) {
+    await page.setViewportSize(size);
+    for (const hash of ["#/search", "#/taste", "#/pair"]) {
+      await goto(hash);
+      const fields = page.locator("input:not([type=checkbox], [type=radio], [type=range], [type=file]), textarea, select").locator("visible=true");
+      await fields.first().waitFor();
+      small.push(...await fields.evaluateAll((all, where) => all.filter((n) => parseFloat(getComputedStyle(n).fontSize) < 16).map((n) => `${where}: ${n.placeholder || n.name} ${getComputedStyle(n).fontSize}`), `${hash} at ${size.width}`));
+    }
+  }
+  assert.deepEqual(small, []);
+});
+
 ui.run({ concurrency: 3 });

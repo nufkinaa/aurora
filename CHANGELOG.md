@@ -12,6 +12,7 @@ Everything is quicker, on every device, and Aurora is at home on a tablet. No pi
 
 - **The large picture is only for suggestions now**: a movie or a show you have not seen, with one true line that says why it is there ("Because you loved Arrival"), and another one leading each time you come. Not for you? Say so in its menu, and the next takes its place.
 - **What you are watching stands right under it**, whole, on the first screen, with the episode, what is left and when it ends.
+- **While a trailer plays, the horizon shows how far it is**, with the same light and small sun as a movie you are in (website and TV).
 - **"Ready to watch"**: what you asked for and has come waits there until you begin it. You can take it off the row.
 
 **You, Settings and Downloads**
@@ -32,6 +33,7 @@ Everything is quicker, on every device, and Aurora is at home on a tablet. No pi
 - **Play starts the movie in about half a second** (it was three to five and a half). What a start needs is fetched while you look at the title's page, and the first picture no longer waits for the whole index of the file.
 - **Ten seconds back is there at once.** The last 25 seconds stay in the TV's memory.
 - **Pages turn without a wait**: Movies, Shows, My List and a title you rest on are ready before you press.
+- **Everything moves more evenly**: the player's line glides with twice the pictures while you hold a key, long walls of posters no longer stumble, and the menu is there a third sooner.
 - **Aurora opens in under a second**, with the large picture already there. Home is made while the server is asked.
 - **An update no longer makes the app slow for a day.** Android used to learn it anew each time; the update now brings that knowledge along (from the next update on, Android 12 and newer).
 
@@ -41,6 +43,13 @@ Everything is quicker, on every device, and Aurora is at home on a tablet. No pi
 - **Movies start sooner**: what a start needs is ready while the pointer rests on Play or the finger comes down.
 - **The keyboard no longer covers what you type** in a menu or a dialog, and news on the screen no longer lies over an open menu.
 - **What you press before a page has finished loading stays pressed.**
+- **A movie that has to be converted starts even when the server is busy**: with two others being converted, a third was refused for 14 seconds and gave up; now it plays in about two, in 720p. A 4K movie goes on in half the time, and the next episode is there at once.
+- **Safari finds its way back by itself**: when a part of the site was lost on a bad line, or after an update, "Try again" could bring the same failure again until the page was closed. Now it asks for everything anew.
+- **Menus and sheets stand still on an iPhone**: the page behind them no longer moves with the finger, and Search no longer zooms in when the phone is on its side.
+- **On an iPhone and an iPad one tap on Play plays**, with sound, and the next episode begins by itself, in full screen too. Safari had left the movie standing still until a second tap.
+- **The player's panels no longer cover the movie**: picture and subtitles stay beside or above them, upright and sideways.
+- **Your place is kept when the app goes to the background.**
+- **It stays quick however long you browse.** On phones and small tablets every page with a large picture had stayed in memory. The stars rest when nobody touches anything, which keeps the device cooler.
 
 **The phone app**
 

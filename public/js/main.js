@@ -1,5 +1,6 @@
 // Aurora boot: profile gate -> router -> screens.
 import "./focus.js";
+import "./player/element.js"; // (a press anywhere makes a film's element ready: Safari)
 // A weak device (two cores, 2 GB, or data saver on) gets glass without the
 // live blur, from its first frame.
 try {
