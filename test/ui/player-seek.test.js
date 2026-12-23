@@ -92,7 +92,8 @@ const openSlow = async ({ page, srv, signIn, freshProfile, lib }) => {
             window.__hls = super({ ...c, debug: { log() {}, debug() {}, info() {}, warn: (...a) => window.__warn.push(a.join(" ")), error() {} } });
             this.on(H.Events.FRAG_LOADING, (_e, d) => window.__loads.push({ t: performance.now(), sn: d.frag.sn, start: d.frag.start, level: d.frag.level }));
             // a segment whose first part is in the buffer while the rest is still on its way
-            this.on(H.Events.BUFFER_APPENDING, (_e, d) => { if (d.frag && d.frag.sn !== "initSegment") window.__partial[d.frag.sn] = true; });
+            // (kept: how much of it was here then)
+            this.on(H.Events.BUFFER_APPENDING, (_e, d) => { if (d.frag && d.frag.sn !== "initSegment") window.__partial[d.frag.sn] = window.__partial[d.frag.sn] || d.frag.stats.loaded / d.frag.stats.total; });
             this.on(H.Events.FRAG_LOADED, (_e, d) => { window.__done[d.frag.sn] = true; });
           }
         };
@@ -141,6 +142,19 @@ ui.test("a far seek loads the wanted segment first, never the one before it", as
     assert.deepEqual(back, [], `no going back for an earlier segment: ${JSON.stringify(after.map((l) => [l.sn, l.level]))}`);
     assert.deepEqual(warns, [], "no frame from the old spot reached the new segment");
     await player.advancing(page);
+  } finally {
+    await line.close();
+  }
+});
+
+ui.test("a light segment is played as it arrives, not once it is all here", async (ctx) => {
+  const { page } = ctx;
+  const line = await openSlow(ctx);
+  try {
+    await player.scrubTo(page, 0.7);
+    await landedNear(page, FILM_SECONDS * 0.7);
+    const { sn, part } = await page.evaluate(() => { const { sn } = window.__loads.at(-1); return { sn, part: window.__partial[sn] || window.__partial[sn - 1] }; });
+    assert.ok(part > 0 && part < 0.6, `${Math.round(part * 100)} % of segment ${sn} was here before any of it was played`);
   } finally {
     await line.close();
   }
