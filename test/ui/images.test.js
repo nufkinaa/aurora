@@ -72,30 +72,6 @@ ui.test("posters end sharp on Movies, Shows and Home", async ({ page, goto, sign
   assertSharp(await posters(page), "Home");
 });
 
-// Asked for its place by itself, each picture had the page laid out again: a brisk scroll through a long
-// list was one layout a picture (tools/backend-perf/inuse.js, "movies").
-ui.test("pictures that arrive are looked at together, just before the next frame, and all of them appear", async ({ page, goto, signIn, freshProfile }) => {
-  await page.addInitScript(() => {
-    window.__asked = { inLoad: 0, all: 0 };
-    const real = HTMLImageElement.prototype.getBoundingClientRect;
-    HTMLImageElement.prototype.getBoundingClientRect = function () {
-      window.__asked.all++;
-      if (window.event && window.event.type === "load") window.__asked.inLoad++;
-      return real.call(this);
-    };
-  });
-  await page.route("**/*", async (route) => {
-    if (route.request().resourceType() === "image") await new Promise((r) => setTimeout(r, 400)); // (later than a cache would answer)
-    return route.fallback();
-  });
-  await signIn(await freshProfile());
-  await goto("#/movies");
-  await settled(page, 2, "Movies");
-  const asked = await page.evaluate(() => window.__asked);
-  assert.ok(asked.all > 0, "a picture that took a moment is asked where it is");
-  assert.equal(asked.inLoad, 0, `${asked.inLoad} picture(s) had the page laid out for themselves`);
-});
-
 ui.test("a poster that cannot be loaded falls back to the tile with the title on it", {
   allow: [/Failed to load resource.*404.*\/img\//],
 }, async ({ page, goto, signIn, freshProfile, lib }) => {

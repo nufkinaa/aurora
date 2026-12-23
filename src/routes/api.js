@@ -575,7 +575,7 @@ router.get("/sw-manifest.json", async (req, res) => {
     const jsassets = require("../lib/jsassets");
     const packed = new Set();
     const { soon, PATIENCE_MS } = require("../lib/jspacks");
-    const packs = single ? [] : await soon(pub, require("../lib/assetver").BOOT_ENTRIES, 5 * PATIENCE_MS);
+    const packs = single ? [] : await soon(pub, require("../lib/assetver").BOOT_ENTRIES, 15 * PATIENCE_MS); // (nobody looks at a screen for this one)
     if (!packs) return res.status(503).set("Cache-Control", "no-store").json({ error: "not ready yet" }); // (a copy of a page without its packs would not open offline: the next visit asks again)
     for (const k of packs) {
       files.push({ url: k.url, from: `${k.url}?v=${k.hash}` });

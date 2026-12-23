@@ -419,16 +419,6 @@ if (typeof window !== "undefined" && window.addEventListener && typeof document 
   }
 }
 
-// Pictures that came since the last frame are looked at together, just before the next one is drawn:
-// asked one by one, each had the page laid out again (a long list scrolled fast: one layout a picture).
-let came = []; // [picture, what to do with "out of sight"]
-const showCame = () => {
-  const now = came;
-  came = [];
-  const away = now.map(([img]) => !inSight(img));
-  now.forEach(([, show], i) => show(away[i]));
-};
-
 // `backup`: a second address to try (the backup poster) once the first has
 // failed twice — only then does the titled tile take over.
 export const posterImg = (src, title, cls = "card-poster", fallbackCls = "card-fallback", { w = null, eager = false, backup = null } = {}) => {
@@ -454,10 +444,9 @@ export const posterImg = (src, title, cls = "card-poster", fallbackCls = "card-f
   // still loading (2026-11-10). Only a picture that lands in front of the
   // person comes into focus.
   let t0 = performance.now();
-  const show = (now) => img.classList.add(...(now ? ["img-now", "img-in"] : ["img-in"]));
   const reveal = () => {
-    if (performance.now() - t0 < 120 || document.hidden) show(true);
-    else if (came.push([img, show]) === 1) requestAnimationFrame(showCame);
+    if (performance.now() - t0 < 120 || !inSight(img)) img.classList.add("img-now");
+    img.classList.add("img-in");
     if (pic.known.size > 3000) pic.known.clear();
     pic.known.add(src);
     // the placeholder has done its job; a see-through PNG must not show it

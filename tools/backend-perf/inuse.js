@@ -237,21 +237,23 @@ const main = async () => {
 // round the rubbish is taken out and what is left is counted.
 const walk = async (b, rounds, all, name) => {
   const { page, cdp, vp } = b;
+  // (not waitForSelector: it hands back a handle, and a handle keeps the card, and so its whole screen, in memory)
+  const seen = (sel) => page.waitForFunction((q) => !!document.querySelector(q), sel, { timeout: 30000 }).then((h) => h.dispose());
   await cdp.send("Performance.enable");
   await cdp.send("HeapProfiler.enable");
   const count = async () => {
-    await go(page, "#/", "#app .row .card");
+    await page.evaluate(() => { location.hash = "#/"; }); await seen("#app .row .card"); await sleep(400);
     await cdp.send("HeapProfiler.collectGarbage"); await sleep(300); await cdp.send("HeapProfiler.collectGarbage");
     const m = Object.fromEntries((await cdp.send("Performance.getMetrics")).metrics.map((x) => [x.name, x.value]));
     return { heapMb: round(m.JSHeapUsedSize / 1e6, 1), nodes: m.Nodes, listeners: m.JSEventListeners, docs: m.Documents, inPage: await page.evaluate(() => document.querySelectorAll("*").length) };
   };
   const rows = [{ round: 0, ...(await count()) }];
   for (let r = 1; r <= rounds; r++) {
-    const quick = async (hash, sel, ms = 350) => { await page.evaluate((h) => { location.hash = h; }, hash); await page.waitForSelector(sel, { timeout: 30000 }); await sleep(ms); };
+    const quick = async (hash, sel, ms = 350) => { await page.evaluate((h) => { location.hash = h; }, hash); await seen(sel); await sleep(ms); };
     await quick("#/", "#app .row .card"); await flick(cdp, vp, -700); await flick(cdp, vp, -700);
     const cards = await page.evaluate(() => [...document.querySelectorAll("#app .row .card")].map((c) => c._item).filter((x) => x && x.type === "movie" && x.source !== "stream").map((x) => x.id));
     await quick(`#/movie/${cards[r % cards.length]}`, "#app .screen .hero-do .btn"); await flick(cdp, vp, -600);
-    await page.goBack(); await page.waitForSelector("#app .row .card"); await sleep(250);
+    await page.goBack(); await seen("#app .row .card"); await sleep(250);
     await quick("#/movies", "#app .grid .card:not([aria-hidden])"); for (let i = 0; i < 4; i++) await flick(cdp, vp, -700);
     await quick("#/search", "#app .find-body"); await quick("#/list", "#app .card"); await quick("#/you", "#app .screen"); await quick("#/calendar", "#app .screen");
     if (r % 10 === 0) { rows.push({ round: r, ...(await count()) }); console.error(`[walk] ${name} ${JSON.stringify(rows.at(-1))}`); }
