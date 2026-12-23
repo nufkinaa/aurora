@@ -18,7 +18,8 @@ test("each is given the files of the own language", async () => {
   scanner.scan();
   H.S("media/imdb").resolve = async () => "tt0000001";
   H.S("lib/upstream").fetch = async (url) => ({ ok: true, arrayBuffer: async () => new TextEncoder().encode(srt(LINE[url.slice(-3)])).buffer });
-  H.S("media/websubs").list = async () => [["heb", "Hebrew"], ["eng", "English"]].map(([lang, langName]) => ({ provider: "os", ref: `https://x/${lang}`, lang, langName }));
+  H.S("media/websubs").list = async (kind, imdbId, season, episode, { lang: only } = {}) =>
+    [["heb", "Hebrew"], ["eng", "English"]].filter(([lang]) => !only || lang === only).map(([lang, langName]) => ({ provider: "os", ref: `https://x/${lang}`, lang, langName }));
   const base = await H.listen("routes/subtitles");
   const get = async (lang) => {
     const r = await fetch(`${base}/api/subtitles/fetch`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: scanner.idForPath(film), lang }) });
