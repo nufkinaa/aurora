@@ -67,6 +67,18 @@ test("Cinemeta away when the day is over: yesterday's list stays, and is asked f
   assert.equal(asked.length, 0, "whole again: good for the day");
 });
 
+test("an empty answer does not take the place of a page that has titles, in memory either", async () => {
+  answer(cinemeta);
+  await discover.catalog({ type: "movie" });
+  const key = cacheKey("movie", "top", null, 0);
+  catalogCache.get(key).at -= 7 * HOUR; // past its six hours
+  answer(() => ({ metas: [] }));
+  assert.equal((await discover.catalog({ type: "movie" })).items.length, 50, "the old page, the new one behind it");
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(asked.length, 1);
+  assert.equal((await discover.catalog({ type: "movie" })).items.length, 50, "still");
+});
+
 test("a page Cinemeta did not give is not the end of the list", async () => {
   answer(down);
   assert.deepEqual(await discover.catalog({ type: "movie", waiting: true }), { items: [], page: 0, hasMore: false, failed: true });

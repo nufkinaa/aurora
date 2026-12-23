@@ -298,6 +298,9 @@ const fetchPage = async (url, key, ct) => {
   } catch {
     return FAILED_PAGE;
   }
+  // (an empty answer does not take the place of a page that has titles)
+  const had = metas.length ? null : catalogStore.get(key);
+  if (had && had.items.length) return had;
   const entry = {
     at: Date.now(),
     items: metas.map((m) => fromMeta(m, ct)).filter((m) => m.poster && m.imdbId),
@@ -305,8 +308,7 @@ const fetchPage = async (url, key, ct) => {
   };
   catalogCache.set(key, entry);
   if (catalogCache.size > 400) catalogCache.delete(catalogCache.keys().next().value);
-  // (an empty answer does not take the place of a page that has titles)
-  if (metas.length || !catalogStore.has(key)) catalogStore.set(key, entry);
+  catalogStore.set(key, entry);
   return entry;
 };
 
