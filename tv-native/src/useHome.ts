@@ -6,7 +6,7 @@ import {api, audienceOf, getBaseUrl, historyGeneration, Home, HeroItem, keptHome
 import {noteShown, onHouseholdChanged} from './householdLive';
 import {locksFor, Look, mergeHome, Mode, visibleMoves} from './homeMerge';
 import {syncHomeScreen} from './homeScreen';
-import {markLaunch, paintable, Primed, primedSnapshot, saveSnapshot, snapshotHome, whenSnapshot} from './homeSnapshot';
+import {keepSnapshot, markLaunch, paintable, Primed, primedSnapshot, snapshotHome, whenSnapshot} from './homeSnapshot';
 import {onMessage, setHomeOnScreen} from './realtime';
 import {whenSettled} from './settle';
 import {showToast} from './toast';
@@ -132,8 +132,7 @@ export function useHome(profileId: string, live: boolean, look: React.RefObject<
       const server = getBaseUrl();
       if (kept && server && kept.text !== savedText.current) {
         savedText.current = kept.text;
-        const rec = {v: 1 as const, at: Date.now(), server, profileId, audience: aud || 'all', chars: kept.text.length, ...kept};
-        setTimeout(() => saveSnapshot(rec), 4000); // (never in the launch's busiest moment)
+        keepSnapshot({v: 1, at: Date.now(), server, profileId, audience: aud || 'all', chars: kept.text.length, ...kept});
       }
     },
     [apply, profileId, put],

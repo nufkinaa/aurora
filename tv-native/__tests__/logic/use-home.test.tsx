@@ -167,3 +167,17 @@ test('the next start is drawn from the copy, and the server only says that it st
   expect(homes()).toEqual([expect.objectContaining({status: 304, bytes: 0})]);
   expect(new Set(b.seen).size).toBe(1); // the same shelves: nothing is merged or drawn again
 });
+
+test('Back leaves the app and it is opened again: it starts from the last answer, not from what this process began with', async () => {
+  const p = start();
+  const a = await p.open();
+  expect(a.seen[0]).toBeNull(); // the first start on this box
+  await p.later(100);
+  server.home = homeOf(['z', 'x', 'y']);
+  await p.hear('library_updated');
+  await p.later(100);
+  expect(a.row('continue')).toEqual(['z', 'x', 'y']);
+  await a.close();
+  const b = await p.open();
+  expect(idsOf(b.seen[0], 'continue')).toEqual(['z', 'x', 'y']);
+});

@@ -31,6 +31,10 @@
 //
 // At most four profiles are kept (the oldest goes); a profile change empties
 // the copy held in memory (profileScope.ts), never the box's.
+//
+// "The last answer" is the last one of ANY run: Back from Home closes the app but this module lives on
+// (the next start is a new Activity in the same process), so what is in memory moves with every answer
+// (`keepSnapshot`).
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {audienceOf, getBaseUrl, Home, homeAgain} from './api';
 import {registerProfileCache} from './profileScope';
@@ -120,8 +124,19 @@ export async function loadSnapshot(profileId: string): Promise<Snapshot | null> 
 let owed: string | null = null;
 export const keepNone = (profileId: string) => {
   owed = profileId;
+  primed = null;
   return dropSnapshot(profileId);
 };
+
+const SAVE_AFTER_MS = 4000;
+/** This answer is what the next start draws: in memory at once, on the box a little later (never in a
+ *  launch's busiest moment). */
+export function keepSnapshot(rec: Snapshot): void {
+  if (rec.profileId === owed) return;
+  const got: Primed = {rec, lock: primedSnapshot(rec.profileId)?.lock ?? null};
+  primed = {profileId: rec.profileId, p: Promise.resolve(got), got};
+  setTimeout(() => saveSnapshot(rec), SAVE_AFTER_MS);
+}
 
 // The text that is on the box, as far as this run knows: the same one is not written again.
 let onBox: {profileId: string; text: string} | null = null;
