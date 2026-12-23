@@ -240,6 +240,9 @@ const view = (libraryId, viewer, opts = {}) => {
   };
 };
 
+// (the failure's own words are an address and a number of milliseconds, and the apps print what is said here)
+const NO_PROVIDER = { status: 502, body: { error: "Couldn't reach the source provider.", code: "provider" } };
+
 // GET …/sources: the title's sources in the usual order (torrent.getSources ranks
 // them), the copy being replaced left out. `reason` "language" asks for the list
 // that reason needs (media/copylang.js); the source the last try was for goes to the
@@ -250,9 +253,7 @@ const sources = async (libraryId, viewer, opts = {}) => {
   if (no) return { status: no.status, body: { error: no.error, code: no.code } };
   const cur = currentOf(s);
   let found;
-  try { found = await seams.sources(s); } catch (e) {
-    return { status: 502, body: { error: (e && e.message) || "Couldn't reach the source provider.", code: "provider" } };
-  }
+  try { found = await seams.sources(s); } catch { return NO_PROVIDER; }
   let streams = ((found && found.streams) || []).filter((x) => x && x.infoHash && !isCurrent(cur, x));
   // dead torrents out, but only when the provider reports seeders at all
   if (streams.some((x) => x.seeders > 0)) streams = streams.filter((x) => x.seeders > 0);
@@ -299,9 +300,7 @@ const request = async (libraryId, viewer, { reason, note, source, context, ip, k
   const cur = currentOf(s);
   // The source is looked up again: it has to be one THIS title offers.
   let found;
-  try { found = await seams.sources(s); } catch (e) {
-    return { status: 502, body: { error: (e && e.message) || "Couldn't reach the source provider.", code: "provider" } };
-  }
+  try { found = await seams.sources(s); } catch { return NO_PROVIDER; }
   const src = ((found && found.streams) || []).find((x) => String(x.infoHash || "").toLowerCase() === hash && (x.fileIdx || 0) === fileIdx);
   if (!src) return { status: 400, body: { error: "That version isn't one of this title's sources any more — pick again.", code: "source" } };
   if (isCurrent(cur, src)) return { status: 400, body: { error: "That is the copy you have now — pick another one.", code: "same" } };
