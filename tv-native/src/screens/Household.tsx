@@ -113,6 +113,7 @@ export default function Household({route, navigation}: NativeStackScreenProps<Ro
     (item: HeroItem, index: number) => {
       came(index);
       warmItem(item, pageOf);
+      if (!index) flat.current?.scrollToOffset({offset: 0, animated: true}); // (the page's name comes back with it)
     },
     [came],
   );
