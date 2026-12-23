@@ -1026,10 +1026,8 @@ const setFranchiseOrder = (id, franchiseId, order) => {
   return order;
 };
 
-// Moves whenever a taste signal changes: every write of a profile's history, stars,
-// list or liked genres but a playback save says so here. The recommender caches its
-// model against it, so a fresh rating reshapes the rows on the next home load, and the
-// kept /state answer goes by it (stateStamp).
+// Moves whenever a taste signal changes. The recommender caches its model against
+// it, so a fresh rating reshapes the rows on the next home load.
 const signalStamps = new Map();
 const bumpSignals = (profileId) =>
   signalStamps.set(profileId, (signalStamps.get(profileId) || 0) + 1);
@@ -1044,24 +1042,25 @@ const signalsStamp = (profileId) => signalStamps.get(profileId) || 0;
 // reader compares a serialisation of a few kilobytes.
 //
 // stateStamp: what one profile's /state answer is built from (routes/profiles.js).
-// Every playback save of this profile moves it (stateRevs), and so does every other
-// write of its history, stars and liked genres (bumpSignals); the library and the IMDb
-// ids decide the title rows a library id is filled from (ensureTitles). What other
-// people do leaves it alone: with 30 watching something is written every few seconds.
+// Every write of profiles.json moves it (savedRev), and every playback save of THIS
+// profile, which goes to the watch journal (stateRevs); the library and the IMDb ids
+// decide the title rows a library id is filled from (ensureTitles). A write that
+// does not touch this profile still moves it.
+let savedRev = 0;
 const stateRevs = new Map(); // profile id -> playback saves (bounded by the profiles there are)
 const bumpState = (profileId) => {
   if (!stateRevs.has(profileId) && stateRevs.size >= 2000) stateRevs.clear(); // (never in practice; a bound all the same)
   stateRevs.set(profileId, (stateRevs.get(profileId) || 0) + 1);
 };
 const stateStamp = (profileId) =>
-  `${stateRevs.get(profileId) || 0}.${signalsStamp(profileId)}.${scanner.index.version}.${imdbLib().version()}`;
+  `${savedRev}.${stateRevs.get(profileId) || 0}.${signalsStamp(profileId)}.${scanner.index.version}.${imdbLib().version()}`;
 
 let shapeStale = true;
 let shapeSeen = "";
 let shapeN = 0;
 {
   const save = store.save.bind(store);
-  store.save = () => { shapeStale = true; return save(); };
+  store.save = () => { shapeStale = true; savedRev++; return save(); };
 }
 const shapeStamp = () => {
   if (shapeStale) {
