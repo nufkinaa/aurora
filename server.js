@@ -96,16 +96,16 @@ process.on("unhandledRejection", (reason) => {
   console.error("[unhandledRejection]", reason);
 });
 
-// Sweep what streaming from torrents left behind (file locks on Windows, killed
-// processes): it can grow to tens of GB. Before any torrent client exists, so nothing is
-// locked. Unfinished DOWNLOADS (media/aria2.js STAGING_ROOT) are not touched here: a
-// machine that was off overnight goes on with them, and what no download wants any more
-// the healer takes away (lib/healer.js checkStaging).
+// Sweep torrent staging left by previous runs (file locks on Windows, killed
+// processes): it can grow to tens of GB. Entries younger than 6 h stay. Before any
+// torrent client exists, so nothing is locked. (WebTorrent's store, for streaming. The
+// downloads' own staging is the healer's, who knows what the queue still wants: what waits
+// for tomorrow or for room on the disk has not been touched for days, checkStaging.)
 {
   const fs = require("fs");
   const cutoff = Date.now() - 6 * 3600 * 1000;
-  const stage = path.join(os.tmpdir(), "webtorrent");
   let freed = 0;
+  const stage = path.join(os.tmpdir(), "webtorrent");
   try {
     for (const e of fs.readdirSync(stage, { withFileTypes: true })) {
       const abs = path.join(stage, e.name);
