@@ -14,8 +14,10 @@ import {GAP, GridGroup, gridOf, GridRow, TITLE_H} from '../gridRows';
 import {cardFocused} from '../holdHint';
 import {useListFocus} from '../listFocus';
 import {isLowRam} from '../perfTier';
+import {pageOf} from '../openItem';
 import {warmItem} from '../prefetch';
 import theme, {useTvMetrics} from '../theme';
+import {useArrived} from '../useArrived';
 
 const {colors, fontSize, spacing} = theme;
 
@@ -134,11 +136,12 @@ export default function Grid({
   now.current = {items, onEnd};
   useEffect(() => () => artForget('grid'), []);
   const screens = isLowRam() ? SCREENS_LOW : SCREENS;
+  const arrived = useArrived();
   const onFocus = useCallback(
     (item: HeroItem, index: number) => {
       at.current = index;
       cardFocused();
-      warmItem(item);
+      warmItem(item, pageOf);
       if (headToo && index < cols) list.current?.scrollToOffset({offset: 0, animated: true});
       // the pictures below what is mounted, once the remote rests
       artIdle('grid', () => {
@@ -188,7 +191,8 @@ export default function Grid({
       fadingEdgeLength={FADE}
       initialNumToRender={FIRST_ROWS}
       maxToRenderPerBatch={BATCH_ROWS}
-      windowSize={screens}
+      // (what nobody sees yet is made once the page has come on)
+      windowSize={arrived ? screens : 1}
       removeClippedSubviews
     />
   );

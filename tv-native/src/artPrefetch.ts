@@ -94,15 +94,30 @@ const pump = () => {
   }
 };
 
+const wish = (all: (ImgSource | null | undefined)[]) => {
+  if (asked.size > 3000) asked.clear();
+  const plan = planPrefetch(all, u => asked.has(u) || wasDrawn(u), limits().total);
+  for (const s of plan) asked.add(s.uri);
+  return plan;
+};
 /** These, now: a phone has no remote whose rest to wait for. */
 export const artNow = (all: (ImgSource | null | undefined)[]) => {
   if (!native) return;
-  if (asked.size > 3000) asked.clear();
-  const plan = planPrefetch(all, u => asked.has(u) || wasDrawn(u), limits().total);
+  const plan = wish(all);
   if (!plan.length) return;
-  for (const s of plan) asked.add(s.uri);
+  dropQueued();
   queue = plan;
   batch = {n: plan.length, hit: 0, ok: 0, fail: 0, t0: Date.now()};
+  pump();
+};
+/** What the next press may open, before whatever else waits. */
+export const artFirst = (all: (ImgSource | null | undefined)[]) => {
+  if (!native || isLowRam()) return;
+  const plan = wish(all);
+  if (!plan.length) return;
+  if (!queue.length && !flying) batch = {n: 0, hit: 0, ok: 0, fail: 0, t0: Date.now()};
+  batch.n += plan.length;
+  queue.unshift(...plan);
   pump();
 };
 

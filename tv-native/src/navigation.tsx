@@ -1,7 +1,7 @@
 // The authenticated app's screen stack. Mounted only once a profile is chosen
 // (App.tsx owns the setup/gate flow outside the navigator). Android TV's
 // hardware Back pops this stack automatically via react-navigation.
-import React, {useEffect} from 'react';
+import React, {useEffect, useRef} from 'react';
 import {View, StyleSheet} from 'react-native';
 import {DefaultTheme, NavigationContainer} from '@react-navigation/native';
 import {createNativeStackNavigator} from '@react-navigation/native-stack';
@@ -9,6 +9,7 @@ import Home from './screens/Home';
 import Night from './components/Night';
 import Overlays from './components/Overlays';
 import {HeroItem, TorrentPlayItem} from './api';
+import {browseId, dropPageAhead, titleId} from './pageAhead';
 import {navRef} from './rootNav';
 import {routeStarted} from './routeTiming';
 import {frameScreen} from './perfTier';
@@ -57,6 +58,7 @@ const SCREENS = {
   ChildMode: () => require('./screens/ChildMode').default, // Children mode: the account's own switch (childMode.ts)
 } as const;
 
+const FILM_ON_MS = 1500;
 const WARM_FIRST_MS = 6000; // after Home's own first seconds (its rows, its pictures, the trailer lookup)
 const WARM_GAP_MS = 600;
 const WARM_IDLE_MS = 1500; // "the remote is at rest": no focus move for this long
@@ -110,7 +112,8 @@ export type RootStackParamList = {
   // A show with `season` and `episode` opens at that episode. `save`: Play was pressed on a list, for that
   // episode or for the film; the page carries it out. `versions`: "Versions" was, in the player: the
   // page opens on them.
-  Detail: {item: HeroItem; save?: boolean; versions?: boolean};
+  // `ahead`: the page was made before the press (pageAhead.ts).
+  Detail: {item: HeroItem; save?: boolean; versions?: boolean; ahead?: number};
   // [franchise] a franchise's titles in order (Watch in order)
   Franchise: {id: string; name?: string};
   // `stream` is set for torrent playback (playBest.ts streamPlayItem); library
@@ -142,6 +145,7 @@ export default function AppNavigator() {
   // the remote's search / voice key opens Search, listening (voiceKey.ts)
   useEffect(() => wireVoiceKey(), []);
   const first = useFirstStop(useApp().profileId);
+  const onShow = useRef<unknown>(null);
   if (first === null) return <Night />;
   return (
     <View style={styles.root}>
@@ -164,12 +168,14 @@ export default function AppNavigator() {
         // screen's name, which the admin page read as a load time (audit X5).
         onStateChange={() => {
           const r = navRef.getCurrentRoute();
-          if (!r) return;
+          if (!r || r === onShow.current) return; // (a page was made ahead)
+          onShow.current = r;
           const p = r.params as {kind?: string} | undefined;
           const name = r.name === 'Browse' && p?.kind ? `${r.name}/${p.kind}` : r.name;
           routeStarted(`tv:${name.toLowerCase()}`, r.key);
           frameScreen(r.name.toLowerCase());
           trailScreen('tv', r); // [report trail]
+          if (r.name === 'Player') setTimeout(dropPageAhead, FILM_ON_MS);
         }}>
         <Stack.Navigator
         // freezeOnBlur: screens buried in the stack stop re-rendering entirely,
@@ -183,7 +189,7 @@ export default function AppNavigator() {
           contentStyle: {backgroundColor: 'transparent'},
         }}>
         <Stack.Screen name="Home" component={Home} />
-        <Stack.Screen name="Browse" getComponent={SCREENS.Browse} />
+        <Stack.Screen name="Browse" getComponent={SCREENS.Browse} getId={browseId as never} />
         <Stack.Screen name="MyList" getComponent={SCREENS.MyList} />
         <Stack.Screen name="Settings" getComponent={SCREENS.Settings} />
         <Stack.Screen name="Watched" getComponent={SCREENS.Watched} />
@@ -192,7 +198,7 @@ export default function AppNavigator() {
         <Stack.Screen name="WhatsNew" getComponent={SCREENS.WhatsNew} />
         <Stack.Screen name="Pick" getComponent={SCREENS.Pick} />
         <Stack.Screen name="Downloads" getComponent={SCREENS.Downloads} />
-        <Stack.Screen name="Detail" getComponent={SCREENS.Detail} />
+        <Stack.Screen name="Detail" getComponent={SCREENS.Detail} getId={titleId as never} />
         <Stack.Screen name="Taste" getComponent={SCREENS.Taste} />
         <Stack.Screen name="Wrapped" getComponent={SCREENS.Wrapped} />
         <Stack.Screen name="Household" getComponent={SCREENS.Household} />

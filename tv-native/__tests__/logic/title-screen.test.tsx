@@ -30,6 +30,7 @@ jest.mock('../../src/navLock', () => ({canNavigate: () => true, navWait: () => 0
 jest.mock('../../src/AppContext', () => ({useApp: () => ({profileId: 'p1'})}));
 jest.mock('../../src/telemetry', () => ({titleShown: () => {}, uiHit: () => {}, firstPoster: () => {}}));
 jest.mock('../../src/useRouteShown', () => ({useRouteShown: () => {}}));
+jest.mock('../../src/useArrived', () => ({useArrived: () => true}));
 jest.mock('../../src/trailers', () => ({prepareTrailer: async () => {}}));
 jest.mock('../../src/usage', () => ({track: () => {}, trackError: () => {}}));
 const mockRest: {held: Set<() => void> | null} = {held: null}; // set: nothing runs until the test says the remote rests

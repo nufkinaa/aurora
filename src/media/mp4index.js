@@ -282,4 +282,4 @@ const parseMp4Index = async (readRange, fileSize) => {
   }
 };
 
-module.exports = { parseMp4Index };
+module.exports = { parseMp4Index, boxes: { children, child, topBoxes, type4 } };

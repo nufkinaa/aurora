@@ -352,6 +352,14 @@ app.get("/download/phone", (req, res) => {
   });
 });
 app.get("/aurora-phone.apk", (req, res) => res.redirect(302, "/download/phone"));
+// What Android compiles while it installs one of them (UpdateProfile.kt asks right after the APK).
+for (const [at, which] of [["/download/profile", "tv"], ["/download/phone/profile", "phone"]]) {
+  app.get(at, (req, res) => {
+    const file = require("./src/lib/tvapp")[which].profile();
+    if (!file) return res.sendStatus(404);
+    res.sendFile(file, { headers: { "Cache-Control": "no-cache", "Content-Type": "application/octet-stream" } });
+  });
+}
 // Every release that has a file, by its name in lib/releases.js: what /install's
 // buttons link to ("Aurora-TV-<version>.apk"). Open in every sign-in mode. Checksums
 // are worked out just after start, so the page has them for its first visitor.

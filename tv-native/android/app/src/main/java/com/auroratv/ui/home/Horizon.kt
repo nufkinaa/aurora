@@ -11,7 +11,9 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PorterDuff
 import android.graphics.RadialGradient
+import android.graphics.Region
 import android.graphics.Shader
+import android.os.Build
 
 /**
  * The horizon: the edge of a planet where a title's picture ends, lit as far as you are through it,
@@ -20,8 +22,12 @@ import android.graphics.Shader
  * (aurora_horizon_air.png, tools/gen_night.py) and shown up to the sun; the edge itself is drawn.
  */
 class Horizon {
-  /** Everything above the edge: what the picture is cut to. */
-  val above = Path()
+  /**
+   * The planet itself, a circle, which the edge over a page's width is the top of (to a tenth of a pixel). The
+   * graphics chip cuts by a circle for nothing; any other curve is drawn by the processor, for each thing that
+   * is cut and in every frame.
+   */
+  private val planet = Path()
   private val edge = Path()
   private val airAt = Matrix()
   private var air: BitmapShader? = null
@@ -45,11 +51,11 @@ class Horizon {
     edge.rewind()
     edge.moveTo(0f, h)
     edge.quadTo(w / 2, h - 2 * bend, w, h)
-    above.rewind()
-    above.addPath(edge)
-    above.lineTo(w, -h)
-    above.lineTo(0f, -h)
-    above.close()
+    planet.rewind()
+    if (bend > 0f) {
+      val r = (w * w / 4 + bend * bend) / (2 * bend)
+      planet.addOval(w / 2 - r, h - bend, w / 2 + r, h - bend + 2 * r, Path.Direction.CW)
+    }
     linePaint.shader = LinearGradient(0f, 0f, w, 0f, track, stops, Shader.TileMode.CLAMP)
     if (bitmap != null) {
       // baked for a 25 dp bend; the picture is stretched with it
@@ -65,6 +71,12 @@ class Horizon {
       intArrayOf(Color.WHITE, Color.WHITE, 0x80E8F0FF.toInt(), 0x2EAAC4FF, 0x00AAC4FF),
       floatArrayOf(0f, .055f, .12f, .36f, 1f), Shader.TileMode.CLAMP,
     )
+  }
+
+  /** What is drawn from now on ends at the edge. */
+  fun cut(canvas: Canvas) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) canvas.clipOutPath(planet)
+    else @Suppress("DEPRECATION") canvas.clipPath(planet, Region.Op.DIFFERENCE)
   }
 
   /** `p`: how far through, 0 to 1. `power`: the light's strength. `sun`: the sun's, 0 = none. */

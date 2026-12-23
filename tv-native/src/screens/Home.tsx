@@ -9,7 +9,7 @@ import {NativeStackScreenProps} from '@react-navigation/native-stack';
 import Btn from '../components/Btn';
 import Column, {ColumnApi} from '../components/Column';
 import {makeFilm, useQuietTrailer} from '../components/HeroTrailer';
-import {heroArt, HeroArt, HeroWords, makeLead} from '../components/HomeHero';
+import {HeroArt, HeroWords, makeLead} from '../components/HomeHero';
 import NavRail from '../components/NavRail';
 import Row, {shelfGeom} from '../components/Row';
 import {Empty, ErrorState} from '../components/States';
@@ -17,7 +17,7 @@ import {HeroItem, HomeRow, PartySummary} from '../api';
 import {useApp} from '../AppContext';
 import {artForget, artIdle, limits as artLimits} from '../artPrefetch';
 import {emptyHomeLine} from '../browseCopy';
-import {prefetchable} from '../cardArt';
+import {heroArt, prefetchable} from '../cardArt';
 import {noteOwnFocusMove, pressMovedFocus, railOpen, requestRailOpen, useFocusFallback, useIsLive, useTVKeys} from '../focus';
 import {colRowId, columnTargets, EST_SHELF_H, EST_WIDE_H, Layout, layoutOf, restOffset, visibleBetween} from '../homeLayout';
 import {lookOf} from '../homeLook';
@@ -29,7 +29,8 @@ import {defer} from '../motion';
 import {RootStackParamList} from '../navigation';
 import {canNavigate} from '../navLock';
 import {useMe} from '../navSection';
-import {openItem} from '../openItem';
+import {openItem, pageOf} from '../openItem';
+import {titleParams} from '../pageAhead';
 import {openPeek, overlayOpen} from '../overlay';
 import {resolvePartyRoute} from '../party';
 import {measureOnce} from '../perfTier';
@@ -52,6 +53,9 @@ const NO_ROWS: HomeRow[] = [];
 const rowsOf = (rows: HomeRow[] | undefined) => (rows ? rows.filter(r => r.items.length) : NO_ROWS);
 
 let columnLinks = 0;
+
+/** A film with a copy on disk starts from Continue Watching; a show or a title that is not here opens its page. */
+const copyOf = (item: HeroItem) => (item.type !== 'movie' || String(item.id).startsWith('torrent|') ? null : item.source !== 'stream' ? item.id : item.inLibrary);
 
 export default function Home({navigation}: NativeStackScreenProps<RootStackParamList, 'Home'>) {
   const {profileId, switchProfile} = useApp();
@@ -89,10 +93,9 @@ export default function Home({navigation}: NativeStackScreenProps<RootStackParam
     [navigation],
   );
   const open = useCallback((item: HeroItem) => openItem(navigation, item), [navigation]);
-  /** A film with a copy on disk starts; a show or a title that is not here opens its page. */
   const play = useCallback(
     (item: HeroItem) => {
-      const copy = item.type !== 'movie' || String(item.id).startsWith('torrent|') ? null : item.source !== 'stream' ? item.id : item.inLibrary;
+      const copy = copyOf(item);
       if (copy) player(copy, item.title);
       else openItem(navigation, item);
     },
@@ -102,7 +105,7 @@ export default function Home({navigation}: NativeStackScreenProps<RootStackParam
     (item: HeroItem) => {
       if (!canNavigate(navigation)) return;
       const page: HeroItem = item.showId && item.type !== 'show' ? {id: item.showId, title: item.showTitle || item.title, type: 'show', imdbId: item.imdbId} : item;
-      navigation.push('Detail', {item: page});
+      navigation.push('Detail', titleParams(page));
     },
     [navigation],
   );
@@ -265,7 +268,7 @@ export default function Home({navigation}: NativeStackScreenProps<RootStackParam
       focusKey.current = key;
       toRow(index);
       viewMoved();
-      if (!item.cta) warmItem(item);
+      if (!item.cta) warmItem(item, row?.id === CONTINUE && copyOf(item) ? undefined : pageOf);
       if (index === 0 && !item.cta) {
         leadKey.current = key;
         turnedTo.current = null;

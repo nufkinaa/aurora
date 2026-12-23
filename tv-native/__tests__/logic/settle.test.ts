@@ -1,9 +1,12 @@
 // The one "at rest" clock (src/settle.ts) and the two things that read it in
 // plain modules: the Detail warm-up on a dwell (prefetch.ts) and the pictures
 // fetched ahead (artPrefetch.ts — its own file has the rest).
+jest.mock('@react-navigation/native', () => ({NavigationContext: require('react').createContext(null)}));
 import {noteMove, whenSettled, isSettled, onMove, SETTLE_MS, _settleInternals} from '../../src/settle';
 import {api, setBaseUrl, HeroItem} from '../../src/api';
-import {warmItem, stopPrefetch, DWELL_MS} from '../../src/prefetch';
+import {_artInternals} from '../../src/artPrefetch';
+import {setPrefetchProfile, warmItem, warmSection, stopPrefetch, DWELL_MS} from '../../src/prefetch';
+import {clearProfileCaches} from '../../src/profileScope';
 
 beforeEach(() => {
   jest.useFakeTimers();
@@ -112,7 +115,7 @@ describe('the Detail warm-up on a dwell', () => {
     item.mockRestore();
   });
 
-  test('a card focus holds for DWELL_MS: its two reads are made, once', () => {
+  test('a card focus holds for DWELL_MS: its two reads are made, and its picture and name, once', () => {
     noteMove();
     warmItem(card(1));
     jest.advanceTimersByTime(DWELL_MS - 1);
@@ -138,9 +141,99 @@ describe('the Detail warm-up on a dwell', () => {
   test('focus leaves for something that is not a card (a hero button, the rail): the card it left is not read', () => {
     noteMove();
     warmItem(card(3));
-    jest.advanceTimersByTime(400);
+    jest.advanceTimersByTime(DWELL_MS - 50);
     noteMove(); // focus went somewhere that never calls warmItem
     jest.advanceTimersByTime(5000);
-    expect(meta).not.toHaveBeenCalled(); // (the old private timer fired at 450 regardless)
+    expect(meta).not.toHaveBeenCalled(); // (the old private timer fired regardless)
+  });
+
+  const read = async () => {
+    for (let i = 0; i < 10; i++) await Promise.resolve();
+  };
+  test('its page is made once both answers are in and focus still rests there', async () => {
+    const page = jest.fn();
+    noteMove();
+    warmItem(card(4), page);
+    jest.advanceTimersByTime(DWELL_MS);
+    expect(page).not.toHaveBeenCalled();
+    await read();
+    jest.advanceTimersByTime(1000);
+    expect(page.mock.calls).toEqual([[card(4)]]);
+  });
+
+  test('…and not when focus went on meanwhile, or the title could not be read', async () => {
+    const page = jest.fn();
+    noteMove();
+    warmItem(card(5), page);
+    jest.advanceTimersByTime(DWELL_MS);
+    noteMove();
+    await read();
+    jest.advanceTimersByTime(5000);
+    item.mockRejectedValue(new Error('gone'));
+    warmItem(card(6), page);
+    jest.advanceTimersByTime(DWELL_MS);
+    await read();
+    jest.advanceTimersByTime(5000);
+    expect(page).not.toHaveBeenCalled();
+  });
+});
+
+describe('a section the rail rests on', () => {
+  const poster = (n: number) => ({id: `tt00${n}`, imdbId: `tt00${n}`, title: `t${n}`, type: 'movie', source: 'stream', poster: `https://images.metahub.space/poster/small/tt00${n}/img`}) as HeroItem;
+  const fetched: string[] = [];
+  let catalog: jest.SpyInstance;
+  const soon = async () => {
+    for (let i = 0; i < 30; i++) await Promise.resolve();
+  };
+  beforeEach(() => {
+    fetched.length = 0;
+    clearProfileCaches();
+    _artInternals.reset();
+    _artInternals.setNative({prefetch: async u => (fetched.push(u), 'ok')});
+    setBaseUrl('http://tv.test');
+    setPrefetchProfile('p1');
+    jest.spyOn(api, 'shelf').mockResolvedValue([]);
+    catalog = jest.spyOn(api, 'catalog').mockResolvedValue({items: Array.from({length: 20}, (_, i) => poster(i)), page: 0, hasMore: true});
+  });
+  afterEach(() => jest.restoreAllMocks());
+
+  test('its first screen of posters is read and decoded, the next time without asking again', async () => {
+    noteMove();
+    warmSection('movies');
+    jest.advanceTimersByTime(60);
+    await soon();
+    expect(catalog).toHaveBeenCalledTimes(1);
+    expect(new Set(fetched).size).toBe(14);
+    warmSection('movies');
+    jest.advanceTimersByTime(60);
+    await soon();
+    expect(catalog).toHaveBeenCalledTimes(1);
+  });
+
+  test('walked over: nothing is asked for it', async () => {
+    noteMove();
+    warmSection('movies');
+    jest.advanceTimersByTime(40);
+    noteMove();
+    warmSection('settings');
+    jest.advanceTimersByTime(500);
+    await soon();
+    expect(catalog).not.toHaveBeenCalled();
+  });
+
+  test('what was read for somebody who left is not kept for the next one', async () => {
+    let answer: (v: {items: HeroItem[]; page: number; hasMore: boolean}) => void = () => {};
+    catalog.mockImplementationOnce(() => new Promise(r => (answer = r)));
+    noteMove();
+    warmSection('movies');
+    jest.advanceTimersByTime(60);
+    clearProfileCaches();
+    answer({items: [poster(1)], page: 0, hasMore: true});
+    await soon();
+    setPrefetchProfile('p2');
+    warmSection('movies');
+    jest.advanceTimersByTime(60);
+    await soon();
+    expect(catalog).toHaveBeenCalledTimes(2);
   });
 });

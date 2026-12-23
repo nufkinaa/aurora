@@ -3,6 +3,7 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {api, HeroItem, ProfileState} from './api';
 import {Calendar, loadComingUp} from './calendar';
+import {sameItem} from './homeMerge';
 import {onHouseholdChanged} from './householdLive';
 import {finishedOf, freshShows, ListView, ordered} from './listOrder';
 import {onListChanged, sameTitle, setMyList} from './myList';
@@ -18,11 +19,48 @@ let kept: MyListData | null = null;
 let view = PLAIN;
 // Taken off a moment ago, and where each stood: an Undo puts it back there.
 let lost: {item: HeroItem; at: number}[] = [];
+let turnOf = 0; // counts the profiles that were here
+let shown = 0; // pages that show it
 registerProfileCache('useMyList', () => {
+  turnOf++;
   kept = null;
   view = PLAIN;
   lost = [];
 });
+
+/** What the page shows, read. (What is late for `first` look is kept for the next one; nothing on screen moves.) */
+async function readList(profileId: string, first: boolean): Promise<MyListData> {
+  const old = kept && Date.now() - kept.calAt < CALENDAR_KEPT ? kept.cal : null;
+  const days = old ? Promise.resolve(old) : loadComingUp(profileId).catch(() => null);
+  if (!old) days.then(cal => cal && kept && (kept = {...kept, cal, calAt: Date.now()}));
+  const [list, state, now] = await Promise.all([
+    api.watchlist(profileId),
+    api.state(profileId).catch(() => null),
+    first ? Promise.race([days, new Promise<null>(r => setTimeout(() => r(null), CALENDAR_WAIT))]) : null,
+  ]);
+  const was = kept || {cal: now, calAt: now ? Date.now() : 0};
+  return {items: asBefore(kept?.items, list.items || []), state: sameItem(kept?.state, state) ? kept!.state : state, cal: was.cal, calAt: was.calAt};
+}
+/** What did not change is the same object still: its card is not made again. */
+const asBefore = (old: HeroItem[] | undefined, now: HeroItem[]) => {
+  if (!old) return now;
+  const by = new Map(old.map(i => [i.id, i]));
+  const items = now.map(i => {
+    const was = by.get(i.id);
+    return was && sameItem(was, i) ? was : i;
+  });
+  return items.length === old.length && items.every((x, n) => x === old[n]) ? old : items;
+};
+/** The page, read before it is opened: the first of what it shows then. */
+export async function warmMyList(profileId: string): Promise<HeroItem[]> {
+  const who = turnOf;
+  if (!shown) {
+    const d = await readList(profileId, !kept);
+    if (who !== turnOf) return [];
+    if (!shown) kept = d;
+  }
+  return kept ? lotsOf(kept, view).next : [];
+}
 
 /** `live`: somebody looks at it. */
 export function useMyList(profileId: string, live: boolean) {
@@ -32,28 +70,21 @@ export function useMyList(profileId: string, live: boolean) {
   const alive = useRef(true);
   useEffect(() => {
     alive.current = true;
+    shown++;
     return () => {
       alive.current = false;
+      shown--;
     };
   }, []);
   const show = useCallback((d: MyListData) => {
+    if (kept && d.items === kept.items && d.state === kept.state && d.cal === kept.cal) d = kept;
     kept = d;
     if (alive.current) setData(d);
   }, []);
   const read = useCallback(async () => {
     setFailed(false);
-    const old = kept && Date.now() - kept.calAt < CALENDAR_KEPT ? kept.cal : null;
-    const days = old ? Promise.resolve(old) : loadComingUp(profileId).catch(() => null);
-    // (too late for this look: kept for the next one, nothing on screen moves)
-    if (!old) days.then(cal => cal && kept && (kept = {...kept, cal, calAt: Date.now()}));
     try {
-      const [list, state, now] = await Promise.all([
-        api.watchlist(profileId),
-        api.state(profileId).catch(() => null),
-        kept ? null : Promise.race([days, new Promise<null>(r => setTimeout(() => r(null), CALENDAR_WAIT))]),
-      ]);
-      const was = kept || {cal: now, calAt: now ? Date.now() : 0};
-      show({items: list.items || [], state, cal: was.cal, calAt: was.calAt});
+      show(await readList(profileId, !kept));
     } catch {
       if (alive.current && !kept) setFailed(true);
     }

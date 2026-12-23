@@ -28,6 +28,7 @@ module.exports = Object.freeze({
   headStart: true,
   headStartMb: 8, // at most this much…
   headStartLowRamMb: 4, // …and this much on a low-RAM TV
+  packed: true, // a film with a small index (media/packed.js). false: the file as it lies there
   headStartPageKb: 0, // already while Play is in focus on a title's page; 0 = not before the press
   rateSettleMs: 1200, // from the screen's new rate to the film: less loses its first second on a slow TV
 });

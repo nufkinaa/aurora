@@ -18,6 +18,8 @@ import {useMe} from '../navSection';
 import {RootStackParamList} from '../navigation';
 import {canNavigate} from '../navLock';
 import {openPeek} from '../overlay';
+import {pageOf} from '../openItem';
+import {titleParams} from '../pageAhead';
 import {warmItem} from '../prefetch';
 import theme, {EASE, useTvMetrics} from '../theme';
 import {track} from '../usage';
@@ -42,7 +44,7 @@ export default function Pick({navigation}: NativeStackScreenProps<RootStackParam
   const key = it ? choiceKey(it) : '';
   useRouteShown(!!now);
   useEffect(() => {
-    if (it) warmItem(it);
+    if (it) warmItem(it, pageOf);
   }, [it]);
 
   const fade = useRef(new Animated.Value(1)).current;
@@ -68,7 +70,7 @@ export default function Pick({navigation}: NativeStackScreenProps<RootStackParam
   }
   const f = now && choiceFacts(now.it, choice.known(now));
   const lines = f ? [f.year, f.seasons || (f.long ? lengthWords(f.long) : null)].filter(Boolean) as string[] : [];
-  const go = (save: boolean) => it && canNavigate(navigation as never) && navigation.push('Detail', {item: it, save});
+  const go = (save: boolean) => it && canNavigate(navigation as never) && navigation.push('Detail', save ? {item: it, save} : titleParams(it));
 
   return (
     <View style={styles.root}>

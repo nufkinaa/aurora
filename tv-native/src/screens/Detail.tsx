@@ -20,7 +20,7 @@ import {colRowId, COL_TOP_ID, columnTargets, Layout, restOffset} from '../homeLa
 import {bannerLine, ltr, notesShown} from '../householdRecs';
 import {RootStackParamList} from '../navigation';
 import {canNavigate} from '../navLock';
-import {openItem} from '../openItem';
+import {openItem, pageOf} from '../openItem';
 import {warmItem} from '../prefetch';
 import theme, {EASE, onPicture, useTvMetrics} from '../theme';
 import {useAround} from '../title/around';
@@ -30,7 +30,9 @@ import {People} from '../title/Faces';
 import {openMore} from '../title/More';
 import {usePage} from '../title/usePage';
 import {openVersions} from '../title/Versions';
+import {useArrived} from '../useArrived';
 import {useRouteShown} from '../useRouteShown';
+import {useSeen} from '../useSeen';
 
 const {colors, spacing, motion} = theme;
 let columnLinks = 0;
@@ -48,13 +50,14 @@ export default function Detail({route, navigation}: NativeStackScreenProps<RootS
     onPlay: () => onPlay.current,
   });
   const {t, gone, ready, season, place, profileId} = page;
-  const around = useAround(t, ready, profileId);
+  const around = useAround(t, ready, profileId, useSeen(live));
+  const arrived = useArrived();
   useRouteShown(ready || !!gone);
 
   // ---- the column -------------------------------------------------------------------------------------------------------
   const link = useRef(`title-${++columnLinks}`).current;
   const column = useRef<ColumnApi | null>(null);
-  const rows = [season && 'episodes', around.people.length && 'people', around.similar.length && 'similar', around.series && 'series'].filter(Boolean) as string[];
+  const rows = [season && 'episodes', arrived && around.people.length && 'people', arrived && around.similar.length && 'similar', arrived && around.series && 'series'].filter(Boolean) as string[];
   const rowsNow = useRef(rows);
   rowsNow.current = rows;
   const box = useRef(new Map<string, {y: number; h: number}>()).current;
@@ -84,7 +87,7 @@ export default function Detail({route, navigation}: NativeStackScreenProps<RootS
   const onPoster = useCallback(
     (item: HeroItem, index: number) => {
       toRow(rowsNow.current[index]);
-      if (!item.cta) warmItem(item);
+      if (!item.cta) warmItem(item, pageOf);
     },
     [toRow],
   );

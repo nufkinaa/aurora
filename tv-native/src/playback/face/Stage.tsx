@@ -3,7 +3,7 @@
 import React, {useEffect, useState} from 'react';
 import {Image, StyleSheet, Text, TVFocusGuideView, View} from 'react-native';
 import type {HeroItem} from '../../api';
-import {heroArt} from '../../components/HomeHero';
+import {heroArt} from '../../cardArt';
 import theme, {tight, useTvMetrics} from '../../theme';
 import {canLower, tryLoading} from '../parts/asks';
 import {isEpisode, lineOf, nameOf} from '../parts/label';

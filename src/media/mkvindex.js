@@ -212,10 +212,10 @@ const parseMkvIndex = async (readRange, fileSize) => {
     // one entry per distinct time (a muxer may repeat a cue point)
     const unique = points.filter((p, i) => i === 0 || p.t > points[i - 1].t);
     if (unique.length < 2) return null;
-    return { durationSec, cues: unique, videoTrack: videoTrack.number, avc: videoTrack.avc, cuePoints, cuesAt: [cuesOffset, cuesDataStart + csize.value] };
+    return { durationSec, timescale, cues: unique, videoTrack: videoTrack.number, avc: videoTrack.avc, cuePoints, cuesAt: [cuesOffset, cuesDataStart + csize.value] };
   } catch {
     return null;
   }
 };
 
-module.exports = { parseMkvIndex };
+module.exports = { parseMkvIndex, ebml: { readVint, EBML_HEADER, SEGMENT, INFO, TRACKS, CUES, CLUSTER } };

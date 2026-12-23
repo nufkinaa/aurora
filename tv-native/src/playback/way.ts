@@ -3,6 +3,7 @@ import {assetUrl, Item} from '../api';
 import {armPlan, bestTrack, Play, playOf, Prepared, preparedFor, readPlay} from '../avCaps';
 import {sameAudio} from '../lang';
 import {profilePick} from '../navSection';
+import {tuning} from './tuning';
 
 /** Which of a file's sound tracks is played, by its place, and how many there should be. Null: the only one. */
 export type Heard = {track: number; of: number} | null;
@@ -24,6 +25,19 @@ export const dubFor = (profileId: string, item: Item): number => {
 
 const heardOf = (track: number, of: number): Heard => (of > 1 ? {track, of} : null);
 
+// An MP4 is asked for with its index in small pieces: as it lies on the server, all of it (megabytes)
+// comes before the first picture. The film is the same, byte for byte; the server gives any other file as
+// it is. One that did not begin that way is asked for whole.
+const whole = new Set<string>();
+export const isPacked = (id: string) => tuning().packed && !whole.has(id);
+export const askWhole = (id: string) => {
+  whole.add(id);
+};
+const fileUrl = (it: Item) => {
+  const url = assetUrl(it.videoUrl) as string;
+  return it.videoUrl?.startsWith('/stream/video/') && isPacked(it.id) ? `${url}?pk=1` : url;
+};
+
 // The server knows what this box plays and passes through (av.ts): where it says "as it is", the file
 // itself is played, whichever of its sounds is heard, and a Dolby or DTS track goes out untouched. Without
 // its word (`told`: false), a sound the scanner calls unplayable,
@@ -43,5 +57,5 @@ export const wayOf = (it: Item, dub: number): Way => {
     return {kind: 'server', v: it.videoUrl ? 'copy' : 'h264', play, told: false};
   }
   // (with no server behind it, a copy on the phone: it was made on this phone's word)
-  return {kind: 'direct', url: assetUrl(it.videoUrl) as string, play: playOf(play, dub), told: plan === 'direct' || (!base && !!play), heard: heardOf(dub, play?.tracks?.length || it.audioTracks?.length || 0)};
+  return {kind: 'direct', url: fileUrl(it), play: playOf(play, dub), told: plan === 'direct' || (!base && !!play), heard: heardOf(dub, play?.tracks?.length || it.audioTracks?.length || 0)};
 };

@@ -156,4 +156,10 @@ const read = (apkPath, { hash = true } = {}) => {
   return info;
 };
 
-module.exports = { read, readAt, zipLayout, _internals: { parseManifest, zipEntry } };
+// Any small file out of a zip: fileIn("x.dm")("manifest.json") → its bytes.
+const fileIn = (file) => (name) => {
+  const fd = fs.openSync(file, "r");
+  try { return zipEntry(fd, fs.fstatSync(fd).size, name); } finally { fs.closeSync(fd); }
+};
+
+module.exports = { read, readAt, zipLayout, fileIn, _internals: { parseManifest, zipEntry } };

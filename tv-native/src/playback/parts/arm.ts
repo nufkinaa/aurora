@@ -7,11 +7,13 @@ import {readPlay, wantsFrameRate} from '../../avCaps';
 import {clearImageMemory} from '../../perfTier';
 import {personNow} from '../../personSync';
 import {audioForLang} from '../../remote/playItem';
-import {fmt, Session} from '../session';
+import {fmt, PHONE, Session} from '../session';
 import {tuning} from '../tuning';
 import {dubFor, wayOf} from '../way';
 
 const START_OVER_MS = 6000;
+// A player needs at least this long to its first picture: it is built while a TV's screen settles.
+const BUILD_MS = 450;
 
 // The dub it starts in: what the phone asked for, else this person's.
 const pickDub = (p: Session) => {
@@ -102,12 +104,14 @@ export const askRate = (p: Session) => {
   };
   if (p.stream || !wantsFrameRate(personNow()?.matchFrameRate, fps)) return ready();
   const t0 = Date.now();
-  matchFrameRate(fps, tuning().rateSettleMs).then(r => {
+  // (a phone's own screen changes its rate without going dark, or never says that it did: nothing waits)
+  if (PHONE) ready();
+  matchFrameRate(fps, PHONE ? 0 : Math.max(0, tuning().rateSettleMs - BUILD_MS)).then(r => {
     console.log(
       `[av] frame rate ${fps}: ${r.switched ? `${r.fromHz} → ${r.toHz} Hz, settled in ${r.ms} ms${r.timedOut ? ' (timed out)' : ''}` : `not switched (${r.reason || '-'})`}`,
     );
     p.mark('fps', {fps, switched: !!r.switched, from: r.fromHz ?? null, to: r.toHz ?? null, ms: r.ms ?? Date.now() - t0, sound: r.soundMs ?? null});
-    ready();
+    if (!PHONE) ready();
   });
 };
 

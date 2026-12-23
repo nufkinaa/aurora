@@ -295,7 +295,7 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
       AuroraBitmaps.raw(context, R.drawable.aurora_horizon_air), UiTheme.track, UiTheme.trackStops,
     )
     canvas.save()
-    canvas.clipPath(horizon.above)
+    horizon.cut(canvas)
     pictures(canvas)
     canvas.restore()
     horizon.draw(canvas, lit.toFloat(), glow.toFloat(), sun.toFloat())

@@ -26,9 +26,64 @@ export type Shown = {
 
 // Where you were, for this visit: another page and back lands on the same genre and order.
 const kept = new Map<Kind, Run>();
-registerProfileCache('useBrowse', () => kept.clear());
+let turnOf = 0; // counts the profiles that were here
+registerProfileCache('useBrowse', () => {
+  kept.clear();
+  turnOf++;
+});
+
+// The next posters of a run, woven in. (An answer is `null` when the run was left meanwhile.)
+type Mine = () => Promise<ProfileState | null>;
+async function readOn(r: Run, kind: Kind, mine: Mine, left: () => boolean): Promise<boolean | null> {
+  const {view} = r;
+  const library = api.shelf(kind);
+  const shelf = async (l: HeroItem[]) => {
+    const s = view.unseen || view.order === 'foryou' ? await mine() : null;
+    return shelfFor(view, l, seenBy(s), tasteOf(s?.likedGenres, l));
+  };
+  try {
+    if (hereOnly(view)) {
+      const {local} = await shelf(await library);
+      if (left()) return null;
+      r.items = local;
+      r.over = true;
+    } else {
+      const page = await api.catalog({type: kind, category: catalogueOf(view), genre: genreOf(view) || null, page: r.page + 1});
+      let on = r.shelf;
+      if (!on) {
+        const l = await Promise.race([library.catch(() => null), nothing(LIBRARY_WAIT)]);
+        on = await shelf(l || []);
+        if (l) r.shelf = on;
+      }
+      if (left()) return null;
+      r.items = append(r.items, on.add(page.items || [], !page.hasMore));
+      r.over = !page.hasMore;
+    }
+    r.page++;
+    kept.set(kind, r);
+    return true;
+  } catch {
+    // the catalogue is out of reach: what is here can be seen all the same
+    if (r.page < 0 && !hereOnly(view) && !r.items.length) {
+      const l = await library.catch(() => null);
+      if (l) {
+        r.shelf = await shelf(l);
+        r.items = r.shelf.add([], true);
+      }
+    }
+    return left() ? null : false;
+  }
+}
 
 const nothing = (ms: number) => new Promise<null>(r => setTimeout(() => r(null), ms));
+/** The page's first posters before it is opened, for a remote that is about to: what it shows then, or null. */
+export async function warmBrowse(kind: Kind): Promise<HeroItem[] | null> {
+  const last = kept.get(kind);
+  if (last && Date.now() - last.at < KEPT_FOR) return last.items;
+  const who = turnOf;
+  const r = startOf(PLAIN);
+  return (await readOn(r, kind, async () => null, () => who !== turnOf || kept.has(kind))) ? r.items : kept.get(kind)?.items || null;
+}
 const append = (have: HeroItem[], more: HeroItem[]) => {
   const ids = new Set(have.map(i => i.imdbId || i.id));
   return [...have, ...more.filter(i => !ids.has(i.imdbId || i.id))];
@@ -61,55 +116,23 @@ export function useBrowse(kind: Kind, profileId: string) {
     const first = r.page < 0;
     const {view} = r;
     if (!first) defer(() => setShown(s => ({...s, state: 'more'})));
-    const library = api.shelf(kind);
-    const shelf = async (l: HeroItem[]) => {
-      const s = view.unseen || view.order === 'foryou' ? await history() : null;
-      return shelfFor(view, l, seenBy(s), tasteOf(s?.likedGenres, l));
-    };
-    try {
-      if (hereOnly(view)) {
-        const {local} = await shelf(await library);
-        if (old()) return;
-        r.items = local;
-        r.over = true;
-      } else {
-        const page = await api.catalog({type: kind, category: catalogueOf(view), genre: genreOf(view) || null, page: r.page + 1});
-        let on = r.shelf;
-        if (!on) {
-          const l = await Promise.race([library.catch(() => null), nothing(LIBRARY_WAIT)]);
-          on = await shelf(l || []);
-          if (l) r.shelf = on;
-        }
-        if (old()) return;
-        r.items = append(r.items, on.add(page.items || [], !page.hasMore));
-        r.over = !page.hasMore;
-      }
-      r.page++;
+    const well = await readOn(r, kind, history, old);
+    if (well === null) return;
+    busy.current = false;
+    if (well) {
       fails.current = 0;
-      kept.set(kind, r);
       const now: Shown = {view, items: r.items, state: 'ready'};
       if (first) setShown(now);
       else defer(() => setShown(now));
-    } catch {
-      // the catalogue is out of reach: what is here can be seen all the same
-      if (first && !hereOnly(view) && !r.items.length) {
-        const l = await library.catch(() => null);
-        if (l) {
-          r.shelf = await shelf(l);
-          r.items = r.shelf.add([], true);
-        }
-      }
-      if (old()) return;
-      setShown({view, items: r.items, state: 'failed'});
-      const after = BACKOFF[fails.current++];
-      const again = () => {
-        if (liveRef.current) nextRef.current();
-        else timer.current = setTimeout(again, 2000);
-      };
-      if (after) timer.current = setTimeout(again, after);
-    } finally {
-      if (!old()) busy.current = false;
+      return;
     }
+    setShown({view, items: r.items, state: 'failed'});
+    const after = BACKOFF[fails.current++];
+    const again = () => {
+      if (liveRef.current) nextRef.current();
+      else timer.current = setTimeout(again, 2000);
+    };
+    if (after) timer.current = setTimeout(again, after);
   }, [kind, history]);
   const nextRef = useRef(next);
   nextRef.current = next;

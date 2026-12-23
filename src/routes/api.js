@@ -204,7 +204,7 @@ router.get("/api/tv/keyframes/:id", async (req, res) => {
 router.get("/api/tv/start/:id", async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
   try {
-    res.json(await require("../lib/tvkeys").forStart(req.params.id, req.query.at));
+    res.json(await require("../lib/tvkeys").forStart(req.params.id, req.query.at, undefined, { packed: req.query.pk === "1" }));
   } catch {
     res.json({ v: 1, reads: null });
   }
