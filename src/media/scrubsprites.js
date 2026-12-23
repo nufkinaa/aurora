@@ -188,6 +188,11 @@ const make = async (file, duration, opts = {}) => {
       const d = tm.decide({ ...facts, dv5, scale: `scale=${TILE_W}:-2:flags=bilinear`, available: support, force: true, from: 0 });
       vf = d.vf || null;
       film = !!vf && d.kind === "dv5";
+      // (they are kept for good: grey, or in colours that are only near, they would stay so)
+      if (tm.notNow(facts) || (dv5 && dv5.film.early)) {
+        fs.rmSync(part, { recursive: true, force: true });
+        return { failed: true, why: "its HDR colours cannot be had just now" };
+      }
     }
   } catch {
     vf = null;

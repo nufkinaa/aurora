@@ -598,6 +598,7 @@ module.exports = {
   veto,
   vetoFile,
   isHdr,
+  notNow,
   hdrKind,
   filterFor,
   decide,
