@@ -34,7 +34,7 @@ const SUB_MAX = 20 * 1024 * 1024;
 const MAX_SUBS = 10;
 const KEEP_DONE = 100;
 const MAX_LINKS_AT_ONCE = 2;
-const LINK_RETRIES = 4; // automatic, on a network error or a stall (Range where possible)
+const LINK_RETRIES = 4; // automatic, on a network error or a stall (Range where possible); in a row without getting further
 // The disk keeps at least this free after the file lands: 2 GB, or 2 % of the volume.
 const floorFor = (total) => Math.max(2 * 1024 ** 3, (total || 0) * 0.02);
 
@@ -146,7 +146,7 @@ const fileNameFrom = (res, url) => {
 };
 
 // ---------- jobs ----------
-const live = new Map(); // id -> { ctrl, busyPart } while bytes move
+const live = new Map(); // id -> { link, ctrl } or { busy, req } while bytes move
 const lastBroadcast = new Map();
 const tell = (job, force = false) => {
   const now = Date.now();
@@ -165,7 +165,7 @@ const partPath = (job, i) => path.join(tempDirOf(job), `p${i}.part`);
 
 const publicJob = (j) => ({
   id: j.id, kind: j.kind, status: j.status, type: j.type, title: j.title, year: j.year,
-  season: j.season || null, episode: j.episode || null, lookup: !!j.lookup,
+  season: j.season ?? null, episode: j.episode || null, lookup: !!j.lookup,
   source: j.source || null, url: j.kind === "link" ? j.url : null,
   parts: (j.parts || []).map((p) => ({ name: p.name, size: p.size, received: p.received, role: p.role })),
   size: totalSize(j), received: totalReceived(j), speed: j.speed || 0,
@@ -177,9 +177,11 @@ const totalSize = (j) => (j.parts || []).reduce((n, p) => n + (p.size || 0), 0);
 const totalReceived = (j) => (j.parts || []).reduce((n, p) => n + (p.received || 0), 0);
 const ACTIVE = new Set(["waiting", "uploading", "queued", "downloading", "placing"]);
 
-// Bytes other unfinished jobs on the same volume will still write.
+// Bytes other unfinished jobs on the same volume will still write (films and shows are two folders of
+// one disk in most houses).
+const volumeOf = (root) => { const on = require("../lib/drives").onPath(root); return on ? on.drive.id : root; };
 const committed = (root, exceptId) => jobs().reduce((n, j) => {
-  if (j.id === exceptId || !ACTIVE.has(j.status) || rootFor(j) !== root) return n;
+  if (j.id === exceptId || !ACTIVE.has(j.status) || volumeOf(rootFor(j)) !== volumeOf(root)) return n;
   return n + Math.max(0, (totalSize(j) || 0) - totalReceived(j));
 }, 0);
 const gb = (n) => (n / 1024 ** 3).toFixed(1);
@@ -219,8 +221,29 @@ const trimDone = () => {
   const list = jobs();
   const done = list.filter((j) => !ACTIVE.has(j.status));
   if (done.length <= KEEP_DONE) return;
-  const drop = new Set(done.sort((a, b) => (a.updatedAt || 0) - (b.updatedAt || 0)).slice(0, done.length - KEEP_DONE).map((j) => j.id));
-  store.data = list.filter((j) => !drop.has(j.id));
+  const drop = new Set(done.sort((a, b) => (a.updatedAt || 0) - (b.updatedAt || 0)).slice(0, done.length - KEEP_DONE));
+  store.data = list.filter((j) => !drop.has(j));
+  drop.forEach(throwAway);
+};
+// The bytes of a job that is over or gone: nobody sees that folder, so nobody else would clear it.
+const throwAway = (job) => (rootFor(job) ? fs.promises.rm(tempDirOf(job), { recursive: true, force: true }).catch(() => {}) : null);
+// ...and those whose job is on no list any more (left by a version that forgot them), unless
+// something wrote there in the last days: another Aurora may use the same library.
+const STRAY_MS = 3 * 86400e3;
+const sweepStrays = async () => {
+  for (const root of new Set([...rootsOf("movie"), ...rootsOf("show")])) {
+    const home = path.join(root, TEMP_DIR);
+    for (const id of await fs.promises.readdir(home).catch(() => [])) {
+      if (!/^[0-9a-f]{12}$/.test(id) || find(id)) continue;
+      const dir = path.join(home, id);
+      try {
+        const at = await Promise.all([dir, ...(await fs.promises.readdir(dir)).map((n) => path.join(dir, n))].map(async (p) => (await fs.promises.stat(p)).mtimeMs));
+        if (Date.now() - Math.max(...at) < STRAY_MS || find(id)) continue;
+        await fs.promises.rm(dir, { recursive: true, force: true });
+        console.log(`[upload] cleared what an old upload left behind: ${dir}`);
+      } catch {}
+    }
+  }
 };
 
 // POST /api/admin/uploads — { title, year, episode?, root, lookup, files: [{ name, size }] }
@@ -269,9 +292,18 @@ const writeChunk = async (id, partIdx, offset, req) => {
   if (offset !== part.received) return { status: 409, error: "Out of step — continue from the server's offset.", offset: part.received, job: publicJob(job) };
   if (offset + len > part.size) return { status: 400, error: "More bytes than the file has." };
   const rec = live.get(job.id) || {};
-  if (rec.busy) return { status: 409, error: "Another chunk of this upload is still arriving.", offset: part.received };
-  rec.busy = true;
+  if (rec.busy) {
+    // the page sends one piece at a time, so the line of that one is dead (a phone that changed networks):
+    // Node hears of it after two minutes, and until then every piece would be sent for nothing
+    rec.req.destroy();
+    await rec.busy;
+    return writeChunk(id, partIdx, offset, req);
+  }
+  let over;
+  rec.busy = new Promise((ok) => { over = ok; });
+  rec.req = req;
   live.set(job.id, rec);
+  job.status = "uploading"; // (before anything is waited for: a Stop that comes meanwhile stands)
   const file = partPath(job, partIdx);
   const t0 = Date.now();
   let err = null;
@@ -283,18 +315,16 @@ const writeChunk = async (id, partIdx, offset, req) => {
     const cap = new Transform({
       transform(chunk, _enc, cb) { n += chunk.length; if (n > len) return cb(new Error("more bytes than announced")); cb(null, chunk); },
     });
-    job.status = "uploading";
     await pipeline(req, cap, ws);
   } catch (e) {
     err = e;
-  } finally {
-    rec.busy = false;
-    if (live.get(job.id) === rec && !rec.link) live.delete(job.id);
   }
   // what is really on disk is the count (an aborted chunk keeps what arrived)
   let size = 0;
   try { size = (await fs.promises.stat(file)).size; } catch {}
   part.received = Math.min(size, part.size);
+  live.delete(job.id);
+  over();
   const ms = Math.max(1, Date.now() - t0);
   const bps = (part.received - offset) / (ms / 1000);
   job.speed = job.speed ? job.speed * 0.6 + bps * 0.4 : bps;
@@ -303,6 +333,9 @@ const writeChunk = async (id, partIdx, offset, req) => {
   if (err && part.received < offset + len) {
     save();
     tell(job);
+    // the disk, not the line: told to go on from the offset, the page would send the same piece for ever
+    const why = /^(open|write|mkdir)$/.test(err.syscall || "") && ((await roomFor(rootFor(job), 0)) || (/^(ENOSPC|EDQUOT|EFBIG)$/.test(err.code) && err.message));
+    if (why) return { status: 507, error: why, job: publicJob(job) };
     return { status: 400, error: "The chunk did not arrive whole — continue from the server's offset.", offset: part.received, job: publicJob(job) };
   }
   if (job.parts.every((p) => p.received >= p.size)) {
@@ -372,12 +405,15 @@ const runLink = async (job) => {
   save();
   tell(job, true);
   try {
+    let far = 0;
     for (let attempt = 0; ; attempt++) {
       try {
         await downloadOnce(job, ctrl.signal);
         break;
       } catch (e) {
         if (ctrl.signal.aborted || find(job.id) !== job || job.status === "canceled") return;
+        const got = job.parts[0].received;
+        if (got > far) { far = got; attempt = 0; } // (a film of hours over a line that drops now and then gets there)
         const retryable = e && (e.retry || (e.name === "UpstreamError" && ["network", "timeout"].includes(e.code)));
         if (!retryable || attempt >= LINK_RETRIES) throw e;
         console.warn(`[upload] ${job.id}: ${e.message} — trying again (${attempt + 1}/${LINK_RETRIES})`);
@@ -556,8 +592,8 @@ const destinationFor = async (job) => {
     let existing = [];
     try { existing = (await fs.promises.readdir(root, { withFileTypes: true })).filter((e) => e.isDirectory() && !e.name.startsWith(".")).map((e) => e.name); } catch {}
     const folder = existing.find((f) => isFolderOf(f, title, job.year)) || titled;
-    dir = path.join(root, folder, `Season ${pad2(job.season || 1)}`);
-    baseName = `${title} S${pad2(job.season || 1)}E${pad2(job.episode || 1)}`;
+    dir = path.join(root, folder, `Season ${pad2(job.season ?? 1)}`);
+    baseName = `${title} S${pad2(job.season ?? 1)}E${pad2(job.episode || 1)}`;
   } else {
     dir = path.join(root, titled);
     baseName = titled;
@@ -566,37 +602,13 @@ const destinationFor = async (job) => {
   return { dir, base: baseName, root };
 };
 
+// (`job.dest`: the file is in the library already. What comes after it can take minutes, and a server
+// that was restarted in it, or Try again, goes on from there: the bytes are no longer in the hold.)
+const landed = (job) => !!job.dest && !!rootFor(job) && fs.existsSync(path.join(rootFor(job), job.dest));
 const place = async (job) => {
   try {
-    const { dir, base: baseName, root } = await destinationFor(job);
-    await fs.promises.mkdir(dir, { recursive: true });
-    const video = job.parts[0];
-    const ext = video.ext || extOf(video.name);
-    if (!videoExts().includes(ext)) throw new Error("Not a video file.");
-    let finalBase = null;
-    let dest = null;
-    for (let n = 1; n <= 99 && !dest; n++) {
-      const name = n === 1 ? baseName : `${baseName} (${n})`;
-      if (await nameTaken(dir, name, ext)) continue;
-      if (n === 1 && job.type !== "show" && (await hasVideoIn(dir))) continue; // a film's folder holds one film
-      const candidate = path.join(dir, `${name}${ext}`);
-      if (!inside(candidate, root)) throw new Error("Refused: outside the library folder.");
-      if (await placeNoClobber(partPath(job, 0), candidate)) { dest = candidate; finalBase = name; }
-    }
-    if (!dest) throw new Error(`Too many copies of "${baseName}" already.`);
-    // subtitles beside it, named after it
-    for (let i = 1; i < job.parts.length; i++) {
-      const p = job.parts[i];
-      const sx = subSuffix(p.name, video.name);
-      for (let n = 1; n <= 20; n++) {
-        const to = path.join(dir, `${finalBase}${sx}${n > 1 ? `.${n}` : ""}${p.ext}`);
-        if (!inside(to, root)) break;
-        if (await placeNoClobber(partPath(job, i), to)) break;
-      }
-    }
-    await fs.promises.rm(tempDirOf(job), { recursive: true, force: true }).catch(() => {});
-    job.dest = path.relative(root, dest);
-    console.log(`[upload] ${job.id} placed as ${dest}`);
+    if (!landed(job)) await intoLibrary(job);
+    const dest = path.join(rootFor(job), job.dest);
     if (!job.lookup) await markCustom(job, dest);
     await rescanFor(job, dest);
     job.status = "done";
@@ -609,6 +621,38 @@ const place = async (job) => {
   } catch (e) {
     fail(job, `Couldn't put it in the library: ${(e && e.message) || e}`);
   }
+};
+const intoLibrary = async (job) => {
+  const { dir, base: baseName, root } = await destinationFor(job);
+  await fs.promises.mkdir(dir, { recursive: true });
+  const video = job.parts[0];
+  const ext = video.ext || extOf(video.name);
+  if (!videoExts().includes(ext)) throw new Error("Not a video file.");
+  let finalBase = null;
+  let dest = null;
+  for (let n = 1; n <= 99 && !dest; n++) {
+    const name = n === 1 ? baseName : `${baseName} (${n})`;
+    if (await nameTaken(dir, name, ext)) continue;
+    if (n === 1 && job.type !== "show" && (await hasVideoIn(dir))) continue; // a film's folder holds one film
+    const candidate = path.join(dir, `${name}${ext}`);
+    if (!inside(candidate, root)) throw new Error("Refused: outside the library folder.");
+    if (await placeNoClobber(partPath(job, 0), candidate)) { dest = candidate; finalBase = name; }
+  }
+  if (!dest) throw new Error(`Too many copies of "${baseName}" already.`);
+  // subtitles beside it, named after it
+  for (let i = 1; i < job.parts.length; i++) {
+    const p = job.parts[i];
+    const sx = subSuffix(p.name, video.name);
+    for (let n = 1; n <= 20; n++) {
+      const to = path.join(dir, `${finalBase}${sx}${n > 1 ? `.${n}` : ""}${p.ext}`);
+      if (!inside(to, root)) break;
+      if (await placeNoClobber(partPath(job, i), to)) break;
+    }
+  }
+  job.dest = path.relative(root, dest);
+  save();
+  await throwAway(job);
+  console.log(`[upload] ${job.id} placed as ${dest}`);
 };
 
 // The scanner's title for the folder (what online.js / imdb.js key on).
@@ -639,7 +683,7 @@ const markCustom = async (job, dest) => {
 
 const rescanFor = async (job, dest) => {
   const scanner = require("./scanner");
-  try { await scanner.scanAsync({ force: true }); } catch { try { scanner.scan(); } catch {} }
+  await scanner.scanOf(dest); // (its own folder, as for a download: not the whole library)
   const id = scanner.idForPath(dest);
   job.libId = id || null;
   if (id && job.type === "show") {
@@ -662,8 +706,8 @@ const cancel = async (id) => {
   if (rec && rec.ctrl) rec.ctrl.abort();
   save();
   tell(job, true);
-  // (a chunk still arriving finishes its write first; the folder goes after)
-  setTimeout(() => { fs.promises.rm(tempDirOf(job), { recursive: true, force: true }).catch(() => {}); }, 1500).unref?.();
+  // (a chunk still arriving finishes its write first; the folder goes after — unless Try again came first)
+  setTimeout(() => { if (find(job.id) !== job || job.status === "canceled") throwAway(job); }, 1500).unref?.();
   console.log(`[upload] ${job.id} canceled`);
   return { status: 200, job: publicJob(job) };
 };
@@ -677,13 +721,13 @@ const retry = async (id) => {
   job.error = null;
   job.updatedAt = Date.now();
   const complete = job.parts.every((p) => p.size > 0 && p.received >= p.size);
-  if (job.kind === "link" && !(complete && placingFailed)) {
+  if (job.kind === "link" && !(complete && placingFailed) && !landed(job)) {
     job.status = "queued";
     if (wasCanceled) for (const p of job.parts) { p.received = 0; p.size = 0; p.ext = ""; }
     save();
     tell(job, true);
     pump();
-  } else if (complete && (await exists(partPath(job, 0)))) {
+  } else if (landed(job) || (complete && fs.existsSync(partPath(job, 0)))) {
     job.status = "placing";
     save();
     place(job).catch(() => {});
@@ -707,6 +751,7 @@ const dismiss = (id) => {
   if (ACTIVE.has(job.status)) return { status: 409, error: "Cancel it first." };
   store.data = jobs().filter((j) => j !== job);
   save();
+  throwAway(job);
   try { require("../realtime").broadcastAdmins({ type: "upload_update", removed: job.id }); } catch {}
   return { status: 200, ok: true };
 };
@@ -726,6 +771,7 @@ const resume = async () => {
   for (const job of jobs()) {
     if (!ACTIVE.has(job.status)) continue;
     if (!rootFor(job)) { fail(job, "That library folder is no longer configured."); continue; }
+    if (landed(job)) { place(job); continue; }
     for (let i = 0; i < (job.parts || []).length; i++) {
       let size = 0;
       try { size = (await fs.promises.stat(partPath(job, i))).size; } catch {}
@@ -737,6 +783,7 @@ const resume = async () => {
   }
   save();
   pump();
+  await sweepStrays();
 };
 
 module.exports = {

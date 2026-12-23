@@ -32,10 +32,11 @@ const FFMPEG = (() => {
     return r.status === 0 ? r.stdout.split(/\r?\n/)[0].trim() : null;
   } catch { return null; }
 })();
-// A real, short video: H.264 + AC-3 in MKV (Original = a repackaging) or H.264 + AAC in MP4 (served as it is).
+// A real, short video: H.264 + AC-3 in MKV (Original = a repackaging) or H.264 + AAC in MP4 (served as it is); "dub": Japanese, then English.
 const makeVideo = (file, kind) => {
+  const mkv = kind !== "mp4";
   const args = ["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc=size=320x240:rate=25:duration=3", "-f", "lavfi", "-i", "sine=frequency=440:duration=3",
-    "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", ...(kind === "mkv" ? ["-c:a", "ac3", "-b:a", "96k"] : ["-c:a", "aac", "-b:a", "64k", "-movflags", "+faststart"]), "-shortest", file];
+    "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", ...(kind === "dub" ? ["-map", "0:v", "-map", "1:a", "-map", "1:a", "-metadata:s:a:0", "language=jpn", "-metadata:s:a:1", "language=eng"] : []), ...(mkv ? ["-c:a", "ac3", "-b:a", "96k"] : ["-c:a", "aac", "-b:a", "64k", "-movflags", "+faststart"]), "-shortest", file];
   const r = spawnSync(FFMPEG, args, { encoding: "utf-8", windowsHide: true });
   if (r.status !== 0) throw new Error(`ffmpeg: ${r.stderr}`);
 };
@@ -151,6 +152,24 @@ test("a film: wish while it downloads → it lands → ready, the copy repackage
   const old = (await call("GET", `/api/offline/status/${w.libraryId}?q=original`)).body;
   assert.equal(old.state, "ready");
   assert.ok(old.url && old.sizeBytes > 0);
+});
+
+test("a film with two sounds, for somebody who hears the dub: that copy is made, the one the device asks for, and no other", { skip: !FFMPEG && "no ffmpeg" }, async () => {
+  const me = profiles.list().find((p) => p.id === "p-wish");
+  me.prefs = { ...(me.prefs || {}), audioLang: "eng" };
+  const H = HASH("d");
+  const size = fs.statSync(engine.define(H, { ext: ".mkv", make: (p) => makeVideo(p, "dub") })).size;
+  const id = await start({ infoHash: H, fileIdx: 0, type: "movie", imdbId: "tt7700009", title: "Dubbed Film", year: 2020, quality: "1080p", sizeBytes: size, profile: "p-wish" });
+  await call("POST", "/api/profiles/p-wish/offline-wishes", { deviceId: DEV, type: "movie", imdbId: "tt7700009", jobId: id, title: "Dubbed Film", quality: "original" });
+  await land(H, id);
+  await until(async () => (await mine())[0].state === "ready", "the wish to be ready");
+  const w = (await mine())[0];
+  assert.equal(w.readyQuality, "original");
+  await until(async () => (await mine())[0].copy.state === "ready", "its copy", 120000);
+  assert.equal(offline.status(w.libraryId, "original~a1").state, "ready", "English, as the site and the phone ask for it");
+  assert.equal(offline.status(w.libraryId, "original").state, "idle", "nothing is made with the Japanese one");
+  assert.equal((await call("POST", `/api/profiles/p-wish/offline-wishes/${w.id}/saved`)).status, 200);
+  delete me.prefs.audioLang;
 });
 
 test("a whole season: each episode that lands is its own ready wish; a cancelled download of a single-episode wish fails it with a sentence", { skip: !FFMPEG && "no ffmpeg" }, async () => {
