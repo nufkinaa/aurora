@@ -1473,18 +1473,18 @@ const titleRows = (profileId, wantEpisodes) => {
 // page and Home name the same episode. A film is said to be finished only where its credits are
 // known: the row may leave out one stopped at 92 %, but opened again it goes on from there and
 // not from the beginning. The stored rows stay as they are.
-const clientHistory = (profileId) => {
+const clientHistory = (profileId) => ({
+  progress: getSeenView(profileId),
+  episodeProgress: asSaid(profileId, titleRows(profileId, true)),
+  streamProgress: asSaid(profileId, titleRows(profileId, false)),
+});
+const asSaid = (profileId, rows) => {
   const state = stateFor(profileId);
-  const said = (rows) => {
-    for (const [id, p] of Object.entries(rows)) if (leftInCredits(state, id, p)) rows[id] = { ...p, finished: true };
-    return rows;
-  };
-  return {
-    progress: said(getProgressView(profileId)),
-    episodeProgress: said(titleRows(profileId, true)),
-    streamProgress: said(titleRows(profileId, false)),
-  };
+  for (const [id, p] of Object.entries(rows)) if (leftInCredits(state, id, p)) rows[id] = { ...p, finished: true };
+  return rows;
 };
+// The title view alone, told the same way: what Home counts as seen.
+const getSeenView = (profileId) => asSaid(profileId, getProgressView(profileId));
 // `id`: what was played, or a title's key.
 const leftInCredits = (state, id, p) => {
   if (!p || p.finished || !(p.duration > 0) || p.position < p.duration * 0.6) return false;
@@ -1501,13 +1501,6 @@ const leftInCredits = (state, id, p) => {
   };
   const { episode, creditsAt } = what();
   return episode ? isDone(p, { episode, creditsAt }) : inCredits(p, creditsAt);
-};
-// The title view alone, told the same way: what Home counts as seen.
-const getSeenView = (profileId) => {
-  const state = stateFor(profileId);
-  const rows = getProgressView(profileId);
-  for (const [id, p] of Object.entries(rows)) if (leftInCredits(state, id, p)) rows[id] = { ...p, finished: true };
-  return rows;
 };
 
 // One title's shared history row as stored ("tt123" / "tt123:1:4"), marks
