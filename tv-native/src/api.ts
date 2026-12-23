@@ -139,6 +139,14 @@ export const onPasswordResetRequired = (cb: ((profileId: string | null) => void)
   resetRequiredCb = cb;
 };
 
+// A profile with a password and no sign-in is open by its unlock token alone, and the server keeps those in memory:
+// started again, it answers 401 "locked" to everything of that profile. `save` (once more, after that): sends the
+// place it refused.
+let lockedOutCb: ((profileId: string, save?: () => void) => void) | null = null;
+export const onLockedOut = (cb: typeof lockedOutCb) => {
+  lockedOutCb = cb;
+};
+
 // The signed-in account card (prompt 10; profiles.signinPub). ACCOUNT =
 // PROFILE: `profileId` is the profile this account IS.
 export type SigninUser = {
@@ -1002,6 +1010,8 @@ class ApiError extends Error {
   passwordResetRequired?: boolean;
   // {signedOut:true} beside signinRequired: the credential was ended by the admin.
   signedOut?: boolean;
+  /** The unlock token of the profile this device is in is worth nothing any more (onLockedOut). */
+  lockedOut?: boolean;
   // The server's machine word for a refusal, when it has one (the password
   // route: "same" = that is the old password, "needed" = one is required).
   code?: string;
@@ -1222,6 +1232,11 @@ async function send(path: string, options: RequestInit = {}, allow304 = false, q
         signinFiredAt = Date.now();
         signinRequiredCb({signedOut: !!body.signedOut});
       }
+    }
+    // (not what was refused to the person before this one, or to a token that has been replaced)
+    if (res.status === 401 && body.error === 'locked' && token && headers['X-Profile-Token'] === token && path.startsWith(`/api/profiles/${activeProfile}/`)) {
+      err.lockedOut = true;
+      lockedOutCb?.(activeProfile!);
     }
     throw err;
   }
@@ -2053,9 +2068,14 @@ export const api = {
           }),
         ),
       () => saveSeq.get(key) === seq,
-    ).finally(() => {
-      if (saveSeq.get(key) === seq) saveSeq.delete(key);
-    });
+    )
+      .catch(e => {
+        if ((e as ApiError).lockedOut) lockedOutCb?.(profileId, () => void api.saveProgress(profileId, itemId, position, duration, item, {...extra, at: madeAt, sentAt: Date.now()}).catch(() => {}));
+        throw e;
+      })
+      .finally(() => {
+        if (saveSeq.get(key) === seq) saveSeq.delete(key);
+      });
   },
   // Torrent sources for a title (movie) or episode (series). `title` is the
   // IMDb id; the server does the ranking (BEST/CAM/dubbed) and caps the list.

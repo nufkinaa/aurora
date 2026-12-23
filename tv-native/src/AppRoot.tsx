@@ -46,7 +46,7 @@ import React, {Activity, useEffect, useInsertionEffect, useRef, useState} from '
 import './errors'; // the global error ring, installed once
 import {clearProfileCaches} from './profileScope';
 import {markLaunch, paintable, primedSnapshot, primeSnapshot, whenSnapshot} from './homeSnapshot';
-import {disconnect, onMessage} from './realtime';
+import {disconnect, isHeld, onMessage} from './realtime';
 import {showToast} from './toast';
 import {overlayOpen} from './overlay';
 import {AppContext} from './AppContext';
@@ -58,6 +58,7 @@ import {
   believe,
   getAuthMode,
   getBaseUrl,
+  onLockedOut,
   onSigninRequired,
   onPasswordResetRequired,
   onAudienceChange,
@@ -513,6 +514,8 @@ export default function AppRoot({ui}: {ui: RootUi}) {
     clearProfileCaches(); // nothing of whoever was here before
     setToken(token);
     setActiveProfile(profileId);
+    if (place.current?.of === profileId) place.current.save();
+    place.current = null;
     if (sid) {
       setSession(sid);
       await saveAuthSession(sid);
@@ -669,6 +672,18 @@ export default function AppRoot({ui}: {ui: RootUi}) {
       setStage(signedOut && getAuthMode() !== 'closed' ? 'gate' : 'login');
     });
     return () => onSigninRequired(null);
+  }, []);
+
+  // The server started again and knows this profile's unlock token no more: the wall asks for the password, and
+  // not over a film. The place it refused meanwhile is sent once its owner is in again.
+  const place = useRef<{of: string; save: () => void} | null>(null);
+  useEffect(() => {
+    onLockedOut((of, save) => {
+      if (save) return void (place.current = {of, save});
+      if (stageRef.current !== 'home' || of !== profileRef.current || busy.current || isHeld()) return;
+      leaveRef.current('You were signed out — sign in again.');
+    });
+    return () => onLockedOut(null);
   }, []);
 
   // ---- children mode: follow the account ----

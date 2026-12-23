@@ -155,6 +155,7 @@ const DEVICE: Record<string, Record<string, string>> = {
   'party.ts': {deviceId: 'this TV, as a party member (person + device)', clockOffset: "the server's clock as this box sees it", samples: 'the clock pings behind it', rejoining: 'a rejoin in flight (the party itself is the profile’s and is left with it)'},
   'api.ts': {
     audienceCb: "the app's one handler (AppRoot: children mode followed when an answer's audience changes)",
+    lockedOutCb: "the app's one handler (AppRoot: the server started again and asks for the password)",
     baseUrl: 'which server',
     token: 'a credential: App.tsx sets and clears it around every profile change',
     session: 'a credential: App.tsx sets and clears it',
@@ -225,7 +226,7 @@ const DEVICE: Record<string, Record<string, string>> = {
     lastDown: 'key timing',
   },
   'homeScreen.ts': {noticesOn: 'this TV’s notifications: the box’s switch and the active person’s together', deviceNotices: 'a device-level setting (this TV’s notifications)', appRun: 'the runs of the app root (a new Activity), for the launch link'},
-  'navLock.ts': {lastNav: 'a debounce stamp'},
+  'navLock.ts': {lastNav: 'a debounce stamp', openedAt: 'the same, by the clock that only goes forward'},
   'navSection.ts': {newSeen: 'which release this TV has seen', newSubs: 'listeners', meSubs: 'listeners (who shows a profile record: told when it changes)'},
   'myList.ts': {changedFns: 'listeners'},
   'overlay.ts': {subs: 'listeners'},
