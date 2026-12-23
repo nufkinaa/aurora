@@ -360,10 +360,10 @@ export default function Home({navigation}: NativeStackScreenProps<RootStackParam
     // Every one of these holds a button: without a focused view no key reaches the app.
     return (
       <View style={styles.center}>
-        {error ? (
-          <ErrorState message="Can't reach Aurora" detail="Check your connection, or give it a moment." onAction={retry} />
-        ) : data ? (
+        {data ? (
           <Empty message={emptyLine.message} detail={emptyLine.detail} actionLabel="Try again" onAction={retry} />
+        ) : error ? (
+          <ErrorState message="Can't reach Aurora" detail="Check your connection, or give it a moment." onAction={retry} />
         ) : (
           <>
             <ActivityIndicator color={colors.text} size="large" />
