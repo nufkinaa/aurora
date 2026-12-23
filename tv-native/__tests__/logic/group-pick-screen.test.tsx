@@ -66,7 +66,7 @@ jest.mock('../../src/artPrefetch', () => {
   return {artNow: ask, artFirst: ask};
 });
 jest.mock('../../src/useRouteShown', () => ({useRouteShown: () => {}}));
-const mockKeys = new Set<(e: {eventType: string}) => void>();
+const mockKeys = new Set<(e: {eventType: string; eventKeyAction?: number}) => void>();
 jest.mock('../../src/focus', () => ({
   useFocusFallback: () => {},
   noteOwnFocusMove: () => {},
@@ -190,7 +190,7 @@ const choose = async (label: string) => {
   await act(async () => it.onPress());
   await flush();
 };
-const remote = (key: string) => act(async () => [...mockKeys].forEach(fn => fn({eventType: key})));
+const remote = (key: string, eventKeyAction?: number) => act(async () => [...mockKeys].forEach(fn => fn({eventType: key, eventKeyAction})));
 const back = async () => {
   let took = false;
   await act(async () => {
@@ -378,6 +378,16 @@ test('the posters after the next one are asked for before an answer brings them 
   expect(mockAhead).toEqual(['/c.jpg', '/d.jpg', '/e.jpg']);
   await act(async () => part('Focusable')[0].props.onPress());
   expect(mockAhead.slice(3)).toEqual(['/d.jpg', '/e.jpg', '/f.jpg']);
+});
+
+test('an arrow held a little too long is one answer (Android names it anew, and once more as it comes up)', async () => {
+  await open(swiping({you: VOTER, members: [{...TV, role: 'voter'}, DANA], voters: 2}));
+  await act(async () => part('Focusable')[0].props.onFocusChange(true));
+  await remote('longRight', 0);
+  await remote('longRight', 1);
+  expect(mockGroup.vote.mock.calls).toEqual([['AB7K', 'a', 'yes']]);
+  await remote('longDown', 0);
+  expect(mockGroup.vote).toHaveBeenLastCalledWith('AB7K', 'b', 'maybe');
 });
 
 test('somebody answers: only their seat is drawn again', async () => {

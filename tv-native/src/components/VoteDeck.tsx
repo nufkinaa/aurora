@@ -113,10 +113,13 @@ export default function VoteDeck({s, receivedAt, canUndo, quiet, onVote, onUndo,
   const now = useRef({card, answer});
   now.current = {card, answer};
   useTVKeys(
-    useCallback((evt: {eventType: string}) => {
+    useCallback((evt: {eventType: string; eventKeyAction?: number | string}) => {
       // (the release of the press that carried focus here is no answer)
       if (!held.current || !now.current.card || pressMovedFocus()) return;
-      const verdict = verdictForKey(evt.eventType);
+      // (an arrow held for a moment comes as "longRight", while it is down and again as it goes up: once counts)
+      const t = evt.eventType;
+      if (/^long/.test(t) && Number(evt.eventKeyAction) !== 0) return;
+      const verdict = verdictForKey(t.replace(/^long/, '').toLowerCase());
       if (verdict) now.current.answer(now.current.card, verdict);
     }, []),
   );
