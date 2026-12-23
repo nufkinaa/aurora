@@ -455,3 +455,20 @@ test('a server that is not there answered nothing: the port it was looked for at
     ['/img/:id?w=416', 502],
   ]);
 });
+
+test('Back to a film from a page opened over it: it does not start again, so a seek in it is timed and nothing is held', async () => {
+  const {tel, enter, tell} = boot();
+  await wait(5000);
+  enter('ann');
+  tel.setScreen('tv:player');
+  tel.playFirstFrame(900, {});
+  tel.setScreen('tv:search');
+  await wait(5000);
+  tel.setScreen('tv:player', true);
+  expect(tel.quiet()).toBe(true);
+  tel.seekStarted(600);
+  await wait(700);
+  tel.seekResumed(600);
+  await tell();
+  expect(timed('seek_resume')).toEqual([700]);
+});
