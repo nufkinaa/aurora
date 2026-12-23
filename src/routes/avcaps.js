@@ -31,6 +31,7 @@ router.get("/api/caps/:id", (req, res) => {
 
 // The person's sound choice ("Surround sound: Auto / Stereo only"), from the
 // profile the read names — what decides passthrough.
+const prefsOf = (req) => prefsFor(req.query.profile ? String(req.query.profile) : "");
 const prefsFor = (profileId) => {
   if (!profileId) return {};
   try {
@@ -64,7 +65,7 @@ const decisionFor = (req, facts, { label = "", key = "", track = null } = {}) =>
   // ready is for the devices people really use (media/overnight.js)
   if (req.query.profile) { try { require("../media/overnight").sawDevice(String(req.query.profile), String(capsId)); } catch {} }
   try {
-    const d = playpath.decide(facts, caps, { prefs: prefsFor(req.query.profile ? String(req.query.profile) : ""), track });
+    const d = playpath.decide(facts, caps, { prefs: prefsOf(req), track });
     if (d && key) say(`${capsId}|${key}`, label, d);
     return d;
   } catch (e) {
@@ -74,5 +75,6 @@ const decisionFor = (req, facts, { label = "", key = "", track = null } = {}) =>
 };
 
 router.decisionFor = decisionFor;
+router.prefsOf = prefsOf;
 router._internals = { prefsFor };
 module.exports = router;

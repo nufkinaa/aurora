@@ -259,6 +259,18 @@ test("a ready file with only the stereo never stands in for a live copy that kee
   assert.deepEqual([...plan.needsOf(film, [dev("c", CHROME)]).kinds], ["copy"]);
 });
 
+test("a ready file for somebody who wants stereo only: its stereo is what they hear, not the 5.1 beside it", () => {
+  const film = { ...H264_AC3_MKV, audio: [{ index: 0, codec: "dts", channels: 6, lang: "en" }] };
+  const have = [{ kind: "copy", facts: plan.copyFacts(film) }];
+  const heard = (prefs) => {
+    const pick = plan.pickReady(have, TV_HDR, playpath.decide(film, TV_HDR, { prefs }), prefs);
+    const at = playpath.bestTrack(pick.play, 0);
+    return [at, pick.play.tracks.find((t) => t.index === at).audio];
+  };
+  assert.deepEqual(heard({ surround: "auto" }), [1, "passthrough"]);
+  assert.deepEqual(heard({ surround: "stereo" }), [0, "decode"]);
+});
+
 // ================================================================ sizes and the budget
 test("estimates: the copy weighs the file, the h264 its length at ~5.4 Mbit/s (1080p)", () => {
   assert.equal(plan.estimateBytes("copy", { sizeBytes: 1.2e9 }), 1.2e9);
