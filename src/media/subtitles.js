@@ -354,6 +354,8 @@ const extractEmbedded = (videoPath, trackIndex, res, { alone = false, whole = fa
     if (lines) feed(ffmpeg, lines);
 
     const fileStream = fs.createWriteStream(own.part);
+    let kept = true; // (a full drive: nothing is better than half a track in the cache)
+    fileStream.on("error", (e) => { kept = false; console.error(`[subs] ${path.basename(videoPath)}: track ${trackIndex} could not be cached: ${e.message}`); });
     ffmpeg.stdout.pipe(fileStream);
     let seen = 0; // (a second run says again what the first one said)
     ffmpeg.stdout.on("data", (c) => {
@@ -380,7 +382,8 @@ const extractEmbedded = (videoPath, trackIndex, res, { alone = false, whole = fa
       clearTimeout(hung);
       fileStream.end(() => {
         if (code === 0) {
-          for (const x of parts) settle(x.i, keep(x.part, x.file));
+          for (const x of parts) settle(x.i, (x !== own || kept) && keep(x.part, x.file));
+          if (!kept) drop(own.part);
           return res.end();
         }
         for (const x of parts) drop(x.part);

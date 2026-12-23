@@ -108,3 +108,20 @@ test("a track as TEXT (AirPlay, Resync): had too when one of the others cannot b
     subtitles._deps.textTracks = () => [0, 1, 2];
   }
 });
+
+test("the cache folder's drive is full: the viewer has the whole track, and no half of it is kept for the next one", { skip: !HAVE_FFMPEG && "no ffmpeg", timeout: 30000 }, async () => {
+  subtitles.clearCache();
+  const real = fs.createWriteStream;
+  fs.createWriteStream = (file) => {
+    const out = real(file);
+    out._write = (chunk, _, done) => done(Object.assign(new Error("no space left on device"), { code: "ENOSPC" }));
+    out._writev = null;
+    return out;
+  };
+  try {
+    assert.match((await get("/e/0")).text, /alpha line 6/);
+  } finally {
+    fs.createWriteStream = real;
+  }
+  assert.match((await get("/e/0")).text, /alpha line 6/, "asked again");
+});
