@@ -494,6 +494,27 @@ test("the first slow film since the server started, on a slow drive with idle CP
   } finally { config.MEASURE = measure; }
 });
 
+test("a film falls behind because three TVs are being encoded for: those encoders are Aurora's own load as well", async () => {
+  const cpuwork = require("../src/media/cpuwork");
+  const { EventEmitter } = require("events");
+  try {
+    await machine({ logical: 12, speed: 0.86 }, async (m) => {
+      const paused = new Set();
+      // (as remux.js registers them; it reports no progress)
+      for (let i = 0; i < 3; i++) cpuwork.viewer.track(Object.assign(new EventEmitter(), { pid: 0 }), { kind: "transcode", cost: 2.4, idle: () => paused.has(i) });
+      B.sampleCpu();
+      for (const c of m.cpu) { c.times.user += 950; c.times.idle += 50; }
+      const film = { cost: 1.23 };
+      for (let s = 0; s <= 20; s += 2) { budget.progress(film, s * 0.7, true); m.tick(2000); }
+      assert.equal(budget.overloaded(), true, "the next viewer would make all four stutter");
+      assert.equal(m.shed.length, 1);
+      const all = budget.ownShare();
+      for (let i = 0; i < 3; i++) paused.add(i); // far enough ahead of their TVs, stopped
+      assert.ok(all - budget.ownShare() > 0.6);
+    });
+  } finally { cpuwork._internals._reset(); }
+});
+
 test("a server that may use two of the machine's sixteen CPUs, and uses both: that is a busy machine, not an idle one", async () => {
   await machine({ logical: 16, speed: 0.86 }, async (m) => {
     B.deps.logical = () => 2; // (a container, a service with CPUQuota=, an affinity mask)

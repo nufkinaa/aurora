@@ -428,6 +428,8 @@ const ownShare = (now = deps.now()) => {
     const sp = speedOf(p, now);
     threads += (cost * (sp == null ? 1 : Math.max(0, sp))) / Math.max(0.05, speed());
   }
+  // (the TVs' encoders report no film made, remux.js: at real time too, unless they are paused)
+  try { threads += require("./cpuwork").viewer.load((v) => v.kind !== "ladder") / Math.max(0.05, speed()); } catch {}
   return Math.min(1, threads / deps.logical());
 };
 
