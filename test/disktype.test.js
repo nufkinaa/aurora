@@ -88,6 +88,9 @@ test("config overrides the OS, by the longest matching prefix", async () => {
   assert.equal(dt.kindFor("/media/films/a.mkv", 1), "hdd");
   assert.equal(dt.kindFor("/media/other/a.mkv", 2), "ssd");
   assert.equal(dt._internals.fromOverride("/bad/x"), null, "an unknown kind is ignored");
+  deps.overrides = () => ({ "/media": "HDD", "/srv": "Ssd" }); // (as Windows and disk makers write it)
+  assert.equal(dt.kindFor("/media/films/a.mkv", 1), "hdd");
+  assert.equal(dt.kindFor("/srv/a.mkv", 2), "ssd");
 });
 
 test("config names a folder: its neighbour with a longer name is another disk, and Windows takes either slash", () => {

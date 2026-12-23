@@ -39,7 +39,8 @@ const fromOverride = (file) => {
   const folder = (p) => `${(deps.platform() === "win32" ? String(p).replace(/\\/g, "/") : String(p)).toLowerCase().replace(/\/+$/, "")}/`;
   const f = folder(file);
   let best = null;
-  for (const [prefix, kind] of Object.entries(o)) {
+  for (const [prefix, said] of Object.entries(o)) {
+    const kind = String(said).toLowerCase(); // ("HDD", as Windows writes it)
     if (!KINDS.has(kind)) continue;
     const p = folder(prefix);
     if (f.startsWith(p) && (!best || p.length > best.p.length)) best = { p, prefix, kind };
