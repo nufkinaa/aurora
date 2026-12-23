@@ -281,7 +281,6 @@ const PICKS_SCHEMA = {
 
 // The person, in words (recs.tasteSummary -> text). The same summary gives the same
 // bytes: it is the second cached piece. null when there is nothing to say.
-const MAX_SEEN_LISTED = 250;
 const named = (t) => `${t.title}${t.year ? ` (${t.year})` : ""}`;
 const viewerBlock = (taste) => {
   if (!taste) return null;
@@ -327,7 +326,7 @@ const requestFor = (vibe, mix, eraId, lenId, flavour, askFor, avoid = [], seen =
 };
 
 // What each call is sent: { stable: [SYSTEM, viewer?], variable }.
-const seenOf = (taste) => ((taste && taste.seenTitles) || []).slice(0, MAX_SEEN_LISTED).map(named);
+const seenOf = (taste) => ((taste && taste.seenTitles) || []).map(named);
 const promptFor = (vibe, mix, eraId, lenId, flavour, askFor, { taste = null, avoid = [] } = {}) => ({
   stable: [SYSTEM, viewerBlock(taste)].filter(Boolean),
   variable: requestFor(vibe, mix, eraId, lenId, flavour, askFor, avoid, seenOf(taste)),
