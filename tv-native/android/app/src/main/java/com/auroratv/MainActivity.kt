@@ -70,6 +70,11 @@ class MainActivity : ReactActivity() {
     super.onNewIntent(intent)
   }
 
+  /** Whoever is sent to another app from here (a trailer in YouTube, the TV's own voice page) comes back. */
+  @Suppress("OVERRIDE_DEPRECATION")
+  override fun startActivityForResult(intent: Intent, requestCode: Int, options: Bundle?) =
+    Viewer.beside { super.startActivityForResult(intent, requestCode, options) }
+
   /** A search sent by the TV's own search (res/xml/searchable.xml) reaches JS as a link (voiceKey.ts). */
   private fun searchToLink(i: Intent?) {
     if (i == null || i.action != Intent.ACTION_SEARCH) return

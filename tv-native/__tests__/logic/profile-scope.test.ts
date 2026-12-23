@@ -318,9 +318,13 @@ const DEVICE: Record<string, Record<string, string>> = {
     quietPath: 'the app update',
     quietFor: 'the app update',
     quietFetching: 'the app update',
-    quietArmed: 'the app update',
     readyInfo: 'the app update',
     readyHandler: 'the app update',
+    aheadFor: 'the app update',
+  },
+  'useUpdateOffer.ts': {
+    lastOffer: 'the app update: when this TV was last asked',
+    askedFor: 'the app update: the version whose restart was asked for',
   },
   'telemetry.ts': {
     iid: 'this install’s id (one per box, never per person)',
