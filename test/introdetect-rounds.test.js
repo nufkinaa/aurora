@@ -324,6 +324,21 @@ test("a helper process that is let go after its idle minute gets no more work, a
   t.mock.timers.tick(60 * 1000);
 });
 
+test("a helper process that ends while it is idle takes no other one off the list when its minute is up", async (t) => {
+  const { lanes: { background } } = printPool._internals;
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  await readSound(__filename, 0, 60);
+  const { child } = background.helpers[0];
+  child.kill("SIGKILL"); // (out of memory, say)
+  await require("node:events").once(child, "exit");
+  t.mock.timers.tick(30 * 1000);
+  await readSound(__filename, 0, 60);
+  assert.equal(background.helpers.length, 1);
+  t.mock.timers.tick(30 * 1000);
+  assert.equal(background.helpers.length, 1, "the second one's minute is not up: it would live on, known to nobody");
+  t.mock.timers.tick(60 * 1000);
+});
+
 test("a decode whose time runs out is no answer, not the part it had read", { skip: !FFMPEG }, async (t) => {
   // a drive that stops half way: a WAV file from a server that says no more after ten
   // seconds of sound

@@ -55,6 +55,7 @@ const startHelper = (lane) => {
     pump(lane);
   });
   const gone = () => {
+    clearTimeout(h.idleTimer);
     const i = lane.helpers.indexOf(h);
     if (i >= 0) lane.helpers.splice(i, 1);
     for (const [id, p] of pending) if (p.helper === h) { pending.delete(id); p.retry(); }
