@@ -220,10 +220,11 @@ const cleanTitle = (name) =>
     .trim();
 
 // "Show S01E02", "Show (1x11)", "Show 1x11"
+const PICTURE_SIZE = /(?<!\d)\d{3,4}x\d{3,4}(?!\d)/gi; // ("1920x1080" is no season 20)
 const parseEpisode = (fileName) => {
-  const base = path.basename(fileName, path.extname(fileName));
+  const base = path.basename(fileName, path.extname(fileName)).replace(PICTURE_SIZE, "");
   const m =
-    base.match(/S(\d{1,2})[\s._-]*E(\d{1,3})/i) ||
+    base.match(/S(\d{1,4})[\s._-]*E(\d{1,4})/i) ||
     base.match(/\(?(\d{1,2})x(\d{1,3})\)?/);
   if (m) {
     return { season: parseInt(m[1], 10), episode: parseInt(m[2], 10) };
@@ -246,8 +247,12 @@ const cleanEpisodeTitle = (fileName, showTitle = "") => {
   return /^\(\d\)$/.test(cleaned) ? "" : cleaned; // ("S01E02 (2)": a second copy's mark, no name)
 };
 
+// The name as cleanEpisodeTitle knows it: "S21E1071", "S2019E01" with fewer digits.
+const shortNumbers = (fileName) =>
+  fileName.replace(PICTURE_SIZE, "").replace(/(S\d{1,2})\d*([\s._-]*E\d{1,3})\d*/i, "$1$2");
+
 const seasonFromFolder = (relDir) => {
-  const m = relDir.match(/season[\s._-]*(\d{1,2})/i);
+  const m = relDir.match(/season[\s._-]*(\d{1,4})/i);
   return m ? parseInt(m[1], 10) : null;
 };
 
@@ -793,7 +798,7 @@ const scanShows = function* () {
               id,
               season,
               episode: parsed.episode,
-              title: cleanEpisodeTitle(e.name, title) || null,
+              title: cleanEpisodeTitle(shortNumbers(e.name), title) || null,
               fileName: e.name,
               videoUrl: `/stream/video/${id}`,
               hlsUrl: `/stream/hls/${id}/index.m3u8`,

@@ -112,6 +112,20 @@ test("a title that lands while the folders are walked does not cost the walk wha
   assert.ok(scanner.idForPath(byHand), "the walk is made once more");
 });
 
+test("numbers in file names: long ones whole, a picture's size is none", () => {
+  put(shows, "One Piece", "One Piece S21E1071 Luffy.mkv");
+  put(shows, "One Piece", "One Piece S21E1072.mkv");
+  put(shows, "Anime", "Anime - 01 (1920x1080).mkv");
+  put(shows, "Anime", "Anime - 02 (1920x1080).mkv");
+  put(shows, "Yearly", "Season 2019", "Yearly S2019E01.mkv");
+  put(shows, "Yearly", "Season 2020", "Yearly S2020E01.mkv");
+  put(shows, "Yearly", "Season 2020", "Part two.mkv");
+  scanner.scan();
+  assert.deepEqual(numbers(show("One Piece")), ["21x1071 Luffy", "21x1072 Episode 1072"]);
+  assert.deepEqual(numbers(show("Anime")).map((x) => x.split(" ")[0]), ["1x1", "1x2"]);
+  assert.deepEqual(show("Yearly").seasons.map((s) => [s.number, s.episodes.length]), [[2019, 1], [2020, 2]]);
+});
+
 // ---------- a library folder whose drive is away (lib/libroots.js) ----------
 test("the empty mount point of a drive that is not mounted is no emptied library", async () => {
   const libroots = H.S("lib/libroots");
