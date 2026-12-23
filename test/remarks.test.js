@@ -242,7 +242,7 @@ test("Wrapped's roasts: up to four, one per rule, different takes on the next vi
   const second = roastsFrom(w, "Dana", memory, { rng });
   assert.equal(first.length, 4);
   assert.ok(first.every((s) => s.length <= ROAST_MAX));
-  assert.ok(first[0].includes("12") && first[0].includes("3"), first[0]);
+  assert.ok(first[0].includes("15") && first[0].includes("3"), first[0]); // (12 begun and left, 3 seen to the end)
   assert.ok(second.every((s) => !first.includes(s)), "a new visit, new takes");
   const kid = roastsFrom(w, "Kid", newMemory(), { kids: true, rng });
   assert.equal(kid.length, 1);

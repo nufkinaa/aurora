@@ -27,7 +27,8 @@ const rulesFor = (w, name, { kids = false } = {}) => {
   const total = w.totalSec || 0;
   const top = (w.topTitles || [])[0];
   const topShare = top && total > 0 ? top.sec / total : 0;
-  if (w.started >= 5 && w.finished > 0 && w.started > w.finished * 2) add("roast-commitment", { n: w.started, m: w.finished });
+  // (`started`: begun and not finished)
+  if (w.started >= 5 && w.finished > 0 && w.started > w.finished * 2) add("roast-commitment", { n: w.started + w.finished, m: w.finished });
   else if (w.started >= 8 && w.finished === 0) add("roast-zero-finished", { n: w.started });
   if (w.latestFinish && w.latestFinish.hour >= 1 && w.latestFinish.hour <= 5) add("roast-late-finish", { hour: w.latestFinish.hour, title: w.latestFinish.title });
   if (w.lateNightSessions >= 5) add("roast-late-sessions", { n: w.lateNightSessions });
