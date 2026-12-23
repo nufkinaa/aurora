@@ -86,7 +86,7 @@ const retire = (d, j, why = "superseded") => {
   const now = Date.now();
   for (const [k, t] of retired) if (now - t >= RETIRED_MS) retired.delete(k);
   retired.set(d, now);
-  if (!j.proc) return void (jobs.get(d) === j && jobs.delete(d));
+  if (!j.proc && j.made == null) return void (jobs.get(d) === j && jobs.delete(d));
   stop(d, j);
   console.log(`[remux] ${why} ${path.basename(d)}`);
 };
@@ -342,11 +342,12 @@ const release = (id, mtime, viewer, now = Date.now()) => {
   return stop.length;
 };
 
-// Kill remuxes whose player has gone away so ffmpeg doesn't keep running.
+// Kill remuxes whose player has gone away so ffmpeg doesn't keep running, and clear away
+// what a broken one left for its last reader.
 setInterval(() => {
   const now = Date.now();
   for (const [dir, job] of jobs) {
-    if (job.proc && now - (job.lastAccess || 0) > IDLE_MS) {
+    if ((job.proc || job.made != null) && now - (job.lastAccess || 0) > IDLE_MS) {
       stop(dir, job);
       console.log(`[remux] idle-killed ${path.basename(dir)}`);
     }
@@ -408,7 +409,8 @@ const ensure = (videoPath, id, opts = {}) => {
   return tonemap.sourceFacts(`${videoPath}:${mtime}`, videoPath).then((f) => ensureJob(videoPath, id, opts, f));
 };
 
-const ensureJob = (videoPath, id, { vcodec = "copy", ss = 0, seek = false, fmt = null, vtag = false, audio = 0, snd = null, viewer = null } = {}, hdrFacts = null) => {
+const ensureJob = (videoPath, id, opts, hdrFacts) => {
+  let { vcodec = "copy", ss = 0, seek = false, fmt = null, vtag = false, audio = 0, snd = null, viewer = null } = opts;
   audio = Math.max(0, Math.min(31, parseInt(audio, 10) || 0));
   const sound = soundOf(videoPath, audio, snd);
   let mtime = 0;
@@ -459,7 +461,14 @@ const ensureJob = (videoPath, id, { vcodec = "copy", ss = 0, seek = false, fmt =
   // loop above, so a deliberate move still retires what it replaces no matter which
   // request lands first (the player fires its claim and its playlist load together).
   const there = jobs.get(dir) || adopt(dir);
-  if (fs.existsSync(playlist)) {
+  // One that broke off: a player gets its list until it has read all there is, and then the
+  // refusal below; a person's jump tries again, if it has not failed too often.
+  const spent = !!there && there.made != null && (seek ? !(viewer && goodbye.othersIn(there, viewer)) : there.readSeg >= there.made - 1);
+  if (spent && !failedHere(dir, { seek })) {
+    stop(dir, there);
+    return ensure(videoPath, id, opts);
+  }
+  if (!spent && fs.existsSync(playlist)) {
     // A playlist request means a player is still on this stream: mark it in use. hls.js
     // stops fetching segments once its buffer is full or the viewer pauses, and the idle
     // sweeper would reap the transcode mid-watch.
@@ -475,7 +484,7 @@ const ensureJob = (videoPath, id, { vcodec = "copy", ss = 0, seek = false, fmt =
     there.ready.then(retireVictims, () => {});
     return there.ready;
   }
-  if (there) jobs.delete(dir);
+  if (there && !spent) jobs.delete(dir);
 
   // (failed here: never again for a poll, and after twice not for a seek either, for a
   // while: see `failed`. A 404, so the player does not ask again)
@@ -622,25 +631,26 @@ const ensureJob = (videoPath, id, { vcodec = "copy", ss = 0, seek = false, fmt =
       clearInterval(check);
       reject(err);
     });
-    proc.on("close", (code) => {
+    proc.on("close", async (code, signal) => {
       job.done = true;
       job.proc = null;
-      // code null = killed on purpose (idle sweeper) — not a failure.
-      if (code !== 0 && code !== null) {
-        console.error(`Remux failed for ${videoPath}:`, stderr.slice(-300));
+      // (a job that was stopped on purpose is not in the Map any more; one that still is and
+      // has no exit code crashed, or the system killed it: a failure as well)
+      if (code !== 0 && (code !== null || jobs.get(dir) === job)) {
+        console.error(`Remux failed for ${videoPath}:`, stderr.slice(-300) || signal);
         noteFailed(dir);
         // a tone-mapped job that died in its filters: this source goes back
         // to the plain encode for every later job (see tonemap.veto)
         if (vf) tonemap.veto(hdrFacts, stderr);
         clearInterval(check);
-        // A partial playlist is a stump that stalls on every replay — evict
-        // and delete so the next request re-remuxes from scratch.
-        if (jobs.get(dir) === job) jobs.delete(dir);
-        if (!fs.existsSync(playlist)) {
-          reject(new Error("Remux failed"));
-        } else {
-          removeDir(dir);
-        }
+        reject(new Error("Remux failed")); // (nothing, when its playlist was out)
+        if (jobs.get(dir) !== job) return;
+        // A partial playlist stalls every replay at its edge. But whoever reads it now may be
+        // minutes behind that edge: they get what there is of it first (ensureJob), and the
+        // idle sweep above clears it away after them.
+        job.made = Infinity; // (until it is counted)
+        job.made = await madeCount(dir);
+        if (job.readSeg < 0 && jobs.get(dir) === job) stop(dir, job);
       } else if (code === 0) {
         failed.delete(dir);
         console.log(`Remux complete: ${path.basename(videoPath)}`);

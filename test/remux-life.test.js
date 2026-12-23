@@ -55,6 +55,45 @@ test("left and opened again at once at the same second: a stream of its own, not
   assert.ok(pieces(dir).every((f) => remux.filePath(path.basename(dir), f)), "and all its pieces are there");
 });
 
+test("ffmpeg killed from outside (the system out of memory) or crashed: what is left is no whole film", O, async () => {
+  const film = long("long.mkv");
+  const id = newId();
+  const dir = await remux.ensure(film, id, { vcodec: "h264", ss: 0, seek: true });
+  const { proc } = jobs.get(dir);
+  process.kill(proc.pid, "SIGKILL");
+  await until(() => proc.exitCode != null || proc.signalCode != null, "it ends");
+  await wait(300);
+  if (fs.existsSync(dir)) assert.doesNotMatch(listOf(dir), /ENDLIST/);
+  remux.touch(id, mtime(film), "h264", 0, null, 0, "s:a", "seg99999.ts"); // (its reader is through)
+  await assert.rejects(remux.ensure(film, id, { vcodec: "h264", ss: 0 }), { status: 404 }, "a player that waits at its end is told");
+  assert.equal(await remux.ensure(film, id, { vcodec: "h264", ss: 0, seek: true }), dir);
+  assert.ok(jobs.get(dir)?.proc && jobs.get(dir).proc !== proc, "asked for by a person, it is made again");
+});
+
+test("a film with a damaged spot: whoever watches minutes before it sees them, and is told at the spot", O, async () => {
+  const file = path.join(os.tmpdir(), `aurora-spot-${process.pid}.mp4`);
+  const bytes = Buffer.from(fs.readFileSync(media.film("whole.mp4", [...media.picture(120, "640x360", "24", "testsrc2"), ...media.tone(120), ...media.x264(48, 2), ...media.AC3])));
+  bytes.fill(0, bytes.length >> 1, (bytes.length >> 1) + 300000);
+  fs.writeFileSync(file, bytes);
+  try {
+    const id = newId();
+    const ask = (seek) => remux.ensure(file, id, { vcodec: "copy", ss: 4, seek });
+    const dir = await ask(true);
+    const read = (f) => { remux.touch(id, mtime(file), "copy", 4, null, 0, "s:a", f); return remux.filePath(path.basename(dir), f); };
+    assert.ok(read("seg00000.ts"));
+    await until(() => jobs.get(dir)?.proc == null, "ffmpeg gives up at the spot");
+    await wait(400);
+    const all = pieces(dir);
+    assert.ok(all.length > 5);
+    for (const f of all) {
+      assert.equal(await ask(false), dir, `the list, before ${f}`);
+      assert.ok(read(f), f);
+    }
+    await assert.rejects(ask(false), { status: 404 });
+    await assert.rejects(ask(true).then(async (d) => { await until(() => jobs.get(d)?.proc == null, "again"); return ask(true); }), { status: 404 }, "a person's jump tries once more, and no more");
+  } finally { fs.rmSync(file, { force: true, maxRetries: 5, retryDelay: 200 }); }
+});
+
 test("made before the server started again: still somebody's film", O, async () => {
   const film = media.minute();
   const id = newId();
