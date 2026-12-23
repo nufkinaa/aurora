@@ -175,8 +175,9 @@ const makeSync = (p: Session) => {
     const now = p.time();
     const target = targetOf(st, serverNow());
     const tick = st.kind === 'sync' && !st.rejoined;
-    // The leader's tick moves nobody who is not far off, and nobody at all while a frame is held.
-    if (tick && holding) return;
+    // The leader's tick moves nobody who is not far off, and nobody at all while a frame is held, or while
+    // the film is on its way to a place already (a tick comes every three seconds, a stream takes longer).
+    if (tick && (holding || settling())) return;
     const farOver = slow ? SYNC.farOverHeavy : SYNC.farOver;
     if (tick && st.playing === !p.s.paused && Math.abs(now - target) <= farOver) return;
     stopStart();

@@ -257,4 +257,27 @@ describe('one whose film hangs', () => {
     await wait(8000);
     expect(asks()).toBe(2);
   });
+
+  test('from the server, and somebody jumps: one new stream, not another one every three seconds', async () => {
+    answers({playing: true, position: 500});
+    await opened({...film, videoUrl: null});
+    await picture(60);
+    await wait(4000);
+    await report(4);
+    // (the stream there takes eleven seconds; the one who leads says every three where the film is)
+    const f = (globalThis as Props).fetch;
+    f.mockImplementation((made => async (u: string) => {
+      await new Promise<void>(r => setTimeout(r, 11000));
+      return made(u);
+    })(f.getMockImplementation()));
+    const before = jobs().length;
+    const at = Date.now();
+    await state('seek', true, 2000, {at: at + 400, by: 'Dana'});
+    for (let i = 0; i < 3; i++) {
+      await wait(3000);
+      await state('sync', true, 2000 + (Date.now() - at - 400) / 1000, {by: 'Dana'});
+    }
+    await settle();
+    expect((globalThis as Props).fetch.mock.calls.filter((c: string[]) => c[0].includes('seek=1')).length - before).toBe(1);
+  });
 });
