@@ -6,11 +6,11 @@
 // ancestor's opacity reaches it the same way on every Android.
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {StyleSheet, View, ViewStyle, StyleProp} from 'react-native';
-import Video, {OnProgressData, OnVideoErrorData, SelectedTrack, SelectedTrackType, ViewType} from 'react-native-video';
+import Video, {OnPlaybackStateChangedData, OnProgressData, OnVideoErrorData, SelectedTrack, SelectedTrackType, ViewType} from 'react-native-video';
 import {refreshTrailer, ResolvedTrailer, trailerPlayFailed} from '../trailers';
 import {track} from '../usage';
 
-export type TrailerState = 'ready' | 'playing' | 'paused' | 'ended' | 'error';
+export type TrailerState = 'ready' | 'playing' | 'ended' | 'error';
 
 // Apple's playlists go up to 4K HEVC; a 4K decode under the UI janks a weak TV, so 1080p is the cap.
 const MAX_BITRATE_HERO = 6_000_000;
@@ -21,7 +21,7 @@ const HERO_BUFFERS = {initialBitrate: 9_000_000, minBufferMs: 8000, maxBufferMs:
 
 // 'stop' ends the player's work for good, for an owner that cannot unmount it
 // at once (Home, while its screen is frozen on the way out).
-export type TrailerHandle = {cmd: (c: 'mute' | 'unmute' | 'pause' | 'play' | 'stop') => void};
+export type TrailerHandle = {cmd: (c: 'pause' | 'play' | 'stop') => void};
 
 const NO_SOUND: SelectedTrack = {type: SelectedTrackType.DISABLED};
 const ANY_SOUND = {type: 'auto'} as unknown as SelectedTrack;
@@ -49,7 +49,7 @@ export default function TrailerFrame({
   muted: boolean;
   style?: StyleProp<ViewStyle>;
   onState: (s: TrailerState) => void;
-  // Written with a `cmd` the owner can call (mute/unmute) without re-rendering.
+  // Written with a `cmd` the owner can call without re-rendering.
   handle?: React.MutableRefObject<TrailerHandle | null>;
   // Home's first screen (HeroTrailer.tsx): it waits for its owner's 'play', a lower bitrate cap, no
   // claim on the audio focus, and the TV may fall asleep under it
@@ -58,7 +58,6 @@ export default function TrailerFrame({
   zoom?: number;
 }) {
   const [src, setSrc] = useState<ResolvedTrailer>(trailer);
-  const [mutedNow, setMutedNow] = useState(muted);
   const [paused, setPaused] = useState(hero);
   const [stopped, setStopped] = useState(false);
   const started = useRef(false);
@@ -72,37 +71,32 @@ export default function TrailerFrame({
       gone.current = true;
     };
   }, []);
-  useEffect(() => setMutedNow(muted), [muted]);
 
   if (handle) {
     handle.current = {
       cmd: c => {
-        if (c === 'mute') setMutedNow(true);
-        else if (c === 'unmute') setMutedNow(false);
-        else if (c === 'pause') {
-          setPaused(true);
-          if (started.current) onState('paused');
-        } else if (c === 'play') {
-          setPaused(false);
-          if (started.current) onState('playing');
-        }
-        else if (c === 'stop') setStopped(true);
+        if (c === 'stop') setStopped(true);
+        else setPaused(c === 'pause');
       },
     };
   }
 
-  const onProgress = useCallback(
-    (p: OnProgressData) => {
-      pos.current = p.currentTime || 0;
-      if (!started.current && p.currentTime > 0) {
+  // (the player's own word: where it stands is only told twice a second)
+  const onPlaying = useCallback(
+    ({isPlaying}: OnPlaybackStateChangedData) => {
+      if (!isPlaying) return;
+      if (!started.current) {
         started.current = true;
         console.log('[trailer] playing', src.source, src.kind, src.quality);
         track('feat', {f: 'trailer_source', s: src.source});
-        onState('playing');
       }
+      onState('playing');
     },
     [onState, src],
   );
+  const onProgress = useCallback((p: OnProgressData) => {
+    pos.current = p.currentTime || 0;
+  }, []);
 
   const onError = useCallback(
     async (e: OnVideoErrorData) => {
@@ -150,11 +144,11 @@ export default function TrailerFrame({
         key={src.uri}
         source={source}
         style={zoom === 1 ? styles.video : zoomed(zoom)}
-        muted={mutedNow}
-        volume={mutedNow ? 0 : 1}
+        muted={muted}
+        volume={muted ? 0 : 1}
         // (without sound is without a sound track: a receiver that is handed the film's own sound does not
         // know of a volume. "auto" is ours, in the patch of the library.)
-        selectedAudioTrack={hero ? (mutedNow ? NO_SOUND : ANY_SOUND) : undefined}
+        selectedAudioTrack={hero ? (muted ? NO_SOUND : ANY_SOUND) : undefined}
         paused={paused}
         repeat={false}
         controls={false}
@@ -170,6 +164,7 @@ export default function TrailerFrame({
         playInBackground={false}
         progressUpdateInterval={500}
         onLoad={() => onState('ready')}
+        onPlaybackStateChanged={onPlaying}
         onProgress={onProgress}
         onEnd={() => onState('ended')}
         onError={onError}
