@@ -212,19 +212,26 @@ test("approval refuses a username claimed while the request waited", async () =>
 
 test("a double tap asks once: two requests (or two claims) in the same moment do not both go through", async () => {
   const ask = () => profiles.requestProfile({ name: "Twice", username: "twice", email: "twice@example.com", password: "abcd1234" });
+  // (whichever hash is ready first is the one: which of the two is chance)
+  const one = (all, why) => {
+    assert.equal(all.filter((r) => r.ok).length, 1, why);
+    return all.findIndex((r) => r.ok);
+  };
   const got = await Promise.all([ask(), ask()]);
-  assert.deepEqual(got.map((r) => !!r.ok), [true, false], "red before: the admin saw two, and two profiles came of it");
-  assert.equal(got[1].code, "taken");
+  const first = one(got, "red before: the admin saw two, and two profiles came of it");
+  assert.equal(got[1 - first].code, "taken");
   assert.equal(profStore().pending.filter((r) => r.name === "Twice").length, 1);
-  profiles.rejectRequest(got[0].request.id);
+  profiles.rejectRequest(got[first].request.id);
 
   addProfile({ id: "p-one", name: "One" });
   addProfile({ id: "p-two", name: "Two" });
-  const both = await Promise.all(["p-one", "p-two"].map((profileId) => profiles.claimSignin({ profileId, username: "samename", password: "abcd1234" })));
-  assert.deepEqual(both.map((r) => !!r.ok), [true, false], "red before: one username, two profiles");
-  const same = await Promise.all(["abcd1234", "efgh5678"].map((password, i) => profiles.claimSignin({ profileId: "p-two", username: `two${i}`, password })));
-  assert.deepEqual(same.map((r) => !!r.ok), [true, false], "red before: the later password took the place of the one just answered with");
-  assert.equal((await profiles.login("two0", "abcd1234")).ok, true);
+  const ids = ["p-one", "p-two"];
+  const both = await Promise.all(ids.map((profileId) => profiles.claimSignin({ profileId, username: "samename", password: "abcd1234" })));
+  const free = ids[1 - one(both, "red before: one username, two profiles")];
+  const words = ["abcd1234", "efgh5678"];
+  const same = await Promise.all(words.map((password, i) => profiles.claimSignin({ profileId: free, username: `two${i}`, password })));
+  const won = one(same, "red before: the later password took the place of the one just answered with");
+  assert.equal((await profiles.login(`two${won}`, words[won])).ok, true);
 });
 
 test("a Google signup request needs a password too (auth-round); sub uniqueness enforced", async () => {
