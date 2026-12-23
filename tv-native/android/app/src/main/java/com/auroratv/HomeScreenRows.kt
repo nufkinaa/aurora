@@ -527,7 +527,8 @@ object HomeScreenRows {
   internal fun linkFor(action: String, item: JSONObject): String {
     val slim = JSONObject()
     for (k in KEEP) if (!item.isNull(k)) slim.put(k, item.get(k))
-    return "aurora://open?a=$action&d=" + Uri.encode(slim.toString())
+    // (Android writes a slash as "\/", JavaScript does not: one entry is one text from both, so swap leaves it alone)
+    return "aurora://open?a=$action&d=" + Uri.encode(slim.toString().replace("\\/", "/"))
   }
 
   private fun isEpisode(o: JSONObject) = text(o, "showId") != null && text(o, "type") != "show"
