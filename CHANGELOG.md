@@ -33,6 +33,7 @@ Everything is quicker, on every device, and Aurora is at home on a tablet. No pi
 - **Play starts the movie in about half a second** (it was three to five and a half). What a start needs is fetched while you look at the title's page, and the first picture no longer waits for the whole index of the file.
 - **Ten seconds back is there at once.** The last 25 seconds stay in the TV's memory.
 - **Pages turn without a wait**: Movies, Shows, My List and a title you rest on are ready before you press.
+- **Everything moves more evenly**: the player's line glides with twice the pictures while you hold a key, long walls of posters no longer stumble, and the menu is there a third sooner.
 - **Aurora opens in under a second**, with the large picture already there. Home is made while the server is asked.
 - **An update no longer makes the app slow for a day.** Android used to learn it anew each time; the update now brings that knowledge along (from the next update on, Android 12 and newer).
 
