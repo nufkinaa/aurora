@@ -158,8 +158,9 @@ class WatchJournal {
     // time for profiles.json to catch up (its afterWrite empties the journal); the
     // journal is written all the same, in case that write cannot be done (counted from
     // the oldest row waiting, not from the last full write: the first tick after a quiet
-    // evening is no reason to rewrite the file)
-    if (this.waitingSince && this.now() - this.waitingSince >= CHECKPOINT_MS) this.main.save();
+    // evening is no reason to rewrite the file). Once: asked for again by every tick while
+    // it is made, a large file would be begun again and again, and written twice.
+    if (this.waitingSince && !this.main.dirty && this.now() - this.waitingSince >= CHECKPOINT_MS) this.main.save();
     if (urgent) this.store.save();
     else this.store.save({ within: ROUTINE_MS });
   }
