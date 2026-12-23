@@ -4,6 +4,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -15,17 +16,13 @@ import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
 import com.facebook.react.modules.core.DeviceEventManagerModule
 import java.io.File
-import java.io.FileOutputStream
-import java.net.HttpURLConnection
-import java.net.URL
-import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * In-app update: fetch the new APK from the Aurora server into this app's own
  * cache, then hand it to Android's package installer. The TV keeps the app
  * without a computer or a sideloading tool in the loop.
  *
- * `download` streams to cache/updates/aurora-tv.apk and emits `AuroraUpdaterProgress`
+ * `download` brings it to cache/updates/aurora-tv.apk (UpdateFetch.kt) and emits `AuroraUpdaterProgress`
  * ({received, total}) as it goes; `install` opens the system installer on it
  * (same signing key, so it installs over the running build); `canInstall` /
  * `openInstallSettings` handle the one-time "allow this app to install apps"
@@ -34,14 +31,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 class UpdaterModule(private val ctx: ReactApplicationContext) : ReactContextBaseJavaModule(ctx) {
   override fun getName() = "AuroraUpdater"
 
-  private val busy = AtomicBoolean(false)
-  private val cancelled = AtomicBoolean(false)
-
-  private fun target(): File {
-    val dir = File(ctx.cacheDir, "updates")
-    if (!dir.exists()) dir.mkdirs()
-    return File(dir, "aurora-tv.apk")
-  }
+  private fun prefs() = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
   private fun emit(received: Long, total: Long) {
     val map = Arguments.createMap()
@@ -51,63 +41,48 @@ class UpdaterModule(private val ctx: ReactApplicationContext) : ReactContextBase
       .emit("AuroraUpdaterProgress", map)
   }
 
+  private var coming: UpdateFetch? = null
+
+  /** Whoever asks for the build that is on its way already waits for that one. */
   @ReactMethod
+  @Synchronized
   fun download(url: String, session: String?, promise: Promise) {
-    if (!busy.compareAndSet(false, true)) {
-      promise.reject("busy", "a download is already running")
-      return
+    val ended = { path: String?, wrong: String? -> if (path != null) promise.resolve(path) else promise.reject("download", wrong) }
+    coming?.let { if (it.url == url && it.join(ended)) return }
+    val dir = folder(ctx)
+    dir.mkdirs()
+    // (what a power cut left half fetched)
+    if (coming == null) dir.listFiles { f -> f.name.startsWith(UpdateFetch.COMING) }?.forEach { it.delete() }
+    val file = File(dir, "aurora-tv.apk")
+    val fetch = UpdateFetch(url, session, file, { markOf(file) }, { part, mark -> place(part, file, mark, url) }, ::emit)
+    fetch.join(ended)
+    coming = fetch
+    Thread(fetch).start()
+  }
+
+  /**
+   * The mark of the build that is here from before (a No to Android, a restart, the power went), when nothing is
+   * wrong with it: asked for its signature, Android reads every byte of it.
+   */
+  @Suppress("DEPRECATION")
+  private fun markOf(file: File): String? = try {
+    prefs().getString(KEY_MARK, null)?.takeUnless {
+      ctx.packageManager.getPackageArchiveInfo(file.path, PackageManager.GET_SIGNATURES)?.signatures.isNullOrEmpty()
     }
-    cancelled.set(false)
-    Thread {
-      val file = target()
-      var conn: HttpURLConnection? = null
-      try {
-        if (file.exists()) file.delete()
-        conn = URL(url).openConnection() as HttpURLConnection
-        conn.connectTimeout = 15000
-        conn.readTimeout = 30000
-        conn.instanceFollowRedirects = true
-        if (!session.isNullOrEmpty()) conn.setRequestProperty("X-Session", session)
-        conn.connect()
-        if (conn.responseCode !in 200..299) throw Exception("server answered ${conn.responseCode}")
-        val total = conn.contentLengthLong
-        var received = 0L
-        var lastEmit = 0L
-        conn.inputStream.use { input ->
-          FileOutputStream(file).use { out ->
-            val buf = ByteArray(256 * 1024)
-            while (true) {
-              if (cancelled.get()) throw Exception("cancelled")
-              val n = input.read(buf)
-              if (n < 0) break
-              out.write(buf, 0, n)
-              received += n
-              val now = System.currentTimeMillis()
-              if (now - lastEmit > 150) {
-                lastEmit = now
-                emit(received, total)
-              }
-            }
-          }
-        }
-        if (total > 0 && received != total) throw Exception("download ended early ($received of $total bytes)")
-        if (received < 1024 * 1024) throw Exception("that file is too small to be the app")
-        emit(received, total)
-        UpdateProfile.fetch(url, file)
-        promise.resolve(file.absolutePath)
-      } catch (e: Exception) {
-        try { file.delete() } catch (_: Exception) {}
-        promise.reject("download", e.message ?: "download failed")
-      } finally {
-        try { conn?.disconnect() } catch (_: Exception) {}
-        busy.set(false)
-      }
-    }.start()
+  } catch (_: Throwable) { null }
+
+  private fun place(part: File, file: File, mark: String?, url: String) {
+    prefs().edit().remove(KEY_MARK).commit()
+    if (!part.renameTo(file)) throw Exception("the update could not be kept")
+    prefs().edit().putString(KEY_MARK, mark).apply()
+    UpdateProfile.fetch(url, file)
   }
 
   @ReactMethod
+  @Synchronized
   fun cancel() {
-    cancelled.set(true)
+    coming?.cancel()
+    coming = null
   }
 
   @ReactMethod
@@ -290,16 +265,6 @@ class UpdaterModule(private val ctx: ReactApplicationContext) : ReactContextBase
     promise.resolve(map)
   }
 
-  @ReactMethod
-  fun versionName(promise: Promise) {
-    try {
-      val info = ctx.packageManager.getPackageInfo(ctx.packageName, 0)
-      promise.resolve(info.versionName ?: "")
-    } catch (e: Exception) {
-      promise.resolve("")
-    }
-  }
-
   // Required by NativeEventEmitter for legacy modules.
   @ReactMethod fun addListener(eventName: String) {}
   @ReactMethod fun removeListeners(count: Int) {}
@@ -309,5 +274,9 @@ class UpdaterModule(private val ctx: ReactApplicationContext) : ReactContextBase
     const val KEY_RELAUNCH = "relaunchAt"
     const val KEY_STATUS = "quietStatus"
     const val KEY_AT = "quietAt"
+    private const val KEY_MARK = "fetchedMark"
+
+    /** Where a build waits for its installation. */
+    fun folder(ctx: Context) = File(ctx.cacheDir, "updates")
   }
 }

@@ -60,7 +60,6 @@ type Native = {
   canInstall: () => Promise<boolean>;
   openInstallSettings: () => Promise<boolean>;
   install: (path: string) => Promise<boolean>;
-  versionName: () => Promise<string>;
 };
 const native = NativeModules.AuroraUpdater as Native | undefined;
 
