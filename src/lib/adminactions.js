@@ -65,7 +65,11 @@ const exec = (run, spec, { timeoutMs = 10 * 60000, env } = {}) =>
     }
     const timer = setTimeout(() => {
       append(run, `\n(stopped: still running after ${Math.round(timeoutMs / 60000)} minutes)\n`);
-      try { child.kill(); } catch {}
+      // (on Windows npm is a shell around npm: ending the shell alone leaves npm running. And
+      // whatever is left holds the output open, so "close" is not waited for)
+      if (WIN) require("./keeper").killTree(child.pid);
+      else child.kill();
+      resolve(false);
     }, timeoutMs);
     child.stdout.on("data", (d) => append(run, d));
     child.stderr.on("data", (d) => append(run, d));

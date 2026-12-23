@@ -6,7 +6,7 @@ const os = require("os");
 const path = require("path");
 
 const actions = require("../src/lib/adminactions");
-const { ACTIONS, emptyDir, isExclusive } = actions._internals;
+const { ACTIONS, emptyDir, exec, isExclusive } = actions._internals;
 
 const waitFor = async (id, ms = 60000) => {
   const until = Date.now() + ms;
@@ -88,6 +88,17 @@ test("a command runs with its fixed arguments; a second command waits its turn",
   assert.ok(["ok", "failed"].includes(done.status)); // "failed" only where the folder is not a git checkout
   // the lock is released: a quick task and a new command both start
   assert.equal(actions.list().busy, null);
+});
+
+// (npm on Windows is a shell around npm: ending the shell alone left npm running, holding the
+// output open, and every other action was refused until it ended by itself)
+test("a command that hangs is given up at its time limit, with what it started", async () => {
+  const run = { output: "" };
+  const hangs = { cmd: `"${process.execPath}" -e "setTimeout(() => {}, 40000)" && echo done`, args: [], shell: true };
+  const t0 = Date.now();
+  assert.equal(await exec(run, hangs, { timeoutMs: 1000 }), false);
+  assert.ok(Date.now() - t0 < 20000, "not when what it started ends by itself");
+  assert.match(run.output, /stopped: still running/);
 });
 
 test("a task that throws is recorded as failed, with the reason", async () => {
