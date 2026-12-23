@@ -100,8 +100,11 @@ object DownloadNotices {
 
   /** The person these were for leaves this TV (HomeScreenRows.clear): what is still up goes with them. */
   fun takeDown(ctx: Context) {
+    cancelBut(ctx, emptySet())
+  }
+  private fun cancelBut(ctx: Context, stay: Set<String>) {
     val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-    for (n in nm.activeNotifications) if (n.tag?.startsWith(TAG_PREFIX) == true) nm.cancel(n.tag, n.id)
+    for (n in nm.activeNotifications) if (n.tag?.startsWith(TAG_PREFIX) == true && n.tag !in stay) nm.cancel(n.tag, n.id)
   }
 
   /** May this app post at all? Android 13+ asks the viewer; before that it is on unless switched off in the TV's settings. */
@@ -134,12 +137,10 @@ object DownloadNotices {
 
   /** Every job in a /api/downloads answer that qualifies; returns how many were posted. */
   fun announceAll(ctx: Context, jobs: JSONArray, base: String?, session: String?): Int {
-    var n = 0
-    for (i in 0 until jobs.length()) {
-      val j = jobs.optJSONObject(i) ?: continue
-      if (announce(ctx, j, base, session)) n++
-    }
-    return n
+    val all = (0 until jobs.length()).mapNotNull { jobs.optJSONObject(it) }
+    // what is up for one that was opened, taken off or deleted since is old news
+    cancelBut(ctx, all.filter { it.optBoolean("mine") && it.isNull("seenAt") }.map { TAG_PREFIX + it.optString("id") }.toSet())
+    return all.count { announce(ctx, it, base, session) }
   }
 
   /**
