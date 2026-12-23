@@ -1949,10 +1949,14 @@ const setVersion = (profileId, key, itemId) => {
 // the card's id is the NEXT episode's, while the progress row that spawns it lives
 // under the PREVIOUS one. Stored per (show, episode): watching past the dismissed
 // episode changes the candidate and un-hides it. `hidden` false: the way back.
+// (A file of the library is filed under its number, as a card of an episode that is not
+// here is: it may be downloaded again, or deleted, before the show is watched again.)
 const dismissUpNext = (profileId, showId, episodeId, hidden = true) => {
   bumpSignals(profileId); // Continue Watching changes: the Home memo's stamp for this profile
   const state = stateFor(profileId);
-  if (hidden) state.upNextDismissed[String(showId)] = String(episodeId);
+  const ep = scanner.findById(episodeId);
+  const id = ep && ep.season != null && ep.episode != null ? `stream||${ep.season}|${ep.episode}` : String(episodeId);
+  if (hidden) state.upNextDismissed[String(showId)] = id;
   else delete state.upNextDismissed[String(showId)];
   store.save();
 };

@@ -441,3 +441,30 @@ test("taking such a card off holds until the next one", () => {
   const view = { "silo-s1e6": row(3000, 3000, ago(1)) };
   assert.deepEqual(ids(at(view, { ...real, upNextDismissed: { silo: "stream|tt14688458|1|7" } })), []);
 });
+
+test("…also when that episode is downloaded meanwhile, or its file is replaced", () => {
+  const view = { "silo-s1e2": row(3000, 3000, ago(1)) };
+  assert.deepEqual(ids(at(view, { ...real, upNextDismissed: { silo: "stream|tt14688458|1|3" } })), [], "it was not here when it was taken off");
+  assert.deepEqual(ids(at(view, { ...real, upNextDismissed: { silo: "stream|tt14688458|1|13" } })), ["silo-s1e3"], "(another episode)");
+});
+
+test("profiles: the ✕ on an up-next card files the episode, not the file it had that day", () => {
+  const scanner = require("../src/media/scanner");
+  const { store } = profiles._internals;
+  store.data.profiles.push({ id: "p-x", name: "x", color: "#888", avatar: "x" });
+  const { index } = scanner;
+  const shows = index.shows;
+  index.shows = [SILO];
+  index.version++;
+  profiles.dismissUpNext("p-x", "silo", "silo-s1e3");
+  const { upNextDismissed } = profiles.stateOf("p-x");
+  const later = { "silo-s1e2": row(3000, 3000, ago(1)) };
+  const replaced = { ...SILO, seasons: [{ number: 1, episodes: [1, 2, 3, 4].map((n) => (n === 3 ? { ...ep("silo", 1, 3), id: "silo-other-file" } : ep("silo", 1, n))) }] };
+  assert.deepEqual(ids(at(later, { upNextDismissed })), []);
+  assert.deepEqual(ids(at(later, { upNextDismissed, show: () => replaced })), [], "a better file of it");
+  profiles.dismissUpNext("p-x", "silo", "silo-s1e3", false);
+  assert.deepEqual(profiles.stateOf("p-x").upNextDismissed, {}, "and Undo");
+  index.shows = shows;
+  index.version++;
+  store.data.profiles.pop();
+});

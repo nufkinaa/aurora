@@ -311,6 +311,12 @@ const pick = (entries, deps, { max = MAX_ITEMS, now = Date.now() } = {}) => {
       add(card, e, itemId);
       continue;
     }
+    // Up next taken off with ✕: the show's id -> that episode ("stream|tt…|season|episode",
+    // or the id its file had).
+    const off = (id, ep) => {
+      const v = String(upNextDismissed[show.id] || "");
+      return v === id || (v.startsWith("stream|") && v.endsWith(`|${ep.season}|${ep.episode}`));
+    };
     // Finished — or not, but its file has left the disk: the next episode not
     // yet seen (for the vanished half-watched one, that same episode first).
     const next = show ? nextUnfinished(show, from, deps, { inclusive: !finished, at: prog.updatedAt, offer: now - prog.updatedAt < FETCH_MS && !(deps.streamsOff && deps.streamsOff()), now }) : null;
@@ -318,7 +324,7 @@ const pick = (entries, deps, { max = MAX_ITEMS, now = Date.now() } = {}) => {
     if (next.away) {
       // Not here: the show's page at that episode, where Play fetches it.
       const id = `stream|${next.imdbId}|${next.season}|${next.episode}`;
-      if (upNextDismissed[show.id] === id) continue;
+      if (off(id, next)) continue;
       add({
         id, source: "stream", type: "show", imdbId: next.imdbId, showId: show.id, title: show.title, showTitle: show.title,
         episodeTitle: next.title, season: next.season, episode: next.episode, year: show.year || null, cover: show.cover, backdrop: show.backdrop || null,
@@ -328,7 +334,7 @@ const pick = (entries, deps, { max = MAX_ITEMS, now = Date.now() } = {}) => {
     }
     // Dismissed via the card's ✕. Keyed to the SPECIFIC next episode, so the dismissal
     // expires by itself: watch further and the card comes back for the new one.
-    if (upNextDismissed[show.id] === next.id) continue;
+    if (off(next.id, next)) continue;
     // (a copy of the very episode that was being watched resumes, it is not "up next")
     const same = !finished && Number(next.season) === Number(from.season) && Number(next.episode) === Number(from.episode);
     const nextProg = same ? deps.progressOf(next.id) : null;
