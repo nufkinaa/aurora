@@ -122,13 +122,23 @@ describe('the hold', () => {
   });
 
   test('a safety stop when no release comes within 20 s', () => {
-    let s = scrubHoldStart(scrubClosed(), 1, at(0, 0, 100000)); // vmax 300
+    let s = scrubHoldStart(scrubClosed(), 1, at(0, 0, 0)); // (how long it is, is not known: vmax 60)
     s = scrubTick(s, HOLD_SAFETY_MS - 1);
     expect(s.hold).not.toBeNull();
     s = scrubTick(s, HOLD_SAFETY_MS + 50);
     expect(s.hold).toBeNull();
-    expect(scrubShown(s, HOLD_SAFETY_MS + 50)).toBeCloseTo(10 + holdDistance(20, 300), 6);
+    expect(scrubShown(s, HOLD_SAFETY_MS + 50)).toBeCloseTo(10 + holdDistance(20, 60), 6);
     expect(scrubCommitDue(s, HOLD_SAFETY_MS + 50 + COMMIT_PAUSE_MS)).toBe(true);
+  });
+
+  test('...but never before the glide has crossed the film', () => {
+    for (const long of [2700, 7200, 14400]) {
+      let s = scrubHoldStart(scrubClosed(), 1, at(0, 0, long));
+      let t = 0;
+      while (s.hold) s = scrubTick(s, (t += 500));
+      expect(s.target).toBe(long - 1);
+      expect(t).toBeLessThan(60000);
+    }
   });
 
   test('another key during a glide stops it where it is (no pullback)', () => {

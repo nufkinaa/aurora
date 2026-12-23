@@ -70,7 +70,7 @@ export const addEvents = (p: Session) => {
     if (p.isTorrent || p.s.onServer) {
       // (the place may not be in what there is yet: the seek knows what to do then)
       p.pendingSeek = at;
-      return p.commitSeek();
+      return p.commitSeek(false);
     }
     p.video.current?.seek(toMedia(p.clockBase, at));
     p.cur = p.clockCur = at;
@@ -84,13 +84,19 @@ export const addEvents = (p: Session) => {
     if (!p.loadedUri) return;
     const now = Date.now();
     const at = toContent(p.clockBase, d.currentTime);
+    // (Nor a last word of the place before a seek: from the moment it is told, the player is at the new one.)
+    const {settle} = p;
+    const old = settleHolds(settle, at, now);
+    if (old && p.s.seekPreview == null && !p.s.seekWait) return;
+    if (!old) p.settle = null;
     const step = at - p.lastStep;
     p.lastStep = p.cur = p.clockCur = at;
     p.clockAt = p.lastProgressAt = now;
     if (p.landed == null) p.landed = at;
     else if (Math.abs(at - p.landed) > 2) p.moved = true;
     p.watch.tick(at, {playing: !p.s.paused && !p.s.buffering && p.pendingSeek == null, rate: p.s.rate || 1});
-    if (seeking()) seekResumed(at);
+    // (one that may land beside its target is over where it lands)
+    if (seeking()) seekResumed(settle?.near && !old ? settle.target : at);
     p.buf = toContent(p.clockBase, d.playableDuration || 0);
     // how fast the line is, from how fast this source fills
     if (!p.isTorrent && tuning().realBuffer) {
@@ -123,11 +129,7 @@ export const addEvents = (p: Session) => {
     if (d.currentTime > 2) p.recoveries = 0;
     // Drawn only while the bar is there, and never over a seek that is on its way.
     if (p.s.controls && p.pendingSeek == null && p.s.seekPreview == null) {
-      if (settleHolds(p.settle, at, now)) p.set({buffered: p.buf});
-      else {
-        p.settle = null;
-        p.set({current: at, buffered: p.buf});
-      }
+      p.set({...(old ? null : {current: at}), buffered: p.buf});
     }
     p.lookForSkip();
     nextTick(p);

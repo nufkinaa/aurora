@@ -86,8 +86,8 @@ export const addBar = (p: Session) => {
     p.clockAt = Date.now();
     trail('play', {e: paused ? 'pause' : 'play', at: Math.round(p.cur || 0)});
     p.set({paused, flash: {paused, n: Date.now()}});
-    // (only what a person pressed goes to the others)
-    if (p.ours()) sendPartyState(!paused, at, paused ? 'pause' : 'play');
+    // (only what a person pressed goes to the others; with a jump still on its way, the place it goes to)
+    if (p.ours()) sendPartyState(!paused, p.s.seekPreview ?? at, paused ? 'pause' : 'play');
     p.show();
   };
 };

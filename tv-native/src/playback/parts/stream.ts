@@ -130,6 +130,7 @@ export const addStream = (p: Session) => {
     p.loadedUri = null;
     p.codec = v;
     p.resumeAt = 0; // it begins there: no seek on top
+    p.settle = null; // (and what it says of its place is so, wherever it begins)
     p.cur = p.buf = p.clockCur = p.heldFrom = sec;
     p.clockAt = Date.now();
     p.set({onServer: true, track: null, current: sec, buffering: true});

@@ -50,7 +50,7 @@ const Aim = ({p, t, width}: {p: Session; t: number; width: number}) => {
   const w = pics ? thumbOuterWidth(THUMB_W) : TIME_W;
   return (
     <View style={[styles.aim, {width: w, transform: [{translateX: thumbLeft(share(t, duration), width, w)}]}]}>
-      {pics ? <ScrubThumb index={pics.index} sources={pics.sources} t={t} width={THUMB_W} showTime={false} /> : null}
+      {pics ? <ScrubThumb index={pics.index} sources={pics.sources} t={t} width={THUMB_W} /> : null}
       <View style={styles.aimWords}>
         <Text style={styles.aimTime}>{fmt(t)}</Text>
         {hint ? <Text style={styles.aimBy}>{`${hint.dir < 0 ? '−' : '+'}${hint.label}`}</Text> : null}

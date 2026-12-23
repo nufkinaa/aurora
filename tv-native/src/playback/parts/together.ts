@@ -9,6 +9,7 @@ import {
   createParty,
   joinParty,
   leaveParty,
+  myPartyName,
   nextHost,
   onPartyEnded,
   onPartyItem,
@@ -80,7 +81,7 @@ const makeSync = (p: Session) => {
       if (Math.abs(drift) <= landTolerance(heavy()) || fixes >= 2) return;
       if (heavy()) {
         p.partyEcho = Date.now() + 1500;
-        p.seekNow(targetOf(st, serverNow()));
+        p.seekNow(targetOf(st, serverNow()), false);
         return;
       }
       holdAndGo(st);
@@ -99,7 +100,7 @@ const makeSync = (p: Session) => {
     holding = true;
     p.partyEcho = Date.now() + ahead + 1500;
     p.set({paused: true});
-    p.seekNow(aim);
+    p.seekNow(aim, false);
     startTimer = setTimeout(
       () => {
         startTimer = null;
@@ -122,13 +123,20 @@ const makeSync = (p: Session) => {
     // Nobody else is in it any more: the party is where this film is.
     if (st.alone) return p.loaded ? sendPartyState(!p.s.paused, p.time(), 'sync') : undefined;
     const slow = heavy();
-    const now = p.time();
+    let now = p.time();
     const target = targetOf(st, serverNow());
     const tick = st.kind === 'sync' && !st.rejoined;
     // The leader's tick moves nobody who is not far off, and nobody at all while a frame is held.
     if (tick && holding) return;
     const farOver = slow ? SYNC.farOverHeavy : SYNC.farOver;
     if (tick && st.playing === !p.s.paused && Math.abs(now - target) <= farOver) return;
+    // (nobody waits for this screen at the new place yet: said again if it is late there too)
+    if (st.kind === 'seek') p.partyStalled = false;
+    else if (st.waiting?.includes(myPartyName() || '')) p.partyStalled = true; // (they do: its word crossed the jump)
+    // (a stream that is being made there already is not asked for again: not for its own echo, nor for the
+    // few seconds that passed until the others waited)
+    const to = p.s.onServer && !tick ? p.s.seekPreview : null;
+    if (to != null && Math.abs(to - target) <= farOver) now = target;
     stopStart();
     holding = false;
     p.set({waiting: st.kind === 'wait' ? st.waiting || [] : []});
@@ -137,7 +145,7 @@ const makeSync = (p: Session) => {
       // A start together: on the frame now, moving when the clock gets there.
       p.partyEcho = Date.now() + lead + 1500;
       p.set({paused: true});
-      if (Math.abs(now - (st.position || 0)) > (slow ? 3 : 0.05) && p.s.uri) p.seekNow(st.position || 0);
+      if (Math.abs(now - (st.position || 0)) > (slow ? 3 : 0.05) && p.s.uri) p.seekNow(st.position || 0, false);
       const line = {playing: true, position: st.position || 0, at: st.at};
       startTimer = setTimeout(
         () => {
@@ -173,7 +181,7 @@ const makeSync = (p: Session) => {
         holdAndGo(st);
         look(1, late ? {playing: true, position: st.position || 0, at: st.at} : null, HOLD_MS + LAND_LOOK_MS);
       } else {
-        if (off) p.seekNow(target + (st.playing && !slow ? SYNC.seekLead : 0));
+        if (off) p.seekNow(target + (st.playing && !slow ? SYNC.seekLead : 0), false);
         if (st.rejoined && st.playing) look(0, null);
         p.set({paused: !st.playing});
       }
@@ -394,7 +402,7 @@ export const useTogether = (p: Session) => {
       if (decide(p.time() - targetOf(st, serverNow()), {heavy: slow, sinceFixMs: now - fixedAt, due}).act === 'seek') {
         fixedAt = now;
         p.partyEcho = now + 4000; // let it land before looking again
-        p.seekNow(targetOf(st, serverNow()) + (slow ? 0 : SYNC.seekLead));
+        p.seekNow(targetOf(st, serverNow()) + (slow ? 0 : SYNC.seekLead), false);
       }
     }, SYNC.tickMs);
     return () => clearInterval(iv);

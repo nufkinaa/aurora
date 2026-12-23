@@ -231,7 +231,6 @@ const DEVICE: Record<string, Record<string, string>> = {
   'overlay.ts': {subs: 'listeners'},
   'playback/parts/source.ts': {tunedBuffers: 'buffer settings by the server’s tuning — one object per setting, the same for everybody'},
   'playback/parts/together.ts': {syncs: 'one entry for each open player, gone with it'},
-  'playback/ScrubThumb.tsx': {warmed: 'scrub sheets already fetched ahead, by address — a picture is the box’s (the server gates the sheets)'},
   'playback/subDelay.ts': {chain: 'the queue of writes to this box’s subtitle delays (per title and track, not per person)'},
   'playback/way.ts': {whole: 'files that did not begin in pieces (the files’, not a person’s)'},
   'playback/tuning.ts': {current: 'what the server said about how a film starts (the admin’s, not a person’s)', asked: 'a debounce stamp'},

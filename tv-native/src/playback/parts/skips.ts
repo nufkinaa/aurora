@@ -37,7 +37,7 @@ export const addSkips = (p: Session) => {
     if (!seg) return;
     track('feat', {f: seg.kind === 'recap' ? 'skip_recap' : 'skip_intro'});
     p.set({skip: null});
-    p.seekTo(seg.range.end);
+    p.seekNow(seg.range.end);
     const show = showOf(p);
     if (seg.kind !== 'intro' || !show || p.stream || wanted()) return;
     loadSkipRun(p.profileId).then(was => {
@@ -85,7 +85,7 @@ export const addSkips = (p: Session) => {
       p.tell(seg.kind === 'recap' ? 'Skipped the recap' : 'Skipped the intro', {
         label: 'Watch it',
         uiId: 'player.skipintro.undo',
-        run: () => p.seekTo(seg.range.start),
+        run: () => p.seekNow(seg.range.start),
       });
       return;
     }
