@@ -9,7 +9,7 @@ const mockAsked: string[] = [];
 let mockFound: any = {uri: 'u', source: 'apple'};
 jest.mock('react-native', () => ({
   AccessibilityInfo: {isReduceMotionEnabled: async () => mockCalm},
-  AppState: {currentState: 'active'},
+  AppState: {currentState: 'active', addEventListener: jest.fn()},
   StyleSheet: {create: (x: unknown) => x},
 }));
 jest.mock('../../src/components/Trailer', () => ({__esModule: true, default: () => null}));
@@ -24,7 +24,9 @@ jest.mock('../../src/trailers', () => ({
   },
 }));
 
+import {AppState} from 'react-native';
 import {makeFilm, useQuietTrailer} from '../../src/components/HeroTrailer';
+const comesBack = (AppState.addEventListener as jest.Mock).mock.calls[0]?.[1] || (() => {}); // (from standby)
 
 const film = (n: number) => ({id: `x${n}`, imdbId: `tt${n}`, title: `Film ${n}`, type: 'movie'}) as any;
 let seq = 0;
@@ -154,6 +156,11 @@ test('nobody is there: four in a row and no more', async () => {
   }
   await wait(20_000);
   expect(mockAsked.length).toBe(4);
+  // the TV was off for the night, and Home still stood there
+  comesBack('active');
+  cmds = [];
+  await wait(250);
+  await plays();
 });
 
 test('it stands still: the picture is back, but not for a short wait, and later for somebody who listens', async () => {
@@ -187,7 +194,6 @@ test('the button that turns the sound on had the focus and went with the film: t
   expect(f.onButton).toBe(false);
 });
 
-// (last: it stays so until Aurora is opened again)
 test('a line too thin for them is found out though the page turns first, and then no more is fetched', async () => {
   await open();
   for (let i = 0; i < 2; i++) {
@@ -201,4 +207,10 @@ test('a line too thin for them is found out though the page turns first, and the
   await wait(20_000);
   expect(mockAsked).toEqual([]);
   expect(f.get()).toBeNull();
+  // the evening after
+  comesBack('background');
+  comesBack('active');
+  cmds = [];
+  await wait(250);
+  await plays();
 });

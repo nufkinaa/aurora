@@ -74,7 +74,7 @@ const DEVICE: Record<string, Record<string, string>> = {
   'character.tsx': {byId: "a constant (Aurora's own faces, by their emoji)", pictures: "the app's own pictures of them"},
   'glyph.ts': {sizes: 'a style per size of icon'},
   'phone/ui/Icon.tsx': {arts: 'the icons, as the native view reads them'},
-  'components/HeroTrailer.tsx': {late: 'about the line: how many trailers were not there in time'},
+  'components/HeroTrailer.tsx': {late: 'about the line: how many trailers were not there in time', row: 'how many played while nobody touched the remote'},
   // children mode (2026-11-11)
   'choose.ts': {SKIP: 'a constant (the rows Help me choose leaves out)'},
   'listOrder.ts': {collator: 'a cache: how this device sorts titles'},

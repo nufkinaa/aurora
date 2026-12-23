@@ -30,6 +30,11 @@ const IN_A_ROW = 4; // nobody is there: no more than this many
 const had = new Set<string>(); // each title once, until Aurora is opened again
 const LATE = 2; // so many were not there in time: the line is too thin for them, until Aurora is opened again
 let late = 0;
+let row = 0; // played one after another
+// (a TV keeps Aurora for days: it comes back from standby, it is not started. Somebody is there then.)
+AppState.addEventListener('change', s => {
+  if (s === 'active') late = row = 0;
+});
 registerProfileCache('quiet trailers', () => had.clear());
 
 type Showing = {trailer: ResolvedTrailer; key: string; on: boolean; muted: boolean};
@@ -104,7 +109,7 @@ export function useQuietTrailer(film: Film, rules: Rules) {
     if (!live) return;
     let on = true;
     let timer: ReturnType<typeof setInterval> | undefined;
-    let row = 0;
+    row = 0;
     let key: string | null = null; // the title that is rested on
     let rest = 0;
     let found: ResolvedTrailer | null | undefined; // undefined: not asked yet, or not answered
