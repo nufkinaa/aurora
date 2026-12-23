@@ -30,6 +30,7 @@ const film = (t, cut) => {
     fs.rmSync(dir, { recursive: true, force: true });
     stills._internals.made.clear();
     stills._internals.notYet.clear();
+    stills._internals.failed.clear();
   });
   return { video, run };
 };
@@ -42,7 +43,21 @@ test("half a picture, left by a full disk or an ffmpeg that was stopped, is neve
     assert.equal(await get(), null);
     assert.equal(await get(), null, "nor the next time");
     full = false;
+    stills._internals.failed.clear(); // (a few minutes later)
     assert.equal(fs.readFileSync(await get(), "utf8"), "a whole picture");
+  }
+});
+
+test("a film no picture comes out of is not read again at every look at it, and is after a while", async (t) => {
+  let whole = false;
+  const { video, run } = film(t, (f) => { if (whole) fs.writeFileSync(f, "x"); return { code: whole ? 0 : 1, stderr: "File ended prematurely" }; });
+  for (const [i, get] of [() => stills.getStill(video), () => stills.getFrame(video, 4000)].entries()) {
+    whole = false;
+    for (let look = 0; look < 5; look++) assert.equal(await get(), null);
+    assert.equal(run.mock.callCount(), 2 * i + 1);
+    whole = true;
+    for (const [f, at] of stills._internals.failed) stills._internals.failed.set(f, at - 6 * 60 * 1000);
+    assert.ok(await get());
   }
 });
 

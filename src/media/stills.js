@@ -67,6 +67,12 @@ const soonOf = (outFile) => outFile.replace(/\.jpg$/, "-soon.jpg");
 const isSoon = (file) => file.endsWith("-soon.jpg");
 const fresh = (file) => fs.promises.stat(file).then((st) => Date.now() - st.mtimeMs < SOON_MS, () => false);
 
+// A film no picture comes out of (a copy that broke off) is read for up to half a minute, in one of
+// the few places: not at every look at it.
+const FAIL_TTL = 5 * 60 * 1000;
+const failed = new Map(); // outFile -> when
+const lately = (outFile) => Date.now() - (failed.get(outFile) || 0) < FAIL_TTL;
+
 // (started from a worker thread: lib/spawner.js; an HDR film's colours are mapped, or its
 // pictures come out grey)
 const shoot = async (videoPath, at, scale, quality, name, keepAs, soon = false) => {
@@ -82,6 +88,8 @@ const shoot = async (videoPath, at, scale, quality, name, keepAs, soon = false) 
   if (r.code !== 0 && vf && vf !== scale && require("./tonemap").vetoFile(videoPath, r.stderr)) return shoot(videoPath, at, scale, quality, name, keepAs, soon);
   if (r.code !== 0 || !(await settle(tmp, outFile).then(() => true, () => false))) {
     fs.promises.rm(tmp, { force: true }).catch(() => {});
+    if (failed.size > 2000) failed.clear();
+    failed.set(keepAs, Date.now());
     return null;
   }
   if (outFile === keepAs) fs.promises.rm(soonOf(keepAs), { force: true }).catch(() => {});
@@ -117,6 +125,7 @@ const getFrame = (videoPath, seconds) => {
   const outFile = config.ffmpegAvailable ? frameFile(videoPath, seconds) : null;
   if (!outFile) return Promise.resolve(null);
   if (fs.existsSync(outFile)) return Promise.resolve(use(outFile));
+  if (lately(outFile)) return Promise.resolve(null);
   const key = `frame|${outFile}`;
   if (inflight.has(key)) return inflight.get(key);
   fs.mkdirSync(STILL_DIR, { recursive: true });
@@ -139,6 +148,7 @@ const getStill = (videoPath) => {
   // (one already known to be made is not looked for on disk again: hasStill below)
   if (made.has(key) || fs.existsSync(outFile)) return Promise.resolve(use(outFile));
 
+  if (lately(outFile)) return Promise.resolve(null);
   if (inflight.has(outFile)) return inflight.get(outFile);
 
   fs.mkdirSync(STILL_DIR, { recursive: true });
@@ -188,4 +198,4 @@ const hasStill = (videoPath, now = Date.now()) => {
   return false;
 };
 
-module.exports = { getStill, getFrame, hasFrame, episodeSecond, hasStill, isSoon, room, forget: () => made.clear(), _internals: { made, notYet, cap } };
+module.exports = { getStill, getFrame, hasFrame, episodeSecond, hasStill, isSoon, room, forget: () => made.clear(), _internals: { made, notYet, failed, cap } };
