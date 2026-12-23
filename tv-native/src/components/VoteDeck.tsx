@@ -11,6 +11,7 @@ import {artNow} from '../artPrefetch';
 import {noteOwnFocusMove, pressMovedFocus, useFocusFallback, useTVKeys} from '../focus';
 import {addedLine, GroupCard, GroupSession, GroupVerdict, seenLine, unanswered} from '../groupPick';
 import {cardFacts, verdictForKey} from '../groupPickTv';
+import {ltr} from '../householdRecs';
 import {EASE_IN, tween, useCalm, useValue} from '../play/anim';
 import {uiHit} from '../telemetry'; // [analytics]
 import theme from '../theme';
@@ -128,7 +129,7 @@ export default function VoteDeck({s, receivedAt, canUndo, quiet, onVote, onUndo,
   };
 
   const about = card || thrown?.card;
-  const note = about ? [addedLine(about.addedBy), seenLine(about.seenBy)].filter(Boolean).join('. ') || about.line : '';
+  const note = about ? ltr([addedLine(about.addedBy), seenLine(about.seenBy)].filter(Boolean).join('. ')) || about.line : '';
   const to = {x: thrown?.verdict === 'yes' ? 300 : thrown?.verdict === 'no' ? -300 : 0, y: thrown?.verdict === 'maybe' ? 220 : 0};
   const move = (v: number) => out.interpolate({inputRange: [0, 1], outputRange: [0, calm ? 0 : v]});
   return (

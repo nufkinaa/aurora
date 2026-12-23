@@ -23,6 +23,7 @@ import {afterFocusLeaves, noteOwnFocusMove, useFocusFallback} from '../focus';
 import {currentPick, forLine, GroupCard, GroupSession, GroupSettings, hasNextPick, joinedLine, joinUrl, playLabel, playsHere, screenOf, seenLine, toggleVibe} from '../groupPick';
 import {groupApi, playTarget} from '../groupPickApi';
 import {cardFacts, isTie, pickSays, routeFor, sessionLive, waitingFor} from '../groupPickTv';
+import {ltr} from '../householdRecs';
 import {RootStackParamList} from '../navigation';
 import {ActionItem, closeOverlay, openActions, openChoose, overlayOpen} from '../overlay';
 import {tween, useCalm, useValue} from '../play/anim';
@@ -115,7 +116,7 @@ export default function GroupPick({navigation, route}: NativeStackScreenProps<Ro
   const page = () => {
     if (g.failed === 'closed') return <ErrorState message="That room is closed" detail="Ask for a new code, or start your own." actionLabel="Start one here" edgeLeft={false} onAction={() => g.begin()} />;
     if (g.failed) return <ErrorState message="Can't reach Aurora" detail="Check your connection, or give it a moment." edgeLeft={false} onAction={() => g.begin()} />;
-    if (step === 'closed') return <Empty message="This room is closed" detail={g.closedBecause} actionLabel="Start a new one" edgeLeft={false} onAction={() => g.begin()} />;
+    if (step === 'closed') return <Empty message="This room is closed" detail={ltr(g.closedBecause)} actionLabel="Start a new one" edgeLeft={false} onAction={() => g.begin()} />;
     if (step === 'lobby' || !s) {
       const guest = s ? !host : !!route.params?.code;
       return <Lobby g={g} s={s} main={main} quiet={quiet} guest={guest} voting={voting} swap={swap} letAurora={letAurora} onMore={() => more(!guest && s && s.members.length < 2 ? [add, theirs] : [add])} />;
@@ -167,7 +168,7 @@ export default function GroupPick({navigation, route}: NativeStackScreenProps<Ro
         const here = playsHere(s, g.pressedHere() === c.key);
         const there = screenOf(s);
         return (
-          <Said arc={here} title={c.card.title} under={here ? 'Starting' : `${c.by} pressed Play. ${there ? (there.app === 'tv' ? 'Look at the other TV.' : 'Look at the big screen.') : 'Enjoy.'}`}>
+          <Said arc={here} title={c.card.title} under={here ? 'Starting' : ltr(`${c.by} pressed Play. ${there ? (there.app === 'tv' ? 'Look at the other TV.' : 'Look at the big screen.') : 'Enjoy.'}`)}>
             {here ? <Btn uiId="group.play" icon="play" label="Play" onPress={() => start(c.card)} /> : null}
             <Btn uiId="group.leave" ref={main as never} label="Done" hasTVPreferredFocus={!quiet} onPress={() => close(false)} />
           </Said>
@@ -250,7 +251,7 @@ function Lobby({g, s, main, quiet, guest, voting, swap, letAurora, onMore}: {
           {guest ? "You're in" : 'Choose together'}
         </Text>
         <Text style={styles.sub}>
-          {guest ? `${s?.host?.name || 'Whoever opened it'} starts when everybody is here.` : 'Everybody says yes or no to the same movies, each on their own phone. What you all like wins.'}
+          {guest ? ltr(`${s?.host?.name || 'Whoever opened it'} starts when everybody is here.`) : 'Everybody says yes or no to the same movies, each on their own phone. What you all like wins.'}
         </Text>
         <TVFocusGuideView autoFocus style={styles.wish}>
           {options && s
@@ -270,7 +271,7 @@ function Lobby({g, s, main, quiet, guest, voting, swap, letAurora, onMore}: {
         </TVFocusGuideView>
         <Seats s={s} />
         <Text style={styles.who} numberOfLines={1} accessibilityLiveRegion="polite">
-          {s && s.members.length > 1 ? joinedLine(s) : 'Waiting for the others'}
+          {s && s.members.length > 1 ? ltr(joinedLine(s)) : 'Waiting for the others'}
         </Text>
         {s?.added.length ? (
           <Text style={styles.who} numberOfLines={1}>
@@ -474,7 +475,7 @@ function Found({g, s, main, quiet, letAurora, onMore}: {g: Group; s: GroupSessio
                 </View>
               </View>
               <Text style={styles.oneWhy} numberOfLines={3}>
-                {p.why}
+                {ltr(p.why)}
               </Text>
               <View style={styles.onePlay}>
                 <Btn uiId="group.play" ref={i ? undefined : (main as never)} primary={!i} icon="play" label={playLabel(s)} hasTVPreferredFocus={!i && !quiet} onFocusChange={f => f && setOn(i)} onPress={armed(() => g.play(p.key))} />

@@ -171,7 +171,9 @@ const flush = () => act(async () => {
 const wait = (ms: number) => act(async () => {
   await new Promise<void>(res => setTimeout(() => res(), ms));
 });
-const words = () => r.root.findAll(n => (n.type as unknown) === 'Text').map(n => [].concat(n.props.children).filter(c => typeof c === 'string').join(''));
+// (without the mark that keeps a line with a Hebrew name running from the left)
+const words = () => written().map(w => w.replace(/^\u200e/, ''));
+const written = () => r.root.findAll(n => (n.type as unknown) === 'Text').map(n => [].concat(n.props.children).filter(c => typeof c === 'string').join(''));
 const all = (id: string) => r.root.findAll(n => ['Btn', 'Focusable'].includes(n.type as never) && n.props.uiId === id);
 const one = (id: string) => {
   expect({id, count: all(id).length}).toEqual({id, count: 1});
@@ -433,7 +435,7 @@ test('left before the room was there: it is not left open behind', async () => {
 test('a room the server no longer knows: closed, and a new one from there', async () => {
   await open();
   await act(async () => live.lost({status: 403, message: 'You are not in this session'}));
-  expect(part('State')[0].props).toMatchObject({message: 'This room is closed', detail: 'You are not in this session'});
+  expect(part('State')[0].props).toMatchObject({message: 'This room is closed', detail: '\u200eYou are not in this session'});
   expect(await back()).toBe(false); // Back just leaves
   mockGroup.create.mockResolvedValue({session: session({code: 'NEW2', rev: 1})});
   await act(async () => part('State')[0].props.onAction());
@@ -502,6 +504,25 @@ const PICKS = [
   {key: 'a', why: 'Dana gets the laughs, Elia the warmth', for: ['Dana', 'Elia'], card: CARD_A},
   {key: 'b', why: 'A safe middle ground', for: ['Dana'], card: CARD_B},
 ];
+
+test('a line that begins with a Hebrew name runs from the left, like the English it is', async () => {
+  const NOAM = {...DANA, name: 'נועם'};
+  const back = () => written().filter(w => /^[\u0590-\u05ff].*[a-z]/.test(w)); // (the whole line would run from the right)
+  await open(session({you: GUEST, host: {...DANAS, name: 'נועם'}, members: [TV, NOAM], voters: 1}));
+  expect(words()).toEqual(expect.arrayContaining(['נועם is in', 'נועם starts when everybody is here.']));
+  expect(back()).toEqual([]);
+  await push(swiping({you: VOTER, members: [{...TV, role: 'voter'}, NOAM], voters: 2, deck: [{...CARD_A, seenBy: ['נועם']}]}));
+  expect(words()).toContain('נועם has seen it');
+  expect(back()).toEqual([]);
+  await push(vibeOf({phase: 'ai', deadline: null}, {picks: [{...PICKS[0], why: 'נועם gets the laughs'}], source: 'ai'}));
+  expect(words()).toContain('נועם gets the laughs');
+  expect(back()).toEqual([]);
+  await push(session({phase: 'chosen', you: {...VOTER, host: false}, members: [NOAM, {...TV, id: 'x|tv'}], chosen: {key: 'a', by: 'נועם', card: CARD_A}}));
+  expect(words()).toContain('נועם pressed Play. Look at the other TV.');
+  expect(back()).toEqual([]);
+  await push(session({phase: 'ended', ended: {reason: 'נועם ended it'}}));
+  expect(part('State')[0].props.detail).toBe('\u200eנועם ended it');
+});
 
 test('let Aurora choose is offered only when the server has it, and somebody is in', async () => {
   await open(session({members: [TV, DANA], voters: 1}));
