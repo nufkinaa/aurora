@@ -87,3 +87,19 @@ test("the catalogue going away half way through a round: the other list is renew
   assert.equal(wk.all().length, 500);
   assert.equal(wk.due(Date.now() + 24 * 3600 * 1000), false);
 });
+
+test("no internet when the server starts: asked again the same day, not only the next", async (t) => {
+  require("./support/clock")(t, 60 * 1000);
+  const s = memory();
+  const real = global.fetch;
+  let asked = 0;
+  global.fetch = async () => { asked++; throw new TypeError("fetch failed", { cause: { code: "ENOTFOUND" } }); };
+  t.after(() => { global.fetch = real; });
+  wk.start();
+  const hours = (n) => new Promise((r) => setTimeout(r, n * 3600 * 1000));
+  await hours(1);
+  const first = s.data.tried;
+  assert.ok(asked > 0 && first, "a few minutes after the start");
+  await hours(8);
+  assert.ok(s.data.tried > first, "and once more before the day is over");
+});

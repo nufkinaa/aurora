@@ -133,9 +133,9 @@ const due = (now = Date.now()) => {
   return now - (d.at || 0) > REFRESH_MS && now - (d.tried || 0) > RETRY_MS;
 };
 
-// Called once at boot: a look a few minutes in, then one a day.
+// Called once at boot: a look at whether it is due a few minutes in, then every hour.
 let timer = null;
-const start = ({ first = 3 * 60 * 1000, every = 24 * 3600 * 1000 } = {}) => {
+const start = ({ first = 3 * 60 * 1000, every = 3600 * 1000 } = {}) => {
   if (timer) return;
   const tick = () => { if (due()) refresh().catch(() => {}); };
   const t = setTimeout(tick, first);
