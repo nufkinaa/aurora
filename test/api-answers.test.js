@@ -43,6 +43,15 @@ beforeEach(() => { for (const id of ["ann", "bob", "cat", "kid"]) delete profile
 
 const popular = async (who) => (await get(`/api/popular?profile=${who}`)).items.map((i) => i.title);
 
+const rate = (title, year, imdbId, c, a) => {
+  imdb.remember(title, "movie", year, imdbId);
+  S("media/discover")._internals.certStore.data[imdbId] = { c, a, v: 2, t: "movie", n: title, y: year, at: Date.now() };
+};
+const rateAll = () => {
+  for (let i = 1; i <= 14; i++) rate(`Loud Film ${i}`, 2015, `tt92000${10 + i}`, "R", 17);
+  rate("Quiet Cartoon", 2016, "tt9200099", "G", 0);
+};
+
 test("popular: a film I finished two months ago is not offered to me because somebody else watches it now", async () => {
   const id = titled("Harbour Lights").id;
   watched("ann", id, { days: 60 });
@@ -59,15 +68,18 @@ test("popular: a film whose second file was played counts, and counts as seen", 
 });
 
 test("popular: a child gets the household's titles for its age, not what is left of the grown-ups' first twelve", async () => {
-  const rate = (title, year, imdbId, c, a) => {
-    imdb.remember(title, "movie", year, imdbId);
-    S("media/discover")._internals.certStore.data[imdbId] = { c, a, v: 2, t: "movie", n: title, y: year, at: Date.now() };
-  };
-  for (let i = 1; i <= 14; i++) rate(`Loud Film ${i}`, 2015, `tt92000${10 + i}`, "R", 17);
-  rate("Quiet Cartoon", 2016, "tt9200099", "G", 0);
+  rateAll();
   for (const who of ["ann", "bob"]) for (let i = 1; i <= 14; i++) watched(who, titled(`Loud Film ${i}`).id);
   watched("cat", titled("Quiet Cartoon").id);
   assert.deepEqual(await popular("kid"), ["Quiet Cartoon"]);
+});
+
+test("Children mode on a parent's account: the child's half-watched film is there, however much the parent watched since", async () => {
+  rateAll();
+  for (let i = 1; i <= 14; i++) watched("kid", titled(`Loud Film ${i}`).id, { finished: false, days: 1 });
+  watched("kid", titled("Quiet Cartoon").id, { finished: false, days: 5 });
+  const row = (await get("/api/home?profile=kid")).rows.find((r) => r.id === "continue");
+  assert.deepEqual(row && row.items.map((i) => i.title), ["Quiet Cartoon"]);
 });
 
 test("opening a film's page changes nobody's Home: the same bytes, so a device that has them downloads nothing", async () => {

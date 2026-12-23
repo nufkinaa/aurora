@@ -1531,12 +1531,12 @@ const getLikedGenres = (profileId) => stateFor(profileId).likedGenres;
 
 // Items for the Continue Watching row: in-progress videos, most recent first, one
 // card per series, nothing finished. The rules live in media/continuerow.js.
-const continueWatching = (profileId) => {
+const continueWatching = (profileId, { allow = null } = {}) => {
   const state = stateFor(profileId);
   // The title view: a library episode first watched as a stream shows up
   // under its library id here, with the stream's position.
   const view = getProgressView(profileId);
-  const items = continueRowLib().pick(Object.entries(view), continueDeps(state, view));
+  const items = continueRowLib().pick(Object.entries(view), continueDeps(state, view), { allow });
   return items.map(realEpisodeName);
 };
 

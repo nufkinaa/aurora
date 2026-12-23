@@ -1090,7 +1090,7 @@ const homeSteps = function* (profileId, kid, slim) {
   const mine = [];
   let engine = null;
   if (profileId) {
-    const cw = profiles.continueWatching(profileId);
+    const cw = profiles.continueWatching(profileId, { allow: may });
     // `live`: these cards are the person's own playing state, not a ranking.
     // A device that merges a new answer into what it shows takes this row as
     // the server sends it (public/js/homeMerge.js), so a finished film never
