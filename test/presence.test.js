@@ -164,3 +164,23 @@ test("…and so is that of a device whose profile owes a new password", () => {
     profiles.resetDue = real;
   }
 });
+
+test("what a browser is called: Chrome and Firefox on an iPhone, and a tablet is a tablet", () => {
+  const { parseDevice } = require("../src/realtime");
+  const said = (ua) => { const d = parseDevice(ua); return `${d.browser}, ${d.os}, ${d.device}`; };
+  const iPhone = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko)";
+  assert.equal(said(`${iPhone} Version/17.5 Mobile/15E148 Safari/604.1`), "Safari, iOS, Mobile");
+  assert.equal(said(`${iPhone} CriOS/126.0.6478.54 Mobile/15E148 Safari/604.1`), "Chrome, iOS, Mobile");
+  assert.equal(said(`${iPhone} FxiOS/127.0 Mobile/15E148 Safari/605.1.15`), "Firefox, iOS, Mobile");
+  assert.equal(said(`${iPhone} Version/17.0 EdgiOS/125.0.2535.60 Mobile/15E148 Safari/604.1`), "Edge, iOS, Mobile");
+  assert.equal(said("Mozilla/5.0 (iPad; CPU OS 12_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/12.1.2 Mobile/15E148 Safari/604.1"), "Safari, iOS, Tablet");
+  const chrome = "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0";
+  assert.equal(said(`Mozilla/5.0 (Linux; Android 10; K) ${chrome} Safari/537.36`), "Chrome, Android, Tablet");
+  assert.equal(said(`Mozilla/5.0 (Linux; Android 10; K) ${chrome} Mobile Safari/537.36`), "Chrome, Android, Mobile");
+  assert.equal(said("Mozilla/5.0 (Android 14; Tablet; rv:127.0) Gecko/127.0 Firefox/127.0"), "Firefox, Android, Tablet");
+  assert.equal(said(`Mozilla/5.0 (Windows NT 10.0; Win64; x64) ${chrome} Safari/537.36`), "Chrome, Windows, Desktop");
+  assert.equal(said("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15"), "Safari, macOS, Desktop");
+  assert.equal(said(`Mozilla/5.0 (Web0S; Linux/SmartTV) ${chrome} Safari/537.36 WebAppManager`), "Chrome, TV, TV");
+  assert.equal(said("Mozilla/5.0 (X11; CrOS x86_64 14541.0.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"), "Chrome, Other, Desktop");
+  assert.equal(said("okhttp/4.12.0"), "Other, Other, Other", "a TV that asks to be signed in is not called a computer");
+});

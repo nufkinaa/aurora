@@ -96,17 +96,22 @@ const send = (ws, msg, skippable = false) => {
 };
 
 const parseDevice = (ua = "") => {
+  // (on an iPhone Chrome calls itself CriOS and Firefox FxiOS, and both say Safari too)
   const browser = /edg/i.test(ua) ? "Edge"
-    : /chrome/i.test(ua) ? "Chrome"
-    : /safari/i.test(ua) ? "Safari"
-    : /firefox/i.test(ua) ? "Firefox" : "Other";
+    : /chrome|crios/i.test(ua) ? "Chrome"
+    : /firefox|fxios/i.test(ua) ? "Firefox"
+    : /safari/i.test(ua) ? "Safari" : "Other";
   const os = /web0s|webos|smarttv|smart-tv/i.test(ua) ? "TV"
     : /android/i.test(ua) ? "Android"
     : /iphone|ipad/i.test(ua) ? "iOS"
     : /windows/i.test(ua) ? "Windows"
     : /mac/i.test(ua) ? "macOS"
     : /linux/i.test(ua) ? "Linux" : "Other";
-  const device = os === "TV" ? "TV" : /mobile/i.test(ua) ? "Mobile" : "Desktop";
+  // (Android says "Mobile" on a phone only; an iPad that says it is one says "Mobile" too)
+  const device = os === "TV" ? "TV"
+    : /ipad/i.test(ua) || (os === "Android" && !/mobile/i.test(ua)) ? "Tablet"
+    : /mobile/i.test(ua) ? "Mobile"
+    : browser === "Other" && os === "Other" ? "Other" : "Desktop"; // (no browser: the TV app's "okhttp" says nothing)
   return { browser, os, device };
 };
 
