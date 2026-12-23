@@ -165,6 +165,7 @@ const rejoin = () => {
   syncClock();
 };
 onSocketOpen(() => {
+  rejoining = false; // (asked on the line before this one: its answer never comes)
   if (party.current) setTimeout(rejoin, 50);
 });
 // The film is out of sight (the app put away, another page over the player): the others go on without

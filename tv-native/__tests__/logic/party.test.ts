@@ -81,3 +81,15 @@ test('an answer that comes after the asking was given up: out of that party agai
   expect(party.current?.code).toBe('EFGH');
   expect(types()).toEqual([]);
 });
+
+test('the line goes twice in a moment: the place in the party is taken again on the second one too', async () => {
+  await join();
+  opened();
+  await tick(100);
+  expect(types()).toEqual(['party_join']);
+  // (it went again before the answer came)
+  await tick(900);
+  opened();
+  await tick(100);
+  expect(types()).toEqual(['party_join', 'party_join']);
+});
