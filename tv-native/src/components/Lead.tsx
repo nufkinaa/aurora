@@ -23,6 +23,7 @@ export default function Lead({
   dim,
   playRef,
   onPlay,
+  onFocusChange,
 }: {
   item: HeroItem;
   episode?: SearchEpisode | null;
@@ -31,6 +32,8 @@ export default function Lead({
   dim?: boolean;
   playRef?: React.Ref<unknown>;
   onPlay: () => void;
+  // Of its buttons.
+  onFocusChange?: (focused: boolean) => void;
 }) {
   const id = imdbOf(item);
   const pictures = lyingPictures(item);
@@ -81,9 +84,9 @@ export default function Lead({
           </Text>
         ) : null}
         <View style={styles.acts}>
-          <Btn uiId="search.best.play" ref={playRef} primary icon="play" label="Play" edgeLeft onPress={onPlay} />
-          {listable(item) ? <Btn uiId="search.best.mylist" label="" icon={listed ? 'check' : 'plus'} onPress={toggle} /> : null}
-          <Btn uiId="search.best.more" label="" icon="more" onPress={() => openPeek(item)} />
+          <Btn uiId="search.best.play" ref={playRef} primary icon="play" label="Play" edgeLeft onPress={onPlay} onFocusChange={onFocusChange} />
+          {listable(item) ? <Btn uiId="search.best.mylist" label="" icon={listed ? 'check' : 'plus'} onPress={toggle} onFocusChange={onFocusChange} /> : null}
+          <Btn uiId="search.best.more" label="" icon="more" onPress={() => openPeek(item)} onFocusChange={onFocusChange} />
         </View>
       </View>
     </View>

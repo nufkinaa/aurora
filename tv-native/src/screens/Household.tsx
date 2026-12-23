@@ -1,7 +1,7 @@
 // "From people you know": what others told you to watch, with their face and what they wrote; and what
 // you sent, with what came of it. A title a line, so there is room for the words. Watching it, or "Not
 // for me" (hold OK), takes it off.
-import React, {useCallback, useMemo, useRef} from 'react';
+import React, {useCallback, useEffect, useMemo, useRef} from 'react';
 import {FlatList, StyleSheet, Text, View} from 'react-native';
 import {useIsFocused} from '@react-navigation/native';
 import {NativeStackScreenProps} from '@react-navigation/native-stack';
@@ -15,7 +15,6 @@ import {Empty, ErrorState} from '../components/States';
 import Words from '../components/Words';
 import type {HeroItem, HouseholdPerson, HouseholdSentCard} from '../api';
 import {useApp} from '../AppContext';
-import {useListClaim} from '../focus';
 import {fromLine, iso, ltr, WORDS} from '../householdRecs';
 import {useListFocus} from '../listFocus';
 import {canNavigate} from '../navLock';
@@ -105,35 +104,52 @@ export default function Household({route, navigation}: NativeStackScreenProps<Ro
   useRouteShown(!!list);
 
   const flat = useRef<FlatList<Entry>>(null);
-  const {nodeAt, at} = useListFocus(1, () => flat.current?.scrollToOffset({offset: 0, animated: false}));
-  const claims = useListClaim('household', !!list?.length);
-  const claimFirst = claims(0);
+  const {nodeAt, came} = useListFocus(1, () => flat.current?.scrollToOffset({offset: 0, animated: false}));
+  // The first line, or the button in its place, takes the focus as the page opens and after "Try again". Who
+  // picks a tab stays on it.
+  const takes = useRef(true);
+  const claimFirst = takes.current;
+  useEffect(() => {
+    if (list?.length) takes.current = false;
+  }, [list]);
   const open = useCallback((item: HeroItem) => canNavigate(navigation) && navigation.push('Detail', titleParams(item)), [navigation]);
   const onFocus = useCallback(
     (item: HeroItem, index: number) => {
-      at.current = index;
+      came(index);
       warmItem(item, pageOf);
+      if (!index) flat.current?.scrollToOffset({offset: 0, animated: true}); // (the page's name comes back with it)
     },
-    [at],
+    [came],
   );
   const renderItem = useCallback(
     ({item, index}: {item: Entry; index: number}) => <Line entry={item} faces={faces} index={index} claim={claimFirst && index === 0} nodeAt={nodeAt} onOpen={open} onFocus={onFocus} />,
     [faces, claimFirst, nodeAt, open, onFocus],
   );
 
+  const pick = useCallback(
+    (id: string) => {
+      takes.current = false;
+      setPage(id as Told);
+    },
+    [setPage],
+  );
   const head = useMemo(
     () => (
       <View style={styles.head}>
         <PageHead title={WORDS.pageTitle} />
-        <Words words={TOLD_WORDS} on={page} onPick={id => setPage(id as Told)} inset={spacing.contentLeft} uiId="household.tab" />
+        <Words words={TOLD_WORDS} on={page} onPick={pick} inset={spacing.contentLeft} uiId="household.tab" />
       </View>
     ),
-    [page, setPage],
+    [page, pick],
   );
+  const retry = () => {
+    takes.current = true;
+    again();
+  };
   const empty = list ? (
-    <Empty {...TOLD_NOTHING[page]} actionLabel="Find something" claimFocus={!(page === 'got' ? sent : got)} onAction={() => goSection(navigation, 'home', 'movies')} />
+    <Empty {...TOLD_NOTHING[page]} actionLabel="Find something" claimFocus={takes.current} onAction={() => goSection(navigation, 'home', 'movies')} />
   ) : failed ? (
-    <ErrorState message="Can't reach Aurora" detail="Check your connection, or give it a moment." onAction={again} />
+    <ErrorState message="Can't reach Aurora" detail="Check your connection, or give it a moment." onAction={retry} />
   ) : (
     <>
       {[0, 1, 2].map(i => (

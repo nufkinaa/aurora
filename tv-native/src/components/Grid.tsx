@@ -2,7 +2,7 @@
 // the screen exist, and a row is made once (ten thousand titles cost what fifty do). The keys of its
 // cells are their PLACES: another genre hands the cards on screen new titles instead of building new
 // cards, and the focus stays where it is.
-import React, {useCallback, useEffect, useImperativeHandle, useMemo, useRef} from 'react';
+import React, {createContext, useCallback, useContext, useDeferredValue, useEffect, useImperativeHandle, useMemo, useRef} from 'react';
 import {FlatList, StyleSheet, Text, TVFocusGuideView, View} from 'react-native';
 import Card, {CARD_H, CARD_W} from './Card';
 import Skeleton from './Skeleton';
@@ -32,11 +32,16 @@ const BATCH_ROWS = 2;
 const SCREENS = 11;
 const SCREENS_LOW = 7;
 const ROWS_PER_SCREEN = 2.7;
-const NEAR_END = 3;
+// The next page is asked for with this many rows left: a held key passes fifteen a second.
+const NEAR_END = 7;
 
 export type GridHandle = {
-  /** The first row and its first card. */
+  /** The first row and its first card. While there is none: the first one that comes takes the focus. */
   top: () => void;
+  /** The start of the page. (For what stands low in its head: Android scrolls no further than to it.) */
+  start: () => void;
+  /** What comes next takes no focus: who asked for it stays where he is. */
+  stay: () => void;
 };
 
 /** How many posters stand side by side, and what is between them. */
@@ -49,6 +54,8 @@ const useShape = () => {
 
 type RowProps = {
   row: GridRow;
+  // It begins in the dark at the foot of the first screen, or under it.
+  below: boolean;
   gap: number;
   cols: number;
   dim?: boolean;
@@ -59,7 +66,11 @@ type RowProps = {
   onFocus: (item: HeroItem, index: number) => void;
 };
 const Cards = React.memo(
-  function CardsOfARow({row, gap, cols, dim, claim, nodeAt, markOf, onOpen, onFocus}: RowProps) {
+  function CardsOfARow({row: now, below, gap, cols, dim, claim, nodeAt, markOf, onOpen, onFocus}: RowProps) {
+    // Another list in the place of this one: the posters somebody sees come first, those under them right
+    // after. (Only on the very same places: `nodeAt` knows a card by its place.)
+    const later = useDeferredValue(below ? now : null);
+    const row = below && later && later.from === now.from && later.items.length === now.items.length ? later : now;
     if (row.title != null) return <Text style={styles.title}>{row.title}</Text>;
     return (
       // (LEFT and RIGHT end at the row's ends: there they belong to the rail and to the page's panel)
@@ -86,6 +97,15 @@ const Cards = React.memo(
     return a.row.title === b.row.title && a.row.from === b.row.from && a.row.items.length === b.row.items.length && a.row.items.every((x, i) => x === b.row.items[i]);
   },
 );
+
+// The page's head and foot change far more often than the posters (a letter typed, a page on its way, a panel):
+// they are handed down past the list, which then has nothing to go through.
+const Around = createContext<{head: React.ReactNode; headH: number; foot: React.ReactNode}>({head: null, headH: 0, foot: null});
+const Head = () => {
+  const {head, headH} = useContext(Around);
+  return <View style={{height: headH}}>{head}</View>;
+};
+const Foot = () => useContext(Around).foot;
 
 export default function Grid({
   ref,
@@ -126,23 +146,33 @@ export default function Grid({
   const list = useRef<FlatList<GridRow>>(null);
 
   const {height} = useTvMetrics();
-  const first = rows.find(r => r.items.length);
-  // The first row and the whole head go on the screen together: then the row brings the page's name back.
-  const headToo = !!first && headH + first.y + CARD_H + REST <= height;
-  const {nodeAt, at, top} = useListFocus(first?.items.length ?? 0, () => list.current?.scrollToOffset({offset: 0, animated: false}));
-  useImperativeHandle(ref, () => ({top}), [top]);
+  const firstRow = rows.find(r => r.items.length)?.items.length ?? 0;
+  const {nodeAt, came, top} = useListFocus(firstRow, () => list.current?.scrollToOffset({offset: 0, animated: false}));
 
-  const now = useRef({items, onEnd});
-  now.current = {items, onEnd};
+  const up = useRef(false); // the page was sent to its start, and may still be on its way
+  const toStart = useCallback(() => {
+    up.current = true;
+    list.current?.scrollToOffset({offset: 0, animated: true});
+  }, []);
+  const now = useRef({rows, items, onEnd, firstRow, room: 0});
+  now.current = {rows, items, onEnd, firstRow, room: height - headH - CARD_H - REST};
   useEffect(() => () => artForget('grid'), []);
   const screens = isLowRam() ? SCREENS_LOW : SCREENS;
   const arrived = useArrived();
   const onFocus = useCallback(
     (item: HeroItem, index: number) => {
-      at.current = index;
+      came(index);
       cardFocused();
       warmItem(item, pageOf);
-      if (headToo && index < cols) list.current?.scrollToOffset({offset: 0, animated: true});
+      const row = up.current || index < now.current.firstRow ? now.current.rows.find(r => index < r.from + r.items.length) : null;
+      if (row) {
+        const least = Math.max(0, row.y - now.current.room); // (less far down the row stands in the dark at the foot)
+        // the first row and the whole head go on the screen together: then the row brings the page's name back
+        if (!least) toStart();
+        // down again while the page still goes up: it would go all the way
+        else if (up.current) list.current?.scrollToOffset({offset: least, animated: true});
+        up.current = !least;
+      }
       // the pictures below what is mounted, once the remote rests
       artIdle('grid', () => {
         const from = (Math.floor(index / cols) + 2 + Math.round(((screens - 1) / 2) * ROWS_PER_SCREEN)) * cols;
@@ -150,7 +180,7 @@ export default function Grid({
       });
       if (index >= now.current.items.length - cols * NEAR_END) now.current.onEnd?.();
     },
-    [at, cols, screens, headToo],
+    [came, toStart, cols, screens],
   );
 
   useTVKeys(
@@ -162,13 +192,33 @@ export default function Grid({
     ),
   );
 
-  const claims = useListClaim('grid', claim && items.length > 0);
-  const claimFirst = claims(0);
+  // The first card takes the focus as the posters come: with the page, and in the place of a button that was
+  // pressed. (Decided as they come: a panel that closes later gives the focus back to where it was.)
+  const takes = useRef<boolean | null>(null);
+  const turn = useRef(0);
+  if (items.length && takes.current === null) takes.current = claim;
+  const claims = useListClaim(`grid${turn.current}`, items.length > 0);
+  const claimFirst = !!takes.current && claims(0);
+  useImperativeHandle(
+    ref,
+    () => ({
+      top: () => {
+        if (now.current.items.length) return top();
+        takes.current = null;
+        turn.current++;
+      },
+      start: toStart,
+      stay: () => {
+        takes.current = false;
+      },
+    }),
+    [top, toStart],
+  );
   const renderItem = useCallback(
     ({item: row}: {item: GridRow}) => (
-      <Cards row={row} gap={gap} cols={cols} dim={dim} claim={claimFirst} nodeAt={nodeAt} markOf={markOf} onOpen={onOpen} onFocus={onFocus} />
+      <Cards row={row} below={headH + row.y + REST > height} gap={gap} cols={cols} dim={dim} claim={claimFirst} nodeAt={nodeAt} markOf={markOf} onOpen={onOpen} onFocus={onFocus} />
     ),
-    [gap, cols, dim, claimFirst, nodeAt, markOf, onOpen, onFocus],
+    [headH, height, gap, cols, dim, claimFirst, nodeAt, markOf, onOpen, onFocus],
   );
   const layoutOf = useCallback(
     (data: ArrayLike<GridRow> | null | undefined, index: number) => ({index, length: data![index].h, offset: headH + data![index].y}),
@@ -176,25 +226,27 @@ export default function Grid({
   );
 
   return (
-    <FlatList
-      ref={list}
-      data={rows}
-      renderItem={renderItem}
-      keyExtractor={placeOf}
-      getItemLayout={layoutOf}
-      ListHeaderComponent={<View style={{height: headH}}>{head}</View>}
-      ListEmptyComponent={empty}
-      ListFooterComponent={foot}
-      style={styles.list}
-      contentContainerStyle={styles.content}
-      showsVerticalScrollIndicator={false}
-      fadingEdgeLength={FADE}
-      initialNumToRender={FIRST_ROWS}
-      maxToRenderPerBatch={BATCH_ROWS}
-      // (what nobody sees yet is made once the page has come on)
-      windowSize={arrived ? screens : 1}
-      removeClippedSubviews
-    />
+    <Around.Provider value={{head, headH, foot}}>
+      <FlatList
+        ref={list}
+        data={rows}
+        renderItem={renderItem}
+        keyExtractor={placeOf}
+        getItemLayout={layoutOf}
+        ListHeaderComponent={Head}
+        ListEmptyComponent={rows.length ? null : empty}
+        ListFooterComponent={Foot}
+        style={styles.list}
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+        fadingEdgeLength={FADE}
+        initialNumToRender={FIRST_ROWS}
+        maxToRenderPerBatch={BATCH_ROWS}
+        // (what nobody sees yet is made once the page has come on)
+        windowSize={arrived ? screens : 1}
+        removeClippedSubviews
+      />
+    </Around.Provider>
   );
 }
 const placeOf = (row: GridRow) => row.key;
