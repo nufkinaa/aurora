@@ -12,6 +12,9 @@ package com.auroratv.ui.input
  * within a few dozen milliseconds. The second is dropped, with its release; held, it is a hold like
  * any other, and its release is heard.
  *
+ * And a press that found nowhere to go is the app's to answer, at once: the menu opens, the page turns.
+ * Held on, it does not go for a walk in what it opened.
+ *
  * The policy only, without Android types (KeyRepeatGateTest); MainActivity wires it to the keys.
  */
 class KeyRepeatGate {
@@ -34,6 +37,7 @@ class KeyRepeatGate {
   private var lastCode = 0
   private var lastPressAt = 0L
   private var bounced = false
+  private var stuckAt: Any? = null
 
   /** The repeatCount the synthesized event carries (1, 2, 3, … per hold). */
   var repeatCount = 0
@@ -47,6 +51,7 @@ class KeyRepeatGate {
         heldCode = code
         repeating = false
         repeatSince = false
+        stuckAt = null
         lastMoveAt = eventTimeMs
         this.repeatCount = 0
         bounced = code == lastCode && eventTimeMs - lastPressAt < DOUBLE_PRESS_MS
@@ -79,11 +84,25 @@ class KeyRepeatGate {
     return true
   }
 
+  /** The key going down found nowhere to go from [focus]. */
+  fun stuck(focus: Any?) {
+    stuckAt = focus
+  }
+
+  /** One [move] of a held key, unless the app has answered the press itself: the focus is gone from where it got stuck. */
+  fun step(focus: () -> Any?, move: () -> Unit) {
+    val from = stuckAt
+    if (from != null && focus() !== from) return
+    move()
+    if (from != null && focus() !== from) stuckAt = null // (more cards came: the key moved it itself)
+  }
+
   /** Forget everything (the window lost focus, the activity paused). */
   fun reset() {
     heldCode = 0
     repeating = false
     repeatSince = false
+    stuckAt = null
   }
 
   companion object {

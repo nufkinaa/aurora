@@ -101,12 +101,13 @@ class MainActivity : ReactActivity() {
 
   /**
    * An arrow found nowhere to go. React Native tells JS about a key when it comes UP (and calls it something
-   * else after 0.3 s), because until then nobody knows whether it moves the focus. This one is known: JS hears it now,
-   * and drops its release (focus.ts acceptTvEvent). Never a held key that has run to the end of a row.
+   * else once it repeats), because until then nobody knows whether it moves the focus. This one is known: JS hears
+   * it now, and drops its release (focus.ts acceptTvEvent). Never a held key that has run to the end of a row.
    */
   fun arrowIsStuck(ctx: ReactContext, direction: Int) {
     if (!freshPress) return
     freshPress = false
+    gate.stuck(focusNow())
     val type = when (direction) {
       View.FOCUS_LEFT -> "left"
       View.FOCUS_RIGHT -> "right"
@@ -147,6 +148,8 @@ class MainActivity : ReactActivity() {
     return swallow
   }
 
+  private fun focusNow(): View? = window?.decorView?.findFocus()
+
   private fun postGateFrame() {
     if (gateFramePosted) return
     gateFramePosted = true
@@ -162,7 +165,7 @@ class MainActivity : ReactActivity() {
       // delay that frame's own drawing. Asynchronous, so a layout barrier cannot hold it back.
       val ev = KeyEvent.changeTimeRepeat(template, SystemClock.uptimeMillis(), gate.repeatCount)
       val msg = Message.obtain(moveHandler) {
-        if (gate.heldCode == ev.keyCode && !super.dispatchKeyEvent(ev)) moveFocus(ev.keyCode)
+        if (gate.heldCode == ev.keyCode) gate.step(::focusNow) { if (!super.dispatchKeyEvent(ev)) moveFocus(ev.keyCode) }
       }
       msg.isAsynchronous = true
       moveHandler.sendMessageAtFrontOfQueue(msg)
