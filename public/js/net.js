@@ -3,9 +3,9 @@
 //   hints     navigator.connection (Chrome / Android): Data Saver, 2g / 3g / 4g
 //   measured  Resource Timing of every same-origin response: throughput and
 //             round trip on the path to THIS server, in every browser
-//   probed    /api/netprobe, 48 kB timed by the page shortly after start and
-//             every few minutes: the offline worker hides the sizes Resource
-//             Timing needs
+//   probed    /api/netprobe, 64 kB timed by the page shortly after start (unless
+//             the line was found good within the last half hour) and every few
+//             minutes: the offline worker hides the sizes Resource Timing needs
 // 
 // What a measurement is, so that a loading page does not measure itself as slow:
 //  - responses that arrive together are ONE reading (bursts), and a burst
@@ -25,7 +25,7 @@
 import { ls, sess } from "./store.js";
 
 const MODE_KEY = "aurora-data-mode"; // "auto" | "saver" | "full"
-const LAST_KEY = "aurora-net-last"; // the last tier, so a reload starts on it
+const LAST_KEY = "aurora-net-last"; // the last tier and measurement, so a reload starts on them
 const LAST_TTL_MS = 30 * 60 * 1000;
 
 // Thresholds, in kbit/s and ms. A 1080p file streams at 4–15 Mbit/s and a
@@ -126,6 +126,7 @@ export const sustain = (st, next, current, now, fresh = "kbps") => {
   return { apply: counts && now - since >= SUSTAIN_MS && seen >= SUSTAIN_READINGS, st: { since, seen } };
 };
 
+const keepLast = () => ls.setJson(LAST_KEY, { tier, at: Date.now(), kbps: measured().kbps });
 let strong = false;
 let held = { since: 0, seen: 0 }; // a slow reading waiting to be sustained
 let heldCheck = null;
@@ -152,7 +153,7 @@ const decide = (fresh = null) => {
   const prev = tier;
   tier = next.tier;
   if (typeof document !== "undefined") document.documentElement.dataset.net = tier;
-  ls.setJson(LAST_KEY, { tier, at: Date.now() });
+  keepLast();
   for (const fn of listeners) {
     try { fn(tier, prev); } catch {}
   }
@@ -322,6 +323,7 @@ export const probe = async ({ kb = PROBE_KB } = {}) => {
     rttSamples.push(m.rtt);
     if (rttSamples.length > KEEP * 2) rttSamples.shift();
     decide("kbps");
+    keepLast();
     return m;
   } catch {
     return null;
@@ -387,7 +389,12 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
   // start on the last known tier, so the first screenful of posters is
   // already the right size on a line that was slow a minute ago
   const last = ls.json(LAST_KEY);
-  if (last && Date.now() - last.at < LAST_TTL_MS && ["slow", "ok", "fast"].includes(last.tier)) tier = last.tier;
+  const lately = !!last && Date.now() - last.at < LAST_TTL_MS && ["slow", "ok", "fast"].includes(last.tier);
+  if (lately) tier = last.tier;
+  // (measured good that lately, it is not measured again by every page that opens: 64 KB, half of what a next visit
+  // loads. It still is every few minutes, when the connection changes, and when a film stalls.)
+  const good = lately && tier !== "slow" && last.kbps >= RECOVER_KBPS;
+  if (good) probed = last.kbps;
   document.documentElement.dataset.net = tier;
   decide();
   try {
@@ -398,7 +405,7 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
   addEventListener("online", () => { decide(); probe(); });
   // the first probe once the page has stopped loading (sharing the line with the first posters
   // measures them), then every few minutes while the tab is looked at
-  whenQuiet(() => probe());
+  if (!good) whenQuiet(() => probe());
   // Never behind a film: the video owns the line then, so a probe would
   // measure the leftovers and call a good connection slow. The player asks
   // for its own measurement when playback actually stalls.

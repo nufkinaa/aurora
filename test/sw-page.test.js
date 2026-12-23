@@ -141,6 +141,15 @@ test("the copy is one version, whole: a file that does not come leaves it as it 
   assert.equal((await w.open({ preload: false })).said, w.page(2), "and it is shown at once again");
 });
 
+test("hls.js, half a megabyte that nothing plays without a server, is not written into the copy with every film", async () => {
+  const w = setup();
+  assert.equal((await w.file("/js/vendor/hls.min.js?v=1"))[0], 200);
+  assert.equal((await w.file("/js/other.js?v=1"))[0], 200);
+  await new Promise((r) => setTimeout(r, 20));
+  assert.ok(w.store.has("/js/other.js"), "a file outside the copy is kept beside it");
+  assert.ok(!w.store.has("/js/vendor/hls.min.js"));
+});
+
 test("an open page of the version before still gets its own code, never another day's", async () => {
   const w = setup({ now: 2 });
   assert.deepEqual(await w.file("/js/a.js?v=1"), [200, "code 1"], "the server has it no more, the copy has");

@@ -10,7 +10,8 @@ export const loadHlsScript = () => {
   if (!hlsScript) {
     hlsScript = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/js/vendor/hls.min.js";
+      // (under the address the page's list of modules has for it: the browser keeps that one and never asks again)
+      s.src = import.meta.resolve ? import.meta.resolve("/js/vendor/hls.min.js") : "/js/vendor/hls.min.js";
       s.onload = resolve;
       s.onerror = () => { hlsScript = null; s.remove(); reject(new Error("hls.js did not load")); };
       document.head.append(s);

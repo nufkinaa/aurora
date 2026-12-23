@@ -13,8 +13,9 @@
 //             copy job) so the first frame comes sooner.
 //   home    — after Home renders: the first two Continue Watching titles
 //             that aren't effectively finished, and the most recent series
-//             still in progress, get their title page warmed — record,
-//             metadata and, on a fast connection, the art.
+//             still in progress, get their title page warmed — record and
+//             metadata; and the picture of the first, on a line that has
+//             room for it (a press plays it, and the wait shows that picture).
 //   still   — a finger does not hover: on a touch screen the titles in view are
 //             warmed once the page has stopped moving (a few KB in all). Of the
 //             catalogue's only those on Home: the server has them at hand.
@@ -27,7 +28,7 @@ import { api } from "./api.js";
 import { state, loadLibrary, progressFor, isKids } from "./state.js";
 import { afterPictures } from "./ui.js";
 import { warmPicture } from "./hero.js";
-import { lite, fastNet, netTier } from "./net.js";
+import { carries, lite, fastNet, netTier } from "./net.js";
 
 const here = () => !state.switching && !document.hidden && navigator.onLine; // (switching: state.js setProfile)
 export const allowed = () => {
@@ -45,6 +46,14 @@ export const fast = () => {
   if (fastNet()) return true;
   const c = navigator.connection;
   return !c || !c.effectiveType || c.effectiveType === "4g";
+};
+// The line is known to have room to spare: for a large picture (150 KB and more) that nobody has asked for yet.
+// (A page that has just been opened has not measured its line, and a thin one looks like any other until then.)
+const SPARE_KBPS = 2500;
+export const spare = () => allowed() && fast() && carries(SPARE_KBPS);
+export const whenSpare = (go, tries = 8) => {
+  if (spare()) afterPictures(go);
+  else if (tries) setTimeout(whenSpare, 2000, go, tries - 1);
 };
 // never behind a film — the player owns the bandwidth then
 const busy = () => !!document.querySelector(".player");
@@ -92,10 +101,9 @@ const warm = (route) => {
 const warmedTitles = new Map(); // title -> when
 const TITLE_AGAIN_MS = 50 * 1000; // (its record is kept a minute: api.js item)
 // A title's page: its library record (the show's, for an episode) and its
-// Discover metadata — what the page asks for first. `art`: its picture and
-// drawn name too, as the page draws them. `seen`: it merely stands there: nothing is asked of
+// Discover metadata — what the page asks for first. `seen`: it merely stands there: nothing is asked of
 // anybody outside for it.
-export const warmTitle = (item, { art = false, seen = false } = {}) => {
+export const warmTitle = (item, { seen = false } = {}) => {
   if (!item || !allowed() || busy()) return;
   const id = String(item.id || "");
   if (id.startsWith("torrent|")) return;
@@ -105,14 +113,11 @@ export const warmTitle = (item, { art = false, seen = false } = {}) => {
   // Home until the new one paints, the billboard's timer): not this
   // profile's to ask for — a kids profile is refused it
   if (libId && state.library && ![...(state.library.movies || []), ...(state.library.shows || [])].some((x) => x.id === libId)) return;
-  // (with its picture is another matter than without: what was asked for already is in hand)
-  const key = `${art ? "art|" : seen ? "seen|" : ""}${item.imdbId || ""}|${item.showId || id}`;
+  const key = `${seen ? "seen|" : ""}${item.imdbId || ""}|${item.showId || id}`;
   if (Date.now() - (warmedTitles.get(key) || 0) < TITLE_AGAIN_MS) return;
   warmedTitles.set(key, Date.now());
   if (libId) quiet(api.item(libId, { low: true }));
   if (item.imdbId) quiet(api.discoverMeta(item.type === "show" ? "show" : "movie", item.imdbId, { low: true, ahead: seen }));
-  // (art: after the pictures on screen are in — ui.js afterPictures)
-  if (art && fast()) afterPictures(() => warmPicture(item));
 };
 
 // A mouse button going down on a card: the page is next, and its picture is what it is waited for.
@@ -123,7 +128,7 @@ let heroCurrent = null;
 
 // After Home painted: the two most recent Continue Watching titles that
 // aren't effectively done (a film at 95%+, anything marked finished), plus
-// the most recent series still in progress — one every 700ms, art included.
+// the most recent series still in progress — one every 700ms.
 export const fromHome = (data) => {
   if (!data || !allowed()) return;
   (window.requestIdleCallback || ((fn) => setTimeout(fn, 2000)))(() => {
@@ -136,7 +141,8 @@ export const fromHome = (data) => {
     const picks = live.slice(0, 2);
     const series = live.find((i) => i.showId && i.type !== "show" && !picks.includes(i));
     if (series) picks.push(series);
-    picks.forEach((it, n) => setTimeout(() => warmTitle(it, { art: true }), 400 + n * 700));
+    picks.forEach((it, n) => setTimeout(() => warmTitle(it), 400 + n * 700));
+    if (picks[0]) whenSpare(() => document.querySelector("#app .home") && warmPicture(picks[0]));
   }, { timeout: 5000 });
 };
 

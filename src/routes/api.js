@@ -590,7 +590,8 @@ router.get("/sw-manifest.json", async (req, res) => {
         else if (/\.(js|css)$/.test(e.name)) {
           if (list) {
             const url = `${prefix}/${e.name}`;
-            if (packed.has(url)) continue;
+            // (nor hls.js: with no server only saved copies play, and those are files. An iPhone never loads it at all.)
+            if (packed.has(url) || prefix === "/js/vendor") continue;
             const a = jsassets.asset(pub, url);
             files.push(a && !single ? { url, from: `${url}?v=${a.hash}` } : url);
             made += a ? a.hash : "";
