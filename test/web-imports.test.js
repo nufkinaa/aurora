@@ -164,8 +164,8 @@ test("the code as SERVED (re-printed, when esbuild is there) still exports every
         if (!have.has(name)) problems.push(`${from} (as served): ${to} has no export "${name}"`);
       }
     }
-    // a screen loaded by name: lazy("./screens/x.js", "renderX")
-    for (const m of text.matchAll(/\blazy\(\s*["'](\.[^"']+)["']\s*,\s*["']([A-Za-z_$][\w$]*)["']\s*\)/g)) {
+    // a screen loaded by name: lazy("./screens/x.js", "renderX"[, …]), load("./screens/x.js", (m, …) => m.renderX(…))
+    for (const m of [...text.matchAll(/\blazy\(\s*["'](\.[^"']+)["']\s*,\s*["']([A-Za-z_$][\w$]*)["']\s*[,)]/g), ...fs.readFileSync(file, "utf8").matchAll(/\bload\("(\.[^"]+)", \((m)\b[^]*?\bm\.([A-Za-z_$][\w$]*)/g)].map((x) => [x[0], x[1], x[3] || x[2]])) {
       const to = path.posix.normalize(path.posix.join(path.posix.dirname(from), m[1]));
       checked++;
       if (!exportsOfText(served(to)).has(m[2])) problems.push(`${from}: lazy(${m[1]}) asks for "${m[2]}", which ${to} does not export`);

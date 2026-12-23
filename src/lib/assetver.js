@@ -90,7 +90,7 @@ const routeEntries = (publicDir) => {
     let body = source.slice(m.index, i + 1 < starts.length ? starts[i + 1].index : m.index + 4000);
     const end = /^(?:route\(.*\);|\}\)?\);)[ \t]*(?:\/\/.*)?\r?$/m.exec(body);
     if (end) body = body.slice(0, end.index + end[0].length);
-    const first = /(?:import|lazy)\("(\.\/[^"]+\.js)"|\b(\w+)\(root\b/.exec(body.slice(m[0].length));
+    const first = /(?:import|lazy|load)\("(\.\/[^"]+\.js)"|\b(\w+)\(root\b/.exec(body.slice(m[0].length));
     const url = first ? (first[1] ? toUrl(first[1]) : helpers.get(first[2])) : null;
     if (!url || !jsassets.asset(publicDir, url)) continue; // (Home, or a route that only redirects)
     // "/movie/:id" -> "/movie/[^/]+"; the address may go on (a query, a deeper path)
