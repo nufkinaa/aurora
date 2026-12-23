@@ -8,7 +8,7 @@ const path = require("path");
 const crypto = require("crypto");
 const config = require("../config");
 const { extAllowed } = require("./imghosts");
-const { MIN_IMAGE_BYTES, magicOk, validImageFile, forget } = require("./imgcheck");
+const { MIN_IMAGE_BYTES, magicOk, validImageFile, settle, forget } = require("./imgcheck");
 const lazy = require("./lazy");
 const backdrops = lazy(require, "../media/backdrop");
 const upstream = lazy(require, "./upstream");
@@ -94,7 +94,7 @@ const bytesOf = async (url) => {
 const keep = async (file, buf) => {
   const tmp = `${file}.tmp`;
   await fs.promises.writeFile(tmp, buf);
-  await fs.promises.rename(tmp, file);
+  await settle(tmp, file);
   forget(file);
   logoink().forget(file);
   if (++writes % 100 === 0) sweep();

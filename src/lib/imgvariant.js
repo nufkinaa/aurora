@@ -32,6 +32,7 @@ const crypto = require("crypto");
 const { execFile } = require("child_process");
 const config = require("../config");
 const spawnerLib = require("./lazy")(require, "./spawner");
+const { settle } = require("./imgcheck");
 
 const DIR = path.join(config.CACHE_DIR, "img-variants");
 try {
@@ -355,10 +356,7 @@ const encode = (src, out, width, blur = 0) =>
           fs.unlink(tmp, () => {});
           return reject(new Error(r.timedOut ? "ffmpeg timed out" : `ffmpeg ${r.code}: ${String(r.stderr || r.error || "").trim().slice(-200)}`));
         }
-        // (Windows refuses while a virus scanner has the new file open: again in a moment)
-        const put = (left) => fs.rename(tmp, out, (e) => {
-          if (e && left && /^(EPERM|EBUSY|EACCES)$/.test(e.code)) return setTimeout(put, 60, left - 1);
-          if (e) return reject(e);
+        settle(tmp, out).then(() => {
           if (isAvif) { if (++avifWrites % 100 === 0) sweepAvif(); }
           else if (++writes % 100 === 0) sweep();
           resolve(out);

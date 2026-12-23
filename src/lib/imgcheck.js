@@ -73,4 +73,15 @@ const validImageFile = (file) => look(file).valid;
 // The Content-Type for a picture file: what its first bytes say, or null.
 const mimeOfFile = (file) => look(file).mime;
 
-module.exports = { MIN_IMAGE_BYTES, magicOk, sniffMime, validImageFile, mimeOfFile, readHead, TRUST_MS, forget: (file) => known.delete(file), _internals: { known, look } };
+// A finished picture gets its name. (Windows refuses while a virus scanner has the new file open:
+// again in a moment.)
+const settle = async (tmp, file) => {
+  for (let left = 8; ; left--) {
+    try { return await fs.promises.rename(tmp, file); } catch (e) {
+      if (!left || !/^(EPERM|EBUSY|EACCES)$/.test(e.code)) throw e;
+      await new Promise((r) => setTimeout(r, 60));
+    }
+  }
+};
+
+module.exports = { settle, MIN_IMAGE_BYTES, magicOk, sniffMime, validImageFile, mimeOfFile, readHead, TRUST_MS, forget: (file) => known.delete(file), _internals: { known, look } };
