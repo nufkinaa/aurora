@@ -34,6 +34,7 @@ const dayOf = (now) => Math.floor(now / DAY);
 // handed, over a thousand times for a long history, and a require() inside a
 // function costs 40 µs.
 const lazy = require("../../lib/lazy");
+const slices = require("../../lib/slices");
 const dep = {
   scanner: lazy(require, "../scanner"),
   identity: lazy(require, "../identity"),
@@ -72,8 +73,6 @@ const scored = (all) => {
   return [...own, ...rest];
 };
 
-const yieldLoop = () => new Promise((r) => setImmediate(r));
-
 const prepare = async ({ force = false } = {}) => {
   if (state.building) return state.building;
   const stamp = titleindex.stamp();
@@ -83,21 +82,21 @@ const prepare = async ({ force = false } = {}) => {
       const all = scored(titleindex.all());
       // document frequencies drift slowly: recount when the index grew 5%
       if (!state.stats || force || Math.abs(all.length - state.statsN) > state.statsN * 0.05) {
-        state.stats = features.buildStats(all);
+        state.stats = await slices.slowly(features.statsSteps(all));
         state.statsN = all.length;
         state.statsGen = (state.statsGen || 0) + 1;
-        await yieldLoop();
       }
       const next = new Map();
-      let n = 0;
-      for (const rec of all) {
-        const cur = state.entries.get(rec.id);
-        if (cur && cur.rec === rec && cur.statsGen === state.statsGen) next.set(rec.id, cur);
-        else {
-          next.set(rec.id, { id: rec.id, rec, v: features.vectorOf(rec, state.stats), statsGen: state.statsGen });
-          if (++n % 150 === 0) await yieldLoop(); // never hold the event loop for long
+      await slices.slowly((function* () {
+        for (const rec of all) {
+          const cur = state.entries.get(rec.id);
+          if (cur && cur.rec === rec && cur.statsGen === state.statsGen) next.set(rec.id, cur);
+          else {
+            next.set(rec.id, { id: rec.id, rec, v: features.vectorOf(rec, state.stats), statsGen: state.statsGen });
+            yield;
+          }
         }
-      }
+      })());
       state.entries = next;
       state.list = [...next.values()];
       state.stamp = stamp;
@@ -446,7 +445,7 @@ const mightLove = async (imdbId, profileIds, { now = Date.now(), ms = 350 } = {}
         if (own.dislike < 0.3 && at < MIGHT) out.set(pid, at);
       }
     } catch {}
-    await yieldLoop();
+    await slices.breathe();
   }
   return out;
 };

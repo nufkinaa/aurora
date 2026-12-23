@@ -44,6 +44,7 @@ const config = require("../config");
 const scanner = require("./scanner");
 const discover = require("./discover");
 const { JsonStore } = require("../lib/jsonstore");
+const slices = require("../lib/slices");
 const { listEntry } = require("../lib/util");
 // Imports that have to stay inside functions (circular), asked for once
 // instead of on every call — lib/lazy.js has the why.
@@ -665,7 +666,7 @@ let src = {
   seenPeople: () => Object.values(seen().data.people || {}),
   // what the title pages already fetched, by id:
   // [{ imdbId, title, cast: [name], director: [name], genres, synopsis, roles: [{name, role}], episodes: [{s, e, title}] }]
-  facts: () => [...pageFacts(), ...castFacts()],
+  facts: function* () { yield* pageFacts(); yield* castFacts(); },
   // the catalogue's most popular titles, kept on disk (media/wellknown.js); on a
   // low-power machine the 2,000 best known of them (lib/power.js), films and series in
   // the proportion the list has
@@ -682,18 +683,16 @@ let src = {
   // title or a person met in a search, the recommender's index
   learned: () => `${discover.stamp()}|${seen().rev}|${require("./recs/titleindex").stamp()}`,
   // the recommender's title index (media/recs/titleindex.js): full records only
-  recTitles: () => {
-    const out = [];
+  recTitles: function* () {
     for (const r of require("./recs/titleindex").all()) {
       if (!r || r.lite || !r.id || !r.title || !r.poster || r.adult) continue;
-      out.push({
+      yield {
         imdbId: r.id, type: r.k === "tv" ? "show" : "movie", title: r.title, year: r.year || null, poster: r.poster,
         rating: r.va ? Math.round(r.va * 10) / 10 : null, genres: [], synopsis: r.ov || "", votes: r.vc || 0,
         cast: (r.cast || []).slice(0, 4).map((p) => p && p[1]).filter(Boolean),
         director: (r.dir || []).map((p) => p && p[1]).filter(Boolean),
-      });
+      };
     }
-    return out;
   },
   liveCached: (q) => discover.searchCached(q),
   live: (q) => discover.search(q, { waiting: true }), // (a person typing: the page waits ~2.5 s at most)
@@ -713,8 +712,7 @@ let src = {
 // What a title page's metadata says that the index reads, kept while that entry
 // stays as it is (the entries themselves are on disk: discover.js).
 const factCache = new Map(); // key -> { at, facts }
-const pageFacts = () => {
-  const out = [];
+const pageFacts = function* () {
   const live = new Set();
   for (const { key, id, at } of discover.metaIndex()) {
     live.add(key);
@@ -732,10 +730,9 @@ const pageFacts = () => {
       };
       factCache.set(key, hit);
     }
-    out.push(hit.facts);
+    yield hit.facts;
   }
   if (factCache.size > live.size) for (const k of factCache.keys()) if (!live.has(k)) factCache.delete(k);
-  return out;
 };
 // the first-billed: a search for "tom" is not for every Tom with one line
 const castFacts = () => {
@@ -787,8 +784,9 @@ const GENRE_ALIASES = {
   westerns: "Western", musicals: "Musical", kids: "Family",
 };
 
-const build = () => {
-  const started = process.hrtime.bigint();
+// In steps, a title each (lib/slices.js). -> the index
+const building = function* () {
+  const made = { stamp: src.stamp(), knownStamp: knownStamp(), learned: learnedStamp() }; // (what comes in meanwhile is for the next one)
   const docs = [];
   const byLib = new Map();
   const byImdb = new Map();
@@ -804,6 +802,7 @@ const build = () => {
     byLib.set(d.libId, d);
     if (d.imdbId && !byImdb.has(d.imdbId)) byImdb.set(d.imdbId, d);
     byTitle.set(`${d.type}|${d.tf.raw.s}|${d.year || ""}`, d);
+    yield;
   }
   // a catalogue twin of a library title folds INTO it: one card, the library's
   const absorb = (lib, m, pop) => {
@@ -857,6 +856,7 @@ const build = () => {
     if (!d) continue;
     d.notable = true;
     if ((m.cast && m.cast.length) || (m.director && m.director.length)) knownCast.push([d, m]);
+    yield;
   }
   // …and what the recommender's title index knows, with its vote counts
   let recs = [];
@@ -866,10 +866,11 @@ const build = () => {
     if (!d) continue;
     if ((m.votes || 0) >= NOTABLE_VOTES) d.notable = true;
     if (m.cast && m.cast.length) knownCast.push([d, m]);
+    yield;
   }
   let seenList = [];
   try { seenList = src.markLibrary(src.seenTitles().map((m) => ({ ...m }))); } catch {}
-  for (const m of seenList) addCatalog(m, 0.28 * (1 - Math.min(13, m.r || 0) / 14));
+  for (const m of seenList) { addCatalog(m, 0.28 * (1 - Math.min(13, m.r || 0) / 14)); yield; }
 
   // people, characters, episode names and the catalogue's spelling, by id
   const people = new Map(); // normalised name → { name, v, keys:Set }
@@ -884,6 +885,7 @@ const build = () => {
   let facts = [];
   try { facts = src.facts(); } catch {}
   for (const f of facts) {
+    yield; // (each may be a read of its own)
     const d = byImdb.get(f.imdbId);
     if (!d) continue;
     if (f.title && d.inLibrary && forms(f.title).raw.s !== d.tf.raw.s && !d.akas.some((a) => a.tf.raw.s === forms(f.title).raw.s))
@@ -905,6 +907,7 @@ const build = () => {
   for (const [d, m] of knownCast) {
     if (d.people.length) continue; // a title page's own cast list is the better one
     for (const name of [...(m.cast || []), ...(m.director || [])]) if (name) notePerson(String(name), d);
+    yield;
   }
   // people TMDB named in earlier searches: their titles are in the seen pool
   try {
@@ -914,20 +917,31 @@ const build = () => {
         const d = byImdb.get(id);
         if (d) notePerson(p.name, d);
       }
+      yield;
     }
   } catch {}
   // the official Hebrew names (media/hetitles.js): another name of the title
-  for (const d of docs) withHebrew(d);
+  for (const d of docs) { withHebrew(d); yield; }
   const genres = new Map(); // normalised → display
   for (const d of docs) for (const g of d.genres) if (g && !genres.has(norm(g))) genres.set(norm(g), g);
   for (const [alias, g] of Object.entries(GENRE_ALIASES)) if (genres.has(norm(g)) && !genres.has(alias)) genres.set(alias, genres.get(norm(g)));
 
-  index = {
-    docs, byLib, byImdb, byTitle, people, genres,
-    stamp: src.stamp(), knownStamp: knownStamp(), learned: learnedStamp(), at: Date.now(),
-    buildMs: Number(process.hrtime.bigint() - started) / 1e6,
-  };
-  return index;
+  return { docs, byLib, byImdb, byTitle, people, genres, ...made, at: Date.now() };
+};
+let making = null; // { stamp, steps }: one on its way in the background
+// The index now: somebody is waiting for it (the rest of the one on its way, if that is it).
+const build = () => {
+  const steps = making && making.stamp === src.stamp() ? making.steps : building();
+  making = null;
+  return (index = slices.finish(steps));
+};
+const buildSoon = async () => {
+  if (making) return;
+  const own = (making = { stamp: src.stamp(), steps: building() });
+  try {
+    const next = await slices.slowly(own.steps);
+    if (making === own) index = next;
+  } catch {} finally { if (making === own) making = null; }
 };
 
 const knownStamp = () => {
@@ -936,28 +950,20 @@ const knownStamp = () => {
 const learnedStamp = () => {
   try { return src.learned ? src.learned() : String(Date.now()); } catch { return ""; }
 };
-// Rebuilt at once on a scan (a title that just landed must be found). The
-// once-a-minute refresh and a new well-known set are built AFTER the request that
-// noticed, never in it: a build is tens of milliseconds.
+// A scan that changed the library is in the index of the next search (a title that just
+// landed must be found): made ahead when the scan ends (warm), or by the search that
+// comes before that is done. The once-a-minute refresh and a new well-known set are
+// built behind the request that noticed.
 // NOT rebuilt for every title the live catalogue names: that would be a rebuild per
 // keystroke, and the search that brought them already has them.
-let rebuilding = false;
 const ensureIndex = () => {
   if (!index || index.stamp !== src.stamp()) return build();
-  if (!rebuilding && (index.knownStamp !== knownStamp() || (Date.now() - index.at > REBUILD_MS && index.learned !== learnedStamp()))) {
-    rebuilding = true;
-    const t = setTimeout(() => {
-      rebuilding = false;
-      try { build(); } catch {}
-    }, 0);
-    if (t.unref) t.unref();
-  }
+  if (index.knownStamp !== knownStamp() || (Date.now() - index.at > REBUILD_MS && index.learned !== learnedStamp())) buildSoon();
   return index;
 };
-// At boot (server.js): the first build, so the first search does not pay for it.
-const warm = () => {
-  try { ensureIndex(); } catch {}
-};
+// At boot (server.js) and after a scan: so that no search pays for it.
+const warm = () => { if (!index || index.stamp !== src.stamp()) buildSoon(); };
+scanner.events.on("scanned", () => { if (index) warm(); });
 
 // ---------- ranking ----------
 // The live catalogue's answer for THIS query, as documents: a twin of a title
@@ -1688,7 +1694,7 @@ const stats = () => {
   const idx = ensureIndex();
   let hebrew = 0;
   for (const d of idx.docs) if (d.akas.some((a) => a.he)) hebrew++;
-  return { docs: idx.docs.length, library: idx.byLib.size, people: idx.people.size, genres: idx.genres.size, hebrew, buildMs: idx.buildMs };
+  return { docs: idx.docs.length, library: idx.byLib.size, people: idx.people.size, genres: idx.genres.size, hebrew };
 };
 
 // The titles whose official Hebrew names are worth knowing (media/hetitles.js asks
@@ -1707,10 +1713,11 @@ const hebrewWants = () => {
 const _setSources = (next) => {
   src = { ...src, ...next };
   index = null;
+  making = null;
   formsCache.clear();
   personCache.clear();
 };
-const _reset = () => { index = null; };
+const _reset = () => { index = making = null; };
 
 module.exports = {
   search, suggest, legacy, stats, warm, hebrewWants,

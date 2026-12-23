@@ -459,24 +459,31 @@ scanner.events.on("enriched", (info) => {
   // media/subaudio.js — applied only when confident, embedded tracks scored only)
   for (const job of scanner.audioSyncWork()) require("./src/media/subaudio").enqueue(job);
 });
-// What the background passes learn (a subtitle's language or timing, an OCR'd track)
-// reaches the library through ONE rescan per burst, at most one every
-// BG_RESCAN_GAP_MS: a pass finishes a file every few seconds, and each rescan sends
-// every connected app back for the library. Somebody waiting (Resync, Undo) gets
-// theirs at once.
+// What the background passes learn (a title's words and poster, a subtitle's language
+// or timing, an OCR'd track) reaches the library in ONE rescan per burst: a pass
+// finishes something every second or few, and each rescan sends every connected app
+// back for the library. `gapMs` after the last one at the earliest; somebody waiting
+// (Resync, Undo) gets theirs at once. files: false: no file was written, so no folder
+// is read again.
 const BG_RESCAN_GAP_MS = 30 * 1000;
 const bgRescan = (() => {
   let timer = null;
+  let due = Infinity;
   let lastAt = 0;
+  let walk = false;
   let waiters = [];
   const run = () => {
+    if (timer) clearTimeout(timer);
     timer = null;
+    due = Infinity;
     lastAt = Date.now();
     const these = waiters;
+    const read = walk;
     waiters = [];
+    walk = false;
     // (a build that fails keeps the library it had — scanner.js build — and
     // whoever waits is still told: the players reload what they have)
-    scanner.scanAsync().catch(() => scanner.scan()).catch((e) => {
+    (read ? scanner.scanAsync() : scanner.rebuild()).catch(() => scanner.scan()).catch((e) => {
       console.warn(`[scan] the rescan failed: ${(e && e.message) || e} — the library keeps what it had`);
     }).then(() => {
       realtime.libraryUpdated();
@@ -484,15 +491,15 @@ const bgRescan = (() => {
     });
   };
   // after(fn): called once the rescan that includes this news is done
-  return ({ now = false, after = null } = {}) => {
+  return ({ now = false, after = null, files = true, waitMs = 3000, gapMs = BG_RESCAN_GAP_MS } = {}) => {
     if (after && !waiters.includes(after)) waiters.push(after);
-    if (now) {
-      if (timer) { clearTimeout(timer); timer = null; }
-      return run();
-    }
-    if (timer) return;
-    const wait = Math.max(3000, lastAt + BG_RESCAN_GAP_MS - Date.now());
-    timer = setTimeout(run, wait);
+    if (files) walk = true;
+    if (now) return run();
+    const at = Math.max(Date.now() + waitMs, lastAt + gapMs);
+    if (at >= due) return;
+    if (timer) clearTimeout(timer);
+    due = at;
+    timer = setTimeout(run, at - Date.now());
     timer.unref?.();
   };
 })();
@@ -520,7 +527,7 @@ const bgRescan = (() => {
   });
 }
 // A file's tracks were just named from their text: the library learns the names.
-require("./src/media/sublang").events.on("detected", () => bgRescan());
+require("./src/media/sublang").events.on("detected", () => bgRescan({ files: false }));
 
 // Online metadata (genres, synopsis, art) fills in after each scan
 scanner.events.on("scanned", () => online.enrich(scanner.allItems()));
@@ -605,9 +612,7 @@ require("./src/lib/drivecopies").start();
     health.raise(`store:${r.store}`, r.safeMode ? "critical" : "warn", sentence, "Data safety");
   });
 }
-online.events.on("updated", () => {
-  scanner.scanAsync().catch(() => scanner.scan()).then(() => realtime.libraryUpdated());
-});
+online.events.on("updated", () => bgRescan({ files: false, waitMs: 0, gapMs: 10 * 1000 }));
 
 ocr.events.on("job", (job) => {
   if (job.status === "done") bgRescan(); // pick up the new .srt

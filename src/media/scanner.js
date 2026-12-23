@@ -23,6 +23,7 @@ const scanwalk = require("./scanwalk");
 const idpins = require("./idpins");
 const scanworkerLib = require("../lib/lazy")(require, "./scanworker");
 const statsnap = require("../lib/statsnap");
+const slices = require("../lib/slices");
 
 const events = new EventEmitter();
 
@@ -686,7 +687,8 @@ const filmFile = (root, dir, videoFile) => {
   };
 };
 
-const scanMovies = () => {
+// (both in steps, one title each: build() below)
+const scanMovies = function* () {
   const movies = [];
   for (const root of config.LIBRARIES.movies) {
     for (const entry of listDir(root)) {
@@ -745,13 +747,14 @@ const scanMovies = () => {
         // (their ids: a version added or gone is a change of the library)
         ...(others.length ? { copies: others.map((o) => o.id) } : {}),
       });
+      yield;
     }
   }
   movies.sort((a, b) => naturalCompare(a.title, b.title));
   return movies;
 };
 
-const scanShows = () => {
+const scanShows = function* () {
   const shows = [];
   for (const root of config.LIBRARIES.shows) {
     for (const entry of listDir(root)) {
@@ -883,6 +886,7 @@ const scanShows = () => {
         addedAt: episodes.reduce((m, e) => Math.max(m, e.addedAt), 0),
         duration: 0,
       });
+      yield;
     }
   }
   shows.sort((a, b) => naturalCompare(a.title, b.title));
@@ -893,6 +897,7 @@ const scanShows = () => {
 // theirs "<Title> (<Year>)", a library built by hand usually just "<Title>". This
 // merges the INDEX only: no file is moved and no episode id changes, so watch
 // progress survives. The entry with the most episodes keeps its id.
+let mergedBefore = 0;
 const mergeDuplicateShows = (shows) => {
   const key = (s) =>
     `${(s.title || "").toLowerCase().replace(/[^a-z0-9]+/g, "")}|${s.year || ""}`;
@@ -937,7 +942,9 @@ const mergeDuplicateShows = (shows) => {
     byKey.set(k, keep);
   }
   const merged = [...byKey.values()];
-  if (merged.length !== shows.length) {
+  // (every build merges them again; said when their number changed)
+  if (merged.length !== shows.length - mergedBefore) {
+    mergedBefore = shows.length - merged.length;
     console.log(
       `[scan] merged ${shows.length - merged.length} duplicate show folder(s) into existing entries`,
     );
@@ -950,7 +957,8 @@ const mergeDuplicateShows = (shows) => {
 //              for a caller that needs the index to show a change right now.
 //              Without paths it walks the whole library here (a second at
 //              10,000 files): for the tests, and when the worker fails.
-// scanAsync()  walks in a worker thread (media/scanworker.js), then builds.
+// scanAsync()  walks in a worker thread (media/scanworker.js), then builds a few
+//              milliseconds at a time.
 //              Concurrent calls share one run (and one more after it when they
 //              came late).
 // An UNCHANGED rescan keeps the index arrays and `index.version` (at least once an
@@ -996,50 +1004,60 @@ const walkOpts = (skipUnchanged) => ({
   skipUnchanged,
 });
 // The build: the index from a snapshot, no filesystem call (statsnap: the subtitle
-// passes' dates come from it too). -> { movies, shows }
-// The id maps are built NEW and put in place only when the build finished: one that
-// throws half-way must not leave the registry half filled under the last good
-// listing, whose ids then resolve to nothing.
+// passes' dates come from it too). -> { movies, shows, hash, put }
+// It goes a title at a time (lib/slices.js) and fills id maps of its own, which stand
+// in for the live ones only while a step runs: a request between two steps, or after a
+// build that threw, finds the last good listing and its ids. put() puts the new ones in
+// place.
 const build = (snap) => {
-  const was = { registry, byPath, siblingVideos, filmCopies, filmOfCopy };
-  registry = new Map();
-  byPath = new Map();
-  siblingVideos = new Map();
-  filmCopies = new Map();
-  filmOfCopy = new Map();
   const lookup = snapLookup(snap);
-  building = { snap, lists: new Map(), names: new Map(), lookup };
-  try { pinsNow = idpins.active(lookup); } catch { pinsNow = null; }
-  try {
-    return statsnap.within(lookup, () => {
-      const movies = scanMovies();
-      const shows = scanShows();
-      return { movies, shows };
-    });
-  } catch (e) {
-    ({ registry, byPath, siblingVideos, filmCopies, filmOfCopy } = was);
-    throw e;
-  } finally {
-    building = null;
-    pinsNow = null;
-  }
+  const own = { registry: new Map(), byPath: new Map(), siblingVideos: new Map(), filmCopies: new Map(), filmOfCopy: new Map() };
+  const work = { snap, lists: new Map(), names: new Map(), lookup };
+  let pins;
+  try { pins = idpins.active(lookup); } catch { pins = null; }
+  const put = () => { ({ registry, byPath, siblingVideos, filmCopies, filmOfCopy } = own); };
+  const steps = (function* () {
+    const movies = yield* scanMovies();
+    const shows = yield* scanShows();
+    const hash = crypto.createHash("sha1");
+    for (const list of [movies, shows]) {
+      hash.update("|");
+      for (const item of list) { hash.update(JSON.stringify(item)); yield; }
+    }
+    return { movies, shows, hash: hash.digest("base64"), put };
+  })();
+  const by = (gen, ms) => {
+    const was = { registry, byPath, siblingVideos, filmCopies, filmOfCopy };
+    put();
+    building = work;
+    pinsNow = pins;
+    try {
+      return statsnap.within(lookup, () => slices.step(gen, ms));
+    } finally {
+      ({ registry, byPath, siblingVideos, filmCopies, filmOfCopy } = was);
+      building = null;
+      pinsNow = null;
+    }
+  };
+  return { now: () => by(steps, Infinity).value, slowly: () => slices.slowly(steps, { by }) };
 };
-const hashOf = (next) => crypto.createHash("sha1").update(JSON.stringify(next)).digest("base64");
 
 let syncScans = 0; // a sync scan that lands while a worker walk is out makes that walk stale
-const apply = (snap, { force = true } = {}) => {
+const inputsOf = (snap) => `${snap.hash}|${storeRevs()}`;
+const mustBuild = (inputs) => inputs !== built.inputs || Date.now() - built.at > REBUILD_MS || !index.scannedAt;
+const apply = (snap) => { const inputs = inputsOf(snap); return use(snap, inputs, build(snap).now()); };
+// next: what build() made of it, or null (nothing it is built from moved)
+const use = (snap, inputs, next) => {
   const now = Date.now();
-  const inputs = `${snap.hash}|${storeRevs()}`;
   let changed = false;
-  if (force || inputs !== built.inputs || now - built.at > REBUILD_MS || !index.scannedAt) {
-    const next = build(snap);
-    const hash = hashOf(next);
-    if (hash !== built.hash || !index.scannedAt) {
+  if (next) {
+    next.put();
+    if (next.hash !== built.hash || !index.scannedAt) {
       index.movies = next.movies;
       index.shows = next.shows;
       index.version++;
       index.changedAt = now;
-      built.hash = hash;
+      built.hash = next.hash;
       changed = true;
     }
     built.inputs = inputs;
@@ -1094,19 +1112,22 @@ const scan = (paths) => {
 let asyncRun = null;
 let asyncAgain = false;
 let asyncForce = false;
+let asyncWalk = false;
 let workerWalks = 0;
 // force: build even if nothing it is built from moved; full: re-date every
-// file (no folder-date skipping — scanwalk.js)
+// file (no folder-date skipping — scanwalk.js); walk: false: see rebuild()
 let asyncFull = false;
-const scanAsync = ({ force = false, full = false } = {}) => {
+const scanAsync = ({ force = false, full = false, walk = true } = {}) => {
   if (asyncRun) {
     asyncAgain = true;
     asyncForce = asyncForce || force;
     asyncFull = asyncFull || full;
+    asyncWalk = asyncWalk || walk;
     return asyncRun;
   }
   asyncForce = force;
   asyncFull = full;
+  asyncWalk = walk;
   asyncRun = (async () => {
     try {
       do {
@@ -1114,10 +1135,12 @@ const scanAsync = ({ force = false, full = false } = {}) => {
         const f = asyncForce;
         asyncForce = false;
         const syncBefore = syncScans;
-        const full = workerWalks++ % FULL_WALK_EVERY === 0 || asyncFull;
-        asyncFull = false;
-        let snap;
-        try {
+        const read = asyncWalk || !lastSnap;
+        asyncWalk = false;
+        let snap = lastSnap;
+        if (read) try {
+          const full = workerWalks++ % FULL_WALK_EVERY === 0 || asyncFull;
+          asyncFull = false;
           snap = keepDownRoots(await scanworkerLib().walk(walkOpts(!full)), downRoots());
         } catch (e) {
           // the walk did not come back in time (a drive that stopped answering mid-walk): this
@@ -1126,11 +1149,13 @@ const scanAsync = ({ force = false, full = false } = {}) => {
           console.warn(`[scan] ${e.message} — the library keeps what it had; the drives are checked again`);
           break;
         }
-        scanStats.async++;
-        // a scan on the main thread landed while this walk was out: it saw
-        // the disk later than this walk did, so this one is not applied
+        if (read) scanStats.async++;
+        // a scan on the main thread landed while this walk was out, or while it was being
+        // built from: it saw the disk later than this walk did, so this one is not applied
         if (syncScans !== syncBefore) continue;
-        apply(snap, { force: f });
+        const inputs = inputsOf(snap);
+        const next = f || mustBuild(inputs) ? await build(snap).slowly() : null;
+        if (syncScans === syncBefore) use(snap, inputs, next);
       } while (asyncAgain);
     } finally {
       asyncRun = null;
@@ -1139,6 +1164,10 @@ const scanAsync = ({ force = false, full = false } = {}) => {
   })();
   return asyncRun;
 };
+
+// What is known ABOUT the files changed (words, ids, the names of tracks), not the
+// files: built again from the last walk.
+const rebuild = () => scanAsync({ walk: false });
 
 // ---------- start-up: the last run's walk, at once ----------
 // The walk that built the index is kept on disk (data/cache/library-walk.json;
@@ -1484,6 +1513,7 @@ module.exports = {
   events,
   scan,
   scanAsync,
+  rebuild,
   boot,
   libraryReady,
   walkedStat,
