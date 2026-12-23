@@ -16,11 +16,11 @@ import {asCard, Ep, epCards, EpCard, epCode, foldAt, foldWords} from '../../titl
 import {jobOf} from '../../title/get';
 import {usePage} from '../../title/usePage';
 import {endsWords, lengthWords} from '../../when';
+import {goTab} from '../nav';
 import {useNoConnection} from '../offline/reach';
 import RestTitle, {copiesOfTitle} from '../offline/RestTitle';
 import {useOffline} from '../offline/store';
 import {openPerson} from '../sheets/PersonSheet';
-import {setTab} from '../tabs';
 import {colors, edge, radius, space, type} from '../theme';
 import Cast from '../title/Cast';
 import {Episode, Fold, Seasons} from '../title/Episodes';
@@ -111,10 +111,7 @@ export default function Detail({route, navigation}: NativeStackScreenProps<RootS
   if (gone) {
     const home = {
       label: 'Go to Home',
-      onPress: () => {
-        navigation.popToTop();
-        setTab('home');
-      },
+      onPress: () => goTab('home'),
     };
     return (
       <View style={s.root}>

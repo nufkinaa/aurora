@@ -7,7 +7,7 @@ import {resolvePartyRoute} from '../../party';
 import {showToast} from '../../toast';
 import {NOBODY, wrongOf} from '../../useGroup';
 import {phoneNative} from '../native';
-import Field from '../ui/Field';
+import Field, {CODE_KEYS} from '../ui/Field';
 import Icon from '../ui/Icon';
 import Pic from '../ui/Pic';
 import Sheet, {useCloseSheet} from '../ui/Sheet';
@@ -45,9 +45,7 @@ function Code({join, onParty}: CodeProps) {
       error={wrong}
       accessibilityLabel="Code"
       placeholder="K7MQ"
-      autoCapitalize="characters"
-      autoCorrect={false}
-      autoComplete="off"
+      {...CODE_KEYS}
       maxLength={4}
       returnKeyType="go"
       style={s.code}

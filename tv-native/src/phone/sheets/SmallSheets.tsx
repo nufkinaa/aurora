@@ -9,7 +9,7 @@ import {pushScreen, rootNav} from '../../rootNav';
 import {showToast} from '../../toast';
 import {track} from '../../usage';
 import Btn from '../ui/Btn';
-import Field from '../ui/Field';
+import Field, {CODE_KEYS} from '../ui/Field';
 import Line from '../ui/Line';
 import Icon from '../ui/Icon';
 import Sheet from '../ui/Sheet';
@@ -49,8 +49,7 @@ export function JoinPartySheet() {
           }}
           error={error}
           autoFocus
-          autoCapitalize="characters"
-          autoCorrect={false}
+          {...CODE_KEYS}
           placeholder="ABCD"
           returnKeyType="go"
           onSubmitEditing={join}

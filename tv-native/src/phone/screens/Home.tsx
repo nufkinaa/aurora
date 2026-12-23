@@ -129,7 +129,7 @@ export default function Home() {
     if (!r) return showToast('That watch party has ended');
     if (canNavigate(nav as never)) nav.push('Player', {...r, party: p.code});
   };
-  const all = useCallback(() => nav.push('Household', undefined), [nav]);
+  const all = useCallback(() => pushPhone('Household'), []);
   const [pulled, setPulled] = useState(false);
   const refresh = () => {
     setPulled(true);
@@ -213,7 +213,7 @@ export default function Home() {
         ListFooterComponent={
           nothing ? null : (
             <View style={s.choose}>
-              <Btn label="Help me choose" uiId="home.choose" onPress={() => nav.push('Pick', undefined)} />
+              <Btn label="Help me choose" uiId="home.choose" onPress={() => pushPhone('Pick')} />
             </View>
           )
         }

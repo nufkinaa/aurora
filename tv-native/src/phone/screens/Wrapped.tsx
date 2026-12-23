@@ -11,12 +11,12 @@ import {useInFront} from '../../play/anim';
 import {phoneLook} from '../../play/wrapped/look';
 import {yearOf} from '../../play/wrapped/story';
 import {useYear} from '../../play/wrapped/useShow';
+import {goTab} from '../nav';
 import type {PhoneStackParamList} from '../navigation';
 import Card, {useCard} from '../play/Card';
 import {cardOf} from '../play/yearWords';
 import Numbers from '../play/Numbers';
 import Show from '../play/Show';
-import {setTab} from '../tabs';
 import Empty from '../ui/Empty';
 import Top from '../ui/Top';
 
@@ -72,7 +72,7 @@ export default function Wrapped({navigation}: NativeStackScreenProps<PhoneStackP
         {status === 'failed' ? (
           <Empty title="Can't reach Aurora" text="Check your connection, or give it a moment." action={{label: 'Try again', uiId: 'wrapped.retry', onPress: ask}} />
         ) : (
-          <Empty title="Your sky is still dark" text="Watch a few things, and your year shows up here." action={{label: 'Find something', onPress: () => setTab('home')}} />
+          <Empty title="Your sky is still dark" text="Watch a few things, and your year shows up here." action={{label: 'Find something', onPress: () => goTab('home')}} />
         )}
         <Top />
       </View>

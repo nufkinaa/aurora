@@ -1,18 +1,23 @@
 // The phone screens' navigation handle, typed the way the shared openItem.ts
 // takes it (the stack's route names are the TV's — navigation.tsx).
-import {useNavigation} from '@react-navigation/native';
+import {StackActions, useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import type {RootStackParamList} from '../navigation';
+import {navReady} from '../navLock';
+import {navRef} from '../rootNav';
+import {setTab, Tab} from './tabs';
 
 type PNav = NativeStackNavigationProp<RootStackParamList, 'Home'>;
 export const usePNav = () => useNavigation<PNav>();
 
-/** Push (or swap to) a phone-only screen (Remote, OfflinePlayer) — routes the TV's list does not name. */
-import {StackActions} from '@react-navigation/native';
-import {navRef} from '../rootNav';
-import {setTab, Tab} from './tabs';
-export const pushPhone = (name: 'Remote' | 'OfflinePlayer' | string, params?: object) => {
-  if (navRef.isReady()) navRef.dispatch(StackActions.push(name, params));
+/** Opens a page, also those the TV's list does not name. A page that is on already is not opened over itself:
+ *  on a slow phone a finger presses twice before anything has changed, and Back came to the same page again. */
+export const pushPhone = (name: string, params?: object) => {
+  if (!navRef.isReady()) return;
+  const on = navRef.getCurrentRoute();
+  if (on?.name === name && JSON.stringify(on.params || {}) === JSON.stringify(params || {})) return;
+  navReady(); // (the press it is timed from: routeTiming.ts)
+  navRef.dispatch(StackActions.push(name, params));
 };
 export const replacePhone = (name: string, params?: object) => {
   if (navRef.isReady()) navRef.dispatch(StackActions.replace(name, params));
