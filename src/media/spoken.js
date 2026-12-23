@@ -200,11 +200,13 @@ const normalize = (input) => {
   let season = null;
   let episode = null;
   for (let i = 0; i < lw.length; i++) {
-    const se = /^s(\d{1,2})\s*e(\d{1,3})$/.exec(lw[i]);
+    let end = /^s\d+$/.test(lw[i]) ? i + 2 : i + 1; // "S2 E3"
+    const se = /^s(\d{1,2})e(\d{1,3})$/.exec(lw.slice(i, end).join(""));
     if (se) {
       season = Number(se[1]);
       episode = Number(se[2]);
-      cut(i, i + 1);
+      if (OF.has(lw[end]) && onlyLead(lw, i)) end++;
+      cut(i, end);
       i--;
       continue;
     }
