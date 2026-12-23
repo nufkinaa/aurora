@@ -92,6 +92,7 @@ try {
   });
 } catch {}
 let playAt = 0; // a play is starting: from the player's route to its first frame
+let inPlayer = false; // the player is on
 const playStarting = () => playAt > 0 && Date.now() - playAt < 60000;
 /** May a batch go out now? Never while someone is moving about or a play is starting. */
 export const quiet = () =>
@@ -270,7 +271,7 @@ AppState.addEventListener('change', s => {
   if (active) {
     activeSince = Date.now();
     beatAt = Date.now();
-    markRun(playAt ? 'play' : 'fg');
+    markRun(inPlayer ? 'play' : 'fg');
   } else markRun('bg');
 });
 
@@ -298,7 +299,7 @@ const boot = async () => {
     if (!iid) for (let i = 0; i < 16; i++) iid += Math.floor(Math.random() * 16).toString(16);
   }
   ready = true;
-  if (AppState.currentState === 'active') markRun('fg');
+  if (AppState.currentState === 'active') markRun(inPlayer ? 'play' : 'fg');
   checkUpdateLanded();
 };
 
@@ -317,14 +318,11 @@ export const setScreen = (pattern: string, back = false) => {
   screen = pattern;
   navAt = Date.now();
   navOnce = back ? {title_content: 1, grid_first_poster: 1} : {};
-  if (pattern === 'tv:player') {
-    playAt = Date.now();
-    if (active) markRun('play');
-  } else if (playAt) {
-    playAt = 0;
-    seekAt = 0;
-    if (active) markRun('fg');
-  }
+  const was = inPlayer;
+  inPlayer = pattern === 'tv:player';
+  playAt = inPlayer ? Date.now() : 0;
+  if (!inPlayer) seekAt = 0;
+  if (active && inPlayer !== was) markRun(inPlayer ? 'play' : 'fg');
 };
 const sinceNav = (name: string, dim?: string) => {
   if (navOnce[name]) return;

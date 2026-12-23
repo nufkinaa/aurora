@@ -150,3 +150,33 @@ test('a server that is starting again (502) has not taken the batch: its errors,
   expect(kinds(sent[1])).toEqual(['the third']);
   expect(sent[1].tel?.s).toBeUndefined();
 });
+
+const lastRun = async (store: Map<string, string>) => {
+  const {enter} = boot(store);
+  await wait(100);
+  enter('ann');
+  await wait(21000);
+  return kinds(sent[sent.length - 1]).filter(m => m.startsWith('the last run ended'));
+};
+
+test('the power goes on Home after a film: the last run ended on screen, not while playing', async () => {
+  const {tel, store} = boot();
+  await wait(100);
+  tel.setScreen('tv:home');
+  tel.setScreen('tv:player');
+  tel.playFirstFrame(900, {});
+  tel.setScreen('tv:home', true);
+  await wait(100);
+  expect(await lastRun(new Map(store))).toEqual(['the last run ended while on screen']);
+});
+
+test('…and in a film that had been left for a moment and come back to: while playing', async () => {
+  const {tel, store, app} = boot();
+  await wait(100);
+  tel.setScreen('tv:player');
+  tel.playFirstFrame(900, {});
+  app('background');
+  app('active');
+  await wait(100);
+  expect(await lastRun(new Map(store))).toEqual(['the last run ended while playing']);
+});

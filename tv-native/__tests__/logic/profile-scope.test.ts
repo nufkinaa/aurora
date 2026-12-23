@@ -330,6 +330,7 @@ const DEVICE: Record<string, Record<string, string>> = {
     poke: 'usage.ts’ callback, set once',
     version: 'this build',
     playAt: 'a play is starting (the idle gate)',
+    inPlayer: 'the player is on',
     beatAt: 'the freeze heartbeat',
     active: 'the app is in front',
     activeSince: 'the app is in front',
