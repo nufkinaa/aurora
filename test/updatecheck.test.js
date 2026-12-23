@@ -85,7 +85,7 @@ const withGit = (t) => {
   cp.execFile = (cmd, args, opts, done) => {
     if (args[0] === "rev-parse") return setImmediate(done, null, `${now.disk}\n`);
     if (args[0] === "ls-remote") { now.asked++; return setImmediate(done, now.github ? null : new Error("no line"), now.github ? `${now.github}\trefs/heads/master\n` : ""); }
-    if (args[0] === "merge-base") return setImmediate(done, args[2] === now.disk ? null : new Error("1"));
+    if (args[0] === "merge-base") return setImmediate(done, now.slow ? Object.assign(new Error("Command failed"), { killed: true, signal: "SIGTERM", code: null }) : args[2] === now.disk || args[2] === now.had ? null : new Error("1"));
     throw new Error(args.join(" "));
   };
   delete require.cache[file];
@@ -139,4 +139,16 @@ test("GitHub out of reach once: asked again in minutes, not in an hour", async (
   t.mock.timers.tick(6 * 60 * 1000);
   const r = await lib.check();
   assert.deepEqual([r.error, r.available], [null, true]);
+});
+
+test("commits of its own, and git too slow to say so on a busy machine: no new version is announced", async (t) => {
+  const { now, lib } = withGit(t);
+  t.mock.timers.enable({ apis: ["Date"], now: 1e12 });
+  now.github = now.had = "b".repeat(40); // (in this server's history already)
+  now.slow = true;
+  assert.equal((await lib.check()).available, false);
+  now.slow = false;
+  t.mock.timers.tick(6 * 60 * 1000);
+  const r = await lib.check();
+  assert.deepEqual([r.available, r.error], [false, null]);
 });

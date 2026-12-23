@@ -35,14 +35,15 @@ const git = (args, timeout = 5000) =>
     );
   });
 
-// exit 0 → ancestor (we already have it); anything else → we don't
+// exit 0 → ancestor (we already have it); anything else → we don't. One that was
+// stopped for taking too long has said neither: that is an error, asked again soon.
 const isAncestor = (sha) =>
-  new Promise((resolve) => {
+  new Promise((resolve, reject) => {
     execFile(
       "git",
       ["merge-base", "--is-ancestor", sha, "HEAD"],
       { cwd: ROOT, timeout: 5000, env: GIT_ENV, windowsHide: true },
-      (err) => resolve(!err),
+      (err) => (err && err.killed ? reject(err) : resolve(!err)),
     );
   });
 
