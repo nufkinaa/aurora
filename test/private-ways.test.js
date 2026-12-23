@@ -218,3 +218,12 @@ test("what somebody has finished is told to nobody else by the titles under an e
   assert.equal((await popular("dana", as("dana"))).includes("Harbour Lights"), false, "she has seen it");
   for (const who of ["dana", "&profile[]=dana"]) assert.equal((await popular(who, as("avi"))).includes("Harbour Lights"), true, "avi, who asks in her name, learns nothing of it");
 });
+
+test("where everybody signs in, a socket is called by its own person's name, whatever it says", async () => {
+  settings.data.authMode = "closed";
+  const avi = await tab(sessions.create("avi", { kind: "web" }), "dana");
+  avi.ask({ type: "party_create", item: { id: "x", title: "Private Film" } });
+  await until(() => heard(avi, "party_created") === 1, "the party");
+  assert.deepEqual(avi.said.find((m) => m.type === "party_created").party.members.map((m) => m.name), ["avi"]);
+  avi.close();
+});

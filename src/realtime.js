@@ -510,6 +510,8 @@ const handleMessage = (client, data, ws) => {
     case "hello": {
       const before = client.profile;
       client.profile = String(data.profile || "").slice(0, 24) || null;
+      // (where everybody signs in, the sign-in says the name too: parties and invitations show it)
+      if (client.profile && ws.profileId && authmodeLib().get() === "closed") client.profile = profilesLib().list().find((p) => p.id === ws.profileId)?.name || client.profile;
       // a heartbeat promise: "I say something at least every hb seconds"
       const hb = Number(data.hb);
       if (hb > 0) client.hb = Math.max(BEAT_MIN_SEC, Math.min(BEAT_MAX_SEC, Math.round(hb)));
