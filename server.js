@@ -456,9 +456,8 @@ realtime.attach(server);
 scanner.events.on("updated", () => realtime.libraryUpdated());
 scanner.events.on("enriched", async (info) => {
   // Only when there is something new: every ten-minute rescan ends in "enriched", and each
-  // "ask again" makes every connected app refetch the library, its state and Home. (A file
-  // deleted or a subtitle copied in by hand is new without a probe.)
-  if (scanner.enrichedChanged(info)) realtime.libraryUpdated(); else realtime.libraryMoved();
+  // "ask again" makes every connected app refetch the library, its state and Home.
+  if (scanner.enrichedChanged(info)) realtime.libraryUpdated();
   const { work } = scanner;
   const sublang = require("./src/media/sublang");
   const subaudio = require("./src/media/subaudio");
@@ -670,9 +669,10 @@ setTimeout(() => {
 // With nothing saved, library requests wait for that first walk
 // (scanner.libraryReady).
 scanner.boot();
-// Periodic rescan: the walk off the event loop (media/scanworker.js)
+// Periodic rescan: the walk off the event loop (media/scanworker.js). What it found is said
+// before the probes: a film deleted by hand has none, and a new library's go on for hours.
 setInterval(() => {
-  scanner.scanAsync().catch((e) => { console.warn(`[scan] rescan failed: ${(e && e.message) || e}`); }).then(() => scanner.enrich());
+  scanner.scanAsync().catch((e) => { console.warn(`[scan] rescan failed: ${(e && e.message) || e}`); }).then(() => { realtime.libraryMoved(); scanner.enrich(); });
 }, config.SCAN_INTERVAL_MS);
 
 lanaddr.look().catch(() => {}); // (known by the time it is printed; again every hour)

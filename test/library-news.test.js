@@ -37,10 +37,21 @@ test("a pass of the background is said when the library is another one than was 
   assert.equal(told(), 1, "whoever knows of a change is always heard");
 });
 
-test("server.js: the background's rescans and the ten-minute one go through it", () => {
-  const server = fs.readFileSync(path.join(__dirname, "..", "server.js"), "utf8");
+const server = fs.readFileSync(path.join(__dirname, "..", "server.js"), "utf8").replace(/\r\n/g, "\n");
+
+test("a film deleted by hand while a new library is still being probed (for hours): said after the ten-minute rescan", async () => {
+  const from = server.indexOf("setInterval(() => {\n  scanner.scanAsync()");
+  const every = server.slice(from, server.indexOf("}, config.SCAN_INTERVAL_MS);", from) + 28);
+  let tick;
+  const busy = { scanAsync: async () => { scanner.index.version++; }, enrich: () => {} }; // (enrich: one pass at a time, so no "enriched")
+  new Function("setInterval", "scanner", "realtime", "config", "console", every)((fn) => { tick = fn; }, busy, realtime, {}, console);
+  tick();
+  await new Promise((r) => setImmediate(r));
+  assert.equal(told(), 1);
+});
+
+test("server.js: the background's rescans go through it", () => {
   const bg = server.slice(server.indexOf("const bgRescan"), server.indexOf("// A subtitle was lined up"));
   assert.match(bg, /realtime\.libraryMoved\(\)/);
   assert.doesNotMatch(bg, /libraryUpdated/);
-  assert.match(server, /enrichedChanged\(info\)\) realtime\.libraryUpdated\(\); else realtime\.libraryMoved\(\);/);
 });
