@@ -25,6 +25,7 @@ test("a Hungarian, Czech, Greek or Swedish copy says so too", () => {
   assert.equal(says("My.Big.Fat.Greek.Wedding.2002.1080p.WEB"), "");
   const out = copylang.arrange([src("Film.2020.HUNGARIAN.1080p.WEB", { seeders: 900 }), src("Film.2020.1080p.WEB")], copylang.fitFor({ copy: ["rus"], original: "en" }));
   assert.deepEqual(out.streams.map((s) => [s.release, s.langFit, s.langLabel]), [["Film.2020.1080p.WEB", "unknown", null], ["Film.2020.HUNGARIAN.1080p.WEB", "other", "Hungarian"]]);
+  assert.deepEqual(copylang.wordsIn("Swedish Auto"), [], "a track named like its film says nothing of its language");
   // and the one wanted, when it is the film's own
   assert.equal(copylang.judge(src("Film.2020.SWEDISH.1080p.WEB"), copylang.fitFor({ copy: ["eng"], original: "sv" })), "right");
 });

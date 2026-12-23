@@ -29,6 +29,10 @@ const WORDS = {
   chinese: "zh", chi: "zh", mandarin: "zh", cantonese: "zh",
   turkish: "tr", tur: "tr", arabic: "ar", ara: "ar", polish: "pl", pol: "pl", dutch: "nl", nld: "nl",
   thai: "th", vietnamese: "vi", tagalog: "tl", filipino: "tl", indonesian: "id", persian: "fa", farsi: "fa",
+};
+// …and these in a release's name only (a track called "Swedish Auto" is that film's, in any language)
+const IN_NAMES = {
+  ...WORDS,
   hungarian: "hu", hun: "hu", czech: "cs", cze: "cs", slovak: "sk", greek: "el", romanian: "ro", bulgarian: "bg",
   serbian: "sr", croatian: "hr", swedish: "sv", swe: "sv", danish: "da", norwegian: "no", finnish: "fi", icelandic: "is",
   urdu: "ur", gujarati: "gu", malay: "ms", catalan: "ca",
@@ -59,7 +63,7 @@ const tagsOf = (line) => {
   if (ep < 0 || tech < 0) return from > 0 ? tokens.slice(from) : tech < 0 ? [] : tokens.slice(tech);
   const front = from > 0 ? tokens.slice(from, ep) : [];
   while (MORE.test(tokens[ep + 1])) ep++;
-  const word = (t) => !!WORDS[t.toLowerCase()] || VO_MARKS.test(t);
+  const word = (t) => !!IN_NAMES[t.toLowerCase()] || VO_MARKS.test(t);
   let i = tech;
   while (i > ep + 1 && (word(tokens[i - 1]) || ABOUT.test(tokens[i - 1]) || AMONG.test(tokens[i - 1]))) i--;
   if (i > ep + 1 && !/^s\d+$/i.test(tokens[ep])) {
@@ -75,7 +79,7 @@ const namedIn = (line) => {
   const tokens = tagsOf(line);
   const out = [];
   for (let i = 0; i < tokens.length; i++) {
-    const code = WORDS[tokens[i].toLowerCase()];
+    const code = IN_NAMES[tokens[i].toLowerCase()];
     if (code && !(tokens[i + 1] && SUBS_AFTER.test(tokens[i + 1]))) out.push(code);
   }
   return out;
