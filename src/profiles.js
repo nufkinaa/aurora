@@ -1467,11 +1467,15 @@ const toggleWatchlist = (profileId, item, add) => {
   return state.watchlist;
 };
 
-// 1..5 stars; 0/null clears the rating.
+// 1..5 stars; 0/null clears the rating. A title has one rating: what stands under its other
+// id goes (the answer at the end of a film is kept under the library's id, its page rates
+// by the IMDb id, and shows whichever there is).
 const setRating = (profileId, itemId, stars) => {
   bumpSignals(profileId);
   const state = stateFor(profileId);
   const n = Math.round(Number(stars) || 0);
+  const ids = titleIdsOf(profileId, itemId);
+  if (ids.includes(itemId)) for (const id of ids) delete state.ratings[id];
   if (n >= 1 && n <= 5) state.ratings[itemId] = n;
   else delete state.ratings[itemId];
   store.save();

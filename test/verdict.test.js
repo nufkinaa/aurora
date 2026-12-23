@@ -83,6 +83,25 @@ test("the answer is stars under the id the title's page reads; null takes it bac
   });
 });
 
+test("a title has one rating: its page changes and takes back what was said at the end of the film", () => {
+  household([{ id: "p1", name: "A" }], () => {
+    const rate = (itemId, stars) => {
+      const st = router.stack.find((l) => l.route && l.route.path === "/api/profiles/:id/rating").route.stack;
+      const r = { json(b) { this.body = b; } };
+      st[st.length - 1].handle({ params: { id: "p1" }, body: { itemId, stars } }, r);
+      return r.body.ratings;
+    };
+    post({ itemId: "lib-film", verdict: "loved" }); // kept under the library's id
+    assert.deepEqual(rate(FILM, 1), { [FILM]: 1 }, "the page rates by the IMDb id: not loved and disliked at once");
+    post({ itemId: "lib-film", verdict: "loved" });
+    assert.deepEqual(rate(FILM, 0), {}, "pressed again on the page: taken back");
+    // another title's rating stays, and an id nobody knows is kept as it comes
+    rate(SHOW, 4);
+    assert.deepEqual(rate("some-file", 3), { [SHOW]: 4, "some-file": 3 });
+    assert.deepEqual(rate("some-file", 0), { [SHOW]: 4 });
+  });
+});
+
 test("the recommender hears it at once: a new model, with the answer over what watching alone said", () => {
   household([{ id: "p1", name: "A" }], () => {
     const state = profiles.stateOf("p1");
