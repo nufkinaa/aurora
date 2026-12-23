@@ -81,6 +81,7 @@ class UpdateFetchTest {
     { part, now -> Files.move(part.toPath(), file.toPath(), REPLACE_EXISTING); mark = now },
     tell,
     { room },
+    3000,
   )
 
   private fun left() = dir.list()!!.filter { it != file.name }
@@ -117,6 +118,61 @@ class UpdateFetchTest {
     on.countDown()
     assertNull(e.wait().first)
     assertArrayEquals(old, file.readBytes())
+  }
+
+  /** The server's own answer to a request for the rest (express: 206 while the mark is the same). */
+  private fun Socket.sendsTheRest(bytes: ByteArray) {
+    val from = Regex("Range: bytes=(\\d+)-").find(heads.last())!!.groupValues[1].toInt()
+    assertTrue(heads.last().contains("If-Range: W/\"new\""))
+    head("206 Partial Content", "Content-Length: ${bytes.size - from}", "Content-Range: bytes $from-${bytes.size - 1}/${bytes.size}")
+    getOutputStream().write(bytes, from, bytes.size - from)
+  }
+
+  private fun Socket.breaksOff() {
+    head("200 OK", "Content-Length: ${new.size}", "ETag: W/\"new\"")
+    getOutputStream().write(new, 0, 700_000)
+  }
+
+  @Test fun aLineThatBreaksGoesOnFromWhereItStood() {
+    var last = 0L to 0L
+    answer = {
+      when (heads.size) {
+        1 -> it.breaksOff()
+        2 -> it.head("502 Bad Gateway", "Content-Length: 0") // (the server starts again)
+        else -> it.sendsTheRest(new)
+      }
+    }
+    val e = Ended()
+    val f = fetch { got, all -> last = got to all }
+    f.join(e.hears)
+    f.run()
+    assertEquals(file.absolutePath to null, e.wait())
+    assertArrayEquals(new, file.readBytes())
+    assertEquals("W/\"new\"", mark)
+    assertEquals(new.size.toLong() to new.size.toLong(), last)
+    assertEquals(3, heads.size)
+  }
+
+  @Test fun halfOfOneBuildIsNotJoinedToAnother() {
+    answer = { if (heads.size == 1) it.breaksOff() else it.sends(old) }
+    val e = Ended()
+    val f = fetch()
+    f.join(e.hears)
+    f.run()
+    assertNull(e.wait().first)
+    assertEquals(2, heads.size)
+    assertArrayEquals(old, file.readBytes())
+    assertEquals(emptyList<String>(), left())
+  }
+
+  @Test fun aLineThatStaysAwayIsOver() {
+    answer = { if (heads.size == 1) it.breaksOff() else it.head("502 Bad Gateway", "Content-Length: 0") }
+    val e = Ended()
+    val f = fetch()
+    f.join(e.hears)
+    f.run()
+    assertEquals(null to "server answered 502", e.wait())
+    assertEquals(emptyList<String>(), left())
   }
 
   @Test fun cancelIsHeardAtOnceOnALineThatStandsStill() {
