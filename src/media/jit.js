@@ -1588,9 +1588,11 @@ const warmRests = []; // (the pointer on the line: `line`)
 const warmSegment = (dir, job, input, k, now = Date.now(), line = false) => {
   if (job.broken || !(k >= 0 && k < job.table.length)) return "no";
   job.lastAccess = now;
-  // (what a job kept is vouched for by the arguments that would make it)
-  checkKept(dir, job, job.enc ? { ...input, enc: job.encArgs || input.enc } : input);
-  if (fs.existsSync(segPath(dir, k, input.fmt))) return "ready";
+  // (what an earlier job kept is this one's only if it was made as this would make it. Nothing is
+  // cleared, and nothing vouched for, before something is made: the viewer's own request may
+  // have other arguments, tone mapping for one goes by how busy the machine is)
+  const ours = job.keptSig == null || job.keptSig === sigOf(job.enc ? { ...input, enc: job.encArgs || input.enc } : input, job.avc);
+  if (ours && fs.existsSync(segPath(dir, k, input.fmt))) return "ready";
   if (covering(job, k)) return "coming";
   for (const run of job.runs) if (k >= run.fromSeg && k < run.nextSeg) return "coming"; // on its way to disk
   const film = job.producers.filter((r) => r.warm == null).length;
