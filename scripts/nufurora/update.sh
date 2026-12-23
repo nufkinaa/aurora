@@ -559,7 +559,8 @@ main() {
     state_set pending ""
   fi
 
-  out=$(with_timeout 180 git -C "$AURORA_DIR" fetch --tags --force --prune "$REMOTE" 2>&1)
+  # (only the branch and the tags: what else lies on GitHub would pile up here every ten minutes)
+  out=$(with_timeout 180 git -C "$AURORA_DIR" fetch --tags --force "$REMOTE" "+refs/heads/$BRANCH:refs/remotes/$REMOTE/$BRANCH" 2>&1)
   rc=$?
   if [ "$rc" != 0 ]; then
     refuse fetch "git fetch $REMOTE failed (exit $rc): $(printf '%s' "$out" | oneline)"

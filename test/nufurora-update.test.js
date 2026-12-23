@@ -389,6 +389,16 @@ describe("nufurora auto-update (scripts/nufurora/update.sh)", { concurrency: tru
     assert.match(fs.readFileSync(file, "utf8"), /rewritten/);
   });
 
+  it("only the branch and the tags are fetched, not what else lies on GitHub", async (t) => {
+    const fx = await fixture(t);
+    await git(fx.dev, "push", "-q", "origin", "master:refs/heads/somebody/else");
+    const sha = await release(fx, "1.1.0", { tag: false });
+    const r = await run(fx, { MODE: "master" });
+    assert.equal(r.code, 0, r.out);
+    assert.equal(await head(fx), sha);
+    assert.doesNotMatch(await git(fx.srv, "for-each-ref", "--format=%(refname)", "refs/remotes"), /somebody/);
+  });
+
   it("the example of the settings shows the defaults the script really has", () => {
     const example = fs.readFileSync(path.join(ROOT, "scripts", "nufurora", "update.conf.example"), "utf8");
     const shown = Object.fromEntries([...example.matchAll(/^#([A-Z0-9_]+)=(.*)$/gm)].map(([, k, v]) => [k, v.replace(/^"(.*)"$/, "$1")]));
