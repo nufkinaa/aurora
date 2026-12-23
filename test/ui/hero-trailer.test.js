@@ -22,13 +22,13 @@ setInterval(() => { if (state === 1) at += 0.1; say({ event: "infoDelivery", inf
 addEventListener("aurora-end", () => { at = 59.5; });
 </script>`;
 
-const prepare = async ({ page, lib }, { lead = null, source } = {}) => {
+const prepare = async ({ page, lib }, { none = false, source } = {}) => {
   const st = { asked: 0, films: 0 };
   const card = (x, i) => ({ id: x.id, type: x.seasons ? "show" : "movie", title: x.title, year: x.year, cover: x.cover, backdrop: x.backdrop || x.cover, imdbId: `tt990000${i}` });
   const hero = [lib.film1, lib.film2].map(card);
   const shelf = Array.from({ length: 18 }, (_, i) => ({ id: `fake-${i}`, type: "movie", title: `Shelf title ${i}`, year: 2001, cover: lib.film1.cover }));
-  const watching = lead ? [{ id: "continue", title: "Continue Watching", items: [{ ...hero[0], ...lead }] }] : [];
-  const body = { hero, rows: [...watching, ...["recs", "because", "movies"].map((id) => ({ id, title: `Shelf ${id}`, items: shelf.map((x) => ({ ...x, id: `${id}-${x.id}` })) }))] };
+  const watching = [{ id: "continue", title: "Continue Watching", items: [{ ...hero[0], progress: { position: 600, duration: 1500 } }] }];
+  const body = { hero: none ? hero.slice(0, 1) : [card(lib.film3 || lib.show, 3), ...hero], rows: [...watching, ...["recs", "because", "movies"].map((id) => ({ id, title: `Shelf ${id}`, items: shelf.map((x) => ({ ...x, id: `${id}-${x.id}` })) }))] };
   await page.route(/\/api\/home\?/, (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) }));
   await page.route(/\/api\/trailer\?/, (r) => { st.asked++; return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(source || { source: "youtube", ids: ["abcdefghijk"] }) }); });
   await page.route(/^https:\/\/www\.youtube-nocookie\.com\//, (r) => { st.films++; return r.fulfill({ status: 200, contentType: "text/html", body: FAKE }); });
@@ -84,11 +84,11 @@ ui.test("never for what somebody is watching, and never when it is switched off"
   const { page, goto, signIn, freshProfile, api } = h;
   const me = await freshProfile();
   await signIn(me);
-  const st = await prepare(h, { lead: { progress: 0.4, position: 600, duration: 1500 } });
+  const st = await prepare(h, { none: true });
   await goto("#/");
-  await page.waitForSelector(".hero-shade", { state: "attached" });
+  await page.waitForSelector('[data-row-id="continue"] .card');
   await page.waitForTimeout(6000);
-  assert.equal(st.asked, 0, "a title that is being watched");
+  assert.deepEqual([st.asked, await page.locator(".hero").count()], [0, 0], "nothing to suggest but a title that is being watched");
 
   await page.unroute(/\/api\/home\?/);
   await prepare(h);
