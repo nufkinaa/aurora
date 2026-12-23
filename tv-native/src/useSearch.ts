@@ -4,8 +4,8 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {api, HeroItem, SearchAnswer, SearchPerson} from './api';
 import {Finds, grown, isSentence, isSure, viewOf} from './finds';
-import {isPhone} from './formFactor';
 import {useMe} from './navSection';
+import {isPhone} from './formFactor';
 import {registerProfileCache} from './profileScope';
 import {runSearch, SettleNote} from './searchFlow';
 import {tmLap, tmStart} from './telemetry'; // [analytics]
@@ -167,7 +167,7 @@ export function useSearch(profileId: string) {
             else if (sentence || r.results.length) after(show, sentence ? HOLD_SENTENCE : HOLD);
             if (sentence) {
               // (sent off, it is asked in any case: the films come while the catalogue still looks for a title that is called that)
-              if (sent && asks.current && !answers.has(text)) canAsk().then(yes => yes && live() && put().catch(() => {}));
+              if (sent && asks.current && !answers.has(text)) canAsk().then(yes => (yes && live() ? put() : null)).catch(() => {});
               after(
                 () => {
                   ask = true;
