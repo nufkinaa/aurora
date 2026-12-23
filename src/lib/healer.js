@@ -26,6 +26,7 @@
 // press?: { action, label }, setting?, ai? }.
 const fs = require("fs");
 const path = require("path");
+const { breathe } = require("./slices");
 const util = require("./healer-checks/util");
 const repairs = require("./healer-checks/repairs");
 const logChecks = require("./healer-checks/logs");
@@ -282,7 +283,21 @@ const checkEncoding = async () => {
 
 // The server's own records are JSON files rewritten whole on every save. One that
 // does not parse is the worst thing that can happen quietly; a huge one makes every
-// save slow. Nothing is changed from here.
+// save slow. Nothing is changed from here. A file that has not changed since it was
+// found readable is not read again; a large one (parsing 5 MB holds the event loop for
+// 40 ms) is tried on a thread of its own.
+const PARSE_HERE_MAX = 256 * 1024;
+const readable = new Map(); // file -> "size mtime" of when it was
+const parses = async (abs, size) => {
+  if (size <= PARSE_HERE_MAX) { try { JSON.parse(await fs.promises.readFile(abs, "utf8")); return true; } catch { return false; } }
+  const { Worker } = require("worker_threads");
+  return new Promise((resolve) => {
+    const w = new Worker("const w = require('worker_threads'); let ok = true; try { JSON.parse(require('fs').readFileSync(w.workerData, 'utf8')); } catch { ok = false; } w.parentPort.postMessage(ok);", { eval: true, workerData: abs, execArgv: [] });
+    w.unref();
+    w.once("message", resolve);
+    w.once("error", () => resolve(true)); // (the thread did not start: that says nothing about the file)
+  });
+};
 const checkData = () => slowly("data", async () => {
   const config = require("../config");
   let files = [];
@@ -292,17 +307,17 @@ const checkData = () => slowly("data", async () => {
   let total = 0;
   for (const f of files) {
     const abs = path.join(config.DATA_DIR, f);
-    let size = 0;
-    try { size = (await fs.promises.stat(abs)).size; } catch { continue; }
+    let size = 0, as = "";
+    try { const st = await fs.promises.stat(abs); size = st.size; as = `${st.size} ${st.mtimeMs}`; } catch { continue; }
     total += size;
     if (size > DATA_FILE_WARN_BYTES) big.push(`${f} ${fmtBytes(size)}`);
-    if (size > 0 && size <= 8 * 1024 ** 2) {
-      try { JSON.parse(await fs.promises.readFile(abs, "utf8")); }
-      catch {
-        // a file caught mid-write reads as broken: only believe it twice
+    if (size > 0 && size <= 8 * 1024 ** 2 && readable.get(f) !== as) {
+      // a file caught mid-write reads as broken: only believe it twice
+      if (!(await parses(abs, size))) {
         await new Promise((r) => setTimeout(r, 400));
-        try { JSON.parse(await fs.promises.readFile(abs, "utf8")); } catch { broken.push(f); }
+        if (!(await parses(abs, size))) { readable.delete(f); broken.push(f); continue; }
       }
+      readable.set(f, as);
     }
   }
   // the stores kept in SQLite (lib/sqlitestore.js) are not files of their own
@@ -628,6 +643,7 @@ const round = async (o) => {
       r = { status: "warn", summary: `the check threw: ${(e && e.message) || e}` };
     }
     checks.push({ id, name, group, ms: Date.now() - c0, ...r, alert: undefined });
+    await breathe(); // (fifty checks of up to 7 ms: not in one go)
     maybeNotify(id, name, r, o.send);
     // a check may hand over ONE finished alert of its own (healer-checks/clients.js,
     // rate-limited there)

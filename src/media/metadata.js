@@ -2,7 +2,7 @@
 // One probe per file yields duration, resolution, and subtitle streams.
 const fs = require("fs");
 const path = require("path");
-const { execFileSync, execFile } = require("child_process");
+const { execFileSync } = require("child_process");
 const config = require("../config");
 const { JsonStore } = require("../lib/jsonstore");
 

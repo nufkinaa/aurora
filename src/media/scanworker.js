@@ -4,7 +4,10 @@
 // die, the walk is done on the calling thread (the same answer, only blocking) and a
 // new worker is tried next time.
 //
-//   const snap = await w.walk({ movies, shows, statExts, skipUnchanged })
+//   const snap = await w.walk({ movies, shows, statExts, skipUnchanged }, { have })
+//
+// `have`: the snapshot the caller holds. When nothing on disk has changed since, it is
+// the answer: handing over the dates of 10,000 files again holds the event loop for 0.1 s.
 "use strict";
 const { Worker, isMainThread, parentPort } = require("worker_threads");
 
@@ -18,7 +21,8 @@ if (!isMainThread && parentPort) {
       if (msg.reset) prev = null;
       const snap = scanwalk.walk({ ...msg.opts, prev });
       prev = snap;
-      parentPort.postMessage({ id: msg.id, snap });
+      if (msg.have && msg.have === snap.hash) parentPort.postMessage({ id: msg.id, same: { calls: snap.calls, reused: snap.reused } });
+      else parentPort.postMessage({ id: msg.id, snap });
     } catch (e) {
       parentPort.postMessage({ id: msg.id, error: (e && e.message) || String(e) });
     }
@@ -45,7 +49,7 @@ if (!isMainThread && parentPort) {
       waiting.delete(m.id);
       if (!waiting.size) w.unref();
       if (m.error) p.reject(new Error(m.error));
-      else p.resolve(m.snap);
+      else p.resolve(m.same ? { ...p.have, ...m.same, saved: false } : m.snap);
     });
     w.on("error", (e) => { if (worker === w) worker = null; failAll(e); });
     w.on("exit", (code) => { if (worker === w) worker = null; if (waiting.size) failAll(new Error(`scan worker exited (${code})`)); });
@@ -63,7 +67,7 @@ if (!isMainThread && parentPort) {
   // cannot be stopped, and the next walk gets a new one. NOT walked again on the main
   // thread: that would hang the server on the same drive.
   const WALK_TIMEOUT_MS = 10 * 60 * 1000;
-  const walk = (opts, { reset = false, timeoutMs = WALK_TIMEOUT_MS } = {}) => {
+  const walk = (opts, { have = null, reset = false, timeoutMs = WALK_TIMEOUT_MS } = {}) => {
     stats.walks++;
     let w;
     try { w = ensure(); } catch (e) { return fallback(opts, e); }
@@ -78,10 +82,10 @@ if (!isMainThread && parentPort) {
         reject(Object.assign(new Error(`the library walk did not finish in ${Math.round(timeoutMs / 1000)} s`), { timeout: true }));
       }, timeoutMs);
       timer.unref?.();
-      waiting.set(id, { resolve: (v) => { clearTimeout(timer); resolve(v); }, reject: (e) => { clearTimeout(timer); reject(e); } });
+      waiting.set(id, { have, resolve: (v) => { clearTimeout(timer); resolve(v); }, reject: (e) => { clearTimeout(timer); reject(e); } });
       w.ref(); // held while a walk is out (a script with nothing else to do waits for it)
       try {
-        w.postMessage({ type: "walk", id, opts, reset });
+        w.postMessage({ type: "walk", id, opts, reset, have: have && have.hash });
       } catch (e) {
         waiting.delete(id);
         reject(e);

@@ -1137,7 +1137,7 @@ const scanAsync = ({ force = false, full = false, walk = true } = {}) => {
         if (read) try {
           const full = workerWalks++ % FULL_WALK_EVERY === 0 || asyncFull;
           asyncFull = false;
-          snap = keepDownRoots(await scanworkerLib().walk(walkOpts(!full)), downRoots());
+          snap = keepDownRoots(await scanworkerLib().walk(walkOpts(!full), { have: lastSnap }), downRoots());
         } catch (e) {
           // the walk did not come back in time (a drive that stopped answering mid-walk): this
           // round is given up, the index stays as it was

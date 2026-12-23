@@ -449,17 +449,20 @@ scanner.events.on("enriched", async (info) => {
   // and each "ask again" makes every connected app refetch the library, its state and
   // Home.
   if (scanner.enrichedChanged(info)) realtime.libraryUpdated();
+  const { work } = scanner;
+  const sublang = require("./src/media/sublang");
+  const subaudio = require("./src/media/subaudio");
   // Now that embedded-subtitle info is known, queue OCR for bitmap-only videos
-  for (const v of await scanner.work.ocr()) ocr.enqueue(v.path, v.name);
+  for (const v of await work.ocr()) ocr.enqueue(v.path, v.name);
   // …and read the language of the subtitle tracks nothing names off their
   // text, so the menu says "Spanish", not "Track 7" (media/sublang.js)
-  for (const job of await scanner.work.language()) require("./src/media/sublang").enqueue(job);
+  for (const job of await work.language()) sublang.enqueue(job);
   // …and line sidecars up against the video's own text track, where it has
   // one (a provider's file timed for another release — media/subsync.js)
-  for (const job of await scanner.work.subtitleSync()) require("./src/media/sublang").enqueue(job);
+  for (const job of await work.subtitleSync()) sublang.enqueue(job);
   // …and line every sidecar up with what is SAID in the film (Hebrew first;
   // media/subaudio.js — applied only when confident, embedded tracks scored only)
-  for (const job of await scanner.work.audioSync()) require("./src/media/subaudio").enqueue(job);
+  for (const job of await work.audioSync()) subaudio.enqueue(job);
 });
 // What the background passes learn (a title's words and poster, a subtitle's language
 // or timing, an OCR'd track) reaches the library in ONE rescan per burst: a pass
@@ -709,7 +712,7 @@ server.listen({ port: config.PORT, backlog: 4096 }, () => {
   try { require("./src/lib/warmup").warm(); } catch {}
   // The first walk of the folders, now that the port is ours.
   const fromSaved = !!scanner.index.scannedAt;
-  scanner.scanAsync({ force: true })
+  scanner.scanAsync()
     .catch((e) => { console.warn(`[scan] first walk failed (${(e && e.message) || e}); reading the folders here`); scanner.scan(); })
     .then(() => {
       scanner.enrich();
