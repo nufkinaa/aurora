@@ -236,3 +236,21 @@ test("the empty mount point of a drive that is not mounted is no emptied library
   await scanner.scanAsync();
   assert.deepEqual(missing(), []);
 });
+
+test("nothing asks a drive that does not answer whether a file is there", async (t) => {
+  const drives = H.S("lib/drives");
+  const a = put(movies, "Alpha (2001)", "Alpha (2001).mkv");
+  const b = put(second, "Beta (2002)", "Beta (2002).mkv");
+  H.config.LIBRARIES.movies = [movies, second];
+  scanner.scan();
+  t.mock.method(drives, "isDown", (p) => String(p).startsWith(second));
+  const asked = [];
+  for (const name of ["existsSync", "readdirSync", "statSync"]) {
+    const real = fs[name];
+    t.mock.method(fs, name, (p, ...rest) => { if (String(p).startsWith(second)) asked.push(`${name} ${p}`); return real(p, ...rest); });
+  }
+  await scanner.scanOf([a, b]);
+  await scanner.scanOf(b);
+  assert.deepEqual(asked, []);
+  assert.ok(film("Alpha") && film("Beta"), "its titles stay listed");
+});

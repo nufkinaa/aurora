@@ -1124,7 +1124,7 @@ const pruneProbes = (snap) => {
 
 // The last walk with these titles' folders read anew; null: a whole walk is needed
 const patched = function* (paths) {
-  const folders = [].concat(paths || []).filter(Boolean);
+  const folders = [].concat(paths || []).filter((f) => f && !isDownRoot(f));
   const snap = folders.length && lastSnap && lastSnap.sums ? yield* scanwalk.patching(lastSnap, { ...walkOpts(false), folders }) : null;
   return snap ? keepUnread(snap) : null;
 };
