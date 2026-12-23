@@ -77,16 +77,6 @@ object DownloadNotices {
     }
   }
 
-  fun enabled(ctx: Context) = prefs(ctx).getBoolean(KEY_ON, true)
-
-  /** Writes [KEY_SINCE] once — the line before which nothing is announced. */
-  fun seed(ctx: Context) {
-    synchronized(lock) {
-      val p = prefs(ctx)
-      if (!p.contains(KEY_SINCE)) p.edit().putLong(KEY_SINCE, System.currentTimeMillis() - SEED_SLACK_MS).apply()
-    }
-  }
-
   /**
    * Called whenever the app says who is on this TV (HomeScreenRows.configure).
    * A different profile than last time starts from now: its older downloads
