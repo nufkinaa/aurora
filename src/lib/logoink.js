@@ -72,6 +72,7 @@ const ffmpeg = (args, maxBuffer) => spawner().run(config.FFMPEG, ["-v", "error",
 // Beside the picture: `<file>.ink`, empty when it is fine as it is, else the readable one.
 const done = new Map(); // file -> promise of the path to send
 const MAX = 4000;
+const AGAIN_MS = 10 * 60 * 1000; // one nobody could look at (the machine was too busy) is looked at again
 // Judged before this moment: by an older rule, so once more.
 const RULE_SINCE = Date.parse("2026-12-23T03:00:00Z");
 // (part of the name its sizes are kept under, so a new rule makes them afresh)
@@ -97,6 +98,7 @@ const readable = (file) => {
     p = look(file).catch(() => file);
     if (done.size >= MAX) done.clear();
     done.set(file, p);
+    p.then(() => { if (!judged(file)) setTimeout(() => { if (done.get(file) === p) done.delete(file); }, AGAIN_MS).unref(); });
   }
   return p;
 };

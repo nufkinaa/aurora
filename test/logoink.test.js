@@ -70,3 +70,29 @@ test("the readable one is made beside the picture, once, and what is see-through
     fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 });
+
+test("a name nobody could look at (the machine was too busy) is looked at again later, and no screen keeps the dark one for a week", async (t) => {
+  const extart = require("../src/lib/extart");
+  const url = "https://images.metahub.space/logo/medium/tt7654321/img";
+  const file = extart.fileOf(url);
+  fs.writeFileSync(file, "a black name");
+  t.after(() => { for (const f of [file, `${file}.ink`]) fs.rmSync(f, { force: true }); forget(file); });
+  const black = Buffer.alloc(240 * 80 * 4, Buffer.from([10, 10, 12, 255]));
+  let busy = true;
+  t.mock.method(require("../src/lib/spawner"), "run", async (_cmd, args) => {
+    if (busy) return { code: null, stdout: Buffer.alloc(0), timedOut: true };
+    const to = args[args.length - 1];
+    if (to !== "-") fs.writeFileSync(to, "a white name");
+    return { code: 0, stdout: to === "-" ? black : Buffer.alloc(0) };
+  });
+  t.mock.method(require("../src/lib/imgvariant"), "variant", async () => null);
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const first = {};
+  assert.equal((await extart.makeSize(url, 480, first)).file, file);
+  assert.equal(first.shed, true, "kept for a minute only");
+  busy = false;
+  t.mock.timers.tick(10 * 60 * 1000);
+  const later = {};
+  assert.equal((await extart.makeSize(url, 480, later)).file, `${file}.ink`);
+  assert.equal(later.shed, undefined);
+});
