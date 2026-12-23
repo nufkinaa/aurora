@@ -361,7 +361,7 @@ module.exports = {
   "settings.password": "wp",
   "settings.recommend": "w",
   "settings.ready": "tp", // Tell me when it's ready (the person's; the site's is settings.toggle)
-  "settings.report": "tp",
+  "settings.report": "t",
   "settings.signout": "t",
   "settings.signout.all": "wp",
   "settings.signout.one": "wp",
@@ -390,7 +390,7 @@ module.exports = {
   "settings.usagestats": "t",
   "settings.usage": "wp",
   "settings.wifi": "wp",
-  "settings.whatsnew": "wtp",
+  "settings.whatsnew": "wt",
   // taste (the swipe picker, #/taste)
   // "What do we watch tonight?" (screens/group.js, TV and phone GroupPick.tsx)
   "group.join": "wtp",
@@ -460,8 +460,8 @@ module.exports = {
   "tvbar.playpause": "wp",
   // you (your page)
   "you.new": "wp",
-  "you.report": "w",
-  "you.settings": "wp",
+  "you.report": "wp",
+  "you.settings": "w",
   "you.signout": "wp",
   "you.switch": "wp",
   "door.back": "wp", // the arrow of a page of the door

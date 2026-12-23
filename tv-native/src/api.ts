@@ -228,6 +228,8 @@ export type WatchedTitle = {
   finished: boolean;
   at: number;
 };
+/** An older server sends all the lines and no counts. */
+export type Mine = {items: WatchedTitle[]; movies?: number; shows?: number; loved?: number; sec?: number};
 export type HeroItem = {
   id: string;
   // Optional because Continue Watching sends EPISODES, and an episode row from
@@ -2008,6 +2010,8 @@ export const api = {
     historyWrite(post<{ok: boolean; count: number}>(`/api/profiles/${profileId}/progress/mark`, {items})),
   // Everything this person has watched, one line per film or show; one line gone, or (no key) all of it.
   watchHistory: (profileId: string) => request<{items: WatchedTitle[]}>(`/api/profiles/${profileId}/watch-history`),
+  // The page "You": the newest of it, and how much there is in all (in Children mode the lines alone).
+  mine: (profileId: string) => request<Mine>(`/api/profiles/${profileId}/watch-history?n=15`),
   forgetHistory: (profileId: string, key?: string) =>
     historyWrite(request<{ok: boolean}>(`/api/profiles/${profileId}/watch-history${key ? `/${encodeURIComponent(key)}` : ''}`, {method: 'DELETE'})),
   // What a saved copy played with no server (phone/offline/store.ts): the

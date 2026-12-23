@@ -101,7 +101,7 @@ input[type="search"]::-webkit-search-cancel-button { display: none; }
 .menu:focus, .menu:focus-visible { outline: none; }
 /* Aurora's own word, last (it wraps in the width that is there) */
 .voice { margin: 0; width: 0; min-width: 100%; color: var(--ink-2); line-height: 1.45; text-wrap: pretty; opacity: 0; transition: opacity .4s ease; } .voice.on { opacity: 1; } .voice:empty { display: none; }
-.menu .voice { padding: 10px 14px 9px; font-size: .92rem; } .you .voice { padding: 20px 2px 0; }
+.menu .voice { padding: 10px 14px 9px; font-size: .92rem; } :is(.you, .set-main) .voice { padding: 26px 0 0; }
 .menu-title { padding: 8px 13px 10px; font-weight: 700; font-size: 1.1rem; letter-spacing: -.02em; }
 /* one line that wants a word with you: somebody is watching, your year is ready */
 .note { display: flex; align-items: center; margin: 0 var(--x) 30px; border-bottom: 1px solid var(--line); }
