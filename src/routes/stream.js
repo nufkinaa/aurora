@@ -729,7 +729,13 @@ router.get("/stream/transcode/:id/jit/:file", async (req, res) => {
     // player can only retry)
     if (jit.declinedReason(key)) return res.status(404).send("No usable index in this file");
     const cut = jit.cutFromQuery(req.query.cut);
-    const table = jit.cutOf(await libraryTable(entry, key, st.size).catch(() => null), cut);
+    let table = null;
+    try { table = jit.cutOf(await libraryTable(entry, key, st.size), cut); } catch {
+      // (it could not be read just now, which says nothing about the file: the player leaves this
+      // stream for good at a 404, and asks again at a 503)
+      res.setHeader("Retry-After", "2");
+      return res.status(503).send("The film cannot be read right now");
+    }
     if (!table) return res.status(404).send("No usable index in this file");
     // fMP4 producers get their own dir — same table, different segment
     // files; so does every rendition of the ladder, and every audio track.

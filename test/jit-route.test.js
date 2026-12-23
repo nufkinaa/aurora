@@ -73,3 +73,13 @@ test("who leaves while the film's index is still being read: nothing is made for
   await new Promise((r) => setTimeout(r, 300));
   assert.deepEqual([...J.jobs.keys()], []);
 });
+
+test("an index that cannot be read just now is no film without one: 503 (a player leaves the stream for good at a 404)", { skip }, async () => {
+  const id = newFilm();
+  fs.promises.open = async (f, ...a) => { if (String(f).includes(id)) throw Object.assign(new Error("EBUSY"), { code: "EBUSY" }); return real.open.call(fs.promises, f, ...a); };
+  const r = await get(id, "seg00003.ts");
+  assert.equal(r.status, 503);
+  assert.ok(Number(r.headers["retry-after"]) > 0);
+  fs.promises.open = real.open;
+  assert.equal((await get(id, "seg00003.ts")).status, 200);
+});
