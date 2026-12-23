@@ -48,7 +48,6 @@ let delay = RECONNECT_FIRST_MS;
 let restartWaitMs = 0;
 let restartTries = 0;
 let timer: ReturnType<typeof setTimeout> | null = null;
-let waitMs = 0;
 let identity: {id: string; name: string; avatar?: string | null; avatarImage?: string | null} | null = null;
 
 export const onMessage = (type: string, fn: Handler) => {
@@ -205,7 +204,7 @@ AppState.addEventListener('change', s => {
     if (timer) clearTimeout(timer);
     timer = null;
     open();
-  } else if (!ws) onTheTvsClock();
+  }
 });
 
 const hello = () => {
@@ -317,6 +316,7 @@ const again = () => {
   later(reconnectWait(delay));
   delay = nextReconnectStep(delay);
 };
+let waitMs = 0;
 const later = (ms: number) => {
   waitMs = ms;
   timer = setTimeout(open, ms);
@@ -328,6 +328,7 @@ const onTheTvsClock = () => {
   const mine = timer;
   if (mine && !isPhone() && !foreground()) nativeRemote.after(waitMs).then(ok => ok && timer === mine && open());
 };
+AppState.addEventListener('change', () => wanted && !halted && !ws && onTheTvsClock());
 /** Is the server in a restart it announced (and the first tries not yet spent)? */
 export const serverRestarting = () => restartTries > 0;
 

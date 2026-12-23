@@ -82,9 +82,10 @@ export default function ProfileGate({onChosen, notice}: {
       // (a TV just woken: the faces may still be on their way; one that was on before the server: asked for again)
       if (wallRef.current.loadError) wallRef.current.retry();
       for (let i = 0; i < 30 && !wallRef.current.profiles; i++) await new Promise<void>(r => setTimeout(r, 100));
+      if (!wallRef.current.profiles) return 'error';
       const w = wallRef.current;
       const p = (w.profiles || []).find(x => x.id === profileId);
-      if (!p) return w.profiles ? 'missing' : 'error';
+      if (!p) return 'missing';
       if (p.locked) return 'locked';
       setInstead(null);
       w.setPwFor(null);

@@ -3,8 +3,8 @@
 import {act} from 'react-test-renderer';
 import {back, close, drawn, episode, film, key, last, mockBack, mockFocus, mockPlayed, mockSent, mockServer, mockVideo, nav, next, open, press, report, said, start, told, wait} from './player-rig';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import {cueBeside, cueRoom} from '../../src/playback/face/Face';
 import {openReport, overlayOpen} from '../../src/overlay';
+import {cueBeside, cueRoom} from '../../src/playback/face/Face';
 import {activePlayer} from '../../src/remote/player';
 
 describe('while it plays', () => {
