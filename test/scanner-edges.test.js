@@ -270,6 +270,18 @@ test("a poster named after the film is the poster, not the wide picture or the l
   assert.equal(cover("Gamma"), "a picture of ours.jpg");
 });
 
+test("a sample or a trailer is no version of the film, and does not cost it its subtitles; a release's Sample folder is no episode", () => {
+  for (const f of ["Alpha (2001).mkv", "Alpha (2001)-trailer.mkv", "sample.mkv", "2_English.srt"]) put(movies, "Alpha (2001)", f);
+  put(movies, "The Trailer (2010)", "The Trailer.mkv");
+  put(shows, "Gamma", "Gamma.S01E01.1080p", "Gamma.S01E01.1080p.mkv");
+  put(shows, "Gamma", "Gamma.S01E01.1080p", "Sample", "gamma.s01e01.sample.mkv");
+  scanner.scan();
+  assert.equal(film("Alpha").copies, undefined);
+  assert.deepEqual(film("Alpha").subtitles.map((t) => t.label), ["English"]);
+  assert.ok(film("The Trailer"));
+  assert.equal(show("Gamma").episodeCount, 1);
+});
+
 // ---------- a library folder whose drive is away (lib/libroots.js) ----------
 test("the empty mount point of a drive that is not mounted is no emptied library", async () => {
   const libroots = H.S("lib/libroots");

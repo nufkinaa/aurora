@@ -417,7 +417,7 @@ const findSubtitleFiles = (dir, videoFile, extraDirs = []) => {
     // ("Dune (2).Hebrew.srt" begins with "Dune" too, and is the second copy's)
     const longer = videos.filter((v) => v.base.length > videoBase.length && subtitleBelongsTo(v.base, videoBase));
     let result = subs.filter((f) => subtitleBelongsTo(f.base, videoBase) && !longer.some((v) => subtitleBelongsTo(f.base, v.base)));
-    if (!result.length && !matchedOnly && !videos.some((v) => v.name !== videoFile)) {
+    if (!result.length && !matchedOnly && !videos.some((v) => v.name !== videoFile && !isPiece(v.name))) {
       const own = parseEpisode(videoFile);
       result = subs.filter((f) => {
         const its = parseEpisode(f.name);
@@ -685,7 +685,8 @@ const isCopyName = (fileName) => {
 };
 // …and a piece of it ("Film-trailer.mkv", "sample.mkv") after both.
 const PIECE = /(?:^|[\s._-])(?:sample|trailer)$/i;
-const lateness = (fileName) => (PIECE.test(path.basename(fileName, path.extname(fileName))) ? 2 : isCopyName(fileName) ? 1 : 0);
+const isPiece = (fileName) => PIECE.test(path.basename(fileName, path.extname(fileName)));
+const lateness = (fileName) => (isPiece(fileName) ? 2 : isCopyName(fileName) ? 1 : 0);
 const copyLastCompare = (a, b) => lateness(a) - lateness(b) || naturalCompare(a, b);
 
 // What belongs to one FILE of a film (the rest belongs to the film).
@@ -738,7 +739,8 @@ const scanMovies = function* () {
       const videos = listDir(dir)
         .filter((e) => e.isFile() && hasExt(e.name, config.VIDEO_EXTENSIONS))
         .map((e) => e.name)
-        .sort(copyLastCompare);
+        .sort(copyLastCompare)
+        .filter((name, i) => i === 0 || !isPiece(name)); // (a trailer or a sample is no version of the film)
       if (videos.length === 0) continue;
 
       const file = filmFile(root, dir, videos[0]);
@@ -811,7 +813,7 @@ const scanShows = function* () {
         for (const e of listDir(dir)) {
           const abs = path.join(dir, e.name);
           if (e.isDirectory()) {
-            if (!inner(abs)) walk(abs);
+            if (!inner(abs) && !/^samples?$/i.test(e.name)) walk(abs); // (a release's sample: no episode)
           } else if (hasExt(e.name, config.VIDEO_EXTENSIONS)) {
             const rel = relTo(root, abs);
             const id = register("video", abs, rel);
