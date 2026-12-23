@@ -42,6 +42,7 @@ test("names in any letters are people of their own, and an accent is not another
     { name: "Penelope Cruz", photo: "p.jpg" },
   ]);
   assert.deepEqual(out.map((p) => [p.name, p.role, p.photo]), [["ליאור אשכנזי", "אבא", null], ["שירה האס", "אמא", null], ["김선영", "Mother", null], ["Penélope Cruz", "Raimunda", "p.jpg"]]);
+  assert.equal(x.mergePeople([{ name: "राम कपूर" }, { name: "रमा कपूर" }]).length, 2, "the vowels of Hindi are marks, and part of the name");
   assert.deepEqual(x.billedFirst([{ name: "ליאור אשכנזי" }, { name: "שירה האס" }], ["שירה האס"]).map((p) => p.name), ["שירה האס", "ליאור אשכנזי"]);
 });
 

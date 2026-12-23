@@ -51,8 +51,9 @@ const { stripHtml } = require("../lib/htmltext");
 const list = (v) => (Array.isArray(v) ? v : v ? String(v).split(/,\s*/) : []).map((s) => String(s).trim()).filter(Boolean);
 
 // ---------- people ----------
-// A name in any letters (Hebrew, Korean), its accents aside: Penélope is Penelope.
-const norm = (s) => String(s || "").normalize("NFD").replace(/\p{M}+/gu, "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+// A name in any letters (Hebrew, Korean), its accents aside: Penélope is Penelope. (Only a
+// Latin letter's marks are accents: the vowels of Hindi and Thai are marks too, राम is not रमा.)
+const norm = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]+/g, "").toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").trim();
 // { name, role, photo } — one entry per person (a second character is folded
 // into the first: "Jesse Plemons — Robert Daly / Captain Daly").
 const mergePeople = (people, max = 40) => {
