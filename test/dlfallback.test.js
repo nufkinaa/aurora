@@ -123,6 +123,14 @@ test("files: a word like 'extras' or 'trailer' in the release's name or the titl
   assert.equal(S("Show", 2, 7, ["Show.S02E07.sample.mkv", 2e7]).verdict, "fake");
 });
 
+test("probe: a film the catalogue says is short may be short", () => {
+  const seven = { video: true, duration: 7 * 60 };
+  assert.equal(F.checkProbe(seven, { type: "movie", minutes: 7 }, 90e6), null);
+  assert.match(F.checkProbe(seven, { type: "movie", minutes: 0 }, 90e6), /sample/, "not known: as before");
+  assert.match(F.checkProbe(seven, { type: "movie", minutes: 110 }, 90e6), /sample/);
+  assert.match(F.checkProbe({ video: true, duration: 60 }, { type: "movie", minutes: 7 }, 9e6), /sample/, "a sample of the short film");
+});
+
 test("probe: no picture, damaged, or a short small sample is not the film; a timeout is not held against it", () => {
   assert.equal(F.checkProbe(null, { type: "movie" }), null);
   assert.match(F.checkProbe({ invalid: true }, { type: "movie" }), /damaged/);

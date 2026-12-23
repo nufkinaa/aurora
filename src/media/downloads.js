@@ -136,6 +136,11 @@ const seams = {
     const meta = await Promise.race([discover.meta(kind, job.imdbId).catch(() => null), new Promise((r) => { const t = setTimeout(() => r(null), 2500); t.unref?.(); })]);
     return (meta && meta.originalLanguage) || null;
   },
+  // how long the film is, in minutes, as its page said (0: not known)
+  minutes: (job) => {
+    const meta = job.imdbId && job.type !== "show" ? require("./discover").metaCached("movie", job.imdbId) : null;
+    return (meta && require("./whichfilm").minutesOf(meta.runtime)) || 0;
+  },
   // does this person want to hear when a download of theirs lands (Settings →
   // "Tell me when a download is ready", prefs.readyNotice; on unless switched off)
   readyNotice: (who) => {
@@ -1722,7 +1727,7 @@ const completeJob = async (job, rec, file, engineStatus) => {
   // bytes, a renamed sample): ffprobe says, before anything lands in the library
   // (dlfallback.checkProbe).
   const facts = await seams.probe(file.path);
-  const bad = dlfallback.checkProbe(facts, job, file.length);
+  const bad = dlfallback.checkProbe(facts, { type: job.type, minutes: seams.minutes(job) }, file.length);
   if (bad) throw Object.assign(new Error(bad), { fakeFile: true });
   if (active.get(job.id) !== rec) throw Object.assign(new Error("stopped before it was copied"), { quiet: true });
   // Is it in the language it was fetched for? (media/langcheck.js) A copy

@@ -206,14 +206,15 @@ const checkFiles = (files, job) => {
 
 // After the bytes are in: what the file itself says (media/downloads.js seams.probe:
 // { video: bool, duration: s, invalid: bool }). → null when it is fine, else why it
-// is not a film. A probe that timed out is never held against a copy.
+// is not a film. A probe that timed out is never held against a copy. `job.minutes`: how
+// long the catalogue says the film is (0: not known): a short film is short.
 const checkProbe = (facts, job, sizeBytes = 0) => {
   if (!facts) return null;
   if (facts.invalid) return "the file is damaged or not a video at all";
   if (!facts.video) return "it has no picture";
   const d = Number(facts.duration) || 0;
   // a sample: short AND small (a real short episode is still a normal size)
-  const floor = job.type === "show" ? 90 : 10 * 60;
+  const floor = job.type === "show" ? 90 : Math.min(10 * 60, job.minutes > 0 ? job.minutes * 30 : Infinity);
   if (d > 0 && d < floor && (Number(sizeBytes) || 0) < 300e6) return `it is only ${Math.max(1, Math.round(d / 60))} min long — a sample, not the ${job.type === "show" ? "episode" : "film"}`;
   return null;
 };

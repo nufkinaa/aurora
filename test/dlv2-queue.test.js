@@ -385,6 +385,27 @@ test("a film whose title has a word for extras in it is the film", async () => {
   assert.deepEqual(badreleases.forTitle(req.imdbId), []);
 });
 
+test("a short film lands: the catalogue knows it is seven minutes long", async () => {
+  await reset();
+  const [A, B] = ["a", "b"].map(HASH);
+  engine.define(A);
+  engine.define(B);
+  const req = movie(A);
+  sources[req.imdbId] = [source(A), source(B)];
+  probes[path.join(engine.stagingDir(A), "file1.mkv")] = { invalid: false, video: true, duration: 7 * 60 };
+  const known = D.seams.minutes;
+  D.seams.minutes = () => 7;
+  try {
+    const j = downloads.create(req).job;
+    await flush();
+    engine.set(A, 1, "all", { speed: 1e6, seeders: 3, connections: 3 });
+    await run(10);
+    await until(() => jobOf(j.id).status === "done" || jobOf(j.id).infoHash !== A, "the short film");
+    assert.equal(jobOf(j.id).infoHash, A);
+    assert.equal(libraryFiles(jobOf(j.id)).length, 1);
+  } finally { D.seams.minutes = known; }
+});
+
 test("the bytes are all there and ffprobe says it is not a film: nothing lands, the next copy", async () => {
   await reset();
   const [A, B] = ["a", "b"].map(HASH);
