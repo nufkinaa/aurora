@@ -13,6 +13,14 @@ const crypto = require("crypto");
 const config = require("../config");
 const { JsonStore } = require("./jsonstore");
 
+// A browser that was called reads everything that waits for it. So one called and not here
+// yet is not called again (a season landing is a message per episode), and of the calls a
+// phone was off for, the push service keeps the last one (TOPIC): every call that finds
+// nothing left to say shows "Something new is ready", since a browser must show something.
+const ON_ITS_WAY_MS = 60 * 1000;
+const TOPIC = "aurora";
+const called = new Map(); // subscription's key -> when it was called, until it comes to read
+
 const store = new JsonStore(path.join(config.DATA_DIR, "push.json"), { vapid: null, subs: [], pending: {} });
 const b64u = (buf) => Buffer.from(buf).toString("base64url");
 const MAX_PENDING = 5;
@@ -147,6 +155,7 @@ const countFor = (profileId) => (store.data.subs || []).filter((s) => s.profileI
 
 // What the service worker reads when the tickle lands — and clears.
 const takePending = (key) => {
+  called.delete(key);
   const p = store.data.pending || {};
   const list = (p[key] || []).filter((m) => Date.now() - m.at < PENDING_TTL_MS);
   if (p[key]) {
@@ -157,6 +166,9 @@ const takePending = (key) => {
 };
 
 const tickle = async (sub) => {
+  if (Date.now() - (called.get(sub.key) || 0) < ON_ITS_WAY_MS) return;
+  called.set(sub.key, Date.now());
+  let came = false;
   try {
     if (!okEndpoint(sub.endpoint)) return void unsubscribe(sub.endpoint); // never POST anywhere else
     const r = await require("./upstream").fetch(sub.endpoint, { // timeout, a fair share per push service, its breaker
@@ -165,11 +177,13 @@ const tickle = async (sub) => {
       headers: {
         TTL: "86400",
         Urgency: "normal",
+        Topic: TOPIC,
         "Content-Length": "0",
         Authorization: `vapid t=${jwtFor(sub.endpoint, sub.origin)}, k=${vapid().publicKey}`,
       },
       timeoutMs: 10000,
     });
+    came = r.ok;
     // one tally per outcome, for the healer ("subscriptions failing in bulk")
     try { require("./signals").hit("push", r.status === 404 || r.status === 410 ? "gone" : r.ok ? "ok" : `fail:${r.status}`); } catch {}
     if (r.status === 404 || r.status === 410) unsubscribe(sub.endpoint);
@@ -181,6 +195,8 @@ const tickle = async (sub) => {
   } catch (e) {
     try { require("./signals").hit("push", "fail:network"); } catch {}
     console.warn("[push] send failed:", e && e.message);
+  } finally {
+    if (!came) called.delete(sub.key);
   }
 };
 

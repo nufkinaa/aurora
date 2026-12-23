@@ -36,6 +36,7 @@ const stubFetch = () => {
 };
 const reset = () => {
   sent.length = 0;
+  for (const ep of [EP, EP2]) push.takePending(keyOf(ep)); // (whoever was called has come)
   store.data.subs = [];
   store.data.pending = {};
 };
@@ -87,8 +88,7 @@ test("a word from somebody goes to the phone only when Aurora is nowhere in fron
     const n = [1, 2, 3].map((i) => push.nudge("p-w", { title: `Dana recommended Film ${i}` }, { kind: "rec", aDay: 2 }));
     assert.deepEqual(n, [1, 1, 0]);
     assert.equal(push.nudge("p-w", { title: "Dana is watching Arrival" }), 1, "another kind has its own count");
-    await flush();
-    assert.equal(sent.length, 3);
+    assert.equal(push.takePending(keyOf(EP)).length, 3);
   } finally {
     realtime.inFront = was;
     global.fetch = realFetch;
@@ -209,3 +209,32 @@ test("\"Notifications are on for this device\" is said on the device they were s
     assert.deepEqual(push.takePending(keyOf(EP)), []);
     assert.deepEqual(push.takePending(keyOf(EP2)).map((m) => m.body), ["Notifications are on for this device."]);
   }));
+
+test("three episodes land at once: the phone is called once and reads all three; the next message calls it again", async () => {
+  reset();
+  const topics = [];
+  global.fetch = async (url, init) => { topics.push(new Headers(init.headers).get("topic")); return new Response(null, { status: 201 }); };
+  try {
+    push.subscribe("p-a", EP, "ua");
+    for (const e of [1, 2, 3]) push.send("p-a", { title: `Haven · S1 E${e}`, tag: `dl-${e}` });
+    await flush();
+    assert.equal(topics.length, 1, "a second call would find nothing left and say \"Something new is ready\"");
+    assert.ok(/^[\w-]{1,32}$/.test(topics[0]), "of the calls a phone was off for, the push service keeps the last");
+    assert.equal(push.takePending(keyOf(EP)).length, 3);
+    push.send("p-a", { title: "Haven · S1 E4", tag: "dl-4" });
+    await flush();
+    assert.equal(topics.length, 2);
+
+    // a call that did not go out does not hold the next one back
+    push.takePending(keyOf(EP));
+    global.fetch = async () => { topics.push(null); throw new Error("no line"); };
+    push.send("p-a", { title: "Haven · S1 E5" });
+    await flush();
+    push.send("p-a", { title: "Haven · S1 E6" });
+    await flush();
+    assert.equal(topics.length, 4);
+  } finally {
+    global.fetch = realFetch;
+    reset();
+  }
+});
