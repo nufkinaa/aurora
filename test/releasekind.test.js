@@ -46,6 +46,8 @@ test("every pre-release marker is read, whatever the separators", () => {
     ["Some Film 2026 1080p HC WEBRip", "hc"],
   ];
   for (const [title, want] of cases) assert.equal(pre(title), want, title);
+  // …written as two words
+  for (const [name, want] of [["Moana 2 2024 Cam Rip x264", "cam"], ["Film.2026.720p.Hd.Cam", "cam"], ["Napoleon.2023.720p.Pre-DVD", "telesync"], ["Film.2026.Pre-DVDRip", "telesync"], ["Film.2026.Tele-Sync.x264", "telesync"], ["Film 2026 Tele Cine", "telecine"]]) assert.equal(pre(name), want, name);
   // a marker that says what it is anywhere — even before a year, or with none
   assert.equal(pre("HDCAM Some Film"), "cam");
   assert.equal(pre("[HDTS] Some Film 2026"), "telesync");
@@ -94,6 +96,7 @@ test("names that only LOOK like a marker are not one", () => {
     "TC.The.Story.2019.1080p.WEB",
     "Some.Film.2026.1080p.WEB-DL.ts",                   // a file extension
     "movie.ts",
+    "Some Film 2026 HD.ts",
     "Some.Film.2026.1080p.TCM.Broadcast",               // TCM is not TC
     "Some.Film.2026.1080p.HCTV",                        // HCTV is not HC
     "Hardcore.Henry.2015.1080p.BluRay",                 // hardcore is not hardcoded
