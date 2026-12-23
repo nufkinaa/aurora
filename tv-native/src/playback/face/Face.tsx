@@ -25,12 +25,14 @@ const cardOf = (p: Session) => {
   const s = p.s;
   return s.stop ? StopCard : s.upNext ? NextCard : s.how ? HowCard : s.series ? SeriesCard : null;
 };
+/** The line of news. (How the matching of the subtitles ended is said in their panel while that is open.) */
+const newsOf = ({s}: Session) => s.note || (s.timing?.done && s.panel !== 'sound' ? s.timing : null);
 const beforeFilm = (p: Session) => !p.s.pictured || !!p.s.error || !!p.s.loadErr;
 
 /** How far the subtitles stand from the foot of the picture. */
 export const cueRoom = (p: Session) => {
   if (cardOf(p)) return CARD_TOP;
-  const over = p.s.note || p.s.skip ? NEWS_H : 0; // above a line of news too, wherever that stands
+  const over = newsOf(p) || p.s.skip ? NEWS_H : 0; // above a line of news too, wherever that stands
   return p.s.controls && !p.s.panel ? HIGH + over : over ? LOW + over : 48;
 };
 /** What a panel takes of the picture's width, with the most of its soft edge: the subtitles stay beside
@@ -66,7 +68,7 @@ export default function Face({p, fxWhy}: {p: Session; fxWhy: string | null}) {
   useLayoutEffect(() => noteOwnFocusMove(), [bar, canSkip, Card, before, s.panel]);
 
   if (s.ended) return <EndScreen p={p} />;
-  const said = s.note || (s.timing?.done && s.panel !== 'sound' ? s.timing : null);
+  const said = newsOf(p);
   return (
     <>
       {bar || canSkip ? null : (

@@ -1,7 +1,7 @@
 // What the TV draws over the film, where two of its things meet: a line of news and the picture of
 // another second, a card and the bar, the skip button and a button somebody is on his way to.
 import {act} from 'react-test-renderer';
-import {drawn, film, key, mockServer, mockVideo, open, report, said, start, wait} from './player-rig';
+import {back, drawn, film, key, mockServer, mockVideo, open, press, report, said, start, wait} from './player-rig';
 import {along} from '../../src/playback/face/Light';
 
 const images = () => drawn().findAll(n => (n.type as unknown) === 'Image' && typeof n.props.source === 'object').map(n => n.props);
@@ -77,4 +77,23 @@ describe('the marker', () => {
     await wait(1200);
     expect(said()).toContain('Start over');
   });
+});
+
+test('the subtitles stand above the word that they were matched to the sound', async () => {
+  mockServer.subtitleResync = {state: 'done', verdict: 'moved', by: 'audio', words: 'Moved 1.8 s later'};
+  const foot = () => drawn().findAll(n => n.props.cues !== undefined && n.props.bottom != null)[0].props.bottom;
+  await open(film);
+  await start();
+  const low = foot();
+  await key('up');
+  await press('Not in time?');
+  await press('Match them to the sound');
+  expect(said()).toContain('Moved 1.8 s later');
+  await back();
+  await back();
+  expect(said()).toContain('Moved 1.8 s later');
+  expect(foot()).toBeGreaterThan(low + 40);
+  await wait(9000);
+  expect(said()).not.toContain('Moved');
+  expect(foot()).toBe(low);
 });
