@@ -275,6 +275,23 @@ test("a variant found once is answered without a filesystem call for the trust w
   }
 });
 
+test("a plain dark picture, a few hundred bytes small, is made once and not at every look", { skip: !config.FFMPEG }, async (t) => {
+  await probeLanded();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-ivdark-"));
+  try {
+    const src = path.join(dir, "dark.jpg");
+    execFileSync(config.FFMPEG, ["-v", "error", "-y", "-f", "lavfi", "-i", "color=c=0x080a10:size=600x900:rate=1:duration=1", "-frames:v", "1", src]);
+    const runs = t.mock.method(require("../src/lib/spawner"), "run");
+    const made = await iv.variant(src, 256, { maxWaitMs: MADE });
+    assert.ok(fs.statSync(made).size < 512, `${fs.statSync(made).size} bytes`);
+    iv.forget();
+    assert.equal(await iv.variant(src, 256, { maxWaitMs: MADE }), made);
+    assert.equal(runs.mock.callCount(), 1);
+  } finally {
+    await cleanUp(dir);
+  }
+});
+
 // Waiting is bounded by time too (server round, 2026-10-18): a request whose
 // variant is not made in time gets the nearest size already made, or the
 // original, at once — marked shed — and the variant is still made, once.

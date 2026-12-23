@@ -457,7 +457,8 @@ const variant = async (src, width, opts = {}) => {
     for (const first of [true, false]) {
       try {
         const s = fs.statSync(file);
-        if (s.size > 512) return { file, old: !!id && now - s.mtimeMs > RENEW_MS };
+        // (a dark or plain picture is a few hundred bytes; a half-made one never gets this name)
+        if (s.size > 0) return { file, old: !!id && now - s.mtimeMs > RENEW_MS };
       } catch {}
       if (!first || !id || !dated || opts.anew) break;
       try { fs.renameSync(path.join(DIR, `${dated}${end}`), file); } catch { break; }
