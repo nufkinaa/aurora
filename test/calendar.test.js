@@ -496,6 +496,21 @@ test("a film put in the list before it had a year: its dates are asked for all t
   assert.ok(warmed.every((f) => availability.isAmbiguous(f, Date.now())), "one that media/availability.js looks up");
 });
 
+test("Save & watch while the catalogue is away: the film's name comes from the person's list, never \"Untitled\"", async (t) => {
+  const torrent = require("../src/media/torrent");
+  t.mock.method(require("../src/lib/torrentgate"), "enabled", () => true);
+  t.mock.method(torrent, "getSources", async () => ({ streams: [{ infoHash: "a".repeat(40), fileIdx: 0, quality: "1080p", seeders: 50, recommended: true }] }));
+  const made = [];
+  const downloads = { list: () => [], create: (f) => { made.push(f); return { job: { id: "j1" } }; } };
+  const discover = { meta: async () => { throw new Error("away"); } };
+  const list = [{ imdbId: "tt0000201", type: "movie", title: "The Lighthouse Road", year: 2026, poster: "p.jpg" }];
+  const r = await calendar.save("p1", { imdbId: "tt0000201", type: "movie" }, modsOf({ list, discover, downloads }));
+  assert.equal(r.ok, true);
+  assert.deepEqual(made.map((f) => [f.title, f.label, f.year, f.poster]), [["The Lighthouse Road", "The Lighthouse Road", 2026, "p.jpg"]]);
+  const no = await calendar.save("p1", { imdbId: "tt0000202", type: "movie" }, modsOf({ list, discover, downloads }));
+  assert.deepEqual([no.ok, no.why, made.length], [false, "sources", 1]);
+});
+
 test("at the window's edges, in the zones furthest from UTC: every hour is on its day or left out", () => {
   for (const tz of ["Pacific/Kiritimati", "Pacific/Pago_Pago", JLM]) {
     const today = dayIn(NOW, tz);

@@ -821,18 +821,22 @@ const save = async (profileId, { imdbId, type, season = null, episode = null } =
   const s = isShow ? parseInt(season, 10) : null;
   const e = isShow ? parseInt(episode, 10) : null;
   if (isShow && !(s > 0 && e > 0)) return { ok: false, why: "bad", line: "That episode couldn't be found." };
-  const meta = await discover.meta(isShow ? "series" : "movie", imdbId).catch(() => null);
+  let meta = await discover.meta(isShow ? "series" : "movie", imdbId).catch(() => null);
+  // (the catalogue is away: the name on the card they pressed, from their own list)
+  if (!meta || !meta.title) meta = titlesOf(profileId, mods).find((t) => t.imdbId === imdbId) || null;
   const title = (meta && meta.title) || "";
   const year = (meta && meta.year) || null;
   if (identity.findLibraryPlayable({ imdbId, type: isShow ? "show" : "movie", title, year, season: s, episode: e })) {
     return { ok: true, state: "have", line: "Already on the server" };
   }
+  const noAnswer = { ok: false, why: "sources", line: "The source provider didn't answer — try again in a moment." };
+  if (!title) return noAnswer; // (never a file called "Untitled")
   const torrent = require("./torrent");
   let streams = [];
   try {
     ({ streams } = await torrent.getSources(isShow ? "series" : "movie", imdbId, year, s, e));
   } catch {
-    return { ok: false, why: "sources", line: "The source provider didn't answer — try again in a moment." };
+    return noAnswer;
   }
   // only copies someone is sharing (the title page drops dead ones the same way)
   const sharing = (streams || []).some((x) => x.seeders > 0) ? streams.filter((x) => x.seeders > 0) : streams || [];
