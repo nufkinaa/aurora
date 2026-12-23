@@ -73,3 +73,47 @@ test("the Pull and Install actions put package-lock.json back, and only it", () 
   assert.deepEqual(pull.steps[1].args, ["pull", "--ff-only", "origin", "master"]);
   assert.deepEqual(install.steps[install.steps.length - 1].args, ["checkout", "--", "package-lock.json"]);
 });
+
+// The hour the answer is kept for. A git that is made up: what is on the disk, what GitHub has.
+const withGit = (t) => {
+  const cp = require("node:child_process");
+  const file = require.resolve("../src/lib/updatecheck");
+  const real = cp.execFile;
+  const now = { disk: "a".repeat(40), github: "a".repeat(40), asked: 0 };
+  cp.execFile = (cmd, args, opts, done) => {
+    if (args[0] === "rev-parse") return setImmediate(done, null, `${now.disk}\n`);
+    if (args[0] === "ls-remote") { now.asked++; return setImmediate(done, now.github ? null : new Error("no line"), now.github ? `${now.github}\trefs/heads/master\n` : ""); }
+    if (args[0] === "merge-base") return setImmediate(done, args[2] === now.disk ? null : new Error("1"));
+    throw new Error(args.join(" "));
+  };
+  delete require.cache[file];
+  const lib = require(file);
+  t.after(() => { cp.execFile = real; delete require.cache[file]; });
+  return { now, lib };
+};
+
+test("pulled and not restarted: said at the next look, not an hour later", async (t) => {
+  const { now, lib } = withGit(t);
+  await lib.captureBoot();
+  now.github = "b".repeat(40);
+  let r = await lib.check();
+  assert.deepEqual([r.available, r.restartNeeded], [true, false]);
+  await lib.check();
+  assert.equal(now.asked, 1, "GitHub is asked once an hour");
+  now.disk = now.github; // "Pull from GitHub", or by hand
+  r = await lib.check();
+  assert.deepEqual([r.available, r.restartNeeded, r.local], [false, true, now.disk]);
+});
+
+test("GitHub out of reach once: asked again in minutes, not in an hour", async (t) => {
+  const { now, lib } = withGit(t);
+  t.mock.timers.enable({ apis: ["Date"], now: 1e12 });
+  now.github = null;
+  assert.equal((await lib.check()).error, "offline");
+  await lib.check();
+  assert.equal(now.asked, 1, "not at every look");
+  now.github = "b".repeat(40);
+  t.mock.timers.tick(6 * 60 * 1000);
+  const r = await lib.check();
+  assert.deepEqual([r.error, r.available], [null, true]);
+});

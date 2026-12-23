@@ -9,6 +9,7 @@ const path = require("path");
 
 const ROOT = path.join(__dirname, "..", "..");
 const CACHE_MS = 60 * 60 * 1000;
+const RETRY_MS = 5 * 60 * 1000; // GitHub could not be asked: tried again sooner
 
 let cache = { at: 0, result: null };
 
@@ -45,7 +46,12 @@ const isAncestor = (sha) =>
   });
 
 const check = async (force = false) => {
-  if (!force && cache.result && Date.now() - cache.at < CACHE_MS) return cache.result;
+  const had = cache.result;
+  if (!force && had && Date.now() - cache.at < (had.error ? RETRY_MS : CACHE_MS)) {
+    // A pull since then changes the whole answer: nothing newer any more, and a restart to do.
+    const local = await git(["rev-parse", "HEAD"]);
+    if (!local || local === had.local) return had;
+  }
   const result = {
     checkedAt: Date.now(),
     available: false,
