@@ -142,10 +142,10 @@ body:has(.player) #toasts { bottom: calc(128px + var(--safe-b)); } /* (the rest 
   .player-who { grid-area: 3 / 1 / 4 / 4; margin-left: -12px; }
 }
 /* A tablet held upright: the card is one low line, so the subtitles under the picture stay free */
-@media (min-width: 761px) and (max-width: 1100px) and (orientation: portrait) {
+@media (--wide) and (max-width: 1100px) and (orientation: portrait) {
   .player-card:not(.big, .end-card) { left: var(--side); width: auto; grid-template-columns: auto 1fr auto; } .player-card:not(.big) > .card-do { grid-column: auto; }
 }
-@media (max-width: 760px) {
+@media (--phone) {
   .player { --side: 16px; --deck: 116px; } .player-top { gap: 6px; padding-left: 8px; padding-right: 8px; padding-top: calc(8px + var(--safe-t)); } .player-name { font-size: 1.1rem; } .player-sub { font-size: .96rem; }
   .player-controls { padding-bottom: calc(8px + var(--safe-b)); } .player-tools { gap: 0; } .track-row { gap: 10px; } .track-time { font-size: .92rem; min-width: 2.9em; }
   .player-ring { width: 104px; height: 104px; margin: -52px; }

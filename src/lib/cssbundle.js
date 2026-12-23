@@ -10,7 +10,7 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 
-const ORDER = ["tokens", "base", "sky", "shell", "kit", "cards", "hero", "title", "browse", "player", "settings", "lists", "remote", "play", "door"].map((n) => `n/${n}.css`);
+const ORDER = ["tokens", "base", "sky", "shell", "kit", "cards", "hero", "title", "browse", "player", "settings", "lists", "remote", "play", "door", "tablet"].map((n) => `n/${n}.css`);
 
 // Strip /* … */ comments and collapse layout whitespace. A small state machine, not
 // a regex: a comment opener inside a string or a url() must be left alone (data:
@@ -59,6 +59,21 @@ const minify = (css) => {
     .join("\n");
 };
 
+// `@custom-media --phone …;` (n/tokens.css) names a kind of screen in one place. No
+// browser knows that rule yet, so wherever an @media line says `(--phone)` it is
+// written out here: once for each of its alternatives.
+const nameScreens = (css) => {
+  const names = [];
+  const spell = (query) => {
+    let list = query.split(",").map((c) => c.trim());
+    for (const [name, ways] of names) list = list.flatMap((c) => (c.includes(name) ? ways.map((w) => c.replace(name, w)) : [c]));
+    return list;
+  };
+  const rest = css.replace(/@custom-media\s+(--[\w-]+)\s+([^;]+);\n?/g, (_, name, query) => { names.push([`(${name})`, spell(query)]); return ""; });
+  if (!names.length) return css;
+  return rest.replace(/@media ([^{]*\(--[^{]*)\{/g, (_, query) => `@media ${spell(query).join(", ")} {`);
+};
+
 const stampOf = (dir) =>
   ORDER.map((f) => {
     try {
@@ -92,7 +107,7 @@ const get = (cssDir) => {
     } catch {}
     parts.push(`/* ${f} */\n${minify(raw)}`);
   }
-  const css = parts.join("\n");
+  const css = nameScreens(parts.join("\n"));
   const hash = crypto.createHash("md5").update(css).digest("hex").slice(0, 10);
   cache = { stamp, css, hash };
   lookedAt = Date.now(); // (the window starts once it is built: a slow build must not eat it)
@@ -124,4 +139,4 @@ const compressed = (cssDir, encoding) => {
   return null;
 };
 
-module.exports = { ORDER, minify, get, compressed, _internals: { lookAgain: () => { lookedAt = 0; } } };
+module.exports = { ORDER, minify, nameScreens, get, compressed, _internals: { lookAgain: () => { lookedAt = 0; } } };

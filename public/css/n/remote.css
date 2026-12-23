@@ -41,11 +41,11 @@ html.remote-open :is(.bar, .dock) { display: none; } html.remote-open #app { pad
 .pick-one .val.done svg { width: 21px; height: 21px; color: #fff; }
 .rm-late { display: flex; align-items: center; gap: 4px; margin-top: 8px; padding-top: 12px; border-top: 1px solid var(--line); } .rm-late > :first-child { flex: 1; color: var(--ink-2); } .rm-late b { min-width: 74px; text-align: center; font-variant-numeric: tabular-nums; }
 
-@media (max-width: 760px) {
+@media (--phone) {
   .tvbar { left: 8px; right: 8px; bottom: calc(var(--dock-h) + 8px); width: auto; }
   html.tv-on #app { padding-bottom: calc(var(--dock-h) + 76px); } html.tv-on #toasts { bottom: calc(var(--dock-h) + 88px); }
 }
-@media (max-width: 760px) and (orientation: portrait) {
+@media (--phone) and (orientation: portrait) {
   .rm-body { grid-template-columns: minmax(0, 1fr); padding: 0; } .rm-now > section, .rm-steer { padding-inline: var(--x); } [data-state="playing"] .rm-now { overflow: visible; } .rm[data-view="now"] .rm-steer, .rm[data-view="pad"] .rm-now { display: none; }
   [data-state="playing"] .rm-playing { justify-content: flex-end; } [data-state="playing"] .rm-playing:has(.rm-stage[hidden]) { justify-content: center; }
   .rm-stage { flex: 1 1 0; aspect-ratio: auto; margin: -60px calc(var(--x) * -1) 0; border-radius: 0; -webkit-mask: linear-gradient(#000 62%, transparent); mask: linear-gradient(#000 62%, transparent); }

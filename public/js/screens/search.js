@@ -2,7 +2,7 @@
 // the rest lies under it, and what comes later is added below: nothing that is
 // on screen moves. On a wide screen you type in the bar (shell.js: aurora-find),
 // on a phone in this screen's own field.
-import { el, $, icons, debounce, restoreScrollY, emptyState, posterImg, viewWidth } from "../ui.js";
+import { el, $, icons, debounce, restoreScrollY, emptyState, posterImg, isPhone } from "../ui.js";
 import { api } from "../api.js";
 import { lite } from "../net.js";
 import { track } from "../usage.js";
@@ -150,7 +150,7 @@ export const renderSearch = async (root) => {
     const known = answers.get(text);
     const grid = titleGrid({ make: (it, i) => card(it, { words, eager: i < 8 }) });
     host.replaceChildren(el("h2", { class: "find-heading" }, /\b(show|shows|series|tv)\b/i.test(text) ? "Shows like that" : "Movies like that"), grid.node);
-    if (!known) grid.wait(viewWidth() <= 760 ? 6 : 7);
+    if (!known) grid.wait(isPhone() ? 6 : 7);
     try {
       const got = known || (await api.aiRecommend(text, 50, "any", "any", pid() || null));
       answers.set(text, got);
@@ -228,7 +228,7 @@ export const renderSearch = async (root) => {
       tidy();
       shown = null;
       body.classList.remove("stale");
-      body.replaceChildren(leadGhost(), el("div", { class: "grid" }, ...placeholders(viewWidth() <= 760 ? 6 : 7)));
+      body.replaceChildren(leadGhost(), el("div", { class: "grid" }, ...placeholders(isPhone() ? 6 : 7)));
     };
     const ghost = setTimeout(() => { if (!shown) outline(); }, 220);
     const done = await runSearch({

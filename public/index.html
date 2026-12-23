@@ -149,6 +149,7 @@
 </head>
 <body>
   <header class="bar" id="bar">
+    <button class="icon-btn focusable" id="back" type="button" data-ui="nav.back" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5.5M11 5.5 4.5 12l6.5 6.5"/></svg></button>
     <a class="brand focusable" href="#/" aria-label="Aurora, home" tabindex="-1"><img src="/icon-180.png" alt="" width="28" height="28">Aurora</a>
     <nav class="tabs" id="tabs" aria-label="Main">
       <a class="focusable" href="#/" data-place="home" data-ui="nav.home" data-t="Home">Home</a>
@@ -163,11 +164,14 @@
 
   <main id="app"></main>
 
-  <!-- phones: five places at the thumb (js/shell.js) -->
+  <!-- at the thumb (js/shell.js): five places on a phone; a tablet has room for Movies, Shows and Search instead of Browse -->
   <nav class="dock" id="dock" aria-label="Main">
     <a class="focusable" href="#/" data-place="home" data-ui="nav.home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" aria-hidden="true"><path d="M10.7 3.6a2 2 0 0 1 2.6 0l6.5 5.6a2 2 0 0 1 .7 1.5V18a2.3 2.3 0 0 1-2.3 2.3H5.8A2.3 2.3 0 0 1 3.5 18v-7.3a2 2 0 0 1 .7-1.5z"/></svg>Home</a>
-    <a class="focusable" href="#/search" data-place="browse" data-ui="nav.search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>Browse</a>
+    <a class="focusable roomy" href="#/movies" data-place="movies" data-ui="nav.movies"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.7 10.2h16.6v7.7a2.4 2.4 0 0 1-2.4 2.4H6.1a2.4 2.4 0 0 1-2.4-2.4z"/><path fill="none" d="M3.7 9.8 3.2 7.6a1.5 1.5 0 0 1 1.1-1.8l13-3.1a1.4 1.4 0 0 1 1.7 1l.4 1.6zM8.3 5l2.2 3.2M13.4 3.8l2.2 3.2"/></svg>Movies</a>
+    <a class="focusable roomy" href="#/shows" data-place="shows" data-ui="nav.shows"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.7 7.6h12.6a2.4 2.4 0 0 1 2.4 2.4v7.6a2.4 2.4 0 0 1-2.4 2.4H5.7a2.4 2.4 0 0 1-2.4-2.4V10a2.4 2.4 0 0 1 2.4-2.4z"/><path fill="none" d="m8 3.6 4 4 4-4"/></svg>Shows</a>
+    <a class="focusable tight" href="#/search" data-place="browse" data-ui="nav.search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>Browse</a>
     <a class="focusable" href="#/list" data-place="list" data-ui="nav.mylist"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 4h11a1 1 0 0 1 1 1v15.2L12 15.6l-6.5 4.6V5a1 1 0 0 1 1-1z"/></svg>My List</a>
+    <a class="focusable roomy" href="#/search" data-place="search" data-ui="nav.search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>Search</a>
     <a class="focusable" href="#/downloads" data-place="downloads" data-ui="nav.downloads"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v10.5m0 0 4.2-4.2M12 14.5l-4.2-4.2M5 19.5h14"/></svg>Downloads</a>
     <a class="focusable" href="#/you" data-place="you" data-ui="nav.you"><span class="face"><span class="avatar"></span><svg class="ring" viewBox="0 0 34 34" aria-hidden="true"><circle cx="17" cy="17" r="15.9"/><circle cx="17" cy="17" r="15.9" pathLength="100"/></svg></span>You</a>
   </nav>

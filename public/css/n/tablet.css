@@ -1,0 +1,48 @@
+/* A tablet: a finger, and room (n/tokens.css says when). It has what a computer has,
+   and here is what a hand needs on top: its places at the thumb, whole cards with the
+   next one looking round the edge, and nothing smaller than a fingertip. */
+@media (--tablet) {
+  .dock { padding-inline: calc(max(10px, 50vw - 390px) + var(--safe-l)) calc(max(10px, 50vw - 390px) + var(--safe-r)); -webkit-user-select: none; user-select: none; }
+  .dock a { font-size: .78rem; -webkit-touch-callout: none; }
+  /* (the bar goes, and leaves a strip of itself behind the clock) */
+  .bar.away { transform: translateY(calc(var(--safe-t) - 100%)); } .bar > * { transition: opacity 160ms; } .bar.away > * { opacity: 0; }
+
+  /* rows: so many whole cards, and a look at the next */
+  :root { --cards: 3.4; --gaps: 48px; --wides: 2.3; --wide-gaps: 32px; }
+  .card { width: calc((100vw - var(--rail, 0px) - var(--x) - var(--gaps)) / var(--cards)); }
+  .card.wide { width: calc((100vw - var(--rail, 0px) - var(--x) - var(--wide-gaps)) / var(--wides)); }
+  .row-scroller { scroll-padding-left: calc(var(--x) + var(--safe-l)); }
+  .grid { grid-template-columns: repeat(auto-fill, minmax(146px, 1fr)); }
+}
+@media (--tablet) and (min-width: 660px) { :root { --cards: 4.4; --gaps: 64px; } }
+@media (--rail) { :root { --cards: 5.4; --gaps: 80px; --wides: 3.3; --wide-gaps: 48px; } }
+@media (--rail) and (min-width: 1100px) { :root { --cards: 6.4; --gaps: 96px; } }
+@media (--rail) and (min-width: 1300px) { :root { --cards: 7.4; --gaps: 112px; --wides: 4.3; --wide-gaps: 64px; } }
+
+/* The rail: the dock, stood up at the left where the thumb of a hand that holds a wide tablet is.
+   The picture and the night run on under it. */
+@media (--rail) {
+  .dock { inset: 0 auto 0 0; width: var(--safe-l); height: auto; padding: calc(116px + var(--safe-t)) 0 calc(20px + max(var(--safe-b), 0px)) env(safe-area-inset-left, 0px); flex-direction: column; justify-content: center; gap: 4px; overflow: visible; background: none; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; }
+  .dock::before { content: ""; position: absolute; z-index: -1; inset: 0 -30px 0 0; background: linear-gradient(90deg, rgba(7, 7, 13, .82), rgba(7, 7, 13, .74) 58%, rgba(7, 7, 13, .4) 80%, transparent); pointer-events: none; }
+  .dock a { flex: 0 1 70px; min-height: 52px; gap: 6px; }
+  .dock svg { width: 25px; height: 25px; }
+  .pool { bottom: auto; top: 0; width: 100%; height: 70px; left: 0; }
+  .pool::before { inset: 0 auto 0 0; width: 60px; height: auto; background: radial-gradient(100% 50% at 0 50%, rgba(104, 226, 214, .3), rgba(120, 140, 255, .14) 52%, transparent 78%); }
+  .pool::after { left: 0; right: auto; top: 50%; bottom: auto; width: 3px; height: 30px; margin: -15px 0 0; border-radius: 0 3px 3px 0; background: linear-gradient(180deg, #46f0a6, #6f8dff); }
+
+  .bar { z-index: 41; inset: 0 auto auto 0; width: var(--safe-l); height: auto; padding: calc(18px + var(--safe-t)) 0 0 env(safe-area-inset-left, 0px); flex-direction: column; gap: 10px; }
+  .bar .brand { font-size: 0; gap: 0; pointer-events: none; } .bar .brand :is(img, svg) { width: 34px; height: 34px; border-radius: 11px; }
+  .bar.away { transform: none; } .bar.away > * { opacity: 1; }
+  .bar::before, .bar::after { inset: 0 auto auto 0; width: 100vw; height: var(--safe-t); } .bar::before { opacity: 0; }
+
+  /* what stands at the page's edge by itself stands beside the rail */
+  .page-pad, .page-head, .dl-page, .lobby, .loved-foot, .found, .numbers { padding-left: calc(var(--x) + var(--safe-l)); }
+  .note { margin-left: calc(var(--x) + var(--safe-l)); }
+}
+@media (--rail) and (max-height: 640px) { .bar .brand { display: none; } .dock { padding-top: calc(12px + var(--safe-t)); padding-bottom: 12px; } .dock a { flex-basis: 62px; } }
+
+/* Back, where the browser's own is not there: Aurora opened from the Home Screen */
+#back { display: none; }
+@media (--tablet) and (display-mode: standalone) { html.deep #back { display: grid; color: #fff; } html.deep .bar { padding-left: calc(var(--x) + var(--safe-l) - 12px); } html.deep .bar .brand { display: none; } }
+@media (--rail) and (display-mode: standalone) { html.deep .bar { padding-left: env(safe-area-inset-left, 0px); } html.deep .bar .brand { display: flex; } }
+@media (--rail) and (display-mode: standalone) and (max-height: 640px) { html.deep .bar .brand { display: none; } html.deep .dock { padding-top: calc(66px + var(--safe-t)); } }

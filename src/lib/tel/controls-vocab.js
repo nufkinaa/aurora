@@ -142,6 +142,7 @@ module.exports = {
   "person.story": "w",
   // nav
   "nav.ai": "t",
+  "nav.back": "w", // a tablet's Home Screen app, which has no Back of its own
   "nav.calendar": "tp", // the Calendar: the website's nav, the TV's rail (phones: More)
   "nav.downloads": "wp",
   "nav.home": "wtp",

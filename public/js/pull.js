@@ -1,5 +1,7 @@
 // A sheet on a phone is pulled down to put it away: from its head, or from
 // anywhere in it while what it holds stands at its top.
+import { isPhone } from "./ui.js";
+
 const FAR_PX = 110;
 const FAST = 0.55; // px a millisecond
 
@@ -8,7 +10,7 @@ export const pullAway = (sheet, close) => {
   const down = (e) => (from ? Math.max(0, (e.touches[0] || e.changedTouches[0]).clientY - from.y) : 0);
   sheet.addEventListener("touchstart", (e) => {
     from = null;
-    if (e.touches.length !== 1 || !matchMedia("(max-width: 760px)").matches || e.target.closest("input, textarea, select, [role=slider]")) return;
+    if (e.touches.length !== 1 || !isPhone() || e.target.closest("input, textarea, select, [role=slider]")) return;
     for (let n = e.target; n && n !== sheet.parentElement; n = n.parentElement) if (n.scrollTop > 0) return;
     from = { x: e.touches[0].clientX, y: e.touches[0].clientY, at: performance.now(), on: false };
   }, { passive: true });
