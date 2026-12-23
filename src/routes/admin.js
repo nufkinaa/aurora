@@ -169,11 +169,12 @@ router.post("/api/admin/drives/stop-using", async (req, res) => {
 
 // Of a drive that is away every file is "not there": its titles, which stay listed, were
 // "deleted" and came back with it (or, on a share that hangs, the server hung with it).
+const onAwayDrive = (ids) => ids.map((id) => scanner.resolve(id)).some((f) => f && require("../lib/libroots").under(f.path));
+const AWAY = "The drive this is on isn't answering right now — try again when it is back.";
 router.delete("/api/admin/library/:type/:id", (req, res, next) => {
   const show = req.params.type === "show" && scanner.index.shows.find((s) => s.id === req.params.id);
-  const files = (show ? show.seasons.flatMap((s) => s.episodes.map((e) => e.id)) : [req.params.id]).map((id) => scanner.resolve(id));
-  if (!files.some((f) => f && require("../lib/libroots").under(f.path))) return next();
-  res.status(503).json({ error: "The drive this is on isn't answering right now — try again when it is back.", code: "away" });
+  if (!onAwayDrive(show ? show.seasons.flatMap((s) => s.episodes.map((e) => e.id)) : [req.params.id])) return next();
+  res.status(503).json({ error: AWAY, code: "away" });
 });
 
 // (strictly INSIDE one of the roots, never a root itself: the only folders
@@ -436,6 +437,10 @@ router.post("/api/admin/library/freeup/delete", async (req, res) => {
     }
     if (row.inUse) {
       skipped.push({ key, name: row.name, reason: "in-use", why: "Being watched right now — kept" });
+      continue;
+    }
+    if (onAwayDrive(row.ids || [row.id])) {
+      skipped.push({ key, name: row.name, reason: "failed", why: AWAY });
       continue;
     }
     let bytes = 0;
