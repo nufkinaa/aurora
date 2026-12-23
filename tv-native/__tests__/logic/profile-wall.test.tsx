@@ -215,6 +215,17 @@ describe('a TV that is signed in', () => {
     expect(await press('mum')).toBe('in');
   });
 
+  test('the server starts again just then: it says so, and does not ask for the password as if they were signed out', async () => {
+    await stand();
+    mockApi.profileTokenFromSession.mockImplementationOnce(async () => Promise.reject(no(502)));
+    expect(await press('mum')).toBe('error');
+    expect([wall.pwFor, wall.loadError]).toEqual([null, "Can't reach Aurora. Check your connection and try again."]);
+    expect(await press('mum')).toBe('in');
+    // (a sign-in that has ended is another thing)
+    mockApi.profileTokenFromSession.mockImplementationOnce(async () => Promise.reject(no(401)));
+    expect(await press('mum')).toBe('password');
+  });
+
   test('a new password has become due since: its page, not the old password', async () => {
     await stand();
     mockApi.profileTokenFromSession.mockImplementation(async () => Promise.reject(no(401, {passwordResetRequired: true})));

@@ -250,8 +250,8 @@ export function useProfileWall(onChosen: OnChosen) {
   // the session this TV holds was made by that very password (the website
   // does the same at its picker). The server decides — /api/me says whose
   // session it is and /api/auth/profile-token turns it into an unlock token;
-  // anything short of that (no session, someone else's, a refusal, no
-  // answer) falls through to the password, as before.
+  // anything short of that (no session, someone else's, a refusal) falls
+  // through to the password, as before.
   const open = async (p: Profile): Promise<Door> => {
     if (p.hasPassword && getSession() && !busy) {
       setBusy(true);
@@ -282,6 +282,11 @@ export function useProfileWall(onChosen: OnChosen) {
         if (e instanceof ApiError && e.passwordResetRequired) {
           onChosen(p.id, null, null, {mustReset: true, typed: null});
           return 'in';
+        }
+        // (nobody answers: a password would not be heard either, and they are signed in here)
+        if (noAnswer(e)) {
+          setLoadError(WORDS.offline);
+          return 'error';
         }
         // the password it is
       } finally {
