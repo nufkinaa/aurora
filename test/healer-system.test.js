@@ -198,6 +198,19 @@ test("the library check: a drive Aurora has set aside to tune is not a missing o
   assert.deepEqual(st.data.roots, { [dir]: { ok: true, since: NOW - DAY, indexed: 3 } });
 });
 
+test("the library check: a film in the drive's recycle bin is not a folder the library has missed", async (t) => {
+  const fs = require("fs");
+  const dir = fs.mkdtempSync(path.join(require("os").tmpdir(), "aurora-wholedrive-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  for (const f of ["$RECYCLE.BIN/S-1-5-21/$RAB12CD.mkv", "#recycle/Old Film (1999)/old.mkv", "New Film (2026)/new.mkv"]) {
+    fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true });
+    fs.writeFileSync(path.join(dir, f), "x");
+    fs.utimesSync(path.join(dir, f), new Date(NOW - DAY), new Date(NOW - DAY));
+  }
+  const r = await system.checkLibrary({ store: store.useMemory(), roots: [{ kind: "movies", dir }], scanner: scannerOf(), config: {}, files: [] });
+  assert.match(r.findings.find((f) => /not picked up/.test(f.title)).text, /^“New Film \(2026\)” has video files/);
+});
+
 test("libroots: a path is under a folder only as a whole path segment", () => {
   assert.equal(libroots.isUnder("D:/Movies/A Film/a.mkv", ["D:/Movies"]), true);
   assert.equal(libroots.isUnder("D:/Movies", ["D:/Movies"]), true);

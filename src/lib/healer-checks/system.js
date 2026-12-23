@@ -108,6 +108,10 @@ const gatherFiles = async (scanner, roots, away = [], budget = 6000) => {
   return out;
 };
 
+// What a system keeps at the top of a drive for itself: with a whole drive as the library
+// folder, a film deleted by hand lies in one of these.
+const NOT_TITLES = /^(\$recycle\.bin|recycler|system volume information|lost\+found|#recycle|@recycle|@eadir)$/i;
+
 // Top-level folders of a library folder that hold video files, none of which the
 // index knows: a film or a show copied in and not picked up. Folders touched since
 // the last scan wait.
@@ -124,7 +128,7 @@ const gatherUnscanned = async (scanner, roots, config, olderThanMs) => {
       return ents || [];
     };
     for (const d of await list(r.dir)) {
-      if (!d.isDirectory() || d.name.startsWith(".") || budget <= 0) continue;
+      if (!d.isDirectory() || d.name.startsWith(".") || NOT_TITLES.test(d.name) || budget <= 0) continue;
       const dir = path.join(r.dir, d.name);
       const vids = [];
       const walk = async (p, depth) => {
