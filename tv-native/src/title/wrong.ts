@@ -91,7 +91,7 @@ export function useWrong({libraryId, context}: About, app: 'tv' | 'phone', close
     active: active && {
       mine: active.mine,
       share: (coming && shareOf(coming)) || 0,
-      words: active.waiting ? 'Ready. It takes over when nobody is watching this one.' : `${whenWords(coming!, admin)}. This one plays until then.`,
+      words: active.waiting ? 'Ready. It takes over when nobody is watching this one.' : `${whenWords(coming!, admin).replace(/\.$/, '')}. This one plays until then.`,
     },
     /** There is no better one, or the server says no. */
     said: said || (view && !view.can && !active ? {title: WRONG_TITLE, words: view.why || "This one can't be replaced from here."} : null),

@@ -110,3 +110,12 @@ describe('Back before the server has answered: whatever is open by then stays op
     expect(close).not.toHaveBeenCalled();
   });
 });
+
+test('another version nobody has yet: said in whole sentences', async () => {
+  const job: Any = {id: 'j1', status: 'approved', retryAt: 5, mine: true};
+  Object.assign(api, {replaceView: async () => ({can: false, active: {jobId: 'j1', mine: true, status: 'approved'}}), myDownloads: async () => [job]});
+  let wrong: ReturnType<typeof useWrong>;
+  const Probe = () => ((wrong = useWrong({libraryId: 'f1', title: 'The Film'}, 'tv', () => {})), null);
+  await show(<Probe />);
+  expect(wrong!.active!.words).toBe('No copy yet. Aurora keeps looking. This one plays until then.');
+});
