@@ -353,6 +353,26 @@ test("alerts: a check that could not answer, or had nothing to judge by, is not 
   unwire();
 });
 
+test("alerts: a restart does not say the same fault again, and still says when it is over", async () => {
+  wire();
+  const file = require.resolve("../src/lib/healer");
+  const mine = require.cache[file];
+  const started = () => { delete require.cache[file]; return require(file); };
+  const sent = [];
+  const send = (title) => sent.push(title);
+  let status = "fail";
+  const checks = [["library", "Library folders and files", "Library & data", async () => ({ status, summary: "1 of 2 library folders is away" })]];
+  await started().run({ checks, send });
+  await started().run({ checks, send });
+  assert.deepEqual(sent, ["Aurora healer: Library folders and files"]);
+  status = "ok";
+  await started().run({ checks, send });
+  await started().run({ checks, send });
+  assert.deepEqual(sent, ["Aurora healer: Library folders and files", "Aurora healer: Library folders and files recovered"]);
+  require.cache[file] = mine;
+  unwire();
+});
+
 test("the alert names what the healer did and the exact button", () => {
   const body = healer._internals.alertBody({
     status: "fail", summary: "1 error, 0 warnings in the last 15 min · 1 known problem",

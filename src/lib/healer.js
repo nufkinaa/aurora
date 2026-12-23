@@ -622,19 +622,36 @@ const alertBody = (r) => {
   else if (f && f.setting) lines.push(f.setting);
   return lines.join("\n").slice(0, 900);
 };
+// Which checks were announced as failing is kept with the healer's records: a restart
+// neither says the same fault a second time nor forgets to say that it is over.
+const told = () => {
+  if (!state.toldRead) {
+    state.toldRead = true;
+    try { for (const [id, v] of Object.entries(require("./healer-checks/store").data().notes.notified || {})) state.notified.set(id, v); } catch {}
+  }
+  return state.notified;
+};
+const tell = (id, status, at) => {
+  told().set(id, { status, at });
+  try {
+    const st = require("./healer-checks/store").get();
+    st.data.notes.notified = Object.fromEntries(state.notified);
+    st.save();
+  } catch {}
+};
 const sendAlert = (title, body) => { try { require("./notify").send(title, body); } catch {} };
 const maybeNotify = (id, name, result, send = sendAlert) => {
-  const prev = state.notified.get(id) || { status: "ok", at: 0 };
+  const prev = told().get(id) || { status: "ok", at: 0 };
   const now = Date.now();
   if (result.status === "fail" && prev.status !== "fail") {
     if (result.quiet) return;
     if (now - prev.at > NOTIFY_COOLDOWN_MS) {
       send(`Aurora healer: ${name}`, alertBody(result));
-      state.notified.set(id, { status: "fail", at: now });
+      tell(id, "fail", now);
     }
   } else if (result.status !== "fail" && result.status !== "info" && prev.status === "fail") {
     send(`Aurora healer: ${name} recovered`, result.summary);
-    state.notified.set(id, { status: result.status, at: now });
+    tell(id, result.status, now);
   }
 };
 
