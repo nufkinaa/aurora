@@ -133,9 +133,9 @@ const NONE = Object.freeze([]);
 // Those a title clearly carries: two of the proving keywords, or one and its synopsis says so
 // too, and it is that kind of title (`in`). `two`: where a synopsis proves nothing (Meet the
 // Parents tells of a C.I.A. father).
-const told = ({ keywords = [], overview = "", genres = [] } = {}) => {
+const told = ({ keywords = [], overview = "", genres = [], themes = null } = {}) => {
   if (!keywords.length) return NONE;
-  const mine = Object.keys(themesOf({ keywords, overview, genres }));
+  const mine = Object.keys(themes || themesOf({ keywords, overview, genres }));
   const out = mine.filter((slug) => {
     const say = SAYS.get(slug);
     if (!say || (say.in && !say.in.some((g) => genres.includes(g)))) return false;
