@@ -104,7 +104,7 @@ const syncKnown = (subPath, videoPath) => {
   return !!e && e.v === V && e.mtime === mtimeOf(subPath) && e.video === videoPath && e.videoMtime === mtimeOf(videoPath) && settled(e);
 };
 
-// The embedded text tracks of a probe result that nothing names (as subnames.js subtitleName names them).
+// The embedded text tracks of a probe result that nothing names.
 const unnamedTracks = (meta) =>
   ((meta && meta.subtitleStreams) || []).filter((s) => s.text && !subnames.normLang(s.language) && !subnames.subtitleName({ title: s.title }).lang);
 
