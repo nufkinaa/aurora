@@ -56,7 +56,7 @@ class FakeSocket {
 }
 (globalThis as unknown as {WebSocket: unknown}).WebSocket = FakeSocket;
 
-import {connect, disconnect, hurry, isOpen, onMessage, setIdentity} from '../../src/realtime';
+import {connect, disconnect, hurry, isOpen, onLibraryNews, onMessage, setIdentity} from '../../src/realtime';
 
 const last = () => FakeSocket.all[FakeSocket.all.length - 1];
 const app = (to: string) => (AppState as unknown as {say: (s: string) => void}).say(to);
@@ -222,5 +222,27 @@ describe('what was missed while there was no line', () => {
     untilOpen();
     jest.advanceTimersByTime(6000);
     expect(heard).toHaveLength(1);
+  });
+
+  test('the line had died without a word, up to a minute before that was found out: read again', () => {
+    connect();
+    last().opened();
+    last().dead = true;
+    jest.advanceTimersByTime(60000);
+    untilOpen();
+    jest.advanceTimersByTime(6000);
+    expect(heard).toHaveLength(1);
+  });
+
+  test('whoever keeps something up to date behind a film hears of it too', () => {
+    const news = jest.fn();
+    const no = onLibraryNews(news);
+    connect();
+    last().opened();
+    last().say({type: 'server_restarting', retryInMs: 4000});
+    last().ended(1012);
+    untilOpen();
+    expect(news).toHaveBeenCalledTimes(1);
+    no();
   });
 });

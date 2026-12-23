@@ -106,6 +106,12 @@ export const onLibraryNews = (fn: Handler) => {
     newsNow.delete(fn);
   };
 };
+const libraryChanged = (data: Record<string, unknown> & {type: string}) => {
+  forgetLibraryReads();
+  lastLibraryMsg = data;
+  refresher.changed(); // the screens hear it later, once
+  for (const fn of [...newsNow]) fn(data); // (onLibraryNews: at once, held or not)
+};
 export const setHomeOnScreen = (on: boolean) => {
   homeOnScreen = on;
 };
@@ -198,6 +204,7 @@ const beat = () => {
   answerTimer = setTimeout(() => {
     if (serverBeats && ws === sock && beatsAnswered < asked) {
       console.log('[live] the server did not answer the heartbeat: connecting again');
+      missed = true; // (it may have been dead since the beat before)
       leave(sock);
       again();
     }
@@ -253,8 +260,7 @@ const open = () => {
       hello();
       if (missed) {
         missed = false;
-        forgetLibraryReads();
-        refresher.changed();
+        libraryChanged({type: 'library_updated'});
       }
       // [phone-remote] the TV says what it is to the phone remote again
       for (const fn of [...openFns]) {
@@ -274,10 +280,7 @@ const open = () => {
       }
       if (!data || typeof data.type !== 'string') return;
       if (data.type === 'library_updated') {
-        forgetLibraryReads();
-        lastLibraryMsg = data;
-        refresher.changed(); // the screens hear it later, once
-        for (const fn of [...newsNow]) fn(data); // (onLibraryNews: at once, held or not)
+        libraryChanged(data);
         return;
       }
       if (data.type === 'welcome') serverBeats = !!data.presence;
