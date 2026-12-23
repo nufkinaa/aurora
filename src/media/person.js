@@ -33,7 +33,7 @@ const BUDGET_MS = 4500;
 const PARALLEL = 8;
 const IMG = "https://image.tmdb.org/t/p";
 
-const norm = (s) => String(s || "").normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+const norm = (s) => String(s || "").normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 const quiet = (p) => p.catch(() => null);
 const yearOf = (d) => { const y = parseInt(String(d || "").slice(0, 4), 10); return y > 1870 && y < 2200 ? y : null; };
 

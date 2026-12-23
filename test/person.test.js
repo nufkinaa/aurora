@@ -412,6 +412,12 @@ test("nobody waits for a title whose rating is only due to be looked at again", 
   assert.ok(t.calls.filter((c) => c.startsWith("/movie/1?")).length === 2, "looked up behind the answer");
 });
 
+test("a name in other letters is a person too", async () => {
+  const name = "\u05dc\u05d9\u05d0\u05d5\u05e8 \u05e8\u05d6";
+  const { p } = make({ "/tv/10/aggregate_credits": { cast: [{ id: 5, name: "\u05d9\u05d5\u05e1\u05d9 \u05db\u05d4\u05df" }, { id: 17419, name }], crew: [] } });
+  assert.equal((await p.get(`name:${name}`, { of: "tt0000010", type: "series" })).id, "tmdb:17419");
+});
+
 test("on disk: what an older build kept in its JSON files is still known", async () => {
   const fs = require("fs");
   const { CACHE_DIR } = require("../src/config");
