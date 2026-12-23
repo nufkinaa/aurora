@@ -128,8 +128,8 @@ const LOOK_AGAIN_MS = 6000;
 // A question asked beside the ping that has no answer this long after it is asked again.
 const BESIDE_MS = 1500;
 // The sign-in is known to be fine and the hidden Home is nearly made: it is waited for this long at most.
-// (React would throw away what it has of it, and begin again.)
-const NEARLY_MS = 500;
+// (React would throw away what it has of it and begin again: the slower the box, the dearer that is.)
+const NEARLY_MS = 2500;
 /** Said when what stands before it in a hidden tree is there: of all effects, this one runs in one. */
 const Made = ({done}: {done: () => void}) => {
   useInsertionEffect(done, [done]);
