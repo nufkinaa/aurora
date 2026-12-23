@@ -81,11 +81,23 @@ test('an answer that set out before a save is not where the film goes on from', 
   expect(place(api.stateIfFresh('p1', 30000))).toBe(2400);
 });
 
+test('asked by two at once it is carried once; not after a write in between', async () => {
+  queue(at(100), ok(), at(2400));
+  const page = api.state('p1');
+  expect(api.state('p1', 'm1')).toBe(page);
+  const saved = left();
+  const player = api.state('p1', 'm1');
+  await Promise.all([page, saved]);
+  expect(place(await player)).toBe(2400);
+  expect(ways()).toBe('GET POST GET');
+});
+
 test('the next episode does not wait for the last save of the one before it', async () => {
-  queue(ok(), at(0));
+  queue(ok(), at(0), at(2400));
   const saved = left();
   const read = api.state('p1', 'e2');
   expect(ways()).toBe('POST GET');
+  expect(api.state('p1')).not.toBe(read); // (a page wants it with the save)
   await Promise.all([saved, read]);
 });
 

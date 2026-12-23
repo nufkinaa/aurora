@@ -1427,6 +1427,8 @@ const memoStore = new Map<string, Memo>();
 // api.stateIfFresh): a screen that has just read it need not make the next
 // one wait for the same answer.
 let lastState: {profileId: string; at: number; st: unknown} | null = null;
+// …and the read on its way: shared, like Home's, unless something was written since it set out.
+let stateFlight: {profileId: string; gen: number; p: Promise<ProfileState>} | null = null;
 
 const kept = <T>(key: string): Promise<T> | null => {
   const hit = memoStore.get(key);
@@ -1473,7 +1475,7 @@ registerProfileCache('api', () => {
   libraryKept = null;
   answers.clear();
   homeFlight = null;
-  lastState = null;
+  lastState = stateFlight = null;
 });
 
 // ?caps=: this box's capability report (av.ts) — the answer then says how the file plays HERE
@@ -1938,7 +1940,8 @@ export const api = {
   // Read after the writes on their way, as Home is: leaving a film sends its last save and brings its
   // page back in the same moment, and the page showed, and Resume went to, the place from before a seek.
   // `of`: the one title whose place is wanted (the player's). What is being saved of another is not waited for.
-  state: (profileId: string, of?: string) => {
+  state: (profileId: string, of?: string): Promise<ProfileState> => {
+    if (stateFlight && stateFlight.profileId === profileId && stateFlight.gen === historyGen) return stateFlight.p;
     const read = async () => {
       const gen = historyWrites.size ? -1 : historyGen;
       const st = await readAgain<ProfileState>(`/api/profiles/${profileId}/state`);
@@ -1947,7 +1950,12 @@ export const api = {
       return st;
     };
     const wait = historySettled(of);
-    return wait ? wait.then(read) : read();
+    const p: Promise<ProfileState> = (wait ? wait.then(read) : read()).finally(() => {
+      if (stateFlight?.p === p) stateFlight = null;
+    });
+    // (one that did not wait for them all is for its asker alone)
+    if (!of || !historyWrites.size) stateFlight = {profileId, gen: historyGen, p};
+    return p;
   },
   // The state a screen read from the server within the last `maxAgeMs`, or
   // null. The title page reads it to draw Play / Resume; the player, opened

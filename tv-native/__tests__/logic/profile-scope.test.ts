@@ -25,7 +25,7 @@ const PROFILE: Record<string, string[]> = {
   'phone/arrivals.ts': ['lookedAt'],
   // whose suggestions have shown their trailer
   'components/HeroTrailer.tsx': ['had'],
-  'api.ts': ['homeKept', 'libraryKept', 'answers', 'homeFlight', 'memoStore', 'lastState'],
+  'api.ts': ['homeKept', 'libraryKept', 'answers', 'homeFlight', 'memoStore', 'lastState', 'stateFlight'],
   'artPrefetch.ts': ['wants', 'queue', 'timer'],
   'homeSnapshot.ts': ['primed', 'owed'],
   'homeScreen.ts': ['lastNext', 'lastChannel', 'lastConfig', 'lastRows', 'lastProfile', 'lastJobs', 'personNotices'],
