@@ -399,10 +399,11 @@ const analytics = (days = 14) => {
     if (!v.lastSeen || s.startedAt > v.lastSeen) v.lastSeen = s.startedAt;
   }
 
-  // Fill every day in range so the bar chart has no gaps
+  // Fill every day in range so the bar chart has no gaps (by the calendar: a day the clocks change has 23 hours, or 25)
   const daysOut = [];
+  const today = new Date();
   for (let i = days - 1; i >= 0; i--) {
-    const dk = dayKey(new Date(Date.now() - i * 86400 * 1000).toISOString());
+    const dk = dayKey(new Date(today.getFullYear(), today.getMonth(), today.getDate() - i));
     daysOut.push({ day: dk, watchSec: byDay[dk]?.watchSec || 0, plays: byDay[dk]?.plays || 0 });
   }
 
