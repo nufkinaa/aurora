@@ -35,7 +35,7 @@ export const addEvents = (p: Session) => {
     const base = p.s.item?.transcodeBase;
     if ((lie || others) && base && !p.s.onServer) {
       console.log('[av] the sound did not play here:', JSON.stringify(lie || {tracks: heard?.length}));
-      noteLie(lie);
+      noteLie(lie, true);
       p.decision = null;
       const at = p.resumeAt > 0 ? p.resumeAt : p.startAt ? p.startAt.ms / 1000 : p.cur;
       p.resumeAt = 0;
@@ -43,7 +43,7 @@ export const addEvents = (p: Session) => {
       p.mark('decision', {mode: 'copy', why: 'silent'});
       return p.startStream(base, at, 'copy');
     }
-    if (p.madeDolby() && heard?.length && !heard.some(t => t.selected) && p.noDolby(p.clockBase)) return;
+    if (p.madeDolby() && heard?.length && !heard.some(t => t.selected) && p.noDolby(p.clockBase, 'silent')) return;
     // A stream still being made only knows what it has so far: the title's own length is the honest one.
     p.localDur = d.duration || 0;
     p.dur = Math.max(p.clockBase + p.localDur, p.s.item?.duration || 0);

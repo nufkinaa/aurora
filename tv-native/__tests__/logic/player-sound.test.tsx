@@ -140,6 +140,14 @@ test('…"Surround sound" switched on again on the phone meanwhile: this player 
   await loads(-1, 1);
   expect(now()[0]).toContain('v=copy&snd=mc');
 });
+test('…or the soundbar has gone: the same without it, and nothing is held against it', async () => {
+  const told = await madeDolby();
+  Object.assign(NativeModules.AuroraAv as object, {getCapabilities: async () => ({passthrough: [], maxChannels: 8})});
+  await loads(-1, 1);
+  expect(now()[0]).toContain('v=copy&snd=mc');
+  expect(told).toEqual([['ac3'], []]);
+  expect(kept().get('aurora.av.lies') || '').not.toContain('"ac3"');
+});
 test('…it stands still (the amplifier may be off): the same without it, and it is tried again another day', async () => {
   const told = await madeDolby();
   await act(async () => mockVideo.props.onReadyForDisplay());

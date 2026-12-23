@@ -191,16 +191,28 @@ export const reportCaps = (post: (r: unknown) => Promise<{id?: string}>, serverK
   return reporting;
 };
 
+// Does the box still say that it takes this sound? With a soundbar that is still waking, or headphones just
+// put on, what the film was started on is an old answer.
+const stillTakes = async (forms: string[]) => {
+  const n = native();
+  if (n) box = await n.getCapabilities();
+  return forms.every(x => !!box?.passthrough?.includes(x));
+};
+
 /** A capability this box claimed and could not deliver: kept on the box, and
- *  the report sent again without it (the next title already plays by it). */
-export const noteLie = async (lie: Lies | null): Promise<void> => {
+ *  the report sent again without it (the next title already plays by it).
+ *  `silent`: the player found no output for the sound at all. It asks as the report does, so the box says
+ *  another thing by now, or it is this film's channels (an old one in mono): nothing against the others. */
+export const noteLie = async (lie: Lies | null, silent = false): Promise<void> => {
   // (stereo was asked for: it was the app that let nothing through, not the box)
   if (!lie || (lie.passthrough && !through)) return;
   if (lie.passthrough?.includes('ac3')) dolby = false; // (at once: the next address is made now)
   try {
-    const next = mergeLies(await loadLies(), lie);
-    await AsyncStorage.setItem(LIES_KEY, JSON.stringify({at: Date.now(), lies: next}));
-    console.log('[av] a capability did not hold:', JSON.stringify(lie));
+    if (!lie.passthrough || ((await stillTakes(lie.passthrough)) && !silent)) {
+      const next = mergeLies(await loadLies(), lie);
+      await AsyncStorage.setItem(LIES_KEY, JSON.stringify({at: Date.now(), lies: next}));
+      console.log('[av] a capability did not hold:', JSON.stringify(lie));
+    }
   } catch {}
   if (lastPost && reportedFor) await reportCaps(lastPost, reportedFor, true);
 };

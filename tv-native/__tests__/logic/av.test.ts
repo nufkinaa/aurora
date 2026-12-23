@@ -102,6 +102,24 @@ test('"Surround sound" switched off: a film that was read before still says "as 
   expect(last()).toEqual(['eac3', 'dts']);
 });
 
+const lies = () => require('@react-native-async-storage/async-storage').__store.get('aurora.av.lies') || '';
+test('the soundbar is still waking, or headphones were put on: a sound that found no way out is no lie of the box', async () => {
+  const all = mockBox.answers;
+  mockBox.answers = {...all, passthrough: []};
+  await av.noteLie({passthrough: ['dts']}); // (its output would not open)
+  expect([lies(), last()]).toEqual(['', []]); // …and the server hears at once what the box says now
+  mockBox.answers = all;
+  await outputs();
+  expect(last()).toEqual(['ac3', 'eac3', 'dts']);
+  await av.noteLie({passthrough: ['dts']}); // the same, and the box still says it takes it
+  expect(last()).toEqual(['ac3', 'eac3']);
+});
+
+test('an old film in mono that the output does not take: Dolby Digital in 5.1 goes on', async () => {
+  await av.noteLie({passthrough: ['ac3']}, true);
+  expect([lies(), last(), av.outputsDolby()]).toEqual(['', ['ac3', 'eac3', 'dts'], true]);
+});
+
 test('a player that was built for stereo gets no Dolby from the server, whatever was chosen since', () => {
   av.setPassthrough(false);
   expect(av.outputsDolby()).toBe(false);
