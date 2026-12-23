@@ -13,6 +13,7 @@ import com.auroratv.phone.PhonePackage
 import com.auroratv.ui.AuroraUiPackage
 import com.auroratv.ui.TvCanvas
 import com.auroratv.ui.UiTheme
+import com.auroratv.ui.image.AuroraBitmaps
 import com.facebook.common.memory.MemoryTrimType
 import com.facebook.common.memory.MemoryTrimmable
 import com.facebook.common.memory.MemoryTrimmableRegistry
@@ -58,6 +59,7 @@ class MainApplication : Application(), ReactApplication {
   }
 
   override val reactHost: ReactHost by lazy {
+    AuroraBitmaps.ahead(this)
     TvCanvas.host(getDefaultReactHost(
       context = applicationContext,
       packageList =
