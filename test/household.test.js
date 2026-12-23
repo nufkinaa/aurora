@@ -156,6 +156,15 @@ test("the same title again pings only for something new to read, and only somebo
   assert.deepEqual(pinged, [], "a muted sender is not heard");
 });
 
+test("a title somebody said Not for me to does not ring their phone again when another one recommends it", () => {
+  const { hh, pinged } = rig();
+  hh.send("dana", ["avi"], T(1), "");
+  hh.dismiss("avi", T(1).imdbId);
+  assert.equal(hh.send("ben", ["avi"], T(1), "you must").sent.length, 1, "Ben is not told");
+  assert.equal(hh.forRecipient("avi").items.length, 0);
+  assert.deepEqual(pinged, ["avi"], "Dana's, and no second one");
+});
+
 test("a library film recommended before its IMDb id was known goes by that id once it is", () => {
   const { hh, store, learned } = rig();
   const film = { id: "abc", type: "movie", title: "Home film" };

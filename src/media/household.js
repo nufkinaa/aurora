@@ -289,7 +289,10 @@ const make = (deps) => {
       const log = (data().sends[from] = sendsOf(from));
       log.push({ to, at: t });
       sent.push({ to, name: p.name, updated: false });
-      if (!muted) { touched.add(to); heard.add(to); }
+      if (muted) continue;
+      touched.add(to);
+      // (not of a title they said "Not for me" to: it is hidden, whoever sends it)
+      if (!data().recs.some((r) => r.to === to && r.key === title.key && r.dismissedAt)) heard.add(to);
     }
     if (sent.length) {
       prune();
