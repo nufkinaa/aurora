@@ -9,7 +9,6 @@ import Line from '../components/Line';
 import NavRail from '../components/NavRail';
 import PageHead from '../components/Page';
 import {useApp} from '../AppContext';
-import {useIsLive} from '../focus';
 import {goSection, markNewSeen, useMe} from '../navSection';
 import {RootStackParamList} from '../navigation';
 import {canNavigate} from '../navLock';
@@ -33,8 +32,7 @@ export default function WhatsNew({navigation}: NativeStackScreenProps<RootStackP
   const been = useRef(false);
   useRouteShown(true);
   useEffect(() => markNewSeen(APP_VERSION), []);
-  const live = useIsLive(); // (Back is that of the page opened from here, while there is one)
-  useBack(older && live ? () => setOlder(false) : null);
+  useBack(older ? () => setOlder(false) : null);
 
   const go = (to?: NewsPlace) => {
     if (!to || to === 'trip') return; // (a trip is filled on a phone)
