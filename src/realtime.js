@@ -16,6 +16,7 @@ const authmodeLib = lazy(require, "./lib/authmode");
 const resetgateLib = lazy(require, "./lib/resetgate");
 const authzLib = lazy(require, "./lib/authz");
 const profilesLib = lazy(require, "./profiles");
+const settingsLib = lazy(require, "./lib/settings");
 const colourOf = (id) => { try { return profilesLib().list().find((p) => p.id === id)?.color || null; } catch { return null; } };
 const untouchedLib = lazy(require, "./media/untouched");
 
@@ -304,7 +305,7 @@ devices.configure({
       return { id: p.id, name: p.name, avatar: p.avatar || null, avatarImage: p.avatarImage || null, kids: !!profilesLib().kidsOf(p.id) };
     } catch { return null; }
   },
-  household: () => { try { return require("./lib/settings").data.remoteHousehold === true; } catch { return false; } },
+  household: () => { try { return settingsLib().data.remoteHousehold === true; } catch { return false; } }, // (asked for every remote and device)
   mode: () => wsMode(),
 });
 
