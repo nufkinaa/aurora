@@ -503,6 +503,7 @@ const audioIndexOf = (req, meta) => {
 };
 const runCut = (req, res, args, type, label) => {
   if (!config.ffmpegAvailable) return fail(res, "internal", "ffmpeg is not available on this server.");
+  if (res.destroyed) return; // (it hung up while the server looked)
   if (jobs >= MAX_JOBS) return fail(res, "busy", "The server is already cutting other parts — try again in a moment.", { retryAfter: 5 });
   // HEAD: the type is the answer — nothing is cut
   if (req.method === "HEAD") { res.writeHead(200, { "Content-Type": type, "Cache-Control": "private, no-store" }); return res.end(); }
@@ -524,8 +525,9 @@ const runCut = (req, res, args, type, label) => {
   proc.stdout.once("data", () => {
     started = true;
     res.writeHead(200, { "Content-Type": type, "Cache-Control": "private, no-store" });
+    rangeserve.watch(res); // (a laptop asleep in the middle of a cut does not keep its place)
   });
-  proc.stdout.on("data", (d) => { if (!res.write(d)) { proc.stdout.pause(); res.once("drain", () => proc.stdout.resume()); } });
+  proc.stdout.pipe(res, { end: false });
   proc.on("error", () => { finish(); if (!started) fail(res, "internal", "ffmpeg failed."); else res.destroy(); });
   proc.on("close", (code) => {
     finish();
@@ -536,6 +538,9 @@ const runCut = (req, res, args, type, label) => {
     if (code === 0) res.end(); else res.destroy();
   });
   res.on("close", () => {
+    // what nobody reads any more is let go: until its output has ended the cut counts as running
+    proc.stdout.unpipe(res);
+    proc.stdout.resume();
     if (proc.exitCode == null && proc.signalCode == null) { try { require("../lib/children").killNow(proc); } catch { try { proc.kill("SIGKILL"); } catch {} } }
   });
 };
