@@ -55,11 +55,13 @@ export default function Watched({navigation}: NativeStackScreenProps<RootStackPa
   // Read on every return (it was watched to its end since, or is not watched after all); what is shown
   // stays until then.
   const live = useIsFocused();
+  const asked = useRef(0); // (an answer from before something was taken off would bring it back: it counts no more)
   const load = useCallback(() => {
+    const n = ++asked.current;
     setItems(was => (Array.isArray(was) ? was : null));
     api
       .watchHistory(profileId)
-      .then(({items: now = []}) => setItems(was => (Array.isArray(was) ? inPlace(was, now) : now)))
+      .then(({items: now = []}) => n === asked.current && setItems(was => (Array.isArray(was) ? inPlace(was, now) : now)))
       .catch(() => setItems(was => (Array.isArray(was) ? was : 'failed')));
   }, [profileId]);
   useEffect(() => {
@@ -82,6 +84,7 @@ export default function Watched({navigation}: NativeStackScreenProps<RootStackPa
   };
   const remove = async (one: WatchedTitle) => {
     goes(one);
+    asked.current++;
     setItems(was => (Array.isArray(was) ? was.filter(x => x.key !== one.key) : was));
     try {
       await api.forgetHistory(profileId, one.key);
@@ -121,7 +124,10 @@ export default function Watched({navigation}: NativeStackScreenProps<RootStackPa
           onPress: () =>
             api
               .forgetHistory(profileId)
-              .then(() => setItems([]))
+              .then(() => {
+                asked.current++;
+                setItems([]);
+              })
               .catch(() => showToast("Couldn't clear it. Try again.")),
         },
       ],

@@ -117,3 +117,22 @@ test('back from a title: what was watched since stands there, and no line moved'
   await back();
   expect(lines()).toEqual(['Jaws', 'Heat', 'Dune']);
 });
+
+test('taken off, or everything cleared, while the list is read again: an answer from before brings nothing back', async () => {
+  await mount([film('Heat'), film('Dune')]);
+  await away();
+  let answer: (a: object) => void = () => {};
+  mockApi.watchHistory.mockImplementation(() => new Promise(ok => (answer = ok)));
+  mockApi.forgetHistory.mockImplementation(() => Promise.resolve({}));
+  await back();
+  await press('Heat');
+  await choose('Remove');
+  await act(async () => answer({items: [film('Heat'), film('Dune')]}));
+  expect(lines()).toEqual(['Dune']);
+  await away();
+  await back();
+  await act(async () => all('Btn')[0].onPress());
+  await choose('Clear everything');
+  await act(async () => answer({items: [film('Dune')]}));
+  expect([lines(), all('Empty').length]).toEqual([[], 1]);
+});
