@@ -46,18 +46,26 @@ ui.test("from a title's page: Download, its progress on the button, then Downloa
   await until(async () => (await all(page)).includes(lib.e1.id), "the episode is here");
 }));
 
-ui.test("one that has to wait is there from the first second, says so in plain words, and Stop stops it on the server too", withPage(PHONE, async ({ page, srv, lib }) => {
-  // an encode: it waits behind somebody's stream
-  await page.evaluate(async (id) => {
-    const [o, { api }] = await Promise.all([import("/js/offline.js"), import("/js/api.js")]);
-    o.saveItem(await api.item(id), () => {}, async () => "480").catch(() => {});
-  }, lib.film2.id);
-  await row(page, lib.film2.id).waitFor();
-  assert.match(await row(page, lib.film2.id).innerText(), /Test Film Two\s+(Getting ready|Waiting)/);
-  await until(async () => (await srv.api.get(`/api/offline/status/${lib.film2.id}?q=480`)).state === "queued", "asked for on the server");
-  await menu(page, row(page, lib.film2.id), "Stop");
-  await row(page, lib.film2.id).waitFor({ state: "detached" });
-  await until(async () => (await srv.api.get(`/api/offline/status/${lib.film2.id}?q=480`)).state === "idle", "the server was told");
+ui.test("one that has to wait is there from the first second, says so in plain words, and Stop stops it on the server too, also when it was paused first", withPage(PHONE, async ({ page, srv, lib }) => {
+  const onServer = async () => (await srv.api.get(`/api/offline/status/${lib.film2.id}?q=480`)).state;
+  for (const paused of [false, true]) {
+    // an encode: it waits behind somebody's stream
+    await page.evaluate(async (id) => {
+      const [o, { api }] = await Promise.all([import("/js/offline.js"), import("/js/api.js")]);
+      o.saveItem(await api.item(id), () => {}, async () => "480").catch(() => {});
+    }, lib.film2.id);
+    await row(page, lib.film2.id).waitFor();
+    assert.match(await row(page, lib.film2.id).innerText(), /Test Film Two\s+(Getting ready|Waiting)/);
+    await until(async () => (await onServer()) === "queued", "asked for on the server");
+    if (paused) {
+      await menu(page, row(page, lib.film2.id), "Pause");
+      await row(page, lib.film2.id).filter({ hasText: "Paused" }).waitFor();
+      assert.equal(await onServer(), "queued", "a pause leaves the server at it");
+    }
+    await menu(page, row(page, lib.film2.id), "Stop");
+    await row(page, lib.film2.id).waitFor({ state: "detached" });
+    await until(async () => (await onServer()) === "idle", "the server was told");
+  }
 }));
 
 ui.test("an episode on a phone: its progress, then it plays with the network cut; the page says there is no connection and keeps what is here", { allow: CUT }, withPage(PHONE, async ({ page, context, lib }) => {

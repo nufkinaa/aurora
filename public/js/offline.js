@@ -276,6 +276,8 @@ export const cancelJob = (id) => {
   if (c) return c.abort();
   const j = jobs.get(id);
   dismissJob(id);
+  // (paused while the server was still making it: that work is for nobody now)
+  if (j && j.state === "paused" && j.quality) api.offlineCancel(id, j.audio ? `${j.quality}~a${j.audio}` : j.quality, playsQ()).catch(() => {});
   if (j && j.state !== "queued") isSaved(id).then((done) => { if (!done) { stopBackground(id).catch(() => {}); dropUnfinished(id).catch(() => {}); } }).catch(() => {});
 };
 // Pause (2026-11-10 round 2, for the screens): a save stops and KEEPS what it

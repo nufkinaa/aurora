@@ -78,6 +78,6 @@ const parts = (page) => page.evaluate(async () => {
 const plays = (page) => page.waitForFunction(() => { const v = document.querySelector(".player video"); return v && v.currentTime > 0.5 && /\/offline\/media\//.test(v.currentSrc); }, null, { timeout: 30000 });
 const row = (page, id) => page.locator(`.dl-row[data-key="d:${id}"]`);
 const card = (page, name) => page.locator('.card[data-ui="saved.play"]', { hasText: name });
-const menu = async (page, host, line) => { await host.locator('[data-ui="downloads.more"]').click(); await page.locator(".menu-line", { hasText: line }).click(); };
+const menu = async (page, host, line) => { await page.locator(".menu-line").first().waitFor({ state: "detached" }); await host.locator('[data-ui="downloads.more"]').click(); await page.locator(".menu-line", { hasText: line }).click(); };
 
 module.exports = { open, until, controlled, press, save, saved, all, job, parts, plays, row, card, menu, assert };
