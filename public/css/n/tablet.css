@@ -36,7 +36,7 @@
    The picture and the night run on under it. */
 @media (--rail) {
   .dock { inset: 0 auto 0 0; width: var(--safe-l); height: auto; padding: calc(116px + var(--safe-t)) 0 calc(20px + max(var(--safe-b), 0px)) env(safe-area-inset-left, 0px); flex-direction: column; justify-content: center; gap: 4px; overflow: visible; background: none; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; }
-  .dock::before { content: ""; position: absolute; z-index: -1; inset: 0 -30px 0 0; background: linear-gradient(90deg, rgba(7, 7, 13, .82), rgba(7, 7, 13, .74) 58%, rgba(7, 7, 13, .4) 80%, transparent); pointer-events: none; }
+  .dock::before { content: ""; position: absolute; z-index: -1; inset: 0 -30px 0 0; background: linear-gradient(90deg, rgba(7, 7, 13, .93), rgba(7, 7, 13, .9) 52%, rgba(7, 7, 13, .62) 72%, rgba(7, 7, 13, .22) 88%, transparent); pointer-events: none; }
   .dock a { flex: 0 1 70px; min-height: 52px; gap: 6px; }
   .dock svg { width: 25px; height: 25px; }
   .pool { bottom: auto; top: 0; width: 100%; height: 70px; left: 0; }
@@ -44,7 +44,7 @@
   .pool::after { left: 0; right: auto; top: 50%; bottom: auto; width: 3px; height: 30px; margin: -15px 0 0; border-radius: 0 3px 3px 0; background: linear-gradient(180deg, #46f0a6, #6f8dff); }
 
   .bar { z-index: 41; inset: 0 auto auto 0; width: var(--safe-l); height: auto; padding: calc(18px + var(--safe-t)) 0 0 env(safe-area-inset-left, 0px); flex-direction: column; gap: 10px; }
-  .bar .brand { font-size: 0; gap: 0; pointer-events: none; } .bar .brand :is(img, svg) { width: 34px; height: 34px; border-radius: 11px; }
+  .bar .brand { font-size: 0; gap: 0; width: 44px; justify-content: center; } .bar .brand :is(img, svg) { width: 34px; height: 34px; border-radius: 11px; }
   .bar.away { transform: none; } .bar.away > * { opacity: 1; }
   .bar::before, .bar::after { inset: 0 auto auto 0; width: 100vw; height: var(--safe-t); } .bar::before { opacity: 0; }
 
@@ -56,8 +56,9 @@
   .player, .door, html.film #toasts, html:is(.stage, .remote-open) #app { --safe-l: env(safe-area-inset-left, 0px); }
   .find-field { max-width: 680px; } .cal-in { column-gap: 36px; } .loved .grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 }
-/* (the words stand further in, so does the dark behind them) */
-@media (--rail) and (max-width: 1299px) { .hero-art::after { background: linear-gradient(90deg, rgba(7, 7, 13, .74) 42%, transparent 82%), linear-gradient(0deg, rgba(7, 7, 13, .56), transparent 42%); } }
+/* (the words stand further in, so does the dark behind them; and the rail's own shade has no edge on the picture) */
+@media (--rail) and (min-width: 1300px) { .hero-art::after { background: linear-gradient(90deg, rgba(7, 7, 13, .72) 88px, rgba(7, 7, 13, .36) 26%, transparent 48%), linear-gradient(0deg, rgba(7, 7, 13, .5), transparent 40%); } }
+@media (--rail) and (max-width: 1299px) { .hero-art::after { background: linear-gradient(90deg, rgba(7, 7, 13, .74) 42%, transparent 82%), linear-gradient(0deg, rgba(7, 7, 13, .56), transparent 42%); } .title-page .hero-art::after { background: linear-gradient(90deg, rgba(7, 7, 13, .76) 44%, rgba(7, 7, 13, .5) 66%, transparent 94%), linear-gradient(0deg, rgba(7, 7, 13, .6), transparent 46%); } }
 @media (--rail) and (max-height: 640px) { .bar .brand { display: none; } .dock { padding-top: calc(12px + var(--safe-t)); padding-bottom: 12px; } .dock a { flex-basis: 62px; } }
 
 /* what the TV plays, and news, above the dock */
