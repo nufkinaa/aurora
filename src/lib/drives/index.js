@@ -111,19 +111,11 @@ const deps = {
   },
   configFile: () => path.join(configLib().HOME, "config.json"),
   titlesUnder: (dirs) => {
-    // titles (a film, a show) with a file under one of `dirs` — from the index, no disk
-    try {
-      const scanner = require("../../media/scanner");
-      const libroots = require("../libroots");
-      let n = 0;
-      for (const m of scanner.index.movies) { const e = scanner.resolve(m.id); if (e && libroots.isUnder(e.path, dirs)) n++; }
-      for (const s of scanner.index.shows) {
-        const ep = s.seasons && s.seasons[0] && s.seasons[0].episodes && s.seasons[0].episodes[0];
-        const e = ep && scanner.resolve(ep.id);
-        if (e && libroots.isUnder(e.path, dirs)) n++;
-      }
-      return n;
-    } catch { return 0; }
+    // titles (a film, a show with any of its episodes) with a file under one of `dirs`, from the index, no disk
+    const scanner = require("../../media/scanner");
+    const at = dirs.map((d) => path.join(d, path.sep)); // (as the scanner's paths begin)
+    const here = (x) => { const e = scanner.resolve(x.id); return !!e && at.some((a) => e.path.startsWith(a)); };
+    return scanner.index.movies.filter(here).length + scanner.index.shows.filter((s) => (s.seasons || []).some((se) => (se.episodes || []).some(here))).length;
   },
   stagingRoot: () => { try { return require("../../media/aria2").STAGING_ROOT; } catch { return path.join(os.tmpdir(), "aurora-downloads"); } },
   // titles played from `drive` in the last `ms` (every byte request stamps its
