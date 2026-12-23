@@ -17,13 +17,11 @@ export const withNews = (list: MyDownload[], news: News, from: number) => {
 };
 
 /** The question before a download is cancelled — the site's words. */
-export const cancelQuestion = (j: {label?: string | null; title?: string | null; status: string; progress?: number; replaces?: unknown}) => {
+export const cancelQuestion = (j: {status: string; progress?: number; replaces?: unknown}) => {
   const pct = j.status === 'downloading' ? Math.round((j.progress || 0) * 100) : 0;
   const kept = j.replaces ? ' Your copy stays as it was.' : '';
   return {
-    title: `Cancel “${j.label || j.title}”?`,
     body: `${pct > 0 ? `It's ${pct}% down. Cancelling throws that away; you can always ask for it again.` : 'You can always ask for it again.'}${kept}`,
     keep: 'Keep going',
-    yes: 'Cancel the download',
   };
 };
