@@ -279,6 +279,26 @@ test("a drive that isn't answering is skipped and tried again after half an hour
   assert.equal(fs.existsSync(path.join(c, "Aurora", ".backups")), false);
 });
 
+test("a drive that is away all night: no archive of the household's data is made every half hour for it", async () => {
+  const r = fakeRoot();
+  const n = tmp("driveN");
+  const nas = { id: n, name: "NAS", mount: n, network: true, answering: false };
+  const h = harness(r, [nas]);
+  let made = 0; // (an archive is made in a folder of its own)
+  dc.deps.tmpdir = () => { made++; return tmp("t"); };
+  dc.setSettings({ enabled: true, time: "04:00" });
+  h.set(new Date(2026, 9, 10, 4, 1).getTime());
+  for (let i = 0; i < 12; i++) { assert.equal(await dc.tick(), "ran"); h.set(h.at() + 31 * 60e3); }
+  assert.equal(made, 0);
+  let d = (await dc.status()).drives[0];
+  assert.deepEqual([d.status, d.why], ["skipped", "not-answering"]);
+  nas.answering = true;
+  assert.equal(await dc.tick(), "ran");
+  d = (await dc.status()).drives[0];
+  assert.equal(d.status, "ok");
+  assert.equal(made, 1);
+});
+
 test("a copy that keeps failing raises one warning after 3 days; a full drive is only a note", async () => {
   const r = fakeRoot();
   const a = tmp("driveA"); const f = tmp("driveF");
