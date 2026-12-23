@@ -258,8 +258,8 @@ export default function AppRoot({ui}: {ui: RootUi}) {
         return;
       }
       wasBanned.current = false;
-      if (live !== s.serverUrl) await saveServerUrl(live);
-      if (!alive) return;
+      // (what is written down on the way in is not waited for, here and below: the person waits for Home)
+      if (live !== s.serverUrl) saveServerUrl(live);
       setBaseUrl(live);
       setToken(s.token);
       setSession(s.session);
@@ -343,8 +343,7 @@ export default function AppRoot({ui}: {ui: RootUi}) {
               if (!alive) return;
               setToken(t.token);
               setActiveProfile(t.profileId);
-              await saveProfile(t.profileId, t.token);
-              if (!alive) return;
+              saveProfile(t.profileId, t.token);
               setLocal({...s, serverUrl: live, profileId: t.profileId, token: t.token});
               land(t.profileId, !t.token || !!who.user.mustReset || !!who.mustReset);
               return;
@@ -392,8 +391,7 @@ export default function AppRoot({ui}: {ui: RootUi}) {
               if (!alive) return;
               setToken(t.token);
               setActiveProfile(t.profileId);
-              await saveProfile(t.profileId, t.token);
-              if (!alive) return;
+              saveProfile(t.profileId, t.token);
               setLocal({...s, serverUrl: live, profileId: t.profileId, token: t.token});
               land(t.profileId);
               return;
@@ -445,8 +443,7 @@ export default function AppRoot({ui}: {ui: RootUi}) {
               if (only.kids) await saveKidsLock({id: only.id, maxAge: only.kids.maxAge});
               setToken(res.token);
               setActiveProfile(only.id);
-              await saveProfile(only.id, res.token);
-              if (!alive) return;
+              saveProfile(only.id, res.token);
               setLocal({...s, serverUrl: live, profileId: only.id, token: res.token});
               if (res.mustReset) saveMustReset(only.id);
               land(only.id, !!res.mustReset);
@@ -480,27 +477,27 @@ export default function AppRoot({ui}: {ui: RootUi}) {
       setStage('home');
     }
   };
-  const onChosen = async (profileId: string, token: string | null, sid?: string | null, extra?: SignInExtra) => {
+  const onChosen = (profileId: string, token: string | null, sid?: string | null, extra?: SignInExtra) => {
     clearProfileCaches(); // nothing of whoever was here before
     setToken(token);
     setActiveProfile(profileId);
     if (sid) {
       setSession(sid);
-      await saveAuthSession(sid);
+      saveAuthSession(sid);
     }
-    await saveProfile(profileId, token);
+    saveProfile(profileId, token);
     setLocal(s => ({...s, profileId, token, session: sid || s.session}));
     enter(extra, profileId);
   };
 
   // From the login screen (closed mode, or anyone preferring QR/typed login).
-  const onSignedIn = async (profileId: string, token: string, sid: string, extra?: SignInExtra) => {
+  const onSignedIn = (profileId: string, token: string, sid: string, extra?: SignInExtra) => {
     clearProfileCaches();
     setToken(token);
     setActiveProfile(profileId);
     setSession(sid);
-    await saveAuthSession(sid);
-    await saveProfile(profileId, token);
+    saveAuthSession(sid);
+    saveProfile(profileId, token);
     setLocal(s => ({...s, profileId, token, session: sid}));
     enter(extra, profileId);
   };
