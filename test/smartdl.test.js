@@ -60,6 +60,20 @@ test("source: same quality as what is playing when available", () => {
   assert.equal(pickSource(STREAMS, "2160p").infoHash, "a");
 });
 
+test("source: not a copy nobody shares while others do", () => {
+  // (the list goes by quality and size first: a small copy without sharers stands above a bigger one with fifty)
+  const list = [
+    { infoHash: "dead", quality: "1080p", seeders: 0, recommended: true },
+    { infoHash: "alive", quality: "1080p", seeders: 50 },
+    { infoHash: "dead4k", quality: "2160p", seeders: 0 },
+  ];
+  assert.equal(pickSource(list, "1080p").infoHash, "alive");
+  assert.equal(pickSource(list, "2160p").infoHash, "alive");
+  assert.equal(pickSource(list, null).infoHash, "alive");
+  assert.equal(pickSource([list[0], list[2]], "1080p").infoHash, "dead", "nobody shares any of them: as before");
+  assert.equal(pickSource([list[0], { ...list[1], hardsub: true }], "1080p").infoHash, "dead", "burned-in subtitles stay the last choice");
+});
+
 test("source: otherwise the ★ BEST pick, never CAM/dubbed (a pack competes like any source)", () => {
   assert.equal(pickSource(STREAMS, "480p").infoHash, "b");
   assert.equal(pickSource(STREAMS, null).infoHash, "b");

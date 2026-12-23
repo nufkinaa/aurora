@@ -72,12 +72,15 @@ const nextEpisode = (meta, season, episode) => {
 // The source to fetch: the quality that's playing when there is one, else the ranked
 // list's order. Never a pre-release copy or a dub (releasekind.js pickable), never a
 // release reported bad here; one with burned-in subtitles only when there is no
-// clean copy at all. Null when nothing may be picked: then nothing starts by itself.
+// clean copy at all, one nobody shares only when nobody shares any. Null when nothing may
+// be picked: then nothing starts by itself.
 const pickSource = (streams, quality) => {
   const ok = (streams || []).filter((s) => s && s.infoHash && !s.badHere && require("./releasekind").pickable(s));
   if (!ok.length) return null;
   const clean = ok.filter((s) => !s.hardsub);
-  const pool = clean.length ? clean : ok;
+  const fit = clean.length ? clean : ok;
+  const shared = fit.filter((s) => s.seeders > 0);
+  const pool = shared.length ? shared : fit;
   return (quality && pool.find((s) => s.quality === quality)) || pool.find((s) => s.recommended) || pool[0];
 };
 
