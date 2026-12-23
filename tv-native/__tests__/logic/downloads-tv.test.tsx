@@ -184,6 +184,17 @@ test('the first line has the focus: as the page opens, and on a page that had no
   expect(all('TitleLine').map(p => p.focus)).toEqual([true]);
 });
 
+test('"All 10" shows the others and goes on with the first of them (its button goes, and the focus went back to the top of the page)', async () => {
+  await mount(Array.from({length: 10}, (_, i) => job(`Film ${i}`, {at: new Date(Date.now() - (60 - i) * 1000).toISOString()})));
+  expect(lines()).toHaveLength(6);
+  await act(async () => all('Btn').find(b => b.label === 'All 10')!.onPress());
+  expect(lines()).toHaveLength(10);
+  expect(all('TitleLine').filter(p => p.focus).map(p => p.title)).toEqual(['Film 6']);
+  // (later another one stands in its place: it does not take the focus)
+  await act(async () => mockSocket.download_removed({id: 'Film 0'}));
+  expect(all('TitleLine').filter(p => p.focus).map(p => p.title)).toEqual(['Film 6']);
+});
+
 test("one that moves on draws its own line; somebody else's, or one Aurora gets by itself, draws nothing", async () => {
   await mount([job('Heat'), job('Dune'), job('Alien')]);
   await act(async () => mockSocket.download_update({job: job('Heat', {progress: 0.4})})); // (it had the focus to ask for, once)

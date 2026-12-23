@@ -37,7 +37,7 @@ export default function Downloads({navigation}: NativeStackScreenProps<RootStack
   useRouteShown(!!jobs);
   const admin = useAdmin();
   const act = useDownloadActions(navigation, profileId, mine);
-  const [all, setAll] = useState(false);
+  const [all, setAll] = useState<string | null>(null); // (the first of those that came with "All 40": it has the focus)
   const {width} = useTvMetrics();
   const colW = Math.floor((width - spacing.contentLeft - spacing.pageX - GAP) / 2);
 
@@ -86,12 +86,12 @@ export default function Downloads({navigation}: NativeStackScreenProps<RootStack
           <Text style={styles.title}>{few.length ? 'On its way' : 'It did not work out'}</Text>
           <View style={styles.lines}>
             {lines.map((j, i) => (
-              <JobLine key={j.id} ref={i === 0 ? first : undefined} j={j} lost={i >= few.length} admin={admin} width={colW} edgeLeft={i % 2 === 0} focus={claims(i) && !fromPosters} onPress={press} />
+              <JobLine key={j.id} ref={i === 0 ? first : undefined} j={j} lost={i >= few.length} admin={admin} width={colW} edgeLeft={i % 2 === 0} focus={(claims(i) && !fromPosters) || j.id === all} onPress={press} />
             ))}
           </View>
           {few !== moving ? (
             <View style={styles.all}>
-              <Btn uiId="downloads.all" small label={`All ${moving.length}`} edgeLeft onPress={() => setAll(true)} />
+              <Btn uiId="downloads.all" small label={`All ${moving.length}`} edgeLeft onPress={() => setAll(moving[FEW].id)} />
             </View>
           ) : null}
         </View>
