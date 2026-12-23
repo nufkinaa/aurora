@@ -326,17 +326,14 @@ const calibrate = () => {
 
 // ------------------------------------------------------------ while running
 
+// How busy the CPUs were since the last look: start()'s timer looks every OTHER_EVERY_MS, so
+// that judge() has a reading of the last seconds. (Asked again within two seconds: the last
+// answer. A reading over a few milliseconds is noise.)
 const sampleCpu = () => {
-  let busy = 0;
-  let total = 0;
-  for (const c of deps.cpus()) {
-    const t = c.times || {};
-    const b = (t.user || 0) + (t.sys || 0) + (t.nice || 0) + (t.irq || 0);
-    busy += b;
-    total += b + (t.idle || 0);
-  }
   const now = deps.now();
   const prev = state.cpuSample;
+  if (prev && state.cpuBusy != null && now - prev.t < 2000) return state.cpuBusy;
+  const { busy, total } = cpuTotals();
   state.cpuSample = { t: now, busy, total };
   if (prev && total > prev.total) state.cpuBusy = (busy - prev.busy) / (total - prev.total);
   return state.cpuBusy;
@@ -473,7 +470,7 @@ const start = () => {
   // what the rest of the machine is doing, looked at while we encode nothing
   if (!state.otherTimer) {
     state.otherTimer = setInterval(() => {
-      try { sampleOther(ours()); } catch {}
+      try { sampleCpu(); sampleOther(ours()); } catch {}
     }, OTHER_EVERY_MS);
     state.otherTimer.unref?.();
   }

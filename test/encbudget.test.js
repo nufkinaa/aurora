@@ -393,6 +393,34 @@ test("falling behind real time: new encodes are refused and background work is s
   });
 });
 
+test("the first slow film since the server started, on a slow drive with idle CPUs: nobody else is refused for it", async (t) => {
+  const config = require("../src/config");
+  const measure = config.MEASURE;
+  config.MEASURE = false;
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  try {
+    await machine({ logical: 12, started: false }, async (m) => {
+      budget.start();
+      B.state.cal = { speed: 0.86, key: {} };
+      const seconds = (n, share) => {
+        for (const c of m.cpu) { c.times.user += n * share * 1000; c.times.idle += n * (1 - share) * 1000; }
+        m.tick(n * 1000);
+        t.mock.timers.tick(n * 1000);
+      };
+      const film = (key, share) => { for (let s = 0; s <= 24; s += 2) { budget.progress(key, s * 0.5, true); seconds(2, share); } };
+      seconds(60, 0.02);
+      film({ cost: 8 }, 0.2); // half the film's own speed: the network drive has no more
+      assert.equal(budget.overloaded(), false);
+      assert.deepEqual(m.shed, []);
+      assert.equal(budget.admit({ cost: 1.23, running: 1.23 }).ok, true, "the next viewer is let in");
+      // the same with the CPUs full, and by us: that is what it is for
+      seconds(3600, 0.02);
+      film({ cost: 16 }, 0.97);
+      assert.equal(budget.overloaded(), true);
+    });
+  } finally { config.MEASURE = measure; }
+});
+
 test("an encode that cannot keep up while watched: the next encoders start at the faster preset, for half an hour", async () => {
   const feed = (key, speed, waited, m, secs = 20) => {
     for (let t = 0; t <= secs; t += 2) { budget.progress(key, t * speed, waited); m.tick(2000); }
