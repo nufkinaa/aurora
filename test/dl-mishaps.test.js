@@ -571,3 +571,28 @@ test("a season pack goes quiet for a few minutes: all of its episodes wait it ou
   assert.deepEqual(states(), ids.map(() => "downloading"), "none of them is put out of the engine for ten minutes");
   assert.deepEqual(engine.log.deselected, []);
 });
+
+test("an episode of a held-back season pack comes in: the pack stays held back for the episode somebody waits for", async () => {
+  await reset();
+  const [P, E] = ["p", "e"].map(HASH);
+  engine.define(P, { files: 3, reported: 2e9 });
+  engine.define(E, { reported: 1.4e9 });
+  const pack = [];
+  for (const e of [1, 2, 3]) pack.push(await start({ infoHash: P, fileIdx: e - 1, type: "show", imdbId: "tt5500996", title: "Mishap Show 4", season: 1, episode: e, quality: "1080p", sizeBytes: 2e9, seeders: 40 }));
+  for (const f of [1, 2, 3]) engine.set(P, f, 1e9, { speed: 9e6, seeders: 30, connections: 30 });
+  await run(60);
+  const ep = downloads.create({ infoHash: E, fileIdx: 0, type: "show", imdbId: "tt5500995", title: "Mishap Show 5", season: 1, episode: 3, quality: "1080p", sizeBytes: 1.4e9, seeders: 120, smart: true, auto: "next" }).job.id;
+  downloads.markUrgent({ imdbId: "tt5500995", season: 1, episode: 3 }, T + 60 * MIN);
+  await flush();
+  engine.set(E, 1, 1e6, { speed: 9e6, seeders: 40, connections: 40 });
+  await run(10);
+  assert.deepEqual(pack.map((id) => !!jobOf(id).heldBack), [true, true, true]);
+  engine.log.limits.length = 0;
+  downloads.cancel(pack[0], "self"); // (or it is all in)
+  await run(10);
+  assert.deepEqual(pack.slice(1).map((id) => !!jobOf(id).heldBack), [true, true]);
+  assert.deepEqual(engine.log.limits, [], "the pack does not go off at full speed again");
+  downloads.remove(ep);
+  await flush();
+  assert.deepEqual([...new Set(engine.log.limits)], [`${engine.gidOf(P)}:0`], "it does when the episode is in");
+});

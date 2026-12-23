@@ -2757,7 +2757,9 @@ function releaseVictim(id) {
   if (!preempt) return;
   const gids = preempt.victims.get(id) || [];
   preempt.victims.delete(id);
-  for (const g of gids) aria2.limit(g, 0).catch(() => {});
+  // (one torrent, one speed: not while another episode of the pack is still held)
+  const held = [...preempt.victims.values()].flat();
+  for (const g of gids) if (!held.includes(g)) aria2.limit(g, 0).catch(() => {});
   const rec = active.get(id);
   if (rec) {
     rec.heldBack = false;
