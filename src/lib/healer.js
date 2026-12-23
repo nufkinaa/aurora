@@ -185,6 +185,19 @@ const checkDisk = async () => {
   return { status, quiet, summary: lines.join(" · ") || "no library folders configured", detail: forecast.join(" · ") || null };
 };
 
+// The same for a house that downloads every evening and is quiet all day: what each 24 hours
+// of the last three days took at the least (nothing, when it was one copy).
+const DAY_MS = 24 * 3600 * 1000;
+const everyDay = (trend, freeNow, now) => {
+  if (now - trend[0].at < 3 * DAY_MS - 2 * 3600 * 1000) return Infinity;
+  let least = Infinity; // bytes per ms
+  for (const end of [...trend, { at: now, free: freeNow }]) {
+    const begin = trend.filter((s) => end.at - s.at >= DAY_MS).pop();
+    if (begin) least = Math.min(least, (begin.free - end.free) / (end.at - begin.at));
+  }
+  return least > 0 ? freeNow / least : Infinity;
+};
+
 // Milliseconds until the disk is full at the rate the samples show, or null
 // when it is not filling (or there is too little history to say).
 const fullIn = (trend, freeNow, now = Date.now()) => {
@@ -192,24 +205,12 @@ const fullIn = (trend, freeNow, now = Date.now()) => {
   const first = trend[0];
   const span = now - first.at;
   if (span < DISK_TREND_MIN_MS) return null;
-  const used = first.free - freeNow; // bytes lost over the span
-  if (used <= 0) return null;
-  return Math.round((freeNow / used) * span);
-};
-
-// The size of a folder tree, bounded: a cache with a hundred thousand small
-// files is not walked to the end every few minutes.
-const dirSize = async (dir, budget = { left: 40000 }) => {
-  let total = 0;
-  let entries;
-  try { entries = await fs.promises.readdir(dir, { withFileTypes: true }); } catch { return 0; }
-  for (const e of entries) {
-    if (budget.left-- <= 0) break;
-    const abs = path.join(dir, e.name);
-    if (e.isDirectory()) total += await dirSize(abs, budget);
-    else { try { total += (await fs.promises.stat(abs)).size; } catch {} }
-  }
-  return total;
+  // Over the whole time, and over the last hours alone: a library copied in one go says
+  // nothing about tomorrow. The slower of the two.
+  const recent = trend.filter((s) => now - s.at >= DISK_TREND_MIN_MS).pop();
+  const left = (since) => (since.free > freeNow ? (freeNow / (since.free - freeNow)) * (now - since.at) : Infinity);
+  const eta = Math.min(Math.max(left(first), left(recent)), everyDay(trend, freeNow, now));
+  return eta < Infinity ? Math.round(eta) : null;
 };
 
 // Run `fn` at most every `everyMs`; between runs answer with the last result.
@@ -219,7 +220,8 @@ const dirSize = async (dir, budget = { left: 40000 }) => {
 const measuring = new Map(); // id -> the run that is out
 const slowly = (id, fn, everyMs = SLOW_CHECK_MS) => {
   const hit = state.slow[id];
-  if (hit && Date.now() - hit.at < everyMs) return Promise.resolve(hit.result);
+  // (abs: a clock put back by two hours must not make the last answer good for two hours)
+  if (hit && Math.abs(Date.now() - hit.at) < everyMs) return Promise.resolve(hit.result);
   if (!measuring.has(id)) {
     measuring.set(id, (async () => {
       const result = await fn();
@@ -232,6 +234,11 @@ const slowly = (id, fn, everyMs = SLOW_CHECK_MS) => {
 const forget = (id) => {
   if (id) delete state.slow[id];
   else { state.slow = {}; state.upstream = null; } // (somebody asks by hand: look, do not remember)
+};
+
+// What media/overnight.js may take: a share of the disk, not a number of bytes.
+const mayPrepare = (sp, has = 0) => {
+  try { return require("../media/overnightplan").budgetBytes({ freeBytes: sp && sp.free, preparedBytes: has, pct: require("../media/overnight").settings().budgetPct }); } catch { return 0; }
 };
 
 // Temporary files: everything under data/cache can be made again, and left alone it
@@ -260,14 +267,20 @@ const checkTemp = () => slowly("temp", async () => {
   }
   let names = [];
   try { names = (await fs.promises.readdir(config.CACHE_DIR, { withFileTypes: true })).filter((e) => e.isDirectory()).map((e) => e.name); } catch {}
-  const sizes = [];
-  for (const name of names) sizes.push([name, await dirSize(path.join(config.CACHE_DIR, name))]);
+  // (bounded: a folder with a hundred thousand small files is not walked to its end)
+  const bytes = await require("./foldersize").sizes(names.map((name) => path.join(config.CACHE_DIR, name)), { limit: 40000 });
+  if (!bytes) return { status: "warn", summary: "the drive with the temporary files does not answer", healed: healed.join("; ") || null };
+  const sizes = names.map((name, i) => [name, bytes[i]]);
   sizes.sort((a, b) => b[1] - a[1]);
   const total = sizes.reduce((n, s) => n + s[1], 0);
   const top = sizes.filter((s) => s[1] > 0).slice(0, 3).map(([n, b]) => `${n} ${fmtBytes(b)}`).join(", ");
   let status = "ok";
   let detail = null;
-  if (total > TEMP_WARN_BYTES || (sp && total > sp.free)) {
+  // (the jit cache, the phone copies and what is made ready overnight keep within limits of
+  // their own, which the owner can raise: only what is beyond those counts)
+  const may = { jit: require("../media/jit").budgetBytes(), offline: offline.MAX_BYTES, prepared: mayPrepare(sp, (sizes.find((x) => x[0] === "prepared") || [])[1]) };
+  const beyond = sizes.reduce((n, [name, b]) => n + Math.max(0, b - (may[name] || 0)), 0);
+  if (beyond > TEMP_WARN_BYTES || (sp && total > sp.free)) {
     status = "warn";
     detail = "temporary files are taking real room — the biggest folders are listed; they can be deleted with the server stopped, everything in them is rebuilt on demand";
   }
@@ -509,7 +522,7 @@ const UPSTREAMS = [
 ];
 const checkUpstream = async () => {
   // (with nothing answering, every round looks whether the line is back)
-  if (state.upstream && state.upstream.status !== "fail" && Date.now() - state.upstreamAt < UPSTREAM_MS) return state.upstream;
+  if (state.upstream && state.upstream.status !== "fail" && Math.abs(Date.now() - state.upstreamAt) < UPSTREAM_MS) return state.upstream;
   // "torrents": false — the source provider is not this server's business.
   const asked = torrentsOff() ? UPSTREAMS.filter(([, url]) => !/torrentio/.test(url)) : UPSTREAMS;
   const ask = () => Promise.all(
@@ -772,5 +785,5 @@ module.exports = {
   run,
   status,
   forget,
-  _internals: { checkAria2, checkDownloads, checkStreaming, checkUpstream, normalizeMessage, topMessages, stallReason, worst, fullIn, dirSize, FINDING_STALL_MS, PROGRESS_STALL_MS, state, CHECKS, GROUPS, maybeNotify, alertBody, slowly, context },
+  _internals: { checkAria2, checkDownloads, checkStreaming, checkUpstream, normalizeMessage, topMessages, stallReason, worst, fullIn, FINDING_STALL_MS, PROGRESS_STALL_MS, state, CHECKS, GROUPS, maybeNotify, alertBody, slowly, context },
 };

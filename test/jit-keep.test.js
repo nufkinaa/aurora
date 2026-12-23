@@ -88,6 +88,25 @@ test("the signature names what makes the bytes", () => {
   assert.equal(sigOf(encInput(18)), sigOf(encInput(18)));
 });
 
+test("the list of films to be served the other way survives a disk that is full, and a server killed as it writes", (t) => {
+  const list = path.join(tmp, "declined.json");
+  const { decline, setDeclinedFile } = jit._internals;
+  t.after(() => setDeclinedFile(path.join(os.tmpdir(), "aurora-jit-declined-test.json")));
+  setDeclinedFile(list);
+  decline("film-1", "its index is wrong");
+  // the disk is full: a file opened for writing is empty from then on, and nothing goes into it
+  const full = () => { throw Object.assign(new Error("ENOSPC: no space left on device, write"), { code: "ENOSPC" }); };
+  const whole = t.mock.method(fs, "writeFileSync", (f) => { fs.closeSync(fs.openSync(f, "w")); full(); });
+  const piece = t.mock.method(fs, "writeSync", full);
+  decline("film-2", "its index is wrong");
+  jit.forgetDeclined("film-2");
+  whole.mock.restore();
+  piece.mock.restore();
+  setDeclinedFile(list); // the server starts again
+  assert.equal(jit.declinedReason("film-1"), "its index is wrong");
+  assert.deepEqual(fs.readdirSync(tmp).filter((f) => /^declined/.test(f)), ["declined.json"]);
+});
+
 test("sweepDisk: garbage and stale dirs go, then the oldest over budget; a live job's dir never", async () => {
   for (const d of fs.readdirSync(path.join(tmp, "jit"))) fs.rmSync(path.join(tmp, "jit", d), { recursive: true, force: true });
   const sig = sigOf(copyInput);
@@ -133,6 +152,14 @@ test("sweep: what the CPU encoded is still there the evening after; a copy, whic
   assert.ok(fs.existsSync(enc));
 });
 
+test("sweepDisk: a drive that does not say what lies on it loses nothing", async (t) => {
+  fs.rmSync(path.join(tmp, "jit"), { recursive: true, force: true });
+  const a = mkDir("h-a", { made: { algo: 1, sig: "x" } });
+  t.mock.method(require("../src/lib/foldersize"), "sizes", async () => null);
+  assert.deepEqual(await jit.sweepDisk({ budget: 0, free: () => 0 }), { removed: 0, freed: 0, total: 0, kept: 0 });
+  assert.ok(fs.existsSync(a));
+});
+
 test("a server that was killed in the middle of a film: the next one's producer does not work in the folder that is being deleted", async () => {
   const dir = mkDir("killed", { made: { algo: 2, sig: sigOf(copyInput) } });
   fs.mkdirSync(path.join(dir, "p1"));
@@ -155,6 +182,35 @@ test("sweepDisk: a short disk takes the oldest dirs, and no more of them than it
   await jit.sweepDisk({ budget: 1e12, minFree: 5000, free: () => 0 });
   assert.equal(fs.existsSync(older), false);
   assert.ok(fs.existsSync(newer));
+});
+
+test("a disk that fills up between two sweeps: what is kept from earlier films makes room within half a minute", async (t) => {
+  fs.rmSync(path.join(tmp, "jit"), { recursive: true, force: true });
+  const kept = mkDir("q-kept", { made: { algo: 2, sig: sigOf(copyInput) }, ageMs: 60000, bytes: 4000 });
+  const file = require.resolve("../src/media/jit");
+  const mine = require.cache[file];
+  const every = [];
+  t.mock.method(global, "setInterval", (fn, ms) => { every.push([ms, fn]); return { unref() {} }; });
+  let left = 50e9;
+  t.mock.method(require("../src/lib/disk"), "freeBytesCached", () => left);
+  t.mock.method(fs.promises, "statfs", async () => ({ bavail: left, bsize: 1 }));
+  t.after(() => { require.cache[file] = mine; });
+  delete require.cache[file];
+  const server = require("../src/media/jit"); // (a server that has only just started)
+  const halfMinute = every.find(([ms]) => ms === 30000)[1];
+  left = 1e9;
+  halfMinute();
+  await settle();
+  assert.ok(fs.existsSync(kept), "a second server that did not get the port touches nothing");
+  server.bootSweep();
+  left = 50e9;
+  halfMinute();
+  await settle();
+  assert.ok(fs.existsSync(kept), "there is room");
+  left = 1e9;
+  halfMinute();
+  for (let i = 0; i < 40 && fs.existsSync(kept); i++) await settle();
+  assert.equal(fs.existsSync(kept), false);
 });
 
 test("a short disk: of a film being watched, what lies well behind its last viewer goes, and is made again for who jumps back", async () => {

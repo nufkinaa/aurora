@@ -94,3 +94,27 @@ test("the records: finished downloads and finished uploads count; the oldest rec
   assert.equal(f.addedBytes, 7.5 * GB);
   assert.equal(Math.round(f.daysLeft), 70);
 });
+
+test("a second drive with room: the full first one is no reason to stop, for whoever asks", (t) => {
+  const { measure } = require("../src/media/diskforecast");
+  const { aheadDepth } = require("../src/media/overnightplan");
+  const drive = (mount, free, over = {}) => ({ mount, free: free * GB, total: 4000 * GB, answering: true, newDownloads: true, ...over });
+  let drives = [];
+  t.mock.method(require("../src/lib/drives"), "summaryFacts", () => drives);
+  t.mock.method(require("../src/media/uploads"), "list", () => ({ jobs: [] }));
+  // 10 GB a day
+  t.mock.method(require("../src/media/downloads"), "rawJobs", () => [
+    { at: ago(30), status: "done", doneAt: ago(20), sizeBytes: 5 * GB }, { at: ago(3), status: "done", doneAt: ago(2), sizeBytes: 70 * GB }]);
+  const days = () => Math.round(measure(20 * GB, NOW).daysLeft);
+  assert.equal(days(), 2, "one drive, nearly full");
+  assert.equal(aheadDepth({ setting: 2, forecast: measure(20 * GB, NOW) }).depth, 0);
+  drives = [drive("D:", 20), drive("E:", 3000)];
+  assert.equal(days(), 302);
+  assert.equal(aheadDepth({ setting: 2, forecast: measure(20 * GB, NOW) }).depth, 2, "the next episodes are still fetched ahead");
+  drives = [drive("D:", 20, { newDownloads: false }), drive("E:", 3000)];
+  assert.equal(days(), 300, "nothing new goes to the first");
+  drives = [drive("D:", 20), drive("E:", 3000, { newDownloads: false })];
+  assert.equal(days(), 2);
+  drives = [drive("D:", 20), drive("E:", 3000, { answering: false })];
+  assert.equal(days(), 2);
+});

@@ -67,16 +67,18 @@ const loadDeclined = () => {
   } catch {}
   return declined;
 };
+// (beside it, then renamed: on a full disk, or by a server killed as it writes, the list would
+// be left empty, and every film on it would break once more for whoever plays it)
+const saveDeclined = (map) => {
+  try { require("../lib/jsonstore").atomicWriteSync(declinedFile, JSON.stringify({ algo: ALGO, keys: Object.fromEntries(map) }), { durable: false }); } catch {}
+};
 const decline = (key, why) => {
   if (!key) return;
   const map = loadDeclined();
   map.set(key, { why, at: Date.now() });
   while (map.size > 500) map.delete(map.keys().next().value);
   tables.delete(key);
-  try {
-    fs.mkdirSync(path.dirname(declinedFile), { recursive: true });
-    fs.writeFileSync(declinedFile, JSON.stringify({ algo: ALGO, keys: Object.fromEntries(map) }));
-  } catch {}
+  saveDeclined(map);
 };
 const declinedReason = (key) => loadDeclined().get(key)?.why || null;
 // The whole list, for the healer and the admin's "retry" action:
@@ -86,7 +88,7 @@ const declinedList = () => [...loadDeclined()].map(([key, v]) => ({ key, why: (v
 const forgetDeclined = (key) => {
   const map = loadDeclined();
   if (!map.delete(key)) return false;
-  try { fs.writeFileSync(declinedFile, JSON.stringify({ algo: ALGO, keys: Object.fromEntries(map) })); } catch {}
+  saveDeclined(map);
   return true;
 };
 // The key an ENCODED rendition of a source is declined under (see jobFor).
@@ -1872,7 +1874,9 @@ const whenShort = async () => {
 // Idle reaper, and the producers a job has no reader for (see reapable).
 setInterval(() => {
   const now = Date.now();
-  if (jobs.size && require("../lib/disk").freeBytesCached(config.CACHE_DIR) < MIN_FREE) whenShort().catch(() => {});
+  // (sweepTimer: only in the process that has the port. There what is kept of films nobody watches
+  // goes with no film playing too: below 2 GB none starts)
+  if ((jobs.size || sweepTimer) && require("../lib/disk").freeBytesCached(config.CACHE_DIR) < MIN_FREE) whenShort().catch(() => {});
   for (const [dir, job] of jobs) {
     if (now - job.lastAccess > IDLE_MS) {
       stopProducers(job);
@@ -1911,17 +1915,6 @@ const keepMsOf = (dir) => (/-h264(-|$)/.test(path.basename(dir)) ? KEEP_ENC_MS :
 const MIN_FREE = 5 * 1024 * 1024 * 1024;
 const jitRoot = () => path.join(config.CACHE_DIR, "jit");
 const budgetBytes = () => (config.JIT_CACHE_GB > 0 ? config.JIT_CACHE_GB : 20) * 1024 * 1024 * 1024;
-const dirSize = async (d) => {
-  let n = 0;
-  let list = [];
-  try { list = await fs.promises.readdir(d, { withFileTypes: true }); } catch { return 0; }
-  for (const e of list) {
-    const f = path.join(d, e.name);
-    if (e.isDirectory()) n += await dirSize(f);
-    else { try { n += (await fs.promises.stat(f)).size; } catch {} }
-  }
-  return n;
-};
 const freeBytes = async () => {
   try { const sfs = await fs.promises.statfs(jitRoot()); return sfs.bavail * sfs.bsize; } catch { return Infinity; }
 };
@@ -1945,11 +1938,17 @@ const sweepDisk = ({ now = Date.now(), budget = budgetBytes(), minFree = MIN_FRE
       total -= size;
       return true;
     };
+    const dirs = [];
     for (const e of list) {
       if (!e.isDirectory()) continue;
       const abs = path.join(root, e.name);
-      if (isLeftover(e.name)) { removeDir(abs); continue; } // a removal a previous run did not finish
-      const size = await dirSize(abs);
+      if (isLeftover(e.name)) removeDir(abs); // a removal a previous run did not finish
+      else dirs.push(abs);
+    }
+    const sizes = await require("../lib/foldersize").sizes(dirs);
+    if (!sizes) return { removed: 0, freed: 0, total: 0, kept: 0 }; // (the drive does not answer)
+    for (const [i, abs] of dirs.entries()) {
+      const size = sizes[i];
       total += size;
       if (jobs.has(abs)) continue;
       let made = null;
@@ -2028,6 +2027,7 @@ const dropJob = (dir) => {
 module.exports = {
   bootSweep,
   sweepDisk,
+  budgetBytes,
   liveCount,
   helpers,
   declinedList,

@@ -94,8 +94,14 @@ const eventsFrom = ({ downloads = [], uploads = [] } = {}) => {
   return { events, historyStart };
 };
 
-// The forecast for `freeBytes` (the fullest library drive) from the live queues.
+// The forecast from the live queues. `freeBytes`: the fullest library drive's. With several
+// drives in use a download goes where there is room, so the pace, which is that of all of
+// them, is held against the room on all that take new ones.
 const measure = (freeBytes, now = Date.now()) => {
+  let drives = [];
+  try { drives = require("../lib/drives").summaryFacts(); } catch {}
+  const open = drives.length > 1 ? drives.filter((d) => d.answering !== false && d.newDownloads !== false && d.free != null) : [];
+  if (open.length) freeBytes = open.reduce((n, d) => n + d.free, 0);
   let downloads = [];
   let uploads = [];
   try { downloads = require("./downloads").rawJobs(); } catch {}

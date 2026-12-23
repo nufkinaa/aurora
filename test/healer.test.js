@@ -71,6 +71,37 @@ test("disk forecast: silent without history or when not filling, a time when it 
   assert.equal(h.fullIn([{ at: now - 5 * H, free: 60 }, { at: now, free: 50 }], 50, now), 25 * H);
 });
 
+test("disk forecast: a library copied in one go is not a disk that goes on filling", () => {
+  const H = 3600 * 1000;
+  const now = 100 * H;
+  // 1,000 of 2,000 GB written in two hours; nothing since
+  const copied = (quiet) => [2000, 1500, ...Array(quiet).fill(1000)].map((free, i, all) => ({ at: now - (all.length - 1 - i) * H, free }));
+  assert.equal(h.fullIn(copied(4), 1000, now), null, "three hours later it is over");
+  assert.equal(h.fullIn(copied(20), 1000, now), null);
+  assert.equal(h.fullIn(copied(2), 1000, now), 3 * H, "it has only just stopped: nobody can tell yet");
+  // 10 an hour ever since: at that rate, not at the one of the first two hours
+  const slower = [2000, 1500, ...Array.from({ length: 11 }, (_, i) => 1000 - 10 * i)].map((free, i) => ({ at: now - (12 - i) * H, free }));
+  assert.equal(h.fullIn(slower, 900, now), 90 * H);
+});
+
+test("disk forecast: downloads every evening fill a disk that is quiet all day", () => {
+  const H = 3600 * 1000;
+  const now = 1000 * H; // four in the afternoon
+  // 72 samples, one an hour; `took(h)` GB went in the hour that ended h hours ago
+  const days = (end, took) => { let free = end; const out = []; for (let h = 0; h < 72; h++) { out.unshift({ at: now - h * H, free }); free += took(h); } return out; };
+  const evening = (h) => h % 24 >= 16 && h % 24 < 20;
+  // 40 GB an evening, 60 left: tomorrow evening
+  assert.equal(Math.round(h.fullIn(days(60, (x) => (evening(x) ? 10 : 0)), 60, now) / H), 36);
+  // one evening only: over
+  assert.equal(h.fullIn(days(60, (x) => (evening(x) && x < 24 ? 10 : 0)), 60, now), null);
+  // one copy that went on around this time yesterday
+  assert.equal(h.fullIn(days(60, (x) => (x >= 20 && x < 28 ? 10 : 0)), 60, now), null);
+  // two evenings and a day without
+  assert.equal(h.fullIn(days(60, (x) => (evening(x) && x < 48 ? 10 : 0)), 60, now), null);
+  // as much was deleted in between
+  assert.equal(h.fullIn(days(60, (x) => (evening(x) ? 10 : x % 24 === 2 ? -40 : 0)), 60, now), null);
+});
+
 // What the Disk check says of two library folders. `space` and `dev`: what the system answers for each.
 const diskSays = async (t, folders, { at = Date.now() } = {}) => {
   const fs = require("fs");
@@ -188,6 +219,24 @@ test("the line gone for a moment is not an outage; a real one is noticed to be o
   assert.equal((await h.checkUpstream()).status, "ok");
 });
 
+test("a clock that was two hours ahead is put right: that is seen in the next round, not two hours later", async (t) => {
+  const was = { now: Date.now, fetch: global.fetch };
+  let ahead = 120 * MIN;
+  Date.now = () => was.now() + ahead;
+  global.fetch = async () => ({ ok: true, status: 200, headers: new Headers({ date: new Date(was.now()).toUTCString() }) });
+  t.after(() => { Date.now = was.now; global.fetch = was.fetch; h.state.upstream = h.state.clock = null; h.state.upstreamAt = 0; delete h.state.slow.once; });
+  h.state.upstream = null;
+  const clock = async () => { await h.checkUpstream(); return (await h.CHECKS.find((c) => c[0] === "clock")[3](h.context())).status; };
+  let measured = 0;
+  const slow = () => h.slowly("once", async () => ++measured);
+  assert.equal(await clock(), "fail");
+  assert.equal(await slow(), 1);
+  assert.equal(await slow(), 1);
+  ahead = 0;
+  assert.equal(await clock(), "ok");
+  assert.equal(await slow(), 2);
+});
+
 test("how long every encoder has been busy is told in minutes, not in rounds (a low-power server's are three minutes apart)", async (t) => {
   const remux = require("../src/media/remux");
   const config = require("../src/config");
@@ -252,16 +301,58 @@ test("a slow measurement that outlives its round is waited for, not begun again 
   assert.equal(await h.slowly("test-throws", async () => "again"), "again", "one that failed is tried again");
 });
 
-test("folder sizes are bounded: a huge cache is not walked to the end", async () => {
+test("temporary files: what the jit cache, the phone copies and the films made ready overnight may take anyway is no reason to warn", async (t) => {
   const fs = require("fs");
-  const os = require("os");
   const path = require("path");
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-healer-"));
-  fs.mkdirSync(path.join(dir, "sub"));
-  fs.writeFileSync(path.join(dir, "a.bin"), Buffer.alloc(1000));
-  fs.writeFileSync(path.join(dir, "sub", "b.bin"), Buffer.alloc(500));
-  assert.equal(await h.dirSize(dir), 1500);
-  assert.ok((await h.dirSize(dir, { left: 1 })) < 1500);
-  assert.equal(await h.dirSize(path.join(dir, "missing")), 0);
-  fs.rmSync(dir, { recursive: true, force: true });
+  const config = require("../src/config");
+  const GB = 1024 ** 3;
+  const cache = fs.mkdtempSync(path.join(require("os").tmpdir(), "aurora-temp-"));
+  const was = { dir: config.CACHE_DIR, jit: config.JIT_CACHE_GB };
+  t.after(() => { config.CACHE_DIR = was.dir; config.JIT_CACHE_GB = was.jit; delete h.state.slow.temp; fs.rmSync(cache, { recursive: true, force: true }); });
+  config.CACHE_DIR = cache;
+  let size = {};
+  for (const name of ["jit", "offline", "posters", "prepared"]) fs.mkdirSync(path.join(cache, name));
+  t.mock.method(require("../src/lib/foldersize"), "sizes", async (dirs) => dirs.map((d) => (size[path.basename(d)] || 0) * GB));
+  t.mock.method(require("../src/lib/disk"), "space", async () => ({ free: 2000 * GB, total: 4000 * GB, freePct: 50 }));
+  const says = async (now) => { size = now; delete h.state.slow.temp; const r = await h.CHECKS.find((c) => c[0] === "temp")[3](); return [r.status, r.summary.split(" of ")[0]]; };
+  assert.deepEqual(await says({ jit: 19, offline: 7, posters: 1 }), ["ok", "27.0 GB"], "both within their own limits (20 and 8 GB)");
+  assert.deepEqual(await says({ jit: 45, posters: 1 }), ["warn", "46.0 GB"], "far beyond its own");
+  assert.deepEqual(await says({ posters: 21 }), ["warn", "21.0 GB"]);
+  config.JIT_CACHE_GB = 100;
+  assert.deepEqual(await says({ jit: 90, posters: 1 }), ["ok", "91.0 GB"], "the owner gave it that much");
+  config.JIT_CACHE_GB = was.jit;
+  // films made ready overnight: a tenth of the free space, as it is set (2,000 GB free, so up to 200)
+  assert.deepEqual(await says({ prepared: 150, posters: 1 }), ["ok", "151 GB"], "what it is allowed");
+  assert.deepEqual(await says({ prepared: 260, posters: 1 }), ["warn", "261 GB"], "far beyond it");
+  config.JIT_CACHE_GB = 100;
+  require("../src/lib/disk").space.mock.mockImplementation(async () => ({ free: 30 * GB, total: 4000 * GB, freePct: 1 }));
+  assert.equal((await says({ jit: 90, posters: 1 }))[0], "warn", "more than what is left on the disk");
+});
+
+test("temporary files: every folder's size and their sum, bounded, and the server's own thread asks for no file", async (t) => {
+  const fs = require("fs");
+  const path = require("path");
+  const config = require("../src/config");
+  const cache = fs.mkdtempSync(path.join(require("os").tmpdir(), "aurora-temp-"));
+  const real = config.CACHE_DIR;
+  const { stat } = fs.promises;
+  t.after(() => { config.CACHE_DIR = real; fs.promises.stat = stat; delete h.state.slow.temp; fs.rmSync(cache, { recursive: true, force: true }); });
+  config.CACHE_DIR = cache;
+  for (const [f, kb] of [["posters/a.jpg", 30], ["posters/sub/b.jpg", 20], ["blur/c", 10], ["vtt/d", 5], ["not-in-a-folder.json", 900]]) {
+    fs.mkdirSync(path.join(cache, path.dirname(f)), { recursive: true });
+    fs.writeFileSync(path.join(cache, f), Buffer.alloc(kb * 1024));
+  }
+  const asked = [];
+  fs.promises.stat = (p, ...a) => { if (String(p).startsWith(cache)) asked.push(p); return stat(p, ...a); };
+  const [, , , check] = h.CHECKS.find((c) => c[0] === "temp");
+  const r = await check();
+  assert.equal(r.status, "ok");
+  assert.equal(r.summary, "65.0 KB of temporary files (posters 50.0 KB, blur 10.0 KB, vtt 5.0 KB)");
+  assert.deepEqual(asked, []);
+  // the drive does not answer: said, and nothing made up
+  delete h.state.slow.temp;
+  t.mock.method(require("../src/lib/foldersize"), "sizes", async (dirs, o) => { assert.equal(o.limit, 40000); return null; });
+  const none = await check();
+  assert.equal(none.status, "warn");
+  assert.match(none.summary, /does not answer/);
 });
