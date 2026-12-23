@@ -245,6 +245,25 @@ test("the internet goes in the middle of the daily round: it stops, and the next
   assert.deepEqual([asked.length, asked.includes(3), asked.includes(1)], [26, true, false]);
 });
 
+test("episodes copied in by hand: the databases are asked once the files' lengths are known, not before", async () => {
+  library(["e1", "e2"], { imdbId: "tt7000001" });
+  config.SKIP_DATABASES = true;
+  stub(skipsegments, "refreshRecent", async () => null);
+  const probed = metadata.getCached;
+  stub(metadata, "getCached", (p) => (p.includes("e2") ? null : probed(p)));
+  await introdetect.run();
+  await introdetect.refreshFromDatabases();
+  assert.deepEqual(asked.map((q) => [q.episode, q.duration]), [[1, DUR]]);
+  stub(metadata, "getCached", probed);
+  await introdetect.run();
+  assert.deepEqual(asked.map((q) => [q.episode, q.duration]), [[1, DUR], [2, DUR]]);
+  // a file that cannot be probed is asked about all the same
+  library(["e1", "e2", "e3"], { imdbId: "tt7000001" });
+  stub(metadata, "getCached", (p) => (p.includes("e3") ? { duration: 0 } : probed(p)));
+  await introdetect.run();
+  assert.equal(asked.length, 3);
+});
+
 test("a start that could not be read is not 'no intro' for good, though the end was read", async () => {
   library(["e1", "e2", "e3"]);
   let slow = true;

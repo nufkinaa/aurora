@@ -1339,6 +1339,9 @@ const askable = () => {
         if (!entry) continue;
         const seasonNo = ep.season != null ? ep.season : season.number;
         if (!seasonNo || !ep.episode) continue;
+        // (its length is not known yet: they would answer with any cut's times, and those
+        // would stand for a day; asked once it is probed)
+        if (config.ffmpegAvailable && !metadata.getCached(entry.path)) continue;
         const mtime = mtimeOf(entry.path);
         const rec = store.data[ep.id];
         const known = rec && rec.mtime === mtime ? rec : null; // a changed file starts over
