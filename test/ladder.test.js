@@ -470,7 +470,7 @@ test("otherStreamsBps: the stated bit rates of every audio track, summed; withOt
       "-map", "0:v", "-map", "1:a", "-map", "2:a", "-c:v", "mpeg4", "-c:a", "ac3", "-b:a:0", "192k", "-b:a:1", "384k", file,
     ]);
     assert.equal(await L.otherStreamsBps(file), 576000);
-    assert.equal(await L.otherStreamsBps(path.join(dir, "missing.mkv")), 0, "a failed probe states nothing");
+    assert.equal(await L.otherStreamsBps(path.join(dir, "missing.mkv")), null, "a failed probe says nothing, not that there is no sound");
     const f = await L.withOthers("k-test", file, { width: 320, height: 180 }, false);
     assert.equal(f.otherBps, 576000);
     assert.equal((await L.withOthers("k-test", file, { width: 1, otherBps: 5 }, false)).otherBps, 5, "set once, never asked again");
