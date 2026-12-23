@@ -28,28 +28,12 @@ const PENDING_TTL = 12 * 3600 * 1000;
 // genuinely leaked has dozens.
 const ENOUGH_STREAMS = 3;
 // Anything older is out on something by now. Only titles from this year and last are
-// ambiguous, and worth TMDB's two requests.
+// ambiguous, and worth asking TMDB about.
 const AMBIGUOUS_YEARS = 2;
-// A cold cache would otherwise fire two requests per recent title in one go. The
+// A cold cache would otherwise ask about every recent title in one go. The
 // verdicts persist, so this only bites on the very first warm.
 const MAX_LOOKUPS_PER_PASS = 80;
 const CONCURRENCY = 6;
-
-const tmdbJson = async (url) => {
-  const res = await require("../lib/upstream").fetch(url, { timeoutMs: 8000 });
-  if (!res.ok) throw new Error(`tmdb ${res.status}`);
-  return res.json();
-};
-
-// Cinemeta hands back `moviedb_id` on a full meta but not on catalogue entries,
-// so a pool item only has its IMDb id. This is the one extra request that costs.
-const tmdbIdForImdb = async (imdbId) => {
-  const data = await tmdbJson(
-    `https://api.themoviedb.org/3/find/${imdbId}?api_key=${config.TMDB_KEY}&external_source=imdb_id`,
-  );
-  const hit = (data.movie_results || [])[0];
-  return hit ? hit.id : null;
-};
 
 // Earliest date of any release whose type is in `types`, as a timestamp.
 const earliest = (results, types) => {
@@ -68,13 +52,15 @@ const earliest = (results, types) => {
 // The verdict for one film, straight from TMDB. `home` is null (not false) when
 // we could not find out, so callers can tell "not released" apart from "no idea".
 const lookup = async (imdbId, now) => {
-  const tmdbId = await tmdbIdForImdb(imdbId);
-  if (!tmdbId) return { home: null, homeAt: null, theatricalAt: null };
-  const data = await tmdbJson(
-    `https://api.themoviedb.org/3/movie/${tmdbId}/release_dates?api_key=${config.TMDB_KEY}`,
+  // (a film's IMDb number does as TMDB's own; 404: not a film TMDB knows)
+  const res = await require("../lib/upstream").fetch(
+    `https://api.themoviedb.org/3/movie/${imdbId}?api_key=${config.TMDB_KEY}&append_to_response=release_dates`, { timeoutMs: 8000 },
   );
-  const homeAt = earliest(data.results, HOME_TYPES);
-  const theatricalAt = earliest(data.results, THEATRICAL_TYPES);
+  if (res.status === 404) return { home: null, homeAt: null, theatricalAt: null };
+  if (!res.ok) throw new Error(`tmdb ${res.status}`);
+  const { results } = (await res.json()).release_dates || {};
+  const homeAt = earliest(results, HOME_TYPES);
+  const theatricalAt = earliest(results, THEATRICAL_TYPES);
   return { home: homeAt !== null && homeAt <= now, homeAt, theatricalAt };
 };
 
