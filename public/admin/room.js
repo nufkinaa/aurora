@@ -44,8 +44,18 @@ const view = (d, s) => {
     ${on.length ? h`<div class="bar" data-k="bar"><span class="grow"><b>${bytes(total(on))}</b><small>${n(on.length, "title")}</small></span>${btn("none", "None", { cls: "quiet" })}${btn("delete", "Delete", { cls: "white" })}</div>` : ""}`;
 };
 
-const send = async (s, body) => {
-  const r = await post("/api/admin/library/freeup/delete", { days: 60, ...body });
+// A part at a time: a big library has thousands of episodes nobody watched, and the server takes
+// neither 2,000 of them in one request nor one longer than 100 kB. (Second copies go first: once
+// the file they are a copy of is gone they are none, and stay.)
+const PART = 250;
+const send = async (s, { keys, ...body }) => {
+  const all = [...keys].sort((a, b) => b.startsWith("c:") - a.startsWith("c:"));
+  const r = { freedBytes: 0, skipped: [] };
+  while (all.length) {
+    const done = await post("/api/admin/library/freeup/delete", { days: 60, keys: all.splice(0, PART), ...body });
+    r.freedBytes += done.freedBytes;
+    r.skipped.push(...done.skipped);
+  }
   forget("titles"); forget("freeup");
   s.ui.on = new Set(); s.ui.want = "";
   const freed = `${bytes(r.freedBytes)} is free again`;

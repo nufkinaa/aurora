@@ -255,6 +255,20 @@ ui.test("what cannot be undone asks first: restart, and deleting a profile", asy
   await page.waitForFunction(() => location.hash === "#/people");
 });
 
+ui.test("Make room, everything: a library with thousands of episodes nobody watched", async ({ page, srv }) => {
+  const never = Array.from({ length: 2300 }, (_, i) => ({ key: `x:${String(i).padStart(12, "0")}`, name: `Old Show E${i}`, sizeBytes: 7e8, fileBytes: 7e8, why: "Never played" }));
+  await page.route("**/api/admin/library/freeup?*", async (route) => {
+    const response = await route.fetch();
+    return route.fulfill({ response, json: { ...await response.json(), never } });
+  });
+  await openAdmin(page, srv, "library/room");
+  await page.click("[data-do=want][data-id=all]");
+  await page.click(".bar [data-do=delete]");
+  await page.locator("dialog button", { hasText: "Delete" }).click();
+  // (the server knows none of them: it says so of each, and does not turn the whole away)
+  await page.locator("dialog", { hasText: /2,300\stitles stayed/ }).waitFor();
+});
+
 ui.test("a problem report: read, marked as fixed, off the list", async ({ page, srv, api, freshProfile }) => {
   const who = await freshProfile();
   await api.post("/api/reports", { text: "The sound is late", context: {} }, await api.as(who));

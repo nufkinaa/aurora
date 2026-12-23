@@ -415,7 +415,7 @@ router.post("/api/admin/library/freeup/delete", async (req, res) => {
   if (keys.length > 2000) return res.status(400).json({ error: "Too many at once" });
   const freespace = require("../media/freespace");
   let fresh;
-  try { fresh = freespace.gather({ days: req.body.days }); } catch (err) {
+  try { fresh = await slowly(freespace.gathering({ days: req.body.days }), { ms: 20 }); } catch (err) {
     console.warn("[admin] free up space check failed:", err && err.message ? err.message : err);
     return res.status(500).json({ error: "Could not check what is safe to remove — nothing was removed." });
   }
