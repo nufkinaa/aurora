@@ -31,7 +31,6 @@ const FIRST_ROWS = 3;
 const BATCH_ROWS = 2;
 const SCREENS = 11;
 const SCREENS_LOW = 7;
-const ROWS_PER_SCREEN = 2.7;
 const NEAR_END = 3;
 
 export type GridHandle = {
@@ -143,14 +142,15 @@ export default function Grid({
       cardFocused();
       warmItem(item, pageOf);
       if (headToo && index < cols) list.current?.scrollToOffset({offset: 0, animated: true});
-      // the pictures below what is mounted, once the remote rests
+      // the pictures a DOWN brings next, once the remote rests: the row below is in sight already, those
+      // after it are made but not attached (removeClippedSubviews), and ask for nothing until they are
       artIdle('grid', () => {
-        const from = (Math.floor(index / cols) + 2 + Math.round(((screens - 1) / 2) * ROWS_PER_SCREEN)) * cols;
+        const from = (Math.floor(index / cols) + 2) * cols;
         return now.current.items.slice(from, from + limits().gridRows * cols).map(i => prefetchable(i));
       });
       if (index >= now.current.items.length - cols * NEAR_END) now.current.onEnd?.();
     },
-    [at, cols, screens, headToo],
+    [at, cols, headToo],
   );
 
   useTVKeys(
