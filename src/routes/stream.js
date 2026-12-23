@@ -207,6 +207,7 @@ router.get("/offline/file/:id", (req, res) => {
 router.get("/stream/prepared/:id", (req, res) => {
   const file = require("../media/prepared").fileFor(req.params.id, String(req.query.k || ""));
   if (!file) return res.status(404).send("Not prepared");
+  rangeserve.watch(res); // (played like the film itself: a client that stopped reading for good is let go)
   res.setHeader("Cache-Control", "private, max-age=0");
   res.sendFile(file, { headers: { "Content-Type": "video/mp4" } });
 });

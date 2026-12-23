@@ -6,6 +6,7 @@ const fs = require("fs");
 const http = require("http");
 const path = require("path");
 require("./support/setup");
+const until = require("./support/until");
 const HOME = process.env.AURORA_HOME;
 const nas = path.join(HOME, "nas");
 process.env.AURORA_DRIVES_EXTRA = JSON.stringify([{ path: nas, network: true }]);
@@ -178,4 +179,35 @@ test("AirPlay: a subtitle that lands while an Apple TV plays does not change wha
   for (const { name, uri } of before) assert.match(await words(uri), /Spanish|es/i.test(name) ? /Hola/ : /Bonjour/, `${name} (${uri})`);
   // (a master from before this version named them by their place alone)
   assert.match(await words("sub/0.m3u8"), /-->/);
+});
+
+// Asks for a file and takes nothing of it after the first bytes: a device that fell asleep, a slow line.
+const asleep = async (p) => {
+  const agent = new http.Agent({ keepAlive: true });
+  const res = await new Promise((resolve, reject) => http.get({ host: "127.0.0.1", port, path: p, agent }, resolve).on("error", reject));
+  assert.equal(res.statusCode, 200);
+  res.on("error", () => {});
+  res.pause();
+  return { gone: () => agent.destroy(), res };
+};
+const big = (name) => { // (more than two sockets hold)
+  const file = path.join(HOME, name);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, "");
+  fs.truncateSync(file, 64 * MB);
+  return file;
+};
+
+test("a file made overnight goes out like the film itself: a device that fell asleep in it is let go", async (t) => {
+  const rangeserve = H.S("lib/rangeserve");
+  const file = big("overnight.mp4");
+  t.mock.method(H.S("media/prepared"), "fileFor", () => file);
+  await until(() => rangeserve.counters().open === 0, "nobody else is on");
+  const tv = await asleep("/stream/prepared/any?k=copy");
+  t.after(tv.gone);
+  assert.equal(rangeserve.counters().open, 1);
+  const now = Date.now();
+  rangeserve._internals.sweep(now, 1000); // first look: notes the count
+  assert.equal(rangeserve._internals.sweep(now + 2000, 1000), 1, "let go");
+  await until(() => rangeserve.counters().open === 0, "its connection is closed");
 });
