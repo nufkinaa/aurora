@@ -620,6 +620,7 @@ router.post("/api/profiles/:id/progress", gate, (req, res) => {
     const watched =
       typeof req.body.finished === "boolean" ? req.body.finished : duration > 0 && position / duration > 0.95;
     profiles.markProgress(req.params.id, [markEntry({ itemId, watched, duration, item })]);
+    realtime.homeMoved(req.params.id);
     return res.json({ ok: true });
   }
   // the row before this save: did this one PLAY? (media/untouched.js: the admin's
@@ -685,11 +686,15 @@ router.get("/api/profiles/:id/watch-history", gate, (req, res) => {
   res.json({ items: profiles.watchHistory(req.params.id) });
 });
 router.delete("/api/profiles/:id/watch-history", gate, notAChild, (req, res) => {
-  res.json({ ok: true, removed: profiles.forgetHistory(req.params.id) });
+  const removed = profiles.forgetHistory(req.params.id);
+  realtime.homeMoved(req.params.id);
+  res.json({ ok: true, removed });
 });
 router.delete("/api/profiles/:id/watch-history/:key", gate, notAChild, (req, res) => {
   if (badItemId(req.params.key)) return res.status(400).json({ error: "key required" });
-  res.json({ ok: true, removed: profiles.forgetHistory(req.params.id, req.params.key) });
+  const removed = profiles.forgetHistory(req.params.id, req.params.key);
+  realtime.homeMoved(req.params.id);
+  res.json({ ok: true, removed });
 });
 
 // What this person reported and the admin has closed since: each is told once.
@@ -1071,6 +1076,7 @@ router.post("/api/profiles/:id/follow", gate, (req, res) => {
   if (on !== false) {
     const m = discoverLib().metaCached("series", imdbId) || {};
     profiles.toggleWatchlist(req.params.id, { stream: true, imdbId, type: "show", title: m.title || String(title || "").slice(0, 120), poster: m.poster || null, year: m.year || null }, true);
+    realtime.homeMoved(req.params.id);
   }
   res.json({ ok: true, follows: on !== false ? [imdbId] : [] });
 });

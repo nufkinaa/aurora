@@ -59,3 +59,20 @@ test("an episode only looked into takes the card once it is watched", async () =
   assert.deepEqual(await save("e3", 130, 2400), { moved: true, told: 1 });
   assert.deepEqual(await save("e3", 2390, 2400), { moved: true, told: 1 }, "finished");
 });
+
+test("a mark by an older app, and what is taken out of the history, are told too", async () => {
+  await save("film", 3000);
+  await save("film2", 3000);
+  told = [];
+  await send("POST", "/progress", { itemId: "film", position: 6000, duration: 6000, marked: true });
+  assert.deepEqual([row(), told.length], [["film2"], 1]);
+  await send("DELETE", "/watch-history/film2");
+  assert.deepEqual([row(), told.length], [[], 2]);
+  await save("film2", 3000);
+  told = [];
+  await send("DELETE", "/watch-history");
+  assert.deepEqual([row(), told.length], [[], 1]);
+  // (the Follow button of the apps before TV 6.0.0: it is My List)
+  await send("POST", "/follow", { imdbId: "tt0903747", title: "A Show" });
+  assert.deepEqual([profiles.getWatchlist(P).length, told.length], [1, 2]);
+});
