@@ -381,6 +381,9 @@ const personNames = {
   },
 };
 
+// Nothing to suggest to them: seen, turned down, or one of those they said they loved.
+const knows = (t) => t.kinds.has("loved") || [...t.kinds].some((k) => SEEN_KINDS.test(k));
+
 // ---------- more like this ----------
 // Re-order a "More like this" row for one person: what they have watched (or walked
 // out of, or said "Not for me" to) goes, the rest keep the row's own order nudged by
@@ -392,7 +395,7 @@ const personaliseSimilar = (items, profileId, { now = Date.now(), limit = 14 } =
   try { model = modelFor(profileId, now); } catch { return { items: list.slice(0, limit), personalised: false }; }
   const events = eventsFor(profileId, now);
   const gone = new Set();
-  for (const t of events.titles.values()) if ([...t.kinds].some((k) => SEEN_KINDS.test(k))) gone.add(t.id);
+  for (const t of events.titles.values()) if (knows(t)) gone.add(t.id);
   const kept = list.filter((i) => !(i.imdbId && gone.has(i.imdbId)));
   if (model.mass < rank.COLD_MASS) return { items: kept.slice(0, limit), personalised: kept.length !== list.length };
   const cands = [];
@@ -746,7 +749,7 @@ const tasteSummary = (profileId, { now = Date.now(), loved = 12, disliked = 6, t
       .filter(Boolean);
   };
   const seenIds = [];
-  for (const t of events.titles.values()) if ([...(t.kinds || [])].some((k) => SEEN_KINDS.test(k))) seenIds.push(t.id);
+  for (const t of events.titles.values()) if (knows(t)) seenIds.push(t.id);
   seenIds.sort();
   const seenTitles = seenIds.map(about).filter(Boolean)
     .sort((a, b) => a.title.localeCompare(b.title, "en") || (a.year || 0) - (b.year || 0) || a.id.localeCompare(b.id))

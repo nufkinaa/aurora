@@ -237,6 +237,19 @@ test("More like this: what the person said \"Not for me\" to is gone from it", a
   profiles.setTasteAnswer("p-heist", { imdbId: second.imdbId, title: second.title }, null);
 });
 
+test("a film somebody said they loved is not suggested to them: beside another, or by the AI", async () => {
+  const [film, ...others] = TITLES.space.slice(0, 5);
+  const beside = () => recs.personaliseSimilar(TITLES.space.slice(0, 5).map((imdbId) => ({ imdbId })), "p-picker").items.map((i) => i.imdbId);
+  assert.ok(beside().includes(film));
+  profiles.setLikedTitles("p-picker", [{ imdbId: film, title: "space 0", type: "movie" }]); // ("Pick a few you loved")
+  recs._internals.caches.clear();
+  try {
+    assert.deepEqual(beside().sort(), others);
+    const t = recs.tasteSummary("p-picker");
+    assert.ok(t.loved.some((x) => x.id === film) && t.seen.includes(film));
+  } finally { profiles.setLikedTitles("p-picker", []); recs._internals.caches.clear(); }
+});
+
 test("a film of the library whose IMDb number is learnt after the scan is suggested as the library's", () => {
   const scanner = S("media/scanner");
   const imdb = S("media/imdb");
