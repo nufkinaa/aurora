@@ -221,7 +221,8 @@ const normalize = (input) => {
     telling = true;
     if (isSeason) season = n.value;
     else episode = n.value;
-    if (from === 0 && OF.has(lw[to])) to++;
+    // (also after a command: "play season 2 of Fauda")
+    if (OF.has(lw[to]) && onlyLead(lw, from)) to++;
     if (from > 0 && OF.has(lw[from - 1]) && to >= lw.length) from--;
     cut(from, to);
     i = from - 1;

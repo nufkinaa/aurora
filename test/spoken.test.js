@@ -35,6 +35,12 @@ test("\"the series\" before a title that starts with a number is the kind, not a
   assert.deepEqual([said("Luther series two").q, said("Luther series two").season], ["Luther", 2]);
 });
 
+test("\"play season 2 of …\": the \"of\" is not part of the title", () => {
+  assert.deepEqual([said("play season 2 of Fauda").q, said("play season 2 of Fauda").season], ["Fauda", 2]);
+  assert.deepEqual([said("watch the second season of the office").q, said("watch the second season of the office").season], ["the office", 2]);
+  assert.deepEqual([said("תראה לי עונה 2 של פאודה").q, said("תראה לי עונה 2 של פאודה").season], ["פאודה", 2]);
+});
+
 test("English: season and episode are read off the title", () => {
   assert.deepEqual(said("Breaking Bad season two episode three"), {
     q: "Breaking Bad", season: 2, episode: 3, spellings: ["Breaking Bad", "Breaking Bad season 2 episode 3"],
