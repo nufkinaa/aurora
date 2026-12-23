@@ -153,6 +153,9 @@ export const fixRtlPunctuation = (lines) => {
     if (!RTL_CHAR.test(line)) return line;
     const m = /^(\s*(?:<[^>]+>)*)(.*?)((?:<\/[^>]+>)*\s*)$/.exec(line);
     let [, pre, body, post] = m;
+    // ("- סוף -": a caption between two dashes keeps both)
+    const caption = /^(\s*-\s*)(.*\S)(\s*-\s*)$/.exec(body);
+    if (caption) { pre += caption[1]; body = caption[2]; post = caption[3] + post; }
     const dash = /\s*-\s*$/.exec(body);
     const spoken = !!dash && /[֐-׿؀-ۿ"'\d]/.test(body.slice(0, dash.index).slice(-1));
     if (spoken) body = body.slice(0, dash.index);

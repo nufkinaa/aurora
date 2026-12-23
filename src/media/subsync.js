@@ -187,6 +187,9 @@ const fixRtlPunctuation = (text) => {
     if (!RTL.test(line)) return line;
     const m = /^(\s*(?:<[^>]+>)*)(.*?)((?:<\/[^>]+>)*\s*)$/.exec(line);
     let [, pre, body, post] = m;
+    // ("- סוף -": a caption between two dashes keeps both)
+    const caption = /^(\s*-\s*)(.*\S)(\s*-\s*)$/.exec(body);
+    if (caption) { pre += caption[1]; body = caption[2]; post = caption[3] + post; }
     const before = body;
     // (the dash first: a line can have both, ".לנסות שוב-")
     const dash = /\s*-\s*$/.exec(body);
