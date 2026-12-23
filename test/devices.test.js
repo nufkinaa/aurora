@@ -261,6 +261,45 @@ test("a tab that is both a target and a remote never sees itself; tabs of one br
   assert.equal(r.to("tabA", "remote_command").length, 1, "…and the other tab answers now");
 });
 
+test("a list says where a film is now, not where it was when the device last spoke of it", () => {
+  const r = rig();
+  const t = tv("t1", "pa");
+  const film = (more = {}) => ({ screen: "player", now: { id: "m1", title: "Arrival", position: 600, duration: 7000, ...more } });
+  const seen = (id) => r.last(id, "remote_devices").devices[0].state.now.position;
+  announceTv(t, { state: film() });
+  r.tick(28 * 1000); // (it says so every 30 s while no remote is open on it)
+  devices.subscribe(client("c1", ["pa"]), { profileId: "pa" });
+  assert.equal(seen("c1"), 628, "a phone counts on from what it hears, and goes on there with 'Continue on this phone'");
+  devices.stateFrom(t, film({ position: 6990 }));
+  r.tick(20 * 1000);
+  devices.subscribe(client("c2", ["pa"]), { profileId: "pa" });
+  assert.equal(seen("c2"), 7000, "never past the end");
+  devices.stateFrom(t, film({ position: 700, paused: true }));
+  r.tick(20 * 1000);
+  devices.subscribe(client("c3", ["pa"]), { profileId: "pa" });
+  assert.equal(seen("c3"), 700, "a film that stands stays where it is");
+});
+
+test("the front tab is closed: the device is doing what the tab underneath does, not what the closed one did", () => {
+  const r = rig();
+  const film = { screen: "player", now: { id: "m1", title: "Arrival", position: 600, duration: 7000 } };
+  const dev = { deviceId: "web-dev-1234", kind: "web", form: "computer", name: "Office PC", profileId: "pa" };
+  const [a, b, c] = ["tabA", "tabB", "tabC"].map((id) => ({ id, may: ["pa"] }));
+  const phone = client("ph", ["pa"]);
+  const seen = () => { const { state } = r.last("ph", "remote_devices").devices[0]; return [state.screen, state.now && state.now.title]; };
+  devices.subscribe(phone, { profileId: "pa" });
+  devices.announce(a, { ...dev, state: { screen: "home" } });
+  devices.announce(b, { ...dev, state: film });
+  assert.deepEqual(seen(), ["player", "Arrival"]);
+  devices.stateFrom(a, { screen: "detail" });
+  devices.dropClient("tabB");
+  assert.deepEqual(seen(), ["detail", null], "(the phone's bar went on showing the film, with a pause button that did nothing)");
+  // an older one that goes away takes nothing from the one that answers
+  devices.announce(c, { ...dev, state: film });
+  devices.dropClient("tabA");
+  assert.deepEqual(seen(), ["player", "Arrival"]);
+});
+
 test("a TV signed in to another profile is that profile's device from then on", () => {
   const r = rig();
   const t = { id: "t1", may: ["pa", "pb"], deviceId: "tv-shared-001" };

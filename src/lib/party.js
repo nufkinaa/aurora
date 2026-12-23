@@ -329,7 +329,9 @@ const drop = (client, send, ended = null) => {
 
 // The host moved the party to another title (Up next): keep it, reset the
 // transport, tell the guests — they navigate and re-join the same code.
-const setItem = (client, item, send) => {
+// `mayOf(profileId)`: what a person in Children mode may see (null: everything). For one who
+// may not see where the others go, the party is over, and the title is not said.
+const setItem = (client, item, send, mayOf = null) => {
   const at = partyOf(client);
   if (!at) return { error: "not in a party" };
   const { p, key } = at;
@@ -340,6 +342,15 @@ const setItem = (client, item, send) => {
   p.state = { playing: false, position: 0, at: Date.now() };
   p.fresh = true;
   clearWait(p);
+  for (const m of [...p.members.values()]) {
+    const may = m.key !== key && mayOf ? mayOf(m.profileId) : null;
+    if (!may || may(clean)) continue;
+    p.members.delete(m.key);
+    clearAway(m);
+    if (!m.clientId) continue;
+    unbindClient(m.clientId);
+    send(m.clientId, { type: "party_ended", code: p.code, reason: null });
+  }
   sendMembers(p, (m) => ({ type: "party_item", code: p.code, item: clean, party: publicParty(p, m.key) }), send, key);
   return { party: publicParty(p, key) };
 };
@@ -378,10 +389,18 @@ const setState = (client, data, send) => {
     sendMembers(p, { type: "party_state", code: p.code, playing, position, at: stamp, now, ...(begins ? { kind: "play", by: null } : { kind, by }) }, send, key);
     return { ok: true };
   }
+  if (who) who.aside = false; // (whoever presses is there)
+  // A jump while everyone waits for somebody: they wait there, and go on from there together.
+  // (Every film stands meanwhile, the jumper's too, so its "not playing" is nobody's pause.)
+  if (kind === "seek" && p.hold) {
+    p.hold.position = position;
+    p.state = { playing: false, position, at: now };
+    sendWait(p, send);
+    return { ok: true };
+  }
   // a person's own press: whatever the party was waiting for is over
   clearWait(p);
   p.fresh = false;
-  if (who) who.aside = false; // (whoever presses is there)
   if (playing && kind === "play") {
     const sentAt = Number(data.at);
     const stamp = Number.isFinite(sentAt) && Math.abs(sentAt - now) < 3000 ? Math.min(sentAt, now) : now;
@@ -439,6 +458,12 @@ const setBuffering = (client, data, send) => {
       // Hold where the slow member is, a little behind the others: it misses nothing. One further back
       // than a stall explains (it has just joined) comes to them instead; they do not see it all again.
       const position = Number.isFinite(mine) && mine >= there - opts.stallBackS ? Math.min(there, Math.max(0, mine)) : there;
+      // The one who leads, and nobody else is there: nobody waits. It stands here until their film goes on.
+      if (key === p.hostKey && ![...p.members.values()].some((m) => m.key !== key && isHere(m))) {
+        p.state = { playing: false, position, at: now };
+        p.fresh = true;
+        return { ok: true };
+      }
       p.hold = { position, wasPlaying: true };
       p.state = { playing: false, position, at: now };
       clearTimeout(p.giveUp);

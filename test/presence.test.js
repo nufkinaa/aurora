@@ -130,3 +130,70 @@ test("a player that said Watching and then went silent for 45 s is 'quiet': not 
   assert.equal(realtime.presenceOf(c, t + 10000), "watching");
   assert.equal(realtime.presenceOf(c, t + 46000), "quiet");
 });
+
+test("at the door of a server that requires sign-in the line holds: the heartbeat of a stranger is answered, and nothing else it says counts", () => {
+  const authmode = require("../src/lib/authmode");
+  const real = authmode.get;
+  const answered = (c) => c.ws.sent.filter((m) => JSON.parse(m).type === "presence_ok").length;
+  const stranger = add();
+  stranger.ws.authed = false;
+  const known = add();
+  known.ws.authed = false;
+  say(known, { type: "hello", profile: "Ann", hb: 60 });
+  authmode.get = () => "closed";
+  try {
+    say(stranger, { type: "hello", profile: null, profileId: null, hb: 60, app: "web" });
+    say(stranger, { type: "presence", visible: false });
+    assert.equal(answered(stranger), 1, "(else the page ends its socket after 15 s, and the next one, for as long as the sign-in screen is up)");
+    assert.deepEqual([stranger.profile, stranger.hb, stranger.visible], [null, undefined, undefined]);
+    // a second tab of somebody who signed out and in again in the first: its line came back in
+    // between, as a stranger's. It is let go, and the next one is signed in
+    const tab = add();
+    tab.ws.authed = false;
+    say(tab, { type: "hello", profile: "Ann", profileId: "pa", hb: 60, app: "web" });
+    say(tab, { type: "presence", visible: true });
+    assert.equal(answered(tab), 0, "(answered, it stayed a stranger's until the page was loaded again: no downloads, no remote, no party)");
+    assert.equal(tab.profile, null);
+    // the wall was closed under an open page: it comes back with the sign-in it has by now
+    say(known, { type: "presence", visible: true });
+    assert.equal(answered(known), 0);
+  } finally {
+    authmode.get = real;
+  }
+});
+
+test("…and so is that of a device whose profile owes a new password", () => {
+  const profiles = require("../src/profiles");
+  const real = profiles.resetDue;
+  const c = add();
+  Object.assign(c.ws, { authed: false, restricted: "p-owes" });
+  profiles.resetDue = (id) => id === "p-owes";
+  try {
+    say(c, { type: "hello", profile: "Ann", hb: 60 });
+    say(c, { type: "presence", visible: true });
+    assert.deepEqual(c.ws.sent.map((m) => JSON.parse(m).type), ["presence_ok"]);
+    assert.equal(c.profile, null);
+  } finally {
+    profiles.resetDue = real;
+  }
+});
+
+test("what a browser is called: Chrome and Firefox on an iPhone, and a tablet is a tablet", () => {
+  const { parseDevice } = require("../src/realtime");
+  const said = (ua) => { const d = parseDevice(ua); return `${d.browser}, ${d.os}, ${d.device}`; };
+  const iPhone = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko)";
+  assert.equal(said(`${iPhone} Version/17.5 Mobile/15E148 Safari/604.1`), "Safari, iOS, Mobile");
+  assert.equal(said(`${iPhone} CriOS/126.0.6478.54 Mobile/15E148 Safari/604.1`), "Chrome, iOS, Mobile");
+  assert.equal(said(`${iPhone} FxiOS/127.0 Mobile/15E148 Safari/605.1.15`), "Firefox, iOS, Mobile");
+  assert.equal(said(`${iPhone} Version/17.0 EdgiOS/125.0.2535.60 Mobile/15E148 Safari/604.1`), "Edge, iOS, Mobile");
+  assert.equal(said("Mozilla/5.0 (iPad; CPU OS 12_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/12.1.2 Mobile/15E148 Safari/604.1"), "Safari, iOS, Tablet");
+  const chrome = "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0";
+  assert.equal(said(`Mozilla/5.0 (Linux; Android 10; K) ${chrome} Safari/537.36`), "Chrome, Android, Tablet");
+  assert.equal(said(`Mozilla/5.0 (Linux; Android 10; K) ${chrome} Mobile Safari/537.36`), "Chrome, Android, Mobile");
+  assert.equal(said("Mozilla/5.0 (Android 14; Tablet; rv:127.0) Gecko/127.0 Firefox/127.0"), "Firefox, Android, Tablet");
+  assert.equal(said(`Mozilla/5.0 (Windows NT 10.0; Win64; x64) ${chrome} Safari/537.36`), "Chrome, Windows, Desktop");
+  assert.equal(said("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15"), "Safari, macOS, Desktop");
+  assert.equal(said(`Mozilla/5.0 (Web0S; Linux/SmartTV) ${chrome} Safari/537.36 WebAppManager`), "Chrome, TV, TV");
+  assert.equal(said("Mozilla/5.0 (X11; CrOS x86_64 14541.0.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"), "Chrome, Other, Desktop");
+  assert.equal(said("okhttp/4.12.0"), "Other, Other, Other", "a TV that asks to be signed in is not called a computer");
+});

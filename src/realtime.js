@@ -17,6 +17,7 @@ const authmodeLib = lazy(require, "./lib/authmode");
 const resetgateLib = lazy(require, "./lib/resetgate");
 const authzLib = lazy(require, "./lib/authz");
 const profilesLib = lazy(require, "./profiles");
+const settingsLib = lazy(require, "./lib/settings");
 const colourOf = (id) => { try { return profilesLib().list().find((p) => p.id === id)?.color || null; } catch { return null; } };
 const untouchedLib = lazy(require, "./media/untouched");
 
@@ -97,17 +98,22 @@ const send = (ws, msg, skippable = false) => {
 };
 
 const parseDevice = (ua = "") => {
+  // (on an iPhone Chrome calls itself CriOS and Firefox FxiOS, and both say Safari too)
   const browser = /edg/i.test(ua) ? "Edge"
-    : /chrome/i.test(ua) ? "Chrome"
-    : /safari/i.test(ua) ? "Safari"
-    : /firefox/i.test(ua) ? "Firefox" : "Other";
+    : /chrome|crios/i.test(ua) ? "Chrome"
+    : /firefox|fxios/i.test(ua) ? "Firefox"
+    : /safari/i.test(ua) ? "Safari" : "Other";
   const os = /web0s|webos|smarttv|smart-tv/i.test(ua) ? "TV"
     : /android/i.test(ua) ? "Android"
     : /iphone|ipad/i.test(ua) ? "iOS"
     : /windows/i.test(ua) ? "Windows"
     : /mac/i.test(ua) ? "macOS"
     : /linux/i.test(ua) ? "Linux" : "Other";
-  const device = os === "TV" ? "TV" : /mobile/i.test(ua) ? "Mobile" : "Desktop";
+  // (Android says "Mobile" on a phone only; an iPad that says it is one says "Mobile" too)
+  const device = os === "TV" ? "TV"
+    : /ipad/i.test(ua) || (os === "Android" && !/mobile/i.test(ua)) ? "Tablet"
+    : /mobile/i.test(ua) ? "Mobile"
+    : browser === "Other" && os === "Other" ? "Other" : "Desktop"; // (no browser: the TV app's "okhttp" says nothing)
   return { browser, os, device };
 };
 
@@ -308,7 +314,7 @@ devices.configure({
       return { id: p.id, name: p.name, avatar: p.avatar || null, avatarImage: p.avatarImage || null, kids: !!profilesLib().kidsOf(p.id) };
     } catch { return null; }
   },
-  household: () => { try { return require("./lib/settings").data.remoteHousehold === true; } catch { return false; } },
+  household: () => { try { return settingsLib().data.remoteHousehold === true; } catch { return false; } }, // (asked for every remote and device)
   mode: () => wsMode(),
 });
 
@@ -487,21 +493,29 @@ const seenOn = (client, ws) => {
   if (pid) untouchedLib().seen(pid);
 };
 
-const handleMessage = (client, data, ws) => {
-  // A socket of a profile that owes a new password says nothing that counts
-  // (presence, activity, watch parties) — in every sign-in mode.
-  if (data.type !== "admin_subscribe" && ws.restricted) {
+// Is what this socket says for nobody's ears, and why?
+//   "owes"      a profile that owes a new password says nothing that counts (presence, activity,
+//               watch parties), in every sign-in mode
+//   "stranger"  authMode "closed": a stranger may still ASK to become admin, but its hello and
+//               activity (presence, telemetry, watch history) are dropped
+const unheard = (data, ws) => {
+  if (data.type === "admin_subscribe") return null;
+  if (ws.restricted) {
     let due = false;
     try { due = profilesLib().resetDue(ws.restricted); } catch {}
-    if (due) return;
+    if (due) return "owes";
   }
-  // authMode "closed": an unauthenticated socket may still ASK to become admin, but
-  // its hello/activity writes (presence, telemetry, watch history) are dropped.
-  if (
-    data.type !== "admin_subscribe" &&
-    !ws.authed && !ws.isAdmin &&
-    authmodeLib().get() === "closed"
-  ) {
+  return !ws.authed && !ws.isAdmin && authmodeLib().get() === "closed" ? "stranger" : null;
+};
+
+const handleMessage = (client, data, ws) => {
+  const why = unheard(data, ws);
+  if (why) {
+    // (the heartbeat of the sign-in page is answered all the same: a page ends a line that does not
+    // answer, so it connected again every 16 s. One that says it is somebody is not answered: it
+    // connects again until it is let in, with the sign-in another tab may have got meanwhile.)
+    if (data.type === "hello") client.claims = !!(data.profile || data.profileId);
+    else if (data.type === "presence" && (why === "owes" || !(client.claims || client.profile || client.profileId))) send(ws, JSON.stringify({ type: "presence_ok" }));
     return;
   }
   // Somebody is connected (media/untouched.js: "has this person been on
@@ -651,7 +665,7 @@ const handleMessage = (client, data, ws) => {
       party.react(client, data, sendTo);
       break;
     case "party_item": {
-      const r = party.setItem(client, data.item, sendTo);
+      const r = party.setItem(client, data.item, sendTo, mayOf);
       if (r.error) send(ws, JSON.stringify({ type: "party_error", message: r.error }));
       else tellParties();
       break;

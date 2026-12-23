@@ -156,7 +156,10 @@ const endLocally = (reason) => {
   toast(reason || "The party ended");
   emit("ended", { code, reason });
 };
-onMessage("welcome", () => { if (party.current) setTimeout(rejoin, 50); });
+onMessage("welcome", () => {
+  rejoining = false; // (asked on the line before this one: its answer never comes)
+  if (party.current) setTimeout(rejoin, 50);
+});
 
 // Host only: the party moves to another title (Up next). The server tells
 // the guests, who follow.
@@ -187,6 +190,11 @@ export const sendPartyState = (playing, position, kind = "sync") => {
   if (party.aside) {
     if (kind !== "sync") pressed = playing ? position : null;
     return;
+  }
+  // (Play or Pause here: whatever the party was waiting for is over, and no word of that comes back)
+  if ((kind === "play" || kind === "pause") && (party.current.waiting || []).length) {
+    party.current.waiting = [];
+    emit("update", party.current);
   }
   const msg = { type: "party_state", playing: !!playing, position: Math.max(0, position || 0), kind };
   if (clockKnown()) msg.at = Math.round(serverNow());

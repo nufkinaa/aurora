@@ -10,6 +10,7 @@ const splitLabel = (content) => {
   return { title: m[1].trim(), episode: `S${+m[2]} E${+m[3]}${m[4] ? m[4] : ""}`.trim() };
 };
 
+const DAY_MS = 86400 * 1000; // (nobody sits longer than that)
 const RANK = { watching: 6, paused: 5, browsing: 4, wall: 3, away: 2, quiet: 1 };
 const rank = (g) => RANK[g.presence] || 0;
 
@@ -61,14 +62,20 @@ const build = ({ now, clients, sessions, personOf = () => null, titleOf = () => 
   const screens = [...groups.values()].sort((a, b) => rank(b) - rank(a) || String(a.profile || "~").localeCompare(String(b.profile || "~")) || String(a.since).localeCompare(String(b.since)));
   const there = screens.filter((g) => g.presence !== "away" && g.presence !== "quiet").length;
 
-  // real watch time since local midnight
+  // real watch time since local midnight; of a sitting that began before it, the part after it
   const midnight = new Date(now).setHours(0, 0, 0, 0);
   const people = new Set();
   let watchSec = 0;
   let plays = 0;
   for (const s of sessions) {
-    if (!(Date.parse(s.startedAt) >= midnight)) continue;
-    const sec = s.watchedSec || 0;
+    const from = Date.parse(s.startedAt);
+    if (!(from >= midnight - DAY_MS)) continue;
+    let sec = s.watchedSec || 0;
+    if (from < midnight) {
+      const till = Date.parse(s.lastPlayAt || s.endedAt || s.updatedAt);
+      if (!(till > midnight)) continue;
+      sec *= (till - midnight) / (till - from);
+    }
     if (sec < 5 && !s.live) continue; // opened, never played
     watchSec += sec;
     plays++;
