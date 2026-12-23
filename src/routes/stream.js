@@ -31,7 +31,7 @@ router.use(["/stream/video/:id", "/stream/hls/:id", "/stream/transcode/:id", "/s
 // pass straight through (no look at the disk here).
 const drivesLib = lazy(require, "../lib/drives");
 const viewerLib = lazy(require, "../lib/viewer");
-router.use(["/stream/video/:id", "/stream/hls/:id", "/stream/transcode/:id", "/stream/download/:id", "/stream/airplay/:id", "/stream/subtitle/:id", "/stream/embedded/:id", "/img/:id"], (req, res, next) => {
+router.use(["/stream/video/:id", "/stream/hls/:id", "/stream/transcode/:id", "/stream/download/:id", "/stream/airplay/:id", "/stream/subtitle/:id", "/stream/embedded/:id", "/offline/file/:id", "/img/:id"], (req, res, next) => {
   const entry = scanner.resolve(req.params.id);
   if (!entry || !entry.path) return next();
   let drives;

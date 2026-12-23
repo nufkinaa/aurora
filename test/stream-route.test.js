@@ -110,3 +110,13 @@ test("a goodbye does not wait for a drive that hangs: the title's other version 
   assert.deepEqual(said, [here]);
   assert.deepEqual([...looks.held, ...looks.free], [], "a drive known not to answer is not asked");
 });
+
+test("a saved copy of a film on a drive that hangs: told to come back later, not that the copy is gone", async (t) => {
+  drivesNow(true);
+  t.after(() => drivesNow(false));
+  const looks = looksAt(t, nas);
+  const r = await get(`/offline/file/${idOf(files.there)}?q=720`, { headers: { Range: "bytes=0-99" } });
+  assert.deepEqual(looks.held, []);
+  assert.equal(r.status, 503); // (404 is "the copy is not there any more": the phone gives up, the website has it made again)
+  assert.equal(r.headers["retry-after"], "60");
+});
