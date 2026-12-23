@@ -172,6 +172,7 @@ export function syncHomeScreen(rows: HomeRow[] | undefined, profileId?: string) 
     art: assetUrl(i.backdrop || i.cover || i.poster) || null,
     position: i.progress?.position || 0,
     duration: i.progress?.duration || 0,
+    at: i.progress?.updatedAt || 0, // (when it was watched: the TV sorts every app's titles by it)
     link: linkFor('play', i),
   }));
   const sigNext = JSON.stringify(next.map(n => [n.id, Math.round(n.position / 30)]));

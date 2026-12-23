@@ -91,15 +91,18 @@ object HomeScreenRows {
       val arts = items.map { m -> str(m, "art")?.let { artUri(ctx, it, b0, s0, used) } }
       cr.delete(TvContractCompat.WatchNextPrograms.CONTENT_URI, null, null)
       var n = 0
-      val now = System.currentTimeMillis()
+      var time = System.currentTimeMillis()
       for ((i, m) in items.withIndex()) {
         val link = str(m, "link") ?: continue
         val b = WatchNextProgram.Builder()
         val episode = m["episode"] != null
         b.setType(if (episode) TvContractCompat.WatchNextPrograms.TYPE_TV_EPISODE else TvContractCompat.WatchNextPrograms.TYPE_MOVIE)
         b.setWatchNextType(TvContractCompat.WatchNextPrograms.WATCH_NEXT_TYPE_CONTINUE)
-        // newest first: the launcher orders the row by this
-        b.setLastEngagementTimeUtcMillis(now - i * 60000L)
+        // The launcher orders the row by this, among every app's titles: when it was watched, not when it is
+        // written here. (An episode that is up next has no time, and the server's clock may run ahead.)
+        val at = num(m, "at").toLong()
+        time = if (at in 1 until time) at else time - 1000
+        b.setLastEngagementTimeUtcMillis(time)
         b.setTitle(str(m, "title") ?: "Aurora")
         str(m, "episodeTitle")?.let { b.setEpisodeTitle(it) }
         if (episode) {
@@ -617,6 +620,7 @@ object HomeScreenRows {
           "art" to assetUrl(base, firstText(o, "backdrop", "cover", "poster")),
           "position" to position,
           "duration" to duration,
+          "at" to progressOf(o, "updatedAt"),
           "link" to link,
         )
       )
