@@ -6,6 +6,7 @@
 const assert = require("node:assert/strict");
 const { suite } = require("./helpers");
 const { iphone, finger, UA } = require("./support/iphone");
+const safari = require("./support/safari");
 
 const PHONE = { width: 393, height: 852 };
 const on = { viewport: PHONE, device: { userAgent: UA }, allow: [/404.*\/img\/still\//] }; // (a still not made yet)
@@ -217,29 +218,19 @@ ui.test("a title's own menus, and the panels over a film", on, async (h) => {
 // A finger that rolls a little while it presses is a press: Safari reports every pixel.
 ui.test("a press that moves six pixels is not taken for a pull; a real pull still is", on, async (h) => {
   const { page, goto } = h;
-  await begin(h);
+  const { pull } = await begin(h);
   await goto("#/movies");
-  await page.locator("[data-ui='browse.sort.open']").click();
-  await page.waitForTimeout(400);
-  const taken = (far) => page.evaluate((far) => {
-    const n = document.querySelectorAll(".menu .menu-line")[2];
-    const r = n.getBoundingClientRect();
-    const send = (type, dy) => {
-      const t = new Touch({ identifier: 1, target: n, clientX: r.left + 40, clientY: r.top + 20 + dy });
-      const e = new TouchEvent(type, { bubbles: true, cancelable: true, touches: type === "touchend" ? [] : [t], changedTouches: [t] });
-      n.dispatchEvent(e);
-      return e.defaultPrevented;
-    };
-    send("touchstart", 0);
-    let was = false;
-    for (let dy = 1; dy <= far; dy++) was = send("touchmove", dy) || was;
-    send("touchend", far);
-    return was;
-  }, far);
+  const menu = async () => { await page.locator("[data-ui='browse.sort.open']").click(); await lines(page).nth(2).waitFor(); await page.waitForTimeout(400); };
+  await menu();
+  await page.evaluate(() => addEventListener("touchmove", (e) => { window.taken = window.taken || e.defaultPrevented; }));
+  const taken = async (far) => { await pull(lines(page).nth(2), far); return page.evaluate(() => !!window.taken); };
   assert.equal(await taken(6), false);
-  assert.equal(await page.locator(OPEN).count(), 1);
+  if (!safari.on) { // (WebKit's build here makes no press of a touch: the menu stays)
+    await page.locator(OPEN).waitFor({ state: "detached" }); // the line did its work
+    await menu();
+  }
   assert.equal(await taken(150), true);
-  await stays(page, "#/movies", "pulled away");
+  await stays(page, /^#\/movies/, "pulled away");
 });
 
 // The keyboard lies over a sheet at the foot of the page. The site puts the cursor in a field
@@ -285,6 +276,37 @@ ui.test("while the keyboard is up a sheet with a field stands on it, and comes d
   await keys(253);
   const small = await page.evaluate(() => { const f = document.activeElement.getBoundingClientRect(); const b = document.querySelector(".modal-body").getBoundingClientRect(); return { above: Math.round(f.top - b.top), below: Math.round(b.bottom - f.bottom) }; });
   assert.ok(small.above >= 0 && small.below >= 0, `the passcode is seen: ${JSON.stringify(small)}`);
+});
+
+// (WebKit's build here moves nothing for a finger: there it is told by who took the drag)
+ui.test("the page under a sheet lies still under a finger; what is long in a sheet moves", on, async (h) => {
+  const { page, lib, goto } = h;
+  const { pull, hold } = await begin(h);
+  await goto("#/movies");
+  await page.addStyleTag({ content: "#app { min-height: 3000px }" });
+  await page.evaluate(() => { window.took = []; addEventListener("touchmove", (e) => took.push(e.defaultPrevented)); });
+  const drag = async (what) => {
+    const y = await page.evaluate(() => { took = []; return scrollY; });
+    await pull(what, -160);
+    await page.waitForTimeout(250);
+    return page.evaluate((y) => ({ moved: Math.round(scrollY - y), held: took.filter(Boolean).length > took.length / 2 }), y);
+  };
+  await hold(card(page, lib.film1.title));
+  await lines(page).first().waitFor();
+  assert.deepEqual(await drag({ x: 196, y: 240 }), { moved: 0, held: true }, "beside the sheet");
+  assert.deepEqual(await drag(lines(page).first()), { moved: 0, held: true }, "on a menu that is all in sight");
+  assert.equal(await lines(page).count() > 0, true, "the menu is still there");
+  await page.goBack();
+  await stays(page, "#/movies", "Back");
+  await page.evaluate(async () => { const { openDialog } = await import("/js/ui.js"); openDialog({ title: "Long", body: Array.from({ length: 60 }, (_, i) => Object.assign(document.createElement("p"), { textContent: `Line ${i}` })) }); });
+  await page.locator(".modal-body").waitFor();
+  await page.waitForTimeout(320);
+  assert.deepEqual(await drag({ x: 196, y: 600 }), { moved: 0, held: false }, "in a long sheet");
+  if (!safari.on) assert.ok(await page.locator(".modal-body").evaluate((n) => n.scrollTop) > 60, "the sheet moved");
+  await page.goBack();
+  await stays(page, "#/movies", "Back");
+  const free = await drag({ x: 196, y: 600 });
+  assert.ok(!free.held && (safari.on || free.moved > 60), `with no sheet the page moves: ${JSON.stringify(free)}`);
 });
 
 // Safari paints a live blur in parts and loses some of them under a sheet that slides in

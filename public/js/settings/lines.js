@@ -48,7 +48,7 @@ export const choiceLine = ({ label, note = null, options, value, set, ui = null,
   const line = goLine({
     label, note, value: now(), ui,
     do: (at) => openMenu(at.querySelector(".val"), options.map(([v, l, sub]) => ({
-      label: l, sub, on: v === value(), icon: v === value() ? icons.check : "",
+      label: l, sub, on: v === value(), icon: v === value() ? icons.check : "<svg></svg>", // (the words stand on one line)
       do: async () => {
         const was = value();
         if (v === was) return;
