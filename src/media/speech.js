@@ -442,6 +442,7 @@ const startJob = (key, videoPath, audio, urgent, signal, partsWanted) => {
         onSpawn: place ? (child) => place.attach(child) : null,
         isPaused: place && place.paused ? () => place.paused() : null,
       })));
+      if (rowsParts.length === 1) return await finish(rowsParts[0]); // (29 MB for a two-hour film: not copied)
       let size = 0;
       for (const r of rowsParts) size += r.length;
       const rows = new Float32Array(size);
