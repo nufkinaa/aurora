@@ -67,7 +67,7 @@ const suspend = async (pid) => {
   if (ok) { failsInARow = 0; stats.suspended++; return true; }
   // It may have been paused all the same, and the caller is told it was not: nobody would
   // ever resume it. (Resuming a process that runs does nothing.)
-  if (ok === null) resume(pid);
+  if (ok === null) undo(pid);
   stats.failed++;
   if (++failsInARow >= WIN_FAILS_OFF) {
     stats.offUntil = deps.now() + WIN_OFF_MS;
@@ -75,6 +75,10 @@ const suspend = async (pid) => {
     console.warn(`[procpause] pausing a process failed ${WIN_FAILS_OFF} times in a row — not tried again for ${WIN_OFF_MS / 60000} min (jobs run on, as before)`);
   }
   return false;
+};
+// The PC that stopped the pause at its limit may stop this one too: asked until it answers, about 5 minutes.
+const undo = async (pid) => {
+  for (let i = 0; i < 15; i++) if (await winCall("NtResumeProcess", pid).catch(() => null) !== null) return;
 };
 const resume = async (pid) => {
   if (!(pid > 0)) return false;
