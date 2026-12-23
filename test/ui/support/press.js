@@ -118,7 +118,7 @@ const inPage = () => {
       state: [...document.querySelectorAll(CONTROL)].filter((n) => !n.closest("label[aria-hidden=true]")).map((n) => ["aria-checked", "aria-pressed", "aria-expanded", "aria-selected", "aria-current", "aria-busy", "aria-disabled", "aria-label"].map((a) => (n.getAttribute(a) || "").replace("false", "")).join(",") + (n.disabled ? "off" : "") + (n.matches("input, select, textarea") ? n.type === "checkbox" || n.type === "radio" ? n.checked : n.value : "") + String(n.className.baseVal ?? n.className).replace(/\b(near|lit|focusable|pressed)\b/g, "")).join("¦"),
       page: document.documentElement.className.replace(/\b(typing|keys-up)\b/g, ""),
       scroll: [Math.round(scrollY / 10), ...[...document.querySelectorAll(".row-scroller, .modal-body, [data-scrolls]")].map((n) => Math.round((n.scrollLeft + n.scrollTop) / 10))].join(","),
-      field: field ? words(field) || field.name || field.type : "",
+      field: field ? words(field) || field.name || field.type : "", typed: !!field?.value,
       film: v ? [v.paused ? "stopped" : "playing", v.muted ? "muted" : "", v.playbackRate, Math.round(v.volume * 10), document.fullscreenElement || v.webkitDisplayingFullscreen ? "full" : "", document.pictureInPictureElement ? "small window" : ""].join(" ") : "",
       face: player ? player.className.replace(/\b(quiet|waiting)\b/g, "").trim() : "",
       line: v && Number.isFinite(v.currentTime) ? v.currentTime : 0,
@@ -458,7 +458,7 @@ const press = async (h, { which, person, all = false, deep = 3, allow = [], seen
       const moved = r.d.includes("at"), opened = r.b.over.length && r.d.includes("over") && r.b.over.length >= r.a.over.length;
       const anew = r.d.includes("doc");
       let end = anew && !ANEW.test(c.said) ? "a page of before this one was opened" : r.been.length ? `it opened ${r.been[0]} and went back by itself` : "";
-      if (!end && r.what === "it closes" && !c.now && !CLOSES.test(c.said) && !c.said.startsWith(base.title)) {
+      if (!end && r.what === "it closes" && !c.now && !CLOSES.test(c.said) && !(r.a.typed && /^save/i.test(c.said)) && !c.said.startsWith(base.title)) {
         // (what was chosen in it shows on the page under it, now or in a moment)
         let done = false;
         for (let i = 0; i < (slow ? 1 : 8) && !done; i++) { if (i) await sleep(200); done = !asBase(await look()); }
