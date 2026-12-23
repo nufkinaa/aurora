@@ -181,8 +181,8 @@ const atomicWriteSync = (file, text, { durable = true } = {}) => {
 // ------------------------------------------------- writing OFF the loop
 // On a disk under pressure every synchronous step of a write can hold the event loop
 // for seconds. Writes from a timer go through the libuv threadpool, with the same
-// crash-safety. Only flush() writes synchronously, and it first lets a rename
-// already under way land, so an older write is never renamed over a newer one.
+// crash-safety. Only flush() writes synchronously, and it stops a rename under way
+// first, so an older write is never renamed over a newer one.
 const realSetTimeout = setTimeout; // (the backoff below must not be a test's fake timer)
 const pause = (ms) => new Promise((r) => realSetTimeout(r, ms));
 let tmpSeq = 0;
@@ -271,18 +271,19 @@ class FileWriter {
     } catch (e) {
       if (fh) { try { await fh.close(); } catch {} }
       try { await aio.unlink(tmp); } catch {}
+      if (overtaken()) return "superseded";
       throw e;
     }
     if (this.durable) await fsyncDirAsync(path.dirname(file));
-    return true;
+    return overtaken() ? "superseded" : true; // (a flush() that waited for this rename has written since)
   }
 
-  // Written now, on the loop. A rename under way lands first (it is older); whatever
-  // was waiting is superseded.
+  // Written now, on the loop; whatever was waiting is superseded. A rename under way may
+  // be stuck behind slow reads for as long as they take: its file is taken away, so that
+  // the older text cannot land on the newer one.
   writeSync(text) {
-    if (this.renaming) {
-      const t0 = Date.now();
-      while (this.renaming && fs.existsSync(this.renaming) && Date.now() - t0 < 3000) io.sleepSync(5);
+    for (let i = 0; this.renaming && i < 600 && fs.existsSync(this.renaming); i++) {
+      try { fs.unlinkSync(this.renaming); } catch { io.sleepSync(5); }
     }
     if (this.next) {
       const n = this.next;
@@ -891,7 +892,7 @@ class JsonStore {
   }
 
   _unchanged(snap) {
-    if (snap.digest !== this._written || !fs.existsSync(this.filePath)) return false;
+    if (snap.digest !== this._written || this._writer.inflight || !fs.existsSync(this.filePath)) return false;
     if (this.rev === snap.rev) this.dirty = false;
     this.skipped++;
     this._wrote(snap);

@@ -9,10 +9,9 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const { spawn } = require("child_process");
-const { Worker } = require("worker_threads");
 
 const js = require("../src/lib/jsonstore");
-const { JsonStore, FileWriter } = js;
+const { JsonStore } = js;
 const I = js._internals;
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "aurora-async-"));
@@ -122,27 +121,31 @@ test("a synchronous flush (shutdown) overtakes a slow write under way: the newes
   }
 });
 
-test("a synchronous write waits for a rename already under way in another thread, so the older file cannot land last", async () => {
+test("flush() while an older write waits for its rename, however long (the threads are busy with slow reads): the older one never lands last", async () => {
   const dir = tmp();
-  const file = path.join(dir, "x.json");
-  const older = path.join(dir, "x.json.older.tmp");
-  fs.writeFileSync(older, JSON.stringify({ v: "older" }));
-  const w = new FileWriter(file);
-  w.renaming = older; // as if a threadpool rename of `older` is on its way
-  const worker = new Worker(`
-    const fs = require("fs");
-    const { workerData } = require("worker_threads");
-    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 200);
-    fs.renameSync(workerData.from, workerData.to);
-  `, { eval: true, workerData: { from: older, to: file } });
+  const real = { ...I.aio };
+  let reached;
+  const waiting = new Promise((r) => { reached = r; });
+  let go;
+  const freed = new Promise((r) => { go = r; });
+  I.aio.rename = async (a, b) => { if (b.endsWith("push.json")) { reached(); await freed; } return real.rename(a, b); };
+  const s = new JsonStore(path.join(dir, "push.json"), { v: 0 });
   try {
-    await new Promise((r) => setTimeout(r, 30));
-    const t0 = Date.now();
-    w.writeSync(JSON.stringify({ v: "newer" }));
-    assert.ok(Date.now() - t0 >= 100, "it waited for the rename");
-    await new Promise((r) => worker.once("exit", r));
-    assert.equal(read(file).v, "newer");
+    s.data.v = "older";
+    const p = s.persist();
+    await waiting;
+    s.data.v = "newer";
+    assert.equal(s.flush(), true); // the server is stopping
+    go();
+    await p;
+    await s.idle();
+    assert.equal(read(s.filePath).v, "newer");
+    assert.equal(s.dirty, false);
+    assert.equal(s.failures, 0, "being overtaken is not a failure");
+    assert.ok(!files(dir).some((n) => n.endsWith(".tmp")));
   } finally {
+    Object.assign(I.aio, real);
+    forget(s);
     rm(dir);
   }
 });
@@ -339,3 +342,54 @@ test("a large store changed all the time is written all the same", async () => {
 });
 
 // ------------------------------------------------ a flush meets a write under way
+
+test("a flush while an older write is being given its name: the store knows which of the two the disk holds", async () => {
+  const dir = tmp();
+  const real = { ...I.aio };
+  let named;
+  const renamed = new Promise((r) => { named = r; });
+  let go;
+  I.aio.rename = async (a, b) => { await real.rename(a, b); if (!b.endsWith("bans.json")) return; named(); await new Promise((r) => { go = r; }); };
+  const heard = [];
+  const s = new JsonStore(path.join(dir, "bans.json"), {}, { afterWrite: (t) => heard.push(t) });
+  try {
+    s.data.on = true;
+    const p = s.persist();
+    await renamed; // the disk has it, the loop has not heard yet
+    s.data.on = false;
+    assert.equal(s.flush(), true);
+    go();
+    await p;
+    assert.equal(heard.at(-1), '{"on":false}', "the last word is what the disk holds (the watch journal is based on it)");
+    s.data.on = true;
+    s.flush();
+    assert.deepEqual(read(s.filePath), { on: true }, "switched on again: written, not taken for what is there already");
+  } finally {
+    Object.assign(I.aio, real);
+    forget(s);
+    rm(dir);
+  }
+});
+
+test("switched on and off again while the first is being written: a flush does not leave it on", async () => {
+  const dir = tmp();
+  const s = new JsonStore(path.join(dir, "bans.json"), {});
+  s.data.on = false;
+  s.flush();
+  const restore = slowDisk(150, []);
+  try {
+    s.data.on = true;
+    const p = s.persist();
+    s.data.on = false;
+    s.save();
+    assert.equal(s.flush(), true);
+    await p;
+    await s.idle();
+    js.flushAll();
+    assert.deepEqual(read(s.filePath), { on: false });
+  } finally {
+    restore();
+    forget(s);
+    rm(dir);
+  }
+});
