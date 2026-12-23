@@ -651,5 +651,5 @@ router.delete("/api/admin/clipwave/tokens/:id", adminOnly, (req, res) => {
   res.json({ ok: true });
 });
 
-router._internals = { search, norm, subtitleTracksOf, audioTracksOfMeta, find, jobs: () => jobs, resetOpus: (v = null) => { opusKnown = v; } };
+router._internals = { search, norm, scoreOf, subtitleTracksOf, audioTracksOfMeta, find, jobs: () => jobs, resetOpus: (v = null) => { opusKnown = v; } };
 module.exports = router;
