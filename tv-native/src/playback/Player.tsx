@@ -94,7 +94,7 @@ export function Subtitles({p, shell}: Of) {
   const on = trackOn(p);
   const style = readStyle(s.prefs);
   const place = shell ? shell.words(style) : {bottom: cueBottomFor(style.subPos, face().cueRoom(p), height), ...face().cueBeside(p, tvCue(style.subSize))};
-  return <Cues cues={s.cues} time={p.time} late={on ? s.delays[on.url] || 0 : 0} look={cueLook(style)} {...place} />;
+  return <Cues cues={s.cues} time={p.time} rate={s.rate} late={on ? s.delays[on.url] || 0 : 0} look={cueLook(style)} {...place} />;
 }
 
 export default function Player({route, navigation}: NativeStackScreenProps<RootStackParamList, 'Player'>) {

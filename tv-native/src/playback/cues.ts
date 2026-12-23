@@ -116,9 +116,10 @@ export const parseVtt = (raw: string): Cue[] => {
 // (two speakers at once, a sign held over what is said)
 const OVERLAP_LOOKBACK = 64;
 
-/** What is on screen at `t` (the person's own shift already taken off), one line each; '' for nothing. */
-export const cueTextAt = (cues: Cue[] | null | undefined, t: number): string => {
-  if (!cues || !cues.length || !Number.isFinite(t)) return '';
+/** What is on screen at `t` (the person's own shift already taken off), one line each, '' for nothing;
+ *  and till when. */
+export const cuesAt = (cues: Cue[] | null | undefined, t: number): {text: string; till: number} => {
+  if (!cues || !cues.length || !Number.isFinite(t)) return {text: '', till: Infinity};
   let lo = 0;
   let hi = cues.length - 1;
   let last = -1;
@@ -129,12 +130,13 @@ export const cueTextAt = (cues: Cue[] | null | undefined, t: number): string => 
       lo = mid + 1;
     } else hi = mid - 1;
   }
-  if (last < 0) return '';
+  let till = cues[last + 1]?.start ?? Infinity;
   const on: string[] = [];
   for (let i = last; i >= 0 && i > last - OVERLAP_LOOKBACK; i--) {
     const c = cues[i];
-    if (t < c.end && on[0] !== c.text) on.unshift(c.text);
+    if (t >= c.end) continue;
+    till = Math.min(till, c.end);
+    if (on[0] !== c.text) on.unshift(c.text);
   }
-  return on.join('\n');
+  return {text: on.join('\n'), till};
 };
-

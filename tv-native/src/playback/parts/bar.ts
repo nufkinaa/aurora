@@ -56,8 +56,8 @@ export const addBar = (p: Session) => {
     p.hideTimer = setTimeout(
       () => {
         const s = p.s;
-        // never over a standing picture, a panel, an offer, or while the marker is moved
-        if (p.gone || s.panel || s.paused || (!PHONE && (s.upNext || s.series)) || p.scrub.open) return;
+        // never over a standing picture, a panel, or while the marker is moved: each of those asks again
+        if (p.gone || s.panel || s.paused || p.scrub.open) return;
         p.set({controls: false});
       },
       !PHONE && p.zone === 'row' ? HIDE_ROW_MS : HIDE_MS,
@@ -85,6 +85,9 @@ export const addBar = (p: Session) => {
     p.clockCur = at;
     p.clockAt = Date.now();
     trail('play', {e: paused ? 'pause' : 'play', at: Math.round(p.cur || 0)});
+    // (told at once: the drawing below, with the whole bar in it, would keep it waiting)
+    if (paused) p.video.current?.pause();
+    else p.video.current?.resume();
     p.set({paused, flash: {paused, n: Date.now()}});
     // (only what a person pressed goes to the others; with a jump still on its way, the place it goes to)
     if (p.ours()) sendPartyState(!paused, p.s.seekPreview ?? at, paused ? 'pause' : 'play');

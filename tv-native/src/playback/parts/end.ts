@@ -58,7 +58,7 @@ export const addEnd = (p: Session) => {
     const how = plan();
     if (!next || !how) return;
     // (over the credits it waits to be asked)
-    p.set({series: {next, plan: how, countdown: p.s.ended ? how.countdown : null}});
+    p.set({series: {next, plan: how, countdown: p.s.ended ? how.countdown : null}, ...(PHONE ? null : {controls: false, panel: null})});
     if (p.s.series?.countdown != null) p.count();
   };
   const begin = async () => {
@@ -99,7 +99,7 @@ export const addEnd = (p: Session) => {
           )
         : [];
       if (p.gone) return;
-      if (people.length && (began || p.s.ended)) return p.set({how: 'people', people, told: {}});
+      if (people.length && (began || p.s.ended)) return p.set({how: 'people', people, told: {}, ...(PHONE ? null : {controls: false, panel: null})});
     }
     p.afterHow();
   };
