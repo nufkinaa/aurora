@@ -552,6 +552,7 @@ const intentOf = (raw) => {
 //     unknown account is held (server-side) for a sign-up request; a locked profile is
 //     refused.
 const googleOutcomeFor = (info, req, intent = "signin") => {
+  if (intent === "link") return { error: "Sign in first." }; // (web-start knew nobody to link it to)
   const prof = profiles.byGoogleSub(info.sub);
   if (intent === "childmode") {
     if (!prof) return { error: "No Aurora account is linked to that Google account." };

@@ -312,6 +312,23 @@ test("Google in trouble while the TV waits for its code is no refusal", async ()
   });
 });
 
+test("'Connect Google' in a tab whose sign-in has ended says so, and signs nobody in", async () => {
+  await withServer("open", async (call) => {
+    await addProfile("p-ana", { username: "ana", password: "ana-pass", googleSub: "g-ana" });
+    google.mockActive = () => true;
+    try {
+      for (const code of ["g-new", "g-ana"]) {
+        const start = await call("GET", "/api/auth/google/web-start?intent=link", null, WEB);
+        const state = new URL(start.location).searchParams.get("state");
+        await call("GET", `/api/auth/google/web-callback?code=${code}&state=${state}`, null, { ...WEB, Cookie: cookieOf(start) });
+        const r = await call("POST", "/api/auth/google/web-finish", { state }, WEB);
+        assert.deepEqual([r.status, r.body.error, r.cookies.length], [401, "Sign in first.", 0]);
+      }
+      assert.equal(sessions.listFor("p-ana").length, 0);
+    } finally { google.mockActive = () => false; }
+  });
+});
+
 // ---------- signed out means out ----------
 
 test("a TV signed out from the list of devices is out, on a server where faces are picked freely too", async () => {
