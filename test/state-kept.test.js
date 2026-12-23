@@ -100,6 +100,22 @@ test("a stop in the end credits is finished in the answer; a film whose credits 
   assert.equal(profiles.getProgressView("bob")[film].finished, false);
 });
 
+test("an episode stopped in its end credits can be marked as not watched, on every page", () => {
+  const id = `torrent|${"f".repeat(40)}|0`;
+  const said = () => { const h = profiles.clientHistory("bob"); return [h.progress[id], h.episodeProgress["tt9300004:1:1"]].map((r) => [r.position, r.finished]); };
+  profiles.setProgress("bob", id, 610, 660, { title: "Short", imdbId: "tt9300004", season: 1, episode: 1 }); // 50 s left
+  assert.deepEqual(said(), [[610, true], [610, true]], "it has the tick");
+  profiles.markProgress("bob", [{ itemId: id, watched: false }]);
+  assert.deepEqual(said(), [[0, false], [0, false]], "the tick is gone, and it begins again");
+  // …and Undo puts the tick back
+  profiles.markProgress("bob", [{ itemId: id, watched: true }]);
+  assert.deepEqual(said().map((r) => r[1]), [true, true]);
+  // half seen: nothing to take back, the place stays
+  profiles.setProgress("bob", id, 300, 660);
+  profiles.markProgress("bob", [{ itemId: id, watched: false }]);
+  assert.deepEqual(said(), [[300, false], [300, false]]);
+});
+
 test("every write that changes the answer ends the kept one at once", async () => {
   const fresh = async (why, change) => {
     await ask("ann", {});

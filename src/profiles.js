@@ -1375,29 +1375,26 @@ const titleRows = (profileId, wantEpisodes) => {
 // known: the row may leave out one stopped at 92 %, but opened again it goes on from there and
 // not from the beginning. The stored rows stay as they are.
 const clientHistory = (profileId) => {
-  const { isDone, inCredits } = continueRowLib();
   const state = stateFor(profileId);
-  const said = (rows, what) => {
-    for (const [id, p] of Object.entries(rows)) {
-      if (!p || p.finished || !(p.duration > 0) || p.position < p.duration * 0.6) continue;
-      const { episode, creditsAt } = what(id, p);
-      if (episode ? isDone(p, { episode, creditsAt }) : inCredits(p, creditsAt)) rows[id] = { ...p, finished: true };
-    }
+  const said = (rows) => {
+    for (const [id, p] of Object.entries(rows)) if (stoppedAtEnd(state, id, p)) rows[id] = { ...p, finished: true };
     return rows;
   };
-  const stream = (meta, p) => ({ episode: !!meta && meta.season != null && meta.season !== "", creditsAt: streamCreditsAt(meta, p) });
   return {
-    progress: said(getProgressView(profileId), (id, p) => {
-      if (/^(torrent|stream)\|/.test(id)) return stream(state.streamItems[id], p);
-      const it = scanner.findById(id);
-      return it && it.showId ? { episode: true, creditsAt: libraryCreditsAt(id, it.showId, p) } : { episode: false, creditsAt: null };
-    }),
-    episodeProgress: said(titleRows(profileId, true), (key, p) => {
-      const [imdbId, season, episode] = key.split(":");
-      return stream({ imdbId, season: Number(season), episode: Number(episode) }, p);
-    }),
-    streamProgress: said(titleRows(profileId, false), (imdbId, p) => stream({ imdbId }, p)),
+    progress: said(getProgressView(profileId)),
+    episodeProgress: said(titleRows(profileId, true)),
+    streamProgress: said(titleRows(profileId, false)),
   };
+};
+// `id`: a library id, a stream's, or a title's key ("tt123", "tt123:1:4").
+const stoppedAtEnd = (state, id, p) => {
+  if (!p || p.finished || !(p.duration > 0) || p.position < p.duration * 0.6) return false;
+  const lib = scanner.findById(id);
+  const [imdbId, season, episode] = id.split(":");
+  const meta = lib ? null : /^tt\d+$/.test(imdbId) ? { imdbId, season: episode ? Number(season) : null, episode: episode ? Number(episode) : null } : state.streamItems[id];
+  const isEpisode = lib ? !!lib.showId : !!meta && meta.season != null && meta.season !== "";
+  const creditsAt = lib ? (lib.showId ? libraryCreditsAt(id, lib.showId, p) : null) : streamCreditsAt(meta, p);
+  return isEpisode ? continueRowLib().isDone(p, { episode: true, creditsAt }) : continueRowLib().inCredits(p, creditsAt);
 };
 
 // One title's shared history row as stored ("tt123" / "tt123:1:4"), marks
@@ -1947,6 +1944,15 @@ const restoreTitle = (state, itemId, snap, opts, keyFor, rowsOf) => {
   if (key) state.titles[key] = { ...row, itemId };
 };
 
+// Not watched after all, and it was only stopped in its end credits: no row says finished then,
+// but every page does (clientHistory). It begins again, like one seen past 95 %.
+const notAtEnd = (state, itemId, rowsOf) => {
+  const key = titleKeyOf(itemId, state.streamItems[itemId]);
+  const rows = (key ? rowsOf(key, itemId) : [itemId]).map((id) => [id, state.progress[id]]);
+  if (key) rows.push([key, state.titles[key]], [itemId, state.titles[key]]);
+  for (const [id, row] of rows) if (stoppedAtEnd(state, id, row)) row.position = 0;
+};
+
 // entries: [{ itemId, watched, duration?, meta?, restore? }] — one save for
 // a whole season. `restore` (present, watched false) is a snapshot row/null.
 const markProgress = (profileId, entries) => {
@@ -1958,6 +1964,7 @@ const markProgress = (profileId, entries) => {
     const opts = { duration: e.duration, meta: e.meta };
     if (!e.watched && "restore" in e) restoreTitle(state, e.itemId, e.restore, opts, titleKeyOf, rowsOf);
     else markTitle(state, e.itemId, !!e.watched, opts, titleKeyOf, rowsOf);
+    if (!e.watched && !e.restore) notAtEnd(state, e.itemId, rowsOf);
   }
   store.save();
 };
