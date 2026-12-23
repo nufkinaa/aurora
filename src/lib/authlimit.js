@@ -2,12 +2,27 @@
 // against the same windows. In memory on purpose (one process); scrypt's ~78 ms per
 // check is a second throttle.
 "use strict";
+const { isIPv6 } = require("net");
+const { isPrivate } = require("./netaddr");
 const FAIL_WINDOW = 15 * 60 * 1000;
 const FAIL_MAX = 10;
 const fails = new Map(); // key -> [timestamps]
 
+// A key names an address or a profile. An IPv6 address counts by its /64: ONE line is given
+// all 2^64 addresses of it, and each would be a window of its own. (At home, and for the
+// children's PIN: each device.)
+const keyOf = (key) => {
+  if (key.startsWith("kidspin:")) return key;
+  const at = [/^[a-z]+:/, /^[a-z]+:[a-z]+:/].map((re) => (re.exec(key) || [""])[0].length).find((n) => n && isIPv6(key.slice(n)));
+  if (!at || isPrivate(key.slice(at))) return key;
+  const [left, right = ""] = key.slice(at).split("::").map((x) => (x ? x.split(":") : []));
+  while (left.length + right.length < 8) left.push("0");
+  return `${key.slice(0, at)}${[...left, ...right].slice(0, 4).join(":")}::/64`;
+};
+
 // `max`/`windowMs`: a stricter window for a key family (the reset routes).
-const tooMany = (key, max = FAIL_MAX, windowMs = FAIL_WINDOW) => {
+const tooMany = (raw, max = FAIL_MAX, windowMs = FAIL_WINDOW) => {
+  const key = keyOf(raw);
   const now = Date.now();
   const list = (fails.get(key) || []).filter((t) => now - t < Math.max(windowMs, FAIL_WINDOW));
   fails.set(key, list);
@@ -16,11 +31,12 @@ const tooMany = (key, max = FAIL_MAX, windowMs = FAIL_WINDOW) => {
 // Seconds until the oldest counted try leaves the window (for Retry-After).
 const retryAfter = (key, max = FAIL_MAX, windowMs = FAIL_WINDOW) => {
   const now = Date.now();
-  const list = (fails.get(key) || []).filter((t) => now - t < windowMs).sort((a, b) => a - b);
+  const list = (fails.get(keyOf(key)) || []).filter((t) => now - t < windowMs).sort((a, b) => a - b);
   if (list.length < max) return 0;
   return Math.max(1, Math.ceil((list[list.length - max] + windowMs - now) / 1000));
 };
-const recordFail = (key) => {
+const recordFail = (raw) => {
+  const key = keyOf(raw);
   // the healer reads these as a statistic ("many refusals from one address")
   if (/^(ip|unlock|admin):(?!p:)/.test(key)) { try { require("./signals").hit("auth-fail", key.replace(/^(ip|unlock|admin):/, "")); } catch {} }
   const list = fails.get(key) || [];

@@ -114,6 +114,18 @@ const count = (rs, status) => rs.filter((r) => r.status === status).length;
 
 // ---------- guessing ----------
 
+test("an IPv6 line is one address, not 2^64; the home network's devices stay apart", async () => {
+  await withServer("closed", async (call) => {
+    const guess = async (ip, i) => (await call("POST", "/api/auth/login", { username: `nobody${i}`, password: "x" }, from(ip))).status;
+    const said = [];
+    for (let i = 0; i < 12; i++) said.push(await guess(`2001:db8:5:6:${i + 1}::${i + 7}`, i));
+    assert.deepEqual(said, [...Array(10).fill(401), 429, 429]);
+    assert.equal(await guess("2001:db8:5:7::1", 50), 401, "the neighbour's line");
+    for (let i = 0; i < 12; i++) await guess("fd00::1", 100 + i);
+    assert.equal(await guess("fd00::1", 200), 429);
+    assert.equal(await guess("fd00::2", 201), 401, "another device at home");
+  });
+});
 
 // ---------- Google ----------
 
