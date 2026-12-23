@@ -299,6 +299,8 @@ export const prestart = (item, { low = false, restart = false, soft = false } = 
       if (low && !soft) fetch(plan.url, { cache: "no-store", priority: "low" }).catch(() => {});
       return plan.url;
     }
+    // (an iPhone's conversion is an encode for certain too)
+    if (soft && /[?&]v=h264/.test(plan.url)) return null;
     if (!plan.nativeHls) loadHlsScript().catch(() => {});
     // The first playlist request carries the start hint (where the film begins, which rung):
     // the server starts making that segment while the playlists travel (routes/stream.js
