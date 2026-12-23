@@ -47,6 +47,17 @@ test("a season folder emptied by the deletion is swept, the root never is", () =
   fs.rmSync(root, { recursive: true, force: true });
 });
 
+test("a library folder inside another one stays when its last title goes", () => {
+  const films = mkTemp();
+  const series = path.join(films, "Series");
+  const vid = path.join(series, "Show", "Season 1", "Show S01E01.mkv");
+  write(vid);
+  deleteVideoFile(vid, [films, series]);
+  assert.ok(!fs.existsSync(path.join(series, "Show")));
+  assert.ok(fs.existsSync(series), "the next download has a folder to go to");
+  fs.rmSync(films, { recursive: true, force: true });
+});
+
 test("the sweep stops at the first non-empty ancestor", () => {
   const root = mkTemp();
   write(path.join(root, "Show", "poster.jpg"));

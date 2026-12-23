@@ -238,6 +238,20 @@ test("a season and an episode said in words, in English and in Hebrew", () => {
   assert.deepEqual(numbers(show("Free")), ["1x5 Episode 7"]);
 });
 
+test("a library folder inside another one is no title of the outer one", () => {
+  const inner = path.join(movies, "Series");
+  H.config.LIBRARIES.shows = [inner];
+  put(movies, "Alpha (2001)", "Alpha (2001).mkv");
+  put(inner, "a loose clip.mkv");
+  put(inner, "Gamma", "Season 1", "Gamma S01E01.mkv");
+  const kids = path.join(inner, "Kids");
+  H.config.LIBRARIES.shows.push(kids);
+  put(kids, "Delta", "Delta S01E01.mkv");
+  scanner.scan();
+  assert.deepEqual(scanner.index.movies.map((m) => m.title), ["Alpha"], "(deleting it would have deleted every show)");
+  assert.deepEqual(scanner.index.shows.map((s) => s.title), ["Delta", "Gamma"]);
+});
+
 // ---------- a library folder whose drive is away (lib/libroots.js) ----------
 test("the empty mount point of a drive that is not mounted is no emptied library", async () => {
   const libroots = H.S("lib/libroots");

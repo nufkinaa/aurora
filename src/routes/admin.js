@@ -250,7 +250,8 @@ const deleteLibraryTitle = async (type, id, { rescan = true } = {}) => {
     if (!files.length) return R(404, { error: "Show not found" });
     // A show folder is the first path segment under whichever root holds it.
     folders = [...new Set(files.map((f) => {
-      const root = config.LIBRARIES.shows.find((r) => insideARoot(f.path, [r]));
+      // (the innermost: of a library folder inside another one only the show goes)
+      const root = config.LIBRARIES.shows.filter((r) => insideARoot(f.path, [r])).sort((a, b) => path.resolve(b).length - path.resolve(a).length)[0];
       return root ? path.join(root, path.relative(root, f.path).split(path.sep)[0]) : null;
     }))];
     if (!folders.every((f) => f && insideARoot(f, config.LIBRARIES.shows))) {

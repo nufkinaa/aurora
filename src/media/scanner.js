@@ -711,14 +711,25 @@ const filmFile = (root, dir, videoFile) => {
   };
 };
 
+// Library folders that are inside another one ("D:\\Films", and in it "Series" for the shows):
+// their titles are their own, they are none of the outer one.
+const innerRoots = () => {
+  const { isUnder } = require("../lib/libroots");
+  const all = [...config.LIBRARIES.movies, ...config.LIBRARIES.shows];
+  const inner = all.filter((r) => all.some((o) => idpins.norm(o) !== idpins.norm(r) && isUnder(r, [o]))).map(idpins.norm);
+  return (dir) => inner.length > 0 && inner.includes(idpins.norm(dir));
+};
+
 // (both in steps, one title each: build() below)
 const scanMovies = function* () {
   const movies = [];
+  const inner = innerRoots();
   for (const root of config.LIBRARIES.movies) {
     for (const entry of listDir(root)) {
       if (!entry.isDirectory()) continue;
       if (!scanwalk.isTitle(entry.name)) continue; // skip hidden/staging folders
       const dir = path.join(root, entry.name);
+      if (inner(dir)) continue;
       const videos = listDir(dir)
         .filter((e) => e.isFile() && hasExt(e.name, config.VIDEO_EXTENSIONS))
         .map((e) => e.name)
@@ -780,11 +791,13 @@ const scanMovies = function* () {
 
 const scanShows = function* () {
   const shows = [];
+  const inner = innerRoots();
   for (const root of config.LIBRARIES.shows) {
     for (const entry of listDir(root)) {
       if (!entry.isDirectory()) continue;
       if (!scanwalk.isTitle(entry.name)) continue; // skip hidden/staging folders
       const showDir = path.join(root, entry.name);
+      if (inner(showDir)) continue;
       const title = cleanTitle(entry.name);
       const episodes = [];
       const extras = [];
@@ -793,7 +806,7 @@ const scanShows = function* () {
         for (const e of listDir(dir)) {
           const abs = path.join(dir, e.name);
           if (e.isDirectory()) {
-            walk(abs);
+            if (!inner(abs)) walk(abs);
           } else if (hasExt(e.name, config.VIDEO_EXTENSIONS)) {
             const rel = relTo(root, abs);
             const id = register("video", abs, rel);

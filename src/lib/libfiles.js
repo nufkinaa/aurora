@@ -67,7 +67,7 @@ const deleteVideoFile = (absPath, roots, subExts = SUB_EXTS, videoExts = VIDEO_E
     }
   }
   let d = dir;
-  while (insideARoot(d, roots)) {
+  while (insideARoot(d, roots) && !isARoot(d, roots)) { // (a library folder may be inside another one)
     try {
       if (fs.readdirSync(d).length > 0) break;
       fs.rmdirSync(d);

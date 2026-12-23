@@ -168,6 +168,17 @@ test("a show on two disks is deleted from both; one that can be deleted only in 
   assert.equal(scanner.index.shows.some((s) => s.title === "Far Show"), false);
 });
 
+test("of a library folder inside another one only the show goes that was deleted", async (t) => {
+  const kids = path.join(shows, "Kids");
+  config.LIBRARIES.shows = [shows, kids];
+  t.after(() => { config.LIBRARIES.shows = [shows]; fs.rmSync(kids, { recursive: true, force: true }); });
+  const [a, b] = ["Near Show", "Other Show"].map((n) => writeVideo(path.join(kids, n, `${n} S01E01.mkv`), 5));
+  scanner.scan();
+  const r = await call("DELETE", `/api/admin/library/show/${epIds("Near Show").show.id}`, { headers: admin });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.deepEqual([a, b].map((f) => fs.existsSync(f)), [false, true]);
+});
+
 test("the in-use check finds a file by any spelling of its path (case on Windows), and only files inside a folder count for it", () => {
   const fileinuse = S("lib/fileinuse");
   const f = writeVideo(path.join(movies, "Spelled Film (2021)", "Spelled Film (2021).mkv"), 4);
