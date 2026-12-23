@@ -15,12 +15,14 @@ const backup = require("../src/lib/backup");
 const drives = require("../src/lib/drives");
 const health = require("../src/lib/health");
 
+Object.assign(backup._internals.live.patience, { times: 3, gapMs: 20 });
 let off = false;
+let slow = 0; // so many times more it says nothing, and is there
 Object.assign(drives.deps, {
   windowsDisks: async () => "[]",
   readMountinfo: () => "",
   announce: () => {},
-  ask: async () => (off ? { ok: false, timeout: true } : { ok: true, result: { total: 1e12, free: 5e11, used: 5e11, roots: {} } }),
+  ask: async () => (off || slow-- > 0 ? { ok: false, timeout: true } : { ok: true, result: { total: 1e12, free: 5e11, used: 5e11, roots: {} } }),
 });
 // what a hard mount does with a call while the other side is off
 for (const name of ["mkdir", "copyFile", "readdir", "readFile", "stat", "open"]) {
@@ -55,10 +57,17 @@ test("the second location's drive is off: the backup is made, said, and tomorrow
   assert.match(told[0].message, /its drive does not answer/);
   assert.equal(backup._internals.live.running, null, "the next one can start");
 
-  const drill = await answered(backup.drillIfDue());
-  assert.match(String(drill.threw), /does not answer/, "the restore test is tried again in an hour");
+  assert.match(String(await answered(backup.drillIfDue())), /restores: 1 profile/, "a restore is tried from the backups beside the data");
   off = false;
-  assert.match(String(await answered(backup.drillIfDue())), /restores: 1 profile/);
+});
+
+test("a drive that was slow to answer once is written to all the same", async () => {
+  await new Promise((r) => setTimeout(r, 1100));
+  told.length = 0;
+  slow = 2;
+  const r = await answered(backup.createNow());
+  assert.equal(r.mirror && r.mirror.ok, true, JSON.stringify(r));
+  assert.deepEqual(told, []);
 });
 
 test("the backup folder itself is on a drive that is off: said, not waited for", async () => {
@@ -69,6 +78,7 @@ test("the backup folder itself is on a drive that is off: said, not waited for",
   const r = await answered(backup.createNow());
   assert.match(String(r.threw), /does not answer/);
   assert.deepEqual(told.map((x) => [x.id, x.level]), [["backup-failed", "critical"]]);
+  assert.match(String((await answered(backup.drillNow())).threw), /does not answer/);
   off = false;
   assert.equal((await answered(backup.createNow())).ok, true, "back again");
 });

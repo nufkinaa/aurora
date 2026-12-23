@@ -652,6 +652,7 @@ const live = {
   running: null, // the snapshot in flight (a promise), so two never overlap
   last: null, // { at, ok, name?, error?, warnings?, removed? }
   verified: new Map(), // "name|size|mtime" -> { ok, error? } (for the admin list)
+  patience: { times: 6, gapMs: 10 * 1000 }, // for a drive that does not answer (silent)
 };
 
 const liveOpts = () => {
@@ -708,8 +709,15 @@ const lookAgain = () => { try { require("./healer").forget("backups"); } catch {
 
 // Is `dir` on a drive that does not answer (a NAS that is switched off)? Asked before a
 // backup goes there: the copying would wait for ever, and with it every later backup and
-// the daily round.
-const silent = async (dir) => { const o = await require("./drives").confirm(dir); return !!(o && o.network && !o.answering); };
+// the daily round. One that is only slow, or starting again, has a minute.
+const silent = async (dir) => {
+  for (let i = 1; ; i++) {
+    const o = await require("./drives").confirm(dir);
+    if (!o || !o.network || o.answering) return false;
+    if (i >= live.patience.times) return true;
+    await new Promise((r) => setTimeout(r, live.patience.gapMs));
+  }
+};
 const SILENT = "its drive does not answer";
 const mirrorFailed = (dir, error) => {
   console.error(`[backup] the copy to the second location failed (${dir}): ${error}`);
@@ -926,15 +934,19 @@ const drillSentence = (r) => {
   return `${r.snapshot} restores: ${n(r.profiles, "profile", "profiles")}, ${n(r.historyRows, "history row", "history rows")}, newest change ${r.newestChangeAt ? new Date(r.newestChangeAt).toISOString().replace("T", " ").slice(0, 16) + " UTC" : "unknown"}`;
 };
 
-// The live server's drill: both locations, the result remembered and said.
-const bothAnswer = async () => {
+// The live server's drill: both locations (or the one that answers), the result
+// remembered and said.
+const answering = async () => {
   const { BACKUP_DIR, BACKUP_MIRROR_DIR } = require("../config");
-  for (const dir of [BACKUP_DIR, BACKUP_MIRROR_DIR]) if (dir && (await silent(dir))) throw new Error(`the backups in ${dir} cannot be read: ${SILENT}`);
+  const dirs = [];
+  for (const dir of [BACKUP_DIR, BACKUP_MIRROR_DIR]) if (dir && !(await silent(dir))) dirs.push(dir);
+  if (!dirs.length) throw new Error(`the backups cannot be read: ${SILENT}`);
+  return dirs;
 };
 const drillNow = async () => {
-  await bothAnswer();
+  const backupDirs = await answering();
   const config = require("../config");
-  const r = await drill({ backupDirs: [config.BACKUP_DIR, config.BACKUP_MIRROR_DIR] });
+  const r = await drill({ backupDirs });
   const prev = readState(config.DATA_DIR);
   writeState(config.DATA_DIR, { lastDrill: r, lastDrillOkAt: r.ok ? r.at : prev.lastDrillOkAt || null });
   lookAgain();
@@ -956,7 +968,7 @@ const drillIfDue = async (now = Date.now()) => {
   const last = readState(config.DATA_DIR).lastDrill;
   if (last && last.ok && now - last.at < DRILL_EVERY_MS) return `not due (tested ${Math.round((now - last.at) / DAY_MS)} day(s) ago)`;
   if (!last) {
-    await bothAnswer();
+    if (await silent(config.BACKUP_DIR)) throw new Error(`the backups cannot be read: ${SILENT}`);
     // a new house: its first copy may be older than its first profile
     const [first] = await list(config.BACKUP_DIR);
     const held = first && await summaryOf(first.path).catch(() => null);
