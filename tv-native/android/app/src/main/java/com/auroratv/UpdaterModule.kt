@@ -116,7 +116,7 @@ class UpdaterModule(private val ctx: ReactApplicationContext) : ReactContextBase
       try {
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         if (intent.resolveActivity(ctx.packageManager) == null) continue
-        aside(intent)
+        Viewer.beside { ctx.startActivity(intent) }
         promise.resolve(true)
         return
       } catch (e: Exception) {
@@ -128,6 +128,10 @@ class UpdaterModule(private val ctx: ReactApplicationContext) : ReactContextBase
 
   @ReactMethod
   fun install(path: String, promise: Promise) {
+    UiThreadUtil.runOnUiThread { viewer.ask { open(path, promise) } }
+  }
+
+  private fun open(path: String, promise: Promise) {
     try {
       val file = File(path)
       if (!file.exists()) throw Exception("the update file is missing")
@@ -143,7 +147,7 @@ class UpdaterModule(private val ctx: ReactApplicationContext) : ReactContextBase
       intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
       intent.putExtra(Intent.EXTRA_NOT_UNKNOWN_SOURCE, true)
       intent.putExtra(Intent.EXTRA_RETURN_RESULT, false)
-      aside(intent)
+      Viewer.beside { ctx.startActivity(intent) }
       promise.resolve(true)
     } catch (e: Exception) {
       promise.reject("install", e.message ?: "could not start the installer")
@@ -169,10 +173,10 @@ class UpdaterModule(private val ctx: ReactApplicationContext) : ReactContextBase
       promise.resolve("unsupported")
       return
     }
-    waiting = null // (leaving now is not a second time)
+    viewer.build = null // (leaving now is not a second time)
     Thread {
       try {
-        putIn(File(path))
+        putIn(path)
         promise.resolve("committed")
       } catch (e: Exception) {
         promise.reject("quiet", e.message ?: "the quiet update could not start")
@@ -184,8 +188,10 @@ class UpdaterModule(private val ctx: ReactApplicationContext) : ReactContextBase
    * On a thread of its own: 50 MB are copied, and every native call of the app waits in one line. false when
    * `still` says at the end that it is not wanted any more.
    */
-  private fun putIn(file: File, still: () -> Boolean = { true }): Boolean {
+  private fun putIn(path: String, still: () -> Boolean = { true }): Boolean {
+    val file = File(path)
     val installer = ctx.packageManager.packageInstaller
+    fun drop(id: Int) = try { installer.abandonSession(id) } catch (_: Exception) {}
     var id = -1
     try {
       if (!file.exists()) throw Exception("the update file is missing")
@@ -204,7 +210,7 @@ class UpdaterModule(private val ctx: ReactApplicationContext) : ReactContextBase
         }
         UpdateProfile.write(session, "aurora-tv.apk", file, prefs())
         if (!still()) {
-          installer.abandonSession(id)
+          drop(id)
           return false
         }
         val pending = PendingIntent.getBroadcast(
@@ -218,7 +224,7 @@ class UpdaterModule(private val ctx: ReactApplicationContext) : ReactContextBase
       return true
     } catch (e: Exception) {
       // (what was copied keeps its room for days otherwise, and the ordinary way needs that room)
-      if (id >= 0) try { installer.abandonSession(id) } catch (_: Exception) {}
+      if (id >= 0) drop(id)
       // written down like a refusal, so the app stops holding the prompt back
       prefs().edit()
         .putInt(KEY_STATUS, PackageInstaller.STATUS_FAILURE)
@@ -230,31 +236,12 @@ class UpdaterModule(private val ctx: ReactApplicationContext) : ReactContextBase
 
   // ---- the build that goes in when the viewer leaves ----
 
-  @Volatile private var waiting: String? = null
-  // Left is when nothing of Aurora can be seen any more. React Native says "background" as soon as anything lies
-  // over it: Android asking whether Aurora may hear the microphone, the assistant.
-  @Volatile private var gone = false
-  // One of Android's own screens, opened from here: whoever is in it comes back.
-  @Volatile private var beside = false
-
-  private fun aside(screen: Intent) {
-    beside = true
-    try {
-      ctx.startActivity(screen)
-    } catch (e: Exception) {
-      beside = false
-      throw e
-    }
-  }
+  private val viewer = Viewer({ prefs().edit().remove(KEY_RELAUNCH).apply() }, ::putIn)
 
   private val seen = object : Application.ActivityLifecycleCallbacks {
-    override fun onActivityStarted(a: Activity) { gone = false }
-    override fun onActivityResumed(a: Activity) { beside = false }
-    override fun onActivityStopped(a: Activity) {
-      if (a.isChangingConfigurations) return
-      gone = true
-      leave()
-    }
+    override fun onActivityStarted(a: Activity) = viewer.started(a)
+    override fun onActivityResumed(a: Activity) = viewer.resumed()
+    override fun onActivityStopped(a: Activity) { if (!a.isChangingConfigurations) viewer.stopped(a) }
     override fun onActivityCreated(a: Activity, b: Bundle?) {}
     override fun onActivityPaused(a: Activity) {}
     override fun onActivitySaveInstanceState(a: Activity, b: Bundle) {}
@@ -273,20 +260,7 @@ class UpdaterModule(private val ctx: ReactApplicationContext) : ReactContextBase
 
   @ReactMethod
   fun installOnLeaving(path: String) {
-    waiting = path
-    UiThreadUtil.runOnUiThread { if (gone) leave() } // (they left while it came)
-  }
-
-  private fun leave() {
-    if (beside) return
-    val path = waiting ?: return
-    waiting = null // one attempt per download
-    prefs().edit().remove(KEY_RELAUNCH).apply() // (what they went to stays on the screen)
-    Thread {
-      try {
-        if (!putIn(File(path)) { gone }) waiting = path // (they are back already)
-      } catch (_: Exception) {}
-    }.start()
+    UiThreadUtil.runOnUiThread { viewer.comes(path) }
   }
 
   /**
@@ -329,7 +303,7 @@ class UpdaterModule(private val ctx: ReactApplicationContext) : ReactContextBase
     for (i in candidates) {
       try {
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        aside(i)
+        Viewer.beside { ctx.startActivity(i) }
         promise.resolve(true)
         return
       } catch (_: Exception) {}
