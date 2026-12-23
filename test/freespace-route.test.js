@@ -208,6 +208,18 @@ test("a film copied in by hand keeps its old date, and is as old here as its cop
   try {
     assert.ok(!(await list()).never.some((x) => x.id === ids.twiceA), "a second version came two days ago, and removing the film removes both");
   } finally { copiedIn.clear(); }
+  // Aurora moves it to another drive: the copy there is made today
+  const untouched = S("media/untouched");
+  copiedIn.set(paths.safe, Date.now() - 90 * DAY);
+  untouched.moved([paths.safe, path.join(movies, "nothing.mkv")]);
+  copiedIn.set(paths.safe, Date.now());
+  assert.ok((await list()).safe.some((x) => x.key === `m:${ids.safe}`), "moved, not new");
+  untouched.moved([paths.safe]);
+  assert.ok((await list()).safe.some((x) => x.key === `m:${ids.safe}`), "moved again");
+  untouched._internals.data().moved[ids.safe].at -= 10 * DAY;
+  assert.ok(!(await list()).safe.some((x) => x.key === `m:${ids.safe}`), "a copy made long after the move is a new one");
+  copiedIn.clear();
+  delete untouched._internals.data().moved[ids.safe];
   assert.ok(Math.abs(scanner.walkedStat(paths.safe).born - fs.statSync(paths.safe).birthtimeMs) <= 1, "the library's look at the disk brings it");
 });
 

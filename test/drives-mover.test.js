@@ -181,7 +181,7 @@ test("pick: new and 4K titles go to the fast drive while it has room; a show sta
   assert.equal(rules.pick([{ ...fast, score: 70 }, slow], { kind: "movie", sizeBytes: 2e9, preferFast: "asked for by a person" }).drive, "/mnt/nas", "no clearly faster drive: as before");
 });
 
-test("cold titles leave the fast drive when it runs low — oldest first, never a listed, part-watched or recent one", { timeout: 150000 }, async () => {
+test("cold titles leave the fast drive when it runs low — oldest first, never a listed, part-watched or recent one", { timeout: 150000 }, async (t) => {
   for (const d of [A, B, C, D]) for (const k of ["Movies", "Shows"]) fs.rmSync(lib(d, k), { recursive: true, force: true }), fs.mkdirSync(lib(d, k), { recursive: true });
   lowFast(); // room above the reserve: 100 GB = 10%
   const old = film(A, "Old Film (2001)");
@@ -202,8 +202,10 @@ test("cold titles leave the fast drive when it runs low — oldest first, never 
   const lines = [];
   const log = console.log;
   console.log = (...a) => { lines.push(a.join(" ")); };
+  const told = t.mock.method(require("../src/media/untouched"), "moved", (files) => assert.ok(files.every((f) => fs.existsSync(f)), "told while they are still there"));
   try { await settle(); } finally { console.log = log; }
   assert.equal(fs.existsSync(old), false, "the original is gone: " + lines.join("\n"));
+  assert.ok(told.mock.calls[0].arguments[0].includes(path.join(old, "Old Film (2001).mkv")), "Make room hears that it is no new film");
   const moved = path.join(lib(B, "Movies"), "Old Film (2001)");
   assert.equal(hashOf(path.join(moved, "Old Film (2001).mkv")), oldHash, "the same bytes on the slow drive");
   assert.ok(fs.existsSync(path.join(moved, "poster.jpg")));

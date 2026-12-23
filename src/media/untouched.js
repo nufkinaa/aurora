@@ -16,7 +16,7 @@
 //   back       when that person connects again, those titles count as touched
 //              THAT DAY
 // data/untouched.json holds the plays, the connections, the returns, the Keep pins,
-// the uploads and "Removed recently"; the first load fills it from the watch history
+// the uploads, what Aurora moved to another drive and "Removed recently"; the first load fills it from the watch history
 // and the sessions. make(deps) takes everything outside as `deps`: the tests run on
 // a fake clock.
 "use strict";
@@ -335,7 +335,7 @@ const make = (deps) => {
   const data = () => {
     if (!d.store.data || typeof d.store.data !== "object" || Array.isArray(d.store.data)) d.store.data = {};
     const x = d.store.data;
-    for (const k of ["plays", "boosts", "lastPlay", "lastSeen", "returns", "pins", "uploads"]) if (!x[k] || typeof x[k] !== "object" || Array.isArray(x[k])) x[k] = {};
+    for (const k of ["plays", "boosts", "lastPlay", "lastSeen", "returns", "pins", "uploads", "moved"]) if (!x[k] || typeof x[k] !== "object" || Array.isArray(x[k])) x[k] = {};
     if (!Array.isArray(x.removed)) x.removed = [];
     return x;
   };
@@ -450,6 +450,24 @@ const make = (deps) => {
     if (id) x.uploads[`id:${id}`] = t;
     save();
   };
+  // When this copy of a file was made. One that Aurora itself moved to another drive did not
+  // come that day: it keeps the day it had before.
+  const madeAt = (id, abs) => {
+    const born = d.bornAt(abs);
+    const m = data().moved[id];
+    return m && born <= m.at + DAY ? m.born : born;
+  };
+  // The drive mover (lib/drives/mover.js), while the files are still where they were
+  const moved = (paths) => {
+    const x = data();
+    let n = 0;
+    for (const p of paths) {
+      const id = d.idOf(p);
+      const born = id && madeAt(id, p);
+      if (born) { x.moved[id] = { born, at: d.now() }; n++; }
+    }
+    if (n) save();
+  };
   const noteRemoved = (rows) => {
     const x = data();
     const now = d.now();
@@ -513,7 +531,7 @@ const make = (deps) => {
     return { ...out, removed: x.removed.slice(0, 100), since: x.since };
   };
 
-  return { gather, seen, notePlay, noteUpload, noteRemoved, pin, setSettings, settings, backfill, settleReturns, _data: data };
+  return { gather, seen, notePlay, noteUpload, moved, madeAt, noteRemoved, pin, setSettings, settings, backfill, settleReturns, _data: data };
 };
 
 // ---------- the server's own wiring ----------
@@ -526,11 +544,10 @@ const isDown = (abs) => {
 // A file's date alone does not say: one copied in by hand keeps the date it had, years
 // back. Then the day this copy was made counts.
 const cameAt = (scanner, { id, addedAt }) => {
-  instance();
   let at = 0;
   for (const f of [{ id, addedAt }, ...scanner.filmCopiesOf(id)]) {
     const e = scanner.resolve(f.id);
-    at = Math.max(at, f.addedAt || 0, e ? liveDeps.bornAt(e.path) : 0);
+    at = Math.max(at, f.addedAt || 0, e ? instance().madeAt(f.id, e.path) : 0);
   }
   return at;
 };
@@ -641,6 +658,7 @@ module.exports = {
   seen: safe((pid, t) => instance().seen(pid, t)),
   notePlay: safe((pid, itemId, prev, position, meta) => instance().notePlay(pid, itemId, prev, position, meta)),
   noteUpload: safe((p) => instance().noteUpload(p)),
+  moved: safe((paths) => instance().moved(paths)),
   noteRemoved: safe((rows) => instance().noteRemoved(rows)),
   pin: (id, on, about) => instance().pin(id, on, about),
   setSettings: (body) => instance().setSettings(body),

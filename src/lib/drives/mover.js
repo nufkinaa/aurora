@@ -267,6 +267,8 @@ module.exports = (ctx) => {
           return abandon(cur, `the files could not be put in place (${(r && r.error) || "no answer"})`, { skipDays: 1 });
         }
         cur.landed = r.result;
+        // (to "Make room" they are as old as they were)
+        require("../../media/untouched").moved(cur.files.map((f) => path.join(cur.src, f.rel)));
         cur.phase = "removing";
         ctx.save();
         continue;
