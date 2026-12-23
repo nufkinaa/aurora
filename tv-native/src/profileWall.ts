@@ -13,7 +13,9 @@
 // for the PIN before it opens a grown-up's profile that has no password
 // (401 {pinRequired:true} from unlock); the same PIN view answers that.
 import {useEffect, useMemo, useRef, useState} from 'react';
+import {AppState} from 'react-native';
 import {api, getSession, setSession, ApiError, Profile} from './api';
+import {WORDS} from './authFlow';
 import {
   clearKidsLock,
   KidsLock,
@@ -52,6 +54,12 @@ export function useProfileWall(onChosen: OnChosen) {
   // kids profile for a password-free one asks once, not twice.
   const goodPin = useRef('');
 
+  // This page can stand for days (a TV sleeps on it): back in front, the faces are read again.
+  const known = useRef(false);
+  useEffect(() => {
+    const front = AppState.addEventListener('change', s => s === 'active' && setAttempt(n => n + 1));
+    return () => front.remove();
+  }, []);
   useEffect(() => {
     let live = true;
     // Deliberately NOT clearing loadError here: doing so unmounts the Retry
@@ -61,9 +69,10 @@ export function useProfileWall(onChosen: OnChosen) {
     Promise.all([api.profiles(), loadRecentProfiles(), loadKidsLock()])
       .then(([list, rec, kl]) => {
         if (!live) return;
+        known.current = true;
         setProfiles(list);
         setRecent(rec);
-        setLoadError('');
+        setLoadError(was => (was === WORDS.offline ? '' : was)); // (read again for a person who changed: that is still said)
         // A lock only means something while its profile is still a kids one
         // (the admin switched kids mode off, or deleted it: nothing to guard).
         const still = kl ? list.find(p => p.id === kl.id) : null;
@@ -78,7 +87,7 @@ export function useProfileWall(onChosen: OnChosen) {
           setLock(null);
         }
       })
-      .catch(() => live && setLoadError("Can't reach Aurora. Check your connection and try again."));
+      .catch(() => live && !known.current && setLoadError(WORDS.offline));
     return () => {
       live = false;
     };
@@ -96,6 +105,13 @@ export function useProfileWall(onChosen: OnChosen) {
     });
   }, [profiles, recent]);
 
+  const askPassword = (p: Profile): Door => {
+    setPinFor(null);
+    setPwFor(p);
+    setPassword('');
+    setPwError('');
+    return 'password';
+  };
 
   const choose = async (p: Profile, pw = '', withPin = goodPin.current): Promise<Door> => {
     // A second OK while the unlock is in flight would double-POST and call
@@ -147,12 +163,18 @@ export function useProfileWall(onChosen: OnChosen) {
       // failures used to vanish. They go to the wall's own error line.)
       else {
         const show = pw || pwFor ? setPwError : setLoadError;
-        if (e instanceof ApiError && e.status === 429) show(e.message);
+        // They have a password since these faces were read, are locked, or have gone. The faces are read again,
+        // and a password that was never asked for is no wrong one.
+        const status = e instanceof ApiError ? e.status : 0;
+        if (status === 403 || status === 404 || (status === 401 && !pw)) setAttempt(n => n + 1);
+        if (status === 401 && !pw && !(e as ApiError).signinRequired) return askPassword(p);
+        if (status === 404) show(`${p.name} isn't here any more.`);
+        else if (e instanceof ApiError && e.status === 429) show(e.message);
         else if (e instanceof ApiError && e.status === 401) show("That's not it. Try again.");
         else if (e instanceof ApiError && e.status === 403) {
           // (or this phone is a child's: the server says which)
           show(e.message === 'locked by admin' ? `${p.name} is locked. Ask the admin.` : e.message);
-        } else show("Can't reach Aurora. Check your connection and try again.");
+        } else show(WORDS.offline);
       }
     } finally {
       setBusy(false);
@@ -214,14 +236,7 @@ export function useProfileWall(onChosen: OnChosen) {
         setBusy(false);
       }
     }
-    if (p.hasPassword) {
-      setPinFor(null);
-      setPwFor(p);
-      setPassword('');
-      setPwError('');
-      return 'password';
-    }
-    return choose(p);
+    return p.hasPassword ? askPassword(p) : choose(p);
   };
 
   // Does picking `p` mean LEAVING the kids profile this TV is locked to?

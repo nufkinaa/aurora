@@ -1,6 +1,7 @@
 // "Who's watching?" (src/profileWall.ts, the TV's and the phone's): what a press on a face comes to.
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
+import {AppState} from 'react-native';
 
 const mockApi: Record<string, jest.Mock> = {};
 jest.mock('../../src/api', () => ({
@@ -49,4 +50,37 @@ test('children mode with a passcode of its own: nobody else opens without it', a
   expect(await press('dad')).toBe('pin');
   expect(chosen).not.toHaveBeenCalled();
   expect(await loadKidsLock()).toEqual({id: 'mum', maxAge: 7});
+});
+
+describe('the page stood there while the house changed', () => {
+  test('somebody new was let in: the TV wakes and they are there, and no network yet is no error', async () => {
+    const listen = jest.spyOn(AppState, 'addEventListener');
+    await stand();
+    const wake = () => act(async () => listen.mock.calls.forEach(([, hears]) => hears('active')));
+    mockApi.profiles.mockImplementationOnce(async () => Promise.reject(no(0)));
+    await wake();
+    expect([wall.ordered.length, wall.loadError]).toEqual([2, '']);
+    house.push(face('zoe'));
+    await wake();
+    expect(wall.ordered.map(p => p.id)).toEqual(['dad', 'mum', 'zoe']);
+  });
+
+  test('somebody has a password since: it is asked for, and not called wrong', async () => {
+    await stand();
+    house[1].hasPassword = true;
+    mockApi.unlock.mockImplementation(async () => Promise.reject(Object.assign(no(401), {message: 'wrong password'})));
+    expect(await press('dad')).toBe('password');
+    expect(wall.pwFor?.id).toBe('dad');
+    expect([wall.pwError, wall.loadError]).toEqual(['', '']);
+    expect(wall.profiles?.find(p => p.id === 'dad')?.hasPassword).toBe(true);
+  });
+
+  test('somebody has gone: it says so, and their face goes too', async () => {
+    await stand();
+    house.pop();
+    mockApi.unlock.mockImplementation(async () => Promise.reject(Object.assign(no(404), {message: 'not found'})));
+    await press('dad');
+    expect(wall.loadError).toBe("dad isn't here any more.");
+    expect(wall.ordered.map(p => p.id)).toEqual(['mum']);
+  });
 });
