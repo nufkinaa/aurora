@@ -827,10 +827,20 @@ const snapshotTo = async (dir, to) => {
   return target;
 };
 
-// For lib/backup.js: what a snapshot of `dataDir` holds for the stores in SQLite. [{
-// as, data: Buffer, mtime }]: data/<name>.json for every store whose truth is the
-// database (backup.js copies a newer JSON file as it is), and the copy itself as
-// sqlite/aurora.db. Empty when there is no database.
+// The stores of `dataDir` whose truth is the database, as the files they would be in a
+// backup: [{ as: "data/<name>.json", data: Buffer, mtime }]. A JSON file newer than its
+// rows is not among them. `stores`: exportFromFile's answer, asked for here when missing.
+const rowsAsFiles = (dataDir, stores = null) => {
+  const file = path.join(dataDir, DB_NAME);
+  if (!stores) stores = fs.existsSync(file) && loadEngine() ? exportFromFile(file) : {};
+  return Object.entries(stores)
+    .filter(([name, s]) => !(mtimeOf(path.join(dataDir, name)) > s.updatedAt))
+    .map(([name, s]) => ({ as: `data/${name}`, data: Buffer.from(s.text), mtime: s.updatedAt }));
+};
+
+// For lib/backup.js: what a snapshot of `dataDir` holds for the stores in SQLite:
+// rowsAsFiles of one consistent copy, and the copy itself as sqlite/aurora.db. Empty when
+// there is no database.
 const backupEntries = async (dataDir) => {
   const abs = path.resolve(dataDir);
   if (!fs.existsSync(path.join(abs, DB_NAME)) || !loadEngine()) return [];
@@ -843,12 +853,7 @@ const backupEntries = async (dataDir) => {
       try { stores = (await d.ask({ op: "export", file: snap })).stores; } catch { stores = null; }
     }
     if (!stores) stores = exportFromFile(snap);
-    const out = [];
-    for (const [name, s] of Object.entries(stores)) {
-      const jsonFile = path.join(abs, name);
-      if (fs.existsSync(jsonFile) && mtimeOf(jsonFile) > s.updatedAt) continue;
-      out.push({ as: `data/${name}`, data: Buffer.from(s.text), mtime: s.updatedAt });
-    }
+    const out = rowsAsFiles(abs, stores);
     out.push({ as: `sqlite/${DB_NAME}`, data: fs.readFileSync(snap), mtime: Date.now() });
     return out;
   } finally {
@@ -876,6 +881,6 @@ process.on("exit", closeAll);
 
 module.exports = {
   DB_NAME,
-  loadEngine, switchedOff, backendFor, exportFromFile, snapshotTo, backupEntries, status, checkpointAll, closeAll, stamp, md5,
+  loadEngine, switchedOff, backendFor, exportFromFile, snapshotTo, backupEntries, rowsAsFiles, status, checkpointAll, closeAll, stamp, md5,
   _internals: { hooks, plan, applied, rebuild, positions, newState, Backend, Db, dbs, dbFor, ck, CHECKPOINT_EVERY_MS, FALLBACK_AFTER_FAILURES },
 };

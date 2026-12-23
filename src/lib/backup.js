@@ -66,6 +66,11 @@ const EXCLUDE_FILES = new Set([
   "restore-last.json",
 ]);
 const INCLUDE_DIRS = ["usage", "avatars"];
+// Is this file of the data folder part of a backup? A dot file is the machine's:
+// .aurora-owner.json is the running server's lock, and a restored one would name an old
+// pid. <store>.json.sqlite-before-<time>.json is what a restore replaced, kept by
+// lib/jsonstore.js: once beside the data is enough.
+const isState = (name) => /\.json$/i.test(name) && !name.startsWith(".") && !EXCLUDE_FILES.has(name.toLowerCase()) && !/\.sqlite-before-[\d-]+\.json$/i.test(name);
 const MAX_TOTAL_BYTES = 1024 ** 3; // a snapshot is built in memory; state is kilobytes, not this
 const DEFAULT_KEEP = { daily: 7, weekly: 4, monthly: 3 };
 const DAY_MS = 24 * 3600 * 1000;
@@ -261,10 +266,7 @@ const collect = async (dataDir, configFiles = []) => {
   const first = (n) => (/-journal\.json$/i.test(n) ? 0 : 1);
   top.sort((a, b) => first(a.name) - first(b.name) || (a.name < b.name ? -1 : 1));
   for (const e of top) {
-    // a dot file is the machine's: .aurora-owner.json is the running server's lock, and
-    // a restored one would name an old pid
-    if (!e.isFile() || !e.name.toLowerCase().endsWith(".json") || e.name.startsWith(".")) continue;
-    if (EXCLUDE_FILES.has(e.name.toLowerCase())) continue;
+    if (!e.isFile() || !isState(e.name)) continue;
     out.push({ abs: path.join(dataDir, e.name), as: `data/${e.name}` });
   }
   for (const dir of INCLUDE_DIRS) await walk(path.join(dataDir, dir), dir, out);
@@ -1049,7 +1051,7 @@ module.exports = {
   createSnapshot, verify, restore, list, prune, applyRetention,
   createNow, listVerified, newestVerifiedAt, pathForDownload, status, runDaily,
   drill, drillNow, drillIfDue, drillSentence, restoreLive, newestGoodCopySync, mirrorSnapshot, summaryOf, locations,
-  _internals: { sha256, PARTIAL_RE, tarPack, tarUnpack, splitName, nameFor, timeOf, isSnapshotName, collect, sameVolume, volumeKey, summarize, shrinkage, copyFromSnapshotsSync, verifyBufferSync, readState, writeState, newestGood, EXCLUDE_FILES, INCLUDE_DIRS, DEFAULT_KEEP, NAME_RE, DRILL_EVERY_MS, BEFORE_RESTORE, live },
+  _internals: { sha256, PARTIAL_RE, tarPack, tarUnpack, splitName, nameFor, timeOf, isSnapshotName, collect, sameVolume, volumeKey, summarize, shrinkage, copyFromSnapshotsSync, verifyBufferSync, readState, writeState, newestGood, isState, EXCLUDE_FILES, INCLUDE_DIRS, DEFAULT_KEEP, NAME_RE, DRILL_EVERY_MS, BEFORE_RESTORE, live },
 };
 
 // ---------------------------------------------------------------- CLI
