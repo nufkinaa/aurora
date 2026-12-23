@@ -293,6 +293,7 @@ const writeChunk = async (id, partIdx, offset, req) => {
   if (rec.busy) return { status: 409, error: "Another chunk of this upload is still arriving.", offset: part.received };
   rec.busy = true;
   live.set(job.id, rec);
+  job.status = "uploading"; // (before anything is waited for: a Stop that comes meanwhile stands)
   const file = partPath(job, partIdx);
   const t0 = Date.now();
   let err = null;
@@ -304,7 +305,6 @@ const writeChunk = async (id, partIdx, offset, req) => {
     const cap = new Transform({
       transform(chunk, _enc, cb) { n += chunk.length; if (n > len) return cb(new Error("more bytes than announced")); cb(null, chunk); },
     });
-    job.status = "uploading";
     await pipeline(req, cap, ws);
   } catch (e) {
     err = e;
@@ -683,8 +683,8 @@ const cancel = async (id) => {
   if (rec && rec.ctrl) rec.ctrl.abort();
   save();
   tell(job, true);
-  // (a chunk still arriving finishes its write first; the folder goes after)
-  setTimeout(() => { fs.promises.rm(tempDirOf(job), { recursive: true, force: true }).catch(() => {}); }, 1500).unref?.();
+  // (a chunk still arriving finishes its write first; the folder goes after — unless Try again came first)
+  setTimeout(() => { if (find(job.id) !== job || job.status === "canceled") throwAway(job); }, 1500).unref?.();
   console.log(`[upload] ${job.id} canceled`);
   return { status: 200, job: publicJob(job) };
 };

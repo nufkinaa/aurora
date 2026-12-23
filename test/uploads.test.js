@@ -250,6 +250,26 @@ test("cancel throws the bytes away; the job can be removed once it is over", asy
 });
 
 const holdOf = (id) => path.join(MOVIES, ".aurora-uploads", id);
+test("Stop, then Try again at once: the folder that Stop clears a moment later is not the one the new bytes go into", async () => {
+  const a = await uploads.createUpload({ ...PLACE, title: "UT Second Thoughts", files: [{ name: "s.mp4", size: 10 }] });
+  await uploads.writeChunk(a.job.id, 0, 0, fakeReq(Buffer.from("12345")));
+  await uploads.cancel(a.job.id);
+  const again = await uploads.retry(a.job.id);
+  assert.equal(again.job.status, "waiting");
+  const r = await uploads.writeChunk(a.job.id, 0, again.job.parts[0].received, fakeReq(Buffer.from("67")));
+  assert.equal(r.status, 200);
+  await new Promise((ok) => setTimeout(ok, 1700)); // (Stop's own delay: 1.5 s)
+  assert.equal(fs.readFileSync(path.join(holdOf(a.job.id), "p0.part"), "utf8"), "1234567");
+  await uploads.cancel(a.job.id);
+});
+test("Stop while a piece is just beginning: it stays stopped", async () => {
+  const a = await uploads.createUpload({ ...PLACE, title: "UT Just Then", files: [{ name: "j.mp4", size: 10 }] });
+  const piece = uploads.writeChunk(a.job.id, 0, 0, fakeReq(Buffer.from("12345")));
+  await uploads.cancel(a.job.id);
+  assert.equal((await piece).status, 409);
+  assert.equal(uploads.get(a.job.id).status, "canceled");
+});
+
 test("a failed one that is taken off the list takes its bytes along; so does one the list has no room for, and what an older version forgot", async () => {
   const a = await uploads.createUpload({ ...PLACE, title: "UT Broken", files: [{ name: "b.mp4", size: 10 }] });
   await uploads.writeChunk(a.job.id, 0, 0, fakeReq(Buffer.from("12345")));
