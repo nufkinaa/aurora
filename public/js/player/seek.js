@@ -2,6 +2,7 @@
 import { party, sendPartyState } from "../party.js";
 import { uiHit } from "../telemetry.js";
 import { ls } from "../store.js";
+import { segmentAt } from "../playstart.js";
 
 // Ten seconds a press, as the button says, however quickly they come (steps that grew took five
 // quick presses two minutes on). An arrow that is held down repeats: some five minutes a second.
@@ -279,20 +280,30 @@ export const addSeek = (player) => {
   const REST_MS = 150;
   let restTimer = null;
   let rested = null; // the last piece asked for
+  let list = null; // { url, text }: an iPhone's player keeps its list to itself, so it is read here
+  const pieceAt = async (t) => {
+    if (player.hls) {
+      const f = player.hls.levels[player.hls.loadLevel].details.fragments.find((x) => x.start <= t && x.start + x.duration > t);
+      return f ? f.url : null;
+    }
+    const url = stall.url;
+    if (!/\/jit\/index\.m3u8/.test(url || "")) return null;
+    if (!list || list.url !== url) list = { url, text: fetch(url, { cache: "no-store", priority: "low" }).then((r) => (r.ok ? r.text() : "")) };
+    const seg = segmentAt(await list.text, t);
+    return seg ? new URL(seg, new URL(url, location.href)).href : null;
+  };
   player.restAt = (sec) => {
     clearTimeout(restTimer);
-    restTimer = sec == null ? null : setTimeout(() => {
+    const mine = restTimer = sec == null ? null : setTimeout(async () => {
       try {
-        if (player.exited || !player.hls || !player.jitMode || isTorrent || seekLocked() || seekBuffered(sec)) return;
-        const lv = player.hls.levels[player.hls.loadLevel];
-        const t = sec - player.clockBase;
-        const f = lv.details.fragments.find((x) => x.start <= t && x.start + x.duration > t);
-        if (!f || f.url === rested) return;
-        rested = f.url;
-        const u = new URL(f.url, location.href);
+        if (player.exited || !player.jitMode || isTorrent || seekLocked() || seekBuffered(sec)) return;
+        const url = await pieceAt(sec - player.clockBase);
+        if (!url || url === rested || mine !== restTimer) return;
+        rested = url;
+        const u = new URL(url, location.href);
         u.searchParams.set("warm", "1");
         fetch(u.href, { cache: "no-store", priority: "low" }).catch(() => {});
-      } catch {}
+      } catch { list = null; }
     }, REST_MS);
   };
   const seekTo = player.seekTo = (sec, { viewer = false, click = false } = {}) => {

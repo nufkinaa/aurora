@@ -119,6 +119,7 @@ library.
 --watch-all          watch the full --watch on a fast line too
 --runs N             default 5
 --watch S            seconds watched after the first frame on a thin line (default 30; 8 at most on a fast one)
+--iphone             the page takes the browser for an iPhone: its own HLS player, no hls.js
 --hover MS           the pointer rests on Play this long before the click (0: none)
 --line forget|known|<kbps>   what the device remembers of its line before each play
 --tree <name>        the app from a snapshot instead of the working tree (below)

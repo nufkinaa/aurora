@@ -62,6 +62,7 @@ const TREE = arg("tree", ""); // the app from a snapshot (snapshot.js) instead o
 const FIRST_VISIT = flag("first-visit");
 const LINE = arg("line", "");
 const CPU = Number(arg("cpu", 1));
+const IPHONE = flag("iphone");
 const NO_HEVC = flag("no-hevc"); // a browser that cannot decode HEVC (as Firefox, or Chrome without the hardware)
 const SETS = process.argv.map((a, i) => (a === "--set" ? process.argv[i + 1] : null)).filter(Boolean).map((kv) => kv.split("="));
 const OUT_DIR = path.join(__dirname, ".runs");
@@ -165,6 +166,8 @@ const main = async () => {
             }
           } catch {}
         }, { id: profile.id, sets: SETS });
+        // (an iPhone by name: the player takes its path, the browser's own HLS player)
+        if (IPHONE) await page.addInitScript(() => { Object.defineProperty(navigator, "userAgent", { get: () => "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.6.1 Mobile/15E148 Safari/604.1" }); });
         await page.addInitScript(PAGE_PROBE);
         const net = await netlog(context, page);
         await gotoHash(page, origin, "#/");
