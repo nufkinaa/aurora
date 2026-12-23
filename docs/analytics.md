@@ -169,7 +169,7 @@ Kept apart from the usage stats (`src/lib/watchtime.js`, `data/watch-sessions.js
 - **A session ends** after 45 seconds without a report (two minutes when it is not playing: a browser lets a silent tab that is out of sight speak once a minute), after 30 minutes on pause, or when the player closes; its end is the last moment something played.
 - **Two screens of one person on one title** count once. Two people count twice.
 - **A saved copy watched offline** is reported when the server can be reached again, one record per sitting.
-- **Connected** means the screen's socket answers. The server pings every 30 seconds; a client that says nothing for 150 seconds is gone. "Not answering" is a screen that said it was playing and then went quiet for 45 seconds.
+- **Connected** means the screen's socket answers. The server pings every 30 seconds; a client that says nothing for 150 seconds is gone. "Not answering" is a screen that said it was playing and then went quiet for 45 seconds (two minutes when it was not playing).
 
 ## How to add
 
