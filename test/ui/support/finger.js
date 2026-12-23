@@ -10,9 +10,10 @@ const atRest = (page) => page.evaluate(async () => {
 
 // The page's own answer to "what does a finger hit here?" for every small
 // control in view. -> [{ cls, text, w, h, over }] for the ones that fall short.
-const shortTargets = (page, least = 40) => page.evaluate(async (least) => {
+// `within`: in this element of the page only (a function that finds it there).
+const shortTargets = (page, least = 40, within = "() => document") => page.evaluate(async ([least, within]) => {
   const SEL = "button, a[href], [role=button], [role=link], input[type=checkbox], input[type=radio], select, summary";
-  const all = [...document.querySelectorAll(SEL)];
+  const all = [...(0, eval)(within)().querySelectorAll(SEL)];
   const seen = (el) => {
     const r = el.getBoundingClientRect();
     if (!r.width || !r.height) return false;
@@ -25,7 +26,7 @@ const shortTargets = (page, least = 40) => page.evaluate(async (least) => {
     const r0 = el.getBoundingClientRect();
     if (r0.width >= least && r0.height >= least) continue;
     // a box inside a label: the label is what a finger presses
-    const target = el.matches("input") && el.closest("label") ? el.closest("label") : el;
+    const target = (el.matches("input") && el.closest("label")) || (el.matches("[role=switch]") && el.closest(".door-keep")) || el;
     target.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
     await new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(res)));
     const r = el.getBoundingClientRect();
@@ -53,7 +54,7 @@ const shortTargets = (page, least = 40) => page.evaluate(async (least) => {
   }
   window.scrollTo(0, 0);
   return out;
-}, least);
+}, [least, within]);
 const say = (list) => list.map((t) => `${t.cls} "${t.text}" ${t.w}×${t.h}${t.over ? ` over ${t.over}` : ""}`).join("\n  ");
 
 module.exports = { atRest, shortTargets, say };

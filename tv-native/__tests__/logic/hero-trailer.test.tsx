@@ -14,7 +14,8 @@ jest.mock('react-native', () => ({
 }));
 jest.mock('../../src/components/Trailer', () => ({__esModule: true, default: () => null}));
 let mockMeasured = true;
-jest.mock('../../src/perfTier', () => ({isLite: () => mockLite, measured: () => mockMeasured, readsAloud: async () => false}));
+const mockCounted: boolean[] = [];
+jest.mock('../../src/perfTier', () => ({countFrames: (on: boolean) => void mockCounted.push(on), isLite: () => mockLite, measured: () => mockMeasured, readsAloud: async () => false}));
 jest.mock('../../src/personSync', () => ({personNow: () => ({homeTrailers: mockWants})}));
 jest.mock('../../src/theme', () => ({__esModule: true, default: {motion: {horizon: 420}}}));
 jest.mock('../../src/usage', () => ({track: () => {}}));
@@ -67,7 +68,7 @@ beforeEach(() => {
   item = film(++seq);
   there = true;
   gone = 0;
-  mockAsked.length = 0;
+  mockAsked.length = mockCounted.length = 0;
   mockFound = {uri: 'u', source: 'apple'};
   mockLite = mockCalm = false;
   mockWants = mockMeasured = true;
@@ -91,7 +92,10 @@ test('five seconds of rest, then it plays without sound; at its end the picture 
   await plays();
   await wait(60_000);
   expect(f.get()?.on).toBe(true);
+  // (the light's own frames say nothing of how Home moves)
+  expect(mockCounted).toEqual([false]);
   f.said('ended');
+  expect(mockCounted).toEqual([false, true]);
   expect(gone).toBe(1);
   expect(f.get()?.on).toBe(false);
   f.said('playing'); // (its last word, while the picture comes back)
@@ -101,6 +105,46 @@ test('five seconds of rest, then it plays without sound; at its end the picture 
   await wait(30_000);
   expect(f.get()).toBeNull();
   expect(mockAsked).toEqual([item.imdbId]);
+});
+
+test('the light on the horizon goes along by itself: it is told at the start, every two seconds, when the film stands still, and when it is elsewhere', async () => {
+  const words: unknown[][] = [];
+  f.light = (...w) => void words.push(w);
+  await open();
+  f.placed(0, 120, true);
+  await plays();
+  const at = Date.now();
+  /** The player's word, twice a second; `lost`: seconds it has stood still. */
+  const runs = async (s: number, lost = 0) => {
+    for (let i = 0; i < s * 2; i++) {
+      f.placed(0.4 + (Date.now() - at) / 1000 - lost, 120, true);
+      await wait(500);
+    }
+  };
+  await runs(1);
+  expect(words).toEqual([[1, 400, 120_000, true]]);
+  await runs(39);
+  expect(words.length).toBe(20);
+  words.length = 0;
+  f.placed(40.4, 120, false); // (it waits for the line)
+  await wait(500);
+  expect(words).toEqual([[1, 40_400, 120_000, false]]);
+  await runs(1, 0.5);
+  expect(words.slice(1)).toEqual([[1, 40_400, 120_000, true]]);
+  await runs(0.5, 1.5);
+  expect(words[2]).toEqual([1, 40_400, 120_000, true]);
+  words.length = 0;
+  f.said('ended');
+  f.placed(120, 120, true);
+  expect(words).toEqual([]);
+  // another title: another film, told of at once
+  await wait(600);
+  item = film(++seq);
+  cmds = [];
+  await plays();
+  f.placed(0.4, 90, true);
+  f.placed(0.4, 0, true);
+  expect(words).toEqual([[2, 400, 90_000, true]]);
 });
 
 test('down to the shelves: the picture is back', async () => {

@@ -114,6 +114,9 @@ export const hapticOnRelease = (ms = 12) => {
   setTimeout(() => { if (releaseArmed) fire(); }, 2500);
 };
 
+// The first letters of a name, where there is no photograph of somebody.
+export const initials = (name) => String(name).trim().split(/\s+/).map((w) => [...w][0] || "").slice(0, 2).join("");
+
 // Route external artwork through the server's disk cache (/img/ext): repeat
 // loads become LAN-instant and browsing survives a flaky internet. Local
 // /img/... URLs and unknown hosts pass through untouched — the server

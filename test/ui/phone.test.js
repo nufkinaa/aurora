@@ -112,7 +112,7 @@ const measure = () => {
   };
 };
 
-ui.test("an iPhone with an island, from the Home Screen: every screen starts clear of the top controls", { viewport: { width: 393, height: 852 }, device: { screen: { width: 393, height: 852 }, deviceScaleFactor: 2, userAgent: IPHONE } }, async ({ page, context, lib, signIn, freshProfile, goto }) => {
+ui.test("an iPhone with an island, from the Home Screen: every screen starts clear of the top controls", { viewport: { width: 393, height: 852 }, device: { screen: { width: 393, height: 852 }, deviceScaleFactor: 2, hasTouch: true, userAgent: IPHONE } }, async ({ page, context, lib, signIn, freshProfile, goto }) => {
   await emulate(page, context, 59);
   await signIn(await freshProfile());
   const bad = [];
@@ -189,6 +189,70 @@ ui.test("an iPhone, upright and on its side: no field is so small that Safari zo
     }
   }
   assert.deepEqual(small, []);
+});
+
+// (the second is the same iPhone with its display set to larger text and buttons)
+for (const [width, height] of [[852, 393], [693, 320]]) ui.test(`an iPhone on its side, ${width} wide: nothing to read or press lies under the island, and the bar's words keep to one line`, { viewport: { width, height }, device: { screen: { width, height }, deviceScaleFactor: 2, hasTouch: true, userAgent: IPHONE } }, async ({ page, context, goto, signIn, freshProfile, lib }) => {
+  const cdp = await context.newCDPSession(page);
+  await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 0, right: 59, bottom: 21, left: 59 } });
+  await signIn(await freshProfile());
+  const bad = [];
+  for (const route of ["#/", "#/movies", "#/list", "#/search", `#/movie/${lib.film1.id}`, `#/show/${lib.show.id}`, "#/calendar", "#/preferences/subtitles", "#/new", "#/downloads", "#/you", "#/watched", "#/taste", "#/group", "#/choose", "#/household/sent", "#/pair"]) {
+    await goto(route);
+    await page.waitForTimeout(400);
+    bad.push(...await page.evaluate((route) => {
+      const out = [];
+      const words = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      for (let n; (n = words.nextNode());) {
+        const el = n.parentElement;
+        // (a row runs on to the screen's edge, and is moved with a finger)
+        if (!n.data.trim() || !el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) || el.closest(".sr, script, style, .row-scroller, .words, .genres, #toasts")) continue;
+        const r = document.createRange(); r.selectNodeContents(n);
+        const b = r.getBoundingClientRect();
+        if (b.width > 1 && b.height > 1 && (b.left < 59 || b.right > innerWidth - 59)) out.push(`${route}: "${n.data.trim().slice(0, 30)}" from ${Math.round(b.left)} to ${Math.round(b.right)}`);
+      }
+      const high = [...document.querySelectorAll(".tabs a")].map((a) => a.getBoundingClientRect().height);
+      if (Math.max(...high) > Math.min(...high) + 2) out.push(`${route}: the bar's words are ${high.map(Math.round)} high`);
+      const mark = document.querySelector("#bar .brand img, #bar .brand svg").getBoundingClientRect();
+      if (Math.abs(mark.width - mark.height) > 1) out.push(`${route}: the mark is ${Math.round(mark.width)}x${Math.round(mark.height)}`);
+      const bar = document.getElementById("bar"), over = document.getElementById("face").getBoundingClientRect().right - (innerWidth - parseFloat(getComputedStyle(bar).paddingRight));
+      if (over > 1) out.push(`${route}: the bar runs ${Math.round(over)} px past the page's edge`);
+      return out;
+    }, route));
+  }
+  assert.deepEqual([...new Set(bad)], []);
+});
+
+ui.test("a small iPhone on its side: the name of a show under way stands clear of the mark", { viewport: { width: 667, height: 375 }, device: { screen: { width: 667, height: 375 }, deviceScaleFactor: 2, hasTouch: true, userAgent: IPHONE } }, async ({ page, api, goto, signIn, freshProfile, lib }) => {
+  const p = await freshProfile();
+  await api.setProgress(p, lib.e1.id, 30, 45);
+  await signIn(p);
+  await goto(`#/show/${lib.show.id}`);
+  await page.locator(".title-page .btn", { hasText: "Resume" }).waitFor();
+  await page.waitForTimeout(400);
+  const [say, mark] = await page.evaluate(() => [".hero-say", "#bar .brand"].map((s) => document.querySelector(s).firstElementChild.getBoundingClientRect()));
+  assert.ok(say.top >= mark.bottom, `the name begins at ${Math.round(say.top)}, the mark ends at ${Math.round(mark.bottom)}`);
+});
+
+ui.test("the facts of a title: where they take two lines, no line begins or ends with the dot between them", { viewport: { width: 393, height: 852 }, device: { screen: { width: 393, height: 852 }, deviceScaleFactor: 2, hasTouch: true, userAgent: IPHONE } }, async ({ page, goto, signIn, freshProfile, lib }) => {
+  await signIn(await freshProfile());
+  await goto(`#/movie/${lib.film1.id}`);
+  await page.locator(".title-page .btn").first().waitFor();
+  for (const align of ["start", "center"]) {
+    // each line's words, from the first letter to the last: nothing drawn stands beside them
+    const lines = await page.evaluate((align) => {
+      const box = document.createElement("div");
+      box.className = "facts"; box.style.cssText = `width: 200px; text-align: ${align}`;
+      for (const w of ["2022", "2 seasons", "Mystery", "Drama", "Crime"]) box.append(Object.assign(document.createElement("span"), { textContent: w }));
+      document.querySelector(".title-page").append(box);
+      const at = box.getBoundingClientRect(), rows = new Map();
+      for (const n of box.children) { const r = document.createRange(); r.selectNodeContents(n); const b = r.getClientRects()[0]; if (!b) continue; const k = Math.round(b.top / 8), o = rows.get(k) || { left: 1e9, right: 0 }; rows.set(k, { left: Math.min(o.left, b.left - at.left), right: Math.max(o.right, b.right - at.left) }); }
+      box.remove();
+      return [...rows.values()];
+    }, align);
+    assert.ok(lines.length > 1, "one line only: nothing was asked");
+    for (const l of lines) assert.ok(align === "start" ? Math.abs(l.left) <= 1 : Math.abs(l.left - (200 - l.right)) <= 1, `${align}: a line's words stand from ${l.left.toFixed(1)} to ${l.right.toFixed(1)} of 200, with a dot beside them`);
+  }
 });
 
 ui.run({ concurrency: 3 });

@@ -1,9 +1,9 @@
 // Home's first screen: something Aurora suggests, large: its picture, its name, why, what it is, and its
 // buttons. Walking along the shelves does not change it (which one it is: useSuggestion.ts). It lives beside
 // Home, not in it: another title re-renders two small components and no shelf.
-import React, {useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore} from 'react';
+import React, {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore} from 'react';
 import {Animated, Image, StyleSheet, Text, TVFocusGuideView, View} from 'react-native';
-import AuroraHeroArt from '../specs/AuroraHeroArtNativeComponent';
+import AuroraHeroArt, {Commands} from '../specs/AuroraHeroArtNativeComponent';
 import Btn from './Btn';
 import Ends from './Ends';
 import {Film, HeroFilm, useFilm} from './HeroTrailer';
@@ -21,6 +21,7 @@ import {useListed} from '../useListed';
 const {colors, fontSize, spacing, motion} = theme;
 
 // ---- the picture ------------------------------------------------------------------------------------
+type Art = React.ElementRef<typeof AuroraHeroArt>;
 const headersOf = (s: ImgSource | null) => (s?.headers ? JSON.stringify(s.headers) : '');
 
 export const HeroArt = React.memo(function HeroArtLayer({lead, link, film, heroH}: {lead: Lead; link: string; film: Film; heroH: number}) {
@@ -28,9 +29,13 @@ export const HeroArt = React.memo(function HeroArtLayer({lead, link, film, heroH
   const moving = useFilm(film)?.on === true;
   const {width} = useTvMetrics();
   const place = useMemo(() => standsAt(width, heroH), [width, heroH]);
+  const art = useRef<Art>(null);
+  useLayoutEffect(() => {
+    film.light = (...where) => void (art.current && Commands.film(art.current, ...where));
+  }, [film]);
   if (!item) return null;
   return (
-    <HeroPicture item={item} link={link} share={0} moving={moving} h={heroH}>
+    <HeroPicture art={art} item={item} link={link} share={0} moving={moving} h={heroH}>
       <HeroFilm film={film} place={place} />
     </HeroPicture>
   );
@@ -46,7 +51,7 @@ const standsAt = (w: number, h: number) => {
 };
 
 /** The picture over its horizon, lit for `share`. `power`: how strongly (a title seen to its end: faintly). */
-export const HeroPicture = React.memo(function HeroPicture({item, link = '', share, power, moving, h, children}: {item: HeroItem; link?: string; share: number; power?: number; moving?: boolean; /** its height, where that is not a page's own */ h?: number; children?: React.ReactNode}) {
+export const HeroPicture = React.memo(function HeroPicture({art, item, link = '', share, power, moving, h, children}: {art?: React.Ref<Art>; item: HeroItem; link?: string; share: number; power?: number; moving?: boolean; /** its height, where that is not a page's own */ h?: number; children?: React.ReactNode}) {
   const {heroH: usual, bend} = useTvMetrics();
   const heroH = h || usual;
   const first = heroArt(item);
@@ -54,6 +59,7 @@ export const HeroPicture = React.memo(function HeroPicture({item, link = '', sha
   const second = sizedArt(item.backdrop || poster, item.backdrop ? HERO_PX : 480);
   return (
     <AuroraHeroArt
+      ref={art}
       style={[styles.art, {height: heroH}]}
       pointerEvents="none"
       link={link}
