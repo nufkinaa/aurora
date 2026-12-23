@@ -138,23 +138,24 @@ export const ago = (t) => {
   if (s < 60) return "just now";
   if (s < 3600) return `${Math.floor(s / 60)} min ago`;
   if (s < 86400) return n(Math.floor(s / 3600), "hour") + " ago";
-  const d = Math.floor(s / 86400);
+  // (days on the house's clock: Saturday evening is not "yesterday" on Monday morning)
+  const d = Math.max(1, Math.round((Date.parse(dayOf(Date.now())) - Date.parse(dayOf(t))) / 864e5));
   return d === 1 ? "yesterday" : d < 14 ? `${d} days ago` : d < 60 ? `${Math.floor(d / 7)} weeks ago` : d < 365 ? `${Math.floor(d / 30)} months ago` : "over a year ago";
 };
 // Days and hours on the house's clock, not this phone's.
 let clock = {};
 export const useClock = (c) => { if (c) clock = c; };
 export const clockZone = () => clock.tz;
+const dayOf = (t) => new Intl.DateTimeFormat("en-CA", { timeZone: clock.tz || undefined }).format(t);
 export const timeOf = (t) => new Intl.DateTimeFormat("en", { timeZone: clock.tz || undefined, hour: "2-digit", minute: "2-digit", hourCycle: clock.hourCycle || "h23" }).format(t);
 export const when = (t, withTime = true) => {
   t = ms(t);
   if (!t) return "";
   const at = new Date(t);
   const f = (o) => new Intl.DateTimeFormat("en", { timeZone: clock.tz || undefined, ...o }).format(at);
-  const day = (x) => new Intl.DateTimeFormat("en-CA", { timeZone: clock.tz || undefined }).format(x);
   const time = withTime ? f({ hour: "2-digit", minute: "2-digit", hourCycle: clock.hourCycle || "h23" }) : "";
-  if (withTime && day(at) === day(new Date())) return `today ${time}`;
-  const date = f({ month: "short", day: "numeric", ...(day(at).slice(0, 4) === day(new Date()).slice(0, 4) ? {} : { year: "numeric" }) });
+  if (withTime && dayOf(at) === dayOf(new Date())) return `today ${time}`;
+  const date = f({ month: "short", day: "numeric", ...(dayOf(at).slice(0, 4) === dayOf(new Date()).slice(0, 4) ? {} : { year: "numeric" }) });
   return time ? `${date}, ${time}` : date;
 };
 export const list = (names, most = 3) => {

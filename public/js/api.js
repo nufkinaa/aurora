@@ -596,7 +596,7 @@ export const api = {
   setPassword: (id, newPassword, currentPassword, clientId) =>
     post(`/api/profiles/${id}/password`, { newPassword, currentPassword, keep: keepHere(id), ...(clientId ? { clientId } : {}) }),
   createProfile: (fields) => post("/api/profiles", fields),
-  wrapped: (id) => json(`/api/profiles/${id}/wrapped`),
+  wrapped: (id) => json(`/api/profiles/${id}/wrapped?tz=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone || "")}`), // (the hours are this device's)
   // one line in Aurora's voice (src/lib/remarks), by this device's clock -> { id, text, kind }, or null
   remark: (id) => json(`/api/profiles/${id}/remark?tzo=${new Date().getTimezoneOffset()}&tz=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone || "")}`),
   uploadAvatar: (id, file) =>

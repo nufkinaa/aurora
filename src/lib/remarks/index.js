@@ -36,7 +36,7 @@ const remarkFor = (profile, { now = Date.now(), tzo, tz, seen } = {}) => {
   const memory = memoryOf(memories, profile.id);
   absorbSeen(memory, parseSeen(seen));
   const kids = !!profile.kids;
-  const facts = kids ? {} : factsFor(profile, { now, tzo: clock.tzo });
+  const facts = kids ? {} : factsFor(profile, { now, tzo: clock.tzo, tz });
   // visits today that drew a fresh line, for "several visits, nothing played"
   const day = new Date(now - clock.tzo * 60000).toISOString().slice(0, 10);
   if (!memory.visits || memory.visits.day !== day) memory.visits = { day, n: 0 };

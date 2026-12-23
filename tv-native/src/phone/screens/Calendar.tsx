@@ -10,6 +10,7 @@ import {openItem} from '../../openItem';
 import {openPeek} from '../../overlay';
 import {playEntry} from '../../playFrom';
 import {registerProfileCache} from '../../profileScope';
+import {onMessage} from '../../realtime';
 import {track} from '../../usage';
 import {useRouteShown} from '../../useRouteShown';
 import {usePNav} from '../nav';
@@ -24,14 +25,14 @@ import Top, {useTop} from '../ui/Top';
 import {colors, space, type} from '../theme';
 
 type WithMonth = Cal & {grid: Days};
-// Back from a title: the same day.
-let lastPick: string | null = null;
+// Back from a title: the same day. (Not on another day: then it opens on today.)
+let lastPick: {day: string; today: string} | null = null;
 registerProfileCache('phone/Calendar', () => {
   lastPick = null;
 });
 const startOf = (cal: WithMonth) => {
   const months = monthKeys(cal.grid);
-  const p = lastPick && cal.grid.byDay[lastPick] ? lastPick : firstPick(cal) || cal.today;
+  const p = lastPick?.today === cal.today && cal.grid.byDay[lastPick.day] ? lastPick.day : firstPick(cal) || cal.today;
   return months.includes(monthOf(p)) ? p : monthPick(cal.grid, p, months.includes(monthOf(cal.today)) ? monthOf(cal.today) : months[0], cal.today);
 };
 
@@ -55,17 +56,19 @@ export default function Calendar() {
       c => {
         if (!hasGrid(c)) return setFailed(true);
         setCal(c);
-        setPick(p => (p && c.grid.byDay[p] ? p : startOf(c)));
+        setPick(startOf(c));
       },
       () => setFailed(true),
     );
   }, [profileId]);
   useEffect(() => {
-    if (focused) read();
+    if (!focused) return;
+    read();
+    return onMessage('welcome', read); // (the phone slept, or the server was away: today may be another day)
   }, [focused, read]);
   useEffect(() => {
-    if (pick) lastPick = pick;
-  }, [pick]);
+    if (cal && pick) lastPick = {day: pick, today: cal.today};
+  }, [cal, pick]);
 
   const page = useRef<ScrollView>(null);
   const daysAt = useRef(0);

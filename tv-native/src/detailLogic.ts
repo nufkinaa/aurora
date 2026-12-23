@@ -1,6 +1,7 @@
 // The title page's pure helpers, shared by the TV and the phone: how a resolution and an air date read, and
 // how a library title is matched to its IMDb id and a catalogue title to a library copy.
 import {api} from './api';
+import {airDay} from './when';
 
 /** Which of the site's three states an episode is in (ui.js resolveAirStates). */
 export type Air = 'aired' | 'upcoming' | 'tba';
@@ -88,9 +89,8 @@ export const SLOW_READ_MS = 10000;
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const airTime = (released?: string | null) => (released ? Date.parse(released) : NaN);
 export const fmtAirDate = (released?: string | null) => {
-  const t = airTime(released);
-  if (!Number.isFinite(t)) return '';
-  const d = new Date(t);
+  if (!released || !Number.isFinite(airTime(released))) return '';
+  const d = airDay(released);
   const year = d.getFullYear() === new Date().getFullYear() ? '' : ` ${d.getFullYear()}`;
   return `${d.getDate()} ${MONTHS[d.getMonth()]}${year}`;
 };

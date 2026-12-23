@@ -12,6 +12,7 @@ const config = require("./config");
 const { JsonStore } = require("./lib/jsonstore");
 const watchtime = require("./lib/watchtime");
 const { dayKey } = require("./lib/util");
+const { wallOf } = require("./lib/wallclock");
 
 const sessions = new JsonStore(path.join(config.DATA_DIR, "watch-sessions.json"), []);
 
@@ -398,10 +399,11 @@ const analytics = (days = 14) => {
     if (!v.lastSeen || s.startedAt > v.lastSeen) v.lastSeen = s.startedAt;
   }
 
-  // Fill every day in range so the bar chart has no gaps
+  // Fill every day in range so the bar chart has no gaps (by the calendar: a day the clocks change has 23 hours, or 25)
   const daysOut = [];
+  const today = new Date();
   for (let i = days - 1; i >= 0; i--) {
-    const dk = dayKey(new Date(Date.now() - i * 86400 * 1000).toISOString());
+    const dk = dayKey(new Date(today.getFullYear(), today.getMonth(), today.getDate() - i));
     daysOut.push({ day: dk, watchSec: byDay[dk]?.watchSec || 0, plays: byDay[dk]?.plays || 0 });
   }
 
@@ -452,8 +454,9 @@ const analytics = (days = 14) => {
 };
 
 // ---------- Aurora Wrapped: one profile's viewing, aggregated ----------
-// The session store is a ring buffer of MAX_SESSIONS, so `since` is the oldest
-// surviving session: the UI says "since <date>", never "this year".
+// One year of it (`year`, the one the apps name: wrapYear), by the clock on that person's
+// wall (`wall`, lib/wallclock.js). The session store is a ring buffer of MAX_SESSIONS, so
+// `since` is the oldest surviving session of that year: the UI says "since <date>".
 // What the story draws:
 //   byWeekday  seconds per weekday, Sunday first (the week as seven columns)
 //   byHour     seconds per hour the sittings STARTED in, 0–23 (the day as a dial)
@@ -478,13 +481,24 @@ const ABANDON_DAYS = 14;
 const WRAP_NIGHTS = 400;
 // ("Silo · S3 E1", and "Silo S3E1" as some streams were called: one show)
 const showOf = (content) => String(content || "").replace(/(?:\s*·\s*|\s+)S\d{1,3}\s*E\d+.*$/i, "").trim() || "?";
+// The year a Wrapped is about: January still looks back (tv-native play/wrapped/story.ts yearOf, the site's screens/wrapped.js).
+const wrapYear = (wall = wallOf(), now = clock.now()) => {
+  const at = wall(now);
+  return at.getUTCFullYear() - (at.getUTCMonth() === 0 ? 1 : 0);
+};
 // `person`: { id, name }. `allows(title, isShow)`: Children mode's word on each title; what it refuses was never watched here.
-const wrappedFor = (person, allows = null) => {
+// `year` left out: every year there is.
+const wrappedFor = (person, allows = null, { wall = wallOf(), year = null } = {}) => {
   let mine = sittingsOf(person).filter((s) => s.watchedSec > 0);
   if (allows) mine = mine.filter((s) => allows(showOf(s.content), showOf(s.content) !== String(s.content || "").trim()));
+  const startOf = new Map(mine.map((s) => [s, wall(Date.parse(s.startedAt))]));
+  const later = new Set(); // what was played again after that year
+  if (year != null) {
+    for (const s of mine) if (startOf.get(s).getUTCFullYear() > year) later.add(String(s.content || "").trim());
+    mine = mine.filter((s) => startOf.get(s).getUTCFullYear() === year);
+  }
   if (!mine.length) return { empty: true };
 
-  const dayKey = (iso) => new Date(iso).toLocaleDateString("sv"); // YYYY-MM-DD, local
   const byDay = new Map();
   const byTitle = new Map();
   const byWeekday = Array(7).fill(0);
@@ -506,17 +520,19 @@ const wrappedFor = (person, allows = null) => {
     if (s.startedAt < oldest) oldest = s.startedAt;
     if (s.startedAt > newest) newest = s.startedAt;
     totalSec += s.watchedSec;
-    byDay.set(dayKey(s.startedAt), (byDay.get(dayKey(s.startedAt)) || 0) + s.watchedSec);
+    const started = startOf.get(s);
+    const day = started.toISOString().slice(0, 10);
+    byDay.set(day, (byDay.get(day) || 0) + s.watchedSec);
     // shows log as "Title · S1 E2" — fold episodes into their show
     const title = showOf(s.content);
     if (title !== String(s.content || "").trim()) shows.add(title);
     byTitle.set(title, (byTitle.get(title) || 0) + s.watchedSec);
-    const started = new Date(s.startedAt);
-    byWeekday[started.getDay()] += s.watchedSec;
-    byHour[started.getHours()] += s.watchedSec;
+    const hour = started.getUTCHours();
+    byWeekday[started.getUTCDay()] += s.watchedSec;
+    byHour[hour] += s.watchedSec;
     const dev = (s.device && s.device.device) || "?";
     byDevice.set(dev, (byDevice.get(dev) || 0) + s.watchedSec);
-    if (started.getHours() < 5) lateNightSessions++;
+    if (hour < 5) lateNightSessions++;
     const content = String(s.content || "").trim();
     const isEp = title !== content;
     const cRow = byContent.get(content) || { title, episode: isEp ? (content.match(/S\d+\s*E\d+/i) || [""])[0].replace(/\s+/g, " ").toUpperCase() : null, sec: 0, dur: 0, pos: 0, last: s.startedAt };
@@ -526,15 +542,15 @@ const wrappedFor = (person, allows = null) => {
     if (s.startedAt > cRow.last) cRow.last = s.startedAt;
     byContent.set(content, cRow);
     if (isEp) {
-      const k = `${title}|${dayKey(s.startedAt)}`;
+      const k = `${title}|${day}`;
       if (!epsByDay.has(k)) epsByDay.set(k, new Set());
       epsByDay.get(k).add(content);
     }
-    const mins = started.getHours() * 60 + started.getMinutes();
-    if (mins >= 240 && mins < 720 && (!earliest || mins < earliest.h * 60 + earliest.m)) earliest = { h: started.getHours(), m: started.getMinutes(), title };
-    if (mins < 240 && (!latestStart || mins > latestStart.h * 60 + latestStart.m)) latestStart = { h: started.getHours(), m: started.getMinutes(), title };
-    const finish = new Date(started.getTime() + s.watchedSec * 1000);
-    const fh = finish.getHours();
+    const m = started.getUTCMinutes();
+    const mins = hour * 60 + m;
+    if (mins >= 240 && mins < 720 && (!earliest || mins < earliest.h * 60 + earliest.m)) earliest = { h: hour, m, title };
+    if (mins < 240 && (!latestStart || mins > latestStart.h * 60 + latestStart.m)) latestStart = { h: hour, m, title };
+    const fh = wall(Date.parse(s.startedAt) + s.watchedSec * 1000).getUTCHours();
     if (fh < 6 && (latestFinishHour == null || ((fh + 24) % 24) > latestFinishHour.hour)) {
       latestFinishHour = { hour: fh, title };
     }
@@ -569,11 +585,11 @@ const wrappedFor = (person, allows = null) => {
   let rewatch = null;
   let abandoned = null;
   const quietSince = Date.now() - ABANDON_DAYS * 86400000;
-  for (const c of byContent.values()) {
+  for (const [content, c] of byContent) {
     if (!(c.dur >= 600)) continue;
     const times = Math.round(c.sec / c.dur); // (1.8 lengths and up is "twice": nobody watches every second)
     if (c.sec >= c.dur * 1.8 && (!rewatch || times > rewatch.times || (times === rewatch.times && c.sec > rewatch.sec))) rewatch = { title: c.title, episode: c.episode, times, sec: c.sec };
-    if (!c.episode && c.dur >= 2400 && c.sec >= 600 && c.sec < c.dur * 0.6 && c.pos < c.dur * 0.6 && new Date(c.last).getTime() < quietSince && (!abandoned || c.sec > abandoned.watchedSec)) {
+    if (!c.episode && c.dur >= 2400 && c.sec >= 600 && c.sec < c.dur * 0.6 && c.pos < c.dur * 0.6 && new Date(c.last).getTime() < quietSince && !later.has(content) && (!abandoned || c.sec > abandoned.watchedSec)) {
       abandoned = { title: c.title, watchedSec: c.sec, pct: Math.max(1, Math.round((c.pos / c.dur) * 100)) };
     }
   }
@@ -619,17 +635,22 @@ const wrappedFor = (person, allows = null) => {
 // in the field, and what may leave the server: lib/wrappedrank.js and the route
 // (routes/profiles.js).
 const BOARD_MS = 5 * 60 * 1000;
-let board = null; // { at, map: whoseOf -> seconds }
-const secondsOf = (person, now = Date.now()) => {
-  if (!board || now - board.at < 0 || now - board.at >= BOARD_MS) {
-    const map = new Map();
+let board = null; // { at, year, all: whoseOf -> seconds, in: the same, of that year alone }
+// (`year`: Wrapped's, whose place on the board is of that year; left out: all there is)
+const secondsOf = (person, now = Date.now(), year = null) => {
+  if (!board || now - board.at < 0 || now - board.at >= BOARD_MS || (year != null && board.year !== year)) {
+    board = { at: now, year, all: new Map(), in: new Map() };
+    const [from, to] = year == null ? ["", ""] : [iso(new Date(year, 0, 1)), iso(new Date(year + 1, 0, 1))];
+    const add = (map, who, sec) => map.set(who, (map.get(who) || 0) + sec);
     for (const s of sessions.data) {
       const who = s.watchedSec > 0 && whoseOf(s);
-      if (who) map.set(who, (map.get(who) || 0) + s.watchedSec);
+      if (!who) continue;
+      add(board.all, who, s.watchedSec);
+      if (s.startedAt >= from && s.startedAt < to) add(board.in, who, s.watchedSec);
     }
-    board = { at: now, map };
   }
-  return keysOf(person).reduce((sec, k) => sec + (board.map.get(k) || 0), 0);
+  const map = year == null ? board.all : board.in;
+  return keysOf(person).reduce((sec, k) => sec + (map.get(k) || 0), 0);
 };
 
 module.exports = {
@@ -644,6 +665,7 @@ module.exports = {
   addOfflinePlay,
   analytics,
   wrappedFor,
+  wrapYear,
   sittingsOf,
   secondsOf,
   renamed,

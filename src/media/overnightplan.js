@@ -92,23 +92,16 @@ const inWindow = (t, s) => {
   return a < b ? m >= a && m < b : m >= a || m < b;
 };
 
-const atMinute = (t, minute) => {
-  const c = new Date(t);
-  c.setHours(Math.floor(minute / 60), minute % 60, 0, 0);
-  return c;
+// (each day's from the setting: the night the clocks go forward 02:00 is 03:00, the night after it is 02:00 again)
+const atMinute = (t, minute, day = 0) => {
+  const d = new Date(t);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + day, 0, minute).getTime();
 };
+const nextAt = (t, minute) => { const c = atMinute(t, minute); return c > t ? c : atMinute(t, minute, 1); };
 /** When the next quiet hours begin (strictly after `t`). */
-const nextStart = (t, s) => {
-  const c = atMinute(t, minutesOf(s.from));
-  if (c.getTime() <= t) c.setDate(c.getDate() + 1);
-  return c.getTime();
-};
+const nextStart = (t, s) => nextAt(t, minutesOf(s.from));
 /** When the quiet hours `t` is in (or the next ones) end. */
-const windowEnd = (t, s) => {
-  const c = atMinute(t, minutesOf(s.to));
-  if (c.getTime() <= t) c.setDate(c.getDate() + 1);
-  return c.getTime();
-};
+const windowEnd = (t, s) => nextAt(t, minutesOf(s.to));
 
 // ------------------------------------------------------------- who watches what
 /** A progress row counts as finished: marked so, or within the last tenth. */

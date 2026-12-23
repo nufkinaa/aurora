@@ -115,20 +115,14 @@ const driveState = (id) => {
 // ---------- when ----------
 // The newest moment the copy was due: today at `time` (server clock), or yesterday's
 // when today's has not come yet.
-const latestScheduled = (now, time) => {
+// (each day's from `time`: the night the clocks go forward 02:30 is 03:30, and only that night)
+const scheduled = (t, time, day = 0) => {
   const [h, m] = String(time).split(":").map(Number);
-  const d = new Date(now);
-  d.setHours(h, m, 0, 0);
-  let t = d.getTime();
-  if (t > now) { d.setDate(d.getDate() - 1); t = d.getTime(); }
-  return t;
-};
-const nextScheduled = (now, time) => {
-  const t = latestScheduled(now, time);
   const d = new Date(t);
-  d.setDate(d.getDate() + 1);
-  return d.getTime();
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + day, h, m).getTime();
 };
+const latestScheduled = (now, time) => { const t = scheduled(now, time); return t > now ? scheduled(now, time, -1) : t; };
+const nextScheduled = (now, time) => scheduled(latestScheduled(now, time), time, 1);
 // Is this drive's copy due? Not made since the last scheduled moment, and
 // (after a failed or skipped try) its retry time has come.
 const isDue = (rec, now, time) => {
