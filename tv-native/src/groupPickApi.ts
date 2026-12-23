@@ -90,12 +90,13 @@ export const groupApi = {
 export type GroupFollow = {
   stop: () => void;
   refresh: () => void; // ask now
-  told: () => void; // an answer was taken: the socket has said so already, without one ask
+  told: (key: string, verdict: GroupVerdict | null) => void; // an answer was taken: the socket has said so already, without one ask
   take: (s: GroupSession) => void; // an answer an action already brought back
   receivedAt: () => number; // Date.now() when the copy on screen arrived (for the countdown)
 };
 const POLL_MS = 4000; // with the socket down: often enough for a room
 const POLL_LIVE_MS = 15000; // with it up: only a safety net
+const UNSAID_MS = 1000; // an answer was taken, and no word of it came
 
 export const followGroup = (
   code: string,
@@ -108,6 +109,7 @@ export const followGroup = (
   let timer: ReturnType<typeof setTimeout> | null = null;
   let inFlight = false;
   let again = false;
+  let taken: {key: string; verdict: GroupVerdict | null} | null = null; // since the room was last asked for
   const take = (s: GroupSession) => {
     // (the copy that is on screen, asked for once more: nothing to draw)
     if (stopped || !newer(had, s) || s.rev === had?.rev) return;
@@ -119,7 +121,8 @@ export const followGroup = (
     if (timer) clearTimeout(timer);
     if (stopped) return;
     const done = had && (had.phase === 'ended' || had.phase === 'chosen');
-    timer = setTimeout(ask, done ? 30000 : isOpen() ? POLL_LIVE_MS : POLL_MS);
+    const unsaid = taken && had && (had.mine[taken.key] || null) !== taken.verdict;
+    timer = setTimeout(ask, unsaid ? UNSAID_MS : done ? 30000 : isOpen() ? POLL_LIVE_MS : POLL_MS);
   };
   const ask = () => {
     if (stopped) return;
@@ -128,6 +131,7 @@ export const followGroup = (
       return;
     }
     inFlight = true;
+    taken = null;
     groupApi
       .get(code)
       .then(r => take(r.session))
@@ -178,8 +182,10 @@ export const followGroup = (
       } catch {}
     },
     refresh: ask,
-    told: () => {
-      if (!isOpen()) ask();
+    told: (key, verdict) => {
+      if (!isOpen()) return ask();
+      taken = {key, verdict};
+      if (!inFlight) schedule();
     },
     take,
     receivedAt: () => at,

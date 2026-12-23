@@ -4,7 +4,7 @@ import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 import type {GroupSession} from '../../src/groupPick';
 
-const mockSocket = {open: true, on: new Set<(d: Record<string, unknown>) => void>()};
+const mockSocket = {open: true, deaf: false, on: new Set<(d: Record<string, unknown>) => void>()};
 jest.mock('../../src/realtime', () => ({
   isOpen: () => mockSocket.open,
   onMessage: (_: string, fn: (d: Record<string, unknown>) => void) => {
@@ -27,7 +27,7 @@ const mockServer = {
   fails: [] as (number | null)[], // what the next posts are refused with
   change(o: Partial<GroupSession>) {
     this.s = {...this.s, ...o, rev: this.s.rev + 1};
-    if (mockSocket.open) for (const fn of [...mockSocket.on]) fn({code: this.s.code, rev: this.s.rev});
+    if (mockSocket.open && !mockSocket.deaf) for (const fn of [...mockSocket.on]) fn({code: this.s.code, rev: this.s.rev});
   },
 };
 jest.mock('../../src/api', () => ({
@@ -70,6 +70,7 @@ const open = async (code?: string, role?: 'voter') => {
 };
 beforeEach(() => {
   mockSocket.open = true;
+  mockSocket.deaf = false;
   mockServer.wait = null;
   mockServer.fails = [];
   mockServer.reads = 0;
@@ -99,6 +100,33 @@ test('an answer of this box: the room is read once for it, and drawn for what ch
   await flush();
   expect(mockServer.reads).toBe(1);
   expect(g.session!.mine).toEqual({a: 'yes', b: 'no'});
+});
+
+test('an answer whose word got lost (the socket stands, and says nothing): the room is read a second later, once', async () => {
+  await open();
+  jest.useFakeTimers();
+  const pass = (ms: number) => act(async () => jest.advanceTimersByTime(ms));
+  try {
+    mockSocket.deaf = true;
+    mockServer.reads = 0;
+    await act(async () => g.vote(CARDS[0], 'yes'));
+    await flush();
+    mockServer.s = {...mockServer.s, phase: 'result', rev: mockServer.s.rev + 1}; // (it was the last one)
+    await pass(1100);
+    await flush();
+    expect(mockServer.reads).toBe(1);
+    expect(g.step).toBe('nomatch');
+    await pass(5000);
+    expect(mockServer.reads).toBe(1);
+    // said on the socket: nothing more is asked for
+    mockSocket.deaf = false;
+    await act(async () => g.vote(CARDS[1], 'no'));
+    await flush();
+    await pass(5000);
+    expect(mockServer.reads).toBe(2);
+  } finally {
+    jest.useRealTimers();
+  }
 });
 
 test('the same copy again (the slow poll) is not drawn', async () => {

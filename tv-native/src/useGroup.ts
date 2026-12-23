@@ -141,7 +141,7 @@ export function useGroup(linked: string | undefined, onStart: (card: GroupCard) 
   const send = useCallback((key: string, verdict: GroupVerdict | null) => {
     setLocal(l => ({...l, [key]: verdict}));
     groupApi.vote(code.current!, key, verdict).then(
-      () => follow.current?.told(),
+      () => follow.current?.told(key, verdict),
       e => {
         setLocal(l => {
           const n = {...l};
