@@ -396,3 +396,26 @@ test("asked for while the queue is full: the person's other devices hear of it a
   assert.deepEqual(heard.filter(([id]) => id === three), [[three, "pending", true]], "and of one the admin is asked about");
   assert.equal(heard.filter(([id, status]) => id === one && status !== "downloading").length, 0);
 });
+
+test("a season of a new show asked for at once stays together: not one episode here, the next on the other drive", async (t) => {
+  await reset();
+  const drives = S("lib/drives");
+  const { pickRoot, onPath } = drives;
+  const shows = config.LIBRARIES.shows;
+  const two = path.join(H.root, "media", "more shows");
+  shows.push(two);
+  t.after(() => { Object.assign(drives, { pickRoot, onPath }); shows.length = 1; });
+  drives.onPath = (p) => ({ drive: { id: p.startsWith(two) ? "E:" : "D:" }, network: false, answering: true });
+  // (as lib/drives/rules.js pick: where the show is, else the drive with the most room)
+  drives.pickRoot = (kind, asked, { hasShowAt, committedOn }) => {
+    const root = shows.find(hasShowAt) || [...shows].sort((a, b) => committedOn(a) - committedOn(b))[0];
+    return { root, why: "test", full: false };
+  };
+  const A = HASH("a");
+  engine.define(A, { files: 4 });
+  const season = [1, 2, 3].map((e) => downloads.create(episode(A, { fileIdx: e - 1, episode: e, title: "Together", imdbId: "tt7700701" })).job.id);
+  const other = downloads.create(episode(A, { fileIdx: 3, title: "Another", imdbId: "tt7700702" })).job.id;
+  await flush();
+  assert.deepEqual(season.map((id) => jobOf(id).destRoot), [shows[0], shows[0], shows[0]]);
+  assert.equal(jobOf(other).destRoot, two, "another show goes where there is room");
+});

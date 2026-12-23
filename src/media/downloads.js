@@ -411,7 +411,9 @@ const destPick = (type, job = null) => {
   if (roots.length <= 1) return { root: roots[0] || null, why: "the only library folder", full: false };
   try {
     return drivesLib().pickRoot(type === "show" ? "show" : "movie", { sizeBytes: (job && job.sizeBytes) || 0, preferFast: fastWhy(job) }, {
-      hasShowAt: (root) => !!(job && job.title && type === "show" && showFolderIn(root, job.title, job.year)),
+      // (or an episode of it that is on its way there: the folder comes with the first)
+      hasShowAt: (root) => !!(job && job.title && type === "show" && (showFolderIn(root, job.title, job.year) ||
+        store.data.some((j) => j !== job && j.destRoot === root && j.imdbId && j.imdbId === job.imdbId && ["approved", "downloading"].includes(j.status)))),
       committedOn: (root) => committedOn(root, type, job && job.id),
     });
   } catch (e) {
