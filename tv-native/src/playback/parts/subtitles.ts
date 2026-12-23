@@ -190,7 +190,7 @@ export const useSubtitles = (p: Session) => {
     if (p.stream || !item || !prefsLoaded || fetched.current || !prefs.subsDefault) return;
     const want = langCode(prefs.subLang);
     if (!want || hasLang(item.subtitles, want)) return;
-    fetched.current = true;
+    fetched.current = decided.current = true; // (what lands now was waited for, and says so)
     api
       .subtitlesFetch(fileOf(p), want)
       .then(r => {

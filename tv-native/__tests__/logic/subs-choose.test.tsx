@@ -1,5 +1,6 @@
 // Which subtitles are on, and their lines: chosen, switched off and on, not to be had for a moment.
 import {act} from 'react-test-renderer';
+import {setPersonPref} from '../../src/personSync';
 import {close, film, key, mockServer, mockVideo, open, press, report, said, start, told, wait} from './player-rig';
 
 const HE = 'WEBVTT\n\n00:00.000 --> 00:59.000\nשלום\n';
@@ -181,4 +182,17 @@ test('a stream whose first subtitle cannot be had from its provider: the next on
   await open({id: stream.id, title: 'Dune'}, {stream});
   await start();
   expect(said()).toContain('Hello there');
+});
+
+test('a film with no subtitles at all: the Hebrew that Aurora finds comes on, and says so', async () => {
+  files(both);
+  setPersonPref('subLang', 'he');
+  let lands: (a: object) => void = () => {};
+  mockServer.subtitlesFetch = () => new Promise(r => (lands = r));
+  await open({...film, subtitles: []});
+  await start();
+  await act(async () => lands({tracks: [film.subtitles[1]]}));
+  await wait(300);
+  expect(said()).toContain('שלום');
+  expect(said()).toContain('Hebrew subtitles are here');
 });
