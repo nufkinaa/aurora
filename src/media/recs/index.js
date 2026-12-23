@@ -232,7 +232,9 @@ const HOLD_MS = 45 * 1000;
 const heldSteps = function* (key, stamp, steps, now = Date.now(), holdMs = HOLD_MS) {
   const hit = caches.get(key);
   if (hit && (hit.stamp === stamp || now - hit.at < holdMs)) return hit.value;
+  const { gen } = state;
   const value = yield* steps();
+  if (gen !== state.gen) return value; // (of an index that was replaced meanwhile)
   caches.delete(key);
   if (caches.size > 300) for (const k of [...caches.keys()].slice(0, 60)) caches.delete(k); // the oldest
   caches.set(key, { stamp, at: now, value });
