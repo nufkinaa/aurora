@@ -218,6 +218,13 @@ describe('dub names', () => {
     expect(langName(null)).toBe('');
     expect(langName('english')).toBe('English');
   });
+  test('every language the server knows has its name here too', () => {
+    const {normLang} = jest.requireActual('../../../src/media/subnames.js');
+    const abc = [...'abcdefghijklmnopqrstuvwxyz'];
+    const known = abc.flatMap(x => abc.map(y => normLang(x + y))).concat(normLang('fil')).filter(Boolean);
+    expect(known.length).toBeGreaterThan(60);
+    expect(known.filter(l => langName(l.code) !== l.name).map(l => l.name)).toEqual([]);
+  });
   test('a title that says nothing is dropped', () => {
     for (const title of ['Track 1', 'Stereo', '5.1', 'AC3 5.1', 'DTS-HD MA 7.1', 'E-AC-3 5.1 @ 640 kbps'.replace(' @', ''), 'Surround 5.1', 'English', 'eng', 'English 5.1', 'FGT', 'YTS.MX', '[RARBG]', 'x264-SPARKS', 'Audio', 'Main', ''])
       expect([title, audioTitleExtra(title, 'English', 'eng')]).toEqual([title, '']);
