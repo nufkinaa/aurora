@@ -108,7 +108,7 @@ function Versions({page, ep, all}: {page: TitlePage; ep: Ep | null; all: boolean
           <Line label="All right" focus onPress={closeOverlay} />
         ) : null}
       </Sheet>
-      {files && found?.streams.length ? <AllFiles page={page} ep={ep} name={name} streams={found.streams} onGet={get} onClose={() => setFiles(false)} /> : null}
+      {files && found?.streams.length ? <AllFiles page={page} ep={ep} name={name} streams={found.streams} onGet={get} onClose={all ? closeOverlay : () => setFiles(false)} /> : null}
     </>
   );
 }

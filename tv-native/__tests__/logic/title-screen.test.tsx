@@ -291,6 +291,15 @@ describe('a film that is not here', () => {
     await press('Get it anyway');
     expect(calls.asked).toHaveLength(1);
   });
+  test('nothing fits by itself: every file, and one Back is the page again', async () => {
+    server.streams = [{...good, dubbed: true}];
+    await open(card);
+    await press('detail.play');
+    expect(words()).toContain('All files');
+    await back();
+    expect(words()).not.toContain('Versions');
+    expect(mockBacks).toHaveLength(0);
+  });
   test('a story longer than the two lines of the page can be read to its end', async () => {
     server.meta = {type: 'movie', title: 'The Film', synopsis: 'A former detective returns to the small town where her sister vanished twenty years ago, and nobody there wants the old case opened again, least of all he.', seasons: []};
     const told = () => words().filter(w => w === server.meta.synopsis).length;
