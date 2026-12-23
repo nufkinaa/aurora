@@ -142,7 +142,9 @@ test("Aurora's own intro detection is not taken for other programs: a new season
   const cpuwork = require("../src/media/cpuwork");
   const config = require("../src/config");
   const measure = config.MEASURE;
+  const place = { ...cpuwork._internals.deps };
   config.MEASURE = false;
+  Object.assign(cpuwork._internals.deps, { cpus: () => 12, low: () => false }); // (six places, whatever machine runs the test)
   t.mock.timers.enable({ apis: ["setInterval"] });
   try {
     await machine({ logical: 12, speed: 0.86, started: false }, async (m) => {
@@ -167,7 +169,7 @@ test("Aurora's own intro detection is not taken for other programs: a new season
       assert.equal(B.otherShare(), 0.55);
       assert.ok(budget.slots() < free);
     });
-  } finally { config.MEASURE = measure; cpuwork._internals._reset(); }
+  } finally { config.MEASURE = measure; Object.assign(cpuwork._internals.deps, place); cpuwork._internals._reset(); }
 });
 
 test("asking whether another encode fits does not list the CPUs each time (0.5-1 ms on Windows, about ten times for one Play)", async () => {
