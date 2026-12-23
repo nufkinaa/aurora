@@ -34,7 +34,7 @@ async function readList(profileId: string, first: boolean): Promise<MyListData> 
   const days = old ? Promise.resolve(old) : loadComingUp(profileId).catch(() => null);
   if (!old) days.then(cal => cal && kept && (kept = {...kept, cal, calAt: Date.now()}));
   const [list, state, now] = await Promise.all([
-    api.watchlist(profileId),
+    api.myList(profileId),
     api.state(profileId).catch(() => null),
     first ? Promise.race([days, new Promise<null>(r => setTimeout(() => r(null), CALENDAR_WAIT))]) : null,
   ]);

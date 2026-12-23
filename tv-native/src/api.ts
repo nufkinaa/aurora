@@ -2403,6 +2403,11 @@ export const api = {
 
   watchlist: (profileId: string) =>
     request<{ items: HeroItem[] }>(`/api/profiles/${profileId}/watchlist`),
+  // The same as cards, with only the ids of a show's episodes (a tenth of it), and one title of it, yes or
+  // no. (An older server answers both with the whole list.)
+  myList: (profileId: string) => request<{items: HeroItem[]}>(`/api/profiles/${profileId}/watchlist?slim=1`),
+  onMyList: (profileId: string, id: string, imdbId: string) =>
+    request<{on?: boolean; items?: HeroItem[]}>(`/api/profiles/${profileId}/watchlist?has=${encodeURIComponent(id)}&imdb=${encodeURIComponent(imdbId)}`),
   toggleWatchlist: (
     profileId: string,
     itemOrRef: string | StreamRef,

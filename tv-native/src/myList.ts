@@ -9,10 +9,10 @@ const here = (i: Listed) => !!i.id && i.source !== 'stream' && !/^(torrent\||tt\
 export const listable = (i: Listed) => !i.cta && (here(i) || /^tt\d/.test(String(i.imdbId || i.id || '')));
 
 export const onMyList = async (profileId: string, i: Listed): Promise<boolean> => {
-  const w = await api.watchlist(profileId);
-  const id = isEpisode(i) ? i.showId : i.id;
-  const imdb = i.imdbId || (/^tt\d/.test(String(i.id)) ? i.id : null);
-  return (w.items || []).some(x => (!!x.id && x.id === id) || (!!imdb && x.imdbId === imdb));
+  const id = (isEpisode(i) ? i.showId : i.id) || '';
+  const imdb = i.imdbId || (/^tt\d/.test(String(i.id)) ? i.id : '');
+  const w = await api.onMyList(profileId, id, imdb);
+  return w.on ?? (w.items || []).some(x => (!!x.id && x.id === id) || (!!imdb && x.imdbId === imdb));
 };
 
 // Who shows the list hears of a change made anywhere (the hold menu over it).

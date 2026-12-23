@@ -1,0 +1,75 @@
+// My List as its page reads it (src/useMyList.ts), for the TV and the phone; and "is it on My List?".
+import React from 'react';
+import TestRenderer, {act} from 'react-test-renderer';
+
+type Any = Record<string, unknown>;
+const mockList = jest.fn();
+const mockHas = jest.fn();
+const mockState = jest.fn();
+const mockDays = jest.fn();
+jest.mock('../../src/api', () => ({
+  LIST_ADDED: 'Added',
+  api: {
+    myList: (...a: unknown[]) => mockList(...a),
+    watchlist: (...a: unknown[]) => mockList(...a),
+    onMyList: (...a: unknown[]) => mockHas(...a),
+    state: (...a: unknown[]) => mockState(...a),
+    toggleWatchlist: async () => ({}),
+  },
+}));
+jest.mock('../../src/calendar', () => ({loadComingUp: (...a: unknown[]) => mockDays(...a)}));
+jest.mock('../../src/householdLive', () => ({onHouseholdChanged: () => () => {}}));
+jest.mock('../../src/toast', () => ({showToast: () => {}}));
+
+import type {HeroItem} from '../../src/api';
+import {onMyList, setMyList} from '../../src/myList';
+import {clearProfileCaches} from '../../src/profileScope';
+import {useListed} from '../../src/useListed';
+import {lotsOf, useMyList} from '../../src/useMyList';
+
+const film = (id: string, over: Any = {}) => ({id, type: 'movie', title: id, imdbId: `tt${id.length}${id.charCodeAt(0)}`, ...over}) as unknown as HeroItem;
+const later = <T,>(ms: number, v: T) => new Promise<T>(ok => setTimeout(() => ok(v), ms));
+const days = (name: string) => ({name, today: '2026-01-01', recent: [], upcoming: []});
+
+type Hook = ReturnType<typeof useMyList>;
+let l: Hook;
+let r: TestRenderer.ReactTestRenderer | null = null;
+const Probe = ({who}: {who: string}) => {
+  l = useMyList(who, true);
+  return null;
+};
+const pass = (t: number) => act(async () => void (await jest.advanceTimersByTimeAsync(t)));
+const enter = async (who = 'ann') => {
+  await act(async () => {
+    r = TestRenderer.create(<Probe who={who} />);
+  });
+  await pass(10);
+};
+const leave = async () => {
+  await act(async () => r?.unmount());
+  r = null;
+};
+const names = () => l.data && l.data.items.map(i => i.id);
+
+beforeEach(() => {
+  jest.useFakeTimers();
+  mockList.mockReset().mockResolvedValue({items: [film('a'), film('b')]});
+  mockHas.mockReset().mockResolvedValue({on: false});
+  mockState.mockReset().mockResolvedValue({progress: {}});
+  mockDays.mockReset().mockResolvedValue(null);
+  clearProfileCaches();
+});
+afterEach(async () => {
+  await leave();
+  jest.useRealTimers();
+});
+
+test('is it on the list: the server says yes or no; an older one sends the list', async () => {
+  mockHas.mockResolvedValue({on: true});
+  expect(await onMyList('ann', film('a'))).toBe(true);
+  expect(mockHas.mock.calls[0]).toEqual(['ann', 'a', film('a').imdbId]);
+  await onMyList('ann', {id: 'e1', showId: 's1', type: 'movie', title: 'x'});
+  expect(mockHas.mock.calls[1]).toEqual(['ann', 's1', '']);
+  mockHas.mockResolvedValue({items: [film('b')]});
+  expect([await onMyList('ann', film('a')), await onMyList('ann', film('b')), await onMyList('ann', film('other', {imdbId: film('b').imdbId}))]).toEqual([false, true, true]);
+});
