@@ -153,7 +153,7 @@ export const addStream = (p: Session) => {
     const token = ++p.probeToken;
     const alive = () => !p.gone && token === p.probeToken;
     let clock: Clock | null = null;
-    p.probing = true;
+    p.probing = v;
     p.set({buffering: true, seekWait: {target, at: Date.now()}});
     try {
       const out = await whenRoom(
@@ -192,8 +192,10 @@ export const addStream = (p: Session) => {
   };
 
   // The form the server sends this title in: the one it plays in now; of a file played as it is, its copy,
-  // unless this device cannot show the picture (one made overnight played in its place).
+  // unless this device cannot show the picture (one made overnight played in its place). A lighter picture
+  // that was chosen and is not there yet stays chosen.
   p.formFor = dub => {
+    if (p.probing && p.probing.startsWith('h264-')) return p.probing;
     if (p.s.onServer || !p.s.item) return p.codec;
     const way = wayOf(p.s.item, dub);
     return way.kind === 'prepared' ? way.prep.kind : way.kind === 'server' ? way.v : 'copy';
@@ -235,9 +237,10 @@ export const addStream = (p: Session) => {
       else p.playFile(way.url, at, way.heard);
       return;
     }
+    const v = p.formFor(idx);
     const ask = async (sec: number): Promise<void> => {
       const g = p.gen;
-      const ok = await p.startStreamAt(base!, sec, p.formFor(idx), {fallbackToZero: sec < 5});
+      const ok = await p.startStreamAt(base!, sec, v, {fallbackToZero: sec < 5});
       if (p.gone || mine !== asks) return; // (one chosen after it goes on asking)
       // (a jump in what plays took this one's place, and no stream came of it: the sound is wanted there)
       if (ok && p.everPlayed && p.gen === g && !p.probing) return ask(p.s.seekPreview ?? p.cur);

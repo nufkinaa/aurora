@@ -40,7 +40,7 @@ export const addSeek = (p: Session) => {
         if (!current()) return;
       }
       const t0 = Date.now();
-      if (await p.startStreamAt(base, target, p.codec)) return;
+      if (await p.startStreamAt(base, target, p.formFor(p.s.audioIdx))) return;
       if (!current()) return;
       if (Date.now() - t0 >= 20000) break; // a slow no: it cannot be had now
     }

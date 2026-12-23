@@ -509,6 +509,28 @@ describe('when it stops', () => {
     expect(Math.abs(Number(/f1\/(\d+)\//.exec(mockVideo.props.source.uri)![1]) - place)).toBeLessThan(5);
   });
 
+  test.each([
+    ['another sound', () => activePlayer()!.setAudio('1'), /f1\/\d\/index\.m3u8\?v=h264-720&a=1/],
+    ['a jump far away', () => activePlayer()!.seekTo(3000), /f1\/2998\/index\.m3u8\?v=h264-720/],
+  ])('"Less data", and %s before the server had it ready: the lighter picture still comes', async (_, then, comes) => {
+    await open({...film, audioTracks: [...film.audioTracks, {index: 1, language: 'fra'}], audio: {compatible: false}});
+    await start();
+    await act(async () => mockVideo.props.onLoad({duration: 300, naturalSize: {}, audioTracks: [{selected: true}]}));
+    expect(mockVideo.props.source.uri).toContain('v=copy');
+    const usual = globalThis.fetch;
+    const waits: (() => void)[] = [];
+    (globalThis as {fetch: unknown}).fetch = jest.fn((u: string) => new Promise(done => waits.push(() => done(usual(u)))));
+    await key('menu');
+    await press('Less data');
+    await act(async () => void then());
+    await wait(500);
+    for (let i = 0; i < 2; i++) {
+      await act(async () => waits.splice(0).forEach(go => go()));
+      await wait(100);
+    }
+    expect(mockVideo.props.source.uri).toMatch(comes);
+  });
+
   test('another language: from the same second in the form it plays in; refused, the old one stays', async () => {
     mockServer.state = {progress: {f1: {position: 900, duration: 6000}}};
     await open({...film, audioTracks: [{index: 0, language: 'eng', original: true}, {index: 1, language: 'fre'}]});
