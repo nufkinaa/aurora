@@ -204,7 +204,7 @@ initPrefetch(); // the next screen's data, fetched while this one is read
   onNet(() => report());
 }
 // a library change can flip a catalogue item's "in library" mark — start over
-onMessage("library_updated", () => { forgetWarm("/api/catalog"); forgetWarm("/api/item/"); }); // (a file kept as "here" may be gone)
+onMessage("library_updated", () => forgetWarm("/api/catalog"));
 
 // Toasts ride into (and out of) the fullscreen element: anything outside
 // the top layer never paints while the player is fullscreen.
