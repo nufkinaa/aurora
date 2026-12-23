@@ -69,11 +69,11 @@ export const addFace = (player) => {
     if (player.exited) return;
     overlay.classList.remove("quiet");
     clearTimeout(player.controlsTimer);
-    player.controlsTimer = setTimeout(hideControls, IDLE_MS);
+    player.controlsTimer = setTimeout(() => hideControls(), IDLE_MS);
     player.liftCues(true);
   };
-  const hideControls = player.hideControls = () => {
-    if (video.paused || player.waiting() || player.panelOpen() || player.scrubDragging) return;
+  const hideControls = player.hideControls = (asked = false) => {
+    if ((video.paused && !asked) || player.waiting() || player.panelOpen() || player.scrubDragging) return;
     overlay.classList.add("quiet");
     const at = document.activeElement;
     if (at && controls.contains(at)) at.blur();

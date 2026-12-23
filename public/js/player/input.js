@@ -1,5 +1,6 @@
 // Fingers, the mouse, the keyboard and remotes.
-//   a tap on the picture: shows the controls, or hides them; it never pauses on a phone
+//   a tap on the picture: shows the controls, or hides them (a film that stands still too, for
+//   its picture); it never pauses on a phone
 //   two taps on a side: 10 seconds; in the middle: full screen
 //   the picture held down: double speed for as long as it is held
 import { el } from "../ui.js";
@@ -74,11 +75,12 @@ export const addInput = (player) => {
       if (touch && side) return jump(side, e);
       return toggleFullscreen();
     }
-    // (a finger sees the controls at once: a second tap costs them nothing)
-    if (touch && hidden) showControls();
+    if (touch && player.playBlocked) return togglePlay(); // (Safari wanted a press: any will do)
+    // (a finger is answered at once: a second tap costs the controls nothing)
+    if (touch) { if (hidden) showControls(); else hideControls(true); }
     taps = setTimeout(() => {
       taps = null;
-      if (touch) { if (!hidden) hideControls(); } else togglePlay();
+      if (!touch) togglePlay();
     }, TAP_GAP_MS);
   });
 

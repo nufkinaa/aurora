@@ -59,7 +59,7 @@ html.film { overflow: hidden; }
 body:has(.player) #toasts { bottom: calc(128px + var(--safe-b)); } /* (the rest of the site's news: above the controls too) */
 .player-skipspot { position: absolute; z-index: 4; right: var(--side); bottom: calc(var(--deck) + var(--safe-b)); display: flex; align-items: center; gap: 8px; } .skip-intro { min-height: 50px; animation: fade-in 200ms; }
 .skip-ask { padding: 0 6px 0 18px; min-height: 50px; display: grid; align-items: center; font-weight: 600; text-shadow: 0 1px 6px rgba(0, 0, 0, .9); }
-.player-skip { position: absolute; z-index: 3; top: 50%; left: 14%; transform: translate(-50%, -50%); font-size: 1.7rem; font-weight: 720; letter-spacing: -.02em; text-shadow: 0 2px 14px rgba(0, 0, 0, .8); opacity: 0; transition: opacity 180ms; pointer-events: none; } .player-skip.fwd { left: 86%; } .player-skip.on { opacity: 1; }
+.player-skip { position: absolute; z-index: 3; top: 50%; left: 14%; transform: translate(-50%, -50%); font-size: 1.7rem; font-weight: 720; letter-spacing: -.02em; text-shadow: 0 2px 14px rgba(0, 0, 0, .8); white-space: nowrap; opacity: 0; transition: opacity 180ms; pointer-events: none; } .player-skip.fwd { left: 86%; } .player-skip.on { opacity: 1; }
 .tap-ripple { position: absolute; z-index: 2; width: 220px; height: 220px; margin: -110px; border-radius: 50%; background: radial-gradient(closest-side, rgba(255, 255, 255, .28), transparent); pointer-events: none; animation: ripple 560ms ease-out both; } @keyframes ripple { from { transform: scale(.4); } to { opacity: 0; transform: scale(1.25); } }
 .player-ring { position: absolute; z-index: 2; top: 50%; left: 50%; width: 92px; height: 92px; margin: -46px; border-radius: 50%; border: 3px solid rgba(226, 222, 255, .2); border-top-color: #fff; opacity: 0; pointer-events: none; animation: spin 900ms linear infinite paused; }
 .player.busy .player-ring { opacity: 1; animation-play-state: running; transition: opacity 200ms 500ms; } .player:is(.waiting, .failed, .ended, .q-hold:not(.q-hold-slow)) .player-ring { opacity: 0; transition: none; }
@@ -136,6 +136,7 @@ body:has(.player) #toasts { bottom: calc(128px + var(--safe-b)); } /* (the rest 
   .player { --deck: 122px; }
   .player:not(.waiting, .failed, .ended)::before { background: rgba(4, 4, 9, .42); } /* (one even shade: white keys in the middle must read on snow) */
   .player-volume { display: none; }
+  .scrubber::before { content: ""; position: absolute; inset: -6px 0; } /* (a finger's height) */
   .player-keys { grid-area: 1 / 1 / -1 / -1; place-self: center; margin: 0; gap: clamp(18px, 7vw, 56px); } .player-keys .big { order: 0; }
   .player-keys .pbtn { width: 64px; height: 64px; border-radius: 22px; } .player-keys .pbtn svg { width: 36px; height: 36px; } .player-keys .big { width: 84px; height: 84px; } .player-keys .big svg { width: 54px; height: 54px; }
   .player.panel-open .player-keys { visibility: hidden; }
@@ -148,7 +149,7 @@ body:has(.player) #toasts { bottom: calc(128px + var(--safe-b)); } /* (the rest 
 @media (--phone) {
   .player { --side: 16px; --deck: 116px; } .player-top { gap: 6px; padding-left: 8px; padding-right: 8px; padding-top: calc(8px + var(--safe-t)); } .player-name { font-size: 1.1rem; } .player-sub { font-size: .96rem; }
   .player-controls { padding-bottom: calc(8px + var(--safe-b)); } .player-tools { gap: 0; } .track-row { gap: 10px; } .track-time { font-size: .92rem; min-width: 2.9em; }
-  .player-ring { width: 104px; height: 104px; margin: -52px; }
+  .player-ring { width: 104px; height: 104px; margin: -52px; } .player-skip { top: calc(50% - 58px); left: 24%; } .player-skip.fwd { left: 76%; } /* (above the jumps, not on them) */
   .player-note { bottom: calc(var(--deck) + var(--safe-b) + var(--over, 0px)); }
   .player-panel, .player-panel.at-sound, .player-panel.at-episodes { left: 0; right: 0; bottom: 0; width: auto; max-width: none; max-height: 68dvh; padding: 14px 10px calc(16px + var(--safe-b)); border-radius: var(--r-panel) var(--r-panel) 0 0; animation-name: sheet-in; animation-duration: 280ms; } .player-panel.at-sound { display: block; } .player-panel.at-sound > section:nth-child(n) { width: auto; } .at-sound > section + section { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); }
   .player-panel.leaving { opacity: 1; transform: translateY(100%); } .season-row { margin-left: -10px; margin-right: -10px; padding-left: 23px; padding-right: 23px; } .at-episodes::before { position: relative; z-index: 2; }

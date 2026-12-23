@@ -46,15 +46,15 @@ export const addCues = (player) => {
       .reduce((n, l) => n + Math.max(1, Math.ceil(l.length / perLine)), 0);
     return Math.max(0, at.pct - ((lines * linePx) / at.h) * 100);
   };
-  // Beside "Subtitles and sound" on a wide screen, and beside every panel of a phone on its side: what
+  // Beside "Subtitles and sound" on a wide screen, and beside every panel on a phone or a tablet: what
   // is chosen there is read at once, not under it.
   const asideCues = new WeakMap(); // cue -> where its middle was put
   const besidePanel = () => {
     const v = video.getBoundingClientRect();
-    const low = v.height <= 500 && v.width > v.height;
-    const panel = overlay.querySelector(`.player-panel${low ? "" : ".at-sound"}:not(.leaving)`);
+    const touch = matchMedia("(pointer: coarse)").matches;
+    const panel = overlay.querySelector(`.player-panel${touch ? "" : ".at-sound"}:not(.leaving)`);
     const free = panel ? panel.offsetLeft - v.left : 0;
-    return free > (low ? 240 : 480) && !native ? { position: (free / 2 / v.width) * 100, size: ((free - 40) / v.width) * 100, w: free } : null;
+    return free > (touch ? 240 : 480) && !native ? { position: (free / 2 / v.width) * 100, size: ((free - 40) / v.width) * 100, w: free } : null;
   };
   const putAside = (cue, side) => {
     if (side ? asideCues.get(cue) === side.position || (!asideCues.has(cue) && cue.position !== "auto") : !asideCues.has(cue)) return false;
