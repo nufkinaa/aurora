@@ -117,7 +117,8 @@ test("every write that changes the answer ends the kept one at once", async () =
   await fresh("marked watched", () => profiles.markProgress("ann", [{ itemId: `torrent|${"a".repeat(40)}|0`, watched: true, duration: 6000 }]));
   await fresh("marked unwatched", () => profiles.markProgress("ann", [{ itemId: `torrent|${"a".repeat(40)}|0`, watched: false }]));
   await fresh("a title forgotten", () => profiles.clearProgress("ann", `torrent|${"b".repeat(40)}|0`));
-  await fresh("any write of profiles.json", () => profiles._internals.store.save());
+  await fresh("the answer at the end of a film", () => profiles.setVerdict("ann", "tt9200003", "loved"));
+  await fresh("all of the history forgotten", () => { profiles.forgetHistory("ann"); profiles.setProgress("ann", `torrent|${"a".repeat(40)}|0`, 700, 6000); });
   await fresh("the library changed", () => { scanner.index.version = (scanner.index.version || 0) + 1; });
 });
 
@@ -125,6 +126,10 @@ test("somebody else watching leaves my kept answer alone; nothing is kept past t
   await ask("ann", {});
   for (let i = 0; i < 5; i++) profiles.setProgress("bob", `torrent|${"d".repeat(40)}|0`, 100 + i * 5, 6000, { title: "Bob's", imdbId: "tt9288888", type: "movie" });
   assert.equal((await ask("ann", {})).kept, true, "bob watching: ann's answer stays");
+  profiles.setRating("bob", "tt9288888", 5);
+  profiles.markProgress("bob", [{ itemId: "stream|tt9288889", watched: true }]);
+  profiles.recordAccess("bob", { ip: "10.0.0.9", device: { browser: "Chrome", os: "Windows" } });
+  assert.equal((await ask("ann", {})).kept, true, "red before: any write of profiles.json threw everybody's answer away");
   const bob = await ask("bob", {});
   assert.equal(bob.text, composed("bob"));
   for (const e of pool._internals.entries.values()) e.at = Date.now() - pool.MAX_AGE_MS - 1;
