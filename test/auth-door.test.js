@@ -279,6 +279,19 @@ test("one address cannot use up everybody's Google sign-ins on the website", asy
 
 // ---------- signed out means out ----------
 
+test("the admin's new password puts every device out, also where faces are picked freely", async () => {
+  await withServer("open", async (call) => {
+    await addProfile("p-dan", { username: "dan", password: "dans-pass" });
+    const tv = (await call("POST", "/api/auth/login", { username: "dan", password: "dans-pass" }, TV)).body;
+    assert.equal((await call("POST", "/api/admin/signin/p-dan/password", { newPassword: "new-pass" }, ADMIN)).status, 200);
+    for (const h of [{ "X-Session": tv.session }, { "X-Profile-Token": tv.profileToken }]) {
+      const r = await call("GET", "/api/library", null, { ...TV, ...h });
+      assert.deepEqual([r.status, r.body.signedOut], [401, true]);
+    }
+    assert.equal((await call("POST", "/api/auth/login", { username: "dan", password: "new-pass" }, TV)).status, 200);
+  });
+});
+
 test("signing in on a browser that is signed in leaves one device in the list, not two", async () => {
   await withServer("closed", async (call) => {
     await addProfile("p-dan", { username: "dan", password: "dans-pass", googleSub: "g-dan" });

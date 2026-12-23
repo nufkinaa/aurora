@@ -500,9 +500,13 @@ router.post("/api/admin/signin/:profileId/password", adminOnly, async (req, res)
   if (!newPassword || String(newPassword).length < 4) {
     return res.status(400).json({ error: "password too short (4+ chars)" });
   }
+  // Every sign-in dies with the old password; remembered and told, as in admin.js kickProfile,
+  // or a TV goes on as a visitor where faces are picked freely.
+  profiles.revokeTokensFor(req.params.profileId, { remember: true });
   const r = await profiles.adminSetPassword(req.params.profileId, newPassword);
   if (r.error) return res.status(404).json(r);
-  sessions.revokeAllFor(req.params.profileId); // old sessions die with the old password
+  sessions.revokeAllFor(req.params.profileId, { remember: true });
+  resetgate.tellSignedOut(req.params.profileId);
   pwreset.closeAllFor(req.params.profileId);
   authlog.add("password-set-by-admin", { profileId: req.params.profileId, by: "admin" });
   res.json(r);
