@@ -71,6 +71,20 @@ test("disk forecast: silent without history or when not filling, a time when it 
   assert.equal(h.fullIn([{ at: now - 5 * H, free: 60 }, { at: now, free: 50 }], 50, now), 25 * H);
 });
 
+test("a slow measurement that outlives its round is waited for, not begun again beside itself", async () => {
+  let begun = 0;
+  let finish;
+  const walk = () => { begun++; return new Promise((r) => { finish = r; }); };
+  const rounds = [h.slowly("test-slow", walk), h.slowly("test-slow", walk), h.slowly("test-slow", walk)];
+  await new Promise((r) => setImmediate(r));
+  assert.equal(begun, 1, "a cold disk read by three rounds at once is slower for all of them");
+  finish("done");
+  assert.deepEqual(await Promise.all(rounds), ["done", "done", "done"]);
+  assert.equal(await h.slowly("test-slow", walk), "done");
+  await assert.rejects(h.slowly("test-throws", async () => { throw new Error("no"); }), /no/);
+  assert.equal(await h.slowly("test-throws", async () => "again"), "again", "one that failed is tried again");
+});
+
 test("folder sizes are bounded: a huge cache is not walked to the end", async () => {
   const fs = require("fs");
   const os = require("os");

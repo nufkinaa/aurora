@@ -200,13 +200,20 @@ const dirSize = async (dir, budget = { left: 40000 }) => {
 
 // Run `fn` at most every `everyMs`; between runs answer with the last result.
 // forget(id) makes the next round measure again (after a repair that should have
-// changed the answer).
-const slowly = async (id, fn, everyMs = SLOW_CHECK_MS) => {
+// changed the answer). One that takes longer than a round is waited for by the next
+// round, not begun again beside itself.
+const measuring = new Map(); // id -> the run that is out
+const slowly = (id, fn, everyMs = SLOW_CHECK_MS) => {
   const hit = state.slow[id];
-  if (hit && Date.now() - hit.at < everyMs) return hit.result;
-  const result = await fn();
-  state.slow[id] = { at: Date.now(), result };
-  return result;
+  if (hit && Date.now() - hit.at < everyMs) return Promise.resolve(hit.result);
+  if (!measuring.has(id)) {
+    measuring.set(id, (async () => {
+      const result = await fn();
+      state.slow[id] = { at: Date.now(), result };
+      return result;
+    })().finally(() => measuring.delete(id)));
+  }
+  return measuring.get(id);
 };
 const forget = (id) => { delete state.slow[id]; };
 
