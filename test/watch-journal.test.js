@@ -59,41 +59,82 @@ const seed = (dir, house = HOUSE()) => fs.writeFileSync(path.join(dir, "profiles
 const pfile = (dir) => path.join(dir, "profiles.json");
 const jfile = (dir) => path.join(dir, wj.FILE);
 
-test("a playback tick does not rewrite profiles.json: it waits in the journal (a minute at most; at once when it matters)", async (t) => {
+test("every report is in the journal at once, thirty people's within 1.5 s; profiles.json is not rewritten", async (t) => {
   const dir = tmp();
-  seed(dir);
+  const house = HOUSE();
+  for (let i = 0; i < 30; i++) { house.profiles.push({ id: `p${i}`, name: `P ${i}` }); house.state[`p${i}`] = { progress: {}, titles: {}, streamItems: {} }; }
+  seed(dir, house);
   const before = fs.readFileSync(pfile(dir), "utf8");
   t.mock.timers.enable({ apis: ["setTimeout"] });
-  const h = open(dir);
+  let clock = 5_000_000;
+  const h = open(dir, { now: () => clock });
+  const wait = async (ms) => { clock += ms; t.mock.timers.tick(ms); await settle(h); };
   try {
-    for (let i = 0; i < 12; i++) h.tick("ann", "film", 100 + i * 5, { title: "tt1" });
-    t.mock.timers.tick(I.DEBOUNCE_MS + 10);
-    await settle(h);
-    assert.ok(!fs.existsSync(jfile(dir)), "routine ticks wait");
-    t.mock.timers.tick(wj.ROUTINE_MS);
-    await settle(h);
+    // one person: nothing waits
+    for (let i = 0; i < 12; i++) {
+      h.tick("ann", "film", 100 + i * 5, { title: "tt1" });
+      await wait(0);
+      assert.equal(read(jfile(dir)).rows.ann.progress.film.position, 100 + i * 5);
+      await wait(5000);
+    }
+    assert.equal(h.journal.store.writes, 12, "one small write a report");
     const j = read(jfile(dir));
-    assert.equal(j.rows.ann.progress.film.position, 155, "the latest position, within the minute");
     assert.equal(j.rows.ann.titles.tt1.position, 155);
     assert.equal(j.base, js.md5(before), "built on the profiles.json on disk");
+    // thirty at moments of their own, for a minute: together, and nobody's place waits longer
+    const written = h.journal.store.writes, told = new Map();
+    for (let at = 0; at < 60000; at += 100) {
+      for (let i = 0; i < 30; i++) if (at % 5000 === Math.floor((i * 5000) / 30 / 100) * 100) { h.tick(`p${i}`, "film", at); told.set(`p${i}`, at); }
+      await wait(100);
+      const { rows } = read(jfile(dir));
+      for (const [pid, pos] of told) if (at + 100 - pos > I.DEBOUNCE_MS) assert.equal(rows[pid].progress.film.position, pos, `${pid}'s report of ${pos} is on the disk at ${at + 100}`);
+    }
+    const n = h.journal.store.writes - written;
+    assert.ok(n <= 41, `${n} writes in a minute, for 360 reports`);
     assert.equal(fs.readFileSync(pfile(dir), "utf8"), before, "profiles.json was not touched");
-
-    h.tick("ann", "film", 2000, { urgent: true }); // a seek
-    t.mock.timers.tick(I.DEBOUNCE_MS);
-    await settle(h);
-    assert.equal(read(jfile(dir)).rows.ann.progress.film.position, 2000, "an urgent one within the debounce");
-
-    h.tick("ann", "film", 2005);
-    h.journal.noteStop("ann");
-    t.mock.timers.tick(I.DEBOUNCE_MS);
-    await settle(h);
-    assert.equal(read(jfile(dir)).rows.ann.progress.film.position, 2005, "a stop writes what is waiting");
-    h.tick("ann", "film", 2007); // the player's last save, straight after the stop
-    t.mock.timers.tick(I.DEBOUNCE_MS);
-    await settle(h);
-    assert.equal(read(jfile(dir)).rows.ann.progress.film.position, 2007, "and the save that follows it");
-    assert.equal(h.journal.stats.urgent >= 2, true);
   } finally {
+    t.mock.timers.reset();
+    h.close();
+    rm(dir);
+  }
+});
+
+test("a full disk: the last journal stays whole, thirty people do not make it a storm of attempts, and once there is room everybody's newest place is kept", async (t) => {
+  const dir = tmp();
+  const house = HOUSE();
+  for (let i = 0; i < 30; i++) { house.profiles.push({ id: `p${i}`, name: `P ${i}` }); house.state[`p${i}`] = { progress: {}, titles: {}, streamItems: {} }; }
+  seed(dir, house);
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let clock = 5_000_000;
+  const h = open(dir, { now: () => clock });
+  const real = I.aio.open;
+  let tries = 0;
+  const play = async (from, to) => {
+    for (let at = from; at < to; at += 500) {
+      for (let i = 0; i < 30; i++) if (at % 5000 === (i % 10) * 500) h.tick(`p${i}`, "film", at);
+      clock += 500;
+      t.mock.timers.tick(500);
+      await settle(h);
+    }
+  };
+  const saved = { error: console.error, log: console.log };
+  console.error = console.log = () => {};
+  try {
+    await play(0, 10000);
+    const whole = read(jfile(dir)).rows.p0.progress.film.position;
+    I.aio.open = async (file, ...a) => { if (!/watch-journal/.test(file)) return real(file, ...a); tries++; throw Object.assign(new Error("ENOSPC: no space left on device, write"), { code: "ENOSPC" }); };
+    await play(10000, 70000);
+    assert.equal(read(jfile(dir)).rows.p0.progress.film.position, whole, "what was there is there");
+    assert.ok(tries <= 80, `${tries} attempts in a minute, for 360 reports`);
+    I.aio.open = real;
+    await play(70000, 77000);
+    const j = read(jfile(dir)).rows;
+    for (let i = 0; i < 30; i++) assert.ok(j[`p${i}`].progress.film.position >= 70000, `p${i}`);
+    assert.deepEqual(fs.readdirSync(dir).filter((n) => /\.tmp$/.test(n)), [], "and nothing is left lying there");
+  } finally {
+    I.aio.open = real;
+    Object.assign(console, saved);
+    t.mock.timers.reset();
     h.close();
     rm(dir);
   }
@@ -173,9 +214,7 @@ test("a checkpoint: with rows waiting for CHECKPOINT_MS, the next tick has profi
     assert.equal(read(pfile(dir)).state.ann.progress.film.position, 110, "profiles.json caught up");
     assert.equal(h.journal.stats.checkpoints, 1);
     assert.equal(h.journal.pending(), 0);
-    t.mock.timers.tick(wj.ROUTINE_MS);
-    await settle(h);
-    assert.ok(!fs.existsSync(jfile(dir)) || Object.keys(read(jfile(dir)).rows).length === 0, "and the journal holds nothing (it never had to be written)");
+    assert.deepEqual(read(jfile(dir)).rows, {}, "and the journal was emptied");
   } finally {
     h.close();
     rm(dir);

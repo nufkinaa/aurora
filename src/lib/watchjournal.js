@@ -12,10 +12,11 @@
 //       progress: { <itemId>: row | null }, titles: {…}, streamItems: {…} } } }
 // (null: the row was removed meanwhile.)
 //
-// WHEN IT IS WRITTEN. Within the store debounce (1.5 s) when it matters if the power
-// went now: a title started, resumed or finished, a seek, the player paused or
-// stopped (realtime.js tells noteStop). Otherwise at most every ROUTINE_MS (30 s):
-// all a hard kill can lose.
+// WHEN IT IS WRITTEN. At every report, whatever it says: at once, or, when the last write
+// is less than the store's debounce ago (1.5 s: many people watching), with all that came
+// until then. So a hard kill or a power cut takes a film back by the player's own five
+// seconds and at most 1.5 s more, and thirty people cost no more than 40 small writes a
+// minute.
 //
 // AT BOOT the journal is laid over profiles.json:
 //   - `base` is the md5 of the profiles.json just read: applied as it stands;
@@ -31,11 +32,10 @@
 // a newer profiles.json is what the merge rule reads correctly.
 "use strict";
 const path = require("path");
-const { JsonStore, md5, SHAPES } = require("./jsonstore");
+const { JsonStore, md5, SHAPES, _internals: { DEBOUNCE_MS } } = require("./jsonstore");
 
 const FILE = "watch-journal.json";
 const KINDS = ["progress", "titles", "streamItems"];
-const ROUTINE_MS = 30 * 1000; // an ordinary playback tick waits at most this long
 const CHECKPOINT_MS = 15 * 60 * 1000;
 const STOP_WINDOW_MS = 15 * 1000; // a save this soon after a stop is the player's last word
 const BAD_KEYS = new Set(["__proto__", "constructor", "prototype"]);
@@ -159,8 +159,9 @@ class WatchJournal {
     // the oldest row waiting, not from the last full write: the first tick after a quiet
     // evening is no reason to rewrite the file)
     if (this.waitingSince && this.now() - this.waitingSince >= CHECKPOINT_MS) this.main.save();
-    if (urgent) this.store.save();
-    else this.store.save({ within: ROUTINE_MS });
+    // (at: when the journal was last made)
+    if (this.now() - this.store.data.at < DEBOUNCE_MS) this.store.save();
+    else this.store.persist();
   }
 
   // The player of a device on this profile paused, stopped or went away: what
@@ -227,4 +228,4 @@ class WatchJournal {
   upTo() { return this.gen; }
 }
 
-module.exports = { WatchJournal, FILE, ROUTINE_MS, CHECKPOINT_MS, _internals: { applyRows, shape, blank, countRows } };
+module.exports = { WatchJournal, FILE, CHECKPOINT_MS, _internals: { applyRows, shape, blank, countRows } };
