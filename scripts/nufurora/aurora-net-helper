@@ -77,13 +77,15 @@ MARK_A="# aurora-net-helper: HTTP/1.1 + HTTP/2 only (Aurora admin -> Server -> N
 MARK_B="# /aurora-net-helper"
 
 # none (no Caddyfile) | mine (our block is in) | hand (its own protocols line) | default
+# (`protocols tls1.2` in a site's `tls` block is about something else)
+HAND='^[[:space:]]*protocols[[:space:]]+h[123]'
 caddy_state() {
   [ -f "$CADDYFILE" ] || { echo none; return; }
   if grep -qF "$MARK_A" "$CADDYFILE"; then echo mine; return; fi
-  if grep -Eq '^[[:space:]]*protocols([[:space:]]|$)' "$CADDYFILE"; then echo hand; return; fi
+  if grep -Eq "$HAND" "$CADDYFILE"; then echo hand; return; fi
   echo default
 }
-caddy_hand_line() { grep -Em1 '^[[:space:]]*protocols([[:space:]]|$)' "$CADDYFILE" 2>/dev/null | sed 's/^[[:space:]]*//' | head -c 120; }
+caddy_hand_line() { grep -Em1 "$HAND" "$CADDYFILE" 2>/dev/null | sed 's/^[[:space:]]*//' | head -c 120; }
 # $1 = the new Caddyfile, written next to the old one (relative imports resolve
 # the same). Checked, put in place keeping the file's owner and mode, reloaded;
 # the old content comes back when the reload fails.
