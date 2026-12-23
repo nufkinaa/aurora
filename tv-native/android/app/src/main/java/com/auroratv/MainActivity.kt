@@ -107,7 +107,10 @@ class MainActivity : ReactActivity() {
         swallowingUp = true
         return true
       }
-      if (gateKey(event)) return true
+      if (gateKey(event)) {
+        swallowingUp = false // (held on after all: the player hears a hold begin, and must hear it end)
+        return true
+      }
       if (press) {
         lastDpadCode = code
         lastDpadAt = event.eventTime
