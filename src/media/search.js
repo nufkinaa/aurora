@@ -67,16 +67,18 @@ const norm = (s) => {
 };
 const ARTICLES = new Set(["the", "a", "an"]);
 const ROMAN = { __proto__: null, ii: "2", iii: "3", iv: "4", vi: "6", vii: "7", viii: "8", ix: "9" };
-const SHORT = { __proto__: null, doctor: "dr", mister: "mr" }; // (no prototype: people do type "constructor")
+// (no prototype: people do type "constructor")
+const SHORT = { __proto__: null, dr: "doctor", mr: "mister", st: "saint", vol: "volume", pt: "part", vs: "versus", v: "versus" };
 const LEET = { 0: "o", 1: "i", 3: "e", 4: "a", 5: "s", 7: "v" };
 // "ii" → 2, "two" → 2, "se7en" → seven → 7: applied to the query AND the title, so
 // either spelling finds either. A digit only reads as a letter INSIDE a word (r2d2,
 // 3d and 10th stay as they are).
-// (a name does not begin with a Roman numeral: "vi" is somebody typing "Vikings")
-const canonWord = (w, i) => {
+// (a name does not begin with a Roman numeral: "vi" is somebody typing "Vikings"; and a short form
+// stands before a word: "st" alone is somebody typing "Stranger Things")
+const canonWord = (w, i, all) => {
   if (ROMAN[w] && i !== 0) return ROMAN[w];
   const x = /^[a-z]+\d[a-z]+$/.test(w) ? w.replace(/\d/, (d) => LEET[d] || d) : w;
-  return SHORT[x] || x;
+  return SHORT[x] && i < all.length - 1 && (x !== "v" || i > 0) ? SHORT[x] : x;
 };
 // A number of several words is one number ("twenty eight", "one hundred and one", "nineteen eighty four"),
 // read as the microphone's are (media/spoken.js).

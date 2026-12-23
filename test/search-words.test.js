@@ -81,6 +81,20 @@ test("dr who, mister robot, romeo and juliet: a short form is the word it is sho
   assert.deepEqual((await found("romeo & juliet")).sort(), ["Romeo + Juliet", "Romeo and Juliet"]);
 });
 
+test("volume 1, pt 2, versus, saint: the other short forms too, once a word follows them", async () => {
+  house({
+    library: [lib("L1", "movie", "Kill Bill: Vol. 1", 2003), lib("L2", "movie", "Dune: Part Two", 2024)],
+    movies: [cat("movie", "Kramer vs. Kramer", 1979), cat("movie", "Ford v Ferrari", 2019), cat("movie", "St. Elmo's Fire", 1985), cat("movie", "Saint Maud", 2019), cat("movie", "Star Trek V: The Final Frontier", 1989), cat("movie", "V for Vendetta", 2005)],
+    shows: [cat("show", "Stranger Things", 2016), cat("show", "V", 2009)],
+  });
+  for (const [q, want] of [
+    ["kill bill volume 1", "Kill Bill: Vol. 1"], ["dune pt 2", "Dune: Part Two"], ["kramer versus kramer", "Kramer vs. Kramer"], ["ford versus ferrari", "Ford v Ferrari"], ["ford vs ferrari", "Ford v Ferrari"],
+    ["saint elmos fire", "St. Elmo's Fire"], ["st maud", "Saint Maud"], ["star trek v the final frontier", "Star Trek V: The Final Frontier"],
+  ]) assert.deepEqual(await found(q), [want], q);
+  assert.equal(engine.suggest("st").some((s) => s.title === "Saint Maud"), false, "st alone is the start of Stranger Things");
+  assert.deepEqual((await found("v", { commit: false })).sort(), ["V", "V for Vendetta"]);
+});
+
 test("a name with another year: that name first, not what only begins with it", async () => {
   // (Part Two is the household's own: it was taken for the name with one letter wrong, and lifted)
   house({ library: [lib("L1", "movie", "Dune: Part Two", 2024)], movies: [cat("movie", "Dune", 2021), cat("movie", "Dune", 1984), cat("movie", "Dune Drifter", 2010)] });
