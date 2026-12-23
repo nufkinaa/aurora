@@ -58,20 +58,27 @@ export const resolveImdb = async (
 // (letters of every script: of a Hebrew name nothing was left, or only the number in it)
 export const libNorm = (s?: string) => (s || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 type InLibrary = {title: string; year?: number; type?: string; imdbId?: string | null};
+// (a library's names are put in this shape once, not for every page)
+const names = new WeakMap<object, string[]>();
+const namesOf = (pool: InLibrary[]): string[] => {
+  let all = names.get(pool);
+  if (!all) names.set(pool, (all = pool.map(i => libNorm(i.title))));
+  return all;
+};
 export const libMatch = <T extends InLibrary>(pool: T[], title: string, year?: number | null, imdbId?: string | null): T | null => {
   const own = imdbId && pool.find(i => i.imdbId === imdbId);
   if (own) return own;
   const want = libNorm(title);
   if (!want) return null;
+  const have = namesOf(pool);
   // Another title of the same name: Dune of 1984 is not the Dune that is here. (A show's year in the
   // library may be a season's.)
   const other = (i: T) =>
     (!!imdbId && !!i.imdbId && i.imdbId !== imdbId) || (i.type !== 'show' && !!year && !!i.year && Math.abs(i.year - year) > 1);
-  const exact = pool.find(i => libNorm(i.title) === want && !other(i));
+  const exact = pool.find((i, n) => have[n] === want && !other(i));
   if (exact) return exact;
   return (
-    pool.find(i => {
-      const have = libNorm(i.title);
+    pool.find((i, n) => {
       // STRICTER than the site's version, deliberately: on the site a wrong
       // prefix match only mislabels a button, but here it decides what the hero
       // Play button and the sources redirect actually PLAY. So the fuzzy branch
@@ -79,8 +86,8 @@ export const libMatch = <T extends InLibrary>(pool: T[], title: string, year?: n
       // unyeared "Alien Resurrection" folder. A library folder without a year
       // can still exact-match above; it just doesn't get the fuzzy benefit.
       if (!year || !i.year || Math.abs(i.year - year) > 1 || other(i)) return false;
-      if (Math.min(have.length, want.length) < 4) return false;
-      return have.startsWith(want) || want.startsWith(have);
+      if (Math.min(have[n].length, want.length) < 4) return false;
+      return have[n].startsWith(want) || want.startsWith(have[n]);
     }) || null
   );
 };
