@@ -46,6 +46,7 @@ const makeSync = (p: Session) => {
   let lookTimer: Timer = null;
   let holding = false; // a held frame waits for the others' film
   let timed = false; // the last landing was a timed start
+  let givenUp = false; // the others went on without this screen: they are asked to wait again once it has caught up
   // From "play" on a ready frame to the picture moving, on this TV: such a start goes this much early.
   let startLag = 0.12;
 
@@ -63,13 +64,24 @@ const makeSync = (p: Session) => {
   const free = () => {
     const stood = !!startTimer || p.s.waiting.length > 0;
     stop();
-    p.partyStalled = false;
+    givenUp = p.partyStalled = false;
     p.pendingLand = p.follow = null;
     p.partyCode = undefined; // ("Try again" does not go back to them)
     p.set({party: null, waiting: [], ...(stood && !p.unseen() ? {paused: false} : null)});
   };
   const heavy = () => p.s.onServer || p.isTorrent;
   const settling = () => p.s.buffering || p.pendingSeek != null;
+  // Its film is not there: the others wait for it.
+  const stall = () => {
+    p.partyStalled = true;
+    if (!givenUp) sendPartyBuffering(true, p.time());
+  };
+  // It is there again. (They have gone on without it: to where they are now.)
+  const ready = () => {
+    p.partyStalled = false;
+    if (givenUp) apply(landing(p.ours()!), false);
+    else sendPartyBuffering(false, p.time());
+  };
 
   // A moment after landing: where is this screen really? Off by more than the landing allows: land
   // again, twice at most. `line`: a start together's own instant, which is the measure for the one who
@@ -86,6 +98,7 @@ const makeSync = (p: Session) => {
         return;
       }
       if (p.s.paused) return;
+      givenUp = false; // (it moves, with them)
       const drift = p.time() - targetOf(st, serverNow());
       console.log(`[party] landed ${drift >= 0 ? '+' : ''}${drift.toFixed(2)} s from the party (after ${fixes} correction${fixes === 1 ? '' : 's'})`);
       // a small miss of a timed start teaches how long this TV takes; a big one is something else
@@ -127,10 +140,7 @@ const makeSync = (p: Session) => {
     const late = !timed && !heavy(); // (a stream is not ordered again for that)
     if (late && !tries) return holdAndGo(st, 1);
     p.set({paused: false});
-    if (late) {
-      p.partyStalled = true;
-      sendPartyBuffering(true, p.time());
-    }
+    if (late) stall();
   };
   // A little ahead of them already (opened there, or set going too early): the frame that is here waits
   // for them, no longer than one that is sought, and nothing is sought.
@@ -151,6 +161,14 @@ const makeSync = (p: Session) => {
   const apply = (st: PartyStateMsg, announce: boolean) => {
     // Nobody else is in it any more: the party is where this film is.
     if (st.alone) return p.loaded ? sendPartyState(!p.s.paused, p.time(), 'sync') : undefined;
+    if (st.gaveUp?.length) p.tell(`Going on without ${st.gaveUp.join(' and ')}. They will catch up`);
+    // (they waited long enough for this screen: it plays what it gets, and lands on them when it can)
+    if (st.gaveUp?.length && p.partyStalled) {
+      givenUp = true;
+      stopStart();
+      holding = false;
+      return p.set({waiting: [], paused: false});
+    }
     // (they wait for this one, which is a player made anew: it says when it is there)
     if (st.rejoined && st.waiting?.includes(myPartyName() || '')) p.partyStalled = true;
     const slow = heavy();
@@ -211,14 +229,13 @@ const makeSync = (p: Session) => {
         p.set({paused: !st.playing});
       }
     }
-    if (st.kind === 'resume' && st.gaveUp?.length) p.tell(`Going on without ${st.gaveUp.join(' and ')}. They will catch up`);
     if (announce && st.by && !st.self) {
       if (st.kind === 'pause') p.tell(ltr(`${st.by} paused`));
       else if (st.kind === 'play') p.tell(ltr(`${st.by} pressed play`));
       else if (st.kind === 'seek') p.tell(ltr(`${st.by} went to ${fmt(st.position || 0)}`));
     }
   };
-  return {apply, stop, free, aboutToGo: () => !!startTimer};
+  return {apply, stop, free, stall, ready, aboutToGo: () => !!startTimer};
 };
 
 /** The party as it is now, for a screen that lands on it. */
@@ -420,10 +437,7 @@ export const useTogether = (p: Session) => {
       }
       const now = Date.now();
       if (p.partyStalled) {
-        if (!p.s.buffering) {
-          p.partyStalled = false;
-          sendPartyBuffering(false, p.time());
-        }
+        if (!p.s.buffering) sync.ready();
         return;
       }
       const moving = st.playing && startsIn(st, serverNow()) === 0;
@@ -434,8 +448,7 @@ export const useTogether = (p: Session) => {
       stalled = p.s.buffering ? stalled + 1 : 0;
       if (stalled >= SYNC.stallTicks) {
         stalled = 0;
-        p.partyStalled = true;
-        sendPartyBuffering(true, p.time());
+        sync.stall();
         return;
       }
       if (party.role === 'host' || p.s.buffering) return;

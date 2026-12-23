@@ -226,3 +226,35 @@ test('back in one’s own party after the app was closed: not "with" oneself', a
   await picture();
   expect(said()).toContain('You are watching together');
 });
+
+describe('one whose film hangs', () => {
+  test('the others went on without it: they are not stopped again every few seconds, and it comes to them when it can', async () => {
+    answers({playing: true, position: 500});
+    await open(film, {party: 'ABCD'});
+    await picture();
+    await wait(4000);
+    await report(504);
+    mockSent.length = 0;
+    await buffering(true);
+    await wait(3000);
+    const asks = () => sent().filter(d => d.type === 'party_buffer' && d.buffering).length;
+    expect(asks()).toBe(1);
+    await state('wait', false, 505, {waiting: ['Me']});
+    await wait(1000);
+    await state('resume', true, 505, {at: Date.now() + 400, gaveUp: ['Me']});
+    expect(said()).toContain('Going on without Me');
+    await wait(7000);
+    expect(asks()).toBe(1);
+    await buffering(false);
+    await wait(1500);
+    expect(Math.max(...jobs(), ...mockVideo.seeks)).toBeGreaterThan(507);
+    // (there again, by the file or by the server's stream: the next time it hangs they wait for it, as for anybody)
+    const streamed = jobs().length > 0;
+    await picture(streamed ? 60 : 6000);
+    await report(streamed ? 1 : 514);
+    await wait(6000);
+    await buffering(true);
+    await wait(8000);
+    expect(asks()).toBe(2);
+  });
+});
