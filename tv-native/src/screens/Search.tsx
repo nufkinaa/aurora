@@ -96,13 +96,17 @@ export default function Search({navigation, route}: NativeStackScreenProps<RootS
   const voice = useSearchVoice(navigation, !!route.params?.voice, text => send(text, true));
   const speaking = voice.on || voice.failed;
   const {stop: hush} = voice;
+  const [person, setPerson] = useState<SearchPerson | null>(null);
+  const closePerson = useCallback(() => setPerson(null), []);
+  useEffect(closePerson, [closePerson, speaking]);
   const shown = useRef('');
   shown.current = phase === 'shown' && !speaking && something && !found!.note ? found!.q : '';
   const send = useCallback(
     (text: string, spoken = false) => {
       const words = text.trim();
       if (!words) return;
-      hush(); // (what it says stands where the answer goes)
+      hush(); // (what it says stands where the answer goes, and a person's sheet would lie over it)
+      closePerson();
       if (!spoken && words === shown.current && words.split(/\s+/).length < 4) {
         remember(words);
         return land(); // (it stands there already, from the typing)
@@ -112,7 +116,7 @@ export default function Search({navigation, route}: NativeStackScreenProps<RootS
       mic.current?.requestTVFocus?.();
       type(text, {sent: true, voice: spoken});
     },
-    [type, remember, land, hush],
+    [type, remember, land, hush, closePerson],
   );
   useEffect(() => {
     if (jump.current && phase === 'shown' && something) land();
@@ -148,8 +152,6 @@ export default function Search({navigation, route}: NativeStackScreenProps<RootS
     const e = finds.episode;
     playFrom(navigation, profileId, finds.lead, e ? {season: e.season, episode: e.episode, id: e.play?.id} : null);
   };
-  const [person, setPerson] = useState<SearchPerson | null>(null);
-  const closePerson = useCallback(() => setPerson(null), []);
   const choose = () => goSection(navigation, 'search', 'ai');
 
   // ---- the page ----

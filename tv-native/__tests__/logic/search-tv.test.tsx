@@ -151,3 +151,22 @@ describe('the microphone heard nothing, and its words stand where the answer goe
     expect(answerShown()).toEqual([1, true, ['play']]);
   });
 });
+
+test('a person’s sheet does not lie over the next question', async () => {
+  mockAsk.mockResolvedValue({q: 'tom hanks', results: [{key: 'big', id: 'big', title: 'Big', type: 'movie'}], related: [], person: {id: 31, name: 'Tom Hanks', dept: 'Acting', first: true, count: 1}});
+  await typed('tom hanks');
+  await pass(300);
+  const open = async () => {
+    await act(async () => all('Focusable').find(p => p.uiId === 'search.person.open')!.onPress());
+    expect(all('PersonSheet')).toHaveLength(1);
+  };
+  await open();
+  await act(async () => r.update(page({q: 'tom hanks'}))); // (the TV's own search)
+  expect(all('PersonSheet')).toHaveLength(0);
+  await act(async () => r.update(page()));
+  await pass(50);
+  await open();
+  mockMic.on = true; // (the remote's key)
+  await act(async () => r.update(page()));
+  expect(all('PersonSheet')).toHaveLength(0);
+});
