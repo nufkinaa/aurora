@@ -25,3 +25,9 @@ test("a genre with nothing a child may see is not suggested to it", () => {
   assert.deepEqual(genres("horr", { allow }), []);
   assert.deepEqual(genres("anim", { allow }), ["Animation"]);
 });
+
+test("a hidden film of exactly this name does not empty the page of what the words do find", async () => {
+  const titles = async (opts) => (await engine.search("joker", { commit: true, ...opts })).results.map((x) => x.title);
+  assert.deepEqual(await titles({}), ["Joker"]);
+  assert.deepEqual(await titles({ allow }), ["The Lego Batman Movie"]);
+});

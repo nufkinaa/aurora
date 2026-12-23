@@ -1112,8 +1112,8 @@ const rank = (Q, idx, { live = null, allow = null, pin = null, limit = 60, type 
     return { doc: d, ...m, grp: place(LQ, d, m, livePop, typing), pop: d.pop + 0.5 * livePop };
   });
   cands.sort(cmp);
-  // the title was named exactly: no near-misses under it
-  const named = cands.length > 0 && cands[0].tier >= 1000;
+  // the title was named exactly: no near-misses under it (one that a child may not see names nothing)
+  let named = false;
   const out = [];
   let solid = 0;
   for (const c of cands) {
@@ -1121,6 +1121,7 @@ const rank = (Q, idx, { live = null, allow = null, pin = null, limit = 60, type 
     if ((named && (fuzzy || c.grp === G_SLIP)) || (c.kind === "synopsis" && (named || noSynopsis))) continue;
     if (c.kind === "synopsis" && solid >= 12) continue;
     if (allow && !allow(cardItem(c.doc))) continue;
+    if (!out.length) named = c.tier >= 1000;
     if (c.kind !== "synopsis") solid++;
     out.push(c);
     if (out.length >= limit) break;
