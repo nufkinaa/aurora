@@ -1489,7 +1489,15 @@ const toggleWatchlist = (profileId, item, add) => {
     const identity = identityLib();
     const maps = identity._internals.libraryMaps();
     const deps = { findLibrary: (r) => identity.findLibraryFor(r, maps) };
-    state.watchlist = state.watchlist.filter((e) => !sameIdentity(e, item, deps));
+    // (two folders of one film are two library ids: the card pressed may be the other one's)
+    const known = (e) => (typeof e === "string" ? scanner.findById(e) : e) || {};
+    const it = known(item);
+    const imdbId = it.imdbId || identity.imdbIdFor(it);
+    const twin = (e) => {
+      const o = known(e);
+      return !!imdbId && (o.imdbId || identity.imdbIdFor(o)) === imdbId && (!o.title || !it.title || identity.titlesMatch(o.title, o.year, it.title, it.year));
+    };
+    state.watchlist = state.watchlist.filter((e) => !sameIdentity(e, item, deps) && !twin(e));
   }
   store.save();
   return state.watchlist;
