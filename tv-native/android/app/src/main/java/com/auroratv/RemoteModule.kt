@@ -34,7 +34,9 @@ import kotlin.math.roundToInt
  *  - wake(): the screen on — "Play on TV" on a TV showing its screensaver (a dream). A short
  *    wake lock with ACQUIRE_CAUSES_WAKEUP makes the power manager wake the device, and waking
  *    ends a dream; Aurora, which the dream was drawn over, is in front again. Answers whether
- *    Aurora has the window focus within 1.5 s (waited for natively).
+ *    Aurora has the window focus within 1.5 s (waited for natively);
+ *  - after(ms): answers when so much time has passed, also while the app is in the background,
+ *    where React Native's own timers stand still (src/realtime.ts connects again with it).
  */
 class RemoteModule(private val ctx: ReactApplicationContext) : ReactContextBaseJavaModule(ctx) {
 
@@ -151,6 +153,11 @@ class RemoteModule(private val ctx: ReactApplicationContext) : ReactContextBaseJ
       null
     }
     promise.resolve(if (!name.isNullOrBlank()) name.trim() else (Build.MODEL ?: ""))
+  }
+
+  @ReactMethod
+  fun after(ms: Double, promise: Promise) {
+    Handler(Looper.getMainLooper()).postDelayed({ promise.resolve(true) }, ms.toLong())
   }
 
   /**

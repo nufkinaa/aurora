@@ -32,6 +32,11 @@ class FakeSocket {
 }
 (globalThis as unknown as {WebSocket: unknown}).WebSocket = FakeSocket;
 
+jest.mock('react-native', () => {
+  const heard = new Set();
+  const AppState = {currentState: 'active', heard, addEventListener: (_: string, fn: unknown) => (heard.add(fn), {remove: () => heard.delete(fn)})};
+  return {...jest.requireActual('./rn-stub.js'), AppState};
+});
 jest.mock('../../src/rootNav', () => ({currentRouteName: () => 'Home', navRef: {isReady: () => false}}));
 const mockPlayItem = jest.fn(async (_a: unknown) => ({ok: true, message: 'Opening'}));
 jest.mock('../../src/remote/open', () => ({
@@ -93,15 +98,12 @@ afterEach(() => {
 });
 
 // The app put away, or back in front. (Put away, its timers stand still: only promises run.)
-let appTo: (st: string) => Promise<void>;
-beforeEach(() => {
-  const heard: ((st: string) => void)[] = [];
-  jest.spyOn(AppState, 'addEventListener').mockImplementation((_, fn) => (heard.push(fn as (st: string) => void), {remove: () => {}}) as never);
-  appTo = async st => {
-    heard.forEach(fn => fn(st));
-    await flush();
-  };
-});
+const appTo = async (st: string) => {
+  Object.assign(AppState, {currentState: st});
+  [...(AppState as unknown as {heard: Set<(st: string) => void>}).heard].forEach(fn => fn(st));
+  await flush();
+};
+afterEach(() => void Object.assign(AppState, {currentState: 'active'}));
 const film = (n: object = {}) => ({
   id: 'm1', title: 'Dune', showTitle: null, epTitle: null, season: null, episode: null, poster: '/img/m1.jpg', backdrop: null,
   duration: 6000, position: 12, paused: false, buffering: false, canSeek: true, hasNext: false, nextLabel: null,
@@ -246,6 +248,37 @@ test('remote_watch on: a state every second; off: quiet again', async () => {
   const n1 = sock.of('device_state').length;
   await wait(3000);
   expect(sock.of('device_state').length - n1).toBe(0);
+});
+
+test('the server restarts while a screensaver is over Aurora: the TV is back on the phones without anybody waking it', async () => {
+  await started();
+  const native: [number, () => void][] = [];
+  Object.assign((NativeModules as Record<string, object>).AuroraRemote, {after: (ms: number) => new Promise<boolean>(r => native.push([ms, () => r(true)]))});
+  const last = () => FakeSocket.all[FakeSocket.all.length - 1];
+  await appTo('background'); // (its timers stand still from here on: none is let run)
+  last().close();
+  await flush();
+  expect(native).toHaveLength(1);
+  native[0][1]();
+  await flush();
+  expect(FakeSocket.all).toHaveLength(2);
+  last().close(); // (it is not up yet)
+  await flush();
+  native[1][1]();
+  await flush();
+  expect(native[1][0]).toBeGreaterThan(native[0][0] / 2);
+  last().onopen?.();
+  await flush();
+  expect(last().of('device_announce')[0]).toMatchObject({profileId: 'p1', state: {appState: 'background'}});
+  // lost in front, and put away before the next try
+  await appTo('active');
+  last().close();
+  expect(native).toHaveLength(2);
+  await appTo('background');
+  native[2][1]();
+  await flush();
+  expect(FakeSocket.all).toHaveLength(4);
+  await appTo('active');
 });
 
 test('a new name is announced again', async () => {
