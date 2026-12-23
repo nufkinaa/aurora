@@ -87,6 +87,7 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
   private var stood: String? = null // what was asked for in the picture's place, because it did not come
   private var bare = false          // there is no picture: the sky alone
   private var asked = 0             // how often again, since there was none
+  private val again = Runnable { show() }
 
   // ---- the light ------------------------------------------------------------------------------
   private val horizon = Horizon()
@@ -103,6 +104,7 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
   private val spot = IntArray(2)
   private val shade = RectF()
   private val beside = RectF()
+  private val shadePaint = Paint(AuroraImages.BITMAP_PAINT)
   // light on light: the stars go on shining through it
   private val lightPaint = Paint(Paint.FILTER_BITMAP_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.SCREEN) }
 
@@ -171,6 +173,7 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
 
   private fun show() {
     val gen = ++generation
+    removeCallbacks(again)
     aim = null
     stood = null
     // Two titles stepped over before either loaded: the slot that was still empty is used again.
@@ -203,6 +206,7 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
             if (gen != generation) return
             if (bare && topAlpha >= 1.0) topAlpha = 0.0
             bare = false
+            removeCallbacks(again)
             slots[slot].there = true
             if (aim != null) return // (the page is back on the screen: this picture has been looked at)
             if (stands < 1) shine(gen, slot, at, headers)
@@ -217,7 +221,8 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
               post { if (gen == generation) submit(gen, fallbackUri, fallbackHeadersJson, fallbackBlur) }
             } else {
               none()
-              if (asked < AGAIN_MS.size) postDelayed({ if (gen == generation) show() }, AGAIN_MS[asked++])
+              removeCallbacks(again)
+              if (asked < AGAIN_MS.size) postDelayed(again, AGAIN_MS[asked++])
             }
           }
         })
@@ -343,7 +348,8 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
     if (childCount > 0 && stands < 1) picture(canvas, still)
     if (bare && (topAlpha >= 1.0 || !slots[1 - top].there)) return
     // (beside the words: the sky itself, which the picture's left side and its foot go over into)
-    AuroraBitmaps.raw(context, if (stands < 1) R.drawable.aurora_hero_side else R.drawable.aurora_hero_scrim)?.let { canvas.drawBitmap(it, null, shade, AuroraImages.BITMAP_PAINT) }
+    shadePaint.alpha = alpha8(if (bare) 1 - topAlpha else 1.0)
+    AuroraBitmaps.raw(context, if (stands < 1) R.drawable.aurora_hero_side else R.drawable.aurora_hero_scrim)?.let { canvas.drawBitmap(it, null, shade, shadePaint) }
     if (stands < 1) {
       // (the last one goes as the new picture comes)
       if (topAlpha < 1.0) light(canvas, 1 - top, 1 - topAlpha)
@@ -362,9 +368,9 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
     return opaque
   }
 
-  /** `k` of it: the last title's, and the new one's over it as far as that has come. */
+  /** `k` of it: the last title's, and the new one's over it as far as that has come. (The last one goes where none comes.) */
   private fun picture(canvas: Canvas, k: Double) {
-    if (topAlpha < 1.0) slot(canvas, 1 - top, alpha8(k))
+    if (topAlpha < 1.0) slot(canvas, 1 - top, alpha8(if (bare) k * (1 - topAlpha) else k))
     slot(canvas, top, alpha8(k * topAlpha))
   }
 
@@ -449,6 +455,7 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
 
   private fun release() {
     generation++
+    removeCallbacks(again)
     still()
     dropLink()
     for (s in slots) s.clear()
