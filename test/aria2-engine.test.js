@@ -77,3 +77,14 @@ test("a finished film without its resume file is checked and kept, not refused",
   assert.equal(await added("c", ["c.torrent", "Film/film.mkv", "Film.aria2"]), undefined, "half of it, with its resume file: goes on from there");
   assert.equal(await added("d", ["d.torrent", "Film/film.mkv"]), "true");
 });
+
+test("an engine that cannot be started is only that, and the next request tries again", async () => {
+  aria2.shutdown();
+  const was = children.length;
+  await aria2.status("gid1");
+  assert.equal(children.length, was + 1);
+  children.at(-1).emit("error", Object.assign(new Error("spawn aria2c ENOENT"), { code: "ENOENT" }));
+  assert.equal(aria2.running(), false);
+  await aria2.status("gid1");
+  assert.equal(children.length, was + 2);
+});

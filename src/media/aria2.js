@@ -122,6 +122,11 @@ const spawnDaemon = () => {
     console.warn(`[aria2] daemon exited (code ${code})`);
     if (proc === child) { proc = null; startup = null; }
   });
+  // (the program is not there any more, or was not let start: no "exit" follows)
+  child.on("error", (e) => {
+    console.warn(`[aria2] daemon could not be started: ${e.message}`);
+    if (proc === child) { proc = null; startup = null; }
+  });
   return child;
 };
 
