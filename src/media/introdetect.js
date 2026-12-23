@@ -1047,11 +1047,12 @@ const pass = async () => {
     });
   }
   // entries for episodes that left the library go with them, but never while a library
-  // folder cannot be read: an unplugged drive makes every episode on it "gone", and
-  // their timestamps took hours to work out
+  // folder cannot be read, or the walk found nothing in it (an unplugged drive leaves an
+  // empty folder behind, on Linux): every episode on it is "gone", and their timestamps
+  // took hours to work out
   const pruned = [];
-  let rootAway = false;
-  try { rootAway = require("../lib/libroots").missing().length > 0; } catch {}
+  let rootAway = config.LIBRARIES.shows.some((dir) => (scanner.rootFolders(dir) || [dir]).length === 0);
+  try { rootAway = rootAway || require("../lib/libroots").missing().length > 0; } catch {}
   for (const id of rootAway ? [] : Object.keys(store.data)) {
     if (!seen.has(id) && !scanner.resolve(id)) { delete store.data[id]; pruned.push(id); }
   }

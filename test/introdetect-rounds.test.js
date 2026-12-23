@@ -251,6 +251,28 @@ test("nothing is noted of an episode that failed while its drive was away, or a 
   assert.equal(I.store.data.e1.none, true, "there and unreadable: noted, tried again in a week");
 });
 
+test("an unplugged drive leaves an empty folder behind: what was measured of its episodes is kept", async () => {
+  const shows = config.LIBRARIES.shows;
+  config.LIBRARIES.shows = ["/lib"];
+  try {
+    library(["e1", "e2", "e3"]);
+    stub(libroots, "missing", () => []); // (the folder it was mounted on can be read)
+    await introdetect.run();
+    scanner.index.shows = [];
+    const were = files;
+    files = new Map();
+    stub(scanner, "rootFolders", () => []);
+    await introdetect.run();
+    assert.deepEqual(Object.keys(I.store.data).sort(), [...were.keys()]);
+    // a show that was deleted takes its times along, as ever
+    stub(scanner, "rootFolders", () => ["Another show"]);
+    await introdetect.run();
+    assert.deepEqual(Object.keys(I.store.data), []);
+  } finally {
+    config.LIBRARIES.shows = shows;
+  }
+});
+
 test("the first episode, there in three versions, is compared again when others come; so is one whose second read failed once", async () => {
   library(["e1", "c1", "d1"]); // (three files of episode 1)
   await introdetect.run();
