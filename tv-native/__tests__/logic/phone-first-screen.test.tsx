@@ -14,7 +14,7 @@ jest.mock('../../src/phone/ui/foot', () => ({useAboveDock: () => 0}));
 jest.mock('../../src/phone/ui/sides', () => ({useSides: () => ({out: null})}));
 
 import type {HomeHero} from '../../src/phone/ui/Hero';
-const {default: Hero, useHomeHero} = require('../../src/phone/ui/Hero') as typeof import('../../src/phone/ui/Hero');
+const {Say, useHomeHero} = require('../../src/phone/ui/Hero') as typeof import('../../src/phone/ui/Hero');
 
 const room = (width: number, height: number): HomeHero => {
   mockSize = {...mockSize, width, height};
@@ -25,7 +25,7 @@ const room = (width: number, height: number): HomeHero => {
 };
 const words = (low: HomeHero['low'], why: string | null) => {
   let t!: TestRenderer.ReactTestRenderer;
-  act(() => void (t = TestRenderer.create(<Hero item={{id: 'x', title: 'Dune', type: 'movie'} as never} height={300} low={low} why={why} facts={['2021', 'Drama']} />)));
+  act(() => void (t = TestRenderer.create(<Say item={{id: 'x', title: 'Dune', type: 'movie'} as never} low={low} why={why} facts={['2021', 'Drama']} />)));
   return JSON.stringify(t.toJSON());
 };
 
