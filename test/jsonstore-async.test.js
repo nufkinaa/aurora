@@ -393,3 +393,34 @@ test("switched on and off again while the first is being written: a flush does n
     rm(dir);
   }
 });
+
+test("what is due is not put off by a later save that may wait", async (t) => {
+  const dir = tmp();
+  const real = { ...I.aio };
+  const gates = [];
+  I.aio.open = async (...a) => { await new Promise((r) => gates.push(r)); return real.open(...a); };
+  const s = new JsonStore(path.join(dir, "cache", "watch.json"), {});
+  const gate = async () => { const until = Date.now() + 5000; while (!gates.length && Date.now() < until) await new Promise((r) => setImmediate(r)); return gates.shift(); };
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  try {
+    s.data.film = "started";
+    s.persist();
+    const first = await gate(); // on a slow disk
+    s.data.film = "stopped at 1:02:03";
+    s.save(); // matters: within 1.5 s
+    t.mock.timers.tick(I.DEBOUNCE_MS); // its time has come, the first is still being written
+    s.data.tick = 1;
+    s.save({ within: 3600 * 1000 }); // may wait
+    first();
+    const second = await gate();
+    assert.ok(second, "the write that was due follows at once");
+    second();
+    await s.idle();
+    assert.deepEqual(read(s.filePath), { film: "stopped at 1:02:03", tick: 1 });
+  } finally {
+    t.mock.timers.reset();
+    Object.assign(I.aio, real);
+    forget(s);
+    rm(dir);
+  }
+});

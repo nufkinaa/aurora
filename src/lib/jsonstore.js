@@ -1017,7 +1017,7 @@ class JsonStore {
       this._busy = null;
       if (this._again) {
         this._again = false;
-        if (this.dirty && !this.saveTimer) this._writeAsync();
+        this._writeDue();
       }
     });
     return p;
@@ -1055,7 +1055,7 @@ class JsonStore {
 
   // Write now, off the loop (no debounce). Returns the promise.
   persist() {
-    if (this.saveTimer) { clearTimeout(this.saveTimer); this.saveTimer = null; this.saveDueAt = 0; }
+    this._unarm();
     this.rev++;
     this._keys = null;
     this.dirty = true;
@@ -1113,9 +1113,23 @@ class JsonStore {
     if (this.retryTimer) return;
     this.retryTimer = setTimeout(() => {
       this.retryTimer = null;
-      if (this.dirty && !this.saveTimer) this._writeAsync();
+      this._writeDue();
     }, RETRY_LATER_MS);
     this.retryTimer.unref?.();
+  }
+
+  // A write whose time has come (it had to wait for another one, or failed). A save that
+  // may wait (`within`: up to an hour) goes along with it: it does not hold it up.
+  _writeDue() {
+    if (!this.dirty) return;
+    this._unarm();
+    this._writeAsync();
+  }
+
+  _unarm() {
+    if (this.saveTimer) clearTimeout(this.saveTimer);
+    this.saveTimer = null;
+    this.saveDueAt = 0;
   }
 
   // save(): written DEBOUNCE_MS from the first of a burst.
@@ -1149,11 +1163,7 @@ class JsonStore {
 
   // Write immediately (e.g. on shutdown)
   flush() {
-    if (this.saveTimer) {
-      clearTimeout(this.saveTimer);
-      this.saveTimer = null;
-      this.saveDueAt = 0;
-    }
+    this._unarm();
     return this._writeNow();
   }
 
