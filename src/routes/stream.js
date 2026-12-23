@@ -712,6 +712,11 @@ router.get("/stream/transcode/:id/jit/:file", async (req, res) => {
   const m = String(req.params.file).match(fmt ? /^seg(\d{5})\.m4s$/ : /^seg(\d{5})\.ts$/);
   const isInit = fmt && req.params.file === "init.mp4";
   if (!m && !isInit) return res.status(404).send("Not found");
+  // The client hanging up (a seek, a level change, the player closing) ends the wait for a piece
+  // still being made (jit.ensureSegment), and starts nothing. (Heard from here on: the film's
+  // index may have to be read first, from a disk that sleeps.)
+  let hungUp = false;
+  res.on("close", () => { if (!res.writableEnded) hungUp = true; });
   try {
     const st = fs.statSync(entry.path);
     const key = `${req.params.id}-${Math.floor(st.mtimeMs)}`;
@@ -744,6 +749,7 @@ router.get("/stream/transcode/:id/jit/:file", async (req, res) => {
       if (hw) dir += "-hw";
       if (input.enc.early) dir += "-early"; // (a Dolby Vision film still being read: media/dv5.js)
     }
+    if (hungUp) return;
     const job = jit.jobFor(dir, table, { enc: v !== "copy", hw });
     // &warm=1: a start is coming (the pointer is on Play, or the player is
     // still loading its playlists) — begin making this segment now, send
@@ -758,10 +764,6 @@ router.get("/stream/transcode/:id/jit/:file", async (req, res) => {
     const askedAt = Date.now();
     jit.noteViewer(job, viewerOf(req)); // (whose goodbye may stop this job's producers: jit.release)
     const onDisk = !isInit && fs.existsSync(jit.segPath(dir, parseInt(m[1], 10), fmt));
-    // The client hanging up (a seek, a level change, the player closing)
-    // ends the wait for a segment still being made — see jit.ensureSegment.
-    let hungUp = false;
-    res.on("close", () => { if (!res.writableEnded) hungUp = true; });
     const file = await timed(res, "seg", () => (isInit
       ? jit.ensureInit(dir, job, input, { gone: () => hungUp })
       : jit.ensureSegment(dir, job, input, parseInt(m[1], 10), { gone: () => hungUp })), onDisk ? "ready" : "made");
