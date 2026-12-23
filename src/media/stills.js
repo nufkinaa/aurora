@@ -19,12 +19,15 @@ const dateOf = (videoPath) => {
     return null;
   }
 };
-// What a film's still is kept under. (An HDR film's own word: those made before the colours
-// were mapped are grey, and are made again.)
+// What a film's still is kept under. (Two words for those made wrong before, so that they are made
+// again: an HDR film's were grey, a DVD's and a recording's squeezed.)
 const keyOf = (videoPath, mtime) => {
   const { video } = metadata.getCached(videoPath) || {};
-  return `${videoPath}|${mtime}${video && video.hdr ? "|sdr" : ""}`;
+  const narrow = video && (video.width === 1440 || (video.width > 0 && video.width <= 720));
+  return `${videoPath}|${mtime}${video && video.hdr ? "|sdr" : ""}${narrow ? "|dar" : ""}`;
 };
+// `w` wide, in the shape the film is shown in: the pixels of a DVD are not square.
+const scaleTo = (w) => `scale=${w}:round(${w / 2}/dar)*2`;
 const fileOf = (key) => path.join(STILL_DIR, require("crypto").createHash("md5").update(key).digest("hex") + ".jpg");
 
 // The folder keeps to so many files, about 25 KB each (a film's 100, an episode's 15): those
@@ -89,13 +92,13 @@ const generate = (videoPath, outFile) => {
   // (a film nobody has read yet: ten seconds in is a studio's name, or black)
   const meta = metadata.getCached(videoPath);
   const duration = meta ? meta.duration : 0;
-  return shoot(videoPath, duration > 120 ? Math.floor(duration * 0.22) : Math.floor(duration / 2) || 10, "scale=1280:-2", "3", "still", outFile, !meta);
+  return shoot(videoPath, duration > 120 ? Math.floor(duration * 0.22) : Math.floor(duration / 2) || 10, scaleTo(1280), "3", "still", outFile, !meta);
 };
 
 // A frame at roughly a given second, for the resume prompt. Bucketed to 10 s so a
 // slowly moving resume point doesn't make a new file on every save; 640px, as it is
 // a thumbnail.
-const generateAt = (videoPath, seconds, outFile) => shoot(videoPath, Math.max(0, Math.floor(seconds)), "scale=640:-2", "4", "frame", outFile);
+const generateAt = (videoPath, seconds, outFile) => shoot(videoPath, Math.max(0, Math.floor(seconds)), scaleTo(640), "4", "frame", outFile);
 
 // Where in an episode the apps ask for its picture (title/episodes.js, Episodes.tsx).
 const episodeSecond = (duration) => Math.max(30, Math.floor((duration || 600) * 0.12));

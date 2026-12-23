@@ -46,6 +46,35 @@ test("half a picture, left by a full disk or an ffmpeg that was stopped, is neve
   }
 });
 
+test("a DVD's film is shown in its own shape, not in that of its pixels", { skip: !config.FFMPEG }, async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-stills-"));
+  const video = path.join(dir, "Dvd.mkv");
+  const { execFileSync, spawnSync } = require("child_process");
+  execFileSync(config.FFMPEG, ["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=size=720x576:rate=5:duration=4", "-vf", "setsar=64/45", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", video], { windowsHide: true });
+  const had = config.ffmpegAvailable;
+  config.ffmpegAvailable = true;
+  t.mock.method(require("../src/media/tonemap"), "picture", async (_f, scale) => ({ vf: scale }));
+  const seen = [];
+  t.after(() => {
+    config.ffmpegAvailable = had;
+    delete metadata._store.data[video];
+    for (const f of seen) fs.rmSync(f, { force: true });
+    fs.rmSync(dir, { recursive: true, force: true });
+    stills._internals.made.clear();
+  });
+  metadata._store.data[video] = { duration: 4 };
+  const squeezed = await stills.getStill(video);
+  metadata._store.data[video] = { duration: 4, video: { width: 720, height: 576 } };
+  const sizes = [];
+  for (const f of [await stills.getStill(video), await stills.getFrame(video, 1)]) {
+    seen.push(f);
+    sizes.push((/Video: [^\n]*?, (\d+x\d+)/.exec(spawnSync(config.FFMPEG, ["-hide_banner", "-i", f], { windowsHide: true, encoding: "utf8" }).stderr) || [])[1]);
+  }
+  seen.push(squeezed);
+  assert.deepEqual(sizes, ["1280x720", "640x360"]);
+  assert.notEqual(seen[0], squeezed, "the squeezed ones made before are not shown any more");
+});
+
 test("a frame somebody else asks for while it is being written is waited for", async (t) => {
   let half;
   const written = new Promise((r) => { half = r; });
