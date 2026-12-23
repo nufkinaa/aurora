@@ -123,6 +123,15 @@ describe('the lies', () => {
     expect(lieFrom(film, pass, facts)).toBeNull();
     expect(lieFrom(refused('MediaCodecVideoRenderer', 'video/hevc, hvc1.2.4.L153.90'), pass, facts)).toEqual({video: ['hevc:main10']});
   });
+  test('a Dolby Vision decoder that will not start: that Dolby Vision, never HDR10', () => {
+    const film = refused('MediaCodecVideoRenderer', 'video/dolby-vision, dvhe.05.06');
+    expect(lieFrom(film, pass, facts)).toEqual({video: ['dv:5']});
+    const box: NativeAv = {video: {hevc: {profiles: ['main', 'main10']}}, dv: [5, 8], hdr: ['dv', 'hdr10']};
+    expect(buildReport(box, {video: ['dv:5']})).toMatchObject({video: {hevc: {profiles: ['main', 'main10']}}, dv: [8], hdr: ['dv', 'hdr10']});
+    // the only one it had: it shows no Dolby Vision at all (an empty list alone reads as "not known")
+    expect(buildReport({...box, dv: [5]}, {video: ['dv:5']})).toMatchObject({dv: [], hdr: ['hdr10']});
+    expect(buildReport({...box, dv: []})).toMatchObject({dv: [], hdr: ['dv', 'hdr10']});
+  });
   test('one film over the decoder’s size or rate does not condemn the others of its kind', () => {
     expect(lieFrom(refused('MediaCodecVideoRenderer', 'video/hevc, hvc1.2.4.H186.90', 'NO_EXCEEDS_CAPABILITIES'), pass, facts)).toBeNull();
   });

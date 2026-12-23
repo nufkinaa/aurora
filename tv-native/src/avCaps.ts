@@ -36,7 +36,7 @@ export type NativeAv = {
 
 /** What this box was caught lying about (kept on the box, av.ts): a codec it
  *  said it decodes / passes through, and then could not. `video` entries are
- *  "codec" or "codec:profile" ("hevc:main10"). */
+ *  "codec" or "codec:profile" ("hevc:main10", "dv:5"). */
 export type Lies = {passthrough?: string[]; decode?: string[]; video?: string[]};
 
 type CapsReport = {
@@ -99,6 +99,8 @@ export const buildReport = (n: NativeAv | null | undefined, lies: Lies = {}, cli
     if (list(c.profiles).length && !profiles.length) continue;
     video[codec] = {...c, profiles};
   }
+  const saidDv = Array.isArray(src.dv) ? src.dv.filter(x => typeof x === 'number') : [];
+  const dv = saidDv.filter(x => !lieVideo.includes(`dv:${x}`));
   const lieDec = list(lies.decode);
   const liePass = list(lies.passthrough);
   // E-AC-3 that cannot be passed through cannot carry Atmos (JOC) through either
@@ -106,8 +108,8 @@ export const buildReport = (n: NativeAv | null | undefined, lies: Lies = {}, cli
   const out: CapsReport = {
     client,
     video,
-    hdr: list(src.hdr),
-    dv: Array.isArray(src.dv) ? src.dv.filter(x => typeof x === 'number') : [],
+    hdr: list(src.hdr).filter(x => x !== 'dv' || dv.length || !saidDv.length),
+    dv,
     audio: {decode: list(src.audioDecode).filter(x => !lieDec.includes(x)), passthrough: pass},
     containers: Object.fromEntries(CONTAINERS.map(c => [c, true as const])),
   };
@@ -255,6 +257,8 @@ export const lieFrom = (
     const videoSide = /MediaCodecVideoRenderer/i.test(detail) || (/video\//i.test(detail) && !/MediaCodecAudioRenderer/i.test(detail));
     const audioSide = !videoSide && /audio\/|MediaCodecAudioRenderer/i.test(detail);
     if (audioSide) return play.audio === 'decode' && facts.audioCodec ? {decode: [facts.audioCodec]} : null;
+    const dv = /video\/dolby-vision, d\w+\.(\d+)/i.exec(detail);
+    if (dv) return {video: [`dv:${Number(dv[1])}`]};
     if (videoSide && facts.videoCodec) return {video: [facts.videoProfile ? `${facts.videoCodec}:${facts.videoProfile}` : facts.videoCodec]};
   }
   return null;
