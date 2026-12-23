@@ -28,6 +28,17 @@ const put = (...rel) => { const f = path.join(...rel); fs.mkdirSync(path.dirname
 const rows = downloads.rawJobs;
 after(() => { downloads.rawJobs = rows; });
 
+test("before the library was read, a drive is not \"empty\": it is not taken out of use", async () => {
+  await I.round({ all: true });
+  const r = await drives.stopUsing(path.resolve(B), "remove");
+  assert.ok(r.error, JSON.stringify(r));
+  I.data().evacuate = { [path.resolve(B)]: { since: 1, moved: 0, left: 3, noNewBefore: false } }; // (a server that restarted while B's titles were moving away)
+  assert.equal(drives.mover().planNext(), null);
+  assert.ok(I.data().evacuate[path.resolve(B)], "still being emptied");
+  assert.equal(config.LIBRARIES.movies.length, 2);
+  I.data().evacuate = {};
+});
+
 test("a show with only its later season on a drive counts there: the drive is not empty", async () => {
   put(lib(A, "Shows"), "Long Show", "Season 01", "Long Show S01E01.mkv");
   put(lib(B, "Shows"), "Long Show", "Season 02", "Long Show S02E01.mkv");

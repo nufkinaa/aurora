@@ -111,8 +111,10 @@ const deps = {
   },
   configFile: () => path.join(configLib().HOME, "config.json"),
   titlesUnder: (dirs) => {
-    // titles (a film, a show with any of its episodes) with a file under one of `dirs`, from the index, no disk
+    // titles (a film, a show with any of its episodes) with a file under one of `dirs`, from the
+    // index, no disk; null before the library was read (which is not "none")
     const scanner = require("../../media/scanner");
+    if (!scanner.index.scannedAt) return null;
     const at = dirs.map((d) => path.join(d, path.sep)); // (as the scanner's paths begin)
     const here = (x) => { const e = scanner.resolve(x.id); return !!e && at.some((a) => e.path.startsWith(a)); };
     return scanner.index.movies.filter(here).length + scanner.index.shows.filter((s) => (s.seasons || []).some((se) => (se.episodes || []).some(here))).length;
@@ -146,9 +148,10 @@ const deps = {
   },
   // ---- for the mover (mover.js) ----
   // the titles of the library, one per folder in one library folder (a show in two
-  // library folders is two)
+  // library folders is two); null before the library was read
   libraryTitles: () => {
     const scanner = require("../../media/scanner");
+    if (!scanner.index.scannedAt) return null;
     const profiles = require("../../profiles");
     const libroots = require("../libroots");
     const config = configLib();
@@ -436,7 +439,7 @@ const stepAlert = (drive) => {
   const id = `drive:${drive.id}`;
   const name = `Storage drive ${drive.mount}`;
   if (send.type === "down") {
-    const titles = titlesOn(drive);
+    const titles = titlesOn(drive) || 0;
     const tried = state.viewers.length;
     deps.announce(id, name, "alert", "critical",
       `Storage drive ${drive.mount} isn't answering since ${clock(state.downSince)} — ${titles} title${titles === 1 ? "" : "s"} can't play.` +
@@ -452,7 +455,7 @@ const titlesOn = (drive, now = deps.now(), fresh = false) => {
   if (!fresh && hit && now - hit.at < 30 * SEC) return hit.n;
   const dirs = dirsOn(drive).filter((d) => d.kind === "movies" || d.kind === "shows").map((d) => d.dir);
   const n = dirs.length ? deps.titlesUnder(dirs) : 0;
-  live.titles.by.set(drive.id, { at: now, n });
+  if (n != null) live.titles.by.set(drive.id, { at: now, n });
   return n;
 };
 
@@ -852,7 +855,7 @@ const removeLibrariesFromConfig = (dirs) => writeConfig((cfg) => {
   }
 });
 const finishRemove = (id, { moved = 0, forced = false } = {}) => {
-  const titles = titlesOn(live.drives.find((d) => d.id === id) || { id }, deps.now(), true);
+  const titles = titlesOn(live.drives.find((d) => d.id === id) || { id }, deps.now(), true) || 0;
   const libs = libraryDirsOf(id);
   const dirs = libs.map((d) => d.dir);
   const config = configLib();
@@ -907,6 +910,7 @@ const stopUsing = async (id, how = "remove") => {
   // what the server knows of the drive without touching it
   const answeringNow = stateOf(id).answering !== false && !drive.gone;
   const n = titlesOn(drive, deps.now(), true);
+  if (n == null) return { error: "The library is still being read — try again in a minute." };
   // the data folder or the staging folder there: Aurora itself needs the drive
   const own = dirsOn(drive).filter((x) => x.kind === "data");
   if (own.length) return { error: "Aurora's own data folder is on this drive — it can't stop using it." };

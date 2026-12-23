@@ -124,6 +124,9 @@ module.exports = (ctx) => {
     const playing = playingIds();
     // 1. evacuations first: a drive the admin is taking out of use
     for (const [id, ev] of Object.entries(evac())) {
+      // (a drive that is away, or a library not read yet after a start, is not an empty one)
+      if (!answering(id)) { ev.why = "the drive isn't answering"; continue; }
+      if (!all()) return null;
       const left = titlesOn(id, all());
       ev.left = left.length;
       if (!left.length) {
@@ -131,7 +134,6 @@ module.exports = (ctx) => {
         else ev.why = "waits for a download that is landing there";
         continue;
       }
-      if (!answering(id)) { ev.why = "the drive isn't answering"; continue; }
       const ready = left.filter((t) => !t.downloading && !t.ids.some((x) => playing.has(x)));
       if (!ready.length) { ev.why = "its titles are being played or downloaded"; continue; }
       let pickT = null;
@@ -150,6 +152,7 @@ module.exports = (ctx) => {
     const fs_ = infos.find((d) => d.id === fast);
     const need = rules.coldNeed(fs_, !!m.coldActive[fast]);
     if (!need) { delete m.coldActive[fast]; return null; }
+    if (!all()) return null;
     m.coldActive[fast] = true;
     const fastScore = fs_.score == null ? 50 : fs_.score;
     const cands = rules.coldTitles(titlesOn(fast, all()).map((t) => ({ ...t, playing: t.ids.some((x) => playing.has(x)), skipUntil: m.skip[t.id] || 0 })), { now: now(), idleDays: L.idleDays });
