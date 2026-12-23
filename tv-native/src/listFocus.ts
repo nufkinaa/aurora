@@ -27,6 +27,7 @@ export function useListFocus(firstRow: number, toStart: () => void) {
     [nodes, setters],
   );
   const at = useRef(0);
+  if (!firstRow) at.current = 0; // (nothing in it: the next one begins at its beginning)
   const first = useRef(firstRow);
   first.current = firstRow;
   const above = useRef(false); // the focus went up from the first row, to the page's head

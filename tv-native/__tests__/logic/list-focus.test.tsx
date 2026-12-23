@@ -62,6 +62,16 @@ test('up from the fifth poster to the genres, and the next genre has three: Back
   expect(back()).toBe(false);
 });
 
+test('the microphone, pressed far down in the results: Back leaves from the new answer', () => {
+  show(18, 6);
+  focus(13);
+  now(0, 0); // (it listens: nothing is shown)
+  focus(); // (the field, then the answer's own Play)
+  now(18, 6);
+  expect(back()).toBe(false);
+  expect(asked).toEqual([]);
+});
+
 test('a panel over the page: Back closes it, also when the list under it has changed meanwhile', () => {
   show(18, 5);
   focus(13);
