@@ -55,7 +55,7 @@ html.film { overflow: hidden; }
 
 /* ---------- small things over the picture ---------- */
 .player-note { position: absolute; z-index: 4; left: var(--side); bottom: calc(var(--deck) + var(--safe-b)); max-width: min(560px, calc(100vw - 2 * var(--side))); display: flex; align-items: center; gap: 14px; padding: 0 18px; min-height: 48px; font-weight: 580; border-radius: var(--r-btn); corner-shape: squircle; background: var(--glass); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); box-shadow: var(--glass-edge); animation: toast-in var(--t-in) var(--ease); }
-.player.panel-open .player-note { top: calc(76px + var(--safe-t)); bottom: auto; } /* (a panel, or the subtitles beside it, are where it stands) */
+.player.panel-open .player-note { top: calc(var(--news, 76px) + var(--safe-t)); bottom: auto; } /* (a panel, or the subtitles beside it, are where it stands) */
 .player-note:empty { display: none; } .player-note span:empty { display: none; } .note-act { min-height: 48px; font-weight: 700; white-space: nowrap; } @media (hover: hover) { .note-act:hover { text-decoration: underline; text-underline-offset: 3px; } }
 body:has(.player) #toasts { bottom: calc(128px + var(--safe-b)); } /* (the rest of the site's news: above the controls too) */
 .player-skipspot { position: absolute; z-index: 4; right: var(--side); bottom: calc(var(--deck) + var(--safe-b)); display: flex; align-items: center; gap: 8px; } .skip-intro { min-height: 50px; animation: fade-in 200ms; }
@@ -149,11 +149,11 @@ body:has(.player) #toasts { bottom: calc(128px + var(--safe-b)); } /* (the rest 
   .player-card:not(.big, .end-card) { left: var(--side); width: auto; grid-template-columns: auto 1fr auto; } .player-card:not(.big) > .card-do { grid-column: auto; }
 }
 @media (--phone) {
-  .player { --side: 16px; --deck: 116px; } .player-top { gap: 6px; padding-left: 8px; padding-right: 8px; padding-top: calc(8px + var(--safe-t)); } .player-name { font-size: 1.1rem; } .player-sub { font-size: .96rem; }
+  .player { --side: 16px; --deck: 116px; --news: 84px; } .player-top { gap: 6px; padding-left: 8px; padding-right: 8px; padding-top: calc(8px + var(--safe-t)); } .player-name { font-size: 1.1rem; } .player-sub { font-size: .96rem; }
   .player-controls { padding-bottom: calc(8px + var(--safe-b)); } .player-tools { gap: 0; } .track-row { gap: 10px; } .track-time { font-size: .92rem; min-width: 2.9em; }
   .player-ring { width: 104px; height: 104px; margin: -52px; } .player-skip { top: calc(50% - 58px); left: 24%; } .player-skip.fwd { left: 76%; } /* (above the jumps, not on them) */
   .player-note { bottom: calc(var(--deck) + var(--safe-b) + var(--over, 0px)); }
-  .player:has(.player-card:not(.big)) .player-note { top: calc(76px + var(--safe-t)); bottom: auto; } /* (above the next card lie the keys: a finger on Back 10 seconds started the film over) */
+  .player:has(.player-card:not(.big)) .player-note { top: calc(var(--news) + var(--safe-t)); bottom: auto; } /* (above the next card lie the keys: a finger on Back 10 seconds started the film over) */
   .player-panel, .player-panel.at-sound, .player-panel.at-episodes { left: 0; right: 0; bottom: 0; width: auto; max-width: none; max-height: 68dvh; padding: 14px 10px calc(16px + var(--safe-b)); border-radius: var(--r-panel) var(--r-panel) 0 0; animation-name: sheet-in; animation-duration: 280ms; } .player-panel.at-sound { display: block; } .player-panel.at-sound > section:nth-child(n) { width: auto; } .at-sound > section + section { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); }
   .player-panel.leaving { opacity: 1; transform: translateY(100%); } .player-panel::before { position: relative; z-index: 2; } /* (the handle lies over the row of seasons) */ .season-row { margin-left: -10px; margin-right: -10px; padding-left: 23px; padding-right: 23px; }
   .player :is(video, .player-hold) { transition: transform 280ms var(--ease), opacity 240ms; } .player.panel-open :is(video, .player-hold) { transform: translateY(var(--up, 0)); } /* (panels.js giveWay) */
@@ -167,8 +167,8 @@ body:has(.player) #toasts { bottom: calc(128px + var(--safe-b)); } /* (the rest 
 @media (--phone), (max-height: 500px) { .player.panel-open :is(.player-top > :nth-child(n + 2), .player-card:not(.big)) { visibility: hidden; } }
 /* A phone on its side: little height, so everything stands closer, and a panel may take the whole side */
 @media (max-height: 500px) {
-  .player { --deck: 100px; } .player-top { padding-top: calc(6px + var(--safe-t)); } .player-controls { padding-bottom: calc(4px + var(--safe-b)); }
-  .player-note { top: calc(76px + var(--safe-t)); bottom: auto; min-height: 44px; } .note-act { min-height: 44px; } .party-wait { top: auto; bottom: calc(var(--deck) + var(--safe-b)); left: var(--side); } /* (news under the title: lower down it lay over Back 10 seconds) */
+  .player { --deck: 100px; --news: 62px; } .player-top { padding-top: calc(6px + var(--safe-t)); } .player-controls { padding-bottom: calc(4px + var(--safe-b)); }
+  .player-name { -webkit-line-clamp: 1; } .player-note { top: calc(var(--news) + var(--safe-t)); bottom: auto; min-height: 44px; } .note-act { min-height: 44px; } .party-wait { top: auto; bottom: calc(var(--deck) + var(--safe-b)); left: var(--side); } /* (news between the title, on one line here, and the keys: lower down it lay over Back 10 seconds) */
   .player:has(.player-card:not(.big)) .player-keys { justify-self: start; gap: 8px; } /* (228px: beside the card, not under it) */
   .player-card { width: min(360px, 60vw, calc(100vw - 2 * var(--side) - 240px)); padding: 12px; gap: 10px 14px; } .player-card.end-card { width: min(400px, 60vw); } .player-card .btn { min-height: 44px; } .card-art { width: 84px; }
   .player-panel:nth-child(n) { bottom: calc(8px + var(--safe-b)); right: calc(8px + var(--safe-r)); max-height: calc(100% - 16px - var(--safe-t) - var(--safe-b)); }

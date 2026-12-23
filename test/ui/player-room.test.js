@@ -27,41 +27,41 @@ const stop = async (page) => {
 const covered = (page) => page.evaluate(() => [...document.querySelectorAll(".player-keys button")].flatMap((key) => {
   const b = key.getBoundingClientRect();
   let over = 0;
-  for (let x = 1; x < 8; x++) for (let y = 1; y < 8; y++) {
-    const at = document.elementFromPoint(b.left + (b.width * x) / 8, b.top + (b.height * y) / 8);
+  for (let x = 0; x < 7; x++) for (let y = 0; y < 7; y++) {
+    const at = document.elementFromPoint(b.left + 1 + ((b.width - 2) * x) / 6, b.top + 1 + ((b.height - 2) * y) / 6);
     if (at && at.closest(".player-note")) over++;
   }
   return over ? [`${key.getAttribute("aria-label")}: ${over} of 49 places`] : [];
 }));
 
-ui.test("news never lies over the big keys: a finger on Back 10 seconds does not start the film over", { viewport: { width: 568, height: 320 }, device: FINGER, timeout: 100000 }, async ({ page, srv, lib, api, signIn, freshProfile }) => {
-  // [width, height, the strip at the bottom, the strips at the sides]
-  const held = async (id, long, sizes, card) => {
-    for (const [width, height, b, sides] of sizes) {
-      // (somebody new each time: leaving a film keeps its place)
-      const me = await freshProfile();
-      await api.setProgress(me, id, 20, long);
-      await page.goto("about:blank");
-      await page.setViewportSize({ width, height });
-      await signIn(me);
-      await goto(page, srv, "#/movies");
-      await edges(page, b, sides);
-      await goto(page, srv, `#/play/${id}`, { selector: "#app .player video" });
-      await page.waitForSelector(".player-note:has-text('Start over')", { timeout: 30000 });
-      if (card) await page.waitForSelector(".player-card", { timeout: 20000 });
-      await staysAwake(page);
-      // (at rest: the news slides in from a little below)
-      await page.waitForFunction(() => !document.querySelector(".player").matches(".quiet, .waiting") && !document.querySelector(".player-note").getAnimations().length);
-      const over = await covered(page);
-      assert.match(await page.textContent(".player-note"), /Start over/, "the news was gone before it was looked at");
-      assert.deepEqual(over, [], `${width}x${height}`);
-      const note = await page.locator(".player-note").boundingBox();
-      assert.ok(note.y >= 0 && note.x >= sides && note.x + note.width <= width - sides, `${width}x${height}: ${JSON.stringify(note)}`);
-    }
-  };
-  await held(lib.film1.id, 60, [[568, 320, 0, 0], [812, 335, 21, 44], [852, 393, 21, 59]]);
-  // (with the next episode's card there is less room, on a phone held upright too)
-  await held(lib.e1.id, 45, [[568, 320, 0, 0], [320, 568, 0, 0], [375, 667, 0, 0]], true);
+// [the film or the episode, width, height, the strip at the bottom, the strips at the sides]. At 16
+// seconds the episode has the next one's card up: then there is the least room, held upright too.
+for (const [what, width, height, b, sides] of [
+  ["film1", 568, 320, 0, 0], ["film1", 812, 335, 21, 44], ["film1", 852, 393, 21, 59],
+  ["e1", 568, 320, 0, 0], ["e1", 812, 335, 21, 44], ["e1", 320, 568, 0, 0], ["e1", 375, 667, 0, 0],
+]) ui.test(`news never lies over the big keys, so a finger on Back 10 seconds does not start the film over: ${what === "e1" ? "an episode with the next one's card" : "a film"}, ${width}x${height}`, { viewport: { width, height }, device: FINGER }, async ({ page, srv, lib, api, signIn, freshProfile }) => {
+  const me = await freshProfile();
+  await api.setProgress(me, lib[what].id, 20, what === "e1" ? 45 : 60);
+  await signIn(me);
+  await goto(page, srv, "#/movies");
+  await edges(page, b, sides);
+  await goto(page, srv, `#/play/${lib[what].id}`, { selector: "#app .player video" });
+  await page.waitForSelector(".player-note:has-text('Start over')", { timeout: 30000 });
+  if (what === "e1") await page.waitForSelector(".player-card", { timeout: 20000 });
+  await staysAwake(page);
+  // (at rest: the news slides in from a little below)
+  await page.waitForFunction(() => !document.querySelector(".player").matches(".quiet, .waiting") && !document.querySelector(".player-note").getAnimations().length);
+  const over = await covered(page);
+  assert.match(await page.textContent(".player-note"), /Start over/, "the news was gone before it was looked at");
+  assert.deepEqual(over, []);
+  const note = await page.locator(".player-note").boundingBox();
+  assert.ok(note.x >= sides && note.x + note.width <= width - sides, JSON.stringify(note));
+  // (nor over the title, a long one too)
+  const title = await page.evaluate(() => {
+    document.querySelector(".player-name").textContent = "The Extraordinarily Long Journey of Benjamin Weissenfeld and His Brothers";
+    return document.querySelector(".player-title").getBoundingClientRect().bottom;
+  });
+  assert.ok(title <= note.y, `the title ends at ${title}, the news begins at ${note.y}`);
 });
 
 ui.test("“Who is this?” stands on one line beside an episode's buttons, on the narrowest phone too", { viewport: { width: 320, height: 568 }, device: FINGER }, async ({ page, srv, lib, signIn, freshProfile }) => {
