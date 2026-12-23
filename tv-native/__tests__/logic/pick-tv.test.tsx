@@ -66,6 +66,7 @@ let answers: {path: string; go: (status?: number) => void}[] = [];
 const sent: string[] = [];
 const server: Record<string, unknown> = {};
 let hold = false; // answers wait for the test
+let coming = 0; // answers on their way
 class Xhr {
   readyState = 0;
   status = 0;
@@ -97,12 +98,20 @@ class Xhr {
       this.onload?.();
     };
     if (hold) answers.push({path, go});
-    else setTimeout(go, 0);
+    else {
+      coming++;
+      setTimeout(() => (coming--, go()), 0);
+    }
   }
 }
 (globalThis as unknown as {XMLHttpRequest: unknown}).XMLHttpRequest = Xhr;
 
-const flush = () => act(async () => void (await new Promise<void>(r => setTimeout(r, 30))));
+// (a busy machine: an answer, and what is asked because of it, can take longer than that)
+const flush = () =>
+  act(async () => {
+    do await new Promise<void>(r => setTimeout(r, 30));
+    while (coming);
+  });
 const rest = () =>
   act(async () => {
     const now = [...mockStill];

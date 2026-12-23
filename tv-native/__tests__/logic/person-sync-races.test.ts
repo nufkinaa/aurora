@@ -13,7 +13,7 @@ const {_personInternals, enterPerson, leavePerson, onPersonPrefs, personNow, ref
 type Said = Record<string, unknown>;
 type Ask = {id: string; prefs?: Said; answer: (() => void) | null; drop: () => void};
 const flush = async () => {
-  for (let i = 0; i < 12; i++) await new Promise<void>(r => setTimeout(() => r(), 0));
+  for (let i = 0; i < 12; i++) await new Promise<void>(r => setImmediate(() => r())); // (a timer of 0 ms is 15 ms on Windows)
 };
 const record = (id = 'p1') => JSON.parse(store.get(`aurora.person.${id}`)!);
 
