@@ -12,7 +12,7 @@ import {showToast} from '../toast';
 import theme from '../theme';
 import {airedOf, asCard, copiesOf, Ep, epCode, epName, fileOf, isWatched, LIKED, progressOf, upTo} from './data';
 import type {TitlePage} from './usePage';
-import {openVersions} from './Versions';
+import {openVersions, useAskAhead} from './Versions';
 
 type Lines = (React.ReactElement | false | null | undefined)[];
 
@@ -40,6 +40,7 @@ function More({page}: {page: TitlePage}) {
   const at = ep ? epCode(ep) : null;
   const aired = season ? airedOf(season) : [];
   const all = aired.length > 0 && aired.every(e => isWatched(t, state, e));
+  const ahead = useAskAhead(page, ep);
 
   return (
     <Sheet title={t.name} onClose={closeOverlay}>
@@ -49,7 +50,7 @@ function More({page}: {page: TitlePage}) {
           <Line key="trailer" icon="film" label="Trailer" uiId="detail.trailer" onPress={then(() => openTrailer(t.trailers, t.name, {imdbId: t.imdbId, type: t.isShow ? 'show' : 'movie', year: t.year}))} />
         ),
         ((canGet && !kids && (!t.isShow || !!ep)) || copies > 1) && (
-          <Line key="versions" icon="reel" label="Versions" value={at || (copies > 1 ? String(copies) : null)} uiId="detail.sources" onPress={then(() => openVersions(page, ep))} />
+          <Line key="versions" icon="reel" label="Versions" value={at || (copies > 1 ? String(copies) : null)} uiId="detail.sources" onFocusChange={ahead} onPress={then(() => openVersions(page, ep))} />
         ),
         !t.isShow && <Line key="seen" icon={seen ? 'close' : 'check'} label={seen ? 'Mark as not watched' : 'Mark as watched'} uiId="detail.watched" onPress={now(() => page.mark([null], !seen))} />,
         aired.length > 0 && (
@@ -87,6 +88,7 @@ function EpisodeMenu({page, ep}: {page: TitlePage; ep: Ep}) {
   const seen = isWatched(t, state, ep);
   const p = seen ? null : progressOf(t, state, ep);
   const file = ep.local;
+  const ahead = useAskAhead(page, ep);
   const name = `${t.name}, ${epCode(ep)}`;
   return (
     <Sheet
@@ -104,7 +106,7 @@ function EpisodeMenu({page, ep}: {page: TitlePage; ep: Ep}) {
         ),
         !!p && p.position > 10 && <Line key="restart" icon="refresh" label="Start from the beginning" uiId="detail.restart" onPress={now(() => page.play(ep, true))} />,
         ((page.canGet && !page.kids) || ep.files.length > 1) && (
-          <Line key="versions" icon="reel" label="Versions" value={ep.files.length > 1 ? String(ep.files.length) : null} uiId="detail.sources" onPress={then(() => openVersions(page, ep))} />
+          <Line key="versions" icon="reel" label="Versions" value={ep.files.length > 1 ? String(ep.files.length) : null} uiId="detail.sources" onFocusChange={ahead} onPress={then(() => openVersions(page, ep))} />
         ),
         !!file && canReplace(page, file.id) && (
           <Line key="wrong" icon="warning" label="Something wrong with this one?" uiId="detail.episode.replace" onPress={then(() => openReplace({libraryId: file.id, title: name}))} />

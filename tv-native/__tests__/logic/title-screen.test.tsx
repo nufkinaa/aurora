@@ -3,19 +3,20 @@
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 
+const mockBacks: (() => void)[] = []; // who hears Back, the last one first
 jest.mock('react-native', () => ({
   ...jest.requireActual('./rn-stub.js'),
   ActivityIndicator: 'ActivityIndicator',
   ScrollView: 'ScrollView',
-  FlatList: (p: {data: unknown[]; renderItem: (o: {item: unknown; index: number}) => unknown}) => p.data.map((item, index) => p.renderItem({item, index})),
-  BackHandler: {addEventListener: () => ({remove: () => {}})},
+  FlatList: (p: {data: unknown[]; renderItem: (o: {item: unknown; index: number}) => unknown}) => p.data.map((item, index) => jest.requireActual('react').cloneElement(p.renderItem({item, index}), {key: index})),
+  BackHandler: {addEventListener: (_: string, fn: () => void) => (mockBacks.push(fn), {remove: () => void mockBacks.splice(mockBacks.indexOf(fn), 1)})},
 }));
 jest.mock('../../src/components/Focusable', () => {
   const R = jest.requireActual('react');
   return {
     __esModule: true,
     default: ({ref, invert, children, ...p}: Record<string, unknown>) => {
-      R.useImperativeHandle(ref, () => ({requestTVFocus: () => {}}));
+      R.useImperativeHandle(ref, () => ({requestTVFocus: () => {}}), []);
       return R.createElement('Focusable', p, typeof invert === 'function' ? invert('#fff') : (children as never));
     },
   };
@@ -207,6 +208,21 @@ describe('a film with three copies', () => {
     await flush(300);
     await press('detail.play');
     expect(nav.push).toHaveBeenLastCalledWith('Player', expect.objectContaining({id: 'small'}));
+  });
+  test('the remote rests on Versions: what is out there is asked for before the press', async () => {
+    const asked = jest.fn(async () => ({streams: [], release: null}));
+    (api as never as Any).torrentSources = asked;
+    await open({id: 'best', type: 'movie', title: 'The Film'});
+    await press('detail.more');
+    mockRest.held = new Set();
+    const line = () => pressable('detail.sources')[0].props;
+    await act(async () => line().onFocusChange(true));
+    await act(async () => line().onFocusChange(false)); // (only passed by)
+    expect(mockRest.held.size).toBe(0);
+    await act(async () => line().onFocusChange(true));
+    expect(asked).not.toHaveBeenCalled();
+    await act(async () => [...mockRest.held!].forEach(fn => fn()));
+    expect(asked).toHaveBeenCalledTimes(1);
   });
 });
 

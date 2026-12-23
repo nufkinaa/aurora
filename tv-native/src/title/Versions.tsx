@@ -1,7 +1,7 @@
 // The one door to every copy of a film or an episode. What is here comes first, ticked where Play goes;
 // pressing another plays it, and it stays the choice on every device. Under it a few plain ones to get,
 // and every file for who wants to look.
-import React, {useCallback, useEffect, useMemo, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {ActivityIndicator, FlatList, StyleSheet} from 'react-native';
 import Line from '../components/Line';
 import Sheet, {LIST_FADE, Group, Say, sheetStyles, Wrong} from '../components/Sheet';
@@ -9,6 +9,7 @@ import Words from '../components/Words';
 import type {Copy, Stream} from '../api';
 import {closeOverlay, openPanel} from '../overlay';
 import {isEarly} from '../releaseWords';
+import {whenSettled} from '../settle';
 import theme from '../theme';
 import {copiesOf, copyWords, Ep, epCode, fileOf, tierOf} from './data';
 import {choiceWords, fileWords, jobOf, plainChoices, sizeWords, warnWords} from './get';
@@ -19,6 +20,17 @@ const SHARPNESS = ['2160p', '1080p', '720p', 'SD'];
 
 /** `all`: at every file at once, for when nothing fits by itself. */
 export const openVersions = (page: TitlePage, ep: Ep | null, all = false) => openPanel(<Versions page={page} ep={ep} all={all} />);
+
+/** For the line that opens it: while focus rests there what is out there is asked for already (a search takes
+ *  seconds, and api.ts keeps the answer). */
+export function useAskAhead(page: TitlePage, ep: Ep | null) {
+  const off = useRef<(() => void) | null>(null);
+  useEffect(() => () => off.current?.(), []);
+  return (on: boolean) => {
+    off.current?.();
+    off.current = on && page.canGet && !page.kids ? whenSettled(() => void look(page.t, ep)) : null;
+  };
+}
 
 function Versions({page, ep, all}: {page: TitlePage; ep: Ep | null; all: boolean}) {
   const {t} = page;
