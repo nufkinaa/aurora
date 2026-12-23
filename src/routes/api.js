@@ -126,6 +126,13 @@ const kidsGate = kids.createGate({
   },
 });
 router.use(kidsGate);
+// The titles under an empty search box (below) leave out what the one who asks has finished:
+// asked in another person's name, they would say what that person has.
+router.get("/api/popular", (req, res, next) => {
+  const who = String(req.query.profile || "");
+  req.query.profile = authzLib().mayActAs(req, who) ? who : "";
+  next();
+});
 
 // ---------- skip intro ----------
 // One intro range per SHOW, marked once by anyone in the household from the

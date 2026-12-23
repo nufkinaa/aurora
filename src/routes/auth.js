@@ -148,13 +148,15 @@ router.post("/api/auth/login", async (req, res) => {
 });
 
 router.post("/api/auth/logout", (req, res) => {
-  // "Sign out" on the pick-a-new-password screen: the unlock token of a profile that
-  // owes a new password goes too (an unclaimed profile has no session, the token is
-  // all the device holds). Then both sessions: a TV may carry a cookie from an unlock
-  // AND its header sid.
+  // The unlock token goes too: where faces are picked freely it opens the profile by itself
+  // (an unclaimed profile has no session, the token is all the device holds). Not one of
+  // another person than the sign-in: the phone app lets go of somebody else's, made by
+  // mistake, and its own person stays. Then both sessions: a TV may carry a cookie from an
+  // unlock AND its header sid.
   const token = req.get("X-Profile-Token");
   const tokenOf = token ? profiles.tokenProfile(token) : null;
-  if (tokenOf && profiles.resetDue(tokenOf)) profiles.revokeToken(token);
+  const s = sessionFor(req);
+  if (tokenOf && (!s || s.profile.id === tokenOf || profiles.resetDue(tokenOf))) profiles.revokeToken(token);
   for (const sid of [readCookie(req), req.get("X-Session")]) if (sid) sessions.revoke(sid);
   clearSessionCookie(req, res);
   res.json({ ok: true });

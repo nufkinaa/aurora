@@ -60,7 +60,7 @@ const processQueue = () => {
       console.error(`Auto-OCR: ${job.displayName} could not be started: ${err.message}`);
       place.release();
       running = null;
-      events.emit("job", { status: "failed", name: job.displayName });
+      events.emit("job", { status: "failed", name: job.displayName, path: job.videoPath });
       processQueue();
     }
   });
@@ -72,7 +72,7 @@ const dateOf = (file) => require("../lib/statsnap").mtimeMs(file);
 const runJob = (job, place) => {
   job.mtime = dateOf(job.videoPath); // (as it is now, not as it was queued)
   console.log(`Auto-OCR: generating subtitles for ${job.displayName}...`);
-  events.emit("job", { status: "started", name: job.displayName });
+  events.emit("job", { status: "started", name: job.displayName, path: job.videoPath });
 
   const proc = spawn(config.PYTHON, [OCR_SCRIPT, job.videoPath], {
     stdio: ["ignore", "pipe", "pipe"],
@@ -101,10 +101,10 @@ const runJob = (job, place) => {
       // the old one. The new one's turn comes with the next look at the library.
       if (code === 0) fs.rmSync(srtPath, { force: true });
       console.log(`Auto-OCR: ${job.displayName} was replaced or removed while it was read`);
-      events.emit("job", { status: "failed", name: job.displayName });
+      events.emit("job", { status: "failed", name: job.displayName, path: job.videoPath });
     } else if (code === 0 && fs.existsSync(srtPath)) {
       console.log(`Auto-OCR: subtitles ready for ${job.displayName}`);
-      events.emit("job", { status: "done", name: job.displayName });
+      events.emit("job", { status: "done", name: job.displayName, path: job.videoPath });
     } else {
       failed.data[job.videoPath] = {
         mtime: job.mtime,
@@ -114,7 +114,7 @@ const runJob = (job, place) => {
       };
       failed.save();
       console.error(`Auto-OCR failed for ${job.displayName}:`, output.trim().slice(-300));
-      events.emit("job", { status: "failed", name: job.displayName });
+      events.emit("job", { status: "failed", name: job.displayName, path: job.videoPath });
     }
     processQueue();
   };

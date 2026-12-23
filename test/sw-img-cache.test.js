@@ -17,13 +17,14 @@ const worker = ({ online = true, proxyOnly = false } = {}) => {
   const handlers = {};
   const store = new Map(); // url -> Response
   const net = [];
+  const dropped = [];
   const sandbox = {
     self: { addEventListener: (type, fn) => { handlers[type] = fn; }, location: { origin: "https://aurora.test" }, registration: {}, clients: {} },
     caches: {
       match: async (req) => store.get(typeof req === "string" ? req : req.url),
       open: async () => ({ put: async (req, res) => { store.set(typeof req === "string" ? req : req.url, res); }, keys: async () => [...store.keys()].map((url) => ({ url })), match: async (k) => store.get(k.url || k), delete: async (k) => store.delete(k.url || k) }),
       keys: async () => [],
-      delete: async () => true,
+      delete: async (name) => { dropped.push(name); return true; },
     },
     fetch: async (req) => { net.push(req.url); if (!online) throw new TypeError("Failed to fetch"); if (proxyOnly) return new Response("", { status: 502 }); return new Response("fresh", { status: 200, headers: { "content-type": "image/avif", date: new Date().toUTCString(), "cache-control": "public, max-age=604800" } }); },
     location: { origin: "https://aurora.test" },
@@ -35,11 +36,13 @@ const worker = ({ online = true, proxyOnly = false } = {}) => {
     let answer = null;
     const req = more.request || new Request(url);
     handlers.fetch({ ...more, request: req, respondWith: (p) => { answer = p; }, waitUntil: () => {} });
+    if (more.late) more.late(); // (what happens before the server has answered)
     assert.ok(answer, `the worker answers ${url}`);
     const res = await answer;
     return { res, text: await res.clone().text() };
   };
-  return { store, net, ask };
+  const pass = (url) => handlers.fetch({ request: new Request(url, { method: "POST" }), respondWith: () => assert.fail("the server answers it"), waitUntil: () => {} });
+  return { store, net, ask, pass, dropped };
 };
 const cached = (ageS, cacheControl) =>
   new Response("cached", { status: 200, headers: { "content-type": "image/webp", date: new Date(Date.now() - ageS * 1000).toUTCString(), ...(cacheControl ? { "cache-control": cacheControl } : {}) } });
@@ -115,4 +118,22 @@ test("the page is answered with what the browser asked for while the worker was 
   const off = worker({ online: false });
   off.store.set("https://aurora.test/", new Response("kept page"));
   assert.equal((await off.ask(request.url, { request, preloadResponse: Promise.reject(new TypeError("no line")) })).text, "kept page");
+});
+
+test("signing out, and entering or leaving a child's profile, drops the answers kept for when there is no connection", () => {
+  const w = worker();
+  w.pass("https://aurora.test/api/profiles/d/progress");
+  assert.deepEqual(w.dropped, []);
+  for (const p of ["auth/logout", "kids/enter", "kids/exit"]) w.pass(`https://aurora.test/api/${p}`);
+  assert.deepEqual(w.dropped, Array(3).fill("aurora-api-v1"));
+});
+
+test("an answer that was on its way while somebody signed out is not kept after them", async () => {
+  const w = worker();
+  const url = "https://aurora.test/api/home?profile=d";
+  const kept = async () => { await new Promise((r) => setTimeout(r, 5)); return w.store.has(url); };
+  await w.ask(url, { late: () => w.pass("https://aurora.test/api/auth/logout") });
+  assert.equal(await kept(), false);
+  await w.ask(url);
+  assert.equal(await kept(), true, "the next person's is");
 });

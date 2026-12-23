@@ -19,6 +19,7 @@ const SHELL = `aurora-shell-${VERSION}`;
 const API = `aurora-api-${VERSION}`;
 const IMG = `aurora-img-${VERSION}`;
 const MEDIA = "aurora-media"; // never versioned away: it holds the saved films
+let people = 0; // counted up by the sign-outs (below): what was asked for before one is not kept after it
 
 const API_KEEP = [
   /^\/api\/me$/, /^\/api\/server-info$/, /^\/api\/profiles$/, /^\/api\/profiles\/[^/]+\/state$/,
@@ -396,8 +397,10 @@ self.addEventListener("fetch", (e) => {
   // Entering or leaving a kids profile changes what every kept answer may
   // hold (the library, home, title pages): the offline copies made as the
   // other kind of profile are dropped, so a child offline is never handed a
-  // grown-up's list, nor the reverse.
-  if (req.method === "POST" && /\/api\/kids\/(enter|exit)$/.test(req.url.split("?")[0])) {
+  // grown-up's list, nor the reverse. Signing out drops them too: with the connection off,
+  // anybody at this browser could still open the history of who just left.
+  if (req.method === "POST" && /\/api\/(kids\/(enter|exit)|auth\/logout)$/.test(req.url.split("?")[0])) {
+    people++;
     e.waitUntil(caches.delete(API).catch(() => {}));
     return;
   }
@@ -434,13 +437,14 @@ self.addEventListener("fetch", (e) => {
 
   if (p.startsWith("/api/")) {
     const keep = API_KEEP.some((re) => re.test(p));
+    const asked = people;
     e.respondWith(
       fetch(req)
         .then(answered)
         .then((res) => {
           // clone NOW: by the time caches.open resolves the page may have
           // consumed the body, and a late clone() throws (silently, here)
-          if (keep && res.ok) {
+          if (keep && res.ok && asked === people) {
             const copy = res.clone();
             caches.open(API).then((c) => c.put(req, copy)).catch(() => {});
           }

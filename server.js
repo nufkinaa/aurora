@@ -649,9 +649,9 @@ require("./src/lib/drivecopies").start();
 }
 online.events.on("updated", () => bgRescan({ files: false, waitMs: 0, gapMs: 10 * 1000 }));
 
-ocr.events.on("job", (job) => {
+ocr.events.on("job", ({ path: file, ...job }) => {
   if (job.status === "done") bgRescan({ gapMs: BG_RESCAN_SOON_MS }); // pick up the new .srt
-  realtime.broadcastAll({ type: "subtitle_ocr", ...job });
+  realtime.broadcastAbout(scanner.findById(scanner.idForPath(file)), { type: "subtitle_ocr", ...job });
 });
 
 // Downloads that were in flight at the last stop go on. With "torrents": false the

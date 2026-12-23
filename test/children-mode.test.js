@@ -140,7 +140,7 @@ const sockets = [];
 const socketOf = (profileId) => {
   const got = [];
   const id = "c-" + crypto.randomBytes(4).toString("hex");
-  realtime.clients.set(id, { id, profileId, ws: { readyState: 1, bufferedAmount: 0, send: (m) => got.push(JSON.parse(m)) } });
+  realtime.clients.set(id, { id, profileId, ws: { readyState: 1, bufferedAmount: 0, authed: true, send: (m) => got.push(JSON.parse(m)) } });
   sockets.push(id);
   return got;
 };
