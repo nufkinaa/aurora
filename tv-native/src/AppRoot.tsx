@@ -56,6 +56,7 @@ import {
   api,
   ApiError,
   believe,
+  forgetHomeRead,
   getAuthMode,
   getBaseUrl,
   onSigninRequired,
@@ -216,6 +217,7 @@ export default function AppRoot({ui}: {ui: RootUi}) {
       let me: ReturnType<typeof api.me> | undefined;
       let unlock: ReturnType<typeof api.profileTokenFromSession> | undefined;
       let state: ReturnType<typeof api.state> | undefined;
+      forgetHomeRead(); // (of a start before this one)
       const base = getBaseUrl();
       if (trusted && alive) {
         setBaseUrl(said.url);
@@ -227,7 +229,15 @@ export default function AppRoot({ui}: {ui: RootUi}) {
         else state = api.state(who);
         for (const p of [me, unlock, state]) p?.catch(() => {}); // (heard below, or not wanted any more)
         whenSnapshot(who).then(got => {
-          if (!alive || stageRef.current !== 'loading' || !paintable(who, got)) return;
+          if (!alive || stageRef.current !== 'loading') return;
+          if (!paintable(who, got)) {
+            // Nothing of theirs that may be shown (the TV was off since the day before yesterday): it is the
+            // server's Home they will wait for. It is asked for the moment they are known to be in, not when its
+            // page has been made, and that page finds it on its way.
+            const isIn = closed ? me!.then(w => !!w.user) : state!.then(() => true);
+            isIn.then(yes => (yes && alive && stageRef.current === 'loading' ? api.home(who) : null)).catch(() => {});
+            return;
+          }
           let done = () => {};
           const whole = new Promise<void>(r => (done = r));
           making.current = {whole, done};
@@ -295,6 +305,7 @@ export default function AppRoot({ui}: {ui: RootUi}) {
           go('reset');
         } else {
           if (owed) saveMustReset(null);
+          if (!same) forgetHomeRead();
           // (Home was made for somebody else's limit, or for another server: made again)
           if (!paintable(profileId, primedSnapshot(profileId))) setEpoch(n => n + 1);
           markLaunch('profile');

@@ -1309,6 +1309,10 @@ const HISTORY_WAIT_MS = 3000;
 const historySettled = (): Promise<unknown> | null =>
   historyWrites.size ? Promise.race([Promise.allSettled([...historyWrites]), new Promise<void>(r => setTimeout(() => r(), HISTORY_WAIT_MS))]) : null;
 let homeFlight: {path: string; who: string | null; gen: number; p: Promise<Home>} | null = null;
+/** The read of Home that is on its way is not one to wait for: another server's, or of a start that failed (AppRoot.tsx). */
+export const forgetHomeRead = () => {
+  homeFlight = null;
+};
 const readHome = (path: string): Promise<Home> => {
   if (homeFlight && homeFlight.path === path && homeFlight.who === activeProfile && homeFlight.gen === historyGen) return homeFlight.p;
   const read = () =>
