@@ -13,3 +13,25 @@ test('a remote that falls asleep or an HDR change does not make the activity ane
   // MainActivity.onCreate counts on a new activity when the font size changes
   expect(kept).not.toContain('fontScale');
 });
+
+describe('what is compiled ahead (baseline-prof.txt)', () => {
+  const rules = read('android/app/src/main/baseline-prof.txt').split('\n').filter(l => l && l[0] !== '#');
+  const methods = rules.filter(l => l.includes('->'));
+
+  test('every line of methods has an H: Android compiles no others', () => {
+    expect(methods.length).toBeGreaterThan(1000);
+    expect(methods.filter(l => !/^HS?PL/.test(l))).toEqual([]);
+  });
+
+  test('no line is a name cut off so short that it takes in a whole library', () => {
+    const name = (l: string) => l.replace(/^[HSP]*L/, '').replace(/(->.*|;)$/, '');
+    expect(rules.map(name).filter(n => !n.includes('/'))).toEqual([]);
+  });
+
+  test('every kind of film and trailer starts compiled', () => {
+    for (const p of ['exoplayer/hls', 'exoplayer/dash', 'exoplayer/source/chunk', 'extractor/mp4', 'extractor/mkv', 'extractor/ts', 'extractor/text'])
+      expect(methods).toContain(`HPLandroidx/media3/${p}/**->**(**)**`);
+    for (const c of ['androidx/media3/exoplayer/ExoPlayerImpl', 'com/brentvatne/exoplayer/ReactExoplayerView'])
+      expect(methods.some(l => /^HS?PL/.test(l) && l.includes(`L${c}**`))).toBe(true);
+  });
+});
