@@ -403,7 +403,7 @@ const refresh = async (items) => {
   for (let waited = 0; running && waited < 20 * 60 * 1000; waited += 5000) await sleep(5000);
   if (running) throw new Error("metadata fetch still busy");
   running = true;
-  let asked = 0, changed = 0;
+  let asked = 0, changed = 0, down = 0;
   try {
     const now = Date.now();
     const due = items
@@ -419,7 +419,15 @@ const refresh = async (items) => {
         meta = item.type === "show" ? await fetchShowMeta(item.title)
           : old.tmdbId && config.TMDB_KEY ? fromTmdb(await require("./recs/tmdb").get(`movie/${old.tmdbId}`))
             : await fetchMovieMeta(item.title, item.year);
-      } catch {}
+        down = 0;
+      } catch (err) {
+        if (!isAnswer(err)) {
+          // not looked at, so not "checked": the round is made again in an hour (lib/daily.js)
+          if (++down >= DOWN_AFTER) break;
+          await pause(item.type);
+          continue;
+        }
+      }
       const cur = store.data[key];
       cur.checkedAt = Date.now();
       if (meta && sameTitle(meta, old)) {
@@ -452,6 +460,7 @@ const refresh = async (items) => {
     afterPass();
   }
   if (changed > 0) events.emit("updated", changed);
+  if (down >= DOWN_AFTER || (down && down === asked)) throw new Error("the metadata providers do not answer");
   return { asked, changed };
 };
 

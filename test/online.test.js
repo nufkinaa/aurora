@@ -131,3 +131,18 @@ test("TMDB away and Wikipedia without the film: that is not 'no such film'", asy
   await online.enrich([film("Footnote", 2011)]);
   assert.equal(online.get("movie", "Footnote").synopsis, "A father and a son.");
 });
+
+test("the daily round while the internet is away: nothing counts as looked at, and it is made again in an hour", async (t) => {
+  hurry(t, 50);
+  const old = Date.now() - 40 * DAY;
+  const names = Array.from({ length: 30 }, (_, i) => `Show ${i}`);
+  for (const n of names) store.data[`show|${n.toLowerCase()}`] = { matchedTitle: n, genres: ["Drama"], synopsis: "x", rating: 7, status: "Ended", year: 2010, poster: "a.jpg", fetchedAt: old };
+  await assert.rejects(online.refresh(names.map(show)), /do not answer/); // (lib/daily.js asks again an hour after an error)
+  assert.ok(asked.length <= 5, `${asked.length} asked`);
+  await assert.rejects(online.refresh([show("Show 0")]), /do not answer/, "a house with one show too");
+  assert.equal(names.filter((n) => kept("show", n).checkedAt).length, 0);
+  later(HOUR);
+  net = (u) => tvmaze(u.searchParams.get("q"));
+  assert.deepEqual(await online.refresh(names.map(show)), { asked: 30, changed: 30 });
+  assert.equal(online.get("show", "Show 7").rating, 8);
+});
