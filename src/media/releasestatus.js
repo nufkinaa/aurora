@@ -51,8 +51,8 @@ const statusOf = ({ type = "movie", streams = [], avail = null, now = Date.now()
       note,
     };
   }
-  const notHome = avail && avail.home !== true && (avail.theatricalAt || avail.homeAt);
-  if (notHome) return { state: "not-out", line: "Not out to watch at home yet", note };
+  // (home: null when TMDB has no date of any kind)
+  if (avail && avail.home === false) return { state: "not-out", line: "Not out to watch at home yet", note };
   return null;
 };
 

@@ -12,7 +12,10 @@ const { JsonStore } = require("../lib/jsonstore");
 // TMDB release types. 1 Premiere, 2 Theatrical (limited), 3 Theatrical,
 // 4 Digital, 5 Physical, 6 TV.
 const HOME_TYPES = new Set([4, 5, 6]);
-const THEATRICAL_TYPES = new Set([1, 2, 3]);
+const THEATRICAL_TYPES = new Set([2, 3]);
+// A festival or a red carpet, often months before the cinemas: it says that a film is not at
+// home yet, never since when it is in cinemas.
+const PREMIERE_TYPES = new Set([1]);
 
 const store = new JsonStore(path.join(config.CACHE_DIR, "availability.json"), {
   v: 1,
@@ -63,7 +66,8 @@ const lookup = async (imdbId, now) => {
   const { results } = (await res.json()).release_dates || {};
   const homeAt = earliest(results, HOME_TYPES);
   const theatricalAt = earliest(results, THEATRICAL_TYPES);
-  const home = homeAt === null && theatricalAt === null ? null : homeAt !== null && homeAt <= now;
+  const dated = homeAt !== null || theatricalAt !== null || earliest(results, PREMIERE_TYPES) !== null;
+  const home = dated ? homeAt !== null && homeAt <= now : null;
   return { home, homeAt, theatricalAt };
 };
 

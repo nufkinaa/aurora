@@ -45,6 +45,30 @@ test("a film costs TMDB one question", async () => {
   assert.equal(availability.cached(unknown.imdbId, NOW).home, null);
 });
 
+test("a festival premiere is not the day a film came to cinemas", async () => {
+  const { statusOf } = require("../src/media/releasestatus");
+  const note = (f) => statusOf({ avail: availability.cached(f.imdbId, NOW), now: NOW }).note;
+  const words = (days) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(NOW + days * DAY);
+  // Cannes in May, in cinemas since last week
+  const running = film();
+  world({ dates: [[1, -210], [3, -7]] });
+  await availability.warm([running], NOW);
+  assert.equal(note(running), `In cinemas since ${words(-7)}`);
+  // Cannes in May, in cinemas in three weeks: nothing to look for among the sources yet
+  const coming = film();
+  let looked = 0;
+  world({ dates: [[1, -210], [3, 21]], sources: () => { looked++; return []; } });
+  await availability.warm([coming], NOW);
+  assert.equal(note(coming), `In cinemas from ${words(21)}`);
+  assert.equal(looked, 0);
+  // seen at a festival only: not at home yet, and no day to name
+  const shown = film();
+  world({ dates: [[1, -30]] });
+  await availability.warm([shown], NOW);
+  assert.equal(availability.isUpcoming(shown, NOW), true);
+  assert.deepEqual(statusOf({ avail: availability.cached(shown.imdbId, NOW), now: NOW }), { state: "not-out", line: "Not out to watch at home yet", note: null });
+});
+
 test("a film that is only in cinemas stays under Coming soon until it has been asked about again", async () => {
   const f = film();
   world({ dates: [[3, -5], [4, 40]] });
