@@ -64,7 +64,8 @@ const deviceStart = async () => {
   return d;
 };
 
-// One poll of a device code: Google's token answer ({error} or {id_token}).
+// One poll of a device code: Google's token answer ({error} or {id_token}). Throws when Google
+// itself is in trouble (a 500 has an {error} too, and it is no answer to the code).
 const devicePoll = async (deviceCode) => {
   if (mock.active()) return mock.devicePoll(deviceCode);
   const { tv, tvSecret } = ids();
@@ -79,6 +80,7 @@ const devicePoll = async (deviceCode) => {
     }),
     timeoutMs: 8000,
   });
+  if (r.status >= 500) throw new Error(`Google answered ${r.status}`);
   return r.json();
 };
 

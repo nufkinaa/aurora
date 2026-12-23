@@ -43,6 +43,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ---------- a stub Google ----------
 const G = {};
+const googlesOwn = { ...google };
 google.ids = () => ({ tv: "tv-client", web: "web-client", webSecret: "s" });
 google.mockActive = () => false;
 google.authUrl = ({ state }) => `https://accounts.example.test/auth?state=${state}`;
@@ -290,6 +291,24 @@ test("asking for a profile with Google's code, in a browser that keeps somebody 
     assert.deepEqual(await go({ intent: "signup" }), { ok: true, signup: { email: null, name: null } });
     assert.deepEqual(await go({}), { ok: true, linkable: true }, "the website's 'Connect Google'");
     assert.deepEqual(await go({ intent: "signin" }), { ok: true, linkable: true }, "the phone's");
+  });
+});
+
+test("Google in trouble while the TV waits for its code is no refusal", async () => {
+  await withServer("closed", async (call) => {
+    await addProfile("p-ana", { username: "ana", password: "ana-pass", googleSub: "g-ana" });
+    const upstream = require("../src/lib/upstream");
+    const [stub, real] = [google.devicePoll, upstream.fetch];
+    const says = [[500, { error: "internal_failure" }], [428, { error: "authorization_pending" }], [200, { id_token: "tv:g-ana" }]];
+    google.devicePoll = googlesOwn.devicePoll;
+    upstream.fetch = async () => { const [status, body] = says.shift(); return new Response(JSON.stringify(body), { status }); };
+    try {
+      const { pollId } = (await call("POST", "/api/auth/google/start", {}, TV)).body;
+      const poll = async () => { gPolls.get(pollId).lastPoll = 0; return (await call("POST", "/api/auth/google/poll", { pollId }, TV)).body; };
+      assert.deepEqual(await poll(), { pending: true }, "Google's own fault");
+      assert.deepEqual(await poll(), { pending: true });
+      assert.equal((await poll()).user?.id, "p-ana");
+    } finally { google.devicePoll = stub; upstream.fetch = real; }
   });
 });
 
