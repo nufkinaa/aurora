@@ -86,6 +86,17 @@ test('the last film is finished and there is nothing else to show: the row is em
   expect(shown()).toEqual([]);
 });
 
+test('a picture or a name that comes later reaches both rows', async () => {
+  const going = {id: 'e1', showId: 's1', showTitle: 'A show', season: 1, episode: 2, progress: {position: 300, duration: 3000}};
+  await home(rowsOf([{...going, title: 'Episode 2'}]));
+  expect(mockNext.mock.calls[0][0][0]).toMatchObject({episodeTitle: null, art: null});
+  await home(rowsOf([{...going, title: 'The one with a name', backdrop: '/img/e1-wide'}]));
+  expect(mockNext).toHaveBeenCalledTimes(2);
+  expect(mockNext.mock.calls[1][0][0].episodeTitle).toBe('The one with a name');
+  expect(mockNext.mock.calls[1][0][0].art).toMatch(/e1-wide$/);
+  expect(mockRow.mock.calls[mockRow.mock.calls.length - 1][1][0]).toMatchObject({description: 'The one with a name', art: expect.stringMatching(/e1-wide$/)});
+});
+
 test('nothing new: nothing is written', async () => {
   const rows = rowsOf([film('m1', {progress: {position: 300, duration: 3000}})], [film('r1'), film('r2')]);
   await home(rows);

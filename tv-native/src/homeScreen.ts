@@ -178,7 +178,8 @@ export function syncHomeScreen(rows: HomeRow[] | undefined, profileId?: string) 
     duration: i.progress?.duration || 0,
     link: linkFor('play', i),
   }));
-  const sigNext = JSON.stringify(next.map(n => [n.id, Math.round(n.position / 30)]));
+  // (the picture and the name too: a download gets both after its first evening)
+  const sigNext = JSON.stringify(next.map(n => [n.id, Math.round(n.position / 30), n.title, n.episodeTitle, n.art]));
   if (sigNext !== lastNext) {
     lastNext = sigNext;
     native
@@ -243,8 +244,8 @@ function writeChannel(rows: HomeRow[], cont: HeroItem[]) {
   // what the viewer is part-way through, then what just landed, then picks
   const landed = landedEntries(lastJobs.all, new Set(cont.map(i => i.id)));
   const row = [...resume, ...landed, ...picks];
-  // the title too: a "New: …" entry learns its episode name after indexing
-  const sigChannel = JSON.stringify(row.map(p => [p.id, Math.round(p.position / 30), p.title]));
+  // what is read and seen too: an entry learns its episode's name, or gets its picture, after indexing
+  const sigChannel = JSON.stringify(row.map(p => [p.id, Math.round(p.position / 30), p.title, p.description, p.art]));
   // (an empty one too: the film that was finished, or the titles of before Children mode, would stay there)
   if (sigChannel !== lastChannel) {
     lastChannel = sigChannel;
