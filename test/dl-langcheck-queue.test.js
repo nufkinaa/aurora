@@ -275,6 +275,27 @@ test("any download: a copy the person picked from the list as a dub is kept, tho
   assert.equal(badreleases.match(keyOf(req), { infoHash: A }), null);
 });
 
+test("any download: the second source wins the race in the wrong language → back to the first one, with what it had", async () => {
+  await reset();
+  config.DOWNLOAD_RACE = undefined;
+  const [A, B] = ["a", "b"].map(HASH);
+  for (const h of [A, B]) engine.define(h);
+  const req = movie(A);
+  personLang[PERSON] = "en";
+  originals[req.imdbId] = "en";
+  sources[req.imdbId] = [source(A), source(B)];
+  probes[path.join(engine.stagingDir(B), "file1.mkv")] = audio("rus");
+  probes[path.join(engine.stagingDir(A), "file1.mkv")] = audio("eng");
+  const j = downloads.create(req).job;
+  await flush();
+  engine.set(A, 1, 45000, { speed: 1, seeders: 1, connections: 1 });
+  await runUntil(() => jobOf(j.id).race, 900);
+  await finish(B, j.id, () => jobOf(j.id).infoHash === A && !jobOf(j.id).race);
+  assert.deepEqual([jobOf(j.id).status, jobOf(j.id).progress, engine.log.purged.includes(A)], ["downloading", 0.45, false]);
+  await finish(A, j.id, () => jobOf(j.id).status === "done");
+  assert.equal(downloads.publicJob(jobOf(j.id)).langLine, null);
+});
+
 test("any download: no check without tagged tracks, without the person's language, or without the title's", async () => {
   for (const [what, setup, facts] of [
     ["untagged", () => { personLang[PERSON] = "en"; }, audio(null, "und")],

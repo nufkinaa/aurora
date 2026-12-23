@@ -1720,7 +1720,8 @@ const poll = async () => {
 // tests first: exactly one attempt per job can get past it. The order matters:
 //   1. rec.copying = true
 //   2. the job takes the winner's source as its own; the race is cleared
-//   3. the loser is released and its staging purged
+//   3. the loser is released; its staging is purged once the winner's file was looked at
+//      (a winner that is not the film: back to the loser, with what it had)
 //   4. the queue is written to disk NOW, so a crash during the copy restarts
 //      with one attempt, the winner
 //   5. only then does the copy into the library start (completeJob)
@@ -1748,20 +1749,28 @@ const claimWin = (job, rec, att, file, engineStatus) => {
     job.raceNote = null;
     remember(job, loserHash, "lost");
     console.log(`[download] ${job.id.slice(0, 6)} race won by ${att.infoHash.slice(0, 8)}…, ${loserHash.slice(0, 8)}… cancelled`);
-    releaseAttempt(loser).then(() => purgeIfUnused(loserHash, job.id));
+    const letGo = releaseAttempt(loser);
+    rec.dropLoser = () => { rec.dropLoser = null; letGo.then(() => purgeIfUnused(loserHash, job.id)); };
     store.flush();
   }
 
   completeJob(job, rec, file, engineStatus).catch((e) => {
     rec.copying = false;
-    if (e && e.quiet) return;
     const mine = active.get(job.id) === rec;
+    // the bytes are all there and they are not the film, or not in the language: the one it
+    // left behind in the race, else the next copy
+    if (e && (e.fakeFile || e.wrongLanguage) && mine) {
+      const fits = acceptFor(job);
+      const back = hadRace && (!fits || fits(loser.src)) ? loser : null;
+      if (back) rec.dropLoser = null;
+      else if (rec.dropLoser) rec.dropLoser();
+      return switchNow(job, rec, { kind: e.fakeFile ? "fake" : "language", why: e.message, lead: e.lead, back });
+    }
+    if (rec.dropLoser) rec.dropLoser();
+    if (e && e.quiet) return;
     // Taken back while its file was looked at, and perhaps asked for anew: nothing here is
     // about it any more. (A replacement that handed its slot back runs on without one.)
     if (!mine && (active.has(job.id) || findJob(job.id) !== job || job.status !== "downloading")) return;
-    // the bytes are all there and they are not the film: the next copy
-    if (e && e.fakeFile && mine) return switchNow(job, rec, { kind: "fake", why: e.message });
-    if (e && e.wrongLanguage && mine) return switchNow(job, rec, { kind: "language", why: e.message, lead: e.lead });
     if (e && e.code === "ENOSPC") return holdForDisk(job, e.message); // the library's drive: every byte of it is here already
     fail(job, errText(e));
   });
@@ -1790,6 +1799,7 @@ const completeJob = async (job, rec, file, engineStatus) => {
   const lang = await languageGate(job, facts);
   if (lang) throw Object.assign(new Error(lang.why), { wrongLanguage: true, lead: lang.lead });
   if (active.get(job.id) !== rec) throw Object.assign(new Error("stopped before it was copied"), { quiet: true });
+  if (rec.dropLoser) rec.dropLoser();
 
   job.phase = "copying";
   job.progress = 1;
@@ -2520,8 +2530,8 @@ const LEADS = {
 // Give up on the job's copy and move to the next one, inside its running slot, so it
 // keeps its place. `kind`: "dead" (nobody sharing it), "fake" (not the film, or
 // damaged), "failed" (the engine gave up on it), "language" (its sound is not in the
-// language wanted; `lead` says which).
-const switchSource = async (job, rec, { kind, why, lead }) => {
+// language wanted; `lead` says which). `back`: the attempt to go back to, not a new one.
+const switchSource = async (job, rec, { kind, why, lead, back }) => {
   if (rec.switching || active.get(job.id) !== rec) return;
   rec.switching = true;
   const old = rec.main;
@@ -2558,7 +2568,9 @@ const switchSource = async (job, rec, { kind, why, lead }) => {
     if (active.get(job.id) !== rec || job.status !== "downloading") return;
     // 4. the next copy
     let pick;
-    if (tried.length >= dlfallback.MAX_SOURCES) {
+    if (back) {
+      pick = { source: { ...back.src, sizeBytes: back.length || back.src.sizeBytes } };
+    } else if (tried.length >= dlfallback.MAX_SOURCES) {
       pick = { source: null, reason: `${tried.length} copies were tried` };
     } else {
       let found = null;
@@ -2576,7 +2588,7 @@ const switchSource = async (job, rec, { kind, why, lead }) => {
     // starts this one, not the one just given up on
     const src = asSource(pick.source);
     adopt(job, src);
-    job.progress = 0;
+    job.progress = back ? back.fraction : 0;
     if (!keep) purgeAfterSwitch(job, old.infoHash);
     // 6. the disk has to take it (unless the admin said yes to it: see approve())
     const gate = job.autoApproved === false ? { ok: true } : diskGate(job.type, pick.source.sizeBytes, job.id);

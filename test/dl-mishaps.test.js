@@ -596,3 +596,30 @@ test("an episode of a held-back season pack comes in: the pack stays held back f
   await flush();
   assert.deepEqual([...new Set(engine.log.limits)], [`${engine.gidOf(P)}:0`], "it does when the episode is in");
 });
+
+test("the second source wins the race and is no film: back to the slow first one, with what it had", async () => {
+  await reset();
+  config.DOWNLOAD_RACE = undefined;
+  const [A, B, C] = ["a", "b", "c"].map(HASH);
+  engine.define(A);
+  engine.define(B);
+  engine.define(C);
+  probe = async (file) => (file.includes(B) ? { invalid: true, video: false, duration: 0 } : null);
+  const req = film(A);
+  sources[req.imdbId] = [source(A), source(B), source(C)];
+  const id = await start(req);
+  engine.set(A, 1, 45000, { speed: 1, seeders: 1, connections: 1 });
+  for (let i = 0; i < 90 && !jobOf(id).race; i++) await run(10);
+  assert.equal(jobOf(id).attempts[1].infoHash, B);
+  engine.set(B, 1, "all", { speed: 5e6, seeders: 90, connections: 90 });
+  await run(10);
+  await until(() => jobOf(id).infoHash !== B, "the fake to be found out");
+  await flush(20);
+  assert.deepEqual([jobOf(id).status, jobOf(id).infoHash, jobOf(id).progress], ["downloading", A, 0.45]);
+  assert.ok(!engine.log.purged.includes(A), "nothing of it is thrown away");
+  assert.ok(engine.log.purged.includes(B), "the fake is");
+  engine.set(A, 1, "all");
+  await run(10);
+  await until(() => jobOf(id).status === "done", "the landing");
+  assert.equal(engine.log.added.includes(`${C}#1`), false);
+});
