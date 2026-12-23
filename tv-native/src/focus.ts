@@ -349,6 +349,13 @@ export const requestRailOpen = () => {
 };
 
 let traps = 0;
+/** Did this come on its page while a panel was up over it? Then it leaves the focus where it is. (A page made
+ *  ahead, pageAhead.ts, is under no panel: it takes the focus as it comes on.) */
+export const useUnderPanel = () => {
+  const nav = useContext(NavigationContext);
+  const [under] = useState(() => traps > 0 && (!nav || nav.isFocused()));
+  return under;
+};
 
 /** A focus trap, both halves of it — §5.8(a), which is the site's own
  *  `pushScope`/`popScope` (`public/js/focus.js:15-19`).

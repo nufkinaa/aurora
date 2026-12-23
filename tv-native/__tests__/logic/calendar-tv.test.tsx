@@ -144,6 +144,20 @@ test('another month opens on its first day with something, and the focus goes wi
   expect(head().title).toBe('November');
 });
 
+test('"Today" goes away with the press: today has the focus then, also from another day of this month', async () => {
+  await mount();
+  act(() => by('calendar.month')[1].props.onPress());
+  act(() => by('calendar.today')[0].props.onPress());
+  await later(200);
+  expect(mockFocus).toHaveBeenLastCalledWith(expect.stringMatching(/^2026-11-09/));
+  mockFocus.mockClear();
+  act(() => day('2026-11-20').props.onPress());
+  await later(1);
+  act(() => by('calendar.today')[0].props.onPress());
+  await later(200);
+  expect(mockFocus).toHaveBeenLastCalledWith(expect.stringMatching(/^2026-11-09/));
+});
+
 test('nothing to wait for, and no answer', async () => {
   await mount(calendar([], 0));
   expect(r.root.findByType('Empty' as never).props.message).toBe('Nothing to wait for yet');

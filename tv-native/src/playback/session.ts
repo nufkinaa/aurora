@@ -152,6 +152,8 @@ const moving = (lastTouch: number) => ({
   localDur: 0,
   codec: 'copy' as VCodec,
   probing: false,
+  light: null as VCodec | null, // a lighter picture that was chosen and is not there yet
+  aim: null as number | null, // where a far seek is headed whose stream has not begun
   waits: false, // the native player's own word: it has nothing to play right now
   probeToken: 0,
   seekSeq: 0,
@@ -256,6 +258,7 @@ type Does = {
   commitSeek: (mine?: boolean) => void;
   loadedAt: (sec: number) => boolean;
   skip: (dir: number) => void;
+  jumpOn: () => void;
   dropScrub: () => number | null;
   scrubTap: (dir: 1 | -1) => void;
   scrubHold: (dir: 1 | -1) => void;
@@ -410,6 +413,9 @@ export const useSession = (params: RootStackParamList['Player'], navigation: Fac
     };
     const it = {...facts, ...moving(params.lastTouch || Date.now()), s: {...first(!params.stream), rate: params.rate || 1, sleep: params.sleepAt ? {at: params.sleepAt === 'end' ? null : params.sleepAt} : null}} as Session;
     it.set = patch => {
+      // (Beside a panel of the TV the bar cannot be seen: its clock goes on, and nothing is drawn for it. A
+      // timer's minutes stand in the panel itself.)
+      if (!PHONE && it.s.panel && !it.s.sleep?.at && Object.keys(patch).every(k => k === 'current' || k === 'buffered')) return void (it.s = {...it.s, ...patch});
       const was = it.s as Record<string, unknown>;
       const to = patch as Record<string, unknown>;
       if (Object.keys(to).every(k => Object.is(was[k], to[k]))) return;

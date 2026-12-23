@@ -4,7 +4,7 @@ import TestRenderer, {act} from 'react-test-renderer';
 import {CommonActions, StackActions, StackRouter} from '@react-navigation/routers';
 
 jest.mock('react-native', () => jest.requireActual('./rn-stub.js'));
-jest.mock('@react-navigation/native', () => ({createNavigationContainerRef: () => ({isReady: () => false})}));
+jest.mock('@react-navigation/native', () => ({createNavigationContainerRef: () => ({isReady: () => false}), useIsFocused: () => true, NavigationContext: jest.requireActual('react').createContext(null)}));
 jest.mock('../../src/AppContext', () => ({useApp: () => ({profileId: 'p1'})}));
 jest.mock('../../src/useChoice', () => ({useChoice: () => ({now: null, before: null, ahead: null, state: 'none', kind: ''}), warmChoice: () => {}}));
 jest.mock('../../src/useRouteShown', () => ({useRouteShown: () => {}}));

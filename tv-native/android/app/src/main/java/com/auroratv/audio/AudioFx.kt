@@ -132,7 +132,10 @@ object AudioFx : RNVExoplayerPlugin {
               val pcm = Util.isEncodingLinearPcm(audioTrackConfig.encoding)
               slot.offload = audioTrackConfig.offload
               slot.processable = AudioFxCurve.processable(pcm, audioTrackConfig.offload)
-              slot.channels = Integer.bitCount(audioTrackConfig.channelConfig).coerceAtLeast(1)
+              val channels = Integer.bitCount(audioTrackConfig.channelConfig).coerceAtLeast(1)
+              // the effect works on as many channels as it was made for: before the first sound, two
+              if (channels != slot.channels) release(slot)
+              slot.channels = channels
               apply(slot)
               publish()
             }

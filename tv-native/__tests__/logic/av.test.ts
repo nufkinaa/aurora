@@ -1,5 +1,6 @@
 // What this box says it can play, told to the server when something changes (src/av.ts), over a box, an
 // amplifier and a server that are played here.
+export {}; // (a module: its names are its own)
 const mockBox = {
   answers: {} as Record<string, unknown>,
   asked: 0,

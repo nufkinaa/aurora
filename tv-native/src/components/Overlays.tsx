@@ -264,6 +264,7 @@ function TrailerModal({
   }, [ids, imdbId, type, title, year, attempt]);
   const onState = useCallback((s: TrailerState) => {
     if (s === 'playing') setPhase('playing');
+    else if (s === 'waiting') setPhase('loading');
     else if (s === 'ended') closeOverlay();
     else if (s === 'error') {
       setTrailer(null);

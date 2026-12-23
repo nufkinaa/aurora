@@ -7,6 +7,7 @@ import {getBaseUrl, getSession, forgetLibraryReads} from './api';
 import {APP_VERSION, PHONE_APP_VERSION} from './update';
 import {appId, isPhone} from './formFactor';
 import {registerProfileCache} from './profileScope';
+import {nativeRemote} from './remote/native';
 import {wsDown, wsUp} from './telemetry'; // [analytics]
 import {
   createRefresher,
@@ -183,6 +184,10 @@ let beatsAnswered = 0;
 // this server answers heartbeats (its `welcome` says `presence`): only then is
 // an unanswered one held against the socket — an older server never answers
 let serverBeats = false;
+// When the server last said a word (0: not yet, for this profile). A line that answers beats is never quiet for
+// this long: whoever was (a television that slept) has missed whatever was said meanwhile.
+let heardAt = 0;
+const MISSED_MS = BEAT_MS + ANSWER_MS;
 const foreground = () => !AppState.currentState || AppState.currentState === 'active';
 // Left behind, not waited for: native tells of the end of a line that nobody answers on a whole minute
 // after it was asked to close it (OkHttp waits that long for the other side's goodbye).
@@ -281,11 +286,20 @@ const open = () => {
         return;
       }
       if (!data || typeof data.type !== 'string') return;
+      const slept = heardAt > 0 && Date.now() - heardAt > MISSED_MS;
+      heardAt = Date.now();
       if (data.type === 'library_updated') {
         libraryChanged(data);
         return;
       }
-      if (data.type === 'welcome') serverBeats = !!data.presence;
+      if (data.type === 'welcome') {
+        serverBeats = !!data.presence;
+        if (slept) {
+          // ("the library changed" is said once)
+          forgetLibraryReads();
+          refresher.changed();
+        }
+      }
       if (data.type === 'presence_ok') {
         beatsAnswered = beatsAsked;
         return;
@@ -344,13 +358,25 @@ const again = () => {
     const wait = first ? restartWaitMs : reconnectWait(delay);
     restartWaitMs = 0;
     if (!first) delay = nextReconnectStep(delay);
-    timer = setTimeout(open, wait);
-    return;
+    return later(wait);
   }
   wsDown(); // [analytics] an outage (never the planned restart's first tries)
-  timer = setTimeout(open, reconnectWait(delay));
+  later(reconnectWait(delay));
   delay = nextReconnectStep(delay);
 };
+let waitMs = 0;
+const later = (ms: number) => {
+  waitMs = ms;
+  timer = setTimeout(open, ms);
+  onTheTvsClock();
+};
+// Put away (a screensaver, another app) this app's timers stand still, and the TV would be gone from the
+// phones of the house, which can wake it, until somebody opens Aurora there: the wait is Android's then.
+const onTheTvsClock = () => {
+  const mine = timer;
+  if (mine && !isPhone() && !foreground()) nativeRemote.after(waitMs).then(ok => ok && timer === mine && open());
+};
+AppState.addEventListener('change', () => wanted && !halted && !ws && onTheTvsClock());
 /** Is the server in a restart it announced (and the first tries not yet spent)? */
 export const serverRestarting = () => restartTries > 0;
 
@@ -375,6 +401,7 @@ registerProfileCache('realtime', () => {
 
 export const disconnect = () => {
   wanted = false;
+  heardAt = 0;
   stopBeat();
   if (timer) clearTimeout(timer);
   timer = null;

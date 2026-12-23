@@ -215,9 +215,9 @@ export function primeSnapshot(profileId: string | null): void {
 }
 /** Read for somebody whose door the server is opening (`limit`: theirs, in children mode). It is what is primed once
  *  they are in: nothing is held any more of whoever was here before, and what this returned is called. */
-export const primeNext = (profileId: string, limit: {maxAge: number} | null | undefined): (() => Primed | undefined) => {
+export const primeNext = (profileId: string, limit: {maxAge: number} | null | undefined): (() => Promise<Primed>) => {
   const next = slotOf(profileId, Promise.resolve(limit ? {id: profileId, maxAge: limit.maxAge} : null));
-  return () => (primed = next).got;
+  return () => (primed = next).p;
 };
 
 /** The read-ahead: the record (null: none) and the box's kids lock — or

@@ -189,7 +189,8 @@ function Month({cal, onOpen, onPlay}: {cal: WithMonth; onOpen: (e: CalendarEntry
     setTimeout(() => firstTitle.current?.requestTVFocus?.(), 0);
   }, []);
 
-  // Another month opens on its first day that brings something (this one: today).
+  // Another month opens on its first day that brings something (this one: today). `turned`: the chosen day takes
+  // the focus.
   const turned = useRef(false);
   const turn = useCallback(
     (dir: -1 | 1) => {
@@ -201,6 +202,11 @@ function Month({cal, onOpen, onPlay}: {cal: WithMonth; onOpen: (e: CalendarEntry
     },
     [months, grid, today],
   );
+  // (its button goes, and Android would give the focus to the one beside it: "the month before")
+  const goToday = () => {
+    turned.current = true;
+    setPick(today);
+  };
   // (the day that held the focus is gone with its month: the new one takes it, and once more after
   // Android has handed it on by itself)
   useEffect(() => {
@@ -210,7 +216,7 @@ function Month({cal, onOpen, onPlay}: {cal: WithMonth; onOpen: (e: CalendarEntry
     take();
     const t = setTimeout(take, 150);
     return () => clearTimeout(t);
-  }, [shown]);
+  }, [pick]);
   useTVKeys(
     useCallback(
       evt => {
@@ -224,7 +230,7 @@ function Month({cal, onOpen, onPlay}: {cal: WithMonth; onOpen: (e: CalendarEntry
   return (
     <>
       <PageHead title={info?.month || ''} fact={info && info.year !== today.slice(0, 4) ? info.year : null}>
-        {pick !== today && months.includes(monthOf(today)) ? <Btn uiId="calendar.today" small label={CAL_WORDS.today} onFocusChange={outside} onPress={() => setPick(today)} /> : null}
+        {pick !== today && months.includes(monthOf(today)) ? <Btn uiId="calendar.today" small label={CAL_WORDS.today} onFocusChange={outside} onPress={goToday} /> : null}
         <Btn uiId="calendar.month" small label="" dim={at <= 0} leading={ink => <View style={styles.flip}><Icon name="arrow" size={18} color={ink} /></View>} onFocusChange={outside} onPress={() => turn(-1)} />
         <Btn uiId="calendar.month" small label="" dim={at >= months.length - 1} icon="arrow" onFocusChange={outside} onPress={() => turn(1)} />
       </PageHead>

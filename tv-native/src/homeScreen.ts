@@ -19,10 +19,8 @@ type Native = {
   setWatchNext: (items: object[], base: string | null, session: string | null) => Promise<number>;
   setChannel: (name: string, items: object[], base: string | null, session: string | null) => Promise<number>;
   clear: () => Promise<boolean>;
-  // 5.1.20+: who the background refresh job asks the server as, and a way to
-  // run that job's work on demand. Optional — an older native build has neither.
+  // 5.1.20+: who the background refresh job asks the server as.
   configure?: (base: string | null, session: string | null, profileId: string | null, profileToken: string | null) => Promise<boolean>;
-  refreshNow?: () => Promise<string>;
   // 5.1.28+: "ready to watch" notifications (DownloadNotices.kt).
   announceDownload?: (jobJson: string, base: string | null, session: string | null) => Promise<boolean>;
   setDownloadNotices?: (on: boolean) => Promise<boolean>;
@@ -39,7 +37,7 @@ const NEW_MS = 7 * 24 * 60 * 60 * 1000;
 // Only what opening the title needs — a link is not the place for a synopsis.
 const KEEP: (keyof HeroItem)[] = [
   'id', 'type', 'title', 'year', 'cover', 'poster', 'backdrop', 'imdbId', 'inLibrary', 'source',
-  'showId', 'showTitle', 'season', 'episode', 'progress', 'videoUrl', 'transcodeBase', 'infoHash', 'transcodeV', 'quality',
+  'showId', 'showTitle', 'season', 'episode', 'progress', 'videoUrl', 'transcodeBase', 'infoHash', 'transcodeV', 'quality', 'away',
 ];
 const slim = (item: HeroItem) => {
   const out: Record<string, unknown> = {};
@@ -182,6 +180,7 @@ export function syncHomeScreen(rows: HomeRow[] | undefined, profileId?: string) 
     art: assetUrl(i.backdrop || i.cover || i.poster || resumeArt(i)) || null,
     position: i.progress?.position || 0,
     duration: i.progress?.duration || 0,
+    at: i.progress?.updatedAt || 0, // (when it was watched: the TV sorts every app's titles by it)
     link: linkFor('play', i),
   }));
   // (the picture and the name too: a download gets both after its first evening)

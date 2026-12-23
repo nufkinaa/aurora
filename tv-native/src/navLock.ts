@@ -14,17 +14,26 @@ let lastNav = 0;
 export const lastNavAt = () => lastNav;
 
 const GATE_MS = 350;
-/** How long until a navigation is let through again. */
-export const navWait = () => Math.max(0, lastNav + GATE_MS - Date.now());
+/** How long until a navigation is let through again. (A clock that was put back says less than nothing has
+ *  passed: until it had caught up, no page opened any more.) */
+export const navWait = () => {
+  const since = Date.now() - lastNav;
+  return since < 0 || since >= GATE_MS ? 0 : GATE_MS - since;
+};
 
 export const navReady = (): boolean => {
-  const now = Date.now();
-  if (now - lastNav < GATE_MS) return false;
-  lastNav = now;
+  if (navWait()) return false;
+  lastNav = Date.now();
   return true;
 };
 
 type FocusAware = {isFocused: () => boolean};
+
+/** Back, on a button of the page. The router takes off the page on top, whoever asks: the second OK of two quick
+ *  ones came from a page that had gone already, and took the one beneath it along. */
+export const leavePage = (navigation: FocusAware & {goBack: () => void}) => {
+  if (navigation.isFocused()) navigation.goBack();
+};
 
 export const canNavigate = (navigation: FocusAware): boolean =>
   navigation.isFocused() && navReady();

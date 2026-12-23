@@ -72,7 +72,6 @@ jest.mock('../../src/telemetry', () => ({cleanExit: jest.fn(), reportError: jest
 const mockToast = jest.fn();
 jest.mock('../../src/toast', () => ({showToast: (s: string) => mockToast(s)}));
 jest.mock('../../src/usage', () => ({setUsageEnabled: jest.fn()}));
-jest.mock('../../src/useDownloadLine', () => ({useDownloadLine: () => ''}));
 jest.mock('../../src/useRouteShown', () => ({useRouteShown: () => {}}));
 
 import {hear, householdChanged} from '../../src/householdLive';

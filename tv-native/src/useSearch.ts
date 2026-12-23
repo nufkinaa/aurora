@@ -8,6 +8,7 @@ import {useMe} from './navSection';
 import {isPhone} from './formFactor';
 import {registerProfileCache} from './profileScope';
 import {runSearch, SettleNote} from './searchFlow';
+import {showToast} from './toast';
 import {tmLap, tmStart} from './telemetry'; // [analytics]
 import {track} from './usage';
 
@@ -94,11 +95,18 @@ export function useSearch(profileId: string) {
     },
     [profileId],
   );
+  const now = useRef(recent);
+  now.current = recent;
   /** One of them, or all. */
   const forget = useCallback(
     (one?: string) => {
+      const was = now.current;
       setRecent(r => (one ? r.filter(x => x !== one) : []));
-      api.removeRecentSearch(profileId, one).catch(() => {});
+      api.removeRecentSearch(profileId, one).catch(() => {
+        // (still remembered, on every device: they go back to their place)
+        setRecent(r => [...r.filter(x => !was.includes(x)), ...was.filter(x => !one || x === one || r.includes(x))]);
+        showToast(one ? "Couldn't remove it. Try again." : "Couldn't clear it. Try again.");
+      });
     },
     [profileId],
   );

@@ -54,7 +54,7 @@ const PROFILE: Record<string, string[]> = {
   'remote/target.ts': ['session'],
   'screens/Calendar.tsx': ['lastPick', 'kept'],
   // (telemetry's unsent books — errors, timings, control counts — are objects
-  // this table's pattern does not see; its registration empties them: clear())
+  // this table's pattern does not see; usage.ts sends or empties them when the profile is left)
   'telemetry.ts': ['off'],
   // [report trail] the last request timings (the steps themselves are a Trail object: emptied by the same registration)
   'trail.ts': ['reqs'],
@@ -65,7 +65,7 @@ const PROFILE: Record<string, string[]> = {
   'myList.ts': ['pressed'],
   'useMyList.ts': ['kept', 'view', 'lost', 'turnOf'],
   'useSearch.ts': ['askable', 'answers'],
-  'usage.ts': ['queue', 'profile', 'errors', 'profileAllows'],
+  'usage.ts': ['queue', 'profile', 'errors', 'profileAllows', 'left'],
 };
 
 // file → variable → why it is NOT a profile's
@@ -74,14 +74,16 @@ const DEVICE: Record<string, Record<string, string>> = {
   'pageAhead.ts': {made: 'counts the pages made ahead, for their keys'},
   'character.tsx': {byId: "a constant (Aurora's own faces, by their emoji)", pictures: "the app's own pictures of them"},
   'glyph.ts': {sizes: 'a style per size of icon'},
+  'subStyle.ts': {looks: 'an object per look the subtitles can have'},
   'phone/ui/Icon.tsx': {arts: 'the icons, as the native view reads them'},
-  'components/HeroTrailer.tsx': {late: 'about the line: how many trailers were not there in time'},
+  'components/Trailer.tsx': {came: 'about the line: how fast the last trailer came'},
+  'components/HeroTrailer.tsx': {late: 'about the line: how many trailers were not there in time', row: 'how many played while nobody touched the remote'},
   // children mode (2026-11-11)
   'choose.ts': {SKIP: 'a constant (the rows Help me choose leaves out)'},
   'listOrder.ts': {collator: 'a cache: how this device sorts titles'},
   'childMode.ts': {listeners: 'listeners (AppRoot: the account went into or out of children mode)'},
   // [android-phone]
-  'when.ts': {hourCycle: 'how this device writes the time (12 or 24 hours)'},
+  'when.ts': {hourCycle: 'how this device writes the time (12 or 24 hours)', clock: 'a cache: how this device says the time'},
   'phone/arrivals.ts': {subs: 'listeners (the dock)'},
   'phone/ui/Bone.tsx': {shown: 'how many waiting shapes are on the screen', loop: 'the one breath they all share'},
   'phone/ui/foot.ts': {standing: 'what stands above the dock on this phone', subs: 'listeners'},
@@ -156,6 +158,9 @@ const DEVICE: Record<string, Record<string, string>> = {
   'party.ts': {deviceId: 'this TV, as a party member (person + device)', clockOffset: "the server's clock as this box sees it", samples: 'the clock pings behind it', rejoining: 'a rejoin in flight (the party itself is the profile’s and is left with it)'},
   'api.ts': {
     audienceCb: "the app's one handler (AppRoot: children mode followed when an answer's audience changes)",
+    lockedOutCb: "the app's one handler (AppRoot: this device's profile is shut to it)",
+    shut: 'the profile the server shut to this device; forgotten with the token it was refused to',
+    refused: 'places a shut profile refused, keyed by that profile and sent only as it',
     baseUrl: 'which server',
     token: 'a credential: App.tsx sets and clears it around every profile change',
     session: 'a credential: App.tsx sets and clears it',
@@ -175,6 +180,7 @@ const DEVICE: Record<string, Record<string, string>> = {
     audiences: 'whom each profile’s answers are filtered for, keyed by that profile and only ever read for it (Home’s snapshot check)',
     historyWrites: 'writes in flight to the server (a Home read waits for them; each is gone once answered, whoever’s it was)',
     historyGen: 'a count of this box’s writes to the watch history (only ever compared with itself: "anything written since?")',
+    stateNews: 'the same of the news that something was watched elsewhere',
     unsaved: 'the newest progress save per profile|title the server has not taken yet (sent only while its own profile is in; gone once it is answered)',
   },
   'homeSnapshot.ts': {
@@ -264,12 +270,14 @@ const DEVICE: Record<string, Record<string, string>> = {
     serverBeats: 'what the server said in its welcome',
     saidAt: 'when this box last said a word on the socket',
     missed: 'the socket was away for longer than a blink',
+    heardAt: 'when the server last said a word: disconnect() clears it',
     listeners: 'listeners',
     ws: 'the socket: SessionWiring disconnects it when the profile is left',
     wanted: 'the socket',
     halted: 'the socket',
     delay: 'the socket',
     timer: 'the socket',
+    waitMs: 'the socket (how long until its next try)',
     restartWaitMs: 'the socket (a restart the server announced)',
     restartTries: 'the socket (a restart the server announced)',
     homeOnScreen: 'which screen is looked at: Home sets and clears it',
@@ -286,8 +294,8 @@ const DEVICE: Record<string, Record<string, string>> = {
   },
   'remote/player.ts': {players: 'the mounted players (they unmount with the profile’s navigator)', changeFns: 'listeners'},
   // [play-on-tv]
-  'remote/clock.ts': {offset: 'the server’s clock against this box’s — nobody’s profile'},
-  'remote/handoff.ts': {pending: 'a title sent to this TV on its profile wall, waiting for the profile that sent it: it must outlive the profile change (that is what it is for); only that profile takes it, any other drops it'},
+  'remote/clock.ts': {offset: 'the server’s clock against this box’s — nobody’s profile', asked: 'who waits for its answer'},
+  'remote/handoff.ts': {pending: 'a title sent to this TV on its profile wall, waiting for the profile that sent it: it must outlive the profile change (that is what it is for); only that profile takes it, any other drops it', opening: 'whose door the wall is opening right now: the wall’s, before anybody is in'},
   'remote/wall.ts': {wall: 'this TV as a target while it is on its profile wall — nobody is signed in to it'},
   // [/phone-remote]
   'settle.ts': {waiting: 'the at-rest clock', moveFns: 'the at-rest clock', lastMove: 'the at-rest clock', timer: 'the at-rest clock', timerDue: 'the at-rest clock'},
@@ -318,7 +326,7 @@ const DEVICE: Record<string, Record<string, string>> = {
     reporting: 'the report on its way',
     lastPost: 'how to send the report again (after a lie)',
   },
-  'trailers.ts': {failedAt: 'what failed on this network', appleFailed: 'what failed on this network', turnedAway: 'YouTube turned this address away'},
+  'trailers.ts': {failed: 'what failed on this network', turnedAway: 'YouTube turned this address away'},
   'voice.ts': {
     REFUSED: 'a constant table (Android error codes)',
     emitter: "the native module's event emitter",
@@ -330,22 +338,31 @@ const DEVICE: Record<string, Record<string, string>> = {
     quietPath: 'the app update',
     quietFor: 'the app update',
     quietFetching: 'the app update',
-    quietArmed: 'the app update',
     readyInfo: 'the app update',
     readyHandler: 'the app update',
+    aheadFor: 'the app update',
+  },
+  'useUpdateOffer.ts': {
+    lastOffer: 'the app update: when this TV was last asked',
+    askedFor: 'the app update: the version whose restart was asked for',
   },
   'telemetry.ts': {
     iid: 'this install’s id (one per box, never per person)',
     ready: 'the install id has been read',
+    start: 'what the wall and the sign-in are called',
     screen: 'which screen is on show',
     lastInput: 'the idle gate: when the remote was last used',
     firstBatch: 'this run’s first batch',
     poke: 'usage.ts’ callback, set once',
     version: 'this build',
     playAt: 'a play is starting (the idle gate)',
+    inPlayer: 'the player is on',
+    busy: 'what is on the console now is told already',
     beatAt: 'the freeze heartbeat',
+    day: 'the day the box’s kinds of error are counted for',
     active: 'the app is in front',
     activeSince: 'the app is in front',
+    leftAt: 'when the app last left the screen',
     runState: 'how the last run ended',
     navAt: 'when the screen on show was asked for',
     navOnce: 'which timings this screen has given',
@@ -353,6 +370,7 @@ const DEVICE: Record<string, Record<string, string>> = {
     gateAt: 'a profile was just picked (one timing)',
     homeSeen: 'Home was usable once this run',
     titleDim: 'library or catalogue, for the title page on show',
+    frozeAt: 'the picture stands still',
     seekAt: 'a seek in flight',
     seekTo: 'a seek in flight',
   },

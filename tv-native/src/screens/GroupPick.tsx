@@ -78,6 +78,7 @@ export default function GroupPick({navigation, route}: NativeStackScreenProps<Ro
   // ---------- leaving
   const close = useCallback(
     (all: boolean) => {
+      if (!navigation.isFocused()) return; // (OK twice, see navLock.ts)
       leave(all);
       if (navigation.canGoBack()) navigation.goBack();
       else navigation.replace('Home');

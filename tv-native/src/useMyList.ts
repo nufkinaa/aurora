@@ -137,7 +137,8 @@ export function useMyList(profileId: string, live: boolean) {
     const sub = AppState.addEventListener('change', s => s === 'active' && read());
     return () => sub.remove();
   }, [live, read]);
-  useEffect(() => onHouseholdChanged(read), [read]);
+  // (nothing is read for it under another page, or under a film)
+  useEffect(() => (live ? onHouseholdChanged(read) : undefined), [live, read]);
 
   const drop = useCallback(
     (gone: HeroItem[]) => {

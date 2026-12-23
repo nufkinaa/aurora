@@ -219,21 +219,9 @@ export default React.memo(function NavRail({
   if (disabled) return null;
 
   const go = (key: Item['key']) => {
-    // Somebody else: asked once, or one press too many leaves the profile. (On a server where everybody
-    // signs in, this TV signs out for it.)
     if (key === 'profile' && !me?.kids) {
-      const signs = getAuthMode() === 'closed';
       close();
-      afterFocusLeaves(() =>
-        openActions({
-          title: 'Somebody else?',
-          sub: signs ? 'This TV signs out first. Coming back takes the code or your password.' : undefined,
-          items: [
-            {label: signs ? 'Sign out' : 'Choose who is watching', onPress: switchProfile},
-            {label: `Stay as ${me?.name || 'you are'}`, onPress: () => {}},
-          ],
-        }),
-      );
+      afterFocusLeaves(() => askWhoElse(me?.name, switchProfile));
       return;
     }
     if (key === 'wrapped') {
@@ -312,6 +300,20 @@ export default React.memo(function NavRail({
     </>
   );
 });
+
+/** Somebody else: asked once, or one press too many leaves the profile. (On a server where everybody signs in,
+ *  this TV signs out for it.) */
+export const askWhoElse = (name: string | undefined, leave: () => void) => {
+  const signs = getAuthMode() === 'closed';
+  openActions({
+    title: 'Somebody else?',
+    sub: signs ? 'This TV signs out first. Coming back takes the code or your password.' : undefined,
+    items: [
+      {label: signs ? 'Sign out' : 'Choose who is watching', onPress: leave},
+      {label: `Stay as ${name || 'you are'}`, onPress: () => {}},
+    ],
+  });
+};
 
 // The same places, closed and open: the mark and the sections at the top, clear of the horizon that
 // crosses the strip on Home and on a title's page; Settings and the profile at the foot.

@@ -346,16 +346,19 @@ function ThisTv({prefs, save, navigation, newUnseen}: Shared & {newUnseen: boole
     checkForUpdate().then(u => live && setUpdate(u || null));
     return () => {
       live = false;
+      gone.current = true;
     };
   }, []);
+  const gone = useRef(false);
   const look = async () => {
     if (update === 'asking') return;
     if (update) return openUpdate(update);
     setUpdate('asking');
     const u = await checkForUpdate();
     setUpdate(u || null);
-    if (u) openUpdate(u);
-    else showToast(u === null ? 'You have the newest version' : "Can't reach Aurora. Check your connection and try again.");
+    if (!u) showToast(u === null ? 'You have the newest version' : "Can't reach Aurora. Check your connection and try again.");
+    // (Back meanwhile, and a film: the panel does not come up over it)
+    else if (!gone.current && navigation.isFocused()) openUpdate(u);
   };
   const names = [...new Set([system, name, ...TV_NAMES].filter((n): n is string => !!n))];
   return (

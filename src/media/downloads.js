@@ -334,6 +334,13 @@ const markSeen = (id, viewer) => {
   }
   return { job: publicJobFor(job, viewer) };
 };
+// Something was played, wherever it was opened from (the apps say markSeen only on their page "My downloads"):
+// what this person asked for and has on screen now is no news to them any more.
+const played = (itemId, viewer) => {
+  for (const j of store.data) {
+    if (j.status === "done" && !j.seenAt && isRequester(j, viewer) && scanner.idForPath(j.destPath) === itemId) markSeen(j.id, viewer);
+  }
+};
 
 // Windows-safe folder/file component.
 const safeName = (s) =>
@@ -3033,7 +3040,7 @@ const resume = () => {
 module.exports = {
   list, listFor, create, approve, decline, cancel, cancelOwn, removeOwn, remove, resume, publicJob, publicJobFor, markSeen, pruneGone, diskGate,
   queueHealth, liveInfoHashes, restartJob, pumpNow, smartOnDisk, rawJobs, slots, setMaxActive,
-  markUrgent, urgentAfter,
+  markUrgent, urgentAfter, played,
   // For the tests only, never in a running server: the pure rules, and the seams that
   // play the queue out against a fake engine.
   _internals: {

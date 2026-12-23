@@ -5,10 +5,10 @@ import {useEffect} from 'react';
 import {AppState} from 'react-native';
 import {api, mediaHeaders} from '../../api';
 import {setPlayingContext} from '../../errors';
-import {stallClockFirstFrame, stallClockFor, stallClockNew, stallClockOff, stallClockOn, STALL_MARK_MS} from '../../playerRules';
+import {stallClockFirstFrame, stallClockNew, stallClockOff, stallClockOn, STALL_MARK_MS} from '../../playerRules';
 import {holdLibraryRefresh, reportActivity} from '../../realtime';
 import {startupOf, stepsText} from '../../startline';
-import {playFreeze, seeking} from '../../telemetry';
+import {playFreezeOver, playFroze, seeking} from '../../telemetry';
 import {trail} from '../../trail';
 import {trailPath} from '../../trailCore';
 import {track} from '../../usage';
@@ -60,13 +60,14 @@ export const addReport = (p: Session) => {
     const now = Date.now();
     const seekToo = (): Record<string, boolean> => (bySeek ? {seek: true} : {});
     if (!on) {
-      if (!bySeek && !p.s.paused) playFreeze(stallClockFor(clock, now));
+      playFreezeOver(true);
       const ms = stallClockOff(clock, now);
       if (ms) p.mark('stall-end', {lasted: ms, at: Math.round(p.cur), app: APP_ID, ...seekToo()});
       return;
     }
     bySeek = seeking();
     if (!stallClockOn(clock, now)) return;
+    if (!bySeek && !p.s.paused) playFroze();
     long = setTimeout(() => {
       if (p.gone || p.s.paused || p.probing) return;
       p.mark('stall', {at: Math.round(p.cur), transcode: p.s.onServer, app: APP_ID, ...seekToo()});
@@ -142,15 +143,18 @@ export const useReport = (p: Session) => {
   const label = p.label();
   useEffect(() => {
     if (!label) return;
-    const say = () =>
-      reportActivity('Watching', p.label(), {
+    const say = () => {
+      const played = p.watch.take();
+      const told = reportActivity('Watching', p.label(), {
         position: p.cur,
         duration: p.dur,
-        played: p.watch.take(),
+        played,
         state: !PHONE && AppState.currentState !== 'active' ? 'paused' : stateNow(p),
         rate: p.s.rate || 1,
         visible: AppState.currentState === 'active',
       });
+      if (!told) p.watch.back(played);
+    };
     p.sayWatching = say;
     say();
     const first = setTimeout(say, 1500);
@@ -165,7 +169,10 @@ export const useReport = (p: Session) => {
       reportActivity('Browsing');
     };
   }, [p, label]);
-  useEffect(() => void p.sayWatching?.(), [p, paused]);
+  useEffect(() => {
+    if (paused) playFreezeOver();
+    p.sayWatching?.();
+  }, [p, paused]);
 
   useEffect(() => {
     let last = 0;

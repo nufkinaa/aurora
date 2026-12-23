@@ -20,7 +20,7 @@ jest.mock('../../src/api', () => ({artSrc: () => ({src: null}), api: new Proxy({
 jest.mock('../../src/AppContext', () => ({useApp: () => ({profileId: 'p1'})}));
 let mockLive = true;
 jest.mock('@react-navigation/native', () => ({useIsFocused: () => mockLive}));
-jest.mock('../../src/focus', () => ({useFocusFallback: () => {}, useListClaim: () => () => false}));
+jest.mock('../../src/focus', () => ({afterFocusLeaves: (fn: () => void) => fn(), useFocusFallback: () => {}, useListClaim: () => () => false}));
 let mockKid = false;
 jest.mock('../../src/navSection', () => ({useMe: () => ({kids: mockKid})}));
 jest.mock('../../src/pageAhead', () => ({titleParams: (item: object) => ({item})}));

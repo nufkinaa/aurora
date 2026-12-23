@@ -6,6 +6,8 @@ import {api, MyDownload, ProfileState} from './api';
 import {adminWord} from './authFlow';
 import {cancelQuestion, noNews, note, withNews} from './downloadsLogic';
 import {jobName, shareOf, whenWords} from './downloadsPage';
+import {afterFocusLeaves} from './focus';
+import {isPhone} from './formFactor';
 import {canNavigate} from './navLock';
 import type {RootStackParamList} from './navigation';
 import {openActions, openReplace} from './overlay';
@@ -153,7 +155,11 @@ export function useDownloadActions<R extends keyof RootStackParamList>(nav: Nati
       again: (j: MyDownload) => {
         const {replaces: old} = j;
         const name = jobName(j);
-        if (old) return {label: 'Choose another', uiId: 'downloads.another', onPress: () => openReplace({libraryId: old.libraryId, title: name, context: {title: name, itemId: old.libraryId}})};
+        if (old) {
+          const open = () => openReplace({libraryId: old.libraryId, title: name, context: {title: name, itemId: old.libraryId}});
+          // (on the TV it stands in the menu of its line, which gets the focus back first: Back comes to it)
+          return {label: 'Choose another', uiId: 'downloads.another', onPress: isPhone() ? open : () => afterFocusLeaves(open)};
+        }
         return j.infoHash && j.status !== 'declined' ? {label: 'Try again', uiId: 'downloads.retry', onPress: () => void retry(j)} : null;
       },
     };

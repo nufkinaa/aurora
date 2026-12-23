@@ -37,6 +37,7 @@ jest.mock('../../src/realtime', () => ({
     mockHeard.push(one);
     return () => void mockHeard.splice(mockHeard.indexOf(one), 1);
   },
+  onSocketOpen: () => () => {},
   setIdentity: (who: unknown) => void mockHellos.push(who),
 }));
 jest.mock('../../src/usage', () => ({setUsageEnabled: () => {}, setUsageProfile: () => {}, track: () => {}}));

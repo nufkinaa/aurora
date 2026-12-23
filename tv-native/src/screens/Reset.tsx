@@ -2,6 +2,7 @@
 // admin or a code from them. Each ends in choosing the new password here, which signs this TV in.
 import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
+import {again} from '../again';
 import Btn from '../components/Btn';
 import Line from '../components/Line';
 import {api, ApiError, ResetOptions, SigninResult} from '../api';
@@ -17,8 +18,7 @@ export function ResetScreen({who, onSignedIn, onExit}: {who: Who; onSignedIn: (r
   const [info, setInfo] = useState({admin: 'the admin', googleDevice: false});
   useEffect(() => {
     let live = true;
-    api
-      .serverInfo()
+    again(() => api.serverInfo(), () => live)
       .then(i => live && setInfo({admin: adminWord(i.adminName), googleDevice: !!i.googleDevice}))
       .catch(() => {});
     return () => {
@@ -60,16 +60,23 @@ export default function Reset({admin, googleDevice, who, onSignedIn, onExit}: {
 
   useEffect(() => {
     let live = true;
-    api
-      .resetOptions()
-      .then(o => live && setOptions(o))
-      .catch(() => live && setOptions({google: false, email: false, admin: true}));
+    // (with no answer the admin is offered at once, and keeps the focus when the other ways come in above)
+    const onlyAdmin = () => {
+      if (!live) return;
+      setLast(l => l || 'admin');
+      setOptions({google: false, email: false, admin: true});
+    };
+    again(() => api.resetOptions(), () => live, onlyAdmin).then(o => live && setOptions(o), onlyAdmin);
     return () => {
       live = false;
     };
   }, []);
 
+  // An answer that comes once the page has moved on (Back, on a slow line) takes nobody anywhere.
+  const turn = useRef(0);
   const go = useCallback((to: ResetStep, from: ResetStep | null = null) => {
+    turn.current++;
+    setBusy(false);
     setCame(from);
     setWrong('');
     setStep(to);
@@ -92,8 +99,10 @@ export default function Reset({admin, googleDevice, who, onSignedIn, onExit}: {
     [go],
   );
   const sendMail = async (to: string) => {
+    const at = turn.current;
     try {
       await api.resetEmail(to);
+      if (at !== turn.current) return;
       setMail(to);
       go('emailSent');
     } catch (e) {
@@ -109,15 +118,21 @@ export default function Reset({admin, googleDevice, who, onSignedIn, onExit}: {
     if (w === 'code') return go('code');
     if (w === 'email' && typeof target !== 'string') return go('email');
     setBusy(true);
-    if (w === 'email') setWrong((await sendMail(target as string)) || '');
+    const at = turn.current;
+    let bad: string | void = undefined;
+    if (w === 'email') bad = await sendMail(target as string);
     else {
       try {
-        setTicket((await api.resetRequest(target_)).ticket);
+        const {ticket: t} = await api.resetRequest(target_);
+        if (at !== turn.current) return;
+        setTicket(t);
         go('adminWait');
       } catch (e) {
-        setWrong(words(e, 'resetRequest'));
+        bad = words(e, 'resetRequest');
       }
     }
+    if (at !== turn.current) return;
+    setWrong(bad || '');
     setBusy(false);
   };
 

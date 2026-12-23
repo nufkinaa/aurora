@@ -3,8 +3,10 @@
 import {act} from 'react-test-renderer';
 import {back, close, drawn, episode, film, key, last, mockBack, mockFocus, mockPlayed, mockSent, mockServer, mockVideo, nav, next, open, press, report, said, start, told, wait} from './player-rig';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import {openReport, overlayOpen} from '../../src/overlay';
 import {cueBeside, cueRoom} from '../../src/playback/face/Face';
 import {activePlayer} from '../../src/remote/player';
+import * as telemetry from '../../src/telemetry';
 
 describe('while it plays', () => {
   test('before the picture its name; after it nothing, and one thing holds the focus', async () => {
@@ -29,6 +31,35 @@ describe('while it plays', () => {
     await wait(5000);
     expect(said()).not.toContain('Settings');
     expect(mockFocus.on?.id).toBe('rest');
+  });
+
+  test('a film that stands lets the TV fall asleep, one that plays does not', async () => {
+    const awake = () => mockVideo.props.preventsDisplaySleepDuringVideoPlayback;
+    await open(film);
+    await start();
+    expect(awake()).toBe(true);
+    await key('select');
+    expect(awake()).toBe(false);
+    await key('select');
+    expect(awake()).toBe(true);
+  });
+
+  // (the library hears a change of this at once: its patch, test/tv-patches.test.js)
+  test('watching together, begun over a film that stands, keeps the TV awake; when it is over the TV may sleep', async () => {
+    const awake = () => mockVideo.props.preventsDisplaySleepDuringVideoPlayback;
+    await open(film);
+    await start(300);
+    await key('select');
+    expect(awake()).toBe(false);
+    await key('menu');
+    await press('Watch together');
+    await press('Start with a code');
+    await told('party_created', {party: {code: 'ABCD', item: {id: 'f1'}, host: {id: 'h', name: 'Dana'}, you: 'h', members: [{id: 'h', name: 'Dana'}], now: Date.now(), state: {at: Date.now(), playing: false, position: 300}}});
+    expect(mockVideo.props.paused).toBe(true);
+    expect(awake()).toBe(true);
+    await told('party_ended', {code: 'ABCD'});
+    expect(mockVideo.props.paused).toBe(true);
+    expect(awake()).toBe(false);
   });
 
   test('an arrow steps ten seconds and one seek is made; Back takes the marker back', async () => {
@@ -181,6 +212,41 @@ describe('the panels', () => {
     await back();
     await wait(31 * 60000);
     expect(nav.goBack).toHaveBeenCalled();
+  });
+
+  test("beside a panel nothing is drawn for the clock of the bar it covers; closed, the bar is at the film's place", async () => {
+    await open(film);
+    await start();
+    await key('down');
+    await press('Settings');
+    const {props} = mockVideo;
+    for (let t = 5; t <= 15; t++) await report(t);
+    expect(mockVideo.props).toBe(props);
+    await back();
+    expect(said()).toContain('−1:39:45');
+    // (a timer's minutes stand in the panel)
+    await press('Settings');
+    await press('30 min');
+    jest.setSystemTime(Date.now() + 61000);
+    await report(16);
+    expect(said()).toContain('Stops in 29 min');
+  });
+
+  test('the words of the film are not drawn again with every second of the bar, only in another look', async () => {
+    await open(film);
+    await start();
+    await key('up');
+    await press('Hebrew');
+    await wait(500);
+    await back();
+    await key('down');
+    const cue = () => drawn().findAll(n => (n.type as unknown) === 'Text' && n.children.join('').includes('שלום'))[0].props;
+    const was = cue();
+    await report(5);
+    await report(6);
+    expect(cue()).toBe(was);
+    await act(async () => void activePlayer()!.pause());
+    expect(cue()).toBe(was);
   });
 
   test('DOWN: the episodes of a show, open at this one; another one is played', async () => {
@@ -378,6 +444,40 @@ describe('the end', () => {
     await wait(16000);
     expect(nav.replace).toHaveBeenCalledWith('Player', expect.objectContaining({id: 'f2'}));
   });
+
+  test('somebody is told once, however often they are pressed before the server has answered', async () => {
+    mockServer.mayAskHow = {ask: true};
+    mockServer.recommendPeople = {people: [{id: 'd', name: 'Dana', state: 'ok'}]};
+    let answer: (r: object) => void = () => {};
+    let sends = 0;
+    mockServer.recommend = () => {
+      sends++;
+      return new Promise(ok => (answer = ok));
+    };
+    await open(film);
+    await start(5890);
+    await report(5940);
+    await wait(100);
+    await press('Loved it');
+    const ok = async () => {
+      await wait(900); // (deaf until then)
+      await act(async () => drawn().findAll(n => (n.type as unknown) === 'Focusable' && n.props.accessibilityLabel === 'Tell Dana')[0].props.onPress());
+      await wait(100);
+    };
+    await ok();
+    await ok();
+    expect(sends).toBe(1);
+    await act(async () => answer({sent: [], refused: [{line: "That's plenty for now"}]}));
+    await wait(100);
+    expect(said()).toContain("That's plenty for now");
+    await ok(); // (refused, it may be tried again)
+    expect(sends).toBe(2);
+    await act(async () => answer({sent: [{to: 'd'}]}));
+    await wait(100);
+    expect(said()).toContain('Sent');
+    await ok();
+    expect(sends).toBe(2);
+  });
 });
 
 describe('watching together', () => {
@@ -417,6 +517,7 @@ describe('watching together', () => {
     expect(mockVideo.seeks).toEqual([]);
     await told('party_state', {code: 'ABCD', playing: false, position: 520, at: Date.now(), kind: 'pause', by: 'Dana'});
     expect(mockVideo.props.paused).toBe(true);
+    expect(mockVideo.props.preventsDisplaySleepDuringVideoPlayback).toBe(true); // (it goes on when they do)
     await wait(600);
     expect(mockVideo.seeks.pop()).toBe(520);
     expect(said()).toContain('Dana paused');
@@ -484,6 +585,174 @@ describe('watching together', () => {
 describe('when it stops', () => {
   const audioOn = () => drawn().findAll(n => /, chosen$/.test(String(n.props.accessibilityLabel || ''))).map(n => n.props.accessibilityLabel).join(' ');
   const busy = () => ({ok: false, status: 503, text: async () => '', headers: {get: () => null}});
+  test('"Less data", and a jump before the server had it ready: the lighter picture comes, at the new place', async () => {
+    mockServer.features = {};
+    await open(film);
+    await start(600);
+    const usual = globalThis.fetch;
+    const waits: (() => void)[] = [];
+    (globalThis as {fetch: unknown}).fetch = jest.fn((u: string) => new Promise(done => waits.push(() => done(usual(u)))));
+    const answers = async () => {
+      await act(async () => waits.splice(0).forEach(go => go()));
+      await wait(100);
+    };
+    await key('menu');
+    await press('Less data');
+    await back();
+    await back();
+    await key('right');
+    await wait(1500);
+    const place = mockVideo.seeks[mockVideo.seeks.length - 1];
+    expect(place).toBeGreaterThan(605);
+    await answers();
+    await answers();
+    expect(mockVideo.props.source.uri).toMatch(/v=h264-/);
+    expect(Math.abs(Number(/f1\/(\d+)\//.exec(mockVideo.props.source.uri)![1]) - place)).toBeLessThan(5);
+  });
+
+  test.each([
+    ['another sound', () => activePlayer()!.setAudio('1'), /f1\/\d\/index\.m3u8\?v=h264-720&a=1/],
+    ['a jump far away', () => activePlayer()!.seekTo(3000), /f1\/2998\/index\.m3u8\?v=h264-720/],
+  ])('"Less data", and %s before the server had it ready: the lighter picture still comes', async (_, then, comes) => {
+    await open({...film, audioTracks: [...film.audioTracks, {index: 1, language: 'fra'}], audio: {compatible: false}});
+    await start();
+    await act(async () => mockVideo.props.onLoad({duration: 300, naturalSize: {}, audioTracks: [{selected: true}]}));
+    expect(mockVideo.props.source.uri).toContain('v=copy');
+    const usual = globalThis.fetch;
+    const waits: (() => void)[] = [];
+    (globalThis as {fetch: unknown}).fetch = jest.fn((u: string) => new Promise(done => waits.push(() => done(usual(u)))));
+    await key('menu');
+    await press('Less data');
+    await act(async () => void then());
+    await wait(500);
+    for (let i = 0; i < 2; i++) {
+      await act(async () => waits.splice(0).forEach(go => go()));
+      await wait(100);
+    }
+    expect(mockVideo.props.source.uri).toMatch(comes);
+  });
+
+  test('"Less data", then a jump far away the server says a quick no to at first: the lighter picture still comes', async () => {
+    await open({...film, audio: {compatible: false}});
+    await start();
+    await act(async () => mockVideo.props.onLoad({duration: 300, naturalSize: {}, audioTracks: [{selected: true}]}));
+    const usual = globalThis.fetch;
+    const answers = [() => new Promise(() => {}), async () => ({...busy(), status: 500})];
+    (globalThis as {fetch: unknown}).fetch = jest.fn((u: string) => (answers.shift() || usual)(u as never));
+    await key('menu');
+    await press('Less data');
+    await act(async () => void activePlayer()!.seekTo(3000));
+    await wait(3000);
+    expect(answers).toHaveLength(0);
+    expect(mockVideo.props.source.uri).toMatch(/f1\/2998\/index\.m3u8\?v=h264-720/);
+  });
+
+  // A film from the server that is asked for a place far away, whose answer waits; then `no` is what
+  // the server says to every stream but the one that plays.
+  const jumping = async () => {
+    await open({...film, audioTracks: [...film.audioTracks, {index: 1, language: 'fra'}], audio: {compatible: false}});
+    await start();
+    await act(async () => mockVideo.props.onLoad({duration: 300, naturalSize: {}, audioTracks: [{selected: true}]}));
+    const usual = globalThis.fetch;
+    let first = true;
+    (globalThis as {fetch: unknown}).fetch = jest.fn((u: string) => {
+      const no = !first && /a=1|v=h264-/.test(u);
+      const held = first;
+      first = false;
+      return held ? new Promise(() => {}) : no ? Promise.resolve({...busy(), status: 500}) : usual(u);
+    });
+    await act(async () => void activePlayer()!.seekTo(3000));
+    await wait(600);
+  };
+
+  test.each([
+    ['another sound', () => activePlayer()!.setAudio('1'), "That sound isn't ready yet"],
+    ['"Less data"', () => press('Less data'), 'A lighter picture is not possible right now'],
+  ])('a jump far away, and %s before it is there, which is refused: the jump still comes', async (_, then, says) => {
+    await jumping();
+    await key('menu');
+    await act(async () => void (await then()));
+    await wait(1000);
+    expect(said()).toContain(says);
+    expect(mockVideo.props.source.uri).toMatch(/f1\/2998\/index\.m3u8\?v=copy(?!&a=)/);
+  });
+
+  test('a jump far away while the stream of the one before still loads: a sound chosen then comes at the last place', async () => {
+    await jumping();
+    await act(async () => mockVideo.props.onLoad({duration: 300, naturalSize: {}, audioTracks: [{selected: true}]}));
+    (globalThis as {fetch: unknown}).fetch = jest.fn(async () => ({...busy(), ok: true, status: 200}));
+    await act(async () => void activePlayer()!.setAudio('1'));
+    await wait(1000);
+    expect(mockVideo.props.source.uri).toMatch(/f1\/2998\/index\.m3u8\?v=copy&a=1/);
+  });
+
+  test('"Best" while a jump far away is on its way: the film is opened there, not at the place it left', async () => {
+    await open({...film, audio: {compatible: false}});
+    await start();
+    await act(async () => mockVideo.props.onLoad({duration: 300, naturalSize: {}, audioTracks: [{selected: true}]}));
+    await key('menu');
+    await press('Less data');
+    await wait(500);
+    await start(0);
+    await act(async () => mockVideo.props.onLoad({duration: 300, naturalSize: {}, audioTracks: [{selected: true}]}));
+    (globalThis as {fetch: unknown}).fetch = jest.fn(() => new Promise(() => {}));
+    await act(async () => void activePlayer()!.seekTo(3000));
+    await wait(600);
+    await press('Best');
+    expect(nav.replace).toHaveBeenCalledWith('Player', expect.objectContaining({remote: expect.objectContaining({position: 3000})}));
+  });
+
+  test('another sound, then "Less data" that is refused before the sound is there: the sound still comes', async () => {
+    mockServer.features = {};
+    await open({...film, audioTracks: ['eng', 'fre'].map((language, index) => ({index, language, original: !index}))});
+    await start(600);
+    const usual = globalThis.fetch;
+    const refused = async () => ({...busy(), status: 500});
+    (globalThis as {fetch: unknown}).fetch = jest.fn((u: string) => new Promise(done => setTimeout(() => done((/v=h264-/.test(u) ? refused : usual)(u)), 1000)));
+    await act(async () => void activePlayer()!.setAudio('1'));
+    await key('menu');
+    await press('Less data');
+    await wait(5000);
+    expect(said()).toContain('A lighter picture is not possible right now');
+    expect(mockVideo.props.source.uri).toMatch(/v=copy&a=1/);
+  });
+
+  test('a sound that came along with "Less data", then the one before it, refused: the tick is on the one that is heard', async () => {
+    mockServer.features = {};
+    await open({...film, audioTracks: ['eng', 'fre'].map((language, index) => ({index, language, original: !index}))});
+    await start(600);
+    const usual = globalThis.fetch;
+    const no = async () => ({...busy(), status: 500});
+    // (the answer about the sound alone is still on its way)
+    (globalThis as {fetch: unknown}).fetch = jest.fn((u: string) => (/v=copy&a=1/.test(u) ? new Promise(() => {}) : /a=1/.test(u) ? usual(u) : no()));
+    await act(async () => void activePlayer()!.setAudio('1'));
+    await key('menu');
+    await press('Less data');
+    await wait(1000);
+    expect(mockVideo.props.source.uri).toMatch(/v=h264-720&a=1/);
+    await start(0);
+    await back();
+    await act(async () => void activePlayer()!.setAudio('0'));
+    await wait(1000);
+    expect(said()).toContain("That sound isn't ready yet");
+    await key('up');
+    expect(audioOn()).toMatch(/French/);
+  });
+
+  test('another sound, "Less data" and a step ahead, all before the server had either ready: both come', async () => {
+    mockServer.features = {};
+    await open({...film, audioTracks: ['eng', 'fre'].map((language, index) => ({index, language, original: !index}))});
+    await start(600);
+    const usual = globalThis.fetch;
+    (globalThis as {fetch: unknown}).fetch = jest.fn((u: string) => new Promise(done => setTimeout(() => done(usual(u)), 2000)));
+    await act(async () => void activePlayer()!.setAudio('1'));
+    await key('menu');
+    await press('Less data');
+    await act(async () => void activePlayer()!.seekTo(620));
+    await wait(8000);
+    expect(mockVideo.props.source.uri).toMatch(/v=h264-720&a=1/);
+  });
+
   test('"Less data" the server has no room for: the film goes on, and is not taken for one that waits', async () => {
     mockServer.features = {};
     await open(film);
@@ -501,6 +770,52 @@ describe('when it stops', () => {
       await wait(1000);
     }
     expect(mockPlayed.s - before).toBeGreaterThan(10);
+  });
+
+  test('a picture that stands still is counted until it moves, or until the viewer pauses or gives up on it', async () => {
+    const freezes = () => (telemetry.take()?.t || []).filter(t => t[0] === 'play_freeze').map(t => Math.round(t[1] / 500) / 2);
+    const still = (on: boolean) => act(async () => mockVideo.props.onBuffer({isBuffering: on}));
+    await open(film);
+    telemetry.setScreen('tv:player');
+    await start(600);
+    freezes();
+    await still(true);
+    await wait(1500);
+    await still(false);
+    expect(freezes()).toEqual([1.5]);
+    // paused to let it fill: a minute away from the TV is no freeze
+    await still(true);
+    await wait(4000);
+    await key('pause');
+    await wait(60000);
+    await key('play');
+    await still(false);
+    expect(freezes()).toEqual([4]);
+    // and left
+    await still(true);
+    await wait(6000);
+    telemetry.setScreen('tv:detail', true); // (the navigator, as Back takes the film away)
+    expect(freezes()).toEqual([6]);
+  });
+
+  test('the connection is gone for a moment: what was watched meanwhile is told when it is back', async () => {
+    await open(film);
+    await start(600);
+    const seconds = async (from: number, n: number) => {
+      for (let i = from; i < from + n; i++) {
+        await report(600 + i);
+        await wait(1000);
+      }
+    };
+    await seconds(1, 10);
+    const before = mockPlayed.s;
+    mockPlayed.away = true;
+    await seconds(11, 20);
+    expect(mockPlayed.s).toBe(before);
+    mockPlayed.away = false;
+    await seconds(31, 6);
+    expect(mockPlayed.s - before).toBeGreaterThan(20);
+    expect(mockPlayed.s).toBeLessThan(38);
   });
 
   test('another language: from the same second in the form it plays in; refused, the old one stays', async () => {
@@ -598,6 +913,70 @@ describe('when it stops', () => {
     expect(mockVideo.props.source.uri).toMatch(/hls.f1.60\d.index.m3u8.v=h264/);
   });
 
+  test('the phone sets a film going that a page lies over: the TV comes back to the film first', async () => {
+    mockServer.nextEpisode = next;
+    const popTo = jest.fn();
+    let covered = false;
+    Object.assign(nav, {popTo, isFocused: () => !covered});
+    try {
+      await open(episode);
+      await start(600);
+      const phone = activePlayer()!;
+      const does = (what: 'play' | 'pause' | 'toggle' | 'next') => act(async () => void phone[what]());
+      await does('pause');
+      await does('play');
+      expect(popTo).not.toHaveBeenCalled();
+      covered = true;
+      await does('pause');
+      expect(popTo).not.toHaveBeenCalled();
+      for (const [i, what] of (['play', 'pause', 'toggle', 'next'] as const).entries()) {
+        await does(what);
+        expect(popTo).toHaveBeenCalledTimes([1, 1, 2, 3][i]);
+      }
+      expect(popTo).toHaveBeenLastCalledWith('Player', undefined, {merge: true});
+      expect(nav.replace).toHaveBeenCalledWith('Player', expect.objectContaining({id: 'e5'}));
+    } finally {
+      Object.assign(nav, {isFocused: () => true});
+    }
+  });
+
+  test('the phone while a panel of the app lies over the film: what it sets going is seen, and Stop takes the panel along', async () => {
+    await open(film);
+    await start(600);
+    const phone = activePlayer()!;
+    const over = () => act(async () => openReport('In the player: Dune'));
+    await over();
+    await act(async () => phone.pause());
+    expect(overlayOpen()).toBe(true);
+    await act(async () => phone.play());
+    expect(overlayOpen()).toBe(false);
+    await over();
+    await act(async () => phone.stop());
+    expect([overlayOpen(), nav.goBack.mock.calls.length]).toEqual([false, 1]);
+  });
+
+  test('a film that is over, or that cannot be played, is not playing on the phone either; Play there is "Try again"', async () => {
+    await open(film);
+    await start(5990);
+    expect(activePlayer()!.now()?.paused).toBe(false);
+    await act(async () => mockVideo.props.onEnd());
+    await wait(300);
+    expect(activePlayer()!.now()?.paused).toBe(true);
+    await act(async () => activePlayer()!.seekTo(1200));
+    await wait(1000);
+    expect(activePlayer()!.now()?.paused).toBe(false);
+    await close();
+    await open(film);
+    for (let i = 0; i < 6 && !said().includes('Try again'); i++) {
+      await act(async () => mockVideo.props.onError({error: {errorString: 'decoder', errorCode: '1'}}));
+      await wait(4000);
+    }
+    expect(said()).toContain('Try again');
+    expect(activePlayer()!.now()?.paused).toBe(true);
+    await act(async () => activePlayer()!.toggle());
+    expect(nav.replace).toHaveBeenCalledWith('Player', expect.objectContaining({id: 'f1'}));
+  });
+
   test('back to the best picture: the same track, the same speed, and stopping at the end', async () => {
     mockServer.features = {};
     await open({...film, audioTracks: [{index: 0, language: 'eng', original: true}, {index: 1}]});
@@ -650,14 +1029,17 @@ describe('when it stops', () => {
     await wait(15000);
     expect(mockVideo.props.source.uri).not.toBe(uri);
     expect(said()).not.toContain('Try again');
+    expect(mockVideo.props.preventsDisplaySleepDuringVideoPlayback).toBe(true);
     await wait(30000);
     expect(said()).toContain('Try again');
+    expect(mockVideo.props.preventsDisplaySleepDuringVideoPlayback).toBe(false); // (nobody there: not lit all night)
     await act(async () => mockVideo.props.onBuffer({isBuffering: false}));
     for (let i = 0; i < 4; i++) {
       await report(606 + i);
       await wait(1000);
     }
     expect(said()).not.toContain('Try again');
+    expect(mockVideo.props.preventsDisplaySleepDuringVideoPlayback).toBe(true);
     expect(mockFocus.on?.id).toBe('rest');
   });
 

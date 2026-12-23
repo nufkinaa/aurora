@@ -148,7 +148,7 @@ export const playBest = (p: Session) => {
     epTitle: p.epTitle,
     party: p.ours()?.code,
     ...keptBy(p),
-    remote: {position: p.cur, audioIdx: p.s.audioIdx, subKey: p.subHand ? trackOn(p)?.key || 'off' : undefined},
+    remote: {position: p.s.seekPreview ?? p.cur, audioIdx: p.s.audioIdx, subKey: p.subHand ? trackOn(p)?.key || 'off' : undefined},
   });
 };
 

@@ -4,6 +4,8 @@
 import {useEffect, useRef} from 'react';
 import {api} from '../../api';
 import {langCode, langOf, pickOf} from '../../lang';
+import {again} from '../../again';
+import {noAnswer} from '../../authFlow';
 import {profilePick, rememberPick} from '../../navSection';
 import {onMessage} from '../../realtime';
 import {subForLang} from '../../remote/playItem';
@@ -193,6 +195,13 @@ export const useSubtitles = (p: Session) => {
     fetched.current = decided.current = true; // (what lands now was waited for, and says so)
     api
       .subtitlesFetch(fileOf(p), want)
+      .catch(async e => {
+        // (it looks for seconds, and the line may go meanwhile: what it found stands beside the film by then)
+        if (!noAnswer(e)) throw e;
+        const r = await again(() => api.subtitlesFetch(fileOf(p), want), () => !p.gone);
+        if (r?.tracks?.length || p.gone) return r;
+        return {...r, tracks: (await api.item(fileOf(p), profileId, true, !!p.ours())).subtitles || []};
+      })
       .then(r => {
         if (p.gone) return;
         const pending = aiPending(r);

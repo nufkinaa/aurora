@@ -3,6 +3,7 @@
 // without it, a film starts, or it has waited too long to still be true. (The page is mounted, not
 // focused: what it does for somebody who looks at it waits until it comes on, useSeen.ts; and
 // its first card or button takes the focus then.)
+import {AppState} from 'react-native';
 import type {HeroItem} from './api';
 import type {NavSection} from './navSection';
 import type {RootStackParamList} from './navigation';
@@ -71,3 +72,5 @@ export function dropPageAhead() {
 registerProfileCache('pageAhead', dropPageAhead);
 // (and what is on the server: it listens to nothing until it is on the screen)
 onLibraryNews(dropPageAhead);
+// (a TV that slept: the timer stood still with it, and the page is one of yesterday)
+AppState.addEventListener('change', s => s === 'active' && dropPageAhead());

@@ -3,7 +3,10 @@ package com.auroratv
 import android.app.job.JobInfo
 import android.app.job.JobScheduler
 import android.content.ComponentName
+import android.content.ContentProviderOperation
+import android.content.ContentResolver
 import android.content.ContentUris
+import android.content.ContentValues
 import android.content.Context
 import android.net.Uri
 import android.os.Build
@@ -52,6 +55,8 @@ object HomeScreenRows {
   // the picture-cache names each writer last referred to (sweepArt)
   private const val KEY_ART_NEXT = "artNext"
   private const val KEY_ART_ROW = "artRow"
+  // the channel and the version of the app whose icon it has (storeLogo)
+  private const val KEY_LOGO = "logo"
 
   const val CHANNEL_NAME = "Aurora"
   private const val JOB_ID = 48151
@@ -87,19 +92,23 @@ object HomeScreenRows {
       val b0 = if (base.isNullOrEmpty()) prefs.getString(KEY_BASE, null) else base
       val s0 = if (session.isNullOrEmpty()) prefs.getString(KEY_SESSION, null) else session
       // pictures first, then the swap (as the row does)
+      val had = artOf(ctx, KEY_ART_NEXT)
       val used = HashSet<String>()
       val arts = items.map { m -> str(m, "art")?.let { artUri(ctx, it, b0, s0, used) } }
-      cr.delete(TvContractCompat.WatchNextPrograms.CONTENT_URI, null, null)
-      var n = 0
-      val now = System.currentTimeMillis()
+      val tiles = ArrayList<Tile>()
+      var time = System.currentTimeMillis()
       for ((i, m) in items.withIndex()) {
         val link = str(m, "link") ?: continue
         val b = WatchNextProgram.Builder()
         val episode = m["episode"] != null
         b.setType(if (episode) TvContractCompat.WatchNextPrograms.TYPE_TV_EPISODE else TvContractCompat.WatchNextPrograms.TYPE_MOVIE)
-        b.setWatchNextType(TvContractCompat.WatchNextPrograms.WATCH_NEXT_TYPE_CONTINUE)
-        // newest first: the launcher orders the row by this
-        b.setLastEngagementTimeUtcMillis(now - i * 60000L)
+        // The launcher orders the row by this, among every app's titles: when it was watched, not when it is
+        // written here. (An episode that is up next has no time, and the server's clock may run ahead.)
+        val at = num(m, "at").toLong()
+        val known = at in 1 until time
+        time = if (known) at else time - 1000
+        val after = if (known) null else items.drop(i + 1).maxOfOrNull { num(it, "at").toLong() } ?: 0
+        b.setLastEngagementTimeUtcMillis(time)
         b.setTitle(str(m, "title") ?: "Aurora")
         str(m, "episodeTitle")?.let { b.setEpisodeTitle(it) }
         if (episode) {
@@ -113,41 +122,109 @@ object HomeScreenRows {
         }
         val dur = (num(m, "duration") * 1000).toInt()
         val pos = (num(m, "position") * 1000).toInt()
+        // (nothing of it was seen yet: it comes next, nobody stopped in the middle of it)
+        b.setWatchNextType(if (pos > 0) TvContractCompat.WatchNextPrograms.WATCH_NEXT_TYPE_CONTINUE else TvContractCompat.WatchNextPrograms.WATCH_NEXT_TYPE_NEXT)
         if (dur > 0) {
           b.setDurationMillis(dur)
           b.setLastPlaybackPositionMillis(pos.coerceIn(0, dur))
         }
         b.setIntentUri(Uri.parse(link))
         b.setInternalProviderId(str(m, "id") ?: link)
-        if (cr.insert(TvContractCompat.WatchNextPrograms.CONTENT_URI, b.build().toContentValues()) != null) n++
+        tiles.add(Tile(b.build().toContentValues(), arts[i]?.lastPathSegment in used - had, after))
       }
+      val n = swap(cr, TvContractCompat.WatchNextPrograms.CONTENT_URI, tiles)
       sweepArt(ctx, KEY_ART_NEXT, used)
       return n
     }
   }
 
+  // ------------------------------------------------------------- into the TV
+
+  /**
+   * An entry as the TV keeps it. [again]: the launcher has to ask for its picture (artOf). [after]: when it was watched
+   * is not known, so the time the TV has for it stands, as long as it is later than this one (the next entry's).
+   */
+  private class Tile(val values: ContentValues, val again: Boolean, val after: Long? = null)
+
+  /**
+   * Makes [table] say [tiles] and nothing else, in one go: the launcher is told once and never draws the row empty
+   * or half of it, whatever becomes of the app meanwhile. An entry that says what it said is left alone, and one
+   * that somebody took off on the TV's home screen stays off until more of it has been watched (so it is kept, unseen,
+   * also while the list has no room for it).
+   */
+  private fun swap(cr: ContentResolver, table: Uri, tiles: List<Tile>): Int {
+    val left = LinkedHashMap<String, Tile>()
+    for (t in tiles) left.getOrPut(t.values.getAsString(ID)) { t }
+    val n = left.size
+    val ops = ArrayList<ContentProviderOperation>()
+    cr.query(table, null, null, null, null)?.use { c ->
+      while (c.moveToNext()) {
+        fun has(k: String) = c.getColumnIndex(k).let { if (it < 0) null else c.getString(it) }
+        val uri = ContentUris.withAppendedId(table, c.getLong(c.getColumnIndexOrThrow(TvContractCompat.PreviewPrograms._ID)))
+        val id = has(ID) ?: ""
+        val t = left.remove(id)
+        val off = has(TvContractCompat.PreviewPrograms.COLUMN_BROWSABLE) == "0"
+        if (off && (t == null || has(PLACE) == t.values.getAsString(PLACE))) continue
+        if (t == null || off || t.again) {
+          // (the launcher asks once for a picture, and shows what was taken off only when it is a new entry)
+          ops.add(ContentProviderOperation.newDelete(uri).build())
+          if (t != null) left[id] = t
+        } else {
+          if (t.after != null && (has(TIME)?.toLong() ?: 0) in t.after + 1..t.values.getAsLong(TIME)) t.values.remove(TIME)
+          for (k in SOMETIMES) if (!t.values.containsKey(k)) t.values.putNull(k)
+          if (t.values.keySet().any { has(it) != t.values.getAsString(it) }) ops.add(ContentProviderOperation.newUpdate(uri).withValues(t.values).build())
+        }
+      }
+    }
+    for (t in left.values) ops.add(ContentProviderOperation.newInsert(table).withValues(t.values).build())
+    if (ops.isNotEmpty()) cr.applyBatch(TvContractCompat.AUTHORITY, ops)
+    return n
+  }
+  private const val ID = TvContractCompat.PreviewPrograms.COLUMN_INTERNAL_PROVIDER_ID
+  private const val TIME = TvContractCompat.WatchNextPrograms.COLUMN_LAST_ENGAGEMENT_TIME_UTC_MILLIS
+  private const val PLACE = TvContractCompat.PreviewPrograms.COLUMN_LAST_PLAYBACK_POSITION_MILLIS
+  // what an entry may have today and not tomorrow
+  private val SOMETIMES = listOf(
+    TvContractCompat.PreviewPrograms.COLUMN_SHORT_DESCRIPTION, TvContractCompat.PreviewPrograms.COLUMN_EPISODE_TITLE,
+    TvContractCompat.PreviewPrograms.COLUMN_POSTER_ART_URI, TvContractCompat.PreviewPrograms.COLUMN_DURATION_MILLIS, PLACE,
+  )
+
   // ------------------------------------------------------------------- the row
 
   // The row's icon: the app's own, drawn into a bitmap (the launcher icon is an
   // adaptive drawable, which BitmapFactory cannot decode — the first cut left
-  // the row without one). Stored once per run.
-  private var logoStored = false
+  // the row without one). Stored once for each version of the app.
   private fun storeLogo(ctx: Context, id: Long) {
-    if (logoStored) return
+    val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    val logo = "$id/${BuildConfig.VERSION_CODE}"
+    if (prefs.getString(KEY_LOGO, null) == logo) return
     try {
       val d = ctx.packageManager.getApplicationIcon(ctx.packageName)
       val bmp = android.graphics.Bitmap.createBitmap(160, 160, android.graphics.Bitmap.Config.ARGB_8888)
       val canvas = android.graphics.Canvas(bmp)
       d.setBounds(0, 0, 160, 160)
       d.draw(canvas)
-      ChannelLogoUtils.storeChannelLogo(ctx, id, bmp)
-      logoStored = true
+      if (ChannelLogoUtils.storeChannelLogo(ctx, id, bmp)) prefs.edit().putString(KEY_LOGO, logo).apply()
     } catch (e: Exception) {
       Log.w(TAG, "logo not stored: ${e.message}")
     }
   }
 
   private fun artDir(ctx: Context) = File(ctx.cacheDir, "homescreen")
+
+  /**
+   * The pictures [who] last referred to that are on this disk still. Those that are not leave both lists: the row
+   * that is written second finds a shared one there again, fetched for the first, and has asked for it too.
+   */
+  private fun artOf(ctx: Context, who: String): Set<String> {
+    val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    val here = artDir(ctx).list().orEmpty().toSet()
+    val kept = listOf(KEY_ART_NEXT, KEY_ART_ROW).associateWith { here.intersect(prefs.getStringSet(it, null).orEmpty()) }
+    val e = prefs.edit()
+    for ((k, names) in kept) e.putStringSet(k, names)
+    e.apply()
+    return kept.getValue(who)
+  }
 
   /**
    * A picture the launcher can actually load. The launcher fetches art itself,
@@ -245,6 +322,8 @@ object HomeScreenRows {
       .build()
     val uri = cr.insert(TvContractCompat.Channels.CONTENT_URI, channel.toContentValues()) ?: throw Exception("the TV refused the channel")
     val id = ContentUris.parseId(uri)
+    // (a new one has no icon, also when it has the number of one that is gone: the TV's own store was cleared)
+    ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(KEY_LOGO).apply()
     storeLogo(ctx, id)
     // the first channel of an app is made visible without asking; later ones would prompt
     try { TvContractCompat.requestChannelBrowsable(ctx, id) } catch (_: Exception) {}
@@ -265,10 +344,10 @@ object HomeScreenRows {
       val id = channelId(ctx, name)
       // Pictures first, and only then the swap: fetching them takes seconds,
       // and the row used to sit empty on the launcher for all of that time.
+      val had = artOf(ctx, KEY_ART_ROW)
       val used = HashSet<String>()
       val arts = items.map { m -> str(m, "art")?.let { artUri(ctx, it, base, session, used) } }
-      cr.delete(TvContractCompat.buildPreviewProgramsUriForChannel(id), null, null)
-      var n = 0
+      val tiles = ArrayList<Tile>()
       for ((i, m) in items.withIndex()) {
         val link = str(m, "link") ?: continue
         val b = PreviewProgram.Builder()
@@ -292,8 +371,9 @@ object HomeScreenRows {
         b.setWeight(items.size - i)
         b.setIntentUri(Uri.parse(link))
         b.setInternalProviderId(str(m, "id") ?: link)
-        if (cr.insert(TvContractCompat.PreviewPrograms.CONTENT_URI, b.build().toContentValues()) != null) n++
+        tiles.add(Tile(b.build().toContentValues(), arts[i]?.lastPathSegment in used - had))
       }
+      val n = swap(cr, TvContractCompat.PreviewPrograms.CONTENT_URI, tiles)
       sweepArt(ctx, KEY_ART_ROW, used)
       return n
     }
@@ -308,6 +388,7 @@ object HomeScreenRows {
   /** …and its rows, once a write that is still fetching their pictures is over. */
   fun clear(ctx: Context): Boolean {
     synchronized(lock) {
+      DownloadNotices.takeDown(ctx)
       return try {
         val cr = ctx.contentResolver
         cr.delete(TvContractCompat.WatchNextPrograms.CONTENT_URI, null, null)
@@ -383,7 +464,7 @@ object HomeScreenRows {
   /**
    * What the job does: ask the server for this profile's home, turn it into
    * the two lists, and write them. Returns one line saying what happened
-   * (logged by the job; also what `refreshNow` hands back to JS).
+   * (logged by the job).
    *
    * It never writes on doubt. /api/home answers 200 with the GENERIC rows
    * when the profile's unlock token has died (they live in server memory),
@@ -429,10 +510,17 @@ object HomeScreenRows {
       Log.w(TAG, "downloads not read: ${e.message}")
       null
     }
-    // the profile may have left the TV while the server was answering
-    if (prefs.getString(KEY_PROFILE, null) != profile) return "skipped: the profile changed"
-    if (rows == null) return "announced ${if (jobs != null) DownloadNotices.announceAll(ctx, jobs, base, session) else 0}"
-    val (next, row) = entriesFromHome(rows, base, jobs)
+    // The profile may have left the TV while the server was answering. clear() waits for the lock: all of
+    // it is written for one that is still here, or nothing.
+    synchronized(lock) {
+      if (prefs.getString(KEY_PROFILE, null) != profile) return "skipped: the profile changed"
+      if (rows == null) return "announced ${if (jobs != null) DownloadNotices.announceAll(ctx, jobs, base, session) else 0}"
+      return write(ctx, entriesFromHome(rows, base, jobs), jobs, base, session)
+    }
+  }
+
+  private fun write(ctx: Context, lists: Pair<List<Map<String, Any?>>, List<Map<String, Any?>>>, jobs: JSONArray?, base: String, session: String?): String {
+    val (next, row) = lists
     val n1 = writeWatchNext(ctx, next, base, session)
     val n2 = writeChannel(ctx, CHANNEL_NAME, row, base, session)
     val n3 = if (jobs != null) DownloadNotices.announceAll(ctx, jobs, base, session) else 0
@@ -444,7 +532,7 @@ object HomeScreenRows {
   // Only what opening the title needs (homeScreen.ts KEEP — same names, same order).
   private val KEEP = arrayOf(
     "id", "type", "title", "year", "cover", "poster", "backdrop", "imdbId", "inLibrary", "source",
-    "showId", "showTitle", "season", "episode", "progress", "videoUrl", "transcodeBase", "infoHash", "transcodeV", "quality",
+    "showId", "showTitle", "season", "episode", "progress", "videoUrl", "transcodeBase", "infoHash", "transcodeV", "quality", "away",
   )
   private val PLAIN_EPISODE = Regex("^Episode \\d+$")
 
@@ -470,7 +558,8 @@ object HomeScreenRows {
   internal fun linkFor(action: String, item: JSONObject): String {
     val slim = JSONObject()
     for (k in KEEP) if (!item.isNull(k)) slim.put(k, item.get(k))
-    return "aurora://open?a=$action&d=" + Uri.encode(slim.toString())
+    // (Android writes a slash as "\/", JavaScript does not: one entry is one text from both, so swap leaves it alone)
+    return "aurora://open?a=$action&d=" + Uri.encode(slim.toString().replace("\\/", "/"))
   }
 
   // (`away`: the next one of a series, not here yet. Its card is the show's, with the episode's name beside it.)
@@ -633,6 +722,7 @@ object HomeScreenRows {
           "art" to assetUrl(base, firstText(o, "backdrop", "cover", "poster") ?: resumeArt(o)),
           "position" to position,
           "duration" to duration,
+          "at" to progressOf(o, "updatedAt"),
           "link" to link,
         )
       )

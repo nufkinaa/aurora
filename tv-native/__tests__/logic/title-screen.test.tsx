@@ -33,7 +33,8 @@ jest.mock('../../src/AppContext', () => ({useApp: () => ({profileId: 'p1'})}));
 jest.mock('../../src/telemetry', () => ({titleShown: () => {}, uiHit: () => {}, firstPoster: () => {}}));
 jest.mock('../../src/useRouteShown', () => ({useRouteShown: () => {}}));
 jest.mock('../../src/useArrived', () => ({useArrived: () => true}));
-jest.mock('../../src/trailers', () => ({prepareTrailer: async () => {}}));
+const mockTrailer = jest.fn(async (_: {quiet?: boolean}) => {});
+jest.mock('../../src/trailers', () => ({prepareTrailer: (o: {quiet?: boolean}) => mockTrailer(o)}));
 jest.mock('../../src/usage', () => ({track: () => {}, trackError: () => {}}));
 const mockRest: {held: Set<() => void> | null} = {held: null}; // set: nothing runs until the test says the remote rests
 jest.mock('../../src/settle', () => ({
@@ -56,6 +57,7 @@ const mockLive = {on: true};
 jest.mock('../../src/focus', () => ({
   useFocusFallback: () => {},
   useKeyTrap: () => {},
+  useUnderPanel: () => false,
   useTVKeys: () => {},
   useIsLive: () => mockLive.on,
   pressMovedFocus: () => false,
@@ -316,6 +318,15 @@ test('what one thought of a film is taken back by pressing it again', async () =
   await press('It was good');
   expect(rate).toHaveBeenLastCalledWith('p1', 'tt1', 4);
   expect(mockToast).toHaveBeenLastCalledWith('It was good');
+});
+
+test('the trailer is looked up while the page is read, as something nobody asked for', async () => {
+  server.meta = {...server.meta, trailers: ['videoAAAA']};
+  mockTrailer.mockClear();
+  await open({id: 'tt5', type: 'movie', title: 'The Film', imdbId: 'tt5'});
+  await flush(300);
+  expect(mockTrailer).toHaveBeenCalledTimes(1);
+  expect(mockTrailer).toHaveBeenCalledWith(expect.objectContaining({imdbId: 'tt5', quiet: true}));
 });
 
 describe('a head start', () => {

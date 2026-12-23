@@ -9,12 +9,10 @@ import {api, getBaseUrl} from './api';
 import {reportCaps} from './av'; // what this box can play (TV round 2026-10-19)
 import {downloadsUnsure, onDownloadGone, onDownloadLanded, setDownloadNotices, setPersonReadyNotice} from './homeScreen';
 import {JUST_READ_MS, loadMe, patchMe, useMe} from './navSection';
-import {enterPerson, leavePerson, onPersonPrefs, personNow, refreshPerson, setProfileReadSink} from './personSync';
+import {enterPerson, leavePerson, onPersonPrefs, personChanged, personNow, refreshPerson, setProfileReadSink} from './personSync';
 import {readyText} from './readyNotice';
 import {setPrefetchProfile, stopPrefetch} from './prefetch';
-import {personChanged} from './personSync';
-import {connect, disconnect, onMessage, setIdentity} from './realtime';
-import {onSocketOpen} from './realtime';
+import {connect, disconnect, onMessage, onSocketOpen, setIdentity} from './realtime';
 import {replaceEndedToast} from './replaceLogic';
 import {setRootIdentity} from './rootNav';
 import {loadPrefs} from './storage';
@@ -112,7 +110,8 @@ export default function SessionWiring() {
     // The line is there again: such a word was not heard meanwhile, and a TV that wakes asks before its Wi-Fi is up.
     let heard = false;
     const w = onMessage('welcome', () => {
-      refreshPerson(heard ? undefined : id => loadMe(id, JUST_READ_MS)); // (a start's first: mostly just read)
+      if (heard) personChanged();
+      else refreshPerson(id => loadMe(id, JUST_READ_MS)); // (a start's first: mostly just read)
       heard = true;
     });
     const a = onMessage('admin_message', d => d.message && showToast(String(d.message)));

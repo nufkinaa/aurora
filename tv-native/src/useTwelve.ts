@@ -28,6 +28,8 @@ export function useTwelve(profileId: string, onLost?: () => void) {
   const shown = useRef(new Set<string>());
   const lost = useRef(onLost);
   lost.current = onLost;
+  // (not once the page is left: "Skip" on a slow line, and the late no put Home in the place of what was on by then)
+  useEffect(() => () => void (lost.current = undefined), []);
 
   const load = useCallback(() => {
     setFailed(false);

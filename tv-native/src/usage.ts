@@ -51,13 +51,16 @@ const forget = () => {
 // telemetry.ts counts nothing while the answer is a known "no"
 const sayOff = () => tel.setOff(profileAllows === false);
 
+// Somebody has just left, and the screens they left may still be closing.
+let left = false;
 export const setUsageProfile = (id: string | null) => {
-  if (profile && profile !== id) {
-    flush(true);
-    // what could not be sent under the profile it happened under is not
-    // carried over to the next person
-    forget();
-  }
+  const leaving = !!profile && profile !== id;
+  if (leaving) flush(true);
+  // What could not be sent under the profile it happened under is not carried over to the next person, nor
+  // what their screens still said as they closed. (At the wall and the sign-in nobody is in: what goes
+  // wrong there waits for whoever comes in.)
+  if (leaving || left) forget();
+  left = leaving && !id;
   profile = id;
   profileAllows = null;
   sayOff();
@@ -113,6 +116,10 @@ const flush = (force = false) => {
   const who = deviceFacts();
   const forProfile = profile;
   const session = getSession();
+  // It did not get through: its error reports wait for the next batch, when that is still this person's.
+  const again = () => {
+    if (profile === forProfile && profileAllows !== false) tel.giveBack(extra);
+  };
   // a plain fetch (not api.usage): the answer's header is the point
   fetch(base + '/api/usage', {
     method: 'POST',
@@ -142,14 +149,14 @@ const flush = (force = false) => {
         profileAllows = false;
         sayOff();
         forget();
-      }
+      } else if (res.status >= 500) again(); // (a server that is starting again)
     })
-    .catch(() => tel.giveBack(extra));
+    .catch(again);
 };
 function arm() {
   if (!timer) timer = setTimeout(flush, FLUSH_MS);
 }
-tel.wire({poke: arm, version: runningVersion()});
+tel.wire({poke: arm, version: runningVersion(), app: appId()});
 
 // track('feat', {f: 'party_start'}) — props are short strings, numbers, booleans.
 export const track = (name: string, props: Record<string, string | number | boolean> = {}) => {
@@ -187,19 +194,19 @@ export const trackError = (message: string, fatal?: boolean) => {
   if (img) tel.imageFailed(img[1], img[2]);
   else tel.jsError(msg, fatal);
   if (errors++ >= 5) return;
-  track('error', {m: normMessage(msg).slice(0, 120)}); // reduced before it leaves: no address, id or quoted phrase
+  // reduced before it leaves: no address, id or quoted phrase
+  track('error', {m: (img ? `image ${tel.pictureShape(img[1])}: ${normMessage(img[2])}` : normMessage(msg)).slice(0, 120)});
 };
 
 AppState.addEventListener('change', s => {
   if (s !== 'active') flush(true);
 });
 
-// A profile is left: what it did is sent as it (setUsageProfile flushes), what
-// could not be sent is dropped — unsent reports included, by design — and
-// nothing more is counted under its name (profileScope.ts).
+// A profile is left: what it did is sent as it, unsent reports included, what
+// could not be sent is dropped (setUsageProfile), and nothing more is counted
+// under its name (profileScope.ts).
 registerProfileCache('usage', () => {
   setUsageProfile(null);
   queue.length = 0;
   errors = 0;
-  tel.clear();
 });

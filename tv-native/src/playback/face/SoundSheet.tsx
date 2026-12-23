@@ -27,13 +27,17 @@ const Timing = ({p, on}: {p: Session; on: Track}) => {
   const {timing, delays} = p.s;
   const late = delays[on.url] || 0;
   const mode = resyncMode({isTorrent: p.isTorrent, url: on.url});
+  // (once there it stays: gone from under the focus, the next OK was "Earlier"'s)
+  const back = undoable(mode, on) && !timing;
+  const [had, setHad] = useState(back);
+  if (back && !had) setHad(true);
   return (
     <>
       <Text style={styles.late}>{delayWords(late)}</Text>
       <Line focus uiId="player.subtitles.nudge" label="Earlier" sub="They come too late" onPress={() => p.setDelay(on.url, late - STEP_S)} />
       <Line uiId="player.subtitles.nudge" label="Later" sub="They come too early" onPress={() => p.setDelay(on.url, late + STEP_S)} />
       <Line uiId="player.subtitles.resync" label={timing ? timing.text : mode === 'audio' ? 'Match them to the sound' : 'Load them again'} off={!!timing && !timing.done} onPress={() => p.matchSubs()} />
-      {undoable(mode, on) && !timing ? <Line uiId="player.subtitles.undo" label="Back to how they came" onPress={() => p.unmatchSubs()} /> : null}
+      {had ? <Line uiId="player.subtitles.undo" label="Back to how they came" off={!back} onPress={() => back && p.unmatchSubs()} /> : null}
     </>
   );
 };

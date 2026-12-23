@@ -9,8 +9,9 @@ import {showToast} from './toast';
 import {track} from './usage';
 
 const join = async (code: string) => {
-  const route = await resolvePartyRoute(code);
-  if (!route) return showToast('They stopped watching');
+  let away = false;
+  const route = await resolvePartyRoute(code, () => (away = true));
+  if (!route) return showToast(away ? "Can't reach Aurora. Try again." : 'They stopped watching');
   track('feat', {f: 'party_join'});
   pushScreen('Player', {...route, party: code});
 };

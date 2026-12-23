@@ -53,7 +53,7 @@ jest.mock('../../src/useRouteShown', () => ({useRouteShown: () => {}}));
 jest.mock('../../src/realtime', () => ({onMessage: () => () => {}, isOpen: () => true}));
 jest.mock('../../src/usage', () => ({track: () => {}}));
 jest.mock('../../src/overlay', () => ({openPeek: () => {}}));
-jest.mock('../../src/playFrom', () => ({playFrom: () => {}}));
+jest.mock('../../src/playFrom', () => ({playFrom: () => {}, warmPlay: () => {}}));
 jest.mock('../../src/useListed', () => ({useListed: () => ({listed: false, toggle: () => {}})}));
 jest.mock('../../src/useSearchVoice', () => ({useSearchVoice: () => ({on: false, failed: false, words: '', says: '', level: 0, press: () => {}, stop: () => {}, switchLang: () => {}, other: null})}));
 const mockSearch: {found: object | null} = {found: null};
@@ -155,7 +155,7 @@ describe('Movies', () => {
 
 describe('My List', () => {
   beforeEach(() => {
-    Object.assign(mockApi, {watchlist: async () => ({items: titles(14, 'mine')}), state: async () => ({})});
+    Object.assign(mockApi, {myList: async () => ({items: titles(14, 'mine')}), state: async () => ({})});
     require('../../src/profileScope').clearProfileCaches();
     mockCal.days = [];
   });

@@ -26,6 +26,7 @@ import {
   saveAuthSession,
   saveKidsLock,
 } from './storage';
+import {byName} from './listOrder';
 import {profilePicked} from './telemetry'; // [analytics]
 
 export type OnChosen = (profileId: string, token: string | null, sid?: string | null, extra?: {mustReset?: boolean; typed?: string | null}) => void;
@@ -41,9 +42,11 @@ const AGAIN_MS = 3000;
  *  with it. Without one it is asked for as they come in, while its page is made. */
 const homeAhead = (p: Profile) => {
   const comeIn = primeNext(p.id, p.kids);
-  return () => {
-    if (!paintable(p.id, comeIn())) api.home(p.id).catch(() => {});
-  };
+  // (the door can be open before the copy has been read)
+  return () =>
+    void comeIn().then(got => {
+      if (!paintable(p.id, got)) api.home(p.id).catch(() => {});
+    });
 };
 
 // Does picking `p` mean LEAVING the kids profile this TV is locked to?
@@ -142,7 +145,7 @@ export function useProfileWall(onChosen: OnChosen) {
       const ra = rank.has(a.id) ? rank.get(a.id)! : Infinity;
       const rb = rank.has(b.id) ? rank.get(b.id)! : Infinity;
       if (ra !== rb) return ra - rb;
-      return (a.name || '').localeCompare(b.name || '');
+      return byName(a.name, b.name);
     });
   }, [profiles, recent]);
 
@@ -165,7 +168,7 @@ export function useProfileWall(onChosen: OnChosen) {
     try {
       const res = await api.unlock(p.id, pw, withPin || undefined);
       if (res.token) {
-        profilePicked(); // [analytics] profile accepted → Home usable, as a timing
+        if (!res.mustReset) profilePicked(); // [analytics] profile accepted → Home usable, as a timing (a new password to choose comes before Home)
         // Remember it for this TV before handing control up, so the next visit
         // to the gate lands straight on the profile actually used here.
         // (written down on the way: nobody waits for that)

@@ -12,7 +12,7 @@ import {useMe} from '../../navSection';
 import {nextHost, party, REACTIONS, sendPartyReaction} from '../../party';
 import theme from '../../theme';
 import {iso, ltr} from '../../householdRecs';
-import {withoutShow} from '../skipRules';
+import {withoutShow, withShow} from '../skipRules';
 import {canLower, getAnother, isLight, playBest, tellTrouble, tellWrongIntro, toVersions, useOthers} from '../parts/asks';
 import type {Session} from '../session';
 
@@ -133,6 +133,10 @@ export default function GearSheet({p}: {p: Session}) {
   const {rate, sleep, party: one, item, prefs} = p.s;
   const {another, versions} = useOthers(p);
   const kids = !!useMe(p.profileId)?.kids;
+  const show = item?.showId;
+  const skips = !!show && (prefs.skipShows || []).includes(show);
+  // (switched off, the line stays while the panel is up: it holds the focus, and the next press puts it back)
+  const [skipped] = useState(skips);
   const [page, setPage] = useState<keyof typeof PAGES>('main');
   // which line led to the page: the focus is back on it
   const [from, setFrom] = useState<keyof typeof PAGES>('main');
@@ -149,8 +153,6 @@ export default function GearSheet({p}: {p: Session}) {
   }
   const light = isLight(p);
   const left = sleep?.at ? Math.max(1, Math.ceil((sleep.at - Date.now()) / 60000)) : 0;
-  const show = item?.showId;
-  const skips = !!show && (prefs.skipShows || []).includes(show);
   return (
     <Sheet overFilm title={PAGES.main} onClose={p.close}>
       <Row title="Speed" uiId="player.speed.pick" words={SPEEDS} on={String(rate)} claim={from === 'main'} onPick={id => p.set({rate: Number(id)})} />
@@ -165,7 +167,7 @@ export default function GearSheet({p}: {p: Session}) {
         onPick={id => p.sleepIn(id === 'off' ? null : id === 'end' ? 'end' : Number(id))}
       />
       <View style={styles.gap} />
-      {skips ? <Line uiId="player.skipintro.always" label="Skips the intros of this show" on onPress={() => p.setPref('skipShows', withoutShow(prefs.skipShows, show))} /> : null}
+      {show && (skips || skipped) ? <Line uiId="player.skipintro.always" label="Skips the intros of this show" on={skips} onPress={() => p.setPref('skipShows', (skips ? withoutShow : withShow)(prefs.skipShows, show))} /> : null}
       {versions && !one ? <Line uiId="player.versions" label="Versions" onPress={() => toVersions(p, versions)} /> : null}
       {kids && !one ? null : <Line uiId="player.party" focus={from === 'together'} label="Watch together" sub={one ? 'You are watching together' : null} onPress={() => go('together')} />}
       <Line uiId="player.wrong" focus={from === 'wrong'} label="Something wrong with this one?" onPress={() => go('wrong')} />

@@ -1,6 +1,6 @@
 // "From people you know": what others told you to watch, and what you sent. Read again on every return,
 // because watching one, or "Not for me", takes it off.
-import {useCallback, useEffect, useState} from 'react';
+import {useCallback, useEffect, useRef, useState} from 'react';
 import {api, HeroItem, HouseholdPerson, HouseholdSentCard} from './api';
 import {householdChanged, noteShown, onHouseholdChanged} from './householdLive';
 import {WORDS} from './householdRecs';
@@ -53,12 +53,14 @@ export function useHousehold(profileId: string, live: boolean, first?: string | 
   }, [profileId, live, page, asked]);
 
   const [faces, setFaces] = useState<Map<string, HouseholdPerson>>(new Map());
+  const whose = useRef(''); // (a read that was lost is asked again, with the list)
   useEffect(() => {
-    let on = true;
-    api.recommendPeople(profileId, '', 'movie').then(r => on && setFaces(new Map(r.people.map(p => [p.id, p]))), () => {});
-    return () => {
-      on = false;
-    };
-  }, [profileId]);
+    if (whose.current === profileId) return;
+    whose.current = profileId;
+    api.recommendPeople(profileId, '', 'movie').then(
+      r => whose.current === profileId && setFaces(new Map(r.people.map(p => [p.id, p]))),
+      () => whose.current === profileId && (whose.current = ''),
+    );
+  }, [profileId, asked]);
   return {page, setPage, ...lists, list: lists[page] as (HeroItem | HouseholdSentCard)[] | undefined, failed, again, faces};
 }

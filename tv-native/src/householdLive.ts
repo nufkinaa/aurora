@@ -111,12 +111,26 @@ export const startHouseholdLive = (profileId: string) => {
     check();
   });
   // (begun, finished or taken off on another device: Home and My List read again)
-  const offMoved = onMessage('home_moved', d => void (String(d.profile || '') === profile && householdChanged()));
+  const offMoved = onMessage('home_moved', d => {
+    if (String(d.profile || '') !== profile) return;
+    api.stateElsewhere();
+    householdChanged();
+  });
+  // (such a word is said once: whoever had no line, asleep or without Wi-Fi, reads again when it is back)
+  let greeted = false;
+  const offBack = onMessage('welcome', () => {
+    if (greeted) {
+      api.stateElsewhere();
+      householdChanged();
+    }
+    greeted = true;
+  });
   const offLoved = onMessage('household_loved', d => void (String(d.profile || '') === profile && checkLoved()));
   return () => {
     off();
     offLoved();
     offMoved();
+    offBack();
     if (profile === profileId) profile = null;
   };
 };

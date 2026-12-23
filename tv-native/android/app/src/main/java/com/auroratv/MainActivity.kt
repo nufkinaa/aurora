@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Rect
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -77,6 +78,11 @@ class MainActivity : ReactActivity() {
     setIntent(intent)
     super.onNewIntent(intent)
   }
+
+  /** Whoever is sent to another app from here (a trailer in YouTube, the TV's own voice page) comes back. */
+  @Suppress("OVERRIDE_DEPRECATION")
+  override fun startActivityForResult(intent: Intent, requestCode: Int, options: Bundle?) =
+    Viewer.beside { super.startActivityForResult(intent, requestCode, options) }
 
   /** A search sent by the TV's own search (res/xml/searchable.xml) reaches JS as a link (voiceKey.ts). */
   private fun searchToLink(i: Intent?) {
@@ -194,7 +200,8 @@ class MainActivity : ReactActivity() {
     val root = window?.decorView as? ViewGroup ?: return
     val focused = root.findFocus()
     if (focused == null) {
-      root.restoreDefaultFocus()
+      // (Android 7 has no default focus: what ViewRootImpl did there)
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) root.restoreDefaultFocus() else root.requestFocus(direction)
       return
     }
     try {
@@ -275,6 +282,12 @@ class MainActivity : ReactActivity() {
   override fun onPause() {
     super.onPause()
     resetGate()
+  }
+
+  /** (Not at onPause: a permission dialog over Aurora only pauses it.) */
+  override fun onStop() {
+    super.onStop()
+    VoiceModule.onLeft()
   }
 
   companion object {
