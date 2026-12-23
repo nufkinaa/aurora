@@ -100,7 +100,7 @@ let clock = () => Date.now();
 
 // Take one token. { ok, retryAfterSec, mode }. `who`: clientOf(req), for one who takes many.
 const take = (group, req, who = null) => {
-  // the server asking itself (blur-up placeholders read /img/*): never counted
+  // the server asking itself: never counted
   try { if (require("./internalpass").ok(req)) return { ok: true, mode: "internal" }; } catch {}
   const st = readSettings();
   const g = st.groups[group];
