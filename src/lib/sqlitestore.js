@@ -156,7 +156,8 @@ const positions = (known) => {
 // What `data` is as rows, against `state`: { head, nextKey, count, ops, changed }
 // with ops = { up: [{ coll, k, pos, v }], move: [{ coll, k, pos }], del: [{ coll, k
 // }], headChanged }. `fresh`: as a whole new copy, every row in `up`. Nothing in
-// `state` changes here except the identity keys of new elements.
+// `state` changes here except the identity keys of new elements and the counter they
+// come from: they are given out even when the write is refused then.
 const plan = (data, colls, state, { fresh = false } = {}) => {
   const kinds = {};
   let headObj = null;
@@ -238,6 +239,7 @@ const plan = (data, colls, state, { fresh = false } = {}) => {
       for (const k of old.keys()) if (!here.has(k)) del.push({ coll, k });
     }
   }
+  state.nextKey = nextKey;
   // a collection that is gone (or not an array or a map now): all its rows
   if (!fresh) for (const [coll, old] of state.rows) if (!live.has(coll)) for (const k of old.keys()) del.push({ coll, k });
   const head = JSON.stringify({ v: 1, kinds, order, h: headObj });

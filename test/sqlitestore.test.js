@@ -789,6 +789,32 @@ test("the same backup put back a second time counts again: a file byte for byte 
   }
 });
 
+test("a new element whose write was refused (the disk full for a moment) keeps its row to itself: the next new one does not take it", { skip }, () => {
+  const dir = tmp();
+  try {
+    const file = path.join(dir, "watch-sessions.json");
+    write(file, SEEDS["watch-sessions.json"]());
+    let s = open(file, []);
+    const db = s._sql.db.db;
+    const pages = Object.values(db.prepare("PRAGMA page_count").get())[0];
+    db.exec(`PRAGMA max_page_count = ${pages}`); // (what a full disk answers: "database or disk is full")
+    s.data.unshift({ id: "first", note: "x".repeat(200000) });
+    s.save();
+    quiet(() => assert.equal(s.flush(), false, "refused"));
+    db.exec("PRAGMA max_page_count = 1073741823"); // room again
+    s.data.unshift({ id: "second" });
+    s.save();
+    s.flush();
+    const want = JSON.stringify(s.data);
+    s = reopen(s, []);
+    assert.equal(s.recovered, null, "not taken for a damaged database at the next start");
+    assert.equal(JSON.stringify(s.data), want);
+    forget(s);
+  } finally {
+    rm(dir);
+  }
+});
+
 test("status: which stores are in SQLite, their rows, the database", { skip }, () => {
   const dir = tmp();
   try {
