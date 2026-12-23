@@ -130,8 +130,7 @@ ui.test("a forgotten password: the code Home gives lets the person choose a new 
 ui.test("a person's page: a new password works at once, the old one no longer does", async ({ page, srv, api }) => {
   const p = await api.createProfile("Eli");
   await openAdmin(page, srv, `people/${p.id}`);
-  await page.click("[data-do=help]");
-  await page.click("dialog [data-do=setpw]");
+  await page.click("[data-do=setpw]");
   await page.fill("dialog input", "brand-new-1");
   await page.click("dialog [data-do=yes]");
   await page.waitForSelector("dialog", { state: "detached" });
@@ -267,6 +266,25 @@ ui.test("the admin's own answers are for the admin only", async ({ api, lib }) =
   assert.equal((await api.call("GET", "/api/admin/titles/nope", undefined, api.admin)).status, 404);
   const show = await api.adminGet(`/api/admin/titles/${lib.show.id}`);
   assert.equal(show.list[0].episodes.length, lib.show.seasons[0].episodes.length);
+  // the newest first, and how many there are in all
+  const all = await api.adminGet("/api/admin/titles");
+  const first = await api.adminGet("/api/admin/titles?first=1");
+  assert.equal(first.count, all.titles.length);
+  assert.deepEqual(first.titles.map((t) => t.id), [[...all.titles].sort((a, b) => b.addedAt - a.addedAt)[0].id]);
+});
+
+ui.test("people as lines, and one person whole: the same facts, and a stranger's id is nobody", async ({ api }) => {
+  const p = await api.createProfile("Gil");
+  await api.post("/api/auth/claim", { profileId: p.id, username: "gil" }, await api.as(p));
+  const [line, whole, one] = [
+    (await api.adminGet("/api/admin/people?list=1")).people.find((x) => x.id === p.id),
+    (await api.adminGet("/api/admin/people")).people.find((x) => x.id === p.id),
+    await api.adminGet(`/api/admin/people/${p.id}`)];
+  for (const k of ["name", "username", "hasPassword", "claimed", "locked", "lastSeen"]) { assert.deepEqual(line[k], whole[k], k); assert.deepEqual(one[k], whole[k], k); }
+  assert.ok(line.username === "gil" && !("access" in line), "a line carries no addresses");
+  assert.ok(Array.isArray(one.access) && Array.isArray(one.recent) && Array.isArray(one.now));
+  assert.equal((await api.call("GET", "/api/admin/people/nobody", undefined, api.admin)).status, 404);
+  assert.equal((await api.call("GET", `/api/admin/people/${p.id}`)).status, 403);
 });
 
 ui.run({ concurrency: 1 });
