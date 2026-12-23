@@ -266,6 +266,14 @@ test("a film with the admin's own file among its versions is the admin's: removi
   for (const k of Object.keys(uploads)) delete uploads[k];
 });
 
+test("a film's other file that is much shorter is not offered as a second copy of it", async (t) => {
+  const spare = async () => (await call("GET", "/api/admin/library/freeup?days=60")).body.duplicates.length;
+  assert.equal(await spare(), 1);
+  const real = scanner.findById;
+  t.mock.method(scanner, "findById", (id) => { const it = real(id); return it && { ...it, duration: id === ids.twiceA ? 7200 : 2400 }; });
+  assert.equal(await spare(), 0);
+});
+
 test("\"Always keep it\" and \"Files I added myself\" hold for a second copy too", async () => {
   const untouched = S("media/untouched");
   const spare = async () => (await call("GET", "/api/admin/library/freeup?days=60")).body.duplicates.map((x) => x.fileName);

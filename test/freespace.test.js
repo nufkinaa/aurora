@@ -123,6 +123,20 @@ test("extra copies: every copy but the one that stays, why it is safe; a title a
   assert.match(sharper[0].why, /\(this one is the sharper copy: to keep it instead, use More than one copy\)$/);
 });
 
+test("another part, another cut or another film is no extra copy, whatever lies beside it", () => {
+  const spare = (a, b) => spareCopies([{ kind: "movie", title: "Film", copies: [a, b].map(([display, minutes = 0], i) => ({ ref: `movies:0:${display}`, display, fileName: display.split("/").pop(), duration: minutes * 60, indexed: !i, sizeBytes: (2 - i) * GB })) }]).length;
+  assert.equal(spare(["Heat/Heat CD1.avi", 85], ["Heat/Heat CD2.avi", 84]), 0, "the second half");
+  assert.equal(spare(["Heat/Heat.mkv", 170], ["Heat/Making of.mkv", 59]), 0, "the making-of");
+  assert.equal(spare(["Aliens (1986)/Aliens (1986).mkv", 137], ["Aliens (1986)/Aliens (1986) Special Edition.mkv", 154]), 0, "the longer cut");
+  assert.equal(spare(["Rings/The Fellowship of the Ring 2001.mkv", 178], ["Rings/The Two Towers 2002.mkv", 179]), 0, "the next one of a series in one folder");
+  assert.equal(spare(["The Thing (1982)/The Thing.mkv", 109], ["The Thing (2011)/The Thing.mkv", 107]), 0, "two films with one id");
+  // the same film: another release of it, one not measured yet, the European speed
+  assert.equal(spare(["Heat (1995)/Heat (1995).mkv", 170], ["Heat (1995)/Heat (1995) (2).mkv", 170.2]), 1);
+  assert.equal(spare(["Heat (1995)/Heat (1995).mkv", 170], ["Heat/Heat.1080p.BluRay.1920x1080.mkv"]), 1);
+  assert.equal(spare(["Heat (1995)/Heat (1995).mkv", 170], ["Heat (1995)/heat.720p.PAL.mkv", 163]), 1);
+  assert.equal(spare(["Dune Part 2 (2024)/a.mkv", 166], ["Dune Part 2 (2024)/b.mkv", 166]), 1);
+});
+
 test("the version somebody chose, or is in the middle of, is never offered as a spare copy", () => {
   const copy = (ref, o = {}) => ({ ref, quality: "1080p", sizeBytes: GB, midway: 0, chosen: false, ...o });
   const rows = spareCopies([{ kind: "movie", title: "Three", copies: [

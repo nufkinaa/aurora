@@ -109,6 +109,18 @@ const safeTitles = ({ movies = [], shows = [], people = [], now = Date.now(), da
   return rows;
 };
 
+// Are these two files the same film, or episode? Two files in one folder need not be: CD 1 and
+// CD 2, the longer cut, the making-of, the next film of the series; nor two folders that were
+// given one IMDb id. (A copy 4 % shorter is a European one, a little faster.)
+const PART = /\b(?:cd|dvd|disc|disk|part|pt)[ ._-]*(\d{1,2})\b/i;
+const YEAR = /\b((?:19|20)\d\d)\b/;
+const sameCut = (a, b) => {
+  const said = (re, c) => (re.exec(path.posix.basename(c.display || "")) || re.exec(c.display || "") || [])[1]; // (the file's name, else its folder's)
+  const [year, other] = [said(YEAR, a), said(YEAR, b)];
+  return said(PART, a) === said(PART, b) && (!year || !other || year === other)
+    && (!a.duration || !b.duration || Math.abs(a.duration - b.duration) <= 0.05 * Math.max(a.duration, b.duration));
+};
+
 // The extra copies from media/copies.js view() groups: every copy but the first
 // (copies.js sorts the one the app plays first, then the biggest). A title already
 // offered whole above (skipIds: its library ids) is left out: removing it takes
@@ -133,6 +145,7 @@ const spareCopies = (groups = [], skipIds = new Set(), stay = new Set(), above =
       // the version somebody chose, or is in the middle of, is not a spare one
       if (c.chosen || c.midway > 0 || stay.has(c.libraryId)) continue;
       if (c.indexed && above.has(keep.libraryId) && !above.has(c.libraryId)) continue;
+      if (!sameCut(keep, c)) continue;
       const inUse = !!c.streaming;
       rows.push({
         key: `c:${c.ref}`, kind: "copy", id: c.libraryId || null, ref: c.ref, name, cover: g.cover || null, quality: c.quality || null, fileName: c.fileName || null,
@@ -205,7 +218,9 @@ const gather = ({ days = DEFAULT_DAYS, now = Date.now() } = {}) => {
   // has one id, so a copy is looked for in every library folder)
   const { movies: m, shows: s } = require("../config").LIBRARIES;
   const away = (c) => [...m, ...s].some((root) => { const p = path.join(root, c.display); return isDown(p) && !!scanner.idForPath(p); });
-  const duplicates = spareCopies(groups.filter((g) => g.copies.length > 1 && !g.copies.some(away)), skip, u ? u.stayIds : undefined, u ? u.suggestIds : undefined);
+  const long = (c) => ({ ...c, duration: ((c.libraryId && scanner.findById(c.libraryId)) || {}).duration || 0 });
+  groups = groups.filter((g) => g.copies.length > 1 && !g.copies.some(away)).map((g) => ({ ...g, copies: g.copies.map(long) }));
+  const duplicates = spareCopies(groups, skip, u ? u.stayIds : undefined, u ? u.suggestIds : undefined);
   const a = totalsOf(safe);
   const b = totalsOf(duplicates);
   // (each file once)
