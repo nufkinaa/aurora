@@ -875,10 +875,14 @@ const building = function* () {
     if (d.imdbId && !byImdb.has(d.imdbId)) byImdb.set(d.imdbId, d);
     byTitle.set(`${d.type}|${d.tf.raw.s}|${d.year || ""}`, d);
   });
+  // what another list calls the same title ("…the Sorcerer's Stone" is "…the Philosopher's Stone" at TMDB)
+  const alsoCalled = (d, title) => {
+    const { s } = forms(title).raw;
+    if (s && s !== d.tf.raw.s && !d.akas.some((a) => a.tf.raw.s === s)) d.akas.push({ title, tf: forms(title) });
+  };
   // a catalogue twin of a library title folds INTO it: one card, the library's
   const absorb = (lib, m, pop) => {
-    if (m.title && forms(m.title).raw.s !== lib.tf.raw.s && !lib.akas.some((a) => a.tf.raw.s === forms(m.title).raw.s))
-      lib.akas.push({ title: m.title, tf: forms(m.title) });
+    alsoCalled(lib, m.title);
     if (!lib.imdbId && m.imdbId) {
       lib.imdbId = m.imdbId;
       if (!byImdb.has(m.imdbId)) byImdb.set(m.imdbId, lib);
@@ -899,6 +903,7 @@ const building = function* () {
     }
     const had = byImdb.get(m.imdbId);
     if (had) {
+      alsoCalled(had, m.title);
       had.pop = Math.max(had.pop, pop);
       if (!had.genres.length && m.genres && m.genres.length) had.genres = m.genres;
       if (!had.synopsis && m.synopsis) had.synopsis = m.synopsis;
@@ -952,8 +957,7 @@ const building = function* () {
   yield* each(() => src.facts(), (f) => {
     const d = byImdb.get(f.imdbId);
     if (!d) return;
-    if (f.title && d.inLibrary && forms(f.title).raw.s !== d.tf.raw.s && !d.akas.some((a) => a.tf.raw.s === forms(f.title).raw.s))
-      d.akas.push({ title: f.title, tf: forms(f.title) });
+    alsoCalled(d, f.title);
     if (!d.genres.length && f.genres && f.genres.length) d.genres = f.genres;
     if (!d.synopsis && f.synopsis) d.synopsis = f.synopsis;
     for (const name of [...(f.cast || []), ...(f.director || [])]) if (name) notePerson(String(name), d);

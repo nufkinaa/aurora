@@ -35,3 +35,14 @@ test("an episode that has no name yet is not found by the words that stand for o
   assert.deepEqual(await found("tba"), []);
   assert.deepEqual((await found("the lantern")).map((r) => r.meta), ["S1 E3 · The Lantern"]);
 });
+
+test("a title that two lists call by two names is found by either", async () => {
+  // (the list of the best known has the American name, the recommender's the one the rest of the world knows)
+  house({
+    knownTitles: () => [cat("movie", "Harry Potter and the Sorcerer's Stone", 2001, "tt0241527", { k: 1 })],
+    recTitles: () => [cat("movie", "Harry Potter and the Philosopher's Stone", 2001, "tt0241527", { votes: 28000 })],
+  });
+  for (const q of ["harry potter and the philosophers stone", "philosophers stone", "harry potter and the sorcerers stone"])
+    assert.deepEqual((await found(q)).map((r) => r.title), ["Harry Potter and the Sorcerer's Stone"], q);
+  assert.equal(engine.suggest("harry potter and the ph")[0].imdbId, "tt0241527");
+});
