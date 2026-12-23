@@ -297,6 +297,7 @@ router.get(`${BASE}/search`, (req, res) => {
   const q = String(req.query.q || "");
   if (!q.trim()) return fail(res, "bad_request", "q is required.");
   if (q.length > 200) return fail(res, "bad_request", "q is too long.");
+  try { identityLib().ensureStamped(); } catch {} // (a film that landed just now: its id, a borrowed poster)
   const hits = search(q, type);
   const { limit, offset } = pageOf(req.query);
   res.json({ total: hits.length, items: hits.slice(offset, offset + limit).map((h) => h.sum()) });

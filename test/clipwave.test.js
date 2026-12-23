@@ -114,6 +114,16 @@ test("a subtitle file next to a film on a drive that is away: the same answer, a
   assert.equal(read, 0, "the whole server would wait for that drive");
 });
 
+test("a film that landed just now is found with its id and the poster Aurora borrows for it", async (t) => {
+  const movies = scanner.index.movies;
+  t.after(() => { scanner.index.movies = movies; ITEM.cover = null; delete ITEM.coverIsBackup; delete ITEM.imdbId; });
+  t.mock.method(require("../src/media/imdb"), "cachedIdFor", (title) => (title === ITEM.title ? "tt1234567" : null));
+  scanner.index.movies = [ITEM];
+  scanner.index.version++;
+  const { items } = await (await fetch(`http://127.0.0.1:${port}/clipwave/v1/search?q=paper`, { headers })).json();
+  assert.deepEqual(items.map((i) => [i.id, i.imdbId, i.posterPath]), [["film1", "tt1234567", "/v1/items/film1/poster"]]);
+});
+
 test("a film without a cover of its own has the poster Aurora borrowed for it", async (t) => {
   const online = require("../src/media/online");
   const png = path.join(config.DATA_DIR, "borrowed.png");
