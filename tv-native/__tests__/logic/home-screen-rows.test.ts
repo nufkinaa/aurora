@@ -79,6 +79,13 @@ test('in between the socket says what landed, what was opened and what was taken
   expect(shown()).toEqual(['Film m1']);
 });
 
+test('the last film is finished and there is nothing else to show: the row is emptied', async () => {
+  await home(rowsOf([film('m1', {progress: {position: 3000, duration: 6000}})]));
+  expect(shown()).toEqual(['Film m1']);
+  await home([{id: 'popular', title: 'Popular', items: [film('x1')]}]);
+  expect(shown()).toEqual([]);
+});
+
 test('nothing new: nothing is written', async () => {
   const rows = rowsOf([film('m1', {progress: {position: 300, duration: 3000}})], [film('r1'), film('r2')]);
   await home(rows);

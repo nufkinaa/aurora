@@ -253,6 +253,12 @@ object HomeScreenRows {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return 0
     synchronized(lock) {
       val cr = ctx.contentResolver
+      // (nothing left to show: what stood there goes, and no channel is made for it)
+      if (items.isEmpty()) {
+        cr.delete(TvContractCompat.PreviewPrograms.CONTENT_URI, null, null)
+        sweepArt(ctx, KEY_ART_ROW, emptySet())
+        return 0
+      }
       val id = channelId(ctx, name)
       // Pictures first, and only then the swap: fetching them takes seconds,
       // and the row used to sit empty on the launcher for all of that time.
@@ -425,7 +431,7 @@ object HomeScreenRows {
     if (rows == null) return "announced ${if (jobs != null) DownloadNotices.announceAll(ctx, jobs, base, session) else 0}"
     val (next, row) = entriesFromHome(rows, base, jobs)
     val n1 = writeWatchNext(ctx, next, base, session)
-    val n2 = if (row.isNotEmpty()) writeChannel(ctx, CHANNEL_NAME, row, base, session) else 0
+    val n2 = writeChannel(ctx, CHANNEL_NAME, row, base, session)
     val n3 = if (jobs != null) DownloadNotices.announceAll(ctx, jobs, base, session) else 0
     return "continue watching $n1 of ${next.size}, row $n2 of ${row.size}, announced $n3"
   }

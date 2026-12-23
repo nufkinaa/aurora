@@ -245,7 +245,8 @@ function writeChannel(rows: HomeRow[], cont: HeroItem[]) {
   const row = [...resume, ...landed, ...picks];
   // the title too: a "New: …" entry learns its episode name after indexing
   const sigChannel = JSON.stringify(row.map(p => [p.id, Math.round(p.position / 30), p.title]));
-  if (row.length && sigChannel !== lastChannel) {
+  // (an empty one too: the film that was finished, or the titles of before Children mode, would stay there)
+  if (sigChannel !== lastChannel) {
     lastChannel = sigChannel;
     native
       .setChannel('Aurora', row, getBaseUrl() || null, getSession() || null)
