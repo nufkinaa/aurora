@@ -35,6 +35,9 @@ Everything is quicker, on every device, and Aurora is at home on a tablet. No pi
 - **Pages turn without a wait**: Movies, Shows, My List and a title you rest on are ready before you press.
 - **Everything moves more evenly**: the player's line glides with twice the pictures while you hold a key, long walls of posters no longer stumble, and the menu is there a third sooner.
 - **Aurora opens in under a second**, with the large picture already there. Home is made while the server is asked.
+- **A title has its name at once**, in letters, until the drawn one has come (it could stand there without one for five seconds).
+- **The player's list of episodes** begins with the first of the season and names each one once.
+- **When Aurora doesn't answer it says so**, with "Try again", instead of "No episodes yet". And LEFT opens the menu from everywhere in Search.
 - **An update no longer makes the app slow for a day.** Android used to learn it anew each time; the update now brings that knowledge along (from the next update on, Android 12 and newer).
 
 **The website**
