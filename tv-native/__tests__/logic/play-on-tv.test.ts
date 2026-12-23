@@ -189,10 +189,9 @@ describe('the screensaver is woken first', () => {
     };
   };
 
-  test('a dream over Aurora: waking it is enough — the film opens, no activity start', async () => {
+  test('a dream over Aurora: waking it is enough, whatever Android says to the start — the film opens', async () => {
     native(true);
     expect(await bringAuroraForward()).toBe('woke');
-    expect(calls).toEqual(['wake']);
     appState.currentState = 'background';
     const out = await playItemOnTv(ARGS);
     expect(out).toMatchObject({ok: true, status: 'playing', message: MSG.openingApp});
@@ -206,6 +205,25 @@ describe('the screensaver is woken first', () => {
     expect(calls).toEqual(['wake', 'bringToFront']);
     expect(mockDispatch).not.toHaveBeenCalled();
   }, 10000);
+
+  test('another app in front, and the start is allowed: asked for at once, not after the wait for a screensaver that is not there', async () => {
+    jest.useFakeTimers();
+    const t0 = Date.now();
+    let front = 0;
+    (NativeModules as Record<string, unknown>).AuroraRemote = {
+      pressKey: async () => true,
+      // (as RemoteModule.wake: true once Aurora has the window, false after 1.5 s without it)
+      wake: () => new Promise(r => {
+        const look = setInterval(() => (front || Date.now() - t0 >= 1500) && (clearInterval(look), r(!!front)), 30);
+      }),
+      bringToFront: async () => (setTimeout(() => (front = Date.now()), 300), true),
+    };
+    const out = playItemOnTv(ARGS);
+    await jest.advanceTimersByTimeAsync(400);
+    expect(mockDispatch).toHaveBeenCalledTimes(1);
+    expect(await out).toMatchObject({ok: true, status: 'playing', message: MSG.openingApp});
+    jest.useRealTimers();
+  });
 
   test('already in front: plays at once, says "playing"', async () => {
     native(false);
