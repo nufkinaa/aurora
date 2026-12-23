@@ -224,8 +224,17 @@ try {
 // FIRST argument when it is a string (the message as written in the code) and
 // the name and message of any Error after it; every other argument — a
 // title, an object, an address — is reduced to its type.
+let busy = false;
+/** What is said on the console by this is told already (errors.ts: React Native says an uncaught error there too). */
+export const toldAlready = (say: () => void) => {
+  busy = true;
+  try {
+    say();
+  } finally {
+    busy = false;
+  }
+};
 {
-  let busy = false;
   const describe = (args: unknown[]) => {
     const parts: string[] = [];
     for (let i = 0; i < args.length && i < 4; i++) {

@@ -1,6 +1,7 @@
 // A small ring of the last client errors, so a problem report carries what
 // went wrong even when the viewer only saw "it didn't work" (the site's
 // report.js does the same). Also feeds the usage stats' error count.
+import {toldAlready} from './telemetry';
 import {trackError} from './usage';
 
 const ring: string[] = [];
@@ -31,7 +32,7 @@ if (eu && typeof eu.setGlobalHandler === 'function') {
   eu.setGlobalHandler((e, fatal) => {
     remember(`${fatal ? 'fatal: ' : ''}${(e && e.message) || String(e)}`);
     trackError((e && e.message) || String(e), fatal); // [analytics] fatal or not goes with the report
-    prev(e, fatal);
+    toldAlready(() => prev(e, fatal));
   });
 }
 // console.error is where most "handled" failures end up.

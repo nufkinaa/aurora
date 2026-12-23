@@ -394,3 +394,18 @@ test('an error that closes the app while it is out of sight ended no run on scre
   await wait(21000);
   expect(said(sent[0])).toEqual([['js', 'no such module', 1]]);
 });
+
+test('an uncaught error is one error, though React Native says it on the console too', () =>
+  quietly(async () => {
+    const {enter} = boot();
+    const {uncaught} = withErrors();
+    await wait(100);
+    enter('ann');
+    uncaught(new TypeError('x is undefined'), false);
+    console.error('something else');
+    await wait(21000);
+    expect(said(sent[0])).toEqual([
+      ['js', 'x is undefined', undefined],
+      ['console', 'something else', undefined],
+    ]);
+  }));
