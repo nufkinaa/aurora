@@ -71,7 +71,9 @@ const PROFILE: Record<string, string[]> = {
 const DEVICE: Record<string, Record<string, string>> = {
   'useMyList.ts': {shown: 'how many pages show it now'},
   'pageAhead.ts': {made: 'counts the pages made ahead, for their keys'},
-  'character.tsx': {byId: "a constant (Aurora's own faces, by their emoji)"},
+  'character.tsx': {byId: "a constant (Aurora's own faces, by their emoji)", pictures: "the app's own pictures of them"},
+  'glyph.ts': {sizes: 'a style per size of icon'},
+  'phone/ui/Icon.tsx': {arts: 'the icons, as the native view reads them'},
   'components/HeroTrailer.tsx': {late: 'about the line: how many trailers were not there in time'},
   // children mode (2026-11-11)
   'choose.ts': {SKIP: 'a constant (the rows Help me choose leaves out)'},
@@ -192,7 +194,7 @@ const DEVICE: Record<string, Record<string, string>> = {
     map: 'placeholders keyed by picture address; the server gates the pictures themselves',
     drawn: 'which pictures this run has drawn, by address',
   },
-  'components/Focusable.tsx': {rings: 'which elements can light a ring (the phone)', litRing: 'the one lit ring'},
+  'components/Focusable.tsx': {rings: 'which elements can light a ring (the phone)', litRing: 'the one lit ring', shadows: 'the few shadows there are, read once'},
   'components/NavRail.tsx': {railLinks: 'an id counter (the native rail’s link)'},
   'holdHint.ts': {known: 'whether this TV has said that a card can be held (AsyncStorage)', done: 'the same, once known', withdraw: 'how to take back the words that wait'},
   'components/Row.tsx': {pinShelf: 'which mounted shelf last held focus (shelfPin.ts) — a view’s identity, let go when that shelf unmounts'},
