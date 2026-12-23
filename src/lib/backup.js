@@ -972,10 +972,12 @@ const drillIfDue = async (now = Date.now()) => {
 
 // Put a snapshot's data files back into `dataDir`. For a STOPPED server (the CLI
 // checks). First the data as it is now is snapshotted into `backupDir`; then every
-// data/ file is written over its live counterpart, each atomically, and the
-// last-good copies of the replaced stores are removed (they must not "recover" the
-// replaced state later). Files the snapshot does not have are left alone.
-// config.json / .env only with `withConfig`.
+// data/ file is written over its live counterpart, each atomically; when one of them
+// cannot be written (a full disk, a file held open) those already replaced are put
+// back. Then the last-good copies of the replaced stores are removed (they must not
+// "recover" the replaced state later), and a journal the snapshot does not have (it
+// would be laid over the restored profiles). Other files the snapshot does not have
+// are left alone. config.json / .env only with `withConfig`.
 // Returns { restored, preRestore, summary, configRestored }.
 const restoreLive = async ({ archivePath, dataDir, backupDir, root, withConfig = false, version = null, now = Date.now() } = {}) => {
   if (!archivePath || !dataDir || !backupDir) throw new Error("restoreLive needs archivePath, dataDir and backupDir");
@@ -989,25 +991,37 @@ const restoreLive = async ({ archivePath, dataDir, backupDir, root, withConfig =
   } catch (e) {
     throw new Error(`could not snapshot the current state first (${(e && e.message) || e}) — nothing was changed`);
   }
-  const { atomicWriteSync } = require("./jsonstore");
-  let restored = 0;
-  let configRestored = 0;
+  const todo = [];
   for (const f of check.manifest.files) {
     const parts = f.path.split("/");
     if (parts.some((seg) => !seg || seg === "." || seg === "..") || f.path.includes("\\")) throw new Error(`unsafe path in the archive: ${f.path}`);
-    const data = check.entries.get(f.path);
     if (parts[0] === "data" && parts.length === 2 && parts[1].startsWith(".")) continue; // (the lock file an older backup took: never put back)
-    if (parts[0] === "data") {
-      const abs = path.join(dataDir, ...parts.slice(1));
-      await fs.promises.mkdir(path.dirname(abs), { recursive: true });
-      atomicWriteSync(abs, data);
-      for (const extra of [`${abs}.good1`, `${abs}.good2`, `${abs}.start-empty`]) { try { fs.unlinkSync(extra); } catch {} }
-      restored++;
-    } else if (parts[0] === "config" && withConfig && root && parts.length === 2) {
-      atomicWriteSync(path.join(root, parts[1]), data);
-      configRestored++;
-    }
+    if (parts[0] === "data") todo.push({ abs: path.join(dataDir, ...parts.slice(1)), from: f.path });
+    else if (parts[0] === "config" && withConfig && root && parts.length === 2) todo.push({ abs: path.join(root, parts[1]), from: f.path, config: true });
   }
+  const { atomicWriteSync } = require("./jsonstore");
+  const done = [];
+  try {
+    for (const t of todo) {
+      fs.mkdirSync(path.dirname(t.abs), { recursive: true });
+      const had = fs.existsSync(t.abs);
+      t.before = had ? fs.readFileSync(t.abs) : null;
+      atomicWriteSync(t.abs, check.entries.get(t.from));
+      done.push(t);
+    }
+  } catch (e) {
+    let stuck = 0;
+    for (const t of done) { try { if (t.before) atomicWriteSync(t.abs, t.before); else fs.unlinkSync(t.abs); } catch { stuck++; } }
+    throw new Error(`${(e && e.message) || e} — ${stuck ? `${stuck} file(s) could not be put back as they were: restore ${pre.name}, it holds everything from before` : "nothing was changed: the files already replaced were put back"}`);
+  }
+  for (const t of todo) if (!t.config) for (const ext of [".good1", ".good2", ".start-empty"]) { try { fs.unlinkSync(t.abs + ext); } catch {} }
+  const replaced = new Set(todo.map((t) => t.abs));
+  for (const n of fs.readdirSync(dataDir)) {
+    if (!/-journal\.json$/i.test(n) || replaced.has(path.join(dataDir, n))) continue;
+    for (const ext of ["", ".good1", ".good2"]) { try { fs.unlinkSync(path.join(dataDir, n + ext)); } catch {} }
+  }
+  const configRestored = todo.filter((t) => t.config).length;
+  const restored = todo.length - configRestored;
   return { restored, configRestored, preRestore: pre.name, summary: check.manifest.summary || summarize(check.entries, check.manifest), snapshot: path.basename(archivePath) };
 };
 

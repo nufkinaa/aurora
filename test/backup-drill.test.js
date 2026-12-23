@@ -276,6 +276,29 @@ test("a real restore: the present is snapshotted FIRST, then the data files are 
   } finally { rm(f.root); }
 });
 
+test("a real restore that cannot write one of the files leaves the data as it was, and says so; a journal the snapshot does not know goes", async () => {
+  const f = dataFolder(6, 4);
+  try {
+    const good = await backup.createSnapshot({ dataDir: f.dataDir, backupDir: f.backupDir, now: T0 });
+    const now = JSON.stringify(house(2, 1));
+    put(f.dataDir, "profiles.json", now);
+    put(f.dataDir, "profiles.json.good1", now);
+    put(f.dataDir, "watch-journal.json", JSON.stringify({ v: 1, base: null, at: 1, rows: { p0: { progress: { m0: { position: 5, updatedAt: 9 } } } } }));
+    fs.unlinkSync(path.join(f.dataDir, "downloads.json"));
+    fs.unlinkSync(path.join(f.dataDir, "settings.json"));
+    fs.mkdirSync(path.join(f.dataDir, "settings.json")); // (stands for whatever refuses the write: a full disk, a file held open)
+    const files = () => fs.readdirSync(f.dataDir).sort();
+    const before = files();
+    await assert.rejects(backup.restoreLive({ archivePath: good.path, dataDir: f.dataDir, backupDir: f.backupDir, now: T0 + 3600e3 }), /nothing was changed/);
+    assert.deepEqual(files(), before, "nothing added, nothing gone");
+    assert.equal(fs.readFileSync(path.join(f.dataDir, "profiles.json"), "utf8"), now, "not half the old household and half the new one");
+    fs.rmdirSync(path.join(f.dataDir, "settings.json"));
+    await backup.restoreLive({ archivePath: good.path, dataDir: f.dataDir, backupDir: f.backupDir, now: T0 + 7200e3 });
+    assert.equal(JSON.parse(fs.readFileSync(path.join(f.dataDir, "profiles.json"), "utf8")).profiles.length, 6);
+    assert.deepEqual(files(), ["downloads.json", "profiles.json", "sessions.json", "settings.json"], "neither the last-good copy nor the journal of the state that was replaced");
+  } finally { rm(f.root); }
+});
+
 test("same volume or not: by the device the OS reports; by drive letter or share where it reports none; for folders that do not exist yet", () => {
   // Linux: two mounts, device ids differ
   const linux = { platform: "linux", exists: (p) => ["/", "/srv", "/srv/aurora", "/srv/aurora/data", "/mnt", "/mnt/nas"].includes(p), stat: (p) => ({ dev: p.startsWith("/mnt/nas") ? 2049 : 2050 }) };
