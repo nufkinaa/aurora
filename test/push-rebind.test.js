@@ -177,3 +177,35 @@ test("the route files a subscription under the profile in the address only for s
     reset();
   }
 });
+
+// The routes of a person's own pushes, with the sender stubbed. fn(post)
+const withRoutes = async (fn) => {
+  reset();
+  stubFetch();
+  profiles._internals.store.data.profiles = [{ id: "p-open", name: "Open", avatar: "🦊", color: "#fff" }];
+  const app = express();
+  app.use(express.json());
+  app.use(require("../src/routes/profiles"));
+  const server = http.createServer(app);
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  try {
+    await fn((path, body, headers = {}) => realFetch(`http://127.0.0.1:${server.address().port}/api/profiles/p-open${path}`, { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(body) }));
+  } finally {
+    global.fetch = realFetch;
+    server.closeAllConnections();
+    await new Promise((r) => server.close(r));
+    profiles._internals.store.data.profiles = [];
+    sessions._internals.store.data = {};
+    reset();
+  }
+};
+
+test("\"Notifications are on for this device\" is said on the device they were switched on for, not on the person's others", () =>
+  withRoutes(async (post) => {
+    await post("/push", { endpoint: EP });
+    assert.equal((await post("/push", { endpoint: EP2, test: true })).status, 200);
+    await flush();
+    assert.deepEqual(sent, [EP2]);
+    assert.deepEqual(push.takePending(keyOf(EP)), []);
+    assert.deepEqual(push.takePending(keyOf(EP2)).map((m) => m.body), ["Notifications are on for this device."]);
+  }));

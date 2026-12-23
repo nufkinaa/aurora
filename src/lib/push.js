@@ -184,9 +184,8 @@ const tickle = async (sub) => {
   }
 };
 
-// { title, body, url, tag } to every device this profile switched on.
-const send = (profileId, msg) => {
-  const subs = (store.data.subs || []).filter((s) => s.profileId === profileId);
+// { title, body, url, tag } waits for each of these browsers, and each is called to read it.
+const tell = (subs, msg) => {
   if (!subs.length) return 0;
   store.data.pending = store.data.pending || {};
   const m = {
@@ -205,6 +204,9 @@ const send = (profileId, msg) => {
   for (const s of subs) tickle(s); // fire-and-forget
   return subs.length;
 };
+const subsOf = (profileId) => (store.data.subs || []).filter((s) => s.profileId === profileId);
+// To every device this profile switched on.
+const send = (profileId, msg) => tell(subsOf(profileId), msg);
 
 // A word from somebody (a film they recommend, a party they ask them into): only when the
 // person has Aurora nowhere in front of them, and at most `aDay` of one kind in a day.
@@ -224,25 +226,10 @@ const nudge = (profileId, msg, { kind = "word", aDay = 6 } = {}) => {
 // The same, to ONE browser of this profile: the subscription whose key (sha256 of
 // its endpoint) is `key`. A device's own news ("ready to save on this device",
 // media/offlinewish.js) is not every device's.
-const sendToKey = (profileId, key, msg) => {
-  const s = (store.data.subs || []).find((x) => x.key === key && x.profileId === profileId);
-  if (!s) return 0;
-  store.data.pending = store.data.pending || {};
-  const q = store.data.pending[s.key] || (store.data.pending[s.key] = []);
-  q.push({
-    title: String(msg.title || "Aurora").slice(0, 80),
-    body: String(msg.body || "").slice(0, 200),
-    url: String(msg.url || "/").slice(0, 200),
-    tag: String(msg.tag || "aurora").slice(0, 60),
-    at: Date.now(),
-  });
-  while (q.length > MAX_PENDING) q.shift();
-  store.save();
-  tickle(s); // fire-and-forget
-  return 1;
-};
+const sendToKey = (profileId, key, msg) => tell(subsOf(profileId).filter((s) => s.key === key), msg);
 
 module.exports = {
+  keyOf,
   sendToKey,
   publicKey: () => vapid().publicKey,
   subscribe,

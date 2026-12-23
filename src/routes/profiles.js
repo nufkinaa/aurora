@@ -1149,7 +1149,7 @@ router.post("/api/profiles/:id/push", gate, (req, res) => {
   if (b.on === false) return res.json(push.unsubscribe(String(b.endpoint || "")));
   const r = push.subscribe(req.params.id, String(b.endpoint || ""), req.headers["user-agent"], req.headers.origin);
   if (r.error) return res.status(400).json(r);
-  if (b.test) push.send(req.params.id, { title: "Aurora", body: "Notifications are on for this device.", url: "/", tag: "aurora-test" });
+  if (b.test) push.sendToKey(req.params.id, push.keyOf(b.endpoint), { title: "Aurora", body: "Notifications are on for this device.", url: "/", tag: "aurora-test" });
   res.json({ ...r, devices: push.countFor(req.params.id) });
 });
 router.get("/api/push/pending", (req, res) => {
