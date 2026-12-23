@@ -110,7 +110,7 @@ test("a page of Movies outlives a restart, and an old one is sent while the new 
 
 test("two searches in Hebrew are two searches, one after the other and side by side", async () => {
   const discover = require("../src/media/discover");
-  const shows = { "שטיסל": "Shtisel", "פאודה": "Fauda", "טהרן": "Tehran", "כיפת ברזל": "Iron Dome" };
+  const shows = { "שטיסל": "Shtisel", "פאודה": "Fauda", "טהרן": "Tehran", "כיפת ברזל": "Iron Dome", "दीवाना": "Deewana", "दीवानी": "Deewani" };
   const asked = [];
   discover._internals.setFetchJson(async (url) => {
     const q = decodeURIComponent((/[?&]q=([^&]+)/.exec(url) || [])[1] || "");
@@ -128,6 +128,9 @@ test("two searches in Hebrew are two searches, one after the other and side by s
     // the same words are still one search, however they are typed
     await discover.search("  כיפת-ברזל ");
     assert.strictEqual(asked.length, 4);
+    // (in Hindi a vowel sign is the whole difference between two names)
+    await discover.search("दीवाना");
+    assert.deepStrictEqual((await discover.search("दीवानी")).shows.map((s) => s.title), ["Deewani"]);
   } finally {
     discover._internals.setFetchJson(null);
   }
