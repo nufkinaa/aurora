@@ -32,16 +32,21 @@ export const addEvents = (p: Session) => {
     const heard = d.audioTracks as {selected?: boolean}[] | undefined;
     const others = !p.s.onServer && !!p.heard && !!heard?.length && heard.length !== p.heard.of && p.heard.track > 0;
     const lie = others ? null : silentLie(heard, p.decision, p.facts.audioCodec, p.s.track);
+    // Nor does it fail over a picture it has no decoder for: it would play the sound over a black screen. (An
+    // old DivX in an MKV: MPEG-4 to the server, a name of its own to the player.) The encode.
+    const black = !!d.videoTracks?.length && !d.naturalSize?.width && !p.isTorrent;
     const base = p.s.item?.transcodeBase;
-    if ((lie || others) && base && !p.s.onServer) {
-      console.log('[av] the sound did not play here:', JSON.stringify(lie || {tracks: heard?.length}));
+    if ((lie || others || black) && base && !p.s.onServer) {
+      console.log(`[av] the ${black ? 'picture' : 'sound'} did not play here:`, JSON.stringify(lie || {tracks: heard?.length}));
       noteLie(lie, true);
       p.decision = null;
       const at = p.resumeAt > 0 ? p.resumeAt : p.startAt ? p.startAt.ms / 1000 : p.cur;
       p.resumeAt = 0;
       p.switched = true;
-      p.mark('decision', {mode: 'copy', why: 'silent'});
-      return p.startStream(base, at, 'copy');
+      p.triedEncode = black;
+      const v = black ? 'h264' : 'copy';
+      p.mark('decision', {mode: v, why: black ? 'no picture' : 'silent'});
+      return p.startStream(base, at, v);
     }
     if (p.madeDolby() && heard?.length && !heard.some(t => t.selected) && p.noDolby(p.clockBase, 'silent')) return;
     // A stream still being made only knows what it has so far: the title's own length is the honest one.

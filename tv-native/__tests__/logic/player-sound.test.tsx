@@ -161,6 +161,24 @@ test('…it stands still (the amplifier may be off): the same without it, and it
   expect(kept().get('aurora.av.lies') || '').not.toContain('"ac3"');
 });
 
+// an old DivX in an MKV: the server knows its kind by one name, the player by another it has no decoder for
+test('a picture nothing here decodes: the server’s encode, not its sound over a black screen', async () => {
+  await open(dubbed);
+  const tracks = {duration: 6000, audioTracks: Array.from({length: 5}, (_, i) => ({selected: i === 1})), videoTracks: [{width: 640, height: 480}]};
+  await act(async () => mockVideo.props.onLoad({...tracks, naturalSize: {orientation: 'square'}}));
+  await settle();
+  expect(now()[0]).toMatch(/hls\/f1\/\d+\/index\.m3u8\?v=h264&a=1/);
+  await act(async () => mockVideo.props.onLoad({...tracks, naturalSize: {width: 640, height: 480}}));
+  await settle();
+  expect(now()[0]).toContain('v=h264');
+});
+test('…one that is decoded stays the file', async () => {
+  await open(dubbed);
+  await act(async () => mockVideo.props.onLoad({duration: 6000, audioTracks: Array.from({length: 5}, (_, i) => ({selected: i === 1})), videoTracks: [{width: 640, height: 480}], naturalSize: {width: 640, height: 480}}));
+  await settle();
+  expect(now()).toEqual([FILE, 1]);
+});
+
 test('one made overnight carries the film’s channels beside the stereo', async () => {
   const own = {mode: 'direct', audio: 'decode', decodes: true, container: true, tracks: [{index: 0, audio: 'decode', form: 'aac', best: 1}, {index: 1, audio: 'passthrough', form: 'ac3'}]};
   await open({...film, play: {mode: 'remux', audio: 'convert', decodes: true, container: true, tracks: [{index: 0, audio: 'convert'}]}, prepared: {url: '/stream/prepared/f1?k=copy', kind: 'copy', audioIndex: 0, play: own}});
