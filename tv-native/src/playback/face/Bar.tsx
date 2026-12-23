@@ -107,6 +107,10 @@ export default function Bar({p, hidden, trackRef}: {p: Session; hidden: boolean;
     if (on) p.show(); // (longer, for someone who reads the buttons)
   };
   const {next} = s;
+  const leadsTo = (id: string | undefined) => (on: boolean) => {
+    inRow(on);
+    if (id) p.restsOn(id, on);
+  };
   return (
     // (two views: a plain opacity in place of the animated one never reaches the screen. Never collapsed:
     // a view that comes and goes with the opacity moves its children, and the focus with them.)
@@ -132,8 +136,8 @@ export default function Bar({p, hidden, trackRef}: {p: Session; hidden: boolean;
           </Focusable>
         </TVFocusGuideView>
         <TVFocusGuideView autoFocus trapFocusLeft trapFocusRight style={styles.row}>
-          {hasEpisodes(p) ? <Btn small uiId="player.episodes.open" icon="series" label="Episodes" onFocusChange={inRow} onPress={() => p.open('episodes')} /> : null}
-          {next ? <Btn small uiId="player.next" icon="skip" label="Next episode" onFocusChange={inRow} onPress={() => p.goNext(next, false)} /> : null}
+          {hasEpisodes(p) ? <Btn small uiId="player.episodes.open" icon="series" label="Episodes" onFocusChange={leadsTo(s.item!.showId)} onPress={() => p.open('episodes')} /> : null}
+          {next ? <Btn small uiId="player.next" icon="skip" label="Next episode" onFocusChange={leadsTo(next.kind === 'library' ? next.id : undefined)} onPress={() => p.goNext(next, false)} /> : null}
           <Btn small uiId="player.subtitles.open" icon="cc" label="Subtitles and sound" onFocusChange={inRow} onPress={() => p.open('sound')} />
           <Btn small uiId="player.settings.open" icon="gear" label="Settings" onFocusChange={inRow} onPress={() => p.open('gear')} />
           {s.paused && s.item ? <Btn small uiId="player.xray" icon="people" label="Who is this?" onFocusChange={inRow} onPress={() => p.open('who')} /> : null}

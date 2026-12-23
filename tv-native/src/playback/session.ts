@@ -293,6 +293,8 @@ type Does = {
   askNext: ((why: 'open' | 'news' | 'end') => void) | null;
   offerNext: () => void;
   takeBackNext: () => void;
+  /** The focus came to, or left, what leads to another episode (its id) or to the list (the show's). */
+  restsOn: (id: string, on: boolean) => void;
   goNext: (next: NextEp, byItself: boolean) => void;
   dismissNext: () => void;
   count: () => void;

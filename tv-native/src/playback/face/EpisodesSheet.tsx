@@ -21,7 +21,7 @@ const SEEN = 0.95;
 
 const bare = (title?: string | null) => !title || /^Episode \d+$/.test(title);
 
-const Row = React.memo(function EpisodeRow({e, name, share, here, focus, onPick}: {e: Episode; name: string; share: number; here: boolean; focus: boolean; onPick: (e: Episode) => void}) {
+const Row = React.memo(function EpisodeRow({e, name, share, here, focus, onRest, onPick}: {e: Episode; name: string; share: number; here: boolean; focus: boolean; onRest: Session['restsOn']; onPick: (e: Episode) => void}) {
   const seen = !here && share >= SEEN;
   return (
     <View style={styles.row}>
@@ -30,6 +30,9 @@ const Row = React.memo(function EpisodeRow({e, name, share, here, focus, onPick}
         uiId="player.episodes.pick"
         hasTVPreferredFocus={focus}
         accessibilityLabel={`${name}, episode ${e.episode}${here ? ', you are watching this one' : seen ? ', watched' : ''}`}
+        onFocusChange={on => {
+          if (!here) onRest(e.id, on);
+        }}
         onPress={() => onPick(e)}
         style={styles.press}
         invert={ink => (
@@ -151,6 +154,7 @@ export default function EpisodesSheet({p}: {p: Session}) {
                 share={shareOf(e)}
                 here={e.id === id}
                 focus={!moved && index === at}
+                onRest={p.restsOn}
                 onPick={pick}
               />
             )}

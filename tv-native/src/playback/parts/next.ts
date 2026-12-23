@@ -5,6 +5,7 @@ import {artForget, artIdle} from '../../artPrefetch';
 import {party, setPartyItem} from '../../party';
 import {asleep, creditsFound, nextAnswerChanged, nextComes, nextFile, NEXT_REASK_BEFORE_END_S, planUpNext, readNext, upNextState} from '../../playerRules';
 import {onLibraryNews} from '../../realtime';
+import {whenSettled} from '../../settle';
 import {trail} from '../../trail';
 import {track} from '../../usage';
 import type {NextEp} from '../../playerRules';
@@ -12,6 +13,9 @@ import {PHONE, Session} from '../session';
 import {warmStart} from '../ahead';
 import {toTitle} from './asks';
 import {sleepsAfter} from './sleeping';
+
+// (a start takes a history that is not older than thirty seconds: parts/load.ts)
+const PLACES_NEW_MS = 15000;
 
 /** An episode's own picture. */
 export const stillOf = (id: string) => `/img/still/${encodeURIComponent(id)}`;
@@ -53,13 +57,34 @@ export const addNext = (p: Session) => {
     again();
   };
 
-  // The next one is about to be asked for: its record, the person's places and the file's first bytes
-  // are got ready (a disk that slept through a long episode wakes now, not when someone waits).
+  // What the start of another episode asks first: its record, the person's places, where it begins.
+  const makeReady = async (id: string) => {
+    api.item(id, p.profileId).catch(() => {});
+    const st = api.stateIfFresh(p.profileId, PLACES_NEW_MS) || (await api.state(p.profileId).catch(() => null));
+    if (!p.gone) warmStart(id, p.profileId, st?.progress?.[id]);
+  };
+  // The remote rests on what leads to one (or to the list of them): that is asked now, not after the press.
+  let restsAt: string | null = null;
+  let drop: (() => void) | null = null;
+  p.restsOn = (id, on) => {
+    if (!on && restsAt !== id) return; // (the one the focus went to has said so already)
+    drop?.();
+    restsAt = on ? id : null;
+    drop = on
+      ? whenSettled(() => {
+          if (p.gone) return;
+          if (id === p.s.item?.showId) api.item(id, p.profileId).catch(() => {});
+          else makeReady(id);
+        })
+      : null;
+  };
+  // The next one is about to be asked for: with all that the file's first bytes (a disk that slept through
+  // a long episode wakes now, not when someone waits).
   let warmed = '';
   const warm = (n: NextEp) => {
     if (n.kind !== 'library' || warmed === n.id) return;
     warmed = n.id;
-    api.state(p.profileId).then(st => warmStart(n.id, p.profileId, st.progress?.[n.id]), () => {});
+    makeReady(n.id);
     api
       .item(n.id, p.profileId)
       .then(it => {

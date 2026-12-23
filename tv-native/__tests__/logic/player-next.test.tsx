@@ -139,12 +139,29 @@ test('what is like a film is asked for over its credits: there when the picture 
   mockServer.similar = {items: [{id: 'a', imdbId: 'tta', title: 'Film A', type: 'movie'}]};
   mockServer.mayAskHow = {ask: false};
   await open(film);
-  await start(5600);
+  await start(5890);
   expect(last('similar')).toBeUndefined();
   await report(5940);
   expect(last('similar')).toEqual(['movie', 'tt1160419', 'me']);
   await act(async () => mockVideo.props.onEnd());
   expect(said()).toContain('More like it');
+});
+
+test('the remote rests on "Next episode": what its start asks first is asked, once it rests', async () => {
+  mockServer.nextEpisode = next;
+  await open(episode);
+  await start();
+  await key('select');
+  const on = (uiId: string) => act(async () => drawn().findAll(n => (n.type as unknown) === 'Focusable' && n.props.uiId === uiId)[0].props.node.requestTVFocus());
+  await on('player.next');
+  await wait(200);
+  await on('player.settings.open');
+  await wait(600);
+  expect(last('start')?.[0]).toBe('e4');
+  await on('player.next');
+  await wait(600);
+  expect(last('item')?.[0]).toBe('e5');
+  expect(last('start')?.[0]).toBe('e5');
 });
 
 describe('the episodes beside the film', () => {
