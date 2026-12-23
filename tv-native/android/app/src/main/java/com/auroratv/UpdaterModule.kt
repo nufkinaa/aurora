@@ -165,44 +165,55 @@ class UpdaterModule(private val ctx: ReactApplicationContext) : ReactContextBase
       promise.resolve("unsupported")
       return
     }
+    Thread {
+      try {
+        putIn(File(path))
+        promise.resolve("committed")
+      } catch (e: Exception) {
+        promise.reject("quiet", e.message ?: "the quiet update could not start")
+      }
+    }.start()
+  }
+
+  /**
+   * On a thread of its own: 50 MB are copied, and every native call of the app waits in one line.
+   */
+  private fun putIn(file: File) {
+    val installer = ctx.packageManager.packageInstaller
+    var id = -1
     try {
-      val file = File(path)
       if (!file.exists()) throw Exception("the update file is missing")
       if (!ctx.packageManager.canRequestPackageInstalls()) throw Exception("not allowed to install apps yet")
-      val installer = ctx.packageManager.packageInstaller
       val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
       params.setAppPackageName(ctx.packageName)
       params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
-      val sessionId = installer.createSession(params)
-      val session = installer.openSession(sessionId)
-      try {
-        session.openWrite("aurora-tv.apk", 0, file.length()).use { out ->
-          file.inputStream().use { input -> input.copyTo(out) }
-          session.fsync(out)
+      id = installer.createSession(params)
+      installer.openSession(id).use { session ->
+        // (the file first: Android empties the apps' caches, this one too, when it has to make room for the copy)
+        file.inputStream().use { input ->
+          session.openWrite("aurora-tv.apk", 0, file.length()).use { out ->
+            input.copyTo(out, 256 * 1024)
+            session.fsync(out)
+          }
         }
-        UpdateProfile.write(session, "aurora-tv.apk", file, ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE))
-        val intent = Intent(ctx, UpdateResultReceiver::class.java)
+        UpdateProfile.write(session, "aurora-tv.apk", file, prefs())
         val pending = PendingIntent.getBroadcast(
           ctx,
-          sessionId,
-          intent,
+          id,
+          Intent(ctx, UpdateResultReceiver::class.java),
           PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
         )
         session.commit(pending.intentSender)
-      } finally {
-        session.close()
       }
-      promise.resolve("committed")
     } catch (e: Exception) {
+      // (what was copied keeps its room for days otherwise, and the ordinary way needs that room)
+      if (id >= 0) try { installer.abandonSession(id) } catch (_: Exception) {}
       // written down like a refusal, so the app stops holding the prompt back
-      try {
-        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-          .edit()
-          .putInt(KEY_STATUS, PackageInstaller.STATUS_FAILURE)
-          .putLong(KEY_AT, System.currentTimeMillis())
-          .apply()
-      } catch (_: Exception) {}
-      promise.reject("quiet", e.message ?: "the quiet update could not start")
+      prefs().edit()
+        .putInt(KEY_STATUS, PackageInstaller.STATUS_FAILURE)
+        .putLong(KEY_AT, System.currentTimeMillis())
+        .apply()
+      throw e
     }
   }
 
