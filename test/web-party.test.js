@@ -260,3 +260,17 @@ test("alone in a party his film hangs: nothing waits for him but he himself, and
   assert.ok(Math.abs(video.currentTime - (at + 5)) < 1.5, `${video.currentTime - at}`);
   assert.ok(Math.abs(whereIs(party.current.code) - video.currentTime) < 1, "and the party is where his film is");
 }));
+
+test("on to the next episode: the last seconds of the one before are not where it begins", (t) => onTheWebsite(t, { link: false }, async ({ player, video, pass, press, party, server }) => {
+  const { setPartyItem } = await load("party.js");
+  player.panels.together.build();
+  video.currentTime = 5900;
+  video.play();
+  press("player.party.start");
+  await pass(2000);
+  player.keepParty = true; // (as goNext does, player/next.js; the player goes a moment later)
+  setPartyItem({ id: "next", title: "The next one" });
+  await pass(1000);
+  assert.deepEqual([party.current.state.playing, party.current.state.position], [false, 0]);
+  assert.deepEqual([server.get(party.current.code).state.playing, server.get(party.current.code).state.position], [false, 0]);
+}));

@@ -283,7 +283,7 @@ export const addTogether = (player) => {
   // not while the party waits or a start together is pending. (Every second until it has begun.)
   let ticks = 0;
   player.partySync = setInterval(() => {
-    if (!inParty() || (party.current.state && party.current.state.playing && ++ticks % 3) || video.paused || party.role !== "host" || partyBuffering) return;
+    if (!inParty() || player.keepParty || (party.current.state && party.current.state.playing && ++ticks % 3) || video.paused || party.role !== "host" || partyBuffering) return;
     if (video.seeking || video.readyState < 3 || player.pendingSeek != null) return;
     const st = party.current.state;
     // (a party that has not begun begins with it: made from the title's page, or on to the next episode)
