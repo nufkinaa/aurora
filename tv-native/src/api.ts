@@ -1300,10 +1300,6 @@ let libraryKept: Kept<Library> | null = null;
 // is next, the old spot on the bar) — and the TV's own Watch Next was written
 // from that. A Home read now waits for the writes on their way (three
 // seconds at most), and a read begun before a write is not shared after it.
-//
-// …nor before anything else the asker has heard of since (`anew`: the library
-// changed, a recommendation came or was waved off, the TV woke): the one on
-// its way is waited for, three seconds at most, and then it is asked again.
 const historyWrites = new Set<Promise<unknown>>();
 // [round 3] the newest progress save per profile|title (progressRetry.ts)
 const saveSeq = new Map<string, number>();
@@ -1323,17 +1319,9 @@ export const historyGeneration = (): number => historyGen;
 const HISTORY_WAIT_MS = 3000;
 const historySettled = (): Promise<unknown> | null =>
   historyWrites.size ? Promise.race([Promise.allSettled([...historyWrites]), new Promise<void>(r => setTimeout(() => r(), HISTORY_WAIT_MS))]) : null;
-let homeFlight: {path: string; who: string | null; gen: number; p: Promise<Home>; next?: Promise<Home>} | null = null;
-const readHome = (path: string, anew = false): Promise<Home> => {
-  const on = homeFlight;
-  if (on && on.path === path && on.who === activeProfile && on.gen === historyGen) {
-    if (!anew) return on.p;
-    const over = on.p.then(() => {}, () => {});
-    return (on.next ||= Promise.race([over, new Promise<void>(r => setTimeout(() => r(), HISTORY_WAIT_MS))]).then(() => {
-      if (homeFlight === on) homeFlight = null;
-      return readHome(path);
-    }));
-  }
+let homeFlight: {path: string; who: string | null; gen: number; p: Promise<Home>} | null = null;
+const readHome = (path: string): Promise<Home> => {
+  if (homeFlight && homeFlight.path === path && homeFlight.who === activeProfile && homeFlight.gen === historyGen) return homeFlight.p;
   const read = () =>
     readKept<Home>(path, homeKept, k => {
       homeKept = k;
@@ -1399,6 +1387,25 @@ async function readKept<T>(path: string, last: Kept<T> | null, keep: (k: Kept<T>
   keep({path, who, etag: res.headers.get('etag'), text, value});
   return value;
 }
+
+// Home for one who has just heard that it changed (a title landed, a recommendation came or was waved off, the
+// TV woke): a read on its way may be from before that. It is waited for, three seconds at most, and then Home is
+// asked for again, once for all who came meanwhile.
+const homeAfter = new WeakMap<Promise<Home>, Promise<Home>>(); // the read on its way -> the one after it
+const readHomeAnew = (path: string): Promise<Home> => {
+  const on = homeFlight;
+  if (!on || on.path !== path || on.who !== activeProfile || on.gen !== historyGen) return readHome(path);
+  let next = homeAfter.get(on.p);
+  if (!next) {
+    const over = on.p.then(() => {}, () => {});
+    next = Promise.race([over, new Promise<void>(r => setTimeout(() => r(), HISTORY_WAIT_MS))]).then(() => {
+      if (homeFlight === on) homeFlight = null;
+      return readHome(path);
+    });
+    homeAfter.set(on.p, next);
+  }
+  return next;
+};
 
 /** [android-phone] The same reads and writes for the phone's own screens' calls that
  *  live beside them (phone/*): every header, timeout, error shape and 401 rule as above. */
@@ -1786,7 +1793,7 @@ export const api = {
   // and Detail/Player fetch /api/item for the rest — so those fields were 60% of
   // a 450 KB payload that this device had to pull over wifi and parse on launch.
   home: (profileId: string, anew = false) =>
-    readHome(homePath(profileId), anew),
+    (anew ? readHomeAnew : readHome)(homePath(profileId)),
   /** Everything about everything that is here: the phone's. A television asks `shelf`. */
   library: (fresh = false) => memo('library', 60000, readLibrary, fresh),
   shelf: (kind: 'movie' | 'show', fresh = false) => memo(`library:${kind}`, 60000, () => readShelf(kind), fresh),

@@ -160,6 +160,7 @@ const DEVICE: Record<string, Record<string, string>> = {
     session: 'a credential: App.tsx sets and clears it',
     activeProfile: 'the profile itself: App.tsx sets and clears it',
     authMode: 'what the server said about itself',
+    homeAfter: 'by the read of Home that is on its way, which is the profile’s',
     signinRequiredCb: "the app's one handler",
     signinFiredAt: 'a debounce stamp',
     resetRequiredCb: "the app's one handler",
