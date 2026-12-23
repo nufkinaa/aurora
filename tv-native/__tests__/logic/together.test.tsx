@@ -160,6 +160,28 @@ describe('a party made from the title’s page, of a film begun before', () => {
   });
 });
 
+test('started while the film stands: the others are given the frame it stands on, and a player made anew stands there too', async () => {
+  await open(film);
+  await start(300);
+  await wait(900);
+  await key('select');
+  await key('menu');
+  await press('Watch together');
+  mockSent.length = 0;
+  await press('Start with a code');
+  await told('party_created', {party: room({playing: false, position: 0}, {you: 'h'})});
+  const {position, playing} = sent().find(d => d.type === 'party_state')!;
+  expect(playing).toBe(false);
+  expect(position).toBeGreaterThan(304.8);
+  const {current, role, me} = party;
+  await close();
+  Object.assign(party, {current, role, me}); // ("Picture: Best" leaves nobody)
+  await open(film, {party: 'ABCD', remote: {position}});
+  await picture();
+  await wait(1000);
+  expect(mockVideo.props.paused).toBe(true);
+});
+
 describe('the film is over here, and nobody says any more where theirs is', () => {
   const over = async () => {
     answers({playing: true, position: 5980});

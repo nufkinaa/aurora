@@ -304,7 +304,7 @@ export const addTogether = (p: Session) => {
       if (p.gone) return leaveParty(); // (left before the answer)
       p.set({party: one});
       track('feat', {f: 'party_start'});
-      sendPartyState(!p.s.paused, p.cur, 'sync'); // it begins where this film is
+      sendPartyState(!p.s.paused, p.time(), 'sync'); // it begins where this film is
       party.fresh = false;
     } catch (e) {
       p.tell(`That didn't work. ${(e as Error).message}`);
