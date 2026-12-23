@@ -59,7 +59,7 @@ export function useGroup(linked: string | undefined, onStart: (card: GroupCard) 
       setFailed(null);
       groupApi.options().then(o => !gone.current && setOptions(o), () => {});
       try {
-        const had = join || !mine ? null : await groupApi.join(mine, role).catch(() => null);
+        const had = join || !mine ? null : await groupApi.join(mine, role).catch(e => (refused(e) ? null : Promise.reject(e)));
         const {session} = had && sessionLive(had.session, null) ? had : await (join ? groupApi.join(join, role) : groupApi.create(FIRST, role));
         wanted.current = undefined;
         // (left before it was there)

@@ -57,14 +57,14 @@ const flush = () => act(async () => {
 let g: ReturnType<typeof useGroup>;
 let drawn = 0;
 let r: TestRenderer.ReactTestRenderer;
-const Page = ({code}: {code?: string}) => {
-  g = useGroup(code, () => {});
+const Page = ({code, role}: {code?: string; role?: 'voter'}) => {
+  g = useGroup(code, () => {}, role);
   drawn++;
   return null;
 };
-const open = async (code?: string) => {
+const open = async (code?: string, role?: 'voter') => {
   await act(async () => {
-    r = TestRenderer.create(<Page code={code} />);
+    r = TestRenderer.create(<Page code={code} role={role} />);
   });
   await flush();
 };
@@ -143,5 +143,24 @@ test("a friend's link to a room that is over: closed, and from there a room of o
   expect(g.failed).toBe('closed');
   await act(async () => g.begin());
   await flush();
+  expect(mockServer.posts).toEqual(['/join', '/']);
+});
+
+test('a phone comes back to its room while the server is starting again: the same room is asked for, no new one is made', async () => {
+  await open(undefined, 'voter');
+  act(() => r.unmount()); // (another page: the room stays)
+  mockServer.posts = [];
+  mockServer.fails = [502];
+  await open(undefined, 'voter');
+  expect(g.failed).toBe('reach');
+  await act(async () => g.begin());
+  await flush();
+  expect(mockServer.posts).toEqual(['/join', '/join']);
+  expect(g.session!.code).toBe('AB7K');
+  // one that is over is not waited for
+  act(() => r.unmount());
+  mockServer.posts = [];
+  mockServer.fails = [404];
+  await open(undefined, 'voter');
   expect(mockServer.posts).toEqual(['/join', '/']);
 });
