@@ -219,7 +219,7 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
     )
   }
 
-  /** A window taller than wide shows a piece of the picture: the piece with the faces. */
+  /** A window taller than wide shows a piece of the picture: the piece with what it is of. */
   private fun aimAt(gen: Int, slot: Int, at: Uri, headers: String, blurDp: Float, then: () -> Unit) {
     fun look(x: Float, y: Float) {
       slots[slot].holder.hierarchy?.setActualImageFocusPoint(PointF(x, y))
@@ -228,7 +228,7 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
     val seen = if (height > 0) width * 9.0 / (height * 16.0) else 1.0
     if (seen >= NARROW || blurDp > 0f) return look(.5f, .5f)
     PictureSense.read(
-      context, at, AuroraImages.headersOf(headers), 72,
+      context, at, AuroraImages.headersOf(headers), PictureSense.AIM_W,
       { px, w, h ->
         val x = PictureSense.aim(px, w, h, seen).toFloat()
         post { if (gen == generation) look(x, 0f) }
