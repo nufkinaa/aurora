@@ -143,6 +143,7 @@ export const addStream = (p: Session) => {
         if (real === p.clockBase) return;
         console.log(`[player] copy job at ${sec}: its clock starts at ${real.toFixed(2)}`);
         p.clockBase = real;
+        if (p.cur === sec) p.cur = p.clockCur = real; // (nothing has moved yet: it stands there, not where it was asked for)
       });
     }
     if (!askFirst) p.set({uri: `${url}&g=${g}`});

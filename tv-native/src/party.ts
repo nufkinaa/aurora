@@ -3,16 +3,18 @@
 // sendState and listens for what the others did.
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {api, getBaseUrl, Party, PartyItem, TorrentPlayItem} from './api';
-import {isOpen, onMessage, onSocketOpen, send} from './realtime';
+import {hurry, isOpen, onMessage, onSocketOpen, send} from './realtime';
+import {ltr} from './householdRecs';
 import {showToast} from './toast';
 import {registerProfileCache} from './profileScope';
 import {bestClock, ClockSample, clockFrom} from './partySync';
 
-export const party: {current: Party | null; role: 'host' | 'guest' | null; me: string | null; aside: boolean} = {
+export const party: {current: Party | null; role: 'host' | 'guest' | null; me: string | null; aside: boolean; fresh: boolean} = {
   current: null,
   role: null,
   me: null, // this member's id in the party (person + device)
   aside: false, // its film stands, out of sight (sayAside)
+  fresh: false, // made here from a title's page, nobody has pressed anything: it begins with this one's film
 };
 
 // This TV's id for parties: the server knows a member by person + device,
@@ -35,12 +37,19 @@ const clockKnown = () => clockOffset != null;
 const syncClock = () => {
   for (let i = 0; i < 5; i++) setTimeout(() => send({type: 'party_ping', t0: Date.now()}), i * 250);
 };
+// (nearly, from the answer that brings the party; the pings make it exact)
+const roughClock = (p: Party) => {
+  if (p.now) clockOffset = p.now - Date.now();
+  syncClock();
+};
 onMessage('party_pong', d => {
   const t1 = Date.now();
   const t0 = Number(d.t0);
   const now = Number(d.now);
   if (!now || !(t1 - t0 >= 0)) return;
-  samples = samples.filter(x => t1 - x.at < 60000).concat({...clockFrom(t0, t1, now), at: t1});
+  const one = {...clockFrom(t0, t1, now), at: t1};
+  // (two that cannot both be true: this box's clock was put right in between, and the older one is over)
+  samples = samples.filter(x => t1 - x.at < 60000 && Math.abs(x.offset - one.offset) <= (x.rtt + one.rtt) / 2 + 50).concat(one);
   const best = bestClock(samples);
   if (best) clockOffset = best.offset;
 });
@@ -75,7 +84,7 @@ export const onPartyEnded = (fn: (d: {reason?: string}) => void) => (listeners.e
 export const onPartyItem = (fn: (d: {item: PartyItem; party: Party; moved?: boolean}) => void) => (listeners.item.add(fn), () => listeners.item.delete(fn));
 export const onPartyReact = (fn: (d: {emoji: string; by?: string}) => void) => (listeners.react.add(fn), () => listeners.react.delete(fn));
 
-let pending: {resolve: (p: Party) => void; reject: (e: Error) => void; timer: ReturnType<typeof setTimeout>} | null = null;
+let pending: {code: unknown; resolve: (p: Party) => void; reject: (e: Error) => void; timer: ReturnType<typeof setTimeout>} | null = null;
 const settle = (ok: boolean, value: unknown) => {
   if (!pending) return;
   const p = pending;
@@ -84,13 +93,39 @@ const settle = (ok: boolean, value: unknown) => {
   if (ok) p.resolve(value as Party);
   else p.reject(new Error(String(value)));
 };
-const ask = (msg: Record<string, unknown>) =>
-  new Promise<Party>((resolve, reject) => {
+// No line right now (the Wi-Fi, a server that has just restarted): it is tried at once, and waited for.
+const line = (ms: number) =>
+  new Promise<void>(done => {
+    const end = () => {
+      off();
+      clearTimeout(t);
+      done();
+    };
+    const off = onSocketOpen(end);
+    const t = setTimeout(end, ms);
+    hurry();
+  });
+let asks = 0;
+const REPLACED = 'replaced by a newer request';
+const ask = async (msg: Record<string, unknown>, waitMs: number) => {
+  const mine = ++asks;
+  settle(false, REPLACED);
+  if (!isOpen()) await line(waitMs);
+  // (another one was asked for while this one waited, or the profile was left)
+  if (mine !== asks) throw new Error(REPLACED);
+  return new Promise<Party>((resolve, reject) => {
     if (!isOpen()) return reject(new Error('not connected to the server'));
-    settle(false, 'replaced by a newer request');
-    pending = {resolve, reject, timer: setTimeout(() => settle(false, "the server didn't answer"), 6000)};
+    pending = {code: msg.code, resolve, reject, timer: setTimeout(() => settle(false, "the server didn't answer"), 6000)};
     send(msg);
   });
+};
+// An answer nobody waits for any more (it came too late): out again, else the others have somebody among
+// them who is not there; and they go on, also when it is the one who leads. (Left for another one before
+// the answer: going into that one is going out of this.) `code`: the one gone into, none for one just made.
+const answered = (p: Party, code?: string) => {
+  if (pending) return void (pending.code === code && settle(true, p));
+  if (!party.current) send({type: 'party_leave', handover: true});
+};
 
 /** What the others call you: the name you went in with. */
 export const myPartyName = (): string | null => party.current?.members.find(m => m.id === party.me)?.name || null;
@@ -98,33 +133,42 @@ const roleOf = (p: Party | null) => (p && p.host && p.you && p.host.id === p.you
 
 // `to`: the people asked in (ids). They, whoever is in and whoever has the code see it.
 export const createParty = async (item: PartyItem, to: string[] = []) => {
-  const p = await ask({type: 'party_create', item, device: deviceId, to});
+  const p = await ask({type: 'party_create', item, device: deviceId, to}, 3000);
   party.current = p;
   party.role = 'host';
+  party.fresh = true;
   party.me = p.you || null;
-  syncClock();
+  roughClock(p);
   return p;
 };
 export const joinParty = async (code: string) => {
-  const p = await ask({type: 'party_join', code: String(code || '').toUpperCase().trim(), device: deviceId});
+  const p = await ask({type: 'party_join', code: String(code || '').toUpperCase().trim(), device: deviceId}, 7000);
   party.current = p;
   party.role = roleOf(p); // back on the same TV, a host is still the host
+  party.fresh = false;
   party.me = p.you || null;
-  syncClock();
+  roughClock(p);
   return p;
 };
 // What somebody without Aurora open is sent.
 export const inviteWords = (what: string, code: string) => `Watch ${what} with me on Aurora. Code ${code}: ${getBaseUrl()}/#/party/${code}`;
-// More people, while it runs.
-export const askMore = (to: string[]) => party.current && send({type: 'party_ask', to});
+// More people, while it runs. (Asked in while there is no line: asked when it is back.)
+let unasked: string[] = [];
+export const askMore = (to: string[]) => {
+  if (party.current && !send({type: 'party_ask', to})) unasked.push(...to);
+};
 let back = false; // it is seen again, and waits for the server's word where the others are
 let pressed: number | null = null; // Play, pressed while aside: where
+// Pressed while there was no line: said when it is back, unless the others are long past it by then.
+let unsaid: {playing: boolean; position: number; kind: PartyStateMsg['kind']; at: number} | null = null;
+const UNSAID_MS = 20000;
 const out = () => {
   party.current = null;
   party.role = null;
   party.me = null;
   party.aside = back = false;
-  pressed = null;
+  pressed = unsaid = null;
+  unasked = [];
 };
 // `handover`: a host leaves the party running — the next member hosts.
 export const leaveParty = ({handover = false}: {handover?: boolean} = {}) => {
@@ -145,6 +189,7 @@ const rejoin = () => {
   syncClock();
 };
 onSocketOpen(() => {
+  rejoining = false; // (asked on the line before this one: its answer never comes)
   if (party.current) setTimeout(rejoin, 50);
 });
 // The film is out of sight (the app put away, another page over the player): the others go on without
@@ -181,10 +226,12 @@ export const sendPartyReaction = (emoji: string) => {
 // A profile is left: so is its party, and a question still waiting for the
 // server's answer is dropped (profileScope.ts).
 registerProfileCache('party', () => {
+  asks++;
   settle(false, 'left the profile');
   back = false;
-  pressed = null;
-  leaveParty();
+  pressed = unsaid = null;
+  unasked = [];
+  leaveParty({handover: true});
 });
 // Host only: the party moves to another title (Up next); guests follow.
 export const setPartyItem = (item: PartyItem) => {
@@ -201,17 +248,24 @@ export const sendPartyState = (playing: boolean, position: number, kind: PartySt
     if (kind !== 'sync') pressed = playing ? position : null;
     return;
   }
+  // (somebody's own press: whatever the party was waiting for is over, and no word of it comes back here)
+  if (kind !== 'sync' && party.current.waiting?.length) {
+    party.current.waiting = [];
+    for (const fn of listeners.update) fn(party.current);
+  }
+  if (playing || kind !== 'sync') party.fresh = false;
   const pos = Math.max(0, position || 0);
   const at = clockKnown() ? Math.round(serverNow()) : undefined;
   party.current.state = {playing: !!playing, position: pos, at: at || serverNow()};
-  send({type: 'party_state', playing: !!playing, position: pos, kind, ...(at ? {at} : {})});
+  const went = send({type: 'party_state', playing: !!playing, position: pos, kind, ...(at ? {at} : {})});
+  if (kind !== 'sync') unsaid = went ? null : {playing: !!playing, position: pos, kind, at: Date.now()};
 };
 
-onMessage('party_created', d => settle(true, d.party));
+onMessage('party_created', d => answered(d.party as Party));
 onMessage('party_joined', d => {
-  if (!d.rejoin) return settle(true, d.party);
-  rejoining = false;
   const p = d.party as Party | undefined;
+  if (!d.rejoin) return p && answered(p, p.code);
+  rejoining = false;
   if (!party.current || !p || p.code !== party.current.code) return;
   const {item} = party.current;
   const led = party.role === 'host';
@@ -219,6 +273,7 @@ onMessage('party_joined', d => {
   party.role = roleOf(p);
   party.me = p.you || party.me;
   if (back) party.aside = back = false;
+  if (unasked.length) askMore(unasked.splice(0));
   for (const fn of listeners.update) fn(p);
   // The party is on another title: along, or (from the one who leads) the word that it moved was lost.
   if (item && p.item && String(p.item.id) !== String(item.id)) {
@@ -226,6 +281,10 @@ onMessage('party_joined', d => {
     for (const fn of listeners.item) fn({item: p.item, party: p, moved: true});
     return;
   }
+  const late = unsaid;
+  unsaid = null;
+  const since = late ? Date.now() - late.at : 0;
+  if (late && since < UNSAID_MS && !party.aside) return sendPartyState(late.playing, late.position + (late.playing ? since / 1000 : 0), late.kind);
   const waiting = p.waiting || [];
   const alone = p.members.length < 2;
   const from = pressed;
@@ -253,15 +312,16 @@ onMessage('party_update', d => {
   party.current = p;
   if (p.you) party.me = p.you;
   party.role = roleOf(p);
-  if (d.joined) showToast(`${d.joined} joined the party`);
-  if (d.left) showToast(`${d.left} left the party`);
+  if (d.joined) showToast(ltr(`${d.joined} joined the party`));
+  if (d.left) showToast(ltr(`${d.left} left the party`));
   if (d.host && party.role === 'host' && !wasHost) showToast("You're the host now");
-  else if (d.host) showToast(`${d.host} is the host now`);
+  else if (d.host) showToast(ltr(`${d.host} is the host now`));
   for (const fn of listeners.update) fn(p);
 });
 onMessage('party_state', d => {
   if (!party.current || d.code !== party.current.code) return;
   const st = d as unknown as PartyStateMsg;
+  party.fresh = false;
   party.current.state = {playing: st.playing, position: st.position, at: st.at};
   party.current.waiting = st.kind === 'wait' ? st.waiting || [] : [];
   for (const fn of listeners.state) fn(st);
@@ -279,7 +339,7 @@ onMessage('party_item', d => {
 onMessage('party_ended', d => {
   if (!party.current || d.code !== party.current.code) return;
   out();
-  showToast(String(d.reason || 'The party ended'));
+  showToast(ltr(String(d.reason || 'The party ended')));
   for (const fn of listeners.ended) fn({reason: d.reason as string | undefined});
 });
 

@@ -33,7 +33,7 @@ const PROFILE: Record<string, string[]> = {
   'householdLive.ts': ['profile', 'newest', 'asking'],
   'overlay.ts': ['current'],
   'navSection.ts': ['cache', 'cacheAt', 'loading'],
-  'party.ts': ['pending', 'back', 'pressed'],
+  'party.ts': ['pending', 'asks', 'back', 'pressed', 'unsaid', 'unasked'],
   'personSync.ts': ['active', 'asking', 'entering'],
   // [android-phone] the tab the phone's bottom bar is on goes back to Home for the next profile
   'phone/tabs.ts': ['current'],
@@ -258,6 +258,8 @@ const DEVICE: Record<string, Record<string, string>> = {
     beatsAsked: 'the socket’s heartbeat count',
     beatsAnswered: 'the socket’s heartbeat count',
     serverBeats: 'what the server said in its welcome',
+    saidAt: 'when this box last said a word on the socket',
+    missed: 'the socket was away for longer than a blink',
     listeners: 'listeners',
     ws: 'the socket: SessionWiring disconnects it when the profile is left',
     wanted: 'the socket',
