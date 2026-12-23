@@ -3,7 +3,8 @@
 // skin that has some detail in it (a wall has the colour of skin too). The middle wins unless another
 // place is clearly better. Tuned on 150 backgrounds judged by eye, 2026-12-23.
 // (The apps have the same in PictureSense.kt; test/aim.test.js and PictureSenseTest.kt hold both to the same answers.)
-export const AIM_W = 384, AIM_H = 216;
+export const AIM_W = 384;
+export const AIM_H = 216;
 
 /** `rgba`: the picture, bw by bh; `seen`: the share of its width that shows. Answers the middle of that part, 0 to 1. */
 export const aimAt = (rgba, bw, bh, seen) => {
