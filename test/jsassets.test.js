@@ -125,7 +125,8 @@ test("the shell: an import map, the preload script ahead of the stylesheet, one 
   for (const [url, to] of Object.entries(map)) assert.equal(to, `${url}?v=${jsassets.asset(PUBLIC, url).hash}`);
   assert.ok(!/<link rel="modulepreload"/.test(html), "the hand-kept list is replaced, not added to");
   const at = (s) => { const i = html.indexOf(s); assert.ok(i >= 0, s); return i; };
-  assert.ok(at('<script type="importmap">') < at("modulepreload") && at("modulepreload") < at('<link rel="stylesheet" href="/css/aurora.css'));
+  const ahead = "(function(){var S=";
+  assert.ok(at('<script type="importmap">') < at(ahead) && at(ahead) < at('<link rel="stylesheet" href="/css/aurora.css'));
   assert.ok(html.includes('<script type="module">import "/js/main.js"</script>'), "the entry: by its plain address, the map says where that is");
   // the preload script is valid JavaScript and asks for versioned or plain addresses by what the browser can do
   const code = /<script>(\(function\(\)\{var S=.*?)<\/script>/.exec(html)[1];

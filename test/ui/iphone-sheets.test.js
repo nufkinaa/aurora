@@ -220,14 +220,17 @@ ui.test("a press that moves six pixels is not taken for a pull; a real pull stil
   const { page, goto } = h;
   const { pull } = await begin(h);
   await goto("#/movies");
-  await page.locator("[data-ui='browse.sort.open']").click();
-  await page.waitForTimeout(400);
+  const menu = async () => { await page.locator("[data-ui='browse.sort.open']").click(); await lines(page).nth(2).waitFor(); await page.waitForTimeout(400); };
+  await menu();
   await page.evaluate(() => addEventListener("touchmove", (e) => { window.taken = window.taken || e.defaultPrevented; }));
   const taken = async (far) => { await pull(lines(page).nth(2), far); return page.evaluate(() => !!window.taken); };
   assert.equal(await taken(6), false);
-  assert.equal(await page.locator(OPEN).count(), 1);
+  if (!safari.on) { // (WebKit's build here makes no press of a touch: the menu stays)
+    await page.locator(OPEN).waitFor({ state: "detached" }); // the line did its work
+    await menu();
+  }
   assert.equal(await taken(150), true);
-  await stays(page, "#/movies", "pulled away");
+  await stays(page, /^#\/movies/, "pulled away");
 });
 
 // The keyboard lies over a sheet at the foot of the page. The site puts the cursor in a field
