@@ -350,6 +350,21 @@ test("what cannot be mapped is remembered; what could not be read is asked again
   });
 });
 
+test("the film's drive drops out half way: ffmpeg calls it a success, but the curves of half a film are not kept", async () => {
+  const child = fakeReader(TEN);
+  await withReader(child, async () => {
+    const p = dv5.curvesOf(filmFile());
+    const cut = (async () => {
+      while (!child.stdout.listenerCount("data")) await new Promise((r) => setTimeout(r, 2));
+      child.send(0, 5);
+      child.stderr.emit("data", "Error demuxing input file 0: Input/output error\nfilm.mkv: Input/output error\n"); // (ffmpeg 6, word for word)
+      child.emit("close", 0);
+    })();
+    await assert.rejects(p, /exited/);
+    await cut;
+  });
+});
+
 test("no curves in the table: the code is the value", () => {
   const t = tableOf(FLAT);
   assert.equal(t[0], 0);

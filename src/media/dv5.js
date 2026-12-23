@@ -26,6 +26,7 @@ const crypto = require("crypto");
 const { spawn } = require("child_process");
 const config = require("../config");
 const lazy = require("../lib/lazy");
+const cutShort = require("./cutshort");
 const scannerLib = lazy(require, "./scanner");
 const metadataLib = lazy(require, "./metadata");
 const cpuworkLib = lazy(require, "./cpuwork");
@@ -312,6 +313,7 @@ const readCurves = (file, seen, { onChild = null } = {}) =>
     let shifted = null;
     let last = null; // the last RPU's bytes and what they said
     let failed = null;
+    let cut = false; // the drive dropped out: this is half a film
     let ipt = null;
     const take = () => {
       while (!failed && times.length && first !== null && bytes.length >= times[0].size) {
@@ -351,7 +353,7 @@ const readCurves = (file, seen, { onChild = null } = {}) =>
         const base = /^#tb 0: (\d+)\/(\d+)/.exec(line);
         if (base) { tb = Number(base[1]) / Number(base[2]); continue; }
         const m = /^0,\s*(-?\d+|NOPTS),\s*(-?\d+|NOPTS),\s*-?\d+,\s*(\d+), (0x[0-9a-f]{8}\b|[0-9a-f]{32}\b)/.exec(line);
-        if (!m) continue;
+        if (!m) { if (cutShort(line)) cut = true; continue; }
         const sec = (s) => (s === "NOPTS" ? null : Number(s) * tb);
         const p = { dts: sec(m[1]), t: sec(m[2]) !== null ? sec(m[2]) : sec(m[1]) || 0, size: Number(m[3]) };
         if (m[4].length === 32) { if (first === null) first = p; } else times.push(p);
@@ -364,8 +366,8 @@ const readCurves = (file, seen, { onChild = null } = {}) =>
       done = true;
       seen.flush();
       if (failed) return resolve({ ok: false, why: failed });
-      // (killed, or nothing came: another time. A file whose end cannot be read: what it has)
-      if (code === null || (code !== 0 && !seen.frames())) return resolve({ ok: false, why: `ffmpeg exited ${code}`, retry: true });
+      // (killed, cut short, or nothing came: another time. A file with a damaged end: what it has)
+      if (code === null || cut || (code !== 0 && !seen.frames())) return resolve({ ok: false, why: `ffmpeg exited ${code}`, retry: true });
       resolve({ ok: true, why: seen.frames() ? null : "no RPU" });
     };
     child.once("error", () => finish(-1));
