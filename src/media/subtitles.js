@@ -4,6 +4,7 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const { spawn } = require("child_process");
+const cutShort = require("./cutshort");
 const config = require("../config");
 const scannerLib = require("../lib/lazy")(require, "./scanner");
 const childrenLib = require("../lib/lazy")(require, "../lib/children");
@@ -162,10 +163,11 @@ const extractAll = (videoPath, indices, opts = {}) =>
     }
     if (opts.spawned) { try { opts.spawned(proc); } catch {} }
     let stderr = "";
-    proc.stderr.on("data", (d) => { if (stderr.length < 4000) stderr += d; });
+    proc.stderr.on("data", (d) => { stderr = (stderr + d).slice(-4000); });
     const killer = setTimeout(() => { try { proc.kill("SIGKILL"); } catch {} }, opts.timeoutMs || 30 * 60 * 1000);
     const finish = (code) => {
       clearTimeout(killer);
+      if (cutShort(stderr)) code = -1; // (half the subtitles: not to be kept)
       for (const i of todo) {
         const f = cacheFileFor(videoPath, mtime, i);
         try {
@@ -330,6 +332,7 @@ const extractEmbedded = (videoPath, trackIndex, res, { alone = false } = {}) => 
   });
 
   ffmpeg.on("close", (code) => {
+    if (cutShort(stderr)) code = -1; // (half the subtitles: not to be kept)
     fileStream.end(() => {
       finishSiblings(code);
       if (code === 0) {
