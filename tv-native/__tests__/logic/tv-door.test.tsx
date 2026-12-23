@@ -40,6 +40,7 @@ import {ApiError, setBaseUrl} from '../../src/api';
 import {ChildChange, onChildModeChanged, own} from '../../src/childMode';
 import Face from '../../src/components/Face';
 import ChildMode from '../../src/screens/ChildMode';
+import NewPassword from '../../src/screens/NewPassword';
 import Reset from '../../src/screens/Reset';
 import {PhoneCode} from '../../src/screens/SignIn';
 import YourFace from '../../src/screens/YourFace';
@@ -173,4 +174,22 @@ test('"Your face": a step of the remote shows the next one large, and draws noth
   await act(async () => tree.root.findAllByType('Focusable' as never)[1].props.onFocusChange(true));
   expect(said()).toEqual(['Cat', 'Clay']);
   expect(mockCells).toBe(0);
+});
+
+test('a new password is due after a sign-in with Google: the old one, long forgotten, is not asked for', async () => {
+  mockApi.me = jest.fn(async () => ({user: null, resetProfile: {id: 'p1', name: 'Dan'}}));
+  mockApi.passwordOptions = jest.fn(async () => ({hasPassword: true, needsCurrent: false}));
+  mockApi.changePassword = jest.fn(async () => Promise.reject(no(401, {code: 'current-needed'})));
+  const done = jest.fn();
+  await show(<NewPassword profileId="p1" current={null} onDone={done} onSignOut={() => {}} />);
+  expect(props('Ask').title).toBe('Choose a new password');
+  // (they took longer over it than the server's ten minutes: then it is)
+  await act(async () => void (await props('Ask').onGo('fresh-one', true)));
+  expect(props('Ask')).toMatchObject({title: 'Your password now', wrong: ''});
+  await act(async () => tree.unmount());
+
+  mockApi.changePassword.mockImplementation(async () => ({ok: true, token: 't', session: 's'}));
+  await show(<NewPassword profileId="p1" current={null} onDone={done} onSignOut={() => {}} />);
+  await act(async () => void (await props('Ask').onGo('fresh-one', true)));
+  expect(done).toHaveBeenCalledWith('t', 's');
 });

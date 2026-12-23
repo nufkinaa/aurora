@@ -21,12 +21,15 @@ export default function NewPassword({profileId, current, onDone, onSignOut}: {
   onSignOut: () => void;
 }) {
   const [me, setMe] = useState<Me | null | undefined>(undefined);
+  // Google said on this TV just now who they are: the server takes the new password without the old one
+  const [proven, setProven] = useState(false);
   const [admin, setAdmin] = useState('the admin');
   // the old password, when it has to be asked for, and that it was
   const [old, setOld] = useState('');
   const [oldGiven, setOldGiven] = useState(false);
   const [oldWrong, setOldWrong] = useState('');
-  const {mode, askCurrent} = newPasswordMode(current, me);
+  const {mode, askCurrent: hasOld} = newPasswordMode(current, me);
+  const askCurrent = hasOld && !proven;
   const name = me?.resetProfile && me.resetProfile.id === profileId ? me.resetProfile.name : '';
   useBack(() => {});
 
@@ -36,28 +39,31 @@ export default function NewPassword({profileId, current, onDone, onSignOut}: {
       .serverInfo()
       .then(i => live && setAdmin(adminWord(i.adminName)))
       .catch(() => {});
-    api
-      .me()
-      .then(r => live && setMe(r as Me))
-      .catch(() => live && setMe(null));
+    Promise.all([api.me().catch(() => null), typeof current === 'string' ? null : api.passwordOptions().catch(() => null)]).then(([r, o]) => {
+      if (!live) return;
+      setProven(o?.needsCurrent === false);
+      setMe(r as Me | null);
+    });
     return () => {
       live = false;
     };
-  }, [profileId]);
+  }, [profileId, current]);
 
   const knows = askCurrent ? old : current;
   const save = async (fresh: string) => {
     let token: string | null = null;
     let session: string | null = null;
     try {
-      const saved = mode === 'setup' ? await api.changePassword(fresh) : await api.setPassword(profileId, fresh, knows as string);
+      const saved = mode === 'setup' || proven ? await api.changePassword(fresh) : await api.setPassword(profileId, fresh, knows as string);
       token = saved?.token || null;
       session = saved?.session || null;
     } catch (e) {
       const no = saveRefusal(e instanceof ApiError ? e : null, admin);
       if (no.field !== 'current') return no.words;
-      if (!askCurrent) return 'This sign-in has ended. Sign out, then sign in again.';
-      setOldWrong(no.words);
+      if (!hasOld) return 'This sign-in has ended. Sign out, then sign in again.';
+      // (it took them longer than the proof lasts: now it is asked for)
+      setOldWrong(proven ? '' : no.words);
+      setProven(false);
       setOldGiven(false);
       return;
     }
