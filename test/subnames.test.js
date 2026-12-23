@@ -164,3 +164,10 @@ test("a title that is a sentence, not a tag, names no language: 'Ice Age' is not
   }
   assert.equal(label(null, "he.sdh"), "Hebrew (SDH)");
 });
+
+test("a code and then the language's own name: 'HE Hebrew', 'DE - Deutsch', 'HI (Hindi)'", () => {
+  for (const [t, code] of [["HE Hebrew", "he"], ["he - Hebrew", "he"], ["DE - Deutsch", "de"], ["IT Italiano", "it"], ["HI (Hindi)", "hi"], ["DA - Dansk", "da"], ["fin Finnish", "fi"], ["EL Greek 5.1", "el"], ["IT Dolby Digital Plus 5.1", "it"], ["EN Atmos", "en"]]) {
+    assert.equal(n.subtitleName({ language: null, title: t }, null, 0).lang, code, t);
+    assert.equal(n.audioName({ language: null, title: t }).lang, code, t);
+  }
+});

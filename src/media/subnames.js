@@ -104,14 +104,17 @@ for (const [alias, name] of [
 const NO_LANGUAGE = /^(und|unknown|mis|mul|zxx|qaa|none|n\/a)$/i;
 
 // Tags that are ordinary words or names: in front of other words they are read as one ("Ice Age",
-// "It (2017)", "Mr Bean", "Latin American Spanish"), unless only a region, a script or a track's flags follow.
-const WORDS_TOO = new Set(("no is it in he my be am id hi la el de da et mr ms ne si pa uk ice sin cat ben dan may mar mon " +
+// "It (2017)", "Mr Bean", "En español"), unless only a region, a script, a track's flags, its sound's format
+// or the language's own name follow ("DE - Deutsch").
+const WORDS_TOO = new Set(("en no is it in he my be am id hi la el de da et mr ms ne si pa uk ice sin cat ben dan may mar mon " +
   "mac fin per arm lit bel est kat pan latin").split(" "));
-const AFTER_TAG = /^(?:[a-z]{2}|\d|\d{3}|[a-z]+\d[a-z\d]*|hans|hant|latn|cyrl|arab|guru|forced|sdh|full|subs?|subtitles?|signs?|songs?|commentary|track|default|srt|dub|dubbed|original|audio|stereo|mono|surround|aac|dts)$/;
+const AFTER_TAG = new RegExp("^(?:[a-z]{2}|\\d|\\d{3}|[a-z]+\\d[a-z\\d]*|hans|hant|latn|cyrl|arab|guru|forced|sdh|full|subs?|subtitles?|signs?|songs?|commentary|" +
+  "track|default|srt|dub|dubbed|original|audio|stereo|mono|surround|aac|dts|hdma|dolby|digital|plus|atmos|truehd|flac|opus|l?pcm|kbps)$");
 const headLang = (raw, cut) => {
   const head = raw.split(cut)[0];
-  if (WORDS_TOO.has(head) && !raw.slice(head.length).split(/[^\p{L}\p{N}]+/u).every((w) => !w || AFTER_TAG.test(w))) return null;
-  return BY_TAG.get(head) || BY_NAME.get(head) || null;
+  const lang = BY_TAG.get(head) || BY_NAME.get(head) || null;
+  if (lang && WORDS_TOO.has(head) && !raw.slice(head.length).split(/[^\p{L}\p{N}]+/u).every((w) => !w || AFTER_TAG.test(w) || BY_NAME.get(w) === lang)) return null;
+  return lang;
 };
 
 // A language tag as it arrives ("eng", "he", "iw", "pt-BR", "zh-Hans",
