@@ -875,9 +875,11 @@ const watch = (code, profileId, device, delta) => {
   if (!m) return false;
   const wasAway = isAway(m);
   m.live = Math.max(0, m.live + (delta > 0 ? 1 : -1));
-  if (delta > 0) { m.seenAt = now(); hostBack(s, m); }
   // someone dropping off can be the last thing "everyone is done" waited for —
-  // but only once they count as away (a blip is not a goodbye): the sweep does that
+  // but only once they count as away (a blip is not a goodbye): they were here until
+  // now, whenever they last asked something; the sweep does the rest
+  m.seenAt = now();
+  if (delta > 0) hostBack(s, m);
   if (wasAway !== isAway(m)) bump(s);
   return true;
 };

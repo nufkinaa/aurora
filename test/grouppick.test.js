@@ -455,6 +455,24 @@ test("session: one device, one room of its own, also when somebody else leads it
   assert.equal(gp.get(s.code, P("dana"), "a").session.phase, "ended");
 });
 
+test("session: a connection that drops for a moment is not somebody gone, however long they only listened", () => {
+  fresh();
+  const { session: s } = gp.create(P("elia", "Elia"), {}, { device: "tv", role: "screen", app: "tv" });
+  gp.join(P("dana", "Dana"), s.code, { device: "a" });
+  gp.join(P("avi", "Avi"), s.code, { device: "b" });
+  for (const [who, on] of [["elia", "tv"], ["dana", "a"], ["avi", "b"]]) gp.watch(s.code, who, on, +1);
+  gp.start(s.code, P("elia"), "tv", cards(1));
+  clockNow += 100000; // Avi's app is in the background: its line is open, it asks nothing
+  gp.vote(s.code, P("dana"), "a", "c0", "yes");
+  gp.watch(s.code, "avi", "b", -1); // the wifi, for a second
+  const mid = gp.get(s.code, P("elia"), "tv").session;
+  assert.equal(mid.members.find((m) => m.name === "Avi").away, false);
+  assert.equal(mid.phase, "swiping", "Avi is still asked");
+  clockNow += 76000; // and gone for good
+  gp.sweep();
+  assert.equal(gp.get(s.code, P("elia"), "tv").session.phase, "result");
+});
+
 test("session: someone in the room coming back after Play sees the pick; a newcomer is told it is decided", () => {
   fresh();
   const { session: s } = gp.create(P("elia", "Elia"), {}, { device: "tv", role: "screen", app: "tv" });
