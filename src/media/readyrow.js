@@ -26,9 +26,10 @@ const pick = (jobs, { cw = [], find, done, letGo = () => 0, now = Date.now() }) 
     const title = file && (file.showId ? find(file.showId) : file);
     if (!title || done(file.id)) continue;
     const imdbId = title.imdbId || j.imdbId || null;
-    if ([title.id, imdbId].some((k) => k && going.has(k)) || letGo({ id: title.id, imdbId }) > at) continue;
-    const have = cards.get(title.id);
-    if (!have || have.at < at) cards.set(title.id, { item: title, at });
+    const id = title.copyOf || title.id; // (asked for once more in another quality: one film, the newest file of it)
+    if ([title.id, id, imdbId].some((k) => k && going.has(k)) || letGo({ id, imdbId }) > at) continue;
+    const have = cards.get(id);
+    if (!have || have.at < at) cards.set(id, { item: title, at });
   }
   return [...cards.values()].sort((a, b) => b.at - a.at).slice(0, MAX).map((c) => c.item);
 };

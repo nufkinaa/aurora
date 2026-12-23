@@ -42,3 +42,11 @@ test("a film stopped in its end credits is watched: it does not come back as rea
   assert.equal((await row("continue", "Quiet Harbour")).length, 0);
   assert.equal((await row("ready", "Quiet Harbour")).length, 0);
 });
+
+test("a film asked for once more in a better quality is one card, the file that came last", async () => {
+  const [hd, uhd] = film("Slow Boat", 2020, "tt7300002", "1080p", "2160p");
+  landed(hd, 48, { imdbId: "tt7300002", title: "Slow Boat" });
+  landed(uhd, 1, { imdbId: "tt7300002", title: "Slow Boat" });
+  profiles.setRating(ann.id, "x", 1);
+  assert.deepEqual((await row("ready", "Slow Boat")).map((i) => i.id), [scanner.idForPath(uhd)]);
+});
