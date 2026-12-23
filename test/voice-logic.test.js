@@ -153,10 +153,11 @@ both("every error the recognisers name has words, and a language that cannot be 
     "denied", "blocked", "unavailable", "no-match", "busy", "audio", "language", "client", "server", "failed",
     1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, "something new"];
   for (const code of codes) {
-    for (const platform of ["web", "tv"]) {
+    for (const platform of ["web", "tv", "phone"]) {
       const s = run(m, [{ type: "start", lang: "en" }, { type: "error", code }]);
       assert.equal(s.phase, "error", String(code));
       assert.ok(m.voiceMessage(s, platform).length > 10, `${code} on ${platform}: ${m.voiceMessage(s, platform)}`);
+      if (platform === "phone") assert.doesNotMatch(m.voiceMessage(s, platform), /TV|remote|site|browser/, String(code));
     }
   }
   const s = run(m, [{ type: "start", lang: "he" }, { type: "error", code: 12 }]);
@@ -177,7 +178,7 @@ test("the two builds say the same words, moment by moment", async (t) => {
     }
   }
   for (const s of states) {
-    for (const p of ["web", "tv"]) assert.equal(tv.voiceMessage(s, p), web.voiceMessage(s, p), JSON.stringify(s));
+    for (const p of ["web", "tv", "phone"]) assert.equal(tv.voiceMessage(s, p), web.voiceMessage(s, p), JSON.stringify(s));
   }
   assert.deepEqual(tv.LANG_SELF, web.LANG_SELF);
   assert.deepEqual(tv.LANG_NAME, web.LANG_NAME);
