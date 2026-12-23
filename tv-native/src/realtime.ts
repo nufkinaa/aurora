@@ -307,6 +307,12 @@ const open = () => {
       again();
     };
     sock.onerror = () => {};
+    // (native waits for the answer to a handshake for ever)
+    setTimeout(() => {
+      if (ws !== sock || sock.readyState !== WebSocket.CONNECTING) return;
+      leave(sock);
+      again();
+    }, ANSWER_MS);
   } catch {
     ws = null;
     if (wanted) again();

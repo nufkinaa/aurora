@@ -138,3 +138,12 @@ test('a profile left while its line was still being opened: that line says nothi
   expect(isOpen()).toBe(true);
   off();
 });
+
+test('a line that is never answered while it opens is given up, and tried again', () => {
+  connect();
+  const first = last(); // …and no word, ever: the server hung, or the Wi-Fi went
+  jest.advanceTimersByTime(17000);
+  expect(last()).not.toBe(first);
+  expect(untilOpen()).toBe(0);
+  expect(isOpen()).toBe(true);
+});
