@@ -98,3 +98,7 @@ test("config: \"hwEncode\": false switches the graphics card off", () => {
 test("config: a file saved by Notepad or PowerShell with a byte order mark is read, not thrown away", () => {
   assert.deepEqual(readBack('\uFEFF{"adminPassword": "made-up", "port": 4123}', ["ADMIN_PASSWORD", "PORT"]), ["made-up", 4123]);
 });
+
+test("config: a number in quotes is used, as the log says", () => {
+  assert.deepEqual(readBack('{"downloadMinFreePercent": "20", "port": "4123"}', ["DOWNLOAD_MIN_FREE_PERCENT", "PORT"]), [20, 4123]);
+});

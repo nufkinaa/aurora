@@ -140,7 +140,7 @@ const suggest = (key) => {
 const show = (v) => { try { const s = JSON.stringify(v); return s.length > 60 ? s.slice(0, 57) + "…" : s; } catch { return String(v); } };
 
 // check(userConfig) -> { problems: [{ key, level: "warn"|"refused", message }], refused: [keys] }
-// With `apply`, refused keys are deleted from the object.
+// With `apply`, refused keys are deleted from the object, and a number in quotes becomes one.
 const check = (cfg, { apply = false, log = true } = {}) => {
   const problems = [];
   const refused = [];
@@ -159,6 +159,7 @@ const check = (cfg, { apply = false, log = true } = {}) => {
     if (!why) continue;
     if (why.startsWith("soft:")) {
       problems.push({ key, level: "warn", message: `"${key}": ${why.slice(5)} (it is used as it is)` });
+      if (apply) cfg[key] = Number(cfg[key]);
       continue;
     }
     refused.push(key);
