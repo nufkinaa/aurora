@@ -203,3 +203,18 @@ test("a new password from Settings ends every other way to a new one: the link t
   assert.equal(pwreset.decide(row.id, true), null, "and the admin has nothing left to approve");
   assert.equal((await profiles.login("roni", "pw-5678")).ok, true);
 });
+
+// ---------- in somebody else's name ----------
+
+test("what somebody has finished is told to nobody else by the titles under an empty search box", async () => {
+  settings.data.authMode = "closed";
+  fs.mkdirSync(path.join(H.movies, "Harbour Lights (2020)"), { recursive: true });
+  fs.writeFileSync(path.join(H.movies, "Harbour Lights (2020)", "Harbour Lights (2020).mp4"), "x");
+  const scanner = S("media/scanner");
+  scanner.scan();
+  profiles.setProgress("dana", scanner.index.movies.find((m) => m.title === "Harbour Lights").id, 5990, 6000);
+  const popular = async (who, headers) => (await get(`/api/popular?profile=${who}`, headers)).body.items.map((i) => i.title);
+  const as = (id) => ({ Cookie: `aurora_session=${sessions.create(id, { kind: "web" })}` });
+  assert.equal((await popular("dana", as("dana"))).includes("Harbour Lights"), false, "she has seen it");
+  for (const who of ["dana", "&profile[]=dana"]) assert.equal((await popular(who, as("avi"))).includes("Harbour Lights"), true, "avi, who asks in her name, learns nothing of it");
+});
