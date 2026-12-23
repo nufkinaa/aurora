@@ -52,6 +52,11 @@ test("a UTF-8 BOM is stripped", () => {
   assert.equal(decode(withBom), text);
 });
 
+test("a UTF-16 file, as Windows Notepad saves one, is read", () => {
+  const text = "1\r\n00:00:01,000 --> 00:00:02,000\r\nשלום עולם\r\n";
+  assert.equal(decode(Buffer.from(`\ufeff${text}`, "utf16le")), text);
+});
+
 test("Windows-1255 Hebrew is decoded, not mangled", () => {
   // "שלום" in Windows-1255 — the encoding half the Hebrew catalogue uses.
   const cp1255 = Buffer.from([0xf9, 0xec, 0xe5, 0xed]);
