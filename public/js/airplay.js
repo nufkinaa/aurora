@@ -45,15 +45,10 @@ export const MESSAGES = {
   noSubs: "The TV couldn't take the subtitles — playing it without them.",
 };
 
-// The title's OWN subtitles (sidecar files, tracks in the film) — the ones
-// the server lists, in its order. Ones found online and added here come
-// after them and are not the server's to send.
-const ownSubs = (item) => {
-  const list = Array.isArray(item.subtitles) ? item.subtitles : [];
-  let own = 0;
-  while (own < list.length && /^\/stream\/(subtitle|embedded)\//.test((list[own] && list[own].url) || "")) own++;
-  return own;
-};
+// The name the server knows this subtitle by when it is the title's OWN (a sidecar file, a track
+// in the film), else null: one found online is not the server's to send. By name and not by place:
+// the list here keeps the order it was opened with, and what lands later goes to its end.
+const ownSubKey = (t) => (/^\/stream\/(?:subtitle|embedded\/[^/]+)\/([A-Za-z0-9_-]{1,64})(?:[?#]|$)/.exec((t && t.url) || "") || [])[1] || null;
 
 // The stream the RECEIVER should play for this title: { path, type, kind: "direct" | "hls" } or
 // { error, message }. `audioIdx` the sound playing here, `subIdx` the subtitle (-1 none),
@@ -86,8 +81,7 @@ export const receiverSource = (item, { audioIdx = 0, subIdx = -1, simple = false
   if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) return { error: "none", message: MESSAGES.none };
   // a container the jit stream can't index (it reads MKV and MP4 indexes)
   if (item.container && !fileBox(item.container) && !mkvBox(item.container)) return { error: "format", message: MESSAGES.format };
-  const own = ownSubs(item);
-  const showing = subIdx >= 0 && subIdx < own;
+  const showing = subIdx >= 0 ? ownSubKey((item.subtitles || [])[subIdx]) : null;
   // the file itself when the TV plays it as it is — unless a subtitle is on
   // here, which only a playlist can carry to the TV
   if (!simple && fileBox(item.container) && vOk && aOk && audioIdx === 0 && !showing) {
@@ -96,7 +90,7 @@ export const receiverSource = (item, { audioIdx = 0, subIdx = -1, simple = false
   // A subtitle on here: the master playlist that carries it. None: the plain stream, the most
   // ordinary thing an Apple TV is handed.
   if (showing) {
-    return { path: `/stream/airplay/${id}/master.m3u8?${q}&sub=${subIdx}`, type: "application/x-mpegURL", kind: "hls" };
+    return { path: `/stream/airplay/${id}/master.m3u8?${q}&sub=${subIdx}&s=${showing}`, type: "application/x-mpegURL", kind: "hls" };
   }
   return { path: `/stream/transcode/${id}/jit/index.m3u8?${q}`, type: "application/x-mpegURL", kind: "hls" };
 };

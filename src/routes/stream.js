@@ -925,6 +925,8 @@ router.get("/stream/transcode/:id/:ss/:file", (req, res) => {
 // WebVTT rendition the receiver's own subtitle menu offers.
 //   ?sub=<n>   the one showing on the sender: DEFAULT=YES (the receiver
 //              starts with it on); the rest AUTOSELECT=YES, DEFAULT=NO
+//   &s=<key>   the same one by its own name (airSubKey): the sender's list keeps the order it
+//              was opened with, this one's changes. Without it (an older page): its place
 // Each subtitle is ONE segment as long as the film; its cues are timed from
 // the film's start, and X-TIMESTAMP-MAP ties them to the jit media clock
 // (movie time + jit.TS_OFFSET_SEC, in 90 kHz units).
@@ -975,7 +977,8 @@ router.get("/stream/airplay/:id/master.m3u8", async (req, res) => {
   if (!found) return res.status(404).send("Not found");
   const { entry, item } = found;
   const subs = Array.isArray(item.subtitles) ? item.subtitles.slice(0, 40) : [];
-  const def = parseInt(req.query.sub, 10);
+  const named = String(req.query.s || "");
+  const def = named ? subs.findIndex((s) => airSubKey(s) === named) : parseInt(req.query.sub, 10);
   // BANDWIDTH is required on a variant: the file's own rate (the copy) or
   // the full encode's ceiling, with the audio on top — an upper bound, as
   // the attribute is defined

@@ -48,15 +48,18 @@ test("receiverSource: the jit stream in Apple's fMP4 — HEVC tagged hvc1, anoth
 test("receiverSource: subtitles go as a master playlist the TV's own menu offers — the one on here first", async () => {
   const { receiverSource } = await load();
   const withSubs = film({ subtitles: [SUB(0), SUB(1), { label: "Online", url: "/stream/websub?u=x" }] });
-  assert.equal(receiverSource(withSubs, { subIdx: 1 }).path, "/stream/airplay/0123456789ab/master.m3u8?seg=fmp4&sub=1");
+  assert.equal(receiverSource(withSubs, { subIdx: 1 }).path, "/stream/airplay/0123456789ab/master.m3u8?seg=fmp4&sub=1&s=s1");
   // an online subtitle on here is not one the server can send: the file, no default
   assert.equal(receiverSource(withSubs, { subIdx: 2 }).kind, "direct");
+  // the title's own Hebrew that landed after it: at the end of the list here, wherever the server has it
+  withSubs.subtitles.push({ label: "Hebrew", url: "/stream/subtitle/he9", ai: true });
+  assert.equal(receiverSource(withSubs, { subIdx: 3 }).path, "/stream/airplay/0123456789ab/master.m3u8?seg=fmp4&sub=3&s=he9");
   // none on here: the plain stream — the master only ever goes to a TV for
   // the subtitle that is on (2026-10-26)
   assert.equal(receiverSource(film({ container: "mkv", subtitles: [SUB(0)] })).path, "/stream/transcode/0123456789ab/jit/index.m3u8?seg=fmp4");
-  assert.equal(receiverSource(film({ container: "mkv", subtitles: [SUB(0)] }), { subIdx: 0 }).path, "/stream/airplay/0123456789ab/master.m3u8?seg=fmp4&sub=0");
+  assert.equal(receiverSource(film({ container: "mkv", subtitles: [SUB(0)] }), { subIdx: 0 }).path, "/stream/airplay/0123456789ab/master.m3u8?seg=fmp4&sub=0&s=s0");
   const embedded = film({ container: "mkv", subtitles: [{ label: "English", url: "/stream/embedded/0123456789ab/0", embedded: true }] });
-  assert.equal(receiverSource(embedded, { subIdx: 0 }).path, "/stream/airplay/0123456789ab/master.m3u8?seg=fmp4&sub=0");
+  assert.equal(receiverSource(embedded, { subIdx: 0 }).path, "/stream/airplay/0123456789ab/master.m3u8?seg=fmp4&sub=0&s=0");
 });
 
 test("receiverSource: torrents, and what cannot be sent at all", async () => {
@@ -568,14 +571,14 @@ test("a subtitle on here when AirPlay starts on the twin: the master that carrie
   await tick(); await tick(); await tick();
   const twin = video.src;
   assert.match(twin, /\/air\/tok1\/stream\/transcode\//);
-  assert.equal(asked[0], "/stream/airplay/0123456789ab/master.m3u8?seg=fmp4&sub=1");
+  assert.equal(asked[0], "/stream/airplay/0123456789ab/master.m3u8?seg=fmp4&sub=1&s=s1");
   video.currentTime = 90;
   fire(video, "timeupdate");
   video.webkitCurrentPlaybackTargetIsWireless = true;
   fire(video, "webkitcurrentplaybacktargetiswirelesschanged");
   await tick(); await tick();
   assert.ok(log.includes("leave"));
-  assert.equal(video.src, "https://tv.example/air/tok1/stream/airplay/0123456789ab/master.m3u8?seg=fmp4&sub=1");
+  assert.equal(video.src, "https://tv.example/air/tok1/stream/airplay/0123456789ab/master.m3u8?seg=fmp4&sub=1&s=s1");
   // the TV can't take it: back to the stream it was already playing, said
   assert.equal(air.onError(), true);
   assert.equal(video.src, twin);

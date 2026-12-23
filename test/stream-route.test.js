@@ -202,6 +202,10 @@ test("AirPlay: a subtitle that lands while an Apple TV plays does not change wha
   scanner.scan();
   assert.equal((await menu()).length, 4);
   for (const { name, uri } of before) assert.match(await words(uri), /Spanish|es/i.test(name) ? /Hola/ : /Bonjour/, `${name} (${uri})`);
+  // the one showing on the iPhone, whose list keeps the order it was opened with (public/js/airplay.js)
+  const first = async (q) => /NAME="([^"]*)"[^\n]*DEFAULT=YES/.exec((await get(`/stream/airplay/${id}/master.m3u8?v=copy&${q}`)).text)?.[1];
+  for (const [i, { name, uri }] of before.entries()) assert.equal(await first(`sub=${i}&s=${/s=([\w-]+)/.exec(uri)[1]}`), name);
+  assert.ok(await first("sub=1"), "an older page says its place alone");
   // (a master from before this version named them by their place alone)
   assert.match(await words("sub/0.m3u8"), /-->/);
 });
