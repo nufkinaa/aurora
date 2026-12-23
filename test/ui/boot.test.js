@@ -11,6 +11,7 @@
 const assert = require("node:assert/strict");
 const { suite, waitForScreen, PHONE } = require("./helpers");
 const { face, answer, title, inside } = require("./support/door");
+const { opener, until } = require("./support/offline-page");
 
 const PIN = "2468";
 const ui = suite({
@@ -401,11 +402,14 @@ ui.test("the server does not answer at the start: Downloads, lit, saying so; it 
   assert.equal(await page.evaluate(() => location.hash), "#/downloads");
 });
 
+// (a server that has just started sends its page with the single modules, until they are put together)
+const packed = (srv) => until(async () => /boot\.pack\.js\?v=/.test(await (await fetch(srv.url)).text()), "the page with its modules in one file");
 // (the pages that are loaded are counted, not the times the file is asked for: Safari asks again on its own terms)
 for (const [times, what] of [[1, "it is loaded again by itself"], [2, "lost again, the page says so and has a way on"]]) {
   ui.test(`a part of the site is lost on the way: ${what}`, { allow: [/Failed to (load resource|fetch dynamically imported module)|Importing a module script failed/, /This page didn't open/] }, async ({ page, signIn, srv, freshProfile }) => {
     await setMode(srv.api, "open");
     await signIn(await freshProfile());
+    await packed(srv);
     let pages = 0;
     page.on("request", (r) => { if (r.isNavigationRequest()) pages++; });
     await page.route(/\/js\/boot\.pack\.js/, (route) => (pages <= times ? route.abort() : route.continue()));
@@ -426,6 +430,7 @@ for (const [times, what] of [[1, "the new page comes by itself"], [2, "Try again
   ui.test(`a part that an update took away: ${what}`, { allow: [/Failed to load resource|Importing a module script failed/] }, async ({ page, signIn, srv, freshProfile }) => {
     await setMode(srv.api, "open");
     await signIn(await freshProfile());
+    await packed(srv);
     let pages = 0;
     const gone = [];
     page.on("response", (r) => { if (r.status() === 404 && /boot\.pack\.js/.test(r.url())) gone.push(pages); });
@@ -449,6 +454,38 @@ for (const [times, what] of [[1, "the new page comes by itself"], [2, "Try again
     }
     assert.equal(pages, Math.min(times, 2) + 1);
     assert.ok(gone.length && Math.max(...gone) <= times, `the server had it no more: ${gone}`);
+  });
+}
+
+// The same with the page the device keeps (sw.js): it opens without waiting for the server, so it can
+// be of the day before. (Safari does not say to the worker that a page is loaded again.)
+for (const [what, want] of [["loaded again by the site, it is the server's", "s"], ["when an update took a part of it away, it is the server's one load later", "ks"]]) {
+  ui.test(`a kept page: ${what}`, async ({ srv, freshProfile }) => {
+    await setMode(srv.api, "open");
+    await packed(srv);
+    const context = await ui.browser.newContext({ viewport: PHONE, serviceWorkers: "allow" });
+    try {
+      let { page } = await opener(ui)(srv, await freshProfile(), PHONE, { context, hash: "#/" });
+      await until(() => page.evaluate(async () => !!(await (await caches.open("aurora-shell-v1")).match("/__shell-version"))), "a whole copy");
+      // every load from here on writes down whose page it was: "k" the kept one, "s" the server's
+      await context.addInitScript(() => addEventListener("DOMContentLoaded", () => { if (!window.kept) localStorage.loads = (localStorage.loads || "") + "s"; }));
+      await page.evaluate(async (gone) => {
+        const c = await caches.open("aurora-shell-v1"), was = await c.match("/");
+        let html = (await was.text()).replace("<head>", '<head><script>window.kept = 1; localStorage.loads = (localStorage.loads || "") + "k";</script>');
+        if (gone) { html = html.replace(/(boot\.pack\.js\?v=)\w+/g, "$1anolderone"); await c.delete("/js/boot.pack.js"); }
+        await c.put("/", new Response(html, { headers: was.headers }));
+        if (!gone) setTimeout(() => window.__auroraAgain(0), 0);
+      }, want === "ks");
+      if (want === "ks") { // (opened again: a tab of its own, Chrome takes the same address in the same tab for a reload)
+        await page.close();
+        page = await context.newPage();
+        await page.goto(`${srv.url}/`, { waitUntil: "domcontentloaded" });
+      }
+      const loads = () => page.evaluate(() => localStorage.getItem("loads") || "");
+      await until(async () => (await loads()).length >= want.length, "loaded again", 20000).catch(async (e) => { throw new Error(`${e.message}: "${await loads()}"`); });
+      await waitForScreen(page, { timeout: 30000 });
+      assert.equal(await loads(), want);
+    } finally { await context.close(); }
   });
 }
 
