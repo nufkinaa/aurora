@@ -1048,10 +1048,12 @@ router.get("/api/admin/phone-app", (req, res) => {
 // The Restart button. The reply goes out first, then the server shuts down cleanly
 // (lib/shutdown.js) and exits with the code its supervisor reads as "start me again
 // now" (lib/supervisor.js). When nothing supervises the server it is NOT stopped:
-// 409 with the sentence to show.
+// 409 with the sentence to show. So too in the middle of an update.
 router.post("/api/admin/update/restart", (req, res) => {
   const supervisor = require("../lib/supervisor");
   if (!supervisor.detect()) return res.status(409).json({ ok: false, supervised: false, error: supervisor.NOT_SUPERVISED });
+  const updating = require("../lib/adminactions").updating();
+  if (updating) return res.status(409).json({ ok: false, error: updating });
   res.json({ ok: true, by: supervisor.detect() });
   setTimeout(() => { supervisor.requestRestart("restart from the admin page"); }, 400);
 });

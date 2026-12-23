@@ -181,6 +181,7 @@ const ACTIONS = [
     confirm: "Restart Aurora now? Anyone watching is interrupted for a few seconds.",
     danger: true, kind: "task",
     run: async () => {
+      if (updating()) throw new Error(updating());
       const r = restartSoon();
       if (!r.ok) throw new Error(r.error);
       return "Restarting…";
@@ -468,6 +469,11 @@ const staleDeclined = (list, mtimeOf) => {
 const NEVER_BY_HEALER = new Set(["update-all", "git-pull", "npm-install", "restart", "self-test", "subs-backfill", "notify-test", "clear-images", "clear-meta"]);
 const mayHealerRun = (a) => !!a && a.healer === true && !NEVER_BY_HEALER.has(a.id);
 
+const stillRunning = (run) => `"${run.title}" is still running — wait for it to finish.`;
+// Why not to restart just now, or null: the new version is not all there yet (half its files,
+// or half its packages), and a server started on that does not come up.
+const updating = () => (busy && ["update-all", "git-pull", "npm-install"].includes(busy.action) ? stillRunning(busy) : null);
+
 const byId = new Map(ACTIONS.map((a) => [a.id, a]));
 const isExclusive = (a) => a.kind === "command" || !!a.exclusive;
 
@@ -506,7 +512,7 @@ const start = (id, opts = {}) => {
   const by = opts && opts.by === "healer" ? "healer" : "admin";
   if (by === "healer" && !mayHealerRun(a)) return { status: 403, error: `The healer is not allowed to run "${a.title}".` };
   const why = by === "healer" ? String((opts && opts.why) || "").replace(/[\x00-\x1f]/g, " ").slice(0, 300) || null : null;
-  if (isExclusive(a) && busy) return { status: 409, error: `"${busy.title}" is still running — wait for it to finish.`, run: publicRun(busy, false) };
+  if (isExclusive(a) && busy) return { status: 409, error: stillRunning(busy), run: publicRun(busy, false) };
   const run = newRun(a, by, why);
   if (isExclusive(a)) busy = run;
   const done = (ok) => {
@@ -538,4 +544,4 @@ const start = (id, opts = {}) => {
   return { run: publicRun(run, false) };
 };
 
-module.exports = { list, start, getRun, mayHealerRun: (id) => mayHealerRun(byId.get(String(id))), _internals: { ACTIONS, byId, emptyDir, runs, exec, isExclusive, staleDeclined, NEVER_BY_HEALER } };
+module.exports = { list, start, getRun, updating, mayHealerRun: (id) => mayHealerRun(byId.get(String(id))), _internals: { ACTIONS, byId, emptyDir, runs, exec, isExclusive, staleDeclined, NEVER_BY_HEALER } };
