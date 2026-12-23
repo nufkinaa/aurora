@@ -322,6 +322,19 @@ describe('a film that is not here', () => {
     await press('detail.more');
     expect(told()).toBe(2);
   });
+  test('half of it was streamed: from the beginning means from the beginning, also when it has to come first', async () => {
+    server.state = {progress: {}, streamProgress: {tt1: {position: 2000, duration: 6000, finished: false, updatedAt: 1000}}};
+    server.streams = [good];
+    await open(card);
+    await press('detail.more');
+    await press('Start from the beginning');
+    expect(calls.asked).toHaveLength(1);
+    server.shelf = [{id: 'new', imdbId: 'tt1', title: 'The Film'}];
+    server.item = () => ({id: 'new', type: 'movie', title: 'The Film', imdbId: 'tt1', duration: 6000});
+    await act(async () => mockSocket.hear.download_update({job: {id: 'j1', status: 'done', imdbId: 'tt1'}}));
+    await flush(1500);
+    expect(nav.push).toHaveBeenLastCalledWith('Player', expect.objectContaining({id: 'new', restart: true}));
+  });
   test('one on its way already: the page waits for it, and nothing is asked twice', async () => {
     server.streams = [good];
     server.jobs = [{id: 'j9', status: 'pending', imdbId: 'tt1', progress: 0, mine: true}];
