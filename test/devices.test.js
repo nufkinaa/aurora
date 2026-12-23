@@ -261,6 +261,26 @@ test("a tab that is both a target and a remote never sees itself; tabs of one br
   assert.equal(r.to("tabA", "remote_command").length, 1, "…and the other tab answers now");
 });
 
+test("the front tab is closed: the device is doing what the tab underneath does, not what the closed one did", () => {
+  const r = rig();
+  const film = { screen: "player", now: { id: "m1", title: "Arrival", position: 600, duration: 7000 } };
+  const dev = { deviceId: "web-dev-1234", kind: "web", form: "computer", name: "Office PC", profileId: "pa" };
+  const [a, b, c] = ["tabA", "tabB", "tabC"].map((id) => ({ id, may: ["pa"] }));
+  const phone = client("ph", ["pa"]);
+  const seen = () => { const { state } = r.last("ph", "remote_devices").devices[0]; return [state.screen, state.now && state.now.title]; };
+  devices.subscribe(phone, { profileId: "pa" });
+  devices.announce(a, { ...dev, state: { screen: "home" } });
+  devices.announce(b, { ...dev, state: film });
+  assert.deepEqual(seen(), ["player", "Arrival"]);
+  devices.stateFrom(a, { screen: "detail" });
+  devices.dropClient("tabB");
+  assert.deepEqual(seen(), ["detail", null], "(the phone's bar went on showing the film, with a pause button that did nothing)");
+  // an older one that goes away takes nothing from the one that answers
+  devices.announce(c, { ...dev, state: film });
+  devices.dropClient("tabA");
+  assert.deepEqual(seen(), ["player", "Arrival"]);
+});
+
 test("a TV signed in to another profile is that profile's device from then on", () => {
   const r = rig();
   const t = { id: "t1", may: ["pa", "pb"], deviceId: "tv-shared-001" };

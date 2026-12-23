@@ -340,13 +340,14 @@ const announce = (client, msg) => {
     for (const cid of t.clientIds) if (cid !== client.id) targetOf.delete(cid);
     t.clientIds = [];
     t.state = cleanState(null);
+    t.said.clear();
     t.firstFrom = new Set();
   }
   if (!t) {
     let mine = 0;
     for (const o of targets.values()) if (wall ? o.wall : o.profileId === profileId) mine++;
     if (mine >= (wall ? MAX_WALL_TARGETS : MAX_TARGETS_PER_PROFILE)) return { error: "too-many-devices" };
-    t = { deviceId, clientIds: [], profileId, since: deps.now(), state: cleanState(null), coarse: "", stateAt: 0, watched: false, firstFrom: new Set() };
+    t = { deviceId, clientIds: [], profileId, since: deps.now(), state: cleanState(null), said: new Map(), coarse: "", stateAt: 0, watched: false, firstFrom: new Set() };
     targets.set(deviceId, t);
   }
   t.profileId = profileId;
@@ -362,6 +363,7 @@ const announce = (client, msg) => {
   targetOf.set(client.id, deviceId);
   if (m.state) {
     t.state = cleanState(m.state);
+    t.said.set(client.id, t.state);
     t.coarse = coarse(t.state);
     t.stateAt = deps.now();
   }
@@ -380,7 +382,9 @@ const leaveTarget = (clientId, { quiet = false } = {}) => {
   targetOf.delete(clientId);
   const t = targets.get(deviceId);
   if (!t) return false;
+  const spoke = firstOf(t) === clientId;
   t.clientIds = t.clientIds.filter((c) => c !== clientId);
+  t.said.delete(clientId);
   if (!t.clientIds.length) {
     targets.delete(deviceId);
     // what was waiting for an answer from it gets one now
@@ -389,7 +393,13 @@ const leaveTarget = (clientId, { quiet = false } = {}) => {
       finish(ref, { ok: false, error: "gone", message: `${t.name} went away` });
     }
   } else {
-    // the tab underneath answers from now on: it is told whether it is watched
+    // the tab underneath answers from now on, with what it was doing itself (the film of the tab
+    // that went away is not on); it is told whether it is watched
+    if (spoke) {
+      t.state = t.said.get(firstOf(t)) || cleanState(null);
+      t.coarse = coarse(t.state);
+      t.stateAt = deps.now();
+    }
     t.watched = null;
     syncWatch(deviceId);
     if (t.watched === null) t.watched = false;
@@ -402,8 +412,10 @@ const stateFrom = (client, s) => {
   const deviceId = targetOf.get(client.id);
   const t = deviceId && targets.get(deviceId);
   if (!t) return false;
+  const said = cleanState(s);
+  t.said.set(client.id, said);
   if (firstOf(t) !== client.id) return false; // an older tab of the same browser: another one answers
-  t.state = cleanState(s);
+  t.state = said;
   t.stateAt = deps.now();
   const k = coarse(t.state);
   const changed = k !== t.coarse;
