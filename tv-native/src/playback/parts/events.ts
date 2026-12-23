@@ -43,7 +43,7 @@ export const addEvents = (p: Session) => {
       const at = p.resumeAt > 0 ? p.resumeAt : p.startAt ? p.startAt.ms / 1000 : p.cur;
       p.resumeAt = 0;
       p.switched = true;
-      p.triedEncode = black;
+      if (black) p.triedEncode = true;
       const v = black ? 'h264' : 'copy';
       p.mark('decision', {mode: v, why: black ? 'no picture' : 'silent'});
       return p.startStream(base, at, v);
