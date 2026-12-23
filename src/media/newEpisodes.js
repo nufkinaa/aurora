@@ -44,19 +44,20 @@ const followKeys = ({ watchlist = [], ratings = {} }) => {
 // An episode watched from disk is recorded against the LIBRARY id; without this the
 // row would keep advertising the episode you watched last night. The card also opens
 // the local copy.
-const libraryShow = (title) => {
-  if (!title) return null;
-  const want = discover.normalize(title);
-  return (
-    scanner
-      .allItems()
-      .find((i) => i.type === "show" && discover.normalize(i.title || "") === want) || null
-  );
+const libraryShow = (title, library = libraryShows()) => (title ? library.get(discover.normalize(title)) || null : null);
+// (normalised title -> show: made once for a row, which asks twice about every show in it)
+const libraryShows = () => {
+  const library = new Map();
+  for (const i of scanner.allItems()) {
+    const key = i.type === "show" ? discover.normalize(i.title || "") : null;
+    if (key != null && !library.has(key)) library.set(key, i);
+  }
+  return library;
 };
 
 // A renderable card for a followed show, preferring the local copy.
-const cardFor = (meta) => {
-  const local = libraryShow(meta.title);
+const cardFor = (meta, library) => {
+  const local = libraryShow(meta.title, library);
   // The IMDb id rides along on the library card: the scanner cannot know it, but
   // this row does, and the episode lookup needs it.
   return local
@@ -69,22 +70,22 @@ const cardFor = (meta) => {
 // The catalogue only holds what Home has loaded, and downloaded shows are filtered
 // OUT of the streamable lists: falling back to the cached series meta is what makes
 // the row work for them.
-const resolveShow = (key, catalogue) => {
+const resolveShow = (key, catalogue, library) => {
   const known = catalogue && catalogue.get(key);
   if (known && known.type !== "show") return null;
-  if (known && known.imdbId) return cardFor(known);
+  if (known && known.imdbId) return cardFor(known, library);
   if (!IMDB_ID.test(key)) return null;
   const meta = discover.metaCached("series", key);
   if (!meta || !meta.seasons) return null;
-  return cardFor(meta);
+  return cardFor(meta, library);
 };
 
 // The shows this profile follows, as card-shaped items.
-const followedShows = ({ watchlist = [], ratings = {}, catalogue }) => {
+const followedShows = ({ watchlist = [], ratings = {}, catalogue, library = libraryShows() }) => {
   const shows = [];
   const seen = new Set();
   for (const key of followKeys({ watchlist, ratings })) {
-    const item = resolveShow(key, catalogue);
+    const item = resolveShow(key, catalogue, library);
     if (!item || !item.imdbId || seen.has(item.imdbId)) continue;
     seen.add(item.imdbId);
     shows.push(item);
@@ -95,10 +96,10 @@ const followedShows = ({ watchlist = [], ratings = {}, catalogue }) => {
 // Episodes of one show that aired recently and have not been watched. Reads the
 // cached Cinemeta meta only, which keeps Home off the network: a show whose meta
 // isn't warm yet contributes nothing this time.
-const freshEpisodes = (show, watched, now) => {
+const freshEpisodes = (show, watched, now, library) => {
   const meta = discover.metaCached("series", show.imdbId);
   if (!meta || !meta.seasons) return [];
-  const local = libraryShow(show.title);
+  const local = libraryShow(show.title, library);
   const seenKeys = new Set([
     ...watchedEpisodesFor(watched, show),
     ...(local ? watchedEpisodesFor(watched, { id: local.id }) : []),
@@ -148,8 +149,9 @@ const select = ({
   cap = CAP,
 } = {}) => {
   const rows = [];
-  for (const show of followedShows({ watchlist, ratings, catalogue })) {
-    const fresh = freshEpisodes(show, watched, now);
+  const library = libraryShows();
+  for (const show of followedShows({ watchlist, ratings, catalogue, library })) {
+    const fresh = freshEpisodes(show, watched, now, library);
     if (!fresh.length) continue;
     const latest = fresh.reduce((a, b) => (b.at > a.at ? b : a));
     rows.push({ show, latest, count: fresh.length });
