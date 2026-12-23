@@ -82,7 +82,7 @@ export default function NavRail({
   const closingRef = useRef(false);
   const link = useRef(`rail-${++railLinks}`).current;
   // Who had focus before the rail took it, so closing can give it straight back.
-  const restore = useRef<(() => void) | null>(null);
+  const restore = useRef<ReturnType<typeof captureFocus> | null>(null);
   // The panel's focusables, for the wrap at either end.
   const items = useRef<NodeRef[]>([]);
   const at = useRef(0);
@@ -242,6 +242,8 @@ export default function NavRail({
       if (!goSection(navigation as never, active, key)) return close();
       // (Children mode: nobody switches; leaving it, with the passcode, is the way back)
     } else (navigation as {navigate: (name: string) => void}).navigate('ChildMode');
+    // The page is left with its focus where it was: that is what it, and the system, come back to.
+    restore.current?.(true);
     restore.current = null;
     instantClose();
   };

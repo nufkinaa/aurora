@@ -158,12 +158,15 @@ export const focusedBox = (then: (x: number, y: number, w: number, h: number) =>
 
 /** Snapshot who holds focus now and get back a function that returns it. The
  *  rail takes focus when it opens and has to hand it back on close; letting the
- *  platform decide instead sent focus to the topmost focusable on the page. */
+ *  platform decide instead sent focus to the topmost focusable on the page.
+ *  `leaving`: the page goes away in the same breath, before the focus event is
+ *  here: it counts as back at once, so that is where a later Back finds it. */
 export const captureFocus = () => {
   const node = held;
-  return () => {
+  return (leaving = false) => {
     if (node?.requestTVFocus) {
       if (node !== held) noteOwnFocusMove();
+      if (leaving) held = node;
       node.requestTVFocus();
     }
   };
