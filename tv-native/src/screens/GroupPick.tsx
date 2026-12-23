@@ -16,7 +16,9 @@ import Pic from '../components/Pic';
 import {Clock, Seats} from '../components/Room';
 import {Empty, ErrorState} from '../components/States';
 import VoteDeck from '../components/VoteDeck';
-import {artSrc, getBaseUrl, HeroItem} from '../api';
+import {api, artSrc, getActiveProfile, getBaseUrl, HeroItem} from '../api';
+import {artFirst} from '../artPrefetch';
+import {heroArt, logoArt} from '../cardArt';
 import {afterFocusLeaves, noteOwnFocusMove, useFocusFallback} from '../focus';
 import {currentPick, forLine, GroupCard, GroupSession, GroupSettings, hasNextPick, joinedLine, joinUrl, playLabel, playsHere, screenOf, seenLine, toggleVibe} from '../groupPick';
 import {groupApi, playTarget} from '../groupPickApi';
@@ -24,6 +26,9 @@ import {cardFacts, isTie, pickSays, routeFor, sessionLive, waitingFor} from '../
 import {RootStackParamList} from '../navigation';
 import {ActionItem, openActions, openChoose, overlayOpen} from '../overlay';
 import {tween, useCalm, useValue} from '../play/anim';
+import {warmStart} from '../playback/ahead';
+import {warmTouch} from '../prefetch';
+import {whenSettled} from '../settle';
 import theme, {useTvMetrics} from '../theme';
 import {showToast} from '../toast';
 import {useGroup} from '../useGroup';
@@ -299,6 +304,20 @@ const useArmed = () => {
   };
 };
 
+// What Play opens here is read while they look at the pick: a phone's Play starts it on this TV too.
+const useReady = (s: GroupSession, c?: GroupCard) => {
+  const to = c && playsHere(s, true) ? routeFor(playTarget(c), c) : null;
+  useEffect(() => {
+    if (!to) return;
+    return whenSettled(() => {
+      if (to.screen === 'Detail') return warmTouch(to.params.item as HeroItem);
+      const me = getActiveProfile();
+      const {id} = to.params;
+      if (me) api.state(me).then(st => warmStart(id, me, st.progress?.[id]), () => {});
+    });
+  }, [to && c?.key]); // eslint-disable-line react-hooks/exhaustive-deps
+};
+
 function Result({g, s, main, quiet, onMore, letAurora}: {g: Group; s: GroupSession; main: Main; quiet: boolean; onMore: (items: ActionItem[]) => void; letAurora: (() => void) | null}) {
   const {heroH} = useTvMetrics();
   const armed = useArmed();
@@ -311,6 +330,12 @@ function Result({g, s, main, quiet, onMore, letAurora}: {g: Group; s: GroupSessi
   const c = pick.card;
   const r = s.result!;
   const next = hasNextPick(s);
+  useReady(s, c);
+  // ("Something else" shows this one)
+  const after = next ? r.picks[r.index + 1].card : null;
+  useEffect(() => {
+    if (after) return whenSettled(() => artFirst([heroArt(asItem(after)), logoArt(after.imdbId || null)]));
+  }, [after?.key]); // eslint-disable-line react-hooks/exhaustive-deps
   const rest = r.picks.map((p, i) => ({p, i})).filter(({i}) => i !== r.index);
   const note = isTie(r) ? 'It was a tie. The stars decided.' : seenLine(c.seenBy);
   const again = () => g.run('again', groupApi.again);
@@ -406,6 +431,8 @@ function Found({g, s, main, quiet, letAurora, onMore}: {g: Group; s: GroupSessio
   const armed = useArmed();
   const picks = (s.ai?.picks || []).slice(0, 3);
   const none = !picks.length;
+  const [on, setOn] = useState(0); // (the pick whose Play is in focus)
+  useReady(s, picks[on]?.card);
   const everybody = s.members.filter(m => m.role === 'voter').length;
   const other = (
     <>
@@ -449,7 +476,7 @@ function Found({g, s, main, quiet, letAurora, onMore}: {g: Group; s: GroupSessio
                 {p.why}
               </Text>
               <View style={styles.onePlay}>
-                <Btn uiId="group.play" ref={i ? undefined : (main as never)} primary={!i} icon="play" label={playLabel(s)} hasTVPreferredFocus={!i && !quiet} onPress={armed(() => g.play(p.key))} />
+                <Btn uiId="group.play" ref={i ? undefined : (main as never)} primary={!i} icon="play" label={playLabel(s)} hasTVPreferredFocus={!i && !quiet} onFocusChange={f => f && setOn(i)} onPress={armed(() => g.play(p.key))} />
               </View>
             </View>
           );

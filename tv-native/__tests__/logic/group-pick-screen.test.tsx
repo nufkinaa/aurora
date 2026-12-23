@@ -44,9 +44,21 @@ jest.mock('../../src/overlay', () => ({
   openChoose: (o: Panel) => (mockPanel.up = o),
   overlayOpen: () => !!mockPanel.up,
 }));
-jest.mock('../../src/api', () => ({artSrc: (u?: string) => ({src: u ? {uri: u} : null}), getBaseUrl: () => 'https://nufurora.com'}));
+jest.mock('../../src/api', () => ({
+  artSrc: (u?: string) => ({src: u ? {uri: u} : null}),
+  getBaseUrl: () => 'https://nufurora.com',
+  getActiveProfile: () => 'elia',
+  api: {state: async () => ({progress: {'lib-a': {position: 600, duration: 6000}}})},
+}));
+const mockReady = jest.fn(); // what Play opens, read before the press
+jest.mock('../../src/playback/ahead', () => ({warmStart: async (id: string, _who: string, saved?: {position: number}) => mockReady(id, saved?.position)}));
+jest.mock('../../src/prefetch', () => ({warmTouch: (i: {id: string}) => mockReady(i.id)}));
+jest.mock('../../src/cardArt', () => ({heroArt: (i: {id: string}) => ({uri: `/hero/${i.id}`}), logoArt: (id: string | null) => (id ? {uri: `/logo/${id}`} : null)}));
 const mockAhead: string[] = []; // the pictures asked for before anything draws them
-jest.mock('../../src/artPrefetch', () => ({artNow: (l: ({uri: string} | null)[]) => mockAhead.push(...l.map(s => s!.uri))}));
+jest.mock('../../src/artPrefetch', () => {
+  const ask = (l: ({uri: string} | null)[]) => mockAhead.push(...l.filter(Boolean).map(s => s!.uri));
+  return {artNow: ask, artFirst: ask};
+});
 jest.mock('../../src/useRouteShown', () => ({useRouteShown: () => {}}));
 const mockKeys = new Set<(e: {eventType: string}) => void>();
 jest.mock('../../src/focus', () => ({
@@ -268,6 +280,25 @@ test("a phone pressed Play: the TV, the room's screen, opens it by itself (a cat
   await open(resultOf());
   await push(session({phase: 'chosen', members: [TV, DANA], chosen: {key: 'b', by: 'Dana', card: CARD_B}}));
   expect(nav.replace).toHaveBeenCalledWith('Detail', {item: expect.objectContaining({id: 'tt2', imdbId: 'tt2', type: 'show', source: 'stream'})});
+});
+
+test('the pick is looked at: what Play opens here is read, and the picture Something else would show', async () => {
+  await open(resultOf());
+  expect(mockReady).not.toHaveBeenCalled(); // (not while the page comes)
+  await wait(330);
+  expect(mockReady.mock.calls).toEqual([['lib-a', 600]]);
+  expect(mockAhead).toEqual(['/hero/tt2', '/logo/tt2']);
+  const second = resultOf();
+  second.result!.index = 1;
+  await push(second);
+  await wait(330);
+  expect(mockReady.mock.calls).toEqual([['lib-a', 600], ['tt2']]);
+  act(() => r.unmount());
+  // another TV is the room's screen: it would play there, so nothing is read here
+  mockReady.mockClear();
+  await open(resultOf({you: VOTER, members: [{...TV, role: 'voter'}, {...DANA, role: 'screen', app: 'tv'}]}));
+  await wait(330);
+  expect(mockReady).not.toHaveBeenCalled();
 });
 
 test('Something else is the next pick; at the last one, more films', async () => {
