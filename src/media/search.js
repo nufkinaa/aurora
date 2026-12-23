@@ -328,6 +328,7 @@ const NUMBERED = 995; // the start of the title, and its number further on: "joh
 const OTHER_NUMBER = 650; // …under all that has the number, and gone when something is called just that
 
 // ---------- the query ----------
+const NO_NAME = new Set([...ARTICLES, "season", "episode", "chapter", "part"]); // ("the 1" is somebody typing The 100)
 const parseQuery = (q) => {
   const text = String(q || "").slice(0, 80).trim();
   const f = forms(text.toLowerCase()); // (a capital somebody types says nothing: "The X" goes on as X-Files)
@@ -342,7 +343,7 @@ const parseQuery = (q) => {
   }
   return {
     text, f, base, yq, len: f.raw.q.length, words,
-    num: !!base && yq.length < 4 && !ARTICLES.has(base.raw.s), // (a name and a number; "the 1" is somebody typing The 100)
+    num: !!base && yq.length < 4 && !NO_NAME.has(base.raw.s), // (a name and a number)
     // the name without the year, when a whole year was typed ("her 2013" → "her")
     baseText: base && yq.length === 4 ? words.slice(0, -1).join(" ") : null,
     // Hebrew letters: what they SOUND like, to compare with English titles

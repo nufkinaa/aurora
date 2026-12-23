@@ -153,4 +153,6 @@ test("the name and its number: that one before the first film, whatever year the
   }
   assert.equal(engine.suggest("the 1")[0].title, "The 100", "an article is no name");
   assert.equal((await found("the 3")).includes("The Hangover"), false);
+  house({ shows: [cat("show", "Episodes", 2011)] });
+  assert.deepEqual(await found("episode 10"), [], "nor is what is counted");
 });
