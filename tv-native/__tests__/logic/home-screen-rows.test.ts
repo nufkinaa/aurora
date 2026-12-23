@@ -124,6 +124,16 @@ test('an episode of a show nobody has a picture of: a frame of it, on both rows'
   expect(mockRow.mock.calls[0][1][0].art).toMatch(/\/img\/still\/e7$/);
 });
 
+test('the next episode of a series, not here yet: an episode with its number, not a film by the show’s name', async () => {
+  const next = {id: 'stream|tt5|2|4', source: 'stream', type: 'show', imdbId: 'tt5', showId: 's5', title: 'A show', showTitle: 'A show', season: 2, episode: 4, progress: null, upNext: true, away: true};
+  await home(rowsOf([{...next, episodeTitle: 'The long way'}, {...next, id: 'stream|tt5|2|5', episode: 5, episodeTitle: 'Episode 5'}]));
+  expect(mockNext.mock.calls[0][0][0]).toMatchObject({title: 'A show', season: 2, episode: 4, episodeTitle: 'The long way'});
+  expect(mockNext.mock.calls[0][0][1]).toMatchObject({title: 'A show', season: 2, episode: 5, episodeTitle: null});
+  const row = mockRow.mock.calls[0][1];
+  expect(row[0]).toMatchObject({kind: 'show', title: 'A show · S2 E4', description: 'The long way'});
+  expect(row[1]).toMatchObject({title: 'A show · S2 E5', description: 'Continue watching'});
+});
+
 test('nothing new: nothing is written', async () => {
   const rows = rowsOf([film('m1', {progress: {position: 300, duration: 3000}})], [film('r1'), film('r2')]);
   await home(rows);

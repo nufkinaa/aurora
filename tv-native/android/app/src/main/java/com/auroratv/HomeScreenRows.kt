@@ -470,7 +470,10 @@ object HomeScreenRows {
     return "aurora://open?a=$action&d=" + Uri.encode(slim.toString())
   }
 
-  private fun isEpisode(o: JSONObject) = text(o, "showId") != null && text(o, "type") != "show"
+  // (`away`: the next one of a series, not here yet. Its card is the show's, with the episode's name beside it.)
+  private fun isEpisode(o: JSONObject) = text(o, "showId") != null && (text(o, "type") != "show" || o.optBoolean("away"))
+  private fun episodeName(o: JSONObject): String? =
+    if (isEpisode(o)) text(o, if (o.optBoolean("away")) "episodeTitle" else "title")?.takeIf { !PLAIN_EPISODE.matches(it) } else null
 
   private fun assetUrl(base: String, path: String?): String? {
     if (path.isNullOrEmpty()) return null
@@ -613,7 +616,7 @@ object HomeScreenRows {
       val id = text(o, "id") ?: continue
       val ep = isEpisode(o)
       val title = text(o, "title") ?: ""
-      val named = ep && !PLAIN_EPISODE.matches(title)
+      val name = episodeName(o)
       val position = progressOf(o, "position")
       val duration = progressOf(o, "duration")
       val link = linkFor("play", o)
@@ -621,7 +624,7 @@ object HomeScreenRows {
         mapOf<String, Any?>(
           "id" to id,
           "title" to (if (ep) text(o, "showTitle") ?: title else title),
-          "episodeTitle" to (if (named) title else null),
+          "episodeTitle" to name,
           "season" to (if (ep) intOrNull(o, "season") else null),
           "episode" to (if (ep) intOrNull(o, "episode") else null),
           "art" to assetUrl(base, firstText(o, "backdrop", "cover", "poster") ?: resumeArt(o)),
@@ -637,7 +640,7 @@ object HomeScreenRows {
           "id" to "resume-$id",
           "kind" to (if (ep || text(o, "type") == "show") "show" else "movie"),
           "title" to (if (ep) "${text(o, "showTitle") ?: title} · S${intOrNull(o, "season") ?: ""} E${intOrNull(o, "episode") ?: ""}" else title),
-          "description" to (if (named) title else "Continue watching"),
+          "description" to (name ?: "Continue watching"),
           "art" to assetUrl(base, resumeArt(o)),
           "shape" to "wide",
           "position" to position,

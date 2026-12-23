@@ -49,7 +49,12 @@ const slim = (item: HeroItem) => {
 const linkFor = (action: 'play' | 'detail', item: HeroItem) =>
   `aurora://open?a=${action}&d=${encodeURIComponent(JSON.stringify(slim(item)))}`;
 
-const isEpisode = (i: HeroItem) => !!i.showId && i.type !== 'show';
+// (`away`: the next one of a series, not here yet. Its card is the show's, with the episode's name beside it.)
+const isEpisode = (i: HeroItem) => !!i.showId && (i.type !== 'show' || !!i.away);
+const episodeName = (i: HeroItem): string | null => {
+  const name = i.away ? i.episodeTitle : i.title;
+  return isEpisode(i) && name && !/^Episode \d+$/.test(name) ? name : null;
+};
 
 // A resume entry's picture is the app's own Continue Watching card's, but what the title itself has comes
 // first: the launcher has no second choice when the catalogue knows no picture. An episode from /api/home
@@ -171,7 +176,7 @@ export function syncHomeScreen(rows: HomeRow[] | undefined, profileId?: string) 
   const next = cont.map(i => ({
     id: i.id,
     title: isEpisode(i) ? i.showTitle || i.title : i.title,
-    episodeTitle: isEpisode(i) && !/^Episode \d+$/.test(i.title) ? i.title : null,
+    episodeTitle: episodeName(i),
     season: isEpisode(i) ? i.season ?? null : null,
     episode: isEpisode(i) ? i.episode ?? null : null,
     art: assetUrl(i.backdrop || i.cover || i.poster || resumeArt(i)) || null,
@@ -224,7 +229,7 @@ function writeChannel(rows: HomeRow[], cont: HeroItem[]) {
     id: `resume-${i.id}`,
     kind: isEpisode(i) ? 'show' : i.type === 'show' ? 'show' : 'movie',
     title: isEpisode(i) ? `${i.showTitle || i.title} · S${i.season} E${i.episode}` : i.title,
-    description: isEpisode(i) && !/^Episode \d+$/.test(i.title) ? i.title : 'Continue watching',
+    description: episodeName(i) || 'Continue watching',
     art: assetUrl(resumeArt(i)) || null,
     shape: 'wide',
     position: i.progress?.position || 0,
