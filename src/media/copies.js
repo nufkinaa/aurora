@@ -8,9 +8,13 @@
 // lib/inuse.js. Which copy may go: deletable().
 const fs = require("fs");
 const path = require("path");
-const { titleKey: norm, pathKey } = require("../lib/util");
+const { pathKey } = require("../lib/util");
 
 const LIVE = ["pending", "approved", "downloading", "done"];
+
+// A name as its words, in any alphabet: by a-z alone every title in Hebrew has the
+// same empty name, and all films of one year would be copies of each other.
+const norm = (s) => String(s || "").normalize("NFC").toLowerCase().replace(/['’]/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 
 // "1080p" from what the file really is (its probed height), else from its
 // name, else from what the download said it was.
