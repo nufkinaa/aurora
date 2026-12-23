@@ -21,6 +21,7 @@ let view = PLAIN;
 let lost: {item: HeroItem; at: number}[] = [];
 let turnOf = 0; // counts the profiles that were here
 let shown = 0; // pages that show it
+let presses = 0; // that put something on it or took something off
 registerProfileCache('useMyList', () => {
   turnOf++;
   kept = null;
@@ -95,8 +96,14 @@ export function useMyList(profileId: string, live: boolean) {
     const who = turnOf;
     setFailed(false);
     try {
-      const d = await readList(profileId, !kept);
-      if (who === turnOf) show(d);
+      let d: MyListData;
+      let at: number;
+      do {
+        at = presses;
+        d = await readList(profileId, !kept);
+        if (who !== turnOf) return;
+      } while (at !== presses); // (what was read may be from before it)
+      show(d);
     } catch {
       if (alive.current && !kept) setFailed(true);
     }
@@ -109,6 +116,7 @@ export function useMyList(profileId: string, live: boolean) {
 
   const drop = useCallback(
     (gone: HeroItem[]) => {
+      presses++;
       if (!kept) return;
       const is = (x: HeroItem) => gone.some(i => sameTitle(x, i));
       const out = kept.items.flatMap((item, at) => (is(item) ? [{item, at}] : []));
@@ -120,6 +128,7 @@ export function useMyList(profileId: string, live: boolean) {
   );
   const back = useCallback(
     (i: HeroItem) => {
+      presses++;
       if (!kept || kept.items.some(x => sameTitle(x, i))) return true;
       const n = lost.findIndex(l => sameTitle(l.item, i));
       if (n < 0) return false;

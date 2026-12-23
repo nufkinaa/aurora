@@ -69,7 +69,7 @@ const PROFILE: Record<string, string[]> = {
 
 // file → variable → why it is NOT a profile's
 const DEVICE: Record<string, Record<string, string>> = {
-  'useMyList.ts': {shown: 'how many pages show it now'},
+  'useMyList.ts': {shown: 'how many pages show it now', presses: 'counts them'},
   'pageAhead.ts': {made: 'counts the pages made ahead, for their keys'},
   'character.tsx': {byId: "a constant (Aurora's own faces, by their emoji)", pictures: "the app's own pictures of them"},
   'glyph.ts': {sizes: 'a style per size of icon'},

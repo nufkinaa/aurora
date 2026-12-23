@@ -93,6 +93,20 @@ test('nor are their days of "Coming up"', async () => {
   expect((l.data!.cal as unknown as Any).name).toBe('bob');
 });
 
+test('what was taken off while the list was being read stays off', async () => {
+  await enter();
+  mockList.mockReturnValue(later(1000, {items: [film('a'), film('b')]}));
+  await act(async () => void l.read());
+  await pass(300);
+  mockList.mockReturnValue(later(200, {items: [film('b')]}));
+  await act(async () => void (await setMyList('ann', film('a'), false)));
+  expect(names()).toEqual(['b']);
+  await pass(800); // the read from before it answers
+  expect(names()).toEqual(['b']);
+  await pass(1000);
+  expect(names()).toEqual(['b']);
+});
+
 test('back with nothing watched since, the page is the same; with something, it is not', async () => {
   const state = () => ({progress: {b: {position: 50, duration: 100, updatedAt: 1}}, episodeProgress: {}, streamProgress: {}, ratings: {}});
   mockList.mockImplementation(async () => ({items: [film('a'), film('b')]}));
