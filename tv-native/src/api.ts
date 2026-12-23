@@ -1434,7 +1434,10 @@ const kept = <T>(key: string): Promise<T> | null => {
   const hit = memoStore.get(key);
   return hit && hit.who === activeProfile && Date.now() - hit.at < hit.keep ? (hit.p as Promise<T>) : null;
 };
-const memo = <T>(key: string, ttl: number, fn: () => Promise<T>, fresh = false, keep = ttl): Promise<T> => {
+// `known`: false for an answer that is also given when the server could not find out. It is asked again soon.
+const UNKNOWN_MS = 30000;
+type MemoOpts<T> = {fresh?: boolean; keep?: number; known?: (v: T) => boolean};
+const memo = <T>(key: string, ttl: number, fn: () => Promise<T>, {fresh = false, keep = ttl, known}: MemoOpts<T> = {}): Promise<T> => {
   const hit = memoStore.get(key);
   const now = Date.now();
   if (hit && !fresh && hit.who === activeProfile && now - hit.at < hit.ttl) return hit.p as Promise<T>;
@@ -1444,7 +1447,13 @@ const memo = <T>(key: string, ttl: number, fn: () => Promise<T>, fresh = false, 
   while (memoStore.size >= MEMO_MAX) memoStore.delete(memoStore.keys().next().value as string);
   const it: Memo = {at: now, ttl, keep, who: activeProfile, p};
   memoStore.set(key, it);
-  p.then(v => (it.v = v), () => memoStore.delete(key)); // a failure is never cached
+  p.then(
+    v => {
+      it.v = v;
+      if (known && !known(v)) it.ttl = it.keep = UNKNOWN_MS;
+    },
+    () => memoStore.delete(key), // a failure is never cached
+  );
   return p;
 };
 /** What a read came to, for a page's first picture: at once, or not at all. */
@@ -1779,8 +1788,8 @@ export const api = {
   home: (profileId: string) =>
     readHome(`/api/home?slim=1&profile=${encodeURIComponent(profileId)}`),
   /** Everything about everything that is here: the phone's. A television asks `shelf`. */
-  library: (fresh = false) => memo('library', 60000, readLibrary, fresh),
-  shelf: (kind: 'movie' | 'show', fresh = false) => memo(`library:${kind}`, 60000, () => readShelf(kind), fresh),
+  library: (fresh = false) => memo('library', 60000, readLibrary, {fresh}),
+  shelf: (kind: 'movie' | 'show', fresh = false) => memo(`library:${kind}`, 60000, () => readShelf(kind), {fresh}),
   setPreferences: (profileId: string, likedGenres: string[]) =>
     post<{ ok: boolean }>(`/api/profiles/${profileId}/preferences`, { likedGenres }),
   // What this person said about titles; whether anything is known of them yet; and the liked list as a
@@ -1819,7 +1828,7 @@ export const api = {
     const path =
       `/api/imdb-for?type=${encodeURIComponent(type)}&title=${encodeURIComponent(title)}` +
       (year ? `&year=${encodeURIComponent(String(year))}` : '');
-    return memo(path, 30 * 60000, () => request<{ imdbId: string | null }>(path));
+    return memo(path, 30 * 60000, () => request<{ imdbId: string | null }>(path), {known: r => !!r.imdbId});
   },
   // One page of a Browse category. Paged SERVER-side and per genre, which is the
   // whole point: the old client fetched a fixed slice of trending and filtered it
@@ -1851,6 +1860,7 @@ export const api = {
       (profileId ? `?profile=${encodeURIComponent(profileId)}` : '');
     return memo(path, 10 * 60000, () =>
       request<{ items: HeroItem[]; source?: string; personalised?: boolean }>(path),
+      {known: r => !!r.items?.length},
     );
   },
   // The films the catalogue files together ("The Before Trilogy").
@@ -1863,6 +1873,7 @@ export const api = {
   catalogGenres: (type: 'movie' | 'show') =>
     memo(`genres:${type}`, 10 * 60000, () =>
       request<{ genres: string[] }>(`/api/catalog/genres?type=${encodeURIComponent(type)}`),
+      {known: r => !!r.genres?.length},
     ),
   genresThere: (type: 'movie' | 'show') => there<{genres: string[]}>(`genres:${type}`)?.genres,
   // The AI tab (src/routes/ai.js). status says whether a key is configured.
@@ -1918,7 +1929,7 @@ export const api = {
   // `exact`: this very file, whichever of its title this person chose (a party watches one and the same).
   item: (id: string, profileId?: string, fresh = false, exact = false) => {
     const path = itemPath(id, profileId, exact);
-    return memo(path, 45000, () => request<Item>(path), fresh, 600000);
+    return memo(path, 45000, () => request<Item>(path), {fresh, keep: 600000});
   },
   // For the player: what a page read within ten minutes (a change in the library forgets it), unless
   // it said the file cannot be played.
