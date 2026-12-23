@@ -235,26 +235,27 @@ export function useProfileWall(onChosen: OnChosen) {
       return 'error';
     }
     setLoadError('');
-    if (!leavesKids(p)) return open(p);
+    if (!lock || !leavesKids(p)) return open(p);
     if (busy) return 'error';
-    // Leaving a kids profile. Is there a PIN in the house at all?
+    // Leaving a kids profile. Does it have a passcode, or the house a PIN? (Which profile: nobody is in one here,
+    // so the request does not say it by itself, and a passcode of its own went unasked.)
     setBusy(true);
     let pinSet = true; // can't tell (server unreachable): ask — never fail open
     try {
-      pinSet = !!(await api.kidsStatus()).pinSet;
+      pinSet = !!(await api.kidsStatus(lock.id)).pinSet;
     } catch (e) {
       // a server from before kids profiles has no such route and nothing to guard
       if (e instanceof ApiError && e.status === 404) pinSet = false;
     }
     setBusy(false);
     if (!pinSet) {
-      console.log('[kids] leaving', lock?.id, '- no household PIN is set, nothing to ask');
-      if (lock) await dropKidsSession(lock.id);
+      console.log('[kids] leaving', lock.id, '- no PIN is set, nothing to ask');
+      await dropKidsSession(lock.id);
       await clearKidsLock();
       setLock(null);
       return open(p);
     }
-    console.log('[kids] leaving', lock?.id, 'for', p.id, '- asking for the household PIN');
+    console.log('[kids] leaving', lock.id, 'for', p.id, '- asking for the household PIN');
     setPin('');
     setPinError('');
     setPinFor({profile: p, mode: 'exit'});
