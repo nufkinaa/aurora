@@ -43,6 +43,23 @@ beforeEach(() => {
   noteAppRun();
 });
 
+test('a title picked while Home is up is not opened again by the next person\'s Home', async () => {
+  const mine = await mount();
+  pick(link('a1'));
+  expect(opened).toEqual(['a1']);
+  act(() => mine.unmount());
+  const theirs = await mount();
+  expect(opened).toEqual(['a1']);
+  act(() => theirs.unmount());
+});
+
+test('a title picked while the faces are up is opened when somebody is in', async () => {
+  pick(link('a2'));
+  const mine = await mount();
+  expect(opened).toEqual(['a2']);
+  act(() => mine.unmount());
+});
+
 test('a search of the TV\'s own opens Search once, not again when somebody else comes in', async () => {
   mockInitial = 'aurora://search?q=dune';
   const off = wireVoiceKey();

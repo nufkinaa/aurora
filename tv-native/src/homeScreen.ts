@@ -360,7 +360,8 @@ export const linkHeard = (url: string, st: Heard) => {
   st.last = url;
   st.run = appRun;
 };
-/** The link the app was opened with, when `st` has not had it in this run. */
+/** The link the app was opened with, when `st` has not had it in this run. (A link that arrives later takes its
+ *  place, MainActivity.onNewIntent: one that came while the faces were up is there when Home comes.) */
 export const linkToOpen = async (st: Heard): Promise<string | null> => {
   const u = await Linking.getInitialURL();
   return shouldOpenInitial(u, st, appRun) ? u : null;
@@ -407,6 +408,7 @@ export function useHomeScreenLinks(
     const sub = Linking.addEventListener('url', e => {
       const p = parse(e.url);
       if (!p) return;
+      linkHeard(e.url, launch);
       try {
         warm?.(p.action, p.item);
       } catch {}

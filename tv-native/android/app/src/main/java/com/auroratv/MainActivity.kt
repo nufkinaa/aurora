@@ -40,6 +40,9 @@ class MainActivity : ReactActivity() {
    * a React context crashes the app at every launch (their documented fix).
    */
   override fun onCreate(savedInstanceState: Bundle?) {
+    // Made again (Android closed the process in the background, the TV's font or language changed): the intent is
+    // the one of its very first start, and its link was opened then. A newer one comes by onNewIntent.
+    if (savedInstanceState != null) intent = Intent(this, javaClass)
     searchToLink(intent)
     val was = shownWith
     val now = resources.configuration.fontScale
@@ -67,6 +70,9 @@ class MainActivity : ReactActivity() {
 
   override fun onNewIntent(intent: Intent) {
     searchToLink(intent)
+    // JS may not be there to hear it (closed with the process, or still at "Who's watching?"): Home asks for the
+    // link the activity was opened with when it comes, and is given this one (homeScreen.ts opens none twice).
+    setIntent(intent)
     super.onNewIntent(intent)
   }
 
