@@ -490,6 +490,7 @@ const press = async (h, { which, person, all = false, deep = 3, allow = [], seen
         if (b && (r.b.over.length || (await look()).at === r.b.at)) b = await back(...to); // (its sheet may have come a moment later)
         if (b) end = [end, b].filter(Boolean).join("; ");
         here = b || beside || left || r.told || r.went || !r.b.at.startsWith("/#") ? null : [];
+        if (here && def.then && !asBase(await look())) here = null; // (what was pressed to get there is over: Edit ends when one leaves)
       }
       say(def, at, r.what + (end ? `; ${end}` : ""), !!end);
       if (opened && !moved) {

@@ -40,6 +40,7 @@ const PAGES = [
   { name: "a show that is not", hash: "#/discover/series/tt7200102", ready: ".episodes .ep" },
   { name: "My List", hash: "#/list", ready: ".grids .card" },
   { name: "My List: Edit", hash: "#/list", ready: ".grids .card", then: tapOn('[data-ui="mylist.edit"]') },
+  { name: "My List: Edit, one chosen", hash: "#/list", ready: ".grids .card", then: async (h) => { await tapOn('[data-ui="mylist.edit"]')(h); await tapOn(".grids .card")(h); await h.page.waitForSelector(".pick-bar:not([hidden])"); } },
   { name: "Calendar", hash: "#/calendar", ready: ".cal-day" },
   { name: "Downloads: empty", hash: "#/downloads" },
   { name: "Downloads: full", hash: "#/downloads", ready: ".dl-row", jobs: true },
