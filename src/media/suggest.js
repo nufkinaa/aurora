@@ -10,7 +10,7 @@
 // The five stay the same all day (watching something changes the taste model, and
 // must not change the picture somebody is about to press): what was chosen is held
 // in memory, a title that has gone is replaced. Tomorrow's are others: a title comes
-// back after a week at the earliest while there are enough (TURN_DAYS).
+// back after two weeks at the earliest while there are enough (TURN_DAYS).
 "use strict";
 const lazy = require("../lib/lazy");
 const { TURN_DAYS, turnOf } = require("./recs/rank");
@@ -96,9 +96,10 @@ const fill = (list, { who, day, gone, cardFor, listed = [], below = null, local,
   return out;
 };
 
-const cardsOf = (list) => list.map(({ card, why }) => {
+const cardsOf = (list, lengthOf = () => 0) => list.map(({ card, why }) => {
   const { why: _, ...rest } = card;
-  return { ...rest, ...(why ? { why } : {}), ...(canStart(card) ? { ready: true } : {}) };
+  const long = card.type === "movie" && !card.duration && lengthOf(card.imdbId);
+  return { ...rest, ...(long ? { duration: long } : {}), ...(why ? { why } : {}), ...(canStart(card) ? { ready: true } : {}) };
 });
 
 module.exports = { COUNT, keyOf, canStart, held, fill, keep, cardsOf, _internals: { today, inTurn, everyOther, plainWhy } };

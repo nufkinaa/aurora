@@ -163,6 +163,12 @@ const cardFor = (id) => {
   return e ? cardOf(e.rec) : libraryByImdb().get(id) || null;
 };
 
+// How long a film is, in seconds, when the index knows it.
+const lengthOf = (id) => {
+  const e = state.entries.get(id);
+  return e && e.rec.k === "movie" && e.rec.rt ? e.rec.rt * 60 : 0;
+};
+
 // May this record be recommended at all? Things nobody can play, things with
 // no cover, and formats nobody browses a film server for are out.
 const NEVER = new Set(["Talk-Show", "News", "Game-Show"]);
@@ -788,7 +794,7 @@ const status = () => ({
 });
 
 module.exports = {
-  mightLove, cardFor, touchedBy,
+  mightLove, cardFor, lengthOf, touchedBy,
   ALGO, homeRows, homeRowSteps, personaliseSimilar, localSimilar, tasteSummary, sync, warm, prepare, ready, status, cardOf,
   _internals: { state, modelFor, eventsFor, candidatesFor, householdFor, recommendable, BUDGET, caches, dep, evidenceWants },
 };

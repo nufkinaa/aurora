@@ -52,7 +52,7 @@ before(async () => {
     for (let i = 0; i < 30; i++) {
       const id = n++;
       const rec = fromTmdb({
-        id, title: `${kind} ${i}`, release_date: `${1996 + (i % 25)}-05-01`, status: "Released",
+        id, title: `${kind} ${i}`, release_date: `${1996 + (i % 25)}-05-01`, status: "Released", runtime: 90 + (i % 50),
         genres: k.genres.map((name, g) => ({ id: g, name })),
         keywords: { keywords: [0, 1, 2].map((j) => k.kw[(i + j) % 5]).map((name, x) => ({ id: x, name })) },
         credits: { crew: [{ id: 500 + (id % 11), name: `Director ${id % 11}`, job: "Director" }], cast: [] },
@@ -140,6 +140,7 @@ test("the large picture suggests five titles of their taste, each with a true re
   for (const i of body.hero) {
     assert.ok(!st.titles[i.imdbId], `${i.title}: they have seen it`);
     assert.ok(i.backdrop && i.synopsis && i.title);
+    if (i.type === "movie") assert.equal(i.duration, recs._internals.state.entries.get(i.imdbId).rec.rt * 60, "a film says how long it is");
     const said = /^Because you watched (.+)$/.exec(i.why || "");
     if (said) { assert.ok(names.includes(said[1]), `one liked title, really theirs: ${i.why}`); told++; }
     else assert.match(i.why || "You keep coming back to", /^(You keep coming back to|Because you watch a lot of)/);

@@ -1206,7 +1206,7 @@ const homeSteps = function* (profileId, kid, slim) {
   // consumers turned out to all read seasons from /api/item/:id.
   const strip = slim ? tvStrip : cardStrip;
   return {
-    hero: suggest.cardsOf(lead).map((i) => strip(i, { synopsis: true })),
+    hero: suggest.cardsOf(lead, recsLib().lengthOf).map((i) => strip(i, { synopsis: true })),
     rows: rows.map((r) => ({ ...r, items: r.items.map((i) => strip(i)) })),
   };
 };

@@ -36,7 +36,7 @@ for (const [kind, k] of Object.entries(KINDS)) {
       external_ids: { imdb_id: `tt${String(id).padStart(7, "0")}` },
       // quality varies inside every neighbourhood: 5.6 … 8.5
       vote_average: 5.6 + ((i * 7) % 30) / 10, vote_count: 400 + ((i * 131) % 4000),
-      poster_path: "/p.jpg", overview: `A ${kind} story number ${i}.`,
+      poster_path: "/p.jpg", backdrop_path: "/b.jpg", overview: `A ${kind} story number ${i}.`,
       ...(i < 3 ? { belongs_to_collection: { id: 9000 + Object.keys(KINDS).indexOf(kind), name: `${kind} saga` } } : {}),
     }, "movie");
     RECS.push(rec);
@@ -254,4 +254,17 @@ test("a shared profile keeps both tastes in one row (the taste vector does not a
   const gho = kinds.filter((k) => k === "ghost").length;
   assert.ok(fam >= 4 && gho >= 4, `family ${fam}, ghost ${gho} of ${kinds.length}`);
   assert.ok(fam + gho >= kinds.length - 2, "and little else");
+});
+
+test("the large picture: two films seen are no reason to say 'you keep coming back to'; seen often, it may be said", () => {
+  const said = (state) => {
+    const m = modelOf(state);
+    const days = Array.from({ length: 14 }, (_, day) => rank.buildRows(m, CANDS, { seed: "p", lead: { who: "p", day, count: 5, ready: () => false } }).lead);
+    return days.flat().map((s) => s.why || "");
+  };
+  const two = said({ titles: finished(BY_KIND.ghost.slice(5, 7)), ratings: { [BY_KIND.ghost[5].id]: 5, [BY_KIND.ghost[6].id]: 5 } });
+  assert.ok(two.some((w) => /^Because you (loved|watched) ghost/.test(w)), two.join(" | "));
+  assert.deepEqual(two.filter((w) => /keep coming back|a lot of/.test(w)), []);
+  const many = said(GHOST_FAN);
+  assert.ok(many.some((w) => /keep coming back|a lot of/.test(w)), many.join(" | "));
 });
