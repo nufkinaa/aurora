@@ -8,11 +8,12 @@ function mockHost(name: string) {
   return (p: object) => R.createElement(name, p);
 }
 let mockCells = 0; // how often a cell of a list was drawn
+type MockList = {data: {id: string}[]; renderItem: (o: {item: unknown; index: number}) => React.ReactElement; ListHeaderComponent?: React.ReactNode};
 jest.mock('react-native', () => {
   const RN = jest.requireActual('./rn-stub.js');
-  type List = {data: {id: string}[]; renderItem: (o: {item: unknown; index: number}) => React.ReactElement; ListHeaderComponent?: React.ReactNode};
-  const FlatList = (p: List) => [p.ListHeaderComponent, ...p.data.map((item, index) => (mockCells++, jest.requireActual('react').cloneElement(p.renderItem({item, index}), {key: item.id})))];
-  return {...RN, FlatList, Animated: {...RN.Animated, FlatList, event: () => undefined}};
+  const FlatList = (p: MockList) => [jest.requireActual('react').createElement(jest.requireActual('react').Fragment, {key: 'head'}, p.ListHeaderComponent), ...p.data.map((item, index) => (mockCells++, jest.requireActual('react').cloneElement(p.renderItem({item, index}), {key: item.id})))];
+  const Image = Object.assign(mockHost('Image'), {resolveAssetSource: () => ({uri: 'a picture'})});
+  return {...RN, Image, FlatList, Animated: {...RN.Animated, FlatList, event: () => undefined}};
 });
 jest.mock('react-native-svg', () => ({__esModule: true, default: () => null, Path: () => null}));
 jest.mock('../../src/screens/door', () => ({
@@ -74,11 +75,13 @@ describe("the page with this TV's code", () => {
   // the server: a code lives five minutes
   const codes: {code: string; at: number}[] = [];
   let yes = '';
-  const finish = jest.fn();
-  const page = () => <PhoneCode title="" admin="the admin" finish={finish} done={{current: false}} children={null} />;
+  const done = {current: false};
+  const finish = jest.fn(() => void (done.current = true));
+  const page = () => <PhoneCode title="" admin="the admin" finish={finish} done={done} children={null} />;
   beforeEach(() => {
     codes.length = 0;
     yes = '';
+    done.current = false;
     finish.mockClear();
     mockApi.deviceStart = jest.fn(async () => {
       codes.push({code: `C${codes.length + 1}`, at: Date.now()});
@@ -143,10 +146,10 @@ describe('the Children mode page', () => {
   test('"Try again" stays there while it tries: without a button no key reaches the app', async () => {
     mockApi.childMode = jest.fn(async () => Promise.reject(no(502)));
     await show(screen());
-    expect(props('ErrorState').detail).toBe("Can't reach Aurora. Check your connection and try again.");
     mockApi.childMode.mockImplementation(() => new Promise(() => {}));
     await act(async () => props('ErrorState').onAction());
     expect(tree.root.findAllByType('ErrorState' as never)).toHaveLength(1);
+    expect(props('ErrorState').detail).toBe("Can't reach Aurora. Check your connection and try again.");
   });
 });
 
