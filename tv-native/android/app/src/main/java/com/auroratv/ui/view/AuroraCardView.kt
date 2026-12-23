@@ -45,6 +45,7 @@ class AuroraCardView(context: Context) : View(context) {
   var sized = false
   var backupUri = ""
   var backupHeadersJson = ""
+  var backupSized = false
   var blurUri = ""
 
   var title = ""
@@ -144,7 +145,7 @@ class AuroraCardView(context: Context) : View(context) {
       Show.TILE -> clearPicture()
       Show.FIRST -> request(show, uri, headersJson, resize = !sized)
       Show.RETRY -> request(show, uri + (if (uri.contains('?')) "&" else "?") + "r=1", headersJson, resize = !sized)
-      Show.BACKUP -> request(show, backupUri, backupHeadersJson, resize = false)
+      Show.BACKUP -> request(show, backupUri, backupHeadersJson, resize = !backupSized)
     }
   }
 

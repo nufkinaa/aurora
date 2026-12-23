@@ -26,9 +26,10 @@ interface NativeProps extends ViewProps {
   headersJson?: string;
   // The server sent the drawn size, so no on-device resize.
   sized?: CT.WithDefault<boolean, false>;
-  // The server's backup poster chain, sized.
+  // What is tried when that one does not come (cardArt.ts `second`), the same way.
   backupUri?: string;
   backupHeadersJson?: string;
+  backupSized?: CT.WithDefault<boolean, false>;
   // The 16-px placeholder (blur.ts), only when this run has not drawn `uri` yet.
   blurUri?: string;
   // Two lines over the picture's foot.

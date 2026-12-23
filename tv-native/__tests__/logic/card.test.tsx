@@ -46,6 +46,14 @@ describe('the picture', () => {
     expect(face().props.uri).toBe(`${BASE}/img/abc?w=256`);
     expect(face().props.backupUri).toBe(`${BASE}${FOUND}&w=256`);
   });
+  test('one in reserve that the server cannot make small is made small on the TV', () => {
+    const reserve = () => [face().props.backupUri, face().props.backupSized];
+    show({id: 'f1', imdbId: 'tt1234567', type: 'movie', cover: '/img/abc', backdrop: '/img/still/f1'}, {wide: true, frame: true});
+    expect(reserve()).toEqual([`${BASE}/img/still/f1`, false]);
+    act(() => r.unmount());
+    show({id: 'f1', imdbId: 'tt1234567', type: 'movie', cover: '/img/abc'}, {wide: true, frame: true});
+    expect(reserve()).toEqual([`${BASE}/img/abc?w=480`, true]);
+  });
   test('no picture and no number: its name', () => {
     show({cover: null});
     expect(face().props.uri).toBeUndefined();

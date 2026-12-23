@@ -97,7 +97,8 @@ function Card({
     prog && prog.duration > 0 && !prog.finished
       ? Math.min(100, Math.round((prog.position / prog.duration) * 100))
       : null;
-  const backup = second ? imgSrc(artPath(second, artPx(artDp)) || second) : null;
+  const backupPath = artPath(second, artPx(artDp));
+  const backup = imgSrc(backupPath || second);
   const blur = blurOf(blurKey);
   // ---- the words ------------------------------------------------------------
   // [household] the card's own line ("From Dana and 2 others"), when the shelf asks for it
@@ -169,6 +170,7 @@ function Card({
         sized={!!sizedPath}
         backupUri={backup?.uri}
         backupHeadersJson={backupHeadersJson}
+        backupSized={!!backupPath}
         blurUri={blurUri}
         title={title || undefined}
         sub={sub || undefined}

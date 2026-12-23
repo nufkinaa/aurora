@@ -31,6 +31,9 @@ class AuroraCardManager : SimpleViewManager<AuroraCardView>() {
   @ReactProp(name = "backupHeadersJson")
   fun setBackupHeadersJson(view: AuroraCardView, v: String?) { view.backupHeadersJson = v ?: "" }
 
+  @ReactProp(name = "backupSized")
+  fun setBackupSized(view: AuroraCardView, v: Boolean) { view.backupSized = v }
+
   @ReactProp(name = "blurUri")
   fun setBlurUri(view: AuroraCardView, v: String?) { view.blurUri = v ?: "" }
 
