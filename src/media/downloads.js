@@ -1457,13 +1457,17 @@ const attemptFailed = (job, rec, att, message, code = null) => {
 
 // Is there room for the rest of it, where it comes in and where it goes? null: unknown.
 // (Once it is all in, the library still has the whole of it to take.)
-const roomFor = (job) => {
+const roomFor = (job, root = job.destRoot || goesTo(job)) => {
   const size = Number(job.sizeBytes) || 0;
   const left = Math.max(0, size * (1 - (job.progress || 0)));
-  const room = [[aria2.STAGING_ROOT, left], [job.destRoot || destRoot(job.type), left || size]].filter(([dir]) => dir)
+  const room = [[aria2.STAGING_ROOT, left], [root, left || size]].filter(([dir]) => dir)
     .map(([dir, bytes]) => { const s = disk.spaceSync(dir); return s ? s.free >= bytes + 500e6 : null; });
   return room.includes(false) ? false : room.includes(null) ? null : true;
 };
+
+// Where it would go if it started now: a replacement to the copy it replaces, anything else to
+// the drive with room for it.
+const goesTo = (job) => (job.replaces && job.replaces.path ? path.dirname(job.replaces.path) : destRoot(job.type, job));
 
 // The drive filled up under a running download: it waits, with what it has, for an
 // admin or for room, and never fails (another copy would not fit either). It starts
@@ -2351,7 +2355,7 @@ const diskRecheck = () => {
   let any = false;
   for (const j of store.data) {
     if (j.status !== "pending" || !j.diskHold) continue;
-    if (!diskGate(j.type, j.sizeBytes, j.id).ok || roomFor(j) === false) continue;
+    if (!diskGate(j.type, j.sizeBytes, j.id).ok || roomFor(j, goesTo(j)) === false) continue;
     j.status = "approved";
     j.approvedAt = j.approvedAt || now();
     j.holdReason = null;

@@ -446,3 +446,35 @@ test("the season goes on with an episode that is already here: the next season's
   assert.deepEqual(downloads.urgentAfter({ imdbId: "tt5500998", season: 1, episode: 3 }, T + 60 * MIN), []);
   assert.deepEqual(downloads.urgentAfter({ imdbId: "tt5500998", season: 1, episode: 4 }, T + 60 * MIN), [id], "after the last one here it is");
 });
+
+test("held because its drive is full: it goes on at once on another drive that has room, a replacement waits for its own", async (t) => {
+  await reset();
+  const [first, statfs] = [config.LIBRARIES.movies[0], fs.statfsSync];
+  const second = path.join(first, "..", "Movies two");
+  fs.mkdirSync(second, { recursive: true });
+  config.LIBRARIES.movies = [first, second];
+  t.after(() => { config.LIBRARIES.movies = [first]; fs.statfsSync = statfs; });
+  const full = new Set();
+  fs.statfsSync = (dir) => ({ bsize: 4096, blocks: 1e9, bavail: [...full].some((d) => String(dir).startsWith(d)) ? 10 : 5e8 });
+  const [A, B] = ["a", "b"].map(HASH);
+  engine.define(A);
+  engine.define(B);
+  const id = await start(film(A));
+  const was = jobOf(id).destRoot;
+  assert.ok([first, second].includes(was));
+  const old = path.join(was, "Old", "Old.mkv");
+  const other = await start({ ...film(B), replaces: { id: "r1", libraryId: "old1", path: old, reason: "quality" } });
+  full.add(was);
+  for (const h of [A, B]) engine.set(h, 1, null, { state: "error", error: "Not enough disk space", errorCode: 9 });
+  await run(10);
+  assert.deepEqual([jobOf(id).diskHold, jobOf(other).diskHold], [true, true]);
+  D.diskRecheck();
+  await flush();
+  assert.equal(jobOf(id).status, "downloading", "the other drive has room for it");
+  assert.notEqual(jobOf(id).destRoot, was);
+  assert.equal(jobOf(other).status, "pending", "it can only go where the copy it replaces is");
+  full.clear();
+  D.diskRecheck();
+  await flush();
+  assert.equal(jobOf(other).status, "downloading");
+});
