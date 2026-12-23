@@ -595,7 +595,7 @@ const ensureJob = (videoPath, id, { vcodec = "copy", ss = 0, seek = false, fmt =
   if (heavy) { try { require("./cpuwork").viewer.track(proc, { kind: "transcode", label: path.basename(videoPath), cost, memMb, encoder: vf ? "x264 on the CPU, tone-mapped" : "x264 on the CPU", why: "the single-rendition route (the TV's offsets) encodes on the CPU", idle: () => !!(jobs.get(dir) && jobs.get(dir).proc === proc && jobs.get(dir).paused) }); } catch {} }
 
   let stderr = "";
-  proc.stderr.on("data", (d) => (stderr += d.toString()));
+  proc.stderr.on("data", (d) => (stderr = (stderr + d).slice(-4000))); // (a damaged film complains about every frame)
 
   const job = { proc, done: false, heavy, cost, lastAccess: Date.now(), startedAt: Date.now(), dir, readSeg: -1, paused: false, early: !!(vf && hdrFacts.dv5 && hdrFacts.dv5.film.early) };
   job.ready = new Promise((resolve, reject) => {
