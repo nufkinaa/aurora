@@ -384,7 +384,7 @@ const fit = ({ wants = [], have = new Map(), budget = 0 } = {}) => {
  *   items  [{ key, id, kind, bytes, persons, madeAt, usedAt, srcMtime }]
  *   f      { mtimeOf(id) → ms | null (not in the library), finished(id, person) → bool,
  *            partWay(id) → bool (someone is in the middle of it), playing(id) → bool,
- *            wanted: Set(key) }
+ *            wanted: Set(key), away: a library folder cannot be read now }
  * → [{ key, why }]
  */
 const cleanup = (items, f, { now = Date.now(), staleDays = TIMING.staleDays } = {}) => {

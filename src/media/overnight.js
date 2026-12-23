@@ -166,7 +166,7 @@ const rowOf = (pid, id) => {
   try {
     const P = profilesLib();
     const own = P.getProgress(pid)[id] || null;
-    const key = require("./identity").ensureStamped().get(id);
+    const key = identityLib().ensureStamped().get(id);
     const shared = key && P.getTitleRow(pid, key);
     return shared && (!own || (own.updatedAt || 0) < (shared.updatedAt || 0)) ? shared : own;
   } catch { return null; }
