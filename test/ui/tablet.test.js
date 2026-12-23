@@ -119,6 +119,12 @@ ui.test("turned round: the place on the page, the open menu and what was typed a
   await page.keyboard.type("test fi");
   await turn(page, SIDE);
   assert.deepEqual(await page.evaluate(() => [document.activeElement.id, document.activeElement.value]), ["find-own", "test fi"]);
+  // a page that is built one way for a phone and another for a tablet, in a split view that is dragged from one to the other
+  await goto("#/calendar");
+  const letters = (n) => page.waitForFunction((n) => document.querySelector("#app .cal-week [role=columnheader]")?.textContent.trim().length === n, n);
+  await letters(3);
+  await turn(page, { width: 507, height: 1000 });
+  await letters(1);
 });
 
 ui.test("the player answers a hand: one tap, two taps, a drag with its picture above the finger, and a turn while it plays", { viewport: SIDE, device: FINGER, allow: [/\/img\/frame\//] }, async ({ page, context, srv, signIn, freshProfile, lib }) => {
