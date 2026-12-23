@@ -235,6 +235,8 @@ export const openAt = (p: Session): number | null => {
 };
 // Its film has begun, or somebody has moved it: there is a place to land on.
 const begun = (one: NonNullable<typeof party.current>) => !!one.state && (one.state.playing || one.state.position > 0);
+/** Out again: a leader hands over, and nobody else's film stops. */
+const goOut = (one: NonNullable<typeof party.current>) => leaveParty({handover: party.role === 'host' && one.members.length > 1});
 
 const syncs = new WeakMap<Session, ReturnType<typeof makeSync>>();
 
@@ -267,7 +269,9 @@ export const addTogether = (p: Session) => {
 
   p.startParty = async (to = []) => {
     try {
-      p.set({party: await createParty(p.partyItem(), to)});
+      const one = await createParty(p.partyItem(), to);
+      if (p.gone) return leaveParty(); // (left before the answer)
+      p.set({party: one});
       track('feat', {f: 'party_start'});
       sendPartyState(!p.s.paused, p.cur, 'sync'); // it begins where this film is
     } catch (e) {
@@ -348,7 +352,7 @@ export const useTogether = (p: Session) => {
     const join = async () => {
       try {
         const one = await joinParty(code);
-        if (!live) return;
+        if (!live) return goOut(one); // (left before the answer)
         p.set({party: one});
         p.tell(one.host ? `You are watching with ${one.host.name}` : 'You are watching together');
         if (p.loaded) sync.apply(landing(one), false);
@@ -435,13 +439,12 @@ export const useTogether = (p: Session) => {
     return () => clearInterval(iv);
   }, [p]);
 
-  // Leaving the player leaves the others, unless the next player goes on with them. A leader who goes
-  // hands over, and nobody else's film stops.
+  // Leaving the player leaves the others, unless the next player goes on with them.
   useEffect(
     () => () => {
       sync.stop();
       const one = p.ours();
-      if (one && !p.keepParty) leaveParty({handover: party.role === 'host' && one.members.length > 1});
+      if (one && !p.keepParty) goOut(one);
     },
     [p, sync],
   );

@@ -181,3 +181,27 @@ describe('the party is over', () => {
     expect(nav.replace.mock.calls[0][1]).toMatchObject({id: 'f1', party: undefined});
   });
 });
+
+describe('left before the server answered', () => {
+  test('joining: nobody is there in this person’s name', async () => {
+    await open(film, {party: 'ABCD'});
+    await close();
+    mockSent.length = 0;
+    await told('party_joined', {party: room({playing: true, position: 500})});
+    expect(party.current).toBeNull();
+    expect(sent()).toEqual([{type: 'party_leave'}]);
+  });
+
+  test('starting one: it does not go on without anybody', async () => {
+    await open(film);
+    await start(300);
+    await key('menu');
+    await press('Watch together');
+    await press('Start with a code');
+    await close();
+    mockSent.length = 0;
+    await told('party_created', {party: room({playing: false, position: 0}, {you: 'h'})});
+    expect(party.current).toBeNull();
+    expect(sent()).toEqual([{type: 'party_leave'}]);
+  });
+});
