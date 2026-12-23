@@ -59,3 +59,24 @@ test("the matched letters of a suggestion are marked in Hebrew and in a name typ
   assert.deepEqual(hl("ameli"), [[0, 6]], "(seven signs, the accent one of them)");
   assert.deepEqual(hl("fast & fur"), [[0, 4], [7, 10]]);
 });
+
+test("two Hebrew searches within the hour are two questions to the catalogue", async () => {
+  const discover = require("../src/media/discover");
+  const asked = [];
+  discover._internals.setFetchJson(async (url) => {
+    const q = decodeURIComponent((/search=(.+)\.json/.exec(url) || [])[1] || "");
+    if (q && url.includes("/movie/")) asked.push(q);
+    return q && url.includes("/movie/") ? { metas: [{ id: `tt${7000000 + q.length}`, name: q, releaseInfo: "2020", poster: "p" }] } : url.includes("tvmaze") ? [] : { metas: [] };
+  });
+  try {
+    const one = async (q) => (await discover.search(q)).movies.map((m) => m.title);
+    assert.deepEqual(await one("הסנדק"), ["הסנדק"]);
+    assert.deepEqual(await one("גבעת חלפון"), ["גבעת חלפון"]);
+    assert.deepEqual(await one("Дурак!"), ["Дурак!"]);
+    assert.deepEqual(await one(" дурак"), ["Дурак!"], "(the same words: from memory)");
+    assert.equal(asked.length, 3);
+    assert.equal(discover.searchCached("מבצע סבתא"), null, "nobody asked for this one");
+  } finally {
+    discover._internals.setFetchJson(null);
+  }
+});

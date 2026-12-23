@@ -20,7 +20,7 @@ const cache = new JsonStore(path.join(config.CACHE_DIR, "discover.json"), {
   movies: [],
   shows: [],
 });
-const searchCache = new Map(); // q -> {at, result}
+const searchCache = new Map(); // queryKey(q) -> {at, result}
 const TRENDING_TTL = 24 * 3600 * 1000;
 const SEARCH_TTL = 3600 * 1000;
 const SEARCH_CACHE_MAX = 300; // ~2 KB a query; typing one title is 5-10 of them
@@ -515,10 +515,13 @@ const searchMoviesTmdb = async (q, waiting = false) => {
   }));
 };
 
+// One query, however it is spaced and pointed. Every alphabet counts: by a-z alone all Hebrew
+// queries were one, and each got the answer of the first for an hour.
+const queryKey = (q) => String(q || "").toLowerCase().replace(/[^\p{L}\p{N}\p{M}]+/gu, " ").trim();
 // What the live lookup already answered for this query, or null — sync, no
 // network. /api/search merges it into its first answer when it is there.
 const searchCached = (q) => {
-  const hit = searchCache.get(normalize(String(q || "")));
+  const hit = searchCache.get(queryKey(q));
   if (!hit || Date.now() - hit.at >= SEARCH_TTL) return null;
   return { movies: markLibrary(hit.result.movies), shows: markLibrary(hit.result.shows) };
 };
@@ -527,7 +530,7 @@ const searchCached = (q) => {
 // devices typing the same thing and a retry all share the one request.
 const searchInFlight = new Map();
 const search = (q, { waiting = false } = {}) => {
-  const key = normalize(q);
+  const key = queryKey(q);
   const cached = searchCached(q);
   if (cached) return Promise.resolve(cached);
   if (searchInFlight.has(key)) return searchInFlight.get(key);
@@ -537,7 +540,7 @@ const search = (q, { waiting = false } = {}) => {
 };
 
 const searchLive = async (q, waiting = false) => {
-  const key = normalize(q);
+  const key = queryKey(q);
   const t0 = Date.now();
 
   // Cinemeta is the primary source for both (accurate + posters + IMDb ids); fall back
