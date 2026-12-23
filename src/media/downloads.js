@@ -510,6 +510,8 @@ const copyBundledSubtitles = (engineFiles, destPath, job, video) => {
 const saveCover = async (posterUrl, destDir) => {
   if (!posterUrl) return false;
   try {
+    // (poster.jpg or folder.png is the owner's own, and a cover.jpg would go before it: scanner.findCover)
+    if (fs.readdirSync(destDir).some((f) => /^(cover|poster|folder)\./i.test(f) && config.IMAGE_EXTENSIONS.includes(path.extname(f).toLowerCase()))) return false;
     const res = await require("../lib/upstream").fetch(posterUrl, {
       headers: { "User-Agent": "Aurora/1.0" },
       timeoutMs: 15000,

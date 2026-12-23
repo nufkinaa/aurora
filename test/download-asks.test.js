@@ -187,3 +187,22 @@ test("an episode out of a season pack brings its own subtitles, not the neighbou
   assert.deepEqual(beside(jobOf(two).destPath), ["Film One Two (2004).Film.One.Two.2004.en.srt"]);
   assert.deepEqual(beside(jobOf(alone).destPath), ["Alone (2005).2_English.srt"]);
 });
+
+test("the owner's own picture of a show stays its picture when an episode comes in", async (t) => {
+  await reset();
+  const upstream = S("lib/upstream");
+  const real = upstream.fetch;
+  t.after(() => { upstream.fetch = real; });
+  upstream.fetch = async () => new Response(Buffer.from("a poster from the internet"));
+  const [A, B] = ["a", "b"].map(HASH);
+  engine.define(A);
+  engine.define(B);
+  const root = config.LIBRARIES.shows[0];
+  put(path.join(root, "Own Picture (2019)", "Poster.png"), "the owner's");
+  scanner.scan();
+  const poster = "https://image.tmdb.org/t/p/w500/x.jpg";
+  await land(A, await ask(episode(A, { title: "Own Picture", imdbId: "tt7700501", poster })));
+  assert.equal(fs.existsSync(path.join(root, "Own Picture (2019)", "cover.jpg")), false);
+  await land(B, await ask(episode(B, { title: "No Picture", imdbId: "tt7700502", poster })));
+  assert.equal(fs.readFileSync(path.join(root, "No Picture (2019)", "cover.jpg"), "utf8"), "a poster from the internet", "one that has none still gets it");
+});
