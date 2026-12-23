@@ -76,6 +76,7 @@ for (const [slug, t] of Object.entries(THEMES)) {
   for (const f of t.has || []) fragments.push([f.toLowerCase(), slug]);
   if (t.plot) plots.push([new RegExp(t.plot, "i"), slug]);
 }
+const plotOf = new Map(plots.map(([rx, slug]) => [slug, rx]));
 
 // Keywords that say nothing about what a title is like: paperwork, production
 // facts, ubiquitous places. Never a theme, never a similarity vote.
@@ -124,6 +125,27 @@ const themesOf = ({ keywords = [], overview = "", genres = [] } = {}) => {
   return out;
 };
 
+// The few themes that may be NAMED as a reason ("You keep coming back to heists"), each in the
+// words for it (`as`) and with the keywords that prove it. Not all: what is private is not
+// said in a living room (who somebody loves, grief, faith), nor what is vague.
+const SAYS = new Map(Object.entries(data.says).map(([slug, x]) => [slug, { ...x, kw: new Set(x.kw) }]));
+const NONE = Object.freeze([]);
+// Those a title clearly carries: two of the proving keywords, or one and its synopsis says so
+// too, and it is that kind of title (`in`). `two`: where a synopsis proves nothing (Meet the
+// Parents tells of a C.I.A. father).
+const told = ({ keywords = [], overview = "", genres = [] } = {}) => {
+  if (!keywords.length) return NONE;
+  const mine = Object.keys(themesOf({ keywords, overview, genres }));
+  const out = mine.filter((slug) => {
+    const say = SAYS.get(slug);
+    if (!say || (say.in && !say.in.some((g) => genres.includes(g)))) return false;
+    const n = keywords.filter((k) => say.kw.has(String(k).toLowerCase())).length;
+    return n >= 2 || (n === 1 && !say.two && !!overview && !!THEMES[slug].plot && plotOf.get(slug).test(overview));
+  });
+  return out.length ? out : NONE;
+};
+const said = (slug) => SAYS.get(slug).as;
+
 const themeInfo = (slug) => THEMES[slug] || null;
 // "More heists & capers" — the row title for a theme.
 const themeTitle = (slug) => {
@@ -136,7 +158,7 @@ const themeLabel = (slug) => {
 };
 
 module.exports = {
-  canonGenres, themesOf, themeInfo, themeTitle, themeLabel, STOP,
+  canonGenres, themesOf, told, said, themeInfo, themeTitle, themeLabel, STOP,
   THEMES,
   _internals: { slugsForKeyword, GENRE_ALIASES },
 };
