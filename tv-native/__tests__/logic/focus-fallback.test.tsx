@@ -5,7 +5,7 @@ import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 
 jest.mock('react-native', () => ({useTVEventHandler: () => {}, TextInput: 'TextInput'}));
-jest.mock('../../src/components/Sheet', () => ({sheetStyles: {}}));
+jest.mock('../../src/components/Sheet', () => ({sheetStyles: {}, PanelFocus: require('react').createContext(() => {})}));
 jest.mock('../../src/theme', () => ({__esModule: true, default: {colors: {}}}));
 jest.mock('@react-navigation/native', () => ({NavigationContext: require('react').createContext(null)}));
 jest.mock('../../src/settle', () => ({noteMove: () => {}}));
