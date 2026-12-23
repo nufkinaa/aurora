@@ -7,7 +7,9 @@ import TestRenderer, {act} from 'react-test-renderer';
 let mockReads = 0;
 let mockKids: {maxAge: number} | null = null;
 let mockName = 'A';
+let mockNoLine = false;
 const mockHellos: unknown[] = [];
+const mockHeard = new Map<string, (d: object) => void>();
 jest.mock('../../src/api', () => {
   const real = jest.requireActual('../../src/api');
   return {
@@ -18,12 +20,21 @@ jest.mock('../../src/api', () => {
     api: {
       ...real.api,
       state: async () => ({}),
-      profiles: async () => (mockReads++, [{id: 'p1', name: mockName, prefs: {usageStats: false}, kids: mockKids}, {id: 'p2', name: 'B'}]),
+      profiles: async () => {
+        mockReads++;
+        if (mockNoLine) throw new real.ApiError(0, 'Cannot reach server');
+        return [{id: 'p1', name: mockName, prefs: {usageStats: false}, kids: mockKids}, {id: 'p2', name: 'B'}];
+      },
       updateProfile: async (_: string, b: {prefs: object}) => ({id: 'p1', name: 'A', prefs: b.prefs}),
     },
   };
 });
-jest.mock('../../src/realtime', () => ({connect: () => {}, disconnect: () => {}, onMessage: () => () => {}, setIdentity: (who: unknown) => void mockHellos.push(who)}));
+jest.mock('../../src/realtime', () => ({
+  connect: () => {},
+  disconnect: () => {},
+  onMessage: (type: string, fn: (d: object) => void) => (mockHeard.set(type, fn), () => {}),
+  setIdentity: (who: unknown) => void mockHellos.push(who),
+}));
 jest.mock('../../src/usage', () => ({setUsageEnabled: () => {}, setUsageProfile: () => {}, track: () => {}}));
 jest.mock('../../src/prefetch', () => ({setPrefetchProfile: () => {}, stopPrefetch: () => {}}));
 jest.mock('../../src/remote/target', () => ({startTarget: () => {}, stopTarget: () => {}}));
@@ -73,6 +84,7 @@ beforeEach(() => {
   mockReads = names.length = mockHellos.length = 0;
   mockKids = null;
   mockName = 'A';
+  mockNoLine = false;
 });
 afterEach(() => act(async () => tree.unmount()));
 
@@ -101,6 +113,31 @@ test('a name or a face changed on the phone is on the rail when the TV is back i
   await act(async () => refreshPerson());
   expect(names[names.length - 1]).toBe('Dana');
   expect(mockHellos[mockHellos.length - 1]).toMatchObject({id: 'p1', name: 'Dana'}); // (and in a watch party)
+});
+
+// (the server greets every socket that opens)
+const lineIsBack = () => act(async () => mockHeard.get('welcome')!({}));
+
+test('changed on the phone while the TV slept, and its Wi-Fi was not back when it woke: it arrives with the line', async () => {
+  await start();
+  await lineIsBack(); // (the first greeting of a start: what was just read is not read again)
+  expect(mockReads).toBe(1);
+  mockName = 'Dana';
+  mockNoLine = true;
+  await act(async () => refreshPerson());
+  mockNoLine = false;
+  await lineIsBack();
+  expect(names[names.length - 1]).toBe('Dana');
+});
+
+test('nobody could be read at the start: the rail has a name, and the server a hello, once the line is there', async () => {
+  mockNoLine = true;
+  await start();
+  expect(mockHellos).toHaveLength(0);
+  mockNoLine = false;
+  await lineIsBack();
+  expect(names[names.length - 1]).toBe('A');
+  expect(mockHellos).toHaveLength(1);
 });
 
 test('a children\'s profile is locked to this TV by the same read', async () => {

@@ -194,9 +194,11 @@ export const peekMe = (profileId: string): Profile | null => cache.get(profileId
 const meSubs = new Set<(profileId: string) => void>();
 export const patchMe = (profileId: string, patch: Partial<Profile>) => {
   const cur = cache.get(profileId);
-  // (a record read again mostly says what was known: nothing is drawn again for that)
-  if (!cur || (Object.keys(patch) as (keyof Profile)[]).every(k => cur[k] === patch[k] || JSON.stringify(cur[k]) === JSON.stringify(patch[k]))) return;
-  cache.set(profileId, {...cur, ...patch});
+  // (a record read again mostly says what was known: nothing is drawn again for that. A whole one also counts where
+  // none could be read before.)
+  const known = cur ? (Object.keys(patch) as (keyof Profile)[]).every(k => cur[k] === patch[k] || JSON.stringify(cur[k]) === JSON.stringify(patch[k])) : !patch.id;
+  if (known) return;
+  cache.set(profileId, {...cur, ...patch} as Profile);
   meSubs.forEach(f => f(profileId));
 };
 
