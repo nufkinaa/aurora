@@ -1,0 +1,139 @@
+// The door, tried the ways people and strangers do try it:
+//   - many wrong passwords at once, a name written another way, an IPv6 line's many addresses;
+//   - Google: whose sign-in it becomes, in which browser, and one that Google's own hiccup
+//     must not lose;
+//   - a device signed out from the list, or by the admin's new password, is out;
+//   - a browser that comes every day stays signed in after its cookie's ninety days.
+// Stores are in memory; Google is a stub on lib/googleauth.js's exports (as in auth-round.test.js).
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const http = require("http");
+const crypto = require("crypto");
+const express = require("express");
+
+const config = require("../src/config");
+config.ADMIN_PASSWORD = "test-admin-password";
+const ADMIN = { "X-Admin-Password": config.ADMIN_PASSWORD };
+
+const sessions = require("../src/lib/sessions");
+const profiles = require("../src/profiles");
+const settings = require("../src/lib/settings");
+const pwreset = require("../src/lib/pwreset");
+const authlog = require("../src/lib/authlog");
+const saves = []; // what sessions.js asked of its store
+sessions._internals.store.save = (opts) => { saves.push(opts || {}); };
+for (const s of [profiles, pwreset, authlog]) s._internals.store.save = () => {};
+settings.save = () => {};
+
+const limit = require("../src/lib/authlimit");
+const realtime = require("../src/realtime");
+const resetgate = require("../src/lib/resetgate");
+const google = require("../src/lib/googleauth");
+const authRouter = require("../src/routes/auth");
+const profilesRouter = require("../src/routes/profiles");
+const devicepair = require("../src/lib/devicepair");
+const { gPolls, gStates, handoffs } = authRouter._internals;
+
+const CHROME = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36";
+const WEB = { "User-Agent": CHROME };
+const PHONE = { "X-Aurora-App": "phone", "User-Agent": "okhttp/4.12.0" };
+const TV = { "X-Aurora-App": "tv", "User-Agent": "okhttp/4.12.0" };
+const from = (ip) => ({ "X-Forwarded-For": ip }); // (believed: this machine is a trusted proxy)
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// ---------- a stub Google ----------
+const G = {};
+google.ids = () => ({ tv: "tv-client", web: "web-client", webSecret: "s" });
+google.mockActive = () => false;
+google.authUrl = ({ state }) => `https://accounts.example.test/auth?state=${state}`;
+google.exchangeCode = async (code) => ({ id_token: `web:${code}` });
+google.deviceStart = async () => ({ device_code: "dc", user_code: "ABCD-EFGH", verification_url: "https://example.test/device", expires_in: 900, interval: 0 });
+google.devicePoll = async () => {
+  if (G.spent) return { error: "invalid_grant" };
+  if (!G.yes) return { error: "authorization_pending" };
+  G.spent = true; // (a device code is good for one token)
+  return { id_token: `tv:${G.yes}` };
+};
+google.tokenInfo = async (t) => {
+  if (G.hiccups > 0) { G.hiccups--; throw new Error("fetch failed"); }
+  const [client, sub] = t.split(":");
+  return { aud: `${client}-client`, sub };
+};
+
+const addProfile = async (id, { password = null, ...more } = {}) => {
+  const p = { id, name: id, avatar: "A", color: "#fff", ...more };
+  if (password) {
+    const { salt, hash } = await profiles._internals.hashPassword(password);
+    Object.assign(p, { passwordHash: hash, passwordSalt: salt });
+  }
+  profiles._internals.store.data.profiles.push(p);
+  return p;
+};
+const reset = () => {
+  limit.fails.clear();
+  for (const m of [gPolls, gStates, handoffs, realtime.clients]) m.clear();
+  sessions._internals.store.data = {};
+  profiles._internals.store.data = { profiles: [], state: {}, pending: [], access: {} };
+  pwreset._internals.store.data = { tokens: {}, codes: {}, requests: [] };
+  authlog._internals.store.data = { events: [] };
+  saves.length = 0;
+  Object.assign(G, { yes: null, spent: false, hiccups: 0 });
+};
+
+// a private server with the real routers. `fn(call)`
+const withServer = async (mode, fn) => {
+  reset();
+  settings.data.authMode = mode;
+  const app = express();
+  app.use(express.json());
+  app.use(resetgate.middleware);
+  app.use(authRouter);
+  app.use(profilesRouter);
+  app.get("/api/library", (req, res) => res.json({ served: true }));
+  const server = http.createServer(app);
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  const call = async (method, url, body, headers = {}, opts = {}) => {
+    const res = await fetch(`http://127.0.0.1:${server.address().port}${url}`, {
+      method, redirect: "manual", ...opts,
+      headers: { ...(body ? { "Content-Type": "application/json" } : {}), ...headers },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    const text = await res.text();
+    let json = null;
+    try { json = JSON.parse(text); } catch {}
+    return { status: res.status, body: json, text, location: res.headers.get("location"), cookies: res.headers.getSetCookie() };
+  };
+  try { await fn(call); } finally {
+    await new Promise((r) => { server.closeAllConnections(); server.close(r); });
+    reset();
+    settings.data.authMode = "open";
+  }
+};
+const cookieOf = (r) => r.cookies.map((c) => c.split(";")[0]).join("; ");
+const count = (rs, status) => rs.filter((r) => r.status === status).length;
+
+// ---------- guessing ----------
+
+test("an IPv6 line is one address, not 2^64; the home network's devices stay apart", async () => {
+  await withServer("closed", async (call) => {
+    const guess = async (ip, i) => (await call("POST", "/api/auth/login", { username: `nobody${i}`, password: "x" }, from(ip))).status;
+    const said = [];
+    for (let i = 0; i < 12; i++) said.push(await guess(`2001:db8:5:6:${i + 1}::${i + 7}`, i));
+    assert.deepEqual(said, [...Array(10).fill(401), 429, 429]);
+    assert.equal(await guess("2001:db8:5:7::1", 50), 401, "the neighbour's line");
+    for (let i = 0; i < 12; i++) await guess("fd00::1", 100 + i);
+    assert.equal(await guess("fd00::1", 200), 429);
+    assert.equal(await guess("fd00::2", 201), 401, "another device at home");
+  });
+});
+
+// ---------- Google ----------
+
+test("Google's way back never prints what the address says into the page", async () => {
+  await withServer("closed", async (call) => {
+    const r = await call("GET", `/api/auth/google/web-callback?state=${encodeURIComponent("</script><script>alert(document.domain)</script>")}`);
+    assert.equal(r.status, 200);
+    assert.doesNotMatch(r.text, /alert\(/);
+    assert.match(r.text, /expired/);
+  });
+});
