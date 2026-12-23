@@ -8,7 +8,7 @@ const PLACED = 560; // a match this good (the server's media/search.js) may stan
 const SURE = 900; // …and this good is what was typed
 const PART = 760; // …and this good is a long title's beginning
 
-type Answer = {results?: SearchItem[]; person?: SearchPerson | null; episode?: SearchEpisode | null};
+type Answer = {results?: SearchItem[]; person?: SearchPerson | null; episode?: SearchEpisode | null; pending?: boolean};
 export type Finds = {
   /** The title that was meant, shown large; `episode`: and which one of it. */
   lead: SearchItem | null;
@@ -32,18 +32,25 @@ export const isSentence = (q: string, r: Answer) =>
   q.trim().split(/\s+/).length >= 4 && !isSure(r) && !(byName(r.results?.[0]) && tierOf(r.results?.[0]) >= PART);
 
 // Titles people know first, in the order they came; a few of the others after them.
+// Both among what is called that, and only then what has the words somewhere (an episode's name, a role).
 const knownFirst = (list: SearchItem[]) => {
   const known = (i: SearchItem) => !!i.rating || !!i.inLibrary || tierOf(i) >= 1000;
-  return [...list.filter(known), ...list.filter(i => !known(i)).slice(0, OBSCURE)].slice(0, LIST);
+  const odd = new Set(list.filter(i => !known(i)).slice(OBSCURE));
+  const order = (i: SearchItem) => (tierOf(i) >= PART ? 0 : 2) + (known(i) ? 0 : 1);
+  return list.filter(i => !odd.has(i)).sort((a, b) => order(a) - order(b)).slice(0, LIST);
 };
 
 export function viewOf(r: Answer, sentence = false): Finds {
   const all = r.results || [];
   const theirs = r.person?.first ? all.slice(0, r.person.count) : [];
-  let rest = all.slice(theirs.length);
+  // (a name with neither a picture nor a year says nothing to choose by)
+  let rest = all.slice(theirs.length).filter(i => i.cover || i.poster || i.year || i.inLibrary);
   // (in a sentence, a title that shares a word or two is noise)
   if (sentence) rest = rest.filter(i => tierOf(i) >= PART);
   const lead = !theirs.length && (r.episode || (byName(rest[0]) && tierOf(rest[0]) >= PLACED)) ? rest.shift() || null : null;
+  // (the title itself is there and the catalogue is still asked: what only has those letters somewhere in
+  // it waits, or it would stand in front of the others that are called that)
+  if (r.pending && tierOf(lead) >= SURE) rest = rest.filter(i => tierOf(i) >= PART);
   return {lead, episode: (lead && r.episode) || null, person: theirs.length ? r.person! : null, theirs, list: r.episode ? [] : knownFirst(rest)};
 }
 

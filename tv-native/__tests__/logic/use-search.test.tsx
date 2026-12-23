@@ -30,7 +30,7 @@ const Probe = () => {
   s = useSearch('p1');
   return null;
 };
-const title = (key: string, tier: number) => ({key, id: key, title: key, type: 'movie', match: {tier, kind: 'title'}});
+const title = (key: string, tier: number) => ({key, id: key, title: key, type: 'movie', year: 2020, match: {tier, kind: 'title'}});
 const answer = (results: object[], over: object = {}) => ({q: '', results, related: [], ...over});
 // first what the server knows at once, then (`wait`) the catalogue's
 const server = (now: object, later: object | null, slow = 2000) => mockAsk.mockImplementation((_q: string, o: {wait?: boolean}) => (o.wait ? new Promise(ok => setTimeout(() => ok(later), slow)) : Promise.resolve(now)));

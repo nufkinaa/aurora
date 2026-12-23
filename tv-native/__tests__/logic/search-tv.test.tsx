@@ -85,7 +85,7 @@ const mic = () => all('Btn').find(p => p.uiId === 'search.voice')!;
 const pass = (t: number) => act(async () => void (await jest.advanceTimersByTimeAsync(t)));
 const typed = (q: string) => act(async () => all('Field')[0].onChangeText(q));
 const ok = () => act(async () => all('Field')[0].onSubmitEditing());
-const dune = {q: 'dune', results: [{key: 'dune', id: 'dune', title: 'Dune', type: 'movie', match: {tier: 1000, kind: 'title'}}], related: []};
+const dune = {q: 'dune', results: [{key: 'dune', id: 'dune', title: 'Dune', type: 'movie', year: 2021, match: {tier: 1000, kind: 'title'}}], related: []};
 const nothing = {q: '', results: [], related: []};
 
 beforeEach(async () => {
