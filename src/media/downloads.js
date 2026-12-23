@@ -161,6 +161,10 @@ const broadcast = (job) => realtime.broadcastEach((c, ws) => updateFor(job, c, w
 // profile ID; jobs from before that carry the NAME, so both are accepted.
 const isRequester = (job, viewer) =>
   !!(job && job.profile && viewer && ((viewer.id && job.profile === viewer.id) || (viewer.name && job.profile === viewer.name)));
+// Is it one of theirs: asked for by them, or joined on its way (`also`), and not taken off
+// since (`offFor`: removeOwn)?
+const joined = (job, viewer) => !!(viewer && viewer.id && Array.isArray(job.also) && job.also.includes(viewer.id));
+const isMine = (job, viewer) => (isRequester(job, viewer) || joined(job, viewer)) && !(viewer.id && Array.isArray(job.offFor) && job.offFor.includes(viewer.id));
 
 // publicJob plus "mine" for a given viewer: the shape the downloads page, the nav
 // pill and the player read.
@@ -171,7 +175,7 @@ const isRequester = (job, viewer) =>
 // scanner.
 const publicJobFor = (job, viewer, lookup) => {
   const pj = publicJob(job);
-  return { ...pj, ...episodeInfo(job, pj.libraryId, lookup), mine: isRequester(job, viewer) };
+  return { ...pj, ...episodeInfo(job, pj.libraryId, lookup), mine: isMine(job, viewer) };
 };
 const episodeInfo = (job, libId, lookup) => {
   if (!libId || job.type !== "show") return {};
@@ -326,7 +330,7 @@ const langLineOf = (j) => {
 const markSeen = (id, viewer) => {
   const job = findJob(id);
   if (!job) return { error: "no such download" };
-  if (!isRequester(job, viewer)) return { error: "not your download" };
+  if (!isRequester(job, viewer)) return joined(job, viewer) ? { job: publicJobFor(job, viewer) } : { error: "not your download" };
   if (!job.seenAt) {
     job.seenAt = now();
     store.save();
@@ -560,15 +564,34 @@ const pruneGone = () => {
   const gone = store.data.filter((j) => j.status === "done" && j.destPath && !fs.existsSync(j.destPath) && !away(j.destPath));
   if (!gone.length) return;
   store.data = store.data.filter((j) => !gone.includes(j));
+  landings++;
   store.save();
   for (const j of gone) realtime.broadcastAll({ type: "download_removed", id: j.id });
 };
+// A file that left the library (deleted by the admin, by hand, by the tidy-up) leaves every
+// open page at once: a finished job whose file the new listing does not hold is looked at.
+let looking = 0;
+scanner.events.on("scanned", (info) => {
+  if ((info && info.changed === false) || looking) return;
+  looking = setTimeout(() => {
+    looking = 0;
+    if (store.data.some((j) => j.status === "done" && j.destPath && !scanner.idForPath(j.destPath))) pruneGone();
+  }, 300);
+  if (looking.unref) looking.unref();
+});
 // Read-only views for smart cleanup (media/smartclean.js): the finished smart
 // downloads whose files are still on disk, and every job as stored (it needs
 // `profile` and `destPath`, which publicJob deliberately hides).
 const smartOnDisk = () =>
   store.data.filter((j) => j.smart && j.status === "done" && j.destPath && fs.existsSync(j.destPath));
 const rawJobs = () => store.data.slice();
+// What this person asked for and that has come, for Home's "Ready to watch" (media/readyrow.js).
+// `moved()` is a number that changes whenever that may have.
+let landings = 0;
+const moved = () => landings;
+const askedAndDone = (viewer) => store.data
+  .filter((j) => j.status === "done" && !j.smart && j.destPath && isMine(j, viewer))
+  .map((j) => ({ id: j.id, imdbId: j.imdbId || null, doneAt: j.doneAt, libraryId: scanner.idForPath(j.destPath) }));
 const listFor = (viewer) => {
   pruneGone();
   const lookup = episodeLookup();
@@ -812,19 +835,40 @@ const cancel = (id, by = null) => {
 const cancelOwn = (id, viewer) => {
   const job = findJob(id);
   if (!job) return { error: "not found" };
-  if (!isRequester(job, viewer)) return { error: "not your download" };
+  if (!isRequester(job, viewer) && !joined(job, viewer)) return { error: "not your download" };
   if (!["pending", "approved", "downloading", "error"].includes(job.status)) return { error: "already finished" };
+  if ((job.also || []).length) return leave(job, viewer);
   return cancel(id, "self");
+};
+// One of several who want the same thing lets go of it: it goes on for the others.
+const leave = (job, viewer) => {
+  if (isRequester(job, viewer)) {
+    job.profile = job.also.shift();
+    delete job.profileName; // (whoAsked looks the name up)
+  } else job.also = job.also.filter((x) => x !== viewer.id);
+  store.save();
+  broadcast(job);
+  return { job: publicJobFor(job, viewer) };
 };
 
 // A viewer clearing a DEAD request of their own off the page (failed, declined,
-// canceled). Not cancel(), which would only flip the row to "Canceled".
-const removeOwn = (id, viewer) => {
+// canceled). Not cancel(), which would only flip the row to "Canceled". A finished one is
+// taken off for this person alone ("Ready to watch"): the film stays, and so does the job,
+// which the tidy-up and the night's work read.
+const removeOwn = (id, viewer, { undo = false } = {}) => {
   const job = findJob(id);
   if (!job) return { error: "not found" };
-  if (!isRequester(job, viewer)) return { error: "not your download" };
-  if (!["error", "declined", "canceled"].includes(job.status)) return { error: "still in progress" };
-  return remove(id);
+  if (!isRequester(job, viewer) && !joined(job, viewer)) return { error: "not your download" };
+  if (!["error", "declined", "canceled", "done"].includes(job.status)) return { error: "still in progress" };
+  if (job.status !== "done" && !(job.also || []).length) return remove(id);
+  if (!viewer.id) return { error: "not your download" };
+  if (isMine(job, viewer) === undo) return { ok: true };
+  if (undo) job.offFor = job.offFor.filter((x) => x !== viewer.id);
+  else (job.offFor = job.offFor || []).push(viewer.id);
+  landings++;
+  store.save();
+  broadcast(job);
+  return { ok: true };
 };
 
 const remove = (id, { by = null } = {}) => {
@@ -2803,9 +2847,11 @@ const finish = async (job, destPath) => {
   delete job.health;
   delete job.retryAt;
   endOfJob(job);
+  landings++;
   store.save();
 
   broadcast(job);
+  if (!job.smart) for (const who of new Set([job.profile, ...(job.also || [])])) if (who) realtime.homeMoved(who); // ("Ready to watch" has it from now)
   scanner.enrich();
   // An episode's intro / recap / credits go on file NOW, while nobody is watching yet.
   // Fire-and-forget; the audio pass still runs after enrichment and its answer,
@@ -3031,7 +3077,7 @@ const resume = () => {
 };
 
 module.exports = {
-  list, listFor, create, approve, decline, cancel, cancelOwn, removeOwn, remove, resume, publicJob, publicJobFor, markSeen, pruneGone, diskGate,
+  list, listFor, create, approve, decline, cancel, cancelOwn, removeOwn, askedAndDone, moved, remove, resume, publicJob, publicJobFor, markSeen, pruneGone, diskGate,
   queueHealth, liveInfoHashes, restartJob, pumpNow, smartOnDisk, rawJobs, slots, setMaxActive,
   markUrgent, urgentAfter,
   // For the tests only, never in a running server: the pure rules, and the seams that

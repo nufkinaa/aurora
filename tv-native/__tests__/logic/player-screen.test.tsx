@@ -4,6 +4,7 @@ import {act} from 'react-test-renderer';
 import {back, close, drawn, episode, film, key, last, mockBack, mockFocus, mockPlayed, mockSent, mockServer, mockVideo, nav, next, open, press, report, said, start, told, wait} from './player-rig';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {cueBeside, cueRoom} from '../../src/playback/face/Face';
+import {HOLD_SAFETY_MS, holdDistance, holdVmax} from '../../src/playback/scrubAccel';
 import {activePlayer} from '../../src/remote/player';
 
 describe('while it plays', () => {
@@ -62,6 +63,36 @@ describe('while it plays', () => {
     await press('Back to 16:44');
     await wait(600);
     expect(mockVideo.seeks.pop()).toBeCloseTo(1004, 0);
+  });
+
+  test('a held arrow: the sun goes by itself, and is always where the time says; let go, it stands there', async () => {
+    type Way = {toValue: number; duration: number; easing: (u: number) => number};
+    const {Animated} = jest.requireMock('react-native');
+    const real = Animated.timing;
+    const glides: {x: {v: number}; way: Way}[] = [];
+    Animated.timing = (x: {v: number}, way: Way) => {
+      if (way.duration === HOLD_SAFETY_MS) glides.push({x, way});
+      return real(x, way);
+    };
+    try {
+      await open(film);
+      await start(1000);
+      await key('longRight', 0);
+      expect(glides.length).toBe(1);
+      const {x, way} = glides[0];
+      const first = x.v; // 16:44 and the hold's first ten seconds
+      const second = (at: number) => (at / first) * 1014;
+      for (const ms of [0, 500, 2500, 9000, HOLD_SAFETY_MS]) {
+        expect(second(first + way.easing(ms / HOLD_SAFETY_MS) * (way.toValue - first))).toBeCloseTo(1014 + holdDistance(ms / 1000, holdVmax(6000)), 1);
+      }
+      await wait(3000);
+      expect(x.v).toBe(first); // (nothing here moved it meanwhile)
+      await key('longRight', 1);
+      const [m, sec] = said().match(/(\d+):(\d\d)/)!.slice(1).map(Number);
+      expect(Math.abs(second(x.v) - (m * 60 + sec))).toBeLessThan(1.5);
+    } finally {
+      Animated.timing = real;
+    }
   });
 
   test('a remote with keys for play and pause; the menu key is the gear', async () => {

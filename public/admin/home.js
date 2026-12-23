@@ -1,7 +1,7 @@
 // Home: is everything all right, the house in numbers, what waits for you, who is watching.
 import { h, nm, call, shared, useClock, row, section, arc, numbers, n, bytes, dur, ago, line } from "/admin/core.js";
 import { answers, open, gone, joinRow, resetRow, downloadRow, problems, fixing } from "/admin/waits.js";
-import { stamp, nowList, screenButtons, hearLive, liveNews } from "/admin/live.js";
+import { stamp, beat, nowList, screenButtons, hearLive, liveNews } from "/admin/live.js";
 import { jobRow, hearJobs, stop, speed, underway } from "/admin/downloads.js";
 import { fill, tiles } from "/admin/places.js";
 
@@ -71,9 +71,9 @@ export default {
       return stamp(d);
     },
     on: { ...answers, ...fixing, ...screenButtons, stop },
-    every: 15,
-    tick: (s) => { if (s.data.now.length) s.draw(); },
-    heard: (m, s) => { hearLive(m, s); hearJobs(m, s); },
+    every: 20,
+    tick: beat,
+    heard: (m, s) => hearLive(m, s) || hearJobs(m, s),
     news: [...liveNews, "profile_request_new", "password_reset_request", "report_new", "download_new", "healer_update"],
   },
 };

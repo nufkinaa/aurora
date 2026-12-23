@@ -38,6 +38,21 @@ test("a cut covers the whole film, and its last piece has a picture in it", () =
   assert.ok(whole(k, 19.7) && whole(g, 19.7));
 });
 
+test("a resume of a 4K film begins a few seconds early, where little has to be decoded first, and the player goes there", async () => {
+  const g = jit.cutOf(entryOf([0, 10, 20, 31.5, 60], 90), "g");
+  assert.equal(jit.easyStart(g, 18), 12, "the first piece a second after the keyframe at 10: that is where a producer reaches back to");
+  assert.equal(jit.easyStart(g, 12.4), null, "nothing to gain");
+  assert.equal(jit.easyStart(g, 39), 34);
+  assert.equal(jit.easyStart(g, 58), null, "never more than eight seconds");
+  assert.equal(jit.easyStart(g, 0), null);
+  const { easyStart } = await import("../public/js/playstart.js");
+  const text = "#EXTM3U\n#EXT-X-AURORA-START:12.000\n#EXT-X-VERSION:3\n";
+  assert.equal(easyStart(text, 18), 12);
+  assert.equal(easyStart(text, 0), 0, "from the top, though the list was asked for a resume");
+  assert.equal(easyStart(text, 600), 600, "another spot by now");
+  assert.equal(easyStart("#EXTM3U\n", 18), 18);
+});
+
 test("a film that broke a finer cut gets the ordinary one", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-cut-"));
   J.setDeclinedFile(path.join(dir, "declined.json"));

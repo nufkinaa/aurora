@@ -39,9 +39,9 @@ const ROUTES = (lib) => ({
   // A catalogue title needs the outside world for everything it shows. With
   // none in reach the page must say so, with a way on; not hang or throw.
   "/discover/:type/:id": { hash: "#/discover/movie/tt0000001", selector: ".screen.title-page .empty .btn" },
-  "/preferences": { hash: "#/preferences", text: "Settings" },
-  "/settings": { hash: "#/settings", lands: "#/preferences", text: "Settings" },
-  "/you": { hash: "#/you", lands: null, text: "Settings" }, // (on a wide screen: Settings itself)
+  "/preferences": { hash: "#/preferences", phone: "#/you", text: "Settings" }, // (on a phone the groups of Settings stand on You)
+  "/settings": { hash: "#/settings", lands: "#/preferences", phone: "#/you", text: "Settings" },
+  "/you": { hash: "#/you", lands: "#/preferences/account", phone: "#/you", text: "Settings" },
   "/preferences/:group": { hash: "#/preferences/devices", text: "Devices" },
   "/wrapped": { hash: "#/wrapped", selector: ".screen.wrapped" }, // (an empty year, or the show)
   "/taste": { hash: "#/taste", text: "Pick a few you loved" },
@@ -102,7 +102,7 @@ const walk = (viewport, label) =>
         }
         await goto(r.hash, { selector: `#app ${r.selector || ".screen"}` });
         if (r.toast) await page.waitForFunction((t) => document.getElementById("toasts").innerText.includes(t), r.toast);
-        const lands = r.lands === undefined ? r.hash : r.lands;
+        const lands = viewport === PHONE && r.phone ? r.phone : r.lands === undefined ? r.hash : r.lands;
         if (lands) await page.waitForFunction((h) => location.hash === h, lands);
         if (r.text) await page.waitForFunction((t) => document.getElementById("app").innerText.includes(t), r.text);
         await waitForScreen(page);

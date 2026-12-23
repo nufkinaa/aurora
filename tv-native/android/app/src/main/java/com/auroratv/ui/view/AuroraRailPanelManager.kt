@@ -31,6 +31,9 @@ class AuroraRailPanelManager : ReactViewManager() {
   @ReactProp(name = "lite", defaultBoolean = false)
   fun setLite(view: ReactViewGroup, v: Boolean) { p(view).lite = v }
 
+  @ReactProp(name = "first", defaultInt = -1)
+  fun setFirst(view: ReactViewGroup, v: Int) { p(view).first = v }
+
   override fun onAfterUpdateTransaction(view: ReactViewGroup) {
     super.onAfterUpdateTransaction(view)
     p(view).applyProps()

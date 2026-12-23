@@ -115,6 +115,8 @@ self.addEventListener("activate", (e) => {
 
 self.addEventListener("message", (e) => {
   if (e.data && e.data.type === "precache") e.waitUntil(precache().catch(() => {}));
+  // the page is about to be loaded again (index.html): from the server, then
+  if (e.data && e.data.type === "anew") old = true;
   // a saved copy was removed (js/offline.js): its manifest is no longer the truth
   if (e.data && e.data.type === "offline-removed" && e.data.id) { manifests.delete(String(e.data.id)); opfsDirs.delete(String(e.data.id)); }
 });
@@ -349,7 +351,8 @@ self.addEventListener("backgroundfetchclick", (e) => e.waitUntil(self.clients.op
 // told to the one that is open, which goes over to it at its next change of screen, or at once if
 // nothing is drawn yet (index.html), and takes the copy's place with its files: an update is one
 // screen late, at most one visit. Asked to load again (the browser's button, a pull, the app's own
-// reload), or while the copy is known to be old, the page comes from the server, always.
+// reload), or while the copy is known to be old, the page comes from the server, always. (Safari does
+// not say that it loads again: the page says so before it does, "anew".)
 const KEPT_PAGE_MS = 7 * 24 * 3600 * 1000;
 let old = false;
 const keptPage = async (req) => {

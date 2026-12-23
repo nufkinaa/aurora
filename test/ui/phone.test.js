@@ -38,13 +38,13 @@ ui.test("320 px: the dock's five places fit and lead there, and every line of Yo
   };
   await fits("Home");
   for (const [ui, hash] of [["nav.search", "#/search"], ["nav.mylist", "#/list"], ["nav.downloads", "#/downloads"], ["nav.you", "#/you"], ["nav.home", "#/"]]) {
-    await page.locator(`#dock [data-ui="${ui}"]`).click();
+    await page.locator(`#dock [data-ui="${ui}"]:visible`).click();
     await page.waitForFunction((h) => (location.hash || "#/") === h && document.querySelector("#dock [aria-current]")?.getAttribute("href") === h, hash);
     await fits(hash);
   }
-  for (const [ui, to] of [["you.settings", "#/preferences"], ["child.open", ".ui-overlay"]]) {
+  for (const [ui, to] of [["settings.taste", "#/taste"], ["settings.group", "#/preferences/account"], ["child.open", ".ui-overlay"]]) {
     await goto("#/you");
-    await page.locator(`.you-lines [data-ui="${ui}"]`).click();
+    await page.locator(`.you [data-ui="${ui}"]`).first().click();
     if (to.startsWith("#")) { await page.waitForFunction((h) => location.hash === h, to); await fits(to); }
     else { await page.waitForSelector(to); await page.keyboard.press("Escape"); await page.waitForSelector(to, { state: "detached" }); }
   }
@@ -116,7 +116,7 @@ ui.test("an iPhone with an island, from the Home Screen: every screen starts cle
   await emulate(page, context, 59);
   await signIn(await freshProfile());
   const bad = [];
-  for (const route of ["#/", "#/movies", "#/list", "#/search", "#/search/Test", `#/movie/${lib.film1.id}`, `#/show/${lib.show.id}`, "#/calendar", "#/preferences", "#/new", "#/downloads", "#/you", "#/watched", "#/household", "#/group"]) {
+  for (const route of ["#/", "#/movies", "#/list", "#/search", "#/search/Test", `#/movie/${lib.film1.id}`, `#/show/${lib.show.id}`, "#/calendar", "#/preferences/subtitles", "#/new", "#/downloads", "#/you", "#/watched", "#/household", "#/group"]) {
     await goto(route);
     await page.evaluate(() => window.scrollTo(0, 0));
     let m = null;
@@ -160,9 +160,9 @@ ui.test("phone: every control on the main screens answers a finger in at least 4
     ["a library film", `#/movie/${lib.film1.id}`, ".title-page .btn"],
     ["a catalogue film", `#/discover/movie/${FILM}`, ".title-page .btn"],
     ["a show", `#/show/${lib.show.id}`, ".episodes .ep"],
-    ["Settings", "#/preferences", ".screen"],
+    ...["account", "watching", "subtitles", "downloads", "devices"].map((g) => [`Settings, ${g}`, `#/preferences/${g}`, ".set-main .line"]),
     ["Downloads", "#/downloads", ".screen"],
-    ["You", "#/you", ".you-lines .line"],
+    ["You", "#/you", ".you-rest .line"],
     ["Choose together", "#/group", ".screen .lobby"],
   ];
   const bad = [];
@@ -174,6 +174,21 @@ ui.test("phone: every control on the main screens answers a finger in at least 4
     if (short.length) bad.push(`${name}:\n  ${say(short)}`);
   }
   assert.deepEqual(bad, [], `controls a finger can miss:\n${bad.join("\n")}`);
+});
+
+ui.test("an iPhone, upright and on its side: no field is so small that Safari zooms the page into it", { viewport: { width: 852, height: 393 }, device: { screen: { width: 852, height: 393 }, userAgent: IPHONE, isMobile: true, hasTouch: true } }, async ({ page, signIn, freshProfile, goto }) => {
+  await signIn(await freshProfile());
+  const small = [];
+  for (const size of [{ width: 852, height: 393 }, PHONE]) {
+    await page.setViewportSize(size);
+    for (const hash of ["#/search", "#/taste", "#/pair"]) {
+      await goto(hash);
+      const fields = page.locator("input:not([type=checkbox], [type=radio], [type=range], [type=file]), textarea, select").locator("visible=true");
+      await fields.first().waitFor();
+      small.push(...await fields.evaluateAll((all, where) => all.filter((n) => parseFloat(getComputedStyle(n).fontSize) < 16).map((n) => `${where}: ${n.placeholder || n.name} ${getComputedStyle(n).fontSize}`), `${hash} at ${size.width}`));
+    }
+  }
+  assert.deepEqual(small, []);
 });
 
 ui.run({ concurrency: 3 });

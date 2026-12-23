@@ -4,25 +4,33 @@ import { hapticOnRelease } from "./ui.js";
 const HOLD_MS = 480;
 const MOVE_PX = 10;
 
-// Hold (touch and mouse alike) or right-click to do `onHold`. A hold that
-// fires swallows the click that would follow it, so the element's own press
-// never happens as well. `onHold({ x, y })`: where
-// it happened, or null from the keyboard (the menu key).
+// The finger that held lifts, and what comes of that is no press: not on the
+// card, and not on the sheet that has come up under it (a phone gives the click
+// to whatever lies there by then; an iPhone often sends none at all, so nothing
+// is kept waiting for one).
+const liftIsNoPress = () => {
+  const no = (e) => { if (e.isTrusted) { e.stopImmediatePropagation(); e.preventDefault(); } }; // (hapticOnRelease presses a switch of its own)
+  const off = () => { for (const [t, fn] of all) window.removeEventListener(t, fn, true); };
+  const lifted = () => setTimeout(off, 400);
+  const all = [["click", no], ["pointerdown", off], ["pointerup", lifted], ["pointercancel", lifted]];
+  for (const [t, fn] of all) window.addEventListener(t, fn, true);
+};
+
+// Hold (touch and mouse alike) or right-click to do `onHold`. `onHold({ x, y })`:
+// where it happened, or null from the keyboard (the menu key).
 export const attachHold = (node, onHold) => {
   let timer = null;
   let sx = 0, sy = 0;
-  let fired = false;
   let firedAt = -1e4;
   const cancel = () => { clearTimeout(timer); timer = null; };
   node.addEventListener("pointerdown", (e) => {
     if (e.button !== 0) return;
-    fired = false;
     sx = e.clientX; sy = e.clientY;
     cancel();
     timer = setTimeout(() => {
       timer = null;
-      fired = true;
       firedAt = performance.now();
+      liftIsNoPress();
       hapticOnRelease(); // the hold "lands", like Haptic Touch (an iPhone taps as the finger lifts)
       onHold({ x: sx, y: sy });
     }, HOLD_MS);
@@ -31,12 +39,6 @@ export const attachHold = (node, onHold) => {
     if (timer && Math.hypot(e.clientX - sx, e.clientY - sy) > MOVE_PX) cancel();
   });
   for (const ev of ["pointerup", "pointercancel", "pointerleave"]) node.addEventListener(ev, cancel);
-  node.addEventListener("click", (e) => {
-    if (!fired) return;
-    fired = false;
-    e.stopImmediatePropagation();
-    e.preventDefault();
-  }, true);
   node.addEventListener("contextmenu", (e) => {
     e.preventDefault();
     cancel();

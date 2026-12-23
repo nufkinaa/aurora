@@ -36,7 +36,7 @@ for (const [kind, k] of Object.entries(KINDS)) {
       external_ids: { imdb_id: `tt${String(id).padStart(7, "0")}` },
       // quality varies inside every neighbourhood: 5.6 … 8.5
       vote_average: 5.6 + ((i * 7) % 30) / 10, vote_count: 400 + ((i * 131) % 4000),
-      poster_path: "/p.jpg", overview: `A ${kind} story number ${i}.`,
+      poster_path: "/p.jpg", backdrop_path: "/b.jpg", overview: `A ${kind} story number ${i}.`,
       ...(i < 3 ? { belongs_to_collection: { id: 9000 + Object.keys(KINDS).indexOf(kind), name: `${kind} saga` } } : {}),
     }, "movie");
     RECS.push(rec);
@@ -156,27 +156,30 @@ test("rows: nothing watched, nothing twice across the whole set, every card says
   assert.ok(ids.every((id) => !watched.has(id)), "nothing they have finished");
   for (const r of built.rows) {
     assert.ok(r.title && r.reason, `${r.id}: a title and a reason`);
-    for (const s of r.items) assert.ok(typeof s.why === "string" && s.why.length > 8, `${r.id}/${s.id}: why`);
+    // ("Picked for you" says a reason or nothing: reason.js)
+    for (const s of r.items) assert.ok((r.id === "recommended" && s.why === null) || (typeof s.why === "string" && s.why.length > 8), `${r.id}/${s.id}: why`);
   }
 });
 
 test("rows: the kinds the owner asked for exist, and say what they are", () => {
-  const state = { titles: { ...finished(BY_KIND.heist.slice(5, 12)), ...finished(BY_KIND.space.slice(5, 9), 3) } };
+  const state = { titles: { ...finished(BY_KIND.heist.slice(5, 9)), ...finished(BY_KIND.space.slice(5, 9), 3) } };
   // (a 150-title catalogue: short rows, so the neighbourhoods are not used up
   // before the later rows are built — in a real pool the default sizes fit)
-  const built = rowsFor(state, { sizes: { recommended: 6, because: 5, theme: 6, person: 6, stretch: 8 } });
+  const built = rowsFor(state, { sizes: { recommended: 4, because: 5, theme: 6, person: 6, stretch: 8 } });
   const ids = built.rows.map((r) => r.id);
   assert.equal(ids[0], "recommended");
   const because = built.rows.find((r) => r.id.startsWith("because-"));
-  assert.ok(because, "a 'Because you finished …' row");
-  assert.match(because.title, /^Because you finished (heist|space) \d+$/);
+  assert.ok(because, "a 'Because you watched …' row");
+  assert.match(because.title, /^Because you watched (heist|space) \d+$/);
   assert.equal(because.anchor.imdbId, because.id.slice(8));
   const theme = built.rows.find((r) => r.id.startsWith("theme-"));
   assert.ok(theme, "a 'More <theme>' row");
   assert.match(theme.title, /^More /);
+  // …and each of its titles says why in a sentence, the same one the large picture would say
+  assert.ok(theme.items.every((s) => /^(You keep coming back to|Because you like) /.test(s.why)), theme.items[0].why);
   // every title in a theme row is solidly on that theme
   const slug = theme.id.slice(6);
-  assert.ok(theme.items.every((s) => (s.c.v.themes[slug] || 0) >= 1));
+  assert.ok(theme.items.every((s) => s.c.v.told.includes(slug)));
   const stretch = built.rows.find((r) => r.id === "stretch");
   assert.ok(stretch, "the exploration row");
   assert.equal(stretch.title, "Something different");
@@ -233,7 +236,7 @@ test("cold start: no history → the Settings picks + the household + quality; n
   const kinds = picks.rows[0].items.map((s) => kindOf(s.id));
   assert.ok(kinds.every((k) => k === "ghost" || k === "romcom"), `${kinds}`);
   assert.ok(kinds.includes("ghost") && kinds.includes("romcom"), "both picked genres are in the row");
-  assert.ok(picks.rows[0].items.every((s) => /^You like (Horror|Romance|Comedy|Mystery)$/.test(s.why)));
+  assert.ok(picks.rows[0].items.every((s) => /^Because you like (horror|romances|comedies|mysteries)$/.test(s.why)));
 
   const household = new Map(BY_KIND.family.slice(0, 6).map((r) => [r.id, 2]));
   const borrowed = rank.buildRows(modelOf({ titles: {} }), CANDS, { seed: "x", household });
@@ -254,4 +257,82 @@ test("a shared profile keeps both tastes in one row (the taste vector does not a
   const gho = kinds.filter((k) => k === "ghost").length;
   assert.ok(fam >= 4 && gho >= 4, `family ${fam}, ghost ${gho} of ${kinds.length}`);
   assert.ok(fam + gho >= kinds.length - 2, "and little else");
+});
+
+test("the large picture: two films seen are no reason to say 'you keep coming back to'; seen often, it may be said", () => {
+  const said = (state) => {
+    const m = modelOf(state);
+    const days = Array.from({ length: 14 }, (_, day) => rank.buildRows(m, CANDS, { seed: "p", lead: { who: "p", day, count: 5, ready: () => false } }).lead);
+    return days.flat().map((s) => s.why || "");
+  };
+  const two = said({ titles: finished(BY_KIND.ghost.slice(5, 7)), ratings: { [BY_KIND.ghost[5].id]: 5, [BY_KIND.ghost[6].id]: 5 } });
+  assert.ok(two.some((w) => /^Because you (loved|watched) ghost/.test(w)), two.join(" | "));
+  assert.deepEqual(two.filter((w) => /keep coming back|a lot of/.test(w)), []);
+  const many = said(GHOST_FAN);
+  assert.ok(many.some((w) => /^You keep coming back to (ghost stories|horror about possession)$|^Because you watch a lot of horror$/.test(w)), many.join(" | "));
+  // on My List, and never watched: nobody keeps coming back to that
+  const listed = said({ titles: finished(BY_KIND.heist.slice(5, 9)), watchlist: BY_KIND.ghost.slice(5, 11).map((r) => ({ imdbId: r.id, addedAt: NOW - DAY })) });
+  assert.deepEqual(listed.filter((w) => /ghost stories|possession|horror/.test(w)), []);
+});
+
+// Two titles, as the catalogue has them; everything else about them is bland.
+const { reasonOf, tieOf } = require("../src/media/recs/reason");
+let extra = 5000;
+const title = (name, genres, kw, more = {}) => {
+  const id = extra++;
+  const rec = fromTmdb({
+    id, title: name, release_date: `${more.year || 2010}-05-01`, status: "Released", genres: genres.map((g, i) => ({ id: i, name: g })),
+    keywords: { keywords: kw.map((k, i) => ({ id: 5000 + i, name: k })) }, credits: { crew: (more.by || []).map((d) => ({ id: d, name: `D ${d}`, job: "Director" })), cast: [] },
+    external_ids: { imdb_id: `tt${String(id).padStart(7, "0")}` }, vote_average: 7, vote_count: 900, overview: more.overview || "",
+    recommendations: { results: (more.recs || []).map((x) => ({ id: x, media_type: "movie", poster_path: "/p.jpg" })) },
+    ...(more.saga ? { belongs_to_collection: { id: more.saga, name: "Saga" } } : {}),
+    ...(more.cert ? { release_dates: { results: [{ iso_3166_1: "US", release_dates: [{ certification: more.cert }] }] } } : {}),
+  }, "movie");
+  return { id: rec.id, tm: id, rec, v: features.vectorOf(rec, stats) };
+};
+const why = (t, seen, kind = "finished", alsoLoved = undefined) => reasonOf({ c: t, nearest: [], alsoLoved }, { genreShare: {}, pos: seen.map((x) => ({ id: x.id, title: x.rec.title, v: x.v, eff: 1, kinds: new Set([kind]), why: `you finished ${x.rec.title}` })) });
+
+test("'Because you watched X' only when X is a reason somebody who knows both would accept", () => {
+  const severance = title("Severance", ["Drama", "Mystery", "Science Fiction"], ["office", "memory", "brain surgery"]);
+  const bloods = title("Blue Bloods", ["Crime", "Drama", "Mystery"], ["police", "police procedural", "police station"]);
+  assert.ok(features.similarity(severance.v, bloods.v) > 0.2, "the ranking finds them alike");
+  assert.equal(tieOf(severance.v, bloods.v), 0);
+  assert.equal(why(bloods, [severance]), null, "and nothing is better than something untrue");
+
+  const heat = title("Heat", ["Crime", "Drama"], ["heist", "bank robbery"], { by: [1] });
+  assert.equal(why(title("The Town", ["Crime", "Drama"], ["bank robber", "heist"], { by: [2] }), [heat]), "Because you watched Heat", "the same clear subject, the same kind of film");
+  assert.equal(why(title("Collateral", ["Crime", "Drama"], ["taxi"], { by: [1] }), [heat]), "Because you watched Heat", "the same maker");
+  assert.equal(why(title("Ronin", ["Crime", "Drama"], ["paris"], { recs: [heat.tm, 1, 2] }), [heat]), null, "recommended beside it, and not alike");
+  const [one, two] = [title("Saga I", ["Fantasy"], ["ring"], { saga: 77 }), title("Saga II", ["War"], ["siege"], { saga: 77 })];
+  assert.equal(why(two, [one]), "Because you watched Saga I");
+  // a children's film is no reason for one for grown-ups
+  const kids = title("The Incredibles", ["Animation", "Action"], ["superhero", "super power"], { cert: "G" });
+  const grown = title("Invincible", ["Animation", "Action"], ["superhero", "super power"], { cert: "R" });
+  assert.equal(why(grown, [kids]), null);
+  // Crime holds the thief and the detective alike: recommended beside each other is not enough there
+  const pair = (genre) => {
+    const thief = title("Lupin", [genre, "Drama"], ["heist", "thief"], { recs: [7001, 7002, 7003, 7004] });
+    const inspector = title("Inspector Morse", [genre, "Drama"], ["detective", "murder investigation"], { recs: [thief.tm, 7001, 7002, 7003, 7004] });
+    return tieOf(thief.v, inspector.v, 0.4);
+  };
+  assert.deepEqual([pair("Crime"), pair("Fantasy")], [0, 2]);
+  // a film made again is not suggested "because you watched" its own name
+  assert.equal(why(title("Saga I", ["Fantasy"], ["ring"], { saga: 77, year: 2026 }), [one]), null);
+});
+
+test("'Loved by fans of X' needs common ground, whatever the figures say", () => {
+  const others = title("The Others", ["Horror", "Mystery"], ["ghost"]);
+  const say = (t) => why(t, [others], "finished", "People who loved The Others also loved this");
+  assert.equal(say(title("The Sixth Sense", ["Mystery", "Drama"], ["boy"])), "Loved by fans of The Others");
+  assert.equal(say(title("Shrek", ["Animation", "Comedy"], ["ogre"])), null);
+});
+
+test("'You keep coming back to …' only when the title clearly carries it, and three they have watched do", () => {
+  const seen = ["one", "two", "three"].map((n, i) => title(n, ["Drama"], ["alien", "first contact", "alien invasion"], { year: 1970 + i * 10 }));
+  const loose = title("Wildwood", ["Animation", "Fantasy"], ["alien", "forest"], { overview: "A girl looks for her brother in a forest." });
+  const sure = title("Contact", ["Romance"], ["extraterrestrial", "alien contact"]);
+  assert.equal(why(sure, seen), "You keep coming back to stories about aliens");
+  assert.equal(why(loose, seen), null, "one word of the catalogue is not enough");
+  assert.equal(why(sure, seen.slice(1)), null, "two are not 'keep coming back'");
+  assert.equal(why(sure, seen, "listed"), null, "on My List is not watched");
 });

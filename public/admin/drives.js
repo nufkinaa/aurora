@@ -58,7 +58,7 @@ const tuneSheet = (d, p, s) => sheet(() => {
   if (p.problem || p.watching) return h`<h2>Not now</h2><p>${p.problem || "Somebody is watching from this drive. Try again when nobody is."}</p>${buttons(btn("close", "Done", { cls: "white" }))}`;
   if (p.already) return h`<h2>It is tuned already</h2>${p.canRevert ? h`<p>Before: ${p.originalOptions}</p>` : ""}${buttons(p.canRevert ? btn("revert", "Put it back as it was", { cls: "glass" }) : "", btn("close", "Done", { cls: "white" }))}`;
   return h`<h2>Tune ${nm(name(d))}?</h2><p>Bigger reads and writes, four connections, and a drive that stops answering no longer holds everything up. Nobody can watch from it for about three minutes. Aurora measures it before and after.</p>
-    <details><summary>What exactly changes</summary><pre>${[...(p.remove || []).map((x) => `- ${x}`), ...(p.add || []).map((x) => `+ ${x}`)].join("\n")}</pre></details>${buttons(btn("close", "Cancel", { cls: "glass" }), btn("go", "Tune it", { cls: "white" }))}`;
+    <details><summary>What exactly changes</summary><pre>${[...(p.remove || []).map((x) => `- ${x}`), ...(p.add || []).map((x) => `+ ${x}`)].join("\n")}</pre></details>${buttons(btn("close", "Cancel", { cls: "quiet" }), btn("go", "Tune it", { cls: "white" }))}`;
 }, {
   copy: () => copy(`${p.setup.commands.join("\n")}\n`),
   go: async ({ sheet: x }) => { await post("/api/admin/drives/tune", { id: d.id }); x.close(); toast("Tuning. About three minutes"); s.load({ quiet: true }); },

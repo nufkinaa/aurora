@@ -27,6 +27,8 @@ internal class ShadowLayer(context: Context) : ReactViewGroup(context) {
     inner.isFocusable = false
     inner.isClickable = false
     inner.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+    outlineProvider = null
+    inner.outlineProvider = null
     addView(inner)
   }
 
