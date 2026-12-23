@@ -518,3 +518,35 @@ test('…and on a phone it is the phone’s', async () => {
   await wait(21000);
   expect(sent[0].tel?.e?.map(e => (e as {r?: string}).r)).toEqual(['phone:start']);
 });
+
+/** The real wall, and somebody without a password chosen on it. */
+const choose = async (id: string, mustReset: boolean) => {
+  const React = require('react') as typeof import('react');
+  const {act, create} = require('react-test-renderer') as typeof import('react-test-renderer');
+  const {api} = require('../../src/api') as typeof import('../../src/api');
+  jest.spyOn(api, 'profiles').mockResolvedValue([]);
+  jest.spyOn(api, 'unlock').mockResolvedValue({token: 't', mustReset} as never);
+  const {useProfileWall} = require('../../src/profileWall') as typeof import('../../src/profileWall');
+  let wall: ReturnType<typeof useProfileWall> | undefined;
+  const Wall = () => ((wall = useProfileWall(() => {})), null);
+  await act(async () => void create(React.createElement(Wall)));
+  await act(async () => void (await wall!.open({id, name: id} as never)));
+};
+test.each([
+  [true, []],
+  [false, [700]],
+])('from the wall to Home is not timed over a new password that had to be chosen first (%s)', async (mustReset, want) => {
+  const {tel, enter, change, tell} = boot();
+  await wait(1500);
+  change();
+  await choose('ann', mustReset);
+  change();
+  if (mustReset) await wait(90000);
+  enter('ann');
+  tel.setScreen('tv:home');
+  await wait(700);
+  tel.homeUsable();
+  await wait(100);
+  await tell();
+  expect(timed('gate_home')).toEqual(want);
+});

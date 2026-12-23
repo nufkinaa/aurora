@@ -107,7 +107,7 @@ export function useProfileWall(onChosen: OnChosen) {
     try {
       const res = await api.unlock(p.id, pw, withPin || undefined);
       if (res.token) {
-        profilePicked(); // [analytics] profile accepted → Home usable, as a timing
+        if (!res.mustReset) profilePicked(); // [analytics] profile accepted → Home usable, as a timing (a new password to choose comes before Home)
         // Remember it for this TV before handing control up, so the next visit
         // to the gate lands straight on the profile actually used here.
         await pushRecentProfile(p.id);
