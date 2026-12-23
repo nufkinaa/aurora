@@ -24,7 +24,8 @@ const DAY = 86400e3;
 const RETURN_GAP_MS = 2 * 3600e3;   // connected this long after the last play = came back
 const PLAY_MIN_S = 3;               // the position moved forward at least this much = it played
 const BACKFILL_MIN_S = 60;          // the history already there: a minute in, or finished
-const SAVE_EVERY_MS = 10 * 60e3;    // plays and connections are written at most this often per row
+const SAVE_EVERY_MS = 10 * 60e3;    // a connection is written at most this often per person
+const SAVE_WITHIN_MS = 5 * 60e3;    // plays and connections wait for each other this long: one write for everybody
 const REMOVED_MAX = 300;
 const REMOVED_KEEP_MS = 180 * DAY;
 const BOOST_KEEP_MS = 400 * DAY;
@@ -88,6 +89,8 @@ const dayText = (ms, now) => {
 };
 const daysSince = (t, now) => Math.max(0, Math.floor((now - t) / DAY));
 const daysWord = (n) => (n === 1 ? "1 day" : `${n} days`);
+// "torrent|…", "stream|…": what was played was no file of the library (its title's key says what it was)
+const noFile = (id) => String(id).includes("|");
 const newer = (a, b) => (!a ? b || null : !b ? a : (b.at || 0) > (a.at || 0) ? b : a);
 
 // The title key a download job is for ("tt1" / "tt1:2:5"); a season pack
@@ -330,6 +333,7 @@ const make = (deps) => {
     return x;
   };
   const save = () => d.store.save();
+  const saveSoon = () => d.store.save({ within: SAVE_WITHIN_MS });
   const log = (m) => d.log(`[cleanup] ${m}`);
   const settings = () => readSettings(d.settingsData());
   const personName = (pid) => { const p = d.people().find((x) => x.id === pid); return p ? p.name : pid; };
@@ -345,6 +349,7 @@ const make = (deps) => {
       let last = null;
       const played = (row) => row && row.updatedAt > 0 && !row.marked && (row.finished || (row.position || 0) >= BACKFILL_MIN_S);
       const note = (id, row) => {
+        if (noFile(id)) return;
         const cur = x.plays[id];
         if (!cur || cur.at < row.updatedAt) { x.plays[id] = { at: row.updatedAt, by: p.id }; plays++; }
       };
@@ -413,7 +418,7 @@ const make = (deps) => {
     if (t > was) x.lastSeen[pid] = t;
     const lp = x.lastPlay[pid];
     if (lp && t - lp.at > RETURN_GAP_MS && !isBack(pid)) return void recordReturn(pid, t);
-    if (t - was > SAVE_EVERY_MS) save();
+    if (t - was > SAVE_EVERY_MS) saveSoon();
   };
   // A progress save: did it play? (`prev` is the row before this save)
   const notePlay = (pid, itemId, prev, position, meta, t = d.now()) => {
@@ -423,13 +428,11 @@ const make = (deps) => {
     const x = data();
     let key = null;
     try { key = d.titleKeyFor(itemId, meta) || null; } catch {}
-    const before = x.plays[itemId];
-    const lp = x.lastPlay[pid];
-    x.plays[itemId] = { at: t, by: pid };
+    if (!noFile(itemId)) x.plays[itemId] = { at: t, by: pid };
     if (key) x.plays[key] = { at: t, by: pid };
     x.lastPlay[pid] = { itemId, key, at: t };
     x.lastSeen[pid] = Math.max(x.lastSeen[pid] || 0, t);
-    if (!before || t - before.at > SAVE_EVERY_MS || !lp || lp.itemId !== itemId) save();
+    saveSoon();
     return true;
   };
   const noteUpload = (absPath, t = d.now()) => {
@@ -483,6 +486,7 @@ const make = (deps) => {
     const x = data();
     // forget what is long past
     for (const [k, b] of Object.entries(x.boosts)) if (now - b.at > BOOST_KEEP_MS) delete x.boosts[k];
+    for (const k of Object.keys(x.plays)) if (noFile(k)) delete x.plays[k];
     for (const u of d.uploadsDone()) if (u.path && !x.uploads[d.norm(u.path)]) { x.uploads[d.norm(u.path)] = u.at || now; save(); }
     const people = d.people().map((p) => ({
       id: p.id, name: p.name, lastPlay: x.lastPlay[p.id] || null, returned: x.returns[p.id] || null,

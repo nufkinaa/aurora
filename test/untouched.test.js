@@ -32,7 +32,7 @@ const world = (o = {}) => {
     access: o.access || {},
     sessions: o.sessions || {},
     settings: o.settings || {},
-    store: { data: o.data || {}, saves: 0, save() { this.saves++; } },
+    store: { data: o.data || {}, saves: 0, waits: [], save(opts) { this.saves++; this.waits.push((opts && opts.within) || 0); } },
     logs: [],
   };
   w.u = U.make({
@@ -176,6 +176,19 @@ test("downloading, being moved, a drive not answering: held, never offered", () 
     ["f1", "a download for it is on its way"], ["f2", "being moved to another drive"], ["f3", "its drive is not answering"],
   ]);
   for (const id of ["f1", "f2", "f3"]) assert.ok(g.keepIds.has(id), `${id} is kept out of every other list too`);
+});
+
+test("a play waits to be written together with the others; what the admin does is written at once", () => {
+  const w = world({ items: [film("f1", "Film")] });
+  w.u.notePlay("pa", "f1", { position: 0 }, 30, null, w.now); // (the first call also takes over the history that is there)
+  w.store.waits.length = 0;
+  w.u.notePlay("pa", "f1", { position: 30 }, 45, null, w.now);
+  w.u.notePlay("pb", "torrent|abc|0", { position: 0 }, 30, null, w.now);
+  assert.ok(w.store.waits.length && w.store.waits.every((ms) => ms >= 60e3), JSON.stringify(w.store.waits));
+  assert.deepEqual(Object.keys(w.store.data.plays).filter((k) => k.includes("|")), [], "nothing asks for a played source again: not kept");
+  assert.equal(w.store.data.lastPlay.pb.itemId, "torrent|abc|0", "who played what last is");
+  w.u.pin("f1", true, { name: "Film", kind: "movie" });
+  assert.equal(w.store.waits.at(-1), 0);
 });
 
 test("downloads are looked up by file and title, not compared with every file of the library", () => {
