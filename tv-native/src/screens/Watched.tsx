@@ -2,6 +2,7 @@
 // "Clear everything" asks once.
 import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {FlatList, Image, StyleSheet, View} from 'react-native';
+import {useIsFocused} from '@react-navigation/native';
 import {NativeStackScreenProps} from '@react-navigation/native-stack';
 import Btn from '../components/Btn';
 import Line from '../components/Line';
@@ -25,21 +26,19 @@ const POSTER_W = 30;
 const POSTER_H = 44;
 
 type Node = {requestTVFocus: () => void};
+/** The new answer, in the order that stands here: the title one comes back from does not move under the remote. */
+const inPlace = (was: WatchedTitle[], now: WatchedTitle[]) => {
+  const fresh = new Map(now.map(x => [x.key, x]));
+  const stay = was.filter(x => fresh.has(x.key)).map(x => fresh.get(x.key)!);
+  const old = new Set(stay);
+  return [...now.filter(x => !old.has(x)), ...stay];
+};
 
 export default function Watched({navigation}: NativeStackScreenProps<RootStackParamList, 'Watched'>) {
   const {profileId} = useApp();
   const kid = !!useMe(profileId)?.kids;
   const {safeBottom} = useTvMetrics();
   const [items, setItems] = useState<WatchedTitle[] | null | 'failed'>(null);
-  const load = useCallback(() => {
-    setItems(null);
-    api
-      .watchHistory(profileId)
-      .then(r => setItems(r.items || []))
-      .catch(() => setItems('failed'));
-  }, [profileId]);
-  useEffect(load, [load]);
-  useRouteShown(items !== null);
   const list = Array.isArray(items) ? items : [];
   const claim = useListClaim('watched', list.length > 0);
 
@@ -47,8 +46,29 @@ export default function Watched({navigation}: NativeStackScreenProps<RootStackPa
   const nodes = useRef(new Map<string, Node | null>());
   const next = useRef<Node | null>(null);
   useFocusFallback(next as React.RefObject<Node>);
+  const goes = (one: WatchedTitle) => {
+    const i = list.findIndex(x => x.key === one.key);
+    const near = list[i + 1] || list[i - 1];
+    next.current = (near && nodes.current.get(near.key)) || null;
+  };
+
+  // Read on every return (it was watched to its end since, or is not watched after all); what is shown
+  // stays until then.
+  const live = useIsFocused();
+  const load = useCallback(() => {
+    setItems(was => (Array.isArray(was) ? was : null));
+    api
+      .watchHistory(profileId)
+      .then(({items: now = []}) => setItems(was => (Array.isArray(was) ? inPlace(was, now) : now)))
+      .catch(() => setItems(was => (Array.isArray(was) ? was : 'failed')));
+  }, [profileId]);
+  useEffect(() => {
+    if (live) load();
+  }, [live, load]);
+  useRouteShown(items !== null);
 
   const open = (one: WatchedTitle) => {
+    goes(one); // (it may be gone from the list when one comes back)
     const item = {
       id: one.libraryId || one.imdbId!,
       type: one.type,
@@ -61,18 +81,16 @@ export default function Watched({navigation}: NativeStackScreenProps<RootStackPa
     openItem(navigation, item);
   };
   const remove = async (one: WatchedTitle) => {
-    const i = list.indexOf(one);
-    const near = list[i + 1] || list[i - 1];
-    next.current = (near && nodes.current.get(near.key)) || null;
-    setItems(was => (Array.isArray(was) ? was.filter(x => x !== one) : was));
+    goes(one);
+    setItems(was => (Array.isArray(was) ? was.filter(x => x.key !== one.key) : was));
     try {
       await api.forgetHistory(profileId, one.key);
     } catch {
       // (this one alone comes back, where it was: another may have gone, or be on its way out)
-      const under = new Set(list.slice(i + 1));
+      const under = new Set(list.slice(list.indexOf(one) + 1).map(x => x.key));
       setItems(was => {
         if (!Array.isArray(was)) return was;
-        const at = was.findIndex(x => under.has(x));
+        const at = was.findIndex(x => under.has(x.key));
         return at < 0 ? [...was, one] : [...was.slice(0, at), one, ...was.slice(at)];
       });
       showToast("Couldn't remove it. Try again.");

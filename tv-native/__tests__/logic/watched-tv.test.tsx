@@ -4,8 +4,7 @@ import TestRenderer, {act} from 'react-test-renderer';
 
 jest.mock('react-native', () => {
   const R = jest.requireActual('react');
-  type List = {data: {key: string}[]; renderItem: (o: {item: unknown; index: number}) => unknown};
-  return {...jest.requireActual('./rn-stub.js'), FlatList: (p: List) => p.data.map((item, index) => R.createElement(R.Fragment, {key: item.key}, p.renderItem({item, index})))};
+  return {...jest.requireActual('./rn-stub.js'), FlatList: (p: {data: {key: string}[]; renderItem: (o: object) => unknown}) => p.data.map((item, index) => R.createElement(R.Fragment, {key: item.key}, p.renderItem({item, index})))};
 });
 function mockHost(name: string) {
   const R = jest.requireActual('react');
@@ -46,7 +45,7 @@ const mount = async (items: object[]) => {
 const all = (name: string) => r.root.findAll(n => (n.type as unknown) === name).map(n => n.props);
 const lines = () => all('Line').map(p => p.label);
 const press = (title: string) => act(async () => all('Line').find(p => p.label === title)!.onPress());
-const choose = (label: string) => act(async () => mockOpen.mock.calls[mockOpen.mock.calls.length - 1][0].items.find((i: {label: string}) => i.label === label).onPress());
+const choose = (label: string) => act(async () => void mockOpen.mock.calls[mockOpen.mock.calls.length - 1][0].items.find((i: {label: string}) => i.label === label).onPress());
 
 beforeEach(() => {
   jest.useFakeTimers();
@@ -89,4 +88,32 @@ test('two taken off one after the other while the server is away: both come back
   await act(async () => fail[1](new Error('away')));
   expect(lines()).toEqual(['Heat', 'Dune', 'Alien']);
   expect(mockToast).toHaveBeenCalledTimes(2);
+});
+
+const away = async () => {
+  mockLive = false;
+  await act(async () => r.update(screen()));
+};
+const back = async () => {
+  mockLive = true;
+  await act(async () => r.update(screen()));
+};
+test('back from a title: what was watched since stands there, and no line moved', async () => {
+  const old = Date.now() - 20 * 86400000;
+  await mount([film('Heat', {at: old}), film('Dune', {at: old, finished: false}), film('Alien', {at: old})]);
+  const says = () => all('Line').map(p => [p.label, p.sub, p.value]);
+  expect(says()[1]).toEqual(['Dune', 'Not finished', '3 weeks ago']);
+  await away();
+  mockApi.watchHistory.mockResolvedValue({items: [film('Jaws'), film('Dune'), film('Heat', {at: old})]});
+  await back();
+  expect(says()).toEqual([
+    ['Jaws', null, 'Just now'],
+    ['Heat', null, '3 weeks ago'],
+    ['Dune', null, 'Just now'],
+  ]);
+  // (no answer: the list stays)
+  await away();
+  mockApi.watchHistory.mockRejectedValue(new Error('away'));
+  await back();
+  expect(lines()).toEqual(['Jaws', 'Heat', 'Dune']);
 });
