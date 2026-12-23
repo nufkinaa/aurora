@@ -8,10 +8,12 @@
 // lib/inuse.js. Which copy may go: deletable().
 const fs = require("fs");
 const path = require("path");
-const { pathKey, nameKey: norm } = require("../lib/util");
+const { nameKey } = require("../lib/util");
+const norm = (title) => nameKey(String(title || "").replace(/['’]/g, ""), " ");
 
 const LIVE = ["pending", "approved", "downloading", "done"];
 
+const { pathKey } = require("../lib/util"); // (paths compare the way the file system does)
 
 // "1080p" from what the file really is (its probed size: a film in wide format is
 // 1920x800), else from its name, else from what the download said it was.
