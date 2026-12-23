@@ -232,7 +232,6 @@ const suite = (opts = {}) => {
     srv.profiles = {};
     ctx.srv = srv;
     if (opts.setup) await opts.setup(srv);
-    await fetch(srv.url).then((res) => res.text()); // (the first page waits for the site's code to be packed: most of a minute on a full machine)
     ctx.browser = await launchBrowser();
   });
 
@@ -368,8 +367,9 @@ const suite = (opts = {}) => {
   let ran = false;
   const run = ({ concurrency = 1 } = {}) => {
     ran = true;
-    describe(file, { concurrency }, () => {
-      for (const [name, o, body] of queue.splice(0)) test(name, o, body);
+    // (WebKit draws here without the graphics card: one page at a time, and time for it)
+    describe(file, { concurrency: safari.on ? 1 : concurrency }, () => {
+      for (const [name, o, body] of queue.splice(0)) test(name, { ...o, timeout: o.timeout * (safari.on ? 3 : 1) }, body);
     });
   };
   // a file that declares tests and never hands them over would "pass" with
