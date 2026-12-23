@@ -46,7 +46,7 @@ async function readList(profileId: string, first: boolean): Promise<MyListData> 
   if (!old) days.then(cal => cal && kept && who === turnOf && (kept = {...kept, cal, calAt: Date.now()}));
   const [list, state, now] = await Promise.all([
     api.myList(profileId),
-    api.state(profileId).catch(() => null),
+    api.state(profileId).catch(() => kept?.state ?? null),
     first ? Promise.race([days, new Promise<null>(r => setTimeout(() => r(null), CALENDAR_WAIT))]) : null,
   ]);
   const was = kept || {cal: now, calAt: now ? Date.now() : 0};

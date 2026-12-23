@@ -107,6 +107,19 @@ test('what was taken off while the list was being read stays off', async () => {
   expect(names()).toEqual(['b']);
 });
 
+test('a watched film stays with the watched when how far each is cannot be read', async () => {
+  mockState.mockResolvedValue({progress: {a: {position: 90, duration: 100, finished: true}, b: {position: 50, duration: 100}}});
+  await enter();
+  const lots = () => {
+    const {next, seen} = lotsOf(l.data!, l.view);
+    return [next.map(i => [i.id, i.progress?.position]), seen.map(i => i.id)];
+  };
+  expect(lots()).toEqual([[['b', 50]], ['a']]);
+  mockState.mockRejectedValue(new Error('no line'));
+  await act(async () => void (await l.read()));
+  expect(lots()).toEqual([[['b', 50]], ['a']]);
+});
+
 test('back with nothing watched since, the page is the same; with something, it is not', async () => {
   const state = () => ({progress: {b: {position: 50, duration: 100, updatedAt: 1}}, episodeProgress: {}, streamProgress: {}, ratings: {}});
   mockList.mockImplementation(async () => ({items: [film('a'), film('b')]}));
