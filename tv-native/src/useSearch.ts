@@ -99,7 +99,7 @@ export function useSearch(profileId: string) {
 
       const films = async () => {
         if (!asks.current || !(await canAsk()) || !live()) return false;
-        const title = /\b(show|shows|series|tv)\b/i.test(text) ? 'Shows like that' : 'Films like that';
+        const title = /\b(show|shows|series|tv)\b/i.test(text) ? 'Shows like that' : 'Movies like that';
         const say = (state: Films['state'], items: HeroItem[] = []) => live() && add({films: {title, items, state}});
         try {
           let items = answers.get(text);

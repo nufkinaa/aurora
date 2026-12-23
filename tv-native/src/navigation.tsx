@@ -108,7 +108,7 @@ export type RootStackParamList = {
   Watched: undefined;
   YourFace: undefined;
   // A show with `season` and `episode` opens at that episode. `save`: Play was pressed on a list, for that
-  // episode or for the film; the page carries it out. `versions`: "Other versions" was, in the player: the
+  // episode or for the film; the page carries it out. `versions`: "Versions" was, in the player: the
   // page opens on them.
   Detail: {item: HeroItem; save?: boolean; versions?: boolean};
   // [franchise] a franchise's titles in order (Watch in order)

@@ -29,7 +29,7 @@ module.exports = {
   "choose.open": "wtp",
   "choose.play": "wtp",
   "choose.retry": "wp",
-  "choose.together": "wtp", // Choose with others
+  "choose.together": "wtp", // Choose together
   // calendar (the Calendar screen: public/js/screens/calendar.js, tv-native screens/Calendar.tsx, phone/screens/Calendar.tsx)
   "calendar.day": "wtp", // a day of the month grid
   "calendar.month": "wtp", // the previous / next month arrows
@@ -231,7 +231,7 @@ module.exports = {
   "player.franchise.play": "wtp",
   "player.upnext.dismiss": "wtp",
   "player.upnext.play": "wtp",
-  "player.versions": "wtp", // Other versions: the title's page, at its versions
+  "player.versions": "wtp", // Versions: the title's page, at its versions
   "player.wrong": "wtp",
   "player.xray": "wtp",
   // profile

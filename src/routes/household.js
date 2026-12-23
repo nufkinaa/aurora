@@ -141,7 +141,7 @@ router.post("/api/profiles/:id/recommend", gate, (req, res) => {
   // one line the app can show as it is
   const sentNames = r.sent.map((s) => s.name);
   const line = r.sent.length
-    ? `Recommended to ${household.names(sentNames)}`
+    ? `Sent to ${household.names(sentNames)}`
     : (r.refused[0] && r.refused[0].line) || "Nothing was sent";
   // 200 either way: a refusal is an answer to show, not a failure (the
   // apps read `sent` / `refused`)

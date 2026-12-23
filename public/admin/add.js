@@ -111,7 +111,7 @@ const itemView = (it, i, roots) => {
   const folders = it.show ? roots.shows : roots.movies;
   return h`<div class="item" data-k="i${i}">
     ${it.video ? h`<p class="lead">${nm(it.video.name)}, ${bytes(it.video.size)}${it.subs.length ? `, with ${it.subs.length === 1 ? "its subtitles" : `${it.subs.length} subtitle files`}` : ""} ${btn("drop", "Leave out", { id: i, cls: "link" })}</p>` : ""}
-    ${words(`kind${i}`, it.show ? "show" : "film", [["film", "A film"], ["show", "An episode"]])}
+    ${words(`kind${i}`, it.show ? "show" : "film", [["film", "A movie"], ["show", "An episode"]])}
     <div class="fields">${field(i, "title", it.show ? "Show" : "Title", it.title, 'maxlength="120"')}${field(i, "year", "Year", it.year, 'inputmode="numeric" maxlength="4"')}
     ${it.show ? h`${field(i, "season", "Season", it.season, 'inputmode="numeric" maxlength="2"')}${field(i, "episode", "Episode", it.episode, 'inputmode="numeric" maxlength="3"')}` : ""}</div>
     ${folders.length > 1 ? row({ ic: "drive", name: "Where", act: pick(`root${i}`, it.root, folders.map((f, x) => [x, f]), "Where") }) : ""}

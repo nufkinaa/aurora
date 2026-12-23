@@ -67,3 +67,9 @@ test("genre shelves: the picked ones first, then the biggest, best rated first",
   assert.deepEqual(out.map((r) => r.title), ["Comedy", "Crime", "Horror"]);
   assert.deepEqual(titles(out[1]), ["tt2", "tt3", "tt1"]);
 });
+
+test("a small library (or a child's) still has a row; a full Home does not get it", () => {
+  const all = (n) => (n < 3 ? { id: "all", title: "Movies and shows", min: 1, items: row("all", 300, 2).items } : null);
+  assert.deepEqual(compose([row("a", 1, 2), all]).map((r) => r.id), ["all"]);
+  assert.deepEqual(compose([row("a", 1, 6), row("b", 20, 6), row("c", 40, 6), all]).map((r) => r.id), ["a", "b", "c"]);
+});

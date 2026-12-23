@@ -57,7 +57,7 @@ export const setInMyList = async (item, on, { quiet = false } = {}) => {
   writing++;
   try {
     await api.toggleWatchlist(state.profile.id, refOf(item), on);
-    if (!quiet) toast(on ? "On My List" : "Off My List", null, on ? null : { label: "Undo", onClick: () => setInMyList(item, true, { quiet: true }) });
+    if (!quiet) toast(`${item.showTitle || item.title || "It"} is ${on ? "on" : "off"} My List`, null, on ? null : { label: "Undo", onClick: () => setInMyList(item, true, { quiet: true }) });
     return true;
   } catch {
     mark(!on);

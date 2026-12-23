@@ -62,7 +62,7 @@ function More({page}: {page: TitlePage}) {
           />
         ),
         place.resume && <Line key="restart" icon="refresh" label="Start from the beginning" uiId="detail.restart" onPress={now(() => page.play(ep, true))} />,
-        !!rate && <Line key="recommend" icon="send" label="Recommend to someone" uiId="detail.recommend" onPress={then(() => openRecommend(asCard(t), t.imdbId))} />,
+        !!rate && <Line key="recommend" icon="send" label="Share" uiId="detail.recommend" onPress={then(() => openRecommend(asCard(t), t.imdbId))} />,
         page.notForMe && <Line key="not" icon="close" label={HH.notForMe} uiId="detail.hh.dismiss" onPress={now(page.notForMe)} />,
         !!file && canReplace(page, file.id) && (
           <Line key="wrong" icon="warning" label={`Something wrong with ${at || 'this one'}?`} uiId="detail.replace" onPress={then(() => openReplace({libraryId: file.id, title: at ? `${t.name}, ${at}` : t.name}))} />

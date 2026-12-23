@@ -254,7 +254,7 @@ export const renderHome = async (root) => {
     if (top || home.rows.some((r) => (r.items || []).length)) { nothing?.remove(); nothing = null; }
     else if (!nothing) under.before(nothing = emptyState({
       title: kids ? "Nothing for this age yet" : "Nothing here yet",
-      text: kids ? "Titles that fit appear here by themselves." : "Films and shows appear here as soon as they are in the library.",
+      text: kids ? "Titles that fit appear here by themselves." : "Movies and shows appear here as soon as they are in the library.",
     }));
   };
   paintNothing(data);
@@ -263,7 +263,7 @@ export const renderHome = async (root) => {
   const parties = el("div", { class: "notes" });
   under.append(parties);
   const paintParties = (list) => parties.replaceChildren(...(list || []).filter((p) => p.code).map((p) =>
-    el("div", { class: "note" }, el("button", { type: "button", class: "note-go focusable", "data-ui": "home.party", onclick: () => navigate(`#/party/${p.code}`) },
+    el("div", { class: "note" }, el("button", { type: "button", class: "note-go focusable", "data-ui": "home.party", "data-party": p.code, onclick: () => navigate(`#/party/${p.code}`) },
       el("span", { html: icons.people, class: "note-icon", "aria-hidden": "true" }),
       el("span", { class: "note-words" }, p.mine ? `You are watching ${p.title} together` : `${p.host} is watching ${p.title}`),
       el("b", {}, "Join")))));
@@ -274,7 +274,12 @@ export const renderHome = async (root) => {
   const watched = [state.progress, state.streamProgress, state.episodeProgress].some((p) => p && Object.keys(p).length);
   const promo = watched && !isKids() && wrappedPromo(state.profile); // the year, until 1 January; it stands after the first row
   if (promo) promo.classList.add("home-year");
-  under.append(rowsHost, ...(promo ? [promo] : []), el("a", { class: "btn focusable home-choose", href: "#/choose", "data-ui": "home.choose" }, "Help me choose")); // (screens/choose.js)
+  under.append(rowsHost, el("a", { class: "btn focusable home-choose", href: "#/choose", "data-ui": "home.choose" }, "Help me choose")); // (screens/choose.js)
+
+  const placeYear = () => {
+    const first = promo && rowsHost.querySelector("[data-row-id]");
+    if (first && first.nextElementSibling !== promo) first.after(promo);
+  };
 
   // Progressive render: the first few shelves fill the space under the hero
   // and paint immediately; the rest (offscreen) are appended one-per-frame so
@@ -289,7 +294,7 @@ export const renderHome = async (root) => {
     const node =
       r.id === CW && state.profile
         ? continueRow(r.title, r.items, { eagerCards })
-        : shelfRow(r.title, r.items, { eagerCards });
+        : shelfRow(r.title, r.items, { eagerCards, ...(r.id === "household" && { words: (x) => x.meta }) }); // (who it is from)
     if (node) {
       node.dataset.rowId = r.id;
       node.dataset.kind = r.id === "continue" ? "continue" : "shelf";
@@ -321,6 +326,7 @@ export const renderHome = async (root) => {
     const token = ++renderToken;
     rowsHost.innerHTML = "";
     rows.slice(0, EAGER_ROWS).forEach((r, i) => place(buildRow(r, i), r));
+    placeYear();
     // (the cards of these that are in view are asked for now; the rest wait
     // until the pictures on screen are in — ui.js)
     releaseInView(rowsHost);
@@ -419,12 +425,14 @@ export const renderHome = async (root) => {
     // already where it belongs is never re-inserted: that resets a scroller)
     let cursor = rowsHost.firstElementChild;
     for (const node of nodes) {
+      if (promo && cursor === promo) cursor = promo.nextElementSibling;
       if (node === cursor) { cursor = node.nextElementSibling; continue; }
       const x = node.querySelector(".row-scroller");
       const keepX = x ? x.scrollLeft : 0;
       rowsHost.insertBefore(node, cursor);
       if (x && Math.abs(x.scrollLeft - keepX) > 2) x.scrollTo({ left: keepX, behavior: "instant" });
     }
+    placeYear();
   };
   let idleTimer = 0;
   let viewTimer = 0;

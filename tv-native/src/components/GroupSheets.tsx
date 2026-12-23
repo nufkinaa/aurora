@@ -80,7 +80,7 @@ export function AddSheet({code, onAdded, onClose}: {code: string; onAdded: () =>
   return (
     <Sheet title="Add a title" sub="It counts as your yes." width={400} onClose={onClose}>
       <View style={styles.search}>
-        <Field value={q} onChangeText={setQ} accessibilityLabel="A film or a show" placeholder="A film or a show" autoCorrect={false} returnKeyType="search" maxLength={80} />
+        <Field value={q} onChangeText={setQ} accessibilityLabel="A movie or a show" placeholder="A movie or a show" autoCorrect={false} returnKeyType="search" maxLength={80} />
       </View>
       {hits?.map(h => {
         const src = artSrc(h.poster, 34).src;
@@ -88,7 +88,7 @@ export function AddSheet({code, onAdded, onClose}: {code: string; onAdded: () =>
           <Line
             key={h.key}
             label={h.title}
-            sub={[h.type === 'show' ? 'Show' : 'Film', h.year].filter(Boolean).join(', ')}
+            sub={[h.type === 'show' ? 'Show' : 'Movie', h.year].filter(Boolean).join(', ')}
             value={h.inDeck || added[h.key] ? 'In' : 'Add'}
             leading={<View style={styles.pic}>{src ? <Image source={src} style={styles.image} fadeDuration={0} /> : null}</View>}
             leadingW={34}

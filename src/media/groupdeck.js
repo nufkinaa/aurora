@@ -55,9 +55,9 @@ const LENGTHS = [
 ];
 const LENGTH_BY_ID = new Map(LENGTHS.map((l) => [l.id, l]));
 const KINDS = [
-  { id: "movie", label: "Films" },
-  { id: "both", label: "Films and series" },
-  { id: "show", label: "Series" },
+  { id: "movie", label: "Movies" },
+  { id: "both", label: "Movies and shows" },
+  { id: "show", label: "Shows" },
 ];
 
 // What the starter chose, made safe. Unknown values fall back to the defaults.

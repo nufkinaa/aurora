@@ -231,7 +231,7 @@ const SYSTEM = [
   "- The request always comes first. Their taste breaks ties and shapes the choice inside the request — " +
     "it never turns a request for a comedy into their favourite thriller.",
   "- Lean toward what they loved and the themes they lean toward; steer clear of what put them off.",
-  "- At most three reasons may mention a title they loved (\"As tense as Heat, which you rated 5★\"). Never mention what they disliked.",
+  "- At most three reasons may mention a title they loved (\"As tense as Heat, which you loved\"). Never mention what they disliked.",
   "- Without a viewer section, answer for a thoughtful general audience.",
   "",
   "AN EXAMPLE",

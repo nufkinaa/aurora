@@ -1,11 +1,11 @@
 // Somebody from a film: their photo, two lines, and what they made, what is here first. It opens over
 // whatever is open; a press on a poster opens the title.
-import React, {useCallback, useEffect, useMemo, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {FlatList, StyleSheet, Text, View, useWindowDimensions} from 'react-native';
 import {api, HeroItem, PersonCredit, PersonData} from '../../api';
 import {openItem} from '../../openItem';
 import {closeOverlay, openPanel} from '../../overlay';
-import {pushScreen, rootNav} from '../../rootNav';
+import {pushScreen, rootNav, whenBackHere} from '../../rootNav';
 import {track} from '../../usage';
 import Bone from '../ui/Bone';
 import Card from '../ui/Card';
@@ -77,17 +77,25 @@ function PersonSheet({who, from}: {who: Who; from: Of}) {
   const life = born && (year(data?.died) ? `${born} to ${year(data?.died)}` : `born ${born}`);
   return (
     <Sheet onClose={closeOverlay} scroll={false} pad={0} title={data?.name || who.name} sub={[who.role || KNOWN[data?.knownFor || ''], life].filter(Boolean).join(' · ') || ' '} before={<Portrait name={who.name} photo={data?.photos?.[0]?.url || who.photo} size={74} />}>
-      <Body data={data} titles={titles} failed={failed} name={who.name} onRetry={retry} />
+      <Body data={data} titles={titles} failed={failed} name={who.name} onRetry={retry} again={() => openPerson(who, from)} />
     </Sheet>
   );
 }
 
-function Body({data, titles, failed, name, onRetry}: {data: PersonData | null; titles: Theirs[]; failed: 'unknown' | 'away' | null; name: string; onRetry: () => void}) {
+function Body({data, titles, failed, name, onRetry, again}: {data: PersonData | null; titles: Theirs[]; failed: 'unknown' | 'away' | null; name: string; onRetry: () => void; again: () => void}) {
   const close = useCloseSheet();
   const {width, height} = useWindowDimensions();
   const [wide, setWide] = useState(false);
   const w = Math.floor((Math.min(width, 560) - space.page * 2 - space.gap * (COLS - 1)) / COLS);
-  const open = useCallback((i: HeroItem) => close(() => openItem(rootNav().nav, i)), [close]);
+  const back = useRef(again); // (Back from one of them comes to this list again)
+  const open = useCallback(
+    (i: HeroItem) =>
+      close(() => {
+        whenBackHere(back.current);
+        openItem(rootNav().nav, i);
+      }),
+    [close],
+  );
   const rows = useMemo(() => Array.from({length: Math.ceil(titles.length / COLS)}, (_, r) => titles.slice(r * COLS, r * COLS + COLS)), [titles]);
   const nobody =
     failed === 'unknown' ? (

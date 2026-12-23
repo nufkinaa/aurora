@@ -39,7 +39,7 @@ export const leadOf = (item, { episode = null, small = null, label = "Best match
   more.onclick = (e) => openCardMenu(more, item, {}, { keys: e.detail === 0 });
   const facts = [
     scoreMark(item.rating),
-    el("span", {}, show ? "Show" : "Film"),
+    el("span", {}, show ? "Show" : "Movie"),
     item.year ? el("span", {}, String(item.year)) : null,
     ...(phone ? [] : (item.genres || []).slice(0, 2).map((g) => el("span", {}, g))),
   ].filter(Boolean);

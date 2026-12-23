@@ -204,7 +204,7 @@ function Said({title, under, s, arc, children}: {title: string; under?: React.Re
 
 // ---------------------------------------------------------------- the code, and who is in
 const WISH: {key: 'kind' | 'mood' | 'length'; list: 'kinds' | 'moods' | 'lengths'; title: string}[] = [
-  {key: 'kind', list: 'kinds', title: 'Films or shows'},
+  {key: 'kind', list: 'kinds', title: 'Movies or shows'},
   {key: 'mood', list: 'moods', title: 'Mood'},
   {key: 'length', list: 'lengths', title: 'Length'},
 ];

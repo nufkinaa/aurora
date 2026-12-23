@@ -278,3 +278,8 @@ test("a full year has every chapter", async () => {
   const all = chaptersFor(base({ topTitles: [1, 2, 3, 4, 5].map((i) => ({ name: `T${i}`, sec: H })), rank: { rank: 1, of: 3, behindSec: null, aheadSec: H }, binge: { title: "A", day: "2026-03-07", episodes: 5 }, earliest: { h: 5, m: 0, title: "A" } }));
   assert.equal(all.length, 14);
 });
+
+test("a length in words: one is one, and an hour is an hour", async () => {
+  const { fmtH } = await load();
+  assert.deepEqual([60, 125, 59 * 60, 3600, 3700, 5400, 40 * H].map(fmtH), ["1 minute", "2 minutes", "59 minutes", "1 hour", "1 hour", "1.5 hours", "40 hours"]);
+});

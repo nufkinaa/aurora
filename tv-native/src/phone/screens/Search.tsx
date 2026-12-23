@@ -213,7 +213,7 @@ function Search({opened, given, voice: spoken}: {opened?: boolean; given?: strin
           field.current?.focus();
         }}
         uiIdClear="search.clear"
-        placeholder={mic.on ? '' : 'Films, shows, people'}
+        placeholder={mic.on ? '' : 'Movies, shows, people'}
         accessibilityLabel="Search"
         returnKeyType="search"
         autoCorrect={false}

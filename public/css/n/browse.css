@@ -104,16 +104,20 @@
 
 /* Help me choose: one title, as large as the screen lets it be */
 .choosing { position: relative; }
-.choose-hero { height: calc(100svh - 92px); max-height: 1100px; }
+/* (the words stand in the flow: however large they are set, they push the page longer and never go under the line above) */
+.choose-hero { display: flex; align-items: flex-end; height: auto; min-height: min(calc(100svh - 92px), 1100px); padding-top: calc(var(--bar-h) + 62px); }
+.choose-hero .hero-say { position: relative; left: 0; right: 0; bottom: 0; margin: 0 var(--x) calc(var(--bend) + 58px) calc(var(--x) + var(--safe-l)); }
 .choose-kinds { position: absolute; z-index: 3; top: calc(var(--bar-h) + 4px); left: calc(var(--x) + var(--safe-l)); right: var(--x); text-shadow: 0 1px 12px rgba(0, 0, 0, .6); } .choose-kinds > * { color: rgba(244, 243, 250, .74); }
 @media (max-width: 999px) { .choosing .hero-art::after { background: linear-gradient(180deg, rgba(7, 7, 13, .62), transparent 26%), linear-gradient(90deg, rgba(7, 7, 13, .84), rgba(7, 7, 13, .50) 36%, transparent 68%), linear-gradient(0deg, rgba(7, 7, 13, .74), transparent 50%); } }
 .choose-hero .hero-small { max-width: 34em; line-height: 1.45; }
 .choose-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; min-height: 92px; padding: 8px calc(var(--x) + var(--safe-r)) 24px calc(var(--x) + var(--safe-l) - 12px); }
 @media (max-width: 760px) {
   .choosing .hero-art::after { background: linear-gradient(180deg, rgba(7, 7, 13, .72), transparent 30%), linear-gradient(0deg, rgba(7, 7, 13, .95) 14%, rgba(7, 7, 13, .72) 46%, transparent 78%); }
-  .choose-hero { height: calc(100svh - var(--dock-h) - 58px); min-height: calc(150px + 20rem); } .choose-foot { justify-content: center; min-height: 58px; padding: 4px 18px 10px; } .choose-kinds { justify-content: center; right: calc(var(--x) + var(--safe-r)); }
+  .choose-hero { min-height: calc(100svh - var(--dock-h) - 58px); } .choose-hero .hero-say { width: 100%; margin: 0 18px calc(var(--bend) + 40px); } .choose-foot { justify-content: center; min-height: 58px; padding: 4px 18px 10px; } .choose-kinds { justify-content: safe center; right: calc(var(--x) + var(--safe-r)); }
   .choose-hero .hero-do .btn-primary { flex: 1 0 100%; } .choose-hero .hero-do .btn:not(.btn-icon, .btn-primary) { flex: 1; }
 }
+@media (max-width: 760px) and (max-height: 700px) { .choose-hero .hero-story { display: none; } }
+@media (max-height: 480px) { .choose-hero { min-height: calc(100svh - var(--dock-h)); padding-top: calc(var(--bar-h) + 38px); } .choose-hero .hero-say { margin-bottom: calc(var(--bend) + 18px); } .choose-hero .hero-small { margin-top: 6px; } .choose-hero .hero-do .btn-primary { flex: 1; } .choose-kinds { top: calc(var(--bar-h) - 8px); } }
 .home-choose { display: flex; width: max-content; margin: 8px auto 64px; }
 
 /* A franchise in order */

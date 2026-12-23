@@ -96,7 +96,7 @@ export const addGear = (player) => {
         player.pipOk() ? choice({ words: "Small window", small: matchMedia("(hover: hover)").matches ? "Over your other windows" : "Over your other apps", icon: icons.pip, ui: "player.pip", run: act(() => player.togglePip()) }) : null,
         player.airInGear() ? choice({ words: "AirPlay", icon: icons.airplay, ui: "player.airplay", run: act(() => player.air.pick()) }) : null,
         player.skipsShow() ? choice({ words: "Skips the intros of this show", on: true, ui: "player.skipintro.always", run: () => { player.skipShow(false); player.paintPanel(); } }) : null,
-        versionsAt && canOfferReplace() && !player.inParty() ? choice({ words: "Other versions", icon: icons.versions, ui: "player.versions", run: act(player.toVersions) }) : null,
+        versionsAt && canOfferReplace() && !player.inParty() ? choice({ words: "Versions", icon: icons.versions, ui: "player.versions", run: act(player.toVersions) }) : null,
         item._local || item._offline ? null : choice({ words: "Watch together", small: player.inParty() ? "You are watching together" : null, icon: icons.people, ui: "player.party", run: () => player.openPanel("together") }),
         download(),
         item._local ? null : choice({ words: "Something wrong with this one?", icon: icons.warn, ui: "player.wrong", run: () => { wrong = true; player.paintPanel(); } }),

@@ -82,7 +82,7 @@ const firstScreen = new Promise((resolve) => {
 // on the network.
 // (a title's page: its address may name an episode, `?s=2&e=5`)
 const titlePage = (root, opts) =>
-  import("./screens/title.js").then((m) => m.renderTitle(root, opts));
+  import("./screens/title.js").then((m) => (root.isConnected ? m.renderTitle(root, opts) : null));
 // A page that is still on its way (the screen's code, then its first data)
 // shows its outline instead of an empty dark page: its name (a bar where the
 // name is not known yet) and, where posters come, the posters. Gone the moment the screen has painted.
@@ -105,7 +105,9 @@ const withSkeleton = (run, look) => (root, p) => {
   Promise.resolve(out).then(() => { done(); mo.disconnect(); }, () => { done(); mo.disconnect(); });
   return out;
 };
-const lazy = (file, name, look) => withSkeleton((root, p) => import(file).then((m) => m[name](root, p)), look);
+// (a page's code that arrives when the page is no longer wanted, after a quick Back, draws nothing)
+const load = (file, draw) => (root, p) => import(file).then((m) => (root.isConnected ? draw(m, root, p) : null));
+const lazy = (file, name, look) => withSkeleton(load(file, (m, root, p) => m[name](root, p)), look);
 
 route("/", renderHome);
 route("/movies", lazy("./screens/browse.js", "renderMovies", { posters: true }));
@@ -113,7 +115,7 @@ route("/shows", lazy("./screens/browse.js", "renderShows", { posters: true }));
 route("/list", lazy("./screens/mylist.js", "renderMyList", { name: "My List", posters: true }));
 route("/search", lazy("./screens/search.js", "renderSearch"));
 // a search someone else started for you (a cast member's card in X-Ray)
-route("/search/:q", (root, p) => import("./screens/search.js").then((m) => {
+route("/search/:q", load("./screens/search.js", (m, root, p) => {
   m.presetSearch(p.q);
   history.replaceState(null, "", "#/search"); // Back returns to plain Search
   return m.renderSearch(root);
@@ -122,7 +124,7 @@ route("/search/:q", (root, p) => import("./screens/search.js").then((m) => {
 // disk, streamable, or both (see screens/title.js).
 route("/movie/:id", (root, p) => titlePage(root, { source: "library", type: "movie", address: p.id }));
 route("/show/:id", (root, p) => titlePage(root, { source: "library", type: "show", address: p.id }));
-route("/play/:id", (root, p) => import("./screens/player.js").then((m) => m.renderPlayer(root, p)));
+route("/play/:id", load("./screens/player.js", (m, root, p) => m.renderPlayer(root, p)));
 route("/downloads", lazy("./screens/downloads.js", "renderDownloads", { name: "Downloads" }));
 // Join a watch party by code: look the party up, hand its item to the
 // player (a torrent play-item travels with the party; a library id is
@@ -132,6 +134,7 @@ route("/party/:code", async (root, p) => {
   const code = String(p.code || "").toUpperCase();
   let party = null;
   try { party = await api.party(code); } catch {}
+  if (!root.isConnected) return;
   if (!party || !party.item) {
     toast("No party with that code");
     return location.replace("#/");
@@ -151,17 +154,17 @@ route("/choose", lazy("./screens/choose.js", "renderChoose")); // "Help me choos
 for (const [was, now] of [["/pick", "#/choose"], ["/surprise", "#/choose"], ["/ai", "#/search"], ["/settings", "#/preferences"]]) route(was, () => location.replace(now));
 route("/new", lazy("./screens/whatsnew.js", "renderWhatsNew", { name: "What's new" }));
 route("/group", lazy("./screens/group.js", "renderGroup")); // "What do we watch tonight?" — start or join
-route("/group/:code", (root, p) => import("./screens/group.js").then((m) => m.renderGroup(root, p))); // where the TV's QR code lands a phone
+route("/group/:code", load("./screens/group.js", (m, root, p) => m.renderGroup(root, p))); // where the TV's QR code lands a phone
 route("/franchise/:id", lazy("./screens/franchise.js", "renderFranchise")); // a franchise in order (js/franchise.js)
 route("/calendar", lazy("./screens/calendar.js", "renderCalendar")); // releases of what is in your list (src/media/calendar.js)
 route("/household", lazy("./screens/household.js", "renderHousehold")); // "Show all recommended" (js/recommend.js)
-route("/household/sent", withSkeleton((root) => import("./screens/household.js").then((m) => m.renderHousehold(root, { tab: "sent" })))); // …on its "You sent" tab
-route("/pair/:code", (root, p) => import("./screens/pair.js").then((m) => m.renderPair(root, p)));
+route("/household/sent", withSkeleton(load("./screens/household.js", (m, root) => m.renderHousehold(root, { tab: "sent" })))); // …on its "You sent" tab
+route("/pair/:code", load("./screens/pair.js", (m, root, p) => m.renderPair(root, p)));
 // no code in the address ({host}/link, typed by hand off the TV): the code field
-route("/pair", (root) => import("./screens/pair.js").then((m) => m.renderPair(root, {})));
+route("/pair", load("./screens/pair.js", (m, root) => m.renderPair(root, {})));
 // [phone-remote] the remote (screens/remote.js): this phone driving a TV
-route("/remote", (root, p) => import("./screens/remote.js").then((m) => m.renderRemote(root, p)));
-route("/remote/:id", (root, p) => import("./screens/remote.js").then((m) => m.renderRemote(root, p)));
+route("/remote", load("./screens/remote.js", (m, root, p) => m.renderRemote(root, p)));
+route("/remote/:id", load("./screens/remote.js", (m, root, p) => m.renderRemote(root, p)));
 // [/phone-remote]
 
 // "?" anywhere opens the keyboard shortcuts overlay

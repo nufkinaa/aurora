@@ -44,4 +44,21 @@ export const rootNav = () => ({
   } as never,
 });
 
+type Routes = {routes: {key?: string; state?: unknown}[]};
+const holds = (s: Routes | undefined, key: string): boolean => !!s && s.routes.some(r => r.key === key || holds(r.state as Routes | undefined, key));
+/** What lay over the page on screen when another one is opened out of it: put back once Back has come to that page. */
+export const whenBackHere = (again: () => void) => {
+  const here = navRef.isReady() ? navRef.getCurrentRoute()?.key : undefined;
+  if (!here) return;
+  let left = false;
+  const off = navRef.addListener('state', () => {
+    if (!holds(navRef.getRootState() as Routes | undefined, here)) return off();
+    if (navRef.getCurrentRoute()?.key !== here) left = true;
+    else if (left) {
+      off();
+      setTimeout(() => navRef.getCurrentRoute()?.key === here && again(), 320); // (after the page has slid away)
+    }
+  });
+};
+
 export const currentRouteName = () => (navRef.isReady() ? navRef.getCurrentRoute()?.name || '' : '');

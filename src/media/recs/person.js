@@ -231,9 +231,9 @@ const collectEvents = (state, opts = {}) => {
 // "Because you finished Arrival" — the phrase a title earns as evidence.
 const phraseFor = (t, title) => {
   const k = t.kinds;
-  if (k.has("rated5")) return `you rated ${title} 5★`;
-  if (k.has("loved")) return `you love ${title}`;
-  if (k.has("rated4")) return `you rated ${title} 4★`;
+  if (k.has("rated5")) return `you loved ${title}`;
+  if (k.has("loved")) return `you loved ${title}`;
+  if (k.has("rated4")) return `you liked ${title}`;
   if (k.has("rewatch")) return `you rewatched ${title}`;
   if (k.has("finished")) return `you finished ${title}`;
   if (k.has("binge")) return `you binged ${title}`;

@@ -70,7 +70,7 @@ export const renderSearch = async (root) => {
   warmMyList().then(() => { const b = body.querySelector(".find-best"); if (b && b._paintList) b._paintList(); });
 
   // ---------- the field ----------
-  const own = el("input", { type: "search", class: "focusable", id: "find-own", inputmode: "search", enterkeyhint: "search", autocomplete: "off", autocorrect: "off", autocapitalize: "off", spellcheck: "false", placeholder: "Films, shows, people", dir: "auto", "aria-label": "Search" });
+  const own = el("input", { type: "search", class: "focusable", id: "find-own", inputmode: "search", enterkeyhint: "search", autocomplete: "off", autocorrect: "off", autocapitalize: "off", spellcheck: "false", placeholder: "Movies, shows, people", dir: "auto", "aria-label": "Search" });
   const wipe = el("button", { type: "button", class: "icon-btn focusable", "data-ui": "search.clear", "aria-label": "Clear search", html: icons.close, onclick: () => { type(""); own.focus({ preventScroll: true }); } });
   const box = el("div", { class: "find-field", html: icons.search });
   box.append(own, wipe);
@@ -148,7 +148,7 @@ export const renderSearch = async (root) => {
     if (host.childElementCount) return true; // (asked already)
     const known = answers.get(text);
     const grid = titleGrid({ make: (it, i) => card(it, { words, eager: i < 8 }) });
-    host.replaceChildren(el("h2", { class: "find-heading" }, /\b(show|shows|series|tv)\b/i.test(text) ? "Shows like that" : "Films like that"), grid.node);
+    host.replaceChildren(el("h2", { class: "find-heading" }, /\b(show|shows|series|tv)\b/i.test(text) ? "Shows like that" : "Movies like that"), grid.node);
     if (!known) grid.wait(viewWidth() <= 760 ? 6 : 7);
     try {
       const got = known || (await api.aiRecommend(text, 50, "any", "any", pid() || null));

@@ -65,7 +65,7 @@ const linesFor = (item, { onRemove = null, removeLabel = "Remove from this row",
         if (d) m.playOn(d, item, { position: p && !watched && p.position > 10 ? Math.max(0, p.position - 4) : null });
       },
     },
-    canRecommend(item) && { icon: icons.recommend, label: "Recommend to someone", do: () => openRecommend(item), ui: "menu.recommend" },
+    canRecommend(item) && { icon: icons.recommend, label: "Share", do: () => openRecommend(item), ui: "menu.recommend" },
     ...(item.hh && !isChild() ? item.hh.from || [] : []).filter((f) => f.id).slice(0, 3).map((f) => ({ icon: icons.volumeOff, label: `No more from ${f.name}`, sub: "They aren't told", do: () => muteFrom(item, f), ui: "menu.mute" })),
   ];
 };

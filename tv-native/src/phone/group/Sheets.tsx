@@ -90,7 +90,7 @@ export function AddSheet({code, onAdded, onClose}: {code: string; onAdded: () =>
   };
   return (
     <Sheet title="Add a title" sub="It counts as your yes." onClose={onClose}>
-      <Field autoFocus icon="search" value={q} onChangeText={setQ} onClear={() => setQ('')} placeholder="A film or a show" autoCorrect={false} returnKeyType="search" style={s.field} />
+      <Field autoFocus icon="search" value={q} onChangeText={setQ} onClear={() => setQ('')} placeholder="A movie or a show" autoCorrect={false} returnKeyType="search" style={s.field} />
       <View style={s.list}>
         {found?.hits.map(h => {
           const isIn = h.inDeck || mine.includes(h.key);
@@ -103,7 +103,7 @@ export function AddSheet({code, onAdded, onClose}: {code: string; onAdded: () =>
                 <Text style={type.name} numberOfLines={2}>
                   {h.title}
                 </Text>
-                <Text style={type.small}>{[h.year, h.type === 'show' ? 'Show' : 'Film'].filter(Boolean).join(' · ')}</Text>
+                <Text style={type.small}>{[h.year, h.type === 'show' ? 'Show' : 'Movie'].filter(Boolean).join(' · ')}</Text>
               </View>
               {isIn ? <Icon name="check" size={20} color={colors.good} /> : <Text style={[type.buttonSmall, s.add]}>Add</Text>}
             </Tap>

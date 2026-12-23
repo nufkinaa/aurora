@@ -12,7 +12,7 @@ import { playNow, placed } from "../playnow.js";
 import { pageHref } from "../finds.js";
 import { track } from "../usage.js";
 
-const KINDS = [["", "Anything"], ["movie", "A film"], ["show", "A show"]];
+const KINDS = [["", "Anything"], ["movie", "A movie"], ["show", "A show"]];
 const SKIP = new Set(["continue", "upcoming", "new-episodes", "household", "movies", "shows"]);
 const keyOf = (it) => it.imdbId || it.id;
 let kept = null; // { owner, kind, past, seen }: back from a title, the same one is there
@@ -117,7 +117,7 @@ export const renderChoose = async (root) => {
     const before = past[past.length - 2];
     foot.replaceChildren(...[
       before && el("button", { type: "button", class: "btn quiet small focusable", "data-ui": "choose.back", onclick: () => { past.pop(); ahead = e; paint(); } }, el("span", { html: icons.back, "aria-hidden": "true" }), el("span", { dir: "auto" }, `Back to ${before.it.title}`)),
-      !(state.profile && state.profile.kids) && el("a", { class: "btn quiet small focusable", href: "#/group", "data-ui": "choose.together" }, el("span", { html: icons.people, "aria-hidden": "true" }), viewWidth() <= 760 && before ? "With others" : "Choose with others"),
+      !(state.profile && state.profile.kids) && el("a", { class: "btn quiet small focusable", href: "#/group", "data-ui": "choose.together" }, el("span", { html: icons.people, "aria-hidden": "true" }), viewWidth() <= 760 && before ? "With others" : "Choose together"),
     ].filter(Boolean));
   };
   const step = () => {

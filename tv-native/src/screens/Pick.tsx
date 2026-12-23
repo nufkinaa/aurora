@@ -28,7 +28,7 @@ import {lengthWords} from '../when';
 const {colors, spacing, motion} = theme;
 const KINDS: {id: Kind; label: string}[] = [
   {id: '', label: 'Anything'},
-  {id: 'movie', label: 'A film'},
+  {id: 'movie', label: 'A movie'},
   {id: 'show', label: 'A show'},
 ];
 
@@ -140,7 +140,7 @@ export default function Pick({navigation}: NativeStackScreenProps<RootStackParam
         {state === 'none' ? <Text style={[styles.fact, styles.none]}>{kind === 'show' ? 'No show to suggest right now' : 'No film to suggest right now'}</Text> : null}
         <TVFocusGuideView autoFocus style={styles.quiet}>
           {before ? <Btn uiId="choose.back" icon="back" label={`Back to ${before.it.title.length > 30 ? `${before.it.title.slice(0, 29)}\u2026` : before.it.title}`} edgeLeft onPress={choice.back} /> : null}
-          {kid ? null : <Btn uiId="choose.together" icon="people" label="Choose with others" edgeLeft={!before} onPress={() => navigation.push('GroupPick')} />}
+          {kid ? null : <Btn uiId="choose.together" icon="people" label="Choose together" edgeLeft={!before} onPress={() => navigation.push('GroupPick')} />}
         </TVFocusGuideView>
       </View>
       <NavRail active="ai" />

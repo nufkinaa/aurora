@@ -49,7 +49,7 @@ const driveView = (d) => {
       ${d.evacuating ? row({ ic: "again", name: "Its titles are moving away", note: `${d.evacuating.moved || 0} moved${d.evacuating.why ? `. Waiting: ${d.evacuating.why}` : ""}. Aurora lets go of the drive when none is left.`, act: btn("stay", "Stop moving", { cls: "small glass" }) })
         : row({ ic: "block", name: "Stop using this drive", note: d.holds && d.holds.includes("data") ? "Aurora's own data is on it." : "Nothing on it is deleted.", act: btn("leave", "Stop", { cls: "small quiet red", off: busy || !!(d.holds && d.holds.includes("data")) }) })}</div>`
       : h`<div class="ends start" data-k="acts">${btn("use", "Use this drive too", { cls: "white", off: d.readOnly || !d.answering })}</div>`}
-    ${section("Where", h`<dl>${[["Address", d.mount], ["Kind", `${d.network ? "network drive" : "in or on this computer"}, ${d.fstype || "?"}`], ...(d.folders || []).filter((f) => f.kind === "movies" || f.kind === "shows").map((f) => [f.kind === "movies" ? "Films" : "Shows", f.dir])].map(([k, v]) => h`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>`)}`;
+    ${section("Where", h`<dl>${[["Address", d.mount], ["Kind", `${d.network ? "network drive" : "in or on this computer"}, ${d.fstype || "?"}`], ...(d.folders || []).filter((f) => f.kind === "movies" || f.kind === "shows").map((f) => [f.kind === "movies" ? "Movies" : "Shows", f.dir])].map(([k, v]) => h`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>`)}`;
 };
 
 const act = async (s, path, body, said) => { const r = await post(`/api/admin/drives/${path}`, { id: s.data.id, ...body }); toast(typeof said === "function" ? said(r) : said); forget("freeup"); return s.load({ quiet: true }); };

@@ -405,7 +405,7 @@ const room = ({ page, pid, options, first, anew }) => {
 
   // ---------- a title somebody wants in ----------
   const openSearch = () => {
-    const input = el("input", { class: "in focusable", type: "search", placeholder: "A film or a show", autocomplete: "off", "aria-label": "A film or a show", enterkeyhint: "search", dir: "auto" });
+    const input = el("input", { class: "in focusable", type: "search", placeholder: "A movie or a show", autocomplete: "off", "aria-label": "A movie or a show", enterkeyhint: "search", dir: "auto" });
     const list = el("div", { class: "add-list" });
     let turn = 0;
     const hit = (h) => {
@@ -417,7 +417,7 @@ const room = ({ page, pid, options, first, anew }) => {
           end.textContent = "In";
           follow.refresh();
         } catch (e) { b.disabled = false; toast(e.message || "That didn't work. Try again."); }
-      } }, el("span", {}, el("b", { dir: "auto" }, h.title), el("small", {}, [h.year, h.type === "show" ? "Show" : "Film"].filter(Boolean).join(", "))), end);
+      } }, el("span", {}, el("b", { dir: "auto" }, h.title), el("small", {}, [h.year, h.type === "show" ? "Show" : "Movie"].filter(Boolean).join(", "))), end);
       b.prepend(el("span", { class: "add-pic" }, posterImg(h.poster, "", "card-poster", "card-fallback", { w: 92 })));
       return b;
     };

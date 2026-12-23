@@ -107,7 +107,6 @@ export type GroupSearchHit = {key: string; id?: string; imdbId?: string; type: '
 
 // ---------- the words (the website's groupwords.js, to the letter) ----------
 export const WORDS = {
-  entry: 'Pick together',
   waiting: 'Waiting for people to join…',
   play: 'Play',
   playOnTv: 'Play on the TV',
@@ -160,7 +159,7 @@ export const cardMeta = (c: Pick<GroupCard, 'year' | 'runtime' | 'genres' | 'typ
     const h = Math.floor(c.runtime / 60);
     const m = c.runtime % 60;
     parts.push(c.type === 'show' ? `${c.runtime} min episodes` : h ? `${h}h${m ? ` ${m}m` : ''}` : `${m} min`);
-  } else if (c.type === 'show') parts.push('Series');
+  } else if (c.type === 'show') parts.push('Show');
   if (c.genres && c.genres.length) parts.push(c.genres.slice(0, 2).join(' · '));
   return parts.join(' · ');
 };

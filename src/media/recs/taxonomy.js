@@ -17,6 +17,9 @@ const data = require("./taxonomy.json");
 
 const GENRE_ALIASES = {
   "science fiction": ["Sci-Fi"],
+  "science-fiction": ["Sci-Fi"],
+  anime: ["Animation"],
+  children: ["Family"],
   "sci-fi": ["Sci-Fi"],
   "sci-fi & fantasy": ["Sci-Fi", "Fantasy"],
   "action & adventure": ["Action", "Adventure"],
@@ -46,12 +49,13 @@ const CANON_BY_LC = new Map(CANON.map((g) => [g.toLowerCase(), g]));
 // Any mix of catalogue and TMDB genre names -> canonical names, in first-seen order.
 // A lumped TMDB bucket ("Sci-Fi & Fantasy") only adds its parts when NONE of them is
 // already there: it must not stamp Fantasy on a show IMDb calls plain Sci-Fi.
-const canonGenres = (list) => {
+// `rest`: a name that is none of these stays as it is (a catalogue's "Medical").
+const canonGenres = (list, { rest = false } = {}) => {
   const out = [];
   for (const raw of list || []) {
     const key = String(raw || "").trim().toLowerCase();
     if (!key) continue;
-    const parts = GENRE_ALIASES[key] || (CANON_BY_LC.has(key) ? [CANON_BY_LC.get(key)] : []);
+    const parts = GENRE_ALIASES[key] || (CANON_BY_LC.has(key) ? [CANON_BY_LC.get(key)] : rest ? [String(raw).trim()] : []);
     if (parts.length > 1 && parts.some((p) => out.includes(p))) continue;
     for (const p of parts) if (!out.includes(p)) out.push(p);
   }

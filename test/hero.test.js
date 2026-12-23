@@ -392,6 +392,14 @@ test("select leaves out anything you have rated, however you rated it", () => {
   assert.deepStrictEqual(titles, ["Unrated"]);
 });
 
+test("a child's page: only what they may see is ever picked, however little that is", () => {
+  const local = Array.from({ length: 30 }, (_, i) => movie({ id: `k${i}`, title: `Film ${i}`, imdbId: `tt${i}`, grown: i > 1 }));
+  for (let seed = 1; seed < 6; seed++) {
+    const out = hero.select({ local, count: 8, random: mulberry32(seed), allow: (i) => !i.grown });
+    assert.deepStrictEqual(out.map((i) => i.title).sort(), ["Film 0", "Film 1"]);
+  }
+});
+
 test("select ignores titles with no artwork", () => {
   const local = [movie({ id: "a", title: "No Art", cover: null }), movie({ id: "b", title: "Has Art" })];
   const titles = hero.select({ local, count: 8, random: mulberry32(1) }).map((i) => i.title);

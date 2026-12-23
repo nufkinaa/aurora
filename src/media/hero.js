@@ -290,12 +290,12 @@ const sample = (tasteRanked, blindRanked, n, random) => {
 // ---------- selection ----------
 
 // Everything the billboard could show, from all three sources, deduped by title.
-const candidates = ({ local = [], streamAll = [] }) => {
+const candidates = ({ local = [], streamAll = [], allow = null }) => {
   const out = [];
   const seen = new Set();
   for (const item of [...poolCached(), ...streamAll, ...local]) {
     const key = titleKey(item);
-    if (!key || seen.has(key) || !item.cover) continue;
+    if (!key || seen.has(key) || !item.cover || (allow && !allow(item))) continue;
     seen.add(key);
     out.push(item);
   }
@@ -325,9 +325,9 @@ const watchedGenresFrom = (watched, catalogue) => {
 
 // Everything shared by the billboard and the Recommended row: who you are, and
 // what is worth offering you.
-const taste = ({ local, streamAll, ratings, likedGenres, progress, streamItems }) => {
+const taste = ({ local, streamAll, ratings, likedGenres, progress, streamItems, allow }) => {
   const watched = watchedIndex({ progress, streamItems });
-  const all = candidates({ local, streamAll });
+  const all = candidates({ local, streamAll, allow });
   const catalogue = catalogueOf(all);
   return {
     all,
@@ -364,6 +364,7 @@ const select = ({
   likedGenres = [],
   progress = {},
   streamItems = {},
+  allow = null, // (a child: only what it may see is drawn from)
   count = 8,
   now = Date.now(),
   random = Math.random,
@@ -375,6 +376,7 @@ const select = ({
     likedGenres,
     progress,
     streamItems,
+    allow,
   });
 
   // A film still only in cinemas has no business being the thing the home screen

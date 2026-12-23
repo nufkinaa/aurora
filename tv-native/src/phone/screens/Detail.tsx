@@ -154,7 +154,7 @@ export default function Detail({route, navigation}: NativeStackScreenProps<RootS
         ref={list}
         data={shown}
         keyExtractor={c => `${c.ep.season}x${c.ep.episode}`}
-        renderItem={({item, index}) => <Episode card={item} first={!index && !fold} onPlay={play} onMenu={menu} />}
+        renderItem={({item, index}) => <Episode card={item} imdbId={page.t?.imdbId || null} first={!index && !fold} onPlay={play} onMenu={menu} />}
         ListHeaderComponent={
           <>
             <Hero

@@ -1040,6 +1040,7 @@ router.get("/api/home", homeWho, heavy.middleware(), keptMeanwhile, (req, res) =
     likedGenres,
     progress,
     streamItems,
+    allow: may,
     // Seeded per (profile, day): varied from day to day, and the same bytes
     // within one, so a second visit is answered with a 304.
     random: dailyRandom(profileId),
@@ -1147,6 +1148,8 @@ router.get("/api/home", homeWho, heavy.middleware(), keptMeanwhile, (req, res) =
     shelves[1],
     () => ({ id: "upcoming", title: "Coming soon", items: recent.filter((i) => availability.isUpcoming(i)).sort((a, b) => expected(a) - expected(b)) }),
     ...shelves.slice(2),
+    // A small library, or a child's: too few of anything for a row of their own.
+    (n) => (n < 3 ? { id: "all", title: "Movies and shows", min: 1, items: [...local, ...fit(hero.poolCached()), ...streamAll] } : null),
   ]);
 
   // `?slim=1` is the TV app's shape (tvStrip, below): no per-file subtitle,

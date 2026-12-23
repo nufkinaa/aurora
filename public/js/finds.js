@@ -66,7 +66,7 @@ export const added = (shown, next) => {
 };
 
 // The second line of a result: "Film · 2021", an episode's name, a character.
-export const lineOf = (it) => (it.why && typeof it.why === "string" ? it.why : it.match && (it.match.kind === "episode" || it.match.kind === "role") && it.meta) || [it.type === "show" ? "Show" : "Film", it.year].filter(Boolean).join(" \u00b7 ");
+export const lineOf = (it) => (it.why && typeof it.why === "string" ? it.why : it.match && (it.match.kind === "episode" || it.match.kind === "role") && it.meta) || [it.type === "show" ? "Show" : "Movie", it.year].filter(Boolean).join(" \u00b7 ");
 
 // Where Play leads. Not here yet: the title's page, which presses its own Play.
 export const playHref = (it, episode = null) => {

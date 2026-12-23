@@ -110,7 +110,7 @@ const FRESH = "/api/admin/telemetry";
 
 // ---------- what people use ----------
 // A control's id ("detail.episode.play") in words: where it is, and what it does.
-const AREA = { detail: "Title page", player: "Player", home: "Home", browse: "Films and shows", card: "A poster", more: "Menu", search: "Search", settings: "Settings", downloads: "Downloads", calendar: "Calendar", group: "Pick together", party: "Watch party", child: "Children", household: "Household", franchise: "Film series", profile: "Profile", remote: "Phone as remote", livetv: "Live TV", live: "Live TV", nav: "Menu", wrapped: "The year in films" };
+const AREA = { detail: "Title page", player: "Player", home: "Home", browse: "Movies and shows", card: "A poster", more: "Menu", search: "Search", settings: "Settings", downloads: "Downloads", calendar: "Calendar", group: "Choose together", party: "Watch party", child: "Children", household: "Household", franchise: "Film series", profile: "Profile", remote: "Phone as remote", livetv: "Live TV", live: "Live TV", nav: "Menu", wrapped: "The year in films" };
 const FIX = { mylist: "My List", playontv: "play on TV", xray: "X-Ray", hh: "household", loadmore: "show more", ai: "Aurora picks", votehere: "vote here", howto: "how it works", rollagain: "roll again", nextep: "next episode", subs: "subtitles" };
 const control = (id) => {
   const [first, ...rest] = id.split(".");

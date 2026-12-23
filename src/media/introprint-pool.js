@@ -103,7 +103,7 @@ const readHere = (file, start, length) =>
     const args = ["-v", "error", "-nostdin"];
     if (start > 0) args.push("-ss", String(start));
     args.push("-i", file, "-t", String(length), "-vn", "-ac", "1", "-ar", String(introprint.SR), "-f", "s16le", "-");
-    const child = execFile(config.FFMPEG, args, { encoding: "buffer", maxBuffer: Math.ceil(length * introprint.SR * 2 + 4 * 1024 * 1024), windowsHide: true, timeout: Math.max(60000, length * 100) }, async (err, stdout) => {
+    const child = execFile(config.FFMPEG, args, { encoding: "buffer", maxBuffer: Math.ceil(length * introprint.SR * 2 + 4 * 1024 * 1024), windowsHide: true, timeout: Math.max(60000, Math.ceil(length * 100)) }, async (err, stdout) => {
       if (!stdout || stdout.length <= introprint.N * 4) return resolve(null);
       resolve(await introprint.fingerprintAsync(new Int16Array(stdout.buffer, stdout.byteOffset, Math.floor(stdout.length / 2))));
     });

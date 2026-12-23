@@ -13,8 +13,9 @@ import { progressOf, isWatched, asEpisode, nameOf, lengthOf, airedOf } from "./d
 import { jobOf } from "./get.js";
 import { whenWords, shareOf } from "../onway.js";
 import { markWatched } from "./watched.js";
-import { downloadLine } from "../offlineButtons.js";
-import { wishFor, removeWish } from "../offlineWish.js";
+import { downloadLine, lookOf, onDownloads } from "../offlineButtons.js";
+import { words as saveWords } from "../offlineUi.js";
+import { wishFor, removeWish, onWishes } from "../offlineWish.js";
 import { saveLater } from "./tools.js";
 import { openVersions, copiesOf } from "./versions.js";
 
@@ -70,15 +71,28 @@ export const episodeList = (ctx) => {
   };
 
   const partly = () => !!t.lib && t.canGet;
+  // coming onto this device, or here already: its row says so
+  const onDevice = (ep) => {
+    if (!offline.available()) return null;
+    if (!ep.local) {
+      const w = wishFor({ type: "show", imdbId: t.imdbId, season: ep.season, episode: ep.episode });
+      return w && w.scope === "title" ? { text: saveWords("waiting"), coming: true } : null;
+    }
+    const L = lookOf(ep.local.id);
+    if (L.st === "saved") return { also: saveWords("saved").replace(/^O/, "o") };
+    return L.st ? { text: `${L.st === "saving" ? "Downloading, " : ""}${saveWords(L.st, L.pct, L.why)}`, coming: true } : null;
+  };
   const lineFor = (ep, air) => {
     if (air === "upcoming") return { text: fmtAirDate(ep.released) };
     if (air === "tba") return { text: "No date yet" };
     const job = jobOf(t, ep);
-    if (job) return { text: whenWords(job), job };
+    if (job) return { text: whenWords(job), job, coming: true };
+    const own = onDevice(ep);
+    if (own && own.text) return own;
     if (!ep.local && (partly() || !t.canGet)) return { text: "Not here yet", away: true };
     const p = progressOf(t, ep);
-    if (p && !p.finished && p.position > 10 && p.duration) return { text: `${fmtDuration(p.duration - p.position)} left` };
-    return { text: lengthOf(ep) || (t.runtime ? fmtDuration(t.runtime) : "") };
+    const long = p && !p.finished && p.position > 10 && p.duration ? `${fmtDuration(p.duration - p.position)} left` : lengthOf(ep) || (t.runtime ? fmtDuration(t.runtime) : "");
+    return { text: [long, own && own.also].filter(Boolean).join(" \u00b7 ") };
   };
   const rowOf = (ep, air, i) => {
     const waits = air !== "aired";
@@ -99,9 +113,10 @@ export const episodeList = (ctx) => {
     }, waits ? null : pic,
     el("b", { class: "ep-name", dir: "auto" }, nameIn(ep)),
     ep.overview && !waits ? el("span", { class: "ep-story", dir: "auto" }, ep.overview) : null,
-    el("span", { class: `ep-line${line.job ? " coming" : ""}` }, seen ? el("span", { class: "ep-seen", html: icons.check }) : null, line.text));
+    el("span", { class: `ep-line${line.coming ? " coming" : ""}` }, seen ? el("span", { class: "ep-seen", html: icons.check }) : null, el("span", {}, line.text)));
     const more = waits ? null : el("button", { type: "button", class: "icon-btn focusable", "aria-label": `More about episode ${ep.episode}`, "aria-haspopup": "menu", "data-ui": "detail.episode.wish", html: icons.more, onclick: (e) => epMenu(more, ep, null, e.detail === 0) });
     const row = el("div", { class: `ep${now ? " now" : ""}${seen ? " seen" : ""}${waits ? " waits" : ""}${line.away ? " away" : ""}`, "data-ep": keyOf(ep) }, go, more);
+    row._ep = waits ? null : ep;
     if (!waits) attachHold(go, (where) => epMenu(more, ep, where, !where));
     return row;
   };
@@ -158,8 +173,20 @@ export const episodeList = (ctx) => {
   };
   refresh();
   requestAnimationFrame(centre);
+  // a save on this device moves on many times a minute: only the words of its row
+  const tell = () => {
+    for (const row of list.children) {
+      const line = row._ep && row.querySelector(".ep-line");
+      const now = line && lineFor(row._ep, "aired");
+      if (!now || line.lastChild.textContent === now.text) continue;
+      line.lastChild.textContent = now.text;
+      line.classList.toggle("coming", !!now.coming);
+    }
+  };
+  const stops = offline.available() ? [onDownloads(tell), onWishes(tell)] : [];
   return {
     node, refresh,
+    stop: () => stops.forEach((f) => f()),
     // one episode in view: where the address pointed
     reveal: (ep) => {
       if (at !== ep.season) openSeason(ep.season);
@@ -173,7 +200,7 @@ export const episodeList = (ctx) => {
       const line = row.querySelector(".ep-line");
       const text = whenWords(job);
       if (!line.classList.contains("coming") || !row.querySelector(".track")) return paint();
-      if (line.textContent !== text) line.textContent = text;
+      if (line.lastChild.textContent !== text) line.lastChild.textContent = text;
       row.querySelector(".track").style.setProperty("--p", shareOf(job).toFixed(3));
     },
   };

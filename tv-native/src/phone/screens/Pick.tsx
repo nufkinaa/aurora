@@ -29,7 +29,7 @@ import {size, space} from '../theme';
 
 const KINDS: {key: Kind; label: string}[] = [
   {key: '', label: 'Anything'},
-  {key: 'movie', label: 'A film'},
+  {key: 'movie', label: 'A movie'},
   {key: 'show', label: 'A show'},
 ];
 
@@ -59,7 +59,7 @@ export default function Pick() {
     track('feat', {f: 'choose_next'});
     choice.again();
   };
-  const together = kid ? null : <Btn quiet small icon="people" label={before && !beside ? 'With others' : 'Choose with others'} uiId="choose.together" onPress={() => nav.push('GroupPick')} />;
+  const together = kid ? null : <Btn quiet small icon="people" label={before && !beside ? 'With others' : 'Choose together'} uiId="choose.together" onPress={() => nav.push('GroupPick')} />;
 
   return (
     <View style={s.root}>

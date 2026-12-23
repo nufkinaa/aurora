@@ -50,7 +50,7 @@ export default function Lead({
     };
   }, [own, episode, id, item.type]);
 
-  const facts = [item.type === 'show' ? 'Show' : 'Film', item.year, ...(item.genres || []).slice(0, 2)].filter(Boolean).join(', ');
+  const facts = [item.type === 'show' ? 'Show' : 'Movie', item.year, ...(item.genres || []).slice(0, 2)].filter(Boolean).join(', ');
   return (
     <View collapsable={false} style={[styles.lead, dim && styles.dim]}>
       <View style={styles.pic}>{art ? <Image key={bad} source={art as ImgSource} style={styles.art} resizeMode="cover" fadeDuration={0} onError={() => setBad(n => Math.min(n + 1, pictures.length))} /> : null}</View>

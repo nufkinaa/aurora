@@ -233,7 +233,7 @@ export const renderTitle = async (root, { source, type, address }) => {
   if (!screen.isConnected) return;
   if (inTime) notes.append(...inTime.filter(Boolean));
   under.append(notes);
-  if (t.isShow) { list = episodeList(ctx); under.append(list.node); }
+  if (t.isShow) { list = episodeList(ctx); untilLeave(list.stop); under.append(list.node); }
   const cast = castRow(t);
   if (cast) under.append(cast);
   if (!inTime) {

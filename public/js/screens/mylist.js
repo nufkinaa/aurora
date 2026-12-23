@@ -202,7 +202,7 @@ export const renderMyList = async (root) => {
     setEdit(false);
     const done = await Promise.all(items.map((i) => setInMyList(i, false, { quiet: true })));
     const off = items.filter((_, i) => done[i]);
-    if (off.length) toast(off.length === 1 ? "Off My List" : `${off.length} titles off My List`, null, { label: "Undo", onClick: () => { for (const i of off.reverse()) setInMyList(i, true, { quiet: true }); } });
+    if (off.length) toast(off.length === 1 ? `${off[0].showTitle || off[0].title} is off My List` : `${off.length} titles off My List`, null, { label: "Undo", onClick: () => { for (const i of off.reverse()) setInMyList(i, true, { quiet: true }); } });
   } });
   const bar = el("div", { class: "pick-bar", hidden: true }, bin);
   const paintPick = () => {

@@ -26,6 +26,23 @@ ui.test("the MP4 plays as the file itself, and the clock runs", async ({ page, s
   await marks.wait((m) => m.name === "first-frame", 5000, "the first-frame mark");
 });
 
+ui.test("a double click on Play is one film: one player, and Back leads to the page it was pressed on", async ({ page, srv, goto, signIn, freshProfile, lib }) => {
+  await signIn(await freshProfile());
+  await page.evaluate(() => {
+    window.madeVideos = [];
+    const make = document.createElement.bind(document);
+    document.createElement = (tag, ...rest) => { const n = make(tag, ...rest); if (tag === "video") window.madeVideos.push(n); return n; };
+  });
+  await goto(`#/movie/${lib.film1.id}`);
+  const box = await page.locator('[data-ui="detail.play"]').first().boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  for (const clickCount of [1, 2]) { await page.mouse.down({ clickCount }); await page.mouse.up({ clickCount }); }
+  await player.playing(page);
+  assert.equal(await page.evaluate(() => window.madeVideos.filter((v) => v.currentSrc || v.src).length), 1, "a film nobody sees plays along");
+  await page.keyboard.press("Escape");
+  await page.waitForFunction((id) => location.hash === `#/movie/${id}`, lib.film1.id);
+});
+
 ui.test("pause and play: the button, then Space", async ({ page, srv, signIn, freshProfile, lib }) => {
   await signIn(await freshProfile());
   await player.open(page, srv, lib.film1.id);
@@ -54,14 +71,20 @@ ui.test("the ±10 s buttons and the arrow keys move the film ten seconds", async
   await page.waitForFunction((b) => document.querySelector(".player video").currentTime > b + 9, before);
   near((await player.state(page)).t, before + 10, 2, "after Forward 10");
   await player.advancing(page);
-  await page.waitForTimeout(1000); // a second press inside 0.9 s would chain into a bigger jump
 
   before = (await player.state(page)).t;
   await player.press(page, "Back 10 seconds");
   await page.waitForFunction((b) => document.querySelector(".player video").currentTime < b - 8, before);
   near((await player.state(page)).t, before - 10, 2, "after Back 10");
   await player.advancing(page);
-  await page.waitForTimeout(1000);
+
+  // pressed quickly: the sum of the presses, as the button says, and the words say how far
+  before = (await player.state(page)).t;
+  for (let i = 0; i < 4; i++) await player.press(page, "Forward 10 seconds");
+  assert.equal(await page.textContent(".player-skip"), "+40 s");
+  await page.waitForFunction((b) => document.querySelector(".player video").currentTime > b + 38, before);
+  near((await player.state(page)).t, before + 40, 3, "after four quick presses");
+  await player.advancing(page);
 
   // the keyboard: focus is not on a control, so left/right seek
   await page.evaluate(() => document.activeElement && document.activeElement.blur());
@@ -69,7 +92,6 @@ ui.test("the ±10 s buttons and the arrow keys move the film ten seconds", async
   await page.keyboard.press("ArrowRight");
   await page.waitForFunction((b) => document.querySelector(".player video").currentTime > b + 9, before);
   near((await player.state(page)).t, before + 10, 2, "after ArrowRight");
-  await page.waitForTimeout(1000);
   before = (await player.state(page)).t;
   await page.keyboard.press("ArrowLeft");
   await page.waitForFunction((b) => document.querySelector(".player video").currentTime < b - 8, before);

@@ -50,7 +50,7 @@ test('the lines: who is in, a card, who has seen it', () => {
     expect(g.cardMeta({year: 2021, runtime: 108, genres: ['Comedy', 'Drama', 'Crime'], type: 'movie'})).toBe('2021 · 1h 48m · Comedy · Drama');
     expect(g.cardMeta({year: 2019, runtime: 120, type: 'movie'})).toBe('2019 · 2h');
     expect(g.cardMeta({year: 2019, runtime: 45, type: 'movie'})).toBe('2019 · 45 min');
-    expect(g.cardMeta({type: 'show'})).toBe('Series');
+    expect(g.cardMeta({type: 'show'})).toBe('Show');
     expect(g.cardMeta({type: 'show', runtime: 30})).toBe('30 min episodes');
     expect(g.seenLine(['Dana'])).toBe('Dana has seen it');
     expect(g.seenLine(['Dana', 'Avi'])).toBe('Dana and Avi have seen it');

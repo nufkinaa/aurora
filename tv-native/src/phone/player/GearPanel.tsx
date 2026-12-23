@@ -65,7 +65,7 @@ export default function GearPanel({p}: {p: Session}) {
       <SleepRow p={p} />
       <Rule />
       {skips ? <Pick on uiId="player.skipintro.always" label="Skips the intros of this show" onPress={() => p.setPref('skipShows', withoutShow(prefs.skipShows, show))} /> : null}
-      {versions && !one ? <Pick icon="versions" uiId="player.versions" label="Other versions" onPress={() => toVersions(p, versions)} /> : null}
+      {versions && !one ? <Pick icon="versions" uiId="player.versions" label="Versions" onPress={() => toVersions(p, versions)} /> : null}
       <Pick icon="pip" uiId="player.pip" label="Small window" sub="Over your other apps" onPress={small} />
       {kids && !one ? null : <Pick icon="people" uiId="player.party" label="Watch together" sub={one ? 'You are watching together' : null} onPress={() => p.open('together')} />}
       <Pick icon="warn" uiId="player.wrong" label="Something wrong with this one?" onPress={() => setWrong(true)} />

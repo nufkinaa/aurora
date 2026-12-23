@@ -92,7 +92,7 @@ test('a sentence is asked of the recommender, but not for a child', async () => 
   const q = 'something funny for the family';
   await type(q, {sent: true});
   await pass(50);
-  expect(s.found!.films).toMatchObject({title: 'Films like that', state: 'there', items: [{id: 'paddington'}]});
+  expect(s.found!.films).toMatchObject({title: 'Movies like that', state: 'there', items: [{id: 'paddington'}]});
   expect(s.found!.note).toBeNull();
   mockMe.current = {kids: {maxAge: 7}};
   mockThink.mockClear();

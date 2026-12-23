@@ -34,7 +34,7 @@ const recommendations = async () => {
   const line = muted > 0 && goLine({ label: "People you muted", value: String(muted), ui: "settings.link", do: () => openMuted({ people }, line) });
   if (line) line.hidden = !s.on;
   return [
-    switchLine({ label: "Let people recommend to you", note: "Films and shows from the others here, on your Home.", on: s.on, ui: "settings.recommend", set: async (on) => { await api.setHouseholdSettings(state.profile.id, { on }); if (line) line.hidden = !on; } }),
+    switchLine({ label: "Let people recommend to you", note: "Movies and shows from the others here, on your Home.", on: s.on, ui: "settings.recommend", set: async (on) => { await api.setHouseholdSettings(state.profile.id, { on }); if (line) line.hidden = !on; } }),
     goLine({ label: "What you recommended", note: "And what came of it.", to: "#/household/sent", ui: "settings.hh.sent" }),
     line,
   ];

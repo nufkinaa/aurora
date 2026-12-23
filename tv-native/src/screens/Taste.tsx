@@ -82,7 +82,7 @@ export default function Taste({navigation, route}: NativeStackScreenProps<RootSt
       <KeepInViewProvider value={keep.reveal}>
         {looking ? (
           <View style={styles.look}>
-            <Field value={words} onChangeText={setWords} placeholder="A film or show you loved" returnKeyType="search" autoCorrect={false} style={styles.field} />
+            <Field value={words} onChangeText={setWords} placeholder="A movie or show you loved" returnKeyType="search" autoCorrect={false} style={styles.field} />
             <Btn label="Back" onPress={endLooking} />
           </View>
         ) : (

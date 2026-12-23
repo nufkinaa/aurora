@@ -470,6 +470,7 @@ export const posterImg = (src, title, cls = "card-poster", fallbackCls = "card-f
     step++;
     if (step === 1 && spare) { img.dataset.backup = "1"; img.src = spare; return; }
     if (step <= (spare ? 2 : 1) && navigator.onLine !== false) {
+      img.removeAttribute("src"); // (or the browser's own mark of a broken picture stands there meanwhile)
       setTimeout(() => { if (img.isConnected) img.src = src + (src.includes("?") ? "&" : "?") + "r=" + Date.now(); }, 1500);
       return;
     }

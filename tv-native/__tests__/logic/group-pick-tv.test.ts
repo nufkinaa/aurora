@@ -65,7 +65,7 @@ test('the pick: its facts, why it won, and a tie', () => {
   const [, b] = r.picks;
   expect(T.isTie({...r, picks: [b, {...b, key: 'c'}]})).toBe(true);
   expect(T.isTie({...r, index: 1, picks: [b, {...b, key: 'c'}]})).toBe(false);
-  expect(T.cardFacts({key: 'a', title: 'A', type: 'movie', lib: true, year: 2021, runtime: 108})).toBe('Film, 2021, 1h 48m');
+  expect(T.cardFacts({key: 'a', title: 'A', type: 'movie', lib: true, year: 2021, runtime: 108})).toBe('Movie, 2021, 1h 48m');
   expect(T.cardFacts({key: 'a', title: 'A', type: 'show', lib: true, runtime: 50})).toBe('Show');
 });
 

@@ -81,6 +81,28 @@ ui.test("somebody from a film: two lines, what they made with what is here first
   await page.click('.person .card[aria-label^="Stars Between"]');
   await page.waitForFunction((id) => location.hash === `#/discover/movie/${id}`, STARS);
   await page.waitForSelector(".person", { state: "detached" });
+  // Back leads to where it was pressed: their films, over the page they were opened on
+  await page.goBack();
+  await page.waitForSelector('.person .grid .card[aria-label^="Stars Between"]');
+  assert.equal(await page.evaluate(() => location.hash), "#/search");
+  await page.keyboard.press("Escape");
+  await page.waitForSelector(".person", { state: "detached" });
+});
+
+ui.test("a full house at the door: the search field stays where it is while a name is typed, and Enter opens the one it means", async ({ page, srv, api }) => {
+  for (let i = 0; i < 14; i++) await person(api, `Door ${String.fromCharCode(65 + i)}`);
+  await page.goto(srv.url);
+  const field = page.locator(".door-find");
+  await field.waitFor();
+  const middle = async () => { const b = await field.boundingBox(); return Math.round(b.x + b.width / 2); };
+  const before = await middle();
+  await field.pressSequentially("door c");
+  await page.waitForFunction(() => document.querySelectorAll(".door-row .door-face").length === 1);
+  assert.equal(await middle(), before);
+  const low = await field.boundingBox();
+  assert.ok((await page.locator(".door-row .door-face").boundingBox()).y >= low.y + low.height, "the face stands under the field");
+  await page.keyboard.press("Enter");
+  await page.waitForSelector(".door", { state: "detached" });
 });
 
 ui.test("phone: a person's sheet fits, and a child sees only what is for them", { viewport: PHONE, allow: [/Failed to load resource.*403/] }, async (h) => {

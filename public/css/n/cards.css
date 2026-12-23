@@ -17,7 +17,7 @@
 .card .track { position: absolute; left: 12px; right: 12px; bottom: 11px; } .card.has-track .card-pic::before { content: ""; position: absolute; z-index: 1; inset: 60% 0 0; background: linear-gradient(0deg, rgba(7, 7, 13, .72), transparent); } .card .track { z-index: 2; }
 /* at most one small word about a title: here already, or something new */
 .mark { position: absolute; z-index: 2; left: 9px; bottom: 9px; display: flex; align-items: center; gap: 5px; height: 26px; padding: 0 9px; border-radius: 9px; font-size: .78rem; font-weight: 660; background: rgba(9, 8, 18, .92); color: var(--ink); } .mark svg { width: 15px; height: 15px; color: var(--green); }
-.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 26px 18px; padding: 0 calc(var(--x) + var(--safe-r)) 40px calc(var(--x) + var(--safe-l)); } .grid .card { width: auto; content-visibility: auto; contain-intrinsic-size: auto 320px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 26px 18px; padding: 0 calc(var(--x) + var(--safe-r)) 40px calc(var(--x) + var(--safe-l)); } .grid .card { width: auto; content-visibility: auto; contain-intrinsic-size: auto 320px; } .grid .card:focus-within { content-visibility: visible; } @media (hover: hover) { .grid .card:hover { content-visibility: visible; } } /* (it cuts the frame and the lift) */
 /* a poster alone is as high as its width says, drawn or not: the page never grows or shrinks under a reader */
 .grid .card:not(.wide, .told) { width: 100%; aspect-ratio: 2 / 3; contain-intrinsic-size: none; }
 /* arrows at the ends of a row, for a mouse (js/rowArrows.js) */
@@ -32,4 +32,4 @@
   .card { width: 30.5vw; } .card.wide { width: 66vw; } .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 11px; }
 }
 /* Home: what is said once a year stands after the first row, never above it */
-.home > .under-hero { display: flex; flex-direction: column; align-items: stretch; } .home-rows { display: contents; } .home-rows > * { order: 2; min-width: 0; } .home-rows > :first-child { order: 0; } .home-year { order: 1; } .home-choose { order: 3; }
+.home > .under-hero { display: flex; flex-direction: column; align-items: stretch; } .home-rows { display: contents; } .home-rows > * { min-width: 0; }

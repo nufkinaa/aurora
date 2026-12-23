@@ -14,7 +14,7 @@ const decode = (ffmpeg, file, start, length) =>
     const args = ["-v", "error", "-nostdin", "-threads", "1"];
     if (start > 0) args.push("-ss", String(start));
     args.push("-i", file, "-t", String(length), "-vn", "-ac", "1", "-ar", String(SR), "-f", "s16le", "-");
-    execFile(ffmpeg, args, { encoding: "buffer", maxBuffer: Math.ceil(length * SR * 2 + 4 * 1024 * 1024), windowsHide: true, timeout: Math.max(60000, length * 100) }, (err, stdout) => {
+    execFile(ffmpeg, args, { encoding: "buffer", maxBuffer: Math.ceil(length * SR * 2 + 4 * 1024 * 1024), windowsHide: true, timeout: Math.max(60000, Math.ceil(length * 100)) }, (err, stdout) => {
       if (!stdout || !stdout.length) return resolve(null);
       resolve(new Int16Array(stdout.buffer, stdout.byteOffset, Math.floor(stdout.length / 2)));
     });

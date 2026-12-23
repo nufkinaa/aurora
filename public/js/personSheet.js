@@ -6,6 +6,7 @@ import { el, artUrl, openDialog, emptyState } from "./ui.js";
 import { api } from "./api.js";
 import { state } from "./state.js";
 import { navigate } from "./router.js";
+import { openAgain } from "./place.js";
 import { track } from "./usage.js";
 import { card } from "./components.js";
 import { placeholders } from "./grid.js";
@@ -22,7 +23,8 @@ const asItem = (c) => ({
 let open = null; // one at a time
 
 // who: { id?, name, role?, photo?, of?: the title's IMDb id, type?: "movie"|"series" }
-export const openPerson = (who, { inPlayer = false } = {}) => {
+// `down`: how far down their films it was (Back from one of them comes here again)
+export const openPerson = (who, { inPlayer = false, down = 0 } = {}) => {
   if (!who || !who.name) return;
   if (open) open.close();
   track("feat", { f: inPlayer ? "person_player" : "person" });
@@ -51,7 +53,11 @@ export const openPerson = (who, { inPlayer = false } = {}) => {
   films.addEventListener("click", (e) => {
     const node = e.target.closest(".card");
     if (!node || !node._item) return;
-    if (!inPlayer) return dlg.close(); // and the card opens its title
+    if (!inPlayer) { // the card opens its title
+      const y = dlg.body.scrollTop;
+      openAgain(() => openPerson(who, { down: y }));
+      return dlg.close();
+    }
     e.stopPropagation();
     openCardMenu(node, node._item, { card: true }, { keys: e.detail === 0 });
   }, true);
@@ -89,6 +95,7 @@ export const openPerson = (who, { inPlayer = false } = {}) => {
       story.textContent = d.bio || "";
       story.hidden = !d.bio;
       films.replaceChildren(...add(d.credits));
+      if (down) dlg.body.scrollTop = down;
       if (!d.credits.length && !d.partial) say(emptyState({ compact: true, text: d.kids ? "Nothing of theirs is for you yet." : "No films or shows are known." }));
     }
     if (d.partial && !again) timer = setTimeout(() => load(true), 2600);

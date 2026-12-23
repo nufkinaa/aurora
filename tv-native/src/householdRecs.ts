@@ -185,11 +185,6 @@ export const sendStatus = (a: SendAnswer | null | undefined): string => {
 /** After a refusal the faces are read again: who can no longer be picked is let go. */
 export const keepPickable = (picked: ReadonlySet<string>, people: PickPerson[]): Set<string> =>
   new Set(people.filter(p => picked.has(p.id) && pickable(p)).map(p => p.id));
-/** The note a person already has from you, offered back to edit (the website's sheet). */
-export const offeredNote = (people: PickPerson[] | null | undefined): string => {
-  const mine = (people || []).find(p => p.state === 'sent' && p.note);
-  return mine && mine.note ? mine.note : '';
-};
 
 // ---------- a title: its key and what a send carries ----------
 export type TitleLike = {

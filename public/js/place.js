@@ -11,6 +11,10 @@ const WAIT_MS = 4000; // a slow line: the page may still be drawing itself
 const spots = new Map(); // number -> { hash, y, name, nth }
 let here = null; // the entry on screen
 
+// What lay over the page when another one was opened out of it: Back brings that back too.
+let over = null;
+export const openAgain = (fn) => { over = fn; };
+
 const nameOf = (n) => (n._item ? `item ${n._item.id || n._item.imdbId}` : `${n.dataset.ui || ""} ${n.getAttribute("aria-label") || n.textContent.trim().slice(0, 80)}`);
 const like = (root, name) => [...root.querySelectorAll(".focusable")].filter((n) => nameOf(n) === name);
 const scrolled = () => Math.round(window.scrollY || document.body.scrollTop || 0);
@@ -19,7 +23,8 @@ const scrolled = () => Math.round(window.scrollY || document.body.scrollTop || 0
 export const leavePlace = (root, from) => {
   spots.delete(here);
   if (!from) return;
-  const spot = { hash: from, y: scrolled() };
+  const spot = { hash: from, y: scrolled(), over };
+  over = null;
   const at = document.activeElement;
   if (withKeys() && at && root.contains(at)) {
     spot.name = nameOf(at);
@@ -49,7 +54,8 @@ export const backToPlace = (root, hash) => {
   here = been || Date.now() + Math.random();
   if (!been) history.replaceState({ ...(history.state || {}), at: here }, "");
   if (!spot || spot.hash !== hash) return () => {};
-  if (spot.name && withKeys()) focusAgain(root, hash, spot);
+  if (spot.over) setTimeout(() => { if (root.isConnected) spot.over(); }, 0);
+  else if (spot.name && withKeys()) focusAgain(root, hash, spot);
   return restoreScrollY(spot.y, WAIT_MS);
 };
 

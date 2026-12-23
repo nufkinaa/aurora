@@ -5,6 +5,9 @@ import {Image, StyleSheet, Text, View} from 'react-native';
 import {artSrc as sized, imgSrc} from '../../api';
 import type {Ep, EpCard, SeasonOf, Title} from '../../title/data';
 import {FADE_MS} from '../lowEnd';
+import {markOf, markWords, pctOf} from '../offline/rules';
+import {offlineAvailable, useOffline} from '../offline/store';
+import {useWishes, wishOf} from '../offline/wishes';
 import {IconBtn} from '../ui/Btn';
 import Icon from '../ui/Icon';
 import Tap from '../ui/Tap';
@@ -43,15 +46,31 @@ function Still({ep}: {ep: Ep}) {
   return src ? <Image source={src} style={s.still} resizeMode="cover" fadeDuration={FADE_MS} onError={() => setFailed(true)} /> : null;
 }
 
-type Props = {card: EpCard; first?: boolean; onPlay: (ep: Ep) => void; onMenu: (ep: Ep) => void};
+/** How long it is; or, of one that is coming onto this phone, how far that is. (Its own part of the row: it moves on
+ *  many times a minute.) */
+function Sub({imdbId, ep, sub, coming}: {imdbId: string | null; ep: Ep; sub: string; coming: boolean}) {
+  const copy = useOffline().find(c => !!ep.local && c.id === ep.local.id);
+  useWishes();
+  const st = markOf(copy);
+  const wish = !ep.local && !coming && imdbId && offlineAvailable() ? wishOf({type: 'show', imdbId, season: ep.season, episode: ep.episode}) : null;
+  const words =
+    st === 'saving' ? `Downloading, ${pctOf(copy!.pct)}%`
+    : st === 'saved' ? [sub, 'on this device'].filter(Boolean).join(' · ')
+    : st !== 'none' ? markWords(st)
+    : wish?.scope === 'title' ? "When it's ready"
+    : sub;
+  return <Text style={[type.small, (coming || (st !== 'none' && st !== 'saved') || wish?.scope === 'title') && s.coming]}>{words}</Text>;
+}
+
+type Props = {card: EpCard; imdbId: string | null; first?: boolean; onPlay: (ep: Ep) => void; onMenu: (ep: Ep) => void};
 export const Episode = memo(
-  function Episode({card, first, onPlay, onMenu}: Props) {
+  function Episode({card, imdbId, first, onPlay, onMenu}: Props) {
     const {ep, title, sub, share, seen, waits, away, coming} = card;
     const menu = () => onMenu(ep);
     const line = (
       <View style={[s.line, waits && s.lineEnd]}>
         {seen ? <Icon name="check" size={16} color={colors.good} /> : null}
-        <Text style={[type.small, coming && s.coming]}>{sub}</Text>
+        {waits ? <Text style={type.small}>{sub}</Text> : <Sub imdbId={imdbId} ep={ep} sub={sub} coming={!!coming} />}
       </View>
     );
     return (

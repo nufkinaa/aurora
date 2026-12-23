@@ -164,7 +164,7 @@ export default function GearSheet({p}: {p: Session}) {
       />
       <View style={styles.gap} />
       {skips ? <Line uiId="player.skipintro.always" label="Skips the intros of this show" on onPress={() => p.setPref('skipShows', withoutShow(prefs.skipShows, show))} /> : null}
-      {versions && !one ? <Line uiId="player.versions" label="Other versions" onPress={() => toVersions(p, versions)} /> : null}
+      {versions && !one ? <Line uiId="player.versions" label="Versions" onPress={() => toVersions(p, versions)} /> : null}
       <Line uiId="player.party" focus={from === 'together'} label="Watch together" sub={one ? 'You are watching together' : null} onPress={() => go('together')} />
       <Line uiId="player.wrong" focus={from === 'wrong'} label="Something wrong with this one?" onPress={() => go('wrong')} />
     </Sheet>

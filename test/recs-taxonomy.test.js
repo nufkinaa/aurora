@@ -13,6 +13,7 @@ test("genres: the catalogue's, the library's and TMDB's names land on one set", 
   assert.deepEqual(tax.canonGenres(["Action & Adventure"]), ["Action", "Adventure"]);
   assert.deepEqual(tax.canonGenres(["War & Politics", "Kids", "Musical", "Reality"]), ["War", "Family", "Music", "Reality-TV"]);
   assert.deepEqual(tax.canonGenres(["TV Movie", "", null, "Nonsense"]), [], "unknown and empty names are dropped");
+  assert.deepEqual(tax.canonGenres(["Science-Fiction", "Anime", "Children", "Nonsense"], { rest: true }), ["Sci-Fi", "Animation", "Family", "Nonsense"], "a title's own list keeps a name nobody knows");
 });
 
 test("genres: a lumped TMDB bucket never overrides the catalogue's finer genre", () => {

@@ -14,7 +14,7 @@ const posterOf = (i, title) =>
     `<text x="150" y="225" font-family="sans-serif" font-size="26" fill="#fff" text-anchor="middle">${title}</text></svg>`);
 const KNOWN = Array.from({ length: 80 }, (_, i) => {
   const type = i % 3 === 2 ? "series" : "movie";
-  const title = `Known ${type === "series" ? "Show" : "Film"} ${i + 1}`;
+  const title = `Known ${type === "series" ? "Show" : "Movie"} ${i + 1}`;
   return {
     imdbId: `tt8${String(100000 + i).padStart(6, "0")}`, type: type === "series" ? "show" : "movie", title,
     year: 1975 + ((i * 7) % 50), poster: posterOf(i, title), rating: 6.5 + (i % 25) / 10,

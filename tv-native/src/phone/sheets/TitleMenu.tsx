@@ -99,7 +99,7 @@ export default function TitleMenu({item, onRemove, removeLabel = 'Remove from th
             uiId: 'menu.playontv',
             onPress: () => sendToTv(tvs, item, {position: resumePoint(p, p?.duration)}),
           },
-        !!titleKey(item) && {icon: 'recommend', label: 'Recommend to someone', uiId: 'menu.recommend', onPress: () => openRecommend(item)},
+        !!titleKey(item) && {icon: 'recommend', label: 'Share', uiId: 'menu.recommend', onPress: () => openRecommend(item)},
         ...((!kids && hh?.from) || []).slice(0, 3).map((f): MenuLines[number] => !!f.id && {icon: 'volumeOff', label: `No more from ${f.name}`, sub: "They aren't told", uiId: 'menu.mute', onPress: () => mute(f)}),
       ];
   return <Menu title={episode ? item.showTitle || item.title : item.title} onClose={closeOverlay} lines={lines} />;

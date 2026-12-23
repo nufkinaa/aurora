@@ -3,10 +3,10 @@ import { party, sendPartyState } from "../party.js";
 import { uiHit } from "../telemetry.js";
 import { ls } from "../store.js";
 
-// Consecutive fast presses skip in bigger and bigger jumps, capped at 3m —
-// a 5m top step overshot too easily on remotes that auto-repeat.
-const SKIP_STEPS = [10, 10, 10, 30, 60, 60, 120, 180];
-const SKIP_CHAIN_MS = 900;
+// Ten seconds a press, as the button says, however quickly they come (steps that grew took five
+// quick presses two minutes on). An arrow that is held down repeats: some five minutes a second.
+const SKIP_S = 10;
+const SKIP_CHAIN_MS = 900; // presses closer than this are added up in the words
 // hls.js's emergency switch must not give up a fragment before its first byte: then it is
 // waiting on the server making the segment, not on the line, and the lighter rung would only
 // start a second encode.
@@ -35,9 +35,7 @@ export const addSeek = (player) => {
   // (watching together: together.js)
   player.partyUser = () => {};
 
-  // Accelerating skip: 10 s per press; chains of fast presses escalate to
-  // 30 s, 1, 2, 3 min. The words beside the picture add the presses up.
-  let skipStreak = 0;
+  // The words beside the picture add quick presses up.
   let skipAccum = 0;
   let skipDir = 0;
   let lastSkipAt = 0;
@@ -46,15 +44,10 @@ export const addSeek = (player) => {
     if (seekLocked()) return;
     uiHit(dir < 0 ? "player.seek.back" : "player.seek.fwd"); // [analytics] a counter increment
     const now = Date.now();
-    if (now - lastSkipAt > SKIP_CHAIN_MS || dir !== skipDir) {
-      skipStreak = 0;
-      skipAccum = 0;
-    }
+    if (now - lastSkipAt > SKIP_CHAIN_MS || dir !== skipDir) skipAccum = 0;
     lastSkipAt = now;
     skipDir = dir;
-    const step = SKIP_STEPS[Math.min(skipStreak, SKIP_STEPS.length - 1)];
-    skipStreak++;
-    skipAccum += step;
+    skipAccum += SKIP_S;
 
     // Relative to the effective content time; chained skips go on from where the last one was
     // headed, also while a far seek loads.
@@ -65,7 +58,7 @@ export const addSeek = (player) => {
           ? player.seekPreview
           : effTime();
     // (landed at once — a skip inside the buffer: the picture shows where it went)
-    const landed = seekTo(base + dir * step, { viewer: true }) === "now" ? effTime() : null;
+    const landed = seekTo(base + dir * SKIP_S, { viewer: true }) === "now" ? effTime() : null;
 
     // how far, and the picture where the skips are headed (track.js)
     player.paintSkip(dir, skipAccum, player.pendingSeek != null ? player.pendingSeek : landed);

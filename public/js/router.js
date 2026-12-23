@@ -26,10 +26,11 @@ export const route = (pattern, render) => {
 let cameFromHash = null;
 export const cameFrom = () => cameFromHash;
 
+let coming = null; // set a moment ago: its page is drawn when the browser says it changed
 export const navigate = (hash) => {
   navAt = performance.now();
-  if (location.hash === hash) render();
-  else goTo(hash);
+  if (location.hash !== hash) goTo(coming = hash);
+  else if (coming !== hash) render(); // (a second press on the same thing draws nothing twice)
 };
 // A film started from outside the page (a TV remote, a line that says it is ready): in place of
 // the film that is on, so that Back does not start that one again.
@@ -181,6 +182,7 @@ const render = async () => {
 export const startRouter = (root) => {
   appRoot = root;
   window.addEventListener("hashchange", (e) => {
+    coming = null;
     // (a navigate() of a moment ago set it already, at the press itself)
     if (performance.now() - navAt > 1000) navAt = performance.now();
     try {

@@ -171,7 +171,7 @@ export default function Search({navigation, route}: NativeStackScreenProps<RootS
           autoFocus={!ready}
           returnKeyType="search"
           autoCorrect={false}
-          placeholder="Films, shows, people"
+          placeholder="Movies, shows, people"
           style={styles.input}
         />
         <Btn uiId="search.voice" ref={mic} icon={voice.on ? 'close' : 'mic'} label={voice.on ? 'Stop' : 'Speak'} hasTVPreferredFocus={ready} onPress={voice.press} />

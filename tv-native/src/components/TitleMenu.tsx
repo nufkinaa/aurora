@@ -52,7 +52,7 @@ export default function TitleMenu({item, onRemove}: {item: HeroItem; onRemove?: 
   const pictures = lyingPictures(item);
   const [bad, setBad] = useState(0);
   const art = artSrc(pictures[bad], 128).src;
-  const about = episode ? `Season ${item.season}, episode ${item.episode}` : [item.year, item.type === 'show' ? 'Show' : item.type ? 'Film' : null].filter(Boolean).join(', ');
+  const about = episode ? `Season ${item.season}, episode ${item.episode}` : [item.year, item.type === 'show' ? 'Show' : item.type ? 'Movie' : null].filter(Boolean).join(', ');
   const from = item.hh?.from?.length ? item.hh : null;
 
   // This panel gives focus back to its card first, so whatever opens next returns there too.
@@ -123,7 +123,7 @@ export default function TitleMenu({item, onRemove}: {item: HeroItem; onRemove?: 
     <Line key="d" icon={episode ? 'tv' : 'info'} label={episode ? 'All episodes' : 'About this title'} uiId="menu.details" onPress={page} />,
     !inList && mine,
     plays && seen !== null && <Line key="w" icon="xray" label={seen ? 'Mark as not watched' : 'Mark as watched'} uiId="menu.watched" onPress={watched} />,
-    !!titleKey(item) && <Line key="r" icon="send" label="Recommend to someone" uiId="menu.recommend" onPress={then(() => openRecommend(item))} />,
+    !!titleKey(item) && <Line key="r" icon="send" label="Share" uiId="menu.recommend" onPress={then(() => openRecommend(item))} />,
     ...((!kids && from?.from) || []).slice(0, 3).map(f => !!f.id && <Line key={`m${f.id}`} icon="close" label={`No more from ${f.name}`} sub="They aren't told" uiId="menu.mute" onPress={() => mute(f)} />),
   ].filter(Boolean) as React.ReactElement[];
 

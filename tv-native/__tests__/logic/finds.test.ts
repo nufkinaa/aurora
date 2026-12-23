@@ -60,6 +60,6 @@ test('the line of a result: a reason in words, else what it is and when', () => 
   const film = {id: 'a', type: 'movie', title: 'Paycheck', year: 2003} as SearchItem;
   expect(lineOf({...film, why: 'Memory, chase and doubt'})).toBe('Memory, chase and doubt');
   // (a title related to the best one carries its reason as data)
-  expect(lineOf({...film, why: {kind: 'genre', label: 'Action'} as never})).toBe('Film, 2003');
+  expect(lineOf({...film, why: {kind: 'genre', label: 'Action'} as never})).toBe('Movie, 2003');
   expect(lineOf({...film, type: 'show', meta: 'Neo', match: {tier: 1, kind: 'role'}})).toBe('Neo');
 });

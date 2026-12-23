@@ -17,7 +17,6 @@ import {
   sendTitle,
   sendToast,
   keepPickable,
-  offeredNote,
   showAllTile,
   titleKey,
   titleName,
@@ -131,11 +130,6 @@ describe('after a send (the website’s recommend.js, to the letter)', () => {
   test('the faces read again: who can no longer be picked is let go', () => {
     const people: PickPerson[] = [{id: 'a', name: 'Dana', state: 'limit'}, {id: 'b', name: 'Avi', state: 'ok'}];
     expect([...keepPickable(new Set(['a', 'b']), people)]).toEqual(['b']);
-  });
-  test('the note a person already has from you is offered back', () => {
-    expect(offeredNote([{id: 'a', name: 'Dana', state: 'ok'}, {id: 'b', name: 'Avi', state: 'sent', note: 'Watch it!'}])).toBe('Watch it!');
-    expect(offeredNote([{id: 'a', name: 'Dana', state: 'sent'}])).toBe('');
-    expect(offeredNote(null)).toBe('');
   });
 });
 

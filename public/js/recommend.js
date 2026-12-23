@@ -101,7 +101,7 @@ const linkOf = (item) => `${location.origin}${location.pathname}#/${/^tt/.test(i
 // The sheet itself. `load` gives the people ({ id, name, state, line, might? }), `go` is told who was
 // picked: it answers with words to show (nothing went out), or with nothing (done, the sheet closes).
 let openNow = null;
-const peopleSheet = async ({ title, sub, tags, extra = null, foot = [], word, load: ask, go, onOpen }) => {
+const peopleSheet = async ({ title, sub, tags, extra = null, foot = [], word, load: ask, go }) => {
   const pid = state.profile.id;
   const chosen = new Map(); // id -> person
   let people = null;
@@ -177,7 +177,6 @@ const peopleSheet = async ({ title, sub, tags, extra = null, foot = [], word, lo
   try { [, recent] = await Promise.all([load(), lately(pid)]); } catch (err) { people = []; say((err && err.message) || "That didn't work. Try again."); }
   if (openNow !== d) return;
   if (people.length >= 9) { search.classList.remove("hidden"); d.card.classList.add("many"); }
-  if (onOpen) onOpen(people);
   paint();
   if (people.length >= 9 && matchMedia("(hover: hover)").matches) find.focus({ preventScroll: true });
 };
@@ -198,10 +197,6 @@ export const openRecommend = (item) => {
     foot: [note],
     word: (who) => (who.length === 1 && iso(who[0].name).length <= 12 ? `Send to ${iso(who[0].name)}` : who.length ? `Send to ${who.length}` : "Send"),
     load: () => api.recommendPeople(pid, recKeyOf(item), typeOf(item)),
-    onOpen: (people) => {
-      const mine = people.find((p) => p.state === "sent" && p.note);
-      if (mine) note.value = mine.note; // what they already have from you, to change
-    },
     go: async (who) => {
       const r = await api.recommend(pid, who.map((p) => p.id), recRefOf(item), note.value);
       const refused = (r.refused || []).map((x) => x.line).filter(Boolean);
@@ -318,7 +313,12 @@ export const watchArrivals = () => {
   // asked in to watch together
   onMessage("party_invite", ({ party: p, by }) => {
     if (!state.profile || !p || location.hash.includes(p.code)) return;
-    toast(`${by} is watching ${p.title}. Come along?`, null, { label: "Join", onClick: () => navigate(`#/party/${p.code}`) });
+    setTimeout(() => { // (Home says it in a line of its own: once is enough where that line is in view)
+      const line = document.querySelector(`[data-party="${p.code}"]`);
+      const at = line && line.getBoundingClientRect();
+      if (at && at.top > 0 && at.bottom < innerHeight - 60 && !document.querySelector(".modal-backdrop")) return;
+      toast(`${by} is watching ${p.title}. Come along?`, null, { label: "Join", onClick: () => navigate(`#/party/${p.code}`) });
+    }, 500);
   });
   onMessage("household_loved", (msg) => { if (state.profile && (!msg.profile || msg.profile === state.profile.id)) toldLoved(); });
   onMessage("household_recs", async (msg) => {

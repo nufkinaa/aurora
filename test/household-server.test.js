@@ -57,7 +57,7 @@ test("household recommendations, end to end", { skip, timeout: 240000 }, async (
     await t.test("send: a library film to two people with a note; the kid is refused an 18+ film", async () => {
       const r = await api.post(`/api/profiles/${dana.id}/recommend`, { to: [avi.id, noa.id], title: { id: film1.id }, note: "Short and sweet\nreally" });
       assert.deepEqual(r.sent.map((s) => s.name).sort(), ["Avi", "Noa"]);
-      assert.equal(r.line, "Recommended to Avi and Noa");
+      assert.equal(r.line, "Sent to Avi and Noa");
       const k = await api.post(`/api/profiles/${dana.id}/recommend`, { to: [noa.id], title: { id: film2.id } });
       assert.equal(k.sent.length, 0);
       assert.equal(k.refused[0].reason, "kids");

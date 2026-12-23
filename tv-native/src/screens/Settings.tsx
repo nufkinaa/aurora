@@ -227,7 +227,7 @@ function Watching({prefs, save, kid, navigation, people}: Shared & {people: Retu
       <Row uiId="settings.wrapped" label="Your year in Aurora" sub="Your hours, your number one, and what kind of viewer you are." onPress={() => navigation.push('Wrapped')} />
       {house && kid === null ? (
         <>
-          <Switch uiId="settings.hh.toggle" label="Let people recommend to you" sub="Films and shows from the others here, on your Home." on={house.on} set={people.recommend} />
+          <Switch uiId="settings.hh.toggle" label="Let people recommend to you" sub="Movies and shows from the others here, on your Home." on={house.on} set={people.recommend} />
           <Row uiId="settings.hh.sent" label="What you recommended" sub="And what came of it." onPress={() => navigation.push('Household', {tab: 'sent'})} />
           {hadMuted && house.on ? (
             <Row

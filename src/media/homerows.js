@@ -4,6 +4,7 @@
 //
 // compose() is pure. It takes the candidate rows in reading order, each a row, null,
 // or a function that builds one, called only while there is still room.
+// (it is told how many rows there are so far)
 //   row.min   fewer titles than this left after the repeats are gone: no row (4)
 //   row.live  the person's own playing state: shown exactly as it came
 "use strict";
@@ -24,7 +25,7 @@ const compose = (candidates, { max = MAX_ROWS, cap = MAX_ITEMS } = {}) => {
   const out = [];
   for (const candidate of candidates) {
     if (out.length >= max) break;
-    const row = typeof candidate === "function" ? candidate() : candidate;
+    const row = typeof candidate === "function" ? candidate(out.length) : candidate;
     if (!row || !row.items || !row.items.length) continue;
     const { min = MIN_ITEMS, ...rest } = row;
     const mine = new Set();

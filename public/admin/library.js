@@ -15,7 +15,7 @@ const about = (t) => {
   const seen = t.playing ? "being watched now"
     : t.watched ? `${n(t.watched, "person", "people")} watched it${t.lastWatched ? `, last ${ago(t.lastWatched)}` : ""}`
       : t.midway ? "somebody is in the middle of it" : `nobody watched it, added ${ago(t.addedAt)}`;
-  return `${t.kind === "show" ? n(t.episodes, "episode") : t.year || "Film"}, ${seen}`;
+  return `${t.kind === "show" ? n(t.episodes, "episode") : t.year || "Movie"}, ${seen}`;
 };
 const titleRow = (t) => row({ to: `library/title/${t.id}`, lead: cover(t.cover), name: nm(t.title), note: about(t), value: bytes(t.sizeBytes) });
 
@@ -50,7 +50,7 @@ const view = (d, s) => {
       ${d.titles.length ? h`${seek(s, "Find a title")}
       ${q ? "" : words("sort", sort, Object.entries(SORTS).map(([k, v]) => [k, v[0]]))}
       ${all.length ? h`<div class="rows">${all.slice(0, show).map(titleRow)}</div>` : h`<p class="still">${q ? "No title by that name." : "Somebody watched everything here."}</p>`}
-      ${all.length > show ? btn("more", `Show more of ${all.length}`, { cls: "more" }) : ""}` : empty("The library is empty. Films and shows land here when they finish downloading, or when you add a file.")}
+      ${all.length > show ? btn("more", `Show more of ${all.length}`, { cls: "more" }) : ""}` : empty("The library is empty. Movies and shows land here when they finish downloading, or when you add a file.")}
     </section></div>`;
 };
 

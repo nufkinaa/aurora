@@ -114,7 +114,7 @@ import type {GroupMember, GroupSession} from '../../src/groupPick';
 const OPTIONS = {
   moods: [{id: 'any', label: 'Anything'}, {id: 'funny', label: 'Funny'}],
   lengths: [{id: 'any', label: 'Any length'}],
-  kinds: [{id: 'movie', label: 'Films'}, {id: 'show', label: 'Series'}],
+  kinds: [{id: 'movie', label: 'Movies'}, {id: 'show', label: 'Shows'}],
   limits: [120, 180, 300],
 };
 const member = (o: Partial<GroupMember>): GroupMember => ({
@@ -213,7 +213,7 @@ test('the room is there at once: its code and QR code, nothing asked; mood and l
   expect(live.code).toBe('AB7K');
   expect(words()).toEqual(expect.arrayContaining(['AB7K', 'Waiting for the others']));
   expect(part('QRCode')[0].props.value).toBe('https://nufurora.com/#/group/AB7K');
-  expect(all('group.option').map(b => b.props.label)).toEqual(['Films', 'Funny', 'Any length']);
+  expect(all('group.option').map(b => b.props.label)).toEqual(['Movies', 'Funny', 'Any length']);
   mockGroup.settings.mockResolvedValue({session: session({settings: {kind: 'show', mood: 'funny', length: 'any', limitSec: 180}})});
   await act(async () => all('group.option')[0].props.onPress());
   expect(mockPanel.up!.value).toBe('movie');
@@ -221,7 +221,7 @@ test('the room is there at once: its code and QR code, nothing asked; mood and l
   mockPanel.up = null;
   await flush();
   expect(mockGroup.settings).toHaveBeenCalledWith('AB7K', {kind: 'show'});
-  expect(all('group.option')[0].props.label).toBe('Series');
+  expect(all('group.option')[0].props.label).toBe('Shows');
 });
 
 test('Start waits for somebody; a room of one TV is never stuck; somebody joining does not move the focus', async () => {
@@ -294,7 +294,7 @@ test('the TV answers too: OK or RIGHT is yes, LEFT no, DOWN maybe; Undo brings t
   expect(mockGroup.role).toHaveBeenCalledWith('AB7K', 'voter');
   expect(one('group.votehere').props.label).toBe('Only show the pick here');
   await push(swiping({...voting, rev: 50, notice: 'Running out of titles none of you has seen'}));
-  expect(words()).toEqual(expect.arrayContaining(['Film, 2021, 1h 48m, Ready to play', '1 of 2', 'Yes', 'No', 'Maybe']));
+  expect(words()).toEqual(expect.arrayContaining(['Movie, 2021, 1h 48m, Ready to play', '1 of 2', 'Yes', 'No', 'Maybe']));
   expect(mockToast).toHaveBeenCalledWith('Running out of titles none of you has seen');
   const card = () => part('Focusable')[0];
   expect(card().props.hasTVPreferredFocus).toBe(true);

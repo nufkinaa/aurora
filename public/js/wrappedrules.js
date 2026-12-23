@@ -21,7 +21,8 @@ export const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Fr
 
 export const fmtH = (sec) => {
   const h = sec / 3600;
-  return h >= 10 ? Math.round(h) + " hours" : h >= 1 ? h.toFixed(1) + " hours" : Math.round(sec / 60) + " minutes";
+  const m = Math.round(sec / 60);
+  return h >= 10 ? Math.round(h) + " hours" : h >= 1.05 ? h.toFixed(1) + " hours" : m >= 60 ? "1 hour" : `${m} minute${m === 1 ? "" : "s"}`;
 };
 
 // 3:41 — hours and minutes of a sitting

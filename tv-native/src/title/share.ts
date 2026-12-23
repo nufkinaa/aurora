@@ -3,7 +3,7 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {api, HouseholdPerson} from '../api';
 import {householdChanged} from '../householdLive';
-import {keepPickable, lately, ltr, offeredNote, pickerOrder, sendStatus, sendTitle, sendToast, titleKey, TitleLike, titleType, togglePick, toSend, typedNote, WORDS} from '../householdRecs';
+import {keepPickable, lately, ltr, pickerOrder, sendStatus, sendTitle, sendToast, titleKey, TitleLike, titleType, togglePick, toSend, typedNote, WORDS} from '../householdRecs';
 import {rootNav} from '../rootNav';
 import {showToast} from '../toast';
 import {track} from '../usage';
@@ -51,7 +51,6 @@ export function useShare(title: TitleLike, imdbId: string | null | undefined, cl
         if (!live) return;
         setRecent(at);
         setPeople(list);
-        setNote(n => n || offeredNote(list)); // (what they already have from you, to change)
       },
       e => {
         if (!live) return;

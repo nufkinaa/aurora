@@ -238,10 +238,13 @@ export const showProfileGate = (onChosen, { dismissable = false, pick = null } =
     const rest = [...recent, ...all.filter((p) => !recent.includes(p))].filter((p) => p !== last);
     const row = el("div", { class: "door-row" }, rest.map((p) => face(p)));
     const find = all.length < SEARCH_FROM ? null : el("input", { class: "in door-find focusable", type: "search", placeholder: "Find your name", "aria-label": "Find your name", autocomplete: "off", dir: "auto" });
+    let hit = null; // the one that is meant: Enter opens it
+    if (find) find.addEventListener("keydown", (e) => { if (e.key === "Enter" && hit && !hit.locked) { e.preventDefault(); open(hit, row.querySelector(`[data-of="${hit.id}"]`)); } });
     if (find) find.addEventListener("input", () => {
       const q = find.value.trim().toLowerCase();
       const hits = q ? all.filter((p) => (p.name || "").toLowerCase().includes(q)) : rest;
       page.node.classList.toggle("looking", !!q);
+      hit = q ? hits.find((p) => (p.name || "").trim().toLowerCase() === q) || (hits.length === 1 ? hits[0] : null) : null;
       row.replaceChildren(...(hits.length ? hits.map((p) => face(p)) : [el("p", { class: "door-none" }, `Nobody here is called “${find.value.trim()}”.`)]));
     });
     page.set({

@@ -18,6 +18,7 @@ const sublang = require("./sublang");
 // not in the middle of a scan)
 const subaudio = require("./subaudio");
 const online = require("./online");
+const { canonGenres } = require("./recs/taxonomy");
 const scanwalk = require("./scanwalk");
 const idpins = require("./idpins");
 const scanworkerLib = require("../lib/lazy")(require, "./scanworker");
@@ -735,7 +736,7 @@ const scanMovies = () => {
           : web && web.poster
             ? `/img/meta/${web.poster}`
             : null,
-        genres: (web && web.genres) || [],
+        genres: canonGenres(web && web.genres, { rest: true }), // (kept answers of the catalogues name one genre three ways)
         synopsis: (web && web.synopsis) || "",
         rating: (web && web.rating) || null,
         certificate: (web && web.certificate) || null,
@@ -871,7 +872,7 @@ const scanShows = () => {
           : web && web.poster
             ? `/img/meta/${web.poster}`
             : null,
-        genres: (web && web.genres) || [],
+        genres: canonGenres(web && web.genres, { rest: true }),
         synopsis: (web && web.synopsis) || "",
         rating: (web && web.rating) || null,
         certificate: (web && web.certificate) || null,

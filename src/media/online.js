@@ -9,6 +9,7 @@ const { EventEmitter } = require("events");
 const config = require("../config");
 const { JsonStore } = require("../lib/jsonstore");
 const { wordsOf: normalize } = require("../lib/util");
+const { canonGenres } = require("./recs/taxonomy");
 
 const events = new EventEmitter();
 const store = new JsonStore(path.join(config.DATA_DIR, "online-metadata.json"), {});
@@ -105,7 +106,7 @@ const fetchShowMeta = async (title) => {
   if (!data || similarity(data.name || "", title) < 0.45) return null;
   return {
     matchedTitle: data.name,
-    genres: data.genres || [],
+    genres: canonGenres(data.genres, { rest: true }),
     synopsis: stripHtml(data.summary),
     rating: data.rating?.average || null,
     certificate: null,
@@ -145,7 +146,7 @@ const WIKI_GENRES = [
 const fromTmdb = (details) => ({
   matchedTitle: details.title,
   tmdbId: details.id,
-  genres: (details.genres || []).map((g) => g.name),
+  genres: canonGenres((details.genres || []).map((g) => g.name), { rest: true }),
   synopsis: details.overview || "",
   rating: details.vote_average ? Math.round(details.vote_average * 10) / 10 : null,
   certificate: null,

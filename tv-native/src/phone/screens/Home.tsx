@@ -35,6 +35,7 @@ import Shelf from '../ui/Shelf';
 import Top, {useBarBottom, useTop} from '../ui/Top';
 import {radius, size, space} from '../theme';
 
+const fromWhom = (i: HeroItem) => i.meta || null; // "From Dana"
 const isFile = (i: HeroItem) => i.type === 'movie' && i.source !== 'stream' && !!i.id && !String(i.id).startsWith('torrent|');
 
 export default function Home() {
@@ -136,6 +137,7 @@ export default function Home() {
           title={r.title}
           items={r.items}
           wide={r.id === CONTINUE}
+          words={r.id === 'household' ? fromWhom : undefined}
           onPress={r.id === CONTINUE ? play : open}
           onMenu={r.id === CONTINUE ? menuOfMine : menu}
           id={r.id}
@@ -184,7 +186,7 @@ export default function Home() {
             {nothing ? (
               <Empty
                 title={me?.kids ? 'Nothing for this age yet' : 'Nothing here yet'}
-                text={me?.kids ? 'Titles that fit appear here by themselves.' : 'Films and shows appear here as soon as they are in the library.'}
+                text={me?.kids ? 'Titles that fit appear here by themselves.' : 'Movies and shows appear here as soon as they are in the library.'}
                 style={{paddingTop: barBottom}}
               />
             ) : (
