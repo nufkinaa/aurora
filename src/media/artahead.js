@@ -13,7 +13,8 @@
 //                 Shows list, with the words of the titles that lead Home
 //
 // Sizes: what this house's screens asked for in the last two weeks (`asked`), nothing
-// else. The pass makes one picture at a time and none while a film is being converted.
+// else. What is fetched for somebody comes out of an allowance of its own (lib/ratelimit.js
+// "ahead"): past it, it waits until the screen asks. The pass makes one picture at a time and none while a film is being converted.
 "use strict";
 const path = require("path");
 const config = require("../config");
@@ -23,6 +24,7 @@ const { JsonStore } = require("../lib/jsonstore");
 const { BoundedMap } = require("../lib/caches");
 const lazy = require("../lib/lazy");
 const admission = lazy(require, "../lib/admission");
+const ratelimit = lazy(require, "../lib/ratelimit");
 const logoink = lazy(require, "../lib/logoink");
 const cpuwork = lazy(require, "./cpuwork");
 const discover = lazy(require, "./discover");
@@ -69,56 +71,69 @@ const sizesOf = (kind) =>
     .slice(0, SIZES)
     .map(([key]) => { const [w, blur, fmt, avif] = key.split("|"); return { w: +w, blur: +blur, fmt, avif: avif === "1" }; });
 
-// One size of a picture, on this disk: made before, or fetched and made now.
-const size = async (url, w, opts, how) => {
+// One size of a picture, on this disk: made before, or fetched (if it `may` be) and made now.
+const size = async (url, w, opts, how, may = null) => {
   const made = await extart.sizeOf(url, w, opts);
   if (made) return made;
-  if (!extart.has(url)) await extart.get(url, how);
+  if (!extart.has(url)) {
+    if (may && !may()) return null;
+    await extart.get(url, how);
+  }
   return (await extart.makeSize(url, w, opts)).sized;
 };
 
 // ---------- for somebody who is about to ask ----------
+// Who that is: `client`, whose screen's sizes are known, and `may`, one of their allowance.
+const from = (req) => {
+  if (!req._ahead) {
+    const who = ratelimit().clientOf(req);
+    req._ahead = { client: String(admission().heavy.clientKey(req)), may: () => ratelimit().take("ahead", req, who).ok };
+  }
+  return req._ahead;
+};
 // What stands under a title's words: who is in it, and TMDB's one answer about it, which its
 // "More like this" and its series are made from. And its trailer, for a screen that asks for
 // trailers (a TV: it starts one by itself after a while).
 const trailersFor = new BoundedMap({ max: 500, ttlMs: 7 * 24 * 3600 * 1000, name: "screens that play trailers" });
 const under = async (type, id, client) => {
-  if (client != null && trailersFor.get(String(client))) trailers().trailerFor({ imdbId: id, type }).catch(() => {});
+  if (client && trailersFor.get(client)) trailers().trailerFor({ imdbId: id, type }).catch(() => {});
   await Promise.allSettled([
     xray().get({ type, imdbId: id }),
     config.TMDB_KEY && !similar().known(type, id) ? similar().title(type, id) : null,
   ]);
 };
-const start = (url, client, soon) => {
+const start = (url, { client, may }, soon) => {
   if (!extart.extAllowed(url) || extart.failed(url)) return;
-  const how = client != null && (lastOf.get(String(client)) || {})[kindOf(url)];
-  (how ? size(url, how.w, { ...how, client, ahead: !soon }) : extart.has(url) || extart.get(url)).catch(() => {});
+  const how = (lastOf.get(client) || {})[kindOf(url)];
+  if (how) size(url, how.w, { ...how, client, ahead: !soon }, {}, may).catch(() => {});
+  else if (!extart.has(url) && may()) extart.get(url).catch(() => {});
 };
-const title = (type, id, client) => {
+const title = (type, id, req) => {
   if (!/^tt\d+$/.test(id)) return;
-  under(type === "series" || type === "show" ? "series" : "movie", id, client).catch(() => {});
-  start(`https://images.metahub.space/background/medium/${id}/img`, client, true);
-  start(`https://images.metahub.space/logo/medium/${id}/img`, client, true);
+  const who = from(req);
+  if (who.may()) under(type === "series" || type === "show" ? "series" : "movie", id, who.client).catch(() => {});
+  start(`https://images.metahub.space/background/medium/${id}/img`, who, true);
+  start(`https://images.metahub.space/logo/medium/${id}/img`, who, true);
 };
 // A series' words leave: the pictures of the episodes its page opens at, from the last one the
 // person has seen (`seen(season, episode)`), else the first ones.
 const EPISODES = 8;
-const episodes = (meta, client, seen) => {
+const episodes = (meta, req, seen) => {
   const all = meta.seasons.flatMap((s) => s.episodes);
   const at = all.findLastIndex((e) => seen(e.season, e.episode));
-  for (const e of all.slice(Math.max(0, at)).slice(0, EPISODES)) if (e.thumbnail) start(e.thumbnail, client);
+  for (const e of all.slice(Math.max(0, at)).slice(0, EPISODES)) if (e.thumbnail) start(e.thumbnail, from(req));
 };
 // Every list of titles in an answer: the picture each card draws, in the order they stand in.
 // (the calendar's are days, each with its items)
 const days = (list) => (Array.isArray(list) ? list.flatMap((d) => (d && d.items) || []) : null);
 const lists = (body) => [body.items, body.results, days(body.upcoming), days(body.recent), ...(Array.isArray(body.rows) ? body.rows.map((r) => r && r.items) : [])].filter(Array.isArray);
 const cardOf = (i) => i && (i.cover || i.poster);
-const answer = (body, client) => {
-  for (const i of (Array.isArray(body.hero) ? body.hero : []).slice(0, 3)) if (i) start(i.backdrop, client, true);
+const answer = (body, who) => {
+  for (const i of (Array.isArray(body.hero) ? body.hero : []).slice(0, 3)) if (i) start(i.backdrop, who, true);
   let n = 0;
   for (const list of lists(body)) for (const i of list.slice(0, body.rows ? PER_ROW : PER_ANSWER)) {
     if (n++ >= PER_ANSWER) return;
-    start(cardOf(i), client);
+    start(cardOf(i), who);
   }
 };
 const LISTS = /^\/api\/(home|catalog|search|popular|person\/|discover\/(similar|search|trending)|profiles\/[\w-]+\/(calendar|watchlist))/;
@@ -128,8 +143,8 @@ const middleware = (req, res, next) => {
   res.json = (body) => {
     const sent = json(body);
     if (body && typeof body === "object" && res.statusCode === 200) {
-      const client = admission().heavy.clientKey(req);
-      setImmediate(() => { try { answer(body, client); } catch {} });
+      const who = from(req);
+      setImmediate(() => { try { answer(body, who); } catch {} });
     }
     return sent;
   };

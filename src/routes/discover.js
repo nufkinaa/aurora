@@ -4,7 +4,6 @@ const express = require("express");
 const discover = require("../media/discover");
 const imdb = require("../media/imdb");
 const artahead = require("../media/artahead");
-const admission = require("../lib/admission");
 
 const router = express.Router();
 
@@ -71,13 +70,12 @@ router.get("/api/imdb-for", async (req, res) => {
 // Full metadata (backdrop, cast, episodes) for the Discover detail page
 router.get("/api/discover/meta/:type/:id", async (req, res) => {
   const { type, id } = req.params;
-  const client = admission.heavy.clientKey(req);
-  artahead.title(type, id, client);
+  artahead.title(type, id, req);
   try {
     const meta = await discover.meta(type, id, { waiting: true });
     if (meta.seasons) setImmediate(() => { // (once the words are on their way)
       const s = require("../lib/authz").sessionFor(req);
-      artahead.episodes(meta, client, (season, episode) => !!s && !!require("../profiles").getTitleRow(s.profile.id, `${id}:${season}:${episode}`));
+      artahead.episodes(meta, req, (season, episode) => !!s && !!require("../profiles").getTitleRow(s.profile.id, `${id}:${season}:${episode}`));
     });
     res.json(meta);
   } catch (err) {
