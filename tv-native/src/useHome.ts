@@ -4,14 +4,14 @@ import {useCallback, useEffect, useRef, useState} from 'react';
 import {AppState} from 'react-native';
 import {api, audienceOf, getBaseUrl, historyGeneration, Home, HeroItem, keptHomeText} from './api';
 import {noteShown, onHouseholdChanged} from './householdLive';
-import {locksFor, Look, mergeHome, Mode, visibleMoves} from './homeMerge';
+import {locksFor, Look, mergeHome, Mode, sameItem, visibleMoves} from './homeMerge';
 import {syncHomeScreen} from './homeScreen';
 import {markLaunch, paintable, Primed, primedSnapshot, saveSnapshot, snapshotHome, whenSnapshot} from './homeSnapshot';
 import {onMessage, setHomeOnScreen} from './realtime';
 import {whenSettled} from './settle';
 import {showToast} from './toast';
+import {CONTINUE} from './turns';
 
-const CONTINUE = 'continue';
 // No press for this long with the new answer only partly on screen: the shelves on screen take it.
 const IDLE_APPLY_MS = 5000;
 // After focus lands somewhere new, once the slide has ended: the shelves that left the screen take it.
@@ -41,6 +41,25 @@ const withBack = (h: Home, item: HeroItem, at: number): Home => ({
     return {...r, items};
   }),
 });
+
+/** The new answer over what is shown (homeMerge.ts), with two rules of this page's own. The suggestions are the
+ *  answer's: which one is on show, and for how long, is useSuggestion.ts's to say. And Continue Watching, when it
+ *  is new (somebody has begun the first thing there is to go on with), stands first; not over a shelf that
+ *  somebody is on, then it waits until they are not. */
+export function mergeAnswer(prev: Home, fresh: Home, mode: Mode, seen: Look): {home: Home; pending: boolean; held: number} {
+  const going = (h: Home) => h.rows.find(r => r.id === CONTINUE && r.items.length);
+  const had = !!going(prev);
+  const hero = prev.hero.length === fresh.hero.length && prev.hero.every((x, i) => sameItem(x, fresh.hero[i])) ? prev.hero : fresh.hero;
+  const shown = hero === prev.hero && (had || !prev.rows.some(r => r.id === CONTINUE)) ? prev : {...prev, hero, rows: prev.rows.filter(r => had || r.id !== CONTINUE)};
+  const m = mergeHome(shown, {...fresh, hero}, locksFor(mode, seen, shown.rows));
+  const home = m.home || fresh;
+  const mine = going(home);
+  if (had || !mine || home.rows[0] === mine) return {home, pending: m.pending, held: m.held};
+  const rest = home.rows.filter(r => r !== mine);
+  if (!seen.focus && seen.heroVisible !== false) return {home: {...home, rows: [mine, ...rest]}, pending: m.pending, held: m.held};
+  const same = home.hero === prev.hero && rest.length === prev.rows.length && rest.every((r, i) => r === prev.rows[i]);
+  return {home: same ? prev : {...home, rows: rest}, pending: true, held: m.held};
+}
 
 /** `look`: what the viewer can see now (homeLook.ts). */
 export function useHome(profileId: string, live: boolean, look: React.RefObject<() => Look>) {
@@ -79,9 +98,9 @@ export function useHome(profileId: string, live: boolean, look: React.RefObject<
       const prev = dataRef.current;
       if (!h || !prev) return;
       const seen = look.current!();
-      const r = mergeHome(prev, h, locksFor(mode, seen, prev.rows));
+      const r = mergeAnswer(prev, h, mode, seen);
       pending.current = r.pending;
-      const next = r.home || h;
+      const next = r.home;
       if (next !== prev) {
         // (adb logcat -s ReactNativeJS | grep "\[home\] fresh") moved = cards on screen that changed
         // place or title: 0 in "quiet", always
@@ -274,5 +293,5 @@ export function useHome(profileId: string, live: boolean, look: React.RefObject<
     }
   }, [profileId, take, put]);
 
-  return {data, error, retry, pull, remove, viewMoved};
+  return {data, audience: shownAud, error, retry, pull, remove, viewMoved};
 }

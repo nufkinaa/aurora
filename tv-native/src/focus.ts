@@ -55,6 +55,8 @@ let keySeq = 0;
 let prevKeySeq = 0;
 let lastKeyEvt: unknown = null;
 let lastKeyAt = 0;
+/** Somebody has pressed a key since the app was opened. */
+export const keyHeard = () => keySeq > 0;
 // Shorter than any gap a hand leaves between releasing a key and pressing the next.
 const SAME_PRESS_MS = 40;
 // The app is about to move focus itself (the rail opening, a trap or the rail
