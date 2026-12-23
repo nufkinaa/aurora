@@ -33,7 +33,7 @@ const PENDING_DIR = ".restore-pending";
 const MAX_AGE_MS = 30 * 60 * 1000;
 const ASIDE_PREFIX = "before-restore-";
 
-const { tarPack, sha256, verifyBufferSync, nameFor, EXCLUDE_FILES, INCLUDE_DIRS } = backup._internals;
+const { tarPack, sha256, verifyBufferSync, nameFor, EXCLUDE_FILES, INCLUDE_DIRS, BEFORE_RESTORE } = backup._internals;
 
 const write = (file, data) => require("./jsonstore").atomicWriteSync(file, typeof data === "string" || Buffer.isBuffer(data) ? data : JSON.stringify(data, null, 1));
 const stamp = (ms) => new Date(ms).toISOString().replace(/[-:]/g, "").replace(/\..*$/, "").replace("T", "-");
@@ -78,7 +78,7 @@ const putAside = (dataDir, backupDir, now, version) => {
   }
   let snapshot = null;
   try {
-    const manifest = { format: "aurora-backup", formatVersion: 1, app: "aurora", version, createdAt: new Date(now).toISOString(), host: require("os").hostname(), platform: process.platform, kind: "before-restore", note: "The data as it was just before a restore (lib/restoreboot.js).", warnings: [], files };
+    const manifest = { format: "aurora-backup", formatVersion: 1, app: "aurora", version, createdAt: new Date(now).toISOString(), host: require("os").hostname(), platform: process.platform, kind: BEFORE_RESTORE, note: "The data as it was just before a restore (lib/restoreboot.js).", warnings: [], files };
     const gz = zlib.gzipSync(tarPack([{ name: "manifest.json", data: Buffer.from(JSON.stringify(manifest, null, 2)), mtime: now }, ...entries]), { level: 6 });
     fs.mkdirSync(backupDir, { recursive: true });
     let t = now;

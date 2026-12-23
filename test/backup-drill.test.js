@@ -149,6 +149,46 @@ test("a damaged profiles.json with no last-good copy is restored from the backup
   }
 });
 
+test("the newest snapshot holds the damaged file itself (a copy made before looking further): the store comes back from an older one, not into safe mode", async () => {
+  const f = dataFolder(6, 3);
+  const { JsonStore, _internals: I } = require("../src/lib/jsonstore");
+  let s = null;
+  const saved = console.error;
+  try {
+    const good = await backup.createSnapshot({ dataDir: f.dataDir, backupDir: f.backupDir, now: T0 });
+    const file = path.join(f.dataDir, "profiles.json");
+    for (const [i, damaged] of [fs.readFileSync(file, "utf8").slice(0, 200), "{}", ""].entries()) {
+      fs.writeFileSync(file, damaged);
+      await backup.createSnapshot({ dataDir: f.dataDir, backupDir: f.backupDir, now: T0 + (i + 1) * 3600e3 });
+    }
+    console.error = () => {};
+    s = new JsonStore(file, () => ({ profiles: [], state: {} }), { backupLookup: (p) => B.copyFromSnapshotsSync(path.basename(p), [f.backupDir]) });
+    assert.equal(s.safeMode, null);
+    assert.equal(s.data.profiles.length, 6);
+    assert.match(s.recovered.from, new RegExp(good.name));
+  } finally {
+    console.error = saved;
+    if (s) I.instances.delete(s);
+    rm(f.root);
+  }
+});
+
+test("the newest snapshot is the one of what a restore replaced: 'newest', the drill and a store's recovery take the newest of the others", async () => {
+  const f = dataFolder(6, 3);
+  try {
+    const good = await backup.createSnapshot({ dataDir: f.dataDir, backupDir: f.backupDir, now: T0 });
+    put(f.dataDir, "profiles.json", JSON.stringify(house(1, 0))); // the empty house somebody wants to be rid of
+    const r = await backup.restoreLive({ archivePath: good.path, dataDir: f.dataDir, backupDir: f.backupDir, now: T0 + 3600e3 });
+    assert.equal((await backup.list(f.backupDir))[0].name, r.preRestore);
+    assert.equal((await B.newestGood([f.backupDir, null])).pick.name, good.name, "restore-live newest, a second time");
+    assert.equal((await backup.drill({ backupDirs: [f.backupDir] })).profiles, 6);
+    assert.equal(JSON.parse(B.copyFromSnapshotsSync("profiles.json", [f.backupDir]).text).profiles.length, 6);
+    fs.unlinkSync(good.path); // …and when there is no other, it is better than nothing
+    assert.equal((await B.newestGood([f.backupDir])).pick.name, r.preRestore);
+    assert.equal(JSON.parse(B.copyFromSnapshotsSync("profiles.json", [f.backupDir]).text).profiles.length, 1);
+  } finally { rm(f.root); }
+});
+
 test("the restore drill: the newest good snapshot is restored into a temp folder, read as the server would, counted — and nothing live is touched", async () => {
   const f = dataFolder(5, 12);
   const scratch = tmp("scratch");
