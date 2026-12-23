@@ -92,7 +92,7 @@ object HomeScreenRows {
       val b0 = if (base.isNullOrEmpty()) prefs.getString(KEY_BASE, null) else base
       val s0 = if (session.isNullOrEmpty()) prefs.getString(KEY_SESSION, null) else session
       // pictures first, then the swap (as the row does)
-      val had = artNames(ctx)
+      val had = artOf(ctx, KEY_ART_NEXT)
       val used = HashSet<String>()
       val arts = items.map { m -> str(m, "art")?.let { artUri(ctx, it, b0, s0, used) } }
       val tiles = ArrayList<Tile>()
@@ -141,7 +141,7 @@ object HomeScreenRows {
   // ------------------------------------------------------------- into the TV
 
   /**
-   * An entry as the TV keeps it. [again]: its picture was not on this disk a moment ago. [after]: when it was watched
+   * An entry as the TV keeps it. [again]: the launcher has to ask for its picture (artOf). [after]: when it was watched
    * is not known, so the time the TV has for it stands, as long as it is later than this one (the next entry's).
    */
   private class Tile(val values: ContentValues, val again: Boolean, val after: Long? = null)
@@ -209,7 +209,20 @@ object HomeScreenRows {
   }
 
   private fun artDir(ctx: Context) = File(ctx.cacheDir, "homescreen")
-  private fun artNames(ctx: Context): Set<String> = artDir(ctx).list().orEmpty().toSet()
+
+  /**
+   * The pictures [who] last referred to that are on this disk still. Those that are not leave both lists: the row
+   * that is written second finds a shared one there again, fetched for the first, and has asked for it too.
+   */
+  private fun artOf(ctx: Context, who: String): Set<String> {
+    val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    val here = artDir(ctx).list().orEmpty().toSet()
+    val kept = listOf(KEY_ART_NEXT, KEY_ART_ROW).associateWith { here.intersect(prefs.getStringSet(it, null).orEmpty()) }
+    val e = prefs.edit()
+    for ((k, names) in kept) e.putStringSet(k, names)
+    e.apply()
+    return kept.getValue(who)
+  }
 
   /**
    * A picture the launcher can actually load. The launcher fetches art itself,
@@ -318,7 +331,7 @@ object HomeScreenRows {
       val id = channelId(ctx, name)
       // Pictures first, and only then the swap: fetching them takes seconds,
       // and the row used to sit empty on the launcher for all of that time.
-      val had = artNames(ctx)
+      val had = artOf(ctx, KEY_ART_ROW)
       val used = HashSet<String>()
       val arts = items.map { m -> str(m, "art")?.let { artUri(ctx, it, base, session, used) } }
       val tiles = ArrayList<Tile>()
