@@ -404,7 +404,7 @@ const stampSocket = (ws, req) => {
     }
     const sess = authzLib().sessionFor(req);
     ws.authed = !!sess;
-    ws.viewer = viewerOf(req);
+    ws.viewer = viewerOf({ headers: req.headers, ip: req.socket && req.socket.remoteAddress });
     ws.profileId = sess ? sess.profile.id : null;
   } catch {}
 };
