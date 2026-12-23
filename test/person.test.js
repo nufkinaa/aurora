@@ -367,7 +367,7 @@ test("the stores stay bounded", async () => {
 });
 
 // ---------- the route's half: this profile's marks, and the kids gate ----------
-const { personCredit, personOverBudget } = require("../src/routes/api")._internals;
+const { personCredit } = require("../src/routes/api")._internals;
 const credit = (o = {}) => ({ key: "m:1", imdbId: "tt0000001", type: "movie", title: "Stars Between", year: 2014, role: "Director", dept: "directing", poster: null, rating: 8.4, certificate: "12+", kidsAge: 13, ownedHint: false, ...o });
 const LIB = { id: "lib1", type: "movie", title: "Stars Between", year: 2014 };
 
@@ -396,14 +396,4 @@ test("kids: a title is shown only when its rating is known and within the limit 
   assert.equal(personCredit(credit({ kidsAge: 0, certificate: "ALL" }), { ...base, kid, certOf: () => 16 }), null, "the household's own stricter reading wins");
   assert.ok(personCredit(credit({ kidsAge: null, certificate: null }), { ...base, kid, certOf: () => "6+" }), "…and can vouch for a title TMDB says nothing about");
   assert.ok(personCredit(credit({ kidsAge: 18, certificate: "18+" }), { ...base, kid: null }), "nobody else is filtered");
-});
-
-test("the route is rate-limited per address", () => {
-  const now = 5_000_000;
-  let over = false;
-  for (let i = 0; i < 40; i++) over = personOverBudget("10.9.9.9", now + i);
-  assert.equal(over, false);
-  assert.equal(personOverBudget("10.9.9.9", now + 50), true);
-  assert.equal(personOverBudget("10.9.9.8", now + 50), false, "someone else is not held back");
-  assert.equal(personOverBudget("10.9.9.9", now + 61_000 + 50), false, "a minute later it is open again");
 });

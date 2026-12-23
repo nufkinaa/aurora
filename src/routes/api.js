@@ -473,18 +473,8 @@ router.get("/api/xray", async (req, res) => {
 // limit — judged by the strictest reading on hand (this title's own lookup,
 // and the household's certificate cache). No biography either: it is prose
 // nobody rated.
-const personHits = new Map(); // ip -> number[] timestamps
-const PERSON_WINDOW_MS = 60 * 1000;
-const PERSON_MAX = 40;
-const personOverBudget = (ip, now = Date.now()) => {
-  const list = (personHits.get(ip) || []).filter((t) => now - t < PERSON_WINDOW_MS);
-  list.push(now);
-  personHits.set(ip, list);
-  if (personHits.size > 300) {
-    for (const [k, v] of personHits) if (!v.some((t) => now - t < PERSON_WINDOW_MS)) personHits.delete(k);
-  }
-  return list.length > PERSON_MAX;
-};
+// How many people a device may ask for: lib/ratelimit.js's "person" group.
+
 // Pure: one credit from media/person.js → what the client gets, or null when
 // this asker may not see it. Everything it needs is handed in.
 //   maps: identity library maps; list: the profile's raw watchlist entries;
@@ -509,10 +499,6 @@ const personCredit = (c, { findLibrary, list = [], row = () => null, kid = null,
   };
 };
 router.get("/api/person/:id", async (req, res) => {
-  // (the per-device limit on people is lib/ratelimit.js's "person" group; the
-  // per-address budget that stood here keyed on req.ip, which behind the
-  // site's reverse proxy is the proxy itself — every visitor of nufurora.com
-  // shared one 40-a-minute budget. personOverBudget is kept for its test.)
   try {
     const maps = identity._internals.libraryMaps();
     const findLibrary = (ref) => identity.findLibraryFor(ref, maps);
@@ -1262,6 +1248,6 @@ const tvStrip = (i) => {
   return card;
 };
 
-router._internals = { slimEntry, homeStamp, libraryStamp, kidsFor, mayFor, kidsGate, kidsCertOf, kidsSession: kidsDeps.session, tvStrip, cardStrip, personCredit, personOverBudget };
+router._internals = { slimEntry, homeStamp, libraryStamp, kidsFor, mayFor, kidsGate, kidsCertOf, kidsSession: kidsDeps.session, tvStrip, cardStrip, personCredit };
 
 module.exports = router;
