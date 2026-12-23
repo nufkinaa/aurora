@@ -98,7 +98,8 @@ class Screen {
   }
   again() { if (here) here.draw(); } // (whichever screen is open by now)
   back() { if (trail.length > 1) history.back(); else location.hash = `#/${this.def.up || ""}`; }
-  soon(wait = 500) { clearTimeout(this.t); this.t = setTimeout(() => this.live && !document.hidden && this.load({ quiet: true }), wait); }
+  // (the first reason sets the time: when something happens every second, waiting for quiet would be waiting for ever)
+  soon(wait = 500) { this.t = this.t || setTimeout(() => { this.t = 0; if (this.live && !document.hidden) this.load({ quiet: true }); }, wait); }
 }
 
 // Home needs only the sheet that came with the page.
@@ -177,9 +178,10 @@ addEventListener("keydown", (e) => {
 // about in `news`; it asks again shortly after (many at once count as one).
 let sock = null;
 const listen = () => {
-  try { sock = new WebSocket(`${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}`); } catch { return; }
-  sock.onopen = () => subscribe(sock);
-  sock.onmessage = (e) => {
+  let ws;
+  try { ws = sock = new WebSocket(`${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}`); } catch { return; }
+  ws.onopen = () => subscribe(ws);
+  ws.onmessage = (e) => {
     let m;
     try { m = JSON.parse(e.data); } catch { return; }
     if (/^(profile|password)/.test(m.type)) forget("people");
@@ -188,11 +190,19 @@ const listen = () => {
     if (m.type === "report_new") toast("Somebody reported a problem");
     const s = here;
     if (!s || document.hidden) return;
-    if (s.def.heard && s.data) s.def.heard(m, s);
-    if (s.def.news && s.def.news.includes(m.type)) s.soon(/^client|history/.test(m.type) ? 2500 : 500);
+    const known = s.def.heard && s.data && s.def.heard(m, s) === true;
+    if (!known && s.def.news && s.def.news.includes(m.type)) s.soon(/^client|history/.test(m.type) ? 2500 : 500);
+    // (what waits, in the menus)
+    if (WAITS.test(m.type) && s.path) { forget("/api/admin/home"); waits(); }
   };
-  sock.onclose = () => { if (signedIn()) setTimeout(() => signedIn() && listen(), 5000); };
+  ws.onclose = () => {
+    if (!signedIn() || ws !== sock) return;
+    if (here) here.soon(300); // (is Aurora still there? the page says so if not)
+    setTimeout(() => { if (signedIn() && ws === sock) listen(); }, 5000);
+  };
 };
+const WAITS = /^(profile_request_new|password_reset_request|report_new|download_new|healer_update)$/;
+const waits = () => shared("/api/admin/home", 20000).then(fill).catch(() => {});
 setInterval(() => {
   const s = here;
   if (!s || document.hidden || !signedIn()) return;
@@ -201,10 +211,16 @@ setInterval(() => {
   s.age = (s.age || 0) + 1;
   if (every && s.age % every === 0) s.load({ quiet: true });
   // what waits, in the menus: Home asks for itself
-  if (++beat % 30 === 0 && s.path && !line.down) shared("/api/admin/home", 20000).then(fill).catch(() => {});
+  if (++beat % 120 === 0 && s.path && !line.down) waits();
 }, 1000);
 let beat = 0;
-document.addEventListener("visibilitychange", () => { if (!document.hidden && here && here.def.every) here.load({ quiet: true }); });
+// (a phone lets go of a page's socket while it lies in the pocket)
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden || !here) return;
+  if (here.def.every || here.def.news) here.load({ quiet: true });
+  if (sock && sock.readyState > 1) listen();
+});
+for (const kind of ["offline", "online"]) addEventListener(kind, () => { if (here) here.load({ quiet: true }); });
 line.watch = () => {
   const q = document.getElementById("quiet");
   if (!q) return;
@@ -223,10 +239,12 @@ const lock = (said = "") => {
   for (const d of document.querySelectorAll("dialog")) d.remove();
   app.className = "locked";
   app.innerHTML = String(h`<form class="gate">${arc()}<h1>Aurora admin</h1>
-    <label class="field"><span class="sr">Password</span><input type="password" name="password" placeholder="Password" autocomplete="off" required></label>
+    <input type="text" name="username" value="Aurora admin" autocomplete="username" tabindex="-1" aria-hidden="true">
+    <label class="field"><span class="sr">Password</span><input type="password" name="password" placeholder="Password" autocomplete="current-password" enterkeyhint="go" required></label>
     <button class="btn white">Open</button><p class="said" role="alert">${said}</p></form>`);
   const form = app.querySelector("form");
-  const [input, button, note] = [form.querySelector("input"), form.querySelector("button"), form.querySelector(".said")];
+  // (the name beside it is for a phone's password list: Face ID fills in this page's own password)
+  const [input, button, note] = [form.querySelector("[name=password]"), form.querySelector("button"), form.querySelector(".said")];
   input.focus();
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
