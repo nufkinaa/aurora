@@ -139,8 +139,6 @@ export const addSeek = (p: Session) => {
   p.skip = dir => {
     if (!p.s.uri) return; // nothing to jump in, and it would end the start on its way
     const now = Date.now();
-    const at = p.dropScrub();
-    if (at != null) p.pendingSeek = at;
     if (now - last.at > CHAIN_MS || dir !== last.dir) sum = 0;
     last = {dir, at: now};
     sum += TAP_STEP_S;
@@ -151,7 +149,6 @@ export const addSeek = (p: Session) => {
     // (loaded already: at once, without waiting for more presses; a room is told once)
     if (tuning().tapSeekNow && !p.isTorrent && !p.ours() && p.pendingSeek == null && p.s.seekPreview == null && p.loadedAt(to)) p.seekNow(to);
     else p.seekTo(to);
-    if (p.pendingSeek != null) p.marker.set({t: p.pendingSeek, thumb: true});
     p.set({hint: {dir, label: jumpWords(sum), n: now}});
   };
 };
