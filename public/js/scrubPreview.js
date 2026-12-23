@@ -1,5 +1,5 @@
 // The progress bar's preview pictures, the website's side. PURE — no imports
-// (test/scrubpreview-web.test.js runs it as it is; screens/player.js draws).
+// (player/track.js draws).
 // The server makes them (src/media/scrubsprites.js — its tileAt is this one)
 // and answers GET /api/scrub/:id with { ready:false } until they exist, or
 //   { ready:true, interval, w, h, cols, rows, count, sheets:[url…] }

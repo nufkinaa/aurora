@@ -1,14 +1,13 @@
 // "Play on TV" / "Continue on this phone": every sentence the sender shows,
 // in ONE place per platform — this file for the website, and
 // tv-native/src/remote/playOnWords.ts for the phone app, word for word the
-// same (test/play-on-tv-words.test.js runs both and compares). No imports:
+// same (tv-native/__tests__/logic/phone-play-on-tv.test.ts compares them). No imports:
 // the test loads it as it is.
 //
 // `tv` is the device's name ("Living room TV"), `what` the title ("Arrival",
 // "Silo · S1 E3"), `form` this device ("phone", "tablet", "computer").
 export const PLAY_ON = {
   button: "Play on TV",
-  buttonFor: (tv = "") => `Play on ${tv}`,
   pick: "Play on…",
   // one TV on: a single press, and this to confirm it
   confirm: (tv = "", what = "") => (what ? `Play “${what}” on ${tv}?` : `Play on ${tv}?`),

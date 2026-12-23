@@ -1,4 +1,4 @@
-// `.mini-spinner` (screens.css:1377-1385) — an 18px ring with one bright quarter,
+// The small waiting ring: an 18px ring with one bright quarter,
 // one turn every 0.8s. P18 fixes icon boxes at x1.0, so it is 18dp here too.
 import React, {useEffect, useRef} from 'react';
 import {Animated, Easing} from 'react-native';

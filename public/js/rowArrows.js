@@ -25,7 +25,7 @@ const OVERLAP_FROM = 6;
 // scrollWidth as an integer, so an exact comparison never reports "at the end".
 const EPSILON = 2;
 
-// The arrows only exist for a mouse on a wide screen — components.css shows
+// The arrows only exist for a mouse on a wide screen — css/n/cards.css shows
 // .row-nav under exactly this query and `display: none` otherwise, and
 // nothing else reads can-prev / can-next or the --row-nav-* variables. So
 // where the query does not hold (every phone, every touch tablet) measuring a

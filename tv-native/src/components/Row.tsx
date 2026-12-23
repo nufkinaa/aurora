@@ -376,8 +376,7 @@ export const styles = StyleSheet.create({
   // mounted (rowWindow.ts), and clipping here
   // would cut the focus halo off the top and bottom of every card — the same
   // slicing the vertical padding exists to prevent.
-  // Padding AND the cancelling margins on the SAME box, which is how the site
-  // does it (components.css:536-542). Putting the margins on the row wrapper
+  // Padding AND the cancelling margins on the SAME box. Putting the margins on the row wrapper
   // instead pulls the heading up with them — measured on the Streamer, "New
   // Episodes" landed on top of the shelf above it. The padding is what stops a
   // focused card being sliced; the margins mean the page rhythm never pays for it

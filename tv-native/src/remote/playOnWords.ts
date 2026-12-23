@@ -1,6 +1,6 @@
 // "Play on TV" / "Continue on this phone": every sentence the phone app shows
 // as the sender, in ONE place — the website's public/js/playOnWords.js, word
-// for word (test/play-on-tv-words.test.js runs both and compares). No imports.
+// for word (__tests__/logic/phone-play-on-tv.test.ts compares them). No imports.
 //
 // `tv` is the device's name ("Living room TV"), `what` the title ("Arrival",
 // "Silo · S1 E3"), `form` this device ("phone").

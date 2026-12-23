@@ -435,11 +435,7 @@ export const posterImg = (src, title, cls = "card-poster", fallbackCls = "card-f
   // person comes into focus.
   let t0 = performance.now();
   const reveal = () => {
-    // (`img-late`: it did take a moment — glass.css keeps such a poster's
-    // place in its card's stacking order as it always was)
-    const late = performance.now() - t0 >= 120;
-    if (late) img.classList.add("img-late");
-    if (!late || !inSight(img)) img.classList.add("img-now");
+    if (performance.now() - t0 < 120 || !inSight(img)) img.classList.add("img-now");
     img.classList.add("img-in");
     if (pic.known.size > 3000) pic.known.clear();
     pic.known.add(src);

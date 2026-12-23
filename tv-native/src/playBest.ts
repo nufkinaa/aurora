@@ -3,8 +3,7 @@ import type {Stream, TorrentPlayItem} from './api';
 import {readPlay, streamPlan} from './avCaps';
 import {pickable} from './releaseWords';
 
-// The tags that mean "this device will not play it as-is" (the browser
-// client's, screens/discover-detail.js): the remux is chosen up front instead
+// The tags that mean "this device will not play it as-is" (the browser client's too): the remux is chosen up front instead
 // of after ExoPlayer walks into a passthrough AudioTrack failure.
 const VIDEO_TRANSCODE_TAGS = ['H.265', 'AV1'];
 const AUDIO_TRANSCODE_TAGS = ['DTS', 'DTS-HD', 'TrueHD', 'Atmos', 'DD+'];

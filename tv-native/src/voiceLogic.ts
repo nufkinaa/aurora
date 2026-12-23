@@ -4,7 +4,7 @@
 // change both.
 //
 // The microphone (the browser's Web Speech API on the website, Android's
-// speech recognition on the TV — voice.ts / AuroraVoice.kt) hears; what it
+// speech recognition on the TV — voice.ts / VoiceModule.kt) hears; what it
 // heard goes to the same server search as typing (/api/search?v=2&voice=1 —
 // media/spoken.js tidies the sentence). This file says, for both apps:
 //   - which language to listen in: the person's choice (profile prefs
@@ -62,7 +62,7 @@ export const bcp47 = (lang: VoiceLang) => (lang === 'he' ? 'he-IL' : 'en-US');
 export const otherLang = (lang: VoiceLang): VoiceLang => (lang === 'he' ? 'en' : 'he');
 
 // What went wrong, from any recogniser's own word for it:
-//   the Web Speech API's error codes, the TV module's (AuroraVoice.kt), and
+//   the Web Speech API's error codes, the TV module's (VoiceModule.kt), and
 //   Android's SpeechRecognizer error numbers.
 const ERRORS: Record<string, VoiceError> = {
   // web

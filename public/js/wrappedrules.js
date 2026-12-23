@@ -1,7 +1,7 @@
 // Aurora Wrapped's words and rules, PURE: what the story says and which chapters it has, from
 // GET /api/profiles/:id/wrapped (src/telemetry.js wrappedFor). The screen: screens/wrapped.js;
-// tests: test/wrapped-rules.test.js; the phone app copies from here
-// (tv-native/src/phone/wrappedWords.ts).
+// tests: test/wrapped-rules.test.js; the apps copy from here
+// (tv-native/src/play/wrappedRules.ts).
 // 
 //   fmtH(sec)              "136 hours" / "2.5 hours" / "40 minutes"
 //   hoursFelt(sec)         { value, unit, lines[] }: the number and what it
@@ -212,7 +212,7 @@ const dayName = (iso) => {
 
 // The roast engine: rules over the stats, worst behavior first. Playful and
 // insulting BY REQUEST — this is elia's household, they can take it. (The
-// words are the phone app's too: tv-native/src/phone/wrappedWords.ts.)
+// words are the apps' too: tv-native/src/play/wrappedRules.ts.)
 export const roastsFor = (w, name) => {
   const out = [];
   const ts = topShare(w);

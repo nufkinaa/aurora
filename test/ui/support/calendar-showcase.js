@@ -1,7 +1,6 @@
 // A fuller household calendar than calendar-seed.js: a dozen made-up titles
 // with posters, their releases spread over this month and the next — what the
-// month grid looks like in real use (test/ui/calendar-grid.test.js takes the
-// QA pictures from it; the TV/phone QA server uses it too). Dates are relative
+// month grid looks like in real use (Wrapped's year is made with it too: wrapped-seed.js). Dates are relative
 // to TODAY in this machine's time zone, as in calendar-seed.js.
 //
 // Posters: drawn here as small SVGs (a gradient, a shape, the title), as

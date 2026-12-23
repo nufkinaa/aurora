@@ -1,6 +1,6 @@
 // The recycling shelf: which title each mounted card SLOT holds. A slot whose title left the
 // window (rowWindow.ts) is handed the title that came in, so a held key rebinds views instead of
-// deleting and creating ~33 of them a card. The native track (PoolHost.kt) paints the slots in
+// deleting and creating ~33 of them a card. The native track (ui/view/AuroraRowView.kt) paints the slots in
 // shelf order.
 //
 // Must hold: a title keeps its slot while it is in the window, also when the shelf is reordered

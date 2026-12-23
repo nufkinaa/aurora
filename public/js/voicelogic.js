@@ -29,7 +29,7 @@ export const bcp47 = (lang) => (lang === "he" ? "he-IL" : "en-US");
 export const otherLang = (lang) => (lang === "he" ? "en" : "he");
 
 // What went wrong, from any recogniser's own word for it:
-//   the Web Speech API's error codes, the TV module's (AuroraVoice.kt), and
+//   the Web Speech API's error codes, the TV module's (VoiceModule.kt), and
 //   Android's SpeechRecognizer error numbers.
 const ERRORS = {
   // web

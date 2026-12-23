@@ -1,4 +1,4 @@
-// The ground a phone's sheet stands on (AuroraSheetView.kt): the page dimmed behind it, the panel that
+// The ground a phone's sheet stands on (phone/SheetView.kt): the page dimmed behind it, the panel that
 // rises, follows the finger and goes. Its one child is the panel, laid out against the foot.
 import {codegenNativeComponent} from 'react-native';
 import type {CodegenTypes as CT, ColorValue, HostComponent, ViewProps} from 'react-native';

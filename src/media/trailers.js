@@ -4,7 +4,7 @@
 //      plain HLS playlist. The Apple id ("umc.cmc.…") comes from Wikidata by
 //      IMDb id (P9586 films, P9751 shows).
 //   2. The title's YouTube keys (TMDB's videos through Cinemeta). The TV
-//      resolves them ITSELF (android .../AuroraTrailers.kt): a stream URL is
+//      resolves them ITSELF (android .../TrailersModule.kt): a stream URL is
 //      bound to the IP that asked for it.
 // GET /api/trailer answers one of
 //   { source: "apple", hls, id, quality }

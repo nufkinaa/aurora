@@ -2,7 +2,7 @@
 // days that bring something, and beside it the chosen day and what comes after,
 // with Play for what is here. The dates come from seeded caches
 // (support/calendar-seed.js), relative to today; the rules behind them are in
-// test/calendar.test.js and test/calendar-server.test.js.
+// test/calendar.test.js.
 const assert = require("node:assert/strict");
 const { suite, PHONE, assertNoHorizontalOverflow, certificatesSeed } = require("./helpers");
 const cal = require("./support/calendar-seed");

@@ -155,8 +155,7 @@ module.exports = {
   // newpassword
   "newpassword.signout": "tp",
   "newpassword.submit": "tp",
-  // offline (the size sheet "Save to this device — which size?": tv-native/src/phone/offline/SizeSheet.tsx;
-  // "Choose episodes": public/js/offlineChoose.js and the phone's ChooseSheet.tsx)
+  // offline ("Choose episodes": public/js/offlineChoose.js and the phone's ChooseSheet.tsx)
   "offline.choose.all": "wp", // Select all (the season shown)
   "offline.choose.pick": "wp", // an episode ticked / unticked
   "offline.choose.save": "wp", // "Save N episodes"
@@ -430,7 +429,7 @@ module.exports = {
   "signin.submit": "tp",
   // state
   "state.action": "t",
-  // story (the Aurora Play story frame: public/js/play/story.js — Wrapped and any other story;
+  // story (the Aurora Play story frame: public/js/screens/wrapped.js;
   // on the TV the same three moves of screens/Wrapped.tsx: Right or OK, Play/Pause, Left)
   "story.close": "wp",
   "story.next": "wtp",

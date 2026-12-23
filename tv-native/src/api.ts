@@ -539,7 +539,7 @@ export type TorrentPlayItem = {
   title: string;
   videoUrl: string;
   transcodeBase: string;
-  // Ported straight from the browser client (screens/discover-detail.js), which
+  // Ported straight from the browser client, which
   // solves both torrent playback problems without probing anything:
   //
   //   duration — the title's TRUE runtime from metadata. ExoPlayer cannot derive

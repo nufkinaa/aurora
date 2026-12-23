@@ -30,6 +30,8 @@ jest.mock('../../src/phone/remote/controller', () => ({
 
 import {continueHere, fromNow, livePosition, sendToTv, tvTag} from '../../src/phone/remote/playOnTv';
 import type {Device} from '../../src/phone/remote/controller';
+import {PLAY_ON, playOnResult, playOnTitle} from '../../src/remote/playOnWords';
+import {loadWeb} from './web-twin';
 import type {NowState} from '../../src/remote/protocol';
 
 const LIVING: Device = {deviceId: 'tv-living-0000000', name: 'Living room TV', kind: 'tv', mine: true};
@@ -137,4 +139,14 @@ test('Continue with nothing playing there: says so, opens nothing; a paused TV i
   await continueHere(LIVING, {...NOW, paused: true});
   expect(mockCommands).toHaveLength(0);
   expect(mockDispatched).toHaveLength(1);
+});
+
+// The phone app and the website are both senders: one sentence for one thing (public/js/playOnWords.js).
+test('the same sentences as the website', () => {
+  const web = loadWeb('playOnWords.js');
+  const said = (x: unknown) => (typeof x === 'function' ? [x('Living room', 'Silo'), x('Living room'), x()] : x);
+  for (const [key, mine] of Object.entries(PLAY_ON)) if (key in web.PLAY_ON) expect([key, said(mine)]).toEqual([key, said(web.PLAY_ON[key])]);
+  for (const res of [{ok: true}, {ok: true, status: 'needs-pin'}, {ok: true, status: 'needs-password'}, {error: 'timeout'}, {error: 'superseded'}, {message: 'No'}, null])
+    expect(playOnResult(res as never, 'Living room', 'Silo')).toBe(web.playOnResult(res, 'Living room', 'Silo'));
+  for (const it of [{title: 'Arrival'}, {title: 'Freedom Day', showTitle: 'Silo', season: 1, episode: 3}, {showTitle: 'Silo'}, null]) expect(playOnTitle(it as never)).toBe(web.playOnTitle(it));
 });

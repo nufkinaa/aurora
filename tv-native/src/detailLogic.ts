@@ -50,8 +50,7 @@ export const resolveImdb = async (
   }
 };
 
-// Find a library item for a STREAMED title — the site's libMatch/findInLibrary
-// (discover-detail.js), ported verbatim. Exact normalized title first, then a
+// Find a library item for a STREAMED title — PURE. Exact normalized title first, then a
 // prefix match with the year agreeing: folder names carry extra words, and a
 // copy of Avatar (2009) sitting in a folder called "Avatar Movie" is still your
 // copy. This is what lets a Discover card's page say "Play" instead of sending
