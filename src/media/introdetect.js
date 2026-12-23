@@ -202,10 +202,11 @@ const mtimeOf = (p) => {
 // Tried again after NONE_RETRY_MS (a decode can fail for a passing reason) or when the
 // file changes.
 const NONE_RETRY_MS = 7 * 24 * 3600 * 1000;
+const triedLately = (have, now = Date.now()) => !!have.tried && now - have.tried <= NONE_RETRY_MS; // (write)
 // Does this episode need the audio pass now?
 const analysisDue = (have, mtime, now = Date.now()) => {
   if (!have || have.mtime !== mtime) return true;
-  if (have.tried && now - have.tried <= NONE_RETRY_MS) return false; // (write)
+  if (triedLately(have, now)) return false;
   if (have.v !== ANALYSIS_V) return true;
   if (have.checkDue || have.creditsDue) return true;
   return !!have.none && now - (have.at || 0) > NONE_RETRY_MS;
@@ -338,20 +339,24 @@ const siblingsOf = (show, season, ep, max) => {
   return out;
 };
 
+// Another file of the same episode: a library may hold it in two versions, listed side by
+// side under one number.
+const isVersion = (season, ep, other) => num(other.episode) === num(ep.episode) && (season.episodes || []).includes(other);
+
 // The first episode of a season to arrive has nobody to be compared with (or only last
 // season's, with last season's opening), and nothing is found in it; the ones after it
 // are compared with it. So a record that lacks its intro or its credits says how much
 // company it had (`company`: up to two of its season, and up to two of the show), and is
 // made again when there is more: a few times, not for every episode that comes.
 const companyOf = ({ show, season, ep }) => {
-  const near = siblingsOf(show, season, ep, 2);
+  const near = siblingsOf(show, season, ep, 2 + COPIES_SKIPPED).filter((s) => !isVersion(season, ep, s.ep)).slice(0, 2);
   return near.length + near.filter((s) => (season.episodes || []).includes(s.ep)).length;
 };
 const wasAlone = (have, ctx) => {
-  if (have.none || have.tried || (have.intro && have.credits)) return false;
+  if (have.none || (have.intro && have.credits)) return false;
   // (records from before `company`: only one that was compared with nobody, or with one)
   const had = have.company != null ? have.company : have.intro || have.compared >= 2 ? 4 : have.compared || 0;
-  return had < 4 && had < companyOf(ctx);
+  return had < 4 && !triedLately(have) && had < companyOf(ctx);
 };
 
 // ---------- a show's known intros (introprint templates) ----------

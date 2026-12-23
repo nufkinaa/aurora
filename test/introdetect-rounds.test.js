@@ -241,6 +241,23 @@ test("nothing is noted of an episode that failed while its drive was away, or a 
   assert.equal(I.store.data.e1.none, true, "there and unreadable: noted, tried again in a week");
 });
 
+test("the first episode, there in three versions, is compared again when others come; so is one whose second read failed once", async () => {
+  library(["e1", "c1", "d1"]); // (three files of episode 1)
+  await introdetect.run();
+  assert.equal(introdetect.get("e1").intro, null, "its own copies say nothing");
+  library(["e1", "c1", "d1", "e2", "e3"]);
+  await introdetect.run();
+  assert.ok(introdetect.get("e1").intro && introdetect.get("e1").credits, JSON.stringify(I.store.data.e1));
+  // an intro, no credits, and a read that failed eight days ago
+  const { intro } = I.store.data.e1;
+  I.store.data.e1 = { mtime: 5, at: 1, v: I.ANALYSIS_V, intro, credits: null, source: "audio", introSource: "audio", company: 2, tried: Date.now() - 24 * 3600e3 };
+  await introdetect.run();
+  assert.equal(introdetect.get("e1").credits, null, "not every day");
+  I.store.data.e1.tried -= 7 * 24 * 3600e3;
+  await introdetect.run();
+  assert.ok(introdetect.get("e1").credits, JSON.stringify(I.store.data.e1));
+});
+
 test("an episode that lands is read before the rest of the long show the round is in", async () => {
   const ids = Array.from({ length: 12 }, (_, i) => `e${i + 1}`);
   library(ids);
