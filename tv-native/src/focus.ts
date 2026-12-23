@@ -32,6 +32,9 @@ type NodeRef = React.RefObject<FocusNode>;
 // ---------------------------------------------------------------- who has focus
 
 let held: FocusNode = null;
+// What the app gives the focus back to, until Android says that it has it: a page left in the same breath
+// (Details in the sheet of a held card) was left there.
+let coming: FocusNode = null;
 // Starts TRUE so a screen whose focus has not landed anywhere yet still yields
 // LEFT to the rail — §6.4's contract is that the rail is reachable even from a
 // screen with nothing focusable.
@@ -81,6 +84,7 @@ export const noteFocus = (node: FocusNode, edgeLeft: boolean, edgeRight = false)
     else pressMoveSeq = ++seq;
   }
   held = node;
+  coming = null;
   heldEdgeLeft = edgeLeft;
   heldEdgeRight = edgeRight;
 };
@@ -158,18 +162,19 @@ export const focusedBox = (then: (x: number, y: number, w: number, h: number) =>
 
 /** Snapshot who holds focus now and get back a function that returns it. The
  *  rail takes focus when it opens and has to hand it back on close; letting the
- *  platform decide instead sent focus to the topmost focusable on the page.
- *  `leaving`: the page goes away in the same breath, before the focus event is
- *  here: it counts as back at once, so that is where a later Back finds it. */
+ *  platform decide instead sent focus to the topmost focusable on the page. */
 export const captureFocus = () => {
   const node = held;
-  return (leaving = false) => {
-    if (node?.requestTVFocus) {
-      if (node !== held) noteOwnFocusMove();
-      if (leaving) held = node;
-      node.requestTVFocus();
+  const back = () => {
+    if (!node?.requestTVFocus) return;
+    if (node !== held) {
+      noteOwnFocusMove();
+      coming = node;
     }
+    node.requestTVFocus();
   };
+  back.node = node;
+  return back;
 };
 
 /** Runs `fn` once focus has left the element that holds it now — or after `maxMs`, whatever
@@ -247,7 +252,7 @@ export function useFocusFallback(ref: NodeRef) {
     const entry: Fallback = {ref, live: () => (nav ? nav.isFocused() : true), was: null};
     fallbacks.push(entry);
     const off = nav?.addListener('blur', () => {
-      entry.was = held;
+      entry.was = under || coming || held;
     });
     return () => {
       off?.();
@@ -290,17 +295,12 @@ export function useListClaim(key: string, ready: boolean) {
 // keys while it is up: its focus containment is native-only (TVFocusGuideView
 // traps), which JS handlers cannot see.
 let railOpenCount = 0;
-// Who wants to hear the rail open and close. Home's hero trailer is the first
-// listener: it used to check `railOpen()` only before STARTING, so a trailer
-// already running kept playing behind the open rail (Mi TV, 2026-10-09).
-const railOpenFns = new Set<() => void>();
-const railCloseFns = new Set<() => void>();
-export const noteRail = (open: boolean) => {
-  const was = railOpenCount > 0;
-  railOpenCount += open ? 1 : -1;
-  if (railOpenCount < 0) railOpenCount = 0;
-  const now = railOpenCount > 0;
-  if (now !== was) (now ? railOpenFns : railCloseFns).forEach(fn => fn());
+// What it lies over: what held the focus as it opened. Another page can come from outside then (the
+// microphone key, a film sent from a phone), and the way back is to that, not to a row of the rail.
+let under: FocusNode = null;
+export const noteRail = (open: boolean, over: {node: FocusNode} | null = null) => {
+  railOpenCount = Math.max(0, railOpenCount + (open ? 1 : -1));
+  under = over && over.node;
 };
 export const railOpen = () => railOpenCount > 0;
 

@@ -205,6 +205,7 @@ const DEVICE: Record<string, Record<string, string>> = {
   'errors.ts': {ring: 'the last errors of this run, for a report', playing: 'set and cleared by the player while it is mounted'},
   'focus.ts': {
     held: 'focus engine',
+    coming: 'focus engine',
     heldEdgeLeft: 'focus engine',
     heldEdgeRight: 'focus engine',
     lastFocusMoveAt: 'focus engine',
@@ -218,8 +219,7 @@ const DEVICE: Record<string, Record<string, string>> = {
     fallbacks: 'focus engine (mounted fallbacks)',
     checking: 'focus engine',
     railOpenCount: 'the rail',
-    railOpenFns: 'the rail',
-    railCloseFns: 'the rail',
+    under: 'the rail',
     railOpener: 'the rail',
     traps: 'focus engine',
     lastDown: 'key timing',

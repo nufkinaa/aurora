@@ -111,8 +111,10 @@ test('so does one that comes too soon after another page was opened', () => {
   ok('Search');
   expect(nav.went).toEqual(['Search']); // (this page stays on the screen here: only the next press matters)
   mockAsked.length = 0;
+  focus('Arrival');
+  later(150);
   key('left');
-  later(100);
+  later(50);
   focus('Shows');
   ok('Shows');
   expect(nav.went).toEqual(['Search']);
@@ -142,6 +144,22 @@ test('a page left through the menu has its focus where it was on the way back', 
   nav.on = true;
   act(() => nav.hear.focus.forEach(fn => fn()));
   act(() => search.unmount());
+  later(500);
+  expect(mockAsked[0]).toBe('Arrival');
+});
+
+test('so has one that another page covers while the menu is open: the microphone key, a film sent from a phone', () => {
+  open();
+  nav.on = false;
+  act(() => nav.hear.blur.forEach(fn => fn()));
+  expect(strip().open).toBe(false);
+  let search!: TestRenderer.ReactTestRenderer;
+  act(() => void (search = TestRenderer.create(<Focusable accessibilityLabel="Field" />)));
+  act(() => search.root.findByType('AuroraNative' as never).props.onFocusChange({nativeEvent: {focused: true, edgeLeft: false, edgeRight: false}}));
+  nav.on = true;
+  act(() => nav.hear.focus.forEach(fn => fn()));
+  act(() => search.unmount());
+  mockAsked.length = 0;
   later(500);
   expect(mockAsked[0]).toBe('Arrival');
 });

@@ -117,7 +117,7 @@ export default React.memo(function NavRail({
   // way the panel closes — RIGHT, Back, blur, navigation — retracts it.
   useEffect(() => {
     if (!open || closing) return;
-    noteRail(true);
+    noteRail(true, restore.current);
     return () => {
       noteRail(false);
       leaveSections();
@@ -245,7 +245,7 @@ export default React.memo(function NavRail({
       // (Children mode: nobody switches; leaving it, with the passcode, is the way back)
     } else (navigation as {navigate: (name: string) => void}).navigate('ChildMode');
     // The page is left with its focus where it was: that is what it, and the system, come back to.
-    restore.current?.(true);
+    restore.current?.();
     restore.current = null;
     instantClose();
   };
