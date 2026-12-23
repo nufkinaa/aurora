@@ -122,6 +122,9 @@ test("the keeper brings a server back after a crash, a hang and a restart reques
     assert.ok(asked, "recorded as a wanted restart");
     assert.equal(asked.code, 75);
 
+    const st0 = spawnSync(process.execPath, [KEEPER, "--data", data, "--status"], { cwd: dir, env, encoding: "utf8", timeout: 60000, windowsHide: true });
+    assert.match(st0.stdout, new RegExp(`keeper pid ${keeper.pid} \\(\\w+\\), state: `));
+
     // 4. `keeper.js --restart`: a clean stop and a new start
     const fourth = s.childPid;
     const r = spawnSync(process.execPath, [KEEPER, "--script", script, "--data", data, "--restart"], { cwd: dir, env, encoding: "utf8", timeout: 60000, windowsHide: true });
@@ -145,6 +148,61 @@ test("the keeper brings a server back after a crash, a hang and a restart reques
     for (const p of pids) if (pidAlive(p)) killTree(p);
     await new Promise((r) => setTimeout(r, 200));
     try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch {}
+  }
+});
+
+test("whoever read the keeper's output is gone: the keeper goes on, says nothing of it, and still hears --stop", { timeout: 120000 }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-keeper-it-"));
+  const script = path.join(dir, "fake-server.js");
+  const data = path.join(dir, "data");
+  fs.writeFileSync(script, FAKE_SERVER.replace("server.listen(", 'setInterval(() => console.log("tick"), 50);\nserver.listen('));
+  const state = () => { try { return JSON.parse(fs.readFileSync(path.join(data, "keeper-state.json"), "utf8")); } catch { return null; } };
+  const log = () => { try { return fs.readFileSync(path.join(data, "server-stdout.log"), "utf8"); } catch { return ""; } };
+  const env = { ...process.env };
+  delete env.AURORA_SUPERVISOR; delete env.AURORA_KEEPER_STATE;
+  const keeper = spawn(process.execPath, [KEEPER, "--script", script, "--data", data, "--no-alert"], { cwd: dir, env, stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
+  let keeperExit = null;
+  keeper.on("exit", (code) => { keeperExit = code; });
+  let child = null;
+  try {
+    child = (await until("a listening server", () => { const x = state(); return x && x.port && x.childPid ? x : null; })).childPid;
+    keeper.stdout.destroy();
+    keeper.stderr.destroy();
+    await new Promise((r) => setTimeout(r, 1000));
+    const ticks = () => (log().match(/^tick/gm) || []).length;
+    const before = ticks();
+    await until("the server's lines, still written to the log", () => ticks() > before + 5);
+    assert.ok(!log().includes("keeper error"), "not a word about it");
+    const st = spawnSync(process.execPath, [KEEPER, "--script", script, "--data", data, "--stop"], { cwd: dir, env, encoding: "utf8", timeout: 60000, windowsHide: true });
+    assert.equal(st.status, 0, st.stdout + st.stderr);
+    await until("the keeper to exit", () => keeperExit !== null);
+    assert.equal(keeperExit, 0);
+  } finally {
+    if (keeperExit === null) killTree(keeper.pid);
+    if (child && pidAlive(child)) killTree(child);
+    await new Promise((r) => setTimeout(r, 200));
+    try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch {}
+  }
+});
+
+test("after a power cut --status and --restart do not take another program with the old keeper's number for it", { timeout: 90000 }, async () => {
+  const data = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-kp-"));
+  const ask = (what) => spawnSync(process.execPath, [KEEPER, "--data", data, what], { encoding: "utf8", timeout: 40000, windowsHide: true });
+  const state = (keeperPid) => fs.writeFileSync(path.join(data, "keeper-state.json"), JSON.stringify({ keeperPid, host: "task", state: "ok", childPid: 999999, port: 4000, starts: 3, exits: [{ at: 1e12, reason: "crash", code: 1, uptimeSec: 5 }] }));
+  const other = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore", windowsHide: true });
+  try {
+    state(other.pid);
+    const s = ask("--status");
+    assert.match(s.stdout, /no keeper is running here/);
+    assert.doesNotMatch(s.stdout, /state: ok/);
+    assert.match(s.stdout, /crash \(code 1\)/, "what the last one saw is still told");
+    const r = ask("--restart");
+    assert.equal(r.status, 1);
+    assert.match(r.stdout, /no keeper is running here/);
+    assert.equal(fs.existsSync(path.join(data, "keeper-control.json")), false);
+  } finally {
+    other.kill("SIGKILL");
+    try { fs.rmSync(data, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch {}
   }
 });
 

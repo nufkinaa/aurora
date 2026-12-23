@@ -24,7 +24,7 @@
 "use strict";
 const fs = require("fs");
 const path = require("path");
-const { Keeper, DEFAULTS, reapOrphan } = require("../src/lib/keeper");
+const { Keeper, DEFAULTS, reapOrphan, pidAlive, cmdlineOf } = require("../src/lib/keeper");
 
 const ROOT = path.join(__dirname, "..");
 const argv = process.argv.slice(2);
@@ -56,26 +56,35 @@ const cwd = opt("script") ? path.dirname(script) : ROOT;
 const dataDir = path.resolve(opt("data") || path.join(cwd, "data"));
 const stateFile = path.join(dataDir, "keeper-state.json");
 
-if (flag("status")) {
+const readState = () => { try { return JSON.parse(fs.readFileSync(stateFile, "utf8")); } catch { return null; } };
+// Does the keeper of that file still run? After a power cut its number can be another
+// program's. (One whose command line may not be read is given the benefit.)
+const runs = async (s) => {
+  if (!s || !s.keeperPid || !pidAlive(s.keeperPid)) return false;
+  const cl = await cmdlineOf(s.keeperPid);
+  return !cl || /keeper/i.test(cl);
+};
+
+const status = async () => {
   try {
     const s = JSON.parse(fs.readFileSync(stateFile, "utf8"));
     const last = (s.exits || []).slice(-5).map((x) => `  ${new Date(x.at).toISOString()}  ${x.reason}${x.code != null ? ` (code ${x.code})` : ""} after ${x.uptimeSec} s`);
-    console.log(`keeper pid ${s.keeperPid} (${s.host}), state: ${s.state}, server pid ${s.childPid || "—"}, port ${s.port || "—"}, starts ${s.starts}`);
+    if (await runs(s)) console.log(`keeper pid ${s.keeperPid} (${s.host}), state: ${s.state}, server pid ${s.childPid || "—"}, port ${s.port || "—"}, starts ${s.starts}`);
+    else console.log("no keeper is running here");
     console.log(last.length ? `last exits:\n${last.join("\n")}` : "no exits recorded");
   } catch {
     console.log("no keeper has run here yet (data/keeper-state.json is missing)");
   }
   process.exit(0);
-}
+};
+if (flag("status")) return void status();
 
 // --stop / --restart: a note left for the running keeper, which looks for it
 // every two seconds (Windows has no signal one process can send another).
 const controlFile = path.join(dataDir, "keeper-control.json");
-const readState = () => { try { return JSON.parse(fs.readFileSync(stateFile, "utf8")); } catch { return null; } };
 const ask = async (cmd) => {
-  const { pidAlive } = require("../src/lib/keeper");
   const before = readState();
-  if (!before || !before.keeperPid || !pidAlive(before.keeperPid)) {
+  if (!(await runs(before))) {
     console.log("no keeper is running here");
     return 1;
   }
@@ -116,6 +125,9 @@ const alert = flag("no-alert")
 (async () => {
   const k = new Keeper({ script, cwd, dataDir, stateFile, host: opt("host") || undefined, quiet: flag("quiet"), cfg, deps: { alert } });
   k.nodeArgs = argv.map((a, i) => (argv[i - 1] === "--node-arg" ? a : null)).filter((a) => a !== null);
+  // Whoever read this output has gone (the terminal was closed, the pipe's other end
+  // ended): the log files are enough. Without this every line about it failed the same way.
+  for (const s of [process.stdout, process.stderr]) s.on("error", () => { k.quiet = true; });
   k._openLogs();
 
   const found = await reapOrphan(stateFile, { script }).catch(() => null);

@@ -153,16 +153,17 @@ const joinRoles = (roles) => {
   return words.length > 1 ? `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}` : words[0];
 };
 
-// volumes: [{ id, roles: ["media","data","backups"], dir, space | null }]
+// volumes: [{ id, roles: ["media","data","backups"], dir, dirs, space | null }]
 // prevLevels: { id: level }. One result per volume.
 const decideDisk = (volumes, t, prevLevels = {}) =>
   volumes.map((v) => {
     const name = v.roles.length === 1 && v.roles[0] === "media" ? "The media drive" : `The drive holding ${joinRoles(v.roles)}`;
     if (!v.space) {
+      const on = (v.dirs || [v.dir]).join(", ");
       return {
-        id: v.id, name: `Disk (${v.roles.join(", ")})`, level: "critical",
-        message: `${name} cannot be reached (${v.dir}) — it may be unplugged, asleep or offline. ${v.roles.includes("media") ? "Nothing on it can be played until it is back." : "Aurora cannot save to it."}`,
-        recovered: `${name} (${v.dir}) is reachable again.`,
+        id: v.id, name: `Disk (${v.roles.join(", ")})`, level: "critical", gone: true,
+        message: `${name} cannot be reached (${on}) — it may be unplugged, asleep or offline. ${v.roles.includes("media") ? "Nothing on it can be played until it is back." : "Aurora cannot save to it."}`,
+        recovered: `${name} (${on}) is reachable again.`,
       };
     }
     const level = diskLevel(v.space, t, prevLevels[v.id], { byPercent: v.roles.includes("media") });
@@ -261,7 +262,7 @@ const decideProcess = (w, now) => {
 
 const live = {
   started: false,
-  store: null, // JsonStore over data/health.json: { firstSeenAt, boots, checks, events }
+  store: null, // JsonStore over data/health.json: { firstSeenAt, boots, wanted, newestBackupAt, checks, events }
   mem: { firstSeenAt: 0, boots: [], checks: {}, events: [] }, // used until start() (and in tests)
   latest: new Map(), // id -> { id, name, level, message } as last observed
   lastRunAt: 0,
@@ -271,6 +272,9 @@ const live = {
   ping: { configured: false, lastAt: 0, lastOk: null, lastError: null },
   tools: { at: 0, ffmpeg: null, ffprobe: null },
   backup: { at: 0, newestAt: null },
+  away: new Set(), // the folders the last round could not reach
+  patienceMs: 45 * 1000, // a check that has not answered by then is left behind
+  out: new Set(), // the checks that were, and still have not
   deliver: null, // test seam
 };
 
@@ -291,7 +295,7 @@ const deliver = (check, action) => {
   if (action.type === "recovered") console.log(`[health] RECOVERED ${check.id} — ${action.message}`);
   else if (action.level === "critical") console.error(`[health] ALERT critical ${check.id} — ${action.message}`);
   else console.warn(`[health] ALERT warn ${check.id} — ${action.message}`);
-  if (!live.started) return; // a module required by a test or a CLI never messages anyone
+  if (!live.started || !cfg().enabled) return; // a module required by a test or a CLI never messages anyone; "health": false neither
   try {
     const notify = require("./notify");
     if (action.type === "recovered") notify.send("Aurora: recovered", action.message, { tags: "white_check_mark" });
@@ -304,12 +308,19 @@ const deliver = (check, action) => {
 const applyResults = (results, now, { states, repeatMs, send }) => {
   for (const r of results) {
     const { state, action } = step(states[r.id], { level: r.level, message: r.message }, now, { confirm: r.confirm, clearAfter: r.clearAfter, repeatMs });
+    // a drive that was gone and is back says that, not that it has room again
+    const { back } = states[r.id] || {};
+    if (r.gone && state.level === r.level) state.back = r.recovered;
+    else if (r.level !== "ok" || state.level === "ok") delete state.back;
     states[r.id] = state;
     if (!action) continue;
-    if (action.type === "recovered") action.message = r.recovered || `${r.name} is fine again.`;
+    if (action.type === "recovered") action.message = back || r.recovered || `${r.name} is fine again.`;
     send(r, action);
   }
 };
+
+// the starts nobody asked for: Restart pressed three times is no sign of trouble
+const unasked = (d) => (d.boots || []).filter((b) => !(d.wanted || []).includes(b));
 
 const cfg = () => {
   const config = require("../config");
@@ -319,33 +330,39 @@ const cfg = () => {
 // ---- gathering the inputs (the only part that touches the machine)
 
 // The nearest folder that exists: a backup folder not created yet is measured by the
-// drive it will be created on.
-const existing = (dir) => {
+// drive it will be created on. (Never with the event loop held: a \\nas\share that is
+// off answers after 21 seconds.)
+const existing = async (dir) => {
   let cur = path.resolve(dir);
-  while (!fs.existsSync(cur) && path.dirname(cur) !== cur) cur = path.dirname(cur);
+  while (path.dirname(cur) !== cur && !(await fs.promises.access(cur).then(() => true, () => false))) cur = path.dirname(cur);
   return cur;
 };
 
 const gatherVolumes = async (config) => {
   const disk = require("./disk");
   const wanted = [];
-  for (const kind of ["movies", "shows"]) for (const dir of (config.LIBRARIES && config.LIBRARIES[kind]) || []) wanted.push(["media", dir, dir]);
-  wanted.push(["data", config.DATA_DIR, config.DATA_DIR]);
-  if (config.BACKUPS) wanted.push(["backups", config.BACKUP_DIR, existing(config.BACKUP_DIR)]);
+  for (const kind of ["movies", "shows"]) for (const dir of (config.LIBRARIES && config.LIBRARIES[kind]) || []) wanted.push(["media", dir]);
+  wanted.push(["data", config.DATA_DIR]);
+  if (config.BACKUPS) wanted.push(["backups", config.BACKUP_DIR]);
   const byVolume = new Map();
-  for (const [role, dir, probe] of wanted) {
+  live.away = new Set();
+  for (const [role, dir] of wanted) {
     // A network drive is never asked from here (a hung one would hold this round for
     // ever): its numbers come from lib/drives, and while it is not answering that module
     // alone tells the admin.
     let net = null;
-    try { net = require("./drives").onPath(probe); } catch {}
-    if (net && net.network && !net.answering) continue;
+    try { net = require("./drives").onPath(dir); } catch {}
+    if (net && net.network && !net.answering) { live.away.add(dir); continue; }
+    const probe = role === "backups" && !(net && net.network) ? await existing(dir) : dir;
     const space = await disk.space(probe);
     let key;
-    if (!space) key = `gone:${dir}`;
-    else if (net && net.network) key = `drive:${net.drive.id}:${space.total}`;
+    if (!space) {
+      // (told once for the drive, not for each folder on it)
+      key = `gone:${process.platform === "win32" ? path.parse(path.resolve(dir)).root.toLowerCase() : await existing(dir)}`;
+      live.away.add(dir);
+    } else if (net && net.network) key = `drive:${net.drive.id}:${space.total}`;
     else {
-      try { key = `dev:${fs.statSync(probe).dev}:${space.total}`; } catch { key = `size:${space.total}`; }
+      try { key = `dev:${(await fs.promises.stat(probe)).dev}:${space.total}`; } catch { key = `size:${space.total}`; }
     }
     const v = byVolume.get(key) || { roles: [], dirs: [], space };
     if (!v.roles.includes(role)) v.roles.push(role);
@@ -353,7 +370,7 @@ const gatherVolumes = async (config) => {
     byVolume.set(key, v);
   }
   // the id has to survive restarts: the volume's first configured folder
-  return [...byVolume.values()].map((v) => ({ id: `disk:${v.dirs[0]}`, roles: v.roles, dir: v.dirs[0], space: v.space }));
+  return [...byVolume.values()].map((v) => ({ id: `disk:${v.dirs[0]}`, roles: v.roles, dir: v.dirs[0], dirs: v.dirs, space: v.space }));
 };
 
 const runs = (exe) =>
@@ -394,7 +411,11 @@ const gatherDownloader = async () => {
 const gatherBackup = async (config, now) => {
   const backup = require("./backup");
   if (now - live.backup.at > BACKUP_LOOK_MS) {
-    live.backup = { at: now, newestAt: config.BACKUPS ? await backup.newestVerifiedAt() : null };
+    // a folder that cannot be reached is not an empty one: the newest backup seen in it
+    // (also by the run before this one) still counts, and gets older
+    const d = data();
+    if (!live.away.has(config.BACKUP_DIR)) d.newestBackupAt = config.BACKUPS ? await backup.newestVerifiedAt() : null;
+    live.backup = { at: now, newestAt: d.newestBackupAt || null };
   }
   const last = backup._internals.live.last;
   let offDisk = null;
@@ -411,8 +432,8 @@ const gatherCrashes = (now) => {
   }
 };
 
-// One round. A check that throws is skipped (its state stays as it was) and never
-// takes the others down.
+// One round. A check that throws, or never answers (a drive that hangs), is skipped (its
+// state stays as it was) and never takes the others down.
 const run = async () => {
   if (live.running) return;
   live.running = true;
@@ -424,30 +445,40 @@ const run = async () => {
     d.checks = d.checks || {};
     const stored = JSON.stringify(d);
     const results = [];
-    const attempt = async (fn) => {
-      try { for (const r of [].concat(await fn())) results.push(r); } catch (e) { console.warn(`[health] a check could not run: ${(e && e.message) || e}`); }
+    const attempt = async (name, fn) => {
+      if (live.out.has(name)) return;
+      live.out.add(name);
+      const answer = fn().finally(() => live.out.delete(name));
+      let t;
+      const late = new Promise((_, no) => { t = setTimeout(() => no(new Error(`no answer about the ${name}`)), live.patienceMs); });
+      try { for (const r of [].concat(await Promise.race([answer, late]))) results.push(r); } catch (e) { console.warn(`[health] a check could not run: ${(e && e.message) || e}`); }
+      clearTimeout(t);
     };
-    await attempt(async () => {
+    await attempt("disks", async () => {
       const prev = {};
-      for (const [id, s] of Object.entries(d.checks)) prev[id] = s.level;
+      for (const [id, s] of Object.entries(d.checks)) prev[id] = s.back ? "ok" : s.level; // (gone says nothing about its room)
       return decideDisk(await gatherVolumes(config), t, prev);
     });
-    await attempt(async () => decideTools(await gatherTools(config, now)));
+    await attempt("tools", async () => decideTools(await gatherTools(config, now)));
     // the healer gets three rounds to bring the engine back before anyone is told
-    await attempt(async () => ({ ...decideDownloader(await gatherDownloader()), confirm: 3 }));
-    await attempt(async () => decideBackup(await gatherBackup(config, now), now, t));
-    await attempt(async () => {
-      const r = decideRestarts({ boots: d.boots || [], crashes: gatherCrashes(now) }, now, t);
+    await attempt("download engine", async () => ({ ...decideDownloader(await gatherDownloader()), confirm: 3 }));
+    await attempt("backups", async () => decideBackup(await gatherBackup(config, now), now, t));
+    await attempt("restarts", async () => {
+      const r = decideRestarts({ boots: unasked(d), crashes: gatherCrashes(now) }, now, t);
       return { ...r, confirm: 1 }; // a server that keeps dying may not live to see a second round
     });
-    await attempt(async () => ({ ...decideProcess(require("./watchdog").status(), now), confirm: 3 }));
+    await attempt("process", async () => ({ ...decideProcess(require("./watchdog").status(), now), confirm: 3 }));
     for (const r of results) live.latest.set(r.id, { id: r.id, name: r.name, level: r.level, message: r.message });
     applyResults(results, now, { states: d.checks, repeatMs: t.repeatHours * HOUR, send: deliver });
-    // a library folder taken out of config.json leaves no ghost behind
+    // a library folder taken out of config.json leaves no ghost behind (one that is only
+    // away keeps its record: what was said about it is not news when it is back)
     const seenIds = new Set(results.map((r) => r.id));
     if ([...seenIds].some((id) => id.startsWith("disk:"))) {
-      for (const id of Object.keys(d.checks)) if (id.startsWith("disk:") && !seenIds.has(id)) { delete d.checks[id]; live.latest.delete(id); }
+      for (const id of Object.keys(d.checks)) if (id.startsWith("disk:") && !seenIds.has(id) && !live.away.has(id.slice(5))) { delete d.checks[id]; live.latest.delete(id); }
     }
+    // …and so does a trouble with backups, or a second place for them, no longer asked for:
+    // only the next backup could have cleared it, and there is none
+    for (const id of config.BACKUPS ? (config.BACKUP_MIRROR_DIR ? [] : ["backup-mirror"]) : ["backup-mirror", "backup-failed", "backup-drill"]) { delete d.checks[id]; live.latest.delete(id); }
     live.lastRunAt = now;
     // Written only when the round changed something: a save every minute would keep an
     // idle server's disk from resting.
@@ -522,8 +553,15 @@ const start = () => {
   d.events = d.events || [];
   // The boot counter: this start, written to disk NOW (a server that dies in
   // its first second must still have been counted).
-  d.boots = [...(d.boots || []), Date.now()].slice(-BOOTS_KEPT);
+  const boot = Date.now();
+  d.boots = [...(d.boots || []), boot].slice(-BOOTS_KEPT);
+  if (d.restartAsked) d.wanted = [...(d.wanted || []), boot].slice(-BOOTS_KEPT);
+  delete d.restartAsked;
   live.store.flush();
+  // "Restart now" (exit code 75) or `keeper.js --restart`: the next start was asked for
+  shutdownLib().register("health", ({ reason, code }) => {
+    if (code === require("./supervisor").EXIT.RESTART || /^the keeper asked/.test(reason)) { data().restartAsked = true; persist(); }
+  });
 
   if (enabled) {
     let channels = [];
@@ -533,7 +571,7 @@ const start = () => {
     // a crash loop is judged at once: there may be no "one minute from now"
     try {
       const now = Date.now();
-      const r = { ...decideRestarts({ boots: d.boots, crashes: 0 }, now, t), confirm: 1 };
+      const r = { ...decideRestarts({ boots: unasked(d), crashes: 0 }, now, t), confirm: 1 };
       if (r.level === "critical") {
         live.latest.set(r.id, { id: r.id, name: r.name, level: r.level, message: r.message });
         applyResults([r], now, { states: d.checks, repeatMs: t.repeatHours * HOUR, send: deliver });
@@ -574,7 +612,8 @@ const status = () => {
   const d = data();
   let channels = [];
   try { channels = require("./notify").channels(); } catch {}
-  const ids = new Set([...Object.keys(d.checks || {}), ...live.latest.keys()]);
+  // (switched off, no round ends what an earlier one found: only what was said since the start)
+  const ids = new Set([...(enabled ? Object.keys(d.checks || {}) : []), ...live.latest.keys()]);
   const checks = [...ids].map((id) => {
     const s = (d.checks || {})[id] || freshState();
     const l = live.latest.get(id) || {};

@@ -53,6 +53,11 @@ the server at once; prefer `node scripts\keeper.js --stop`. Remove the task with
 **From pm2 to systemd**: `pm2 delete aurora && pm2 save` first, so two servers do
 not fight over the port.
 
+**pm2 started at boot** (`pm2 startup`): its service needs `OOMPolicy=continue` under
+`[Service]` (`sudo systemctl edit pm2-<user>`; `aurora.service` has it). Otherwise
+systemd stops pm2, and every film with it, when the kernel ends one ffmpeg because the
+memory ran out.
+
 **Timings** are `DEFAULTS` in `src/lib/keeper.js`; change them per run with
 `node scripts/keeper.js --set probeFailures=12`.
 
