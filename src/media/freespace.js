@@ -162,7 +162,7 @@ const gather = ({ days = DEFAULT_DAYS, now = Date.now() } = {}) => {
   const profiles = require("../profiles");
   const inuse = require("../lib/inuse");
   const { cameAt, isDown, listed } = require("./untouched");
-  const addedAt = (it) => { const e = scanner.resolve(it.id); return e ? cameAt(e.path, it.addedAt) : it.addedAt || 0; };
+  const addedAt = (it) => cameAt(scanner, it);
   days = cleanDays(days);
   const people = profiles.list().map((p) => {
     let progress = {};

@@ -204,6 +204,10 @@ test("a film copied in by hand keeps its old date, and is as old here as its cop
     assert.ok(!d.never.some((x) => x.id === ids.twiceA), "nobody played it yet: it came two days ago");
   } finally { copiedIn.clear(); }
   assert.ok((await list()).never.some((x) => x.id === ids.twiceA), "never played for 94 days");
+  copiedIn.set(paths.twiceB, Date.now() - 2 * DAY);
+  try {
+    assert.ok(!(await list()).never.some((x) => x.id === ids.twiceA), "a second version came two days ago, and removing the film removes both");
+  } finally { copiedIn.clear(); }
   assert.ok(Math.abs(scanner.walkedStat(paths.safe).born - fs.statSync(paths.safe).birthtimeMs) <= 1, "the library's look at the disk brings it");
 });
 

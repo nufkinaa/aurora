@@ -522,11 +522,17 @@ const isDown = (abs) => {
   try { if (require("../lib/drives").isDown(abs)) return true; } catch {}
   try { return require("../lib/libroots").under(abs); } catch { return false; }
 };
-// When a file came into the library. Its date alone does not say: a film copied in by
-// hand keeps the date it had, years back. Then the day this copy was made counts.
-const cameAt = (abs, addedAt) => {
+// When a film or an episode came into the library, a film with the last of its versions.
+// A file's date alone does not say: one copied in by hand keeps the date it had, years
+// back. Then the day this copy was made counts.
+const cameAt = (scanner, { id, addedAt }) => {
   instance();
-  return Math.max(addedAt || 0, liveDeps.bornAt(abs));
+  let at = 0;
+  for (const f of [{ id, addedAt }, ...scanner.filmCopiesOf(id)]) {
+    const e = scanner.resolve(f.id);
+    at = Math.max(at, f.addedAt || 0, e ? liveDeps.bornAt(e.path) : 0);
+  }
+  return at;
 };
 // What is on somebody's My List: a film is, whichever of its versions they put there (who
 // chose another one to play has that one's id on its page).
@@ -605,7 +611,7 @@ const realDeps = () => {
         const entry = scanner.resolve(id);
         if (!entry || entry.kind !== "video" || !entry.path) return;
         out.push({
-          ...base, addedAt: cameAt(entry.path, base.addedAt), id, path: entry.path, key: keys.get(id) || null,
+          ...base, addedAt: cameAt(scanner, { id, addedAt: base.addedAt }), id, path: entry.path, key: keys.get(id) || null,
           inUse: inuse.streamingNow(id), drive: driveName(entry.path), down: isDown(entry.path), busy: busy.busyWhy(entry.path),
         });
       };
