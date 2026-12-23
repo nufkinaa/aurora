@@ -1,0 +1,80 @@
+// The colours of a film while people watch it (media/tonemap.js, asked by the quality ladder and
+// jit): who counts as another viewer, what a filter chain that fails on a film leads to, what is
+// kept of a film and what is not.
+const { test, after } = require("node:test");
+const assert = require("node:assert");
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+
+const config = require("../src/config");
+const jit = require("../src/media/jit");
+const ladder = require("../src/media/ladder");
+const scanner = require("../src/media/scanner");
+const tonemap = require("../src/media/tonemap");
+const media = require("./support/media");
+
+const J = jit._internals;
+const { io, restart, CAL_SHORT, CAL_LONG, CAL_W, CAL_H } = tonemap._internals;
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-colour-live-"));
+const was = { io: { ...io }, FFMPEG: config.FFMPEG, FFPROBE: config.FFPROBE, CACHE_DIR: config.CACHE_DIR, idForPath: scanner.idForPath, vfFor: tonemap.vfFor };
+config.CACHE_DIR = tmp;
+J.setDeclinedFile(path.join(tmp, "declined.json"));
+J.setOutsideEncodes(() => 0);
+after(() => {
+  for (const d of [...J.jobs.keys()]) J.dropJob(d);
+  Object.assign(io, was.io);
+  Object.assign(config, { FFMPEG: was.FFMPEG, FFPROBE: was.FFPROBE, CACHE_DIR: was.CACHE_DIR });
+  scanner.idForPath = was.idForPath;
+  tonemap.vfFor = was.vfFor;
+  restart();
+  fs.rmSync(tmp, { recursive: true, force: true });
+});
+
+// a server that maps `mpps` megapixels a second (235: the i7-10700K the model was fitted on)
+const machine = async (mpps) => {
+  config.FFMPEG = was.FFMPEG || "ffmpeg";
+  io.key = () => null;
+  io.filters = async () => " T.. zscale V->V x\n .S. tonemap V->V x\n";
+  io.runChain = async (kind) => (kind === "hlg" ? 100 : 100 + (((CAL_LONG - CAL_SHORT) * CAL_W * CAL_H) / 1e6 / mpps) * 1000);
+  restart();
+  await lines(() => tonemap.probeSupport());
+};
+const lines = async (fn) => {
+  const log = console.log;
+  const said = [];
+  console.log = (...a) => said.push(a.join(" "));
+  try { await fn(); } finally { console.log = log; }
+  return said;
+};
+const HDR = { codec: "hevc", width: 3840, height: 2160, pixFmt: "yuv420p10le", transfer: "smpte2084", primaries: "bt2020", matrix: "bt2020nc", range: "tv", fps: 24, dv: null, start: 0 };
+const vfOf = (input) => input.enc.videoArgs[input.enc.videoArgs.indexOf("-vf") + 1];
+const TABLE = [{ start: 0, dur: 6 }, { start: 6, dur: 6 }];
+const encoder = (name, title) => {
+  const job = jit.jobFor(path.join(tmp, name), { key: title, table: TABLE }, { enc: true });
+  job.producers.push({ fromSeg: 0, nextSeg: 0, proc: { kill() {} } });
+  return job;
+};
+
+test("one person whose player goes to a lighter picture keeps the colours: the encoder they leave is not another viewer's", async () => {
+  await machine(235);
+  ladder._internals.seedFacts("film-1", { ...HDR });
+  const ask = async () => {
+    let input;
+    await lines(async () => { input = await ladder.encInput({ url: "film.mkv", extra: [] }, { key: "film-1", name: "h264-720", fmt: null, audio: 0, jit, label: "film.mkv" }); });
+    return vfOf(input);
+  };
+  assert.match(await ask(), /tonemap/, "alone");
+  const own = encoder("film-1-h264", "film-1"); // the full picture they come from, still being made
+  assert.match(await ask(), /tonemap/, "and when the line got slower");
+  // somebody else in the same film, on that rendition: two encoders from now on
+  own.waiting = 1;
+  assert.doesNotMatch(await ask(), /tonemap/);
+  own.producers.length = own.waiting = 0;
+  // another film: likewise, unless its viewer has gone
+  const other = encoder("film-2-h264", "film-2");
+  assert.doesNotMatch(await ask(), /tonemap/);
+  other.lastAccess = Date.now() - J.ABANDONED_MS - 1000;
+  assert.match(await ask(), /tonemap/);
+  other.producers.length = 0;
+});

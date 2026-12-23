@@ -714,6 +714,13 @@ const encodeCount = (except = null) => {
   for (const j of jobs.values()) if (j.enc && j !== except) n += j.producers.length;
   return n;
 };
+// …and those that go on beside a new encoder, of `title` or of somebody else's (the rest is parked
+// for it: admitEncode).
+const encodesBeside = (title = null, now = Date.now()) => {
+  let n = 0;
+  for (const j of jobs.values()) if (j.enc && (j.title === title ? j.waiting > 0 : !abandoned(j, now) && !speculative(j))) n += j.producers.length;
+  return n;
+};
 // What is being encoded outside jit, in the budget's units: the single-rendition and
 // torrent transcodes, which register themselves as viewer work (cpuwork.js
 // viewer.load: an encoder asleep far ahead of its reader, or one whose viewer has
@@ -1919,6 +1926,7 @@ module.exports = {
   TS_OFFSET_SEC,
   // the quality ladder (ladder.js, the routes)
   encodeCount,
+  encodesBeside,
   encodeRoom,
   encodeRoomSoon,
   encodeLoad,
