@@ -136,6 +136,7 @@ test('the hours chapter says what the number feels like', () => {
     unit: 'hours',
     lines: ["That's 5 days and 16 hours, back to back.", 'Or flying London to Sydney 6 times — without the jet lag.'],
   });
+  expect(mine.hoursFelt(71.6 * 3600)).toMatchObject({value: '72', lines: ["That's 3 days, back to back.", expect.anything()]}); // (not "2 days and 24 hours")
   expect(mine.hoursFelt(2400).unit).toBe('minutes');
   expect(mine.hoursFelt(2400).lines).toEqual(['One episode and a snack. A gentle start.']);
   expect(mine.hoursFelt(1234 * 3600).value).toBe('1,234');

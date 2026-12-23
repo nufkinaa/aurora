@@ -90,6 +90,7 @@ test("the hours, felt: the number, its unit, and a comparison that fits the size
   assert.deepEqual(hoursFelt(42 * 60), { value: "42", unit: "minutes", lines: ["One episode and a snack. A gentle start."] });
   assert.equal(hoursFelt(60).unit, "minute");
   assert.equal(hoursFelt(48 * H).lines[0], "That's 2 days, back to back.");
+  assert.equal(hoursFelt(71.6 * H).lines[0], "That's 3 days, back to back."); // (not "2 days and 24 hours")
 });
 
 test("chapters: a full year has them all; a tiny one and an older server's answer skip what they cannot show", async () => {
