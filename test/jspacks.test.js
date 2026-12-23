@@ -6,7 +6,10 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const { pathToFileURL } = require("url");
-// (what esbuild is asked to do while everything else waits)
+// (what esbuild starts, and what it is asked to do while everything else waits)
+const cp = require("child_process");
+const helpers = [];
+{ const real = cp.spawn; cp.spawn = (...a) => { const c = real(...a); if (/esbuild/.test(String(a[0]))) helpers.push(c); return c; }; }
 let onTheLoop = 0;
 try {
   const at = require.resolve("esbuild"), es = require(at);
@@ -157,4 +160,14 @@ test("code that changed on the disk (a pull, before the restart) is printed besi
   const two = await page();
   assert.ok(packIn(one.text) && packIn(two.text) && packIn(one.text) !== packIn(two.text), "the next page has the new code");
   assert.equal(onTheLoop, 0);
+});
+
+test("esbuild's own process goes when the packs are made", { skip: none }, async (t) => {
+  await small(t).page();
+  assert.ok(helpers.length, "it had one");
+  const left = helpers.filter((c) => c.exitCode === null && c.signalCode === null);
+  let late;
+  const gone = left.map((c) => new Promise((r) => { c.ref(); c.once("exit", r); }));
+  await Promise.race([Promise.all(gone), new Promise((_, no) => { late = setTimeout(no, 60000, new Error("still there")); })]);
+  clearTimeout(late);
 });

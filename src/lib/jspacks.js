@@ -95,6 +95,7 @@ const make = async (es, publicDir, pack) => {
 
 let made = { stamp: null, packs: [] }; // the last ones
 let making = null; // { stamp, p }
+let building = 0;
 
 // The packs for the files as they are now: [] where there are none. A promise only while they are being
 // made: the first second or so of a server, and after an edit or a pull. What has changed is printed
@@ -110,12 +111,16 @@ const current = (publicDir, bootEntries, printed = false) => {
   if (making && making.stamp === stamp) return making.p;
   const p = (async () => {
     let packs = [];
+    building++;
     try { packs = await Promise.all(jsassets.within(() => plan(publicDir, bootEntries)).map((k) => make(es, publicDir, k))); }
     catch (e) { console.warn(`[js] the modules are served one by one: ${String((e && e.message) || e).split("\n")[0]}`); }
     // (compressed: the packs, then the modules that go out by themselves)
     const inPack = new Set(packs.flatMap((k) => [...k.own]));
     for (const a of [...packs, ...all.filter((a, i) => a && !inPack.has(urls[i]))]) jsassets.pack(`js:${a.hash}`, a.body);
     if (making && making.stamp === stamp) { made = { stamp, packs }; making = null; }
+    // esbuild works in a process of its own (some 80 MB), which stays. Nothing for it to do until
+    // the next edit, which starts it again.
+    if (!--building && !jsassets.warming()) es.stop();
     return packs;
   })();
   making = { stamp, p };
