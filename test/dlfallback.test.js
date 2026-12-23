@@ -96,6 +96,18 @@ test("files: episode numbers are read exactly — the 1080 of '1080p' is not an 
   assert.equal(E({ path: "Show.1x05.HDTV.mkv" }, 1, 5), true);
 });
 
+test("files: three or four episodes in one file (cartoons): each of them is in it", () => {
+  const E = F._internals.episodeMatch;
+  for (const name of ["Pups.S01E01E02E03.720p.mkv", "Pups.S01E01-E02-E03.mkv", "Pups S01E01-02-03.mkv", "Pups.S01E01E02E03E04.1080p.mkv"]) {
+    for (const e of [1, 2, 3]) assert.equal(E({ path: name }, 1, e), true, `${name} episode ${e}`);
+    assert.equal(E({ path: name }, 1, 5), false, name);
+  }
+  assert.equal(E({ path: "Pups.S01E01E02.1080p.mkv" }, 1, 3), false);
+  const f = files(["Pups.S01E01E02E03.mkv", 3e8], ["Pups.S01E04E05E06.mkv", 3e8]);
+  const v = F.checkFiles(f, { type: "show", title: "Pups", season: 1, episode: 6, fileIndex: 2, sizeBytes: 3e8 });
+  assert.equal(v.verdict, "ok", "it was called a fake: this episode is not in it");
+});
+
 test("files: a pack listed with the WHOLE pack's size is not called too small", () => {
   const f = files(["Show.S02E01.mkv", 1e9], ["Show.S02E02.mkv", 1e9], ["Show.S02E03.mkv", 1e9]);
   assert.equal(F.checkFiles(f, { type: "show", season: 2, episode: 2, fileIndex: 2, sizeBytes: 3e9 }).verdict, "ok");
