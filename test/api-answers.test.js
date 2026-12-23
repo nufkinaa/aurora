@@ -162,6 +162,28 @@ test("the file I chose of a film's two stays the one I chose when the server lea
   assert.equal(await opens(), film.id, "a new choice is the one that counts");
 });
 
+test("a film on two drives plays from the one that answers", async (t) => {
+  const film = titled("Two Files");
+  const [second] = scanner.filmCopiesOf(film.id);
+  const pathOf = (id) => scanner.resolve(id).path;
+  const away = new Set();
+  const drives = S("lib/drives");
+  t.mock.method(drives, "onPath", () => ({ network: true }));
+  t.mock.method(drives, "unavailableFor", (abs) => (away.has(abs) ? { code: "drive-down", message: "The drive is not answering." } : null));
+  const ask = async (more = "") => { const it = await get(`/api/item/${film.id}?profile=ann${more}`); return [it.id, !!it.unavailable]; };
+  assert.deepEqual(await ask(), [film.id, false]);
+  away.add(pathOf(film.id));
+  assert.deepEqual(await ask(), [second.id, false]);
+  assert.deepEqual(await ask("&exact=1"), [film.id, true], "a watch party plays what the host plays");
+  away.add(pathOf(second.id));
+  assert.deepEqual(await ask(), [film.id, true], "neither answers: it is said, as before");
+  away.delete(pathOf(film.id));
+  S("media/versions").choose("ann", second.id);
+  assert.deepEqual(await ask(), [film.id, false], "the chosen one is away: the other plays meanwhile");
+  away.clear();
+  assert.deepEqual(await ask(), [second.id, false]);
+});
+
 // ("Next for you": shows of My List with an episode of these days; the catalogue is filled by hand)
 const follow = (who, n, { id, title, c, a }) => {
   const discover = S("media/discover");

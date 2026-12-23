@@ -847,7 +847,12 @@ const sendItem = async (req, res) => {
   const versions = require("../media/versions");
   const who = authzLib().askerId(req, req.query.profile);
   const several = versions.forItem(id, who);
-  if (several && several.chosen && req.query.exact !== "1") id = several.chosen;
+  if (several && req.query.exact !== "1") {
+    id = several.chosen || id;
+    // (on a drive that is not answering: another one plays meanwhile)
+    const away = (file) => { const e = scanner.resolve(file); return !!e && !!require("../lib/drives").unavailableFor(e.path); };
+    if (away(id)) id = several.ids.find((file) => !away(file)) || id;
+  }
   const item = scanner.findById(id);
   if (!item) return res.status(404).json({ error: "Not found" });
   let out = withOriginalAudio(profiles.realEpisodeName(item)); // ("Episode 5": its real name, when it is known)
