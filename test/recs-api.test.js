@@ -454,11 +454,11 @@ test("people who loved this also loved: on a grown-up's Home, never on a child's
     return personalRows((await get(`/api/home?profile=${id}`)).body).find((r) => r.id === "recommended");
   };
   const kid = await rowOf("p-kid");
-  // everybody who loved the heists loved some romcoms too
+  // everybody who loved the heists loved some others of them, and a romcom too
   const films = Object.values(TITLES).flat();
   const at = (id) => films.indexOf(id);
   const near = new Uint16Array(films.length * 4).fill(format.NONE);
-  for (const id of TITLES.heist) near.set(TITLES.romcom.slice(20, 24).map(at), at(id) * 4);
+  for (const id of TITLES.heist) near.set([...TITLES.heist.slice(23, 26), TITLES.romcom[20]].map(at), at(id) * 4);
   for (const id of TITLES.family) near.set(TITLES.family.slice(20, 24).map(at), at(id) * 4);
   fs.writeFileSync(path.join(root, "data", "alsoloved.bin"), format.encode({
     films: Uint32Array.from(films, (id) => Number(id.slice(2))), loud: new Float32Array(films.length).fill(1),
@@ -468,7 +468,8 @@ test("people who loved this also loved: on a grown-up's Home, never on a child's
   try {
     const row = await rowOf("p-heist");
     const told = row.items.filter((i) => /^People who loved (heist|space) \d+ also loved this$/.test(i.why));
-    assert.ok(told.length && told.every((i) => TITLES.romcom.includes(i.imdbId)), JSON.stringify(row.items.map((i) => [i.title, i.why])));
+    // (a romcom may stand there for it, but does not say so: they have nothing in common, reason.js)
+    assert.ok(told.length && told.every((i) => TITLES.heist.includes(i.imdbId)), JSON.stringify(row.items.map((i) => [i.title, i.why])));
     assert.deepEqual((await rowOf("p-kid")).items.map((i) => [i.imdbId, i.why]), kid.items.map((i) => [i.imdbId, i.why]));
   } finally {
     fs.rmSync(path.join(root, "data", "alsoloved.bin"));
