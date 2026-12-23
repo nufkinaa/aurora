@@ -262,6 +262,53 @@ test("background: through the CPU budget; an urgent call does not wait behind it
   assert.deepEqual(plain.speech, urgent.speech, "one pass either way for a 2-minute file");
 });
 
+test("a piece whose start cannot be read is not laid over the beginning: the file is read again in one pass", { skip }, async () => {
+  const keepSeg = D.segmentSeconds;
+  const probe = config.FFPROBE;
+  D.segmentSeconds = () => 30;
+  try {
+    const fresh = async (opts) => {
+      speech._internals.memo.clear();
+      fs.rmSync(path.join(DIR, "cache"), { recursive: true, force: true });
+      return (await speech.timeline(MONO, { urgent: true, ...opts })).speech;
+    };
+    const one = await fresh({ parts: 1 });
+    config.FFPROBE = path.join(DIR, "no-such-program");
+    assert.deepEqual(await fresh(), one);
+  } finally {
+    config.FFPROBE = probe;
+    D.segmentSeconds = keepSeg;
+  }
+});
+
+test("what a read copied out does not stay on the disk: not of one that failed, nor of a server that was stopped", { skip }, async () => {
+  const cache = path.join(DIR, "cache");
+  const left = () => fs.readdirSync(cache).filter((f) => f.startsWith("tmp-"));
+  const cleared = async () => { for (let i = 0; i < 100 && left().length; i++) await new Promise((r) => setTimeout(r, 50)); return left(); };
+  const again = (opts) => {
+    speech._internals.memo.clear();
+    for (const f of fs.readdirSync(cache)) if (f.endsWith(".u8")) fs.unlinkSync(path.join(cache, f));
+    return speech.timeline(MONO, opts);
+  };
+  const { segmentSeconds, startOf, spawn } = D;
+  D.segmentSeconds = () => 1;
+  D.startOf = async () => { throw new Error("cannot be read"); };
+  // (a film as slow as it plays: its first piece fails while it is still being copied)
+  D.spawn = (cmd, args, o) => spawn(cmd, args.includes("segment") ? ["-re", ...args] : args, o);
+  try {
+    await again({ urgent: true });
+  } finally {
+    Object.assign(D, { segmentSeconds, startOf, spawn });
+  }
+  assert.deepEqual(await cleared(), []);
+  const old = path.join(cache, "tmp-of-a-stopped-server");
+  fs.mkdirSync(old);
+  fs.writeFileSync(path.join(old, "s0000.mka"), "x");
+  fs.utimesSync(old, new Date(Date.now() - 2 * 3600e3), new Date(Date.now() - 2 * 3600e3));
+  await again({ urgent: false });
+  assert.deepEqual(await cleared(), [], "gone with the next read of any kind");
+});
+
 test("a file that is not there, and one with no audio", { skip }, async () => {
   await assert.rejects(speech.timeline(path.join(DIR, "nope.mkv")), /not there/);
   const silent = path.join(DIR, "video-only.mkv");

@@ -361,8 +361,9 @@ test("the apps hear of a film once; when its subtitles come after it, once more,
   let come;
   const subs = new Promise((r) => { come = r; });
   let none = true;
-  t.mock.method(S("media/torrent"), "getSubtitleSources", async () => { if (none) return []; await subs; return [{ lang: "he" }]; });
-  t.mock.method(S("media/websubs"), "writeSidecars", async (tracks, dest) => {
+  t.mock.method(S("media/torrent"), "getSubtitleSources", async (...a) => { assert.equal(a[4].patient, true, "nobody waits for these"); if (none) return []; await subs; return [{ lang: "he" }]; });
+  t.mock.method(S("media/websubs"), "writeSidecars", async (tracks, dest, opts) => {
+    assert.equal(opts.patient, true);
     for (const s of tracks) fs.writeFileSync(dest.replace(/\.mkv$/, `.${s.lang}.srt`), "1\n00:00:01,000 --> 00:00:02,000\nhi\n");
     return { written: tracks, duplicates: 0 };
   });

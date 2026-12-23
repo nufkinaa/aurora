@@ -6,8 +6,8 @@
 // No other language is ever returned, a deliberate product decision: everything
 // below keys off LANGS, so adding one is a one-line change and nothing leaks in.
 //
-// Hebrew subtitle files are routinely Windows-1255: decode() sniffs and converts, so
-// callers always get text.
+// Hebrew subtitle files are routinely Windows-1255 or UTF-16: decode() sniffs and
+// converts, so callers always get text.
 const zlib = require("zlib");
 
 const OPENSUBS_BASE = "https://opensubtitles-v3.strem.io";
@@ -33,30 +33,26 @@ const langOf = (code) => {
 
 // The player's subtitle menu waits this long at most; a slower answer is still
 // fetched and kept for half an hour, so the next open of the menu has it at once.
+// `patient`: nobody is waiting (a download landed), the whole time-out it is.
 const SEARCH_WAIT_MS = 4000;
-const fetchJson = async (url, ms = 12000) => {
-  try {
-    return await require("../lib/upstream").json(url, {
-      headers: { "User-Agent": "Aurora/1.0" }, timeoutMs: ms, deadlineMs: SEARCH_WAIT_MS, ttlMs: 30 * 60 * 1000,
-    });
-  } catch (e) {
-    throw new Error(`${(e && e.status) || (e && e.code) || "error"}`);
-  }
-};
+const fetchJson = (url, patient) =>
+  require("../lib/upstream").json(url, {
+    headers: { "User-Agent": "Aurora/1.0" }, timeoutMs: 12000, ttlMs: 30 * 60 * 1000, ...(patient ? {} : { deadlineMs: SEARCH_WAIT_MS }),
+  });
+// null: it did not answer (which is not "it has none", what a 404 or an empty page says)
+const silent = (e) => (e.status === 404 || e.status === 410 || /not JSON/.test(e.message) ? [] : null);
 
 // ---------- providers ----------
 
 // The Stremio OpenSubtitles addon: one call gives every language, which we then
-// throw all but two of away.
-const fromOpenSubtitles = async (ttType, imdbId, season, episode) => {
-  const id = ttType === "series" && season && episode
-    ? `${imdbId}:${season}:${episode}`
-    : imdbId;
+// throw all but three of away.
+const fromOpenSubtitles = async (ttType, imdbId, season, episode, patient) => {
+  const id = ttType === "series" ? `${imdbId}:${season}:${episode}` : imdbId;
   let data;
   try {
-    data = await fetchJson(`${OPENSUBS_BASE}/subtitles/${ttType}/${id}.json`);
-  } catch {
-    return [];
+    data = await fetchJson(`${OPENSUBS_BASE}/subtitles/${ttType}/${id}.json`, patient);
+  } catch (e) {
+    return silent(e);
   }
   const out = [];
   for (const s of data.subtitles || []) {
@@ -82,7 +78,7 @@ const fromOpenSubtitles = async (ttType, imdbId, season, episode) => {
 // Wizdom, the Hebrew source. Its search is by IMDb id (season/episode 0 for a film)
 // and every result is Hebrew. The file arrives zipped, which is why tracks carry a
 // provider instead of a plain URL.
-const fromWizdom = async (ttType, imdbId, season, episode) => {
+const fromWizdom = async (ttType, imdbId, season, episode, patient) => {
   const qs = new URLSearchParams({
     action: "by_id",
     imdb: imdbId,
@@ -91,9 +87,9 @@ const fromWizdom = async (ttType, imdbId, season, episode) => {
   });
   let data;
   try {
-    data = await fetchJson(`${WIZDOM_SEARCH}?${qs}`);
-  } catch {
-    return [];
+    data = await fetchJson(`${WIZDOM_SEARCH}?${qs}`, patient);
+  } catch (e) {
+    return silent(e);
   }
   const list = Array.isArray(data) ? data : data && Array.isArray(data.subs) ? data.subs : [];
   return list
@@ -172,15 +168,24 @@ const releaseScore = (target, cand, { targetFps = null, candFps = null } = {}) =
 // `opts.release`: the name of the release being watched; `opts.fps`: its frame rate.
 // Without a release, CAM/Telesync files still go to the back. Ties keep the
 // providers' interleaved order (Wizdom first for Hebrew).
+// `opts.lang`: this language only ("heb", "eng", "rus"); `opts.patient`: see fetchJson.
+// The list says `unanswered: true` when a provider did not answer.
+const known = (n) => n != null && n !== "" && Number.isInteger(Number(n));
 const list = async (type, imdbId, season, episode, opts = {}) => {
   if (!/^tt\d+$/i.test(imdbId || "")) return [];
   const ttType = type === "series" || type === "show" ? "series" : "movie";
+  // (a special is season 0; an episode nobody knows the number of has no subtitles to
+  // look up, and the show's own would be another episode's)
+  if (ttType === "series" && !(known(season) && known(episode))) return [];
 
+  const { lang = null, patient = false } = opts;
   const [os, wz] = await Promise.all([
-    fromOpenSubtitles(ttType, imdbId, season, episode),
-    fromWizdom(ttType, imdbId, season, episode).catch(() => []),
+    fromOpenSubtitles(ttType, imdbId, season, episode, patient),
+    lang && lang !== "heb" ? [] : fromWizdom(ttType, imdbId, season, episode, patient),
   ]);
-  return rank(os, wz, opts);
+  const out = rank(os || [], wz || [], opts).filter((t) => !lang || t.lang === lang);
+  if (!os || !wz) out.unanswered = true;
+  return out;
 };
 
 const rank = (os, wz, { release = null, fps = null } = {}) => {
@@ -271,7 +276,7 @@ const fetchSrt = async (track) => {
       timeoutMs: 20000,
       maxBytes: 8 * 1024 * 1024,
     });
-    if (!res.ok) throw new Error(`wizdom ${res.status}`);
+    if (!res.ok) throw Object.assign(new Error(`wizdom ${res.status}`), { status: res.status });
     const zip = Buffer.from(await res.arrayBuffer());
     return decode(firstSubtitleInZip(zip));
   }
@@ -283,8 +288,26 @@ const fetchSrt = async (track) => {
     timeoutMs: 20000,
     maxBytes: 8 * 1024 * 1024,
   });
-  if (!res.ok) throw new Error(`opensubtitles ${res.status}`);
+  if (!res.ok) throw Object.assign(new Error(`opensubtitles ${res.status}`), { status: res.status });
   return decode(Buffer.from(await res.arrayBuffer()));
+};
+
+// The files nobody waits for, a few at a time over all titles. lib/upstream.js refuses a
+// call that has waited five seconds for its turn, or that finds 48 waiting before it, and a
+// season that lands asks for hundreds at once: its last episodes got none.
+const AT_ONCE = 4; // (of a host's 6: a player's own two files find a free place)
+let taking = 0;
+const waiting = [];
+const inTurn = async (fn) => {
+  if (taking < AT_ONCE) taking++;
+  else await new Promise((go) => waiting.push(go));
+  try {
+    return await fn();
+  } finally {
+    const next = waiting.shift();
+    if (next) next();
+    else taking--;
+  }
 };
 
 // ---------- making sure it's actually a usable subtitle ----------
@@ -309,16 +332,17 @@ const srtTime = (totalMs) => {
 };
 
 // MicroDVD is frame-based, so it needs a frame rate. The format's convention is to
-// declare it in the first cue; 23.976 is the near-universal fallback.
-const microDvdToSrt = (text) => {
-  const lines = text.split(/\r?\n/).filter((l) => l.trim());
-  let fps = 23.976;
-  const declared = lines[0] && lines[0].match(/^\{\d+\}\{\d+\}([\d.]+)\s*$/);
-  if (declared) {
-    const n = parseFloat(declared[1]);
-    if (n > 10 && n < 200) fps = n;
-    lines.shift();
-  }
+// declare it in the first cue; else the provider's word for it (`said`), else 23.976,
+// the near-universal one. null for a file of another format.
+const DECLARED = /^\s*\{\d+\}\{\d+\}([\d.]+)[^\S\n]*(?:\n|$)/;
+const microDvdFps = (text, said = null) => {
+  if (isSrt(text) || !isMicroDvd(text)) return null;
+  const n = parseFloat((DECLARED.exec(text) || [])[1]);
+  return n > 10 && n < 200 ? n : said || 23.976;
+};
+const microDvdToSrt = (text, said = null) => {
+  const fps = microDvdFps(text, said);
+  const lines = text.replace(DECLARED, "").split(/\r?\n/);
   const out = [];
   let n = 0;
   for (const line of lines) {
@@ -359,8 +383,10 @@ const subStationToSrt = (text) => {
     const end = toMs(parts[iEnd]);
     if (start == null || end == null) continue;
     const body = parts.slice(iText).join(",")
+      .replace(/\{[^}]*\\p[1-9][^}]*\}[^{]*/g, "") // a drawing: its coordinates are no words
       .replace(/\{[^}]*\}/g, "")        // style overrides
-      .replace(/\\N|\\n/gi, "\n")
+      .replace(/\\h/g, " ")
+      .replace(/(?:\s*\\n\s*)+/gi, "\n") // (an empty line would end the cue)
       .trim();
     if (!body) continue;
     out.push(`${++n}\n${srtTime(start)} --> ${srtTime(end)}\n${body}\n`);
@@ -369,11 +395,12 @@ const subStationToSrt = (text) => {
 };
 
 // Whatever the provider sent, as SRT — or "" when it isn't a subtitle at all.
-const toSrt = (text) => {
+// `fps`: the frame rate the provider says it was timed for.
+const toSrt = (text, fps = null) => {
   if (!text) return "";
   if (isSrt(text)) return text;
   if (isSubStation(text)) return subStationToSrt(text);
-  if (isMicroDvd(text)) return microDvdToSrt(text);
+  if (isMicroDvd(text)) return microDvdToSrt(text, fps);
   return "";
 };
 
@@ -403,6 +430,7 @@ const rejectReason = (srt, langKey) => {
 // Deduplicated by content here, not in list(): a title's Hebrew entries are often
 // the same file re-listed under several release names, which would fill the subtitle
 // menu with identical choices.
+// `opts.patient`: nobody is waiting for them (inTurn).
 const writeSidecars = async (tracks, videoPath, opts = {}) => {
   const fs = require("fs");
   const path = require("path");
@@ -413,21 +441,28 @@ const writeSidecars = async (tracks, videoPath, opts = {}) => {
 
   // `opts.fetch` exists so tests can drive this without the network.
   const get = opts.fetch || fetchSrt;
+  let failed = 0; // files a provider did not hand over for a reason that passes (a dead link does not)
   // Fetch in parallel — one at a time would take a minute for sixteen tracks.
   const fetched = await Promise.all((tracks || []).map(async (t) => {
+    let raw;
     try {
-      const raw = await get(t);
+      raw = await (opts.patient ? inTurn(() => get(t)) : get(t));
+    } catch (e) {
+      if (e.status && e.status !== 404 && e.status !== 410) failed++;
+      return null;
+    }
+    try {
       if (!raw || raw.length > 5 * 1024 * 1024) return null;
       // Convert MicroDVD/SubStation to SRT, then refuse anything that isn't a
       // usable subtitle in the language it claims (see rejectReason).
-      let text = toSrt(raw);
+      let text = toSrt(raw, t.fps);
       if (rejectReason(text, t.lang)) return null;
       // The timing repairs that can be made from evidence (media/subsync.js). Lining a
       // track up against one the video carries happens later, in the background
       // (media/sublang.js), because that track has to be extracted first.  opts.facts: {
       // fps, duration }.
       const facts = opts.facts || {};
-      const fixed = require("./subsync").repair(text, { fps: facts.fps, duration: facts.duration, subFps: t.fps });
+      const fixed = require("./subsync").repair(text, { fps: facts.fps, duration: facts.duration, subFps: microDvdFps(raw, t.fps) || t.fps });
       if (fixed.how.length) console.log(`[subs] ${t.langName} (${t.release || t.ref}): ${fixed.how.join("; ")}`);
       text = fixed.srt;
       return { track: t, text, sha: crypto.createHash("sha1").update(text).digest("hex") };
@@ -454,19 +489,24 @@ const writeSidecars = async (tracks, videoPath, opts = {}) => {
       fs.existsSync(path.join(dir, `${base}.${label}${ext}`))
     );
     if (!opts.force && already) continue;
+    // (under another name until it is whole: a full disk leaves a cut-off file, which
+    // the library would list, and nobody would ask for that language again)
     try {
-      fs.writeFileSync(file, item.text, "utf8");
+      fs.writeFileSync(`${file}.part`, item.text, "utf8");
+      fs.renameSync(`${file}.part`, file);
       written.push(path.basename(file));
-    } catch {}
+    } catch {
+      try { fs.unlinkSync(`${file}.part`); } catch {}
+    }
   }
-  return { written, duplicates, considered: (tracks || []).length };
+  return { written, duplicates, failed, considered: (tracks || []).length };
 };
 
 // SRT (or anything close to it) as WebVTT, for the browser player.
 const toVtt = (text) => (text.startsWith("WEBVTT") ? text : require("./subtitles").srtToVtt(text));
 
 module.exports = {
-  list, rank, fetchSrt, toVtt, writeSidecars, LANGS, PER_LANG, releaseScore,
+  list, rank, fetchSrt, toVtt, writeSidecars, LANGS, PER_LANG, SEARCH_WAIT_MS, releaseScore,
   // Test-only: the parts worth pinning — a wrong language filter or a broken
   // zip reader is invisible until someone opens a subtitle menu.
   _internals: { langOf, decode, firstSubtitleInZip, toSrt, rejectReason, microDvdToSrt, subStationToSrt },

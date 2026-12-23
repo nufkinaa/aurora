@@ -357,6 +357,25 @@ test("the source: English first, the ★ or the file's own, never a forced track
   assert.equal(subai.hasHebrew([{ label: "Hebrew", lang: "he" }]), true);
 });
 
+test("a forced track nobody marked as one (a few lines in a whole film) is not what is translated, when there is more", async () => {
+  // ("English 2" is listed first; its lines reach as far as the film does)
+  const few = (n) => Array.from({ length: n }, (_, i) => ({ start: 60 + i * 300, end: 62 + i * 300, text: "We have them surrounded." }));
+  for (const n of [3, 20]) {
+    const film = mkFilm(`Unmarked ${n} (2039)`, { "English 2": subsync.toSrt(few(n)), English: subsync.toSrt(englishCues(120)) });
+    scanner.scan();
+    assert.equal(subai.pickSource(itemOf(film).subtitles).label, "English 2");
+    subai.ensure(idOf(film));
+    await idle();
+    assert.equal(subsync.parse(fs.readFileSync(film.replace(/\.mkv$/, ".Hebrew (AI).srt"), "utf8")).length, 120);
+  }
+  // …and when it is all there is, it is
+  const film = mkFilm("Few Words (2039)", { English: subsync.toSrt(few(20)) });
+  scanner.scan();
+  subai.ensure(idOf(film));
+  await idle();
+  assert.equal(subsync.parse(fs.readFileSync(film.replace(/\.mkv$/, ".Hebrew (AI).srt"), "utf8")).length, 20);
+});
+
 test("the ★: the translated track has it only where it is its language's one full track", () => {
   const { starBest } = scanner;
   const starred = (tracks) => starBest(tracks.map((t) => ({ ...t }))).filter((t) => t.star).map((t) => t.label);
@@ -445,4 +464,249 @@ test("the glossary: the film's names spelled once in Hebrew; only names it was g
   } finally {
     D.ask = null;
   }
+});
+
+// ---------- side by side, who waits first, and what is nobody's fault ----------
+let more = 0;
+const newFilm = (lines = 30) => {
+  const film = mkFilm(`More ${++more} (2040)`, { English: subsync.toSrt(englishCues(lines)) });
+  scanner.scan();
+  return film;
+};
+const tried = (film) => subai._internals.store.data.tried[film];
+const aiFile = (film) => film.replace(/\.mkv$/, ".Hebrew (AI).srt");
+const swap = (t, o) => { const D = subai._internals.deps; const keep = { ...D }; Object.assign(D, o); t.after(() => Object.assign(D, keep)); };
+
+test("a long film: the first batch alone (it fills the cache), then four at a time, and every line in its place", async (t) => {
+  const film = newFilm(400);
+  let now = 0;
+  const atOnce = [];
+  swap(t, { model: async (...a) => {
+    atOnce.push(++now);
+    await new Promise((r) => setTimeout(r, 5));
+    now--;
+    return fakeModel(...a);
+  } });
+  calls.length = 0;
+  subai.ensure(idOf(film));
+  await idle();
+  assert.equal(calls.length, 15);
+  assert.deepEqual(atOnce.slice(0, 2), [1, 1], "the second waits for the first");
+  assert.equal(Math.max(...atOnce), 4);
+  const cues = subsync.parse(fs.readFileSync(aiFile(film), "utf8"));
+  assert.equal(cues.length, 400);
+  assert.ok(cues.every((c, i) => c.text === "♪" ? i % 10 === 8 : /[א-ת]/.test(c.text)));
+});
+
+test("a batch that fails stops the ones not begun, and what was spent is counted", async (t) => {
+  const film = newFilm(400);
+  let n = 0;
+  swap(t, { model: async (...a) => {
+    if (++n >= 3) throw Object.assign(new Error("OpenRouter 402: no credit"), { status: 402 });
+    return fakeModel(...a);
+  } });
+  const spent = subai._internals.dayUse().usd;
+  subai.ensure(idOf(film));
+  await idle();
+  assert.ok(n <= 6, `${n} calls`);
+  assert.equal(fs.existsSync(aiFile(film)), false);
+  assert.ok(Math.abs(subai._internals.dayUse().usd - spent - 0.002) < 1e-9);
+});
+
+test("the model's service away for a moment in the middle of a film: it is left alone for half a minute, and the rest is translated", async (t) => {
+  // four at once are soon the failures in a row after which lib/upstream.js asks nobody for 30 s
+  const film = newFilm(400);
+  let n = 0;
+  const waits = [];
+  swap(t, {
+    model: async (...a) => {
+      if (++n >= 4 && !waits.some((ms) => ms > 30e3)) throw Object.assign(new Error("openrouter.ai is not answering — not asked again for 30 s"), { status: 503 });
+      return fakeModel(...a);
+    },
+    wait: async (ms) => { waits.push(ms); },
+  });
+  calls.length = 0;
+  subai.ensure(idOf(film));
+  await idle();
+  assert.equal(subsync.parse(fs.readFileSync(aiFile(film), "utf8")).length, 400);
+  assert.equal(calls.length, 15, "what was translated before is not paid for again");
+  assert.equal(waits.filter((ms) => ms > 30e3).length, 1);
+});
+
+test("the model's service away: not this title's fault, so an hour and not a week, and a player that asks gets it at once", async (t) => {
+  const film = newFilm();
+  let down = true;
+  swap(t, { model: async (...a) => {
+    if (down) throw Object.assign(new Error("OpenRouter 503 after 1.0s: overloaded"), { status: 503 });
+    return fakeModel(...a);
+  } });
+  assert.ok(subai.landed(film, ["p-he"]));
+  await idle();
+  assert.match(tried(film).why, /503/);
+  const hours = (tried(film).until - Date.now()) / 36e5;
+  assert.ok(hours > 0.9 && hours <= 1, `${hours} h`);
+  assert.equal(subai.played("p-he", idOf(film)), null, "not on every progress save meanwhile");
+  down = false;
+  assert.ok(subai.asked(idOf(film)));
+  await idle();
+  assert.ok(fs.existsSync(aiFile(film)));
+  assert.equal(tried(film), undefined);
+});
+
+test("a refusal is this title's own: a week, asked for or not", async (t) => {
+  const film = newFilm();
+  swap(t, { model: async () => { throw Object.assign(new Error("the model refused the batch"), { refused: true }); } });
+  subai.ensure(idOf(film));
+  await idle();
+  assert.ok(tried(film).until - Date.now() > 6 * 864e5);
+  assert.equal(subai.asked(idOf(film)), null);
+});
+
+test("a season that landed waits while somebody watches: what a player asks for goes first, then what was opened", async (t) => {
+  const season = Array.from({ length: 5 }, () => newFilm());
+  const done = [];
+  const note = ({ video }) => done.push(season.indexOf(video));
+  subai.events.on("ready", note);
+  t.after(() => subai.events.off("ready", note));
+  for (const film of season) subai.landed(film, ["p-he"]);
+  assert.ok(subai.played("p-he", idOf(season[3])));
+  assert.ok(subai.asked(idOf(season[4])));
+  await idle();
+  assert.deepEqual(done, [0, 4, 3, 1, 2]);
+});
+
+test("a provider that did not answer when a title landed is asked again in an hour, before a model is", async (t) => {
+  const film = newFilm();
+  let hour;
+  const answers = [{ tracks: [], unanswered: true }, { tracks: [{ lang: "he" }] }];
+  const asks = [];
+  swap(t, {
+    wait: (ms) => (ms > 36e5 ? new Promise((r) => { hour = r; }) : Promise.resolve()),
+    providerFetch: async (id, lang) => { asks.push(lang); return answers.shift(); },
+  });
+  calls.length = 0;
+  subai.landed(film, ["p-he"]);
+  await idle();
+  assert.equal(calls.length, 0, "no model yet");
+  tried(film).until = Date.now(); // (an hour later)
+  const told = ready();
+  hour();
+  assert.equal((await told).video, film, "whoever is watching gets the person's translation");
+  await idle();
+  assert.deepEqual(asks, ["he", "he"]);
+  assert.equal(calls.length, 0);
+});
+
+test("still no answer an hour later: then it is translated", async (t) => {
+  const film = newFilm();
+  let hour;
+  swap(t, {
+    wait: (ms) => (ms > 36e5 ? new Promise((r) => { hour = r; }) : Promise.resolve()),
+    providerFetch: async () => ({ tracks: [], unanswered: true }),
+  });
+  subai.landed(film, ["p-he"]);
+  await idle();
+  tried(film).until = Date.now();
+  hour();
+  await new Promise((r) => setImmediate(r));
+  await idle();
+  assert.ok(fs.existsSync(aiFile(film)));
+});
+
+// ---------- the route, over providers that are stand-ins (lib/upstream.js) ----------
+const provider = (t, { search, file }) => {
+  const upstream = S("lib/upstream");
+  t.mock.method(S("media/imdb"), "resolve", async () => "tt1234567");
+  t.mock.method(upstream, "json", async (url) => (/wizdom/.test(url) ? [] : search(url)));
+  t.mock.method(upstream, "fetch", async (url) => file(url));
+};
+const osList = (n) => ({ subtitles: Array.from({ length: n }, (_, i) => ({ lang: "heb", url: `https://subs5.strem.io/he/${i + 1}` })) });
+const hebrewSrt = () => subsync.toSrt(englishCues(20).map((c, i) => ({ ...c, text: `שורה מספר ${i} של הסרט הזה` })));
+
+test("the first two files a provider lists are no Hebrew: the next ones are looked at", async (t) => {
+  const film = newFilm();
+  provider(t, { search: () => osList(4), file: async (url) => new Response(/\/[12]$/.test(url) ? "<html>gone</html>" : hebrewSrt()) });
+  const r = await call("POST", "/api/subtitles/fetch", { id: idOf(film), lang: "he" });
+  assert.equal(r.body.tracks.length, 1, r.text);
+  assert.equal(r.body.tracks[0].lang, "he");
+});
+
+// a provider that takes its time: only who has time gets its answer
+const slow = (t) => {
+  const { UpstreamError } = S("lib/upstream");
+  const patient = S("routes/subtitles").fetchFor;
+  let answer;
+  const asked = [];
+  const answered = new Promise((r) => { answer = () => r(osList(1)); });
+  const upstream = S("lib/upstream");
+  provider(t, { search: null, file: async () => new Response(hebrewSrt()) });
+  t.mock.method(upstream, "json", async (url, { deadlineMs }) => {
+    if (/wizdom/.test(url)) return [];
+    asked.push(deadlineMs);
+    if (!deadlineMs) return answered;
+    await new Promise((r) => setTimeout(r, 30));
+    throw new UpstreamError("deadline", "opensubtitles-v3.strem.io", "slow", 504);
+  });
+  swap(t, { providerFetch: patient });
+  const websubs = S("media/websubs");
+  const wait = websubs.SEARCH_WAIT_MS;
+  websubs.SEARCH_WAIT_MS = 50;
+  t.after(() => { websubs.SEARCH_WAIT_MS = wait; });
+  return { asked, answer };
+};
+
+test("a player that asks while the background is asking waits no longer than on its own, and gets what comes", async (t) => {
+  const film = newFilm();
+  const { asked, answer } = slow(t);
+  calls.length = 0;
+  subai.landed(film, ["p-he"]);
+  while (!asked.length) await new Promise((r) => setTimeout(r, 2));
+  const r = await call("POST", "/api/subtitles/fetch", { id: idOf(film), lang: "he" });
+  assert.deepEqual(r.body, { tracks: [], ai: "translating" });
+  assert.deepEqual(asked, [undefined]);
+  const told = ready();
+  answer();
+  assert.equal((await told).video, film);
+  await idle();
+  assert.ok(itemOf(film).subtitles.some((s) => s.lang === "he" && !s.ai));
+  assert.equal(calls.length, 0);
+});
+
+test("a background ask that meets a player's own is made again with time", async (t) => {
+  const film = newFilm();
+  const { asked, answer } = slow(t);
+  calls.length = 0;
+  const press = call("POST", "/api/subtitles/fetch", { id: idOf(film), lang: "he" });
+  while (!asked.length) await new Promise((r) => setTimeout(r, 2));
+  assert.ok(subai.played("p-he", idOf(film)));
+  const told = ready();
+  assert.ok((await press).body.ai);
+  while (asked.length < 2) await new Promise((r) => setTimeout(r, 2));
+  answer();
+  assert.equal((await told).file, undefined, "the provider's file, not a model's");
+  await idle();
+  assert.deepEqual([asked, calls.length], [[4000, undefined], 0]);
+});
+
+test("a title that landed is asked for by a player while its providers are silent: it is translated now, not in an hour", async (t) => {
+  const film = newFilm();
+  let silent;
+  swap(t, { providerFetch: () => new Promise((r) => { silent = () => r({ tracks: [], unanswered: true }); }) });
+  subai.landed(film, ["p-he"]);
+  await new Promise((r) => setImmediate(r));
+  assert.equal(subai.asked(idOf(film)), "translating");
+  silent();
+  await idle();
+  assert.ok(fs.existsSync(aiFile(film)));
+});
+
+test("a provider slower than a player waits is asked again, with time, before a model is", async (t) => {
+  const film = newFilm();
+  const { UpstreamError } = S("lib/upstream");
+  provider(t, { search: () => { throw new UpstreamError("deadline", "opensubtitles-v3.strem.io", "slow", 504); }, file: async () => new Response("") });
+  providerCalls.length = 0;
+  const r = await call("POST", "/api/subtitles/fetch", { id: idOf(film), lang: "he" });
+  assert.ok(r.body.ai, r.text);
+  await idle();
+  assert.deepEqual(providerCalls.map((c) => c.lang), ["he"]);
 });
