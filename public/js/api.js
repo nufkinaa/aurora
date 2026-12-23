@@ -531,7 +531,7 @@ export const api = {
   // session → profile unlock token (a signed-in device never retypes the password)
   sessionProfileToken: () => post("/api/auth/profile-token", {}),
   setProfileEmail: (profileId, email) => post(`/api/profiles/${encodeURIComponent(profileId)}/email`, { email }),
-  googleWebFinish: (state, keep) => post("/api/auth/google/web-finish", { state, keep }),
+  googleWebFinish: (state, keep, here) => post("/api/auth/google/web-finish", { state, keep, here }),
   // TV pairing by QR: the phone's confirm screen (#/pair/:code)
   devicePairDescribe: (code) => json(`/api/auth/device/describe/${encodeURIComponent(code)}`),
   devicePairApprove: (code) => post("/api/auth/device/approve", { code }),

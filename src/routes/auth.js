@@ -685,7 +685,7 @@ router.post("/api/auth/google/poll", async (req, res) => {
 //     /google/app-finish with the verifier only it holds.
 // A device that reached the server by raw IP can't use it (Google forbids IP
 // redirect URIs) and is told to use the code flow (the mock has no such rule).
-const gStates = new Map(); // state -> {createdAt, redirectUri, linkProfileId, intent, app: {challenge}, outcome}
+const gStates = new Map(); // state -> {createdAt, redirectUri, linkProfileId, intent, app: {challenge}, here, outcome}
 const IP_HOST = /^(\d{1,3}\.){3}\d{1,3}(:\d+)?$|^\[/;
 const LOCAL_HOST = /^localhost(:\d+)?$/i;
 const STATE_TTL = 10 * 60 * 1000;
@@ -712,6 +712,10 @@ const startWebFlow = (req, res, extra) => {
   res.redirect(google.authUrl({ redirectUri, state, origin: `${proto}://${host}` }));
 };
 
+// `here`: a word only the browser that started keeps (public/js/google.js). An attempt
+// that has one can be finished by that browser alone, also on a page Google's answer
+// opened by itself (#/google/<state>), so a link to it signs nobody else in.
+const HERE = /^[A-Za-z0-9_-]{16,64}$/;
 router.get("/api/auth/google/web-start", (req, res) => {
   if (!google.ids().web) return res.status(501).json({ error: "Google sign-in isn't set up on this server." });
   const host = String(req.headers.host || "");
@@ -725,6 +729,7 @@ router.get("/api/auth/google/web-start", (req, res) => {
   const intent = String(req.query.intent || "signin");
   if (intent === "link" && s && profiles.kidsOf(s.profile.id)) return res.status(403).json({ error: CHILD_NO, childMode: true });
   startWebFlow(req, res, {
+    here: HERE.test(String(req.query.here || "")) ? String(req.query.here) : null,
     // linking is an EXPLICIT intent from Preferences — never inferred from a
     // cookie the popup happens to carry
     linkProfileId: intent === "link" && s ? s.profile.id : null,
@@ -764,13 +769,17 @@ const usedHandoffs = new Map(); // sha -> when used (to say "used" rather than "
 router.get("/api/auth/google/web-callback", async (req, res) => {
   const stateKey = String(req.query.state || "");
   const st = gStates.get(stateKey);
+  // The window tells the page that opened it, and closes. Without one (a phone's Home
+  // Screen app has a single window, and some browsers cut the tie) it goes on into
+  // Aurora itself, which finishes there.
   const page = (msg) =>
     res.type("html").send(
-      `<!doctype html><meta charset="utf-8"><body style="background:#0a0e18;color:#9aa3ba;font:15px system-ui;display:grid;place-items:center;height:100vh;margin:0"><div>${msg}</div>` +
-      `<script>try{window.opener&&window.opener.postMessage({auroraGoogle:{state:${JSON.stringify(stateKey)}}},location.origin)}catch(e){}setTimeout(function(){window.close()},800)</script>`,
+      `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><body style="background:#07070d;color:#b9b7cb;font:16px system-ui;display:grid;place-items:center;height:100vh;margin:0"><div>${msg}</div>` +
+      `<script>(function(){var s=${JSON.stringify(stateKey).replace(/</g, "\\u003c")},o=null;try{o=window.opener;if(o)o.postMessage({auroraGoogle:{state:s}},location.origin)}catch(e){o=null}` +
+      `if(o)setTimeout(function(){window.close()},800);else location.replace("/#/"+(/^[0-9a-f]{32}$/.test(s)?"google/"+s:""))})()</script>`,
     );
-  if (!st) return page("This sign-in attempt expired. Close this window and try again.");
-  if (st.done) return page("This sign-in attempt is already finished. Close this window.");
+  if (!st) return page("This sign-in has ended. Try again in Aurora.");
+  if (st.done) return page("This sign-in is already finished.");
   st.done = true;
   try {
     if (req.query.error) throw Object.assign(new Error(String(req.query.error)), { declined: req.query.error === "access_denied" });
@@ -807,7 +816,7 @@ router.get("/api/auth/google/web-callback", async (req, res) => {
 router.post("/api/auth/google/web-finish", (req, res) => {
   const key = String((req.body || {}).state || "");
   const st = gStates.get(key);
-  if (!st || !st.outcome || st.app) return res.status(404).json({ error: "nothing finished for that sign-in attempt" });
+  if (!st || !st.outcome || st.app || (st.here && st.here !== String((req.body || {}).here || ""))) return res.status(404).json({ error: "That sign-in with Google has ended. Try again." });
   const o = st.outcome;
   gStates.delete(key);
   if (o.error) return res.status(401).json({ error: o.error });

@@ -602,6 +602,37 @@ test("the SMTP sender speaks SMTP (a local fake server; nothing leaves this mach
   }
 });
 
+// ---------- the website, where no window opened Google's ----------
+
+test("website: an attempt begun with a word of the browser's own is finished only with that word", async () => {
+  await withServer(async (srv) => {
+    await addProfile("p-ana", { username: "ana", password: "ana-pass", googleSub: "g-ana" });
+    const Host = "nufurora.test";
+    const round = async (here) => {
+      const start = await srv.call("GET", `/api/auth/google/web-start?intent=login${here ? `&here=${here}` : ""}`, null, { Host });
+      assert.equal(start.status, 302);
+      assert.equal((await srv.call("GET", googleSays(start.location, ANA), null, { Host })).status, 200);
+      return new URL(start.location).searchParams.get("state");
+    };
+    const word = "w".repeat(24);
+    const state = await round(word);
+    for (const here of [undefined, "", "x".repeat(24)]) assert.equal((await srv.call("POST", "/api/auth/google/web-finish", { state, here })).status, 404, `with ${here}`);
+    const got = await srv.call("POST", "/api/auth/google/web-finish", { state, here: word });
+    assert.equal(got.body.profile.id, "p-ana", "a wrong word does not use the attempt up");
+    assert.equal((await srv.call("POST", "/api/auth/google/web-finish", { state, here: word })).status, 404, "once");
+    // (a page from before this, still open in somebody's tab, sends no word)
+    assert.equal((await srv.call("POST", "/api/auth/google/web-finish", { state: await round() })).status, 200);
+  });
+});
+
+test("website: Google's way back never writes what its address says into the page as code", async () => {
+  await withServer(async (srv) => {
+    const res = await fetch(`${srv.base}/api/auth/google/web-callback?state=${encodeURIComponent("</script><script>alert(1)</script>")}`);
+    const text = await res.text();
+    assert.equal(text.match(/<\/?script/g).length, 2, "one script, the page's own");
+  });
+});
+
 // ---------- the audit log keeps no secret ----------
 
 test("the auth log records what happened and never a password, token, code or ticket", async () => {
