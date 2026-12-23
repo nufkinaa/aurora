@@ -115,6 +115,22 @@ test("a title nobody knows is still left alone for a week", async (t) => {
   assert.equal(asked.length, 2);
 });
 
+test("a folder typed without the accents gets its words: Shogun is Shōgun, Amelie is Amélie", async (t) => {
+  hurry(t, 50);
+  H.config.TMDB_KEY = "k";
+  const films = { Amelie: { id: 194, title: "Amélie", overview: "In Paris.", genres: [], release_date: "2001-04-25" }, "Aeon Flux": { id: 8202, title: "Æon Flux", overview: "In Bregna.", genres: [], release_date: "2005-11-30" } };
+  net = (u) => {
+    if (u.host === "api.tvmaze.com") return tvmaze("Shōgun");
+    if (/search\/movie/.test(u.pathname)) return json({ results: [films[u.searchParams.get("query")]] });
+    if (/themoviedb/.test(u.host)) return json(Object.values(films).find((f) => u.pathname.endsWith(`/${f.id}`)));
+    return json({ query: { search: [] } });
+  };
+  await online.enrich([show("Shogun"), film("Amelie", 2001), film("Aeon Flux", 2005)]);
+  assert.equal(online.get("show", "Shogun")?.synopsis, "Shōgun is a show.");
+  assert.equal(online.get("movie", "Amelie")?.synopsis, "In Paris.");
+  assert.equal(online.get("movie", "Aeon Flux")?.synopsis, "In Bregna.");
+});
+
 test("Wikipedia too busy to search: not 'no such film', and the film is asked for again within hours", async (t) => {
   hurry(t, 50);
   let busy = true;

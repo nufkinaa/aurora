@@ -8,7 +8,8 @@ const crypto = require("crypto");
 const { EventEmitter } = require("events");
 const config = require("../config");
 const { JsonStore } = require("../lib/jsonstore");
-const { wordsOf: normalize } = require("../lib/util");
+const { wordsOf, plainLetters } = require("../lib/util");
+const normalize = (s) => wordsOf(plainLetters(s));
 const { canonGenres } = require("./recs/taxonomy");
 
 const events = new EventEmitter();
