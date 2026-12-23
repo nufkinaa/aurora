@@ -17,6 +17,16 @@ const flatReal = (seasons) =>
     .flatMap((s) => s.episodes || [])
     .filter((e) => e && Number.isFinite(Number(e.season)) && Number.isFinite(Number(e.episode)));
 
+// The last episode in a library file: "S01E01E02" and "S01E01-02" hold two (the same
+// names media/dlfallback.js takes for a double one).
+const DOUBLE = /s\d{1,2}[\s._-]*e(\d{1,3})((?:(?:-?e\d{1,3}|-\d{2,3})(?![\dp]|bit))+)/i;
+const lastIn = (e) => {
+  const first = Number(e.episode);
+  const m = DOUBLE.exec(e.fileName || "");
+  const last = m && Number(m[1]) === first ? Number(/\d+$/.exec(m[2])[0]) : first;
+  return last > first && last - first < 4 ? last : first;
+};
+
 const sameEp = (a, b) => !!a && !!b && Number(a.season) === Number(b.season) && Number(a.episode) === Number(b.episode);
 
 const asLibrary = (e, show) => ({
@@ -112,4 +122,4 @@ const nextFor = async (q, deps = {}) => {
   return decide({ cur: { season, episode }, libFlat: null, show: null, real, imdbId, findOwned, now });
 };
 
-module.exports = { decide, nextFor, _internals: { flatReal, sameEp } };
+module.exports = { decide, nextFor, lastIn, _internals: { flatReal, sameEp } };

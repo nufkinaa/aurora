@@ -16,6 +16,7 @@
 //   6. What nobody went on with for two months leaves; the newest four stay.
 
 const { titleKey: norm } = require("../lib/util");
+const { lastIn } = require("./nextep");
 
 const MAX_ITEMS = 12;
 const ALWAYS = 4; // the newest few stay however long somebody was away
@@ -135,8 +136,11 @@ const nextUnfinished = (show, from, deps, { inclusive = false, at = 0, offer = f
   };
   const file = new Map(); // "s:e" -> its first file
   for (const ep of files) {
-    note(keyOf(ep), deps.progressOf(ep.id), () => deps.creditsLibrary(ep.id, show.id, deps.progressOf(ep.id)));
-    if (!file.has(keyOf(ep))) file.set(keyOf(ep), ep);
+    for (let n = Number(ep.episode); n <= lastIn(ep); n++) { // (one file may hold two)
+      const key = keyOf({ season: ep.season, episode: n });
+      note(key, deps.progressOf(ep.id), () => deps.creditsLibrary(ep.id, show.id, deps.progressOf(ep.id)));
+      if (!file.has(key)) file.set(key, ep);
+    }
   }
   const card = (ep) => ({ ...ep, showId: show.id, showTitle: show.title, cover: show.cover });
   // (specials, season 0, never come "next" after a numbered season)

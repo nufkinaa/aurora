@@ -496,6 +496,16 @@ test("a show numbered in a way of its own (S1 E1090): the next file, not season 
   for (const x of all) LIB.delete(x.id);
 });
 
+test("a file that holds two episodes: the third comes next, not its own second half", () => {
+  const two = { ...ep("duo", 1, 1), fileName: "Duo.S01E01-E02.1080p.mkv" };
+  const show = { id: "duo", type: "show", title: "Duo", imdbId: "tt14688458", seasons: [{ number: 1, episodes: [two, ep("duo", 1, 3)] }] };
+  const all = [show, ...show.seasons[0].episodes];
+  for (const x of all) LIB.set(x.id, x);
+  assert.deepEqual(ids(at({ [two.id]: row(5400, 5400, ago(1)) }, real)), ["duo-s1e3"]);
+  assert.deepEqual(ids(at({ [two.id]: row(5400, 5400, ago(45)) }, real)), ["duo-s1e3"]);
+  for (const x of all) LIB.delete(x.id);
+});
+
 test("half a film seen as a stream, and its file is here but nobody knows its IMDb number yet: the card stays", () => {
   const s = { id: "torrent|ar|0", type: "movie", title: "Arrival", year: 2016, imdbId: "tt2543164" };
   const view = { [s.id]: row(800, 6982, 300) };
