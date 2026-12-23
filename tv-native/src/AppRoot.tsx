@@ -63,6 +63,7 @@ import {
   onAudienceChange,
   resolveServer,
   saidBy,
+  SERVER_CANDIDATES,
   setActiveProfile,
   setBaseUrl,
   setSession,
@@ -71,6 +72,8 @@ import {
 import {noAnswer} from './authFlow';
 import {isPhone} from './formFactor';
 import {
+  changeServer,
+  forgetSignIns,
   loadSaid,
   loadSession,
   saveSaid,
@@ -266,6 +269,9 @@ export default function AppRoot({ui}: {ui: RootUi}) {
       if (live !== s.serverUrl) await saveServerUrl(live);
       if (!alive) return;
       setBaseUrl(live);
+      // (an address of an app before this one is no other server: only the two of today are)
+      if (live !== s.serverUrl && SERVER_CANDIDATES.includes(s.serverUrl || '')) Object.assign(s, await changeServer(s, live));
+      if (!alive) return;
       setToken(s.token);
       setSession(s.session);
       const mode = getAuthMode(); // captured by the ping that found the server
@@ -552,6 +558,7 @@ export default function AppRoot({ui}: {ui: RootUi}) {
     setReset(null);
     await saveMustReset(null);
     clearProfileCaches();
+    forgetSignIns();
     api.logout().catch(() => {});
     setSession(null);
     await saveAuthSession(null);
@@ -761,6 +768,7 @@ export default function AppRoot({ui}: {ui: RootUi}) {
     // of this one's. Again once the screens have unmounted (the effect below).
     ui.onLeaveProfile?.();
     clearProfileCaches();
+    forgetSignIns();
     await clearProfile();
     // Two frames, so that whatever those lines changed on the page is drawn before the page goes. A view
     // that moves to another parent in the frame its screen is taken away closes the whole app
