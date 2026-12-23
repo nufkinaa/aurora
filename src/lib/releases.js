@@ -132,7 +132,7 @@ const notSent = (res, text) => (err) => {
   if (!err || res.headersSent) return;
   if (err.status === 404) return res.status(404).type("text/plain").send(text);
   res.removeHeader("Content-Disposition");
-  res.status(err.status || 500).end();
+  res.status(err.status || 500).send(""); // (not end(): the file's length may be on it already, and that much would be waited for)
 };
 
 // The file itself as an attachment, named for what it is (Aurora-TV-5.8.1.apk).
