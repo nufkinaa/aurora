@@ -45,7 +45,7 @@ const YEARS = {};
 const search = async (q) => {
   const year = YEARS[q] || 2015;
   const card = { title: q, year, imdbId: q === "Ocean's Eleven" ? "tt0240772" : idFor(q), poster: "/p.jpg" };
-  return { movies: [card], shows: [card] };
+  return { movies: [{ ...card, type: "movie" }], shows: [{ ...card, type: "show" }] };
 };
 
 const pick = (title, year, type = "movie", why = `A concrete reason about ${title} here.`) => ({ title, year, type, mins: type === "movie" ? 110 : 0, seasons: type === "show" ? 2 : 0, why });
@@ -327,6 +327,31 @@ test("a title of the library: by its IMDb number also while the file does not kn
   const shows = await quiet(() => ai.recommend("a clever heist", 100, "any", "any", { profileId: "p1" }));
   assert.deepEqual(names(shows), ["Fargo"]);
   assert.deepEqual([shows.items[0].id, shows.items[0].imdbId, shows.items[0].episodeCount, shows.items[0].seasons], ["fargo", idFor("Fargo"), 51, undefined]);
+});
+
+test("a question that names films or shows gets those: the apps ask for half and half every time", async () => {
+  const want = {
+    "A crime show like Breaking Bad": "show",
+    "A sad movie set in space": "movie",
+    "Something funny for the whole family": "movie,show",
+    "show me something scary tonight": "movie,show",
+    "show me a movie about chess": "movie",
+    "I'd like a short TV series about chefs": "show",
+    "something like The Truman Show": "movie,show",
+    "a film like the show Dark": "movie",
+    "a movie or a series about chess": "movie,show",
+    "the greatest showman kind of music": "movie,show",
+    "סדרת מתח ישראלית טובה": "show",
+    "סרט מצחיק לכל המשפחה": "movie",
+  };
+  for (const [words, kinds] of Object.entries(want)) {
+    setup({ A: { picks: [pick("Heat", 1995), pick("Fargo", 2014, "show")] } }, { taste: null });
+    const r = await quiet(() => ai.recommend(words, 50, "any", "any", {}));
+    assert.equal(r.items.map((i) => i.type).join(), kinds, words);
+    assert.match(asked[0].variable, { movie: /All 7 must be MOVIES/, show: /All 7 must be TV SERIES/, "movie,show": /roughly \d movies and \d TV series/ }[kinds], words);
+  }
+  setup({ A: { picks: [pick("Heat", 1995), pick("Fargo", 2014, "show")] } }, { taste: null });
+  assert.equal((await quiet(() => ai.recommend("a crime show", 0, "any", "any", {}))).items[0].type, "movie", "somebody who chose films by hand gets films");
 });
 
 test("Try again: the cache is skipped and what was shown is named as to avoid", async () => {

@@ -526,6 +526,17 @@ const dressed = (cards) =>
     return local ? { ...listEntry(local), imdbId: local.imdbId || c.imdbId, source: "downloaded", why: c.why, aiTitle: c.aiTitle } : { ...c, source: "stream", cover: c.poster || null };
   });
 
+// "A crime show like Breaking Bad" asks for shows, "a sad movie set in space" for films; the
+// apps send an even mix with every question. -> "show" | "movie" | null (both, or it does not
+// say). Not "show me", and not what stands after "like": that is a title.
+const SHOWS = /(?<!\p{L})(?:shows?|(?:mini)?series|sitcoms?|tv)(?!\p{L})|סדר(?:ה|ת|ות)/iu;
+const FILMS = /(?<!\p{L})(?:movies?|films?)(?!\p{L})|סרט/iu;
+const kindNamed = (vibe) => {
+  const asked = vibe.replace(/(?<!\p{L})show (?:me|us)(?!\p{L})|(?:['’]d|would|feels?) like(?!\p{L})/giu, " ").split(/(?<!\p{L})(?:like|similar to|כמו)(?!\p{L})/iu)[0];
+  const shows = SHOWS.test(asked);
+  return shows === FILMS.test(asked) ? null : shows ? "show" : "movie";
+};
+
 // ---------------------------------------------------------------- public
 // `fresh`: "Try again": the day-long cache for this exact question is skipped (the
 // per-IP budget still applies), and the titles it showed last time are named as ones
@@ -539,7 +550,8 @@ const recommend = async (vibeRaw, mixRaw, eraRaw, lenRaw, { fresh = false, profi
   if (typeof vibeRaw !== "string") return { error: "Tell me a bit more about what you're after." };
   const vibe = vibeRaw.trim().slice(0, MAX_VIBE);
   if (vibe.length < 3) return { error: "Tell me a bit more about what you're after." };
-  const mix = Math.max(0, Math.min(100, Math.round(Number(mixRaw) || 0)));
+  let mix = Math.max(0, Math.min(100, Math.round(Number(mixRaw) || 0)));
+  if (mix > 5 && mix < 95) mix = { show: 100, movie: 0 }[kindNamed(vibe)] ?? mix;
   // Unknown ids fall back to "no constraint" rather than erroring: a stale
   // client sending a chip we've renamed should still get recommendations.
   const eraId = ERAS[eraRaw] ? eraRaw : "any";
