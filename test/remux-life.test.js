@@ -7,6 +7,7 @@ const assert = require("node:assert/strict");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
+const http = require("http");
 
 const remux = require("../src/media/remux");
 const disk = require("../src/lib/disk");
@@ -122,4 +123,20 @@ test("the disk runs full while somebody watches: theirs goes on, only a new one 
     await assert.rejects(remux.ensure(film, id, { vcodec: "h264", ss: 60, seek: true }), /disk is nearly full/);
     assert.ok(jobs.get(dir)?.proc || /ENDLIST/.test(listOf(dir)), "and the refusal ended nothing");
   } finally { was ? free.set(remux.HLS_ROOT, was) : free.delete(remux.HLS_ROOT); }
+});
+
+test("a film nobody has looked at yet: its own channels from the first list on, and on its own clock", O, async () => {
+  const film = media.film("new.ts", [...media.picture(30), ...media.tone(30), ...media.x264(48), "-c:a", "ac3", "-ac", "6", "-output_ts_offset", "100", "-f", "mpegts"]);
+  const id = newId();
+  const app = require("express")();
+  require("../src/media/scanner").resolve = (i) => (i === id ? { kind: "video", path: film } : null);
+  app.use(require("../src/routes/stream"));
+  const server = http.createServer(app);
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  try {
+    const r = await fetch(`http://127.0.0.1:${server.address().port}/stream/transcode/${id}/8/index.m3u8?v=copy&snd=mc&seek=1`);
+    assert.match(await r.text(), /seg00000\.ts\?v=copy&snd=mc/);
+    const at = Number(r.headers.get("x-aurora-base"));
+    assert.ok(at > 4 && at < 9, `it begins at ${at} s of the film`);
+  } finally { await new Promise((r) => { server.closeAllConnections(); server.close(r); }); }
 });
