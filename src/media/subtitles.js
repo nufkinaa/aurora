@@ -163,11 +163,10 @@ const extractAll = (videoPath, indices, opts = {}) =>
     }
     if (opts.spawned) { try { opts.spawned(proc); } catch {} }
     let stderr = "";
-    proc.stderr.on("data", (d) => { stderr = (stderr + d).slice(-4000); });
+    proc.stderr.on("data", (d) => { if (stderr.length < 4000) stderr += d; });
     const killer = setTimeout(() => { try { proc.kill("SIGKILL"); } catch {} }, opts.timeoutMs || 30 * 60 * 1000);
     const finish = (code) => {
       clearTimeout(killer);
-      if (cutShort(stderr)) code = -1; // (half the subtitles: not to be kept)
       for (const i of todo) {
         const f = cacheFileFor(videoPath, mtime, i);
         try {
@@ -180,8 +179,10 @@ const extractAll = (videoPath, indices, opts = {}) =>
       if (code !== 0) console.error(`[subs] extracting ${todo.length} track(s) from ${path.basename(videoPath)} failed:`, stderr.trim().slice(-200) || code);
       resolve(out);
     };
+    let cut = false; // (half the subtitles: not to be kept)
+    proc.stderr.on("data", (d) => { if (cutShort(String(d))) cut = true; });
     proc.on("error", () => finish(-1));
-    proc.on("close", finish);
+    proc.on("close", (code) => finish(cut ? -1 : code));
   });
 
 // Extract an embedded text subtitle track as WebVTT, streaming to the response while
