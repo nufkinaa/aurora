@@ -2,7 +2,7 @@
 // then the rows. Which suggestion: ../../useSuggestion.ts. How a new answer gets on the page without moving
 // anything: ../../useHome.ts.
 import React, {useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore} from 'react';
-import {FlatList, ListRenderItemInfo, RefreshControl, StyleSheet, View, ViewToken, useWindowDimensions} from 'react-native';
+import {FlatList, ListRenderItemInfo, RefreshControl, StyleProp, StyleSheet, View, ViewStyle, ViewToken, useWindowDimensions} from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {useIsFocused} from '@react-navigation/native';
 import {HeroItem, HomeRow, PartySummary} from '../../api';
@@ -236,22 +236,23 @@ type Press = (i: HeroItem) => void;
 function First({lead, room, profileId, onPlay, onPage, onMore, onSwipe}: {lead: Lead; room: HomeHero; profileId: string; onPlay: Press; onPage: Press; onMore: Press; onSwipe: (by: 1 | -1) => void}) {
   const item = useSyncExternalStore(lead.subscribe, lead.get);
   const {width, fontScale} = useWindowDimensions();
-  // the word Play always has room: Details gives way first, then it is its icon alone, then My List is in the menu only
-  const narrow = width < (fontScale > 1.1 ? 380 : 356);
+  // the word Play always has room: Details gives way first, then it is its icon alone, then the squares are narrower
+  const narrow = width < (fontScale > 1.1 ? 384 : 360);
+  const slim = width < 340 && s.slim;
   if (!item) return null;
   const w = pickWords(item);
   return (
     <Hero item={item} height={room.h} low={room.low} why={w.why} facts={[w.score ? {score: w.score} : null, ...w.facts]} story={room.story ? w.story : null} onSwipe={onSwipe}>
       <Btn primary wide icon="play" label="Play" uiId="home.hero.play" onPress={() => onPlay(item)} />
-      <Btn label={narrow ? undefined : 'Details'} icon={narrow ? 'info' : undefined} says="Details" uiId="home.hero.details" style={!narrow && width < 384 && s.close} onPress={() => onPage(item)} />
-      {width >= 340 && listable(item) ? <Listed item={item} lead={lead} profileId={profileId} /> : null}
-      <Btn icon="more" says="More" uiId="home.hero.more" onPress={() => onMore(item)} />
+      <Btn label={narrow ? undefined : 'Details'} icon={narrow ? 'info' : undefined} says="Details" uiId="home.hero.details" style={narrow ? slim : width < 384 && s.close} onPress={() => onPage(item)} />
+      {listable(item) ? <Listed item={item} lead={lead} profileId={profileId} style={slim} /> : null}
+      <Btn icon="more" says="More" uiId="home.hero.more" style={slim} onPress={() => onMore(item)} />
     </Hero>
   );
 }
-function Listed({item, lead, profileId}: {item: HeroItem; lead: Lead; profileId: string}) {
+function Listed({item, lead, profileId, style}: {item: HeroItem; lead: Lead; profileId: string; style: StyleProp<ViewStyle>}) {
   const {listed, toggle} = useListed(profileId, item);
-  return <Btn icon={listed ? 'check' : 'plus'} says={listed ? 'Remove from My List' : 'Add to My List'} uiId="home.hero.mylist" onPress={() => lead.meant(item) === item && toggle()} />;
+  return <Btn icon={listed ? 'check' : 'plus'} says={listed ? 'Remove from My List' : 'Add to My List'} uiId="home.hero.mylist" style={style} onPress={() => lead.meant(item) === item && toggle()} />;
 }
 
 /** The year, until it is over, under the first row; it can be put away. */
@@ -290,6 +291,7 @@ function Outline() {
 const s = StyleSheet.create({
   root: {flex: 1},
   close: {paddingHorizontal: 14},
+  slim: {width: 46},
   choose: {alignItems: 'center', paddingHorizontal: space.page, paddingTop: 8, paddingBottom: 40},
   outline: {justifyContent: 'flex-end', alignItems: 'center', gap: 18, paddingHorizontal: space.page, paddingBottom: size.bend + 40},
 });

@@ -4,12 +4,13 @@ import TestRenderer, {act} from 'react-test-renderer';
 
 let mockFocused = true;
 let mockData: object;
+let mockSize = {width: 390, height: 844, fontScale: 1};
 jest.mock('react-native', () => {
   const R = jest.requireActual('react');
   return {
     ...jest.requireActual('./rn-stub.js'),
     FlatList: (p: Record<string, any>) => R.createElement(R.Fragment, null, p.ListHeaderComponent, p.data.map((item: any, index: number) => R.createElement(R.Fragment, {key: item.id}, p.renderItem({item, index})))),
-    useWindowDimensions: () => ({width: 390, height: 844}),
+    useWindowDimensions: () => mockSize,
   };
 });
 jest.mock('@react-navigation/native', () => ({useIsFocused: () => mockFocused}));
@@ -89,6 +90,23 @@ test('Play: a film that is here starts; one that is not opens its page, which ge
   mockData = page([film('away', {source: 'stream'})]);
   await press(await open());
   expect(mockNav.push.mock.calls[0]).toMatchObject(['Detail', {item: {id: 'away'}, save: true}]);
+});
+
+test('the word Play has room on every phone, and nothing beside it is missing', async () => {
+  const room: Record<string, number> = {};
+  for (const [width, fontScale] of [[320, 1.3], [320, 1], [359, 1], [360, 1], [360, 1.3], [380, 1.3], [384, 1], [384, 1.3]]) {
+    mockSize = {width, height: 700, fontScale};
+    mockData = page([film('s1', {imdbId: 'tt1'})]);
+    const tree = await open();
+    const all = tree.root.findAll(n => String(n.type) === 'Btn');
+    expect(all.map(b => b.props.uiId)).toEqual(['play', 'details', 'mylist', 'more'].map(x => `home.hero.${x}`));
+    // (Btn.tsx's own sizes; the words as they came out on the phone)
+    const letters = Math.min(fontScale, 1.25);
+    const wide = (b: any) => (b.props.label ? (b.props.style || fontScale > 1.1 ? 28 : 52) + 60 * letters : b.props.style?.width ?? 54);
+    room[`${width} ${fontScale}`] = width - 36 - 30 - all.slice(1).reduce((n, b) => n + wide(b), 0) - (28 + 20 + 10 + 37 * letters);
+  }
+  mockSize = {width: 390, height: 844, fontScale: 1};
+  for (const [on, left] of Object.entries(room)) expect([on, left >= 0]).toEqual([on, true]);
 });
 
 test('nobody touches it: it goes on to the next suggestion, and a touch stops it', async () => {
