@@ -105,4 +105,24 @@ ui.test("usage stats off: the page sends nothing, and the server would refuse it
   assert.ok(!t.timings.rows.some((r) => r.dim === "/wrapped"));
 });
 
+ui.test("what went wrong while the server was being restarted is told when it is back", {
+  allow: [/smuggled/, /Failed to load resource.*502/],
+}, async ({ page, goto, signIn, freshProfile, api }) => {
+  await signIn(await freshProfile());
+  await goto("#/");
+  // (a proxy answers for a server that is starting again; without a beacon the page hears its answer)
+  let down = 0;
+  await page.route("**/api/usage", (route) => (down++ ? route.continue() : route.fulfill({ status: 502, contentType: "text/html", body: "Bad Gateway" })));
+  await page.evaluate(() => {
+    navigator.sendBeacon = () => false;
+    setTimeout(() => { throw new Error("smuggled while it was down"); }, 0);
+  });
+  await page.waitForTimeout(100);
+  await sendNow(page);
+  await until(() => down === 1, "the batch that did not get through");
+  await page.waitForTimeout(200);
+  await sendNow(page);
+  assert.equal((await findError(api, /^smuggled while it was down/)).n, 1);
+});
+
 ui.run({ concurrency: 2 });
