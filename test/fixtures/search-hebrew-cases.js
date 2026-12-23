@@ -123,6 +123,10 @@ module.exports = [
   { q: "כרןקמגד", want: ["Friends"], kind: "layout" },
   { q: "ןמבקפאןםמ", want: ["Inception"], kind: "layout" },
   { q: "עשצק םכ אירםמקד", want: ["Game of Thrones"], kind: "layout" },
+  { q: "דאשר 'שרד", want: ["Star Wars*"], kind: "layout" }, // (the w is a ' there, the q a /)
+  { q: "'קדא'םרךג", want: ["Westworld"], kind: "layout" },
+  { q: "ד/וןג עשצק", want: ["Squid Game"], kind: "layout" },
+  { q: "אםט דאםרט 3", want: ["Toy Story 3"], kind: "layout" },
 
   // ---- English typos ----
   { q: "brekaing bad", want: ["Breaking Bad"], kind: "typo" },
