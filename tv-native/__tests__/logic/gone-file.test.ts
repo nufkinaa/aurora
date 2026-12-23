@@ -56,7 +56,7 @@ test('taken off "Ready to watch": a show with every episode that came, and Undo 
   const changed = jest.fn();
   await takeOffReady('p1', {id: 's'}, changed);
   expect(mockApi.downloadDismiss.mock.calls).toEqual([['1', 'p1', false], ['2', 'p1', false]]);
-  expect(changed).toHaveBeenCalledTimes(1);
+  expect(changed.mock.calls).toEqual([[]]); // (whoever is told takes what it is handed for the question which cards go)
   const [words, , way] = mockToast.mock.calls[0];
   expect([words, way.label]).toEqual(['Removed', 'Undo']);
   mockApi.downloadDismiss.mockClear();

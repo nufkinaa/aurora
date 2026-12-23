@@ -96,7 +96,7 @@ export function useMyDownloads(profileId: string, live: boolean) {
 export async function takeOffReady(profileId: string, i: {id: string; imdbId?: string | null}, changed: () => void) {
   try {
     const jobs = (await api.myDownloads(profileId)).filter(j => j.mine && j.status === 'done' && (j.libraryId === i.id || j.showId === i.id || (!!j.imdbId && j.imdbId === i.imdbId)));
-    const all = (undo: boolean) => Promise.all(jobs.map(j => api.downloadDismiss(j.id, profileId, undo))).then(changed);
+    const all = (undo: boolean) => Promise.all(jobs.map(j => api.downloadDismiss(j.id, profileId, undo))).then(() => changed());
     await all(false);
     showToast('Removed', undefined, {label: 'Undo', onPress: () => void all(true).catch(() => showToast(FAILED))});
   } catch {
