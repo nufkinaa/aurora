@@ -152,6 +152,26 @@ const partOf = (file) => `${file}.${++runs}.part`;
 const keep = (part, file) => { try { fs.renameSync(part, file); return true; } catch { drop(part); return fs.existsSync(file); } };
 const drop = (part) => { try { fs.unlinkSync(part); } catch {} };
 
+// A SubStation track (anime has them) comes out of ffmpeg with its drawings among the words
+// ("m 0 0 l 100 0"), with "\h" and "{a note}", and with empty lines inside a cue, where the cue
+// ends for a player. Kept as ffmpeg wrote it, said as it is meant. (ASCII only: also on UTF-8 bytes read as latin1.)
+const CUE = /^(?=(?:\d+:)?\d\d:\d\d\.\d{3} --> )/m;
+const DRAWING = /^ *m(?: +-?[\d.]+){2,}(?: +(?:[mnlbspc]|-?[\d.]+))* *$/;
+const plainCues = (vtt) => vtt.split(CUE).map((cue) => {
+  if (!/^\d/.test(cue)) return cue;
+  const [time, ...lines] = cue.split("\n");
+  const words = lines.map((l) => l.replace(/\{[^}]*\}/g, "").replace(/\\h/g, " ")).filter((l) => l.trim() && !DRAWING.test(l));
+  return words.length ? `${time}\n${words.join("\n")}\n${cue.endsWith("\n\n") ? "\n" : ""}` : "";
+}).join("");
+const isSubStation = (videoPath, trackIndex) => {
+  const meta = deps.meta(videoPath);
+  return ((meta && meta.subtitleStreams) || []).some((s) => s.index === trackIndex && /^(?:ass|ssa)$/.test(s.codec));
+};
+const cachedText = (videoPath, trackIndex, file) => {
+  const text = fs.readFileSync(file, "utf-8");
+  return isSubStation(videoPath, trackIndex) ? plainCues(text) : text;
+};
+
 // Text tracks of a Matroska film by its own index, not out of the whole film
 // (media/mkvsubs.js). -> { indices: the tracks it has, start, mkv: what ffmpeg reads } | null
 const linesOf = async (videoPath, indices, mtime) => {
@@ -188,7 +208,7 @@ const extractRun = (videoPath, indices, opts = {}) =>
     const todo = [];
     for (const i of indices) {
       const f = cacheFileFor(videoPath, mtime, i);
-      try { out[i] = fs.readFileSync(f, "utf-8"); } catch { todo.push(i); }
+      try { out[i] = cachedText(videoPath, i, f); } catch { todo.push(i); }
     }
     if (!todo.length || !config.ffmpegAvailable) return resolve(out);
     fs.mkdirSync(VTT_CACHE_DIR, { recursive: true });
@@ -212,7 +232,7 @@ const extractRun = (videoPath, indices, opts = {}) =>
       for (const { i, file, part } of parts) {
         if (code === 0) keep(part, file);
         else drop(part);
-        try { out[i] = fs.readFileSync(file, "utf-8"); } catch {}
+        try { out[i] = cachedText(videoPath, i, file); } catch {}
       }
       if (code !== 0) console.error(`[subs] extracting ${todo.length} track(s) from ${path.basename(videoPath)} failed:`, stderr.trim().slice(-200) || code);
       resolve(out);
@@ -306,11 +326,16 @@ const extractEmbedded = (videoPath, trackIndex, res, { alone = false, whole = fa
   res.setHeader("Content-Type", "text/vtt; charset=utf-8");
   res.setHeader("Cache-Control", "no-cache");
 
-  if (fs.existsSync(cacheFile)) return res.sendFile(cacheFile);
+  const subStation = isSubStation(videoPath, trackIndex);
+  const sendCached = () => {
+    if (!subStation) return res.sendFile(cacheFile);
+    try { res.send(cachedText(videoPath, trackIndex, cacheFile)); } catch { res.status(500).send("Failed to extract subtitle"); }
+  };
+  if (fs.existsSync(cacheFile)) return sendCached();
 
   if (inflight.has(cacheFile)) {
     inflight.get(cacheFile).then((ok) => {
-      if (ok) res.sendFile(cacheFile);
+      if (ok) sendCached();
       // (that one read by the film's index, for its own track only; now others are waiting too: one
       // read of the film for all of them)
       else if (ok === null) extractEmbedded(videoPath, trackIndex, res, { whole: true });
@@ -340,6 +365,7 @@ const extractEmbedded = (videoPath, trackIndex, res, { alone = false, whole = fa
     job.done(ok);
   };
   let sent = 0; // bytes of the track the client has
+  let held = ""; // (SubStation: the cue that is not whole yet)
   const fail = (why) => {
     for (const i of [...jobs.keys()]) settle(i, false);
     console.error(`ffmpeg failed extracting track ${trackIndex} from ${videoPath}:`, why);
@@ -375,7 +401,10 @@ const extractEmbedded = (videoPath, trackIndex, res, { alone = false, whole = fa
       sent += fresh.length;
       // Not held back by a client that takes it slowly (a phone gone to sleep): others
       // wait for the same read. Client gone? The extraction goes on, for the cache.
-      if (!res.destroyed) res.write(fresh);
+      if (!subStation) { if (!res.destroyed) res.write(fresh); return; }
+      const cues = (held + fresh.toString("latin1")).split(CUE);
+      held = cues.pop();
+      if (cues.length && !res.destroyed) res.write(Buffer.from(plainCues(cues.join("")), "latin1"));
     });
 
     try { childrenLib().track(ffmpeg, "subtitle"); } catch {}
@@ -395,7 +424,7 @@ const extractEmbedded = (videoPath, trackIndex, res, { alone = false, whole = fa
         if (code === 0) {
           for (const x of parts) settle(x.i, (x !== own || kept) && keep(x.part, x.file));
           if (!kept) drop(own.part);
-          return res.end();
+          return res.end(Buffer.from(plainCues(held), "latin1"));
         }
         for (const x of parts) drop(x.part);
         // the index was wrong (a damaged film): out of the film itself
@@ -445,7 +474,7 @@ const vttText = async ({ subPath = null, videoPath = null, trackIndex = 0, origi
   let mtime = 0;
   try { mtime = fs.statSync(videoPath).mtimeMs; } catch { return null; }
   const cacheFile = cacheFileFor(videoPath, mtime, trackIndex);
-  const read = () => { try { return fs.readFileSync(cacheFile, "utf-8"); } catch { return null; } };
+  const read = () => { try { return cachedText(videoPath, trackIndex, cacheFile); } catch { return null; } };
   if (fs.existsSync(cacheFile)) return read();
   // run the extraction into a sink that keeps nothing: what is wanted is
   // the cache file it leaves behind
