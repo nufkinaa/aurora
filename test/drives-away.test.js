@@ -149,3 +149,23 @@ test("a copy given up while its drive did not answer is deleted when the drive a
   assert.deepEqual(temp(), []);
   assert.equal(filmOn(A), true);
 });
+
+test("Windows too busy to say which drives there are: a drive in use is not taken for one that is gone", async () => {
+  await start();
+  Object.assign(drives.deps, { platform: () => "win32", windowsDisks: async () => null, extra: () => [] });
+  I.reset();
+  I.data().added = { [A]: { at: 1, movies: lib(A, "Movies"), shows: lib(A, "Shows") } };
+  let asked = 0;
+  drives.deps.windowsDisks = async () => { asked++; return null; };
+  await I.round();
+  assert.equal(drives.isDown(path.join(lib(A, "Movies"), "Film (2001)", "Film.mkv")), false, "its films play");
+  // asked again in half a minute, and then every five
+  clock += 31e3;
+  drives.deps.windowsDisks = async () => { asked++; return JSON.stringify([{ DeviceID: "C:", DriveType: 3, Size: 1e12, FreeSpace: 5e11 }]); };
+  await I.round();
+  assert.equal(asked, 2);
+  assert.deepEqual(I.live.drives.map((d) => [d.id, !!d.gone]), [["C:", false], [A, true]], "now Windows says it is not there");
+  clock += 31e3;
+  await I.round();
+  assert.equal(asked, 2);
+});

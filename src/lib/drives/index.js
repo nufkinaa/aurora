@@ -33,6 +33,7 @@ const NET_CHECK_MS = 15 * SEC;     // a network drive in use, asked this often
 const NET_IDLE_CHECK_MS = 60 * SEC; // one not in use
 const LOCAL_CHECK_MS = 60 * SEC;
 const MOUNTS_MS = 30 * SEC;
+const WIN_MOUNTS_MS = 5 * MIN; // (Windows asks PowerShell for its drive letters: not every half minute)
 // (an object, so a test can shorten them)
 // The speed check: 256 MB in 18 s at most on a local disk, 128 MB in about a minute
 // on a network drive (each step stops on its share of the time and keeps what it
@@ -332,8 +333,10 @@ const dirsOn = (drive) => auroraDirs().filter((d) => {
 // ---------- the mount list ----------
 const refreshMounts = async () => {
   let list = [];
+  let known = true; // (false: Windows gave no answer in time, at a busy start)
   if (deps.platform() === "win32") {
     const json = await deps.windowsDisks();
+    known = !!json;
     list = json ? mounts.parseWindowsDisks(json) : live.drives.filter((d) => !d.extra);
     for (const d of list) {
       // PowerShell gave the numbers already: a local drive needs no other look
@@ -349,7 +352,7 @@ const refreshMounts = async () => {
   // a drive in use that is not mounted now (a cancelled network share): still listed,
   // as not answering, so it can be removed
   for (const [id, a] of Object.entries(data().added || {})) {
-    if (list.some((d) => d.id === id)) continue;
+    if (!known || list.some((d) => d.id === id)) continue;
     const config = configLib();
     const roots = [...(config.LIBRARIES.movies || []), ...(config.LIBRARIES.shows || [])];
     if (!(a && [a.movies, a.shows].some((dir) => dir && roots.some((r) => normDir(r) === normDir(dir))))) continue;
@@ -363,7 +366,8 @@ const refreshMounts = async () => {
     if (old) list.push(old);
   }
   live.drives = list;
-  live.mountsAt = deps.now();
+  // (asked again half a minute after no answer, not five minutes)
+  live.mountsAt = known ? deps.now() : deps.now() - WIN_MOUNTS_MS + MOUNTS_MS;
   return list;
 };
 
@@ -591,8 +595,7 @@ const round2 = (v) => (v == null ? null : Math.round(v * 100) / 100);
 // ---------- the rounds ----------
 const round = async ({ all = false } = {}) => {
   const now = deps.now();
-  // (Windows asks PowerShell for its drive letters: not every half minute)
-  const mountsEvery = deps.platform() === "win32" ? 5 * MIN : MOUNTS_MS;
+  const mountsEvery = deps.platform() === "win32" ? WIN_MOUNTS_MS : MOUNTS_MS;
   if (all || now - live.mountsAt >= mountsEvery || !live.mountsAt) await refreshMounts();
   for (const d of live.drives) {
     if (isPaused(d.id)) continue;
