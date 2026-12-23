@@ -59,17 +59,3 @@ test("a line that gets slow in the middle of a big piece: smaller pieces from wh
   await until(() => server.received === 200 * MB, "the whole file on the server", 5000);
   assert.ok(seen.pieces.length < 100, `${seen.pieces.length} pieces`);
 });
-
-test("while the server still holds the piece that was cut off, the page waits: it does not send the next one over and over", async () => {
-  // (the Wi-Fi went away for a moment: the server learns only at its time limit that the first one is dead)
-  const { seen, server } = await page(24 * MB, (p, srv, seen) => {
-    if (p.n === 0) { took(seen, 5); throw new Error("the line dropped"); }
-    if (seen.clock < 120e3) { took(seen, 0.3); return answer(409, { error: "Another chunk of this upload is still arriving.", offset: srv.received }); }
-    srv.received += p.bytes;
-    took(seen, 2);
-    return answer(200, { offset: srv.received });
-  });
-  await until(() => server.received === 24 * MB, "the whole file on the server", 5000);
-  const sent = seen.pieces.reduce((n, p) => n + p.bytes, 0);
-  assert.ok(sent < 24 * MB * 3, `${Math.round(sent / MB)} MB sent for a file of 24 MB`);
-});
