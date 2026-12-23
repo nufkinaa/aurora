@@ -213,6 +213,7 @@ test("a release's own name as a track's title says nothing of the track", () => 
   for (const title of ["GalaxyRG - Star.Wars.The.Force.Awakens.2015.1080p", "Signs.2002.1080p.BluRay.x264", "The Force Awakens"]) assert.deepEqual(of("eng", title), { label: "English", lang: "en", forced: false, sdh: false, commentary: false }, title);
   assert.equal(of(null, "French.Kiss.1995.720p.WEB-DL").lang, null, "…and is no language");
   assert.equal(of("eng", "Signs.2002.1080p.BluRay.Forced").forced, true, "(behind the year it does)");
+  assert.equal(n.audioName({ language: "eng", title: "The.Score.2001.1080p.BluRay.x264" }).side, undefined, "the film's own sound, not its music alone");
 });
 
 test("two sound tracks of one language are told apart, and the format of the sound is no part of the name", () => {

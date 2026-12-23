@@ -141,17 +141,17 @@ const titleLang = (title) => {
   return (left.length === 1 && (BY_NAME.get(left[0]) || (!WORDS_TOO.has(left[0]) && BY_TAG.get(left[0])))) || null;
 };
 
-// (letters of every alphabet: \b knows the Latin ones only, "forcé" and "форсированные" have no end for it)
-const say = (body) => {
-  const src = `(?<![\\p{L}\\p{N}])(?:${body})(?![\\p{L}\\p{N}])`;
-  return { is: new RegExp(src, "iu"), all: new RegExp(src, "giu") };
-};
+// Whole words, in the alphabets below: \b knows the plain Latin one only, "forcé" and "форсированные" have no
+// end for it. ("%": the rest of a word. Written out, as \p{L} takes ten times as long to get ready.)
+const LETTER = "[0-9A-Za-z\\u00c0-\\u024f\\u0370-\\u04ff\\u05d0-\\u05ea]";
+const say = (body) => new RegExp(`(?<!${LETTER})(?:${body.replace(/%/g, `${LETTER}*`)})(?!${LETTER})`, "gi");
+const says = (re, text) => text.search(re) >= 0;
 const FORCED = say("forced|signs?(?:\\s*(?:&|and|/)\\s*songs?)?|songs?\\s*(?:&|and|/)\\s*signs?|forcée?s?|forzat[aeio]|forzad[ao]s?|for[çc]ad[ao]s?|erzwungene?|" +
-  "форс(?:ир\\p{L}*)?|надписи|מאולצ\\p{L}*|כפויות");
+  "форс(?:ир%)?|надписи|מאולצ%|כפויות");
 const SDH = say("sdh|cc|hoh|closed[ -]?captions?|(?:for (?:the )?)?(?:(?:deaf (?:and |& ?)?)?(?:hearing[ -]?impaired|hard[ -]of[ -]hearing)|deaf)|" +
   "(?:pour )?(?:sourds(?: et malentendants)?|malentendants)|(?:für )?(?:hörgeschädigte|gehörlose)|(?:para )?(?:sordos|surdos)|(?:per )?non udenti|" +
   "(?:для )?(?:глухих(?: и слабослышащих)?|слабослышащих)|ל?כבדי[ -]שמיעה|ל?חירשים");
-const COMMENTARY = say("commentar(?:y|ies)|comment|director'?s? (?:track|commentary)|commentaires?|kommentar\\p{L}*|comentarios?|commento|комментари\\p{L}*");
+const COMMENTARY = say("commentar(?:y|ies)|comment|director'?s? (?:track|commentary)|commentaires?|kommentar%|comentarios?|commento|комментари%");
 // "English (Non-SDH)", "Not forced": what the track is NOT
 const NOT_RE = /\b(?:non|not)[ -]?(?:forced|sdh|cc)\b/gi;
 // A release's own name as a title: up to its year or number it is the film's name, which says nothing of the
@@ -160,7 +160,7 @@ const RELEASE_NAME = /^.*\b(?:(?:19|20)\d\d|s\d\de\d\d+)\b(?=.*\b(?:\d{3,4}p|x26
 // A title that names nothing: what muxers and rippers write by default.
 const JUNK_RE = /^(?:track|stream|subtitles?|subs?|text|caption|captions|srt|subrip|ass|ssa|pgs|vobsub|sup|utf-?8|full|dialog(?:ue)?|default|normal|regular|complete|main|mixed|untitled|und|unknown|\d+(?:\.\d)?(?: ?ch)?|stereo|mono|surround(?: \d\.\d)?)(?:[ ._#-]*\d+)?$/i;
 // Sound that is not the film's own: described for the blind, the score alone.
-const SIDE = say("descri(?:ptive|bed|ption)|narrat(?:ive|ion|ed)|audio[ -]?des[ck]\\p{L}*|isolated|score|karaoke|instrumental|music(?: only)?|effects|ad|dvs|тифлокомментари\\p{L}*");
+const SIDE = say("descri(?:ptive|bed|ption)|narrat(?:ive|ion|ed)|audio[ -]?des[ck]%|isolated|score|karaoke|instrumental|music(?: only)?|effects|ad|dvs|тифлокомментари%");
 // How the sound is stored: the menu says it beside the name ("Dolby Digital 5.1").
 const FORMAT = say("(?:dolby|digital(?: plus)?|atmos|true-?hd|e-?ac-?3|ac-?3|he-?aac|aac|dts(?:[ -]?(?:hd|es|x))?(?:[ .-]?(?:ma|hra?))?|dd[p+]?|flac|opus|l?pcm|mp3)(?: ?[1-9]\\.[01])?|" +
   "stereo|mono|surround(?: sound)?|[1-9]\\.[01](?: ?ch)?|\\d+ ?(?:ch|k|kbps|kbit/s|kb/s|k?hz|bits?)");
@@ -191,9 +191,9 @@ const titleFacts = (title, langName) => {
   const out = { variant: null, forced: false, sdh: false, commentary: false, name: null };
   if (!title) return out;
   const t = String(title).normalize("NFC").replace(RELEASE_NAME, " ").replace(NOT_RE, " ").trim();
-  out.forced = FORCED.is.test(t);
-  out.sdh = SDH.is.test(t);
-  out.commentary = COMMENTARY.is.test(t);
+  out.forced = says(FORCED, t);
+  out.sdh = says(SDH, t);
+  out.commentary = says(COMMENTARY, t);
   if (isJunkTitle(t)) return out;
   // a title that is a language name of its own (an untagged track titled "Hebrew")
   const lang = titleLang(t);
@@ -202,10 +202,10 @@ const titleFacts = (title, langName) => {
   let rest = t;
   for (const n of [langName, out.name].filter(Boolean)) rest = rest.replace(new RegExp(`\\b${n}\\b`, "ig"), " ");
   rest = rest
-    .replace(FORCED.all, " ")
-    .replace(SDH.all, " ")
-    .replace(COMMENTARY.all, " ")
-    .replace(FORMAT.all, " ")
+    .replace(FORCED, " ")
+    .replace(SDH, " ")
+    .replace(COMMENTARY, " ")
+    .replace(FORMAT, " ")
     .replace(/\b(?:subtitles?|subs?|track|stream|full|complete|dialog(?:ue)?|text|captions?|only)\b/gi, " ")
     .replace(/[()[\]{}]/g, " ")
     .replace(/\s*[-–—|:,;\/.]+\s*/g, " ")
@@ -220,7 +220,7 @@ const titleFacts = (title, langName) => {
   // (Kametsu)"); "Subtitles (Kametsu)" is a group's signature.
   const ledWithLang = [langName, out.name].filter(Boolean)
     .some((n) => new RegExp(`^\\W*${n}\\b`, "i").test(t));
-  if (rest && rest.length <= 28 && /\p{L}{2,}/u.test(rest) && !GROUPISH.test(rest) && !isJunkTitle(rest) && (REGION_RE.test(rest) || ledWithLang || (!out.commentary && SIDE.is.test(rest)))) {
+  if (rest && rest.length <= 28 && /\p{L}{2,}/u.test(rest) && !GROUPISH.test(rest) && !isJunkTitle(rest) && (REGION_RE.test(rest) || ledWithLang || (!out.commentary && says(SIDE, rest)))) {
     out.variant = rest;
   }
   return out;
@@ -271,9 +271,9 @@ const audioName = (stream, idx = 0) => {
   const extra = [t.variant, commentary && "Commentary"].filter(Boolean);
   // `side`: not the film's own sound. `region`: which of two dubs in one language
   // ("Spanish" of Spain, of Latin America).
-  const words = String((stream && stream.title) || "");
+  const words = String((stream && stream.title) || "").replace(RELEASE_NAME, " ");
   const more = {
-    ...(commentary || (stream && stream.described) || SIDE.is.test(words) ? { side: true } : {}),
+    ...(commentary || (stream && stream.described) || says(SIDE, words) ? { side: true } : {}),
     ...(REGION_RE.test(words) ? { region: REGION_RE.exec(words)[0].toLowerCase() } : {}),
   };
   if (l) return { label: extra.length ? `${l.name} · ${extra.join(" · ")}` : l.name, lang: l.code, ...more };
