@@ -69,7 +69,13 @@ const livedIn = async (srv, { tv = false } = {}) => {
 };
 
 // Whose page it is (pages.js): one of the others, or a new one.
-const personOf = (srv, { as = "" } = {}) => async () => (as ? { ...srv.profiles[as], gone: async () => {} } : livedIn(srv, { tv: true }));
+const child = async ({ api }) => {
+  const p = await api.createProfile(`Kiddo ${(++n).toString(36)}`, { open: true });
+  await api.ok("POST", `/api/profiles/${p.id}/child-mode`, { maxAge: 7, newPasscode: "2468" }, await api.as(p));
+  p.gone = async () => { await api.call("DELETE", `/api/admin/profiles/${p.id}`, undefined, api.admin).catch(() => {}); };
+  return p;
+};
+const personOf = (srv, { as = "" } = {}) => async () => (as === "kid" ? child(srv) : as ? { ...srv.profiles[as], gone: async () => {} } : livedIn(srv, { tv: true }));
 
 // What the pages ask of the outside through the server and what no test may start for real:
 // the copies there are, and the downloads.

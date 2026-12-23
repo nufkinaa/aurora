@@ -88,7 +88,7 @@ const inPage = () => {
     for (const [fx, fy] of [[0.5, 0.5], [0.3, 0.5], [0.7, 0.5], [0.5, 0.3], [0.5, 0.75], [0.15, 0.5]]) {
       const x = b.left + b.width * fx, y = b.top + b.height * fy;
       const hit = document.elementFromPoint(x, y);
-      if (hit && (n.contains(hit) || (label && label.contains(hit)))) return { x, y };
+      if (hit && (n.contains(hit) || (label && label.contains(hit)))) return { x, y, keys: y > visualViewport.height };
       by = by || hit;
     }
     return { covered: by ? `${by.tagName.toLowerCase()}.${String(by.className.baseVal ?? by.className).split(" ")[0]} "${words(by).slice(0, 24)}"` : `it is off the screen (${Math.round(b.left)}, ${Math.round(b.top)})` };
@@ -116,10 +116,10 @@ const inPage = () => {
       title: app.querySelector("h1")?.innerText || "?",
       words: text(app).replace(inHero, ""), hero: inHero, sheet: over().map(text).join("¦"),
       state: [...document.querySelectorAll(CONTROL)].filter((n) => !n.closest("label[aria-hidden=true]")).map((n) => ["aria-checked", "aria-pressed", "aria-expanded", "aria-selected", "aria-current", "aria-busy", "aria-disabled", "aria-label"].map((a) => (n.getAttribute(a) || "").replace("false", "")).join(",") + (n.disabled ? "off" : "") + (n.matches("input, select, textarea") ? n.type === "checkbox" || n.type === "radio" ? n.checked : n.value : "") + String(n.className.baseVal ?? n.className).replace(/\b(near|lit|focusable|pressed)\b/g, "")).join("¦"),
-      page: document.documentElement.className.replace(/\btyping\b/, ""),
+      page: document.documentElement.className.replace(/\b(typing|keys-up)\b/g, ""),
       scroll: [Math.round(scrollY / 10), ...[...document.querySelectorAll(".row-scroller, .modal-body, [data-scrolls]")].map((n) => Math.round((n.scrollLeft + n.scrollTop) / 10))].join(","),
       field: field ? words(field) || field.name || field.type : "",
-      film: v ? [v.paused ? "stopped" : "playing", v.muted ? "muted" : "", v.playbackRate, Math.round(v.volume * 10), document.fullscreenElement ? "full" : "", document.pictureInPictureElement ? "small window" : ""].join(" ") : "",
+      film: v ? [v.paused ? "stopped" : "playing", v.muted ? "muted" : "", v.playbackRate, Math.round(v.volume * 10), document.fullscreenElement || v.webkitDisplayingFullscreen ? "full" : "", document.pictureInPictureElement ? "small window" : ""].join(" ") : "",
       face: player ? player.className.replace(/\b(quiet|waiting)\b/g, "").trim() : "",
       line: v && Number.isFinite(v.currentTime) ? v.currentTime : 0,
     };
@@ -130,7 +130,7 @@ const inPage = () => {
 
   // Letters cut off by their own box, and words that run off the screen.
   const cut = () => {
-    const out = [];
+    const out = [], all = [];
     const walk = document.createTreeWalker(scope(), NodeFilter.SHOW_TEXT);
     for (let t = walk.nextNode(); t; t = walk.nextNode()) {
       const n = t.parentElement;
@@ -140,7 +140,8 @@ const inPage = () => {
       if (!rects.length) continue;
       const left = Math.min(...rects.map((b) => b.left)), right = Math.max(...rects.map((b) => b.right)), bottom = Math.max(...rects.map((b) => b.bottom));
       const said = `"${t.data.trim().slice(0, 40)}"`;
-      let fine = false, dots = false;
+      let fine = false, dots = false, layer = null;
+      const box = { l: left, r: right, t: Math.min(...rects.map((b) => b.top)), b: bottom };
       for (let p = n; p && p !== document.body && !fine; p = p.parentElement) {
         const cs = getComputedStyle(p), b = p.getBoundingClientRect();
         if (cs.textOverflow === "ellipsis" || cs.webkitLineClamp !== "none") dots = true; // (it says so itself: …)
@@ -151,10 +152,20 @@ const inPage = () => {
         if (dots && cs.overflowX !== "visible") fine = true;
       }
       if (!fine && (right > innerWidth + 1 || left < -1)) out.push(`${said} runs off the screen`);
+      for (let p = n; p && p !== document.body; p = p.parentElement) {
+        const cs = getComputedStyle(p), b = p.getBoundingClientRect();
+        if (cs.overflowX !== "visible") { box.l = Math.max(box.l, b.left); box.r = Math.min(box.r, b.right); }
+        if (cs.overflowY !== "visible") { box.t = Math.max(box.t, b.top); box.b = Math.min(box.b, b.bottom); }
+        if (!layer && /fixed|sticky/.test(cs.position)) layer = p;
+      }
+      for (const o of all) if (o.layer === layer && o.n !== n && Math.min(o.box.r, box.r) - Math.max(o.box.l, box.l) > 2 && Math.min(o.box.b, box.b) - Math.max(o.box.t, box.t) > 7) out.push(`${o.said} and ${said} lie on each other`);
+      all.push({ n, layer, box, said });
     }
     return [...new Set(out)];
   };
   // A field smaller than 16 px makes an iPhone zoom the page in when it is pressed.
+  // …and in a sheet it has to stand clear of the keyboard.
+  const under = () => { const f = document.activeElement; const b = f && scope().contains(f) && over().length && f.matches("input, textarea") ? f.getBoundingClientRect() : null; return b && b.bottom > visualViewport.height + 1 ? [`the field "${words(f)}" lies ${Math.round(b.bottom - visualViewport.height)} px under the keyboard`] : []; };
   const fields = () => [...scope().querySelectorAll("input:not([type=checkbox], [type=radio], [type=range], [type=file], [type=hidden]), textarea, select")].filter(seen).filter((n) => parseFloat(getComputedStyle(n).fontSize) < 16).map((n) => `the field "${words(n)}" has letters of ${getComputedStyle(n).fontSize}: an iPhone zooms in on it`);
   // The end of the page stands clear of the dock.
   const foot = async () => {
@@ -192,7 +203,7 @@ const inPage = () => {
   // (the address whose page is drawn, not only asked for)
   let shown = "";
   addEventListener("aurora-route-start", () => { shown = location.hash || "#/"; });
-  window.__press = { shown: () => shown, trips: () => trips, controls, place, look, scope, sideways, nameless, cut, fields, foot, rest, over: () => over().map(nameOf), rows, row, slid, grip };
+  window.__press = { shown: () => shown, trips: () => trips, controls, place, look, scope, sideways, nameless, cut, fields, under, foot, rest, over: () => over().map(nameOf), rows, row, slid, grip };
 };
 
 // ---------- outside it ----------
@@ -310,13 +321,16 @@ const press = async (h, { which, person, all = false, deep = 3, allow = [], seen
     if (!out.length) out.push(d.includes("state") ? "a control changes" : d.includes("scroll") ? "it scrolls" : `the page changes (${d.join(", ")})`);
     return out.join(", ");
   };
+  // (a press that only sends the keyboard away has done nothing)
+  const answered = (d, b) => d.some((k) => k !== "field" || b.field);
   const t0 = Date.now();
   const act = async (c, how, { patience = slow ? slow * 0.7 : 1600 } = {}) => {
     far = true;
     try { return await acted(c, how, patience); } finally { far = false; }
   };
   const acted = async (c, how, patience) => {
-    const p = await on("place", c);
+    let p = await on("place", c);
+    if (p && p.keys) { await page.evaluate(() => document.activeElement.blur()); await sleep(200); p = await on("place", c); } // (put away first, as one does)
     if (!p) return { gone: true };
     if (p.covered) return { covered: p.covered };
     await sleep(30);
@@ -328,8 +342,9 @@ const press = async (h, { which, person, all = false, deep = 3, allow = [], seen
     for (const until = Date.now() + patience; Date.now() < until; await sleep(50)) {
       b = await look();
       d = changes(a, b, !!c.said && a.hero.includes(c.said));
-      if (d.length || went.length > n[2]) break;
+      if (answered(d, b) || went.length > n[2]) break;
     }
+    if (d.length && !answered(d, b)) d = [];
     if (d.length) {
       // the page it led to, or the sheet, has come to rest
       if (d.includes("at")) await page.waitForFunction(() => document.querySelector("#app .screen, #app .player") && !document.querySelector(".route-skel"), null, { timeout: 8000 }).catch(() => {});
@@ -338,6 +353,11 @@ const press = async (h, { which, person, all = false, deep = 3, allow = [], seen
       b = await look();
       d = changes(a, b, true);
       if (b.at === a.at && !d.length) d = ["scroll"];
+      // a press on a film plays it: that one press is enough
+      if (d.includes("at") && b.at.startsWith("/#/play/") && !b.film.startsWith("playing")) {
+        await page.waitForFunction(() => { const v = document.querySelector(".player video"); return v && !v.paused && v.readyState >= 3; }, null, { timeout: 8000 }).catch(() => {});
+        b = await look();
+      }
     }
     // (a page it opened and left again by itself)
     const been = b.at === a.at ? (await on("trips").catch(() => [])).slice(trips) : [];
@@ -350,6 +370,7 @@ const press = async (h, { which, person, all = false, deep = 3, allow = [], seen
     const ok = await page.waitForFunction(([to, overs]) => location.pathname + (location.hash || "#/") === to && window.__press && window.__press.over().length <= overs && (document.querySelector("#app .screen, #app .player") || !to.includes("#/")) && !document.querySelector(".route-skel"), [to, overs], { timeout: 5000 }).then(() => true, () => false);
     if (ok) { await sleep(60); const now = await look().catch(() => null); if (now && now.at === to) return null; return `Back led on to ${now && now.at}`; }
     const now = await look().catch(() => null);
+    if (now && now.at === to && now.over.length <= overs) return null; // (late, but there)
     return now ? `Back led to ${now.at}${now.over.length ? ` with "${now.over.join('" and "')}" open` : ""}, not to ${to}` : "Back led nowhere";
   };
 
@@ -390,9 +411,14 @@ const press = async (h, { which, person, all = false, deep = 3, allow = [], seen
     if (shots) await page.screenshot({ path: `${shots}/${[def.name, ...at].join(" - ").replace(/[^\w .-]+/g, "").slice(0, 120)}.png` });
     const wide = await on("sideways");
     if (wide > 1) say(def, at, `scrolls sideways by ${wide} px`, true);
-    const short = await shortTargets(page, 44, "() => window.__press.scope()");
-    for (const t of short) if (!all && seen.has(`short ${t.cls}`)) continue; else if (seen.add(`short ${t.cls}`), t.w && Math.min(t.w, t.h) < 44) say(def, at, `"${t.text}" (${t.cls.split(" ").slice(0, 3).join(".")}) is ${t.w} x ${t.h} for a finger`, true); else if (t.over) say(def, at, `"${t.text}" lies on top of ${t.over}`, true);
-    for (const w of [...(await on("nameless")), ...(await on("cut")), ...(await on("fields")), ...(await on("foot"))]) say(def, at, w, true);
+    const least = page.viewportSize().width < 340 ? 36 : 44; // (seven days beside each other)
+    for (const t of await shortTargets(page, least, "() => window.__press.scope()")) {
+      if (!all && seen.has(`short ${t.cls}`)) continue;
+      seen.add(`short ${t.cls}`);
+      if (t.w && Math.min(t.w, t.h) < least) say(def, at, `"${t.text}" (${t.cls.split(" ").slice(0, 3).join(".")}) is ${t.w} x ${t.h} for a finger`, true);
+      else if (t.over) say(def, at, `"${t.text}" lies on top of ${t.over}`, true);
+    }
+    for (const w of [...(await on("nameless")), ...(await on("cut")), ...(await on("fields")), ...(await on("under")), ...(await on("foot"))]) say(def, at, w, true);
   };
 
   const explore = async (def, path, done) => {
@@ -428,7 +454,7 @@ const press = async (h, { which, person, all = false, deep = 3, allow = [], seen
       if (r.gone) { say(def, at, "(not there any more)"); here = null; continue; }
       if (r.covered) { say(def, at, `cannot be pressed: ${r.covered} lies over it`, true); here = null; continue; }
       for (const w of r.wrong) say(def, at, w, true);
-      if (!r.what) { say(def, at, c.now ? "nothing (it is the one that is on)" : "NOTHING", !c.now); here = null; continue; }
+      if (!r.what) { say(def, at, c.now ? "nothing (it is the one that is on)" : `NOTHING${r.a.field && !r.b.field ? " but the keyboard goes" : ""}`, !c.now); here = null; continue; }
       const moved = r.d.includes("at"), opened = r.b.over.length && r.d.includes("over") && r.b.over.length >= r.a.over.length;
       const anew = r.d.includes("doc");
       let end = anew && !ANEW.test(c.said) ? "a page of before this one was opened" : r.been.length ? `it opened ${r.been[0]} and went back by itself` : "";
@@ -438,14 +464,16 @@ const press = async (h, { which, person, all = false, deep = 3, allow = [], seen
         for (let i = 0; i < (slow ? 1 : 8) && !done; i++) { if (i) await sleep(200); done = !asBase(await look()); }
         if (!done) end = "NOTHING else";
       }
+      if (!end && moved && r.b.at.startsWith("/#/play/") && !r.b.film.startsWith("playing")) end = "the film does not start";
       if (moved && !anew) {
         const left = r.b.at === `/${from}` && CLOSES.test(c.said); // (that was the way back)
         // (one page beside another, as Settings has them on an iPad, is no step: Back leaves both)
         const beside = def.beside && def.beside.test(c.said);
         // (a page opened together with a sheet of its own: Back closes that first)
         const to = [beside ? `/${from}` : base.at, beside ? 0 : base.over.length];
-        const b = left || !r.b.at.startsWith("/#") ? null : (await back(...to)) && (r.b.over.length ? await back(...to) : `Back led to ${(await look()).at}, not to ${to[0]}`);
-        if (b) end = b;
+        let b = left || !r.b.at.startsWith("/#") ? null : await back(...to);
+        if (b && r.b.over.length) b = await back(...to);
+        if (b) end = [end, b].filter(Boolean).join("; ");
         here = b || beside || left || r.told || r.went || !r.b.at.startsWith("/#") ? null : [];
       }
       say(def, at, r.what + (end ? `; ${end}` : ""), !!end);

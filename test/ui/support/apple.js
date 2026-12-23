@@ -13,19 +13,30 @@ const lacks = ({ phone }) => {
   if (phone) { delete Element.prototype.requestFullscreen; delete Document.prototype.fullscreenEnabled; }
 };
 
+// The keyboard comes with a field and goes with it, a moment later, over the page: only the
+// visual viewport is told.
+const keyboard = (px) => {
+  let up = 0, soon = 0;
+  Object.defineProperty(visualViewport, "height", { configurable: true, get: () => document.documentElement.clientHeight - up });
+  const to = (n) => { clearTimeout(soon); soon = setTimeout(() => { if (up === n) return; up = n; visualViewport.dispatchEvent(new Event("resize")); }, 90); };
+  document.addEventListener("focusin", (e) => { if (e.target.matches("input:not([type=checkbox], [type=radio], [type=range], [type=file]), textarea")) to(px); });
+  document.addEventListener("focusout", () => to(0));
+};
+
 const IPAD = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.6 Safari/605.1.15"; // (an iPad says it is a Mac)
-const device = (width, height, userAgent, [top, bottom]) => ({
-  viewport: { width, height }, device: { screen: { width, height }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, userAgent }, inset: { top, bottom }, phone: userAgent === UA,
+const device = (width, height, userAgent, [top, bottom], keys) => ({
+  viewport: { width, height }, device: { screen: { width, height }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, userAgent }, inset: { top, bottom }, keys, phone: userAgent === UA,
 });
-const phone = device(393, 852, UA, [59, 34]);
-const small = device(320, 568, UA, [20, 0]);
-const tablet = device(820, 1180, IPAD, [24, 20]);
-const tabletSide = device(1180, 820, IPAD, [24, 20]);
+const phone = device(393, 852, UA, [59, 34], 336);
+const small = device(320, 568, UA, [20, 0], 253);
+const tablet = device(820, 1180, IPAD, [24, 20], 400);
+const tabletSide = device(1180, 820, IPAD, [24, 20], 440);
 
 // Put on before the page is opened. -> its CDP session (for the finger)
-const wear = async (page, { phone, inset: { top, bottom } }) => {
+const wear = async (page, { phone, keys, inset: { top, bottom } }) => {
   await iphone(page);
   await page.addInitScript(lacks, { phone });
+  await page.addInitScript(keyboard, keys);
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { top, topMax: top, bottom, bottomMax: bottom } });
   return cdp;
