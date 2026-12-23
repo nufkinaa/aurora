@@ -73,3 +73,31 @@ test("a show whose next episode was taken off Continue Watching does not go to R
   assert.equal((await row("continue", "Night Ferry")).length, 1);
   assert.equal((await row("ready", "Night Ferry")).length, 0);
 });
+
+test("the version somebody chose is deleted by hand: the film plays from its other file", async () => {
+  film("Two Files", 2019, "tt7300004", "1080p", "720p");
+  const it = scanner.index.movies.find((m) => m.title === "Two Files");
+  const [second] = it.copies;
+  H.S("media/versions").choose(ann.id, second);
+  assert.equal((await ask(`/api/item/${it.id}?profile=${ann.id}`)).body.id, second);
+  fs.unlinkSync(scanner.resolve(second).path);
+  const now = await ask(`/api/item/${it.id}?profile=${ann.id}`);
+  assert.equal(now.status, 200);
+  assert.equal(now.body.id, it.id);
+  // ...and the address of the file that went leads to the film
+  scanner.scan();
+  assert.equal(scanner.findById(second), null);
+  const old = await ask(`/api/item/${second}?profile=${ann.id}`);
+  assert.equal(old.status, 404);
+  assert.equal(old.body.now, it.id);
+});
+
+test("the first of two files is deleted by hand: Play is told where the film is now", async () => {
+  film("First Goes", 2018, "tt7300005", "1080p", "720p");
+  const it = scanner.index.movies.find((m) => m.title === "First Goes");
+  const [second] = it.copies;
+  fs.unlinkSync(scanner.resolve(it.id).path);
+  const r = await ask(`/api/item/${it.id}?profile=${ann.id}`);
+  assert.equal(r.status, 404);
+  assert.equal(r.body.now, second);
+});

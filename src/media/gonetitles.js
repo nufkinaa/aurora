@@ -19,7 +19,7 @@ const KEEP = 400;
 const store = new JsonStore(path.join(config.DATA_DIR, "gone-titles.json"), {});
 
 function* playable({ movies, shows }) {
-  for (const m of movies || []) yield [m.id, m, null];
+  for (const m of movies || []) for (const id of [m.id, ...(m.copies || [])]) yield [id, m, null]; // (each version of it)
   for (const s of shows || []) {
     yield [s.id, s, null];
     for (const se of s.seasons || []) for (const e of se.episodes || []) yield [e.id, s, e];

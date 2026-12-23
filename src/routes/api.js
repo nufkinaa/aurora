@@ -794,11 +794,25 @@ const withOriginalAudio = (item) => {
 // "Not found", with what it was and where the same title is now, when that is known: every app
 // then says which title is gone and offers to get it again (media/gonetitles.js). A child's
 // answer names nothing.
-const goneAnswer = (req, id, item = null) => {
+const goneAnswer = (req, id, item = null, now = null) => {
   if (kidsFor(req)) return { error: "Not found" };
   if (!item) return { error: "Not found", ...goneTitles.lookup(id) };
   const title = item.showId ? scanner.findById(item.showId) || item : item;
-  return { error: "Not found", now: null, was: { imdbId: title.imdbId || null, type: item.showId ? "show" : "movie", title: title.title, ...(item.showId ? { season: item.season, episode: item.episode } : {}) } };
+  return { error: "Not found", now, was: { imdbId: title.imdbId || null, type: item.showId ? "show" : "movie", title: title.title, ...(item.showId ? { season: item.season, episode: item.episode } : {}) } };
+};
+
+// The files of a title that are still on the disk (one on a network drive is never looked at
+// here: a hung mount would hold the server).
+const stillThere = (ids) => ids.filter((id) => {
+  const entry = scanner.resolve(id);
+  if (!entry) return false;
+  try { const at = require("../lib/drives").onPath(entry.path); if (at && at.network) return true; } catch {}
+  return !goneTitles.fileGone(entry.path);
+});
+// Deleted by hand since the last look: the listing hears of it now.
+const lookAgain = (id) => {
+  const entry = scanner.resolve(id);
+  if (entry) scanner.scanOf(entry.path).then(() => require("../realtime").libraryUpdated()).catch(() => {});
 };
 
 router.get("/api/item/:id", (req, res) => {
@@ -842,7 +856,10 @@ router.get("/api/item/:id", (req, res) => {
   const versions = require("../media/versions");
   const who = authzLib().askerId(req, req.query.profile);
   const several = versions.forItem(id, who);
-  if (several && several.chosen && req.query.exact !== "1") id = several.chosen;
+  if (several && several.chosen && req.query.exact !== "1") {
+    if (stillThere([several.chosen]).length) id = several.chosen;
+    else lookAgain(several.chosen); // (the title's other file plays)
+  }
   const item = scanner.findById(id);
   if (!item) return res.status(404).json(goneAnswer(req, req.params.id));
   let out = withOriginalAudio(profiles.realEpisodeName(item)); // ("Episode 5": its real name, when it is known)
@@ -867,9 +884,8 @@ router.get("/api/item/:id", (req, res) => {
         const down = require("../lib/drives").unavailableFor(entry.path);
         if (down) out = { ...out, unavailable: down };
       } else if (entry && entry.kind === "video" && goneTitles.fileGone(entry.path)) {
-        // deleted by hand since the last look: the listing hears of it now
-        scanner.scanOf(entry.path).then(() => require("../realtime").libraryUpdated()).catch(() => {});
-        return res.status(404).json(goneAnswer(req, id, item));
+        lookAgain(id);
+        return res.status(404).json(goneAnswer(req, id, item, (several && stillThere(several.ids)[0]) || null));
       } else if (entry && entry.kind === "video") {
         // an MP4's index: how big, and whether it comes first (the player's "stream or file?")
         const index = playprep.indexInfo(entry.path);
