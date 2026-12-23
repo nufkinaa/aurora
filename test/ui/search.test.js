@@ -280,4 +280,18 @@ ui.test("a question the recommender could not answer: Try again asks it again", 
   assert.equal(n, 2);
 });
 
+ui.test("whether questions can be asked is asked again when the server did not say", { allow: [/503/] }, async ({ page, goto, signIn, freshProfile }) => {
+  let up = false;
+  await page.route("**/api/ai/status", (route) => route.fulfill(up ? { json: { enabled: true } } : { status: 503, json: { error: "Starting" } }));
+  await page.route("**/api/ai/recommend", (route) => route.fulfill({ json: answer }));
+  await signIn(await freshProfile());
+  const said = page.waitForResponse("**/api/ai/status");
+  await goto("#/search");
+  await said;
+  await page.waitForTimeout(300);
+  up = true;
+  await asked(page, "a sad movie set in space");
+  await suggested(page);
+});
+
 ui.run();

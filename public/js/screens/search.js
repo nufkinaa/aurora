@@ -38,8 +38,8 @@ const THINK = 1100; // a sentence left standing this long is a question
 const CATALOG_MIN = 3; // letters, while typing: the server asks the catalogue from here
 const EXAMPLES = ["Something funny for the whole family", "A crime show like Breaking Bad", "A sad movie set in space"];
 const touch = () => matchMedia("(hover: none)").matches;
-let ai = null; // (a promise) whether this server can answer a sentence
-const askable = () => (ai ||= api.aiStatus().then((s) => !!s.enabled).catch(() => false));
+// whether this server can answer a sentence, for whoever is here (api.js keeps a yes and a no, but not a silence)
+const askable = () => api.aiStatus().then((s) => !!s.enabled);
 const answers = new Map(); // question -> { items } (this visit)
 
 // ---------- a row, and a person over theirs ----------
