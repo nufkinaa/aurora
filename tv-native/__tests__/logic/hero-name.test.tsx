@@ -3,6 +3,7 @@ import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 
 jest.mock('../../src/specs/AuroraHeroArtNativeComponent', () => ({__esModule: true, default: () => null, Commands: {}}));
+jest.mock('../../src/focus', () => ({noteOwnFocusMove: () => {}}));
 jest.mock('../../src/components/Btn', () => ({__esModule: true, default: () => null}));
 jest.mock('../../src/components/HeroTrailer', () => ({HeroFilm: () => null, useFilm: () => null}));
 jest.mock('../../src/usage', () => ({track: () => {}}));
