@@ -176,3 +176,34 @@ test('the best match of a search, pressed before it is known whether it is on th
   await pass(3000); // the answer from before the press
   expect(s.listed).toBe(true);
 });
+
+test('a show put on the list, or taken off it, comes into "Coming up" or leaves it with the next look', async () => {
+  const cal = () => (l.data!.cal as unknown as Any)?.name;
+  mockDays.mockImplementation(() => later(500, days('without')));
+  await enter();
+  await pass(600);
+  expect(cal()).toBe('without');
+  await leave();
+  mockDays.mockImplementation(() => later(500, days('with')));
+  await setMyList('ann', film('new'), true); // from its own page
+  await enter();
+  await pass(600);
+  expect(cal()).toBe('with');
+  const asked = mockDays.mock.calls.length;
+  await act(async () => void (await l.read())); // nothing changed since: the days stand
+  expect(mockDays.mock.calls.length).toBe(asked);
+});
+
+test('days that were on their way when the list changed are not kept', async () => {
+  mockDays.mockImplementation(() => later(5000, days('without')));
+  await enter();
+  await pass(3000);
+  await act(async () => void (await setMyList('ann', film('new'), true)));
+  await pass(3000); // the ones from before it come in
+  await leave();
+  mockDays.mockImplementation(() => later(500, days('with')));
+  await enter();
+  await pass(600);
+  await act(async () => void (await l.read()));
+  expect((l.data!.cal as unknown as Any).name).toBe('with');
+});

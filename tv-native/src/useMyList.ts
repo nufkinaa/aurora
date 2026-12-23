@@ -22,11 +22,17 @@ let lost: {item: HeroItem; at: number}[] = [];
 let turnOf = 0; // counts the profiles that were here
 let shown = 0; // pages that show it
 let presses = 0; // that put something on it or took something off
+let changes = 0; // of the list, that the server knows of
 registerProfileCache('useMyList', () => {
   turnOf++;
   kept = null;
   view = PLAIN;
   lost = [];
+});
+// (the days are made of the list: the ones from before a change are not its days)
+onListChanged(() => {
+  changes++;
+  if (kept) kept = {...kept, calAt: 0};
 });
 
 const ROWS = ['progress', 'episodeProgress', 'streamProgress'] as const;
@@ -38,22 +44,25 @@ const sameState = (a: ProfileState | null | undefined, b: ProfileState | null) =
     const ids = Object.keys(now);
     return ids.length === Object.keys(was).length && ids.every(i => was[i] && was[i].position === now[i].position && was[i].duration === now[i].duration && was[i].finished === now[i].finished);
   });
-/** What the page shows, read. (What is late for `first` look is kept for the next one; nothing on screen moves.) */
-async function readList(profileId: string, first: boolean): Promise<MyListData> {
+/** What the page shows, read. The days are waited for when there are none, or those there are are of
+ *  the list before it changed. (Late ones are kept for the next look; nothing on screen moves.) */
+async function readList(profileId: string): Promise<MyListData> {
   const who = turnOf;
-  const old = kept && Date.now() - kept.calAt < CALENDAR_KEPT ? kept.cal : null;
+  const before = changes;
+  const wrong = !kept || (!!kept.cal && !kept.calAt);
+  const old = kept && !wrong && Date.now() - kept.calAt < CALENDAR_KEPT ? kept.cal : null;
   const days = old ? Promise.resolve(old) : loadComingUp(profileId).catch(() => null);
   const late: {cal: Calendar | null} = {cal: null};
   if (!old)
     days.then(cal => {
-      if (!cal || who !== turnOf) return;
+      if (!cal || who !== turnOf || before !== changes) return;
       late.cal = cal;
       if (kept) kept = {...kept, cal, calAt: Date.now()};
     });
   const [list, state] = await Promise.all([
     api.myList(profileId),
     api.state(profileId).catch(() => kept?.state ?? null),
-    first ? Promise.race([days, new Promise<null>(r => setTimeout(() => r(null), CALENDAR_WAIT))]) : null,
+    wrong ? Promise.race([days, new Promise<null>(r => setTimeout(() => r(null), CALENDAR_WAIT))]) : null,
   ]);
   const was = kept || {cal: late.cal, calAt: late.cal ? Date.now() : 0};
   return {items: asBefore(kept?.items, list.items || []), state: kept?.state && sameState(kept.state, state) ? kept.state : state, cal: was.cal, calAt: was.calAt};
@@ -72,7 +81,7 @@ const asBefore = (old: HeroItem[] | undefined, now: HeroItem[]) => {
 export async function warmMyList(profileId: string): Promise<HeroItem[]> {
   const who = turnOf;
   if (!shown) {
-    const d = await readList(profileId, !kept);
+    const d = await readList(profileId);
     if (who !== turnOf) return [];
     if (!shown) kept = d;
   }
@@ -106,7 +115,7 @@ export function useMyList(profileId: string, live: boolean) {
       let at: number;
       do {
         at = presses;
-        d = await readList(profileId, !kept);
+        d = await readList(profileId);
         if (who !== turnOf) return;
       } while (at !== presses); // (what was read may be from before it)
       show(d);

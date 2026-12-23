@@ -45,7 +45,7 @@ jest.mock('../../src/playback/ahead', () => ({
   warmStart: (...a: Parameters<typeof mockWarm>) => mockWarm(...a),
   dropAhead: (url: string) => mockDrop(url),
 }));
-jest.mock('../../src/myList', () => ({onMyList: async () => false, setMyList: async () => {}}));
+jest.mock('../../src/myList', () => ({onMyList: async () => false, setMyList: async () => {}, onListChanged: () => () => {}}));
 jest.mock('../../src/navSection', () => ({useMe: () => ({id: 'p1', follows: []}), patchMe: () => {}}));
 jest.mock('../../src/focus', () => ({
   useFocusFallback: () => {},
