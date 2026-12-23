@@ -37,7 +37,6 @@ const { JsonStore, md5, SHAPES, _internals: { DEBOUNCE_MS } } = require("./jsons
 const FILE = "watch-journal.json";
 const KINDS = ["progress", "titles", "streamItems"];
 const CHECKPOINT_MS = 15 * 60 * 1000;
-const STOP_WINDOW_MS = 15 * 1000; // a save this soon after a stop is the player's last word
 const BAD_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 
 const isObject = (v) => !!v && typeof v === "object" && !Array.isArray(v);
@@ -87,13 +86,12 @@ class WatchJournal {
     this.now = now;
     this.dirty = new Map(); // pid -> { progress: Map(key -> gen), titles: …, streamItems: … }
     this.gen = 0; // moves with every row noted: what a write of profiles.json covered is "up to gen N"
-    this.stopping = new Map(); // pid -> until
     this.base = main.loadedMd5 || null;
     this.lastCheckpointAt = now();
     this.waitingSince = 0; // when the oldest row profiles.json does not have yet was noted (0: none)
     this.disabled = !!main.safeMode;
     this.diskRows = 0;
-    this.stats = { notes: 0, urgent: 0, checkpoints: 0, boot: null };
+    this.stats = { notes: 0, checkpoints: 0, boot: null };
     this.store = new JournalStore(path.join(dir, FILE), blank, {
       shape,
       prepare: () => this._build(),
@@ -142,18 +140,12 @@ class WatchJournal {
     d[kind].set(key, ++this.gen);
   }
 
-  // A playback tick changed these rows of `pid` (in memory already).
+  // A player's report changed these rows of `pid` (in memory already).
   // keys: { progress: [ids], titles: [keys], streamItems: [ids] }.
-  note(pid, keys, { urgent = false } = {}) {
+  note(pid, keys) {
     if (this.disabled || !pid || BAD_KEYS.has(pid)) return;
     for (const kind of KINDS) for (const key of (keys && keys[kind]) || []) if (key && !BAD_KEYS.has(key)) this._mark(pid, kind, key);
     this.stats.notes++;
-    const until = this.stopping.get(pid);
-    if (until) {
-      if (this.now() < until) urgent = true;
-      else this.stopping.delete(pid);
-    }
-    if (urgent) this.stats.urgent++;
     // time for profiles.json to catch up (its afterWrite empties the journal); the
     // journal is written all the same, in case that write cannot be done (counted from
     // the oldest row waiting, not from the last full write: the first tick after a quiet
@@ -162,14 +154,6 @@ class WatchJournal {
     // (at: when the journal was last made)
     if (this.now() - this.store.data.at < DEBOUNCE_MS) this.store.save();
     else this.store.persist();
-  }
-
-  // The player of a device on this profile paused, stopped or went away: what
-  // is waiting is written now, and so is a last save that follows straight on.
-  noteStop(pid) {
-    if (this.disabled || !pid) return;
-    this.stopping.set(String(pid), this.now() + STOP_WINDOW_MS);
-    if (this.dirty.has(String(pid))) this.store.save();
   }
 
   // The journal's content, from memory, just before it is written.

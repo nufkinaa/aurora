@@ -45,11 +45,11 @@ const open = (dir, { now } = {}) => {
   };
   journal = new WatchJournal({ main, stateOf, dir, ...(now ? { now } : {}) });
   const boot = quiet(() => journal.boot());
-  const tick = (pid, itemId, position, { urgent = false, at = Date.now(), title = null } = {}) => {
+  const tick = (pid, itemId, position, { at = Date.now(), title = null } = {}) => {
     const st = stateOf(pid);
     st.progress[itemId] = { position, duration: 7200, finished: false, updatedAt: at };
     if (title) st.titles[title] = { position, duration: 7200, finished: false, updatedAt: at, itemId };
-    journal.note(pid, { progress: [itemId], titles: title ? [title] : [] }, { urgent });
+    journal.note(pid, { progress: [itemId], titles: title ? [title] : [] });
   };
   const close = () => { forget(main); forget(journal.store); };
   return { main, journal, stateOf, tick, close, boot: boot.value, bootLines: boot.lines };
@@ -313,7 +313,7 @@ test("profiles.json in SAFE MODE: the journal is neither applied nor touched", (
     h = r.value;
     assert.ok(h.main.safeMode, "profiles.json is in safe mode");
     assert.equal(h.boot.mode, "safe-mode");
-    h.journal.note("ann", { progress: ["f"] }, { urgent: true });
+    h.journal.note("ann", { progress: ["f"] });
     h.journal.store.flush();
     assert.equal(fs.readFileSync(jfile(dir), "utf8"), journalText, "the journal on disk is kept as it was");
   } finally {
@@ -363,20 +363,6 @@ test("applyRows (pure): exact sets and removes; merge takes only newer rows, add
   assert.equal(m.progress.c.position, 3, "merge: a missing row is added");
   assert.equal(m.streamItems.s.title, "kept");
   assert.equal(m.streamItems.t.title, "new");
-});
-
-test("isPlaybackTick (profiles.js): steady playback is routine; a start, a resume after a pause, a seek, a finish are not", () => {
-  const { isPlaybackTick } = require("../src/profiles")._internals;
-  const prev = { position: 100, duration: 7200, finished: false, updatedAt: 1_000_000 };
-  const next = (position, dt, finished = false) => ({ position, duration: 7200, finished, updatedAt: 1_000_000 + dt });
-  assert.equal(isPlaybackTick(prev, next(105, 5000)), true);
-  assert.equal(isPlaybackTick(prev, next(130, 60000)), true, "a slower report");
-  assert.equal(isPlaybackTick(null, next(105, 5000)), false, "the first save of a title");
-  assert.equal(isPlaybackTick(prev, next(105, 10 * 60000)), false, "after a pause");
-  assert.equal(isPlaybackTick(prev, next(800, 5000)), false, "a seek forward");
-  assert.equal(isPlaybackTick(prev, next(20, 5000)), false, "a seek back");
-  assert.equal(isPlaybackTick(prev, next(6900, 5000, true)), false, "finished");
-  assert.equal(isPlaybackTick({ ...prev, marked: true }, next(105, 5000)), false, "over a row a mark made");
 });
 
 test("backups: the journal is read before profiles.json, and its rows count in the household", async () => {

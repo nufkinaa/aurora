@@ -474,14 +474,6 @@ const inFront = (profileId) => {
   return screensOf(p).some((c) => ["watching", "paused", "browsing"].includes(presenceOf(c)));
 };
 
-// A player on this client paused or stopped: the profile's watch journal is
-// written now (lib/watchjournal.js), not at its 30 s cadence.
-const stoppedOn = (client) => {
-  const pid = client.profileId || (client.ws && client.ws.profileId) || null;
-  if (!pid) return;
-  try { profilesLib().noteStop(pid); } catch {}
-};
-
 const seenOn = (client, ws) => {
   const pid = client.profileId || (ws && ws.profileId) || null;
   if (pid) untouchedLib().seen(pid);
@@ -572,11 +564,6 @@ const handleMessage = (client, data, ws) => {
       client.streamReady = typeof data.streamReady === "number" ? data.streamReady : null;
       client.lastSeen = new Date().toISOString();
       client.posAt = Date.now();
-      // Paused: the players go on reporting "Watching" every 5 s with the position
-      // standing still. The progress journal is written at once, not at its 30 s cadence.
-      if (client.activity === "Watching" && wasWatching && typeof client.position === "number" && typeof client.prevPosition === "number" &&
-          Math.abs(client.position - client.prevPosition) < 0.5) stoppedOn(client);
-      client.prevPosition = client.activity === "Watching" ? client.position : null;
       if (client.activity === "Watching" && client.details) {
         // Newer clients add what they PLAYED since their last report, their player's state
         // and speed (lib/watchtime.js reads older ones by position).
@@ -589,10 +576,7 @@ const handleMessage = (client, data, ws) => {
         if (res.started) broadcastAdmins({ type: "watch_history_update" });
       } else {
         client.playState = null;
-        if (wasWatching) {
-          telemetry.onStopWatching(client.id, "stopped");
-          stoppedOn(client);
-        }
+        if (wasWatching) telemetry.onStopWatching(client.id, "stopped");
       }
       client.rate = client.activity === "Watching" && data.rate > 0 && data.rate <= 4 ? data.rate : 1;
       // The admins hear of a change of what is shown (title, playing/paused) at once, and
@@ -742,7 +726,6 @@ const bye = (clientId, why = "left") => {
   const c = clients.get(String(clientId || ""));
   if (!c) return false;
   c.goneWhy = why;
-  if (c.activity === "Watching") stoppedOn(c);
   telemetry.onStopWatching(c.id, why);
   c.activity = "Browsing";
   c.playState = null;
@@ -855,7 +838,6 @@ const attach = (server) => {
     });
 
     ws.on("close", () => {
-      if (client.activity === "Watching") stoppedOn(client);
       telemetry.onStopWatching(client.id, client.goneWhy || "closed");
       // a dropped socket does not leave its party: the member is away for a
       // grace period and takes its place again on reconnect (lib/party.js)
