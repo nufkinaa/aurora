@@ -149,6 +149,7 @@ export function useGroup(linked: string | undefined, onStart: (card: GroupCard) 
           return n;
         });
         history.current = history.current.filter(k => k !== key);
+        if (!verdict) history.current.push(key); // (still answered: Undo is about this one yet)
         showToast(wrongOf(e));
       },
     );

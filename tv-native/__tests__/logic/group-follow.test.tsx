@@ -44,7 +44,8 @@ jest.mock('../../src/api', () => ({
     const status = mockServer.fails.shift();
     if (status != null) throw Object.assign(new Error('no'), {status});
     if (!path.endsWith('/vote')) return {session: mockServer.s};
-    mockServer.change({mine: {...mockServer.s.mine, [body.key!]: body.verdict as 'yes'}});
+    const {[body.key!]: _was, ...others} = mockServer.s.mine;
+    mockServer.change({mine: body.verdict ? {...others, [body.key!]: body.verdict as 'yes'} : others});
     return {ok: true, answered: 1, of: 3};
   },
 }));
@@ -127,6 +128,20 @@ test('an answer whose word got lost (the socket stands, and says nothing): the r
   } finally {
     jest.useRealTimers();
   }
+});
+
+test('Undo that did not come through, pressed again: the same card comes back, not the one before it', async () => {
+  await open();
+  for (const c of CARDS.slice(0, 2)) await act(async () => g.vote(c, 'yes'));
+  await flush();
+  mockServer.fails = [502];
+  await act(async () => void g.undo());
+  await flush();
+  expect(g.session!.mine).toEqual({a: 'yes', b: 'yes'}); // (as it was: "That didn't work. Try again.")
+  expect(g.canUndo).toBe(true);
+  await act(async () => void g.undo());
+  await flush();
+  expect(g.session!.mine).toEqual({a: 'yes'});
 });
 
 test('the same copy again (the slow poll) is not drawn', async () => {
