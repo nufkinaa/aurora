@@ -44,12 +44,13 @@ const sameState = (a: ProfileState | null | undefined, b: ProfileState | null) =
     const ids = Object.keys(now);
     return ids.length === Object.keys(was).length && ids.every(i => was[i] && was[i].position === now[i].position && was[i].duration === now[i].duration && was[i].finished === now[i].finished);
   });
-/** What the page shows, read. The days are waited for when there are none, or those there are are of
- *  the list before it changed. (Late ones are kept for the next look; nothing on screen moves.) */
+const dayOf = (at: number) => new Date(at).toDateString();
+/** What the page shows, read. The days are waited for when there are none, or those there are are wrong: of
+ *  another day, or of the list before it changed. (Late ones are kept for the next look; nothing on screen moves.) */
 async function readList(profileId: string): Promise<MyListData> {
   const who = turnOf;
   const before = changes;
-  const wrong = !kept || (!!kept.cal && !kept.calAt);
+  const wrong = !kept || (!!kept.cal && dayOf(kept.calAt) !== dayOf(Date.now()));
   const old = kept && !wrong && Date.now() - kept.calAt < CALENDAR_KEPT ? kept.cal : null;
   const days = old ? Promise.resolve(old) : loadComingUp(profileId).catch(() => null);
   const late: {cal: Calendar | null} = {cal: null};

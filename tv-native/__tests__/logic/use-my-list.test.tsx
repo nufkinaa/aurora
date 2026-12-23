@@ -207,3 +207,15 @@ test('days that were on their way when the list changed are not kept', async () 
   await act(async () => void (await l.read()));
   expect((l.data!.cal as unknown as Any).name).toBe('with');
 });
+
+test('the first look of a new day waits for the days again', async () => {
+  jest.setSystemTime(new Date(2026, 0, 1, 23, 0));
+  mockDays.mockImplementation(async () => days('thursday'));
+  await enter();
+  await leave();
+  jest.setSystemTime(new Date(2026, 0, 2, 19, 0));
+  mockDays.mockImplementation(() => later(500, days('friday')));
+  await enter();
+  await pass(600);
+  expect((l.data!.cal as unknown as Any).name).toBe('friday');
+});
