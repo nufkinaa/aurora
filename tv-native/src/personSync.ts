@@ -10,9 +10,10 @@
 //   setPersonPrefs    changes made here: applied and remembered at once,
 //                     then written to the profile. If that fails they stay
 //                     owed and go with the next write or refresh.
-//   refreshPerson()   ask the profile again — the server said it changed
-//                     (`profile_updated`), the app came back to the front, or
-//                     Settings was opened.
+//   refreshPerson()   ask the profile again — the app came back to the front,
+//                     or Settings was opened.
+//   personChanged()   the server said it changed (`profile_updated`): an
+//                     answer already on its way may be from before that.
 //   leavePerson()     the profile was left.
 //
 // Offline, or against a server too old to store a key, the remembered value
@@ -169,6 +170,9 @@ export const leavePerson = () => {
   asking = null;
   setPersonOverlay(null);
 };
+
+/** The server says it changed: an answer on its way may be from before that, so it is asked once more. */
+export const personChanged = (): Promise<void> => (asking ? asking.then(() => refreshPerson()) : refreshPerson());
 
 /** Choices made on this TV: one write for all of them, and for whatever else is still owed. */
 export const setPersonPrefs = (values: Partial<PersonPrefs>) => {

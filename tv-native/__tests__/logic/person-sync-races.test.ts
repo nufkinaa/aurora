@@ -74,6 +74,16 @@ test('pressed as Settings opens: the answer from before the press does not put t
   expect(personNow()!.skipIntros).toBe(true);
 });
 
+test('changed on the phone while this TV is asking: it asks once more', async () => {
+  refreshPerson();
+  await flush();
+  server.p1 = {subLang: 'he'};
+  ((sync as {personChanged?: () => void}).personChanged || refreshPerson)(); // `profile_updated`
+  await flush();
+  while (reads.length) await answer(reads);
+  expect(personNow()!.subLang).toBe('he');
+});
+
 test('a write that waits its turn is not sent as the next person', async () => {
   setPersonPref('usageStats', false);
   await flush();

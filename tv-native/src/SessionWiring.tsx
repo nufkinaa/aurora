@@ -12,6 +12,7 @@ import {patchMe, useMe} from './navSection';
 import {enterPerson, leavePerson, onPersonPrefs, personNow, refreshPerson, setProfileReadSink} from './personSync';
 import {readyText} from './readyNotice';
 import {setPrefetchProfile, stopPrefetch} from './prefetch';
+import {personChanged} from './personSync';
 import {connect, disconnect, onMessage, setIdentity} from './realtime';
 import {replaceEndedToast} from './replaceLogic';
 import {setRootIdentity} from './rootNav';
@@ -102,7 +103,7 @@ export default function SessionWiring() {
     // this person's settings changed on another device (server: PUT
     // /api/profiles/:id): read the profile again
     const p = onMessage('profile_updated', d => {
-      if (String(d.profileId || '') === profileId) refreshPerson();
+      if (String(d.profileId || '') === profileId) personChanged();
     });
     const a = onMessage('admin_message', d => d.message && showToast(String(d.message)));
     const b = onMessage('server_notice', d => d.message && showToast(String(d.message)));
