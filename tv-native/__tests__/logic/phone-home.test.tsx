@@ -13,6 +13,7 @@ jest.mock('react-native', () => {
   };
 });
 jest.mock('@react-navigation/native', () => ({useIsFocused: () => mockFocused}));
+jest.mock('../../src/rootNav', () => ({navRef: {isReady: () => false}}));
 jest.mock('../../src/AppContext', () => ({useApp: () => ({profileId: 'p1'})}));
 jest.mock('../../src/navSection', () => ({useMe: () => ({name: 'A'})}));
 jest.mock('../../src/useHome', () => ({useHome: () => ({data: mockData, error: null, retry: () => {}, remove: () => {}, viewMoved: () => {}})}));

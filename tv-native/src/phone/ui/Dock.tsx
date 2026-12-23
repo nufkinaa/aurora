@@ -16,7 +16,7 @@ import {useMe} from '../../navSection';
 import {navRef} from '../../rootNav';
 import {phoneNative} from '../native';
 import {Arrivals, lookedAtDownloads, useArrivals} from '../arrivals';
-import {placeOf, setTab, Tab, useTab} from '../tabs';
+import {placeOf, setTab, Tab, tabSoon, useTab} from '../tabs';
 import {colors, EASE, motion, ramp, size} from '../theme';
 
 const ALL: {tab: Tab; label: string; icon?: IconName; uiId: string}[] = [
@@ -107,7 +107,10 @@ export default function Dock({routes}: {/** the stack's screens, the tabs first 
             accessibilityRole="tab"
             accessibilityState={{selected: on}}
             accessibilityLabel={p.tab === 'you' ? `You${me?.name ? `, ${me.name}` : ''}${busy.news ? ', something is new' : ''}` : p.label}
-            onPressIn={() => shine(i, 1)}
+            onPressIn={() => {
+              shine(i, 1);
+              tabSoon(p.tab);
+            }}
             onPressOut={release}
             onPress={() => go(p.tab)}
             style={[s.place, flat && s.flat]}>

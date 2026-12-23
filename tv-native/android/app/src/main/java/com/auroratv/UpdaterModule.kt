@@ -93,6 +93,7 @@ class UpdaterModule(private val ctx: ReactApplicationContext) : ReactContextBase
         if (total > 0 && received != total) throw Exception("download ended early ($received of $total bytes)")
         if (received < 1024 * 1024) throw Exception("that file is too small to be the app")
         emit(received, total)
+        UpdateProfile.fetch(url, file)
         promise.resolve(file.absolutePath)
       } catch (e: Exception) {
         try { file.delete() } catch (_: Exception) {}
@@ -204,6 +205,7 @@ class UpdaterModule(private val ctx: ReactApplicationContext) : ReactContextBase
           file.inputStream().use { input -> input.copyTo(out) }
           session.fsync(out)
         }
+        UpdateProfile.write(session, "aurora-tv.apk", file, ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE))
         val intent = Intent(ctx, UpdateResultReceiver::class.java)
         val pending = PendingIntent.getBroadcast(
           ctx,

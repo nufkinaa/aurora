@@ -20,8 +20,9 @@ class UpdateResultReceiver : BroadcastReceiver() {
   override fun onReceive(context: Context, intent: Intent) {
     try {
       val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
-      context.getSharedPreferences(UpdaterModule.PREFS, Context.MODE_PRIVATE)
-        .edit()
+      val prefs = context.getSharedPreferences(UpdaterModule.PREFS, Context.MODE_PRIVATE)
+      UpdateProfile.heard(status, prefs)
+      prefs.edit()
         .putInt(UpdaterModule.KEY_STATUS, status)
         .putLong(UpdaterModule.KEY_AT, System.currentTimeMillis())
         .apply()

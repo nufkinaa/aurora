@@ -1,12 +1,13 @@
 // What stands around a title: who is in it, what is like it, and the films it belongs with. Asked for once
 // the page is at rest.
-import {useEffect, useState} from 'react';
+import {useEffect, useRef, useState} from 'react';
 import {api, HeroItem, XrayPerson} from '../api';
 import {entryItem, isImdbId} from '../franchiseRules';
 import {whenSettled} from '../settle';
 import {seriesWords, Title} from './data';
 
 const REST_MS = 300;
+const AHEAD_REST_MS = 900; // the page was made ahead, and nobody has opened it (yet)
 const MOST_FACES = 24;
 
 /** `id`: the series has a page of its own. `items`: the films around this one; `films`: every one, with it. */
@@ -44,20 +45,28 @@ async function seriesOf(t: Title, profileId: string): Promise<Series | null> {
   };
 }
 
-export function useAround(t: Title, ready: boolean, profileId: string): Around {
+export function useAround(t: Title, ready: boolean, profileId: string, seen = true): Around {
   const [got, setGot] = useState(NOTHING);
   const {imdbId, isShow} = t;
+  const about = `${profileId}|${isShow}|${imdbId}`;
+  const asked = useRef('');
+  useEffect(
+    () => () => {
+      asked.current = '';
+    },
+    [],
+  );
   useEffect(() => {
-    if (!ready || !isImdbId(imdbId)) return;
-    let on = true;
+    if (!ready || !isImdbId(imdbId) || asked.current === about) return;
     const type = isShow ? 'series' : 'movie';
-    const add = (more: Partial<Around>) => on && setGot(g => ({...g, ...more}));
-    const off = whenSettled(() => {
+    const add = (more: Partial<Around>) => asked.current === about && setGot(g => ({...g, ...more}));
+    return whenSettled(() => {
+      asked.current = about;
       const faces = api.xray({type, imdbId}).then(x => {
         // (whoever made it comes first: a film's director, a show's maker)
         const makers = (x.crew || []).filter(c => /^(director|creator)$/i.test(c.job || '')).map(c => ({...c, role: c.job}));
-        const seen = new Set<string>();
-        add({people: [...makers, ...(x.cast || [])].filter(p => p.name && !seen.has(p.name) && !!seen.add(p.name)).slice(0, MOST_FACES)});
+        const known = new Set<string>();
+        add({people: [...makers, ...(x.cast || [])].filter(p => p.name && !known.has(p.name) && !!known.add(p.name)).slice(0, MOST_FACES)});
       }, () => {});
       const like = api.similar(type, imdbId, profileId).then(
         r => add({similar: (r.items || []).filter(m => m.imdbId && m.poster && m.imdbId !== imdbId).map(m => ({...m, source: 'stream' as const, cover: m.poster}))}),
@@ -65,12 +74,8 @@ export function useAround(t: Title, ready: boolean, profileId: string): Around {
       );
       const films = seriesOf(t, profileId).then(series => add({series}), () => {});
       Promise.all([faces, like, films]).then(() => add({done: true}));
-    }, REST_MS);
-    return () => {
-      on = false;
-      off();
-    };
+    }, seen ? REST_MS : AHEAD_REST_MS);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, imdbId, isShow, profileId]);
+  }, [ready, about, seen]);
   return got;
 }

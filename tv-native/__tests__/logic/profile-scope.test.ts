@@ -47,7 +47,8 @@ const PROFILE: Record<string, string[]> = {
   // [calendar-grid] the day picked on the month: Back from a title lands on it, the next profile starts fresh
   'phone/screens/Calendar.tsx': ['lastPick'],
   'phone/settings/server.ts': ['known'],
-  'prefetch.ts': ['profileId', 'idleTimer', 'idleRest', 'warmedSections', 'dwell', 'section'],
+  'prefetch.ts': ['profileId', 'idleTimer', 'idleRest', 'warmedSections', 'dwell', 'onCard', 'section', 'resting'],
+  'pageAhead.ts': ['old'],
   'realtime.ts': ['identity', 'lastActivity', 'lastLibraryMsg'],
   // [phone-remote] this TV as the profile's target (device_leave when the profile is left)
   'remote/target.ts': ['session'],
@@ -69,7 +70,10 @@ const PROFILE: Record<string, string[]> = {
 // file → variable → why it is NOT a profile's
 const DEVICE: Record<string, Record<string, string>> = {
   'useMyList.ts': {shown: 'how many pages show it now'},
-  'character.tsx': {byId: "a constant (Aurora's own faces, by their emoji)"},
+  'pageAhead.ts': {made: 'counts the pages made ahead, for their keys'},
+  'character.tsx': {byId: "a constant (Aurora's own faces, by their emoji)", pictures: "the app's own pictures of them"},
+  'glyph.ts': {sizes: 'a style per size of icon'},
+  'phone/ui/Icon.tsx': {arts: 'the icons, as the native view reads them'},
   'components/HeroTrailer.tsx': {late: 'about the line: how many trailers were not there in time'},
   // children mode (2026-11-11)
   'choose.ts': {SKIP: 'a constant (the rows Help me choose leaves out)'},
@@ -81,7 +85,8 @@ const DEVICE: Record<string, Record<string, string>> = {
   'phone/ui/Bone.tsx': {shown: 'how many waiting shapes are on the screen', loop: 'the one breath they all share'},
   'phone/ui/foot.ts': {standing: 'what stands above the dock on this phone', subs: 'listeners'},
   'phone/ui/Hero.tsx': {drawn: 'where the ink is in a drawn name, by its picture address'},
-  'phone/tabs.ts': {subs: 'listeners (the tab bar, the tab host)', reselect: 'listeners (a tab scrolls to its top)'},
+  'phone/touch.ts': {on: 'the finger that is down now'},
+  'phone/tabs.ts': {subs: 'listeners (the tab bar, the tab host)', soon: 'listeners (the tab host)', reselect: 'listeners (a tab scrolls to its top)'},
   'phone/offline/store.ts': {
     items: 'the copies saved on this phone — each tagged with its profile, and a profile is shown only its own',
     subs: 'listeners',
@@ -189,7 +194,7 @@ const DEVICE: Record<string, Record<string, string>> = {
     map: 'placeholders keyed by picture address; the server gates the pictures themselves',
     drawn: 'which pictures this run has drawn, by address',
   },
-  'components/Focusable.tsx': {rings: 'which elements can light a ring (the phone)', litRing: 'the one lit ring'},
+  'components/Focusable.tsx': {rings: 'which elements can light a ring (the phone)', litRing: 'the one lit ring', shadows: 'the few shadows there are, read once'},
   'components/NavRail.tsx': {railLinks: 'an id counter (the native rail’s link)'},
   'holdHint.ts': {known: 'whether this TV has said that a card can be held (AsyncStorage)', done: 'the same, once known', withdraw: 'how to take back the words that wait'},
   'components/Row.tsx': {pinShelf: 'which mounted shelf last held focus (shelfPin.ts) — a view’s identity, let go when that shelf unmounts'},

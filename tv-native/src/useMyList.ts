@@ -3,6 +3,7 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {api, HeroItem, ProfileState} from './api';
 import {Calendar, loadComingUp} from './calendar';
+import {sameItem} from './homeMerge';
 import {onHouseholdChanged} from './householdLive';
 import {finishedOf, freshShows, ListView, ordered} from './listOrder';
 import {onListChanged, sameTitle, setMyList} from './myList';
@@ -38,8 +39,18 @@ async function readList(profileId: string, first: boolean): Promise<MyListData> 
     first ? Promise.race([days, new Promise<null>(r => setTimeout(() => r(null), CALENDAR_WAIT))]) : null,
   ]);
   const was = kept || {cal: now, calAt: now ? Date.now() : 0};
-  return {items: list.items || [], state, cal: was.cal, calAt: was.calAt};
+  return {items: asBefore(kept?.items, list.items || []), state: sameItem(kept?.state, state) ? kept!.state : state, cal: was.cal, calAt: was.calAt};
 }
+/** What did not change is the same object still: its card is not made again. */
+const asBefore = (old: HeroItem[] | undefined, now: HeroItem[]) => {
+  if (!old) return now;
+  const by = new Map(old.map(i => [i.id, i]));
+  const items = now.map(i => {
+    const was = by.get(i.id);
+    return was && sameItem(was, i) ? was : i;
+  });
+  return items.length === old.length && items.every((x, n) => x === old[n]) ? old : items;
+};
 /** The page, read before it is opened: the first of what it shows then. */
 export async function warmMyList(profileId: string): Promise<HeroItem[]> {
   const who = turnOf;
@@ -66,6 +77,7 @@ export function useMyList(profileId: string, live: boolean) {
     };
   }, []);
   const show = useCallback((d: MyListData) => {
+    if (kept && d.items === kept.items && d.state === kept.state && d.cal === kept.cal) d = kept;
     kept = d;
     if (alive.current) setData(d);
   }, []);

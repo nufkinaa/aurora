@@ -20,6 +20,18 @@ export const setTab = (t: Tab) => {
   for (const fn of [...subs]) fn(t);
 };
 export const tabNow = () => current;
+/** A finger is on its place in the dock: its page is made before it lifts (screens/Tabs.tsx). */
+export const SOON_MS = 600;
+const soon = new Set<(t: Tab) => void>();
+export const tabSoon = (t: Tab) => {
+  if (t !== current) for (const fn of [...soon]) fn(t);
+};
+export const onTabSoon = (fn: (t: Tab) => void) => {
+  soon.add(fn);
+  return () => {
+    soon.delete(fn);
+  };
+};
 export const onReselect = (fn: (t: Tab) => void) => {
   reselect.add(fn);
   return () => {
@@ -43,8 +55,9 @@ export const useTab = () => {
 export const useVisits = (mine: Tab) => {
   const [n, setN] = useState(1);
   useEffect(() => {
+    const made = Date.now(); // (under the finger, a moment before it is opened: that is one visit)
     const came = (t: Tab) => {
-      if (t === mine) setN(x => x + 1);
+      if (t === mine && Date.now() - made > SOON_MS) setN(x => x + 1);
     };
     subs.add(came);
     return () => {
