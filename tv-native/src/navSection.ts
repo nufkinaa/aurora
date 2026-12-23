@@ -192,8 +192,8 @@ export const peekMe = (profileId: string): Profile | null => cache.get(profileId
 // photo or name is in the top bar at once, not on the next visit.
 const meSubs = new Set<(profileId: string) => void>();
 export const patchMe = (profileId: string, patch: Partial<Profile>) => {
-  const now = {...cache.get(profileId), ...patch};
-  if (now.id) cache.set(profileId, now as Profile); // (a whole record also where none could be read before)
+  const cur = cache.get(profileId);
+  if (cur) cache.set(profileId, {...cur, ...patch});
   meSubs.forEach(f => f(profileId));
 };
 
