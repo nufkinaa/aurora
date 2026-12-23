@@ -163,7 +163,9 @@ const atomicWriteSync = (file, text, { durable = true } = {}) => {
   let fd = null;
   try {
     fd = io.openSync(tmp, "w");
-    io.writeSync(fd, text);
+    // (on a disk that is just running full Linux writes a part, and says how much)
+    const bytes = Buffer.isBuffer(text) ? text : Buffer.from(text);
+    for (let at = 0; at < bytes.length;) at += io.writeSync(fd, bytes, at);
     if (durable) io.fsyncSync(fd);
     io.closeSync(fd);
     fd = null;

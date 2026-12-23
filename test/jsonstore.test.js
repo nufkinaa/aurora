@@ -581,3 +581,22 @@ test("the shapes the critical stores must have", () => {
   assert.match(js.SHAPES["sessions.json"]({ abc: "x" }), /not an object/);
   assert.match(js.SHAPES["settings.json"]([]), /not an object/);
 });
+
+test("a disk that takes only a part of a write (Linux, just before it is full) never leaves half a store", () => {
+  const dir = tmp();
+  const real = { ...I.io };
+  const s = new JsonStore(path.join(dir, "profiles.json"), DEFAULT_HOUSE);
+  try {
+    s.data = JSON.parse(JSON.stringify(HOUSE));
+    assert.equal(s.flush(), true);
+    // write(2): the first 100 bytes fit
+    I.io.writeSync = (fd, what, at = 0) => real.writeSync(fd, Buffer.isBuffer(what) ? what.subarray(at, at + 100) : Buffer.from(what).subarray(0, 100));
+    s.data.profiles[0].name = "אן";
+    assert.equal(s.flush(), true);
+    assert.deepEqual(JSON.parse(fs.readFileSync(s.filePath, "utf8")), s.data);
+  } finally {
+    Object.assign(I.io, real);
+    forget(s);
+    rm(dir);
+  }
+});
