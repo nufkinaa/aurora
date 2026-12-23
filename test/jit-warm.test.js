@@ -240,14 +240,18 @@ test("a request with nobody hanging up waits as it always did", async () => {
 
 // ---------- warm-up: the bounds ----------
 
-test("warm-up never takes, re-aims or adds to a job's producers", () => {
+test("warm-up never takes or re-aims a job's producer, and adds one only to a copy of a file that is here", () => {
   forget();
   const job = mkJob();
   const run = producer(job, 100, 104);
   // about to be made by the producer that is there
   assert.equal(jit.warmSegment(job.dir, job, fakeInput, 105), "coming");
-  // far from it: a viewer's request would re-aim or add a producer — a hint does neither
-  assert.equal(jit.warmSegment(job.dir, job, fakeInput, 0), "busy");
+  // far from it, in a film that is still being fetched
+  assert.equal(jit.warmSegment(job.dir, job, { ...fakeInput, url: "http://127.0.0.1:1/x" }, 0), "busy");
+  // …or that is encoded
+  const enc = mkJob({ enc: true });
+  producer(enc, 100, 104);
+  assert.equal(jit.warmSegment(enc.dir, enc, fakeInput, 0), "busy");
   assert.equal(run.killed, undefined);
   assert.equal(job.producers.length, 1);
   assert.equal(job.readers.length, 0, "a hint is nobody's reader");
@@ -374,6 +378,35 @@ test("real ffmpeg: a viewer who arrives while the warm-up is running keeps its p
     assert.ok(await until(() => fs.existsSync(jit.segPath(d, beyond, null)), 60000), `segment ${beyond} was made by the same producer`);
     assert.equal(job.gen, 1);
     assert.equal(job.broken, null);
+  } finally {
+    J.dropJob(d);
+    await media.remove(dir);
+    forget();
+  }
+});
+
+test("real ffmpeg: the pointer rests on another spot of a film that plays: that spot is made beside it, and the jump there ends the old one", { skip: media.skip }, async () => {
+  forget();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-jitwarm-real3-"));
+  J.setDeclinedFile(path.join(dir, "declined.json"));
+  const d = path.join(dir, "warm");
+  try {
+    const file = media.steady();
+    const buf = fs.readFileSync(file);
+    const entry = await jit.tableFor(`warm3-${Date.now()}`, media.rangeOf(buf), buf.length);
+    const input = { url: file, extra: [], fmt: null, vtagHvc1: false };
+    const job = jit.jobFor(d, entry);
+    const film = producer(job, 0, 1); // the viewer's own
+    const far = entry.table.length - 2;
+    assert.equal(jit.warmSegment(d, job, input, far), "started");
+    const hint = job.producers[1];
+    // the film plays on: neither is touched
+    jit.ensureSegment(d, job, input, 1, { gone: () => true });
+    assert.ok(hint.warm != null && !film.killed && job.producers.includes(film));
+    // the press
+    assert.ok(await jit.ensureSegment(d, job, input, far));
+    assert.equal(job.producers.includes(film), false);
+    assert.equal(job.gen, 1, "one start served the jump");
   } finally {
     J.dropJob(d);
     await media.remove(dir);

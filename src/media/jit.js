@@ -1066,7 +1066,7 @@ const advance = (dir, job, run) => {
     // here on the two would make the same segments. Its readers are the other one's now.
     // (What a producer decided before it is stopped is still published: the queue above
     // does not need the process.)
-    if (run.nextSeg < job.table.length && job.producers.some((o) => o !== run && o.fromSeg <= run.nextSeg && run.nextSeg <= o.nextSeg)) {
+    if (run.nextSeg < job.table.length && job.producers.some((o) => o !== run && o.warm == null && o.fromSeg <= run.nextSeg && run.nextSeg <= o.nextSeg)) {
       console.log(`[jit] producer ${path.basename(dir)} from seg${run.fromSeg} met another at seg${run.nextSeg}`);
       stopRun(job, run);
       return wake(job);
@@ -1410,8 +1410,14 @@ const ensureSegment = async (dir, job, input, k, { gone = null } = {}) => {
   }
   checkKept(dir, job, input);
   const reader = noteReader(job, k, now);
-  // a viewer is here: no warm-up bound applies, and what was speculative is theirs
-  for (const run of job.producers) promote(dir, job, run);
+  // a viewer is here: no warm-up bound applies, and what was speculative is theirs — unless
+  // it is another spot than the one they are at (warmSegment, a second beside the first)
+  const warm = job.producers.find((r) => r.warm != null);
+  if (warm && (job.producers.length < 2 || coversRun(warm, k))) {
+    promote(dir, job, warm);
+    // they jumped there: what was made for the spot they left ends, as in plan()
+    if (!contended(job, now)) for (const run of [...job.producers]) if (run !== warm && !waitedOn(job, run)) stopRun(job, run);
+  } else if (warm && !covering(job, k)) stopRun(job, warm); // they jumped elsewhere
   // A producer that was lowered to the idle priority for running far ahead
   // (lib/leadprio.js) is raised again HERE, by its reader's request. Not when it
   // publishes its next segment: at the idle priority on a busy machine it may publish
@@ -1514,8 +1520,9 @@ const ensureSegmentInner = async (dir, job, input, k, gone = null) => {
 // WARM-UP. A client that knows a start is coming (the pointer is on Play, or the
 // player is still loading its playlists) asks for the first segment with its own URL
 // and &warm=1. A hint can never cost a viewer anything:
-//  • only a job with no producer gets one (or with a warm-up nobody came for, which
-//    ends: the pointer moved on along the line), and it is nobody's reader;
+//  • a job with a producer gets one only when it copies a file that is here (half a second of
+//    one core, beside the film's own: the line's pointer rests somewhere), one at a time — a
+//    warm-up nobody came for ends — and it is nobody's reader;
 //  • it stops by itself WARM_AHEAD segments on, unless a real request arrives
 //    first, which makes it an ordinary producer;
 //  • an ENCODED rendition is warmed only while no encoder is running anywhere;
@@ -1533,7 +1540,8 @@ const warmSegment = (dir, job, input, k, now = Date.now()) => {
   if (fs.existsSync(segPath(dir, k, input.fmt))) return "ready";
   if (covering(job, k)) return "coming";
   for (const run of job.runs) if (k >= run.fromSeg && k < run.nextSeg) return "coming"; // on its way to disk
-  if (job.producers.length && !speculative(job)) return "busy";
+  const film = job.producers.filter((r) => r.warm == null).length;
+  if (film && (job.enc || /^https?:/.test(input.url) || film >= MAX_PRODUCERS_PER_JOB || extraCount() >= MAX_EXTRA_PRODUCERS + (job.producers.length > film ? 1 : 0))) return "busy";
   if (job.enc) {
     // Speculative work never takes room a viewer could want: only while nothing at all
     // is being encoded (cpuwork's viewer registry, any other warm-up), not while the
@@ -1550,7 +1558,7 @@ const warmSegment = (dir, job, input, k, now = Date.now()) => {
   while (warmStarts.length && now - warmStarts[0] > 60000) warmStarts.shift();
   if (warmStarts.length >= WARM_MAX_PER_MIN) return "throttled";
   warmStarts.push(now);
-  park(dir, job, "a warm-up for a spot that is no longer the one");
+  for (const old of [...job.producers]) if (old.warm != null) stopRun(job, old); // (another spot's)
   const run = startProducer(dir, job, input, k, { quiet: true });
   run.warm = k + WARM_AHEAD * (job.per || 1);
   return "started";
