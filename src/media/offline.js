@@ -781,12 +781,15 @@ const onReady = (fn) => { readyListeners.add(fn); return () => readyListeners.de
 
 // Nothing from ffmpeg for STALL_MS, and not paused on purpose: stopped, as a failure
 // the phone can show.
+let looked = Date.now();
 const checkStalls = (now = Date.now()) => {
   const stopped = [];
+  const slept = now - looked > 3 * 60 * 1000; // (the computer, and ffmpeg with it: that time was no silence)
+  looked = now;
   for (const key of [lanes.copy, lanes.encode]) {
     const job = key ? jobs.get(key) : null;
     if (!job || job.state !== "working" || !job.child || job.stalled) continue;
-    if (job.place && typeof job.place.paused === "function" && job.place.paused()) { job.lastOutputAt = now; continue; }
+    if (slept || (job.place && typeof job.place.paused === "function" && job.place.paused())) { job.lastOutputAt = now; continue; }
     if (now - (job.lastOutputAt || job.startedAt || now) < require("./prepared").stallAfter(job.progress || 0)) continue;
     job.stalled = true;
     console.warn(`[offline] ${key.replace("|", " at ")} made no progress for ${Math.round(STALL_MS / 60000)} minutes — stopping it`);

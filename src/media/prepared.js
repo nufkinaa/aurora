@@ -225,7 +225,11 @@ const start = async (job, { threads = 0 } = {}) => {
     }
   });
   if (child.stderr) child.stderr.on("data", (d) => { st.lastOutputAt = seams.now(); st.err = (st.err + d.toString()).slice(-600); });
+  let looked = startedAt;
   const stall = setInterval(() => {
+    const slept = seams.now() - looked > 90 * 1000; // (the computer, and ffmpeg with it: that time was no silence)
+    looked = seams.now();
+    if (slept) st.lastOutputAt = looked;
     if (st.paused || st.stopped) return;
     if (seams.now() - st.lastOutputAt > stallAfter(st.progress)) { st.stuck = true; st.stopped = "it made no progress"; try { child.kill("SIGKILL"); } catch {} }
   }, 30 * 1000);

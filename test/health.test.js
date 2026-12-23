@@ -231,6 +231,40 @@ test("backup freshness: 48 hours is the line; a new install gets 48 hours of gra
   assert.equal(decideBackup({ enabled: true, newestAt: now - 30 * HOUR }, now, thresholds({ backupMaxAgeHours: 24 })).level, "warn");
 });
 
+test("after a weekend off or asleep the old backup is no alarm: the day's is made first — and is one if it is not", async (t) => {
+  const config = require("../src/config");
+  const backup = require("../src/lib/backup");
+  const live = health._internals.live;
+  const was = { store: live.store, latest: new Map(live.latest), lastRunAt: live.lastRunAt, backAt: live.backAt, backup: live.backup, on: config.BACKUPS };
+  let now = 1.8e12;
+  let newest = now - 60 * HOUR;
+  t.mock.method(Date, "now", () => now);
+  t.mock.method(backup, "newestVerifiedAt", async () => newest);
+  t.after(() => {
+    Object.assign(live, { store: was.store, lastRunAt: was.lastRunAt, backAt: was.backAt, backup: was.backup });
+    live.latest.clear();
+    for (const [k, v] of was.latest) live.latest.set(k, v);
+    config.BACKUPS = was.on;
+  });
+  config.BACKUPS = true;
+  Object.assign(live, { lastRunAt: 0, backAt: 0, backup: { at: 0, newestAt: null } });
+  live.store = { data: { firstSeenAt: 1, boots: [], checks: {}, events: [] }, save() {}, flush() {} };
+  const said = () => live.store.data.events.filter((e) => e.id === "backup-stale").map((e) => e.type);
+  const minutes = async (n) => { for (let i = 0; i < n; i++) { now += MIN; await health.run(); } };
+  await minutes(8); // switched on
+  assert.deepEqual(said(), []);
+  newest = now;
+  await minutes(12); // the daily round made one
+  assert.equal(live.store.data.checks["backup-stale"].level, "ok");
+  now += 60 * HOUR; // it slept
+  await minutes(80);
+  assert.deepEqual(said(), []);
+  await minutes(20); // …and still there is none
+  assert.deepEqual(said(), ["alert"]);
+  // one that failed is said at once
+  assert.equal(decideBackup({ enabled: true, newestAt: now - 60 * HOUR, backAt: now - MIN, lastError: "ENOSPC" }, now, T).level, "warn");
+});
+
 test("restarts: three boots in ten minutes is a crash loop; older boots do not count", () => {
   const now = 1e12;
   assert.equal(decideRestarts({ boots: [now], crashes: 0 }, now, T).level, "ok");

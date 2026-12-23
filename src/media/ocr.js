@@ -15,6 +15,11 @@ const queue = [];
 const queued = new Set();
 let running = null;
 
+// A film that failed is tried again a day later, three times in all: its drive may have sent
+// nothing for a while, or the machine been out of memory.
+const TRIES = 3;
+const RETRY_MS = 24 * 3600 * 1000;
+
 const enqueue = (videoPath, displayName) => {
   if (!config.ocrAvailable || !config.AUTO_OCR) return;
   if (queued.has(videoPath) || running === videoPath) return;
@@ -27,10 +32,11 @@ const enqueue = (videoPath, displayName) => {
     return;
   }
   const prev = failed.data[videoPath];
-  if (prev && prev.mtime === mtime) return; // don't retry unchanged failures
+  const tries = prev && prev.mtime === mtime ? prev.tries || 1 : 0;
+  if (tries >= TRIES || (tries && Date.now() - Date.parse(prev.at) < RETRY_MS)) return;
 
   queued.add(videoPath);
-  queue.push({ videoPath, displayName, mtime });
+  queue.push({ videoPath, displayName, mtime, tries });
   processQueue();
 };
 
@@ -78,6 +84,7 @@ const runJob = (job, place) => {
     } else {
       failed.data[job.videoPath] = {
         mtime: job.mtime,
+        tries: job.tries + 1,
         at: new Date().toISOString(),
         error: output.trim().slice(-300),
       };

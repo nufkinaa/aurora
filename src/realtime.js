@@ -215,7 +215,12 @@ const broadcastSoon = (data) => {
   if (p.timer && p.timer.unref) p.timer.unref();
 };
 // The one every caller means.
-const libraryUpdated = () => broadcastSoon({ type: "library_updated" });
+let toldOf = null; // the library that was last told of: its version, and that of the IMDb ids on it
+const libraryNow = () => { try { return `${require("./media/scanner").index.version}|${require("./media/imdb").version()}`; } catch { return null; } };
+const libraryUpdated = () => { toldOf = libraryNow(); broadcastSoon({ type: "library_updated" }); };
+// After work nobody waits for (the background's rescans, the ten-minute one): said when the
+// library is another one than was last told of, and only then.
+const libraryMoved = () => { if (libraryNow() !== toldOf) libraryUpdated(); };
 
 // One payload PER CLIENT (fn(client) → data, or null to skip that socket): download
 // updates say "mine" to the requester and nothing about who asked to everyone else.
@@ -917,6 +922,7 @@ module.exports = {
   broadcastAll,
   broadcastSoon,
   libraryUpdated,
+  libraryMoved,
   broadcastEach,
   sendTo,
   broadcastAdmins,

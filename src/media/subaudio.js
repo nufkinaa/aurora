@@ -98,6 +98,7 @@ const save = (sub, videoPath, audio, source, result, ms) => {
     source,
     at: new Date(deps.now()).toISOString(),
     ms,
+    ...(isError({ result }) ? { tries: isError(entryFor(sub)) ? (entryFor(sub).tries || 1) + 1 : 1 } : {}),
     result: result ? { ...result, byScale: undefined, words: audiosync.describe(result) } : null,
   };
   // a background job's result: a burst of them is one write (at most 30 s
@@ -175,9 +176,16 @@ const queue = []; // { video, audio, subs: [sub], hebrew: bool }
 const queuedVideos = new Set();
 let running = null;
 
+// A film that could not be listened to is tried again a day later, three times in all: its
+// drive may have sent nothing for a while, or the machine been out of memory.
+const TRIES = 3;
+const RETRY_MS = 24 * 3600 * 1000;
+const isError = (e) => !!(e && e.result && e.result.verdict === "error");
+const worthAnother = (e) => isError(e) && (e.tries || 1) < TRIES && deps.now() - Date.parse(e.at) >= RETRY_MS;
+
 const needsWork = (sub, videoPath) => {
   const e = store.data[keyOf(sub)];
-  if (!e) return true;
+  if (!e || worthAnother(e)) return true;
   if (e.source === "resync" || e.source === "undo") return !(e.subMtime === subMtime(sub) && e.videoMtime === mtimeOf(videoPath));
   return !fresh(e, sub, videoPath);
 };
@@ -208,6 +216,7 @@ const runJob = async (job) => {
   try {
     ({ speech } = await deps.speech().timeline(job.video, { audio }));
   } catch (e) {
+    // a day later once more, three times in all (worthAnother); after that
     // not tried again until the film or the subtitle changes
     for (const sub of job.subs) save(sub, job.video, audio, "auto", { verdict: "error", apply: false, why: e.message }, deps.now() - t0);
     throw e;

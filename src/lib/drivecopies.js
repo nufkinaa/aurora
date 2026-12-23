@@ -250,6 +250,13 @@ const run = ({ force = false, why = "the daily copy" } = {}) => {
     const { time } = getSettings();
     const all = (await targets()).filter((t) => !t.covered);
     const due = all.filter((t) => force || isDue(driveState(t.id), now, time));
+    // (every one of them is away or being tuned: noted, and no archive of everything is made for nobody)
+    if (due.length && !due.some((t) => t.answering && !t.paused)) {
+      for (const t of due) await copyTo(t, null, now);
+      loadState().lastRun = { at: now, ok: true, why, made: 0, skipped: due.length, failed: 0, drives: due.length };
+      saveState();
+      return loadState().lastRun;
+    }
     if (!due.length) return { made: 0, skipped: 0, failed: 0, drives: 0 };
     let staged;
     try {
