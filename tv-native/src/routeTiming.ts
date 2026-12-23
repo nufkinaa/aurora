@@ -20,7 +20,7 @@
 // were meaningless.
 import {lastNavAt} from './navLock';
 import {track} from './usage';
-import {navPaint, setScreen} from './telemetry';
+import {leftSince, navPaint, setScreen} from './telemetry';
 
 type Visit = {r: string; key: string; at: number; sent: boolean};
 let cur: Visit | null = null;
@@ -41,7 +41,7 @@ declare const performance: {now: () => number};
 
 const send = (v: Visit, timed: boolean, now: number) => {
   v.sent = true;
-  if (timed) {
+  if (timed && !leftSince(v.at)) {
     const ms = Math.max(0, Math.min(CAP_MS, now - v.at));
     track('route', {r: v.r, ms});
     // the same measurement, to the timings store (docs/analytics.md `nav_paint`:

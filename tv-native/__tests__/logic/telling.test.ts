@@ -5,6 +5,8 @@ type Fn = (...a: any[]) => any;
 type Tel = {s?: 1; e?: {k: string; m: string; n: number; c?: Record<string, number>}[]; t?: [string, number, string?][]; u?: [string, string, string, number, 1?][]};
 type Batch = {profile: string; events: {n: string; p: Record<string, unknown>}[]; tel?: Tel};
 
+jest.setTimeout(30000); // (the first start loads half the app, on a PC that may be busy)
+
 let sent: Batch[] = [];
 // what the server says to the next batch: a status, with its headers, or null when it is not there
 let answer: () => {status: number; headers?: Record<string, string>} | null = () => ({status: 200});
@@ -549,4 +551,46 @@ test.each([
   await wait(100);
   await tell();
   expect(timed('gate_home')).toEqual(want);
+});
+
+test('a page, a start or a seek that the app was left in the middle of is not timed: the time away is nobody’s wait', async () => {
+  const {tel, enter, app, tell} = boot();
+  const {routeShown, routeStarted} = require('../../src/routeTiming') as typeof import('../../src/routeTiming');
+  const away = async () => {
+    app('background');
+    await wait(60000);
+    app('active');
+    await wait(300);
+  };
+  enter('ann');
+  routeStarted('tv:home', 'h1');
+  await wait(400);
+  await away(); // (another app was opened before Home was there)
+  tel.homeUsable();
+  routeShown('h1', true);
+  tel.firstPoster();
+  await wait(100);
+  routeStarted('tv:player', 'p1');
+  tel.playFirstFrame(900, {});
+  await wait(5000);
+  tel.seekStarted(600);
+  await away();
+  tel.seekResumed(600);
+  await tell();
+  const all = () => sent.flatMap(b => b.tel?.t || []).map(t => t.slice(0, 2));
+  const pages = () => sent.flatMap(b => b.events).filter(e => e.n === 'route').map(e => e.p);
+  expect(all()).toEqual([['play_first_frame', 900]]);
+  expect(pages()).toEqual([{r: 'tv:home'}]);
+  // (what was asked for after it is, and an update that came down meanwhile too)
+  sent = [];
+  routeStarted('tv:detail', 'd1');
+  await wait(500);
+  routeShown('d1', true);
+  tel.tmValue('update_download', 90000);
+  await tell();
+  expect(all()).toEqual([
+    ['nav_paint', 500],
+    ['update_download', 90000],
+  ]);
+  expect(pages()).toEqual([{r: 'tv:player'}, {r: 'tv:detail', ms: 500}]);
 });

@@ -337,6 +337,7 @@ const DEVICE: Record<string, Record<string, string>> = {
     day: 'the day the box’s kinds of error are counted for',
     active: 'the app is in front',
     activeSince: 'the app is in front',
+    leftAt: 'when the app last left the screen',
     runState: 'how the last run ended',
     navAt: 'when the screen on show was asked for',
     navOnce: 'which timings this screen has given',

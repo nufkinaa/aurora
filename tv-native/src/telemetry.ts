@@ -75,9 +75,13 @@ export const setOff = (v: boolean) => {
   off = v;
   if (v) clear();
 };
+let leftAt = -Infinity; // when the app last went out of sight
+/** Was the app left after this moment? What it was left in the middle of is not timed: nobody waited for it. */
+export const leftSince = (at: number) => at <= leftAt;
 {
   const value = timers.value.bind(timers);
-  timers.value = (name: string, ms: number, dim?: string) => (off ? null : value(name, ms, dim));
+  // (an update goes on meanwhile)
+  timers.value = (name: string, ms: number, dim?: string) => (off || (leftSince(now() - ms) && !name.startsWith('update_')) ? null : value(name, ms, dim));
 }
 
 /** usage.ts: "call me when there is something to carry", this build's version, and which app this is. */
@@ -317,6 +321,7 @@ AppState.addEventListener('change', s => {
     markRun(inPlayer ? 'play' : 'fg');
   } else {
     playFreezeOver();
+    leftAt = now();
     markRun('bg');
   }
 });

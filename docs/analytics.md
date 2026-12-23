@@ -93,7 +93,7 @@ Client limits: one entry per kind (repeats count up), 40 kinds a session (an app
 
 ### Timings (`tel.t`)
 
-`[name, milliseconds, split]`. The same names and the same definitions on the website and the TV, so the two compare.
+`[name, milliseconds, split]`. The same names and the same definitions on the website and the TV, so the two compare. In the apps, what the app was left in the middle of (another app, the TV switched off) is not timed; an update is.
 
 | Name | From → to | Split |
 |---|---|---|
