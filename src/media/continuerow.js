@@ -313,11 +313,12 @@ const pick = (entries, deps, { max = MAX_ITEMS, now = Date.now() } = {}) => {
       add(card, e, itemId);
       continue;
     }
-    // Up next taken off with ✕: the show's id -> that episode ("stream|tt…|season|episode",
-    // or the id its file had).
+    // Up next taken off with ✕, until the show is watched again: the show's id -> that
+    // episode, "stream|when|season|episode" (or as it was filed once, with no time:
+    // "stream|tt…|season|episode", or the id its file had).
     const off = (id, ep) => {
       const v = String(upNextDismissed[show.id] || "");
-      return v === id || (v.startsWith("stream|") && v.endsWith(`|${ep.season}|${ep.episode}`));
+      return v === id || (v.startsWith("stream|") && v.endsWith(`|${ep.season}|${ep.episode}`) && !(Number(v.split("|")[1]) < prog.updatedAt));
     };
     // Finished — or not, but its file has left the disk: the next episode not
     // yet seen (for the vanished half-watched one, that same episode first).

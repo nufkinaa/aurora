@@ -469,6 +469,24 @@ test("profiles: the ✕ on an up-next card files the episode, not the file it ha
   store.data.profiles.pop();
 });
 
+test("taken off \"until you watch it again\": watched again, the next episode is offered again", () => {
+  const { store } = profiles._internals;
+  const { index } = require("../src/media/scanner");
+  store.data.profiles.push({ id: "p-y", name: "y", color: "#888", avatar: "x" });
+  const { shows } = index;
+  index.shows = [SILO];
+  index.version++;
+  try {
+    for (const [seen, next, how] of [["silo-s1e2", "silo-s1e3", {}], ["silo-s1e6", "stream|tt14688458|1|7", real]]) {
+      profiles.dismissUpNext("p-y", "silo", next);
+      const { upNextDismissed } = profiles.stateOf("p-y");
+      const watched = (when) => ids(at({ [seen]: row(3000, 3000, when) }, { ...how, upNextDismissed }));
+      assert.deepEqual(watched(ago(1)), [], next);
+      assert.deepEqual(watched(Date.now() + 60e3), [next], `${seen} once more, after that`);
+    }
+  } finally { index.shows = shows; index.version++; store.data.profiles.pop(); }
+});
+
 test("half a film seen as a stream, and its file is here but nobody knows its IMDb number yet: the card stays", () => {
   const s = { id: "torrent|ar|0", type: "movie", title: "Arrival", year: 2016, imdbId: "tt2543164" };
   const view = { [s.id]: row(800, 6982, 300) };
