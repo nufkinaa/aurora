@@ -64,6 +64,20 @@ test('a stream is kept by its own address, whatever sound would be asked for now
   expect(asked).toEqual([uri().replace(/&g=\d+$/, '')]);
 });
 
+test('a stream cut short that cannot be had again: the film stopped, it is not over', async () => {
+  await onServer();
+  const was = uri();
+  stream = null;
+  await act(async () => mockVideo.props.onEnd());
+  await wait(1000);
+  expect(said()).toContain('Playback stopped');
+  stream = 200;
+  await press('Try again');
+  await wait(500);
+  expect(uri()).not.toBe(was);
+  expect(uri()).toMatch(/hls.f1.1\d\d\d.index.m3u8.v=copy/);
+});
+
 describe('the server starts again under its own stream', () => {
   test('a no at once is asked again every two seconds: there within two of the server', async () => {
     await onServer();

@@ -101,6 +101,7 @@ export const addRepair = (p: Session) => {
     stopTimers();
     if (!p.s.stop) p.mark('stop-card', {kind, at: Math.round(spot()), app: APP_ID});
     p.set({stop: kind, controls: false, panel: null, skip: null});
+    p.stall.lastCt = p.cur; // (it moved until now: that is not the film coming back)
     quiet = setTimeout(p.quietTry, CARD_RETRY_MS);
   };
   // Every half minute behind the card, and at once when the server is heard of again.

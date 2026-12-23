@@ -143,7 +143,9 @@ export const addEvents = (p: Session) => {
         p.startStreamAt(base, p.cur, p.codec).then(ok => {
           if (ok || p.gone) return;
           p.set({buffering: false});
-          p.filmOver();
+          // (not to be had: it stopped, it is not over)
+          if (p.isTorrent) p.filmOver();
+          else p.stopped('stream');
         });
         return;
       }
