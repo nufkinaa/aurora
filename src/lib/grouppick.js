@@ -412,7 +412,7 @@ const create = (actor, settings = {}, { device, role, app } = {}) => {
   if (!actor || !actor.profileId) return err(400, "who is starting it?");
   // one session at a time per person and device: starting again ends the old one
   for (const s of sessions.values()) {
-    if (s.hostKey === memberKey(actor.profileId, device) && s.phase !== "ended" && s.phase !== "chosen") endSession(s, "A new session was started");
+    if ((s.hostWas || s.hostKey) === memberKey(actor.profileId, device) && s.phase !== "ended" && s.phase !== "chosen") endSession(s, "A new session was started");
   }
   const code = newCode();
   if (!code) return err(503, "No free codes right now — try again in a minute");

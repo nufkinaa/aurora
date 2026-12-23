@@ -437,6 +437,24 @@ test("session: the one who opened it is away: somebody who is here can start, un
   assert.equal(gp.get(s2.code, P("ben"), "y").session.you.host, true, "Ben is here");
 });
 
+test("session: one device, one room of its own, also when somebody else leads it meanwhile", () => {
+  fresh();
+  const { session: s } = gp.create(P("elia", "Elia"), {}, { device: "ph" });
+  gp.join(P("dana", "Dana"), s.code, { device: "a" });
+  gp.watch(s.code, "dana", "a", +1);
+  clockNow += 76000;
+  gp.tick();
+  assert.equal(gp.get(s.code, P("dana"), "a").session.you.host, true);
+  // Dana opens one of her own: Elia's goes on without her
+  gp.create(P("dana", "Dana"), {}, { device: "a" });
+  assert.equal(gp.get(s.code, P("elia"), "ph").session.phase, "lobby");
+  clockNow += 76000;
+  gp.tick();
+  // Elia opens a new one: the old one is over
+  gp.create(P("elia", "Elia"), {}, { device: "ph" });
+  assert.equal(gp.get(s.code, P("dana"), "a").session.phase, "ended");
+});
+
 test("session: someone in the room coming back after Play sees the pick; a newcomer is told it is decided", () => {
   fresh();
   const { session: s } = gp.create(P("elia", "Elia"), {}, { device: "tv", role: "screen", app: "tv" });
