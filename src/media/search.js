@@ -59,7 +59,12 @@ const hetitlesLib = lazy(require, "./hetitles");
 
 // ---------- normalisation ----------
 // (Hebrew: no vowel points or geresh, final letters folded — media/hebrew.js)
-const norm = (s) => baseNorm(heb.fold(String(s || "")).replace(/&/g, " and "));
+// (most names are plain words and need none of it: tens of thousands an index)
+const PLAIN = /^[A-Za-z0-9]+(?: [A-Za-z0-9]+)*$/;
+const norm = (s) => {
+  const text = String(s || "");
+  return PLAIN.test(text) ? text.toLowerCase() : baseNorm(heb.fold(text).replace(/&/g, " and "));
+};
 const ARTICLES = new Set(["the", "a", "an"]);
 const ROMAN = { ii: "2", iii: "3", iv: "4", vi: "6", vii: "7", viii: "8", ix: "9" };
 const NUMWORD = { one: "1", two: "2", three: "3", four: "4", five: "5", six: "6", seven: "7", eight: "8", nine: "9", ten: "10" };
@@ -198,7 +203,7 @@ const wordHits = (qw, qm, t) => {
     if (tw.startsWith(qw)) return true;
     if (digits) continue;
     if (bits(qm & ~t.wm[i]) > b) continue; // letters the title word does not have: more than the budget
-    if (b > 0 && editWithin(qw, tw, b)) return true;
+    if (b > 0 && bits(t.wm[i] & ~qm) <= b && editWithin(qw, tw, b)) return true;
     if (n === 3 && tw.length === 3 &&
       ((qw[0] === tw[1] && qw[1] === tw[0] && qw[2] === tw[2]) || (qw[0] === tw[0] && qw[1] === tw[2] && qw[2] === tw[1]))) return true;
     if (n >= 4 && tw.includes(qw)) return true;
@@ -208,12 +213,12 @@ const wordHits = (qw, qm, t) => {
 // How well one spelling of the query matches one spelling of a title.
 // `fuzzy: false` stops at the exact tiers (episode and character names).
 const tierView = (q, t, fuzzy = true) => {
-  if (!q.s || !t.s) return 0;
-  // Most titles are told apart here, before any string is compared: letters the query
+  // Most titles are told apart here, before any string is looked at: letters the query
   // has (its article aside) that the title does not. Any at all rules out every tier
   // but a typo, and a typo allows only so many.
   const lacks = q.am & ~t.m;
   if (lacks && (!fuzzy || bits(lacks) > slipsOf(q))) return 0;
+  if (!q.s || !t.s) return 0;
   if (q.s === t.s || q.a === t.a || (q.q.length >= 3 && q.q === t.q)) return 1000;
   // (the TITLE's article never counts: "sopr" → The Sopranos. The QUERY's is only set
   // aside once three letters follow it: "the o" is the start of "The Office", not of
@@ -233,6 +238,7 @@ const hasWords = (text, words) => {
   }
   return false;
 };
+const hasEvery = (text, words) => { for (const w of words) if (!hasWords(text, w)) return false; return true; };
 const everyIsWord = (qw, tw) => { for (const w of qw) if (!tw.includes(w)) return false; return true; };
 const startsOne = (w, tw) => { for (const x of tw) if (x.startsWith(w)) return true; return false; };
 const everyStarts = (qw, tw) => { for (const w of qw) if (!startsOne(w, tw)) return false; return true; };
@@ -247,6 +253,8 @@ const runTogether = (qq, t) => {
   for (const w of t.w) edges.push(edges[edges.length - 1] + w.length);
   return t.w.some((w, i) => t.q.startsWith(qq, edges[i]) && (w.length > 1 || edges.includes(edges[i] + qq.length)));
 };
+// (one slip apart, two strings share one of their first two letters)
+const nearStart = (a, b) => a[0] === b[0] || a[1] === b[1] || a[0] === b[1] || a[1] === b[0];
 const tierInside = (q, t, fuzzy, L) => {
   if ((q.m & ~t.m) === 0) {
     // (every letter of the query is in the title: the only way these can hold)
@@ -264,9 +272,11 @@ const tierInside = (q, t, fuzzy, L) => {
   // every word a typo of (or inside) a title word
   if (everyHits(q, t)) return 600;
   if (L >= 5 && missing <= 1 && t.d.startsWith(q.d)) {
-    for (const full of [t.q, t.aq])
+    for (const full of [t.q, t.aq]) {
+      if (!nearStart(q.q, full)) continue;
       for (const n of [L, L - 1, L + 1])
         if (full.length > n && editWithin(q.q, full.slice(0, n), 1)) return 580;
+    }
   }
   return 0;
 };
@@ -384,9 +394,11 @@ const GENERIC_EPISODE = /^(episode|chapter|part|ep|pilot)?\s*\d*$/;
 
 // Which of the index's people the query names, and how well: worked out once
 // per query over the distinct names (thousands), not once per title per name.
+// `Q.ptIn`: the titles that have any of them.
 const personTiers = (Q) => {
   if (Q.pt && Q.ptOf === index) return Q.pt;
   const out = new Map();
+  Q.ptIn = new Set();
   const L = Q.len;
   if (index && L >= 3) {
     const q = Q.f.raw;
@@ -397,7 +409,9 @@ const personTiers = (Q) => {
       if (missing && (!fuzzy || bits(missing) > 2)) continue;
       const e = tierView(q, p.v, fuzzy);
       const t = e >= 1000 ? 420 : L >= 4 && e >= 760 ? 400 : L >= 6 && e >= 600 && e < 700 ? 380 : 0;
-      if (t) out.set(p.v.s, t);
+      if (!t) continue;
+      out.set(p.v.s, t);
+      for (const key of p.keys) Q.ptIn.add(key);
     }
   }
   Q.pt = out;
@@ -426,8 +440,8 @@ const soundScore = (Q, d, strong = false) => {
 
 // An episode's name, as little of it as there can be (a library has tens of
 // thousands): the name, what it is compared as, its letters. The rest of what
-// tierView reads is made for the few a query could be the start of, or have a whole
-// word of. "Episode 3" is not a name.
+// tierView reads is made for the few a query could be the start of, or has all its
+// words in. "Episode 3" is not a name.
 const episodeNames = (list) => {
   const out = [];
   const have = new Set();
@@ -440,29 +454,30 @@ const episodeNames = (list) => {
   return out;
 };
 const seasonEpisodes = (seasons) => (seasons || []).flatMap((se) => (se.episodes || []).map((e) => ({ s: e.season || se.number, e: e.episode, title: e.title })));
-const episodeTier = (q, ep) => {
-  if (q.am & ~ep.m) return 0;
-  const { n } = ep;
-  if (!n.includes(q.w[0])) {
-    const c = q.s.charCodeAt(0);
-    const c2 = q.a.charCodeAt(0);
-    const at = n.startsWith("the ") ? 4 : n.startsWith("an ") ? 3 : n.startsWith("a ") ? 2 : n.charCodeAt(0) === 0x5d4 ? 1 : 0;
-    const x = n.charCodeAt(0);
-    const y = n.charCodeAt(at);
-    if (x !== c && y !== c && x !== c2 && y !== c2) return 0;
+// Does `n` go on from `i` with these letters, its spaces aside?
+const goesOn = (n, i, letters) => {
+  for (let k = 0; k < letters.length; i++) {
+    const c = n.charCodeAt(i);
+    if (c !== 32 && c !== letters.charCodeAt(k++)) return false;
   }
+  return true;
+};
+// (0 as well for what scoreDoc has no use for: anything under 800)
+const episodeTier = (q, { n }) => {
+  const at = n.startsWith("the ") ? 4 : n.startsWith("an ") ? 3 : n.startsWith("a ") ? 2 : n.charCodeAt(0) === 0x5d4 ? 1 : 0;
+  if (!goesOn(n, 0, q.q) && !goesOn(n, at, q.q) && !goesOn(n, at, q.aq) && !hasEvery(n, q.w)) return 0;
   return tierView(q, mkView(n.split(" ")), false);
 };
 
-// A synopsis (and the genres) as " word word word ", kept for as long as the
+// A synopsis (and the genres) as "word word word", kept for as long as the
 // title's synopsis stays the same: the index is rebuilt far more often.
 const synCache = new Map(); // doc key -> { of, g, text }
 const synOf = (d) => {
-  if (d.syn) return d.syn;
+  if (d.syn !== null) return d.syn;
   const g = (d.genres || []).join(" ");
   let hit = synCache.get(d.key);
   if (!hit || hit.of !== d.synopsis || hit.g !== g) {
-    hit = { of: d.synopsis, g, text: ` ${norm(`${d.synopsis || ""} ${g}`)} ` };
+    hit = { of: d.synopsis, g, text: norm(`${d.synopsis || ""} ${g}`) };
     if (synCache.size >= FORMS_MAX) synCache.clear();
     synCache.set(d.key, hit);
   }
@@ -470,11 +485,9 @@ const synOf = (d) => {
   return d.syn;
 };
 const inSynopsis = (Q, d) => {
-  if (!Q.synWords) Q.synWords = Q.f.raw.w.filter((w) => !STOP.has(w)).map((w) => ` ${w} `);
+  if (!Q.synWords) Q.synWords = Q.f.raw.w.filter((w) => !STOP.has(w));
   if (!Q.synWords.length) return false;
-  const text = synOf(d);
-  for (const w of Q.synWords) if (!text.includes(w)) return false;
-  return true;
+  return hasEvery(synOf(d), Q.synWords);
 };
 
 // Everything that can match in one document. Returns null for no match.
@@ -495,8 +508,12 @@ const scoreDoc = (Q, d, titlesOnly = false) => {
   if (titlesOnly) return best === NOTHING ? null : best;
   const L = Q.len;
   if (L >= 3 && best.tier < 520 && d.eps) {
-    for (const ep of d.eps) {
-      const e = episodeTier(Q.f.raw, ep);
+    const q = Q.f.raw;
+    const letters = d.epLetters || (d.epLetters = Int32Array.from(d.eps, (ep) => ep.m));
+    for (let i = 0; i < letters.length; i++) {
+      if (q.am & ~letters[i]) continue;
+      const ep = d.eps[i];
+      const e = episodeTier(q, ep);
       const t = e >= 1000 ? 520 : L >= 4 && e >= 900 ? 500 : L >= 4 && e >= 800 ? 480 : 0;
       if (t > best.tier) {
         best = { tier: t, ym: 0, lit: 0, kind: "episode", label: `S${ep.s} E${ep.e} · ${ep.title}` };
@@ -506,7 +523,7 @@ const scoreDoc = (Q, d, titlesOnly = false) => {
   }
   if (L >= 3 && best.tier < 420 && d.people.length) {
     const hits = personTiers(Q);
-    if (hits.size) {
+    if (Q.ptIn.has(d.key)) {
       for (const p of d.people) {
         const t = hits.get(p.v.s);
         if (t > best.tier) best = { tier: t, ym: 0, lit: 0, kind: "person", label: p.name };
