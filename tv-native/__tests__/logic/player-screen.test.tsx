@@ -42,6 +42,24 @@ describe('while it plays', () => {
     expect(awake()).toBe(true);
   });
 
+  // (the library hears a change of this at once: its patch, test/tv-patches.test.js)
+  test('watching together, begun over a film that stands, keeps the TV awake; when it is over the TV may sleep', async () => {
+    const awake = () => mockVideo.props.preventsDisplaySleepDuringVideoPlayback;
+    await open(film);
+    await start(300);
+    await key('select');
+    expect(awake()).toBe(false);
+    await key('menu');
+    await press('Watch together');
+    await press('Start with a code');
+    await told('party_created', {party: {code: 'ABCD', item: {id: 'f1'}, host: {id: 'h', name: 'Dana'}, you: 'h', members: [{id: 'h', name: 'Dana'}], now: Date.now(), state: {at: Date.now(), playing: false, position: 300}}});
+    expect(mockVideo.props.paused).toBe(true);
+    expect(awake()).toBe(true);
+    await told('party_ended', {code: 'ABCD'});
+    expect(mockVideo.props.paused).toBe(true);
+    expect(awake()).toBe(false);
+  });
+
   test('an arrow steps ten seconds and one seek is made; Back takes the marker back', async () => {
     await open(film);
     await start();
