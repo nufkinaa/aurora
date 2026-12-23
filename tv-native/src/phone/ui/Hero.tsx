@@ -30,8 +30,10 @@ export const useHeroHeight = () => {
 };
 
 /** Home's. What somebody is in the middle of stands whole under it, over the dock, so it has what that leaves:
- *  on a small one its words draw closer. The story is for a tablet's width. (A phone on its side has no room for both.) */
-export type HomeHero = {h: number; low: boolean; story: boolean};
+ *  on a small one its words draw closer (`low`), on the smallest still more (`least`: the name keeps clear of the
+ *  bar over it). The story is for a tablet's width. (A phone on its side has no room for both.) */
+export type Low = false | 'low' | 'least';
+export type HomeHero = {h: number; low: Low; story: boolean};
 const ROW = 22 + 30 + 6 + GOING_WORDS + 12; // the gap, the heading, the cards' own air, their words, a breath
 export const useHomeHero = () => {
   const {width, height} = useWindowDimensions();
@@ -41,7 +43,7 @@ export const useHomeHero = () => {
     if (!going || height < 480) return {h: usual, low: false, story: width >= 600};
     const left = height - dock - ROW - (cardWidth(width, true) * 9) / 16;
     const h = Math.round(Math.max(286, Math.min(left, 620)));
-    return {h, low: h < 390, story: width >= 600 && h >= 450};
+    return {h, low: h < 330 ? 'least' : h < 390 && 'low', story: width >= 600 && h >= 450};
   };
 };
 
@@ -88,7 +90,7 @@ type Props = {
   waiting?: boolean;
   /** Home's own height; `low`: its words stand close */
   height?: number;
-  low?: boolean;
+  low?: Low;
   /** a finger drawn across it: to the next one, or back (-1) */
   onSwipe?: (by: 1 | -1) => void;
 };
@@ -147,7 +149,7 @@ export default function Hero({item, share = 0, power, facts, small, why, big, en
         {waiting ? <Rise /> : null}
       </Art>
       {beside ? <Shade out={out} /> : null}
-      <Animated.View style={[s.say, (own || low) && s.sayLow, beside && s.sayBeside, beside && own && s.sayPast, beside && !!after && s.sayWide, {opacity: Animated.multiply(up, swipe.opacity), transform: [{translateX: swipe.x}, {translateY: Animated.subtract(up.interpolate({inputRange: [0, 1], outputRange: [10, 0]}), lift)}]}]}>
+      <Animated.View style={[s.say, (own || low) && s.sayLow, low === 'least' && s.sayLeast, beside && s.sayBeside, beside && own && s.sayPast, beside && !!after && s.sayWide, {opacity: Animated.multiply(up, swipe.opacity), transform: [{translateX: swipe.x}, {translateY: Animated.subtract(up.interpolate({inputRange: [0, 1], outputRange: [10, 0]}), lift)}]}]}>
         <Say item={item} facts={facts} small={small} why={why} low={low} big={big} ends={ends} story={beside && by ? null : story} />
         {beside && after ? (
           // (there is no height for two rows of them)
@@ -199,12 +201,12 @@ export const Shade = ({out}: {out?: ViewStyle | null}) => <View pointerEvents="n
 /** Its name, its facts and a line or two about it. */
 export function Say({item, facts, small, why, low, big, ends, story}: Pick<Props, 'item' | 'facts' | 'small' | 'why' | 'low' | 'big' | 'ends' | 'story'>) {
   const beside = useSideways();
-  const shown = (facts || []).filter((f): f is Fact => !!f);
+  const shown = low && why ? [] : (facts || []).filter((f): f is Fact => !!f); // (there is room for one of them)
   return (
     <>
       <Name key={`${item.showId || item.id} ${imdbOf(item)}`} name={item.showTitle || item.title || ''} imdb={imdbOf(item)} left={beside} low={low} />
       {why ? (
-        <Text style={[type.name, s.why, low && s.whyLow, beside && s.left]} numberOfLines={1}>
+        <Text style={[type.name, s.why, low && s.whyLow, beside && s.left]} numberOfLines={low === 'least' ? 1 : 2} textBreakStrategy="balanced">
           {why}
         </Text>
       ) : null}
@@ -265,13 +267,14 @@ export function Facts({of, left, close}: {of: Fact[]; /** beside something, not 
 // ---- the name ---------------------------------------------------------------------------------------
 const LOGO = {w: 280, h: 104};
 const LOW = 0.72; // sideways there is less height for it
+const LEAST = {w: 210, h: 52};
 const SLOW = 900;
 // Every drawn name this run has asked for: its size on screen, or null when the title has none.
 type Drawn = {width: number; height: number};
 const drawn = new Map<string, Drawn | null>();
 
 /** The title's own drawn name; typed when it has none, or while it takes its time. */
-export function Name({name, imdb, left, low}: {name: string; imdb: string | null; /** beside something, not in the middle */ left?: boolean; /** there is little height */ low?: boolean}) {
+export function Name({name, imdb, left, low}: {name: string; imdb: string | null; /** beside something, not in the middle */ left?: boolean; /** there is little height */ low?: Low}) {
   const src = imdb ? sized(logoArt(imdb), 640) : null;
   const [box, setBox] = useState(src ? drawn.get(src.uri) : null);
   const [slow, setSlow] = useState(false);
@@ -287,15 +290,15 @@ export function Name({name, imdb, left, low}: {name: string; imdb: string | null
   };
   const long = name.length > 26;
   const typed = (
-    <Text style={[s.typed, (long || left || low) && s.long, left && [s.left, s.typedBeside]]} numberOfLines={4} textBreakStrategy="balanced" maxFontSizeMultiplier={1.1} accessibilityRole="header">
+    <Text style={[s.typed, (long || left || low) && s.long, left && [s.left, s.typedBeside]]} numberOfLines={low === 'least' ? 2 : 4} textBreakStrategy="balanced" maxFontSizeMultiplier={1.1} accessibilityRole="header">
       {name}
     </Text>
   );
   if (!src || box === null) return typed;
-  const k = left || low ? LOW : 1;
+  const k = low === 'least' && box ? Math.min(1, LEAST.w / box.width, LEAST.h / box.height) : left || low ? LOW : 1;
   const at = box && {width: box.width * k, height: box.height * k};
   return (
-    <View style={[s.room, low && s.roomLow, left && s.roomBeside]} accessible accessibilityRole="header" accessibilityLabel={name}>
+    <View style={[s.room, low && s.roomLow, low === 'least' && s.roomLeast, left && s.roomBeside]} accessible accessibilityRole="header" accessibilityLabel={name}>
       {slow && !box ? typed : null}
       <Image
         source={src}
@@ -316,6 +319,7 @@ export function Name({name, imdb, left, low}: {name: string; imdb: string | null
 const s = StyleSheet.create({
   say: {position: 'absolute', left: space.page, right: space.page, bottom: size.bend + 40, alignItems: 'center'},
   sayLow: {bottom: size.bend + 26},
+  sayLeast: {bottom: size.bend + 14},
   deep: {experimental_backgroundImage: ramp.deep},
   rest: {backgroundColor: 'rgba(7,7,13,0.38)'},
   sayBeside: {bottom: size.bend + 24, maxWidth: 440, alignItems: 'flex-start'},
@@ -324,6 +328,7 @@ const s = StyleSheet.create({
   typedBeside: {maxWidth: 440},
   room: {minHeight: LOGO.h, justifyContent: 'flex-end', alignItems: 'center'},
   roomLow: {minHeight: LOGO.h * LOW},
+  roomLeast: {minHeight: LEAST.h},
   roomBeside: {minHeight: LOGO.h * LOW, alignItems: 'flex-start'},
   unknown: {position: 'absolute', bottom: 0, width: LOGO.w, height: LOGO.h},
   typed: {

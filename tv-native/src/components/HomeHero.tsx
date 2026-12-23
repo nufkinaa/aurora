@@ -204,7 +204,7 @@ export const HeroWords = React.memo(function HeroWordsBlock({
       <Animated.View style={{opacity: fade}}>
         <Name name={w.name} imdb={imdbOf(item)} />
         {w.why ? (
-          <Text style={styles.why} numberOfLines={1}>
+          <Text style={styles.why} numberOfLines={2}>
             {w.why}
           </Text>
         ) : null}
