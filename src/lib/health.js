@@ -261,7 +261,7 @@ const decideProcess = (w, now) => {
 
 const live = {
   started: false,
-  store: null, // JsonStore over data/health.json: { firstSeenAt, boots, wanted, checks, events }
+  store: null, // JsonStore over data/health.json: { firstSeenAt, boots, wanted, newestBackupAt, checks, events }
   mem: { firstSeenAt: 0, boots: [], checks: {}, events: [] }, // used until start() (and in tests)
   latest: new Map(), // id -> { id, name, level, message } as last observed
   lastRunAt: 0,
@@ -404,10 +404,10 @@ const gatherBackup = async (config, now) => {
   const backup = require("./backup");
   if (now - live.backup.at > BACKUP_LOOK_MS) {
     // a folder that cannot be reached is not an empty one: the newest backup seen in it
-    // still counts, and gets older
-    const away = live.away.has(config.BACKUP_DIR);
-    const newestAt = config.BACKUPS && !away ? await backup.newestVerifiedAt() : null;
-    live.backup = { at: now, newestAt: newestAt || (away ? live.backup.newestAt : null) };
+    // (also by the run before this one) still counts, and gets older
+    const d = data();
+    if (!live.away.has(config.BACKUP_DIR)) d.newestBackupAt = config.BACKUPS ? await backup.newestVerifiedAt() : null;
+    live.backup = { at: now, newestAt: d.newestBackupAt || null };
   }
   const last = backup._internals.live.last;
   let offDisk = null;

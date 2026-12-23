@@ -438,6 +438,8 @@ test("a backup folder that is away for a while (the NAS restarts) is not an empt
         w.backup.at -= 6 * MIN; // (looked at every five minutes)
         await round(w, { over, drives, backups: { newestVerifiedAt: async () => null } });
       }
+      w.backup = null; // …nor when the server starts again before the NAS does (a power cut)
+      for (let i = 0; i < 3; i++) await round(w, { over, drives, backups: { newestVerifiedAt: async () => null } });
     } finally { D.space = space; }
     assert.equal(w.store.data.checks["backup-stale"].level, "ok", w.store.data.checks["backup-stale"].message);
     assert.deepEqual(w.said.filter((x) => x.startsWith("backup-stale")), []);
