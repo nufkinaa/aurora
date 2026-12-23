@@ -18,7 +18,7 @@ import { openPerson } from "../personSheet.js";
 import { attachRowArrows } from "../rowArrows.js";
 import { attachVoice } from "../voice.js";
 import { runSearch, noResultsText } from "../searchflow.js";
-import { viewOf, added, isSure, isSentence, lineOf } from "../finds.js";
+import { viewOf, added, isSure, isSentence, wantsShows, lineOf } from "../finds.js";
 import { leadOf, leadGhost } from "../lead.js";
 import { recents } from "../recents.js";
 import { land } from "../land.js";
@@ -149,7 +149,7 @@ export const renderSearch = async (root) => {
     if (host.childElementCount) return true; // (asked already)
     const known = answers.get(text);
     const grid = titleGrid({ make: (it, i) => card(it, { words, eager: i < 8 }) });
-    host.replaceChildren(el("h2", { class: "find-heading" }, /\b(show|shows|series|tv)\b/i.test(text) ? "Shows like that" : "Movies like that"), grid.node);
+    host.replaceChildren(el("h2", { class: "find-heading" }, wantsShows(text) ? "Shows like that" : "Movies like that"), grid.node);
     if (!known) grid.wait(isPhone() ? 6 : 7);
     try {
       const got = known || (await api.aiRecommend(text, 50, "any", "any", pid() || null));

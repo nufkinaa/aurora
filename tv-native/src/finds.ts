@@ -31,6 +31,10 @@ export const isSure = (r: Answer) => !!r.episode || !!r.person?.first || tierOf(
 export const isSentence = (q: string, r: Answer) =>
   q.trim().split(/\s+/).length >= 4 && !isSure(r) && !(byName(r.results?.[0]) && tierOf(r.results?.[0]) >= PART);
 
+/** …and is it one about shows? Not "show me", nor the title after "like" (the server's media/ai.js, the same). */
+export const wantsShows = (q: string) =>
+  /\b(shows?|(mini)?series|sitcoms?|tv)\b|סדר(ה|ת|ות)/i.test(q.replace(/\bshow (me|us)\b|(['’]d|\bwould|\bfeels?) like\b/gi, ' ').split(/\b(?:like|similar to)\b/i)[0]);
+
 // Titles people know first, in the order they came; a few of the others after them.
 const knownFirst = (list: SearchItem[]) => {
   const known = (i: SearchItem) => !!i.rating || !!i.inLibrary || tierOf(i) >= 1000;

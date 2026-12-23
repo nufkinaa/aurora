@@ -3,7 +3,7 @@
 // on only added to. A sentence is also asked of the recommender.
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {api, HeroItem, SearchAnswer, SearchPerson} from './api';
-import {Finds, grown, isSentence, isSure, viewOf} from './finds';
+import {Finds, grown, isSentence, isSure, viewOf, wantsShows} from './finds';
 import {useMe} from './navSection';
 import {registerProfileCache} from './profileScope';
 import {runSearch, SettleNote} from './searchFlow';
@@ -99,7 +99,7 @@ export function useSearch(profileId: string) {
 
       const films = async () => {
         if (!asks.current || !(await canAsk()) || !live()) return false;
-        const title = /\b(show|shows|series|tv)\b/i.test(text) ? 'Shows like that' : 'Movies like that';
+        const title = wantsShows(text) ? 'Shows like that' : 'Movies like that';
         const say = (state: Films['state'], items: HeroItem[] = []) => live() && add({films: {title, items, state}});
         try {
           let items = answers.get(text);
