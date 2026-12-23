@@ -309,6 +309,6 @@ describe("the TV's own search (SearchProvider / ACTION_SEARCH → aurora://searc
     expect(searchLinkQuery('aurora://search?q=%E0%A4%A')).toBe('');
     expect(searchLinkQuery('aurora://open?a=detail&d=%7B%7D')).toBeNull();
     expect(searchLinkQuery(null)).toBeNull();
-    expect(searchLinkQuery('aurora://search?q=' + 'x'.repeat(200))!.length).toBe(80);
+    expect(searchLinkQuery('aurora://search?q=' + 'x'.repeat(300))!.length).toBe(200); // (a spoken sentence is asked whole)
   });
 });
