@@ -282,7 +282,7 @@ export const styles = StyleSheet.create({
   words: {justifyContent: 'flex-end', paddingLeft: spacing.contentLeft, paddingRight: spacing.pageX, paddingBottom: LOW + GAP},
   name: {...onPicture, color: colors.text, ...tight(fontSize.hero, 51), fontWeight: '800', letterSpacing: -1.5, maxWidth: 520},
   nameLong: tight(38, 42),
-  nameWaits: {position: 'absolute', left: 0, bottom: 0},
+  nameWaits: {position: 'absolute', left: 0, bottom: 0, width: 520}, // (by a `maxWidth` alone the room of one line is measured, and the second is cut)
   logoRoom: {height: LOGO.h, justifyContent: 'flex-end', alignItems: 'flex-start'},
   logoUnknown: {width: LOGO.w, height: LOGO.h},
   small: {...onPicture, color: colors.text, fontSize: 16, lineHeight: 22, fontWeight: '600', marginTop: 16, maxWidth: 520},
