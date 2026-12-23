@@ -31,6 +31,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   jest.restoreAllMocks();
+  delete (globalThis as {__AURORA_PHONE__?: boolean}).__AURORA_PHONE__;
 });
 
 test('the page has it ready, and the press takes it from there', async () => {
@@ -99,4 +100,11 @@ test("the connection went during Apple's trailer: it plays again soon, not only 
   expect(await t.prepareTrailer(press)).toMatchObject({source: 'youtube'});
   clock += 50 * MIN;
   expect(await t.prepareTrailer(press)).toMatchObject({uri: APPLE});
+});
+
+test("a phone looks nothing up: YouTube's own app plays it there", async () => {
+  (globalThis as {__AURORA_PHONE__?: boolean}).__AURORA_PHONE__ = true;
+  expect(await t.prepareTrailer(page())).toBeNull();
+  expect(mockTrailer).not.toHaveBeenCalled();
+  expect(mockResolve).not.toHaveBeenCalled();
 });

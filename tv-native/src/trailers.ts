@@ -12,6 +12,7 @@
 // line and the healer's "TV trailers" check) and to the usage stats.
 import {NativeModules} from 'react-native';
 import {api} from './api';
+import {isPhone} from './formFactor';
 import {registerProfileCache} from './profileScope';
 import {track} from './usage';
 
@@ -153,6 +154,7 @@ registerProfileCache('trailers', () => {
   resolved.clear();
 });
 export function prepareTrailer(o: Parameters<typeof resolveTrailer>[0]): Promise<ResolvedTrailer | null> {
+  if (isPhone()) return Promise.resolve(null); // (there YouTube's own app plays them: phone/Overlays.tsx)
   const key = (o.imdbId && /^tt\d+$/.test(o.imdbId) ? o.imdbId : null) || (o.youtubeIds || [])[0] || '';
   if (!key) return resolveTrailer(o);
   const hit = prepared.get(key);
