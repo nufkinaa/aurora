@@ -49,6 +49,10 @@ ui.test("getting in: nothing is asked before the password, a wrong one is refuse
   await page.getByText("That is not the password.").waitFor();
   assert.equal(await page.inputValue("input[type=password]"), "");
   assert.equal(calls.length, 1, "one refused check, and nothing else");
+  await page.fill("input[type=password]", "שדגכעי"); // (the keyboard was still on Hebrew)
+  await page.press("input[type=password]", "Enter");
+  await page.waitForFunction(() => document.querySelector(".said").textContent);
+  assert.equal(await page.textContent(".said"), "That is not the password.");
   await page.fill("input[type=password]", srv.adminPassword);
   await page.press("input[type=password]", "Enter");
   await page.waitForSelector(".verdict");
