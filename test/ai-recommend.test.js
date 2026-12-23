@@ -317,6 +317,18 @@ test("a kept answer is of this moment: a film that arrived or went since, a titl
   assert.deepEqual([asked.length, from(again)], [4, ["The Town: downloaded m2", "Thief: stream"]]);
 });
 
+test("a title of the library: by its IMDb number also while the file does not know its own, and without its episodes", async () => {
+  setup({ A: { picks: [pick("Heat", 1996), pick("Fargo", 2014, "show")] } });
+  const LIB = { heat: { id: "heat", title: "Heat 1995 Remastered", type: "movie" }, fargo: { id: "fargo", title: "Fargo", type: "show", episodeCount: 51, seasons: [{ number: 1, episodes: [{ id: "e1" }] }] } };
+  D.search = async (q) => { const r = await search(q); for (const c of [...r.movies, ...r.shows]) { c.inLibrary = q.toLowerCase(); c.year = q === "Heat" ? 1995 : 2014; if (q === "Heat") c.imdbId = "tt0113277"; } return r; };
+  D.findById = (id) => LIB[id];
+  const r = await recommend({ profileId: "p1" });
+  assert.match(r.error, /could be found/, "they have seen Heat: tt0113277");
+  const shows = await quiet(() => ai.recommend("a clever heist", 100, "any", "any", { profileId: "p1" }));
+  assert.deepEqual(names(shows), ["Fargo"]);
+  assert.deepEqual([shows.items[0].id, shows.items[0].imdbId, shows.items[0].episodeCount, shows.items[0].seasons], ["fargo", idFor("Fargo"), 51, undefined]);
+});
+
 test("Try again: the cache is skipped and what was shown is named as to avoid", async () => {
   setup({ A, B });
   await quiet(() => ai.recommend("a clever heist", 0, "any", "any", { profileId: "p1" }));

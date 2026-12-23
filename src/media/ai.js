@@ -9,7 +9,7 @@
 // history changes), REQUEST (never cached). The cache lives an hour: a household
 // searches in bursts, sometimes an hour apart.
 const config = require("../config");
-const { titleKey } = require("../lib/util");
+const { titleKey, listEntry } = require("../lib/util");
 const lazy = require("../lib/lazy");
 // a title as plain words: "Amélie" is "Amelie", "Lilo & Stitch" is "Lilo and Stitch"
 const norm = (s) => titleKey(String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/&/g, " and "));
@@ -523,7 +523,7 @@ const resolveOne = async (s) => {
 const dressed = (cards) =>
   deps.mark(cards.slice(0, WANT).map((c) => ({ ...c }))).map((c) => {
     const local = c.inLibrary ? deps.findById(c.inLibrary) : null;
-    return local ? { ...local, source: "downloaded", why: c.why, aiTitle: c.aiTitle } : { ...c, source: "stream", cover: c.poster || null };
+    return local ? { ...listEntry(local), imdbId: local.imdbId || c.imdbId, source: "downloaded", why: c.why, aiTitle: c.aiTitle } : { ...c, source: "stream", cover: c.poster || null };
   });
 
 // ---------------------------------------------------------------- public
