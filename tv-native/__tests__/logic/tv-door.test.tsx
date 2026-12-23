@@ -7,6 +7,11 @@ function mockHost(name: string) {
   const R = jest.requireActual('react');
   return (p: object) => R.createElement(name, p);
 }
+let mockCells = 0; // how often a cell of a list was drawn
+jest.mock('react-native', () => ({
+  ...jest.requireActual('./rn-stub.js'),
+  FlatList: (p: {data: {id: string}[]; renderItem: (o: {item: unknown; index: number}) => React.ReactElement}) => p.data.map((item, index) => (mockCells++, jest.requireActual('react').cloneElement(p.renderItem({item, index}), {key: item.id}))),
+}));
 jest.mock('react-native-svg', () => ({__esModule: true, default: () => null, Path: () => null}));
 jest.mock('../../src/screens/door', () => ({
   useBack: () => {},
@@ -15,6 +20,15 @@ jest.mock('../../src/screens/door', () => ({
 }));
 jest.mock('../../src/components/Btn', () => ({__esModule: true, default: mockHost('Btn')}));
 jest.mock('../../src/components/Line', () => ({__esModule: true, default: mockHost('Line')}));
+jest.mock('../../src/components/Words', () => ({__esModule: true, default: mockHost('Words')}));
+jest.mock('../../src/components/Icon', () => ({__esModule: true, default: () => null}));
+jest.mock('../../src/components/NavRail', () => ({__esModule: true, default: () => null}));
+jest.mock('../../src/components/Page', () => ({__esModule: true, default: () => null}));
+jest.mock('../../src/components/Focusable', () => ({__esModule: true, default: mockHost('Focusable')}));
+jest.mock('../../src/components/States', () => ({ErrorState: mockHost('ErrorState')}));
+jest.mock('../../src/navSection', () => ({useMe: () => ({avatar: '🐼'}), patchMe: () => {}}));
+jest.mock('../../src/AppContext', () => ({useApp: () => ({profileId: 'p1'})}));
+jest.mock('../../src/useRouteShown', () => ({useRouteShown: () => {}}));
 const mockApi: Record<string, jest.Mock> = {};
 jest.mock('../../src/api', () => ({
   ...jest.requireActual('../../src/api'),
@@ -22,13 +36,19 @@ jest.mock('../../src/api', () => ({
   api: new Proxy({}, {get: (_t, k: string) => (...a: unknown[]) => mockApi[k](...a)}),
 }));
 
-import {ApiError} from '../../src/api';
+import {ApiError, setBaseUrl} from '../../src/api';
+import {ChildChange, onChildModeChanged, own} from '../../src/childMode';
+import Face from '../../src/components/Face';
+import ChildMode from '../../src/screens/ChildMode';
+import Reset from '../../src/screens/Reset';
 import {PhoneCode} from '../../src/screens/SignIn';
+import YourFace from '../../src/screens/YourFace';
 
 let tree: TestRenderer.ReactTestRenderer;
 const show = (el: React.ReactElement) => act(async () => void (tree = TestRenderer.create(el)));
 const pass = (ms: number) => act(async () => void (await jest.advanceTimersByTimeAsync(ms)));
 const props = (type: string) => tree.root.findByType(type as never).props;
+const line = (label: string) => tree.root.findAll(n => (n.type as unknown) === 'Line' && n.props.label === label)[0].props;
 const no = (status: number, more: object = {}) => Object.assign(new ApiError(status, `${status} /api/x`), more);
 
 beforeEach(() => {
@@ -133,4 +153,24 @@ test('asking the admin for a new password: the page waits through a restart of t
   mockApi.resetStatus.mockImplementation(async () => ({status: 'approved', token: 't', name: 'Dan'}));
   await pass(4000);
   expect(props('Ask')).toMatchObject({title: 'Choose a new password', sub: 'For Dan'});
+});
+
+test('a picture that did not load is one picture: the next one of the same person is shown', async () => {
+  setBaseUrl('http://here');
+  const face = (v: number) => <Face name="Dan" uri={`/avatars/p1.jpg?v=${v}`} />;
+  await show(face(1));
+  await act(async () => props('Image').onError());
+  expect(tree.root.findAllByType('Image' as never)).toHaveLength(0);
+  await act(async () => tree.update(face(2)));
+  expect(tree.root.findAllByType('Image' as never)).toHaveLength(1);
+});
+
+test('"Your face": a step of the remote shows the next one large, and draws nothing of the list again', async () => {
+  await show(<YourFace navigation={{goBack: () => {}} as never} route={{} as never} />);
+  const said = () => tree.root.findAll(n => (n.type as unknown) === 'Text').map(n => n.props.children);
+  expect(said()).toContain('Panda');
+  mockCells = 0;
+  await act(async () => tree.root.findAllByType('Focusable' as never)[1].props.onFocusChange(true));
+  expect(said()).toEqual(['Cat', 'Clay']);
+  expect(mockCells).toBe(0);
 });
