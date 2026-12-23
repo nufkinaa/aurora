@@ -353,7 +353,10 @@ test("an episode asked for as type \"series\" (or \"episode\", \"tv\") lands in 
 test("the apps hear of a film once; when its subtitles come after it, once more, and a player that is open already gets them", async (t) => {
   await reset();
   const told = [];
-  t.mock.method(S("realtime"), "libraryUpdated", () => told.push("library"));
+  t.mock.method(S("realtime"), "libraryUpdated", () => told.push(`film of ${scanner.index.movies.find((m) => m.title === `Landing Film ${n}`).duration} s`));
+  const metadata = S("media/metadata");
+  const probe = metadata.probeAsync;
+  t.mock.method(metadata, "probeAsync", async (f) => Object.assign(await probe(f), { duration: 5400 }));
   t.mock.method(S("realtime"), "broadcastAll", (m) => { if (m.type === "subtitle_sync") told.push(`subtitles: ${scanner.findById(m.id).subtitles.map((s) => s.lang)}`); });
   let come;
   const subs = new Promise((r) => { come = r; });
@@ -367,23 +370,21 @@ test("the apps hear of a film once; when its subtitles come after it, once more,
   const A = HASH("a");
   engine.define(A, { fill: 0x51 });
   await land(A, await start(film(A)));
-  assert.deepEqual(told.splice(0), ["library"]);
+  assert.deepEqual(told.splice(0), ["film of 5400 s"]);
 
   none = false;
   const B = HASH("b");
   engine.define(B, { fill: 0x52 });
-  const req = film(B);
-  const id = await start(req);
+  const id = await start(film(B));
   engine.finish(B);
   T += 1000;
   await D.poll();
   await until(() => told.length, "the film to be told of");
-  assert.ok(scanner.index.movies.some((m) => m.title === req.title), "it can be played, its subtitles still on their way");
-  assert.deepEqual(told, ["library"]);
+  assert.deepEqual(told, ["film of 5400 s"], "it can be played, its subtitles still on their way");
   come();
   await until(() => jobOf(id).status === "done", "the landing");
   await flush();
-  assert.deepEqual(told.sort(), ["library", "library", "subtitles: he"]);
+  assert.deepEqual(told, ["film of 5400 s", "film of 5400 s", "subtitles: he"]);
 });
 
 test("on the same volume (not Windows) a finished file is a hard link into the library, not a second copy", async (t) => {

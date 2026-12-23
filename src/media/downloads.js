@@ -2758,7 +2758,9 @@ const finish = async (job, destPath) => {
   // everywhere instead of being re-guessed from a folder name. Only now, with the file
   // really in the library: a declined or canceled job must not seed it.
   imdb.remember(job.title, job.type, job.year, job.imdbId);
-  // The film is there: it can be watched while its poster and subtitles are still coming.
+  // The film is there, with its length and its own tracks: it can be watched while its poster
+  // and subtitles are still coming.
+  await require("./metadata").probeAsync(destPath).catch(() => null);
   // (The scan also folds any history watched as a stream into the new file's title: profiles.js.)
   const listed = scanner.scanOf(destPath).then(() => {
     if (job.another && job.profile) {
