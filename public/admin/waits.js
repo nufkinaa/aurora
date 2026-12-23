@@ -20,7 +20,7 @@ export const joinRow = (p) => row({
   act: h`${btn("join", "Look", { id: p.id, cls: small("quiet") })}${btn("letin", "Let in", { id: p.id, cls: small("glass") })}`,
 });
 export const resetRow = (r) => row({
-  k: `reset-${r.id}`, ic: "key", cls: "asks", name: h`${nm(r.name)} forgot the password`, note: `Asked ${ago(r.requestedAt)}`,
+  k: `reset-${r.id}`, ic: "key", cls: "asks", name: h`${nm(r.name)} forgot the password`, note: `asked ${ago(r.requestedAt)}`,
   act: h`${btn("noreset", "No", { id: r.id, cls: small("quiet"), name: r.name })}${btn("givecode", "Give a code", { id: r.id, cls: small("glass"), name: r.name })}`,
 });
 export const downloadRow = (j) => row({

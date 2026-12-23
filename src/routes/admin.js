@@ -12,6 +12,7 @@ const profiles = require("../profiles");
 const logbuffer = require("../lib/logbuffer");
 const disk = require("../lib/disk");
 const libfiles = require("../lib/libfiles");
+const { slowly } = require("../lib/slices");
 
 const router = express.Router();
 
@@ -370,17 +371,16 @@ router.get("/api/admin/library/freeup", async (req, res) => {
   const freespace = require("../media/freespace");
   let out;
   // (Express 4 does not catch a throw in an async route: answer it here)
-  try { out = freespace.gather({ days: req.query.days }); } catch (err) {
+  try { out = await slowly(freespace.gathering({ days: req.query.days }), { ms: 20 }); } catch (err) {
     console.warn("[admin] free up space list failed:", err && err.message ? err.message : err);
     return res.status(500).json({ error: "Could not read what is safe to remove." });
   }
-  const roots = [...new Set([...config.LIBRARIES.movies, ...config.LIBRARIES.shows])];
-  let free = null;
-  let total = null;
-  for (const root of roots) {
-    const s = await disk.space(root);
-    if (s && (free == null || s.free < free)) { free = s.free; total = s.total; }
-  }
+  // (the same room as Home says: several drives in use count together)
+  const all = [];
+  for (const root of new Set([...config.LIBRARIES.movies, ...config.LIBRARIES.shows])) all.push(await disk.space(root));
+  let drives = [];
+  try { drives = require("../lib/drives").summaryFacts(); } catch {}
+  const { free = null, total = null } = require("../lib/adminsummary").roomOf(drives, all) || {};
   let forecast = null;
   try { forecast = require("../media/diskforecast").measure(free); } catch {}
   res.json({ ...out, disk: { free, total }, forecast });

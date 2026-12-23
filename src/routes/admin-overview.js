@@ -10,6 +10,7 @@ const realtime = require("../realtime");
 const inuse = require("../lib/inuse");
 const scanner = require("../media/scanner");
 const profiles = require("../profiles");
+const { slowly } = require("../lib/slices");
 
 const router = express.Router();
 
@@ -124,10 +125,10 @@ const watchersOf = (ids) => {
   return rows.sort((a, b) => b.last.at - a.last.at);
 };
 
-const copiesOf = (test) => {
+const copiesOf = async (ids) => {
   const out = [];
-  for (const g of require("../media/copies").view()) {
-    if (!g.copies.some((c) => c.libraryId && test(c.libraryId))) continue;
+  for (const g of await slowly(require("../media/copies").viewing(ids), { ms: 20 })) {
+    if (!g.copies.some((c) => ids.has(c.libraryId))) continue;
     out.push({
       season: g.season || null, episode: g.episode || null, spareBytes: g.spareBytes,
       copies: g.copies.map((c) => ({ ref: c.ref, quality: c.quality, sizeBytes: c.sizeBytes, fileName: c.fileName, plays: c.indexed, playing: c.streaming })),
@@ -142,10 +143,10 @@ const fileOf = (id) => {
 };
 const qualityOf = (x) => (x.height ? require("../media/copies").qualityOf(x.height, "", null) : null);
 
-router.get("/api/admin/titles/:id", answer((req) => {
+router.get("/api/admin/titles/:id", answer(async (req) => {
   const id = String(req.params.id);
   const m = scanner.index.movies.find((x) => x.id === id);
-  if (m) return { ...filmLine(m, marksOf([id]), pinsNow()), fileName: fileOf(id), quality: qualityOf(m), watchers: watchersOf([[id, null]]), copies: copiesOf((x) => x === id) };
+  if (m) return { ...filmLine(m, marksOf([id]), pinsNow()), fileName: fileOf(id), quality: qualityOf(m), watchers: watchersOf([[id, null]]), copies: await copiesOf(new Set([id])) };
   const show = scanner.index.shows.find((x) => x.id === id);
   if (!show) return null;
   const eps = episodesOf(show);
@@ -162,7 +163,7 @@ router.get("/api/admin/titles/:id", answer((req) => {
       }),
     })),
     watchers: watchersOf(eps.map((e) => [e.id, `S${e.season} E${e.episode}`])),
-    copies: copiesOf((x) => ids.has(x)),
+    copies: await copiesOf(ids),
   };
 }));
 

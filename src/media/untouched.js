@@ -19,6 +19,7 @@
 // a fake clock.
 "use strict";
 const { pad2: pad, pathKey: norm } = require("../lib/util");
+const { finish } = require("../lib/slices");
 
 const DAY = 86400e3;
 const RETURN_GAP_MS = 2 * 3600e3;   // connected this long after the last play = came back
@@ -456,26 +457,32 @@ const make = (deps) => {
   };
 
   // ----- the answer -----
-  const gather = (now = d.now()) => {
+  const gather = (now) => finish(gathering(now));
+  const gathering = function* (now = d.now()) {
     backfill();
+    yield;
     settleReturns(now);
     const x = data();
     // forget what is long past
     for (const [k, b] of Object.entries(x.boosts)) if (now - b.at > BOOST_KEEP_MS) delete x.boosts[k];
     for (const u of d.uploadsDone()) if (u.path && !x.uploads[d.norm(u.path)]) { x.uploads[d.norm(u.path)] = u.at || now; save(); }
+    yield;
     const people = d.people().map((p) => ({
       id: p.id, name: p.name, lastPlay: x.lastPlay[p.id] || null, returned: x.returns[p.id] || null,
       lastSeen: Math.max(x.lastSeen[p.id] || 0, d.accessLast(p.id) || 0, d.sessionsLast(p.id) || 0),
       list: settings().untouchedKeepMyList ? d.watchlist(p.id) : new Set(),
     }));
+    yield;
+    const items = d.items();
+    yield;
     const out = judge({
-      now, settings: d.settingsData(), items: d.items(), plays: x.plays, boosts: x.boosts, jobs: d.jobs(),
+      now, settings: d.settingsData(), items, plays: x.plays, boosts: x.boosts, jobs: d.jobs(),
       uploads: new Map(Object.entries(x.uploads)), people, pins: x.pins, norm: d.norm,
     });
     return { ...out, removed: x.removed.slice(0, 100), since: x.since };
   };
 
-  return { gather, seen, notePlay, noteUpload, noteRemoved, pin, setSettings, settings, backfill, settleReturns, _data: data };
+  return { gather, gathering, seen, notePlay, noteUpload, noteRemoved, pin, setSettings, settings, backfill, settleReturns, _data: data };
 };
 
 // ---------- the server's own wiring ----------
@@ -585,6 +592,7 @@ const safe = (fn) => (...a) => { try { return fn(...a); } catch (e) { console.wa
 
 module.exports = {
   gather: () => instance().gather(),
+  gathering: () => instance().gathering(), // a few at a time
   seen: safe((pid, t) => instance().seen(pid, t)),
   notePlay: safe((pid, itemId, prev, position, meta) => instance().notePlay(pid, itemId, prev, position, meta)),
   noteUpload: safe((p) => instance().noteUpload(p)),

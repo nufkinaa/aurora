@@ -23,7 +23,7 @@ const titleRow = (t) => row({ to: `library/title/${t.id}`, lead: cover(t.cover),
 export const roomLeft = (f) => {
   const { free, total } = f.disk || {};
   if (free == null) return h`<p class="still">The free room could not be measured.</p>`;
-  const days = f.forecast.daysLeft;
+  const days = f.forecast && f.forecast.daysLeft;
   return h`<p class="fact">${bytes(free)} free</p><i class="gauge ${free / total < 0.08 ? "low" : ""}"><i style="${`--p:${(1 - free / total).toFixed(3)}`}"></i></i>
     <p class="still">of ${bytes(total)}${days != null && days < 400 ? `. Full in about ${n(Math.max(1, Math.round(days)), "day")} at this pace` : ""}</p>`;
 };
@@ -43,7 +43,7 @@ const view = (d, s) => {
   const spare = f ? canGo(f).reduce((a, r) => a + size(r), 0) : 0;
   return h`<div class="two flip">
     <div data-k="room">
-      <div data-k="fact" class="room">${f ? roomLeft(f) : h`<p class="fact">&nbsp;</p><i class="gauge"></i><p class="still">&nbsp;</p>`}</div>
+      <div data-k="fact" class="room">${d.left ? roomLeft(d.left) : h`<p class="fact">&nbsp;</p><i class="gauge"></i><p class="still">&nbsp;</p>`}</div>
       ${spare ? h`<div class="rows desk" data-k="spare">${row({ to: "library/room", ic: "bin", name: `${bytes(spare)} could go`, note: "Watched, doubled or never touched" })}</div>` : ""}
       ${tiles("library", { "library/room": spare ? `${bytes(spare)} could go` : "" })}
       ${section("Downloads", h`<div class="rows">${asks.map(downloadRow)}${now.slice(0, 4).map(jobRow)}
@@ -66,7 +66,8 @@ export default {
       const all = shared("/api/admin/titles", 60000);
       const jobs = call("/api/downloads");
       const { titles, count } = s.data || await Promise.race([all, call(`/api/admin/titles?first=${FIRST}`)]);
-      return fillIn(s, { titles, count }, { jobs, titles: all.then((d) => d.titles), count: all.then((d) => d.count) });
+      const left = shared("/api/admin/home").then(({ summary: { numbers: x } }) => ({ disk: x.disk, forecast: { daysLeft: x.daysLeft } }));
+      return fillIn(s, { titles, count }, { jobs, left, titles: all.then((d) => d.titles), count: all.then((d) => d.count) });
     },
     heard: (m, s) => {
       if (m.type !== "library_updated") return hearJobs(m, s);

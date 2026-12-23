@@ -63,6 +63,17 @@ const fmtUp = (sec) => {
 // how quickly the server picks up a request (the event loop's p99)
 const answers = (loop) => (!loop ? "" : (loop.p99Ms || 0) < 20 ? "answers at once" : `answers in ${Math.round(loop.p99Ms)} ms`);
 
+// The room there is. With several drives in use, the ones that take new downloads count
+// together; else each library folder's drive by itself, and what is said is the fullest.
+const roomsOf = (drives, disks) => {
+  const inUse = (drives || []).filter((d) => d && d.id);
+  const pool = inUse.length > 1 ? inUse.filter((d) => d.answering !== false && d.newDownloads !== false && d.free != null && d.total) : [];
+  return pool.length
+    ? [{ root: pool.length > 1 ? `${pool.length} drives` : pool[0].mount, free: pool.reduce((n, d) => n + d.free, 0), total: pool.reduce((n, d) => n + d.total, 0), pooled: pool.length }]
+    : (disks || []).filter((d) => d && d.free != null && d.total);
+};
+const roomOf = (drives, disks) => roomsOf(drives, disks).reduce((m, d) => (!m || d.free < m.free ? d : m), null);
+
 // x: what gather() read (every field may be missing — a module that failed
 // to answer is not a fault of the house)
 const decide = (x = {}) => {
@@ -114,12 +125,8 @@ const decide = (x = {}) => {
     const n = d.titles || 0;
     add(needs, { id: `drive-down:${d.id}`, area: "disk", title: "A storage drive isn't answering", why: `Storage drive ${d.mount} isn't answering${since} — ${plural(n, "title")} can't play. New downloads go to the other drives until it answers again.`, fix: go("See the drives", "library/drives") });
   }
-  // with several drives in use, the drives that take new downloads count together
-  const pool = inUse.length > 1 ? inUse.filter((d) => d.answering !== false && d.newDownloads !== false && d.free != null && d.total) : null;
-  const disks = pool && pool.length
-    ? [{ root: pool.length > 1 ? `${pool.length} drives` : pool[0].mount, free: pool.reduce((n, d) => n + d.free, 0), total: pool.reduce((n, d) => n + d.total, 0), pooled: pool.length }]
-    : (x.disks || []).filter((d) => d && d.free != null && d.total);
-  const lowest = disks.reduce((m, d) => (!m || d.free < m.free ? d : m), null);
+  const disks = roomsOf(inUse, x.disks);
+  const lowest = roomOf(inUse, x.disks);
   if (lowest && lowest.free < DISK_BAD && !needs.some((n) => n.area === "disk")) {
     add(needs, { id: "disk", area: "disk", title: "A drive is almost full", why: `${fmtGb(lowest.free)} free on ${lowest.root}. Downloads and recordings fail when it runs out.`, fix: go("Make room", "library/room") });
   } else if (lowest) {
@@ -201,6 +208,7 @@ const decide = (x = {}) => {
     // the same as plain numbers, for the tiles on Home
     numbers: {
       disk: lowest ? { free: lowest.free, total: lowest.total } : null,
+      daysLeft: x.forecast && x.forecast.daysLeft != null ? x.forecast.daysLeft : null, // until it is full, at this pace
       startMs: (pl && pl.ttff && pl.ttff.p50) || null,
       converting: enc ? { now: enc.active || 0, most: enc.limit || null } : null,
     },
@@ -301,4 +309,4 @@ const gather = async () => {
   };
 };
 
-module.exports = { decide, gather, clock, _internals: { LOOP_BAD, LOOP_SLOW_P99, DISK_BAD, DISK_LOW } };
+module.exports = { decide, gather, clock, roomOf, _internals: { LOOP_BAD, LOOP_SLOW_P99, DISK_BAD, DISK_LOW } };
