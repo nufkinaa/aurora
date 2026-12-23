@@ -285,7 +285,9 @@ describe('a server with no room for long', () => {
     await told('party_joined', {party: {code: 'ABCD', item: {id: 'f1'}, you: 'a', now: Date.now(), host: {id: 'h', name: 'H'}, members: [{id: 'a', name: 'A'}, {id: 'h', name: 'H'}], state: {playing: true, position: 700, at: Date.now()}}});
     await wait(500);
     await start(0);
-    for (let i = 5; i < 12; i++) await report(i);
+    await wait(100);
+    const there = mockVideo.seeks[0]; // (it has landed on them)
+    for (let i = 0; i < 7; i++) await report(there + i);
     const was = uri();
     stream = 503;
     await fails('network');

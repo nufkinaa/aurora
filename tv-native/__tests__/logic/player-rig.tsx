@@ -10,9 +10,9 @@ export const mockBack: (() => boolean)[] = [];
 jest.mock('react-native', () => {
   const R = jest.requireActual('react');
   const stub = jest.requireActual('./rn-stub.js');
+  stub.NativeModules.AuroraArt = {prefetch: () => Promise.resolve('ok')}; // (into the one object, which tests put their own into)
   return {
     ...stub,
-    NativeModules: {AuroraArt: {prefetch: () => Promise.resolve('ok')}},
     Animated: {...stub.Animated, multiply: (a: unknown) => a, add: (a: unknown) => a},
     ScrollView: 'ScrollView',
     PanResponder: {create: (panHandlers: object) => ({panHandlers})},
