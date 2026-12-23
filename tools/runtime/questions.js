@@ -161,6 +161,7 @@ module.exports = (ds) => {
   for (const p of ["/api/me", "/api/ping", "/api/server-info", "/api/profiles", `/api/home?profile=${me}`, "/api/library", `/api/item/${f[0]}`, `/api/profiles/${me}/state`, "/api/search?v=2&q=silent", "/api/changelog", "/api/party", "/api/kids/status", "/api/tv/tuning", "/api/auth/reset/options", "/api/auth/sessions", "/api/auth/password/options",
     `/api/auth/claimable/${me}`, "/api/caps/0123456789abcdef", "/api/nothing/here", `/img/${f[0]}`, `/stream/video/${jit}`, `/stream/download/${jit}`, `/offline/file/${jit}`, "/avatars/none.jpg", "/api/admin/overview", "/api/admin/people", "/clipwave/v1/library"]) q(p.split("?")[0].replace(me, "<somebody>").replace(jit, "<film>").replace(f[0], "<film>"), p, { cut: 5000 });
   q("home, as the TV", `/api/home?slim=1&profile=${me}`, { app: "tv" });
+  for (const p of [`/API/home?profile=${me}`, `/Api/Library`, `/IMG/${f[0]}`, `/STREAM/video/${jit}`]) q(`${p.split("?")[0].replace(jit, "<film>").replace(f[0], "<film>")}, in capitals`, p);
   q("home, with a session that ended", `/api/home?profile=${me}`, { h: { "X-Session": "0".repeat(64) } });
   q("home, with a cookie that is none", `/api/home?profile=${me}`, { h: { Cookie: "aurora_session=%zz" } });
   post("save a place", `/api/profiles/${me}/progress`, { itemId: f[0], position: 1, duration: 100 });
