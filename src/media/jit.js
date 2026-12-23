@@ -1632,7 +1632,8 @@ const warmSegment = (dir, job, input, k, now = Date.now(), line = false) => {
 // made stays. Returns how many producers were stopped.
 // WHOSE goodbye it is: it does nothing unless that viewer (`viewer`) read this
 // title, and leaves alone every job another viewer asked something of within
-// ABANDONED_MS, so nobody can stop the encoder of a film they are not watching. No
+// ABANDONED_MS (but for a producer beside theirs, which only the one who left was
+// reading), so nobody can stop the encoder of a film they are not watching. No
 // `viewer` at all (the server's own callers, the tests): every producer nobody waits
 // on.
 const VIEWER_TTL_MS = 10 * 60 * 1000;
@@ -1659,7 +1660,15 @@ const release = (title, viewer, now = Date.now()) => {
       j.viewers.delete(viewer);
       let others = false;
       for (const at of j.viewers.values()) if (now - at <= ABANDONED_MS) others = true;
-      if (others) continue; // somebody else is in this film
+      for (const r of j.readers) if (r.who && r.who.delete(viewer) && !r.who.size) r.left = true;
+      if (others) { // somebody else is in this film
+        for (const run of reapable(j, now)) {
+          console.log(`[jit] producer ${path.basename(d)} from seg${run.fromSeg}: its viewer left — stopped`);
+          stopRun(j, run);
+          n++;
+        }
+        continue;
+      }
     }
     if (!j.producers.length) continue;
     if (j.waiting > 0) { if (owned) againSoon(d, j); continue; }

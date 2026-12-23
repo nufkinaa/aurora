@@ -191,6 +191,30 @@ test("release by a viewer: a stranger's goodbye stops nothing; a viewer's own do
   forget();
 });
 
+test("release by a viewer: what was made for their own spot ends with them, the other one's goes on, and the next film has its encoder", () => {
+  forget();
+  J.setOutsideEncodes(() => 0);
+  try {
+    const now = Date.now();
+    const job = mkJob({ enc: true, title: "film V" });
+    const hers = producer(job, 0, 6);
+    const his = producer(job, 300, 304);
+    for (const [who, k, at] of [["s:alice", 4, now - 5000], ["s:bob", 302, now - 3000]]) { jit.noteViewer(job, who, at); J.noteReader(job, k, at, who); }
+    assert.equal(jit.encodeRoom("another film", true), false, "two encoders are all there are");
+    assert.equal(jit.release("film V", "s:alice", now), 1);
+    assert.equal(hers.killed, true);
+    assert.equal(his.killed, undefined, "bob watches on");
+    assert.equal(jit.encodeRoom("another film", true), true);
+    // side by side with him: nothing to stop
+    jit.noteViewer(job, "s:alice", now);
+    J.noteReader(job, 303, now, "s:alice");
+    assert.equal(jit.release("film V", "s:alice", now + 1000), 0);
+    assert.equal(his.killed, undefined);
+  } finally {
+    forget();
+  }
+});
+
 // ---------- a client that hung up ----------
 test("a request whose client hung up stops waiting — and stops holding its producer", async () => {
   forget();
