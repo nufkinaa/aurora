@@ -261,7 +261,7 @@ module.exports = {
   // whose boot check passed and whose picture was measured as good as the CPU's, while
   // a session is free), "on" (any card whose check passed) or "off". The admin's
   // setting outranks it.
-  HW_ENCODE: userConfig.hwEncode || "auto",
+  HW_ENCODE: userConfig.hwEncode ?? "auto",
   // How many hardware encodes at once (the card's driver has its own limit;
   // other programs may use some). Unset: what the boot check opened at once.
   HW_ENCODE_SESSIONS: userConfig.hwEncodeSessions || null,

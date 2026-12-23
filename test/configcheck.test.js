@@ -77,3 +77,20 @@ test("resources: the checks list Node, disk and config", () => {
   if (process.platform === "linux") assert.ok(ids.includes("files"), "the open-file limit is read on Linux");
   assert.ok(["ok", "warn", "critical"].includes(s.worst));
 });
+
+// config.js as a server's start reads it: a home of its own, a process of its own
+const readBack = (text, names) => {
+  const fs = require("fs"), os = require("os"), path = require("path");
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-config-"));
+  try {
+    fs.writeFileSync(path.join(home, "config.json"), text);
+    const src = `const c = require(${JSON.stringify(path.join(__dirname, "..", "src", "config"))}); process.stdout.write("\\n@" + JSON.stringify(${JSON.stringify(names)}.map((n) => c[n])));`;
+    const out = require("child_process").execFileSync(process.execPath, ["-e", src], { env: { ...process.env, AURORA_HOME: home }, stdio: ["ignore", "pipe", "ignore"], windowsHide: true }).toString();
+    return JSON.parse(out.slice(out.lastIndexOf("\n@") + 2));
+  } finally { fs.rmSync(home, { recursive: true, force: true }); }
+};
+
+test("config: \"hwEncode\": false switches the graphics card off", () => {
+  assert.deepEqual(readBack('{"hwEncode": false}', ["HW_ENCODE"]), [false]);
+  assert.deepEqual(readBack("{}", ["HW_ENCODE"]), ["auto"]);
+});
