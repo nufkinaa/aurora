@@ -211,34 +211,53 @@ const noneRecord = (have, mtime, now = Date.now()) => {
 // keeps one per show (cleared after it), an urgent job its own.
 //   head: the fingerprint (introprint.js) of the first `headLen` s
 //   tail: the same of the last four minutes
+// Episodes analysed side by side want the same neighbours at the same moment: a stretch
+// being read already (cache.reading) is waited for, not read again. An episode is compared
+// with the ones around it, so the last CACHE_FILES are enough for a show of a thousand.
+const CACHE_FILES = 48;
+const readOnce = (cache, stretch, read) => {
+  if (!cache.reading) cache.reading = new Map();
+  if (!cache.reading.has(stretch)) cache.reading.set(stretch, read().finally(() => cache.reading.delete(stretch)));
+  return cache.reading.get(stretch);
+};
+const remember = (cache, file, part) => {
+  const rec = { ...(cache.get(file) || {}), ...part };
+  cache.delete(file); // (the last one used stands last)
+  cache.set(file, rec);
+  if (cache.size > CACHE_FILES) cache.delete(cache.keys().next().value);
+  return rec;
+};
 const headLimit = (duration) => Math.min(HEAD_MAX_S, Math.max(60, duration * 0.25));
 const headOf = async (cache, file, duration, seconds = headLimit(duration)) => {
   const c = cache.get(file) || {};
   if (c.headLen != null && c.headLen >= seconds - 0.5) return c.head;
-  // (decoded and fingerprinted in a helper process: introprint-pool.js)
-  const head = await printPool.read(file, 0, seconds, { urgent: !!cache.urgent });
-  cache.set(file, { ...(cache.get(file) || {}), head, headLen: seconds });
-  return head;
+  return readOnce(cache, `head ${seconds} ${file}`, async () => {
+    // (decoded and fingerprinted in a helper process: introprint-pool.js)
+    const head = await printPool.read(file, 0, seconds, { urgent: !!cache.urgent });
+    remember(cache, file, { head, headLen: seconds });
+    return head;
+  });
 };
 const tailOf = async (cache, file, duration) => {
   const c = cache.get(file) || {};
   if ("tail" in c) return c;
-  const tailStart = duration > TAIL_S + 30 ? Math.max(0, duration - TAIL_S) : 0;
-  const tail = duration > TAIL_S + 30 ? await printPool.read(file, tailStart, TAIL_S, { urgent: !!cache.urgent }) : null;
-  const rec = { ...(cache.get(file) || {}), tail, tailStart };
-  cache.set(file, rec);
-  return rec;
+  return readOnce(cache, `tail ${file}`, async () => {
+    const tailStart = duration > TAIL_S + 30 ? Math.max(0, duration - TAIL_S) : 0;
+    const tail = duration > TAIL_S + 30 ? await printPool.read(file, tailStart, TAIL_S, { urgent: !!cache.urgent }) : null;
+    return remember(cache, file, { tail, tailStart });
+  });
 };
 // The whole of an episode (the recap check: is this the episode before,
 // heard again?). Only ever asked for an episode that has a recap to check.
 const wholeOf = async (cache, file, duration) => {
   const c = cache.get(file) || {};
   if ("whole" in c) return c.whole;
-  const whole = await printPool.read(file, 0, Math.min(duration + 5, WHOLE_MAX_S));
-  cache.set(file, { ...(cache.get(file) || {}), whole });
-  return whole;
+  return readOnce(cache, `whole ${file}`, async () => {
+    const whole = await printPool.read(file, 0, Math.min(duration + 5, WHOLE_MAX_S));
+    remember(cache, file, { whole });
+    return whole;
+  });
 };
-let passCache = new Map();
 
 // Where an episode sits in the library: { show, season, ep } or null.
 const locate = (episodeId) => {
@@ -574,11 +593,16 @@ const checkRecap = async (ctx, cache, head, recap) => {
   const at = { start: recap.start, end: recap.end };
   const before = previousOf(ctx.show, ctx.season, ctx.ep, RECAP_BACK);
   if (!before.length) return { recap: at, verdict: "unverifiable", covered: 0 };
+  // the nearest first: heard in it, the ones before it are not read (each a whole episode)
   const wholes = [];
   for (const b of before) {
     const whole = await wholeOf(cache, b.entry.path, b.duration);
-    if (whole) wholes.push(whole);
+    if (!whole) continue;
+    wholes.unshift(whole);
+    if (introprint.reheard(head, whole, recap.start, recap.end).covered >= RECAP_HEARD_S) break;
   }
+  const verdict = recapVerdict(head, wholes, recap);
+  if (verdict.verdict !== "heard") return verdict;
   // and one episode that is NOT before it: what is heard there too is the
   // show's own (its intro, a logo), not a recap
   const controls = [];
@@ -894,7 +918,6 @@ const pass = async () => {
   shows.sort((a, b) => (b.fresh ? 1 : 0) - (a.fresh ? 1 : 0));
   for (const { show, eps } of shows) {
     await serveSoon();
-    passCache = new Map(); // a show's fingerprints are only useful within it
     const due = [];
     for (const { season, ep } of eps) {
       const entry = scanner.resolve(ep.id);
@@ -907,7 +930,7 @@ const pass = async () => {
     }
     // Background work (cpuwork.js): each episode waits for its place, and its reads run
     // at the lowest priority. An episode already being read is let finish.
-    const cache = passCache;
+    const cache = new Map(); // a show's fingerprints are only useful within it
     await sideBySide(due, async (ctx) => {
       const place = await gateIntro(label(ctx));
       try {
@@ -920,7 +943,6 @@ const pass = async () => {
       }
     });
   }
-  passCache = new Map();
   // entries for episodes that left the library go with them, but never while a library
   // folder cannot be read: an unplugged drive makes every episode on it "gone", and
   // their timestamps took hours to work out
