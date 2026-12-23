@@ -431,11 +431,12 @@ const press = async (h, { which, person, all = false, deep = 3, allow = [], seen
         if (!done) end = "NOTHING else";
       }
       if (moved && !anew) {
+        const left = r.b.at === `/${from}` && CLOSES.test(c.said); // (that was the way back)
         // (one page beside another, as Settings has them on an iPad, is no step: Back leaves both)
         const beside = def.beside && def.beside.test(c.said);
-        const b = r.b.at.startsWith("/#") ? await back(beside ? `/${from}` : base.at, beside ? 0 : base.over.length) : null;
+        const b = left ? null : r.b.at.startsWith("/#") ? await back(beside ? `/${from}` : base.at, beside ? 0 : base.over.length) : null;
         if (b) end = b;
-        here = b || beside || r.told || r.went || !r.b.at.startsWith("/#") ? null : [];
+        here = b || beside || left || r.told || r.went || !r.b.at.startsWith("/#") ? null : [];
       }
       say(def, at, r.what + (end ? `; ${end}` : ""), !!end);
       if (opened && !moved) {

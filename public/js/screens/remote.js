@@ -131,8 +131,9 @@ export const renderRemote = async (root, params = {}) => {
     const online = state.ws?.readyState === WebSocket.OPEN;
     screen.dataset.state = !list.length ? "empty" : n ? "playing" : "idle";
     name.textContent = d ? d.name : "Your TVs";
-    where.disabled = !list.length;
-    where.classList.toggle("one", list.length < 2);
+    const other = list.some((x) => x !== d); // (one to change to)
+    where.disabled = !other;
+    where.classList.toggle("one", !other);
     more.classList.toggle("off", !d);
     const say = !online ? "Reconnecting" : d && d.state?.appState === "background" ? `Aurora is not in front on ${d.name}. Open it there.` : deviceId && !d && list.length ? "That one isn't on any more. Choose another above." : "";
     news.hidden = !say;
@@ -336,7 +337,7 @@ export const renderRemote = async (root, params = {}) => {
   settle();
   setView("now");
   paint();
-  if (!matchMedia("(pointer: coarse)").matches) setTimeout(() => focusOn(screen.dataset.state === "playing" ? playBtn : where), 60);
+  if (!matchMedia("(pointer: coarse)").matches) setTimeout(() => focusOn(screen.dataset.state === "playing" ? playBtn : where.disabled ? more : where), 60);
 
   const onBack = (e) => { e.preventDefault(); leave(); };
   document.addEventListener("ui-back", onBack);
