@@ -7,6 +7,7 @@ import Icon from '../../components/Icon';
 import Line from '../../components/Line';
 import Sheet, {LIST_FADE, Say, sheetStyles} from '../../components/Sheet';
 import Words from '../../components/Words';
+import {oneOfEach} from '../../episodeRules';
 import theme from '../../theme';
 import {nameOf} from '../parts/label';
 import {stillOf} from '../parts/next';
@@ -102,7 +103,7 @@ export default function EpisodesSheet({p}: {p: Session}) {
     if (at?.finished) return 1;
     return at?.duration ? at.position / at.duration : 0;
   };
-  const list = now?.episodes || [];
+  const list = useMemo(() => oneOfEach(now?.episodes || [], [id, ...(show?.chosenVersions || [])]), [now, show, id]);
   const at = Math.max(0, list.findIndex(e => e.id === id));
 
   return (

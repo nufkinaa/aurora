@@ -2,6 +2,7 @@
 // by itself for a show once someone said so.
 import {useEffect} from 'react';
 import {api, Episode, Segments} from '../../api';
+import {oneOfEach} from '../../episodeRules';
 import {AUTO_ASK_MS, nextSkipStartIn, rangeOf, skippableAt} from '../../playerRules';
 import {loadIgnoredIntros, loadSkipRun, saveSkipRun} from '../../storage';
 import {track} from '../../usage';
@@ -157,7 +158,7 @@ export const useSkips = (p: Session) => {
     if (!asks || !showId) return;
     Promise.all([api.item(showId, p.profileId), api.state(p.profileId)])
       .then(([show, st]) => {
-        const all: Episode[] = (show.seasons || []).flatMap(x => x.episodes || []);
+        const all: Episode[] = (show.seasons || []).flatMap(x => oneOfEach(x.episodes || [], [p.id]));
         const before = all[all.findIndex(e => e.id === p.id) - 1];
         const seen = before && st.progress?.[before.id]?.updatedAt;
         p.beforeSeenAt = seen ? new Date(seen).getTime() || 0 : 0;

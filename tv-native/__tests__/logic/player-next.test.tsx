@@ -2,7 +2,7 @@
 // count nobody watches, a server that is slow or away.
 import {act} from 'react-test-renderer';
 import {closeOverlay, openReport, overlayOpen} from '../../src/overlay';
-import {back, close, drawn, episode, film, key, mockSent, mockServer, mockVideo, nav, next, open, press, report, said, start, told, wait} from './player-rig';
+import {back, close, drawn, episode, film, key, mockSent, mockServer, mockVideo, nav, next, open, press, report, said, show, start, told, wait} from './player-rig';
 
 const atCredits = async () => {
   mockServer.nextEpisode = next;
@@ -146,5 +146,17 @@ describe('the episodes beside the film', () => {
     await key('down');
     await wait(100);
     expect(rows()).toEqual(['Name 3, episode 3, watched', 'Name 4, episode 4, you are watching this one', 'Name 5, episode 5']);
+  });
+
+  test('one that is here in two versions is one line: what plays, or what was chosen', async () => {
+    const file = (id: string, n: number) => ({id, season: 1, episode: n, title: `Name ${n}`});
+    const twice = {...show, seasons: [{number: 1, episodes: [file('e3', 3), file('e4', 4), file('e4b', 4), file('e5', 5), file('e5b', 5)]}], chosenVersions: ['e5b']};
+    await open({...episode, id: 'e4b'}, {}, (id: string) => (id === 's1' ? twice : {...episode, id}));
+    await start();
+    await key('down');
+    await wait(100);
+    expect(rows()).toEqual(['Name 3, episode 3', 'Name 4, episode 4, you are watching this one', 'Name 5, episode 5']);
+    await press('Name 5');
+    expect(nav.replace).toHaveBeenCalledWith('Player', expect.objectContaining({id: 'e5b'}));
   });
 });
