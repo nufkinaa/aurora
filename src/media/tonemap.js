@@ -233,6 +233,8 @@ let supportP = null;
 // asked again in a quiet one, until there is an answer, or no film here would have its colours
 // before the next start. Nobody waits for it.
 const passing = (r) => !!r && !r.ok && (!!r.unsure || !/^(filters missing|no )/.test(r.why));
+/** An HDR film that gets no colours just now and may get them later: nothing made of it now is to be kept. */
+const notNow = (f) => passing(support) || (hdrKind(f) === "dv5" && passing(support && support.dv5));
 const AGAIN_MS = 5 * 60 * 1000;
 let againT = null;
 const askAgain = () => {
@@ -532,15 +534,16 @@ const mapping = async (file, scale, from, o) => {
   if (v && !v.hdr) return { vf: scale };
   const { mtimeMs } = await fs.promises.stat(file);
   const f = await colourFacts(`${file}:${Math.floor(mtimeMs)}`, file, o);
-  if (!f && v && v.hdr) return { vf: null, early: enabled() && (await probeSupport()).ok }; // (it could not be looked at just now)
+  if (!f && v && v.hdr) return { vf: null, early: enabled() && ((await probeSupport()).ok || notNow()) }; // (it could not be looked at just now)
   if (!f || !isHdr(f)) return { vf: v && v.hdr ? null : scale };
   if (f.veto) return { vf: null };
   // (its own answer, not the one a stream of the same film goes by)
   const film = hdrKind(f) === "dv5" ? await dv5Ready(f, file, o) : null;
-  return { vf: decide({ ...f, dv5: film, scale, available: await probeSupport(), force: true, from }).vf, early: !!(film && film.film.early) };
+  return { vf: decide({ ...f, dv5: film, scale, available: await probeSupport(), force: true, from }).vf, early: film ? !!film.film.early : notNow(f) };
 };
-/** For one frame of a film → { vf, early }. `early`: a profile 5 film whose curves are not read
- *  yet, so its colours are near and no more: not a picture to keep. */
+/** For one frame of a film → { vf, early }. `early`: its colours are not right yet (a profile 5
+ *  film's curves are still to be read; this ffmpeg did not answer in a busy minute): not a picture
+ *  to keep. */
 const picture = (file, scale, from) => mapping(file, scale, from, { picture: true });
 
 // For a call site: the -vf for this job (starting with the job's own scale filter),

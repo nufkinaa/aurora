@@ -160,6 +160,42 @@ test("real ffprobe: the filters failed on a film: its stream, its pictures and i
   assert.equal(again, true, "it is made again as well");
 });
 
+test("real ffprobe: a picture of an HDR film cut in a minute when this ffmpeg did not answer is not the one that is kept", { skip: media.skip }, async () => {
+  await machine(235);
+  const metadata = require("../src/media/metadata");
+  const getCached = metadata.getCached;
+  const file = path.join(tmp, "cut in a busy minute.mkv");
+  fs.copyFileSync(hdrFilm(), file);
+  metadata.getCached = () => ({ video: { hdr: "hdr10" } });
+  const cut = async () => { let p; await lines(async () => { p = await tonemap.picture(file, "scale=640:-2", 5); }); return p; };
+  try {
+    io.runChain = async () => null; // (the machine has no time for it)
+    restart();
+    assert.deepEqual(await cut(), { vf: null, early: true });
+    // …an ffmpeg that has no such filters never will: its pictures are as good as they get
+    io.filters = async () => " .S. scale V->V x\n";
+    restart();
+    assert.deepEqual(await cut(), { vf: null, early: false });
+    await machine(235);
+    const right = await cut();
+    assert.match(right.vf, /tonemap/);
+    assert.equal(right.early, false);
+    // Dolby Vision 5, whose own chain is asked for by itself
+    const five = path.join(tmp, "five in a busy minute.mkv");
+    fs.copyFileSync(file, five);
+    scanner.idForPath = (p) => (p === five ? "five" : null);
+    ladder._internals.seedFacts(`five-${Math.floor(fs.statSync(five).mtimeMs)}`, { ...HDR, dv: { profile: 5, compat: 0 } });
+    metadata.getCached = () => ({ video: { hdr: "dolby-vision", dvProfile: 5 } });
+    io.filters = async () => null; // (it did not say what it has)
+    let p;
+    await lines(async () => { p = await tonemap.picture(five, "scale=640:-2", 5); });
+    assert.deepEqual(p, { vf: null, early: true });
+  } finally {
+    metadata.getCached = getCached;
+    scanner.idForPath = was.idForPath;
+  }
+});
+
 test("real ffmpeg: a film converted for the TV: what a title page is warming up is not another viewer", { skip: media.skip, timeout: 60000 }, async () => {
   await machine(235);
   const remux = require("../src/media/remux");
