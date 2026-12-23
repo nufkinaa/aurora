@@ -18,7 +18,7 @@
 //
 // Offline, or against a server too old to store a key, the remembered value
 // keeps applying: nothing here can make a setting stop working.
-import {api, forgetMemo} from './api';
+import {api} from './api';
 import {
   afterPush,
   changePerson,
@@ -32,6 +32,7 @@ import {
   sameValue,
   seedFromBox,
 } from './personPrefs';
+import {forgetMemo} from './api';
 import {registerProfileCache} from './profileScope';
 import {loadBoxPrefs, loadPersonRecord, savePersonRecord, savePrefs, setPersonOverlay} from './storage';
 
@@ -89,17 +90,15 @@ const push = async (who: Person, values: Partial<PersonPrefs>) => {
   const prefs = aboutSubs(who.rec.dirty.filter(k => k in values)) ? {...values, subPick: null} : values;
   try {
     const answer = await api.updateProfile(id, {prefs: prefs as Record<string, string | boolean | null>});
+    // (left meanwhile: no longer owed all the same, or this box would send it again one day, over a newer choice)
+    if (active?.id !== id) savePersonRecord(id, afterPush(who.rec, values, readPerson(answer?.prefs)));
     const said = (answer && (answer.prefs as Record<string, unknown>)) || {};
     onProfileRead?.(id, said);
-    const rec = afterPush(who.rec, values, readPerson(said));
-    if (active !== who) {
-      // (left meanwhile: no longer owed all the same, or this box would send it again one day, over a newer
-      // choice. Back already: what they chose since is newer than this)
-      if (active?.id !== id) savePersonRecord(id, rec);
-      return;
-    }
+    if (!active || active.id !== id) return;
+    // (left, and back already: what they chose since is newer than this)
+    if (active !== who) return;
     // (what the answer says of the other settings is remembered too, not only shown)
-    const r = resolvePerson(readPerson(said), rec);
+    const r = resolvePerson(readPerson(said), afterPush(who.rec, values, readPerson(said)));
     apply(who, r.rec, r.effective);
   } catch {
     // still owed: the next refresh sends it again

@@ -1321,12 +1321,12 @@ const readHome = (path: string): Promise<Home> => {
   homeFlight = {path, who: activeProfile, gen: historyGen, p};
   return p;
 };
+/** The Home this device holds of `profileId`: nothing is asked. */
+export const homeNow = (profileId: string): Home | null => (homeKept?.who === profileId ? homeKept.value : null);
 const readLibrary = (): Promise<Library> =>
   readKept<Library>('/api/library', libraryKept, k => {
     libraryKept = k;
   });
-/** The Home this device holds of `profileId`: nothing is asked. */
-export const homeNow = (profileId: string): Home | null => (homeKept?.who === profileId ? homeKept.value : null);
 // The posters of one kind (the server's `?slim=1`): what a list draws, sorts and filters by. Asked again
 // it is a 304, so ten thousand titles are carried and read once, and kept once.
 const shelves = new Map<string, {who: string | null; etag: string | null; items: HeroItem[]}>();
