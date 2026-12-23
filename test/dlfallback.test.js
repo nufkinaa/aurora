@@ -110,6 +110,19 @@ test("files: fakes — a program, an archive, no video, a lone sample", () => {
   assert.equal(F.checkFiles(files(["Film.mkv", 20e6]), { type: "movie", fileIndex: 1, sizeBytes: 0 }).verdict, "ok", "no listed size: a lone video is given the benefit of the doubt");
 });
 
+test("files: a word like 'extras' or 'trailer' in the release's name or the title's own makes no extra of it", () => {
+  const M = (title, ...list) => F.checkFiles(files(...list), { type: "movie", title, fileIndex: 1, sizeBytes: 1.4e9 });
+  assert.equal(M("Film", ["C:/tmp/abc/Film (2010) + Extras (1080p)/Film (2010).mkv", 1.4e9], ["C:/tmp/abc/Film (2010) + Extras (1080p)/Extras/Making of.mkv", 3e8]).verdict, "ok");
+  assert.equal(M("The Bonus", ["The.Bonus.2020.1080p.mkv", 1.4e9]).verdict, "ok");
+  const swap = M("Film", ["Film + Extras/Featurettes/Making of.mkv", 1.4e9], ["Film + Extras/Film.mkv", 2e9]);
+  assert.deepEqual([swap.verdict, swap.fileIndex], ["switch", 2], "the featurette itself still is one");
+  const S = (title, season, episode, ...list) => F.checkFiles(files(...list), { type: "show", title, season, episode, fileIndex: 1 });
+  assert.equal(S("Trailer Park Boys", 1, 2, ["Trailer.Park.Boys.S01E02.mkv", 3e8]).verdict, "ok");
+  assert.equal(S("Extras", 1, 2, ["Extras.S01E02.mkv", 3e8], ["Extras.S01E02.sample.mkv", 2e7]).verdict, "ok");
+  assert.equal(S("Show", 2, 7, ["Show.S02E07.The.Trailer.mkv", 3e8]).verdict, "ok", "the episode's own title");
+  assert.equal(S("Show", 2, 7, ["Show.S02E07.sample.mkv", 2e7]).verdict, "fake");
+});
+
 test("probe: no picture, damaged, or a short small sample is not the film; a timeout is not held against it", () => {
   assert.equal(F.checkProbe(null, { type: "movie" }), null);
   assert.match(F.checkProbe({ invalid: true }, { type: "movie" }), /damaged/);

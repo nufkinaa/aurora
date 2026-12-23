@@ -371,6 +371,20 @@ test("the listed file is a sample: the feature is fetched instead, from the same
   assert.equal(fs.statSync(path.join(config.LIBRARIES.movies[0], `${req.title} (${req.year})`, files[0])).size, 100000, "the feature, not the sample");
 });
 
+test("a film whose title has a word for extras in it is the film", async () => {
+  await reset();
+  const [A, B] = ["a", "b"].map(HASH);
+  engine.define(A, { names: ["The.Bonus.2021.1080p.mkv"] });
+  engine.define(B);
+  const req = movie(A, { title: "The Bonus" });
+  sources[req.imdbId] = [source(A), source(B)];
+  const j = downloads.create(req).job;
+  await flush();
+  await run(10);
+  assert.equal(jobOf(j.id).infoHash, A);
+  assert.deepEqual(badreleases.forTitle(req.imdbId), []);
+});
+
 test("the bytes are all there and ffprobe says it is not a film: nothing lands, the next copy", async () => {
   await reset();
   const [A, B] = ["a", "b"].map(HASH);

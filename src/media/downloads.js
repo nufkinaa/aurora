@@ -2136,7 +2136,7 @@ const checkTorrentFiles = (job, rec, att, st) => {
   if (att !== rec.main) return false;        // a second source is judged by its probe
   const files = st.files.map((f) => ({ index: f.index, path: f.path, length: f.length }));
   const v = dlfallback.checkFiles(files, {
-    type: job.type, season: job.season, episode: job.episode,
+    type: job.type, title: job.title, season: job.season, episode: job.episode,
     sizeBytes: att.src.sizeBytes || job.sizeBytes, fileIndex: att.fileIndex,
   });
   if (v.verdict === "ok") return false;

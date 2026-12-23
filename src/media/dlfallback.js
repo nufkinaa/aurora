@@ -101,12 +101,26 @@ const chooseFallback = ({ job, streams, tried, exclude, live, accept, original }
 const VIDEO = [".mkv", ".mp4", ".m4v", ".avi", ".mov", ".webm", ".ts", ".m2ts", ".wmv", ".mpg", ".mpeg"];
 const DANGER = [".exe", ".scr", ".bat", ".cmd", ".com", ".lnk", ".msi", ".vbs", ".js", ".jar", ".apk", ".ps1"];
 const ARCHIVE = /\.(zip|rar|7z|r\d\d|tar|gz)$/i;
-const JUNK = /(^|[\s._\-\[(\\/])(sample|trailer|teaser|extras?|featurettes?|behind[\s._-]the[\s._-]scenes|deleted[\s._-]scenes|bonus)($|[\s._\-\])\\/])/i;
+const JUNK = /(?<![^\s._\-\[(\\/])(?:sample|trailer|teaser|extras?|featurettes?|behind[\s._-]the[\s._-]scenes|deleted[\s._-]scenes|bonus)(?![^\s._\-\])\\/])/gi;
 const MIN_FILM_BYTES = 150e6;   // a real film is never under this, even at 480p
 const MIN_EPISODE_BYTES = 30e6; // …an episode, at 480p, half an hour
 
 const isVideo = (f) => VIDEO.includes(path.extname(String(f.path || "")).toLowerCase());
-const isJunk = (f) => JUNK.test(String(f.path || "").replace(/\.[a-z0-9]{2,4}$/i, ""));
+const plain = (s) => lc(s).replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+// A sample or an extra, by its name: not by a word of the title itself ("Extras", "Trailer
+// Park Boys"), nor by the folder everything lies in ("Film (2010) + Extras (1080p)/Film
+// (2010).mkv"), which is the first `shared` characters of the path.
+const isJunk = (f, title = "", shared = 0) => {
+  const own = ` ${plain(title)} `;
+  const words = String(f.path || "").slice(shared).replace(/\.[a-z0-9]{2,4}$/i, "").match(JUNK);
+  return !!words && words.some((w) => !own.includes(` ${plain(w)} `));
+};
+const sharedFolder = (files) => {
+  const dirs = files.map((f) => String(f.path || "").replace(/[^\\/]*$/, ""));
+  let n = 0;
+  for (let i = 0; i < dirs[0].length && dirs.every((d) => d[i] === dirs[0][i]); i++) if (/[\\/]/.test(dirs[0][i])) n = i + 1;
+  return n;
+};
 // Does the name say which episode it is? true / false / null (it does not say).
 const episodeMatch = (f, season, episode) => {
   const name = path.basename(String(f.path || ""));
@@ -131,7 +145,7 @@ const episodeMatch = (f, season, episode) => {
 // The files a torrent turned out to have → is the file we were told to fetch
 // the right one?
 //   files  [{ index (1-based), path, length }]
-//   job    { type, season, episode, sizeBytes (listed), fileIndex (wanted) }
+//   job    { type, title, season, episode, sizeBytes (listed), fileIndex (wanted) }
 // → { verdict: "ok" | "switch" | "fake", fileIndex, why }
 const checkFiles = (files, job) => {
   const list = (files || []).filter((f) => f && f.index > 0);
@@ -144,10 +158,12 @@ const checkFiles = (files, job) => {
   const allVideos = list.filter(isVideo);
   const listed = Number(job.sizeBytes) > 0 && !(allVideos.length > 1 && Number(job.sizeBytes) >= total * 0.9) ? Number(job.sizeBytes) : 0;
   const bigEnough = (f) => (listed > 0 ? f.length >= listed * 0.25 : true);
-  const videos = allVideos.filter((f) => !isJunk(f));
+  const shared = sharedFolder(list);
+  const junk = (f) => isJunk(f, job.title, shared);
+  const videos = allVideos.filter((f) => !junk(f));
   const bySize = (a, b) => b.length - a.length;
   const wanted = list.find((f) => f.index === Number(job.fileIndex));
-  const right = (f) => f && isVideo(f) && !isJunk(f) && bigEnough(f) && (!show || episodeMatch(f, job.season, job.episode) !== false);
+  const right = (f) => f && isVideo(f) && !junk(f) && bigEnough(f) && (!show || episodeMatch(f, job.season, job.episode) !== false);
   if (right(wanted)) return { verdict: "ok", fileIndex: wanted.index, why: null };
 
   // the right file is another one in the same torrent
@@ -163,12 +179,16 @@ const checkFiles = (files, job) => {
   }
   if (pick && (!wanted || pick.index !== wanted.index)) {
     const why = !wanted ? "the file it was listed with is not in the torrent"
-      : isJunk(wanted) && isVideo(wanted) ? "the listed file is a sample or an extra"
+      : junk(wanted) && isVideo(wanted) ? "the listed file is a sample or an extra"
       : !isVideo(wanted) ? "the listed file is not a video"
       : !bigEnough(wanted) ? "the listed file is far smaller than it should be"
       : "the listed file is another episode";
     return { verdict: "switch", fileIndex: pick.index, why };
   }
+
+  // the listed file names this very episode, and only the episode's own title makes it
+  // look like an extra ("S02E07 The Trailer")
+  if (show && !pick && wanted && isVideo(wanted) && bigEnough(wanted) && episodeMatch(wanted, job.season, job.episode) === true && !/sample/i.test(path.basename(String(wanted.path)))) return { verdict: "ok", fileIndex: wanted.index, why: null };
 
   // nothing in it is the real thing: a fake
   const biggest = list.slice().sort(bySize)[0];
@@ -180,7 +200,7 @@ const checkFiles = (files, job) => {
   // a video, but not clearly this one: take what was listed (most packs name
   // their episodes; when this one does not, the listing is the best answer)
   if (show && !videos.some((f) => episodeMatch(f, job.season, job.episode) !== false)) return { verdict: "fake", fileIndex: null, why: "this episode is not in it" };
-  if (wanted && isVideo(wanted) && !isJunk(wanted)) return { verdict: "ok", fileIndex: wanted.index, why: null };
+  if (wanted && isVideo(wanted) && !junk(wanted)) return { verdict: "ok", fileIndex: wanted.index, why: null };
   return { verdict: "switch", fileIndex: videos.sort(bySize)[0].index, why: "the listed file is not the video" };
 };
 
