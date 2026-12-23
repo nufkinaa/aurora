@@ -190,3 +190,23 @@ test("a track its title names is not read again off its text (a whole pass over 
   const of = (title) => unnamedTracks({ subtitleStreams: [{ index: 3, text: true, language: "und", title }] }).length;
   assert.deepEqual(["[English]", "Forced English", "English.SDH", "Ice Age", "Track 2", null].map(of), [0, 0, 0, 1, 1, 1]);
 });
+
+test("forced, for the hard of hearing and commentary in the track's own language", () => {
+  const of = (language, title) => { const x = n.subtitleName({ language, title }, null, 0); return `${x.lang}${x.forced ? " forced" : ""}${x.sdh ? " sdh" : ""}${x.commentary ? " commentary" : ""}`; };
+  for (const [tag, title, want] of [
+    ["rus", "Форсированные", "ru forced"], ["rus", "форсированные (iTunes)", "ru forced"], ["rus", "Надписи", "ru forced"], ["rus", "Полные", "ru"], ["rus", "Для глухих и слабослышащих", "ru sdh"], ["rus", "Комментарии режиссёра", "ru commentary"],
+    ["heb", "עברית מאולצות", "he forced"], ["heb", "עברית לכבדי שמיעה", "he sdh"],
+    ["fre", "Français forcé", "fr forced"], ["fre", "Français (Forcés)", "fr forced"], ["fre", "Pour sourds et malentendants", "fr sdh"],
+    ["ita", "Forzati", "it forced"], ["spa", "Español (forzados)", "es forced"], ["ger", "Deutsch für Hörgeschädigte", "de sdh"], ["eng", "English_SDH", "en sdh"], ["eng", "English (Force)", "en forced"],
+  ]) assert.equal(of(tag, title), want, title);
+  // so that a Russian speaker's film does not start with the ten lines of the signs
+  const tracks = ["Форсированные", "Полные"].map((title) => n.subtitleName({ language: "rus", title }, null, 0));
+  assert.deepEqual(tracks.map((t) => t.label), ["Russian (Forced)", "Russian"]);
+});
+
+test("a release's own name as a track's title says nothing of the track", () => {
+  const of = (language, title) => n.subtitleName({ language, title }, null, 0);
+  for (const title of ["GalaxyRG - Star.Wars.The.Force.Awakens.2015.1080p", "Signs.2002.1080p.BluRay.x264", "The Force Awakens"]) assert.deepEqual(of("eng", title), { label: "English", lang: "en", forced: false, sdh: false, commentary: false }, title);
+  assert.equal(of(null, "French.Kiss.1995.720p.WEB-DL").lang, null, "…and is no language");
+  assert.equal(of("eng", "Signs.2002.1080p.BluRay.Forced").forced, true, "(behind the year it does)");
+});

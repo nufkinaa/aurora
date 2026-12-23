@@ -141,11 +141,22 @@ const titleLang = (title) => {
   return (left.length === 1 && (BY_NAME.get(left[0]) || (!WORDS_TOO.has(left[0]) && BY_TAG.get(left[0])))) || null;
 };
 
-const FORCED_RE = /\bforced\b|\bforce\b|\bsigns?\b(?:\s*(?:&|and|\/)\s*songs?)?|\bsongs?\s*(?:&|and)\s*signs?\b|\bforc[ée]s?\b/i;
-const SDH_RE = /\bsdh\b|\bcc\b|\bhoh\b|\bclosed[ -]?captions?\b|(?:\bfor (?:the )?)?\b(?:(?:deaf (?:and |& ?)?)?(?:hearing[ -]?impaired|hard[ -]of[ -]hearing)|deaf)\b/i;
+// (letters of every alphabet: \b knows the Latin ones only, "forcé" and "форсированные" have no end for it)
+const say = (body) => {
+  const src = `(?<![\\p{L}\\p{N}])(?:${body})(?![\\p{L}\\p{N}])`;
+  return { is: new RegExp(src, "iu"), all: new RegExp(src, "giu") };
+};
+const FORCED = say("forced|signs?(?:\\s*(?:&|and|/)\\s*songs?)?|songs?\\s*(?:&|and|/)\\s*signs?|forcée?s?|forzat[aeio]|forzad[ao]s?|for[çc]ad[ao]s?|erzwungene?|" +
+  "форс(?:ир\\p{L}*)?|надписи|מאולצ\\p{L}*|כפויות");
+const SDH = say("sdh|cc|hoh|closed[ -]?captions?|(?:for (?:the )?)?(?:(?:deaf (?:and |& ?)?)?(?:hearing[ -]?impaired|hard[ -]of[ -]hearing)|deaf)|" +
+  "(?:pour )?(?:sourds(?: et malentendants)?|malentendants)|(?:für )?(?:hörgeschädigte|gehörlose)|(?:para )?(?:sordos|surdos)|(?:per )?non udenti|" +
+  "(?:для )?(?:глухих(?: и слабослышащих)?|слабослышащих)|ל?כבדי[ -]שמיעה|ל?חירשים");
+const COMMENTARY = say("commentar(?:y|ies)|comment|director'?s? (?:track|commentary)|commentaires?|kommentar\\p{L}*|comentarios?|commento|комментари\\p{L}*");
 // "English (Non-SDH)", "Not forced": what the track is NOT
 const NOT_RE = /\b(?:non|not)[ -]?(?:forced|sdh|cc)\b/gi;
-const COMMENTARY_RE = /\bcommentar(?:y|ies)\b|\bcomment\b|\bdirector'?s? (?:track|commentary)\b/i;
+// A release's own name as a title: up to its year or number it is the film's name, which says nothing of the
+// track ("Star.Wars.The.Force.Awakens.2015.1080p", "French.Kiss.1995.BluRay")
+const RELEASE_NAME = /^.*\b(?:(?:19|20)\d\d|s\d\de\d\d+)\b(?=.*\b(?:\d{3,4}p|x26[45]|h\.?26[45]|hevc|web(?:-?dl|-?rip)?|blu-?ray|b[dr]rip|hdtv)\b)/i;
 // A title that names nothing: what muxers and rippers write by default.
 const JUNK_RE = /^(?:track|stream|subtitles?|subs?|text|caption|captions|srt|subrip|ass|ssa|pgs|vobsub|sup|utf-?8|full|dialog(?:ue)?|default|normal|regular|complete|main|mixed|untitled|und|unknown|\d+(?:\.\d)?(?: ?ch)?|stereo|mono|surround(?: \d\.\d)?)(?:[ ._#-]*\d+)?$/i;
 // Sound that is not the film's own: described for the blind, the score alone.
@@ -176,10 +187,10 @@ const readTitle = (title, langName) => {
 const titleFacts = (title, langName) => {
   const out = { variant: null, forced: false, sdh: false, commentary: false, name: null };
   if (!title) return out;
-  const t = String(title).replace(NOT_RE, " ").trim();
-  out.forced = FORCED_RE.test(t);
-  out.sdh = SDH_RE.test(t);
-  out.commentary = COMMENTARY_RE.test(t);
+  const t = String(title).normalize("NFC").replace(RELEASE_NAME, " ").replace(NOT_RE, " ").trim();
+  out.forced = FORCED.is.test(t);
+  out.sdh = SDH.is.test(t);
+  out.commentary = COMMENTARY.is.test(t);
   if (isJunkTitle(t)) return out;
   // a title that is a language name of its own (an untagged track titled "Hebrew")
   const lang = titleLang(t);
@@ -188,9 +199,9 @@ const titleFacts = (title, langName) => {
   let rest = t;
   for (const n of [langName, out.name].filter(Boolean)) rest = rest.replace(new RegExp(`\\b${n}\\b`, "ig"), " ");
   rest = rest
-    .replace(new RegExp(FORCED_RE.source, "ig"), " ")
-    .replace(new RegExp(SDH_RE.source, "ig"), " ")
-    .replace(new RegExp(COMMENTARY_RE.source, "ig"), " ")
+    .replace(FORCED.all, " ")
+    .replace(SDH.all, " ")
+    .replace(COMMENTARY.all, " ")
     .replace(/\b(?:subtitles?|subs?|track|stream|full|complete|dialog(?:ue)?|text|captions?|only)\b/gi, " ")
     .replace(/[()[\]{}]/g, " ")
     .replace(/\s*[-–—|:,;\/.]+\s*/g, " ")
@@ -199,6 +210,7 @@ const titleFacts = (title, langName) => {
     .filter((w) => REGION_RE.test(w) || (BY_TAG.get(w.toLowerCase()) || BY_NAME.get(w.toLowerCase()) || {}).name !== (langName || out.name || null))
     .join(" ")
     .trim();
+  if (/^forces?$/i.test(rest)) { out.forced = true; return out; } // ("English (Force)"; "The Force Awakens" is a film)
   // What is left is kept when it is a region / script / edition word, or when the
   // title led with the language and then qualified it on purpose ("English
   // (Kametsu)"); "Subtitles (Kametsu)" is a group's signature.
