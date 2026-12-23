@@ -224,10 +224,10 @@ function Row({
   useEffect(() => {
     const i = refocusAt.current;
     if (i == null) return;
-    refocusAt.current = null;
-    const at = Math.min(i, list.length - 1);
-    if (at < 0) return;
+    // (forgotten only when it is done: a removal the server refuses at once puts the card back before that)
     const t = setTimeout(() => {
+      refocusAt.current = null;
+      const at = Math.min(i, list.length - 1);
       const el = cardEls.get(at);
       if (!el?.requestTVFocus) return;
       el.requestTVFocus();

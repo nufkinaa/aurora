@@ -195,6 +195,24 @@ test('also after focus has been on the shelves of a title page over it', () => {
   expect(mockSeen.focused).toEqual(['c2']);
 });
 
+test('a removal the server refuses at once: focus goes to the card that is back', () => {
+  let r!: TestRenderer.ReactTestRenderer;
+  const all = ITEMS.slice(0, 5);
+  const row = (items: HeroItem[]) => <Row title="cw" items={items} onSelect={onSelect} wide rowIndex={0} holdsFocus={here} onRemove={onRemove} />;
+  const onRemove = (item: HeroItem) => r.update(row(all.filter(i => i.id !== item.id)));
+  act(() => {
+    r = TestRenderer.create(row(all));
+  });
+  for (let f = 0; f <= 2; f++) press(f);
+  rest();
+  act(() => mockSeen.remove[2]!(mockSeen.item[2]));
+  act(() => void jest.advanceTimersByTime(20));
+  act(() => r.update(row([...all]))); // (no network: useHome.ts puts it back)
+  rest();
+  expect(mockSeen.at.get('c2')).toBe(2);
+  expect(mockSeen.focused).toEqual(['c2']);
+});
+
 test('the focused title removed (the ✕ on Continue Watching): not brought back', () => {
   let r!: TestRenderer.ReactTestRenderer;
   let items = ITEMS.slice(0, 6);
