@@ -460,6 +460,32 @@ test("a full network drive that goes away and comes back is not told a second ti
   assert.deepEqual(Object.keys(w.store.data.checks).filter((id) => id.startsWith(`disk:${NAS}`)), []);
 });
 
+test("a check that never answers (a mount that hangs) is left behind; the others go on being asked", { timeout: 30000 }, async () => {
+  const live = health._internals.live;
+  const patience = live.patienceMs;
+  live.patienceMs = 200;
+  const w = {};
+  let asked = 0;
+  let answer;
+  const backups = { newestVerifiedAt: () => { asked++; return new Promise((r) => { answer = r; }); } };
+  const media = path.resolve("/no/such/folder");
+  const over = { BACKUPS: true, LIBRARIES: { movies: [media], shows: [] } };
+  try {
+    const three = (async () => { for (let i = 0; i < 3; i++) await round(w, { over, backups }); return "came back"; })();
+    let t;
+    assert.equal(await Promise.race([three, new Promise((r) => { t = setTimeout(() => r("still waiting"), 15000); })]), "came back");
+    clearTimeout(t);
+    assert.ok(w.said.includes(`disk:${media} alert critical`), "the drive that is gone is told");
+    assert.equal(asked, 1, "no second question behind the first");
+    answer(Date.now());
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(live.out.size, 0, "answered late: asked again from now on");
+  } finally {
+    live.patienceMs = patience;
+    live.running = false;
+  }
+});
+
 // ---------- a round that changes nothing writes nothing ----------
 test("run(): health.json is saved when a round changed what is stored, and only then", async () => {
   const live = health._internals.live;

@@ -272,6 +272,8 @@ const live = {
   tools: { at: 0, ffmpeg: null, ffprobe: null },
   backup: { at: 0, newestAt: null },
   away: new Set(), // the folders the last round could not reach
+  patienceMs: 45 * 1000, // a check that has not answered by then is left behind
+  out: new Set(), // the checks that were, and still have not
   deliver: null, // test seam
 };
 
@@ -419,8 +421,8 @@ const gatherCrashes = (now) => {
   }
 };
 
-// One round. A check that throws is skipped (its state stays as it was) and never
-// takes the others down.
+// One round. A check that throws, or never answers (a drive that hangs), is skipped (its
+// state stays as it was) and never takes the others down.
 const run = async () => {
   if (live.running) return;
   live.running = true;
@@ -432,23 +434,29 @@ const run = async () => {
     d.checks = d.checks || {};
     const stored = JSON.stringify(d);
     const results = [];
-    const attempt = async (fn) => {
-      try { for (const r of [].concat(await fn())) results.push(r); } catch (e) { console.warn(`[health] a check could not run: ${(e && e.message) || e}`); }
+    const attempt = async (name, fn) => {
+      if (live.out.has(name)) return;
+      live.out.add(name);
+      const answer = fn().finally(() => live.out.delete(name));
+      let t;
+      const late = new Promise((_, no) => { t = setTimeout(() => no(new Error(`no answer about the ${name}`)), live.patienceMs); });
+      try { for (const r of [].concat(await Promise.race([answer, late]))) results.push(r); } catch (e) { console.warn(`[health] a check could not run: ${(e && e.message) || e}`); }
+      clearTimeout(t);
     };
-    await attempt(async () => {
+    await attempt("disks", async () => {
       const prev = {};
       for (const [id, s] of Object.entries(d.checks)) prev[id] = s.level;
       return decideDisk(await gatherVolumes(config), t, prev);
     });
-    await attempt(async () => decideTools(await gatherTools(config, now)));
+    await attempt("tools", async () => decideTools(await gatherTools(config, now)));
     // the healer gets three rounds to bring the engine back before anyone is told
-    await attempt(async () => ({ ...decideDownloader(await gatherDownloader()), confirm: 3 }));
-    await attempt(async () => decideBackup(await gatherBackup(config, now), now, t));
-    await attempt(async () => {
+    await attempt("download engine", async () => ({ ...decideDownloader(await gatherDownloader()), confirm: 3 }));
+    await attempt("backups", async () => decideBackup(await gatherBackup(config, now), now, t));
+    await attempt("restarts", async () => {
       const r = decideRestarts({ boots: d.boots || [], crashes: gatherCrashes(now) }, now, t);
       return { ...r, confirm: 1 }; // a server that keeps dying may not live to see a second round
     });
-    await attempt(async () => ({ ...decideProcess(require("./watchdog").status(), now), confirm: 3 }));
+    await attempt("process", async () => ({ ...decideProcess(require("./watchdog").status(), now), confirm: 3 }));
     for (const r of results) live.latest.set(r.id, { id: r.id, name: r.name, level: r.level, message: r.message });
     applyResults(results, now, { states: d.checks, repeatMs: t.repeatHours * HOUR, send: deliver });
     // a library folder taken out of config.json leaves no ghost behind (one that is only
