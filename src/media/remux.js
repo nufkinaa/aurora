@@ -318,7 +318,19 @@ const pace = async (job) => {
     job.pacing = false;
   }
 };
+// A stream that runs is not refused when the disk gets short (ensureJob: only a new one is), and
+// a copy writes its film as fast as it is watched. Before there is no room to save anything in,
+// the oldest one ends: its own folder is the room, and its player asks again from where it is.
+const LAST_ROOM = 1024 * 1024 * 1024;
+let roomAt = 0; // (its folder needs a moment to go)
+const keepRoom = (now = Date.now()) => {
+  const [dir, job] = [...jobs].find(([, j]) => j.proc) || [];
+  if (!job || now < roomAt || require("../lib/disk").freeBytesCached(HLS_ROOT) >= LAST_ROOM) return;
+  roomAt = now + 20000;
+  retire(dir, job, "the disk is full, ended");
+};
 setInterval(() => {
+  keepRoom();
   for (const job of jobs.values()) if (job.proc && !job.done) pace(job).catch(() => {});
 }, 5000).unref?.();
 // The same for the playlist route, which knows the job by the dir ensure()
@@ -830,4 +842,4 @@ const sweepStale = async (maxAgeMs = 24 * 3600 * 1000) => {
   }
   return freed;
 };
-module.exports = { AHEAD_MAX, AHEAD_MIN, pace, ensure, touch, soundOf, noteViewer, release, filePath, dirName, effectiveVcodec, vcodecFromQuery, bootSweep, liveCount, helpers, encodeLoad, sweepIdle, sweepStale, HLS_ROOT, _internals: { CAPS, capOf, isHeavy, validDir, videoArgsFor, scaleFor, maybeHdr, jobs, aheadOf, noteFetch, readEnds, failed, failedHere, noteFailed, FAIL_LIMIT, FAIL_MS } };
+module.exports = { AHEAD_MAX, AHEAD_MIN, pace, ensure, touch, soundOf, noteViewer, release, filePath, dirName, effectiveVcodec, vcodecFromQuery, bootSweep, liveCount, helpers, encodeLoad, sweepIdle, sweepStale, HLS_ROOT, _internals: { CAPS, capOf, isHeavy, validDir, videoArgsFor, scaleFor, maybeHdr, jobs, keepRoom, aheadOf, noteFetch, readEnds, failed, failedHere, noteFailed, FAIL_LIMIT, FAIL_MS } };

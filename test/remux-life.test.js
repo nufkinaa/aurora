@@ -25,7 +25,8 @@ const newId = () => `life${process.pid.toString(36)}${n++}`;
 const listOf = (dir) => fs.readFileSync(path.join(dir, "index.m3u8"), "utf8");
 const pieces = (dir) => listOf(dir).match(/seg\d+\.ts/g) || [];
 const mtime = (film) => fs.statSync(film).mtimeMs;
-test.after(async () => {
+// (an encode left running takes the next test's place)
+test.afterEach(async () => {
   for (const j of [...jobs.values()]) if (j.proc) { const p = j.proc; require("../src/lib/children").killNow(p); await new Promise((r) => (p.exitCode != null ? r() : p.once("close", r))); }
   failed.clear();
 });
@@ -148,11 +149,23 @@ test("the disk runs full while somebody watches: theirs goes on, only a new one 
   const dir = await remux.ensure(film, id, { vcodec: "h264", ss: 30, seek: true });
   const { free } = disk._internals;
   const was = free.get(remux.HLS_ROOT);
-  free.set(remux.HLS_ROOT, { bytes: 1e9, at: Date.now() + 60000, refreshing: false });
+  free.set(remux.HLS_ROOT, { bytes: 1.5e9, at: Date.now() + 60000, refreshing: false });
   try {
     assert.equal(await remux.ensure(film, id, { vcodec: "h264", ss: 30 }), dir);
     await assert.rejects(remux.ensure(film, id, { vcodec: "h264", ss: 60, seek: true }), /disk is nearly full/);
     assert.ok(jobs.get(dir)?.proc || /ENDLIST/.test(listOf(dir)), "and the refusal ended nothing");
+    // …until there is hardly room to save anything in: then one ends, for the room its folder takes
+    const other = path.join(remux.HLS_ROOT, `${newId()}-1`);
+    jobs.set(other, { proc: { once() {}, kill() {} }, dir: other });
+    const running = () => [...jobs.values()].filter((j) => j.proc).length;
+    const all = running();
+    remux._internals.keepRoom();
+    assert.equal(running(), all);
+    free.set(remux.HLS_ROOT, { bytes: 0.5e9, at: Date.now() + 60000, refreshing: false });
+    remux._internals.keepRoom();
+    remux._internals.keepRoom();
+    assert.equal(running(), all - 1, "one, and then it is waited for");
+    jobs.delete(other);
   } finally { was ? free.set(remux.HLS_ROOT, was) : free.delete(remux.HLS_ROOT); }
 });
 
