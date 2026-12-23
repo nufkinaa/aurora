@@ -283,6 +283,21 @@ test("the owner's own picture of a show stays its picture when an episode comes 
   assert.equal(fs.readFileSync(path.join(root, "No Picture (2019)", "cover.jpg"), "utf8"), "a poster from the internet", "one that has none still gets it");
 });
 
+test("two hundred later downloads do not make the tidy-up forget the episodes smart downloads brought", async () => {
+  await reset();
+  const A = HASH("a");
+  engine.define(A);
+  const first = await ask(episode(A, { title: "Long Kept", imdbId: "tt7700901", smart: true, auto: "next" }));
+  const { destPath } = await land(A, first);
+  for (let i = 0; i < 210; i++) D.store.data.unshift({ id: `later${i}`, type: "movie", status: "canceled", title: `Later ${i}`, infoHash: HASH("f"), fileIdx: 0 });
+  engine.define(HASH("b"));
+  const now = await ask(film(HASH("b")));
+  assert.deepEqual(downloads.smartOnDisk().map((j) => j.destPath), [destPath]);
+  const left = downloads.rawJobs().map((j) => j.id);
+  assert.equal(left.length, 202);
+  assert.deepEqual([left[0], left[1], left[200], left[201]], [now, "later209", "later10", first], "the oldest of the others went");
+});
+
 test("the disk gate counts what is on its way to the same drive, and nothing of another drive", async (t) => {
   await reset();
   const [disk, drives] = [S("lib/disk"), S("lib/drives")];

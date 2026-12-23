@@ -724,14 +724,11 @@ const create = (fields) => {
     at: now(),
   };
   store.data.unshift(job);
-  if (store.data.length > MAX_JOBS) {
-    // Drop the oldest FINISHED/dead jobs first; never evict a running one.
-    for (let i = store.data.length - 1; i >= 0 && store.data.length > MAX_JOBS; i--) {
-      if (!["pending", "approved", "downloading"].includes(store.data[i].status)) {
-        store.data.splice(i, 1);
-      }
-    }
-  }
+  // Drop the oldest finished/dead jobs past the cap; never one on its way, nor what smart
+  // downloads brought: the tidy-up (smartclean.js) knows its files from here, and it goes
+  // with its file (pruneGone).
+  const past = store.data.filter((j) => !LIVE_STATUSES.includes(j.status) && !(j.smart && j.status === "done")).slice(MAX_JOBS);
+  if (past.length) store.data = store.data.filter((j) => !past.includes(j));
   store.save();
   realtime.broadcastAdmins({ type: "download_new", job: publicJob(job) });
 
