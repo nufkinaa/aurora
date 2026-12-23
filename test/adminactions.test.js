@@ -111,16 +111,32 @@ test("commands are exclusive, quick tasks are not (except the update)", () => {
   assert.equal(isExclusive(ACTIONS.find((a) => a.id === "rescan")), false);
 });
 
-test("emptyDir removes files, leaves folders, and reports what it freed", () => {
+test("emptyDir removes files, leaves folders, and reports what it freed", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-actions-"));
   fs.writeFileSync(path.join(dir, "a.bin"), Buffer.alloc(1000));
   fs.mkdirSync(path.join(dir, "sub"));
   fs.writeFileSync(path.join(dir, "sub", "b.bin"), Buffer.alloc(500));
-  const [n, bytes] = emptyDir(dir);
+  const [n, bytes] = await emptyDir(dir);
   assert.equal(n, 2);
   assert.equal(bytes, 1500);
   assert.ok(fs.existsSync(path.join(dir, "sub")));
   assert.deepEqual(fs.readdirSync(path.join(dir, "sub")), []);
-  assert.deepEqual(emptyDir(path.join(dir, "missing")), [0, 0]);
+  assert.deepEqual(await emptyDir(path.join(dir, "missing")), [0, 0]);
   fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test("clearing thousands of pictures leaves the server answering, and forgets each as it goes", async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-actions-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  for (let i = 0; i < 1000; i++) fs.writeFileSync(path.join(dir, `${i}.webp`), "x");
+  let turns = 0;
+  let on = true;
+  const turn = () => { turns++; if (on) setImmediate(turn); };
+  setImmediate(turn);
+  let told = 0;
+  const [n] = await emptyDir(dir, () => told++);
+  on = false;
+  assert.equal(n, 1000);
+  assert.ok(turns > 20, `${turns} turns`);
+  assert.equal(told, 125);
 });
