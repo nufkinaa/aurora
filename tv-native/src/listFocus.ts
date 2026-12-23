@@ -25,6 +25,8 @@ export function useListFocus(firstRow: number, toStart: () => void) {
     [nodes, setters],
   );
   const at = useRef(0);
+  const first = useRef(firstRow);
+  first.current = firstRow;
   const nearest = useMemo(
     () => ({
       get current(): Node {
@@ -47,14 +49,15 @@ export function useListFocus(firstRow: number, toStart: () => void) {
     nodes.get(0)?.requestTVFocus?.();
   }, [nodes]);
   const live = useIsLive();
+  // (heard from once while the page is up: who asks last is asked first, and a panel over the page asked later)
   useEffect(() => {
     if (!live) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (!nodes.size || at.current < firstRow) return false; // (an empty list has no top to go to)
+      if (!nodes.size || at.current < first.current) return false; // (an empty list has no top to go to)
       top();
       return true;
     });
     return () => sub.remove();
-  }, [live, firstRow, nodes, top]);
+  }, [live, nodes, top]);
   return {nodeAt, at, top};
 }

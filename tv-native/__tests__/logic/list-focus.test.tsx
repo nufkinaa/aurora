@@ -2,12 +2,14 @@
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 
-let mockBack: () => boolean = () => false;
+// (as Android has it: who asked last is asked first)
+const mockAsked: (() => boolean)[] = [];
+const back = () => [...mockAsked].reverse().some(fn => fn());
 jest.mock('react-native', () => ({
   BackHandler: {
     addEventListener: (_: string, fn: () => boolean) => {
-      mockBack = fn;
-      return {remove: () => (mockBack = () => false)};
+      mockAsked.push(fn);
+      return {remove: () => mockAsked.splice(mockAsked.indexOf(fn), 1)};
     },
   },
 }));
@@ -22,20 +24,34 @@ const List = ({cells, firstRow}: {cells: number; firstRow: number}) => {
   for (let i = 0; i < 20; i++) list.nodeAt(i)(i < cells ? ({requestTVFocus: () => asked.push(`focus ${i}`)} as never) : null);
   return null;
 };
-const show = (cells: number, firstRow: number) => act(() => void TestRenderer.create(<List cells={cells} firstRow={firstRow} />));
+let tree: TestRenderer.ReactTestRenderer;
+const show = (cells: number, firstRow: number) => act(() => void (tree = TestRenderer.create(<List cells={cells} firstRow={firstRow} />)));
+const now = (cells: number, firstRow: number) => act(() => tree.update(<List cells={cells} firstRow={firstRow} />));
+const focus = (cell: number) => (list.at.current = cell);
 beforeEach(() => (asked.length = 0));
+afterEach(() => act(() => tree.unmount()));
 
 test('from below the first row Back goes to the top; from the first row it leaves', () => {
   show(18, 6);
-  list.at.current = 13;
-  expect(mockBack()).toBe(true);
+  focus(13);
+  expect(back()).toBe(true);
   expect(asked).toEqual(['scroll', 'focus 0']);
-  list.at.current = 5;
-  expect(mockBack()).toBe(false);
+  focus(5);
+  expect(back()).toBe(false);
 });
 
 test('an empty list (My List with nothing in it, a filter that finds nothing) lets Back out', () => {
   show(0, 0);
-  expect(mockBack()).toBe(false);
+  expect(back()).toBe(false);
   expect(asked).toEqual([]);
+});
+
+test('a panel over the page: Back closes it, also when the list under it has changed meanwhile', () => {
+  show(18, 5);
+  focus(13);
+  mockAsked.push(() => !!asked.push('panel'));
+  now(17, 4);
+  expect(back()).toBe(true);
+  expect(asked).toEqual(['panel']);
+  mockAsked.pop();
 });
