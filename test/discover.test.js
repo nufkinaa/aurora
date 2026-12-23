@@ -274,6 +274,13 @@ test("Top rated: a page of Cinemeta's that did not come is asked for again, and 
   });
 });
 
+test("Top rated while Cinemeta is away: not an empty list, but one that did not come", async () => {
+  await withCinemeta(() => { throw new Error("offline"); }, async (discover) => {
+    const page = await discover.catalog({ type: "movie", category: "top" });
+    assert.deepStrictEqual(page, { items: [], page: 0, hasMore: false, failed: true });
+  });
+});
+
 test("Top rated: pages that take long are not waited for: they join the list behind, and nobody asks for them twice", async () => {
   const whole = popular(1000, () => ({}));
   let come;

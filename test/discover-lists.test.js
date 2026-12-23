@@ -12,7 +12,7 @@ const down = () => { throw new Error("ECONNREFUSED"); };
 const cinemeta = (url) => {
   const type = /\/(movie|series)\//.exec(url)[1];
   const skip = Number((/skip=(\d+)/.exec(url) || [0, 0])[1]);
-  return { metas: Array.from({ length: 50 }, (_, i) => ({ id: `tt${type === "movie" ? 1 : 2}${String(skip + i).padStart(6, "0")}`, name: `${type} ${skip + i}`, releaseInfo: "2024", poster: "https://images.metahub.space/p" })) };
+  return { metas: Array.from({ length: 50 }, (_, i) => ({ id: `tt${type === "movie" ? 1 : 2}${String(skip + i).padStart(6, "0")}`, name: `${type} ${skip + i}`, releaseInfo: "2024", released: "2024-05-01T00:00:00.000Z", poster: "https://images.metahub.space/p" })) };
 };
 let asked = [];
 const answer = (fn) => { asked = []; setFetchJson(async (url) => { asked.push(url); return fn(url); }); };
@@ -29,6 +29,7 @@ test("Popular now holds the first two hundred of Cinemeta's list, none left out"
   const { movies, shows } = await discover.trending();
   assert.deepEqual(movies.map((m) => m.title), Array.from({ length: 200 }, (_, i) => `movie ${i}`));
   assert.equal(shows.length, 200);
+  assert.ok(![...movies, ...shows].some((m) => "released" in m), "the day of release stays with the pages it came with");
   assert.equal(asked.length, 8);
   // Movies opens with these very pages: not asked for a second time
   assert.equal((await discover.catalog({ type: "movie", page: 1 })).items[0].title, "movie 50");
