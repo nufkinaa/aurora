@@ -56,7 +56,7 @@ input[type="search"]::-webkit-search-cancel-button { display: none; }
 .menu-icon { flex: none; color: var(--ink-2); } .menu-icon svg { width: 21px; height: 21px; } .menu-words { flex: 1; min-width: 0; } .menu-words small { display: block; color: var(--ink-3); font-size: .88rem; font-weight: 500; }
 .menu-line.danger, .menu-line.danger .menu-icon { color: var(--red); } .menu-line[aria-checked="true"] .menu-icon { color: var(--green); }
 .menu .end { color: var(--ink-3); font-size: .9rem; } .menu-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--green); } .menu hr { border: 0; height: 1px; margin: 7px 13px; background: var(--line); }
-@media (max-width: 760px) {
+@media (--phone) {
   .menu-wrap { background: rgba(4, 4, 9, .55); animation: fade-in 180ms; }
   .menu { left: 0 !important; right: 0; top: auto !important; bottom: 0; max-width: none; max-height: 82dvh; padding: 12px 12px calc(12px + var(--safe-b)); border-radius: var(--r-panel) var(--r-panel) 0 0; animation-name: sheet-in; animation-duration: 280ms; }
   .menu-wrap.leaving { opacity: 0; transition: opacity 180ms; } .menu-wrap.leaving .menu { opacity: 1; transform: translateY(100%); transition: transform 180ms; }
@@ -75,7 +75,7 @@ input[type="search"]::-webkit-search-cancel-button { display: none; }
 .modal-x { width: 42px; min-height: 42px; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; color: var(--ink-2); }
 .modal-body { padding: 8px 28px 24px; overflow-y: auto; overscroll-behavior: contain; } .modal-text { color: var(--ink-2); }
 .modal-foot { display: flex; justify-content: flex-end; gap: 10px; padding: 14px 24px 24px; } .modal-foot .btn { min-height: 48px; padding: 0 22px; -webkit-backdrop-filter: none; backdrop-filter: none; }
-@media (max-width: 760px) {
+@media (--phone) {
   .modal-backdrop { padding: 0; place-items: end stretch; }
   .modal { max-width: none; max-height: calc(100dvh - var(--safe-t) - 28px); border-radius: var(--r-panel) var(--r-panel) 0 0; padding-bottom: var(--safe-b); animation-name: sheet-in; }
   @keyframes sheet-in { from { transform: translateY(100%); } }
@@ -91,7 +91,7 @@ input[type="search"]::-webkit-search-cancel-button { display: none; }
 @keyframes toast-in { from { opacity: 0; transform: translateY(16px); } }
 .toast.hide { opacity: 0; transition: opacity var(--t-out); }
 .toast-act { flex: none; white-space: nowrap; margin-inline-start: 6px; padding: 6px 4px; font-weight: 700; color: var(--green); }
-@media (max-width: 760px) { #toasts { left: 14px; right: 14px; justify-items: stretch; } .toast { max-width: none; } }
+@media (--phone) { #toasts { left: 14px; right: 14px; justify-items: stretch; } .toast { max-width: none; } }
 
 .mini-spinner { display: inline-block; width: 18px; height: 18px; border-radius: 50%; border: 2.5px solid rgba(226, 222, 255, .22); border-top-color: currentColor; animation: spin 800ms linear infinite; } @keyframes spin { to { transform: rotate(360deg); } }
 .empty { display: grid; justify-items: center; gap: 8px; max-width: 440px; margin: 9vh auto; padding: 0 var(--x); text-align: center; } .empty-arc { width: min(340px, 78vw); height: 46px; margin-bottom: 4px; border-radius: 50% 50% 0 0 / 100% 100% 0 0; border-top: 1.5px solid rgba(226, 222, 255, .42); -webkit-mask: linear-gradient(90deg, transparent, #000 40% 60%, transparent); mask: linear-gradient(90deg, transparent, #000 40% 60%, transparent); } .empty-title { font-size: 1.36rem; } .empty-text { color: var(--ink-2); } .empty-hint { color: var(--ink-3); font-size: .93rem; } .empty-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; width: max-content; max-width: calc(100vw - 2 * var(--x)); margin-top: 14px; }
@@ -107,5 +107,5 @@ input[type="search"]::-webkit-search-cancel-button { display: none; }
 .note-x { flex: none; width: 44px; height: 44px; display: grid; place-items: center; margin-inline-end: -13px; color: var(--ink-3); border-radius: 12px; } @media (hover: hover) { .note-x:hover { color: #fff; } } .note-x svg { width: 17px; height: 17px; }
 .line-icon { flex: none !important; width: 24px; height: 24px; color: var(--ink-2); } .line-icon svg { width: 24px; height: 24px; display: block; } .line .line-icon + b { flex: 1; }
 /* over an open sheet on a phone the news comes at the top: it never covers Send */
-@media (max-width: 760px) { body:has(.modal-backdrop:not(.leaving)) #toasts { top: calc(14px + var(--safe-t)); bottom: auto; } }
+@media (--phone) { body:has(.modal-backdrop:not(.leaving)) #toasts { top: calc(14px + var(--safe-t)); bottom: auto; } }
 .line:focus-visible { border-radius: 10px; outline-offset: 4px; }

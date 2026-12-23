@@ -1,6 +1,6 @@
 // Settings: five groups. On a computer their names stand at the left and the group beside them;
 // on a phone the names are the page, each opens its own.
-import { el, icons, emptyState } from "../ui.js";
+import { el, icons, emptyState, isPhone } from "../ui.js";
 import { state } from "../state.js";
 import { navigate, untilLeave, cameFrom } from "../router.js";
 import { playerPrefs, ls } from "../store.js";
@@ -18,8 +18,6 @@ const GROUPS = [
 // A page inside a group
 const PAGES = { watched: { of: "watching", label: "What you've watched", load: () => import("../settings/watching.js").then((m) => m.watched) } };
 
-const phone = () => matchMedia("(max-width: 760px)").matches;
-
 export const renderPreferences = async (root, { group } = {}) => {
   if (!state.profile) return navigate("#/");
   const page = PAGES[group] || null;
@@ -28,7 +26,7 @@ export const renderPreferences = async (root, { group } = {}) => {
   root.append(screen);
 
   // ---------- a phone's first page: the five names ----------
-  if (!group && phone()) {
+  if (!group && isPhone()) {
     screen.append(el("h1", { class: "page-title" }, "Settings"),
       el("nav", { class: "set-list", "aria-label": "Settings" }, GROUPS.map((g) => el("a", { class: "line focusable", href: `#/preferences/${g.id}`, "data-ui": "settings.group" },
         el("span", { class: "line-words" }, el("b", {}, g.label), el("small", {}, g.note())), el("span", { class: "val" }, el("i", { class: "line-go", "aria-hidden": "true", html: icons.chevronRight }))))));
@@ -41,7 +39,7 @@ export const renderPreferences = async (root, { group } = {}) => {
   const side = el("nav", { class: "set-side", "aria-label": "Settings" }, GROUPS.map((g) => el("a", {
     class: "focusable", href: `#/preferences/${g.id}`, "data-ui": "settings.group", "data-t": g.label,
     // (another group is not another page: the names stay, Back leaves Settings)
-    onclick: (e) => { if (page || phone() || e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); open(g); },
+    onclick: (e) => { if (page || isPhone() || e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); open(g); },
   }, g.label)));
   const mark = () => [...side.children].forEach((a, i) => (GROUPS[i] === now ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")));
   screen.append(
@@ -56,7 +54,7 @@ export const renderPreferences = async (root, { group } = {}) => {
     const mine = ++turn;
     const what = page || now;
     mark();
-    const back = page || phone() ? el("button", { type: "button", class: "set-back focusable", "data-ui": "settings.back", onclick: () => (cameFrom() === up ? history.back() : navigate(up)) }, el("i", { "aria-hidden": "true", html: icons.chevronLeft }), page ? now.label : "Settings") : null;
+    const back = page || isPhone() ? el("button", { type: "button", class: "set-back focusable", "data-ui": "settings.back", onclick: () => (cameFrom() === up ? history.back() : navigate(up)) }, el("i", { "aria-hidden": "true", html: icons.chevronLeft }), page ? now.label : "Settings") : null;
     const show = (kids) => main.replaceChildren(...[back, el("h2", {}, what.label), ...kids].flat().filter(Boolean));
     // (its name stands there while its lines wait for the server)
     if (!main.firstChild) show([]);

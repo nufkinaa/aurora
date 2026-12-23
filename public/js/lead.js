@@ -1,6 +1,6 @@
 // One title, large: what it is and Play. The best match of a search, the next
 // film of a franchise.
-import { el, icons, posterImg, backupPosterUrl, scoreMark, viewWidth } from "./ui.js";
+import { el, icons, posterImg, backupPosterUrl, scoreMark, isPhone } from "./ui.js";
 import { navigate } from "./router.js";
 import { landscapeOf } from "./components.js";
 import { openCardMenu } from "./cardmenu.js";
@@ -18,7 +18,7 @@ const UI = { // what its controls are called, by where it stands
 // place: where it stands (UI, above). onLeave: something of it was pressed.
 export const leadOf = (item, { episode = null, small = null, label = "Best match", place = "search", onLeave = () => {} } = {}) => {
   const ui = UI[place];
-  const phone = viewWidth() <= 760;
+  const phone = isPhone();
   const show = item.type === "show";
   const page = pageHref(item, episode);
   const open = () => { onLeave(item); navigate(page); };
@@ -62,7 +62,7 @@ export const leadOf = (item, { episode = null, small = null, label = "Best match
   node._paintList = paintList;
   return node;
 };
-export const leadGhost = (phone = viewWidth() <= 760) => el("section", { class: `find-best${phone ? " slim" : ""}`, "aria-hidden": "true" },
+export const leadGhost = (phone = isPhone()) => el("section", { class: `find-best${phone ? " slim" : ""}`, "aria-hidden": "true" },
   el("div", { class: "find-art skeleton" }),
   el("div", { class: "find-say" }, el("div", { class: "skeleton", style: "width:min(300px,90%);height:34px" }), el("div", { class: "skeleton", style: "width:min(190px,60%);height:18px;margin-top:16px" }), phone ? null : el("div", { class: "skeleton", style: "width:122px;height:54px;margin-top:26px" })),
   phone ? el("div", { class: "find-acts" }, el("div", { class: "skeleton btn-ghost" })) : null);

@@ -495,8 +495,21 @@ export const posterImg = (src, title, cls = "card-poster", fallbackCls = "card-f
 // when the window does: it is read once, and again after each resize.
 let widthNow = 0;
 export const viewWidth = () => widthNow || (widthNow = window.innerWidth);
+// What kind of screen this is: the same questions the styles ask (css/n/tokens.css
+// names them; test/cssbundle.test.js holds the two together). A tablet is a finger
+// and room; where it is wide its dock stands as a rail at the left.
+export const SCREENS = {
+  phone: "(max-width: 560px), (max-width: 760px) and (max-height: 499.98px), (max-width: 760px) and (pointer: fine), (max-width: 760px) and (pointer: none)",
+  tablet: "(pointer: coarse) and (min-width: 560.02px) and (min-height: 500px)",
+  rail: "(pointer: coarse) and (min-width: 1000px) and (min-height: 560px)",
+};
+let kinds = {};
+const isScreen = (kind) => (kinds[kind] ??= matchMedia(SCREENS[kind]).matches);
+export const isPhone = () => isScreen("phone");
+export const isTablet = () => isScreen("tablet");
+export const hasRail = () => isScreen("rail");
 if (typeof window !== "undefined" && window.addEventListener) {
-  window.addEventListener("resize", () => { widthNow = 0; }, { capture: true, passive: true });
+  window.addEventListener("resize", () => { widthNow = 0; kinds = {}; }, { capture: true, passive: true });
 }
 
 // Re-apply a saved scroll offset until the page is tall enough to hold it

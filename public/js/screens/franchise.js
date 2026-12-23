@@ -1,7 +1,7 @@
 // A franchise in order: the next part you have not seen stands first with its
 // Play, then every part as it goes, numbered. Where there are two orders, the
 // words on top switch them; the choice is the person's, kept on the server.
-import { el, restoreScrollY, emptyState, viewWidth } from "../ui.js";
+import { el, restoreScrollY, emptyState, isPhone } from "../ui.js";
 import { api } from "../api.js";
 import { state } from "../state.js";
 import { track } from "../usage.js";
@@ -23,7 +23,7 @@ const lineOf = ({ part: e }) => [e.position ? `Part ${e.position}` : null, e.opt
 export const renderFranchise = async (root, params = {}) => {
   const id = String(params.id || "");
   const pid = state.profile ? state.profile.id : null;
-  const phone = viewWidth() <= 760;
+  const phone = isPhone();
   const title = el("h1", { class: "page-title", dir: "auto" }, "\u00a0");
   const orders = el("div", { class: "words", role: "group", "aria-label": "Order" });
   const next = el("div", {}, leadGhost());

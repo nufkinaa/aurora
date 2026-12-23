@@ -1,6 +1,6 @@
-// Your face: the menu behind it on a computer, the same lines as a page
-// (#/you) on a phone. One list for both.
-import { el, icons } from "./ui.js";
+// Your face: the menu behind it on a computer and a tablet, the same lines as
+// a page (#/you) on a phone. One list for all.
+import { el, icons, isPhone, isTablet } from "./ui.js";
 import { avatarOf } from "./avatar.js";
 import { api } from "./api.js";
 import { state, myDownloads, readyToWatch, recentProfileIds } from "./state.js";
@@ -41,8 +41,9 @@ const others = () => recentProfileIds()
 
 export const faceLines = ({ page = false } = {}) => {
   const kids = !!state.profile?.kids;
+  const dock = page ? isPhone() : isTablet(); // (Downloads has its place there)
   return [
-    !kids && !(page && matchMedia("(max-width: 760px)").matches) && { icon: icons.download, label: "Downloads", note: downloadsNote(), to: "#/downloads", ui: "you.downloads" },
+    !kids && !dock && { icon: icons.download, label: "Downloads", note: downloadsNote(), to: "#/downloads", ui: "you.downloads" },
     isNews() && { icon: icons.new, label: "What's new", dot: true, to: "#/new", ui: "you.new" },
     { icon: icons.gear, label: "Settings", to: "#/preferences", ui: "you.settings" },
     "-",
@@ -50,7 +51,7 @@ export const faceLines = ({ page = false } = {}) => {
     "-",
     ...(state.authMode !== "closed" && !kids ? others() : []),
     state.authMode !== "closed" && !kids && { icon: icons.switch, label: others().length ? "Someone else" : "Switch profile", do: () => switchProfile(), ui: "you.switch" },
-    state.user && !kids && { icon: icons.out, label: "Sign out", do: signOut, ui: "you.signout" },
+    state.user && !kids && !isTablet() && { icon: icons.out, label: "Sign out", do: signOut, ui: "you.signout" },
   ];
 };
 

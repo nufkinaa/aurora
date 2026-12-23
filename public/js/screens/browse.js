@@ -1,7 +1,7 @@
 // Movies and Shows: the word, the genres as words, one "Sort and filter", then
 // posters. What is popular leads, and titles that are on the server are woven in
 // among them with a green tick, so there is always something that plays at once.
-import { el, icons, emptyState, restoreScrollY, releaseInView, viewWidth } from "../ui.js";
+import { el, icons, emptyState, restoreScrollY, releaseInView, isPhone } from "../ui.js";
 import { state, loadLibrary, watchState, audienceKey } from "../state.js";
 import { api } from "../api.js";
 import { card } from "../components.js";
@@ -210,7 +210,7 @@ const browse = (type) => async (root) => {
   paintTune();
   const screen = el("div", { class: "screen browse" }, head, grid.node);
   root.append(screen);
-  grid.wait(viewWidth() < 760 ? 12 : 21);
+  grid.wait(isPhone() ? 12 : 21);
   api.catalogGenres(type).then((r) => { genreList = r.genres || []; paintGenres(); }).catch(() => {});
   try { const l = await loadLibrary(); known(type === "show" ? l.shows : l.movies); } catch { known([]); }
   if (st.page >= 0 || hereOnly()) lay({ upTo: st.made });

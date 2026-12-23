@@ -45,10 +45,10 @@ dl.keys { display: grid; grid-template-columns: auto 1fr; gap: 13px 20px; align-
 .you-head h1 { margin: 0; }
 .you-head .avatar { width: 64px; height: 64px; border-radius: 21px; font-size: 33px; flex: none; }
 
-/* The dock: five places, words always there */
+/* The dock: a phone's five places, a tablet's seven (index.html), words always there */
 .dock { display: none; }
 @media (max-width: 980px) { .bar { gap: 12px; } .bar .brand { font-size: 0; gap: 0; } .tabs a { padding: 12px 11px; } .find { width: 170px; } .find:focus-within { width: 210px; } .find kbd { display: none; } }
-@media (max-width: 760px) {
+@media (--phone), (--tablet) {
   .bar { gap: 12px; } .bar .tabs, .bar .find, .bar .face { display: none; }
   .bar .brand { font-size: 1.06rem; gap: 10px; }
   .dock { position: fixed; z-index: 40; inset: auto 0 0; height: var(--dock-h); padding: 0 calc(6px + var(--safe-r)) max(var(--safe-b), 8px) calc(6px + var(--safe-l)); display: flex; overflow: hidden; background: rgba(12, 11, 22, .80); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); box-shadow: inset 0 1px 0 var(--line); }
@@ -61,8 +61,10 @@ dl.keys { display: grid; grid-template-columns: auto 1fr; gap: 13px 20px; align-
   .dock .face { width: 26px; height: 26px; } .dock .face .ring { inset: -4px; width: 34px; height: 34px; }
   .dock [aria-current] .avatar { box-shadow: 0 0 0 2px #fff; }
   .pool::before { left: -6px; right: -6px; height: 44px; } .pool::after { left: 50%; right: auto; width: 26px; margin-left: -13px; bottom: auto; top: 0; }
-  html.typing .dock, .dock.kids [data-place="downloads"] { display: none; }
+  .dock.kids [data-place="downloads"] { display: none; }
 }
+@media (--phone) { html.typing .dock, .dock .roomy { display: none; } }
+@media (--tablet) { .dock .tight { display: none; } }
 @media (max-width: 340px) { .dock { padding-inline: 2px; letter-spacing: -.02em; } }
 html.film .bar, html.film .dock, html.door .dock, html.door:has(.door) .bar, html.door .bar > :not(.brand) { display: none; }
 /* the name stands where the door will have it while the code is on its way */

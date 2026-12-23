@@ -5,7 +5,7 @@
 .sky b, .hero-stars b { position: absolute; width: 3px; height: 3px; margin: -1.5px; border-radius: 50%; background: #fff; box-shadow: 0 0 6px 1px rgba(214, 208, 255, .5); animation: breathe 7s ease-in-out infinite alternate; }
 @keyframes breathe { from { opacity: .1; } to { opacity: .95; } }
 html.film .sky, html.asleep :is(.sky, .hero-stars) b { display: none; }
-@media (max-width: 760px) { .sky-far { background-image: url(/css/n/night-tall.webp); opacity: .8; } }
+@media (--phone) { .sky-far { background-image: url(/css/n/night-tall.webp); opacity: .8; } }
 /* the stars fall behind a little as you scroll: the browser does it by itself, or not at all */
 @supports (animation-timeline: scroll()) {
   @media (prefers-reduced-motion: no-preference) {
@@ -36,7 +36,7 @@ html.film .sky, html.asleep :is(.sky, .hero-stars) b { display: none; }
 .horizon .core { stroke-width: 1.2; }
 .horizon .sun { position: absolute; left: calc(var(--p) * 100%); top: calc(var(--bend) * (2 * var(--p) - 1) * (2 * var(--p) - 1)); width: 0; height: 0; }
 .horizon .sun::before { content: ""; position: absolute; left: -70px; top: -70px; width: 140px; height: 140px; background: radial-gradient(50% 50%, #fff 0 3%, rgba(232, 240, 255, .5) 6.5%, rgba(170, 196, 255, .18) 20%, transparent 62%); }
-@media (max-width: 760px) {
+@media (--phone) {
   .horizon .glow { height: calc(var(--bend) + 90px); }
   .horizon .air { filter: blur(16px); } .horizon .air path { stroke-width: 46; } .horizon .near path { stroke-width: 10; }
   .horizon .sun { transform: scale(.75); }
