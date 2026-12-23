@@ -21,6 +21,8 @@ node tools/backend-perf/scan.js   [--aftermath] [--cold 300]   # one library res
 node tools/backend-perf/memory.js [--snapshot]       # who owns the heap
 node tools/backend-perf/soak.js   --minutes 150      # memory over hours of ordinary use
 node tools/backend-perf/boot.js   [--runs 5]         # start -> listening -> warm
+node tools/backend-perf/pauses.js [--seconds 100]    # every moment the server answered nobody, and which function it was
+node tools/backend-perf/firsts.js [--after 150]      # what the first person waits for when the outside world is slow (made up: fakenet.js)
 node tools/backend-perf/pages.js  [--mbit 12] [--cpu 4] [--desktop]
                                      # the website in Chrome: start, pages opening, scrolling, search
 ```
