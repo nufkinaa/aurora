@@ -272,6 +272,15 @@ describe('a film that is not here', () => {
     await press('Get it anyway');
     expect(calls.asked).toHaveLength(1);
   });
+  test('a story longer than the two lines of the page can be read to its end', async () => {
+    server.meta = {type: 'movie', title: 'The Film', synopsis: 'A former detective returns to the small town where her sister vanished twenty years ago, and nobody there wants the old case opened again, least of all he.', seasons: []};
+    const told = () => words().filter(w => w === server.meta.synopsis).length;
+    expect((server.meta.synopsis as string).length).toBe(155);
+    await open(card);
+    expect(told()).toBe(1);
+    await press('detail.more');
+    expect(told()).toBe(2);
+  });
   test('one on its way already: the page waits for it, and nothing is asked twice', async () => {
     server.streams = [good];
     server.jobs = [{id: 'j9', status: 'pending', imdbId: 'tt1', progress: 0, mine: true}];

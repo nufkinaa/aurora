@@ -15,6 +15,8 @@ import type {TitlePage} from './usePage';
 import {openVersions, useAskAhead} from './Versions';
 
 type Lines = (React.ReactElement | false | null | undefined)[];
+// The two lines of it on the page hold 135 letters or more: a longer one is told here to its end.
+const STORY_FITS = 130;
 
 // This panel gives focus back first, so whatever opens next returns there too.
 const then = (go: () => void) => () => {
@@ -44,7 +46,7 @@ function More({page}: {page: TitlePage}) {
 
   return (
     <Sheet title={t.name} onClose={closeOverlay}>
-      {t.story.length > 170 ? <Text style={styles.story}>{t.story}</Text> : null}
+      {t.story.length > STORY_FITS ? <Text style={styles.story}>{t.story}</Text> : null}
       {first([
         t.trailers.length > 0 && (
           <Line key="trailer" icon="film" label="Trailer" uiId="detail.trailer" onPress={then(() => openTrailer(t.trailers, t.name, {imdbId: t.imdbId, type: t.isShow ? 'show' : 'movie', year: t.year}))} />
