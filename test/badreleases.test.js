@@ -1,0 +1,18 @@
+// The copies of a title that are known to be bad (media/badreleases.js): whose word
+// counts, what is taken back, and which copies are the same one.
+const { test, beforeEach } = require("node:test");
+const assert = require("node:assert/strict");
+require("./support/home")();
+const B = require("../src/media/badreleases");
+
+const H = (c) => String(c).repeat(40).slice(0, 40);
+const marks = (key) => B.forTitle(key).map((e) => `${e.h[0]}:${e.why}${e.auto ? ":auto" : ""}`);
+beforeEach(() => { for (const k of Object.keys(B._internals.store.data)) delete B._internals.store.data[k]; });
+
+test("names in other alphabets are compared by their letters: two Russian or Hebrew copies are two copies", () => {
+  B.record("tt1", { infoHash: H("a"), release: "Дюна 2021 1080p", reason: "sound" });
+  assert.equal(B.match("tt1", { infoHash: H("b"), release: "Солярис 2021 1080p" }), null, "another copy that shares only its year and size");
+  assert.equal(B.match("tt1", { infoHash: H("c"), release: "дюна.2021.1080p" }).why, "sound", "the same one, from another provider");
+  assert.equal(B._internals.relKey("Film.2020.1080p.WEB"), B._internals.relKey("Film 2020 1080p WEB"));
+  assert.notEqual(B._internals.relKey("חולית 1080p"), B._internals.relKey("פאודה 1080p"));
+});
