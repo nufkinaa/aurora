@@ -409,6 +409,34 @@ test("session: the host leaving hands it on; the host ending it ends it for ever
   assert.equal(gp.get(s2.code, P("avi"), "z").status, 403);
 });
 
+test("session: the one who opened it is away: somebody who is here can start, until they are back", () => {
+  fresh();
+  const { session: s } = gp.create(P("elia", "Elia"), {}, { device: "ph", app: "phone" });
+  gp.join(P("dana", "Dana"), s.code, { device: "a" });
+  gp.watch(s.code, "dana", "a", +1);
+  gp.tick();
+  clockNow += 76000; // Elia's phone went dark
+  gp.tick();
+  assert.equal(gp.get(s.code, P("dana"), "a").session.host.name, "Dana");
+  // back again: it is theirs, and Dana hears it
+  const heard = notes.length;
+  assert.equal(gp.get(s.code, P("elia"), "ph").session.you.host, true);
+  assert.ok(notes.length > heard);
+  assert.equal(gp.start(s.code, P("dana"), "a", cards(2)).status, 403);
+  // away for good
+  clockNow += 76000;
+  gp.tick();
+  assert.equal(gp.start(s.code, P("dana"), "a", cards(2)).session.phase, "swiping");
+  // nobody else is here: it stays whose it was
+  const { session: s2 } = gp.create(P("avi", "Avi"), {}, { device: "x" });
+  gp.join(P("ben", "Ben"), s2.code, { device: "y" });
+  clockNow += 76000;
+  gp.tick();
+  assert.equal(gp.get(s2.code, P("ben"), "y").session.host.name, "Avi");
+  gp.tick();
+  assert.equal(gp.get(s2.code, P("ben"), "y").session.you.host, true, "Ben is here");
+});
+
 test("session: someone in the room coming back after Play sees the pick; a newcomer is told it is decided", () => {
   fresh();
   const { session: s } = gp.create(P("elia", "Elia"), {}, { device: "tv", role: "screen", app: "tv" });

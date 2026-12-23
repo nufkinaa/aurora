@@ -360,7 +360,27 @@ const memberAt = (code, actor, device) => {
   m.seenAt = now();
   s.touchedAt = now();
   if (actor.name) m.name = actor.name;
+  hostBack(s, m);
   return { s, m };
+};
+// Only the host can start. One who is away (a phone that went dark, a closed tab) does
+// not keep the room waiting: somebody who is here leads until they are back.
+const nextHost = (s, t) => {
+  const here = [...s.members.values()].filter((m) => m.key !== s.hostKey && !isAway(m, t));
+  return here.find((m) => m.role === "voter") || here[0] || null;
+};
+const hostAway = (s, t) => {
+  const next = isAway(s.members.get(s.hostKey), t) && nextHost(s, t);
+  if (!next) return false;
+  s.hostWas = s.hostWas || s.hostKey;
+  s.hostKey = next.key;
+  return true;
+};
+const hostBack = (s, m) => {
+  if (s.hostWas !== m.key) return;
+  s.hostWas = null;
+  s.hostKey = m.key;
+  bump(s);
 };
 const hostAt = (code, actor, device) => {
   const r = memberAt(code, actor, device);
@@ -404,6 +424,7 @@ const create = (actor, settings = {}, { device, role, app } = {}) => {
     createdAt: t,
     touchedAt: t,
     hostKey: m.key,
+    hostWas: null, // who opened it, while they are away and somebody else leads
     settings: { ...deck.cleanSettings(settings), limitSec: limitOf(settings.limitSec) },
     members: new Map([[m.key, m]]),
     deck: [],
@@ -444,6 +465,7 @@ const join = (actor, code, { device, role, app } = {}) => {
     if (actor.avatarImage) known.avatarImage = actor.avatarImage;
     if (actor.color) known.color = actor.color;
     s.touchedAt = now();
+    hostBack(s, known);
     bump(s);
     return { session: view(s, key), rejoined: true };
   }
@@ -474,12 +496,7 @@ const leave = (code, actor, device) => {
     endSession(s, `${m.name} left`);
     return { ok: true };
   }
-  if (m.key === s.hostKey) {
-    const t = now();
-    const rest = [...s.members.values()];
-    const next = rest.find((o) => o.role === "voter" && !isAway(o, t)) || rest.find((o) => !isAway(o, t)) || rest[0];
-    s.hostKey = next.key;
-  }
+  if (m.key === s.hostKey) s.hostKey = (nextHost(s, now()) || s.members.values().next().value).key;
   settle(s);
   return { ok: true };
 };
@@ -816,7 +833,7 @@ const watch = (code, profileId, device, delta) => {
   if (!m) return false;
   const wasAway = isAway(m);
   m.live = Math.max(0, m.live + (delta > 0 ? 1 : -1));
-  if (delta > 0) m.seenAt = now();
+  if (delta > 0) { m.seenAt = now(); hostBack(s, m); }
   // someone dropping off can be the last thing "everyone is done" waited for —
   // but only once they count as away (a blip is not a goodbye): the sweep does that
   if (wasAway !== isAway(m)) bump(s);
@@ -837,12 +854,11 @@ const tick = () => {
   for (const s of sessions.values()) {
     if (s.phase === "ended" || s.phase === "chosen") continue;
     const t = now();
+    const moved = hostAway(s, t);
     const sig = [...s.members.values()].map((m) => (isAway(m, t) ? "1" : "0")).join("");
-    if (awayState.get(s.code) !== sig) {
-      const first = !awayState.has(s.code);
-      awayState.set(s.code, sig);
-      if (!first) settle(s, t);
-    }
+    const changed = awayState.has(s.code) && awayState.get(s.code) !== sig;
+    awayState.set(s.code, sig);
+    if (changed || moved) settle(s, t);
   }
   for (const code of awayState.keys()) if (!sessions.has(code)) awayState.delete(code);
 };
