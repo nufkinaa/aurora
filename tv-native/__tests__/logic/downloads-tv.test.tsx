@@ -151,3 +151,16 @@ test('what the server said while the list was on its way is not lost: it landed,
   await act(async () => answer([done('Heat'), done('Dune')]));
   expect(lines()).toEqual([]);
 });
+
+test('left while the server is down: nobody is asked any more', async () => {
+  let fail: (e: Error) => void = () => {};
+  mockApi.myDownloads.mockImplementation(() => new Promise((_, no) => (fail = no)));
+  await act(async () => {
+    r = TestRenderer.create(screen());
+  });
+  mockLive = false;
+  await act(async () => r.update(screen()));
+  await act(async () => fail(new Error('down')));
+  await act(async () => void (await jest.advanceTimersByTimeAsync(60000)));
+  expect(mockApi.myDownloads).toHaveBeenCalledTimes(1);
+});

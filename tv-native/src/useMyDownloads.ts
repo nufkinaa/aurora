@@ -24,7 +24,7 @@ export function useMyDownloads(profileId: string, live: boolean) {
   const [jobs, setJobs] = useState<Jobs | null>(null);
   const [progress, setProgress] = useState<ProfileState['progress']>();
   const [failed, setFailed] = useState(false);
-  const wait = useRef<{n: number; timer: ReturnType<typeof setTimeout> | null}>({n: 0, timer: null}).current;
+  const wait = useRef<{n: number; live: boolean; timer: ReturnType<typeof setTimeout> | null}>({n: 0, live: false, timer: null}).current;
   const news = useRef(noNews()).current;
   const read = useCallback(async () => {
     if (wait.timer) clearTimeout(wait.timer);
@@ -38,7 +38,7 @@ export function useMyDownloads(profileId: string, live: boolean) {
       setFailed(false);
     } catch {
       setFailed(true);
-      wait.timer = setTimeout(read, AGAIN_MS[Math.min(wait.n++, AGAIN_MS.length - 1)]);
+      if (wait.live) wait.timer = setTimeout(read, AGAIN_MS[Math.min(wait.n++, AGAIN_MS.length - 1)]);
     }
   }, [profileId, wait, news]);
   const drop = useCallback(
@@ -55,6 +55,7 @@ export function useMyDownloads(profileId: string, live: boolean) {
   );
   useEffect(() => {
     if (!live) return;
+    wait.live = true;
     read();
     const offs = [
       onMessage('download_update', d => {
@@ -71,6 +72,7 @@ export function useMyDownloads(profileId: string, live: boolean) {
     ];
     const poll = setInterval(() => !isOpen() && read(), 15000);
     return () => {
+      wait.live = false;
       offs.forEach(off => off());
       clearInterval(poll);
       if (wait.timer) clearTimeout(wait.timer);
