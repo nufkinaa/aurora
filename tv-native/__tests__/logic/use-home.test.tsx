@@ -546,3 +546,20 @@ describe('the page is pulled down', () => {
     expect(a.now().data.hero.map((i: Item) => i.id)).toEqual(['p1', 'p2']);
   });
 });
+
+test('the copy is as old as the last time the server said that it holds', async () => {
+  const one = start();
+  const a = await one.open(); // eight in the evening
+  await one.later(5000);
+  await one.app('background');
+  jest.setSystemTime(Date.now() + 22 * 3600 * 1000); // (the app stays in memory)
+  await one.app('active');
+  await one.later(5000);
+  expect(homes().pop()).toEqual(expect.objectContaining({status: 304}));
+  await one.app('background');
+  await a.close();
+  const two = start(); // (another process)
+  jest.setSystemTime(Date.now() + 10 * 3600 * 1000);
+  const b = await two.open();
+  expect(idsOf(b.seen[0], 'continue')).toEqual(['x', 'y']);
+});

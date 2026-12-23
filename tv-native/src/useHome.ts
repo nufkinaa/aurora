@@ -20,6 +20,8 @@ const VIEW_SETTLE_MS = 700;
 const FRESH_MS = 15000;
 // A question this old when the line comes back was asked of a line that was gone.
 const HANGS_MS = 3000;
+// The copy for the next start says when its answer last held; written again for that alone this seldom.
+const HOLDS_MS = 3600 * 1000;
 
 // The box's copy, when it may be painted: this profile's, this server's, at most a day old, and
 // filtered for the audience the profile has now.
@@ -136,15 +138,16 @@ export function useHome(profileId: string, live: boolean, look: React.RefObject<
     if (!live && pending.current) apply('away');
   }, [live, apply]);
 
-  const savedText = useRef<string | null>(null);
+  const saved = useRef<{text: string | null; at: number}>({text: null, at: 0});
   /** The answer is what the next start draws. */
   const keep = useCallback(
     (h: Home) => {
       const kept = keptHome(profileId, h);
       const server = getBaseUrl();
-      if (!kept || !server || kept.text === savedText.current) return;
-      savedText.current = kept.text;
-      keepSnapshot({v: 1, at: Date.now(), server, profileId, audience: audienceOf(profileId) || shownAud.current || 'all', chars: kept.text.length, ...kept});
+      const at = Date.now();
+      if (!kept || !server || (kept.text === saved.current.text && at - saved.current.at < HOLDS_MS)) return;
+      saved.current = {text: kept.text, at};
+      keepSnapshot({v: 1, at, server, profileId, audience: audienceOf(profileId) || shownAud.current || 'all', chars: kept.text.length, ...kept});
     },
     [profileId],
   );
@@ -154,7 +157,7 @@ export function useHome(profileId: string, live: boolean, look: React.RefObject<
       setError('');
       const aud = audienceOf(profileId) || shownAud.current; // (a 304 says nothing: it is the answer that was kept)
       const prev = dataRef.current;
-      const firstAnswer = !savedText.current;
+      const firstAnswer = !saved.current.text;
       if (!prev || (shownAud.current && aud && aud !== shownAud.current)) {
         // Nothing on screen yet, or it was filtered for someone else (children mode went on): whole.
         if (prev) console.log(`[home] shown for ${shownAud.current}, answered for ${aud}: taken whole`);
