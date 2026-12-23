@@ -11,7 +11,9 @@ const H = require("./support/home")({ autoOcrSubtitles: true, openrouterApiKey: 
 
 // the reader of picture subtitles, as a stand-in: it writes its .srt when the test says so
 let reader = null;
+let noMemory = false; // (what Node does with ENOMEM on Linux and "UNKNOWN" on Windows: it throws)
 require("child_process").spawn = (_, args) => {
+  if (noMemory) throw Object.assign(new Error("spawn ENOMEM"), { code: "ENOMEM" });
   reader = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stderr: new EventEmitter(), kill() {}, pid: 0 });
   reader.finish = () => {
     fs.writeFileSync(args[1].replace(/\.mkv$/, ".srt"), "1\n00:00:01,000 --> 00:00:02,000\nold film\n");
@@ -59,6 +61,18 @@ test("…and from an episode that was deleted meanwhile: nothing is left in the 
   const film = mk("Gone (2002)");
   await ocrOf(film, () => fs.rmSync(film));
   assert.deepEqual(fs.readdirSync(path.dirname(film)), []);
+});
+
+test("a reader that cannot be started (no memory left): the next film is read, and the other background work goes on", async () => {
+  const cpuwork = H.S("media/cpuwork");
+  const [a, b] = [mk("No Memory (2003)"), mk("Next (2004)")];
+  noMemory = true;
+  ocr.enqueue(a, "No Memory");
+  await soon();
+  noMemory = false;
+  assert.deepEqual(cpuwork.background.list().filter((j) => j.kind === "ocr"), [], "its place in the work budget is free again");
+  assert.deepEqual(await ocrOf(b, () => {}), ["started", "done"]);
+  assert.ok(fs.existsSync(b.replace(/mkv$/, "srt")));
 });
 
 let answer; // the model waits for this

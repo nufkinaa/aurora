@@ -42,7 +42,16 @@ const processQueue = () => {
 
   // Background work: it waits while somebody's stream is being encoded, and its
   // tesseract and ffmpeg children inherit the lowest priority.
-  require("./cpuwork").background.gate("ocr", { label: job.displayName }).then((place) => runJob(job, place));
+  require("./cpuwork").background.gate("ocr", { label: job.displayName }).then((place) => {
+    try { runJob(job, place); } catch (err) {
+      // (no memory left for a process: Node throws. The next look at the library asks for it again.)
+      console.error(`Auto-OCR: ${job.displayName} could not be started: ${err.message}`);
+      place.release();
+      running = null;
+      events.emit("job", { status: "failed", name: job.displayName });
+      processQueue();
+    }
+  });
 };
 
 const dateOf = (file) => { try { return fs.statSync(file).mtimeMs; } catch { return null; } };
