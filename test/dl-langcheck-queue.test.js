@@ -258,6 +258,23 @@ test("any download: wrong language with no other copy to try lands as it is, and
   assert.equal(badreleases.match(keyOf(req), { infoHash: A }), null, "nothing filed: it is the copy the person has");
 });
 
+test("any download: a copy the person picked from the list as a dub is kept, though they watch in another language", async () => {
+  await reset();
+  const [A, B] = ["a", "b"].map(HASH);
+  for (const h of [A, B]) engine.define(h);
+  const req = movie(A);
+  personLang[PERSON] = "en"; // (a parent, who gets the children the film in Hebrew)
+  originals[req.imdbId] = "en";
+  sources[req.imdbId] = [source(B), source(A, { dubbed: true, release: "V2.Film.2021.Hebrew.Dubbed.1080p.WEB-DL" })];
+  probes[path.join(engine.stagingDir(A), "file1.mkv")] = audio("heb");
+  const j = downloads.create({ ...req, release: "V2.Film.2021.Hebrew.Dubbed.1080p.WEB-DL" }).job;
+  await flush();
+  await finish(A, j.id, () => jobOf(j.id).status === "done" || jobOf(j.id).infoHash !== A);
+  assert.deepEqual([jobOf(j.id).status, jobOf(j.id).infoHash], ["done", A]);
+  assert.equal(downloads.publicJob(jobOf(j.id)).langLine, null, "and nothing is said about it");
+  assert.equal(badreleases.match(keyOf(req), { infoHash: A }), null);
+});
+
 test("any download: no check without tagged tracks, without the person's language, or without the title's", async () => {
   for (const [what, setup, facts] of [
     ["untagged", () => { personLang[PERSON] = "en"; }, audio(null, "und")],

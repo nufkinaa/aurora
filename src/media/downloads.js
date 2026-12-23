@@ -2456,7 +2456,7 @@ const langWish = async (job) => {
 //     unknown (untagged audio) -> swap, and the person is told so plainly.
 //   any other download: only when its tracks say their language; wrong -> the
 //     next copy, or, when there is no other copy to try, it lands as it is and
-//     says so.
+//     says so. A copy listed as a dub is what the person picked: it lands.
 const languageGate = async (job, facts) => {
   const audio = facts && Array.isArray(facts.audio) ? facts.audio : null;
   const replace = isLanguageReplace(job);
@@ -2478,15 +2478,18 @@ const languageGate = async (job, facts) => {
     const was = job.langFit;
     job.langFit = next;
     let pick = null;
+    let asked = false;
     if ((job.tried || []).length + 1 < dlfallback.MAX_SOURCES) {
       try {
-        const found = await seams.findSources(job);
-        pick = pickNext({ ...job, tried: [...(job.tried || []), { h: lc(job.infoHash) }] }, (found && found.streams) || [], job.infoHash);
+        const streams = ((await seams.findSources(job)) || {}).streams || [];
+        // (listed as a dub: nothing takes one of those by itself, somebody picked it for that)
+        asked = streams.some((s) => s.dubbed && sameHash(s.infoHash, job.infoHash));
+        if (!asked) pick = pickNext({ ...job, tried: [...(job.tried || []), { h: lc(job.infoHash) }] }, streams, job.infoHash);
       } catch { pick = null; }
     }
     if (!pick || !pick.source) {
       if (was) job.langFit = was; else delete job.langFit;
-      job.langCheck = { verdict: "kept", has: v.has, want: wish.want };
+      job.langCheck = { verdict: asked ? "right" : "kept", has: v.has, want: wish.want };
       return null;
     }
   }

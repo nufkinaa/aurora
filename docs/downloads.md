@@ -86,7 +86,8 @@ tag; the release name counts too).
   copy is tried; unknown lands and the person is told to say so if it is wrong.
 - For any other download: checked only when the person chose an audio language.
   Wanted is that language or the title's own. Wrong goes to the next copy, but
-  lands anyway when there is none, and says so.
+  lands anyway when there is none, and says so. A copy listed as a dub, which only
+  a person ever picks, lands as it is.
 
 "Tell me when it's ready" (Settings) decides whether a person hears about a title
 they asked for: in the app, and by push on devices that allowed it.
