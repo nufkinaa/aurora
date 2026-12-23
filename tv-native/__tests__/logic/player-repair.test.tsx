@@ -2,7 +2,7 @@
 // (src/playback/parts/repair.ts, events.ts, report.ts).
 import {act} from 'react-test-renderer';
 import {activePlayer} from '../../src/remote/player';
-import {film, key, mockServer, mockVideo, open, press, report, said, start, wait} from './player-rig';
+import {film, key, mockPlayed, mockServer, mockVideo, open, press, report, said, start, wait} from './player-rig';
 
 jest.mock('../../src/av', () => ({...jest.requireActual('../../src/av')}));
 
@@ -245,6 +245,22 @@ test('stopped, and then paused: the film is there again, the card goes, and noth
   expect(uri()).toBe(was);
   await key('playPause');
   expect(mockVideo.props.paused).toBe(false);
+});
+
+test('no other way to be had, and the film moves by itself: no wait is shown over it, and its seconds count', async () => {
+  await open(film);
+  await start(600);
+  stream = 500;
+  await wait(9000); // (film is there, and the picture stands: the encode, and no room for it)
+  expect(said()).toContain('Playback stopped');
+  await wait(5000);
+  const before = mockPlayed.s;
+  for (let i = 1; i <= 12; i++) {
+    await report(604 + i);
+    await wait(940);
+  }
+  expect(said()).not.toContain('Playback stopped');
+  expect(mockPlayed.s - before).toBeGreaterThan(5);
 });
 
 describe('the server starts again under its own stream', () => {

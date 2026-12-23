@@ -143,6 +143,7 @@ export const addRepair = (p: Session) => {
       Object.assign(p, {switched, triedEncode}); // (what plays is still what played)
       if (ok) return; // (a person went to another place meanwhile)
       owed = {gen, v};
+      p.set({buffering: p.waits}); // (it may still move by itself: then nothing is waited for)
       p.stopped('film');
     });
   };
