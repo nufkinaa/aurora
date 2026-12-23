@@ -22,7 +22,7 @@ internal object UpdateProfile {
 
   /** The one that belongs to the .apk at `url`. Not on the main thread. */
   fun fetch(url: String, apk: File) {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return // (an older Android reads another format)
     val file = beside(apk)
     var conn: HttpURLConnection? = null
     try {

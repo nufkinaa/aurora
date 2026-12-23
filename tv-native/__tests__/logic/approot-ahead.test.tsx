@@ -6,15 +6,23 @@ import TestRenderer, {act} from 'react-test-renderer';
 const URL = 'https://here';
 let mockPing: (url: string | null) => void = () => {};
 let mockMode = 'closed';
+let mockOut: (how: {signedOut: boolean}) => void = () => {};
 let mockAudience: string | undefined;
 const mockAsked: string[] = [];
 let mockMe: () => Promise<unknown> = async () => ({user: {profileId: 'p1'}});
+// (a slow box: Home is made, and says so only when it is let)
+let mockHeld: (() => void)[] | null = null;
+jest.mock('react', () => {
+  const real = jest.requireActual('react');
+  return {...real, useInsertionEffect: (f: () => void, on: unknown[]) => real.useInsertionEffect(() => (mockHeld ? void mockHeld.push(f) : f()), on)};
+});
 jest.mock('../../src/api', () => {
   const real = jest.requireActual('../../src/api');
   return {
     ...real,
     resolveServer: () => new Promise(r => (mockPing = r)),
     getAuthMode: () => mockMode,
+    onSigninRequired: (fn: typeof mockOut | null) => void (mockOut = fn || (() => {})),
     saidBy: () => ({authMode: mockMode, imgBlur: true, hosts: []}),
     audienceOf: () => mockAudience,
     api: {
@@ -26,10 +34,13 @@ jest.mock('../../src/api', () => {
     },
   };
 });
+let mockPhone = false;
+jest.mock('../../src/formFactor', () => ({...jest.requireActual('../../src/formFactor'), isPhone: () => mockPhone}));
+let mockWhere = 'https://here';
 let mockSaid: object | null = null;
 jest.mock('../../src/storage', () => ({
   ...jest.requireActual('../../src/storage'),
-  loadSession: async () => ({serverUrl: 'https://here', profileId: 'p1', token: 't', session: 's'}),
+  loadSession: async () => ({serverUrl: mockWhere, profileId: 'p1', token: 't', session: 's'}),
   loadSaid: async () => mockSaid,
   saveSaid: jest.fn(async () => {}),
   saveServerUrl: async () => {},
@@ -75,6 +86,9 @@ beforeEach(async () => {
   seen.length = mockAsked.length = made = 0;
   mockMode = 'closed';
   mockAudience = undefined;
+  mockHeld = null;
+  mockPhone = false;
+  mockWhere = URL;
   mockSaid = {url: URL, authMode: 'closed', imgBlur: true, hosts: []};
   mockMe = async () => ({user: {profileId: 'p1'}});
   (saveSaid as jest.Mock).mockClear();
@@ -154,5 +168,45 @@ test('nobody answers: the waiting page, and Home goes', async () => {
   await act(async () => mockPing(null));
   await pass();
   expect(seen[seen.length - 1]).toBe('offline');
+  expect(seen.join()).not.toContain('runs');
+});
+
+test.each([500, 502])('a %i from what stands before a server that is starting is not its answer: asked again', async status => {
+  let n = 0;
+  mockMe = async () => {
+    if (!n++) throw new (jest.requireActual('../../src/api').ApiError)(status, 'starting');
+    return {user: {profileId: 'p1'}};
+  };
+  await open();
+  await act(async () => mockPing(URL));
+  await pass();
+  expect(seen).toContain('runs 1');
+  expect(seen.join()).not.toMatch(/offline|login/);
+});
+
+test('a phone in another house says nothing of its person to an address without https before Aurora has answered there', async () => {
+  mockWhere = 'http://10.0.0.1:4000';
+  mockSaid = {...mockSaid, url: mockWhere};
+  mockPhone = true;
+  await open();
+  expect(mockAsked).toEqual([]);
+  await act(async () => tree.unmount());
+  mockPhone = false; // (a TV stays where it is)
+  await open();
+  expect(mockAsked).toEqual(['me', 'unlock']);
+});
+
+test('signed out while a nearly made Home is waited for: the sign-in page, not an empty Home', async () => {
+  mockHeld = [];
+  await act(async () => void (tree = TestRenderer.create(<AppRoot ui={ui} />)));
+  await pass();
+  await act(async () => mockPing(URL));
+  await pass();
+  expect(seen.join()).not.toContain('runs');
+  await act(async () => mockOut({signedOut: false}));
+  expect(seen[seen.length - 1]).toBe('login');
+  mockHeld.forEach(whole => whole());
+  await pass();
+  expect(tree.root.findAllByType(ui.SignIn)).toHaveLength(1); // (still on the screen)
   expect(seen.join()).not.toContain('runs');
 });

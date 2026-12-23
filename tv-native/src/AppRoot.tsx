@@ -69,6 +69,7 @@ import {
   setToken,
 } from './api';
 import {noAnswer} from './authFlow';
+import {isPhone} from './formFactor';
 import {
   loadSaid,
   loadSession,
@@ -182,6 +183,7 @@ export default function AppRoot({ui}: {ui: RootUi}) {
   // The profile Home is being made for, hidden, while the server is asked.
   const [ahead, setAhead] = useState<string | null>(null);
   const making = useRef<{whole: Promise<void>; done: () => void} | null>(null);
+  const signedOuts = useRef(0); // (how often the server said so: a start that was on its way in stops)
 
   // Boot: restore whatever we remembered and jump to the furthest valid stage.
   // The saved server URL decides nothing: the known addresses are tried in
@@ -213,7 +215,9 @@ export default function AppRoot({ui}: {ui: RootUi}) {
       primeSnapshot(s.profileId);
       const who = s.profileId;
       const closed = said?.authMode === 'closed';
-      const trusted = !byItself && !!who && !!said && said.url === s.serverUrl && (!closed || !!s.session);
+      // (a phone is carried into other houses: over plain http something else may stand at that address there)
+      const known = !isPhone() || !!said?.url.startsWith('https:');
+      const trusted = !byItself && !!who && !!said && known && said.url === s.serverUrl && (!closed || !!s.session);
       let me: ReturnType<typeof api.me> | undefined;
       let unlock: ReturnType<typeof api.profileTokenFromSession> | undefined;
       let state: ReturnType<typeof api.state> | undefined;
@@ -270,13 +274,13 @@ export default function AppRoot({ui}: {ui: RootUi}) {
         const now = {url: live, authMode: says.authMode, imgBlur: says.imgBlur, hosts: says.hosts};
         if (JSON.stringify(now) !== JSON.stringify(said)) saveSaid(now);
       }
-      // What was asked beside the ping counts when it was this server and this sign-in mode, and the server
-      // did answer (a refusal is an answer).
+      // What was asked beside the ping counts when it was this server and this sign-in mode, and it said yes or
+      // no. (While a server starts, what stands before it answers 502: the ping went on until it was up.)
       const same = trusted && live === said.url && mode === said.authMode;
       const had = <T,>(p: Promise<T> | undefined, ask: () => Promise<T>): Promise<T> =>
         p && same
           ? Promise.race([p, new Promise<never>((_, no) => setTimeout(no, BESIDE_MS))]).catch(e => {
-              if (e instanceof ApiError && e.status) throw e;
+              if (e instanceof ApiError && [401, 403].includes(e.status)) throw e;
               return ask();
             })
           : ask();
@@ -300,8 +304,9 @@ export default function AppRoot({ui}: {ui: RootUi}) {
           // (Home was made for somebody else's limit, or for another server: made again)
           if (!paintable(profileId, primedSnapshot(profileId))) setEpoch(n => n + 1);
           markLaunch('profile');
+          const outs = signedOuts.current;
           if (making.current && profileId === who) await Promise.race([making.current.whole, new Promise<void>(r => setTimeout(() => r(), NEARLY_MS))]);
-          if (!alive) return;
+          if (!alive || outs !== signedOuts.current) return;
           go('home');
         }
       };
@@ -645,6 +650,7 @@ export default function AppRoot({ui}: {ui: RootUi}) {
     onSigninRequired(({signedOut}) => {
       // (nor over a film that plays from this phone: the next look for the server settles it)
       if ((stageRef.current === 'reset' || busy.current) && !signedOut) return;
+      signedOuts.current += 1;
       clearProfileCaches();
       setToken(null);
       setSession(null);
