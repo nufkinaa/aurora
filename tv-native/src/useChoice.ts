@@ -7,11 +7,13 @@ import {imdbOf} from './leadWords';
 import {artFirst} from './artPrefetch';
 import {heroArt, logoArt} from './cardArt';
 import {registerProfileCache} from './profileScope';
+import {showToast} from './toast';
 
 export type Known = DiscoverMeta | HeroItem;
 // The one on show is the last of `past`; `n` counts it, back and forth.
 type At = {kind: Kind; past: Choice[]; ahead: Choice | null; n: number};
 const NEW: At = {kind: '', past: [], ahead: null, n: 0};
+const NONE: Choice[][] = [[], [], []];
 const KEPT = 20;
 const ENOUGH = 3; // with fewer of its own, what many people watch is asked for as well
 
@@ -65,13 +67,12 @@ export function useChoice(profileId: string | null) {
   const take = useCallback((kind: Kind, now: Choice | null) => (all.current ? nextChoice(all.current, seen, kind, now) : null), [seen]);
   const letGo = useCallback((c: Choice | null) => c && seen.delete(choiceKey(c.it)), [seen]); // (drawn, but never shown)
   const step = useCallback(() => {
-    if (!all.current) return;
-    const next = onward(all.current, seen, live.current);
+    const next = onward(all.current || NONE, seen, live.current);
     setState(next ? '' : 'none');
     if (next) setAt(next);
   }, [seen]);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (next = false) => {
     setState('');
     try {
       const found = heaps((await api.home(profileId!)).rows || []);
@@ -81,10 +82,12 @@ export function useChoice(profileId: string | null) {
       }
       all.current = found;
       const {kind, past, ahead} = live.current;
-      if (!past.length) step();
+      if (!past.length || next) step();
       else if (!ahead) setAt(a => ({...a, ahead: take(kind, past[past.length - 1])}));
     } catch {
-      setState('failed');
+      // (one that stands there stays: what was chosen an hour ago can still be played)
+      if (!live.current.past.length) setState('failed');
+      else if (next) showToast("Can't reach Aurora. Try again.");
     }
   }, [profileId, step, take]);
   useEffect(() => {
@@ -119,9 +122,9 @@ export function useChoice(profileId: string | null) {
     state,
     kind: at.kind,
     known: (c: Choice) => known[choiceKey(c.it)] || null,
-    retry: load,
+    retry: () => load(),
     /** Not this one. */
-    again: step,
+    again: () => (all.current || at.ahead ? step() : load(true)),
     back: () => {
       letGo(at.ahead);
       setState('');

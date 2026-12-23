@@ -50,6 +50,7 @@ import {heroArt} from '../../src/cardArt';
 import {clearProfileCaches} from '../../src/profileScope';
 import {setPrefetchProfile, warmSection} from '../../src/prefetch';
 import Pick from '../../src/screens/Pick';
+import {useChoice} from '../../src/useChoice';
 
 type Any = Record<string, unknown>;
 const film = (n: number, o: Any = {}): Any => ({id: `tt${n}`, imdbId: `tt${n}`, title: `Film ${n}`, type: 'movie', source: 'stream', poster: `/p/${n}`, backdrop: `/b/${n}`, ...o});
@@ -229,5 +230,49 @@ describe('Play', () => {
     await openWith([1, 2, 3].map(n => film(films + n, o)));
     await press('choose.play');
     expect(pushed).toEqual([['Detail', {item: expect.objectContaining(o), save: true}]]);
+  });
+});
+
+describe('the server does not answer', () => {
+  // a title chosen earlier stands there again, and something was watched since: Home has to be asked, and is not there
+  const backWithout = async () => {
+    await open();
+    await flush();
+    const was = shown();
+    server['/api/profiles/p1/progress'] = {ok: true};
+    await act(async () => void (await api.saveProgress('p1', 'm1', 100, 200)));
+    await act(async () => tree.unmount());
+    const home = server['/api/home'];
+    delete server['/api/home'];
+    await open();
+    await flush();
+    expect(shown()).toBe(was);
+    return {was, answer: () => (server['/api/home'] = home)};
+  };
+
+  test('"Not this" goes to the one already chosen, then says so, and goes on once it answers again', async () => {
+    const {was, answer} = await backWithout();
+    await press('choose.again');
+    const second = shown();
+    expect(second).not.toBe(was);
+    expect(mockToast).not.toHaveBeenCalled();
+    await press('choose.again');
+    expect(shown()).toBe(second);
+    expect(mockToast).toHaveBeenLastCalledWith("Can't reach Aurora. Try again.");
+    answer();
+    await press('choose.again');
+    expect(shown()).toMatch(/^tt\d+$/);
+    expect([was, second]).not.toContain(shown());
+  });
+
+  test('a title that stands there is not "nothing to suggest" (a phone takes the page away for that)', async () => {
+    await backWithout();
+    await act(async () => tree.unmount());
+    let choice!: ReturnType<typeof useChoice>;
+    const Probe = () => ((choice = useChoice('p1')), null);
+    await act(async () => void (tree = TestRenderer.create(<Probe />)));
+    await flush();
+    expect(choice.now).toBeTruthy();
+    expect(choice.state).toBe('');
   });
 });
