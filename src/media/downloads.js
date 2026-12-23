@@ -360,15 +360,29 @@ const showFolderIn = (root, title, year) => {
 // Waiting for its next look at who shares it (waitAndRetry), up to a day: nothing is on its
 // way, so it holds no room (the disk gate asks again when it starts, pump()).
 const asleep = (j) => j.status === "approved" && !!j.retryAt && Date.parse(j.retryAt) > seams.wall();
-// Bytes still to land in `root`: jobs on their way there, and — not knowing
-// yet where they go — every queued job of the same kind.
-const committedOn = (root, type, excludeId) =>
-  store.data.reduce((n, j) => {
-    if (j.id === excludeId || !["approved", "downloading"].includes(j.status) || asleep(j)) return n;
-    if (j.destRoot ? j.destRoot !== root : (j.type === "show" ? "show" : "movie") !== (type === "show" ? "show" : "movie")) return n;
+// The drive a folder is on; null: not known (yet).
+const driveOf = (dir) => { try { return drivesLib().onPath(dir).drive.id; } catch { return null; } };
+// Bytes already promised to jobs that are queued or running but not written yet, on the drive
+// `root` is on: a job at 40% still has 60% of its size to land. Without this, ten simultaneous
+// requests would each see the same free space and all pass the gate. A job that may still go to
+// one of several folders counts for each of its kind.
+const committedOn = (root, type, excludeId) => {
+  const here = driveOf(root);
+  const lands = (j) => {
+    const own = rootsOf(j.type);
+    const to = j.destRoot || (own.length === 1 ? own[0] : null);
+    if (!to) return (j.type === "show") === (type === "show");
+    const there = driveOf(to);
+    return to === root || (here && there ? here === there : !j.destRoot);
+  };
+  return store.data.reduce((n, j) => {
+    if (j.id === excludeId || !["approved", "downloading"].includes(j.status) || asleep(j) || !lands(j)) return n;
+    // A job in a second-source race has TWO copies on the way: what is left
+    // of each attempt counts (the original's own numbers when no race is on).
     if (j.attempts && j.attempts.length > 1) return n + j.attempts.reduce((m, a) => m + Math.max(0, (a.sizeBytes || 0) * (1 - (a.progress || 0))), 0);
     return n + Math.max(0, (j.sizeBytes || 0) * (1 - (j.progress || 0)));
   }, 0);
+};
 // Why this job belongs on the fast drive (top-quality 4K, what someone is about to
 // watch, a person's own request: lib/drives/rules.js wantsFast), or null: the rest
 // goes where there is most room. Only for a real job (the disk gate asks with a
@@ -398,20 +412,6 @@ const destRoot = (type, job = null) => destPick(type, job).root;
 // ---------- the disk gate (what replaced blanket admin approval) ----------
 const gb = (n) => (n / 1e9).toFixed(1);
 
-// Bytes already promised to jobs that are queued or running but not written yet: a
-// job at 40% still has 60% of its size to land. Without this, ten simultaneous
-// requests would each see the same free space and all pass the gate.
-const committedBytes = (excludeId) =>
-  store.data.reduce((n, j) => {
-    if (j.id === excludeId || !["approved", "downloading"].includes(j.status) || asleep(j)) return n;
-    // A job in a second-source race has TWO copies on the way: what is left
-    // of each attempt counts (the original's own numbers when no race is on).
-    if (j.attempts && j.attempts.length > 1) {
-      return n + j.attempts.reduce((m, a) => m + Math.max(0, (a.sizeBytes || 0) * (1 - (a.progress || 0))), 0);
-    }
-    return n + Math.max(0, (j.sizeBytes || 0) * (1 - (j.progress || 0)));
-  }, 0);
-
 // May this job start on its own? Yes while the library volume would still be at
 // least DOWNLOAD_MIN_FREE_PERCENT free once this download, and everything already
 // queued, has landed. Anything we cannot measure answers "no" and goes to the admin.
@@ -422,14 +422,12 @@ const committedBytes = (excludeId) =>
 const diskGate = (type, sizeBytes, excludeId) => {
   const min = config.DOWNLOAD_MIN_FREE_PERCENT;
   if (!(min > 0)) return { ok: true }; // 0/disabled = never ask
-  const several = rootsOf(type).length > 1;
   const root = destRoot(type, { id: excludeId, sizeBytes });
   const s = root ? disk.spaceSync(root) : null;
   if (!s || s.freePct == null || !s.total) {
     return { ok: false, reason: `Couldn't read free space on ${root || "the library drive"}.` };
   }
-  // (several drives: only what is on its way to THIS one counts against it)
-  const needed = Math.max(0, sizeBytes || 0) + (several ? committedOn(root, type, excludeId) : committedBytes(excludeId));
+  const needed = Math.max(0, sizeBytes || 0) + committedOn(root, type, excludeId);
   const pctAfter = ((s.free - needed) / s.total) * 100;
   if (pctAfter >= min) return { ok: true };
   return {
@@ -2056,7 +2054,7 @@ const beginRace = async (job, rec, why) => {
       setNote(job, pick.exhausted ? dlrace.exhaustedNote(pick.resolution) : `No second source: ${pick.reason}.`);
       return;
     }
-    // The disk gate with both copies counted: committedBytes() already holds
+    // The disk gate with both copies counted: committedOn() already holds
     // what is left of this job's original; the challenger's size is added.
     const gate = diskGate(job.type, pick.source.sizeBytes);
     if (!gate.ok) {

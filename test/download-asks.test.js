@@ -206,3 +206,27 @@ test("the owner's own picture of a show stays its picture when an episode comes 
   await land(B, await ask(episode(B, { title: "No Picture", imdbId: "tt7700502", poster })));
   assert.equal(fs.readFileSync(path.join(root, "No Picture (2019)", "cover.jpg"), "utf8"), "a poster from the internet", "one that has none still gets it");
 });
+
+test("the disk gate counts what is on its way to the same drive, and nothing of another drive", async (t) => {
+  await reset();
+  const [disk, drives] = [S("lib/disk"), S("lib/drives")];
+  const real = [disk.spaceSync, drives.onPath, drives.pickRoot];
+  const films = config.LIBRARIES.movies;
+  t.after(() => { [disk.spaceSync, drives.onPath, drives.pickRoot] = real; films.length = 1; D.store.data.length = 0; });
+  const GB = 1e9;
+  disk.spaceSync = () => ({ free: 200 * GB, total: 1000 * GB, freePct: 20 });
+  config.DOWNLOAD_MIN_FREE_PERCENT = 5;
+  let showsOn = "E:";
+  drives.onPath = (p) => ({ drive: { id: p.startsWith(config.LIBRARIES.shows[0]) ? showsOn : p.startsWith(films[0]) ? "D:" : "F:" }, network: false, answering: true });
+  D.store.data.push({ id: "s1", type: "show", status: "approved", sizeBytes: 300 * GB });
+  assert.equal(D.diskGate("movie", 10 * GB).ok, true, "a season on its way to E: takes nothing from D:");
+  assert.equal(D.diskGate("show", 10 * GB).ok, false, "on E: it does");
+  showsOn = "D:";
+  assert.equal(D.diskGate("movie", 10 * GB).ok, false, "both folders on one drive");
+  // films in two folders, and the shows on the drive of the first
+  films.push(path.join(H.root, "media", "more films"));
+  const counted = {};
+  drives.pickRoot = (kind, asked, { committedOn }) => { for (const r of films) counted[r] = committedOn(r); return { root: films[0], full: false }; };
+  assert.equal(D.diskGate("movie", 10 * GB).ok, false, "the season counts on the drive it goes to");
+  assert.deepEqual(films.map((r) => counted[r]), [300 * GB, 0]);
+});
