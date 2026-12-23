@@ -160,11 +160,12 @@ export const addRepair = (p: Session) => {
   };
   // A lighter picture, from the same second; the lightest when the line is the trouble.
   let lowers = 0;
+  let was = false; // `switched`, before the first of them
   p.lower = (v = 'h264-480') => {
     const base = p.s.item?.transcodeBase;
     if (!base) return;
     p.keepWaiting();
-    const was = p.switched;
+    if (!p.light) was = p.switched;
     const card = p.s.stop; // (chosen on it: it goes, and its own quiet tries with it)
     if (card) p.cameBack();
     p.switched = true; // (nothing may undo this one)

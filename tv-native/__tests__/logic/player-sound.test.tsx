@@ -2,7 +2,7 @@
 // the server is asked only for what this box does not take (src/playback/way.ts, parts/stream.ts).
 import {act} from 'react-test-renderer';
 import {activePlayer} from '../../src/remote/player';
-import {film, key, mockServer, mockVideo, open, report, said, settle, wait} from './player-rig';
+import {film, key, mockServer, mockVideo, open, press, report, said, settle, wait} from './player-rig';
 
 const {NativeModules} = jest.requireMock('react-native') as {NativeModules: Record<string, unknown>};
 const of = (index: number, language: string, label: string, sound: string, more: object = {}) => ({index, language, label, sound, original: language === 'eng', ...more});
@@ -86,6 +86,23 @@ const held = () => {
     await settle();
   };
 };
+
+test('"Less data" pressed twice and refused: another sound of the file is still at once in the file', async () => {
+  mockServer.features = {};
+  await open(dubbed);
+  await loads(1);
+  await runs(100);
+  const usual = globalThis.fetch;
+  const no = async () => ({ok: false, status: 500, text: async () => '', headers: {get: () => null}});
+  (globalThis as {fetch: unknown}).fetch = jest.fn((u: string) => (/hls/.test(u) ? new Promise(done => setTimeout(() => done(no()), 1000)) : usual(u)));
+  await key('menu');
+  await press('Less data');
+  await press('Less data');
+  await wait(3000);
+  expect(said()).toContain('A lighter picture is not possible right now');
+  await choose(2);
+  expect(now()).toEqual([FILE, 2]);
+});
 
 test('back at a sound of the file before the server had the other one ready: the file goes on', async () => {
   await open(dubbed);
