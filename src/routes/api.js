@@ -396,21 +396,18 @@ router.get("/api/netprobe", (req, res) => {
 // 45 days, then by how recently. What the asking profile already finished
 // is left out — this is for finding something, not for looking back.
 router.get("/api/popular", (req, res) => {
-  const profiles = require("../profiles");
   const me = String(req.query.profile || "");
   const since = Date.now() - 45 * 24 * 3600 * 1000;
-  const byEpisode = new Map(); // episode id -> its show
-  for (const s of scanner.index.shows) for (const se of s.seasons || []) for (const e of se.episodes || []) byEpisode.set(e.id, s);
-  const movies = new Map(scanner.index.movies.map((m) => [m.id, m]));
   const score = new Map(); // title id -> { item, who: Set, last }
   const mineDone = new Set();
   for (const p of profiles.list()) {
     const prog = profiles.getProgress(p.id) || {};
     for (const [itemId, pr] of Object.entries(prog)) {
       if (!pr || (pr.updatedAt || 0) < since) continue;
-      const movie = movies.get(itemId);
-      const show = byEpisode.get(itemId);
-      const item = movie || show;
+      const played = scanner.findById(itemId);
+      if (!played || played.copyOf) continue;
+      const movie = played.type === "movie";
+      const item = movie ? played : played.showId ? scanner.findById(played.showId) : null;
       if (!item) continue;
       if (p.id === me && movie && pr.finished) mineDone.add(item.id);
       const hit = score.get(item.id) || { item, who: new Set(), last: 0 };
