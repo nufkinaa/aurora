@@ -55,7 +55,7 @@ const takePreflight = (url) => {
   return Date.now() - hit.at < PRE_TTL_MS ? hit.p : null;
 };
 
-// Segments played as they arrive (hls.js "progressive"): our segments are 6-10 s long, and
+// Segments played as they arrive (hls.js "progressive"): our segments are 2-10 s long, and
 // without it a slow line downloads a whole one before the first frame (8 s instead of 1.5 s at
 // 3 Mbit/s). Off with localStorage["aurora-hls-progressive"] = "0".
 export const progressiveOn = () => {
