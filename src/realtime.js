@@ -435,8 +435,8 @@ const tellPerson = (profileId, data) => {
 };
 // Something this person did on one device changes what their Home and My List hold: their
 // open devices read those again. Said once for a handful of changes, and not when the only one
-// open is the one it was done on (`by`: lib/viewer.js; none: it came from none of them). One whose socket opens soon after is told
-// too: what its page shows may have been read before the change.
+// open is the one it was done on (`by`: lib/viewer.js; none: it came from none of them). One
+// whose socket opens soon after is told too: what its page shows may have been read before.
 const HOME_MOVED_MS = 1000;
 const HOME_MOVED_NEWS_MS = 15 * 1000;
 const homeMoving = new Map(); // profile id -> who did it (null: several)
@@ -526,7 +526,8 @@ const handleMessage = (client, data, ws) => {
       } else if (data.app === "web") client.app = "web";
       seenOn(client, ws);
       broadcastAdmins({ type: "client_update", client: publicClient(client) });
-      if (Date.now() - (homeMovedAt.get(client.profileId) || 0) < HOME_MOVED_NEWS_MS) sendTo(client.id, { type: "home_moved", profile: client.profileId });
+      // (a page opened after the change has read it already)
+      if (Date.now() - (homeMovedAt.get(client.profileId) || 0) < Math.min(HOME_MOVED_NEWS_MS, data.age >= 0 ? data.age : Infinity)) sendTo(client.id, { type: "home_moved", profile: client.profileId });
       try {
         if (client.profileId && client.visible !== false && require("./media/household").instance().hasLoved(client.profileId)) send(ws, JSON.stringify({ type: "household_loved", profile: client.profileId }));
       } catch {}
