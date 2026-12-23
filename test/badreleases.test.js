@@ -16,3 +16,14 @@ test("names in other alphabets are compared by their letters: two Russian or Heb
   assert.equal(B._internals.relKey("Film.2020.1080p.WEB"), B._internals.relKey("Film 2020 1080p WEB"));
   assert.notEqual(B._internals.relKey("חולית 1080p"), B._internals.relKey("פאודה 1080p"));
 });
+
+test("a cancelled request takes back its own mark, not what somebody said about the same copy before", () => {
+  B.record("tt2", { infoHash: H("a"), reason: "burned", by: "one", rid: "r1" });
+  B.record("tt2", { infoHash: H("a"), reason: "sound", by: "two", rid: "r2" });
+  assert.deepEqual(marks("tt2"), ["a:sound"]);
+  assert.equal(B.unrecord("tt2", "r2"), true);
+  assert.deepEqual(marks("tt2"), ["a:burned"], "the first person's word stands again");
+  assert.equal(B.forTitle("tt2")[0].by, "one");
+  assert.equal(B.unrecord("tt2", "r1"), true);
+  assert.deepEqual(marks("tt2"), []);
+});

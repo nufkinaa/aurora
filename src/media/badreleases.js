@@ -4,7 +4,8 @@
 //
 //   data/badreleases.json
 //   { "<imdbId>[:<season>:<episode>]": [
-//       { h: "<infoHash>"|null, r: "<release name>"|null, why: "burned", at, by, byName, rid } ] }
+//       { h: "<infoHash>"|null, r: "<release name>"|null, why: "burned", at, by, byName, rid,
+//         was: [entries this one took the place of] } ] }
 //
 // Written by "Get another version" (media/replace.js) when the request is made; a
 // CANCELLED replacement takes its entry back out, a failed one keeps it. The server
@@ -77,6 +78,8 @@ const record = (key, { infoHash, release, reason, by, byName, rid, auto = false 
     h, r, rel: release ? String(release).slice(0, 200) : null, why, at: now, by: by || null, byName: byName || null, rid: rid || null,
     ...(auto ? { auto: true } : {}),
     ...(auto && why === "dead" ? { exp: now + DEAD_DAYS * 86400e3 } : {}),
+    // (a request that is cancelled gives back what was said about the copy before it)
+    ...(rid && prev.length ? { was: prev.map(({ was, ...e }) => e) } : {}),
   });
   d[k] = rest.slice(0, PER_TITLE);
   const keys = Object.keys(d);
@@ -95,8 +98,8 @@ const unrecord = (key, rid) => {
   const k = lc(key);
   const d = data();
   const list = Array.isArray(d[k]) ? d[k] : [];
-  const next = list.filter((e) => e.rid !== rid);
-  if (next.length === list.length) return false;
+  if (!list.some((e) => e.rid === rid)) return false;
+  const next = list.flatMap((e) => (e.rid === rid ? (e.was || []).filter((w) => live(w)) : [e]));
   if (next.length) d[k] = next;
   else delete d[k];
   store.save();
