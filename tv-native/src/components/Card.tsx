@@ -117,6 +117,7 @@ function Card({
   // (an episode that is not here yet comes as its show)
   const episode = item.away ? item.episodeTitle : item.title;
   const sub = mark ? ltr(mark) : !says ? '' : isEpisode || item.away ? `S${item.season} E${item.episode}${episode && episode !== item.showTitle ? ` · ${episode}` : ''}` : line;
+  const words = [name, sub].filter(Boolean);
 
   // ---- the picture's life, as native reports it -----------------------------
   const art = React.useRef<React.ElementRef<typeof AuroraCard> | null>(null);
@@ -166,6 +167,8 @@ function Card({
       edgeLeft={edgeLeft}
       holdLeft={holdLeft}
       edgeRight={edgeRight}
+      // (native draws the words: to TalkBack a card is what this says)
+      accessibilityLabel={words.join(', ')}
       onPress={() => onPress(item)}
       onLongPress={noPeek || item.cta ? undefined : () => openPeek(item, onRemove)}
       onFocusChange={onFocus ? f => f && onFocus(item, index ?? 0) : undefined}
@@ -184,7 +187,7 @@ function Card({
         title={title || undefined}
         sub={sub || undefined}
         pct={pct ?? undefined}
-        tileTitle={tileShown ? [name, sub].filter(Boolean).join('\n') : undefined}
+        tileTitle={tileShown ? words.join('\n') : undefined}
         onImageLoaded={onImageLoaded}
         onImageFailed={onImageFailed}
         onImageRetry={onImageRetry}

@@ -70,4 +70,12 @@ describe('the words', () => {
     show({type: 'show', cover: '/img/abc'});
     expect(says()).toEqual([undefined, undefined]);
   });
+  test('TalkBack reads every card, one whose picture says it all too', () => {
+    const read = () => plain(r.root.findByType(Focusable).props.accessibilityLabel);
+    show({type: 'show', cover: '/img/abc'});
+    expect(read()).toBe('Silo');
+    act(() => r.unmount());
+    show({id: 'e4', showId: 'sh', showTitle: 'Silo', title: 'Truth', season: 2, episode: 4}, row);
+    expect(read()).toBe('Silo, S2 E4 · Truth');
+  });
 });
