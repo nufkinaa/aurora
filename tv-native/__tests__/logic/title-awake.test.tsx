@@ -2,25 +2,34 @@
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 
-const mockApp: {hear: Set<(s: string) => void>; now: string} = {hear: new Set(), now: 'active'};
-jest.mock('react-native', () => ({
-  ...jest.requireActual('./rn-stub.js'),
-  AppState: {
-    get currentState() {
-      return mockApp.now;
+// (both are listened to as the files are read in, so what they hold is made in there)
+jest.mock('react-native', () => {
+  const app = {hear: new Set(), now: 'active'};
+  return {
+    ...jest.requireActual('./rn-stub.js'),
+    mockApp: app,
+    AppState: {
+      get currentState() {
+        return app.now;
+      },
+      addEventListener: (_: string, fn: unknown) => (app.hear.add(fn), {remove: () => app.hear.delete(fn)}),
     },
-    addEventListener: (_: string, fn: (s: string) => void) => (mockApp.hear.add(fn), {remove: () => mockApp.hear.delete(fn)}),
-  },
-}));
-const mockSocket: Record<string, Set<(d: unknown) => void>> = {};
-jest.mock('../../src/realtime', () => ({
-  isOpen: () => true,
-  onLibraryNews: () => () => {},
-  onMessage: (type: string, fn: (d: unknown) => void) => {
-    (mockSocket[type] ||= new Set()).add(fn);
-    return () => mockSocket[type].delete(fn);
-  },
-}));
+  };
+});
+jest.mock('../../src/realtime', () => {
+  const socket: Record<string, Set<unknown>> = {};
+  return {
+    mockSocket: socket,
+    isOpen: () => true,
+    onLibraryNews: () => () => {},
+    onMessage: (type: string, fn: unknown) => {
+      (socket[type] ||= new Set()).add(fn);
+      return () => socket[type].delete(fn);
+    },
+  };
+});
+const {mockApp} = jest.requireMock('react-native') as {mockApp: {hear: Set<(s: string) => void>; now: string}};
+const {mockSocket} = jest.requireMock('../../src/realtime') as {mockSocket: Record<string, Set<(d: unknown) => void>>};
 jest.mock('../../src/AppContext', () => ({useApp: () => ({profileId: 'p1'})}));
 jest.mock('../../src/navigation', () => ({}));
 jest.mock('../../src/navLock', () => ({canNavigate: () => true, navWait: () => 0}));
