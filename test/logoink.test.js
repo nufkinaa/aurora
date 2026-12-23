@@ -7,7 +7,7 @@ const os = require("os");
 const path = require("path");
 const { execFileSync } = require("child_process");
 const config = require("../src/config");
-const { readable, forget, isLogo, inkOf, cropOf, WHITE, LIGHTER } = require("../src/lib/logoink");
+const { readable, forget, isLogo, inkOf, cropOf, WHITE, LIGHTER, PART } = require("../src/lib/logoink");
 
 const ink = (...rgba) => inkOf(Buffer.concat(Array(50).fill(Buffer.from(rgba))));
 test("black turns white, dark blue lighter; white, gold and a deep red stay", () => {
@@ -15,6 +15,15 @@ test("black turns white, dark blue lighter; white, gold and a deep red stay", ()
   assert.equal(ink(20, 50, 170, 255), LIGHTER);
   for (const c of [[255, 255, 255], [190, 150, 60], [225, 25, 30]]) assert.equal(ink(...c, 255), null, String(c));
   assert.equal(ink(10, 10, 12, 60), null, "nearly see-through: nothing to judge");
+});
+
+test("half white, half black: the black half turns white; an outline or a plate behind the letters stays", () => {
+  const pic = (at) => { const b = Buffer.alloc(100 * 40 * 4); for (let y = 0; y < 40; y++) for (let x = 0; x < 100; x++) { const c = at(x, y); if (c != null) b.set([c, c, c, 255], (y * 100 + x) * 4); } return b; };
+  const letters = (x) => x % 10 < 6;
+  assert.equal(inkOf(pic((x) => (letters(x) ? (x < 60 ? 255 : 8) : null)), 100), PART);
+  assert.equal(inkOf(pic((x) => (letters(x) ? 255 : 8)), 100), null, "on a black plate");
+  assert.equal(inkOf(pic((x) => (letters(x) ? 255 : x % 10 < 8 ? 8 : null)), 100), null, "with a black shadow");
+  assert.equal(inkOf(pic((x) => (letters(x) ? (x < 90 ? 255 : 8) : null)), 100), null, "a little of it");
 });
 
 test("an empty margin is cut off; a drawing that fills its picture is left alone", () => {
