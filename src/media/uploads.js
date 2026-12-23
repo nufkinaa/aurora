@@ -668,7 +668,7 @@ const markCustom = async (job, dest) => {
 
 const rescanFor = async (job, dest) => {
   const scanner = require("./scanner");
-  try { await scanner.scanAsync({ force: true }); } catch { try { scanner.scan(); } catch {} }
+  await scanner.scanOf(dest); // (its own folder, as for a download: not the whole library)
   const id = scanner.idForPath(dest);
   job.libId = id || null;
   if (id && job.type === "show") {
