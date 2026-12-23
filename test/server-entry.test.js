@@ -1,0 +1,55 @@
+// server.js itself, as a real private instance (scripts/ui-test-server.js): the port
+// before the library, and what the start may delete.
+// Its library is made with ffmpeg; without ffmpeg this is skipped.
+const { describe, it, before, after } = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+const { skip } = require("./support/media");
+
+const HASH = "a".repeat(40);
+const TWO_DAYS_AGO = (Date.now() - 48 * 3600 * 1000) / 1000;
+// Runs in the instance before server.js: the leftovers get the age they would have after
+// two days with the machine off, and the first listen() says what was loaded by then.
+const PRELOAD = `
+  const fs = require("fs"), net = require("net"), os = require("os"), path = require("path");
+  for (const d of ["aurora-downloads/${HASH}", "webtorrent/old"]) fs.utimesSync(path.join(os.tmpdir(), d), ${TWO_DAYS_AGO}, ${TWO_DAYS_AGO});
+  // the house server's two adapters: the first is not the one the system speaks from
+  const v4 = (address) => [{ address, family: "IPv4", internal: false }];
+  os.networkInterfaces = () => ({ weak: v4("192.168.77.9"), good: v4("192.168.77.20") });
+  require("dgram").createSocket = () => ({ once() {}, close() {}, address: () => ({ address: "192.168.77.20" }), connect: (port, ip, cb) => setTimeout(cb, 5) });
+  const listen = net.Server.prototype.listen;
+  net.Server.prototype.listen = function (...a) {
+    if (a[0] && a[0].backlog === 4096) fs.writeFileSync(path.join(process.env.AURORA_HOME, "bound.json"), JSON.stringify(Object.keys(require.cache).map((f) => path.basename(f))));
+    return listen.apply(this, a);
+  };
+`;
+
+describe("server.js", { skip }, () => {
+  let srv, dir;
+  before(async () => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-entry-"));
+    fs.writeFileSync(path.join(dir, "preload.js"), PRELOAD);
+    srv = await require("../scripts/ui-test-server").start({
+      waitForLibrary: false,
+      preload: [path.join(dir, "preload.js")],
+      seed: {
+        "downloads.json": [{ id: "j1", type: "movie", title: "Half Done", status: "pending", infoHash: HASH, requestedAt: Date.now() }],
+        [`../tmp/aurora-downloads/${HASH}/half.mkv`]: "the first half",
+        "../tmp/webtorrent/old/piece": "x",
+      },
+    });
+  });
+  after(async () => {
+    if (srv) await srv.stop();
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("keeps an unfinished download that waited for two days, and drops old streaming leftovers", () => {
+    const tmp = path.join(srv.root, "tmp");
+    assert.equal(fs.readFileSync(path.join(tmp, "aurora-downloads", HASH, "half.mkv"), "utf8"), "the first half");
+    assert.ok(!fs.existsSync(path.join(tmp, "webtorrent", "old")));
+  });
+
+});

@@ -62,29 +62,27 @@ process.on("unhandledRejection", (reason) => {
   console.error("[unhandledRejection]", reason);
 });
 
-// Sweep torrent staging left by previous runs (file locks on Windows, killed
-// processes): it can grow to tens of GB. Entries younger than 6 h stay, so a
-// download in flight survives a restart. Before any torrent client exists, so
-// nothing is locked.
+// Sweep what streaming from torrents left behind (file locks on Windows, killed
+// processes): it can grow to tens of GB. Before any torrent client exists, so nothing is
+// locked. Unfinished DOWNLOADS (media/aria2.js STAGING_ROOT) are not touched here: a
+// machine that was off overnight goes on with them, and what no download wants any more
+// the healer takes away (lib/healer.js checkStaging).
 {
   const fs = require("fs");
   const cutoff = Date.now() - 6 * 3600 * 1000;
+  const stage = path.join(os.tmpdir(), "webtorrent");
   let freed = 0;
-  // Both staging roots: WebTorrent's default store (streaming) and aria2's
-  // download staging (see STAGING_ROOT in media/aria2.js).
-  for (const stage of [path.join(os.tmpdir(), "webtorrent"), path.join(os.tmpdir(), "aurora-downloads")]) {
-    try {
-      for (const e of fs.readdirSync(stage, { withFileTypes: true })) {
-        const abs = path.join(stage, e.name);
-        try {
-          if (fs.statSync(abs).mtimeMs < cutoff) {
-            fs.rmSync(abs, { recursive: true, force: true });
-            freed++;
-          }
-        } catch {}
-      }
-    } catch {}
-  }
+  try {
+    for (const e of fs.readdirSync(stage, { withFileTypes: true })) {
+      const abs = path.join(stage, e.name);
+      try {
+        if (fs.statSync(abs).mtimeMs < cutoff) {
+          fs.rmSync(abs, { recursive: true, force: true });
+          freed++;
+        }
+      } catch {}
+    }
+  } catch {}
   if (freed) console.log(`[boot] swept ${freed} stale torrent staging entries`);
 }
 
