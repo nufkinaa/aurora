@@ -34,8 +34,10 @@ export const warmPicture = (item, fetchPriority = "low") => {
   const src = artUrl(picturesFor(item)[0], widthFor(box()));
   if (src) {
     const img = Object.assign(new Image(), { fetchPriority, src });
-    // (and read, for the places a picture filled here before: it can show the moment its page is there)
-    img.onload = () => { if (shapes.length && !looks[src] && !reading.has(src)) reading.set(src, readLook(img, shapes).finally(() => reading.delete(src))); };
+    // (and read, for the places a picture filled here before: it can show the moment its page is there. One that
+    // is only likely to be wanted is read when the page has nothing else to do.)
+    const read = () => { if (shapes.length && !looks[src] && !reading.has(src)) reading.set(src, readLook(img, shapes).finally(() => reading.delete(src))); };
+    img.onload = fetchPriority === "high" ? read : () => (window.requestIdleCallback || setTimeout)(read);
   }
   if (id && !plain.has(id)) Object.assign(new Image(), { fetchPriority, src: artUrl(`${HUB}/logo/medium/${id}/img`, 440) });
 };
