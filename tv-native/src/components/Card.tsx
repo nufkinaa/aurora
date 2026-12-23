@@ -114,7 +114,9 @@ function Card({
   const says = !hideLabel && (landscape || item.upNext || !!line);
   const name = ltr(String((isEpisode && item.showTitle) || item.title || ''));
   const title = says || mark ? name : '';
-  const sub = mark ? ltr(mark) : !says ? '' : isEpisode ? `S${item.season} E${item.episode}${item.title && item.title !== item.showTitle ? ` · ${item.title}` : ''}` : line;
+  // (an episode that is not here yet comes as its show)
+  const episode = item.away ? item.episodeTitle : item.title;
+  const sub = mark ? ltr(mark) : !says ? '' : isEpisode || item.away ? `S${item.season} E${item.episode}${episode && episode !== item.showTitle ? ` · ${episode}` : ''}` : line;
 
   // ---- the picture's life, as native reports it -----------------------------
   const art = React.useRef<React.ElementRef<typeof AuroraCard> | null>(null);

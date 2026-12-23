@@ -52,3 +52,22 @@ describe('the picture', () => {
     expect(plain(face().props.tileTitle)).toBe('Silo');
   });
 });
+
+describe('the words', () => {
+  const says = () => [plain(face().props.title), face().props.sub];
+  const row = {wide: true, frame: true}; // (Continue Watching)
+  test('an episode: its show, its place and its name', () => {
+    show({id: 'e4', showId: 'sh', showTitle: 'Silo', title: 'Truth', season: 2, episode: 4}, row);
+    expect(says()).toEqual(['Silo', 'S2 E4 · Truth']);
+  });
+  test('the next episode, when it is not here yet, says which one it is', () => {
+    show({id: 'stream|tt1|2|5', source: 'stream', type: 'show', showId: 'sh', showTitle: 'Silo', title: 'Silo', season: 2, episode: 5, episodeTitle: 'The Way Out', upNext: true, away: true}, row);
+    expect(says()).toEqual(['Silo', 'S2 E5 · The Way Out']);
+    act(() => r.update(<Card item={{id: 'x', type: 'show', showId: 'sh', showTitle: 'Silo', title: 'Silo', season: 2, episode: 6, episodeTitle: null, upNext: true, away: true} as HeroItem} onPress={() => {}} {...row} />));
+    expect(says()).toEqual(['Silo', 'S2 E6']);
+  });
+  test('a show on a poster shelf says nothing the poster does not', () => {
+    show({type: 'show', cover: '/img/abc'});
+    expect(says()).toEqual([undefined, undefined]);
+  });
+});
