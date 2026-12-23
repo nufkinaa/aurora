@@ -54,6 +54,7 @@ jest.mock('../../src/api', () => ({
   getSession: () => 'a session',
   setSession: (s: unknown) => mockSession(s),
   homeNow: () => HOME,
+  forgetMemo: jest.fn(),
 }));
 const mockSwitch = jest.fn();
 jest.mock('../../src/AppContext', () => ({useApp: () => ({profileId: 'p1', switchProfile: mockSwitch})}));

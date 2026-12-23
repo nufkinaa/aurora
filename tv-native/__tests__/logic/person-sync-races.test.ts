@@ -3,10 +3,11 @@
 const store: Map<string, string> = require('./async-storage-stub').__store;
 const storage = require('./async-storage-stub').default;
 
-import {api} from '../../src/api';
+import {_memoInternals, api, setBaseUrl} from '../../src/api';
 import * as sync from '../../src/personSync';
 import {autoPick} from '../../src/playback/subTracks';
 import {loadPrefs, savePrefs} from '../../src/storage';
+import {queue, resetXhr, sent} from './fake-xhr';
 
 const {_personInternals, enterPerson, leavePerson, onPersonPrefs, personNow, refreshPerson, setPersonPref} = sync;
 type Said = Record<string, unknown>;
@@ -169,6 +170,27 @@ describe('subtitles once picked by hand in the player, and then Settings', () =>
   test('any other setting leaves them', async () => {
     expect(await nextFilm('he', ['subSize', 'XL'])).toBe('Hebrew');
   });
+});
+
+test('surround sound switched, here or on the phone: a movie whose page was just open is asked for again', async () => {
+  resetXhr();
+  _memoInternals.clear();
+  setBaseUrl('http://tv.test');
+  const how = (audio: string) => ({status: 200, body: JSON.stringify({id: 'm1', videoUrl: '/m1', play: {v: 1, mode: 'direct', audio}})});
+  queue(how('passthrough'), how('decode'), how('passthrough'));
+  await api.item('m1', 'p1'); // (its page)
+  setPersonPref('subSize', 'L');
+  await expect(api.itemToPlay('m1', 'p1')).resolves.toMatchObject({play: {audio: 'passthrough'}});
+  expect(sent).toHaveLength(1);
+  setPersonPref('surround', 'stereo');
+  await expect(api.itemToPlay('m1', 'p1')).resolves.toMatchObject({play: {audio: 'decode'}});
+  await flush();
+  while (writes.length) await answer(writes);
+  server.p1.surround = 'auto';
+  refreshPerson();
+  await flush();
+  await answer(reads);
+  await expect(api.itemToPlay('m1', 'p1')).resolves.toMatchObject({play: {audio: 'passthrough'}});
 });
 
 test('nothing changed is nothing written to the box', async () => {

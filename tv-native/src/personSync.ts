@@ -18,7 +18,7 @@
 //
 // Offline, or against a server too old to store a key, the remembered value
 // keeps applying: nothing here can make a setting stop working.
-import {api} from './api';
+import {api, forgetMemo} from './api';
 import {
   afterPush,
   changePerson,
@@ -65,6 +65,9 @@ export const personNow = (): PersonPrefs | null => (active ? active.effective : 
 const same = (a: PersonPrefs, b: PersonPrefs) => (Object.keys(a) as PersonKey[]).every(k => sameValue(a[k], b[k]));
 const apply = (who: Person, rec: PersonRecord, effective: PersonPrefs) => {
   const changed = !same(who.effective, effective);
+  // (how a file plays here was answered for the old one: a sound sent out as it is would come up silent, and
+  // the player would take that for something this TV cannot do, for a month)
+  if (effective.surround !== who.effective.surround) forgetMemo('/api/item/');
   if (JSON.stringify(rec) !== JSON.stringify(who.rec)) savePersonRecord(who.id, rec);
   who.rec = rec;
   who.effective = effective;
