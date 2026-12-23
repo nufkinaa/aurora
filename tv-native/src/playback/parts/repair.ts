@@ -13,7 +13,7 @@ import {playerError} from '../../telemetry';
 import {track} from '../../usage';
 import {toMedia} from '../clock';
 import {againStep, CARD_RETRY_MS, REFUSED_UNDER_S, sameSpot, spotOf, watchNew, watchReset, watchTick} from '../recovery';
-import {APP_ID, PHONE, Session} from '../session';
+import {APP_ID, PHONE, Session, VCodec} from '../session';
 import {tuning} from '../tuning';
 import {askWhole, dubFor, wayOf} from '../way';
 
@@ -25,6 +25,7 @@ const SOON_MS = 2000;
 /** An error of a decoder or the sound output (ExoPlayer's 4001 to 5004), not of the file or the line. */
 const DEVICE = /decoder|AudioSink|MediaCodec|2[45]00\d\b/i;
 const NO_WAY = `This title can't be played on this ${PHONE ? 'phone' : 'TV'}.`;
+const BETTER = 'This one plays better another way. A moment';
 // no picture yet: said after this long, and why after that
 const SLOW_START_MS = 25000;
 const SLOW_BIG_MS = 90000;
@@ -36,7 +37,8 @@ export const addRepair = (p: Session) => {
   let lastErr: {at: number; played: number} | null = null;
   let againTimer: ReturnType<typeof setTimeout> | null = null;
   let quiet: ReturnType<typeof setTimeout> | null = null;
-  let owed = false; // this file is not for this device, and the server had no room yet for the other way
+  // another way of getting the film that was asked for and could not be had, while the source is still the same
+  let owed: {gen: number; v: VCodec} | null = null;
   p.stall = watchNew();
 
   const spot = () => spotOf({resumeAt: p.resumeAt, held: p.heldAt, cur: p.cur});
@@ -91,10 +93,11 @@ export const addRepair = (p: Session) => {
   };
 
   const anotherTry = () => {
-    if (!owed) return p.reload();
+    if (owed?.gen !== p.gen) return p.reload();
     p.heldAt = spot();
     p.stall.hold = true; // (the card goes when it moves)
-    p.toEncode();
+    if (owed.v === 'h264') p.tell(BETTER);
+    otherWay(owed.v);
   };
   p.stopped = kind => {
     if (p.gone) return;
@@ -125,20 +128,28 @@ export const addRepair = (p: Session) => {
     anotherTry();
   };
 
-  // The file is not played by this device after all: the encode, from where it stands (and only at the
-  // start when that is where it was).
-  p.toEncode = () => {
+  // Another way of getting the film, from where it stands (and only at the start when that is where it
+  // was). Not to be had: the card, and the next try asks for this again, not for what failed.
+  const otherWay = (v: VCodec) => {
     const base = p.streamBase();
-    if (p.switched || !base) return;
+    if (!base) return;
+    const {gen, switched, triedEncode} = p;
     p.switched = true;
-    p.tell('This one plays better another way. A moment');
+    if (p.s.onServer) p.triedEncode = true;
     const at = spot();
-    p.startStreamAt(base, at, 'h264', {fallbackToZero: at < 5}).then(ok => {
-      owed = !ok;
-      if (ok || p.gone) return;
-      p.switched = false;
+    p.startStreamAt(base, at, v, {fallbackToZero: at < 5}).then(ok => {
+      if (p.gone || p.gen !== gen || p.probing) return; // (it plays, or something newer is asked for)
+      Object.assign(p, {switched, triedEncode}); // (what plays is still what played)
+      if (ok) return; // (a person went to another place meanwhile)
+      owed = {gen, v};
       p.stopped('film');
     });
+  };
+  // The file is not played by this device after all: the encode.
+  p.toEncode = () => {
+    if (p.switched || !p.streamBase()) return;
+    p.tell(BETTER);
+    otherWay('h264');
   };
   // The picture is there, seconds of film are too, and nothing moves: a film goes by the clock of its
   // sound, so it is the sound output that does not take what it said it takes. The film stays as it is;
@@ -171,8 +182,7 @@ export const addRepair = (p: Session) => {
           return p.playFile(anew(way.url), at, way.heard);
         }
         p.decision = null;
-        p.switched = true;
-        p.startStreamAt(base, at, way.kind === 'server' ? way.v : 'copy', {fallbackToZero: at < 5});
+        otherWay(way.kind === 'server' ? way.v : 'copy');
       });
     return true;
   };
@@ -231,21 +241,14 @@ export const addRepair = (p: Session) => {
       }, step.delayMs);
       return;
     }
-    if (step.kind === 'copy' && base) {
+    if (step.kind === 'copy') {
       tries.length = 0;
       lastErr = null;
-      p.switched = true;
-      p.startStreamAt(base, at, p.formFor(p.s.audioIdx), {fallbackToZero: at < 5});
-      return;
+      return otherWay(p.formFor(p.s.audioIdx));
     }
-    if (step.kind === 'encode' && base) {
+    if (step.kind === 'encode') {
       tries.length = 0;
-      if (!p.s.onServer) return p.toEncode();
-      p.triedEncode = p.switched = true;
-      p.startStreamAt(base, at, 'h264', {fallbackToZero: at < 5}).then(ok => {
-        if (!ok && !p.gone) p.stopped('film');
-      });
-      return;
+      return p.s.onServer ? otherWay('h264') : p.toEncode();
     }
     p.stopped('film');
   };

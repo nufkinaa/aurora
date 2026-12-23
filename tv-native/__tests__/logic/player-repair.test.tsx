@@ -108,6 +108,47 @@ test('back ten minutes on a slow line, just after the start: a wait, not a film 
   expect(uri()).toMatch(/v=h264/);
 });
 
+// damage in the file: it plays a little, fails, and fails there again
+const damaged = async () => {
+  await fails();
+  await wait(1000);
+  await start(1200);
+  await fails();
+};
+test('the server\'s copy of a damaged file, refused: the next try asks for the copy again, not for the damage', async () => {
+  await open(film);
+  await start(1200);
+  stream = 500;
+  await damaged();
+  await wait(2000);
+  expect(said()).toContain('Playback stopped');
+  stream = 200;
+  await press('Try again');
+  await wait(500);
+  expect(uri()).toMatch(/hls.f1.120\d.index.m3u8.v=copy/);
+});
+
+test('refused another way, then a lighter picture: a film that stops later still comes back at "Try again"', async () => {
+  await open(film);
+  await start(600);
+  stream = 500;
+  await wait(9000); // (film is there, and the picture stands: the encode, and no room for it)
+  stream = 200;
+  await press('Lighter picture');
+  await wait(500);
+  expect(uri()).toContain('v=h264-480');
+  await start(0);
+  for (let i = 0; i < 12 && !said().includes('Playback stopped'); i++) {
+    await fails();
+    await wait(4000);
+    await loads();
+  }
+  const was = uri();
+  await press('Try again');
+  await wait(500);
+  expect(uri()).not.toBe(was);
+});
+
 describe('the server starts again under its own stream', () => {
   test('a no at once is asked again every two seconds: there within two of the server', async () => {
     await onServer();
