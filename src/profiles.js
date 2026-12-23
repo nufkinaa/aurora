@@ -18,6 +18,7 @@ const watchHistoryLib = lazy(require, "./media/watchhistory");
 const introdetectLib = lazy(require, "./media/introdetect");
 const skipsegmentsLib = lazy(require, "./media/skipsegments");
 const torrentgateLib = lazy(require, "./lib/torrentgate");
+const telemetryLib = lazy(require, "./telemetry");
 
 // profiles.json is written whole on every change except a playback tick; ticks go to
 // the watch journal between full writes (lib/watchjournal.js).
@@ -863,7 +864,12 @@ const update = (id, fields) => {
   if (!p) return null;
   // `fields.kids` is deliberately NOT read here — see setChildMode: this route is
   // reachable with the profile's own password, kids mode needs the PIN.
-  if (fields.name) p.name = String(fields.name).slice(0, 24);
+  if (fields.name) {
+    const was = p.name;
+    p.name = String(fields.name).slice(0, 24);
+    // (what was watched under the old name alone stays theirs; two of one name: nobody can say whose)
+    if (was !== p.name && !store.data.profiles.some((x) => x.name === was)) telemetryLib().renamed(id, was);
+  }
   if (typeof fields.color === "string" && HEX_COLOR.test(fields.color)) p.color = fields.color;
   // The avatar stays SHORT text (emoji) — the TV prints it literally at
   // fontSize 48, so a path or long string here would render as text there.
