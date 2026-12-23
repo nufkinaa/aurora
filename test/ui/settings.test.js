@@ -139,6 +139,7 @@ ui.test("a phone on its side: You is there too, and Back from a group leads to i
   await page.locator('[data-ui="settings.group"]', { hasText: "Devices" }).click();
   await page.locator(".set-main h2", { hasText: "Devices" }).waitFor();
   await page.setViewportSize({ width: 852, height: 393 });
+  await page.waitForFunction(() => innerWidth === 852); // (on a busy machine the page hears of it later, and draws You as for a phone held upright)
   await page.goBack();
   await page.locator(".you-head").waitFor();
   await at(page, "#/you");
