@@ -22,6 +22,7 @@ import {RootStackParamList} from '../navigation';
 import {openItem} from '../openItem';
 import {playEntry} from '../playFrom';
 import {registerProfileCache} from '../profileScope';
+import {onMessage} from '../realtime';
 import theme from '../theme';
 import {track} from '../usage';
 import {useRouteShown} from '../useRouteShown';
@@ -36,8 +37,8 @@ const PICK_AFTER_MS = 110; // a held direction does not redraw the list for ever
 type Node = {requestTVFocus?: () => void} | null;
 type WithMonth = Cal & {grid: CalendarGrid};
 
-// Back from a title: the same month and day.
-let lastPick: string | null = null;
+// Back from a title: the same month and day. (Not on another day: then it opens on today.)
+let lastPick: {day: string; today: string} | null = null;
 registerProfileCache('Calendar', () => {
   lastPick = null;
 });
@@ -60,7 +61,9 @@ export default function Calendar({navigation}: NativeStackScreenProps<RootStackP
     );
   }, [profileId]);
   useEffect(() => {
-    if (live) read();
+    if (!live) return;
+    read();
+    return onMessage('welcome', read); // (the television slept, or the server was away: today may be another day)
   }, [live, read]);
 
   const open = useCallback((e: CalendarEntry) => openItem(navigation, e.item), [navigation]);
@@ -69,7 +72,7 @@ export default function Calendar({navigation}: NativeStackScreenProps<RootStackP
   return (
     <View style={styles.root}>
       {cal && cal.counts.titles ? (
-        <Month cal={cal} onOpen={open} onPlay={play} />
+        <Month key={cal.today} cal={cal} onOpen={open} onPlay={play} />
       ) : (
         <>
           <PageHead title="Calendar" />
@@ -114,10 +117,10 @@ function Month({cal, onOpen, onPlay}: {cal: WithMonth; onOpen: (e: CalendarEntry
   const {grid, today} = cal;
   const months = useMemo(() => monthKeys(grid), [grid]);
   const [pick, setPick] = useState(() => {
-    const p = lastPick && grid.byDay[lastPick] ? lastPick : firstPick(cal) || today;
+    const p = lastPick?.today === today && grid.byDay[lastPick.day] ? lastPick.day : firstPick(cal) || today;
     return months.includes(monthOf(p)) ? p : monthPick(grid, p, months.includes(monthOf(today)) ? monthOf(today) : months[0], today);
   });
-  lastPick = pick;
+  lastPick = {day: pick, today};
   const now = useRef(pick);
   now.current = pick;
   const shown = monthOf(pick);

@@ -32,6 +32,8 @@ jest.mock('../../src/focus', () => ({
     mockKeys.fn = fn;
   },
 }));
+const mockSocket: Record<string, () => void> = {};
+jest.mock('../../src/realtime', () => ({onMessage: (type: string, fn: () => void) => ((mockSocket[type] = fn), () => {})}));
 jest.mock('../../src/AppContext', () => ({useApp: () => ({profileId: 'p1'})}));
 jest.mock('../../src/useRouteShown', () => ({useRouteShown: () => {}}));
 jest.mock('../../src/usage', () => ({track: () => {}}));
@@ -45,7 +47,7 @@ const entry = (key: string, day: string, over: Partial<CalendarEntry> = {}) =>
 const HERE = entry('Here', '2026-11-09', {state: 'have', play: {id: 'ep25', showId: 's', season: 2, episode: 5}});
 const AWAY = entry('Away', '2026-11-12', {canSave: true});
 const LATER = entry('Later', '2026-12-03', {state: 'waiting'});
-const calendar = (entries: CalendarEntry[], titles = 4) => {
+const calendar = (entries: CalendarEntry[], titles = 4, today = '2026-11-09') => {
   const byDay: Record<string, {label: string; date: string | null; items: CalendarEntry[]}> = {};
   for (let t = Date.parse('2026-11-01T00:00:00Z'); t <= Date.parse('2027-01-31T00:00:00Z'); t += 86400000) {
     const d = new Date(t).toISOString().slice(0, 10);
@@ -53,7 +55,7 @@ const calendar = (entries: CalendarEntry[], titles = 4) => {
   }
   const month = (key: string, name: string, last: number) => ({key, month: name, year: key.slice(0, 4), first: `${key}-01`, last: `${key}-${last}`});
   return {
-    today: '2026-11-09',
+    today,
     counts: {titles},
     empty: {pending: null},
     grid: {weekStart: 1, weekdays: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(short => ({short})), months: [month('2026-11', 'November', 30), month('2026-12', 'December', 31), month('2027-01', 'January', 31)], byDay},
@@ -143,4 +145,25 @@ test('nothing to wait for, and no answer', async () => {
   mockLoad.mockResolvedValue(calendar([HERE]));
   await act(async () => r.root.findByType('ErrorState' as never).props.onAction());
   expect(titles()).toEqual(['Here']);
+});
+
+test('a television that slept over midnight wakes on the new day', async () => {
+  await mount();
+  expect(day('2026-11-09').props.hasTVPreferredFocus).toBe(true);
+  mockLoad.mockResolvedValue(calendar([HERE, AWAY, LATER], 4, '2026-11-12'));
+  await act(async () => mockSocket.welcome());
+  expect(day('2026-11-12').props.hasTVPreferredFocus).toBe(true);
+  expect(titles()).toEqual(['Away', 'Later']);
+});
+
+test('opened again it is where it was left, but only on the same day', async () => {
+  await mount();
+  act(() => day('2026-11-11').props.onFocusChange(true));
+  await later(120);
+  act(() => r.unmount());
+  await mount();
+  expect(day('2026-11-11').props.hasTVPreferredFocus).toBe(true);
+  act(() => r.unmount());
+  await mount(calendar([HERE, AWAY, LATER], 4, '2026-11-12'));
+  expect(day('2026-11-12').props.hasTVPreferredFocus).toBe(true);
 });
