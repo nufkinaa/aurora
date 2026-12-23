@@ -119,6 +119,22 @@ test("a real file: the picture at 0, 10, 20 … s is the one the film shows ther
   }
 });
 
+test("a file ffmpeg cannot read: no pictures, no folder left behind", { skip: media.skip, timeout: 60000 }, async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-scrub-"));
+  const bad = path.join(tmp, "Broken.mkv");
+  fs.writeFileSync(bad, Buffer.alloc(4096, 7));
+  const before = deps.dir;
+  deps.dir = path.join(tmp, "scrub");
+  try {
+    const r = await sprites.make(bad, 600, { threads: 1 });
+    assert.equal(r.failed, true);
+    assert.deepEqual(fs.existsSync(deps.dir) ? fs.readdirSync(deps.dir) : [], []);
+  } finally {
+    deps.dir = before;
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
 test("an HDR film whose colours cannot be had just now gets its pictures another day, not grey ones for good", { skip: media.skip, timeout: 60000 }, async () => {
   const tonemap = require("../src/media/tonemap");
   const dv5 = require("../src/media/dv5");
@@ -167,22 +183,6 @@ test("an HDR film whose colours cannot be had just now gets its pictures another
     deps.dir = was.dir;
     config.CACHE_DIR = was.cache;
     Object.assign(console, { log: was.log, warn: was.warn });
-    fs.rmSync(tmp, { recursive: true, force: true });
-  }
-});
-
-test("a file ffmpeg cannot read: no pictures, no folder left behind", { skip: media.skip, timeout: 60000 }, async () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-scrub-"));
-  const bad = path.join(tmp, "Broken.mkv");
-  fs.writeFileSync(bad, Buffer.alloc(4096, 7));
-  const before = deps.dir;
-  deps.dir = path.join(tmp, "scrub");
-  try {
-    const r = await sprites.make(bad, 600, { threads: 1 });
-    assert.equal(r.failed, true);
-    assert.deepEqual(fs.existsSync(deps.dir) ? fs.readdirSync(deps.dir) : [], []);
-  } finally {
-    deps.dir = before;
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
