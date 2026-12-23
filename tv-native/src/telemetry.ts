@@ -138,7 +138,7 @@ export const reportError = (kind: Kind, message: unknown, o: {level?: Level; ctx
  *  before a batch leaves: its reduced words are left with the marker below, and the next run says them. */
 export const jsError = (message: unknown, fatal?: boolean) => {
   note('js', 'error', message, {ctx: fatal ? {fatal: 1} : null});
-  if (fatal && !off) markRun(inPlayer ? 'play' : 'fg', normMessage(message));
+  if (fatal && !off) markRun(!active ? 'bg' : inPlayer ? 'play' : 'fg', normMessage(message));
 };
 
 /** A request the server refused, or that never arrived (api.ts): by its shape. */
@@ -312,8 +312,8 @@ const boot = async () => {
     } catch {}
     try {
       const run = r ? JSON.parse(r) : null;
-      if (run && (run.s === 'fg' || run.s === 'play') && run.v === version) {
-        note('crash', 'warn', run.s === 'play' ? 'the last run ended while playing' : 'the last run ended while on screen', {raw: true});
+      if (run && run.v === version) {
+        if (run.s === 'fg' || run.s === 'play') note('crash', 'warn', run.s === 'play' ? 'the last run ended while playing' : 'the last run ended while on screen', {raw: true});
         if (run.m) note('js', 'error', run.m, {ctx: {fatal: 1}, screen: run.r}); // (what it died of)
       }
     } catch {}

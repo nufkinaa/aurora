@@ -11,15 +11,18 @@ let answer: () => {status: number; headers?: Record<string, string>} | null = ()
 const words = {error: console.error, warn: console.warn};
 
 const boot = (left: Map<string, string> | null = null) => {
+  if (left) jest.clearAllTimers(); // (the run before this one is gone)
   jest.resetModules();
   Object.assign(console, words);
   const apps: Fn[] = [];
   const remote: Fn[] = [];
+  const device: [string, Fn][] = [];
   const stub = jest.requireActual('./rn-stub.js');
   jest.doMock('react-native', () => ({
     ...stub,
     AppState: {currentState: 'active', addEventListener: (_: string, fn: Fn) => (apps.push(fn), {remove: () => {}})},
     TVEventHandler: {addListener: (fn: Fn) => (remote.push(fn), {remove: () => {}})},
+    DeviceEventEmitter: {addListener: (name: string, fn: Fn) => (device.push([name, fn]), {remove: () => {}})},
   }));
   const store: Map<string, string> = require('@react-native-async-storage/async-storage').__store;
   store.clear();
@@ -47,6 +50,8 @@ const boot = (left: Map<string, string> | null = null) => {
     },
     app: (s: 'active' | 'background') => apps.forEach(f => f(s)),
     key: (eventType: string, eventKeyAction?: number) => remote.forEach(f => f({eventType, eventKeyAction})),
+    /** Back: Android hands it to whoever listens for it, and never to the remote's own listener. */
+    back: () => device.forEach(([name, f]) => name === 'hardwareBackPress' && f()),
   };
 };
 const wait = (ms: number) => {
@@ -353,4 +358,39 @@ test('a TV that runs for days goes on telling: yesterday’s kinds are not today
   tel.reportError('js', 'new today');
   await wait(21000);
   expect(sent.flatMap(kinds)).toEqual(['new today']);
+});
+
+const said = (b?: Batch) => (b?.tel?.e || []).map(e => [e.k, e.m, e.c?.fatal]);
+/** errors.ts over React Native's own handler, which says an uncaught error on the console once more. */
+const withErrors = () => {
+  const g = globalThis as {ErrorUtils?: unknown};
+  let uncaught: Fn = e => console.error(e);
+  g.ErrorUtils = {getGlobalHandler: () => uncaught, setGlobalHandler: (h: Fn) => void (uncaught = h)};
+  require('../../src/errors');
+  delete g.ErrorUtils;
+  return {uncaught: (e: Error, fatal: boolean) => uncaught(e, fatal)};
+};
+const quietly = async (run: () => Promise<void>) => {
+  const {error} = words;
+  words.error = () => {};
+  try {
+    await run();
+  } finally {
+    words.error = error;
+  }
+};
+
+test('an error that closes the app while it is out of sight ended no run on screen; its words are told all the same', async () => {
+  const first = boot();
+  await wait(100);
+  first.enter('ann');
+  first.app('background');
+  first.usage.trackError('no such module', true);
+  await wait(0);
+  sent = [];
+  const next = boot(new Map(first.store));
+  await wait(100);
+  next.enter('ann');
+  await wait(21000);
+  expect(said(sent[0])).toEqual([['js', 'no such module', 1]]);
 });
