@@ -78,10 +78,9 @@ const DEVICE: Record<string, Record<string, string>> = {
   // children mode (2026-11-11)
   'choose.ts': {SKIP: 'a constant (the rows Help me choose leaves out)'},
   'listOrder.ts': {collator: 'a cache: how this device sorts titles'},
-  'when.ts': {clock: 'a cache: how this device says the time'},
   'childMode.ts': {listeners: 'listeners (AppRoot: the account went into or out of children mode)'},
   // [android-phone]
-  'when.ts': {hourCycle: 'how this device writes the time (12 or 24 hours)'},
+  'when.ts': {hourCycle: 'how this device writes the time (12 or 24 hours)', clock: 'a cache: how this device says the time'},
   'phone/arrivals.ts': {subs: 'listeners (the dock)'},
   'phone/ui/Bone.tsx': {shown: 'how many waiting shapes are on the screen', loop: 'the one breath they all share'},
   'phone/ui/foot.ts': {standing: 'what stands above the dock on this phone', subs: 'listeners'},
