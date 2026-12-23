@@ -1,6 +1,6 @@
 // Home's first screen plays the trailer of a title that is only suggested (elia, 2026-12-23): after a few
 // seconds of rest, without sound, once, and then the picture again. A button beside the others turns the
-// sound on. Never for what somebody is watching already, on a weak box, or for who asked for stillness.
+// sound on. Never on a weak box, or for who asked for stillness.
 // (The website's twin: public/js/quietTrailer.js.)
 //
 // The film lies in the picture (AuroraHeroArtView.kt), under its light and its edges, with the picture
@@ -10,7 +10,7 @@ import {AccessibilityInfo, AppState, StyleSheet} from 'react-native';
 import TrailerFrame, {TrailerHandle, TrailerState} from './Trailer';
 import type {HeroItem} from '../api';
 import {imdbOf} from '../leadWords';
-import {isLite, readsAloud} from '../perfTier';
+import {isLite, measured, readsAloud} from '../perfTier';
 import {personNow} from '../personSync';
 import {registerProfileCache} from '../profileScope';
 import {whenSettled} from '../settle';
@@ -146,7 +146,8 @@ export function useQuietTrailer(film: Film, rules: Rules) {
         if (f) end(true);
         return;
       }
-      if (found && !f && rest >= LOAD_MS) film.set({trailer: found, key: id, on: false, muted: true});
+      // (not while the box is being judged by how smooth a still Home is: a film would count against it)
+      if (found && !f && rest >= LOAD_MS && measured()) film.set({trailer: found, key: id, on: false, muted: true});
       if (f && ready && !going && rest >= REST_MS) {
         going = true;
         film.handle.current?.cmd('play');

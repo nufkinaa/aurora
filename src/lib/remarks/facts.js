@@ -205,7 +205,7 @@ const gather = (profile, now, tzo) => {
   const scanner = require("../../media/scanner");
   const id = profile.id;
   const safe = (fn, dflt) => { try { return fn(); } catch { return dflt; } };
-  const sessions = safe(() => telemetry.sessions.data.filter((s) => s.profile === profile.name), []);
+  const sessions = safe(() => telemetry.sittingsOf(profile), []);
   const state = safe(() => profiles.stateOf(id), {}) || {};
   const watchlist = safe(() => profiles.getWatchlist(id), []) || [];
   const ratings = state.ratings || {};

@@ -61,5 +61,9 @@ export function assignSlots(
   return next;
 }
 
+/** The slot that holds `from` is handed `to`, and `to`'s own, if it has one, gets `from`: the title under the
+ *  focus changes, and the view that has the focus stays where it is. */
+export const handOver = (slots: Slots, from: string, to: string): (string | null)[] => slots.map(k => (k === from ? to : k === to ? from : k));
+
 /** How far shelf index `i` is from the window [from, to): 0 inside it. */
 export const outside = (i: number, from: number, to: number): number => (i < from ? from - i : i >= to ? i - to + 1 : 0);

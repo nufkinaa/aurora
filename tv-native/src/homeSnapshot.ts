@@ -34,6 +34,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {audienceOf, getBaseUrl} from './api';
 import {takeBlur} from './blur';
+import {readLed} from './led';
 import {registerProfileCache} from './profileScope';
 import {loadKidsLock} from './storage';
 
@@ -170,7 +171,7 @@ let primed: {profileId: string; p: Promise<Primed>; got: Primed | undefined} | n
 export function primeSnapshot(profileId: string | null): void {
   if (!profileId) return;
   if (primed && primed.profileId === profileId) return;
-  const p: Promise<Primed> = Promise.all([loadSnapshot(profileId), loadKidsLock().catch(() => null)]).then(([rec, lock]) => ({rec, lock}));
+  const p: Promise<Primed> = Promise.all([loadSnapshot(profileId), loadKidsLock().catch(() => null), readLed(profileId)]).then(([rec, lock]) => ({rec, lock}));
   const slot: NonNullable<typeof primed> = {profileId, p, got: undefined};
   primed = slot;
   p.then(got => {

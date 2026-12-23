@@ -70,6 +70,32 @@ export const starsBeside = () => {
   return node;
 };
 
+// Nobody has touched anything for a while: the ones that breathe stand still until somebody does. The
+// screen draws a frame for every step of a breath, and on a page at rest that was five sixths of all
+// the work there was (tools/backend-perf/inuse.js, "still").
+const STILL_MS = 15000;
+const breathing = () => {
+  const root = document.documentElement;
+  let last = 0;
+  let resting = false;
+  const look = () => {
+    const left = last + STILL_MS - performance.now();
+    if (left > 0) return void setTimeout(look, left);
+    resting = true;
+    root.classList.add("at-rest");
+  };
+  const moved = () => {
+    last = performance.now();
+    if (!resting) return;
+    resting = false;
+    root.classList.remove("at-rest");
+    setTimeout(look, STILL_MS);
+  };
+  resting = true;
+  moved();
+  for (const ev of ["pointerdown", "pointermove", "touchmove", "wheel", "scroll", "keydown", "aurora-route"]) addEventListener(ev, moved, { capture: true, passive: true });
+};
+
 let sky = null;
 let size = "";
 const paint = () => {
@@ -99,5 +125,6 @@ export const startSky = () => {
   paint();
   let t = 0;
   addEventListener("resize", () => { clearTimeout(t); t = setTimeout(paint, 200); }, { passive: true });
+  if (few) breathing();
   document.addEventListener("visibilitychange", () => document.documentElement.classList.toggle("asleep", document.hidden));
 };

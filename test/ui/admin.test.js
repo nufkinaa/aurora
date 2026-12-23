@@ -5,6 +5,7 @@ const assert = require("node:assert/strict");
 const fs = require("fs");
 const http = require("http");
 const path = require("path");
+const WebSocket = require("ws");
 const { suite, openAdmin, signIn, player, assertNoHorizontalOverflow, PHONE } = require("./helpers");
 
 const ui = suite();
@@ -115,6 +116,99 @@ ui.test("what somebody watches, to the second: the clock runs by itself, a pause
   await live.waitFor({ state: "detached" });
 });
 
+// A viewer as the server hears one: a socket that says what it plays
+const watching = async (srv, name, details) => {
+  const ws = new WebSocket(srv.url.replace("http", "ws"));
+  await new Promise((ok, no) => { ws.once("open", ok); ws.once("error", no); });
+  const say = (m) => ws.send(JSON.stringify(m));
+  say({ type: "hello", profile: name, hb: 60 });
+  return { at: (position, state = "playing") => say({ type: "activity", action: "Watching", details, position, duration: 6000, played: 0, state }), close: () => ws.close() };
+};
+
+ui.test("while people watch, a page follows them by itself: a jump in the film shows at once, and nothing is asked again for every word", { viewport: PHONE }, async ({ page, srv, freshProfile }) => {
+  const who = await freshProfile();
+  const viewer = await watching(srv, who.name, "The Long Film");
+  try {
+    viewer.at(600);
+    await openAdmin(page, srv);
+    const live = page.locator(".live", { hasText: "The Long Film" });
+    await live.locator(".clock b", { hasText: /^0:10:/ }).waitFor();
+    viewer.at(3600);
+    await live.locator(".clock b", { hasText: /^1:00:/ }).waitFor({ timeout: 9000 });
+    viewer.at(3601, "paused");
+    await live.locator(".state", { hasText: "Paused" }).waitFor({ timeout: 9000 });
+    for (const [to, path] of [["people", "/api/admin/people"], [`people/${who.id}`, "/api/admin/people/"]]) {
+      await page.evaluate((h) => { location.hash = h; }, `#/${to}`);
+      await page.waitForSelector(`[data-at="${to}"] .body:not(.early)`);
+      await page.waitForTimeout(600);
+      const calls = adminCalls(page);
+      for (let i = 0; i < 12; i++) { viewer.at(i % 2 ? 100 : 5000); await page.waitForTimeout(400); }
+      assert.deepEqual(calls.filter((c) => c.includes(path)), [], to);
+    }
+    // ...and on the person's own page all of it moves together: the line under the name too
+    await page.locator(".who p", { hasText: "Watching The Long Film" }).waitFor();
+    viewer.close();
+    await page.locator(".who p", { hasText: "Last here" }).waitFor({ timeout: 9000 });
+    assert.equal(await page.locator(".live").count(), 0);
+  } finally { viewer.close(); }
+});
+
+ui.test("an iPad held upright: how far somebody is stays inside its own column", { viewport: { width: 1024, height: 1366 } }, async ({ page, srv, freshProfile }) => {
+  const viewer = await watching(srv, (await freshProfile()).name, "The Upright Film");
+  try {
+    viewer.at(600);
+    await openAdmin(page, srv);
+    const clock = page.locator(".live", { hasText: "The Upright Film" }).locator(".clock");
+    await clock.waitFor();
+    assert.ok(await clock.evaluate((e) => e.lastElementChild.getBoundingClientRect().right <= e.closest(".live").getBoundingClientRect().right + 1));
+  } finally { viewer.close(); }
+});
+
+ui.test("away and back again before the other screen came: the one you are on stays", { viewport: PHONE }, async ({ page, srv }) => {
+  let come;
+  const file = new Promise((ok) => { come = ok; });
+  await page.route("**/admin/people.js", async (r) => { await file; await r.continue(); });
+  await openAdmin(page, srv);
+  await page.evaluate(() => { location.hash = "#/people"; setTimeout(() => { location.hash = "#/"; }, 60); });
+  await page.waitForTimeout(700);
+  try { assert.ok(await page.locator('.screen[data-at=""] .verdict').isVisible()); } finally { come(); }
+});
+
+// (Chrome has no iPhone keyboard: the part of the page that is seen says what WebKit's says while one is up)
+ui.test("an iPhone's keyboard: a panel stands on it, buttons and all, and comes back down after", { viewport: PHONE }, async ({ page, srv, freshProfile }) => {
+  const p = await freshProfile();
+  await page.addInitScript(() => {
+    const v = new EventTarget();
+    Object.assign(v, { scale: 1, offsetTop: 0, height: innerHeight });
+    Object.defineProperty(window, "visualViewport", { get: () => v });
+    window.keyboard = (h) => { v.height = innerHeight - h; v.dispatchEvent(new Event("resize")); };
+  });
+  await openAdmin(page, srv, `people/${p.id}`);
+  await page.click("[data-do=setpw]");
+  await page.locator("dialog input").first().focus();
+  await page.evaluate(() => keyboard(380));
+  const foot = () => page.locator("dialog .ends .btn.white").evaluate((b) => innerHeight - b.getBoundingClientRect().bottom);
+  await page.waitForTimeout(400);
+  assert.ok(await foot() >= 380, `the button is ${await foot()} px from the bottom`);
+  await page.evaluate(() => { document.activeElement.blur(); keyboard(24); }); // (iOS 26 leaves a little)
+  await page.waitForFunction(() => getComputedStyle(document.documentElement).getPropertyValue("--keys").trim() === "0px");
+});
+
+ui.test("on a phone what waits for an answer stands above who is watching; the name of Aurora's own password is there for the phone's list", { viewport: PHONE }, async ({ page, srv, api, freshProfile }) => {
+  const viewer = await watching(srv, (await freshProfile()).name, "Some Film");
+  try {
+    viewer.at(60);
+    await api.requestProfile("Hila");
+    await page.goto(`${srv.url}/admin`);
+    const form = await page.locator("form.gate").evaluate((f) => [...f.querySelectorAll("input")].map((i) => [i.type, i.autocomplete, i.value]));
+    assert.deepEqual(form, [["text", "username", "Aurora admin"], ["password", "current-password", ""]]);
+    await openAdmin(page, srv);
+    const top = (words) => page.locator("section", { has: page.locator(`h2:text-is("${words}")`) }).evaluate((e) => e.getBoundingClientRect().top + scrollY);
+    await page.locator(".live").first().waitFor();
+    assert.ok(await top("Waiting for you") < await top("Watching now"));
+  } finally { viewer.close(); }
+});
+
 ui.test("a forgotten password: the code Home gives lets the person choose a new one", async ({ page, srv, api }) => {
   const p = await api.createProfile("Dora");
   await api.post("/api/auth/claim", { profileId: p.id, username: "dora" }, await api.as(p));
@@ -130,8 +224,7 @@ ui.test("a forgotten password: the code Home gives lets the person choose a new 
 ui.test("a person's page: a new password works at once, the old one no longer does", async ({ page, srv, api }) => {
   const p = await api.createProfile("Eli");
   await openAdmin(page, srv, `people/${p.id}`);
-  await page.click("[data-do=help]");
-  await page.click("dialog [data-do=setpw]");
+  await page.click("[data-do=setpw]");
   await page.fill("dialog input", "brand-new-1");
   await page.click("dialog [data-do=yes]");
   await page.waitForSelector("dialog", { state: "detached" });
@@ -267,6 +360,25 @@ ui.test("the admin's own answers are for the admin only", async ({ api, lib }) =
   assert.equal((await api.call("GET", "/api/admin/titles/nope", undefined, api.admin)).status, 404);
   const show = await api.adminGet(`/api/admin/titles/${lib.show.id}`);
   assert.equal(show.list[0].episodes.length, lib.show.seasons[0].episodes.length);
+  // the newest first, and how many there are in all
+  const all = await api.adminGet("/api/admin/titles");
+  const first = await api.adminGet("/api/admin/titles?first=1");
+  assert.equal(first.count, all.titles.length);
+  assert.deepEqual(first.titles.map((t) => t.id), [[...all.titles].sort((a, b) => b.addedAt - a.addedAt)[0].id]);
+});
+
+ui.test("people as lines, and one person whole: the same facts, and a stranger's id is nobody", async ({ api }) => {
+  const p = await api.createProfile("Gil");
+  await api.post("/api/auth/claim", { profileId: p.id, username: "gil" }, await api.as(p));
+  const [line, whole, one] = [
+    (await api.adminGet("/api/admin/people?list=1")).people.find((x) => x.id === p.id),
+    (await api.adminGet("/api/admin/people")).people.find((x) => x.id === p.id),
+    await api.adminGet(`/api/admin/people/${p.id}`)];
+  for (const k of ["name", "username", "hasPassword", "claimed", "locked", "lastSeen"]) { assert.deepEqual(line[k], whole[k], k); assert.deepEqual(one[k], whole[k], k); }
+  assert.ok(line.username === "gil" && !("access" in line), "a line carries no addresses");
+  assert.ok(Array.isArray(one.access) && Array.isArray(one.recent) && Array.isArray(one.now));
+  assert.equal((await api.call("GET", "/api/admin/people/nobody", undefined, api.admin)).status, 404);
+  assert.equal((await api.call("GET", `/api/admin/people/${p.id}`)).status, 403);
 });
 
 ui.run({ concurrency: 1 });

@@ -90,6 +90,25 @@ tag; the release name counts too).
 "Tell me when it's ready" (Settings) decides whether a person hears about a title
 they asked for: in the app, and by push on devices that allowed it.
 
+## Where a person finds it
+
+- **On its way**: Downloads, "Getting ready", a line each.
+- **It has come**: a row on Home, "Ready to watch" (`src/media/readyrow.js`), until they go on
+  with it, for a month at most, or until they take it off. A show is one card.
+- **On the device in their hand**: Downloads, "On this device", and nothing else. A title
+  Aurora has and this device has not is never on that page.
+
+`mine` is true for whoever asked, and for whoever asked for the same thing after them
+(`also`): each can stop it or take it off for themselves alone. `POST
+/api/downloads/:id/dismiss { profile, undo? }` takes a failed one off the page, or a finished
+one off the row; `undo` puts it back.
+
+A file that has gone (deleted, tidied up, replaced) goes from the row and from every open
+page by itself. An old address of it answers 404 with `was` (`{ imdbId, type, title, season?,
+episode? }`) and `now` (the id the same title has today, or null): `src/media/gonetitles.js`,
+kept in `data/gone-titles.json`. The website and the apps play `now`, or say which title it
+was and offer to get it again.
+
 ## For the admin page and other clients
 
 `GET /api/downloads` and the `download_update` / `download_new` messages carry one

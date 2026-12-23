@@ -115,6 +115,7 @@ const publicClient = (c) => ({
   ip: c.ip,
   device: c.device,
   profile: c.profile,
+  profileId: c.profileId || null,
   activity: c.activity,
   details: c.details,
   position: c.position,
@@ -128,6 +129,7 @@ const publicClient = (c) => ({
   // at all (old ones don't)
   presence: presenceOf(c),
   playState: c.playState || null,
+  rate: c.rate || 1,
   visible: c.visible !== false,
   app: c.app || null,
   hb: c.hb || null,
@@ -147,6 +149,12 @@ const publicClient = (c) => ({
 //   away       the page is hidden / the app is in the background
 //   wall       the app is on the profile wall: nobody signed in yet
 const ADMIN_EVERY_MS = 20 * 1000; // a watching client's position, to the admins, at most this often
+const JUMP_SEC = 6; // …unless it is this far from where the admins' page has it by now
+const jumped = (c, nowMs) => {
+  const t = c.adminTold;
+  if (!t || typeof c.position !== "number" || typeof t.position !== "number") return false;
+  return Math.abs(c.position - t.position - (t.playing ? ((nowMs - c.adminToldAt) / 1000) * t.rate : 0)) > JUMP_SEC;
+};
 const BEAT_MISSES = 2.5; // heartbeats missed before a client counts as gone
 const BEAT_MIN_SEC = 30;
 const BEAT_MAX_SEC = 300;
@@ -433,15 +441,18 @@ const tellPerson = (profileId, data) => {
 };
 // Something this person did on one device changes what their Home and My List hold: their
 // open devices read those again. Said once for a handful of changes, and only when there is
-// more than one device to say it to.
+// more than one device to say it to. (`all`: it did not come from one of them, so one is enough)
 const HOME_MOVED_MS = 1000;
 const homeMoving = new Map(); // profile id -> timer
-const homeMoved = (profileId) => {
+const homeMovedToAll = new Set();
+const homeMoved = (profileId, { all = false } = {}) => {
+  if (all) homeMovedToAll.add(profileId);
   if (homeMoving.has(profileId)) return;
   const t = setTimeout(() => {
     homeMoving.delete(profileId);
+    const one = homeMovedToAll.delete(profileId);
     const open = screensOf(profilesLib().list().find((x) => x.id === profileId));
-    if (open.length > 1) for (const c of open) sendTo(c.id, { type: "home_moved", profile: profileId });
+    if (open.length > (one ? 0 : 1)) for (const c of open) sendTo(c.id, { type: "home_moved", profile: profileId });
   }, HOME_MOVED_MS);
   if (t.unref) t.unref();
   homeMoving.set(profileId, t);
@@ -570,12 +581,14 @@ const handleMessage = (client, data, ws) => {
           stoppedOn(client);
         }
       }
-      // The admins hear of a change of what is shown (title, playing/paused) at once;
-      // position reports only every ADMIN_EVERY_MS (their page moves the time on by
-      // itself).
+      client.rate = client.activity === "Watching" && data.rate > 0 && data.rate <= 4 ? data.rate : 1;
+      // The admins hear of a change of what is shown (title, playing/paused) at once, and
+      // of a jump in the film; other position reports only every ADMIN_EVERY_MS (their page
+      // moves the time on by itself).
       const nowMs = Date.now();
-      if (`${client.activity}|${client.details}|${client.playState}` !== prevShown || !client.adminToldAt || nowMs - client.adminToldAt >= ADMIN_EVERY_MS) {
+      if (`${client.activity}|${client.details}|${client.playState}` !== prevShown || !client.adminToldAt || nowMs - client.adminToldAt >= ADMIN_EVERY_MS || jumped(client, nowMs)) {
         client.adminToldAt = nowMs;
+        client.adminTold = { position: client.position, playing: client.playState === "playing", rate: client.rate };
         broadcastAdmins({ type: "client_update", client: publicClient(client) });
       }
       break;

@@ -1,24 +1,24 @@
 // Activity: who is watching now and on which screens, what people watched, how well
 // it plays, and which buttons they use.
-import { h, nm, call, post, shared, copy, row, btn, section, numbers, words, toast, face, cover, n, dur, ago, clockZone } from "/admin/core.js";
-import { stamp, nowList, screenList, screenButtons, hearLive, liveNews, deviceKind, deviceName } from "/admin/live.js";
+import { h, nm, call, post, shared, fillIn, copy, row, btn, section, numbers, words, toast, face, cover, n, dur, ago, clockZone } from "/admin/core.js";
+import { stamp, beat, nowList, screenList, screenButtons, hearLive, liveNews, deviceKind, deviceName } from "/admin/live.js";
 import { tiles } from "/admin/places.js";
 
 // ---------- this second ----------
 const link = (people, name) => { const p = people.find((x) => x.name === name); return p ? `people/${p.id}` : null; };
-const nowView = ({ people, lately, ...d }, s) => {
+const nowView = ({ lately = [], ...d }, s) => {
   const { counts: c, today } = d;
   const last = s.ui.all ? lately : lately.slice(0, 8);
   return h`<div class="two mix">
     ${numbers([
-      { to: "activity", of: 3, ic: "play", value: c.watching, label: "watching", cls: c.watching ? "on" : "" },
-      { to: "activity", of: 3, ic: "pause", value: c.paused, label: "paused" },
-      { to: "activity", of: 3, ic: "apps", value: c.screens + c.away, label: c.screens + c.away === 1 ? "screen open" : "screens open", note: c.away ? `${c.away} in the background` : "" },
+      { of: 3, ic: "play", value: c.watching, label: "watching", cls: c.watching ? "on" : "" },
+      { of: 3, ic: "pause", value: c.paused, label: "paused" },
+      { of: 3, ic: "apps", value: c.screens + c.away, label: c.screens + c.away === 1 ? "screen open" : "screens open", note: c.away ? `${c.away} in the background` : "" },
       { to: "activity/time", of: 3, ic: "clock", value: today.watchSec >= 60 ? dur(today.watchSec) : "0 min", label: "watched today", note: today.people ? `by ${n(today.people, "person", "people")}` : "" },
     ])}
     <div data-k="now">
       ${section("Watching now", nowList(d))}
-      ${lately.length ? section("Lately", h`<div class="rows">${last.map((x) => row({ k: x.id || `${x.startedAt}${x.profile}`, ic: deviceKind(x.device), to: x.profile ? link(people, x.profile) : null, name: nm(x.content), note: h`${nm(x.profile || "Somebody")}, ${x.device ? `${deviceName(x.device)}, ` : ""}${x.live ? "now" : ago(x.startedAt)}`, value: x.watchedSec ? dur(x.watchedSec) : "" }))}</div>${lately.length > last.length ? btn("all", `Show all ${lately.length}`, { cls: "more" }) : ""}`) : ""}
+      ${lately.length ? section("Lately", h`<div class="rows">${last.map((x) => row({ k: x.id || `${x.startedAt}${x.profile}`, ic: deviceKind(x.device), to: x.profileId ? `people/${x.profileId}` : null, name: nm(x.content), note: h`${nm(x.profile || "Somebody")}, ${x.device ? `${deviceName(x.device)}, ` : ""}${x.live ? "now" : ago(x.startedAt)}`, value: x.watchedSec ? dur(x.watchedSec) : "" }))}</div>${lately.length > last.length ? btn("all", `Show all ${lately.length}`, { cls: "more" }) : ""}`) : ""}
     </div><div data-k="screens">${section("Also open", screenList(d, s))}${tiles("activity")}</div></div>`;
 };
 
@@ -50,7 +50,7 @@ const byHour = (a) => Array.from({ length: 24 }, (_, x) => ({ name: hourName(x),
 const share = (list, total) => h`<div class="shares">${list.map((x) => h`<div data-k="${x.name}"><b>${x.name}</b><i><i style="${`--v:${(x.part / (total || 1)).toFixed(3)}`}"></i></i><span class="val">${x.value}</span></div>`)}</div>`;
 
 // ---------- what people watched ----------
-const timeView = ({ a, people, titles }, s) => {
+const timeView = ({ a, people = [], titles = [] }, s) => {
   const id = (name) => link(people, name);
   const who1 = (name) => people.find((p) => p.name === name);
   const poster = (content) => cover((titles.find((x) => x.title === content.replace(/\s*·?\s*S\d+\s*E\d+.*$/i, "")) || {}).cover);
@@ -132,19 +132,19 @@ const usedView = ({ controls }, s) => {
 
 export default {
   activity: {
-    title: "Activity", view: nowView, every: 15, news: liveNews, heard: hearLive,
-    tick: (s) => { if (s.data.now.length) s.draw(); },
-    load: async () => {
-      const [d, p, lately] = await Promise.all([call("/api/admin/activity"), shared("/api/admin/people", 60000), call("/api/admin/sessions?limit=60")]);
-      return stamp({ ...d, people: p.people, lately });
+    title: "Activity", view: nowView, every: 20, news: [...liveNews, "watch_history_update"], heard: hearLive, tick: beat,
+    load: async (s) => {
+      const late = { lately: call("/api/admin/sessions?limit=60") };
+      return stamp(fillIn(s, await call("/api/admin/activity"), late));
     },
     on: { ...screenButtons, all: (_, s) => { s.ui.all = true; s.draw(); } },
   },
   time: {
     title: "Watch time", up: "activity", view: timeView, every: 60, news: ["watch_history_update"],
     load: async (s) => {
-      const [a, { people }, { titles }] = await Promise.all([call(`/api/admin/analytics?days=${s.ui.days || 7}`), shared("/api/admin/people", 60000), shared("/api/admin/titles", 120000)]);
-      return { a, people, titles };
+      // (faces and posters come after the numbers)
+      const late = { people: shared("/api/admin/people?list=1", 60000).then((d) => d.people), titles: shared("/api/admin/titles", 120000).then((d) => d.titles) };
+      return fillIn(s, { a: await call(`/api/admin/analytics?days=${s.ui.days || 7}`) }, late);
     },
     on: {
       days: (id, s) => { s.ui.days = +id; s.data.a.days = +id; return s.load(); },

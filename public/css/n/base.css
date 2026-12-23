@@ -4,6 +4,8 @@ body { min-height: 100%; color: var(--ink); font: 400 1rem/1.5 var(--font); -web
 img, svg, video { display: block; max-width: 100%; }
 button, input, select, textarea { font: inherit; color: inherit; }
 button { background: none; border: 0; cursor: pointer; }
+/* An iPhone's own long press (a picture to save, words to copy) keeps out of the way of ours */
+@supports (-webkit-touch-callout: none) { button { -webkit-touch-callout: none; -webkit-user-select: none; } }
 a { color: inherit; text-decoration: none; }
 ul, ol { list-style: none; }
 h1, h2, h3, h4 { font-weight: 680; letter-spacing: -.018em; line-height: 1.2; text-wrap: balance; }

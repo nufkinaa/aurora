@@ -22,12 +22,12 @@ const SRC = path.join(__dirname, '../../src');
 
 // file (relative to src/) → the variables in it that belong to the profile
 const PROFILE: Record<string, string[]> = {
-  'phone/arrivals.ts': ['lookedAt'],
   // whose suggestions have shown their trailer
   'components/HeroTrailer.tsx': ['had'],
-  'api.ts': ['homeKept', 'libraryKept', 'shelves', 'homeFlight', 'memoStore', 'lastState'],
+  'api.ts': ['homeKept', 'libraryKept', 'historyKept', 'shelves', 'homeFlight', 'memoStore', 'lastState'],
   'artPrefetch.ts': ['wants', 'queue', 'timer'],
   'homeSnapshot.ts': ['primed', 'owed'],
+  'playedHere.ts': ['played'],
   'homeScreen.ts': ['lastNext', 'lastChannel', 'lastConfig', 'lastRows', 'lastProfile', 'lastJobs', 'personNotices'],
   // [household] whose pings this TV hears, and the newest recommendation it has shown them
   'householdLive.ts': ['profile', 'newest', 'asking'],
@@ -46,6 +46,8 @@ const PROFILE: Record<string, string[]> = {
   'phone/offline/wishes.ts': ['wishes', 'subs', 'armed', 'gen', 'busy', 'syncing'],
   // [calendar-grid] the day picked on the month: Back from a title lands on it, the next profile starts fresh
   'phone/screens/Calendar.tsx': ['lastPick'],
+  // what this person watched, and how much of it: the page You
+  'phone/screens/You.tsx': ['last'],
   'phone/settings/server.ts': ['known'],
   'prefetch.ts': ['profileId', 'idleTimer', 'idleRest', 'warmedSections', 'dwell', 'onCard', 'section', 'resting'],
   'pageAhead.ts': ['old'],
@@ -69,6 +71,7 @@ const PROFILE: Record<string, string[]> = {
 
 // file → variable → why it is NOT a profile's
 const DEVICE: Record<string, Record<string, string>> = {
+  'led.ts': {led: 'which suggestion led Home last, by profile and only ever read for that one (it is kept on the box besides)'},
   'useMyList.ts': {shown: 'how many pages show it now'},
   'pageAhead.ts': {made: 'counts the pages made ahead, for their keys'},
   'character.tsx': {byId: "a constant (Aurora's own faces, by their emoji)", pictures: "the app's own pictures of them"},
@@ -81,7 +84,6 @@ const DEVICE: Record<string, Record<string, string>> = {
   'childMode.ts': {listeners: 'listeners (AppRoot: the account went into or out of children mode)'},
   // [android-phone]
   'when.ts': {hourCycle: 'how this device writes the time (12 or 24 hours)'},
-  'phone/arrivals.ts': {subs: 'listeners (the dock)'},
   'phone/ui/Bone.tsx': {shown: 'how many waiting shapes are on the screen', loop: 'the one breath they all share'},
   'phone/ui/foot.ts': {standing: 'what stands above the dock on this phone', subs: 'listeners'},
   'phone/ui/Hero.tsx': {drawn: 'where the ink is in a drawn name, by its picture address'},
@@ -236,6 +238,7 @@ const DEVICE: Record<string, Record<string, string>> = {
   'playback/way.ts': {whole: 'files that did not begin in pieces (the files’, not a person’s)'},
   'playback/tuning.ts': {current: 'what the server said about how a film starts (the admin’s, not a person’s)', asked: 'a debounce stamp'},
   'perfTier.ts': {
+    judged: 'whether this box has been judged in this run',
     lite: 'what this box can do',
     measuring: 'frame monitor',
     lowRamWhy: 'what this box can do',

@@ -52,6 +52,7 @@ class AuroraCardView(context: Context) : View(context) {
   var title = ""
   var sub = ""
   var pct = -1
+  var going = false
   var tileTitle = ""
   private var words = CardContent()
   private var tileWords = CardContent()
@@ -122,7 +123,7 @@ class AuroraCardView(context: Context) : View(context) {
       appliedBlur = blurUri
       submitBlur()
     }
-    words = CardContent(title, sub, pct)
+    words = CardContent(title, sub, pct, going = going)
     tileWords = CardContent(tile = tileTitle)
     invalidate()
   }
@@ -288,8 +289,9 @@ class AuroraCardView(context: Context) : View(context) {
       if (blurShown) blurHolder?.topLevelDrawable?.let { it.setBounds(0, 0, w, h); it.draw(canvas) }
       if (loaded) pictureHolder.topLevelDrawable?.let { it.setBounds(0, 0, w, h); it.draw(canvas) }
       if (shade != null) {
-        // it reaches further up behind a poster's name, which may take two lines
+        // it reaches further up behind a name of two lines
         if (h > w && words.title.isNotEmpty()) rect.top = -0.25f * h
+        else if (CardWords.isTall(words, w)) rect.top = -0.55f * h
         canvas.drawBitmap(shade, null, rect, AuroraImages.BITMAP_PAINT)
         rect.top = 0f
       }
@@ -375,7 +377,7 @@ class AuroraCardView(context: Context) : View(context) {
   fun resetForRecycle() {
     release()
     uri = ""; headersJson = ""; sized = false; retryUri = ""; backupUri = ""; backupHeadersJson = ""; blurUri = ""
-    tile = false; title = ""; sub = ""; pct = -1; tileTitle = ""
+    tile = false; title = ""; sub = ""; pct = -1; going = false; tileTitle = ""
     words = CardContent(); tileWords = CardContent()
     appliedUri = null; appliedRetry = ""; appliedBackup = ""; appliedHeaders = ""; appliedBackupHeaders = ""
     appliedSized = false; appliedBlur = null; headers = null; backupHeaders = null
