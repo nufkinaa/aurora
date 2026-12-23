@@ -133,14 +133,28 @@ test("a .vtt file beside a film is told as SRT, not with the way WebVTT writes t
   assert.match(await (await ask("/subtitles/x_sub1")).text(), /&amp; is an ampersand/);
 });
 
+const find = async (q) => (await (await fetch(`http://127.0.0.1:${port}/clipwave/v1/search?q=${encodeURIComponent(q)}`, { headers })).json()).items;
 test("a film that landed just now is found with its id and the poster Aurora borrows for it", async (t) => {
   const movies = scanner.index.movies;
   t.after(() => { scanner.index.movies = movies; ITEM.cover = null; delete ITEM.coverIsBackup; delete ITEM.imdbId; });
   t.mock.method(require("../src/media/imdb"), "cachedIdFor", (title) => (title === ITEM.title ? "tt1234567" : null));
   scanner.index.movies = [ITEM];
   scanner.index.version++;
-  const { items } = await (await fetch(`http://127.0.0.1:${port}/clipwave/v1/search?q=paper`, { headers })).json();
+  const items = await find("paper");
   assert.deepEqual(items.map((i) => [i.id, i.imdbId, i.posterPath]), [["film1", "tt1234567", "/v1/items/film1/poster"]]);
+});
+
+test("a film called \"10x10\" and a show called \"3x3 Eyes\" are found by their names; \"haven 3x07\" is still that episode", async (t) => {
+  const { movies, shows } = scanner.index;
+  t.after(() => { Object.assign(scanner.index, { movies, shows }); scanner.index.version++; });
+  const show = (id, title, season, episode) => ({ id, type: "show", title, cover: null, seasons: [{ number: season, episodes: [{ id: `${id}-ep`, title: "The Door", season, episode }] }] });
+  scanner.index.movies = [{ id: "m-ten", type: "movie", title: "10x10", year: 2018 }];
+  scanner.index.shows = [show("s-eyes", "3x3 Eyes", 1, 1), show("s-haven", "Haven", 3, 7)];
+  scanner.index.version++;
+  const ids = async (q) => (await find(q)).map((i) => i.id);
+  assert.deepEqual(await ids("10x10"), ["m-ten"]);
+  assert.deepEqual(await ids("3x3 eyes"), ["s-eyes"]);
+  assert.deepEqual(await ids("haven 3x07"), ["s-haven-ep"]);
 });
 
 test("a film without a cover of its own has the poster Aurora borrowed for it", async (t) => {

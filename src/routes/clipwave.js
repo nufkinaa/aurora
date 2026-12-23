@@ -250,9 +250,9 @@ const scoreOf = (text, year, qn, tokensQ, yearQ) => {
   return s;
 };
 const GENERIC_EP = /^episode \d+$/i;
-const search = (q, type) => {
+const search = (q, type, asTitle = false) => {
   const raw = String(q || "").trim();
-  const sxe = /\bs(\d{1,2})\s*e(\d{1,3})\b|\b(\d{1,2})x(\d{1,3})\b/i.exec(raw);
+  const sxe = asTitle ? null : /\bs(\d{1,2})\s*e(\d{1,3})\b|\b(\d{1,2})x(\d{1,3})\b/i.exec(raw);
   const wantS = sxe ? parseInt(sxe[1] || sxe[3], 10) : null;
   const wantE = sxe ? parseInt(sxe[2] || sxe[4], 10) : null;
   const qn = norm(sxe ? raw.replace(sxe[0], " ") : raw);
@@ -260,7 +260,7 @@ const search = (q, type) => {
   const yearQ = yearM ? parseInt(yearM[1], 10) : null;
   const tokensQ = qn.split(" ").filter(Boolean);
   const qNoYear = yearQ ? norm(qn.replace(yearM[0], " ")) : qn;
-  const out = [];
+  const out = sxe && sxe[3] ? search(raw, type, true) : []; // ("10x10" is a film, "3x3 Eyes" a show)
   if (!qn && wantS == null) return out;
   clearTimeout(forget);
   forget = setTimeout(() => { normed = new Map(); }, NORMED_MS).unref();
