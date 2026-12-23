@@ -75,3 +75,10 @@ test("genres learnt from a card reach whoever has read the record already", () =
   assert.equal(titleindex.stamp(), before);
   useMemory();
 });
+
+test("how long a series' episodes are, when TMDB has no usual length for it", () => {
+  const show = (over) => fromTmdb({ id: 9, name: "Show", external_ids: { imdb_id: idOf(9) }, ...over }, "tv").rt;
+  assert.equal(show({ episode_run_time: [45], last_episode_to_air: { runtime: 70 } }), 45);
+  assert.equal(show({ episode_run_time: [], last_episode_to_air: { runtime: 27 } }), 27);
+  assert.equal(show({ episode_run_time: [], last_episode_to_air: null }), null);
+});

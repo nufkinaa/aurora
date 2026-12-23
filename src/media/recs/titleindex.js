@@ -137,7 +137,7 @@ const fromTmdb = (raw, kind, extra = {}) => {
     net: kind === "tv" && raw.networks && raw.networks[0] ? pair(raw.networks[0]) : null,
     lang: raw.original_language || null,
     cc: (raw.origin_country || (raw.production_countries || []).map((c) => c.iso_3166_1) || []).slice(0, 3),
-    rt: kind === "movie" ? raw.runtime || null : (raw.episode_run_time && raw.episode_run_time[0]) || null,
+    rt: kind === "movie" ? raw.runtime || null : (raw.episode_run_time && raw.episode_run_time[0]) || (raw.last_episode_to_air && raw.last_episode_to_air.runtime) || null,
     eps: kind === "tv" ? raw.number_of_episodes || null : null,
     age: ratingsPayload ? certification.strictestAge(ratingsPayload, certKind) : null,
     cert: ratingsPayload ? certification.pickCertificate(ratingsPayload, certKind) : null,
