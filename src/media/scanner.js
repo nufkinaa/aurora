@@ -974,14 +974,15 @@ const storeRevs = () => {
   return s;
 };
 // A library folder on a network drive that is not answering (lib/drives) is not
-// walked (a walk into a hung NFS mount never comes back), and what the last walk saw
-// there is kept: its titles stay listed, nothing is dropped as "deleted".
+// walked (a walk into a hung NFS mount never comes back). What the last walk saw there,
+// and in a folder the drive failed on this time, is kept: its titles stay listed,
+// nothing is dropped as "deleted".
 const drivesLib = require("../lib/lazy")(require, "../lib/drives");
 const isDownRoot = (dir) => { try { return drivesLib().isDown(dir); } catch { return false; } };
 const upRoots = (list) => (list || []).filter((d) => !isDownRoot(d));
 const downRoots = () => [...config.LIBRARIES.movies, ...config.LIBRARIES.shows].filter(isDownRoot);
 const keepUnread = (snap) => {
-  const down = downRoots();
+  const down = [...downRoots(), ...(snap.unread || [])];
   if (!down.length) return snap;
   for (const d of down) {
     if (lastSnap) scanwalk.keep(lastSnap, snap, d);

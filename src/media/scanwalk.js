@@ -22,6 +22,7 @@
 //     files: { [file]: [size, mtimeMs] }         (statExts only)
 //     sums:  { [folder]: digest }                of its listing and its files' sizes and dates
 //     hash:  the digest of all of them (equal: nothing on disk changed)
+//     unread: [folder]                           there, but the drive did not hand it over
 //     calls: { readdir, stat }, reused: folders taken from prev
 //   }
 "use strict";
@@ -32,6 +33,9 @@ const crypto = require("crypto");
 const DIR = 1;
 const FILE = 2;
 
+// An error that says "it is not there" or "not for you"; any other is the drive's.
+const GONE = /^(ENOENT|ENOTDIR|EPERM|EACCES)$/;
+
 const reader = ({ statExts = [], prev = null, skipUnchanged = false }) => {
   const exts = new Set(statExts.map((e) => String(e).toLowerCase()));
   const dirs = Object.create(null);
@@ -40,14 +44,16 @@ const reader = ({ statExts = [], prev = null, skipUnchanged = false }) => {
   const sums = Object.create(null);
   const calls = { readdir: 0, stat: 0 };
   const usable = skipUnchanged && prev && prev.dirs && prev.dirAt && prev.files;
-  const out = { dirs, dirAt, files, sums, exts: [...exts], calls, reused: 0 };
+  const out = { dirs, dirAt, files, sums, unread: [], exts: [...exts], calls, reused: 0 };
 
-  const statFile = (abs) => {
+  const statFile = (abs, dir) => {
     calls.stat++;
     try {
       const st = fs.statSync(abs);
       files[abs] = [st.size, st.mtimeMs];
-    } catch {}
+    } catch (e) {
+      if (!GONE.test(e.code) && !out.unread.includes(dir)) out.unread.push(dir);
+    }
   };
   const read = (dir) => {
     if (dirs[dir]) return dirs[dir];
@@ -55,7 +61,8 @@ const reader = ({ statExts = [], prev = null, skipUnchanged = false }) => {
     calls.readdir++;
     try {
       entries = fs.readdirSync(dir, { withFileTypes: true });
-    } catch {
+    } catch (e) {
+      if (!GONE.test(e.code)) out.unread.push(dir);
       sums[dir] = "";
       return (dirs[dir] = []);
     }
@@ -73,7 +80,7 @@ const reader = ({ statExts = [], prev = null, skipUnchanged = false }) => {
       const abs = path.join(dir, name);
       const known = same ? prev.files[abs] : null;
       if (known) files[abs] = known;
-      else statFile(abs);
+      else statFile(abs, dir);
     }
     sums[dir] = sumOf(dir, list, files);
     return list;
