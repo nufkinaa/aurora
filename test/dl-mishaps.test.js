@@ -534,3 +534,21 @@ test("the first copy turns out a fake when the second is well on its way: the se
   await run(10);
   await until(() => jobOf(id).status === "done", "the landing");
 });
+
+test("going back to a copy set aside: the job carries that copy's name again, not the one's it tried in between", async () => {
+  await reset();
+  const [A, B] = ["a", "b"].map(HASH);
+  engine.define(A);
+  engine.define(B);
+  const req = film(A, { release: "Mishap.2021.1080p.BluRay-FIRST" });
+  sources[req.imdbId] = [source(A, { release: "Mishap.2021.1080p.BluRay-FIRST" }), source(B, { release: "Mishap.2021.1080p.WEB-SECOND" })];
+  const id = await start(req);
+  engine.set(A, 1, 60000, { speed: 0, seeders: 0, connections: 0 });
+  for (let i = 0; i < 90 && jobOf(id).infoHash === A; i++) await run(10);
+  assert.deepEqual([jobOf(id).infoHash, jobOf(id).release], [B, "Mishap.2021.1080p.WEB-SECOND"]);
+  for (let i = 0; i < 90 && !jobOf(id).retryAt; i++) await run(10);
+  T = Date.parse(jobOf(id).retryAt) + 1000;
+  downloads.pumpNow();
+  await flush();
+  assert.deepEqual([jobOf(id).infoHash, jobOf(id).release], [A, "Mishap.2021.1080p.BluRay-FIRST"], "its subtitles are looked for by this name");
+});

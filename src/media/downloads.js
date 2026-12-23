@@ -1285,7 +1285,7 @@ const adopt = (job, src) => {
   job.quality = src.quality || job.quality;
   job.sizeBytes = src.sizeBytes || job.sizeBytes;
   job.provider = src.provider || null;
-  job.release = src.release ? String(src.release).slice(0, 200) : job.release || null;
+  job.release = src.release ? String(src.release).slice(0, 200) : null; // (never the name of the copy before it)
   job.seeders = src.seeders || 0;
 };
 
@@ -1379,7 +1379,7 @@ const startJob = async (job) => {
   // otherwise both start this job.
   const att = newAttempt("original", {
     infoHash: job.infoHash, fileIdx: job.fileIdx || 0, magnet: job.magnet, announce: job.announce,
-    quality: job.quality, sizeBytes: job.sizeBytes, provider: job.provider, seeders: job.seeders,
+    quality: job.quality, sizeBytes: job.sizeBytes, provider: job.provider, seeders: job.seeders, release: job.release,
   }, seams.clock());
   const rec = makeRec(dest, att);
   active.set(job.id, rec);
