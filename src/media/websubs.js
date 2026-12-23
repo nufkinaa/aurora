@@ -223,7 +223,7 @@ const rank = (os, wz, { release = null, fps = null } = {}) => {
 
 // ---------- fetching one track ----------
 
-// Text out of bytes, whatever they are in (media/subtitles.js, as for a file on disk).
+// Text out of bytes, as from any subtitle file.
 const decode = (buf) => require("./subtitles").decodeSubtitle(buf);
 
 // Pull the first subtitle out of a ZIP, using the central directory (the only part
