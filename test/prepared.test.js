@@ -198,6 +198,32 @@ test("a copy that is stuck is a fault, not a wish to stop: it is not tried again
   } finally { Object.assign(seams, was); global.setInterval = setI; }
 });
 
+test("half a film is not kept: a drive that drops out while it is read ends ffmpeg as if all were well", { skip: media.skip }, async () => {
+  const seams = prepared._internals.seams;
+  const was = { ...seams };
+  const { EventEmitter } = require("events");
+  let said = "";
+  seams.spawn = (cmd, args) => {
+    const child = Object.assign(new EventEmitter(), { pid: 0, stdout: new EventEmitter(), stderr: new EventEmitter(), kill: () => true });
+    setImmediate(() => { fs.writeFileSync(args.at(-1), "half"); child.stderr.emit("data", said); child.emit("close", 0); });
+    return child;
+  };
+  const make = async (words) => { said = words; return (await prepared.start({ id: "ac3film0001", kind: "copy", facts: factsOf("h264"), duration: 100 })).done; };
+  try {
+    // (the words of ffmpeg 6, 7 and 4, the first as it said them on a disk made to fail)
+    for (const words of ["[matroska,webm @ 0x15a1ab00] Read error\nError demuxing input file 0: Input/output error\n/m/a.mkv: Input/output error\n", "[in#0/matroska,webm @ 0x5] Error during demuxing: Stale file handle\n", "/m/a.mkv: Input/output error\n"]) {
+      const r = await make(words);
+      assert.equal(r.ok, false, words);
+      assert.match(r.error, /could not be read to its end/);
+    }
+    assert.equal(prepared.list().length, 0);
+    assert.deepEqual(fs.readdirSync(prepared.DIR).filter((n) => /mp4|part$/.test(n)), []);
+    // a film whose own file is damaged or ends too early: its copy is what there is of it
+    assert.equal((await make("[matroska,webm @ 0x40] File ended prematurely\nError during demuxing: Invalid data found when processing input\n")).ok, true);
+    prepared.remove("ac3film0001|copy");
+  } finally { Object.assign(seams, was); }
+});
+
 test("a title gone from the library cannot be made; a stray file in the folder is tidied", { skip: media.skip }, async () => {
   const r = await prepared.start({ id: "nosuchtitle1", kind: "copy", facts: factsOf("h264") });
   assert.match(r.error, /no longer in the library/);

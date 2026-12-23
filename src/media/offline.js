@@ -694,6 +694,7 @@ const pumpEncode = () => {
 };
 
 const start = ({ id, q, ahead, e, job, place, vf = null }) => {
+  const prepared = require("./prepared");
   fs.mkdirSync(DIR, { recursive: true });
   const out = outFileFor(id, e.path, q);
   const tmp = out + ".part";
@@ -734,11 +735,12 @@ const start = ({ id, q, ahead, e, job, place, vf = null }) => {
     }
   });
   let err = "";
-  child.stderr.on("data", (d) => { job.lastOutputAt = Date.now(); err += d.toString().slice(-500); });
+  child.stderr.on("data", (d) => { job.lastOutputAt = Date.now(); err = (err + d).slice(-2000); }); // (a damaged film says something at every picture)
   let ended = false;
   const finish = (code, failure) => {
     if (ended) return;
     ended = true;
+    if (!failure && code === 0 && prepared.cutShort(err)) failure = prepared.CUT_SHORT;
     if (lanes[lane] === jobKey(id, q)) lanes[lane] = null;
     job.child = null;
     job.place = null;

@@ -299,6 +299,21 @@ test("a film with more in its index than room was kept for is made once more the
   });
 });
 
+test("the film's drive drops out half way: ffmpeg ends as if all were well, but nobody is given half a film", async () => {
+  await harness(async ({ spawned }) => {
+    offline.prepare("h264mkv00001", "original", {});
+    await tick();
+    for (let i = 0; i < 100; i++) spawned[0].stderr.emit("data", "[h264 @ 0x1] error while decoding MB 20 30, bytestream -7\n");
+    spawned[0].stderr.emit("data", "[matroska,webm @ 0x15a1ab00] Read error\nError demuxing input file 0: Input/output error\n/m/a.mkv: Input/output error\n");
+    spawned[0].finish();
+    await tick();
+    const st = offline.status("h264mkv00001", "original");
+    assert.equal(st.state, "error");
+    assert.match(st.error, /could not be read to its end/);
+    assert.ok(!fs.existsSync(spawned[0].out));
+  });
+});
+
 test("an ffmpeg that cannot start, or goes silent, ends as a failure the phone can show — never 'working' for ever", async () => {
   await harness(async ({ spawned, logs }) => {
     const realSpawn = O.spawner.spawn;

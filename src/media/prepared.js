@@ -31,6 +31,13 @@ const STALL_MS = 10 * 60 * 1000; // no word from ffmpeg for this long (not pause
 const LAST_STEP_MS = 90 * 60 * 1000;
 const stallAfter = (progress) => (progress >= 0.95 ? LAST_STEP_MS : STALL_MS);
 
+// A drive that drops out while a film is read ends it there, and ffmpeg calls that a success (exit 0):
+// half a film. It says so in words only: "Error demuxing input file 0: Input/output error" (6),
+// "Error during demuxing: …" (7), "<file>: Input/output error" (4). A film whose own file is damaged
+// ("Invalid data") plays no further than that either: its copy stays.
+const cutShort = (said) => /Input\/output error|Error (?:during )?demuxing[^\n]*: (?!Invalid data)/.test(said);
+const CUT_SHORT = "the file could not be read to its end";
+
 let store = null;
 const theStore = () => {
   if (store) return store;
@@ -237,6 +244,7 @@ const start = async (job, { threads = 0 } = {}) => {
       ended = true;
       clearInterval(stall);
       const ms = seams.now() - startedAt;
+      if (!failure && code === 0 && cutShort(st.err)) failure = CUT_SHORT;
       if (!st.stopped && !failure && code === 0 && fs.existsSync(tmp)) {
         try {
           fs.renameSync(tmp, final);
@@ -296,6 +304,6 @@ const start = async (job, { threads = 0 } = {}) => {
 };
 
 module.exports = {
-  get DIR() { return DIR; }, list, usedBytes, ready, forItem, fileFor, remove, reconcile, freeBytes, start, stallAfter, sourceOf, keyOf,
+  get DIR() { return DIR; }, list, usedBytes, ready, forItem, fileFor, remove, reconcile, freeBytes, start, stallAfter, cutShort, CUT_SHORT, sourceOf, keyOf,
   _internals: { argsFor, fileName, seams, theStore, setStore: (s) => { store = s; }, files, setDir: (d) => { DIR = d; store = null; } },
 };
