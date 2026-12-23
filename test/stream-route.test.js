@@ -225,3 +225,21 @@ test("a film whose name begins with dots can be downloaded as it can be played, 
   assert.equal(s.status, 200);
   assert.match(s.text, /hi/);
 });
+
+test("a copy that is still on its way to a phone is not cleared away, however long its line takes", async () => {
+  const offline = H.S("media/offline");
+  const id = idOf(files.long);
+  const copy = big(path.relative(HOME, offline._internals.outFileFor(id, files.long, "720")));
+  const hours = (h) => fs.utimesSync(copy, new Date(Date.now() - h * 3600e3), new Date(Date.now() - h * 3600e3));
+  const phone = await asleep(`/offline/file/${id}?q=720`);
+  hours(13);
+  offline.sweep();
+  assert.ok(fs.existsSync(copy), "thirteen hours after it was asked for, and not there yet");
+  phone.gone(); // its line drops; it asks for the rest in a moment
+  await until(() => Date.now() - fs.statSync(copy).mtimeMs < 3600e3, "the server saw it go");
+  offline.sweep();
+  assert.ok(fs.existsSync(copy));
+  hours(13); // nobody came back
+  offline.sweep();
+  assert.ok(!fs.existsSync(copy), "then it goes as ever");
+});

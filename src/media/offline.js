@@ -183,7 +183,7 @@ const listCopies = () => {
 };
 
 // Which copies go, given the folder's contents: pure, so it can be tested.
-// `busy(file)`: a job is writing it right now.
+// `busy(file)`: a job is writing it right now, or it is on its way to a device.
 const toRemove = (copies, { now = Date.now(), keepMs = KEEP_MS, maxBytes = MAX_BYTES, busy = () => false } = {}) => {
   const gone = [];
   let total = 0;
@@ -207,15 +207,28 @@ const toRemove = (copies, { now = Date.now(), keepMs = KEEP_MS, maxBytes = MAX_B
   return gone;
 };
 
+// Copies going out to a device right now. Over a slow line one takes hours, on one request.
+const going = new Map(); // file -> to how many
+const sending = (file, res) => {
+  if (res.destroyed) return;
+  going.set(file, (going.get(file) || 0) + 1);
+  res.once("close", () => {
+    const n = going.get(file) - 1;
+    if (n) return going.set(file, n);
+    going.delete(file);
+    touchCopy(file); // (its line may only have dropped: the rest is asked for in a moment)
+  });
+};
+
 const sweep = () => {
-  const writing = new Set();
+  const busy = new Set(going.keys());
   for (const key of [lanes.copy, lanes.encode]) {
     if (!key) continue;
     const [id, q] = key.split("|");
     const e = entryFor(id);
-    if (e) { const out = outFileFor(id, e.path, q); writing.add(out); writing.add(out + ".part"); }
+    if (e) { const out = outFileFor(id, e.path, q); busy.add(out); busy.add(out + ".part"); }
   }
-  const gone = toRemove(listCopies(), { busy: (f) => writing.has(f) });
+  const gone = toRemove(listCopies(), { busy: (f) => busy.has(f) });
   let freed = 0;
   for (const c of gone) {
     try { fs.unlinkSync(c.file); freed += c.size; } catch {} // in use on Windows: next round
@@ -825,4 +838,4 @@ const load = () => {
   return { running: running || null, since: j ? j.startedAt : null, progress: j ? j.progress || 0 : 0, queued: queue.length, waitingSince: oldest };
 };
 
-module.exports = { normQuality, status, prepare, cancel, fileFor, options, wishOptions, sweep, load, onReady, DIR, MAX_BYTES, QUALITIES, STALL_MS, _internals: { repackNote, toRemove, KEEP_MS, isDirect, originalMode, originalOf, argsFor, normQuality, outFileFor, DIRECT_CONTAINERS, isEncode, spawner, jobs, queue, lanes, pump, checkStalls, waitOf, _reset: () => { jobs.clear(); queue.length = 0; lanes.copy = null; lanes.encode = null; encodeAsk = null; } } };
+module.exports = { normQuality, status, prepare, cancel, fileFor, sending, options, wishOptions, sweep, load, onReady, DIR, MAX_BYTES, QUALITIES, STALL_MS, _internals: { repackNote, toRemove, KEEP_MS, isDirect, originalMode, originalOf, argsFor, normQuality, outFileFor, DIRECT_CONTAINERS, isEncode, spawner, jobs, queue, lanes, pump, checkStalls, waitOf, _reset: () => { jobs.clear(); queue.length = 0; lanes.copy = null; lanes.encode = null; encodeAsk = null; } } };

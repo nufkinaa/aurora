@@ -196,6 +196,7 @@ router.get("/offline/file/:id", (req, res) => {
   const off = require("../media/offline");
   const file = off.fileFor(req.params.id, off.normQuality(req.query.q, req.query.a));
   if (!file) return res.status(404).send("Not prepared");
+  off.sending(file, res); // (kept from the sweep until it is there)
   res.setHeader("Cache-Control", "private, max-age=0");
   let etag = null;
   try { etag = `"${path.basename(file, ".mp4")}-${fs.statSync(file).size.toString(16)}"`; } catch {}
