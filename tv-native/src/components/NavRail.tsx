@@ -203,14 +203,15 @@ export default function NavRail({
     }
   }, [live, open, instantClose]);
 
+  // (sliding out, it is shut already: Back is the page's)
   useEffect(() => {
-    if (!open || !live) return;
+    if (!open || closing || !live) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       close();
       return true;
     });
     return () => sub.remove();
-  }, [open, live, close]);
+  }, [open, closing, live, close]);
 
   // Nothing at all while a modal owns the screen — not even the collapsed strip,
   // which would otherwise sit on top of the panel.

@@ -118,6 +118,14 @@ test('so does one that comes too soon after another page was opened', () => {
   expect(mockAsked).toEqual(['Arrival']);
 });
 
+test('Back while it slides out is the page’s own', () => {
+  open();
+  expect(mockBack).toHaveLength(1);
+  act(() => void mockBack[0]());
+  expect(strip().closing).toBe(true);
+  expect(mockBack).toHaveLength(0);
+});
+
 test('a page left through the menu has its focus where it was on the way back', () => {
   open();
   ok('Search');
