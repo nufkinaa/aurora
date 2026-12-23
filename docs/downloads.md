@@ -17,7 +17,7 @@ are Aurora's.
 The rules are plain functions with a `DEFAULTS` table each; `config.json` can
 override them with `"downloadHealth"`, `"downloadPriority"` and
 `"downloadEngine"`. Tests: `test/dlhealth`, `dlprio`, `dlfallback`,
-`aria2-args`, and `dlv2-queue`, which plays the whole queue on a fake engine and
+`aria2-args`, `aria2-engine`, `badreleases`, and `dlv2-queue`, which plays the whole queue on a fake engine and
 a fake clock. `tools/dl-rig/` runs the real flows against the real aria2 and a
 swarm that lives on this machine (nothing leaves it).
 
@@ -52,7 +52,7 @@ run on a clock that cannot jump.
 blocked, a cinema copy, a dub (unless the first was one) or the wrong size; the
 same resolution first, then one step down, then one step up if it is not much
 bigger. It switches in place: same job, same slot. The copy given up on is
-remembered as dead for three days, or as fake for good. At most four copies, then
+remembered for three days as dead or as one that did not work, or as fake for good. At most four copies, then
 the job waits (15, 30, 60, 120, 240 minutes) and fails in plain words.
 
 A full disk is not a failure: the job is held with its bytes and carries on when
