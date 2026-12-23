@@ -72,9 +72,8 @@ export const hoursFelt = (sec: number) => {
   const unit = h >= 10 ? 'hours' : h >= 1 ? (value === '1.0' ? 'hour' : 'hours') : value === '1' ? 'minute' : 'minutes';
   const lines: string[] = [];
   if (h >= 48) {
-    const all = Math.round(h); // (rounded first: 71.6 hours are 3 days, not "2 days and 24 hours")
-    const days = Math.floor(all / 24);
-    const rest = all % 24;
+    const days = Math.floor(h / 24);
+    const rest = Math.round(h - days * 24);
     lines.push(`That's ${plural(days, 'day')}${rest ? ` and ${plural(rest, 'hour')}` : ''}, back to back.`);
   }
   if (h >= 44) lines.push(`Or flying London to Sydney ${plural(Math.round(h / 22), 'time')} — without the jet lag.`);
