@@ -239,10 +239,9 @@ export const addStream = (p: Session) => {
       else p.playFile(way.url, at, way.heard);
       return;
     }
-    const v = p.formFor(idx);
     const ask = async (sec: number): Promise<void> => {
       const g = p.gen;
-      const ok = await p.startStreamAt(base!, sec, v, {fallbackToZero: sec < 5});
+      const ok = await p.startStreamAt(base!, sec, p.formFor(idx), {fallbackToZero: sec < 5});
       while (ok && p.probing && !p.gone) await sleep(300);
       if (p.gone || mine !== asks) return; // (one chosen after it goes on asking)
       // (a jump or a lighter picture took this one's place, and no stream came of it: the sound is wanted there)

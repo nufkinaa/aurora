@@ -598,6 +598,20 @@ describe('when it stops', () => {
     expect(mockVideo.props.source.uri).toMatch(/v=copy&a=1/);
   });
 
+  test('another sound, "Less data" and a step ahead, all before the server had either ready: both come', async () => {
+    mockServer.features = {};
+    await open({...film, audioTracks: ['eng', 'fre'].map((language, index) => ({index, language, original: !index}))});
+    await start(600);
+    const usual = globalThis.fetch;
+    (globalThis as {fetch: unknown}).fetch = jest.fn((u: string) => new Promise(done => setTimeout(() => done(usual(u)), 2000)));
+    await act(async () => void activePlayer()!.setAudio('1'));
+    await key('menu');
+    await press('Less data');
+    await act(async () => void activePlayer()!.seekTo(620));
+    await wait(8000);
+    expect(mockVideo.props.source.uri).toMatch(/v=h264-720&a=1/);
+  });
+
   test('"Less data" the server has no room for: the film goes on, and is not taken for one that waits', async () => {
     mockServer.features = {};
     await open(film);
