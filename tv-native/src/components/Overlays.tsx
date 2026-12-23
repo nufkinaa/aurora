@@ -112,6 +112,13 @@ function ChooseSheet({title, sub, options, value, onPick}: Choose) {
   );
 }
 
+// (Back while an answer is on its way: it is not this panel's to close, or to open a film over, what is up by then)
+const useHere = () => {
+  const here = useRef(true);
+  useEffect(() => () => void (here.current = false), []);
+  return here;
+};
+
 // ---- something is wrong ------------------------------------------------------------------------------
 const QUICK = ["It won't play", 'It stops or freezes', 'It is the wrong movie or episode'];
 function ReportSheet({hint}: {hint?: string}) {
@@ -121,6 +128,7 @@ function ReportSheet({hint}: {hint?: string}) {
   const [err, setErr] = useState('');
   // exactly what is shown is what goes
   const [facts, setFacts] = useState<ReportContext | null>(null);
+  const here = useHere();
   const send = async (words: string) => {
     if (!words.trim() || busy) return;
     setBusy(true);
@@ -128,7 +136,7 @@ function ReportSheet({hint}: {hint?: string}) {
     try {
       await api.report(`${words.trim()}${hint ? `\n\n(${hint})` : ''}`, facts || reportContext('tv'), rootNav().profileName);
       track('feat', {f: 'report'});
-      closeOverlay();
+      if (here.current) closeOverlay();
       showToast('Sent. Thank you.');
     } catch (e) {
       setErr((e as Error).message || 'That did not work. Try again.');
@@ -168,12 +176,14 @@ function JoinSheet() {
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const here = useHere();
   const join = async () => {
     const c = code.trim().toUpperCase();
     if (c.length < 4 || busy) return;
     setBusy(true);
     setErr('');
     const route = await resolvePartyRoute(c);
+    if (!here.current) return;
     if (!route) {
       setErr('Nobody is watching with that code.');
       return setBusy(false);
