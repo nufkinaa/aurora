@@ -276,7 +276,7 @@ const fetchSrt = async (track) => {
       timeoutMs: 20000,
       maxBytes: 8 * 1024 * 1024,
     });
-    if (!res.ok) throw new Error(`wizdom ${res.status}`);
+    if (!res.ok) throw Object.assign(new Error(`wizdom ${res.status}`), { status: res.status });
     const zip = Buffer.from(await res.arrayBuffer());
     return decode(firstSubtitleInZip(zip));
   }
@@ -288,7 +288,7 @@ const fetchSrt = async (track) => {
     timeoutMs: 20000,
     maxBytes: 8 * 1024 * 1024,
   });
-  if (!res.ok) throw new Error(`opensubtitles ${res.status}`);
+  if (!res.ok) throw Object.assign(new Error(`opensubtitles ${res.status}`), { status: res.status });
   return decode(Buffer.from(await res.arrayBuffer()));
 };
 
@@ -422,11 +422,16 @@ const writeSidecars = async (tracks, videoPath, opts = {}) => {
 
   // `opts.fetch` exists so tests can drive this without the network.
   const get = opts.fetch || fetchSrt;
-  let failed = 0; // files the provider did not hand over
+  let failed = 0; // files a provider did not hand over for a reason that passes (a dead link does not)
   // Fetch in parallel — one at a time would take a minute for sixteen tracks.
   const fetched = await Promise.all((tracks || []).map(async (t) => {
     let raw;
-    try { raw = await get(t); } catch { failed++; return null; }
+    try {
+      raw = await get(t);
+    } catch (e) {
+      if (e.status && e.status !== 404 && e.status !== 410) failed++;
+      return null;
+    }
     try {
       if (!raw || raw.length > 5 * 1024 * 1024) return null;
       // Convert MicroDVD/SubStation to SRT, then refuse anything that isn't a

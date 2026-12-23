@@ -260,6 +260,17 @@ test("a disk that fills up leaves no cut-off subtitle behind", async (t) => {
   fs.rmSync(path.dirname(video), { recursive: true, force: true });
 });
 
+test("a dead link is an answer; a provider that is down is not", async (t) => {
+  let status = 404;
+  t.mock.method(upstream, "fetch", async () => new Response("gone", { status }));
+  const video = tmpVideo();
+  const files = [track("Hebrew", "https://subs5.strem.io/1"), { ...track("Hebrew", "7"), provider: "wz" }];
+  assert.equal((await websubs.writeSidecars(files, video)).failed, 0);
+  status = 503;
+  assert.equal((await websubs.writeSidecars(files, video)).failed, 2);
+  fs.rmSync(path.dirname(video), { recursive: true, force: true });
+});
+
 // ---------- asking the providers ----------
 const upstream = require("../src/lib/upstream");
 const asking = (t, answer) => {
