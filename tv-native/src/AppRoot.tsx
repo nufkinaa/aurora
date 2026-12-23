@@ -64,6 +64,7 @@ import {
   onAudienceChange,
   resolveServer,
   saidBy,
+  SERVER_CANDIDATES,
   setActiveProfile,
   setBaseUrl,
   setSession,
@@ -75,7 +76,7 @@ import {JUST_READ_MS, loadMe} from './navSection';
 import {startRead} from './startRead';
 import {
   changeServer,
-  forgetElsewhere,
+  forgetSignIns,
   saveSaid,
   saveAuthSession,
   saveServerUrl,
@@ -210,8 +211,7 @@ export default function AppRoot({ui}: {ui: RootUi}) {
     const go = (to: Stage) => (byItself && (busy.current || overlayOpen()) ? none() : setStage(to));
     (async () => {
       markLaunch('boot');
-      const [last, said, owed] = await startRead();
-      let s = last;
+      const [s, said, owed] = await startRead();
       const who = s.profileId;
       const closed = said?.authMode === 'closed';
       // (a phone is carried into other houses: over plain http something else may stand at that address there)
@@ -272,10 +272,11 @@ export default function AppRoot({ui}: {ui: RootUi}) {
       }
       wasBanned.current = false;
       // (what is written down on the way in is not waited for, here and below: the person waits for Home)
-      if (!s.serverUrl) saveServerUrl(live);
-      else if (live !== s.serverUrl) s = await changeServer(s, live);
-      if (!alive) return;
+      if (live !== s.serverUrl) saveServerUrl(live);
       setBaseUrl(live);
+      // (an address of an app before this one is no other server: only the two of today are)
+      if (live !== s.serverUrl && SERVER_CANDIDATES.includes(s.serverUrl || '')) Object.assign(s, await changeServer(s, live));
+      if (!alive) return;
       setToken(s.token);
       setSession(s.session);
       const mode = getAuthMode(); // captured by the ping that found the server
@@ -548,11 +549,11 @@ export default function AppRoot({ui}: {ui: RootUi}) {
     setReset(null);
     await saveMustReset(null);
     clearProfileCaches();
+    forgetSignIns();
     api.logout().catch(() => {});
     setSession(null);
     await saveAuthSession(null);
     await clearProfile();
-    await forgetElsewhere();
     setLocal(s => ({...s, profileId: null, token: null, session: null}));
     setStage(getAuthMode() === 'closed' ? 'login' : 'gate');
   };
@@ -755,8 +756,8 @@ export default function AppRoot({ui}: {ui: RootUi}) {
     // of this one's. Again once the screens have unmounted (the effect below).
     ui.onLeaveProfile?.();
     clearProfileCaches();
+    forgetSignIns();
     await clearProfile();
-    await forgetElsewhere();
     // Two frames, so that whatever those lines changed on the page is drawn before the page goes. A view
     // that moves to another parent in the frame its screen is taken away closes the whole app
     // ("The specified child already has a parent", the phone's Switch profile, 2026-12-23).

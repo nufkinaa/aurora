@@ -13,7 +13,6 @@ const KEYS = {
   session: 'aurora.session', // signed-in session id (prompt 10) — X-Session
   recentProfiles: 'aurora.recentProfiles',
   kidsLock: 'aurora.kidsLock', // the kids profile this TV is in / was last left in
-  elsewhere: 'aurora.elsewhere', // who is in at the other server (changeServer)
 } as const;
 
 // THE FORCED RESET, remembered: the profile a sign-in said must pick a new
@@ -133,24 +132,30 @@ export async function clearProfile() {
   await Promise.all([put(KEYS.profileId, null), put(KEYS.token, null)]);
 }
 
-// The house server stands in when nufurora.com does not answer (api.ts SERVER_CANDIDATES), and each of the two knows
-// only its own sign-ins. What this box holds for the one it leaves is put by, for the day that one answers again.
-/** This start is at `url`, the last one was not: who is in there. Nobody was yet: whoever is in now is asked about. */
-export async function changeServer(now: Session, url: string): Promise<Session> {
-  const [kept, lock] = await Promise.all([readJson<Session | null>(KEYS.elsewhere, null), loadKidsLock()]);
-  const then = kept?.serverUrl === url ? kept : null;
-  // (a box that a child holds is not opened as somebody else by the other server coming back)
-  const who = !then ? now : lock && lock.id !== then.profileId ? {profileId: null, token: null, session: null} : then;
-  const at: Session = {serverUrl: url, profileId: who.profileId, token: who.token, session: who.session};
-  put(KEYS.elsewhere, now.profileId || now.session ? JSON.stringify(now) : null);
-  put(KEYS.serverUrl, url);
-  put(KEYS.profileId, at.profileId);
-  put(KEYS.token, at.token);
-  put(KEYS.session, at.session);
-  return at;
+// A SIGN-IN IS WORTH SOMETHING AT THE SERVER THAT GAVE IT, and is told to no other. The app knows two
+// (api.ts SERVER_CANDIDATES): what the one it leaves had given is kept here, for the day that one answers
+// again. (It used to be shown to the other, was refused, and forgotten: a server that restarted as the TV was
+// switched on cost everybody their sign-in.)
+const SIGN_INS_KEY = 'aurora.signIns';
+type SignIn = Pick<Session, 'profileId' | 'token' | 'session'>;
+export async function changeServer(from: Session, to: string): Promise<SignIn> {
+  const [raw, lock] = await Promise.all([AsyncStorage.getItem(SIGN_INS_KEY).catch(() => null), loadKidsLock()]);
+  let kept: Record<string, SignIn> = {};
+  try {
+    kept = JSON.parse(raw || '{}') || {};
+  } catch {}
+  const {[to]: there, ...rest} = kept;
+  const {serverUrl, profileId, token, session} = from;
+  if (serverUrl && (profileId || session)) rest[serverUrl] = {profileId, token, session};
+  // (a TV that is locked to a child goes to nobody else without the passcode)
+  const now = there && (!lock || lock.id === there.profileId) ? there : {profileId: null, token: null, session: null};
+  const put = (key: string, value: string | null) => (value ? AsyncStorage.setItem(key, value) : AsyncStorage.removeItem(key)).catch(() => {});
+  await put(SIGN_INS_KEY, JSON.stringify(rest));
+  await Promise.all([put(KEYS.profileId, now.profileId), put(KEYS.token, now.token), put(KEYS.session, now.session)]);
+  return now;
 }
-/** Somebody leaves this device of their own accord: at the other server too. */
-export const forgetElsewhere = () => put(KEYS.elsewhere, null);
+/** Somebody left this TV by hand: they are signed in nowhere on it. */
+export const forgetSignIns = () => AsyncStorage.removeItem(SIGN_INS_KEY).catch(() => {});
 
 // ---------------------------------------------------------------- preferences
 // Two homes. What follows the person (personPrefs.ts) lives on their profile and is laid over the rest
