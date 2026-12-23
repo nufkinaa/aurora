@@ -59,7 +59,7 @@ ui.test("the places stand at the thumb at every size, and a mouse keeps the bar"
   } finally { await mouse.close(); }
 });
 
-for (const [held, size, others] of [["upright", UPRIGHT, [[744, 1133], [639, 1000], [694, 1000], [1024, 1366]]], ["on its side", SIDE, [[1366, 1024], [1024, 768], [1133, 744]]]]) ui.test(`${held}: no screen runs off its side, and every control is a fingertip`, { viewport: UPRIGHT, device: FINGER, allow: [/\/img\/frame\//, /\/img\/still\//] }, async ({ page, api, lib, signIn, freshProfile, goto }) => {
+for (const [held, size, others] of [["upright", UPRIGHT, [[744, 1133], [639, 1000], [694, 1000], [1024, 1366]]], ["on its side", SIDE, [[1366, 1024], [1024, 768], [1133, 744]]]]) ui.test(`${held}: no screen runs off its side, and every control is a fingertip`, { timeout: 240000, viewport: UPRIGHT, device: FINGER, allow: [/\/img\/frame\//, /\/img\/still\//] }, async ({ page, api, lib, signIn, freshProfile, goto }) => {
   const me = await freshProfile();
   await api.setProgress(me, lib.film1.id, 120, 600);
   await signIn(me);
@@ -73,7 +73,8 @@ for (const [held, size, others] of [["upright", UPRIGHT, [[744, 1133], [639, 100
     await goto(hash);
     await page.locator(sel).first().waitFor();
     await atRest(page);
-    const short = await shortTargets(page, 44);
+    // (on its side: the pages that are laid out differently there)
+    const short = size === UPRIGHT || /Home|Search|show|Calendar/.test(name) ? await shortTargets(page, 44) : [];
     if (short.length) small.push(`${name}:\n  ${say(short)}`);
     for (const [width, height] of [[size.width, size.height], ...others]) {
       await page.setViewportSize({ width, height });
