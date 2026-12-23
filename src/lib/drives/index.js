@@ -110,9 +110,9 @@ const deps = {
     } catch { return Promise.resolve(); }
   },
   configFile: () => path.join(configLib().HOME, "config.json"),
+  // titles (a film, a show with any of its episodes) with a file under one of `dirs`, from the
+  // index, no disk; null before the library was read (which is not "none")
   titlesUnder: (dirs) => {
-    // titles (a film, a show with any of its episodes) with a file under one of `dirs`, from the
-    // index, no disk; null before the library was read (which is not "none")
     const scanner = require("../../media/scanner");
     if (!scanner.index.scannedAt) return null;
     const at = dirs.map((d) => path.join(d, path.sep)); // (as the scanner's paths begin)
@@ -153,7 +153,6 @@ const deps = {
     const scanner = require("../../media/scanner");
     if (!scanner.index.scannedAt) return null;
     const profiles = require("../../profiles");
-    const libroots = require("../libroots");
     const config = configLib();
     const last = new Map();
     const midway = new Set();
@@ -173,17 +172,19 @@ const deps = {
     }
     let jobs = [];
     try { jobs = require("../../media/downloads").rawJobs().filter((j) => ["pending", "approved", "downloading"].includes(j.status)); } catch {}
-    const downloading = (kind, title, imdbId) => jobs.some((j) => (j.type === "show" ? "show" : "movie") === kind &&
-      ((imdbId && j.imdbId && String(j.imdbId).toLowerCase() === String(imdbId).toLowerCase()) || nameKey(j.title) === nameKey(title)));
-    const rootOf = (abs, kind) => ((kind === "show" ? config.LIBRARIES.shows : config.LIBRARIES.movies) || []).find((r) => libroots.isUnder(abs, [r])) || null;
+    const coming = new Set(jobs.flatMap((j) => { const kind = j.type === "show" ? "show" : "movie"; return [`${kind} ${nameKey(j.title)}`, ...(j.imdbId ? [`${kind}#${String(j.imdbId).toLowerCase()}`] : [])]; }));
+    const downloading = (kind, title, imdbId) => coming.has(`${kind} ${nameKey(title)}`) || (!!imdbId && coming.has(`${kind}#${String(imdbId).toLowerCase()}`));
+    const rootsAt = (list) => (list || []).map((root) => ({ root, at: path.join(root, path.sep) })); // (as the scanner's paths begin)
+    const roots = { movie: rootsAt(config.LIBRARIES.movies), show: rootsAt(config.LIBRARIES.shows) };
+    const rootOf = (abs, kind) => roots[kind].find((r) => abs.startsWith(r.at)) || null;
     const out = [];
     for (const m of scanner.index.movies) {
       const e = scanner.resolve(m.id);
       if (!e) continue;
-      const root = rootOf(e.path, "movie");
-      if (!root) continue;
+      const r = rootOf(e.path, "movie");
+      if (!r) continue;
       const imdb = m.imdbId ? String(m.imdbId).toLowerCase() : null;
-      out.push({ id: m.id, ids: [m.id], kind: "movie", title: m.title, root, dir: path.dirname(e.path), sizeBytes: m.sizeBytes || 0,
+      out.push({ id: m.id, ids: [m.id], kind: "movie", title: m.title, root: r.root, dir: path.dirname(e.path), sizeBytes: m.sizeBytes || 0,
         lastPlayed: last.get(m.id) || 0, addedAt: m.addedAt || 0, midway: midway.has(m.id), onList: listed.has(m.id) || (!!imdb && listedImdb.has(imdb)),
         downloading: downloading("movie", m.title, m.imdbId) });
     }
@@ -192,12 +193,11 @@ const deps = {
       for (const se of s.seasons || []) for (const ep of se.episodes || []) {
         const e = scanner.resolve(ep.id);
         if (!e) continue;
-        const root = rootOf(e.path, "show");
-        if (!root) continue;
-        const first = path.relative(root, e.path).split(/[\\/]/)[0];
-        const dir = path.join(root, first);
+        const r = rootOf(e.path, "show");
+        if (!r) continue;
+        const dir = e.path.slice(0, e.path.indexOf(path.sep, r.at.length)); // (the show's folder: an episode is always inside one)
         let u = units.get(dir);
-        if (!u) { u = { id: `${s.id}@${dir}`, showId: s.id, ids: [], kind: "show", title: s.title, root, dir, sizeBytes: 0, lastPlayed: 0, addedAt: 0, midway: false, onList: false, downloading: false }; units.set(dir, u); }
+        if (!u) { u = { id: `${s.id}@${dir}`, showId: s.id, ids: [], kind: "show", title: s.title, root: r.root, dir, sizeBytes: 0, lastPlayed: 0, addedAt: 0, midway: false, onList: false, downloading: false }; units.set(dir, u); }
         u.ids.push(ep.id);
         u.sizeBytes += ep.sizeBytes || 0;
         u.lastPlayed = Math.max(u.lastPlayed, last.get(ep.id) || 0);
