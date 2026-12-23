@@ -45,7 +45,7 @@
 import React, {Activity, useEffect, useInsertionEffect, useRef, useState} from 'react';
 import './errors'; // the global error ring, installed once
 import {clearProfileCaches} from './profileScope';
-import {markLaunch, paintable, primedSnapshot, primeSnapshot, whenSnapshot} from './homeSnapshot';
+import {markLaunch, paintable, primedSnapshot, whenSnapshot} from './homeSnapshot';
 import {disconnect, onMessage} from './realtime';
 import {showToast} from './toast';
 import {overlayOpen} from './overlay';
@@ -71,9 +71,8 @@ import {
 import {noAnswer} from './authFlow';
 import {isPhone} from './formFactor';
 import {JUST_READ_MS, loadMe} from './navSection';
+import {startRead} from './startRead';
 import {
-  loadSaid,
-  loadSession,
   saveSaid,
   saveAuthSession,
   saveServerUrl,
@@ -82,7 +81,6 @@ import {
   loadKidsLock,
   clearKidsLock,
   clearProfile,
-  loadMustReset,
   saveMustReset,
   Session,
 } from './storage';
@@ -209,11 +207,7 @@ export default function AppRoot({ui}: {ui: RootUi}) {
     const go = (to: Stage) => (byItself && (busy.current || overlayOpen()) ? none() : setStage(to));
     (async () => {
       markLaunch('boot');
-      const [s, said] = await Promise.all([loadSession(), loadSaid()]);
-      // Home's last answer for the profile this box was in, read from storage
-      // NOW, while the server is found and the profile checked — so Home can
-      // draw it in its first frame (homeSnapshot.ts says when it may).
-      primeSnapshot(s.profileId);
+      const [s, said, owed] = await startRead();
       const who = s.profileId;
       const closed = said?.authMode === 'closed';
       // (a phone is carried into other houses: over plain http something else may stand at that address there)
@@ -294,8 +288,6 @@ export default function AppRoot({ui}: {ui: RootUi}) {
       // server enforced it) decides nothing any more — a password changed on
       // the phone must not be asked for again here — and is dropped once the
       // server lets the profile in.
-      const owed = await loadMustReset();
-      if (!alive) return;
       const land = async (profileId: string, forced = false) => {
         if (forced) {
           setReset({profileId, typed: null});
