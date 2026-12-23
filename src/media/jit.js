@@ -565,8 +565,12 @@ const covering = (job, k) => job.producers.find((run) => coversRun(run, k)) || n
 // second encoder beside it.
 const waitedOn = (job, run) => job.wanted.some((k, i) => coversRun(run, k) && !(job.wantedGone && typeof job.wantedGone[i] === "function" && job.wantedGone[i]()));
 
-// A request for segment k: move the reader it continues, or note a new one.
-const noteReader = (job, k, now) => {
+// A request for segment k: move the reader it continues, or note a new one. `viewer`: whose it
+// is (noteViewer), when that is known: a person who jumps has LEFT where they were (`left`), and
+// what is made for that spot is nobody's from then on, unless somebody else reads there too
+// (`who`). Without it nobody can tell one person looking for a scene from two people.
+const OWN_RETURNS = 6; // …but going back and forth this often in 40 s: two players under one name after all
+const noteReader = (job, k, now, viewer = null) => {
   job.readers = job.readers.filter((r) => now - r.at < READER_TTL_MS);
   let hit = null;
   for (const r of job.readers) {
@@ -597,12 +601,23 @@ const noteReader = (job, k, now) => {
     // back at a reader that was left for another one, and recently: twice
     // in a row and these are two players, not one that is seeking
     if (job.lastReader && job.lastReader !== hit && now - hit.at < CLAIM_MS) {
-      job.returns = job.returns.filter((t) => now - t < 2 * CLAIM_MS);
-      job.returns.push(now);
-      if (job.returns.length >= 2) job.contendedAt = now;
+      const own = !!hit.left;
+      if (!own || Math.abs(k - job.lastReader.seg) > READER_NEAR * (job.per || 1)) { // (reading on up to one's own old spot is no return)
+        const list = own ? job.ownReturns : job.returns;
+        while (list.length && now - list[0] >= 2 * CLAIM_MS) list.shift();
+        list.push(now);
+        if (list.length >= (own ? OWN_RETURNS : 2)) job.contendedAt = now;
+        if (list.length >= OWN_RETURNS && own) job.twoAsOne = now;
+      }
     }
     hit.seg = k;
     hit.at = now;
+  }
+  hit.left = false;
+  if (viewer) {
+    (hit.who = hit.who || new Set()).add(viewer);
+    const one = !(now - job.twoAsOne < CONTEND_MS);
+    for (const r of job.readers) if (r !== hit && r.who && r.who.delete(viewer) && !r.who.size) r.left = one;
   }
   job.lastReader = hit;
   return hit;
@@ -616,7 +631,7 @@ const usage = (job, run, now) => {
   let at = 0;
   let seg = null;
   for (const r of job.readers) {
-    if (now - r.at >= READER_TTL_MS) continue;
+    if (r.left || now - r.at >= READER_TTL_MS) continue;
     if (r.seg < run.fromSeg - leadMin(job) - 1 || r.seg - run.nextSeg >= COVER_AHEAD * (run.per || 1)) continue;
     at = Math.max(at, r.at);
     seg = seg == null ? r.seg : Math.max(seg, r.seg);
@@ -635,7 +650,7 @@ const aheadOf = (job, run, now) => {
   const madeEnd = t.start + (t.dur || 0);
   let min = Infinity;
   for (const r of job.readers) {
-    if (now - r.at >= READER_TTL_MS) continue;
+    if (r.left || now - r.at >= READER_TTL_MS) continue;
     if (r.seg < run.fromSeg - leadMin(job) - 1 || r.seg - run.nextSeg >= COVER_AHEAD * (run.per || 1)) continue;
     if (!r.got || !Number.isFinite(r.anchorSec) || !Number.isFinite(r.anchorAt)) return -Infinity;
     min = Math.min(min, madeEnd - (r.anchorSec + (now - r.anchorAt) / 1000));
@@ -1432,7 +1447,8 @@ const acquire = (dir, job, input, k, now, polite = false) => {
 // change of level, the player leaving). The wait ends then, or its producer would
 // stay "somebody is waiting on this" for as long as the segment takes: not re-aimed,
 // not parked, its encoder counted.
-const ensureSegment = async (dir, job, input, k, { gone = null } = {}) => {
+// `viewer`: who asks (the route has just said so: noteViewer).
+const ensureSegment = async (dir, job, input, k, { gone = null, viewer = job.asker || null } = {}) => {
   const now = Date.now();
   job.lastAccess = now;
   if (!(k >= 0 && k < job.table.length)) return null;
@@ -1447,7 +1463,7 @@ const ensureSegment = async (dir, job, input, k, { gone = null } = {}) => {
   }
   checkKept(dir, job, input);
   job.fmt = input.fmt;
-  const reader = noteReader(job, k, now);
+  const reader = noteReader(job, k, now, viewer);
   // a viewer is here: no warm-up bound applies, and what was speculative is theirs — unless
   // it is another spot than the one they are at (warmSegment, a second beside the first)
   const warm = job.producers.find((r) => r.warm != null);
@@ -1622,6 +1638,7 @@ const warmSegment = (dir, job, input, k, now = Date.now(), line = false) => {
 const VIEWER_TTL_MS = 10 * 60 * 1000;
 const noteViewer = (job, viewer, now = Date.now()) => {
   if (!job || !viewer) return;
+  job.asker = viewer;
   const seen = job.viewers || (job.viewers = new Map());
   seen.set(viewer, now);
   if (seen.size > 32) for (const [v, at] of seen) if (now - at > VIEWER_TTL_MS) seen.delete(v);
@@ -1748,7 +1765,7 @@ const jobFor = (dir, entry, { enc = false, hw = false } = {}) => {
       broken: null, waiters: new Set(), waiting: 0,
       wanted: [], // the segments being waited on right now
       wantedGone: [], // …and, beside each, how to tell its client has hung up
-      readers: [], lastReader: null, returns: [], contendedAt: 0,
+      readers: [], lastReader: null, returns: [], ownReturns: [], twoAsOne: 0, contendedAt: 0,
       enc: !!enc, title: entry.key || dir, encArgs: null, refusedAt: 0,
       keptSig, made: null, // what the dir held from an earlier job, and how this one makes (checkKept)
       shortAt: new Map(), // segment -> runs that ended inside it (see advance)
