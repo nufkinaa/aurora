@@ -465,25 +465,6 @@ describe('watching together', () => {
 describe('when it stops', () => {
   const audioOn = () => drawn().findAll(n => /, chosen$/.test(String(n.props.accessibilityLabel || ''))).map(n => n.props.accessibilityLabel).join(' ');
   const busy = () => ({ok: false, status: 503, text: async () => '', headers: {get: () => null}});
-  test('"Less data" the server has no room for: the film goes on, and is not taken for one that waits', async () => {
-    mockServer.features = {};
-    await open(film);
-    await start(600);
-    const uri = mockVideo.props.source.uri;
-    (globalThis as {fetch: unknown}).fetch = jest.fn(async () => busy());
-    await key('menu');
-    await press('Less data');
-    for (let i = 0; i < 60 && !said().includes('A lighter picture'); i++) await wait(1000);
-    expect(said()).toContain('A lighter picture is not possible right now');
-    expect(mockVideo.props.source.uri).toBe(uri);
-    const before = mockPlayed.s;
-    for (let i = 5; i < 25; i++) {
-      await report(600 + i);
-      await wait(1000);
-    }
-    expect(mockPlayed.s - before).toBeGreaterThan(10);
-  });
-
   test('"Less data", and a jump before the server had it ready: the lighter picture comes, at the new place', async () => {
     mockServer.features = {};
     await open(film);
@@ -529,6 +510,25 @@ describe('when it stops', () => {
       await wait(100);
     }
     expect(mockVideo.props.source.uri).toMatch(comes);
+  });
+
+  test('"Less data" the server has no room for: the film goes on, and is not taken for one that waits', async () => {
+    mockServer.features = {};
+    await open(film);
+    await start(600);
+    const uri = mockVideo.props.source.uri;
+    (globalThis as {fetch: unknown}).fetch = jest.fn(async () => busy());
+    await key('menu');
+    await press('Less data');
+    for (let i = 0; i < 60 && !said().includes('A lighter picture'); i++) await wait(1000);
+    expect(said()).toContain('A lighter picture is not possible right now');
+    expect(mockVideo.props.source.uri).toBe(uri);
+    const before = mockPlayed.s;
+    for (let i = 5; i < 25; i++) {
+      await report(600 + i);
+      await wait(1000);
+    }
+    expect(mockPlayed.s - before).toBeGreaterThan(10);
   });
 
   test('another language: from the same second in the form it plays in; refused, the old one stays', async () => {
