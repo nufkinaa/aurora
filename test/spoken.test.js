@@ -21,6 +21,7 @@ test("English: the command, the kind and courtesy words are not the title", () =
   assert.equal(said("find me the tv show the office please").q, "the office");
   assert.equal(said("I want to watch Dune").q, "Dune");
   assert.equal(said("can you show me Interstellar").q, "Interstellar");
+  for (const s of ["I want to see", "I'd like to see", "can we watch", "can I see"]) assert.equal(said(`${s} Dune`).q, "Dune", s);
   assert.equal(said("Look up the film Arrival.").q, "Arrival");
   // nothing but a command is left as it was ("Search" — maybe a title, never empty)
   assert.equal(said("search").q, "search");
@@ -116,6 +117,11 @@ test("Hebrew: commands, kinds, seasons and episodes, numbers as words", () => {
   assert.equal(said("תראה לי את הסרט שבעה").q, "שבעה", "a number word outside a season stays a word");
   assert.equal(said("חפש הארי פוטר בבקשה").q, "הארי פוטר");
   assert.equal(said("הארי פוטר").q, "הארי פוטר");
+  // "… for me", after any of the verbs
+  for (const verb of ["תשים", "תשימי", "שים", "תפעיל", "תפעילי", "הפעל", "תפתח", "תפתחי", "פתח", "תנגן", "תנגני", "נגן"]) {
+    assert.equal(said(`${verb} לי את פאודה`).q, "פאודה", verb);
+  }
+  for (const s of ["בא לי לראות פאודה", "בא לי לצפות בפאודה", "אפשר לראות את פאודה"]) assert.equal(said(s).q, "פאודה", s);
   // niqqud is not part of the letters
   assert.equal(said("פָאוּדָה").q, "פאודה");
   assert.equal(normalize("פאודה").hebrew, true);

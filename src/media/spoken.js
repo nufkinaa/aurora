@@ -141,15 +141,17 @@ const LEAD = [
   "hey aurora", "hi aurora", "ok aurora", "okay aurora", "aurora",
   "can you please", "could you please", "can you", "could you", "would you", "please",
   "i want to watch", "i wanna watch", "i would like to watch", "i'd like to watch", "let's watch", "lets watch", "let us watch",
+  "i want to see", "i wanna see", "i would like to see", "i'd like to see", "can i watch", "can we watch", "can i see", "can we see",
   "search for", "search", "look for", "look up", "find me", "find", "show me", "play me", "play", "put on", "watch", "open",
   "the tv show", "the tv series", "the movie", "the film", "the series", "the show", "tv show", "tv series", "movie", "film", "series",
   // Hebrew
   "היי אורורה", "הי אורורה", "אורורה",
-  "אני רוצה לראות", "אני רוצה לצפות", "בוא נראה", "בואו נראה", "בוא נצפה", "בואו נצפה",
+  "אני רוצה לראות", "אני רוצה לצפות", "בא לי לראות", "בא לי לצפות", "אפשר לראות", "אפשר לצפות", "בוא נראה", "בואו נראה", "בוא נצפה", "בואו נצפה",
   "תחפש לי", "תחפשי לי", "תחפש", "תחפשי", "חפש לי", "חפש", "חפשי", "חיפוש",
   "תמצא לי", "תמצאי לי", "תמצא", "תמצאי", "מצא לי", "מצא",
-  "תראה לי", "תראי לי", "הראה לי", "תפעיל", "תפעילי", "הפעל", "תנגן", "תנגני", "נגן", "תשים", "תשימי", "שים",
-  "תפתח", "תפתחי", "פתח", "בבקשה", "את",
+  "תראה לי", "תראי לי", "הראה לי",
+  ...["תפעיל", "תפעילי", "הפעל", "תנגן", "תנגני", "נגן", "תשים", "תשימי", "שים", "תפתח", "תפתחי", "פתח"].flatMap((v) => [v, `${v} לי`]),
+  "בבקשה", "את",
   "הסרט", "הסדרה", "סרט", "סדרה", "סדרת", "סדרת הטלוויזיה",
 ].map((p) => p.split(" ")).sort((a, b) => b.length - a.length);
 // Cutting these says nothing about the title: no "as said" spelling for them.
