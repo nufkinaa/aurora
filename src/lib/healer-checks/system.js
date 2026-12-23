@@ -479,6 +479,10 @@ const fmtSkew = (sec) => (sec >= 120 ? `${Math.round(sec / 60)} minutes` : `${se
 const SANE = { store: 25 * 1024 ** 2, db: 250 * 1024 ** 2, usage: 120 * 1024 ** 2, log: 200 * 1024 ** 2, perf: 20 * 1024 ** 2 };
 const OLD_LOG_SAY_BYTES = 50 * 1024 ** 2; // an old set-aside log this big is named, with how to delete it
 
+// SQLite's log beside its database goes up to 64 MB and starts over
+// (lib/sqlitestore.js): that is not growth.
+const STARTS_OVER = /-wal$/;
+
 // samples: [{ at, bytes }] oldest first. Fast = grew by half AND by 5 MB in a day.
 const growthOf = (samples, now) => {
   const s = (samples || []).filter((x) => now - x.at <= DAY + HOUR);
@@ -499,7 +503,7 @@ const judgeGrowth = (items, history, now) => {
     while (h.length > 50) h.shift();
     if (it.bytes > (SANE[it.kind] || SANE.store)) big.push(it);
     const g = growthOf(h, now);
-    if (g.fast) fast.push({ ...it, perDay: g.perDay });
+    if (g.fast && !STARTS_OVER.test(it.name)) fast.push({ ...it, perDay: g.perDay });
   }
   for (const k of Object.keys(history)) if (!items.some((i) => i.name === k)) delete history[k];
   return { big, fast };

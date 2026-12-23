@@ -359,6 +359,13 @@ test("growth: fast means half as big again AND five megabytes in a day; a file p
   assert.equal(history["profiles.json"].length, 1, "one sample an hour");
 });
 
+test("growth: SQLite's own log fills up and starts over; that is not a file growing fast", () => {
+  const MB = 1024 ** 2;
+  const history = { "aurora.db-wal": [{ at: NOW - 12 * HOUR, bytes: 2 * MB }], "history.json": [{ at: NOW - 12 * HOUR, bytes: 2 * MB }] };
+  const j = Y.judgeGrowth([{ name: "aurora.db-wal", kind: "db", bytes: 40 * MB }, { name: "history.json", kind: "store", bytes: 20 * MB }], history, NOW);
+  assert.deepEqual(j.fast.map((f) => f.name), ["history.json"]);
+});
+
 test("the growth check trims only what is designed to be trimmed (old usage months) and names what it will not touch", async () => {
   const MB = 1024 ** 2;
   const st = store.useMemory();
