@@ -9,29 +9,16 @@ import {ScrubIndex, sheetsToWarm, tileLayout, WARM_SHEETS, WARM_SHEETS_LOW_RAM} 
 const THUMB_EDGE = 1.5;
 
 // Fetched and decoded ahead by the native side, which can send the session's headers (Image.prefetch
-// cannot).
+// cannot), and which alone knows what is still in memory: asked again, it does nothing for that.
 type Native = {prefetch: (uri: string, headers: Record<string, string> | null) => Promise<string>};
 const native = (NativeModules as {AuroraArt?: Native}).AuroraArt;
-const warmed = new Set<string>();
-
-function warmScrubSheet(src: ImgSource | null | undefined) {
-  if (!src || !src.uri || warmed.has(src.uri)) return;
-  warmed.add(src.uri);
-  if (native) {
-    native.prefetch(src.uri, src.headers || null).then(
-      r => {
-        if (r === 'fail') warmed.delete(src.uri);
-      },
-      () => warmed.delete(src.uri),
-    );
-  } else if (!src.headers) {
-    Image.prefetch(src.uri).catch(() => warmed.delete(src.uri));
-  }
-}
 
 /** The sheet under `t` and its neighbours (fewer on a low-memory box). */
 export function warmScrubAround(index: ScrubIndex, sources: (ImgSource | null)[], t: number, dir = 0) {
-  for (const n of sheetsToWarm(index, t, dir, isLowRam() ? WARM_SHEETS_LOW_RAM : WARM_SHEETS)) warmScrubSheet(sources[n]);
+  for (const n of sheetsToWarm(index, t, dir, isLowRam() ? WARM_SHEETS_LOW_RAM : WARM_SHEETS)) {
+    const src = sources[n];
+    if (src) native?.prefetch(src.uri, src.headers || null);
+  }
 }
 
 export type ScrubPics = {index: ScrubIndex; sources: (ImgSource | null)[]};
