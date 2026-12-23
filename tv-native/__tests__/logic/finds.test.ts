@@ -48,12 +48,30 @@ test('a sentence is a question; a name or a title is not', () => {
 });
 
 test("a show's next episode: the one half seen, else after the last one finished, else the first", () => {
-  const show = {seasons: [{number: 0, episodes: [{id: 'x'}]}, {number: 1, episodes: [{id: 'a'}, {id: 'b'}, {id: 'c'}]}]};
+  const season = (number: number, ids: string[]) => ({number, episodes: ids.map((id, i) => ({id, season: number, episode: i + 1}))});
+  const show = {type: 'show', seasons: [season(0, ['x']), season(1, ['a', 'b', 'c'])]} as never;
   const next = (p: object) => nextEpisode(show, p as never)?.id;
   expect(next({})).toBe('a');
   expect(next({a: {finished: true}})).toBe('b');
-  expect(next({a: {finished: true}, c: {position: 90, updatedAt: 5}})).toBe('c');
+  expect(next({a: {finished: true}, c: {position: 900, updatedAt: 5}})).toBe('c');
   expect(next({c: {finished: true}})).toBe('a');
+});
+
+test("a show's next episode is the one its page plays: not one looked into for a moment, not a second copy of the last one, and in a second round the next one of it", () => {
+  const day = 86400e3;
+  const now = Date.now();
+  const seen = (ago: number) => ({finished: true, position: 2600, duration: 2600, updatedAt: now - ago * day});
+  const show = {
+    type: 'show',
+    seasons: [
+      {number: 1, episodes: [{id: 'a', season: 1, episode: 1}, {id: 'a-4k', season: 1, episode: 1}, {id: 'b', season: 1, episode: 2}, {id: 'c', season: 1, episode: 3}]},
+      {number: 2, episodes: [{id: 'd', season: 2, episode: 1}]},
+    ],
+  } as never;
+  const next = (p: object) => nextEpisode(show, p as never);
+  expect(next({d: {position: 25, duration: 2600, updatedAt: now - 9 * day}, a: seen(3), b: seen(2)})).toMatchObject({id: 'c', season: 1, episode: 3});
+  expect(next({a: seen(1)})?.id).toBe('b');
+  expect(next({a: seen(1), b: seen(90), c: seen(89), d: seen(88)})?.id).toBe('b');
 });
 
 test('the line of a result: a reason in words, else what it is and when', () => {
