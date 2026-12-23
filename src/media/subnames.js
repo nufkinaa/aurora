@@ -160,7 +160,10 @@ const RELEASE_NAME = /^.*\b(?:(?:19|20)\d\d|s\d\de\d\d+)\b(?=.*\b(?:\d{3,4}p|x26
 // A title that names nothing: what muxers and rippers write by default.
 const JUNK_RE = /^(?:track|stream|subtitles?|subs?|text|caption|captions|srt|subrip|ass|ssa|pgs|vobsub|sup|utf-?8|full|dialog(?:ue)?|default|normal|regular|complete|main|mixed|untitled|und|unknown|\d+(?:\.\d)?(?: ?ch)?|stereo|mono|surround(?: \d\.\d)?)(?:[ ._#-]*\d+)?$/i;
 // Sound that is not the film's own: described for the blind, the score alone.
-const SIDE_RE = /\b(?:descri(?:ptive|bed|ption)|narrat(?:ive|ion|ed)|audio[ -]?desc|isolated|score|karaoke|instrumental|music(?: only)?|effects)\b|\b(?:ad|dvs)\b/i;
+const SIDE = say("descri(?:ptive|bed|ption)|narrat(?:ive|ion|ed)|audio[ -]?des[ck]\\p{L}*|isolated|score|karaoke|instrumental|music(?: only)?|effects|ad|dvs|тифлокомментари\\p{L}*");
+// How the sound is stored: the menu says it beside the name ("Dolby Digital 5.1").
+const FORMAT = say("(?:dolby|digital(?: plus)?|atmos|true-?hd|e-?ac-?3|ac-?3|he-?aac|aac|dts(?:[ -]?(?:hd|es|x))?(?:[ .-]?(?:ma|hra?))?|dd[p+]?|flac|opus|l?pcm|mp3)(?: ?[1-9]\\.[01])?|" +
+  "stereo|mono|surround(?: sound)?|[1-9]\\.[01](?: ?ch)?|\\d+ ?(?:ch|k|kbps|kbit/s|kb/s|k?hz|bits?)");
 const isJunkTitle = (t) => !t || JUNK_RE.test(String(t).trim()) || !/\p{L}/u.test(String(t));
 
 // Words a title adds that are worth keeping: a region, a script, an edition.
@@ -202,6 +205,7 @@ const titleFacts = (title, langName) => {
     .replace(FORCED.all, " ")
     .replace(SDH.all, " ")
     .replace(COMMENTARY.all, " ")
+    .replace(FORMAT.all, " ")
     .replace(/\b(?:subtitles?|subs?|track|stream|full|complete|dialog(?:ue)?|text|captions?|only)\b/gi, " ")
     .replace(/[()[\]{}]/g, " ")
     .replace(/\s*[-–—|:,;\/.]+\s*/g, " ")
@@ -216,7 +220,7 @@ const titleFacts = (title, langName) => {
   // (Kametsu)"); "Subtitles (Kametsu)" is a group's signature.
   const ledWithLang = [langName, out.name].filter(Boolean)
     .some((n) => new RegExp(`^\\W*${n}\\b`, "i").test(t));
-  if (rest && rest.length <= 28 && /\p{L}{2,}/u.test(rest) && !GROUPISH.test(rest) && !isJunkTitle(rest) && (REGION_RE.test(rest) || ledWithLang)) {
+  if (rest && rest.length <= 28 && /\p{L}{2,}/u.test(rest) && !GROUPISH.test(rest) && !isJunkTitle(rest) && (REGION_RE.test(rest) || ledWithLang || (!out.commentary && SIDE.is.test(rest)))) {
     out.variant = rest;
   }
   return out;
@@ -269,7 +273,7 @@ const audioName = (stream, idx = 0) => {
   // ("Spanish" of Spain, of Latin America).
   const words = String((stream && stream.title) || "");
   const more = {
-    ...(commentary || (stream && stream.described) || SIDE_RE.test(words) ? { side: true } : {}),
+    ...(commentary || (stream && stream.described) || SIDE.is.test(words) ? { side: true } : {}),
     ...(REGION_RE.test(words) ? { region: REGION_RE.exec(words)[0].toLowerCase() } : {}),
   };
   if (l) return { label: extra.length ? `${l.name} · ${extra.join(" · ")}` : l.name, lang: l.code, ...more };

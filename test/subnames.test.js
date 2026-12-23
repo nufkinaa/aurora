@@ -210,3 +210,13 @@ test("a release's own name as a track's title says nothing of the track", () => 
   assert.equal(of(null, "French.Kiss.1995.720p.WEB-DL").lang, null, "…and is no language");
   assert.equal(of("eng", "Signs.2002.1080p.BluRay.Forced").forced, true, "(behind the year it does)");
 });
+
+test("two sound tracks of one language are told apart, and the format of the sound is no part of the name", () => {
+  const of = (language, title) => { const x = n.audioName({ language, title }); return x.label + (x.side ? " (side)" : ""); };
+  for (const [tag, title, want] of [
+    ["spa", "Castellano AC3 5.1", "Spanish · Castellano"], ["spa", "Latino AC3 5.1", "Spanish · Latino"], ["por", "Português (Brasil) DDP5.1", "Portuguese · Brasil"],
+    ["eng", "English Dolby Digital 5.1", "English"], ["eng", "English TrueHD Atmos 7.1", "English"], ["eng", "English (UK) 5.1", "English · UK"], ["jpn", "Japanese 2.0 FLAC", "Japanese"],
+    ["eng", "Audio Description", "English · Audio Description (side)"], ["fre", "Français (Audiodescription)", "French · Audiodescription (side)"], ["ger", "Audiodeskription", "German · Audiodeskription (side)"], ["rus", "Тифлокомментарий", "Russian · Тифлокомментарий (side)"],
+    ["eng", "Isolated Score 5.1", "English · Isolated Score (side)"], ["eng", "Commentary with the score's composer", "English · Commentary (side)"], ["rus", "Комментарии режиссёра", "Russian · Commentary (side)"],
+  ]) assert.equal(of(tag, title), want, title);
+});
