@@ -1148,9 +1148,6 @@ const remove = (id) => {
   delete store.data.access[id]; // no orphan device log for a profile that's gone
   store.save();
   try { require("./lib/push").dropProfile(id); } catch {} // nor a phone still asking for its pushes
-  // nor their photo, which was served and backed up for ever, nor what Pick together dealt them
-  try { require("fs").unlinkSync(path.join(config.DATA_DIR, "avatars", `${id}.jpg`)); } catch {}
-  try { require("./lib/groupdealt").forget(id); } catch {}
   return true;
 };
 

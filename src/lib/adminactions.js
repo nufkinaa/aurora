@@ -79,32 +79,27 @@ const exec = (run, spec, { timeoutMs = 10 * 60000, env } = {}) =>
     });
   });
 
-// Empty a cache folder of FILES (one level of sub-folders too), a few at a time: there can be
-// eighty thousand, and people are watching. `gone`: called as they go. Returns [files, bytes].
-const BATCH = 32;
-const emptyDir = async (dir, gone = () => {}, depth = 0) => {
+// Empty a cache folder of FILES (one level of sub-folders too). Returns [files, bytes].
+const emptyDir = (dir) => {
   let n = 0;
   let bytes = 0;
-  const names = await fs.promises.readdir(dir, { withFileTypes: true }).catch(() => []);
-  for (let i = 0; i < names.length; i += BATCH) {
-    await Promise.all(names.slice(i, i + BATCH).map(async (e) => {
-      const p = path.join(dir, e.name);
+  const walk = (d, depth) => {
+    let names = [];
+    try { names = fs.readdirSync(d, { withFileTypes: true }); } catch { return; }
+    for (const e of names) {
+      const p = path.join(d, e.name);
       if (e.isDirectory()) {
-        if (depth >= 2) return;
-        const [n2, bytes2] = await emptyDir(p, gone, depth + 1);
-        n += n2;
-        bytes += bytes2;
-        return;
+        if (depth < 2) walk(p, depth + 1);
+        continue;
       }
       try {
-        const { size } = await fs.promises.stat(p);
-        await fs.promises.unlink(p);
-        bytes += size;
+        bytes += fs.statSync(p).size;
+        fs.unlinkSync(p);
         n++;
       } catch {}
-    }));
-    gone();
-  }
+    }
+  };
+  walk(dir, 0);
   return [n, bytes];
 };
 const mb = (b) => `${(b / 1048576).toFixed(1)} MB`;
@@ -346,18 +341,14 @@ const ACTIONS = [
     run: async (log) => {
       let files = 0;
       let bytes = 0;
-      // (as they go: a screen is not sent one that is gone)
-      const forget = { "img-variants": require("./imgvariant").forget, stills: require("../media/stills").forget };
       for (const d of ["blur", "img-variants", "stills"]) {
-        const [n, b] = await emptyDir(path.join(config.CACHE_DIR, d), forget[d]);
+        const [n, b] = emptyDir(path.join(config.CACHE_DIR, d));
         log(`${d}: ${n} files, ${mb(b)}\n`);
         files += n;
         bytes += b;
       }
-      require("./blurup").forget();
-      // what is made before anybody asks for it is made again, too
-      if (config.FFMPEG) require("../media/artwarm").forget();
-      require("../media/artahead").forget();
+      require("../media/stills").forget();
+      require("./imgvariant").forget();
       return `Removed ${files} files, ${mb(bytes)}.`;
     },
   },

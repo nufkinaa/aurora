@@ -127,7 +127,6 @@ const dirFor = (file, mtime) => path.join(baseDir(), keyOf(file, mtime));
 
 // The index of a library video's pictures, when they are made; else null.
 const memo = new Map(); // dir -> index (a made index never changes)
-const whole = (idx) => !!idx && idx.v === V && idx.count > 0;
 const readIndex = (file) => {
   const mtime = mtimeOf(file);
   if (mtime == null) return null;
@@ -135,7 +134,7 @@ const readIndex = (file) => {
   if (memo.has(dir)) return memo.get(dir);
   try {
     const idx = JSON.parse(fs.readFileSync(path.join(dir, "index.json"), "utf8"));
-    if (!whole(idx)) return null;
+    if (!idx || idx.v !== V || !(idx.count > 0)) return null;
     idx.dir = dir;
     if (memo.size > 5000) memo.clear();
     memo.set(dir, idx);
@@ -251,24 +250,11 @@ const failures = new Map(); // `${file}|${mtime}` -> { at, why }: not tried agai
 const FAIL_RETRY_MS = 24 * 3600 * 1000;
 const BUSY_WAIT_MS = 60 * 1000;
 
-// What the night's walk found made, by folder name. A library is larger than `memo`: every
-// title the night made read every index again, and everybody watching waited meanwhile.
-const made = new Set();
-const look = async (id) => {
-  const entry = scannerLib().resolve(id);
-  const mtime = entry && entry.kind === "video" ? mtimeOf(entry.path) : null;
-  if (mtime == null) return;
-  const key = keyOf(entry.path, mtime);
-  if (made.has(key)) return;
-  const idx = await fs.promises.readFile(path.join(baseDir(), key, "index.json"), "utf8").then(JSON.parse).catch(() => null);
-  if (whole(idx)) made.add(key);
-};
-
 const wantsPictures = (id, now = deps.now()) => {
   const entry = scannerLib().resolve(id);
   if (!entry || entry.kind !== "video") return null;
+  if (readIndex(entry.path)) return null;
   const mtime = mtimeOf(entry.path);
-  if (made.has(mtime != null && keyOf(entry.path, mtime)) || readIndex(entry.path)) return null;
   const fail = failures.get(`${entry.path}|${mtime}`);
   if (fail && now - fail.at < FAIL_RETRY_MS) return null;
   const meta = metadataLib().getCached(entry.path);
@@ -343,10 +329,6 @@ const quietNow = () => inQuiet(deps.date());
 const pump = async () => {
   if (pumping || !deps.available()) return;
   pumping = true;
-  // The night's list, gone through once: from the top again only when the library changed.
-  let list = null;
-  let version = null;
-  let at = 0;
   try {
     for (;;) {
       let id = null;
@@ -355,16 +337,8 @@ const pump = async () => {
         id = queue.values().next().value;
         queue.delete(id);
       } else if (quietNow()) {
+        id = libraryVideos().find((x) => wantsPictures(x));
         night = true;
-        const v = scannerLib().index.version;
-        if (!list || v !== version) { list = libraryVideos(); version = v; at = 0; }
-        for (let n = 1; at < list.length && !queue.size; n++) {
-          await look(list[at]);
-          if (wantsPictures(list[at])) { id = list[at]; break; }
-          at++;
-          if (n % 50 === 0) await new Promise((res) => setImmediate(res));
-        }
-        if (!id && queue.size) continue;
       }
       if (!id) break;
       await waitWhileBusy();
@@ -414,7 +388,6 @@ const sweep = (now = deps.now()) => {
     try { fs.rmSync(path.join(baseDir(), name), { recursive: true, force: true }); n++; } catch {}
   }
   memo.clear();
-  made.clear();
   if (n) deps.log(`[scrub] swept the pictures of ${n} file(s) no longer in the library`);
   return n;
 };

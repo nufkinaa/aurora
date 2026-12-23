@@ -55,9 +55,7 @@ const makeSize = async (url, w, opts) => {
   const src = fileOf(url);
   const logo = logoink().isLogo(url);
   const file = logo ? await logoink().readable(src) : src;
-  const unseen = logo && !logoink().judged(src);
-  if (unseen && config.FFMPEG) opts.shed = true; // (nobody could look at it yet: no screen keeps this one for long)
-  const id = unseen ? null : idOf(url);
+  const id = logo && !logoink().judged(src) ? null : idOf(url);
   return { file, sized: await variantLib().variant(file, w, Object.assign(opts, { id, look: false, anew: logo })) };
 };
 

@@ -89,7 +89,4 @@ const soon = () => {
 };
 scanner.events.on("scanned", (info) => { if (!info || info.changed !== false) soon(); });
 
-/** The pictures were cleared (the owner's button): all of them are due again. */
-const forget = () => { done.clear(); soon(); };
-
-module.exports = { pass, frames, forget, _internals: { fileOf, done, WIDTHS } };
+module.exports = { pass, frames, _internals: { fileOf, done, WIDTHS } };

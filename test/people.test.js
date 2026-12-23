@@ -72,20 +72,3 @@ test("setMustReset and revokeTokensFor drop the profile's unlock tokens", async 
 test("setMustReset on an unknown profile answers null", () => {
   assert.equal(profiles.setMustReset("nope", true), null);
 });
-
-test("a removed person's photo goes with them, and so does what Pick together dealt them", async () => {
-  const fs = require("fs");
-  const path = require("path");
-  const dealt = require("../src/lib/groupdealt");
-  const dir = path.join(require("../src/config").DATA_DIR, "avatars");
-  fs.mkdirSync(dir, { recursive: true });
-  for (const id of ["p8", "p9"]) {
-    await seed(id, id);
-    fs.writeFileSync(path.join(dir, `${id}.jpg`), "a face");
-  }
-  dealt.remember(["p8", "p9"], [{ key: "tt0111161" }]);
-  assert.equal(profiles.remove("p9"), true);
-  assert.deepEqual(fs.readdirSync(dir), ["p8.jpg"], "the photo is off the disk");
-  assert.equal(dealt.dealtFor(["p9"]).size, 0);
-  assert.equal(dealt.dealtFor(["p8"]).size, 1);
-});
