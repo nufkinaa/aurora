@@ -45,6 +45,7 @@ Everything is quicker, on every device, and Aurora is at home on a tablet. No pi
 - **What you press before a page has finished loading stays pressed.**
 - **A movie that has to be converted starts even when the server is busy**: with two others being converted, a third was refused for 14 seconds and gave up; now it plays in about two, in 720p. A 4K movie goes on in half the time, and the next episode is there at once.
 - **Safari finds its way back by itself**: when a part of the site was lost on a bad line, or after an update, "Try again" could bring the same failure again until the page was closed. Now it asks for everything anew.
+- **An iPhone on its side**: Downloads, You, Settings, What's new and Search stand clear of the camera, small buttons are large enough for a finger, and Back to Home stands where you left it.
 - **Menus and sheets stand still on an iPhone**: the page behind them no longer moves with the finger, and Search no longer zooms in when the phone is on its side.
 - **On an iPhone and an iPad one tap on Play plays**, with sound, and the next episode begins by itself, in full screen too. Safari had left the movie standing still until a second tap.
 - **The player's panels no longer cover the movie**: picture and subtitles stay beside or above them, upright and sideways.
