@@ -161,7 +161,7 @@ registerProfileCache('artPrefetch', () => {
   timer?.();
   timer = null;
   wants.clear();
-  queue = [];
+  dropQueued();
 });
 
 /** A place stops wishing (its screen went away). */

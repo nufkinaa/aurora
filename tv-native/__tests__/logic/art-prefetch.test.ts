@@ -4,6 +4,7 @@
 import {setActiveProfile, setBaseUrl, setSession, HeroItem} from '../../src/api';
 import {cardArt, prefetchable} from '../../src/cardArt';
 import {wasDrawn} from '../../src/blur';
+import {clearProfileCaches} from '../../src/profileScope';
 import {artIdle, planPrefetch, IDLE_MS, LIMITS, LIMITS_LITE, LIMITS_LOW, _artInternals} from '../../src/artPrefetch';
 
 const BASE = 'http://tv.test:4000';
@@ -155,6 +156,19 @@ describe('at rest only, a few at a time', () => {
     artIdle('row', wish(700, 6));
     jest.advanceTimersByTime(IDLE_MS);
     expect(calls.length).toBe(6);
+  });
+
+  const uris = (from: number, n: number) => wish(from, n)().map(s => s!.uri);
+
+  test('another person comes in while pictures wait: they are fetched the next time they are wanted', async () => {
+    artIdle('row', wish(1000, 6));
+    jest.advanceTimersByTime(IDLE_MS);
+    clearProfileCaches();
+    for (let i = 0; i < 4; i++) calls[i].done('ok');
+    await flush();
+    artIdle('row', wish(1000, 6));
+    jest.advanceTimersByTime(IDLE_MS);
+    expect(calls.map(c => c.uri)).toEqual(uris(1000, 6));
   });
 
   test('without the native module nothing happens', () => {
