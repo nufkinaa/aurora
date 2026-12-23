@@ -22,7 +22,6 @@ const { arg, sleep } = require("./lib");
   const to = `${ds.seedDir}-lived`;
   fs.rmSync(to, { recursive: true, force: true });
   fs.cpSync(path.join(srv.root, "data"), to, { recursive: true, filter: (f) => !/[\\/]cache[\\/]blur$/.test(f) && !/\.aurora-owner\.json$/.test(f) });
-  try { fs.rmdirSync(path.join(srv.root, "data", "cache", "blur")); } catch {} // (a link: only the link)
   fs.rmSync(srv.root, { recursive: true, force: true });
   console.log(to);
 })().catch((e) => { console.error(e); process.exit(1); });
