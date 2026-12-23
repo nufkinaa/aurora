@@ -248,6 +248,7 @@ const gatherWants = async (now = deps.now()) => {
     if (person) w.persons.add(person);
   };
   for (const p of P.list()) {
+    await new Promise((r) => setImmediate(r)); // (as in sweepAhead: requests in between)
     // 1. the next episodes of the shows this person is in
     for (const sh of showsOf(p.id, now)) {
       const m = await discoverLib().meta("series", sh.imdbId).catch(() => null);
