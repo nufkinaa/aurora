@@ -6,10 +6,9 @@ import {knownNoMode, matchFrameRate, restoreFrameRate, setPassthrough, setPlayer
 import {readPlay, wantsFrameRate} from '../../avCaps';
 import {clearImageMemory} from '../../perfTier';
 import {personNow} from '../../personSync';
-import {audioForLang} from '../../remote/playItem';
 import {fmt, PHONE, Session} from '../session';
 import {tuning} from '../tuning';
-import {dubFor, wayOf} from '../way';
+import {dubAsked, dubFor, wayOf} from '../way';
 
 const START_OVER_MS = 6000;
 // A player needs at least this long to its first picture: it is built while a TV's screen settles.
@@ -18,13 +17,11 @@ const BUILD_MS = 450;
 // The dub it starts in: what the phone asked for, else this person's.
 const pickDub = (p: Session) => {
   const item = p.s.item!;
-  const {audioIdx, audioLang} = p.remote || {};
-  const list = item.audioTracks || [];
-  const asked = audioIdx != null ? list.find(t => t.index === audioIdx) : audioLang ? audioForLang(list, audioLang) : null;
-  if (asked) p.audioChosen = true;
-  const idx = asked ? asked.index : dubFor(p.profileId, item);
-  if (list.length > 1) console.log(`[prefs] audio: track ${idx}${asked ? ' (asked for)' : ''}`);
-  if (asked || idx > 0) p.set({audioIdx: idx});
+  const asked = dubAsked(item, p.remote);
+  if (asked != null) p.audioChosen = true;
+  const idx = asked ?? dubFor(p.profileId, item);
+  if ((item.audioTracks || []).length > 1) console.log(`[prefs] audio: track ${idx}${asked != null ? ' (asked for)' : ''}`);
+  if (asked != null || idx > 0) p.set({audioIdx: idx});
 };
 
 const arm = (p: Session) => {

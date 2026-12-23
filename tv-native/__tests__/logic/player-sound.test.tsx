@@ -55,6 +55,15 @@ test('the film itself, in the best sound of its language', async () => {
   expect(now()).toEqual([FILE, 1]);
 });
 
+test('"Play on TV" names the language the phone hears: the best sound of it here, as when the film is opened on the TV', async () => {
+  await open(dubbed, {remote: {position: 600, audioLang: 'en'}});
+  expect(now()).toEqual([FILE, 1]);
+});
+test('…and a player made anew for the same film stays with the very sound that was on', async () => {
+  await open(dubbed, {remote: {position: 600, audioIdx: 0}});
+  expect(now()).toEqual([FILE, 0]);
+});
+
 test('a file with one sound names none', async () => {
   await open({...film, play: {mode: 'direct', audio: 'decode', decodes: true, container: true, tracks: [{index: 0, audio: 'decode', form: 'aac'}]}});
   expect(now()).toEqual([FILE, undefined]);
