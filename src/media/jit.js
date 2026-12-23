@@ -1789,10 +1789,21 @@ const trimBehind = async () => {
   return n;
 };
 
+// …and before any of that, what is kept of films nobody watches: up to the whole cache budget,
+// which the sweep below looks at only every ten minutes.
+const whenShort = async () => {
+  const root = jitRoot();
+  if ((await fs.promises.readdir(root, { withFileTypes: true })).some((e) => e.isDirectory() && !isLeftover(e.name) && !jobs.has(path.join(root, e.name)))) {
+    const room = await freeBytes(); // (what goes is deleted a moment later)
+    if (room + (await sweepDisk()).freed >= MIN_FREE) return;
+  }
+  await trimBehind();
+};
+
 // Idle reaper, and the producers a job has no reader for (see reapable).
 setInterval(() => {
   const now = Date.now();
-  if (jobs.size && require("../lib/disk").freeBytesCached(config.CACHE_DIR) < MIN_FREE) trimBehind().catch(() => {});
+  if (jobs.size && require("../lib/disk").freeBytesCached(config.CACHE_DIR) < MIN_FREE) whenShort().catch(() => {});
   for (const [dir, job] of jobs) {
     if (now - job.lastAccess > IDLE_MS) {
       stopProducers(job);

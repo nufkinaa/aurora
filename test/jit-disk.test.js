@@ -61,3 +61,34 @@ test("only the server was started again: nothing is made twice", () => {
   assert.deepEqual(pieces(dir), [0, 1, 2]);
   J.dropJob(dir);
 });
+
+// `free`: the bytes the disk says it has
+const short = async (free, fn) => {
+  const { freeBytesCached } = disk;
+  const { statfs } = fs.promises;
+  disk.freeBytesCached = () => free;
+  fs.promises.statfs = async () => ({ bavail: free, bsize: 1 });
+  try { look(); await fn(); } finally { disk.freeBytesCached = freeBytesCached; fs.promises.statfs = statfs; }
+};
+const watched = (name) => {
+  const dir = left(name, { ages: Array(80).fill(0) });
+  const job = jit.jobFor(dir, { key: name, table });
+  J.noteReader(job, 50, Date.now());
+  return dir;
+};
+
+test("a disk that runs short while people watch: the films nobody watches go first, at once", async () => {
+  cache();
+  const dir = watched("watched");
+  const old = left("old");
+  fs.utimesSync(path.join(old, J.MADE), new Date(Date.now() - 3600e3), new Date(Date.now() - 3600e3));
+  const newer = left("newer");
+  await short(5 * 1024 ** 3 - 3000, async () => {
+    await until(() => !fs.existsSync(old), "the oldest is gone", 5000);
+    await new Promise((r) => setTimeout(r, 200));
+  });
+  assert.ok(fs.existsSync(newer), "that was enough");
+  assert.equal(pieces(dir).length, 80, "and nobody's own film loses anything");
+  // and when that is not enough
+  await short(1e9, () => until(() => !fs.existsSync(newer) && pieces(dir)[0] === 50 - J.BEHIND, "both", 5000));
+});
