@@ -6,7 +6,7 @@ import {api, audienceOf, getBaseUrl, historyGeneration, Home, HeroItem, keptHome
 import {noteShown, onHouseholdChanged} from './householdLive';
 import {locksFor, Look, mergeHome, Mode, visibleMoves} from './homeMerge';
 import {syncHomeScreen} from './homeScreen';
-import {expectedAudience, markLaunch, Primed, primedSnapshot, saveSnapshot, snapshotHome, usable, whenSnapshot} from './homeSnapshot';
+import {markLaunch, paintable, Primed, primedSnapshot, saveSnapshot, snapshotHome, whenSnapshot} from './homeSnapshot';
 import {onMessage, setHomeOnScreen} from './realtime';
 import {whenSettled} from './settle';
 import {showToast} from './toast';
@@ -23,11 +23,9 @@ const FRESH_MS = 15000;
 // filtered for the audience the profile has now.
 type Snap = {home: Home; audience: string; at: number};
 function snapshotFor(profileId: string, got: Primed | undefined): Snap | null {
-  if (!got || !got.rec) return null;
-  const audience = expectedAudience(profileId, audienceOf(profileId), got.lock);
-  if (!usable(got.rec, {server: getBaseUrl(), profileId, audience, now: Date.now()})) return null;
-  const home = snapshotHome<Home>(got.rec);
-  return home ? {home, audience: got.rec.audience, at: got.rec.at} : null;
+  const rec = paintable(profileId, got);
+  const home = rec && snapshotHome<Home>(rec);
+  return home ? {home, audience: rec.audience, at: rec.at} : null;
 }
 
 const without = (h: Home, id: string): Home => ({

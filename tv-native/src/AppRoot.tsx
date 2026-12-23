@@ -37,10 +37,15 @@
 // nufurora.com first, and the house server only when nufurora.com does not
 // answer — for this run; the next launch, and every Retry, starts at the first
 // address again. The setup screen that used to ask is deleted.
-import React, {useEffect, useRef, useState} from 'react';
+//
+// WHILE THE PING IS OUT, the server of last time is taken at its word: what the boot asks about the
+// sign-in is asked beside the ping, and Home is made from this box's copy, hidden (React's Activity: made,
+// but nothing in it runs or asks). When the ping and the sign-in are fine, it only has to be shown; when
+// anything is otherwise (another server, another sign-in mode, a kids limit), it is all done again.
+import React, {Activity, useEffect, useInsertionEffect, useRef, useState} from 'react';
 import './errors'; // the global error ring, installed once
 import {clearProfileCaches} from './profileScope';
-import {markLaunch, primeSnapshot} from './homeSnapshot';
+import {markLaunch, paintable, primedSnapshot, primeSnapshot, whenSnapshot} from './homeSnapshot';
 import {disconnect, onMessage} from './realtime';
 import {showToast} from './toast';
 import {overlayOpen} from './overlay';
@@ -50,11 +55,14 @@ import {closeOverlay} from './overlay';
 import {
   api,
   ApiError,
+  believe,
   getAuthMode,
+  getBaseUrl,
   onSigninRequired,
   onPasswordResetRequired,
   onAudienceChange,
   resolveServer,
+  saidBy,
   setActiveProfile,
   setBaseUrl,
   setSession,
@@ -62,7 +70,9 @@ import {
 } from './api';
 import {noAnswer} from './authFlow';
 import {
+  loadSaid,
   loadSession,
+  saveSaid,
   saveAuthSession,
   saveServerUrl,
   saveProfile,
@@ -115,6 +125,16 @@ export type RootUi = {
 // How long the offline screen waits before it looks again (and up to half as long again, so that a
 // house of TVs does not come back in one moment).
 const LOOK_AGAIN_MS = 6000;
+// A question asked beside the ping that has no answer this long after it is asked again.
+const BESIDE_MS = 1500;
+// The sign-in is known to be fine and the hidden Home is nearly made: it is waited for this long at most.
+// (React would throw away what it has of it, and begin again.)
+const NEARLY_MS = 500;
+/** Said when what stands before it in a hidden tree is there: of all effects, this one runs in one. */
+const Made = ({done}: {done: () => void}) => {
+  useInsertionEffect(done, [done]);
+  return null;
+};
 type Stage = 'loading' | 'offline' | 'gate' | 'login' | 'home' | 'reset' | 'banned';
 // What a sign-in says beside the profile and its token: the admin wants a new
 // password picked (`typed` is the password just entered, when one was).
@@ -159,6 +179,9 @@ export default function AppRoot({ui}: {ui: RootUi}) {
   // not known yet), and a counter that remounts the app when it changes.
   const kidsRef = useRef<number | null | undefined>(undefined);
   const [epoch, setEpoch] = useState(0);
+  // The profile Home is being made for, hidden, while the server is asked.
+  const [ahead, setAhead] = useState<string | null>(null);
+  const making = useRef<{whole: Promise<void>; done: () => void} | null>(null);
 
   // Boot: restore whatever we remembered and jump to the furthest valid stage.
   // The saved server URL decides nothing: the known addresses are tried in
@@ -173,6 +196,8 @@ export default function AppRoot({ui}: {ui: RootUi}) {
     const byItself = quiet.current;
     quiet.current = false;
     if (!byItself) setStage('loading');
+    setAhead(null);
+    making.current = null;
     const none = () => {
       setStage('offline');
       setTries(n => n + 1);
@@ -181,11 +206,37 @@ export default function AppRoot({ui}: {ui: RootUi}) {
     const go = (to: Stage) => (byItself && (busy.current || overlayOpen()) ? none() : setStage(to));
     (async () => {
       markLaunch('boot');
-      const s = await loadSession();
+      const [s, said] = await Promise.all([loadSession(), loadSaid()]);
       // Home's last answer for the profile this box was in, read from storage
       // NOW, while the server is found and the profile checked — so Home can
       // draw it in its first frame (homeSnapshot.ts says when it may).
       primeSnapshot(s.profileId);
+      const who = s.profileId;
+      const closed = said?.authMode === 'closed';
+      const trusted = !byItself && !!who && !!said && said.url === s.serverUrl && (!closed || !!s.session);
+      let me: ReturnType<typeof api.me> | undefined;
+      let unlock: ReturnType<typeof api.profileTokenFromSession> | undefined;
+      let state: ReturnType<typeof api.state> | undefined;
+      const base = getBaseUrl();
+      if (trusted && alive) {
+        setBaseUrl(said.url);
+        believe(said);
+        setToken(s.token);
+        setSession(s.session);
+        setActiveProfile(who);
+        if (closed) [me, unlock] = [api.me(), api.profileTokenFromSession()];
+        else state = api.state(who);
+        for (const p of [me, unlock, state]) p?.catch(() => {}); // (heard below, or not wanted any more)
+        whenSnapshot(who).then(got => {
+          if (!alive || stageRef.current !== 'loading' || !paintable(who, got)) return;
+          let done = () => {};
+          const whole = new Promise<void>(r => (done = r));
+          making.current = {whole, done};
+          whole.then(() => markLaunch('made'));
+          markLaunch('kept');
+          setAhead(who);
+        });
+      }
       // No saved URL is not a special case any more: the addresses are in code.
       setLoadingNote('');
       const live = await Promise.race([
@@ -198,6 +249,7 @@ export default function AppRoot({ui}: {ui: RootUi}) {
       markLaunch('server', live ? 'found' : 'none');
       if (!alive) return;
       if (!live) {
+        setBaseUrl(base);
         setLocal(s);
         // A banned address is refused by the server's HTTP side as well, so
         // "Try again" on the ban screen finds no server: that is still the
@@ -213,6 +265,21 @@ export default function AppRoot({ui}: {ui: RootUi}) {
       setToken(s.token);
       setSession(s.session);
       const mode = getAuthMode(); // captured by the ping that found the server
+      const says = saidBy(live);
+      if (says) {
+        const now = {url: live, authMode: says.authMode, imgBlur: says.imgBlur, hosts: says.hosts};
+        if (JSON.stringify(now) !== JSON.stringify(said)) saveSaid(now);
+      }
+      // What was asked beside the ping counts when it was this server and this sign-in mode, and the server
+      // did answer (a refusal is an answer).
+      const same = trusted && live === said.url && mode === said.authMode;
+      const had = <T,>(p: Promise<T> | undefined, ask: () => Promise<T>): Promise<T> =>
+        p && same
+          ? Promise.race([p, new Promise<never>((_, no) => setTimeout(no, BESIDE_MS))]).catch(e => {
+              if (e instanceof ApiError && e.status) throw e;
+              return ask();
+            })
+          : ask();
       // THE FORCED RESET SURVIVES A RELAUNCH — because the SERVER says so
       // (lib/resetgate.js): the credentials this TV holds are restricted until
       // a new password is saved, /api/me answers {passwordResetRequired,
@@ -224,13 +291,17 @@ export default function AppRoot({ui}: {ui: RootUi}) {
       // server lets the profile in.
       const owed = await loadMustReset();
       if (!alive) return;
-      const land = (profileId: string, forced = false) => {
+      const land = async (profileId: string, forced = false) => {
         if (forced) {
           setReset({profileId, typed: null});
           go('reset');
         } else {
           if (owed) saveMustReset(null);
+          // (Home was made for somebody else's limit, or for another server: made again)
+          if (!paintable(profileId, primedSnapshot(profileId))) setEpoch(n => n + 1);
           markLaunch('profile');
+          if (making.current && profileId === who) await Promise.race([making.current.whole, new Promise<void>(r => setTimeout(() => r(), NEARLY_MS))]);
+          if (!alive) return;
           go('home');
         }
       };
@@ -249,7 +320,7 @@ export default function AppRoot({ui}: {ui: RootUi}) {
       if (mode === 'closed') {
         if (s.session) {
           try {
-            const who = await api.me();
+            const who = await had(me, api.me);
             if (!alive) return;
             // A must-reset session: alive, restricted, and all the
             // new-password screen needs (it saves with it and is handed the
@@ -264,7 +335,7 @@ export default function AppRoot({ui}: {ui: RootUi}) {
             if (who.user) {
               let t: {profileId: string; token: string | null};
               try {
-                t = await api.profileTokenFromSession();
+                t = await had(unlock, api.profileTokenFromSession);
               } catch (e) {
                 // held back until a new password is set: the session is
                 // alive, and it is all the new-password screen needs
@@ -301,7 +372,8 @@ export default function AppRoot({ui}: {ui: RootUi}) {
       // the gate instead so the user re-enters the profile properly.
       if (s.profileId) {
         try {
-          await api.state(s.profileId); // 200 = profile accessible with this token
+          const pid = s.profileId;
+          await had(state, () => api.state(pid)); // 200 = profile accessible with this token
           if (!alive) return;
         } catch (err) {
           if (!alive) return;
@@ -721,6 +793,7 @@ export default function AppRoot({ui}: {ui: RootUi}) {
   }, [stage]);
 
   const {Frame, Loading, Offline, Banned, Gate, SignIn, NewPassword, Main} = ui;
+  const inside = stage === 'home' ? session.profileId : stage === 'loading' ? ahead : null;
   return (
     <Frame>
       {stage === 'loading' ? <Loading note={loadingNote} /> : null}
@@ -736,10 +809,13 @@ export default function AppRoot({ui}: {ui: RootUi}) {
         />
       ) : null}
       {stage === 'banned' ? <Banned reason={banReason} onRetry={() => setBoot(n => n + 1)} /> : null}
-      {stage === 'home' && session.profileId ? (
-        <AppContext.Provider value={{profileId: session.profileId, switchProfile}}>
-          <Main key={`main-${epoch}`} />
-        </AppContext.Provider>
+      {inside ? (
+        <Activity key={inside} mode={stage === 'home' ? 'visible' : 'hidden'}>
+          <AppContext.Provider value={{profileId: inside, switchProfile}}>
+            <Main key={`main-${epoch}`} />
+            {making.current ? <Made done={making.current.done} /> : null}
+          </AppContext.Provider>
+        </Activity>
       ) : null}
     </Frame>
   );
