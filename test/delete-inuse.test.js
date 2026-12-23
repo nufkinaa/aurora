@@ -179,6 +179,36 @@ test("of a library folder inside another one only the show goes that was deleted
   assert.deepEqual([a, b].map((f) => fs.existsSync(f)), [false, true]);
 });
 
+test("a film that goes out over one long request is in use until that request ends, not for its first five minutes", async (t) => {
+  t.mock.timers.enable({ apis: ["Date", "setInterval"], now: Date.now() });
+  const f = writeVideo(path.join(movies, "Long Film (2019)", "Long Film (2019).mkv"), 6);
+  fs.truncateSync(f, 64 * 1024 * 1024); // more than the line between them holds
+  scanner.scan();
+  const id = scanner.idForPath(f);
+  for (const route of ["video", "download"]) {
+    const res = await new Promise((done, fail) => require("http").get(`${base}/stream/${route}/${id}`, done).on("error", fail));
+    res.pause();
+    t.mock.timers.tick(8 * 60 * 1000);
+    assert.equal(inuse.streamingNow(id), true, `/stream/${route}: still playing after eight minutes`);
+    const refused = await call("DELETE", `/api/admin/library/movie/${id}`, { headers: admin });
+    assert.equal(refused.status, 409);
+    assert.equal(fs.existsSync(f), true);
+    res.destroy();
+    await new Promise((r) => setTimeout(r, 200));
+    t.mock.timers.tick(4 * 60 * 1000);
+    assert.equal(inuse.streamingNow(id), true, "(they may only have skipped, or lost the line)");
+    t.mock.timers.tick(2 * 60 * 1000);
+    assert.equal(inuse.streamingNow(id), false, "gone for five minutes");
+  }
+  // a client that left while the route was still looking something up
+  await new Promise((done) => {
+    const srv = require("http").createServer((req, res) => res.once("close", () => { inuse.hold(id, res); srv.close(done); req.socket.destroy(); }));
+    srv.listen(0, "127.0.0.1", () => { const q = require("http").get({ port: srv.address().port, host: "127.0.0.1" }); q.on("error", () => {}); setTimeout(() => q.destroy(), 50); });
+  });
+  t.mock.timers.tick(6 * 60 * 1000);
+  assert.equal(inuse.streamingNow(id), false, "not in use for ever");
+});
+
 test("the in-use check finds a file by any spelling of its path (case on Windows), and only files inside a folder count for it", () => {
   const fileinuse = S("lib/fileinuse");
   const f = writeVideo(path.join(movies, "Spelled Film (2021)", "Spelled Film (2021).mkv"), 4);
@@ -196,7 +226,7 @@ test("the in-use check finds a file by any spelling of its path (case on Windows
   assert.equal(fileinuse.folderInUse(path.dirname(f)), false);
 });
 
-test("smart cleanup postpones a watched episode someone is playing, and cleans it on a later check", async () => {
+test("smart cleanup postpones a watched episode someone is playing, that is being moved or that the admin keeps, and cleans it on a later check", async () => {
   const dir = path.join(shows, "Smart Show", "Season 01");
   const ep3 = writeVideo(path.join(dir, "Smart Show S01E03.mkv"), 5);
   scanner.scan();
@@ -221,8 +251,24 @@ test("smart cleanup postpones a watched episode someone is playing, and cleans i
   assert.deepEqual(r.cleaned, []);
   assert.equal(fs.existsSync(ep3), true, "not from under a viewer");
 
-  // later: nobody on it any more, the next hourly look cleans it
+  // nobody on it any more, but the show is on its way to another drive
   stopPlaying(id3);
+  const arrived = S("lib/busyfiles").register((abs) => (abs.startsWith(path.join(shows, "Smart Show")) ? "being moved to another drive" : null));
+  r = await smartclean.sweep();
+  assert.deepEqual(r.cleaned, [], "not out of a move");
+  assert.equal(fs.existsSync(ep3), true);
+  arrived();
+
+  // the admin pressed "Always keep it" on the show
+  const untouched = S("media/untouched");
+  const { show } = epIds("Smart Show");
+  untouched.pin(show.id, true, { name: "Smart Show", kind: "show" });
+  r = await smartclean.sweep();
+  assert.deepEqual(r.cleaned, [], "kept is kept");
+  assert.equal(fs.existsSync(ep3), true);
+  untouched.pin(show.id, false);
+
+  // later: the next hourly look cleans it
   r = await smartclean.sweep();
   assert.equal(r.cleaned.length, 1);
   assert.equal(fs.existsSync(ep3), false);

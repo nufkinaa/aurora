@@ -14,21 +14,24 @@ const AT_ONCE = 8;
 // marked (`gone`: since when) and deleted in place.
 const sweep = async (entries, fileOf, { now = Date.now(), stat = fs.promises.stat, roots = require("./libroots") } = {}) => {
   const keys = Object.keys(entries);
+  // A drive that does not answer is not asked: each question would wait for ever, on one
+  // of the few threads that read files for everybody.
+  const missing = () => roots.missing().map((r) => r.dir);
+  const away = missing();
   const seen = new Map(); // key -> is it there? (undefined: cannot say)
   let i = 0;
   await Promise.all(Array.from({ length: AT_ONCE }, async () => {
     while (i < keys.length) {
       const k = keys[i++];
       const file = entries[k] && fileOf(k, entries[k]);
-      if (!file) continue;
+      if (!file || (away.length && roots.isUnder(file, away))) continue;
       try { await stat(file); seen.set(k, true); } catch (e) { if (e && (e.code === "ENOENT" || e.code === "ENOTDIR")) seen.set(k, false); }
     }
   }));
   const out = { gone: 0, forgotten: [], changed: [] };
-  const away = roots.missing().map((r) => r.dir);
   const all = roots.roots().map((r) => r.dir);
   const live = all.filter((dir) => [...seen].some(([k, there]) => there && roots.isUnder(fileOf(k, entries[k] || {}) || "", [dir])));
-  const silent = [...away, ...all.filter((dir) => !live.includes(dir))];
+  const silent = [...away, ...missing(), ...all.filter((dir) => !live.includes(dir))];
   for (const [k, there] of seen) {
     const e = entries[k];
     if (!e) continue;

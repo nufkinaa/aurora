@@ -525,6 +525,17 @@ test("the same episode asked for twice (another copy, same quality) is one downl
   const job = jobOf(one.job.id);
   assert.deepEqual(job.also, ["cccccccccccc"]);
   assert.equal(job.smart, false, "a person asked for it: it is theirs to keep, no tidy-up");
+  // …and the very same copy (the first in everybody's list) is no different
+  await reset();
+  engine.define(A);
+  const s = downloads.create({ ...base, infoHash: A, profile: "aaaaaaaaaaaa", smart: true, auto: "next" });
+  const h = downloads.create({ ...base, infoHash: A, profile: "cccccccccccc" });
+  assert.equal(h.duplicate, true);
+  assert.equal(jobOf(s.job.id).smart, false, "asked for by hand: no tidy-up");
+  assert.deepEqual(jobOf(s.job.id).also, ["cccccccccccc"], "they hear when it is there");
+  downloads.create({ ...base, infoHash: A, profile: "dddddddddddd", smart: true, auto: "next" });
+  assert.equal(jobOf(s.job.id).smart, false, "a later smart request does not take it back");
+  assert.deepEqual(jobOf(s.job.id).also, ["cccccccccccc"], "nobody hears of what they did not ask for");
   // a different quality is a different copy, on purpose
   const four = downloads.create({ ...base, infoHash: HASH("c"), quality: "2160p", profile: "cccccccccccc" });
   assert.ok(!four.duplicate);

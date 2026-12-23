@@ -246,10 +246,15 @@ test("a library folder inside another one is no title of the outer one", () => {
   put(inner, "Gamma", "Season 1", "Gamma S01E01.mkv");
   const kids = path.join(inner, "Kids");
   H.config.LIBRARIES.shows.push(kids);
-  put(kids, "Delta", "Delta S01E01.mkv");
+  const delta = put(kids, "Delta", "Season 1", "Delta S01E01.mkv");
+  const words = put(kids, "Delta", "Delta S01E01.en.srt");
   scanner.scan();
   assert.deepEqual(scanner.index.movies.map((m) => m.title), ["Alpha"], "(deleting it would have deleted every show)");
   assert.deepEqual(scanner.index.shows.map((s) => s.title), ["Delta", "Gamma"]);
+  // and what is asked by a file's path is asked of the inner one ("Always keep it" follows its show by this)
+  assert.equal(scanner.showIdAt(delta), scanner.index.shows[0].id);
+  assert.equal(scanner.ownIdOf(delta), scanner.idForPath(delta));
+  assert.deepEqual(scanner.subtitleFilesOf(delta).map((s) => s.path), [words]);
 });
 
 test("a film called by a year is not of that year", () => {

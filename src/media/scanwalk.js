@@ -23,7 +23,7 @@
 //     at:    when it was begun
 //     dirs:  { [folder]: [[name, kind], ...] }   kind 1 folder, 2 file, 0 other
 //     dirAt: { [folder]: mtimeMs }               (folders it could read)
-//     files: { [file]: [size, mtimeMs] }         (statExts only)
+//     files: { [file]: [size, mtimeMs, born] }   (statExts only; born: when this copy was made)
 //     sums:  { [folder]: digest }                of its listing and its files' sizes and dates
 //     hash:  the digest of all of them (equal: nothing on disk changed)
 //     devs:  { [root]: device }                  of the roots that hold anything (lib/libroots.js)
@@ -64,7 +64,7 @@ const reader = ({ movies = [], shows = [], statExts = [], prev = null, skipUncha
     calls.stat++;
     try {
       const st = fs.statSync(abs);
-      files[abs] = [st.size, st.mtimeMs];
+      files[abs] = [st.size, st.mtimeMs, Math.floor(st.birthtimeMs)];
     } catch (e) {
       if (!GONE.test(e.code) && !out.unread.includes(dir)) out.unread.push(dir);
     }

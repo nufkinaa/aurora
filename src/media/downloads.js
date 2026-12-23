@@ -662,8 +662,20 @@ const create = (fields) => {
     (j) => j.infoHash === infoHash && j.fileIdx === (fileIdx || 0) &&
       !["error", "declined", "canceled"].includes(j.status)
   );
+  // A further person asks for what is on its way already: they hear when it lands too,
+  // and a person's request makes a smart one theirs to keep (no tidy-up).
+  const join = (j) => {
+    if (smart) return false;
+    let changed = false;
+    if (j.smart) { j.smart = false; j.auto = null; changed = true; }
+    const who = profile ? String(profile).slice(0, 24) : null;
+    if (who && who !== j.profile && LIVE_STATUSES.includes(j.status) && !(j.also || []).includes(who)) { (j.also = j.also || []).push(who); changed = true; }
+    return changed;
+  };
   if (dupe) {
+    const changed = join(dupe);
     if (!smart && asleep(dupe)) wake(dupe);
+    else if (changed) { store.save(); broadcast(dupe); pump(); }
     return { job: publicJob(dupe), duplicate: true };
   }
   // …or the exact file some job is already fetching as its SECOND source.
@@ -671,20 +683,19 @@ const create = (fields) => {
     (j) => j.status === "downloading" && j.attempts && j.attempts[1] &&
       j.attempts[1].infoHash === infoHash && (j.attempts[1].fileIdx || 0) === (fileIdx || 0)
   );
-  if (racing) return { job: publicJob(racing), duplicate: true };
+  if (racing) {
+    if (join(racing)) { store.save(); broadcast(racing); }
+    return { job: publicJob(racing), duplicate: true };
+  }
   // …or the same TITLE at the same resolution, already on its way from another copy
   // (two people pressing Download on one episode): one download, not two copies in the
-  // library. The second person hears when it lands too; a person's request makes a
-  // smart one theirs to keep (no tidy-up).
+  // library.
   const sameTitle = !replaces && imdbId && store.data.find((j) =>
     LIVE_STATUSES.includes(j.status) && !j.replaces && j.imdbId && String(j.imdbId).toLowerCase() === String(imdbId).toLowerCase() &&
     j.type === type && (type !== "show" || (Number(j.season) === Number(season) && Number(j.episode) === Number(episode))) &&
     dlfallback.resolutionOf(j.quality) === dlfallback.resolutionOf(quality));
   if (sameTitle) {
-    let changed = false;
-    if (!smart && sameTitle.smart) { sameTitle.smart = false; sameTitle.auto = null; changed = true; }
-    const who = profile ? String(profile).slice(0, 24) : null;
-    if (who && who !== sameTitle.profile && !(sameTitle.also || []).includes(who)) { (sameTitle.also = sameTitle.also || []).push(who); changed = true; }
+    const changed = join(sameTitle);
     // (that one waits for tomorrow, and this person found a copy that is there now)
     if (!smart && asleep(sameTitle)) wake(sameTitle, { infoHash, fileIdx, quality, sizeBytes, provider, seeders, release });
     else if (changed) { store.save(); broadcast(sameTitle); pump(); }

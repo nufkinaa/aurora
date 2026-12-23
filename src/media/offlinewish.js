@@ -140,6 +140,10 @@ const list = (profileId, deviceId = null) =>
 
 const findOwn = (profileId, id) => data().find((w) => w.id === id && w.profileId === profileId) || null;
 
+// The library files a device has yet to fetch: ready for it, and not saved by it. One that has
+// been away longer than `ms` is not counted on. -> Set of library ids
+const toFetch = (ms) => new Set(data().filter((w) => w.state === "ready" && w.libraryId && deps.now() - (w.readyAt || 0) < ms).map((w) => w.libraryId));
+
 // Cancel / Dismiss. A copy the server was preparing only for this wish stops
 // (offline.cancel counts the people waiting for it). A season wish takes its unsaved
 // episodes with it.
@@ -397,6 +401,7 @@ module.exports = {
   landed: (...a) => ensure() && landed(...a),
   ended: (...a) => ensure() && ended(...a),
   prune: () => ensure() && prune(),
+  toFetch: (...a) => ensure() && toFetch(...a),
   MAX_PER_PROFILE,
   _internals: {
     realDeps,

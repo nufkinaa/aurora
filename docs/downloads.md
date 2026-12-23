@@ -178,9 +178,11 @@ by itself.
 
 - **By itself**: only an episode Aurora fetched by itself, two days after its person
   finished it and went on (twelve hours when the drive is nearly full). It stays longer
-  while somebody else is in the middle of it or up to eight episodes before it, and always
+  while somebody else is in the middle of it, somebody is up to eight episodes before it
+  (its own person too, watching the show again) or a device is still to save it, and always
   when somebody asked for it by hand. Each person can switch this off ("Tidy up after me").
 - **Never by itself**: films, whatever people asked for, and a show's first episode, so
   that the next person can begin.
 - **When you say so**: Admin → Library → "Make room" offers what nobody watched for the
-  number of days set there, films and episodes alike, the first ones included.
+  number of days set there, films and episodes alike, the first ones included. Not the
+  next eight episodes of a show somebody is watching, nor what a device is still to save.

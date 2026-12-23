@@ -1352,11 +1352,11 @@ const rootFolders = (root) => {
 };
 // The device a library folder was on when it last held anything (lib/libroots.js)
 const rootDev = (root) => (lastSnap && lastSnap.devs ? lastSnap.devs[root] : undefined);
-// A library file's { size, mtimeMs } as the last walk saw it, or null when the walk did not
+// A library file's { size, mtimeMs, born } as the last walk saw it, or null when the walk did not
 // date it (not a video / extra / subtitle, not in the library).
 const walkedStat = (absPath) => {
   const f = lastSnap && lastSnap.files[absPath];
-  return f ? { size: f[0], mtimeMs: f[1] } : null;
+  return f ? { size: f[0], mtimeMs: f[1], born: f[2] || 0 } : null;
 };
 
 // Run fn with the last walk's dates standing in for the disk (the background work
@@ -1564,15 +1564,24 @@ const findById = (id) => {
 
 const resolve = (id) => registry.get(id) || registry.get(byPath.get(seconds.get(id))) || null;
 
+// The library folder this path is in: of two inside each other the inner one (innerRoots).
+const rootAt = (abs, roots) => {
+  const { isUnder } = require("../lib/libroots");
+  return (roots || []).filter((r) => isUnder(abs, [r])).sort((a, b) => b.length - a.length)[0] || null;
+};
+
 // The id a library video's path has of its own: what its addresses carried before a
 // pin (media/idpins.js) gave the file the title's old id. -> id | null
 const ownIdOf = (videoAbs) => {
-  if (!videoAbs) return null;
-  const libroots = require("../lib/libroots");
-  for (const root of [...(config.LIBRARIES.movies || []), ...(config.LIBRARIES.shows || [])]) {
-    if (libroots.isUnder(videoAbs, [root])) return makeId("video", relTo(root, videoAbs));
-  }
-  return null;
+  const root = videoAbs && rootAt(videoAbs, [...(config.LIBRARIES.movies || []), ...(config.LIBRARIES.shows || [])]);
+  return root ? makeId("video", relTo(root, videoAbs)) : null;
+};
+
+// The id of the show folder this episode is in. Of a series in two folders the listing has
+// one id (mergeDuplicateShows), and which one changes with the number of episodes. -> id | null
+const showIdAt = (abs) => {
+  const root = rootAt(abs, config.LIBRARIES.shows);
+  return root ? makeId("show", relTo(root, abs).split(path.sep)[0]) : null;
 };
 
 // A library video's subtitle FILES as the disk has them now, by the rules the
@@ -1583,14 +1592,10 @@ const subtitleFilesOf = (videoAbs) => {
   if (!videoAbs || building) return [];
   const dir = path.dirname(videoAbs);
   const extraDirs = [];
-  const libroots = require("../lib/libroots");
-  for (const root of config.LIBRARIES.shows || []) {
-    if (!libroots.isUnder(videoAbs, [root])) continue;
-    const rel = relTo(root, dir);
-    const first = rel.split(path.sep)[0];
-    if (first && first !== rel) extraDirs.push(path.join(root, first));
-    break;
-  }
+  const root = rootAt(videoAbs, config.LIBRARIES.shows);
+  const rel = root ? relTo(root, dir) : "";
+  const first = rel.split(path.sep)[0];
+  if (first && first !== rel) extraDirs.push(path.join(root, first));
   try {
     return findSubtitleFiles(dir, path.basename(videoAbs), extraDirs).map((f) => {
       const abs = path.join(f.dir, f.file);
@@ -1622,6 +1627,7 @@ module.exports = {
   resolve,
   subtitleFilesOf,
   ownIdOf,
+  showIdAt,
   idForPath,
   otherVideosOf,
   filmCopiesOf,
