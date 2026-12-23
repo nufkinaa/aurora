@@ -224,3 +224,19 @@ test("one address cannot use up everybody's Google sign-ins on the website", asy
     } finally { google.mockActive = () => false; }
   });
 });
+
+// ---------- signed out means out ----------
+
+test("signing in on a browser that is signed in leaves one device in the list, not two", async () => {
+  await withServer("closed", async (call) => {
+    await addProfile("p-dan", { username: "dan", password: "dans-pass", googleSub: "g-dan" });
+    const login = { username: "dan", password: "dans-pass" };
+    const first = await call("POST", "/api/auth/login", login, WEB);
+    const second = await call("POST", "/api/auth/login", login, { ...WEB, Cookie: cookieOf(first) });
+    assert.deepEqual(sessions.listFor("p-dan").map((s) => s.key), [sessions._internals.hash(second.body.session)]);
+    // a TV's own cookie is no sign of what it holds (its sign-in is the X-Session)
+    const tv = await call("POST", "/api/auth/login", login, TV);
+    await call("POST", "/api/auth/login", login, { ...TV, Cookie: cookieOf(tv) });
+    assert.equal(sessions.listFor("p-dan").length, 3);
+  });
+});

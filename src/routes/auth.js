@@ -45,6 +45,13 @@ const adminNameFor = (req) => (authmodeLib().get() !== "closed" || sessionFor(re
 // A new sign-in session, remembering what asked and how the person proved it.
 const newSession = (req, profileId, via) =>
   sessions.create(profileId, { ip: realtime.clientIp(req), device: deviceOf(req), kind: appKind(req), via, visit: visitOnly(req) });
+// A browser holds one sign-in at a time: the one its cookie still held ends with the next
+// (as in authz.wallSession), or it stays in the person's list of devices for 90 days.
+const giveCookie = (req, res, sid) => {
+  const old = appKind(req) === "web" ? readCookie(req) : null;
+  if (old && old !== sid) sessions.revoke(old);
+  setSessionCookie(req, res, sid);
+};
 
 // Children mode is on for the account: its sign-in stays as it is until a grown-up
 // leaves it (lib/kids.js refuses the same on /api/profiles/:id/*).
@@ -137,7 +144,7 @@ router.post("/api/auth/login", async (req, res) => {
     return res.status(401).json({ error: result.error, ...(result.code ? { code: result.code } : {}) });
   }
   const sid = newSession(req, result.profileId, "password");
-  setSessionCookie(req, res, sid);
+  giveCookie(req, res, sid);
   profiles.recordAccess(result.profileId, { ip, device: deviceOf(req) });
   res.json({
     ok: true,
@@ -1025,7 +1032,7 @@ router.post("/api/auth/reset/complete", async (req, res) => {
   }
   authlog.add("password-reset", { profileId: p.id, via: t.via, ip, device: logDevice(req), others });
   const sid = newSession(req, p.id, "reset");
-  setSessionCookie(req, res, sid);
+  giveCookie(req, res, sid);
   profiles.recordAccess(p.id, { ip, device: deviceOf(req) });
   res.json({
     ok: true,
