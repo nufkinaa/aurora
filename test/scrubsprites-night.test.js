@@ -12,6 +12,7 @@ const path = require("path");
 const scanner = require("../src/media/scanner");
 const metadata = require("../src/media/metadata");
 const cpuwork = require("../src/media/cpuwork");
+const libroots = require("../src/lib/libroots");
 const sprites = require("../src/media/scrubsprites");
 const { deps, queue, memo, failures, keyOf, sweep } = sprites._internals;
 
@@ -131,6 +132,20 @@ test("pictures a power cut damaged are thrown away when somebody asks for them, 
   await sprites.pump();
   assert.deepEqual(ran, ["a.mkv"]);
   assert.equal(sprites.answerFor("a").ready, true);
+});
+
+test("a library drive that is off at night: nothing is started for its films, and they get their pictures the same night when it is back", async (t) => {
+  scanner.index.movies = [film("usb/a", 1), film("usb/b", 2), film("c", 3)];
+  let off = true;
+  const under = libroots.under;
+  libroots.under = (p) => off && p.includes("/usb/");
+  t.after(() => { libroots.under = under; });
+  onRun = (file, child) => { if (off && file.includes("usb")) { setImmediate(() => child.emit("close", 1)); return "handled"; } return null; };
+  await sprites.pump();
+  assert.deepEqual(ran, ["c.mkv"]);
+  off = false;
+  await sprites.pump();
+  assert.deepEqual(ran, ["c.mkv", "a.mkv", "b.mkv"]);
 });
 
 test("a nearly full disk: no pictures are made until there is room again, and what landed keeps its place", async () => {

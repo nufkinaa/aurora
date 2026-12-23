@@ -345,12 +345,14 @@ const libraryVideos = () => {
 };
 // Those without pictures, one after the other. What is made is known from the folder's list,
 // read once: an index read per title was 20,000 files for every picture made, on the main thread.
+// (On a drive that is switched off: nothing tonight, and no failure that would cost it a day.)
 const unmade = async function* () {
+  const { under } = require("../lib/libroots");
   const made = new Set(await fs.promises.readdir(baseDir()).catch(() => []));
   let n = 0;
   for (const v of libraryVideos()) {
     if (++n % 200 === 0) await breathe();
-    if (!made.has(keyOf(v.path, v.at)) && wantsPictures(v.id)) yield v.id;
+    if (!made.has(keyOf(v.path, v.at)) && wantsPictures(v.id) && !under(v.path)) yield v.id;
   }
 };
 
