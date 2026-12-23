@@ -1276,8 +1276,6 @@ let homeKept: Kept<Home> | null = null;
  *  it for the next launch), when `value` is that answer. */
 export const keptHomeText = (profileId: string, value: Home): string | null =>
   homeKept && homeKept.who === profileId && homeKept.value === value ? homeKept.text : null;
-/** The Home this device holds of `profileId`: nothing is asked. */
-export const homeNow = (profileId: string): Home | null => (homeKept?.who === profileId ? homeKept.value : null);
 let libraryKept: Kept<Library> | null = null;
 // NEVER MORE THAN ONE /api/home IN FLIGHT (docs/operations.md): a second ask
 // while the first is on its way — a return to Home during a library refresh —
@@ -1327,6 +1325,8 @@ const readLibrary = (): Promise<Library> =>
   readKept<Library>('/api/library', libraryKept, k => {
     libraryKept = k;
   });
+/** The Home this device holds of `profileId`: nothing is asked. */
+export const homeNow = (profileId: string): Home | null => (homeKept?.who === profileId ? homeKept.value : null);
 // The posters of one kind (the server's `?slim=1`): what a list draws, sorts and filters by. Asked again
 // it is a 304, so ten thousand titles are carried and read once, and kept once.
 const shelves = new Map<string, {who: string | null; etag: string | null; items: HeroItem[]}>();
