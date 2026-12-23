@@ -507,6 +507,10 @@ const { viewerOf } = require("../lib/viewer");
 // The version of a file a jit segment URL names (&m=): its mtime, base 36, and a letter
 // for how its pieces are made (another one when that changes: browsers keep them).
 const segVersion = (st) => `${Math.floor(st.mtimeMs).toString(36)}-b`;
+// Which cut a jit address is about (jit.cutOf) is what it names, also when this file has been
+// refused that one since: whoever asks is in the film, and all their lists and pieces are of one
+// cut. And the name of its folder.
+const jitDir = (key, v, fmt, audio, tag, cut) => path.join(configLib().CACHE_DIR, "jit", ladder.dirName(key, v, fmt, audio, tag) + (cut ? `-${cut}` : ""));
 
 // The file's segment table (cached by jit; read from the file when it is not).
 // (the index is read with async reads: on a sleeping hard disk a read of
@@ -536,7 +540,7 @@ const libraryTable = async (entry, key, size) => {
 // server, a few starts a minute, the producer stops by itself).
 // (`at`: where the player begins when the request itself says so — a native
 // player's ?start=, which can send no header of its own)
-const warmStart = async (req, { entry, key, table, fmt, rungs = null, name = null, at = null }) => {
+const warmStart = async (req, { entry, key, table, fmt, cut = null, rungs = null, name = null, at = null }) => {
   const hint = ladder.parseStartHint(req.get("x-aurora-start")) || (Number.isFinite(at) ? { at, kbps: 0, v: null } : null);
   if (!hint) return;
   try {
@@ -549,14 +553,15 @@ const warmStart = async (req, { entry, key, table, fmt, rungs = null, name = nul
       v = (named || rungs[Math.max(0, ladder.startRung(rungs, hint.kbps))]).name;
     }
     const audio = ladder.audioFromQuery(req.query.a);
-    const k = jit.segmentAt(table.table, hint.at);
+    const view = jit.cutOf(table, cut);
+    const k = jit.segmentAt(view.table, hint.at);
     if (k < 0) return;
     const sound = await soundFor(entry.path, audio, req.query.snd);
-    let dir = path.join(require("../config").CACHE_DIR, "jit", ladder.dirName(key, v, fmt, audio, sound.tag));
+    let dir = jitDir(key, v, fmt, audio, sound.tag, cut);
     let input = { url: entry.path, extra: [], fmt, vtagHvc1: req.query.vtag === "hvc1", audio, sound };
     let hw = false;
     if (v !== "copy") {
-      if (jit.encodeDeclined(key)) return;
+      if (jit.encodeDeclined(key, cut)) return;
       const use = await ladder.useHw({ key, dir, input: entry.path, jit });
       input = await ladder.encInput(input, { key, name: v, fmt, audio, jit, label: path.basename(entry.path), hw: use.hw, why: use.why, sound });
       if (!input) return;
@@ -564,7 +569,7 @@ const warmStart = async (req, { entry, key, table, fmt, rungs = null, name = nul
       if (hw) dir += "-hw";
       if (input.enc.early) dir += "-early";
     }
-    jit.warmSegment(dir, jit.jobFor(dir, table, { enc: v !== "copy", hw }), input, k);
+    jit.warmSegment(dir, jit.jobFor(dir, view, { enc: v !== "copy", hw }), input, k);
   } catch {}
 };
 
@@ -588,7 +593,9 @@ router.get("/stream/transcode/:id/jit/master.m3u8", async (req, res) => {
     const table = await timed(res, "table", () => libraryTable(entry, key, st.size));
     if (!table) return res.status(404).send("No usable index in this file");
     const sound = await soundFor(entry.path, ladder.audioFromQuery(req.query.a), req.query.snd);
-    const m = await timed(res, "ladder", () => ladder.master(table, { key, input: entry.path, query: req.query, jit, sound }));
+    const fmt = req.query.seg === "fmp4" ? "fmp4" : null;
+    const cut = jit.cutFor(table, { encoded: req.query.top === "h264", rungs: true });
+    const m = await timed(res, "ladder", () => ladder.master(table, { key, input: entry.path, query: req.query, jit, sound, cut }));
     if (!m.text) {
       // (busy — not "this file cannot be encoded": say when to ask again, as every stream route does)
       if (m.status === 503) res.setHeader("Retry-After", "5");
@@ -597,7 +604,7 @@ router.get("/stream/transcode/:id/jit/master.m3u8", async (req, res) => {
     res.setHeader("Content-Type", "application/vnd.apple.mpegurl");
     res.setHeader("Cache-Control", "no-cache");
     res.send(m.text);
-    warmStart(req, { entry, key, table, fmt: req.query.seg === "fmp4" ? "fmp4" : null, rungs: m.rungs });
+    warmStart(req, { entry, key, table, fmt, cut, rungs: m.rungs });
   } catch (err) {
     res.status(500).send(err.message);
   }
@@ -635,14 +642,18 @@ router.get("/stream/transcode/:id/jit/index.m3u8", async (req, res) => {
     const v = ladder.renditionFromQuery(req.query.v);
     const audio = ladder.audioFromQuery(req.query.a);
     const sound = await soundFor(entry.path, audio, req.query.snd);
+    // (named by the master this playlist is a rendition of; one asked for by itself has no other
+    // to agree with: a master always names v, and Apple's player asks for every one by itself)
+    const alone = req.query.cut == null && (!!fmt || req.query.v == null);
+    const cut = alone ? jit.cutFor(table, { encoded: v !== "copy" }) : jit.cutFromQuery(req.query.cut);
     if (v !== "copy") {
-      if (jit.encodeDeclined(key)) return res.status(404).send("This file cannot be re-encoded on the full timeline");
+      if (jit.encodeDeclined(key, cut)) return res.status(404).send("This file cannot be re-encoded on the full timeline");
       if (!(await ladder.hasRendition(key, entry.path, v))) return res.status(404).send("No such rendition of this file");
       // no encoder free: say so now, before the player commits to the rendition
       // (&need=1: the master playlist offered this rung because the full
       // encode did not fit — it is this viewer's only way to play)
       // (a rendition the graphics card would make costs the CPU a sliver)
-      const onCard = (await ladder.useHw({ key, dir: path.join(configLib().CACHE_DIR, "jit", ladder.dirName(key, v, fmt, audio, sound.tag)), input: entry.path, jit })).hw;
+      const onCard = (await ladder.useHw({ key, dir: jitDir(key, v, fmt, audio, sound.tag, cut), input: entry.path, jit })).hw;
       if (!jit.encodeRoom(key, v === "h264" || req.query.need === "1", onCard ? ladder.HW_COST : 0)) {
         try { require("../lib/signals").hit("no-encoder", "rendition"); } catch {}
         res.setHeader("Retry-After", "5");
@@ -652,16 +663,16 @@ router.get("/stream/transcode/:id/jit/index.m3u8", async (req, res) => {
     // &m=: which version of the file the segments were cut from (its mtime) —
     // so a segment URL names bytes that never change, and may be kept by the
     // player's own cache (see the segment route); the routes ignore it otherwise
-    const suffix = `?v=${v}${fmt ? "&seg=fmp4" : ""}${req.query.vtag === "hvc1" ? "&vtag=hvc1" : ""}${audio ? `&a=${audio}` : ""}${sound.tag ? "&snd=mc" : ""}${v !== "copy" && req.query.need === "1" ? "&need=1" : ""}&m=${segVersion(st)}`;
+    const suffix = `?v=${v}${fmt ? "&seg=fmp4" : ""}${req.query.vtag === "hvc1" ? "&vtag=hvc1" : ""}${audio ? `&a=${audio}` : ""}${sound.tag ? "&snd=mc" : ""}${v !== "copy" && req.query.need === "1" ? "&need=1" : ""}${cut ? `&cut=${cut}` : ""}&m=${segVersion(st)}`;
     res.setHeader("Content-Type", "application/vnd.apple.mpegurl");
     res.setHeader("Cache-Control", "no-cache");
     // a native player's own start point (EXT-X-START: jit.playlistStart)
     const start = jit.playlistStart(req.query, { ua: req.get("user-agent"), durationSec: table.durationSec });
-    res.send(jit.playlistText(table, suffix, fmt, { start }));
+    res.send(jit.playlistText(jit.cutOf(table, cut), suffix, fmt, { start }));
     // (the server's side of this start, for the start-up line: lib/starttrace.js)
     const hinted = ladder.parseStartHint(req.get("x-aurora-start"));
     try { starttrace.playlist({ ip: clientIpOf(req), id: req.params.id, ms: Date.now() - reqAt, start: start != null ? start : hinted ? hinted.at : null }); } catch {}
-    warmStart(req, { entry, key, table, fmt, name: v, at: start });
+    warmStart(req, { entry, key, table, fmt, cut, name: v, at: start });
   } catch (err) {
     res.status(500).send(err.message);
   }
@@ -712,18 +723,19 @@ router.get("/stream/transcode/:id/jit/:file", async (req, res) => {
     // the player falls back; it used to be 409 "Playlist first", which a
     // player can only retry)
     if (jit.declinedReason(key)) return res.status(404).send("No usable index in this file");
-    const table = await libraryTable(entry, key, st.size).catch(() => null);
+    const cut = jit.cutFromQuery(req.query.cut);
+    const table = jit.cutOf(await libraryTable(entry, key, st.size).catch(() => null), cut);
     if (!table) return res.status(404).send("No usable index in this file");
     // fMP4 producers get their own dir — same table, different segment
     // files; so does every rendition of the ladder, and every audio track.
     const v = ladder.renditionFromQuery(req.query.v);
     const audio = ladder.audioFromQuery(req.query.a);
     const sound = await soundFor(entry.path, audio, req.query.snd);
-    let dir = path.join(configLib().CACHE_DIR, "jit", ladder.dirName(key, v, fmt, audio, sound.tag));
+    let dir = jitDir(key, v, fmt, audio, sound.tag, cut);
     let input = { url: entry.path, extra: [], fmt, vtagHvc1: req.query.vtag === "hvc1", audio, sound };
     let hw = false;
     if (v !== "copy") {
-      if (jit.encodeDeclined(key)) return res.status(404).send("This file cannot be re-encoded on the full timeline");
+      if (!cut && jit.encodeDeclined(key)) return res.status(404).send("This file cannot be re-encoded on the full timeline");
       // made on the graphics card, or not (ladder.useHw — sticky per rendition)
       const use = await ladder.useHw({ key, dir, input: entry.path, jit });
       input = await ladder.encInput(input, { key, name: v, fmt, audio, jit, label: path.basename(entry.path), need: req.query.need === "1", hw: use.hw, why: use.why, sound });
@@ -736,8 +748,9 @@ router.get("/stream/transcode/:id/jit/:file", async (req, res) => {
     // &warm=1: a start is coming (the pointer is on Play, or the player is
     // still loading its playlists) — begin making this segment now, send
     // nothing. Bounded in jit.warmSegment; the answer says what was done.
-    if (req.query.warm === "1") {
-      const did = isInit ? "no" : jit.warmSegment(dir, job, input, parseInt(m[1], 10));
+    // (&warm=line: the pointer rests on the film's own line)
+    if (req.query.warm === "1" || req.query.warm === "line") {
+      const did = isInit ? "no" : jit.warmSegment(dir, job, input, parseInt(m[1], 10), Date.now(), req.query.warm === "line");
       res.setHeader("X-Aurora-Warm", did);
       res.setHeader("Cache-Control", "no-store");
       return res.status(204).end();
@@ -754,7 +767,7 @@ router.get("/stream/transcode/:id/jit/:file", async (req, res) => {
       : jit.ensureSegment(dir, job, input, parseInt(m[1], 10), { gone: () => hungUp })), onDisk ? "ready" : "made");
     if (hungUp) return; // nobody to answer
     // how long a player waited for this segment — a tally, for the healer
-    if (!isInit) { try { require("../lib/signals").hit("seg-wait", !file ? "none" : Date.now() - askedAt >= 4000 ? "slow" : "ok"); } catch {} }
+    if (!isInit) { try { require("../lib/signals").hit("seg-wait", !file ? "none" : jit.slowPiece(table.table, parseInt(m[1], 10), Date.now() - askedAt) ? "slow" : "ok"); } catch {} }
     // …and for this start's server side (lib/starttrace.js)
     if (file) {
       try {
@@ -762,6 +775,8 @@ router.get("/stream/transcode/:id/jit/:file", async (req, res) => {
         else starttrace.segment({ ip: clientIpOf(req), id: req.params.id, k: parseInt(m[1], 10), waitMs: Date.now() - askedAt, made: !onDisk, table: table.table });
       } catch {}
     }
+    // refused for good: 404, and the list, asked for again, has another cut or lacks this rung
+    if (!file && jit.refused(job)) return res.status(404).send("This cannot be made of this file");
     // an encoded rendition with no encoder free: 503, so the player moves to
     // another rendition instead of waiting on this one
     if (!file && jit.refusedJustNow(job)) {

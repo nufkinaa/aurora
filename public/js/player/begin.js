@@ -3,9 +3,8 @@
 import { api } from "../api.js";
 import { track } from "../usage.js";
 import { netTier, dataMode, slowNoteDue, slowNoteShown, slowNoteDismissed } from "../net.js";
-import { sndParam } from "../sound.js";
 import { FILM_PEAK_RATIO } from "../playstart.js";
-import { preparedFor, lineKbps, resumePoint, jitUrlFor, ladderMixedOk, streamBeatsFile, copyBeatsFile } from "./start.js";
+import { preparedFor, lineKbps, resumePoint, jitUrlFor, wholeUrlFor, ladderMixedOk, streamBeatsFile, copyBeatsFile } from "./start.js";
 import { preflight } from "./hls.js";
 
 // A start the server answers "busy, ask again" (503 + Retry-After): how many
@@ -32,7 +31,7 @@ export const addBegin = (player) => {
   const wholeRefused = player.wholeRefused = new Set(); // the heights this file has no such playlist for (0: the full encode)
   const noSuchHeight = () => player.capH > 0 && item.height > 0 && item.height <= player.capH; // (no 480p of a film 360 lines high)
   const nativeWhole = (v) => nativeHlsOnly && !isTorrent && !!item.id && !item._local && !item._offline && !noSuchHeight() && !wholeRefused.has(player.capH || 0) && (v === "h264" || player.capH > 0);
-  const wholeUrl = () => `/stream/transcode/${item.id}/jit/index.m3u8?v=h264${player.capH ? `-${player.capH}` : ""}&seg=fmp4${player.audioIdx > 0 ? `&a=${player.audioIdx}` : ""}${sndParam(item, player.audioIdx, lineKbps()) ? "&snd=mc" : ""}`;
+  const wholeUrl = () => wholeUrlFor(item, player);
   // The piece of that playlist that holds `sec`, once the server has made it
   // (HEAD: nothing is downloaded twice on what may be a thin line).
   const wholePiece = async (text, url, sec, ms) => {
@@ -51,14 +50,15 @@ export const addBegin = (player) => {
   };
   // true: the encode is on its way from `target` (or the player moved on
   // meanwhile); false: not to be had this way, nothing was changed.
-  // `live`: the film plays on while the first piece of the new stream is made.
-  const wholeAt = async (target, { live = false } = {}) => {
+  // `live`: the film plays on while the first piece of the new stream is made. `ahead`: this is
+  // the start, and its list was asked for at the press (prestart).
+  const wholeAt = async (target, { live = false, ahead = false } = {}) => {
     const token = ++probeToken;
     player.probing = true;
     player.seekWait = { at: Date.now(), target };
     try {
       const url = wholeUrl();
-      const r = await preflight(url, { fresh: true, hint: `at=${Math.max(0, Math.round(target))}` });
+      const r = await preflight(url, { fresh: !ahead, hint: `at=${Math.max(0, Math.round(target))}` });
       if (player.exited || token !== probeToken) return true;
       if (!r.ok) {
         if (r.status === 404) wholeRefused.add(player.capH || 0); // (not asked again)
@@ -349,7 +349,7 @@ export const addBegin = (player) => {
         tellSlowLine();
       };
       // an iPhone: the whole film's playlist at that height (wholeAt)
-      try { if (nativeWhole("h264") && await wholeAt(resumeAt) && !player.exited && location.hash === entryHash) capped(); } catch {}
+      try { if (nativeWhole("h264") && await wholeAt(resumeAt, { ahead: true }) && !player.exited && location.hash === entryHash) capped(); } catch {}
       if (!cappedStart && !player.exited && location.hash === entryHash) try {
         const res = await fetch(`${transcodeUrl(ss, "h264")}&seek=1`, { cache: "no-store", signal: ctl.signal });
         if (location.hash !== entryHash) { clearTimeout(giveUp); return; }
@@ -413,7 +413,7 @@ export const addBegin = (player) => {
       // one (the whole film on one timeline, lighter rungs under it), else the
       // offset job as always.
       const ladOk = !jitOk && !prepared && !copyOk && ladderEligible() ? await tryJitSwitch(resumeAt) : false;
-      const wholeOk = !jitOk && !prepared && !ladOk && !copyOk && nativeWhole("h264") ? await wholeAt(resumeAt) : false;
+      const wholeOk = !jitOk && !prepared && !ladOk && !copyOk && nativeWhole("h264") ? await wholeAt(resumeAt, { ahead: true }) : false;
       if (!jitOk && !prepared && !ladOk && !wholeOk && !player.exited) startTranscode(resumeAt, copyOk ? "copy" : "h264");
     } else if (!isTorrent && usingRemux) {
       // Only the AUDIO cannot be decoded. Jit first (every seek native); a file without a usable

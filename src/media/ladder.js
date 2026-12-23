@@ -26,9 +26,12 @@ const TOP_AUDIO = 192;
 const COPY_AUDIO = 192;
 const topCeiling = (outH) => (outH > 720 ? 10000 : outH > 480 ? 5000 : 2500);
 
-// A segment is at least this long (jit's table rule; only the last one may be
-// shorter), which bounds how far a rate-controlled stream can exceed its ceiling
-// over one segment: maxrate + bufsize / duration.
+// A segment of the ordinary cut is at least this long (jit's table rule; only the last
+// one may be shorter), which bounds how far a rate-controlled stream can exceed its
+// ceiling over one segment: maxrate + bufsize / duration.
+// (Of a finer cut's 2 s pieces, jit.cutOf, one or two in forty go up to a quarter over the
+// peak stated by this, measured on seven films. It is not stated higher for them: players
+// choose by it, and a line of 4 Mbit/s would get 480p where it carries 720p with ease.)
 const SEG_MIN_SEC = 6;
 // What is served weighs more than the streams' nominal rates. Measured on produced
 // segments of three films:
@@ -456,7 +459,7 @@ const encFor = async (rung, f, { fmt = null, busy = false, label = "", need = fa
 // When the full encode is needed (?top=h264) and does not fit the machine's budget:
 // a LOWER rung that fits, marked &need=1 (admitted as the viewer's only way to
 // play); else a short wait; else the 503.
-const master = async (entry, { key, input, http = false, query = {}, jit, sound = null }) => {
+const master = async (entry, { key, input, http = false, query = {}, jit, sound = null, cut = undefined }) => {
   const fmt = query.seg === "fmp4" ? "fmp4" : null;
   const audio = audioFromQuery(query.a);
   const top = query.top === "h264" ? "h264" : "copy";
@@ -465,7 +468,7 @@ const master = async (entry, { key, input, http = false, query = {}, jit, sound 
   // a Dolby Vision profile 5 film: its curves are looked up while the player reads this
   // playlist, not when it asks for the first segment
   if (top === "h264") tonemap.dv5Ready(f, input, { http });
-  const encodable = !!config.FFMPEG && !jit.encodeDeclined(key);
+  const encodable = !!config.FFMPEG && !jit.encodeDeclined(key, cut);
   const hdr = !!(f && tonemap.enabled() && tonemap.isHdr(f)); // (the dearer case, for the asking)
   // on the graphics card an encode costs the CPU a sliver (media/hwenc.js)
   const onCard = (() => { try { const hwenc = require("./hwenc"); return hwenc.mode() === "auto" && hwSource(f) && hwenc.canUse(f) && !(jit.hwDeclined && jit.hwDeclined(key)); } catch { return false; } })();
@@ -492,7 +495,7 @@ const master = async (entry, { key, input, http = false, query = {}, jit, sound 
       : { status: 404, message: "No quality ladder for this file" };
   }
   const q = (name) =>
-    `?v=${name}${fmt ? "&seg=fmp4" : ""}${name === "copy" && query.vtag === "hvc1" ? "&vtag=hvc1" : ""}${audio ? `&a=${audio}` : ""}${sound && sound.tag ? "&snd=mc" : ""}${need && name !== "copy" ? "&need=1" : ""}`;
+    `?v=${name}${fmt ? "&seg=fmp4" : ""}${name === "copy" && query.vtag === "hvc1" ? "&vtag=hvc1" : ""}${audio ? `&a=${audio}` : ""}${sound && sound.tag ? "&snd=mc" : ""}${need && name !== "copy" ? "&need=1" : ""}${cut !== undefined ? `&cut=${cut || 0}` : ""}`;
   return { text: masterText(rungs, q, fmt), rungs, degraded: need || null };
 };
 

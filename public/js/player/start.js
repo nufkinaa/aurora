@@ -6,7 +6,7 @@
 // together, as soon as the title is known, and kept for when the player and hls.js want them.
 // One after the other they cost six round trips before the first frame.
 import { progressFor, titleProgressFor } from "../state.js";
-import { playCap, dataMode } from "../net.js";
+import { playCap, measured, dataMode } from "../net.js";
 import { sameAudio } from "../lang.js";
 import { sndParam, surroundOk } from "../sound.js";
 import { masterVariants as variantsOf, startRung, segmentAt, streamSaves, STREAM_WORTH_SEC, fileNeedsBuffer, rungNeeds } from "../playstart.js";
@@ -165,6 +165,19 @@ export const jitUrlFor = (item, { isTorrent = false, nativeHls = false, isHevc =
   ].filter(Boolean).join("&");
   return `${base}/jit/${useLadder ? "master" : "index"}.m3u8${q ? `?${q}` : ""}`;
 };
+// An iPhone's encode: the whole film's playlist, at a height or the full picture (begin.js
+// wholeAt). One place, for the same reason.
+export const wholeUrlFor = (item, { capH = 0, audioIdx = 0 } = {}) =>
+  `/stream/transcode/${item.id}/jit/index.m3u8?v=h264${capH ? `-${capH}` : ""}&seg=fmp4${audioIdx > 0 ? `&a=${audioIdx}` : ""}${sndParam(item, audioIdx, lineKbps()) ? "&snd=mc" : ""}`;
+// The height a slow line opens a library film at, 0 for the film as it is. A line that carries
+// the file comfortably is never capped, however it was classed. (Data saver is a choice about
+// data, not about speed: it caps regardless.)
+export const slowHeight = (item) => {
+  const fileKbps = item.sizeBytes && item.duration ? (item.sizeBytes * 8) / item.duration / 1000 : null;
+  const kbps = measured().kbps;
+  const carried = fileKbps != null && kbps != null && kbps >= fileKbps * 1.3;
+  return dataMode() === "saver" || !carried ? playCap() : 0;
+};
 // Can this browser move between an HEVC level and an H.264 one in one
 // stream? (MediaSource with changeType — hls.js uses it for exactly this.)
 export const ladderMixedOk = () => {
@@ -238,6 +251,10 @@ export const startPlan = (item) => {
   let useLadder = !nativeHls || ladderNative;
   if (useLadder && nativeHls && (top !== "copy" || isHevc || dataMode() === "full")) useLadder = false;
   if (useLadder && top === "copy" && isHevc && !ladderMixedOk()) useLadder = false;
+  // (as begin.js decides it: a lighter picture for a slow line, or one this phone cannot decode)
+  const capH = nativeHls && !ladderNative ? slowHeight(item) : 0;
+  const lighter = capH > 0 && !(item.height > 0 && item.height <= capH);
+  if (nativeHls && !ladderNative && (lighter || undecodable)) return { kind: "jit", ladder: false, url: wholeUrlFor(item, { capH: lighter ? capH : 0, audioIdx }), nativeHls };
   if (!(hevcMkv || needV || needA)) {
     // the file itself — unless its index is the wait (streamBeatsFile)
     if (audioIdx === 0 && streamBeatsFile(item, nativeHls)) {
@@ -282,12 +299,14 @@ export const prestart = (item, { low = false, restart = false, soft = false } = 
       if (low && !soft) fetch(plan.url, { cache: "no-store", priority: "low" }).catch(() => {});
       return plan.url;
     }
+    // (an iPhone's conversion is an encode for certain too)
+    if (soft && /[?&]v=h264/.test(plan.url)) return null;
     if (!plan.nativeHls) loadHlsScript().catch(() => {});
     // The first playlist request carries the start hint (where the film begins, which rung):
     // the server starts making that segment while the playlists travel (routes/stream.js
     // warmStart).
     const at = resumePoint(item, restart);
-    const cap = playCap();
+    const cap = slowHeight(item);
     const kbps = lineKbps();
     const hint = `at=${at}${kbps ? `; kbps=${kbps}` : ""}${cap ? `; v=h264-${cap}` : ""}`;
     const master = preflight(plan.url, { low, hint });

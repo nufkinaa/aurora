@@ -37,6 +37,14 @@ const AC3 = ["-c:a", "ac3", "-b:a", "96k"];
 // 90 s, a keyframe every 3 s: 15 segments of 6 s
 const steady = () => film("steady.mkv", [...picture(90), ...tone(90), "-map", "0:v", "-map", "1:a", ...x264(72), ...AC3]);
 
+// The same film with the keyframes between those (3 s, 9 s...) named 0.3 s late in its index: only
+// the finer cut meets them. (A 2-byte CueTime: B3 82 and milliseconds.)
+const crooked = () => {
+  const buf = Buffer.from(fs.readFileSync(steady()));
+  for (let ms = 3000; ms < 65000; ms += 6000) buf.writeUInt16BE(ms + 300, buf.lastIndexOf(Buffer.from([0xb3, 0x82, ms >> 8, ms & 255])) + 2);
+  return buf;
+};
+
 // a minute at 320x180 with AAC sound, a keyframe every 2 s
 const minute = () => film("minute.mkv", [...picture(60, "320x180", "24", "testsrc2"), ...tone(60), ...x264(48), "-c:a", "aac"]);
 
@@ -71,4 +79,4 @@ const packets = (file) => {
 // A stopped ffmpeg keeps its files open until it has really exited.
 const remove = (dir) => fs.promises.rm(dir, { recursive: true, force: true, maxRetries: 40, retryDelay: 50 });
 
-module.exports = { skip, ff, film, picture, tone, x264, AC3, steady, minute, irregular, KEYS, rangeOf, probe, packets, remove };
+module.exports = { skip, ff, film, picture, tone, x264, AC3, steady, minute, crooked, irregular, KEYS, rangeOf, probe, packets, remove };

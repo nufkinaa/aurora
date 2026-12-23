@@ -9,14 +9,33 @@
 //     to go to the full encode, from 0:00.
 "use strict";
 const assert = require("node:assert/strict");
+const fs = require("fs");
+const path = require("path");
+const media = require("../support/media");
 const { suite, player } = require("./helpers");
+const { pollPage } = require("./support/poll");
 
 const UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.6.1 Mobile/15E148 Safari/604.1";
 const IPHONE = { width: 430, height: 745 };
 const asIPhone = (page) => page.addInitScript((ua) => { Object.defineProperty(navigator, "userAgent", { get: () => ua }); }, UA);
 const srcOf = (page) => page.evaluate(() => document.querySelector(".player video").getAttribute("src") || "");
 
-const ui = suite();
+// Two films whose index is wrong where only the finer cut looks (media/jit.js cutOf).
+const crooked = ["Crooked One", "Crooked Two"];
+const ui = suite({
+  setup: async (srv) => {
+    for (const name of crooked) {
+      const dir = path.join(srv.library.movies, `${name} (2020)`);
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(dir, `${name} (2020).mkv`), media.crooked());
+    }
+    await srv.api.rescan();
+    for (const until = Date.now() + 60000; Date.now() < until; await new Promise((r) => setTimeout(r, 500))) {
+      const { movies } = await srv.api.library();
+      if (crooked.every((name) => movies.some((m) => m.title === name && m.duration > 0))) break;
+    }
+  },
+});
 
 ui.test("an iPhone resuming the jit copy: the address and the playlist say where it begins, it lands there and plays; the start-up line has the server's side", {
   viewport: IPHONE,
@@ -176,5 +195,58 @@ ui.test("the server away for ten seconds under a film played as its file: the fi
   assert.equal(await srcOf(page), plain, "the same file");
   assert.deepEqual(converted, [], "nothing converted");
 });
+
+// (an iPhone's player keeps its list of pieces to itself: the page reads it for this)
+ui.test("a finger held on an iPhone's line: the server is told which piece, also after the list was refused once", {
+  viewport: IPHONE, allow: [/Failed to load resource/],
+}, async ({ page, srv, lib, signIn, freshProfile }) => {
+  await signIn(await freshProfile());
+  await asIPhone(page);
+  // (nothing past 20 s arrives, so what the finger points at is not there yet)
+  await page.route(/\/jit\/seg\d+\.m4s/, async (route) => { if (Number(/seg(\d+)/.exec(route.request().url())[1]) < 6 || /warm=/.test(route.request().url())) await route.continue(); });
+  await player.open(page, srv, lib.film2.id, { min: 1 });
+  let lists = 0;
+  const told = [];
+  page.on("request", (r) => { if (/[?&]warm=/.test(r.url())) told.push(r.url()); });
+  await page.route(/\/jit\/index\.m3u8/, (route) => (lists++ ? route.continue() : route.fulfill({ status: 503, body: "busy" })));
+  await player.wake(page);
+  const line = await page.locator(".player .scrubber").boundingBox();
+  const hold = async (part) => { await page.mouse.move(line.x + line.width * part, line.y + line.height / 2); await page.waitForTimeout(1200); };
+  await hold(0.8);
+  assert.deepEqual([lists, told.length], [1, 0]);
+  await hold(0.9);
+  assert.deepEqual([lists, told.length], [2, 1]);
+});
+
+// The finer cut was withdrawn at such places, for the person watching as well: the film went to
+// the slow way round in the middle of a scene. And each of them was a scene played twice, with
+// the subtitles that much early from there on. The next start gets the ordinary cut.
+for (const [name, on, viewport] of [["Crooked One", "an iPhone", IPHONE], ["Crooked Two", "a computer", undefined]]) {
+  ui.test(`a film whose index is wrong at places, on ${on}: whoever is in it plays on, the same stream to its end`, { viewport, timeout: 120000 }, async ({ page, srv, signIn, freshProfile }) => {
+    await signIn(await freshProfile());
+    if (viewport) await asIPhone(page);
+    const film = (await srv.api.library()).movies.find((m) => m.title === name);
+    const marks = player.marks(page);
+    const lists = [];
+    const refused = [];
+    page.on("response", (r) => {
+      if (/\/jit\/seg/.test(r.url()) && r.status() >= 400) refused.push(r.url());
+      if (/\.m3u8/.test(r.url())) lists.push(r.url());
+    });
+    await player.open(page, srv, film.id, { min: 1 });
+    // (45 s ahead of the picture: past the sixth such place, at 33 s)
+    await pollPage(page, () => { const v = document.querySelector(".player video"); const b = v.buffered; return b.length && b.end(b.length - 1) > 42; }, null, { timeout: 40000 });
+    await player.scrubTo(page, 0.8);
+    await player.waitClock(page, 74, 89, 30000);
+    const long = await page.evaluate(() => document.querySelector(".player video").duration);
+    assert.ok(Math.abs(long - 90) < 1, `the film is 90 s long, here ${long}`);
+    assert.deepEqual(refused, []);
+    assert.equal(marks.named("path").length, 1, `one way in, kept: ${JSON.stringify(marks.named("path"))}`);
+    assert.ok(!lists.some((u) => /\/transcode\/[^/]+\/\d+\//.test(u)), "no job from an offset");
+    assert.equal(await page.locator(".player-error").count(), 0);
+    const next = await (await fetch(`${srv.url}/stream/transcode/${film.id}/jit/index.m3u8`)).text();
+    assert.doesNotMatch(next, /cut=[kg]/, "the next start has the ordinary cut");
+  });
+}
 
 ui.run({ concurrency: 4 });

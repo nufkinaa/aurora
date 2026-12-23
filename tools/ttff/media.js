@@ -18,7 +18,9 @@ const fs = require("fs");
 const path = require("path");
 const { spawnSync, execFileSync } = require("child_process");
 
-const ROOT = path.join(__dirname, ".media");
+// (TTFF_MEDIA: another worktree's library, ready made: read, never touched)
+const LENT = process.env.TTFF_MEDIA || "";
+const ROOT = LENT || path.join(__dirname, ".media");
 const VERSION = 2; // bump when a recipe changes
 
 const find = (name) => {
@@ -125,6 +127,7 @@ const fileOf = (t) => {
 };
 
 const build = ({ quiet = false } = {}) => {
+  if (LENT) return ROOT;
   if (!FFMPEG) throw new Error("ffmpeg was not found on PATH (or FFMPEG_PATH)");
   const stamp = path.join(ROOT, `.v${VERSION}`);
   if (!fs.existsSync(stamp)) fs.rmSync(ROOT, { recursive: true, force: true });

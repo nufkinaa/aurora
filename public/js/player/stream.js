@@ -5,14 +5,14 @@ import { party } from "../party.js";
 import { track } from "../usage.js";
 import { reportError } from "../telemetry.js";
 import { trail } from "../trail.js";
-import { playCap, measured, dataMode } from "../net.js";
+import { dataMode } from "../net.js";
 import { audioPick, sameAudio } from "../lang.js";
 import { sndParam } from "../sound.js";
 import { takeRemoteStart } from "../remote.js";
 import { lineTimeOnly, nativeStartUrl } from "../playstart.js";
 import { ls } from "../store.js";
 import { rememberPick, audioTrackName } from "./picks.js";
-import { nativeHlsFor, audioRemuxFor, videoTranscodeFor, copyableFor, lineKbps, rememberLine, startAudioIdx } from "./start.js";
+import { nativeHlsFor, audioRemuxFor, videoTranscodeFor, copyableFor, lineKbps, rememberLine, startAudioIdx, slowHeight } from "./start.js";
 import { loadHlsScript, progressiveOn, preLoaderFor, lineFirstLoader, patientAbrFor } from "./hls.js";
 
 // How much further back than its own few seconds a resume may land to begin where a segment does.
@@ -405,6 +405,10 @@ export const addStream = (player) => {
           // AirPlay: hls.js's MediaSource is on the element (again, after a
           // media-error recovery too) — the TV's address goes in beside it
           player.hls.on(window.Hls.Events.MEDIA_ATTACHED, () => { if (gen === player.hlsGen && player.air) player.air.attached(); });
+          // The playlist is often here before the element is attached; hls.js would ask for the
+          // first segment at its next tenth of a second. (Not startFragPrefetch: hls.js 1.6 then
+          // loads that segment twice.)
+          player.hls.once(window.Hls.Events.MEDIA_ATTACHED, () => { try { player.hls.streamController.tick(); } catch {} });
           player.hls.loadSource(url);
           player.hls.attachMedia(video);
           // hls.js moves the playhead to the start position only once the first segment is
@@ -413,20 +417,25 @@ export const addStream = (player) => {
           if (startAt > 0 && player.hls.config && player.hls.config.progressive) {
             const h = player.hls;
             const t0s = Date.now();
-            const iv = setInterval(() => {
-              if (player.exited || gen !== player.hlsGen || h !== player.hls || Date.now() - t0s > 90000) return void clearInterval(iv);
-              if (video.currentTime >= land - 0.25) return void clearInterval(iv); // hls.js (or a seek) got there
+            let there = false;
+            const done = () => { there = true; clearInterval(iv); };
+            const look = () => {
+              if (there) return;
+              if (player.exited || gen !== player.hlsGen || h !== player.hls || Date.now() - t0s > 90000) return done();
+              if (video.currentTime >= land - 0.25) return done(); // hls.js (or a seek) got there
               if (video.seeking) return;
               const b = video.buffered;
               for (let i = 0; i < b.length; i++) {
                 if (b.start(i) <= land + (land < startAt ? 0.3 : 0.05) && b.end(i) >= land + 0.4) {
-                  clearInterval(iv);
+                  done();
                   try { video.currentTime = Math.max(land, b.start(i)); } catch {}
                   tryPlay();
                   return;
                 }
               }
-            }, 100);
+            };
+            const iv = setInterval(look, 100);
+            h.on(window.Hls.Events.BUFFER_APPENDED, look);
           }
           // A rare attach race leaves the loader idle with an empty buffer for ~20 s: nudge it
           // once. Only an IDLE loader: on a slow line the first segment is still arriving, and
@@ -520,16 +529,8 @@ export const addStream = (player) => {
   // The height the stream is capped at: 720 or 480, 0 for the file as it is. A slow line starts
   // on a capped encode (?v=h264-720). Library files only: a torrent is limited by its swarm.
   const canCap = player.canCap = !isTorrent && !item._offline && !!item.transcodeBase;
-  // The file's own bitrate. A line that carries the file comfortably is never
-  // capped, however it was classed: the picture is not given up, and the
-  // server not asked to encode, for nothing.
   const fileKbps = player.fileKbps = item.sizeBytes && item.duration ? (item.sizeBytes * 8) / item.duration / 1000 : null;
-  const lineCarriesFile = () => {
-    const kbps = measured().kbps;
-    return fileKbps != null && kbps != null && kbps >= fileKbps * 1.3;
-  };
-  // (Data saver is a choice about data, not about speed: it caps regardless.)
-  player.capH = canCap && (dataMode() === "saver" || !lineCarriesFile()) ? playCap() : 0;
+  player.capH = canCap ? slowHeight(item) : 0;
   // Buffering right after a start, a seek or a stream change is by design;
   // stalls only count once this time has passed (see the step-down below).
   player.excuseUntil = Date.now() + 15000;

@@ -8,7 +8,7 @@
 //   --label        names the result file: tools/ttff/.runs/<label>.jsonl (appended to)
 //   --conditions   lines to test (lib.js CONDITIONS; default: the four corners)
 //   --titles       which test files (media.js keys; default: a representative set)
-//   --modes        cold,warm,resume,next,autonext (default cold,warm,resume)
+//   --modes        cold,warm,resume,next,autonext,seek,goon,goon2 (default cold,warm,resume)
 //   --runs         how many times each (default 5)
 //   --watch        seconds watched after the first frame on a thin line (default 30; 8 on a fast one)
 //   --watch-all    watch that long on a fast line too (to see a climb from a lighter start)
@@ -25,6 +25,7 @@
 //                    known    the line's real rate (a device that has played here before)
 //                    <kbps>   that figure
 //                  (default: whatever the plays before it left — as a real session goes)
+//   --cpu <n>      the page's processor n times slower (a phone: 4)
 //   --headed       watch it
 //   --verbose      the instance's log
 //
@@ -60,6 +61,8 @@ const FRONT = arg("front", "");
 const TREE = arg("tree", ""); // the app from a snapshot (snapshot.js) instead of the working tree
 const FIRST_VISIT = flag("first-visit");
 const LINE = arg("line", "");
+const CPU = Number(arg("cpu", 1));
+const IPHONE = flag("iphone");
 const NO_HEVC = flag("no-hevc"); // a browser that cannot decode HEVC (as Firefox, or Chrome without the hardware)
 const SETS = process.argv.map((a, i) => (a === "--set" ? process.argv[i + 1] : null)).filter(Boolean).map((kv) => kv.split("="));
 const OUT_DIR = path.join(__dirname, ".runs");
@@ -129,7 +132,7 @@ const collect = async (page, net, since, { t0Kind = "click", watchMs, expectFrom
 const main = async () => {
   fs.mkdirSync(OUT_DIR, { recursive: true });
   const browser = await launch({ headed: flag("headed"), noHevc: NO_HEVC });
-  const meta = { label: LABEL, at: new Date().toISOString(), tree: TREE || "working tree", front: FRONT || "http/1.1", firstVisit: FIRST_VISIT, line: LINE || "as left", noHevc: NO_HEVC, hover: HOVER, sets: SETS, chrome: browser.version() };
+  const meta = { label: LABEL, at: new Date().toISOString(), tree: TREE || "working tree", front: FRONT || "http/1.1", firstVisit: FIRST_VISIT, line: LINE || "as left", noHevc: NO_HEVC, hover: HOVER, cpu: CPU, sets: SETS, chrome: browser.version() };
   console.log(`ttff ${LABEL}: ${CONDS.join(", ")} × ${TITLES.join(", ")} × ${MODES.join(", ")} × ${RUNS} runs  (${meta.front}, Chrome ${meta.chrome})`);
   const write = (row) => fs.appendFileSync(OUT, JSON.stringify({ ...meta, ...row }) + "\n");
 
@@ -150,6 +153,7 @@ const main = async () => {
         context = await browser.newContext({ viewport: { width: 1280, height: 720 }, serviceWorkers: "block", ignoreHTTPSErrors: true });
         const page = await context.newPage();
         page.setDefaultTimeout(60000);
+        if (CPU > 1) await (await context.newCDPSession(page)).send("Emulation.setCPUThrottlingRate", { rate: CPU });
         const profile = await inst.api.createProfile(`T${Date.now().toString(36).slice(-6)}`);
         await page.addInitScript(({ id, sets }) => {
           try {
@@ -162,6 +166,8 @@ const main = async () => {
             }
           } catch {}
         }, { id: profile.id, sets: SETS });
+        // (an iPhone by name: the player takes its path, the browser's own HLS player)
+        if (IPHONE) await page.addInitScript(() => { Object.defineProperty(navigator, "userAgent", { get: () => "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.6.1 Mobile/15E148 Safari/604.1" }); });
         await page.addInitScript(PAGE_PROBE);
         const net = await netlog(context, page);
         await gotoHash(page, origin, "#/");
@@ -243,6 +249,68 @@ const main = async () => {
               await play(title, mode, () => fromPage(title, { expectFrom: at - 4 }));
               await leave();
               await inst.api.clearProgress(profile, title.id).catch(() => {});
+            } else if (mode === "goon" || mode === "goon2") {
+              // from Home: Resume on the billboard (the last thing watched), or the card of the one
+              // before it (a finger or a button is down for 90 ms; --hover: how long the mouse rests first)
+              const second = mode === "goon2";
+              const at = Math.round(title.duration * 0.4);
+              const other = second && Object.values(inst.titles).find((t) => t.id !== title.id && !t.showId);
+              await inst.api.setProgress(profile, title.id, at, title.duration);
+              if (other) { await sleep(1100); await inst.api.setProgress(profile, other.id, Math.round(other.duration * 0.4), other.duration); }
+              await page.reload({ waitUntil: "domcontentloaded" });
+              await gotoHash(page, origin, "#/", second ? '[data-kind="continue"] .card' : '[data-ui="home.hero.play"]');
+              await idle(net);
+              await sleep(thin ? 6500 : 4000);
+              await play(title, mode, async () => {
+                const el = page.locator(second ? '[data-kind="continue"] .card' : '[data-ui="home.hero.play"]').first();
+                await el.scrollIntoViewIfNeeded();
+                net.reset();
+                const since = await pageNow(page);
+                const box = await el.boundingBox();
+                await page.mouse.move(box.x + box.width / 2, box.y + Math.min(60, box.height / 2));
+                if (HOVER > 0) await sleep(HOVER);
+                await page.mouse.down();
+                await sleep(90);
+                await page.mouse.up();
+                const started = await waitPlaying(page, since, 120000);
+                await sleep(started ? watchMs : 1000);
+                return collect(page, net, since, { watchMs, expectFrom: at - 4 });
+              });
+              await leave();
+              for (const t of [title, other]) if (t) await inst.api.clearProgress(profile, t.id).catch(() => {});
+            } else if (mode === "seek") {
+              // far jumps: a click on the line, until a picture from there is on the screen
+              // (each a row of its own; "from" is where the first picture was, against the click)
+              if (!(await page.$(".player video"))) await fromPage(title);
+              for (const part of [0.3, 0.62, 0.17, 0.84]) {
+                const target = title.duration * part;
+                await play({ ...title, key: title.key }, mode, async () => {
+                  await page.mouse.move(400 + Math.random() * 40, 250);
+                  const box = await page.locator(".player .scrubber").boundingBox();
+                  await page.evaluate((target) => {
+                    const v = document.querySelector(".player video");
+                    const s = (window.__seek = { target, at: null, frame: null, moving: null });
+                    addEventListener("pointerdown", () => { s.at = performance.now(); }, { capture: true, once: true });
+                    const on = (n, m) => {
+                      if (s.at != null && n > s.at && Math.abs(m.mediaTime - target) < 40) {
+                        if (s.frame == null) { s.frame = n; s.from = m.mediaTime; } else if (s.moving == null && m.mediaTime > s.from + 0.15) s.moving = n;
+                      }
+                      if (s.moving == null) v.requestVideoFrameCallback(on);
+                    };
+                    v.requestVideoFrameCallback(on);
+                  }, target);
+                  await page.mouse.move(box.x + box.width * part - 3, box.y + box.height / 2);
+                  await page.mouse.move(box.x + box.width * part, box.y + box.height / 2);
+                  if (HOVER > 0) await sleep(HOVER);
+                  await page.mouse.down();
+                  await page.mouse.up();
+                  const ok = await page.waitForFunction(() => window.__seek.moving != null, null, { timeout: 40000 }).then(() => true, () => false);
+                  const r = await page.evaluate(() => window.__seek);
+                  await sleep(1500);
+                  return { ok, why: ok ? undefined : "no picture there", ttff: Math.round(r.frame - r.at), ttplay: Math.round(r.moving - r.at), from: +(r.from - target).toFixed(1), path: "seek" };
+                });
+              }
+              await leave();
             } else if (mode === "next" && title.showId) {
               // in the player of this episode: press Next episode
               if (!(await page.$(".player video"))) await fromPage(title);

@@ -27,6 +27,7 @@ const asked = (page) => {
 };
 // (540 lines high: there is a 480p of it. The suite's own films are 360.)
 let film = null;
+let old = null; // (one no browser decodes: MPEG-4 Part 2)
 const ui = suite({
   setup: async (srv) => {
     const dir = path.join(srv.library.movies, "Encode Film (2019)");
@@ -35,8 +36,16 @@ const ui = suite({
       "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=960x540:rate=24:duration=60", "-f", "lavfi", "-i", "sine=frequency=330:duration=60",
       "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-g", "48", "-c:a", "ac3", "-ac", "6", "-b:a", "384k", path.join(dir, "Encode Film (2019).mkv"),
     ], { windowsHide: true }, (e) => (e ? reject(e) : resolve())));
+    const dir2 = path.join(srv.library.movies, "Older Film (1999)");
+    fs.mkdirSync(dir2, { recursive: true });
+    await new Promise((resolve, reject) => execFile(config.FFMPEG, ["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=24:duration=40", "-c:v", "mpeg4", "-g", "48", path.join(dir2, "Older Film (1999).mkv")],
+      { windowsHide: true }, (e) => (e ? reject(e) : resolve())));
     await srv.api.rescan();
-    for (const until = Date.now() + 60000; Date.now() < until && !(film && film.duration > 0); await new Promise((r) => setTimeout(r, 500))) film = (await srv.api.library()).movies.find((m) => m.title === "Encode Film") || null;
+    for (const until = Date.now() + 60000; Date.now() < until && !(film && film.duration > 0 && old && old.duration > 0); await new Promise((r) => setTimeout(r, 500))) {
+      const { movies } = await srv.api.library();
+      film = movies.find((m) => m.title === "Encode Film") || null;
+      old = movies.find((m) => m.title === "Older Film") || null;
+    }
   },
 });
 
@@ -118,6 +127,21 @@ ui.test("the playlist is there but the pieces are refused: the offset job takes 
   await pollPage(page, () => /\/transcode\/[^/]+\/\d+\/index\.m3u8\?v=h264-480/.test(document.querySelector(".player video").getAttribute("src") || ""), null, { timeout: 30000 });
   assert.ok((await jobFrom(page)) >= at - 4, "where the film was, not 0:00");
   assert.equal(saw.offset().filter((u) => /seek=1/.test(u)).length, 1, "one job, not a round of them");
+});
+
+// (each of the server's few encoders is somebody's film)
+ui.test("a title's page merely opened on an iPhone starts no conversion; Play does", { viewport: IPHONE, timeout: 60000 }, async ({ page, goto, signIn, freshProfile }) => {
+  await signIn(await freshProfile());
+  await asIPhone(page);
+  const saw = asked(page);
+  await goto(`#/movie/${old.id}`);
+  const play = page.locator('[data-ui="detail.play"]').first();
+  await play.waitFor({ timeout: 20000 });
+  await page.waitForTimeout(5000);
+  assert.deepEqual([...saw.whole(), ...saw.offset()], []);
+  await play.click();
+  await pollPage(page, () => document.querySelector(".player video")?.currentTime > 0.5, null, { timeout: 30000 });
+  assert.ok(saw.whole().length > 0);
 });
 
 ui.run({ concurrency: 1 });
