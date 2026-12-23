@@ -59,7 +59,7 @@ const list = (x: unknown): string[] => (Array.isArray(x) ? x.filter(v => typeof 
 
 // A codec's profiles, plainest first: a decoder that fails one cannot be
 // trusted with any above it (a box whose HEVC Main10 failed plays no Main12
-// either; one whose plain H.264 failed plays no H.264 at all).
+// either).
 const PROFILE_ORDER: Record<string, string[]> = {
   h264: ['baseline', 'main', 'high', 'high10', 'high422', 'high444'],
   hevc: ['main', 'main10', 'main12'],
@@ -86,11 +86,15 @@ export const profileFor = (codec: string | null | undefined, bitDepth: number | 
   }
 };
 
+// What the server makes for a box that does not play a film is H.264 with AAC. One of these that did not start
+// (a media service just restarting, a 4K film in H.264) is no reason to make all the others anew, into the same.
+const PLAIN = ['h264:high', 'aac'];
+
 /** The report for the server: what the box said, minus what it lied about. */
 export const buildReport = (n: NativeAv | null | undefined, lies: Lies = {}, client: 'tv' | 'phone' = 'tv'): CapsReport => {
   const src = n || {};
   const video: CapsReport['video'] = {};
-  const lieVideo = list(lies.video);
+  const lieVideo = list(lies.video).filter(x => !PLAIN.includes(x));
   for (const [codec, c] of Object.entries(src.video || {})) {
     if (!c || lieVideo.includes(codec)) continue;
     const order = PROFILE_ORDER[codec] || [];
@@ -103,7 +107,7 @@ export const buildReport = (n: NativeAv | null | undefined, lies: Lies = {}, cli
   }
   const saidDv = Array.isArray(src.dv) ? src.dv.filter(x => typeof x === 'number') : [];
   const dv = saidDv.filter(x => !lieVideo.includes(`dv:${x}`));
-  const lieDec = list(lies.decode);
+  const lieDec = list(lies.decode).filter(x => !PLAIN.includes(x));
   const liePass = list(lies.passthrough);
   // E-AC-3 that cannot be passed through cannot carry Atmos (JOC) through either, nor DTS its DTS-HD
   const pass = list(src.passthrough).filter(x => !liePass.includes(x) && !(x === 'eac3-joc' && liePass.includes('eac3')) && !(x === 'dtshd' && liePass.includes('dts')));

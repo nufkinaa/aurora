@@ -48,8 +48,9 @@ describe('the report', () => {
     // the plainest profile lied: the decoder is not trusted with any — the codec is not offered
     const r2 = buildReport(MITV, {video: ['hevc:main']});
     expect(r2.video.hevc).toBeUndefined();
-    // H.264 High lied: Baseline and Main stay, High and above go
-    expect(buildReport(MITV, {video: ['h264:high']}).video.h264.profiles).toEqual(['baseline', 'main']);
+    // what the server makes instead is H.264 and AAC: neither is ever left out for one film that did not start
+    const plain = buildReport(MITV, {video: ['h264:high'], decode: ['aac']});
+    expect([plain.video.h264.profiles, plain.audio.decode[0]]).toEqual([['baseline', 'high', 'main'], 'aac']);
     expect(profileFor('hevc', 10)).toBe('main10');
     expect(profileFor('hevc', 8)).toBe('main');
     expect(profileFor('h264', 8)).toBe('high');
