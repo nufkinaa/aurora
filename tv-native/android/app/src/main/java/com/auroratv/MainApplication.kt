@@ -4,7 +4,6 @@ import android.app.Application
 import android.content.ComponentCallbacks2
 import android.content.Context
 import android.os.Build
-import android.util.Log
 import android.webkit.WebView
 import com.auroratv.ahead.HeadStart
 import com.auroratv.audio.AudioFx
@@ -27,10 +26,7 @@ import com.facebook.react.common.assets.ReactFontManager
 import com.facebook.react.defaults.DefaultReactHost.getDefaultReactHost
 import com.facebook.react.modules.fresco.FrescoModule
 import com.facebook.react.shell.MainPackageConfig
-import com.facebook.react.soloader.OpenSourceMergedSoMapping
-import com.facebook.soloader.SoLoader
 import java.util.concurrent.CopyOnWriteArrayList
-import kotlin.concurrent.thread
 
 class MainApplication : Application(), ReactApplication {
 
@@ -78,21 +74,7 @@ class MainApplication : Application(), ReactApplication {
     ))
   }
 
-  /**
-   * React Native's own libraries take a fifth of a second to load on a small TV. They are loaded beside what
-   * Android does with the app meanwhile; whoever needs one sooner waits for that one only.
-   */
-  override fun attachBaseContext(base: Context) {
-    super.attachBaseContext(TvCanvas.of(base))
-    thread(name = "aurora-libs") {
-      try {
-        SoLoader.init(this, OpenSourceMergedSoMapping)
-        for (lib in listOf("reactnative", "appmodules", "hermestooling")) SoLoader.loadLibrary(lib)
-      } catch (t: Throwable) {
-        Log.w("AuroraStart", "libraries: ${t.message}") // (React Native loads them itself, then)
-      }
-    }
-  }
+  override fun attachBaseContext(base: Context) = super.attachBaseContext(TvCanvas.of(base))
 
   override fun onCreate() {
     super.onCreate()
@@ -107,13 +89,6 @@ class MainApplication : Application(), ReactApplication {
     BaseLayer(this).install()
     loadReactNative(this)
     ReactFontManager.getInstance().addCustomFont("Aurora", UiTheme.letters(this)) // src/typeface.ts
-    thread(name = "aurora-host") { reactHost } // (made beside the activity, which asks for it first thing)
-  }
-
-  /** The app's code sets out before the activity has a page for it. */
-  fun startReact() {
-    TvCanvas.tellReact(this) // (the code asks for the screen's size as it loads)
-    reactHost.start()
   }
 
   /**
