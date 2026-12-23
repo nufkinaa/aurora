@@ -144,6 +144,14 @@ ui.test("a phone on its side: You is there too, and Back from a group leads to i
   await assertNoHorizontalOverflow(page, "on its side");
   await page.locator('.set-side a:has-text("Watching")').click();
   await page.locator(".set-main h2", { hasText: "Watching" }).waitFor();
+  // (the list is taller than this screen: its last line comes with the page, not at the end of a long group)
+  await page.locator('.set-side a:has-text("Subtitles")').click();
+  await page.locator(".set-main h2", { hasText: "Subtitles" }).waitFor();
+  const last = () => page.evaluate(() => Math.round([...document.querySelectorAll(".set-side .focusable")].pop().getBoundingClientRect().bottom));
+  const was = await last();
+  await page.evaluate(() => scrollTo(0, 300));
+  await page.waitForTimeout(100);
+  assert.ok(Math.abs(was - 300 - (await last())) < 3, `${was} -> ${await last()}`);
   await page.setViewportSize(PHONE);
   await page.waitForSelector(".set-main .set-back");
   await goto("#/you");
