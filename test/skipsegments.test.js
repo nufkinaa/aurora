@@ -72,6 +72,18 @@ test("a re-ask one database missed keeps what it said last time", () => {
   assert.deepEqual(s.keepKnown(fresh, undefined), fresh, "nothing old, nothing to keep");
 });
 
+test("a recap two databases agreed on stays agreed on a day one of them is down", () => {
+  const said = [{ recap: { start: 0, end: 40, match: "exact" } }, { recap: { start: 2, end: 41 } }];
+  const both = s.merge(said[0], said[1], 2700);
+  assert.equal(both.agreed.recap, true);
+  const alone = s.merge(said[0], {}, 2700);
+  assert.equal(alone.agreed, undefined);
+  assert.equal(s.keepKnown(alone, both, ["theintrodb"]).agreed.recap, true, "or its Skip recap is gone for the day");
+  // it answered, and no longer says so; or it said another place
+  assert.equal(s.keepKnown(alone, both, []).agreed, undefined);
+  assert.equal(s.keepKnown(alone, s.merge({}, { recap: { start: 60, end: 90 } }, 2700), ["theintrodb"]).agreed, undefined);
+});
+
 test("an answer is fresh for less than a day, so the daily round always re-asks it", () => {
   assert.ok(s.FRESH_MS < 24 * 3600 * 1000);
   assert.ok(s.FRESH_MS >= 12 * 3600 * 1000, "but not so short that every play re-asks");

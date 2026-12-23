@@ -211,6 +211,8 @@ const keepKnown = (fresh, old, missed = []) => {
       out[t] = old[t];
       for (const s of String(old.source || "").split("+").filter(Boolean)) used.add(s);
       if (old.agreed && old.agreed[t]) out.agreed = { ...(out.agreed || {}), [t]: true };
+    } else if (out[t] && missed.some((name) => { const o = old.each && old.each[name]; return !!(o && o[t]) && near(o[t].start, out[t].start, 5); })) {
+      out.agreed = { ...(out.agreed || {}), [t]: true }; // (it said so too)
     }
   }
   out.source = used.size ? [...used].join("+") : null;
