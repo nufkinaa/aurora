@@ -1,7 +1,7 @@
 // What the TV draws over the film, where two of its things meet: a line of news and the picture of
 // another second, a card and the bar, the skip button and a button somebody is on his way to.
 import {act} from 'react-test-renderer';
-import {back, drawn, episode, film, key, mockFocus, mockServer, mockVideo, open, press, report, said, start, wait} from './player-rig';
+import {back, drawn, episode, film, key, mockFocus, mockServer, mockVideo, next, open, press, report, said, start, wait} from './player-rig';
 import {along} from '../../src/playback/face/Light';
 
 const images = () => drawn().findAll(n => (n.type as unknown) === 'Image' && typeof n.props.source === 'object').map(n => n.props);
@@ -112,4 +112,21 @@ test('the skip button leaves the focus to somebody who is at "Start over"', asyn
   await wait(6000);
   expect(said()).not.toContain('Start over');
   expect(mockFocus.on?.id).toBe('Skip intro');
+});
+
+describe('over the credits', () => {
+  test('a pause while the next episode is offered: the bar does not stay over the credits afterwards', async () => {
+    mockServer.nextEpisode = {next: {...next.next, kind: 'stream', imdbId: 'tt5753856'}};
+    mockServer.introAuto = {credits: {start: 2900}};
+    await open(episode);
+    await start(2890);
+    await report(2901);
+    expect(said()).toContain('Get it');
+    await key('playPause');
+    await key('playPause');
+    await wait(6000);
+    await press('Watch the credits');
+    await wait(8000);
+    expect(said()).not.toContain('Settings');
+  });
 });
