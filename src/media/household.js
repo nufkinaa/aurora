@@ -475,7 +475,7 @@ const make = (deps) => {
     const d = data();
     const t = now();
     const ids = new Set(people().map((p) => p.id));
-    if (!ids.size) return { removed: 0 }; // (the profiles could not be read, lib/jsonstore.js safe mode: they may come back)
+    if (!deps.peopleKnown()) return { removed: 0 };
     const before = d.recs.length;
     let recs = d.recs.filter((r) => r && typeof r === "object" && ids.has(r.from) && ids.has(r.to) && t - (r.updatedAt || r.at || 0) < KEEP_DAYS * DAY_MS);
     // bounded: per recipient, then in all — the oldest go first
@@ -535,19 +535,31 @@ const realDeps = () => {
   // title: profiles.titlesOf) and asked for only when somebody looks at the answer. (The
   // apps' view of a history goes over the whole library, for every person asked about.)
   const begun = (row) => !!row && (row.position > 0 || !!row.finished);
+  // imdbId -> every library item of it (one film in two folders is two of them)
+  let owned = null;
+  let ownedAt = null;
+  const itemsOf = (imdbId) => {
+    const at = identity.ensureStamped();
+    if (at !== ownedAt) {
+      ownedAt = at;
+      owned = new Map();
+      for (const i of scanner.allItems()) if (i.imdbId) owned.set(i.imdbId, [...(owned.get(i.imdbId) || []), i]);
+    }
+    return owned.get(imdbId) || [];
+  };
   const stateFor = (pid, title) => {
     const titles = profiles.titlesOf(pid);
     const { progress, ratings } = profiles.stateOf(pid);
     const own = title.id ? scanner.findById(title.id) : null;
     const imdbId = title.imdbId || (own && own.imdbId) || null; // (the library may have learned it since)
-    const lib = own || (imdbId && identity.findLibraryFor({ imdbId, type: title.type })) || null;
-    const id = lib ? lib.copyOf || lib.id : title.id;
-    // every library id of this title: its own, another version's, its episodes'
-    const ids = [id, ...scanner.filmCopiesOf(id).map((c) => c.id)];
-    for (const season of (lib && lib.seasons) || []) for (const e of season.episodes || []) ids.push(e.id);
-    const row = titles[imdbId] || progress[id];
+    // every library id of this title: a film's files and a show's own, then its episodes'
+    const libs = [...new Set([own, ...itemsOf(imdbId)])].filter(Boolean);
+    const files = [title.id, ...libs.flatMap((l) => [l.copyOf || l.id, ...scanner.filmCopiesOf(l.copyOf || l.id).map((c) => c.id)])];
+    const ids = [...files];
+    for (const l of libs) for (const season of l.seasons || []) for (const e of season.episodes || []) ids.push(e.id);
+    const row = titles[imdbId] || files.map((k) => progress[k]).filter(Boolean).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))[0];
     return {
-      gone: !imdbId && !lib,
+      gone: !imdbId && !own,
       get inList() { return profiles.getWatchlist(pid).some((e) => (typeof e === "string" ? e === imdbId || ids.includes(e) : !!e && !!imdbId && e.imdbId === imdbId)); },
       get watching() {
         if (begun(row) || ids.some((k) => begun(progress[k]))) return true;
@@ -567,6 +579,9 @@ const realDeps = () => {
       id: p.id, name: p.name, avatar: p.avatar, avatarImage: p.avatarImage || null, color: p.color,
       locked: !!p.locked, kids: profiles.kidsOf(p.id),
     })),
+    // (profiles.json could not be read, lib/jsonstore.js safe mode: the server runs with one
+    // made-up profile, and the people may come back)
+    peopleKnown: () => !require("../lib/jsonstore").inSafeMode("profiles.json"),
     titleState: stateFor,
     idsRev: () => identity.ensureStamped(),
     imdbIdOf: (id) => (scanner.findById(id) || {}).imdbId || null,

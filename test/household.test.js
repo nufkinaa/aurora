@@ -22,6 +22,7 @@ const rig = ({ people = null } = {}) => {
   const facts = {}; // pid -> { inList:Set, watching:Set, watched:Set }
   const gone = new Set(); // library ids that have left the library
   const learned = new Map(); // library id -> the IMDb id found for it since
+  const unread = []; // the people, while their file cannot be read
   const ages = { tt1000001: 0, tt1000002: 18 }; // anything else: unrated
   const pinged = [];
   const told = [];
@@ -36,6 +37,7 @@ const rig = ({ people = null } = {}) => {
       const has = (s) => !!s && (s.has(title.key) || (title.imdbId && s.has(title.imdbId)));
       return { gone: !title.imdbId && gone.has(title.id), inList: has(f.inList), watching: has(f.watching), watched: has(f.watched) };
     },
+    peopleKnown: () => !unread.length,
     idsRev: () => learned.size,
     imdbIdOf: (id) => learned.get(id) || null,
     ageCheck: (pid, title) => {
@@ -57,7 +59,7 @@ const rig = ({ people = null } = {}) => {
     t += ms;
     for (const s of soon.splice(0)) if (s.at <= t) s.fn(); else soon.push(s);
   };
-  return { hh, store, pinged, told, fact, gone, learned, advance, now: () => t, people: pp };
+  return { hh, store, pinged, told, fact, gone, learned, unread, advance, now: () => t, people: pp };
 };
 const T = (n, extra = {}) => ({ imdbId: `tt${String(2000000 + n)}`, type: "movie", title: `Film ${n}`, year: 2020, ...extra });
 
@@ -427,12 +429,12 @@ test("prune keeps the store bounded: at most 300 per recipient, the oldest go fi
 
 test("prune: profiles that could not be read take nothing with them", () => {
   const people = [{ id: "dana", name: "Dana" }, { id: "avi", name: "Avi" }];
-  const { hh } = rig({ people });
+  const { hh, unread } = rig({ people });
   hh.send("dana", ["avi"], T(1), "");
   hh.setSettings("dana", { muted: ["avi"] });
-  const all = people.splice(0);
+  unread.push(...people.splice(0, 2, { id: "default", name: "Watcher" })); // (what the server runs with meanwhile)
   hh.daily();
-  people.push(...all);
+  people.splice(0, 1, ...unread.splice(0));
   assert.equal(hh.forRecipient("avi").items.length, 1);
   assert.equal(hh.settingsFor("dana").people.filter((p) => p.muted).length, 1);
 });
@@ -459,3 +461,52 @@ test("asking somebody in to watch: not who takes nothing, not above an age, and 
   assert.equal(st("avi"), "off");
   assert.equal(hh.askable("dana", T(1)).find((p) => p.id === "avi").line, "Not taking invitations");
 });
+
+// ---------- the server's own wiring: the real profiles, library and ids ----------
+const live = (fn) => {
+  const scanner = require("../src/media/scanner");
+  const imdb = require("../src/media/imdb");
+  const profiles = require("../src/profiles");
+  const { store } = profiles._internals;
+  const was = { movies: scanner.index.movies, shows: scanner.index.shows, cachedIdFor: imdb.cachedIdFor, version: imdb.version, data: store.data };
+  scanner.index.movies = [
+    { id: "film-a", type: "movie", title: "A Film", year: 2020 },
+    { id: "film-b", type: "movie", title: "A Film", year: 2020 }, // the same one, in a second folder
+  ];
+  scanner.index.shows = [];
+  imdb.cachedIdFor = (t) => (t === "A Film" ? T(1).imdbId : null);
+  imdb.version = () => "household-test";
+  store.data = { profiles: [{ id: "dana", name: "Dana" }, { id: "avi", name: "Avi" }], state: {}, pending: [], access: {} };
+  try { fn(household.instance(), profiles, store); } finally {
+    Object.assign(scanner.index, { movies: was.movies, shows: was.shows });
+    Object.assign(imdb, { cachedIdFor: was.cachedIdFor, version: was.version });
+    store.data = was.data;
+    store.safeMode = null;
+  }
+};
+
+test("a film that lies in two folders is one title: on My List or rated as either, it is dealt with", () => live((hh, profiles) => {
+  hh.send("dana", ["avi"], T(1, { id: "film-a" }), "");
+  const status = () => hh.sentBy("dana")[0].to[0].status;
+  for (const id of ["film-a", "film-b"]) {
+    assert.equal(hh.forRecipient("avi").items.length, 1);
+    profiles.toggleWatchlist("avi", id, true);
+    assert.equal(hh.forRecipient("avi").items.length, 0, id);
+    assert.equal(status(), "added");
+    profiles.toggleWatchlist("avi", id, false);
+    profiles.setRating("avi", id, 4);
+    assert.equal(status(), "watched", id);
+    profiles.setRating("avi", id, 0);
+  }
+}));
+
+test("a profiles.json that could not be read: the daily tidy-up leaves everybody's recommendations", () => live((hh, profiles, store) => {
+  hh.send("dana", ["avi"], T(1), "");
+  const { data } = store;
+  store.data = { profiles: [{ id: "default", name: "Watcher" }], state: {} };
+  store.safeMode = { since: Date.now(), problem: "not JSON" };
+  hh.daily();
+  store.data = data;
+  store.safeMode = null;
+  assert.equal(hh.forRecipient("avi").items.length, 1);
+}));
