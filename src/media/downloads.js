@@ -2849,8 +2849,6 @@ const finish = async (job, destPath) => {
     const ready = seams.readyNotice(who);
     if (!ready && !langLine) continue;
     try {
-      const may = realtime.mayOf(who); // (in Children mode since they asked: only what fits, as in updateFor)
-      if (may && !may({ imdbId: job.imdbId, _isTorrent: true })) continue;
       const libId = scanner.idForPath(destPath);
       const base = job.replaces ? "The new version is in — ready to watch." : "Downloaded and ready to watch.";
       require("../lib/push").send(who, {

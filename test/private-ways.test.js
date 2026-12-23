@@ -156,22 +156,6 @@ test("a film whose subtitles are being written is not named on a child's screen"
   grown.close();
 });
 
-test("a film asked for before Children mode was turned on is not announced on the phones of that account", async () => {
-  const api = S("routes/api")._internals;
-  const was = api.mayFor;
-  const push = S("lib/push");
-  const [fits, not] = [film({ profile: "avi" }), film({ profile: "avi" })];
-  api.mayFor = (kid) => kid && ((item) => item.imdbId === fits.imdbId);
-  assert.ok(push.subscribe("avi", "https://fcm.googleapis.com/fcm/send/private-ways").ok);
-  const avi = profiles.list().find((p) => p.id === "avi");
-  avi.kids = { maxAge: 7 };
-  await landed(not);
-  await landed(fits);
-  delete avi.kids;
-  api.mayFor = was;
-  assert.deepEqual(Object.values(push._internals.store.data.pending).flat().map((m) => m.title), [fits.title]);
-});
-
 // ---------- a download in somebody else's name ----------
 
 test("on a server where faces are picked freely, a download of somebody with a password is theirs to stop", async () => {
