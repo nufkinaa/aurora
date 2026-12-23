@@ -1,7 +1,7 @@
 // Home: what you are watching, with the horizon lit as far as you are, then
 // the rows. Nobody in progress: one title picked for you.
 import { el, emptyState, icons, fmtDuration, endsAt, scoreMark, restoreScrollY, releaseInView, reducedMotion } from "../ui.js";
-import { api, forgetWarm, homeHasCome } from "../api.js";
+import { api, forgetWarm, homeAhead, homeHasCome } from "../api.js";
 import { state, watchState, isKids } from "../state.js";
 import { hero, playButton, moreButton, warmPicture } from "../hero.js";
 import { openCardMenu, pageOf, warmMyList } from "../cardmenu.js";
@@ -81,6 +81,12 @@ const rememberHome = (pid, data, { device = true } = {}) => {
   homeMemo.set(pid + kidsTag(pid), data);
   if (device) keepOnDevice(pid, data);
 };
+// At a start the billboard's picture is asked for as soon as it is known which, not once the page is
+// drawn: the line stood idle in between.
+homeAhead(ls.get("aurora-profile") || "").then((home) => {
+  const { lead, pick } = home ? openOn(home) : {};
+  if (lead || pick) warmPicture(lead || pick, "high");
+}).catch(() => {});
 
 // The new answer only partly on screen and nothing touched for this long: the
 // shelves on screen take it in place, slot by slot (homeMerge.js "idle").

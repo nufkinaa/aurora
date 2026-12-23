@@ -123,7 +123,7 @@ const open = async (dir, c, port, session, profile) => {
   const url = `https://127.0.0.1:${port}/`;
   await ctx.addCookies([{ name: "aurora_session", value: session, url, httpOnly: true, secure: true, expires: Date.now() / 1000 + 86400 * 30 }]);
   await ctx.addInitScript((id) => {
-    try { if (!localStorage.getItem("aurora-profile")) { localStorage.setItem("aurora-profile", id); localStorage.setItem("aurora-keep", JSON.stringify({ [id]: true })); } } catch {}
+    try { if (!localStorage.getItem("aurora-profile")) { localStorage.setItem("aurora-profile", id); localStorage.setItem("aurora-keep", JSON.stringify({ [id]: true })); localStorage.setItem("aurora-authmode", "closed"); localStorage.setItem("aurora-early", "open"); } } catch {} // (a browser that emptied its cache still knows whose it is)
   }, profile);
   await ctx.addInitScript(PROBE);
   const page = ctx.pages()[0] || (await ctx.newPage());

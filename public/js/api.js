@@ -56,9 +56,16 @@ const takeEarly = (url, options) => {
 };
 
 // Home as the page asked for it before any code was here: has it come?
-export const homeHasCome = (pid) => {
+const earlyHome = (pid) => {
   const store = (typeof window !== "undefined" && window.__auroraEarly) || {};
-  return Object.keys(store).some((k) => k.startsWith(`/api/home?profile=${encodeURIComponent(pid)}|`) && store[k].come);
+  return store[Object.keys(store).find((k) => k.startsWith(`/api/home?profile=${encodeURIComponent(pid)}|`))] || null;
+};
+export const homeHasCome = (pid) => !!(earlyHome(pid) || {}).come;
+// …and what it says, read beside the call that will take it (null: it was not asked for, or refused)
+export const homeAhead = async (pid) => {
+  const early = earlyHome(pid);
+  const r = early && (await early.res);
+  return r && r.ok ? r.clone().json() : null;
 };
 
 // How long a request may take. Without a limit a server that goes silent leaves a screen on its
