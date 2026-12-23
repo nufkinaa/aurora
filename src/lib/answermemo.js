@@ -37,7 +37,8 @@ const zlib = require("zlib");
 const crypto = require("crypto");
 
 const MAX_AGE_MS = 30 * 1000;
-const MAX_ENTRIES = 64;
+const MAX_ENTRIES = 192; // (sixty-odd people, some with two devices)
+const READY_SHARE = 0.75; // of them, at most, are kept ready
 const SETTLE_MS = 15 * 1000;
 const REFRESH_MS = 30 * 60 * 1000;
 const READY_AGE_MS = 40 * 60 * 1000;
@@ -143,7 +144,8 @@ const pool = ({ name = "answers", maxEntries = MAX_ENTRIES, maxAgeMs = MAX_AGE_M
     const e = { stamp, soft, at: now, raw, hash: crypto.createHash("sha1").update(raw).digest("base64url").slice(0, 22), br: null, gzip: null };
     entries.delete(key);
     entries.set(key, e);
-    while (entries.size > maxEntries) entries.delete(entries.keys().next().value);
+    // (one that is kept ready would only be made again: the others make room)
+    for (const k of entries.keys()) { if (entries.size <= maxEntries) break; if (!ready.has(k)) entries.delete(k); }
     stats.stored++;
     return e;
   };
@@ -158,7 +160,7 @@ const pool = ({ name = "answers", maxEntries = MAX_ENTRIES, maxAgeMs = MAX_AGE_M
     if (make) {
       ready.delete(key); // (the last one asked for stands last)
       ready.set(key, { stampNow, softNow, make, askedAt: Date.now(), seen: ctx.stamp, since: Date.now() });
-      while (ready.size > maxEntries) ready.delete(ready.keys().next().value);
+      while (ready.size > maxEntries * READY_SHARE) ready.delete(ready.keys().next().value);
       watch();
     }
     const hit = get(key, ctx.stamp, Date.now(), ctx.soft, ctx.made);
@@ -230,6 +232,7 @@ const pool = ({ name = "answers", maxEntries = MAX_ENTRIES, maxAgeMs = MAX_AGE_M
   self.clear = () => {
     const n = entries.size;
     entries.clear();
+    ready.clear(); // (or they would all be made again within minutes)
     return n;
   };
   self._internals = { entries, ready, get, put, look };
