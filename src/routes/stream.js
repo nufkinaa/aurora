@@ -369,7 +369,7 @@ router.get("/img/poster/:imdbId", async (req, res) => {
     // yet" — not kept by the client — and the search goes on and is kept)
     const looking = pf.resolve({
       imdbId: req.params.imdbId,
-      type: req.query.type === "show" ? "show" : "movie",
+      type: /^(show|series)$/.test(req.query.type) ? "show" : "movie", // (the phone app says "series")
       title: req.query.t ? String(req.query.t).slice(0, 80) : "",
       year: parseInt(req.query.y, 10) || null,
     });

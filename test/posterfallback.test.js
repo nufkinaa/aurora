@@ -50,6 +50,18 @@ test("the title search never takes another title: a name in Hebrew, and a name a
   assert.deepEqual(await last({ type: "show", title: "Lost" }, [space, { artistName: "ABC", collectionName: "Lost, Season 2", artworkUrl100: "https://b/100x100bb.jpg" }]), ["https://b/600x900bb.jpg"]);
 });
 
+test("the phone app says \"series\": its backup poster is looked for among the shows", async (t) => {
+  const express = require("express");
+  const fallback = require("../src/media/posterfallback");
+  const asked = t.mock.method(fallback, "resolve", () => Promise.resolve(null));
+  const app = express();
+  app.use(require("../src/routes/stream"));
+  const server = await new Promise((r) => { const s = app.listen(0, "127.0.0.1", () => r(s)); });
+  t.after(() => { server.closeAllConnections(); server.close(); });
+  for (const type of ["series", "show", "movie", ""]) await fetch(`http://127.0.0.1:${server.address().port}/img/poster/tt0000042?type=${type}`);
+  assert.deepEqual(asked.mock.calls.map((c) => c.arguments[0].type), ["show", "show", "movie", "movie"]);
+});
+
 test("a provider that throws is skipped, not fatal", async () => {
   const urls = await collect({ imdbId: "tt5", type: "show", title: "X" }, async () => { throw new Error("down"); });
   assert.deepEqual(urls, ["https://images.metahub.space/poster/medium/tt5/img"]);
