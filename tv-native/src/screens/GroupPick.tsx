@@ -38,7 +38,8 @@ import {useRouteShown} from '../useRouteShown';
 const {colors, fontSize, motion, radius, spacing} = theme;
 const ARC = require('../assets/arc.png');
 const QR = 184;
-// An OK meant for what stood there before does not start a film, or new cards, for the whole room.
+// An OK meant for what stood there before does not start a film, or new cards, for the whole room, and ends no
+// round.
 const ARM_MS = 700;
 
 type Main = React.RefObject<{requestTVFocus?: () => void} | null>;
@@ -72,6 +73,7 @@ export default function GroupPick({navigation, route}: NativeStackScreenProps<Ro
     : g.step === 'waiting' && flying && s?.phase === 'swiping'
       ? 'swipe' // (the last card is still on its way out)
       : g.step;
+  const armed = useArmed(`${step} ${host}`);
 
   // ---------- leaving
   const close = useCallback(
@@ -131,9 +133,9 @@ export default function GroupPick({navigation, route}: NativeStackScreenProps<Ro
         const only = !host && voting && !g.canUndo; // (nothing else to press)
         return (
           <Said title={waitingFor(s, 'done')} under={<Clock s={s} receivedAt={g.receivedAt} />} s={s}>
-            {host ? <Btn uiId="group.finish" ref={main as never} primary label="Show it now" busy={g.busy === 'finish'} hasTVPreferredFocus={!quiet} onPress={() => run('finish', groupApi.finish)} /> : null}
+            {host ? <Btn uiId="group.finish" ref={main as never} primary label="Show it now" busy={g.busy === 'finish'} hasTVPreferredFocus={!quiet} onPress={armed(() => run('finish', groupApi.finish))} /> : null}
             {host ? <Btn uiId="group.extend" label="One more minute" busy={g.busy === 'extend'} onPress={() => run('extend', groupApi.extend)} /> : null}
-            {!voting ? answerHere : g.canUndo ? <Btn uiId="group.undo" ref={mine} label="Undo" hasTVPreferredFocus={!host && !quiet} onPress={g.undo} /> : null}
+            {!voting ? answerHere : g.canUndo ? <Btn uiId="group.undo" ref={mine} label="Undo" hasTVPreferredFocus={!host && !quiet} onPress={armed(g.undo)} /> : null}
             <Btn uiId="group.more" ref={only ? mine : undefined} label="" icon="more" hasTVPreferredFocus={only && !quiet} onPress={() => more(voting ? [add] : [])} />
           </Said>
         );
@@ -143,7 +145,7 @@ export default function GroupPick({navigation, route}: NativeStackScreenProps<Ro
       case 'nomatch':
         return (
           <Said title="No match this time" under="Nobody said yes to the same one.">
-            <Btn uiId="group.again" ref={main as never} primary label="More movies" busy={g.busy === 'again'} hasTVPreferredFocus={!quiet} onPress={() => run('again', groupApi.again)} />
+            <Btn uiId="group.again" ref={main as never} primary label="More movies" busy={g.busy === 'again'} hasTVPreferredFocus={!quiet} onPress={armed(() => run('again', groupApi.again))} />
             {options?.ai ? <Btn uiId="group.ai" label="Let Aurora choose" busy={g.busy === 'ai'} onPress={letAurora} /> : null}
             <Btn uiId="group.more" label="" icon="more" onPress={() => more([])} />
           </Said>
@@ -153,8 +155,8 @@ export default function GroupPick({navigation, route}: NativeStackScreenProps<Ro
       case 'vibed':
         return (
           <Said title={waitingFor(s, 'vibed')} under={<Clock s={s} receivedAt={g.receivedAt} />} s={s}>
-            {host ? <Btn uiId="group.ask" ref={main as never} primary label="Don't wait" busy={g.busy === 'ask'} hasTVPreferredFocus={!quiet} onPress={() => run('ask', groupApi.ask)} /> : null}
-            {!voting ? answerHere : <Btn uiId="group.vibe.change" ref={mine} label="Change my mood" hasTVPreferredFocus={!host && !quiet} onPress={() => setAgain(s.ai?.round ?? null)} />}
+            {host ? <Btn uiId="group.ask" ref={main as never} primary label="Don't wait" busy={g.busy === 'ask'} hasTVPreferredFocus={!quiet} onPress={armed(() => run('ask', groupApi.ask))} /> : null}
+            {!voting ? answerHere : <Btn uiId="group.vibe.change" ref={mine} label="Change my mood" hasTVPreferredFocus={!host && !quiet} onPress={armed(() => setAgain(s.ai?.round ?? null))} />}
             <Btn uiId="group.more" label="" icon="more" onPress={() => more([films])} />
           </Said>
         );
@@ -299,7 +301,7 @@ function Lobby({g, s, main, quiet, guest, voting, swap, letAurora, onMore}: {
 
 // ---------------------------------------------------------------- the pick
 const asItem = (c: GroupCard): HeroItem => ({id: c.id || c.imdbId || c.key, imdbId: c.imdbId, title: c.title, type: c.type, year: c.year || undefined, poster: c.poster || null, backdrop: c.backdrop || null}) as HeroItem;
-const useArmed = (what?: boolean) => {
+const useArmed = (what?: boolean | string) => {
   const since = useRef({what, at: Date.now()});
   if (since.current.what !== what) since.current = {what, at: Date.now()};
   return (fn: () => void) => () => {

@@ -265,6 +265,9 @@ test('Start waits for somebody; a room of one TV is never stuck; somebody joinin
   expect(one('group.finish').props.hasTVPreferredFocus).toBe(true);
   expect(all('group.votehere')).toHaveLength(1);
   mockGroup.finish.mockResolvedValue({session: resultOf()});
+  await press('group.finish'); // (OK pressed twice: it was meant for Start)
+  expect(mockGroup.finish).not.toHaveBeenCalled();
+  await wait(720);
   await press('group.finish');
   expect(words()).toEqual(expect.arrayContaining(['Alpha', '1 of 1 said yes']));
 });
@@ -391,6 +394,34 @@ test('an arrow held a little too long is one answer (Android names it anew, and 
   expect(mockGroup.vote.mock.calls).toEqual([['AB7K', 'a', 'yes']]);
   await remote('longDown', 0);
   expect(mockGroup.vote).toHaveBeenLastCalledWith('AB7K', 'b', 'maybe');
+});
+
+test('OK on the last card, and once more: the round goes on for the others, and the answer stays', async () => {
+  const room = (host: boolean) => swiping({you: {...VOTER, host}, members: [{...TV, role: 'voter'}, DANA], voters: 2, deck: [CARD_A]});
+  for (const host of [true, false]) {
+    await open(room(host));
+    await act(async () => part('Focusable')[0].props.onPress());
+    await flush();
+    expect(words()).toContain('Waiting for Dana');
+    await press(host ? 'group.finish' : 'group.undo'); // (what has the focus now)
+    expect(mockGroup.finish).not.toHaveBeenCalled();
+    expect(mockGroup.vote.mock.calls).toEqual([['AB7K', 'a', 'yes']]);
+    mockGroup.vote.mockClear();
+    act(() => r.unmount());
+  }
+});
+
+test('no match, as the round is ended here: the OK that ended it deals no new cards', async () => {
+  await open(swiping());
+  await wait(720);
+  mockGroup.finish.mockResolvedValue({session: resultOf({result: {method: 'none', index: 0, at: 0, why: 'host', picks: []}})});
+  await press('group.finish');
+  await press('group.again');
+  expect(mockGroup.again).not.toHaveBeenCalled();
+  mockGroup.again.mockResolvedValue({session: swiping()});
+  await wait(720);
+  await press('group.again');
+  expect(mockGroup.again).toHaveBeenCalledTimes(1);
 });
 
 test('somebody answers: only their seat is drawn again', async () => {
@@ -592,6 +623,9 @@ test('the moods with the remote, changing them, the three picks, Play', async ()
   mockGroup.vibe.mockResolvedValue({session: vibeOf({}, {vibed: 1, mine})});
   await press('group.vibe.done');
   expect(mockGroup.vibe).toHaveBeenCalledWith('AB7K', ['cozy', 'scary'], '');
+  await press('group.ask'); // (OK pressed twice: it was meant for Done)
+  expect(mockGroup.ask).not.toHaveBeenCalled();
+  await wait(720);
   await press('group.vibe.change');
   expect(chosen()).toEqual([false, true, true]);
   expect(await back()).toBe(true); // Back: it stays as it was said
@@ -619,6 +653,7 @@ test('a mood that was being changed when the round ended does not swallow Back i
   mockGroup.options.mockResolvedValue({...OPTIONS, ai: true, vibes: VIBES});
   const mine = {moods: ['cozy'], text: '', given: true};
   await open(vibeOf({}, {vibed: 1, mine}));
+  await wait(720);
   await press('group.vibe.change');
   expect(all('group.vibe')).toHaveLength(3);
   await push(vibeOf({phase: 'thinking', deadline: null}, {vibed: 2, asking: true, mine})); // (the time was up)
