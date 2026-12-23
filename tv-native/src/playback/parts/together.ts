@@ -9,6 +9,7 @@ import {
   createParty,
   joinParty,
   leaveParty,
+  myPartyName,
   nextHost,
   onPartyEnded,
   onPartyItem,
@@ -140,6 +141,8 @@ const makeSync = (p: Session) => {
   const apply = (st: PartyStateMsg, announce: boolean) => {
     // Nobody else is in it any more: the party is where this film is.
     if (st.alone) return p.loaded ? sendPartyState(!p.s.paused, p.time(), 'sync') : undefined;
+    // (they wait for this one, which is a player made anew: it says when it is there)
+    if (st.rejoined && st.waiting?.includes(myPartyName() || '')) p.partyStalled = true;
     const slow = heavy();
     const now = p.time();
     const target = targetOf(st, serverNow());
@@ -331,7 +334,7 @@ export const useTogether = (p: Session) => {
     if (!code) return;
     if (party.current?.code === code) {
       p.set({party: party.current});
-      if (party.current.state?.playing) p.pendingLand = landing(party.current);
+      if (begun(party.current)) p.pendingLand = landing(party.current);
       return backInParty();
     }
     let live = true;

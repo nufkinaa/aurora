@@ -110,3 +110,21 @@ test('on to the next episode with the others, whose film was there first: it sta
   expect(held).toBeGreaterThan(4);
   expect(held).toBeLessThan(6);
 });
+
+describe('a player made anew in the party ("Picture: Best", "Try again")', () => {
+  test('the others stand: it stands with them, and does not play on alone', async () => {
+    Object.assign(party, {current: room({playing: false, position: 700}), role: 'guest', me: 'me'});
+    await open(film, {party: 'ABCD'});
+    await picture();
+    await wait(1000);
+    expect(mockVideo.props.paused).toBe(true);
+  });
+
+  test('they wait for this one: they are told as soon as its picture is there', async () => {
+    Object.assign(party, {current: room({playing: false, position: 700}, {waiting: ['Me']}), role: 'guest', me: 'me'});
+    await open(film, {party: 'ABCD'});
+    await picture();
+    await wait(2000);
+    expect(sent()).toContainEqual({type: 'party_buffer', buffering: false, position: 700});
+  });
+});
