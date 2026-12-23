@@ -290,6 +290,15 @@ export const mergeLies = (a: Lies | null | undefined, b: Lies | null | undefined
   return out;
 };
 
+// A sound the output stands still with is tried again at the next launch: the amplifier may have been off.
+// After three launches in which it never once came through it counts as a lie.
+export const HUNG_LAUNCHES = 3;
+export type Hung = Record<string, number>;
+export const hungAgain = (kept: Hung, form: string): {kept: Hung; lie: Lies | null} => {
+  const {[form]: before = 0, ...rest} = kept;
+  return before + 1 >= HUNG_LAUNCHES ? {kept: rest, lie: {passthrough: [form]}} : {kept: {...rest, [form]: before + 1}, lie: null};
+};
+
 // ------------------------------------------------------------ the frame rate
 /** Whether this start asks the screen for the film's frame rate: the person
  *  said Auto (the default), the film's rate is known and is a real film rate.

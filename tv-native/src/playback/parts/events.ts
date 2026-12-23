@@ -1,6 +1,6 @@
 // What the native player says: loaded, the place it is at once a second, the first picture, the end.
 import type {OnLoadData, OnProgressData} from 'react-native-video';
-import {noteLie, noteLineKbps} from '../../av';
+import {noteHeard, noteLie, noteLineKbps} from '../../av';
 import {silentLie} from '../../avCaps';
 import {party, PartyStateMsg} from '../../party';
 import {phoneNative} from '../../phone/native';
@@ -16,6 +16,8 @@ import {landing} from './together';
 
 const MAX_RECOVERIES = 4;
 const RECOVERY_WINDOW_MS = 30000;
+
+const HEARD_S = 30; // a sound that played this long comes through
 
 export const addEvents = (p: Session) => {
   p.onLoad = (d: OnLoadData) => {
@@ -97,7 +99,12 @@ export const addEvents = (p: Session) => {
       path = way;
       p.pathPlayed = 0;
     }
-    if (step > 0 && step <= 4) p.pathPlayed += step;
+    if (step > 0 && step <= 4) {
+      const was = p.pathPlayed;
+      p.pathPlayed += step;
+      const as = p.decision;
+      if (was < HEARD_S && p.pathPlayed >= HEARD_S && way === 'direct' && as?.audio === 'passthrough' && as.form) noteHeard(as.form);
+    }
     // a server stream grows as it is made, and so does what can be reached in it
     if (p.s.onServer && d.seekableDuration && d.seekableDuration > p.localDur) {
       p.localDur = d.seekableDuration;

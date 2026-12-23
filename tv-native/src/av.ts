@@ -20,7 +20,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {AppState, DeviceEventEmitter, NativeModules} from 'react-native';
 import {isPhone} from './formFactor';
-import {buildReport, FRAME_RATE_WAIT_MS, Lies, mergeLies, NativeAv, saysLess, saysOf, takesDolby, takesMultichannel} from './avCaps';
+import {buildReport, FRAME_RATE_WAIT_MS, Hung, hungAgain, Lies, mergeLies, NativeAv, saysLess, saysOf, takesDolby, takesMultichannel} from './avCaps';
 
 type AvNative = {
   getCapabilities: () => Promise<NativeAv>;
@@ -104,8 +104,12 @@ const loadLies = async (): Promise<Lies> => {
 };
 
 // A format the output takes by its own word and then stands still with: an amplifier that is off, a TV
-// asleep, or a lie. Left out until the outputs change or the app starts again.
+// asleep, or a lie. Left out until the outputs change or the app starts again; at the third launch it is
+// taken for a lie (avCaps.ts hungAgain).
 let hung: Lies = {};
+const HUNG_KEY = 'aurora.av.hung';
+const loadHung = (): Promise<Hung> => AsyncStorage.getItem(HUNG_KEY).then(v => (v ? (JSON.parse(v) as Hung) : {})).catch(() => ({}));
+const keepHung = (kept: Hung) => AsyncStorage.setItem(HUNG_KEY, JSON.stringify(kept)).catch(() => {});
 
 const LESS_AGAIN_MS = 5000;
 const read = async (n: AvNative) => {
@@ -178,7 +182,7 @@ export const reportCaps = (post: (r: unknown) => Promise<{id?: string}>, serverK
 
 /** A capability this box claimed and could not deliver: kept on the box, and
  *  the report sent again without it (the next title already plays by it). */
-export const noteLie = async (lie: Lies | null) => {
+export const noteLie = async (lie: Lies | null): Promise<void> => {
   if (!lie) return;
   if (lie.passthrough?.includes('ac3')) dolby = false; // (at once: the next address is made now)
   try {
@@ -186,15 +190,27 @@ export const noteLie = async (lie: Lies | null) => {
     await AsyncStorage.setItem(LIES_KEY, JSON.stringify({at: Date.now(), lies: next}));
     console.log('[av] a capability did not hold:', JSON.stringify(lie));
   } catch {}
-  if (lastPost && reportedFor) reportCaps(lastPost, reportedFor, true);
+  if (lastPost && reportedFor) await reportCaps(lastPost, reportedFor, true);
 };
 
 /** The sound output stands still with this format: the server hears of it before it is asked again. */
 export const noteHung = async (form: string) => {
+  const first = !hung.passthrough?.includes(form);
   hung = mergeLies(hung, {passthrough: [form]});
   if (form === 'ac3') dolby = false;
   console.log('[av] the sound output stands still with:', form);
+  if (first) {
+    const {kept, lie} = hungAgain(await loadHung(), form);
+    await keepHung(kept);
+    if (lie) return noteLie(lie);
+  }
   if (lastPost && reportedFor) await reportCaps(lastPost, reportedFor, true);
+};
+
+/** It came through: whatever it stood still with before was not its own fault. */
+export const noteHeard = async (form: string) => {
+  const {[form]: before, ...rest} = await loadHung();
+  if (before) await keepHung(rest);
 };
 
 // ---------------------------------------------------------------- the screen

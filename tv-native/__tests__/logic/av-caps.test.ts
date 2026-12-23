@@ -3,7 +3,7 @@
 // caught lying about), how the player reads the server's decision, which
 // failures count as a lie, and when the screen is asked for the film's
 // frame rate. Plus the two person-level settings it brings.
-import {armPlan, bestTrack, buildReport, lieFrom, mergeLies, NativeAv, Play, playOf, profileFor, readPlay, saysLess, saysOf, silentLie, streamPlan, takesDolby, wantsFrameRate} from '../../src/avCaps';
+import {armPlan, bestTrack, buildReport, hungAgain, lieFrom, mergeLies, NativeAv, Play, playOf, profileFor, readPlay, saysLess, saysOf, silentLie, streamPlan, takesDolby, wantsFrameRate} from '../../src/avCaps';
 import {streamPlayItem} from '../../src/playBest';
 import {PERSON_DEFAULTS, readPerson} from '../../src/personPrefs';
 
@@ -183,6 +183,16 @@ describe('every sound track of the file', () => {
     const play = playOf(film, 1);
     expect(silentLie([{selected: true}, {selected: false}], play, 'ac3', 1)).toEqual({passthrough: ['ac3']});
     expect(silentLie([{selected: false}, {selected: true}], play, 'ac3', 1)).toBeNull();
+  });
+});
+
+describe('a sound the output stands still with', () => {
+  test('is tried again at the next launch, and not any more after the third', () => {
+    const one = hungAgain({dts: 1}, 'truehd');
+    const two = hungAgain(one.kept, 'truehd');
+    const three = hungAgain(two.kept, 'truehd');
+    expect([one, two, three].map(x => x.lie)).toEqual([null, null, {passthrough: ['truehd']}]);
+    expect(three.kept).toEqual({dts: 1});
   });
 });
 
