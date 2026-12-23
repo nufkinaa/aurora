@@ -205,7 +205,8 @@ into a connection that Aurora is just closing.
 **Caddy 2.11.6 and later closes a connection whose reader takes nothing for a minute.** A
 paused film does that, and so does the TV app, which fills up and then reads nothing for
 about a minute. From that version on, put this at the top of the Caddyfile (an older Caddy
-refuses the line; `caddy version`):
+refuses the line; `caddy version`). Take 2.11.7 or later, not 2.11.6 itself: that one also cut
+answers that paused, and could crash on HTTP/2 (its release notes).
 
 ```
 {
