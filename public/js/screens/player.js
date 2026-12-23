@@ -213,8 +213,10 @@ export const renderPlayer = async (root, { id }) => {
   // Nobody watches this here any more: the server stops making it and the encoder is free. A
   // beacon, so it leaves with a tab that closes too.
   const sayBye = () => {
-    if (!player.jitMode || player.isTorrent || !player.item.id) return;
-    try { navigator.sendBeacon(`/stream/transcode/${encodeURIComponent(player.item.id)}/jit/bye`); } catch {}
+    const link = player.airLink && player.airLink(); // (sent to a TV, jitMode is off: what plays is the link's)
+    if (!(player.jitMode || link) || player.isTorrent || !player.item.id) return;
+    const said = link ? new Blob([JSON.stringify({ link })], { type: "application/json" }) : undefined;
+    try { navigator.sendBeacon(`/stream/transcode/${encodeURIComponent(player.item.id)}/jit/bye`, said); } catch {}
   };
 
   // Everything it holds outside itself is let go, in this order, however it is left and however
