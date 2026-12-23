@@ -95,8 +95,10 @@ const round = (now = Date.now()) => {
   const rows = gather(s, now);
   const hits = qualifying(rows, s, now);
   const a = tel.errors.alertState();
-  // what qualified earlier and could not go out is still owed
-  a.pending = (a.pending || []).filter((p) => now - p.at < PENDING_KEEP_MS);
+  // what qualified earlier and could not go out is still owed, unless it has been hidden
+  // since, or marked as known
+  const settled = (p) => { const st = tel.errors.stateOf(p.fp); return st === "ignored" || (st === "known" && p.why === "new"); };
+  a.pending = (a.pending || []).filter((p) => now - p.at < PENDING_KEEP_MS && !settled(p));
   for (const h of hits) {
     if (!a.pending.some((p) => p.fp === h.fp && p.why === h.why) && a.pending.length < PENDING_MAX) a.pending.push({ fp: h.fp, why: h.why, at: now, snap: { ...h, alerted: undefined } });
     tel.errors.markAlerted(h.fp, h.why, now); // announced (or queued) once
