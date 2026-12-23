@@ -62,6 +62,11 @@ test("pool: well-known only (the catalogue's list, not its long tail), one entry
 test("the line is short: one sentence, cut at a word", () => {
   const { firstSentence } = deck._internals;
   assert.equal(firstSentence("A thief who steals secrets through dreams is offered a chance. More text."), "A thief who steals secrets through dreams is offered a chance.");
+  // a name's point is not the end of it
+  const oppenheimer = "The story of American scientist J. Robert Oppenheimer and his role in the development of the atomic bomb.";
+  assert.equal(firstSentence(`${oppenheimer} It won.`), oppenheimer);
+  assert.equal(firstSentence("A surgeon with a grudge meets Mr. Smith. They fight."), "A surgeon with a grudge meets Mr. Smith.");
+  assert.equal(firstSentence("A nurse goes to the front in World War I. Then she returns."), "A nurse goes to the front in World War I.");
   const long = firstSentence("word ".repeat(80));
   assert.ok(long.length <= 141 && long.endsWith("…"), long);
 });

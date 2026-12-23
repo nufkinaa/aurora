@@ -25,10 +25,13 @@ const MORE = 12;
 // library:  [{ id, imdbId, type, title, year, cover, genres, synopsis, rating }]  (films and shows)
 // describe: imdbId -> a short line, or null (the title index's synopsis)
 // Returns [{ imdbId, id, type, title, year, poster, genres, rating, pop, lib, line }]
+
+// (the point after an initial or a "Dr." ends no sentence; "World War I." may)
+const SENTENCE = /^(.{20,}?[.!?])(?<!\b(?:[A-HJ-Z]|Mrs?|Ms|Dr|St|Jr|Sr|Lt|Sgt|Capt|Col|Gen|Prof|Rev|vs)\.)(?=\s|$)/;
 const firstSentence = (text, max = 140) => {
   const t = String(text || "").replace(/\s+/g, " ").trim();
   if (!t) return "";
-  const m = /^(.{20,}?[.!?])(\s|$)/.exec(t);
+  const m = SENTENCE.exec(t);
   let s = m ? m[1] : t;
   if (s.length > max) {
     s = s.slice(0, max);
