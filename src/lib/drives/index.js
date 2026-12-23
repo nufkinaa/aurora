@@ -365,7 +365,12 @@ const refreshMounts = async () => {
     const old = live.drives.find((d) => d.id === id);
     if (old) list.push(old);
   }
+  // one that is mounted only now (a share that came after the server at boot, a disk plugged in):
+  // its titles are in the library at once, not at the next walk
+  const had = live.drives.filter((d) => !d.gone).map((d) => d.id);
+  const came = had.length ? list.filter((d) => !d.gone && !had.includes(d.id)) : [];
   live.drives = list;
+  if (came.some((d) => dirsOn(d).some((x) => x.kind === "movies" || x.kind === "shows"))) deps.rescan();
   // (asked again half a minute after no answer, not five minutes)
   live.mountsAt = known ? deps.now() : deps.now() - WIN_MOUNTS_MS + MOUNTS_MS;
   return list;

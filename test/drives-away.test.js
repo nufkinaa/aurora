@@ -169,3 +169,15 @@ test("Windows too busy to say which drives there are: a drive in use is not take
   await I.round();
   assert.equal(asked, 2);
 });
+
+test("a drive that is mounted after the server started: its titles are in the library at once", async () => {
+  await start();
+  await unmount();
+  scanner.scan();
+  let walks = 0;
+  drives.deps.rescan = async () => { walks++; scanner.scan(); };
+  await mount();
+  assert.deepEqual([walks, scanner.index.movies.length], [1, 1]);
+  await I.round({ all: true });
+  assert.equal(walks, 1, "once");
+});
