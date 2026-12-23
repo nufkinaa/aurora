@@ -28,7 +28,8 @@ const MERGEABLE = new Set<string>(['key', 'req', 'err', 'tap', 'feat', 'toast', 
 
 type Value = string | number | boolean;
 export type Fields = Record<string, Value | null | undefined>;
-type Held = {at: number; k: Kind; n?: number; [key: string]: Value | undefined};
+// (`when`: its time. A film’s place is a step’s own `at`.)
+type Held = {when: number; k: Kind; n?: number; [key: string]: Value | undefined};
 type Entry = {t: number; k: Kind; n?: number; [key: string]: Value | undefined};
 
 export const short = (v: unknown, n = TRAIL.STR) =>
@@ -54,8 +55,8 @@ const val = (v: unknown): Value | null => {
 };
 
 const same = (a: Held, b: Held) => {
-  for (const key of Object.keys(a)) if (key !== 'at' && key !== 'n' && a[key] !== b[key]) return false;
-  for (const key of Object.keys(b)) if (key !== 'at' && key !== 'n' && !(key in a)) return false;
+  for (const key of Object.keys(a)) if (key !== 'when' && key !== 'n' && a[key] !== b[key]) return false;
+  for (const key of Object.keys(b)) if (key !== 'when' && key !== 'n' && !(key in a)) return false;
   return true;
 };
 
@@ -83,23 +84,23 @@ export class Trail {
 
   add(k: Kind, fields: Fields = {}): Held | null {
     if (!KINDS.includes(k)) return null;
-    const at = this.now();
-    const e: Held = {at, k};
+    const when = this.now();
+    const e: Held = {when, k};
     for (const key of Object.keys(fields || {})) {
-      if (key === 'at' || key === 'k' || key === 't' || key === 'n') continue;
+      if (key === 'when' || key === 'k' || key === 't' || key === 'n') continue;
       const v = val(fields[key]);
       if (v !== null) e[key] = v;
     }
     const last = this.items[this.items.length - 1];
-    if (last && at - last.at < TRAIL.MERGE_MS) {
+    if (last && when - last.when < TRAIL.MERGE_MS) {
       if (MERGEABLE.has(k) && last.k === k && same(last, e)) {
         last.n = (last.n || 1) + 1;
-        last.at = at;
+        last.when = when;
         return last;
       }
       if (k === 'search' && last.k === 'search') {
         last.q = e.q;
-        last.at = at;
+        last.when = when;
         return last;
       }
     }
@@ -119,10 +120,10 @@ export class Trail {
     const from = sentAt - this.windowMs;
     const out: Entry[] = [];
     for (const e of this.items) {
-      if (e.at < from) continue;
-      const x: Entry = {t: Math.max(0, Math.round(sentAt - e.at)), k: e.k};
+      if (e.when < from) continue;
+      const x: Entry = {t: Math.max(0, Math.round(sentAt - e.when)), k: e.k};
       for (const key of Object.keys(e)) {
-        if (key === 'at' || key === 'k') continue;
+        if (key === 'when' || key === 'k') continue;
         const v = e[key];
         x[key] = typeof v === 'string' && names.length ? scrubNames(v, names) : v;
       }

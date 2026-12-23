@@ -67,6 +67,20 @@ test("the ring: only the last ten minutes are sent, repeats are counted, the who
   }
 });
 
+test("where the film was goes with the step: paused at, stalled at, a mark's place", async () => {
+  for (const [who, m] of await both()) {
+    const { c, now } = clockAt();
+    const t = new m.Trail({ now });
+    t.add("play", { e: "pause", at: 1834 });
+    t.add("play", { e: "stall", ms: 4200, at: 61.24 });
+    c.now += 3000;
+    const out = t.take({ sentAt: c.now });
+    assert.deepEqual(out, [{ t: 3000, k: "play", e: "pause", at: 1834 }, { t: 3000, k: "play", e: "stall", ms: 4200, at: 61.2 }], who);
+    assert.deepEqual(out.map(m.trailLine), ["pause at 30:34", "stalled 4.2 s at 1:01"], who);
+    assert.deepEqual(lib.cleanTrail(out), out, `${who}: and the server keeps it`);
+  }
+});
+
 test("never in it: a character typed, in a field or not — only the keys that leave a field, and keys by name", async () => {
   for (const [who, m] of [["web", await web()]]) {
     for (const ch of ["a", "Z", "7", "@", "ש", "é"]) {
