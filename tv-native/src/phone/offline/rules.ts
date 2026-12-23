@@ -127,10 +127,11 @@ export function markWords(st: MarkState, pct = 0): string {
 }
 /** Why one did not come. */
 export const failWords = (error?: string | null) => (/room/i.test(error || '') ? 'Not enough room on this device' : "It didn't download");
-type JobLike = {state: JobState; pct?: number; error?: string | null; waitingWifi?: boolean; eta?: number};
+type JobLike = {state: JobState; pct?: number; made?: number; error?: string | null; waitingWifi?: boolean; eta?: number};
 /** What is said under one on its way. */
 export function noteOf(j: JobLike): string {
   if (j.state === 'failed') return failWords(j.error);
+  if (j.state === 'preparing' && pctOf(j.made)) return `${markWords('preparing')}, ${pctOf(j.made)}%`;
   if (j.state !== 'saving') return markWords(markOf(j), j.pct);
   if (j.waitingWifi) return 'Waiting for Wi-Fi';
   if (!j.eta || j.eta < 0) return 'Coming onto this device';

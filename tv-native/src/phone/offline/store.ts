@@ -60,6 +60,7 @@ export type Saved = {
   pct: number;
   error?: string | null;
   waitingWifi?: boolean;
+  made?: number; // 0..1: how much of the server's copy is made
   /** this one may use mobile data */
   mobile?: boolean;
   /** one of several that waits its turn: only its name is known, and the size it is wanted at */
@@ -468,7 +469,7 @@ async function drive(first: Saved, quiet = false): Promise<SaveResult> {
   };
   const halt = () => (driving.delete(k), 'stopped' as const);
   try {
-    put(it, {state: 'preparing', error: null, why: null});
+    put(it, {state: 'preparing', error: null, why: null, made: 0});
     if (it.bare) {
       const known = await fill(it);
       if (!known) return halt();
@@ -494,6 +495,7 @@ async function drive(first: Saved, quiet = false): Promise<SaveResult> {
       try {
         st = await api.offlineStatus(it.id, it.quality, says, it.audio || 0);
         misses = 0;
+        put(it, {made: st.progress || 0});
       } catch (e) {
         if ((e instanceof ApiError && e.status > 0) || ++misses >= 6) throw e;
       }

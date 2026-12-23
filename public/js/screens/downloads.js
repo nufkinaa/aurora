@@ -15,7 +15,7 @@ import { attachHold } from "../hold.js";
 import * as offline from "../offline.js";
 import * as wishes from "../offlineWish.js";
 import { onDownloads, linesOf } from "../offlineButtons.js";
-import { leaving, removeCopies, keepCopies, words, failWords } from "../offlineUi.js";
+import { leaving, removeCopies, keepCopies, words, failWords, pctOf } from "../offlineUi.js";
 import { askCancelDownload } from "../dlcancel.js";
 import { whenWords, shareOf } from "../onway.js";
 import { yourFilesSection } from "../localview.js";
@@ -34,7 +34,13 @@ const byAt = (a, b) => ms(a.at) - ms(b.at);
 const left = (secs) => (secs < 60 ? "Less than a minute left" : `${fmtDuration(secs)} left`);
 const size = (b) => (b >= 1e10 ? `${Math.round(b / 1e9)} GB` : fmtBytes(b));
 const nameOfJob = (j) => (j.label || j.title || "").replace(/ — another version$/, "");
-const savingWords = (j) => (j.state === "saving" && j.eta > 0 ? left(j.eta) : j.state === "saving" ? "Coming onto this device" : j.state === "failed" ? failWords(j.error) : words(j.state, j.pct, j.why));
+const savingWords = (j) => {
+  if (j.state === "saving") return j.eta > 0 ? left(j.eta) : "Coming onto this device";
+  if (j.state === "failed") return failWords(j.error);
+  // (the server makes a copy this device can play: how far that is)
+  const made = j.state === "preparing" ? pctOf(j.pct) : 0;
+  return words(j.state, j.pct, j.why) + (made ? `, ${made}%` : "");
+};
 
 // ---------- pieces ----------
 const coverOf = (j) => j.poster || backupPosterUrl(j); // (asked for from a list that had none)

@@ -81,6 +81,8 @@ describe('where one stands', () => {
     expect(noteOf({state: 'saving'})).toBe('Coming onto this device');
     expect(noteOf({state: 'saving', waitingWifi: true})).toBe('Waiting for Wi-Fi');
     expect(noteOf({state: 'queued'})).toBe('Waiting');
+    expect(noteOf({state: 'preparing', made: 0})).toBe('Getting ready');
+    expect(noteOf({state: 'preparing', made: 0.404, pct: 0})).toBe('Getting ready, 40%');
     expect(noteOf({state: 'failed', error: 'no room'})).toBe('Not enough room on this device');
     expect(noteOf({state: 'failed', error: 'HTTP 500'})).toBe("It didn't download");
   });

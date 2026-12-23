@@ -85,7 +85,7 @@ export default function Downloads() {
   type Row = {key: string; title: string; poster?: string | null; note: string; share: number | null; lines: () => MenuLines};
   const wanted = (j: MyDownload) => ({type: j.type === 'show' ? ('show' as const) : ('movie' as const), imdbId: j.imdbId!, season: j.season, episode: j.episode, jobId: j.id, title: jobName(j), showTitle: j.type === 'show' ? j.title : undefined, poster: j.poster});
   const moving: Row[] = [
-    ...saved.filter(c => c.state !== 'done').map(c => ({key: c.id, title: copyName(c), poster: coverOf(c), note: noteOf(c), share: c.pct || null, lines: () => copyLines(c)})),
+    ...saved.filter(c => c.state !== 'done').map(c => ({key: c.id, title: copyName(c), poster: coverOf(c), note: noteOf(c), share: (c.state === 'preparing' ? c.made : c.pct) || null, lines: () => copyLines(c)})),
     ...movingOf(mine).map(j => ({
       key: j.id,
       title: jobName(j),

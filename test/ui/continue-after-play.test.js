@@ -206,7 +206,7 @@ ui.test("Resume starts a film like an episode, the big one and its card; an epis
   assert.ok((await serverRow(api, p)).some((x) => x.id === lib.e2.id), "the server has it back too");
   // marked as watched from the big one's menu: Home moves on at once, and back
   await page.click('[data-ui="home.hero.more"]');
-  await page.locator(".menu-line", { hasText: "Mark as watched" }).click();
+  await page.locator(".menu-wrap:not(.leaving) .menu-line", { hasText: "Mark as watched" }).click(); // (the last menu may still be fading out)
   await rowIs(page, (ls) => ls.length === 2, "the film that was marked is gone");
   await page.locator("#toasts button", { hasText: "Undo" }).last().click();
   await rowIs(page, (ls) => ls.length === 3, "and back again");
