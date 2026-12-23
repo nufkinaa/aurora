@@ -54,7 +54,7 @@ before(async () => {
   D.seams.findSources = async () => { throw new Error("no second sources in this test"); };
   const app = require("express")();
   app.use(require("express").json());
-  for (const r of ["routes/auth", "routes/downloads"]) app.use(S(r));
+  for (const r of ["routes/auth", "routes/downloads", "routes/replace"]) app.use(S(r));
   server = http.createServer(app);
   realtime.attach(server);
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
@@ -156,3 +156,19 @@ test("a film whose subtitles are being written is not named on a child's screen"
   grown.close();
 });
 
+// ---------- a download in somebody else's name ----------
+
+test("on a server where faces are picked freely, a download of somebody with a password is theirs to stop", async () => {
+  settings.data.authMode = "open";
+  const { body: { job } } = await post("/api/downloads", film({ profile: "dana" }));
+  await until(() => D.active.has(job.id), "the download");
+  const stop = (profile, headers) => post(`/api/downloads/${job.id}/cancel`, { profile }, headers);
+  for (const what of ["cancel", "seen", "dismiss"]) assert.equal((await post(`/api/downloads/${job.id}/${what}`, { profile: "dana" })).status, 403, `${what}, by somebody who only knows the name`);
+  assert.equal((await stop("avi")).status, 403);
+  assert.equal((await post("/api/replace/x/cancel", { profile: "dana" })).body.code, "profile");
+  assert.equal(jobOf(job.id).status, "downloading");
+  assert.equal((await stop("dana", { "X-Profile-Token": profiles.issueToken("dana") })).status, 200, "the apps send the token with every request");
+
+  const { body: { job: next } } = await post("/api/downloads", film({ profile: "avi" }));
+  assert.equal((await post(`/api/downloads/${next.id}/cancel`, { profile: "avi" })).status, 200, "nobody with a password: as it was");
+});
