@@ -248,11 +248,14 @@ const whyFor = (s, model) => {
 };
 
 // The same for the large picture, where there is room for one line: one liked title, never two;
-// nothing at all rather than something vague.
-const shortWhy = (s, model) => {
+// nothing at all rather than something vague. `said`: what the day's other ones say, so that not all
+// five are there because of the same film when something else is as true.
+const shortWhy = (s, model, said = new Set()) => {
   if (s.alsoLoved) return s.alsoLoved;
-  const first = s.nearest[0];
-  if (first && first.sim >= 0.2 && first.a.title !== "it") return `Because ${first.a.why}`;
+  const near = s.nearest.filter((n) => n.sim >= 0.2 && n.a.title !== "it");
+  const because = (n) => { said.add(n.a.id); return `Because ${n.a.why.replace(/^you finished /, "you watched ")}`; };
+  const other = near.find((n) => !said.has(n.a.id) && n.sim >= 0.7 * near[0].sim);
+  if (other) return because(other);
   const themes = model.taste.theme;
   let best = null;
   if (themes && s.c.v.theme) {
@@ -263,7 +266,12 @@ const shortWhy = (s, model) => {
       if (val > 0.02 && (!best || val > best.val) && (tax.themeInfo(slug) || {}).row !== false) best = { val, slug };
     }
   }
-  if (best) return `You keep coming back to ${tax.themeLabel(best.slug)}`;
+  if (best && !(near.length && said.has(best.slug))) {
+    said.add(best.slug);
+    const title = tax.themeTitle(best.slug); // ("workplace comedies"; its label alone is "workplace")
+    return `You keep coming back to ${(/^(inside|based) /.test(title) ? tax.themeLabel(best.slug) : title).replace(/ & /g, " and ")}`;
+  }
+  if (near.length) return because(near[0]);
   const g = (s.c.v.genres || []).find((x) => (model.genreShare[x] || 0) > 0.1);
   return g ? `Because you watch a lot of ${g}` : null;
 };
@@ -280,7 +288,7 @@ const leadSteps = function* (scored, { who, day, count, ready }, { target = null
   const pool = [];
   for (const s of scored) {
     if (s.score <= 0 || pool.length >= 400) break;
-    if (turnOf(who, s.id) !== today || (s.dislike || 0) > 0.3 || s.quality < 0.3 || !s.c.rec.backdrop) continue;
+    if (turnOf(who, s.id) !== today || (s.dislike || 0) > 0.3 || s.quality < 0.33 || (s.c.rec.va || 7) < 6.2 || !s.c.rec.backdrop) continue; // (what people think little of may stand in a row, not alone at the top)
     pool.push(s);
   }
   if (!pool.length) return [];
@@ -379,7 +387,8 @@ const rowSteps = function* (model, cands, opts = {}) {
 
   // 0. The large picture
   if (opts.lead) {
-    lead = (yield* leadSteps(scored, opts.lead, { target: model.genreShare, simWeights: opts.simWeights })).map((s) => ({ ...s, why: shortWhy(s, model) }));
+    const said = new Set();
+    lead = (yield* leadSteps(scored, opts.lead, { target: model.genreShare, simWeights: opts.simWeights })).map((s) => ({ ...s, why: shortWhy(s, model, said) }));
     take(lead);
   }
 

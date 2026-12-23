@@ -140,12 +140,13 @@ test("the large picture suggests five titles of their taste, each with a true re
   for (const i of body.hero) {
     assert.ok(!st.titles[i.imdbId], `${i.title}: they have seen it`);
     assert.ok(i.backdrop && i.synopsis && i.title);
-    const said = /^Because you finished (.+)$/.exec(i.why || "");
+    const said = /^Because you watched (.+)$/.exec(i.why || "");
     if (said) { assert.ok(names.includes(said[1]), `one liked title, really theirs: ${i.why}`); told++; }
     else assert.match(i.why || "You keep coming back to", /^(You keep coming back to|Because you watch a lot of)/);
     assert.equal(i.ready, undefined, "nothing is here");
   }
   assert.ok(told >= 3, "most of them because of something they finished");
+  assert.ok(new Set(body.hero.map((i) => i.why)).size >= 4, `not all for one and the same reason: ${body.hero.map((i) => i.why).join(" | ")}`);
   const below = new Set(personalRows(body).flatMap((r) => keys(r.items)));
   assert.ok(!keys(body.hero).some((id) => below.has(id)), "not once more in the rows picked for them");
 });
