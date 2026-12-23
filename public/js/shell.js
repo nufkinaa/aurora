@@ -28,8 +28,9 @@ const setPlace = (hash = location.hash) => {
     if (on) a.setAttribute("aria-current", "page");
     else a.removeAttribute("aria-current");
   }
-  for (const home of homes) home();
+  if (up) for (const home of homes) home();
 };
+let up = false; // (the light finds its place by itself the first time: the ResizeObserver below)
 const homes = []; // the light of the bar and of the dock, sent back to the place you are in
 
 // ---------- the bar leaves while you read down, and returns when you turn ----------
@@ -144,5 +145,6 @@ export const initShell = ({ onFace }) => {
   document.addEventListener("focusin", (e) => { if (e.target.matches("input:not([type=checkbox]):not([type=range]), textarea")) typing(true); });
   document.addEventListener("focusout", () => typing(false));
   setPlace();
+  up = true;
   onScroll();
 };

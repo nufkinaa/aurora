@@ -29,11 +29,11 @@ const widthFor = (at) => {
 };
 
 // The picture and the drawn name a title's page will show, fetched ahead (js/prefetch.js).
-export const warmPicture = (item) => {
+export const warmPicture = (item, fetchPriority = "low") => {
   const w = widthFor(box());
   const id = imdbOf(item);
   for (const src of [artUrl(picturesFor(item)[0], w), id && !plain.has(id) && artUrl(`${HUB}/logo/medium/${id}/img`, 440)]) {
-    if (src) Object.assign(new Image(), { fetchPriority: "low", src });
+    if (src) Object.assign(new Image(), { fetchPriority, src });
   }
 };
 
@@ -102,6 +102,7 @@ const lookOf = async (img) => {
 // the words (elia, 2026-12-22): the colours of its left side, mirrored so that
 // they meet where it ends. Four by eight of them, so that no shape is left; the
 // stylesheet stretches and blurs them (.hero-flow), and the stars lie over it.
+const wide = matchMedia("(min-width: 1000px)"); // (only there: css/n/hero.css)
 const W4 = 4, H8 = 8, FLOW_W = 64, FLOW_H = 32;
 const luma = ([r, g, b]) => 0.3 * r + 0.59 * g + 0.11 * b;
 // How strongly it shines: a dark edge gives all its light, a bright one only as much as words can stand
@@ -168,11 +169,14 @@ export const hero = (first, { tag = "h1", cls = "" } = {}) => {
       const look = img === newest && (await lookOf(img));
       if (img !== newest) return img.remove();
       if (look.place) img.style.objectPosition = look.place;
-      flow = flowNode(look.flow, shade);
-      stars.before(flow);
-      void flow.offsetWidth; // (so that it comes up with the picture)
+      const light = () => {
+        flow = flowNode(look.flow, shade);
+        stars.before(flow);
+        void flow.offsetWidth; // (so that it comes up with the picture)
+        flow.classList.add("in");
+      };
+      if (wide.matches) light(); else wide.addEventListener("change", () => { if (img.isConnected && img === newest) light(); }, { once: true });
       img.classList.add("in");
-      flow.classList.add("in");
       alone();
     });
     shade.before(img);

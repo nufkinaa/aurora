@@ -64,8 +64,8 @@
           const headers = { "X-Blur": "1", "X-Early": "1" };
           if (token) headers["X-Profile-Token"] = token;
           const res = fetch(url, { headers });
-          res.catch(() => {});
-          store[url + "|" + (token || "")] = { at: performance.now(), res };
+          const asked = (store[url + "|" + (token || "")] = { at: performance.now(), res });
+          res.then(() => { asked.come = true; }, () => {});
         };
         const mode = localStorage.getItem("aurora-authmode");
         const how = localStorage.getItem("aurora-early");

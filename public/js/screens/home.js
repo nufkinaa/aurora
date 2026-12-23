@@ -1,7 +1,7 @@
 // Home: what you are watching, with the horizon lit as far as you are, then
 // the rows. Nobody in progress: one title picked for you.
 import { el, emptyState, icons, fmtDuration, endsAt, scoreMark, restoreScrollY, releaseInView, reducedMotion } from "../ui.js";
-import { api, forgetWarm } from "../api.js";
+import { api, forgetWarm, homeHasCome } from "../api.js";
 import { state, watchState, isKids } from "../state.js";
 import { hero, playButton, moreButton, warmPicture } from "../hero.js";
 import { openCardMenu, pageOf, warmMyList } from "../cardmenu.js";
@@ -90,6 +90,7 @@ const IDLE_APPLY_MS = 5000;
 const VIEW_SETTLE_MS = 250;
 
 // Session-lived scroll memory (module scope survives route changes)
+let opened = false; // since the page was loaded
 let homeScrollY = 0;
 // ...and where each shelf was scrolled sideways (row id -> scrollLeft), so
 // coming back from a title finds the row you were browsing where you left
@@ -189,8 +190,17 @@ export const renderHome = async (root) => {
   // (what somebody told them to watch and they have begun since is not waiting any more)
   const waits = (r) => (r.id === "household" ? { ...r, items: (r.items || []).filter((x) => !watchState(x).started) } : r);
   let answer = lastHome(pid);
+  // (at a start the server's answer is often here already: the page is made of it at once, not of
+  // the kept one and then changed)
+  let come = null;
+  if (answer && !opened && homeHasCome(pid)) {
+    come = await Promise.race([api.home(pid).catch(() => null), new Promise((r) => setTimeout(r, 100, null))]);
+    if (come && !audOk(pid, come)) come = null;
+    if (come) rememberHome(pid, (answer = come));
+  }
+  opened = true;
   if (answer) answer = { ...answer, rows: answer.rows.map(waits) };
-  const painted = !!answer; // from what this device kept: asked again below
+  const painted = !!answer && !come; // from what this device kept: asked again below
   screen.dataset.homeSrc = painted ? "snapshot" : "network"; // (tests, timing bench)
   if (!answer) {
     screen.append(outline());

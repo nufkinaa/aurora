@@ -15,15 +15,16 @@
 //             that aren't effectively finished, and the most recent series
 //             still in progress, get their title page warmed — record,
 //             metadata and, on a fast connection, the art.
-//   still   — a finger does not hover: on a touch screen the titles in view on
-//             Home are warmed once it has stopped moving (a few KB in all).
+//   still   — a finger does not hover: on a touch screen the titles in view are
+//             warmed once the page has stopped moving (a few KB in all). Of the
+//             catalogue's only those on Home: the server has them at hand.
 // The answers land in api.js's short-lived cache (api.warmed), which the
 // pages read through the same api.* calls they always made — nothing else
 // changed. Every prefetch is low priority (the browser queues it behind
 // anything the screen is waiting for), staggered, and skipped on data saver,
 // a 2G-class connection, a hidden tab, offline, or while a film is playing.
 import { api } from "./api.js";
-import { state, loadLibrary, progressFor } from "./state.js";
+import { state, loadLibrary, progressFor, isKids } from "./state.js";
 import { afterPictures } from "./ui.js";
 import { warmPicture } from "./hero.js";
 import { lite, fastNet, netTier } from "./net.js";
@@ -70,7 +71,11 @@ const WARM = {
     const { locale, timeZone } = Intl.DateTimeFormat().resolvedOptions();
     quiet(api.calendar(state.profile.id, locale, timeZone, { low: true })); // (what comes out next leads the page: screens/mylist.js)
   },
-  "#/search": () => quiet(loadLibrary()),
+  "#/search": () => {
+    quiet(loadLibrary());
+    quiet(api.popular(state.profile ? state.profile.id : undefined, { low: true }));
+    if (!isKids()) quiet(api.aiStatus({ low: true }));
+  },
 };
 
 const warm = (route) => {
@@ -104,6 +109,9 @@ export const warmTitle = (item, { art = false } = {}) => {
   if (art && fast()) afterPictures(() => warmPicture(item));
 };
 
+// A mouse button going down on a card: the page is next, and its picture is what it is waited for.
+export const warmPress = (item) => { if (item && allowed() && !busy() && fast()) warmPicture(item, "high"); };
+
 // The billboard's current title, once it has held still for a moment.
 let heroCurrent = null;
 
@@ -129,9 +137,10 @@ export const fromHome = (data) => {
 const STILL_MS = 600, IN_VIEW = 8;
 let still = 0;
 const warmInView = () => {
-  if (!/^#?\/?$/.test(location.hash) || !allowed() || busy()) return;
-  const cards = [...document.querySelectorAll("#app .home .card")].filter((c) => {
-    const b = c._item && c._item.id && c.getBoundingClientRect();
+  if (!allowed() || busy()) return;
+  const home = !!document.querySelector("#app .home");
+  const cards = [...document.querySelectorAll("#app .card")].filter((c) => {
+    const b = c._item && c._item.id && (home || c._item.source !== "stream") && c.getBoundingClientRect();
     return b && b.width > 0 && b.bottom > 0 && b.top < innerHeight && b.right > 0 && b.left < innerWidth;
   });
   cards.slice(0, IN_VIEW).forEach((c, i) => setTimeout(() => warmTitle(c._item), i * 80));
@@ -165,7 +174,7 @@ let idleArmed = false;
 const idleWarm = () => {
   if (idleArmed) return;
   idleArmed = true;
-  const order = ["#/list", "#/movies", "#/shows"];
+  const order = ["#/list", "#/search", "#/movies", "#/shows"];
   const step = (i) => {
     if (i >= order.length) return;
     if (allowed() && !busy()) warm(order[i]);

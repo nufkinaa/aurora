@@ -55,6 +55,12 @@ const takeEarly = (url, options) => {
   }
 };
 
+// Home as the page asked for it before any code was here: has it come?
+export const homeHasCome = (pid) => {
+  const store = (typeof window !== "undefined" && window.__auroraEarly) || {};
+  return Object.keys(store).some((k) => k.startsWith(`/api/home?profile=${encodeURIComponent(pid)}|`) && store[k].come);
+};
+
 // How long a request may take. Without a limit a server that goes silent leaves a screen on its
 // skeleton for minutes, and the boot blank. The limit is for the FIRST BYTE: once an answer has
 // started, only a silence ends it. Same rule and numbers as the TV app (tv-native/src/api.ts).
@@ -420,7 +426,7 @@ export const api = {
       of && `of=${encodeURIComponent(of)}`, type && `type=${encodeURIComponent(type)}`, profile && `profile=${encodeURIComponent(profile)}`,
     ].filter(Boolean).join("&")),
   // what the household has been watching lately (the empty Search screen)
-  popular: (profileId) => warmed(`/api/popular?profile=${encodeURIComponent(profileId || "")}`, 5 * 60 * 1000),
+  popular: (profileId, { low = false } = {}) => warmed(`/api/popular?profile=${encodeURIComponent(profileId || "")}`, 5 * 60 * 1000, { low }),
   party: (code) => json(`/api/party/${encodeURIComponent(code)}`),
   // q: original | 1080 | 720 | 480; hevc: this browser plays HEVC in MP4
   offlineOptions: (id, plays) => json(`/api/offline/options/${encodeURIComponent(id)}?${plays}`),
@@ -655,7 +661,7 @@ export const api = {
 
   // AI recommender (the "AI" tab). Status is what decides whether the nav
   // entry exists at all, so it must never throw.
-  aiStatus: () => json("/api/ai/status").catch(() => ({ enabled: false })),
+  aiStatus: ({ low = false } = {}) => warmed("/api/ai/status", 5 * 60 * 1000, { low }).catch(() => ({ enabled: false })),
   // `profile`: who is asking — their taste shapes the picks, and nothing they
   // have already seen comes back (the server checks the device may say so)
   aiRecommend: (vibe, mix, era, length, profile) =>
