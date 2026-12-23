@@ -68,3 +68,10 @@ test("each line is found once and at its own time", { skip }, () => {
   assert.equal(r.status, 0, r.stderr);
   assert.deepEqual(times(r.srt), ["00:00:01,100", "00:00:03,600", "00:00:05,450", "00:00:08,050"]);
 });
+
+// (ffprobe looks half a minute into a film, and then does not know the size of the track's pictures)
+test("a film whose first words come after a minute: its lines stand low on a large picture", { skip }, () => {
+  const r = run(film("Quiet.mkv", [line(61.1, 63), line(63.6, 65.2)]));
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(times(r.srt), ["00:01:01,100", "00:01:03,600"]);
+});
