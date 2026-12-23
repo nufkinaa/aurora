@@ -118,7 +118,6 @@ class MainActivity : ReactActivity() {
     ctx.emitDeviceEvent("onHWKeyEvent", Arguments.createMap().apply {
       putString("eventType", type)
       putInt("eventKeyAction", KeyEvent.ACTION_DOWN)
-      putBoolean("stuck", true)
     })
   }
 

@@ -16,7 +16,7 @@ export const useKeys = (p: Session) => {
   // something else has the remote: a panel, an offer, a card
   const taken = () => !!(p.s.panel || p.s.upNext || p.s.series || p.s.how || p.s.ended || p.s.slow || p.s.stop);
 
-  useTVEventHandler((evt: {eventType: string; eventKeyAction?: number | string; stuck?: boolean}) => {
+  useTVEventHandler((evt: {eventType: string; eventKeyAction?: number | string}) => {
     // (a player under another screen hears every key too)
     if (!p.navigation.isFocused()) return;
     noteKey(evt);
@@ -31,8 +31,8 @@ export const useKeys = (p: Session) => {
       return p.show();
     }
     // (LEFT and RIGHT are answered as they come up: only then is it known whether they were held)
-    if (evt.stuck && (t === 'left' || t === 'right')) return;
-    if (!acceptTvEvent(evt)) return;
+    const side = t === 'left' || t === 'right';
+    if (side ? Number(evt.eventKeyAction) === 0 : !acceptTvEvent()) return;
     p.scrubStopGlide();
     p.lastTouch = Date.now();
     if (overlayOpen()) return; // the remote is the sheet's

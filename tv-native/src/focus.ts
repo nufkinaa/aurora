@@ -28,6 +28,7 @@ import {noteMove} from './settle';
 // (View.js:38-57), so this is the shape of a Focusable's native node.
 type FocusNode = {requestTVFocus?: () => void} | null;
 type NodeRef = React.RefObject<FocusNode>;
+type TvEvent = {eventType: string; eventKeyAction?: number | string};
 
 // ---------------------------------------------------------------- who has focus
 
@@ -54,10 +55,14 @@ let pressMoveSeq = 0;
 let keySeq = 0;
 let prevKeySeq = 0;
 let lastKeyEvt: unknown = null;
-let stuck = false;
 let lastKeyAt = 0;
 // Shorter than any gap a hand leaves between releasing a key and pressing the next.
 const SAME_PRESS_MS = 40;
+// JS hears a press as its key comes UP, and an arrow with nowhere to go already as it goes DOWN
+// (MainActivity.arrowIsStuck): that one is acted on, and its key-up is `spent`.
+let goesDown = false;
+let wentDown: string | null = null;
+let spent = false;
 // The app is about to move focus itself (the rail opening, a trap or the rail
 // handing focus back): the next move, if it comes at once, is not a press's.
 let ownMoveUntil = 0;
@@ -142,23 +147,25 @@ export const focusJustMoved = (withinMs: number) =>
  *  within PRESS_MS of it. The moves the app makes itself and announces
  *  (noteOwnFocusMove) cost nothing.
  *
- *  An arrow that found nowhere to go is told as it goes DOWN, marked `stuck`
- *  (MainActivity.arrowIsStuck): it moved nothing, whatever moved just before.
+ *  An arrow that found nowhere to go is told as it goes DOWN: it moved nothing,
+ *  whatever moved just before.
  *
  *  `any`: true as well while any move, also the app's own, is younger than this. */
 export const pressMovedFocus = (any = 0) => {
   const age = Date.now() - lastFocusMoveAt;
-  return !stuck && (age < any || (pressMoveSeq > prevKeySeq && age < PRESS_MS));
+  return !goesDown && (age < any || (pressMoveSeq > prevKeySeq && age < PRESS_MS));
 };
 const PRESS_MS = 600;
 
 /** Every key event JS hears takes a ticket, once (the same event object goes
  *  to every mounted handler). Called by useTVKeys before its gates, so a key
  *  that a trap swallows still counts as "a key came after that focus move". */
-export const noteKey = (evt: unknown) => {
+export const noteKey = (evt: TvEvent) => {
   if (evt === lastKeyEvt) return;
   lastKeyEvt = evt;
-  stuck = !!(evt as {stuck?: boolean}).stuck;
+  goesDown = Number(evt.eventKeyAction) === 0;
+  spent = Number(evt.eventKeyAction) === 1 && evt.eventType === wentDown;
+  wentDown = goesDown ? evt.eventType : null;
   prevKeySeq = keySeq;
   keySeq = ++seq;
   lastKeyAt = Date.now();
@@ -365,33 +372,8 @@ export function useKeyTrap(active: boolean) {
   }, [active]);
 }
 
-// One press, one event. A D-pad press can reach JS TWICE — once when the key
-// goes down (eventKeyAction 0: an arrow that found nowhere to go, `stuck`) and
-// once when it comes up (1) — and a handler that acts on both moves two steps
-// for one press. Seen on a touchpad remote ("sometimes two clicks", elia,
-// 2026-10-08): a swipe's down and up arrive far enough apart to read as two
-// presses. The key-down is acted on (it is the one the native focus engine
-// moves on, so the app and the system agree); the key-up is ignored when its
-// key-down was seen a moment ago, and honoured only when it was not (an
-// input path that reports only key-ups keeps working).
-const lastDown = new Map<string, number>();
-let answered: unknown = null; // the key-up of the last press that was acted on as it went down
-export function acceptTvEvent(evt: {eventType: string; eventKeyAction?: number | string}): boolean {
-  const action = Number(evt.eventKeyAction);
-  const now = Date.now();
-  if (action === 0) {
-    lastDown.set(evt.eventType, now);
-    return true;
-  }
-  if (action === 1) {
-    if (evt === answered) return false; // (every mounted handler asks)
-    if (now - (lastDown.get(evt.eventType) || 0) > 1500) return true;
-    lastDown.delete(evt.eventType);
-    answered = evt;
-    return false;
-  }
-  return true;
-}
+/** One press, one event: not the key-up of a press that was acted on as it went down. (After noteKey.) */
+export const acceptTvEvent = () => !spent;
 
 /** A global key handler with the two gates every one of them needs: this screen
  *  must be the live one, and no trap may be up. `deaf` is for a component that
@@ -403,10 +385,10 @@ export function useTVKeys(
   const live = useIsLive();
   const deaf = !!opts?.deaf;
   const onTV = useCallback(
-    (evt: {eventType: string; eventKeyAction?: number | string}) => {
+    (evt: TvEvent) => {
       noteKey(evt);
       if (!live || deaf || traps > 0) return;
-      if (!acceptTvEvent(evt)) return;
+      if (!acceptTvEvent()) return;
       handler(evt);
     },
     [live, deaf, handler],

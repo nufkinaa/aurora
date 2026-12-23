@@ -67,7 +67,7 @@ describe('while it plays', () => {
   test('an arrow told as it goes down: UP opens the sound at once and once, LEFT and RIGHT wait for the release', async () => {
     await open(film);
     await start();
-    await key('right', 0, true);
+    await key('right', 0);
     await wait(800);
     expect(mockVideo.seeks).toEqual([]);
     await key('right', 1);
@@ -75,7 +75,7 @@ describe('while it plays', () => {
     expect(mockVideo.seeks).toHaveLength(1);
     await back();
     await wait(1500);
-    await key('up', 0, true);
+    await key('up', 0);
     expect(said()).toContain('Subtitles and sound');
     await key('up', 1);
     expect(said().split('Subtitles and sound')).toHaveLength(2);

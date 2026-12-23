@@ -1,12 +1,12 @@
 // What a key means (src/focus.ts pressMovedFocus) to the nav rail's LEFT rule and Home's UP rule,
 // as the events really arrive: JS hears a D-pad key when it comes UP (a tap as `left`; a hold as
 // `longLeft` down once and `longLeft` up at the release), and before that as it goes DOWN when it
-// found nowhere to go (`stuck`, MainActivity.arrowIsStuck); focus moves come from the native engine. A held key is paced by KeyRepeatGate.kt: one
-// move every ~66.7 ms, none after the release.
+// found nowhere to go (MainActivity.arrowIsStuck); focus moves come from the native engine. A held key is
+// paced by KeyRepeatGate.kt: one move every ~66.7 ms, none after the release.
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 
-type Evt = {eventType: string; eventKeyAction?: number; stuck?: boolean};
+type Evt = {eventType: string; eventKeyAction?: number};
 let mockHandler: ((e: Evt) => void) | null = null;
 jest.mock('react-native', () => ({
   useTVEventHandler: (h: (e: Evt) => void) => {
@@ -113,7 +113,7 @@ test('nothing moves after the release, so the next tap is read as itself', () =>
 });
 
 describe('an arrow with nowhere to go is told as it goes down', () => {
-  const stuck = (t: number, eventType = 'left'): Step => [t, 'key', {eventType, eventKeyAction: 0, stuck: true}];
+  const stuck = (t: number, eventType = 'left'): Step => [t, 'key', {eventType, eventKeyAction: 0}];
   const last = (t: number, eventType = 'left'): Step => [t, 'key', {eventType, eventKeyAction: 1}];
 
   test('the rail comes then, and the release does not open it again', () => {
@@ -124,8 +124,8 @@ describe('an arrow with nowhere to go is told as it goes down', () => {
     expect(seen.railOpened).toBe(1);
   });
 
-  // An unhurried hand: past 0.3 seconds React Native calls the key `longLeft`, and nothing came of it.
-  test('a slow press opens the rail too', () => {
+  // An unhurried hand: once the key repeats React Native calls it `longLeft`, and nothing came of it.
+  test('a slow press opens the rail too, and the next one is heard', () => {
     focusTo(0);
     run([
       stuck(1000),
@@ -133,6 +133,8 @@ describe('an arrow with nowhere to go is told as it goes down', () => {
       [1600, 'key', {eventType: 'longLeft', eventKeyAction: 1}],
     ]);
     expect(seen.railOpened).toBe(1);
+    run([last(2300)]); // (told as it comes up only: a text field had the focus)
+    expect(seen.railOpened).toBe(2);
   });
 
   test('a quick second press is its own, however lately the first one moved', () => {
@@ -150,13 +152,19 @@ describe('an arrow with nowhere to go is told as it goes down', () => {
     focusTo(0);
     run([stuck(1000, 'up'), last(1100, 'up')]);
     expect(seen.heroUp).toBe(1);
-    run([last(2500, 'up')]); // (told as it comes up only: a text field had the focus)
+    run([last(1300, 'up')]);
     expect(seen.heroUp).toBe(2);
   });
 
   test('a press that moves is heard as before: once, and as the one that arrived', () => {
     focusTo(0);
     run([stuck(1000, 'up'), last(1100, 'up'), [1300, 'move', 3], last(1400, 'up')]);
+    expect(seen.heroUp).toBe(1);
+  });
+
+  test('a remote that does not repeat: a long press is one press', () => {
+    focusTo(0);
+    run([stuck(1000, 'up'), last(4000, 'up')]);
     expect(seen.heroUp).toBe(1);
   });
 });
