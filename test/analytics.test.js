@@ -47,3 +47,20 @@ test("somebody who changed their name is one person, under the name of now; one 
   assert.deepEqual(a.byProfile.map((p) => [p.name, p.plays, p.titles]), [["Anna", 3, 2], ["Bob", 1, 1], ["Gone", 1, 1], ["Old", 1, 1]]);
   assert.equal(a.topTitles.find((x) => x.content === "Some film").viewers, 4);
 });
+
+test("what was watched stands at the hours it went on for, not all at the hour it began", () => {
+  // (Watch time also says between which hours almost nobody watches, "a good time to restart")
+  const day = new Date();
+  day.setDate(day.getDate() - 2);
+  const at = (h, m) => new Date(day).setHours(h, m, 0, 0);
+  const ended = (ms) => ({ endedAt: new Date(ms).toISOString(), updatedAt: new Date(ms).toISOString() });
+  const hours = () => telemetry.analytics(7).heatmap[day.getDay()].map((sec, h) => [h, sec]).filter(([, sec]) => sec);
+  only(sitting(at(20, 30), { watchedSec: 9000, ...ended(at(23, 0)) }));
+  assert.deepEqual(hours(), [[20, 1800], [21, 3600], [22, 3600]]);
+  // with a quarter of an hour's pause in it: as much as was watched, over the time it took
+  only(sitting(at(20, 0), { watchedSec: 6300, ...ended(at(22, 0)) }));
+  assert.deepEqual(hours(), [[20, 3150], [21, 3150]]);
+  // nothing known of its end: the hour it began
+  only(sitting(at(20, 30)));
+  assert.deepEqual(hours(), [[20, 600]]);
+});

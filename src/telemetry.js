@@ -352,7 +352,15 @@ const analytics = (days = 14) => {
     day.watchSec += watched;
     day.plays++;
 
-    heatmap[started.getDay()][started.getHours()] += watched;
+    // (over the hours it took: a film begun at nine is not two hours watched at nine)
+    let from = started.getTime();
+    const to = Math.max(from + 1, Date.parse(s.endedAt || s.updatedAt) || 0);
+    for (const perMs = watched / (to - from); from < to;) {
+      const d = new Date(from);
+      const next = Math.min(to, from + (60 - d.getMinutes()) * 60000 - d.getSeconds() * 1000 - d.getMilliseconds());
+      heatmap[d.getDay()][d.getHours()] += (next - from) * perMs;
+      from = next;
+    }
 
     const pk = name || "(no profile)";
     const p = byProfile[pk] || (byProfile[pk] = { watchSec: 0, plays: 0, titles: new Set() });
@@ -392,7 +400,7 @@ const analytics = (days = 14) => {
       uniqueViewers: new Set(inRange.map((s) => s.ip)).size,
     },
     byDay: daysOut,
-    heatmap,
+    heatmap: heatmap.map((day) => day.map(Math.round)),
     byProfile: Object.entries(byProfile)
       .map(([name, p]) => ({ name, watchSec: p.watchSec, plays: p.plays, titles: p.titles.size }))
       .sort(mostFirst),
