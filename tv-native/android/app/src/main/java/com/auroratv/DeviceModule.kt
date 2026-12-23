@@ -218,6 +218,7 @@ class DeviceModule(private val ctx: ReactApplicationContext) :
 
   private var jank: JankStats? = null
   private var window: Window? = null
+  private var wanted = false // (since the first setFrameScreen)
   @Volatile private var screen = "boot"
   // Written from JankStats' delivery thread, read from the main thread: guarded by itself.
   private val stats = HashMap<String, Histogram>()
@@ -231,6 +232,7 @@ class DeviceModule(private val ctx: ReactApplicationContext) :
   private fun stopMonitor() {
     jank?.isTrackingEnabled = false
     jank = null
+    window = null // (it holds the whole activity, which may be over)
   }
 
   private fun ensureMonitor() {
@@ -253,6 +255,7 @@ class DeviceModule(private val ctx: ReactApplicationContext) :
   fun setFrameScreen(name: String) {
     main.post {
       screen = name.take(24)
+      wanted = true
       ensureMonitor()
     }
   }
@@ -277,7 +280,7 @@ class DeviceModule(private val ctx: ReactApplicationContext) :
   }
 
   override fun onHostResume() {
-    main.post { if (window != null) ensureMonitor() }
+    main.post { if (wanted) ensureMonitor() }
   }
 
   override fun onHostPause() {
