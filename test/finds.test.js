@@ -39,6 +39,13 @@ test("a question about shows is one that names them: not \"show me\", not a titl
     ["something like The Truman Show", false],
     ["משהו כמו הסדרה פאודה", false],
     ["I'd like a show about chess", true],
+    ["סדרה על רופאים שמטפלים בסרטן", true],
+    ["something funny to watch on TV tonight", false],
+    ["something to show the kids tonight", false],
+    ["a thriller about a series of murders", false],
+    ["a film, not a series", false],
+    ["משהו אפל על רוצח סדרתי", false],
+    ["כמו הסדרה פאודה אבל מצחיק", false],
   ]) assert.equal(wantsShows(q), shows, q);
 });
 

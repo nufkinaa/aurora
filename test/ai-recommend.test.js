@@ -362,6 +362,18 @@ test("a question that names films or shows gets those: the apps ask for half and
     "the greatest showman kind of music": "movie,show",
     "סדרת מתח ישראלית טובה": "show",
     "סרט מצחיק לכל המשפחה": "movie",
+    // words that only look like it
+    "something funny to watch on TV tonight": "movie,show",
+    "something to show the kids tonight": "movie,show",
+    "show something really scary": "movie,show",
+    "something that shows how it really was": "movie,show",
+    "a thriller about a series of murders": "movie,show",
+    "something short, not a series": "movie,show",
+    "a film, not a series": "movie",
+    "משהו אפל על רוצח סדרתי": "movie,show",
+    "סדרה על רופאים שמטפלים בסרטן": "show",
+    "משהו אמיתי על מחלת הסרטן": "movie,show",
+    "כמו הסדרה פאודה אבל מצחיק": "movie,show",
   };
   for (const [words, kinds] of Object.entries(want)) {
     setup({ A: { picks: [pick("Heat", 1995), pick("Fargo", 2014, "show")] } }, { taste: null });
