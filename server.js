@@ -455,10 +455,10 @@ realtime.attach(server);
 // Library events -> clients
 scanner.events.on("updated", () => realtime.libraryUpdated());
 scanner.events.on("enriched", async (info) => {
-  // Only when the pass found something: every ten-minute rescan ends in "enriched",
-  // and each "ask again" makes every connected app refetch the library, its state and
-  // Home.
-  if (scanner.enrichedChanged(info)) realtime.libraryUpdated();
+  // Only when there is something new: every ten-minute rescan ends in "enriched", and each
+  // "ask again" makes every connected app refetch the library, its state and Home. (A file
+  // deleted or a subtitle copied in by hand is new without a probe.)
+  if (scanner.enrichedChanged(info)) realtime.libraryUpdated(); else realtime.libraryMoved();
   const { work } = scanner;
   const sublang = require("./src/media/sublang");
   const subaudio = require("./src/media/subaudio");
@@ -501,7 +501,8 @@ const bgRescan = (() => {
     (read ? scanner.scanAsync() : scanner.rebuild()).catch(() => scanner.scan()).catch((e) => {
       console.warn(`[scan] the rescan failed: ${(e && e.message) || e} — the library keeps what it had`);
     }).then(() => {
-      realtime.libraryUpdated();
+      // (most of what a pass looks at turns out as it was: nobody asks again for that)
+      realtime.libraryMoved();
       for (const fn of these) { try { fn(); } catch {} }
     });
   };
