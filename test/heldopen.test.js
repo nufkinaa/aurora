@@ -29,3 +29,20 @@ test("a deleted film's space is given back off the event loop, and who measures 
   assert.equal(fs.readdirSync("/proc/self/fd").some((n) => { try { return fs.readlinkSync(`/proc/self/fd/${n}`) === "/etc/hostname"; } catch { return false; } }), false);
   fs.rmSync(root, { recursive: true, force: true });
 });
+
+// What NFS, SMB and FUSE do with a file that is deleted while somebody has it open.
+test("a film deleted on a network drive takes its folder with it", { skip: process.platform !== "linux" }, async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-held-"));
+  const vid = path.join(root, "Film", "Film.mkv");
+  fs.mkdirSync(path.dirname(vid));
+  fs.writeFileSync(vid, "film");
+  const { openSync, unlinkSync, statfsSync } = fs;
+  t.after(() => { Object.assign(fs, { openSync, unlinkSync, statfsSync }); fs.rmSync(root, { recursive: true, force: true }); });
+  let open = false;
+  fs.statfsSync = (p) => ({ ...statfsSync(p), type: 0x6969 });
+  fs.openSync = (p, ...more) => { open = open || p === vid; return openSync(p, ...more); };
+  fs.unlinkSync = (p) => (open && p === vid ? fs.renameSync(p, path.join(path.dirname(p), ".nfs0001")) : unlinkSync(p));
+  deleteVideoFile(vid, [root]);
+  await require("../src/lib/heldopen").spaceBack();
+  assert.deepEqual(fs.readdirSync(root), []);
+});
