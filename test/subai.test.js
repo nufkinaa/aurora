@@ -446,3 +446,61 @@ test("the glossary: the film's names spelled once in Hebrew; only names it was g
     D.ask = null;
   }
 });
+
+// ---------- side by side, who waits first, and what is nobody's fault ----------
+let more = 0;
+const newFilm = (lines = 30) => {
+  const film = mkFilm(`More ${++more} (2040)`, { English: subsync.toSrt(englishCues(lines)) });
+  scanner.scan();
+  return film;
+};
+const tried = (film) => subai._internals.store.data.tried[film];
+const aiFile = (film) => film.replace(/\.mkv$/, ".Hebrew (AI).srt");
+const swap = (t, o) => { const D = subai._internals.deps; const keep = { ...D }; Object.assign(D, o); t.after(() => Object.assign(D, keep)); };
+
+test("a long film: the first batch alone (it fills the cache), then four at a time, and every line in its place", async (t) => {
+  const film = newFilm(400);
+  let now = 0;
+  const atOnce = [];
+  swap(t, { model: async (...a) => {
+    atOnce.push(++now);
+    await new Promise((r) => setTimeout(r, 5));
+    now--;
+    return fakeModel(...a);
+  } });
+  calls.length = 0;
+  subai.ensure(idOf(film));
+  await idle();
+  assert.equal(calls.length, 15);
+  assert.deepEqual(atOnce.slice(0, 2), [1, 1], "the second waits for the first");
+  assert.equal(Math.max(...atOnce), 4);
+  const cues = subsync.parse(fs.readFileSync(aiFile(film), "utf8"));
+  assert.equal(cues.length, 400);
+  assert.ok(cues.every((c, i) => c.text === "♪" ? i % 10 === 8 : /[א-ת]/.test(c.text)));
+});
+
+test("a batch that fails stops the ones not begun, and what was spent is counted", async (t) => {
+  const film = newFilm(400);
+  let n = 0;
+  swap(t, { model: async (...a) => {
+    if (++n >= 3) throw Object.assign(new Error("OpenRouter 402: no credit"), { status: 402 });
+    return fakeModel(...a);
+  } });
+  const spent = subai._internals.dayUse().usd;
+  subai.ensure(idOf(film));
+  await idle();
+  assert.ok(n <= 6, `${n} calls`);
+  assert.equal(fs.existsSync(aiFile(film)), false);
+  assert.ok(Math.abs(subai._internals.dayUse().usd - spent - 0.002) < 1e-9);
+});
+
+// ---------- the route, over providers that are stand-ins (lib/upstream.js) ----------
+const provider = (t, { search, file }) => {
+  const upstream = S("lib/upstream");
+  t.mock.method(S("media/imdb"), "resolve", async () => "tt1234567");
+  t.mock.method(upstream, "json", async (url) => (/wizdom/.test(url) ? [] : search(url)));
+  t.mock.method(upstream, "fetch", async (url) => file(url));
+};
+const osList = (n) => ({ subtitles: Array.from({ length: n }, (_, i) => ({ lang: "heb", url: `https://subs5.strem.io/he/${i + 1}` })) });
+const hebrewSrt = () => subsync.toSrt(englishCues(20).map((c, i) => ({ ...c, text: `שורה מספר ${i} של הסרט הזה` })));
+

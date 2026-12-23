@@ -34,6 +34,7 @@ const DEFAULTS = {
   glossary: true,     // one short first call: the film's names, spelled in Hebrew once
   context: true,      // the film's whole track goes with every batch (cached)
   batch: 40,          // cues per call
+  atOnce: 4,          // calls side by side, once the first has put the film in the cache
   batchChars: 2400,
   retryDays: 7,
 };
@@ -296,6 +297,20 @@ const cuesOfTrack = async (track, video) => {
   return text ? deps.subsync().parse(text) : [];
 };
 
+// fn over the list, `n` side by side. The first failure stops what has not begun, and
+// is thrown once what has begun is over (its cost is counted like any other).
+const inLanes = async (list, n, fn) => {
+  let next = 0;
+  let failed = null;
+  const lane = async () => {
+    while (next < list.length && !failed) {
+      try { await fn(list[next++]); } catch (e) { failed = failed || e; }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(n, list.length) }, lane));
+  if (failed) throw failed;
+};
+
 // Translate `cues` -> { cues (translated), kept, usd, calls, tokens }.
 // Throws when over budget.
 //   film   { title } — named in the film's context
@@ -336,7 +351,11 @@ const translateCues = async (cues, from, { maxUsd = opts().maxUsd, meter = { usd
     }
     if (usd > maxUsd * 1.5) throw Object.assign(new Error(`over the title's budget ($${usd.toFixed(3)} spent)`), { budget: true });
   };
-  for (const b of list) take(await askBatch(b, from, context), b.items);
+  // The first alone: it writes the cache the others read (a tenth of the price). A film
+  // is about 40 calls: one after the other it took minutes that somebody waits for.
+  const one = async (b) => take(await askBatch(b, from, context), b.items);
+  if (list.length) await one(list[0]);
+  await inLanes(list.slice(1), o.atOnce, one);
   // what came back missing or untranslated: asked again in small batches, alone
   const missing = items.filter((it) => !answers[it.id]);
   if (missing.length) {
