@@ -13,7 +13,9 @@ import {isLite, isLowRam} from './perfTier';
 import {registerProfileCache} from './profileScope';
 import {onMove, whenSettled} from './settle';
 
-type Native = {prefetch: (uri: string, headers: Record<string, string> | null) => Promise<'hit' | 'ok' | 'fail'>};
+type Fetch = (uri: string, headers: Record<string, string> | null) => Promise<'hit' | 'ok' | 'fail'>;
+/** `prefetch`: fetched and decoded; `fetch`: only fetched. */
+type Native = {prefetch: Fetch; fetch: Fetch};
 let native: Native | undefined = (NativeModules as {AuroraArt?: Native}).AuroraArt;
 
 /** No focus move for this long = the remote is at rest. */
@@ -64,8 +66,10 @@ const wants = new Map<string, () => (ImgSource | null | undefined)[]>();
 let timer: (() => void) | null = null;
 let queue: ImgSource[] = [];
 let flying = 0;
-// Asked for and not failed (so a rest does not ask twice while one is in flight).
+// Waiting or in flight (so a rest does not ask twice for one).
 const asked = new Set<string>();
+// Only the bytes of these: what a press may open, on a box that is short of memory.
+let bytes = new WeakSet<ImgSource>();
 let batch = {n: 0, hit: 0, ok: 0, fail: 0, t0: 0};
 
 const pump = () => {
@@ -74,8 +78,8 @@ const pump = () => {
     const s = queue.shift()!;
     flying++;
     const b = batch;
-    native
-      .prefetch(s.uri, s.headers || null)
+    const whole = !bytes.has(s);
+    native[whole ? 'prefetch' : 'fetch'](s.uri, s.headers || null)
       .then(
         r => r,
         () => 'fail' as const,
@@ -83,9 +87,9 @@ const pump = () => {
       .then(r => {
         flying--;
         b[r === 'hit' || r === 'ok' ? r : 'fail']++;
+        asked.delete(s.uri);
         // in the cache: a card that mounts now skips the blur-up placeholder
-        if (r === 'fail') asked.delete(s.uri);
-        else markDrawn(s.uri);
+        if (whole && r !== 'fail') markDrawn(s.uri);
         if (b.hit + b.ok + b.fail === b.n) {
           console.log(`[art] prefetch n=${b.n} hit=${b.hit} ok=${b.ok} fail=${b.fail} ms=${Date.now() - b.t0}`);
         }
@@ -95,7 +99,6 @@ const pump = () => {
 };
 
 const wish = (all: (ImgSource | null | undefined)[]) => {
-  if (asked.size > 3000) asked.clear();
   const plan = planPrefetch(all, u => asked.has(u) || wasDrawn(u), limits().total);
   for (const s of plan) asked.add(s.uri);
   return plan;
@@ -103,18 +106,24 @@ const wish = (all: (ImgSource | null | undefined)[]) => {
 /** These, now: a phone has no remote whose rest to wait for. */
 export const artNow = (all: (ImgSource | null | undefined)[]) => {
   if (!native) return;
+  dropQueued(); // (first: what still waits and is wanted now is in the new plan)
+  add(all);
+};
+const add = (all: (ImgSource | null | undefined)[]) => {
   const plan = wish(all);
   if (!plan.length) return;
-  dropQueued();
-  queue = plan;
-  batch = {n: plan.length, hit: 0, ok: 0, fail: 0, t0: Date.now()};
+  if (!queue.length) batch = {n: 0, hit: 0, ok: 0, fail: 0, t0: Date.now()};
+  batch.n += plan.length;
+  queue.push(...plan);
   pump();
 };
-/** What the next press may open, before whatever else waits. */
+/** What the next press may open, before whatever else waits. (A box that is short of memory has the bytes
+ *  here by then, and decodes the picture when it is shown: the way to the server is what takes long.) */
 export const artFirst = (all: (ImgSource | null | undefined)[]) => {
-  if (!native || isLowRam()) return;
+  if (!native) return;
   const plan = wish(all);
   if (!plan.length) return;
+  if (isLowRam()) for (const s of plan) bytes.add(s);
   if (!queue.length && !flying) batch = {n: 0, hit: 0, ok: 0, fail: 0, t0: Date.now()};
   batch.n += plan.length;
   queue.unshift(...plan);
@@ -129,7 +138,7 @@ const fire = () => {
       all.push(...w());
     } catch {}
   }
-  artNow(all);
+  add(all); // (behind what the next press may open, which the same rest has just asked for)
 };
 
 // What a rest had queued and not started is dropped by the next move.
@@ -139,8 +148,13 @@ const dropQueued = () => {
   batch.n -= queue.length;
   queue = [];
 };
-// Any focus move, also one that did not come through artIdle (a hero button, the rail).
-onMove(dropQueued);
+// Any focus move, also one that did not come through artIdle (a hero button, the rail). What the places wished
+// for is over with it too: those on the page where focus lands say anew what they want, right behind this. (The
+// shelves of a page that was only passed through went first, and the wall that was rested on got nothing.)
+onMove(() => {
+  dropQueued();
+  wants.clear();
+});
 
 /** Focus moved. `slot` now wants these pictures when the remote next rests;
  *  whatever an earlier rest had queued and not started is dropped. */
@@ -161,7 +175,7 @@ registerProfileCache('artPrefetch', () => {
   timer?.();
   timer = null;
   wants.clear();
-  queue = [];
+  dropQueued();
 });
 
 /** A place stops wishing (its screen went away). */
@@ -181,6 +195,7 @@ export const _artInternals = {
     queue = [];
     flying = 0;
     asked.clear();
+    bytes = new WeakSet();
   },
   flying: () => flying,
   queued: () => queue.length,

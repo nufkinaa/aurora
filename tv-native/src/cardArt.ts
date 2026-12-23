@@ -70,15 +70,23 @@ const backgroundOf = (item: HeroItem) => {
   const id = imdbOf(item);
   return id ? `${HUB}/background/medium/${id}/img` : null;
 };
-/** A title's lying pictures, best first: the catalogue's, its own, and last its poster. */
+/** A title's lying pictures, best first: the catalogue's, its own (mostly the same one), and last its poster. */
 export function lyingPictures(item: HeroItem): string[] {
-  return [backgroundOf(item), item.backdrop, item.cover || item.poster].filter(Boolean) as string[];
+  return [...new Set([backgroundOf(item), item.backdrop, item.cover || item.poster])].filter(Boolean) as string[];
 }
 
 // ---- the first screen of Home and of a title's page ----
-export const HERO_PX = 1280;
-export const sizedArt = (url: string | null | undefined, px: number): ImgSource | null => (url ? imgSrc(artPath(url, px) || url) : null);
+const HERO_PX = 1280;
+const sizedArt = (url: string | null | undefined, px: number): ImgSource | null => (url ? imgSrc(artPath(url, px) || url) : null);
 /** The picture it stands on: the catalogue's artwork, else what the title itself has. */
 export const heroArt = (item: HeroItem): ImgSource | null => sizedArt(backgroundOf(item) || item.backdrop, HERO_PX);
+/** What stands in for it when it does not come: what the title itself has, if that is another picture (it is the
+ *  catalogue's own most of the time), else its poster, of which only the colours can be shown so large. */
+export const heroStandIn = (item: HeroItem): {src: ImgSource | null; blur: boolean} => {
+  const theirs = backgroundOf(item);
+  return theirs && item.backdrop && item.backdrop !== theirs
+    ? {src: sizedArt(item.backdrop, HERO_PX), blur: false}
+    : {src: sizedArt(item.cover || item.poster, 480), blur: true};
+};
 /** The title's drawn name. */
 export const logoArt = (imdb: string | null): ImgSource | null => sizedArt(imdb && `${HUB}/logo/medium/${imdb}/img`, 640);

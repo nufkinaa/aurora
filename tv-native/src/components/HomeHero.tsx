@@ -9,7 +9,7 @@ import Btn from './Btn';
 import Ends from './Ends';
 import {Film, HeroFilm, useFilm} from './HeroTrailer';
 import {HeroItem, ImgSource, PartySummary} from '../api';
-import {heroArt, HERO_PX, logoArt, sizedArt} from '../cardArt';
+import {heroArt, heroStandIn, logoArt} from '../cardArt';
 import {COL_TOP_ID} from '../homeLayout';
 import {itemKey} from '../homeMerge';
 import {leadWords} from '../leadWords';
@@ -83,8 +83,7 @@ const standsAt = (w: number, h: number) => {
 export const HeroPicture = React.memo(function HeroPicture({item, link = '', share, power, moving, children}: {item: HeroItem; link?: string; share: number; power?: number; moving?: boolean; children?: React.ReactNode}) {
   const {heroH, bend} = useTvMetrics();
   const first = heroArt(item);
-  const poster = item.cover || item.poster;
-  const second = sizedArt(item.backdrop || poster, item.backdrop ? HERO_PX : 480);
+  const {src: second, blur} = heroStandIn(item);
   return (
     <AuroraHeroArt
       style={[styles.art, {height: heroH}]}
@@ -94,8 +93,7 @@ export const HeroPicture = React.memo(function HeroPicture({item, link = '', sha
       headersJson={headersOf(first)}
       fallbackUri={second?.uri || ''}
       fallbackHeadersJson={headersOf(second)}
-      // a poster stretched over the screen is only its colours
-      fallbackBlur={item.backdrop ? 0 : 14}
+      fallbackBlur={blur ? 14 : 0}
       progress={share}
       power={power}
       bend={bend}
