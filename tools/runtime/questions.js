@@ -452,7 +452,7 @@ module.exports = (ds) => {
   // ---------------------------------------------------------------- the admin, and Clipwave
   part("admin", { who: "admin", app: "web" });
   const measured = /^(home|overview|activity|stores|tv-app|phone-app|backups|remote|alerts|usage|health|metrics|logs|server|encoding|healer|analytics|telemetry)$/;
-  for (const n of ["home", "overview", "activity", "people", "titles", `titles/${f[0]}`, "backups", "reports", "uploads", "library/freeup", "aria2-limits", "stores", "tv-app", "phone-app", "alerts", "actions", "overnight", "remote", "sessions", "usage", "clipwave/tokens", "health", "metrics", "logs", "server", "encoding", "healer", "analytics", "telemetry"]) q(n, `/api/admin/${n}`, { types: measured.test(n) });
+  for (const n of ["home", "overview", "activity", "people", "titles", `titles/${f[0]}`, "backups", "reports", "uploads", "library/freeup", "aria2-limits", "stores", "tv-app", "phone-app", "alerts", "actions", "overnight", "remote", "sessions", "usage", "clipwave/tokens", "health", "metrics", "logs", "server", "encoding", "healer", "analytics", "telemetry"]) q(n, `/api/admin/${n}`, { types: measured.test(n), luck: /^\.body\.load\.startFirst\.stats\.why\./ }); // (that one counts by reason, and a reason is there once it has happened)
   q("a wrong password", "/api/admin/overview", { who: null, h: { "X-Admin-Password": WRONG } });
   post("a ban without an address", "/api/admin/ban", {});
   post("a ban taken back", "/api/admin/unban", { ip: "192.0.2.7" });
