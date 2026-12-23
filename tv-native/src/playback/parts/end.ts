@@ -27,8 +27,7 @@ export const addEnd = (p: Session) => {
 
   // An episode stands for its show, as the ratings and the recommendations know it.
   let showP: Promise<string | null> | null = null;
-  // (whatever found nobody here is asked again at the end of the film: a line that was gone for a moment)
-  const show = (id: string) => (showP ??= api.item(id, p.profileId).then(s => s.imdbId || null, () => (showP = null)));
+  const show = (id: string) => (showP ??= api.item(id, p.profileId).then(s => s.imdbId || null, () => null));
   const key = async () => {
     const it = p.s.item;
     if (p.stream?.imdbId) return p.stream.imdbId;
@@ -48,17 +47,10 @@ export const addEnd = (p: Session) => {
       : imdbId()
           .then(id => (isImdbId(id) ? api.franchiseNext(id, p.profileId) : null))
           .then(r => void (next = readFranchiseNext(r)))
-          .catch(() => void (nextP = null)));
+          .catch(() => {}));
   };
   // Once for a title, and only one they have not rated.
-  const unrated = () =>
-    (mayAsk ??= api.mayAskHow(p.profileId, p.id).then(
-      r => r.ask,
-      () => {
-        mayAsk = null;
-        return false;
-      },
-    ));
+  const unrated = () => (mayAsk ??= api.mayAskHow(p.profileId, p.id).then(r => r.ask, () => false));
 
   const plan = () =>
     next && planFranchiseEnd({next, autoplayPref: p.s.prefs.autoplayNext && !sleepsAfter(p), guest: isGuest(p), asleep: asleepNow(p)});
