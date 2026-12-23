@@ -48,6 +48,19 @@ test("a region or script in the title is kept; boilerplate and group names are n
   assert.equal(label("eng", "GalaxyRG - Inception.2010.1080p"), "English");
 });
 
+test("a title that says what the track is NOT; the hard of hearing; the region in the track's own language", () => {
+  const of = (title) => n.subtitleName({ language: "eng", title }, null, 0);
+  for (const t of ["English (Non-SDH)", "English [non-forced]", "Not Forced", "Non-SDH"]) assert.deepEqual(of(t), { label: "English", lang: "en", forced: false, sdh: false, commentary: false }, t);
+  for (const t of ["English (Hard of Hearing)", "English for the hearing impaired", "English for the Deaf", "English for the deaf and hard of hearing"]) assert.deepEqual(of(t), { label: "English (SDH)", lang: "en", forced: false, sdh: true, commentary: false }, t);
+  assert.equal(label("spa", "Español (Latinoamérica)"), "Spanish (Latinoamérica)");
+  assert.equal(label("spa", "Español (España)"), "Spanish (España)");
+  assert.equal(label("por", "Português (Brasil)"), "Portuguese (Brasil)");
+  assert.equal(label("fre", "Français (Canada)"), "French (Canada)");
+  assert.equal(label("spa", "Latin American Spanish"), "Spanish (Latin American)");
+  assert.equal(label("por", "POR (Brazil)"), "Portuguese (Brazil)");
+  assert.equal(n.audioName({ language: "spa", title: "Español (Latinoamérica)" }).region, "latinoamérica");
+});
+
 test("no tag: the title is read for a language, else the text's own language, else an honest unknown", () => {
   assert.equal(label(null, "Hebrew"), "Hebrew");
   assert.equal(label("und", null, {}, { lang: "heb" }), "Hebrew");

@@ -104,9 +104,9 @@ for (const [alias, name] of [
 const NO_LANGUAGE = /^(und|unknown|mis|mul|zxx|qaa|none|n\/a)$/i;
 
 // Tags that are ordinary words or names: in front of other words they are read as one ("Ice Age",
-// "It (2017)", "Mr Bean", "In English"), unless only a region, a script or a track's flags follow.
+// "It (2017)", "Mr Bean", "Latin American Spanish"), unless only a region, a script or a track's flags follow.
 const WORDS_TOO = new Set(("no is it in he my be am id hi la el de da et mr ms ne si pa uk ice sin cat ben dan may mar mon " +
-  "mac fin per arm lit bel est kat pan").split(" "));
+  "mac fin per arm lit bel est kat pan latin").split(" "));
 const AFTER_TAG = /^(?:[a-z]{2}|\d|\d{3}|[a-z]+\d[a-z\d]*|hans|hant|latn|cyrl|arab|guru|forced|sdh|full|subs?|subtitles?|signs?|songs?|commentary|track|default|srt|dub|dubbed|original|audio|stereo|mono|surround|aac|dts)$/;
 const headLang = (raw, cut) => {
   const head = raw.split(cut)[0];
@@ -126,7 +126,9 @@ const normLang = (tag) => {
 // ---------- what a track title says ----------
 
 const FORCED_RE = /\bforced\b|\bforce\b|\bsigns?\b(?:\s*(?:&|and|\/)\s*songs?)?|\bsongs?\s*(?:&|and)\s*signs?\b|\bforc[ée]s?\b/i;
-const SDH_RE = /\bsdh\b|\bcc\b|\bhearing[ -]?impaired\b|\bhoh\b|\bclosed[ -]?captions?\b|\bdeaf\b/i;
+const SDH_RE = /\bsdh\b|\bcc\b|\bhoh\b|\bclosed[ -]?captions?\b|(?:\bfor (?:the )?)?\b(?:(?:deaf (?:and |& ?)?)?(?:hearing[ -]?impaired|hard[ -]of[ -]hearing)|deaf)\b/i;
+// "English (Non-SDH)", "Not forced": what the track is NOT
+const NOT_RE = /\b(?:non|not)[ -]?(?:forced|sdh|cc)\b/gi;
 const COMMENTARY_RE = /\bcommentar(?:y|ies)\b|\bcomment\b|\bdirector'?s? (?:track|commentary)\b/i;
 // A title that names nothing: what muxers and rippers write by default.
 const JUNK_RE = /^(?:track|stream|subtitles?|subs?|text|caption|captions|srt|subrip|ass|ssa|pgs|vobsub|sup|utf-?8|full|dialog(?:ue)?|default|normal|regular|complete|main|mixed|untitled|und|unknown|\d+(?:\.\d)?(?: ?ch)?|stereo|mono|surround(?: \d\.\d)?)(?:[ ._#-]*\d+)?$/i;
@@ -137,7 +139,7 @@ const isJunkTitle = (t) => !t || JUNK_RE.test(String(t).trim()) || !/\p{L}/u.tes
 // Words a title adds that are worth keeping: a region, a script, an edition.
 // Anything else left over is kept too when it is short and real, and dropped when it
 // is clearly a release group or encoder string.
-const REGION_RE = /\b(?:latin(?:o| america(?:n)?)?|latam|spain|castilian|castellano|european|europe|brazil(?:ian)?|portugal|simplified|traditional|hans|hant|cantonese|mandarin|hong ?kong|taiwan(?:ese)?|canad(?:a|ian)|qu[ée]bec|france|belgi(?:um|an)|swiss|mexic(?:o|an)|argentin(?:a|e|ian)|american|british|australian|us|usa|uk|bokm[aå]l|nynorsk|flemish|cyrillic|director'?s|extended|theatrical|songs?|lyrics|dubtitles?|narrative|descriptive)\b/i;
+const REGION_RE = /\b(?:latin(?:o| america(?:n)?)?|latam|latinoam[eé]rica(?:no)?|spain|espa[nñ]a|castilian|castellano|european|europe|bra[zs]il(?:ian|eiro)?|portugal|simplified|traditional|hans|hant|cantonese|mandarin|hong ?kong|taiwan(?:ese)?|canad(?:a|ian)|qu[ée]bec|france|belgi(?:um|an)|swiss|mexic(?:o|an)|argentin(?:a|e|ian)|american|british|australian|us|usa|uk|bokm[aå]l|nynorsk|flemish|cyrillic|director'?s|extended|theatrical|songs?|lyrics|dubtitles?|narrative|descriptive)\b/i;
 const GROUPISH =/[[\]{}]|\b(?:x26[45]|h\.?26[45]|hevc|web-?dl|webrip|bluray|bdrip|hdtv|1080p|720p|2160p|ddp?5\.1|aac|ac3|dts)\b|^[A-Z0-9]{2,}-[A-Z0-9]+$/i;
 
 // { variant, forced, sdh, commentary } out of a track's title, relative to its
@@ -157,7 +159,7 @@ const readTitle = (title, langName) => {
 const titleFacts = (title, langName) => {
   const out = { variant: null, forced: false, sdh: false, commentary: false, name: null };
   if (!title) return out;
-  let t = String(title).trim();
+  const t = String(title).replace(NOT_RE, " ").trim();
   out.forced = FORCED_RE.test(t);
   out.sdh = SDH_RE.test(t);
   out.commentary = COMMENTARY_RE.test(t);
@@ -175,7 +177,10 @@ const titleFacts = (title, langName) => {
     .replace(/\b(?:subtitles?|subs?|track|stream|full|complete|dialog(?:ue)?|text|captions?|only)\b/gi, " ")
     .replace(/[()[\]{}]/g, " ")
     .replace(/\s*[-–—|:,;\/.]+\s*/g, " ")
-    .replace(/\s+/g, " ")
+    .split(/\s+/)
+    // (…as a code and in its own language too: "Français (Canada)"; but "Castellano" is a region)
+    .filter((w) => REGION_RE.test(w) || (BY_TAG.get(w.toLowerCase()) || BY_NAME.get(w.toLowerCase()) || {}).name !== (langName || out.name || null))
+    .join(" ")
     .trim();
   // What is left is kept when it is a region / script / edition word, or when the
   // title led with the language and then qualified it on purpose ("English
