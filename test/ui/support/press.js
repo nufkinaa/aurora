@@ -141,6 +141,8 @@ const inPage = () => {
   const cut = () => {
     const out = [], all = [];
     const dock = document.querySelector(".dock")?.getBoundingClientRect(), rail = dock && dock.height > innerHeight / 2 ? dock.right : 0;
+    // (a phone on its side: the camera has a strip of the page, left or right)
+    const strip = parseFloat(getComputedStyle(document.body.appendChild(Object.assign(document.createElement("i"), { id: "strip", style: "position:fixed;visibility:hidden;padding-left:env(safe-area-inset-left, 0px)" }))).paddingLeft); document.getElementById("strip").remove();
     const walk = document.createTreeWalker(scope(), NodeFilter.SHOW_TEXT);
     for (let t = walk.nextNode(); t; t = walk.nextNode()) {
       const n = t.parentElement;
@@ -164,6 +166,7 @@ const inPage = () => {
       }
       if (!fine && (right > innerWidth + 1 || left < -1)) out.push(`${said} runs off the screen`);
       else if (!fine && !over().length && left < rail - 4 && !n.closest(".dock, .bar")) out.push(`${said} begins under the rail`);
+      else if (!fine && (left < strip - 1 || right > innerWidth - strip + 1)) out.push(`${said} lies in the camera's strip`);
       for (let p = n; p && p !== document.body; p = p.parentElement) {
         const cs = getComputedStyle(p), b = p.getBoundingClientRect();
         if (cs.overflowX !== "visible") { box.l = Math.max(box.l, b.left); box.r = Math.min(box.r, b.right); }
@@ -177,7 +180,8 @@ const inPage = () => {
   };
   // A field smaller than 16 px makes an iPhone zoom the page in when it is pressed.
   // …and in a sheet it has to stand clear of the keyboard.
-  const under = () => { const f = document.activeElement; const b = f && scope().contains(f) && over().length && f.matches("input, textarea") ? f.getBoundingClientRect() : null; return b && b.bottom > visualViewport.height + 1 ? [`the field "${words(f)}" lies ${Math.round(b.bottom - visualViewport.height)} px under the keyboard`] : []; };
+  // (less than 260 px left over it, a phone on its side: the iPhone itself goes to the field, js/keyboard.js)
+  const under = () => { if (visualViewport.height < 260) return []; const f = document.activeElement; const b = f && scope().contains(f) && over().length && f.matches("input, textarea") ? f.getBoundingClientRect() : null; return b && b.bottom > visualViewport.height + 1 ? [`the field "${words(f)}" lies ${Math.round(b.bottom - visualViewport.height)} px under the keyboard`] : []; };
   const fields = () => [...scope().querySelectorAll("input:not([type=checkbox], [type=radio], [type=range], [type=file], [type=hidden]), textarea, select")].filter(seen).filter((n) => parseFloat(getComputedStyle(n).fontSize) < 16).map((n) => `the field "${words(n)}" has letters of ${getComputedStyle(n).fontSize}: an iPhone zooms in on it`);
   // The end of the page stands clear of the dock.
   const foot = async () => {
@@ -229,7 +233,7 @@ const BEFORE = "#/new"; // a light page
 const plain = (t) => String(t || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-const press = async (h, { which, person, all = false, deep = 3, allow = [], passing = null, seen = new Set(), log = null, shots = "", slow = 0 }) => {
+const press = async (h, { which, person, all = false, deep = 3, allow = [], eyes = false, passing = null, seen = new Set(), log = null, shots = "", slow = 0 }) => {
   const { page, srv } = h;
   const cdp = await wear(page, which);
   await page.addInitScript(inPage);
@@ -385,7 +389,12 @@ const press = async (h, { which, person, all = false, deep = 3, allow = [], pass
       }
     }
     // (a page it opened and left again by itself)
-    const been = b.at === a.at ? (await on("trips").catch(() => [])).slice(trips) : [];
+    let been = b.at === a.at ? (await on("trips").catch(() => [])).slice(trips) : [];
+    if (been.length) { // (or it was only just leaving: looked at again)
+      await sleep(400);
+      const now = await look();
+      if (now.at !== a.at) { b = now; d = changes(a, b, true); been = []; }
+    }
     if (b.undo && b.said.length) spent = true;
     return { a, b, d, been, on: p.on, what: [d.length ? says(a, b, d) : "", ...told.slice(n[1]).map((t) => `tells the server (${t})`), ...went.slice(n[2])].filter(Boolean).join(", "), wrong: wrong.slice(n[0]), told: told.length > n[1], went: went.length > n[2] };
   };
@@ -546,7 +555,8 @@ const press = async (h, { which, person, all = false, deep = 3, allow = [], pass
     const start = [...wrong];
     for (const w of start) say(def, [], w, true);
     wrong = [];
-    await explore(def, [], new Set());
+    if (!eyes) await explore(def, [], new Set());
+    else if (await arrive(def, [])) await looks(def, []);
     return notes;
   };
   const close = async () => { if (who) await who.gone(); };

@@ -54,6 +54,8 @@ PRESS="iPhone: My List" PRESS_LOG=1 node test/ui/press-1.test.js   # one page, a
 PRESS_SHOTS=dir node test/ui/press-2.test.js                       # a picture of every page and sheet
 ```
 
+`test/ui/press-side.test.js` only looks at every page on an iPhone held on its side: words cut off, on each other or in the camera's strip, controls too small for a finger, fields an iPhone zooms in on.
+
 ### Writing one
 
 ```js

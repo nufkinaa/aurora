@@ -116,7 +116,7 @@ const outside = async (page, { jobs = () => [] } = {}) => {
 };
 
 // (this server has no key to ask who somebody is: the sheet says that nothing more is known)
-const allow = [/^503 \/api\/person\//];
+const allow = [/^503 \/api\/person\//, /^502 \/img\/ext\?/]; // (a picture from the world outside, which this server has not)
 const passing = /^(Dana|Kiddo) \w/; // (the people of one test: they come and go)
 
 module.exports = { allow, passing, server, setup, livedIn, personOf, outside, queue, cat };

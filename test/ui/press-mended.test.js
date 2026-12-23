@@ -5,7 +5,7 @@
 const assert = require("node:assert/strict");
 const { suite, PHONE } = require("./helpers");
 const { SimTV } = require("./support/sim-tv");
-const { small, tabletSide, wear } = require("./support/apple");
+const { phoneSide, small, tabletSide, wear } = require("./support/apple");
 
 const ui = suite({ setup: (srv) => fetch(srv.url).then((r) => r.text()) }); // (a server that has just started writes its first page once, on a full machine for long)
 const linked = async ({ page, srv }, hash) => {
@@ -61,6 +61,23 @@ ui.test("Pick a few you loved, on an iPad on its side: its words stand beside th
   await noDeck(h);
   const [words, title] = await Promise.all([h.page.getByText("Aurora has nothing to show you"), h.page.locator(".loved h1")].map(async (n) => { await n.waitFor(); return n.evaluate((e) => { const r = document.createRange(); r.selectNodeContents(e); return Math.round(r.getBoundingClientRect().left); }); }));
   assert.ok(Math.abs(words - title) <= 3, `the words begin at ${words} px, the title above them at ${title} px`);
+});
+
+ui.test("an iPhone on its side: the words of every page keep clear of the camera, and on Search the bar has room for all it holds", { viewport: phoneSide.viewport, device: phoneSide.device }, async (h) => {
+  const { page, goto, signIn } = h;
+  await wear(page, phoneSide);
+  await signIn(await h.api.createProfile(`Side ${Date.now().toString(36).slice(-4)}`, { open: true }));
+  const left = phoneSide.inset.sides, right = phoneSide.viewport.width - left;
+  for (const [hash, words] of [["#/downloads", "h1"], ["#/you", ".set-side a"], ["#/preferences/account", ".set-main .line"], ["#/new", "h1"], ["#/taste", ".loved h1"]]) {
+    await goto(hash);
+    await page.locator(`#app ${words}`).first().waitFor();
+    const at = await page.locator(`#app ${words}`).first().evaluate((n) => { const b = n.getBoundingClientRect(); return [b.left, b.right]; });
+    assert.ok(at[0] >= left && at[1] <= right, `${hash}: ${words} reaches from ${Math.round(at[0])} to ${Math.round(at[1])} px, the camera leaves ${left} to ${right}`);
+  }
+  await goto("#/search");
+  await page.waitForTimeout(500); // (the field grows)
+  const bar = await page.evaluate(() => ({ logo: document.querySelector(".bar .brand img, .bar .brand svg").getBoundingClientRect().width, high: Math.max(...[...document.querySelectorAll(".tabs a")].map((n) => n.getBoundingClientRect().height)), face: document.querySelector(".bar .face").getBoundingClientRect().right, letters: parseFloat(getComputedStyle(document.querySelector(".find input")).fontSize) }));
+  assert.ok(bar.logo >= 28 && bar.high < 60 && bar.face <= right && bar.letters >= 16, JSON.stringify(bar));
 });
 
 const SMALL = { viewport: small.viewport, device: small.device };

@@ -26,22 +26,23 @@ const keyboard = (px) => {
 };
 
 const IPAD = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.6 Safari/605.1.15"; // (an iPad says it is a Mac)
-const device = (width, height, userAgent, [top, bottom], keys) => ({
-  viewport: { width, height }, device: { screen: { width, height }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, userAgent }, inset: { top, bottom }, keys, phone: userAgent === UA,
+const device = (width, height, userAgent, [top, bottom, sides = 0], keys) => ({
+  viewport: { width, height }, device: { screen: { width, height }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, userAgent }, inset: { top, bottom, sides }, keys, phone: userAgent === UA,
 });
 const phone = device(393, 852, UA, [59, 34], 336);
+const phoneSide = device(852, 393, UA, [0, 21, 59], 209);
 const small = device(320, 568, UA, [20, 0], 253);
 const tablet = device(820, 1180, IPAD, [24, 20], 400);
 const tabletSide = device(1180, 820, IPAD, [24, 20], 440);
 
 // Put on before the page is opened. -> its CDP session (for the finger)
-const wear = async (page, { phone, keys, inset: { top, bottom } }) => {
+const wear = async (page, { phone, keys, inset: { top, bottom, sides } }) => {
   await iphone(page);
   await page.addInitScript(lacks, { phone });
   await page.addInitScript(keyboard, keys);
   const cdp = await page.context().newCDPSession(page);
-  await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { top, topMax: top, bottom, bottomMax: bottom } });
+  await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { top, topMax: top, bottom, bottomMax: bottom, left: sides, leftMax: sides, right: sides, rightMax: sides } });
   return cdp;
 };
 
-module.exports = { phone, small, tablet, tabletSide, wear };
+module.exports = { phone, phoneSide, small, tablet, tabletSide, wear };
