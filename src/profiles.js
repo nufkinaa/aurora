@@ -754,7 +754,7 @@ const requestProfile = async ({ name, color, avatar, password, realName, note, i
   // Without a cap, anyone who can reach the gate could fill the store with
   // requests. Rejecting rather than rotating keeps the admin's queue honest.
   if (store.data.pending.length >= MAX_PENDING) {
-    return { error: `The list of requests is full. Ask ${config.ADMIN_NAME} to go through it, then try again.` };
+    return { error: "The list of requests is full. Ask the admin to go through it, then try again." }; // (strangers read this: it names nobody)
   }
   const hashed = password ? await hashPassword(String(password)) : null;
   // (the hash takes a moment: a double tap's second request is in by now)

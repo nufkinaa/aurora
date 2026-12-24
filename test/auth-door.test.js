@@ -639,3 +639,24 @@ test("an email from 'אורורה' has a header that every mail server takes", (
   assert.equal(fromOf('"אורורה בבית" <no-reply@example.test>'), `=?UTF-8?B?${Buffer.from("אורורה בבית").toString("base64")}?= <no-reply@example.test>`);
   for (const plain of ["Aurora <no-reply@example.test>", "no-reply@example.test"]) assert.equal(fromOf(plain), plain);
 });
+
+test("asking for a profile: what is wrong is said without naming whoever runs the server", async () => {
+  const was = config.ADMIN_NAME;
+  config.ADMIN_NAME = "Zelda";
+  const full = () => { profiles._internals.store.data.pending = Array.from({ length: 40 }, (_, i) => ({ id: `r${i}`, name: `r${i}` })); };
+  const wall = (more) => ["POST", "/api/profiles", { name: "Newcomer", realName: "New Comer", password: "a-long-pass", ...more }];
+  const door = (more) => ["POST", "/api/auth/signup", { name: "Newcomer", username: "newcomer", password: "a-long-pass", ...more }];
+  try {
+    for (const mode of ["open", "transition", "closed"]) {
+      for (const [what, ask, crowd] of [["no real name", wall({ realName: "" })], ["no name", wall({ name: "" })], ["a full list", wall(), true], ["no name", door({ name: "" })], ["a full list", door(), true]]) {
+        await withServer(mode, async (call) => {
+          if (crowd) full();
+          const r = await call(...ask);
+          assert.ok([400, 401].includes(r.status), `${mode} ${ask[1]} ${what}: ${r.status}`);
+          assert.ok(r.body.error, "it says what is wrong");
+          assert.doesNotMatch(r.text, /Zelda/, `${mode} ${ask[1]} ${what}`);
+        });
+      }
+    }
+  } finally { config.ADMIN_NAME = was; }
+});

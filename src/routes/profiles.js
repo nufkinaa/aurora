@@ -179,7 +179,7 @@ router.post("/api/profiles", async (req, res) => {
   }
   const realName = typeof body.realName === "string" ? body.realName.trim() : "";
   if (realName.length < 2) {
-    return res.status(400).json({ error: `${config.ADMIN_NAME} needs your real name — mysteries don't get approved.` });
+    return res.status(400).json({ error: "The admin needs your real name — mysteries don't get approved." });
   }
   const result = await profiles.requestProfile({
     name: body.name,
