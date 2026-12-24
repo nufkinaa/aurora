@@ -283,5 +283,5 @@ const _reset = () => { hists = {}; file = null; dirty = false; if (saveTimer) cl
 module.exports = {
   observe, record, summary, text, middleware, downloadStarted, downloadDone, prune, boot, saveNow, _reset,
   LIMITS: { RATIO, BUCKETS, MAX_KEYS, KEEP_VERSIONS, KEEP_MS, MAX_PER_BATCH },
-  _internals: { bucketOf, valueOf, pct, merge, keyOf, get hists() { return hists; }, SERVER },
+  _internals: { valueOf, pct, merge, keyOf, get hists() { return hists; } },
 };

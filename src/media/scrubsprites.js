@@ -458,5 +458,5 @@ const start = () => {
 module.exports = {
   answerFor, sheetFile, landed, moved, start, pump, make,
   V,
-  _internals: { planFor, tileAt, argsFor, cpuMsOf, jpegSize, inQuiet, keyOf, deps, queue, memo, failures, readIndex, wantsPictures, libraryVideos, unmade, sweep, quietNow },
+  _internals: { planFor, tileAt, argsFor, cpuMsOf, jpegSize, inQuiet, keyOf, deps, queue, memo, failures, readIndex, sweep },
 };

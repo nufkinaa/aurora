@@ -553,4 +553,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { OPS, io, TEST_FILE };
+module.exports = { OPS, TEST_FILE };

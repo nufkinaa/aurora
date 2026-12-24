@@ -105,4 +105,4 @@ const mallocMissing = (env = process.env, read = (p) => fs.readFileSync(p, "utf8
   return glibc;
 };
 
-module.exports = { limits, limitsFor, free, cgroupLimit, supervisorLimit, MALLOC_ENV, mallocEnv, mallocMissing, _reset: () => { kept = null; glibc = null; } };
+module.exports = { limits, limitsFor, free, cgroupLimit, supervisorLimit, mallocEnv, mallocMissing, _reset: () => { kept = null; glibc = null; } };

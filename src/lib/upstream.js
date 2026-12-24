@@ -701,5 +701,5 @@ module.exports = {
   stream,
   fetch: upFetch, json, within, hurry, status, failureCount, tooSlow, UpstreamError,
   DEFAULTS, HOSTS,
-  _internals: { clock, hosts, cache, inflight, settingsFor, stateOf, _reset },
+  _internals: { clock, hosts, cache, inflight, _reset },
 };

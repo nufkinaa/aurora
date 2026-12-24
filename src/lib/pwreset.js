@@ -199,5 +199,5 @@ module.exports = {
   issueToken, readToken, closeAllFor,
   issueCode, redeemCode,
   request, status, pendingForAdmin, askedFrom, decide,
-  _internals: { store, sha, prune, data },
+  _internals: { store, data },
 };

@@ -723,6 +723,6 @@ module.exports = {
   _internals: {
     use: (over) => { instance(); Object.assign(liveDeps, over); return liveDeps; },
     data: () => instance()._data(),
-    DEFAULTS, LIMITS, readSettings, parseSettings, judge, realPlay, dayText, jobKey, jobsOf, RETURN_GAP_MS, PLAY_MIN_S, DAY,
+    DEFAULTS, LIMITS, readSettings, parseSettings, judge, realPlay, dayText, RETURN_GAP_MS, DAY,
   },
 };

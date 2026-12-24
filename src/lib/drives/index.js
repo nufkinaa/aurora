@@ -1140,5 +1140,5 @@ module.exports = {
   deps, limits,
   // for lib/drives/tune.js
   tuneSeams: { live, data, save, stateOf, check, refreshMounts, measureSpeed, testDirFor, dirsOn, pause, unpause, isPaused },
-  _internals: { live, data, round, check, refreshMounts, addLibrariesToConfig, stepAlert, pumpSpeed, queueSpeed, measureSpeed, measureUsage, topDirs, sweepDrive, finishRemove, inUseDrives, pause, unpause, reset: () => { live.drives = []; live.state.clear(); live.mountsAt = 0; live.lazyAt = 0; live.speedQueue = []; live.speedRunning = null; live.swept.clear(); if (moverInst) moverInst.stop(); moverInst = null; live.titles.by.clear(); for (const p of live.paused.values()) p.release(); live.paused.clear(); looks.clear(); for (const k of Object.keys(mem)) mem[k] = {}; store = null; } },
+  _internals: { live, data, round, check, refreshMounts, addLibrariesToConfig, stepAlert, queueSpeed, measureSpeed, measureUsage, topDirs, finishRemove, pause, unpause, reset: () => { live.drives = []; live.state.clear(); live.mountsAt = 0; live.lazyAt = 0; live.speedQueue = []; live.speedRunning = null; live.swept.clear(); if (moverInst) moverInst.stop(); moverInst = null; live.titles.by.clear(); for (const p of live.paused.values()) p.release(); live.paused.clear(); looks.clear(); for (const k of Object.keys(mem)) mem[k] = {}; store = null; } },
 };

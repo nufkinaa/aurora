@@ -81,4 +81,4 @@ class BoundedMap {
   forEach(fn, self) { for (const [k, e] of this.map) fn.call(self, e.v, k, this); }
 }
 
-module.exports = { BoundedMap, register, report, _internals: { sizes } };
+module.exports = { BoundedMap, register, report };

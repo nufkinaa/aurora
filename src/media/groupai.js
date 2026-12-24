@@ -485,5 +485,4 @@ module.exports = {
   VIBES, MAX_TEXT, LIST_MAX, STABLE, SCHEMA, FALLBACK_NOTE, OFF, NOTHING,
   enabled, cleanVibe, vibeMatch, tasteOf, tasteLine, peoplePart, variablePart, parseAnswer, validate, fill, pickFor, namesLine,
   _setAsk: (fn) => { askOverride = typeof fn === "function" ? fn : null; },
-  _internals: { nameReason, codeReason, suitsBy, localTaste, fitLetter, helperModule },
 };

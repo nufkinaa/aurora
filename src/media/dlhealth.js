@@ -170,4 +170,4 @@ const availability = ({ files, fileIndex, pieceLength, numPieces, bitfield, peer
   return held / missing;
 };
 
-module.exports = { DEFAULTS, resolveConfig, assess, holdsSlot, availability, _internals: { hasPiece, pieceRange, judge } };
+module.exports = { DEFAULTS, resolveConfig, assess, holdsSlot, availability };

@@ -116,4 +116,4 @@ const summaryOf = (fr, { onServer, stateOf }) => {
   ].filter(Boolean).join(" · ");
 };
 
-module.exports = { ORDER_LABELS, orderName, listOf, mainOf, ordersOf, placeOf, lineFor, nextAfter, nextKicker, continueFor, summaryOf };
+module.exports = { orderName, listOf, mainOf, ordersOf, placeOf, lineFor, nextAfter, nextKicker, continueFor, summaryOf };

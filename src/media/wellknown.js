@@ -144,4 +144,4 @@ const start = ({ first = 3 * 60 * 1000, every = 3600 * 1000 } = {}) => {
   if (timer.unref) timer.unref();
 };
 
-module.exports = { all, stamp, refresh, start, due, _internals: { fromMeta, DEPTH, useStore: (s) => { store = s; version++; } } };
+module.exports = { all, stamp, refresh, start, due, _internals: { fromMeta, useStore: (s) => { store = s; version++; } } };

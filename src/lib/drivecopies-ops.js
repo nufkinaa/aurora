@@ -166,4 +166,4 @@ const backupFetch = ({ dir, name, dst }) => {
   return { ok: true, path: dst, size: buf.length, sha256: want };
 };
 
-module.exports = { backupCopy, backupInspect, backupFetch, deps, _internals: { copiesIn, rotate, checkFile, DAMAGED_KEPT_MS, SLACK_BYTES } };
+module.exports = { backupCopy, backupInspect, backupFetch, deps, _internals: { copiesIn } };

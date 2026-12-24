@@ -731,4 +731,4 @@ const describe = (res) => {
   return `Moved ${secs} s ${dir}`;
 };
 
-module.exports = { SCALES, MIN_CONFIDENCE, align, confidenceOf, capLines, piecewise, applyPlan, describe, xcorr, corrAt, _internals: { fft, robust, prefixOf } };
+module.exports = { SCALES, MIN_CONFIDENCE, align, confidenceOf, piecewise, applyPlan, describe, xcorr };

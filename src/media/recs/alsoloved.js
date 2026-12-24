@@ -144,4 +144,4 @@ const reorder = (scored, model, data = held) => {
   });
 };
 
-module.exports = { refresh, reorder, knows, ready: () => !!held, status: () => (held ? held.head : null), format: { encode, decode, NONE }, _internals: { MIN_LOVED, BANDS } };
+module.exports = { refresh, reorder, knows, ready: () => !!held, status: () => (held ? held.head : null), format: { encode, decode, NONE } };

@@ -106,4 +106,4 @@ const cardsOf = (list, lengthOf = () => 0) => list.map(({ card, why }) => {
   return { ...rest, ...(long ? { duration: long } : {}), ...(why ? { why } : {}), ...(canStart(card) ? { ready: true } : {}) };
 });
 
-module.exports = { COUNT, keyOf, canStart, held, fill, keep, cardsOf, _internals: { today, inTurn, everyOther, plainWhy } };
+module.exports = { COUNT, keyOf, canStart, held, fill, keep, cardsOf };

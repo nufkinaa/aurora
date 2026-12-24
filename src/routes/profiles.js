@@ -1240,7 +1240,7 @@ router.post("/api/profiles/:id/signout-everywhere", gate, async (req, res) => {
 });
 
 // Test-only: the PIN attempt limiter (test/kids.test.js).
-router._internals = { pinAttempt, kidsPinGuard, markEntry, gate }; // (gate: routes/household.js guards its routes the same way)
+router._internals = { pinAttempt, kidsPinGuard, gate }; // (gate: routes/household.js guards its routes the same way)
 
 // ---------- "save it to this device too" before the server has it ----------
 // A device's standing request for a title still on its way to the library

@@ -651,9 +651,8 @@ module.exports = {
   stillThere,
   recheck,
   status,
-  listFor,
   ACK_MS,
   MAX_WALL_TARGETS,
   CMD_BURST,
-  _internals: { targets, targetOf, controllers, pending, cleanState, coarse, COMMANDS, cleanItem, controllerLabel, _reset, deps },
+  _internals: { targets, controllers, pending, cleanState, controllerLabel, _reset },
 };

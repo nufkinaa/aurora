@@ -234,5 +234,5 @@ module.exports = {
   imdbIdFor,
   markLibrary,
   titlesMatch,
-  _internals: { norm, titlesMatch, libraryMaps, cachedIdOf },
+  _internals: { norm, titlesMatch, libraryMaps },
 };

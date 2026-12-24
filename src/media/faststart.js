@@ -226,4 +226,4 @@ const pipe = (filePath, plan, start, end, res, onError, reading = {}) => {
   next();
 };
 
-module.exports = { planFor, planForAsync, pieces, pipe, _internals: { build, buildAsync, patch, plans, MAX_MOOV_BYTES, KEEP } };
+module.exports = { planFor, planForAsync, pieces, pipe, _internals: { build, buildAsync, plans, KEEP } };

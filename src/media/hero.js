@@ -416,8 +416,6 @@ module.exports = {
     blindScore,
     byScoreDesc,
     sample,
-    dayIndex,
-    POOL_CAP,
     MAX_PAGE,
     BLIND_SLOTS,
     MAX_PER_GENRE,

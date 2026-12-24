@@ -373,5 +373,5 @@ module.exports = {
   record, clean, summary, text, setState, stateOf, boot, saveNow, list, recentOf, spikeOf, cmpVer,
   alertState, markAlerted, noteVersion, touch, _reset,
   LIMITS: { MAX_FPS, KEEP_DAYS, KEEP_HOURS, MAX_IDS_PER_DAY, MAX_FACETS, MAX_PER_BATCH, MAX_COUNT_PER_REPORT },
-  _internals: { get state() { return state; }, anon, dayOf, hourOf },
+  _internals: { get state() { return state; }, anon },
 };

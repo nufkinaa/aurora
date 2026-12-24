@@ -164,4 +164,4 @@ const send = async (publicDir, bootEntries, req, res) => {
   jsassets.send(req, res, `js:${k.hash}`, k.body);
 };
 
-module.exports = { exportsOf, plan, current, soon, PATIENCE_MS, serve };
+module.exports = { current, soon, PATIENCE_MS, serve };

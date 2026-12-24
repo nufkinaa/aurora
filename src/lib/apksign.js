@@ -106,4 +106,4 @@ const read = (apkPath) => {
   return info;
 };
 
-module.exports = { read, normalise, _internals: { certOfBlock, pairsOf, firstCert, fingerprintOf, MAGIC, IDS } };
+module.exports = { read, normalise, _internals: { MAGIC } };

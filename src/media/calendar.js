@@ -696,7 +696,7 @@ const serverLocale = () => {
 // One person's calendar, from the caches. Sync. grid: false: the two lists alone,
 // for older apps (the month's days would triple what they download for nothing).
 const forProfile = (profileId, { locale = null, tz = null, grid = true, now = Date.now() } = {}, mods = live()) => {
-  const { scanner, identity, discover, availability, downloads } = mods;
+  const { scanner, identity, availability, downloads } = mods;
   const films = filmsOf(profileId, mods);
   const titles = titlesOf(profileId, mods, now, films);
   const maps = (() => { try { return identity._internals.libraryMaps(); } catch { return null; } })();
@@ -905,8 +905,7 @@ module.exports = {
   collect,
   EMPTY,
   _internals: {
-    readDate, dayIn, dayLabel, pickLocale, showWords, whyLine, isOut, addDays, daysBetween, dueForRefresh, jobFinder, warmFew,
-    addMonths, lastOfMonth, weekStartOf, weekdayNames, monthNames, monthLine, whenWords, nextOf, validTz, canonTz, dayFmts, weekStarts,
-    AHEAD_DAYS, RECENT_DAYS, MAX_TITLES,
+    readDate, dayIn, dayLabel, pickLocale, showWords, addDays, dueForRefresh, jobFinder, warmFew,
+    addMonths, lastOfMonth, weekStartOf, monthLine, whenWords, canonTz, dayFmts, weekStarts,
   },
 };

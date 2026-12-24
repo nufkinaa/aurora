@@ -64,4 +64,4 @@ const createServer = (app, cfg) => {
   return server;
 };
 
-module.exports = { createServer, settings, idle };
+module.exports = { createServer, settings };

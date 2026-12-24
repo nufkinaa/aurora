@@ -318,4 +318,4 @@ const findCopy = (abs) => {
   return null;
 };
 
-module.exports = { view, viewing, collect, group, deletable, resolveRef, findCopy, refOf, qualityOf, _internals: { norm, inside } };
+module.exports = { view, viewing, collect, group, deletable, resolveRef, findCopy, refOf, qualityOf, _internals: { norm } };

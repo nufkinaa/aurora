@@ -155,5 +155,5 @@ const themeLabel = (slug) => {
 module.exports = {
   canonGenres, themesOf, told, said, themeInfo, themeLabel, STOP,
   THEMES,
-  _internals: { slugsForKeyword, GENRE_ALIASES },
+  _internals: { slugsForKeyword },
 };

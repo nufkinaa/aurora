@@ -130,4 +130,4 @@ const urlFor = ({ imdbId, type, title, year }) =>
   (title ? `&t=${encodeURIComponent(String(title).slice(0, 80))}` : "") +
   (year ? `&y=${encodeURIComponent(year)}` : "");
 
-module.exports = { resolve, urlFor, known, _internals: { candidates, FAILED_TTL } };
+module.exports = { resolve, urlFor, known, _internals: { candidates } };

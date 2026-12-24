@@ -212,4 +212,4 @@ const _reset = () => {
   for (const k of Object.keys(stats)) stats[k] = k === "why" ? {} : 0;
 };
 
-module.exports = { wait, track, held, check, letGo, releaseAll, status, HOLD_AHEAD_SEC, HOLD_FROM_SEC, MAX_HOLD_MS, REHOLD_MS, WAIT_TTL_MS, TICK_MS, _internals: { deps, waits, cands, stats, _reset } };
+module.exports = { wait, track, held, check, letGo, releaseAll, status, HOLD_AHEAD_SEC, HOLD_FROM_SEC, MAX_HOLD_MS, REHOLD_MS, WAIT_TTL_MS, TICK_MS, _internals: { deps, stats, _reset } };

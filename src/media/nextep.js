@@ -135,4 +135,4 @@ const nextFor = async (q, deps = {}) => {
   return decide({ cur: { season, episode }, libFlat: null, show: null, real, imdbId, findOwned, now });
 };
 
-module.exports = { decide, nextFor, lastIn, nextIsOut, _internals: { flatReal, sameEp } };
+module.exports = { decide, nextFor, lastIn, nextIsOut };

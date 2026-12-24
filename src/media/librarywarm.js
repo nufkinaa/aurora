@@ -98,4 +98,4 @@ const warm = async () => {
 // Deferred a little so boot (and the scan itself) finishes first.
 scanner.events.on("scanned", () => setTimeout(warm, 3000));
 
-module.exports = { warm, _internals: { pass, settle, WARM_EVERY_MS } };
+module.exports = { warm, _internals: { pass, settle } };

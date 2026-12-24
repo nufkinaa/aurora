@@ -156,8 +156,8 @@ const start = ({ first = FIRST_MS, every = EVERY_MS } = {}) => {
 module.exports = {
   get, stamp, size, ensure, round, start,
   _internals: {
-    pick, due, open,
+    pick, open,
     useMemory: (data = null) => { store = { data: data || blank(), save() {}, flush() {} }; version++; return store; },
-    ROUND, HIT_TTL, MISS_TTL,
+    HIT_TTL, MISS_TTL,
   },
 };

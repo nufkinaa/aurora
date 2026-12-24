@@ -27,4 +27,4 @@ const record = (key, infoHash, outcome, now = Date.now()) => {
 // One title's outcomes (expired ones included — every reader checks dates).
 const forTitle = (key) => (key && store.data && store.data[key]) || null;
 
-module.exports = { record, forTitle, _internals: { store } };
+module.exports = { record, forTitle };

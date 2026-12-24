@@ -110,6 +110,6 @@ const lanOrigin = async (req) => {
   const port = req.socket && req.socket.localPort;
   return ip && port ? `${authzLib().isHttps(req) ? "https" : "http"}://${ip}:${port}` : null;
 };
-router._internals = { localHost, lanOrigin };
+router._internals = { lanOrigin };
 
 module.exports = router;

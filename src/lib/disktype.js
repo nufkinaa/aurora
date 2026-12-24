@@ -140,4 +140,4 @@ const kindFor = (file, dev) => {
 
 const status = () => [...byDev].map(([dev, v]) => ({ dev, kind: v.kind, why: v.why }));
 
-module.exports = { kindFor, diskKey, status, _internals: { deps, byDev, parseWindows, mountOf, askLinux, fromOverride, reset: () => { byDev.clear(); asking.clear(); } } };
+module.exports = { kindFor, diskKey, status, _internals: { deps, parseWindows, mountOf, fromOverride, reset: () => { byDev.clear(); asking.clear(); } } };

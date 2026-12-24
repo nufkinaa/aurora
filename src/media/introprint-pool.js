@@ -127,4 +127,4 @@ const read = (file, start, length, { urgent = false } = {}) =>
     pump(lane);
   });
 
-module.exports = { read, _internals: { readHere, lanes, broken: () => broken } };
+module.exports = { read, _internals: { lanes, broken: () => broken } };

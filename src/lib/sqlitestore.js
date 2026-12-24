@@ -924,6 +924,6 @@ process.on("exit", closeAll);
 
 module.exports = {
   DB_NAME,
-  loadEngine, switchedOff, backendFor, exportFromFile, snapshotTo, backupEntries, rowsAsFiles, restored, status, checkpointAll, closeAll, stamp, md5,
-  _internals: { hooks, plan, applied, rebuild, positions, newState, Backend, Db, dbs, dbFor, ck, CHECKPOINT_EVERY_MS, FALLBACK_AFTER_FAILURES },
+  loadEngine, switchedOff, backendFor, exportFromFile, snapshotTo, backupEntries, rowsAsFiles, restored, status, checkpointAll, closeAll, stamp,
+  _internals: { hooks, plan, applied, rebuild, positions, newState, Backend, Db, dbFor, ck, FALLBACK_AFTER_FAILURES },
 };

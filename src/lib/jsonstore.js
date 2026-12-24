@@ -1419,5 +1419,5 @@ module.exports = {
   claimOwnership, claimWhenPossible, foreignOwnerOf, OWNER_FILE,
   status, inSafeMode, leaveSafeMode, announceRecoveries, acknowledgeRecoveries, recoverySentence,
   REBUILDABLE, SHAPES, SQLITE_STORES,
-  _internals: { instances, io, aio, kindFor, readRecoveries, partsOf, SLICE_FROM, setBackupLookup: (fn) => { backupLookup = fn; }, DEBOUNCE_MS, GOOD_EVERY_MS, RETRY_LATER_MS },
+  _internals: { instances, io, aio, kindFor, readRecoveries, partsOf, setBackupLookup: (fn) => { backupLookup = fn; }, DEBOUNCE_MS, GOOD_EVERY_MS, RETRY_LATER_MS },
 };

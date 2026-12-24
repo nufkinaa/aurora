@@ -56,4 +56,4 @@ const statusOf = ({ type = "movie", streams = [], avail = null, now = Date.now()
   return null;
 };
 
-module.exports = { statusOf, _internals: { fmtDay, datesNote } };
+module.exports = { statusOf };

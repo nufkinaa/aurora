@@ -537,6 +537,6 @@ const createGate = (deps) => {
 
 module.exports = {
   AGES, ageOf, validPin, makeCertOf, allowed,
-  COOKIE, readLock, lockCookie, clearCookie, resolveKids, createGate,
+  readLock, lockCookie, clearCookie, resolveKids, createGate,
   readRelease, releaseCookie, clearRelease, scopeNote,
 };

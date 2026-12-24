@@ -400,8 +400,8 @@ const status = () => ({
 
 module.exports = {
   start, probe, mode, family, decide, canUse, LABEL, gpuDecodes, argsFor, track, noteExit, busy, capacity, status, sentence,
-  CQ, DEFAULT_SESSIONS,
-  _internals: { deps, state, listEncoders, REFUSAL_RE, firstLine, ARGS,
+  DEFAULT_SESSIONS,
+  _internals: { deps, state, listEncoders, REFUSAL_RE, ARGS,
     reset: () => { state.result = null; state.probing = null; state.refusedUntil = 0; state.sessions.clear(); state.used = 0; state.fallbacks = 0; started = false; },
     setResult: (r) => { state.result = r; },
   },

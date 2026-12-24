@@ -403,5 +403,5 @@ const cachedList = async (key, load) => {
 
 module.exports = {
   openSoon, get, peek, byTmdb, all, size, stamp, put, noteCards, noteAwards, ensure, cachedList, stale, flush, prune, setKeep, keepSet,
-  _internals: { fromTmdb, fromCard, useMemory, open, V, REFRESH_MS, MAX_TITLES, APPEND },
+  _internals: { fromTmdb, fromCard, useMemory, open, V, APPEND },
 };

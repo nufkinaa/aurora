@@ -192,5 +192,4 @@ const middleware = makeMiddleware();
 
 module.exports = {
   PREFIX, mint, verify, allowed, pathScope, ttlFor, sessionDigest, makeMiddleware, middleware,
-  _internals: { MIN_TTL_MS, MAX_TTL_MS, stale },
 };

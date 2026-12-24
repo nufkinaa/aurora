@@ -223,4 +223,4 @@ const start = () => {
   timer.unref();
 };
 
-module.exports = { sweep, start, coming, _internals: { decide, before, apart, KEEP_MS, KEEP_TIGHT_MS, COMING_MS, COMING_EPISODES, PARTWAY_MS } };
+module.exports = { sweep, start, coming, _internals: { decide, before, apart } };

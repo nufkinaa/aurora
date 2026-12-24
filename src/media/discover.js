@@ -972,5 +972,5 @@ module.exports = {
   trending, trendingCached, search, meta, metaCached, metaAge, metaRecentlyFailed, catalog, catalogCachedItems, genres, normalize,
   certificateCached, certificateAge, certificateByTitle, kindOf, warmCertificate, refreshCertificates, noteCertificate,
   searchCached, searchKind, metaIndex, metaOnFile,
-  _internals: { showItem, catalogCache, catalogStore, ratedLists, byRating, metaCache, metaInflight, metaFails, metaStats, fetchMetaOnce, META_TTL, META_STALE_MAX, META_FAIL_MS, setFetchJson: (fn) => { fetchJsonImpl = fn; }, trendingStore: cache, cacheKey, isNewRelease, isFullPage, PAGE_SIZE, NEW_SPAN, certStore, noteCertificate, certFresh, CERT_V },
+  _internals: { showItem, catalogCache, catalogStore, ratedLists, metaCache, metaInflight, metaFails, metaStats, fetchMetaOnce, META_TTL, META_STALE_MAX, setFetchJson: (fn) => { fetchJsonImpl = fn; }, trendingStore: cache, cacheKey, isNewRelease, isFullPage, PAGE_SIZE, NEW_SPAN, certStore, noteCertificate, certFresh, CERT_V },
 };

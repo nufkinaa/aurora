@@ -874,6 +874,6 @@ const status = () => ({
 
 module.exports = {
   mightLove, cardFor, lengthOf, touchedBy, factOfCard,
-  ALGO, homeRows, homeRowSteps, personaliseSimilar, localSimilar, tasteSummary, sync, warm, prepare, ready, status, cardOf,
-  _internals: { state, modelFor, eventsFor, candidatesFor, householdFor, recommendable, BUDGET, caches, dep, evidenceWants },
+  homeRows, homeRowSteps, personaliseSimilar, localSimilar, tasteSummary, sync, warm, prepare, ready, status, cardOf,
+  _internals: { state, modelFor, candidatesFor, householdFor, caches },
 };

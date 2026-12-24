@@ -1648,5 +1648,5 @@ module.exports = {
   subtitleDownloadName,
   // Test-only: folding "<Title>" and "<Title> (<Year>)" folders into one entry
   // must never drop an episode or renumber a season.
-  _internals: { cleanEpisodeTitle, relTo, registrySize: () => registry.size, idMemoSize: () => idMemo.size, pruneProbes, mergeDuplicateShows, uniqueLabels, naturalCompare, isCopyName, copyLastCompare },
+  _internals: { cleanEpisodeTitle, relTo, registrySize: () => registry.size, idMemoSize: () => idMemo.size, mergeDuplicateShows, uniqueLabels, naturalCompare, isCopyName, copyLastCompare },
 };

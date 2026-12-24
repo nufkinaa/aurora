@@ -516,4 +516,4 @@ const create = (deps = {}) => {
 };
 
 const live = create();
-module.exports = { get: live.get, create, _internals: { parseId, slim, choose, roleLine, shortBio, orderFor, norm, V } };
+module.exports = { get: live.get, create, _internals: { parseId, slim, choose, roleLine, shortBio } };

@@ -304,5 +304,5 @@ module.exports = {
   takePending,
   send,
   nudge,
-  _internals: { AGAIN_MS, keyOf, jwtFor, store, okEndpoint, hostMatches, pruneBadSubs, PUSH_HOSTS },
+  _internals: { AGAIN_MS, keyOf, jwtFor, store, okEndpoint, hostMatches, pruneBadSubs },
 };

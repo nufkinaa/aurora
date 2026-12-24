@@ -215,5 +215,5 @@ const homeRow = (profileId, { slim = false } = {}) => {
   };
 };
 
-router._internals = { titleFrom, titleFromKey, normKey, cardFor, recCard, homeRow };
+router._internals = { titleFrom, cardFor, homeRow };
 module.exports = router;

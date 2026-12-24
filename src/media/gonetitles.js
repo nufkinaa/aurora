@@ -72,4 +72,4 @@ const fileGone = async (abs) => {
   try { return !!(await inTime(gone)) && !require("../lib/libroots").under(abs); } catch { return false; }
 };
 
-module.exports = { lookup, note, fileGone, _internals: { store, KEEP } };
+module.exports = { lookup, fileGone };

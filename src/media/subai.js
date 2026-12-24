@@ -560,5 +560,5 @@ const idle = () => !running && !queue.length;
 
 module.exports = {
   enabled, wantsHebrew, hasHebrew, pickSource, ensure, landed, played, asked, idle, events,
-  _internals: { deps, store, queue, check, mockModel, opts, DEFAULTS, dayUse, glossaryFor, callModel },
+  _internals: { deps, store, dayUse, glossaryFor, callModel },
 };

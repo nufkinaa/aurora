@@ -323,4 +323,4 @@ const _reset = () => {
   lastSoftAt = 0; softGap = SOFT_COOLDOWN_MS; dangerStrikes = 0; lagStrikes = 0; overSince = 0; quietSince = 0; waiting = null; recordedAt = 0; lagMs = 0; cpuSeen = cpuPercent = null;
 };
 
-module.exports = { start, status, softHeal, hardHeal, onSoftHeal, _internals: { tick, history, events, deps, _reset, setStore: (s) => { rstore = s; }, setLag: (ms) => { lagMs = ms; } } };
+module.exports = { start, status, softHeal, onSoftHeal, _internals: { tick, history, events, deps, _reset, setStore: (s) => { rstore = s; }, setLag: (ms) => { lagMs = ms; } } };

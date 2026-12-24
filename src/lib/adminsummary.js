@@ -312,4 +312,4 @@ const gather = async () => {
   };
 };
 
-module.exports = { decide, gather, clock, roomOf, _internals: { updateWaiting, LOOP_BAD, LOOP_SLOW_P99, DISK_BAD, DISK_LOW } };
+module.exports = { decide, gather, clock, roomOf, _internals: { updateWaiting } };

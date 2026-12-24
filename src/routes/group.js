@@ -662,5 +662,4 @@ router.post("/api/profiles/:id/group/:code/end", gate, (req, res) => {
 
 grouppick.startTicker();
 
-router._internals = { dealSteps, dealFor, poolSteps, aiSteps, aiCheck, runAsk, titleCard, seenOf, unseenOf, allowFor, catalogueCands, DRY, SEEN_FILL };
 module.exports = router;

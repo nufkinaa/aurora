@@ -183,4 +183,4 @@ const _reset = (list = null) => { cache = list ? build(list) : null; steps = nul
 // is done reads what is left of it.
 const warm = async () => { if (!cache) await slices.slowly((steps = steps || making())); };
 
-module.exports = { catalogue, warm, readAll, validate, build, DATA_DIR, CHECKED, _reset };
+module.exports = { catalogue, warm, readAll, validate, build, CHECKED, _reset };

@@ -187,5 +187,5 @@ const phone = appFor(PHONE);
 module.exports = {
   status: tv.status, announcement: tv.announcement, APK_PATH: tv.APK_PATH,
   tv, phone,
-  _internals: { problemsOf, cmp, gradleVersions, constantIn, appFor, TV, PHONE },
+  _internals: { problemsOf, gradleVersions, constantIn, appFor, TV, PHONE },
 };

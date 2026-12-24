@@ -251,4 +251,4 @@ const pump = () => {
 
 const idle = () => !running && !queue.length;
 
-module.exports = { rev: () => store.rev, forVideo, forFile, known, syncFor, syncKnown, syncVerdict, moved, unnamedTracks, enqueue, events, idle, _internals: { cueTexts, readTrack, markForced, store } };
+module.exports = { rev: () => store.rev, forVideo, forFile, known, syncFor, syncKnown, syncVerdict, moved, unnamedTracks, enqueue, events, idle, _internals: { store } };

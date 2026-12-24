@@ -16,7 +16,7 @@ const fs = require("fs");
 const path = require("path");
 const sudohelper = require("./sudohelper");
 
-const { parse, versionOf } = sudohelper;
+const { versionOf } = sudohelper;
 
 const HELPER = "/usr/local/sbin/aurora-net-helper";
 const SUDOERS = "/etc/sudoers.d/aurora-net";
@@ -138,4 +138,4 @@ const run = async (verb) => {
   } finally { busy = false; }
 };
 
-module.exports = { status, run, start, _internals: { deps, snmpTcp, lossNow, parse, setupCommand, versionOf, reset: () => { samples = []; busy = false; if (timer) clearInterval(timer); timer = null; } } };
+module.exports = { status, run, start, _internals: { deps, snmpTcp, setupCommand, versionOf, reset: () => { samples = []; busy = false; if (timer) clearInterval(timer); timer = null; } } };

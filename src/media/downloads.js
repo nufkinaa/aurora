@@ -3327,9 +3327,9 @@ module.exports = {
     updateFor,
     safeName, folderKey, chooseFolder, diskGate, destinationFor, store, typeOf,
     landingName, placeNoClobber, tempNameFor, nameTakenAny: nameTaken,
-    active, seams, line, resume: () => resume(), poll: () => poll(), raceTick: () => raceTick(seams.clock(), raceCfg()),
-    healthTick: () => healthTick(seams.clock()), diskRecheck: () => diskRecheck(), preemptTick: () => preemptTick(seams.clock()),
-    preempt: () => preempt, endPreempt: (why) => endPreempt(why), resetPreempt: () => { preempt = null; preemptEndedAt = 0; },
+    active, seams, line, resume: () => resume(), poll: () => poll(),
+    diskRecheck: () => diskRecheck(),
+    preempt: () => preempt, resetPreempt: () => { preempt = null; preemptEndedAt = 0; },
     setEngine: (engine) => { aria2 = engine; },
   },
 };

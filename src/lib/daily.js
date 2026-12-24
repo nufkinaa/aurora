@@ -96,4 +96,4 @@ const status = () =>
     };
   });
 
-module.exports = { register, start, status, tick, _internals: { due, store, DUE_MS } };
+module.exports = { register, start, status, tick, _internals: { due, store } };

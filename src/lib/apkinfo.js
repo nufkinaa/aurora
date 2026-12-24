@@ -159,4 +159,4 @@ const fileIn = (file) => (name) => {
   try { return zipEntry(fd, fs.fstatSync(fd).size, name); } finally { fs.closeSync(fd); }
 };
 
-module.exports = { read, readAt, zipLayout, fileIn, _internals: { parseManifest, zipEntry } };
+module.exports = { read, readAt, zipLayout, fileIn };

@@ -48,4 +48,4 @@ const awake = async (file, { waitMs = 0 } = {}) => {
 
 const NOT_ANSWERING = "The drive this is on isn't answering right now — try again when it is back.";
 
-module.exports = { awake, NOT_ANSWERING, _internals: { deps, looked, lanes } };
+module.exports = { awake, NOT_ANSWERING, _internals: { deps, looked } };

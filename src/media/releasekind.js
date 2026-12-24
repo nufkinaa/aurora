@@ -148,4 +148,4 @@ const isOtherFilm = (names, { titles = [], year = null } = {}) => {
   return years.length > 0 && !years.some((y) => Math.abs(y - year) <= 1);
 };
 
-module.exports = { classify, tierOf, pickable, isOtherFilm, WORDS, _internals: { tokensOf, readName, namesOf } };
+module.exports = { classify, tierOf, pickable, isOtherFilm, _internals: { tokensOf, namesOf } };

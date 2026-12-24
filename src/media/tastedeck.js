@@ -251,4 +251,4 @@ const cardOf = (c) => ({
   line: c.line || "",
 });
 
-module.exports = { buildPool, pick, cardOf, readAnswers, GOAL, MORE, _internals: { firstSentence, lineOf, shut, rand01 } };
+module.exports = { buildPool, pick, cardOf, readAnswers, GOAL, MORE, _internals: { firstSentence, lineOf, shut } };

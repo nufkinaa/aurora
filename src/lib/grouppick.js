@@ -910,7 +910,6 @@ const configure = (o = {}) => {
   if (typeof o.notify === "function") notify = o.notify;
   if (typeof o.onAsk === "function") onAsk = o.onAsk;
 };
-const count = () => [...sessions.values()].filter((s) => s.phase !== "ended" && s.phase !== "chosen").length;
 const reset = () => {
   for (const s of sessions.values()) clearTimeout(s.timer);
   sessions.clear();
@@ -921,7 +920,7 @@ const reset = () => {
 module.exports = {
   create, join, get, leave, keepTo, end, setSettings, setRole, start, again, vote, add, finish, extend, pickAt, choose,
   aiStart, aiVibe, aiAsk, aiRoom, aiResult,
-  watch, isMember, votersOf, peopleOf, agesOf, settingsOf, shownOf, sweep, tick, startTicker, configure, count,
+  watch, isMember, votersOf, peopleOf, agesOf, settingsOf, shownOf, sweep, tick, startTicker, configure,
   LIMITS,
-  _internals: { sessions, opts, reset, memberKey, tidyCode, mergeAdds, everyoneDone, everyoneVibed, isAway, view },
+  _internals: { opts, reset, tidyCode, mergeAdds },
 };

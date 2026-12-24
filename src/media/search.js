@@ -1864,5 +1864,5 @@ const _reset = () => { index = making = null; };
 
 module.exports = {
   search, suggest, legacy, stats, warm, hebrewWants,
-  _internals: { norm, forms, tierView, tierForms, parseQuery, titleScore: (...a) => ({ ...titleScore(...a) }), scoreDoc, rank, highlight, build, ensureIndex, anchorOf, _setSources, _reset, layoutOf },
+  _internals: { forms, tierForms, parseQuery, titleScore: (...a) => ({ ...titleScore(...a) }), highlight, ensureIndex, _setSources, _reset, layoutOf },
 };

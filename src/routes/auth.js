@@ -1104,6 +1104,6 @@ router.post("/api/auth/reset/complete", async (req, res) => {
 
 module.exports = router;
 module.exports._internals = {
-  tooMany, recordFail, fails: limit.fails, FAIL_MAX: limit.FAIL_MAX, FAIL_WINDOW: limit.FAIL_WINDOW,
+  tooMany, recordFail, fails: limit.fails, FAIL_MAX: limit.FAIL_MAX,
   googleOutcomeFor, googleAppFor, gPolls, gStates, handoffs,
 };

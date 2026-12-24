@@ -657,5 +657,5 @@ module.exports = {
   secondsOf,
   renamed,
   LIVE_WRITE_MS,
-  _internals: { isSeek, clock, banks, acct, liveByClient, pausedOut, tidyReport, BOARD_MS, boardReset: () => { board = null; } },
+  _internals: { isSeek, clock, banks, acct, liveByClient, pausedOut, BOARD_MS, boardReset: () => { board = null; } },
 };

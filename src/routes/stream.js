@@ -1101,7 +1101,7 @@ const airVtt = (text, offsetSec) => {
   const nl = t.indexOf("\n");
   return nl < 0 ? `${t}\n${map}\n` : `${t.slice(0, nl)}\n${map}${t.slice(nl)}`;
 };
-router._internals = { airVtt, airQuery };
+router._internals = { airVtt };
 
 // External subtitle file -> WebVTT
 router.get("/stream/subtitle/:id", (req, res) => {

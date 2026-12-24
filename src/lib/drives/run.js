@@ -86,4 +86,4 @@ const settled = async (key, ms = 10000) => {
   return !outstanding.has(key);
 };
 
-module.exports = { ask, settled, deps, _internals: { outstanding, SCRIPT, lastProgress } };
+module.exports = { ask, settled, deps, _internals: { outstanding } };

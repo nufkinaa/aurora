@@ -170,4 +170,4 @@ const sendReset = async ({ to, name, token }) => {
   return s.provider === "resend" ? sendResend(s, msg) : sendSmtp(s, msg);
 };
 
-module.exports = { settings, missing, ready, sendReset, _internals: { sendSmtp, message } };
+module.exports = { missing, ready, sendReset, _internals: { sendSmtp, message } };

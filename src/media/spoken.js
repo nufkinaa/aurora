@@ -417,7 +417,7 @@ const search = async (text, opts = {}) => {
 module.exports = {
   normalize, search,
   _internals: {
-    enNumber, numberAt, englishTitle, englishTitleCached,
+    enNumber, englishTitle, englishTitleCached,
     _setFetch: (fn) => { fetchJson = fn; heMemo.clear(); },
     _reset: () => heMemo.clear(),
   },

@@ -271,7 +271,7 @@ module.exports = {
   trailerFor,
   report,
   _internals: {
-    TTL, APPLE_QS, pickAppleClip, wikidataLookup, appleIdFor, appleClip,
+    TTL, APPLE_QS, pickAppleClip,
     setFetch: (f) => { fetchImpl = f; },
     setMeta: (f) => { metaImpl = f; },
     setStore: (s) => { store = s; },

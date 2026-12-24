@@ -71,8 +71,6 @@ const promptFor = (message, actions) => ({
   stable: SYSTEM,
   variable: `Actions:\n${actions.map((a) => `${a.id} — ${a.title}`).join("\n")}\n\nError message:\n${message}`,
 });
-// (the messages as they go out — lib/llm.js builds them the same way)
-const messagesFor = (message, actions) => require("../llm").messagesFor({ ...promptFor(message, actions), cache: false });
 
 // PURE. The model's reply -> { text, action } — text capped and flattened,
 // action only ever one of the ids that were listed.
@@ -125,4 +123,4 @@ const explain = async (message, o = {}) => {
   }
 };
 
-module.exports = { enabled, explain, redact, budget, parseAnswer, messagesFor, promptFor, DAILY_BUDGET, ENDPOINT };
+module.exports = { enabled, explain, redact, budget, parseAnswer, DAILY_BUDGET, ENDPOINT };

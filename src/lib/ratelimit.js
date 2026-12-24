@@ -184,5 +184,5 @@ const _reset = () => { buckets.clear(); for (const k of Object.keys(counts)) del
 
 module.exports = {
   middleware, take, clientOf, refuse, groupOf, status, GROUPS,
-  _internals: { buckets, sweep, readSettings, _reset, setClock: (fn) => { clock = fn || (() => Date.now()); } },
+  _internals: { buckets, sweep, _reset, setClock: (fn) => { clock = fn || (() => Date.now()); } },
 };
