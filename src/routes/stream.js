@@ -451,6 +451,11 @@ const sendStreamError = (res, err) => {
   res.status(500).send((err && err.message) || "stream failed");
 };
 
+// Under 2 GB no stream is begun that has to be made. Room is made meanwhile (jit.js whenShort,
+// remux.js keepRoom), so the player is told to ask again.
+const DISK_FULL = { busy: true, message: "Server disk is nearly full — free space to stream" };
+const diskFull = () => require("../lib/disk").freeBytesCached(configLib().CACHE_DIR) < 2 * 1024 * 1024 * 1024;
+
 router.get("/stream/hls/:id/index.m3u8", async (req, res) => {
   const entry = resolveKind(req.params.id, "video");
   if (!entry || !fs.existsSync(entry.path)) return res.status(404).send("Not found");
@@ -598,9 +603,7 @@ router.get("/stream/transcode/:id/jit/master.m3u8", async (req, res) => {
   if (!entry || !fs.existsSync(entry.path)) return res.status(404).send("Not found");
   if (!configLib().ffmpegAvailable) return res.status(503).send("ffmpeg not available");
   // (the free space as last read, kept fresh off the event loop: lib/disk.js freeBytesCached)
-  if (require("../lib/disk").freeBytesCached(configLib().CACHE_DIR) < 2 * 1024 * 1024 * 1024) {
-    return res.status(503).send("Server disk is nearly full — free space to stream");
-  }
+  if (diskFull()) return sendStreamError(res, DISK_FULL);
   try {
     const st = fs.statSync(entry.path);
     const key = `${req.params.id}-${Math.floor(st.mtimeMs)}`;
@@ -637,9 +640,7 @@ router.get("/stream/transcode/:id/jit/index.m3u8", async (req, res) => {
   // producer grinds/fails silently and every segment request hangs to its
   // 90s deadline — refuse up front so the player falls back cleanly.
   // (the free space as last read, kept fresh off the event loop: lib/disk.js freeBytesCached)
-  if (require("../lib/disk").freeBytesCached(configLib().CACHE_DIR) < 2 * 1024 * 1024 * 1024) {
-    return res.status(503).send("Server disk is nearly full — free space to stream");
-  }
+  if (diskFull()) return sendStreamError(res, DISK_FULL);
   try {
     const st = fs.statSync(entry.path);
     const key = `${req.params.id}-${Math.floor(st.mtimeMs)}`;

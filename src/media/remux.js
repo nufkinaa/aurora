@@ -511,7 +511,7 @@ const ensureJob = (videoPath, id, opts, hdrFacts) => {
   // refused loudly while there is still headroom (lib/disk.js keeps the figure fresh off the
   // event loop); one that runs goes on, and its viewer with it.
   if (require("../lib/disk").freeBytesCached(HLS_ROOT) < 2 * 1024 * 1024 * 1024) {
-    return Promise.reject(new Error("Server disk is nearly full — free space to stream"));
+    return Promise.reject(busyError("Server disk is nearly full — free space to stream")); // (keepRoom makes some)
   }
 
   // Hard cap on simultaneous h264 transcodes. The jobs THIS request is taking over
