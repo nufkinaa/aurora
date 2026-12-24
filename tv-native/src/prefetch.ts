@@ -84,7 +84,7 @@ export const warmSection = <K extends NavSection | 'profile' | 'wrapped'>(key: K
       : null;
     items?.then(got => {
       firstPictures(got);
-      has(got?.length);
+      has(key === 'list' ? listReady() : got?.length); // (an empty list has a page too)
     }).catch(() => {});
   };
   me.stop = [whenSettled(read, RAIL_DWELL_MS), whenSettled(pressSection, SETTLE_MS)];
