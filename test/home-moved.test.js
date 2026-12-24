@@ -109,7 +109,4 @@ test("a mark by an older app, and what is taken out of the history, are told too
   told = [];
   await send("DELETE", "/watch-history");
   assert.deepEqual([row(), told.length], [[], 1]);
-  // (the Follow button of the apps before TV 6.0.0: it is My List)
-  await send("POST", "/follow", { imdbId: "tt0903747", title: "A Show" });
-  assert.deepEqual([profiles.getWatchlist(P).length, told.length], [1, 2]);
 });

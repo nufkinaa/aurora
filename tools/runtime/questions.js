@@ -115,7 +115,6 @@ module.exports = (ds) => {
   q("library, one episode", `/api/library/for?imdbId=${show.imdbId}&type=show&season=1&episode=2`);
   q("a series of films", `/api/franchises/none?profile=${me}`);
   q("changelog, its head", "/api/changelog?head=1");
-  q("discover", "/api/discover");
   q("who is in it", `/api/person/tt0000001?of=${film.imdbId}&type=movie&profile=${me}`);
   q("X-Ray", `/api/xray?itemId=${f[0]}`);
   q("trailer", `/api/trailer?imdbId=${film.imdbId}&type=movie`);
@@ -151,8 +150,8 @@ module.exports = (ds) => {
   q("a copy to keep", `/api/offline/status/${jit}?q=720&hevc=1`);
   q("copies of what is not here", `/api/offline/wish-options?type=movie&imdbId=${film.imdbId}&duration=6000&hevc=1`);
   part("old TV", { who: 1, app: "old" });
-  for (const [n, p] of [["home", `/api/home?profile=${P(1)}`], ["home, slim", `/api/home?slim=1&profile=${P(1)}`], ["library", "/api/library"], ["state", `/api/profiles/${P(1)}/state`], ["calendar", `/api/profiles/${P(1)}/calendar`], ["search, first kind", "/api/discover/search?q=silent"],
-    ["search without v", "/api/search?q=silent"], ["suggest without v", "/api/search/suggest?q=si"], ["film", `/api/item/${f[2]}`], ["show", `/api/item/${show.id}`], ["segments of a file", `/api/segments?itemId=${e[0]}`], ["household", `/api/profiles/${P(1)}/household`], ["kids", `/api/kids/status?profile=${P(1)}`], ["parties", `/api/party?profile=${P(1)}`]]) q(n, p);
+  for (const [n, p] of [["home", `/api/home?profile=${P(1)}`], ["home, slim", `/api/home?slim=1&profile=${P(1)}`], ["library", "/api/library"], ["state", `/api/profiles/${P(1)}/state`], ["calendar", `/api/profiles/${P(1)}/calendar`],
+    ["film", `/api/item/${f[2]}`], ["show", `/api/item/${show.id}`], ["segments of a file", `/api/segments?itemId=${e[0]}`], ["household", `/api/profiles/${P(1)}/household`], ["kids", `/api/kids/status?profile=${P(1)}`], ["parties", `/api/party?profile=${P(1)}`]]) q(n, p);
 
   // ---------------------------------------------------------------- somebody else's, nobody's
   part("not mine", { who: 1, app: "tv" });
@@ -257,7 +256,6 @@ module.exports = (ds) => {
   post("open a profile that has none", at("unlock"), {}, { learn: (j, m) => { m.name(j && j.token, "token"); m.name(j && j.session, "session after unlock"); } });
   post("everywhere out", `/api/profiles/${P(3)}/signout-everywhere`, {}, { who: 3, learn: (j, m) => { m.name(j && j.token, "token"); } });
   post("told of what was mended", at("reports/told"), {});
-  post("the calendar's choice", at("calendar/save"), { imdbId: show.imdbId, on: true });
   post("where an intro is", `/api/intro/${enc(`show:${show.id}`)}`, { start: 10, end: 60, by: "Viewer 3" });
   post("where an intro is, turned round", `/api/intro/${enc(`show:${show.id}`)}`, { start: 60, end: 10 });
   post("a trailer that does not play", "/api/trailer/report", { imdbId: film.imdbId, id: "dQw4w9WgXcQ", code: 150 });

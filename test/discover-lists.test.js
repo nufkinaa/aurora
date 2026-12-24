@@ -168,14 +168,3 @@ test("a first start while Cinemeta is away: the films TMDB names instead can be 
   answer((url) => (url.includes("/trending/movie/") ? { results: [{ id: 31, title: "Forrest Gump", release_date: "1994-07-06", poster_path: "/g.jpg" }] } : down()));
   assert.deepEqual((await discover.trending()).movies.map((m) => [m.title, m.imdbId]), [["Forrest Gump", "tt0109830"]]);
 });
-
-test("a search whose words come twice, or in brackets, is answered", async (t) => {
-  answer(() => ({ metas: [] }));
-  const server = require("express")().use(require("../src/routes/discover")).listen(0, "127.0.0.1");
-  t.after(() => { server.closeAllConnections(); server.close(); });
-  await new Promise((r) => server.once("listening", r));
-  for (const q of ["q=dune&q=part", "q[]=dune", "q[a]=dune"]) {
-    const r = await fetch(`http://127.0.0.1:${server.address().port}/api/discover/search?${q}`, { signal: AbortSignal.timeout(3000) });
-    assert.equal(r.status, 200, q);
-  }
-});

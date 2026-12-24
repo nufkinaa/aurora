@@ -46,9 +46,9 @@ const groupOf = (method, path) => {
   const p = path.toLowerCase().replace(/\/$/, "");
   if (method === "GET" || method === "HEAD") {
     if (p === "/api/search/suggest") return "suggest";
-    if (p === "/api/search" || p === "/api/discover/search") return "search";
+    if (p === "/api/search") return "search";
     if (p.startsWith("/api/discover/meta/")) return null; // a title page: never limited
-    if (p === "/api/catalog" || p === "/api/catalog/genres" || p === "/api/discover" || p.startsWith("/api/discover/")) return "catalogue";
+    if (p === "/api/catalog" || p === "/api/catalog/genres" || p.startsWith("/api/discover/")) return "catalogue";
     if (p.startsWith("/api/person/")) return "person";
     if (p === "/api/xray" || p === "/api/trailer") return "xray";
   } else if (method === "POST") {

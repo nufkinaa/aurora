@@ -356,14 +356,10 @@ const createGate = (deps) => {
         // already leaves out what it may not see; this is the gate's own word)
         if (method === "GET" && (rest === "/household" || rest === "/household/sent")) return fields("items");
         // the Calendar (media/calendar.js): each day keeps what it may see; a
-        // day left empty goes. Save & watch: only a title it may see.
+        // day left empty goes.
         if (method === "GET" && rest === "/calendar") {
           // (the month grid's days, its months' lines and the next-up line too)
           return rewrite((body) => require("../media/calendar").restrict(body, keep));
-        }
-        if (method === "POST" && rest === "/calendar/save") {
-          const b = req.body || {};
-          if (!ok({ imdbId: b.imdbId, type: b.type === "show" || b.type === "series" ? "show" : "movie" })) return tooOld();
         }
       }
       return next();
@@ -383,9 +379,9 @@ const createGate = (deps) => {
       if (p === "/api/library") return fields("movies", "shows");
       if (p === "/api/library/for") return rewrite((b) => ({ ...b, item: b.item && ok(b.item) ? b.item : null }));
       if (p === "/api/popular" || p === "/api/catalog" || p.startsWith("/api/discover/similar/")) return fields("items");
-      if (p === "/api/search") return fields("results", "catalog", "related");
-      if (p === "/api/search/suggest" && String((req.query || {}).v || "") === "2") {
-        // v2 rows are titles, people and genres. Titles are judged here; the engine only
+      if (p === "/api/search") return fields("results", "related");
+      if (p === "/api/search/suggest") {
+        // rows are titles, people and genres. Titles are judged here; the engine only
         // lists a person or a genre with a title this profile may see (req.kidsAllows).
         return rewrite((body) => ({
           ...body,
@@ -394,24 +390,6 @@ const createGate = (deps) => {
             : [],
         }));
       }
-      if (p === "/api/search/suggest") {
-        // Scarce matches are padded with "More like <the best match>": that heading may only
-        // name a title that is still there after the filter.
-        return rewrite((body) => {
-          const kept = keep(body.suggestions);
-          if (!Array.isArray(kept)) return body;
-          const shown = new Set(kept.filter((s) => s && !s.relatedTo).map((s) => s.title));
-          return {
-            ...body,
-            suggestions: kept.map((s) => {
-              if (!s || !s.relatedTo || shown.has(s.relatedTo)) return s;
-              const { relatedTo, ...rest } = s;
-              return rest;
-            }),
-          };
-        });
-      }
-      if (p === "/api/discover" || p === "/api/discover/search") return fields("movies", "shows");
       if (p.startsWith("/api/discover/collection/")) {
         // { collection, director, creator, network }: each a shelf with items
         return rewrite((body) => {

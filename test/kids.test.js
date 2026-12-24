@@ -399,9 +399,9 @@ test("gate: library, search, catalogue, discover, similar, popular, watchlist li
   assert.deepEqual(lib.body.shows.map((i) => i.id), ["s1"]);
   assert.equal(lib.body.scannedAt, 7);
 
-  const search = run({ path: "/api/search", query: { q: "x" } }, (q, res) => res.json({ results: [LIB.m2, LIB.s1], catalog: cards }));
+  const search = run({ path: "/api/search", query: { q: "x" } }, (q, res) => res.json({ results: [LIB.m2, LIB.s1], related: cards }));
   assert.deepEqual(search.body.results.map((i) => i.id), ["s1"]);
-  assert.deepEqual(search.body.catalog.map((i) => i.title), ["A"]);
+  assert.deepEqual(search.body.related.map((i) => i.title), ["A"]);
 
   const sug = run({ path: "/api/search/suggest" }, (q, res) => res.json({ suggestions: [...cards, LIB.m1] }));
   assert.deepEqual(sug.body.suggestions.map((i) => i.title), ["A", "Cartoon"]);
@@ -413,11 +413,6 @@ test("gate: library, search, catalogue, discover, similar, popular, watchlist li
   }
   const taste = run({ path: "/api/profiles/kid/taste" }, (q, res) => res.json({ liked: cards, disliked: [cards[1]], counts: { love: 3 } }));
   assert.deepEqual([taste.body.liked.map((i) => i.title), taste.body.disliked, taste.body.counts], [["A"], [], { love: 3 }]);
-  for (const path of ["/api/discover", "/api/discover/search"]) {
-    const r = run({ path }, (q, res) => res.json({ movies: cards, shows: [{ title: "S", imdbId: "tt0000004" }] }));
-    assert.deepEqual(r.body.movies.map((i) => i.title), ["A"], path);
-    assert.deepEqual(r.body.shows, [], path);
-  }
   const coll = run({ path: "/api/discover/collection/movie/tt0000001" }, (q, res) =>
     res.json({ collection: { name: "Saga", items: cards }, director: { name: "D", items: [cards[1]] }, creator: null }));
   assert.deepEqual(coll.body.collection.items.map((i) => i.title), ["A"]);
@@ -1035,24 +1030,6 @@ test("gate: posters and covers of an over-age title are refused wherever the pic
   // …and nobody but a kids profile is asked anything
   const open = makeGate(null, { itemsByArt: () => { throw new Error("must not be asked"); } });
   assert.equal(open.run({ path: "/img/c-m2" }).passed, true);
-});
-
-test("gate: a suggest heading never names a title that was filtered out", () => {
-  const { run } = makeGate(KID);
-  const sug = () => ({ suggestions: [
-    { id: "m2", type: "movie", title: "Slasher" },
-    { id: "m1", type: "movie", title: "Cartoon", relatedTo: "Slasher" },
-    { imdbId: "tt0000010", type: "movie", title: "Twelve", relatedTo: "Slasher" },
-  ] });
-  const r = run({ path: "/api/search/suggest", query: { q: "slash" } }, (req, res) => res.json(sug()));
-  assert.deepEqual(r.body.suggestions.map((s) => s.title), ["Cartoon", "Twelve"]);
-  assert.ok(r.body.suggestions.every((s) => !("relatedTo" in s)), "no 'More like Slasher'");
-  assert.equal(JSON.stringify(r.body).includes("Slasher"), false);
-  // an allowed anchor keeps its heading
-  const ok = run({ path: "/api/search/suggest", query: { q: "cart" } }, (req, res) => res.json({ suggestions: [
-    { id: "m1", type: "movie", title: "Cartoon" }, { imdbId: "tt0000010", type: "movie", title: "Twelve", relatedTo: "Cartoon" },
-  ] }));
-  assert.equal(ok.body.suggestions[1].relatedTo, "Cartoon");
 });
 
 test("gate: a franchise page lists only what a kids profile may see, and its end card never offers more", () => {

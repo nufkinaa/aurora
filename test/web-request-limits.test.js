@@ -143,7 +143,7 @@ test("a request that fails outright is still retried twice, and the caller's own
     assert.equal(calls.every((c) => !c.aborted), true, "no limit fires on a request that has ended");
 
     const ctrl = new AbortController();
-    const s = outcome(api.suggest("ab", "", 5, { signal: ctrl.signal }));
+    const s = outcome(api.searchAll("ab", { signal: ctrl.signal }));
     await settle();
     ctrl.abort();
     await settle();

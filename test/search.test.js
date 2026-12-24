@@ -636,19 +636,6 @@ test("card shape: a library card is the library item (no episode tree), a catalo
   );
 });
 
-test("clients from before v2: `results` are the library's own items, `catalog` the cached catalogue's — both in the new order", () => {
-  fixture();
-  const old = engine.legacy("dune");
-  assert.deepEqual(Object.keys(old), ["results", "catalog"]);
-  assert.equal(old.results[0], LIBRARY.find((i) => i.id === "L5"), "the very library item, as before");
-  assert.deepEqual(old.catalog.map((c) => c.title), ["Dune", "Dune: Part Two", "Dunkirk"].slice(0, old.catalog.length));
-  assert.deepEqual(Object.keys(old.catalog[0]), ["imdbId", "type", "title", "year", "poster", "rating", "genres", "score"]);
-  assert.equal(old.catalog.some((c) => c.imdbId === "tt0087182"), false, "nothing the library owns is in `catalog`");
-  assert.deepEqual(engine.legacy(""), { results: [], catalog: [] });
-  // "it": the film, exactly, first — it used to come after every library title containing the letters
-  assert.equal(engine.legacy("it").catalog[0].title, "It");
-});
-
 test("the live catalogue is asked once per spelling, from three letters while typing, at any length when committed", async () => {
   fixture();
   await engine.search("it", { wait: true });

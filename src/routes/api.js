@@ -977,11 +977,9 @@ const sendItem = async (req, res) => {
 };
 
 // ---------- search (src/media/search.js) ----------
-// One ranked answer for the website and the TV app: library, cached catalogue
+// One ranked answer for the website and the apps: library, cached catalogue
 // and live catalogue scored together by how well they match, then a related
-// tail. `v=2` asks for that; without it the answer keeps its old two fields
-// (`results` = library items, `catalog` = cached catalogue hits) for clients
-// from before — in the new order.
+// tail. (Every client sends v=2; nothing reads it.)
 //
 //   GET /api/search?v=2&q=…            what is in memory, at once; `pending`
 //                                      says the catalogue has more to add
@@ -1014,24 +1012,14 @@ const watchedLib = lazy(require, "../media/watched");
 router.get("/api/search/suggest", (req, res) => {
   const q = String(req.query.q || "").slice(0, 80);
   if (!q.trim()) return res.json({ suggestions: [] });
-  if (String(req.query.v || "") === "2") {
-    return res.json({
-      suggestions: searchEngine.suggest(q, { limit: req.query.limit, type: req.query.type, allow: req.kidsAllows || null }),
-    });
-  }
-  // before v2: titles only, padded with genre neighbours
   res.json({
-    suggestions: require("../media/searchindex").suggest(q, {
-      limit: req.query.limit,
-      type: req.query.type, // movies/shows pages suggest their own kind only
-    }),
+    suggestions: searchEngine.suggest(q, { limit: req.query.limit, type: req.query.type, allow: req.kidsAllows || null }),
   });
 });
 
 router.get("/api/search", heavy.middleware(), async (req, res) => {
   const q = String(req.query.q || "").trim().slice(0, 80);
-  const v2 = String(req.query.v || "") === "2";
-  if (v2 && req.query.voice === "1") {
+  if (req.query.voice === "1") {
     try {
       return res.json(await spokenLib().search(String(req.query.q || "").slice(0, 200), {
         wait: req.query.wait === "1",
@@ -1045,9 +1033,8 @@ router.get("/api/search", heavy.middleware(), async (req, res) => {
       return res.status(500).json({ error: "search failed" });
     }
   }
-  if (!q) return res.json(v2 ? { q: "", results: [], related: [], relatedLabel: null, relatedKind: null, anchor: null, pending: false, catalogFailed: false } : { results: [] });
+  if (!q) return res.json({ q: "", results: [], related: [], relatedLabel: null, relatedKind: null, anchor: null, pending: false, catalogFailed: false });
   try {
-    if (!v2) return res.json(searchEngine.legacy(q, { allow: req.kidsAllows || null }));
     res.json(await searchEngine.search(q, {
       wait: req.query.wait === "1",
       ahead: req.query.ahead === "1" && req.query.wait !== "1",

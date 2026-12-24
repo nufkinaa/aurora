@@ -56,11 +56,24 @@ const imdbLib = lazy(require, "./imdb");
 const wellknownLib = lazy(require, "./wellknown");
 const powerLib = lazy(require, "../lib/power");
 const similarLib = lazy(require, "./similar");
-const { norm: baseNorm } = require("./searchindex")._internals;
 const heb = require("./hebrew");
 const hetitlesLib = lazy(require, "./hetitles");
 
 // ---------- normalisation ----------
+// Letters of every script stay (Hebrew, Russian, Arabic…): a name without a Latin letter must not
+// become an empty string. Accents go (café → cafe), and the letters that are no letter with an accent
+// are written as people type them (Æon → aeon, Kieślowski, Alien³ → alien 3, 33⅓ → 33 1 3).
+const WRITTEN = { ø: "o", ł: "l", đ: "d", ð: "d", þ: "th", ı: "i", ß: "ss", æ: "ae", œ: "oe" };
+const baseNorm = (s) => {
+  const t = s.toLowerCase().replace(/['’ʻʼ]/g, ""); // don't -> dont, not "don t"
+  if (!/[^\x00-\x7f]/.test(t)) return t.replace(/[^a-z0-9]+/g, " ").trim();
+  return t
+    .replace(/[øłđðþıßæœ²³¹¼-¾⅐-⅞]/g, (c) => WRITTEN[c] || ` ${c.normalize("NFKD")}`)
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^\p{L}\p{N}\p{M}֐-׿]+/gu, " ")
+    .trim();
+};
 // (Hebrew: no vowel points or geresh, final letters folded — media/hebrew.js)
 // (most names are plain words and need none of it: tens of thousands an index)
 const PLAIN = /^[A-Za-z0-9]+(?: [A-Za-z0-9]+)*$/;
@@ -187,8 +200,8 @@ const slipsOf = (q) => {
   return q.slips;
 };
 
-// Damerau-Levenshtein "is the distance ≤ max?": the same answer as searchindex.js's
-// editWithin, without allocating: this runs for every title on every keystroke.
+// Damerau-Levenshtein "is the distance ≤ max?", without allocating: this runs for every
+// title on every keystroke.
 const ROWS = [new Int16Array(96), new Int16Array(96), new Int16Array(96)];
 const editWithin = (a, b, max) => {
   if (a === b) return true;
@@ -221,7 +234,7 @@ const editWithin = (a, b, max) => {
   return prev[lb] <= max;
 };
 // Does ONE query word land on a word of the title? Starts it, is inside it (4+
-// letters), or is a typo of it, with searchindex.js's limits: a digit word only as a
+// letters), or is a typo of it: a digit word only as a
 // prefix ("2016" must not reach 2019), three letters only with two neighbours
 // swapped ("teh"), one edit from four letters, two from eight.
 const wordHits = (qw, qm, t) => {
@@ -1818,21 +1831,6 @@ const suggest = (q, opts = {}) => {
   return out.slice(0, limit);
 };
 
-// The old answer of /api/search, for older clients: the library items that matched,
-// and the cached catalogue's matches, in ranked order.
-const legacy = (q, { allow = null } = {}) => {
-  const Q = parseQuery(q);
-  if (!Q.len) return { results: [], catalog: [] };
-  const ranked = rank(Q, ensureIndex(), { allow, limit: 80 });
-  return {
-    results: ranked.filter((c) => c.doc.inLibrary).slice(0, 40).map((c) => c.doc.item),
-    catalog: ranked.filter((c) => !c.doc.inLibrary && c.kind !== "synopsis").slice(0, 24).map((c) => ({
-      imdbId: c.doc.imdbId, type: c.doc.type, title: c.doc.title, year: c.doc.year,
-      poster: c.doc.cover, rating: c.doc.rating, genres: c.doc.genres, score: c.tier / 10,
-    })),
-  };
-};
-
 const stats = () => {
   const idx = ensureIndex();
   let hebrew = 0;
@@ -1863,6 +1861,6 @@ const _setSources = (next) => {
 const _reset = () => { index = making = null; };
 
 module.exports = {
-  search, suggest, legacy, stats, warm, hebrewWants,
+  search, suggest, stats, warm, hebrewWants,
   _internals: { forms, tierForms, parseQuery, titleScore: (...a) => ({ ...titleScore(...a) }), highlight, ensureIndex, _setSources, _reset, layoutOf },
 };

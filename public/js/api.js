@@ -271,7 +271,6 @@ const json = async (url, options = {}, attempt = 0) => {
   return out;
 };
 
-let changelogP = null;
 let versionP = null;
 
 // A short-lived cache for GETs a screen is likely to ask for next (prefetch.js fills it). What
@@ -374,7 +373,6 @@ export const api = {
   chooseVersion: (profileId, itemId) => post(`/api/profiles/${encodeURIComponent(profileId)}/version`, { itemId }),
   // what this browser can play (avcaps.js) → { id }
   reportCaps: (report) => post("/api/caps", report),
-  search: (q) => json(`/api/search?q=${encodeURIComponent(q)}`),
   // The one ranked search (library + catalogue + a related tail). `wait`:
   // also wait for the live catalogue; `pin`: the card that is first now.
   // `voice`: q is what the microphone heard (the server tidies it, media/spoken.js).
@@ -428,11 +426,8 @@ export const api = {
     json(
       `/api/discover/collection/${type}/${encodeURIComponent(id)}${tmdbId ? `?tmdbId=${tmdbId}` : ""}`,
     ),
-  // Asked by the gear dot, the New tab's dot, the report sheet and the
-  // pages themselves — one request, shared (a failure lets the next ask retry).
-  changelog: () => changelogP || (changelogP = json("/api/changelog").catch((e) => { changelogP = null; throw e; })),
-  // { version } alone — what the nav's dots need at boot (the full changelog
-  // is only fetched by the page that prints it)
+  // { version }: the nav's dots ask for it at boot, the report sheet and the pages too. One
+  // request, shared (a failure lets the next ask retry).
   version: () => versionP || (versionP = json("/api/changelog?head=1").catch((e) => { versionP = null; throw e; })),
   introAuto: (id) => json(`/api/intro/auto/${encodeURIComponent(id)}`),
   // the progress bar's preview pictures ({ ready:false } until made — media/scrubsprites.js)
@@ -524,7 +519,6 @@ export const api = {
   imdbFor: (type, title, year) =>
     json(`/api/imdb-for?type=${encodeURIComponent(type)}&title=${encodeURIComponent(title)}` +
       (year ? `&year=${encodeURIComponent(year)}` : "")),
-  discover: () => json("/api/discover"),
   // release: the stream's file name — the subtitles timed for it come first
   torrentSubtitles: (type, id, season, episode, release = null) => {
     const p = new URLSearchParams();
@@ -574,12 +568,6 @@ export const api = {
   passwordOptions: () => json("/api/auth/password/options"),
   changePassword: (newPassword, currentPassword, signOutOthers = false, clientId, keep) =>
     post("/api/auth/password", { newPassword, keep, ...(currentPassword ? { currentPassword } : {}), signOutOthers, ...(clientId ? { clientId } : {}) }),
-  suggest: (q, type, limit, { profileId = "", signal } = {}) =>
-    json(
-      `/api/search/suggest?v=2&q=${encodeURIComponent(q)}${type ? `&type=${type}` : ""}${limit ? `&limit=${limit}` : ""}` +
-        `${profileId ? `&profile=${encodeURIComponent(profileId)}` : ""}`,
-      { signal },
-    ),
   intro: (key) => json(`/api/intro/${encodeURIComponent(key)}`),
   subtitlesFetch: (id, lang) => post("/api/subtitles/fetch", { id, lang }),
   // Lines the showing subtitle up with what is SAID (src/media/subaudio.js). body: { id, track
@@ -600,7 +588,6 @@ export const api = {
   // does not tell this very tab that the profile was signed out
   setPassword: (id, newPassword, currentPassword, clientId) =>
     post(`/api/profiles/${id}/password`, { newPassword, currentPassword, keep: keepHere(id), ...(clientId ? { clientId } : {}) }),
-  createProfile: (fields) => post("/api/profiles", fields),
   wrapped: (id) => json(`/api/profiles/${id}/wrapped?tz=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone || "")}`), // (the hours are this device's)
   // one line in Aurora's voice (src/lib/remarks), by this device's clock -> { id, text, kind }, or null
   remark: (id) => json(`/api/profiles/${id}/remark?tzo=${new Date().getTimezoneOffset()}&tz=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone || "")}`),

@@ -184,12 +184,11 @@ test("a film has its cinema date and its date at home, each on its own day", () 
   assert.equal(home.type, "movie");
 });
 
-test("a film out at home in the last fortnight offers Save & watch, unless the server has it or it is on its way", () => {
+test("a film out at home in the last fortnight can be asked for, unless the server has it or it is on its way", () => {
   const titles = [{ imdbId: "tt0000021", type: "movie", title: "Out Now", year: 2026, why: ["list"] }];
   const availOf = () => ({ theatricalAt: Date.parse(dateIn(-90)), homeAt: Date.parse(dateIn(-3)) });
   const none = items(build(titles, { availOf }, { now: NOW, tz: JLM, locale: "en-GB" }).recent)[0];
   assert.equal(none.canSave, true);
-  assert.deepEqual(none.save, { imdbId: "tt0000021", type: "movie" });
   assert.equal(none.badge, null);
   const have = items(build(titles, { availOf, ownedOf: () => ({ id: "lib-film" }) }, { now: NOW, tz: JLM, locale: "en-GB" }).recent)[0];
   assert.equal(have.state, "have");
@@ -208,7 +207,7 @@ test("a film out at home in the last fortnight offers Save & watch, unless the s
   assert.equal(failed.canSave, true);
 });
 
-test("with torrents switched off nothing offers Save & watch", () => {
+test("with torrents switched off nothing can be asked for", () => {
   const titles = [{ imdbId: "tt0000022", type: "movie", title: "Off", year: 2026, why: ["list"] }];
   const availOf = () => ({ homeAt: Date.parse(dateIn(-3)) });
   const e = items(build(titles, { availOf }, { now: NOW, tz: JLM, locale: "en-GB", torrentsOn: false }).recent)[0];
@@ -227,7 +226,6 @@ test("episodes: on the server, part of a drop on the server, not yet out", () =>
   assert.equal(drop.state, "partial");
   assert.equal(drop.badge, "1 of 3 on the server");
   assert.equal(drop.canSave, true);
-  assert.deepEqual(drop.save, { imdbId: "tt0000030", type: "show", season: 1, episode: 2 }); // the first one it lacks
   assert.deepEqual(drop.play, { id: "lib-1-1", showId: null, season: null, episode: null });
   const next = items(r.upcoming)[0];
   assert.equal(next.out, false);
@@ -551,21 +549,6 @@ test("a film put in the list before it had a year: its dates are asked for all t
   assert.ok(warmed.every((f) => availability.isAmbiguous(f, Date.now())), "one that media/availability.js looks up");
 });
 
-test("Save & watch while the catalogue is away: the film's name comes from the person's list, never \"Untitled\"", async (t) => {
-  const torrent = require("../src/media/torrent");
-  t.mock.method(require("../src/lib/torrentgate"), "enabled", () => true);
-  t.mock.method(torrent, "getSources", async () => ({ streams: [{ infoHash: "a".repeat(40), fileIdx: 0, quality: "1080p", seeders: 50, recommended: true }] }));
-  const made = [];
-  const downloads = { list: () => [], create: (f) => { made.push(f); return { job: { id: "j1" } }; } };
-  const discover = { meta: async () => { throw new Error("away"); } };
-  const list = [{ imdbId: "tt0000201", type: "movie", title: "The Lighthouse Road", year: 2026, poster: "p.jpg" }];
-  const r = await calendar.save("p1", { imdbId: "tt0000201", type: "movie" }, modsOf({ list, discover, downloads }));
-  assert.equal(r.ok, true);
-  assert.deepEqual(made.map((f) => [f.title, f.label, f.year, f.poster]), [["The Lighthouse Road", "The Lighthouse Road", 2026, "p.jpg"]]);
-  const no = await calendar.save("p1", { imdbId: "tt0000202", type: "movie" }, modsOf({ list, discover, downloads }));
-  assert.deepEqual([no.ok, no.why, made.length], [false, "sources", 1]);
-});
-
 test("at the window's edges, in the zones furthest from UTC: every hour is on its day or left out", () => {
   for (const tz of ["Pacific/Kiritimati", "Pacific/Pago_Pago", JLM]) {
     const today = dayIn(NOW, tz);
@@ -587,7 +570,7 @@ test("the window edges move with the household's day", () => {
 
 // ---------- a kids profile ----------
 
-test("a kids profile's calendar keeps only what it may see, and Save & watch only for those", () => {
+test("a kids profile's calendar keeps only what it may see", () => {
   const kids = require("../src/lib/kids");
   const CERTS = { tt0000001: "ALL", tt0000002: "18+" };
   const gate = kids.createGate({
@@ -607,11 +590,6 @@ test("a kids profile's calendar keeps only what it may see, and Save & watch onl
   assert.deepEqual(r.body.upcoming.map((d) => d.items.map((i) => i.imdbId)), [["tt0000001"]]);
   assert.deepEqual(r.body.recent, [], "an unrated title is not shown either");
   assert.deepEqual(r.body.counts, { upcoming: 1, recent: 0, titles: 3 });
-  const no = run({ path: "/api/profiles/kid/calendar/save", method: "POST", body: { imdbId: "tt0000002", type: "movie" } });
-  assert.equal(no.status, 403);
-  assert.equal(no.passed, false);
-  const yes = run({ path: "/api/profiles/kid/calendar/save", method: "POST", body: { imdbId: "tt0000001", type: "movie" } }, (q, res) => res.json({ ok: true }));
-  assert.equal(yes.passed, true);
 });
 
 // ---------- the month grid (2026-11-10) ----------
@@ -789,7 +767,7 @@ test("an older app's fields keep their shape and their 60/14-day window (TV 5.9.
   assert.deepEqual(r.upcoming.map((d) => d.day), [dateIn(0), dateIn(60)].map((x) => x.slice(0, 10)));
   assert.deepEqual(r.recent.map((d) => d.day), [dateIn(-14).slice(0, 10)]);
   const entry = r.upcoming[0].items[0];
-  for (const k of ["key", "kind", "type", "imdbId", "title", "year", "poster", "day", "at", "what", "detail", "why", "out", "state", "badge", "canSave", "save", "play", "item"]) assert.ok(k in entry, k);
+  for (const k of ["key", "kind", "type", "imdbId", "title", "year", "poster", "day", "at", "what", "detail", "why", "out", "state", "badge", "canSave", "play", "item"]) assert.ok(k in entry, k);
   assert.equal(calendar.EMPTY.upcoming, "Nothing coming up in the next 60 days.");
   assert.equal(calendar.EMPTY.recent, "Nothing came out in the last 14 days.");
 });
