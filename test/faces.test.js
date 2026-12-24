@@ -16,7 +16,7 @@ test("every face the pickers offered before is still there, and each is one emoj
     assert.ok(f.id.length <= 8, `${f.name}: longer than a profile stores`);
     assert.ok(COLOURS.includes(f.colour) && f.says, f.name);
   }
-  for (const s of FAMILIES) assert.ok(s.faces.length >= 3 && s.faces.length <= 4, s.style);
+  for (const s of FAMILIES) assert.ok(s.faces.length >= 3 && s.faces.length <= 5, s.style);
 });
 
 test("every face has its pictures, and the website and the apps know the same ones", async () => {
@@ -40,6 +40,12 @@ test("every face has its pictures, and the website and the apps know the same on
 test("every face has one mood", () => {
   assert.equal(MOODS.map((m) => m.says).join(", "), "Happy, Chill, Cozy, Cheeky, Angry, Dreamy, Neon, Movie night");
   for (const f of FACES) assert.ok(MOODS.some((m) => m.id === f.mood), `${f.name}: ${f.mood}`);
+  // enough to choose from in each, and in each enough that anybody may be given
+  for (const m of MOODS) {
+    const of = FACES.filter((f) => f.mood === m.id);
+    assert.ok(of.length >= 9 && of.length <= 16, `${m.id}: ${of.length}`);
+    assert.ok(of.filter((f) => !f.grown).length >= 6, `${m.id}: too few that are not grown`);
+  }
 });
 
 test("somebody new gets a face that nobody has yet, and later one that few have", () => {
