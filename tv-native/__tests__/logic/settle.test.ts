@@ -1,11 +1,19 @@
 // The one "at rest" clock (src/settle.ts) and the two things that read it in
 // plain modules: the Detail warm-up on a dwell (prefetch.ts) and the pictures
 // fetched ahead (artPrefetch.ts — its own file has the rest).
+jest.mock('react-native', () => {
+  const heard: ((s: string) => void)[] = [];
+  return {...jest.requireActual('./rn-stub.js'), AppState: {currentState: 'active', heard, addEventListener: (_: string, fn: (s: string) => void) => (heard.push(fn), {remove: () => {}})}};
+});
+const app = (s: string) => (jest.requireMock('react-native').AppState.heard as ((s: string) => void)[]).forEach(fn => fn(s));
 jest.mock('@react-navigation/native', () => ({NavigationContext: require('react').createContext(null)}));
 import {noteMove, whenSettled, isSettled, onMove, SETTLE_MS, _settleInternals} from '../../src/settle';
 import {api, setBaseUrl, HeroItem} from '../../src/api';
 import {_artInternals} from '../../src/artPrefetch';
-import {setPrefetchProfile, warmItem, warmSection, warmSections, stopPrefetch, DWELL_MS} from '../../src/prefetch';
+import * as calendar from '../../src/calendar';
+import {setMyList} from '../../src/myList';
+import {leaveSections, pressSection, setPrefetchProfile, warmItem, warmSection, warmSections, stopPrefetch, DWELL_MS} from '../../src/prefetch';
+import {warmMyList} from '../../src/useMyList';
 import {clearProfileCaches} from '../../src/profileScope';
 import {holdLibraryRefresh} from '../../src/realtime';
 
@@ -312,5 +320,119 @@ describe('a section the rail rests on', () => {
     jest.advanceTimersByTime(60);
     await soon();
     expect(catalog).toHaveBeenCalledTimes(2);
+  });
+});
+
+// The page OK opens in the menu, made while the focus rests on its name (src/prefetch.ts warmSection). My List opened in
+// 50 ms with it and in 130-165 ms without (Mi TV): it was made only after the server had answered, and a rest more.
+describe('the page of what the menu rests on', () => {
+  const page = jest.fn();
+  let list: jest.SpyInstance;
+  let days: jest.SpyInstance;
+  const pass = (ms: number) => jest.advanceTimersByTimeAsync(ms);
+  const film = (id: string) => ({id, type: 'movie', title: id, source: 'downloaded'}) as HeroItem;
+  const slow = <T>(v: T, ms = 2000) => new Promise<T>(ok => setTimeout(() => ok(v), ms));
+  const rest = (key: 'list' | 'movies') => {
+    noteMove();
+    warmSection(key, page);
+  };
+  beforeEach(() => {
+    page.mockClear();
+    clearProfileCaches();
+    _artInternals.reset();
+    _artInternals.setNative({prefetch: async () => 'ok', fetch: async () => 'fail'});
+    setBaseUrl('http://tv.test');
+    setPrefetchProfile('p1');
+    list = jest.spyOn(api, 'myList').mockResolvedValue({items: [film('a')]});
+    jest.spyOn(api, 'state').mockResolvedValue({progress: {}} as never);
+    days = jest.spyOn(calendar, 'loadComingUp').mockResolvedValue(null as never);
+    jest.spyOn(api, 'toggleWatchlist').mockResolvedValue({} as never);
+  });
+  afterEach(() => {
+    leaveSections();
+    jest.restoreAllMocks();
+  });
+  const wasRead = async () => {
+    await warmMyList('p1');
+  };
+
+  test('is made of what is kept, however long the server takes', async () => {
+    await wasRead();
+    list.mockImplementation(() => slow({items: [film('a')]}));
+    rest('list');
+    await pass(SETTLE_MS - 1);
+    expect(page).not.toHaveBeenCalled(); // (the menu is gone through at a press every 280 ms)
+    await pass(1);
+    expect(page).toHaveBeenCalledWith('list');
+  });
+  test('with nothing kept, it is made with the answer: no other rest after it', async () => {
+    list.mockImplementation(() => slow({items: [film('a')]}, 400));
+    rest('list');
+    await pass(455);
+    expect(page).not.toHaveBeenCalled();
+    await pass(10);
+    expect(page).toHaveBeenCalledWith('list');
+  });
+  test('OK goes down before that: it is made while the key is on its way up', async () => {
+    await wasRead();
+    rest('list');
+    await pass(90);
+    pressSection();
+    expect(page).toHaveBeenCalledWith('list');
+  });
+  test('walked past, nothing is made; nor by an OK after the menu has shut', async () => {
+    await wasRead();
+    rest('list');
+    await pass(280);
+    rest('movies');
+    leaveSections();
+    pressSection();
+    await pass(5000);
+    expect(page).not.toHaveBeenCalled();
+  });
+  test('the list was changed: it is read again at once, and the page is not made of the old one', async () => {
+    jest.spyOn(api, 'catalog').mockResolvedValue({items: [], page: 0, hasMore: false});
+    warmSections();
+    await wasRead();
+    list.mockImplementation(() => slow({items: [film('b'), film('a')]}, 500));
+    await setMyList('p1', film('b') as never, true);
+    rest('list');
+    await pass(SETTLE_MS + 100);
+    expect(page).not.toHaveBeenCalled();
+    await pass(500);
+    expect(page).toHaveBeenCalledTimes(1);
+    leaveSections();
+    list.mockResolvedValue({items: [film('c'), film('b'), film('a')]});
+    await setMyList('p1', film('c') as never, true);
+    await pass(SETTLE_MS + 50);
+    list.mockImplementation(() => slow({items: []}, 5000));
+    page.mockClear();
+    rest('list');
+    await pass(SETTLE_MS);
+    expect(page).toHaveBeenCalledTimes(1);
+  });
+  test('a list of yesterday is not made a page of', async () => {
+    await wasRead();
+    jest.setSystemTime(Date.now() + 24 * 3600e3);
+    list.mockImplementation(() => slow({items: [film('a')]}, 1000));
+    rest('list');
+    await pass(900);
+    expect(page).not.toHaveBeenCalled();
+    await pass(200);
+    expect(page).toHaveBeenCalledTimes(1);
+  });
+  test('the television woke with the menu on it: the page that was thrown away is made again', async () => {
+    await wasRead();
+    rest('list');
+    await pass(400);
+    expect(page).toHaveBeenCalledTimes(1);
+    expect(days).toHaveBeenCalled();
+    app('active');
+    await pass(400);
+    expect(page).toHaveBeenCalledTimes(2);
+    leaveSections();
+    app('active');
+    await pass(1000);
+    expect(page).toHaveBeenCalledTimes(2);
   });
 });

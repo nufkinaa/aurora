@@ -87,7 +87,7 @@ class AuroraFocusableManager : ReactViewManager() {
 
   override fun getExportedCustomDirectEventTypeConstants(): MutableMap<String, Any> =
     super.getExportedCustomDirectEventTypeConstants().withEvents(
-      "topFocusChange" to "onFocusChange", "topPress" to "onPress", "topLongPress" to "onLongPress",
+      "topFocusChange" to "onFocusChange", "topDown" to "onDown", "topPress" to "onPress", "topLongPress" to "onLongPress",
     )
 
   // ---- React's children -----------------------------------------------------------------------

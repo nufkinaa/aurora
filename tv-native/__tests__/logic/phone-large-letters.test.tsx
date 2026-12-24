@@ -16,7 +16,7 @@ function mockHost(name: string) {
   const R = jest.requireActual('react');
   return {__esModule: true, default: (p: Record<string, unknown>) => R.createElement(name, p, p.children as never)};
 }
-jest.mock('../../src/realtime', () => ({isOpen: () => true}));
+jest.mock('../../src/realtime', () => ({isOpen: () => true, onLibraryNews: () => {}}));
 jest.mock('../../src/phone/ui/Icon', () => mockHost('Icon'));
 jest.mock('../../src/phone/ui/Tap', () => mockHost('Tap'));
 jest.mock('../../src/phone/ui/Pic', () => ({...mockHost('Pic'), posterArt: () => [], wideArt: () => [], artSrc: () => ({src: null})}));

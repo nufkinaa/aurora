@@ -36,6 +36,8 @@ interface NativeProps extends ViewProps {
   // hasTVPreferredFocus, disarmed natively after 600 ms or the first focus.
   preferredFocus?: CT.WithDefault<boolean, false>;
   onFocusChange?: CT.DirectEventHandler<FocusChangeEvent>;
+  // (OK goes down; the press is when it comes up)
+  onDown?: CT.DirectEventHandler<PressEvent>;
   onPress?: CT.DirectEventHandler<PressEvent>;
   onLongPress?: CT.DirectEventHandler<PressEvent>;
 }

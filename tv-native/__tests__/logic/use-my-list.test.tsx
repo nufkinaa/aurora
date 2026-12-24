@@ -34,7 +34,7 @@ import type {HeroItem} from '../../src/api';
 import {onMyList, setMyList} from '../../src/myList';
 import {clearProfileCaches} from '../../src/profileScope';
 import {useListed} from '../../src/useListed';
-import {lotsOf, useMyList} from '../../src/useMyList';
+import {lotsOf, useMyList, warmMyList} from '../../src/useMyList';
 
 const film = (id: string, over: Any = {}) => ({id, type: 'movie', title: id, imdbId: `tt${id.length}${id.charCodeAt(0)}`, ...over}) as unknown as HeroItem;
 const later = <T,>(ms: number, v: T) => new Promise<T>(ok => setTimeout(() => ok(v), ms));
@@ -238,4 +238,19 @@ test('the app comes back to the front: the list is read again', async () => {
   await act(async () => mockApp.say('active'));
   await pass(50);
   expect(names()).toEqual(['c', 'a', 'b']);
+});
+
+test('a page made ahead of the press gets what the menu reads behind it', async () => {
+  await enter();
+  await leave();
+  let ahead!: Hook;
+  const Ahead = () => {
+    ahead = useMyList('ann', false);
+    return null;
+  };
+  await act(async () => void (r = TestRenderer.create(<Ahead />)));
+  expect(ahead.data!.items.map(i => i.id)).toEqual(['a', 'b']);
+  mockList.mockResolvedValue({items: [film('c'), film('a'), film('b')]}); // put there on a phone
+  await act(async () => void (await warmMyList('ann')));
+  expect(ahead.data!.items.map(i => i.id)).toEqual(['c', 'a', 'b']);
 });

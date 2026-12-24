@@ -28,7 +28,7 @@ jest.mock('../../src/update', () => ({APP_VERSION: '0.0.0'}));
 jest.mock('../../src/overlay', () => ({openActions: () => {}}));
 jest.mock('../../src/perfTier', () => ({isLite: () => false}));
 jest.mock('../../src/pageAhead', () => ({dropPageAhead: () => {}, pageAhead: () => {}}));
-jest.mock('../../src/prefetch', () => ({leaveSections: () => {}, warmSection: () => {}}));
+jest.mock('../../src/prefetch', () => ({leaveSections: () => {}, warmSection: () => {}, pressSection: () => mockAsked.push('page')}));
 jest.mock('../../src/wrappedSeason', () => ({useWrappedShortcut: () => false, WRAPPED_LABEL: 'Wrapped'}));
 jest.mock('../../src/telemetry', () => ({uiHit: () => {}}));
 jest.mock('../../src/components/Icon', () => ({__esModule: true, default: () => null}));
@@ -104,6 +104,13 @@ test('OK on the section one is in shuts the menu and gives the focus back', () =
   expect(mockAsked).toEqual(['Arrival']);
   slidOut();
   expect(strip().open).toBe(false);
+});
+
+test('OK goes down on a section: its page is made while the key is on its way up', () => {
+  open();
+  act(() => button('Movies').props.onDown());
+  expect(mockAsked).toEqual(['page']);
+  expect(nav.went).toEqual([]);
 });
 
 test('so does one that comes too soon after another page was opened', () => {

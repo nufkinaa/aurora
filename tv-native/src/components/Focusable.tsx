@@ -65,6 +65,8 @@ type Props = {
   focusDisabled?: boolean;
   // Long-press OK.
   onLongPress?: () => void;
+  // OK goes down on it (TV): something may be made ready for the press, which is when it comes up.
+  onDown?: () => void;
   // The leftmost focusable of its band: LEFT from it opens the nav rail. Written to
   // focus.ts on every focus, by every Focusable, and when it changes meanwhile: it cannot go stale.
   edgeLeft?: boolean;
@@ -312,6 +314,7 @@ function NativeFocusable({
   focusOverlay: overlay,
   focusDisabled,
   onLongPress,
+  onDown,
   edgeLeft,
   holdLeft,
   edgeRight,
@@ -393,6 +396,7 @@ function NativeFocusable({
       hasPress={but(!!onPress, true)}
       hasLongPress={but(!!onLongPress, false)}
       onFocusChange={handleFocusChange}
+      onDown={onDown}
       onPress={handlePress}
       onLongPress={handleLongPress}>
       {children}
