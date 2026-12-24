@@ -565,6 +565,9 @@ const checkUpstream = async () => {
 // the fallback model keeps the features answering.
 const checkAiModel = async () => require("./llm").watch();
 
+// Films with missing parts, as the night's reading found them (media/filecheck.js).
+const checkFilms = async () => require("../media/filecheck").check();
+
 const checkScanner = async () => {
   const scanner = require("../media/scanner");
   const config = require("../config");
@@ -645,6 +648,7 @@ const CHECKS = [
   ["disk", "Disk", "Library & data", checkDisk],
   ["library", "Library folders and files", "Library & data", sysChecks.checkLibrary],
   ["scanner", "Finding new files", "Library & data", checkScanner],
+  ["films", "Damaged movies", "Library & data", checkFilms],
   ["temp", "Temporary files", "Library & data", checkTemp],
   ["data", "Data files", "Library & data", checkData],
   ["stores", "Damaged data files", "Library & data", sysChecks.checkStores],

@@ -211,6 +211,8 @@ module.exports = {
   // by name). Its switch, hours and disk budget are the admin's (settings.json
   // "overnight").
   OVERNIGHT: userConfig.overnight && typeof userConfig.overnight === "object" ? userConfig.overnight : {},
+  // Every video file is looked through once for missing parts (media/filecheck.js).
+  FILE_CHECK: userConfig.fileCheck !== false,
   DOWNLOAD_ENGINE: userConfig.downloadEngine && typeof userConfig.downloadEngine === "object" ? userConfig.downloadEngine : {},
   NOTIFICATIONS: userConfig.notifications || {},
   // ---- password reset by email (lib/mailer.js), off unless set ----

@@ -647,6 +647,8 @@ require("./src/media/smartclean").start();
 // Overnight: next episodes downloaded ahead, and at quiet hours made playable
 // without a live conversion.
 require("./src/media/overnight").start();
+// Every video file looked through once for parts that are missing, while nobody watches.
+require("./src/media/filecheck").start();
 require("./src/lib/watchdog").start();
 require("./src/lib/healer").start();
 // Health alerts to the admin, once each and again when they clear, and the

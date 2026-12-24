@@ -25,7 +25,7 @@ const WATCH_CHECKS = new Set(["process", "playback", "encoding", "transcoding", 
 const HEALER_AREA = {
   process: "site", playback: "playback", encoding: "streaming", transcoding: "streaming", streaming: "streaming",
   downloads: "downloads", aria2: "downloads", staging: "downloads", dlstats: "downloads",
-  disk: "disk", library: "disk", stores: "data", data: "data", backups: "data",
+  disk: "disk", library: "disk", films: "disk", stores: "data", data: "data", backups: "data",
 };
 const LOOP_BAD = { maxMs: 5000, p99Ms: 1000 };
 const LOOP_SLOW_P99 = 200;
@@ -94,7 +94,7 @@ const decide = (x = {}) => {
     const area = HEALER_AREA[c.id] || "site";
     const f = (c.findings || []).find((y) => y.level === "fail") || (c.findings || []).find((y) => y.level === "warn") || null;
     const fix = f && f.press ? { label: f.press.label, kind: "action", action: f.press.action } : null;
-    const item = { id: `healer:${c.id}`, area, title: c.name || c.id, why: (f && (f.plain || f.text)) || c.summary || "", ...(fix ? { fix } : {}) };
+    const item = { id: `healer:${c.id}`, area, title: c.says || c.name || c.id, why: c.why || (f && (f.plain || f.text)) || c.summary || "", ...(fix ? { fix } : {}) };
     // one item per area from health already covers it: the healer's twin goes to minor
     const bad = c.status === "fail" && WATCH_CHECKS.has(c.id) && !needs.some((n) => n.area === area && n.id.startsWith("health:"));
     add(bad ? needs : minor, item);
