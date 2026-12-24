@@ -1,9 +1,7 @@
 // Reading subtitle files and finding the cue on screen (playback/cues.ts).
-import {
-  cueTextAt,
-  parseTs,
-  parseVtt,
-} from '../../src/playback/cues';
+import {Cue, cuesAt, parseTs, parseVtt} from '../../src/playback/cues';
+
+const cueTextAt = (cues: Cue[] | null, t: number) => cuesAt(cues, t).text;
 
 const BOM = String.fromCharCode(0xfeff);
 
@@ -109,6 +107,54 @@ describe('parseVtt', () => {
     expect(parseVtt(vtt).map(c => c.text)).toEqual(['A', 'B']);
   });
 
+  test('words that begin with an empty line; one with no words stays none', () => {
+    const srt = '1\n00:00:01,000 --> 00:00:02,000\n\nHello\nthere\n\n2\n00:00:03,000 --> 00:00:04,000\n\n\n3\n00:00:05,000 --> 00:00:06,000\n\n1984\n\n';
+    expect(parseVtt(srt)).toEqual([
+      {start: 1, end: 2, text: 'Hello\nthere'},
+      {start: 5, end: 6, text: '1984'},
+    ]);
+    expect(parseVtt('WEBVTT\n\none\n00:01.000 --> 00:02.000\n\ntwo\n00:03.000 --> 00:04.000\nHi').map(c => c.text)).toEqual(['Hi']);
+  });
+
+  // (a colour of its own for each, and each colour's mark alone on its line: "<font …>", "- One", "</font>")
+  test('two who speak, with an empty line between them', () => {
+    const srt = '1\n00:00:01,000 --> 00:00:02,000\n<font color="#ffff00">\n- One\n</font>\n<font color="#00ffff">\n- Two\n</font>\n\n2\n00:00:03,000 --> 00:00:04,000\nBye\n';
+    const want = [
+      {start: 1, end: 2, text: '- One\n- Two'},
+      {start: 3, end: 4, text: 'Bye'},
+    ];
+    expect(parseVtt(srt)).toEqual(want);
+    expect(parseVtt(srt.replace(/<[^>]*>/g, ''))).toEqual(want);
+  });
+  test('what follows an empty line and is nobody’s words', () => {
+    const vtt = 'WEBVTT\n\n00:01.000 --> 00:02.000\nHello\n\nNOTE from\nsomebody\n\n00:75.000 --> 01:20.000\nNo such time\n\nintro-2\n00:03.000 --> 00:04.000\nBye\n\n7\n';
+    expect(parseVtt(vtt).map(c => c.text)).toEqual(['Hello', 'Bye']);
+  });
+
+  // (Android goes by the first letter of each line)
+  test('a Hebrew line that begins with a Latin word is marked right to left, in a Hebrew file only', () => {
+    const file = (...texts: string[]) => `WEBVTT\n\n${texts.map((t, i) => `00:0${i}.000 --> 00:0${i}.900\n${t}\n`).join('\n')}`;
+    const read = (...texts: string[]) => parseVtt(file(...texts)).map(c => c.text);
+    expect(read('FBI, פתחו את הדלת!', '- OK, הולכים.\n- לאן?', 'שלום, John', 'Hello', '3 דקות', '\u200FCIA כאן')).toEqual([
+      '\u200FFBI, פתחו את הדלת!',
+      '\u200F- OK, הולכים.\n- לאן?',
+      'שלום, John',
+      'Hello',
+      '3 דקות',
+      '\u200FCIA כאן',
+    ]);
+    expect(read('He said שלום to me', 'And left', 'For good')[0]).toBe('He said שלום to me');
+  });
+
+  // (what ffmpeg makes of an .ass track: two shapes, then a sign of two lines in two layers)
+  test('the signs of a cartoon: no shapes, and each line once', () => {
+    const at = (n: number, text: string) => `00:0${n}.000 --> 00:0${n + 1}.000\n${text}\n`;
+    const vtt = ['WEBVTT\n', at(1, 'm 0 0 l 1280 0 1280 720 0 720'), at(1, 'm 28.13 0 b 28.13 0 25.2 5.67 -23.6 7.3 l 0 0'), at(1, 'THE CLUB'), at(1, 'Open'), at(1, 'THE CLUB'), at(1, 'Open'), at(2, 'THE CLUB'), at(3, 'm 5 5')].join('\n');
+    const cues = parseVtt(vtt);
+    expect(cueTextAt(cues, 1.5)).toBe('THE CLUB\nOpen');
+    expect(cues.map(c => c.text)).toEqual(['THE CLUB', 'Open', 'THE CLUB', 'm 5 5']);
+  });
+
   test('nothing to read', () => {
     expect(parseVtt('')).toEqual([]);
     expect(parseVtt('WEBVTT\n\n')).toEqual([]);
@@ -132,6 +178,9 @@ describe('the cue on screen', () => {
   test('two cues at once are both shown, in order', () => {
     expect(cueTextAt(cues, 6.5)).toBe('two\nthree');
     expect(cueTextAt(cues, 7.5)).toBe('three');
+  });
+  test('and till when: its own end, the next one, or never', () => {
+    expect([0, 1, 5, 6.5, 7.5, 12, 30].map(t => cuesAt(cues, t).till)).toEqual([1, 3, 6, 7, 8, 20, Infinity]);
   });
   test('stateless: a delay nudge or a seek either way lands on the right cue at once', () => {
     const delayed = (clock: number, delay: number) => cueTextAt(cues, clock - delay);

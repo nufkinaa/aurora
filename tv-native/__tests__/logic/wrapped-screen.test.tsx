@@ -35,6 +35,8 @@ jest.mock('../../src/play/wrapped/Stage', () => ({
   default: 'Stage',
   stageOf: (w: number, h: number) => ({k: w / 960, crest: h - 88, fall: 56, edgeAt: () => h - 88}),
 }));
+const mockArtFirst = jest.fn();
+jest.mock('../../src/artPrefetch', () => ({artFirst: (all: ({uri: string} | null)[]) => mockArtFirst(all.filter(Boolean).map(s => s!.uri))}));
 const mockApi = {request: jest.fn(), me: jest.fn()};
 jest.mock('../../src/api', () => ({
   apiRequest: (...a: unknown[]) => mockApi.request(...a),
@@ -185,6 +187,7 @@ beforeEach(() => {
   mockRemote.moved = false;
   mockRemote.own = 0;
   mockHit.mockClear();
+  mockArtFirst.mockClear();
   nav.front = true;
   nav.goBack.mockClear();
   listeners.focus = [];
@@ -213,6 +216,12 @@ describe('the show', () => {
       if (i < want.length - 1) await key('right');
     }
     expect(seen).toEqual(want);
+  });
+
+  it('the posters are fetched on the first page, not when they rise', async () => {
+    await mount();
+    expect(shown()).toEqual(['opening']);
+    expect(mockArtFirst.mock.calls).toEqual([[['/art/northern.jpg', '/art/northern.jpg']]]);
   });
 
   it('the light is the person\'s own day, as high as each page asks', async () => {

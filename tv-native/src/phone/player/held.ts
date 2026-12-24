@@ -11,3 +11,5 @@ export const hold = (of: object, held: Held) => {
 export const letGo = (of: object) => {
   if (now?.of === of) now = null;
 };
+/** Something plays, or the next one has already come in its place. */
+export const anyHeld = () => !!now;

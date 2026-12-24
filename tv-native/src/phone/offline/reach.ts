@@ -26,11 +26,18 @@ const subs = new Set<() => void>();
 async function look() {
   if (isOpen()) since = Date.now();
   const gone = Date.now() - since >= AFTER_MS;
-  const now: Away = !gone ? null : (await offLine()) ? 'line' : 'server';
+  say(!gone ? null : (await offLine()) ? 'line' : 'server');
+}
+function say(now: Away) {
   if (now === away) return;
   away = now;
   for (const fn of [...subs]) fn();
 }
+/** The server has just answered: nothing says it is out of reach until the socket is open too. */
+export const reached = () => {
+  since = Date.now();
+  say(null);
+};
 // (a phone that was put away comes back with its socket closed: a moment to open it again)
 AppState.addEventListener('change', s => {
   if (s === 'active') since = Date.now();

@@ -62,3 +62,34 @@ test('neither answers: null', async () => {
   network({[FIRST]: null, [SECOND]: null});
   expect(await run()).toBeNull();
 });
+
+// A TV that was without power does not know the time; the network brings it, while the server is looked for.
+describe('the clock is put right during the search', () => {
+  const upSoon = (jump: number) => {
+    const from = Date.now();
+    let n = 0;
+    (globalThis as unknown as {fetch: unknown}).fetch = jest.fn(async (u: string) => {
+      if (!u.startsWith(FIRST) || ++n < 3) {
+        if (n === 1) jest.setSystemTime(from + jump);
+        throw new Error('no route');
+      }
+      return {ok: true, json: async () => ({ok: true, authMode: 'open'})};
+    });
+  };
+  const found = async () => {
+    let url: string | null | undefined;
+    resolveServer().then(u => (url = u));
+    await jest.advanceTimersByTimeAsync(5000);
+    return url;
+  };
+
+  test('from years ago to today: it is still looked for, not given up at once', async () => {
+    upSoon(3 * 365 * 24 * 3600 * 1000);
+    expect(await found()).toBe(FIRST);
+  });
+
+  test('back by an hour: the second look does not wait for that hour', async () => {
+    upSoon(-3600 * 1000);
+    expect(await found()).toBe(FIRST);
+  });
+});

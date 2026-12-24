@@ -119,13 +119,14 @@ class TrailersModule(private val ctx: ReactApplicationContext) : ReactContextBas
         // expected — the only way to read a failure off the TV (adb logcat -s AuroraTrailers).
         if (request.url().contains("youtubei") && !ct.contains("json")) {
           android.util.Log.w("AuroraTrailers", "youtubei ${r.code} ${ct.take(40)} final=${r.request.url.toString().take(120)} body=${text.replace(Regex("\\s+"), " ").take(200)}")
+          // The "Sorry..." page: this address is turned away. (The extractor would only say that it
+          // cannot read the answer, which is what an outdated extractor says.)
+          if (r.code == 403) throw ReCaptchaException("turned away (403)", request.url())
         }
         return Response(r.code, r.message, r.headers.toMultimap(), text, r.request.url.toString())
       }
     }
   }
-
-  private class Fail(val code: String, msg: String) : Exception(msg)
 
   @ReactMethod
   fun resolve(youtubeId: String, promise: Promise) {
@@ -148,25 +149,11 @@ class TrailersModule(private val ctx: ReactApplicationContext) : ReactContextBas
         promise.reject("timeout", "YouTube did not answer in ${RESOLVE_S} s")
       } catch (e: ExecutionException) {
         val c = e.cause ?: e
-        val (code, msg) = classify(c)
+        val (code, msg) = troubleOf(c)
         promise.reject(code, msg)
       } catch (e: Throwable) {
         promise.reject("parse", e.toString().take(200))
       }
-    }
-  }
-
-  private fun classify(e: Throwable): Pair<String, String> {
-    val msg = "${e.javaClass.simpleName}: ${e.message ?: ""}".take(200)
-    return when {
-      e is Fail -> e.code to (e.message ?: e.code)
-      e is ReCaptchaException || e is SignInConfirmNotBotException -> "blocked" to msg
-      e is ContentNotAvailableException -> "unavailable" to msg
-      e is ExtractionException -> "parse" to msg
-      e is IOException && Regex("\\b(403|429)\\b").containsMatchIn(e.message ?: "") -> "blocked" to msg
-      e is java.net.SocketTimeoutException || e is java.io.InterruptedIOException -> "timeout" to msg
-      e is IOException -> "network" to msg
-      else -> "parse" to msg
     }
   }
 
@@ -185,8 +172,9 @@ class TrailersModule(private val ctx: ReactApplicationContext) : ReactContextBas
         .sortedByDescending { it.height }
     val audio = pickAudio(info.audioStreams)
     if (videos.isNotEmpty() && audio != null) {
-      val file = writeManifest(id, buildMpd(videos, audio, durationS))
-      return Resolved("file://${file.absolutePath}", "application/dash+xml", "dash", videos.first().height)
+      // (with the disk full it cannot be written: one of the others plays, smaller)
+      val file = try { writeManifest(id, buildMpd(videos, audio, durationS)) } catch (_: IOException) { null }
+      if (file != null) return Resolved("file://${file.absolutePath}", "application/dash+xml", "dash", videos.first().height)
     }
     // 2. YouTube's own DASH (live)
     info.dashMpdUrl?.takeIf { it.isNotBlank() }?.let {
@@ -260,5 +248,25 @@ class TrailersModule(private val ctx: ReactApplicationContext) : ReactContextBas
     val f = File(dir, "$id-${System.currentTimeMillis()}.mpd")
     f.writeText(text)
     return f
+  }
+}
+
+private class Fail(val code: String, msg: String) : Exception(msg)
+
+/** Why a trailer did not resolve: the short code (above) and the words for the log. */
+internal fun troubleOf(e: Throwable): Pair<String, String> {
+  val msg = "${e.javaClass.simpleName}: ${e.message ?: ""}".take(200)
+  return when {
+    e is Fail -> e.code to (e.message ?: e.code)
+    e is ReCaptchaException || e is SignInConfirmNotBotException -> "blocked" to msg
+    // "This content isn't available, try again later": YouTube's words to an address that asked too often,
+    // whatever the video. As "unavailable" the server would offer it last, on every TV, for a month.
+    e is ContentNotAvailableException && (e.message ?: "").contains("try again later", ignoreCase = true) -> "blocked" to msg
+    e is ContentNotAvailableException -> "unavailable" to msg
+    e is ExtractionException -> "parse" to msg
+    e is IOException && Regex("\\b(403|429)\\b").containsMatchIn(e.message ?: "") -> "blocked" to msg
+    e is java.net.SocketTimeoutException || e is java.io.InterruptedIOException -> "timeout" to msg
+    e is IOException -> "network" to msg
+    else -> "parse" to msg
   }
 }

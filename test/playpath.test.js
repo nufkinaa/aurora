@@ -159,8 +159,23 @@ test("passthrough forms: Atmos rides as E-AC-3 JOC, DTS-HD falls back to its DTS
   const noJoc = avcaps.normalize({ ...JSON.parse(JSON.stringify(MITV)), audio: { decode: ["aac"], passthrough: ["ac3", "eac3"] } });
   assert.equal(d(HEVC10_ATMOS, noJoc).form, "eac3");
   const dtsOnly = avcaps.normalize({ ...JSON.parse(JSON.stringify(MITV)), audio: { decode: ["aac"], passthrough: ["dts"] } });
-  assert.equal(d(HEVC_DTSHD, dtsOnly).form, "dts");
-  assert.equal(d(HEVC_DTSHD, dtsOnly).mode, "direct");
+  const dtshd = (channels) => file({ video: { codec: "hevc", bitDepth: 10 }, audio: [{ index: 0, codec: "dtshd", channels }] });
+  assert.equal(d(dtshd(6), dtsOnly).form, "dts");
+  assert.equal(d(dtshd(6), dtsOnly).mode, "direct");
+  // in 7.1 the output was asked for by itself: one that takes DTS in 5.1 alone would play it silent
+  assert.equal(shape(d(dtshd(8), dtsOnly)), "remux/copy/convert");
+});
+
+test("a richer form the box claims and does not deliver: its plain one is not tried in its place (the player sends the richer one all the same)", () => {
+  const box = (passthrough, refused) => avcaps.normalize({ ...JSON.parse(JSON.stringify(MITV)), audio: { decode: ["aac"], passthrough, refused } });
+  assert.equal(shape(d(HEVC10_ATMOS, box(["ac3", "eac3"], ["eac3-joc"]))), "remux/copy/convert");
+  assert.equal(d(HEVC10_EAC3_MKV, box(["ac3", "eac3"], ["eac3-joc"])).form, "eac3");
+  const dts = box(["dts"], ["dtshd", "ac3", 7]);
+  assert.deepEqual(dts.audio.refused, ["dtshd"]);
+  assert.equal(shape(d(HEVC_DTS, dts)), "direct/direct/passthrough");
+  assert.equal(shape(d(file({ video: { codec: "hevc", bitDepth: 10 }, audio: [{ index: 0, codec: "dtshd", channels: 6 }] }), dts)), "remux/copy/convert");
+  // a box that delivers what it claims says nothing of it, and keeps its name
+  assert.equal(avcaps.idOf(box(["ac3"], [])), avcaps.idOf(box(["ac3"])));
 });
 
 test('"Surround sound: Stereo only": nothing is passed through — decoded here, or made AAC', () => {

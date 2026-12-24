@@ -8,8 +8,8 @@ import theme from '../theme';
 
 
 export default function Face({name, uri, emoji, color, size = 40, alive}: {name: string; uri?: string | null; emoji?: string | null; color?: string | null; size?: number; alive?: boolean}) {
-  const [broken, setBroken] = useState(false);
-  const pic = uri && !broken ? artSrc(uri, size) : null;
+  const [broken, setBroken] = useState<string | null>(null); // the address that did not load (another one may)
+  const pic = uri && uri !== broken ? artSrc(uri, size) : null;
   const art = pic ? null : characterOf(emoji);
   const ground = pic ? null : color || art?.colour;
   return (
@@ -22,7 +22,7 @@ export default function Face({name, uri, emoji, color, size = 40, alive}: {name:
           resizeMode="cover"
           resizeMethod={pic.sized ? 'auto' : 'resize'}
           fadeDuration={0}
-          onError={() => setBroken(true)}
+          onError={() => setBroken(uri as string)}
         />
       ) : null}
     </View>

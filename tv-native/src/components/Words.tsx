@@ -4,11 +4,59 @@
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {ScrollView, StyleSheet, Text, TVFocusGuideView, View} from 'react-native';
 import Focusable from './Focusable';
+import {useSteady} from '../steady';
 import theme from '../theme';
 
 const {colors} = theme;
 
 export type Word = {id: string; label: string; count?: number};
+type Box = {x: number; width: number};
+
+// (its page is drawn again with every answer that comes: only the words that change go along)
+const One = React.memo(function One({
+  id,
+  label,
+  count,
+  chosen,
+  claim,
+  edgeLeft,
+  uiId,
+  onBox,
+  onChosen,
+  onFocus,
+  onPress,
+}: Word & {
+  chosen: boolean;
+  claim: boolean;
+  edgeLeft: boolean;
+  uiId?: string;
+  onBox: (id: string, box: Box) => void;
+  onChosen: (node: unknown) => void;
+  onFocus: (id: string, focused: boolean) => void;
+  onPress: (id: string) => void;
+}) {
+  return (
+    <View onLayout={e => onBox(id, e.nativeEvent.layout)}>
+      <Focusable
+        ref={chosen ? (onChosen as never) : undefined}
+        noScale
+        edgeLeft={edgeLeft}
+        hasTVPreferredFocus={claim}
+        uiId={uiId}
+        accessibilityLabel={chosen ? `${label}, chosen` : label}
+        onFocusChange={f => onFocus(id, f)}
+        onPress={() => onPress(id)}
+        style={styles.word}
+        invert={ink => (
+          <View style={styles.in}>
+            <Text style={[styles.text, chosen && styles.chosen, {color: ink === colors.bg || chosen ? ink : colors.textDim}]}>{label}</Text>
+            {count ? <Text style={[styles.count, {color: ink === colors.bg ? '#4b4960' : colors.textFaint}]}>{count}</Text> : null}
+          </View>
+        )}
+      />
+    </View>
+  );
+});
 
 export default function Words({
   words,
@@ -37,9 +85,10 @@ export default function Words({
   // The words end a little before the first one's place: they never slide over the rail.
   const cut = Math.max(0, inset - PAD - BEFORE);
   const row = useRef<ScrollView | null>(null);
-  const boxes = useRef(new Map<string, {x: number; width: number}>()).current;
+  const boxes = useRef(new Map<string, Box>()).current;
   const width = useRef(0);
   const held = useRef(false);
+  const first = useRef(on).current; // the focus is asked for once: another word chosen since is one it went to by itself
   // The start fades only when words are gone there: the first word is never dimmed.
   const [moved, setMoved] = useState(false);
   // The chosen word is in view before anybody goes there (season 20 of 23).
@@ -51,6 +100,20 @@ export default function Words({
   useEffect(show, [show]);
   const [chosenNode, setChosenNode] = useState<unknown>(null);
   const comesTo = useMemo(() => (chosenNode ? [chosenNode as never] : []), [chosenNode]);
+  const hears = useSteady({
+    onBox: (id: string, box: Box) => {
+      boxes.set(id, box);
+      if (id === on) show();
+    },
+    onFocus: (id: string, f: boolean) => {
+      held.current = f;
+      onFocusChange?.(f);
+      if (f && pickOnFocus && id !== on) onPick(id);
+    },
+    onPress: (id: string) => {
+      if (id !== on) onPick(id);
+    },
+  });
   return (
     <TVFocusGuideView trapFocusRight trapFocusLeft={!edgeLeft} destinations={comesTo} style={styles.scroll}>
       <ScrollView
@@ -67,39 +130,9 @@ export default function Words({
         onContentSizeChange={show}
         contentContainerStyle={[styles.row, {paddingLeft: inset - PAD - cut, paddingRight: theme.spacing.pageX}]}
         style={[styles.scroll, {marginLeft: cut}]}>
-        {words.map((w, i) => {
-          const chosen = w.id === on;
-          return (
-            <View
-              key={w.id}
-              onLayout={e => {
-                boxes.set(w.id, e.nativeEvent.layout);
-                if (chosen) show();
-              }}>
-              <Focusable
-                ref={chosen ? (setChosenNode as never) : undefined}
-                noScale
-                edgeLeft={edgeLeft && i === 0}
-                hasTVPreferredFocus={claimFocus && chosen}
-                uiId={uiId}
-                accessibilityLabel={chosen ? `${w.label}, chosen` : w.label}
-                onFocusChange={f => {
-                  held.current = f;
-                  onFocusChange?.(f);
-                  if (f && pickOnFocus && !chosen) onPick(w.id);
-                }}
-                onPress={() => !chosen && onPick(w.id)}
-                style={styles.word}
-                invert={ink => (
-                  <View style={styles.in}>
-                    <Text style={[styles.text, chosen && styles.chosen, {color: ink === colors.bg || chosen ? ink : colors.textDim}]}>{w.label}</Text>
-                    {w.count ? <Text style={[styles.count, {color: ink === colors.bg ? '#4b4960' : colors.textFaint}]}>{w.count}</Text> : null}
-                  </View>
-                )}
-              />
-            </View>
-          );
-        })}
+        {words.map((w, i) => (
+          <One key={w.id} id={w.id} label={w.label} count={w.count} chosen={w.id === on} claim={!!claimFocus && w.id === first} edgeLeft={edgeLeft && i === 0} uiId={uiId} onChosen={setChosenNode} {...hears} />
+        ))}
       </ScrollView>
     </TVFocusGuideView>
   );

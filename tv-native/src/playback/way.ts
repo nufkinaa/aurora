@@ -3,6 +3,7 @@ import {assetUrl, Item} from '../api';
 import {armPlan, bestTrack, Play, playOf, Prepared, preparedFor, readPlay} from '../avCaps';
 import {sameAudio} from '../lang';
 import {profilePick} from '../navSection';
+import {audioForLang} from '../remote/playItem';
 import {tuning} from './tuning';
 
 /** Which of a file's sound tracks is played, by its place, and how many there should be. Null: the only one. */
@@ -19,8 +20,17 @@ export const dubFor = (profileId: string, item: Item): number => {
   const list = item.audioTracks || [];
   const liked = profilePick(profileId, 'audioLang');
   const film = list.filter(t => !t.side);
-  const pick = (liked && film.find(t => sameAudio(t.language, liked))) || list.find(t => t.original);
+  const pick = (liked && film.find(t => sameAudio(t.language, liked))) || film.find(t => t.original) || film[0];
   return bestTrack(readPlay(item.play), pick && pick.index > 0 ? pick.index : 0);
+};
+
+/** The one somebody asked for, if the film has it: that very track (a player made anew for the same film),
+ *  or a language ("Play on TV"), and of that the best sound this device gives. */
+export const dubAsked = (item: Item, by: {audioIdx?: number; audioLang?: string | null} | undefined): number | null => {
+  const list = item.audioTracks || [];
+  if (by?.audioIdx != null) return list.some(t => t.index === by.audioIdx) ? by.audioIdx : null;
+  const its = by?.audioLang ? audioForLang(list, by.audioLang) : null;
+  return its && bestTrack(readPlay(item.play), its.index);
 };
 
 const heardOf = (track: number, of: number): Heard => (of > 1 ? {track, of} : null);

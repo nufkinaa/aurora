@@ -5,6 +5,7 @@ import {artForget, artIdle} from '../../artPrefetch';
 import {party, setPartyItem} from '../../party';
 import {asleep, creditsFound, nextAnswerChanged, nextComes, nextFile, NEXT_REASK_BEFORE_END_S, planUpNext, readNext, upNextState} from '../../playerRules';
 import {onLibraryNews} from '../../realtime';
+import {whenSettled} from '../../settle';
 import {trail} from '../../trail';
 import {track} from '../../usage';
 import type {NextEp} from '../../playerRules';
@@ -13,14 +14,19 @@ import {warmStart} from '../ahead';
 import {toTitle} from './asks';
 import {sleepsAfter} from './sleeping';
 
+// (a start takes a history that is not older than thirty seconds: parts/load.ts)
+const PLACES_NEW_MS = 15000;
+
 /** An episode's own picture. */
 export const stillOf = (id: string) => `/img/still/${encodeURIComponent(id)}`;
 export const isGuest = (p: Session) => !!p.ours() && party.role !== 'host';
+/** Nothing begins by itself while someone is choosing who to tell, the film stands paused, or another page
+ *  is over it: what counts down stands still, and goes on from there. */
+export const countHeld = (p: Session) => p.s.how === 'people' || (p.s.paused && !p.over) || p.unseen();
 export const asleepNow = (p: Session) => asleep({lastTouch: p.lastTouch, now: Date.now(), together: !!p.ours()});
 
 export const addNext = (p: Session) => {
-  // One clock for whatever counts down (the next episode, the next film of a series), once a second. It
-  // stands still while someone is choosing who to tell.
+  // One clock for whatever counts down (the next episode, the next film of a series), once a second.
   let clock: ReturnType<typeof setTimeout> | null = null;
   p.stopCount = () => {
     if (clock) clearTimeout(clock);
@@ -28,18 +34,23 @@ export const addNext = (p: Session) => {
   };
   p.count = () => {
     p.stopCount();
-    // (by the clock, not by ticks: a slow TV would count nine seconds for eight)
+    // (by the clock, not by ticks: a slow TV would count nine seconds for eight. But Android stops the
+    // ticks while the TV is at its own Home: what was missed there is not caught up with)
     let due = Date.now();
     const again = () => {
-      due += 1000;
-      clock = setTimeout(second, Math.max(0, due - Date.now()));
+      const now = Date.now();
+      due = Math.max(due, now - 1000) + 1000;
+      clock = setTimeout(second, due - now);
     };
     const second = () => {
-      const {upNext: u, series: f, how} = p.s;
+      const {upNext: u, series: f} = p.s;
       const left = u?.countdown ?? f?.countdown ?? null;
       if (p.gone || left == null) return p.stopCount();
-      if (how === 'people' || left > 1) again();
-      if (how === 'people') return;
+      // (asked to stop after this one while it counted: it is offered, and nothing more)
+      if (u && sleepsAfter(p)) return p.set({upNext: {...u, countdown: null}});
+      const held = countHeld(p);
+      if (held || left > 1) again();
+      if (held) return;
       if (left > 1) return p.set(u ? {upNext: {...u, countdown: left - 1}} : {series: {...f!, countdown: left - 1}});
       p.stopCount();
       if (u) p.goNext(u.next, true);
@@ -48,13 +59,34 @@ export const addNext = (p: Session) => {
     again();
   };
 
-  // The next one is about to be asked for: its record, the person's places and the file's first bytes
-  // are got ready (a disk that slept through a long episode wakes now, not when someone waits).
+  // What the start of another episode asks first: its record, the person's places, where it begins.
+  const makeReady = async (id: string) => {
+    api.item(id, p.profileId).catch(() => {});
+    const st = api.stateIfFresh(p.profileId, PLACES_NEW_MS) || (await api.state(p.profileId).catch(() => null));
+    if (!p.gone) warmStart(id, p.profileId, st?.progress?.[id]);
+  };
+  // The remote rests on what leads to one (or to the list of them): that is asked now, not after the press.
+  let restsAt: string | null = null;
+  let drop: (() => void) | null = null;
+  p.restsOn = (id, on) => {
+    if (!on && restsAt !== id) return; // (the one the focus went to has said so already)
+    drop?.();
+    restsAt = on ? id : null;
+    drop = on
+      ? whenSettled(() => {
+          if (p.gone) return;
+          if (id === p.s.item?.showId) api.item(id, p.profileId).catch(() => {});
+          else makeReady(id);
+        })
+      : null;
+  };
+  // The next one is about to be asked for: with all that the file's first bytes (a disk that slept through
+  // a long episode wakes now, not when someone waits).
   let warmed = '';
   const warm = (n: NextEp) => {
     if (n.kind !== 'library' || warmed === n.id) return;
     warmed = n.id;
-    api.state(p.profileId).then(st => warmStart(n.id, p.profileId, st.progress?.[n.id]), () => {});
+    makeReady(n.id);
     api
       .item(n.id, p.profileId)
       .then(it => {
@@ -78,7 +110,8 @@ export const addNext = (p: Session) => {
       found: creditsFound(p.dur, p.credits),
     });
     if (plan.still) track('feat', {f: 'still_watching_shown'});
-    p.set({upNext: {next, ...plan, scene: p.creditsScene}, skip: null, ...(PHONE ? null : {controls: false, panel: null})});
+    // (in place of "How was it?", which was asked while this was still the last one there was)
+    p.set({upNext: {next, ...plan, scene: p.creditsScene}, how: null, skip: null, ...(PHONE ? null : {controls: false, panel: null})});
     if (plan.countdown != null) p.count();
   };
   p.takeBackNext = () => {
@@ -105,7 +138,8 @@ export const addNext = (p: Session) => {
     // Not on the server: the title's page gets it, when it was a person who asked.
     if (next.kind === 'stream') return toTitle(p, next, byItself ? 'look' : 'play');
     if (together) {
-      setPartyItem({id: next.id, title: next.label, showTitle: it?.showTitle, cover: it?.cover ?? null});
+      const of = it?.showTitle ? {showTitle: it.showTitle, season: next.season, episode: next.episode} : null;
+      setPartyItem({id: next.id, title: next.name || next.label, ...of, cover: next.cover ?? it?.cover ?? null});
       p.keepParty = true;
     }
     p.navigation.replace('Player', {
@@ -118,7 +152,7 @@ export const addNext = (p: Session) => {
     });
   };
 
-  // Back, "Watch the credits", "Not now", "That was it for today".
+  // Back, "Watch the credits", "Not now", "That was it for today"; Back also for "Always skip for this show?".
   p.dismissNext = () => {
     const {upNext, how, series} = p.s;
     if (upNext?.still) {
@@ -128,7 +162,7 @@ export const addNext = (p: Session) => {
     }
     if (how) return p.afterHow();
     if (upNext || series) p.stopCount();
-    p.set({upNext: null, series: null});
+    p.set({upNext: null, series: null, skip: null});
     if (p.over) p.leave(); // nothing is left to watch behind it
   };
 };

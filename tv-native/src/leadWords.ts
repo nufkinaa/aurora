@@ -23,16 +23,21 @@ export const copyOf = (i: HeroItem): string | null =>
 export const playsAtOnce = (i: HeroItem) =>
   (i.source !== 'stream' || !!i.inLibrary || String(i.id).startsWith('torrent|')) && (i.type !== 'show' || (i.season != null && i.episode != null));
 
+/** What a card is called in the library, when it is here. */
+export const libraryIdOf = (c: HeroItem): string | null =>
+  c.source === 'stream' ? c.inLibrary || (c.away && c.showId) || null : /^(tt\d|torrent\||stream\|)/.test(String(c.id)) || !c.id ? c.inLibrary || null : c.id;
+
 /** What somebody is in the middle of. `left`: seconds of it still to run (0: not known); `share`: how far through. */
 export function goingWords(i: HeroItem) {
   const p = i.upNext ? null : i.progress;
   const on = p && p.duration > 0 && !p.finished && p.position > 10 ? p : null;
   const episode = i.season != null && i.episode != null;
+  const title = i.away ? i.episodeTitle : i.title; // (one that is not here yet comes as its show)
   const left = on ? on.duration - on.position : i.upNext ? i.duration || 0 : 0;
   return {
     number: episode ? `S${i.season} E${i.episode}` : null,
     /** the episode's own name */
-    called: episode && i.title && i.title !== i.showTitle ? i.title : null,
+    called: episode && title && title !== i.showTitle ? title : null,
     much: on ? `${lengthWords(left)} left` : i.upNext ? 'Up next' : null,
     left,
     share: on ? Math.min(1, on.position / on.duration) : null,

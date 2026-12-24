@@ -73,6 +73,7 @@ class AvModule(private val ctx: ReactApplicationContext) : ReactContextBaseJavaM
 
   private val main = Handler(Looper.getMainLooper())
   private val restore = Runnable { setPreferredMode(0) }
+  private var ownMode = 0 // the screen's, before a film was matched
 
   // ------------------------------------------------------------ capabilities
   @ReactMethod
@@ -187,6 +188,7 @@ class AvModule(private val ctx: ReactApplicationContext) : ReactContextBaseJavaM
   // A box often starts before its screen has said what it is; asked then, it can do nothing. The blink
   // of our own frame-rate change passes within the quiet.
   private var watching = false
+  private var unwatch: (() -> Unit)? = null
   private val changed = Runnable {
     try {
       ctx.getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter::class.java).emit("AuroraAvOutputs", null)
@@ -203,19 +205,38 @@ class AvModule(private val ctx: ReactApplicationContext) : ReactContextBaseJavaM
         main.removeCallbacks(changed)
         main.postDelayed(changed, OUTPUTS_QUIET_MS)
       }
+      val screens = object : DisplayManager.DisplayListener {
+        override fun onDisplayAdded(displayId: Int) { later() }
+        override fun onDisplayRemoved(displayId: Int) { later() }
+        override fun onDisplayChanged(displayId: Int) { later() }
+      }
+      val sounds = object : AudioDeviceCallback() {
+        // (on registering it is told of the ones that are there: nothing new)
+        override fun onAudioDevicesAdded(added: Array<out AudioDeviceInfo>) { if (SystemClock.uptimeMillis() - since > 1000) later() }
+        override fun onAudioDevicesRemoved(removed: Array<out AudioDeviceInfo>) { later() }
+      }
       try {
-        (ctx.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager).registerDisplayListener(object : DisplayManager.DisplayListener {
-          override fun onDisplayAdded(displayId: Int) { later() }
-          override fun onDisplayRemoved(displayId: Int) { later() }
-          override fun onDisplayChanged(displayId: Int) { later() }
-        }, main)
-        (ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager).registerAudioDeviceCallback(object : AudioDeviceCallback() {
-          // (on registering it is told of the ones that are there: nothing new)
-          override fun onAudioDevicesAdded(added: Array<out AudioDeviceInfo>) { if (SystemClock.uptimeMillis() - since > 1000) later() }
-          override fun onAudioDevicesRemoved(removed: Array<out AudioDeviceInfo>) { later() }
-        }, main)
+        val dm = ctx.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
+        val am = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        unwatch = {
+          dm.unregisterDisplayListener(screens)
+          am.unregisterAudioDeviceCallback(sounds)
+          main.removeCallbacks(changed)
+        }
+        dm.registerDisplayListener(screens, main)
+        am.registerAudioDeviceCallback(sounds, main)
       } catch (_: Throwable) {}
     }
+  }
+
+  /** React started over (the TV's font size changed): the next module watches, this one is done. */
+  override fun invalidate() {
+    main.post {
+      watching = true
+      unwatch?.invoke()
+      unwatch = null
+    }
+    super.invalidate()
   }
 
   @ReactMethod fun addListener(name: String) {}
@@ -286,7 +307,8 @@ class AvModule(private val ctx: ReactApplicationContext) : ReactContextBaseJavaM
       val cur = display.mode
       val now = ModePick.Mode(cur.modeId, cur.physicalWidth, cur.physicalHeight, cur.refreshRate)
       val modes = display.supportedModes.map { ModePick.Mode(it.modeId, it.physicalWidth, it.physicalHeight, it.refreshRate) }
-      val pick = ModePick.choose(now, modes, fps.toFloat())
+      if (act.window.attributes.preferredDisplayModeId == 0) ownMode = cur.modeId
+      val pick = ModePick.choose(now, modes, fps.toFloat(), ownMode)
       if (pick == null) {
         val why = if (ModePick.fit(cur.refreshRate, fps.toFloat()) >= 0) "the screen already shows ${cur.refreshRate} Hz" else "no mode for $fps fps"
         return@post promise.resolve(result(false, why))

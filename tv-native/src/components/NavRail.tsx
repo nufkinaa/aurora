@@ -31,7 +31,7 @@ import Focusable from './Focusable';
 import Icon, {IconName} from './Icon';
 import {useApp} from '../AppContext';
 import {getAuthMode} from '../api';
-import {afterFocusLeaves, atLeftEdge, captureFocus, clearRailOpener, focusJustMoved, noteOwnFocusMove, noteRail, pressMovedFocus, setRailOpener, useTVKeys} from '../focus';
+import {afterFocusLeaves, atLeftEdge, captureFocus, clearRailOpener, noteOwnFocusMove, noteRail, pressMovedFocus, setRailOpener, useTVKeys} from '../focus';
 import {goSection, useMe, useNewUnseen, NAV_SECTIONS, NavSection} from '../navSection';
 import {canNavigate} from '../navLock';
 import {openActions} from '../overlay';
@@ -64,7 +64,8 @@ const ROWS_AT_ONCE = 2;
 const REST_MS = 900;
 const NEXT_MS = 80;
 
-export default function NavRail({
+// (a title's page draws itself four times and more while it comes: the menu is the same all along)
+export default React.memo(function NavRail({
   active,
   disabled,
 }: {
@@ -94,7 +95,7 @@ export default function NavRail({
   // How many of the panel's rows are made already.
   const [made, setMade] = useState(0);
   // Who had focus before the rail took it, so closing can give it straight back.
-  const restore = useRef<(() => void) | null>(null);
+  const restore = useRef<ReturnType<typeof captureFocus> | null>(null);
   // The panel's focusables, for the wrap at either end.
   const items = useRef<NodeRef[]>([]);
   const at = useRef(0);
@@ -129,13 +130,13 @@ export default function NavRail({
   // way the panel closes — RIGHT, Back, blur, navigation — retracts it.
   useEffect(() => {
     if (!open || closing) return;
-    noteRail(true);
+    noteRail(true, restore.current, close);
     return () => {
       noteRail(false);
       leaveSections();
       dropPageAhead();
     };
-  }, [open, closing]);
+  }, [open, closing, close]);
 
   const onTV = useCallback(
     (evt: {eventType: string}) => {
@@ -145,21 +146,21 @@ export default function NavRail({
         // LEFT from the leftmost focusable of the page. Anywhere else the press
         // is the page's own business and the platform has already moved focus.
         //
-        // focusJustMoved: NOT if this very press is the one that carried focus
+        // NOT if this very press is the one that carried focus
         // to the edge. The native focus move and this JS event race, and when
         // the focus event wins, `atLeftEdge()` is already true for the press
         // that landed there — so one press both moved a card AND opened the
         // rail (the reported "one press acts twice near the side panel"). A
         // press made FROM the edge moves no focus and passes untouched.
-        // 120ms: wide enough to cover the native-focus-event → JS-key-event gap
+        // 120ms, of any move: wide enough to cover the native-focus-event → JS-key-event gap
         // of one press, narrow enough that a deliberate two-key sequence
         // (DOWN, then LEFT toward the rail) is not swallowed — and closing a
         // trap (picker, panel, the rail itself) restores focus, which also
         // stamps the clock, so a long window made LEFT briefly deaf after
-        // every dismissal.
-        // pressMovedFocus: the same, for a key held longer than 120ms — JS
-        // only hears the key come UP, the focus engine moved on its way down.
-        if (t === 'left' && atLeftEdge() && !focusJustMoved(120) && !pressMovedFocus()) {
+        // every dismissal. For a key held longer the ORDER of the two answers.
+        // (A press that found nowhere to go is told as it goes down, and is
+        // neither: the rail comes without waiting for the key to come up.)
+        if (t === 'left' && atLeftEdge() && !pressMovedFocus(120)) {
           restore.current = captureFocus();
           noteOwnFocusMove();
           setOpen(true);
@@ -181,7 +182,7 @@ export default function NavRail({
       // wrap fired on top of it and the press landed on the profile pill, with
       // Search reachable only by wrapping the other way (Mi TV, 2026-10-06).
       // A press made AT the end moves no focus and wraps as before.
-      if (focusJustMoved(120) || pressMovedFocus()) return;
+      if (pressMovedFocus(120)) return;
       const to = t === 'up' && at.current === 0 ? rows.length - 1 : t === 'down' && at.current === rows.length - 1 ? 0 : -1;
       if (to < 0 || !items.current[to]?.requestTVFocus) return;
       noteOwnFocusMove();
@@ -216,14 +217,15 @@ export default function NavRail({
     }
   }, [live, open, instantClose]);
 
+  // (sliding out, it is shut already: Back is the page's)
   useEffect(() => {
-    if (!open || !live) return;
+    if (!open || closing || !live) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       close();
       return true;
     });
     return () => sub.remove();
-  }, [open, live, close]);
+  }, [open, closing, live, close]);
 
   // (a page under another one keeps none)
   useEffect(() => {
@@ -244,31 +246,23 @@ export default function NavRail({
   if (disabled) return null;
 
   const go = (key: Item['key']) => {
-    // Somebody else: asked once, or one press too many leaves the profile. (On a server where everybody
-    // signs in, this TV signs out for it.)
     if (key === 'profile' && !me?.kids) {
-      const signs = getAuthMode() === 'closed';
       close();
-      afterFocusLeaves(() =>
-        openActions({
-          title: 'Somebody else?',
-          sub: signs ? 'This TV signs out first. Coming back takes the code or your password.' : undefined,
-          items: [
-            {label: signs ? 'Sign out' : 'Choose who is watching', onPress: switchProfile},
-            {label: `Stay as ${me?.name || 'you are'}`, onPress: () => {}},
-          ],
-        }),
-      );
+      afterFocusLeaves(() => askWhoElse(me?.name, switchProfile));
       return;
     }
-    // Do NOT restore focus on the way out: this screen is being left. Restoring
-    // would hand focus to an element that is about to unmount.
+    if (key === 'wrapped') {
+      if (!canNavigate(navigation as never)) return close();
+      (navigation as unknown as {push: (name: string) => void}).push('Wrapped');
+    } else if (key !== 'profile') {
+      // (already there: the menu shuts as with RIGHT, and the page has its focus back)
+      if (!goSection(navigation as never, active, key)) return close();
+      // (Children mode: nobody switches; leaving it, with the passcode, is the way back)
+    } else (navigation as {navigate: (name: string) => void}).navigate('ChildMode');
+    // The page is left with its focus where it was: that is what it, and the system, come back to.
+    restore.current?.();
     restore.current = null;
     instantClose();
-    if (key === 'wrapped') canNavigate(navigation as never) && (navigation as unknown as {push: (name: string) => void}).push('Wrapped');
-    else if (key !== 'profile') goSection(navigation as never, active, key);
-    // (Children mode: nobody switches; leaving it, with the passcode, is the way back)
-    else (navigation as {navigate: (name: string) => void}).navigate('ChildMode');
   };
 
   now.current = {
@@ -318,7 +312,7 @@ export default function NavRail({
       ) : null}
     </>
   );
-}
+});
 const ALL = 99;
 type RowDoes = {node: (i: number, n: NodeRef) => void; focused: (i: number, on: boolean) => void; press: (i: number) => void};
 
@@ -340,6 +334,20 @@ const Icons = React.memo(({rows, active, face}: {rows: Item[]; active: NavSectio
     }
   />
 ));
+
+/** Somebody else: asked once, or one press too many leaves the profile. (On a server where everybody signs in,
+ *  this TV signs out for it.) */
+export const askWhoElse = (name: string | undefined, leave: () => void) => {
+  const signs = getAuthMode() === 'closed';
+  openActions({
+    title: 'Somebody else?',
+    sub: signs ? 'This TV signs out first. Coming back takes the code or your password.' : undefined,
+    items: [
+      {label: signs ? 'Sign out' : 'Choose who is watching', onPress: leave},
+      {label: `Stay as ${name || 'you are'}`, onPress: () => {}},
+    ],
+  });
+};
 
 // The same places, closed and open: the mark and the sections at the top, clear of the horizon that
 // crosses the strip on Home and on a title's page; Settings and the profile at the foot.

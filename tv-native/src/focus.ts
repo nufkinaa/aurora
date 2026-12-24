@@ -5,8 +5,9 @@
 //
 //   1. A LIST THAT REMOUNTS DROPS FOCUS AND NOTHING RECLAIMS IT. Change Browse's
 //      filter and every cell unmounts, including the focused one. Android hands
-//      that focus nowhere, so the screen ends up with nothing lit and the remote
-//      is dead until you happen to press a direction that finds something.
+//      that focus to the first thing on the page (`passFocus` names a better one),
+//      or to nothing that can be seen: nothing is lit and the remote is dead until
+//      you happen to press a direction that finds something.
 //      `noteFocusLost` + `useFocusFallback` close it.
 //
 //   2. `useTVEventHandler` IS GLOBAL. Every mounted handler hears every key —
@@ -15,11 +16,11 @@
 //      gates both, so a component cannot forget.
 //
 //   3. THE LEFT EDGE. Which element holds focus decides whether LEFT belongs to
-//      the page or to the nav rail. Every Focusable writes that on focus, true or
-//      false, so the flag cannot go stale — the per-screen `atTop` refs this
+//      the page or to the nav rail. Every Focusable writes that on focus, and
+//      when it changes under the focus, so the flag cannot go stale — the per-screen `atTop` refs this
 //      replaces were written by only SOME elements, which is exactly how UP
 //      started opening the nav from halfway down a page.
-import React, {useCallback, useContext, useEffect, useRef, useState} from 'react';
+import React, {useCallback, useContext, useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {useTVEventHandler} from 'react-native';
 import {NavigationContext} from '@react-navigation/native';
 import {noteMove} from './settle';
@@ -28,10 +29,14 @@ import {noteMove} from './settle';
 // (View.js:38-57), so this is the shape of a Focusable's native node.
 type FocusNode = {requestTVFocus?: () => void} | null;
 type NodeRef = React.RefObject<FocusNode>;
+type TvEvent = {eventType: string; eventKeyAction?: number | string};
 
 // ---------------------------------------------------------------- who has focus
 
 let held: FocusNode = null;
+// What the app gives the focus back to, until Android says that it has it: a page left in the same breath
+// (Details in the sheet of a held card) was left there.
+let coming: FocusNode = null;
 // Starts TRUE so a screen whose focus has not landed anywhere yet still yields
 // LEFT to the rail — §6.4's contract is that the rail is reachable even from a
 // screen with nothing focusable.
@@ -54,9 +59,11 @@ let pressMoveSeq = 0;
 let keySeq = 0;
 let prevKeySeq = 0;
 let lastKeyEvt: unknown = null;
-let lastKeyAt = 0;
-// Shorter than any gap a hand leaves between releasing a key and pressing the next.
-const SAME_PRESS_MS = 40;
+// JS hears a press as its key comes UP, and an arrow with nowhere to go already as it goes DOWN
+// (MainActivity.arrowIsStuck): that one is acted on, and its key-up is `spent`.
+let goesDown = false;
+let wentDown: string | null = null;
+let spent = false;
 // The app is about to move focus itself (the rail opening, a trap or the rail
 // handing focus back): the next move, if it comes at once, is not a press's.
 let ownMoveUntil = 0;
@@ -73,14 +80,17 @@ export const noteFocus = (node: FocusNode, edgeLeft: boolean, edgeRight = false)
     noteMove();
     for (const f of fallbacks) if (f.was && f.live()) f.was = null;
     if (now < ownMoveUntil) ownMoveUntil = 0;
-    // A move that lands right behind a key event is that key's own: an injected
-    // key (adb, a phone remote) goes down and up in the same millisecond, and
-    // its key-up can reach JS before the focus event does. Booked under that
-    // key, it does not make the NEXT press look like the one that arrived.
-    else if (now - lastKeyAt < SAME_PRESS_MS) pressMoveSeq = keySeq;
     else pressMoveSeq = ++seq;
   }
   held = node;
+  coming = null;
+  heldEdgeLeft = edgeLeft;
+  heldEdgeRight = edgeRight;
+};
+
+/** The same element at another edge: the list it stands in got shorter or longer under the focus. */
+export const noteEdges = (node: FocusNode, edgeLeft: boolean, edgeRight: boolean) => {
+  if (node !== held) return;
   heldEdgeLeft = edgeLeft;
   heldEdgeRight = edgeRight;
 };
@@ -132,20 +142,29 @@ export const focusJustMoved = (withinMs: number) =>
  *  press's: that bounds what a focus move the app did not announce (a screen's
  *  first focus, Android's own restore after BACK) can cost — one press, made
  *  within PRESS_MS of it. The moves the app makes itself and announces
- *  (noteOwnFocusMove) cost nothing. */
-export const pressMovedFocus = () =>
-  pressMoveSeq > prevKeySeq && Date.now() - lastFocusMoveAt < PRESS_MS;
+ *  (noteOwnFocusMove) cost nothing.
+ *
+ *  An arrow that found nowhere to go is told as it goes DOWN: it moved nothing,
+ *  whatever moved just before.
+ *
+ *  `any`: true as well while any move, also the app's own, is younger than this. */
+export const pressMovedFocus = (any = 0) => {
+  const age = Date.now() - lastFocusMoveAt;
+  return !goesDown && (age < any || (pressMoveSeq > prevKeySeq && age < PRESS_MS));
+};
 const PRESS_MS = 600;
 
 /** Every key event JS hears takes a ticket, once (the same event object goes
  *  to every mounted handler). Called by useTVKeys before its gates, so a key
  *  that a trap swallows still counts as "a key came after that focus move". */
-export const noteKey = (evt: unknown) => {
+export const noteKey = (evt: TvEvent) => {
   if (evt === lastKeyEvt) return;
   lastKeyEvt = evt;
+  goesDown = Number(evt.eventKeyAction) === 0;
+  spent = Number(evt.eventKeyAction) === 1 && evt.eventType === wentDown;
+  wentDown = goesDown ? evt.eventType : null;
   prevKeySeq = keySeq;
   keySeq = ++seq;
-  lastKeyAt = Date.now();
 };
 
 /** Where on the screen the element in focus stands. False: nothing has it, and `then` is not called. */
@@ -161,12 +180,22 @@ export const focusedBox = (then: (x: number, y: number, w: number, h: number) =>
  *  platform decide instead sent focus to the topmost focusable on the page. */
 export const captureFocus = () => {
   const node = held;
-  return () => {
-    if (node?.requestTVFocus) {
-      if (node !== held) noteOwnFocusMove();
-      node.requestTVFocus();
+  const back = () => {
+    if (!node?.requestTVFocus) return;
+    if (node !== held) {
+      noteOwnFocusMove();
+      coming = node;
     }
+    node.requestTVFocus();
   };
+  back.node = node;
+  return back;
+};
+
+/** `from` leaves the page: when it is what holds focus, `to` gets it. Android by itself gives it to the first
+ *  thing on the page, whatever that is, and then nobody has lost it as far as `noteFocusLost` can tell. */
+export const passFocus = (from: FocusNode | undefined, to: () => FocusNode) => {
+  if (from && from === held) setTimeout(() => to()?.requestTVFocus?.(), 0);
 };
 
 /** Runs `fn` once focus has left the element that holds it now — or after `maxMs`, whatever
@@ -244,7 +273,7 @@ export function useFocusFallback(ref: NodeRef) {
     const entry: Fallback = {ref, live: () => (nav ? nav.isFocused() : true), was: null};
     fallbacks.push(entry);
     const off = nav?.addListener('blur', () => {
-      entry.was = held;
+      entry.was = under || coming || held;
     });
     return () => {
       off?.();
@@ -287,18 +316,17 @@ export function useListClaim(key: string, ready: boolean) {
 // keys while it is up: its focus containment is native-only (TVFocusGuideView
 // traps), which JS handlers cannot see.
 let railOpenCount = 0;
-// Who wants to hear the rail open and close. Home's hero trailer is the first
-// listener: it used to check `railOpen()` only before STARTING, so a trailer
-// already running kept playing behind the open rail (Mi TV, 2026-10-09).
-const railOpenFns = new Set<() => void>();
-const railCloseFns = new Set<() => void>();
-export const noteRail = (open: boolean) => {
-  const was = railOpenCount > 0;
-  railOpenCount += open ? 1 : -1;
-  if (railOpenCount < 0) railOpenCount = 0;
-  const now = railOpenCount > 0;
-  if (now !== was) (now ? railOpenFns : railCloseFns).forEach(fn => fn());
+// What it lies over: what held the focus as it opened. Another page can come from outside then (the
+// microphone key, a film sent from a phone), and the way back is to that, not to a row of the rail.
+let under: FocusNode = null;
+let shut: (() => void) | null = null;
+export const noteRail = (open: boolean, over: {node: FocusNode} | null = null, close: (() => void) | null = null) => {
+  railOpenCount = Math.max(0, railOpenCount + (open ? 1 : -1));
+  under = over && over.node;
+  shut = close;
 };
+/** From outside the page: the phone's Home key. */
+export const closeRail = () => shut?.();
 export const railOpen = () => railOpenCount > 0;
 
 // The live rail registers how to open itself, so a screen can summon it from a
@@ -321,6 +349,13 @@ export const requestRailOpen = () => {
 };
 
 let traps = 0;
+/** Did this come on its page while a panel was up over it? Then it leaves the focus where it is. (A page made
+ *  ahead, pageAhead.ts, is under no panel: it takes the focus as it comes on.) */
+export const useUnderPanel = () => {
+  const nav = useContext(NavigationContext);
+  const [under] = useState(() => traps > 0 && (!nav || nav.isFocused()));
+  return under;
+};
 
 /** A focus trap, both halves of it — §5.8(a), which is the site's own
  *  `pushScope`/`popScope` (`public/js/focus.js:15-19`).
@@ -332,42 +367,25 @@ let traps = 0;
  *  Android to pick, and Android picked "Surprise me" in the opposite corner of
  *  the screen. */
 export function useKeyTrap(active: boolean) {
+  // Captured on the way in, while the opener still holds focus: a LAYOUT effect,
+  // for the trap's own content claims it from a native event or, a text field
+  // (Field.tsx), from an effect of its own — and those run before this one's.
+  const opener = useRef<() => void>(null);
+  useLayoutEffect(() => {
+    if (active) opener.current = captureFocus();
+  }, [active]);
   useEffect(() => {
     if (!active) return;
     traps++;
-    // Captured on the way in, while the opener still holds focus: the trap's own
-    // content claims focus from a native event, which lands after this effect.
-    const restore = captureFocus();
     return () => {
       traps--;
-      restore();
+      opener.current?.();
     };
   }, [active]);
 }
 
-// One press, one event. react-native-tvos reports a D-pad press TWICE on
-// Android — once when the key goes down (eventKeyAction 0) and once when it
-// comes up (1) — and a handler that acts on both moves two steps for one
-// press. Seen on a touchpad remote ("sometimes two clicks", elia,
-// 2026-10-08): a swipe's down and up arrive far enough apart to read as two
-// presses. The key-down is acted on (it is the one the native focus engine
-// moves on, so the app and the system agree); the key-up is ignored when its
-// key-down was seen a moment ago, and honoured only when it was not (an
-// input path that reports only key-ups keeps working).
-const lastDown = new Map<string, number>();
-export function acceptTvEvent(evt: {eventType: string; eventKeyAction?: number | string}): boolean {
-  const action = Number(evt.eventKeyAction);
-  const now = Date.now();
-  if (action === 0) {
-    lastDown.set(evt.eventType, now);
-    return true;
-  }
-  if (action === 1) {
-    const down = lastDown.get(evt.eventType) || 0;
-    return now - down > 1500;
-  }
-  return true;
-}
+/** One press, one event: not the key-up of a press that was acted on as it went down. (After noteKey.) */
+export const acceptTvEvent = () => !spent;
 
 /** A global key handler with the two gates every one of them needs: this screen
  *  must be the live one, and no trap may be up. `deaf` is for a component that
@@ -379,10 +397,10 @@ export function useTVKeys(
   const live = useIsLive();
   const deaf = !!opts?.deaf;
   const onTV = useCallback(
-    (evt: {eventType: string; eventKeyAction?: number | string}) => {
+    (evt: TvEvent) => {
       noteKey(evt);
       if (!live || deaf || traps > 0) return;
-      if (!acceptTvEvent(evt)) return;
+      if (!acceptTvEvent()) return;
       handler(evt);
     },
     [live, deaf, handler],

@@ -37,6 +37,7 @@
 // Nothing is stored: a box is judged fresh every launch, so an update that
 // makes it faster is noticed.
 import {AppState, NativeEventEmitter, NativeModules, Platform} from 'react-native';
+import {forgetDrawn} from './blur';
 import {track} from './usage';
 import {versionCode} from './nativeUi';
 
@@ -124,15 +125,19 @@ export function glance() {
   return () => void (looks = 0);
 }
 
-/** Time ~150 frames once (a few seconds); mark the session lite if they are slow. */
-export function measureOnce() {
+/** Time ~150 frames of Home once (a few seconds); mark the session lite if they are slow. Returns what to
+ *  call when Home is left: not done by then, it starts over at the next visit. (A film that opened meanwhile
+ *  sets the TV to 24 pictures a second: that was read as a box too slow for the trailers.) */
+export function measureOnce(): () => void {
   // (lite, as before; and Home's frames through the frame monitor for low-RAM)
   measureHome();
-  if (measuring || judged || lite) return;
+  if (measuring || judged || lite) return () => {};
   measuring = true;
   const deltas: number[] = [];
   let last = 0;
+  let left = false;
   const tick = (t: number) => {
+    if (left) return;
     if (last) deltas.push(t - last);
     last = t;
     if (deltas.length < 150) {
@@ -145,6 +150,11 @@ export function measureOnce() {
     judged = true;
   };
   requestAnimationFrame(tick);
+  return () => {
+    if (left || deltas.length >= 150) return;
+    left = true;
+    measuring = false;
+  };
 }
 
 // ---- the decoded-picture caches ---------------------------------------------
@@ -162,6 +172,7 @@ export const readsAloud = async (): Promise<boolean> => {
 export const clearImageMemory = () => {
   try {
     native?.clearMemoryCaches();
+    forgetDrawn();
   } catch {}
 };
 
@@ -313,6 +324,7 @@ if (native) {
   try {
     new NativeEventEmitter(NativeModules.AuroraDevice).addListener('AuroraTrimMemory', (e: {level?: number}) => {
       const level = Number(e?.level) || 0;
+      if (level >= TRIM_RUNNING_CRITICAL) forgetDrawn(); // (MainApplication.kt has just emptied the pictures' memory)
       // running critically low while ON screen: switch to the economies for the
       // rest of the session (the UI_HIDDEN and background levels are handled
       // natively: Fresco's caches are emptied, MainApplication.kt)

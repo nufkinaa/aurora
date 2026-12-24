@@ -16,14 +16,20 @@ import Pic from '../components/Pic';
 import {Clock, Seats} from '../components/Room';
 import {Empty, ErrorState} from '../components/States';
 import VoteDeck from '../components/VoteDeck';
-import {artSrc, getBaseUrl, HeroItem} from '../api';
+import {api, artSrc, getActiveProfile, getBaseUrl, HeroItem} from '../api';
+import {artFirst} from '../artPrefetch';
+import {heroArt, logoArt} from '../cardArt';
 import {afterFocusLeaves, noteOwnFocusMove, useFocusFallback} from '../focus';
 import {currentPick, forLine, GroupCard, GroupSession, GroupSettings, hasNextPick, joinedLine, joinUrl, playLabel, playsHere, screenOf, seenLine, toggleVibe} from '../groupPick';
 import {groupApi, playTarget} from '../groupPickApi';
 import {cardFacts, isTie, pickSays, routeFor, sessionLive, waitingFor} from '../groupPickTv';
+import {ltr} from '../householdRecs';
 import {RootStackParamList} from '../navigation';
-import {ActionItem, openActions, openChoose, overlayOpen} from '../overlay';
+import {ActionItem, closeOverlay, openActions, openChoose, overlayOpen} from '../overlay';
 import {tween, useCalm, useValue} from '../play/anim';
+import {warmStart} from '../playback/ahead';
+import {warmTouch} from '../prefetch';
+import {whenSettled} from '../settle';
 import theme, {useTvMetrics} from '../theme';
 import {showToast} from '../toast';
 import {useGroup} from '../useGroup';
@@ -32,7 +38,8 @@ import {useRouteShown} from '../useRouteShown';
 const {colors, fontSize, motion, radius, spacing} = theme;
 const ARC = require('../assets/arc.png');
 const QR = 184;
-// An OK meant for the page before does not start a film for the whole room.
+// An OK meant for what stood there before does not start a film, or new cards, for the whole room, and ends no
+// round.
 const ARM_MS = 700;
 
 type Main = React.RefObject<{requestTVFocus?: () => void} | null>;
@@ -43,6 +50,7 @@ export default function GroupPick({navigation, route}: NativeStackScreenProps<Ro
     (card: GroupCard) => {
       const to = routeFor(playTarget(card), card);
       if (!to || !navigation.isFocused()) return;
+      if (overlayOpen()) closeOverlay(); // (it would hold the remote over the film)
       if (to.screen === 'Player') navigation.replace('Player', to.params);
       else navigation.replace('Detail', {item: to.params.item as never});
     },
@@ -59,16 +67,18 @@ export default function GroupPick({navigation, route}: NativeStackScreenProps<Ro
 
   const host = !!s?.you?.host;
   const voting = s?.you?.role === 'voter';
-  const step =
-    g.step === 'vibed' && voting && again != null && again === s?.ai?.round
-      ? 'vibe'
-      : g.step === 'waiting' && flying && s?.phase === 'swiping'
-        ? 'swipe' // (the last card is still on its way out)
-        : g.step;
+  const changing = g.step === 'vibed' && voting && again != null && again === s?.ai?.round;
+  const step = changing
+    ? 'vibe'
+    : g.step === 'waiting' && flying && s?.phase === 'swiping'
+      ? 'swipe' // (the last card is still on its way out)
+      : g.step;
+  const armed = useArmed(`${step} ${host}`);
 
   // ---------- leaving
   const close = useCallback(
     (all: boolean) => {
+      if (!navigation.isFocused()) return; // (OK twice, see navLock.ts)
       leave(all);
       if (navigation.canGoBack()) navigation.goBack();
       else navigation.replace('Home');
@@ -82,7 +92,7 @@ export default function GroupPick({navigation, route}: NativeStackScreenProps<Ro
   const more = (items: ActionItem[]) => openActions({title: 'Choose together', items: [...items, ...leaving]});
   const back = useRef<() => boolean>(() => false);
   back.current = () => {
-    if (step === 'vibe' && again != null) {
+    if (changing) {
       setAgain(null);
       return true;
     }
@@ -109,7 +119,7 @@ export default function GroupPick({navigation, route}: NativeStackScreenProps<Ro
   const page = () => {
     if (g.failed === 'closed') return <ErrorState message="That room is closed" detail="Ask for a new code, or start your own." actionLabel="Start one here" edgeLeft={false} onAction={() => g.begin()} />;
     if (g.failed) return <ErrorState message="Can't reach Aurora" detail="Check your connection, or give it a moment." edgeLeft={false} onAction={() => g.begin()} />;
-    if (step === 'closed') return <Empty message="This room is closed" detail={g.closedBecause} actionLabel="Start a new one" edgeLeft={false} onAction={() => g.begin()} />;
+    if (step === 'closed') return <Empty message="This room is closed" detail={ltr(g.closedBecause)} actionLabel="Start a new one" edgeLeft={false} onAction={() => g.begin()} />;
     if (step === 'lobby' || !s) {
       const guest = s ? !host : !!route.params?.code;
       return <Lobby g={g} s={s} main={main} quiet={quiet} guest={guest} voting={voting} swap={swap} letAurora={letAurora} onMore={() => more(!guest && s && s.members.length < 2 ? [add, theirs] : [add])} />;
@@ -124,9 +134,9 @@ export default function GroupPick({navigation, route}: NativeStackScreenProps<Ro
         const only = !host && voting && !g.canUndo; // (nothing else to press)
         return (
           <Said title={waitingFor(s, 'done')} under={<Clock s={s} receivedAt={g.receivedAt} />} s={s}>
-            {host ? <Btn uiId="group.finish" ref={main as never} primary label="Show it now" busy={g.busy === 'finish'} hasTVPreferredFocus={!quiet} onPress={() => run('finish', groupApi.finish)} /> : null}
+            {host ? <Btn uiId="group.finish" ref={main as never} primary label="Show it now" busy={g.busy === 'finish'} hasTVPreferredFocus={!quiet} onPress={armed(() => run('finish', groupApi.finish))} /> : null}
             {host ? <Btn uiId="group.extend" label="One more minute" busy={g.busy === 'extend'} onPress={() => run('extend', groupApi.extend)} /> : null}
-            {!voting ? answerHere : g.canUndo ? <Btn uiId="group.undo" ref={mine} label="Undo" hasTVPreferredFocus={!host && !quiet} onPress={g.undo} /> : null}
+            {!voting ? answerHere : g.canUndo ? <Btn uiId="group.undo" ref={mine} label="Undo" hasTVPreferredFocus={!host && !quiet} onPress={armed(g.undo)} /> : null}
             <Btn uiId="group.more" ref={only ? mine : undefined} label="" icon="more" hasTVPreferredFocus={only && !quiet} onPress={() => more(voting ? [add] : [])} />
           </Said>
         );
@@ -136,7 +146,7 @@ export default function GroupPick({navigation, route}: NativeStackScreenProps<Ro
       case 'nomatch':
         return (
           <Said title="No match this time" under="Nobody said yes to the same one.">
-            <Btn uiId="group.again" ref={main as never} primary label="More movies" busy={g.busy === 'again'} hasTVPreferredFocus={!quiet} onPress={() => run('again', groupApi.again)} />
+            <Btn uiId="group.again" ref={main as never} primary label="More movies" busy={g.busy === 'again'} hasTVPreferredFocus={!quiet} onPress={armed(() => run('again', groupApi.again))} />
             {options?.ai ? <Btn uiId="group.ai" label="Let Aurora choose" busy={g.busy === 'ai'} onPress={letAurora} /> : null}
             <Btn uiId="group.more" label="" icon="more" onPress={() => more([])} />
           </Said>
@@ -146,8 +156,8 @@ export default function GroupPick({navigation, route}: NativeStackScreenProps<Ro
       case 'vibed':
         return (
           <Said title={waitingFor(s, 'vibed')} under={<Clock s={s} receivedAt={g.receivedAt} />} s={s}>
-            {host ? <Btn uiId="group.ask" ref={main as never} primary label="Don't wait" busy={g.busy === 'ask'} hasTVPreferredFocus={!quiet} onPress={() => run('ask', groupApi.ask)} /> : null}
-            {!voting ? answerHere : <Btn uiId="group.vibe.change" ref={mine} label="Change my mood" hasTVPreferredFocus={!host && !quiet} onPress={() => setAgain(s.ai?.round ?? null)} />}
+            {host ? <Btn uiId="group.ask" ref={main as never} primary label="Don't wait" busy={g.busy === 'ask'} hasTVPreferredFocus={!quiet} onPress={armed(() => run('ask', groupApi.ask))} /> : null}
+            {!voting ? answerHere : <Btn uiId="group.vibe.change" ref={mine} label="Change my mood" hasTVPreferredFocus={!host && !quiet} onPress={armed(() => setAgain(s.ai?.round ?? null))} />}
             <Btn uiId="group.more" label="" icon="more" onPress={() => more([films])} />
           </Said>
         );
@@ -161,7 +171,7 @@ export default function GroupPick({navigation, route}: NativeStackScreenProps<Ro
         const here = playsHere(s, g.pressedHere() === c.key);
         const there = screenOf(s);
         return (
-          <Said arc={here} title={c.card.title} under={here ? 'Starting' : `${c.by} pressed Play. ${there ? (there.app === 'tv' ? 'Look at the other TV.' : 'Look at the big screen.') : 'Enjoy.'}`}>
+          <Said arc={here} title={c.card.title} under={here ? 'Starting' : ltr(`${c.by} pressed Play. ${there ? (there.app === 'tv' ? 'Look at the other TV.' : 'Look at the big screen.') : 'Enjoy.'}`)}>
             {here ? <Btn uiId="group.play" icon="play" label="Play" onPress={() => start(c.card)} /> : null}
             <Btn uiId="group.leave" ref={main as never} label="Done" hasTVPreferredFocus={!quiet} onPress={() => close(false)} />
           </Said>
@@ -244,7 +254,7 @@ function Lobby({g, s, main, quiet, guest, voting, swap, letAurora, onMore}: {
           {guest ? "You're in" : 'Choose together'}
         </Text>
         <Text style={styles.sub}>
-          {guest ? `${s?.host?.name || 'Whoever opened it'} starts when everybody is here.` : 'Everybody says yes or no to the same movies, each on their own phone. What you all like wins.'}
+          {guest ? ltr(`${s?.host?.name || 'Whoever opened it'} starts when everybody is here.`) : 'Everybody says yes or no to the same movies, each on their own phone. What you all like wins.'}
         </Text>
         <TVFocusGuideView autoFocus style={styles.wish}>
           {options && s
@@ -264,7 +274,7 @@ function Lobby({g, s, main, quiet, guest, voting, swap, letAurora, onMore}: {
         </TVFocusGuideView>
         <Seats s={s} />
         <Text style={styles.who} numberOfLines={1} accessibilityLiveRegion="polite">
-          {s && s.members.length > 1 ? joinedLine(s) : 'Waiting for the others'}
+          {s && s.members.length > 1 ? ltr(joinedLine(s)) : 'Waiting for the others'}
         </Text>
         {s?.added.length ? (
           <Text style={styles.who} numberOfLines={1}>
@@ -292,16 +302,30 @@ function Lobby({g, s, main, quiet, guest, voting, swap, letAurora, onMore}: {
 
 // ---------------------------------------------------------------- the pick
 const asItem = (c: GroupCard): HeroItem => ({id: c.id || c.imdbId || c.key, imdbId: c.imdbId, title: c.title, type: c.type, year: c.year || undefined, poster: c.poster || null, backdrop: c.backdrop || null}) as HeroItem;
-const useArmed = () => {
-  const [at] = useState(Date.now);
+const useArmed = (what?: boolean | string) => {
+  const since = useRef({what, at: Date.now()});
+  if (since.current.what !== what) since.current = {what, at: Date.now()};
   return (fn: () => void) => () => {
-    if (Date.now() - at >= ARM_MS) fn();
+    if (Date.now() - since.current.at >= ARM_MS) fn();
   };
+};
+
+// What Play opens here is read while they look at the pick: a phone's Play starts it on this TV too.
+const useReady = (s: GroupSession, c?: GroupCard) => {
+  const to = c && playsHere(s, true) ? routeFor(playTarget(c), c) : null;
+  useEffect(() => {
+    if (!to) return;
+    return whenSettled(() => {
+      if (to.screen === 'Detail') return warmTouch(to.params.item as HeroItem);
+      const me = getActiveProfile();
+      const {id} = to.params;
+      if (me) api.state(me).then(st => warmStart(id, me, st.progress?.[id]), () => {});
+    });
+  }, [to && c?.key]); // eslint-disable-line react-hooks/exhaustive-deps
 };
 
 function Result({g, s, main, quiet, onMore, letAurora}: {g: Group; s: GroupSession; main: Main; quiet: boolean; onMore: (items: ActionItem[]) => void; letAurora: (() => void) | null}) {
   const {heroH} = useTvMetrics();
-  const armed = useArmed();
   const calm = useCalm();
   const come = useValue(0);
   useEffect(() => {
@@ -309,8 +333,16 @@ function Result({g, s, main, quiet, onMore, letAurora}: {g: Group; s: GroupSessi
   }, [come, calm]);
   const pick = currentPick(s)!;
   const c = pick.card;
+  const armed = useArmed(pick.key); // (a phone may turn to another one just as Play is pressed)
   const r = s.result!;
   const next = hasNextPick(s);
+  const armedLast = useArmed(next); // (at the last pick "Something else" turns into "More movies" under the finger)
+  useReady(s, c);
+  // ("Something else" shows this one)
+  const after = next ? r.picks[r.index + 1].card : null;
+  useEffect(() => {
+    if (after) return whenSettled(() => artFirst([heroArt(asItem(after)), logoArt(after.imdbId || null)]));
+  }, [after?.key]); // eslint-disable-line react-hooks/exhaustive-deps
   const rest = r.picks.map((p, i) => ({p, i})).filter(({i}) => i !== r.index);
   const note = isTie(r) ? 'It was a tie. The stars decided.' : seenLine(c.seenBy);
   const again = () => g.run('again', groupApi.again);
@@ -334,7 +366,7 @@ function Result({g, s, main, quiet, onMore, letAurora}: {g: Group; s: GroupSessi
           {next ? (
             <Btn uiId="group.next" label="Something else" busy={g.busy === 'next'} onPress={() => g.run('next', code => groupApi.pick(code, r.index + 1))} />
           ) : (
-            <Btn uiId="group.again" label="More movies" busy={g.busy === 'again'} onPress={again} />
+            <Btn uiId="group.again" label="More movies" busy={g.busy === 'again'} onPress={armedLast(again)} />
           )}
           <Btn uiId="group.more" label="" icon="more" onPress={() => onMore(others)} />
         </TVFocusGuideView>
@@ -406,6 +438,8 @@ function Found({g, s, main, quiet, letAurora, onMore}: {g: Group; s: GroupSessio
   const armed = useArmed();
   const picks = (s.ai?.picks || []).slice(0, 3);
   const none = !picks.length;
+  const [on, setOn] = useState(0); // (the pick whose Play is in focus)
+  useReady(s, picks[on]?.card);
   const everybody = s.members.filter(m => m.role === 'voter').length;
   const other = (
     <>
@@ -446,10 +480,10 @@ function Found({g, s, main, quiet, letAurora, onMore}: {g: Group; s: GroupSessio
                 </View>
               </View>
               <Text style={styles.oneWhy} numberOfLines={3}>
-                {p.why}
+                {ltr(p.why)}
               </Text>
               <View style={styles.onePlay}>
-                <Btn uiId="group.play" ref={i ? undefined : (main as never)} primary={!i} icon="play" label={playLabel(s)} hasTVPreferredFocus={!i && !quiet} onPress={armed(() => g.play(p.key))} />
+                <Btn uiId="group.play" ref={i ? undefined : (main as never)} primary={!i} icon="play" label={playLabel(s)} hasTVPreferredFocus={!i && !quiet} onFocusChange={f => f && setOn(i)} onPress={armed(() => g.play(p.key))} />
               </View>
             </View>
           );

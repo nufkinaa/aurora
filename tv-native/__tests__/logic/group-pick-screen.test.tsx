@@ -18,9 +18,14 @@ jest.mock('react-native', () => ({
 }));
 jest.mock('react-native-svg', () => ({__esModule: true, default: 'Svg', Circle: 'Circle', Defs: 'Defs', LinearGradient: 'LinearGradient', Stop: 'Stop'}));
 jest.mock('react-native-qrcode-svg', () => ({__esModule: true, default: 'QRCode'}));
+const mockDrawn: string[] = []; // whose faces were drawn
 const host = (name: string) => () => {
   const R = jest.requireActual('react');
-  return {__esModule: true, default: (p: Record<string, unknown>) => R.createElement(name, p, p.children as never), Say: 'Text', Wrong: 'Text'};
+  const Host = (p: Record<string, unknown>) => {
+    if (name === 'Face') mockDrawn.push(p.name as string);
+    return R.createElement(name, p, p.children as never);
+  };
+  return {__esModule: true, default: Host, Say: 'Text', Wrong: 'Text'};
 };
 for (const name of ['Btn', 'Focusable', 'Icon', 'Sheet', 'Field', 'Line', 'Pic', 'Face']) jest.doMock(`../../src/components/${name}`, () => host(name)());
 jest.mock('../../src/components/HomeHero', () => {
@@ -43,10 +48,25 @@ jest.mock('../../src/overlay', () => ({
   openActions: (o: Panel) => (mockPanel.up = o),
   openChoose: (o: Panel) => (mockPanel.up = o),
   overlayOpen: () => !!mockPanel.up,
+  closeOverlay: () => (mockPanel.up = null),
 }));
-jest.mock('../../src/api', () => ({artSrc: () => ({src: null}), getBaseUrl: () => 'https://nufurora.com'}));
+jest.mock('../../src/api', () => ({
+  artSrc: (u?: string) => ({src: u ? {uri: u} : null}),
+  getBaseUrl: () => 'https://nufurora.com',
+  getActiveProfile: () => 'elia',
+  api: {state: async () => ({progress: {'lib-a': {position: 600, duration: 6000}}})},
+}));
+const mockReady = jest.fn(); // what Play opens, read before the press
+jest.mock('../../src/playback/ahead', () => ({warmStart: async (id: string, _who: string, saved?: {position: number}) => mockReady(id, saved?.position)}));
+jest.mock('../../src/prefetch', () => ({warmTouch: (i: {id: string}) => mockReady(i.id)}));
+jest.mock('../../src/cardArt', () => ({heroArt: (i: {id: string}) => ({uri: `/hero/${i.id}`}), logoArt: (id: string | null) => (id ? {uri: `/logo/${id}`} : null)}));
+const mockAhead: string[] = []; // the pictures asked for before anything draws them
+jest.mock('../../src/artPrefetch', () => {
+  const ask = (l: ({uri: string} | null)[]) => mockAhead.push(...l.filter(Boolean).map(s => s!.uri));
+  return {artNow: ask, artFirst: ask};
+});
 jest.mock('../../src/useRouteShown', () => ({useRouteShown: () => {}}));
-const mockKeys = new Set<(e: {eventType: string}) => void>();
+const mockKeys = new Set<(e: {eventType: string; eventKeyAction?: number}) => void>();
 jest.mock('../../src/focus', () => ({
   useFocusFallback: () => {},
   noteOwnFocusMove: () => {},
@@ -102,7 +122,7 @@ jest.mock('../../src/groupPickApi', () => ({
     live.code = code;
     live.push = take as never;
     live.lost = onLost;
-    return {stop: () => live.stopped++, refresh: () => {}, take, receivedAt: () => Date.now()};
+    return {stop: () => live.stopped++, refresh: () => {}, told: () => {}, take, receivedAt: () => Date.now()};
   },
   playTarget: (c: {id?: string; imdbId?: string; type: string}) =>
     c.id ? {kind: 'library', id: c.id, type: c.type} : c.imdbId ? {kind: 'discover', imdbId: c.imdbId, type: c.type} : null,
@@ -151,7 +171,9 @@ const flush = () => act(async () => {
 const wait = (ms: number) => act(async () => {
   await new Promise<void>(res => setTimeout(() => res(), ms));
 });
-const words = () => r.root.findAll(n => (n.type as unknown) === 'Text').map(n => [].concat(n.props.children).filter(c => typeof c === 'string').join(''));
+// (without the mark that keeps a line with a Hebrew name running from the left)
+const words = () => written().map(w => w.replace(/^\u200e/, ''));
+const written = () => r.root.findAll(n => (n.type as unknown) === 'Text').map(n => [].concat(n.props.children).filter(c => typeof c === 'string').join(''));
 const all = (id: string) => r.root.findAll(n => ['Btn', 'Focusable'].includes(n.type as never) && n.props.uiId === id);
 const one = (id: string) => {
   expect({id, count: all(id).length}).toEqual({id, count: 1});
@@ -168,7 +190,7 @@ const choose = async (label: string) => {
   await act(async () => it.onPress());
   await flush();
 };
-const remote = (key: string) => act(async () => [...mockKeys].forEach(fn => fn({eventType: key})));
+const remote = (key: string, eventKeyAction?: number) => act(async () => [...mockKeys].forEach(fn => fn({eventType: key, eventKeyAction})));
 const back = async () => {
   let took = false;
   await act(async () => {
@@ -199,6 +221,7 @@ beforeEach(() => {
   mockKeys.clear();
   mockPanel.up = null;
   live.stopped = 0;
+  mockAhead.length = 0;
   rev = 1;
   mockGroup.options.mockResolvedValue(OPTIONS);
   mockGroup.vote.mockResolvedValue({ok: true, answered: 1, of: 2});
@@ -242,6 +265,9 @@ test('Start waits for somebody; a room of one TV is never stuck; somebody joinin
   expect(one('group.finish').props.hasTVPreferredFocus).toBe(true);
   expect(all('group.votehere')).toHaveLength(1);
   mockGroup.finish.mockResolvedValue({session: resultOf()});
+  await press('group.finish'); // (OK pressed twice: it was meant for Start)
+  expect(mockGroup.finish).not.toHaveBeenCalled();
+  await wait(720);
   await press('group.finish');
   expect(words()).toEqual(expect.arrayContaining(['Alpha', '1 of 1 said yes']));
 });
@@ -261,10 +287,52 @@ test('Play: not by an OK meant for the page before; then it starts the library f
   expect(nav.replace).toHaveBeenCalledTimes(1);
 });
 
+test('a phone turns to another film just as Play is pressed here: that one is not started', async () => {
+  await open(resultOf());
+  await wait(720);
+  const second = resultOf();
+  second.result!.index = 1;
+  await push(second);
+  mockGroup.choose.mockResolvedValue({session: resultOf()});
+  await press('group.play'); // (it was meant for Alpha)
+  expect(mockGroup.choose).not.toHaveBeenCalled();
+  await wait(720);
+  await press('group.play');
+  expect(mockGroup.choose).toHaveBeenCalledWith('AB7K', 'b');
+});
+
 test("a phone pressed Play: the TV, the room's screen, opens it by itself (a catalogue series: its page)", async () => {
   await open(resultOf());
   await push(session({phase: 'chosen', members: [TV, DANA], chosen: {key: 'b', by: 'Dana', card: CARD_B}}));
   expect(nav.replace).toHaveBeenCalledWith('Detail', {item: expect.objectContaining({id: 'tt2', imdbId: 'tt2', type: 'show', source: 'stream'})});
+});
+
+test('the pick is looked at: what Play opens here is read, and the picture Something else would show', async () => {
+  await open(resultOf());
+  expect(mockReady).not.toHaveBeenCalled(); // (not while the page comes)
+  await wait(330);
+  expect(mockReady.mock.calls).toEqual([['lib-a', 600]]);
+  expect(mockAhead).toEqual(['/hero/tt2', '/logo/tt2']);
+  const second = resultOf();
+  second.result!.index = 1;
+  await push(second);
+  await wait(330);
+  expect(mockReady.mock.calls).toEqual([['lib-a', 600], ['tt2']]);
+  act(() => r.unmount());
+  // another TV is the room's screen: it would play there, so nothing is read here
+  mockReady.mockClear();
+  await open(resultOf({you: VOTER, members: [{...TV, role: 'voter'}, {...DANA, role: 'screen', app: 'tv'}]}));
+  await wait(330);
+  expect(mockReady).not.toHaveBeenCalled();
+});
+
+test('a panel that is open when a phone presses Play does not stay over the film', async () => {
+  await open(resultOf());
+  await back();
+  expect(mockPanel.up!.title).toBe('Leave this room?');
+  await push(session({phase: 'chosen', members: [TV, DANA], chosen: {key: 'a', by: 'Dana', card: CARD_A}}));
+  expect(nav.replace).toHaveBeenCalledWith('Player', {id: 'lib-a', title: 'Alpha'});
+  expect(mockPanel.up).toBeNull();
 });
 
 test('Something else is the next pick; at the last one, more films', async () => {
@@ -276,6 +344,9 @@ test('Something else is the next pick; at the last one, more films', async () =>
   expect(mockGroup.pick).toHaveBeenCalledWith('AB7K', 1);
   expect(words()).toContain('Beta');
   mockGroup.again.mockResolvedValue({session: swiping()});
+  await press('group.again'); // (OK pressed twice: it was meant for "Something else")
+  expect(mockGroup.again).not.toHaveBeenCalled();
+  await wait(720);
   await press('group.again');
   expect(mockGroup.again).toHaveBeenCalledWith('AB7K');
 });
@@ -318,6 +389,64 @@ test('the TV answers too: OK or RIGHT is yes, LEFT no, DOWN maybe; Undo brings t
   expect(words()).toContain('Waiting for Dana');
   await remote('right'); // nothing left to answer: nothing happens
   expect(mockGroup.vote).toHaveBeenCalledTimes(4);
+});
+
+test('the posters after the next one are asked for before an answer brings them up', async () => {
+  const deck = ['a', 'b', 'c', 'd', 'e', 'f'].map(k => ({key: k, title: k, type: 'movie' as const, lib: false, poster: `/${k}.jpg`}));
+  await open(swiping({you: VOTER, members: [{...TV, role: 'voter'}, DANA], voters: 2, deck}));
+  expect(part('Image').map(i => i.props.source.uri)).toEqual(['/b.jpg', '/a.jpg']); // (drawn: this one and the next)
+  expect(mockAhead).toEqual(['/c.jpg', '/d.jpg', '/e.jpg']);
+  await act(async () => part('Focusable')[0].props.onPress());
+  expect(mockAhead.slice(3)).toEqual(['/d.jpg', '/e.jpg', '/f.jpg']);
+});
+
+test('an arrow held a little too long is one answer (Android names it anew, and once more as it comes up)', async () => {
+  await open(swiping({you: VOTER, members: [{...TV, role: 'voter'}, DANA], voters: 2}));
+  await act(async () => part('Focusable')[0].props.onFocusChange(true));
+  await remote('longRight', 0);
+  await remote('longRight', 1);
+  expect(mockGroup.vote.mock.calls).toEqual([['AB7K', 'a', 'yes']]);
+  await remote('longDown', 0);
+  expect(mockGroup.vote).toHaveBeenLastCalledWith('AB7K', 'b', 'maybe');
+});
+
+test('OK on the last card, and once more: the round goes on for the others, and the answer stays', async () => {
+  const room = (host: boolean) => swiping({you: {...VOTER, host}, members: [{...TV, role: 'voter'}, DANA], voters: 2, deck: [CARD_A]});
+  for (const host of [true, false]) {
+    await open(room(host));
+    await act(async () => part('Focusable')[0].props.onPress());
+    await flush();
+    expect(words()).toContain('Waiting for Dana');
+    await press(host ? 'group.finish' : 'group.undo'); // (what has the focus now)
+    expect(mockGroup.finish).not.toHaveBeenCalled();
+    expect(mockGroup.vote.mock.calls).toEqual([['AB7K', 'a', 'yes']]);
+    mockGroup.vote.mockClear();
+    act(() => r.unmount());
+  }
+});
+
+test('no match, as the round is ended here: the OK that ended it deals no new cards', async () => {
+  await open(swiping());
+  await wait(720);
+  mockGroup.finish.mockResolvedValue({session: resultOf({result: {method: 'none', index: 0, at: 0, why: 'host', picks: []}})});
+  await press('group.finish');
+  await press('group.again');
+  expect(mockGroup.again).not.toHaveBeenCalled();
+  mockGroup.again.mockResolvedValue({session: swiping()});
+  await wait(720);
+  await press('group.again');
+  expect(mockGroup.again).toHaveBeenCalledTimes(1);
+});
+
+test('somebody answers: only their seat is drawn again', async () => {
+  const AVI = member({id: 'avi|1', profileId: 'avi', name: 'Avi'});
+  const room = (dana: number, avi: number) =>
+    swiping({you: VOTER, voters: 3, members: [{...TV, role: 'voter'}, {...DANA, answered: dana}, {...AVI, answered: avi}]});
+  await open(room(0, 0));
+  mockDrawn.length = 0;
+  await push(room(1, 0));
+  await push(room(1, 1));
+  expect(mockDrawn).toEqual(['Dana', 'Avi']);
 });
 
 test('an answer the server did not take comes back', async () => {
@@ -364,7 +493,7 @@ test('left before the room was there: it is not left open behind', async () => {
 test('a room the server no longer knows: closed, and a new one from there', async () => {
   await open();
   await act(async () => live.lost({status: 403, message: 'You are not in this session'}));
-  expect(part('State')[0].props).toMatchObject({message: 'This room is closed', detail: 'You are not in this session'});
+  expect(part('State')[0].props).toMatchObject({message: 'This room is closed', detail: '\u200eYou are not in this session'});
   expect(await back()).toBe(false); // Back just leaves
   mockGroup.create.mockResolvedValue({session: session({code: 'NEW2', rev: 1})});
   await act(async () => part('State')[0].props.onAction());
@@ -392,6 +521,47 @@ test("somebody else's code: joined as a screen, out of the own room; the server 
   expect(words()).toEqual(expect.arrayContaining(['AB7X', "You're in", 'Dana starts when everybody is here.']));
   expect(all('group.deal')).toHaveLength(0); // only the person who opened it starts it
   expect(all('group.option')).toHaveLength(0);
+});
+
+test('a code that is corrected while the first one is still asked for: the right one is asked for next, and never called wrong', async () => {
+  await open();
+  await press('group.more');
+  await choose("Type somebody else's code");
+  const NO = 'Nobody has that code now. Look at their screen again.';
+  const type = (t: string) => act(async () => part('Field')[0].props.onChangeText(t));
+  let refuse = () => {};
+  const slow = () => mockGroup.join.mockReturnValueOnce(new Promise((_, no) => (refuse = () => no(Object.assign(new Error('x'), {status: 404})))));
+  slow();
+  await type('K7MP');
+  await type('K7M');
+  refuse(); // (of the code before: it says nothing of the three letters)
+  await flush();
+  expect(words()).not.toContain(NO);
+  slow();
+  await type('K7MP');
+  await type('K7M');
+  await type('K7MQ');
+  let come = (_: unknown) => {};
+  mockGroup.join.mockReturnValueOnce(new Promise(yes => (come = yes)));
+  refuse();
+  await flush();
+  expect(mockGroup.join.mock.calls.map(c => c[0])).toEqual(['K7MP', 'K7MP', 'K7MQ']);
+  expect(words()).not.toContain(NO);
+  come({session: session({code: 'K7MQ', you: GUEST, host: DANAS, members: [TV, DANA], voters: 1})});
+  await flush();
+  expect(words()).toEqual(expect.arrayContaining(['K7MQ', "You're in"]));
+  expect(part('Sheet')).toHaveLength(0);
+});
+
+test('a code with a letter no code has (O, I, 0, 1) is answered too', async () => {
+  await open();
+  await press('group.more');
+  await choose("Type somebody else's code");
+  await act(async () => part('Field')[0].props.onChangeText('K7MO'));
+  expect(words()).toContain('Nobody has that code now. Look at their screen again.');
+  expect(mockGroup.join).not.toHaveBeenCalled();
+  await act(async () => part('Field')[0].props.onChangeText('K7M'));
+  expect(words()).not.toContain('Nobody has that code now. Look at their screen again.');
 });
 
 test('opened with a code: joined straight away; a closed one says so', async () => {
@@ -425,6 +595,23 @@ test('Add a title: found, added once, and what is in already says so', async () 
   expect(lines()).toEqual([['Gamma', 'In'], ['Delta', 'In']]);
 });
 
+test('Add a title: a search that did not come through does not say that there is no such title', async () => {
+  await open();
+  await press('group.more');
+  await choose('Add a title');
+  mockGroup.search.mockRejectedValueOnce(new Error('Cannot reach server')).mockResolvedValueOnce({results: []});
+  await act(async () => part('Field')[0].props.onChangeText('dune'));
+  await wait(330);
+  expect(words()).toContain("That didn't work. Try again.");
+  expect(words()).not.toContain('Nothing called “dune”.');
+  await act(async () => part('Field')[0].props.onChangeText('dune 2'));
+  await wait(330);
+  expect(words()).not.toContain("That didn't work. Try again.");
+  expect(words()).toContain('Nothing called “dune 2”.');
+  await act(async () => part('Field')[0].props.onChangeText('dune 21'));
+  expect(words().filter(w => /^Nothing/.test(w))).toEqual([]); // (not asked yet)
+});
+
 // ---------- let Aurora choose
 const VIBES = [{id: 'funny', label: 'Funny'}, {id: 'cozy', label: 'Cozy'}, {id: 'scary', label: 'Scary'}];
 const vibeOf = (o: Partial<GroupSession> = {}, ai: Partial<NonNullable<GroupSession['ai']>> = {}) =>
@@ -433,6 +620,25 @@ const PICKS = [
   {key: 'a', why: 'Dana gets the laughs, Elia the warmth', for: ['Dana', 'Elia'], card: CARD_A},
   {key: 'b', why: 'A safe middle ground', for: ['Dana'], card: CARD_B},
 ];
+
+test('a line that begins with a Hebrew name runs from the left, like the English it is', async () => {
+  const NOAM = {...DANA, name: 'נועם'};
+  const back = () => written().filter(w => /^[\u0590-\u05ff].*[a-z]/.test(w)); // (the whole line would run from the right)
+  await open(session({you: GUEST, host: {...DANAS, name: 'נועם'}, members: [TV, NOAM], voters: 1}));
+  expect(words()).toEqual(expect.arrayContaining(['נועם is in', 'נועם starts when everybody is here.']));
+  expect(back()).toEqual([]);
+  await push(swiping({you: VOTER, members: [{...TV, role: 'voter'}, NOAM], voters: 2, deck: [{...CARD_A, seenBy: ['נועם']}]}));
+  expect(words()).toContain('נועם has seen it');
+  expect(back()).toEqual([]);
+  await push(vibeOf({phase: 'ai', deadline: null}, {picks: [{...PICKS[0], why: 'נועם gets the laughs'}], source: 'ai'}));
+  expect(words()).toContain('נועם gets the laughs');
+  expect(back()).toEqual([]);
+  await push(session({phase: 'chosen', you: {...VOTER, host: false}, members: [NOAM, {...TV, id: 'x|tv'}], chosen: {key: 'a', by: 'נועם', card: CARD_A}}));
+  expect(words()).toContain('נועם pressed Play. Look at the other TV.');
+  expect(back()).toEqual([]);
+  await push(session({phase: 'ended', ended: {reason: 'נועם ended it'}}));
+  expect(part('State')[0].props.detail).toBe('\u200eנועם ended it');
+});
 
 test('let Aurora choose is offered only when the server has it, and somebody is in', async () => {
   await open(session({members: [TV, DANA], voters: 1}));
@@ -461,6 +667,9 @@ test('the moods with the remote, changing them, the three picks, Play', async ()
   mockGroup.vibe.mockResolvedValue({session: vibeOf({}, {vibed: 1, mine})});
   await press('group.vibe.done');
   expect(mockGroup.vibe).toHaveBeenCalledWith('AB7K', ['cozy', 'scary'], '');
+  await press('group.ask'); // (OK pressed twice: it was meant for Done)
+  expect(mockGroup.ask).not.toHaveBeenCalled();
+  await wait(720);
   await press('group.vibe.change');
   expect(chosen()).toEqual([false, true, true]);
   expect(await back()).toBe(true); // Back: it stays as it was said
@@ -482,6 +691,20 @@ test('the moods with the remote, changing them, the three picks, Play', async ()
   await flush();
   expect(mockGroup.choose).toHaveBeenCalledWith('AB7K', 'a');
   expect(nav.replace).toHaveBeenCalledWith('Player', {id: 'lib-a', title: 'Alpha'});
+});
+
+test('a mood that was being changed when the round ended does not swallow Back in the next one', async () => {
+  mockGroup.options.mockResolvedValue({...OPTIONS, ai: true, vibes: VIBES});
+  const mine = {moods: ['cozy'], text: '', given: true};
+  await open(vibeOf({}, {vibed: 1, mine}));
+  await wait(720);
+  await press('group.vibe.change');
+  expect(all('group.vibe')).toHaveLength(3);
+  await push(vibeOf({phase: 'thinking', deadline: null}, {vibed: 2, asking: true, mine})); // (the time was up)
+  await push(vibeOf({}, {round: 2, mine: {...mine, given: false}}));
+  expect(all('group.vibe')).toHaveLength(3);
+  await back();
+  expect(mockPanel.up?.title).toBe('Leave this room?');
 });
 
 test('nothing found: the plain word, and the ways on', async () => {

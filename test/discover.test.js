@@ -326,3 +326,22 @@ test("the hero's list is Cinemeta's own, page by page", async () => {
   await withCinemeta((url) => { asked.push(url); return { metas: [] }; }, (discover) => discover.catalog({ type: "movie", category: "recent", genre: "Drama", page: 2 }));
   assert.deepStrictEqual(asked, ["https://v3-cinemeta.strem.io/catalog/movie/imdbRating/genre=Drama&skip=100.json"]);
 });
+
+test("a page Cinemeta did not give is not the end of the list", async () => {
+  const discover = require("../src/media/discover");
+  const { catalogCache, catalogStore, ratedLists, setFetchJson } = discover._internals;
+  setFetchJson(async () => { throw new Error("offline"); });
+  try {
+    for (const category of ["trending", "new", "top"]) {
+      const page = await discover.catalog({ type: "movie", category, page: 1 });
+      assert.deepStrictEqual([page.items, page.failed], [[], true], category);
+    }
+    setFetchJson(async () => ({ metas: [] }));
+    for (const category of ["trending", "top"]) assert.ok(!("failed" in (await discover.catalog({ type: "movie", category, page: 2 }))), category);
+  } finally {
+    setFetchJson(null);
+    catalogCache.clear();
+    ratedLists.clear();
+    for (const k of [...catalogStore.keys()]) catalogStore.delete(k);
+  }
+});

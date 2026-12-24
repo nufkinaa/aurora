@@ -15,6 +15,7 @@ import {useAround} from '../../title/around';
 import {asCard, Ep, epCards, EpCard, epCode, foldAt, foldWords} from '../../title/data';
 import {jobOf} from '../../title/get';
 import {usePage} from '../../title/usePage';
+import {useArrived} from '../../useArrived';
 import {endsWords, lengthWords} from '../../when';
 import {useRouteShown} from '../../useRouteShown';
 import {goTab} from '../nav';
@@ -57,7 +58,7 @@ export default function Detail({route, navigation}: NativeStackScreenProps<RootS
   const {page, setSeason, from, listed, list: setList, line, waiting, act} = usePage(route.params, navigation, live, {versions: openVersions, onWait: toTop, brief: true});
   const {t, state, jobs, admin, gone, cut, ready, whole, season, place, canGet, retry} = page;
   useRouteShown(ready || !!gone);
-  const around = useAround(t, ready, page.profileId);
+  const around = useAround(t, useArrived() && ready, page.profileId, live && !cut);
   const now = useRef(page);
   now.current = page;
 

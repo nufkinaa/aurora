@@ -35,6 +35,24 @@ const base = (over = {}) => ({
   ...over,
 });
 
+test("a day is said in the language of the sentence around it, and it is that day west of Greenwich too", async () => {
+  const { awardsFor, roastsFor } = await load();
+  const w = base({ binge: { title: "A", day: "2026-11-03", episodes: 6 }, biggestDay: { day: "2026-11-03", sec: 6 * H } });
+  const plain = Date.prototype.toLocaleDateString;
+  const tz = process.env.TZ;
+  // a browser and a clock set to Hebrew, in New York
+  Date.prototype.toLocaleDateString = function (l, o) { return plain.call(this, l && l.length ? l : "he", o); };
+  process.env.TZ = "America/New_York";
+  try {
+    assert.equal(awardsFor(w)[0].line, "6 episodes of “A” on November 3. “Next episode” never stood a chance.");
+    assert.equal(awardsFor(w).at(-1).line, "6.0 hours on November 3. The couch filed for overtime.");
+    assert.ok(roastsFor(w, "Elia").includes("On November 3 you watched 6.0 hours. The sun called — you let it go to voicemail."));
+  } finally {
+    Date.prototype.toLocaleDateString = plain;
+    if (tz === undefined) delete process.env.TZ; else process.env.TZ = tz;
+  }
+});
+
 test("viewer type: a plain year is The Casual; under three sittings, always The Newcomer", async () => {
   const { viewerType } = await load();
   assert.equal(viewerType(base()).id, "casual");
@@ -90,6 +108,10 @@ test("the hours, felt: the number, its unit, and a comparison that fits the size
   assert.deepEqual(hoursFelt(42 * 60), { value: "42", unit: "minutes", lines: ["One episode and a snack. A gentle start."] });
   assert.equal(hoursFelt(60).unit, "minute");
   assert.equal(hoursFelt(48 * H).lines[0], "That's 2 days, back to back.");
+  assert.equal(hoursFelt(71.6 * H).lines[0], "That's 3 days, back to back."); // (not "2 days and 24 hours")
+  // rounded up to the next word: an hour is not "60 minutes", ten hours are not "10.0"
+  assert.deepEqual(hoursFelt(3590), hoursFelt(H));
+  assert.equal(hoursFelt(9.97 * H).value, "10");
 });
 
 test("chapters: a full year has them all; a tiny one and an older server's answer skip what they cannot show", async () => {
@@ -281,5 +303,5 @@ test("a full year has every chapter", async () => {
 
 test("a length in words: one is one, and an hour is an hour", async () => {
   const { fmtH } = await load();
-  assert.deepEqual([60, 125, 59 * 60, 3600, 3700, 5400, 40 * H].map(fmtH), ["1 minute", "2 minutes", "59 minutes", "1 hour", "1 hour", "1.5 hours", "40 hours"]);
+  assert.deepEqual([60, 125, 59 * 60, 3600, 3700, 5400, 9.97 * H, 40 * H].map(fmtH), ["1 minute", "2 minutes", "59 minutes", "1 hour", "1 hour", "1.5 hours", "10 hours", "40 hours"]);
 });

@@ -42,9 +42,10 @@ export const entryItem = (e: FranchiseEntry): HeroItem => {
   return {id: '', type: e.type, title: e.title, year: e.year ?? undefined, imdbId: e.imdbId, source: 'stream', cover: art, poster: e.poster || null};
 };
 
-/** The one to see next: the first main entry not watched, else the first entry. */
+/** The one to see next: the one that was begun, else the first main entry not watched, else the first entry. */
 export const firstFocusIndex = (entries: Pick<FranchiseEntry, 'state' | 'optional'>[]): number => {
-  const i = entries.findIndex(e => !e.optional && e.state !== 'watched');
+  const begun = entries.findIndex(e => e.state === 'started');
+  const i = begun >= 0 ? begun : entries.findIndex(e => !e.optional && e.state !== 'watched');
   return i >= 0 ? i : 0;
 };
 

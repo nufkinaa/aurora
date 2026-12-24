@@ -6,9 +6,9 @@ import android.view.View
 import com.auroratv.ui.UiTheme
 import com.auroratv.ui.anim.AuroraClock
 import com.auroratv.ui.anim.AuroraDriver
-import com.auroratv.ui.anim.AuroraSpring
 import com.auroratv.ui.home.ColumnLink
 import com.auroratv.ui.home.HomeMath
+import com.auroratv.ui.row.Slide
 import com.facebook.react.R
 import com.facebook.react.bridge.ReadableArray
 import com.facebook.react.uimanager.PixelUtil
@@ -17,9 +17,9 @@ import com.facebook.react.views.view.ReactViewGroup
 /**
  * "AuroraSlideColumn": Home's sliding page (the hero block, then the shelves). Android calls
  * [requestChildFocus] while it is moving focus, so the slide starts in the same frame as the ring;
- * the billboard art follows through the [ColumnLink], and JS hears of it afterwards (`onRowFocus`).
+ * the billboard art follows through the [ColumnLink].
  *
- * `targets` are Home's own measured offsets. A new `targets` prop never moves the page by itself.
+ * `targets` are the page's own measured offsets, by the mark of its children.
  */
 class AuroraSlideColumnView(context: Context) : ReactViewGroup(context) {
 
@@ -29,17 +29,18 @@ class AuroraSlideColumnView(context: Context) : ReactViewGroup(context) {
 
   /** translateY, dp. */
   private var value = 0.0
-  private var spring: AuroraSpring? = null
-  /** The target last slid to: the same one again starts nothing. */
-  private var lastTarget = 0.0
+  private var slide: Slide? = null
+  /** The child focus came to last, and where the page rests with it, or will. */
+  private var at: View? = null
+  private var aim = 0.0
 
   private val driver = object : AuroraDriver {
     override fun step(frameTimeNanos: Long): Boolean {
-      val d = spring ?: return true
+      val d = slide ?: return true
       value = d.step(frameTimeNanos, value)
       apply()
       link?.publishOffset(value)
-      if (d.finished) spring = null
+      if (d.finished) slide = null
       return d.finished
     }
   }
@@ -49,6 +50,7 @@ class AuroraSlideColumnView(context: Context) : ReactViewGroup(context) {
     val next = DoubleArray(n)
     for (i in 0 until n) next[i] = array!!.getDouble(i)
     targets = next
+    fit()
   }
 
   fun setLink(key: String?) {
@@ -69,31 +71,20 @@ class AuroraSlideColumnView(context: Context) : ReactViewGroup(context) {
 
   // ---- focus → slide -------------------------------------------------------------------
 
-  /** Android is moving focus onto `focused`, somewhere under our direct child `child`. */
   override fun requestChildFocus(child: View, focused: View) {
     super.requestChildFocus(child, focused)
-    val marker = markerAbove(focused)
-    if (marker == HomeMath.NONE) return
-    slideTo(HomeMath.targetFor(targets, marker))
-    emit("topRowFocus") { putInt("index", marker) }
+    at = child
+    fit()
   }
 
-  /** The nearest marked ancestor of `v` below this view (homeLayout.ts tags them). */
-  private fun markerAbove(v: View): Int {
-    var cur: View? = v
-    while (cur != null && cur !== this) {
-      val m = HomeMath.markerOf(cur.getTag(R.id.view_tag_native_id) as? String)
-      if (m != HomeMath.NONE) return m
-      cur = cur.parent as? View
-    }
-    return HomeMath.NONE
-  }
-
-  /** Also the `slideTo` command. NaN = not measured yet: no slide. */
-  fun slideTo(to: Double) {
-    if (to.isNaN() || to == lastTarget) return
-    lastTarget = to
-    spring = AuroraSpring(UiTheme.slideSpring, to)
+  /** To where the child in focus has the page: also when it was measured only now, or stands elsewhere now
+   *  (Continue Watching above it came to its end). */
+  private fun fit() {
+    val mark = at?.takeIf { it.parent === this }?.getTag(R.id.view_tag_native_id) as? String
+    val to = HomeMath.targetFor(targets, HomeMath.markerOf(mark))
+    if (to.isNaN() || to == aim) return // (NaN: not measured yet)
+    aim = to
+    slide = Slide(UiTheme.slideSpring, to)
     AuroraClock.add(driver)
   }
 
@@ -105,6 +96,7 @@ class AuroraSlideColumnView(context: Context) : ReactViewGroup(context) {
   private val cull = Cull(this, vertical = true)
 
   override fun dispatchDraw(canvas: Canvas) {
+    fit() // (its children may have changed places)
     cull.beginDraw()
     super.dispatchDraw(canvas)
   }
@@ -119,12 +111,13 @@ class AuroraSlideColumnView(context: Context) : ReactViewGroup(context) {
     onDropped()
     value = 0.0
     translationY = 0f
-    lastTarget = 0.0
+    at = null
+    aim = 0.0
     targets = DoubleArray(0)
   }
 
   fun onDropped() {
-    spring = null
+    slide = null
     AuroraClock.remove(driver)
     dropLink()
   }

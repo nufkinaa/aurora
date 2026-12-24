@@ -419,8 +419,7 @@ const ratedCatalog = async (ct, genre, page, waiting, fresh) => {
   const items = list.slice(from, from + PAGE_SIZE);
   if (items.length) remember(cacheKey(ct, "rated", genre, from), { at: Date.now(), items, rawCount: items.length }); // (opened: catalogCachedItems)
   const { filling, whole } = ratedLists.get(`${ct}|${genre || ""}`) || {};
-  const failed = !items.length && !filling && !whole;
-  return { items, page, hasMore: list.length > from + PAGE_SIZE || !!filling, ...(failed && { failed }) };
+  return { items, page, hasMore: list.length > from + PAGE_SIZE || !!filling, ...(!items.length && !whole && { failed: true }) };
 };
 
 // One page of one category. `page` is 0-based.

@@ -1,7 +1,7 @@
 // The one door to every copy of a film or an episode. What is here comes first, ticked where Play goes;
 // pressing another plays it, and it stays the choice on every device. Under it a few plain ones to get,
 // and every file for who wants to look.
-import React, {useCallback, useEffect, useMemo, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {ActivityIndicator, FlatList, StyleSheet} from 'react-native';
 import Line from '../components/Line';
 import Sheet, {LIST_FADE, Group, Say, sheetStyles, Wrong} from '../components/Sheet';
@@ -37,12 +37,15 @@ function Versions({page, ep, all}: {page: TitlePage; ep: Ep | null; all: boolean
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  const live = useRef(true);
+  useEffect(() => () => void (live.current = false), []);
   const choices = useMemo(() => (found ? plainChoices(found.streams, here) : []), [found]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const pick = async (c: Copy) => {
     if (busy) return;
     setBusy(true);
     await page.choose(ep, c);
+    if (!live.current) return; // (Back meanwhile: Play means it from now on, and nothing starts by itself)
     closeOverlay();
     page.playFile(c.id, ep);
   };
@@ -93,7 +96,7 @@ function Versions({page, ep, all}: {page: TitlePage; ep: Ep | null; all: boolean
           <Line label="All right" focus onPress={closeOverlay} />
         ) : null}
       </Sheet>
-      {files && found?.streams.length ? <AllFiles page={page} ep={ep} name={name} streams={found.streams} onGet={get} onClose={() => setFiles(false)} /> : null}
+      {files && found?.streams.length ? <AllFiles page={page} ep={ep} name={name} streams={found.streams} onGet={get} onClose={all ? closeOverlay : () => setFiles(false)} /> : null}
     </>
   );
 }

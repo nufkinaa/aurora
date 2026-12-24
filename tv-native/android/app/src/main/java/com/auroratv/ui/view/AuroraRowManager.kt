@@ -29,6 +29,11 @@ class AuroraRowManager : ReactViewManager() {
   @ReactProp(name = "most", defaultInt = Int.MAX_VALUE)
   fun setMost(view: ReactViewGroup, v: Int) { r(view).aim.most = v }
 
+  override fun onAfterUpdateTransaction(view: ReactViewGroup) {
+    super.onAfterUpdateTransaction(view)
+    r(view).fit()
+  }
+
   override fun prepareToRecycleView(reactContext: ThemedReactContext, view: ReactViewGroup): ReactViewGroup? {
     r(view).resetForRecycle()
     return super.prepareToRecycleView(reactContext, view)

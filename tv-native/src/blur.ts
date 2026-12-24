@@ -17,7 +17,9 @@ export const takeBlur = <T>(body: T): T => {
   if (!b || typeof b !== 'object' || !b._blur) return body;
   try {
     for (const [u, uri] of Object.entries(b._blur)) {
-      if (typeof uri === 'string' && uri.startsWith('data:image/')) map.set(u, uri);
+      if (typeof uri !== 'string' || !uri.startsWith('data:image/')) continue;
+      map.delete(u); // (sent again: Home's, which came first of all, would be the first to go)
+      map.set(u, uri);
     }
     // oldest out first: a Map keeps the order things were put in
     if (map.size > MAX) for (const k of [...map.keys()].slice(0, map.size - MAX)) map.delete(k);
@@ -28,13 +30,19 @@ export const takeBlur = <T>(body: T): T => {
 
 export const blurOf = (u: string | null | undefined): string | null => (u && map.get(u)) || null;
 
-// Pictures this run has already drawn once, by absolute address. One of those
-// is in the image pipeline's cache and appears within a frame, so a card that
-// shows it again (rows mount their cards as they scroll) skips the
-// placeholder altogether — no extra view to make and take away again.
+// The pictures drawn last, by absolute address. One of those is in the image
+// pipeline's memory and appears within a frame, so a card that shows it again
+// (rows mount their cards as they scroll) skips the placeholder, and nobody
+// fetches it ahead. That memory is a quarter of what Android gives the app:
+// some 120 posters. (It was "ever drawn in this run": after a long walk, or
+// once the memory had been emptied for a film, cards came back as dark tiles.)
+const HELD = 120;
 const drawn = new Set<string>();
 export const wasDrawn = (uri: string) => drawn.has(uri);
 export const markDrawn = (uri: string) => {
-  if (drawn.size > 4000) drawn.clear();
+  drawn.delete(uri); // (a Set keeps the order things were put in)
   drawn.add(uri);
+  if (drawn.size > HELD) for (const oldest of drawn) return void drawn.delete(oldest);
 };
+/** The pipeline's memory has been emptied. */
+export const forgetDrawn = () => drawn.clear();

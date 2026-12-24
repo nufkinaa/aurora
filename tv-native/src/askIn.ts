@@ -1,6 +1,6 @@
 // Asking people in to watch together: one press on a face and they are asked. Who this person shares
 // with most lately stands first. The first one asked starts the party.
-import {useEffect, useMemo, useState} from 'react';
+import {useEffect, useMemo, useRef, useState} from 'react';
 import {api, HouseholdPerson} from './api';
 import {lately, pickerOrder, titleKey, TitleLike, titleType} from './householdRecs';
 import {askMore, party} from './party';
@@ -53,12 +53,19 @@ export function useAskIn(p: Session) {
   // (as they were when the list was opened: nobody drops out of it under the finger)
   const [here] = useState(() => (party.current?.members || []).map(m => m.profileId).filter((x): x is string => !!x));
   const {people, rows} = useAskable(p.profileId, p.titleLike(), here);
+  // (the first one asked starts the party; the next, pressed before it is there, comes into that one)
+  const starting = useRef<Promise<void> | null>(null);
   const ask = async (who: HouseholdPerson) => {
     if (asked.has(who.id)) return;
     setAsked(s => new Set(s).add(who.id));
     track('feat', {f: 'party_ask'});
+    while (starting.current) await starting.current;
     if (party.current) askMore([who.id]);
-    else await p.startParty([who.id]);
+    else {
+      starting.current = p.startParty([who.id]);
+      await starting.current;
+      starting.current = null;
+    }
     if (!party.current) setAsked(s => new Set([...s].filter(x => x !== who.id)));
   };
   return {rows, loading: !people, asked, ask};

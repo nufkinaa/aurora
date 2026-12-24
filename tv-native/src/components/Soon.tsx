@@ -12,7 +12,7 @@ const {colors, fontSize, spacing} = theme;
 // the heading, a day's name, its titles, the air over the grid
 export const SOON_H = 42 + 6 + 26 + lineH(60) + 22;
 
-export default function Soon({days, onOpen, onCalendar}: {days: SoonDay[]; onOpen: (e: CalendarEntry) => void; onCalendar: () => void}) {
+export default function Soon({days, onOpen, onCalendar, onFocusChange}: {days: SoonDay[]; onOpen: (e: CalendarEntry) => void; onCalendar: () => void; onFocusChange: (focused: boolean) => void}) {
   return (
     <View style={styles.band}>
       <Focusable
@@ -48,6 +48,7 @@ export default function Soon({days, onOpen, onCalendar}: {days: SoonDay[]; onOpe
                     label={`${d.label}: ${e.title}, ${soonWhat(e)}`}
                     uiId="calendar.open"
                     onPress={() => onOpen(e)}
+                    onFocusChange={onFocusChange}
                   />
                 ))}
               </View>

@@ -65,8 +65,8 @@ export default function TitleMenu({item, onRemove, removeLabel = 'Remove from th
   const notForMe = () =>
     api.householdDismiss(me, hh!.key).then(() => {
       track('feat', {f: 'hhrec-dismiss'});
-      householdChanged();
-      const back = () => api.householdDismiss(me, hh!.key, true).then(householdChanged, () => showToast("Couldn't undo that"));
+      householdChanged(x => x.key === hh!.key);
+      const back = () => api.householdDismiss(me, hh!.key, true).then(() => householdChanged(), () => showToast("Couldn't undo that"));
       showToast('Hidden from your recommendations', 5200, {label: 'Undo', onPress: back});
     }, failed);
   const mute = (who: {id: string; name: string}) =>

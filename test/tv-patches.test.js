@@ -5,7 +5,8 @@
 //    (0.86 drops a single image's headers) — shipped broken twice.
 //  - react-native-video: the player's own network timeouts (without them a
 //    dead connection froze the film for half a minute), exact seeks, a quick
-//    start only on a fast line, a memory cap on small TVs.
+//    start only on a fast line, a memory cap on small TVs, a screen that is
+//    kept lit (or let sleep) from the moment the app says so.
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("fs");
@@ -24,7 +25,7 @@ test("the react-native patch still sends a picture's headers", () => {
 
 test("the react-native-video patch still has the player's timeouts, seeks, start and memory rules", () => {
   const p = added("react-native-video");
-  for (const what of ["connectTimeout(", "readTimeout(", "aurora.http.bodyTimeoutMs", "setSeekParameters(", "aurora.start.fastMs", "aurora.buffer.real", "auroraMemoryAllows("]) {
+  for (const what of ["connectTimeout(", "readTimeout(", "aurora.http.bodyTimeoutMs", "setSeekParameters(", "aurora.start.fastMs", "aurora.buffer.real", "auroraMemoryAllows(", "setKeepScreenOn(preventsDisplaySleepDuringVideoPlayback)"]) {
     assert.ok(p.includes(what), what);
   }
 });

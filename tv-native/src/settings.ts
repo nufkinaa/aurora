@@ -2,9 +2,9 @@
 // come in, and the answers there are to each question about subtitles.
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {api, HouseholdSettings} from './api';
-import {householdChanged} from './householdLive';
-import {PERSON_KEYS, PersonKey} from './personPrefs';
-import {onPersonPrefs, personNow, refreshPerson, setPersonPref} from './personSync';
+import {hear, householdChanged, onHouseholdChanged} from './householdLive';
+import {readPerson} from './personPrefs';
+import {onPersonPrefs, personNow, refreshPerson, setPersonPrefs} from './personSync';
 import {loadPrefs, Prefs, PREFS_DEFAULTS, savePrefs} from './storage';
 import {SubStyle} from './subStyle';
 import {showToast} from './toast';
@@ -19,15 +19,11 @@ export function usePrefs() {
     refreshPerson();
     return onPersonPrefs(person => setPrefs(cur => ({...cur, ...person})));
   }, []);
-  const now = useRef(prefs);
-  now.current = prefs;
   const save = useCallback((values: Partial<Prefs>) => {
-    const next = {...now.current, ...values};
-    now.current = next;
-    setPrefs(next);
-    const keys = Object.keys(values) as (keyof Prefs)[];
-    for (const k of keys) if ((PERSON_KEYS as string[]).includes(k)) setPersonPref(k as PersonKey, values[k] as never);
-    if (keys.some(k => !(PERSON_KEYS as string[]).includes(k))) savePrefs(next);
+    setPrefs(cur => ({...cur, ...values}));
+    const theirs = readPerson(values);
+    if (Object.keys(theirs).length) setPersonPrefs(theirs);
+    if (Object.keys(values).some(k => !(k in theirs))) savePrefs(values);
     if (values.usageStats !== undefined) setUsageEnabled(values.usageStats);
   }, []);
   return {prefs, save};
@@ -36,35 +32,44 @@ export function usePrefs() {
 /** Whose recommendations come in. `on`: false for a child, who has none. */
 export function useHouse(profileId: string, on: boolean) {
   const [house, setHouse] = useState<HouseholdSettings | null>(null);
+  const said = useRef(house); // by the server, last
+  // (an answer that set out before the newest question or press is not what holds now)
+  const newest = useRef(0);
+  const read = useCallback(() => {
+    const n = ++newest.current;
+    api
+      .householdSettings(profileId)
+      .then(r => n === newest.current && setHouse((said.current = r)))
+      .catch(() => {});
+  }, [profileId]);
   useEffect(() => {
-    let live = true;
-    if (on) {
-      api
-        .householdSettings(profileId)
-        .then(r => live && setHouse(r))
-        .catch(() => {});
-    }
+    if (!on) return;
+    read();
+    // (and again: somebody can be muted from a card while this page waits underneath)
+    const off = onHouseholdChanged(() => read());
     return () => {
-      live = false;
+      off();
+      newest.current++;
     };
-  }, [profileId, on]);
-  const tell = async (body: {on?: boolean; muted?: string[]}, soon: HouseholdSettings) => {
-    const before = house!;
+  }, [read, on]);
+  // (`write` tells householdChanged: it is read again, here and by Home's row)
+  const tell = async (soon: HouseholdSettings, write: Promise<unknown>) => {
+    newest.current++;
     setHouse(soon);
     try {
-      setHouse(await api.setHouseholdSettings(profileId, body));
-      householdChanged(); // Home's row follows
+      await write;
     } catch {
-      setHouse(before);
       showToast("Couldn't save that. Try again.");
+      setHouse(said.current);
+      read();
     }
   };
   const muted = house ? house.people.filter(p => p.muted) : [];
   return {
     house,
     muted,
-    recommend: (yes: boolean) => house && tell({on: yes}, {...house, on: yes}),
-    hearAgain: (id: string) => house && tell({muted: muted.filter(p => p.id !== id).map(p => p.id)}, {...house, people: house.people.map(p => (p.id === id ? {...p, muted: false} : p))}),
+    recommend: (yes: boolean) => house && tell({...house, on: yes}, api.setHouseholdSettings(profileId, {on: yes}).then(() => householdChanged())),
+    hearAgain: (id: string) => house && tell({...house, people: house.people.map(p => (p.id === id ? {...p, muted: false} : p))}, hear(profileId, id, true)),
   };
 }
 

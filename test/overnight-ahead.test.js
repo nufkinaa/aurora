@@ -143,6 +143,29 @@ test("the hourly look: a show they had caught up with that is back — each pers
   } finally { Object.assign(profiles, kept); discover.metaOnFile = onFile; discover.metaCached = metaCached; smartdl.ahead = ahead; }
 });
 
+test("a file made overnight carries the sound the players start in: the film's own language, not its makers talking over it", () => {
+  const tracks = [{ index: 0, language: "rus" }, { index: 1, language: "eng", side: true }, { index: 2, language: "eng" }];
+  const was = [discover.metaCached, profiles.list];
+  let prefs = {};
+  discover.metaCached = () => ({ originalLanguage: "en" });
+  profiles.list = () => [{ id: "p1", name: "Pat", prefs }];
+  try {
+    const starts = () => overnight._internals.startTrack({ id: "m1", type: "movie", audioTracks: tracks }, ["p1"]);
+    assert.equal(starts(), 2);
+    prefs = { audioLang: "en" };
+    assert.equal(starts(), 2);
+    // what language it was made in is not known, or is not in the file
+    prefs = {};
+    for (const meta of [null, { originalLanguage: "ja" }]) {
+      discover.metaCached = () => meta;
+      assert.equal(starts(), 0);
+      tracks[0].side = true;
+      assert.equal(starts(), 2);
+      tracks[0].side = false;
+    }
+  } finally { [discover.metaCached, profiles.list] = was; }
+});
+
 test("the plan: the next episodes, the top of Continue watching, what was asked for — and only where these people's devices need it", async () => {
   onDisk = new Set(["1:3", "1:4"]);
   const stub = [

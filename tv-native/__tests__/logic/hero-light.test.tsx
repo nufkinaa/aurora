@@ -64,6 +64,7 @@ test('told by the player itself: where it is, how long it is, and when it waits;
   expect(art().moving).toBe(false);
   expect(mockWords).toEqual([]);
   // its first pictures
+  await act(async () => mockVideo.onPlaybackStateChanged({isPlaying: true}));
   await act(async () => mockVideo.onProgress({currentTime: 0.45, playableDuration: 9, seekableDuration: 130}));
   expect(art().moving).toBe(true);
   expect(mockWords).toEqual([['the picture', 1, 450, 130_000, true]]);

@@ -325,6 +325,16 @@ const syncWatch = (deviceId) => {
   if (cid) deps.send(cid, { type: "remote_watch", on });
 };
 
+// Is it still there? A TV under its screensaver, or behind another app, has no timers to say so with, but it
+// hears: "somebody watches" is answered with its state at once (by every TV app there is), then all is as it was.
+const stillThere = (clientId) => {
+  const t = targets.get(targetOf.get(clientId));
+  if (!t || firstOf(t) !== clientId) return false;
+  deps.send(clientId, { type: "remote_watch", on: true });
+  if (!t.watched) deps.send(clientId, { type: "remote_watch", on: false });
+  return true;
+};
+
 // ---------------------------------------------------------------- targets
 
 const announce = (client, msg) => {
@@ -638,6 +648,7 @@ module.exports = {
   command,
   ack,
   dropClient,
+  stillThere,
   recheck,
   status,
   listFor,

@@ -10,7 +10,7 @@ import {KeepInViewProvider, RevealBox, useKeepInView, useReveal} from '../compon
 import Line, {LineProps} from '../components/Line';
 import NavRail from '../components/NavRail';
 import {Group} from '../components/Sheet';
-import {api, artSrc, getSession, setSession} from '../api';
+import {api, artSrc, getSession, homeNow, setSession} from '../api';
 import {useApp} from '../AppContext';
 import {soundOf, soundPrefs, Sound, SOUNDS} from '../audioFx';
 import {ageWords} from '../childMode';
@@ -30,7 +30,7 @@ import theme, {useTvMetrics} from '../theme';
 import {showToast} from '../toast';
 import {APP_VERSION, checkForUpdate, UpdateInfo} from '../update';
 import {pageLine} from '../downloadsPage';
-import {useDownloadLine} from '../useDownloadLine';
+import {useMyDownloads} from '../useMyDownloads';
 import {useRouteShown} from '../useRouteShown';
 
 const {colors, fontSize, radius, spacing} = theme;
@@ -124,7 +124,9 @@ export default function Settings({navigation}: Props) {
                 uiId="settings.group"
                 noScale
                 edgeLeft
-                hasTVPreferredFocus={on}
+                // (as the page comes, and never again: asked for as the group opens, it took the focus back
+                // from somebody already on the next one)
+                hasTVPreferredFocus={p.id === PARTS[0].id}
                 accessibilityLabel={on ? `${p.label}, chosen` : p.label}
                 // (its lines are beside it already; OK goes to them, as RIGHT does)
                 onPress={() => lines.current?.requestTVFocus?.()}
@@ -163,10 +165,8 @@ export default function Settings({navigation}: Props) {
 function Account({prefs, save, kid, navigation}: Shared) {
   const {switchProfile} = useApp();
   const signOut = async () => {
-    // (the server first; the TV forgets either way)
-    try {
-      await api.logout();
-    } catch {}
+    // (at once: a server that does not answer keeps nobody signed in here)
+    api.logout().catch(() => {});
     setSession(null);
     await saveAuthSession(null);
     switchProfile();
@@ -256,7 +256,7 @@ function Watching({prefs, save, kid, navigation, people}: Shared & {people: Retu
 
 const CUE = {S: 18, M: 24, L: 30, XL: 36};
 
-function Subtitles({prefs, save}: Shared) {
+function Subtitles({prefs, save, profileId}: Shared) {
   const look = readStyle(prefs);
   // (what this TV can do, not what the last film's sound was)
   const cannot = useAudioFx(prefs.nightMode, prefs.dialogueBoost, {perFilm: false});
@@ -275,7 +275,7 @@ function Subtitles({prefs, save}: Shared) {
         <Choice uiId="settings.subs.lang" label="If there is none" options={[{id: 'none', label: 'Any language'}, ...LANGS.filter(l => l.id !== prefs.subLang)]} value={prefs.subLang2} set={id => save({subLang2: id as Prefs['subLang2']})} />
       )}
       <Group>How they look</Group>
-      <Sample prefs={prefs} />
+      <Sample prefs={prefs} profileId={profileId} />
       <Choice uiId="settings.subs.size" label="Size" options={SIZES} value={look.subSize} set={id => save({subSize: id as Prefs['subSize']})} />
       <Choice uiId="settings.subs.color" label="Colour" options={COLOURS} value={look.subColor} set={id => save({subColor: id as Prefs['subColor']})} />
       <Choice uiId="settings.subs.bg" label="Behind the words" options={BEHIND} value={behindOf(look)} set={id => save(behindPrefs(id))} />
@@ -291,24 +291,11 @@ function Subtitles({prefs, save}: Shared) {
   );
 }
 
-// The two lines as the player draws them, on a picture of something in the library.
-const Sample = React.memo(function Sample({prefs}: {prefs: Prefs}) {
-  const [art, setArt] = useState<string | null>(null);
-  useEffect(() => {
-    let live = true;
-    api
-      .shelf('movie')
-      .then(films => {
-        const one = films.find(x => x.imdbId);
-        if (live && one) setArt(`https://images.metahub.space/background/medium/${one.imdbId}/img`);
-      })
-      .catch(() => {});
-    return () => {
-      live = false;
-    };
-  }, []);
+// The two lines as the player draws them, on a picture of a movie on Home.
+const Sample = React.memo(function Sample({prefs, profileId}: {prefs: Prefs; profileId: string}) {
+  const [film] = useState(() => homeNow(profileId)?.rows.flatMap(r => r.items).find(x => x.type === 'movie' && x.imdbId)?.imdbId);
   const look = useMemo(() => cueLook(prefs), [prefs]);
-  const src = artSrc(art, PANE).src;
+  const src = artSrc(film && `https://images.metahub.space/background/medium/${film}/img`, PANE).src;
   const size = CUE[prefs.subSize];
   return (
     <View style={[styles.sample, prefs.subPos === 'raised' && styles.sampleHigh]} importantForAccessibility="no-hide-descendants">
@@ -320,7 +307,8 @@ const Sample = React.memo(function Sample({prefs}: {prefs: Prefs}) {
 });
 
 function Downloads({prefs, save, navigation, profileId}: Shared) {
-  const counts = useDownloadLine(profileId, useIsFocused(), pageLine);
+  const {jobs, progress} = useMyDownloads(profileId, useIsFocused());
+  const counts = jobs ? pageLine([...jobs.values()], progress) : '';
   const [refused, setRefused] = useState(false);
   return (
     <>
@@ -355,19 +343,22 @@ function ThisTv({prefs, save, navigation, newUnseen}: Shared & {newUnseen: boole
   useEffect(() => {
     let live = true;
     systemName().then(n => live && setSystem(n));
-    checkForUpdate().then(u => live && setUpdate(u));
+    checkForUpdate().then(u => live && setUpdate(u || null));
     return () => {
       live = false;
+      gone.current = true;
     };
   }, []);
+  const gone = useRef(false);
   const look = async () => {
     if (update === 'asking') return;
     if (update) return openUpdate(update);
     setUpdate('asking');
     const u = await checkForUpdate();
-    setUpdate(u);
-    if (u) openUpdate(u);
-    else showToast('You have the newest version');
+    setUpdate(u || null);
+    if (!u) showToast(u === null ? 'You have the newest version' : "Can't reach Aurora. Check your connection and try again.");
+    // (Back meanwhile, and a film: the panel does not come up over it)
+    else if (!gone.current && navigation.isFocused()) openUpdate(u);
   };
   const names = [...new Set([system, name, ...TV_NAMES].filter((n): n is string => !!n))];
   return (

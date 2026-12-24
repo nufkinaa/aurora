@@ -13,13 +13,9 @@ export type ImageFailedEvent = Readonly<{
   error: string;
   // 1 on the first failure of this address (the one Card.tsx reports).
   tries: CT.Int32;
-  // The titled tile is showing now.
+  // The titled tile is showing now, and does until a picture is here.
   tile: boolean;
-  // Three slow rounds failed: nothing more until the `unpark` command.
-  parked: boolean;
 }>;
-/** A slow round (30 s / 120 s / 480 s) expired: back to the first address, tile gone. */
-export type ImageRetryEvent = Readonly<{uri: string; round: CT.Int32}>;
 
 interface NativeProps extends ViewProps {
   // The picture: absent → the tile.
@@ -28,16 +24,15 @@ interface NativeProps extends ViewProps {
   headersJson?: string;
   // The server sent the drawn size, so no on-device resize.
   sized?: CT.WithDefault<boolean, false>;
-  // The once cache-busted retry.
-  retryUri?: string;
-  // The server's backup poster chain, sized.
+  // What is tried when that one does not come (cardArt.ts `second`), the same way.
   backupUri?: string;
   backupHeadersJson?: string;
+  backupSized?: CT.WithDefault<boolean, false>;
+  // Nobody knows whether there is such a picture: the tile stands until it is here.
+  guess?: CT.WithDefault<boolean, false>;
   // The 16-px placeholder (blur.ts), only when this run has not drawn `uri` yet.
   blurUri?: string;
-  // No picture at all: draw the titled tile.
-  tile?: CT.WithDefault<boolean, false>;
-  // Two lines over the picture's foot.
+  // Two lines over the picture's foot. (`sub` may hold two of its own.)
   title?: string;
   sub?: string;
   // How far through, 0 to 100; -1 = no bar.
@@ -48,18 +43,17 @@ interface NativeProps extends ViewProps {
   tileTitle?: string;
   onImageLoaded?: CT.DirectEventHandler<ImageLoadedEvent>;
   onImageFailed?: CT.DirectEventHandler<ImageFailedEvent>;
-  onImageRetry?: CT.DirectEventHandler<ImageRetryEvent>;
 }
 
 type ComponentType = HostComponent<NativeProps>;
 
 interface NativeCommands {
-  // The server is back: a parked card asks again.
-  unpark: (viewRef: React.ElementRef<ComponentType>) => void;
+  // The server is back: a card that shows its tile asks again.
+  again: (viewRef: React.ElementRef<ComponentType>) => void;
 }
 
 export const Commands: NativeCommands = codegenNativeCommands<NativeCommands>({
-  supportedCommands: ['unpark'],
+  supportedCommands: ['again'],
 });
 
 export default codegenNativeComponent<NativeProps>('AuroraCard') as ComponentType;

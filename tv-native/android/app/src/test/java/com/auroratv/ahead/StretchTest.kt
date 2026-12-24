@@ -110,6 +110,29 @@ class StretchTest {
     assertFalse(s.holds(3L * piece))
   }
 
+  @Test fun aGuessThatWasWrongIsCutAfterTheHead() {
+    val all = film(6 * piece)
+    val s = Stretch(0, all.size.toLong())
+    s.put(all, 3 * piece)
+    s.cut(piece + 500L)
+    assertEquals(piece + 500L, s.to)
+    assertEquals("no more than that is kept", piece + 500L, s.came)
+    assertFalse("and the request for the rest stops", s.put(all, 100))
+    s.end()
+    assertArrayEquals(all.copyOf(piece + 500), drink(s, 0))
+    assertFalse(s.holds(piece + 500L))
+    // what is still coming comes up to there
+    val t = Stretch(0, all.size.toLong())
+    t.put(all, 100)
+    t.cut(piece.toLong())
+    assertTrue(t.holds(piece - 1L))
+    assertFalse(t.put(all.copyOfRange(100, 100 + 2 * piece), 2 * piece))
+    assertArrayEquals(all.copyOf(piece), drink(t, 0))
+    t.cut(2L * piece)
+    assertEquals("never longer again", piece.toLong(), t.to)
+    assertEquals(listOf(piece.toLong() to 9L * piece), Stretch.missing(0, 9L * piece, listOf(t)).map { it[0] to it[1] })
+  }
+
   @Test fun onlyWhatIsMissingIsAskedFor() {
     fun ask(a: Long, b: Long, vararg held: Pair<Long, Long>) =
         Stretch.missing(a, b, held.map { Stretch(it.first, it.second) }).map { it[0] to it[1] }

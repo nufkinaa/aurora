@@ -16,8 +16,8 @@ import {Empty, ErrorState} from '../components/States';
 import UndoBtn from '../components/UndoBtn';
 import type {StripApi} from '../components/Strip';
 import {HeroItem} from '../api';
-import {pressMovedFocus, afterFocusLeaves, requestRailOpen, useFocusFallback, useIsLive, useTVKeys} from '../focus';
-import {colRowId, COL_TOP_ID, columnTargets, Layout, restOffset} from '../homeLayout';
+import {pressMovedFocus, afterFocusLeaves, railOpen, requestRailOpen, useFocusFallback, useIsLive, useTVKeys} from '../focus';
+import {colRowId, COL_TOP_ID, columnTargets, Layout} from '../homeLayout';
 import {bannerLine, ltr, notesShown} from '../householdRecs';
 import {RootStackParamList} from '../navigation';
 import {canNavigate} from '../navLock';
@@ -33,12 +33,12 @@ import {usePage} from '../title/usePage';
 import {openVersions} from '../title/Versions';
 import {useArrived} from '../useArrived';
 import {useRouteShown} from '../useRouteShown';
-import {useSeen} from '../useSeen';
 
 const {colors, spacing, motion} = theme;
 let columnLinks = 0;
 /** Focus rests on a card this much longer than its page took to make: the shelves below are made as well. */
 const MAKE_WHOLE_MS = 700;
+const AGAIN_MS = 5000;
 
 export default function Detail({route, navigation}: NativeStackScreenProps<RootStackParamList, 'Detail'>) {
   const live = useIsLive();
@@ -50,42 +50,36 @@ export default function Detail({route, navigation}: NativeStackScreenProps<RootS
   const {page, setSeason, from, listed, list, line, waiting, act} = usePage(route.params, navigation, live, {
     versions: openVersions,
     then: afterFocusLeaves,
-    onWait: () => playRef.current?.requestTVFocus?.(),
+    // (the server took its time over it, and the menu has been opened meanwhile: the focus stays there)
+    onWait: () => void (railOpen() || playRef.current?.requestTVFocus?.()),
     onPlay: () => onPlay.current,
   });
-  const {t, gone, ready, season, place, profileId} = page;
-  const around = useAround(t, ready, profileId, useSeen(live));
+  const {t, gone, ready, season, place, profileId, cut, askAgain} = page;
   const arrived = useArrived(MAKE_WHOLE_MS);
+  const around = useAround(t, ready && arrived, profileId, live && !cut);
   useRouteShown(ready || !!gone);
+  // (the server did not answer: what the page could not say is asked for again)
+  useEffect(() => {
+    if (!cut || !live) return;
+    const again = setTimeout(askAgain, AGAIN_MS);
+    return () => clearTimeout(again);
+  }, [cut, live, askAgain]);
 
   // ---- the column -------------------------------------------------------------------------------------------------------
   const link = useRef(`title-${++columnLinks}`).current;
   const column = useRef<ColumnApi | null>(null);
-  const rows = [season && 'episodes', arrived && around.people.length && 'people', arrived && around.similar.length && 'similar', arrived && around.series && 'series'].filter(Boolean) as string[];
+  const rows = [season && 'episodes', around.people.length && 'people', around.similar.length && 'similar', around.series && 'series'].filter(Boolean) as string[];
   const rowsNow = useRef(rows);
   rowsNow.current = rows;
   const box = useRef(new Map<string, {y: number; h: number}>()).current;
   const colH = useRef(0);
   const focusRow = useRef(''); // '': the first screen's buttons
-  const travelled = useRef(0);
-  /** Brings the column to where the shelf in focus belongs (the native side has usually started already). */
+  /** Where the column stands with each shelf in focus. */
   const rest = useCallback(() => {
     const L: Layout = {tops: rowsNow.current.map(k => box.get(k)?.y as number), h: rowsNow.current.map(k => box.get(k)?.h as number), viewportH: height};
     column.current?.setTargets(columnTargets(L, colH.current, spacing.pageY));
-    const at = rowsNow.current.indexOf(focusRow.current);
-    const to = at < 0 ? 0 : restOffset(at, L, colH.current, spacing.pageY);
-    if (to == null || to === travelled.current) return;
-    travelled.current = to;
-    column.current?.slideTo(0 - to);
   }, [box, height]);
-  const toRow = useCallback(
-    (key: string) => {
-      if (focusRow.current === key) return;
-      focusRow.current = key;
-      rest();
-    },
-    [rest],
-  );
+  const toRow = useCallback((key: string) => void (focusRow.current = key), []);
   const onEpisodes = useCallback(() => toRow('episodes'), [toRow]);
   const onPeople = useCallback(() => toRow('people'), [toRow]);
   const onPoster = useCallback(
@@ -143,7 +137,7 @@ export default function Detail({route, navigation}: NativeStackScreenProps<RootS
         ) : (
           <Empty message="It isn't here any more" detail="Somebody took it off the server." actionLabel="Go to Home" onAction={home} />
         )}
-        <NavRail active={section} />
+        <NavRail key="menu" active={section} />
       </View>
     );
   }
@@ -252,7 +246,7 @@ export default function Detail({route, navigation}: NativeStackScreenProps<RootS
         ))}
         <View style={{height: safeBottom}} />
       </Column>
-      <NavRail active={section} />
+      <NavRail key="menu" active={section} />
     </View>
   );
 }

@@ -39,7 +39,7 @@ const onSelect = (i: HeroItem) => void pressed.push(i.id);
 const onItemFocus = (i: HeroItem) => void seen.push(i.id);
 const follows = () => !touched;
 const yes = () => true;
-const shelf = (items: HeroItem[]) => <Row title="Continue Watching" wide items={items} onSelect={onSelect} onItemFocus={onItemFocus} onRemove={() => {}} rowIndex={0} api={door} opens={yes} follows={follows} />;
+const shelf = (items: HeroItem[]) => <Row title="Continue Watching" wide items={items} onSelect={onSelect} onItemFocus={onItemFocus} onRemove={() => {}} rowIndex={0} api={door} opens={yes} follows={follows} holdsFocus={yes} />;
 const open = (items: HeroItem[]) => {
   let r!: TestRenderer.ReactTestRenderer;
   act(() => void (r = TestRenderer.create(shelf(items))));

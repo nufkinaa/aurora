@@ -9,7 +9,7 @@ import {waitingWords} from '../../partySync';
 import theme, {EASE} from '../../theme';
 import {swarmNow} from '../parts/swarm';
 import type {Session} from '../session';
-import {HIGH, LOW, useZone} from './place';
+import {CARD_TOP, HIGH, LOW, useZone} from './place';
 import {Hearing, useHeard} from './Foot';
 
 const {colors, fontSize, motion, spacing} = theme;
@@ -33,8 +33,8 @@ const Always = ({p, focus, btn}: {p: Session; focus: (on: boolean) => void; btn:
 export function SkipButton({p, bar, btn}: {p: Session; bar: boolean; btn: React.Ref<unknown>}) {
   const {skip} = p.s;
   const focus = useZone(p, 'skip');
-  // (not taken from someone who is moving through the film or along the bar's buttons)
-  const claims = useRef(!(bar && (p.zone === 'row' || p.scrub.open))).current;
+  // (not taken from someone who is moving through the film, along the bar's buttons, or to "Start over")
+  const claims = useRef(!(p.zone === 'note' || (bar && (p.zone === 'row' || p.scrub.open)))).current;
   return (
     <Come style={[styles.skip, {bottom: bar ? HIGH : LOW}]}>
       <TVFocusGuideView trapFocusLeft trapFocusRight style={styles.skipIn}>
@@ -52,7 +52,7 @@ export function SkipButton({p, bar, btn}: {p: Session; bar: boolean; btn: React.
 }
 
 // ---- one line of news, with at most one thing to do about it: up or down goes to it ----------------------
-export function News({p, bar, text}: {p: Session; bar: boolean; text: string}) {
+export function News({p, bar, card, text}: {p: Session; bar: boolean; card?: boolean; text: string}) {
   const act = p.s.note?.act;
   const focus = useZone(p, 'note');
   const run = () => {
@@ -61,7 +61,7 @@ export function News({p, bar, text}: {p: Session; bar: boolean; text: string}) {
     p.show();
   };
   return (
-    <Come style={[styles.news, {bottom: bar ? HIGH : LOW}]}>
+    <Come style={[styles.news, {bottom: card ? CARD_TOP : bar ? HIGH : LOW}]}>
       {text ? <Text style={styles.said}>{text}</Text> : null}
       {act ? <Btn uiId={act.uiId} label={act.label} onFocusChange={focus} onPress={run} /> : null}
     </Come>
@@ -84,8 +84,8 @@ export function Busy({p}: {p: Session}) {
   );
 }
 
-/** Play or pause, for half a second. */
-export const Flash = ({paused}: {paused: boolean}) => {
+/** Play or pause, for half a second. (It stays, unseen, until the next one.) */
+export const Flash = React.memo(({paused}: {paused: boolean}) => {
   const a = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     Animated.timing(a, {toValue: 1, duration: 500, useNativeDriver: true, isInteraction: false}).start();
@@ -104,7 +104,7 @@ export const Flash = ({paused}: {paused: boolean}) => {
       </Animated.View>
     </View>
   );
-};
+});
 
 // ---- the others in the room --------------------------------------------------------------------------------
 export const WaitingFor = ({p}: {p: Session}) =>

@@ -79,12 +79,15 @@ export default function ProfileGate({onChosen, notice}: {
   useEffect(() => {
     connect();
     startWallTarget(async (profileId, a) => {
-      // (a TV just woken: the faces may still be on their way)
+      // (a TV just woken: the faces may still be on their way; one that was on before the server: asked for again)
+      if (wallRef.current.loadError) wallRef.current.retry();
       for (let i = 0; i < 30 && !wallRef.current.profiles; i++) await new Promise<void>(r => setTimeout(r, 100));
+      if (!wallRef.current.profiles) return 'error';
       const w = wallRef.current;
-      const p = (w.profiles || []).find(x => x.id === profileId);
+      const sender = (list: Profile[] | null) => list?.find(x => x.id === profileId);
+      // (nobody we know: they came to this home since the faces were read)
+      const p = sender(w.profiles) || (await w.read().then(now => sender(now.list), () => undefined));
       if (!p) return 'missing';
-      if (p.locked) return 'locked';
       setInstead(null);
       w.setPwFor(null);
       w.setPinFor(null);
@@ -152,9 +155,7 @@ export default function ProfileGate({onChosen, notice}: {
       <ResetScreen
         who={{profileId: pwFor.id, name: pwFor.name}}
         onExit={() => setInstead(null)}
-        onSignedIn={r => {
-          if (r.profile?.id && r.profileToken) onChosen(r.profile.id, r.profileToken, r.session || null, r.mustReset ? {mustReset: true, typed: null} : undefined);
-        }}
+        onSignedIn={r => finish(r)}
       />
     );
   }

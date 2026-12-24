@@ -424,9 +424,9 @@ index bc285e0..e66f466 100644
 +        // media3's audio sink asks the TV / soundbar what it takes as it is and
 +        // passes AC-3 / E-AC-3 (Atmos) / DTS / TrueHD through untouched. When the
 +        // person chose stereo, the app's AvModule sets aurora.audio.passthrough=0
-+        // before the player is built, and the sink gets the plain-stereo
-+        // capabilities instead: every track is decoded here (or the server makes
-+        // it AAC), nothing reaches the receiver as a bitstream.
++        // before the player is built, and the sink is made without a context (with one,
++        // media3 1.8 goes by the TV's capabilities, not by the ones it is given): every
++        // track is decoded here or made AAC by the server, nothing goes out as a bitstream.
          DefaultRenderersFactory renderersFactory =
 -                new DefaultRenderersFactory(getContext())
 +                new DefaultRenderersFactory(getContext()) {
@@ -436,7 +436,7 @@ index bc285e0..e66f466 100644
 +                        if (!"0".equals(System.getProperty("aurora.audio.passthrough", "1"))) {
 +                            return super.buildAudioSink(context, enableFloatOutput, enableAudioTrackPlaybackParams);
 +                        }
-+                        return new androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(context)
++                        return new androidx.media3.exoplayer.audio.DefaultAudioSink.Builder()
 +                                .setAudioCapabilities(androidx.media3.exoplayer.audio.AudioCapabilities.DEFAULT_AUDIO_CAPABILITIES)
 +                                .setEnableFloatOutput(enableFloatOutput)
 +                                .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
@@ -450,8 +450,8 @@ index bc285e0..e66f466 100644
          }
  
          boolean haveResumePosition = resumeWindow != C.INDEX_UNSET;
-+        // Aurora: a start lands exactly where it was sent (a viewer's seek may have
-+        // left a tolerance on this player), and its wait begins now.
++        // Aurora: as in seekTo. And exactly where it was sent (a seek may have left a tolerance).
++        if (player.getPlaybackState() == Player.STATE_ENDED) { hasAudioFocus = false; setPlayWhenReady(player.getPlayWhenReady()); }
 +        player.setSeekParameters(androidx.media3.exoplayer.SeekParameters.EXACT);
 +        auroraFillT0 = 0;
 +        auroraWaitIsStart = true;
@@ -460,7 +460,17 @@ index bc285e0..e66f466 100644
          if (haveResumePosition) {
              player.seekTo(resumeWindow, resumePosition);
              player.setMediaSource(mediaSource, false);
-@@ -2435,9 +2599,22 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -2114,6 +2278,9 @@ public class ReactExoplayerView extends FrameLayout implements
+ 
+     public void setPreventsDisplaySleepDuringVideoPlayback(boolean preventsDisplaySleepDuringVideoPlayback) {
+         this.preventsDisplaySleepDuringVideoPlayback = preventsDisplaySleepDuringVideoPlayback;
++        // Aurora: heard at once, not at the player's next event (a paused film has none: a party that began
++        // over it let the screen sleep, one that ended kept it lit)
++        if (player != null && player.getPlaybackState() != Player.STATE_ENDED) setKeepScreenOn(preventsDisplaySleepDuringVideoPlayback);
+     }
+ 
+     public void disableTrack(int rendererIndex) {
+@@ -2435,9 +2602,22 @@ public class ReactExoplayerView extends FrameLayout implements
          if (!loadVideoStarted) setSelectedTrack(C.TRACK_TYPE_VIDEO, videoTrackType, videoTrackValue);
      }
  
@@ -483,20 +493,20 @@ index bc285e0..e66f466 100644
  
          if (!controls && player != null && trackSelector != null) {
              setSelectedTrack(C.TRACK_TYPE_AUDIO, audioTrackType, audioTrackValue);
-@@ -2584,7 +2761,21 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -2584,7 +2764,21 @@ public class ReactExoplayerView extends FrameLayout implements
      }
  
      public void seekTo(long positionMs) {
 +        seekTo(positionMs, 0);
 +    }
 +
-+    // Aurora: a seek may land on a sync point (a keyframe; in HLS, a segment's
-+    // start) within toleranceMs either side of its target, instead of decoding
-+    // every frame from the keyframe before it unseen (Mi TV: ~0.1 s per second
-+    // of GOP). 0 = exactly there, as always (the app's own seeks: resumes, the
-+    // stall nudge, a watch party).
++    // Aurora: a seek may land on a sync point (a keyframe; in HLS, a segment's start) within
++    // toleranceMs of its target, instead of decoding every frame from the one before it unseen
++    // (Mi TV: ~0.1 s per second of GOP). 0 = exactly there (the app's own seeks).
++    // The sound was given back at the end: going on from there, it is asked for again.
 +    public void seekTo(long positionMs, long toleranceMs) {
          if (player != null) {
++            if (player.getPlaybackState() == Player.STATE_ENDED) { hasAudioFocus = false; setPlayWhenReady(player.getPlayWhenReady()); }
 +            long tolUs = Math.max(0, toleranceMs) * 1000;
 +            player.setSeekParameters(tolUs > 0 ? new androidx.media3.exoplayer.SeekParameters(tolUs, tolUs) : androidx.media3.exoplayer.SeekParameters.EXACT);
 +            auroraFillT0 = 0;

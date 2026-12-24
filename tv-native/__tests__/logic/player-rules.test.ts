@@ -6,7 +6,7 @@ import {
   nextSkipStartIn,
   NextEp,
   nextFile,
-  oneEach,
+  oneOfEach,
   planUpNext,
   rangeOf,
   readNext,
@@ -44,14 +44,18 @@ describe('the server’s answer', () => {
     expect(nextFile(seasons, 'e4')).toEqual({kind: 'library', id: 'e8', season: 1, episode: 8, name: 'Eight', label: 'S1 E8 · Eight'});
     expect(nextFile(seasons, 'e8')).toBeNull();
     expect(nextFile(null, 'e4')).toBeNull();
+    // (here in two versions: the other file of the same episode is not the next one)
+    const twice = [{episodes: [{id: 'e4', season: 1, episode: 4}, {id: 'e4b', season: 1, episode: 4}, {id: 'e8', season: 1, episode: 8}]}];
+    expect(nextFile(twice, 'e4')).toMatchObject({id: 'e8'});
+    expect(nextFile(twice, 'e4b')).toMatchObject({id: 'e8'});
   });
 
   test('two files of one episode: the next one is the next episode, and the list has one line for it', () => {
     const files = [['a3', 3], ['b3', 3], ['a4', 4], ['b4', 4], ['a5', 5]].map(([id, episode]) => ({id: String(id), season: 1, episode: Number(episode)}));
     expect(nextFile([{episodes: files}], 'a3')).toMatchObject({id: 'a4'});
     expect(nextFile([{episodes: files}], 'b4')).toMatchObject({id: 'a5'});
-    expect(oneEach(files, 'b4').map(e => e.id)).toEqual(['a3', 'b4', 'a5']);
-    expect(oneEach(files, 'a4', ['b3', 'b4']).map(e => e.id)).toEqual(['b3', 'a4', 'a5']);
+    expect(oneOfEach(files, ['b4']).map(e => e.id)).toEqual(['a3', 'b4', 'a5']);
+    expect(oneOfEach(files, ['a4', 'b3', 'b4']).map(e => e.id)).toEqual(['b3', 'a4', 'a5']);
   });
 });
 

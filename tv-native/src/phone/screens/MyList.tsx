@@ -199,7 +199,8 @@ const Fold = ({open, onPress}: {open: boolean; onPress: () => void}) => (
 const s = StyleSheet.create({
   root: {flex: 1},
   tools: {flexDirection: 'row', alignItems: 'center', marginRight: -12},
-  edit: {minHeight: size.tap},
+  // (as high as the icons it stands beside: they go while it says "Done", and the page would move)
+  edit: {minHeight: size.iconButton},
   soon: {marginBottom: 18},
   soonHead: {flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 5, minHeight: size.tap, marginLeft: space.page},
   days: {gap: 22, paddingHorizontal: space.page, paddingBottom: 6},

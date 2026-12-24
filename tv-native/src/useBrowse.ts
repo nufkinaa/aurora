@@ -5,6 +5,7 @@ import {useCallback, useEffect, useRef, useState} from 'react';
 import {api, HeroItem, ProfileState} from './api';
 import {arrived, catalogueOf, genreOf, hereOnly, Kind, PLAIN, sameView, seenBy, Shelf, shelfFor, tasteOf, View} from './browse';
 import {useIsLive} from './focus';
+import {onHouseholdChanged} from './householdLive';
 import {defer} from './motion';
 import {registerProfileCache} from './profileScope';
 import {onMessage} from './realtime';
@@ -18,9 +19,14 @@ const LIBRARY_WAIT = 700;
 const CATALOGUE_WAIT = 1000;
 const FIRST_HERE = 18;
 const KEPT_FOR = 60 * 60 * 1000;
+// Two rows of posters. When less of a page fits (Children mode, "Not watched yet"), the next one is read too.
+const ENOUGH = 14;
+// This many pages in a row with nothing new are the end (Children mode can take all of a page out).
+const EMPTY = 4;
 
-type Run = {view: View; shelf: Shelf | null; items: HeroItem[]; page: number; over: boolean; at: number};
-const startOf = (view: View): Run => ({view, shelf: null, items: [], page: -1, over: false, at: Date.now()});
+// `met`: what the catalogue has sent of it; `empty`: pages in a row that brought nothing new
+type Run = {view: View; shelf: Shelf | null; items: HeroItem[]; page: number; over: boolean; at: number; met: Set<string>; empty: number};
+const startOf = (view: View): Run => ({view, shelf: null, items: [], page: -1, over: false, at: Date.now(), met: new Set(), empty: 0});
 export type Shown = {
   view: View;
   items: HeroItem[];
@@ -35,16 +41,21 @@ registerProfileCache('useBrowse', () => {
   kept.clear();
   turnOf++;
 });
+const still = (kind: Kind) => {
+  const last = kept.get(kind);
+  return last && Date.now() - last.at < KEPT_FOR ? last : null;
+};
 
-// The next posters of a run, woven in. (An answer is `null` when the run was left meanwhile.)
 type Mine = () => Promise<ProfileState | null>;
+const shelfOf = async (view: View, l: HeroItem[], mine: Mine) => {
+  const s = view.unseen || view.order === 'foryou' ? await mine() : null;
+  return shelfFor(view, l, seenBy(s), tasteOf(s?.likedGenres, l));
+};
+// The next posters of a run, woven in. (An answer is `null` when the run was left meanwhile.)
 async function readOn(r: Run, kind: Kind, mine: Mine, left: () => boolean, begun?: () => void): Promise<boolean | null> {
   const {view} = r;
   const library = api.shelf(kind);
-  const shelf = async (l: HeroItem[]) => {
-    const s = view.unseen || view.order === 'foryou' ? await mine() : null;
-    return shelfFor(view, l, seenBy(s), tasteOf(s?.likedGenres, l));
-  };
+  const shelf = (l: HeroItem[]) => shelfOf(view, l, mine);
   try {
     if (hereOnly(view)) {
       const {local} = await shelf(await library);
@@ -66,22 +77,27 @@ async function readOn(r: Run, kind: Kind, mine: Mine, left: () => boolean, begun
         }
       }
       const page = await asked;
+      if (page.failed) throw new Error('not given');
       let on = r.shelf;
       if (!on) {
-        const l = await Promise.race([library.catch(() => null), nothing(LIBRARY_WAIT)]);
+        const all = library.catch(() => null);
+        const l = await (page.items?.length ? Promise.race([all, nothing(LIBRARY_WAIT)]) : all);
         on = await shelf(l || []);
         if (l) r.shelf = on;
       }
       if (left()) return null;
-      r.items = append(r.items, on.add(page.items || [], !page.hasMore));
-      r.over = !page.hasMore;
+      const fresh = (page.items || []).filter(i => i.imdbId && !r.met.has(i.imdbId) && r.met.add(i.imdbId));
+      r.empty = fresh.length ? 0 : r.empty + 1;
+      // (and not before what is here has come in too)
+      r.over = (!page.hasMore && !!r.shelf) || r.empty >= EMPTY;
+      r.items = append(r.items, on.add(fresh, r.over));
     }
     r.page++;
     kept.set(kind, r);
     return true;
   } catch {
     // the catalogue is out of reach: what is here can be seen all the same
-    if (r.page < 0 && !hereOnly(view)) {
+    if (!hereOnly(view) && (r.page < 0 || !r.items.length)) {
       const l = r.shelf ? null : await library.catch(() => null);
       if (l) r.shelf = await shelf(l);
       if (r.shelf) r.items = append(r.items, r.shelf.add([], true));
@@ -93,11 +109,11 @@ async function readOn(r: Run, kind: Kind, mine: Mine, left: () => boolean, begun
 const nothing = (ms: number) => new Promise<null>(r => setTimeout(() => r(null), ms));
 /** The page's first posters before it is opened, for a remote that is about to: what it shows then, or null. */
 export async function warmBrowse(kind: Kind): Promise<HeroItem[] | null> {
-  const last = kept.get(kind);
-  if (last && Date.now() - last.at < KEPT_FOR) return last.items;
+  const last = still(kind);
+  if (last) return last.items;
   const who = turnOf;
   const r = startOf(PLAIN);
-  return (await readOn(r, kind, async () => null, () => who !== turnOf || kept.has(kind))) ? r.items : kept.get(kind)?.items || null;
+  return (await readOn(r, kind, async () => null, () => who !== turnOf || !!still(kind))) ? r.items : still(kind)?.items || null;
 }
 const append = (have: HeroItem[], more: HeroItem[]) => {
   const ids = new Set(have.map(i => i.imdbId || i.id));
@@ -105,10 +121,9 @@ const append = (have: HeroItem[], more: HeroItem[]) => {
 };
 
 export function useBrowse(kind: Kind, profileId: string) {
-  const last = kept.get(kind);
-  const back = last && Date.now() - last.at < KEPT_FOR ? last : null;
+  const [back] = useState(() => still(kind));
   const run = useRef<Run>(back || startOf(PLAIN));
-  const [shown, setShown] = useState<Shown>({view: run.current.view, items: run.current.items, state: back ? 'ready' : 'first'});
+  const [shown, setShown] = useState<Shown>({view: run.current.view, items: run.current.items, state: back && (back.items.length || back.over) ? 'ready' : 'first'});
   const live = useIsLive();
   const liveRef = useRef(live);
   liveRef.current = live;
@@ -118,7 +133,12 @@ export function useBrowse(kind: Kind, profileId: string) {
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const mine = useRef<Promise<ProfileState | null> | null>(null);
-  const history = useCallback(() => (mine.current ??= api.state(profileId).catch(() => null)), [profileId]);
+  const history = useCallback(() => (mine.current ??= api.state(profileId).catch(() => (mine.current = null))), [profileId]);
+  // (under another screen a film may be watched, and one is marked as watched from the menu over this one)
+  useEffect(() => {
+    if (!live) mine.current = null;
+  }, [live]);
+  useEffect(() => onHouseholdChanged(() => (mine.current = null)), []);
 
   const next = useCallback(async () => {
     const r = run.current;
@@ -127,20 +147,25 @@ export function useBrowse(kind: Kind, profileId: string) {
     timer.current = null;
     busy.current = true;
     const my = turn.current;
-    const old = () => my !== turn.current;
-    const first = r.page < 0;
+    const who = turnOf;
+    const old = () => my !== turn.current || who !== turnOf;
     const {view} = r;
-    if (!first) defer(() => setShown(s => ({...s, state: 'more'})));
-    const well = await readOn(r, kind, history, old, () => setShown({view, items: r.items, state: 'more'}));
-    if (well === null) return;
-    busy.current = false;
-    if (well) {
+    const enough = r.items.length + ENOUGH;
+    for (let more = true; more; ) {
+      const first = r.page < 0 || !r.items.length;
+      if (!first) defer(() => setShown(s => (s.state === 'more' ? s : {...s, state: 'more'})));
+      const well = await readOn(r, kind, history, old, () => setShown({view, items: r.items, state: 'more'}));
+      if (well === null) return;
+      if (!well) break;
       fails.current = 0;
-      const now: Shown = {view, items: r.items, state: 'ready'};
-      if (first) setShown(now);
-      else defer(() => setShown(now));
-      return;
+      more = !r.over && r.items.length < enough;
+      busy.current = more;
+      const now: Shown = {view, items: r.items, state: more ? 'more' : 'ready'};
+      if (!first) defer(() => setShown(now));
+      else if (r.items.length || !more) setShown(now);
+      if (!more) return;
     }
+    busy.current = false;
     setShown({view, items: r.items, state: 'failed'});
     const after = BACKOFF[fails.current++];
     const again = () => {
@@ -154,7 +179,8 @@ export function useBrowse(kind: Kind, profileId: string) {
 
   const open = useCallback(
     (view: View) => {
-      if (sameView(view, run.current.view)) return;
+      const r = run.current;
+      if (sameView(view, r.view) && !(r.over && !r.items.length)) return; // (nothing there: "Look again")
       turn.current++;
       busy.current = false;
       fails.current = 0;
@@ -166,28 +192,38 @@ export function useBrowse(kind: Kind, profileId: string) {
   );
 
   useEffect(() => {
-    if (run.current.page < 0) next();
+    if (run.current.items.length < ENOUGH) next();
     return () => {
       turn.current++;
       if (timer.current) clearTimeout(timer.current);
     };
   }, [next]);
 
-  // Something arrived: it changes where it is, and nothing moves. Never under another screen.
-  const stale = useRef(!!back);
-  const reread = useCallback(() => {
-    stale.current = false;
-    api.shelf(kind).then(
-      l => {
-        const r = run.current;
-        const items = arrived(r.items, l);
-        if (r.page < 0 || items === r.items) return;
+  // Something arrived: it changes where it is, and nothing moves. Never under another screen. Only for
+  // somebody who comes back to the page is the wall itself put right (`anew`): "Recently added" and "On this
+  // server" are what is here now, and "Not watched yet" is without what was watched since.
+  const stale = useRef(false);
+  const reread = useCallback(
+    async (anew = false) => {
+      stale.current = false;
+      const r = run.current;
+      const {view} = r;
+      try {
+        const l = await api.shelf(kind);
+        const own = anew && hereOnly(view) ? (await shelfOf(view, l, history)).local : null;
+        const seen = anew && !own && view.unseen ? seenBy(await history()) : null;
+        if (r !== run.current || r.page < 0) return;
+        const items = own || arrived(seen ? r.items.filter(i => !seen(i)) : r.items, l);
+        if (items.length === r.items.length && items.every((x, n) => x.id === r.items[n].id)) return;
         r.items = items;
         defer(() => setShown(s => ({...s, items})));
-      },
-      () => {},
-    );
-  }, [kind]);
+      } catch {}
+    },
+    [kind, history],
+  );
+  useEffect(() => {
+    if (back) reread(true);
+  }, [back, reread]);
   useEffect(
     () =>
       onMessage('library_updated', () => {

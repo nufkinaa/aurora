@@ -3,7 +3,6 @@ package com.auroratv.ui.image
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
-import com.facebook.common.executors.CallerThreadExecutor
 import com.facebook.common.references.CloseableReference
 import com.facebook.datasource.DataSource
 import com.facebook.drawee.backends.pipeline.Fresco
@@ -122,9 +121,13 @@ object PictureSense {
     return last
   }
 
-  /** Reads the picture `w` pixels wide, on a thread of Fresco's. `then` always comes, with null when there is none. */
+  /**
+   * Reads the picture `w` pixels wide. One of the two answers always comes, on a thread of Fresco's: never
+   * on the UI thread, where a picture that is in memory (it was drawn a moment ago) would be handed over.
+   */
   fun read(context: Context, uri: Uri, headers: ReadableMap?, w: Int, then: (px: IntArray, w: Int, h: Int) -> Unit, orElse: () -> Unit) {
-    Fresco.getImagePipeline().fetchDecodedImage(AuroraImages.request(uri, headers, null, 0f), context).subscribe(
+    val pipeline = Fresco.getImagePipeline()
+    pipeline.fetchDecodedImage(AuroraImages.request(uri, headers, null, 0f), context).subscribe(
       object : BaseBitmapDataSubscriber() {
         override fun onNewResultImpl(bitmap: Bitmap?) {
           if (bitmap == null) return orElse()
@@ -142,7 +145,7 @@ object PictureSense {
 
         override fun onFailureImpl(source: DataSource<CloseableReference<CloseableImage>>) = orElse()
       },
-      CallerThreadExecutor.getInstance(),
+      pipeline.config.executorSupplier.forBackgroundTasks(),
     )
   }
 }

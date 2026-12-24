@@ -91,19 +91,19 @@ const onSectionScreen = <R extends keyof RootStackParamList>(nav: Nav<R>, sectio
   }
 };
 
+/** False: nothing was opened (it is there already, or the last page was opened a moment ago). */
 export const goSection = <R extends keyof RootStackParamList>(
   nav: Nav<R>,
   _current: NavSection, // the lit item — kept for the callers, no longer the test
   section: NavSection,
-) => {
+): boolean => {
   // Pressing the section you're already on should do nothing rather than stack a
   // second copy of the same screen behind you. "Already on" is decided by the
   // ROUTE, not by the rail's highlight: a film's Detail page lights Movies up
   // as its section (and Downloads lights Settings), and with `current`
   // alone a press on that lit item did nothing at all — the rail just closed
   // (Mi TV, 2026-10-06). From a title page, Movies must still take you there.
-  if (onSectionScreen(nav, section)) return;
-  if (!canNavigate(nav as never)) return;
+  if (onSectionScreen(nav, section) || !canNavigate(nav as never)) return false;
   // THE RAIL SWITCHES SECTIONS, IT DOES NOT DESCEND INTO THEM. Every case below
   // used to `push`, so Movies -> Shows -> My List -> Movies left four screens
   // stacked on top of Home, all of them still mounted, and Back walked backwards
@@ -117,32 +117,33 @@ export const goSection = <R extends keyof RootStackParamList>(
     // Home is the stack root, so popping to it IS navigating to it.
     case 'home':
       nav.popToTop();
-      return;
+      break;
     case 'movies':
       nav.push('Browse', {kind: 'movie'});
-      return;
+      break;
     case 'shows':
       nav.push('Browse', {kind: 'show'});
-      return;
+      break;
     case 'list':
       nav.push('MyList');
-      return;
+      break;
     case 'search':
       nav.push('Search');
-      return;
+      break;
     case 'new':
       nav.push('WhatsNew');
-      return;
+      break;
     case 'ai':
       nav.push('Pick');
-      return;
+      break;
     case 'calendar':
       nav.push('Calendar');
-      return;
+      break;
     case 'settings':
       nav.push('Settings');
-      return;
+      break;
   }
+  return true;
 };
 
 // The active profile's record, for the header avatar. Cached at module scope so
@@ -164,6 +165,8 @@ registerProfileCache('navSection', () => {
 // than `maxAgeMs`, else asks the server (one request however many callers),
 // and falls back to the stale copy when the server does not answer: something
 // the site changed an hour ago is worth a request, but never a failure.
+/** A record this young is the one a session that begins now wants too. */
+export const JUST_READ_MS = 5000;
 export const loadMe = (profileId: string, maxAgeMs = Infinity): Promise<Profile | null> => {
   const at = cacheAt.get(profileId) || 0;
   if (cache.has(profileId) && Date.now() - at < maxAgeMs) return Promise.resolve(cache.get(profileId) ?? null);
@@ -192,7 +195,11 @@ export const peekMe = (profileId: string): Profile | null => cache.get(profileId
 const meSubs = new Set<(profileId: string) => void>();
 export const patchMe = (profileId: string, patch: Partial<Profile>) => {
   const cur = cache.get(profileId);
-  if (cur) cache.set(profileId, {...cur, ...patch});
+  // (a record read again mostly says what was known: nothing is drawn again for that. A whole one also counts where
+  // none could be read before.)
+  const known = cur ? (Object.keys(patch) as (keyof Profile)[]).every(k => cur[k] === patch[k] || JSON.stringify(cur[k]) === JSON.stringify(patch[k])) : !patch.id;
+  if (known) return;
+  cache.set(profileId, {...cur, ...patch} as Profile);
   meSubs.forEach(f => f(profileId));
 };
 

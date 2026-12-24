@@ -1,6 +1,5 @@
 package com.auroratv.ui.card
 
-import android.content.res.Resources
 import android.graphics.Canvas
 import android.graphics.LinearGradient
 import android.graphics.Matrix
@@ -32,11 +31,11 @@ data class CardContent(val title: String = "", val sub: String = "", val pct: In
  * shows the same draws, so a moving shelf replays pictures and never lays out text. UI thread only.
  */
 object CardWords {
-  private val title by lazy { paint(16f, 700, UiTheme.ink) }
+  private val title by lazy { paint(700, UiTheme.ink) }
   // on a poster: narrower, so a name's longest word stands whole
-  private val name by lazy { paint(15f, 700, UiTheme.ink) }
-  private val sub by lazy { paint(14f, 600, UiTheme.inkDim) }
-  private val tile by lazy { paint(14f, 700, UiTheme.inkDim) }
+  private val name by lazy { paint(700, UiTheme.ink) }
+  private val sub by lazy { paint(600, UiTheme.inkDim) }
+  private val tile by lazy { paint(700, UiTheme.inkDim) }
   private val track = Paint(Paint.ANTI_ALIAS_FLAG)
   private val light = Paint(Paint.ANTI_ALIAS_FLAG)
   private val point = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -44,10 +43,17 @@ object CardWords {
 
   private fun dp(v: Float) = PixelUtil.toPixelFromDIP(v)
 
-  private fun paint(sp: Float, weight: Int, ink: Int) = TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
-    textSize = PixelUtil.toPixelFromSP(sp)
+  private fun paint(weight: Int, ink: Int) = TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
     color = ink
     typeface = UiTheme.face(weight)
+  }
+
+  /** The letters' sizes, as large as the TV's text size says now: it may change while Aurora runs. */
+  private fun size() {
+    title.textSize = PixelUtil.toPixelFromSP(16f)
+    name.textSize = PixelUtil.toPixelFromSP(15f)
+    sub.textSize = PixelUtil.toPixelFromSP(14f)
+    tile.textSize = PixelUtil.toPixelFromSP(14f)
   }
 
   private fun lay(text: String, paint: TextPaint, width: Int, lines: Int, centre: Boolean): StaticLayout {
@@ -66,11 +72,15 @@ object CardWords {
   private fun pad(poster: Boolean) = dp(if (poster) 9f else 11f)
 
   /** Its name stands on two lines of a landscape card. */
-  fun isTall(c: CardContent, w: Int) = c.going && title.measureText(c.title) > w - 2 * pad(false)
+  fun isTall(c: CardContent, w: Int): Boolean {
+    if (!c.going) return false
+    size()
+    return title.measureText(c.title) > w - 2 * pad(false)
+  }
 
   fun draw(canvas: Canvas, c: CardContent, w: Int, h: Int) {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || !canvas.isHardwareAccelerated) return paintTo(canvas, c, w, h)
-    val key = "$w|$h|${PixelUtil.getDisplayMetricDensity()}|${Resources.getSystem().configuration.fontScale}|$c"
+    val key = "$w|$h|${PixelUtil.getDisplayMetricDensity()}|${PixelUtil.toPixelFromSP(1f)}|$c"
     // (a cached node comes back EMPTY when no parent drew it for a while: recorded again)
     val node = Nodes.map[key]?.takeIf { it.hasDisplayList() } ?: Nodes.record(key, w, h) { paintTo(it, c, w, h) }
     canvas.drawRenderNode(node)
@@ -81,6 +91,7 @@ object CardWords {
     val pad = pad(poster)
     val room = (w - 2 * pad).toInt()
     if (room <= 0) return
+    size()
     var foot = h - dp(10f)
     if (c.pct >= 0) {
       box.set(pad, foot - dp(4f), w - pad, foot)
@@ -98,7 +109,8 @@ object CardWords {
       canvas.restore()
       return
     }
-    for ((text, paint) in arrayOf(c.sub to sub, c.title to if (poster) name else title)) {
+    // (who a title is from may take two lines, each of which ends by itself: a poster is too narrow for both on one)
+    for ((text, paint) in c.sub.split('\n').asReversed().map { it to sub } + (c.title to if (poster) name else title)) {
       if (text.isEmpty()) continue
       val l = lay(text, paint, room, if (paint === name) 3 else if (c.going && paint === title) 2 else 1, centre = false)
       foot -= l.height

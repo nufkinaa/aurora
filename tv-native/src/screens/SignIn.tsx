@@ -2,6 +2,7 @@
 // that a signed-in phone or computer says yes to. Typing is the second way, one question at a time.
 import React, {useCallback, useEffect, useRef, useState} from 'react';
 import Svg, {Path} from 'react-native-svg';
+import {again} from '../again';
 import Btn from '../components/Btn';
 import {api, ApiError, getBaseUrl, SigninResult} from '../api';
 import {adminWord, cap, refusalWords, WORDS} from '../authFlow';
@@ -10,7 +11,9 @@ import {Ask, CodePage, Door, Tell, useBack} from './door';
 import GoogleDevice from './GoogleDevice';
 import Reset from './Reset';
 
-const POLL_MS = 3000;
+declare const performance: {now: () => number};
+
+const POLL_MS = 1000;
 // a code that could not be made is asked for again after this
 const AGAIN_S = 20;
 
@@ -21,6 +24,8 @@ export type OnSignedIn = (profileId: string, token: string, session: string, ext
  *  locked to that child, as entering from "Who's watching?" does. */
 export function useFinish(onSignedIn: OnSignedIn) {
   const done = useRef(false);
+  const signedIn = useRef(onSignedIn);
+  signedIn.current = onSignedIn;
   const finish = useCallback(
     (r: Partial<SigninResult>, typed: string | null = null) => {
       if (done.current || !r.profile?.id || !r.profileToken || !r.session) return;
@@ -29,9 +34,9 @@ export function useFinish(onSignedIn: OnSignedIn) {
       if (kids && typeof kids.maxAge === 'number') saveKidsLock({id, maxAge: kids.maxAge});
       else loadKidsLock().then(l => l && clearKidsLock());
       pushRecentProfile(id).catch(() => {});
-      onSignedIn(id, r.profileToken, r.session, r.mustReset ? {mustReset: true, typed} : undefined);
+      signedIn.current(id, r.profileToken, r.session, r.mustReset ? {mustReset: true, typed} : undefined);
     },
-    [onSignedIn],
+    [],
   );
   return {finish, done};
 }
@@ -42,15 +47,11 @@ export function PhoneCode({title, notice, admin, finish, done, children}: {title
   const [wrong, setWrong] = useState('');
   useEffect(() => {
     let live = true;
-    let poll: ReturnType<typeof setInterval> | null = null;
-    let fresh: ReturnType<typeof setTimeout> | null = null;
-    let asking = false;
-    const stop = () => {
-      if (poll) clearInterval(poll);
-      if (fresh) clearTimeout(fresh);
-    };
+    // One thing at a time: the next question, or the next code. (With a clock of its own for each, a TV that came
+    // back to this page after its code had ended made two codes at once, and listened for the one it did not show.)
+    let next: ReturnType<typeof setTimeout> | undefined;
+    const later = (what: () => void, ms: number) => (next = setTimeout(what, ms));
     const start = async () => {
-      stop();
       setPair(null);
       try {
         const r = await api.deviceStart();
@@ -58,33 +59,37 @@ export function PhoneCode({title, notice, admin, finish, done, children}: {title
         setWrong('');
         setPair({code: r.code, linkPath: r.linkPath});
         // (10 s early, so the square on the screen can always be used)
-        fresh = setTimeout(start, Math.max(30, (r.expiresIn || 300) - 10) * 1000);
-        poll = setInterval(async () => {
-          if (asking || done.current) return;
-          asking = true;
+        const ends = performance.now() + Math.max(30, (r.expiresIn || 300) - 10) * 1000;
+        const ask = async () => {
+          const from = performance.now();
+          let ended = false;
           try {
             const p = await api.devicePoll(r.code, r.secret);
             if (live && !p.pending) finish(p);
           } catch (e) {
             // 410: ended, or used already
-            if (live && e instanceof ApiError && e.status === 410) start();
-          } finally {
-            asking = false;
+            ended = e instanceof ApiError && e.status === 410;
           }
-        }, POLL_MS);
+          if (!live || done.current) return;
+          if (ended || performance.now() >= ends) start();
+          else later(ask, POLL_MS - (performance.now() - from));
+        };
+        later(ask, POLL_MS);
       } catch (e) {
         if (!live) return;
         const err = e instanceof ApiError ? e : null;
         setWrong(refusalWords(err, 'google', admin).words);
-        fresh = setTimeout(start, Math.max(AGAIN_S, err?.retryAfter || 0) * 1000);
+        later(start, Math.max(AGAIN_S, err?.retryAfter || 0) * 1000);
       }
     };
     start();
     return () => {
       live = false;
-      stop();
+      clearTimeout(next);
     };
-  }, [finish, done, admin]);
+    // (the admin's name comes in a moment after the page: no reason for another code)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [finish, done]);
   const base = getBaseUrl();
   return (
     <CodePage
@@ -116,8 +121,7 @@ export default function SignIn({onSignedIn, notice}: {onSignedIn: OnSignedIn; no
 
   useEffect(() => {
     let live = true;
-    api
-      .serverInfo()
+    again(() => api.serverInfo(), () => live)
       .then(i => {
         if (!live) return;
         setHasGoogle(!!i.googleDevice);

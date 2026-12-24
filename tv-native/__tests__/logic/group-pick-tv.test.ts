@@ -52,6 +52,9 @@ test('who is still answering, and how far', () => {
   const s = session({members: [TV, m('Dana', {answered: 1}), m('Avi'), m('Ben', {away: true}), m('Noa', {done: true})]});
   expect(T.waitingFor(s, 'done')).toBe('Waiting for Dana and Avi');
   expect(T.waitingFor(session(), 'done')).toBe('Almost there');
+  // somebody who answers on two devices: which one it waits for
+  const twice = {...s, members: s.members.map(m => (m.name === 'Avi' ? {...m, name: 'Dana', label: 'Dana (TV)'} : m.name === 'Dana' ? {...m, label: 'Dana (phone)'} : m))};
+  expect(T.waitingFor(twice, 'done')).toBe('Waiting for Dana (phone) and Dana (TV)');
   expect(s.members.map(x => T.shareOf(s, x))).toEqual([0, 0.5, 0, 0, 1]);
   expect(T.shareOf(session({phase: 'vibe'}), m('Dana', {vibed: true}))).toBe(1);
 });

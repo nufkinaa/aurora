@@ -53,15 +53,16 @@ const renewCookie = (req, res) => {
   if (sid && sessions.get(sid) && sessions.cookieDue(sid)) setSessionCookie(req, res, sid, { visit: false });
 };
 
-// Cookie first (browsers), X-Session header second (the TV app: RN cookies are
-// unreliable across restarts). Works on a plain http.IncomingMessage too (the
-// WebSocket upgrade).
+// The X-Session header first (the apps say in it who is asking), the cookie second
+// (browsers send no header). The other way round, the cookie an app's HTTP stack still
+// keeps of somebody's earlier sign-in spoke for whoever signed in after them. Works on a
+// plain http.IncomingMessage too (the WebSocket upgrade).
 // A DEAD cookie must not shadow a live header: RN's HTTP stack keeps whatever cookie
 // a sign-in set, and it goes stale while the TV pairs afresh and sends a newer sid.
 // Every request of such a TV would answer 401, pictures included.
 const liveRow = (sid) => (sid ? sessions.get(String(sid)) : null);
 const sessionFor = (req) => {
-  const row = liveRow(readCookie(req)) || liveRow(req.headers["x-session"]);
+  const row = liveRow(req.headers["x-session"]) || liveRow(readCookie(req));
   if (!row) return null;
   const p = profiles.list().find((x) => x.id === row.profileId);
   if (!p || p.locked) return null; // a locked profile's sessions are dead air

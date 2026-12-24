@@ -31,9 +31,9 @@ class AnimMathTest {
   @Test fun aTimingRunsItsLengthFromWhereItWas() {
     val d = AuroraTiming(AuroraTiming.sample(160.0) { it }, 1.0)
     val v = run(0.5, d::step) { d.finished }
-    assertEquals(11, v.size) // 160 ms is ten frames after the first
-    assertEquals(0.5, v[0], 0.0)
-    assertEquals(0.75, v[5], 1e-9)
+    assertEquals(10, v.size) // 160 ms is ten frames
+    assertEquals(0.55, v[0], 1e-9) // the first of them moves
+    assertEquals(0.75, v[4], 1e-9)
     assertEquals(1.0, v.last(), 0.0)
   }
 
@@ -50,6 +50,21 @@ class AnimMathTest {
     val v = run(0.0, d::step) { d.finished }
     assertTrue("peak ${v.min()}", v.min() >= -272.01)
     assertEquals(-272.0, v.last(), 0.0)
+  }
+
+  /** A held key gives the shelf a new target every fourth frame: it moves in each of them. */
+  @Test fun aShelfUnderAHeldKeyNeverStandsStill() {
+    val spec = SpringSpec.ofBouncinessAndSpeed(0.0, 12.0)
+    var spring = AuroraSpring(spec, -140.0)
+    var at = 0.0
+    var still = 0
+    for (n in 0 until 60) {
+      if (n % 4 == 0) spring = AuroraSpring(spec, -140.0 * (n / 4 + 1))
+      val next = spring.step(n * frame, at)
+      if (next == at) still++
+      at = next
+    }
+    assertEquals(0, still)
   }
 
   @Test fun aStallDoesNotThrowTheSpringToItsEnd() {

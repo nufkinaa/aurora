@@ -24,6 +24,3 @@ export const resumePoint = (
   return stepBack(saved);
 };
 
-/** The skip steps on repeated presses (player.js :59). The TV's last step was
- *  300 under a comment that said "ported verbatim". */
-export const SKIP_STEPS = [10, 10, 10, 30, 60, 60, 120, 180];

@@ -23,6 +23,9 @@ class RowAim {
   /** The slot with the focus is drawn at `left`: a slide only if it stands for another card by now. */
   fun drawn(left: Double): Double? = if (!(step > 0) || RowMath.indexOfLeft(left, contentLeft, step, count) == at) null else focused(left)
 
+  /** Where the shelf rests with that card, as it is measured now: null until one had the focus. */
+  fun rest(): Double? = if (at < 0 || !(step > 0)) null else RowMath.slideTarget(at, step, lead, most)
+
   fun reset() {
     step = 0.0
     lead = 1

@@ -19,17 +19,20 @@ test('another profile: the trail starts over, and says so', () => {
   expect(recentRequests()).toEqual([]);
 });
 
-test('keys: by name, key-downs only, never a focus move', () => {
-  trailKey({eventType: 'down', eventKeyAction: 0});
-  trailKey({eventType: 'down', eventKeyAction: 1}); // its key-up
-  trailKey({eventType: 'down', eventKeyAction: 0});
+test('keys: by name, once a press, never a focus move — a short press is told as it comes up, a held one twice', () => {
+  // (ReactAndroidHWInputDeviceHelper: 1 is the key coming up, 0 the moment it is known to be held)
+  trailKey({eventType: 'down', eventKeyAction: 1});
+  trailKey({eventType: 'down', eventKeyAction: 1});
   trailKey({eventType: 'focus'});
   trailKey({eventType: 'blur'});
-  trailKey({eventType: 'select'});
+  trailKey({eventType: 'select', eventKeyAction: 1});
+  trailKey({eventType: 'longRight', eventKeyAction: 0});
+  trailKey({eventType: 'longRight', eventKeyAction: 1});
   const keys = trailTake().filter(e => e.k === 'key');
   expect(keys.map(e => [e.key, e.n || 1])).toEqual([
     ['down', 2],
     ['select', 1],
+    ['longRight', 1],
   ]);
 });
 
@@ -59,11 +62,17 @@ test('screens: the route name with its kind, and the title id when the screen ha
   trailScreen('tv', {name: 'Detail', params: {id: 'tt0903747', type: 'show'}});
   trailScreen('phone', {name: 'Browse', params: {kind: 'movie'}});
   trailScreen('tv', undefined);
+  // (a title's page is handed the title: one of the library, one of the catalogue)
+  trailScreen('tv', {name: 'Detail', params: {item: {id: 'a1b2c3d4e5f6', imdbId: 'tt0903747', title: 'Its Name'}}});
+  trailScreen('phone', {name: 'Detail', params: {item: {id: '', imdbId: 'tt0903747', title: 'Its Name'}}});
   const nav = trailTake().filter(e => e.k === 'nav');
   expect(nav.map(e => [e.s, e.id])).toEqual([
     ['tv:detail', 'tt0903747'],
     ['phone:browse/movie', undefined],
+    ['tv:detail', 'a1b2c3d4e5f6'],
+    ['phone:detail', 'tt0903747'],
   ]);
+  expect(JSON.stringify(nav)).not.toContain('Its Name');
 });
 
 test('sheets and toasts reach the trail from their one place each', () => {

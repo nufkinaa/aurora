@@ -1,6 +1,6 @@
 // A global key handler never acts on the RELEASE of the press that moved
 // focus to where it is now (src/focus.ts pressMovedFocus): JS hears a D-pad
-// key when it comes up, Android moved focus when it went down, so a handler
+// key that moved something when it comes up, Android moved focus when it went down, so a handler
 // that asks "is focus on the top row / at the edge?" is answered about the
 // place the press ARRIVED at — and one press moves twice (UP from the second
 // row of Search's grid went through the top row and on to the pills).
@@ -34,7 +34,7 @@ for (const file of walk(SRC)) {
 
 test('every file that listens to the remote asks pressMovedFocus(), or says why not', () => {
   expect(Object.keys(listeners).length).toBeGreaterThan(5);
-  const bare = Object.keys(listeners).filter(f => !(f in EXEMPT) && !/pressMovedFocus\(\)/.test(listeners[f]));
+  const bare = Object.keys(listeners).filter(f => !(f in EXEMPT) && !/pressMovedFocus\(/.test(listeners[f]));
   expect(bare).toEqual([]);
   expect(Object.keys(EXEMPT).filter(f => !(f in listeners))).toEqual([]);
 });

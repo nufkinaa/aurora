@@ -14,10 +14,10 @@ import Btn from '../components/Btn';
 import Column, {ColumnApi} from '../components/Column';
 import {makeFilm, useQuietTrailer} from '../components/HeroTrailer';
 import {GAP, Going, HeroArt, HeroWords} from '../components/HomeHero';
-import NavRail from '../components/NavRail';
+import NavRail, {askWhoElse} from '../components/NavRail';
 import Row, {RowApi, shelfGeom} from '../components/Row';
 import {Empty, ErrorState} from '../components/States';
-import {HeroItem, HomeRow, PartySummary} from '../api';
+import {getAuthMode, HeroItem, HomeRow, PartySummary} from '../api';
 import {useApp} from '../AppContext';
 import {artForget, artIdle, limits as artLimits} from '../artPrefetch';
 import {emptyHomeLine} from '../browseCopy';
@@ -46,6 +46,7 @@ import {warmItem, warmSections} from '../prefetch';
 import {overHome} from '../remote/open';
 import {restWindow} from '../rowWindow';
 import {homeUsable} from '../telemetry';
+import {showToast} from '../toast';
 import theme, {useTvMetrics} from '../theme';
 import {CONTINUE} from '../turns';
 import {track} from '../usage';
@@ -63,9 +64,27 @@ let columnLinks = 0;
 
 type Focus = {requestTVFocus?: () => void} | null;
 
+// The one button of a Home that still loads. It has the focus as it appears: an OK meant for "Try again", or for a
+// face in "Who's watching?", is not for it. Where leaving signs this TV out, it asks first, as the menu does.
+const MEANT_MS = 700;
+function SwitchProfile({name, leave, ref}: {name?: string; leave: () => void; ref: React.Ref<unknown>}) {
+  const meant = useRef(false);
+  useEffect(() => {
+    const t = setTimeout(() => (meant.current = true), MEANT_MS);
+    return () => clearTimeout(t);
+  }, []);
+  const press = () => {
+    if (!meant.current) return;
+    if (getAuthMode() === 'closed') askWhoElse(name, leave);
+    else leave();
+  };
+  return <Btn uiId="home.switchprofile" ref={ref} label="Switch profile" hasTVPreferredFocus edgeLeft onPress={press} />;
+}
+
 export default function Home({navigation}: NativeStackScreenProps<RootStackParamList, 'Home'>) {
   const {profileId, switchProfile} = useApp();
-  const emptyLine = emptyHomeLine(useMe(profileId)?.kids?.maxAge ?? null);
+  const me = useMe(profileId);
+  const emptyLine = emptyHomeLine(me?.kids?.maxAge ?? null);
   const {width, height, safeBottom} = useTvMetrics();
   const heroH = homeHeroH(height, GAP);
   // Pushed screens freeze rendering, not timers: everything below that waits asks this first.
@@ -90,12 +109,14 @@ export default function Home({navigation}: NativeStackScreenProps<RootStackParam
   useEffect(() => {
     if (!live) return;
     let enough = () => {};
+    let left = () => {};
     const first = setTimeout(() => (enough = glance()), 2000);
-    const t = setTimeout(measureOnce, 5000);
+    const t = setTimeout(() => (left = measureOnce()), 5000);
     return () => {
       clearTimeout(first);
       clearTimeout(t);
       enough();
+      left();
     };
   }, [live]);
 
@@ -142,7 +163,8 @@ export default function Home({navigation}: NativeStackScreenProps<RootStackParam
   const join = useCallback(
     async (p: PartySummary) => {
       const route = await resolvePartyRoute(p.code);
-      if (!route || !canNavigate(navigation)) return;
+      if (!route) return showToast('That watch party has ended');
+      if (!canNavigate(navigation)) return;
       track('feat', {f: 'party_join'});
       navigation.push('Player', {...route, party: p.code});
     },
@@ -175,6 +197,9 @@ export default function Home({navigation}: NativeStackScreenProps<RootStackParam
   // ---- the suggestion on the first screen ----------------------------------------------------------------------
   const film = useRef(makeFilm()).current; // its trailer, in its picture
   const focusRow = useRef(-1); // the shelf that has the focus; -1: the first screen's buttons
+  // It may stand elsewhere in a new answer (Continue Watching came in above it, or came to its end).
+  const focusId = useRef('');
+  if (focusRow.current >= 0) focusRow.current = rows.findIndex(r => r.id === focusId.current);
   const onButtons = useRef(false);
   const untouched = useRef(true); // since Home came on
   useLayoutEffect(() => {
@@ -253,13 +278,8 @@ export default function Home({navigation}: NativeStackScreenProps<RootStackParam
   // ---- the column ----------------------------------------------------------------------------------------------
   const link = useRef(`home-${++columnLinks}`).current;
   const column = useRef<ColumnApi | null>(null);
-  const travelled = useRef(0); // how far up the column was last sent, dp
-  const slide = useCallback((to: number) => {
-    if (to === travelled.current) return;
-    travelled.current = to;
-    // (it has usually started already, inside the focus change, and ignores the same target)
-    column.current?.slideTo(0 - to);
-  }, []);
+  const travelled = useRef(0); // how far up it stands for what has focus, dp (it goes there by itself)
+  const slide = useCallback((to: number) => void (travelled.current = to), []);
   // As measured: each shelf's top by its index, its height by its id (a re-read may reorder), the column's.
   const rowY = useRef<number[]>([]).current;
   const rowH = useRef(new Map<string, number>()).current;
@@ -269,7 +289,11 @@ export default function Home({navigation}: NativeStackScreenProps<RootStackParam
     (): Layout => layoutOf(rowY[0] ?? heroH, rowsRef.current.map(r => rowH.get(r.id) ?? (r.id === CONTINUE ? EST_WIDE_H : EST_SHELF_H)), height),
     [heroH, height, rowH, rowY],
   );
-  const syncTargets = useCallback(() => column.current?.setTargets(columnTargets(measured(), colH.current, spacing.pageY)), [measured]);
+  const syncTargets = useCallback(() => {
+    const L = measured();
+    column.current?.setTargets(columnTargets(L, colH.current, spacing.pageY));
+    if (focusRow.current >= 0) slide(restOffset(focusRow.current, L, colH.current, spacing.pageY) ?? travelled.current);
+  }, [measured, slide]);
   useEffect(() => syncTargets(), [syncTargets]);
 
   // Shelves mounted: the last one's index. Two in the first commit (what the first screen shows), four a
@@ -277,11 +301,9 @@ export default function Home({navigation}: NativeStackScreenProps<RootStackParam
   const [reach, setReach] = useState(1);
   const reachNow = useRef(reach);
   reachNow.current = reach;
-  const settling = useRef(false); // the column is still shorter than its usual first height
   const count = rows.length;
   useEffect(() => {
     if (!count) return;
-    settling.current = count > 2;
     const raf = requestAnimationFrame(() => defer(() => setReach(r => Math.max(r, 3))));
     return () => cancelAnimationFrame(raf);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -290,6 +312,7 @@ export default function Home({navigation}: NativeStackScreenProps<RootStackParam
   const toRow = useCallback(
     (index: number) => {
       focusRow.current = index;
+      focusId.current = rowsRef.current[index]?.id;
       const rest = restOffset(index, measured(), colH.current, spacing.pageY);
       if (rest == null) return;
       // Should never print: the slide brings in a shelf that is not mounted yet.
@@ -305,14 +328,6 @@ export default function Home({navigation}: NativeStackScreenProps<RootStackParam
   // ---- where focus is -----------------------------------------------------------------------------------------
   const lastCard = useRef(new Map<string, number>()).current; // by shelf id
   const focusKey = useRef<string | null>(null);
-  const moved = useRef(false); // that shelf has another place now: the column follows once it lies there
-  const focusId = useRef(''); // the shelf's own name: Continue Watching may come in above it while Home is away
-  useLayoutEffect(() => {
-    const at = focusRow.current < 0 ? -1 : rows.findIndex(r => r.id === focusId.current);
-    if (at < 0 || at === focusRow.current) return;
-    focusRow.current = at;
-    moved.current = true;
-  }, [rows]);
   lookNow.current = () => ({
     ...lookOf({
       rows,
@@ -332,7 +347,6 @@ export default function Home({navigation}: NativeStackScreenProps<RootStackParam
       const at = row ? row.items.findIndex(x => itemKey(x) === key) : -1;
       if (row && at >= 0) lastCard.set(row.id, at);
       focusKey.current = key;
-      focusId.current = row?.id || '';
       toRow(index);
       viewMoved();
       if (!item.cta) warmItem(item, row?.id === CONTINUE && copyOf(item) ? undefined : pageOf);
@@ -359,15 +373,17 @@ export default function Home({navigation}: NativeStackScreenProps<RootStackParam
 
   // UP from the buttons opens the rail, as LEFT from the first one does.
   const onHero = useCallback(
-    (on: boolean) => {
+    (on: boolean, own?: boolean) => {
       onButtons.current = on;
       if (!on) return;
       focusRow.current = -1;
       going.set(null);
       slide(0);
       viewMoved();
+      // (what Play needs is read while focus rests there, as for a card)
+      if (!own) warmItem(lead.get());
     },
-    [going, slide, viewMoved],
+    [going, lead, slide, viewMoved],
   );
   useTVKeys(
     useCallback((evt: {eventType: string}) => {
@@ -406,10 +422,6 @@ export default function Home({navigation}: NativeStackScreenProps<RootStackParam
           markLaunch('usable');
         }
         syncTargets();
-        if (moved.current && i === focusRow.current) {
-          moved.current = false;
-          requestAnimationFrame(() => focusRow.current >= 0 && toRow(focusRow.current)); // (the others have said where they lie, too)
-        }
       }}>
       <Row
         title={r.title}
@@ -420,7 +432,7 @@ export default function Home({navigation}: NativeStackScreenProps<RootStackParam
         rowIndex={i}
         wide={r.id === CONTINUE}
         onRemove={r.id === CONTINUE ? remove : undefined}
-        holdsFocus={r.id === CONTINUE ? holdsFocus : undefined}
+        holdsFocus={holdsFocus}
         api={i === 0 ? shelf : undefined}
         opens={i === 0 ? opensBelow : undefined}
         follows={i === 0 && r.id === CONTINUE ? follows : undefined}
@@ -433,17 +445,18 @@ export default function Home({navigation}: NativeStackScreenProps<RootStackParam
     // Every one of these holds a button: without a focused view no key reaches the app.
     return (
       <View style={styles.center}>
-        {error ? (
-          <ErrorState message="Can't reach Aurora" detail="Check your connection, or give it a moment." onAction={retry} />
-        ) : data ? (
+        {data ? (
           <Empty message={emptyLine.message} detail={emptyLine.detail} actionLabel="Try again" onAction={retry} />
+        ) : error ? (
+          <ErrorState message="Can't reach Aurora" detail="Check your connection, or give it a moment." onAction={retry} />
         ) : (
           <>
             <ActivityIndicator color={colors.text} size="large" />
-            <Btn uiId="home.switchprofile" ref={waiting} label="Switch profile" hasTVPreferredFocus edgeLeft onPress={switchProfile} />
+            <SwitchProfile ref={waiting} name={me?.name} leave={switchProfile} />
           </>
         )}
-        <NavRail active="home" />
+        {/* (the key: a menu opened while the page loads stays open as it comes) */}
+        <NavRail key="menu" active="home" />
       </View>
     );
   }
@@ -457,21 +470,14 @@ export default function Home({navigation}: NativeStackScreenProps<RootStackParam
         onReady={syncTargets}
         pointerEvents="box-none"
         onLayout={e => {
-          const h = e.nativeEvent.layout.height;
-          const grew = h > colH.current;
-          colH.current = h;
+          colH.current = e.nativeEvent.layout.height;
           syncTargets();
-          // its usual height now: a shelf focused while it was short goes to where it belongs
-          if (settling.current && grew && reach >= 3) {
-            settling.current = false;
-            if (focusRow.current >= 0) toRow(focusRow.current);
-          }
         }}>
         <HeroWords lead={lead} heroH={heroH} profileId={profileId} film={film} playRef={playBtn} opens={opensAbove} onPlay={watch} onPage={openPage} onMore={more} undo={undo} onFocus={onHero} parties={parties} onJoin={join} />
         {rows.slice(0, reach + 1).map(renderRow)}
         <View style={{height: safeBottom}} />
       </Column>
-      <NavRail active="home" />
+      <NavRail key="menu" active="home" />
     </View>
   );
 }

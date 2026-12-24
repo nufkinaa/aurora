@@ -72,9 +72,12 @@ object HeadStart : RNVExoplayerPlugin {
     @Synchronized fun running() = stretches.any { !it.ended }
     @Synchronized fun at(pos: Long) = stretches.firstOrNull { it.holds(pos) }
     @Synchronized fun run(pos: Long) = Stretch.run(pos, stretches)
-    /** What none of `parts` asks for any more goes (the place was a guess, and another one). */
+    /** What none of `parts` asks for any more goes (the place was a guess, and another one). The head is
+     *  asked for with every place, so a guess that began there is cut after it, not kept whole. */
     @Synchronized fun only(parts: List<LongArray>) = stretches.removeAll { s ->
-      parts.none { it[0] < s.to && s.from < it[1] }.also { if (it) s.letGo() }
+      val end = parts.filter { it[0] < s.to && s.from < it[1] }.maxOfOrNull { it[1] }
+      if (end == null) s.letGo() else s.cut(end)
+      end == null
     }
     @Synchronized fun letGo() {
       for (s in stretches) s.letGo()

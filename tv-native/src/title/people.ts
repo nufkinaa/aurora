@@ -24,15 +24,15 @@ export function makersOf(d: XrayData): XrayPerson[] {
   return out;
 }
 
-/** The people of what is playing, in groups; `nobody`: none is known. */
+/** The people of what is playing, in groups; `nobody`: none to show, and `away`: the server was not there to ask. */
 export function useWhoIsIn(query: XrayQuery) {
   const [data, setData] = useState<XrayData | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<'unknown' | 'away' | null>(null);
   useEffect(() => {
     let on = true;
     api.xray(query).then(
-      d => on && (d.error ? setFailed(true) : setData(d)),
-      () => on && setFailed(true),
+      d => on && (d.error ? setFailed('unknown') : setData(d)),
+      () => on && setFailed('away'),
     );
     return () => {
       on = false;
@@ -47,7 +47,7 @@ export function useWhoIsIn(query: XrayQuery) {
     {title: guests.length ? 'In the show' : null, people: cast},
     {title: 'Made by', people: makers},
   ].filter(g => g.people.length);
-  return {data, groups, waiting: !data && !failed, nobody: failed || (!!data && !groups.length)};
+  return {data, groups, waiting: !data && !failed, nobody: !!failed || (!!data && !groups.length), away: failed === 'away'};
 }
 
 export type Who = {who: XrayPerson; of?: string | null; type?: 'movie' | 'series' | null};
@@ -65,7 +65,11 @@ export function usePerson({who, of, type}: Who, profileId: string | null) {
         d => {
           if (!on) return;
           if (d.error) return setFailed('unknown');
-          setData(d);
+          setData(had => {
+            if (!last || !had) return d;
+            const known = new Set(had.credits.map(c => c.key));
+            return {...d, credits: [...had.credits, ...d.credits.filter(c => !known.has(c.key))]};
+          });
           if (d.partial && !last) again = setTimeout(() => ask(true), AGAIN_MS);
         },
         (e: Error & {status?: number}) => on && !last && setFailed(e.status === 404 || e.status === 503 ? 'unknown' : 'away'),

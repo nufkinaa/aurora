@@ -44,3 +44,16 @@ test('not to a TV that was told, nor to somebody who held a card first', async (
   await rest(5000);
   expect(found.said).toEqual([]);
 });
+test('not where there is no card: a film opened within the three seconds; it waits for the next card', async () => {
+  const h = load(null);
+  h.cardFocused();
+  await rest(1000);
+  h.noteMove(); // OK on the card: the title page, its Play has the focus
+  await rest(9000);
+  expect(h.said).toEqual([]);
+  expect(h.kept).toEqual([]);
+  h.noteMove();
+  h.cardFocused();
+  await rest(3100);
+  expect(h.said).toEqual(['Hold OK on a picture for more']);
+});

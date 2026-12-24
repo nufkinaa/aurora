@@ -25,6 +25,9 @@
 // `onMove` is for work that has already started and can still be dropped (a
 // queue of fetches not yet sent).
 
+// (by the clock that only goes forward: put back by a TV that finds the time on the net, nothing would rest)
+declare const performance: {now: () => number};
+
 /** The default rest: long enough that a held key (a move every 50–110 ms) and
  *  a deliberate walk (a press every ~200 ms) never trigger it, short enough
  *  that it is over before the eye has finished reading where it landed. */
@@ -46,12 +49,12 @@ const arm = () => {
   if (timer && timerDue <= next) return; // fires early enough; it re-arms itself
   if (timer) clearTimeout(timer);
   timerDue = next;
-  timer = setTimeout(tick, Math.max(0, next - Date.now()));
+  timer = setTimeout(tick, Math.max(0, next - performance.now()));
 };
 
 function tick() {
   timer = null;
-  const now = Date.now();
+  const now = performance.now();
   // (a copy: an fn may ask again, or withdraw another)
   for (const e of [...waiting]) {
     if (!waiting.has(e) || dueAt(e) > now) continue;
@@ -66,17 +69,17 @@ function tick() {
 /** A focus move happened (focus.ts). Cheap by construction: called on every
  *  press of a held key. */
 export function noteMove() {
-  lastMove = Date.now();
+  lastMove = performance.now();
   if (moveFns.size) for (const fn of moveFns) fn();
 }
 
 /** True when no focus move has happened for `ms`. */
-export const isSettled = (ms = SETTLE_MS) => Date.now() - lastMove >= ms;
+export const isSettled = (ms = SETTLE_MS) => performance.now() - lastMove >= ms;
 
 /** Run `fn` once, when focus has been at rest for `ms` (counted from now or
  *  from the last move, whichever is later). Returns the way to withdraw it. */
 export function whenSettled(fn: () => void, ms = SETTLE_MS): () => void {
-  const e: Entry = {fn, ms, at: Date.now()};
+  const e: Entry = {fn, ms, at: performance.now()};
   waiting.add(e);
   arm();
   return () => {

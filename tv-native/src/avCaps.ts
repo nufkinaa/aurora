@@ -36,7 +36,7 @@ export type NativeAv = {
 
 /** What this box was caught lying about (kept on the box, av.ts): a codec it
  *  said it decodes / passes through, and then could not. `video` entries are
- *  "codec" or "codec:profile" ("hevc:main10"). */
+ *  "codec" or "codec:profile" ("hevc:main10", "dv:5"). */
 export type Lies = {passthrough?: string[]; decode?: string[]; video?: string[]};
 
 type CapsReport = {
@@ -47,7 +47,7 @@ type CapsReport = {
   hdr: string[];
   hdrConverts?: true;
   dv: number[];
-  audio: {decode: string[]; passthrough: string[]; maxChannels?: number};
+  audio: {decode: string[]; passthrough: string[]; refused?: string[]; maxChannels?: number};
   containers: Record<string, true>;
   display?: {w: number; h: number; hz: number; modes: number[][]};
 };
@@ -59,13 +59,15 @@ const list = (x: unknown): string[] => (Array.isArray(x) ? x.filter(v => typeof 
 
 // A codec's profiles, plainest first: a decoder that fails one cannot be
 // trusted with any above it (a box whose HEVC Main10 failed plays no Main12
-// either; one whose plain H.264 failed plays no H.264 at all).
+// either).
 const PROFILE_ORDER: Record<string, string[]> = {
   h264: ['baseline', 'main', 'high', 'high10', 'high422', 'high444'],
   hevc: ['main', 'main10', 'main12'],
   vp9: ['0', '2', '3'],
   av1: ['main', 'high', 'professional'],
 };
+// The names a file's picture has (ffprobe) where the report has another (the server's playpath.js knows both).
+const IN_REPORT: Record<string, string> = {mpeg2video: 'mpeg2', msmpeg4v3: 'mpeg4', wmv3: 'vc1', h265: 'hevc'};
 /** The profile the decision leaned on, for a file of this codec and depth
  *  (what a decoder failure on it is pinned to). */
 export const profileFor = (codec: string | null | undefined, bitDepth: number | null | undefined): string | null => {
@@ -84,11 +86,15 @@ export const profileFor = (codec: string | null | undefined, bitDepth: number | 
   }
 };
 
+// What the server makes for a box that does not play a film is H.264 with AAC. One of these that did not start
+// (a media service just restarting, a 4K film in H.264) is no reason to make all the others anew, into the same.
+const PLAIN = ['h264:high', 'aac'];
+
 /** The report for the server: what the box said, minus what it lied about. */
 export const buildReport = (n: NativeAv | null | undefined, lies: Lies = {}, client: 'tv' | 'phone' = 'tv'): CapsReport => {
   const src = n || {};
   const video: CapsReport['video'] = {};
-  const lieVideo = list(lies.video);
+  const lieVideo = list(lies.video).filter(x => !PLAIN.includes(x));
   for (const [codec, c] of Object.entries(src.video || {})) {
     if (!c || lieVideo.includes(codec)) continue;
     const order = PROFILE_ORDER[codec] || [];
@@ -99,18 +105,24 @@ export const buildReport = (n: NativeAv | null | undefined, lies: Lies = {}, cli
     if (list(c.profiles).length && !profiles.length) continue;
     video[codec] = {...c, profiles};
   }
-  const lieDec = list(lies.decode);
+  const saidDv = Array.isArray(src.dv) ? src.dv.filter(x => typeof x === 'number') : [];
+  const dv = saidDv.filter(x => !lieVideo.includes(`dv:${x}`));
+  const lieDec = list(lies.decode).filter(x => !PLAIN.includes(x));
   const liePass = list(lies.passthrough);
-  // E-AC-3 that cannot be passed through cannot carry Atmos (JOC) through either
-  const pass = list(src.passthrough).filter(x => !liePass.includes(x) && !(x === 'eac3-joc' && liePass.includes('eac3')));
+  // E-AC-3 that cannot be passed through cannot carry Atmos (JOC) through either, nor DTS its DTS-HD
+  const pass = list(src.passthrough).filter(x => !liePass.includes(x) && !(x === 'eac3-joc' && liePass.includes('eac3')) && !(x === 'dtshd' && liePass.includes('dts')));
   const out: CapsReport = {
     client,
     video,
-    hdr: list(src.hdr),
-    dv: Array.isArray(src.dv) ? src.dv.filter(x => typeof x === 'number') : [],
+    // (a screen's Dolby Vision is none without a decoder for it; a build that does not say which it has keeps it)
+    hdr: list(src.hdr).filter(x => x !== 'dv' || dv.length || !Array.isArray(src.dv)),
+    dv,
     audio: {decode: list(src.audioDecode).filter(x => !lieDec.includes(x)), passthrough: pass},
     containers: Object.fromEntries(CONTAINERS.map(c => [c, true as const])),
   };
+  // (ExoPlayer sends the richer form for as long as the box claims it: no use trying the plain one in its place)
+  const refused = ['eac3-joc', 'dtshd'].filter(x => list(src.passthrough).includes(x) && liePass.includes(x));
+  if (refused.length) out.audio.refused = refused;
   if (src.hdrConverts) out.hdrConverts = true;
   if (src.maxChannels) out.audio.maxChannels = src.maxChannels;
   if (src.model) out.model = src.model;
@@ -249,11 +261,16 @@ export const lieFrom = (
     if (play.audio === 'decode' && facts.audioCodec) return {decode: [facts.audioCodec]};
     return null;
   }
-  if (dec) {
-    const audioSide = /audio\/|MediaCodecAudioRenderer/i.test(detail);
-    const videoSide = /video\/|MediaCodecVideoRenderer/i.test(detail);
-    if (audioSide && !videoSide) return play.audio === 'decode' && facts.audioCodec ? {decode: [facts.audioCodec]} : null;
-    if (videoSide && facts.videoCodec) return {video: [facts.videoProfile ? `${facts.videoCodec}:${facts.videoProfile}` : facts.videoCodec]};
+  // (a film over the decoder's size or rate says nothing of the others of its kind)
+  if (dec && !/format_supported=NO_EXCEEDS_CAPABILITIES/.test(detail)) {
+    // (who failed says it: the text names the file's container as well, which is "video/…" for its sound too)
+    const videoSide = /MediaCodecVideoRenderer/i.test(detail) || (/video\//i.test(detail) && !/MediaCodecAudioRenderer/i.test(detail));
+    const audioSide = !videoSide && /audio\/|MediaCodecAudioRenderer/i.test(detail);
+    if (audioSide) return play.audio === 'decode' && facts.audioCodec ? {decode: [facts.audioCodec]} : null;
+    const dv = /video\/dolby-vision, d\w+\.(\d+)/i.exec(detail);
+    if (dv) return {video: [`dv:${Number(dv[1])}`]};
+    const codec = facts.videoCodec && (IN_REPORT[facts.videoCodec] || facts.videoCodec);
+    if (videoSide && codec) return {video: [facts.videoProfile ? `${codec}:${facts.videoProfile}` : codec]};
   }
   return null;
 };

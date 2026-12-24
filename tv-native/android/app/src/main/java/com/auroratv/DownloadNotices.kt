@@ -31,9 +31,9 @@ import org.json.JSONObject
  *   HomeScreenJob — every few hours while the app is closed, from the
  *             profile's /api/downloads (HomeScreenRows.refresh).
  *
- * A job is announced when it is: done, the profile's own ("mine" — asked for,
- * or fetched by one of its follows / smart downloads, which the server files
- * under the follower), in the library (a play link exists), not yet opened
+ * A job is announced when it is: done, the profile's own ("mine"), asked for
+ * (what Aurora fetched by itself, "smart", stays quiet, as in readyNotice.ts),
+ * in the library (a play link exists), not yet opened
  * (seenAt), finished after [KEY_SINCE] and within [FRESH_MS], and not in the
  * announced list. [KEY_SINCE] is written the first time this code runs (and
  * again when another profile takes the TV), so everything that finished before
@@ -53,7 +53,9 @@ object DownloadNotices {
   private const val KEY_IDS = "announced"
   private const val KEY_ASKED = "askedPermission"
   private const val CHANNEL_ID = "downloads"
-  private const val MAX_IDS = 120
+  private const val TAG_PREFIX = "dl-"
+  // (more than the server's list holds, 200: one that had fallen out of here would be said again)
+  private const val MAX_IDS = 250
   private const val FRESH_MS = 3 * 24 * 60 * 60 * 1000L
   // a download that lands in the same minutes as the very first run still counts
   private const val SEED_SLACK_MS = 5 * 60 * 1000L
@@ -72,16 +74,6 @@ object DownloadNotices {
         e.putLong(KEY_SINCE, System.currentTimeMillis() - SEED_SLACK_MS)
       }
       e.apply()
-    }
-  }
-
-  fun enabled(ctx: Context) = prefs(ctx).getBoolean(KEY_ON, true)
-
-  /** Writes [KEY_SINCE] once — the line before which nothing is announced. */
-  fun seed(ctx: Context) {
-    synchronized(lock) {
-      val p = prefs(ctx)
-      if (!p.contains(KEY_SINCE)) p.edit().putLong(KEY_SINCE, System.currentTimeMillis() - SEED_SLACK_MS).apply()
     }
   }
 
@@ -104,6 +96,21 @@ object DownloadNotices {
       }
       e.apply()
     }
+  }
+
+  // how many times somebody left: a notice whose poster was on its way then is not theirs to post any more
+  private var left = 0
+
+  /** The person these were for leaves this TV (HomeScreenRows.clear): what is still up goes with them. */
+  fun takeDown(ctx: Context) {
+    synchronized(lock) {
+      left++
+      cancelBut(ctx, emptySet())
+    }
+  }
+  private fun cancelBut(ctx: Context, stay: Set<String>) {
+    val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+    for (n in nm.activeNotifications) if (n.tag?.startsWith(TAG_PREFIX) == true && n.tag !in stay) nm.cancel(n.tag, n.id)
   }
 
   /** May this app post at all? Android 13+ asks the viewer; before that it is on unless switched off in the TV's settings. */
@@ -136,12 +143,10 @@ object DownloadNotices {
 
   /** Every job in a /api/downloads answer that qualifies; returns how many were posted. */
   fun announceAll(ctx: Context, jobs: JSONArray, base: String?, session: String?): Int {
-    var n = 0
-    for (i in 0 until jobs.length()) {
-      val j = jobs.optJSONObject(i) ?: continue
-      if (announce(ctx, j, base, session)) n++
-    }
-    return n
+    val all = (0 until jobs.length()).mapNotNull { jobs.optJSONObject(it) }
+    // what is up for one that was opened, taken off or deleted since is old news
+    cancelBut(ctx, all.filter { it.optBoolean("mine") && it.isNull("seenAt") }.map { TAG_PREFIX + it.optString("id") }.toSet())
+    return all.count { announce(ctx, it, base, session) }
   }
 
   /**
@@ -152,11 +157,17 @@ object DownloadNotices {
   fun announce(ctx: Context, job: JSONObject, base: String?, session: String?): Boolean {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
     val id = job.optString("id", "")
-    if (id.isEmpty() || job.optString("status") != "done" || !job.optBoolean("mine", false)) return false
-    if (!job.isNull("seenAt") && job.optString("seenAt", "").isNotEmpty()) return false
+    if (id.isEmpty() || job.optString("status") != "done" || !job.optBoolean("mine", false) || job.optBoolean("smart")) return false
+    if (!job.isNull("seenAt") && job.optString("seenAt", "").isNotEmpty()) {
+      // opened since, here or on another device: its notice is old news
+      if (announcedIds(ctx).contains(id)) NotificationManagerCompat.from(ctx).cancel(TAG_PREFIX + id, 1)
+      return false
+    }
     val entry = HomeScreenRows.landedItem(job) ?: return false
     val done = doneAtMs(job) ?: return false
+    val was: Int
     synchronized(lock) {
+      was = left
       val p = prefs(ctx)
       if (!p.getBoolean(KEY_ON, true)) return false
       if (!p.contains(KEY_SINCE)) {
@@ -177,8 +188,7 @@ object DownloadNotices {
       return false
     }
     return try {
-      post(ctx, id, job, entry.second, base, session)
-      true
+      post(ctx, id, job, entry.second, base, session, was)
     } catch (e: Exception) {
       Log.w(TAG, "not posted: ${e.message}")
       false
@@ -194,7 +204,7 @@ object DownloadNotices {
     nm.createNotificationChannel(ch)
   }
 
-  private fun post(ctx: Context, id: String, job: JSONObject, link: String, base: String?, session: String?) {
+  private fun post(ctx: Context, id: String, job: JSONObject, link: String, base: String?, session: String?, was: Int): Boolean {
     ensureChannel(ctx)
     val what = HomeScreenRows.landedName(job)
     val epTitle = HomeScreenRows.landedEpisodeTitle(job)
@@ -214,8 +224,12 @@ object DownloadNotices {
       .setCategory(NotificationCompat.CATEGORY_RECOMMENDATION)
       .setPriority(NotificationCompat.PRIORITY_HIGH)
     poster(job, base, session)?.let { b.setLargeIcon(it) }
-    NotificationManagerCompat.from(ctx).notify("dl-$id", 1, b.build())
+    synchronized(lock) {
+      if (left != was) return false
+      NotificationManagerCompat.from(ctx).notify(TAG_PREFIX + id, 1, b.build())
+    }
     Log.i(TAG, "posted: $what")
+    return true
   }
 
   // The poster, small, or nothing — a notification is never held up for long.

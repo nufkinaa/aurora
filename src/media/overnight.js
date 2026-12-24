@@ -193,10 +193,11 @@ const partWay = (id) => {
 };
 
 // The audio track a person starts on (the players' rule: their remembered
-// language, else the original language) — the one a prepared file carries.
+// language, else the original language, never a commentary) — the one a prepared file carries.
 const startTrack = (item, persons) => {
-  const tracks = Array.isArray(item.audioTracks) ? item.audioTracks : [];
-  if (tracks.length < 2) return 0;
+  const all = Array.isArray(item.audioTracks) ? item.audioTracks : [];
+  if (all.length < 2) return 0;
+  const tracks = all.filter((t) => !t.side);
   try {
     const { sameLanguage } = require("../lib/lang");
     const prof = profilesLib().list().find((p) => p.id === persons[0]);
@@ -208,7 +209,7 @@ const startTrack = (item, persons) => {
     const meta = imdbId ? discoverLib().metaCached(titleItem.type === "show" ? "series" : "movie", imdbId) : null;
     const lang = meta && meta.originalLanguage;
     const orig = lang ? tracks.find((t) => sameLanguage(t.language, lang)) : null;
-    return orig ? orig.index || 0 : 0;
+    return (orig || tracks[0] || all[0]).index || 0;
   } catch {
     return 0;
   }
