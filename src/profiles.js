@@ -302,7 +302,21 @@ const isLocked = (id) => !!getRaw(id)?.locked;
 // on unlock; tokens live in memory only, so after a restart the password is asked
 // again. scrypt takes about 78 ms: always the async form (libuv's threadpool),
 // because scryptSync would hold every other viewer's requests that long.
-const scrypt = promisify(crypto.scrypt);
+// And two at a time: each keeps one of the pool's threads busy, which every read of a film goes
+// through too. Whoever sends guesses from a thousand addresses waits in line with the others.
+const CHECKS = 2;
+const turns = [];
+const checksWaiting = () => turns.length;
+let checking = 0;
+const rawScrypt = promisify(crypto.scrypt);
+const scrypt = async (...a) => {
+  if (checking < CHECKS) checking++;
+  else await new Promise((go) => turns.push(go));
+  try { return await rawScrypt(...a); } finally {
+    const next = turns.shift();
+    if (next) next(); else checking--;
+  }
+};
 
 const hashPassword = async (password) => {
   const salt = crypto.randomBytes(16).toString("hex");
@@ -2189,6 +2203,7 @@ module.exports = {
   recordAccess,
   accessFor,
   gotInFrom,
+  checksWaiting,
   normName,
   lastSeenBefore,
   update,

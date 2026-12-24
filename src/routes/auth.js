@@ -123,6 +123,8 @@ const whose = (name) => profiles.byUsername(name) || profiles.byEmail(name);
 // his email all open the same profile. (A name nobody has counts the same way: when the wait
 // comes must not tell the two apart.)
 const nameKey = (name) => "u:" + (whose(name)?.id || profiles.normName(name) || String(name || "").trim().slice(0, 80));
+const LINE = 200; // sign-ins waiting for their password check (profiles.js, two at a time); more are sent away
+const CHECK_LATER = { error: "The server couldn't check that password right now. Try again in a moment." };
 router.post("/api/auth/login", async (req, res) => {
   const { username, password } = req.body || {};
   const ip = realtime.clientIp(req);
@@ -130,6 +132,7 @@ router.post("/api/auth/login", async (req, res) => {
   if (limit.anyTooMany(keys)) return limit.refuse(res, keys);
   if (!String(username || "").trim()) return res.status(400).json({ error: "Enter your username or email.", field: "identifier" });
   if (!password) return res.status(400).json({ error: "Enter your password.", field: "password" });
+  if (profiles.checksWaiting() >= LINE) return res.status(503).json(CHECK_LATER);
   // (the password check can throw: scrypt fails when the machine is out of memory, and
   // an async handler's throw is never answered under Express 4)
   let result;
@@ -137,7 +140,7 @@ router.post("/api/auth/login", async (req, res) => {
     result = await limit.guess(keys, () => profiles.login(username, password), (r) => !r.ok);
   } catch (e) {
     console.error("[auth] sign-in check failed:", e && e.message ? e.message : e);
-    return res.status(500).json({ error: "The server couldn't check that password right now. Try again in a moment." });
+    return res.status(500).json(CHECK_LATER);
   }
   if (!result.ok) {
     profiles.recordAccess(whose(username)?.id, {

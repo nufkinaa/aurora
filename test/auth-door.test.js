@@ -12,7 +12,8 @@ const crypto = require("crypto");
 const express = require("express");
 const scrypt = crypto.scrypt;
 let held = null; // (a password check that is held in the middle: held(go on))
-crypto.scrypt = (...a) => { const hold = held; held = null; return hold ? hold(() => scrypt(...a)) : scrypt(...a); };
+let slow = null; // (every password check takes its time: slow(go on))
+crypto.scrypt = (...a) => { const hold = held || slow; held = null; return hold ? hold(() => scrypt(...a)) : scrypt(...a); };
 
 const config = require("../src/config");
 config.ADMIN_PASSWORD = "test-admin-password";
@@ -149,6 +150,25 @@ test("forty wrong passwords sent at once are ten guesses, not forty: sign-in, th
       const changes = await all((currentPassword) => call("POST", "/api/auth/password", { currentPassword, newPassword: "his-now" }, S));
       assert.deepEqual([count(changes, 401), count(changes, 429)], [10, 30], "password change");
     } finally { Object.assign(profiles, real); }
+  });
+});
+
+test("a flood of sign-ins from everywhere is checked a few at a time: the rest of the server keeps its threads", async () => {
+  await withServer("closed", async (call) => {
+    await addProfile("p-dan", { username: "dan", password: "dans-pass" });
+    let out = 0;
+    let most = 0;
+    slow = (go) => { most = Math.max(most, ++out); setTimeout(() => { out--; go(); }, 15); };
+    try {
+      const said = await Promise.all(Array.from({ length: 60 }, (_, i) => call("POST", "/api/auth/login", { username: `nobody${i}`, password: "x" }, from(`203.0.113.${i + 1}`))));
+      assert.equal(count(said, 401), 60);
+      assert.ok(most <= 4, `${most} at once`);
+      assert.equal((await call("POST", "/api/auth/login", { username: "dan", password: "dans-pass" }, from("198.51.100.7"))).status, 200);
+      // more than can wait: told to try again, and the next one after that is served
+      const many = await Promise.all(Array.from({ length: 260 }, (_, i) => call("POST", "/api/auth/login", { username: `nobody${i}`, password: "x" }, from(`203.0.114.${i % 250}`))));
+      assert.ok(count(many, 503) > 0 && count(many, 401) >= 200, `${count(many, 401)} answered, ${count(many, 503)} sent away`);
+      assert.equal((await call("POST", "/api/auth/login", { username: "dan", password: "dans-pass" }, from("198.51.100.7"))).status, 200);
+    } finally { slow = null; }
   });
 });
 
