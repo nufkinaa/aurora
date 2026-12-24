@@ -7,7 +7,7 @@ import {CUE_PX, cueBottomFor, SubStyle} from '../../subStyle';
 import {onAway, onSeen, onPipChange, onTurn, phoneNative} from '../native';
 import {cardOf, cardWidth} from './Cards';
 import {makeDrag} from './drag';
-import {Held, heldNow, hold, letGo} from './held';
+import {anyHeld, Held, heldNow, hold, letGo} from './held';
 import {EASE, motion} from '../theme';
 import {BIG, SHARE, usePlace} from './look';
 
@@ -89,10 +89,15 @@ export const usePhoneShell = (p: Session) => {
       letGo(p);
       phoneNative.filmPage(false);
       phoneNative.setPip(false);
-      phoneNative.setKeepAwake(false);
-      phoneNative.setImmersive(false);
-      phoneNative.setBrightness(-1);
-      phoneNative.setOrientation('auto');
+      // Given back once it is clear that no next one took its place: between two episodes the phone would
+      // turn upright and back, with its bars and at its own brightness.
+      Promise.resolve().then(() => {
+        if (anyHeld()) return;
+        phoneNative.setKeepAwake(false);
+        phoneNative.setImmersive(false);
+        phoneNative.setBrightness(-1);
+        phoneNative.setOrientation('auto');
+      });
     };
   }, [p]); // eslint-disable-line react-hooks/exhaustive-deps
 

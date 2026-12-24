@@ -48,10 +48,11 @@ jest.mock('../../src/phone/offline/store', () => ({
   noteOfflinePlayed: () => {},
   flushOfflineProgress: () => {},
 }));
-import {back, drawn, episode, film, last, mockSent, mockServer, mockVideo, nav, next, open, render, report, said, start, told, wait} from './player-rig';
+import {back, drawn, episode, film, last, mockSent, mockServer, mockVideo, nav, next, open, render, report, said, show, start, told, wait} from './player-rig';
 import {ApiError} from '../../src/api';
 import {party, setPartyItem} from '../../src/party';
 import * as line from '../../src/realtime';
+import Player from '../../src/playback/Player';
 import {OfflinePlayerView} from '../../src/phone/screens/OfflinePlayer';
 
 const hear = (name: string, v?: unknown) => act(async () => [...(mockHeard[name] || [])].forEach(fn => fn(v)));
@@ -397,6 +398,25 @@ test('the next episode begins in the small window its film was in', async () => 
   await wait(50);
   expect(words()).toEqual([]);
   mockInPip.on = false;
+});
+
+test('from one episode to the next the phone is not turned upright and back, its bars and its brightness stay; after the last they are given back', async () => {
+  mockServer.item = (id: string) => (id === 's1' ? show : {...episode, id});
+  let go: (id: string) => void = () => {};
+  const Stack = () => {
+    const [id, to] = React.useState('e4');
+    go = to;
+    return id ? <Player key={id} route={{params: {id, title: 'Dark'}} as never} navigation={nav as never} /> : null;
+  };
+  await render(<Stack />);
+  await start();
+  const givenBack = () => mockNative.filter(([name, v]) => (name === 'setOrientation' && v === 'auto') || (/Immersive|Awake/.test(name) && v === false) || (name === 'setBrightness' && v === -1)).map(c => c[0]);
+  mockNative.length = 0;
+  await act(async () => go('e5'));
+  await start();
+  expect(givenBack()).toEqual([]);
+  await act(async () => go(''));
+  expect(givenBack()).toEqual(['setKeepAwake', 'setImmersive', 'setBrightness', 'setOrientation']);
 });
 
 test('headphones pulled out pause it; a call pauses it and gives it back; put away it waits', async () => {
