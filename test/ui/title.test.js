@@ -81,6 +81,8 @@ ui.test("an episode's row says that it is downloaded, and which one is yours: ha
   await page.route(/\/api\/discover\/meta/, (r) => r.fulfill({ json: { id: imdbId, imdbId, type: "show", title: lib.show.title, seasons } }));
   const open = async (to = "") => { await goto("#/"); await goto(`#/show/${lib.show.id}${to}`); await row(page, "1x4").waitFor(); };
   const rows = () => page.evaluate(() => [...document.querySelectorAll(".ep")].map((e) => [e.dataset.ep, e.querySelectorAll(".ep-here").length, e.querySelector(".ep-mine")?.textContent || ""]));
+  // (the page opens with the history it has, and paints again when the server's is another one)
+  const mineIs = (want) => page.waitForFunction((w) => JSON.stringify([...document.querySelectorAll(".ep")].map((e) => [e.dataset.ep, e.querySelector(".ep-mine")?.textContent || ""]).filter((x) => x[1])) === w, JSON.stringify(want));
   await open();
   assert.deepEqual(await rows(), [["1x1", 1, ""], ["1x2", 1, ""], ["1x3", 1, ""], ["1x4", 0, ""]]);
   assert.match(await row(page, "1x4").innerText(), /Not here yet/);
@@ -88,14 +90,15 @@ ui.test("an episode's row says that it is downloaded, and which one is yours: ha
 
   await api.setProgress(me, lib.e1.id, 11, lib.e1.duration);
   await open();
-  assert.deepEqual((await rows()).map((r) => r[2]), ["You're here", "", "", ""]);
+  await mineIs([["1x1", "You're here"]]);
   assert.match(await row(page, "1x1").locator(".ep-go").getAttribute("aria-label"), /^You're here, 1\. /);
 
   // (…also when the address names another one: that is where they look, not where they are)
   await page.evaluate(() => { location.hash = "#/"; });
   await api.setProgress(me, lib.e1.id, lib.e1.duration, lib.e1.duration);
+  await page.route(/\/api\/profiles\/[^/]+\/state/, async (r) => { await new Promise((go) => setTimeout(go, 1200)); await r.continue(); }); // (a slow server: the page stands before its answer)
   await open("?s=1&e=3");
-  assert.deepEqual((await rows()).filter((r) => r[2]), [["1x2", 1, "Up next"]]);
+  await mineIs([["1x2", "Up next"]]);
 });
 
 ui.test("an address that names an episode opens there, and Play means that one", { viewport: PHONE }, async ({ page, goto, signIn, freshProfile, lib }) => {

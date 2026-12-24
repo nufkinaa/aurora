@@ -242,6 +242,8 @@ test("the film's drive drops out half way: ffmpeg calls it a success, but half t
     return child;
   };
   try { assert.match((await get("/e/0")).text, /alpha line 1/); } finally { subtitles._deps.spawn = spawn; }
+  // (the answer is out a moment before the last half file is thrown away)
+  for (let i = 0; i < 40 && fs.readdirSync(vtt).length; i++) await new Promise((r) => setTimeout(r, 50));
   assert.deepEqual(fs.readdirSync(vtt), []);
   // the drive is back
   assert.match((await get("/e/0")).text, /alpha line 6/);
