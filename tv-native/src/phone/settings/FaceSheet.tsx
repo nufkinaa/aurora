@@ -17,7 +17,7 @@ import {saveFace} from '../../faceSave';
 import {pickPhoto, said} from './server';
 
 const GAP = 11;
-const ENDS = {paddingTop: 14, paddingBottom: 18};
+const ENDS = {paddingTop: GAP, paddingBottom: 18};
 // From this height on the name, the colours and the words stay, and only the faces scroll.
 const TALL = 700;
 // (what stands over and under the faces then takes at least this)
