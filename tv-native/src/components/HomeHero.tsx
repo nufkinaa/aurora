@@ -302,7 +302,8 @@ export const styles = StyleSheet.create({
   facts: {...onPicture, color: colors.text, fontSize: 16, lineHeight: 22, fontWeight: '600', marginTop: 3, maxWidth: 520},
   apart: {marginTop: 14},
   star: {color: colors.star},
-  story: {...onPicture, color: 'rgba(244,243,250,0.84)', fontSize: 16, lineHeight: 22, marginTop: 6, maxWidth: 520},
+  // (as on a title's page: a pale picture leaves less of a dimmer line; it ends where the shade does)
+  story: {...onPicture, color: colors.text, fontSize: 16, lineHeight: 22, marginTop: 6, maxWidth: 480},
   going: {flexShrink: 1, color: colors.textDim, fontSize: 16, lineHeight: 24, fontWeight: '600'},
   // where the first heading stands when the page has gone down to a shelf
   none: {height: spacing.pageY + 12},
