@@ -122,6 +122,9 @@ test("a goodbye does not wait for a drive that hangs: the title's other version 
   t.after(() => { limits.guardTimeoutMs = wait; fs.promises.stat = stat; });
   assert.equal(await Promise.race([bye(), new Promise((r) => { setTimeout(r, 3000, "no answer").unref(); })]), 204);
   assert.deepEqual([said, hung], [[here], 1]);
+  // (the guard looks at the drive again by itself: its answer must not come in the middle of a later test)
+  const { live, check } = H.S("lib/drives")._internals;
+  await check(live.drives[0]);
 });
 
 test("an iPhone with an Apple TV in reach plays through a link: its goodbye frees the encoder too", async (t) => {
