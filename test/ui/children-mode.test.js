@@ -120,8 +120,8 @@ ui.test("a film for grown-ups that plays stops at once, one for all goes on; a w
   await goto("#/list");
   const other = await pageFor(srv, mum);
   try {
-    let pages = 0;
-    await page.route(/\/api\/catalog\?/, (route) => { pages++; return route.fulfill({ json: { items: [], hasMore: true } }); });
+    let pages = 0; // (that the wall asks for: what is read ahead, once after each switch, is not the wall's)
+    await page.route(/\/api\/catalog\?/, (route) => { if (/type=show/.test(route.request().url())) pages++; return route.fulfill({ json: { items: [], hasMore: true } }); });
     for (const [film, stays] of [[lib.film1, true], [lib.film2, false]]) {
       await other.page.goto(`${srv.url}/#/play/${film.id}`, { waitUntil: "domcontentloaded" });
       await player.playing(other.page, { id: film.id, min: 0.3 });
@@ -135,10 +135,11 @@ ui.test("a film for grown-ups that plays stops at once, one for all goes on; a w
       } else await other.page.waitForSelector(".player", { state: "detached", timeout: 8000 });
     }
     await told(page, /Children mode is on/);
+    pages = 0;
     await goto("#/shows");
     await page.waitForFunction(() => !document.querySelector("#app .browse .skeleton"));
     await page.waitForTimeout(800);
-    assert.ok(pages <= 8, `the wall asked for ${pages} pages`);
+    assert.ok(pages <= 5, `the wall asked for ${pages} pages`);
   } finally {
     await other.context.close();
   }

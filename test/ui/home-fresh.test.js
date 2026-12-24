@@ -368,6 +368,8 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
     await goto("#/");
     await page.waitForSelector('[data-row-id="continue"] .card');
     await is(one);
+    // (it opens on the next one once that one's picture is on the device; the server may take seconds to cut a still)
+    await page.waitForFunction(() => Object.values(JSON.parse(localStorage.getItem("aurora-led") || "{}")).some((l) => l.length === 2), null, { timeout: 30000 });
     await page.reload();
     await page.waitForSelector('[data-row-id="continue"] .card');
     await is(two);
