@@ -430,7 +430,7 @@ const start = async (opts = {}) => {
   }
 };
 
-module.exports = { start, sweepStale, removeRoot, mediaDir, certificatesSeed, IDS, FILM_SECONDS, EPISODE_SECONDS, PREFIX };
+module.exports = { start, findFfmpeg, sweepStale, removeRoot, mediaDir, certificatesSeed, IDS, FILM_SECONDS, EPISODE_SECONDS, PREFIX };
 
 if (require.main === module) {
   start({ verbose: process.argv.includes("--verbose") }).then((srv) => {

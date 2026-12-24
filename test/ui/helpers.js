@@ -641,6 +641,6 @@ module.exports = {
   LEAVING,
   shot, suite, signIn, goto, waitForScreen, assertNoHorizontalOverflow, quietFor, player,
   launchBrowser, makeApi, describeLibrary, warmJit, openAdmin,
-  DESKTOP, PHONE, ARTIFACTS, LEAVING,
-  FILM_SECONDS: server.FILM_SECONDS, EPISODE_SECONDS: server.EPISODE_SECONDS, IDS: server.IDS, certificatesSeed: server.certificatesSeed,
+  DESKTOP, PHONE, ARTIFACTS,
+  findFfmpeg: server.findFfmpeg, FILM_SECONDS: server.FILM_SECONDS, EPISODE_SECONDS: server.EPISODE_SECONDS, IDS: server.IDS, certificatesSeed: server.certificatesSeed,
 };

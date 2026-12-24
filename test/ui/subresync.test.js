@@ -14,13 +14,7 @@ const fs = require("fs");
 const path = require("path");
 const { spawnSync } = require("child_process");
 const assert = require("node:assert/strict");
-const { suite, player, DESKTOP, shot } = require("./helpers");
-
-const ffmpegPath = () => {
-  const win = process.platform === "win32";
-  const r = spawnSync(win ? "where" : "which", [win ? "ffmpeg.exe" : "ffmpeg"], { encoding: "utf-8" });
-  return process.env.FFMPEG_PATH || (r.stdout || "").split(/\r?\n/)[0].trim();
-};
+const { suite, findFfmpeg, player, DESKTOP, shot } = require("./helpers");
 
 const TITLE = "Talking Film (2036)";
 const LATE = 2.6;
@@ -111,7 +105,7 @@ const build = (dir, ffmpeg) => {
 
 const ui = suite({
   setup: async (srv) => {
-    const dir = build(path.join(__dirname, ".cache", "subresync"), ffmpegPath());
+    const dir = build(path.join(__dirname, ".cache", "subresync"), findFfmpeg());
     fs.cpSync(dir, path.join(srv.library.movies, TITLE), { recursive: true });
     await srv.api.rescan();
     const deadline = Date.now() + 60000;

@@ -7,6 +7,7 @@ const assert = require("node:assert/strict");
 const fs = require("fs");
 const path = require("path");
 const home = require("./support/home");
+const until = require("./support/until");
 const makeEngine = require("./support/fake-engine");
 
 let S, H, downloads, D, config, scanner;
@@ -17,13 +18,6 @@ const MIN = 60 * 1000;
 
 const HASH = (c) => String(c).repeat(40).slice(0, 40);
 const flush = async (n = 8) => { for (let i = 0; i < n; i++) await new Promise((r) => setImmediate(r)); };
-const until = async (fn, what, ms = 15000) => {
-  const end = Date.now() + ms;
-  while (!fn()) {
-    if (Date.now() > end) throw new Error(`timed out waiting for ${what}`);
-    await new Promise((r) => setTimeout(r, 15));
-  }
-};
 
 before(() => {
   H = home();

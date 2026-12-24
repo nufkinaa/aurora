@@ -12,16 +12,10 @@ const fs = require("fs");
 const path = require("path");
 const { spawnSync } = require("child_process");
 const assert = require("node:assert/strict");
-const { suite, player, DESKTOP, PHONE, shot } = require("./helpers");
+const { suite, findFfmpeg, player, DESKTOP, PHONE, shot } = require("./helpers");
 const { cueBoxes } = require("./support/cue-boxes");
 const rigMedia = require("../../tools/subs-rig/media");
 const { measure } = require("../../tools/subs-rig/sampler");
-
-const ffmpegPath = () => {
-  const win = process.platform === "win32";
-  const r = spawnSync(win ? "where" : "which", [win ? "ffmpeg.exe" : "ffmpeg"], { encoding: "utf-8" });
-  return process.env.FFMPEG_PATH || (r.stdout || "").split(/\r?\n/)[0].trim();
-};
 
 // An MKV whose two text tracks carry NO language tag (what 209 tracks of the
 // real library look like): one English, one Hebrew, told apart only by the text.
@@ -83,7 +77,7 @@ const buildOffset = (dir, ffmpeg) => {
 
 const ui = suite({
   setup: async (srv) => {
-    const ffmpeg = ffmpegPath();
+    const ffmpeg = findFfmpeg();
     const dir = rigMedia.build(path.join(__dirname, ".cache", "subs-rig"), ffmpeg);
     fs.cpSync(path.join(dir, "movies"), srv.library.movies, { recursive: true });
     fs.cpSync(buildUntagged(path.join(__dirname, ".cache", "subs-untagged"), ffmpeg), path.join(srv.library.movies, UNTAGGED), { recursive: true });

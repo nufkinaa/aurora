@@ -12,6 +12,7 @@ const path = require("path");
 const crypto = require("crypto");
 const { Readable } = require("stream");
 const home = require("./support/home");
+const until = require("./support/until");
 const makeEngine = require("./support/fake-engine");
 
 let root;
@@ -21,14 +22,6 @@ let T = Date.now();
 
 const HASH = (c) => String(c).repeat(40).slice(0, 40);
 const flush = async (n = 6) => { for (let i = 0; i < n; i++) await new Promise((r) => setImmediate(r)); };
-const until = async (fn, what, ms = 15000) => {
-  const end = Date.now() + ms;
-  for (;;) {
-    if (fn()) return;
-    if (Date.now() > end) throw new Error(`timed out waiting for ${what}`);
-    await new Promise((r) => setTimeout(r, 15));
-  }
-};
 const sha = (p) => crypto.createHash("sha1").update(fs.readFileSync(p)).digest("hex");
 
 before(() => {

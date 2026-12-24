@@ -8,6 +8,7 @@ const { suite, player, warmJit, FILM_SECONDS } = require("./helpers");
 // an async check is asked from the test's side (support/poll.js says why)
 const { pollPage } = require("./support/poll");
 
+let twoViewers; // (what two asking at once were told)
 const ui = suite({
   setup: async (srv) => {
     const base = `${srv.url}/stream/transcode/${srv.lib.film2.id}/jit`;
