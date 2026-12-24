@@ -1,7 +1,8 @@
 // One title, put together: what is here, what the catalogue knows, and how far this person is.
 // Pure (the website's js/title/data.js).
 import type {Copy, DiscoverMeta, Episode, HeroItem, Item, MarkEntry, Progress, ProfileState} from '../api';
-import {fmtAirDate, resBadge, resolveAirStates, unescapeHtml} from '../detailLogic';
+import {fmtAirDate, resBadge, resolveAirStates} from '../detailLogic';
+import {plainText} from '../leadWords';
 import {lengthWords} from '../when';
 import {runtimeToSeconds} from '../playBest';
 
@@ -37,7 +38,7 @@ export type Title = {
 };
 export type At = {season: number; episode: number};
 
-const named = (s?: string | null) => (s && !/^(TB[AD]|TBC|episode \d+)$/i.test(s.trim()) ? unescapeHtml(s) : null);
+const named = (s?: string | null) => (s && !/^(TB[AD]|TBC|episode \d+)$/i.test(s.trim()) ? plainText(s) : null);
 
 function mergeSeasons(lib: Item | null, meta: DiscoverMeta | null): SeasonOf[] {
   const out = new Map<number, Map<number, Ep>>();
@@ -49,7 +50,7 @@ function mergeSeasons(lib: Item | null, meta: DiscoverMeta | null): SeasonOf[] {
   };
   for (const s of meta?.seasons || []) {
     for (const e of s.episodes || []) {
-      Object.assign(at(+s.number, +e.episode), {name: named(e.title), story: e.overview ? unescapeHtml(e.overview) : null, released: e.released || null, still: e.thumbnail || null});
+      Object.assign(at(+s.number, +e.episode), {name: named(e.title), story: e.overview ? plainText(e.overview) : null, released: e.released || null, still: e.thumbnail || null});
     }
   }
   for (const s of lib?.seasons || []) {
@@ -79,8 +80,8 @@ export function buildTitle(card: HeroItem, lib: Item | null, meta: DiscoverMeta 
     lib,
     imdbId,
     isShow,
-    name: unescapeHtml(lib?.title || meta?.title || card.title),
-    story: unescapeHtml(meta?.synopsis || lib?.synopsis || card.synopsis),
+    name: plainText(lib?.title || meta?.title || card.title),
+    story: plainText(meta?.synopsis || lib?.synopsis || card.synopsis),
     score: lib?.rating || meta?.rating || card.rating || null,
     genres: [meta?.genres, lib?.genres, card.genres].find(g => g && g.length) || [],
     year: first ? new Date(first.released!).getUTCFullYear() : (isShow && meta?.year) || own,

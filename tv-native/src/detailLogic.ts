@@ -15,19 +15,6 @@ export const resBadge = (height?: number, width?: number) => {
   if (w >= 1100 || height >= 700) return '720p';
   return 'SD';
 };
-// Cinemeta hands back HTML-escaped text — "Josh O&apos;Connor" rendered
-// literally on the page. A browser decodes entities for free when it sets
-// textContent; RN's <Text> does not, so the five that actually occur are decoded
-// here. (A general decoder would be a parser for a problem this isn't.)
-export const unescapeHtml = (t?: string) => (t && t.includes('&') ? decoded(t) : t || '');
-const decoded = (t: string) =>
-  t
-    .replace(/&apos;|&#39;/g, "'")
-    .replace(/&quot;/g, '"')
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&nbsp;/g, ' ');
 
 // Resolve a library title to its IMDb id, RETRYING WITHOUT THE YEAR.
 //
