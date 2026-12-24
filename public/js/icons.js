@@ -29,8 +29,6 @@ export const icons = {
   search: line('<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>'),
   list: line('<path d="M6.5 4h11a1 1 0 0 1 1 1v15.2L12 15.6l-6.5 4.6V5a1 1 0 0 1 1-1z"/>'),
   download: line('<path d="M12 4v10.5m0 0 4.2-4.2M12 14.5l-4.2-4.2M5 19.5h14"/>'),
-  // (it is downloaded: a disc, the arrow cut out of it)
-  downloaded: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.5a9.5 9.5 0 1 0 0 19 9.5 9.5 0 0 0 0-19ZM11 6.8h2v6.9l2.6-2.6 1.4 1.4-5 5-5-5 1.4-1.4 2.6 2.6Z"/></svg>',
   downloadDevice: line('<rect x="6.5" y="2.8" width="11" height="18.4" rx="2.6"/><path d="M12 7v6.5m0 0 2.5-2.5M12 13.5 9.5 11M10.5 17.8h3"/>'),
   film: line('<rect x="3.5" y="5" width="17" height="14" rx="2.5"/><path d="M8 5v14M16 5v14M3.5 12h17"/>'),
   series: line('<rect x="3" y="7" width="18" height="12.5" rx="2.5"/><path d="m8 3 4 4 4-4"/>'),

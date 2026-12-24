@@ -113,8 +113,8 @@ export const episodeList = (ctx) => {
     mine ? el("span", { class: "ep-mine" }, mine) : null,
     el("b", { class: "ep-name", dir: "auto" }, nameIn(ep)),
     ep.overview && !waits ? el("span", { class: "ep-story", dir: "auto" }, ep.overview) : null,
-    el("span", { class: `ep-line${line.coming ? " coming" : ""}` }, seen ? el("span", { class: "ep-seen", html: icons.check }) : null, el("span", { class: "ep-says" }, line.text),
-      ep.local && !waits ? el("span", { class: "ep-here", title: "Downloaded", html: icons.downloaded }) : null));
+    el("span", { class: `ep-line${line.coming ? " coming" : ""}` }, seen ? el("span", { class: "ep-seen", html: icons.check }) : null,
+      ep.local && !waits ? el("span", { class: "ep-here", title: "Downloaded", html: icons.play }) : null, el("span", { class: "ep-says" }, line.text)));
     const more = waits ? null : el("button", { type: "button", class: "icon-btn focusable", "aria-label": `More about episode ${ep.episode}`, "aria-haspopup": "menu", "data-ui": "detail.episode.wish", html: icons.more, onclick: (e) => epMenu(more, ep, null, e.detail === 0) });
     const row = el("div", { class: `ep${mine ? " mine" : ""}${seen ? " seen" : ""}${waits ? " waits" : ""}${line.away ? " away" : ""}`, "data-ep": keyOf(ep) }, go, more);
     row._ep = waits ? null : ep;

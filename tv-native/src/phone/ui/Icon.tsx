@@ -73,8 +73,6 @@ const SOLID = {
   pause: [[6, 4.5, 4.3, 15, 1.5], [13.7, 4.5, 4.3, 15, 1.5]],
   next: ['M5 6.2c0-1 1.1-1.5 1.9-1l8.4 5.9a1.1 1.1 0 0 1 0 1.8l-8.4 5.9c-.8.5-1.9 0-1.9-1z', [17, 5, 2.6, 14, 1.3]],
   more: [[5, 12, 1.9], [12, 12, 1.9], [19, 12, 1.9]],
-  // (it is downloaded: a disc, the arrow cut out of it: it runs the other way round)
-  downloaded: ['M12 2.5a9.5 9.5 0 1 0 0 19 9.5 9.5 0 0 0 0-19ZM11 6.8h2v6.9l2.6-2.6 1.4 1.4-5 5-5-5 1.4-1.4 2.6 2.6Z'],
   star: ['M12 2.8l2.8 5.9 6.4.9-4.7 4.5 1.2 6.4L12 17.4l-5.7 3.1 1.2-6.4L2.8 9.6l6.4-.9z'],
 } as const satisfies Record<string, readonly Part[]>;
 

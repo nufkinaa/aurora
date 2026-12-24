@@ -54,6 +54,8 @@ class AuroraCardView(context: Context) : View(context) {
   var sub = ""
   var mine = ""
   var here = false
+  /** Not on the server, while others of its season are: its picture is darker. */
+  var away = false
   var pct = -1
   var going = false
   var tileTitle = ""
@@ -279,6 +281,7 @@ class AuroraCardView(context: Context) : View(context) {
     RoundClip.draw(this, canvas, rect, radius) {
       if (blurShown) blurHolder?.topLevelDrawable?.let { it.setBounds(0, 0, w, h); it.draw(canvas) }
       if (loaded) pictureHolder.topLevelDrawable?.let { it.setBounds(0, 0, w, h); it.draw(canvas) }
+      if (away) canvas.drawColor(AWAY)
       if (shade != null) {
         // it reaches further up behind a name of two lines, or one with a word over it
         if (h > w && words.title.isNotEmpty()) rect.top = -0.25f * h
@@ -376,6 +379,7 @@ class AuroraCardView(context: Context) : View(context) {
 
   private companion object {
     const val BLUR_RADIUS_DP = 1f
+    const val AWAY = 0x80060610.toInt()
 
     /** Every card asks with the same headers: read once, not twice per card. UI thread only. */
     private var headersRead = "" to (null as ReadableMap?)

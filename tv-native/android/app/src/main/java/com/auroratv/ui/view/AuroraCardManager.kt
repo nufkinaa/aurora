@@ -52,6 +52,9 @@ class AuroraCardManager : SimpleViewManager<AuroraCardView>() {
   @ReactProp(name = "here")
   fun setHere(view: AuroraCardView, v: Boolean) { view.here = v }
 
+  @ReactProp(name = "away")
+  fun setAway(view: AuroraCardView, v: Boolean) { view.away = v }
+
   @ReactProp(name = "pct", defaultInt = -1)
   fun setPct(view: AuroraCardView, v: Int) { view.pct = v }
 

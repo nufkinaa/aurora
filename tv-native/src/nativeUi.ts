@@ -39,7 +39,6 @@ if (native) {
       cardRim: processColor(colors.rim),
       ink: processColor(colors.text),
       inkDim: processColor(colors.textDim),
-      accent: processColor(colors.accent),
       cardTileFrom: processColor(card.tile[0]),
       cardTileTo: processColor(card.tile[1]),
     }),

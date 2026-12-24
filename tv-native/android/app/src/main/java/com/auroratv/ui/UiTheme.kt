@@ -61,7 +61,6 @@ object UiTheme {
   // words drawn natively
   val ink by lazy { json.getInt("ink") }
   val inkDim by lazy { json.getInt("inkDim") }
-  val accent by lazy { json.getInt("accent") }
   private val faces = HashMap<Int, Typeface>()
   private var family: Typeface? = null
 

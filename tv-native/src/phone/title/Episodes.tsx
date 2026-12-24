@@ -71,8 +71,8 @@ export const Episode = memo(
     const line = (
       <View style={[s.line, waits && s.lineEnd]}>
         {seen ? <Icon name="check" size={16} color={colors.good} /> : null}
+        {here && !waits ? <View style={s.plays}><Icon name="play" size={15} color={colors.text} /></View> : null}
         {waits ? <Text style={type.small}>{sub}</Text> : <Sub imdbId={imdbId} ep={ep} sub={sub} coming={!!coming} />}
-        {here && !waits ? <Icon name="downloaded" size={17} color={colors.accent} /> : null}
       </View>
     );
     return (
@@ -154,6 +154,8 @@ const s = StyleSheet.create({
   name: {fontSize: 16, lineHeight: 21},
   dim: {color: colors.textDim},
   line: {flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2},
+  // (its picture has air on both sides)
+  plays: {marginHorizontal: -3},
   lineEnd: {marginTop: 0},
   coming: {color: colors.text},
   more: {marginRight: -13, minHeight: size.tap},
