@@ -1,22 +1,14 @@
-/* The sky: a still picture of far light, stars drawn once over it (js/sky.js), a few that breathe */
+/* The sky: a still picture of far light, stars drawn once over it (js/sky.js), a few that breathe.
+   It is 140 px longer than the screen: at another height every star would stand elsewhere. */
 .sky { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; background: linear-gradient(200deg, #0d0a1f, #07070d 45%, #060b0c); }
 .sky > * { position: absolute; left: 0; top: 0; width: 100%; height: calc(100% + 140px); }
 .sky-far { background: url(/css/n/night-wide.webp) 50% 0 / cover; }
 .sky b, .hero-stars b { position: absolute; width: 3px; height: 3px; margin: -1.5px; border-radius: 50%; background: #fff; box-shadow: 0 0 6px 1px rgba(214, 208, 255, .5); animation: breathe 7s ease-in-out infinite alternate; }
 @keyframes breathe { from { opacity: .1; } to { opacity: .95; } }
 html.film .sky, html.asleep :is(.sky, .hero-stars) b { display: none; }
-/* …and stand still when nobody has moved for a while (js/sky.js), and under a sheet: its glass was drawn anew with every breath behind it */
+/* …and stand still when nobody has moved for a while and while a page is scrolled (js/sky.js), and under a sheet: its glass was drawn anew with every breath behind it */
 :is(html.at-rest, :root:has(.ui-overlay:not(.door))) :is(.sky, .hero-stars) b { animation-play-state: paused; }
 @media (--phone) { .sky-far { background-image: url(/css/n/night-tall.webp); opacity: .8; } }
-/* the stars fall behind a little as you scroll: the browser does it by itself, or not at all */
-@supports (animation-timeline: scroll()) {
-  @media (prefers-reduced-motion: no-preference) {
-    .sky-far { animation: drift-1 linear both; animation-timeline: scroll(root); }
-    .sky-stars { animation: drift-2 linear both; animation-timeline: scroll(root); }
-    @keyframes drift-1 { to { transform: translate3d(0, -36px, 0); } }
-    @keyframes drift-2 { to { transform: translate3d(0, -130px, 0); } }
-  }
-}
 
 /* The horizon (js/horizon.js): the planet's edge where a picture ends.
    .over-horizon cuts the picture along the same curve the line is drawn on. */

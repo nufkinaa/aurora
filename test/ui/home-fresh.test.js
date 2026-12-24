@@ -304,7 +304,7 @@ ui.test("the large picture belongs to the title on the page: another title a mom
 
 // A breathing star is drawn with every refresh of the screen: on a page nobody touches that was five sixths
 // of all the work, and under a sheet its glass was made anew each time (tools/backend-perf/inuse.js).
-ui.test("the stars breathe while the page is used, and stand still when nobody moves or a sheet is open", { allow: ALLOW, viewport: { width: 390, height: 844 } }, async ({ page, signIn, freshProfile, goto }) => {
+ui.test("the stars breathe while the page is used, and stand still when nobody moves, while it is scrolled and when a sheet is open", { allow: ALLOW, viewport: { width: 390, height: 844 } }, async ({ page, signIn, freshProfile, goto }) => {
   await signIn(await freshProfile());
   await page.clock.install();
   await goto("#/movies");
@@ -317,11 +317,21 @@ ui.test("the stars breathe while the page is used, and stand still when nobody m
   assert.equal(await stars(), "paused", "nobody has moved for twenty seconds");
   await page.mouse.move(100, 100);
   assert.equal(await stars(), "running", "a hand on the page wakes them");
+  await page.evaluate(() => new Promise((done) => { addEventListener("scroll", done, { capture: true, once: true }); scrollTo(0, 200); }));
+  assert.equal(await stars(), "paused", "the page is being scrolled");
+  await page.mouse.move(110, 100);
+  assert.equal(await stars(), "paused", "a finger that goes along does not wake them");
+  await page.clock.runFor(1600);
+  assert.equal(await stars(), "running", "a moment after it they go on");
+  assert.equal(await page.evaluate(() => [".sky-far", ".sky-stars"].flatMap((s) => document.querySelector(s).getAnimations()).length), 0, "and the sky did not go along");
+  await page.evaluate(() => scrollTo(0, 0));
+  await page.clock.runFor(1600);
   await page.locator("#app .tune").click();
   await page.waitForSelector(".menu-wrap");
   assert.equal(await stars(), "paused", "a sheet is open over them");
   await page.keyboard.press("Escape");
   await page.waitForSelector(".menu-wrap", { state: "detached" });
+  await page.clock.runFor(1600); // (a sheet that goes scrolls the page back to its place)
   assert.equal(await stars(), "running", "the sheet is gone");
 });
 
