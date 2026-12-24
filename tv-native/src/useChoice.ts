@@ -10,7 +10,7 @@ import {heroArt, logoArt} from './cardArt';
 import {registerProfileCache} from './profileScope';
 import {showToast} from './toast';
 
-export type Known = DiscoverMeta | HeroItem;
+type Known = DiscoverMeta | HeroItem;
 // The one on show is the last of `past`; `n` counts it, back and forth.
 type At = {kind: Kind; past: Choice[]; ahead: Choice | null; n: number};
 const NEW: At = {kind: '', past: [], ahead: null, n: 0};

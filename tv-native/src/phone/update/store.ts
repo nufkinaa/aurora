@@ -107,7 +107,7 @@ const drop = (k: string) => AsyncStorage.removeItem(k).catch(() => {});
 type CheckResult = {kind: 'update'; info: UpdateInfo} | {kind: 'latest'} | {kind: 'none'} | {kind: 'refused'; why: 'downgrade' | 'badcode'} | {kind: 'error'; why: 'offline' | 'server'};
 
 /** Ask the server what is published, and decide (snoozes aside: `ignoreSnooze`). */
-export async function check(ignoreSnooze = false): Promise<CheckResult> {
+async function check(ignoreSnooze = false): Promise<CheckResult> {
   const base = getBaseUrl();
   if (!base) return {kind: 'error', why: 'server'};
   const askedAt = Date.now();

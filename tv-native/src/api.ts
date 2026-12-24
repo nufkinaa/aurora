@@ -247,7 +247,7 @@ export type ChildModeView = {
 };
 
 // A title somebody said something about.
-export type SaidTitle = {id?: string; imdbId?: string; title: string; type?: 'movie' | 'show'; poster?: string | null};
+type SaidTitle = {id?: string; imdbId?: string; title: string; type?: 'movie' | 'show'; poster?: string | null};
 // One line of "What you've watched".
 export type WatchedTitle = {
   key: string;
@@ -435,7 +435,7 @@ export type Episode = {
 // nothing else referenced it TypeScript happily type-checked two reads of a
 // field the server never sends: every season came back undefined, so Detail's
 // pills all compared equal and all rendered as selected at once.
-export type Season = { number: number; episodes: Episode[] };
+type Season = { number: number; episodes: Episode[] };
 
 // A library detail item. Movies/episodes carry videoUrl/subtitles/duration;
 // shows carry seasons.
@@ -445,7 +445,7 @@ type AudioInfo = { codec?: string; channels?: number; compatible?: boolean; prof
 // One audio stream of a multi-dub file (scanner audioTracksOf; only when there
 // are two or more). `original` = in the title's own language (TMDB), set by
 // /api/item — the track every player starts on.
-export type AudioTrack = {
+type AudioTrack = {
   index: number;
   language?: string | null;
   title?: string | null;
@@ -680,7 +680,7 @@ export type PersonData = {
 };
 export type XrayQuery = {itemId?: string; type?: 'movie' | 'series'; imdbId?: string | null; season?: number | null; episode?: number | null};
 
-export type DownloadJob = {
+type DownloadJob = {
   // this viewer's own request (the list asked for with ?profile=, or their session)
   mine?: boolean;
   release?: string | null;
@@ -909,7 +909,7 @@ export type ReplaceView = {
 // A source of the same title, ranked by the server (the copy being replaced
 // left out); `badHere`: somebody here already replaced that release; `langFit` /
 // `langLabel`: how it fits a "Wrong language" request; `tried`: the last try's source.
-export type ReplaceStream = Stream & {
+type ReplaceStream = Stream & {
   pack?: boolean;
   badHere?: {reason: string; label: string} | null;
   langFit?: 'right' | 'unknown' | 'other' | null;
@@ -980,7 +980,7 @@ type TrailerAnswer =
   | {source: 'apple'; hls: string; id: string; quality?: number}
   | {source: 'youtube'; ids: string[]}
   | {source: 'none'; why?: string};
-export type Library = { movies: Item[]; shows: Item[] };
+type Library = { movies: Item[]; shows: Item[] };
 
 // /api/search?v=2 (src/media/search.js): one ranked list — library and
 // catalogue together — then a related tail. `key` identifies a card across
@@ -1635,7 +1635,7 @@ const itemPath = (id: string, profileId?: string, exact = false) => {
 // sign-in mode straight into the globals, so an answer that
 // arrived after its timeout — from an address that had been given up on —
 // overwrote what the chosen server had said.
-export type Pinged = {authMode: string | null; hosts: string[]};
+type Pinged = {authMode: string | null; hosts: string[]};
 const pinged = new Map<string, Pinged>();
 const pingUrl = (url: string, timeoutMs = 2000): Promise<boolean> => {
   const ctrl = new AbortController();
@@ -2688,7 +2688,7 @@ export const api = {
 
 // [franchise] the shapes of routes/franchises.js (media/franchises/service.js)
 export type FranchiseOrderId = 'release' | 'story';
-export type FranchiseLine = {
+type FranchiseLine = {
   id: string;
   name: string;
   the: boolean;

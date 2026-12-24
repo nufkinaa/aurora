@@ -144,7 +144,7 @@ const Made = ({done}: {done: () => void}) => {
 type Stage = 'loading' | 'offline' | 'gate' | 'login' | 'home' | 'reset' | 'banned';
 // What a sign-in says beside the profile and its token: the admin wants a new
 // password picked (`typed` is the password just entered, when one was).
-export type SignInExtra = {mustReset?: boolean; typed?: string | null};
+type SignInExtra = {mustReset?: boolean; typed?: string | null};
 
 export default function AppRoot({ui}: {ui: RootUi}) {
   // A new run of the root (a new Activity — Back from Home ends one but keeps

@@ -34,7 +34,7 @@ let profile: string | null = null;
 let newest = 0;
 let asking = false;
 let another = false; // a ping that came while one was being asked about
-export type Which = (hh: NonNullable<HeroItem['hh']>) => boolean;
+type Which = (hh: NonNullable<HeroItem['hh']>) => boolean;
 const changeFns = new Set<(which?: Which) => void>();
 
 /** Home (and the Show all page) re-read when this fires; `which` were waved off. Returns the unsubscribe. */

@@ -12,7 +12,7 @@ import {space} from '../theme';
 import {useSides} from './sides';
 
 const gapOf = (window: number) => (window <= 760 ? {across: space.gap, down: space.gap} : {across: 18, down: 26});
-export const gridColumns = (window: number) => {
+const gridColumns = (window: number) => {
   if (window <= 760) return 3;
   const {across} = gapOf(window);
   return Math.max(3, Math.floor((window - space.page * 2 + across) / ((window <= 1000 ? 146 : 168) + across)));

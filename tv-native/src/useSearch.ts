@@ -19,8 +19,8 @@ const HOLD_SENTENCE = 3000; // …and a sentence longer: it may be a title's who
 // recommender answers ten questions a minute.)
 const think = () => (isPhone() ? 1100 : 3000);
 
-export type Films = {title: string; items: HeroItem[]; state: 'asking' | 'there' | 'failed' | 'busy'};
-export type Found = {
+type Films = {title: string; items: HeroItem[]; state: 'asking' | 'there' | 'failed' | 'busy'};
+type Found = {
   // what it answers, and whether that was sent off (OK, the microphone) rather than being typed
   q: string;
   sent: boolean;
@@ -33,7 +33,7 @@ export type Found = {
   /** What to say once nothing more comes (searchFlow.ts settleNote). */
   note: SettleNote;
 };
-export type Phase = 'start' | 'waiting' | 'stale' | 'shown';
+type Phase = 'start' | 'waiting' | 'stale' | 'shown';
 
 let askable: Promise<boolean> | null = null; // whether this server can answer a sentence
 const answers = new Map<string, HeroItem[]>(); // sentence → films, for this visit

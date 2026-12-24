@@ -7,9 +7,9 @@ import {askMore, party} from './party';
 import type {Session} from './playback/session';
 import {track} from './usage';
 
-export type AskRow = {key: string; head?: string; p?: HouseholdPerson};
+type AskRow = {key: string; head?: string; p?: HouseholdPerson};
 
-export const askRows = (people: HouseholdPerson[], recent: ReadonlyMap<string, number>, here: string[]): AskRow[] => {
+const askRows = (people: HouseholdPerson[], recent: ReadonlyMap<string, number>, here: string[]): AskRow[] => {
   const all = people.filter(p => !here.includes(p.id));
   const {near, rest} = pickerOrder(all.map(({might: _, ...p}) => p as HouseholdPerson), recent);
   const heads = near.length > 0 && rest.length > 0;

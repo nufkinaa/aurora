@@ -17,7 +17,7 @@ const POLL_MS = 1000;
 // a code that could not be made is asked for again after this
 const AGAIN_S = 20;
 
-export type OnSignedIn = (profileId: string, token: string, session: string, extra?: {mustReset?: boolean; typed?: string | null}) => void;
+type OnSignedIn = (profileId: string, token: string, session: string, extra?: {mustReset?: boolean; typed?: string | null}) => void;
 
 /** What a sign-in hands over, once. The lock of children mode follows who signed the TV in: a grown-up's
  *  sign-in lets the TV in, so a lock left from before no longer stands; signed in as a child, the TV is

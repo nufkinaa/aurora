@@ -82,7 +82,7 @@ const Main = ({label, seconds, uiId, onPress}: {label: string; seconds?: number 
   <Btn primary small icon="play" uiId={uiId} label={seconds != null ? `${label}  ${Math.max(0, seconds)}` : label} says={label} onPress={onPress} style={s.main} />
 );
 
-export function NextCard({p, place}: {p: Session; place: Place}) {
+function NextCard({p, place}: {p: Session; place: Place}) {
   const {next, still, countdown, scene} = p.s.upNext!;
   const name = [at(next.season, next.episode), next.name && !/^Episode \d+$/.test(next.name) ? next.name : ''].filter(Boolean).join(' · ') || next.label;
   if (still) {
@@ -144,7 +144,7 @@ export const People = ({p, middle}: {p: Session; middle?: boolean}) => (
   </View>
 );
 
-export function HowCard({p, place}: {p: Session; place: Place}) {
+function HowCard({p, place}: {p: Session; place: Place}) {
   const people = p.s.how === 'people';
   return (
     <Card key={p.s.how} place={place} title={people ? 'Who would like it?' : 'How was it?'}>
@@ -157,7 +157,7 @@ export function HowCard({p, place}: {p: Session; place: Place}) {
 }
 
 /** Offered over the credits: it waits to be asked. */
-export function SeriesCard({p, place}: {p: Session; place: Place}) {
+function SeriesCard({p, place}: {p: Session; place: Place}) {
   const {next, plan} = p.s.series!;
   const plays = plan.primary === 'play';
   return (
@@ -170,7 +170,7 @@ export function SeriesCard({p, place}: {p: Session; place: Place}) {
   );
 }
 
-export function StopCard({p, place}: {p: Session; place: Place}) {
+function StopCard({p, place}: {p: Session; place: Place}) {
   return (
     <Card place={place} title="Playback stopped" sub={STOPPED}>
       <Acts>

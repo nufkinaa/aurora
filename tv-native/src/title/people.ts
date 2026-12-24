@@ -8,7 +8,7 @@ const AGAIN_MS = 2600;
 
 const listOf = (v?: string | string[] | null) => (Array.isArray(v) ? v : v ? String(v).split(/,\s*/) : []);
 /** Those who made it, one line each with all they did; an episode's own first. */
-export function makersOf(d: XrayData): XrayPerson[] {
+function makersOf(d: XrayData): XrayPerson[] {
   const out: XrayPerson[] = [];
   const add = (p: XrayPerson, job?: string | null) => {
     if (!p.name) return;

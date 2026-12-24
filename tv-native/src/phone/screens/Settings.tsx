@@ -20,7 +20,7 @@ import Top, {useTop} from '../ui/Top';
 import {space} from '../theme';
 
 const BODIES = {account: Account, watching: Watching, subtitles: Subtitles, downloads: Downloads, devices: Devices};
-export type SettingsPage = keyof typeof BODIES | 'watched';
+type SettingsPage = keyof typeof BODIES | 'watched';
 
 export default function Settings() {
   const {profileId} = useApp();

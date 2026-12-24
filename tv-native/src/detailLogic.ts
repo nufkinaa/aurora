@@ -4,7 +4,7 @@ import {api} from './api';
 import {airDay} from './when';
 
 /** Which of the site's three states an episode is in (ui.js resolveAirStates). */
-export type Air = 'aired' | 'upcoming' | 'tba';
+type Air = 'aired' | 'upcoming' | 'tba';
 // By width OR height (the site's resTier): a 2.40:1 film is 1920x800, and by
 // height alone it read as 720p — which is why nearly every film said 720p.
 export const resBadge = (height?: number, width?: number) => {
@@ -58,7 +58,7 @@ export const resolveImdb = async (
 // copy. This is what lets a Discover card's page say "Play" instead of sending
 // you to stream a film the server already holds on disk.
 // (letters of every script: of a Hebrew name nothing was left, or only the number in it)
-export const libNorm = (s?: string) => (s || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+const libNorm = (s?: string) => (s || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 type InLibrary = {title: string; year?: number; type?: string; imdbId?: string | null};
 // (a library's names are put in this shape once, not for every page)
 const names = new WeakMap<object, string[]>();

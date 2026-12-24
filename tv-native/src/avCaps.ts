@@ -309,7 +309,7 @@ export const mergeLies = (a: Lies | null | undefined, b: Lies | null | undefined
 
 // A sound the output stands still with is tried again at the next launch: the amplifier may have been off.
 // After three launches in which it never once came through it counts as a lie.
-export const HUNG_LAUNCHES = 3;
+const HUNG_LAUNCHES = 3;
 export type Hung = Record<string, number>;
 export const hungAgain = (kept: Hung, form: string): {kept: Hung; lie: Lies | null} => {
   const {[form]: before = 0, ...rest} = kept;

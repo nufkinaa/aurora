@@ -20,7 +20,7 @@ export const LIST_KINDS = [
   {id: 'show', label: 'Only shows'},
 ] as const;
 /** A shorter list is seen at a glance. */
-export const SORT_FROM = 12;
+const SORT_FROM = 12;
 /** Is there anything to sort or filter with: a list seen at a glance needs neither, but what was chosen
  *  while it was longer has to come off again. */
 export const sorts = (total: number, v: ListView) => total >= SORT_FROM || !!v.kind || v.sort !== 'added';
@@ -48,7 +48,7 @@ export function finishedOf(s: ProfileState | null) {
   };
 }
 
-export type Fresh = Map<string, {day: string; count: number}>;
+type Fresh = Map<string, {day: string; count: number}>;
 /** The shows with episodes of the last two weeks that were not watched: how many, and the day the last came. */
 export function freshShows(cal: Calendar | null, s: ProfileState | null): Fresh {
   const out: Fresh = new Map();
@@ -66,7 +66,7 @@ export function freshShows(cal: Calendar | null, s: ProfileState | null): Fresh 
   return out;
 }
 
-export type MyTitles = {next: HeroItem[]; seen: HeroItem[]};
+type MyTitles = {next: HeroItem[]; seen: HeroItem[]};
 export function ordered(items: HeroItem[], view: ListView, fresh: Fresh, finished: (i: HeroItem) => boolean): MyTitles {
   const by = LIST_SORTS.find(s => s.id === view.sort)?.by;
   let list = view.kind ? items.filter(i => (i.type === 'show' ? 'show' : 'movie') === view.kind) : items;

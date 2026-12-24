@@ -176,7 +176,7 @@ export function Tell({title, sub, wrong, waiting, children}: {title: string; sub
   );
 }
 
-export const Wait = ({children}: {children: string}) => (
+const Wait = ({children}: {children: string}) => (
   <View style={styles.wait}>
     <View style={styles.dot} />
     <Text style={styles.waitText}>{children}</Text>

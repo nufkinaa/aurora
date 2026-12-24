@@ -23,7 +23,7 @@ const sized = (url: string | null | undefined, px: number): ImgSource | null => 
 const headers = (s: ImgSource | null) => (s?.headers ? JSON.stringify(s.headers) : '');
 
 /** Three quarters of the screen; all of it above the dock when the phone lies on its side. */
-export const useHeroHeight = () => {
+const useHeroHeight = () => {
   const {width, height} = useWindowDimensions();
   const dock = useDockHeight();
   return width > height ? Math.max(330, height - dock) : Math.max(520, Math.min(height * 0.74, 620));
@@ -32,7 +32,7 @@ export const useHeroHeight = () => {
 /** Home's. What somebody is in the middle of stands whole under it, over the dock, so it has what that leaves:
  *  on a small one its words draw closer (`low`), on the smallest still more (`least`: the name keeps clear of the
  *  bar over it). The story is for a tablet's width. (A phone on its side has no room for both.) */
-export type Low = false | 'low' | 'least';
+type Low = false | 'low' | 'least';
 export type HomeHero = {h: number; low: Low; story: boolean};
 const LETTERS = 30 + GOING_WORDS; // the heading, the cards' words
 const AIR = 22 + 6 + 12; // the gap, the cards' own air, a breath

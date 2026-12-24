@@ -4,7 +4,7 @@
 import {Award, awardsFor, DAYS, fmtH, hourLabel, hoursFelt, interventionFor, ordinal, primeDay, primeHour, rankFor, share, viewerType, WrappedStats} from '../../play/wrappedRules';
 import {count, day, many} from '../../play/wrapped/story';
 
-export type Fact = {label: string; note?: string | null; value?: string; poster?: string | null};
+type Fact = {label: string; note?: string | null; value?: string; poster?: string | null};
 export type Part = {id: 'time' | 'most' | 'genres' | 'when' | 'you' | 'awards' | 'said'; title: string; facts?: Fact[]; awards?: Award[]; said?: string[]};
 export type Year = {w: WrappedStats; name: string; kids: boolean};
 

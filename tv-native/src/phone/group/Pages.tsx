@@ -25,7 +25,7 @@ import Tap from '../ui/Tap';
 import {useBarBottom} from '../ui/Top';
 import {colors, radius, size, space, type} from '../theme';
 
-export type Group = ReturnType<typeof useGroup>;
+type Group = ReturnType<typeof useGroup>;
 type Colours = Record<string, string | undefined>;
 const QR = 124;
 // A press meant for the page before does not start a film for the whole room.

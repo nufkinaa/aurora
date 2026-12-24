@@ -267,7 +267,7 @@ const CASUAL: TypeRow = {
 };
 export const TYPE_IDS = [...TYPES.map(t => t.id), NEWCOMER.id, CASUAL.id];
 
-export type ViewerType = {
+type ViewerType = {
   id: string;
   no: number;
   name: string;
@@ -398,7 +398,7 @@ const capital = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 // Never a name.
 //   podium      top three (the reveal gets its sparks)
 //   flattering  top three or the top quarter
-export type BoardPlace = {rank: number; of: number; podium: boolean; flattering: boolean; last: boolean; lines: string[]};
+type BoardPlace = {rank: number; of: number; podium: boolean; flattering: boolean; last: boolean; lines: string[]};
 export const rankFor = (w: WrappedStats, {kids = false}: {kids?: boolean} = {}): BoardPlace | null => {
   const r = w && w.rank;
   if (kids || !r || !Number.isInteger(r.rank) || !Number.isInteger(r.of) || r.of < 2 || r.rank < 1 || r.rank > r.of) return null;
@@ -490,7 +490,7 @@ export const awardsFor = (w: WrappedStats, {kids = false}: {kids?: boolean} = {}
 // ---------- the loyalty card ----------
 // A stamp for every night watched, ten to a card. `shown`: the stamps on the
 // card on the table; `cards`: the full ones under it.
-export type Stamps = {nights: number; full: number; shown: number; cards: number; lines: string[]};
+type Stamps = {nights: number; full: number; shown: number; cards: number; lines: string[]};
 export const stampsFor = (w: WrappedStats, {kids = false}: {kids?: boolean} = {}): Stamps | null => {
   const nights = w.activeDays || 0;
   if (nights < 3) return null;

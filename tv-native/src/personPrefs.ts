@@ -7,12 +7,12 @@
 
 import {styleFromDevice, SubStyle, SUB_STYLE_DEFAULTS, SUB_STYLE_KEYS, SubStyleKey, validStyle} from './subStyle';
 
-export type SubLang = 'any' | 'he' | 'en' | 'ru';
+type SubLang = 'any' | 'he' | 'en' | 'ru';
 // the language after it, for a title that has nothing in it
-export type SubLang2 = 'none' | 'he' | 'en' | 'ru';
-export type VoiceLangPref = 'auto' | 'he' | 'en';
-export type MatchFrameRate = 'auto' | 'off';
-export type Surround = 'auto' | 'stereo';
+type SubLang2 = 'none' | 'he' | 'en' | 'ru';
+type VoiceLangPref = 'auto' | 'he' | 'en';
+type MatchFrameRate = 'auto' | 'off';
+type Surround = 'auto' | 'stereo';
 const MATCH_FRAME_RATES: MatchFrameRate[] = ['auto', 'off'];
 const SURROUNDS: Surround[] = ['auto', 'stereo'];
 const SUB_LANGS2: SubLang2[] = ['none', 'he', 'en', 'ru'];
@@ -63,7 +63,7 @@ export const PERSON_DEFAULTS: PersonPrefs = {
 };
 export const PERSON_KEYS = Object.keys(PERSON_DEFAULTS) as PersonKey[];
 // (cueSize / cueBackground: kept on the box only as what the one-time move reads)
-export const SUB_LANGS: SubLang[] = ['any', 'he', 'en', 'ru'];
+const SUB_LANGS: SubLang[] = ['any', 'he', 'en', 'ru'];
 const VOICE_LANGS: VoiceLangPref[] = ['auto', 'he', 'en'];
 
 // the keys whose value is one of a closed set of words; the subtitle look's

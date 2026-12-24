@@ -10,7 +10,7 @@
 //     IDLE_MS (a remote that opens later starts from a fresh position).
 import type {NowState, RemoteState, VolumeState} from './protocol';
 
-export const WATCH_MS = 1000;
+const WATCH_MS = 1000;
 export const POLL_MS = 1000;
 export const IDLE_MS = 8000;
 

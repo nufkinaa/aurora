@@ -92,7 +92,7 @@ function useMine(profileId: string, visit: number) {
 const MOST = 15;
 const many = (n: number, one: string) => `${n.toLocaleString('en')}\u00a0${one}${n === 1 ? '' : 's'}`;
 /** "41 movies · 9 shows · 312 hours" */
-export const sumsOf = ({movies = 0, shows = 0, sec = 0}: Mine) =>
+const sumsOf = ({movies = 0, shows = 0, sec = 0}: Mine) =>
   [movies && many(movies, 'movie'), shows && many(shows, 'show'), sec >= 3600 && many(Math.round(sec / 3600), 'hour')].filter(Boolean).join(' \u00b7 ');
 const openTitle = (item: HeroItem) => pushScreen('Detail', {item});
 const openWatched = () => pushPhone('Settings', {page: 'watched'});

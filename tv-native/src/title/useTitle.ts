@@ -22,7 +22,7 @@ const NOT_YET_MS = [1000, 4000];
 const JUST_NOW_MS = 10 * 60000;
 
 /** Why there is no page: not for this profile, not here any more, or it did not load. */
-export type Gone = {why: 'closed' | 'missing' | 'failed'; message: string};
+type Gone = {why: 'closed' | 'missing' | 'failed'; message: string};
 type Refused = Error & {status?: number; passwordResetRequired?: boolean; gone?: {was: {imdbId: string | null} | null}};
 const goneOf = (e: Refused): Gone => ({why: e.status === 403 && !e.passwordResetRequired ? 'closed' : e.status === 404 ? 'missing' : 'failed', message: saidOf(e)});
 /** The server's word on which title a file that has gone was. */

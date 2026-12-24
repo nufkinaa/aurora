@@ -222,7 +222,7 @@ const scaled = (list: number[] | undefined, n: number): number[] => {
 // The light is the person's own day: noon at both ends, midnight in the middle, every hour as high as it was
 // watched. (An old server sends no hours: a quiet evening then.)
 const EVENING = [6, 3, 1, 0, 0, 0, 0, 0, 0, 1, 1, 1, 2, 2, 2, 2, 3, 4, 6, 8, 10, 10, 9, 8];
-export type Ray = {at: number; tall: number; light: number; colour: string};
+type Ray = {at: number; tall: number; light: number; colour: string};
 export const raysOf = (byHour: number[] | undefined, n = 64): Ray[] => {
   const hours = (byHour || []).some(Boolean) ? (byHour as number[]) : EVENING;
   const max = Math.max(...hours);

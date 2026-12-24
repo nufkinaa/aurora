@@ -48,7 +48,7 @@ export type GroupMember = {
   done: boolean;
   vibed?: boolean; // "Let Aurora pick": this seat has said its vibe this round
 };
-export type GroupPick = {
+type GroupPick = {
   key: string;
   why: string;
   yes: number;
@@ -93,7 +93,7 @@ export type GroupSession = {
     picks?: GroupAiPick[];
   };
 };
-export type GroupAiPick = {key: string; why: string; for: string[]; card: GroupCard};
+type GroupAiPick = {key: string; why: string; for: string[]; card: GroupCard};
 type GroupVibe = {id: string; label: string};
 export type GroupOptions = {
   moods: {id: string; label: string}[];
