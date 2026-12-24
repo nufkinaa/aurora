@@ -360,8 +360,11 @@ const trailerAt = (page) => page.evaluate(() => {
   const box = (e) => { const { top, bottom, left, right } = e.getBoundingClientRect(); return { top, bottom, left, right }; };
   const it = document.querySelector(".title-page .trailer-mark"), b = box(it);
   const first = [...document.querySelectorAll("#back, #bar .brand")].filter((e) => e.getClientRects().length);
-  return { ...b, bar: box(document.getElementById("bar")), wide: innerWidth, brand: Math.max(...first.map((e) => box(e).right)), hit: it.contains(document.elementFromPoint((b.left + b.right) / 2, (b.top + b.bottom) / 2)) };
+  const there = document.elementFromPoint((b.left + b.right) / 2, (b.top + b.bottom) / 2);
+  return { ...b, bar: box(document.getElementById("bar")), wide: innerWidth, brand: Math.max(...first.map((e) => box(e).right)), hit: it.contains(there), there: there && `${there.tagName} ${there.id} ${there.className}` };
 });
+// (on a busy machine the page that fades in is still over it)
+const trailerReady = async (page) => { let at; for (let i = 0; i < 50 && !(at = await trailerAt(page)).hit; i++) await page.waitForTimeout(100); return at; };
 const withTrailer = (page, id) => answer(page, `**/api/discover/meta/movie/${id}*`, { imdbId: id, type: "movie", title: "Test Film", year: 2020, synopsis: "A film. ".repeat(60), genres: ["Drama"], cast: [], trailers: ["abcdefghijk"] });
 
 ui.test("a phone and a tablet: Trailer stands at the end of the top line, not in the picture, and leaves and returns with it", { viewport: PHONE }, async ({ page, context, goto, signIn, freshProfile }) => {
@@ -378,7 +381,7 @@ ui.test("a phone and a tablet: Trailer stands at the end of the top line, not in
     await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets });
     await page.setViewportSize({ width, height });
     await page.waitForTimeout(400);
-    const at = await trailerAt(page), size = `${width}x${height}: ${JSON.stringify(at)}`;
+    const at = await trailerReady(page), size = `${width}x${height}: ${JSON.stringify(at)}`;
     assert.ok(at.hit, `a finger on it presses it, ${size}`);
     assert.ok(at.top >= insets.top && at.bottom <= at.bar.bottom + 1, `in the top line, under no camera, ${size}`);
     assert.ok(at.bottom - at.top >= 44, `as tall as a finger, ${size}`);
@@ -392,7 +395,7 @@ ui.test("a phone and a tablet: Trailer stands at the end of the top line, not in
   await page.evaluate(() => window.scrollTo(0, 600));
   await page.waitForFunction(() => document.querySelector(".trailer-mark").getBoundingClientRect().top >= 0);
   await page.waitForTimeout(400);
-  assert.ok((await trailerAt(page)).hit, "it is back with the bar, wherever the page stands");
+  assert.ok((await trailerReady(page)).hit, "it is back with the bar, wherever the page stands");
   await mark.tap();
   await page.locator(".trailer-film").waitFor();
   assert.equal((await trailerAt(page)).hit, false, "nothing of it lies over what it opened");

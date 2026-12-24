@@ -263,4 +263,4 @@ const applyPendingSync = ({ dataDir, backupDir, version = null, now = Date.now()
   }
 };
 
-module.exports = { applyPendingSync };
+module.exports = { applyPendingSync, _internals: { putAside } };
