@@ -1364,6 +1364,6 @@ const tvStrip = (i) => {
   return card;
 };
 
-router._internals = { slimEntry, homeStamp, kidsFor, mayFor, kidsCertOf, kidsSession: kidsDeps.session, tvStrip, cardStrip, personCredit };
+router._internals = { slimEntry, homeStamp, kidsFor, mayFor, kidsGate, kidsCertOf, kidsSession: kidsDeps.session, tvStrip, cardStrip, personCredit };
 
 module.exports = router;

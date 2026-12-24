@@ -166,39 +166,6 @@ ui.test("a server that requires sign-in: the TV's link plays with no credential,
   }
 });
 
-ui.test("kids rules: no link for a title the kids profile may not see; a grown-up's link stops when the profile becomes a kids one", async ({ api, srv, lib, profiles }) => {
-  const ask = async (profile, path) => api.call("POST", "/api/airplay/link", { path }, await api.as(profile));
-  const kid = profiles.kid;
-  const no = await ask(kid, `/stream/transcode/${lib.film2.id}/jit/index.m3u8?seg=fmp4`);
-  assert.equal(no.status, 403);
-  assert.equal(no.body.kids, true);
-  const yes = await ask(kid, `/stream/video/${lib.film1.id}`);
-  assert.equal(yes.status, 200);
-  assert.match(yes.body.url, new RegExp(`^/air/[^/]+/stream/video/${lib.film1.id}$`));
-  assert.equal(yes.body.needed, false, "an open server: the plain address plays for anyone on the network");
-  assert.equal((await fetch(srv.url + yes.body.url)).status, 200);
-  // a path no link may open is not signed at all
-  for (const path of [`/stream/download/${lib.film1.id}`, "/api/library", `/img/still/${lib.film1.id}`, "/stream/video/x/../y"]) {
-    assert.equal((await ask(kid, path)).status, 400, path);
-  }
-  assert.equal((await ask(kid, `/stream/video/${lib.film1.id}?u=https://x`)).status, 400, "a query is the stream's own words only");
-  assert.equal((await ask(kid, "/stream/video/000000000000")).status, 404);
-
-  const grown = profiles.grown;
-  const link = await ask(grown, `/stream/transcode/${lib.film2.id}/jit/index.m3u8?seg=fmp4`);
-  assert.equal(link.status, 200);
-  assert.equal((await fetch(srv.url + link.body.url)).status, 200);
-  await api.childMode(grown, 7);
-  try {
-    const r = await fetch(srv.url + link.body.url);
-    assert.equal(r.status, 403, "judged by the profile's rules NOW");
-    assert.equal((await r.json()).kids, true);
-  } finally {
-    await api.childMode(grown, null);
-  }
-  assert.equal((await fetch(srv.url + link.body.url)).status, 200);
-});
-
 ui.test("a browser without AirPlay (Chrome): no button, and remote playback (Chromecast's Remote Playback API) left as it was", async ({ page, srv, lib, signIn, freshProfile }) => {
   await signIn(await freshProfile());
   await player.open(page, srv, lib.film1.id);

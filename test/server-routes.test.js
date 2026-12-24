@@ -1,13 +1,13 @@
-// Four routes on one real (private) server: the Calendar, Home's remark, the
-// Clipwave Media Server API and a device's capability report; then the limits
-// on requests. What they have in common is the wall in front of them and the
+// Five routes on one real (private) server: the Calendar, Home's remark, the
+// Clipwave Media Server API, a device's capability report and an AirPlay link; then the
+// limits on requests. What they have in common is the wall in front of them and the
 // made library; the rules themselves are in calendar.test.js, remarks.test.js and playpath.test.js.
 // The library is made with ffmpeg: without it this is skipped.
 "use strict";
 const { test, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 const path = require("path");
-const { start, certificatesSeed } = require("../scripts/ui-test-server");
+const { start, certificatesSeed, IDS } = require("../scripts/ui-test-server");
 const { makeApi } = require("./ui/helpers");
 const cal = require("./ui/support/calendar-seed");
 const { skip } = require("./support/media");
@@ -506,6 +506,41 @@ test("POST /api/caps → an id; /api/item?caps= carries how the title plays on t
 
   // the server said so in its log, once
   assert.ok(srv.log().some((l) => /\[play\] .*→ direct \(ac3\)/.test(l)), "a [play] line in the log");
+});
+
+test("an AirPlay link: none for a title the kids profile may not see; a grown-up's link stops when the profile becomes a kids one", { skip }, async () => {
+  const lib = await api.library();
+  const film1 = lib.movies.find((m) => m.imdbId === IDS.film1), film2 = lib.movies.find((m) => m.imdbId === IDS.film2);
+  const ask = async (profile, path) => api.call("POST", "/api/airplay/link", { path }, await api.as(profile));
+  const kid = await api.createProfile("Pip", { open: true, kids: { maxAge: 7 } });
+  const no = await ask(kid, `/stream/transcode/${film2.id}/jit/index.m3u8?seg=fmp4`);
+  assert.equal(no.status, 403);
+  assert.equal(no.body.kids, true);
+  const yes = await ask(kid, `/stream/video/${film1.id}`);
+  assert.equal(yes.status, 200);
+  assert.match(yes.body.url, new RegExp(`^/air/[^/]+/stream/video/${film1.id}$`));
+  assert.equal(yes.body.needed, false, "an open server: the plain address plays for anyone on the network");
+  assert.equal((await fetch(srv.url + yes.body.url)).status, 200);
+  // a path no link may open is not signed at all
+  for (const path of [`/stream/download/${film1.id}`, "/api/library", `/img/still/${film1.id}`, "/stream/video/x/../y"]) {
+    assert.equal((await ask(kid, path)).status, 400, path);
+  }
+  assert.equal((await ask(kid, `/stream/video/${film1.id}?u=https://x`)).status, 400, "a query is the stream's own words only");
+  assert.equal((await ask(kid, "/stream/video/000000000000")).status, 404);
+
+  const grown = await api.createProfile("Gail");
+  const link = await ask(grown, `/stream/transcode/${film2.id}/jit/index.m3u8?seg=fmp4`);
+  assert.equal(link.status, 200);
+  assert.equal((await fetch(srv.url + link.body.url)).status, 200);
+  await api.childMode(grown, 7);
+  try {
+    const r = await fetch(srv.url + link.body.url);
+    assert.equal(r.status, 403, "judged by the profile's rules NOW");
+    assert.equal((await r.json()).kids, true);
+  } finally {
+    await api.childMode(grown, null);
+  }
+  assert.equal((await fetch(srv.url + link.body.url)).status, 200);
 });
 
 // ---------- what the server refuses ----------
