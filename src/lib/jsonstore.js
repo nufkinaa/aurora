@@ -51,9 +51,10 @@ const goodDue = (at, every = GOOD_EVERY_MS) => Math.abs(Date.now() - at) >= ever
 const GOOD_COPIES = 2;
 const RENAME_TRIES = 6; // at once: 10 + 20 + 40 + 80 + 160 ms
 const RETRY_LATER_MS = 2000; // and then again, without blocking
-const RETRY_MOST_MS = 60 * 1000; // (a large store: twice as long each time, up to this)
+const RETRY_MOST_MS = 60 * 1000; // (a large store, the disk full: twice as long each time, up to this)
 const RECOVERIES_KEPT = 50;
 const LOCKED = /^(EPERM|EBUSY|EACCES)$/;
+const FULL = /^(ENOSPC|EDQUOT)$/;
 const SLICE_FROM = 512 * 1024; // of JSON: a store this large is made into text in slices
 const SLICE_MS = 4;
 const SLICE_TRIES = 3; // begun again when the store changed meanwhile; then in one go
@@ -994,6 +995,7 @@ class JsonStore {
   _failed(err) {
     // not forgotten: marked unsaved, and tried again shortly
     this.failures++;
+    this._noRoom = FULL.test(err.code || "");
     if (!this.unsavedSince) this.unsavedSince = Date.now();
     if (this.failures === 1 || this.failures % 30 === 0) console.error(`Failed to save ${this.filePath}:`, `${err.message}${this.failures > 1 ? ` (attempt ${this.failures}; still trying)` : " (will be tried again)"}`);
     this.dirty = true;
@@ -1207,8 +1209,9 @@ class JsonStore {
   _retryLater() {
     if (this.retryTimer) return;
     // Every attempt at a large store on a disk with a little room left takes that room from the
-    // small ones, and writes gigabytes an hour for nothing. (What is saved meanwhile is tried at once.)
-    const wait = this._size < SLICE_FROM ? RETRY_LATER_MS : Math.min(RETRY_MOST_MS, RETRY_LATER_MS * 2 ** Math.max(0, this.failures - 1));
+    // small ones, and writes gigabytes an hour for nothing. (What is saved meanwhile is tried at once;
+    // a file another program holds is let go of any moment.)
+    const wait = this._size < SLICE_FROM || !this._noRoom ? RETRY_LATER_MS : Math.min(RETRY_MOST_MS, RETRY_LATER_MS * 2 ** Math.max(0, this.failures - 1));
     this.retryTimer = setTimeout(() => {
       this.retryTimer = null;
       this._writeDue();

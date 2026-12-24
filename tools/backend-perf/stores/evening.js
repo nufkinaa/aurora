@@ -75,7 +75,7 @@ const one = async (name, opts, ds) => {
       hzAgent.destroy();
       const io1 = io(srv.pid);
       out.push({ name, what, waits: waits.length, p50: median(waits), p99: pct(waits, 99), p999: pct(waits, 99.9), max: Math.max(...waits), over50: waits.filter((w) => w > 50).length, over20: waits.filter((w) => w > 20).length, tick99: pct(ticks, 99), press50: median(stars), press99: stars.length ? pct(stars, 99) : null, presses: stars.length, whole: (await wholes()) - w0,
-        cpu: (s.cpuSinceReset.user + s.cpuSinceReset.system) / 1e3 / (Date.now() - began), mb: io0 == null ? null : (io1 - io0) / 1048576, rss: s.mem.rss / 1048576, heap: s.mem.heapUsed / 1048576, gc: Object.values(s.gc).reduce((a, g) => a + g.ms, 0), bad, listening, quiet: quiet ? "yes" : "NO", secs: (Date.now() - began) / 1000 });
+        cpu: (s.cpuSinceReset.user + s.cpuSinceReset.system) / 1e3 / (Date.now() - began), mb: io0 == null ? null : (io1 - io0) / 1048576, wal: fs.statSync(path.join(srv.root, "data", "aurora.db-wal")).size / 1048576, rss: s.mem.rss / 1048576, heap: s.mem.heapUsed / 1048576, gc: Object.values(s.gc).reduce((a, g) => a + g.ms, 0), bad, listening, quiet: quiet ? "yes" : "NO", secs: (Date.now() - began) / 1000 });
     };
     await evening(`${V} watch`, false);
     await evening(`${V} watch, the full write is due`, false, true);
@@ -95,6 +95,6 @@ const one = async (name, opts, ds) => {
   }
   const d = (k, n = 1) => (r) => (r[k] == null ? "" : round(r[k], n));
   console.log(`${process.version} ${process.platform}; ${ds.files} files, ${ds.profiles.length} people`);
-  console.log(table(all, [["version", "name"], ["evening", "what"], ["a question waits p50", d("p50", 2)], ["p99", d("p99")], ["p99.9", d("p999")], ["longest", d("max")], ["over 20 ms", "over20"], ["over 50 ms", "over50"], ["of", "waits"], ["profiles.json written", "whole"], ["presses", "presses"], ["press p50", d("press50")], ["press p99", d("press99")], ["CPU cores", d("cpu", 3)], ["GC ms", d("gc", 0)], ["MB to the disk", d("mb", 1)], ["RSS MB", d("rss", 0)], ["heap MB", d("heap", 0)], ["at rest before", "quiet"], ["seconds", d("secs", 0)], ["start ms", d("listening", 0)], ["errors", "bad"]]));
+  console.log(table(all, [["version", "name"], ["evening", "what"], ["a question waits p50", d("p50", 2)], ["p99", d("p99")], ["p99.9", d("p999")], ["longest", d("max")], ["over 20 ms", "over20"], ["over 50 ms", "over50"], ["of", "waits"], ["profiles.json written", "whole"], ["presses", "presses"], ["press p50", d("press50")], ["press p99", d("press99")], ["CPU cores", d("cpu", 3)], ["GC ms", d("gc", 0)], ["MB to the disk", d("mb", 1)], ["SQLite's log MB", d("wal", 2)], ["RSS MB", d("rss", 0)], ["heap MB", d("heap", 0)], ["at rest before", "quiet"], ["seconds", d("secs", 0)], ["start ms", d("listening", 0)], ["errors", "bad"]]));
   process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });

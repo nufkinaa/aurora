@@ -475,6 +475,37 @@ test("a disk that stays full: a large store is tried less and less often, a smal
   }
 });
 
+test("a large store another program holds (a virus scanner): written two seconds after it is let go, not up to a minute", async (t) => {
+  const dir = tmp();
+  const { s } = await crowdStore(dir);
+  const real = { ...I.aio };
+  const why = { code: "EBUSY" };
+  I.aio.open = async (f, ...a) => {
+    if (why.code && !/\.good1/.test(f)) throw Object.assign(new Error(why.code), { code: why.code });
+    return real.open(f, ...a);
+  };
+  const said = console.error;
+  console.error = () => {};
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const wait = async (ms) => { t.mock.timers.tick(ms); await s.idle(); };
+  try {
+    s.data.state.p1.watchlist.push("tt1");
+    s.save();
+    for (let i = 0; i < 40; i++) await wait(2000);
+    assert.equal(s.dirty, true);
+    why.code = null;
+    await wait(I.RETRY_LATER_MS);
+    assert.deepEqual(read(s.filePath).state.p1.watchlist, ["tt1"]);
+    assert.equal(s.dirty, false);
+  } finally {
+    t.mock.timers.reset();
+    console.error = said;
+    Object.assign(I.aio, real);
+    forget(s);
+    rm(dir);
+  }
+});
+
 test("a command run once with sudo (a restore, a start by hand) leaves the files to the user who had them, both ways of writing", async () => {
   const dir = tmp();
   const { s, file } = await crowdStore(dir);

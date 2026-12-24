@@ -52,6 +52,9 @@ const BUSY_TIMEOUT_MS = 2000; // a writer waits at most this for another connect
 const SYNC_EVERY_MS = 5000; // while something changed
 const CHECKPOINT_EVERY_MS = 10 * 60 * 1000;
 const WAL_LIMIT_BYTES = 64 * 1024 * 1024; // the WAL is truncated after a checkpoint beyond this
+// With less room than this on the disk, after every write again: the WAL left growing takes the
+// last of it, and then no store at all can be saved.
+const LITTLE_ROOM_BYTES = 1024 ** 3;
 const FALLBACK_AFTER_FAILURES = 3; // consecutive failed SQLite writes before a store goes back to JSON
 const OPEN_TRIES = 20; // x 100 ms: a database locked for a moment is not damaged
 const DAMAGE = /not a database|malformed|corrupt|SQLITE_CORRUPT|SQLITE_NOTADB/i;
@@ -367,6 +370,7 @@ class Db {
     this.readOnly = false;
     this.dirty = false;
     this.checkpointedAt = 0;
+    this.littleRoom = LITTLE_ROOM_BYTES;
     this.worker = null;
     this.workerFailed = false;
     this.timer = null;
@@ -580,7 +584,7 @@ class Db {
     const long = walBytes > WAL_LIMIT_BYTES;
     const due = since(this.checkpointedAt) >= CHECKPOINT_EVERY_MS;
     if (due) this.checkpointedAt = Date.now();
-    return this.ask(long || due ? { op: "checkpoint", mode: long ? "TRUNCATE" : "PASSIVE" } : { op: "sync" }).then(() => true, () => {
+    return this.ask(long || due ? { op: "checkpoint", mode: long ? "TRUNCATE" : "PASSIVE" } : { op: "sync", littleRoom: this.littleRoom }).then(() => true, () => {
       // no worker: SQLite's own autocheckpoint has taken over
       return false;
     });

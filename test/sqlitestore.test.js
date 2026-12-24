@@ -742,6 +742,26 @@ test("the saves of an evening do not each begin the WAL anew (and wait for the d
   } finally { rm(dir); }
 });
 
+test("with little room left on the disk the WAL is carried over after every write: left growing, it takes the last of it from every other store", { skip }, async () => {
+  const dir = tmp();
+  try {
+    const s = open(path.join(dir, "watch-sessions.json"), []);
+    const db = Q.dbFor(dir);
+    assert.ok(db.littleRoom >= 256 * 1048576, "and not when there is plenty");
+    db.littleRoom = Infinity;
+    let most = 0;
+    for (let i = 0; i < 40; i++) {
+      s.data.unshift({ ...session(i), pad: "x".repeat(50000) });
+      s.data.length = Math.min(s.data.length, 5);
+      s.flush();
+      assert.equal(await db.checkpoint(), true);
+      most = Math.max(most, db.sizes().walBytes);
+    }
+    assert.ok(most < 1e6, `${(most / 1e6).toFixed(1)} MB for 0.25 MB of rows`);
+    forget(s);
+  } finally { rm(dir); }
+});
+
 test("the checkpoint worker runs without the server's preloads (-r …), and a process it ran in still exits by itself", { skip, timeout: 60000 }, () => {
   const dir = tmp();
   try {

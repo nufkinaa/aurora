@@ -35,7 +35,8 @@ const makeDir = (dir) => {
   if (!first || !isRoot()) return;
   try {
     const { uid, gid } = fs.statSync(path.dirname(first));
-    for (let d = path.resolve(dir), top = path.resolve(first); d.length >= top.length; d = path.dirname(d)) fs.chownSync(d, uid, gid);
+    const long = path.toNamespacedPath; // (as Windows gives `first` back)
+    for (let d = path.resolve(dir); long(d).length >= long(first).length; d = path.dirname(d)) fs.chownSync(d, uid, gid);
   } catch {}
 };
 const md5 = (text) => crypto.createHash("md5").update(text).digest("hex");
