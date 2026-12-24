@@ -41,7 +41,8 @@ export const useHomeHero = () => {
   const dock = useDockHeight();
   const usual = useHeroHeight();
   return (going: boolean): HomeHero => {
-    if (!going || height < 480) return {h: usual, low: false, story: width >= 600};
+    // (sideways very large letters leave no room for both: the name ran into the phone's clock)
+    if (!going || height < 480) return {h: usual, low: false, story: width >= 600 && (height >= 480 || fontScale <= 1.4)};
     const left = height - dock - AIR - LETTERS * fontScale - (cardWidth(width, true) * 9) / 16;
     const h = Math.round(Math.max(286, Math.min(left, 620)));
     const room = h - 120 * (fontScale - 1); // (larger letters take more of it)
