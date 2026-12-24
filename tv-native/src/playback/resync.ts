@@ -123,10 +123,10 @@ export const outcomeOf = (a: ResyncAnswer | null | undefined): Outcome | null =>
 type ErrLike = {status?: number; message?: string} | null | undefined;
 
 /** A 404 without the server's own words is a server that has no such route; with them, a refusal. */
-export const errorOutcome = (e: ErrLike, path = '/api/subtitles/resync'): Outcome => {
+export const errorOutcome = (e: ErrLike): Outcome => {
   const status = e && typeof e.status === 'number' ? e.status : 0;
   const msg = String((e && e.message) || '');
-  if (status === 404 && (!msg || msg === 'Not found' || msg === `404 ${path}` || /^404 \//.test(msg))) return {kind: 'old-server'};
+  if (status === 404 && (!msg || msg === 'Not found' || /^404 \//.test(msg))) return {kind: 'old-server'};
   if (status >= 400 && status < 500 && msg) return {kind: 'refused', words: MSG.unmatched};
   return {kind: 'lost', words: MSG.lost};
 };
@@ -237,5 +237,5 @@ export const reloadAfterSync = (curUrl: string | null | undefined, fresh: Sub[] 
 
 // (the end of a matching and the news of it arrive a second apart: one reload covers both)
 const RELOAD_DEDUPE_MS = 4000;
-export const reloadDue = (last: {url: string; at: number} | null, url: string, now: number, windowMs = RELOAD_DEDUPE_MS): boolean =>
-  !last || last.url !== url || now - last.at >= windowMs;
+export const reloadDue = (last: {url: string; at: number} | null, url: string, now: number): boolean =>
+  !last || last.url !== url || now - last.at >= RELOAD_DEDUPE_MS;

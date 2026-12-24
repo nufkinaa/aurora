@@ -366,22 +366,19 @@ export const useUnderPanel = () => {
  *  measured on the Streamer, closing Browse's genre picker without it left
  *  Android to pick, and Android picked "Surprise me" in the opposite corner of
  *  the screen. */
-export function useKeyTrap(active: boolean) {
+export function useKeyTrap() {
   // Captured on the way in, while the opener still holds focus: a LAYOUT effect,
   // for the trap's own content claims it from a native event or, a text field
   // (Field.tsx), from an effect of its own — and those run before this one's.
   const opener = useRef<() => void>(null);
-  useLayoutEffect(() => {
-    if (active) opener.current = captureFocus();
-  }, [active]);
+  useLayoutEffect(() => void (opener.current = captureFocus()), []);
   useEffect(() => {
-    if (!active) return;
     traps++;
     return () => {
       traps--;
       opener.current?.();
     };
-  }, [active]);
+  }, []);
 }
 
 /** One press, one event: not the key-up of a press that was acted on as it went down. (After noteKey.) */

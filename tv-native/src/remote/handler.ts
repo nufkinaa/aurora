@@ -240,10 +240,6 @@ export function answer(
   msg: CommandMsg,
   ctx: HandlerCtx,
   send: (ack: Ack) => void,
-  timers: {setTimeout: (fn: () => void, ms: number) => unknown; clearTimeout: (t: unknown) => void} = {
-    setTimeout: (fn, ms) => setTimeout(fn, ms),
-    clearTimeout: t => clearTimeout(t as ReturnType<typeof setTimeout>),
-  },
 ): Promise<Ack> {
   const ref = String(msg.ref || '');
   let done = false;
@@ -251,7 +247,7 @@ export function answer(
     const finish = (o: Outcome) => {
       if (done) return;
       done = true;
-      timers.clearTimeout(timer);
+      clearTimeout(timer);
       const ack: Ack = {type: 'remote_ack', ref, ok: !!o.ok};
       if (!o.ok) ack.error = o.error || 'failed';
       if (o.message) ack.message = o.message;
@@ -261,7 +257,7 @@ export function answer(
       } catch {}
       resolve(ack);
     };
-    const timer = timers.setTimeout(() => finish(no('timeout', MSG.failed)), ANSWER_MS);
+    const timer = setTimeout(() => finish(no('timeout', MSG.failed)), ANSWER_MS);
     const refuse = () => {
       console.log('[remote] a command came too late, not carried out:', msg.cmd);
       finish(no('expired', MSG.expired));

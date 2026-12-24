@@ -42,7 +42,7 @@ export default function Sheet({
   children?: React.ReactNode;
 }) {
   const page = React.useContext(NavigationContext); // (none: above every page)
-  useKeyTrap(true);
+  useKeyTrap();
   const inside = useRef<{requestTVFocus?: () => void} | null>(null);
   const back = useCallback(() => inside.current?.requestTVFocus?.(), []);
   useEffect(() => {

@@ -116,8 +116,8 @@ type PatientDeps = PickDeps & {
   onWait?: (round: number, spentMs: number) => void;
 };
 
-/** pickServer, again and again with a growing pause, for up to `patienceMs` in all. */
-export async function pickServerPatiently(candidates: readonly string[], d: PatientDeps, patienceMs = PATIENCE_MS): Promise<string | null> {
+/** pickServer, again and again with a growing pause, for up to PATIENCE_MS in all. */
+export async function pickServerPatiently(candidates: readonly string[], d: PatientDeps): Promise<string | null> {
   const t0 = d.now();
   for (let round = 1; ; round++) {
     const url = await pickServer(candidates, round === 1 ? d : {...d, scale: RETRY_SCALE});
@@ -125,7 +125,7 @@ export async function pickServerPatiently(candidates: readonly string[], d: Pati
     const spent = d.now() - t0;
     const pause = BACKOFF_MS[Math.min(round - 1, BACKOFF_MS.length - 1)];
     // a further round only when it can still start inside the patience
-    if (spent + pause >= patienceMs) return null;
+    if (spent + pause >= PATIENCE_MS) return null;
     d.onWait?.(round + 1, spent);
     await d.sleep(pause);
   }

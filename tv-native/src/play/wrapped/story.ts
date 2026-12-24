@@ -59,7 +59,7 @@ export type Story = {
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 export const count = (n: number) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-export const many = (n: number, one: string, more = `${one}s`) => `${count(n)} ${n === 1 ? one : more}`;
+export const many = (n: number, one: string) => `${count(n)} ${one}${n === 1 ? '' : 's'}`;
 /** "November 3", from a day or a moment. */
 export const day = (when: string | number | null | undefined): string => {
   if (when == null || when === '') return '';

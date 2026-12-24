@@ -1999,12 +1999,11 @@ export const api = {
   genresThere: (type: 'movie' | 'show') => there<{genres: string[]}>(`genres:${type}`)?.genres,
   // The AI tab (src/routes/ai.js). status says whether a key is configured.
   aiStatus: () => request<{enabled: boolean}>('/api/ai/status'),
-  // `fresh`: Try again — skip the server's day-long cache for this question.
-  aiRecommend: (vibe: string, mix: number, era: string, length: string, fresh = false) =>
+  aiRecommend: (vibe: string, mix: number, era: string, length: string) =>
     request<{items: HeroItem[]; cached?: boolean}>('/api/ai/recommend', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({vibe, mix, era, length, fresh}),
+      body: JSON.stringify({vibe, mix, era, length}),
     }),
   // The one ranked search, the same the website uses. Without `wait` the
   // server answers from memory at once (`pending`: the catalogue has more);
@@ -2428,8 +2427,8 @@ export const api = {
   resetOptions: () => request<ResetOptions>('/api/auth/reset/options'),
   // Ask the admin: the same answer whether the account exists or not. Keep the ticket, ask its status.
   // (`who`: what they sign in with, or the profile whose face they pressed)
-  resetRequest: (who: string | {profileId: string}, note?: string) =>
-    post<{ok: boolean; ticket: string; expiresIn: number}>('/api/auth/reset/request', {...(typeof who === 'string' ? {identifier: who} : who), note}),
+  resetRequest: (who: string | {profileId: string}) =>
+    post<{ok: boolean; ticket: string; expiresIn: number}>('/api/auth/reset/request', typeof who === 'string' ? {identifier: who} : who),
   resetStatus: (ticket: string) => post<ResetStatus>('/api/auth/reset/status', {ticket}),
   // A code the admin read out (People → "Reset code").
   resetWithCode: (who: string | {profileId: string}, code: string) =>
@@ -2638,10 +2637,8 @@ export const api = {
       `/api/profiles/${profileId}/recommend`,
       body,
     ),
-  household: (profileId: string, from?: string | null) =>
-    request<{items: HeroItem[]; total: number; people: {id: string; name: string; n: number}[]; unseen: number}>(
-      `/api/profiles/${profileId}/household?slim=1${from ? `&from=${encodeURIComponent(from)}` : ''}`,
-    ),
+  household: (profileId: string) =>
+    request<{items: HeroItem[]; total: number; people: {id: string; name: string; n: number}[]; unseen: number}>(`/api/profiles/${profileId}/household?slim=1`),
   householdFor: (profileId: string, key: string) =>
     request<{from: HouseholdFrom[]; dismissed: boolean}>(`/api/profiles/${profileId}/household/for?key=${encodeURIComponent(key)}`),
   householdDismiss: (profileId: string, key: string, undo = false) =>
@@ -2657,11 +2654,8 @@ export const api = {
   // ---- [franchise] Franchise order (server: routes/franchises.js) ----
   // The title page's line. Kept a few minutes: coming back to the page asks
   // again for nothing (the order switch forgets it — franchiseSetOrder).
-  franchiseFor: (imdbId: string, type: 'movie' | 'series', profileId?: string | null, tmdbId?: number | null) => {
-    const path =
-      `/api/franchises/for/${encodeURIComponent(imdbId)}?type=${type}` +
-      (tmdbId ? `&tmdbId=${encodeURIComponent(String(tmdbId))}` : '') +
-      (profileId ? `&profile=${encodeURIComponent(profileId)}` : '');
+  franchiseFor: (imdbId: string, type: 'movie' | 'series', profileId?: string | null) => {
+    const path = `/api/franchises/for/${encodeURIComponent(imdbId)}?type=${type}${profileId ? `&profile=${encodeURIComponent(profileId)}` : ''}`;
     return memo(path, 5 * 60000, () => request<{franchise: FranchiseLine | null; others?: FranchiseLine[]}>(path));
   },
   // The franchise page, in `order` (or the person's own order when absent). Read after the writes on their
