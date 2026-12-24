@@ -141,6 +141,23 @@ test("a socket is the same viewer as the requests of its device, behind a proxy 
   ws.close();
 });
 
+test("who was last seen when is kept for people of the house, not for any name a socket gives", async () => {
+  const profiles = require("../src/profiles");
+  const untouched = require("../src/media/untouched");
+  const was = [profiles._internals.store.data.profiles, untouched.seen];
+  const seen = [];
+  profiles._internals.store.data.profiles = [{ id: "p-dana", name: "Dana" }];
+  untouched.seen = (id) => seen.push(id);
+  try {
+    const { ws, msgs } = await open({ "x-forwarded-for": "203.0.113.50" });
+    for (const profileId of ["made-up-1", "p-dana", "made-up-2"]) ws.send(JSON.stringify({ type: "hello", profile: "Dana", profileId }));
+    ws.send(JSON.stringify({ type: "party_ping", t0: 1 }));
+    await until(() => msgs.some((m) => m.includes("party_pong")), "all heard");
+    assert.deepEqual([...new Set(seen)], ["p-dana"]);
+    ws.close();
+  } finally { [profiles._internals.store.data.profiles, untouched.seen] = was; }
+});
+
 test("wsStatus reports the sockets and what the rules did", () => {
   const s = realtime.wsStatus();
   for (const k of ["open", "buffered", "maxBuffered", "deadPeers", "skippedSends", "closedSlow", "oversize", "droppedMessages", "closedChatty", "overAddressLimit"]) assert.ok(k in s, k);
