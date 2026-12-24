@@ -1335,7 +1335,7 @@ const cardStrip = (i, { synopsis = false } = {}) => {
   if (typeof i.id === "string" && i.id.startsWith("torrent|")) return i;
   const {
     seasons, subtitles, audio, video, extras, files,
-    url, videoUrl, downloadUrl, hlsUrl, transcodeBase, transcodeV,
+    url, videoUrl, downloadUrl, transcodeBase, transcodeV,
     synopsis: syn,
     ...rest
   } = i;
@@ -1360,7 +1360,7 @@ const tvStrip = (i) => {
   if (!i) return i;
   const { seasons, subtitles, audio, video, extras, audioTracks, ...rest } = i;
   if (typeof i.id === "string" && i.id.startsWith("torrent|")) return rest;
-  const { files, url, videoUrl, downloadUrl, hlsUrl, transcodeBase, transcodeV, ...card } = rest;
+  const { files, url, videoUrl, downloadUrl, transcodeBase, transcodeV, ...card } = rest;
   return card;
 };
 

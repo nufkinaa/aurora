@@ -22,7 +22,7 @@ const fromDevice = async (id) => {
   return saved && {
     ...saved,
     videoUrl: `/offline/media/${saved.id}`,
-    downloadUrl: null, hlsUrl: null, transcodeBase: null, video: null, audio: null,
+    downloadUrl: null, transcodeBase: null, video: null, audio: null,
     subtitles: (saved.subtitles || []).map((t) => ({ ...t })),
     _offline: true,
   };

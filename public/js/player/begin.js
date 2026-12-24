@@ -423,10 +423,7 @@ export const addBegin = (player) => {
       // Only the AUDIO cannot be decoded. Jit first (every seek native); a file without a usable
       // index (503) takes the offset copy, which also fixes the sound.
       const jitOk = await tryJitSwitch(resumeAt);
-      if (!jitOk) {
-        if (item.transcodeBase) startTranscode(resumeAt, "copy");
-        else startHls(item.hlsUrl);
-      }
+      if (!jitOk) startTranscode(resumeAt, "copy");
     } else if (isTorrent && item.needsTranscode && item.transcodeBase) {
       // A torrent codec known not to decode here: resume at the saved position (prefetchRegion
       // warms the bytes), at 0 when the swarm cannot deliver in time. Jit first, for

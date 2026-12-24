@@ -414,7 +414,6 @@ module.exports = (ds) => {
   q("the first way to convert", `/stream/transcode/${jit}/20/index.m3u8?v=copy`, { types: true });
   post("goodbye to it", `${T}bye`, "", { app: "tv" });
   q("a film that is not there", "/stream/transcode/zzzzzzzzzzzz/jit/index.m3u8");
-  q("the oldest way", `/stream/hls/${jit}/index.m3u8`, { types: true });
   q("a copy made ready", `/stream/prepared/${jit}`);
   q("subtitles of a download", `/stream/download/${f[0]}/sub/none`);
   q("the living room's list", `/stream/airplay/${jit}/master.m3u8?v=copy&seg=fmp4&sub=0`);

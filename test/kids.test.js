@@ -447,7 +447,7 @@ test("gate: direct access to a title over the limit is 403 with a clear error", 
   refused(run({ path: "/api/item/m3" }), "item: unrated film");
   refused(run({ path: "/api/item/e2" }), "item: episode of a 16+ show");
   refused(run({ path: "/stream/video/m2" }), "play");
-  refused(run({ path: "/stream/hls/e2/index.m3u8" }), "hls of an episode");
+  refused(run({ path: "/stream/transcode/e2/20/index.m3u8" }), "an episode, converted");
   refused(run({ path: "/stream/transcode/m2/jit/index.m3u8" }), "transcode");
   // the start made ready ahead of the press, and the goodbye: neither may
   // start or stop anything of a title this profile may not play
@@ -469,7 +469,7 @@ test("gate: direct access to a title over the limit is 403 with a clear error", 
   assert.equal(run({ path: "/api/xray", query: { itemId: "m1" } }).passed, true, "x-ray of an allowed library item");
   assert.equal(run({ path: "/stream/embedded/m1/0" }).passed, true, "embedded subtitles of an allowed film");
 
-  for (const path of ["/api/item/m1", "/api/item/e1", "/api/item/s1", "/stream/video/m1", "/stream/hls/e1/seg1.ts", "/offline/file/m1", "/img/still/m1", "/api/torrents/subtitles/movie/tt0000001"])
+  for (const path of ["/api/item/m1", "/api/item/e1", "/api/item/s1", "/stream/video/m1", "/stream/transcode/e1/20/seg1.ts", "/offline/file/m1", "/img/still/m1", "/api/torrents/subtitles/movie/tt0000001"])
     assert.equal(run({ path }).passed, true, path);
   // an id the library doesn't know is the route's own 404, not ours
   assert.equal(run({ path: "/api/item/nope" }).passed, true);
@@ -875,7 +875,7 @@ test("the TV's requests, through the real resolver and the gate: lists filtered,
 
   // <Video>: the over-age film is refused on every stream route…
   for (const headers of [media, mediaSignedIn]) {
-    for (const path of ["/stream/video/m2", "/stream/hls/m2/index.m3u8", "/stream/transcode/m2/jit/index.m3u8", "/stream/hls/e2/seg0.ts", "/stream/embedded/m2/0"]) {
+    for (const path of ["/stream/video/m2", "/stream/transcode/m2/jit/index.m3u8", "/stream/transcode/e2/20/seg0.ts", "/stream/embedded/m2/0"]) {
       const r = run({ path, headers });
       assert.equal(r.status, 403, path);
       assert.equal(r.passed, false, path);
@@ -886,7 +886,7 @@ test("the TV's requests, through the real resolver and the gate: lists filtered,
     assert.equal(run({ path: "/img/still/m2", headers }).status, 403);
     assert.equal(run({ path: "/img/frame/m2", headers }).status, 403);
     // an allowed title reaches the stream route untouched (which answers 200/206)
-    for (const path of ["/stream/video/m1", "/stream/hls/e1/index.m3u8", "/img/still/m1", "/stream/embedded/m1/0"]) {
+    for (const path of ["/stream/video/m1", "/stream/transcode/e1/jit/index.m3u8", "/img/still/m1", "/stream/embedded/m1/0"]) {
       const r = run({ path, headers }, (req, res) => res.status(206).json({ reached: true }));
       assert.equal(r.passed, true, path);
       assert.equal(r.status, 206, path);

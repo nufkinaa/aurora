@@ -28,7 +28,6 @@ const LIB = () => ({
   progress: { position: 600, duration: 11762, finished: false, updatedAt: 1760000001000 },
   // player-only
   videoUrl: "/stream/video/2d8a6f6aa176",
-  hlsUrl: "/stream/hls/2d8a6f6aa176/index.m3u8",
   transcodeBase: "/stream/transcode/2d8a6f6aa176",
   downloadUrl: "/stream/download/2d8a6f6aa176",
   transcodeV: "copy",
@@ -64,7 +63,7 @@ test("slim=1 keeps the synopsis on EVERY card (the website's cards drop it)", ()
 
 test("slim=1 drops the player-only fields of a library title", () => {
   const out = tvStrip(LIB());
-  for (const k of ["videoUrl", "hlsUrl", "transcodeBase", "downloadUrl", "transcodeV", "url", "files"]) {
+  for (const k of ["videoUrl", "transcodeBase", "downloadUrl", "transcodeV", "url", "files"]) {
     assert.ok(!(k in out), k);
   }
 });
@@ -140,6 +139,6 @@ test("an older TV build loses nothing it used: the new shape is the old one minu
   const before = old(LIB());
   const after = tvStrip(LIB());
   const gone = Object.keys(before).filter((k) => !(k in after)).sort();
-  assert.deepEqual(gone, ["downloadUrl", "files", "hlsUrl", "transcodeBase", "transcodeV", "url", "videoUrl"]);
+  assert.deepEqual(gone, ["downloadUrl", "files", "transcodeBase", "transcodeV", "url", "videoUrl"]);
   for (const k of Object.keys(after)) assert.deepEqual(after[k], before[k], k);
 });

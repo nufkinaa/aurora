@@ -537,7 +537,6 @@ export const localItem = async (id) => {
     sizeBytes: e.size,
     videoUrl: url,
     downloadUrl: null,
-    hlsUrl: null,
     transcodeBase: null,
     video: null,
     audio: null,

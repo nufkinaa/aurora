@@ -15,7 +15,7 @@ const TEXT_SUBTITLE_CODECS = new Set([
 ]);
 
 // Audio codecs browsers decode natively. AC-3/E-AC-3/DTS play on TVs and in
-// VLC but are SILENT in desktop Chrome - those need the compat remux.
+// VLC but are SILENT in desktop Chrome - those get their sound converted.
 const BROWSER_AUDIO_CODECS = new Set([
   "aac", "mp3", "opus", "vorbis", "flac", "pcm_s16le", "pcm_s24le",
 ]);

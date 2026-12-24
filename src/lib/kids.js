@@ -475,7 +475,7 @@ const createGate = (deps) => {
       // embedded: a subtitle track out of the film's own file. airplay: a title's AirPlay
       // playlists. prepared: the copy made overnight for a device that can't play the
       // file.
-      /^\/stream\/(?:video|download|hls|transcode|embedded|airplay|prepared)\/([^/]+)/i.exec(at) ||
+      /^\/stream\/(?:video|download|transcode|embedded|airplay|prepared)\/([^/]+)/i.exec(at) ||
       /^\/offline\/file\/([^/]+)/i.exec(at) ||
       /^\/img\/(?:still|frame|scrub)\/([^/]+)/i.exec(at) ||
       /^\/api\/scrub\/([^/]+)/i.exec(at) ||

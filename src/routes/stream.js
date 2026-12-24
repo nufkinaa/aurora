@@ -21,7 +21,7 @@ const stillsLib = lazy(require, "../media/stills");
 // right now" (lib/inuse.js) — what the admin's "delete this copy" asks
 // before it deletes anything.
 const inuse = require("../lib/inuse");
-router.use(["/stream/video/:id", "/stream/hls/:id", "/stream/transcode/:id", "/stream/download/:id", "/stream/prepared/:id"], (req, res, next) => {
+router.use(["/stream/video/:id", "/stream/transcode/:id", "/stream/download/:id", "/stream/prepared/:id"], (req, res, next) => {
   if (req.query.warm !== "1") inuse.hold(req.params.id, res); // (&warm=1: read ahead of a start; nobody is watching yet)
   next();
 });
@@ -33,7 +33,7 @@ router.use(["/stream/video/:id", "/stream/hls/:id", "/stream/transcode/:id", "/s
 // be asleep: only who asked waits until it is awake (lib/awake.js).
 const drivesLib = lazy(require, "../lib/drives");
 const viewerLib = lazy(require, "../lib/viewer");
-router.use(["/stream/video/:id", "/stream/hls/:id", "/stream/transcode/:id", "/stream/download/:id", "/stream/airplay/:id", "/stream/subtitle/:id", "/stream/embedded/:id", "/offline/file/:id", "/img/:id"], (req, res, next) => {
+router.use(["/stream/video/:id", "/stream/transcode/:id", "/stream/download/:id", "/stream/airplay/:id", "/stream/subtitle/:id", "/stream/embedded/:id", "/offline/file/:id", "/img/:id"], (req, res, next) => {
   const entry = scanner.resolve(req.params.id);
   if (!entry || !entry.path) return next();
   // (a cover lies beside its film, and the sizes of it that are asked for lie elsewhere)
@@ -435,9 +435,8 @@ router.use("/img", (err, req, res, next) => {
   next(err);
 });
 
-// Compatibility remux (HLS, video copied + audio -> AAC) for files whose
-// audio the browser can't decode (AC-3, DTS...). Playlist request starts the
-// job; segments stream as ffmpeg produces them.
+// The offset jobs (HLS): the playlist's request starts the job; segments stream as ffmpeg
+// produces them.
 const remux = require("../media/remux");
 // "The server is busy" (no room in the encode budget) is 503 with
 // Retry-After on every stream route — the older single-rendition routes
@@ -455,38 +454,6 @@ const sendStreamError = (res, err) => {
 // remux.js keepRoom), so the player is told to ask again.
 const DISK_FULL = { busy: true, message: "Server disk is nearly full — free space to stream" };
 const diskFull = () => require("../lib/disk").freeBytesCached(configLib().CACHE_DIR) < 2 * 1024 * 1024 * 1024;
-
-router.get("/stream/hls/:id/index.m3u8", async (req, res) => {
-  const entry = resolveKind(req.params.id, "video");
-  if (!entry || !fs.existsSync(entry.path)) return res.status(404).send("Not found");
-  if (!configLib().ffmpegAvailable) return res.status(503).send("ffmpeg not available");
-
-  try {
-    const dir = await remux.ensure(entry.path, req.params.id);
-    res.setHeader("Content-Type", "application/vnd.apple.mpegurl");
-    res.setHeader("Cache-Control", "no-cache");
-    res.sendFile(path.join(dir, "index.m3u8"));
-  } catch (err) {
-    sendStreamError(res, err);
-  }
-});
-
-router.get("/stream/hls/:id/:file", (req, res) => {
-  const entry = resolveKind(req.params.id, "video");
-  if (!entry) return res.status(404).send("Not found");
-  let mtime = 0;
-  try {
-    mtime = Math.floor(fs.statSync(entry.path).mtimeMs);
-  } catch {
-    return res.status(404).send("Not found");
-  }
-  remux.touch(req.params.id, mtime, "copy", 0, null, 0, null, req.params.file); // keep an actively-watched remux alive (and how far it is read)
-  const abs = remux.filePath(`${req.params.id}-${mtime}`, req.params.file);
-  if (!abs) return res.status(404).send("Not found");
-  res.setHeader("Content-Type", "video/mp2t");
-  res.setHeader("Cache-Control", "no-cache");
-  res.sendFile(abs);
-});
 
 // Offset-aware library transcode (HLS). ?v=h264 re-encodes video for devices
 // that can't decode the file (HEVC/AV1/10-bit on phones); ?v=copy keeps the

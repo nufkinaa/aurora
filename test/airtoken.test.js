@@ -22,8 +22,6 @@ test("pathScope: every stream path of a title names that title, and nothing else
   const lib = [
     `/stream/video/${LIB}`,
     `/stream/prepared/${LIB}`,
-    `/stream/hls/${LIB}/index.m3u8`,
-    `/stream/hls/${LIB}/seg00003.ts`,
     `/stream/transcode/${LIB}/jit/master.m3u8`,
     `/stream/transcode/${LIB}/jit/index.m3u8`,
     `/stream/transcode/${LIB}/jit/init.mp4`,

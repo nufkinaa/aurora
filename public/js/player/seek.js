@@ -70,7 +70,7 @@ export const addSeek = (player) => {
 
   // ---------- scrubber ----------
   const totalDuration = player.totalDuration = () => {
-    // While the compat remux is still generating, video.duration only covers
+    // While an offset job is still generating, video.duration only covers
     // what's transcoded so far - the probed duration is the real total.
     const vd = isFinite(video.duration) ? video.duration : 0;
     return Math.max(
