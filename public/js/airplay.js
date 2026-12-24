@@ -14,9 +14,14 @@
 // 
 // THE IPHONE plays HLS natively, and iOS hands the element's plain address to the TV the moment
 // AirPlay is picked, from any menu. With sign-in required the TV is refused it, and a switch
-// after that is too late (sound without picture). So as soon as a TV is in reach the element
-// moves to the link's TWIN of what it plays: same stream, same spot (`retarget`), and later
-// starts use the twin too (localStorage["aurora-airplay-twin"] = "0": off).
+// after that is too late (sound without picture). So where a TV is in reach the element plays the
+// link's TWIN of its stream (localStorage["aurora-airplay-twin"] = "0": off).
+//
+// It STARTS on the twin, or not at all: a stream moved to another address while it was starting
+// began again, and one start in six then stood still, minutes of film loaded. So a device that
+// had a TV in reach lately asks for the link with the title's page (linkAhead), and the first
+// address on the element is the twin. The first time, the element stays on the plain address and
+// moves under Safari's own list, once AirPlay is pressed.
 // 
 // When the element starts playing to a TV: an address the TV can fetch stays (unless a subtitle
 // is on); hls.js is taken off and the element plays the link. An error from the TV: without the
@@ -131,6 +136,51 @@ export const tokenOf = (url) => {
 // How long a link is used before a fresh one is asked for (the server's
 // links live three hours and more: this keeps a long-open player well inside).
 const REFRESH_MS = 30 * 60 * 1000;
+
+// ---------- the link ahead of the film ----------
+const NEAR_KEY = "aurora-airplay-near"; // when a TV was last in reach of this device
+const NEAR_MS = 60 * 24 * 3600 * 1000;
+const kept = (win, key) => { try { return win.localStorage ? win.localStorage.getItem(key) : null; } catch { return null; } };
+const wasNear = (win) => { const at = Number(kept(win, NEAR_KEY)); return at > 0 && Date.now() - at < NEAR_MS; };
+const originOf = (win) => (win.location && win.location.origin) || "";
+// a link the server answered, as what the controller keeps (see `prepared`)
+const readLink = (r, src, win, at) => {
+  if (!r || typeof r.url !== "string" || !r.url.startsWith("/air/")) throw new Error("no link");
+  // (`origin`: the server's address on the home network, when this page
+  // was opened as localhost on the server machine itself)
+  const base = typeof r.origin === "string" && /^https?:\/\//.test(r.origin) ? r.origin : originOf(win) || "http://localhost";
+  return { src, url: new URL(r.url, base).href, at, expiresAt: r.expiresAt || 0, needed: r.needed !== false };
+};
+// The link's twin of a plain address of THIS page, or null.
+const twinBy = (prepared, addr, win) => {
+  if (!prepared || prepared.error || !prepared.needed || !tokenOf(prepared.url) || kept(win, "aurora-airplay-twin") === "0") return null;
+  const u = parse(prepared.url);
+  if (!u || localOrigin(u.hostname)) return null;
+  const inner = streamPathOf(addr, originOf(win));
+  return inner ? `${u.origin}/air/${tokenOf(prepared.url)}${inner}` : null;
+};
+const ahead = new Map(); // the receiver's path -> prepared
+const aheadFor = (path) => { const p = ahead.get(path); return p && Date.now() - p.at < REFRESH_MS ? p : null; };
+let asking = new Set();
+let aheadOf = null; // the profile they are of: a link carries who asked for it, and what they may see
+// `link`: api.airplayLink. Nothing where there is no AirPlay, or no TV was near for a long time.
+export const linkAhead = (item, link, who = "", win = window) => {
+  if (who !== aheadOf) { ahead.clear(); asking = new Set(); aheadOf = who; }
+  if (!win.HTMLVideoElement || !("webkitShowPlaybackTargetPicker" in win.HTMLVideoElement.prototype) || !wasNear(win)) return;
+  const src = receiverSource(item);
+  if (src.error || aheadFor(src.path) || asking.has(src.path)) return;
+  const mine = asking.add(src.path);
+  Promise.resolve().then(() => link(src.path)).then((r) => {
+    if (mine !== asking) return;
+    if (ahead.size > 40) ahead.clear();
+    ahead.set(src.path, readLink(r, src, win, Date.now()));
+  }).catch(() => {}).finally(() => mine.delete(src.path));
+};
+// …and the address a film starts at: its twin when the link is here, else null.
+export const twinAhead = (item, addr, win = window) => {
+  const src = receiverSource(item);
+  return src.error ? null : twinBy(aheadFor(src.path), addr, win);
+};
 // An error this long after the last step taken for one is a new trouble:
 // the steps begin again.
 const STEPS_RESET_MS = 10 * 60 * 1000;
@@ -150,7 +200,8 @@ const SETTLE_MS = 10 * 1000;
 // (only leave and back are required):
 //   pos() audioIdx() subIdx()  what plays here now
 //   src()            the plain address the element plays, null for hls.js / blob:
-//   retarget(url)    the same stream at another address, same spot and state
+//   retarget(url)    the same stream at another address, same spot and state (what stands on
+//                    the element starts over: only for a stream that stopped, or as AirPlay is pressed)
 //   leave()          take the local stream off -> a snapshot
 //   back(snap, pos, playing)  put it back at `pos`
 //   toast, track, onAvailable, onActive
@@ -170,7 +221,8 @@ export const createAirplay = ({ video, item, link, hooks = {}, env = {} }) => {
   };
   const supported = typeof video.webkitShowPlaybackTargetPicker === "function";
   let available = false;
-  let prepared = null; // { src, url, at, expiresAt, needed } | { error, message, src? }
+  // { src, url, at, expiresAt, needed } | { error, message, src? }
+  let prepared = supported && !receiverSource(item).error ? aheadFor(receiverSource(item).path) : null;
   let preparing = null;
   // { pending } while the link is asked for; then { kept: true, url } (the element plays on) or
   // { kept: false, snap, url, base } (switched for the TV), plus the steps taken for its
@@ -184,25 +236,14 @@ export const createAirplay = ({ video, item, link, hooks = {}, env = {} }) => {
   let localAt = 0;
   let switchedAt = -Infinity; // when this controller last changed the element's address for (or after) the TV
   let settling = null;
-  const flag = (key) => {
-    try { return win.localStorage ? win.localStorage.getItem(key) !== "0" : true; } catch { return true; }
-  };
-  const altOn = () => flag("aurora-airplay-alt");
-  const twinOn = () => flag("aurora-airplay-twin");
-  const origin = () => (win.location && win.location.origin) || "";
+  const altOn = () => kept(win, "aurora-airplay-alt") !== "0";
+  const origin = () => originOf(win);
   // the address the TV is given is on a name only this machine knows
   // (known once the link is in: a page opened as localhost is given the
   // server's home-network address when the server has one)
   const isLocal = () => {
     if (!prepared || !prepared.url) return false;
     try { return localOrigin(new URL(prepared.url).hostname); } catch { return false; }
-  };
-  // a link the server answered, as an absolute address for the TV
-  const absolute = (r) => {
-    // (`origin`: the server's address on the home network, when this page
-    // was opened as localhost on the server machine itself)
-    const base = typeof r.origin === "string" && /^https?:\/\//.test(r.origin) ? r.origin : origin() || "http://localhost";
-    return new URL(r.url, base).href;
   };
   const failure = (e) => {
     const status = e && e.status;
@@ -223,25 +264,18 @@ export const createAirplay = ({ video, item, link, hooks = {}, env = {} }) => {
     if (preparing && !force) return preparing;
     const p = Promise.resolve()
       .then(() => link(src.path))
-      .then((r) => {
-        if (!r || typeof r.url !== "string" || !r.url.startsWith("/air/")) throw new Error("no link");
-        prepared = { src, url: absolute(r), at: now(), expiresAt: r.expiresAt || 0, needed: r.needed !== false };
-        return prepared;
-      })
+      .then((r) => (prepared = readLink(r, src, win, now())))
       .catch((e) => (prepared = failure(e)))
       .finally(() => { if (preparing === p) preparing = null; });
     preparing = p;
-    return p.then((r) => { syncAlt(); syncTwin(); return r; });
+    return p.then((r) => { syncAlt(); return r; });
   };
   // A link to one stream of this title (the TV kept on what it plays, or
   // moved to the H.264 encode): { url } or { error, message }.
   const linkFor = (path) =>
     Promise.resolve()
       .then(() => link(path))
-      .then((r) => {
-        if (!r || typeof r.url !== "string" || !r.url.startsWith("/air/")) throw new Error("no link");
-        return { url: absolute(r) };
-      })
+      .then((r) => ({ url: readLink(r, null, win, now()).url }))
       .catch(failure);
 
   // hls.js attaches a ManagedMediaSource as a <source> child. WebKit AirPlays such an element
@@ -265,22 +299,11 @@ export const createAirplay = ({ video, item, link, hooks = {}, env = {} }) => {
     try { video.disableRemotePlayback = false; } catch {}
   };
 
-  // The twin: only where a TV is in reach, the server requires sign-in, and the link is on an
-  // address the TV can reach.
-  const twinReady = () =>
-    supported && available && !destroyed && !twinDead && twinOn() && !isLocal() &&
-    !!prepared && !prepared.error && prepared.needed && !!tokenOf(prepared.url);
-  // The link's twin of a plain address of THIS page, or null. On the page's own origin, or, for
-  // a page opened as localhost, the server's home-network address.
-  const twinOf = (addr) => {
-    if (!twinReady()) return null;
-    const inner = streamPathOf(addr, origin());
-    if (!inner) return null;
-    const u = parse(prepared.url);
-    return u ? `${u.origin}/air/${tokenOf(prepared.url)}${inner}` : null;
-  };
+  // The twin: only where a TV is or was in reach, the server requires sign-in, and the link is on
+  // an address the TV can reach.
+  const twinOf = (addr) => (supported && (available || wasNear(win)) && !destroyed && !twinDead ? twinBy(prepared, addr, win) : null);
   const syncTwin = () => {
-    if (active || !twinReady()) return;
+    if (active) return;
     const cur = h.src();
     if (!cur || isLink(cur)) return;
     const t = twinOf(cur);
@@ -481,8 +504,7 @@ export const createAirplay = ({ video, item, link, hooks = {}, env = {} }) => {
   // The button (inside the press: Safari opens its picker only from one).
   const pick = () => {
     // ("failed": the server did not answer at that moment. Asked again while Safari's list is open)
-    if (prepared && prepared.error === "failed") prepare();
-    else if (prepared && prepared.error) {
+    if (prepared && prepared.error && prepared.error !== "failed") {
       h.toast(prepared.message, "⚠️");
       return false;
     }
@@ -492,6 +514,8 @@ export const createAirplay = ({ video, item, link, hooks = {}, env = {} }) => {
     }
     try {
       video.webkitShowPlaybackTargetPicker();
+      // (still on the plain address: moved while the list is open, before a TV is chosen)
+      prepare().then(syncTwin);
       h.track("airplay");
       return true;
     } catch {
@@ -503,7 +527,9 @@ export const createAirplay = ({ video, item, link, hooks = {}, env = {} }) => {
   const onAvail = (e) => {
     available = !!e && e.availability === "available";
     h.onAvailable(available);
-    if (available) prepare();
+    if (!available) return;
+    try { win.localStorage.setItem(NEAR_KEY, String(Date.now())); } catch {}
+    prepare();
   };
   const onWireless = () => {
     clearTimeout(settling);

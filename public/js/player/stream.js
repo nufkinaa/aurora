@@ -10,6 +10,7 @@ import { sndParam } from "../sound.js";
 import { takeRemoteStart } from "../remote.js";
 import { lineTimeOnly, nativeStartUrl } from "../playstart.js";
 import { ls } from "../store.js";
+import { twinAhead } from "../airplay.js";
 import { filmElement } from "./element.js";
 import { rememberPick, audioTrackName } from "./picks.js";
 import { nativeHlsFor, audioRemuxFor, videoTranscodeFor, copyableFor, lineKbps, rememberLine, startAudioIdx, slowHeight } from "./start.js";
@@ -52,7 +53,8 @@ export const addStream = (player) => {
   // The address a local stream goes on the element at: its AirPlay twin where iOS may hand the
   // address to a TV (js/airplay.js, "THE IPHONE"), else itself.
   const airSrc = player.airSrc = (u) => {
-    try { return (player.air && player.air.twin(u)) || u; } catch { return u; }
+    // (the film's first address, before the controls are made: the link asked for with its page)
+    try { return (player.air ? player.air.twin(u) : item._local ? null : twinAhead(item, u)) || u; } catch { return u; }
   };
   // Set while the element is re-pointed at the same stream (the twin, a
   // retry): the timeline that comes back is the one it had, so the

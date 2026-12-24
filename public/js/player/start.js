@@ -5,7 +5,9 @@
 // The start, ahead of time: the master playlist, hls.js and the rendition's playlist are asked
 // together, as soon as the title is known, and kept for when the player and hls.js want them.
 // One after the other they cost six round trips before the first frame.
-import { progressFor, titleProgressFor } from "../state.js";
+import { api } from "../api.js";
+import { linkAhead } from "../airplay.js";
+import { state, progressFor, titleProgressFor } from "../state.js";
 import { playCap, measured, dataMode } from "../net.js";
 import { sameAudio } from "../lang.js";
 import { sndParam, surroundOk } from "../sound.js";
@@ -339,4 +341,11 @@ export const prestart = (item, { low = false, restart = false, soft = false } = 
   }
 };
 // The Play button's warm-up (prefetch.js): the same asks, quietly.
-export const warmPlayback = (item, { soft = false } = {}) => prestart(item, { low: true, soft });
+export const warmPlayback = (item, { soft = false } = {}) => {
+  nearLink(item);
+  return prestart(item, { low: true, soft });
+};
+// The AirPlay link a film may start on (js/airplay.js).
+const me = () => (state.profile && state.profile.id) || "";
+export const askLink = (path) => api.airplayLink(path, me());
+export const nearLink = (item) => linkAhead(item, askLink, me());

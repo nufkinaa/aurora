@@ -309,12 +309,16 @@ const main = async () => {
                   await page.mouse.move(box.x + box.width * part - 3, box.y + box.height / 2);
                   await page.mouse.move(box.x + box.width * part, box.y + box.height / 2);
                   if (HOVER > 0) await sleep(HOVER);
+                  net.reset();
                   await page.mouse.down();
                   await page.mouse.up();
                   const ok = await page.waitForFunction(() => window.__seek.moving != null, null, { timeout: 40000 }).then(() => true, () => false);
-                  const r = await page.evaluate(() => window.__seek);
+                  const r = await page.evaluate(() => ({ ...window.__seek, wall: performance.timeOrigin + window.__seek.at }));
+                  // what was asked for until then: [what, from, first byte, end, KB, the server's own time]
+                  const asked = net.all().map((x) => [x.path.replace(/^.*\/jit\//, "").slice(0, 60), ...[x.start, x.ttfb, x.end].map((t) => (t == null ? null : Math.round(t - r.wall))), Math.round(x.bytes / 1024), x.server])
+                    .filter((x) => x[1] < r.moving - r.at);
                   await sleep(1500);
-                  return { ok, why: ok ? undefined : "no picture there", ttff: Math.round(r.frame - r.at), ttplay: Math.round(r.moving - r.at), from: +(r.from - target).toFixed(1), path: "seek" };
+                  return { ok, why: ok ? undefined : "no picture there", ttff: Math.round(r.frame - r.at), ttplay: Math.round(r.moving - r.at), from: +(r.from - target).toFixed(1), path: "seek", asked };
                 });
               }
               await leave();

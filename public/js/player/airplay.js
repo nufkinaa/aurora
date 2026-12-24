@@ -1,8 +1,7 @@
 // AirPlay: the film leaves this screen for the TV and comes back at the second the TV reached.
-import { api } from "../api.js";
-import { state } from "../state.js";
 import { track } from "../usage.js";
 import { createAirplay, tokenOf } from "../airplay.js";
+import { askLink } from "./start.js";
 
 export const addAirplay = (player) => {
   const { item, mark, video, onAir, airSrc, stall, tryPlay, ladderNow, startHls, startTranscodeAt } = player;
@@ -102,7 +101,7 @@ export const addAirplay = (player) => {
   player.air = item._local ? null : createAirplay({
     video,
     item,
-    link: (p) => api.airplayLink(p, state.profile && state.profile.id),
+    link: askLink,
     hooks: {
       pos: () => player.effTime(),
       audioIdx: () => player.audioIdx,

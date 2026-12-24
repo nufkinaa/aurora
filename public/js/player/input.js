@@ -174,8 +174,8 @@ export const addInput = (player) => {
   const onMediaKey = player.onMediaKey = (e) => {
     const run = {
       playpause: togglePlay,
-      play: () => { video.play().catch(() => {}); player.partyUser(true); },
-      pause: () => { video.pause(); player.partyUser(false); },
+      play: () => { player.restWanted = false; video.play().catch(() => {}); player.partyUser(true); },
+      pause: () => { player.restWanted = true; video.pause(); player.partyUser(false); },
       rewind: () => skip(-1),
       forward: () => skip(1),
       stop: () => player.exit(),

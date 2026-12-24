@@ -5,7 +5,7 @@ import { reportError } from "../telemetry.js";
 
 export const addStall = (player) => {
   const { item, isTorrent, reportMark, mark, video, nativeHlsOnly, onAir, airSrc, stall, ladderNow,
-    startHls, startTranscodeAt, canFallback, fallbackToTranscode, wholeRefused, repoint, effTime,
+    startHls, tryPlay, startTranscodeAt, canFallback, fallbackToTranscode, wholeRefused, repoint, effTime,
     inParty, hideErrorCard, showErrorCard, localRefused } = player;
   // A stream that silently stops: the picture freezes and nothing errors. The media clock is
   // watched once a second; a second counts as stalled only when the film has really played on
@@ -32,6 +32,28 @@ export const addStall = (player) => {
   const STALL_NUDGE_EVERY_MS = 30000; // a stream that stutters is not nudged on every stutter
   const STALL_MAX_REBUILDS = 2;
   const STALL_BUDGET_MS = 5 * 60000;
+  // A START that stands still with the film here (an iPhone, which plays the stream by itself):
+  // after so many seconds play again, then a seek to where it begins, then the stream anew.
+  const START_STEPS = { 2: "play", 5: "seek", 9: "again" };
+  const START_HAS_S = 4;
+  let stillAtStart = 0;
+  let begun = false; // it has played (a still on a paused element is a first picture too)
+  const secondsOf = (r) => { let n = 0; for (let i = 0; i < r.length; i++) n += r.end(i) - r.start(i); return n; };
+  const startWatch = (moved) => {
+    begun = secondsOf(video.played) > 0.2;
+    const here = secondsOf(video.buffered);
+    if (
+      begun || moved || here < START_HAS_S || !nativeHlsOnly || player.hls || isTorrent || inParty() || onAir() || video.webkitCurrentPlaybackTargetIsWireless ||
+      player.playBlocked || player.restWanted || player.errorCard || player.probing || player.seekWait || player.holdEl || video.ended
+    ) { stillAtStart = 0; return; }
+    const did = START_STEPS[++stillAtStart];
+    if (!did) return;
+    const at = player.landing != null ? player.landing : video.currentTime || 0;
+    mark("start-kick", { did, paused: video.paused, seeking: video.seeking, ready: video.readyState, here: Math.round(here), at: Math.round(at) });
+    if (did === "again") return void repoint(video.getAttribute("src"), { mediaPos: at, play: true });
+    if (did === "seek") try { video.currentTime = at; } catch {}
+    tryPlay();
+  };
   let stGen = player.hlsGen; // the stream the counters belong to
   let stLastCt = video.currentTime || 0;
   let stMoved = false; // this stream has really played
@@ -121,6 +143,7 @@ export const addStall = (player) => {
       stLastCt = ct;
       return stReset();
     }
+    if (!begun) startWatch(Math.abs(ct - stLastCt) > 0.02);
     const userSeek = stall.userAt !== stSeenUser;
     stSeenUser = stall.userAt;
     const delta = ct - stLastCt;

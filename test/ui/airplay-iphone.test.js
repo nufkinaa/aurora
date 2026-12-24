@@ -9,7 +9,8 @@
 // Matan: "it shows that it's a sound file and not a video" — on a server
 // that requires sign-in, iOS handed the TV the session's own address the
 // moment AirPlay was picked; the TV was refused it. Now the element is on
-// the link's twin of its stream as soon as a TV is in reach (js/airplay.js).
+// the link's twin of its stream: from its first address where a TV was near
+// lately, else as AirPlay is pressed (js/airplay.js).
 const assert = require("node:assert/strict");
 const { suite, player } = require("./helpers");
 
@@ -104,7 +105,7 @@ const lanThrough = async (srv, context, sid, id) => {
 // what a receiver fetches, through the private server's own address
 const viaSrv = (srv, url) => { const u = new URL(url); return `${srv.url}${u.pathname}${u.search}`; };
 
-ui.test("an iPhone on a server that requires sign-in: on the link's twin as soon as a TV is in reach; AirPlay hands the TV that address untouched; 'No picture there?' sends the encode; back after", {
+ui.test("an iPhone on a server that requires sign-in: on the link's twin as AirPlay is pressed, never while a film starts; AirPlay hands the TV that address untouched; 'No picture there?' sends the encode; back after", {
   viewport: IPHONE,
   allow: [WALL_401],
 }, async ({ page, context, srv, api, lib, profiles, signIn, t }) => {
@@ -127,10 +128,14 @@ ui.test("an iPhone on a server that requires sign-in: on the link's twin as soon
     // the TV can't fetch that address: the session's own
     assert.equal((await bare(`${srv.url}${plain}`)).status, 401);
 
-    // ---- a TV comes in reach: the twin ----
+    // ---- a TV comes in reach: nothing moves; AirPlay is pressed: the twin ----
     await player.waitClock(page, 3, 40);
     const before = await player.clock(page);
     await tvInReach(page);
+    await page.waitForTimeout(1500);
+    assert.equal(await srcOf(page), plain, "the film goes on where it is");
+    await press(page, "AirPlay");
+    assert.equal(await page.evaluate(() => window.__air.picker), 1);
     await page.waitForFunction(() => /\/air\/[^/]+\/stream\/transcode\//.test(document.querySelector(".player video").getAttribute("src") || ""), null, { timeout: 10000 });
     const twin = await srcOf(page);
     const tu = new URL(twin);
@@ -154,8 +159,6 @@ ui.test("an iPhone on a server that requires sign-in: on the link's twin as soon
     // ---- AirPlay with a subtitle on (the player put English on by itself):
     // the master that carries it, told what its picture is ----
     assert.deepEqual((await player.state(page)).showing, ["English"]);
-    await press(page, "AirPlay");
-    assert.equal(await page.evaluate(() => window.__air.picker), 1);
     await wireless(page, true);
     await page.waitForFunction(() => /\/stream\/airplay\//.test(document.querySelector(".player video").getAttribute("src") || ""), null, { timeout: 10000 });
     const withSub = await srcOf(page);
@@ -247,6 +250,7 @@ ui.test("an iPhone's twin stops working (its link expired, or the server restart
     const marks = player.marks(page);
     await player.open(page, srv, lib.film2.id, { min: 1 });
     await tvInReach(page);
+    await press(page, "AirPlay");
     await page.waitForFunction(() => /\/air\//.test(document.querySelector(".player video").getAttribute("src") || ""), null, { timeout: 10000 });
     const first = await srcOf(page);
     const tok1 = new URL(first).pathname.split("/")[2];
@@ -268,6 +272,47 @@ ui.test("an iPhone's twin stops working (its link expired, or the server restart
     assert.ok(now >= at - 2, `the same spot: ${at}s before, ${now}s after`);
     assert.equal(await page.locator(".player .player-error").count(), 0);
     assert.equal(marks.named("airplay").filter((m) => m.did === "twin").length >= 2, true, JSON.stringify(marks.all));
+  } finally {
+    await setMode(api, "open");
+  }
+});
+
+ui.test("an iPhone that had a TV near lately starts on the twin, and stays on it; a start that stands still with the film loaded is pressed again by itself", {
+  viewport: IPHONE,
+  allow: [WALL_401],
+}, async ({ page, context, srv, api, lib, profiles, signIn, t }) => {
+  const p = profiles.viewer;
+  await signIn(p); // (asked while the server is still open)
+  await setMode(api, "closed");
+  try {
+    const sid = await cookieSignIn(srv, context, p);
+    const lan = await lanThrough(srv, context, sid, lib.film2.id);
+    if (!lan) return void t.skip("this machine has no home-network address for a TV to reach");
+    await asIPhone(page);
+    // Safari as it was found: play() is answered, and nothing moves until it is asked once more
+    await page.addInitScript(() => {
+      localStorage.setItem("aurora-airplay-near", String(Date.now()));
+      window.__srcs = [];
+      const d = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, "src");
+      Object.defineProperty(HTMLMediaElement.prototype, "src", { configurable: true, get() { return d.get.call(this); }, set(x) { if (/\/stream\//.test(x)) window.__srcs.push(x); d.set.call(this, x); } });
+      const play = HTMLMediaElement.prototype.play;
+      let asked = 0;
+      HTMLMediaElement.prototype.play = function () { this.autoplay = false; return ++asked === 1 ? new Promise(() => {}) : play.call(this); };
+    });
+    const marks = player.marks(page);
+    await page.goto(`${srv.url}/#/movie/${lib.film2.id}`);
+    await page.locator('[data-ui="detail.play"]').waitFor();
+    await page.waitForTimeout(2500); // (the page has asked for the link by then)
+    await page.locator('[data-ui="detail.play"]').click();
+    const kick = await marks.wait((m) => m.name === "start-kick", 15000, "pressed again");
+    assert.equal(kick.did, "play");
+    await player.advancing(page, { by: 1, timeout: 20000 });
+    await tvInReach(page);
+    await page.waitForTimeout(1500);
+    const srcs = await page.evaluate(() => window.__srcs);
+    assert.equal(srcs.length, 1, srcs.join("\n"));
+    assert.match(srcs[0], /\/air\/[^/]+\/stream\/transcode\//);
+    assert.equal(marks.named("start-kick").length, 1);
   } finally {
     await setMode(api, "open");
   }

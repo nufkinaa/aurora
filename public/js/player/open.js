@@ -6,7 +6,7 @@ import { api } from "../api.js";
 import { state, refreshProgress, progressAge, readyDownloads, viewer } from "../state.js";
 import * as offline from "../offline.js";
 import { localItem, localPosition } from "../localplay.js";
-import { prestart } from "./start.js";
+import { prestart, nearLink } from "./start.js";
 
 // A progress read this recent (the title page's, mostly) counts as this start's.
 const FRESH_MS = 30 * 1000;
@@ -84,7 +84,10 @@ export const openTitle = async (player, id) => {
     }).catch(() => null)
     : null;
   // The film's first asks go out now, beside the progress read.
-  if (!isTorrent && !saved && !local) prestart(item, { restart });
+  if (!isTorrent && !saved && !local) {
+    prestart(item, { restart });
+    nearLink(item);
+  }
   const [owned, read] = await Promise.all([ownedP, local || progressAge() < FRESH_MS ? true : refreshProgress()]);
   startSteps.history = performance.now();
   if (gone()) return null;

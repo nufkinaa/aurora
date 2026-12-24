@@ -24,6 +24,7 @@ export const addSeek = (player) => {
   player.togglePlay = () => {
     if (seekLocked()) return;
     uiHit("player.playpause"); // [analytics]
+    player.restWanted = !video.paused;
     player.errorPausedAt = 0; // (a press: from now on a pause is the viewer's)
     // (Safari wanted a press, and the others are in the middle of it: join them, move nobody)
     if (video.paused && player.playBlocked && player.inParty() && party.current.state && party.current.state.playing) return player.tapJoinPress();

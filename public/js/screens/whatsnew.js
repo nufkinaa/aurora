@@ -13,7 +13,7 @@ import { available } from "../offline.js";
 const NOW = [
   {
     title: "Your episode, at a glance",
-    what: "On a show's page the one you stopped in says You're here, or Up next when you finished the one before it. A small arrow in a disc marks the episodes that are downloaded.",
+    what: "On a show's page the one you stopped in says You're here, or Up next when you finished the one before it. A small play mark before the length says that an episode is downloaded.",
   },
   {
     title: "Trailers on the iPad",

@@ -459,12 +459,15 @@ test("addresses: the stream an address names, whether plain or a link; what is a
   for (const plain of [IPHONE_JIT, "blob:https://tv.example/x", null]) assert.equal(tokenOf(plain), null);
 });
 
-test("the twin: a TV in reach and a server that requires sign-in — the element is moved to the link's twin of exactly what it plays, and later starts use it too", async () => {
+test("the twin: a TV in reach and a server that requires sign-in — a film already starting is left alone; as AirPlay is pressed it moves to the link's twin of exactly what it plays, and later starts use it too", async () => {
   const { air, video, log, asked } = await harness();
   video.src = IPHONE_JIT; // native HLS: the plain address
   video.currentTime = 12;
   assert.equal(air.twin(IPHONE_JIT), null, "no TV in reach yet: the plain address");
   fire(video, "webkitplaybacktargetavailabilitychanged", { availability: "available" });
+  await tick(); await tick();
+  assert.ok(!log.some((l) => l[0] === "retarget"), "a new address would start it over");
+  air.pick();
   await tick(); await tick(); await tick();
   assert.deepEqual(asked, [IPHONE_JIT]);
   const tw = log.find((l) => l[0] === "retarget");
@@ -480,6 +483,61 @@ test("the twin: a TV in reach and a server that requires sign-in — the element
   await tick(); await tick();
   assert.equal(log.filter((l) => l[0] === "retarget").length, 1);
   air.destroy();
+});
+
+test("the link ahead of the film: where a TV was in reach lately the first address is the twin; nowhere else, and nothing is asked there", async () => {
+  const { linkAhead, twinAhead, createAirplay } = await load();
+  const far = Object.assign(function V() {}, { prototype: {} });
+  const apple = Object.assign(function V() {}, { prototype: { webkitShowPlaybackTargetPicker() {} } });
+  const kept = {};
+  const win = {
+    HTMLVideoElement: apple, location: { origin: "https://tv.example", hostname: "tv.example" },
+    localStorage: { getItem: (k) => (k in kept ? kept[k] : null), setItem: (k, v) => { kept[k] = v; } },
+  };
+  const item = film({ id: "aaaaaaaaaaaa", container: "mkv" });
+  const jit = IPHONE_JIT.replace("0123456789ab", item.id);
+  const asked = [];
+  const link = async (p) => { asked.push(p); return { url: `/air/early${p}`, needed: true }; };
+  linkAhead(item, link, "me", win);
+  await tick();
+  assert.deepEqual(asked, [], "no TV was ever near");
+  // (a player sees one: remembered)
+  const video = fakeVideo();
+  const first = createAirplay({ video, item: film({ container: "mkv" }), link, hooks: { leave: () => ({}), back: () => {} }, env: { win } });
+  fire(video, "webkitplaybacktargetavailabilitychanged", { availability: "available" });
+  await tick(); await tick();
+  first.destroy();
+  asked.length = 0;
+  linkAhead(item, link, "me", { ...win, HTMLVideoElement: far });
+  await tick();
+  assert.deepEqual(asked, [], "not a browser with AirPlay");
+  linkAhead(item, link, "me", win);
+  linkAhead(item, link, "me", win);
+  assert.equal(twinAhead(item, jit, win), null, "not here yet: the plain address");
+  await tick(); await tick();
+  assert.deepEqual(asked, [jit], "once");
+  assert.equal(twinAhead(item, jit, win), `https://tv.example/air/early${jit}`);
+  assert.equal(twinAhead(film({ id: "bbbbbbbbbbbb", container: "mkv" }), jit, win), null, "another title's link is not this one's");
+  // the player made for it has the link already, and does not move what stands on the element
+  const v2 = fakeVideo();
+  const moved = [];
+  const air = createAirplay({ video: v2, item, link, hooks: { retarget: (u) => { moved.push(u); return true; }, leave: () => ({}), back: () => {} }, env: { win } });
+  v2.src = twinAhead(item, jit, win);
+  fire(v2, "webkitplaybacktargetavailabilitychanged", { availability: "available" });
+  await tick(); await tick();
+  air.pick();
+  await tick(); await tick();
+  assert.deepEqual(asked, [jit]);
+  assert.deepEqual(moved, []);
+  air.destroy();
+  // somebody else on this phone: a link of their own (it carries who asked), also when the first one's is still on its way
+  linkAhead(film({ id: "cccccccccccc", container: "mkv" }), link, "me", win);
+  linkAhead(item, link, "a child", win);
+  assert.equal(twinAhead(item, jit, win), null);
+  await tick(); await tick();
+  assert.equal(asked.filter((p) => p === jit).length, 2);
+  assert.equal(twinAhead(item, jit, win), `https://tv.example/air/early${jit}`);
+  assert.equal(twinAhead(film({ id: "cccccccccccc", container: "mkv" }), IPHONE_JIT.replace("0123456789ab", "cccccccccccc"), win), null);
 });
 
 test("no twin where it isn't needed or can't work: an open server, hls.js, a page on localhost, the switch off", async () => {
@@ -537,6 +595,8 @@ test("a page opened as localhost on the server machine: the twin is on the home-
   });
   video.src = IPHONE_JIT;
   fire(video, "webkitplaybacktargetavailabilitychanged", { availability: "available" });
+  await tick(); await tick();
+  air.pick(); // (from here on it is on the twin)
   await tick(); await tick(); await tick();
   assert.deepEqual(moved, [`http://192.168.1.20:4000/air/t1${IPHONE_JIT}`]);
   air.destroy();
@@ -546,6 +606,8 @@ test("AirPlay starts on the twin: the element is left exactly as it is (iOS has 
   const { air, video, log } = await harness();
   video.src = IPHONE_JIT;
   fire(video, "webkitplaybacktargetavailabilitychanged", { availability: "available" });
+  await tick(); await tick();
+  air.pick(); // (from here on it is on the twin)
   await tick(); await tick(); await tick();
   const loads = video.loads;
   video.currentTime = 700;
@@ -595,6 +657,8 @@ test("a subtitle on here when AirPlay starts on the twin: the master that carrie
   const { air, video, log, asked } = await harness({ item, sub: () => 1 });
   video.src = IPHONE_JIT;
   fire(video, "webkitplaybacktargetavailabilitychanged", { availability: "available" });
+  await tick(); await tick();
+  air.pick(); // (from here on it is on the twin)
   await tick(); await tick(); await tick();
   const twin = video.src;
   assert.match(twin, /\/air\/tok1\/stream\/transcode\//);
@@ -620,6 +684,8 @@ test("a subtitle chosen here while the TV plays: the TV gets it, another one aft
   video.src = IPHONE_JIT;
   assert.equal(air.subtitle(), false, "not on a TV: nothing to send");
   fire(video, "webkitplaybacktargetavailabilitychanged", { availability: "available" });
+  await tick(); await tick();
+  air.pick(); // (from here on it is on the twin)
   await tick(); await tick(); await tick();
   const twin = video.src;
   video.webkitCurrentPlaybackTargetIsWireless = true;
@@ -661,6 +727,8 @@ test("the phone's own twin stops (the link expired, the server restarted): a fre
   });
   video.src = IPHONE_JIT;
   fire(video, "webkitplaybacktargetavailabilitychanged", { availability: "available" });
+  await tick(); await tick();
+  air.pick(); // (from here on it is on the twin)
   await tick(); await tick(); await tick();
   assert.equal(log.pop(), `https://tv.example/air/tok1${IPHONE_JIT}`);
   t += 5 * 60 * 1000;
