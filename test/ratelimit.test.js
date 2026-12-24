@@ -11,7 +11,7 @@ const express = require("express");
 
 const config = require("../src/config");
 const ratelimit = require("../src/lib/ratelimit");
-const { clientIp } = require("../src/lib/netaddr");
+const { clientIp, viaStranger } = require("../src/lib/netaddr");
 const { _internals } = ratelimit;
 
 let now = 1_000_000;
@@ -110,8 +110,12 @@ test("trustProxy: a proxy elsewhere is named in config; X-Forwarded-For is read 
   assert.equal(addr(req("/a", { ip: "127.0.0.1", xff: "9.9.9.9, 203.0.113.60" })), "203.0.113.60");
   // a Docker bridge in front: not believed until configured
   assert.equal(addr(req("/a", { ip: "172.17.0.1", xff: "203.0.113.61" })), "172.17.0.1");
+  assert.equal(viaStranger(req("/a", { ip: "172.17.0.1", xff: "203.0.113.61" })), true, "…and that address says nothing of who asks");
+  assert.equal(viaStranger(req("/a", { ip: "172.17.0.1" })), false);
+  assert.equal(viaStranger(req("/a", { ip: "127.0.0.1", xff: "203.0.113.61" })), false);
   config.TRUST_PROXY = ["172.17.0.0/16"];
   try {
+    assert.equal(viaStranger(req("/a", { ip: "172.17.0.1", xff: "203.0.113.61" })), false);
     assert.equal(addr(req("/a", { ip: "172.17.0.1", xff: "203.0.113.61" })), "203.0.113.61");
     assert.equal(addr(req("/a", { ip: "172.17.0.1", xff: "203.0.113.62, 172.17.0.5" })), "203.0.113.62", "trusted hops are skipped");
     assert.equal(addr(req("/a", { ip: "172.18.0.1", xff: "203.0.113.63" })), "172.18.0.1", "outside the range: not believed");

@@ -42,5 +42,8 @@ const clientIp = (req) => {
   for (let i = hops.length - 1; i >= 0; i--) if (!isTrustedProxy(hops[i]) || i === 0) return hops[i];
   return sock || "?";
 };
+// Came this through a proxy that is not one of the trusted? Then the address is the proxy's, the same
+// for everybody, and says nothing of who asks.
+const viaStranger = (req) => !!(req.headers && req.headers["x-forwarded-for"]) && !isTrustedProxy(bare(req.socket && req.socket.remoteAddress));
 
-module.exports = { isLoopback, isPrivate, clientIp };
+module.exports = { isLoopback, isPrivate, clientIp, viaStranger };

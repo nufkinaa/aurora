@@ -266,9 +266,10 @@ const gather = async () => {
   safe(() => { version = require("../../package.json").version; });
   const profilesLib = safe(() => require("../profiles"));
   const people = safe(() => profilesLib.pendingList(), []);
-  const resets = safe(() => require("./pwreset").pendingForAdmin().map((r) => {
+  const pwreset = require("./pwreset");
+  const resets = safe(() => pwreset.pendingForAdmin().map((r) => {
     const p = profilesLib.list().find((y) => y.id === r.profileId);
-    return { id: r.id, name: p ? p.name : "?", requestedAt: r.requestedAt };
+    return { id: r.id, name: p ? p.name : "?", requestedAt: r.requestedAt, ...pwreset.askedFrom(r) };
   }), []);
   const x = {
     now,

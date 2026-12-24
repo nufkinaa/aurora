@@ -985,7 +985,7 @@ router.post("/api/auth/reset/request", (req, res) => {
   if (limit.anyTooMany(keys)) return limit.refuse(res, keys);
   for (const [k] of keys) recordFail(k);
   const p = resetTarget({ identifier, profileId });
-  const { ticket, row } = pwreset.request({ profileId: p ? p.id : null, note, ip, device: logDevice(req) });
+  const { ticket, row } = pwreset.request({ profileId: p ? p.id : null, note, ip: require("../lib/netaddr").viaStranger(req) ? "?" : ip, device: logDevice(req) });
   if (p) {
     authlog.add("reset-asked", { profileId: p.id, via: "admin", ip, device: logDevice(req) });
     realtime.broadcastAdmins({ type: "password_reset_request", request: { id: row.id, profileId: p.id, name: p.name } });
