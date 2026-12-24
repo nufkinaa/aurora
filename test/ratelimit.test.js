@@ -36,6 +36,12 @@ test("which requests are limited: costly public endpoints only", () => {
   }
 });
 
+test("an address is counted however it is written: Express answers it in capitals, with a slash at its end and to HEAD", () => {
+  for (const [method, p, group] of [["GET", "/API/Search", "search"], ["GET", "/api/search/", "search"], ["HEAD", "/api/search", "search"], ["GET", "/api/Catalog/", "catalogue"], ["GET", "/Api/person/tmdb:1", "person"], ["POST", "/api/subtitles/RESYNC/", "resync"], ["GET", "/API/discover/meta/movie/tt1", null]]) {
+    assert.equal(ratelimit.groupOf(method, p), group, `${method} ${p}`);
+  }
+});
+
 test("enforce is the default (owner, 2026-10-18)", () => {
   config.RATE_LIMITS = undefined;
   assert.equal(ratelimit.status().mode, "enforce");

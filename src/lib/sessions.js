@@ -135,16 +135,13 @@ const revokeAllFor = (profileId, { remember = false } = {}) => {
   return n;
 };
 
-// A browser's session (one from before `kind` was kept is known by its browser).
-const isWeb = (row) => (row.kind ? row.kind === "web" : !!(row.device && row.device.browser && row.device.browser !== "Other"));
-
 // Every session of a profile but one (the device that just changed the
-// password keeps its own); `web`: only the browsers'. -> how many ended.
-const revokeAllExcept = (profileId, keepSid, { web = false } = {}) => {
+// password keeps its own). -> how many ended.
+const revokeAllExcept = (profileId, keepSid) => {
   const keep = keepSid ? keyOf(keepSid) : null;
   let n = 0;
   for (const [key, row] of Object.entries(store.data)) {
-    if (row.profileId === profileId && key !== keep && (!web || isWeb(row))) { delete store.data[key]; held.delete(key); ended.set(key, Date.now()); n++; }
+    if (row.profileId === profileId && key !== keep) { delete store.data[key]; held.delete(key); ended.set(key, Date.now()); n++; }
   }
   if (n) store.save();
   return n;

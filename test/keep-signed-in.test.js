@@ -137,7 +137,7 @@ test("another face picked on a browser that keeps somebody signed in: what is as
   rt.clients.delete("c1"); rt.clients.delete("c2");
 }));
 
-test("changing the password ends it on every other browser; this one and the TV stay", () => run(async (browser) => {
+test("changing the password ends it on every other device; this one stays", () => run(async (browser) => {
   const [here, laptop, tv] = [browser(), browser(), browser(TV)];
   const mine = await here.unlock("ann", { keep: true });
   await laptop.unlock("ann", { keep: true });
@@ -147,12 +147,11 @@ test("changing the password ends it on every other browser; this one and the TV 
   assert.ok(profiles.tokenValid("ann", r.token), "this device goes on with a fresh unlock");
   assert.equal((await here.me()).profileId, "ann");
   assert.equal(await laptop.me(), null);
-  assert.equal((await tv.me()).profileId, "ann");
+  assert.equal(await tv.me(), null);
   // the signed-in route does the same
   await laptop.ask("POST", "/api/auth/login", { username: "ann", password: "pw-5678", keep: true });
   assert.equal((await here.ask("POST", "/api/auth/password", { currentPassword: "pw-5678", newPassword: "pw-9999" })).status, 200);
   assert.equal(await laptop.me(), null);
-  assert.equal((await tv.me()).profileId, "ann");
 }));
 
 test("signing out, and ending it from the list of devices", () => run(async (browser) => {

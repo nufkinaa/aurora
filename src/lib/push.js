@@ -157,6 +157,12 @@ const dropProfile = (profileId) => {
   for (const s of (store.data.subs || []).filter((x) => x.profileId === profileId)) unsubscribe(s.endpoint);
 };
 
+// Every unlock of this profile has ended (profiles.revokeTokensFor), and with them what was asked
+// for with nothing but an unlock. A browser that is still in asks again as it enters the profile.
+const unlocksEnded = (profileId) => {
+  for (const s of (store.data.subs || []).filter((x) => x.profileId === profileId && !x.session)) unsubscribe(s.endpoint);
+};
+
 // This browser's sign-in was replaced where it stands (a username taken in Settings).
 const signedInAgain = (oldSid, sid) => {
   const { hash } = require("./sessions")._internals;
@@ -291,6 +297,7 @@ module.exports = {
   publicKey: () => vapid().publicKey,
   subscribe,
   signedInAgain,
+  unlocksEnded,
   unsubscribe,
   dropProfile,
   countFor,

@@ -40,9 +40,11 @@ const LAN_FACTOR = 4;
 const MAX_KEYS = 20000;
 const LOG_EVERY_MS = 60 * 1000;
 
-// Which group a request belongs to (null: not limited). Method + path only.
-const groupOf = (method, p) => {
-  if (method === "GET") {
+// Which group a request belongs to (null: not limited). Method + path only, read as Express
+// reads them: whatever the case, with or without a slash at the end, HEAD like GET.
+const groupOf = (method, path) => {
+  const p = path.toLowerCase().replace(/\/$/, "");
+  if (method === "GET" || method === "HEAD") {
     if (p === "/api/search/suggest") return "suggest";
     if (p === "/api/search" || p === "/api/discover/search") return "search";
     if (p.startsWith("/api/discover/meta/")) return null; // a title page: never limited

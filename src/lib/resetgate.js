@@ -181,7 +181,9 @@ const middleware = (req, res, next) => {
 // session when the profile signs in. The profile's other open sockets are told.
 const finish = (req, res, id) => {
   const realtime = require("../realtime");
-  sessions.revokeAllFor(id);
+  const here = authz.sessionFor(req);
+  sessions.revokeAllExcept(id, here && here.sessionKey);
+  sessions.revokeAllFor(id); // (this device's: replaced below)
   const raw = profiles.list().find((x) => x.id === id);
   // (`session`: the TV stores this and sends it as X-Session)
   const signin = (raw && authz.wallSession(req, res, raw, {
@@ -189,21 +191,28 @@ const finish = (req, res, id) => {
     device: realtime.parseDevice(req.headers["user-agent"] || ""),
   })) || {};
   const out = { token: authz.tokenFor(req, id, signin.session), passwordReset: "done", ...signin };
-  tellSignedOut(id, (req.body || {}).clientId);
+  tellSignedOut(id, { except: (req.body || {}).clientId, req });
   return out;
 };
 
 // The profile's other open screens hear that sign-ins of theirs have ended. A client
 // that hears it asks the server before it acts, so a tab that is still in stays.
-// `except`: the client that asked. `web`: browsers only.
-const tellSignedOut = (id, except = "", { web = false } = {}) => {
+// `except`: the client that asked; `req`: its request (the apps do not say which client they are).
+// `unlocks`: every unlock of the profile ended with this, and what a line proved with one
+// (realtime.proveProfile) too: it is closed, and the device connects again as who it is now.
+const tellSignedOut = (id, { except = "", req = null, unlocks = profiles.isProtected(id) } = {}) => {
   let told = 0;
   try {
     const realtime = require("../realtime");
+    const by = req && require("./viewer").viewerOf(req);
     const msg = JSON.stringify({ type: "profile_signed_out", profileId: id });
     for (const c of realtime.clientsOfProfile(profiles.list().find((x) => x.id === id) || { id })) {
-      if ((except && c.id === String(except)) || (web && c.app !== "web")) continue;
-      try { c.ws.send(msg); told++; } catch {}
+      if ((except && c.id === String(except)) || (by && c.ws.viewer === by)) continue;
+      try {
+        c.ws.send(msg);
+        told++;
+        if (unlocks && !c.ws.isAdmin) c.ws.close(1000, "signed out");
+      } catch {}
     }
   } catch {}
   return told;

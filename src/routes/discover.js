@@ -16,7 +16,7 @@ router.get("/api/discover", async (req, res) => {
 });
 
 router.get("/api/discover/search", async (req, res) => {
-  const q = (req.query.q || "").trim();
+  const q = String(req.query.q || "").trim();
   if (!q) return res.json({ movies: [], shows: [] });
   try {
     res.json(await discover.search(q, { waiting: true }));

@@ -145,20 +145,19 @@ router.post("/api/profiles/:id/password", gate, async (req, res) => {
     return res.status(429).json({ error: "too many attempts — try again in a few minutes" });
   }
   const due = profiles.resetDue(id);
-  const result = await authlimit.guess(keys, () => profiles.setPassword(id, newPassword || "", currentPassword || ""), wrongPassword);
+  const result = await authlimit.guess(keys, () => profiles.setPassword(id, newPassword || "", currentPassword || "", { but: req.get("X-Profile-Token") }), wrongPassword);
   if (result.error) {
     return res.status(result.error === "not found" ? 404 : result.code ? 400 : 401).json(result);
   }
   require("../lib/pwreset").closeAllFor(id); // (a link, a code, a request to the admin: as in /api/auth/password)
   if (due) return res.json({ ...result, ...require("../lib/resetgate").finish(req, res, id) });
-  // Every other BROWSER that was kept signed in asks for the new password (the apps
-  // keep their sign-in); this device goes on, with a new unlock in place of the one
-  // the change ended.
+  // Every other device, TVs and phones too, asks for the new password; this one goes on, with a
+  // new unlock in place of the one the change ended. (Taken away: the profile stands open to all.)
   const s = authz.sessionFor(req);
   const mine = s && s.profile.id === id ? s.sessionKey : null;
-  sessionsLib().revokeAllExcept(id, mine, { web: true });
+  if (newPassword) sessionsLib().revokeAllExcept(id, mine);
   const { clientId } = req.body || {}; // (a page with an unlock alone that does not say which it is would put itself out)
-  if (clientId || mine || authz.appKind(req) !== "web") require("../lib/resetgate").tellSignedOut(id, clientId, { web: true });
+  if (newPassword && (clientId || mine || authz.appKind(req) !== "web")) require("../lib/resetgate").tellSignedOut(id, { except: clientId, req });
   res.json({ ...result, ...(newPassword ? { token: authz.tokenFor(req, id) } : {}) });
 });
 
@@ -181,7 +180,7 @@ router.post("/api/profiles", async (req, res) => {
   }
   const realName = typeof body.realName === "string" ? body.realName.trim() : "";
   if (realName.length < 2) {
-    return res.status(400).json({ error: `${config.ADMIN_NAME} needs your real name — mysteries don't get approved.` });
+    return res.status(400).json({ error: "The admin needs your real name — mysteries don't get approved." });
   }
   const result = await profiles.requestProfile({
     name: body.name,
@@ -1236,7 +1235,7 @@ router.post("/api/profiles/:id/signout-everywhere", gate, async (req, res) => {
     ended++;
   }
   profiles.revokeTokensFor(id, { remember, but: req.get("X-Profile-Token") });
-  const told = require("../lib/resetgate").tellSignedOut(id, (req.body || {}).clientId);
+  const told = require("../lib/resetgate").tellSignedOut(id, { except: (req.body || {}).clientId, req });
   res.json({ ok: true, ended, told, token: authz.tokenFor(req, id) });
 });
 
