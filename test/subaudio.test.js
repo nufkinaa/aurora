@@ -76,7 +76,6 @@ before(async () => {
   const movies = H.movies;
   showsRoot = H.shows;
   S = H.S;
-  const config = S("config");
 
   dir = path.join(movies, "Talk Film (2030)");
   fs.mkdirSync(dir, { recursive: true });
@@ -283,7 +282,6 @@ test("an episode's subtitle files on disk: its season folder's and the show fold
 });
 
 test("a replaced file (pinned to the title's id): its tracks inside the file carry that id, stream and resync", async () => {
-  const config = S("config");
   const idpins = S("media/idpins");
   const metadata = S("media/metadata");
   const pDir = path.join(path.dirname(dir), "Pinned Film (2032)");

@@ -5,7 +5,6 @@
 // expensive linear-light step; and the feature can be switched off.
 const test = require("node:test");
 const assert = require("node:assert");
-const os = require("os");
 const tonemap = require("../src/media/tonemap");
 const remux = require("../src/media/remux");
 const transcode = require("../src/media/torrent-transcode");

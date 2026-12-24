@@ -4,7 +4,7 @@ const test = require("node:test");
 const assert = require("node:assert");
 
 const si = require("../src/media/searchindex");
-const { norm, editWithin, fuzzyWordMatch, scoreTitle, entryFor } = si._internals;
+const { norm, editWithin, scoreTitle, entryFor } = si._internals;
 
 const entry = (title, year = 2020) => entryFor({ title, year, type: "movie" }, true);
 const score = (q, title) => {

@@ -12,7 +12,6 @@ const path = require("path");
 const home = require("./support/home");
 const makeEngine = require("./support/fake-engine");
 
-let root;
 let downloads, D, config, memory, dlrace, settings;
 let engine;
 let T = Date.now();          // the fake clock (ms)
@@ -35,7 +34,6 @@ const until = async (fn, what, ms = 15000) => {
 before(() => {
   const H = home();
   root = H.root;
-  const shows = H.shows;
   const { S } = H;
   config = S("config");
   downloads = S("media/downloads");

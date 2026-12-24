@@ -9,7 +9,7 @@
 // TMDB:   Test Film One  all ages      Test Show  7+      Test Film Two  18+
 // The kids profile is limited to 7: Film One and the show are in, Film Two is out.
 const assert = require("node:assert/strict");
-const { suite, waitForScreen, certificatesSeed } = require("./helpers");
+const { suite, certificatesSeed } = require("./helpers");
 const { at, face, title } = require("./support/door");
 
 const PIN = "4321";

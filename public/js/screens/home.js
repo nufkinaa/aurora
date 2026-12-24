@@ -1,6 +1,6 @@
 // Home: a title Aurora suggests, large; under it what you are watching, whole
 // and on the first screen; then the rows.
-import { el, emptyState, icons, fmtDuration, scoreMark, restoreScrollY, releaseInView, afterPictures, reducedMotion, toast } from "../ui.js";
+import { el, emptyState, icons, fmtDuration, scoreMark, restoreScrollY, releaseInView, reducedMotion, toast } from "../ui.js";
 import { api, forgetWarm, homeAhead, homeHasCome } from "../api.js";
 import { state, watchState, isKids } from "../state.js";
 import { hero, playButton, moreButton, warmPicture } from "../hero.js";

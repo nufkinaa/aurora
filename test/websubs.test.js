@@ -343,7 +343,7 @@ test("a provider that does not answer is told apart from one that has nothing; w
 // if stored as-is: MicroDVD (frame-based), SubStation, and files whose language
 // simply isn't what the provider said it was.
 
-const { toSrt, rejectReason, microDvdToSrt, subStationToSrt } = websubs._internals;
+const { toSrt, rejectReason } = websubs._internals;
 
 test("MicroDVD is converted to SRT", () => {
   const micro = "{0}{0}25\n{25}{75}שורה ראשונה\n{100}{150}שורה שנייה|המשך\n";

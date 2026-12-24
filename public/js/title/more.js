@@ -1,6 +1,5 @@
 // What a title's More holds: what is done once in a while. Lines that do not
 // apply are not there; the order never changes.
-import { api } from "../api.js";
 import { state } from "../state.js";
 import { el, icons, toast, openDialog, fmtBytes } from "../ui.js";
 import { openMenu } from "../menu.js";

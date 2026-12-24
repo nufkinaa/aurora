@@ -13,8 +13,7 @@ const path = require("path");
 const home = require("./support/home");
 const makeEngine = require("./support/fake-engine");
 
-let root;
-let downloads, D, config, settings, badreleases, monoDefault;
+let downloads, D, config, settings, badreleases;
 let engine;
 let T = Date.now();
 let load = { watching: 0, streams: 0 };
@@ -24,7 +23,6 @@ let probes = {};             // file path → what "ffprobe" says
 let personLang = {};         // profile id → prefs.audioLang
 let originals = {};          // imdbId → original language
 let R;                       // media/replace.js
-const MIN = 60 * 1000;
 
 const HASH = (c) => String(c).repeat(40).slice(0, 40);
 const flush = async (n = 8) => { for (let i = 0; i < n; i++) await new Promise((r) => setImmediate(r)); };
@@ -41,7 +39,6 @@ const until = async (fn, what, ms = 15000) => {
 before(() => {
   const H = home();
   root = H.root;
-  const shows = H.shows;
   const { S } = H;
   config = S("config");
   downloads = S("media/downloads");
@@ -113,7 +110,6 @@ const runUntil = async (fn, maxSeconds, step = 10, each = null) => {
   }
   return (T - t0) / 1000;
 };
-const healthy = (hash, file = 1) => engine.set(hash, file, null, { speed: 4e6, seeders: 10, connections: 12 });
 const libraryFiles = (job) => {
   const dir = path.join(config.LIBRARIES.movies[0], `${job.title} (${job.year})`);
   return fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => /\.(mkv|mp4)$/.test(f)) : [];

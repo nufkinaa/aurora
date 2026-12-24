@@ -41,8 +41,6 @@ const PROFILES = {
 const GROWN = { id: "aaaaaaaaaaa1", name: "Grown Up" };
 const OTHER = { id: "bbbbbbbbbbb2", name: "Other One" };
 const KID = { id: "ccccccccccc3", name: "Little One" };
-const FILM_ID = "tt8800001";
-const SHOW_ID = "tt8800002";
 let moviesRoot, showsRoot;
 
 before(() => {

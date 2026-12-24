@@ -12,7 +12,6 @@ const path = require("path");
 const home = require("./support/home");
 const makeEngine = require("./support/fake-engine");
 
-let root;
 let downloads, D, config, settings, badreleases, monoDefault;
 let engine;
 let T = Date.now();
@@ -37,7 +36,6 @@ const until = async (fn, what, ms = 15000) => {
 before(() => {
   const H = home();
   root = H.root;
-  const shows = H.shows;
   const { S } = H;
   config = S("config");
   downloads = S("media/downloads");
@@ -602,7 +600,7 @@ test("watching now: the next episode jumps the queue past the cap and the hold, 
   for (const h of [X, Y, Z]) engine.define(h, { length: 50e6 / 100 });
   engine.define(E);
   const jx = downloads.create(movie(X)).job;
-  const jy = downloads.create(movie(Y)).job;
+  downloads.create(movie(Y));
   const jz = downloads.create(movie(Z)).job;
   await flush();
   engine.set(X, 1, 100, { speed: 5e6, seeders: 20, connections: 30 });

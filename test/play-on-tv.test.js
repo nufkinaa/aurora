@@ -106,7 +106,7 @@ test("a TV on its profile wall: nobody's, offered to every proven profile, title
   const { t, r: ok } = tvOnWall("w1");
   assert.deepEqual(ok.device, { deviceId: t.deviceId, name: "Living room TV" });
   const a = phone("ca", "pa", "Elia");
-  const k = phone("ck", "pk", "Noa");
+  phone("ck", "pk", "Noa");
   for (const id of ["ca", "ck"]) {
     const list = r.last(id, "remote_devices").devices;
     assert.equal(list.length, 1);

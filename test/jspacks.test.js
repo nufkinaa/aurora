@@ -261,8 +261,8 @@ test("esbuild is ended while it makes the packs (a machine out of memory): the p
   t.mock.timers.enable({ apis: ["Date"], now: Date.now() + 61000 });
   const next = await page();
   assert.equal(next.code, 200, "nobody waits for them");
-  for (let i = 0, p; i < 200; i++) {
-    if (packIn((p = await page()).text)) return;
+  for (let i = 0; i < 200; i++) {
+    if (packIn((await page()).text)) return;
     await new Promise((r) => setTimeout(r, 100));
   }
   assert.fail("still one by one");

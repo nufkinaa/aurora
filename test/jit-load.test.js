@@ -24,7 +24,6 @@ after(() => {
 
 // an MKV index the parser accepts would need a real file; a fake parser
 // result is enough: tableFor's own logic is what is tested
-const fakeIndex = (n) => ({ durationSec: n * 6, cues: Array.from({ length: n }, (_, i) => ({ t: i * 6, offset: i * 1e6 })) });
 
 test("one read of a file's index serves every viewer asking at once", async () => {
   const mk = require("../src/media/mkvindex");

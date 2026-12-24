@@ -460,7 +460,6 @@ test("a brand-new profile still gets a hero", () => {
 
 // ---------- the Recommended row ----------
 
-const streamable = (over = {}) => ({ ...movie(over), source: "stream" });
 
 test("select never repeats a title within one hero", () => {
   // Both rankings hold the same objects, so the dedupe has to be by title rather

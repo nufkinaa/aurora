@@ -68,7 +68,6 @@ test("small readers: the CPU time from -benchmark, a JPEG's size, the quiet hour
   assert.notEqual(keyOf("/a.mkv", 1), keyOf("/a.mkv", 2));
 });
 
-const ff = (args) => spawnSync(config.FFMPEG, ["-hide_banner", "-loglevel", "error", "-y", ...args], { windowsHide: true });
 // rgb of the centre of tile i of a sheet
 const tileColour = (sheet, idx, i) => {
   const out = spawnSync(config.FFMPEG, ["-v", "error", "-i", sheet, "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], { windowsHide: true, maxBuffer: 64 * 1024 * 1024 });

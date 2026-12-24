@@ -34,7 +34,6 @@ const sha = (p) => crypto.createHash("sha1").update(fs.readFileSync(p)).digest("
 before(() => {
   const H = home();
   root = H.root;
-  const shows = H.shows;
   S = H.S;
   config = S("config");
   downloads = S("media/downloads");

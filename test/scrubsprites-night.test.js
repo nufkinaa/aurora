@@ -14,7 +14,7 @@ const metadata = require("../src/media/metadata");
 const cpuwork = require("../src/media/cpuwork");
 const libroots = require("../src/lib/libroots");
 const sprites = require("../src/media/scrubsprites");
-const { deps, queue, memo, failures, keyOf, sweep } = sprites._internals;
+const { deps, queue, memo, failures, keyOf } = sprites._internals;
 
 const DAY = 24 * 3600 * 1000;
 const NOW = new Date(2026, 11, 23, 3).getTime();
