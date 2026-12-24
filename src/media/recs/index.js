@@ -356,7 +356,8 @@ const homeRowSteps = function* ({ profileId, used = [], allow = null, allowKey =
       if (id) use(id);
     }
   }
-  const key = `rows|${ALGO}|${profileId}|${day}|${saidBy(profileId)}|${allow ? `kids${allowKey}` : ""}|${lead}|${[...usedIds].sort().join(",")}`;
+  const keyFor = (wanted, ids) => `rows|${ALGO}|${profileId}|${day}|${saidBy(profileId)}|${allow ? `kids${allowKey}` : ""}|${wanted}|${ids.sort().join(",")}`;
+  const key = keyFor(lead, [...usedIds]);
   const built = yield* heldSteps(key, profiles.signalsStamp(profileId), function* () {
     let model = modelFor(profileId, now);
     // (a child's rows are explained by titles it may see: a parent's account has others too)
@@ -378,6 +379,13 @@ const homeRowSteps = function* ({ profileId, used = [], allow = null, allowKey =
     return { out: { rows: out.rows, lead: out.lead, cold: out.cold }, scores: slimScores(out.byId), mass: model.mass };
   }, now);
   const { out, scores, mass } = built;
+  // The next Home of the day comes with these at its top: its rows are the same ones, and are not made again.
+  const kept = caches.get(key);
+  if (lead > 0 && out.lead.length === lead && kept && kept.value === built) {
+    const next = keyFor(0, [...usedIds, ...out.lead.map((s) => s.id)]);
+    const had = caches.get(next);
+    if (!had || had.at < kept.at) caches.set(next, { ...kept, value: { ...built, out: { ...out, lead: [] } } });
+  }
   if (!out.rows.length && !out.lead.length) return null;
   const usedKeys = new Set();
   const rows = out.rows.map((r) => ({
