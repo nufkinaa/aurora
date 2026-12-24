@@ -28,6 +28,18 @@ export const showToast = (text: string, ms = 3800, action?: ToastAction) => {
     list = list.filter(x => x.id !== t.id);
     emit();
   }, ms);
+  return t.id;
+};
+
+/** Says what was done, with a way back. Its message goes with the Undo that was pressed: it is no longer true. */
+export const showUndo = (text: string, back: () => void): UndoOf => {
+  const id = showToast(text, UNDO_MS, {label: 'Undo', onPress: back});
+  return {
+    undo: () => {
+      dropToast(id);
+      back();
+    },
+  };
 };
 
 export const useToasts = () => {

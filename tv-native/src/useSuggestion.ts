@@ -8,7 +8,7 @@ import {keepLed, ledOf} from './led';
 import {makeLead} from './lead';
 import {playedSince} from './playedHere';
 import {whenSettled} from './settle';
-import {showToast, UNDO_MS, UndoOf} from './toast';
+import {showToast, showUndo, UndoOf} from './toast';
 import type {Verdict} from './tasteTwelve';
 import {insteadOf, nextOf, opensOn, picksOf, staysOn, useTurns} from './turns';
 import {track} from './usage';
@@ -145,8 +145,7 @@ export function useSuggestion(rules: Rules) {
               },
               () => showToast("Couldn't undo that"),
             );
-          setUndo({undo: back});
-          showToast("You won't see it here again", UNDO_MS, {label: 'Undo', onPress: back});
+          setUndo(showUndo("You won't see it here again", back));
         },
         () => showToast('That did not work. Try again.'),
       );
