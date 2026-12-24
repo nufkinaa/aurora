@@ -326,7 +326,7 @@ router.get("/api/server-info", (req, res) => {
     // either. `google` = any of it exists.
     // (lib/googleauth.js: the same pairs — or the test stand-in on a private
     // test instance, lib/googlemock.js.)
-    // googleApp (auth-round): the phone app's Custom Tab flow can run for a
+    // googleApp: the phone app's Custom Tab flow can run for a
     // device that reached the server at THIS host — a real domain (Google
     // allows no IP redirect, and a phone's "localhost" is not this server),
     // or a private test instance's stand-in. The phone uses the code flow
@@ -476,7 +476,7 @@ router.get("/api/xray", async (req, res) => {
   try {
     const rateKeys = String(req.query.keys || "").split(",").map((s) => s.trim()).filter((s) => /^[\w|:-]{1,80}$/.test(s)).slice(0, 4);
     let { type, imdbId, season, episode } = req.query;
-    // The TV asks by LIBRARY id (2026-10-07): an episode's show, its IMDb id
+    // The TV asks by LIBRARY id: an episode's show, its IMDb id
     // and its season/episode are the server's to know, not the remote's.
     if (req.query.itemId) {
       identity.ensureStamped();
@@ -807,7 +807,7 @@ router.get("/api/library/for", (req, res) => {
 
 // The title's original language (TMDB, through the catalogue's cached meta)
 // and, on a multi-dub file, which audio track is in it — so every player can
-// start on the original by default and name it (elia, 2026-10-07). Cached
+// start on the original by default and name it. Cached
 // meta only, this route is hot; a miss kicks the fetch so the next open has
 // it. An episode asks about its show.
 const { sameLanguage } = require("../lib/lang");
@@ -1322,10 +1322,9 @@ artaheadLib().init({
   },
 });
 
-// Card-sized entries for the web's home rows. Measured 2026-08-23: the
-// default response was 367.5 KB raw, of which 140 KB was `subtitles` arrays,
-// 78 KB full synopses and ~90 KB player-only URLs — none of it rendered by a
-// card (the detail page and the player both fetch /api/item themselves).
+// Card-sized entries for the web's home rows. Whole items are
+// 367 KB, of which 140 KB `subtitles` arrays, 78 KB full synopses and ~90 KB
+// player-only URLs — none of it rendered by a card (the detail page and the player both fetch /api/item themselves).
 // Torrent resume entries are the exception and pass through WHOLE: their
 // stored play-meta is the only copy the player can resume a stream from.
 // The hero keeps its synopsis — it's the one place home prints one.

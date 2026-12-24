@@ -191,9 +191,7 @@ document.addEventListener("keydown", (e) => {
 initPrefetch(); // the next screen's data, fetched while this one is read
 // The connection (net.js): one usage event per tab once it is known, another
 // when it changes — so the admin can see how many sessions are on a thin
-// line. NOT a toast: lighter pictures are not worth interrupting anyone for
-// (2026-10-26: "almost always says when I get into the site that I have a
-// slow connection — an annoying message"). The viewer hears about the line
+// line. NOT a toast: lighter pictures are not worth interrupting anyone for. The viewer hears about the line
 // only when it changes what they watch — the player says so when it starts a
 // film on a lighter stream (net.js slowNoteDue).
 {
@@ -432,7 +430,7 @@ const boot = async () => {
       setAuthToken(null); // boot attaches it again when it enters the profile
     }
     booted = true;
-    // An emailed reset link (#/reset/<token>, auth-round): the new-password
+    // An emailed reset link (#/reset/<token>): the new-password
     // step first, in every sign-in mode; once saved, this tab is signed in.
     const link = /^#\/reset\/([A-Za-z0-9_-]{20,200})$/.exec(location.hash || "");
     if (link) {
@@ -498,8 +496,8 @@ const boot = async () => {
     startRouter(document.getElementById("app"));
     appRunning(); // from here on, losing the sign-in is session.js's business
     if (afterStart) { afterStart(); afterStart = null; }
-    // What this browser can play, said to the server once per load (TV round
-    // 2026-10-19, parity with the TV app): the title reads after it come back
+    // What this browser can play, said to the server once per load, as the
+    // TV app does: the title reads after it come back
     // with how each file plays HERE (avcaps.js, src/media/playpath.js).
     import("./avcaps.js").then((m) => m.reportCaps()).catch(() => {});
     // Booted from the worker's cached answers with no network: Home would be a wall of titles

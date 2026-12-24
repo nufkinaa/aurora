@@ -121,7 +121,7 @@ export const rememberLine = (kbps) => {
   ls.setJson(LINE_KEY, { kbps: Math.round(Math.min(kbps, 500000)), at: Date.now() });
 };
 // Four seconds early: you come back mid-sentence otherwise, and the last thing you saw is the
-// first thing you see (2026-10-07). Left more than a day ago, twenty: a scene to find the way in.
+// first thing you see. Left more than a day ago, twenty: a scene to find the way in.
 export const stepBack = (row, now = Date.now()) =>
   Math.max(0, Math.floor(row.position) - (row.updatedAt && now - row.updatedAt > 24 * 3600 * 1000 ? 20 : 4));
 // Where a title picks up: this exact file first, else the title's shared

@@ -246,9 +246,9 @@ document.addEventListener(
 // on it until the next tap somewhere else.
 // The focus a pointer gives is not a keyboard's: `focusVisible: false` keeps
 // the focus RING for the keyboard and the remote (an arrow key after this
-// still draws it), while the pointer's own cue is the hover look (2026-12-11:
-// a mouse used to leave a white ring on every button it passed over and on
-// the one it pressed). A browser that does not know the option ignores it.
+// still draws it), while the pointer's own cue is the hover look
+// (else a mouse leaves a white ring on every button it passes over and on
+// the one it presses). A browser that does not know the option ignores it.
 // And only a pointer that MOVED: a browser also says "mouseover" when the page
 // changes under a mouse that lies still (a sheet closes, the arrows scroll),
 // and the keyboard's place was lost to whatever came to lie there.

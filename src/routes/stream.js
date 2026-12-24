@@ -196,8 +196,8 @@ router.get("/img/still/:id", async (req, res) => {
 // Its validator is the copy's own name (the source's date and the quality are
 // in it) and size — never its modification time, which every request moves
 // (offline.js touchCopy keeps a copy in use from the sweep): a device saving
-// it in parts compares them, and a moving date read as "the file changed" on
-// every part (2026-11-10).
+// it in parts compares them, and a moving date reads as "the file changed" on
+// every part.
 router.get("/offline/file/:id", (req, res) => {
   const off = require("../media/offline");
   const file = off.fileFor(req.params.id, off.normQuality(req.query.q, req.query.a));
@@ -259,10 +259,8 @@ router.get("/img/scrub/:id/:sheet", (req, res) => {
 });
 
 // ---------- external artwork proxy-cache ----------
-// Discover posters/backdrops hotlink external CDNs — measured 2026-08-23:
-// ~319 unique posters per home load, all from one host, at 200–650ms each.
-// That's the dominant real-world cold-load cost, and every CDN hiccup was a
-// grey tile. Fetch once, keep on disk, serve at LAN speed forever after.
+// Posters and backdrops come from external CDNs: ~319 of them in one Home, all
+// from one host, at 200–650ms each, and every CDN hiccup a grey tile. Fetch once, keep on disk, serve at LAN speed forever after.
 // (the fetching, the keeping and the allow-list: lib/extart.js)
 const extart = require("../lib/extart");
 const artahead = require("../media/artahead");
@@ -348,7 +346,7 @@ router.get("/img/ext", async (req, res) => {
     const { file, sized } = await extart.makeSize(url, w, opts);
     sendArtFile(res, sized || file, opts, !!sized);
   } catch (e) {
-    // said out loud: a TV with no pictures is otherwise a silent 502 (2026-10-09)
+    // said out loud: a TV with no pictures is otherwise a silent 502
     // (a picture the catalogue does not have is one line, not one per screen that asks again)
     if (!e || (e.message !== "recently failed" && e.message !== "still being fetched" && e.code !== "open" && e.code !== "busy")) console.warn(`[img] ext ${url.slice(0, 80)} w=${req.query.w || "-"} failed: ${(e && e.message) || e}`);
     if (res.headersSent) return;
@@ -413,8 +411,7 @@ router.get("/img/meta/:name", async (req, res) => {
 router.get("/img/:id", async (req, res) => {
   const entry = resolveKind(req.params.id, "image");
   // (no existsSync first: a cover the library walk listed is there, and one
-  // removed since is a 404 all the same — sendFile's ENOENT, server.js — so a
-  // blocking call per picture was paid for nothing; server round 2026-10-18)
+  // removed since is a 404 all the same — sendFile's ENOENT, server.js)
   if (!entry) return res.status(404).send("Not found");
   try {
     const opts = artOpts(req, res);

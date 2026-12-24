@@ -60,7 +60,7 @@ module.exports = {
   "detail.episode.play": "wtp",
   "detail.episode.replace": "wtp",
   "detail.episode.watched": "wtp",
-  "detail.franchise": "wtp", // "Part of … · 12 of 34 — Watch in order" (franchise order, 2026-11-09)
+  "detail.franchise": "wtp", // "Part of … · 12 of 34 — Watch in order" (franchise order)
   "detail.hh.dismiss": "wtp", // "Not for me" on a recommended title
   "detail.hh.undo": "t", // and back (elsewhere: on the toast)
   "detail.more": "wtp", // a title's More: the menu with the rest of its actions
@@ -250,7 +250,7 @@ module.exports = {
   // household (the "Show all recommended" page)
   "household.tab": "wtp",
   "household.retry": "wp",
-  // remote (the phone as a remote, #/remote) [phone-remote]; "p": the phone app's remote is the same screen (2026-11-11)
+  // remote (the phone as a remote, #/remote) [phone-remote]; "p": the phone app's remote is the same screen
   "remote.audio": "wp",
   "remote.back": "wp",
   "remote.close": "wp",
@@ -286,7 +286,7 @@ module.exports = {
   // replace ("Problem with this copy? → Get another version")
   "replace.cancel": "wtp",
   "replace.other": "wp", // the last try ended: Something else is wrong
-  // "Other": a few words first, then the question (Jesse's report, 2026-11-08)
+  // "Other": a few words first, then the question
   "replace.other.send": "wtp", // No — just send it (a report, nothing downloads)
   "replace.pick": "wp",
   "replace.reason": "wtp",
@@ -334,7 +334,7 @@ module.exports = {
   "report.answer": "wp",
   "saved.episodes": "wp", // a show on this device: its episodes
   "settings.autoplay": "tp",
-  "settings.av.fps": "tp", // Match frame rate (TV round 2026-10-19; the site shows it under "On the TV" with settings.toggle)
+  "settings.av.fps": "tp", // Match frame rate (the site shows it under "On the TV" with settings.toggle)
   "settings.av.surround": "tp", // Surround sound
   "settings.delete": "wp",
   "settings.devices.all": "wp",
@@ -417,7 +417,7 @@ module.exports = {
   "group.end": "wtp",
   "group.screen": "w", // a big screen: swipe here too / only show the code and the result
   "group.votehere": "wt", // the room's screen takes a seat of its own (the TV: vote with the remote)
-  // "Let Aurora pick" (2026-11-29: the AI reads everyone's taste and vibe)
+  // "Let Aurora pick" (the AI reads everyone's taste and vibe)
   "group.ai": "wtp", // Let Aurora pick (lobby, result, no match) / Change the vibe
   "group.vibe": "wtp", // a vibe chip
   "group.vibe.done": "wtp", // That's my vibe
@@ -492,7 +492,7 @@ module.exports = {
   "phone.settings.saveto": "p", // Saved on this phone: Save to (this phone / SD card)
   "phone.update.allow": "p", // the update: Allow in Settings (install unknown apps)
   "phone.update.done": "p", // the update: Got it (what's new, after the update)
-  // ---- the sign-in round (auth-round, 2026-10-31): sign in / request access / reset / new password ----
+  // ---- signing in: sign in / request access / reset / new password ----
   "phone.auth.google": "p",
   "phone.auth.google.signup": "p",
   "phone.auth.sent.done": "p",

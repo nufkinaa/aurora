@@ -280,7 +280,7 @@ export const cancelJob = (id) => {
   if (j && j.state === "paused" && j.quality) api.offlineCancel(id, j.audio ? `${j.quality}~a${j.audio}` : j.quality, playsQ()).catch(() => {});
   if (j && j.state !== "queued") isSaved(id).then((done) => { if (!done) { stopBackground(id).catch(() => {}); dropUnfinished(id).catch(() => {}); } }).catch(() => {});
 };
-// Pause (2026-11-10 round 2, for the screens): a save stops and KEEPS what it
+// Pause: a save stops and KEEPS what it
 // has saved — "paused", why "user"; it does not carry on by itself (only
 // Resume = retryJob(id) does). A queued one is paused the same way.
 const pausing = new Set();
@@ -489,7 +489,7 @@ const saveOne = async (item, onProgress, choose, signal) => {
     throw e;
   }
   if (!options.length) throw new Error("the server can't make an offline copy of this file (no ffmpeg, and it isn't playable as it is)");
-  // ONE sound per copy (2026-11-10 round 2): when the file has several, the
+  // ONE sound per copy: when the file has several, the
   // size sheet shows them (options.audio) with the person's language picked
   // (options.chosenAudio — the sheet may change it)
   options.audio = sounds && sounds.length > 1 ? sounds : [];

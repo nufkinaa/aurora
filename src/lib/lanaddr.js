@@ -3,8 +3,7 @@
 // private IPv4, never a VPN's or a virtual switch's.
 //
 // A computer can be on the network twice, by a good adapter and by a weak built-in
-// one (the house server, 2026-12-22: 1.2 Gbit/s and 6.5 Mbit/s, and Aurora named the
-// weak one, which a film does not fit through). Which is better the system knows:
+// one a film does not fit through (1.2 Gbit/s and 6.5 Mbit/s). Which is better the system knows:
 // a UDP socket "connected" to an address says which of ours it would speak from, and
 // nothing is sent. The one that leads out of the house is the house's: a virtual network
 // (libvirt, VirtualBox, a hotspot) looks like any other, and leads nowhere.
@@ -14,7 +13,6 @@ const dgram = require("dgram");
 
 const NOT_HOME = /nord|hamachi|radmin|tailscale|zerotier|wireguard|openvpn|vethernet|vmware|vmnet|virtualbox|vbox|docker|loopback|wsl|hyper-?v|utun|^br-|^veth/i;
 const rank = (ip) => (ip.startsWith("192.168.") ? 0 : ip.startsWith("10.") ? 1 : /^172\.(1[6-9]|2\d|3[01])\./.test(ip) ? 2 : 9);
-
 
 const candidates = (interfaces = os.networkInterfaces()) => {
   const found = [];

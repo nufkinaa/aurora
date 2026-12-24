@@ -330,8 +330,7 @@ export const addSeek = (player) => {
     if (viewer && (!player.usingTranscode || player.jitMode) && !party.current && (click || seekBuffered(target))) { commitSeek(click); return "now"; }
     updateScrubber();
     // 250ms: long enough to coalesce a remote's auto-repeat burst, short
-    // enough that a single deliberate click feels immediate (was 450 — part
-    // of the answer to "why does a skip take so long", 2026-08-26).
+    // enough that a single deliberate click feels immediate.
     player.seekDebounce = setTimeout(commitSeek, 250);
   };
 };

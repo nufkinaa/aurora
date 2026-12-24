@@ -1,5 +1,5 @@
-// WHAT THIS BROWSER CAN PLAY, said to the server (TV round 2026-10-19 —
-// the same report the TV app sends, so one table decides for both: parity).
+// WHAT THIS BROWSER CAN PLAY, said to the server: the
+// same report the TV app sends, so one table decides for both.
 //
 // The browser is asked the questions the player already asks it — canPlayType
 // per codec, profile and container (screens/player.js MIME) — plus the HDR it

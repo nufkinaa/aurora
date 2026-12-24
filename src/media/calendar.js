@@ -1,5 +1,5 @@
-// The Calendar: one person's upcoming and recent releases. It fills itself (elia,
-// 2026-12-22), one title once, by IMDb id, with every reason it is here:
+// The Calendar: one person's upcoming and recent releases. It fills itself: one
+// title once, by IMDb id, with every reason it is here:
 //   list       anything in My List
 //   watching   a show they have watched more than half of (or of its newest season)
 //   sequel     a film of the same collection as one they watched

@@ -216,7 +216,7 @@ const json = async (url, options = {}, attempt = 0) => {
     if (body && body.code) err.code = body.code;
     // (a title whose file has gone: what it was, and where it is now: gone.js)
     if (body && (body.was || body.now)) { err.was = body.was || null; err.now = body.now || null; }
-    // (auth-round) which input the refusal belongs to, and a 429's wait in seconds
+    // which input the refusal belongs to, and a 429's wait in seconds
     if (body && typeof body.field === "string") err.field = body.field;
     if (body && typeof body.retryAfter === "number") err.retryAfter = body.retryAfter;
     if (body && typeof body.why === "string") err.why = body.why;
@@ -554,7 +554,7 @@ export const api = {
   googleStart: () => post("/api/auth/google/start", {}),
   googlePoll: (pollId, keep) => post("/api/auth/google/poll", { pollId, keep }),
   googleLink: (pollId) => post("/api/auth/google/link", { pollId }),
-  // ---- auth-round: Google with a purpose, password reset ----
+  // ---- Google with a purpose, password reset ----
   googleStartFor: (intent) => post("/api/auth/google/start", { intent }),
   resetOptions: () => json("/api/auth/reset/options"),
   resetRequest: (identifier, note) => post("/api/auth/reset/request", { identifier, note }),
@@ -621,7 +621,7 @@ export const api = {
   // a cookie of its own on enter; only the household PIN lifts it (exit).
   // { pinSet, ages, lock: { profile, maxAge } | null }
   kidsStatus: () => json("/api/kids/status"),
-  // ---- children mode (2026-11-11, js/childmode.js): the account's own switch
+  // ---- children mode (js/childmode.js): the account's own switch
   childMode: (id) => json(`/api/profiles/${encodeURIComponent(id)}/child-mode`),
   // { maxAge } (one click), + newPasscode the first time, + passcode to raise the age
   childModeOn: (id, body) => post(`/api/profiles/${encodeURIComponent(id)}/child-mode`, body),

@@ -1,11 +1,10 @@
 // Fresh Home data, merged in without moving what the viewer is looking at.
 //
-// elia, 2026-10-19: "we want fresh data but not a whole change of everything
-// when the user is seeing this". Home paints at once from the last answer
+// Home paints at once from the last answer
 // this device kept (screens/home.js; the TV's homeSnapshot.ts), and the
 // server's new answer arrives a moment later — a different billboard draw, a
-// re-ranked shelf, Continue Watching after a film. Swapping it in wholesale
-// moved the shelves under the viewer's eyes. This file decides what may
+// re-ranked shelf, Continue Watching after a film. Swapped in wholesale it
+// would move the shelves under the viewer's eyes. This file decides what may
 // change NOW and what waits for a moment nobody is looking.
 //
 // THE RULE (the same function runs on the website and on the TV —
@@ -36,8 +35,8 @@
 //     playing state, not a ranking: it always takes the new answer as it is,
 //     on screen or not. A card the answer no longer has is never held — it
 //     was a finished film, or E3 of a series whose card is now E4, and
-//     holding it put two cards of one series side by side after the player
-//     (cw-fix, 2026-11-19). Its cards are known by their series
+//     holding it would put two cards of one series side by side after the
+//     player. Its cards are known by their series
 //     (`seriesKey`), so E3 becoming E4 is the same card taking new data; the
 //     focused one keeps its index while the answer still has it, and a live
 //     shelf the answer no longer has goes.

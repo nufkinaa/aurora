@@ -158,7 +158,7 @@ const named = () => {
     add("a card scrolled off to the left of a visible shelf holds (quiet)", "quiet", base, f, { rows: [{ id: "recs", from: 3, to: 7 }], above: 1, focus: null, heroVisible: false, heroIndex: 0 });
   }
   // 16. a live shelf (Continue Watching, `live: true`): always the new answer,
-  // its cards known by their series — nothing held (cw-fix, 2026-11-19)
+  // its cards known by their series — nothing held
   {
     const s = clone(base);
     s.rows[0] = { ...row("continue", [it("e3", 1, { seriesKey: "s:show" }), it("m1"), it("m2"), it("m3")]), live: true };

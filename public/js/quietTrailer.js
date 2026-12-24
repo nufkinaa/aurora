@@ -1,4 +1,4 @@
-// The trailer of a title that is only suggested, in the picture itself (elia, 2026-12-23): after a few
+// The trailer of a title that is only suggested, in the picture itself: after a few
 // seconds of rest, without sound, once, and then the picture again. A button turns the sound on. Never
 // for what somebody is watching already, on a phone or a slow line, or for who asked for stillness.
 // (The TV's twin: tv-native/src/components/HeroTrailer.tsx.)
@@ -143,7 +143,7 @@ const youtube = (ids, failed) => {
   };
 };
 
-// How far the film is, on the picture's horizon (elia, 2026-12-23): the light of the watched line, which a
+// How far the film is, on the picture's horizon: the light of the watched line, which a
 // title nobody has begun has no use for. It comes where the film is and runs on evenly by itself, a window
 // drawn over a light that stands still: four transforms, nothing for this thread to do. `follow` compares it
 // with the film's own time: ahead of it, it waits; behind, it hurries. It never goes back.

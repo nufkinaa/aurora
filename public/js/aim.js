@@ -1,7 +1,7 @@
 // A wide picture in a tall window shows a third of itself. Which third: the one with what the picture is
 // of. Four things say where that is: what is in focus, detail, what is unlike the picture's ground, and
 // skin that has some detail in it (a wall has the colour of skin too). The middle wins unless another
-// place is clearly better. Tuned on 150 backgrounds judged by eye, 2026-12-23.
+// place is clearly better. Tuned on 150 backgrounds judged by eye.
 // (The apps have the same in PictureSense.kt; test/aim.test.js and PictureSenseTest.kt hold both to the same answers.)
 export const AIM_W = 384;
 export const AIM_H = 216;
