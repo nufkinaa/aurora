@@ -3,7 +3,7 @@
 // the first time the passcode is chosen too. While on, a younger age is one press, an older one or
 // leaving takes the passcode. "Forgot it?" takes the account's own password (or Google).
 // The same words as the TV app (tv-native/src/childMode.ts). Loaded when first needed.
-import { el, toast, openDialog } from "./ui.js";
+import { el, button, toast, openDialog } from "./ui.js";
 import { api, forgetWarm } from "./api.js";
 import { state, setProfile } from "./state.js";
 import { navigate } from "./router.js";
@@ -79,7 +79,6 @@ export const onAnswer = ({ kids }) => {
 };
 
 // ---------- the sheet: one dialog, each step drawn on it ----------
-const button = (label, onclick, { primary = false, ui = null } = {}) => el("button", { type: "button", class: `btn focusable${primary ? " btn-primary" : ""}`, "data-ui": ui, onclick }, label);
 const ages = (now, onPick) => {
   const row = el("div", { class: "ages", role: "radiogroup", "aria-label": "Who is watching?" });
   const mark = (a) => { for (const b of row.children) b.setAttribute("aria-checked", String(Number(b.dataset.age) === a)); };

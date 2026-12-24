@@ -21,6 +21,7 @@
 import { state } from "./state.js";
 import { enabled, deviceClass, setTelemetry, poke } from "./usage.js";
 import { trail } from "./trail.js"; // [report trail]
+import { sameOrigin } from "./trail-core.js";
 import { ErrorBook, ControlCounter, Timers, urlPattern, locOf, uaClass, idleNow, playPath, LIMITS } from "./telemetry-core.js";
 import { ls } from "./store.js";
 
@@ -230,9 +231,6 @@ const statusOf = (url) => {
     const e = performance.getEntriesByName(url).pop();
     return e && e.responseStatus ? e.responseStatus : null;
   } catch { return null; }
-};
-const sameOrigin = (url) => {
-  try { return new URL(url, location.href).origin === location.origin; } catch { return false; }
 };
 const shapeOf = (url) => (sameOrigin(url) ? urlPattern(url) : "/ext");
 

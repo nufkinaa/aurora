@@ -48,6 +48,10 @@ export const el = (tag, attrs = {}, ...children) => {
   return node;
 };
 
+// A button that says what it does, and one that is words alone.
+export const button = (label, onclick, { primary = false, ui = null } = {}) => el("button", { type: "button", class: `btn focusable${primary ? " btn-primary" : ""}`, "data-ui": ui, onclick }, label);
+export const wordButton = (label, onclick, { ui = null } = {}) => el("button", { type: "button", class: "link-btn focusable", "data-ui": ui, onclick }, label);
+
 // A small tap you can feel, for the moments a press "lands" — a hold opening
 // a card's peek, a sheet settling on a stop. Android has navigator.vibrate.
 // iPhones do not, but Safari clicks its own haptic when a switch control is

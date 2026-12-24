@@ -2,6 +2,7 @@
 // question on it (the faces, a password, a code); the last one put up is the one that shows, and
 // Back takes it down. The app behind is held still until openDoor(). Look: css/n/door.css.
 import { el, icons, reducedMotion } from "./ui.js";
+export { wordButton as quiet } from "./ui.js";
 import { horizon, rise } from "./horizon.js";
 import { api } from "./api.js";
 import { state, setPersonPref } from "./state.js";
@@ -252,7 +253,6 @@ export const question = ({ title, sub = null, face = null, field = null, under =
   f.addEventListener("submit", (e) => { e.preventDefault(); if (onGo) onGo(); });
   return f;
 };
-export const quiet = (label, onclick, { ui = null } = {}) => el("button", { type: "button", class: "link-btn focusable", "data-ui": ui, onclick }, label);
 export const keepSwitch = (on, set) => {
   const s = el("button", { type: "button", role: "switch", class: "switch focusable", "aria-checked": String(!!on), "data-ui": "signin.keep", "aria-label": "Keep me signed in on this device" });
   const row = el("div", { class: "door-keep" }, el("span", {}, "Keep me signed in on this device"), s);
