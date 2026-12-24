@@ -14,8 +14,8 @@ export type Lead<T = HeroItem> = {
   /** This title, from within the drawing of the page itself; who listens already hears of it after that (`tell`). */
   put: (item: T | null) => void;
   tell: () => void;
-  /** This title, once the remote has rested on it: a held key passes the others by. */
-  aim: (item: T) => void;
+  /** This title, once the remote has rested on it: a held key passes the others by. `asNow`: what is known of it by then. */
+  aim: (item: T, asNow?: (item: T) => T) => void;
   /** The title a press was for: one in the very moment of a change was meant for the title that stood there. */
   meant: (item: T) => T;
 };
@@ -50,9 +50,9 @@ export function makeLead<T = HeroItem>(): Lead<T> {
       subs.add(fn);
       return () => void subs.delete(fn);
     },
-    aim: item => {
+    aim: (item, asNow = i => i) => {
       off?.();
-      off = item === shown ? null : whenSettled(() => set(item), REST_MS);
+      off = item === shown ? null : whenSettled(() => set(asNow(item)), REST_MS);
     },
   };
 }

@@ -17,7 +17,6 @@ const at = /^(\d\d):(\d\d)$/.exec(process.env.UI_OVERNIGHT_CLOCK || "");
 // (only in the instance itself: the helper processes it forks inherit the -r)
 const instance = path.basename(process.argv[1] || "") === "ui-instance.js";
 if (at && instance) {
-  const root = process.cwd(); // the instance folder (ui-test-server starts it there)
   const overnight = require(path.join(process.env.UI_CODE, "src", "media", "overnight"));
   const target = new Date();
   target.setHours(Number(at[1]), Number(at[2]), 0, 0);

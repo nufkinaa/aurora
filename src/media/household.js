@@ -524,7 +524,7 @@ const make = (deps) => {
     peopleFor, askState, askable, send, forRecipient, forTitle, dismiss, dismissedBy, markSeen, sentBy,
     loved, takeLoved, hasLoved: (from) => lovedNews(from).length > 0,
     settingsFor, setSettings, prune, daily, stamp,
-    _internals: { data, wait, visible, rev: () => allRev },
+    _internals: { data, wait, rev: () => allRev },
   };
 };
 

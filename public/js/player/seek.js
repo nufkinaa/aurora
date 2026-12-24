@@ -70,7 +70,7 @@ export const addSeek = (player) => {
 
   // ---------- scrubber ----------
   const totalDuration = player.totalDuration = () => {
-    // While the compat remux is still generating, video.duration only covers
+    // While an offset job is still generating, video.duration only covers
     // what's transcoded so far - the probed duration is the real total.
     const vd = isFinite(video.duration) ? video.duration : 0;
     return Math.max(
@@ -247,7 +247,7 @@ export const addSeek = (player) => {
     video.currentTime = Math.max(0, at - player.clockBase);
     updateScrubber();
   };
-  // PROTOTYPE, OFF, not decided yet (docs/qa/streaming-round-2/web.md); on with
+  // PROTOTYPE, OFF, not decided yet; on with
   // localStorage["aurora-seek-snap"] = "1". A click outside the buffer lands on the start of
   // the segment that holds the spot (at most SEEK_SNAP_MAX_S earlier), so the first frame needs
   // only its head.
@@ -330,8 +330,7 @@ export const addSeek = (player) => {
     if (viewer && (!player.usingTranscode || player.jitMode) && !party.current && (click || seekBuffered(target))) { commitSeek(click); return "now"; }
     updateScrubber();
     // 250ms: long enough to coalesce a remote's auto-repeat burst, short
-    // enough that a single deliberate click feels immediate (was 450 — part
-    // of the answer to "why does a skip take so long", 2026-08-26).
+    // enough that a single deliberate click feels immediate.
     player.seekDebounce = setTimeout(commitSeek, 250);
   };
 };

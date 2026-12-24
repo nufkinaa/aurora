@@ -15,7 +15,7 @@
 //   3. a stream (Discover) title — Detail, which fetches Cinemeta metadata.
 //   4. anything else — Detail.
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
-import {HeroItem, TorrentPlayItem} from './api';
+import {HeroItem, TorrentPlayItem, WatchedTitle} from './api';
 import {canNavigate} from './navLock';
 import {titleAhead, titleParams} from './pageAhead';
 // Type-only import: navigation.tsx imports the screens, the screens import this,
@@ -36,6 +36,18 @@ const isEpisode = (item: HeroItem) => !item.type && !!item.showId && !!item.id;
 export const pageOf = (item: HeroItem) => {
   if (!item.cta && !isStream(item) && !isEpisode(item)) titleAhead(item);
 };
+
+/** A line of what was watched, as the cards and the title's page know a title. */
+export const watchedItem = (one: WatchedTitle) =>
+  ({
+    id: one.libraryId || one.imdbId!,
+    type: one.type,
+    title: one.title || '',
+    cover: one.cover,
+    ...(one.year ? {year: one.year} : {}),
+    ...(one.imdbId ? {imdbId: one.imdbId} : {}),
+    ...(one.libraryId ? {} : {source: 'stream'}),
+  } as HeroItem);
 
 export const openItem = <R extends keyof RootStackParamList>(
   nav: Nav<R>,

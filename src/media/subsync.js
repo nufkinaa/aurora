@@ -253,4 +253,4 @@ const repair = (srt, { fps = null, duration = null, ref = null, subFps = null } 
   return { srt: out, how };
 };
 
-module.exports = { parse, toSrt, retime, align, fpsFactor, overrunFactor, fixRtlPunctuation, repair, fmt };
+module.exports = { parse, toSrt, retime, align, fpsFactor, overrunFactor, fixRtlPunctuation, repair };

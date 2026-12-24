@@ -17,16 +17,11 @@ const path = require("path");
 const crypto = require("crypto");
 const { spawnSync } = require("child_process");
 const assert = require("node:assert/strict");
-const { suite, player, goto, signIn: seedSignIn, assertNoHorizontalOverflow, DESKTOP, PHONE, shot } = require("./helpers");
+const { suite, findFfmpeg, player, goto, signIn: seedSignIn, assertNoHorizontalOverflow, DESKTOP, PHONE, shot } = require("./helpers");
 
 const RLM = "‏";
 const SECONDS = 60;
 const EP_SECONDS = 14;
-const ffmpegPath = () => {
-  const win = process.platform === "win32";
-  const r = spawnSync(win ? "where" : "which", [win ? "ffmpeg.exe" : "ffmpeg"], { encoding: "utf-8" });
-  return process.env.FFMPEG_PATH || (r.stdout || "").split(/\r?\n/)[0].trim();
-};
 const ts = (s) => `00:00:${String(Math.floor(s)).padStart(2, "0")},${String(Math.round((s % 1) * 1000)).padStart(3, "0")}`;
 // Windows-1255: Hebrew letters U+05D0..U+05EA are bytes 0xE0..0xFA
 const cp1255 = (text) => Buffer.from([...text].map((c) => {
@@ -50,7 +45,7 @@ const buildMedia = () => {
   if (fs.existsSync(path.join(dir, ".ready"))) return dir;
   fs.rmSync(dir, { recursive: true, force: true });
   fs.mkdirSync(dir, { recursive: true });
-  const ffmpeg = ffmpegPath();
+  const ffmpeg = findFfmpeg();
   const ff = (args) => {
     const r = spawnSync(ffmpeg, ["-hide_banner", "-loglevel", "error", "-y", ...args], { encoding: "utf-8", windowsHide: true });
     if (r.status !== 0) throw new Error(`ffmpeg: ${r.stderr}`);
@@ -103,7 +98,6 @@ const F = (name) => path.join(MEDIA, name);
 const MANY = [EP2, FILM, EP1, "The.Office.US.S01E01.720p.WEB-DL.x264-GRP.he.srt", "The Office - 1x02 - Hebrew.srt", "Holiday.Film.2024.en.forced.srt", "subs-from-a-friend.srt"];
 
 const ui = suite();
-
 
 // Every request the page makes to the server, for the "nothing is uploaded" checks.
 const recordRequests = (page, srv) => {

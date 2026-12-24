@@ -1,5 +1,5 @@
 // Who is watching this second, to the second, and every screen that has Aurora open.
-import { h, nm, paint, icon, row, btn, buttons, sheet, post, ask, toast, track, face, cover, n, dur, ago, clockOf, timeOf, ms } from "/admin/core.js";
+import { h, nm, paint, icon, btn, buttons, sheet, post, ask, toast, track, face, cover, n, dur, ago, clockOf, timeOf, ms } from "/admin/core.js";
 
 // The answer says what time the server had: this device's clock may be off.
 export const stamp = (d) => { d.off = Date.now() - d.at; return d; };

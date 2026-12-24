@@ -1,7 +1,5 @@
-// What a report says about the client, PURE: the one shape every report from this
-// app carries, "Report a problem" and "Problem with this copy?" alike. The second
-// built its own context with only a route and a look, so a report filed from the
-// TV's player read "tv · · v?" in the admin panel (Niso's report, 2026-10-31).
+// What a report says about the client, pure: the one shape every report from this app carries, "Report a
+// problem" and "Problem with this copy?" alike.
 export const clientFields = (o: {
   phone: boolean;
   tvVersion: string;
@@ -25,7 +23,7 @@ export const clientFields = (o: {
   };
 };
 
-// [report trail] Facts about this device and app, gathered when a report is
+// Facts about this device and app, gathered when a report is
 // sent — the same names as the site's `env`. PURE: the
 // values are handed in (clientContext.ts reads them); a missing one is left out.
 export const originOf = (url?: string | null) => {

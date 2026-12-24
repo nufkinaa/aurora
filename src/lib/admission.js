@@ -191,7 +191,7 @@ const createLane = (opts = {}) => {
 
   const status = () => ({ waiting, clients: clients.size, ...stats, limits: { perClient: cfg.perClient, perClientQueue: cfg.perClientQueue, maxQueue: cfg.maxQueue, maxWaitMs: cfg.maxWaitMs } });
 
-  return { enter, middleware, clientKey, status, _internals: { clients, ring, pump, cfg } };
+  return { enter, middleware, clientKey, status };
 };
 
 // The server's one lane for its heavy API routes.

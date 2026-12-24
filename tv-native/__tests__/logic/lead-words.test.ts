@@ -10,6 +10,12 @@ test('a suggestion: why, what it is, what it is about', () => {
   expect(pickWords(item(film))).toEqual({name: 'Arrival', why: 'You keep coming back to first contact', score: '7.9', facts: ['2016', '1h 56m', 'Drama'], story: 'Ships.'});
   expect(pickWords(item({id: 's1', type: 'show', title: 'Dark', duration: 3000, genres: ['Crime']})).facts).toEqual(['Show', 'Crime']);
 });
+test('what it is about, as a browser shows it: one space, and no signs of HTML', () => {
+  const about = (synopsis: string) => pickWords(item({id: 's3', type: 'show', title: 'Vincenzo', synopsis})).story;
+  expect(about('its own medicine  with a side of justice.')).toBe('its own medicine with a side of justice.');
+  expect(about('Josh O&apos;Connor')).toBe("Josh O'Connor");
+  expect(about('שלום  עולם')).toBe('שלום עולם');
+});
 test('an older server gives no reason: nothing is said in its place', () => {
   expect(pickWords(item({id: 'm2', type: 'movie', title: 'Dune'}))).toEqual({name: 'Dune', why: null, score: null, facts: [], story: null});
 });

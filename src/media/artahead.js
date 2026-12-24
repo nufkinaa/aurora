@@ -290,4 +290,4 @@ const init = ({ home }) => {
   setTimeout(run, START_MS).unref();
 };
 
-module.exports = { middleware, title, episodes, playsTrailers: (client) => trailersFor.set(String(client), true), asked, opened, renew, init, pass, _internals: { store, sizesOf, kindOf, answer, howOf, seen } };
+module.exports = { middleware, title, episodes, playsTrailers: (client) => trailersFor.set(String(client), true), asked, opened, renew, init, pass, _internals: { store, kindOf, answer, seen } };

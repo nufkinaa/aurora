@@ -23,6 +23,7 @@ const express = require("express");
 const scanner = require("../media/scanner");
 const identity = require("../media/identity");
 const household = require("../media/household");
+const { scoreOf } = require("../media/scores");
 const lazy = require("../lib/lazy");
 const profiles = lazy(require, "../profiles");
 const profilesRoutes = lazy(require, "./profiles");
@@ -92,7 +93,7 @@ const cardFor = (title, slim) => {
     poster: title.poster || null,
     year: title.year || null,
     genres: title.genres || [],
-    rating: title.rating || null,
+    rating: scoreOf(title),
   };
 };
 // One recommended title as a card: who (`meta` is what a card prints under
@@ -215,5 +216,5 @@ const homeRow = (profileId, { slim = false } = {}) => {
   };
 };
 
-router._internals = { titleFrom, titleFromKey, normKey, cardFor, recCard, homeRow };
+router._internals = { titleFrom, cardFor, homeRow };
 module.exports = router;

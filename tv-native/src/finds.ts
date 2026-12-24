@@ -20,11 +20,10 @@ export type Finds = {
   /** Everything else, best first. */
   list: SearchItem[];
 };
-export const NOTHING: Finds = {lead: null, episode: null, person: null, theirs: [], list: []};
 
 const tierOf = (i?: SearchItem | null) => i?.match?.tier || 0;
 const byName = (i?: SearchItem | null) => i?.match?.kind === 'title' || i?.match?.kind === 'aka';
-export const keyOf = (i: HeroItem) => (i as SearchItem).key || i.imdbId || i.id;
+const keyOf = (i: HeroItem) => (i as SearchItem).key || i.imdbId || i.id;
 
 /** Good enough to show while the catalogue is still asked. */
 export const isSure = (r: Answer) => !!r.episode || !!r.person?.first || tierOf(r.results?.[0]) >= SURE;

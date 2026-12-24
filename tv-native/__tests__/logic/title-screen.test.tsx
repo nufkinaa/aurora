@@ -76,7 +76,11 @@ jest.mock('../../src/realtime', () => ({
   },
 }));
 const mockToast = jest.fn();
-jest.mock('../../src/toast', () => ({UNDO_MS: 9000, showToast: (...a: unknown[]) => mockToast(...a)}));
+jest.mock('../../src/toast', () => ({
+  UNDO_MS: 9000,
+  showToast: (...a: unknown[]) => mockToast(...a),
+  showUndo: (text: string, undo: () => void) => (mockToast(text, 9000, {label: 'Undo', onPress: undo}), {undo}),
+}));
 
 import {api} from '../../src/api';
 import {closeOverlay, useOverlay} from '../../src/overlay';

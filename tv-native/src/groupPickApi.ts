@@ -11,15 +11,11 @@ import {appId} from './formFactor';
 import {isOpen, onMessage, onSocketOpen, send} from './realtime';
 import {GroupCard, GroupOptions, GroupRole, GroupSearchHit, GroupSession, GroupSettings, GroupVerdict, newer} from './groupPick';
 
-// This device's id in a session: the server knows a member by person +
-// device, so the app coming back (or the socket dropping) takes the same place.
-// It is decided ONCE, and every group call waits for that: a join from a QR /
-// aurora-phone://group/CODE link right after a cold start used to go out with
-// the temporary id while the stored one was still being read, and the next
-// call with the stored one (403 "You are not in this session", or a second
-// seat on every cold start). The stored id wins when the read answers; if
-// storage takes longer than READ_MS, the temporary id is kept for good and
-// stored, so no call ever sees the id change.
+// This device's id in a session: the server knows a member by person + device, so the app coming back (or the
+// socket dropping) takes the same place. It is decided once, and every group call waits for that, a join from
+// a link right after a cold start too: with an id that changes under way the next call would be refused, or
+// take a second seat. The stored id wins when the read answers; if storage takes longer than READ_MS, the
+// temporary one is kept for good and stored.
 const DEVICE_KEY = 'aurora.group.device';
 const READ_MS = 3000;
 let deviceId = `${appId()}${Math.random().toString(36).slice(2, 12)}`;

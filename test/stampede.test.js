@@ -246,7 +246,7 @@ test("under a rush the heavy requests get about half the loop, not one place per
 });
 
 test("a fair share: one client's sixty-four requests do not go ahead of everyone else's one", () => {
-  const { lane, turn, turns } = laneRig({ perClient: 4, perClientQueue: 24 });
+  const { lane, turns } = laneRig({ perClient: 4, perClientQueue: 24 });
   const order = [];
   const held = new Map();
   const ask = (client, name) => lane.enter(client, (release) => { order.push(name); held.set(name, release); }, () => order.push(`429:${name}`));

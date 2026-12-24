@@ -7,7 +7,7 @@ const realtime = require("../realtime");
 const telemetry = require("../telemetry");
 const authz = require("../lib/authz");
 const authlimit = require("../lib/authlimit");
-const { deviceWord } = require("../lib/util");
+const { deviceWord, allWordsOf: norm } = require("../lib/util");
 const { viewerOf } = require("../lib/viewer");
 const { wallOf } = require("../lib/wallclock");
 
@@ -1022,8 +1022,6 @@ router.get("/api/profiles/:id/wrapped", gate, (req, res) => {
   // genres: match the watched titles against the library, weight by seconds. A title
   // no longer on disk falls back to what the metadata cache knows about that name
   // (media/online.js).
-  // (\p{L}, not a-z: otherwise every Hebrew title folds to "" and so to each other)
-  const norm = (s) => String(s || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
   const online = require("../media/online");
   const cached = (name) => online.get("show", name) || online.get("movie", name);
   const libOf = new Map();
@@ -1119,7 +1117,7 @@ router.get("/api/profiles/:id/remark", gate, (req, res) => {
 });
 
 // ---------- the calendar, push notifications, sign out everywhere ----------
-// The apps before TV 6.0.0 and phone 2.0.0 still have a Follow button: My List it is.
+// For apps before TV 6.0 / phone 2.0; may go once nobody has one: their Follow button is My List.
 router.post("/api/profiles/:id/follow", gate, (req, res) => {
   const { imdbId, title, on } = req.body || {};
   if (!/^tt\d{5,10}$/.test(String(imdbId || ""))) return res.status(400).json({ error: "bad title id" });
@@ -1159,6 +1157,7 @@ router.get("/api/profiles/:id/calendar", gate, (req, res) => {
     res.status(500).json({ error: "Couldn't put the calendar together right now." });
   }
 });
+// For apps before TV 6.0 / phone 2.0; may go once nobody has one.
 router.post("/api/profiles/:id/calendar/save", gate, async (req, res) => {
   const b = req.body || {};
   try {
@@ -1240,7 +1239,7 @@ router.post("/api/profiles/:id/signout-everywhere", gate, async (req, res) => {
 });
 
 // Test-only: the PIN attempt limiter (test/kids.test.js).
-router._internals = { pinAttempt, kidsPinGuard, markEntry, gate }; // (gate: routes/household.js guards its routes the same way)
+router._internals = { pinAttempt, kidsPinGuard, gate }; // (gate: routes/household.js guards its routes the same way)
 
 // ---------- "save it to this device too" before the server has it ----------
 // A device's standing request for a title still on its way to the library

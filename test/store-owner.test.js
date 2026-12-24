@@ -70,6 +70,35 @@ const saves = (dir) => {
   return fs.existsSync(file) && JSON.parse(fs.readFileSync(file, "utf8")).n === 5;
 };
 
+test("a folder that cannot be claimed at the start (a full disk) is claimed as soon as it can be", async () => {
+  const dir = tmp();
+  const usual = fs.writeFileSync, said = [], warn = console.error, log = console.log;
+  let full = true;
+  fs.writeFileSync = (f, ...rest) => {
+    if (full && String(f).endsWith(jsonstore.OWNER_FILE)) throw Object.assign(new Error("ENOSPC: no space left on device, write"), { code: "ENOSPC" });
+    return usual(f, ...rest);
+  };
+  console.error = (...a) => said.push(a.join(" "));
+  console.log = (...a) => said.push(a.join(" "));
+  const file = path.join(dir, jsonstore.OWNER_FILE);
+  try {
+    jsonstore.claimWhenPossible(dir, 20);
+    await new Promise((r) => setTimeout(r, 150));
+    assert.equal(fs.existsSync(file), false);
+    assert.equal(said.length, 1, "said once, not at every try");
+    full = false;
+    for (let i = 0; i < 100 && !fs.existsSync(file); i++) await new Promise((r) => setTimeout(r, 20));
+    assert.equal(JSON.parse(fs.readFileSync(file, "utf8")).pid, process.pid);
+    const { mtimeMs } = fs.statSync(file);
+    await new Promise((r) => setTimeout(r, 100));
+    assert.equal(fs.statSync(file).mtimeMs, mtimeMs, "and then left alone");
+  } finally {
+    fs.writeFileSync = usual; console.error = warn; console.log = log;
+    if (fs.existsSync(file)) fs.unlinkSync(file);
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("a claim from before the machine was started again holds nobody up, though its number is alive", () => {
   const dir = tmp();
   try {
@@ -105,6 +134,18 @@ test("a server that runs is known by its claim: another process writes nothing",
     await new Promise((r) => server.stdout.on("data", (b) => { if (/claimed/.test(b)) r(); }));
     assert.equal(saves(dir), false);
     assert.throws(() => jsonstore.claimOwnership(dir), /another Aurora/);
+    // …and one that starts beside it does not lie in wait for the folder: a server that is only being
+    // restarted gets it back
+    const warn = console.error;
+    console.error = () => {};
+    try { jsonstore.claimWhenPossible(dir, 20); } finally { console.error = warn; }
+    server.kill();
+    await new Promise((r) => server.once("exit", r));
+    await new Promise((r) => setTimeout(r, 2300)); // (who owns a folder is remembered for two seconds)
+    // (stopped with a signal the server takes its claim along; Windows ends it without a word, and it stays)
+    let claim = null;
+    try { claim = JSON.parse(fs.readFileSync(path.join(dir, jsonstore.OWNER_FILE), "utf8")); } catch (e) { assert.equal(e.code, "ENOENT"); }
+    assert.notEqual(claim && claim.pid, process.pid);
   } finally {
     server.kill();
     fs.rmSync(dir, { recursive: true, force: true });

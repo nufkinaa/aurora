@@ -1,8 +1,11 @@
 // What is playing, in words.
+import type {NextEp} from '../../playerRules';
 import type {Session} from '../session';
 
 const placeholder = (name: string) => /^Episode \d+$/.test(name);
 export const at = (season?: number | null, episode?: number | null) => (season && episode ? `S${season} E${episode}` : '');
+/** The one that comes: "S3 E6 · Memory". */
+export const nextName = (next: NextEp) => [at(next.season, next.episode), next.name && !placeholder(next.name) ? next.name : ''].filter(Boolean).join(' · ') || next.label;
 
 // The page before puts the episode behind the show's name: known before the server has answered.
 const PUT = /\s+·\s+(S\d+)\s*(E\d+)$/;

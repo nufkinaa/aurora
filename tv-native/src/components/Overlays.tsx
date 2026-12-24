@@ -238,7 +238,7 @@ function TrailerModal({
   const [phase, setPhase] = useState<'resolving' | 'loading' | 'playing' | 'none'>('resolving');
   const [attempt, setAttempt] = useState(0);
   const attemptRef = useRef(0);
-  useKeyTrap(true);
+  useKeyTrap();
   useEffect(() => {
     track('feat', {f: 'trailer'});
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {

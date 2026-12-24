@@ -12,6 +12,7 @@
 const crypto = require("crypto");
 const scrub = require("./scrub");
 const { ERROR_KINDS, BENIGN, CTX_KEYS, SCREEN_RE } = require("./vocab");
+const saver = require("./saver");
 
 const DAY = 24 * 3600 * 1000;
 const HOUR = 3600 * 1000;
@@ -31,9 +32,7 @@ const hourOf = (t) => new Date(t).toISOString().slice(0, 13);
 
 const fresh = () => ({ v: 1, salt: crypto.randomBytes(8).toString("hex"), fps: {}, known: {}, alerts: { lastAt: 0, day: "", sentToday: 0, pending: [] } });
 let state = fresh();
-let file = null; // null: memory only (tests)
-let saveTimer = null;
-let dirty = false;
+const saved = saver({ what: "error book", everyMs: SAVE_EVERY_MS, body: () => state });
 const recent = new Map(); // fp key -> [{ t, n, id }]
 
 const bumpFacet = (obj, key, n = 1) => {
@@ -308,43 +307,13 @@ const setState = (fp, st, note = "", now = Date.now()) => {
 };
 
 // ---------- persistence ----------
-const touch = (soon = false) => {
-  dirty = true;
-  if (!file || saveTimer) return;
-  saveTimer = setTimeout(saveSoon, soon ? 1000 : SAVE_EVERY_MS);
-  saveTimer.unref?.();
-};
-// The timer's write goes off the loop (lib/jsonstore.js FileWriter); saveNow, on
-// shutdown, writes at once, overtaking one under way.
-let writer = null;
-const writerFor = () => (writer && writer.file === file ? writer : (writer = new (require("../jsonstore").FileWriter)(file, { durable: false })));
-const saveSoon = () => {
-  saveTimer = null;
-  if (!file || !dirty) return;
-  dirty = false;
-  writerFor().write(JSON.stringify(state)).catch((e) => {
-    dirty = true;
-    console.warn("[telemetry] could not save the error book:", e && e.message);
-  });
-};
-const saveNow = () => {
-  if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
-  if (!file || (!dirty && !(writer && writer.inflight))) return;
-  dirty = false;
-  try {
-    writerFor().writeSync(JSON.stringify(state));
-  } catch (e) {
-    console.warn("[telemetry] could not save the error book:", e && e.message);
-  }
-};
+const touch = (soon = false) => { saved.changed(); saved.soon(soon ? 1000 : SAVE_EVERY_MS); };
 const boot = (filePath, now = Date.now()) => {
-  file = filePath || null;
   state = fresh();
   recent.clear();
-  if (!file) return;
+  const raw = saved.open(filePath);
   try {
-    const { data: raw } = require("../jsonstore").readChecked(file); // (waits for one that is held a moment)
-    if (raw && raw.v === 1 && raw.fps && typeof raw.fps === "object") {
+    if (raw && raw.fps && typeof raw.fps === "object") {
       state = { ...fresh(), ...raw, alerts: { ...fresh().alerts, ...(raw.alerts || {}) } };
       const minLast = now - KEEP_DAYS * DAY;
       for (const [k, f] of Object.entries(state.fps)) {
@@ -366,11 +335,11 @@ const noteVersion = (app, v) => {
 const list = () => Object.values(state.fps);
 const alertState = () => state.alerts;
 const markAlerted = (fp, what, now = Date.now()) => { if (state.fps[fp]) { state.fps[fp].alerted[what] = now; touch(); } };
-const _reset = () => { state = fresh(); recent.clear(); dirty = false; file = null; if (saveTimer) clearTimeout(saveTimer); saveTimer = null; };
+const _reset = () => { state = fresh(); recent.clear(); saved.reset(); };
 
 module.exports = {
-  record, clean, summary, text, setState, stateOf, boot, saveNow, list, recentOf, spikeOf, cmpVer,
+  record, clean, summary, text, setState, stateOf, boot, saveNow: saved.now, list, recentOf, spikeOf, cmpVer,
   alertState, markAlerted, noteVersion, touch, _reset,
   LIMITS: { MAX_FPS, KEEP_DAYS, KEEP_HOURS, MAX_IDS_PER_DAY, MAX_FACETS, MAX_PER_BATCH, MAX_COUNT_PER_REPORT },
-  _internals: { get state() { return state; }, anon, dayOf, hourOf },
+  _internals: { get state() { return state; }, anon },
 };

@@ -2,6 +2,8 @@
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {ActivityIndicator, FlatList, Image, StyleSheet, Text, View} from 'react-native';
 import {api, Episode, imgSrc, Item, ProfileState} from '../../api';
+import {asNext, nameIn, Names, namesOf, SEEN, seenOf} from '../../playback/episodes';
+import {stillOf} from '../../playback/parts/next';
 import type {Session} from '../../playback/session';
 import {oneOfEach} from '../../playerRules';
 import {colors, radius, type} from '../theme';
@@ -13,10 +15,7 @@ import {Heads, IN, Said} from './Panel';
 
 const STILL = {w: 124, h: 70};
 const ROW = 88;
-const SEEN = 0.95;
 const SHORT = 12; // more than fit on the tallest phone
-
-const bare = (title?: string | null) => !title || /^Episode \d+$/.test(title);
 
 type RowProps = {e: Episode; name: string; share: number; here: boolean; onPick: (e: Episode, name: string) => void};
 const Row = React.memo(function EpisodeRow({e, name, share, here, onPick}: RowProps) {
@@ -32,7 +31,7 @@ const Row = React.memo(function EpisodeRow({e, name, share, here, onPick}: RowPr
       onPress={() => onPick(e, name)}
       style={s.row}>
       <View style={s.still}>
-        <Image source={imgSrc(`/img/still/${encodeURIComponent(e.id)}`) || undefined} style={StyleSheet.absoluteFill} resizeMode="cover" fadeDuration={0} />
+        <Image source={imgSrc(stillOf(e.id)) || undefined} style={StyleSheet.absoluteFill} resizeMode="cover" fadeDuration={0} />
         {share > 0.02 && share < SEEN ? (
           <View style={s.at}>
             <Track share={share} />
@@ -57,7 +56,7 @@ export default function EpisodesPanel({p, foot}: {p: Session; foot: number}) {
   const {id, profileId} = p;
   const [show, setShow] = useState<Item | null>(null);
   const [places, setPlaces] = useState<ProfileState['progress']>({});
-  const [names, setNames] = useState<Map<string, string | undefined>>(new Map());
+  const [names, setNames] = useState<Names>(new Map());
   const [failed, setFailed] = useState(false);
   const [season, setSeason] = useState(p.s.item!.season ?? 0);
   useEffect(() => {
@@ -67,10 +66,8 @@ export default function EpisodesPanel({p, foot}: {p: Session; foot: number}) {
         if (!live) return;
         setPlaces(st?.progress || {});
         setShow(one);
-        if (!one.imdbId || !(one.seasons || []).some(x => x.episodes.some(e => bare(e.title)))) return;
-        api
-          .discoverMeta('series', one.imdbId)
-          .then(m => live && setNames(new Map((m.seasons || []).flatMap(x => x.episodes).map(e => [`${e.season}x${e.episode}`, e.title]))))
+        namesOf(one)
+          .then(found => live && found && setNames(found))
           .catch(() => {});
       },
       () => live && setFailed(true),
@@ -85,15 +82,10 @@ export default function EpisodesPanel({p, foot}: {p: Session; foot: number}) {
   const pick = useCallback(
     (e: Episode, name: string) => {
       if (e.id === id) return p.close();
-      p.goNext({kind: 'library', id: e.id, season: e.season, episode: e.episode, name: bare(name) ? '' : name, label: `S${e.season} E${e.episode}`}, false);
+      p.goNext(asNext(e, name), false);
     },
     [p, id],
   );
-  const shareOf = (e: Episode) => {
-    if (e.id === id) return p.dur ? p.cur / p.dur : 0;
-    const at = places?.[e.id];
-    return at?.duration ? at.position / at.duration : 0;
-  };
   const list = useMemo(() => oneOfEach(now?.episodes || [], [id, ...(show?.chosenVersions || [])]), [now, id, show]);
   const at = Math.max(0, list.findIndex(e => e.id === id));
   // It opens with the one that plays second from the top. A short season is drawn whole first, and then moved:
@@ -140,7 +132,7 @@ export default function EpisodesPanel({p, foot}: {p: Session; foot: number}) {
         contentContainerStyle={{paddingHorizontal: 10, paddingBottom: foot}}
         showsVerticalScrollIndicator={false}
         overScrollMode="never"
-        renderItem={({item: e}) => <Row e={e} name={(bare(e.title) ? names.get(`${e.season}x${e.episode}`) : e.title) || `Episode ${e.episode}`} share={shareOf(e)} here={e.id === id} onPick={pick} />}
+        renderItem={({item: e}) => <Row e={e} name={nameIn(e, names)} share={seenOf(p, e, places)} here={e.id === id} onPick={pick} />}
       />
     </>
   );

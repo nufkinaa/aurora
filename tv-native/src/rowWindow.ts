@@ -22,7 +22,7 @@ export type Dir = 1 | -1;
 export type Win = {from: number; to: number};
 /** Cards kept beyond the last visible one: `lead` in the direction of travel,
  *  `trail` behind it. */
-export type Margins = {lead: number; trail: number};
+type Margins = {lead: number; trail: number};
 
 // Two ahead: a mount is deferred, so on a slow box a press's commit can land a press or two late.
 // One behind: the slide trails a held key, so the card that has just left is still partly on screen.
@@ -95,7 +95,7 @@ export function aheadOf(win: Win, dir: Dir, n: number, count: number): number[] 
 // Under a held key (15 moves a second, KeyRepeatGate.kt) the slide runs up to four cards behind focus: so many
 // cards past the window stay mounted. One further behind cannot be seen, and its slot takes the next card.
 const TRAILS = 3;
-export const heldWindow = (prev: Win, next: Win): Win => ({
+const heldWindow = (prev: Win, next: Win): Win => ({
   from: Math.max(Math.min(prev.from, next.from), next.from - TRAILS),
   to: Math.min(Math.max(prev.to, next.to), next.to + TRAILS),
 });

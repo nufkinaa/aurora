@@ -698,5 +698,5 @@ const answer = async ({ key, vibe, mix, eraId, lenId, kind, profileId, taste, se
 
 module.exports = {
   enabled, recommend, viewerBlock,
-  _internals: { cache, deps, SYSTEM, PICKS_SCHEMA, promptFor, requestFor, requestsFor, optionsFor, parseSuggestions, ERAS, LENGTHS, ASK_LOOSE, ASK_TIGHT, FLAVOURS },
+  _internals: { cache, deps, SYSTEM, PICKS_SCHEMA, promptFor },
 };

@@ -186,11 +186,8 @@ module.exports = {
   cached,
   _internals: {
     earliest,
-    hasRealStreams,
     isAvailable,
     HOME_TYPES,
     THEATRICAL_TYPES,
-    PENDING_TTL,
-    ENOUGH_STREAMS,
   },
 };

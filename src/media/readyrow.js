@@ -51,4 +51,4 @@ const rowFor = (profileId, { cw = [], progress = {} } = {}) => {
   return items.length ? { id: "ready", title: "Ready to watch", live: true, items } : null;
 };
 
-module.exports = { rowFor, pick, FOR };
+module.exports = { rowFor, pick };

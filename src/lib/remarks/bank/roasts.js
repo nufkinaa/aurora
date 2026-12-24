@@ -14,7 +14,7 @@ module.exports = {
       "Your ratio of starting to finishing is {n} to {m}. Somewhere, a screenwriter is weeping into an unseen third act.",
       "{n} openings, {m} endings. You treat stories like a box of chocolates: one bite each, the rest put back.",
       "Of {n} things you started, {m} got an ending. The others are frozen mid-scene, forever, because of you.",
-      "{n} started, {m} finished. If films could leave reviews, yours would say \"walked out early\".",
+      "{n} started, {m} finished. If movies could leave reviews, yours would say \"walked out early\".",
     ],
   },
   "roast-zero-finished": {
@@ -40,7 +40,7 @@ module.exports = {
       "At {hour}am you were still watching \"{title}\". The night shift would be proud.",
       "You once watched something until {hour}am. On a normal night. With no excuse at all.",
       "Your latest finish was at {hour}am. Bedtime is a suggestion you've stopped hearing.",
-      "At {hour}am you were finishing a film. The neighbours' lights were off. Yours were not.",
+      "At {hour}am you were finishing a movie. The neighbours' lights were off. Yours were not.",
     ],
   },
   "roast-late-sessions": {
@@ -74,7 +74,7 @@ module.exports = {
       "{n} days in a row. The couch has permanently taken your shape.",
       "A {n}-day streak. Gyms would envy your consistency. Wrong venue, though.",
       "{n} consecutive days. At some point it stopped being a habit and became a lifestyle.",
-      "{n} days without a break. Even the films took more days off than you.",
+      "{n} days without a break. Even the movies took more days off than you.",
       "You watched something {n} days straight. The remote is considering unionising.",
       "{n} days in a row. I'd hand you a trophy, but you'd just put it on the couch.",
     ],
@@ -97,7 +97,7 @@ module.exports = {
     lines: [
       "Mostly watched on your phone. There's a beautiful big screen right there, {name}. It misses you.",
       "You do most of your watching on a phone. The TV has started leaving passive-aggressive screensavers.",
-      "{name}, your phone sees more films than the big screen. Somewhere a director feels a chill.",
+      "{name}, your phone sees more movies than the big screen. Somewhere a director feels a chill.",
       "Mostly phone viewing. You've seen epic battles at the size of a postage stamp. Tragic, really.",
       "Phone first, big screen never. The cinematographers send their thoughts and a magnifying glass.",
       "Your phone is your cinema, {name}. The TV is just furniture with ambitions now.",
@@ -133,7 +133,7 @@ module.exports = {
       "{hours} in one go on \"{title}\". You didn't watch it. You moved in.",
       "You once sat through {hours} of \"{title}\" without stopping. The couch still talks about it.",
       "Longest session: {hours}. You didn't stand up once. I'd have checked on you if I could.",
-      "{hours} without a break. Most films ask for two. You gave {hours} and asked for more.",
+      "{hours} without a break. Most movies ask for two. You gave {hours} and asked for more.",
     ],
   },
   "roast-weekday": {
@@ -164,7 +164,7 @@ module.exports = {
     lines: [
       "{n} stories watched. That's a lot of adventures for one hero.",
       "You've been on {n} adventures here. The cartoons think you're the best audience.",
-      "{n} shows and films. Your favourites must be very happy.",
+      "{n} shows and movies. Your favourites must be very happy.",
       "Look at you: {n} stories so far. The heroes say thank you for watching.",
       "{n} adventures. Dragons, robots, rabbits. You've met them all.",
     ],

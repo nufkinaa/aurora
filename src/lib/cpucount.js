@@ -55,7 +55,5 @@ const count = () => detail().count;
 // (two: 3.06x), which on a VPS's slower CPUs is about the film's own speed. Small
 // boxes give the encode every CPU; the server mostly waits.
 const encodeThreads = (n = count()) => (n <= 2 ? 2 : n <= 4 ? n : n - 2);
-// Fewer than the machine has? → the number, else 0 (the callers' "not restricted").
-const restricted = () => { const d = detail(); return d.count < d.machine ? d.count : 0; };
 
-module.exports = { count, restricted, detail, encodeThreads, _internals: { deps, quota, reset: () => { cached = null; } } };
+module.exports = { count, detail, encodeThreads, _internals: { deps, reset: () => { cached = null; } } };

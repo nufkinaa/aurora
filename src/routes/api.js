@@ -13,6 +13,7 @@ const goneTitles = require("../media/gonetitles");
 const availability = require("../media/availability");
 const newEpisodes = require("../media/newEpisodes");
 const identity = require("../media/identity");
+const scores = require("../media/scores");
 // Imports that have to stay inside functions (circular), asked for once
 // instead of on every call — lib/lazy.js has the why.
 // (Three of these ran on EVERY request once a kids profile exists.)
@@ -326,7 +327,7 @@ router.get("/api/server-info", (req, res) => {
     // either. `google` = any of it exists.
     // (lib/googleauth.js: the same pairs — or the test stand-in on a private
     // test instance, lib/googlemock.js.)
-    // googleApp (auth-round): the phone app's Custom Tab flow can run for a
+    // googleApp: the phone app's Custom Tab flow can run for a
     // device that reached the server at THIS host — a real domain (Google
     // allows no IP redirect, and a phone's "localhost" is not this server),
     // or a private test instance's stand-in. The phone uses the code flow
@@ -476,7 +477,7 @@ router.get("/api/xray", async (req, res) => {
   try {
     const rateKeys = String(req.query.keys || "").split(",").map((s) => s.trim()).filter((s) => /^[\w|:-]{1,80}$/.test(s)).slice(0, 4);
     let { type, imdbId, season, episode } = req.query;
-    // The TV asks by LIBRARY id (2026-10-07): an episode's show, its IMDb id
+    // The TV asks by LIBRARY id: an episode's show, its IMDb id
     // and its season/episode are the server's to know, not the remote's.
     if (req.query.itemId) {
       identity.ensureStamped();
@@ -534,6 +535,7 @@ const personCredit = (c, { findLibrary, list = [], row = () => null, kid = null,
   const { kidsAge, ownedHint, ...pub } = c;
   return {
     ...pub,
+    rating: scores.scoreOf(pub),
     inLibrary: lib ? lib.id : null,
     inList,
     watched: !!(r && r.finished),
@@ -748,7 +750,7 @@ const householdRev = (profileId) => { try { return householdLib().instance().sta
 let trends = false;
 const homeWhole = () => `${hero.poolCached().length ? 1 : 0}${(trends = trends || !!discover.trendingCached()) ? 1 : 0}${recsRev() ? 1 : 0}`;
 const homeStamp = (profileId) =>
-  `${libraryStamp()}.${homeWhole()}.${settingsLib().rev}.${profiles.shapeStamp()}.${profileId ? profiles.signalsStamp(profileId) : 0}.${profileId ? householdRev(profileId) : 0}.${profileId ? downloadsLib().moved() : 0}.${dayNumber()}`;
+  `${libraryStamp()}.${homeWhole()}.${settingsLib().rev}.${profiles.shapeStamp()}.${profileId ? profiles.signalsStamp(profileId) : 0}.${profileId ? householdRev(profileId) : 0}.${profileId ? downloadsLib().moved() : 0}.${scores.homeRev(profileId)}.${dayNumber()}`;
 const homeSoft = () => `${librarySoft()}.${hero.poolStamp()}.${availability.stamp()}.${recsRev()}`;
 
 // `?slim=1&type=movie|show`: one kind, and of a title only what a wall of posters draws, sorts and
@@ -760,7 +762,7 @@ const slimEntry = ({ id, type, title, year, cover, backdrop, genres, rating, cer
 const libraryKept = (req, res, next) => {
   const shape = req.query.slim === "1" ? `slim-${kindOf(req) || "all"}` : "";
   const make = () => composeLibrary(req.query.slim === "1", kindOf(req));
-  if (answermemo.begin(req, res, { key: `library|${shape}|${kidKey(req)}|${blurKey(req)}`, ...keptAs(req, { stamp: libraryStamp, soft: librarySoft, make }) })) return;
+  if (answermemo.begin(req, res, { key: `library|${shape}|${kidKey(req)}|${blurKey(req)}`, ...keptAs(req, { stamp: () => `${libraryStamp()}.${scores.libraryRev()}`, soft: librarySoft, make }) })) return;
   next();
 };
 // After waiting its turn: the same answer may have been composed meanwhile
@@ -807,7 +809,7 @@ router.get("/api/library/for", (req, res) => {
 
 // The title's original language (TMDB, through the catalogue's cached meta)
 // and, on a multi-dub file, which audio track is in it — so every player can
-// start on the original by default and name it (elia, 2026-10-07). Cached
+// start on the original by default and name it. Cached
 // meta only, this route is hot; a miss kicks the fetch so the next open has
 // it. An episode asks about its show.
 const { sameLanguage } = require("../lib/lang");
@@ -977,11 +979,9 @@ const sendItem = async (req, res) => {
 };
 
 // ---------- search (src/media/search.js) ----------
-// One ranked answer for the website and the TV app: library, cached catalogue
+// One ranked answer for the website and the apps: library, cached catalogue
 // and live catalogue scored together by how well they match, then a related
-// tail. `v=2` asks for that; without it the answer keeps its old two fields
-// (`results` = library items, `catalog` = cached catalogue hits) for clients
-// from before — in the new order.
+// tail. (Every client sends v=2; nothing reads it.)
 //
 //   GET /api/search?v=2&q=…            what is in memory, at once; `pending`
 //                                      says the catalogue has more to add
@@ -1014,24 +1014,14 @@ const watchedLib = lazy(require, "../media/watched");
 router.get("/api/search/suggest", (req, res) => {
   const q = String(req.query.q || "").slice(0, 80);
   if (!q.trim()) return res.json({ suggestions: [] });
-  if (String(req.query.v || "") === "2") {
-    return res.json({
-      suggestions: searchEngine.suggest(q, { limit: req.query.limit, type: req.query.type, allow: req.kidsAllows || null }),
-    });
-  }
-  // before v2: titles only, padded with genre neighbours
   res.json({
-    suggestions: require("../media/searchindex").suggest(q, {
-      limit: req.query.limit,
-      type: req.query.type, // movies/shows pages suggest their own kind only
-    }),
+    suggestions: searchEngine.suggest(q, { limit: req.query.limit, type: req.query.type, allow: req.kidsAllows || null }),
   });
 });
 
 router.get("/api/search", heavy.middleware(), async (req, res) => {
   const q = String(req.query.q || "").trim().slice(0, 80);
-  const v2 = String(req.query.v || "") === "2";
-  if (v2 && req.query.voice === "1") {
+  if (req.query.voice === "1") {
     try {
       return res.json(await spokenLib().search(String(req.query.q || "").slice(0, 200), {
         wait: req.query.wait === "1",
@@ -1045,9 +1035,8 @@ router.get("/api/search", heavy.middleware(), async (req, res) => {
       return res.status(500).json({ error: "search failed" });
     }
   }
-  if (!q) return res.json(v2 ? { q: "", results: [], related: [], relatedLabel: null, relatedKind: null, anchor: null, pending: false, catalogFailed: false } : { results: [] });
+  if (!q) return res.json({ q: "", results: [], related: [], relatedLabel: null, relatedKind: null, anchor: null, pending: false, catalogFailed: false });
   try {
-    if (!v2) return res.json(searchEngine.legacy(q, { allow: req.kidsAllows || null }));
     res.json(await searchEngine.search(q, {
       wait: req.query.wait === "1",
       ahead: req.query.ahead === "1" && req.query.wait !== "1",
@@ -1160,6 +1149,7 @@ const homeSteps = function* (profileId, kid, slim) {
   const streamMovies = cached ? fit(cached.movies.filter((m) => !m.inLibrary)).map(asStream) : [];
   const streamShows = cached ? fit(cached.shows.filter((m) => !m.inLibrary)).map(asStream) : [];
   const streamAll = [...streamMovies, ...streamShows];
+  const popular = new Set(cached ? [...cached.movies, ...cached.shows].map((m) => m.imdbId) : []);
 
   const ratings = profileId ? profiles.getRatings(profileId) : {};
   const likedGenres = profileId ? profiles.getLikedGenres(profileId) : [];
@@ -1252,6 +1242,8 @@ const homeSteps = function* (profileId, kid, slim) {
         allowKey: kid ? String(kid.maxAge) : "",
         lead: suggest.COUNT - lead.length,
         ready: suggest.canStart,
+        said: lead.map((x) => x.why).filter(Boolean),
+        popular,
       });
       if (engine) lead.push(...engine.lead.map((card) => ({ key: suggest.keyOf(card), why: card.why, card })));
     } catch (e) {
@@ -1263,6 +1255,7 @@ const homeSteps = function* (profileId, kid, slim) {
     lead = suggest.fill(lead, {
       who, day, gone, cardFor, listed, local, streamAll, random: dailyRandom(profileId),
       below: engine ? engine.usedKeys : null, about: { ratings, likedGenres, progress, streamItems, watched },
+      popular, fact: (card, said) => recsLib().factOfCard(card, { allow: may, popular }, said),
     });
   }
   suggest.keep(who, day, lead);
@@ -1289,13 +1282,13 @@ const homeSteps = function* (profileId, kid, slim) {
   const recent = [...movies, ...fit(hero.poolCached()), ...streamMovies].filter((i) => i.type === "movie" && (i.year >= thisYear - 1 || availability.isUpcoming(i)));
 
   const shelves = [...themes, ...homerows.genreShelves([...local, ...streamAll], likedGenres, { scoreOf: engine && engine.scoreOf })];
-  const popular = streamMovies.length > streamShows.length ? streamMovies.flatMap((m, i) => [m, streamShows[i]]) : streamShows.flatMap((s, i) => [streamMovies[i], s]);
+  const byTurns = streamMovies.length > streamShows.length ? streamMovies.flatMap((m, i) => [m, streamShows[i]]) : streamShows.flatMap((s, i) => [streamMovies[i], s]);
   const rows = homerows.compose([
     ...mine,
     picked,
     why,
     () => ({ id: "new-movies", title: "New movies", items: recent.filter((i) => scanner.findById(i.id) || availability.isReleased(i)).sort((a, b) => since(b) - since(a) || b.year - a.year) }),
-    { id: "trending-stream", title: "Popular now", items: popular.filter(Boolean) },
+    { id: "trending-stream", title: "Popular now", items: byTurns.filter(Boolean) },
     shelves[0],
     other,
     shelves[1],
@@ -1314,10 +1307,12 @@ const homeSteps = function* (profileId, kid, slim) {
   // of caution about changing the live app underneath the household; the
   // consumers turned out to all read seasons from /api/item/:id.
   const strip = slim ? tvStrip : cardStrip;
-  return {
-    hero: suggest.cardsOf(lead, recsLib().lengthOf).map((i) => strip(i, { synopsis: true })),
-    rows: rows.map((r) => ({ ...r, items: r.items.map((i) => strip(i)) })),
+  const home = {
+    hero: suggest.cardsOf(lead, recsLib().lengthOf).map((i) => scores.scored(strip(i, { synopsis: true }))),
+    rows: rows.map((r) => ({ ...r, items: r.items.map((i) => scores.scored(strip(i))) })),
   };
+  scores.onHome(profileId, [...home.hero, ...home.rows.flatMap((r) => r.items)]);
+  return home;
 };
 // (for the pictures: nothing when what Home is built from has not moved since `last`
 // was told, nor for a child's, whose Home needs a request to know its limit)
@@ -1331,10 +1326,9 @@ artaheadLib().init({
   },
 });
 
-// Card-sized entries for the web's home rows. Measured 2026-08-23: the
-// default response was 367.5 KB raw, of which 140 KB was `subtitles` arrays,
-// 78 KB full synopses and ~90 KB player-only URLs — none of it rendered by a
-// card (the detail page and the player both fetch /api/item themselves).
+// Card-sized entries for the web's home rows. Whole items are
+// 367 KB, of which 140 KB `subtitles` arrays, 78 KB full synopses and ~90 KB
+// player-only URLs — none of it rendered by a card (the detail page and the player both fetch /api/item themselves).
 // Torrent resume entries are the exception and pass through WHOLE: their
 // stored play-meta is the only copy the player can resume a stream from.
 // The hero keeps its synopsis — it's the one place home prints one.
@@ -1344,7 +1338,7 @@ const cardStrip = (i, { synopsis = false } = {}) => {
   if (typeof i.id === "string" && i.id.startsWith("torrent|")) return i;
   const {
     seasons, subtitles, audio, video, extras, files,
-    url, videoUrl, downloadUrl, hlsUrl, transcodeBase, transcodeV,
+    url, videoUrl, downloadUrl, transcodeBase, transcodeV,
     synopsis: syn,
     ...rest
   } = i;
@@ -1369,10 +1363,10 @@ const tvStrip = (i) => {
   if (!i) return i;
   const { seasons, subtitles, audio, video, extras, audioTracks, ...rest } = i;
   if (typeof i.id === "string" && i.id.startsWith("torrent|")) return rest;
-  const { files, url, videoUrl, downloadUrl, hlsUrl, transcodeBase, transcodeV, ...card } = rest;
+  const { files, url, videoUrl, downloadUrl, transcodeBase, transcodeV, ...card } = rest;
   return card;
 };
 
-router._internals = { slimEntry, homeStamp, libraryStamp, kidsFor, mayFor, kidsGate, kidsCertOf, kidsSession: kidsDeps.session, tvStrip, cardStrip, personCredit };
+router._internals = { slimEntry, homeStamp, kidsFor, mayFor, kidsGate, kidsCertOf, kidsSession: kidsDeps.session, tvStrip, cardStrip, personCredit };
 
 module.exports = router;

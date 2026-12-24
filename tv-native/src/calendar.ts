@@ -37,10 +37,10 @@ export type CalendarEntry = {
   /** what a press opens — the shared openItem's card shape */
   item: HeroItem;
 };
-export type CalendarDay = {day: string; label: string; date: string | null; items: CalendarEntry[]};
+type CalendarDay = {day: string; label: string; date: string | null; items: CalendarEntry[]};
 /** One day of the month grid: its heading ("Today" + "9 Nov", "Fri 28 Nov" + null) and its releases. */
 type CalendarGridDay = {label: string; date: string | null; items: CalendarEntry[]};
-export type CalendarMonth = {key: string; month: string; year: string; label: string; first: string; last: string; count: number; line: string | null};
+type CalendarMonth = {key: string; month: string; year: string; label: string; first: string; last: string; count: number; line: string | null};
 /** The month grid (server 1.15.27+): every day of the months a person can page through. */
 export type CalendarGrid = {
   v: number;
@@ -100,7 +100,7 @@ export type CalendarCell = {key: string; n: number; inMonth: boolean; past: bool
 
 const DAY_MS = 86400000;
 const keyMs = (key: string) => Date.parse(`${key}T00:00:00.000Z`);
-export const addDays = (key: string, n: number) => new Date(keyMs(key) + n * DAY_MS).toISOString().slice(0, 10);
+const addDays = (key: string, n: number) => new Date(keyMs(key) + n * DAY_MS).toISOString().slice(0, 10);
 export const monthOf = (key: string) => key.slice(0, 7);
 const weekday = (key: string) => new Date(keyMs(key)).getUTCDay(); // 0 Sunday
 

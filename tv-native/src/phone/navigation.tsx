@@ -24,7 +24,7 @@ import {useLinks} from './links';
 import {afterOfflinePlay} from './offline/lifecycle';
 import OfflinePill from './offline/OfflinePill';
 import {useAway} from './offline/reach';
-import {trailScreen} from '../trail'; // [report trail]
+import {trailScreen} from '../trail';
 import {colors, motion} from './theme';
 
 // The saved copy on screen (the offline player); leaving it, "Keep the next episode ready" (off
@@ -58,7 +58,7 @@ const SCREENS = {
   Settings: () => require('./screens/Settings').default,
   Downloads: () => require('./screens/Downloads').default,
   Household: () => require('./screens/Household').default,
-  Franchise: () => require('./screens/Franchise').default, // [franchise] Watch in order
+  Franchise: () => require('./screens/Franchise').default, // Watch in order
   Calendar: () => require('./screens/Calendar').default,
   Remote: () => require('./screens/Remote').default,
   Browse: () => require('./screens/Browse').default,
@@ -136,7 +136,7 @@ export default function PhoneNavigator() {
         onStateChange={() => {
           const r = arrived();
           if (!r) return;
-          trailScreen('phone', r); // [report trail]
+          trailScreen('phone', r);
           onPlayRoute(r);
         }}>
         <Stack.Navigator

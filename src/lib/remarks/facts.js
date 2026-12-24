@@ -3,8 +3,7 @@
 // profile for CACHE_MS, so a visit to Home never scans the history.
 "use strict";
 const { wallOf } = require("../wallclock");
-// (\p{L}, not a-z: otherwise every Hebrew title folds to "" and so to each other)
-const norm = (s) => String(s || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+const { allWordsOf: norm } = require("../util");
 
 const DAY = 86400000;
 const CACHE_MS = 5 * 60 * 1000;
@@ -14,7 +13,7 @@ const GENRE_WORD = {
   horror: "horror", comedy: "comedy", drama: "drama", action: "action", animation: "animation",
   documentary: "documentaries", thriller: "thrillers", crime: "crime", "science fiction": "sci-fi",
   "sci-fi": "sci-fi", fantasy: "fantasy", romance: "romance", reality: "reality TV", mystery: "mystery",
-  adventure: "adventure", war: "war films", western: "westerns", anime: "anime", "reality-tv": "reality TV",
+  adventure: "adventure", war: "war movies", western: "westerns", anime: "anime", "reality-tv": "reality TV",
 };
 
 const SHOW_RE = /\s*·\s*S\d+\s*E\d+.*$/i;

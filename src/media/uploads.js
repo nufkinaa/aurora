@@ -807,5 +807,5 @@ const resume = async () => {
 
 module.exports = {
   list, get, createUpload, writeChunk, createLink, cancel, retry, dismiss, resume,
-  _internals: { cleanName, cleanYear, parseLink, readHtmlAnswer, subSuffix, destinationFor, rootFor, roomFor, floorFor, hosts, store, jobs, live, inside, NOT_SHARED },
+  _internals: { cleanName, parseLink, readHtmlAnswer, subSuffix, destinationFor, rootFor, hosts, store, jobs, live, NOT_SHARED },
 };

@@ -71,7 +71,6 @@ before(async () => {
     { id: "dlaaaaaaaaa2", title: "Newer Pull", type: "movie", status: "done", at: iso(1), doneAt: iso(0.5), sizeBytes: 3 * 1024 ** 3 },
   ]));
   S = H.S;
-  const config = S("config");
   scanner = S("media/scanner");
   inuse = S("lib/inuse");
   profiles = S("profiles");

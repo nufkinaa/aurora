@@ -280,7 +280,7 @@ export const cancelJob = (id) => {
   if (j && j.state === "paused" && j.quality) api.offlineCancel(id, j.audio ? `${j.quality}~a${j.audio}` : j.quality, playsQ()).catch(() => {});
   if (j && j.state !== "queued") isSaved(id).then((done) => { if (!done) { stopBackground(id).catch(() => {}); dropUnfinished(id).catch(() => {}); } }).catch(() => {});
 };
-// Pause (2026-11-10 round 2, for the screens): a save stops and KEEPS what it
+// Pause: a save stops and KEEPS what it
 // has saved — "paused", why "user"; it does not carry on by itself (only
 // Resume = retryJob(id) does). A queued one is paused the same way.
 const pausing = new Set();
@@ -489,7 +489,7 @@ const saveOne = async (item, onProgress, choose, signal) => {
     throw e;
   }
   if (!options.length) throw new Error("the server can't make an offline copy of this file (no ffmpeg, and it isn't playable as it is)");
-  // ONE sound per copy (2026-11-10 round 2): when the file has several, the
+  // ONE sound per copy: when the file has several, the
   // size sheet shows them (options.audio) with the person's language picked
   // (options.chosenAudio — the sheet may change it)
   options.audio = sounds && sounds.length > 1 ? sounds : [];
@@ -1205,12 +1205,10 @@ export const registerWorker = () => {
 // One in-memory index of this device's copies, so a shelf asks for every card without an
 // IndexedDB trip:
 //   savedNow(id)  -> true | false
-//   stateOf(id)   -> "saved", a job's state, "waiting" (a wish) or null
 //   onIndex(fn)   -> unsubscribe
 const index = new Map(); // id -> a copy's summary (slim below)
 let indexReady = false;
 const indexSubs = new Set();
-const wishStates = new Map(); // library id, or "imdb|season|episode" -> wish state (offlineWish.js tells)
 const slim = (it) => ({
   id: it.id, title: it.title, showId: it.showId || null, showTitle: it.showTitle || null, season: it.season ?? null, episode: it.episode ?? null,
   sizeBytes: it.sizeBytes || 0, quality: it.quality || null, audioLang: it.audioLang || null, profileId: it.profileId || null, kids: !!it.kids, age: it.age ?? null,
@@ -1250,62 +1248,7 @@ export const refreshIndex = async () => {
 if (channel) channel.onmessage = () => { refreshIndex().catch(() => {}); };
 if (typeof window !== "undefined" && available()) refreshIndex().catch(() => {});
 export const savedNow = (id) => index.has(id);
-export const stateOf = (id) => {
-  const j = jobs.get(id);
-  if (j && j.state) return j.state;
-  if (index.has(id)) return "saved";
-  return wishStates.get(id) || null;
-};
 export const onIndex = (fn) => { indexSubs.add(fn); return () => indexSubs.delete(fn); };
-// (offlineWish.js tells this device's wishes)
-let lastWishes = [];
-export const _noteWishList = (list) => {
-  lastWishes = list || [];
-  wishStates.clear();
-  for (const w of lastWishes) {
-    const st = w.state === "failed" ? "failed" : "waiting";
-    if (w.libraryId) { if (!index.has(w.libraryId)) wishStates.set(w.libraryId, st); }
-    if (w.imdbId) wishStates.set(`${w.imdbId}|${w.season ?? ""}|${w.episode ?? ""}`, st);
-  }
-  tellIndex();
-};
-
-// Everything on this device, live. watchSaves(fn) -> unsubscribe; fn(rows) at once and whenever
-// anything moves:
-//   { id, kind, title, showTitle, season, episode, cover, state, pct (0..1),
-//     bytes, totalBytes, speed (bytes/s), eta (s), note, error, quality }
-//   kind: "save" (under way or stopped), "copy" (here), "wish" (not on the server)
-const rowsNow = () => {
-  const rows = [];
-  for (const j of listJobs()) {
-    const it = j.item || {};
-    const total = j.size || 0;
-    rows.push({
-      id: j.id, kind: "save", title: j.title || it.title || "", showTitle: it.showTitle || null, season: it.season ?? null, episode: it.episode ?? null, cover: j.cover || it.cover || null,
-      state: j.state, pct: j.pct || 0, bytes: total ? Math.round((j.pct || 0) * total) : 0, totalBytes: total, speed: j.speed || 0, eta: j.eta || 0,
-      note: j.note || "", error: j.error || null, quality: j.quality || null,
-    });
-  }
-  const busy = new Set(rows.map((r) => r.id));
-  for (const it of index.values()) {
-    if (busy.has(it.id)) continue;
-    rows.push({ id: it.id, kind: "copy", title: it.title, showTitle: it.showTitle, season: it.season, episode: it.episode, cover: it.cover, state: "saved", pct: 1, bytes: it.sizeBytes, totalBytes: it.sizeBytes, speed: 0, eta: 0, note: "", error: null, quality: it.quality, audioLang: it.audioLang, profileId: it.profileId, kids: it.kids });
-  }
-  for (const w of lastWishes) {
-    if (w.state === "ready" && w.libraryId && (busy.has(w.libraryId) || index.has(w.libraryId))) continue;
-    rows.push({ id: `wish:${w.id}`, wishId: w.id, kind: "wish", title: w.title || "", showTitle: w.showTitle || null, season: w.season ?? null, episode: w.episode ?? null, cover: w.poster || null, state: w.state === "failed" ? "failed" : "waiting", scope: w.scope, pct: 0, bytes: 0, totalBytes: 0, speed: 0, eta: 0, note: w.note || "", error: w.error || null, quality: w.quality });
-  }
-  return rows;
-};
-export const watchSaves = (fn) => {
-  let t = null;
-  const send = () => { t = null; try { fn(rowsNow()); } catch {} };
-  const soon = () => { if (!t) t = setTimeout(send, 0); };
-  const a = onJobs(soon);
-  const b = onIndex(soon);
-  send();
-  return () => { a(); b(); if (t) clearTimeout(t); };
-};
 
 // Is this copy watched to the end? The server's rule: past 95 %, or marked
 // watched — from the app's history, or minutes watched here with no server.

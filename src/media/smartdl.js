@@ -222,4 +222,4 @@ const ahead = async (profile, { imdbId, anchor, depth = 2, kind = null, now = Da
   return { title: m.title, episodes: out };
 };
 
-module.exports = { onProgress, episodeOf, ahead, _internals: { nextEpisode, pickSource, episodeOf, farEnough, tried, START_S, TRIAL_SHARE, FEW } };
+module.exports = { onProgress, episodeOf, ahead, _internals: { nextEpisode, pickSource, episodeOf, farEnough, tried } };

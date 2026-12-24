@@ -11,7 +11,7 @@ export const photoAnswer = (text: string): string | null => {
 };
 
 export type SessionRow = {key: string; kind?: string; current?: boolean; lastSeenAt?: number; device?: {device?: string | null; os?: string | null; browser?: string | null} | string | null};
-export type DeviceLine = {label: string; keys: string[]; at: number; current: boolean};
+type DeviceLine = {label: string; keys: string[]; at: number; current: boolean};
 const real = (s?: string | null) => (s && s !== 'Other' ? s : '');
 const nameOf = ({device: d, kind}: SessionRow): string => {
   const known = d && typeof d === 'object' ? d : {};

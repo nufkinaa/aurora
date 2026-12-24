@@ -491,6 +491,22 @@ const claimOwnership = (dir) => {
   ownerCache.delete(abs);
   return file;
 };
+// The same for a server that starts: a claim that could not be written (a full disk) is said, and tried
+// again until it can be. (Not one that is refused: while another server has the folder, waiting for it
+// to stop would take the folder from it when it is only being restarted.)
+const claimWhenPossible = (dir, everyMs = 30000) => {
+  let said = "";
+  const go = () => {
+    try {
+      claimOwnership(dir);
+      if (said) console.log("[store] the data folder is this server's now");
+    } catch (e) {
+      if (e.message !== said) console.error("[store]", (said = e.message));
+      if (e.code) setTimeout(go, everyMs).unref();
+    }
+  };
+  go();
+};
 const releaseOwnership = () => {
   if (!ownedDir) return;
   const file = path.join(ownedDir, OWNER_FILE);
@@ -1422,8 +1438,8 @@ process.on("exit", releaseOwnership);
 
 module.exports = {
   JsonStore, FileWriter, flushAll, writePending, beforeFlushAll, ownSignals, atomicWriteSync, readChecked, md5,
-  claimOwnership, foreignOwnerOf, OWNER_FILE,
+  claimOwnership, claimWhenPossible, foreignOwnerOf, OWNER_FILE,
   status, inSafeMode, leaveSafeMode, announceRecoveries, acknowledgeRecoveries, recoverySentence,
   REBUILDABLE, SHAPES, SQLITE_STORES,
-  _internals: { instances, io, aio, kindFor, readRecoveries, partsOf, SLICE_FROM, setBackupLookup: (fn) => { backupLookup = fn; }, DEBOUNCE_MS, GOOD_EVERY_MS, RETRY_LATER_MS },
+  _internals: { instances, io, aio, kindFor, readRecoveries, partsOf, setBackupLookup: (fn) => { backupLookup = fn; }, DEBOUNCE_MS, GOOD_EVERY_MS, RETRY_LATER_MS },
 };

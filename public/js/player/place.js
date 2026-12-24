@@ -162,7 +162,7 @@ export const addPlace = (player) => {
     updateScrubber();
   });
 
-  // Real watch time (docs/watch-time.md): the clock adds only what PLAYED, each report carries
+  // Real watch time: the clock adds only what PLAYED, each report carries
   // it, and the server credits no more than that.
   const watchClock = createWatchClock();
   const reallyPlaying = () => !video.paused && !video.seeking && !video.ended && video.readyState >= 3;

@@ -97,4 +97,4 @@ const _reset = () => {
   running = 0; queue.length = 0; failsInARow = 0; recent.length = 0;
 };
 
-module.exports = { suspend, resume, status, WIN_AT_ONCE, WIN_SUSPENDS_PER_MIN, WIN_FAILS_OFF, _internals: { deps, WIN_SRC, _reset } };
+module.exports = { suspend, resume, status, WIN_AT_ONCE, WIN_SUSPENDS_PER_MIN, WIN_FAILS_OFF, _internals: { deps, _reset } };

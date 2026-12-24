@@ -106,4 +106,4 @@ const active = (lookup, now = Date.now()) => {
 const rev = () => store.rev;
 const list = () => ({ ...data() });
 
-module.exports = { pin, unpinId, moved, elsewhere, active, rev, list, norm, _internals: { store } };
+module.exports = { pin, unpinId, moved, elsewhere, active, rev, list, norm };

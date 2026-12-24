@@ -24,7 +24,7 @@ import {tvLook} from '../play/wrapped/look';
 import YearPage, {Come, picturesOf, Standing} from '../play/wrapped/Pages';
 import Stage from '../play/wrapped/Stage';
 import {useShow, useYear} from '../play/wrapped/useShow';
-import {uiHit} from '../telemetry'; // [analytics]
+import {uiHit} from '../telemetry';
 import theme, {useTvMetrics} from '../theme';
 import {useRouteShown} from '../useRouteShown';
 
@@ -80,15 +80,15 @@ export default function Wrapped({navigation}: NativeStackScreenProps<RootStackPa
         if (pressMovedFocus()) return;
         switch (evt.eventType) {
           case 'right':
-            uiHit('story.next'); // [analytics]
+            uiHit('story.next');
             next();
             break;
           case 'left':
-            if (prev()) uiHit('story.prev'); // [analytics]
+            if (prev()) uiHit('story.prev');
             break;
           case 'playPause':
             if (!calm) {
-              uiHit('story.pause'); // [analytics]
+              uiHit('story.pause');
               setHeld(h => !h);
             }
             break;
@@ -113,7 +113,7 @@ export default function Wrapped({navigation}: NativeStackScreenProps<RootStackPa
           detail="Check your connection, or give it a moment."
           edgeLeft={false}
           onAction={() => {
-            uiHit('wrapped.retry'); // [analytics] (the state's own key is "state.action")
+            uiHit('wrapped.retry'); // (the state's own key is "state.action")
             ask();
           }}
         />

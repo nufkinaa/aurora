@@ -13,13 +13,7 @@ const fs = require("fs");
 const path = require("path");
 const { spawnSync } = require("child_process");
 const assert = require("node:assert/strict");
-const { suite, player, shot } = require("./helpers");
-
-const ffmpegPath = () => {
-  const win = process.platform === "win32";
-  const r = spawnSync(win ? "where" : "which", [win ? "ffmpeg.exe" : "ffmpeg"], { encoding: "utf-8" });
-  return process.env.FFMPEG_PATH || (r.stdout || "").split(/\r?\n/)[0].trim();
-};
+const { suite, findFfmpeg, player, shot } = require("./helpers");
 
 const FILMS = { he: "Quiet Harbour (2037)", en: "Loud Valley (2038)" };
 const DUR = 120;
@@ -48,7 +42,7 @@ const ui = suite({
   server: { env: { AURORA_AI_MOCK: "1" } },
   setup: async (srv) => {
     const cache = path.join(__dirname, ".cache", "subai");
-    for (const t of Object.values(FILMS)) fs.cpSync(build(cache, ffmpegPath(), t), path.join(srv.library.movies, t), { recursive: true });
+    for (const t of Object.values(FILMS)) fs.cpSync(build(cache, findFfmpeg(), t), path.join(srv.library.movies, t), { recursive: true });
     await srv.api.rescan();
     const deadline = Date.now() + 60000;
     srv.films = {};

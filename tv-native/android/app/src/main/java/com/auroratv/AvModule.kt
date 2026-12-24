@@ -29,44 +29,29 @@ import java.util.concurrent.FutureTask
 import kotlin.concurrent.thread
 
 /**
- * PICTURE AND SOUND ("AuroraAv", TV round 2026-10-19; tv-native/src/av.ts).
+ * Picture and sound ("AuroraAv"; tv-native/src/av.ts).
  *
- *  - getCapabilities(): what this box can play, for the server's play decision
- *    (src/media/playpath.js): its HARDWARE video decoders with their profiles,
- *    largest size and frame rate (MediaCodecList — software decoders are left
- *    out: a TV's cores do not keep up with them); the Dolby Vision profiles it
- *    decodes; what the screen shows as HDR (Display.HdrCapabilities); the audio
- *    it decodes (every decoder, software ones included — sound is cheap); the
- *    bitstreams the TV / soundbar takes as they are — asked of media3's own
- *    AudioCapabilities, so the answer IS the one ExoPlayer acts on when it
- *    decides to pass a track through; and the screen's modes.
- *  - watchOutputs(): "AuroraAvOutputs" once the screen or the sound output has
- *    changed and been quiet for a moment (a TV that woke up after its box, a
- *    soundbar switched on): the capabilities are worth reading again.
- *  - matchFrameRate(fps, waitMs, settleMs): the screen to the mode that shows
- *    the film without judder (ModePick.kt), by the activity window's
- *    preferredDisplayModeId. WHY THAT AND NOT Surface.setFrameRate: on Android
- *    11+ ExoPlayer already calls Surface.setFrameRate(fps, FIXED_SOURCE,
- *    CHANGE_FRAME_RATE_ONLY_IF_SEAMLESS) on its own surface — and on an HDMI
- *    TV a refresh change is never seamless, so that alone never switches
- *    anything. CHANGE_FRAME_RATE_ALWAYS (Android 12+) would, but only through
- *    ExoPlayer's private surface and only when the system's "match content
- *    frame rate" setting allows it, and it switches whenever the player
- *    pleases — mid-start, after the picture is up. The window's preferred mode
- *    is asked for BEFORE the film is handed to the player; the promise
- *    resolves once the display says it changed (DisplayListener) plus
- *    `settleMs` and the TV takes the sound it took before, or after `waitMs`
- *    whatever happened: the blackout (1–3 s on most TVs) falls on the loading
- *    screen, never over the picture or the first words. One switch per film;
- *    none at all when the screen already shows the rate (30 on 60 Hz) or has
- *    no mode that fits.
- *  - restoreFrameRate(delayMs): no preferred mode again (the system's own),
- *    after `delayMs` — cancelled by a match asked meanwhile, so the next
- *    episode at the same rate does not blink twice.
- *  - setPassthrough(on): "Surround sound: Stereo only" — react-native-video's
- *    audio sink (patches/react-native-video+6.19.2.patch) reads this when it
- *    is built and, when off, gets the plain-stereo capabilities instead of
- *    the TV's.
+ *  - getCapabilities(): what this box can play, for the server's play decision (src/media/playpath.js): its
+ *    hardware video decoders with their profiles, largest size and frame rate (MediaCodecList; a TV's cores do not
+ *    keep up with software ones); the Dolby Vision profiles it decodes; what the screen shows as HDR
+ *    (Display.HdrCapabilities); the audio it decodes (software decoders included, sound is cheap); the bitstreams
+ *    the TV / soundbar takes as they are, asked of media3's own AudioCapabilities, so the answer is the one
+ *    ExoPlayer acts on; and the screen's modes.
+ *  - watchOutputs(): "AuroraAvOutputs" once the screen or the sound output has changed and been quiet for a moment
+ *    (a TV that woke up after its box, a soundbar switched on): the capabilities are worth reading again.
+ *  - matchFrameRate(fps, waitMs, settleMs): the screen to the mode that shows the film without judder
+ *    (ModePick.kt), by the activity window's preferredDisplayModeId. Not by Surface.setFrameRate: ExoPlayer calls
+ *    that itself with CHANGE_FRAME_RATE_ONLY_IF_SEAMLESS, and on an HDMI TV a refresh change is never seamless;
+ *    CHANGE_FRAME_RATE_ALWAYS would switch after the picture is up. The window's preferred mode is asked for before
+ *    the film is handed to the player; the promise resolves once the display says it changed (DisplayListener) plus
+ *    `settleMs` and the TV takes the sound it took before, or after `waitMs` whatever happened: the blackout (1–3 s
+ *    on most TVs) falls on the loading screen. One switch per film; none when the screen already shows the rate
+ *    (30 on 60 Hz) or has no mode that fits.
+ *  - restoreFrameRate(delayMs): no preferred mode again (the system's own), after `delayMs`; a match asked meanwhile
+ *    cancels it, so the next episode at the same rate does not blink twice.
+ *  - setPassthrough(on): "Surround sound: Stereo only". react-native-video's audio sink
+ *    (patches/react-native-video+6.19.2.patch) reads this when it is built and, when off, gets the plain-stereo
+ *    capabilities instead of the TV's.
  */
 class AvModule(private val ctx: ReactApplicationContext) : ReactContextBaseJavaModule(ctx) {
   override fun getName() = "AuroraAv"
@@ -367,10 +352,9 @@ class AvModule(private val ctx: ReactApplicationContext) : ReactContextBaseJavaM
   }
 
   // ------------------------------------------------------------ the player's own numbers
-  // Streaming round 3 (the server's tuning, playback/tuning.ts): read inside
-  // react-native-video's patch at the moment they matter — the fast start when
-  // a start waits, the silent-body timeout on each answer, the buffer level on
-  // each progress event. Clamped here as well as in the app.
+  // The server's tuning (playback/tuning.ts), read inside react-native-video's patch at the moments it matters: the
+  // fast start when a start waits, the silent-body timeout on each answer, the buffer level on each progress event.
+  // Clamped here as well as in the app.
   @ReactMethod
   fun setPlayerTuning(fastStartMs: Double, fastStartRatioPct: Double, bodyTimeoutMs: Double, realBuffer: Boolean, bufferCap: Boolean) {
     System.setProperty("aurora.start.fastMs", fastStartMs.toLong().coerceIn(0L, 5000L).toString())

@@ -31,9 +31,9 @@ export function useFirstField(wanted = true) {
   return field;
 }
 /** The button that does nothing but that: Cancel, Not now. */
-export function CloseBtn({onPress, ...p}: React.ComponentProps<typeof Btn>) {
+export function CloseBtn(p: Omit<React.ComponentProps<typeof Btn>, 'onPress'>) {
   const close = useCloseSheet();
-  return <Btn {...p} onPress={() => close(onPress)} />;
+  return <Btn {...p} onPress={() => close()} />;
 }
 
 type Props = {

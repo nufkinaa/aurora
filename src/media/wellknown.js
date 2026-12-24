@@ -10,6 +10,7 @@ const path = require("path");
 const config = require("../config");
 const { JsonStore } = require("../lib/jsonstore");
 const { plainText } = require("../lib/htmltext");
+const scores = require("./scores");
 
 const V = 1;
 const DEPTH = { movie: 3000, series: 2000 };
@@ -93,6 +94,7 @@ const refresh = ({ pause = PAUSE_MS, depth = DEPTH, fetchPage: page = fetchPage 
     if (news && out.length >= Math.max(200, old.length / 2)) {
       s.data.v = V;
       s.data.titles = out;
+      for (const t of out) scores.note(t.type, t.imdbId, t.rating);
       if (whole) s.data.at = Date.now(); // (not whole: still due, later the same day)
       version++;
     }
@@ -144,4 +146,4 @@ const start = ({ first = 3 * 60 * 1000, every = 3600 * 1000 } = {}) => {
   if (timer.unref) timer.unref();
 };
 
-module.exports = { all, stamp, refresh, start, due, _internals: { fromMeta, DEPTH, useStore: (s) => { store = s; version++; } } };
+module.exports = { all, stamp, refresh, start, due, _internals: { fromMeta, useStore: (s) => { store = s; version++; } } };

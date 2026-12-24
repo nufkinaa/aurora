@@ -125,7 +125,7 @@ const subscribe = () => {
     ownDeviceId: announced ? deviceId() : null,
     // this browser's own id, also on a phone that is only a remote: the TV
     // says "Controlled from …" once per remote, and two iPhones of one
-    // person carry the same words (Mi TV pass 2026-10-20)
+    // person carry the same words
     remoteId: deviceId(),
     label: deviceWord(),
   });

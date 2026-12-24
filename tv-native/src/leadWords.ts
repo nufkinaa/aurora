@@ -3,6 +3,21 @@
 import type {HeroItem} from './api';
 import {lengthWords} from './when';
 
+/**
+ * A text from outside, as a browser would show it: Cinemeta sends "Josh O&apos;Connor", TMDB two spaces where a
+ * dash was. `<Text>` shows both as they are. (The five signs that occur, no general decoder.)
+ */
+export const plainText = (t?: string | null) => (t && /&|\s\s/.test(t) ? decoded(t) : t || '');
+const decoded = (t: string) =>
+  t
+    .replace(/&apos;|&#39;/g, "'")
+    .replace(/&quot;/g, '"')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/\s+/g, ' ');
+
 export const imdbOf = (i: HeroItem): string | null => (/tt\d+/.exec(`${i.imdbId || ''} ${i.seriesKey || ''}`) || [null])[0];
 export const nameOf = (i: HeroItem): string => String(i.showTitle || i.title || '');
 
@@ -12,7 +27,7 @@ export const pickWords = (i: HeroItem) => ({
   why: i.why || null,
   score: i.rating ? String(i.rating) : null,
   facts: [i.year ? String(i.year) : null, i.type === 'show' ? 'Show' : i.duration ? lengthWords(i.duration) : null, i.genres?.[0]].filter(Boolean) as string[],
-  story: i.synopsis || null,
+  story: plainText(i.synopsis) || null,
 });
 
 /** The file a film plays from at once, or null: a show, and a title that is not here, open their page. */

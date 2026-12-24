@@ -536,10 +536,8 @@ const OPS = {
 if (require.main === module) {
   let args;
   try { args = JSON.parse(process.argv[2] || "{}"); } catch { args = {}; }
-  // for tests: a drive that never answers; with AURORA_DRIVES_FAKE_HANG_SWITCH, only
-  // while that file exists
-  const hangOn = () => !process.env.AURORA_DRIVES_FAKE_HANG_SWITCH || fs.existsSync(process.env.AURORA_DRIVES_FAKE_HANG_SWITCH);
-  if (process.env.AURORA_DRIVES_FAKE_HANG && String(args.path || args.dir || (args.paths || [])[0] || (args.dirs || [])[0] || "").startsWith(process.env.AURORA_DRIVES_FAKE_HANG) && hangOn()) {
+  // for tests: a drive that never answers
+  if (process.env.AURORA_DRIVES_FAKE_HANG && String(args.path || args.dir || (args.paths || [])[0] || (args.dirs || [])[0] || "").startsWith(process.env.AURORA_DRIVES_FAKE_HANG)) {
     setInterval(() => {}, 1 << 30);
   } else {
     const fail = (e) => ({ ok: false, error: `${(e && e.code) || ""} ${(e && e.message) || e}`.trim() });
@@ -553,4 +551,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { OPS, io, TEST_FILE };
+module.exports = { OPS, TEST_FILE };

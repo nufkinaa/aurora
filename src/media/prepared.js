@@ -332,5 +332,5 @@ const start = async (job, { threads = 0 } = {}) => {
 
 module.exports = {
   get DIR() { return DIR; }, list, usedBytes, ready, forItem, fileFor, remove, reconcile, freeBytes, start, stallAfter, cutShort, CUT_SHORT, indexRoom, NO_ROOM, sourceOf, keyOf,
-  _internals: { argsFor, fileName, seams, theStore, setStore: (s) => { store = s; }, files, setDir: (d) => { DIR = d; store = null; } },
+  _internals: { argsFor, fileName, seams, theStore, files, setDir: (d) => { DIR = d; store = null; } },
 };

@@ -92,7 +92,7 @@ const SEGMENTS = new Set((
   "kids kids-pin library link lock loved login logout logs mark me meta netprobe next-episode offline options overview party password pending people " +
   "perf-mark person ping play-mark poll popular poster preferences prepare probe profile-requests profile-token profiles progress proxy push " +
   "rating recommend reject remark report reports rescan restart run runs search searches seen segments server server-info sessions settings signin " +
-  "signout-everywhere signup similar sources start state status still stream sub subtitle subtitles suggest summary taste telemetry titles today torrent " +
+  "signout-everywhere signup similar sources start state status still stream sub subtitle subtitles suggest summary taste telemetry titles torrent " +
   "torrents trailer transcode tv-app unban unlock update update-check upnext-dismiss usage video watchlist web web-callback web-finish " +
   "web-start websub wrapped xray errors " +
   "clipwave tokens net apply undo http2 http3 " + // the Clipwave API and the admin's keys for it (routes/clipwave.js, docs/clipwave-api.md)
@@ -100,7 +100,7 @@ const SEGMENTS = new Set((
   "child-mode forgot off " + // children mode, per account: /api/profiles/:id/child-mode[/off|/forgot], /api/admin/profiles/:id/child-mode (docs/children-mode.md)
   "scrub " + // the progress bar's preview pictures: /api/scrub/:id, /img/scrub/:id/:n.jpg (media/scrubsprites.js)
   "bye tuning tv keyframes " + // (/api/tv/keyframes/:id, lib/tvkeys.js)
-  "presence watched watch-history " + // /api/presence/bye, /api/profiles/:id/watched, the player's goodbye beacon (/stream/transcode/:id/jit/bye), /api/tv/tuning
+  "presence watched " + // /api/presence/bye, /api/profiles/:id/watched, the player's goodbye beacon (/stream/transcode/:id/jit/bye), /api/tv/tuning
   "air airplay " + // AirPlay links (/air/:token/stream/…, /api/airplay/link, /stream/airplay/:id/…)
   "watch-history " + // what you have watched, and forgetting it (/api/profiles/:id/watch-history)
   "told " + // a report marked fixed, told to who sent it (/api/profiles/:id/reports/told)
@@ -123,7 +123,6 @@ const SEGMENTS = new Set((
   "drives use new-downloads test keep-fast stop-using tune preview revert " + // storage drives (/api/admin/drives, …/use, …/new-downloads, …/test, …/keep-fast, …/stop-using, …/tune, …/tune/preview, …/tune/revert — lib/drives)
   "overnight prepared " + // the overnight preparation (/api/admin/overnight, …/settings, …/run, /stream/prepared/:id — media/overnight.js)
   "uploads chunk retry " +
-  "watch-history " + // what a person has watched, one line or all of it off (/api/profiles/:id/watch-history)
   "version " + // the file a person plays a title with (/api/profiles/:id/version — media/versions.js)
   "restore " + // a copy of the household's data on every drive (/api/admin/backups/drives, …/settings, …/run, …/summary, …/restore — lib/drivecopies.js)
   "franchises next order " + // franchise order (/api/franchises/for/:id, /api/franchises/next/:id, /api/franchises/:id, …/:id/order — routes/franchises.js)

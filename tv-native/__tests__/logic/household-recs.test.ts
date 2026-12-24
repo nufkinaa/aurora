@@ -1,4 +1,4 @@
-// [household] Household recommendations on the TV (src/householdRecs.ts,
+// Household recommendations on the TV (src/householdRecs.ts,
 // src/householdLive.ts): the lines are the server's to the letter
 // (src/media/household.js `names` / `fromLine`), the picker's rules, the key of a title
 // and what a send carries, the Show all tile, and the arrival toast — said
@@ -326,7 +326,7 @@ describe('householdLive: a ping becomes one toast, once', () => {
   });
 });
 
-// [household] the card's two lines and right-to-left names (the design pass, 2026-10-28)
+// the card's two lines and right-to-left names (the design pass, 2026-10-28)
 const plain = (s: string): string => String(s || '').replace(/[‎‏⁦-⁩]/g, '');
 describe('the card lines and right-to-left names', () => {
   const R = require('../../src/householdRecs');

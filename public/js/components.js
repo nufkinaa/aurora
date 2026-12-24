@@ -280,8 +280,7 @@ export const patchShelf = (section, items, { title = null, sub = null } = {}) =>
   const active = document.activeElement;
   // Continue Watching (`_live`): the focused card is replaced too, and the
   // new one takes the focus — back from the player, focus is on the card that
-  // was pressed, and it went on drawing E3 (and its old bar) while the row's
-  // data said E4 (cw-fix, 2026-11-19)
+  // was pressed, and what it draws is an episode old.
   const live = !!section._live;
   for (let i = 0; i < upTo; i++) {
     const node = nodes[i];

@@ -25,8 +25,6 @@ interface NativeProps extends ViewProps {
   // and a press only plays the key sound, when there is one.
   hasPress?: CT.WithDefault<boolean, true>;
   hasLongPress?: CT.WithDefault<boolean, false>;
-  // Wash whose opacity rides the ring value, drawn under the children.
-  highlightColor?: ColorValue;
   scaleTo?: CT.WithDefault<CT.Double, 1.055>;
   noScale?: CT.WithDefault<boolean, false>;
   // nextFocusLeft = self.

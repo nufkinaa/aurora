@@ -8,7 +8,7 @@
 // ScrollView's content — so it works the same whichever Focusable body draws
 // the row (the native one hands out no host node to measure).
 import React, {createContext, useCallback, useContext, useMemo, useRef} from 'react';
-import {NativeScrollEvent, NativeSyntheticEvent, ScrollView, StyleProp, View, ViewStyle} from 'react-native';
+import {NativeScrollEvent, NativeSyntheticEvent, ScrollView, View} from 'react-native';
 import {keepInViewTarget} from '../keepInView';
 import {useTvMetrics} from '../theme';
 
@@ -21,7 +21,7 @@ const Ctx = createContext<Reveal | null>(null);
 const KEEP_TOP = 44;
 const KEEP_BOTTOM = 30;
 
-export function useKeepInView(scrollRef: React.RefObject<ScrollView | null>, top = KEEP_TOP, bottom = KEEP_BOTTOM) {
+export function useKeepInView(scrollRef: React.RefObject<ScrollView | null>, top = KEEP_TOP) {
   const {height} = useTvMetrics();
   // where which list is: a page that puts another list in its place (Settings' groups) starts at 0 again
   const at = useRef<{list: ScrollView | null; y: number}>({list: null, y: 0});
@@ -41,14 +41,14 @@ export function useKeepInView(scrollRef: React.RefObject<ScrollView | null>, top
           inner as never,
           (_x: number, y: number, _w: number, h: number) => {
             const cur = at.current.list === sv ? at.current.y : 0;
-            const to = keepInViewTarget(cur, y, h, height, top, bottom);
+            const to = keepInViewTarget(cur, y, h, height, top, KEEP_BOTTOM);
             if (to != null) sv.scrollTo({y: to, animated: true});
           },
           () => {},
         );
       } catch {}
     },
-    [scrollRef, height, top, bottom],
+    [scrollRef, height, top],
   );
   const scrollProps = useMemo(() => ({onScroll, scrollEventThrottle: 32}), [onScroll]);
   return {reveal, scrollProps};
@@ -71,9 +71,9 @@ export function useReveal(): [React.RefObject<View | null>, (focused: boolean) =
 }
 
 /** The measured box. `collapsable={false}`: Android would otherwise flatten a View that draws nothing. */
-export function RevealBox({boxRef, style, children}: {boxRef: React.RefObject<View | null>; style?: StyleProp<ViewStyle>; children: React.ReactNode}) {
+export function RevealBox({boxRef, children}: {boxRef: React.RefObject<View | null>; children: React.ReactNode}) {
   return (
-    <View ref={boxRef} collapsable={false} style={style}>
+    <View ref={boxRef} collapsable={false}>
       {children}
     </View>
   );

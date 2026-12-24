@@ -272,4 +272,4 @@ const send = (file) => (req, res) => {
   res.type("html").send(hit.html.replaceAll(HOST, hostOf(req)));
 };
 
-module.exports = { send, _internals: { deviceOf, parseChangelog, headline, scrub, wordRe, householdWords, cards, fmtDate, moreHtml, laterHtml, sumsHtml, newsHtml, styles } };
+module.exports = { send, _internals: { deviceOf, parseChangelog, headline, scrub, wordRe, householdWords, cards, fmtDate, moreHtml, laterHtml, sumsHtml, styles } };

@@ -3,34 +3,7 @@
 // every open, answers every command once, reports on the cadence the server
 // asks for, re-announces a new name, and leaves when the profile is left.
 import {setBaseUrl, setToken} from '../../src/api';
-
-class FakeSocket {
-  static OPEN = 1;
-  static all: FakeSocket[] = [];
-  readyState = 1;
-  onopen: null | (() => void) = null;
-  onmessage: null | ((e: {data: string}) => void) = null;
-  onclose: null | (() => void) = null;
-  onerror: null | (() => void) = null;
-  sent: Record<string, unknown>[] = [];
-  constructor(public url: string) {
-    FakeSocket.all.push(this);
-  }
-  send(d: string) {
-    this.sent.push(JSON.parse(d));
-  }
-  close() {
-    this.readyState = 3;
-    this.onclose?.();
-  }
-  say(msg: unknown) {
-    this.onmessage?.({data: JSON.stringify(msg)});
-  }
-  of(type: string) {
-    return this.sent.filter(m => m.type === type);
-  }
-}
-(globalThis as unknown as {WebSocket: unknown}).WebSocket = FakeSocket;
+import {FakeSocket} from './fake-socket';
 
 jest.mock('react-native', () => {
   const heard = new Set();

@@ -95,7 +95,7 @@ export const MOVING_STATES: JobState[] = ['queued', 'preparing', 'saving', 'retr
 export const pctOf = (p?: number) => Math.max(0, Math.min(100, Math.round((Number(p) || 0) * 100)));
 
 /** Where a copy stands, for whoever draws it. */
-export type MarkState = 'none' | 'queued' | 'preparing' | 'saving' | 'retrying' | 'paused' | 'waiting' | 'failed' | 'saved';
+type MarkState = 'none' | 'queued' | 'preparing' | 'saving' | 'retrying' | 'paused' | 'waiting' | 'failed' | 'saved';
 export const markOf = (j: {state: JobState; waitingWifi?: boolean} | null | undefined): MarkState => {
   if (!j) return 'none';
   if (j.state === 'done') return 'saved';

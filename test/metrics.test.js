@@ -22,7 +22,7 @@ test("route groups are request SHAPES: an id or a name never becomes a group", (
   assert.equal(g("/api/item/abc123"), "/api/item/:id");
   assert.equal(g("/api/person/Tom%20Hanks"), "/api/person/:id");
   assert.equal(g("/img/0d9f8e?w=300"), "/img/:id");
-  assert.equal(g("/stream/hls/xyz/seg12.ts"), "/stream/hls/:id/:file.ts");
+  assert.equal(g("/stream/prepared/xyz/seg12.ts"), "/stream/prepared/:id/:file.ts");
   assert.equal(g("/js/screens/home.js"), "static");
   assert.equal(g("/"), "page /");
 });

@@ -10,8 +10,6 @@ import {FAMILY} from '../typeface';
 export default function Odometer({
   text,
   size = 64,
-  color = theme.colors.text,
-  weight = '700',
   ms = 900,
   delay = 0,
   calm = false,
@@ -19,8 +17,6 @@ export default function Odometer({
 }: {
   text: string | number;
   size?: number;
-  color?: string;
-  weight?: TextStyle['fontWeight'];
   ms?: number;
   delay?: number;
   calm?: boolean;
@@ -35,7 +31,7 @@ export default function Odometer({
   while (values.current.length < digits) values.current.push(new Animated.Value(0));
   const h = Math.round(size * 1.12);
   const w = Math.round(size * 0.6);
-  const face: TextStyle = {fontFamily: FAMILY, fontSize: size, lineHeight: h, height: h, color, fontWeight: weight, includeFontPadding: false, textAlign: 'center'};
+  const face: TextStyle = {fontFamily: FAMILY, fontSize: size, lineHeight: h, height: h, color: theme.colors.text, fontWeight: '700', includeFontPadding: false, textAlign: 'center'};
   useEffect(() => {
     if (calm) return;
     const runs = values.current.slice(0, digits).map((v, k) => {

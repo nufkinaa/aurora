@@ -113,7 +113,7 @@ const ensureMedia = () => {
   if (fs.existsSync(path.join(MEDIA, ".ready"))) return;
   fs.rmSync(MEDIA, { recursive: true, force: true });
   log("making the library…");
-  for (const [i, m] of LIB_FILMS.entries()) {
+  for (const m of LIB_FILMS) {
     const dir = path.join(MEDIA, "movies", `${m.name} (${year(m)})`);
     fs.mkdirSync(dir, { recursive: true });
     const base = path.join(dir, `${m.name} (${year(m)})`);

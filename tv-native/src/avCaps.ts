@@ -1,16 +1,12 @@
-// WHAT THIS TV CAN PLAY, said to the server — and what the server decided
-// from it (TV round 2026-10-19: direct play, passthrough, refresh-rate
-// matching). PURE: no imports, so the logic tests run it as it is; av.ts does
-// the native calls, the storage and the sending around it.
+// What this TV can play, said to the server, and what the server decided from it (direct play, passthrough,
+// refresh-rate matching). Pure, no imports; av.ts does the native calls, the storage and the sending.
 //
-// The native side (AvModule.kt getCapabilities) reads the box: its hardware
-// video decoders and their profiles / sizes / frame rates (MediaCodecList),
-// what the screen shows as HDR (Display.HdrCapabilities), the audio it can
-// decode and the bitstreams the TV / soundbar takes as they are (the audio
-// HAL's direct-playback answer — exactly what ExoPlayer itself asks before it
-// passes anything through), and the screen's modes. buildReport turns that
-// into the report the server reads (src/media/avcaps.js), minus whatever this
-// box has been caught lying about (Lies, below).
+// The native side (AvModule.kt getCapabilities) reads the box: its hardware video decoders and their
+// profiles / sizes / frame rates (MediaCodecList), what the screen shows as HDR (Display.HdrCapabilities), the
+// audio it can decode and the bitstreams the TV / soundbar takes as they are (the audio HAL's direct-playback
+// answer, what ExoPlayer itself asks before it passes anything through), and the screen's modes. buildReport
+// turns that into the report the server reads (src/media/avcaps.js), minus whatever this box has been caught
+// lying about (Lies, below).
 //
 // The server answers each title with `play` (src/media/playpath.js):
 //   direct     the file as it is — no ffmpeg; the sound passed through or
@@ -133,13 +129,10 @@ export const buildReport = (n: NativeAv | null | undefined, lies: Lies = {}, cli
 };
 
 // ------------------------------------------------------------ the sound's channels
-// Streaming round 3: does this box put out more than two channels? Then the
-// server's copy and encodes may keep the film's own 5.1 (`&snd=mc`; the
-// server's media/sound.js). Read from the same report the server gets: the
-// output takes more than two PCM channels (AudioCapabilities' maxChannelCount
-// — the TV's own Dolby / DTS stage, a receiver, a soundbar), or it takes a
-// surround bitstream as it is. A box whose output is plain stereo answers no
-// and keeps the stereo it always had.
+// Does this box put out more than two channels? Then the server's copy and encodes may keep the film's own 5.1
+// (`&snd=mc`; the server's media/sound.js). Yes when the output takes more than two PCM channels
+// (AudioCapabilities' maxChannelCount: the TV's own Dolby / DTS stage, a receiver, a soundbar), or takes a
+// surround bitstream as it is.
 const SURROUND_BITSTREAMS = ['ac3', 'eac3', 'eac3-joc', 'dts', 'dtshd', 'truehd'];
 export const takesMultichannel = (a: {passthrough?: string[]; maxChannels?: number} | null | undefined): boolean =>
   !!a && ((typeof a.maxChannels === 'number' && a.maxChannels > 2) || (a.passthrough || []).some(x => SURROUND_BITSTREAMS.includes(x)));
@@ -309,7 +302,7 @@ export const mergeLies = (a: Lies | null | undefined, b: Lies | null | undefined
 
 // A sound the output stands still with is tried again at the next launch: the amplifier may have been off.
 // After three launches in which it never once came through it counts as a lie.
-export const HUNG_LAUNCHES = 3;
+const HUNG_LAUNCHES = 3;
 export type Hung = Record<string, number>;
 export const hungAgain = (kept: Hung, form: string): {kept: Hung; lie: Lies | null} => {
   const {[form]: before = 0, ...rest} = kept;

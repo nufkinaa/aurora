@@ -401,4 +401,4 @@ const probabilities = (rows, model = MODEL) => {
   return out;
 };
 
-module.exports = { RATE, HOP, RAW, FEATS, FEATURE_NAMES, MODEL, createExtractor, features, probabilities, smooth, _internals: { fft, floorCeil, col, score } };
+module.exports = { RATE, HOP, RAW, FEATS, FEATURE_NAMES, MODEL, createExtractor, probabilities };

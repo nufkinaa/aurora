@@ -514,5 +514,5 @@ const configure = (o = {}) => {
 
 module.exports = {
   create, of, invite, join, leave, drop, setItem, setState, setBuffering, setAside, react, get, list, configure,
-  _internals: { parties, byClient, keyOfClient, sanitizeItem, publicParty, memberKey, opts },
+  _internals: { parties, byClient, keyOfClient, opts },
 };

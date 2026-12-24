@@ -44,7 +44,7 @@ import {
   TimingRow,
 } from './telemetryCore';
 import {registerProfileCache} from './profileScope';
-import {trail, trailKey} from './trail'; // [report trail] (imports nothing of the app's either)
+import {trail, trailKey} from './trail';
 
 const K_IID = 'aurora.iid';
 const K_DAY = 'aurora.telDay';
@@ -103,12 +103,12 @@ let day = today(); // the day the book counts
 try {
   TVEventHandler.addListener(evt => {
     lastInput = now();
-    trailKey(evt as {eventType?: string; eventKeyAction?: number}); // [report trail] the key, by name
+    trailKey(evt as {eventType?: string; eventKeyAction?: number}); // the key, by name
   });
   // (Back never comes there: Android hands it to whoever listens for Back)
   DeviceEventEmitter.addListener('hardwareBackPress', () => {
     lastInput = now();
-    trail('key', {key: 'back'}); // [report trail]
+    trail('key', {key: 'back'});
   });
 } catch {}
 let playAt = 0; // a play is starting: from the player's route to its first frame
@@ -124,13 +124,13 @@ export const quiet = () =>
 // ---------- controls ----------
 /** A tagged control was pressed (Focusable's onPress). Counter increment only. */
 export const uiHit = (id: string, input: 'remote' | 'touch' = 'remote') => {
-  trail('tap', {ui: id}); // [report trail]
+  trail('tap', {ui: id});
   if (!off) controls.hit(screen || '?', id, input);
 };
 
 // ---------- errors ----------
 const note = (kind: Kind, level: Level, message: unknown, o: {ctx?: Record<string, number> | null; raw?: boolean; screen?: string} = {}) => {
-  // [report trail] what went wrong, as a report will tell it (requests are the trail's own: api.ts)
+  // what went wrong, as a report will tell it (requests are the trail's own: api.ts)
   if (kind !== 'http') trail('err', {w: kind, lv: level === 'warn' ? 'warn' : undefined, m: String(message), st: o.ctx?.status, code: o.ctx?.code});
   if (off) return;
   try {
@@ -362,10 +362,8 @@ let lastPath = 'direct';
 const startedAt = now(); // the bundle began to run
 
 /** The navigator says a screen was opened (routeTiming.ts routeStarted hands it on).
- *  `back`: a return to one that is still drawn — its pictures have loaded and say
- *  nothing again, so the next one that loads is wherever the person scrolled to, and
- *  timing it gave the time they spent looking (Movies' "first poster", 2026-12-22:
- *  91 samples from 23 openings). Nothing is timed on a return. */
+ *  `back`: a return to one that is still drawn. Its pictures have loaded and say nothing again, so the next
+ *  one that loads is wherever the person scrolled to: nothing is timed on a return. */
 export const setScreen = (pattern: string, back = false) => {
   playFreezeOver();
   screen = pattern;
@@ -479,11 +477,11 @@ export const seeking = () => seekAt > 0;
 
 /** The live socket: lost → back (realtime.ts). */
 export const wsDown = () => {
-  trail('net', {ws: 'down'}); // [report trail]
+  trail('net', {ws: 'down'});
   if (!timers.running('ws_reconnect')) timers.start('ws_reconnect');
 };
 export const wsUp = () => {
-  trail('net', {ws: 'up'}); // [report trail]
+  trail('net', {ws: 'up'});
   timers.end('ws_reconnect');
 };
 

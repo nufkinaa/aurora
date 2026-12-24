@@ -48,4 +48,4 @@ const useMemory = (seed = {}) => {
   return s;
 };
 
-module.exports = { get, data, save, useMemory, defaults };
+module.exports = { get, data, save, useMemory };

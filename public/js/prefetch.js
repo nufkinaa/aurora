@@ -123,9 +123,6 @@ export const warmTitle = (item, { seen = false } = {}) => {
 // A mouse button going down on a card: the page is next, and its picture is what it is waited for.
 export const warmPress = (item) => { if (item && allowed() && !busy() && fast()) warmPicture(item, "high"); };
 
-// The billboard's current title, once it has held still for a moment.
-let heroCurrent = null;
-
 // After Home painted: the two most recent Continue Watching titles that
 // aren't effectively done (a film at 95%+, anything marked finished), plus
 // the most recent series still in progress — one every 700ms.
@@ -233,7 +230,6 @@ export const initPrefetch = () => {
   window.addEventListener("aurora-profile", () => {
     idleArmed = false; // a profile switch warms the new profile's list
     warmedTitles.clear();
-    heroCurrent = null; // (the last profile's billboard title is not warmed for this one)
     setTimeout(idleWarm, 2500);
   });
 };

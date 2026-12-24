@@ -55,7 +55,6 @@ const SEG = "(?:index\\.m3u8|master\\.m3u8|init\\.mp4|seg\\d{5}\\.(?:ts|m4s))";
 const LIB_RULES = [
   new RegExp(`^/stream/video/(${ID})$`),
   new RegExp(`^/stream/prepared/(${ID})$`), // (made overnight: an iPhone plays that file as it is)
-  new RegExp(`^/stream/hls/(${ID})/(?:index\\.m3u8|seg\\d{5}\\.ts)$`),
   new RegExp(`^/stream/transcode/(${ID})/jit/${SEG}$`),
   new RegExp(`^/stream/transcode/(${ID})/\\d{1,6}/${SEG}$`),
   new RegExp(`^/stream/airplay/(${ID})/(?:master\\.m3u8|sub/\\d{1,2}\\.(?:m3u8|vtt))$`),
@@ -192,5 +191,4 @@ const middleware = makeMiddleware();
 
 module.exports = {
   PREFIX, mint, verify, allowed, pathScope, ttlFor, sessionDigest, makeMiddleware, middleware,
-  _internals: { MIN_TTL_MS, MAX_TTL_MS, stale },
 };

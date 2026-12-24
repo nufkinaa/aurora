@@ -1,5 +1,5 @@
 // The new-password screen's rules (src/newPassword.ts): the forced reset and,
-// [auth-round], a Google-only profile's first password ("Set a password").
+// a Google-only profile's first password ("Set a password").
 import {newPasswordMode, saveRefusal} from '../../src/newPassword';
 
 test('a TV that just saw the password never asks for it again', () => {

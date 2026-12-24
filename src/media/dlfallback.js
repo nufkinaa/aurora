@@ -17,6 +17,7 @@
 "use strict";
 const path = require("path");
 const config = require("../config");
+const { allWordsOf: plain } = require("../lib/util");
 
 const MAX_SOURCES = 4;        // the original + three others
 const ORDINARY_BYTES = { movie: 1e9, show: 200e6 };
@@ -113,7 +114,6 @@ const MIN_FILM_BYTES = 150e6;   // a real film is never under this, even at 480p
 const MIN_EPISODE_BYTES = 30e6; // …an episode, at 480p, half an hour
 
 const isVideo = (f) => VIDEO.includes(path.extname(String(f.path || "")).toLowerCase());
-const plain = (s) => lc(s).replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 // A sample or an extra, by its name: not by a word of the title itself ("Extras", "Trailer
 // Park Boys"), nor by the folder everything lies in ("Film (2010) + Extras (1080p)/Film
 // (2010).mkv"), which is the first `shared` characters of the path.
@@ -246,5 +246,5 @@ const classifyError = (code, message = "", room = null) => {
 
 module.exports = {
   MAX_SOURCES, resolutionOf, chooseFallback, checkFiles, checkProbe, classifyError,
-  _internals: { isVideo, isJunk, episodeMatch, MIN_FILM_BYTES, MIN_EPISODE_BYTES },
+  _internals: { episodeMatch },
 };

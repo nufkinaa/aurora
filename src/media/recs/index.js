@@ -17,6 +17,8 @@ const features = require("./features");
 const person = require("./person");
 const alsoloved = require("./alsoloved");
 const rank = require("./rank");
+const { worldOf, factsOf, pickOf } = require("./fact");
+const { seen } = require("./reason");
 const tax = require("./taxonomy");
 const tmdb = require("./tmdb");
 
@@ -43,6 +45,7 @@ const dep = {
   discover: lazy(require, "../discover"),
   hero: lazy(require, "../hero"),
   availability: lazy(require, "../availability"),
+  franchises: lazy(require, "../franchises"),
   profiles: lazy(require, "../../profiles"),
 };
 
@@ -301,7 +304,9 @@ const householdSteps = function* (profileId, now = Date.now()) {
   const counts = new Map();
   for (const p of dep.profiles().list()) {
     if (p.id === profileId) continue;
-    for (const id of likedBy(p.id, now)) counts.set(id, (counts.get(id) || 0) + 1);
+    const theirs = likedBy(p.id, now);
+    if (theirs.size) counts.of = (counts.of || 0) + 1;
+    for (const id of theirs) counts.set(id, (counts.get(id) || 0) + 1);
     yield;
   }
   return counts;
@@ -317,6 +322,42 @@ const slimScores = (byId) => {
   for (const [id, s] of byId) { const i = placeOf(id); if (i != null) out[i] = s.score; }
   return out;
 };
+
+// Popular with the others here: two of them at least, and one in ten of those who liked anything
+// lately. (What one other person liked is theirs, and popular with nobody.)
+const popularHere = (household) => (id) => { const n = household.get(id) || 0; return n >= 2 && n >= (household.of || 0) / 10; };
+
+// The how manieth film of its series it is, of how many that are out: { n, of }, or null. (Spider-Man
+// has been begun three times: only those TMDB holds for the same series, and only where that is
+// known of all.)
+const partOf = (rec, now) => {
+  if (rec.k !== "movie" || !rec.col) return null;
+  const [fr] = dep.franchises().catalogue().byTitle.get(rec.id) || [];
+  const films = fr ? fr.entries.filter((e) => e.type === "movie" && Date.parse(e.date) <= now).sort((a, b) => Date.parse(a.date) - Date.parse(b.date)).map((e) => (state.entries.get(e.imdbId) || {}).rec) : [];
+  if (films.some((r) => !r || r.lite)) return null;
+  const same = films.filter((r) => r.col && r.col[0] === rec.col[0]);
+  return { n: same.findIndex((r) => r.id === rec.id) + 1, of: same.length };
+};
+
+// A plain fact about a title, for one of which nothing can be said of their taste (fact.js).
+//   e       the index's entry of it
+//   said    what the day's other ones say
+//   model   whose picture it is (person.js); allow: a child's rule, over a card
+const factFor = (e, { model = null, allow = null, popular = null, liked = null, now = Date.now() } = {}, said = []) => {
+  if (!e) return null;
+  const lib = libraryByImdb();
+  const home = e.rec.k === "movie" ? dep.availability().cached(e.id, now) : null;
+  const { good, weak } = factsOf(e.rec, {
+    v: e.v, now, world: cached(`world|${state.gen}`, () => worldOf(state.list)),
+    loved: model ? model.pos.filter(seen).map((a) => a.id) : [], not: new Set(model ? model.neg.map((a) => a.id) : []),
+    child: !!allow, may: allow ? (rec) => allow(cardOf(rec, lib)) : undefined,
+    own: lib.get(e.id), homeAt: home && home.homeAt, place: partOf(e.rec, now),
+    popular: !!popular && popular.has(e.id), liked: !!liked && liked(e.id),
+  });
+  return pickOf(said, good, weak);
+};
+// The same for a card of the day's pool (media/suggest.js), for somebody nobody knows yet.
+const factOfCard = (card, opts, said) => (ready() && card.imdbId ? factFor(state.entries.get(card.imdbId), opts, said) : null);
 
 const candidatesFor = (now, allow) => {
   const lib = libraryByImdb();
@@ -334,11 +375,12 @@ const candidatesFor = (now, allow) => {
 //               names the rule (the age limit) for the cache
 //   lead        how many titles the large picture at the top still wants (media/suggest.js)
 //   ready       (library card) => can it be played now
+//   said        what the picture's other titles say today; popular: ids that are popular right now
 // Returns { rows: [{ id, title, reason, items: [card + why] }], lead: [card + why], cold,
 // usedKeys:Set, scoreOf(card) }, or null when there is nothing personal to say yet (not built, or
 // a profile with no history, no genre picks and no household to borrow from).
 // homeRowSteps: the same, a little at a time (lib/slices.js).
-const homeRowSteps = function* ({ profileId, used = [], allow = null, allowKey = "", lead = 0, ready: canStart = () => true, now = Date.now() } = {}) {
+const homeRowSteps = function* ({ profileId, used = [], allow = null, allowKey = "", lead = 0, ready: canStart = () => true, said = [], popular = null, now = Date.now() } = {}) {
   if (!ready()) { prepareSoon(); return null; }
   prepareSoon();
   const profiles = dep.profiles();
@@ -359,7 +401,7 @@ const homeRowSteps = function* ({ profileId, used = [], allow = null, allowKey =
     }
   }
   const keyFor = (wanted, ids) => `rows|${ALGO}|${profileId}|${day}|${saidBy(profileId)}|${allow ? `kids${allowKey}` : ""}|${wanted}|${ids.sort().join(",")}`;
-  const key = keyFor(lead, [...usedIds]);
+  const key = keyFor([lead, ...(lead > 0 ? said : [])].join("|"), [...usedIds]);
   const built = yield* heldSteps(key, profiles.signalsStamp(profileId), function* () {
     let model = modelFor(profileId, now);
     // (a child's rows are explained by titles it may see: a parent's account has others too)
@@ -369,13 +411,16 @@ const homeRowSteps = function* ({ profileId, used = [], allow = null, allowKey =
     if (model.unknown && model.unknown.length) learnSoon(profileId);
     const cands = candidatesFor(now, allow);
     yield;
+    const household = yield* householdSteps(profileId, now);
+    const liked = popularHere(household);
     const out = yield* rank.rowSteps(model, cands, {
       seed: `${profileId}|${day}`,
-      household: yield* householdSteps(profileId, now),
+      household,
+      fact: (c, m, others) => factFor(c, { model: m, allow, popular, liked, now }, others),
       used: usedIds,
       also: allow ? null : alsoloved, // not for children: grown-ups' ratings
       personName: (key2) => personNames.get(key2) || null,
-      lead: lead > 0 ? { who: profileId, day, count: lead, ready: (id) => lib.has(id) && canStart(lib.get(id)) } : null,
+      lead: lead > 0 ? { who: profileId, day, count: lead, said, ready: (id) => lib.has(id) && canStart(lib.get(id)) } : null,
     });
     // (kept for every person: the rows and one number a title, not the working lists)
     return { out: { rows: out.rows, lead: out.lead, cold: out.cold }, scores: slimScores(out.byId), mass: model.mass };
@@ -828,7 +873,7 @@ const status = () => ({
 });
 
 module.exports = {
-  mightLove, cardFor, lengthOf, touchedBy,
-  ALGO, homeRows, homeRowSteps, personaliseSimilar, localSimilar, tasteSummary, sync, warm, prepare, ready, status, cardOf,
-  _internals: { state, modelFor, eventsFor, candidatesFor, householdFor, recommendable, BUDGET, caches, dep, evidenceWants },
+  mightLove, cardFor, lengthOf, touchedBy, factOfCard,
+  homeRows, homeRowSteps, personaliseSimilar, localSimilar, tasteSummary, sync, warm, prepare, ready, status, cardOf,
+  _internals: { state, modelFor, candidatesFor, householdFor, caches },
 };

@@ -21,28 +21,21 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * "Silo S1 E3 is ready to watch" — a TV notification when one of this
- * profile's downloads lands (elia, 2026-10-09).
+ * "Silo S1 E3 is ready to watch": a TV notification when one of this profile's downloads lands.
  *
- * Two callers, ONE rule (this file), so nothing is announced twice:
+ * Two callers, one rule (this file), so nothing is announced twice:
+ *   the app: its socket hears `download_update` with status "done" (SessionWiring.tsx →
+ *            HomeScreenModule.announceDownload);
+ *   HomeScreenJob: every few hours while the app is closed, from the profile's /api/downloads
+ *            (HomeScreenRows.refresh).
  *
- *   the app — its socket hears `download_update` with status "done"
- *             (SessionWiring.tsx → HomeScreenModule.announceDownload);
- *   HomeScreenJob — every few hours while the app is closed, from the
- *             profile's /api/downloads (HomeScreenRows.refresh).
+ * A job is announced when it is: done, the profile's own ("mine"), asked for (what Aurora fetched by itself, "smart",
+ * stays quiet, as in readyNotice.ts), in the library (a play link exists), not yet opened (seenAt), finished after
+ * [KEY_SINCE] and within [FRESH_MS], and not in the announced list. [KEY_SINCE] is written the first time this code
+ * runs, and again when another profile takes the TV.
  *
- * A job is announced when it is: done, the profile's own ("mine"), asked for
- * (what Aurora fetched by itself, "smart", stays quiet, as in readyNotice.ts),
- * in the library (a play link exists), not yet opened
- * (seenAt), finished after [KEY_SINCE] and within [FRESH_MS], and not in the
- * announced list. [KEY_SINCE] is written the first time this code runs (and
- * again when another profile takes the TV), so everything that finished before
- * the feature existed stays quiet.
- *
- * Kept in its own preferences file, NOT HomeScreenRows.PREFS: that one is
- * wiped when a profile leaves the TV, and losing the announced list there
- * would only make the next sign-in re-seed. Nothing here is secret — job ids,
- * a time, a switch.
+ * Kept in its own preferences file, not HomeScreenRows.PREFS: that one is wiped when a profile leaves the TV. Nothing
+ * here is secret: job ids, a time, a switch.
  */
 object DownloadNotices {
   private const val TAG = "AuroraNotices"

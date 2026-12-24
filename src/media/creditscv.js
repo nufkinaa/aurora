@@ -452,4 +452,4 @@ const detectApart = (file, duration, { ffmpeg, threads, onChild } = {}) =>
     if (child.connected) child.send({ file, duration, ffmpeg, threads });
   });
 
-module.exports = { detect, detectApart, estimate, features, rowStats, tailWindow, sample, _internals: { W, H, FPS, score, isBlack, isEmptyLight, bestSegment, boxedPicture, pillarBars, bestShift, activeRows, coarseDiff } };
+module.exports = { detect, detectApart, estimate, features, rowStats, tailWindow, _internals: { W, H, FPS, bestSegment } };

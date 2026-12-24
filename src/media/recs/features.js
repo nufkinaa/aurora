@@ -398,5 +398,5 @@ module.exports = {
   buildStats, statsSteps, vectorOf, similarity, similarities, sharedOf, dot, fits, unpack, intern, nameOf,
   qualityOf, popularityOf, freshnessOf,
   W_SIM, BLOCKS,
-  _internals: { softGenreShare, eraOf, runtimeBand, ageBand },
+  _internals: { softGenreShare },
 };

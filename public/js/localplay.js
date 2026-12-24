@@ -27,8 +27,6 @@ const hash = (s) => {
   return (h >>> 0).toString(36);
 };
 const idOf = (key) => `local-${hash(key)}`;
-// "The.Film.2020.1080p.mkv" → "The Film 2020 1080p" (the file's name, readable)
-export const titleOf = (name) => String(name || "Video").replace(/\.[^.]+$/, "").replace(/[._]+/g, " ").replace(/\s+/g, " ").trim() || "Video";
 
 // ---------- the list ----------
 const MAX_TITLES = 400;
@@ -539,7 +537,6 @@ export const localItem = async (id) => {
     sizeBytes: e.size,
     videoUrl: url,
     downloadUrl: null,
-    hlsUrl: null,
     transcodeBase: null,
     video: null,
     audio: null,

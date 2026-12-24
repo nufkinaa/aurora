@@ -14,6 +14,7 @@
 
 const fs = require("fs");
 const lazy = require("./lazy");
+const { rangeReader } = require("./util");
 const { parseMkvIndex } = require("../media/mkvindex");
 const { parseMp4Index } = require("../media/mp4index");
 const faststart = require("../media/faststart");
@@ -30,11 +31,7 @@ const cache = new Map(); // path|size|mtime -> Promise<{ keys, offs, index, mp4,
 const readIndex = async (filePath, size) => {
   const fh = await fs.promises.open(filePath, "r");
   try {
-    const readRange = async (start, len) => {
-      const b = Buffer.alloc(len);
-      await fh.read(b, 0, len, start);
-      return b;
-    };
+    const readRange = rangeReader(fh);
     let index = await parseMkvIndex(readRange, size);
     const mp4 = !index && /\.(mp4|m4v|mov)$/i.test(filePath);
     if (mp4) index = await parseMp4Index(readRange, size);
@@ -138,7 +135,7 @@ const forStart = async (id, at = 0, resolve = byScanner, { packed = false } = {}
   const x = st && (await indexOf(file, st));
   if (!x) return { v: 1, reads: null };
   // an MP4 with its index at the end is served with the index in front (media/faststart.js)
-  const plan = x.mp4 ? await faststart.planForAsync(file, st).catch(() => null) : null;
+  const plan = x.mp4 ? await faststart.planFor(file, st).catch(() => null) : null;
   const moved = plan ? (o) => (o < plan.head ? o : o + plan.moov.length) : undefined;
   return { v: 1, reads: readsAt(x, Math.max(0, Number(at) || 0), moved) };
 };

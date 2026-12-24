@@ -434,6 +434,6 @@ const estimate = (items, { batchCount = 1, priceIn = 0.1, priceOut = 0.5, priceR
 const tokensOf = (text) => Math.round(String(text || "").length / 3.6);
 
 module.exports = {
-  AI_LABEL, AI_FILE_LABEL, isAiFile, RLM, prepare, finish, rtlLine, cleanTags, batches, parseReply, acceptable, estimate, plain, SYSTEM,
+  AI_LABEL, AI_FILE_LABEL, isAiFile, RLM, prepare, finish, rtlLine, cleanTags, batches, parseReply, acceptable, estimate, SYSTEM,
   LINES_SCHEMA, promptFor, filmContext, namesOf, tokensOf, SCRIPT_MAX, SYSTEM_TOKENS, GLOSSARY_SCHEMA, glossaryPrompt, glossaryOf,
 };

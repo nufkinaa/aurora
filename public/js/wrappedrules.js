@@ -215,7 +215,7 @@ const dayName = (day) => {
 };
 
 // The roast engine: rules over the stats, worst behavior first. Playful and
-// insulting BY REQUEST — this is elia's household, they can take it. (The
+// insulting BY REQUEST. (The
 // words are the apps' too: tv-native/src/play/wrappedRules.ts.)
 export const roastsFor = (w, name) => {
   const out = [];

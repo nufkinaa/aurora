@@ -350,5 +350,5 @@ const _reset = () => { live.cursor = 0; live.events = []; live.fresh = []; live.
 
 module.exports = {
   checkErrors, checkNewErrors, checkOffenders, checkErrorTrend,
-  _internals: { digest, subjectOf, knownFindings, noteFingerprints, expireFingerprints, offenders, spike, pruneHours, pass, live, _reset, WINDOW_MS, NEW_REPEATS, FP_TTL_MS, FP_MAX },
+  _internals: { digest, subjectOf, knownFindings, noteFingerprints, expireFingerprints, offenders, spike, pruneHours, pass, _reset, FP_MAX },
 };

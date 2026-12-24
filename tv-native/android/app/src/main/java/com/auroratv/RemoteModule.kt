@@ -183,11 +183,10 @@ class RemoteModule(private val ctx: ReactApplicationContext) : ReactContextBaseJ
         "aurora:playontv",
       )
       lock.acquire(3000L)
-      // The answer is whether Aurora is in front now — waited for HERE, on the main looper:
-      // React Native's JS timers stand still while the app is in the background, so a wait in
-      // JS never ends there (Mi TV 2026-11-09: the phone heard "didn't answer" instead of
-      // "open it there"). A dream drawn over Aurora ends within a few hundred ms of the wake;
-      // another app in front never gives Aurora the focus, and the answer is false.
+      // The answer is whether Aurora is in front now, waited for here, on the main looper: React Native's JS timers
+      // stand still while the app is in the background, so a wait in JS never ends there. A dream drawn over Aurora
+      // ends within a few hundred ms of the wake; another app in front never gives Aurora the focus, and the answer
+      // is false.
       val handler = Handler(Looper.getMainLooper())
       val started = SystemClock.uptimeMillis()
       val poll = object : Runnable {

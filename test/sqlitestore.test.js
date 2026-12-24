@@ -77,6 +77,7 @@ const MUTATE = {
 // ------------------------------------------------------------ the codec
 
 test("the codec: rebuilding the rows gives exactly the data, under random unshift/splice/sort/trim/delete/reassign (pure)", () => {
+  const ck = (coll, k) => `${coll}\u0001${k}`;
   let seed = 7;
   const R = (n) => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed % n; };
   for (let round = 0; round < 120; round++) {
@@ -88,9 +89,9 @@ test("the codec: rebuilding the rows gives exactly the data, under random unshif
     const writeOnce = (fresh) => {
       const p = Q.plan(data, colls, state, { fresh });
       if (fresh) db.clear();
-      for (const r of p.ops.up) db.set(Q.ck(r.coll, r.k), { ...r });
-      for (const r of p.ops.move) db.get(Q.ck(r.coll, r.k)).pos = r.pos;
-      for (const r of p.ops.del) db.delete(Q.ck(r.coll, r.k));
+      for (const r of p.ops.up) db.set(ck(r.coll, r.k), { ...r });
+      for (const r of p.ops.move) db.get(ck(r.coll, r.k)).pos = r.pos;
+      for (const r of p.ops.del) db.delete(ck(r.coll, r.k));
       head = p.head;
       Q.applied(state, p, { fresh });
     };

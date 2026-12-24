@@ -430,6 +430,6 @@ module.exports = {
   _internals: {
     realDeps,
     setDeps: wire,
-    copyReady, awaits, qualityFor, publicWish, pendingLand, LAND_WAIT_MS, LAND_POLL_MS,
+    copyReady, LAND_WAIT_MS,
   },
 };

@@ -36,6 +36,15 @@ const get = async (url, headers = {}) => {
   return { status: r.status, body: await r.json().catch(() => null) };
 };
 const PERSONAL = /^(recommended|because-|theme-|person-|stretch$)/;
+// A plain fact is true of its title: of what the index was given (all of it above).
+const factHolds = (why, imdbId) => {
+  const { entries } = recs._internals.state;
+  const { rec } = entries.get(imdbId);
+  const by = /^By the director of (.+)$/.exec(why);
+  if (by) return [...entries.values()].some((e) => e.rec.title === by[1] && e.id !== imdbId && e.rec.dir[0][0] === rec.dir[0][0]);
+  if (why === "Popular on Aurora") return profiles.list().filter((p) => ((profiles.stateOf(p.id).titles || {})[imdbId] || {}).finished).length >= 2;
+  return why === "Popular right now" || (why === "A heist movie" && rec.kw.some(([, k]) => k === "heist" || k === "caper" || k === "bank robbery"));
+};
 const personalRows = (body) => body.rows.filter((r) => PERSONAL.test(r.id));
 const finished = (ids, start = 2) =>
   Object.fromEntries(ids.map((id, i) => [id, { position: 6000, duration: 6000, finished: true, updatedAt: Date.now() - (start + i * 4) * DAY }]));
@@ -155,7 +164,8 @@ test("the large picture suggests five titles of their taste, each with a true re
     if (i.type === "movie") assert.equal(i.duration, recs._internals.state.entries.get(i.imdbId).rec.rt * 60, "a film says how long it is");
     const said = /^Because you watched (.+)$/.exec(i.why || "");
     if (said) { assert.ok(names.includes(said[1]), `one liked title, really theirs: ${i.why}`); because++; }
-    else if (i.why) assert.match(i.why, /^(You keep coming back to (heists|stories about con artists|stories about aliens)|Because you watch a lot of (crime stories|sci-fi|thrillers))$/);
+    else if (/^(You|Because)/.test(i.why || "")) assert.match(i.why, /^(You keep coming back to (heists|stories about con artists|stories about aliens)|Because you watch a lot of (crime stories|sci-fi|thrillers))$/);
+    else if (i.why) assert.ok(factHolds(i.why, i.imdbId), `${i.title}: ${i.why}`);
     assert.equal(i.ready, undefined, "nothing is here");
   }
   const given = body.hero.map((i) => i.why).filter(Boolean);
@@ -233,11 +243,13 @@ test("somebody nobody knows yet: suggestions all the same, and no invented reaso
   for (const url of ["/api/home", "/api/home?profile=p-new"]) {
     const { hero } = (await get(url)).body;
     assert.equal(hero.length, 5, url);
-    for (const i of hero) assert.match(i.why, /^(Popular right now|Popular in this household)$/);
+    assert.ok(hero.filter((i) => i.why).length >= 3, "most of them say why");
+    for (const i of hero) assert.ok(!i.why || factHolds(i.why, i.imdbId), `${i.title}: ${i.why}`);
+    for (const { why } of hero.filter((i) => i.why)) assert.ok(hero.filter((i) => i.why === why).length <= 2, `no line three times: ${why}`);
   }
   const kid = await lead("p-kid");
   assert.ok(kid.length >= 1);
-  assert.ok(kid.every((i) => TITLES.family.includes(i.imdbId) && !/ghost/.test(i.why || "")));
+  assert.ok(kid.every((i) => TITLES.family.includes(i.imdbId) && !/ghost|heist|romcom|space/.test(i.why || "")));
 });
 
 test("old clients: the shape they read is untouched; what is new is additive", async () => {
@@ -287,7 +299,7 @@ test("cold start: genre picks in Settings are enough for a Recommended row, expl
     if (TITLES.ghost.includes(i.imdbId) && !liked.has(i.imdbId)) assert.match(i.why, /^Because you like (horror|mysteries)$/);
     else {
       assert.ok(liked.has(i.imdbId), `${i.title}: neither their pick nor the household's`);
-      assert.match(i.why, /^(Popular in this household|Because you like (horror|mysteries))$/);
+      assert.ok(!i.why || /^Because you like (horror|mysteries)$/.test(i.why) || factHolds(i.why, i.imdbId), `${i.title}: ${i.why}`);
     }
   }
   assert.ok(rec.items.filter((i) => TITLES.ghost.includes(i.imdbId)).length >= rec.items.length / 2, "mostly the genre they asked for");

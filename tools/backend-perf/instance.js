@@ -32,7 +32,6 @@
 //   config   extra config.json keys          nodeArgs   extra node flags
 //   keeper   run it under scripts/keeper.js
 const fs = require("fs");
-const os = require("os");
 const net = require("net");
 const path = require("path");
 const crypto = require("crypto");

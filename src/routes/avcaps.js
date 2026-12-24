@@ -74,5 +74,4 @@ const decisionFor = (req, facts, { label = "", key = "", track = null } = {}) =>
 
 router.decisionFor = decisionFor;
 router.prefsOf = prefsOf;
-router._internals = { prefsFor };
 module.exports = router;

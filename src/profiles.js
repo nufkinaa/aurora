@@ -16,6 +16,7 @@ const discoverLib = lazy(require, "./media/discover");
 const continueRowLib = lazy(require, "./media/continuerow");
 const watchHistoryLib = lazy(require, "./media/watchhistory");
 const introdetectLib = lazy(require, "./media/introdetect");
+const scoresLib = lazy(require, "./media/scores");
 const skipsegmentsLib = lazy(require, "./media/skipsegments");
 const torrentgateLib = lazy(require, "./lib/torrentgate");
 const telemetryLib = lazy(require, "./telemetry");
@@ -1858,7 +1859,7 @@ const watchlistItems = (profileId) => {
     findById: scanner.findById,
     findLibrary: (ref) => identity.findLibraryFor(ref, maps),
     imdbIdFor: identity.imdbIdFor,
-  });
+  }).map(scoresLib().scored); // (kept with the number of the day it was added)
 };
 
 // Clears the TITLE: every alias goes too (the torrent it was streamed from, the file
@@ -2271,5 +2272,5 @@ module.exports = {
   issueToken,
   // Test-only: the pure halves of the watchlist identity work, plus the
   // store handle + norms so auth tests can run on a stubbed store.
-  _internals: { journal: () => journal, continueDeps, hideSeries, entryKey, sameIdentity, materializeWatchlist, foldTitles, materializeProgress, clearTitle, markTitle, restoreTitle, rewatchCount, noteDismissed, store, normUsername, normEmail, validEmail, hashPassword, verifyHash, noteSearch, dropSearch },
+  _internals: { continueDeps, hideSeries, entryKey, sameIdentity, materializeWatchlist, foldTitles, materializeProgress, clearTitle, markTitle, restoreTitle, rewatchCount, noteDismissed, store, normUsername, normEmail, validEmail, hashPassword, noteSearch, dropSearch },
 };

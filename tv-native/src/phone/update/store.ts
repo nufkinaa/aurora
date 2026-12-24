@@ -107,7 +107,7 @@ const drop = (k: string) => AsyncStorage.removeItem(k).catch(() => {});
 type CheckResult = {kind: 'update'; info: UpdateInfo} | {kind: 'latest'} | {kind: 'none'} | {kind: 'refused'; why: 'downgrade' | 'badcode'} | {kind: 'error'; why: 'offline' | 'server'};
 
 /** Ask the server what is published, and decide (snoozes aside: `ignoreSnooze`). */
-export async function check(ignoreSnooze = false): Promise<CheckResult> {
+async function check(ignoreSnooze = false): Promise<CheckResult> {
   const base = getBaseUrl();
   if (!base) return {kind: 'error', why: 'server'};
   const askedAt = Date.now();
@@ -120,7 +120,7 @@ export async function check(ignoreSnooze = false): Promise<CheckResult> {
     if (res.status === 404) return {kind: 'none'};
     if (!res.ok) return {kind: 'error', why: 'server'};
     a = (await res.json()) as Announced;
-    tmValue('update_check', Date.now() - askedAt); // [analytics]
+    tmValue('update_check', Date.now() - askedAt);
   } catch {
     return {kind: 'error', why: (await online()) ? 'server' : 'offline'};
   }
@@ -130,7 +130,7 @@ export async function check(ignoreSnooze = false): Promise<CheckResult> {
   if (d === 'downgrade' || d === 'badcode') return {kind: 'refused', why: d};
   const info: UpdateInfo = {version: String(a!.versionName), notes: a!.notes || null, sizeBytes: a!.sizeBytes || null, sha256: a!.sha256 || null, versionCode: a!.versionCode || null};
   if (d === 'snoozed') return {kind: 'latest'}; // held back by Later: not now (Settings asks with ignoreSnooze)
-  updateOffered(info.version); // [analytics] offered → running it, across the restart
+  updateOffered(info.version); // offered → running it, across the restart
   return {kind: 'update', info};
 }
 
@@ -283,7 +283,7 @@ export const updateNow = async () => {
 
 function fail(error: string) {
   stopFollowing();
-  reportError('update', 'the update did not download'); // [analytics]
+  reportError('update', 'the update did not download');
   set({phase: 'failed', error});
 }
 
@@ -346,7 +346,7 @@ async function verifyAndInstall() {
   retried = false;
   set({phase: 'installing', line: 'Android will ask you to confirm the update.'});
   try {
-    cleanExit(); // [analytics] being replaced on purpose is not a run that ended badly
+    cleanExit(); // being replaced on purpose is not a run that ended badly
     const how = await N.install(dlFile);
     // the viewer fallback has no answer to wait for: the installer is up
     set({phase: how === 'viewer' ? 'confirm' : 'installing'});

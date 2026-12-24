@@ -19,8 +19,11 @@ export const joinRow = (p) => row({
   k: `join-${p.id}`, ic: "person", cls: "asks", name: h`${nm(p.name)} wants to join`, note: h`${p.realName && p.realName !== p.name ? h`${nm(p.realName)}, ` : ""}asked ${ago(p.requestedAt)}`,
   act: h`${btn("join", "Look", { id: p.id, cls: small("quiet") })}${btn("letin", "Let in", { id: p.id, cls: small("glass") })}`,
 });
+// (who gets a yes chooses the new password on the device that asked: which one, and from where)
+const PLACE = { home: "on the home network", known: "from a place they have used before", new: "from a place that is new for them" };
+const askedFrom = (r) => [r.with, PLACE[r.place] || "Aurora can't tell from where"].filter(Boolean).join(", ");
 export const resetRow = (r) => row({
-  k: `reset-${r.id}`, ic: "key", cls: "asks", name: h`${nm(r.name)} forgot the password`, note: `asked ${ago(r.requestedAt)}`,
+  k: `reset-${r.id}`, ic: "key", cls: "asks", name: h`${nm(r.name)} forgot the password`, note: `asked ${ago(r.requestedAt)}. ${askedFrom(r)}`,
   act: h`${btn("noreset", "No", { id: r.id, cls: small("quiet"), name: r.name })}${btn("givecode", "Give a code", { id: r.id, cls: small("glass"), name: r.name })}`,
 });
 export const downloadRow = (j) => row({

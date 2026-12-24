@@ -525,7 +525,7 @@ export const addStream = (player) => {
   // The height the stream is capped at: 720 or 480, 0 for the file as it is. A slow line starts
   // on a capped encode (?v=h264-720). Library files only: a torrent is limited by its swarm.
   const canCap = player.canCap = !isTorrent && !item._offline && !!item.transcodeBase;
-  const fileKbps = player.fileKbps = item.sizeBytes && item.duration ? (item.sizeBytes * 8) / item.duration / 1000 : null;
+  player.fileKbps = item.sizeBytes && item.duration ? (item.sizeBytes * 8) / item.duration / 1000 : null;
   player.capH = canCap ? slowHeight(item) : 0;
   // Buffering right after a start, a seek or a stream change is by design;
   // stalls only count once this time has passed (see the step-down below).

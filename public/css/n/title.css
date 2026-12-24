@@ -69,11 +69,16 @@
 .person-tick { flex: none; display: grid; place-items: center; width: 27px; height: 27px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px rgba(226, 222, 255, .3); color: transparent; } .person-tick svg { width: 17px; height: 17px; stroke-width: 2.6; } .person[aria-pressed="true"] .person-tick { background: #fff; color: #0b0a16; box-shadow: none; } .person[aria-pressed="true"] b { color: #fff; font-weight: 660; } .person:disabled .person-tick { visibility: hidden; }
 .share .modal-foot { flex-direction: row; flex-wrap: wrap; border-top: 1px solid var(--line); padding-top: 16px; } .share .modal-foot .in { flex: 1; width: auto; min-width: 0; min-height: 48px; } .share .modal-foot .btn { width: auto; } .share-said { width: 100%; color: var(--gold); } .share-none { padding: 18px 0; }
 
-/* (no room beside the tools: the trailer goes up into the picture, whatever that is: its own dark glass under the word) */
-@media (max-width: 1000px) {
-  .trailer-mark { top: calc(var(--bar-h) + 10px); bottom: auto; }
-  .trailer-mark:not(.hero-sound) { gap: 8px; min-height: 42px; padding: 0 16px 0 12px; border-radius: 14px; corner-shape: squircle; background: rgba(9, 8, 18, .62); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .16); text-shadow: none; }
+/* (no room beside the tools, and the bar is full: the trailer goes up into the picture, whatever that is: its own dark glass under the word) */
+@media (max-width: 1000px), (--dock) {
+  .trailer-mark:not(.hero-sound) { top: calc(var(--bar-h) + 10px); bottom: auto; gap: 8px; min-height: 42px; padding: 0 16px 0 12px; border-radius: 14px; corner-shape: squircle; background: rgba(9, 8, 18, .62); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .16); text-shadow: none; }
   .trailer-mark:not(.hero-sound) .trailer-play { width: 18px; height: 18px; background: none; box-shadow: none; }
+}
+/* (a phone and a tablet have only Aurora's mark in the bar: it stands at the end of that line, a word like the
+   name beside the mark, and leaves and returns with the bar. In the picture it lay on somebody's face) */
+@media (--phone), (--dock) {
+  .trailer-mark:not(.hero-sound) { position: fixed; z-index: 41; top: calc(var(--bar-h) - 51px); right: calc(var(--x) + var(--safe-r) - 12px); min-height: 44px; padding: 0 12px; background: none; box-shadow: none; text-shadow: 0 1px 12px rgba(0, 0, 0, .7); transition: transform var(--t-in) var(--ease); }
+  .bar.away ~ #app .trailer-mark:not(:focus-visible) { transform: translateY(calc(var(--bar-h) * -1)); }
 }
 @media (--phone) {
   .title-page .hero-art::after { background: linear-gradient(180deg, rgba(7, 7, 13, .58), rgba(7, 7, 13, .42) 14%, transparent 28%), linear-gradient(0deg, rgba(7, 7, 13, .94) 6%, rgba(7, 7, 13, .74) 34%, rgba(7, 7, 13, .48) 52%, transparent 80%); } .title-page .logo-words { text-align: center; }
@@ -81,7 +86,7 @@
   .title-page .tools { width: 100%; justify-content: space-between; gap: 0; } .title-page .tool { flex: 1 0 0; min-width: max-content; padding: 7px 2px; font-size: min(.8rem, 15px); }
   .title-page .hero-story { display: none; } .title-page .hero-say { bottom: calc(var(--bend) + 26px); }
   .title-story { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; margin: 0 var(--x) 22px; color: #d5d3e4; } .title-story:empty { display: none; }
-  .trailer-mark { right: calc(var(--x) + var(--safe-r)); font-size: .95rem; } .hero-sound .trailer-play { width: 38px; height: 38px; }
+  .trailer-mark { font-size: .95rem; } .hero-sound .trailer-play { width: 38px; height: 38px; }
   .episodes { margin-bottom: 30px; } .seasons .words { font-size: 1.08rem; gap: 22px; margin-inline-start: calc(var(--x) * -1); padding-inline-start: var(--x); }
   .ep { gap: 0; } .ep > .icon-btn { margin-inline-end: -12px; } .ep-go { grid-template-columns: 128px minmax(0, 1fr); column-gap: 14px; padding: 10px 0; } .ep-story { display: none; }
   .ep.waits .ep-go { grid-template-columns: 0 minmax(0, 1fr) auto; } .ep.waits .ep-line { grid-area: 1 / 3 / -1 / 3; margin: 0; }

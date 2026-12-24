@@ -313,4 +313,4 @@ const setOrder = async (id, profileId, order) => {
   return { ok: true, order: saved };
 };
 
-module.exports = { forTitle, page, nextFor, homeRow, setOrder, _internals: { personOf, onServerOf, cardOf, orderFor, use: (o) => Object.assign(D, o), restore: () => Object.assign(D, DEFAULTS) } };
+module.exports = { forTitle, page, nextFor, homeRow, setOrder, _internals: { use: (o) => Object.assign(D, o), restore: () => Object.assign(D, DEFAULTS) } };

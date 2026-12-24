@@ -6,7 +6,6 @@ declare const __dirname: string;
 import {pairCode, parsePhoneLink, typedPairCode} from '../../src/phone/linkParse';
 import {
   checkOnReturn,
-  cmpVersion,
   decide,
   dmFailure,
   dmFraction,
@@ -24,6 +23,7 @@ import {
   verifyFailure,
 } from '../../src/phone/update/rules';
 import {askerName} from '../../src/phone/words';
+import {cmpVersion} from '../../src/version';
 
 const fs = require('fs');
 const path = require('path');

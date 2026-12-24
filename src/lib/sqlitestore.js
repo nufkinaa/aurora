@@ -122,7 +122,6 @@ let sqliteVersion = null;
 //   { ids: Map(coll -> WeakMap(obj -> key)), rows: Map(coll -> Map(key -> { p: print, n: length, pos })),
 //     head, nextKey, count, bytes }
 // Only a row's print is kept, not its text: every store would be in memory twice.
-const ck = (coll, k) => `${coll}\u0001${k}`;
 const print = typeof crypto.hash === "function"
   ? (v) => (v.length < 24 ? v : crypto.hash("md5", v, "latin1"))
   : (v) => (v.length < 24 ? v : crypto.createHash("md5").update(v).digest("latin1"));
@@ -936,6 +935,6 @@ process.on("exit", closeAll);
 
 module.exports = {
   DB_NAME,
-  loadEngine, switchedOff, backendFor, exportFromFile, snapshotTo, backupEntries, rowsAsFiles, restored, status, checkpointAll, closeAll, stamp, md5,
-  _internals: { hooks, plan, applied, rebuild, positions, newState, Backend, Db, dbs, dbFor, ck, FALLBACK_AFTER_FAILURES },
+  loadEngine, switchedOff, backendFor, exportFromFile, snapshotTo, backupEntries, rowsAsFiles, restored, status, checkpointAll, closeAll, stamp,
+  _internals: { hooks, plan, applied, rebuild, positions, newState, Backend, Db, dbs, dbFor, FALLBACK_AFTER_FAILURES },
 };

@@ -619,7 +619,7 @@ module.exports = {
   vfFor,
   enabled,
   _internals: {
-    tonemapChain, defaultScale, REF_MPPS, MIN_SPEED, SETTLED_AFTER, CAL_SHORT, CAL_LONG, CAL_W, CAL_H, io,
+    SETTLED_AFTER, CAL_SHORT, CAL_LONG, CAL_W, CAL_H, io,
     // tests: a new start of the server (what is in memory forgotten, the file kept)
     restart: () => { clearTimeout(againT); support = null; supportP = null; dv5P = null; timings = 0; },
   },

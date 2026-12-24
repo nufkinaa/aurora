@@ -17,7 +17,9 @@ const { RowStore } = require("../../lib/rowstore");
 const tmdb = require("./tmdb");
 const certification = require("../certification");
 const { canonGenres } = require("./taxonomy");
+const { prizeOf } = require("./fact");
 const slices = require("../../lib/slices");
+const scores = require("../scores");
 
 const V = 1; // record shape version
 const REFRESH_MS = 45 * 24 * 3600 * 1000;
@@ -55,7 +57,7 @@ const opener = function* () {
   for (const id of [...rows.keys()]) {
     const rec = rows.get(id, { keep: false });
     if (!rec) continue;
-    data.titles[id] = rec;
+    data.titles[id] = rated(rec);
     if (rec.tm) data.tm[`${rec.k}:${rec.tm}`] = id;
     yield;
   }
@@ -190,6 +192,9 @@ const unlumped = (g, card, gid = []) => {
   return g.filter((x) => !not.includes(x));
 };
 
+// `va` is what people give it: the score it has everywhere (scores.js) where that is known, else TMDB's.
+const rated = (rec) => { rec.va = scores.known(rec.k, rec.id) || rec.va; return rec; };
+
 const put = (rec) => {
   if (!rec || !rec.id) return null;
   const s = open();
@@ -203,10 +208,12 @@ const put = (rec) => {
   }
   if (cur && !rec.poster) rec.poster = cur.poster;
   if (cur && !rec.backdrop) rec.backdrop = cur.backdrop;
-  s.data.titles[rec.id] = rec;
+  if (cur && cur.aw) rec.aw = cur.aw; // (TMDB says nothing of prizes)
+  s.data.titles[rec.id] = rated(rec);
   if (rec.tm) s.data.tm[`${rec.k}:${rec.tm}`] = rec.id;
   version++;
   saveSoon(rec.id);
+  if (!cur || cur.va !== rec.va) scores.moved(rec.k, rec.id);
   return rec;
 };
 
@@ -235,7 +242,7 @@ const noteCards = (items) => {
     const rec = fromCard(item);
     if (rec) {
       if ((item.genres || []).length) rec.cg = 1;
-      s.data.titles[rec.id] = rec;
+      s.data.titles[rec.id] = rated(rec);
       saveSoon(rec.id);
       changed++;
     }
@@ -245,8 +252,23 @@ const noteCards = (items) => {
 };
 
 const get = (imdbId) => open().data.titles[imdbId] || null;
+const isOpen = () => !!store;
 // (the same without reading the index first: null until it is in memory)
 const peek = (imdbId) => (store && store.data.titles[imdbId]) || null;
+// What it has won, as the source of its page says it (discover.js has it at hand whenever somebody
+// opens one). Its vector does not hold this, so the version stays.
+const noteAwards = (imdbId, said) => {
+  const rec = peek(imdbId);
+  const aw = rec && prizeOf(said);
+  if (!aw || rec.aw === aw) return;
+  rec.aw = aw;
+  saveSoon(rec.id);
+};
+// …and its score: the same goes for that.
+const noteScore = (type, imdbId, score) => {
+  const rec = peek(imdbId);
+  if (rec && (rec.k === "tv") === (type === "show")) rec.va = score;
+};
 const byTmdb = (kind, tmdbId) => {
   const id = open().data.tm[`${kind}:${tmdbId}`];
   return id ? open().data.titles[id] || null : null;
@@ -391,6 +413,6 @@ const cachedList = async (key, load) => {
 };
 
 module.exports = {
-  openSoon, get, peek, byTmdb, all, size, stamp, put, noteCards, ensure, cachedList, stale, flush, prune, setKeep, keepSet,
-  _internals: { fromTmdb, fromCard, useMemory, open, V, REFRESH_MS, MAX_TITLES, APPEND },
+  openSoon, isOpen, get, peek, byTmdb, all, size, stamp, put, noteCards, noteAwards, noteScore, ensure, cachedList, stale, flush, prune, setKeep, keepSet,
+  _internals: { fromTmdb, fromCard, useMemory, open, V, APPEND },
 };

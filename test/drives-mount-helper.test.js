@@ -23,7 +23,6 @@ const FSTAB_TEXT = [
   "10.0.0.7:/media\\040files\t/mnt/second\tnfs4\trw,hard,vers=4.1\t0 0",
   "",
 ].join("\n");
-const ORIGINAL_NFS = "46.38.248.210:/voln1117606a1  /mnt/storagespace  nfs  rw,vers=3,proto=tcp,hard,nolock,rsize=65536,wsize=65536  0  0";
 const TUNED_OPTS = "rw,vers=3,proto=tcp,nolock,rsize=1048576,wsize=1048576,nconnect=4,_netdev,nofail,x-systemd.mount-timeout=30s,soft,timeo=100,retrans=2";
 
 // the stubs: "mounted" is a file per mount point (sim/<name>) holding the kernel's options

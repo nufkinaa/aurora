@@ -4,11 +4,8 @@
 // whitelist. Change one, change all three (test/subpick.test.js holds them
 // together).
 //
-// Why it exists (2026-10-08): the player used to remember the subtitle you
-// picked as the track's own LABEL — "Hebrew 2", "English - SDH", "English 9" —
-// and find it again by exact equality, so "Hebrew 2" never matched an episode
-// that only had "Hebrew". elia: "we should remember Hebrew and English and
-// Russian that's ok." So what is remembered is the LANGUAGE, for those three.
+// What is remembered of a subtitle somebody picked is its language, for those three, and not the track's own
+// label: "Hebrew 2" would never match an episode that only has "Hebrew".
 
 // Language tags as they arrive: ISO 639-1 ("he"), 639-2 ("heb"), the old "iw".
 export type Lang = 'he' | 'en' | 'ru';
@@ -18,12 +15,12 @@ type TrackLike =
       lang?: string | null;
       language?: string | null;
       label?: string | null;
-      // set by a server that knows (2026-10-17): the track only carries the
-      // foreign / signs lines, or it is for the deaf and hard of hearing
+      // set by a server that knows: the track only carries the foreign / signs lines, or it is for the deaf
+      // and hard of hearing
       forced?: boolean | null;
       sdh?: boolean | null;
-      // the server's ★ (2026-10-17): the one track per language that matches
-      // this release by its audio (src/media/scanner.js starBest)
+      // the server's ★: the one track per language that matches this release by its audio
+      // (src/media/scanner.js starBest)
       star?: boolean | null;
     }
   | null
@@ -111,12 +108,9 @@ export const normPick = (value: unknown): SubPick | null => {
 export const pickOf = (track: TrackLike): SubPick | null =>
   track ? langOf(track) : 'off';
 
-// How good a default a track is, within its language: 0 a full track,
-// 1 SDH / closed captions (sound descriptions nobody asked for), 2 forced /
-// signs / commentary (only part of the dialogue). The server's own `forced`
-// / `sdh` flags count first (`forced: true` ranks 2, `sdh: true` ranks 1);
-// the label is read as before, so a flag only ever ADDS what the label did
-// not say, and a track with no flags ranks exactly as it always did.
+// How good a default a track is, within its language: 0 a full track, 1 SDH / closed captions (sound
+// descriptions nobody asked for), 2 forced / signs / commentary (only part of the dialogue). The server's own
+// `forced` / `sdh` flags count first; the label is read as well, so a flag only adds what it did not say.
 export const trackRank = (track: TrackLike): number => {
   const l = String((track && track.label) || '');
   if ((track && track.forced === true) || /forced|(?:^|[^a-z])signs?(?:[^a-z]|$)|songs|commentary/i.test(l))

@@ -1,5 +1,5 @@
 // Loaded before every test file (`npm test`: node -r ./test/support/setup.js
-// --test …), and by test/support/server.js for a file run by hand.
+// --test …).
 //
 //  - AURORA_HOME: config.json, .env and data/ are a temp folder of the test
 //    file's own, never the repo's (src/config.js).

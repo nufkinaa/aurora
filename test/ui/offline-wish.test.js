@@ -9,7 +9,7 @@
 const path = require("path");
 const fs = require("fs");
 const { suite, DESKTOP, PHONE } = require("./helpers");
-const { open: openPage, until, all, plays, row, card, menu, assert } = require("./support/saving");
+const { open: openPage, until, all, plays, card, menu, assert } = require("./support/saving");
 
 const ui = suite({
   server: { preload: [path.join(__dirname, "support", "wish-stage.js")], env: { UI_WISH_STAGE: "1" } },

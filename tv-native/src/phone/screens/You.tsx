@@ -7,6 +7,7 @@ import {api, getAuthMode, HeroItem, Mine, Profile} from '../../api';
 import {ageWords} from '../../childMode';
 import {useMe, useNewUnseen} from '../../navSection';
 import {openChildMode, openPanel, openReport} from '../../overlay';
+import {watchedItem} from '../../openItem';
 import {registerProfileCache} from '../../profileScope';
 import {fetchRemark} from '../../remark';
 import {pushScreen} from '../../rootNav';
@@ -17,7 +18,6 @@ import FaceSheet from '../settings/FaceSheet';
 import Groups from '../settings/Groups';
 import {Go, Part} from '../settings/parts';
 import {signOut, useUser} from '../settings/server';
-import {itemOf} from '../settings/Watched';
 import {useVisits} from '../tabs';
 import Bone from '../ui/Bone';
 import {cardWidth} from '../ui/Card';
@@ -92,7 +92,7 @@ function useMine(profileId: string, visit: number) {
 const MOST = 15;
 const many = (n: number, one: string) => `${n.toLocaleString('en')}\u00a0${one}${n === 1 ? '' : 's'}`;
 /** "41 movies · 9 shows · 312 hours" */
-export const sumsOf = ({movies = 0, shows = 0, sec = 0}: Mine) =>
+const sumsOf = ({movies = 0, shows = 0, sec = 0}: Mine) =>
   [movies && many(movies, 'movie'), shows && many(shows, 'show'), sec >= 3600 && many(Math.round(sec / 3600), 'hour')].filter(Boolean).join(' \u00b7 ');
 const openTitle = (item: HeroItem) => pushScreen('Detail', {item});
 const openWatched = () => pushPhone('Settings', {page: 'watched'});
@@ -100,7 +100,7 @@ const openWatched = () => pushPhone('Settings', {page: 'watched'});
 /** What you've watched. While it is first asked for its place is kept. */
 function Seen({mine}: {mine: Mine | null}) {
   const w = cardWidth(useWindowDimensions().width);
-  const items = useMemo(() => (mine?.items || []).filter(i => i.libraryId || i.imdbId).slice(0, MOST).map(itemOf), [mine]);
+  const items = useMemo(() => (mine?.items || []).filter(i => i.libraryId || i.imdbId).slice(0, MOST).map(watchedItem), [mine]);
   if (items.length) return <Shelf title="What you've watched" items={items} onPress={openTitle} onAll={openWatched} uiIdAll="settings.history" />;
   if (mine) return null;
   return (

@@ -1,8 +1,6 @@
 // The library enricher probes files WITHOUT blocking the event loop
-// (media/metadata.js probeAsync, media/scanner.js enrich). The probe asks
-// ffprobe the same question and must file the same answer as the blocking
-// one always did; the enricher must still end with the same events, the same
-// index and the same cache — it just may not hold the loop while it waits.
+// (media/metadata.js probeAsync, media/scanner.js enrich): what is filed per file, and
+// the events, the index and the cache an enrichment ends with.
 const { test, before, after } = require("node:test");
 const assert = require("node:assert");
 const fs = require("fs");
@@ -19,8 +17,6 @@ const skip = HAVE ? false : "ffmpeg/ffprobe not on PATH";
 
 let root, movies, savedLibraries, clip;
 const ff = (args) => cp.execFileSync(config.FFMPEG, ["-hide_banner", "-loglevel", "error", "-y", ...args], { stdio: ["ignore", "ignore", "pipe"] });
-// (two copies of a file never share an mtime to the fraction of a millisecond: everything BUT the mtime must match)
-const noTime = (r) => ({ ...r, mtime: 0 });
 
 before(() => {
   if (!HAVE) return;
@@ -49,16 +45,11 @@ after(() => {
   fs.rmSync(root, { recursive: true, force: true });
 });
 
-test("the waited-for probe files exactly what the blocking probe files", { skip }, async () => {
-  const a = path.join(root, "blocking.mkv");
+test("a probe files length, picture, sound and subtitles under the path, and answers from there", { skip }, async () => {
   const b = path.join(root, "waited.mkv");
-  fs.copyFileSync(clip, a);
   fs.copyFileSync(clip, b);
-  const blocking = metadata.probe(a);
   const waited = await metadata.probeAsync(b);
-  assert.deepEqual(noTime(waited), noTime(blocking));
   assert.equal(waited.mtime, fs.statSync(b).mtimeMs, "filed with the file's own mtime");
-  // and it is a real answer, not two empty ones
   assert.ok(waited.duration > 0.5 && waited.duration < 3);
   assert.deepEqual([waited.width, waited.height, waited.video.codec], [320, 180, "h264"]);
   assert.deepEqual(waited.audioStreams.map((s) => [s.codec, s.language, s.title, s.compatible]), [["aac", "eng", null, true], ["ac3", "heb", "Hebrew dub", false]]);
@@ -70,17 +61,13 @@ test("the waited-for probe files exactly what the blocking probe files", { skip 
   try { assert.equal(await metadata.probeAsync(b), waited); } finally { cp.execFile = real; }
 });
 
-test("a file ffprobe cannot read gets the same empty entry, and a missing file gets null", { skip }, async () => {
-  const a = path.join(root, "junk-blocking.mkv");
+test("a file ffprobe cannot read gets an empty entry, and a missing file gets null", { skip }, async () => {
   const b = path.join(root, "junk-waited.mkv");
-  fs.writeFileSync(a, "this is not a video");
-  fs.copyFileSync(a, b);
+  fs.writeFileSync(b, "this is not a video");
   const waited = await metadata.probeAsync(b);
-  assert.deepEqual(noTime(waited), noTime(metadata.probe(a)));
   assert.deepEqual([waited.duration, waited.video, waited.audioStreams, waited.subtitleStreams], [0, null, [], []]);
   assert.equal(metadata.needsProbe(b), false, "cached, so it is not asked about again on every scan");
   assert.equal(await metadata.probeAsync(path.join(root, "nope.mkv")), null);
-  assert.equal(metadata.probe(path.join(root, "nope.mkv")), null);
 });
 
 test("a probe that was cut off (a sleeping disk, a restart) is asked again an hour later; the film is not without length and tracks for good", { skip }, async (t) => {
@@ -136,10 +123,6 @@ test("enrich: every new file probed, in order, without one blocking probe — th
   const onEnriched = (info) => { events.push("enriched"); infos.push(info); };
   scanner.events.on("updated", onUpdated);
   scanner.events.on("enriched", onEnriched);
-  // the old enricher called the blocking probe (metadata.probe) once per file; this one must never
-  const realProbe = metadata.probe;
-  let blocking = 0;
-  metadata.probe = (...a) => { blocking++; return realProbe(...a); };
   // while it runs, the loop must turn: a timer keeps firing between and DURING probes
   let ticks = 0;
   const ticker = setInterval(() => { ticks++; }, 1);
@@ -151,11 +134,9 @@ test("enrich: every new file probed, in order, without one blocking probe — th
     await done;
   } finally {
     clearInterval(ticker);
-    metadata.probe = realProbe;
     scanner.events.off("updated", onUpdated);
     scanner.events.off("enriched", onEnriched);
   }
-  assert.equal(blocking, 0, "no blocking probe");
   assert.ok(ticks >= 3, `the event loop kept turning while ffprobe ran (${ticks} timer ticks)`);
   assert.deepEqual(events, ["updated", "enriched"], "one rebuild announced, then done");
   assert.equal(infos[0].probed, 3, "the event says how many files were probed");

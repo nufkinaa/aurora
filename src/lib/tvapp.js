@@ -15,6 +15,7 @@
 const fs = require("fs");
 const path = require("path");
 const apkinfo = require("./apkinfo");
+const util = require("./util");
 
 const ROOT = path.join(__dirname, "..", "..");
 const GRADLE_PATH = path.join(ROOT, "tv-native", "android", "app", "build.gradle");
@@ -30,9 +31,6 @@ const cmp = (a, b) => {
   return 0;
 };
 
-const readJsonAt = (file) => {
-  try { return JSON.parse(fs.readFileSync(file, "utf8")); } catch { return null; }
-};
 const readText = (file) => {
   try { return fs.readFileSync(file, "utf8"); } catch { return null; }
 };
@@ -129,7 +127,7 @@ const profileOf = (app) => () => {
 };
 
 const appFor = (app) => {
-  const readJson = () => readJsonAt(app.jsonPath);
+  const readJson = () => util.readJson(app.jsonPath);
   const readSource = () => {
     const v = gradleVersions(readText(GRADLE_PATH))[app.key];
     return { versionName: v.versionName, versionCode: v.versionCode, appVersion: constantIn(readText(UPDATE_TS_PATH), app.words.constant) };
@@ -187,5 +185,5 @@ const phone = appFor(PHONE);
 module.exports = {
   status: tv.status, announcement: tv.announcement, APK_PATH: tv.APK_PATH,
   tv, phone,
-  _internals: { problemsOf, cmp, gradleVersions, constantIn, appFor, TV, PHONE },
+  _internals: { problemsOf, gradleVersions, constantIn, appFor, TV, PHONE },
 };

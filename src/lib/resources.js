@@ -123,4 +123,4 @@ const announce = () => {
   for (const c of status().checks) if (c.level === "warn" || c.level === "critical") { try { console.warn(`[resources] ${c.text}`); } catch {} }
 };
 
-module.exports = { status, announce, applyToServer, fdLimit, maxConnectionsFor, memAvailable, _internals: { fdOpen, reset: () => { cached = null; } } };
+module.exports = { status, announce, applyToServer, fdLimit, maxConnectionsFor, memAvailable, _internals: { reset: () => { cached = null; } } };

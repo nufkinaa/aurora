@@ -19,7 +19,7 @@ test('a 200 that is not JSON is an ApiError with a readable message, not a Synta
 });
 
 test('how one signs in here is what the server said last, not what it was when the app was started', async () => {
-  believe({authMode: 'open', imgBlur: false, hosts: []});
+  believe({authMode: 'open', hosts: []});
   // the owner closed the server: the sign-in page asks what it offers
   queue({status: 200, body: '{"authMode":"closed","google":true}'});
   await api.serverInfo();

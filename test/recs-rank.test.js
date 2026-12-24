@@ -242,7 +242,22 @@ test("cold start: no history → the Settings picks + the household + quality; n
   const borrowed = rank.buildRows(modelOf({ titles: {} }), CANDS, { seed: "x", household });
   assert.equal(borrowed.rows.length, 1);
   assert.ok(borrowed.rows[0].items.every((s) => household.has(s.id)));
-  assert.ok(borrowed.rows[0].items.every((s) => s.why === "Popular in this household"));
+  assert.ok(borrowed.rows[0].items.every((s) => s.why === null), "what one other person liked is not told");
+  assert.equal(borrowed.rows[0].sub, "Others here liked these");
+});
+
+test("a title nothing can be said of their taste for says a fact about itself; taste goes first; no line three times", () => {
+  const fact = (c, model, said = []) => (said.includes("A fact") ? `Fact of ${c.id}` : "A fact");
+  const cold = rank.buildRows(modelOf({ titles: {}, likedGenres: ["Horror"] }), CANDS, { seed: "x", fact, lead: { who: "p", day: 20371, count: 5, ready: () => true, said: [] } });
+  const [first, ...rest] = cold.lead.map((s) => s.why);
+  assert.equal(first, "Because you like horror");
+  assert.deepEqual(rest, ["A fact", ...cold.lead.slice(2).map((s) => `Fact of ${s.id}`)], "what they picked is said once, not five times");
+  const known = rank.buildRows(modelOf(HEIST_FAN), CANDS, { seed: "x", fact, lead: { who: "p", day: 20371, count: 5, ready: () => true, said: ["A fact"] } });
+  const whys = known.lead.map((s) => s.why);
+  assert.ok(whys.every(Boolean) && whys.some((w) => /^(Because you|You keep)/.test(w)), whys.join(" | "));
+  assert.ok(!whys.includes("A fact"), "a title kept from this morning says that already");
+  for (const w of whys) assert.ok(whys.filter((x) => x === w).length <= 2, whys.join(" | "));
+  assert.ok(known.rows.find((r) => r.id === "recommended").items.every((s) => s.why), "the cards of the row say it too (Help me choose)");
 });
 
 test("a shared profile keeps both tastes in one row (the taste vector does not average them away)", () => {

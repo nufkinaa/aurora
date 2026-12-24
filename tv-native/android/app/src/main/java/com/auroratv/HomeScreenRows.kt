@@ -275,10 +275,8 @@ object HomeScreenRows {
   }
 
   /**
-   * The cache used to grow for ever: every picture a row had ever shown stayed
-   * in cache/homescreen/. After a row is written, anything it does not refer
-   * to AND that is more than a day old is deleted (the day is slack for a
-   * launcher still drawing the row it was given a moment ago). Never throws.
+   * After a row is written, any picture in cache/homescreen/ it does not refer to and that is more than a day old is
+   * deleted (the day is slack for a launcher still drawing the row it was given a moment ago). Never throws.
    */
   private fun sweepArt(ctx: Context, who: String, mine: Set<String>) {
     try {
@@ -342,8 +340,7 @@ object HomeScreenRows {
         return 0
       }
       val id = channelId(ctx, name)
-      // Pictures first, and only then the swap: fetching them takes seconds,
-      // and the row used to sit empty on the launcher for all of that time.
+      // Pictures first, and only then the swap: fetching them takes seconds, and the row would be empty meanwhile.
       val had = artOf(ctx, KEY_ART_ROW)
       val used = HashSet<String>()
       val arts = items.map { m -> str(m, "art")?.let { artUri(ctx, it, base, session, used) } }
@@ -497,8 +494,7 @@ object HomeScreenRows {
       }
       JSONObject(body).optJSONArray("rows") ?: return "skipped: no rows in the answer"
     }
-    // This profile's downloads, for the row's "New: …" entries and the
-    // notifications. Best effort: without them the row is what it was before.
+    // This profile's downloads, for the row's "New: …" entries and the notifications. Best effort.
     val jobs: JSONArray? = try {
       val dl = open("$base/api/downloads?profile=$pid", session, token)
       try {

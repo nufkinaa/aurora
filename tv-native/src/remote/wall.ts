@@ -11,23 +11,18 @@
 //   - the title is played once the profile is in (target.ts takes it).
 //
 // The phone app never starts this (its wall is phone/screens/Gate.tsx).
-import {AppState, Platform} from 'react-native';
+import {AppState} from 'react-native';
 import {isOpen, onMessage, onSocketOpen, send} from '../realtime';
 import {showToast} from '../toast';
 import {freshServerNow, serverNow} from './clock';
 import {answer, whoFrom, type HandlerCtx} from './handler';
 import {playFromWall, type WallDeps} from './handoff';
-import {loadDevice, onTvName} from './identity';
+import {loadDevice, onTvName, tvModel} from './identity';
 import {bringAuroraForward} from './open';
 import type {CommandMsg, PlayItemArgs} from './protocol';
 
 type Wall = {offs: (() => void)[]; seen: Set<string>};
 let wall: Wall | null = null;
-
-const model = () => {
-  const c = (Platform.constants || {}) as {Brand?: string; Manufacturer?: string; Model?: string};
-  return [c.Brand || c.Manufacturer || '', c.Model].filter(Boolean).join(' ') || 'Android TV';
-};
 
 const announce = async (w: Wall) => {
   const d = await loadDevice();
@@ -39,7 +34,7 @@ const announce = async (w: Wall) => {
     name: d.name,
     kind: 'tv',
     form: 'tv',
-    model: model(),
+    model: tvModel(),
     caps: {navigate: false, volume: false, playItem: true, tracks: false},
     state: {screen: 'profiles', appState: AppState.currentState === 'background' ? 'background' : 'active', now: null, volume: null},
   });

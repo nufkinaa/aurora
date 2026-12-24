@@ -1,16 +1,11 @@
-// [player-options] 2026-10-19 — the pieces the player and Settings share:
-//   CueText          a cue drawn in the person's look (subStyle.ts): colour,
-//                    weight, and the background — none, a drop shadow, an
-//                    outline (eight dark copies under the text: Android draws
-//                    one shadow per Text) or a box at its opacity
-//   SubStylePreview  the live sample (Settings, the player's subtitle menu):
-//                    an English line and a Hebrew one, drawn by CueText
-//   useAudioFx       the person's night mode / dialogue boost handed to the
-//                    native side (audioFx.ts), and why they cannot apply here
-//                    right now (passthrough, Android < 9, no native side)
-// Hebrew stays right: each line is its own Text, so Android's bidi lays the
-// Hebrew right to left exactly as on a real cue (cues.ts keeps the files'
-// own direction marks).
+// The pieces the player and Settings share:
+//   CueText          a cue drawn in the person's look (subStyle.ts): colour, weight, and the background: none,
+//                    a drop shadow, an outline (eight dark copies under the text: Android draws one shadow per
+//                    Text) or a box at its opacity
+//   SubStylePreview  the live sample (Settings, the player's subtitle menu): an English line and a Hebrew one
+//   useAudioFx       the person's night mode / dialogue boost handed to the native side (audioFx.ts), and why
+//                    they cannot apply here right now (passthrough, Android < 9, no native side)
+// Each line is its own Text, so Android's bidi lays the Hebrew right to left as on a real cue.
 import React, {useEffect, useState} from 'react';
 import {StyleSheet, Text, TextStyle, View} from 'react-native';
 import {CueLook, OUTLINE_OFFSETS} from './subStyle';

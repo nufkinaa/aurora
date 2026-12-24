@@ -1,5 +1,5 @@
 // People: everyone who may watch, who is here now, and who can come in.
-import { h, nm, call, soft, fillIn, post, shared, forget, row, btn, section, toggle, face, sheet, ask, buttons, cancel, toast, empty, seek, n, ago, ms } from "/admin/core.js";
+import { h, nm, call, soft, fillIn, post, shared, forget, row, btn, section, toggle, face, sheet, ask, buttons, cancel, toast, empty, seek, ago, ms } from "/admin/core.js";
 import { answers, open, joinRow, resetRow } from "/admin/waits.js";
 import { tiles } from "/admin/places.js";
 

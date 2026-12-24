@@ -150,6 +150,10 @@ export const keyName = (key, inField = false) => {
 const GUARDS = new Set(["auth", "sessions", "session", "token", "tokens", "describe", "pair", "pairing", "reset", "claim", "unlock", "code", "codes", "invite", "pin", "kids-pin", "password", "google", "airtoken", "link"]);
 const WORD = /^[a-z][a-z-]{0,23}$/;
 const ID = /^[A-Za-z0-9._:~-]{1,48}$/;
+// (asked of the page's own location when it is called)
+export const sameOrigin = (url) => {
+  try { return new URL(url, location.href).origin === location.origin; } catch { return false; }
+};
 export const trailPath = (u) => {
   const s = String(u == null ? "" : u)
     .slice(0, 800)

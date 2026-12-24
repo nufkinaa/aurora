@@ -14,7 +14,7 @@ const make = async (srv) => {
   const nP = ds.sessions.length;
   const lib = await (await fetch(`${srv.url}/api/library`, { headers: srv.session(0) })).json();
   const covers = lib.movies.filter((m) => m.cover && m.cover.startsWith("/img/")).map((m) => m.cover).slice(0, 48);
-  const films = ds.sample.films, eps = ds.sample.episodes, cat = ds.sample.catalogue;
+  const films = ds.sample.films, eps = ds.sample.episodes;
   const libFilms = lib.movies.filter((m) => m.imdbId).slice(0, 200);
   const shows = lib.shows.slice(0, 60);
   // pictures: made once before the windows (first-sight variant encodes are a cost of their own)

@@ -10,7 +10,6 @@ const EventEmitter = require("events");
 const path = require("path");
 
 if (process.env.UI_OFFLINE_BUSY === "1") {
-  const root = process.cwd(); // the instance folder (ui-test-server starts it there)
   const t = setInterval(() => {
     try {
       const scanner = require(path.join(process.env.UI_CODE, "src", "media", "scanner"));

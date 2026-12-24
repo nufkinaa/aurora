@@ -7,8 +7,8 @@ import {HouseholdPerson, imgSrc} from '../../api';
 import {CountLight} from '../../playback/face/Light';
 import {canLower} from '../../playback/parts/asks';
 import {HOW} from '../../playback/parts/end';
-import {at, seasonOf} from '../../playback/parts/label';
-import {countHeld} from '../../playback/parts/next';
+import {nextName, seasonOf} from '../../playback/parts/label';
+import {countHeld, stillOf} from '../../playback/parts/next';
 import {STOPPED} from '../../playback/recovery';
 import type {Session} from '../../playback/session';
 import {isOpen} from '../../realtime';
@@ -82,9 +82,9 @@ const Main = ({label, seconds, uiId, onPress}: {label: string; seconds?: number 
   <Btn primary small icon="play" uiId={uiId} label={seconds != null ? `${label}  ${Math.max(0, seconds)}` : label} says={label} onPress={onPress} style={s.main} />
 );
 
-export function NextCard({p, place}: {p: Session; place: Place}) {
+function NextCard({p, place}: {p: Session; place: Place}) {
   const {next, still, countdown, scene} = p.s.upNext!;
-  const name = [at(next.season, next.episode), next.name && !/^Episode \d+$/.test(next.name) ? next.name : ''].filter(Boolean).join(' · ') || next.label;
+  const name = nextName(next);
   if (still) {
     return (
       <Card place={place} kicker="Nobody touched anything for a while" title="Still watching?" sub={name}>
@@ -96,7 +96,7 @@ export function NextCard({p, place}: {p: Session; place: Place}) {
     );
   }
   const season = seasonOf(p);
-  const art = next.kind === 'library' && isOpen() ? imgSrc(`/img/still/${encodeURIComponent(next.id)}`) : null;
+  const art = next.kind === 'library' && isOpen() ? imgSrc(stillOf(next.id)) : null;
   const size = place.wide ? {width: 84, height: 47} : {width: 108, height: 61};
   return (
     <Card
@@ -144,7 +144,7 @@ export const People = ({p, middle}: {p: Session; middle?: boolean}) => (
   </View>
 );
 
-export function HowCard({p, place}: {p: Session; place: Place}) {
+function HowCard({p, place}: {p: Session; place: Place}) {
   const people = p.s.how === 'people';
   return (
     <Card key={p.s.how} place={place} title={people ? 'Who would like it?' : 'How was it?'}>
@@ -157,7 +157,7 @@ export function HowCard({p, place}: {p: Session; place: Place}) {
 }
 
 /** Offered over the credits: it waits to be asked. */
-export function SeriesCard({p, place}: {p: Session; place: Place}) {
+function SeriesCard({p, place}: {p: Session; place: Place}) {
   const {next, plan} = p.s.series!;
   const plays = plan.primary === 'play';
   return (
@@ -170,7 +170,7 @@ export function SeriesCard({p, place}: {p: Session; place: Place}) {
   );
 }
 
-export function StopCard({p, place}: {p: Session; place: Place}) {
+function StopCard({p, place}: {p: Session; place: Place}) {
   return (
     <Card place={place} title="Playback stopped" sub={STOPPED}>
       <Acts>

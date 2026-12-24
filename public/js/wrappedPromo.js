@@ -1,4 +1,4 @@
-// Wrapped season on Home (elia, 2026-12-02): one line that leads to the year,
+// Wrapped season on Home: one line that leads to the year,
 // gone at midnight on 1 January 2027 in Israel. One date, here; the TV and
 // the phone keep their own copy of it (tv-native wrappedPromo).
 // A viewer can put it away on this browser, per profile.

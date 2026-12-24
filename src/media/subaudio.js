@@ -300,5 +300,5 @@ const idle = () => !running && !queue.length;
 module.exports = {
   rev: () => store.rev,
   planFor, trackSyncAllowed, timingOf, resync, jobFor, publicJob, undo, moved, enqueue, idle, events,
-  _internals: { store, deps, jobs, queue, needsWork, cuesOf },
+  _internals: { store, deps, jobs, needsWork },
 };

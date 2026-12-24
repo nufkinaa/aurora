@@ -683,7 +683,7 @@ const create = (fields) => {
   const year = fields.year || (imdbId && (store.data.find((j) => j.imdbId === imdbId && j.year) || {}).year) || null;
   const another = fields.another === true || store.data.some((j) => j.another && sameHash(j.infoHash, infoHash) && j.fileIdx === (fileIdx || 0) && ["error", "declined", "canceled"].includes(j.status));
 
-  // Already downloaded / in library? (title match, same as requests.js)
+  // Already downloaded / in library? (title match)
   const norm = (s) => nameKey(s, " ");
   const wanted = type === "show" ? "show" : "movie";
   // (a remake shares its title: with both IMDb ids known they must match, else the years)
@@ -3327,9 +3327,9 @@ module.exports = {
     updateFor,
     safeName, folderKey, chooseFolder, diskGate, destinationFor, store, typeOf,
     landingName, placeNoClobber, tempNameFor, nameTakenAny: nameTaken,
-    active, seams, line, resume: () => resume(), poll: () => poll(), raceTick: () => raceTick(seams.clock(), raceCfg()),
-    healthTick: () => healthTick(seams.clock()), diskRecheck: () => diskRecheck(), preemptTick: () => preemptTick(seams.clock()),
-    preempt: () => preempt, endPreempt: (why) => endPreempt(why), resetPreempt: () => { preempt = null; preemptEndedAt = 0; },
+    active, seams, line, resume: () => resume(), poll: () => poll(),
+    diskRecheck: () => diskRecheck(),
+    preempt: () => preempt, resetPreempt: () => { preempt = null; preemptEndedAt = 0; },
     setEngine: (engine) => { aria2 = engine; },
   },
 };

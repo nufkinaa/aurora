@@ -22,7 +22,7 @@ type Extra = {newEpisode?: boolean; newEpisodeCount?: number; badge?: {text: str
 
 const isEpisode = (i: HeroItem) => !!i.showId && i.type !== 'show';
 /** What a card says about its title. */
-export function cardWords(i: HeroItem, now = Date.now()) {
+function cardWords(i: HeroItem, now = Date.now()) {
   const x = i as HeroItem & Extra;
   const p = i.upNext ? null : i.progress;
   const share = p && p.duration > 0 && !p.finished && p.position > 10 ? Math.min(1, p.position / p.duration) : null;
@@ -42,7 +42,7 @@ export function cardWords(i: HeroItem, now = Date.now()) {
 }
 
 /** The one small word on a picture. */
-export const Mark = ({text}: {text: string}) => (
+const Mark = ({text}: {text: string}) => (
   <View style={s.mark} pointerEvents="none">
     <Text style={type.tiny} numberOfLines={1} allowFontScaling={false}>
       {text}

@@ -48,23 +48,9 @@ export const el = (tag, attrs = {}, ...children) => {
   return node;
 };
 
-// A change of state on a page — X-Ray taking over a title, a list unfolding,
-// another season's episodes — as one cross-fade instead of a cut: the browser
-// photographs the page, `fn` changes it, and the two are dissolved (the View
-// Transitions API). Where that does not exist, or motion is unwanted, `fn`
-// simply runs.
-export const smooth = (fn) => {
-  if (typeof document === "undefined" || !document.startViewTransition || reducedMotion()) return void fn();
-  try {
-    // A second transition starting before this one finishes rejects its
-    // promises ("Transition was skipped") — the DOM change still happens, so
-    // that is not an error worth an unhandled rejection.
-    const t = document.startViewTransition(fn);
-    for (const k of ["ready", "finished", "updateCallbackDone"]) if (t && t[k] && t[k].catch) t[k].catch(() => {});
-  } catch {
-    fn();
-  }
-};
+// A button that says what it does, and one that is words alone.
+export const button = (label, onclick, { primary = false, ui = null } = {}) => el("button", { type: "button", class: `btn focusable${primary ? " btn-primary" : ""}`, "data-ui": ui, onclick }, label);
+export const wordButton = (label, onclick, { ui = null } = {}) => el("button", { type: "button", class: "link-btn focusable", "data-ui": ui, onclick }, label);
 
 // A small tap you can feel, for the moments a press "lands" — a hold opening
 // a card's peek, a sheet settling on a stop. Android has navigator.vibrate.
@@ -140,10 +126,8 @@ const PROXY_ART_HOSTS = new Set([
 // drawn 150px wide on a phone doesn't need a 200 KB scan. Local library
 // covers (/img/<id>) and proxied catalogue art both take it; stills, frames
 // and unknown hosts pass through untouched.
-// 1920: as wide as the catalogue's backdrops come. (This stopped at 1280
-// until 1.6.81, and the billboard — drawn ~2100px wide on a 1080p monitor,
-// more on a scaled laptop — was that picture stretched: elia's "the hero
-// always has low res photos".)
+// 1920: as wide as the catalogue's backdrops come (the billboard is drawn
+// ~2100px wide on a 1080p monitor, more on a scaled laptop).
 const ART_MAX = 1920;
 // On a slow line (net.js) the picture is asked for at the size it is drawn,
 // not at the screen's 2–3× density: about a third of the bytes, and on a
@@ -179,19 +163,16 @@ const sized = (u, w) => {
 };
 
 // The catalogue hands out covers as its SMALL poster (300×450): right for a
-// card, and what a portrait phone's whole hero was painted with — stretched
-// over 1,200 device pixels (elia 2026-10-11: "the hero photos look really low
-// res especially on mobile", on a gigabit line). The same poster exists at
-// 780×1170; a hero asks for that one. Any other address is returned as it is.
+// card, but a portrait phone's whole hero is 1,200 device pixels wide. The same
+// poster exists at 780×1170; a hero asks for that one. Any other address is returned as it is.
 export const heroCover = (u) =>
   typeof u === "string" && /^https:\/\/[a-z0-9.-]*metahub\.space\/poster\/(small|medium)\//.test(u)
     ? u.replace(/\/poster\/(small|medium)\//, "/poster/large/")
     : u;
 
 // A poster <img> that can never strand a grey tile. Browsers never retry a
-// failed image on their own, so one transient CDN hiccup used to leave a
-// blank card until the next full render (elia's grey-poster report). One
-// cache-busted retry covers the transient case; a second failure swaps in
+// failed image on their own, so one transient CDN hiccup would leave a
+// blank card until the next full render. One cache-busted retry covers the transient case; a second failure swaps in
 // the same titled fallback tile the no-artwork path uses.
 // `eager`: the card sits in the first screenful of its row, so the browser
 // may fetch it at once instead of waiting for the lazy-load margin (which on
@@ -438,7 +419,7 @@ if (typeof window !== "undefined" && window.addEventListener && typeof document 
 // `backup`: a second address to try (the backup poster) once the first has
 // failed twice — only then does the titled tile take over.
 export const posterImg = (src, title, cls = "card-poster", fallbackCls = "card-fallback", { w = null, eager = false, backup = null } = {}) => {
-  // Blur-up (2026-10-07): when the server sent this picture's 16px
+  // Blur-up: when the server sent this picture's 16px
   // placeholder, the slot shows it at once — stretched, it is the poster's
   // colours and rough shape — and the real picture sharpens over it. No
   // placeholder: the fade-in this always had.
@@ -450,14 +431,14 @@ export const posterImg = (src, title, cls = "card-poster", fallbackCls = "card-f
   if (blur) img.style.backgroundImage = `url("${blur}")`;
   // Fade in on decode instead of popping — but ONLY when the picture took a
   // moment to arrive. One that lands within a few frames came from the
-  // cache, and fading THAT in made every revisit of Home look like the rows
-  // were loading again (elia: "the list takes time to look ok"). Cached
+  // cache, and fading THAT in makes every revisit of Home look like the rows
+  // are loading again. Cached
   // images can even be complete before this handler attaches.
   // The same goes for a picture that arrives while its card is out of sight
   // (further down the page, past its shelf's edge): there is nothing to
   // sharpen in front of anyone, and a card that scrolls into view half-way
-  // through its fade is what made a brisk scroll look like the page was
-  // still loading (2026-11-10). Only a picture that lands in front of the
+  // through its fade makes a brisk scroll look like the page is still
+  // loading. Only a picture that lands in front of the
   // person comes into focus.
   let t0 = performance.now();
   const reveal = () => {
@@ -682,8 +663,7 @@ export const resolveAirStates = (episodes, now = Date.now()) => {
 };
 
 // Resolution from EITHER dimension. Widescreen films are 1920×800 (2.40:1):
-// judged by height alone they read as 720p — which is how "we are saying
-// 720p for almost every download" happened (elia). Width is the honest
+// judged by height alone they read as 720p. Width is the honest
 // tell for a letterboxed 1080p file; height still catches 4:3 and portrait.
 const resTier = (w, h) => {
   if (w >= 3200 || h >= 2000) return "4K";
@@ -826,7 +806,7 @@ export const toast = (message, icon = null, action = null, { quiet = false } = {
   return node;
 };
 
-// ---------- one dialog layout (ui-dialogs, 2026-12-11) ----------
+// ---------- one dialog layout ----------
 // Every dialog and sheet on the website is the same three parts in a .modal
 // card: a head (title, an optional one-line note, a 40 px X), a body that is
 // the ONLY part that scrolls, and a foot that stays in view with the buttons

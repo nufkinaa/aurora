@@ -11,7 +11,7 @@ import {useUser} from './server';
 export const GROUPS = {account: 'Account', watching: 'Watching', subtitles: 'Subtitles', downloads: 'Downloads', devices: 'Devices'};
 type Group = keyof typeof GROUPS;
 /** Children mode has no downloads, and nothing in Account but what stands on You. */
-export const groupsFor = (child: boolean) => (Object.keys(GROUPS) as Group[]).filter(g => !child || (g !== 'downloads' && g !== 'account'));
+const groupsFor = (child: boolean) => (Object.keys(GROUPS) as Group[]).filter(g => !child || (g !== 'downloads' && g !== 'account'));
 
 export default function Groups({profileId, child}: {profileId: string; child: boolean}) {
   const {prefs} = usePrefs();

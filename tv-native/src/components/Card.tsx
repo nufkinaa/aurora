@@ -14,8 +14,8 @@ import {blurOf, markDrawn, wasDrawn} from '../blur';
 import {goingWords} from '../leadWords';
 import {openPeek} from '../overlay';
 import theme from '../theme';
-import {firstPoster} from '../telemetry'; // [analytics]
-import {cardLinesShown, ltr, WORDS as HH} from '../householdRecs'; // [household]
+import {firstPoster} from '../telemetry';
+import {cardLinesShown, ltr, WORDS as HH} from '../householdRecs';
 import AuroraCard, {Commands as CardCommands, ImageFailedEvent, ImageLoadedEvent} from '../specs/AuroraCardNativeComponent';
 
 const {colors, radius, cardAura} = theme;
@@ -43,7 +43,7 @@ type CardProps = {
   edgeRight?: boolean;
   // No hold-OK peek: the card already sits inside a sheet, and overlay.ts holds one sheet.
   noPeek?: boolean;
-  // [household] Draw the card's own line under its title (`item.meta`: "From Dana and Avi").
+  // Draw the card's own line under its title (`item.meta`: "From Dana and Avi").
   caption?: boolean;
   // A few words at the picture's foot ("New episode"), under the title's name: they cover the poster's own.
   mark?: string | null;
@@ -102,7 +102,7 @@ function Card({
   const backup = imgSrc(backupPath || second);
   const blur = blurOf(blurKey);
   // ---- the words ------------------------------------------------------------
-  // [household] the card's own line, when the shelf asks for it: "From Dana", and under it "and 2 others"
+  // the card's own line, when the shelf asks for it: "From Dana", and under it "and 2 others"
   const line = caption && !frame && !isEpisode && item.meta ? cardLinesShown(String(item.meta), item.hh?.from).filter(Boolean).join('\n') : '';
   const says = landscape || item.upNext || !!line;
   const name = ltr(String((isEpisode && item.showTitle) || item.title || ''));
@@ -129,7 +129,7 @@ function Card({
   }, [failed]);
   const onImageLoaded = React.useCallback((e: {nativeEvent: ImageLoadedEvent}) => {
     const {uri} = e.nativeEvent;
-    firstPoster(); // [analytics]
+    firstPoster();
     markDrawn(uri);
     setTileUri(t => (t === uri ? null : t));
   }, []);
@@ -147,7 +147,7 @@ function Card({
   const blurUri = (fresh && blur) || undefined;
   // A poster the server has to look for (it may take seconds, and there may be none): the name stands meanwhile.
   const guess = fresh && !blur && !!blurKey?.startsWith('/img/poster/');
-  // [household] the row's Show all tile (after every hook: a recycled card may change kind)
+  // the row's Show all tile (after every hook: a recycled card may change kind)
   if (item.cta) return <ShowAllTile item={item} index={index} onPress={onPress} onFocus={onFocus} hasTVPreferredFocus={hasTVPreferredFocus} edgeRight={edgeRight} ref={ref} />;
   return (
     <Focusable uiId="card.open"

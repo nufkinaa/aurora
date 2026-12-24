@@ -60,8 +60,6 @@ export const addAirplay = (player) => {
     } else if (snap && snap.usingTranscode) {
       // an offset job: a new one at this position
       startTranscodeAt(pos, snap.currentV, { fallbackToZero: true });
-    } else if (snap && snap.url) {
-      startHls(snap.url, pos); // the compat remux: one playlist from the start
     } else {
       const src = (snap && snap.src) || item.videoUrl;
       video.addEventListener("loadedmetadata", () => {

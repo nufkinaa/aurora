@@ -126,7 +126,7 @@ export default function TitleMenu({item, onRemove, lead, listed: beside, onAnoth
     onDismiss && <Line key="z" icon="thumbDown" label="Not for me" uiId="home.hero.dismiss" onPress={then(onDismiss)} />,
     inList && mine,
     onRemove && <Line key="x" icon="close" label="Remove from Continue Watching" uiId="menu.remove" onPress={then(() => onRemove(item))} />,
-    from && <Line key="n" icon="close" label="Not for me" uiId="menu.dismiss" onPress={notForMe} />,
+    from && <Line key="n" icon="thumbDown" label="Not for me" uiId="menu.dismiss" onPress={notForMe} />,
     plays && !lead && <Line key="p" icon="play" label={left ? 'Resume' : 'Play'} value={left ? `${lengthWords(left)} left` : null} uiId="menu.play" onPress={play} />,
     !lead && <Line key="d" icon={episode ? 'tv' : 'info'} label={episode ? 'Episodes' : 'Details'} uiId="menu.details" onPress={page} />,
     !inList && !beside && mine,

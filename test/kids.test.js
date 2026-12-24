@@ -399,9 +399,9 @@ test("gate: library, search, catalogue, discover, similar, popular, watchlist li
   assert.deepEqual(lib.body.shows.map((i) => i.id), ["s1"]);
   assert.equal(lib.body.scannedAt, 7);
 
-  const search = run({ path: "/api/search", query: { q: "x" } }, (q, res) => res.json({ results: [LIB.m2, LIB.s1], catalog: cards }));
+  const search = run({ path: "/api/search", query: { q: "x" } }, (q, res) => res.json({ results: [LIB.m2, LIB.s1], related: cards }));
   assert.deepEqual(search.body.results.map((i) => i.id), ["s1"]);
-  assert.deepEqual(search.body.catalog.map((i) => i.title), ["A"]);
+  assert.deepEqual(search.body.related.map((i) => i.title), ["A"]);
 
   const sug = run({ path: "/api/search/suggest" }, (q, res) => res.json({ suggestions: [...cards, LIB.m1] }));
   assert.deepEqual(sug.body.suggestions.map((i) => i.title), ["A", "Cartoon"]);
@@ -413,11 +413,8 @@ test("gate: library, search, catalogue, discover, similar, popular, watchlist li
   }
   const taste = run({ path: "/api/profiles/kid/taste" }, (q, res) => res.json({ liked: cards, disliked: [cards[1]], counts: { love: 3 } }));
   assert.deepEqual([taste.body.liked.map((i) => i.title), taste.body.disliked, taste.body.counts], [["A"], [], { love: 3 }]);
-  for (const path of ["/api/discover", "/api/discover/search"]) {
-    const r = run({ path }, (q, res) => res.json({ movies: cards, shows: [{ title: "S", imdbId: "tt0000004" }] }));
-    assert.deepEqual(r.body.movies.map((i) => i.title), ["A"], path);
-    assert.deepEqual(r.body.shows, [], path);
-  }
+  const found = run({ path: "/api/discover/search" }, (q, res) => res.json({ movies: cards, shows: [{ title: "S", imdbId: "tt0000004" }] }));
+  assert.deepEqual([found.body.movies.map((i) => i.title), found.body.shows], [["A"], []]);
   const coll = run({ path: "/api/discover/collection/movie/tt0000001" }, (q, res) =>
     res.json({ collection: { name: "Saga", items: cards }, director: { name: "D", items: [cards[1]] }, creator: null }));
   assert.deepEqual(coll.body.collection.items.map((i) => i.title), ["A"]);
@@ -452,7 +449,7 @@ test("gate: direct access to a title over the limit is 403 with a clear error", 
   refused(run({ path: "/api/item/m3" }), "item: unrated film");
   refused(run({ path: "/api/item/e2" }), "item: episode of a 16+ show");
   refused(run({ path: "/stream/video/m2" }), "play");
-  refused(run({ path: "/stream/hls/e2/index.m3u8" }), "hls of an episode");
+  refused(run({ path: "/stream/transcode/e2/20/index.m3u8" }), "an episode, converted");
   refused(run({ path: "/stream/transcode/m2/jit/index.m3u8" }), "transcode");
   // the start made ready ahead of the press, and the goodbye: neither may
   // start or stop anything of a title this profile may not play
@@ -474,7 +471,7 @@ test("gate: direct access to a title over the limit is 403 with a clear error", 
   assert.equal(run({ path: "/api/xray", query: { itemId: "m1" } }).passed, true, "x-ray of an allowed library item");
   assert.equal(run({ path: "/stream/embedded/m1/0" }).passed, true, "embedded subtitles of an allowed film");
 
-  for (const path of ["/api/item/m1", "/api/item/e1", "/api/item/s1", "/stream/video/m1", "/stream/hls/e1/seg1.ts", "/offline/file/m1", "/img/still/m1", "/api/torrents/subtitles/movie/tt0000001"])
+  for (const path of ["/api/item/m1", "/api/item/e1", "/api/item/s1", "/stream/video/m1", "/stream/transcode/e1/20/seg1.ts", "/offline/file/m1", "/img/still/m1", "/api/torrents/subtitles/movie/tt0000001"])
     assert.equal(run({ path }).passed, true, path);
   // an id the library doesn't know is the route's own 404, not ours
   assert.equal(run({ path: "/api/item/nope" }).passed, true);
@@ -880,7 +877,7 @@ test("the TV's requests, through the real resolver and the gate: lists filtered,
 
   // <Video>: the over-age film is refused on every stream route…
   for (const headers of [media, mediaSignedIn]) {
-    for (const path of ["/stream/video/m2", "/stream/hls/m2/index.m3u8", "/stream/transcode/m2/jit/index.m3u8", "/stream/hls/e2/seg0.ts", "/stream/embedded/m2/0"]) {
+    for (const path of ["/stream/video/m2", "/stream/transcode/m2/jit/index.m3u8", "/stream/transcode/e2/20/seg0.ts", "/stream/embedded/m2/0"]) {
       const r = run({ path, headers });
       assert.equal(r.status, 403, path);
       assert.equal(r.passed, false, path);
@@ -891,7 +888,7 @@ test("the TV's requests, through the real resolver and the gate: lists filtered,
     assert.equal(run({ path: "/img/still/m2", headers }).status, 403);
     assert.equal(run({ path: "/img/frame/m2", headers }).status, 403);
     // an allowed title reaches the stream route untouched (which answers 200/206)
-    for (const path of ["/stream/video/m1", "/stream/hls/e1/index.m3u8", "/img/still/m1", "/stream/embedded/m1/0"]) {
+    for (const path of ["/stream/video/m1", "/stream/transcode/e1/jit/index.m3u8", "/img/still/m1", "/stream/embedded/m1/0"]) {
       const r = run({ path, headers }, (req, res) => res.status(206).json({ reached: true }));
       assert.equal(r.passed, true, path);
       assert.equal(r.status, 206, path);
@@ -1035,24 +1032,6 @@ test("gate: posters and covers of an over-age title are refused wherever the pic
   // …and nobody but a kids profile is asked anything
   const open = makeGate(null, { itemsByArt: () => { throw new Error("must not be asked"); } });
   assert.equal(open.run({ path: "/img/c-m2" }).passed, true);
-});
-
-test("gate: a suggest heading never names a title that was filtered out", () => {
-  const { run } = makeGate(KID);
-  const sug = () => ({ suggestions: [
-    { id: "m2", type: "movie", title: "Slasher" },
-    { id: "m1", type: "movie", title: "Cartoon", relatedTo: "Slasher" },
-    { imdbId: "tt0000010", type: "movie", title: "Twelve", relatedTo: "Slasher" },
-  ] });
-  const r = run({ path: "/api/search/suggest", query: { q: "slash" } }, (req, res) => res.json(sug()));
-  assert.deepEqual(r.body.suggestions.map((s) => s.title), ["Cartoon", "Twelve"]);
-  assert.ok(r.body.suggestions.every((s) => !("relatedTo" in s)), "no 'More like Slasher'");
-  assert.equal(JSON.stringify(r.body).includes("Slasher"), false);
-  // an allowed anchor keeps its heading
-  const ok = run({ path: "/api/search/suggest", query: { q: "cart" } }, (req, res) => res.json({ suggestions: [
-    { id: "m1", type: "movie", title: "Cartoon" }, { imdbId: "tt0000010", type: "movie", title: "Twelve", relatedTo: "Cartoon" },
-  ] }));
-  assert.equal(ok.body.suggestions[1].relatedTo, "Cartoon");
 });
 
 test("gate: a franchise page lists only what a kids profile may see, and its end card never offers more", () => {

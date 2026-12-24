@@ -25,7 +25,6 @@ export default function TitleLine({
   label,
   uiId,
   onPress,
-  onLongPress,
   onFocusChange,
   ref,
 }: {
@@ -42,9 +41,8 @@ export default function TitleLine({
   edgeLeft?: boolean;
   focus?: boolean;
   label?: string;
-  uiId?: string; // [analytics]
+  uiId?: string;
   onPress: () => void;
-  onLongPress?: () => void;
   onFocusChange?: (focused: boolean) => void;
   ref?: React.Ref<unknown>;
 }) {
@@ -59,7 +57,6 @@ export default function TitleLine({
         uiId={uiId}
         accessibilityLabel={label || [title, sub, detail].filter(Boolean).join(', ')}
         onPress={onPress}
-        onLongPress={onLongPress}
         onFocusChange={onFocusChange}
         style={[styles.line, {height: lineH(picW), paddingLeft: PAD + picW + 9}]}
         invert={ink => {

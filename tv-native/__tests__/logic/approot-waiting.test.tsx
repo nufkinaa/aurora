@@ -21,21 +21,12 @@ jest.mock('../../src/storage', () => ({
   loadMustReset: async () => null,
 }));
 
-import AppRoot, {RootUi} from '../../src/AppRoot';
+import AppRoot from '../../src/AppRoot';
+import {rootUi} from './root-ui';
 
 const seen: string[] = [];
 let busy!: {current: boolean};
-const page = (name: string) => () => (seen.push(name), null);
-const ui = {
-  Frame: ({children}: {children?: React.ReactNode}) => <>{children}</>,
-  Loading: page('loading'),
-  Offline: (p: {busy: {current: boolean}}) => ((busy = p.busy), seen.push('offline'), null),
-  Banned: page('banned'),
-  Gate: page('gate'),
-  SignIn: page('login'),
-  NewPassword: page('reset'),
-  Main: page('home'),
-} as unknown as RootUi;
+const ui = rootUi(name => void seen.push(name), {Offline: (p: {busy: {current: boolean}}) => ((busy = p.busy), seen.push('offline'), null)});
 const now = () => seen[seen.length - 1];
 const pass = (ms: number) => act(async () => void (await jest.advanceTimersByTimeAsync(ms)));
 

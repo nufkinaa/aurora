@@ -78,12 +78,7 @@ class PhoneModule(private val ctx: ReactApplicationContext) : ReactContextBaseJa
 
   private fun audio() = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
 
-  override fun getConstants(): MutableMap<String, Any> = hashMapOf(
-      "sdk" to Build.VERSION.SDK_INT,
-      "pipSupported" to (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-          ctx.packageManager.hasSystemFeature("android.software.picture_in_picture")),
-      "clock24" to DateFormat.is24HourFormat(ctx),
-  )
+  override fun getConstants(): MutableMap<String, Any> = hashMapOf("clock24" to DateFormat.is24HourFormat(ctx))
 
   // ---------------- picture-in-picture ----------------
 
@@ -432,7 +427,7 @@ class PhoneModule(private val ctx: ReactApplicationContext) : ReactContextBaseJa
     }
   }
 
-  // ---------------- [auth-round] Google sign-in in a Custom Tab ----------------
+  // ---------------- Google sign-in in a Custom Tab ----------------
   //
   // src/phone/auth/google.ts. The app never sees Google's code or tokens: it opens
   // {server}/api/auth/google/app-start?intent=…&challenge=… in a Custom Tab, Google

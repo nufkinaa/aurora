@@ -40,7 +40,6 @@ before(async () => {
   const H = home({ libraries: { movies: [], shows: [] } });
   root = H.root;
   S = H.S;
-  const config = S("config");
 
   // a catalogue of 40 films, half of them rated for small children
   const movies = [];

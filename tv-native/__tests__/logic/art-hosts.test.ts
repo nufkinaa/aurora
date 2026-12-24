@@ -26,14 +26,14 @@ test('the hosts every server proxies are sized, whatever the server says', async
 });
 
 test('an older server (no imgHosts): the episode still is NOT sent through the proxy', async () => {
-  serverSays({[FIRST]: {ok: true, authMode: 'open', imgBlur: true}});
+  serverSays({[FIRST]: {ok: true, authMode: 'open'}});
   await resolveServer();
   expect(artPath(STILL, 480)).toBeNull();
   expect(artSrc(STILL, 190)).toEqual({src: {uri: STILL}, sized: false});
 });
 
 test('a server that lists the host: the still is asked for at the drawn width', async () => {
-  serverSays({[FIRST]: {ok: true, authMode: 'open', imgBlur: true, imgHosts: ['episodes.metahub.space']}});
+  serverSays({[FIRST]: {ok: true, authMode: 'open', imgHosts: ['episodes.metahub.space']}});
   await resolveServer();
   expect(artPath(STILL, 480)).toBe(`/img/ext?u=${encodeURIComponent(STILL)}&w=480`);
   const s = artSrc(STILL, 190);

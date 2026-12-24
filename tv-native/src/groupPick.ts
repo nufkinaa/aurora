@@ -9,6 +9,8 @@
 // the letter (__tests__/logic/group-pick.test.ts holds the two together).
 // The server's rules and why: src/lib/grouppick.js, src/media/groupdeck.js.
 
+import type {HeroItem} from './api';
+
 export type GroupVerdict = 'yes' | 'maybe' | 'no';
 type GroupPhase = 'lobby' | 'swiping' | 'vibe' | 'thinking' | 'ai' | 'result' | 'chosen' | 'ended';
 export type GroupRole = 'voter' | 'screen';
@@ -48,7 +50,7 @@ export type GroupMember = {
   done: boolean;
   vibed?: boolean; // "Let Aurora pick": this seat has said its vibe this round
 };
-export type GroupPick = {
+type GroupPick = {
   key: string;
   why: string;
   yes: number;
@@ -93,7 +95,7 @@ export type GroupSession = {
     picks?: GroupAiPick[];
   };
 };
-export type GroupAiPick = {key: string; why: string; for: string[]; card: GroupCard};
+type GroupAiPick = {key: string; why: string; for: string[]; card: GroupCard};
 type GroupVibe = {id: string; label: string};
 export type GroupOptions = {
   moods: {id: string; label: string}[];
@@ -111,7 +113,6 @@ export const WORDS = {
   play: 'Play',
   playOnTv: 'Play on the TV',
   playOnScreen: 'Play on the big screen',
-  leave: 'Leave',
 } as const;
 
 // ---------- the rules the screens share ----------
@@ -150,6 +151,17 @@ export const peopleOf = (s: Pick<GroupSession, 'members'>): GroupMember[] => {
   }
   return out;
 };
+
+/** What to look for: the settings of the room, in the order they are asked. */
+export const WISH: {key: 'kind' | 'mood' | 'length'; list: 'kinds' | 'moods' | 'lengths'; title: string}[] = [
+  {key: 'kind', list: 'kinds', title: 'Movies or shows'},
+  {key: 'mood', list: 'moods', title: 'Mood'},
+  {key: 'length', list: 'lengths', title: 'Length'},
+];
+export const wishWord = (key: string, o?: {id: string; label: string}) => (!o ? '' : key === 'mood' && o.id === 'any' ? 'Any mood' : o.label);
+
+/** A card as the rest of the app knows a title. */
+export const asItem = (c: GroupCard) => ({id: c.id || c.imdbId || c.key, imdbId: c.imdbId, title: c.title, type: c.type, year: c.year || undefined, poster: c.poster || null, backdrop: c.backdrop || null}) as HeroItem;
 
 /** "2021 · 1h 48m · Comedy" — a card's small line. */
 export const cardMeta = (c: Pick<GroupCard, 'year' | 'runtime' | 'genres' | 'type'>): string => {
@@ -232,7 +244,7 @@ export const codeOk = (code: string): boolean => /^[ABCDEFGHJKLMNPQRSTUVWXYZ2-9]
 export const newer = (had: GroupSession | null, next: GroupSession | null): boolean =>
   !!next && (!had || had.code !== next.code || next.rev >= had.rev);
 
-// ---------- let Aurora pick (2026-11-29) ----------
+// ---------- let Aurora pick ----------
 /** "Dana" · "Dana and Avi" · "Dana, Avi and Ben" */
 const namesLine = (names?: string[]): string => {
   const n = [...new Set((names || []).filter(Boolean))];

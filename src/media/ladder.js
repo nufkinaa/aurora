@@ -652,10 +652,10 @@ module.exports = {
   _internals: {
     START_HEADROOM,
     CAPS, dimsFor, scaleFor, rateFor, rungNames, h264Level, encCodecs, copyCodecs,
-    encBandwidth, copyBandwidth, otherStreamsBps, withOthers, encVideoArgs, parseFacts, topCeiling, specFor,
+    encBandwidth, copyBandwidth, otherStreamsBps, withOthers, encVideoArgs,
     seedFacts: (key, f) => facts.set(key, f), // (tests: a source whose probe is already known)
     forgetMemory: () => { facts.clear(); failed.clear(); }, // (tests: a restart — the disk is kept)
     factsOnDisk: () => { const st = disk(); return st ? st.data.facts : null; },
-    SEG_MIN_SEC, MUX_OVERHEAD, ENC_OVERHEAD, ENC_THREADS, decodeThreads,
+    MUX_OVERHEAD, ENC_OVERHEAD, ENC_THREADS, decodeThreads,
   },
 };

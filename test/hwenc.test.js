@@ -4,7 +4,7 @@ const { test, beforeEach } = require("node:test");
 const assert = require("node:assert/strict");
 const hw = require("../src/media/hwenc");
 
-const { deps, state } = hw._internals;
+const { deps } = hw._internals;
 const real = { ...deps };
 beforeEach(() => {
   Object.assign(deps, real);

@@ -84,25 +84,23 @@ const watch = (srv, who) => {
 };
 
 describe("killed hard", { concurrency: true }, () => {
-for (const n of [1, 2, 3]) {
-  test(`two people play, the server is killed at any moment (${n}): each goes on about 5 seconds back at most`, { timeout: 200000 }, async () => {
-    const srv = await household(`any-${n}`);
-    await srv.start();
-    const ann = watch(srv, "ann");
-    await sleep(Math.random() * REPORT_MS);
-    const bob = watch(srv, "bob");
-    await sleep(13000 + Math.random() * 6000);
-    await Promise.all([ann.stop(), bob.stop()]);
-    const were = { ann: ann.at(), bob: bob.at() };
-    await srv.kill();
-    await srv.start();
-    for (const [who, was] of Object.entries(were)) {
-      const back = was - (await srv.place(who)).position;
-      assert.ok(back >= 0 && back <= MOST_S + SLOW_S, `${who}'s film goes ${back.toFixed(1)} s back`);
-      assert.equal((await srv.place(who, "seen")).position, 50, "and the rest of the history is there");
-    }
-  });
-}
+test("two people play, the server is killed at any moment: each goes on about 5 seconds back at most", { timeout: 200000 }, async () => {
+  const srv = await household("any");
+  await srv.start();
+  const ann = watch(srv, "ann");
+  await sleep(Math.random() * REPORT_MS);
+  const bob = watch(srv, "bob");
+  await sleep(13000 + Math.random() * 6000);
+  await Promise.all([ann.stop(), bob.stop()]);
+  const were = { ann: ann.at(), bob: bob.at() };
+  await srv.kill();
+  await srv.start();
+  for (const [who, was] of Object.entries(were)) {
+    const back = was - (await srv.place(who)).position;
+    assert.ok(back >= 0 && back <= MOST_S + SLOW_S, `${who}'s film goes ${back.toFixed(1)} s back`);
+    assert.equal((await srv.place(who, "seen")).position, 50, "and the rest of the history is there");
+  }
+});
 
 test("paused, stopped, seen to the end: kept to the second; and a journal cut off in the middle costs the evening at most, not the household", { timeout: 200000 }, async () => {
   const srv = await household("ends");

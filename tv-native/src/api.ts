@@ -3,15 +3,15 @@
 // protected profile is unlocked) rides on every request as X-Profile-Token,
 // mirroring the web client.
 import {PixelRatio} from 'react-native';
-import {httpFailed} from './telemetry'; // [analytics] (telemetry.ts imports nothing of the app's)
-import {trailRequest} from './trail'; // [report trail] (imports nothing of the app's)
+import {httpFailed} from './telemetry';
+import {trailRequest} from './trail';
 import {takeBlur} from './blur';
 import {registerProfileCache} from './profileScope';
 import {tooManyWait, TOO_MANY_RETRIES} from './serverManners';
 import {pickServerPatiently} from './serverPick';
 import type {TasteCard, Verdict} from './tasteTwelve';
 import type {ResyncAnswer, ResyncBody, SubTiming} from './playback/resync';
-// what this box can play, and the server's decision from it (TV round 2026-10-19)
+// what this box can play, and the server's decision from it
 import type {Play, Prepared} from './avCaps';
 import type {ReleaseStatus} from './releaseWords';
 import {currentCapsId} from './av';
@@ -24,18 +24,11 @@ declare const performance: {now: () => number};
 let baseUrl = '';
 let token: string | null = null;
 
-// WHERE THE SERVER IS. In code, deliberately — there is no setup screen and the
-// viewer is never asked. Tried IN THIS ORDER (serverPick.ts): nufurora.com
-// first, and the house server only when nufurora.com does not answer (elia,
-// 2026-10-10: "we should have nufurora.com right away and home server only
-// after if we don't find nufurora"). With the house address first, a TV away
-// from home sat on a black screen for 4 s on every launch waiting for an
-// address it could never reach.
+// Where the server is: in code, there is no setup screen and nobody is asked. Tried in this order
+// (serverPick.ts): nufurora.com first, the house server only when that does not answer.
 //
-// A QA build puts its own address FIRST — one line inserted right under the
-// `[`, tagged with the QA-variant marker and removed again by deleting the
-// lines that carry the marker (which is why the marker is not spelled out in
-// this comment). The first entry is always the one tried first, so that line
+// A QA build puts its own address first: one line right under the `[`, tagged with the QA-variant marker
+// (not spelled out here: the lines that carry it are the ones deleted afterwards).
 // still decides where a QA build goes.
 export const SERVER_CANDIDATES = [
   'https://nufurora.com',
@@ -63,29 +56,19 @@ export const setSession = (s: string | null) => {
   session = s || null;
 };
 export const getSession = () => session;
-// WHICH PROFILE THIS TV IS IN, said on every request as X-Profile — the JSON
-// ones, and the <Image> and <Video> ones too (imgSrc / mediaHeaders below).
-// It exists for kids profiles: the server's age gate has to know a request
-// belongs to one, and nothing else on the TV tells it reliably. The site is
-// held by a cookie the browser attaches to everything; here the picture and
-// video loaders are not the JS fetch, and the unlock token (which only rode
-// the JSON requests anyway) dies with every server restart. A NAME needs no
-// proof — it can only restrict — so the server believes it and a kids profile
-// stays filtered whatever else is missing. For any other profile it changes
-// nothing. Set by App.tsx just before a profile's screens mount.
+// The profile this app is in, said on every request as X-Profile: the JSON ones, and the pictures' and the
+// film's too (imgSrc / mediaHeaders below). The server's age gate has to know that a request belongs to a
+// children's profile, and the unlock token cannot say it: only the JSON requests carry it, and it dies with
+// every server restart. A name needs no proof: it can only restrict. Set just before a profile's screens mount.
 let activeProfile: string | null = null;
 export const setActiveProfile = (id: string | null) => {
   activeProfile = id || null;
 };
 export const getActiveProfile = () => activeProfile;
-// WHOM EACH PROFILE'S ANSWERS ARE FILTERED FOR, as the server said this run:
-// "kids:<age>" when it filtered them (its kids gate sends X-Aurora-Kids on
-// every answer it filters — src/lib/kids.js), "all" when it did not. Read
-// off any answer the gate covers (everything under /api/ but the admin,
-// sign-in and kids routes, and /api/me, which says it in words), for the
-// profile the request named (in its path, else the X-Profile it was sent
-// with). Home's snapshot (homeSnapshot.ts) is only painted for the
-// audience the profile has now. Keyed by profile: never read for another.
+// Whom each profile's answers are filtered for, as the server said this run: "kids:<age>" when it filtered
+// them (X-Aurora-Kids on the answer, src/lib/kids.js), "all" when it did not. Read off any answer the gate
+// covers (all of /api/ but the admin, sign-in and kids routes, and /api/me, which says it in words), for the
+// profile the request named. Home's snapshot (homeSnapshot.ts) is only painted for the audience of now.
 const audiences = new Map<string, string>();
 const PROFILE_PATH = /^\/api\/profiles\/([^/?]+)/;
 function noteAudience(who: string, kids: string | null) {
@@ -129,12 +112,9 @@ const sayingMode = async <T extends {authMode?: string}>(path: string): Promise<
   if (r.authMode && from === baseUrl) authMode = r.authMode;
   return r;
 };
-// The app-level reaction to a 401 {signinRequired:true} — App.tsx registers
-// "clear credentials, show the login screen". One hook, so no screen has to
-// remember; fired at most once per burst. `signedOut`: the server said the
-// credential this TV presented was ENDED by the admin (a kick, a forced
-// reset) — it says so in every sign-in mode, so where the TV goes next is
-// the profile wall (open / transition) or the sign-in screen (closed).
+// What the app does at a 401 {signinRequired:true}: one hook (AppRoot.tsx), so no screen has to remember,
+// and at most once per burst. `signedOut`: the admin ended this sign-in (a kick, a forced reset), said in
+// every sign-in mode, so where the app goes next is the profile wall or, on a closed server, the sign-in.
 let signinRequiredCb: ((o: {signedOut: boolean}) => void) | null = null;
 let signinFiredAt = 0;
 export const onSigninRequired = (cb: ((o: {signedOut: boolean}) => void) | null) => {
@@ -192,13 +172,12 @@ export type SigninResult = {
   // password). A note to the client: the session works in full; the app asks
   // for a new password before going on (screens/NewPassword.tsx).
   mustReset?: boolean;
-  // [auth-round] with mustReset: the profile signs in with Google only and has
-  // no password yet. The client says "Set a password" instead of "Choose a new
-  // password", and saves it with POST /api/auth/password {newPassword}.
+  // with mustReset: the profile signs in with Google only and has no password yet. The app says "Set a
+  // password" instead of "Choose a new password", and saves it with POST /api/auth/password {newPassword}.
   passwordSetup?: boolean;
 };
 
-// [auth-round] What a finished Google step can be (web-finish, app-finish, poll).
+// What a finished Google step can be (web-finish, app-finish, poll).
 export type GoogleOutcome = Partial<SigninResult> & {
   pending?: boolean;
   signup?: {email?: string | null; name?: string | null};
@@ -206,7 +185,7 @@ export type GoogleOutcome = Partial<SigninResult> & {
   reset?: {token: string; name: string};
   linkable?: boolean;
 };
-// [auth-round] The ways to reset a password this server offers (the same answer for everyone).
+// The ways to reset a password this server offers (the same answer for everyone).
 export type ResetOptions = {google: boolean; email: boolean; admin: boolean; adminName?: string; codeLength?: number};
 type ResetStatus = {status: 'pending' | 'approved' | 'declined' | 'expired' | 'used'; token?: string; name?: string};
 
@@ -226,9 +205,8 @@ export type Profile = {
   // `audioLang` — the language tag of the dub last picked ("eng", "heb");
   // `subPick`   — the subtitle last picked: "off", or a language / a label.
   prefs?: {audioLang?: string; subPick?: string} & Record<string, unknown>;
-  // A kids profile: only titles rated at or under maxAge reach it (the server
-  // filters; lib/kids.js). null / absent for everyone else. Since 2026-11-11
-  // the mirror of CHILDREN MODE on the account (childMode.ts).
+  // A kids profile: only titles rated at or under maxAge reach it (the server filters; lib/kids.js).
+  // null / absent for everyone else. It mirrors children mode on the account (childMode.ts).
   kids?: {maxAge: number} | null;
   // Children mode on the account: the age, and since when (null: off). Servers
   // from before children mode do not send it — `kids` says the same.
@@ -247,7 +225,7 @@ export type ChildModeView = {
 };
 
 // A title somebody said something about.
-export type SaidTitle = {id?: string; imdbId?: string; title: string; type?: 'movie' | 'show'; poster?: string | null};
+type SaidTitle = {id?: string; imdbId?: string; title: string; type?: 'movie' | 'show'; poster?: string | null};
 // One line of "What you've watched".
 export type WatchedTitle = {
   key: string;
@@ -314,21 +292,20 @@ export type HeroItem = {
   // …and that episode is not here yet: `type` is 'show', `season` and `episode` say which one Play fetches.
   away?: boolean;
   episodeTitle?: string | null;
-  // Continue Watching (cw-fix, 2026-11-19): the card's SERIES ("s:tt…") or
-  // film ("f:…") — what Home's merge and the shelf's focus pin know it by, so
-  // E3 becoming E4 is the same card taking new data, never a second one.
+  // Continue Watching: the card's series ("s:tt…") or film ("f:…"), what Home's merge and the shelf's focus
+  // know it by: E3 becoming E4 is the same card taking new data, never a second one.
   seriesKey?: string;
-  // [household] A card of "From people you know" (Home's row and the
+  // A card of "From people you know" (Home's row and the
   // Show all page): `meta` is the line it prints ("From Dana and Avi"), `hh`
   // who recommended it and the newest note (routes/household.js recCard).
   meta?: string;
   hh?: HouseholdHh;
-  // [household] Not a title: the trailing "Show all recommended" tile of the
+  // Not a title: the trailing "Show all recommended" tile of the
   // household row (householdRecs.ts showAllTile). No peek, no kind tag.
   cta?: boolean;
 };
 
-// [household] what a recommended card carries
+// what a recommended card carries
 type HouseholdFrom = {id: string; name: string; note?: string; at: number};
 type HouseholdHh = {key: string; from: HouseholdFrom[]; count?: number; at?: number; unseen?: boolean; note?: string; noteBy?: string};
 type HouseholdSentTo = {loved?: boolean; id: string; name: string; status: string; at: number; note?: string};
@@ -358,11 +335,8 @@ export type HomeRow = { id: string; title: string; items: HeroItem[]; sub?: stri
 export type Home = { hero: HeroItem[]; rows: HomeRow[] };
 
 export type SubtitleTrack = {
-  // The name to show. From 2026-10-17 the server makes it final, human and
-  // unique per title ("Hebrew", "English (SDH)", "English (Forced)",
-  // "Spanish (Latin America)", "English 2"); an older server can still send
-  // "Track 4" or "Subtitles" (playback/subTracks.ts subLabel reads `lang`
-  // for those).
+  // The name to show: final, human and unique per title ("Hebrew", "English (SDH)", "English 2"). An older
+  // server can send "Track 4" or "Subtitles" (playback/subTracks.ts subLabel reads `lang` for those).
   label: string;
   url: string;
   // ISO 639-1 ("he", "en", "fr") when known, else a 3-letter code; absent
@@ -375,10 +349,9 @@ export type SubtitleTrack = {
   // trackRank ranks them after a full track)
   forced?: boolean;
   sdh?: boolean;
-  // The server's ★ (2026-10-17, src/media/scanner.js starBest): at most one
-  // track per language, the one that matches THIS release by its audio. The
-  // menu marks it ("Matches this release") and the auto pick prefers it
-  // among equals (lang.ts bestTrackIndex).
+  // The server's ★ (src/media/scanner.js starBest): at most one track per language, the one that matches
+  // this release by its audio. The menu marks it ("Matches this release") and the auto pick prefers it among
+  // equals (lang.ts bestTrackIndex).
   star?: boolean;
   starWhy?: string;
   // The Hebrew track the server translated with AI for a title that had none
@@ -430,12 +403,8 @@ export type Episode = {
   // embedded together. The episode list uses their presence for its CC badge.
   subtitles?: SubtitleTrack[];
 };
-// `number`, not `season` — /api/item really does key it that way (same shape as
-// DiscoverSeason below). This type said `season` for a long time, and because
-// nothing else referenced it TypeScript happily type-checked two reads of a
-// field the server never sends: every season came back undefined, so Detail's
-// pills all compared equal and all rendered as selected at once.
-export type Season = { number: number; episodes: Episode[] };
+// (`number`, not `season`: that is how /api/item keys it, as DiscoverSeason below)
+type Season = { number: number; episodes: Episode[] };
 
 // A library detail item. Movies/episodes carry videoUrl/subtitles/duration;
 // shows carry seasons.
@@ -445,12 +414,12 @@ type AudioInfo = { codec?: string; channels?: number; compatible?: boolean; prof
 // One audio stream of a multi-dub file (scanner audioTracksOf; only when there
 // are two or more). `original` = in the title's own language (TMDB), set by
 // /api/item — the track every player starts on.
-export type AudioTrack = {
+type AudioTrack = {
   index: number;
   language?: string | null;
   title?: string | null;
-  // the name to show ("English", "English · Commentary"), from a server that
-  // sends one (2026-10-17); playback/subTracks.ts audioLabel is the fallback
+  // the name to show ("English", "English · Commentary"); playback/subTracks.ts audioLabel is the fallback
+  // for a server that sends none
   label?: string | null;
   codec?: string | null;
   channels?: number;
@@ -506,9 +475,7 @@ export type Item = HeroItem & {
   prepared?: Prepared;
 };
 
-// The toast for an add — the site's LIST_ADDED (public/js/ui.js), to the
-// letter. An add only adds to the list: it never starts a download (elia
-// 2026-10-26; the old My List downloads are gone).
+// The toast for an add: the site's LIST_ADDED (public/js/ui.js), to the letter. An add never starts a download.
 export const LIST_ADDED = 'Added to My List';
 
 // Stream ref for watchlist toggles on non-library (Discover) titles. Genres
@@ -573,16 +540,9 @@ export type TorrentPlayItem = {
   title: string;
   videoUrl: string;
   transcodeBase: string;
-  // Ported straight from the browser client, which
-  // solves both torrent playback problems without probing anything:
-  //
-  //   duration — the title's TRUE runtime from metadata. ExoPlayer cannot derive
-  //     a duration for a file still downloading, so the scrubber was dead and the
-  //     Streamer stamped a red LIVE chip on the picture. The web floors its
-  //     scrubber on this exact value for the same reason.
-  //   needsTranscode / transcodeV — decided from the release TAGS the server
-  //     already ranks with, so a DTS/TrueHD/DD+ source starts on the remux
-  //     instead of walking into a passthrough AudioTrack failure first.
+  // duration: the title's true length from its metadata. ExoPlayer cannot derive one for a file that is
+  // still downloading, and without it the bar is dead. needsTranscode / transcodeV: decided from the
+  // release's tags, so a DTS or TrueHD source starts repackaged instead of failing first.
   duration?: number;
   needsTranscode?: boolean;
   transcodeV?: 'copy' | 'h264';
@@ -596,11 +556,8 @@ export type TorrentPlayItem = {
   // The release's own name (the torrent's file name): the server ranks the
   // providers' subtitles timed for it first (src/media/websubs.js rank).
   release?: string;
-  // Card metadata, carried purely so the player can hand it back to the server
-  // with the saved position (Player's streamMeta / the web's streamMeta). A
-  // `torrent|…` id is not in the library scanner, so profiles.setProgress needs
-  // the play-item to be able to draw — and later resume — a Continue Watching
-  // card at all. Without these the card would be a blank tile.
+  // What the card needs, carried so the player can hand it back with the saved place: a `torrent|…` id is
+  // not in the library, and without these its Continue Watching card would be a blank tile.
   year?: number | null;
   cover?: string | null;
   backdrop?: string | null;
@@ -680,7 +637,7 @@ export type PersonData = {
 };
 export type XrayQuery = {itemId?: string; type?: 'movie' | 'series'; imdbId?: string | null; season?: number | null; episode?: number | null};
 
-export type DownloadJob = {
+type DownloadJob = {
   // this viewer's own request (the list asked for with ?profile=, or their session)
   mine?: boolean;
   release?: string | null;
@@ -743,8 +700,7 @@ export type DiscoverMeta = HeroItem & {
   director?: string | null;
 };
 
-// A download job as /api/downloads lists it for the asker (publicJob + mine).
-// [android-phone] the server's offline copies (src/media/offline.js)
+// The server's offline copies (src/media/offline.js)
 type OfflineOption = {quality: string; label: string; detail?: string; sizeBytes: number; estimated?: boolean; instant?: boolean; note?: string; ready?: boolean; whole?: boolean};
 // One sound of a file, as /api/offline/options lists them (only when there are several).
 type OfflineSound = {index: number; language?: string | null; title?: string | null; codec?: string | null; channels?: number; commentary?: boolean};
@@ -909,7 +865,7 @@ export type ReplaceView = {
 // A source of the same title, ranked by the server (the copy being replaced
 // left out); `badHere`: somebody here already replaced that release; `langFit` /
 // `langLabel`: how it fits a "Wrong language" request; `tried`: the last try's source.
-export type ReplaceStream = Stream & {
+type ReplaceStream = Stream & {
   pack?: boolean;
   badHere?: {reason: string; label: string} | null;
   langFit?: 'right' | 'unknown' | 'other' | null;
@@ -980,7 +936,7 @@ type TrailerAnswer =
   | {source: 'apple'; hls: string; id: string; quality?: number}
   | {source: 'youtube'; ids: string[]}
   | {source: 'none'; why?: string};
-export type Library = { movies: Item[]; shows: Item[] };
+type Library = { movies: Item[]; shows: Item[] };
 
 // /api/search?v=2 (src/media/search.js): one ranked list — library and
 // catalogue together — then a related tail. `key` identifies a card across
@@ -1029,9 +985,8 @@ class ApiError extends Error {
   // The server's machine word for a refusal, when it has one (the password
   // route: "same" = that is the old password, "needed" = one is required).
   code?: string;
-  // [auth-round] which input the refusal belongs to ("identifier", "password",
-  // "newPassword", "name", "username", "email", "code"), so a form can put the
-  // words next to that field; and on a 429, how many seconds to wait.
+  // which input the refusal belongs to ("identifier", "password", "newPassword", "name", "username", "email",
+  // "code"), so a form can put the words next to that field; and on a 429, how many seconds to wait.
   field?: string;
   retryAfter?: number;
   // A library id whose file has gone (404 of /api/item): what it was, and the id the same
@@ -1043,12 +998,9 @@ class ApiError extends Error {
   }
 }
 
-// How long a call may take before the app gives up on it. Generous on
-// purpose: a 0.9 Mbit line was measured delivering the library list in well
-// over twenty seconds, and a slow answer that is still coming is not a dead
-// one. Small reads 45 s; the big lists (home, library, a catalogue page) and
-// the calls that think (the recommender, a source lookup, a search) 90 s;
-// writes 30 s.
+// How long a call may take before the app gives up on it. Generous: on a 0.9 Mbit line the library's list
+// takes over twenty seconds, and an answer that is still coming is not a dead one. Small reads 45 s; the
+// big lists and the calls that think (the recommender, a source lookup, a search) 90 s; writes 30 s.
 const BIG_PATHS = /^\/api\/(ai\/recommend|torrents\/sources|replace\/[^/?]+\/sources|discover\/(search|catalog)|catalog|xray|home|library|browse)/;
 const requestLimitMs = (path: string, options: RequestInit = {}) => {
   if (BIG_PATHS.test(path)) return 90000;
@@ -1056,13 +1008,9 @@ const requestLimitMs = (path: string, options: RequestInit = {}) => {
   return m === 'GET' ? 45000 : 30000;
 };
 
-// A fetch that gives up on a DEAD connection, not a slow one. The limit is
-// for the first byte; after that the answer may take as long as it takes
-// while bytes keep arriving, and only a silence of IDLE_MS ends it. (A fixed
-// limit on the whole answer turned a congested-but-working line into "the
-// server took too long" on every list — measured on a 0.9 Mbit line while
-// twenty pictures shared it, 2026-10-08.) XMLHttpRequest, because it is the
-// one network API here that reports progress.
+// Gives up on a dead connection, not on a slow one: the limit is for the first byte; after that the answer
+// may take as long as it takes while bytes keep arriving, and only a silence of IDLE_MS ends it.
+// XMLHttpRequest, because it is the one network API here that says how far it is.
 const IDLE_MS = 30000;
 // The long answers (40 KB to over a megabyte). As text React Native hands them over 8 KB at a time, each piece
 // a turn of the thread the keys are answered on, only to put it behind the ones before: thirty for a long watch
@@ -1127,15 +1075,12 @@ const fetchBounded = (url: string, init: RequestInit, firstByteMs: number, long:
 
 const UNREADABLE = 'The server sent an answer the app could not read';
 
-// The request itself, up to an answer that is not an error. `allow304` lets a
-// conditional read (If-None-Match) have its "nothing changed" answer back.
-// PLAY MARKS SENT DURING AN OUTAGE (the device pass: they were dropped for
-// good — and an outage is exactly when the stall and error marks matter).
-// One that could not reach the server (status 0) is held, at most
-// MARKS_HELD_MAX of them (the oldest give way) and none older than
-// MARKS_HELD_MAX_AGE_MS, and sent, in order, by the next request the server
-// answers. Each says how long it waited (`queued`, seconds). A mark the
-// server refuses (4xx/5xx) is not held: sending it again changes nothing.
+// The request itself, up to an answer that is not an error. `allow304` lets a conditional read
+// (If-None-Match) have its "nothing changed" answer back.
+// Play marks sent during an outage: one that could not reach the server (status 0) is held, at most
+// MARKS_HELD_MAX of them (the oldest give way), none older than MARKS_HELD_MAX_AGE_MS, and sent, in order,
+// by the next request the server answers. Each says how long it waited (`queued`, seconds). One the server
+// refuses (4xx/5xx) is not held: sending it again changes nothing.
 export const MARKS_HELD_MAX = 30;
 const MARKS_HELD_MAX_AGE_MS = 6 * 3600 * 1000;
 type HeldMark = {itemId: string; body: Record<string, unknown>; at: number};
@@ -1196,34 +1141,29 @@ async function send(path: string, options: RequestInit = {}, allow304 = false, q
   if (session) headers['X-Session'] = session;
   const sentAs = activeProfile;
   if (sentAs) headers['X-Profile'] = sentAs;
-  // [auth-round] which app is asking: the server keeps it on a new session
-  // (a TV session never changes a password without the old one).
+  // which app is asking: the server keeps it on a new session (a TV session never changes a password without
+  // the old one).
   headers['X-Aurora-App'] = isPhone() ? 'phone' : 'tv';
   // Reads say they can take blur-up placeholders beside the answer (the
   // server's lib/blurup.js; blur.ts keeps them, Card.tsx draws them).
   if (!options.method || String(options.method).toUpperCase() === 'GET') headers['X-Blur'] = '1';
   let res: Response;
-  const t0 = Date.now(); // [report trail]
+  const t0 = Date.now();
   for (let again = 0; ; again++) {
     try {
-      // Bounded. A request with no limit could wait on a stalled Wi-Fi link
-      // for minutes, and the screen behind it sat there "not responding" (a
-      // viewer's report, 2026-10-08) — nothing was wrong with the box. The
-      // timer is raced rather than relied on through AbortController (see
-      // pingUrl for why); a late answer after the race is simply dropped.
+      // Bounded: a request with no limit could wait on a stalled Wi-Fi link for minutes, with the screen
+      // behind it. The timer is raced, not left to an AbortController (see pingUrl); a late answer is dropped.
       res = await fetchBounded(baseUrl + path, {...options, headers}, requestLimitMs(path, options), LONG.test(path));
     } catch (e) {
       // Nobody answered (fetchBounded says why): counted and noted like a refusal is.
-      httpFailed(options.method, path, 0); // [analytics] by its shape, never the address
-      trailRequest(options.method, path, 0, Date.now() - t0); // [report trail]
+      httpFailed(options.method, path, 0); // by its shape, never the address
+      trailRequest(options.method, path, 0, Date.now() - t0);
       if (e instanceof ApiError) throw e;
       throw new ApiError(0, 'Cannot reach server');
     }
-    // "Too many requests at once" (server 1.6.93: more than a few heavy reads
-    // — Home, the library, a search — in hand from one device). Not an error
-    // to show: the read waits as long as the server said, plus a random
-    // moment, and is asked again — twice at most (serverManners.ts). A write
-    // is never repeated, and a limiter that says "minutes" is the answer.
+    // Too many heavy reads in hand from one device: not an error to show. The read waits as long as the
+    // server said, plus a random moment, and is asked again, twice at most (serverManners.ts). A write is
+    // never repeated, and a limiter that says "minutes" is the answer.
     if (res.status === 429) {
       const wait = tooManyWait(options.method, again, res.headers.get('retry-after'));
       if (wait != null) {
@@ -1234,13 +1174,13 @@ async function send(path: string, options: RequestInit = {}, allow304 = false, q
     }
     break;
   }
-  trailRequest(options.method, path, res.status, Date.now() - t0); // [report trail]
+  trailRequest(options.method, path, res.status, Date.now() - t0);
   // the server answers again: the play marks held while it did not go now
   // (304 is an answer too: at rest on Home there is hardly another)
   if ((res.ok || res.status === 304) && heldMarks.length) setTimeout(flushHeldMarks, 0);
   if (res.ok || res.status === 304) readAudience(path, res, sentAs); // (at rest most answers are a 304)
   if (!res.ok && !(allow304 && res.status === 304)) {
-    httpFailed(options.method, path, res.status); // [analytics] "GET /api/item/:id → 404", counted
+    httpFailed(options.method, path, res.status); // "GET /api/item/:id → 404", counted
     // The server writes its error bodies for viewers ("too many attempts —
     // try again in a few minutes") — surface them instead of a status line.
     let body: {error?: string; signinRequired?: boolean; pinRequired?: boolean; passwordResetRequired?: boolean; signedOut?: boolean; profileId?: string; code?: string; field?: string; retryAfter?: number; was?: GoneTitle | null; now?: string | null} = {};
@@ -1259,11 +1199,8 @@ async function send(path: string, options: RequestInit = {}, allow304 = false, q
     // An answer long on its way can refuse a credential that is no longer the one held here (somebody signed
     // in again, a new password was saved): it says nothing about the new one.
     const ours = sentToken === token && sentSession === session;
-    // FIRST, and instead of signinRequired: the refusal of a must-reset
-    // credential carries both (401 {signinRequired, passwordResetRequired,
-    // profileId}). Read as a plain "sign in again" it would clear the very
-    // credentials the new-password screen saves with, and the TV would go
-    // round: sign in, refused, sign in.
+    // First, and instead of signinRequired: the refusal of a must-reset credential carries both. Read as a
+    // plain "sign in again" it would clear the very credentials the new-password screen saves with.
     if (body.passwordResetRequired) {
       err.passwordResetRequired = true;
       if (ours && resetRequiredCb && Date.now() - resetFiredAt > 3000) {
@@ -1296,10 +1233,8 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   return readJson<T>(await send(path, options));
 }
 async function readJson<T>(res: Response): Promise<T> {
-  // A 200 that is not JSON — a captive portal's sign-in page, a proxy's error
-  // page — used to throw the parser's own SyntaxError, and a screen printed
-  // "JSON Parse error: Unexpected character: <" as its detail. It is the same
-  // kind of failure as not reaching the server, and is reported as one.
+  // A 200 that is not JSON (a captive portal's sign-in page, a proxy's error page) is the same kind of
+  // failure as not reaching the server, and is said as one.
   let body: T;
   try {
     body = JSON.parse(await res.text()) as T;
@@ -1312,28 +1247,15 @@ async function readJson<T>(res: Response): Promise<T> {
 }
 
 // ---- Home's rows, kept between visits -----------------------------------
-// Home asks for its rows again on every return to it (Continue Watching is
-// what changes while the viewer is away). Most of the time nothing changed:
-// two answers in a row are the same bytes. Parsing them again gave every
-// item a NEW object, so every memoised row and card re-rendered during the
-// fade back to Home, for the same picture. The last answer is kept, and
-//   - the server is asked conditionally (If-None-Match with the ETag Express
-//     sent): "304, nothing changed" costs no download and no parse;
-//   - a 200 whose text equals the kept text (a server or proxy that does not
-//     answer conditionally) is not parsed again either.
-// Both hand back THE SAME OBJECT as last time, so React sees nothing new. A
-// body that really changed is parsed and replaces what is kept. One entry:
-// the profile is in the path, so another profile simply starts over.
+// Home asks for its rows at every return to it, and mostly nothing changed. Parsed again, every item would
+// be a new object and every memoised row and card would be drawn again during the fade back. So the last
+// answer is kept, and
+//   - the server is asked conditionally (If-None-Match): a 304 costs no download and no parse;
+//   - a 200 whose text equals the kept one is not parsed either.
+// Both hand back the same object as last time. One entry; the library's list is kept the same way.
 //
-// The library list is kept the same way (server 1.6.93 answers both from
-// kept bytes with a strong ETag, 304 with no body): the list is ~90 KB, and
-// after a library_updated that did not change THIS profile's list the read
-// costs a round trip and nothing else.
-//
-// `who`: the profile the answer was read as. The library's path does not
-// name the profile (a kids profile's list is a different list under the same
-// path), so a kept answer is only ever used — and its ETag only ever sent —
-// as the profile that read it.
+// `who`: the profile the answer was read as. The library's path does not name it (a children's profile has a
+// different list under the same path), so a kept answer, and its ETag, are only used as the profile that read it.
 type Kept<T> = {path: string; who: string | null; etag: string | null; text: string; value: T; gen?: number};
 let homeKept: Kept<Home> | null = null;
 const homePath = (profileId: string) => `/api/home?slim=1&profile=${encodeURIComponent(profileId)}`;
@@ -1356,17 +1278,11 @@ export const homeAgain = (profileId: string, text: string, etag: string | null):
 export const homeThere = (profileId: string): Home | null =>
   homeKept && homeKept.who === profileId && homeKept.gen === historyGen ? homeKept.value : null;
 let libraryKept: Kept<Library> | null = null;
-// NEVER MORE THAN ONE /api/home IN FLIGHT (docs/operations.md): a second ask
-// while the first is on its way — a return to Home during a library refresh —
-// shares its answer.
-//
-// …and never one that set out before the latest write to the watch history
-// (cw-fix, 2026-11-19). Leaving the player sends its last save and brings
-// Home back in the same moment; the Home read could reach the server first
-// and come back with Continue Watching from before the episode (E3 where E4
-// is next, the old spot on the bar) — and the TV's own Watch Next was written
-// from that. A Home read now waits for the writes on their way (three
-// seconds at most), and a read begun before a write is not shared after it.
+// Never more than one /api/home in flight (docs/operations.md): a second ask while the first is on its way
+// shares its answer. And never one that set out before the latest write to the watch history: leaving the
+// player saves the place and brings Home back in the same moment, and a read that got there first would come
+// back with Continue Watching from before the episode. A read of Home waits for the writes on their way
+// (three seconds at most), and one begun before a write is not shared after it.
 // (with the title each is about, when it is about one)
 const historyWrites = new Map<Promise<unknown>, string | undefined>();
 // The newest save of each title (profile|title) that the server has not taken yet. `again` sends one that
@@ -1506,8 +1422,8 @@ const readHomeAnew = (path: string): Promise<Home> => {
   return next;
 };
 
-/** [android-phone] The same reads and writes for the phone's own screens' calls that
- *  live beside them (phone/*): every header, timeout, error shape and 401 rule as above. */
+/** The same reads and writes for the phone's own calls (phone/*): every header, timeout, error shape and 401
+ *  rule as above. */
 export const apiRequest = <T>(path: string, options: RequestInit = {}) => request<T>(path, options);
 export const apiPost = <T>(path: string, body: unknown) => post<T>(path, body);
 export const apiOwnHeaders = (): Record<string, string> => ({...(token ? {'X-Profile-Token': token} : {}), ...(ownHeaders() || {})});
@@ -1519,25 +1435,16 @@ function post<T>(path: string, body: unknown): Promise<T> {
   });
 }
 
-// A small read cache: a screen the viewer is about to open is warmed while
-// they still look at the last one (prefetch.ts), and a second visit costs
-// nothing. Only reads whose answer barely changes are memoised; TTLs are
-// short and library_updated (realtime.ts) drops what the library decides.
+// A small read cache: a screen somebody is about to open is warmed while they still look at the last one
+// (prefetch.ts), and a second visit costs nothing. Only reads whose answer barely changes; the times are
+// short, and library_updated (realtime.ts) drops what the library decides.
 //
-// BOUNDED. An expired entry used to leave only when the same key was asked
-// again, so an evening of browsing kept every title a card had dwelt on (its
-// metadata and its item), every catalogue page opened, every trailer answer.
-// Each new entry now takes the expired ones out with it, and past MEMO_MAX
-// the oldest go (a Map keeps insertion order). An entry that is dropped is
-// only ever fetched again — never answered differently.
+// Bounded: each new entry takes the expired ones out with it, and past MEMO_MAX the oldest go (a Map keeps
+// the order). One that is dropped is only fetched again, never answered differently.
 //
-// EVERY ENTRY BELONGS TO THE PROFILE IT WAS ASKED AS (`who`). The server
-// filters what it lists by profile — a kids profile's library is a different
-// list — and the key is only the path, so an entry is never answered to
-// anyone else: a kids profile entered within a minute of a grown-up was shown
-// the grown-up's library list and first catalogue page (audit X7). The store
-// is also emptied on every profile change (registerProfileCache, below); this
-// check is what holds if a request slips in between.
+// Every entry belongs to the profile it was asked as (`who`): the server filters what it lists by profile,
+// and the key is only the path. The store is also emptied at every profile change (registerProfileCache,
+// below); this check is what holds if a request slips in between.
 const MEMO_MAX = 80;
 // (`keep`: how long it stays for a caller that takes an older answer — itemToPlay)
 type Memo = {at: number; ttl: number; keep: number; who: string | null; p: Promise<unknown>; v?: unknown};
@@ -1584,13 +1491,9 @@ const there = <T>(key: string): T | undefined => {
 export const forgetMemo = (prefix = '') => {
   for (const k of [...memoStore.keys()]) if (k.startsWith(prefix)) memoStore.delete(k);
 };
-// The library changed on the server: the reads it decides are forgotten — the
-// library list, every library item, the places in its file a start and a seek
-// go by (another version keeps the id), and the catalogue pages (their cards
-// carry `inLibrary`). What it does not touch stays: a title's Cinemeta
-// metadata, the genre lists, trailer answers, IMDb lookups.
-// (This used to empty the whole store, so every screen then read everything
-// again from cold.)
+// The library changed on the server: the reads it decides are forgotten — its list, every item of it, the
+// places in its file a start and a seek go by (another version keeps the id), and the catalogue pages (their
+// cards carry `inLibrary`). A title's own metadata, the genre lists, trailers and IMDb lookups stay.
 export const forgetLibraryReads = () => {
   forgetMemo('library');
   forgetMemo('/api/item/');
@@ -1609,33 +1512,21 @@ registerProfileCache('api', () => {
   lastState = stateFlight = null;
 });
 
-// ?caps=: this box's capability report (av.ts) — the answer then says how the file plays HERE
-// (`play`). Unknown yet: asked without, as before.
+// ?caps=: this box's capability report (av.ts); the answer then says how the file plays here (`play`).
+// Unknown yet: asked without.
 const itemPath = (id: string, profileId?: string, exact = false) => {
   const caps = currentCapsId();
   const of = [profileId && `profile=${encodeURIComponent(profileId)}`, caps && `caps=${caps}`, exact && 'exact=1'].filter(Boolean);
   return `/api/item/${encodeURIComponent(id)}${of.length ? `?${of.join('&')}` : ''}`;
 };
 
-// Health-check one candidate URL without touching the global baseUrl. Short
-// timeout: a dead LAN IP can otherwise hang for many seconds of SYN retries.
+// Asks one address whether it is there, without touching the global baseUrl. Settles within timeoutMs,
+// always: when the SYN is swallowed (a LAN address that is gone, a firewall), react-native's fetch hangs for
+// ever and abort() does not reject it, so the fetch is raced against a timer that resolves false.
 //
-// GUARANTEED to settle within timeoutMs. The obvious version — await a fetch
-// carrying an AbortController that a timer aborts — does NOT hold that
-// guarantee on this platform: measured on the Streamer, a candidate whose SYN
-// is black-holed (no RST, e.g. a LAN IP behind a firewall or gone off the
-// network) leaves react-native's fetch pending forever, and calling abort()
-// does not reject it. resolveServer then awaits a promise that never settles
-// and the app hangs on a black loading screen with no way forward. Racing the
-// fetch against a timer that RESOLVES false removes that failure mode: the ping
-// always answers in time whether or not the underlying socket ever does.
-//
-// WHAT A SERVER SAID ABOUT ITSELF IS KEPT PER ADDRESS (pinged) and only the
-// CHOSEN server's answer is applied (resolveServer). A ping used to write the
-// sign-in mode and the blur flag straight into the globals, so an answer that
-// arrived after its timeout — from an address that had been given up on —
-// overwrote what the chosen server had said.
-export type Pinged = {authMode: string | null; imgBlur: boolean; hosts: string[]};
+// What a server said about itself is kept per address (pinged), and only the chosen server's answer is
+// applied (resolveServer): a late answer from an address that was given up on changes nothing.
+type Pinged = {authMode: string | null; hosts: string[]};
 const pinged = new Map<string, Pinged>();
 const pingUrl = (url: string, timeoutMs = 2000): Promise<boolean> => {
   const ctrl = new AbortController();
@@ -1653,7 +1544,6 @@ const pingUrl = (url: string, timeoutMs = 2000): Promise<boolean> => {
         const hosts: unknown = j && j.imgHosts;
         pinged.set(url, {
           authMode: j && typeof j.authMode === 'string' ? j.authMode : null,
-          imgBlur: !!(j && j.imgBlur),
           hosts: Array.isArray(hosts) ? hosts.filter((h): h is string => typeof h === 'string' && LATER_ART_HOSTS.includes(h)) : [],
         });
       } catch {
@@ -1663,7 +1553,7 @@ const pingUrl = (url: string, timeoutMs = 2000): Promise<boolean> => {
     })
     .catch(e => {
       settled = true;
-      // [android-phone] why a ping failed, for the first-launch device check
+      // why a ping failed, for the first-launch device check
       if (isPhone()) console.log(`[faststart] ping ${url} failed after ${Date.now() - t0}ms: ${String((e as Error)?.message || e).slice(0, 80)}`);
       return false;
     });
@@ -1681,22 +1571,10 @@ const pingUrl = (url: string, timeoutMs = 2000): Promise<boolean> => {
   return Promise.race([attempt, timeout]);
 };
 
-// Find a live server. Returns the working URL (normalized) or null when nothing
-// answers.
-//
-// SERVER_CANDIDATES ORDER IS THE PRIORITY, ALWAYS. The saved URL does not
-// reorder it, and this is not a detail: a previous version sorted the remembered
-// address to the front, so one outage was enough to make the failover permanent.
-// Measured on the Streamer — both servers were briefly down, boot saved the
-// remote, and every launch afterwards ran over the internet with the LAN sitting
-// there healthy. The remembered URL is kept only so the first request has a base
-// before this resolves; it is never a preference.
-//
-// IN ORDER, and never in parallel — the order, the waits and the first
-// address's one second look are serverPick.ts (which says what each costs).
-// Every call walks the list from the top: a Retry on the offline screen, and
-// the next launch, start at the first address again, so a run that fell back
-// to the second address is that run only.
+// Finds a live server: its address, or null when nothing answers. The order of SERVER_CANDIDATES is the
+// priority, always; the saved address does not reorder it (one outage would make the fallback permanent) and
+// only gives the first request a base before this resolves. In order, never in parallel: serverPick.ts has
+// the waits and says why. Every call walks the list from the top, so a run that fell back is that run only.
 export const resolveServer = async (_savedUrl?: string | null, onWait?: (round: number, spentMs: number) => void): Promise<string | null> => {
   const deps = {
     ping: pingUrl,
@@ -1704,14 +1582,11 @@ export const resolveServer = async (_savedUrl?: string | null, onWait?: (round: 
     // right in the middle of this very wait)
     now: () => performance.now(),
     sleep: (ms: number) => new Promise<void>(r => setTimeout(r, ms)),
-    // [android-phone] a phone on mobile data gets twice the TV's waits
+    // a phone on mobile data gets twice the TV's waits
     scale: isPhone() ? 2 : 1,
   };
-  // [android-phone] the app keeps asking while its network wakes up (serverPick.ts
-  // pickServerPatiently). The TV too (Mi TV regression pass, 2026-10-29): with one
-  // round, a box opened while its Wi-Fi was still joining — or a server back a few
-  // seconds later — showed "Can't reach Aurora" after 0.7 s and stayed there until
-  // Retry; now it says "Still connecting…" and walks in once the server answers.
+  // It keeps asking while the network wakes up (serverPick.ts pickServerPatiently), saying "Still
+  // connecting…": a TV opened while its Wi-Fi is still joining is not one that cannot reach Aurora.
   const url = await pickServerPatiently(SERVER_CANDIDATES, {...deps, onWait});
   // what THIS server said — not whichever answered last
   if (url) believe(pinged.get(url));
@@ -1722,7 +1597,6 @@ export const saidBy = (url: string): Pinged | null => pinged.get(url) || null;
 /** That, taken as true: after the ping, or (as the box kept it) until the ping is back. */
 export const believe = (said: Pinged | null | undefined) => {
   if (said?.authMode) authMode = said.authMode;
-  serverBlurs = !!said?.imgBlur;
   serverArtHosts = new Set(said?.hosts || []);
 };
 
@@ -1735,11 +1609,8 @@ export function assetUrl(pathOrUrl: string | null | undefined): string | null {
   return baseUrl + pathOrUrl;
 }
 
-// An <Image> source for a server asset, session header included. In closed
-// mode /img/* requires X-Session like everything else; remote URLs (metahub
-// posters) pass through with no header — they would neither need nor want it.
-// Callers that already hold an assetUrl() STRING can pass it here too: the
-// base-url prefix identifies it as ours.
+// An <Image> source for a server asset, session header included (a closed server wants X-Session for /img/*
+// too); an address elsewhere passes through with no header. An assetUrl() string may be passed as well.
 export type ImgSource = {uri: string; headers?: Record<string, string>};
 export function imgSrc(pathOrUrl: string | null | undefined): ImgSource | null {
   const uri = assetUrl(pathOrUrl);
@@ -1751,18 +1622,10 @@ export function imgSrc(pathOrUrl: string | null | undefined): ImgSource | null {
 }
 
 // ---- artwork at the size it is drawn ------------------------------------
-// The website's artUrl (public/js/ui.js), for the TV. Every picture used to
-// be fetched at full size (TMDB w500, metahub's posters, 1920px backdrops)
-// and then re-encoded ON THE BOX by `resizeMethod="resize"` — Fresco's JPEG
-// transcoder on a background thread — before being decoded a second time.
-// The server already makes width variants (src/lib/imgvariant.js), cached:
-// ask it for the pixels the card actually draws, and the box decodes a
-// picture that is already the right size. Same addresses as the site's, so
-// the site and the TV share one set of cached variants.
-//
-// The server's ladder (imgvariant.js LADDER), kept in step: a request is
-// snapped UP to one of these, never down, so the picture always covers the
-// box it was asked for.
+// The website's artUrl (public/js/ui.js): the server makes width variants (src/lib/imgvariant.js), cached,
+// so it is asked for the pixels the card draws and nothing is scaled on the box. Same addresses as the
+// site's, so both share one set of variants. The server's ladder, kept in step: a request is snapped up to
+// one of these, never down.
 export const ART_LADDER = [256, 360, 480, 640, 800, 960, 1280, 1600, 1920];
 // Hosts the server proxies and caches (/img/ext — its allow-list).
 const PROXY_ART_HOSTS = new Set([
@@ -1773,21 +1636,11 @@ const PROXY_ART_HOSTS = new Set([
   'commons.wikimedia.org',
   'upload.wikimedia.org',
 ]);
-// Hosts a NEWER server also proxies. A picture from one of these goes through
-// /img/ext only when the server this run is talking to says so (/api/ping
-// `imgHosts`): an older server answers 403 for a host it does not know, and
-// the picture would be missing instead of merely unsized.
-//  - episodes.metahub.space: the episode stills on a show's title page. They
-//    were fetched from the internet at 780 px and re-encoded on the box, per
-//    episode card; proxied, they arrive from the server at the drawn width.
+// Hosts a newer server also proxies. A picture from one of these goes through /img/ext only when the server
+// says so (/api/ping `imgHosts`): an older one answers 403, and the picture would be missing instead of
+// merely unsized. episodes.metahub.space: the stills of a show's episodes.
 const LATER_ART_HOSTS = ['episodes.metahub.space'];
 let serverArtHosts = new Set<string>();
-
-// Whether the server can pre-blur art (?blur=, reported by /api/ping). An
-// older server ignores the parameter and would hand back a SHARP picture,
-// so the billboard keeps blurring on the box until the server says it can.
-let serverBlurs = false;
-export const serverCanBlur = () => serverBlurs;
 
 // Device pixels for a box `dp` wide, snapped up onto the ladder; null when it
 // is wider than the ladder goes (the original is the right picture then).
@@ -1797,13 +1650,12 @@ export const artPx = (dp: number): number | null => {
   return null;
 };
 
-// The address that asks the server for `px` wide (and optionally `blur`
-// source pixels of Fresco's box blur, done server-side). Null when this
-// picture cannot be sized: stills, frames, a host the server does not proxy,
-// or a width off the ladder — the caller then uses the plain address.
-export function artPath(pathOrUrl: string | null | undefined, px: number | null, blur = 0): string | null {
+// The address that asks the server for `px` wide. Null when this picture
+// cannot be sized: stills, frames, a host the server does not proxy, or a
+// width off the ladder — the caller then uses the plain address.
+export function artPath(pathOrUrl: string | null | undefined, px: number | null): string | null {
   if (!pathOrUrl || typeof pathOrUrl !== 'string' || !px) return null;
-  const q = `w=${px}${blur > 0 ? `&blur=${blur}` : ''}`;
+  const q = `w=${px}`;
   if (pathOrUrl.startsWith('/img/')) {
     // library covers, cached metadata posters and the backup poster chain;
     // stills/frames are cut on demand and stay as they are
@@ -1837,15 +1689,11 @@ function ownHeaders(): Record<string, string> | undefined {
   return h;
 }
 
-// The same, for the video element: react-native-video forwards source.headers
-// to ExoPlayer's data source, which is what lets /stream/* through the wall.
-// X-Profile is what makes /stream/* refuse an over-age title to a kids profile.
-// X-Aurora-Viewer: one random value per run of the app, on the player's reads
-// AND on its goodbye (playBye / torrentBye). They go out through two HTTP
-// stacks with two user agents (ExoPlayer, fetch); without a shared tag the
-// server's "whose goodbye is it" (src/lib/viewer.js) saw two viewers on an
-// open server, and the goodbye stopped nothing. It names this run of this
-// app to this server and nothing else.
+// The same for the video element: react-native-video hands source.headers to ExoPlayer, which is what lets
+// /stream/* through the wall (and X-Profile what makes it refuse a title over a child's age).
+// X-Aurora-Viewer: one random value per run of the app, on the player's reads and on its goodbye (playBye /
+// torrentBye). They go out through two HTTP stacks with two user agents; without a shared tag the server
+// (src/lib/viewer.js) would see two viewers and the goodbye would stop nothing.
 const VIEWER_TAG = `tv${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36)}`;
 export function mediaHeaders(): Record<string, string> {
   return {...(ownHeaders() || {}), 'X-Aurora-Viewer': VIEWER_TAG};
@@ -1885,7 +1733,7 @@ export const api = {
       `/api/profiles/${id}/password`,
       {newPassword, currentPassword},
     ),
-  // ---- children mode (2026-11-11, childMode.ts, docs/children-mode.md) ----
+  // ---- children mode (childMode.ts, docs/children-mode.md) ----
   childMode: (id: string) => request<ChildModeView>(`/api/profiles/${encodeURIComponent(id)}/child-mode`),
   // { maxAge } (one click once the passcode is set), + newPasscode the first
   // time, + passcode to raise the age. Throws ApiError (the server's words).
@@ -2008,12 +1856,11 @@ export const api = {
   genresThere: (type: 'movie' | 'show') => there<{genres: string[]}>(`genres:${type}`)?.genres,
   // The AI tab (src/routes/ai.js). status says whether a key is configured.
   aiStatus: () => request<{enabled: boolean}>('/api/ai/status'),
-  // `fresh`: Try again — skip the server's day-long cache for this question.
-  aiRecommend: (vibe: string, mix: number, era: string, length: string, fresh = false) =>
+  aiRecommend: (vibe: string, mix: number, era: string, length: string) =>
     request<{items: HeroItem[]; cached?: boolean}>('/api/ai/recommend', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({vibe, mix, era, length, fresh}),
+      body: JSON.stringify({vibe, mix, era, length}),
     }),
   // The one ranked search, the same the website uses. Without `wait` the
   // server answers from memory at once (`pending`: the catalogue has more);
@@ -2100,11 +1947,9 @@ export const api = {
     if (!of || !historyWrites.size) stateFlight = {profileId, gen: historyGen, p};
     return p;
   },
-  // The state a screen read from the server within the last `maxAgeMs`, or
-  // null. The title page reads it to draw Play / Resume; the player, opened
-  // from that page a moment later, starts from the same answer instead of
-  // asking again before it may begin (one round trip, on every start).
-  // Forgotten the moment anything is written to it (historyChange; a saved place is written into it).
+  // The state read from the server within the last `maxAgeMs`, or null: the player, opened from the title
+  // page a moment later, starts from the same answer. Forgotten when anything is written to it
+  // (historyChange; a saved place is written into it).
   stateIfFresh: (profileId: string, maxAgeMs: number): ProfileState | null =>
     lastState && lastState.profileId === profileId && (shut?.of === profileId || Date.now() - lastState.at <= maxAgeMs)
       ? (lastState.st as ProfileState)
@@ -2122,13 +1967,10 @@ export const api = {
     stateFlight = null;
     if (lastState) lastState = {...lastState, at: 0};
   },
-  // A position this app has just saved, written into the state it keeps (in
-  // place of forgetting it all): the one row it changed is the one row that
-  // was stale. The player starting the NEXT episode reads the same state
-  // without another round trip for it (streaming round 2), and a title opened
-  // again a moment later still resumes where it was just left. Finished is what
-  // the server will call it: a film seen before and begun again is not, one
-  // whose credits the server knew to have begun still is, further on in them.
+  // A place this app has just saved, written into the state it keeps: that row is the only one that was
+  // stale, and the next episode, or the title opened again, starts without another round trip. Finished is
+  // what the server will call it: a film seen before and begun again is not, one whose credits the server
+  // knew to have begun still is, further on in them.
   noteProgress: (profileId: string, itemId: string, position: number, duration: number) => {
     if (!lastState || lastState.profileId !== profileId) return;
     const st = lastState.st as ProfileState;
@@ -2207,11 +2049,8 @@ export const api = {
     itemId: string,
     position: number,
     duration: number,
-    // The play-item, for `torrent|…` ids only. The server keeps it in
-    // `streamItems` and Continue Watching SKIPS any torrent entry that has none
-    // (src/profiles.js) — so without this a stream watched on the TV never
-    // reappeared anywhere, and one resumed from the web lost its poster the
-    // moment the TV saved over it. Same `item` field the browser client sends.
+    // The play-item, for `torrent|…` ids only: Continue Watching skips a torrent entry that has none
+    // (src/profiles.js). Same `item` field the browser client sends.
     item?: Record<string, unknown>,
     // `at`: when the position was really reached, for a save sent late (the
     // phone's offline queue) — the server drops one older than the history
@@ -2220,9 +2059,8 @@ export const api = {
     // `at` was from the two, whatever this clock is off by).
     extra?: {at?: number; sentAt?: number; undo?: boolean},
   ) => {
-    // [round 3] a save that did not arrive (no line, a 502) goes again, as of
-    // the moment it was made, unless a newer save of this title went since
-    // (progressRetry.ts). When that did not help either it stays, and goes
+    // a save that did not arrive (no line, a 502) goes again, as of the moment it was made, unless a newer
+    // save of this title went since (progressRetry.ts). When that did not help either it stays, and goes
     // before the history is read the next time (historySettled).
     const key = `${profileId}|${itemId}`;
     const madeAt = extra && extra.at && extra.at > 0 ? extra.at : Date.now();
@@ -2360,7 +2198,7 @@ export const api = {
       google?: boolean;
       googleWeb?: boolean;
       googleDevice?: boolean;
-      // [auth-round] the phone app's Custom Tab flow can run (the web OAuth client is set up)
+      // the phone app's Custom Tab flow can run (the web OAuth client is set up)
       googleApp?: boolean;
       // `false` when the admin has switched torrents off: nothing can be
       // streamed, saved or followed (absent otherwise)
@@ -2421,7 +2259,7 @@ export const api = {
       code,
       secret,
     }),
-  // ---- [auth-round] Google with an intent, the phone's Custom Tab, password reset ----
+  // ---- Google with an intent, the phone's Custom Tab, password reset ----
   // The device-code flow with a purpose: "signin" (default), "signup" or "reset".
   googleStartFor: (intent: 'signin' | 'signup' | 'reset') =>
     post<{pollId: string; userCode: string; verificationUrl: string; interval?: number; expiresIn?: number}>(
@@ -2437,8 +2275,8 @@ export const api = {
   resetOptions: () => request<ResetOptions>('/api/auth/reset/options'),
   // Ask the admin: the same answer whether the account exists or not. Keep the ticket, ask its status.
   // (`who`: what they sign in with, or the profile whose face they pressed)
-  resetRequest: (who: string | {profileId: string}, note?: string) =>
-    post<{ok: boolean; ticket: string; expiresIn: number}>('/api/auth/reset/request', {...(typeof who === 'string' ? {identifier: who} : who), note}),
+  resetRequest: (who: string | {profileId: string}) =>
+    post<{ok: boolean; ticket: string; expiresIn: number}>('/api/auth/reset/request', typeof who === 'string' ? {identifier: who} : who),
   resetStatus: (ticket: string) => post<ResetStatus>('/api/auth/reset/status', {ticket}),
   // A code the admin read out (People → "Reset code").
   resetWithCode: (who: string | {profileId: string}, code: string) =>
@@ -2532,13 +2370,11 @@ export const api = {
   // (yours, and those you were asked into)
   parties: (profileId?: string | null) => request<{parties: PartySummary[]}>(`/api/party?profile=${encodeURIComponent(profileId || '')}`),
   party: (code: string) => request<Party>(`/api/party/${encodeURIComponent(code)}`),
-  // [android-phone] A copy to keep ON THE PHONE — the website's offline flow
-  // (src/media/offline.js): what can be made for this file, ask for one, poll
-  // until it is ready, then fetch `url` (the phone does that with Android's
-  // DownloadManager — phone/offline/). `d`: what this phone plays; where that is the film's own
-  // file, that is the original. Cancel: the copy stops when nobody else waits.
-  // `a`: the file's n-th sound (0 = the first, as before) — one copy, one sound
-  // (docs/downloads.md); `audio` lists them when there are several.
+  // A copy to keep on the phone (src/media/offline.js): what can be made of this file, ask for one, poll
+  // until it is ready, then fetch `url` (phone/offline/). `d`: what this phone plays; where that is the
+  // film's own file, that is the original. Cancel: the copy stops when nobody else waits.
+  // `a`: the file's n-th sound (0 = the first): one copy, one sound (docs/downloads.md); `audio` lists them
+  // when there are several.
   offlineOptions: (id: string, d: SaveDevice) =>
     request<{options: OfflineOption[]; audio?: OfflineSound[]; duration?: number; age?: number | null; error?: string}>(`/api/offline/options/${encodeURIComponent(id)}?q=original${deviceQ(d)}`),
   offlinePrepare: (id: string, q: string, d: SaveDevice, a = 0) =>
@@ -2546,9 +2382,8 @@ export const api = {
   offlineStatus: (id: string, q: string, d: SaveDevice, a = 0) =>
     request<OfflineStatus>(`/api/offline/status/${encodeURIComponent(id)}?q=${encodeURIComponent(q)}${soundQ(a)}${deviceQ(d)}`),
   offlineCancel: (id: string, q: string, d: SaveDevice, a = 0) => post<OfflineStatus>(`/api/offline/cancel/${encodeURIComponent(id)}?q=${encodeURIComponent(q)}${soundQ(a)}${deviceQ(d)}`, {}),
-  // [offline-phone] "Save it to this device as soon as it is on the server" — a wish
-  // (docs/downloads.md): this device's, the size sheet before the file exists, make
-  // one, cancel / dismiss one, and "saved here" (the wish ends).
+  // "Save it to this device as soon as it is on the server": a wish (docs/downloads.md): this device's, the
+  // size sheet before the file exists, make one, cancel / dismiss one, and "saved here" (the wish ends).
   offlineWishes: (profileId: string, deviceId: string) =>
     request<{wishes: OfflineWish[]}>(`/api/profiles/${encodeURIComponent(profileId)}/offline-wishes?device=${encodeURIComponent(deviceId)}`),
   offlineWishAdd: (profileId: string, body: OfflineWishBody) =>
@@ -2576,7 +2411,6 @@ export const api = {
   // page. A live one is refused with 409 — that one is cancelled first.
   downloadDismiss: (id: string, profile: string, undo = false) =>
     post<{ok: boolean}>(`/api/downloads/${encodeURIComponent(id)}/dismiss`, undo ? {profile, undo} : {profile}),
-  usage: (body: unknown) => post<unknown>('/api/usage', body),
   // One playback mark (start time, path, stall, error) - the site's
   // /api/play-mark, which lands in the server's log.
   // One the server could not be reached for is held and sent later (heldMarks).
@@ -2585,14 +2419,9 @@ export const api = {
       if (e instanceof ApiError && e.status === 0) holdMark({itemId, body, at: Date.now()});
       throw e;
     }),
-  // The player was left (or went on to the next episode): the server may stop
-  // what it was preparing for this viewer and nobody else is waiting on
-  // (server 1.6.95, POST …/jit/bye — answered 204, nothing to read). Today
-  // the TV's repackaged path is the offset job, which this does not touch
-  // (it ends by itself when nothing asks for it); the call is what the server
-  // documents for every client, and costs one small request on leaving.
-  // A beacon, as the website sends it: not through send() — a server that
-  // predates the route answers 404, and that is not a failure to count.
+  // The player was left, or went on to the next episode: the server may stop what it was preparing for this
+  // viewer and nobody else waits for (204, nothing to read). Not through send(): a server without the route
+  // answers 404, and that is no failure to count.
   playBye: (itemId: string): Promise<void> => {
     if (!baseUrl) return Promise.resolve();
     return fetch(`${baseUrl}/stream/transcode/${encodeURIComponent(itemId)}/jit/bye`, {method: 'POST', headers: mediaHeaders()})
@@ -2608,9 +2437,8 @@ export const api = {
       .then(() => undefined)
       .catch(() => undefined);
   },
-  // Request access with a verified Google account (the pollId from the device
-  // flow) — the TV's one-press signup when no profile is linked yet.
-  // [auth-round] a password is required for every request, Google or not.
+  // Request access with a verified Google account (the pollId from the device flow): the TV's one-press
+  // signup when no profile is linked yet. A password is required, Google or not.
   signup: (fields: {name: string; pollId?: string; note?: string; password?: string; username?: string; email?: string}) =>
     post<{ok?: boolean; request?: unknown; error?: string}>('/api/auth/signup', fields),
 
@@ -2633,7 +2461,7 @@ export const api = {
         : { stream: itemOrRef, add },
     ),
 
-  // ---- [household] recommendations between the people of this server ----
+  // ---- recommendations between the people of this server ----
   // (routes/household.js; every route acts as the profile in the address and
   // is guarded like its own data; `slim=1` is the TV's card shape)
   recommendPeople: (profileId: string, key: string, type: 'movie' | 'show') =>
@@ -2648,10 +2476,8 @@ export const api = {
       `/api/profiles/${profileId}/recommend`,
       body,
     ),
-  household: (profileId: string, from?: string | null) =>
-    request<{items: HeroItem[]; total: number; people: {id: string; name: string; n: number}[]; unseen: number}>(
-      `/api/profiles/${profileId}/household?slim=1${from ? `&from=${encodeURIComponent(from)}` : ''}`,
-    ),
+  household: (profileId: string) =>
+    request<{items: HeroItem[]; total: number; people: {id: string; name: string; n: number}[]; unseen: number}>(`/api/profiles/${profileId}/household?slim=1`),
   householdFor: (profileId: string, key: string) =>
     request<{from: HouseholdFrom[]; dismissed: boolean}>(`/api/profiles/${profileId}/household/for?key=${encodeURIComponent(key)}`),
   householdDismiss: (profileId: string, key: string, undo = false) =>
@@ -2664,14 +2490,11 @@ export const api = {
   setHouseholdSettings: (profileId: string, body: {on?: boolean; muted?: string[]}) =>
     post<HouseholdSettings>(`/api/profiles/${profileId}/household/settings`, body),
 
-  // ---- [franchise] Franchise order (server: routes/franchises.js) ----
+  // ---- Franchise order (server: routes/franchises.js) ----
   // The title page's line. Kept a few minutes: coming back to the page asks
   // again for nothing (the order switch forgets it — franchiseSetOrder).
-  franchiseFor: (imdbId: string, type: 'movie' | 'series', profileId?: string | null, tmdbId?: number | null) => {
-    const path =
-      `/api/franchises/for/${encodeURIComponent(imdbId)}?type=${type}` +
-      (tmdbId ? `&tmdbId=${encodeURIComponent(String(tmdbId))}` : '') +
-      (profileId ? `&profile=${encodeURIComponent(profileId)}` : '');
+  franchiseFor: (imdbId: string, type: 'movie' | 'series', profileId?: string | null) => {
+    const path = `/api/franchises/for/${encodeURIComponent(imdbId)}?type=${type}${profileId ? `&profile=${encodeURIComponent(profileId)}` : ''}`;
     return memo(path, 5 * 60000, () => request<{franchise: FranchiseLine | null; others?: FranchiseLine[]}>(path));
   },
   // The franchise page, in `order` (or the person's own order when absent). Read after the writes on their
@@ -2696,9 +2519,9 @@ export const api = {
     ),
 };
 
-// [franchise] the shapes of routes/franchises.js (media/franchises/service.js)
+// the shapes of routes/franchises.js (media/franchises/service.js)
 export type FranchiseOrderId = 'release' | 'story';
-export type FranchiseLine = {
+type FranchiseLine = {
   id: string;
   name: string;
   the: boolean;

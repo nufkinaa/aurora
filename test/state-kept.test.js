@@ -33,7 +33,6 @@ const get = (url, headers = {}) =>
 before(async () => {
   const H = home({ libraries: { movies: [], shows: [] } });
   S = H.S;
-  const config = S("config");
   profiles = S("profiles");
   const store = profiles._internals.store;
   for (const id of ["ann", "bob"]) store.data.profiles.push({ id, name: id, color: "#888", avatar: "x" });

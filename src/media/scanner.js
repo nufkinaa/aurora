@@ -704,7 +704,6 @@ const filmFile = (root, dir, videoFile) => {
   return {
     id,
     videoUrl: `/stream/video/${id}`,
-    hlsUrl: `/stream/hls/${id}/index.m3u8`,
     transcodeBase: `/stream/transcode/${id}`,
     downloadUrl: `/stream/download/${id}`,
     // Container matters independently of codec: iOS hardware-decodes HEVC
@@ -839,7 +838,6 @@ const scanShows = function* () {
               title: cleanEpisodeTitle(shortNumbers(e.name), title) || null,
               fileName: e.name,
               videoUrl: `/stream/video/${id}`,
-              hlsUrl: `/stream/hls/${id}/index.m3u8`,
               transcodeBase: `/stream/transcode/${id}`,
               downloadUrl: `/stream/download/${id}`,
               container: path.extname(e.name).slice(1).toLowerCase(),
@@ -1648,5 +1646,5 @@ module.exports = {
   subtitleDownloadName,
   // Test-only: folding "<Title>" and "<Title> (<Year>)" folders into one entry
   // must never drop an episode or renumber a season.
-  _internals: { cleanEpisodeTitle, relTo, registrySize: () => registry.size, idMemoSize: () => idMemo.size, pruneProbes, mergeDuplicateShows, uniqueLabels, naturalCompare, isCopyName, copyLastCompare },
+  _internals: { cleanEpisodeTitle, relTo, registrySize: () => registry.size, idMemoSize: () => idMemo.size, mergeDuplicateShows, uniqueLabels, naturalCompare, isCopyName, copyLastCompare },
 };

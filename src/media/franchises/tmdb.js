@@ -149,4 +149,4 @@ const forTitle = async (imdbId, opts = {}) => {
   return id ? collection(id, opts) : null;
 };
 
-module.exports = { forTitle, collection, cached, cachedFor, latestOf, learn, cleanName, _internals: { db, asFranchise, useFile: (f) => { storeFile = f; store = null; } } };
+module.exports = { forTitle, collection, cached, cachedFor, latestOf, learn, cleanName, _internals: { db, useFile: (f) => { storeFile = f; store = null; } } };

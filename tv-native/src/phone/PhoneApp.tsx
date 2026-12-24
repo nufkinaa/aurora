@@ -66,8 +66,8 @@ function Main() {
     });
     // a newer phone build on the server: the "Update ready" sheet, a few seconds in
     checkOnStart();
-    // [offline-phone] saves carry on, this device's wishes are saved when ready, Keep the next
-    // episode ready looks — for THIS profile only, from now until it is left
+    // saves carry on, this device's wishes are saved when ready, Keep the next episode ready looks: for this
+    // profile only, from now until it is left
     const offline = profileId ? startOfflineLife(profileId) : () => {};
     return () => {
       fg.remove();
@@ -119,10 +119,8 @@ const PHONE_UI: RootUi = {
 };
 
 export default function PhoneApp() {
-  // A fresh start is never inside the player: let the phone turn again. Android keeps an
-  // activity's last asked-for orientation across its process being killed, so a phone that
-  // lost the app while a film played came back to "Can't reach Aurora" / Home stuck
-  // sideways (Pixel 9 emulator, ui-phone 2026-11-10).
+  // A fresh start is never inside the player: let the phone turn again. Android keeps an activity's last
+  // asked-for orientation across its process being killed.
   useEffect(() => {
     phoneNative.setOrientation('auto');
   }, []);

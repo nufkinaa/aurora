@@ -10,9 +10,9 @@ const assert = require("node:assert/strict");
 const fs = require("fs");
 const path = require("path");
 const home = require("./support/home");
+const until = require("./support/until");
 const makeEngine = require("./support/fake-engine");
 
-let root;
 let downloads, D, config, memory, dlrace, settings;
 let engine;
 let T = Date.now();          // the fake clock (ms)
@@ -22,20 +22,10 @@ let lookups = 0;
 
 const HASH = (c) => String(c).repeat(40).slice(0, 40);
 const flush = async (n = 6) => { for (let i = 0; i < n; i++) await new Promise((r) => setImmediate(r)); };
-const until = async (fn, what, ms = 15000) => {
-  const end = Date.now() + ms;
-  for (;;) {
-    if (fn()) return;
-    if (Date.now() > end) throw new Error(`timed out waiting for ${what}`);
-    await new Promise((r) => setTimeout(r, 20));
-  }
-};
 
 // ---------- the private root ----------
 before(() => {
   const H = home();
-  root = H.root;
-  const shows = H.shows;
   const { S } = H;
   config = S("config");
   downloads = S("media/downloads");

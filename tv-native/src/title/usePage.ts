@@ -19,7 +19,7 @@ import {dropAhead, warmStart} from '../playback/ahead';
 import {isEarly} from '../releaseWords';
 import {whenSettled} from '../settle';
 import {titleShown} from '../telemetry';
-import {showToast, UNDO_MS, UndoOf} from '../toast';
+import {showToast, showUndo, UndoOf} from '../toast';
 import {prepareTrailer} from '../trailers';
 import {track} from '../usage';
 import {useAwake} from '../useAwake';
@@ -250,8 +250,7 @@ export function usePage(
             },
             () => showToast(FAILED),
           );
-        setUndo({undo: back});
-        showToast(HH.hidden, UNDO_MS, {label: 'Undo', onPress: back});
+        setUndo(showUndo(HH.hidden, back));
       },
       () => showToast(FAILED),
     );

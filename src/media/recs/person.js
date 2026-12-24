@@ -337,5 +337,4 @@ const buildModel = (events, { vectorFor, titleFor = () => null, now = Date.now()
 
 module.exports = {
   collectEvents, buildModel, recency, W,
-  _internals: { filmEvents, showEvents, HALF_LONG, HALF_SHORT, SHORT_SHARE, UNDATED, CLAMP, NOPE_BLOCKS, NOPE_FLOOR, NOPE_TASTE },
 };

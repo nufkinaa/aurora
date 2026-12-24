@@ -23,7 +23,7 @@ import {useNoConnection} from '../offline/reach';
 import RestTitle, {copiesOfTitle} from '../offline/RestTitle';
 import {useOffline} from '../offline/store';
 import {openPerson} from '../sheets/PersonSheet';
-import {colors, edge, radius, space, type} from '../theme';
+import {colors, radius, size, space, type} from '../theme';
 import Cast from '../title/Cast';
 import {Episode, Fold, Seasons} from '../title/Episodes';
 import {openEpisode, openSeason, trailer} from '../title/More';
@@ -180,12 +180,6 @@ export default function Detail({route, navigation}: NativeStackScreenProps<RootS
               />
               {waiting?.stop ? <Btn quiet label="Stop" uiId="detail.download.cancel" onPress={waiting.stop} /> : null}
             </Hero>
-            {beginning ? (
-              <Tap uiId="detail.trailer" accessibilityRole="button" accessibilityLabel="Trailer" onPress={() => trailer(page)} style={[s.trailer, {top: barBottom + 10}]}>
-                <Icon name="play" size={16} color={colors.text} />
-                <Text style={type.buttonSmall}>Trailer</Text>
-              </Tap>
-            ) : null}
             <View style={s.under} />
             <Story text={t.story} waits={!t.story && !whole} />
             {from.length && page.notForMe ? <FromThem from={from} onHide={page.notForMe} /> : null}
@@ -209,10 +203,20 @@ export default function Detail({route, navigation}: NativeStackScreenProps<RootS
         windowSize={7}
         showsVerticalScrollIndicator={false}
       />
-      <Top bar={top} title={t.name} />
+      <Top bar={top} over title={t.name} right={beginning ? <Trailer onPress={() => trailer(page)} /> : null} />
     </View>
   );
 }
+
+/** In the bar, at its end, as on the website: over the picture it lay on somebody's face. */
+const Trailer = ({onPress}: {onPress: () => void}) => (
+  <Tap uiId="detail.trailer" accessibilityRole="button" accessibilityLabel="Trailer" onPress={onPress} style={s.trailer}>
+    <Icon name="play" size={16} color={colors.text} />
+    <Text style={type.buttonSmall} numberOfLines={1}>
+      Trailer
+    </Text>
+  </Tap>
+);
 
 const HEBREW = /^[^a-z\u0590-\u07ff]*[\u0590-\u07ff]/i;
 /** The story, as much as one reads before deciding; a press brings the rest. */
@@ -243,8 +247,7 @@ function Story({text, waits}: {text: string; waits: boolean}) {
 
 const s = StyleSheet.create({
   root: {flex: 1},
-  // (on whatever picture it is: its own dark glass under the word)
-  trailer: {position: 'absolute', right: 14, minHeight: 40, flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 13, paddingRight: 16, borderRadius: radius.button, backgroundColor: 'rgba(9,8,18,0.62)', ...edge},
+  trailer: {minHeight: size.tap, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, marginRight: -12, borderRadius: radius.button},
   under: {height: 14},
   storyRoom: {marginHorizontal: space.page - 6, paddingHorizontal: 6, marginBottom: 22, borderRadius: radius.mark},
   story: {color: '#d5d3e4'},

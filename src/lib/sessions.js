@@ -170,4 +170,4 @@ const prune = () => {
   }
 };
 
-module.exports = { create, get, cookieDue, holdToken, tokensOf, revoke, revokeAllFor, revokeAllExcept, wasEnded, listFor, _internals: { hash, store, TTL_MS, VISIT_MS, prune, ended } };
+module.exports = { create, get, cookieDue, holdToken, tokensOf, revoke, revokeAllFor, revokeAllExcept, wasEnded, listFor, _internals: { hash, store, ended } };

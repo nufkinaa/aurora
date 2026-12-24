@@ -43,7 +43,7 @@ describe('which settings are whose', () => {
       autoplayNext: true, subsDefault: true, subLang: 'any', voiceLang: 'auto', usageStats: true, smartDownloads: true, smartCleanup: true,
       readyNotice: true, // "Tell me when it's ready" (readyNotice.ts)
       homeTrailers: true, skipIntros: false, subLang2: 'none', tasteAsked: false,
-      // [player-options] 2026-10-19
+      // 2026-10-19
       nightMode: false, dialogueBoost: false, skipShows: [],
       subSize: 'M', subColor: 'white', subBg: 'box', subOpacity: 75, subWeight: 'bold', subPos: 'lower',
       // picture and sound (TV round 2026-10-19)

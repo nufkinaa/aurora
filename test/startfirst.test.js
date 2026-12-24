@@ -55,7 +55,7 @@ test("nobody waiting: nothing is held, however far ahead", () => {
 
 test("a first-segment wait holds the encoders two segments ahead (and only those); its end lets them go", () => {
   const far = cand(11, 40);
-  const edge = cand(12, sf.HOLD_FROM_SEC);
+  cand(12, sf.HOLD_FROM_SEC);
   const near = cand(13, sf.HOLD_FROM_SEC - 0.5); // under the start margin
   const close = cand(14, 5); // its viewer right behind it: never
   const w = sf.wait("viewer B seg0");

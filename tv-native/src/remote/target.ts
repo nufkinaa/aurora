@@ -15,7 +15,7 @@
 // what a press would. They are paced: two presses never land closer than
 // KEY_GAP_MS, however the network bunched them (the activity's filter drops a
 // second press of the same key inside 110 ms, as it must for a bouncy remote).
-import {AppState, Platform} from 'react-native';
+import {AppState} from 'react-native';
 import {getToken} from '../api';
 import {isOpen, onMessage, onSocketOpen, send} from '../realtime';
 import {currentRouteName, navRef} from '../rootNav';
@@ -24,11 +24,11 @@ import {showToast} from '../toast';
 import {answer, createPacer, type HandlerCtx} from './handler';
 import {buildState, createReporter, type Reporter} from './state';
 import {activePlayer, onRemoteChange} from './player';
-import {loadDevice, onTvName, setTvName} from './identity';
+import {loadDevice, onTvName, setTvName, tvModel} from './identity';
 import {hasNativeRemote, nativeRemote} from './native';
 import {goHomeOnTv, playItemOnTv} from './open';
-import {freshServerNow, serverNow} from './clock'; // [play-on-tv] a command that came too late is not carried out
-import {takePendingPlay} from './handoff'; // [play-on-tv] a title sent to this TV on its wall
+import {freshServerNow, serverNow} from './clock'; // a command that came too late is not carried out
+import {takePendingPlay} from './handoff'; // a title sent to this TV on its wall
 import {KEY_GAP_MS, type Caps, type CommandMsg, type NowState, type PlayItemArgs, type RemoteState, type VolumeState} from './protocol';
 
 const VOLUME_IDLE_TICKS = 5; // the volume is read every tick while watched, else every fifth
@@ -47,11 +47,6 @@ type Session = {
   press: (key: 'up' | 'down' | 'left' | 'right' | 'ok' | 'back') => Promise<boolean>;
 };
 let session: Session | null = null;
-
-const model = () => {
-  const c = (Platform.constants || {}) as {Brand?: string; Manufacturer?: string; Model?: string};
-  return [c.Brand || c.Manufacturer || '', c.Model].filter(Boolean).join(' ') || 'Android TV';
-};
 
 const nowOf = (): NowState | null => {
   const p = activePlayer();
@@ -90,7 +85,7 @@ const announce = async (s: Session) => {
     name: d.name,
     kind: 'tv',
     form: 'tv',
-    model: model(),
+    model: tvModel(),
     profileId: s.profileId,
     token: getToken() || undefined,
     caps: s.caps,
@@ -135,9 +130,8 @@ const ctxOf = (s: Session): HandlerCtx => ({
   askServerNow: () => freshServerNow(() => announce(s)),
 });
 
-// [play-on-tv] A title sent while this TV was on its profile wall, for the
-// profile that has just come in: played once the screens are up (the
-// navigator mounts with Home; a few seconds at most).
+// A title sent while this TV was on its profile wall, for the profile that has just come in: played once the
+// screens are up (the navigator mounts with Home; a few seconds at most).
 const READY_WAIT_MS = 10000;
 const READY_LOOK_MS = 30;
 const playWhenReady = (s: Session, args: PlayItemArgs) => {

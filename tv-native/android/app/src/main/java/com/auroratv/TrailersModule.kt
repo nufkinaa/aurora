@@ -46,8 +46,7 @@ import org.schabi.newpipe.extractor.stream.VideoStream
  *      files, the way NewPipe's player does it) — ExoPlayer adapts between the renditions.
  *   2. YouTube's own DASH manifest (live streams only, in practice).
  *   3. "progressive": the best muxed H.264 file with sound (360p, these days).
- *   4. "hls": YouTube's HLS manifest — last, because for the client the extractor uses it
- *      listed only 240p when tested (2026-10-09).
+ *   4. "hls": YouTube's HLS manifest, last: for the client the extractor uses it lists only 240p.
  * Rejects with a short code: blocked (YouTube refused this device: bot check, 403/429),
  * unavailable (removed, private, age/region-locked, or nothing ExoPlayer can play), parse
  * (the extractor could not read YouTube's answer — the usual sign it needs updating),
@@ -58,16 +57,13 @@ class TrailersModule(private val ctx: ReactApplicationContext) : ReactContextBas
 
   companion object {
     private const val TIMEOUT_S = 15L
-    // The whole extraction: several pages and API calls, then the player
-    // script's cipher run through a JavaScript interpreter on the box — a
-    // Mi TV took 10-20 s for one video (2026-10-09), so 15 s cut off most of
-    // them. Callers start it when a page opens, not when the trailer is due.
+    // The whole extraction: several pages and API calls, then the player script's cipher run through a JavaScript
+    // interpreter on the box, 10-20 s for one video on a slow one. Callers start it when a page opens, not when the
+    // trailer is due.
     private const val RESOLVE_S = 30L
     private const val MAX_HEIGHT = 1080
-    // A desktop Chrome UA. NewPipe's own Firefox/140 string is answered by
-    // Google's abuse wall ("Sorry...", 403, text/html) for every youtubei call
-    // from a home line, while the same request as Chrome gets JSON — replayed
-    // from the PC on the TV's network, 2026-10-09.
+    // A desktop Chrome UA: NewPipe's own Firefox string is answered by Google's abuse wall ("Sorry...", 403,
+    // text/html) for every youtubei call from a home line.
     private const val UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0.0.0 Safari/537.36"
     private const val CONSENT_COOKIE = "SOCS=CAISNQgDEitib3FfaWRlbnRpdHlmcm9udGVuZHVpc2VydmVyXzIwMjMwODI5LjA3X3AxGgJlbiACGgYIgOqtpwY"
     private val pool = Executors.newCachedThreadPool { r -> Thread(r, "aurora-trailers").apply { isDaemon = true } }
@@ -83,10 +79,8 @@ class TrailersModule(private val ctx: ReactApplicationContext) : ReactContextBas
             .callTimeout(TIMEOUT_S, TimeUnit.SECONDS)
             .build()
         NewPipe.init(OkDownloader(client), Localization("en", "US"))
-        // Ask as the iOS app too, not only as the web player: Google's abuse
-        // wall answers a share of the web `player` calls from a home line with
-        // its "Sorry..." page (seen on the Mi TV, 2026-10-09), and the iOS
-        // client's answer carries playable addresses without a proof token.
+      // Ask as the iOS app too, not only as the web player: Google's abuse wall answers a share of the web `player`
+      // calls from a home line, and the iOS client's answer carries playable addresses without a proof token.
         org.schabi.newpipe.extractor.services.youtube.extractors.YoutubeStreamExtractor.setFetchIosClient(true)
         ready = true
       }
@@ -106,10 +100,8 @@ class TrailersModule(private val ctx: ReactApplicationContext) : ReactContextBas
         for (v in vs) b.addHeader(k, v)
         if (k.equals("Cookie", ignoreCase = true)) hasCookie = true
       }
-      // Google's consent wall: without this cookie a YouTube request from a
-      // fresh client can be answered with the "Before you continue" HTML page
-      // instead of JSON (seen on the Mi TV, 2026-10-09). NewPipe's own
-      // downloader sends the same value.
+      // Google's consent wall: without this cookie a fresh client can get the "Before you continue" HTML page instead
+      // of JSON. NewPipe's own downloader sends the same value.
       if (!hasCookie && request.url().contains("youtube")) b.header("Cookie", CONSENT_COOKIE)
       client.newCall(b.build()).execute().use { r ->
         if (r.code == 429) throw ReCaptchaException("reCaptcha challenge requested", request.url())

@@ -21,7 +21,6 @@ const ui = suite({
   },
 });
 
-const BOX = "#find";
 const setCatalogue = (srv, c) => fs.writeFileSync(path.join(srv.root, "slow-catalogue.json"), JSON.stringify(c));
 const best = (page, title) => page.waitForFunction((t) => (document.querySelector(".find-body:not(.stale) .find-best .find-title") || {}).textContent === t, title, { timeout: 20000 });
 // Everything the screen said while it searched: a "No results" that flashed and went is caught too.

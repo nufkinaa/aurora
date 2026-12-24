@@ -1,17 +1,12 @@
-// THE PROFILE WALL'S RULES, shared by the TV's wall (screens/ProfileGate.tsx)
-// and the phone's (phone/screens/Gate.tsx): which profiles, in which order,
-// what a press on a tile does (straight in, the password, the household PIN,
-// leaving a kids profile), and what each answer from the server means. Moved
-// out of ProfileGate.tsx as it was; the comments
-// below are the TV's and hold for both.
+// The profile wall's rules, shared by the TV's wall (screens/ProfileGate.tsx) and the phone's
+// (phone/screens/Gate.tsx): which profiles, in which order, what a press on a tile does (straight in, the
+// password, the household PIN, leaving a kids profile), and what each answer from the server means.
 //
-// KIDS PROFILES (2026-10-08). A kids profile wears a "Kids" badge. Entering
-// one writes a lock on this TV (storage.ts KidsLock); while that lock stands,
-// opening any OTHER profile first asks for the household PIN, which the
-// server checks (POST /api/kids/exit). Going back into the same kids profile
-// — or into a stricter one — asks nothing. Separately, the server itself asks
-// for the PIN before it opens a grown-up's profile that has no password
-// (401 {pinRequired:true} from unlock); the same PIN view answers that.
+// Entering a kids profile writes a lock on this device (storage.ts KidsLock); while it stands, opening any
+// other profile first asks for the household PIN, which the server checks (POST /api/kids/exit). Going back
+// into the same kids profile, or into a stricter one, asks nothing. Separately, the server itself asks for the
+// PIN before it opens a grown-up's profile that has no password (401 {pinRequired:true} from unlock); the same
+// PIN view answers that.
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {AppState} from 'react-native';
 import {api, getSession, setSession, ApiError, Profile} from './api';
@@ -27,12 +22,11 @@ import {
   saveKidsLock,
 } from './storage';
 import {byName} from './listOrder';
-import {profilePicked} from './telemetry'; // [analytics]
+import {profilePicked} from './telemetry';
 
 export type OnChosen = (profileId: string, token: string | null, sid?: string | null, extra?: {mustReset?: boolean; typed?: string | null}) => void;
-/** What a press on a tile came to ([play-on-tv]: the TV tells the phone that
- *  sent a title): in, the password is asked for, the PIN is, the admin locked
- *  them, or it went wrong. */
+/** What a press on a tile came to (the TV tells the phone that sent a title): in, the password is asked for,
+ *  the PIN is, the admin locked them, or it went wrong. */
 type Door = 'in' | 'password' | 'pin' | 'locked' | 'error';
 
 // no answer about the faces: asked again after this
@@ -168,7 +162,7 @@ export function useProfileWall(onChosen: OnChosen) {
     try {
       const res = await api.unlock(p.id, pw, withPin || undefined);
       if (res.token) {
-        if (!res.mustReset) profilePicked(); // [analytics] profile accepted → Home usable, as a timing (a new password to choose comes before Home)
+        if (!res.mustReset) profilePicked(); // profile accepted → Home usable, as a timing (a new password to choose comes before Home)
         // Remember it for this TV before handing control up, so the next visit
         // to the gate lands straight on the profile actually used here.
         // (written down on the way: nobody waits for that)
@@ -206,10 +200,8 @@ export function useProfileWall(onChosen: OnChosen) {
         setPinFor({profile: p, mode: 'open'});
         return 'pin';
       }
-      // The server returns 401 for a wrong password and 403 for an admin-locked
-      // profile — distinguish those from an actual network failure.
-      // (A profile with no password has no password view to print into: its
-      // failures used to vanish. They go to the wall's own error line.)
+      // 401 is a wrong password and 403 an admin-locked profile, neither a failure of the line. (A profile
+      // with no password has no password view to print into: its failures go to the wall's own error line.)
       else {
         const show = pw || pwFor ? setPwError : setLoadError;
         // They have a password since these faces were read, are locked, or have gone. The faces are read again,
@@ -249,14 +241,10 @@ export function useProfileWall(onChosen: OnChosen) {
     } catch {}
   };
 
-  // Past the kids lock (or there was none): the profile's own door.
-  //
-  // YOUR OWN PROFILE, ON A TV THAT IS SIGNED IN AS YOU, asks for no password:
-  // the session this TV holds was made by that very password (the website
-  // does the same at its picker). The server decides — /api/me says whose
-  // session it is and /api/auth/profile-token turns it into an unlock token;
-  // anything short of that (no session, someone else's, a refusal) falls
-  // through to the password, as before.
+  // Past the kids lock (or there was none): the profile's own door. Your own profile, on a device that is
+  // signed in as you, asks for no password: the session was made by it. The server decides (/api/me says whose
+  // session it is, /api/auth/profile-token turns it into an unlock token); anything short of that falls
+  // through to the password.
   const open = async (p: Profile): Promise<Door> => {
     if (p.hasPassword && getSession() && !busy) {
       setBusy(true);

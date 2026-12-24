@@ -5,7 +5,7 @@ import {currentPick, playsHere, seatName, stepOf} from './groupPick';
 import {lengthWords} from './when';
 
 // ---------- which page ----------
-export type RoomStep = 'closed' | 'lobby' | 'swipe' | 'waiting' | 'result' | 'nomatch' | 'vibe' | 'vibed' | 'thinking' | 'ai' | 'chosen';
+type RoomStep = 'closed' | 'lobby' | 'swipe' | 'waiting' | 'result' | 'nomatch' | 'vibe' | 'vibed' | 'thinking' | 'ai' | 'chosen';
 /** `s`: null while the room opens, which already shows its lobby. `lost`: the server no longer knows it. */
 export const roomStep = (s: GroupSession | null, lost: string | null): RoomStep => {
   if (lost != null) return 'closed';

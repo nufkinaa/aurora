@@ -347,7 +347,6 @@ const start = () => {
   live.timer = setInterval(() => tick().catch(() => {}), TICK_MS);
   live.timer.unref?.();
 };
-const stop = () => { if (live.timer) clearInterval(live.timer); live.timer = null; };
 
 // "Make a copy now": every drive, whatever the clock says (but not during a restore).
 const runNow = async () => {
@@ -476,8 +475,8 @@ const restore = async ({ location, name, confirm } = {}) => {
 };
 
 module.exports = {
-  start, stop, tick, run, runNow, status, inspect, restore, setSettings,
+  start, tick, run, runNow, status, inspect, restore, setSettings,
   SWITCH_LABEL, KEEP,
   deps,
-  _internals: { live, latestScheduled, nextScheduled, isDue, dirFor, stripSecrets, targets, stage, copyTo, loadState, judge, RETRY_MS, PENDING_FILE, LAST_FILE, PENDING_DIR, reset: () => { live.state = null; live.running = null; live.waiting = null; live.restoring = null; } },
+  _internals: { live, latestScheduled, nextScheduled, isDue, dirFor, stage, RETRY_MS, reset: () => { live.state = null; live.running = null; live.waiting = null; live.restoring = null; } },
 };

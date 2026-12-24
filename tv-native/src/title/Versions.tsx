@@ -13,7 +13,7 @@ import theme from '../theme';
 import {copiesOf, copyWords, Ep, epCode, fileOf, tierOf} from './data';
 import {choiceWords, fileWords, jobOf, plainChoices, sizeWords, warnWords} from './get';
 import {EARLY_WORDS, TitlePage} from './usePage';
-import {Found, look} from './useTitle';
+import {useFound} from './useTitle';
 
 const SHARPNESS = ['2160p', '1080p', '720p', 'SD'];
 
@@ -25,18 +25,9 @@ function Versions({page, ep, all}: {page: TitlePage; ep: Ep | null; all: boolean
   const here = copiesOf(t, ep);
   const used = fileOf(t, ep)?.id;
   const sources = page.canGet && !page.kids;
-  const [found, setFound] = useState<Found | null>(null);
+  const found = useFound(t, ep, sources);
   const [files, setFiles] = useState(all);
   const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    if (!sources) return;
-    let on = true;
-    look(t, ep).then(r => on && setFound(r));
-    return () => {
-      on = false;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
   const live = useRef(true);
   useEffect(() => () => void (live.current = false), []);
   const choices = useMemo(() => (found ? plainChoices(found.streams, here) : []), [found]); // eslint-disable-line react-hooks/exhaustive-deps

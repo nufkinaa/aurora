@@ -127,6 +127,8 @@ process.on("unhandledRejection", (reason) => {
 app = express();
 // What is sent as it lies on disk goes out through buffers that are used again (lib/filebytes.js).
 require("./src/lib/sendfilms").install();
+// A route that fails after its first await is answered too (lib/answered.js).
+require("./src/lib/answered").install();
 // (anything else, and Express answers an error with its stack: folders and code)
 app.set("env", "production");
 
@@ -626,6 +628,11 @@ require("./src/media/hetitles").start();
   const t = setTimeout(() => require("./src/media/search").warm(), 3 * 1000);
   t.unref?.();
 }
+// The one score of each title, as far as the pages and lists on file tell it (media/scores.js).
+{
+  const t = setTimeout(() => require("./src/media/scores").seed().catch((e) => console.warn(`[scores] ${e.message}`)), 1000);
+  t.unref?.();
+}
 // The recommender reads its index into memory right after boot and after each scan, a
 // few ms at a time. No network. Until the first build is done Home uses the simpler
 // taste model.
@@ -724,7 +731,7 @@ require("./src/lib/supervisor").listen(server, AT, () => {
   // The port is ours (the keeper hears of it next, and probes /healthz from then on). This
   // process now owns data/, and no other (a test, a tool, a second copy) may write it
   // while it runs (lib/jsonstore.js).
-  try { require("./src/lib/jsonstore").claimOwnership(config.DATA_DIR); } catch (e) { console.error("[store]", e.message); }
+  require("./src/lib/jsonstore").claimWhenPossible(config.DATA_DIR);
   // admin "Add your own file": link downloads go on, uploads wait for their page (media/uploads.js)
   setTimeout(() => { require("./src/media/uploads").resume().catch((e) => console.warn("[upload] resume:", e && e.message)); }, 3000).unref();
 

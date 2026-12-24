@@ -57,7 +57,7 @@ test("real ffmpeg: the fast segment's sequence header is the ladder's, field for
     const src = path.join(dir, "src.mkv");
     execFileSync(config.FFMPEG, ["-v", "error", "-f", "lavfi", "-i", "testsrc2=duration=4:size=640x360:rate=24", "-c:v", "libx264", "-preset", "ultrafast", "-g", "48", "-pix_fmt", "yuv420p", src]);
     const rung = { name: "h264-480", h: 480, level: 31 };
-    const args = ladder._internals && ladder._internals.encVideoArgs ? ladder._internals.encVideoArgs(rung) : ladder.encVideoArgs(rung);
+    const args = ladder._internals.encVideoArgs(rung);
     const ladderArgs = args.map((a) => (a === "superfast" || a === "ultrafast" ? "superfast" : a)); // the ladder's usual preset
     const enc = (vargs, name) => {
       const f = path.join(dir, `${name}.ts`);

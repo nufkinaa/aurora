@@ -13,7 +13,6 @@ export const FR_WORDS = {
   save: 'Save & watch',
   choose: 'Choose episode',
   playNow: 'Play now',
-  dismiss: 'Dismiss',
 } as const;
 
 const IMDB = /^tt\d{4,12}$/;

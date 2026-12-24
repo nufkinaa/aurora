@@ -141,7 +141,7 @@ test('a trailing slash is not part of the address', async () => {
   expect(await pickServer([NUFURORA + '/'], w.deps)).toBe(NUFURORA);
 });
 
-// [android-phone] the phone app waits twice as long (a first TLS handshake on mobile data)
+// the phone app waits twice as long (a first TLS handshake on mobile data)
 test('scale 2 (the phone): every wait doubles, the order and the rules stay', async () => {
   const w = world({[NUFURORA]: {answer: INTERNET_PING_MS + 500}});
   expect(await pickServer([NUFURORA, HOME], {...w.deps, scale: 2})).toBe(NUFURORA);
@@ -153,7 +153,7 @@ test('scale 2 (the phone): every wait doubles, the order and the rules stay', as
   expect(tv.calls[0].timeout).toBe(INTERNET_PING_MS);
 });
 
-describe('[android-phone] the first launch’s patience (pickServerPatiently)', () => {
+describe('the first launch’s patience (pickServerPatiently)', () => {
   const QA = 'http://127.0.0.1:4000';
   test('the network wakes after 8 s: found on a later round, inside the patience', async () => {
     // silent for the first 8 s of the world, then answers in 20 ms

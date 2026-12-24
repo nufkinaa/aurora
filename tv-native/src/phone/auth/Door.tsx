@@ -17,7 +17,7 @@ const MARK = require('../assets/icon.png');
 
 /** Android's Back on a page of the door. undefined: this page is the floor, and Back leaves the app.
  *  null: it does nothing here. */
-export function useBack(back?: (() => void) | null) {
+function useBack(back?: (() => void) | null) {
   const now = useRef(back);
   now.current = back;
   const held = back !== undefined;
@@ -137,7 +137,7 @@ const Planet = React.memo(function Planet({width, ground, bend}: {width: number;
 });
 
 /** What it holds comes up a little as it appears. */
-export function Rise({children}: {children?: React.ReactNode}) {
+function Rise({children}: {children?: React.ReactNode}) {
   const x = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     Animated.timing(x, {toValue: 1, duration: motion.in, easing: EASE, useNativeDriver: true}).start();

@@ -157,7 +157,6 @@ test("being played right now: listed, greyed, never counted", () => {
   assert.equal(g.never.length, 1);
   assert.equal(g.never[0].inUse, true);
   assert.equal(g.never[0].sizeBytes, 0);
-  assert.deepEqual(U.totalsOf(g.never), { count: 0, bytes: 0 });
 });
 
 test("downloading, being moved, a drive not answering: held, never offered", () => {

@@ -97,21 +97,12 @@ export const goSection = <R extends keyof RootStackParamList>(
   _current: NavSection, // the lit item — kept for the callers, no longer the test
   section: NavSection,
 ): boolean => {
-  // Pressing the section you're already on should do nothing rather than stack a
-  // second copy of the same screen behind you. "Already on" is decided by the
-  // ROUTE, not by the rail's highlight: a film's Detail page lights Movies up
-  // as its section (and Downloads lights Settings), and with `current`
-  // alone a press on that lit item did nothing at all — the rail just closed
-  // (Mi TV, 2026-10-06). From a title page, Movies must still take you there.
+  // Pressing the section you are already on does nothing. "Already on" is decided by the route, not by the
+  // rail's light: a film's page lights Movies up as its section (and Downloads lights Settings), and from
+  // there Movies must still take you to Movies.
   if (onSectionScreen(nav, section) || !canNavigate(nav as never)) return false;
-  // THE RAIL SWITCHES SECTIONS, IT DOES NOT DESCEND INTO THEM. Every case below
-  // used to `push`, so Movies -> Shows -> My List -> Movies left four screens
-  // stacked on top of Home, all of them still mounted, and Back walked backwards
-  // through your own browsing history one section at a time. On the site the nav
-  // is a flat switch: whatever you pick REPLACES what you were looking at.
-  //
-  // popToTop first, then push, so the stack is never deeper than Home + section
-  // and Back from any section lands on Home.
+  // The rail switches sections, it does not go down into them: popToTop first, then push, so the stack is
+  // never deeper than Home + section and Back from any section lands on Home.
   if (section !== 'home') nav.popToTop();
   switch (section) {
     // Home is the stack root, so popping to it IS navigating to it.

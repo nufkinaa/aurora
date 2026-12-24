@@ -150,4 +150,4 @@ const sendLatest = (opts = {}) => (req, res) => {
 // already has them.
 const warm = (opts = {}) => { try { list(opts); } catch {} };
 
-module.exports = { RELEASES, list, resolve, sendLatest, notSent, warm, fileName, checksumOf, _internals: { hashes, safeVersion } };
+module.exports = { RELEASES, list, resolve, sendLatest, notSent, warm, fileName, checksumOf };

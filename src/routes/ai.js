@@ -81,4 +81,3 @@ router.post("/api/ai/recommend", async (req, res) => {
 });
 
 module.exports = router;
-module.exports._internals = { askerOf };

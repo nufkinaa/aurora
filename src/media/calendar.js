@@ -1,5 +1,5 @@
-// The Calendar: one person's upcoming and recent releases. It fills itself (elia,
-// 2026-12-22), one title once, by IMDb id, with every reason it is here:
+// The Calendar: one person's upcoming and recent releases. It fills itself: one
+// title once, by IMDb id, with every reason it is here:
 //   list       anything in My List
 //   watching   a show they have watched more than half of (or of its newest season)
 //   sequel     a film of the same collection as one they watched
@@ -217,7 +217,7 @@ const showWords = (eps) => {
   const last = eps[eps.length - 1];
   const premiere = eps.find((e) => Number(e.episode) === 1);
   let what;
-  if (premiere) what = Number(premiere.season) === 1 ? "Series premiere" : `Season ${premiere.season} premiere`;
+  if (premiere) what = Number(premiere.season) === 1 ? "New show" : `Season ${premiere.season} premiere`;
   else what = eps.length > 1 ? `${eps.length} new episodes` : "New episode";
   let detail;
   if (eps.length === 1) {
@@ -696,7 +696,7 @@ const serverLocale = () => {
 // One person's calendar, from the caches. Sync. grid: false: the two lists alone,
 // for older apps (the month's days would triple what they download for nothing).
 const forProfile = (profileId, { locale = null, tz = null, grid = true, now = Date.now() } = {}, mods = live()) => {
-  const { scanner, identity, discover, availability, downloads } = mods;
+  const { scanner, identity, availability, downloads } = mods;
   const films = filmsOf(profileId, mods);
   const titles = titlesOf(profileId, mods, now, films);
   const maps = (() => { try { return identity._internals.libraryMaps(); } catch { return null; } })();
@@ -820,6 +820,7 @@ const refresh = async (mods = live(), now = Date.now()) => {
 };
 
 // ---------- Save & watch ----------
+// For apps before TV 6.0 / phone 2.0; may go once nobody has one.
 
 // The title page's Save & watch, for one calendar entry: the best source
 // (smartdl.pickSource: never a cinema recording, a dub or a release reported bad
@@ -905,8 +906,7 @@ module.exports = {
   collect,
   EMPTY,
   _internals: {
-    readDate, dayIn, dayLabel, pickLocale, showWords, whyLine, isOut, addDays, daysBetween, dueForRefresh, jobFinder, warmFew,
-    addMonths, lastOfMonth, weekStartOf, weekdayNames, monthNames, monthLine, whenWords, nextOf, validTz, canonTz, dayFmts, weekStarts,
-    AHEAD_DAYS, RECENT_DAYS, MAX_TITLES,
+    readDate, dayIn, dayLabel, pickLocale, showWords, addDays, dueForRefresh, jobFinder, warmFew,
+    addMonths, lastOfMonth, weekStartOf, monthLine, whenWords, canonTz, dayFmts, weekStarts,
   },
 };

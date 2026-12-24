@@ -113,7 +113,7 @@ const lookOf = async (img) => {
 };
 
 // In a wide window the picture stands at the right, and its light goes on behind
-// the words (elia, 2026-12-22): the colours of its left side, mirrored so that
+// the words: the colours of its left side, mirrored so that
 // they meet where it ends. Four by eight of them, so that no shape is left; the
 // stylesheet stretches and blurs them (.hero-flow), and the stars lie over it.
 const wide = matchMedia("(min-width: 1000px)"); // (only there: css/n/hero.css)

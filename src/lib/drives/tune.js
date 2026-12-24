@@ -343,7 +343,6 @@ const recover = () => {
 
 module.exports = {
   preview, start, cardFacts, recover,
-  WATCHING,
   deps, limits,
-  _internals: { askHelper, parse: sudohelper.parse, isBetter, figures, helperMessage, current: () => current, reset: () => { current = null; } },
+  _internals: { askHelper, parse: sudohelper.parse, current: () => current, reset: () => { current = null; } },
 };

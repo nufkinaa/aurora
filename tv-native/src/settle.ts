@@ -1,29 +1,17 @@
-// "Has the remote come to rest?" — answered once, for everything that waits
-// for it.
+// "Has the remote come to rest?", answered once, for everything that waits for it.
 //
-// SETTLE, THEN ENRICH. A focus move has to cost what the move itself needs —
-// the slide, the ring, the one card the window mounts — and nothing else.
-// Everything that makes the place focus landed on RICHER (the title page's
-// data, the next pictures, the billboard's trailer, a heavier layer of the
-// hero) can wait until the viewer has stopped, and should not happen at all
-// if they did not. Each of those used to keep its own timer, restarted from
-// its own focus handler; a move that went through a different handler (a hero
-// button, the rail) did not restart them, and each handler paid a clearTimeout
-// + setTimeout per press.
+// A focus move costs what the move itself needs (the slide, the ring, the one card the window mounts) and
+// nothing else. Everything that makes the place it landed on richer (the title page's data, the next pictures,
+// the trailer) waits until somebody has stopped, and does not happen at all if they did not.
 //
-// One clock now. focus.ts tells it about every focus move (`noteMove` — a
-// timestamp, nothing else: no timer is touched on a press). Work that wants
-// rest asks with `whenSettled(fn, ms)`: fn runs once, when no focus move has
-// happened for `ms` — counted from the later of the last move and the ask —
-// and the returned function withdraws it. A move in the meantime pushes it
-// back; nothing runs during a run of presses, however long.
+// focus.ts tells this clock about every focus move (`noteMove`: a timestamp, no timer is touched on a press).
+// Work that wants rest asks with `whenSettled(fn, ms)`: fn runs once, when no focus move has happened for `ms`,
+// counted from the later of the last move and the ask; the returned function withdraws it.
 //
-// The timer is lazy: it is set for the earliest moment something COULD be
-// due, and when it fires it runs what is due and re-arms for the rest. During
-// a held key that is one timer every `ms`, instead of several per press.
+// The timer is lazy: set for the earliest moment something could be due; when it fires it runs what is due and
+// is set again for the rest. During a held key that is one timer every `ms`.
 //
-// `onMove` is for work that has already started and can still be dropped (a
-// queue of fetches not yet sent).
+// `onMove` is for work that has already started and can still be dropped (a queue of fetches not yet sent).
 
 // (by the clock that only goes forward: put back by a TV that finds the time on the net, nothing would rest)
 declare const performance: {now: () => number};
@@ -105,6 +93,5 @@ export const _settleInternals = {
     lastMove = 0;
     waiting.clear();
   },
-  waiting: () => waiting.size,
   armed: () => !!timer,
 };

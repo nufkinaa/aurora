@@ -1161,7 +1161,7 @@ module.exports = {
   createSnapshot, verify, restore, list, prune, applyRetention,
   createNow, listVerified, newestVerifiedAt, pathForDownload, status, runDaily,
   drill, drillNow, drillIfDue, drillSentence, restoreLive, newestGoodCopySync, mirrorSnapshot, summaryOf, locations,
-  _internals: { sha256, PARTIAL_RE, tarPack, tarUnpack, splitName, nameFor, timeOf, isSnapshotName, collect, sameVolume, volumeKey, summarize, shrinkage, copyFromSnapshotsSync, verifyBufferSync, readState, writeState, newestGood, isState, EXCLUDE_FILES, INCLUDE_DIRS, DEFAULT_KEEP, NAME_RE, DRILL_EVERY_MS, BEFORE_RESTORE, live },
+  _internals: { sha256, PARTIAL_RE, tarPack, tarUnpack, splitName, nameFor, timeOf, isSnapshotName, collect, sameVolume, volumeKey, summarize, shrinkage, copyFromSnapshotsSync, verifyBufferSync, readState, writeState, newestGood, isState, EXCLUDE_FILES, INCLUDE_DIRS, NAME_RE, BEFORE_RESTORE, live },
 };
 
 // ---------------------------------------------------------------- CLI

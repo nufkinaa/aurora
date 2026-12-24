@@ -11,19 +11,17 @@ import {colors, DISABLED, edge, FIXED, radius, size, type} from '../theme';
 
 type Common = {
   onPress?: () => void;
-  onLongPress?: () => void;
   uiId?: string;
   /** what a screen reader says, when that is more than the word on it */
   says?: string;
   disabled?: boolean;
-  /** it is working on what it was pressed for: no second press, nothing moves */
-  busy?: boolean;
   style?: StyleProp<ViewStyle>;
-  testID?: string;
 };
 
 type BtnProps = Common & {
   label?: string;
+  /** it is working on what it was pressed for: no second press, nothing moves */
+  busy?: boolean;
   icon?: IconName;
   /** a drawing of its own in the icon's place */
   mark?: React.ReactNode;
@@ -38,7 +36,7 @@ type BtnProps = Common & {
   after?: boolean;
 };
 
-export default function Btn({label, icon, mark: own, primary, quiet, small, wide, danger, after, onPress, onLongPress, uiId, says, disabled, busy, style, testID}: BtnProps) {
+export default function Btn({label, icon, mark: own, primary, quiet, small, wide, danger, after, onPress, uiId, says, disabled, busy, style}: BtnProps) {
   const ink = primary ? (danger ? ON_RED : colors.onPrimary) : danger ? colors.bad : quiet ? colors.textDim : colors.text;
   const at = small ? 18 : 20;
   const large = useWindowDimensions().fontScale > 1.1; // (large letters take their room from the sides, not from the word)
@@ -49,14 +47,12 @@ export default function Btn({label, icon, mark: own, primary, quiet, small, wide
   const over = !!label && busy && !icon && !own && label === word.current;
   return (
     <Tap
-      testID={testID}
       uiId={uiId}
       accessibilityRole="button"
       accessibilityLabel={says || label}
       accessibilityState={{disabled: !!disabled, busy: !!busy}}
       disabled={disabled || busy}
       onPress={onPress}
-      onLongPress={onLongPress}
       style={[
         s.btn,
         small && s.small,
@@ -89,9 +85,9 @@ type IconBtnProps = Common & {
   children?: React.ReactNode;
 };
 
-export function IconBtn({icon, says, small, color = colors.textDim, on, onPress, onLongPress, uiId, disabled, style, testID, children}: IconBtnProps) {
+export function IconBtn({icon, says, small, color = colors.textDim, on, onPress, uiId, disabled, style, children}: IconBtnProps) {
   return (
-    <Tap testID={testID} uiId={uiId} accessibilityRole="button" accessibilityLabel={says} disabled={disabled} onPress={onPress} onLongPress={onLongPress} style={[s.icon, disabled && s.off, style]}>
+    <Tap uiId={uiId} accessibilityRole="button" accessibilityLabel={says} disabled={disabled} onPress={onPress} style={[s.icon, disabled && s.off, style]}>
       {children || (icon ? <Icon name={icon} size={small ? 20 : 23} color={color} on={on} /> : null)}
     </Tap>
   );
@@ -108,20 +104,18 @@ type ToolProps = Common & {
 
 // (five of them stand in one row: at more than this "Download" would break in two)
 const TOOL_WORD = 1.1;
-export function Tool({icon, label, on, solid, onPress, onLongPress, uiId, says, disabled, busy, style, testID}: ToolProps) {
+export function Tool({icon, label, on, solid, onPress, uiId, says, disabled, style}: ToolProps) {
   const ink = on ? colors.good : colors.onPicture;
   return (
     <Tap
-      testID={testID}
       uiId={uiId}
       accessibilityRole="button"
       accessibilityLabel={says || label}
-      accessibilityState={{selected: !!on, disabled: !!disabled, busy: !!busy}}
-      disabled={disabled || busy}
+      accessibilityState={{selected: !!on, disabled: !!disabled}}
+      disabled={disabled}
       onPress={onPress}
-      onLongPress={onLongPress}
       style={[s.tool, disabled && s.off, style]}>
-      {busy ? <ActivityIndicator size={23} color={ink} style={s.toolIcon} /> : <Icon name={icon} size={23} color={ink} on={solid} />}
+      <Icon name={icon} size={23} color={ink} on={solid} />
       <Text style={[type.tiny, {color: ink}, s.toolWord]} numberOfLines={2} maxFontSizeMultiplier={TOOL_WORD}>
         {label}
       </Text>
@@ -149,7 +143,6 @@ const s = StyleSheet.create({
   off: {opacity: DISABLED},
   icon: {width: size.iconButton, height: size.iconButton, borderRadius: radius.picture, alignItems: 'center', justifyContent: 'center'},
   tool: {minWidth: 74, paddingVertical: 7, paddingHorizontal: 6, alignItems: 'center', gap: 6, borderRadius: radius.picture},
-  toolIcon: {width: 23, height: 23},
   // (into the edges: "Download" is wider than a fifth of a small phone)
   toolWord: {textAlign: 'center', marginHorizontal: -6},
   stack: {gap: 10},

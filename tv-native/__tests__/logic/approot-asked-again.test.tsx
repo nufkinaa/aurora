@@ -7,10 +7,11 @@ const URL = 'https://here';
 let mockPing: (url: string | null) => void = () => {};
 jest.mock('../../src/api', () => {
   const real = jest.requireActual('../../src/api');
-  return {...real, resolveServer: () => new Promise(r => (mockPing = r)), getAuthMode: () => 'open', saidBy: () => ({authMode: 'open', imgBlur: false, hosts: []})};
+  return {...real, resolveServer: () => new Promise(r => (mockPing = r)), getAuthMode: () => 'open', saidBy: () => ({authMode: 'open', hosts: []})};
 });
 
-import AppRoot, {RootUi} from '../../src/AppRoot';
+import AppRoot from '../../src/AppRoot';
+import {rootUi} from './root-ui';
 import {clearProfileCaches} from '../../src/profileScope';
 
 const store: Map<string, string> = require('./async-storage-stub').__store;
@@ -35,11 +36,7 @@ class Line {
 (globalThis as {XMLHttpRequest?: unknown}).XMLHttpRequest = Line;
 
 let stage = '';
-const page = (name: string) => () => ((stage = name), null);
-const ui = {
-  Frame: ({children}: {children?: React.ReactNode}) => <>{children}</>,
-  Loading: page('loading'), Offline: page('offline'), Banned: page('banned'), Gate: page('gate'), SignIn: page('login'), NewPassword: page('reset'), Main: page('home'),
-} as unknown as RootUi;
+const ui = rootUi(name => void (stage = name));
 const pass = (ms: number) => act(async () => void (await jest.advanceTimersByTimeAsync(ms)));
 let tree: TestRenderer.ReactTestRenderer;
 
@@ -48,7 +45,7 @@ beforeEach(async () => {
   clearProfileCaches();
   store.clear();
   store.set('aurora.serverUrl', URL).set('aurora.profileId', 'p1').set('aurora.unlockToken', 't');
-  store.set('aurora.serverSaid', JSON.stringify({url: URL, authMode: 'open', imgBlur: false, hosts: []}));
+  store.set('aurora.serverSaid', JSON.stringify({url: URL, authMode: 'open', hosts: []}));
   asked = [];
   await act(async () => void (tree = TestRenderer.create(<AppRoot ui={ui} />)));
   await pass(50);

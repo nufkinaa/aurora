@@ -13,7 +13,7 @@ before(async () => {
   profiles = H.S("profiles");
   profiles._internals.store.data.profiles.push({ id: "ann", name: "ann", color: "#888", avatar: "x" });
   scanner = H.S("media/scanner");
-  const file = (id) => ({ id, videoUrl: `/stream/video/${id}`, hlsUrl: `/stream/hls/${id}`, downloadUrl: `/d/${id}`, transcodeBase: `/t/${id}`, video: { codec: "hevc" }, audio: { codec: "eac3" }, audioTracks: [], subtitles: [{ label: "English", url: `/s/${id}` }] });
+  const file = (id) => ({ id, videoUrl: `/stream/video/${id}`, downloadUrl: `/d/${id}`, transcodeBase: `/t/${id}`, video: { codec: "hevc" }, audio: { codec: "eac3" }, audioTracks: [], subtitles: [{ label: "English", url: `/s/${id}` }] });
   const show = {
     id: "show1", type: "show", title: "A Show", synopsis: "s", certificate: "TV-14", cover: "/img/a",
     seasons: [1, 2].map((number) => ({ number, episodes: [1, 2, 3].map((episode) => ({ season: number, episode, title: "t", fileName: "f", ...file(`e${number}${episode}`) })) })),

@@ -270,10 +270,15 @@ const becauseAnchors = (model, max = 2) => {
 // Build every personalised row.
 //   opts: { seed, household: Map, used: Set (ids already on the page: hero,
 //           continue watching, My List), isSeen(id), sizes, also (alsoloved.js),
-//           people: Map(personKey -> name), lead: { who, day, count, ready(id) } }
+//           people: Map(personKey -> name), lead: { who, day, count, ready(id), said: [what the
+//           day's other ones say] }, fact(c, model, said): a line about the title itself, for one of
+//           which nothing can be said of their taste (index.js, factFor) }
 // Returns { rows: [{ id, title, reason, items: [scored…] }], cold: bool, lead: [scored…] }
 const rowSteps = function* (model, cands, opts = {}) {
-  const { seed = "", household = null, sizes = SIZES, personName = () => null, also = null } = opts;
+  const { seed = "", household = null, sizes = SIZES, personName = () => null, also = null, fact = () => null } = opts;
+  const said = [...((opts.lead && opts.lead.said) || [])];
+  const saying = (s, why) => { said.push(why); return { ...s, why }; };
+  const often = (line) => said.filter((x) => x === line).length > 1; // (no line stands there three times)
   const used = new Set(opts.used || []);
   const fresh = cands.filter((c) => !model.seen.has(c.id) && !used.has(c.id));
   const rows = [];
@@ -293,22 +298,23 @@ const rowSteps = function* (model, cands, opts = {}) {
       const q = features.qualityOf(c.rec);
       if (!g && !h) continue;
       const score = 0.5 * Math.min(1, g) + 0.3 * h + 0.2 * q + 0.03 * features.freshnessOf(c.rec, model.now) + 0.02 * rand01(seed, c.id);
-      const why = h >= g && h > 0 ? "Popular in this household" : genreOf(gs.find((x) => liked.has(x)));
-      scored.push({ id: c.id, c, score, fit: score, quality: q, nearest: [], why });
+      const own = gs.find((x) => liked.has(x));
+      scored.push({ id: c.id, c, score, fit: score, quality: q, nearest: [], picked: own ? genreOf(own) : null });
     }
     scored.sort((a, b) => b.score - a.score || (a.id < b.id ? -1 : 1));
     const target = {};
     for (const g of liked) target[g] = 1 / liked.size;
     if (opts.lead) {
-      lead = yield* leadSteps(scored, opts.lead, { target });
+      lead = (yield* leadSteps(scored, opts.lead, { target })).map((s) => saying(s, s.picked && !said.includes(s.picked) ? s.picked : fact(s.c, model, said) || s.picked));
       take(lead);
     }
-    const items = yield* rerankSteps(scored.filter((s) => !used.has(s.id)), { size: sizes.recommended, target, lambdaCal: 0.4 });
+    const items = (yield* rerankSteps(scored.filter((s) => !used.has(s.id)), { size: sizes.recommended, target, lambdaCal: 0.4 }))
+      .map((s) => ({ ...s, why: s.picked || fact(s.c, model) }));
     if (items.length >= 4) {
       rows.push({
         id: "recommended", title: "Picked for you", items,
-        reason: "From the genres you picked and what this household watches",
-        sub: liked.size ? "From the genres you picked" : "Popular in this household",
+        reason: "From the genres you picked and what others here liked",
+        sub: liked.size ? "From the genres you picked" : "Others here liked these",
       });
     }
     return { rows, cold: true, lead };
@@ -322,8 +328,11 @@ const rowSteps = function* (model, cands, opts = {}) {
 
   // 0. The large picture
   if (opts.lead) {
-    const said = new Set();
-    lead = (yield* leadSteps(scored, opts.lead, { target: model.genreShare, simWeights: opts.simWeights })).map((s) => ({ ...s, why: reasonOf(s, model, said) }));
+    const reasons = new Set();
+    lead = (yield* leadSteps(scored, opts.lead, { target: model.genreShare, simWeights: opts.simWeights })).map((s) => {
+      const taste = reasonOf(s, model, reasons);
+      return saying(s, (!often(taste) && taste) || fact(s.c, model, said));
+    });
     take(lead);
   }
 
@@ -332,7 +341,7 @@ const rowSteps = function* (model, cands, opts = {}) {
     size: sizes.recommended, target: model.genreShare, exclude: used,
     lambdaDiv: opts.lambdaDiv ?? 0.25, lambdaCal: opts.lambdaCal ?? 0.8, simWeights: opts.simWeights,
   });
-  for (const s of forYou) s.why = fansOf(s, model) ? s.alsoLoved : reasonOf(s, model);
+  for (const s of forYou) s.why = (fansOf(s, model) ? s.alsoLoved : reasonOf(s, model)) || fact(s.c, model);
   if (forYou.length >= 4) {
     rows.push({
       id: "recommended", title: "Picked for you", items: forYou,

@@ -4,7 +4,7 @@ import {api} from './api';
 import {airDay} from './when';
 
 /** Which of the site's three states an episode is in (ui.js resolveAirStates). */
-export type Air = 'aired' | 'upcoming' | 'tba';
+type Air = 'aired' | 'upcoming' | 'tba';
 // By width OR height (the site's resTier): a 2.40:1 film is 1920x800, and by
 // height alone it read as 720p — which is why nearly every film said 720p.
 export const resBadge = (height?: number, width?: number) => {
@@ -15,26 +15,9 @@ export const resBadge = (height?: number, width?: number) => {
   if (w >= 1100 || height >= 700) return '720p';
   return 'SD';
 };
-// Cinemeta hands back HTML-escaped text — "Josh O&apos;Connor" rendered
-// literally on the page. A browser decodes entities for free when it sets
-// textContent; RN's <Text> does not, so the five that actually occur are decoded
-// here. (A general decoder would be a parser for a problem this isn't.)
-export const unescapeHtml = (t?: string) => (t && t.includes('&') ? decoded(t) : t || '');
-const decoded = (t: string) =>
-  t
-    .replace(/&apos;|&#39;/g, "'")
-    .replace(/&quot;/g, '"')
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&nbsp;/g, ' ');
 
-// Resolve a library title to its IMDb id, RETRYING WITHOUT THE YEAR.
-//
-// The year is a disambiguator, and when it disagrees with the catalogue's it
-// excludes the only right answer instead of narrowing the field. Measured on the
-// live server: `Disclosure Day` resolves to tt15047880 with no year and to
-// nothing at all with &year=2020 — which is why Sources came up empty for it.
+// A library title's IMDb id, asked again without the year: when the year disagrees with the catalogue's, it
+// excludes the only right answer instead of narrowing the field.
 export const resolveImdb = async (
   kind: 'movie' | 'show',
   title: string,
@@ -58,7 +41,7 @@ export const resolveImdb = async (
 // copy. This is what lets a Discover card's page say "Play" instead of sending
 // you to stream a film the server already holds on disk.
 // (letters of every script: of a Hebrew name nothing was left, or only the number in it)
-export const libNorm = (s?: string) => (s || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+const libNorm = (s?: string) => (s || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 type InLibrary = {title: string; year?: number; type?: string; imdbId?: string | null};
 // (a library's names are put in this shape once, not for every page)
 const names = new WeakMap<object, string[]>();

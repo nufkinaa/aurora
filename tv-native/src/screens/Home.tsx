@@ -241,13 +241,14 @@ export default function Home({navigation}: NativeStackScreenProps<RootStackParam
   const follows = useCallback(() => untouched.current && focusRow.current === 0, []);
   const going = useRef(makeLead()).current; // the card there that the ring rests on
   const beside = useMemo(() => <Going of={going} />, [going]);
+  // what the newest answer says of it: back from an episode the card is about the next one
+  const asNow = useCallback((item: HeroItem) => rowsRef.current[0]?.items.find(i => itemKey(i) === itemKey(item)) || item, []);
   useEffect(() => {
     const on = going.get();
-    const now = on && rows[0]?.items.find(i => itemKey(i) === itemKey(on)); // (what a new answer says of it)
-    if (!now) return;
-    going.put(now); // (and one the ring is on its way to still comes)
+    if (!on) return;
+    going.put(asNow(on)); // (and one the ring is on its way to still comes)
     going.tell();
-  }, [rows, going]);
+  }, [rows, going, asNow]);
 
   const watch = useCallback(
     (item: HeroItem) => {
@@ -350,7 +351,7 @@ export default function Home({navigation}: NativeStackScreenProps<RootStackParam
       toRow(index);
       viewMoved();
       if (!item.cta) warmItem(item, row?.id === CONTINUE && copyOf(item) ? undefined : pageOf);
-      if (row?.id === CONTINUE) going.aim(item);
+      if (row?.id === CONTINUE) going.aim(item, asNow);
       else going.set(null);
       // at rest: the first pictures of the shelf that is not mounted yet
       artIdle('shelves', () =>
@@ -360,7 +361,7 @@ export default function Home({navigation}: NativeStackScreenProps<RootStackParam
         }),
       );
     },
-    [going, lastCard, toRow, viewMoved, width],
+    [asNow, going, lastCard, toRow, viewMoved, width],
   );
   useEffect(
     () => () => {

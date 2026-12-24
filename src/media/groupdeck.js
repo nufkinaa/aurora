@@ -294,5 +294,5 @@ const methodOf = (picks) => (!picks.length ? "none" : picks[0].everyone ? "every
 module.exports = {
   buildDeck, buildDeckSteps, groupScore, results, methodOf, whyOf, cleanSettings, moodMatch, lengthOk,
   MOODS, LENGTHS, KINDS, VERDICTS, NEW_SHARE, FAMOUS_POP,
-  _internals: { percentiles, rand01, keyOf },
+  _internals: { percentiles },
 };

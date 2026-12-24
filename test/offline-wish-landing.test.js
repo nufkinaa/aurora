@@ -43,7 +43,6 @@ const makeVideo = (file, kind) => {
 
 before(async () => {
   const H = home();
-  const shows = H.shows;
   S = H.S;
   config = S("config");
   downloads = S("media/downloads");

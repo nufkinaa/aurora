@@ -98,11 +98,22 @@ describe('what crosses to the native view', () => {
     const read = (f: string): string => fs.readFileSync(path.join(__dirname, '../..', f), 'utf8');
     const view = read('android/app/src/main/java/com/auroratv/ui/view/AuroraFocusableView.kt');
     const has = (name: string) => new RegExp(`const val ${name} = (\\S+)`).exec(view)![1];
-    const [x, y, blur, color] = /TOKEN_SHADOW = '(\S+) (\S+) (\S+) (\S+)'/.exec(read('src/components/Focusable.tsx'))!.slice(1);
-    expect([0, Number(has('SHADOW_Y')), Number(has('SHADOW_BLUR'))]).toEqual([x, y, blur].map(parseFloat));
-    expect([has('SHADOW_COLOR'), color]).toEqual(['0x80000000.toInt()', 'rgba(0,0,0,0.5)']);
     const spec = read('src/specs/AuroraFocusableNativeComponent.ts');
     const usual = (name: string) => Number(new RegExp(`${name}\\?: CT.WithDefault<CT.Double, ([\\d.]+)>`).exec(spec)![1]);
-    expect(['ringRadius', 'scaleTo', 'shadowOffsetY', 'shadowBlur'].map(usual)).toEqual([theme.radius.m, theme.focus.scale, parseFloat(y), parseFloat(blur)]);
+    expect(['ringRadius', 'scaleTo', 'shadowOffsetY', 'shadowBlur'].map(usual)).toEqual([theme.radius.m, theme.focus.scale, Number(has('SHADOW_Y')), Number(has('SHADOW_BLUR'))]);
   });
+});
+
+test('the white copy of an inverting element lies exactly on it: nothing that places the element is said twice', () => {
+  let r!: TestRenderer.ReactTestRenderer;
+  act(() => {
+    r = TestRenderer.create(
+      <Focusable invert={ink => ink} style={{marginHorizontal: -13, marginTop: 4, minHeight: 50, flexDirection: 'row', paddingHorizontal: 13, borderRadius: 13, opacity: 0.6}} />,
+    );
+  });
+  const flat = (st: unknown): Record<string, unknown> => Object.assign({}, ...[st].flat(9).filter(Boolean));
+  const white = r.root.findAll(n => typeof n.type === 'string').map(n => flat(n.props.style)).find(st => st.backgroundColor === '#ffffff')!;
+  expect(white).toMatchObject({position: 'absolute', left: -(white.borderWidth as number), right: -(white.borderWidth as number), flexDirection: 'row', paddingHorizontal: 13, borderRadius: 13});
+  expect(Object.keys(white).filter(k => /^(margin|min|opacity)/.test(k))).toEqual([]);
+  act(() => r.unmount());
 });

@@ -79,7 +79,7 @@ export default function TitleMenu({item, onRemove, removeLabel = 'Remove from th
         onAnother && {icon: 'switch', label: 'Suggest another', uiId: 'home.hero.another', onPress: onAnother},
         onDismiss && {icon: 'thumbDown', label: 'Not for me', uiId: 'home.hero.dismiss', onPress: onDismiss},
         onRemove && {icon: 'close', label: removeLabel, uiId: 'menu.remove', onPress: () => onRemove(item)},
-        hh && {icon: 'close', label: 'Not for me', sub: fromLine(hh.from.map(f => f.name)), uiId: 'menu.dismiss', onPress: notForMe},
+        hh && {icon: 'thumbDown', label: 'Not for me', sub: fromLine(hh.from.map(f => f.name)), uiId: 'menu.dismiss', onPress: notForMe},
         !lead &&
           plays && {
             icon: 'play',

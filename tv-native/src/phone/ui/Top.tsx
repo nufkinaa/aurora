@@ -16,6 +16,7 @@ const MOVED = 40;
 const AWAY = 360;
 const TURN = 8;
 const FADE_BELOW = 10; // (a page name stands right under the bar)
+const OVER_BELOW = 44; // (a picture does)
 
 type State = {
   moved: Animated.Value;
@@ -53,13 +54,15 @@ type Props = {
   bar?: State;
   /** a page that was opened: its name, once it has scrolled out of sight */
   title?: string;
+  /** a title's picture lies behind it */
+  over?: boolean;
   /** no bar, only the shade behind the clock: a page lying on its side needs the height */
   bare?: boolean;
   /** at the bar's end */
   right?: React.ReactNode;
 };
 
-export default function Top({bar, title, bare, right}: Props) {
+export default function Top({bar, title, over, bare, right}: Props) {
   const nav = useNavigation();
   const insets = useSafeAreaInsets();
   const {out} = useSides();
@@ -72,7 +75,7 @@ export default function Top({bar, title, bare, right}: Props) {
     <>
       {clock}
       <Animated.View pointerEvents="box-none" style={[s.bar, {height: h, paddingTop: insets.top}, slide]}>
-        <Animated.View pointerEvents="none" style={[s.fade, {height: h + FADE_BELOW}, out, bar && {opacity: bar.moved.interpolate({inputRange: [0, 1], outputRange: [1, 0]})}]} />
+        <Animated.View pointerEvents="none" style={[s.fade, over ? [s.over, {height: h + OVER_BELOW}] : {height: h + FADE_BELOW}, out, bar && {opacity: bar.moved.interpolate({inputRange: [0, 1], outputRange: [1, 0]})}]} />
         {bar ? <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, s.sheet, out, {opacity: bar.moved}]} /> : null}
         {opened ? (
           <IconBtn icon="back" says="Back" color={colors.text} onPress={() => nav.canGoBack() && nav.goBack()} style={s.back} />
@@ -101,6 +104,7 @@ const s = StyleSheet.create({
   bar: {position: 'absolute', zIndex: 10, top: 0, left: 0, right: 0, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: space.page},
   clock: {position: 'absolute', zIndex: 9, top: 0, left: 0, right: 0, experimental_backgroundImage: ramp.clock},
   fade: {position: 'absolute', top: 0, left: 0, right: 0, experimental_backgroundImage: ramp.top},
+  over: {experimental_backgroundImage: ramp.over},
   sheet: {backgroundColor: colors.bar, borderBottomWidth: 1, borderBottomColor: colors.line},
   brand: {flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: size.tap},
   mark: {width: 28, height: 28, borderRadius: 7},

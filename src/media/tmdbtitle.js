@@ -32,4 +32,4 @@ const full = async (kind, { imdbId = null, tmdbId = null }, how = {}) => {
   throw Object.assign(new Error("tmdb 404"), { status: 404 });
 };
 
-module.exports = { full, _internals: { CREW } };
+module.exports = { full };

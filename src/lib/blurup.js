@@ -228,4 +228,4 @@ const middleware = (req, res, next) => {
   next();
 };
 
-module.exports = { middleware, get, annotate, generation: () => generation, _internals: { collect, mayHave, fileOf, mem, shrink, make, learn, queued, queue, stillMade, MAX_PER_RESPONSE, cap, DIR } };
+module.exports = { middleware, get, annotate, generation: () => generation, _internals: { collect, mayHave, fileOf, mem, shrink, make, queued, stillMade, MAX_PER_RESPONSE, cap, DIR } };

@@ -4,6 +4,20 @@ Shown inside the app under What's new. Newest first; one "## version — date"
 heading per release, plain bullets under it. Releases before 1.15.31 are in this
 file's git history.
 
+## 1.18.1 — 2026-12-24 (TV 6.2.1, phone 2.2.1)
+
+A small one: what stood out when every screen was looked at once more.
+
+- **A title has one score, wherever you see it.** On a card it could be another number than on the title's own page.
+- **Home says why it suggests something** four times out of five. It was under half.
+- **"Trailer" stands in the top line** on phones and tablets, no longer on somebody's face. It and Back can be read over a pale picture too.
+- **"Not for me" has the same sign everywhere**, the thumb down. On the TV, Undo takes the message away with it.
+- **Leave an episode near its end on the TV**, and the words beside "Continue Watching" are about the next one, like the card.
+- **The description on the TV's Home** can be read to its end over a pale picture.
+- **"Movie" and "show"** are the words everywhere now, in the Calendar and in the ideas on Home too.
+- **When something goes wrong on the server you hear it at once.** Some pages waited until they gave up.
+- For whoever runs the server: a "Forgot the password" request says which device asked, and whether that person has been there before. And a data folder that could not be claimed at the start, because the disk was full, is claimed once there is room.
+
 ## 1.18.0 — 2026-12-24 (TV 6.2.0, phone 2.2.0)
 
 Aurora finds its own way back: after a restart, a power cut, a bad line or a drive that drops out, your movie goes on where it was. And a great many small things that were wrong are put right, on every device.

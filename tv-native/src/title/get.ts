@@ -20,7 +20,7 @@ export const alive = (list: Stream[]) => (list.some(s => s.seeders > 0) ? list.f
 export const bestOf = (list: Stream[]): Stream | null =>
   list.find(s => s.recommended && isGood(s)) || list.find(s => isGood(s) && !s.hardsub) || list.find(isGood) || null;
 
-export type Choice = {s: Stream; label: string};
+type Choice = {s: Stream; label: string};
 const SMALL = 0.62;
 /** At most five, each clearly another thing than the one before it. */
 export function plainChoices(streams: Stream[], have: Copy[]): Choice[] {

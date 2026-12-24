@@ -165,8 +165,7 @@ export const lineFirstLoader = (Base) => {
 };
 
 // Off unless localStorage["aurora-seek-hold"] = "1": no encoder and the film's own picture
-// after a far seek, but the seek itself takes longer. Not decided yet
-// (docs/qa/streaming-round-2/web.md).
+// after a far seek, but the seek itself takes longer. Not decided yet.
 const seekHoldOn = () => ls.get("aurora-seek-hold") === "1";
 // the two-codec ladder held too: an experiment, OFF (aurora-seek-hold-mixed=1; playstart.js seekHold)
 const seekHoldMixed = () => ls.get("aurora-seek-hold-mixed") === "1";

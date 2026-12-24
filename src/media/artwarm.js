@@ -96,4 +96,4 @@ const soon = () => {
 };
 scanner.events.on("scanned", (info) => { if (!info || info.changed !== false) soon(); });
 
-module.exports = { pass, frames, _internals: { fileOf, done, WIDTHS } };
+module.exports = { pass, frames, _internals: { done, WIDTHS } };

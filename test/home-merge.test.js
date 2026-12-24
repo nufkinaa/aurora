@@ -16,7 +16,6 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const path = require("path");
 const cases = require("./home-merge-cases.json");
 const gen = require("../tools/home-merge-cases.js");
 

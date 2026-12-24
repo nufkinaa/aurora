@@ -185,4 +185,4 @@ const router = () => {
   return r;
 };
 
-module.exports = { active, evaluate, router, WEB_CLIENT, TV_CLIENT, AUTH_PATH, _internals: { exchangeCode, tokenInfo, deviceStart, devicePoll, approveDevice }, exchangeCode, tokenInfo, deviceStart, devicePoll };
+module.exports = { active, evaluate, router, WEB_CLIENT, TV_CLIENT, AUTH_PATH, _internals: { exchangeCode, tokenInfo, deviceStart, devicePoll }, exchangeCode, tokenInfo, deviceStart, devicePoll };

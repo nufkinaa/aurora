@@ -10,9 +10,9 @@ const assert = require("node:assert/strict");
 const fs = require("fs");
 const path = require("path");
 const home = require("./support/home");
+const until = require("./support/until");
 const makeEngine = require("./support/fake-engine");
 
-let root;
 let downloads, D, config, settings, badreleases, monoDefault;
 let engine;
 let T = Date.now();
@@ -24,20 +24,10 @@ const MIN = 60 * 1000;
 
 const HASH = (c) => String(c).repeat(40).slice(0, 40);
 const flush = async (n = 8) => { for (let i = 0; i < n; i++) await new Promise((r) => setImmediate(r)); };
-const until = async (fn, what, ms = 15000) => {
-  const end = Date.now() + ms;
-  for (;;) {
-    if (fn()) return;
-    if (Date.now() > end) throw new Error(`timed out waiting for ${what}`);
-    await new Promise((r) => setTimeout(r, 20));
-  }
-};
 
 // ---------- the private root ----------
 before(() => {
   const H = home();
-  root = H.root;
-  const shows = H.shows;
   const { S } = H;
   config = S("config");
   downloads = S("media/downloads");
@@ -602,7 +592,7 @@ test("watching now: the next episode jumps the queue past the cap and the hold, 
   for (const h of [X, Y, Z]) engine.define(h, { length: 50e6 / 100 });
   engine.define(E);
   const jx = downloads.create(movie(X)).job;
-  const jy = downloads.create(movie(Y)).job;
+  downloads.create(movie(Y));
   const jz = downloads.create(movie(Z)).job;
   await flush();
   engine.set(X, 1, 100, { speed: 5e6, seeders: 20, connections: 30 });

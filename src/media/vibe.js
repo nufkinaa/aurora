@@ -497,7 +497,6 @@ module.exports = {
   vibeRow,
   failures: () => failures,
   _internals: {
-    rankCandidates, gather, profileOf, profileOfRecord, hardMismatch, keywordSim, keywordWeights, themeSim, qualityOf,
-    preScore, toneFlips, seedKeywords, WEIGHTS, STOP, toItem,
+    rankCandidates, profileOf, profileOfRecord, hardMismatch, themeSim, qualityOf,
   },
 };

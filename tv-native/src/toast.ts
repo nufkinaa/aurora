@@ -3,11 +3,11 @@
 // report sent. The Toasts component in components/Overlays.tsx draws them.
 import {useEffect, useState} from 'react';
 import {isPhone} from './formFactor';
-import {trail} from './trail'; // [report trail] the words of every toast shown
+import {trail} from './trail'; // the words of every toast shown
 
 // `action`: one press on the toast itself (the phone's Undo after a Remove — the TV draws
 // toasts without it: components/UndoBtn.tsx)
-export type ToastAction = {label: string; onPress: () => void};
+type ToastAction = {label: string; onPress: () => void};
 /** How long an Undo stands. (With the remote it is a press to get to and a press to do it: UndoBtn.) */
 export const UNDO_MS = isPhone() ? 5200 : 9000;
 export type UndoOf = {undo: () => void};
@@ -19,7 +19,7 @@ const emit = () => {
   for (const fn of subs) fn(list);
 };
 
-export const showToast = (text: string, ms = 3800, action?: ToastAction) => {
+const put = (text: string, ms: number, action?: ToastAction) => {
   trail('toast', {m: text});
   const t: Toast = {id: nextId++, text, ...(action ? {action} : {})};
   list = [...list.slice(-2), t]; // never more than three stacked
@@ -28,6 +28,19 @@ export const showToast = (text: string, ms = 3800, action?: ToastAction) => {
     list = list.filter(x => x.id !== t.id);
     emit();
   }, ms);
+  return t.id;
+};
+export const showToast = (text: string, ms = 3800, action?: ToastAction) => void put(text, ms, action);
+
+/** Says what was done, with a way back. Its message goes with the Undo that was pressed: it is no longer true. */
+export const showUndo = (text: string, back: () => void): UndoOf => {
+  const id = put(text, UNDO_MS, {label: 'Undo', onPress: back});
+  return {
+    undo: () => {
+      dropToast(id);
+      back();
+    },
+  };
 };
 
 export const useToasts = () => {

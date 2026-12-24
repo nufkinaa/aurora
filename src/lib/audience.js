@@ -18,10 +18,6 @@ const deps = {
 };
 const ask = (fn, none) => { try { return fn(); } catch { return none; } };
 
-// How many are watching (at least 1 when a title is being streamed to a
-// player whose socket is not there).
-const watching = (now = Date.now()) => ask(deps.clients, 0) || (ask(() => deps.streams(now), 0) ? 1 : 0);
-
 // Why now is not a quiet moment, or null.
 const busyWhy = (now = Date.now()) => {
   const n = ask(deps.clients, 0);
@@ -31,4 +27,4 @@ const busyWhy = (now = Date.now()) => {
   return null;
 };
 
-module.exports = { watching, busyWhy, _deps: deps };
+module.exports = { busyWhy };

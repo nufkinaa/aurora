@@ -15,9 +15,8 @@
 // this box (playback/subDelay.ts) — the delay that fixes one file is wrong for
 // the next.
 //
-// Until 2026-10-19 this box kept `cueSize` (S/M/L) and `cueBackground`
-// (on/off) for everyone (storage.ts). styleFromDevice turns those into a
-// person's choices the first time that person is seen after the update.
+// An app of before kept `cueSize` (S/M/L) and `cueBackground` (on/off) for the whole box (storage.ts):
+// styleFromDevice turns those into a person's choices the first time that person is seen.
 type SubSize = 'S' | 'M' | 'L' | 'XL';
 type SubColor = 'white' | 'yellow' | 'cyan' | 'green';
 type SubBg = 'none' | 'shadow' | 'outline' | 'box';

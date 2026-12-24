@@ -13,6 +13,7 @@ const identityLib = lazy(require, "./identity");
 const kidsLib = lazy(require, "../lib/kids");
 const similarLib = lazy(require, "./similar");
 const titleindex = lazy(require, "./recs/titleindex");
+const scores = require("./scores");
 const { wordsOf: normalize } = require("../lib/util");
 
 const cache = new JsonStore(path.join(config.CACHE_DIR, "discover.json"), {
@@ -274,10 +275,15 @@ const fetchPage = async (url, key, ct, keep) => {
     items: metas.map((m) => fromMeta(m, ct)).filter((m) => m.poster && m.imdbId),
     rawCount: metas.length,
   };
+  tellScores(entry.items);
   if (keep || catalogCache.has(key)) remember(key, entry);
   catalogStore.set(key, entry);
   return entry;
 };
+
+const tellScores = (items) => { for (const m of items) scores.note(m.type, m.imdbId, m.rating); };
+// The cards of every list on file, the oldest list first.
+const listsOnFile = function* () { for (const key of catalogStore.keys()) yield (catalogStore.get(key, { keep: false }) || {}).items || []; };
 
 // Every catalogue card currently held in memory (the pages people browsed in the
 // last six hours), for the recommender's title index (media/recs): a title somebody
@@ -398,7 +404,7 @@ const ratedList = async (ct, genre, page, waiting, fresh) => {
     const whole = pages.slice(0, end).every((p) => !p.failed);
     // (a worse answer does not take the place of the list that is there)
     if (!whole && had && had.items.length > popular.length) return had.items;
-    const items = byRating(popular);
+    const items = byRating(popular.map(scores.scored));
     ratedLists.delete(key);
     ratedLists.set(key, { at: Date.now(), items, whole, filling });
     if (ratedLists.size > 12) ratedLists.delete(ratedLists.keys().next().value);
@@ -469,7 +475,7 @@ const searchCinemeta = async (q, type, waiting = false) => {
   const data = await fetchJson(
     `https://v3-cinemeta.strem.io/catalog/${type}/top/search=${encodeURIComponent(q)}.json`, searchAsk(waiting)
   );
-  return (data.metas || []).slice(0, 14).map((m) => ({
+  const found = (data.metas || []).slice(0, 14).map((m) => ({
     type: type === "series" ? "show" : "movie",
     title: m.name,
     year: m.releaseInfo ? parseInt(String(m.releaseInfo).slice(0, 4), 10) : null,
@@ -479,6 +485,8 @@ const searchCinemeta = async (q, type, waiting = false) => {
     genres: m.genres || [],
     imdbId: /^tt\d+/.test(m.id) ? m.id : null,
   })).filter((m) => m.poster);
+  tellScores(found);
+  return found;
 };
 
 const searchMoviesTmdb = async (q, waiting = false) => {
@@ -844,6 +852,7 @@ const fetchMeta = async (type, id) => {
   const beside = early ? certification.titleFacts(kind, early) : null;
   const raw = await fetchJson(metaUrl(type, id), { negativeMs: 0 });
   const m = raw.meta || {};
+  titleindex().noteAwards(id, m.awards);
 
   let seasons = null;
   if (cinemetaType === "series") {
@@ -920,6 +929,7 @@ const fetchMeta = async (type, id) => {
   if (!had || JSON.stringify(had.data) !== JSON.stringify(data)) metaRev++;
   const soon = (every) => Date.now() - (missed ? every - META_MISSED_MS : 0);
   metaCache.set(key, { at: soon(META_TTL), v: META_V, data });
+  scores.note(data.type, id, data.rating, { page: true });
   // the kids gate's long-lived copy of the rating
   if (!missed || certificateAge(data.imdbId) == null) noteCertificate(data, { at: soon(CERT_RETRY) });
   return data;
@@ -970,6 +980,6 @@ module.exports = {
   stamp,
   trending, trendingCached, search, meta, metaCached, metaAge, metaRecentlyFailed, catalog, catalogCachedItems, genres, normalize,
   certificateCached, certificateAge, certificateByTitle, kindOf, warmCertificate, refreshCertificates, noteCertificate,
-  searchCached, searchKind, metaIndex, metaOnFile,
-  _internals: { showItem, catalogCache, catalogStore, ratedLists, byRating, metaCache, metaInflight, metaFails, metaStats, fetchMetaOnce, META_TTL, META_STALE_MAX, META_FAIL_MS, setFetchJson: (fn) => { fetchJsonImpl = fn; }, trendingStore: cache, cacheKey, isNewRelease, isFullPage, PAGE_SIZE, NEW_SPAN, certStore, noteCertificate, certFresh, CERT_V },
+  searchCached, searchKind, metaIndex, metaOnFile, listsOnFile,
+  _internals: { showItem, catalogCache, catalogStore, ratedLists, metaCache, metaInflight, metaFails, metaStats, fetchMetaOnce, META_TTL, META_STALE_MAX, setFetchJson: (fn) => { fetchJsonImpl = fn; }, trendingStore: cache, cacheKey, isNewRelease, isFullPage, PAGE_SIZE, NEW_SPAN, certStore, noteCertificate, certFresh, CERT_V },
 };

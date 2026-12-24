@@ -175,7 +175,7 @@ module.exports = {
   COOKIE,
   isHttps,
   readCookie,
-  keepSaid, visitOnly, wallSession,
+  visitOnly, wallSession,
   setSessionCookie,
   clearSessionCookie,
   renewCookie,

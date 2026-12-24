@@ -33,7 +33,7 @@ export type LineProps = {
   edgeLeft?: boolean;
   onPress?: () => void;
   onFocusChange?: (focused: boolean) => void;
-  uiId?: string; // [analytics]
+  uiId?: string;
   ref?: React.Ref<unknown>;
 };
 

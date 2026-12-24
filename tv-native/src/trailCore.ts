@@ -16,7 +16,6 @@ export const TRAIL = {
   MAX: 60,
   WINDOW_MS: 10 * 60 * 1000,
   STR: 160,
-  LABEL: 40,
   BYTES: 12000,
   MERGE_MS: 5000,
   SLOW_MS: 2000,

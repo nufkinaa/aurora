@@ -358,5 +358,4 @@ const soundTier = (q, t, strong = false) => {
 module.exports = {
   hasHebrew, fold, latinToHebrew, hebrewToLatin, englishKey, hebrewKey, soundTier,
   TIERS: { SOUND_WHOLE, SOUND_START, SOUND_WORD, SOUND_SLIP, SOUND_SLIP_START },
-  _internals: { distance, S, englishWord, hebrewWord, slipBudget },
 };

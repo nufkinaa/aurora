@@ -76,7 +76,7 @@ test("a start: the head, the index and where the pictures around a second are, a
 
     // an MP4 with its index at the end goes out with it in front (media/faststart.js)
     const b = (await tvkeys.forStart("b", 5, resolve)).reads;
-    const plan = await require("../src/media/faststart").planForAsync(mp4, fs.statSync(mp4));
+    const plan = await require("../src/media/faststart").planFor(mp4, fs.statSync(mp4));
     assert.ok(plan, "ffmpeg wrote the index last");
     const old = fs.readFileSync(mp4);
     const served = Buffer.concat([old.subarray(0, plan.head), plan.moov, old.subarray(plan.head, plan.moovAt), old.subarray(plan.moovAt + plan.moov.length)]);

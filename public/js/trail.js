@@ -17,7 +17,7 @@
 // Cost: an event is one object pushed onto a 60-slot array. Nothing is
 // stored, nothing is sent, nothing is read from the page beyond the element
 // that was pressed.
-import { Trail, TRAIL, keyName, trailPath, searchOf, routeEntry, short } from "./trail-core.js";
+import { Trail, TRAIL, keyName, sameOrigin, trailPath, searchOf, routeEntry, short } from "./trail-core.js";
 
 const ring = new Trail();
 export const trail = (k, fields) => {
@@ -108,9 +108,6 @@ const wire = () => {
   // the trail gets the ones that are a step: a write, a failure, a slow answer.
   // Polls and the app's own reporting are steps only when they fail or crawl.
   const NOISE = /^\/api\/(usage|play-mark|reports|caps|presence|torrents\/perf-mark)(\/|$)|\/(progress|status|poll|heartbeat)$/;
-  const sameOrigin = (url) => {
-    try { return new URL(url, location.href).origin === location.origin; } catch { return false; }
-  };
   if (typeof window.fetch === "function") {
     const real = window.fetch;
     window.fetch = function (resource, init) {

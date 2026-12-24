@@ -6,7 +6,7 @@ import React, {useEffect, useState} from 'react';
 import Btn from '../components/Btn';
 import {api, ApiError} from '../api';
 import {adminWord, cap, WORDS} from '../authFlow';
-import {newPasswordMode, saveRefusal} from '../newPassword';
+import {freshUnlock, newPasswordMode, saveRefusal} from '../newPassword';
 import ChooseSecret, {passwordRules} from './ChooseSecret';
 import {Ask, Door, useBack} from './door';
 
@@ -51,12 +51,9 @@ export default function NewPassword({profileId, current, onDone, onSignOut}: {
 
   const knows = askCurrent ? old : current;
   const save = async (fresh: string) => {
-    let token: string | null = null;
-    let session: string | null = null;
+    let saved;
     try {
-      const saved = mode === 'setup' || proven ? await api.changePassword(fresh) : await api.setPassword(profileId, fresh, knows as string);
-      token = saved?.token || null;
-      session = saved?.session || null;
+      saved = mode === 'setup' || proven ? await api.changePassword(fresh) : await api.setPassword(profileId, fresh, knows as string);
     } catch (e) {
       const no = saveRefusal(e instanceof ApiError ? e : null, admin);
       if (no.field !== 'current') return no.words;
@@ -67,20 +64,7 @@ export default function NewPassword({profileId, current, onDone, onSignOut}: {
       setOldGiven(false);
       return;
     }
-    // Saved, but without this TV's fresh credentials (the server no longer owed one): every unlock of the
-    // profile has just ended, this TV's with it.
-    if (!token) {
-      try {
-        const r = await api.unlock(profileId, fresh);
-        token = r.token || null;
-        session = session || r.session || null;
-      } catch {}
-    }
-    if (!token) {
-      try {
-        token = (await api.profileTokenFromSession()).token || null;
-      } catch {}
-    }
+    const {token, session} = await freshUnlock(profileId, fresh, saved);
     onDone(token, session);
   };
 

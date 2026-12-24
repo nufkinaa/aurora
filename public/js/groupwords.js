@@ -130,7 +130,7 @@ export const tidyCode = (raw) => String(raw || '').toUpperCase().replace(/[^A-Z0
 export const newer = (had, next) =>
   !!next && (!had || had.code !== next.code || next.rev >= had.rev);
 
-// ---------- let Aurora pick (2026-11-29) ----------
+// ---------- let Aurora pick ----------
 /** "2 of 3 ready" — the seats that have said their vibe. */
 /** "Dana" · "Dana and Avi" · "Dana, Avi and Ben" */
 const namesLine = (names) => {

@@ -2,6 +2,7 @@
 // what is chosen is on the picture beside the panel at once, so the panel stays.
 import React, {useState} from 'react';
 import {Text, StyleSheet} from 'react-native';
+import {soundOf} from '../../audioFx';
 import Line from '../../components/Line';
 import Sheet, {Group, Say} from '../../components/Sheet';
 import {langCode} from '../../lang';
@@ -11,17 +12,11 @@ import {delayWords, LangLine, langLines} from '../langLines';
 import {trackOn} from '../parts/subtitles';
 import {resyncMode, undoable} from '../resync';
 import type {Session, Track} from '../session';
+import {setSound, SOUNDS} from '../sounds';
 import {audioFull, audioName, audioSub} from '../subTracks';
 
 const {colors, fontSize} = theme;
 const STEP_S = 0.5;
-
-/** The sound, one of three: as it is, speech in front, or loud scenes turned down. */
-const SOUNDS = [
-  {uiId: 'player.audio.normal', words: 'Normal', sub: null, nightMode: false, dialogueBoost: false},
-  {uiId: 'player.audio.dialogue', words: 'Clear voices', sub: 'Speech stands out', nightMode: false, dialogueBoost: true},
-  {uiId: 'player.audio.night', words: 'Quiet night', sub: 'Loud scenes are turned down', nightMode: true, dialogueBoost: false},
-];
 
 const Timing = ({p, on}: {p: Session; on: Track}) => {
   const {timing, delays} = p.s;
@@ -79,7 +74,6 @@ export default function SoundSheet({p, fxWhy}: {p: Session; fxWhy: string | null
   };
   const style = readStyle(prefs);
   const dubs = item?.audioTracks || [];
-  const sound = SOUNDS.find(x => x.nightMode === !!prefs.nightMode && x.dialogueBoost === !!prefs.dialogueBoost) || SOUNDS[2];
   return (
     <Sheet overFilm title="Subtitles and sound" onClose={p.close}>
       <Group>Subtitles</Group>
@@ -109,19 +103,7 @@ export default function SoundSheet({p, fxWhy}: {p: Session; fxWhy: string | null
       {dubs.length > 1 && !fxWhy ? <Group>How it sounds</Group> : null}
       {fxWhy
         ? null
-        : SOUNDS.map(x => (
-            <Line
-              key={x.uiId}
-              uiId={x.uiId}
-              label={x.words}
-              sub={x.sub}
-              on={x === sound}
-              onPress={() => {
-                p.setPref('nightMode', x.nightMode);
-                p.setPref('dialogueBoost', x.dialogueBoost);
-              }}
-            />
-          ))}
+        : SOUNDS.map(x => <Line key={x.id} uiId={x.uiId} label={x.words} sub={x.sub} on={x.id === soundOf(prefs)} onPress={() => setSound(p, x.id)} />)}
     </Sheet>
   );
 }

@@ -12,8 +12,7 @@ export const styleNow = () => {
   return readStyle(o);
 };
 // A share of the window's width per size (CUE_VW), and never smaller than
-// CUE_MIN_PX: on a phone held upright 2.2vw is 8.6 px — unreadable (seen
-// 2026-10-17 while fixing the cue position there).
+// CUE_MIN_PX: on a phone held upright 2.2vw is 8.6 px — unreadable.
 export const cueFontPx = () => {
   const k = styleNow().subSize;
   return Math.max((CUE_VW[k] * window.innerWidth) / 100, CUE_MIN_PX[k]);

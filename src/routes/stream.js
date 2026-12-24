@@ -12,6 +12,7 @@ const router = express.Router();
 // Imports that have to stay inside functions (circular), asked for once
 // instead of on every call — lib/lazy.js has the why.
 const lazy = require("../lib/lazy");
+const { rangeReader } = require("../lib/util");
 const { awake } = require("../lib/awake");
 const configLib = lazy(require, "../config");
 const admissionLib = lazy(require, "../lib/admission");
@@ -21,7 +22,7 @@ const stillsLib = lazy(require, "../media/stills");
 // right now" (lib/inuse.js) — what the admin's "delete this copy" asks
 // before it deletes anything.
 const inuse = require("../lib/inuse");
-router.use(["/stream/video/:id", "/stream/hls/:id", "/stream/transcode/:id", "/stream/download/:id", "/stream/prepared/:id"], (req, res, next) => {
+router.use(["/stream/video/:id", "/stream/transcode/:id", "/stream/download/:id", "/stream/prepared/:id"], (req, res, next) => {
   if (req.query.warm !== "1") inuse.hold(req.params.id, res); // (&warm=1: read ahead of a start; nobody is watching yet)
   next();
 });
@@ -33,7 +34,7 @@ router.use(["/stream/video/:id", "/stream/hls/:id", "/stream/transcode/:id", "/s
 // be asleep: only who asked waits until it is awake (lib/awake.js).
 const drivesLib = lazy(require, "../lib/drives");
 const viewerLib = lazy(require, "../lib/viewer");
-router.use(["/stream/video/:id", "/stream/hls/:id", "/stream/transcode/:id", "/stream/download/:id", "/stream/airplay/:id", "/stream/subtitle/:id", "/stream/embedded/:id", "/offline/file/:id", "/img/:id"], (req, res, next) => {
+router.use(["/stream/video/:id", "/stream/transcode/:id", "/stream/download/:id", "/stream/airplay/:id", "/stream/subtitle/:id", "/stream/embedded/:id", "/offline/file/:id", "/img/:id"], (req, res, next) => {
   const entry = scanner.resolve(req.params.id);
   if (!entry || !entry.path) return next();
   // (a cover lies beside its film, and the sizes of it that are asked for lie elsewhere)
@@ -97,7 +98,7 @@ router.get("/stream/video/:id", async (req, res) => {
   // An MP4 with its index at the end goes out with the index in front
   // (media/faststart.js): the same length, the same film, two round trips
   // fewer before a player can show a frame. null = as it is on disk.
-  // (looked at off the event loop: the index is megabytes — lib/faststart.js buildAsync)
+  // (looked at off the event loop: the index is megabytes — media/faststart.js)
   // ?pk=1 (Aurora's apps): with a small index where a start needs it, so that the first
   // picture does not wait for all of it (media/packed.js); the file as it is when that
   // cannot be. One answer for one file: a disk that fails now is an error, not another film.
@@ -106,7 +107,7 @@ router.get("/stream/video/:id", async (req, res) => {
   if (req.query.pk === "1") {
     try { packed = await packedFilm.planFor(entry.path, stat); } catch { return onErr(); }
   }
-  if (!packed) { try { plan = await faststart.planForAsync(entry.path, stat); } catch { return onErr(); } }
+  if (!packed) { try { plan = await faststart.planFor(entry.path, stat); } catch { return onErr(); } }
   if (res.destroyed || res.writableEnded) return;
   const total = packed ? packed.size : stat.size;
   const etag = rangeserve.etagOf(stat, packed ? "pk" : plan ? "fs" : "");
@@ -195,8 +196,8 @@ router.get("/img/still/:id", async (req, res) => {
 // Its validator is the copy's own name (the source's date and the quality are
 // in it) and size — never its modification time, which every request moves
 // (offline.js touchCopy keeps a copy in use from the sweep): a device saving
-// it in parts compares them, and a moving date read as "the file changed" on
-// every part (2026-11-10).
+// it in parts compares them, and a moving date reads as "the file changed" on
+// every part.
 router.get("/offline/file/:id", (req, res) => {
   const off = require("../media/offline");
   const file = off.fileFor(req.params.id, off.normQuality(req.query.q, req.query.a));
@@ -258,10 +259,8 @@ router.get("/img/scrub/:id/:sheet", (req, res) => {
 });
 
 // ---------- external artwork proxy-cache ----------
-// Discover posters/backdrops hotlink external CDNs — measured 2026-08-23:
-// ~319 unique posters per home load, all from one host, at 200–650ms each.
-// That's the dominant real-world cold-load cost, and every CDN hiccup was a
-// grey tile. Fetch once, keep on disk, serve at LAN speed forever after.
+// Posters and backdrops come from external CDNs: ~319 of them in one Home, all
+// from one host, at 200–650ms each, and every CDN hiccup a grey tile. Fetch once, keep on disk, serve at LAN speed forever after.
 // (the fetching, the keeping and the allow-list: lib/extart.js)
 const extart = require("../lib/extart");
 const artahead = require("../media/artahead");
@@ -347,7 +346,7 @@ router.get("/img/ext", async (req, res) => {
     const { file, sized } = await extart.makeSize(url, w, opts);
     sendArtFile(res, sized || file, opts, !!sized);
   } catch (e) {
-    // said out loud: a TV with no pictures is otherwise a silent 502 (2026-10-09)
+    // said out loud: a TV with no pictures is otherwise a silent 502
     // (a picture the catalogue does not have is one line, not one per screen that asks again)
     if (!e || (e.message !== "recently failed" && e.message !== "still being fetched" && e.code !== "open" && e.code !== "busy")) console.warn(`[img] ext ${url.slice(0, 80)} w=${req.query.w || "-"} failed: ${(e && e.message) || e}`);
     if (res.headersSent) return;
@@ -412,8 +411,7 @@ router.get("/img/meta/:name", async (req, res) => {
 router.get("/img/:id", async (req, res) => {
   const entry = resolveKind(req.params.id, "image");
   // (no existsSync first: a cover the library walk listed is there, and one
-  // removed since is a 404 all the same — sendFile's ENOENT, server.js — so a
-  // blocking call per picture was paid for nothing; server round 2026-10-18)
+  // removed since is a 404 all the same — sendFile's ENOENT, server.js)
   if (!entry) return res.status(404).send("Not found");
   try {
     const opts = artOpts(req, res);
@@ -435,9 +433,8 @@ router.use("/img", (err, req, res, next) => {
   next(err);
 });
 
-// Compatibility remux (HLS, video copied + audio -> AAC) for files whose
-// audio the browser can't decode (AC-3, DTS...). Playlist request starts the
-// job; segments stream as ffmpeg produces them.
+// The offset jobs (HLS): the playlist's request starts the job; segments stream as ffmpeg
+// produces them.
 const remux = require("../media/remux");
 // "The server is busy" (no room in the encode budget) is 503 with
 // Retry-After on every stream route — the older single-rendition routes
@@ -455,38 +452,6 @@ const sendStreamError = (res, err) => {
 // remux.js keepRoom), so the player is told to ask again.
 const DISK_FULL = { busy: true, message: "Server disk is nearly full — free space to stream" };
 const diskFull = () => require("../lib/disk").freeBytesCached(configLib().CACHE_DIR) < 2 * 1024 * 1024 * 1024;
-
-router.get("/stream/hls/:id/index.m3u8", async (req, res) => {
-  const entry = resolveKind(req.params.id, "video");
-  if (!entry || !fs.existsSync(entry.path)) return res.status(404).send("Not found");
-  if (!configLib().ffmpegAvailable) return res.status(503).send("ffmpeg not available");
-
-  try {
-    const dir = await remux.ensure(entry.path, req.params.id);
-    res.setHeader("Content-Type", "application/vnd.apple.mpegurl");
-    res.setHeader("Cache-Control", "no-cache");
-    res.sendFile(path.join(dir, "index.m3u8"));
-  } catch (err) {
-    sendStreamError(res, err);
-  }
-});
-
-router.get("/stream/hls/:id/:file", (req, res) => {
-  const entry = resolveKind(req.params.id, "video");
-  if (!entry) return res.status(404).send("Not found");
-  let mtime = 0;
-  try {
-    mtime = Math.floor(fs.statSync(entry.path).mtimeMs);
-  } catch {
-    return res.status(404).send("Not found");
-  }
-  remux.touch(req.params.id, mtime, "copy", 0, null, 0, null, req.params.file); // keep an actively-watched remux alive (and how far it is read)
-  const abs = remux.filePath(`${req.params.id}-${mtime}`, req.params.file);
-  if (!abs) return res.status(404).send("Not found");
-  res.setHeader("Content-Type", "video/mp2t");
-  res.setHeader("Cache-Control", "no-cache");
-  res.sendFile(abs);
-});
 
 // Offset-aware library transcode (HLS). ?v=h264 re-encodes video for devices
 // that can't decode the file (HEVC/AV1/10-bit on phones); ?v=copy keeps the
@@ -531,20 +496,11 @@ const segVersion = (st) => `${Math.floor(st.mtimeMs).toString(36)}-b`;
 const jitDir = (key, v, fmt, audio, tag, cut) => path.join(configLib().CACHE_DIR, "jit", ladder.dirName(key, v, fmt, audio, tag) + (cut ? `-${cut}` : ""));
 
 // The file's segment table (cached by jit; read from the file when it is not).
-// (the index is read with async reads: on a sleeping hard disk a read of
-// the cues at the far end of a film is a seek, and it used to be a
-// synchronous one on the event loop)
 const libraryTable = async (entry, key, size) => {
   const cached = await jit.tableFor(key, null, 0).catch(() => null);
   if (cached) return cached;
   const fh = await fs.promises.open(entry.path, "r");
-  const readRange = async (start, len) => {
-    const b = Buffer.alloc(len);
-    const { bytesRead } = await fh.read(b, 0, len, start);
-    void bytesRead; // (a short read leaves zeros, as the synchronous read did)
-    return b;
-  };
-  return jit.tableFor(key, readRange, size, { mp4: true }).finally(() => fh.close().catch(() => {}));
+  return jit.tableFor(key, rangeReader(fh), size, { mp4: true }).finally(() => fh.close().catch(() => {}));
 };
 
 // THE START HINT. A player that is about to start says so on its first
@@ -1101,7 +1057,7 @@ const airVtt = (text, offsetSec) => {
   const nl = t.indexOf("\n");
   return nl < 0 ? `${t}\n${map}\n` : `${t.slice(0, nl)}\n${map}${t.slice(nl)}`;
 };
-router._internals = { airVtt, airQuery };
+router._internals = { airVtt };
 
 // External subtitle file -> WebVTT
 router.get("/stream/subtitle/:id", (req, res) => {

@@ -609,5 +609,5 @@ const start = () => {
 
 module.exports = {
   chain, curvesOf, curvesHere, plain, lutFile, landed, start, FILTERS,
-  _internals: { IPT, iptToSdr, lutText, parseRpu, curveAt, tableOf, tableText, collector, readCurves, writeFilm, optValue, argValue, keyOf, sweep, io, FLAT, POINTS, LUT_SIZE, DIR },
+  _internals: { iptToSdr, lutText, parseRpu, curveAt, tableOf, collector, keyOf, sweep, io, FLAT, POINTS, DIR },
 };

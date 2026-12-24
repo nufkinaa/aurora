@@ -15,6 +15,7 @@
 "use strict";
 const fs = require("fs");
 const path = require("path");
+const { rangeReader } = require("./util");
 
 const MP4_LIKE = new Set([".mp4", ".m4v", ".mov"]);
 const scannerLib = require("./lazy")(require, "../media/scanner");
@@ -118,12 +119,7 @@ const warm = (id, done = null) => {
       // spinning disk each read is a seek.
       const fh = await fs.promises.open(entry.path, "r");
       try {
-        const readRange = async (start, len) => {
-          const b = Buffer.alloc(len);
-          await fh.read(b, 0, len, start);
-          return b;
-        };
-        const table = await jit.tableFor(key, readRange, st.size);
+        const table = await jit.tableFor(key, rangeReader(fh), st.size);
         // (no table: jit will not serve this file — nothing more to make ready)
         if (table) {
           const ladder = deps.ladder();

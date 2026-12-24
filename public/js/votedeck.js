@@ -1,7 +1,7 @@
 // The cards of a room that is choosing (screens/group.js): one poster at a time, No, Maybe or Yes
 // by button, by arrow key or by throwing the card. An answer counts here at once and is sent
 // behind it; one the server did not take comes back on top.
-import { el, posterImg, artUrl, toast, haptic, reducedMotion } from "./ui.js";
+import { el, wordButton as words, posterImg, artUrl, toast, haptic, reducedMotion } from "./ui.js";
 import { untilLeave } from "./router.js";
 import { currentScope } from "./focus.js";
 import { uiHit } from "./telemetry.js"; // [analytics]
@@ -12,7 +12,6 @@ const FAR = { x: 110, y: 100, fling: 0.55 }; // how far, or how fast, a card goe
 
 // top: what stands above the cards. -> { node, update(room), mine(room) }
 export const voteDeck = ({ top, onAdd, send, sent, done }) => {
-  const words = (label, onclick, { ui = null } = {}) => el("button", { type: "button", class: "link-btn focusable", "data-ui": ui, onclick }, label);
   const count = el("span", { class: "deck-count" });
   const undoBtn = words("Undo", () => undo(), { ui: "group.undo" });
   const deck = el("div", { class: "deck" });

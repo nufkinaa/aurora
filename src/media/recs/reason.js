@@ -13,6 +13,7 @@
 //   Because you watch a lot of …   what the title mainly is, and a third of what they watch
 const features = require("./features");
 const tax = require("./taxonomy");
+const { firstTwo } = require("./fact");
 
 // Seen, not only put on the list or begun.
 const SEEN = /^(finished|rewatch|mostly|devoted|regular|binge|marked|rated\d|loved|watching)$/;
@@ -65,8 +66,8 @@ const tieOf = (a, b, sim = features.similarity(a, b)) => {
 
 const GENRES = {
   Action: "action", Adventure: "adventures", Animation: "animation", Biography: "true stories", Comedy: "comedies", Crime: "crime stories",
-  Documentary: "documentaries", Drama: "dramas", Family: "family films", Fantasy: "fantasy", "Game-Show": "game shows", History: "history", Horror: "horror",
-  Music: "music", Mystery: "mysteries", News: "news", "Reality-TV": "reality TV", Romance: "romances", "Sci-Fi": "sci-fi", Short: "short films",
+  Documentary: "documentaries", Drama: "dramas", Family: "family movies", Fantasy: "fantasy", "Game-Show": "game shows", History: "history", Horror: "horror",
+  Music: "music", Mystery: "mysteries", News: "news", "Reality-TV": "reality TV", Romance: "romances", "Sci-Fi": "sci-fi", Short: "short movies",
   Sport: "sports stories", "Talk-Show": "talk shows", Thriller: "thrillers", War: "war stories", Western: "westerns",
 };
 // (true of nearly anything: nobody "watches a lot of" them)
@@ -112,9 +113,11 @@ const reasonOf = (s, model, said = new Set()) => {
 
   if (ties.length) return because(ties[0]);
   if (fans) return `Loved by fans of ${fans}`;
+  // (a catalogue names them by the alphabet, so Sleepy Hollow was Action first: TMDB has to agree)
+  const own = firstTwo(s.c.rec);
   const genre = mainly(v).find((g) => {
     const n = watched.filter((a) => mainly(a.v).includes(g)).length;
-    return GENRES[g] && !VAGUE.has(g) && !said.has(g) && n >= 4 && n / watched.length >= 0.3;
+    return GENRES[g] && (!own.length || own.includes(g)) && !VAGUE.has(g) && !said.has(g) && n >= 4 && n / watched.length >= 0.3;
   });
   return genre ? say(genre, `Because you watch a lot of ${GENRES[genre]}`) : null;
 };

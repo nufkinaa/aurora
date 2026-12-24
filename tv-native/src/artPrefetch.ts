@@ -197,6 +197,5 @@ export const _artInternals = {
     asked.clear();
     bytes = new WeakSet();
   },
-  flying: () => flying,
   queued: () => queue.length,
 };

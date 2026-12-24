@@ -8,7 +8,7 @@
 // phone app are groupwords.js. A big screen can be the room's own: it shows the code, how far
 // everybody is and the pick, and plays it when somebody presses Play on a phone.
 // "Let Aurora choose": instead of answering films, everybody says what they are in the mood for.
-import { el, icons, posterImg, toast, haptic, debounce, openDialog, emptyState, reducedMotion, setBusy } from "../ui.js";
+import { el, button, wordButton as words, icons, posterImg, toast, haptic, debounce, openDialog, emptyState, reducedMotion, setBusy } from "../ui.js";
 import { api } from "../api.js";
 import { state } from "../state.js";
 import { navigate, untilLeave, screenTimers } from "../router.js";
@@ -32,8 +32,6 @@ const device = (() => {
 const ROOM = "aurora-group"; // this tab's room: coming back lands in it
 const PLAYED = "aurora-group-played"; // the pick this tab has played: Back from it does not start it again
 
-const button = (label, onclick, { primary = false, ui = null } = {}) => el("button", { type: "button", class: `btn focusable${primary ? " btn-primary" : ""}`, "data-ui": ui, onclick }, label);
-const words = (label, onclick, { ui = null } = {}) => el("button", { type: "button", class: "link-btn focusable", "data-ui": ui, onclick }, label);
 const names = (list) => (list.length < 2 ? list[0] || "" : list.length > 3 ? `${list.length} people` : `${list.slice(0, -1).join(", ")} and ${list[list.length - 1]}`);
 
 // A code from somebody else's screen: a room to choose in, or a film that is running.

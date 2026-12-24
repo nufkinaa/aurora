@@ -95,4 +95,4 @@ const consume = (code, secret) => {
   return { profileId: p.profileId };
 };
 
-module.exports = { start, describe, approve, answered, consume, _internals: { pairs, ALPHABET, TTL_MS } };
+module.exports = { start, describe, approve, answered, consume, _internals: { pairs } };

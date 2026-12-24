@@ -25,7 +25,7 @@ jest.mock('../../src/api', () => {
     resolveServer: () => new Promise(r => (mockPing = r)),
     getAuthMode: () => mockMode,
     onSigninRequired: (fn: typeof mockOut | null) => void (mockOut = fn || (() => {})),
-    saidBy: () => ({authMode: mockMode, imgBlur: true, hosts: []}),
+    saidBy: () => ({authMode: mockMode, hosts: []}),
     audienceOf: () => mockAudience,
     api: {
       ...real.api,
@@ -52,13 +52,13 @@ jest.mock('../../src/storage', () => ({
   loadKidsLock: async () => null,
 }));
 
-import AppRoot, {RootUi} from '../../src/AppRoot';
+import AppRoot from '../../src/AppRoot';
+import {pass, rootUi} from './root-ui';
 import {clearProfileCaches} from '../../src/profileScope';
 import {saveSnapshot} from '../../src/homeSnapshot';
 import {saveSaid} from '../../src/storage';
 
 const seen: string[] = [];
-const page = (name: string) => () => (seen.push(name), null);
 let made = 0;
 const Main = () => {
   const id = React.useRef(0);
@@ -66,17 +66,7 @@ const Main = () => {
   useEffect(() => void seen.push(`runs ${id.current}`), []);
   return null;
 };
-const ui = {
-  Frame: ({children}: {children?: React.ReactNode}) => <>{children}</>,
-  Loading: page('loading'),
-  Offline: page('offline'),
-  Banned: page('banned'),
-  Gate: page('gate'),
-  SignIn: page('login'),
-  NewPassword: page('reset'),
-  Main,
-} as unknown as RootUi;
-const pass = (ms = 30) => act(async () => void (await new Promise<void>(r => setTimeout(() => r(), ms))));
+const ui = rootUi(name => void seen.push(name), {Main});
 let tree: TestRenderer.ReactTestRenderer;
 const open = async () => {
   await act(async () => void (tree = TestRenderer.create(<AppRoot ui={ui} />)));
@@ -91,7 +81,7 @@ beforeEach(async () => {
   mockHeld = null;
   mockPhone = false;
   mockWhere = URL;
-  mockSaid = {url: URL, authMode: 'closed', imgBlur: true, hosts: []};
+  mockSaid = {url: URL, authMode: 'closed', hosts: []};
   mockMe = async () => ({user: {profileId: 'p1'}});
   mockState = async () => ({});
   mockSignedIn = 'p1';
@@ -152,7 +142,7 @@ test('a server never met before: nothing is guessed, and what it says is kept fo
   await act(async () => mockPing(URL));
   await pass();
   expect(seen).toContain('runs 1');
-  expect(saveSaid).toHaveBeenCalledWith({url: URL, authMode: 'closed', imgBlur: true, hosts: []});
+  expect(saveSaid).toHaveBeenCalledWith({url: URL, authMode: 'closed', hosts: []});
 });
 
 test('the answers say the account is a kids one now: what was made for everybody is never shown', async () => {

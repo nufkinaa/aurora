@@ -12,7 +12,7 @@ import {space} from '../theme';
 import {useSides} from './sides';
 
 const gapOf = (window: number) => (window <= 760 ? {across: space.gap, down: space.gap} : {across: 18, down: 26});
-export const gridColumns = (window: number) => {
+const gridColumns = (window: number) => {
   if (window <= 760) return 3;
   const {across} = gapOf(window);
   return Math.max(3, Math.floor((window - space.page * 2 + across) / ((window <= 1000 ? 146 : 168) + across)));
@@ -54,7 +54,6 @@ type Props = {
   footer?: React.ReactElement | null;
   empty?: React.ReactElement | null;
   onEndReached?: () => void;
-  refreshControl?: FlatListProps<Row>['refreshControl'];
   listRef?: React.Ref<GridList>;
   onScroll?: FlatListProps<Row>['onScroll'];
   /** room at its foot, when it is not the dock's */
@@ -62,7 +61,7 @@ type Props = {
 };
 export type GridList = FlatList<Row>;
 
-export default function Grid({items, groups, onPress, onMenu, words, more, picked, dim, header, footer, empty, onEndReached, refreshControl, listRef, onScroll, bottom}: Props) {
+export default function Grid({items, groups, onPress, onMenu, words, more, picked, dim, header, footer, empty, onEndReached, listRef, onScroll, bottom}: Props) {
   const {cols, gap, card} = gridOf(useSides().width);
   const dock = useDockSpace();
   const [headH, setHeadH] = useState(0);
@@ -109,7 +108,6 @@ export default function Grid({items, groups, onPress, onMenu, words, more, picke
       updateCellsBatchingPeriod={30}
       windowSize={LISTS.gridWindow}
       removeClippedSubviews
-      refreshControl={refreshControl}
       onScroll={onScroll}
       scrollEventThrottle={32}
       showsVerticalScrollIndicator={false}

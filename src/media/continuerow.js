@@ -374,5 +374,4 @@ module.exports = {
   hiddenKey,
   seriesFor,
   norm,
-  _internals: { nextUnfinished, plausibleCredits, seriesSet, hiddenAt, EP_DONE, EP_TAIL_S, FILM_DONE, FILM_TAIL_S, TAIL_FLOOR, MAX_ITEMS, PEEK_S, AGAIN_MS, FETCH_MS },
 };

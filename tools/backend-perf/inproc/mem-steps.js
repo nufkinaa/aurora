@@ -47,8 +47,8 @@ const fileMb = (rel) => { try { return mb(fs.statSync(path.join(ROOT, "data", re
   await step("recommender: title index file (recs-titles.json)", ["cache/recs-titles.json"], () => { req("src/media/recs/titleindex").all(); });
   await step("recommender: vectors (recs.warm())", [], async () => { await req("src/media/recs").warm(); });
   await step("every route module, healer, health, watchdog (code)", ["healer.json", "health.json"], () => {
-    for (const r of ["auth", "api", "profiles", "stream", "ai", "admin", "requests", "torrent", "downloads", "subtitles", "reports", "usage", "proxy"]) req(`src/routes/${r}`);
-    req("src/lib/healer"); req("src/lib/health"); req("src/lib/watchdog"); req("src/lib/daily"); req("src/media/follows"); req("src/media/librarywarm");
+    for (const r of ["auth", "api", "profiles", "stream", "ai", "admin", "torrent", "downloads", "subtitles", "reports", "usage"]) req(`src/routes/${r}`);
+    req("src/lib/healer"); req("src/lib/health"); req("src/lib/watchdog"); req("src/lib/daily"); req("src/media/librarywarm");
   });
   const end = await settle();
   const hs = require("v8").getHeapSpaceStatistics().map((s) => ({ space: s.space_name, usedMb: mb(s.space_used_size), committedMb: mb(s.physical_space_size) }));

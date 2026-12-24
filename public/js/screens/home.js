@@ -1,6 +1,6 @@
 // Home: a title Aurora suggests, large; under it what you are watching, whole
 // and on the first screen; then the rows.
-import { el, emptyState, icons, fmtDuration, scoreMark, restoreScrollY, releaseInView, afterPictures, reducedMotion, toast } from "../ui.js";
+import { el, emptyState, icons, fmtDuration, scoreMark, restoreScrollY, releaseInView, reducedMotion, toast } from "../ui.js";
 import { api, forgetWarm, homeAhead, homeHasCome } from "../api.js";
 import { state, watchState, isKids } from "../state.js";
 import { hero, playButton, moreButton, warmPicture } from "../hero.js";
@@ -23,14 +23,11 @@ import { ls } from "../store.js";
 // skeleton between a title page and the rows you just left. It is also kept
 // on the device (localStorage), so a cold start — a reload, a new tab, the
 // phone's home-screen icon — paints the shelves in its first frame instead of
-// a skeleton for as long as the request takes (elia, 2026-10-19: "a faster
-// first screen … without the screen changing under the viewer" — the new
-// answer is merged in by homeMerge.js's rule, below). On every line now; it
-// used to be kept only on a slow one.
+// a skeleton for as long as the request takes (the new answer is merged in by
+// homeMerge.js's rule, below).
 //   - per profile, and per AUDIENCE: a kids profile keeps its own copy, per
 //     age limit, so a profile that has just been MADE a kids one (or had its
-//     limit lowered) is never painted from the rows it was shown before
-//     (2026-10-08); the record names its profile and audience and is checked
+//     limit lowered) is never painted from the rows it was shown before; the record names its profile and audience and is checked
 //     against both;
 //   - at most a day old (older: the skeleton, as before);
 //   - at most three profiles' copies on one browser (the oldest goes), each
@@ -729,7 +726,7 @@ export const renderHome = async (root) => {
   // its series (itemKey): the same series with another card — watched on, on
   // the TV — is not what was taken off. And once an answer comes back without
   // that card the server has it too: the entry goes, so the series can come
-  // back for the rest of the visit when it is watched again (cw-fix).
+  // back for the rest of the visit when it is watched again.
   const liveRow = (id) => !!((shown && shown.rows.find((r) => r.id === id)) || {}).live;
   const offKey = (id, x) => (liveRow(id) ? (x && x.id) || itemKey(x) : itemKey(x));
   const withoutTakenOff = (home) => {

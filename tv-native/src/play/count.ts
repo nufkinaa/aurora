@@ -1,6 +1,6 @@
 // Numbers that arrive (pure): which wheels a text needs and how far each one travels. The units wheel spins the
 // most laps, the leading digit the fewest, so a number lands left to right; what is not a digit stands still.
-export type Wheel = {char: string} | {digit: number; steps: number};
+type Wheel = {char: string} | {digit: number; steps: number};
 
 export const wheelPlan = (text: string | number, laps = 2): Wheel[] => {
   const chars = [...String(text)];

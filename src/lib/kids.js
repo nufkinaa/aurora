@@ -383,9 +383,9 @@ const createGate = (deps) => {
       if (p === "/api/library") return fields("movies", "shows");
       if (p === "/api/library/for") return rewrite((b) => ({ ...b, item: b.item && ok(b.item) ? b.item : null }));
       if (p === "/api/popular" || p === "/api/catalog" || p.startsWith("/api/discover/similar/")) return fields("items");
-      if (p === "/api/search") return fields("results", "catalog", "related");
-      if (p === "/api/search/suggest" && String((req.query || {}).v || "") === "2") {
-        // v2 rows are titles, people and genres. Titles are judged here; the engine only
+      if (p === "/api/search") return fields("results", "related");
+      if (p === "/api/search/suggest") {
+        // rows are titles, people and genres. Titles are judged here; the engine only
         // lists a person or a genre with a title this profile may see (req.kidsAllows).
         return rewrite((body) => ({
           ...body,
@@ -394,24 +394,7 @@ const createGate = (deps) => {
             : [],
         }));
       }
-      if (p === "/api/search/suggest") {
-        // Scarce matches are padded with "More like <the best match>": that heading may only
-        // name a title that is still there after the filter.
-        return rewrite((body) => {
-          const kept = keep(body.suggestions);
-          if (!Array.isArray(kept)) return body;
-          const shown = new Set(kept.filter((s) => s && !s.relatedTo).map((s) => s.title));
-          return {
-            ...body,
-            suggestions: kept.map((s) => {
-              if (!s || !s.relatedTo || shown.has(s.relatedTo)) return s;
-              const { relatedTo, ...rest } = s;
-              return rest;
-            }),
-          };
-        });
-      }
-      if (p === "/api/discover" || p === "/api/discover/search") return fields("movies", "shows");
+      if (p === "/api/discover/search") return fields("movies", "shows");
       if (p.startsWith("/api/discover/collection/")) {
         // { collection, director, creator, network }: each a shelf with items
         return rewrite((body) => {
@@ -497,7 +480,7 @@ const createGate = (deps) => {
       // embedded: a subtitle track out of the film's own file. airplay: a title's AirPlay
       // playlists. prepared: the copy made overnight for a device that can't play the
       // file.
-      /^\/stream\/(?:video|download|hls|transcode|embedded|airplay|prepared)\/([^/]+)/i.exec(at) ||
+      /^\/stream\/(?:video|download|transcode|embedded|airplay|prepared)\/([^/]+)/i.exec(at) ||
       /^\/offline\/file\/([^/]+)/i.exec(at) ||
       /^\/img\/(?:still|frame|scrub)\/([^/]+)/i.exec(at) ||
       /^\/api\/scrub\/([^/]+)/i.exec(at) ||
@@ -537,6 +520,6 @@ const createGate = (deps) => {
 
 module.exports = {
   AGES, ageOf, validPin, makeCertOf, allowed,
-  COOKIE, readLock, lockCookie, clearCookie, resolveKids, createGate,
+  readLock, lockCookie, clearCookie, resolveKids, createGate,
   readRelease, releaseCookie, clearRelease, scopeNote,
 };

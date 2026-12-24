@@ -1,5 +1,5 @@
 // One person: help them in, what they watch, where they are signed in.
-import { h, nm, call, post, del, forget, row, btn, section, toggle, face, sheet, ask, buttons, cancel, toast, later, n, bytes, dur, ago, when } from "/admin/core.js";
+import { h, nm, call, post, del, forget, row, btn, section, toggle, face, sheet, ask, buttons, cancel, toast, n, bytes, dur, ago, when } from "/admin/core.js";
 import { stateOf, follow, isTheirs } from "/admin/people.js";
 import { codeSheet } from "/admin/waits.js";
 import { deviceName, deviceKind, screenButtons, nowList, hearLive, liveNews, stamp, beat } from "/admin/live.js";

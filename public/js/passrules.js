@@ -1,4 +1,4 @@
-// The password rule and the strength hint (auth-round, 2026-10-31). The rule
+// The password rule and the strength hint. The rule
 // is the server's (src/lib/passrules.js) and the apps say the same
 // (tv-native/src/passRules.ts): at least 4 characters. The strength line is
 // a hint only — length counts most, then variety; a common word or the

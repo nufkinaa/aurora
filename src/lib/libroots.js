@@ -56,4 +56,4 @@ const under = (abs) => {
   return gone.length > 0 && isUnder(abs, gone.map((r) => r.dir));
 };
 
-module.exports = { roots, missing, under, isUnder, readable, _reset: () => { cache = { at: 0, list: [] }; } };
+module.exports = { roots, missing, under, isUnder, _reset: () => { cache = { at: 0, list: [] }; } };

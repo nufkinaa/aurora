@@ -1,6 +1,7 @@
 // The phone's update, the rules: the server says which build it has (/phone-version.json, read out of the
 // file itself), and here is decided whether to offer it, what each step says and what a failure means.
 // Android asks the person to confirm; nothing installs by itself. Later holds a version back for a day.
+import {cmpVersion} from '../../version';
 
 export const SNOOZE_MS = 24 * 3600 * 1000;
 /** The first look after start-up waits this long (Home first, then the question). */
@@ -16,16 +17,6 @@ export type Snooze = {version: string; until: number} | null;
 /** Should the sheet come up for this version now? */
 export const shouldOffer = (version: string | null | undefined, snooze: Snooze, now: number): boolean =>
   !!version && !(snooze && snooze.version === version && now < snooze.until);
-
-export const cmpVersion = (a: string, b: string) => {
-  const pa = String(a || '').split('.').map(n => parseInt(n, 10) || 0);
-  const pb = String(b || '').split('.').map(n => parseInt(n, 10) || 0);
-  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
-    const d = (pa[i] || 0) - (pb[i] || 0);
-    if (d) return d < 0 ? -1 : 1;
-  }
-  return 0;
-};
 
 /** What /phone-version.json says (server.js, lib/tvapp.js phone.announcement). */
 export type Announced = {versionName?: string | null; versionCode?: number | null; sizeBytes?: number | null; sha256?: string | null; notes?: string | null};

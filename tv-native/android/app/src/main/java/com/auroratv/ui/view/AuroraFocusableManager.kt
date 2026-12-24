@@ -47,9 +47,6 @@ class AuroraFocusableManager : ReactViewManager() {
   @ReactProp(name = "light")
   fun setLight(view: ReactViewGroup, v: Boolean) { f(view).light = v }
 
-  @ReactProp(name = "highlightColor", customType = "Color")
-  fun setHighlightColor(view: ReactViewGroup, v: Int?) { f(view).highlightColor = v }
-
   @ReactProp(name = "scaleTo", defaultDouble = Double.NaN)
   fun setScaleTo(view: ReactViewGroup, v: Double) { f(view).scaleTo = if (v.isNaN()) UiTheme.focusScale else v }
 
@@ -116,11 +113,6 @@ class AuroraFocusableManager : ReactViewManager() {
   }
 
   // ---- lifecycle ------------------------------------------------------------------------------
-
-  override fun prepareToRecycleView(reactContext: ThemedReactContext, view: ReactViewGroup): ReactViewGroup? {
-    f(view).resetForRecycle()
-    return super.prepareToRecycleView(reactContext, view)
-  }
 
   override fun onDropViewInstance(view: ReactViewGroup) {
     f(view).onDropped()

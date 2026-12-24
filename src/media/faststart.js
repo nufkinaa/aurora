@@ -74,9 +74,8 @@ const patch = (buf, from, to, shift, depth = 0) => {
 // of the index, once per file while it is kept.
 //   { size, head, moov (Buffer, patched), moovAt (where it sits on disk) }
 // The served layout is [0, head) from disk · moov · disk [head, moovAt).
-// A generator that yields the reads it needs, run either way: `build` synchronously
-// (the tests), `buildAsync` off the event loop (the route: the index is up to 48 MB,
-// seconds on a network disk).
+// A generator that yields the reads it needs; `build` does them off the event loop (the
+// index is up to 48 MB, seconds on a network disk).
 function* steps(fileSize) {
   const h = Buffer.alloc(16);
   let pos = 0;
@@ -112,21 +111,7 @@ function* steps(fileSize) {
   if (!patch(moov, 8, moov.length, mv.size)) return null;
   return { size: fileSize, head, moov, moovAt: mv.at };
 }
-const build = (filePath, fileSize) => {
-  let fd = null;
-  try {
-    fd = fs.openSync(filePath, "r");
-    const it = steps(fileSize);
-    let r = it.next();
-    while (!r.done) r = it.next(fs.readSync(fd, r.value.buf, 0, r.value.len, r.value.pos));
-    return r.value;
-  } catch {
-    return null;
-  } finally {
-    if (fd != null) { try { fs.closeSync(fd); } catch {} }
-  }
-};
-const buildAsync = async (filePath, fileSize) => {
+const build = async (filePath, fileSize) => {
   let fh = null;
   try {
     fh = await fs.promises.open(filePath, "r");
@@ -144,29 +129,11 @@ const buildAsync = async (filePath, fileSize) => {
 
 // ---------- the few that are kept ----------
 const plans = new Map(); // `${path}:${mtimeMs}:${size}` -> { plan | null, at }
-const planFor = (filePath, stat) => {
-  if (!/\.(mp4|m4v|mov)$/i.test(filePath)) return null;
-  const key = `${filePath}:${Math.floor(stat.mtimeMs)}:${stat.size}`;
-  const now = Date.now();
-  const hit = plans.get(key);
-  if (hit) {
-    hit.at = now;
-    return hit.plan;
-  }
-  const plan = build(filePath, stat.size);
-  plans.set(key, { plan, at: now });
-  // the oldest patched indexes go first; a "no" costs nothing to keep
-  const held = [...plans].filter(([, v]) => v.plan).sort((a, b) => a[1].at - b[1].at);
-  while (held.length > KEEP) plans.delete(held.shift()[0]);
-  if (plans.size > 500) for (const [k, v] of plans) if (!v.plan) plans.delete(k);
-  return plan;
-};
-// The same, built off the event loop (the route): a plan already kept is
-// answered at once; a file being looked at is looked at once. Rejects when the file could
+// A plan already kept is answered at once; a file being looked at is looked at once. Rejects when the file could
 // not be read this time: "as it is on disk" would be other bytes under the same address, for
 // a player in the middle of the film.
 const building = new Map(); // key -> Promise<plan|null>
-const planForAsync = async (filePath, stat) => {
+const planFor = async (filePath, stat) => {
   if (!/\.(mp4|m4v|mov)$/i.test(filePath)) return null;
   const key = `${filePath}:${Math.floor(stat.mtimeMs)}:${stat.size}`;
   const hit = plans.get(key);
@@ -175,8 +142,9 @@ const planForAsync = async (filePath, stat) => {
     return hit.plan;
   }
   if (!building.has(key)) {
-    building.set(key, buildAsync(filePath, stat.size).then((plan) => {
+    building.set(key, build(filePath, stat.size).then((plan) => {
       plans.set(key, { plan, at: Date.now() });
+      // the oldest patched indexes go first; a "no" costs nothing to keep
       const held = [...plans].filter(([, v]) => v.plan).sort((a, b) => a[1].at - b[1].at);
       while (held.length > KEEP) plans.delete(held.shift()[0]);
       if (plans.size > 500) for (const [k, v] of plans) if (!v.plan) plans.delete(k);
@@ -226,4 +194,4 @@ const pipe = (filePath, plan, start, end, res, onError, reading = {}) => {
   next();
 };
 
-module.exports = { planFor, planForAsync, pieces, pipe, _internals: { build, buildAsync, patch, plans, MAX_MOOV_BYTES, KEEP } };
+module.exports = { planFor, pieces, pipe, _internals: { build, plans, KEEP } };

@@ -78,14 +78,12 @@ const note = (kind, detail) => {
   console.log(`[healer] ${kind}${detail ? ` — ${detail}` : ""}`);
 };
 
-const { fmtBytes, fmtAge, normalizeMessage, topMessages, worst } = util; // shared with healer-checks/*
+const { fmtBytes, fmtAge, topMessages, worst } = util; // shared with healer-checks/*
 
 const withTimeout = (p, ms, fallback) =>
   Promise.race([p, new Promise((r) => setTimeout(() => r(fallback), ms).unref())]);
 
 // ---------- pure helpers (tested) ----------
-
-// (normalizeMessage and topMessages — how log lines group — are in healer-checks/util.js.)
 
 // Is a running download stalled? `rec` is the queue's live record for it. A job in
 // the middle of a second-source race (media/dlrace.js) never is: its first attempt
@@ -785,5 +783,5 @@ module.exports = {
   run,
   status,
   forget,
-  _internals: { checkAria2, checkDownloads, checkStreaming, checkUpstream, normalizeMessage, topMessages, stallReason, worst, fullIn, FINDING_STALL_MS, PROGRESS_STALL_MS, state, CHECKS, GROUPS, maybeNotify, alertBody, slowly, context },
+  _internals: { checkAria2, checkDownloads, checkStreaming, checkUpstream, topMessages, stallReason, worst, fullIn, FINDING_STALL_MS, PROGRESS_STALL_MS, state, CHECKS, GROUPS, alertBody, slowly, context },
 };

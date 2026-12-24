@@ -9,6 +9,7 @@
 // Bounded by the vocabulary itself.
 "use strict";
 const { CONTROLS, INPUTS, SCREEN_RE } = require("./vocab");
+const saver = require("./saver");
 
 const DAY = 24 * 3600 * 1000;
 const KEEP_DAYS = 30;
@@ -20,9 +21,7 @@ const SAVE_EVERY_MS = 10 * 60 * 1000; // (the whole file each time, and a stoppi
 const dayOf = (t) => new Date(t).toISOString().slice(0, 10);
 
 let days = {}; // day -> { web: { sessions, c: {} }, tv: { … }, phone: { … } }
-let file = null;
-let saveTimer = null;
-let dirty = false;
+const saved = saver({ what: "control counts", everyMs: SAVE_EVERY_MS, body: () => ({ v: 1, days }) });
 
 // the vocabulary's letters: "w" the site, "t" the TV app, "p" the phone app
 const LETTER = { web: "w", tv: "t", phone: "p" };
@@ -39,7 +38,7 @@ const record = (list, app, newSession, now = Date.now()) => {
   const day = (days[dayOf(now)] = days[dayOf(now)] || {});
   const a = (day[app] = day[app] || { sessions: 0, c: {} });
   let kept = 0;
-  if (newSession) { a.sessions++; dirty = true; }
+  if (newSession) { a.sessions++; saved.changed(); }
   if (Array.isArray(list)) {
     for (const e of list.slice(0, MAX_PER_BATCH)) {
       if (!Array.isArray(e)) continue;
@@ -59,13 +58,13 @@ const record = (list, app, newSession, now = Date.now()) => {
       kept++;
     }
   }
-  if (kept || newSession) { dirty = true; prune(now); schedule(); }
+  if (kept || newSession) { saved.changed(); prune(now); saved.soon(); }
   return kept;
 };
 
 const prune = (now = Date.now()) => {
   const min = dayOf(now - KEEP_DAYS * DAY);
-  for (const d of Object.keys(days)) if (d < min) { delete days[d]; dirty = true; }
+  for (const d of Object.keys(days)) if (d < min) { delete days[d]; saved.changed(); }
 };
 
 // ---------- reading ----------
@@ -141,48 +140,15 @@ const text = (now = Date.now()) => {
 };
 
 // ---------- persistence ----------
-const schedule = () => {
-  if (!file || saveTimer) return;
-  saveTimer = setTimeout(saveSoon, SAVE_EVERY_MS);
-  saveTimer.unref?.();
-};
-// The timer's write goes off the loop (lib/jsonstore.js FileWriter); saveNow, on
-// shutdown, writes at once, overtaking one under way.
-let writer = null;
-const writerFor = () => (writer && writer.file === file ? writer : (writer = new (require("../jsonstore").FileWriter)(file, { durable: false })));
-const saveSoon = () => {
-  saveTimer = null;
-  if (!file || !dirty) return;
-  dirty = false;
-  writerFor().write(JSON.stringify({ v: 1, days })).catch((e) => {
-    dirty = true;
-    console.warn("[telemetry] could not save the control counts:", e && e.message);
-  });
-};
-const saveNow = () => {
-  if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
-  if (!file || (!dirty && !(writer && writer.inflight))) return;
-  dirty = false;
-  try {
-    writerFor().writeSync(JSON.stringify({ v: 1, days }));
-  } catch (e) {
-    console.warn("[telemetry] could not save the control counts:", e && e.message);
-  }
-};
 const boot = (filePath, now = Date.now()) => {
-  file = filePath || null;
-  days = {};
-  if (!file) return;
-  try {
-    const { data: raw } = require("../jsonstore").readChecked(file); // (waits for one that is held a moment)
-    if (raw && raw.v === 1 && raw.days && typeof raw.days === "object") days = raw.days;
-  } catch {}
+  const raw = saved.open(filePath);
+  days = raw && raw.days && typeof raw.days === "object" ? raw.days : {};
   prune(now);
 };
-const _reset = () => { days = {}; file = null; dirty = false; if (saveTimer) clearTimeout(saveTimer); saveTimer = null; };
+const _reset = () => { days = {}; saved.reset(); };
 
 module.exports = {
-  record, rank, compare, summary, text, prune, boot, saveNow, _reset,
+  record, rank, compare, summary, text, prune, boot, saveNow: saved.now, _reset,
   LIMITS: { KEEP_DAYS, MAX_PER_BATCH, MAX_SCREENS_PER_CONTROL, MAX_PRESSES_PER_ENTRY },
   _internals: { get days() { return days; } },
 };

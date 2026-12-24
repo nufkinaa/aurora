@@ -1,5 +1,6 @@
 // Help me choose: which title comes next. Pure (the website's twin is public/js/screens/choose.js).
 import type {DiscoverMeta, HeroItem, HomeRow} from './api';
+import {plainText} from './leadWords';
 
 /** `why`: a real reason, or nothing. */
 export type Choice = {it: HeroItem; why: string | null};
@@ -20,7 +21,7 @@ export const heaps = (rows: HomeRow[], watched: (it: HeroItem) => boolean = () =
   for (const row of rows) {
     if (SKIP.has(row.id)) continue;
     const trending = row.id.startsWith('trending');
-    const why = NAMED.test(row.id) ? row.title : row.id === 'new-movies' ? 'A new film' : trending ? TRENDING : null;
+    const why = NAMED.test(row.id) ? row.title : row.id === 'new-movies' ? 'A new movie' : trending ? TRENDING : null;
     for (const it of row.items || []) {
       if ((it.season != null && it.type !== 'show') || it.cta || !(it.cover || it.poster) || it.progress?.finished || watched(it) || had.has(choiceKey(it))) continue;
       had.add(choiceKey(it));
@@ -80,6 +81,6 @@ export const choiceFacts = (it: HeroItem, m: DiscoverMeta | HeroItem | null) => 
     here: it.source !== 'stream' || !!it.inLibrary,
     seasons: it.type !== 'show' ? null : seasons ? `${seasons} season${seasons === 1 ? '' : 's'}` : 'Show',
     genre: (it.genres || m?.genres || [])[0] || null,
-    story: it.synopsis || m?.synopsis || null,
+    story: plainText(it.synopsis || m?.synopsis) || null,
   };
 };

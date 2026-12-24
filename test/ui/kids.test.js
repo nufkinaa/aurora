@@ -9,7 +9,7 @@
 // TMDB:   Test Film One  all ages      Test Show  7+      Test Film Two  18+
 // The kids profile is limited to 7: Film One and the show are in, Film Two is out.
 const assert = require("node:assert/strict");
-const { suite, waitForScreen, certificatesSeed } = require("./helpers");
+const { suite, certificatesSeed } = require("./helpers");
 const { at, face, title } = require("./support/door");
 
 const PIN = "4321";
@@ -97,7 +97,6 @@ kidsTest("a direct link to a blocked title does not open it, and its stream is r
   const status = (url, headers = {}) => page.evaluate(async ([u, h]) => (await fetch(u, { headers: h })).status, [url, headers]);
   assert.equal(await status(`/stream/video/${lib.film2.id}`, { Range: "bytes=0-99" }), 403, "the blocked film's file");
   assert.equal(await status(`/stream/transcode/${lib.film2.id}/jit/index.m3u8`), 403, "the blocked film's repackaged stream");
-  assert.equal(await status(`/stream/hls/${lib.film2.id}/index.m3u8`), 403, "the blocked film's HLS playlist");
   assert.equal(await status(`/stream/download/${lib.film2.id}`), 403, "the blocked film as a download");
   assert.equal(await status(`/api/item/${lib.film2.id}`), 403, "the blocked film's details");
   assert.equal(await status(`/img/still/${lib.film2.id}`), 403, "a frame from the blocked film");

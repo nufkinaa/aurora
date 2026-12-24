@@ -375,4 +375,4 @@ const collectionCached = (imdbId) => {
 // Has this title a row on file (however old)?
 const known = (type, imdbId) => rows.has(`${type}|${imdbId}`);
 
-module.exports = { similar, similarCached, collection, title, known, SHOW_MAX, collectionCached, tmdb, addImdbIds, mapItems, _internals: { rows, making, mapItems, genreFallback, tmdbIdFor, fresh, ALGO, FAIL_TTL, ROW_TTL, ROW_KEEP, SHOW_MAX } };
+module.exports = { similar, similarCached, collection, title, known, SHOW_MAX, collectionCached, tmdb, addImdbIds, mapItems, _internals: { rows, making, mapItems, tmdbIdFor, fresh, ALGO, FAIL_TTL, ROW_TTL } };

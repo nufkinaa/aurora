@@ -355,6 +355,59 @@ ui.test("rated and put on My List before the page's own questions are answered: 
   for (let i = 0; i < 15; i++) { await page.waitForTimeout(100); assert.deepEqual(await now(), ["Loved it", "true"]); }
 });
 
+// where the trailer's button stands against the bar, and what a finger there meets
+const trailerAt = (page) => page.evaluate(() => {
+  const box = (e) => { const { top, bottom, left, right } = e.getBoundingClientRect(); return { top, bottom, left, right }; };
+  const it = document.querySelector(".title-page .trailer-mark"), b = box(it);
+  const first = [...document.querySelectorAll("#back, #bar .brand")].filter((e) => e.getClientRects().length);
+  return { ...b, bar: box(document.getElementById("bar")), wide: innerWidth, brand: Math.max(...first.map((e) => box(e).right)), hit: it.contains(document.elementFromPoint((b.left + b.right) / 2, (b.top + b.bottom) / 2)) };
+});
+const withTrailer = (page, id) => answer(page, `**/api/discover/meta/movie/${id}*`, { imdbId: id, type: "movie", title: "Test Film", year: 2020, synopsis: "A film. ".repeat(60), genres: ["Drama"], cast: [], trailers: ["abcdefghijk"] });
+
+ui.test("a phone and a tablet: Trailer stands at the end of the top line, not in the picture, and leaves and returns with it", { viewport: PHONE }, async ({ page, context, goto, signIn, freshProfile }) => {
+  await page.route("https://www.youtube-nocookie.com/**", (r) => r.fulfill({ contentType: "text/html", body: "" }));
+  await withTrailer(page, "tt7700043");
+  await answer(page, /\/api\/torrents\/sources\?/, { imdbId: "tt7700043", streams: [] });
+  await signIn(await freshProfile());
+  await goto("#/discover/movie/tt7700043");
+  const mark = page.locator(".title-page .trailer-mark");
+  await mark.waitFor();
+  const cdp = await context.newCDPSession(page);
+  const none = { top: 0, right: 0, bottom: 0, left: 0 };
+  for (const [width, height, insets] of [[320, 568, none], [390, 844, { ...none, top: 59, bottom: 34 }], [820, 1180, { ...none, top: 24 }], [667, 375, { ...none, left: 47, right: 47 }]]) {
+    await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets });
+    await page.setViewportSize({ width, height });
+    await page.waitForTimeout(400);
+    const at = await trailerAt(page), size = `${width}x${height}: ${JSON.stringify(at)}`;
+    assert.ok(at.hit, `a finger on it presses it, ${size}`);
+    assert.ok(at.top >= insets.top && at.bottom <= at.bar.bottom + 1, `in the top line, under no camera, ${size}`);
+    assert.ok(at.bottom - at.top >= 44, `as tall as a finger, ${size}`);
+    assert.ok(at.right <= width - insets.right && at.right > width - insets.right - 40, `at its end, ${size}`);
+    assert.ok(at.left > at.brand + 24, `well away from what stands at its start, ${size}`);
+  }
+  await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: none });
+  await page.setViewportSize(PHONE);
+  await page.evaluate(() => { document.querySelector("#app .screen").style.minHeight = "3000px"; window.scrollTo(0, 900); });
+  await page.waitForFunction(() => document.querySelector(".trailer-mark").getBoundingClientRect().bottom <= 0 && document.getElementById("bar").getBoundingClientRect().bottom <= 0);
+  await page.evaluate(() => window.scrollTo(0, 600));
+  await page.waitForFunction(() => document.querySelector(".trailer-mark").getBoundingClientRect().top >= 0);
+  await page.waitForTimeout(400);
+  assert.ok((await trailerAt(page)).hit, "it is back with the bar, wherever the page stands");
+  await mark.tap();
+  await page.locator(".trailer-film").waitFor();
+  assert.equal((await trailerAt(page)).hit, false, "nothing of it lies over what it opened");
+});
+
+ui.test("a window whose bar is full keeps Trailer in the picture, clear of the bar", { viewport: { width: 900, height: 700 } }, async ({ page, goto, signIn, freshProfile }) => {
+  await withTrailer(page, "tt7700043");
+  await answer(page, /\/api\/torrents\/sources\?/, { imdbId: "tt7700043", streams: [] });
+  await signIn(await freshProfile());
+  await goto("#/discover/movie/tt7700043");
+  await page.locator(".title-page .trailer-mark").waitFor();
+  const at = await trailerAt(page);
+  assert.ok(at.hit && at.top >= at.bar.bottom, JSON.stringify(at));
+});
+
 ui.test("a title that is gone says so and leads Home", { allow: [/Failed to load resource.*404/] }, async ({ page, goto, signIn, freshProfile }) => {
   await signIn(await freshProfile());
   await goto("#/movie/000000000000");

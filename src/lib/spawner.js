@@ -128,5 +128,5 @@ if (!isMainThread && parentPort) {
     });
   };
 
-  module.exports = { run, stats: () => ({ ...stats, waiting: waiting.size, alive: !!worker }), _internals: { runHere } };
+  module.exports = { run, stats: () => ({ ...stats, waiting: waiting.size, alive: !!worker }) };
 }

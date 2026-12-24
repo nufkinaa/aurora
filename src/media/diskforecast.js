@@ -111,4 +111,4 @@ const measure = (freeBytes, now = Date.now()) => {
   return forecast({ freeBytes, ...eventsFrom({ downloads, uploads }), now });
 };
 
-module.exports = { forecast, eventsFrom, measure, howLong, fmtGb };
+module.exports = { forecast, eventsFrom, measure, howLong };

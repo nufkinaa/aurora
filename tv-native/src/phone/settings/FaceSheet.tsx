@@ -99,9 +99,9 @@ export default function FaceSheet({me}: {me: Profile}) {
 }
 
 /** The white button of a sheet that goes away once it worked. */
-export function Save({label = 'Save', busy, disabled, uiId = 'settings.face.save', onSave, onBad}: {label?: string; busy: boolean; disabled?: boolean; uiId?: string; onSave: () => Promise<unknown>; onBad: (e: unknown) => void}) {
+function Save({busy, disabled, onSave, onBad}: {busy: boolean; disabled?: boolean; onSave: () => Promise<unknown>; onBad: (e: unknown) => void}) {
   const close = useCloseSheet();
-  return <Btn primary label={label} uiId={uiId} busy={busy} disabled={disabled} onPress={() => onSave().then(() => close(), onBad)} />;
+  return <Btn primary label="Save" uiId="settings.face.save" busy={busy} disabled={disabled} onPress={() => onSave().then(() => close(), onBad)} />;
 }
 
 const s = StyleSheet.create({

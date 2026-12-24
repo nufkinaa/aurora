@@ -731,5 +731,5 @@ const checkSupervisor = async (ctx = {}) => {
 
 module.exports = {
   checkLibrary, checkBackups, checkUpdates, checkDelivery, checkClock, checkGrowth, checkSupervisor, checkStores,
-  _internals: { judgeSupervisor, judgeStores, judgeDrill, judgeRoots, judgeFiles, judgeBackups, lockDrift, judgeUpdates, judgeDelivery, judgeClock, growthOf, judgeGrowth, patchApplied, gatherDrift, SANE, OLD_LOG_SAY_BYTES },
+  _internals: { judgeSupervisor, judgeStores, judgeDrill, judgeRoots, judgeFiles, judgeBackups, lockDrift, judgeUpdates, judgeDelivery, judgeClock, growthOf, judgeGrowth },
 };

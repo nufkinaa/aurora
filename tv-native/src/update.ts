@@ -6,26 +6,16 @@ import {NativeEventEmitter, NativeModules} from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {getBaseUrl, getSession} from './api';
 import {isPhone} from './formFactor';
-import {cleanExit, reportError, tmValue, updateOffered} from './telemetry'; // [analytics]
+import {cleanExit, reportError, tmValue, updateOffered} from './telemetry';
+import {cmpVersion} from './version';
 
 // Keep in lockstep with android/app/build.gradle versionName on each release.
-export const APP_VERSION = '6.2.0';
-// [android-phone] The phone app's own series (build.gradle's `auroraPhone` block:
-// versionName / versionCode), announced by the server at /phone-version.json from
-// public/aurora-phone.apk and fetched from /download/phone.
-export const PHONE_APP_VERSION = '2.2.0';
+export const APP_VERSION = '6.2.1';
+// The phone app's own series (build.gradle's `auroraPhone` block: versionName / versionCode), announced by the
+// server at /phone-version.json from public/aurora-phone.apk and fetched from /download/phone.
+export const PHONE_APP_VERSION = '2.2.1';
 /** The version of the app that is running (the TV's or the phone's). */
 export const runningVersion = () => (isPhone() ? PHONE_APP_VERSION : APP_VERSION);
-
-const cmp = (a: string, b: string) => {
-  const pa = a.split('.').map(n => parseInt(n, 10) || 0);
-  const pb = b.split('.').map(n => parseInt(n, 10) || 0);
-  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
-    const d = (pa[i] || 0) - (pb[i] || 0);
-    if (d) return d < 0 ? -1 : 1;
-  }
-  return 0;
-};
 
 export type UpdateInfo = {version: string; url: string; notes?: string};
 
@@ -35,17 +25,16 @@ export async function checkForUpdate(): Promise<UpdateInfo | null | undefined> {
   if (!base) return undefined;
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), 4000);
-  const askedAt = Date.now(); // [analytics]
+  const askedAt = Date.now();
   try {
-    // Cache-busted: the device's HTTP cache served a stale copy under a long
-    // max-age (measured on the Streamer).
+    // Cache-busted: the device's HTTP cache serves a stale copy under a long max-age.
     const res = await fetch(`${base}/${isPhone() ? 'phone' : 'tv'}-version.json?t=${Date.now()}`, {signal: ctrl.signal});
     clearTimeout(t);
     if (!res.ok) return res.status === 404 ? null : undefined;
     const j = (await res.json()) as {versionName?: string; notes?: string};
-    tmValue('update_check', Date.now() - askedAt); // [analytics]
-    if (j.versionName && cmp(runningVersion(), j.versionName) < 0) {
-      updateOffered(j.versionName); // [analytics] offered → running it, across the restart
+    tmValue('update_check', Date.now() - askedAt);
+    if (j.versionName && cmpVersion(runningVersion(), j.versionName) < 0) {
+      updateOffered(j.versionName); // offered → running it, across the restart
       return {version: j.versionName, url: isPhone() ? `${base}/download/phone` : `${base}/download`, notes: j.notes};
     }
     return null;
@@ -74,13 +63,13 @@ export const downloadUpdate = async (url: string, onProgress: (p: Progress) => v
   if (!native) throw new Error('This build cannot update itself');
   const emitter = new NativeEventEmitter(NativeModules.AuroraUpdater);
   const sub = emitter.addListener('AuroraUpdaterProgress', (p: Progress) => onProgress(p));
-  const startedAt = Date.now(); // [analytics]
+  const startedAt = Date.now();
   try {
     const path = await fetched(url);
-    tmValue('update_download', Date.now() - startedAt); // [analytics]
+    tmValue('update_download', Date.now() - startedAt);
     return path;
   } catch (e) {
-    if ((e as Error)?.message !== 'cancelled') reportError('update', 'the update did not download'); // [analytics]
+    if ((e as Error)?.message !== 'cancelled') reportError('update', 'the update did not download');
     throw e;
   } finally {
     sub.remove();
@@ -99,7 +88,7 @@ export const fetchAhead = (info: UpdateInfo) => {
 export const openInstallSettings = () => (native ? native.openInstallSettings() : Promise.resolve(false));
 export const installUpdate = (path: string) => {
   if (!native) throw new Error('This build cannot update itself');
-  cleanExit(); // [analytics] being replaced on purpose is not a run that ended badly
+  cleanExit(); // being replaced on purpose is not a run that ended badly
   quiet?.armRelaunch?.().catch(() => {}); // ("Aurora opens again": where Android lets it)
   return native.install(path);
 };
@@ -141,9 +130,8 @@ const prepareQuiet = (info: UpdateInfo) => {
       quietPath = p;
       quietFor = info.version;
       quiet.installOnLeaving?.(p);
-      // The build is on the TV. A streamer that never leaves Aurora would
-      // wait for it indefinitely (elia, 2026-10-08), so say it is ready and
-      // offer to restart now; "Later" keeps the install-on-leaving behaviour.
+      // The build is on the TV. One that never leaves Aurora would wait for it for ever, so say it is ready
+      // and offer to restart now; "Later" keeps installing on leaving.
       readyInfo = info;
       readyHandler?.(info);
     })
@@ -210,10 +198,8 @@ export async function holdPromptFor(info: UpdateInfo): Promise<boolean> {
     if (!quiet || !quiet.quietStatus || !quiet.installQuietly) return false;
     const st = await quiet.quietStatus();
     if (!st || !st.supported) return false;
-    // A TV that has not yet allowed Aurora to install apps cannot install
-    // quietly either: holding the prompt here is what left those TVs with a
-    // silent failure and no way to the permission screen (elia, 2026-10-07).
-    // The ordinary sheet shows at once and asks for the permission first.
+    // A TV that has not yet allowed Aurora to install apps cannot install quietly either: the ordinary sheet
+    // shows at once and asks for the permission first.
     if (!(await canInstall())) return false;
     const raw = await AsyncStorage.getItem(QUIET_KEY);
     let seen: {version: string; at: number} | null = raw ? JSON.parse(raw) : null;

@@ -55,7 +55,6 @@ before(async () => {
   movies = H.movies;
   shows = H.shows;
   S = H.S;
-  const config = S("config");
   S("lib/drives"); S("lib/libroots"); // (another folder has them first, as in the real server: then node looks up each require() anew)
   scanner = S("media/scanner");
   profiles = S("profiles");

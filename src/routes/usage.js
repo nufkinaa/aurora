@@ -105,4 +105,3 @@ router.post("/api/admin/telemetry/errors/:fp/state", adminOnly, (req, res) => {
 });
 
 module.exports = router;
-module.exports._internals = { overLimit, PER_MINUTE };

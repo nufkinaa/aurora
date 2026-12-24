@@ -25,7 +25,7 @@ let up: ReturnType<typeof useOverlay>;
 const nav = {} as never;
 const Page = () => ((acts = useDownloadActions(nav, 'me', {read: async () => {}, drop: () => {}})), null);
 const Panel = ({name}: {name: string}) => {
-  useKeyTrap(true);
+  useKeyTrap();
   React.useEffect(() => {
     const first = node(name);
     first.requestTVFocus();

@@ -224,7 +224,7 @@ ui.test("a child finds only what it may see", { allow: [/Failed to load resource
   await best(page, "Test Film One");
 });
 
-ui.test("the API: v2 is one ranked list with a related tail; a client from before still gets `results` + `catalog`; recents need the profile", async ({ api, lib }) => {
+ui.test("the API: one ranked list with a related tail; suggestions; recents need the profile", async ({ api, lib }) => {
   const v2 = await api.get("/api/search?v=2&q=test%20film%20one");
   assert.deepEqual(Object.keys(v2), ["q", "results", "related", "relatedLabel", "relatedKind", "anchor", "pending", "catalogFailed", "tookMs"]);
   assert.deepEqual(v2.results.map((x) => [x.id, x.title, x.source, x.inLibrary, x.match.tier, x.match.kind]), [[lib.film1.id, "Test Film One", "downloaded", lib.film1.id, 1000, "title"]]);
@@ -234,16 +234,8 @@ ui.test("the API: v2 is one ranked list with a related tail; a client from befor
   assert.ok(v2.tookMs < 50, `the search took ${v2.tookMs} ms of server time`);
   assert.deepEqual((await api.get("/api/search?v=2&q=")).results, []);
 
-  const old = await api.get("/api/search?q=test%20film%20one");
-  assert.deepEqual(Object.keys(old), ["results", "catalog"]);
-  assert.deepEqual(old.results.map((x) => x.id), [lib.film1.id]);
-  assert.deepEqual(old.catalog, []);
-  assert.deepEqual(await api.get("/api/search?q="), { results: [] });
-
   const sug = await api.get("/api/search/suggest?v=2&q=tes");
   assert.deepEqual(sug.suggestions.map((x) => x.kind), ["title", "title", "title", "person"]);
-  const before = await api.get("/api/search/suggest?q=test%20fi"); // the old shape: titles only
-  assert.ok(before.suggestions.length && before.suggestions.every((x) => x.title && !("kind" in x)));
 
   assert.equal((await api.call("GET", "/api/profiles/nobody/searches")).status, 404);
   assert.equal((await api.call("POST", "/api/profiles/nobody/searches", { q: "dune" })).status, 404);

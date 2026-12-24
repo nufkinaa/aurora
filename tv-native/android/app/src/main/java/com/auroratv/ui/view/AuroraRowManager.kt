@@ -34,11 +34,6 @@ class AuroraRowManager : ReactViewManager() {
     r(view).fit()
   }
 
-  override fun prepareToRecycleView(reactContext: ThemedReactContext, view: ReactViewGroup): ReactViewGroup? {
-    r(view).resetForRecycle()
-    return super.prepareToRecycleView(reactContext, view)
-  }
-
   override fun onDropViewInstance(view: ReactViewGroup) {
     r(view).onDropped()
     super.onDropViewInstance(view)

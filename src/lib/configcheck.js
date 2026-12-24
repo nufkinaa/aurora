@@ -177,4 +177,4 @@ let lastResult = { problems: [], refused: [], at: null };
 const remember = (r) => { lastResult = { ...r, at: new Date().toISOString() }; return r; };
 const last = () => lastResult;
 
-module.exports = { check, remember, last, SCHEMA, _internals: { suggest, lev } };
+module.exports = { check, remember, last, SCHEMA };

@@ -513,4 +513,4 @@ const forProfile = (profileId) => {
   });
 };
 
-module.exports = { view, sources, request, cancel, onJob, land, statusById, forProfile, _internals: { seams, log, entries, currentOf, isCurrent } };
+module.exports = { view, sources, request, cancel, onJob, land, statusById, forProfile, _internals: { seams, log, entries } };

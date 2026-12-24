@@ -1433,19 +1433,6 @@ const startProducer = (dir, job, input, fromSeg, { quiet = false, fast = false }
   return run;
 };
 
-// Highest segment index already published in this dir (any producer), or -1.
-const producedUpTo = (dir, fmt) => {
-  const ext = fmt === "fmp4" ? ".m4s" : ".ts";
-  let max = -1;
-  try {
-    for (const f of fs.readdirSync(dir)) {
-      const m = f.endsWith(ext) && f.match(/^seg(\d{5})\./);
-      if (m) max = Math.max(max, parseInt(m[1], 10));
-    }
-  } catch {}
-  return max;
-};
-
 // Wait for the next publish (or a poll tick, whichever is first).
 const tick = (job) =>
   new Promise((resolve) => {
@@ -2073,16 +2060,16 @@ module.exports = {
   refusedJustNow: (job) => Date.now() - (job.refusedAt || 0) < 2000,
   // Test-only.
   _internals: {
-    buildTable, producedUpTo, nextSegment, parseOpenLine, parseListLine, producerArgs,
+    buildTable, nextSegment, parseOpenLine, parseListLine, producerArgs,
     dropJob, decline,
     setDeclinedFile: (f) => { declinedFile = f; declined = null; },
-    TARGET_SEG_SEC, TS_OFFSET_SEC, BOUNDARY_TOL_SEC, FINE_SEC, gridTable, gridKeys,
-    COPY_AUDIO_KBPS, sourceRate, admitEncode, park, tables, building, MAX_TABLES, get MAX_ENCODES() { return budget.slots(); }, ENC_LEAD_MAX, ENC_LEAD_MIN, COPY_LEAD_MAX, COPY_LEAD_MIN,
+    TARGET_SEG_SEC, TS_OFFSET_SEC, BOUNDARY_TOL_SEC,
+    sourceRate, admitEncode, park, tables, MAX_TABLES, get MAX_ENCODES() { return budget.slots(); }, COPY_LEAD_MAX,
     // producers and readers
-    plan, noteReader, usage, aheadOf, trimBehind, BEHIND, reapable, contended, coversRun, extraCount, stopRun,
-    MAX_PRODUCERS_PER_JOB, MAX_EXTRA_PRODUCERS, CLAIM_MS, READER_TTL_MS, STEAL_LEAD, BUSY_WAIT_MS, COVER_AHEAD,
+    plan, noteReader, usage, aheadOf, trimBehind, BEHIND, reapable, contended, coversRun, extraCount,
+    MAX_PRODUCERS_PER_JOB, MAX_EXTRA_PRODUCERS, CLAIM_MS, READER_TTL_MS, STEAL_LEAD, COVER_AHEAD,
     setOutsideEncodes: (fn) => { outsideEncodes = fn; },
-    sigOf, checkKept, readMade, MADE, KEEP_MS, jitRoot,
-    jobs, encodeCensus, abandoned, ABANDONED_MS, speculative, promote, WARM_AHEAD, WARM_MAX_PER_MIN, warmStarts, warmRests, advance, yieldCpu, paceEncoder, YIELD_LEAD, fastArgs, FAST_PRESET, FAST_X264,
+    sigOf, checkKept, readMade, MADE, KEEP_MS,
+    jobs, encodeCensus, ABANDONED_MS, speculative, promote, WARM_AHEAD, WARM_MAX_PER_MIN, warmStarts, warmRests, advance, yieldCpu, paceEncoder, YIELD_LEAD, fastArgs, FAST_PRESET, FAST_X264,
   },
 };

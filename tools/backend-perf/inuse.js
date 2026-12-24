@@ -17,8 +17,6 @@
 // raster   ms the tile workers worked; gpu: the graphics process and the compositors
 // far      how many px the page went; shown / missed: frames
 "use strict";
-const fs = require("fs");
-const http = require("http");
 const { chromium } = require("playwright-core");
 const { start } = require("./instance");
 const { median, round, saveJson, arg, sleep, table } = require("./lib");

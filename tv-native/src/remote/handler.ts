@@ -98,9 +98,8 @@ export const whoFrom = (from: From | null | undefined): string => {
 export const noteFirst = (msg: CommandMsg, ctx: Pick<HandlerCtx, 'seen' | 'toast'>): boolean => {
   if (!msg.first) return false;
   const who = whoFrom(msg.from);
-  // once per REMOTE: by its id when the server says it — two iPhones of one
-  // person read "Elia's iPhone" alike, and the second got no toast (Mi TV
-  // pass 2026-10-20); by the words when an older server sends no id
+  // once per remote: by its id when the server says it (two iPhones of one person read alike), by the words
+  // when an older server sends no id
   const id = msg.from && typeof msg.from.id === 'string' && msg.from.id ? `#${msg.from.id}` : who;
   if (ctx.seen.has(id)) return false;
   ctx.seen.add(id);
@@ -240,10 +239,6 @@ export function answer(
   msg: CommandMsg,
   ctx: HandlerCtx,
   send: (ack: Ack) => void,
-  timers: {setTimeout: (fn: () => void, ms: number) => unknown; clearTimeout: (t: unknown) => void} = {
-    setTimeout: (fn, ms) => setTimeout(fn, ms),
-    clearTimeout: t => clearTimeout(t as ReturnType<typeof setTimeout>),
-  },
 ): Promise<Ack> {
   const ref = String(msg.ref || '');
   let done = false;
@@ -251,7 +246,7 @@ export function answer(
     const finish = (o: Outcome) => {
       if (done) return;
       done = true;
-      timers.clearTimeout(timer);
+      clearTimeout(timer);
       const ack: Ack = {type: 'remote_ack', ref, ok: !!o.ok};
       if (!o.ok) ack.error = o.error || 'failed';
       if (o.message) ack.message = o.message;
@@ -261,7 +256,7 @@ export function answer(
       } catch {}
       resolve(ack);
     };
-    const timer = timers.setTimeout(() => finish(no('timeout', MSG.failed)), ANSWER_MS);
+    const timer = setTimeout(() => finish(no('timeout', MSG.failed)), ANSWER_MS);
     const refuse = () => {
       console.log('[remote] a command came too late, not carried out:', msg.cmd);
       finish(no('expired', MSG.expired));

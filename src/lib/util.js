@@ -41,6 +41,12 @@ const makeDir = (dir) => {
 };
 const md5 = (text) => crypto.createHash("md5").update(text).digest("hex");
 const sleepSync = (ms) => { try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); } catch {} };
+// Reads of an open file, as the readers of a film's index ask for them (a short read leaves zeros).
+const rangeReader = (fh) => async (start, len) => {
+  const b = Buffer.alloc(len);
+  await fh.read(b, 0, len, start);
+  return b;
+};
 // Paths compare the way the file system does: case-blind on Windows.
 const pathKey = (p) => {
   const r = path.resolve(String(p || ""));
@@ -49,7 +55,9 @@ const pathKey = (p) => {
 
 // Names compare by their words: lower case, a-z and digits, single spaces.
 const wordsOf = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-// …with apostrophes dropped first (don't -> dont, not "don t"): titles.
+// …by the letters of every alphabet: a-z alone folds every Hebrew title to "", and so to each other.
+const allWordsOf = (s) => String(s || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+// wordsOf, with apostrophes dropped first (don't -> dont, not "don t"): titles.
 const titleKey = (s) => wordsOf(String(s || "").replace(/['’]/g, ""));
 // A name to file something under. One without any Latin letter (a Hebrew folder) goes by
 // its own letters and vowel signs: by a-z and digits all of those would be the same empty name.
@@ -112,6 +120,6 @@ module.exports = {
   plainLetters,
   pad2, plural, clockOf, dayKey, fmtGb, pct,
   readJson, mtimeOf, since, md5, sleepSync, pathKey, isRoot, makeDir,
-  wordsOf, titleKey, folderKey, isFolderOf, tidy, deviceWord, listEntry,
-  numbersOver, rand01, nameKey,
+  wordsOf, allWordsOf, titleKey, folderKey, isFolderOf, tidy, deviceWord, listEntry,
+  numbersOver, rand01, nameKey, rangeReader,
 };
