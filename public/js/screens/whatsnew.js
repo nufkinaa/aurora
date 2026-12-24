@@ -12,6 +12,11 @@ import { available } from "../offline.js";
 // theirs. `to`: where "Try it" goes; without it there is nothing to press.
 const NOW = [
   {
+    title: "A character for every mood",
+    what: "Happy, Chill, Cozy, Cheeky, Angry, Dreamy, Neon or Movie night: pick a mood, then your face. Fifty are new, from a boxing kangaroo to a cow that meditates.",
+    to: "#/you",
+  },
+  {
     title: "Your episode, at a glance",
     what: "On a show's page the one you stopped in says You're here, or Up next when you finished the one before it. A small play mark before the length says that an episode is downloaded.",
   },
@@ -20,12 +25,9 @@ const NOW = [
     what: "What Home suggests plays its trailer after a few seconds, on a tablet as on a computer, without sound until you turn it on. Settings, Watching turns them off.",
     to: "#/",
   },
-  {
-    title: "Your movie goes on where it was",
-    what: "After a power cut or a crash it goes back about five seconds, not half a minute. A line that drops or a drive that goes away for a moment no longer spoils what you're watching.",
-  },
 ];
 const EARLIER = [
+  { title: "Your movie goes on where it was", what: "After a power cut or a crash it goes back about five seconds, not half a minute. A line that drops or a drive that goes away for a moment no longer spoils what you're watching." },
   { title: "Search finds what you mean", what: "A number written as a word, a wrong year, a name in another language, or Hebrew typed with the keyboard still on English: Aurora understands. You can also ask in your own words.", to: "#/search" },
   { title: "Together, and in step", what: "Who joins a movie comes in right where the others are, and one slow screen no longer stops everybody again and again.", to: "#/group" },
   { title: "Home has a new idea every time", what: "The large picture is something you haven't seen, and it says why it is there. What you're watching stands right under it.", to: "#/" },
@@ -36,7 +38,6 @@ const EARLIER = [
   { title: "Downloads is what's on this device", what: "What Aurora still fetches stands over it as Getting ready, and what has come waits on Home as Ready to watch.", to: "#/downloads" },
   { title: "A whole new Aurora", what: "One evening sky, one button that plays, and far fewer things in the way. Home, titles, search, the player and Settings were all made again." },
   { title: "It knows your taste better", what: "Say how a movie was when it ends, and what people like you loved comes first. Can't decide? Help me choose offers one title at a time.", to: "#/choose" },
-  { title: "Your face came to life", what: "More than forty little characters in clay, neon, cut paper, crayon and more. Yours is already one of them, and it blinks.", to: "#/you" },
   { title: "Fill up for a trip", what: "Away for 2 hours, 5 hours or a week? Aurora puts that much of what you're watching on this device, and it plays with no internet.", to: "trip" },
   { title: "Best is the movie as it is", what: "Choose Best while a movie plays, and this device keeps it: the original picture, never a smaller one, with the movie's own 5.1 where it can." },
   { title: "The Calendar fills itself", what: "What is in your list, the shows you watch, and the sequels of movies you watched, each on the day it comes out. Follow is gone: My List is the one list.", to: "#/calendar" },

@@ -4,6 +4,13 @@ Shown inside the app under What's new. Newest first; one "## version — date"
 heading per release, plain bullets under it. Releases before 1.15.31 are in this
 file's git history.
 
+## 1.20.0 — 2026-12-24 (TV 6.4.0, phone 2.4.0)
+
+- **A character for every mood.** Fifty new ones to pick as your face, 94 in all, and most of them are in the middle of something: a boxing kangaroo with its coach, a cow that meditates, a cake that turns 29 again. They are sorted by mood (Happy, Chill, Cozy, Cheeky, Angry, Dreamy, Neon, Movie night) on the website, the TV and the phone.
+- **Damaged movies are found before somebody presses Play.** At night, when nobody watches, the server looks through every file once and tells whoever runs it which movies have broken parts, and where. It changes and deletes nothing.
+- **Admin, Network: what the line does and what it can do.** What goes out and comes in right now, how fast the line is (measured on a press, and by itself once a week at night), and how many people can watch at the same time.
+- For whoever runs a Linux server without root: `deploy/linux/install-user.sh` keeps Aurora running and up to date as services of your own account.
+
 ## 1.19.1 — 2026-12-24 (TV 6.3.1, phone 2.3.1)
 
 - **Movies start on the iPhone, also with an Apple TV in the house.** The website moved the movie to an address for the Apple TV while it was still starting. Many a start then took more than five seconds, and some never showed a picture. Now the movie begins on the address it stays on, and a start that stands still is pressed again by itself.

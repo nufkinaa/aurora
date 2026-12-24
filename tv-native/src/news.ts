@@ -10,6 +10,12 @@ type Thing = {title: string; what: string; to?: NewsPlace; /** said on one of th
 const NOW: (Thing & {icon?: 'home' | 'sparkle' | 'play'})[] = [
   {
     icon: 'sparkle',
+    title: 'A character for every mood',
+    what: 'Happy, Chill, Cozy, Cheeky, Angry, Dreamy, Neon or Movie night: pick a mood, then your face. Fifty are new, from a boxing kangaroo to a cow that meditates.',
+    to: 'YourFace',
+  },
+  {
+    icon: 'home',
     title: 'Your episode, at a glance',
     what: "On a show's page the one you stopped in says You're here, or Up next when you finished the one before it. A small play mark before the length says that an episode is downloaded.",
   },
@@ -18,14 +24,9 @@ const NOW: (Thing & {icon?: 'home' | 'sparkle' | 'play'})[] = [
     title: 'Your movie goes on where it was',
     what: "After a power cut it goes back about five seconds, not half a minute. And when the server was away for a moment, the movie goes on by itself as soon as it is back.",
   },
-  {
-    icon: 'home',
-    title: 'Subtitles are there sooner',
-    what: 'The ones inside a movie no longer wait for the whole file, and the Hebrew ones Aurora makes are ready much earlier. Your language in Settings holds for every movie.',
-    to: 'settings',
-  },
 ];
 const EARLIER: Thing[] = [
+  {title: 'Subtitles are there sooner', what: 'The ones inside a movie no longer wait for the whole file, and the Hebrew ones Aurora makes are ready much earlier. Your language in Settings holds for every movie.', to: 'settings'},
   {on: 'tv', title: 'The remote answers at once', what: 'The menu opens as you press, and a movie jumps as you let go of the arrow. DOWN brings the time line again. The microphone hears a long sentence to its end.', to: 'search'},
   {on: 'phone', title: 'Search finds what you mean', what: 'A number written as a word, a wrong year, a name in another language, or Hebrew typed with the keyboard still on English: Aurora understands. You can also ask in your own words.', to: 'search'},
   {title: 'Home has a new idea every time', what: "The large picture is something you haven't seen, and it says why it is there. What you're watching stands right under it.", to: 'home'},
@@ -35,7 +36,6 @@ const EARLIER: Thing[] = [
   {on: 'phone', title: 'Good copies stay', what: 'Short movies and dubbed copies you picked are no longer thrown away.'},
   {title: 'A whole new Aurora', what: 'One evening sky, one button that plays, and far fewer things in the way. Home, titles, search, the player and Settings were all made again.'},
   {title: 'It knows your taste better', what: "Say how a movie was when it ends, and what people like you loved comes first. Can't decide? Help me choose offers one title at a time and says why.", to: 'ai'},
-  {title: 'Your face came to life', what: 'More than forty little characters in clay, neon, cut paper, crayon and more. Yours is already one of them. Pick another, if you like.', to: 'YourFace'},
   {on: 'phone', title: 'Fill up for a trip', what: "Away for 2 hours, 5 hours or a week? Aurora puts that much of what you're watching on this phone, and it plays with no internet.", to: 'trip'},
   {on: 'tv', title: "What you've watched, in one list", what: 'Everything you watched, newest first. Take one off, or all of it. Only you see it.', to: 'Watched'},
   {on: 'tv', title: 'Trailers in the picture', what: 'What Aurora suggests plays its trailer after a few seconds, without sound until you turn it on. Settings, Watching turns them off.', to: 'home'},
