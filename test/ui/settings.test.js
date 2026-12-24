@@ -363,6 +363,64 @@ ui.test("the name and the face change everywhere at once", async (h) => {
   assert.equal(await page.getAttribute("#bar .avatar", "data-art"), "panda");
 });
 
+ui.test("the faces by mood: a word shows its faces, nothing moves, and only what is in sight is asked for", async (h) => {
+  const { page } = h;
+  const { FACES, MOODS } = require("../../src/lib/faces");
+  const p = await h.freshProfile(); // (a fox)
+  const asked = [];
+  page.on("request", (r) => { const m = r.url().match(/\/faces\/(.+)-s\.webp/); if (m) asked.push(m[1]); });
+  await h.signIn(p);
+  await open(h, "account");
+  await page.click('[data-ui="settings.face"]');
+  const words = page.locator(".face-dialog [role=tab]");
+  const shown = () => page.$$eval(".face-grid button", (all) => all.filter((b) => b.offsetHeight).map((b) => b.getAttribute("aria-label").split(", ")[0]));
+  const stands = () => page.evaluate(() => [".face-dialog", ".face-dialog .words", ".face-grid", ".face-dialog .btn-primary"].map((s) => { const b = document.querySelector(s).getBoundingClientRect(); return [b.top, b.height]; }));
+  assert.deepEqual(await words.allInnerTexts(), ["All", ...MOODS.map((m) => m.says)]);
+  assert.equal(await page.innerText(".face-dialog [role=tab][aria-selected=true]"), "All");
+  assert.equal((await shown()).length, FACES.length);
+  assert.ok(await page.evaluate(() => { const [g, b] = [".face-grid", ".face-grid [aria-checked=true]"].map((s) => document.querySelector(s).getBoundingClientRect()); return b.top >= g.top && b.bottom <= g.bottom; }), "their own face is in sight");
+  await page.waitForFunction(() => document.querySelectorAll(".face-grid img").length > 5);
+  assert.ok(asked.length < FACES.length / 1.5, `${asked.length} pictures asked for at once`);
+  await page.$eval(".face-dialog", (n) => Promise.all(n.getAnimations().map((a) => a.finished))); // (it has come up)
+  const before = await stands();
+  for (const m of ["angry", "neon", ""]) {
+    await page.click(`.face-dialog [data-mood="${m}"]`);
+    const theirs = FACES.filter((f) => !m || f.mood === m).map((f) => f.says);
+    assert.deepEqual(await shown(), theirs);
+    assert.deepEqual(await stands(), before, "the words, the faces and the buttons stand where they stood");
+    if (m) await page.waitForFunction((n) => [...document.querySelectorAll(".face-grid img")].filter((i) => i.offsetHeight && i.complete && i.naturalWidth).length === n, theirs.length);
+  }
+  // the keys: down to the faces and up again, also when the list has scrolled
+  const at = () => page.evaluate(() => document.activeElement.getAttribute("role"));
+  for (const y of [400, 420, 440, 460]) {
+    await page.locator(".face-grid").evaluate((g, y) => { g.scrollTop = y; }, y);
+    await page.focus('.face-dialog [data-mood="cozy"]');
+    await page.keyboard.press("ArrowUp");
+    assert.ok(await page.evaluate(() => !document.activeElement.closest(".face-grid, .words")), "up from the words is what stands over them, not a face that is out of sight");
+  }
+  await page.focus('.face-dialog [data-mood="cozy"]');
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("ArrowDown");
+  assert.equal(await at(), "radio");
+  await page.keyboard.press("ArrowUp");
+  assert.equal(await at(), "tab");
+  await page.click('.face-grid button[aria-label^="Panda"]');
+  await page.click('[data-ui="settings.face.save"]');
+  await page.waitForSelector(".face-dialog", { state: "detached" });
+  assert.equal(await page.getAttribute("#bar .avatar", "data-art"), "panda");
+});
+
+ui.test("the faces in Children mode: those for grown-ups are in no mood", async (h) => {
+  const { FACES } = require("../../src/lib/faces");
+  const { page } = h;
+  await h.signIn(await h.freshProfile({ kids: { maxAge: 12 } }));
+  await h.goto("#/");
+  await page.evaluate(() => import("/js/settings/account.js").then((m) => m.openFace(() => {})));
+  await page.waitForSelector(".face-dialog [role=tab]");
+  const said = await page.$$eval(".face-grid button", (all) => all.map((b) => b.getAttribute("aria-label").split(", ")[0]));
+  assert.deepEqual(said, FACES.filter((f) => !f.grown).map((f) => f.says));
+});
+
 ui.test("a new password: the old one is asked, a wrong one is said on the spot, and this device stays in", { allow: [/401/] }, async (h) => {
   const { page, api } = h;
   const p = await api.createProfile("Pwd" + Date.now().toString(36).slice(-5));

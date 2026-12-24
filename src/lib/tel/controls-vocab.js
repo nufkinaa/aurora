@@ -344,6 +344,7 @@ module.exports = {
   "settings.email": "wp",
   "settings.email.save": "p",
   "settings.face": "wtp", // Name and face; the TV: Your face
+  "settings.face.mood": "wtp", // a word over the faces: All, Happy, Chill
   "settings.face.photo": "p",
   "settings.face.save": "wtp",
   "settings.google": "wp",

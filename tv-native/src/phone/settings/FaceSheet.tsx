@@ -1,20 +1,28 @@
-// "Name and face": your name, and one of the faces on a colour, or a picture of you.
+// "Name and face": your name, and one of the faces on a colour, or a picture of you. The faces are sorted by
+// mood, a word for each.
 import React, {useState} from 'react';
-import {StyleSheet, Text, View} from 'react-native';
+import {FlatList, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
 import {Profile} from '../../api';
 import {characterOf} from '../../character';
-import {FACES} from '../../faceList';
+import {inMood, moodsOf, offeredTo} from '../../faceMoods';
 import Btn, {Stack} from '../ui/Btn';
 import Face from '../ui/Face';
 import Field from '../ui/Field';
-import Sheet, {CloseBtn, useCloseSheet} from '../ui/Sheet';
+import Sheet, {CloseBtn, PAD, useCloseSheet, useSheetRoom} from '../ui/Sheet';
 import Tap from '../ui/Tap';
-import {colors, radius, type} from '../theme';
+import Words from '../ui/Words';
+import {colors, radius, space, type} from '../theme';
 import {closeOverlay} from '../../overlay';
 import {saveFace} from '../../faceSave';
 import {pickPhoto, said} from './server';
 
 const GAP = 11;
+const ENDS = {paddingTop: 14, paddingBottom: 18};
+// From this height on the name, the colours and the words stay, and only the faces scroll.
+const TALL = 700;
+// (what stands over and under the faces then takes at least this)
+const REST = 400;
+const FADE = {start: ENDS.paddingTop, end: ENDS.paddingBottom};
 const COLOURS = [['#e05f2c', 'Orange'], ['#8b7bff', 'Violet'], ['#2c9fe0', 'Blue'], ['#38b26c', 'Green'], ['#d94f8a', 'Pink'], ['#e0b52c', 'Yellow'], ['#7a5cd6', 'Purple'], ['#4ec3c9', 'Teal']];
 
 export default function FaceSheet({me}: {me: Profile}) {
@@ -28,10 +36,20 @@ export default function FaceSheet({me}: {me: Profile}) {
   // (a character brings the colour it was drawn for, until one is chosen here)
   const [ownColour, setOwnColour] = useState(false);
   const mine = photo ? null : characterOf(avatar);
+  const [offered] = useState(() => offeredTo(!!me.kids));
   // (whole rows from edge to edge, six of them on a phone)
-  const [wide, setWide] = useState(0);
-  const across = Math.max(5, Math.floor((wide + GAP) / (46 + GAP)));
-  const face = Math.floor((wide - GAP * (across - 1)) / across);
+  const room = useSheetRoom();
+  const across = Math.max(5, Math.floor((room + GAP) / (46 + GAP)));
+  const face = Math.floor((room - GAP * (across - 1)) / across);
+  const row = face + GAP;
+  const {height} = useWindowDimensions();
+  const tall = height >= TALL;
+  // The faces keep the room that all of them take: nothing moves when a mood has fewer.
+  const all = Math.ceil(offered.length / across) * row + ENDS.paddingTop + ENDS.paddingBottom;
+  // It opens on all of them, their own in the second row. (Only a list that has to scroll may begin further down:
+  // EpisodesPanel says why.) Another mood begins at its start.
+  const [{mood, start}, setMood] = useState(() => ({mood: '', start: tall && all > height - REST && mine ? Math.max(0, Math.floor(offered.indexOf(mine) / across) - 1) : 0}));
+  const faces = inMood(offered, mood);
   const pick = async () => {
     setBusy('photo');
     setBad('');
@@ -46,16 +64,8 @@ export default function FaceSheet({me}: {me: Profile}) {
     }
     setBusy(null);
   };
-  return (
-    <Sheet
-      title="Name and face"
-      onClose={closeOverlay}
-      footer={
-        <Stack>
-          <Save busy={busy === 'save'} disabled={!name.trim() || busy === 'photo'} onSave={() => (setBusy('save'), saveFace(me.id, {name: name.trim(), avatar, color}, had && !photo))} onBad={e => (setBusy(null), setBad(said(e)))} />
-          <CloseBtn label="Cancel" />
-        </Stack>
-      }>
+  const head = (
+    <>
       <View style={s.top}>
         <Face who={{name, avatar, color, avatarImage: photo}} size={104} alive />
         <View style={s.side}>
@@ -73,27 +83,60 @@ export default function FaceSheet({me}: {me: Profile}) {
           ))}
         </View>
       )}
-      <View style={s.faces} onLayout={e => setWide(e.nativeEvent.layout.width)} accessibilityRole="radiogroup" accessibilityLabel="Face">
-        {FACES.filter(f => wide > 0 && !(f.grown && me.kids)).map(f => (
-          <Tap
-            key={f.id}
-            hitSlop={0}
-            accessibilityRole="radio"
-            accessibilityLabel={`${f.says}, ${f.look}`}
-            accessibilityState={{checked: f === mine}}
-            onPress={() => {
-              setAvatar(f.id);
-              if (!ownColour) setColor(f.colour);
-              setPhoto(null);
-            }}
-            style={[{borderRadius: face / 3.6}, f === mine && s.ring]}>
-            <Face who={{avatar: f.id, color: f === mine ? color : f.colour}} size={face} />
-          </Tap>
-        ))}
+      <Words uiId="settings.face.mood" words={moodsOf(offered).map(m => ({key: m.id, label: m.says}))} value={mood} onChange={id => setMood({mood: id, start: 0})} style={s.words} />
+    </>
+  );
+  return (
+    <Sheet
+      title="Name and face"
+      scroll={false}
+      onClose={closeOverlay}
+      footer={
+        <Stack>
+          <Save busy={busy === 'save'} disabled={!name.trim() || busy === 'photo'} onSave={() => (setBusy('save'), saveFace(me.id, {name: name.trim(), avatar, color}, had && !photo))} onBad={e => (setBusy(null), setBad(said(e)))} />
+          <CloseBtn label="Cancel" />
+        </Stack>
+      }>
+      <View style={s.hold}>
+        {tall ? head : null}
+        <View style={[s.faces, {height: tall ? all : height}]} accessibilityRole="radiogroup" accessibilityLabel="Face">
+          <FlatList
+            // (another mood is another list, from its start; under a head that scrolls with it the list stays, and stays where it is)
+            key={tall ? `${across}${mood}` : across}
+            data={faces}
+            numColumns={across}
+            keyExtractor={f => f.id}
+            ListHeaderComponent={tall ? null : head}
+            renderItem={({item: f}) => (
+              <Tap
+                hitSlop={0}
+                accessibilityRole="radio"
+                accessibilityLabel={`${f.says}, ${f.look}`}
+                accessibilityState={{checked: f === mine}}
+                onPress={() => {
+                  setAvatar(f.id);
+                  if (!ownColour) setColor(f.colour);
+                  setPhoto(null);
+                }}
+                style={[{borderRadius: face / 3.6}, f === mine && s.ring]}>
+                <Face who={{avatar: f.id, color: f === mine ? color : f.colour}} size={face} />
+              </Tap>
+            )}
+            initialScrollIndex={start}
+            getItemLayout={tall ? (_, i) => ({length: row, offset: row * i, index: i}) : undefined}
+            initialNumToRender={8}
+            windowSize={3}
+            columnWrapperStyle={{gap: GAP, height: row, alignItems: 'flex-start'}}
+            contentContainerStyle={[s.list, tall ? null : {minHeight: height}]}
+            fadingEdgeLength={FADE}
+            nestedScrollEnabled
+            overScrollMode="never"
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+          />
+        </View>
       </View>
-      <Text style={[type.small, s.bad]} accessibilityLiveRegion="polite">
-        {bad}
-      </Text>
+      <View accessibilityLiveRegion="polite">{bad ? <Text style={[type.small, s.bad]}>{bad}</Text> : null}</View>
     </Sheet>
   );
 }
@@ -108,9 +151,13 @@ const s = StyleSheet.create({
   top: {flexDirection: 'row', alignItems: 'center', gap: 20, marginTop: 10, marginBottom: 22},
   side: {flex: 1, gap: 10},
   photo: {flexDirection: 'row', flexWrap: 'wrap', gap: 6},
-  faces: {flexDirection: 'row', flexWrap: 'wrap', gap: GAP, marginHorizontal: 5},
-  colours: {flexDirection: 'row', gap: 10, marginBottom: 24, marginHorizontal: 5},
+  // (it reaches the edges of the sheet: what stands out of it, a ring or a word, is not cut before that)
+  hold: {flexShrink: 1, overflow: 'hidden', marginHorizontal: -PAD, paddingHorizontal: PAD},
+  colours: {flexDirection: 'row', gap: 10, marginBottom: 14},
+  words: {marginHorizontal: -space.page},
+  faces: {flexShrink: 1, marginHorizontal: -PAD},
+  list: {paddingHorizontal: PAD, ...ENDS},
   colour: {flex: 1, maxWidth: 36, aspectRatio: 1, borderRadius: radius.small},
   ring: {outlineWidth: 2, outlineColor: colors.text, outlineOffset: 3},
-  bad: {minHeight: 24, marginTop: 8, color: colors.bad},
+  bad: {marginTop: 8, color: colors.bad},
 });

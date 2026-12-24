@@ -78,6 +78,8 @@ const findNext = (from, dir) => {
   // lies above the page's top, so Up goes through what is hidden above first)
   const bar = document.querySelector(".bar");
   const above = bar && !bar.contains(from) ? window.scrollY || 0 : 0;
+  // (what a list inside a sheet has scrolled away lies behind its neighbours: the arrows reach it from in the list only)
+  const lists = [...currentScope().querySelectorAll("[data-scrolls]")].filter((l) => !l.contains(from)).map((l) => [l, l.getBoundingClientRect()]);
 
   let best = null;
   let bestScore = Infinity;
@@ -85,6 +87,7 @@ const findNext = (from, dir) => {
   for (const { node, rect } of entries) {
     if (node === from) continue;
     const c = center(rect);
+    if (lists.some(([l, box]) => (c.y < box.top || c.y > box.bottom) && l.contains(node))) continue;
     const over = dir === "up" && bar && !bar.contains(from) && bar.contains(node);
     if (above && bar.contains(node)) c.y -= above;
     const dx = c.x - fromC.x;
