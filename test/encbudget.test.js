@@ -11,6 +11,8 @@ const path = require("path");
 
 const budget = require("../src/media/encbudget");
 const B = budget._internals;
+const LOGICAL = B.deps.logical;
+const { totalmem, freemem } = B.deps;
 
 // A machine: n logical CPUs, a per-thread speed against the reference, RAM.
 const machine = async ({ logical, speed = 1, freeGb = 12, totalGb = 16, setting = "auto", model = "Test CPU", started = true }, fn) => {
@@ -21,6 +23,7 @@ const machine = async ({ logical, speed = 1, freeGb = 12, totalGb = 16, setting 
   const shed = [];
   Object.assign(B.deps, {
     cpus: () => cpu,
+    logical: () => B.deps.cpus().length,
     totalmem: () => totalGb * 1024 ** 3,
     freemem: () => freeGb * 1024 ** 3,
     now: () => now,
@@ -136,6 +139,85 @@ test("a machine that is shared: the CPU other programs are using is not counted 
   });
 });
 
+test("Aurora's own intro detection is not taken for other programs: a new season being read leaves the viewers' room as it was", async (t) => {
+  const cpuwork = require("../src/media/cpuwork");
+  const config = require("../src/config");
+  const measure = config.MEASURE;
+  const place = { ...cpuwork._internals.deps };
+  config.MEASURE = false;
+  Object.assign(cpuwork._internals.deps, { cpus: () => 12, low: () => false }); // (six places, whatever machine runs the test)
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  try {
+    await machine({ logical: 12, speed: 0.86, started: false }, async (m) => {
+      budget.start();
+      B.state.cal = { speed: 0.86, key: {} };
+      const free = budget.slots();
+      const fiveMinutes = (share) => {
+        for (let i = 0; i < 20; i++) {
+          for (const c of m.cpu) { c.times.user += share * 1000; c.times.idle += (1 - share) * 1000; }
+          t.mock.timers.tick(15 * 1000);
+        }
+      };
+      // six episodes side by side: the gate knows of the places, not of the helpers' processes (introdetect.js)
+      const places = [];
+      for (let i = 0; i < 6; i++) places.push(await cpuwork.background.gate("intro", { label: `episode ${i}` }));
+      fiveMinutes(0.55);
+      assert.equal(B.otherShare(), 0);
+      assert.equal(budget.slots(), free);
+      // nothing of ours runs, and the machine is as busy: that is somebody else
+      for (const p of places) p.release();
+      fiveMinutes(0.55);
+      assert.equal(B.otherShare(), 0.55);
+      assert.ok(budget.slots() < free);
+    });
+  } finally { config.MEASURE = measure; Object.assign(cpuwork._internals.deps, place); cpuwork._internals._reset(); }
+});
+
+test("a viewer's encoder works in bursts of a few seconds: one that began and ended between two looks is not taken for other programs either", async (t) => {
+  const cpuwork = require("../src/media/cpuwork");
+  const { EventEmitter } = require("events");
+  const config = require("../src/config");
+  const measure = config.MEASURE;
+  config.MEASURE = false;
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  try {
+    await machine({ logical: 12, speed: 0.86, started: false }, async (m) => {
+      budget.start();
+      B.state.cal = { speed: 0.86, key: {} };
+      const free = budget.slots();
+      const quarterMinute = (share) => {
+        for (const c of m.cpu) { c.times.user += share * 1000; c.times.idle += (1 - share) * 1000; }
+        t.mock.timers.tick(15 * 1000);
+      };
+      quarterMinute(0.02);
+      // ten minutes of an evening: every half minute one of the films gets its next stretch
+      for (let i = 0; i < 40; i++) {
+        if (i % 2) {
+          const child = Object.assign(new EventEmitter(), { pid: 4000 + i });
+          cpuwork.viewer.track(child, { kind: "ladder", cost: 1.23 });
+          child.emit("exit", 0); // ten seconds later: far enough ahead of its reader
+        }
+        quarterMinute(i % 2 ? 0.6 : 0.02);
+      }
+      assert.equal(B.otherShare(), 0);
+      assert.equal(budget.slots(), free);
+    });
+  } finally { config.MEASURE = measure; cpuwork._internals._reset(); }
+});
+
+test("asking whether another encode fits does not list the CPUs each time (0.5-1 ms on Windows, about ten times for one Play)", async () => {
+  await machine({ logical: 12 }, async () => {
+    B.deps.logical = LOGICAL;
+    let listed = 0;
+    const own = B.deps.cpus;
+    B.deps.cpus = () => { listed++; return own(); };
+    for (let i = 0; i < 10; i++) budget.admit({ cost: 0.6, running: 1.23, essential: false });
+    budget.slots();
+    budget.ownShare();
+    assert.equal(listed, 0);
+  });
+});
+
 test("mixed sources share one budget by cost: a 4K HDR title takes the room of three 1080p ones", async () => {
   await machine({ logical: 12, speed: 0.86 }, async () => {
     const hdr = budget.costFor({ ...P4K, tonemap: true }); // ~4.0
@@ -165,6 +247,42 @@ test("memory is a limit of its own: an encoder that does not fit in what is free
     assert.equal(budget.admit({ cost: 2.4, memMb: mem4k, running: 1.23 }).ok, true);
     assert.ok(budget.explain().memory.budgetMb <= 16 * 1024 * 0.6, "never more than 60% of all memory to encoders");
   });
+});
+
+test("in a container with 4 GB of a 64 GB machine it is the container's memory that counts, without the pages of films it has just read", async (t) => {
+  const GB = 1024 ** 3;
+  const memlimits = require("../src/lib/memlimits");
+  for (const v1 of [false, true]) {
+    const dir = v1 ? "/sys/fs/cgroup/memory/" : "/sys/fs/cgroup/";
+    const held = {}; // what the kernel says of the group
+    const says = (processes, films) => {
+      held[`${dir}${v1 ? "memory.usage_in_bytes" : "memory.current"}`] = `${(processes + films) * GB}\n`;
+      held[`${dir}memory.stat`] = `anon ${processes * GB}\ninactive_anon 0\ninactive_file ${films * GB}\nactive_file 0\n`;
+    };
+    held["/proc/self/cgroup"] = v1 ? "4:memory:/\n" : "0::/\n";
+    held[`${dir}${v1 ? "memory.limit_in_bytes" : "memory.max"}`] = `${4 * GB}\n`;
+    const real = fs.readFileSync;
+    const platform = process.platform;
+    Object.defineProperty(process, "platform", { value: "linux" });
+    t.mock.method(fs, "readFileSync", (p, ...a) => {
+      if (held[p] !== undefined) return held[p];
+      if (/^\/(proc|sys)\//.test(p)) throw new Error("ENOENT");
+      return real(p, ...a);
+    });
+    t.mock.method(os, "totalmem", () => 64 * GB);
+    t.mock.method(os, "freemem", () => 48 * GB);
+    memlimits._reset();
+    try {
+      await machine({ logical: 16 }, async () => {
+        Object.assign(B.deps, { totalmem, freemem });
+        const next = () => budget.admit({ cost: 2.4, memMb: budget.memOf(P4K), running: 2.4 });
+        says(0.7, 3.2); // a server, one encoder, and the kernel's copy of what they read
+        assert.equal(next().ok, true);
+        says(2.6, 1.3); // two encoders of 4K more
+        assert.deepEqual(next(), { ok: false, why: "memory" }, "one more would be killed by the kernel, or the server would");
+      });
+    } finally { Object.defineProperty(process, "platform", { value: platform }); t.mock.restoreAll(); memlimits._reset(); }
+  }
 });
 
 test("the override: a fixed number is a plain count again; 'auto' and nonsense are automatic; before start() it is the old 2", async () => {
@@ -252,6 +370,35 @@ test("the measurement: taken once, kept on disk, taken again only when the CPU o
   }
 });
 
+test("a server started while people watch is measured when they are done, not only after 25 seconds and ten minutes", async (t) => {
+  const config = require("../src/config");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-calwait-"));
+  const measure = config.MEASURE;
+  config.MEASURE = true;
+  t.mock.timers.enable({ apis: ["setTimeout", "setInterval"] });
+  const pass = async (ms) => { t.mock.timers.tick(ms); for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r)); };
+  try {
+    await machine({ logical: 12, started: false }, async () => {
+      let busy = true;
+      let runs = 0;
+      Object.assign(B.deps, { cacheFile: () => path.join(dir, "cal.json"), version: async () => "ffmpeg test", viewerBusy: () => busy, run: async () => { runs++; return { cpuSec: 7.4, wallSec: 2 }; } });
+      budget.start();
+      await pass(26 * 1000);
+      await pass(10 * 60 * 1000);
+      await pass(10 * 60 * 1000);
+      assert.equal(runs, 0, "never while somebody's film is being encoded");
+      const guess = budget.slots();
+      busy = false; // the film is over
+      await pass(10 * 60 * 1000);
+      assert.equal(runs, 2);
+      assert.equal(budget.explain().measured, true);
+      assert.ok(budget.slots() > guess, "the guess was a slow machine");
+      await pass(60 * 60 * 1000);
+      assert.equal(runs, 2, "measured once");
+    });
+  } finally { config.MEASURE = measure; fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
 test("falling behind real time: new encodes are refused and background work is shed — only when a watched encode is slow on a busy machine", async () => {
   const feed = (key, speed, waited, m, secs = 20) => {
     for (let t = 0; t <= secs; t += 2) { budget.progress(key, t * speed, waited); m.tick(2000); }
@@ -313,6 +460,102 @@ test("falling behind real time: new encodes are refused and background work is s
   await machine({ logical: 12, speed: 0.86 }, async (m) => {
     B.sampleCpu(); busyCpu(m, 0.95);
     feed("a", 0.5, true, m, 8);
+    assert.equal(budget.overloaded(), false);
+  });
+});
+
+test("the first slow film since the server started, on a slow drive with idle CPUs: nobody else is refused for it", async (t) => {
+  const config = require("../src/config");
+  const measure = config.MEASURE;
+  config.MEASURE = false;
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  try {
+    await machine({ logical: 12, started: false }, async (m) => {
+      budget.start();
+      B.state.cal = { speed: 0.86, key: {} };
+      const seconds = (n, share) => {
+        for (const c of m.cpu) { c.times.user += n * share * 1000; c.times.idle += n * (1 - share) * 1000; }
+        m.tick(n * 1000);
+        t.mock.timers.tick(n * 1000);
+      };
+      const film = (key, share) => { for (let s = 0; s <= 24; s += 2) { budget.progress(key, s * 0.5, true); seconds(2, share); } };
+      seconds(60, 0.02);
+      film({ cost: 8 }, 0.12); // half the film's own speed: the network drive has no more
+      assert.equal(budget.overloaded(), false);
+      assert.deepEqual(m.shed, []);
+      assert.equal(budget.admit({ cost: 1.23, running: 1.23 }).ok, true, "the next viewer is let in");
+      assert.equal(budget.presetNow(), "superfast", "nor is every picture made softer for half an hour: the CPUs had time enough");
+      // the same with the CPUs full, and by us: that is what it is for
+      seconds(3600, 0.02);
+      film({ cost: 16 }, 0.97);
+      assert.equal(budget.overloaded(), true);
+      assert.equal(budget.presetNow(), "ultrafast");
+    });
+  } finally { config.MEASURE = measure; }
+});
+
+test("a film falls behind because three TVs are being encoded for: those encoders are Aurora's own load as well", async () => {
+  const cpuwork = require("../src/media/cpuwork");
+  const { EventEmitter } = require("events");
+  try {
+    await machine({ logical: 12, speed: 0.86 }, async (m) => {
+      const paused = new Set();
+      // (as remux.js registers them; it reports no progress)
+      for (let i = 0; i < 3; i++) cpuwork.viewer.track(Object.assign(new EventEmitter(), { pid: 0 }), { kind: "transcode", cost: 2.4, idle: () => paused.has(i) });
+      B.sampleCpu();
+      for (const c of m.cpu) { c.times.user += 950; c.times.idle += 50; }
+      const film = { cost: 1.23 };
+      for (let s = 0; s <= 20; s += 2) { budget.progress(film, s * 0.7, true); m.tick(2000); }
+      assert.equal(budget.overloaded(), true, "the next viewer would make all four stutter");
+      assert.equal(m.shed.length, 1);
+      const all = budget.ownShare();
+      for (let i = 0; i < 3; i++) paused.add(i); // far enough ahead of their TVs, stopped
+      assert.ok(all - budget.ownShare() > 0.6);
+    });
+  } finally { cpuwork._internals._reset(); }
+});
+
+test("a server that may use two of the machine's sixteen CPUs, and uses both: that is a busy machine, not an idle one", async () => {
+  await machine({ logical: 16, speed: 0.86 }, async (m) => {
+    B.deps.logical = () => 2; // (a container, a service with CPUQuota=, an affinity mask)
+    B.sampleCpu();
+    const film = { cost: 3 };
+    for (let s = 0; s <= 24; s += 2) {
+      budget.progress(film, s * 0.55, true);
+      for (const c of m.cpu) { c.times.user += 250; c.times.idle += 1750; } // two of sixteen
+      m.tick(2000);
+    }
+    assert.equal(budget.presetNow(), "ultrafast");
+    assert.equal(budget.overloaded(), true);
+    assert.equal(m.shed.length, 1, "the background work is set aside for the film");
+  });
+});
+
+test("the slowest encoders of all, whose next stretch takes longer than the half minute that is looked at, are seen to be behind", async () => {
+  await machine({ logical: 4, speed: 0.5 }, async (m) => {
+    B.sampleCpu();
+    // two 4K HDR films with a keyframe every ten seconds, each made at a quarter of its own speed
+    const films = [{ cost: 4 }, { cost: 4 }];
+    for (let made = 0; made <= 40; made += 10) {
+      for (const c of m.cpu) { c.times.user += 40 * 1000; }
+      m.tick(40 * 1000);
+      for (const f of films) budget.progress(f, made, true);
+    }
+    assert.equal(budget.presetNow(), "ultrafast", "the next one is started at the faster preset");
+    assert.equal(budget.overloaded(), true);
+    assert.ok(m.shed.length > 0);
+  });
+  // one that ran ahead of its reader, was stopped for a minute and is waited on again is not behind
+  await machine({ logical: 4, speed: 0.5 }, async (m) => {
+    B.sampleCpu();
+    const film = { cost: 1.23 };
+    budget.progress(film, 0, true);
+    m.tick(8 * 1000);
+    budget.progress(film, 20, false);
+    for (const c of m.cpu) { c.times.user += 60 * 1000; }
+    m.tick(60 * 1000);
+    budget.progress(film, 30, true);
+    assert.equal(budget.presetNow(), "superfast");
     assert.equal(budget.overloaded(), false);
   });
 });

@@ -127,8 +127,8 @@ function PasswordForm({me, signedIn, open}: {me: Profile; signedIn: boolean; ope
           style={s.forgot}
         />
       ) : null}
-      {forgot ? <Text style={type.small}>You are signed in here, so a new password is enough. Your other devices will be signed out.</Text> : null}
       <Field ref={has ? second : first} label="New password" value={fresh} onChangeText={t => (setFresh(t), setBad(''))} error={bad} {...secret} autoComplete="new-password" returnKeyType="done" submitBehavior="submit" onSubmitEditing={save} style={s.next} />
+      {has ? <Text style={type.small}>{`${forgot ? 'You are signed in here, so a new password is enough. ' : ''}Your TV and your other devices will then ask you to sign in again.`}</Text> : null}
       <Stack style={s.acts}>
         <Btn primary label="Save" uiId="profile.save" busy={busy} onPress={save} />
         {has && open ? <Btn quiet label="Remove password" disabled={busy} onPress={drop} /> : <CloseBtn label="Cancel" />}

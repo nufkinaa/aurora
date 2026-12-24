@@ -54,6 +54,19 @@ test("a timestamp formats the same as the string it came from", () => {
   assert.ok(ui.fmtAirDate(Date.parse(isoDate)).length > 0);
 });
 
+test("a plain date is that day west of Greenwich too, as in the calendar; a moment is the day it falls on there", () => {
+  const was = process.env.TZ;
+  process.env.TZ = "America/New_York";
+  try {
+    assert.match(ui.fmtAirDate("1994-09-22T00:00:00.000Z"), /22/);
+    assert.match(ui.fmtAirDate("2022-01-01"), /1.*2022/);
+    assert.match(ui.fmtAirDate("1994-09-22T01:00:00.000Z"), /21/); // (21:00 on the 21st)
+    assert.equal(ui.airDay("2027-01-01T00:00:00.000Z").toLocaleDateString("en", { weekday: "long" }), "Friday");
+  } finally {
+    if (was === undefined) delete process.env.TZ; else process.env.TZ = was;
+  }
+});
+
 // ---------- a season read as a whole ----------
 
 const season = (...episodes) =>

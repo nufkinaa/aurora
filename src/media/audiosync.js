@@ -71,8 +71,9 @@ const fft = (re, im, inverse = false) => {
 };
 
 // c[lag] = sum_t a[t] * b[t + lag], lag in [-maxLag, maxLag] -> Float64Array
-// (index lag + maxLag). Linear (zero padded), by FFT.
-const xcorr = (a, b, maxLag, bSpec = null) => {
+// (index lag + maxLag). Linear (zero padded), by FFT. `a2`: a second signal against
+// the same b, in the same two transforms (answered as c2).
+const xcorr = (a, b, maxLag, bSpec = null, a2 = null) => {
   let n = 1;
   while (n < Math.max(a.length, b.length) + maxLag + 1) n <<= 1;
   let Bre;
@@ -87,8 +88,9 @@ const xcorr = (a, b, maxLag, bSpec = null) => {
   const re = new Float64Array(n);
   const im = new Float64Array(n);
   re.set(a);
+  if (a2) for (let i = 0; i < a2.length; i++) im[i] = -a2[i];
   fft(re, im);
-  // conj(A) * B
+  // conj(A) * B: with a - i*a2 going in, c + i*c2 comes out (both are real)
   for (let k = 0; k < n; k++) {
     const r = re[k] * Bre[k] + im[k] * Bim[k];
     const i = re[k] * Bim[k] - im[k] * Bre[k];
@@ -96,9 +98,12 @@ const xcorr = (a, b, maxLag, bSpec = null) => {
     im[k] = i;
   }
   fft(re, im, true);
-  const out = new Float64Array(2 * maxLag + 1);
-  for (let lag = -maxLag; lag <= maxLag; lag++) out[lag + maxLag] = re[(lag + n) % n] / n;
-  return { c: out, spec: { n, re: Bre, im: Bim } };
+  const read = (x) => {
+    const out = new Float64Array(2 * maxLag + 1);
+    for (let lag = -maxLag; lag <= maxLag; lag++) out[lag + maxLag] = x[(lag + n) % n] / n;
+    return out;
+  };
+  return { c: read(re), c2: a2 ? read(im) : null, spec: { n, re: Bre, im: Bim } };
 };
 
 // ---------- the two signals ----------
@@ -147,11 +152,12 @@ const norm = (x) => { let s = 0; for (let i = 0; i < x.length; i++) s += x[i] * 
 // median and a robust spread of an array (sampled for speed)
 const robust = (x, skipFrom = -1, skipTo = -1) => {
   const step = Math.max(1, Math.floor(x.length / 4000));
-  const v = [];
-  for (let i = 0; i < x.length; i += step) if (i < skipFrom || i > skipTo) v.push(x[i]);
-  v.sort((p, q) => p - q);
+  const all = new Float64Array(Math.ceil(x.length / step));
+  let n = 0;
+  for (let i = 0; i < x.length; i += step) if (i < skipFrom || i > skipTo) all[n++] = x[i];
+  const v = all.subarray(0, n).sort(); // (a typed array sorts by number, several times faster)
   const med = v[Math.floor(v.length / 2)] || 0;
-  const dev = v.map((y) => Math.abs(y - med)).sort((p, q) => p - q);
+  const dev = v.map((y) => Math.abs(y - med)).sort();
   const mad = dev[Math.floor(dev.length / 2)] || 0;
   return { med, sd: Math.max(1e-9, mad * 1.4826) };
 };
@@ -209,16 +215,21 @@ const globalAlign = (speech, cues, { maxShift = 600, scales = SCALES } = {}) => 
   const sp40 = centred(decimate(speechSignal(speech), COARSE));
   const n40 = sp40.length;
   const maxLag = Math.min(Math.round(maxShift / (HOP * COARSE)), n40);
-  let spec = null;
+  const spn40 = norm(sp40);
   const byScale = [];
-  for (const scale of scales) {
-    const mask = centred(cueMask(cues, n40, scale, HOP * COARSE));
-    const mn = norm(mask);
-    if (!(mn > 0)) continue;
-    const r = xcorr(mask, sp40, maxLag, spec);
-    spec = r.spec;
-    const c = r.c;
-    const den = mn * norm(sp40) || 1;
+  const masks = scales
+    .map((scale) => ({ scale, mask: centred(cueMask(cues, n40, scale, HOP * COARSE)) }))
+    .map((m) => ({ ...m, mn: norm(m.mask) }))
+    .filter((m) => m.mn > 0);
+  let spec = null;
+  for (let k = 0; k < masks.length; k += 2) { // two ratios in one go
+    const two = xcorr(masks[k].mask, sp40, maxLag, spec, masks[k + 1] ? masks[k + 1].mask : null);
+    spec = two.spec;
+    masks[k].c = two.c;
+    if (masks[k + 1]) masks[k + 1].c = two.c2;
+  }
+  for (const { scale, mn, c } of masks) {
+    const den = mn * spn40 || 1;
     let best = 0;
     for (let i = 1; i < c.length; i++) if (c[i] > c[best]) best = i;
     const peak = c[best] / den;
@@ -332,7 +343,22 @@ const piecewise = (speech, cues, { range = 300, penalty = null, minCues = MIN_CU
   const a = cues.map((c) => Math.round(c.start / HOP));
   const b = cues.map((c) => Math.max(Math.round(c.start / HOP) + 1, Math.round(c.end / HOP)));
   const score = (i, f) => sum(a[i] + f, b[i] + f); // f: offset in frames
-  const gscore = (i, f) => at(b[i] + f) - at(a[i] + f);
+  // at(x) written out for every x a line of the film can reach: the windows below ask
+  // for it tens of millions of times
+  const reach = K * STEP;
+  const pad = reach + 1000;
+  const E = new Float64Array(p.length + 2 * pad + 1);
+  for (let x = 0; x < E.length; x++) E[x] = at(x - pad);
+  // curve[d] += line i's plain score at (d - K) * STEP
+  const addLine = (curve, i) => {
+    const a0 = a[i] - reach;
+    const b0 = b[i] - reach;
+    if (a0 + pad >= 0 && b[i] + reach + pad < E.length) {
+      for (let d = 0, x = a0 + pad, y = b0 + pad; d < W; d++, x += STEP, y += STEP) curve[d] += E[y] - E[x];
+    } else {
+      for (let d = 0; d < W; d++) curve[d] += at(b0 + d * STEP) - at(a0 + d * STEP); // (a line far outside the film)
+    }
+  };
   // 1. windows (the plain score: a window of 60 lines has evidence enough)
   const proposals = [];
   for (const size of WIN_SIZES) {
@@ -343,7 +369,7 @@ const piecewise = (speech, cues, { range = 300, penalty = null, minCues = MIN_CU
       // (the short windows only near the two ends, where long ones are few)
       if (size < WIN_SIZES[0] && w0 >= 90 && w1 <= n - 90) continue;
       const curve = new Float64Array(W);
-      for (let i = w0; i < w1; i++) for (let d = 0; d < W; d++) curve[d] += gscore(i, (d - K) * STEP);
+      for (let i = w0; i < w1; i++) addLine(curve, i);
       const { z, at: best } = peakZ(curve, null, 30, 10);
       // (a peak at the very edge of the range is the edge, not an offset)
       if (z >= WIN_Z && Math.abs(best - K) < K - 30) proposals.push({ d: best - K, z, w0, w1 });

@@ -16,7 +16,8 @@ jest.mock('../../src/remote/playItem', () => ({playerParams: (a: unknown) => a})
 jest.mock('../../src/overlay', () => ({overlayOpen: () => false, closeOverlay: () => {}}));
 
 import {AppState, NativeModules} from 'react-native';
-import {overHome, playItemOnTv} from '../../src/remote/open';
+import {noteRail} from '../../src/focus';
+import {goHomeOnTv, overHome, playItemOnTv} from '../../src/remote/open';
 import {MSG} from '../../src/remote/protocol';
 
 type Listener = (s: string) => void;
@@ -95,4 +96,18 @@ test("an entry of the TV's own home screen opens over Home wherever Aurora was l
   jest.advanceTimersByTime(20);
   expect(open).toHaveBeenCalledTimes(2);
   mockAt = {name: 'Home'};
+});
+
+test("the phone's Home key on Home shuts the menu that is open there; from another page it goes to Home", () => {
+  const shut = jest.fn();
+  noteRail(true, null, shut);
+  expect(goHomeOnTv()).toBe(true);
+  expect(shut).toHaveBeenCalledTimes(1);
+  expect(mockDispatch).not.toHaveBeenCalled();
+  mockAt = {name: 'Search'};
+  goHomeOnTv();
+  expect(mockDispatch).toHaveBeenCalledWith({type: 'popToTop'});
+  expect(shut).toHaveBeenCalledTimes(1); // (the menu goes with its page)
+  mockAt = {name: 'Home'};
+  noteRail(false);
 });

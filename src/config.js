@@ -2,6 +2,7 @@
 const fs = require("fs");
 const path = require("path");
 const { exec, execSync } = require("child_process");
+const textOf = require("./lib/textof");
 
 const ROOT = path.join(__dirname, "..");
 // Where config.json, .env and data/ live: beside the code, or in AURORA_HOME
@@ -15,7 +16,7 @@ for (const dir of [DATA_DIR, CACHE_DIR]) require("./lib/util").makeDir(dir);
 // Secrets live in .env (gitignored): plain KEY=VALUE lines, # comments. Real
 // environment variables win over the file.
 try {
-  for (const line of fs.readFileSync(path.join(HOME, ".env"), "utf-8").split(/\r?\n/)) {
+  for (const line of textOf(fs.readFileSync(path.join(HOME, ".env"))).split(/\r?\n/)) {
     if (/^\s*#/.test(line)) continue;
     const m = line.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$/);
     if (!m) continue;
@@ -26,7 +27,7 @@ try {
 
 let userConfig = {};
 try {
-  userConfig = JSON.parse(fs.readFileSync(path.join(HOME, "config.json"), "utf-8"));
+  userConfig = JSON.parse(textOf(fs.readFileSync(path.join(HOME, "config.json"))));
 } catch (err) {
   console.warn("config.json missing or invalid, using defaults:", err.message);
 }
@@ -254,13 +255,13 @@ module.exports = {
     ? userConfig.authMode
     : "open",
   // What kind of disk a library root is, when the OS's answer is wrong or
-  // missing (lib/disktype.js): { "<path prefix>": "hdd" | "ssd" | "network" }.
+  // missing (lib/disktype.js): { "<folder>": "hdd" | "ssd" | "network" }.
   DISK_TYPES: userConfig.diskTypes && typeof userConfig.diskTypes === "object" ? userConfig.diskTypes : null,
   // Hardware video encoding for the quality ladder (media/hwenc.js): "auto" (a card
   // whose boot check passed and whose picture was measured as good as the CPU's, while
   // a session is free), "on" (any card whose check passed) or "off". The admin's
   // setting outranks it.
-  HW_ENCODE: userConfig.hwEncode || "auto",
+  HW_ENCODE: userConfig.hwEncode ?? "auto",
   // How many hardware encodes at once (the card's driver has its own limit;
   // other programs may use some). Unset: what the boot check opened at once.
   HW_ENCODE_SESSIONS: userConfig.hwEncodeSessions || null,

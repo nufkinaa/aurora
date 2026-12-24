@@ -14,11 +14,12 @@ const router = express.Router();
 
 // Who is asking: the session's profile in closed mode (any other is refused), else
 // the profile id the client names.
-const viewerFor = (req, profileId) => {
+// (`acts`: it is about to do something in that name, which takes what their profile takes)
+const viewerFor = (req, profileId, acts = false) => {
   const authz = require("../lib/authz");
   const profiles = require("../profiles");
   const named = String(profileId || "").slice(0, 24);
-  if (named && !authz.profileAllowed(req, named)) return { refused: true };
+  if (named && !(acts ? authz.mayActAs(req, named) : authz.profileAllowed(req, named))) return { refused: true };
   const id = authz.askerId(req, named);
   const p = id ? profiles.list().find((x) => x.id === id) : null;
   return { id: p ? p.id : null, name: p ? p.name : null };
@@ -48,7 +49,7 @@ router.get("/api/replace/:id/sources", async (req, res) => {
 
 router.post("/api/replace/:id", async (req, res) => {
   const b = req.body || {};
-  const viewer = viewerFor(req, b.profile);
+  const viewer = viewerFor(req, b.profile, true);
   if (viewer.refused) return notYours(res);
   const r = await replace.request(req.params.id, viewer, {
     reason: b.reason, note: b.note, source: b.source, context: b.context,
@@ -60,7 +61,7 @@ router.post("/api/replace/:id", async (req, res) => {
 router.post("/api/replace/:id/cancel", (req, res) => {
   const b = req.body || {};
   const admin = realtime.isAdmin(req);
-  const viewer = viewerFor(req, b.profile);
+  const viewer = viewerFor(req, b.profile, true);
   if (viewer.refused && !admin) return notYours(res);
   const r = replace.cancel(req.params.id, viewer, { admin });
   res.status(r.status).json(r.body);

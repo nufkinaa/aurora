@@ -16,7 +16,7 @@ import {colors, radius, space, type} from '../theme';
 
 const PIC = 116;
 type Ids = {play: string; list: string; more: string; open: string};
-const SEARCH: Ids = {play: 'search.best.play', list: 'search.best.mylist', more: 'search.best.more', open: 'search.best.open'};
+const SEARCH: Ids = {play: 'search.best.play', list: 'search.best.mylist', more: 'search.best.more', open: 'search.best.open'}; // uiId
 
 type Props = {
   item: HeroItem;

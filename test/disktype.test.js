@@ -13,7 +13,7 @@ const settle = () => new Promise((r) => setTimeout(r, 20));
 
 test("read pattern by kind: big reads in turns only on a spinning disk; an SSD as before", () => {
   assert.deepEqual(diskread.policyFor("hdd"), { read: 1024 * 1024, limit: 2 });
-  assert.equal(diskread.policyFor("ssd"), null, "the plain reader");
+  assert.deepEqual(diskread.policyFor("ssd"), { read: 512 * 1024, limit: null }, "no turns");
   assert.deepEqual(diskread.policyFor("network"), { read: 512 * 1024, limit: 4 });
   assert.deepEqual(diskread.policyFor("unknown"), { read: 512 * 1024, limit: 4 });
   assert.deepEqual(diskread.policyFor(undefined), diskread.policyFor("unknown"));
@@ -43,6 +43,27 @@ test("Windows: asked once per drive, in the background; a UNC path is a share", 
   dt.kindFor("\\\\nas\\films\\a.mkv", 0);
   await settle();
   assert.equal(dt.kindFor("\\\\nas\\films\\b.mkv", 0), "network");
+});
+
+test("Windows: a question that got no answer in time is asked again ten minutes later, not once per start", async (t) => {
+  deps.platform = () => "win32";
+  const answers = [null, "HDD|SATA|Disk", "SSD|SATA|Disk"];
+  let asked = 0;
+  deps.powershell = async () => answers[asked++];
+  const now = Date.now;
+  t.after(() => { Date.now = now; });
+  dt.kindFor("E:\\films\\a.mkv", 0);
+  await settle();
+  assert.equal(dt.kindFor("E:\\films\\a.mkv", 0), "unknown");
+  assert.equal(asked, 1, "not for every read");
+  Date.now = () => now() + 11 * 60 * 1000;
+  dt.kindFor("E:\\films\\a.mkv", 0);
+  await settle();
+  assert.equal(dt.kindFor("E:\\films\\a.mkv", 0), "hdd");
+  Date.now = () => now() + 60 * 60 * 1000;
+  assert.equal(dt.kindFor("E:\\films\\a.mkv", 0), "hdd");
+  await settle();
+  assert.equal(asked, 2, "known: not asked again");
 });
 
 test("Linux: rotational of the device (or its disk, for a partition); network mounts", async () => {
@@ -88,4 +109,21 @@ test("config overrides the OS, by the longest matching prefix", async () => {
   assert.equal(dt.kindFor("/media/films/a.mkv", 1), "hdd");
   assert.equal(dt.kindFor("/media/other/a.mkv", 2), "ssd");
   assert.equal(dt._internals.fromOverride("/bad/x"), null, "an unknown kind is ignored");
+  deps.overrides = () => ({ "/media": "HDD", "/srv": "Ssd" }); // (as Windows and disk makers write it)
+  assert.equal(dt.kindFor("/media/films/a.mkv", 1), "hdd");
+  assert.equal(dt.kindFor("/srv/a.mkv", 2), "ssd");
+});
+
+test("config names a folder: its neighbour with a longer name is another disk, and Windows takes either slash", () => {
+  const { fromOverride } = dt._internals;
+  deps.platform = () => "linux";
+  deps.overrides = () => ({ "/mnt/disk1": "hdd", "/": "ssd" });
+  assert.equal(fromOverride("/mnt/disk1/Film/a.mkv").kind, "hdd");
+  assert.equal(fromOverride("/mnt/disk1").kind, "hdd", "the folder itself");
+  assert.equal(fromOverride("/mnt/disk10/Film/a.mkv").kind, "ssd");
+  deps.platform = () => "win32";
+  for (const said of ["E:/", "E:\\", "e:"]) {
+    deps.overrides = () => ({ [said]: "hdd" });
+    assert.deepEqual(fromOverride("E:\\Movies\\Film\\a.mkv"), { kind: "hdd", why: `set in config for ${said}` });
+  }
 });

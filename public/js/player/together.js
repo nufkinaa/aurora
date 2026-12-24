@@ -24,7 +24,8 @@ export const addTogether = (player) => {
   overlay.append(waitLine, reactLayer, tapJoin);
 
   // Shared remote: our play / pause / seek goes to the others; theirs lands
-  // here. `partyEcho` mutes the video events our own remote-apply causes.
+  // here (`party: true`: it goes nowhere from here). `partyEcho`: until when what the player does
+  // by itself may only be the echo of that.
   const partyCode = (location.hash.match(/[?&]party=([A-Za-z0-9]{4,6})/) || [])[1] || null;
   player.partyEcho = 0;
   player.partySync = null;
@@ -43,6 +44,7 @@ export const addTogether = (player) => {
   // and committed seeks. Not the raw video events, which the player's own restarts fire all the
   // time. The echo mute does not apply: a press right after someone else's is still a press.
   player.partyUser = (playing) => {
+    player.partyStands = false;
     if (!inParty()) return;
     sendPartyState(playing, effTime(), playing ? "play" : "pause");
   };
@@ -54,13 +56,24 @@ export const addTogether = (player) => {
   const heavyStream = () => player.usingTranscode || isTorrent;
   const partyTarget = (st) => targetOf(st, serverNow());
   player.partyStartTimer = null;
+  // Its film stands for the others only: they wait for somebody, or a start together is on its way.
+  player.partyStands = false;
+  // The party is over for this one: such a film goes on.
+  const free = () => {
+    clearTimeout(player.partyStartTimer);
+    clearTimeout(player.partyLandTimer);
+    tapJoin.classList.add("hidden");
+    partyBuffering = false;
+    if (player.partyStands && !document.hidden) video.play().catch(() => {});
+    player.partyStands = false;
+  };
   // The browser may refuse a play no one pressed (iPhones, mostly): a big
   // "Tap to join in" that starts the film where the party is.
   player.tapJoinPress = () => {
     tapJoin.classList.add("hidden");
     video.play().then(() => {
       const st = party.current && party.current.state;
-      if (st && st.playing && Math.abs(effTime() - partyTarget(st)) > 0.3) seekTo(partyTarget(st));
+      if (st && st.playing && Math.abs(effTime() - partyTarget(st)) > 0.3) seekTo(partyTarget(st), { party: true });
     }).catch(() => tapJoin.classList.remove("hidden"));
   };
   const partyPlay = () => {
@@ -82,13 +95,15 @@ export const addTogether = (player) => {
     }
     clearTimeout(player.partyStartTimer);
     showWaiting(st.kind === "wait" ? st.waiting : null);
+    if (st.kind === "wait" && partyBuffering) partyHeld = true;
     const lead = startsIn(st, serverNow());
+    player.partyStands = st.kind === "wait" || (st.playing && lead > 0);
     if (st.playing && lead > 0) {
       // a start together: at the frame now, moving when the clock gets there
       player.partyEcho = Date.now() + lead + 1500;
       if (!video.paused) video.pause();
-      if (Math.abs(effTime() - st.position) > (heavy ? 3 : 0.05)) seekTo(st.position);
-      player.partyStartTimer = setTimeout(partyPlay, lead);
+      if (Math.abs(effTime() - st.position) > (heavy ? 3 : 0.05)) seekTo(st.position, { party: true });
+      player.partyStartTimer = setTimeout(() => { player.partyStands = false; partyPlay(); }, lead);
     } else {
       player.partyEcho = Date.now() + 1500;
       const target = partyTarget(st);
@@ -99,7 +114,7 @@ export const addTogether = (player) => {
         : st.kind === "sync" ? (heavy ? SYNC.farOverHeavy : SYNC.farOver)
         : heavy ? SYNC.alignOverHeavy : st.playing ? SYNC.alignOver : 0.05;
       // (a moving film lands a hair ahead: the seek itself takes a moment)
-      if (Math.abs(effTime() - target) > tol) seekTo(target + (st.playing && !heavy ? SYNC.seekLead : 0));
+      if (Math.abs(effTime() - target) > tol) seekTo(target + (st.playing && !heavy ? SYNC.seekLead : 0), { party: true });
       // joining is "sync once": one more look when the landing has settled,
       // which also learns how long this device's seeks take
       if (st.rejoined && st.playing) landCheck(1);
@@ -141,6 +156,7 @@ export const addTogether = (player) => {
   };
   const leave = (words, opts) => {
     leaveParty(opts);
+    free();
     paintParty();
     player.closePanel();
     player.note(words);
@@ -155,9 +171,13 @@ export const addTogether = (player) => {
     }
     if (player.panelOpen("together")) player.paintPanel();
   };
-  const startParty = async (to) => {
+  // (left before the answer: the place is given back)
+  const goOut = () => leaveParty({ handover: party.role === "host" && party.current.members.length > 1 });
+  let making = null; // (pressed twice: the same party)
+  const startParty = (to) => making || (making = (async () => {
     try {
       await createParty(partySnapshotOf(item), to);
+      if (player.exited) return void goOut();
       track("feat", { f: "party_start" });
       // the party starts from where we are, in our state
       sendPartyState(!video.paused, effTime(), "sync");
@@ -166,8 +186,8 @@ export const addTogether = (player) => {
     } catch (e) {
       player.note(`That didn't work. ${e.message}`);
       return false;
-    }
-  };
+    } finally { making = null; }
+  })());
   // The people one picks hear of it at once; it is nobody else's business.
   const askIn = () => askTogether(item, {
     here: party.current ? party.current.members.map((m) => m.profileId) : [],
@@ -215,10 +235,7 @@ export const addTogether = (player) => {
     onPartyReact(showReaction),
     onPartyEnded(() => {
       paintParty();
-      clearTimeout(player.partyStartTimer);
-      clearTimeout(player.partyLandTimer);
-      tapJoin.classList.add("hidden");
-      partyBuffering = false;
+      free();
     }),
     // The host moved to another title (Up next, mostly): follow it, party intact.
     onPartyItem(({ item: next, party: p, moved }) => {
@@ -247,10 +264,12 @@ export const addTogether = (player) => {
     backInParty(); // (followed after it was put away)
   } else if (partyCode) {
     const tryJoin = async () => {
+      if (player.exited) return;
       try {
         const p = await joinParty(partyCode);
+        if (player.exited) return goOut();
         paintParty();
-        player.note(p.host ? `You are watching with ${p.host.name}` : "You are watching together");
+        player.note(p.host && party.role !== "host" ? `You are watching with ${p.host.name}` : "You are watching together");
         landWhenReady(() => applyPartyState(landing(party.current || p), false));
       } catch (e) {
         player.note(`Joining didn't work. ${e.message}`);
@@ -265,7 +284,7 @@ export const addTogether = (player) => {
   // not while the party waits or a start together is pending. (Every second until it has begun.)
   let ticks = 0;
   player.partySync = setInterval(() => {
-    if (!inParty() || (party.current.state && party.current.state.playing && ++ticks % 3) || video.paused || party.role !== "host" || partyBuffering) return;
+    if (!inParty() || player.keepParty || (party.current.state && party.current.state.playing && ++ticks % 3) || video.paused || party.role !== "host" || partyBuffering) return;
     if (video.seeking || video.readyState < 3 || player.pendingSeek != null) return;
     const st = party.current.state;
     // (a party that has not begun begins with it: made from the title's page, or on to the next episode)
@@ -303,11 +322,12 @@ export const addTogether = (player) => {
       // behind by d after a seek that aimed a lead ahead: aim d further
       const lead = heavy ? 0 : Math.min(1.5, Math.max(0, SYNC.seekLead - drift));
       player.partyEcho = Date.now() + 1500;
-      seekTo(partyTarget(st) + lead);
+      seekTo(partyTarget(st) + lead, { party: true });
       landCheck(round + 1);
     }, 2500);
   }
   let partyBuffering = false; // we told the party we are loading
+  let partyHeld = false; // …and they waited for it
   let partyBufferSince = 0;
   let partyStall = 0;
   let partyLastT = -1;
@@ -330,6 +350,8 @@ export const addTogether = (player) => {
       if (readyToGo({ readyState: video.readyState, ahead, heavy: heavyStream(), ended: video.ended, waitedMs: now - partyBufferSince })) {
         partyBuffering = false;
         sendPartyBuffering(false, t);
+        // (they have gone on without it meanwhile: to where they are now)
+        if (partyHeld && st.playing) applyPartyState(landing(party.current), false);
       }
       return;
     }
@@ -347,6 +369,7 @@ export const addTogether = (player) => {
     if (partyStall >= SYNC.stallTicks) {
       partyStall = 0;
       partyBuffering = true;
+      partyHeld = false;
       partyBufferSince = now;
       sendPartyBuffering(true, t);
       return;
@@ -360,7 +383,7 @@ export const addTogether = (player) => {
     if (d.act === "seek") {
       partyLastFix = now;
       player.partyEcho = now + 4000; // let the jump land before looking again
-      seekTo(partyTarget(st) + (heavy ? 0 : SYNC.seekLead));
+      seekTo(partyTarget(st) + (heavy ? 0 : SYNC.seekLead), { party: true });
     }
   }, SYNC.tickMs);
 };

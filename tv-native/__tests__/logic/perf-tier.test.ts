@@ -1,4 +1,5 @@
 // How long Home's first trailer waits for the box to be judged (perfTier.ts): a smooth one is known within a second.
+export {};
 const at = {step: 16, now: 0, queue: [] as ((t: number) => void)[]};
 (globalThis as any).requestAnimationFrame = (fn: (t: number) => void) => at.queue.push(fn);
 const frames = (n: number, ms = 16) => {

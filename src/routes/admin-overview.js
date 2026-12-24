@@ -44,26 +44,54 @@ router.get("/api/admin/home", answer(async () => ({
 router.get("/api/admin/activity", answer(() => require("../lib/activity").gather()));
 
 // ---------- the library, one line per title ----------
+// Everybody's rows. A title is watched as a title, whichever of its files was played and
+// whatever that file was called then: profiles.js keeps a row per title, and a file's own row
+// counts where nobody knows the title's IMDb id (a film's newest, when it has several files).
+// `at`: under what a file's title is found; `filesOf`: a film with its other versions.
+const everybody = () => {
+  const keys = require("../media/identity").ensureStamped();
+  const versions = new Map();
+  const film = new Map(); // another version of it -> the film
+  for (const m of scanner.index.movies) {
+    if (!m.copies) continue;
+    versions.set(m.id, [m.id, ...m.copies]);
+    for (const c of m.copies) film.set(c, m.id);
+  }
+  const at = (id) => keys.get(id) || film.get(id) || id;
+  const filesOf = (id) => versions.get(id) || [id];
+  const newer = (a, b) => (!a || (b && (b.updatedAt || 0) > (a.updatedAt || 0)) ? b : a);
+  const people = profiles.list().map((p) => {
+    profiles.getTitleRow(p.id, ""); // (files every row under its title first)
+    const { titles, progress } = profiles.stateOf(p.id);
+    return {
+      p,
+      row: (k) => titles[k] || (versions.has(k) ? versions.get(k).map((f) => progress[f]).reduce(newer) : progress[k]),
+      // (a stream's key is no library id)
+      all: () => [...Object.keys(titles), ...new Set(Object.keys(progress).filter((id) => id.length < 40 && !keys.has(id)).map(at))],
+    };
+  });
+  return { people, at, filesOf };
+};
 // "Is it safe to delete?", by library id: how many finished it, how many are
 // part-way through it, when it was last finished, whether it is playing now.
 // (`ids`: only these are asked about, not everything everybody ever watched)
 const marksOf = (ids = null) => {
+  const { people, at, filesOf } = everybody();
+  const asked = ids && new Set([...ids].map(at));
   const all = new Map();
-  const note = (id, x) => {
-    if (!x) return;
-    let m = all.get(id);
-    if (!m) all.set(id, m = { watched: 0, midway: 0, lastWatched: 0 });
-    if (x.finished) { m.watched++; if (x.updatedAt > m.lastWatched) m.lastWatched = x.updatedAt; }
-    else if (x.position > 60) m.midway++;
-  };
-  for (const p of profiles.list()) {
-    const prog = profiles.getProgress(p.id) || {};
-    if (ids) for (const id of ids) note(id, prog[id]);
-    else for (const id of Object.keys(prog)) if (id.length < 40) note(id, prog[id]); // (a stream's key is no library id)
+  for (const { row, all: every } of people) {
+    for (const k of asked || every()) {
+      const x = row(k);
+      if (!x) continue;
+      let m = all.get(k);
+      if (!m) all.set(k, m = { watched: 0, midway: 0, lastWatched: 0 });
+      if (x.finished) { m.watched++; if (x.updatedAt > m.lastWatched) m.lastWatched = x.updatedAt; }
+      else if (x.position > 60) m.midway++;
+    }
   }
   return (id) => {
-    const m = all.get(id);
-    return { watched: m ? m.watched : 0, midway: m ? m.midway : 0, lastWatched: m ? m.lastWatched : 0, playing: inuse.streamingNow(id) };
+    const m = all.get(at(id));
+    return { watched: m ? m.watched : 0, midway: m ? m.midway : 0, lastWatched: m ? m.lastWatched : 0, playing: filesOf(id).some((f) => inuse.streamingNow(f)) };
   };
 };
 const sizeOf = (list) => list.reduce((n, x) => n + (x.sizeBytes || 0), 0);
@@ -106,13 +134,14 @@ router.get("/api/admin/titles", answer((req) => {
 
 // Everyone who finished it or is part-way: the newest first, one row a person.
 const watchersOf = (ids) => {
+  const { people, at } = everybody();
+  const asked = new Map(ids.map(([id, about]) => [at(id), about]));
   const rows = [];
-  for (const p of profiles.list()) {
-    const prog = profiles.getProgress(p.id) || {};
+  for (const { p, row } of people) {
     let done = 0;
     let last = null;
-    for (const [id, about] of ids) {
-      const x = prog[id];
+    for (const [k, about] of asked) {
+      const x = row(k);
       if (!x) continue;
       if (x.finished) done++;
       else if (!((x.position || 0) > 60)) continue;
@@ -141,7 +170,7 @@ const fileOf = (id) => {
   const e = scanner.resolve(id);
   return e && e.path ? path.basename(e.path) : null;
 };
-const qualityOf = (x) => (x.height ? require("../media/copies").qualityOf(x.height, "", null) : null);
+const qualityOf = (x) => (x.height ? require("../media/copies").qualityOf(x.height, "", null, x.width) : null);
 
 router.get("/api/admin/titles/:id", answer(async (req) => {
   const id = String(req.params.id);

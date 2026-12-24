@@ -7,6 +7,36 @@ const assert = require("node:assert");
 const { cacheKey, isNewRelease, isFullPage, PAGE_SIZE, NEW_SPAN } =
   require("../src/media/discover")._internals;
 
+// ---------- a search is kept under its own words ----------
+
+test("two searches in Hebrew are two searches, one after the other and side by side", async () => {
+  const discover = require("../src/media/discover");
+  const shows = { "שטיסל": "Shtisel", "פאודה": "Fauda", "טהרן": "Tehran", "כיפת ברזל": "Iron Dome", "दीवाना": "Deewana", "दीवानी": "Deewani" };
+  const asked = [];
+  discover._internals.setFetchJson(async (url) => {
+    const q = decodeURIComponent((/[?&]q=([^&]+)/.exec(url) || [])[1] || "");
+    if (/tvmaze/.test(url)) { asked.push(q); return [{ show: { name: shows[q], image: { medium: "https://static.tvmaze.com/a.jpg" } } }]; }
+    return /wikipedia/.test(url) ? { query: { search: [] } } : { metas: [] };
+  });
+  try {
+    const first = await discover.search("שטיסל");
+    assert.deepStrictEqual(first.shows.map((s) => s.title), ["Shtisel"]);
+    assert.strictEqual(discover.searchCached("פאודה"), null, "the answer to another name is not this one's");
+    const second = await discover.search("פאודה");
+    assert.deepStrictEqual(second.shows.map((s) => s.title), ["Fauda"]);
+    const both = await Promise.all([discover.search("טהרן"), discover.search("כיפת ברזל")]);
+    assert.deepStrictEqual(both.map((r) => r.shows[0].title), ["Tehran", "Iron Dome"]);
+    // the same words are still one search, however they are typed
+    await discover.search("  כיפת-ברזל ");
+    assert.strictEqual(asked.length, 4);
+    // (in Hindi a vowel sign is the whole difference between two names)
+    await discover.search("दीवाना");
+    assert.deepStrictEqual((await discover.search("दीवानी")).shows.map((s) => s.title), ["Deewani"]);
+  } finally {
+    discover._internals.setFetchJson(null);
+  }
+});
+
 // ---------- cache keys ----------
 
 test("New and Trending in the same genre do not share a cache key", () => {
@@ -244,6 +274,13 @@ test("Top rated: a page of Cinemeta's that did not come is asked for again, and 
   });
 });
 
+test("Top rated while Cinemeta is away: not an empty list, but one that did not come", async () => {
+  await withCinemeta(() => { throw new Error("offline"); }, async (discover) => {
+    const page = await discover.catalog({ type: "movie", category: "top" });
+    assert.deepStrictEqual(page, { items: [], page: 0, hasMore: false, failed: true });
+  });
+});
+
 test("Top rated: pages that take long are not waited for: they join the list behind, and nobody asks for them twice", async () => {
   const whole = popular(1000, () => ({}));
   let come;
@@ -260,6 +297,9 @@ test("Top rated: pages that take long are not waited for: they join the list beh
     const again = Date.now();
     await open();
     assert.ok(Date.now() - again < 200, "the second one waits for nothing");
+    // (not there within the wait: said, or whoever scrolls would go on to the page after it)
+    const none = await discover.catalog({ type: "show", category: "top", genre: "Mystery", page: 3, waiting: true });
+    assert.deepStrictEqual([none.items, none.hasMore, none.failed], [[], true, true]);
     const further = discover.catalog({ type: "show", category: "top", genre: "Mystery", page: 3, waiting: true });
     come();
     assert.strictEqual((await further).items.length, PAGE_SIZE, "who scrolls on gets what was still on its way");
@@ -288,4 +328,23 @@ test("the hero's list is Cinemeta's own, page by page", async () => {
   const asked = [];
   await withCinemeta((url) => { asked.push(url); return { metas: [] }; }, (discover) => discover.catalog({ type: "movie", category: "recent", genre: "Drama", page: 2 }));
   assert.deepStrictEqual(asked, ["https://v3-cinemeta.strem.io/catalog/movie/imdbRating/genre=Drama&skip=100.json"]);
+});
+
+test("a page Cinemeta did not give is not the end of the list", async () => {
+  const discover = require("../src/media/discover");
+  const { catalogCache, catalogStore, ratedLists, setFetchJson } = discover._internals;
+  setFetchJson(async () => { throw new Error("offline"); });
+  try {
+    for (const category of ["trending", "new", "top"]) {
+      const page = await discover.catalog({ type: "movie", category, page: 1 });
+      assert.deepStrictEqual([page.items, page.failed], [[], true], category);
+    }
+    setFetchJson(async () => ({ metas: [] }));
+    for (const category of ["trending", "top"]) assert.ok(!("failed" in (await discover.catalog({ type: "movie", category, page: 2 }))), category);
+  } finally {
+    setFetchJson(null);
+    catalogCache.clear();
+    ratedLists.clear();
+    for (const k of [...catalogStore.keys()]) catalogStore.delete(k);
+  }
 });

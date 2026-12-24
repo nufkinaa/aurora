@@ -6,8 +6,8 @@ import {TVFocusGuideView, View} from 'react-native';
 import {styles} from './Row';
 import {defer} from '../motion';
 import {isLowRam} from '../perfTier';
-import {Dir, heldWindow, mostSlid, restWindow, RowGeom, rowWindow, visibleRange} from '../rowWindow';
-import {assignSlots, outside} from '../shelfPool';
+import {At, Dir, MARGINS, MARGINS_LOW, mostSlid, mountedAt, moved, RowGeom, visibleRange} from '../rowWindow';
+import {dealSlots, newPool} from '../shelfPool';
 import AuroraRow from '../specs/AuroraRowNativeComponent';
 import theme, {useTvMetrics} from '../theme';
 
@@ -46,13 +46,12 @@ export default function Strip<T>({
   const {width} = useTvMetrics();
   const n = items.length;
   const geom: RowGeom = useMemo(() => ({step: cardW + gap, cardW, contentLeft: theme.spacing.contentLeft, right: theme.spacing.pageX, viewportW: width, lead: LEAD}), [cardW, gap, width]);
-  const [win, setWin] = useState<{from: number; to: number} | null>(null);
-  const {from, to} = win ? {from: Math.min(win.from, n), to: Math.min(win.to, n)} : restWindow(n, geom);
+  const [place, setPlace] = useState<At>(null);
+  const {from, to} = mountedAt(place, n, geom);
 
   // ---- where focus is ----
   const at = useRef(-1);
-  const count = useRef(n);
-  count.current = n;
+  const pool = useRef(newPool()).current;
   const mounted = useRef({from, to});
   mounted.current = {from, to};
   const [been, setBeen] = useState(false);
@@ -62,31 +61,22 @@ export default function Strip<T>({
       setBeen(true);
       const dir: Dir = index < at.current ? -1 : 1;
       at.current = index;
-      const see = visibleRange(index, count.current, geom);
-      const was = mounted.current;
-      const follow = () => setWin(p => heldWindow(p || was, rowWindow(index, dir, count.current, geom), dir, isLowRam() ? 9 : 12));
-      if (see.first < was.from || see.last >= was.to) follow();
+      pool.had = pool.keys[index];
+      const count = pool.keys.length;
+      const see = visibleRange(index, count, geom);
+      const follow = () => setPlace(p => moved(p, index, dir, isLowRam() ? MARGINS_LOW : MARGINS, count, geom));
+      if (see.first < mounted.current.from || see.last >= mounted.current.to) follow();
       else defer(follow);
     },
-    [geom, onFocus],
+    [geom, onFocus, pool],
   );
 
   // ---- the slots ----
-  const held = useRef<(string | null)[]>([]);
   const slots = useMemo(() => {
-    const where = new Map(items.map((it, i) => [keyOf(it), i]));
-    const on = items[at.current];
-    held.current = assignSlots(
-      held.current,
-      items.slice(from, to).map(keyOf),
-      k => {
-        const i = where.get(k);
-        return i == null ? Infinity : outside(i, from, to);
-      },
-      on ? keyOf(on) : null,
-    );
-    return held.current.map(k => (k == null ? -1 : where.get(k) ?? -1));
-  }, [items, keyOf, from, to]);
+    const keys = items.map(keyOf);
+    at.current = Math.min(at.current, keys.length - 1); // (episodes were taken off the disk)
+    return dealSlots(pool, keys, from, to, at.current);
+  }, [pool, items, keyOf, from, to]);
 
   // ---- where focus comes in: at `aim` the first time, later where it was ----
   const cards = useRef(new Map<number, Focus>()).current;
@@ -98,7 +88,7 @@ export default function Strip<T>({
       fn = el => {
         if (el) cards.set(index, el as Focus);
         else cards.delete(index);
-        if (index === aim) setTarget(el as Focus | null);
+        if (aim && index === aim && at.current < 0) setTarget(el as Focus | null);
       };
       refs.set(index, fn);
     }
@@ -114,7 +104,7 @@ export default function Strip<T>({
         {slots.map((index, slot) =>
           index < 0 ? null : (
             <View key={`slot-${slot}`} style={[styles.slot, {left: geom.contentLeft + index * geom.step}]}>
-              {render(items[index], {index, ref: refOf(index), focus: !!claim && !index, onFocus: came})}
+              {render(items[index], {index, ref: refOf(index), focus: !!claim && !been && !index, onFocus: came})}
             </View>
           ),
         )}

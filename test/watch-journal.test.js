@@ -203,6 +203,39 @@ test("a full write of profiles.json (any other change, a checkpoint) carries eve
   }
 });
 
+test("profiles.json written whole while the journal is still on its way to the disk: the journal is re-based then too", async () => {
+  const dir = tmp();
+  seed(dir);
+  const h = open(dir);
+  const real = I.aio.rename;
+  let go;
+  try {
+    I.aio.rename = async (from, to) => { if (to === jfile(dir)) await new Promise((r) => { go = r; }); return real(from, to); };
+    h.tick("ann", "film", 77);
+    while (!go) await new Promise((r) => setTimeout(r, 5));
+    I.aio.rename = real;
+    delete h.stateOf("ann").progress.film; // taken off the history at that very moment
+    h.main.save();
+    h.main.flush();
+    go();
+    await settle(h);
+    const j = read(jfile(dir));
+    assert.equal(j.base, js.md5(fs.readFileSync(pfile(dir), "utf8")), "the profiles.json that is there");
+    assert.deepEqual(j.rows, {}, "nothing left to put back");
+    // a kill now, and a start
+    h.close();
+    const again = open(dir);
+    try {
+      assert.equal(again.boot.mode, "none");
+      assert.equal(again.stateOf("ann").progress.film, undefined, "it stays off the history");
+    } finally { again.close(); }
+  } finally {
+    I.aio.rename = real;
+    h.close();
+    rm(dir);
+  }
+});
+
 test("a checkpoint: with rows waiting for CHECKPOINT_MS, the next tick has profiles.json written whole", async (t) => {
   const dir = tmp();
   seed(dir);

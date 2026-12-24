@@ -16,7 +16,7 @@ router.get("/api/discover", async (req, res) => {
 });
 
 router.get("/api/discover/search", async (req, res) => {
-  const q = (req.query.q || "").trim();
+  const q = String(req.query.q || "").trim();
   if (!q) return res.json({ movies: [], shows: [] });
   try {
     res.json(await discover.search(q, { waiting: true }));
@@ -104,9 +104,11 @@ router.get("/api/discover/similar/:type/:id", async (req, res) => {
     const similar = require("../media/similar");
     const row = await similar.similar(type, id, parseInt(req.query.tmdbId, 10) || null);
     const profileId = personalFor(req);
-    let out = { items: (row.items || []).slice(0, similar.SHOW_MAX), personalised: false };
+    // (more are known than fit on the row: a child's is cut after what is not for a child is out)
+    const items = (row.items || []).filter(req.kidsAllows || Boolean);
+    let out = { items: items.slice(0, similar.SHOW_MAX), personalised: false };
     if (profileId) {
-      try { out = require("../media/recs").personaliseSimilar(row.items || [], profileId, { limit: similar.SHOW_MAX }); } catch {}
+      try { out = require("../media/recs").personaliseSimilar(items, profileId, { limit: similar.SHOW_MAX }); } catch {}
     }
     res.json({ items: out.items, source: row.source, ...(out.personalised ? { personalised: true } : {}) });
   } catch {

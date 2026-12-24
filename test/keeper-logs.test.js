@@ -75,6 +75,28 @@ test("at a start, a log over the limit is set aside as .r1 (the previous .r1 bec
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
+test("a disk that was full for a while: the log goes on by itself once there is room", async () => {
+  const dir = tmp();
+  const real = fs.write;
+  try {
+    const k = keeper(dir, {});
+    let now = 1e12;
+    k.d.now = () => now;
+    k._openLogs();
+    const say = async (line) => { k._writeLog("out", `${line}\n`); await new Promise((r) => setTimeout(r, 60)); };
+    await say("before");
+    fs.write = (...a) => { const done = a.find((x) => typeof x === "function"); setImmediate(() => done(Object.assign(new Error("no space left on device"), { code: "ENOSPC" }))); };
+    await say("lost");
+    await say("lost too");
+    fs.write = real;
+    now += 60000;
+    await say("after");
+    await say("and on");
+    await close(k);
+    assert.equal(fs.readFileSync(path.join(dir, "server-stdout.log"), "utf8"), "before\nafter\nand on\n");
+  } finally { fs.write = real; fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
 test("the healer names an old log on the admin page, with how to delete it, and touches nothing", async () => {
   const system = require("../src/lib/healer-checks/system");
   const MB = 1024 ** 2;

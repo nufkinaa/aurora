@@ -210,13 +210,14 @@ export function locksFor(mode: Mode, look: Look = {}, rows: {id: string}[] = [])
   };
 }
 
-/** Do two answers show the same thing (same order, same data)? */
+/** Is a merge that held nothing the answer itself? A card with the answer's key carries the answer's data by
+ *  then (`settle`), so its fields are not read a second time. */
 function sameHome(a: MergeHome | null | undefined, b: MergeHome | null | undefined): boolean {
   if (a === b) return true;
   if (!a || !b) return false;
   const ha = a.hero || [];
   const hb = b.hero || [];
-  if (ha.length !== hb.length || ha.some((x, i) => !sameItem(x, hb[i]))) return false;
+  if (ha.length !== hb.length || ha.some((x, i) => itemKey(x) !== itemKey(hb[i]))) return false;
   const ra = a.rows || [];
   const rb = b.rows || [];
   if (ra.length !== rb.length) return false;
@@ -226,7 +227,7 @@ function sameHome(a: MergeHome | null | undefined, b: MergeHome | null | undefin
     if (x.id !== y.id || !sameRowHead(x, y)) return false;
     const xi = x.items || [];
     const yi = y.items || [];
-    if (xi.length !== yi.length || xi.some((it, j) => !sameItem(it, yi[j]))) return false;
+    if (xi.length !== yi.length || xi.some((it, j) => itemKey(it) !== itemKey(yi[j]))) return false;
   }
   return true;
 }

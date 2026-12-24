@@ -4,7 +4,7 @@
 // 15 s here), then with each of them pressing something kept (a star, My List, a search, a
 // watched mark) now and then. Meanwhile a trivial question every 25 ms: what it waits is
 // what anybody waits. (What a kill costs: killed.js.) Another version beside it, in turns:
-//   EFF_SIZE=3tb node tools/backend-perf/stores/evening.js [--viewers 30] [--every 60] [--seconds 90] [--rounds 2] [--old <folder with that version's src/>]
+//   EFF_SIZE=3tb node tools/backend-perf/stores/evening.js [--viewers 30] [--every 60] [--seconds 90] [--rounds 2] [--old <commit or folder of that version>]
 const fs = require("fs");
 const http = require("http");
 const path = require("path");
@@ -88,7 +88,7 @@ const one = async (name, opts, ds) => {
 (async () => {
   const ds = dataset.build({ profiles: 60 });
   const all = [];
-  const ways = [["this version", {}], ...(arg("old") ? [["the other", { overlay: path.resolve(String(arg("old"))) }]] : [])];
+  const ways = [["this version", {}], ...(arg("old") ? [["the other", { ref: String(arg("old")) }]] : [])];
   for (let r = 0; r < +arg("rounds", 2); r++) {
     for (const [name, opts] of r % 2 ? ways : [...ways].reverse()) all.push(...await one(name, opts, ds));
     process.stderr.write(`round ${r + 1}\n`);

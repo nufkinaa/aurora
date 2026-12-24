@@ -48,9 +48,12 @@ jest.mock('../../src/phone/offline/store', () => ({
   noteOfflinePlayed: () => {},
   flushOfflineProgress: () => {},
 }));
-import {back, drawn, episode, film, last, mockSent, mockServer, mockVideo, nav, next, open, render, report, said, start, told, wait} from './player-rig';
+import {back, drawn, episode, film, last, mockSent, mockServer, mockVideo, nav, next, open, render, report, said, show, start, told, wait} from './player-rig';
+import {ApiError} from '../../src/api';
 import {party, setPartyItem} from '../../src/party';
 import * as line from '../../src/realtime';
+import Player from '../../src/playback/Player';
+import {BIG} from '../../src/phone/player/look';
 import {OfflinePlayerView} from '../../src/phone/screens/OfflinePlayer';
 
 const hear = (name: string, v?: unknown) => act(async () => [...(mockHeard[name] || [])].forEach(fn => fn(v)));
@@ -138,6 +141,20 @@ test('two taps at a side are ten seconds, and each quick one after them ten more
   await tap(60, 120);
   await wait(900);
   expect(Math.round(sought())).toBe(624);
+});
+
+test('upright "+10 s" stands over the key that was pressed, not across it', async () => {
+  const RN = jest.requireMock('react-native');
+  const window = jest.spyOn(RN, 'useWindowDimensions').mockReturnValue({width: 390, height: 844, fontScale: 1});
+  await open(film);
+  await start(600);
+  await press('Forward 10 seconds');
+  const words_ = drawn().findAll(n => (n.type as unknown) === 'Text' && n.children.join('') === '+10 s')[0];
+  const style = (n: typeof words_) => Object.assign({}, ...[n.props.style].flat(9));
+  // (it stands in the middle of the height, less what is kept free under it)
+  const over = (style(words_.parent!).paddingBottom || 0) / 2;
+  expect(over).toBeGreaterThanOrEqual((BIG.jumpIcon + style(words_).lineHeight) / 2);
+  window.mockRestore();
 });
 
 test('two taps in the middle fill the screen, and two more fit it again', async () => {
@@ -398,6 +415,25 @@ test('the next episode begins in the small window its film was in', async () => 
   mockInPip.on = false;
 });
 
+test('from one episode to the next the phone is not turned upright and back, its bars and its brightness stay; after the last they are given back', async () => {
+  mockServer.item = (id: string) => (id === 's1' ? show : {...episode, id});
+  let go: (id: string) => void = () => {};
+  const Stack = () => {
+    const [id, to] = React.useState('e4');
+    go = to;
+    return id ? <Player key={id} route={{params: {id, title: 'Dark'}} as never} navigation={nav as never} /> : null;
+  };
+  await render(<Stack />);
+  await start();
+  const givenBack = () => mockNative.filter(([name, v]) => (name === 'setOrientation' && v === 'auto') || (/Immersive|Awake/.test(name) && v === false) || (name === 'setBrightness' && v === -1)).map(c => c[0]);
+  mockNative.length = 0;
+  await act(async () => go('e5'));
+  await start();
+  expect(givenBack()).toEqual([]);
+  await act(async () => go(''));
+  expect(givenBack()).toEqual(['setKeepAwake', 'setImmersive', 'setBrightness', 'setOrientation']);
+});
+
 test('headphones pulled out pause it; a call pauses it and gives it back; put away it waits', async () => {
   await open(film);
   await start();
@@ -481,11 +517,34 @@ test('skip intro is one press, and the next episode a card that counts', async (
   await press('Skip intro');
   await wait(600);
   expect(sought()).toBe(80);
+  await report(81);
   await report(2901);
   expect(said()).toContain('Next episode');
   expect(said()).toContain('Five');
   await wait(12000);
   expect(nav.replace).toHaveBeenCalledWith('Player', expect.objectContaining({id: 'e5'}));
+});
+
+test('"At the end" chosen while the next episode counts: nothing starts by itself', async () => {
+  mockServer.nextEpisode = next;
+  mockServer.introAuto = {credits: {start: 2900}};
+  await open(episode);
+  await start(2890);
+  await report(2901);
+  if (!words().includes('Settings')) await tap(300);
+  await press('Settings');
+  await wait(400);
+  await press('At the end');
+  for (let at = 2903; at < 2915; at++) {
+    await wait(1000);
+    await report(at);
+  }
+  expect(nav.replace).not.toHaveBeenCalled();
+  expect(said()).toContain('Next episode');
+  nav.goBack.mockClear();
+  await report(5990);
+  await act(async () => film_().onEnd());
+  expect(nav.goBack).toHaveBeenCalled();
 });
 
 test('after a film: how it was, and what is like it', async () => {
@@ -528,6 +587,18 @@ test('no line at the start: it says so, and starts by itself when the line is ba
   await told('welcome', {});
   await start();
   expect(said()).not.toContain("Can't reach Aurora");
+  expect(words()).toContain('Pause');
+});
+
+test('…and while the server starts, when what stands before it answers in its place', async () => {
+  let up = false;
+  await open(film, {}, () => (up ? Promise.resolve(film) : Promise.reject(new ApiError(502, '502 /api/item/f1?profile=me'))));
+  expect(said()).toContain("Can't reach Aurora");
+  expect(said()).toContain('It starts by itself when the connection is back');
+  expect(said()).not.toContain('/api/');
+  up = true;
+  await told('welcome', {});
+  await start();
   expect(words()).toContain('Pause');
 });
 

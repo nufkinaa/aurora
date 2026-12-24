@@ -13,6 +13,7 @@
 // overflow, a box with file offsets this code does not rewrite.
 "use strict";
 const fs = require("fs");
+const filebytes = require("../lib/filebytes");
 
 const MAX_MOOV_BYTES = 48 * 1024 * 1024;
 const KEEP = 6; // patched indexes held at once
@@ -133,8 +134,9 @@ const buildAsync = async (filePath, fileSize) => {
     let r = it.next();
     while (!r.done) r = it.next((await fh.read(r.value.buf, 0, r.value.len, r.value.pos)).bytesRead);
     return r.value;
-  } catch {
-    return null;
+  } catch (e) {
+    if (e instanceof RangeError) return null; // (a table that points outside itself)
+    throw e;
   } finally {
     if (fh) { try { await fh.close(); } catch {} }
   }
@@ -160,7 +162,9 @@ const planFor = (filePath, stat) => {
   return plan;
 };
 // The same, built off the event loop (the route): a plan already kept is
-// answered at once; a file being looked at is looked at once.
+// answered at once; a file being looked at is looked at once. Rejects when the file could
+// not be read this time: "as it is on disk" would be other bytes under the same address, for
+// a player in the middle of the film.
 const building = new Map(); // key -> Promise<plan|null>
 const planForAsync = async (filePath, stat) => {
   if (!/\.(mp4|m4v|mov)$/i.test(filePath)) return null;
@@ -172,13 +176,12 @@ const planForAsync = async (filePath, stat) => {
   }
   if (!building.has(key)) {
     building.set(key, buildAsync(filePath, stat.size).then((plan) => {
-      building.delete(key);
       plans.set(key, { plan, at: Date.now() });
       const held = [...plans].filter(([, v]) => v.plan).sort((a, b) => a[1].at - b[1].at);
       while (held.length > KEEP) plans.delete(held.shift()[0]);
       if (plans.size > 500) for (const [k, v] of plans) if (!v.plan) plans.delete(k);
       return plan;
-    }));
+    }).finally(() => building.delete(key)));
   }
   return building.get(key);
 };
@@ -204,16 +207,12 @@ const pieces = (plan, start, end) => {
 };
 
 // Write served bytes [start, end] of a plan to `res`, in order; honours
-// back-pressure and a client that goes away. `onError`: a read failed. `open`: how a
-// stretch of the file is read (the stream route passes lib/diskread.js).
-const pipe = (filePath, plan, start, end, res, onError, open = fs.createReadStream) => {
+// back-pressure and a client that goes away. `onError`: a read failed, or the file became
+// shorter. `reading`: { read, gate } for lib/filebytes.js.
+const pipe = (filePath, plan, start, end, res, onError, reading = {}) => {
   const list = pieces(plan, start, end);
-  let current = null;
   let closed = false;
-  res.on("close", () => {
-    closed = true;
-    if (current) current.destroy();
-  });
+  res.on("close", () => { closed = true; });
   const next = () => {
     if (closed) return;
     const p = list.shift();
@@ -222,10 +221,7 @@ const pipe = (filePath, plan, start, end, res, onError, open = fs.createReadStre
       const ok = res.write(p.buf.subarray(p.from, p.to + 1));
       return ok ? next() : res.once("drain", next);
     }
-    current = open(filePath, { start: p.from, end: p.to });
-    current.on("error", (e) => { if (!closed) onError(e); });
-    current.on("end", () => { current = null; next(); });
-    current.pipe(res, { end: false });
+    filebytes.send(res, filePath, { start: p.from, end: p.to, ...reading, tail: next, onError });
   };
   next();
 };

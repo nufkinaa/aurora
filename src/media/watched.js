@@ -9,11 +9,16 @@
 const discover = require("./discover");
 const scanner = require("./scanner");
 
+const episodeKey = (ep) => (ep.season != null && ep.episode != null ? `${ep.season}:${ep.episode}` : ep.id);
+
 // Returns { movies: Set<idOrImdbId>, episodes: Map<showKey, Set<episodeKey>> }.
 //
 // A Set, not a counter: the same episode watched from two torrents is two progress
-// keys and one episode.
-const watchedIndex = ({ progress = {}, streamItems = {} } = {}) => {
+// keys and one episode. For the same reason one episode has ONE key, "season:episode"
+// (a library file with no number: its own id), wherever it was played from.
+// `titles`: the history by title ("tt1", "tt1:2:3": profiles.stateOf), which alone still
+// says what a library file was that is no longer there.
+const watchedIndex = ({ progress = {}, streamItems = {}, titles = {} } = {}) => {
   const movies = new Set();
   const episodes = new Map();
 
@@ -34,8 +39,9 @@ const watchedIndex = ({ progress = {}, streamItems = {} } = {}) => {
     if (key.startsWith("torrent|")) {
       const meta = streamItems[key];
       if (!meta || !meta.imdbId) continue;
-      if (meta.season && meta.episode) {
-        addEpisode(`${meta.season}:${meta.episode}`, meta.imdbId);
+      // (season 0, the specials, is a season: the same rule as identity.titleKeyFor)
+      if (meta.season != null && meta.season !== "" && meta.episode != null) {
+        addEpisode(`${Number(meta.season)}:${Number(meta.episode)}`, meta.imdbId);
       } else {
         addMovie(meta.imdbId);
       }
@@ -56,15 +62,18 @@ const watchedIndex = ({ progress = {}, streamItems = {} } = {}) => {
       const show = scanner.findById(item.showId);
       // Keyed by the library id AND the show's IMDb id, because the thing being
       // filtered might have arrived from either side.
-      addEpisode(key, item.showId, show && show.imdbId);
-      if (item.season && item.episode) {
-        addEpisode(`${item.season}:${item.episode}`, item.showId, show && show.imdbId);
-      }
+      addEpisode(episodeKey(item), item.showId, show && show.imdbId);
     } else if (item.type !== "show") {
       addMovie(item.id, item.imdbId);
     }
     // Progress recorded against a show id itself names no episode, so there is
     // nothing countable in it — better ignored than guessed at.
+  }
+  for (const key in titles) {
+    if (!titles[key] || !titles[key].finished) continue;
+    const cut = key.indexOf(":");
+    if (cut < 0) addMovie(key);
+    else addEpisode(key.slice(cut + 1), key.slice(0, cut));
   }
 
   return { movies, episodes };
@@ -95,9 +104,13 @@ const makeIsSeen = (watched) => (item) => {
   if (item.type === "show") {
     const seen = watchedEpisodesFor(watched, item);
     if (!seen.size) return false;
+    // A show on disk: each of ITS episodes. A season watched elsewhere is not the one here.
+    const here = (item.seasons || []).flatMap((s) => s.episodes || []);
+    if (here.length) return here.every((ep) => seen.has(episodeKey(ep)));
     const total = totalEpisodes(item);
     if (!total) return false;
-    return seen.size >= total;
+    // (the catalogue's total leaves the specials out)
+    return [...seen].filter((k) => !k.startsWith("0:")).length >= total;
   }
   return (
     (!!item.id && watched.movies.has(item.id)) ||

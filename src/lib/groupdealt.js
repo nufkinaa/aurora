@@ -66,4 +66,10 @@ const remember = (profileIds = [], cards = [], at = Date.now()) => {
   return names.length;
 };
 
-module.exports = { dealtFor, remember, namesOf, _internals: { db } };
+// The person is gone (profiles.js remove).
+const forget = (profileId) => {
+  const s = db();
+  if (s.data.people[profileId]) { delete s.data.people[profileId]; s.save(); }
+};
+
+module.exports = { dealtFor, remember, forget, namesOf, _internals: { db } };

@@ -38,6 +38,8 @@ import {colors, FIXED, radius, ramp, size, space, type} from '../theme';
 const LOOKED = 4;
 const SAY = ['Something funny for the whole family', 'A crime show like Breaking Bad', 'A sad movie set in space'];
 const JOB: Record<string, string> = {Acting: 'Actor', Directing: 'Director', Writing: 'Writer', Production: 'Producer'};
+const LOUD = {inputRange: [0, 1], outputRange: [0.4, 1]};
+const SIZE = {inputRange: [0, 1], outputRange: [0.9, 1.5]};
 const words = (i: HeroItem) => lineOf(i as SearchItem, ' · ');
 const menu = (i: HeroItem) => openPeek(i);
 
@@ -148,7 +150,7 @@ function Search({opened, given, voice: spoken}: {opened?: boolean; given?: strin
 
   const header = (
     <View style={[{paddingTop: over + size.field + 18}, stale && s.stale]}>
-      {mic.on || mic.failed ? <Listening level={mic.level} says={mic.says} other={mic.other} onOther={mic.switchLang} /> : null}
+      {mic.on || mic.failed ? <Listening on={mic.on} level={mic.level} says={mic.says} other={mic.other} onOther={mic.switchLang} /> : null}
       {start ? (
         <>
           <View style={s.places} accessibilityRole="tablist">
@@ -329,10 +331,10 @@ const BoneFilms = () => (
   </View>
 );
 
-function Listening({level, says, other, onOther}: {level: number; says: string; other: string | null; onOther: () => void}) {
+function Listening({on, level, says, other, onOther}: {on: boolean; level: Animated.Value; says: string; other: string | null; onOther: () => void}) {
   return (
     <View style={s.listening} accessibilityLiveRegion="polite">
-      <View style={[s.dot, {opacity: 0.4 + 0.6 * level, transform: [{scale: 0.9 + 0.6 * level}]}]} />
+      {on ? <Animated.View style={[s.dot, {opacity: level.interpolate(LOUD), transform: [{scale: level.interpolate(SIZE)}]}]} /> : null}
       <Text style={[type.body, s.says]}>{says}</Text>
       {other ? <Btn small label={other} uiId="search.voice.lang" onPress={onOther} /> : null}
     </View>

@@ -1,7 +1,7 @@
 // A title in a row or a grid: its picture, and at most one small word on it. A landscape one (what you
 // are watching, an episode) has its name and one fact under it. Holding it opens the title's menu.
 import React, {memo} from 'react';
-import {StyleSheet, Text, View} from 'react-native';
+import {StyleSheet, Text, View, useWindowDimensions} from 'react-native';
 import Icon from './Icon';
 import Pic, {posterArt, wideArt} from './Pic';
 import Tap from './Tap';
@@ -48,6 +48,21 @@ export const Mark = ({text}: {text: string}) => (
       {text}
     </Text>
   </View>
+);
+
+/** When it would be over; in very large letters there is no room for a whole time, and half of one is wrong. */
+const Until = ({seconds}: {seconds: number}) =>
+  useWindowDimensions().fontScale > 1.4 ? null : (
+    <>
+      {'\u2002'}
+      <Ends seconds={seconds} style={s.until} />
+    </>
+  );
+
+const More = ({onPress, low}: {onPress: () => void; low?: boolean}) => (
+  <Tap uiId="card.more" flat onPress={onPress} hitSlop={2} importantForAccessibility="no" style={[s.more, low && s.low]}>
+    <Icon name="more" size={20} color={colors.textFaint} />
+  </Tap>
 );
 
 type Props = {
@@ -125,21 +140,19 @@ function Card({item, width, wide, going, words, more, picked, onPress, onMenu}: 
               {g.much ? (
                 <Text style={[type.small, s.fact, s.much]} numberOfLines={1}>
                   {g.much}
-                  {g.left ? '\u2002' : null}
-                  {g.left ? <Ends seconds={g.left} style={s.until} /> : null}
+                  {g.left ? <Until seconds={g.left} /> : null}
                 </Text>
               ) : null}
             </>
           ) : (
-            <Text style={[type.small, s.fact, more && s.beside]} numberOfLines={land ? 1 : more ? 3 : 2}>
-              {(more ? fact?.replace(' · ', '\n') : fact) || ' '}
-            </Text>
+            <View>
+              <Text style={[type.small, s.fact, more && s.beside]} numberOfLines={land ? 1 : more ? 3 : 2}>
+                {(more ? fact?.replace(' · ', '\n') : fact) || ' '}
+              </Text>
+              {menu && more && !land ? <More onPress={menu} low /> : null}
+            </View>
           )}
-          {menu && (land || more) ? (
-            <Tap uiId="card.more" flat onPress={menu} hitSlop={2} importantForAccessibility="no" style={[s.more, !land && s.low]}>
-              <Icon name="more" size={20} color={colors.textFaint} />
-            </Tap>
-          ) : null}
+          {menu && land ? <More onPress={menu} /> : null}
         </View>
       ) : null}
     </Tap>
@@ -176,6 +189,6 @@ const s = StyleSheet.create({
   beside: {minHeight: 34, paddingRight: 28, fontSize: 13.2, lineHeight: 17},
   rests: {opacity: 0.4},
   more: {position: 'absolute', right: -8, top: -6, width: size.tap, height: size.tap, alignItems: 'center', justifyContent: 'center', borderRadius: 12},
-  // (beside the first line under the name, whatever stands below it)
-  low: {top: 8, right: -14},
+  // (beside the first line under the name, however large the letters are)
+  low: {top: -16, right: -14},
 });

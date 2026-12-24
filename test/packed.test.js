@@ -11,11 +11,11 @@ const assert = require("node:assert/strict");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
-const { PassThrough } = require("stream");
-const { buffer } = require("stream/consumers");
 
+const { Sink } = require("./support/sink");
 const media = require("./support/media");
 const packed = require("../src/media/packed");
+const diskread = require("../src/lib/diskread");
 const vmp4 = require("../src/media/vmp4");
 const vmkv = require("../src/media/vmkv");
 const { readsPacked } = require("../src/lib/tvkeys")._internals;
@@ -26,8 +26,8 @@ test.after(() => fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, r
 
 const planOf = (file) => (/mkv$/.test(file) ? vmkv : vmp4).build(media.rangeOf(fs.readFileSync(file)), fs.statSync(file).size);
 const slice = async (file, plan, start = 0, end = plan.size - 1) => {
-  const out = new PassThrough();
-  const got = buffer(out);
+  const out = new Sink();
+  const got = new Promise((ok, no) => out.on("finish", () => ok(out.bytes())).on("error", no));
   packed.pipe(file, plan, start, end, out, (e) => out.destroy(e));
   return got;
 };
@@ -165,16 +165,16 @@ test("any range is that slice of it, over the seams too", { skip: media.skip }, 
 test("a slow client is waited for, one that leaves ends the read", { skip: media.skip }, async () => {
   const file = media.film(...Object.values(FILMS)[0]);
   const plan = await planOf(file);
-  const read = [];
-  const open = (f, o) => { const s = fs.createReadStream(f, { ...o, highWaterMark: 4096 }); s.on("data", (c) => read.push(c.length)); return s; };
-  const out = new PassThrough({ highWaterMark: 8192 });
-  packed.pipe(file, plan, 0, plan.size - 1, out, () => {}, open);
+  assert.ok(plan.size > 200000, "a film of several reads");
+  const dev = "packed-slow";
+  const reads = () => diskread.stats()[dev].reads;
+  const out = new Sink({ never: true });
+  packed.pipe(file, plan, 0, plan.size - 1, out, () => {}, { read: 65536, gate: { dev, limit: 2 } });
   await new Promise((r) => setTimeout(r, 150));
-  const waited = read.length;
-  assert.ok(waited < 12, `nobody reads: ${waited} pieces`);
+  assert.equal(reads(), 2, "nobody reads: two pieces are held, no more");
   out.destroy();
   await new Promise((r) => setTimeout(r, 100));
-  assert.ok(read.length <= waited + 1);
+  assert.equal(reads(), 2);
 });
 
 test("what a start reads: the head, and the places around its second", { skip: media.skip }, async () => {
@@ -199,6 +199,12 @@ test("refused, the file is served as it is", { skip: media.skip }, async () => {
   fs.writeFileSync(cut, all.subarray(0, all.length - 5000));
   await no(cut, /cut short|not an MP4/);
   await no(media.film("live.mkv", [...picture, ...media.x264(48), "-f", "matroska", "-live", "1"]), /no index/);
+  // a list of whole pictures that names one long after the last (counted up to it, that was 5 s of a server standing still)
+  const late = path.join(tmp, "late.mp4");
+  const at = all.lastIndexOf("stss");
+  all.writeUInt32BE(0x79000000, at + 12 + 4 * (all.readUInt32BE(at + 8) - 1));
+  fs.writeFileSync(late, all);
+  await no(late, /whole pictures/);
 });
 
 test("planFor: one answer for one file, read again when it changes; a disk that fails is an error and is asked again", { skip: media.skip }, async () => {

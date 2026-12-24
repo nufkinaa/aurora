@@ -10,11 +10,13 @@
 const path = require("path");
 const config = require("../config");
 const { JsonStore } = require("../lib/jsonstore");
-const { wordsOf: norm } = require("../lib/util");
 
 const store = new JsonStore(path.join(config.CACHE_DIR, "poster-fallback.json"), {});
 const MISS_TTL = 7 * 24 * 3600 * 1000;
 const inflight = new Map();
+
+// A name by its words, in any alphabet (util.js wordsOf leaves nothing of a Hebrew or a Korean one).
+const norm = (s) => String(s || "").normalize("NFC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 
 const getJson = async (url) => {
   // (a card is waiting: 3 s per provider at most — a provider that keeps
@@ -48,15 +50,16 @@ const candidates = async function* ({ imdbId, type, title, year }, fetchJson = g
       if (hit) yield `https://image.tmdb.org/t/p/w500${hit.poster_path}`;
     } catch {}
   }
-  if (title) {
+  const want = norm(title);
+  if (want) {
     try {
       const entity = kind === "series" ? "tvSeason" : "movie";
       const j = await fetchJson(`https://itunes.apple.com/search?term=${encodeURIComponent(title)}&media=${kind === "series" ? "tvShow" : "movie"}&entity=${entity}&limit=8`);
-      const want = norm(title);
       const hit = ((j && j.results) || []).find((r) => {
         const name = norm(r.trackName || r.collectionName || r.artistName);
         const y = parseInt(String(r.releaseDate || "").slice(0, 4), 10);
-        const nameOk = kind === "series" ? norm(r.artistName) === want || name.startsWith(want) : name === want;
+        // (a season: "Lost, Season 1", but not "Lost in Space, Season 1")
+        const nameOk = name === want || (kind === "series" && (norm(r.artistName) === want || name.startsWith(`${want} season `)));
         return nameOk && (kind === "series" || !year || !y || Math.abs(y - Number(year)) <= 1);
       });
       if (hit && hit.artworkUrl100) yield hit.artworkUrl100.replace(/\/\d+x\d+bb\./, "/600x900bb.");
@@ -68,14 +71,17 @@ const candidates = async function* ({ imdbId, type, title, year }, fetchJson = g
 // anywhere": it is remembered this long, not the week a real miss is.
 const FAILED_TTL = 10 * 60 * 1000;
 const missTtl = (hit) => (hit && hit.failed ? FAILED_TTL : MISS_TTL);
+// Does that nothing was found still stand? (The phone app asks by the number alone: without a name the
+// last source could not be asked, and that is no answer for a screen that brings the name.)
+const stands = (hit, title) => Date.now() - (hit.at || 0) < missTtl(hit) && !(hit.unnamed && title);
 
 // Answered from what is kept, with no provider asked? (lib/ratelimit.js
 // counts only the asks that are not.)
-const known = (imdbId) => {
+const known = (imdbId, title) => {
   const hit = store.data[String(imdbId || "")];
   if (!hit) return false;
   if (hit.name) return !!require("./online").posterFile(hit.name);
-  return Date.now() - (hit.at || 0) < missTtl(hit);
+  return stands(hit, title);
 };
 
 // The cached poster's file name (served by /img/meta/<name>), or null.
@@ -86,7 +92,7 @@ const resolve = (q) => {
   if (hit && hit.name) {
     // still on disk? (the poster cache can be cleared independently)
     if (require("./online").posterFile(hit.name)) return Promise.resolve(hit.name);
-  } else if (hit && Date.now() - (hit.at || 0) < missTtl(hit)) {
+  } else if (hit && stands(hit, q.title)) {
     return Promise.resolve(null);
   }
   if (inflight.has(imdbId)) return inflight.get(imdbId);
@@ -98,14 +104,16 @@ const resolve = (q) => {
     let failed = false;
     try {
       for await (const url of candidates({ ...q, imdbId })) {
-        name = await online.cachePoster(url);
+        const why = {};
+        name = await online.cachePoster(url, why);
         if (name) break;
+        if (why.failed) failed = true; // (there is one, but it could not be fetched or kept just now)
       }
     } catch {
       failed = true;
     }
     if (!name && upstream.failureCount() !== f0) failed = true;
-    store.data[imdbId] = name ? { name, at: Date.now() } : { name: null, at: Date.now(), ...(failed ? { failed: true } : {}) };
+    store.data[imdbId] = name ? { name, at: Date.now() } : { name: null, at: Date.now(), ...(failed ? { failed: true } : {}), ...(q.title ? {} : { unnamed: true }) };
     store.save();
     if (name) console.log(`[poster] backup source found a cover for ${imdbId}${q.title ? ` (${q.title})` : ""}`);
     return name;

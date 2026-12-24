@@ -8,6 +8,7 @@ import {CountLight} from '../../playback/face/Light';
 import {canLower} from '../../playback/parts/asks';
 import {HOW} from '../../playback/parts/end';
 import {at, seasonOf} from '../../playback/parts/label';
+import {countHeld} from '../../playback/parts/next';
 import {STOPPED} from '../../playback/recovery';
 import type {Session} from '../../playback/session';
 import {isOpen} from '../../realtime';
@@ -40,9 +41,10 @@ type CardProps = {
   title: string;
   sub?: string | null;
   seconds?: number | null;
+  hold?: boolean;
   children: React.ReactNode;
 };
-function Card({place, picture, kicker, title, sub, seconds, children}: CardProps) {
+function Card({place, picture, kicker, title, sub, seconds, hold, children}: CardProps) {
   const counts = useCounts(seconds);
   const width = cardWidth(place);
   return (
@@ -68,7 +70,7 @@ function Card({place, picture, kicker, title, sub, seconds, children}: CardProps
       {children}
       {counts != null ? (
         <View style={s.bar} pointerEvents="none">
-          <CountLight seconds={counts} width={width} height={BAR} />
+          <CountLight seconds={counts} width={width} height={BAR} hold={hold} />
         </View>
       ) : null}
     </Arrive>
@@ -103,7 +105,8 @@ export function NextCard({p, place}: {p: Session; place: Place}) {
       kicker={season != null && next.season !== season ? `Season ${next.season} is here` : 'Next episode'}
       title={name}
       sub={scene ? 'There is a scene after the credits' : null}
-      seconds={countdown}>
+      seconds={countdown}
+      hold={countHeld(p)}>
       <Acts>
         <Main uiId="player.upnext.play" label={next.kind === 'stream' ? 'Get it' : 'Play'} seconds={countdown} onPress={() => p.goNext(next, false)} />
         <Word quiet uiId="player.upnext.dismiss" label={p.over ? 'Not now' : 'Watch the credits'} onPress={p.dismissNext} />

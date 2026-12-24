@@ -3,7 +3,8 @@
 // 1,000-2,000 files, eight profiles with years of history, and the caches at
 // the sizes the live server's data folder has (read for their SIZES AND SHAPES
 // only on 2026-10-11 — every value here is synthetic, nothing personal is
-// copied). Built once per shape under EFF_WORK and reused.
+// copied). Built once per shape and day under EFF_WORK and reused until midnight: its dates
+// are laid round "now" (sign-ins that run out, episodes still to come, jobs done today).
 //
 //   node tools/backend-perf/dataset.js [--films 1200] [--shows 60] [--episodes 10]
 //                                      [--profiles 8] [--rows 1500] [--usage-mb 0.5]
@@ -28,7 +29,7 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const { execFileSync } = require("child_process");
-const { WORK, which, rng, arg } = require("./lib");
+const { REPO, WORK, which, rng, arg } = require("./lib");
 
 const FFMPEG = which("ffmpeg");
 const W1 = ["Silent", "Broken", "Golden", "Last", "Hidden", "Crimson", "Electric", "Paper", "Midnight", "Northern", "Hollow", "Burning", "Quiet", "Wild", "Glass", "Iron", "Distant", "Velvet", "Frozen", "Lucky", "Scarlet", "Bitter", "Gentle", "Savage", "Borrowed", "Final", "Secret", "Lonely", "Restless", "Painted"];
@@ -48,27 +49,59 @@ const JIT_NAME = "Zz Repackage Sample (2020)";
 const ff = (args) => execFileSync(FFMPEG, ["-hide_banner", "-loglevel", "error", "-y", ...args], { stdio: ["ignore", "inherit", "inherit"] });
 const link = (from, to) => { try { fs.linkSync(from, to); } catch { fs.copyFileSync(from, to); } };
 
+// Several runs use this folder at once, and two may find the same thing missing. Everything is made
+// beside its place and put there whole; whoever comes second takes what the first one made.
+const whole = (dir, ready, make) => {
+  const there = () => fs.existsSync(path.join(dir, ready));
+  if (there()) return;
+  const beside = `${dir}.${process.pid}`;
+  try {
+    fs.rmSync(beside, { recursive: true, force: true });
+    fs.mkdirSync(beside, { recursive: true });
+    make(beside);
+    if (!there()) fs.rmSync(dir, { recursive: true, force: true });
+    // (Windows refuses for a moment, while a virus scanner still reads one of the new files)
+    for (let i = 0; ; i++) { try { fs.renameSync(beside, dir); break; } catch (e) { if (there() || i >= 50) throw e; Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100); } }
+  } catch (e) { if (!there()) throw e; } finally { fs.rmSync(beside, { recursive: true, force: true }); }
+};
+const once = (name, make) => {
+  const file = path.join(WORK, name);
+  if (fs.existsSync(file)) return file;
+  const beside = path.join(WORK, `${process.pid}-${name}`);
+  try { make(beside); try { fs.linkSync(beside, file); } catch { if (!fs.existsSync(file)) fs.renameSync(beside, file); } } finally { fs.rmSync(beside, { force: true }); }
+  return file;
+};
+
+// What the server stamps its kept records with, and its daily jobs, read from its code. A record with an
+// older stamp is made again after every start: that is not a settled server.
+const kept = (root = REPO) => {
+  const src = (f) => fs.readFileSync(path.join(root, f), "utf8");
+  const stamp = (f, name) => { const m = new RegExp(`^const ${name} = (\\d+)`, "m").exec(src(f)); if (!m) throw new Error(`no ${name} in ${f} any more: the made-up household's records are stamped with it (dataset.js)`); return +m[1]; };
+  const daily = [...src("server.js").matchAll(/daily\.register\("([^"]+)"/g)].map((x) => x[1]);
+  if (!daily.length) throw new Error("no daily.register(…) in server.js any more: the made-up household has its daily jobs done (dataset.js)");
+  return { probe: stamp("src/media/metadata.js", "PROBE_VERSION"), analysis: stamp("src/media/introdetect.js", "ANALYSIS_V"), picture: stamp("src/media/introdetect.js", "CV_V"),
+    meta: stamp("src/media/discover.js", "META_V"), cert: stamp("src/media/discover.js", "CERT_V"), timing: stamp("src/media/subaudio.js", "V"), track: stamp("src/media/sublang.js", "V"), daily };
+};
+
 const buildLibrary = ({ films, shows, episodes }) => {
   const dir = path.join(WORK, `library2-${films}-${shows}x${episodes}`);
+  whole(dir, ".ready", (at) => fillLibrary(at, { films, shows, episodes }));
+  return { dir, movies: path.join(dir, "movies"), shows: path.join(dir, "shows") };
+};
+const fillLibrary = (dir, { films, shows, episodes }) => {
   const movies = path.join(dir, "movies");
   const showsDir = path.join(dir, "shows");
-  const done = path.join(dir, ".ready");
-  if (fs.existsSync(done)) return { dir, movies, shows: showsDir };
   if (!FFMPEG) throw new Error("ffmpeg was not found on PATH (or FFMPEG_PATH)");
-  fs.rmSync(dir, { recursive: true, force: true });
   fs.mkdirSync(movies, { recursive: true });
   fs.mkdirSync(showsDir, { recursive: true });
-  const small = path.join(WORK, "small.mkv");
-  const cover = path.join(WORK, "cover.jpg");
   // 6 s of H.264 + AAC with one embedded text subtitle: what a probe has to read.
-  if (!fs.existsSync(small)) {
-    const srt = path.join(WORK, "small.srt");
-    fs.writeFileSync(srt, "1\n00:00:00,000 --> 00:00:02,000\nhello\n\n2\n00:00:02,000 --> 00:00:04,000\nworld\n\n");
+  const small = once("small.mkv", (to) => {
+    const srt = once("small.srt", (f) => fs.writeFileSync(f, "1\n00:00:00,000 --> 00:00:02,000\nhello\n\n2\n00:00:02,000 --> 00:00:04,000\nworld\n\n"));
     ff(["-f", "lavfi", "-i", "testsrc2=size=320x180:rate=24:duration=6", "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=6", "-i", srt,
       "-map", "0:v", "-map", "1:a", "-map", "2:0", "-c:v", "libx264", "-preset", "ultrafast", "-g", "24", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "64k", "-c:s", "srt",
-      "-metadata:s:a:0", "language=eng", "-metadata:s:s:0", "language=eng", "-shortest", small]);
-  }
-  if (!fs.existsSync(cover)) ff(["-f", "lavfi", "-i", "testsrc2=size=600x900:rate=1:duration=1", "-frames:v", "1", "-q:v", "5", cover]);
+      "-metadata:s:a:0", "language=eng", "-metadata:s:s:0", "language=eng", "-shortest", to]);
+  });
+  const cover = once("cover.jpg", (to) => ff(["-f", "lavfi", "-i", "testsrc2=size=600x900:rate=1:duration=1", "-frames:v", "1", "-q:v", "5", to]));
   const sub = "1\n00:00:00,000 --> 00:00:02,000\nhello\n\n";
   for (let i = 0; i < films; i++) {
     const name = `${title(i)} (${1975 + (i % 50)})`;
@@ -83,12 +116,9 @@ const buildLibrary = ({ films, shows, episodes }) => {
   // every second (so it has an index to cut by) and AC-3 sound (which no
   // browser decodes, so players ask for it repackaged).
   {
-    const jit = path.join(WORK, "jit-sample.mkv");
-    if (!fs.existsSync(jit)) {
-      ff(["-f", "lavfi", "-i", "testsrc2=size=640x360:rate=24:duration=60", "-f", "lavfi", "-i", "sine=frequency=330:sample_rate=48000:duration=60",
-        "-c:v", "libx264", "-preset", "ultrafast", "-g", "24", "-keyint_min", "24", "-sc_threshold", "0", "-pix_fmt", "yuv420p", "-c:a", "ac3", "-b:a", "128k", "-ac", "2",
-        "-metadata:s:a:0", "language=eng", "-shortest", jit]);
-    }
+    const jit = once("jit-sample.mkv", (to) => ff(["-f", "lavfi", "-i", "testsrc2=size=640x360:rate=24:duration=60", "-f", "lavfi", "-i", "sine=frequency=330:sample_rate=48000:duration=60",
+      "-c:v", "libx264", "-preset", "ultrafast", "-g", "24", "-keyint_min", "24", "-sc_threshold", "0", "-pix_fmt", "yuv420p", "-c:a", "ac3", "-b:a", "128k", "-ac", "2",
+      "-metadata:s:a:0", "language=eng", "-shortest", to]));
     const d = path.join(movies, JIT_NAME);
     fs.mkdirSync(d, { recursive: true });
     link(jit, path.join(d, `${JIT_NAME}.mkv`));
@@ -109,8 +139,7 @@ const buildLibrary = ({ films, shows, episodes }) => {
       if (s % 2 === 0) fs.writeFileSync(path.join(sd, `${base}.English.srt`), sub);
     }
   }
-  fs.writeFileSync(done, new Date().toISOString());
-  return { dir, movies, shows: showsDir };
+  fs.writeFileSync(path.join(dir, ".ready"), new Date().toISOString());
 };
 
 // ---------- the data folder ----------
@@ -124,12 +153,23 @@ const build = (opts = {}) => {
   const rows = +(opts.rows ?? size.rows ?? 1500);
   const usageMb = +(opts.usageMb ?? 0.5);
   const lib = buildLibrary({ films, shows, episodes });
-  const key = `seed4-${films}-${shows}x${episodes}-p${nProfiles}-r${rows}-u${usageMb}`;
+  const V = kept();
+  const stamps = crypto.createHash("sha1").update(JSON.stringify(V)).digest("hex").slice(0, 6);
+  const day = (t) => new Date(t).toLocaleDateString("sv");
+  const key = `seed6-${day(Date.now())}-${films}-${shows}x${episodes}-p${nProfiles}-r${rows}-u${usageMb}-${stamps}`;
   const seedDir = path.join(WORK, key);
-  const infoFile = path.join(seedDir, ".dataset.json");
-  const blurReady = path.join(WORK, `blur2-${films}-${shows}x${episodes}`);
-  if (fs.existsSync(infoFile) && fs.existsSync(path.join(blurReady, ".ready")) && !opts.rebuild) return { ...JSON.parse(fs.readFileSync(infoFile, "utf8")), library: { movies: lib.movies, shows: lib.shows }, seedDir, blurDir: blurReady };
-  fs.rmSync(seedDir, { recursive: true, force: true });
+  const blurDir = path.join(WORK, `blur2-${films}-${shows}x${episodes}`);
+  if (opts.rebuild) fs.rmSync(seedDir, { recursive: true, force: true });
+  if (!fs.existsSync(path.join(blurDir, ".ready"))) fs.rmSync(path.join(seedDir, ".dataset.json"), { force: true });
+  whole(seedDir, ".dataset.json", (at) => fillSeed(at, { key, V, lib, films, shows, episodes, nProfiles, rows, usageMb, blurDir }));
+  // (what a run that was killed left half made)
+  const gone = (pid) => { try { process.kill(pid, 0); return false; } catch (e) { return e.code === "ESRCH"; } };
+  for (const d of fs.readdirSync(WORK)) { const m = /^(?:library|blur)\d-\d+-\d+x\d+\.(\d+)$|^(\d+)-/.exec(d); if (m && gone(+(m[1] || m[2]))) { try { fs.rmSync(path.join(WORK, d), { recursive: true, force: true }); } catch {} } }
+  // (those of the days before yesterday; at midnight somebody may still be copying yesterday's)
+  for (const d of fs.readdirSync(WORK)) if (/^seed\d-\d{4}-\d\d-\d\d-/.test(d) && d.slice(6, 16) < day(Date.now() - 86400000)) { try { fs.rmSync(path.join(WORK, d), { recursive: true, force: true }); } catch {} }
+  return { ...JSON.parse(fs.readFileSync(path.join(seedDir, ".dataset.json"), "utf8")), library: { movies: lib.movies, shows: lib.shows }, seedDir, blurDir };
+};
+const fillSeed = (seedDir, { key, V, lib, films, shows, episodes, nProfiles, rows, usageMb, blurDir }) => {
   fs.mkdirSync(path.join(seedDir, "cache"), { recursive: true });
   fs.mkdirSync(path.join(seedDir, "usage"), { recursive: true });
   const R = rng(20261011);
@@ -190,7 +230,7 @@ const build = (opts = {}) => {
   write("cache/discover.json", cat);
   const catAll = [...cat.movies, ...cat.shows];
 
-  // --- title-page metadata for everything on disk + part of the catalogue (meta.json, META_V 4)
+  // --- title-page metadata for everything on disk + part of the catalogue
   const meta = {};
   // Air dates: seasons 1-2 long out; season 3 airs weekly around today (some
   // out, some coming), so the Calendar, Follows and "new episode" paths have
@@ -204,16 +244,16 @@ const build = (opts = {}) => {
     seasons: isShow ? [1, 2, 3].map((n) => ({ number: n, episodes: Array.from({ length: nEps }, (_, e) => ({ season: n, episode: e + 1, title: `${pick(W1)} ${pick(W2)}`, overview: `${it.title} ${n}x${e + 1}: ${LOREM}`, thumbnail: `https://episodes.metahub.space/${it.imdbId}/${n}/${e + 1}/w780.jpg`, released: relDate(it, n, e) })) })) : null,
     episodeCount: isShow ? nEps * 3 : null, tmdbId: 100000 + Math.floor(R() * 800000), trailers: ["dQw4w9WgXcQ"], certificate: "12+", kidsAge: 12, originalLanguage: "en",
   });
-  for (const f of lf) meta[`movie|${f.imdbId}`] = { at: now, v: 4, data: metaOf(f, false) };
-  for (const s of ls) meta[`series|${s.imdbId}`] = { at: now, v: 4, data: metaOf(s, true, 12) };
-  for (const c of catAll.filter((c, i) => i % 5 === 0)) meta[`${c.type === "show" ? "series" : "movie"}|${c.imdbId}`] = { at: now, v: 4, data: metaOf(c, c.type === "show", 10) };
+  for (const f of lf) meta[`movie|${f.imdbId}`] = { at: now, v: V.meta, data: metaOf(f, false) };
+  for (const s of ls) meta[`series|${s.imdbId}`] = { at: now, v: V.meta, data: metaOf(s, true, 12) };
+  for (const c of catAll.filter((c, i) => i % 5 === 0)) meta[`${c.type === "show" ? "series" : "movie"}|${c.imdbId}`] = { at: now, v: V.meta, data: metaOf(c, c.type === "show", 10) };
   write("cache/meta.json", meta);
 
   // --- age ratings (650 live): library + catalogue
   const certs = {};
   for (const it of [...lf.slice(0, 400), ...ls, ...catAll.slice(0, 250)]) {
     const age = pick([0, 7, 12, 12, 16, 18]);
-    certs[it.imdbId] = { c: age === 0 ? "ALL" : `${age}+`, a: age, t: it.type === "show" ? "show" : "movie", n: norm(it.title), y: it.year || null, at: now, v: 2 };
+    certs[it.imdbId] = { c: age === 0 ? "ALL" : `${age}+`, a: age, t: it.type === "show" ? "show" : "movie", n: norm(it.title), y: it.year || null, at: now, v: V.cert };
   }
   write("cache/certificates.json", certs);
 
@@ -259,6 +299,11 @@ const build = (opts = {}) => {
   const recs = { v: 1, titles: {}, tm: {}, miss: {}, lists: {} };
   const recIds = [...lf.map((f) => [f, "movie"]), ...ls.map((s) => [s, "tv"]), ...catAll.map((c) => [c, c.type === "show" ? "tv" : "movie"])];
   for (let i = 0; recIds.length < 2400 + lf.length; i++) recIds.push([{ imdbId: `tt8${String(i).padStart(6, "0")}`, title: title(i * 3 + 77), year: 1990 + (i % 35) }, i % 3 ? "movie" : "tv"]);
+  // (each has met its card already, `cg`. One that has not takes the card's genres over when it does, a moment after
+  // a start: before or after the vectors are built, as it falls, and Home is another one with every start.)
+  const { canonGenres } = require(path.join(REPO, "src", "media", "recs", "taxonomy"));
+  const cards = new Map(catAll.map((c) => [c.imdbId, c.genres]));
+  for (const it of [...lf, ...ls]) cards.set(it.imdbId, online[`${it.type}|${it.title.toLowerCase().trim()}`].genres);
   let tm = 1000;
   let nRecs = 0;
   for (const [it, k] of recIds) {
@@ -266,7 +311,7 @@ const build = (opts = {}) => {
     nRecs++;
     tm++;
     recs.titles[it.imdbId] = {
-      id: it.imdbId, tm, k, title: it.title, year: it.year || 2012, rel: `${it.year || 2012}-05-14`, st: "Released", g: [pick(GENRES), pick(GENRES)], gid: [18, 53],
+      id: it.imdbId, tm, k, title: it.title, year: it.year || 2012, rel: `${it.year || 2012}-05-14`, st: "Released", g: canonGenres([...(cards.get(it.imdbId) || []), pick(GENRES), pick(GENRES)]), cg: 1, gid: [18, 53],
       kw: Array.from({ length: 14 }, () => [Math.floor(R() * 300000), `${pick(W1)} ${pick(W2)}`.toLowerCase()]), dir: [[Math.floor(R() * 90000), pick(NAMES)]], wr: [[Math.floor(R() * 90000), pick(NAMES)], [Math.floor(R() * 90000), pick(NAMES)]],
       cre: [], cast: Array.from({ length: 8 }, () => [Math.floor(R() * 90000), pick(NAMES)]), col: null, net: null, lang: "en", cc: ["US"], rt: 108, eps: null, age: 12, cert: "PG-13",
       va: 6 + R() * 3, vc: Math.floor(R() * 20000), pop: R() * 200, poster: `https://image.tmdb.org/t/p/w342/${hex(27)}.jpg`, backdrop: `https://image.tmdb.org/t/p/w780/${hex(27)}.jpg`,
@@ -286,31 +331,50 @@ const build = (opts = {}) => {
   }
   write("cache/search-known.json", known);
 
-  // --- probe results for every file (metadata-cache.json, PROBE_VERSION 6): a
+  // --- probe results for every file (metadata-cache.json): a
   // WARM library. The cold-scan run starts without this file so the server probes.
   const probes = {};
   const first = lf.length ? lf[0].abs : ls[0].eps[0].abs;
   const mtime = fs.statSync(first).mtimeMs; // hard links share one mtime
-  const probe = () => ({ v: 6, mtime, duration: 6, width: 320, height: 180, video: { codec: "h264", bitDepth: 8, hdr: null },
+  const probe = () => ({ v: V.probe, mtime, duration: 6, width: 320, height: 180, video: { codec: "h264", bitDepth: 8, hdr: null },
     audioStreams: [{ index: 0, language: "eng", title: null, codec: "aac", channels: 1, layout: "mono", profile: "LC", atmos: false, dtsx: false, compatible: true }],
     subtitleStreams: [{ index: 0, codec: "subrip", text: true, language: "eng", title: null }] });
   for (const f of lf) probes[f.abs] = probe();
   const jitAbs = path.join(lib.movies, JIT_NAME, `${JIT_NAME}.mkv`);
   const jitId = makeId("video", path.join(JIT_NAME, `${JIT_NAME}.mkv`));
-  probes[jitAbs] = { v: 6, mtime: fs.statSync(jitAbs).mtimeMs, duration: 60.032, width: 640, height: 360, video: { codec: "h264", bitDepth: 8, hdr: null },
+  probes[jitAbs] = { v: V.probe, mtime: fs.statSync(jitAbs).mtimeMs, duration: 60.032, width: 640, height: 360, video: { codec: "h264", bitDepth: 8, hdr: null },
     audioStreams: [{ index: 0, language: "eng", title: null, codec: "ac3", channels: 2, layout: "stereo", profile: null, atmos: false, dtsx: false, compatible: false }], subtitleStreams: [] };
   for (const s of ls) for (const e of s.eps) probes[e.abs] = probe();
   write("metadata-cache.json", probes);
-  // --- a SETTLED library: every episode already analysed for intros (ANALYSIS_V 2)
-  // and already asked about in the skip databases, and the daily jobs run today.
+  // --- a SETTLED library: every episode already analysed for intros, its picture looked at for
+  // the credits, and already asked about in the skip databases, and the daily jobs run today.
   // (Six-second test episodes cannot be fingerprinted, and an instance with no
   // network cannot reach the databases: without these records the server would
   // start both again after every scan, which is the rig's behaviour and not a
   // settled server's. The first-pass cost is measured on its own, scan.js.)
   const intro = {};
-  for (const s of ls) for (const e of s.eps) intro[e.id] = { mtime: Math.floor(mtime), at: now - 3600e3, v: 2, intro: { start: 1, end: 3 }, credits: null, source: "audio", db: { at: now - 600e3, intro: null, recap: null, credits: null, preview: null, source: null } };
+  for (const s of ls) for (const e of s.eps) intro[e.id] = { mtime: Math.floor(mtime), at: now - 3600e3, v: V.analysis, intro: { start: 1, end: 3 }, credits: null, source: "audio", db: { at: now - 600e3, intro: null, recap: null, credits: null, preview: null, source: null }, cv: { v: V.picture, at: now - 3600e3, start: null, confidence: 0 } };
   write("intro-auto.json", intro);
-  write("daily.json", Object.fromEntries(["skip-timestamps", "library-metadata", "backup", "my-list-downloads", "recommendations"].map((k) => [k, { at: now - 600e3, ms: 1000, summary: null }])));
+  // …and every subtitle file already laid beside the sound of its video, with the video's own track, and
+  // beside that track (a line of text matches nothing). Two or three ffmpeg runs for each video otherwise,
+  // after every start.
+  const timing = {}, track = {};
+  for (const v of [...lf.map((f) => f.abs), ...ls.flatMap((s) => s.eps.map((e) => e.abs))]) {
+    const files = ["English", "Hebrew"].map((l) => v.replace(/\.mkv$/, `.${l}.srt`)).filter((f) => fs.existsSync(f));
+    const record = (subMtime, total, more) => ({ v: V.timing, subMtime, video: v, videoMtime: mtime, audio: 0, source: "auto", at: new Date(now - 3600e3).toISOString(), ms: 100,
+      result: { verdict: "unmatched", apply: false, why: "too few lines", total, ...more, words: "Couldn't match — kept as it was" } });
+    for (const f of files) {
+      const its = fs.statSync(f).mtimeMs;
+      timing[`file:${f}`] = record(its, 1);
+      track[`sync:${f}`] = { v: V.track, mtime: its, video: v, videoMtime: mtime, ref: 0, at: new Date(now - 3600e3).toISOString(), result: { apply: false, why: "too few cues to judge", total: 1 } };
+    }
+    if (files.length) timing[`emb:${v}#0`] = record(mtime, 2, { scoredOnly: true });
+  }
+  write("sub-audiosync.json", timing);
+  write("sub-langs.json", track);
+  // (this folder is used until midnight, and none of them may fall due in a server just started. They do after
+  // 23 and a half hours; and a time more than an hour ahead is a broken one to the server, and due at once)
+  write("daily.json", Object.fromEntries(V.daily.map((k) => [k, { at: now + 45 * 60e3, ms: 1000, summary: null }])));
 
   // --- the household: profiles, history, sign-ins
   const colors = ["#e05f2c", "#3a7a4c", "#2c5f8b", "#8b3a2c", "#7a3a8b", "#8b7a2c"];
@@ -413,12 +477,8 @@ const build = (opts = {}) => {
   // sets the server making thousands (two ffmpeg runs each) — a first-run cost
   // that is measured on its own, not inside every other figure. Kept in a
   // folder of their own (one per library shape), shared by the instances.
-  const blurDir = path.join(WORK, `blur2-${films}-${shows}x${episodes}`);
-  if (!fs.existsSync(path.join(blurDir, ".ready"))) {
-    fs.rmSync(blurDir, { recursive: true, force: true });
-    fs.mkdirSync(blurDir, { recursive: true });
-    const tiny = path.join(WORK, "tiny.webp");
-    if (!fs.existsSync(tiny)) ff(["-i", path.join(WORK, "cover.jpg"), "-vf", "scale=16:-2", "-frames:v", "1", "-c:v", "libwebp", "-quality", "40", tiny]);
+  whole(blurDir, ".ready", (dir) => {
+    const tiny = once("tiny.webp", (to) => ff(["-i", path.join(WORK, "cover.jpg"), "-vf", "scale=16:-2", "-frames:v", "1", "-c:v", "libwebp", "-quality", "40", to]));
     const uri = `data:image/webp;base64,${fs.readFileSync(tiny).toString("base64")}`;
     const urls = new Set();
     for (const f of lf) {
@@ -439,9 +499,9 @@ const build = (opts = {}) => {
     for (const c of catAll) { urls.add(c.poster); urls.add(c.backdrop); }
     for (const r of Object.values(recs.titles)) { urls.add(r.poster); urls.add(r.backdrop); }
     for (const row of Object.values(similar.rows)) for (const c of row.items) { urls.add(c.poster); urls.add(c.backdrop); }
-    for (const u of urls) if (u) fs.writeFileSync(path.join(blurDir, `${md5(u)}.b64`), uri);
-    fs.writeFileSync(path.join(blurDir, ".ready"), String(urls.size));
-  }
+    for (const u of urls) if (u) fs.writeFileSync(path.join(dir, `${md5(u)}.b64`), uri);
+    fs.writeFileSync(path.join(dir, ".ready"), String(urls.size));
+  });
 
   const sizes = {};
   const walk = (d, rel = "") => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const r = rel ? `${rel}/${e.name}` : e.name; if (e.isDirectory()) walk(path.join(d, e.name), r); else if (e.name !== ".dataset.json") sizes[r] = fs.statSync(path.join(d, e.name)).size; } };
@@ -452,11 +512,10 @@ const build = (opts = {}) => {
     sample: { jit: jitId, film: lf[0] && { id: lf[0].id, imdbId: lf[0].imdbId, title: lf[0].title }, show: ls[0] && { id: ls[0].id, imdbId: ls[0].imdbId }, episode: ls[0] && ls[0].eps[0].id,
       films: lf.slice(0, 200).map((f) => f.id), episodes: allEps.slice(0, 200).map((e) => e.id), catalogue: catAll.slice(0, 50).map((c) => ({ type: c.type, imdbId: c.imdbId, title: c.title })) },
   };
-  fs.writeFileSync(infoFile, JSON.stringify(info));
-  return { ...info, library: { movies: lib.movies, shows: lib.shows }, seedDir, blurDir };
+  fs.writeFileSync(path.join(seedDir, ".dataset.json"), JSON.stringify(info));
 };
 
-module.exports = { build, buildLibrary, title };
+module.exports = { build, buildLibrary, title, kept, whole, once };
 
 if (require.main === module) {
   const ds = build({ films: arg("films"), shows: arg("shows"), episodes: arg("episodes"), profiles: arg("profiles"), rows: arg("rows"), usageMb: arg("usage-mb"), rebuild: !!arg("rebuild") });

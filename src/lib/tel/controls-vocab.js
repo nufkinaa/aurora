@@ -97,7 +97,7 @@ module.exports = {
   // downloadpicker
   "downloadpicker.confirm": "w",
   // downloads
-  "downloads.another": "t",
+  "downloads.another": "tp",
   "downloads.all": "wtp", // the rest of a long list
   "settings.apps": "wp",
   "settings.back": "w",
@@ -106,7 +106,7 @@ module.exports = {
   "downloads.open": "wtp",
   "downloads.play": "wp",
   "downloads.remove": "wtp",
-  "downloads.retry": "wt",
+  "downloads.retry": "wtp",
   "downloads.row": "t",
   // franchise (the franchise page, #/franchise/:id)
   "franchise.entry": "t",
@@ -301,10 +301,10 @@ module.exports = {
   "saved.smartnext": "p", // the "Keep the next episode ready" switch
   // search
   "search.clear": "wp",
-  "search.best.more": "wt", // the title that was meant, large
-  "search.best.mylist": "wt",
-  "search.best.open": "w",
-  "search.best.play": "wt",
+  "search.best.more": "wtp", // the title that was meant, large
+  "search.best.mylist": "wtp",
+  "search.best.open": "wp",
+  "search.best.play": "wtp",
   "search.choose": "wtp",
   "search.example": "wtp", // a sentence to try
   "search.person.open": "wtp",

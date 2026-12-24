@@ -4,7 +4,7 @@
 const test = require("node:test");
 const assert = require("node:assert");
 const blur = require("../src/lib/blurup");
-const { collect, localUrl, mem } = blur._internals;
+const { collect, mayHave, fileOf, mem } = blur._internals;
 
 test("collect finds cover / poster / backdrop at any depth, once each", () => {
   const out = new Set();
@@ -12,13 +12,57 @@ test("collect finds cover / poster / backdrop at any depth, once each", () => {
   assert.deepEqual([...out], ["/img/a1", "https://x.example/b.jpg", "/img/meta/p.jpg"]);
 });
 
-test("localUrl maps a picture to this server's own image routes", () => {
-  assert.equal(localUrl("/img/abc123"), "/img/abc123?w=240");
-  assert.equal(localUrl("/img/meta/x.jpg"), "/img/meta/x.jpg?w=240");
-  assert.equal(localUrl("/img/still/abc?t=4"), "/img/still/abc?t=4");
-  assert.match(localUrl("https://images.metahub.space/poster/small/tt1/img"), /^\/img\/ext\?u=https%3A%2F%2Fimages\.metahub\.space.*&w=240$/);
-  assert.equal(localUrl("http://insecure.example/x.jpg"), null);
-  assert.equal(localUrl("data:image/png;base64,AAAA"), null);
+test("a placeholder is made of this server's own pictures and of those it may fetch, from the file on this disk", async (t) => {
+  for (const u of ["/img/abc123", "/img/meta/x.jpg", "/img/still/abc", "/img/poster/tt0111161?type=movie&t=A%20film&y=1994", "https://images.metahub.space/poster/small/tt1/img"]) assert.ok(mayHave(u), u);
+  for (const u of ["http://insecure.example/x.jpg", "https://elsewhere.example/x.jpg", "data:image/png;base64,AAAA", "/img/../config.json"]) assert.ok(!mayHave(u), u);
+
+  const extart = require("../src/lib/extart");
+  const scanner = require("../src/media/scanner");
+  const drives = require("../src/lib/drives");
+  const here = "https://images.metahub.space/poster/small/tt1/img", away = "https://images.metahub.space/poster/small/tt2/img";
+  t.mock.method(extart, "has", (u) => u === here);
+  const fetched = t.mock.method(extart, "get", async (u) => extart.fileOf(u));
+  assert.equal(await fileOf(here), extart.fileOf(here));
+  assert.equal(fetched.mock.callCount(), 0);
+  assert.equal(await fileOf(away), extart.fileOf(away));
+  assert.equal(fetched.mock.callCount(), 1);
+
+  t.mock.method(scanner, "resolve", (id) => ({ abc123: { kind: "image", path: "poster.jpg" }, film: { kind: "video", path: "film.mkv" } })[id] || null);
+  assert.equal(await fileOf("/img/abc123"), "poster.jpg");
+  assert.equal(await fileOf("/img/film"), null, "a film is no cover");
+  assert.equal(await fileOf("/img/gone"), null);
+  t.mock.method(drives, "isDown", () => true);
+  assert.equal(await fileOf("/img/abc123"), null, "its drive does not answer");
+});
+
+test("one step of ffmpeg makes it: 16 wide, from a big picture and from a poster", { skip: !require("../src/config").FFMPEG }, async (t) => {
+  const { execFileSync } = require("child_process");
+  const config = require("../src/config");
+  const dir = require("fs").mkdtempSync(require("path").join(require("os").tmpdir(), "aurora-blur-"));
+  const spawned = t.mock.method(require("../src/lib/spawner"), "run");
+  for (const [size, tall] of [["1920x1080", 10], ["300x450", 24]]) {
+    const f = require("path").join(dir, `${size}.jpg`);
+    execFileSync(config.FFMPEG, ["-v", "error", "-f", "lavfi", "-i", `testsrc=size=${size}`, "-frames:v", "1", f], { windowsHide: true });
+    const b = await blur._internals.shrink(f);
+    assert.equal(b.toString("latin1", 8, 15), "WEBPVP8");
+    assert.deepEqual([b.readUInt16LE(26) & 0x3fff, b.readUInt16LE(28) & 0x3fff], [16, tall]);
+  }
+  assert.equal(spawned.mock.callCount(), 2);
+});
+
+test("the folder of placeholders keeps to its number; what answers carry now stays", async (t) => {
+  const fs = require("fs"), path = require("path");
+  const { cap, DIR, make } = blur._internals;
+  const was = { ...cap };
+  t.after(() => { Object.assign(cap, was); for (const n of fs.readdirSync(DIR)) fs.unlinkSync(path.join(DIR, n)); });
+  for (let i = 0; i < 40; i++) { const f = path.join(DIR, `old${i}.b64`); fs.writeFileSync(f, "x"); fs.utimesSync(f, 1, i); }
+  Object.assign(cap, { max: 20, down: 10, every: 1 });
+  t.mock.method(require("../src/lib/extart"), "has", () => true);
+  t.mock.method(require("../src/lib/spawner"), "run", async () => ({ code: 0, stdout: Buffer.alloc(100) }));
+  await make("https://images.metahub.space/poster/small/tt5/img");
+  for (let i = 0; i < 100 && fs.readdirSync(DIR).length > cap.max; i++) await new Promise((r) => setTimeout(r, 20));
+  assert.equal(fs.readdirSync(DIR).length, 10);
+  assert.ok(fs.readdirSync(DIR).some((n) => !n.startsWith("old")));
 });
 
 test("annotate returns only what is already known", () => {

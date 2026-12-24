@@ -19,17 +19,21 @@
 // Everything goes through api.ts's memo, so nothing here can make a screen
 // show something different from what it would have fetched itself, and a
 // warm that is never used costs one small request on an idle connection.
+import {AppState} from 'react-native';
 import {api, HeroItem} from './api';
 import {artFirst} from './artPrefetch';
 import {heroArt, logoArt, prefetchable} from './cardArt';
-import {imdbOf} from './leadWords';
+import {imdbOf, libraryIdOf} from './leadWords';
+import {onListChanged} from './myList';
 import type {NavSection} from './navSection';
 import {registerProfileCache} from './profileScope';
-import {onMove, whenSettled} from './settle';
+import {isHeld, onLibraryNews} from './realtime';
+import {onMove, SETTLE_MS, whenSettled} from './settle';
 import {warmStart} from './playback/ahead';
 import {refreshTuning} from './playback/tuning';
 import {warmBrowse} from './useBrowse';
-import {warmMyList} from './useMyList';
+import {choiceAhead} from './useChoice';
+import {listReady, warmMyList} from './useMyList';
 
 let profileId: string | null = null;
 export const setPrefetchProfile = (id: string | null) => {
@@ -41,21 +45,37 @@ export const setPrefetchProfile = (id: string | null) => {
 const FIRST_SCREEN = 14;
 const firstPictures = (items: HeroItem[] | null) => artFirst((items || []).slice(0, FIRST_SCREEN).map(i => prefetchable(i)));
 
-// The rail's focus rests on a section: this long, then what it opens with is made ready.
+// The rail's focus rests on a section: this long, then what it opens with is read.
 const RAIL_DWELL_MS = 60;
-// …and this long, then its page is.
-const PAGE_DWELL_MS = 180;
-let section: (() => void) | null = null;
-let resting: string | null = null;
+// …and this long, then its page is made (not on the way through the menu, a press every 200-280 ms: a page is
+// 150 ms of work, and the next name waits for it), or as soon as OK goes down on it. `there`: it has something to
+// show, from the last time or from this read.
+type Resting = {make: () => void; there: boolean; now: boolean; again: () => void; stop: (() => void)[]};
+let resting: Resting | null = null;
+const makePage = () => {
+  if (resting?.now && resting.there) resting.make();
+};
+/** OK goes down on it: its page is made while the key is on its way up. */
+export const pressSection = () => {
+  if (resting) resting.now = true;
+  makePage();
+};
+/** The menu is closed: nothing more is made for it. */
+export const leaveSections = () => {
+  resting?.stop.forEach(stop => stop());
+  resting = null;
+};
 export const warmSection = <K extends NavSection | 'profile' | 'wrapped'>(key: K, page?: (key: K) => void) => {
-  section?.();
-  resting = key;
-  section = whenSettled(() => {
-    section = null;
+  leaveSections();
+  const me: Resting = {make: () => page?.(key), there: key === 'list' && listReady(), now: false, again: () => warmSection(key, page), stop: []};
+  resting = me;
+  const has = (there: unknown) => {
+    me.there = me.there || !!there;
+    if (resting === me) makePage();
+  };
+  const read = () => {
     if (!profileId) return;
-    const make = () => {
-      if (page && resting === key) section = whenSettled(() => page(key), PAGE_DWELL_MS);
-    };
+    if (key === 'ai') return void choiceAhead(profileId).then(has, () => {});
     const items =
       key === 'movies' ? warmBrowse('movie')
       : key === 'shows' ? warmBrowse('show')
@@ -64,19 +84,26 @@ export const warmSection = <K extends NavSection | 'profile' | 'wrapped'>(key: K
       : null;
     items?.then(got => {
       firstPictures(got);
-      if (got?.length) make();
+      has(key === 'list' ? listReady() : got?.length); // (an empty list has a page too)
     }).catch(() => {});
-  }, RAIL_DWELL_MS);
+  };
+  me.stop = [whenSettled(read, RAIL_DWELL_MS), whenSettled(pressSection, SETTLE_MS)];
 };
-/** The menu is closed: nothing more is made for it. */
-export const leaveSections = () => {
-  section?.();
-  section = resting = null;
-};
+// (what was made ahead is thrown away then, pageAhead.ts: made anew, if the menu still rests on it)
+const anew = () => resting?.again();
+onLibraryNews(anew);
+AppState.addEventListener('change', s => s === 'active' && anew());
+// The list was changed on a title's page: read again now, and My List opens with it.
+let changed: (() => void) | null = null;
+onListChanged(() => {
+  changed?.();
+  if (warmedSections) changed = whenSettled(() => void (profileId && warmMyList(profileId).catch(() => {})));
+});
 
 let idleTimer: ReturnType<typeof setTimeout> | null = null;
 let idleRest: (() => void) | null = null;
 let warmedSections = false;
+const FILM_ON_MS = 5000;
 export const warmSections = () => {
   if (warmedSections || !profileId) return;
   warmedSections = true;
@@ -87,9 +114,6 @@ export const warmSections = () => {
     () => warmBrowse('show').then(firstPictures),
     () => api.catalogGenres('show'),
     () => (profileId ? warmMyList(profileId) : Promise.resolve()),
-    // (Not the changelog. It was warmed here too: 123 KB of JSON parsed in
-    // Home's first seconds, for a list only Settings → What's new shows, and
-    // only behind its "Full changelog" button — that screen reads it itself.)
     // the player's start-up tuning, so the first film of the evening has it
     () => Promise.resolve(refreshTuning()),
   ];
@@ -97,9 +121,16 @@ export const warmSections = () => {
   const next = () => {
     idleRest = null;
     if (i >= steps.length) return;
+    // (a film started meanwhile has the line and the processor to itself; they go on after it)
+    if (isHeld()) {
+      idleTimer = setTimeout(rested, FILM_ON_MS);
+      return;
+    }
     const step = steps[i++];
+    let here = true;
+    idleRest = () => void (here = false); // (the person left while it was read)
     step().catch(() => {}).finally(() => {
-      idleTimer = setTimeout(rested, 700);
+      if (here) idleTimer = setTimeout(rested, 700);
     });
   };
   // each read STARTS at rest: the gap has passed AND focus is not moving
@@ -113,6 +144,8 @@ export const warmSections = () => {
 
 // A card held under focus this long: what its title's page opens with is read.
 export const DWELL_MS = 300;
+// …and this long after that, its page is made.
+const CARD_PAGE_MS = 180;
 let dwell: (() => void) | null = null;
 // Focus moved: the card it left is not warmed. (A card's own handler runs
 // after this — Focusable notes the move, then reports the focus — and asks
@@ -122,16 +155,20 @@ onMove(() => {
   dwell?.();
   dwell = onCard = null;
 });
-/** What a title's page opens with, read into api.ts's memo. */
+const STATE_NEW_MS = 15000;
+/** What a press on it needs, read into api.ts's memo: its page's reads, or the start of its film. */
 const read = (item: HeroItem): Promise<unknown> => {
   const kind = item.type === 'show' ? 'series' : 'movie';
   const reads: Promise<unknown>[] = [];
   if (item.imdbId) reads.push(api.discoverMeta(kind, item.imdbId));
-  if (item.id && !String(item.id).startsWith('torrent|') && item.source !== 'stream') {
-    // (a film to go on with starts right from its card)
-    if (item.type === 'movie' && item.progress && profileId) warmStart(item.id, profileId, item.progress);
-    else reads.push(api.item(item.showId && item.type !== 'show' ? item.showId : item.id, profileId || undefined));
-  }
+  const id = libraryIdOf(item);
+  // (an episode, and a film to go on with, start right from their card)
+  const plays = item.type ? item.type === 'movie' && !!item.progress : !!item.showId;
+  if (id && plays && profileId) {
+    warmStart(id, profileId, item.progress);
+    // (the player asks where it was left, unless that has just been read)
+    if (!api.stateIfFresh(profileId, STATE_NEW_MS)) api.state(profileId).catch(() => {});
+  } else if (id) reads.push(api.item(id, profileId || undefined));
   return Promise.all(reads);
 };
 /** The same at once: a finger is on it. */
@@ -149,7 +186,7 @@ export const warmItem = (item: HeroItem | null, page?: (item: HeroItem) => void)
     // (its page opens with this picture and this name)
     artFirst([heroArt(item), logoArt(imdbOf(item))]);
     const make = () => {
-      if (page && onCard === item) dwell = whenSettled(() => page(item), PAGE_DWELL_MS);
+      if (page && onCard === item) dwell = whenSettled(() => page(item), CARD_PAGE_MS);
     };
     // (made of what was read: one that could not be is not made)
     read(item).then(make, () => {});
@@ -160,8 +197,9 @@ export const stopPrefetch = () => {
   if (idleTimer) clearTimeout(idleTimer);
   idleRest?.();
   dwell?.();
-  section?.();
-  idleTimer = idleRest = dwell = section = resting = onCard = null;
+  changed?.();
+  leaveSections();
+  idleTimer = idleRest = dwell = changed = resting = onCard = null;
 };
 
 // A profile is left: nothing is warmed for it any more — and the next one

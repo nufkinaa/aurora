@@ -96,6 +96,8 @@ test("one title's folder, a few milliseconds at a time: whatever else is looked 
 
 test("folder dates: an unchanged folder keeps its files' dates without a stat; a changed one is read again", () => {
   const opts = { movies: [movies], shows: [shows], statExts: EXTS };
+  const day = new Date(Date.now() - 24 * 3600e3); // (what is new is looked at again: test/scanner-edges.test.js)
+  for (const f of Object.keys(scanwalk.walk(opts).files)) fs.utimesSync(f, day, day);
   const first = scanwalk.walk(opts);
   const again = scanwalk.walk({ ...opts, prev: first, skipUnchanged: true });
   assert.equal(again.hash, first.hash);
@@ -295,4 +297,16 @@ test("scan(path) reads the roots and that title's folders, nothing else, and the
     fs.readdirSync = real;
     fs.rmSync(path.dirname(film), { recursive: true, force: true });
   }
+});
+
+test("a pass with nothing to read and nothing to build is over when it is over: the library is read again after it", async () => {
+  await scanner.scanAsync({ force: true, full: true });
+  await scanner.rebuild(); // (server.js, after a title's words came: nothing it is built from has moved)
+  const late = touch(movies, "Late (2020)", "Late (2020).mkv");
+  await scanner.scanAsync({ force: true, full: true });
+  assert.ok(scanner.index.movies.some((m) => m.title === "Late"), "what came after it is seen");
+  fs.rmSync(path.dirname(late), { recursive: true });
+  await scanner.rebuild();
+  await scanner.scanAsync({ full: true });
+  assert.ok(!scanner.index.movies.some((m) => m.title === "Late"), "and what went");
 });

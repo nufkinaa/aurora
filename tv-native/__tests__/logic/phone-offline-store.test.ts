@@ -20,7 +20,7 @@ let free = 1e12;
   volumes: async () => [],
   setVolume: async () => null,
 };
-const {api, setActiveProfile} = require('../../src/api') as typeof import('../../src/api');
+const {api, setActiveProfile, ApiError} = require('../../src/api') as typeof import('../../src/api');
 const store = require('../../src/phone/offline/store') as typeof import('../../src/phone/offline/store');
 
 const film = {id: 'f1', title: 'Arrival', duration: 6900, subtitles: [{label: 'English', url: '/s.vtt'}]};
@@ -135,6 +135,44 @@ test('half of it is here and the server now makes another file: that half goes, 
   expect(gone).toEqual([file]);
   expect(here()).toMatchObject({state: 'saving', quality: '1080', error: null});
   store.removeOffline('f5', null);
+});
+
+test("the film's drive does not answer while the server makes the copy: it is asked again, and lands", async () => {
+  done = false;
+  const answers: (() => object)[] = [
+    () => { throw new ApiError(503, 'The drive this is on is not answering.'); },
+    () => ({state: 'ready', url: '/f.mp4', sizeBytes: 100}),
+  ];
+  Object.assign(api, {
+    offlineOptions: async () => ({options: [{quality: 'original', sizeBytes: 100}], audio: []}),
+    offlinePrepare: async () => ({state: 'working', progress: 0.1}),
+    offlineStatus: async () => answers.shift()!(),
+  });
+  expect(await store.saveOffline({...film, id: 'f7'}, best)).toBe('started');
+  expect(answers).toHaveLength(0);
+  expect(store.offlineFor('f7')).toMatchObject({state: 'saving'});
+  store.removeOffline('f7', null);
+}, 15000);
+
+test('Stop on one that was paused while the server was still making it: the server hears of it, and only then', async () => {
+  const told: unknown[][] = [];
+  Object.assign(api, {
+    offlineOptions: async () => ({options: [{quality: '720', sizeBytes: 100}], audio: [{index: 0, language: 'jpn'}, {index: 1, language: 'eng'}]}),
+    offlinePrepare: async () => ({state: 'working', progress: 0.1}),
+    offlineStatus: async () => ({state: 'working', progress: 0.2}),
+    offlineCancel: async (id: string, q: string, _d: object, audio: number) => (told.push([id, q, audio]), {}),
+  });
+  const saving = store.saveOffline({...film, id: 'f6', originalLanguage: 'en'}, best);
+  await later(30);
+  expect(store.offlineFor('f6')).toMatchObject({state: 'preparing', audio: 1});
+  await store.pauseOffline('f6');
+  expect(told).toEqual([]);
+  await store.cancelOffline('f6');
+  await later(30);
+  expect(told).toEqual([['f6', '720', 1]]);
+  expect(store.offlineFor('f6')).toBeNull();
+  expect(await saving).toBe('stopped');
+  Object.assign(api, {offlinePrepare: async () => ({state: 'ready', url: '/f.mp4', sizeBytes: 100})});
 });
 
 test('in Children mode only what fits the age is shown, and nothing nobody knows an age of', async () => {

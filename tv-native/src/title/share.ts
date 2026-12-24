@@ -72,6 +72,8 @@ export function useShare(title: TitleLike, imdbId: string | null | undefined, cl
   const to = toSend(picked, people || []);
 
   const sending = useRef(false);
+  const live = useRef(true);
+  useEffect(() => () => void (live.current = false), []);
   const send = async () => {
     const t = sendTitle(title, imdbId);
     if (sending.current || !to.length || !profileId || !t) return;
@@ -83,7 +85,7 @@ export function useShare(title: TitleLike, imdbId: string | null | undefined, cl
       const said = sendToast(a);
       if (said) {
         track('feat', {f: 'hhrec-send'});
-        close();
+        if (live.current) close(); // (Back meanwhile: another panel may be up by now)
         showToast(ltr(said));
         return householdChanged();
       }

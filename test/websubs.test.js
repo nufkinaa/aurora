@@ -52,6 +52,11 @@ test("a UTF-8 BOM is stripped", () => {
   assert.equal(decode(withBom), text);
 });
 
+test("a UTF-16 file, as Windows Notepad saves one, is read", () => {
+  const text = "1\r\n00:00:01,000 --> 00:00:02,000\r\nשלום עולם\r\n";
+  assert.equal(decode(Buffer.from(`\ufeff${text}`, "utf16le")), text);
+});
+
 test("Windows-1255 Hebrew is decoded, not mangled", () => {
   // "שלום" in Windows-1255 — the encoding half the Hebrew catalogue uses.
   const cp1255 = Buffer.from([0xf9, 0xec, 0xe5, 0xed]);
@@ -238,6 +243,100 @@ test("a provider that throws doesn't lose the tracks that worked", async () => {
   fs.rmSync(path.dirname(video), { recursive: true, force: true });
 });
 
+test("a disk that fills up leaves no cut-off subtitle behind", async (t) => {
+  const video = tmpVideo();
+  const real = fs.writeFileSync;
+  t.mock.method(fs, "writeFileSync", (file, text, ...rest) => {
+    real(file, String(text).slice(0, 40), ...rest);
+    throw Object.assign(new Error("ENOSPC: no space left on device, write"), { code: "ENOSPC" });
+  });
+  const first = await websubs.writeSidecars([track("Hebrew", "a")], video, { fetch: async () => fakeSrt("Hebrew", "x") });
+  t.mock.restoreAll();
+  assert.deepEqual(first.written, []);
+  assert.deepEqual(fs.readdirSync(path.dirname(video)), [path.basename(video)]);
+  // with room again it is written
+  const again = await websubs.writeSidecars([track("Hebrew", "a")], video, { fetch: async () => fakeSrt("Hebrew", "x") });
+  assert.equal(again.written.length, 1);
+  fs.rmSync(path.dirname(video), { recursive: true, force: true });
+});
+
+test("a season that lands gets every file its providers list, and a player's own do not wait for them", async (t) => {
+  let now = 0;
+  let most = 0;
+  t.mock.method(globalThis, "fetch", async (url) => {
+    most = Math.max(most, ++now);
+    await new Promise((r) => setTimeout(r, 5));
+    now--;
+    return new Response(fakeSrt("English", url));
+  });
+  const listed = (ep, n) => Array.from({ length: n }, (_, i) => track("English", `https://subs5.strem.io/${ep}/${i}`));
+  const season = Array.from({ length: 10 }, () => tmpVideo());
+  const landing = Promise.all(season.map((v, ep) => websubs.writeSidecars(listed(ep, 16), v, { patient: true })));
+  const video = tmpVideo();
+  const press = websubs.writeSidecars(listed("player", 2), video);
+  let landed = false;
+  landing.then(() => { landed = true; });
+  assert.equal((await press).written.length, 2);
+  assert.equal(landed, false);
+  assert.deepEqual((await landing).map((r) => r.written.length), season.map(() => 16));
+  assert.ok(most <= 6, `${most} at once`);
+  for (const v of [...season, video]) fs.rmSync(path.dirname(v), { recursive: true, force: true });
+});
+
+test("a dead link is an answer; a provider that is down is not", async (t) => {
+  let status = 404;
+  t.mock.method(upstream, "fetch", async () => new Response("gone", { status }));
+  const video = tmpVideo();
+  const files = [track("Hebrew", "https://subs5.strem.io/1"), { ...track("Hebrew", "7"), provider: "wz" }];
+  assert.equal((await websubs.writeSidecars(files, video)).failed, 0);
+  status = 503;
+  assert.equal((await websubs.writeSidecars(files, video)).failed, 2);
+  fs.rmSync(path.dirname(video), { recursive: true, force: true });
+});
+
+// ---------- asking the providers ----------
+const upstream = require("../src/lib/upstream");
+const asking = (t, answer) => {
+  const urls = [];
+  t.mock.method(upstream, "json", async (url, opts) => { urls.push({ url, opts }); return answer(url); });
+  return urls;
+};
+const wizdom = /wizdom/;
+
+test("only the language asked for: English and Russian do not wait for a provider that has Hebrew alone", async (t) => {
+  const urls = asking(t, (url) => (wizdom.test(url) ? [{ id: 5, versioname: "A.Film.2030.1080p" }] : { subtitles: [
+    { lang: "eng", url: "https://subs5.strem.io/en/1" }, { lang: "heb", url: "https://subs5.strem.io/he/1" },
+  ] }));
+  assert.deepEqual((await websubs.list("movie", "tt1234567", null, null, { lang: "eng" })).map((x) => x.lang), ["eng"]);
+  assert.deepEqual(urls.filter((x) => wizdom.test(x.url)), []);
+  assert.deepEqual((await websubs.list("movie", "tt1234567", null, null, { lang: "heb" })).map((x) => x.lang), ["heb", "heb"]);
+  assert.deepEqual((await websubs.list("movie", "tt1234567")).map((x) => x.lang).sort(), ["eng", "heb", "heb"]);
+});
+
+test("a special is asked for as season 0; an episode without a number is not asked for as the whole show", async (t) => {
+  const urls = asking(t, (url) => (wizdom.test(url) ? [] : { subtitles: [] }));
+  await websubs.list("series", "tt1234567", 0, 3);
+  assert.match(urls.find((x) => !wizdom.test(x.url)).url, /tt1234567:0:3\.json$/);
+  urls.length = 0;
+  assert.deepEqual([...await websubs.list("series", "tt1234567", 2, null)], []);
+  assert.deepEqual(urls, []);
+});
+
+test("a provider that does not answer is told apart from one that has nothing; who has time waits longer", async (t) => {
+  let fail = null;
+  const urls = asking(t, (url) => { if (fail && wizdom.test(url)) throw fail; return wizdom.test(url) ? [] : { subtitles: [] }; });
+  const error = (code, status) => new upstream.UpstreamError(code, "wizdom.xyz", code, status);
+  assert.equal((await websubs.list("movie", "tt1234567")).unanswered, undefined);
+  fail = error("status", 404);
+  assert.equal((await websubs.list("movie", "tt1234567")).unanswered, undefined, "404: it has none");
+  fail = error("deadline", 504);
+  assert.equal((await websubs.list("movie", "tt1234567")).unanswered, true);
+  assert.ok(urls.every((x) => x.opts.deadlineMs === 4000));
+  urls.length = 0;
+  await websubs.list("movie", "tt1234567", null, null, { patient: true });
+  assert.ok(urls.length === 2 && urls.every((x) => x.opts.deadlineMs === undefined));
+});
+
 // ---------- formats that arrive wearing an .srt name ----------
 //
 // A real library turned up three of these, and every one of them is unplayable
@@ -259,6 +358,34 @@ test("MicroDVD without a declared frame rate still converts", () => {
   const srt = toSrt("{24}{48}hello\n{100}{200}world\n");
   assert.match(srt, /-->/);
   assert.equal((srt.match(/-->/g) || []).length, 2);
+});
+
+test("MicroDVD that declares no frame rate is read at the one the provider says", async () => {
+  const lines = Array.from({ length: 8 }, (_, i) => `{${25 * 60 * (i + 1)}}{${25 * 60 * (i + 1) + 50}}this is a test subtitle line ${i}`).join("\n");
+  assert.match(toSrt(lines, 25), /^1\n00:01:00,000 --> 00:01:02,000\n/);
+  // a rate in the file itself wins
+  assert.match(toSrt(`{1}{1}23.976\n${lines}`, 25), /^1\n00:01:02,563 --> /);
+  // …and the same rate is what the file's timing is judged by: a 25 fps file on a 23.976
+  // fps film is stretched once, not twice
+  const video = tmpVideo();
+  await websubs.writeSidecars([{ ...track("English", "a"), fps: 25 }], video, { fetch: async () => lines, facts: { fps: 23.976, duration: 700 } });
+  const srt = fs.readFileSync(path.join(path.dirname(video), "Some Show S01E01.English.srt"), "utf8");
+  const first = /(\d+):(\d+):(\d+),(\d+) -->/.exec(srt).slice(1).map(Number);
+  const at = first[0] * 3600 + first[1] * 60 + first[2] + first[3] / 1000;
+  assert.ok(Math.abs(at - 60 * (25 / 23.976)) < 0.1, `the first line at ${at} s`);
+  fs.rmSync(path.dirname(video), { recursive: true, force: true });
+});
+
+test("SubStation: a drawing is no text, a hard space is a space, an empty line does not cut the cue", () => {
+  const line = (text) => `Dialogue: 0,0:00:01.00,0:00:03.50,Default,,0,0,0,,${text}`;
+  const srt = toSrt([
+    "[Script Info]", "ScriptType: v4.00+", "[Events]",
+    "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
+    line("{\\an7\\p1}m 0 0 l 100 0 100 50 0 50{\\p0}"),
+    line("{\\pos(320,40)}one\\htwo"),
+    line("first\\N\\Nsecond"),
+  ].join("\n"));
+  assert.equal(srt, "1\n00:00:01,000 --> 00:00:03,500\none two\n\n2\n00:00:01,000 --> 00:00:03,500\nfirst\nsecond\n");
 });
 
 test("SubStation (.ass/.ssa) is converted to SRT", () => {

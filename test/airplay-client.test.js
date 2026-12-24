@@ -48,15 +48,18 @@ test("receiverSource: the jit stream in Apple's fMP4 — HEVC tagged hvc1, anoth
 test("receiverSource: subtitles go as a master playlist the TV's own menu offers — the one on here first", async () => {
   const { receiverSource } = await load();
   const withSubs = film({ subtitles: [SUB(0), SUB(1), { label: "Online", url: "/stream/websub?u=x" }] });
-  assert.equal(receiverSource(withSubs, { subIdx: 1 }).path, "/stream/airplay/0123456789ab/master.m3u8?seg=fmp4&sub=1");
+  assert.equal(receiverSource(withSubs, { subIdx: 1 }).path, "/stream/airplay/0123456789ab/master.m3u8?seg=fmp4&sub=1&s=s1");
   // an online subtitle on here is not one the server can send: the file, no default
   assert.equal(receiverSource(withSubs, { subIdx: 2 }).kind, "direct");
+  // the title's own Hebrew that landed after it: at the end of the list here, wherever the server has it
+  withSubs.subtitles.push({ label: "Hebrew", url: "/stream/subtitle/he9", ai: true });
+  assert.equal(receiverSource(withSubs, { subIdx: 3 }).path, "/stream/airplay/0123456789ab/master.m3u8?seg=fmp4&sub=3&s=he9");
   // none on here: the plain stream — the master only ever goes to a TV for
   // the subtitle that is on (2026-10-26)
   assert.equal(receiverSource(film({ container: "mkv", subtitles: [SUB(0)] })).path, "/stream/transcode/0123456789ab/jit/index.m3u8?seg=fmp4");
-  assert.equal(receiverSource(film({ container: "mkv", subtitles: [SUB(0)] }), { subIdx: 0 }).path, "/stream/airplay/0123456789ab/master.m3u8?seg=fmp4&sub=0");
+  assert.equal(receiverSource(film({ container: "mkv", subtitles: [SUB(0)] }), { subIdx: 0 }).path, "/stream/airplay/0123456789ab/master.m3u8?seg=fmp4&sub=0&s=s0");
   const embedded = film({ container: "mkv", subtitles: [{ label: "English", url: "/stream/embedded/0123456789ab/0", embedded: true }] });
-  assert.equal(receiverSource(embedded, { subIdx: 0 }).path, "/stream/airplay/0123456789ab/master.m3u8?seg=fmp4&sub=0");
+  assert.equal(receiverSource(embedded, { subIdx: 0 }).path, "/stream/airplay/0123456789ab/master.m3u8?seg=fmp4&sub=0&s=0");
 });
 
 test("receiverSource: torrents, and what cannot be sent at all", async () => {
@@ -132,7 +135,8 @@ const harness = async ({ item = film({ container: "mkv" }), needed = true, linkF
     item,
     link: async (path) => {
       asked.push(path);
-      if (linkFails) { const e = new Error("no"); e.status = linkFails; throw e; }
+      const status = typeof linkFails === "function" ? linkFails() : linkFails;
+      if (status) { const e = new Error("no"); e.status = status; throw e; }
       return { url: `/air/tok${++n}${path}`, expiresAt: Date.now() + 3600e3, needed };
     },
     hooks: {
@@ -330,6 +334,21 @@ test("the server refuses the link (a kids profile, a title not allowed): said on
   air.destroy();
 });
 
+test("the link could not be had when the TV came in reach (the server was starting again): the press opens the picker and asks again", async () => {
+  let down = true;
+  const { air, video, log, asked } = await harness({ linkFails: () => (down ? 502 : null) });
+  fire(video, "webkitplaybacktargetavailabilitychanged", { availability: "available" });
+  await tick(); await tick();
+  down = false;
+  assert.equal(air.pick(), true, "it said \"This can't be sent with AirPlay\" for the next quarter of an hour");
+  assert.equal(video.pickerOpened, 1);
+  await tick(); await tick();
+  assert.equal(asked.length, 2);
+  assert.ok(air._state().prepared.url, "the link is there when the TV is chosen");
+  assert.ok(!log.some((l) => l[0] === "toast"));
+  air.destroy();
+});
+
 test("errors from the TV, one step each: a fresh link to what it plays, then the H.264 encode every Apple TV decodes, then a word", async () => {
   const { air, video, log, asked } = await harness();
   fire(video, "webkitplaybacktargetavailabilitychanged", { availability: "available" });
@@ -387,6 +406,14 @@ test("another audio track while on AirPlay: the TV is sent the film with that tr
   await tick(); await tick();
   assert.match(asked.pop(), /&a=1$/);
   assert.match(video.src, /a=1$/);
+  // a TV that showed no picture was moved to the H.264 encode: the next track comes with it
+  await air.simpler();
+  assert.match(asked.pop(), /\?v=h264&seg=fmp4&a=1$/);
+  audio = 2;
+  air.reload();
+  await tick(); await tick();
+  assert.match(asked.pop(), /\?v=h264&seg=fmp4&a=2$/, "it was sent the film's own video again, and had no picture again");
+  assert.match(video.src, /\?v=h264&seg=fmp4&a=2$/);
   air.destroy();
 });
 
@@ -414,7 +441,7 @@ test("a browser without WebKit's AirPlay (Chrome, Firefox): nothing is listened 
 const IPHONE_JIT = "/stream/transcode/0123456789ab/jit/index.m3u8?seg=fmp4";
 
 test("addresses: the stream an address names, whether plain or a link; what is a link", async () => {
-  const { streamPathOf, isLink } = await load();
+  const { streamPathOf, isLink, tokenOf } = await load();
   assert.equal(streamPathOf(IPHONE_JIT, "https://tv.example"), IPHONE_JIT);
   assert.equal(streamPathOf(`https://tv.example${IPHONE_JIT}`, "https://tv.example"), IPHONE_JIT);
   assert.equal(streamPathOf(`https://tv.example/air/abc.def${IPHONE_JIT}`), IPHONE_JIT);
@@ -427,6 +454,9 @@ test("addresses: the stream an address names, whether plain or a link; what is a
   assert.equal(isLink("/air/abc.def/stream/video/x"), true);
   assert.equal(isLink(IPHONE_JIT), false);
   assert.equal(isLink("blob:https://tv.example/x"), false);
+  // what the player's goodbye names (screens/player.js)
+  assert.equal(tokenOf(`https://tv.example/air/abc.def${IPHONE_JIT}`), "abc.def");
+  for (const plain of [IPHONE_JIT, "blob:https://tv.example/x", null]) assert.equal(tokenOf(plain), null);
 });
 
 test("the twin: a TV in reach and a server that requires sign-in — the element is moved to the link's twin of exactly what it plays, and later starts use it too", async () => {
@@ -568,18 +598,52 @@ test("a subtitle on here when AirPlay starts on the twin: the master that carrie
   await tick(); await tick(); await tick();
   const twin = video.src;
   assert.match(twin, /\/air\/tok1\/stream\/transcode\//);
-  assert.equal(asked[0], "/stream/airplay/0123456789ab/master.m3u8?seg=fmp4&sub=1");
+  assert.equal(asked[0], "/stream/airplay/0123456789ab/master.m3u8?seg=fmp4&sub=1&s=s1");
   video.currentTime = 90;
   fire(video, "timeupdate");
   video.webkitCurrentPlaybackTargetIsWireless = true;
   fire(video, "webkitcurrentplaybacktargetiswirelesschanged");
   await tick(); await tick();
   assert.ok(log.includes("leave"));
-  assert.equal(video.src, "https://tv.example/air/tok1/stream/airplay/0123456789ab/master.m3u8?seg=fmp4&sub=1");
+  assert.equal(video.src, "https://tv.example/air/tok1/stream/airplay/0123456789ab/master.m3u8?seg=fmp4&sub=1&s=s1");
   // the TV can't take it: back to the stream it was already playing, said
   assert.equal(air.onError(), true);
   assert.equal(video.src, twin);
   assert.match(log.filter((l) => l[0] === "toast").pop()[1], /subtitles/);
+  air.destroy();
+});
+
+test("a subtitle chosen here while the TV plays: the TV gets it, another one after it, and none again", async () => {
+  let sub = -1;
+  const item = film({ container: "mkv", subtitles: [SUB(0), SUB(1), { label: "Online", url: "/stream/websub?u=x" }] });
+  const { air, video, log } = await harness({ item, sub: () => sub });
+  video.src = IPHONE_JIT;
+  assert.equal(air.subtitle(), false, "not on a TV: nothing to send");
+  fire(video, "webkitplaybacktargetavailabilitychanged", { availability: "available" });
+  await tick(); await tick(); await tick();
+  const twin = video.src;
+  video.webkitCurrentPlaybackTargetIsWireless = true;
+  fire(video, "webkitcurrentplaybacktargetiswirelesschanged");
+  await tick(); await tick();
+  assert.equal(video.src, twin);
+  const choose = async (i) => { sub = i; const did = air.subtitle(); await tick(); await tick(); return did; };
+  assert.equal(await choose(2), false, "one found online cannot be sent: the TV is left alone");
+  assert.equal(video.src, twin);
+  video.currentTime = 90;
+  assert.equal(await choose(1), true, "it was shown on the phone and never on the TV");
+  assert.match(video.src, /\/stream\/airplay\/0123456789ab\/master\.m3u8\?seg=fmp4&sub=1&s=s1$/);
+  video.currentTime = 0;
+  fire(video, "loadedmetadata");
+  assert.equal(video.currentTime, 90, "at the same spot");
+  // refused by the TV: what it played before
+  assert.equal(air.onError(), true);
+  assert.equal(video.src, twin);
+  assert.match(log.filter((l) => l[0] === "toast").pop()[1], /subtitles/);
+  await choose(0);
+  assert.match(video.src, /&sub=0&s=s0$/);
+  await choose(-1);
+  assert.match(video.src, /\/stream\/transcode\/0123456789ab\/jit\/index\.m3u8\?seg=fmp4$/);
+  assert.equal(await choose(-1), false);
   air.destroy();
 });
 

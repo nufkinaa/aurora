@@ -156,7 +156,8 @@ ui.test("sign-in required, the session ran out while the device was away: the si
     assert.equal(r.late("me"), 0);
     // this one load asked as the remembered profile (it could not know) — the
     // page's own early requests, which no screen and no error report ever sees
-    assert.ok(r.log.refused.every((u) => /^\/api\//.test(u)));
+    // (and the large picture Home opened on, which is asked for before anybody has answered: hero.js)
+    assert.deepEqual(r.log.refused.filter((u) => !/^\/(api|img\/ext)\b/.test(u)), []);
     assert.deepEqual(await reportedAboutBoot(page), [], "an expected refusal is not an error report");
     assert.equal(await page.evaluate(() => localStorage.getItem("aurora-early")), null, "the device has learned it is signed out");
 
@@ -174,6 +175,8 @@ ui.test("sign-in required, the session ran out while the device was away: the si
     await answer(page, "password", p.password);
     await waitForScreen(page);
     await inside(page, "Lapsed");
+    // (it was refused before the door: it is there now)
+    await page.waitForFunction(() => { const i = document.querySelector("#app .home .hero-img"); return i && i.complete && i.naturalWidth > 0; });
   } finally {
     await setMode(api, "open");
   }

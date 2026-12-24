@@ -71,7 +71,7 @@ One `POST /api/usage` per batch, at most every 20 seconds while there is somethi
 | `perf` | `screen`, frame numbers, the box | the TV's frame monitor |
 | `app` | `v` | the TV app was opened |
 
-50 events a batch, names `^[a-z][a-z0-9_]{0,31}$`, 10 props each, strings cut at 120.
+100 events a batch, names `^[a-z][a-z0-9_]{0,31}$`, 10 props each, strings cut at 120.
 
 ### Error and warning reports (`tel.e`)
 
@@ -79,7 +79,7 @@ One entry per **kind of thing that went wrong**, with a count — forty failed p
 
 | Field | Meaning |
 |---|---|
-| `k` | the kind: `js` uncaught error · `promise` unhandled rejection · `console` console.error / console.warn · `http` a request answered ≥ 400 or not at all · `img` a picture that would not load · `media` the video element, hls.js or ExoPlayer · `sw` service worker · `stall` the main/JS thread or the player stood still · `crash` the last run ended while on screen · `mem` the system asked for memory back · `ws` the live socket · `update` the TV's self-update |
+| `k` | the kind: `js` uncaught error · `promise` unhandled rejection · `console` console.error / console.warn · `http` a request answered ≥ 400 or not at all · `img` a picture that would not load · `media` the video element, hls.js or ExoPlayer · `sw` service worker · `stall` the main/JS thread or the player stood still · `crash` the last run ended while on screen (an uncaught error that closed the app is said by the next run, as `js` with `fatal`) · `mem` the system asked for memory back · `ws` the live socket · `update` the TV's self-update |
 | `l` | `error` or `warn` |
 | `m` | the reduced message. For `http` and `img`: the method and the address's shape — the server builds the sentence (`GET /api/item/:id → 404`) itself |
 | `s` | where, website only: the first two frames in the app's own files as `screens/player.js:onStall` — no line, column, host or version stamp. The TV sends none (Hermes stacks are byte offsets) |
@@ -89,11 +89,11 @@ One entry per **kind of thing that went wrong**, with a count — forty failed p
 
 The fingerprint — the id a kind is known by — is made **on the server**: `sha1(app | kind | reduced message | reduced location)`, ten characters. Because numbers, ids, hosts, paths and line numbers are gone before it is computed, the same fault from any device in any week is the same fingerprint, and a new release does not make every error "new".
 
-Client limits: one entry per kind (repeats count up), 40 kinds a session, 120 kinds a device a day, 20 entries a batch; a batch that did not get through keeps its reports for the next one; nothing is sent offline; everything held is forgotten when the switch is off.
+Client limits: one entry per kind (repeats count up), 40 kinds a session (an app that runs on into another day begins again), 120 kinds a device a day, 20 entries a batch; a batch that did not get through keeps its reports for the next one; nothing is sent offline; everything held is forgotten when the switch is off.
 
 ### Timings (`tel.t`)
 
-`[name, milliseconds, split]`. The same names and the same definitions on the website and the TV, so the two compare.
+`[name, milliseconds, split]`. The same names and the same definitions on the website and the TV, so the two compare. In the apps, what the app was left in the middle of (another app, the TV switched off) is not timed; an update is.
 
 | Name | From → to | Split |
 |---|---|---|
@@ -142,6 +142,8 @@ Aggregates, not logs. Nothing below grows with use beyond its cap.
 | `tel-timings.json` | one histogram per metric × app × version × device class × connection × split: 140 buckets, each 15 % wider than the last (a percentile is within ±7 %) | 3000 histograms, the 4 newest versions per app, 45 days untouched |
 | `tel-controls.json` | per day × app × control: presses, sessions that used it, by screen, by input | 30 days |
 
+Each is written whole: the errors at most twice a minute, the other two every ten minutes, all three when the server stops.
+
 Per device per day the server accepts at most 3000 batches, 400 error reports, 3000 timings and 4000 control rows; one address may post 60 batches a minute.
 
 ## Alerts
@@ -164,10 +166,10 @@ One alert carries everything that qualified since the last one; at most one per 
 Kept apart from the usage stats (`src/lib/watchtime.js`, `data/watch-sessions.json`), and shown in the admin under Activity.
 
 - **Watch time is media that really played**, times the server's clock allows: each report adds at most what the clock let through since the last one, never more than 60 seconds, and a session never counts more than twice the title's length plus five minutes. A paused player, a sleeping laptop and a device with a wrong clock add nothing.
-- **A session ends** after 45 seconds without a report, after 30 minutes on pause, or when the player closes; its end is the last moment something played.
+- **A session ends** after 45 seconds without a report (two minutes when it is not playing: a browser lets a silent tab that is out of sight speak once a minute), after 30 minutes on pause, or when the player closes; its end is the last moment something played.
 - **Two screens of one person on one title** count once. Two people count twice.
 - **A saved copy watched offline** is reported when the server can be reached again, one record per sitting.
-- **Connected** means the screen's socket answers. The server pings every 30 seconds; a client that says nothing for 150 seconds is gone. "Not answering" is a screen that said it was playing and then went quiet for 45 seconds.
+- **Connected** means the screen's socket answers. The server pings every 30 seconds; a client that says nothing for 150 seconds is gone. "Not answering" is a screen that said it was playing and then went quiet for 45 seconds (two minutes when it was not playing).
 
 ## How to add
 

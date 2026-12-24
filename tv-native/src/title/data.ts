@@ -195,13 +195,12 @@ export function placeIn(t: Title, s: ProfileState | null, want: At | null = null
   };
 }
 
-/** What the server is told when it is marked by hand. `back`: the place it had before that. */
-export const markOf = (t: Title, ep: Ep | null, watched: boolean, back?: Progress | null): MarkEntry => ({
+/** What the server is told when it is marked by hand. */
+export const markOf = (t: Title, ep: Ep | null, watched: boolean): MarkEntry => ({
   itemId: watchId(t, ep),
   watched,
   duration: fileOf(t, ep)?.duration || 1,
   item: fileOf(t, ep) ? undefined : ep ? {imdbId: t.imdbId, season: ep.season, episode: ep.episode, title: t.name} : {imdbId: t.imdbId, title: t.name, type: 'movie'},
-  ...(back ? {restore: {position: back.position, duration: back.duration, finished: false, updatedAt: back.updatedAt || 0}} : null),
 });
 
 // ---- the words ------------------------------------------------------------------------------------------------

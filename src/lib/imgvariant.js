@@ -31,7 +31,9 @@ const path = require("path");
 const crypto = require("crypto");
 const { execFile } = require("child_process");
 const config = require("../config");
+const { awake } = require("./awake");
 const spawnerLib = require("./lazy")(require, "./spawner");
+const { settle } = require("./imgcheck");
 
 const DIR = path.join(config.CACHE_DIR, "img-variants");
 try {
@@ -258,26 +260,26 @@ const queueAvif = (src, out, w, k) => {
 };
 
 // WebP when this ffmpeg has libwebp, about a third smaller; a JPEG at q4 otherwise.
-// Probed once, asynchronously, at load: until the answer lands an early variant is a
-// JPEG.
+// Asked once, at load, and again when a machine busy with its own start gave no answer in time.
+// Until there is one nothing is made: as a JPEG a drawn name would lie on a black box, in
+// every screen's cache for a week.
 let webp = false;
+let asking = null; // a promise, until it is known
 // AVIF needs both libaom's AV1 encoder and the avif muxer (ffmpeg 6.0 on;
 // Ubuntu 24.04's 6.1 has both) — asked once, at load, like the WebP probe.
 let aom = false;
 let avifMux = false;
 if (config.FFMPEG) {
-  execFile(config.FFMPEG, ["-hide_banner", "-encoders"], { windowsHide: true, timeout: 8000 }, (err, out) => {
-    webp = !err && /\blibwebp\b/.test(String(out || ""));
+  const ask = (args, then) => execFile(config.FFMPEG, ["-hide_banner", ...args], { windowsHide: true, timeout: 20000 }, (err, out) => (err && err.killed ? ask(args, then) : then(err ? "" : String(out || ""))));
+  asking = new Promise((known) => ask(["-encoders"], (list) => {
+    webp = /\blibwebp\b/.test(list);
+    asking = null;
+    known();
     // also new enough for libaom's still-picture and all-intra modes: an older one would
     // fail every encode
-    if (!err && /\blibaom-av1\b/.test(String(out || "")))
-      execFile(config.FFMPEG, ["-hide_banner", "-h", "encoder=libaom-av1"], { windowsHide: true, timeout: 8000 }, (e2, help) => {
-        aom = !e2 && /still-picture/.test(String(help || "")) && /allintra/.test(String(help || ""));
-      });
-  });
-  execFile(config.FFMPEG, ["-hide_banner", "-muxers"], { windowsHide: true, timeout: 8000 }, (err, out) => {
-    avifMux = !err && /^\s*E\s+avif\b/m.test(String(out || ""));
-  });
+    if (/\blibaom-av1\b/.test(list)) ask(["-h", "encoder=libaom-av1"], (help) => { aom = /still-picture/.test(help) && /allintra/.test(help); });
+  }));
+  ask(["-muxers"], (list) => { avifMux = /^\s*E\s+avif\b/m.test(list); });
 }
 const hasWebp = () => webp;
 // (WebP is the fallback, so no WebP encoder means no AVIF either)
@@ -335,8 +337,9 @@ const AVIF_TIMEOUT_MS = 60000;
 const avifFilter = (width) => `scale='min(${width},iw)':-2:out_range=full,format=yuv420p`;
 
 const ONE = ["-threads", "1", "-filter_threads", "1"];
-const encode = (src, out, width, blur = 0) =>
-  new Promise((resolve, reject) => {
+const encode = async (src, out, width, blur = 0) => {
+  await fs.promises.mkdir(DIR, { recursive: true }).catch(() => {}); // (the owner may have emptied the cache by hand since the start)
+  return new Promise((resolve, reject) => {
     const tmp = `${out}.tmp${path.extname(out)}`;
     // -2 keeps the height even (a JPEG requirement); q 4 / webp quality 78 are
     // visually transparent for artwork at these sizes.
@@ -355,17 +358,14 @@ const encode = (src, out, width, blur = 0) =>
           fs.unlink(tmp, () => {});
           return reject(new Error(r.timedOut ? "ffmpeg timed out" : `ffmpeg ${r.code}: ${String(r.stderr || r.error || "").trim().slice(-200)}`));
         }
-        // (Windows refuses while a virus scanner has the new file open: again in a moment)
-        const put = (left) => fs.rename(tmp, out, (e) => {
-          if (e && left && /^(EPERM|EBUSY|EACCES)$/.test(e.code)) return setTimeout(put, 60, left - 1);
-          if (e) return reject(e);
+        settle(tmp, out).then(() => {
           if (isAvif) { if (++avifWrites % 100 === 0) sweepAvif(); }
           else if (++writes % 100 === 0) sweep();
           resolve(out);
-        });
-        put(8);
+        }, reject);
       });
   });
+};
 
 // Does this picture have see-through parts (a title's logo art)? The AVIF has no
 // alpha plane and would put it on a black or white box, so such a picture keeps its
@@ -402,7 +402,7 @@ const hasAlpha = (src) => {
 //   opts.blur    pre-blurred, at `width` or, without a usable one, at the original size
 //   opts.fmt     "webp": the blurred variant as WebP (the JPEG where ffmpeg has no libwebp)
 //   opts.avif    the route's wantsAvif: the AVIF when it is made, else the other variant
-//   opts.shed          set here: too many waiting, keep this answer out of long caches
+//   opts.shed          set here: it could not be made (in time), keep this answer out of long caches
 //   opts.avifPending   set here: the AVIF is on its way, cache this answer briefly
 //   opts.old           set here: older than RENEW_MS
 const variant = async (src, width, opts = {}) => {
@@ -410,11 +410,15 @@ const variant = async (src, width, opts = {}) => {
   const blur = blurOf(opts && opts.blur);
   const fmt = blur && hasWebp() ? fmtOf(opts && opts.fmt) : "";
   if ((!w && !blur) || !config.FFMPEG) return null;
+  // not what was asked for, but all there is just now: a minute only, in no cache for a week
+  const forNow = (file) => { if (opts && typeof opts === "object") opts.shed = true; return file; };
   const id = (opts && opts.id) || null;
   const own = id || src;
   const fastKey = `${own}|${w || 0}|${blur}|${fmt}`;
   const known = opts && opts.again ? null : fast.get(fastKey);
   const now = Date.now();
+  // (a cover lies beside its film, on a disk that may sleep or hang)
+  if (!id && !(known && now - known.at < TRUST_MS) && !(await awake(src, { waitMs: 30 * 1000 }))) return null;
   // The AVIF first, for an asker that can have it: made → sent; on its way →
   // the WebP meanwhile; not known → looked for on disk below.
   const avifKey = !blur && w && opts && opts.avif && hasAvif() && !opts.again && !hasAlpha(src) ? `${own}|${w}|0|avif` : null;
@@ -444,7 +448,7 @@ const variant = async (src, width, opts = {}) => {
     )
     .digest("hex");
   const key = id || dated;
-  const tail = blur ? `-w${w || "full"}-b${blur}.${fmt || "jpg"}` : `-w${w}.${hasWebp() ? "webp" : "jpg"}`;
+  const tail = blur ? `-w${w || "full"}-b${blur}.${fmt || "jpg"}` : `-w${w}.${hasWebp() || asking ? "webp" : "jpg"}`;
   const out = path.join(DIR, `${key}${tail}`);
   const remember = (file, old = false) => {
     if (fast.size >= FAST_MAX) fast.delete(fast.keys().next().value);
@@ -459,7 +463,8 @@ const variant = async (src, width, opts = {}) => {
     for (const first of [true, false]) {
       try {
         const s = fs.statSync(file);
-        if (s.size > 512) return { file, old: !!id && now - s.mtimeMs > RENEW_MS };
+        // (a dark or plain picture is a few hundred bytes; a half-made one never gets this name)
+        if (s.size > 0) return { file, old: !!id && now - s.mtimeMs > RENEW_MS };
       } catch {}
       if (!first || !id || !dated || opts.anew) break;
       try { fs.renameSync(path.join(DIR, `${dated}${end}`), file); } catch { break; }
@@ -476,7 +481,15 @@ const variant = async (src, width, opts = {}) => {
   const made = opts && opts.again ? null : there(tail);
   if (made) { if (made.old) opts.old = true; return remember(made.file, made.old); }
   if (!st || (opts && opts.look)) return null;
-  if (Date.now() - (failed.get(out) || 0) < FAIL_TTL) return null;
+  const maxWait = opts && opts.maxWaitMs != null ? opts.maxWaitMs : limits.waitMs;
+  if (asking && !blur) {
+    let timer = null;
+    await Promise.race([asking, new Promise((r) => { timer = setTimeout(r, maxWait); })]);
+    clearTimeout(timer);
+    if (!asking) return variant(src, width, opts);
+    return forNow(null);
+  }
+  if (Date.now() - (failed.get(out) || 0) < FAIL_TTL) return forNow(null);
   let p = inflight.get(out);
   const ahead = !!(opts && opts.ahead);
   if (p && !ahead) {
@@ -487,8 +500,7 @@ const variant = async (src, width, opts = {}) => {
     const client = !ahead && opts && opts.client != null ? String(opts.client) : null;
     if (ahead ? later.length >= MAX_LATER : running >= MAX_CONCURRENT && !roomFor(client)) {
       shedStats.shed++;
-      if (opts && typeof opts === "object") opts.shed = true;
-      return null; // the original, now — not a place in a queue that long
+      return forNow(null); // the original, now — not a place in a queue that long
     }
     p = new Promise((resolve, reject) => {
       (ahead ? later : queue).push({ out, client, run: () => encode(src, out, w, blur).then(resolve, reject) });
@@ -509,22 +521,20 @@ const variant = async (src, width, opts = {}) => {
       failed.set(out, Date.now());
     });
   }
-  const maxWait = opts && opts.maxWaitMs != null ? opts.maxWaitMs : limits.waitMs;
   let timer = null;
   const late = new Promise((resolve) => { timer = setTimeout(() => resolve(LATE), maxWait); });
   try {
     const done = await Promise.race([p, late]);
     if (done === LATE) {
       waitStats.waited++;
-      if (opts && typeof opts === "object") opts.shed = true;
       const near = nearest(own, w, blur, fmt);
       if (near) waitStats.gaveNearest++;
       else waitStats.gaveOriginal++;
-      return near;
+      return forNow(near);
     }
     return done ? remember(done) : done;
   } catch {
-    return null;
+    return forNow(null); // (ffmpeg got no turn on a busy machine, or no room on the disk)
   } finally {
     clearTimeout(timer);
   }

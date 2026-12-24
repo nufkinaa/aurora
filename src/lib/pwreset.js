@@ -169,7 +169,8 @@ const status = (ticket) => {
 };
 const pendingForAdmin = () => {
   prune();
-  return data().requests.filter((r) => r.profileId && r.status === "pending");
+  const { exists } = require("../profiles"); // (one deleted since asks for nothing)
+  return data().requests.filter((r) => r.profileId && r.status === "pending" && exists(r.profileId));
 };
 const decide = (id, approve) => {
   const r = data().requests.find((x) => x.id === id);

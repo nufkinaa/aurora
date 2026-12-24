@@ -120,10 +120,9 @@ test("voice search's Hebrew Wikipedia lookup: Wikipedia down opens its breaker, 
 });
 
 test("no module talks to the outside world with a bare fetch()", () => {
-  // the only fetch() calls left: this server talking to itself (blur-up),
-  // the local download engine (aria2 RPC on 127.0.0.1), and the healer's own
+  // the only fetch() calls left: the local download engine (aria2 RPC on 127.0.0.1), and the healer's own
   // reachability probe (it must see the raw truth, breakers or not)
-  const allowed = new Set(["src/lib/blurup.js", "src/media/aria2.js", "src/lib/healer.js", "src/lib/upstream.js"]);
+  const allowed = new Set(["src/media/aria2.js", "src/lib/healer.js", "src/lib/upstream.js"]);
   const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(dir, e.name)) : e.name.endsWith(".js") ? [path.join(dir, e.name)] : []));
   const root = path.join(__dirname, "..");
   const offenders = [];

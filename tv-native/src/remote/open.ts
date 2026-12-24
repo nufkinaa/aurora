@@ -4,6 +4,7 @@
 // when the TV is showing something else.
 import {AppState} from 'react-native';
 import {StackActions} from '@react-navigation/native';
+import {closeRail} from '../focus';
 import {navRef} from '../rootNav';
 import {closeOverlay, overlayOpen} from '../overlay';
 import {MSG, type Outcome, type PlayItemArgs} from './protocol';
@@ -12,8 +13,6 @@ import {nativeRemote} from './native';
 
 // How long a start from the background may take to bring the app forward
 // before the phone is told it did not (both inside the handler's ANSWER_MS).
-// First the screensaver is woken (a dream over Aurora: waking it is all it
-// takes), then — still not in front — the start of the activity.
 // (the wake's own wait is RemoteModule.wake's, 1.5 s, on the main looper)
 const FRONT_WAIT_MS = 2800;
 
@@ -50,13 +49,14 @@ const dispatchPlayer = (a: PlayItemArgs) => {
 };
 
 /** Aurora in front, from wherever the TV is: the screensaver woken (the
- *  screen kept on a moment, which ends a dream — Android's screensaver), and
- *  if that was not enough, the activity started. 'already' / 'woke' /
- *  'started' / false (Android would not let it come forward). */
+ *  screen kept on a moment, which ends a dream — Android's screensaver) and
+ *  the activity started, both at once: which of the two it takes shows only
+ *  by waiting. 'already' / 'woke' / 'started' / false (Android would not let
+ *  it come forward). */
 export const bringAuroraForward = async (): Promise<'already' | 'woke' | 'started' | false> => {
   if (AppState.currentState === 'active') return 'already';
   // (the native side waits for the window itself: a JS timer stands still in the background)
-  if (await nativeRemote.wake()) return 'woke';
+  const woke = nativeRemote.wake();
   // Android 10+ lets an app in the background start an activity only in
   // narrow cases (the "display over other apps" permission this app may
   // have been given for its updater is one): the start is asked for, and
@@ -64,6 +64,7 @@ export const bringAuroraForward = async (): Promise<'already' | 'woke' | 'starte
   // (bringToFront answers false at once when Android will refuse the start,
   // so the phone hears "open it there" now, not "didn't answer".)
   const asked = await nativeRemote.bringToFront();
+  if (await woke) return 'woke';
   return asked && (await waitActive(FRONT_WAIT_MS)) ? 'started' : false;
 };
 
@@ -83,6 +84,7 @@ export const goHomeOnTv = () => {
   if (!navRef.isReady()) return false;
   if (overlayOpen()) closeOverlay();
   if (navRef.canGoBack()) navRef.dispatch(StackActions.popToTop());
+  else closeRail();
   return true;
 };
 

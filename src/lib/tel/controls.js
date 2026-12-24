@@ -15,7 +15,7 @@ const KEEP_DAYS = 30;
 const MAX_PER_BATCH = 80;
 const MAX_SCREENS_PER_CONTROL = 16;
 const MAX_PRESSES_PER_ENTRY = 2000;
-const SAVE_EVERY_MS = 60 * 1000;
+const SAVE_EVERY_MS = 10 * 60 * 1000; // (the whole file each time, and a stopping server writes at once)
 
 const dayOf = (t) => new Date(t).toISOString().slice(0, 10);
 

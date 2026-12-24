@@ -82,23 +82,31 @@ test('every card on screen is mounted; cards that left are handed on, not unmoun
   // held RIGHT to the end
   for (let f = 0; f < 40; f++) {
     press(f);
-    // the window only grows while held …
     for (const i of range(Math.max(0, f - 2), Math.min(39, f + 5))) expect(shown()).toContain(i);
+    expect(shown().length).toBeLessThanOrEqual(16);
   }
   rest();
-  // … and rests on the focused viewport (+ margins), plus at most SPARES (3) spares
-  const at = shown();
-  for (const i of range(36, 39)) expect(at).toContain(i);
-  expect(at.length).toBeLessThanOrEqual(13 + 3);
+  for (const i of range(33, 39)) expect(shown()).toContain(i);
   // held LEFT back to the start, then rest
   for (let f = 38; f >= 0; f--) press(f);
   rest();
   for (const i of range(0, 6)) expect(shown()).toContain(i);
-  // 80 presses over a 40-card shelf: keyed by title it would be 76 mounts
-  expect(mockSeen.mounts).toBeLessThan(60);
+  // 80 presses over a 40-card shelf
+  expect(mockSeen.mounts).toBeLessThanOrEqual(24);
   // never two instances on one title
   const vals = [...mockSeen.showing.values()];
   expect(new Set(vals).size).toBe(vals.length);
+});
+
+test('a shelf only passed on the way down is given nothing more; its first step sideways brings the next cards', () => {
+  act(() => {
+    TestRenderer.create(<Row title="r" items={ITEMS} onSelect={onSelect} />);
+  });
+  press(0);
+  rest();
+  expect(mockSeen.mounts).toBe(7);
+  press(1);
+  expect(shown()).toEqual(range(0, 8));
 });
 
 test('Continue Watching (frame cards): 4 at rest, and never more than the frames around focus', () => {
@@ -133,7 +141,7 @@ test('Continue Watching re-read in another order: every mounted card keeps its t
   }
 });
 
-test('a held key leads further, RIGHT and LEFT, and rests on the plain margins', () => {
+test('a held key leads further, RIGHT and LEFT', () => {
   act(() => {
     TestRenderer.create(<Row title="r" items={ITEMS} onSelect={onSelect} />);
   });
@@ -141,9 +149,7 @@ test('a held key leads further, RIGHT and LEFT, and rests on the plain margins',
   rest();
   // held RIGHT to card 12: two more ahead than at rest (12 + 5 on screen + 2 + HELD_EXTRA 2)
   for (let f = 1; f <= 12; f++) press(f);
-  for (const i of range(0, 12 + 5 + 2 + 2)) expect(shown()).toContain(i);
-  rest();
-  for (const i of range(12 - 3, 12 + 5 + 2)) expect(shown()).toContain(i);
+  for (const i of range(12 - 3, 12 + 5 + 2 + 2)) expect(shown()).toContain(i);
   // out to 14 at rest, then held LEFT to the start: the left-edge card is always there
   press(13);
   rest();

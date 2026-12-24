@@ -12,6 +12,7 @@ const path = require("path");
 process.env.TMDB_API_KEY = "made-up";
 const calls = [];
 let failing = false;
+let dropped = null; // the TMDB id whose IMDb id does not come
 const fakeSimilar = {
   tmdb: async (p) => {
     calls.push(p);
@@ -29,7 +30,7 @@ const fakeSimilar = {
     if (p === "movie/77") return { belongs_to_collection: null };
     throw Object.assign(new Error("not found"), { status: 404 });
   },
-  addImdbIds: async (items) => items.map((it) => ({ ...it, imdbId: `tt000000${it.tmdbId}` })),
+  addImdbIds: async (items) => items.filter((it) => it.tmdbId !== dropped).map((it) => ({ ...it, imdbId: `tt000000${it.tmdbId}` })),
   title: async (type, imdbId) => {
     if (failing) throw new Error("tmdb 503");
     if (imdbId !== "tt0000001" && imdbId !== "tt0000002") calls.push(`title/${imdbId}`);
@@ -77,6 +78,18 @@ test("the calendar's films: what is new or still to come in the collection of on
   assert.deepEqual(calls, []);
 });
 
+test("a film that was still to come is part of it from its day on, before anybody asks TMDB again", async () => {
+  const hit = tmdb._internals.db().data.colls[10];
+  const was = hit.soon;
+  try {
+    hit.soon = was.map((m) => ({ ...m, date: new Date().toISOString().slice(0, 10) }));
+    calls.length = 0;
+    assert.deepEqual(tmdb.cachedFor("tt0000001").orders.release.map((e) => e.imdbId), ["tt0000001", "tt0000002", "tt0000003"]);
+    assert.deepEqual((await tmdb.forTitle("tt0000001")).entries.map((e) => e.imdbId), ["tt0000001", "tt0000002", "tt0000003"]);
+    assert.deepEqual(calls, []);
+  } finally { hit.soon = was; }
+});
+
 test("a film in no collection is remembered as such; one TMDB cannot place is not", async () => {
   calls.length = 0;
   assert.equal(await tmdb.forTitle("tt0000077"), null);
@@ -85,6 +98,24 @@ test("a film in no collection is remembered as such; one TMDB cannot place is no
   assert.equal(await tmdb.forTitle("tt0000077"), null);
   assert.deepEqual(calls, [], "the empty answer is kept a day");
   assert.equal(tmdb.cachedFor("tt0000077"), null);
+});
+
+test("a collection that came without one of its parts is asked for again the next day, a whole one after a week", async () => {
+  const hit = tmdb._internals.db().data.colls;
+  const parts = async () => (await tmdb.collection(10)).entries.map((e) => e.imdbId);
+  hit[10].at = 0;
+  dropped = 1;
+  assert.equal(await tmdb.collection(10), null, "one part is no series");
+  dropped = null;
+  calls.length = 0;
+  assert.equal(await tmdb.collection(10), null);
+  assert.deepEqual(calls, [], "not at every look");
+  hit[10].at -= 24 * 3600 * 1000;
+  assert.deepEqual(await parts(), ["tt0000001", "tt0000002"]);
+  hit[10].at -= 24 * 3600 * 1000;
+  calls.length = 0;
+  await parts();
+  assert.deepEqual(calls, []);
 });
 
 test("TMDB failing: an old collection is still the answer", async () => {

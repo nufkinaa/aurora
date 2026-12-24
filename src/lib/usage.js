@@ -2,11 +2,12 @@
 // JSONL file under data/usage, and aggregated in memory for the admin's Analytics
 // tab. The summary also renders as plain text, for copying out of the admin.
 //
-// Bounded: 50 events per batch, short whitelisted names, 30 MB per month file (then
-// the month's tail is dropped), three months kept, reservoir samples for
-// percentiles.
+// Bounded: 100 events per batch (as many as an app holds on to while it cannot
+// send), short whitelisted names, 30 MB per month file (then the month's tail is
+// dropped), three months kept, reservoir samples for percentiles.
 const fs = require("fs");
 const path = require("path");
+const readline = require("readline");
 const config = require("../config");
 const { pct } = require("./util");
 
@@ -34,26 +35,36 @@ const PERF_MAX_DEVICES = 200;
 const PERF_ROWS = 40;
 
 const monthOf = (t) => new Date(t).toISOString().slice(0, 7);
-const dayOf = (t) => new Date(t).toISOString().slice(0, 10);
+// (events come in the order they happened: nearly always the day of the one before)
+let dayN = null;
+let dayS = "";
+const dayOf = (t) => {
+  const n = Math.floor(t / 86400000);
+  if (n !== dayN) { dayN = n; dayS = new Date(t).toISOString().slice(0, 10); }
+  return dayS;
+};
 const fileFor = (month) => path.join(DIR, `events-${month}.jsonl`);
 
 // ---------- aggregate ----------
+// (a table keyed by a client's own words: one that says "constructor" gets a row like any other)
+const table = () => Object.create(null);
 const fresh = () => ({
+  month: monthOf(Date.now()), // whose numbers these are
   since: null,
   last: null,
   events: 0,
   batches: 0,
   devices: {}, // class -> events
   apps: {}, // web|tv|phone -> events
-  routes: {}, // pattern -> { n, ms: [], byDevice: {} }
-  features: {}, // name -> { n, byDevice: {} }
-  nav: {}, // destination -> n
+  routes: table(), // pattern -> { n, ms: [], byDevice: {} }
+  features: table(), // name -> { n, byDevice: {} }
+  nav: table(), // destination -> n
   plays: {}, // `${kind}/${path}` -> { n, ms: [], byDevice: {} }
-  errors: {}, // message -> n
-  net: { tiers: {}, byDevice: {}, sources: {}, kbps: [], rtt: [] }, // connection quality, per report
+  errors: table(), // message -> n
+  net: { tiers: {}, byDevice: {}, sources: table(), kbps: [], rtt: [] }, // connection quality, per report
   perf: {
     screens: {}, // `${screen}|${v}|${impl}` -> { n, frames, p50: [], p90: [], jank: [], low, lite }
-    devices: {}, // model -> { n, sdk: {}, mem_mb, heap_mb, gpu, lowram, low: { no, android, mem, heap, frames, trim } }
+    devices: table(), // model -> { n, sdk: {}, mem_mb, heap_mb, gpu, lowram, low: { no, android, mem, heap, frames, trim } }
     trims: {}, // ComponentCallbacks2 level -> n
   },
   profilesByDay: {}, // day -> Set
@@ -113,7 +124,7 @@ const apply = (batch) => {
     } else if (ev.n === "net" && NET_TIERS.has(p.tier)) {
       bump(agg.net.tiers, p.tier);
       if (p.tier === "slow") bump(agg.net.byDevice, device);
-      if (typeof p.src === "string") bump(agg.net.sources, p.src.slice(0, 24));
+      if (typeof p.src === "string" && room(agg.net.sources, p.src.slice(0, 24))) bump(agg.net.sources, p.src.slice(0, 24));
       if (typeof p.kbps === "number" && p.kbps > 0 && p.kbps < 1e7) sample(agg.net.kbps, p.kbps);
       if (typeof p.rtt === "number" && p.rtt > 0 && p.rtt < 60000) sample(agg.net.rtt, p.rtt);
     } else if (ev.n === "perf" && typeof p.screen === "string" && PERF_SCREEN_RE.test(p.screen)) {
@@ -180,7 +191,7 @@ const validate = (body, now = Date.now()) => {
   if (!/^[A-Za-z0-9_-]{1,40}$/.test(profile)) return null;
   const sid = String(body.sid || "").slice(0, 16).replace(/[^a-z0-9]/gi, "") || "none";
   const device = DEVICES.has(body.device) ? body.device : "desktop";
-  const raw = Array.isArray(body.events) ? body.events.slice(0, 50) : [];
+  const raw = Array.isArray(body.events) ? body.events.slice(0, 100) : [];
   const events = [];
   for (const ev of raw) {
     if (!ev || typeof ev !== "object" || !NAME_RE.test(String(ev.n || ""))) continue;
@@ -210,7 +221,8 @@ const sizeOf = (month) => {
   }
 };
 
-const writeNow = () => {
+const writeNow = (atOnce = false) => {
+  clearTimeout(writeTimer);
   writeTimer = null;
   if (!pending.length) return;
   const lines = pending;
@@ -222,9 +234,12 @@ const writeNow = () => {
   monthBytes.bytes += chunk.length;
   try {
     fs.mkdirSync(DIR, { recursive: true });
-    fs.appendFile(fileFor(month), chunk, () => {});
+    if (atOnce) fs.appendFileSync(fileFor(month), chunk);
+    else fs.appendFile(fileFor(month), chunk, () => {});
   } catch {}
 };
+
+const flush = () => writeNow(true); // (the server stops: what waits for the next append is written)
 
 const prune = () => {
   try {
@@ -238,6 +253,7 @@ const prune = () => {
 const record = (body, { persist = true } = {}) => {
   const batch = validate(body);
   if (!batch) return 0;
+  if (agg.month !== monthOf(Date.now())) agg = fresh(); // (a new month, and the server was up all the while)
   apply(batch);
   if (persist) {
     pending.push(JSON.stringify(batch) + "\n");
@@ -246,25 +262,24 @@ const record = (body, { persist = true } = {}) => {
   return batch.events.length;
 };
 
-// Rebuild the aggregate from this month's file (bounded by MAX_FILE_BYTES,
-// so never more than a few seconds even on the biggest month).
-const boot = () => {
+// Rebuild the aggregate from this month's file, a piece at a time beside everything
+// else a starting server has to do: nobody waits for it (a full month is 30 MB).
+// What comes in meanwhile is counted as it comes, so the file is read only as far as
+// it goes now.
+const boot = async () => {
   agg = fresh();
   prune();
-  const file = fileFor(monthOf(Date.now()));
-  let raw = "";
+  const month = monthOf(Date.now());
+  const size = sizeOf(month);
+  if (!size) return;
   try {
-    raw = fs.readFileSync(file, "utf8");
-  } catch {
-    return;
-  }
-  for (const line of raw.split("\n")) {
-    if (!line) continue;
-    try {
-      const b = JSON.parse(line);
-      if (b && Array.isArray(b.events)) apply(b);
-    } catch {}
-  }
+    for await (const line of readline.createInterface({ input: fs.createReadStream(fileFor(month), { end: size - 1 }) })) {
+      try {
+        const b = JSON.parse(line);
+        if (b && Array.isArray(b.events)) apply(b);
+      } catch {}
+    }
+  } catch {}
 };
 
 // ---------- the summary ----------
@@ -382,4 +397,4 @@ const text = () => {
 // Test hooks: a fresh aggregate, and where the files live.
 const _reset = () => { agg = fresh(); pending = []; };
 
-module.exports = { record, validate, boot, summary, text, prune, DIR, KEEP_MONTHS, MAX_KEYS, _reset, _internals: { agg: () => agg, apply: (b) => apply(b) } };
+module.exports = { record, validate, boot, flush, summary, text, prune, DIR, KEEP_MONTHS, MAX_KEYS, _reset, _internals: { agg: () => agg, apply: (b) => apply(b) } };

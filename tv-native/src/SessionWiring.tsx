@@ -4,15 +4,14 @@
 import {useEffect, useRef} from 'react';
 import {AppState} from 'react-native';
 import {useApp} from './AppContext';
-import {MyDownload} from './api';
-import {api, getBaseUrl} from './api';
+import {api, getBaseUrl, MyDownload} from './api';
 import {reportCaps} from './av'; // what this box can play (TV round 2026-10-19)
-import {onDownloadLanded, setDownloadNotices, setPersonReadyNotice} from './homeScreen';
-import {patchMe, useMe} from './navSection';
-import {enterPerson, leavePerson, onPersonPrefs, personNow, refreshPerson, setProfileReadSink} from './personSync';
+import {downloadsUnsure, onDownloadGone, onDownloadLanded, setDownloadNotices, setPersonReadyNotice} from './homeScreen';
+import {JUST_READ_MS, loadMe, patchMe, useMe} from './navSection';
+import {enterPerson, leavePerson, onPersonPrefs, personChanged, personNow, refreshPerson, setProfileReadSink} from './personSync';
 import {readyText} from './readyNotice';
 import {setPrefetchProfile, stopPrefetch} from './prefetch';
-import {connect, disconnect, onMessage, setIdentity} from './realtime';
+import {connect, disconnect, onMessage, onSocketOpen, setIdentity} from './realtime';
 import {replaceEndedToast} from './replaceLogic';
 import {setRootIdentity} from './rootNav';
 import {loadPrefs} from './storage';
@@ -40,8 +39,8 @@ export default function SessionWiring() {
     // before the box's own copy has been read (loadPrefs waits for it) is
     // held, not sent — a person who said no is never reported for the first
     // seconds of a session, and one who said yes loses nothing of them.
-    setProfileReadSink((id, prefs) => patchMe(id, {prefs: prefs as never}));
-    enterPerson(profileId);
+    setProfileReadSink(patchMe);
+    enterPerson(profileId, id => loadMe(id, JUST_READ_MS));
     const offPerson = onPersonPrefs(p => {
       setUsageEnabled(p.usageStats !== false);
       // "Tell me when it's ready" (the person's): the toast below and this
@@ -81,9 +80,12 @@ export default function SessionWiring() {
   // once per launch (per server), so every title read after it comes back
   // with how it plays HERE — the file as it is when this box decodes it and
   // the TV / soundbar takes its sound. Signed in by now (the report is behind
-  // the same wall as the library).
+  // the same wall as the library). Asked again whenever the socket opens: a
+  // box is awake before its Wi-Fi, and a report that got lost is owed.
   useEffect(() => {
-    reportCaps(api.postCaps, getBaseUrl());
+    const say = () => void reportCaps(api.postCaps, getBaseUrl());
+    say();
+    return onSocketOpen(say);
   }, [profileId]);
 
   useEffect(() => {
@@ -102,7 +104,14 @@ export default function SessionWiring() {
     // this person's settings changed on another device (server: PUT
     // /api/profiles/:id): read the profile again
     const p = onMessage('profile_updated', d => {
-      if (String(d.profileId || '') === profileId) refreshPerson();
+      if (String(d.profileId || '') === profileId) personChanged();
+    });
+    // The line is there again: such a word was not heard meanwhile, and a TV that wakes asks before its Wi-Fi is up.
+    let heard = false;
+    const w = onMessage('welcome', () => {
+      if (heard) personChanged();
+      else refreshPerson(id => loadMe(id, JUST_READ_MS)); // (a start's first: mostly just read)
+      heard = true;
     });
     const a = onMessage('admin_message', d => d.message && showToast(String(d.message)));
     const b = onMessage('server_notice', d => d.message && showToast(String(d.message)));
@@ -125,8 +134,15 @@ export default function SessionWiring() {
       // and a TV notification is posted when it is news (DownloadNotices.kt).
       onDownloadLanded(job);
     });
+    const e = onMessage('download_removed', d => onDownloadGone(String(d.id)));
+    const f = onMessage('welcome', downloadsUnsure);
+    const g = onMessage('library_updated', downloadsUnsure);
     return () => {
+      e();
+      f();
+      g();
       p();
+      w();
       a();
       b();
       c();

@@ -22,6 +22,7 @@ cd ~/aurora
 git fetch --tags origin
 git merge --ff-only server-<version>-stable     # or: git pull --ff-only
 npm install --omit=dev                          # only when package-lock.json changed
+git checkout -- package-lock.json               # npm wrote it anew; git would refuse the next version
 pm2 restart aurora
 curl -s http://127.0.0.1:4000/healthz           # ok, with the new version
 ```
@@ -88,10 +89,43 @@ the line full. The section shows which is on, how much is sent twice (above abou
 
 | Button | What it does |
 | --- | --- |
-| Turn on BBR | BBR with the `fq` queue, no slow start after a pause, larger UDP buffers. Kept after a reboot. Films already playing switch when they next connect. |
+| Turn on BBR | BBR with the `fq` queue, no slow start after a pause, at most 1 MB waiting in a connection, larger UDP buffers. Kept after a reboot. Films already playing switch when they next connect. |
 | Undo | puts back the values from before |
 | Use HTTP/2 for video | tells Caddy not to offer HTTP/3, whose own sending BBR does not steer. The Caddyfile is checked first and put back if the reload fails. |
 | Back to HTTP/3 | takes that block out again |
+
+**At most 1 MB waiting in a connection** (`net.ipv4.tcp_notsent_lowat`). A browser asks for
+everything over one HTTP/2 connection. While a film loads, the kernel takes up to 4 MB of it
+into that connection, and a jump in the film waits until all of it is through. With 72 ms
+between server and person, the jump's first byte:
+
+| Line | without the limit | with it | 128 kB and a 16 MB socket |
+| --- | --- | --- | --- |
+| 8 Mbit/s | 2.5 s | 1.0 s | 0.22 s |
+| 20 Mbit/s | 1.6 s | 0.31 s | 0.13 s |
+| 50 Mbit/s | 0.56 s | 0.23 s | 0.10 s |
+| 100 Mbit/s | 0.32 s | 0.14 s | 0.09 s |
+| 200 Mbit/s | 0.15 s | 0.15 s | 0.08 s |
+
+Why not 128 kB: on 200 Mbit/s with 1 % lost a film then came at 133 instead of 147 Mbit/s, and
+with bigger sockets to make up for that two films side by side ran closer to empty. With 1 MB two
+films side by side stay as full as before. One film alone, loading as fast as it can, comes up to
+1 % slower (147 to 146 Mbit/s there; on 1 Gbit/s 377 to 376, and on one of four machines 350 to
+334), and the server works up to 4 % more per GB. Measured with `tools/front-door/line.js`, not on
+this server.
+
+It came with the helper's version 2: after an update from version 1, install the helper once
+more and press the button once more. To take out the limit and keep the rest:
+
+```bash
+sudo sysctl -w net.ipv4.tcp_notsent_lowat=4294967295
+sudo sed -i '/tcp_notsent_lowat/d' /etc/sysctl.d/90-aurora-streaming.conf
+```
+
+(The section then offers the button again.)
+
+**The Caddyfile** should have `keepalive 60s` and, from Caddy 2.11.6 on, `write_idle 15m`:
+[operations.md](operations.md#behind-a-reverse-proxy). `caddy version` says which it is.
 
 Aurora never runs as root: the buttons go through one root-owned helper that
 takes a single word (`status`, `apply`, `undo`, `caddy-h2`, `caddy-h3`). The

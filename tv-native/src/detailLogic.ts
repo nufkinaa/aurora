@@ -1,6 +1,7 @@
 // The title page's pure helpers, shared by the TV and the phone: how a resolution and an air date read, and
 // how a library title is matched to its IMDb id and a catalogue title to a library copy.
 import {api} from './api';
+import {airDay} from './when';
 
 /** Which of the site's three states an episode is in (ui.js resolveAirStates). */
 export type Air = 'aired' | 'upcoming' | 'tba';
@@ -18,8 +19,9 @@ export const resBadge = (height?: number, width?: number) => {
 // literally on the page. A browser decodes entities for free when it sets
 // textContent; RN's <Text> does not, so the five that actually occur are decoded
 // here. (A general decoder would be a parser for a problem this isn't.)
-export const unescapeHtml = (t?: string) =>
-  (t || '')
+export const unescapeHtml = (t?: string) => (t && t.includes('&') ? decoded(t) : t || '');
+const decoded = (t: string) =>
+  t
     .replace(/&apos;|&#39;/g, "'")
     .replace(/&quot;/g, '"')
     .replace(/&amp;/g, '&')
@@ -50,33 +52,44 @@ export const resolveImdb = async (
   }
 };
 
-// Find a library item for a STREAMED title — PURE. Exact normalized title first, then a
-// prefix match with the year agreeing: folder names carry extra words, and a
+// Find a library item for a STREAMED title — PURE. By its IMDb id, then the exact normalized title, then
+// a prefix match with the year agreeing: folder names carry extra words, and a
 // copy of Avatar (2009) sitting in a folder called "Avatar Movie" is still your
 // copy. This is what lets a Discover card's page say "Play" instead of sending
 // you to stream a film the server already holds on disk.
-export const libNorm = (s?: string) => (s || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
-export const libMatch = <T extends {title: string; year?: number}>(
-  pool: T[],
-  title: string,
-  year?: number | null,
-): T | null => {
+// (letters of every script: of a Hebrew name nothing was left, or only the number in it)
+export const libNorm = (s?: string) => (s || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+type InLibrary = {title: string; year?: number; type?: string; imdbId?: string | null};
+// (a library's names are put in this shape once, not for every page)
+const names = new WeakMap<object, string[]>();
+const namesOf = (pool: InLibrary[]): string[] => {
+  let all = names.get(pool);
+  if (!all) names.set(pool, (all = pool.map(i => libNorm(i.title))));
+  return all;
+};
+export const libMatch = <T extends InLibrary>(pool: T[], title: string, year?: number | null, imdbId?: string | null): T | null => {
+  const own = imdbId && pool.find(i => i.imdbId === imdbId);
+  if (own) return own;
   const want = libNorm(title);
   if (!want) return null;
-  const exact = pool.find(i => libNorm(i.title) === want);
+  const have = namesOf(pool);
+  // Another title of the same name: Dune of 1984 is not the Dune that is here. (A show's year in the
+  // library may be a season's.)
+  const other = (i: T) =>
+    (!!imdbId && !!i.imdbId && i.imdbId !== imdbId) || (i.type !== 'show' && !!year && !!i.year && Math.abs(i.year - year) > 1);
+  const exact = pool.find((i, n) => have[n] === want && !other(i));
   if (exact) return exact;
   return (
-    pool.find(i => {
-      const have = libNorm(i.title);
+    pool.find((i, n) => {
       // STRICTER than the site's version, deliberately: on the site a wrong
       // prefix match only mislabels a button, but here it decides what the hero
       // Play button and the sources redirect actually PLAY. So the fuzzy branch
       // requires both years present and agreeing — "alien" must not bind to an
       // unyeared "Alien Resurrection" folder. A library folder without a year
       // can still exact-match above; it just doesn't get the fuzzy benefit.
-      if (!year || !i.year || Math.abs(i.year - year) > 1) return false;
-      if (Math.min(have.length, want.length) < 4) return false;
-      return have.startsWith(want) || want.startsWith(have);
+      if (!year || !i.year || Math.abs(i.year - year) > 1 || other(i)) return false;
+      if (Math.min(have[n].length, want.length) < 4) return false;
+      return have[n].startsWith(want) || want.startsWith(have[n]);
     }) || null
   );
 };
@@ -88,9 +101,8 @@ export const SLOW_READ_MS = 10000;
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const airTime = (released?: string | null) => (released ? Date.parse(released) : NaN);
 export const fmtAirDate = (released?: string | null) => {
-  const t = airTime(released);
-  if (!Number.isFinite(t)) return '';
-  const d = new Date(t);
+  if (!released || !Number.isFinite(airTime(released))) return '';
+  const d = airDay(released);
   const year = d.getFullYear() === new Date().getFullYear() ? '' : ` ${d.getFullYear()}`;
   return `${d.getDate()} ${MONTHS[d.getMonth()]}${year}`;
 };

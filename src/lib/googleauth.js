@@ -64,7 +64,8 @@ const deviceStart = async () => {
   return d;
 };
 
-// One poll of a device code: Google's token answer ({error} or {id_token}).
+// One poll of a device code: Google's token answer ({error} or {id_token}). Throws when Google
+// itself is in trouble (a 500 has an {error} too, and it is no answer to the code).
 const devicePoll = async (deviceCode) => {
   if (mock.active()) return mock.devicePoll(deviceCode);
   const { tv, tvSecret } = ids();
@@ -79,6 +80,7 @@ const devicePoll = async (deviceCode) => {
     }),
     timeoutMs: 8000,
   });
+  if (r.status >= 500) throw new Error(`Google answered ${r.status}`);
   return r.json();
 };
 
@@ -102,13 +104,14 @@ const exchangeCode = async (code, redirectUri) => {
 };
 
 // Let Google validate its own token over HTTPS (household scale — no local
-// JWKS machinery to rot) → { aud, sub, email, name, … }.
+// JWKS machinery to rot) → { aud, sub, email, name, … }. Throws when Google itself is in
+// trouble: that says nothing about the token.
 const tokenInfo = async (idToken) => {
   if (mock.active()) return mock.tokenInfo(idToken);
   return upstreamFetch(
     "https://oauth2.googleapis.com/tokeninfo?id_token=" + encodeURIComponent(idToken),
     { timeoutMs: 8000 },
-  ).then((x) => x.json());
+  ).then((x) => { if (x.status >= 500) throw new Error(`Google answered ${x.status}`); return x.json(); });
 };
 
 module.exports = { ids, authUrl, deviceStart, devicePoll, exchangeCode, tokenInfo, mockActive: () => mock.active() };

@@ -607,10 +607,16 @@ export const addStream = (player) => {
     }
     // A resume at boot has not claimed it yet: the claim's answer carries the clock headers.
     // Bounded, or a claim that never answers would hold the "Playback stopped" card back
-    // forever.
+    // forever. A jump made meanwhile ends this stream: the answer then is the jump's to give,
+    // and this one's only when the jump was refused.
+    const gen = player.hlsGen;
+    const answered = async (go) => {
+      while (player.probing && !player.exited) await new Promise((r) => setTimeout(r, 100));
+      if (!player.exited && player.hlsGen === gen) go();
+    };
     fetch(`${url}&seek=1`, { cache: "no-store", signal: AbortSignal.timeout(20000) })
-      .then((res) => begin(res.ok ? clockFromHeaders(res) : null))
-      .catch(() => beginH264Fallback());
+      .then((res) => answered(() => begin(res.ok ? clockFromHeaders(res) : null)))
+      .catch(() => answered(beginH264Fallback));
   };
 
   // Another of the file's audio tracks: restart here through the transcode path with &a=N, as a

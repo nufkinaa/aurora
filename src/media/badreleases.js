@@ -4,7 +4,8 @@
 //
 //   data/badreleases.json
 //   { "<imdbId>[:<season>:<episode>]": [
-//       { h: "<infoHash>"|null, r: "<release name>"|null, why: "burned", at, by, byName, rid } ] }
+//       { h: "<infoHash>"|null, r: "<release name>"|null, why: "burned", at, by, byName, rid,
+//         was: [entries this one took the place of] } ] }
 //
 // Written by "Get another version" (media/replace.js) when the request is made; a
 // CANCELLED replacement takes its entry back out, a failed one keeps it. The server
@@ -28,7 +29,8 @@ const REASONS = [
 ];
 // What the SERVER files by itself when a copy will not download (media/downloads.js,
 // media/dlfallback.js), never offered to a person as a reason. A dead swarm can come
-// back, so "dead" expires (DEAD_DAYS); a fake or broken file does not get better.
+// back, so "dead" expires (DEAD_DAYS), and so does what only did not work this time
+// (`passing`); a fake or broken file does not get better.
 const AUTO_REASONS = [
   { id: "dead", label: "No one was sharing it" },
   { id: "fake", label: "Fake or broken file" },
@@ -40,13 +42,19 @@ const validAutoReason = (id) => AUTO_REASONS.some((r) => r.id === id);
 
 const lc = (s) => String(s || "").toLowerCase();
 // Release names compare without case, dots, dashes or spaces: providers list the
-// same release as "Film.2020.1080p.WEB" and "Film 2020 1080p WEB".
-const relKey = (s) => lc(s).replace(/[^a-z0-9]+/g, "");
+// same release as "Film.2020.1080p.WEB" and "Film 2020 1080p WEB". The letters of every
+// alphabet count: of a Russian or Hebrew name nothing but "1080p" would be left.
+const relKey = (s) => lc(s).replace(/[^\p{L}\p{M}\p{N}]+/gu, "");
 const data = () => (store.data && typeof store.data === "object" && !Array.isArray(store.data) ? store.data : (store.data = {}));
 
 // (an entry with `exp` in the past is as good as gone)
 const live = (e, now = Date.now()) => !!e && !(e.exp && e.exp <= now);
 const forTitle = (key, now = Date.now()) => (key && Array.isArray(data()[lc(key)]) ? data()[lc(key)].filter((e) => live(e, now)) : []);
+
+// What the server found wrong with one torrent (nobody shares it, its bytes are a fake) says
+// nothing about another torrent of the same release: only what a person said about the
+// release, or its language, goes by the name.
+const sameCopy = (e, h, r) => (!!h && e.h === h) || (!!r && e.r === r && !(e.auto && validAutoReason(e.why)));
 
 // The entry that marks this source bad for the title, or null.
 const match = (key, src) => {
@@ -54,11 +62,11 @@ const match = (key, src) => {
   if (!list.length || !src) return null;
   const h = lc(src.infoHash);
   const r = relKey(src.release);
-  return list.find((e) => (e.h && h && e.h === h) || (e.r && r && e.r === r)) || null;
+  return list.find((e) => sameCopy(e, h, r)) || null;
 };
 
 // `auto`: the server filing a copy that would not download ("dead", "fake").
-const record = (key, { infoHash, release, reason, by, byName, rid, auto = false } = {}, now = Date.now()) => {
+const record = (key, { infoHash, release, reason, by, byName, rid, auto = false, passing = false } = {}, now = Date.now()) => {
   if (!key || (!infoHash && !release)) return false;
   const why = auto && validAutoReason(reason) ? reason : validReason(reason) ? reason : "other";
   const k = lc(key);
@@ -66,20 +74,27 @@ const record = (key, { infoHash, release, reason, by, byName, rid, auto = false 
   const list = Array.isArray(d[k]) ? d[k] : [];
   const h = infoHash ? lc(infoHash) : null;
   const r = release ? relKey(release) : null;
-  // A person's report is never overwritten by the server's own "dead" mark: theirs does not expire.
-  const prev = list.find((e) => (h && e.h === h) || (r && e.r === r));
-  if (auto && prev && live(prev, now) && !prev.auto) return false;
-  const rest = list.filter((e) => !((h && e.h === h) || (r && e.r === r)) && live(e, now));
+  const passes = auto && (why === "dead" || passing);
+  // A person's report is never overwritten by the server's own "dead" mark: theirs does not
+  // expire. Nor is what the server knows for good (a fake) by a mark that passes.
+  const prev = list.filter((e) => live(e, now) && sameCopy(e, h, r));
+  if (auto && prev.some((e) => !e.auto || (passes && !e.exp))) return false;
+  const rest = list.filter((e) => !prev.includes(e) && live(e, now));
   rest.unshift({
     h, r, rel: release ? String(release).slice(0, 200) : null, why, at: now, by: by || null, byName: byName || null, rid: rid || null,
     ...(auto ? { auto: true } : {}),
-    ...(auto && why === "dead" ? { exp: now + DEAD_DAYS * 86400e3 } : {}),
+    ...(passes ? { exp: now + DEAD_DAYS * 86400e3 } : {}),
+    // (a request that is cancelled gives back what was said about the copy before it)
+    ...(rid && prev.length ? { was: prev.map(({ was, ...e }) => e) } : {}),
   });
-  d[k] = rest.slice(0, PER_TITLE);
+  // too many: the server's own marks make room before anybody's word does (none: -1, the last)
+  while (rest.length > PER_TITLE) rest.splice(rest.findLastIndex((e) => e.auto), 1);
+  d[k] = rest;
   const keys = Object.keys(d);
   if (keys.length > MAX_TITLES) {
-    // the titles touched longest ago go first
-    keys.sort((a, b) => ((d[a][0] && d[a][0].at) || 0) - ((d[b][0] && d[b][0].at) || 0));
+    // the titles only the server said something about go first, then those touched longest ago
+    const said = (x) => (d[x].some((e) => !e.auto) ? 1 : 0);
+    keys.sort((a, b) => said(a) - said(b) || ((d[a][0] && d[a][0].at) || 0) - ((d[b][0] && d[b][0].at) || 0));
     for (const old of keys.slice(0, keys.length - MAX_TITLES)) delete d[old];
   }
   store.save();
@@ -92,8 +107,8 @@ const unrecord = (key, rid) => {
   const k = lc(key);
   const d = data();
   const list = Array.isArray(d[k]) ? d[k] : [];
-  const next = list.filter((e) => e.rid !== rid);
-  if (next.length === list.length) return false;
+  if (!list.some((e) => e.rid === rid)) return false;
+  const next = list.flatMap((e) => (e.rid === rid ? (e.was || []).filter((w) => live(w)) : [e]));
   if (next.length) d[k] = next;
   else delete d[k];
   store.save();

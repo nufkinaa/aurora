@@ -256,6 +256,25 @@ test("a jump while playing is a start together: everyone (the jumper too) gets t
   assert.deepEqual(log.filter((m) => m.type === "party_state").map((m) => m.id).sort(), ["g", "k"]);
 });
 
+test("the one who leads is alone in it and their film hangs: nobody waits, and one who comes meanwhile begins with them", () => {
+  reset();
+  const { log, send } = sentTo();
+  const host = mkd("h", "Elia", "pe");
+  const { code } = party.create(host, { id: "m1", title: "M" }, send, { device: "d-h" }).party;
+  party.setState(host, { playing: true, position: 100, kind: "play" }, send);
+  log.length = 0;
+  party.setBuffering(host, { buffering: true, position: 100 }, send);
+  assert.deepEqual(log, [], "no 'Waiting for you', and no 'Going on without Elia' twenty seconds later");
+  const guest = mkd("g", "Dana", "pd");
+  const there = party.join(guest, code, send, { device: "d-g" }).party;
+  assert.deepEqual([there.state.playing, Math.round(there.state.position)], [false, 100], "she stands where the film hangs");
+  log.length = 0;
+  party.setBuffering(host, { buffering: false }, send);
+  party.setState(host, { playing: true, position: 101, kind: "sync" }, send);
+  assert.deepEqual(log.filter((m) => m.data.type === "party_state").map((m) => [m.id, m.data.kind, m.data.playing, m.data.position]), [["g", "play", true, 101]]);
+  party.leave(host, send);
+});
+
 test("everyone waits for whoever buffers, and starts again together when all are ready", () => {
   reset();
   party.configure({ startLeadMs: 300, waitGiveUpMs: 60000 });
@@ -441,4 +460,41 @@ test("taken in again from a pocket after the grace: not somebody looking", () =>
   assert.equal(party.get(code).members.find((m) => m.name === "Dana").away, true);
   party.setAside(host, { position: 20 }, send);
   assert.deepEqual([party.get(code).state.playing, party.get(code).state.position], [false, 20]);
+});
+
+test("a jump while everyone waits for somebody: they wait there, and go on from there", () => {
+  reset();
+  const { log, send } = sentTo();
+  const p = three(send);
+  const host = mkd("h", "Elia", "pe"), slow = mkd("g", "Dana", "pd"), kim = mkd("k", "Kim", "pk");
+  party.setState(host, { playing: true, position: 100, kind: "play" }, send);
+  party.setBuffering(slow, { buffering: true, position: 100 }, send);
+  log.length = 0;
+  // (Kim's film stands like everybody's while they wait: that is what "playing: false" says)
+  party.setState(kim, { playing: false, position: 700, kind: "seek" }, send);
+  const wait = log.filter((m) => m.data.kind === "wait");
+  assert.deepEqual(wait.map((m) => m.id).sort(), ["g", "h", "k"]);
+  assert.deepEqual([wait[0].data.position, wait[0].data.waiting], [700, ["Dana"]]);
+  log.length = 0;
+  party.setBuffering(slow, { buffering: false }, send);
+  assert.deepEqual(log.filter((m) => m.data.kind === "resume").map((m) => m.id).sort(), ["g", "h", "k"], "nobody is left on a standing picture");
+  assert.deepEqual([party.get(p.code).state.playing, party.get(p.code).state.position], [true, 700]);
+});
+
+test("the others go on to something above a child's age: the child is not taken along, and is not told what it is", () => {
+  reset();
+  const { log, send } = sentTo();
+  const p = three(send);
+  const mayOf = (id) => (id === "pk" || id === "pg" ? (item) => item.id !== "m-18" : null);
+  party.join(mkd("a", "Gil", "pg"), p.code, send, { device: "d" });
+  party.drop(mkd("a", "Gil", "pg"), send); // (away: comes back later)
+  log.length = 0;
+  party.setItem(mkd("h", "Elia", "pe"), { id: "lib2", title: "For all" }, send, mayOf);
+  assert.deepEqual(log.filter((m) => m.type === "party_item").map((m) => m.id).sort(), ["g", "k"], "one that fits: along");
+  log.length = 0;
+  party.setItem(mkd("h", "Elia", "pe"), { id: "m-18", title: "Not for children" }, send, mayOf);
+  assert.deepEqual(log.filter((m) => m.id === "k").map((m) => m.data), [{ type: "party_ended", code: p.code, reason: null }]);
+  assert.deepEqual(party.get(p.code).members.map((m) => m.name), ["Elia", "Dana"]);
+  assert.deepEqual(log.filter((m) => m.type === "party_item").map((m) => m.id), ["g"]);
+  assert.ok(party.setState(mkd("k", "Kim", "pk"), { playing: false, kind: "pause" }, send).error, "it is not in it any more");
 });

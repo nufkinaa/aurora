@@ -4,10 +4,11 @@
 //   read(file, start, length, { urgent }) -> { codes, valid } | null
 "use strict";
 const path = require("path");
-const { fork, execFile } = require("child_process");
+const { fork } = require("child_process");
 const config = require("../config");
 const cpuwork = require("./cpuwork");
 const introprint = require("./introprint");
+const { decode } = require("./introprint-child");
 
 const IDLE_MS = 60 * 1000;
 const CHILD = path.join(__dirname, "introprint-child.js");
@@ -54,13 +55,15 @@ const startHelper = (lane) => {
     pump(lane);
   });
   const gone = () => {
+    clearTimeout(h.idleTimer);
     const i = lane.helpers.indexOf(h);
     if (i >= 0) lane.helpers.splice(i, 1);
     for (const [id, p] of pending) if (p.helper === h) { pending.delete(id); p.retry(); }
     pump(lane);
   };
   child.on("exit", gone);
-  child.on("error", () => { broken = lane.helpers.length <= 1; gone(); });
+  // (one that never started; not a message that could not be sent)
+  child.on("error", () => { if (!child.pid) broken = lane.helpers.length <= 1; gone(); });
   if (child.unref) child.unref();
   hold(h, false);
   lane.helpers.push(h);
@@ -91,28 +94,33 @@ const pump = (lane) => {
   }
   for (const h of lane.helpers) {
     if (h.busy || h.idleTimer) continue;
-    h.idleTimer = setTimeout(() => { h.idleTimer = null; if (!h.busy) { try { h.child.disconnect(); } catch {} } }, IDLE_MS);
+    h.idleTimer = setTimeout(() => {
+      h.idleTimer = null;
+      if (h.busy) return;
+      // (off the list at once: a read in the moment before it is gone goes to another)
+      lane.helpers.splice(lane.helpers.indexOf(h), 1);
+      try { h.child.disconnect(); } catch {}
+    }, IDLE_MS);
     if (h.idleTimer.unref) h.idleTimer.unref();
   }
   if (broken) while (lane.queue.length) lane.queue.shift().local();
 };
 
+// How long one decode may take. Nobody waits for the background's: a quarter of a large
+// 4K episode is gigabytes, read beside five others at the lowest priority, often from a
+// slow drive.
+const timeoutFor = (length, urgent) => (urgent ? Math.max(60 * 1000, length * 100) : Math.max(10 * 60 * 1000, length * 1000));
+
 // Without a helper: decode at the lowest priority, fingerprint cooperatively.
-const readHere = (file, start, length) =>
-  new Promise((resolve) => {
-    const args = ["-v", "error", "-nostdin"];
-    if (start > 0) args.push("-ss", String(start));
-    args.push("-i", file, "-t", String(length), "-vn", "-ac", "1", "-ar", String(introprint.SR), "-f", "s16le", "-");
-    const child = execFile(config.FFMPEG, args, { encoding: "buffer", maxBuffer: Math.ceil(length * introprint.SR * 2 + 4 * 1024 * 1024), windowsHide: true, timeout: Math.max(60000, Math.ceil(length * 100)) }, async (err, stdout) => {
-      if (!stdout || stdout.length <= introprint.N * 4) return resolve(null);
-      resolve(await introprint.fingerprintAsync(new Int16Array(stdout.buffer, stdout.byteOffset, Math.floor(stdout.length / 2))));
-    });
-    try { cpuwork.background.lower(child); } catch {}
-  });
+const readHere = async (file, start, length, timeoutMs) => {
+  const pcm = await decode(config.FFMPEG, file, start, length, timeoutMs, (child) => { try { cpuwork.background.lower(child); } catch {} });
+  return pcm && introprint.fingerprintAsync(pcm);
+};
 
 const read = (file, start, length, { urgent = false } = {}) =>
   new Promise((resolve) => {
-    const job = { msg: { file, start, length, ffmpeg: config.FFMPEG }, resolve, local: () => readHere(file, start, length).then(resolve) };
+    const timeoutMs = timeoutFor(length, urgent);
+    const job = { msg: { file, start, length, ffmpeg: config.FFMPEG, timeoutMs }, resolve, local: () => readHere(file, start, length, timeoutMs).then(resolve) };
     if (broken) return job.local();
     const lane = urgent ? lanes.urgent : lanes.background;
     lane.queue.push(job);

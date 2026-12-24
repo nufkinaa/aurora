@@ -39,10 +39,10 @@ const byKey = (kind, sinceMs, now = Date.now()) => {
 // Which outside service a URL belongs to, in the words the admin page uses.
 const PROVIDERS = [
   [/themoviedb\.org/i, "tmdb"],
+  [/opensubtitles|wizdom|ktuvit|subs/i, "subtitles"], // (before the next: opensubtitles-v3.strem.io)
   [/cinemeta|strem\.io/i, "cinemeta"],
   [/torrentio/i, "torrentio"],
   [/metahub/i, "artwork"],
-  [/opensubtitles|wizdom|ktuvit|subs/i, "subtitles"],
   [/openrouter/i, "ai"],
   [/imdb/i, "imdb"],
   [/wikidata\.org/i, "wikidata"],

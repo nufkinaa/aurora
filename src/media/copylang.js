@@ -13,7 +13,7 @@ const { iso1 } = require("../lib/lang");
 const { tierOf, _internals: { tokensOf } } = require("./releasekind");
 
 // A language word in a release name → its ISO 639-1 code. The three-letter ones
-// count only after the film's own title (see namedIn), like the markers in
+// count only after the film's own title (see tagsOf), like the markers in
 // media/releasekind.js.
 const WORDS = {
   english: "en", eng: "en",
@@ -30,21 +30,56 @@ const WORDS = {
   turkish: "tr", tur: "tr", arabic: "ar", ara: "ar", polish: "pl", pol: "pl", dutch: "nl", nld: "nl",
   thai: "th", vietnamese: "vi", tagalog: "tl", filipino: "tl", indonesian: "id", persian: "fa", farsi: "fa",
 };
+// …and these in a release's name only (a track called "Swedish Auto" is that film's, in any language)
+const IN_NAMES = {
+  ...WORDS,
+  hungarian: "hu", hun: "hu", czech: "cs", cze: "cs", slovak: "sk", greek: "el", romanian: "ro", bulgarian: "bg",
+  serbian: "sr", croatian: "hr", swedish: "sv", swe: "sv", danish: "da", norwegian: "no", finnish: "fi", icelandic: "is",
+  urdu: "ur", gujarati: "gu", malay: "ms", catalan: "ca",
+};
 // "KOR SUB", "HEB SUBS": that language's SUBTITLES, not its audio
 const SUBS_AFTER = /^(?:subs?|subbed|subtitles?)$/i;
 // With no year in the name the film's title ends at the first technical word.
 const TECH = /^(?:\d{3,4}p|4k|uhd|web|webrip|webdl|web-dl|hdrip|bluray|blu-ray|bdrip|brrip|remux|dvdrip|hdtv|x26[45]|h26[45]|hevc|avc|av1)$/i;
 
+const EPISODE = /^(?:s\d{1,2}(?:-?e\d{1,3})*|\d{1,2}x\d{2,3})$/i;
+const MORE = /^(?:s\d{1,2}(?:-?e\d{1,3})*|e\d{1,3})$/i; // "S01-S03", "S01 E02", "S01E01-E02"
+const VO_MARKS = /^(?:mvo|dvo|avo)$/i;
+const ABOUT = /^(?:dl|dub|dubbed|dual|multi|audio|subs?|subbed)$/i;
+// what a release puts between its language and the technical words
+const AMONG = /^(?:e?ac3|aac\d?|dts|ddp?\d?|truehd|atmos|\d|proper|repack|internal|uncut|extended|remastered|hdr\d*|dv|sdr|\d+bit|amzn|nf|dsnp|hmax|atvp|hulu)$/i;
+
 const uniq = (list) => [...new Set(list.filter(Boolean))];
+
+// One release name → its words after the title. An episode's own name may stand behind its
+// number ("S06E15.The.French.Mistake.1080p"): of that part only the words right before the
+// technical ones count, when nothing else is there or they cannot be its last word: in capitals
+// ("S01E01.Pilot.GERMAN.1080p"; "iTALiAN" is), several, or with "DL", "Dubbed" beside them.
+// A whole season has no such name.
+const tagsOf = (line) => {
+  const { tokens, from } = tokensOf(line);
+  let ep = tokens.findIndex((t, i) => i >= from && EPISODE.test(t));
+  const tech = tokens.findIndex((t, i) => i > ep && TECH.test(t));
+  if (ep < 0 || tech < 0) return from > 0 ? tokens.slice(from) : tech < 0 ? [] : tokens.slice(tech);
+  const front = from > 0 ? tokens.slice(from, ep) : [];
+  while (MORE.test(tokens[ep + 1])) ep++;
+  const word = (t) => !!IN_NAMES[t.toLowerCase()] || VO_MARKS.test(t);
+  let i = tech;
+  while (i > ep + 1 && (word(tokens[i - 1]) || ABOUT.test(tokens[i - 1]) || AMONG.test(tokens[i - 1]))) i--;
+  if (i > ep + 1 && !/^s\d+$/i.test(tokens[ep])) {
+    const run = tokens.slice(i, tech);
+    const sure = run.some((t) => ABOUT.test(t)) || run.filter(word).length > 1 || run.filter(word).every((t) => !/[a-hj-z]/.test(t));
+    if (!sure) i = tech;
+  } else i = ep + 1;
+  return [...front, ...tokens.slice(i)];
+};
 
 // The language words after the film's own title in one release name.
 const namedIn = (line) => {
-  const { tokens, from } = tokensOf(line);
-  const start = from > 0 ? from : tokens.findIndex((t) => TECH.test(t));
-  if (start < 0) return [];
+  const tokens = tagsOf(line);
   const out = [];
-  for (let i = start; i < tokens.length; i++) {
-    const code = WORDS[tokens[i].toLowerCase()];
+  for (let i = 0; i < tokens.length; i++) {
+    const code = IN_NAMES[tokens[i].toLowerCase()];
     if (code && !(tokens[i + 1] && SUBS_AFTER.test(tokens[i + 1]))) out.push(code);
   }
   return out;
@@ -72,7 +107,6 @@ const languagesOf = (s) => {
 const CYRILLIC = /[Ѐ-ӿ]/;
 const UKRAINIAN = /[іїєґІЇЄҐ]/;
 const STUDIOS = /(?:^|[^a-z0-9])(?:lostfilm|newstudio|novafilm|baibako|alexfilm|coldfilm|hdrezka|jaskier|amedia|ideafilm|kuraj[\s._-]*bambey|kurazh[\s._-]*bambey|sony[\s._-]*sci[\s._-]*fi|viruse[\s._-]*project|gears[\s._-]*media|rudub|kerob)(?:$|[^a-z0-9])/i;
-const VO_MARKS = /^(?:mvo|dvo|avo)$/i;
 const voiceOverOf = (s) => {
   if (!s) return null;
   for (const name of [s.release, s.filename]) {
@@ -80,9 +114,7 @@ const voiceOverOf = (s) => {
     if (!line) continue;
     if (CYRILLIC.test(line)) return UKRAINIAN.test(line) ? "uk" : "ru";
     if (STUDIOS.test(line)) return "ru";
-    const { tokens, from } = tokensOf(line);
-    const start = from > 0 ? from : tokens.findIndex((t) => TECH.test(t));
-    if (start >= 0 && tokens.slice(start).some((t) => VO_MARKS.test(t))) return "ru";
+    if (tagsOf(line).some((t) => VO_MARKS.test(t))) return "ru";
   }
   return null;
 };

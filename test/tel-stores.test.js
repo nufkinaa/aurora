@@ -139,12 +139,34 @@ test("errors: bounded — fingerprints, device ids a day, facets, days and hours
   const t0 = Date.now() - 2 * DAY;
   for (let i = 0; i < L.MAX_FPS + 50; i++) errors.record([{ k: "js", m: `fault number ${"x".repeat(1 + (i % 7))} ${String.fromCharCode(97 + (i % 26))}${String.fromCharCode(97 + ((i / 26) | 0) % 26)}${String.fromCharCode(97 + ((i / 676) | 0) % 26)}` }], env(), "boxaaaaaaaaaaaa1", t0 + i * 1000);
   assert.equal(errors.list().length, L.MAX_FPS, "the stalest fingerprints made room");
+  // (benign noise takes its "ignored" with it, also from the file of a server that kept them all)
+  const two = (i) => String.fromCharCode(97 + (i % 26)) + String.fromCharCode(97 + ((i / 26) | 0));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-tel-"));
+  const file = path.join(dir, "tel-errors.json");
+  const known = () => Object.keys(JSON.parse(fs.readFileSync(file, "utf8")).known).length;
+  errors.boot(file);
+  for (let i = 0; i < L.MAX_FPS + 50; i++) errors.record([{ k: "js", m: `AbortError in ${two(i)}` }], env(), "boxaaaaaaaaaaaa1", Date.now());
+  errors.saveNow();
+  assert.equal(known(), L.MAX_FPS);
+  const kept = JSON.parse(fs.readFileSync(file, "utf8"));
+  for (let i = 0; i < 50; i++) kept.known[`gone${i}`] = { state: "ignored", at: 1, note: "x", seeded: true };
+  kept.known.his = { state: "ignored", at: 1, note: "the admin's own" };
+  fs.writeFileSync(file, JSON.stringify(kept));
+  errors.boot(file);
+  errors.touch();
+  errors.saveNow();
+  assert.equal(known(), L.MAX_FPS + 1);
+  fs.rmSync(dir, { recursive: true, force: true });
   tel._reset();
   const now = Date.now();
   for (let i = 0; i < 100; i++) errors.record([{ k: "js", m: "same" }], env({ v: `1.0.${i}`, model: `Box ${String.fromCharCode(65 + (i % 26))}${String.fromCharCode(65 + ((i / 26) | 0))}` }), `box${String(i).padStart(13, "0")}`, now);
   const f = errors.list()[0];
   assert.equal(Object.values(f.days)[0].ids.length, L.MAX_IDS_PER_DAY);
-  assert.ok(Object.keys(f.versions).length <= L.MAX_FACETS + 1 && f.versions.other > 0, "the 13th version onward is \"other\"");
+  assert.ok(Object.keys(f.versions).length <= L.MAX_FACETS + 1 && f.versions.other === 88, "twelve versions, the rest are \"other\"");
+  assert.equal(f.versions["1.0.99"], 1, "the newest is told apart: whether the error is still there is what is asked");
+  errors.record([{ k: "js", m: "same" }], env({ v: "1.0.3" }), "boxaaaaaaaaaaaa1", now);
+  assert.deepEqual([f.versions.other, f.versions["1.0.3"], f.versions["1.0.88"]], [89, undefined, 1], "one that is older than all of them does not push one out");
+  assert.equal(errors.summary({ version: "1.0.99" }, now).total, 1);
   assert.ok(Object.keys(f.models).length <= L.MAX_FACETS + 1);
   // the stored id is not the one that was sent
   assert.ok(!JSON.stringify(f).includes("box0000000000001"));
@@ -250,6 +272,14 @@ test("timings: the change against the previous version, and the splits by device
   assert.equal(timings.summary().rows[0].version, "10.0.0");
 });
 
+test("timings: a client that calls its version what JavaScript calls its own is a version like any other", () => {
+  tel._reset();
+  for (const v of ["constructor", "__proto__", "5.1.1"]) timings.observe("nav_paint", 100, "tv:home", { app: "tv", v, device: "tv", net: "ok" });
+  const [row] = timings.summary().rows;
+  assert.equal(row.version, "5.1.1");
+  assert.deepEqual(row.versions.map((v) => [v.v, v.n]).sort(), [["5.1.1", 1], ["__proto__", 1], ["constructor", 1]]);
+});
+
 test("timings: bounded — four versions per app, untouched histograms age out", () => {
   tel._reset();
   const now = Date.now();
@@ -288,14 +318,19 @@ test("timings: a download's wait and transfer come from the job's own timestamps
   const t = Date.UTC(2026, 5, 1, 10, 0, 0);
   const job = { id: "j1", at: new Date(t).toISOString(), approvedAt: new Date(t + 5 * MIN).toISOString(), autoApproved: false };
   timings.downloadStarted(job, t + 7 * MIN);
-  timings.downloadDone(job, t + 37 * MIN);
+  job.firstStartedAt = new Date(t + 7 * MIN).toISOString(); // (downloads.js startJob, the next line there)
+  // the server is restarted, a source stops and is tried again: the same job starts, and has waited no longer
+  timings.downloadStarted({ ...job }, t + 20 * MIN);
+  timings.downloadStarted({ ...job }, t + 30 * MIN);
+  timings.downloadDone({ ...job }, t + 37 * MIN);
   const by = Object.fromEntries(timings.summary().rows.map((r) => [r.metric, r]));
   const near = (v, want) => Math.abs(v - want) / want < 0.08;
   assert.ok(near(by.dl_wait_approval.p50, 5 * MIN) && by.dl_wait_approval.dim === "asked");
   assert.ok(near(by.dl_wait_slot.p50, 2 * MIN));
+  assert.deepEqual([by.dl_wait_approval.n, by.dl_wait_slot.n], [1, 1], "each wait is counted once");
   assert.ok(near(by.dl_transfer.p50, 30 * MIN));
   assert.ok(near(by.dl_total.p50, 37 * MIN));
-  // a job this process never saw start (a restart mid-download) gives no transfer time, and never throws
+  // a job that does not say when it started gives no transfer time, and never throws
   timings.downloadDone({ id: "unknown" }, t);
   timings.downloadStarted(null);
   assert.equal(timings.summary().rows.find((r) => r.metric === "dl_transfer").n, 1);

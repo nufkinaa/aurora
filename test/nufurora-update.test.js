@@ -67,7 +67,7 @@ fs.writeFileSync(RESTART_JS, [
 // ---- a fake Aurora for one case ----
 const readVersion = (dir) => JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf8")).version;
 const startFake = async (srv) => {
-  const fake = { version: "1.0.0", startedAt: Date.now() - 10000 * 1000, broken: false, stopping: false, watching: 0, paused: 0, restarts: 0 };
+  const fake = { version: "1.0.0", startedAt: Date.now() - 10000 * 1000, broken: false, stopping: false, late: 0, watching: 0, paused: 0, restarts: 0 };
   const server = http.createServer((req, res) => {
     const json = (code, body) => { res.writeHead(code, { "Content-Type": "application/json" }); res.end(JSON.stringify(body)); };
     if (req.url === "/__restart" && req.method === "POST") {
@@ -79,6 +79,7 @@ const startFake = async (srv) => {
       return json(200, { ok: true });
     }
     if (req.url === "/healthz") {
+      if (fake.late > 0) { fake.late--; return; } // the thread is held for longer than the question waits
       if (fake.stopping) return json(503, { ok: false, stopping: true, version: fake.version });
       if (fake.broken) return json(500, { error: "broken" });
       return json(200, { ok: true, uptime: Math.floor((Date.now() - fake.startedAt) / 1000), version: fake.version, loop: null });
@@ -345,6 +346,100 @@ describe("nufurora auto-update (scripts/nufurora/update.sh)", { concurrency: tru
     assert.equal(fx.fake.version, "1.2.0");
   });
 
+  // What `npm install` does on the server: it writes package-lock.json anew.
+  const NPM_REWRITES = "echo rewritten >> package-lock.json";
+
+  it("npm rewrites package-lock.json: a release that fails still goes back, and the next one is taken", async (t) => {
+    const fx = await fixture(t);
+    const old = await head(fx);
+    await release(fx, "1.1.0", { lockChange: true, files: { BROKEN: "1\n" } });
+    let r = await run(fx, { HEALTH_TIMEOUT: 3, NPM_CI_CMD: NPM_REWRITES });
+    assert.equal(r.code, 2, r.out);
+    assert.equal(await head(fx), old);
+    assert.equal(fx.fake.broken, false, "the old version runs again");
+    const good = await release(fx, "1.2.0", { remove: ["BROKEN"], lockChange: true });
+    r = await run(fx, { NPM_CI_CMD: NPM_REWRITES });
+    assert.equal(r.code, 0, r.out);
+    assert.equal(await head(fx), good);
+    assert.equal(await git(fx.srv, "status", "--porcelain", "--untracked-files=no"), "");
+  });
+
+  it("npm install by hand left package-lock.json changed: no reason to refuse; with another file it is", async (t) => {
+    const fx = await fixture(t);
+    const sha = await release(fx, "1.1.0", { lockChange: true });
+    fs.appendFileSync(path.join(fx.srv, "package-lock.json"), "rewritten\n");
+    fs.writeFileSync(path.join(fx.srv, "README.md"), "changed by hand\n");
+    let r = await run(fx);
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.log, /files changed by hand/);
+    await git(fx.srv, "checkout", "--", "README.md");
+    r = await run(fx);
+    assert.equal(r.code, 0, r.out);
+    assert.equal(await head(fx), sha);
+  });
+
+  it("DRY_RUN=1 leaves a changed package-lock.json as it is, and says what it would do", async (t) => {
+    const fx = await fixture(t);
+    await release(fx, "1.1.0");
+    const file = path.join(fx.srv, "package-lock.json");
+    fs.appendFileSync(file, "rewritten\n");
+    const r = await run(fx, { DRY_RUN: "1" });
+    assert.equal(r.code, 0, r.out);
+    assert.match(r.log, /DRY RUN: would update to server-1\.1\.0-stable/);
+    assert.match(fs.readFileSync(file, "utf8"), /rewritten/);
+  });
+
+  it("only the branch and the tags are fetched, not what else lies on GitHub", async (t) => {
+    const fx = await fixture(t);
+    await git(fx.dev, "push", "-q", "origin", "master:refs/heads/somebody/else");
+    const sha = await release(fx, "1.1.0", { tag: false });
+    const r = await run(fx, { MODE: "master" });
+    assert.equal(r.code, 0, r.out);
+    assert.equal(await head(fx), sha);
+    assert.doesNotMatch(await git(fx.srv, "for-each-ref", "--format=%(refname)", "refs/remotes"), /somebody/);
+  });
+
+  // git stops at a file it cannot write (a full disk; here a filter that fails) when it has
+  // written those before it.
+  it("a merge that stops half-way leaves nothing of the new version, and the next run takes it", async (t) => {
+    const fx = await fixture(t);
+    const old = await head(fx);
+    const sha = await release(fx, "1.1.0", { files: { "README.md": "new\n", "a-new.txt": "new\n", "z-last.txt": "new\n" } });
+    fs.writeFileSync(path.join(fx.srv, ".git", "info", "attributes"), "z-last.txt filter=full\n");
+    await git(fx.srv, "config", "filter.full.smudge", "false");
+    await git(fx.srv, "config", "filter.full.required", "true");
+    fs.writeFileSync(path.join(fx.srv, "my-notes.txt"), "untracked\n");
+    let r = await run(fx);
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.log, /git merge --ff-only failed/);
+    assert.equal(await head(fx), old);
+    assert.equal(await git(fx.srv, "status", "--porcelain"), "?? my-notes.txt");
+    assert.equal(fs.readFileSync(path.join(fx.srv, "README.md"), "utf8"), "aurora\n");
+    assert.doesNotMatch(stateOf(fx), /pending=/);
+
+    // the same, stopped by a power cut: only the state file knows
+    writeFiles(fx.srv, { "README.md": "new\n", "a-new.txt": "ne", "z-last.txt": "mine, and not from there\n" });
+    fs.appendFileSync(path.join(fx.srv, "data", "auto-update.state"), `pending=${old} ${sha}\n`);
+    r = await run(fx);
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.log, /stopped half-way/);
+    assert.equal(await git(fx.srv, "status", "--porcelain"), "?? my-notes.txt\n?? z-last.txt", "a file somebody else put there stays");
+    fs.rmSync(path.join(fx.srv, "z-last.txt"));
+    await git(fx.srv, "config", "filter.full.smudge", "cat");
+    r = await run(fx);
+    assert.equal(r.code, 0, r.out);
+    assert.equal(await head(fx), sha);
+    assert.equal(fx.fake.restarts, 1);
+  });
+
+  it("the example of the settings shows the defaults the script really has", () => {
+    const example = fs.readFileSync(path.join(ROOT, "scripts", "nufurora", "update.conf.example"), "utf8");
+    const shown = Object.fromEntries([...example.matchAll(/^#([A-Z0-9_]+)=(.*)$/gm)].map(([, k, v]) => [k, v.replace(/^"(.*)"$/, "$1")]));
+    let seen = 0;
+    for (const [, k, v] of UPDATE_SH.matchAll(/^  ([A-Z0-9_]+)=\$\{\1:-([^$}]*)\}$/gm)) if (v) { seen++; assert.equal(shown[k], v, k); }
+    assert.ok(seen >= 14, `${seen} defaults read`);
+  });
+
   it("files changed by hand: refused; an untracked file alone does not block", async (t) => {
     const fx = await fixture(t);
     const before = await head(fx);
@@ -439,6 +534,19 @@ describe("nufurora auto-update (scripts/nufurora/update.sh)", { concurrency: tru
     assert.equal(fx.fake.version, "1.1.0");
   });
 
+  it("a server that is too busy to answer at once is not an empty house: asked again", async (t) => {
+    const fx = await fixture(t);
+    const before = await head(fx);
+    await release(fx, "1.1.0");
+    fx.fake.late = 1;
+    fx.fake.watching = 2;
+    const r = await run(fx);
+    assert.equal(r.code, 0, r.out);
+    assert.match(r.log, /2 watching or paused/);
+    assert.equal(await head(fx), before);
+    assert.equal(fx.fake.restarts, 0);
+  });
+
   it("a server that has just started is given time for the viewers to reconnect", async (t) => {
     const fx = await fixture(t);
     const before = await head(fx);
@@ -460,7 +568,16 @@ describe("nufurora auto-update (scripts/nufurora/update.sh)", { concurrency: tru
     const auto = { RESTART_CMD: "auto" };
     const dry = { DRY_RUN: "1" };
 
-    keeperState(process.pid); // a live pid
+    // a live pid, of a program that has "keeper" in its command line
+    const keeper = spawn(process.execPath, ["-e", "setInterval(() => {}, 1e6)", "scripts/keeper.js"], { stdio: "ignore", windowsHide: true });
+    t.after(() => keeper.kill());
+    if (fs.existsSync("/proc/self/cmdline")) { // after a restart of the machine the pid is another program's
+      keeperState(process.pid);
+      const r0 = await run(fx, auto, { ...dry, FAKE_SYSTEMD_ACTIVE: "1" });
+      assert.doesNotMatch(r0.log, /restart via keeper/, r0.out);
+      fs.rmSync(path.join(dataDir, "auto-update.log"));
+    }
+    keeperState(keeper.pid);
     let r = await run(fx, auto, dry);
     assert.equal(r.code, 0, r.out);
     assert.match(r.log, /restart via keeper \(the keeper \(pid \d+\)\)/);

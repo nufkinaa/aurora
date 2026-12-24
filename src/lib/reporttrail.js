@@ -54,7 +54,8 @@ const flat = (o, maxKeys, n, skip = []) => {
 
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const scrubber = (names) => {
-  const list = (names || []).map((x) => String(x || "").trim()).filter((x) => x.length >= 2);
+  // (the longest first: with a Dana and a Dana Levi here, the second must not leave her surname behind)
+  const list = (names || []).map((x) => String(x || "").trim()).filter((x) => x.length >= 2).sort((a, b) => b.length - a.length);
   if (!list.length) return (s) => s;
   const re = new RegExp(`(^|[^\\p{L}\\p{N}])(?:${list.map(escapeRe).join("|")})(?=$|[^\\p{L}\\p{N}])`, "giu");
   return (s) => (typeof s === "string" ? s.replace(re, "$1someone") : s);
@@ -127,8 +128,8 @@ const serverFacts = ({ profileId = null, clientId = null, app = null, now = Date
   // the kinds of error this kind of app reported in the last quarter of an hour (lib/tel —
   // counted by kind, never by person: these may be anyone's on the same app)
   out.appErrors = safe(() => {
-    const rows = require("./tel/errors").summary({ app: app || undefined }, now).top || [];
-    return rows.filter((r) => now - r.last <= 15 * 60 * 1000).slice(0, 6).map((r) => ({ kind: r.kind, level: r.level, m: str(r.message, 160), n: r.n, devices: r.devices, ago: Math.round((now - r.last) / 1000) }));
+    const rows = require("./tel/errors").summary({ app: app || undefined, since: now - 15 * 60 * 1000 }, now).top || [];
+    return rows.slice(0, 6).map((r) => ({ kind: r.kind, level: r.level, m: str(r.message, 160), n: r.n, devices: r.devices, ago: Math.round((now - r.last) / 1000) }));
   });
   for (const k of Object.keys(out)) if (out[k] === undefined) delete out[k];
   return out;

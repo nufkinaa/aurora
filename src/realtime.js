@@ -15,8 +15,10 @@ const { viewerOf } = require("./lib/viewer");
 const lazy = require("./lib/lazy");
 const authmodeLib = lazy(require, "./lib/authmode");
 const resetgateLib = lazy(require, "./lib/resetgate");
+const sessionsLib = lazy(require, "./lib/sessions");
 const authzLib = lazy(require, "./lib/authz");
 const profilesLib = lazy(require, "./profiles");
+const settingsLib = lazy(require, "./lib/settings");
 const colourOf = (id) => { try { return profilesLib().list().find((p) => p.id === id)?.color || null; } catch { return null; } };
 const untouchedLib = lazy(require, "./media/untouched");
 
@@ -75,6 +77,7 @@ const heartbeat = () => {
       return;
     }
     ws.isAlive = false;
+    if (signInEnded(ws)) return;
     try { ws.ping(); } catch {}
   });
 };
@@ -82,7 +85,7 @@ const heartbeat = () => {
 // Every send goes through here. `skippable`: a broadcast a slow reader can
 // miss. Returns whether it was sent.
 const send = (ws, msg, skippable = false) => {
-  if (!ws || ws.readyState !== WebSocket.OPEN) return false;
+  if (!ws || ws.readyState !== WebSocket.OPEN || signInEnded(ws)) return false;
   const queued = ws.bufferedAmount || 0;
   if (queued > SEND_CLOSE_BYTES) {
     hygiene.closedSlow++;
@@ -97,17 +100,22 @@ const send = (ws, msg, skippable = false) => {
 };
 
 const parseDevice = (ua = "") => {
+  // (on an iPhone Chrome calls itself CriOS and Firefox FxiOS, and both say Safari too)
   const browser = /edg/i.test(ua) ? "Edge"
-    : /chrome/i.test(ua) ? "Chrome"
-    : /safari/i.test(ua) ? "Safari"
-    : /firefox/i.test(ua) ? "Firefox" : "Other";
+    : /chrome|crios/i.test(ua) ? "Chrome"
+    : /firefox|fxios/i.test(ua) ? "Firefox"
+    : /safari/i.test(ua) ? "Safari" : "Other";
   const os = /web0s|webos|smarttv|smart-tv/i.test(ua) ? "TV"
     : /android/i.test(ua) ? "Android"
     : /iphone|ipad/i.test(ua) ? "iOS"
     : /windows/i.test(ua) ? "Windows"
     : /mac/i.test(ua) ? "macOS"
     : /linux/i.test(ua) ? "Linux" : "Other";
-  const device = os === "TV" ? "TV" : /mobile/i.test(ua) ? "Mobile" : "Desktop";
+  // (Android says "Mobile" on a phone only; an iPad that says it is one says "Mobile" too)
+  const device = os === "TV" ? "TV"
+    : /ipad/i.test(ua) || (os === "Android" && !/mobile/i.test(ua)) ? "Tablet"
+    : /mobile/i.test(ua) ? "Mobile"
+    : browser === "Other" && os === "Other" ? "Other" : "Desktop"; // (no browser: the TV app's "okhttp" says nothing)
   return { browser, os, device };
 };
 
@@ -142,7 +150,10 @@ const publicClient = (c) => ({
 //   - every socket is pinged every HEARTBEAT_MS; one that misses a ping is ended
 //   - a client that said it keeps a heartbeat (hello `hb`, seconds) and then says NOTHING
 //     for BEAT_MISSES heartbeats is ended too: its page is frozen or its app killed while
-//     the operating system kept the socket half open
+//     the operating system kept the socket half open. (A TV put away cannot beat: it is
+//     asked before that, devices.stillThere, and only one that is off says nothing. The
+//     film it was left on is no longer being watched; the TV itself stays. A tab out of
+//     sight does beat, once a minute or slower, and is left alone.)
 // What it is doing (presenceOf):
 //   watching   the player is open and playing (playState from the session)
 //   paused     the player is open, not playing (paused, buffering, end screen)
@@ -162,8 +173,9 @@ const BEAT_MAX_SEC = 300;
 //   quiet      the player said "Watching" but has sent nothing for SILENT_MS:
 //              not counted as watching; gone at the heartbeat deadline
 const SILENT_MS = 45 * 1000;
+const SILENT_STILL_MS = 2 * 60 * 1000; // (…and not playing: a silent tab out of sight speaks once a minute; telemetry.js STALE_STILL_MS)
 const presenceOf = (c, nowMs = Date.now()) => {
-  if (c.activity === "Watching" && c.lastMsgAt && nowMs - c.lastMsgAt > SILENT_MS) return "quiet";
+  if (c.activity === "Watching" && c.lastMsgAt && nowMs - c.lastMsgAt > (c.playState === "playing" ? SILENT_MS : SILENT_STILL_MS)) return "quiet";
   if (c.activity === "Watching") return c.playState === "playing" ? "watching" : "paused";
   if (c.visible === false) return "away";
   if (!c.profile && !c.profileId) return "wall";
@@ -215,7 +227,12 @@ const broadcastSoon = (data) => {
   if (p.timer && p.timer.unref) p.timer.unref();
 };
 // The one every caller means.
-const libraryUpdated = () => broadcastSoon({ type: "library_updated" });
+let toldOf = null; // the library that was last told of: its version, and that of the IMDb ids on it
+const libraryNow = () => { try { return `${require("./media/scanner").index.version}|${require("./media/imdb").version()}`; } catch { return null; } };
+const libraryUpdated = () => { toldOf = libraryNow(); broadcastSoon({ type: "library_updated" }); };
+// After work nobody waits for (the background's rescans, the ten-minute one): said when the
+// library is another one than was last told of, and only then.
+const libraryMoved = () => { if (libraryNow() !== toldOf) libraryUpdated(); };
 
 // One payload PER CLIENT (fn(client) → data, or null to skip that socket): download
 // updates say "mine" to the requester and nothing about who asked to everyone else.
@@ -231,11 +248,18 @@ const broadcastEach = (fn) => {
     if (data) send(ws, JSON.stringify(data), true);
   }
 };
+// News that names a title of the library: in Children mode one hears only of what fits.
+const broadcastAbout = (item, data) => broadcastEach((c, ws) => {
+  const may = mayOf(c.profileId || ws.profileId);
+  return may && !(item && may(item)) ? null : data;
+});
 
 // One client, by id (parties address members this way).
 const sendTo = (clientId, data) => {
   const c = clients.get(clientId);
   if (!c || !c.ws || c.ws.readyState !== WebSocket.OPEN) return false;
+  // (as in broadcastAll: the server may have been closed since this socket said who it is)
+  if (authmodeLib().get() === "closed" && !c.ws.authed && !c.ws.isAdmin) return false;
   return send(c.ws, JSON.stringify(data));
 };
 const party = require("./lib/party");
@@ -248,7 +272,9 @@ const tellParties = () => broadcastEach((c, ws) => {
   const id = c.profileId || ws.profileId || null;
   return { type: "party_list", parties: party.list(id, mayOf(id)) };
 });
-// Asked in: a word in their open apps, else on their phone.
+// Asked in: a word in their open apps, else on their phone (one that was off until the film
+// is over is not told of it the next morning).
+const PARTY_WORD_MS = 2 * 3600 * 1000;
 const askIn = (client, to) => {
   const from = client.profileId || (client.ws && client.ws.profileId);
   if (!from || !Array.isArray(to) || !to.length) return {};
@@ -260,7 +286,7 @@ const askIn = (client, to) => {
   const by = client.profile || "Someone";
   for (const id of r.fresh) {
     tellPerson(id, { type: "party_invite", party: r.party, by });
-    try { require("./lib/push").nudge(id, { title: `${by} is watching ${r.party.title}`, body: "Watch it with them.", url: `/#/party/${r.party.code}`, tag: `party-${r.party.code}` }); } catch {}
+    try { require("./lib/push").nudge(id, { title: `${by} is watching ${r.party.title}`, body: "Watch it with them.", url: `/#/party/${r.party.code}`, tag: `party-${r.party.code}`, forMs: PARTY_WORD_MS }); } catch {}
   }
   tellParties();
   return r;
@@ -308,7 +334,7 @@ devices.configure({
       return { id: p.id, name: p.name, avatar: p.avatar || null, avatarImage: p.avatarImage || null, kids: !!profilesLib().kidsOf(p.id) };
     } catch { return null; }
   },
-  household: () => { try { return require("./lib/settings").data.remoteHousehold === true; } catch { return false; } },
+  household: () => { try { return settingsLib().data.remoteHousehold === true; } catch { return false; } }, // (asked for every remote and device)
   mode: () => wsMode(),
 });
 
@@ -404,6 +430,7 @@ const stampSocket = (ws, req) => {
   ws.authed = false;
   ws.profileId = null;
   ws.restricted = null;
+  ws.signIn = null;
   try {
     const rid = resetgateLib().restrictedProfile(req);
     if (rid) {
@@ -412,9 +439,23 @@ const stampSocket = (ws, req) => {
     }
     const sess = authzLib().sessionFor(req);
     ws.authed = !!sess;
-    ws.viewer = viewerOf({ headers: req.headers, ip: req.socket && req.socket.remoteAddress });
+    ws.viewer = viewerOf(req);
     ws.profileId = sess ? sess.profile.id : null;
+    ws.signIn = sess ? sess.sessionKey : null;
   } catch {}
+};
+// ...and only while that sign-in lasts. Once it is over (signed out in another tab, taken off the
+// list of devices, run out, its person paused by the admin) nothing is said to the socket or taken
+// from it, and it is closed: the device connects again as who it is now. (An admin's socket stands
+// on the password it gave.)
+const signInEnded = (ws) => {
+  if (!ws.signIn || ws.isAdmin) return false;
+  const row = sessionsLib()._internals.store.data[ws.signIn];
+  if (row && row.expiresAt > Date.now() && !profilesLib().isLocked(ws.profileId)) return false;
+  ws.authed = false;
+  ws.profileId = ws.signIn = null;
+  try { ws.close(1000, "signed out"); } catch {}
+  return true;
 };
 
 // Every open socket that is this profile's: by what it said hello as (name or id),
@@ -476,24 +517,32 @@ const inFront = (profileId) => {
 
 const seenOn = (client, ws) => {
   const pid = client.profileId || (ws && ws.profileId) || null;
-  if (pid) untouchedLib().seen(pid);
+  if (pid && profilesLib().exists(pid)) untouchedLib().seen(pid); // (kept on disk for each id: not for one that a socket made up)
+};
+
+// Is what this socket says for nobody's ears, and why?
+//   "owes"      a profile that owes a new password says nothing that counts (presence, activity,
+//               watch parties), in every sign-in mode
+//   "stranger"  authMode "closed": a stranger may still ASK to become admin, but its hello and
+//               activity (presence, telemetry, watch history) are dropped
+const unheard = (data, ws) => {
+  if (data.type === "admin_subscribe") return null;
+  if (ws.restricted) {
+    let due = false;
+    try { due = profilesLib().resetDue(ws.restricted); } catch {}
+    if (due) return "owes";
+  }
+  return !ws.authed && !ws.isAdmin && authmodeLib().get() === "closed" ? "stranger" : null;
 };
 
 const handleMessage = (client, data, ws) => {
-  // A socket of a profile that owes a new password says nothing that counts
-  // (presence, activity, watch parties) — in every sign-in mode.
-  if (data.type !== "admin_subscribe" && ws.restricted) {
-    let due = false;
-    try { due = profilesLib().resetDue(ws.restricted); } catch {}
-    if (due) return;
-  }
-  // authMode "closed": an unauthenticated socket may still ASK to become admin, but
-  // its hello/activity writes (presence, telemetry, watch history) are dropped.
-  if (
-    data.type !== "admin_subscribe" &&
-    !ws.authed && !ws.isAdmin &&
-    authmodeLib().get() === "closed"
-  ) {
+  const why = unheard(data, ws);
+  if (why) {
+    // (the heartbeat of the sign-in page is answered all the same: a page ends a line that does not
+    // answer, so it connected again every 16 s. One that says it is somebody is not answered: it
+    // connects again until it is let in, with the sign-in another tab may have got meanwhile.)
+    if (data.type === "hello") client.claims = !!(data.profile || data.profileId);
+    else if (data.type === "presence" && (why === "owes" || !(client.claims || client.profile || client.profileId))) send(ws, JSON.stringify({ type: "presence_ok" }));
     return;
   }
   // Somebody is connected (media/untouched.js: "has this person been on
@@ -503,6 +552,8 @@ const handleMessage = (client, data, ws) => {
     case "hello": {
       const before = client.profile;
       client.profile = String(data.profile || "").slice(0, 24) || null;
+      // (where everybody signs in, the sign-in says the name too: parties and invitations show it)
+      if (client.profile && ws.profileId && authmodeLib().get() === "closed") client.profile = profilesLib().list().find((p) => p.id === ws.profileId)?.name || client.profile;
       // a heartbeat promise: "I say something at least every hb seconds"
       const hb = Number(data.hb);
       if (hb > 0) client.hb = Math.max(BEAT_MIN_SEC, Math.min(BEAT_MAX_SEC, Math.round(hb)));
@@ -635,7 +686,7 @@ const handleMessage = (client, data, ws) => {
       party.react(client, data, sendTo);
       break;
     case "party_item": {
-      const r = party.setItem(client, data.item, sendTo);
+      const r = party.setItem(client, data.item, sendTo, mayOf);
       if (r.error) send(ws, JSON.stringify({ type: "party_error", message: r.error }));
       else tellParties();
       break;
@@ -703,13 +754,25 @@ const handleMessage = (client, data, ws) => {
   }
 };
 
+// Nothing is being watched there any more.
+const viewingOver = (c, why) => {
+  telemetry.onStopWatching(c.id, why);
+  c.activity = "Browsing";
+  c.details = c.playState = null;
+};
+
 // Clients that promised a heartbeat and went quiet are ended; the close handler then
 // does what a clean close does. Returns how many.
 const missedBeats = (nowMs = Date.now()) => {
   let n = 0;
   for (const c of clients.values()) {
     const limit = beatDeadlineMs(c);
-    if (!limit || nowMs - (c.lastMsgAt || 0) <= limit) continue;
+    const silent = nowMs - (c.lastMsgAt || 0);
+    if (limit && silent > c.hb * 1000 && silent <= limit && c.visible === false && c.app !== "web" && devices.stillThere(c.id) && c.activity === "Watching") {
+      viewingOver(c, "silent");
+      broadcastAdmins({ type: "client_update", client: publicClient(c) });
+    }
+    if (!limit || silent <= limit) continue;
     c.goneWhy = "missed heartbeats";
     hygiene.missedBeats = (hygiene.missedBeats || 0) + 1;
     try { c.ws.terminate(); } catch {}
@@ -726,9 +789,7 @@ const bye = (clientId, why = "left") => {
   const c = clients.get(String(clientId || ""));
   if (!c) return false;
   c.goneWhy = why;
-  telemetry.onStopWatching(c.id, why);
-  c.activity = "Browsing";
-  c.playState = null;
+  viewingOver(c, why);
   c.visible = false;
   try { c.ws.close(1001, "left"); } catch {}
   return true;
@@ -754,6 +815,9 @@ const attach = (server) => {
     try { require("./lib/signals").hit("ws", ip); } catch {}
     ws.isAlive = true;
     ws.on("pong", () => { ws.isAlive = true; });
+    // (ws closes a socket whose message is over maxPayload with 1009 and says so here. Before
+    // anything below turns one away: what that one still sends is nobody's exception.)
+    ws.on("error", (e) => { if (e && /max payload/i.test(e.message || "")) hygiene.oversize++; });
 
     // sockets from one address
     {
@@ -832,6 +896,7 @@ const attach = (server) => {
         return;
       }
       tokens -= 1;
+      if (signInEnded(ws)) return;
       try {
         handleMessage(client, JSON.parse(raw), ws);
       } catch {}
@@ -847,9 +912,6 @@ const attach = (server) => {
       clients.delete(client.id);
       broadcastAdmins({ type: "client_disconnected", clientId: client.id });
     });
-
-    // (ws closes a socket whose message is over maxPayload with 1009 and says so here)
-    ws.on("error", (e) => { if (e && /max payload/i.test(e.message || "")) hygiene.oversize++; });
   });
 };
 
@@ -899,7 +961,9 @@ module.exports = {
   broadcastAll,
   broadcastSoon,
   libraryUpdated,
+  libraryMoved,
   broadcastEach,
+  broadcastAbout,
   sendTo,
   broadcastAdmins,
   clients,

@@ -6,28 +6,25 @@
 // normalized name + year, or the library show + season + episode.
 // group() is pure; collect() reads the live library, queue, progress and
 // lib/inuse.js. Which copy may go: deletable().
+const crypto = require("crypto");
 const fs = require("fs");
+const libroots = require("../lib/libroots");
+const { NOT_ANSWERING } = require("../lib/awake");
 const path = require("path");
-const { titleKey: norm } = require("../lib/util");
+const { nameKey, pathKey } = require("../lib/util"); // (pathKey: paths compare the way the file system does)
 const { finish } = require("../lib/slices");
+const norm = (title) => nameKey(String(title || "").replace(/['’]/g, ""), " ");
 
 const LIVE = ["pending", "approved", "downloading", "done"];
 
-// Paths compare the way the file system does: case-blind on Windows.
-const samePath = (a, b) => {
-  if (!a || !b) return false;
-  const x = path.resolve(a);
-  const y = path.resolve(b);
-  return process.platform === "win32" ? x.toLowerCase() === y.toLowerCase() : x === y;
-};
-
-// "1080p" from what the file really is (its probed height), else from its
-// name, else from what the download said it was.
-const qualityOf = (height, name, fallback) => {
+// "1080p" from what the file really is (its probed size: a film in wide format is
+// 1920x800), else from its name, else from what the download said it was.
+const qualityOf = (height, name, fallback, width = 0) => {
   const h = Number(height) || 0;
-  if (h >= 1600) return "2160p";
-  if (h >= 900) return "1080p";
-  if (h >= 650) return "720p";
+  const w = Number(width) || 0;
+  if (h >= 1600 || w >= 3200) return "2160p";
+  if (h >= 900 || w >= 1700) return "1080p";
+  if (h >= 650 || w >= 1100) return "720p";
   if (h >= 520) return "576p";
   if (h > 0) return "480p";
   const m = /(2160|1440|1080|720|576|480)p/i.exec(String(name || ""));
@@ -67,18 +64,19 @@ const group = (files, jobs) => {
     }
     return x;
   };
-  for (const f of files) g(f.key, f).copies.push({ ...f, jobs: [] });
+  const byPath = new Map(); // (every finished job asks for its file, among thousands)
+  for (const f of files) {
+    const copy = { ...f, jobs: [] };
+    g(f.key, f).copies.push(copy);
+    if (f.abs) byPath.set(pathKey(f.abs), copy);
+  }
   for (const j of jobs) {
     if (!LIVE.includes(j.status)) continue;
     // A finished job belongs to the file it wrote.
     if (j.status === "done" && j.destPath) {
-      let home = null;
-      for (const x of byKey.values()) {
-        home = x.copies.find((c) => samePath(c.abs, j.destPath));
-        if (home) break;
-      }
-      if (home) { home.jobs.push(j); continue; }
       // (a finished job whose file is gone is history the queue prunes itself)
+      const home = byPath.get(pathKey(j.destPath));
+      if (home) home.jobs.push(j);
       continue;
     }
     if (!j.key) continue;
@@ -125,10 +123,17 @@ const deletable = (grp, copy, { confirmLast = false } = {}) => {
 };
 
 // ---------- refs: how the page names a file ----------
-// "<movies|shows>:<root index>:<path inside that root>". Only turned back into a
-// path by resolveRef, which refuses anything that is not a video file strictly
-// inside that library root, after following links.
-const refOf = (kind, rootIndex, root, abs) => `${kind}:${rootIndex}:${path.relative(root, abs).split(path.sep).join("/")}`;
+// "<movies|shows>:<root index>~<mark of that root>:<path inside that root>". The mark
+// says which folder it is: its place in the list is another one when a drive before it is
+// let go of while the page is open. Only turned back into a path by resolveRef, which
+// refuses anything that is not a video file strictly inside that library root, after
+// following links.
+const marks = new Map();
+const markOf = (root) => {
+  if (!marks.has(root)) marks.set(root, crypto.createHash("md5").update(root).digest("hex").slice(0, 8));
+  return marks.get(root);
+};
+const refOf = (kind, rootIndex, root, abs) => `${kind}:${rootIndex}~${markOf(root)}:${path.relative(root, abs).split(path.sep).join("/")}`;
 
 const inside = (root, abs) => {
   const rel = path.relative(path.resolve(root), path.resolve(abs));
@@ -136,11 +141,13 @@ const inside = (root, abs) => {
 };
 
 // → { abs, root, kind } or { error }. `libraries` is config.LIBRARIES.
-const resolveRef = (ref, libraries, videoExts) => {
-  const m = /^(movies|shows):(\d{1,3}):(.+)$/s.exec(String(ref || ""));
+// look: false asks only where a ref points, with no look at the disk.
+const resolveRef = (ref, libraries, videoExts, { look = true } = {}) => {
+  const m = /^(movies|shows):(\d{1,3})(?:~([0-9a-f]{8}))?:(.+)$/s.exec(String(ref || ""));
   if (!m) return { error: "bad ref" };
-  const [, kind, idx, relRaw] = m;
-  const root = ((libraries && libraries[kind]) || [])[Number(idx)];
+  const [, kind, idx, mark, relRaw] = m;
+  const roots = (libraries && libraries[kind]) || [];
+  const root = mark ? roots.find((r) => markOf(r) === mark) : roots[Number(idx)]; // (no mark: a page from before it)
   if (!root) return { error: "no such library folder" };
   if (relRaw.includes("\0") || path.isAbsolute(relRaw) || /^[a-z]:/i.test(relRaw)) return { error: "Refusing a path outside the library" };
   const parts = relRaw.split(/[\\/]/);
@@ -148,6 +155,9 @@ const resolveRef = (ref, libraries, videoExts) => {
   const abs = path.resolve(root, ...parts);
   if (!inside(root, abs)) return { error: "Refusing a path outside the library" };
   if (!(videoExts || []).includes(path.extname(abs).toLowerCase())) return { error: "Not a video file" };
+  if (!look) return { abs, root, kind };
+  // (its file is not gone, and a look at a share that hangs never comes back)
+  if (libroots.under(abs)) return { error: NOT_ANSWERING };
   let real;
   try { real = fs.realpathSync(abs); } catch { return { error: "File not found", notFound: true }; }
   let realRoot;
@@ -201,26 +211,27 @@ const collecting = function* (only = null) {
   const fileRow = (abs, base, known) => {
     const r = rootOf(abs);
     if (!r) return null;
+    const display = (abs.startsWith(r.lead) ? abs.slice(r.lead.length) : path.relative(r.root, abs)).split(path.sep).join("/");
     let size = known ? known.sizeBytes : 0;
     let addedAt = known ? known.addedAt : 0;
     if (!known) {
-      try { const st = fs.statSync(abs); size = st.size; addedAt = st.mtimeMs; } catch { return null; }
+      // (as the last walk saw it: its disk may sleep, and a look at a share that hangs never comes back)
+      try { const st = scanner.walkedStat(abs) || fs.statSync(abs); size = st.size; addedAt = st.mtimeMs; } catch { return null; }
     }
     // (a second file of a film has an id too: it can be chosen and played)
     const libraryId = known ? known.id : scanner.idForPath(abs);
-    const meta = metadata.getCached(abs);
-    const shown = (abs.startsWith(r.lead) ? abs.slice(r.lead.length) : path.relative(r.root, abs)).split(path.sep).join("/");
+    const probed = known || metadata.getCached(abs) || {};
     return {
       ...base,
       abs,
-      ref: `${r.kind}:${r.i}:${shown}`,
-      display: shown,
+      ref: `${r.kind}:${r.i}~${markOf(r.root)}:${display}`,
+      display,
       fileName: path.basename(abs),
       sizeBytes: size || 0,
       addedAt: addedAt || 0,
       libraryId,
       indexed: !!known, // the one Aurora plays unless somebody chose another
-      quality: qualityOf(known ? known.height : meta && meta.height, path.basename(abs), null),
+      quality: qualityOf(probed.height, path.basename(abs), null, probed.width),
       streaming: libraryId ? inuse.streamingNow(libraryId) : false,
       lastPlayedAt: libraryId ? inuse.lastAt(libraryId) || null : null,
       midway: libraryId ? midway.get(libraryId) || 0 : 0,
@@ -299,8 +310,9 @@ const view = () => finish(viewing());
 // The live group + copy a ref names, or null when that file is not one of a title's copies.
 const findCopy = (abs) => {
   const { files, jobs } = collect();
+  const want = pathKey(abs);
   for (const grp of group(files, jobs)) {
-    const copy = grp.copies.find((c) => samePath(c.abs, abs));
+    const copy = grp.copies.find((c) => pathKey(c.abs) === want);
     if (copy) return { grp, copy };
   }
   return null;

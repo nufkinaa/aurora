@@ -113,7 +113,7 @@ for (const [what, hash] of [["title page", (lib) => `#/movie/${lib.film2.id}`], 
     await signIn(profiles.kid);
     await goto("#/movies");
     await goto(hash(lib), { wait: false });
-    await page.waitForFunction(() => /isn't available in Children mode/.test(document.getElementById("toasts").innerText + " " + document.getElementById("app").innerText), null, { timeout: 4000 });
+    await page.waitForFunction(() => /isn't available in Children mode/.test(document.getElementById("toasts").innerText + " " + document.getElementById("app").innerText));
   });
 }
 

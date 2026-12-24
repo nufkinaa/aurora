@@ -19,6 +19,7 @@ const config = require("../config");
 const { JsonStore } = require("../lib/jsonstore");
 const audiosync = require("./audiosync");
 const statsnap = require("../lib/statsnap");
+const { awake } = require("../lib/awake");
 
 const V = 1; // bump when the alignment changes: background results are made again
 const store = new JsonStore(path.join(config.DATA_DIR, "sub-audiosync.json"), {});
@@ -87,21 +88,44 @@ const cuesOf = async (sub, videoPath) => {
   return text ? subsync.parse(text) : [];
 };
 
-const save = (sub, videoPath, audio, source, result, ms) => {
+// `of`: the mtimes of the two files as they were when the work began (a film can be replaced
+// while it is listened to)
+const filesOf = (sub, videoPath) => ({ subMtime: subMtime(sub), videoMtime: mtimeOf(videoPath) });
+const save = (sub, videoPath, audio, source, result, ms, of = filesOf(sub, videoPath)) => {
   store.data[keyOf(sub)] = {
     v: V,
-    subMtime: subMtime(sub),
+    subMtime: of.subMtime,
     video: videoPath,
-    videoMtime: mtimeOf(videoPath),
+    videoMtime: of.videoMtime,
     audio,
     source,
     at: new Date(deps.now()).toISOString(),
     ms,
+    ...(isError({ result }) ? { tries: isError(entryFor(sub)) ? (entryFor(sub).tries || 1) + 1 : 1 } : {}),
     result: result ? { ...result, byScale: undefined, words: audiosync.describe(result) } : null,
   };
   // a background job's result: a burst of them is one write (at most 30 s
   // late; a hard kill loses at most that much, and it is worked out again)
   store.save({ within: 30 * 1000, keys: [keyOf(sub)] });
+};
+
+// Files Aurora moved to another drive (old path -> { path, was, now }: the dates there and
+// here): what somebody pressed there, and what was heard, holds here.
+const moved = (files) => {
+  const keys = [];
+  const take = (from, to, f) => {
+    const e = store.data[from];
+    const film = e && files.get(e.video);
+    if (!film || e.subMtime !== f.was || e.videoMtime !== film.was) return;
+    store.data[to] = { ...e, subMtime: f.now, video: film.path, videoMtime: film.now };
+    delete store.data[from];
+    keys.push(from, to);
+  };
+  for (const [old, f] of files) {
+    take(fileKey(old), fileKey(f.path), f);
+    for (let i = 0; i < 100; i++) take(embKey(old, i), embKey(f.path, i), f);
+  }
+  if (keys.length) store.save({ keys });
 };
 
 // ---------- the Resync button ----------
@@ -127,6 +151,7 @@ const resync = ({ videoPath, sub, audio = 0 }) => {
   const running = jobs.get(key);
   if (running && (running.state === "listening" || running.state === "matching")) return running;
   const t0 = deps.now();
+  const of = filesOf(sub, videoPath);
   const job = { state: "listening", progress: 0, startedAt: t0, result: null, words: null, error: null };
   jobs.set(key, job);
   job.promise = (async () => {
@@ -142,7 +167,7 @@ const resync = ({ videoPath, sub, audio = 0 }) => {
       job.ms = deps.now() - t0;
       // A refusal leaves whatever was there before: the button never makes things worse.
       // With nothing there, the refusal is kept, so the background need not ask again.
-      if (result.verdict !== "unmatched" || !entryFor(sub)) save(sub, videoPath, audio, "resync", result, job.ms);
+      if (result.verdict !== "unmatched" || !entryFor(sub)) save(sub, videoPath, audio, "resync", result, job.ms, of);
       job.state = "done";
       job.progress = 1;
       console.log(`[subsync] resync ${path.basename(sub.kind === "file" ? sub.path : `${videoPath} #${sub.index}`)}: ${job.words} (r ${result.r} z ${result.z}${result.rAfter != null ? ` → ${result.rAfter}` : ""}, ${job.ms} ms)`);
@@ -174,18 +199,29 @@ const queue = []; // { video, audio, subs: [sub], hebrew: bool }
 const queuedVideos = new Set();
 let running = null;
 
+// A film that could not be listened to is tried again a day later, three times in all: its
+// drive may have sent nothing for a while, or the machine been out of memory.
+const TRIES = 3;
+const RETRY_MS = 24 * 3600 * 1000;
+const isError = (e) => !!(e && e.result && e.result.verdict === "error");
+const worthAnother = (e) => isError(e) && (e.tries || 1) < TRIES && deps.now() - Date.parse(e.at) >= RETRY_MS;
+
 const needsWork = (sub, videoPath) => {
   const e = store.data[keyOf(sub)];
-  if (!e) return true;
+  if (!e || worthAnother(e)) return true;
   if (e.source === "resync" || e.source === "undo") return !(e.subMtime === subMtime(sub) && e.videoMtime === mtimeOf(videoPath));
   return !fresh(e, sub, videoPath);
 };
 
 // job: { video, audio?, subs: [{ kind, path } | { kind: "emb", video, index }], hebrew?, front? }
 const enqueue = (job) => {
-  if (!job || !job.video || queuedVideos.has(job.video) || running === job.video) return false;
+  if (!job || !job.video) return false;
+  // (somebody fetched a subtitle for a film that waits, or is listened to now, without it)
+  if (!job.front && (queuedVideos.has(job.video) || running === job.video)) return false;
   const subs = (job.subs || []).filter((s) => needsWork(s, job.video));
   if (!subs.length) return false;
+  const waiting = queue.findIndex((q) => q.video === job.video);
+  if (waiting >= 0) queue.splice(waiting, 1);
   queuedVideos.add(job.video);
   const entry = { ...job, subs };
   // Hebrew first (the household's language), then the order asked; a fresh
@@ -203,12 +239,14 @@ const enqueue = (job) => {
 const runJob = async (job) => {
   const audio = job.audio || 0;
   const t0 = deps.now();
+  const of = new Map(job.subs.map((sub) => [sub, filesOf(sub, job.video)]));
   let speech;
   try {
     ({ speech } = await deps.speech().timeline(job.video, { audio }));
   } catch (e) {
+    // a day later once more, three times in all (worthAnother); after that
     // not tried again until the film or the subtitle changes
-    for (const sub of job.subs) save(sub, job.video, audio, "auto", { verdict: "error", apply: false, why: e.message }, deps.now() - t0);
+    for (const sub of job.subs) save(sub, job.video, audio, "auto", { verdict: "error", apply: false, why: e.message }, deps.now() - t0, of.get(sub));
     throw e;
   }
   // the embedded tracks to score, out of the file in ONE pass (cached for
@@ -217,6 +255,7 @@ const runJob = async (job) => {
   if (emb.length) {
     const place = await require("./cpuwork").background.gate("sublang", { label: path.basename(job.video), pausable: true });
     try {
+      if (!(await awake(job.video, { waitMs: 30 * 1000 }))) return; // (it waited for its place)
       await deps.subtitles().extractAll(job.video, emb, { spawned: (child) => place.attach(child) });
     } finally {
       place.release();
@@ -234,7 +273,7 @@ const runJob = async (job) => {
     }
     // embedded tracks are scored only: never moved without a Resync
     if (sub.kind === "emb" && result) result = { ...result, apply: false, scoredOnly: true };
-    save(sub, job.video, audio, "auto", result, deps.now() - t0);
+    save(sub, job.video, audio, "auto", result, deps.now() - t0, of.get(sub));
     changed++;
     if (result && result.apply) console.log(`[subsync] ${path.basename(sub.path || job.video)}: ${audiosync.describe(result)} (r ${result.r} → ${result.rAfter}, z ${result.z})`);
   }
@@ -246,7 +285,9 @@ const pump = () => {
   const job = queue.shift();
   queuedVideos.delete(job.video);
   running = job.video;
-  runJob(job)
+  // (nothing is asked of a drive that does not answer: the next scan brings the job again)
+  awake(job.video, { waitMs: 30 * 1000 })
+    .then((there) => there && runJob(job))
     .catch((e) => console.warn(`[subsync] background sync of ${path.basename(job.video)} failed: ${e.message}`))
     .finally(() => {
       running = null;
@@ -258,6 +299,6 @@ const idle = () => !running && !queue.length;
 
 module.exports = {
   rev: () => store.rev,
-  planFor, trackSyncAllowed, timingOf, resync, jobFor, publicJob, undo, enqueue, idle, events,
+  planFor, trackSyncAllowed, timingOf, resync, jobFor, publicJob, undo, moved, enqueue, idle, events,
   _internals: { store, deps, jobs, queue, needsWork, cuesOf },
 };

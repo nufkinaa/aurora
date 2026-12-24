@@ -120,6 +120,7 @@ const SCHEMA = {
   hwEncodeSessions: [T.int(1, 32), "what the card's probe found"],
   torrentUploadKBps: [T.num(-1, 1000000), "-1: no upload cap (the owner: no cap on downloads unless the admin sets one)"],
   jitCacheGB: [T.num(0.1, 100000), "20"],
+  sqlite: [T.bool, "true: the big stores in data/aurora.db (docs/operations.md)"],
   ws: [(v) => (isObj(v) && (v.mode == null || ["log", "enforce", "off"].includes(v.mode)) ? null : 'must be { "maxPerAddress", "maxMessageKb", "mode" }'), "64 kB messages, 64 sockets per address (LAN 4x), the rate-limit mode"],
 };
 
@@ -140,7 +141,7 @@ const suggest = (key) => {
 const show = (v) => { try { const s = JSON.stringify(v); return s.length > 60 ? s.slice(0, 57) + "…" : s; } catch { return String(v); } };
 
 // check(userConfig) -> { problems: [{ key, level: "warn"|"refused", message }], refused: [keys] }
-// With `apply`, refused keys are deleted from the object.
+// With `apply`, refused keys are deleted from the object, and a number in quotes becomes one.
 const check = (cfg, { apply = false, log = true } = {}) => {
   const problems = [];
   const refused = [];
@@ -159,10 +160,11 @@ const check = (cfg, { apply = false, log = true } = {}) => {
     if (!why) continue;
     if (why.startsWith("soft:")) {
       problems.push({ key, level: "warn", message: `"${key}": ${why.slice(5)} (it is used as it is)` });
+      if (apply) cfg[key] = Number(cfg[key]);
       continue;
     }
     refused.push(key);
-    problems.push({ key, level: "refused", message: `"${key}" ${secret ? "" : `is ${show(cfg[key])}, which `}${why} — refused, using the default: ${dflt}` });
+    problems.push({ key, level: "refused", message: `"${key}" ${secret || key === "passwordReset" ? "" : `is ${show(cfg[key])}, which `}${why} — refused, using the default: ${dflt}` });
   }
   if (apply) for (const k of refused) delete cfg[k];
   if (log) for (const p of problems) {

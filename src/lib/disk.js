@@ -44,17 +44,21 @@ const spaceSync = (dir) => {
 // event loop: under heavy writes one statfsSync waited 12 to 22 s with every request
 // behind it. The first ask for a folder is answered synchronously; after that the
 // last known value, refreshed in the background when older than maxAgeMs. A guard at
-// 2 GB can live with a few seconds' age.
+// 2 GB can live with a few seconds' age; but nobody is refused by an answer from half an
+// hour ago, when room has been made since: that one is asked for again first.
+const FULL_BYTES = 2 * 1024 ** 3;
+const OLD_MS = 60 * 1000;
 const free = new Map(); // dir -> { bytes, at, refreshing }
 const freeBytesCached = (dir, maxAgeMs = 5000, now = Date.now()) => {
   const hit = free.get(dir);
-  if (!hit) {
+  const age = hit ? Math.abs(now - hit.at) : 0; // (abs: the clock may have been put back)
+  if (!hit || (hit.bytes < FULL_BYTES && age > OLD_MS && !hit.refreshing)) {
     const s = spaceSync(dir);
     const bytes = s ? s.free : Infinity;
     free.set(dir, { bytes, at: now, refreshing: false });
     return bytes;
   }
-  if (now - hit.at > maxAgeMs && !hit.refreshing) {
+  if (age > maxAgeMs && !hit.refreshing) {
     hit.refreshing = true;
     space(dir).then((s) => { hit.bytes = s ? s.free : Infinity; hit.at = Date.now(); }).finally(() => { hit.refreshing = false; });
   }

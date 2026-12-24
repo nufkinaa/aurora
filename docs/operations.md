@@ -53,6 +53,11 @@ the server at once; prefer `node scripts\keeper.js --stop`. Remove the task with
 **From pm2 to systemd**: `pm2 delete aurora && pm2 save` first, so two servers do
 not fight over the port.
 
+**pm2 started at boot** (`pm2 startup`): its service needs `OOMPolicy=continue` under
+`[Service]` (`sudo systemctl edit pm2-<user>`; `aurora.service` has it). Otherwise
+systemd stops pm2, and every film with it, when the kernel ends one ffmpeg because the
+memory ran out.
+
 **Timings** are `DEFAULTS` in `src/lib/keeper.js`; change them per run with
 `node scripts/keeper.js --set probeFailures=12`.
 
@@ -212,7 +217,26 @@ your.domain {
 }
 ```
 
-nginx:
+`keepalive 60s`: Caddy's own is two minutes, longer than Aurora's 75 s, so a request could go
+into a connection that Aurora is just closing.
+
+**Caddy 2.11.6 and later closes a connection whose reader takes nothing for a minute.** A
+paused film does that, and so does the TV app, which fills up and then reads nothing for
+about a minute. From that version on, put this at the top of the Caddyfile (an older Caddy
+refuses the line; `caddy version`). Take 2.11.7 or later, not 2.11.6 itself: that one also cut
+answers that paused, and could crash on HTTP/2 (its release notes).
+
+```
+{
+	servers {
+		timeouts {
+			write_idle 15m
+		}
+	}
+}
+```
+
+nginx has the same minute under the name `send_timeout`:
 
 ```
 upstream aurora { server 127.0.0.1:4000; keepalive 32; keepalive_timeout 60s; }
@@ -222,6 +246,7 @@ server {
     http2 on;
     server_name your.domain;
     client_max_body_size 200m;
+    send_timeout 15m;
     gzip on;
     gzip_types text/plain text/css application/javascript application/json image/svg+xml;
     gzip_proxied any;

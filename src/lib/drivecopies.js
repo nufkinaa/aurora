@@ -32,6 +32,7 @@ const lazy = require("./lazy");
 const backup = require("./backup");
 
 const configLib = lazy(require, "../config");
+const { driveOf } = require("./drives/mounts");
 const { readJson, since } = require("./util");
 
 const SEC = 1000;
@@ -115,20 +116,14 @@ const driveState = (id) => {
 // ---------- when ----------
 // The newest moment the copy was due: today at `time` (server clock), or yesterday's
 // when today's has not come yet.
-const latestScheduled = (now, time) => {
+// (each day's from `time`: the night the clocks go forward 02:30 is 03:30, and only that night)
+const scheduled = (t, time, day = 0) => {
   const [h, m] = String(time).split(":").map(Number);
-  const d = new Date(now);
-  d.setHours(h, m, 0, 0);
-  let t = d.getTime();
-  if (t > now) { d.setDate(d.getDate() - 1); t = d.getTime(); }
-  return t;
-};
-const nextScheduled = (now, time) => {
-  const t = latestScheduled(now, time);
   const d = new Date(t);
-  d.setDate(d.getDate() + 1);
-  return d.getTime();
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + day, h, m).getTime();
 };
+const latestScheduled = (now, time) => { const t = scheduled(now, time); return t > now ? scheduled(now, time, -1) : t; };
+const nextScheduled = (now, time) => scheduled(latestScheduled(now, time), time, 1);
 // Is this drive's copy due? Not made since the last scheduled moment, and
 // (after a failed or skipped try) its retry time has come.
 const isDue = (rec, now, time) => {
@@ -175,7 +170,7 @@ const secretKeys = () => {
 // -> { buf, left: ["adminPassword", "passwordReset.email.smtp.user"…] } or { buf: null } when it does not parse
 const stripSecrets = (raw) => {
   let cfg;
-  try { cfg = JSON.parse(raw.toString("utf8")); } catch { return { buf: null, left: ["config.json (it could not be read, so it was left out)"] }; }
+  try { cfg = JSON.parse(require("./textof")(raw)); } catch { return { buf: null, left: ["config.json (it could not be read, so it was left out)"] }; }
   if (!cfg || typeof cfg !== "object" || Array.isArray(cfg)) return { buf: null, left: ["config.json"] };
   const left = [];
   for (const k of secretKeys()) if (Object.prototype.hasOwnProperty.call(cfg, k)) { delete cfg[k]; left.push(k); }
@@ -256,6 +251,13 @@ const run = ({ force = false, why = "the daily copy" } = {}) => {
     const { time } = getSettings();
     const all = (await targets()).filter((t) => !t.covered);
     const due = all.filter((t) => force || isDue(driveState(t.id), now, time));
+    // (every one of them is away or being tuned: noted, and no archive of everything is made for nobody)
+    if (due.length && !due.some((t) => t.answering && !t.paused)) {
+      for (const t of due) await copyTo(t, null, now);
+      loadState().lastRun = { at: now, ok: true, why, made: 0, skipped: due.length, failed: 0, drives: due.length };
+      saveState();
+      return loadState().lastRun;
+    }
     if (!due.length) return { made: 0, skipped: 0, failed: 0, drives: 0 };
     let dir = null;
     let staged;
@@ -307,9 +309,14 @@ const judge = (all, now) => {
     if (rec.result !== "failed") return false;
     return now - (rec.lastOkAt || s.enabledAt || now) >= ALERT_AFTER_MS;
   });
+  // (one that failed and is away for now, unplugged or not mounted, keeps its warning: it holds a library folder)
+  const cfg = config();
+  const on = (id, dir) => !!dir && !!driveOf(dir, [{ mount: id }]);
+  const away = Object.entries(loadState().drives).some(([id, rec]) => rec.result === "failed" && !all.some((t) => t.id === id)
+    && Object.values(cfg.LIBRARIES || {}).flat().some((dir) => on(id, dir)) && !on(id, cfg.BACKUP_DIR));
   deps.health((h) => {
     if (bad.length) h.raise("drive-copies", "warn", `The copy of the household's data could not be written to ${bad.map((t) => t.mount).join(", ")} for 3 days (${driveState(bad[0].id).error}). The older copies there are kept.`, "Backups");
-    else h.clear("drive-copies", "The copies of the household's data on the drives are being written again.");
+    else if (!away) h.clear("drive-copies", "The copies of the household's data on the drives are being written again.");
   });
 };
 
@@ -321,7 +328,11 @@ const tick = async () => {
   if (restoringNow()) { live.waiting = "a restore is under way"; return "restoring"; }
   const now = deps.now();
   const all = (await targets()).filter((t) => !t.covered);
-  if (!all.some((t) => isDue(driveState(t.id), now, s.time))) { live.waiting = null; return "not due"; }
+  if (!all.some((t) => isDue(driveState(t.id), now, s.time))) {
+    live.waiting = null;
+    judge(all, now); // (the drive that failed may have been taken out of use: then no copy is due that would say so)
+    return "not due";
+  }
   if (deps.watchingNow() > 0) { live.waiting = "someone is watching — the copy waits until nobody is"; return "watching"; }
   if (backup._internals.live.running) { live.waiting = "the daily backup is running"; return "busy"; }
   live.waiting = null;
@@ -431,11 +442,14 @@ const restore = async ({ location, name, confirm } = {}) => {
   if (restoringNow()) return { error: "A restore is already under way.", status: 409 };
   if (live.running) return { error: "A copy is being written to the drives right now — try again in a minute.", status: 409 };
   if (backup._internals.live.running) return { error: "The daily backup is running right now — try again in a minute.", status: 409 };
-  const look = await inspect({ location, name });
+  // From here on, the look too: on a slow drive it takes minutes, and a second press (or
+  // another copy chosen meanwhile) would wipe what this one has fetched.
+  live.restoring = { at: deps.now(), name, location };
+  const look = await inspect({ location, name }).catch((e) => ({ error: `Nothing was restored: ${short(e)}`, status: 500 }));
+  if (!look.ok) live.restoring = null;
   if (look.status) return look; // (could not be read at all)
   if (!look.ok) return { error: `Nothing was restored: ${look.error}`, status: 409 };
   const cfg = config();
-  live.restoring = { at: deps.now(), name, location: look.location };
   const pendingDir = path.join(cfg.DATA_DIR, PENDING_DIR);
   let requestedAt = null;
   try {

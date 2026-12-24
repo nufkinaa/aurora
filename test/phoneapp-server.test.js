@@ -14,9 +14,9 @@ const http = require("http");
 const TV_APK = path.join(__dirname, "..", "public", "aurora-tv.apk");
 const skip = media.skip || (!fs.existsSync(TV_APK) && "no APK in public/ to stand in for the phone's");
 
-const get = (srv, url) =>
+const get = (srv, url, headers = {}) =>
   new Promise((resolve) => {
-    const req = http.request(`${srv.url}${url}`, { agent: false, timeout: 15000 }, (res) => {
+    const req = http.request(`${srv.url}${url}`, { headers, agent: false, timeout: 15000 }, (res) => {
       const chunks = [];
       res.on("data", (d) => chunks.push(d));
       res.on("end", () => {
@@ -56,7 +56,7 @@ test("the phone's doors, no session, sign-in required: nothing published, then a
     // ---- a build is published (any APK: the version and signature are read out of the file)
     const apk = path.join(srv.code, "public", "aurora-phone.apk");
     fs.copyFileSync(TV_APK, apk);
-    const info = require("../src/lib/apkinfo").read(apk, { hash: false });
+    const info = require("../src/lib/apkinfo").read(apk);
     fs.writeFileSync(path.join(srv.code, "public", "phone-version.json"), JSON.stringify({ versionName: info.versionName, notes: "Saved films play offline.", date: "2026-10-29" }));
     r = await get(srv, "/phone-version.json");
     assert.equal(r.status, 200);
@@ -74,6 +74,7 @@ test("the phone's doors, no session, sign-in required: nothing published, then a
     assert.equal(sum, want256);
     r = await get(srv, "/download/phone");
     assert.equal(r.status, 200);
+    assert.equal((await get(srv, "/download/phone", { Range: `bytes=${r.buf.length}-` })).status, 416, "all of it is there already");
     assert.match(r.headers["content-disposition"], /attachment; filename="aurora-phone\.apk"/);
     assert.equal(r.buf.length, fs.statSync(apk).size, "the whole file, with no session");
     // ---- the list of what Android compiles while it installs it: only beside the build it was made for

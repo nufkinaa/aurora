@@ -135,6 +135,22 @@ test("kids profiles only ever get kids kinds, at every hour and on holidays", ()
   for (const def of Object.values(KINDS)) if (def.kids) assert.ok(def.kind.startsWith("kids-") || def.kind === "roast-kids");
 });
 
+test("Children mode on a parent's account: the line held for the parent is not said to the child", () => {
+  const { remarkFor } = require("../src/lib/remarks");
+  const now = Date.parse("2026-11-10T12:00:00Z");
+  const parent = remarkFor({ id: "dana", name: "Dana" }, { now, tzo: 0 });
+  const child = remarkFor({ id: "dana", name: "Dana", kids: true }, { now: now + 60e3, tzo: 0 });
+  assert.ok(!KINDS[parent.kind].kids && KINDS[child.kind].kids, `${parent.kind}, then ${child.kind}`);
+  assert.equal(remarkFor({ id: "dana", name: "Dana" }, { now: now + 120e3, tzo: 0 }).id, parent.id, "and the parent's is held");
+});
+
+test("a length of time never reads 60 minutes", () => {
+  const w = (watchedSec) => rulesFor({ totalSec: 100 * 3600, plays: 9, distinctTitles: 9, started: 0, finished: 0, topTitles: [], byDevice: [], longestSession: { title: "Heat", watchedSec } }, "Dana");
+  const said = (sec) => JSON.stringify(w(sec).map((r) => r.fields));
+  assert.match(said(4 * 3600 - 10), /"4h"/);
+  assert.match(said(3 * 3600 + 59 * 60), /"3h 59m"/);
+});
+
 test("the clock is the viewer's: hour, weekday, weekend by zone, holidays", () => {
   const now = Date.parse("2026-11-13T23:30:00Z"); // Saturday 01:30 in Israel, Friday 23:30 in London
   const il = clockOf(now, -120, "Asia/Jerusalem");
@@ -172,6 +188,70 @@ test("facts come from the sessions handed in, in the viewer's day", () => {
   assert.equal(factsFrom({ now, tzo: 0, sessions: [], progress: {} }).firstVisit, true);
 });
 
+test("the newest episode of a series that goes on is not its end", () => {
+  const now = Date.parse("2026-11-10T10:00:00Z");
+  const items = { e9: { id: "e9", type: "episode", showId: "s", showTitle: "Slow Horses", season: 5, episode: 9 }, s: { id: "s", type: "show", title: "Slow Horses" } };
+  const inp = {
+    now, tzo: 0, sessions: [], findById: (id) => items[id] || null, nextEpisode: () => null,
+    progress: { e9: { position: 3000, duration: 3000, finished: true, updatedAt: now - 86400000 } },
+  };
+  assert.equal(factsFrom({ ...inp, moreToCome: () => false }).finishedSeries, "Slow Horses");
+  assert.equal(factsFrom({ ...inp, moreToCome: (show, ep) => show === "s" && ep === "e9" }).finishedSeries || null, null);
+});
+
+test("a show watched on as a stream was not walked out on, nor finished with the library's last episode", () => {
+  const now = Date.parse("2026-11-10T10:00:00Z");
+  const DAY = 86400000;
+  const items = { e3: { id: "e3", showId: "s", showTitle: "Slow Horses", season: 1, episode: 3 }, s: { id: "s", type: "show", title: "Slow Horses", imdbId: "tt1" } };
+  const inp = (days, next) => ({
+    now, tzo: 0, sessions: [], findById: (id) => items[id] || null, nextEpisode: () => next,
+    progress: { e3: { position: 3000, duration: 3000, finished: true, updatedAt: now - days * DAY } },
+    titles: { "tt1:1:3": { finished: true, updatedAt: now - days * DAY, itemId: "e3" } },
+  });
+  const since = { "tt1:2:4": { position: 900, duration: 3000, updatedAt: now - DAY, itemId: "torrent|x|0" } };
+  const left = inp(20, { id: "e4" });
+  assert.equal(factsFrom(left).leftShow, "Slow Horses");
+  assert.equal(factsFrom({ ...left, titles: { ...left.titles, ...since } }).leftShow || null, null);
+  const done = inp(2, null);
+  assert.equal(factsFrom(done).finishedSeries, "Slow Horses");
+  assert.equal(factsFrom({ ...done, titles: { ...done.titles, ...since } }).finishedSeries || null, null);
+});
+
+test("a download is not 'never played' when the title was seen before it, or as another of its files", () => {
+  const now = Date.parse("2026-11-10T10:00:00Z");
+  const items = {
+    new: { id: "new", type: "movie", title: "Heat", imdbId: "tt1" }, // the file that took the place of the one that was watched
+    b: { id: "b", type: "movie", title: "Home film", copyOf: "a" }, a: { id: "a", type: "movie", title: "Home film" },
+    e: { id: "e", showId: "s", showTitle: "Show" }, s: { id: "s", type: "show", imdbId: "tt3" },
+    never: { id: "never", type: "movie", title: "Dune", imdbId: "tt2" },
+  };
+  const jobs = Object.keys(items).filter((id) => id !== "a" && id !== "s").map((id) => ({ status: "done", doneAt: new Date(now - 5 * 86400000).toISOString(), destPath: id }));
+  const f = factsFrom({
+    now, tzo: 0, sessions: [], findById: (id) => items[id] || null, idForPath: (p) => p, jobs,
+    progress: { gone: { finished: true, updatedAt: 1 }, a: { finished: true, updatedAt: 1 } },
+    titles: { tt1: { finished: true, updatedAt: 1, itemId: "gone" }, "tt3:1:1": { finished: true, updatedAt: 1, itemId: "torrent|x|0" } },
+  });
+  assert.equal(f.unwatchedDownloads, 1, "Dune");
+});
+
+test("Wrapped never counts one in the plural", () => {
+  const w = { totalSec: 40 * 3600, plays: 12, distinctTitles: 1, started: 9, finished: 1, topTitles: [], byDevice: [], topGenres: [] };
+  for (let i = 0; i < 40; i++) for (const line of roastsFrom(w, "Dana", newMemory(), { rng: seeded(i) })) assert.doesNotMatch(line, /\b1 [a-z]+s\b/);
+  assert.equal(roastsFrom({ ...w, distinctTitles: 2, started: 0, finished: 0 }, "Dana", newMemory(), { rng: seeded(1) }).length, 1);
+});
+
+test("nights in a row are counted across the night the clocks go back", () => {
+  // half an hour after midnight, every night from 20 to 29 October (Israel: summer time until the 25th, 02:00)
+  const sessions = Array.from({ length: 10 }, (_, i) => ({ startedAt: `2026-10-${20 + i}T00:10:00+0${i < 6 ? 3 : 2}:00`, watchedSec: 1800, content: "Heat" }));
+  const facts = (over) => factsFrom({ now: Date.parse("2026-10-29T12:00:00+02:00"), tzo: -120, tz: "Asia/Jerusalem", sessions, ...over });
+  assert.equal(facts().streak, 10);
+  assert.equal(facts().nightOwl, true);
+  // five in the morning, before the change, was not the night
+  assert.equal(facts({ sessions: sessions.map((s) => ({ ...s, startedAt: s.startedAt.replace("T00:10", "T05:10") })) }).nightOwl, false);
+  // a zone nobody knows: the offset the device sent
+  assert.equal(facts({ tz: "Etc/Unknown" }).streak, facts({ tz: "" }).streak);
+});
+
 test("facts read only this person's history (gathered from the live stores)", () => {
   const path = require("path");
   const stub = (rel, exports) => {
@@ -183,13 +263,15 @@ test("facts read only this person's history (gathered from the live stores)", ()
   const rows = [
     { profile: "Eli", startedAt: iso(26), watchedSec: 6 * 3600, content: "Marathon" },
     { profile: "Dana", startedAt: iso(50), watchedSec: 1800, content: "Short" },
+    { profile: "Noa", startedAt: iso(50), watchedSec: 5 * 3600, content: "פאודה · S1 E2" },
   ];
   stub("src/telemetry.js", { sittingsOf: (p) => rows.filter((s) => s.profile === p.name) });
   stub("src/profiles.js", {
     stateOf: () => ({ progress: {}, titles: {}, ratings: {} }), getWatchlist: (id) => (id === "eli" ? new Array(40).fill({}) : []),
     getProgressView: () => ({}), getStreamItems: () => ({}), nextEpisode: () => null,
   });
-  stub("src/media/scanner.js", { allItems: () => [], findById: () => null, idForPath: () => "x" });
+  const library = [{ title: "פאודה", genres: ["Thriller"] }, { title: "שטיסל", genres: ["Drama"] }];
+  stub("src/media/scanner.js", { allItems: () => library, findById: () => null, idForPath: () => "x" });
   stub("src/media/downloads.js", { rawJobs: () => [{ profile: "eli", status: "done", doneAt: iso(100), destPath: "/m/x.mkv" }] });
   stub("src/media/newEpisodes.js", { select: () => [] });
   const factsPath = require.resolve("../src/lib/remarks/facts");
@@ -202,6 +284,8 @@ test("facts read only this person's history (gathered from the live stores)", ()
   const eli = factsFor({ id: "eli", name: "Eli" }, { now, tzo: 0 });
   assert.equal(eli.myList, 40);
   assert.equal(eli.unwatchedDownloads, 1);
+  // a title in Hebrew letters is not mistaken for another one
+  assert.equal(factsFor({ id: "noa", name: "Noa" }, { now, tzo: 0 }).genre, "thrillers");
   for (const rel of ["src/telemetry.js", "src/profiles.js", "src/media/scanner.js", "src/media/downloads.js", "src/media/newEpisodes.js"]) {
     delete require.cache[require.resolve(path.join(__dirname, "..", rel))];
   }
@@ -223,7 +307,7 @@ test("Wrapped's roasts: up to four, one per rule, different takes on the next vi
   const second = roastsFrom(w, "Dana", memory, { rng });
   assert.equal(first.length, 4);
   assert.ok(first.every((s) => s.length <= ROAST_MAX));
-  assert.ok(first[0].includes("12") && first[0].includes("3"), first[0]);
+  assert.ok(first[0].includes("15") && first[0].includes("3"), first[0]); // (12 begun and left, 3 seen to the end)
   assert.ok(second.every((s) => !first.includes(s)), "a new visit, new takes");
   const kid = roastsFrom(w, "Kid", newMemory(), { kids: true, rng });
   assert.equal(kid.length, 1);

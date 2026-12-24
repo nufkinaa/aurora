@@ -38,7 +38,7 @@ const zip = (files) => {
 };
 
 const make = (apk, dm, out) => {
-  const info = apkinfo.read(apk, { hash: false });
+  const info = apkinfo.read(apk);
   if (info.error) throw new Error(info.error);
   const read = apkinfo.fileIn(dm);
   const manifest = Buffer.from(JSON.stringify({ packageName: info.package, versionCode: info.versionCode }));

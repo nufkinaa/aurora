@@ -15,6 +15,21 @@ test("a release says its languages by flags and by words after the film's own ti
   assert.deepEqual(copylang.languagesOf(src("40 Dates and 40 Nights 2026 1080p WEB-DL HEVC x265 5.1 BONE")), []);
 });
 
+test("a Hungarian, Czech, Greek or Swedish copy says so too", () => {
+  const says = (release) => copylang.languagesOf(src(release)).join();
+  assert.equal(says("Film.2020.HUNGARIAN.1080p.WEB"), "hu");
+  assert.equal(says("Film.2020.1080p.BluRay.HUN.ENG"), "hu,en");
+  assert.equal(says("Film.2020.1080p.CZECH.WEB"), "cs");
+  assert.equal(says("Film.2020.GREEK.1080p.WEB"), "el");
+  assert.equal(says("Film.2020.SWEDISH.1080p.WEB"), "sv");
+  assert.equal(says("My.Big.Fat.Greek.Wedding.2002.1080p.WEB"), "");
+  const out = copylang.arrange([src("Film.2020.HUNGARIAN.1080p.WEB", { seeders: 900 }), src("Film.2020.1080p.WEB")], copylang.fitFor({ copy: ["rus"], original: "en" }));
+  assert.deepEqual(out.streams.map((s) => [s.release, s.langFit, s.langLabel]), [["Film.2020.1080p.WEB", "unknown", null], ["Film.2020.HUNGARIAN.1080p.WEB", "other", "Hungarian"]]);
+  assert.deepEqual(copylang.wordsIn("Swedish Auto"), [], "a track named like its film says nothing of its language");
+  // and the one wanted, when it is the film's own
+  assert.equal(copylang.judge(src("Film.2020.SWEDISH.1080p.WEB"), copylang.fitFor({ copy: ["eng"], original: "sv" })), "right");
+});
+
 test("a word in the film's own title is not a language, and subtitles are not audio", () => {
   assert.deepEqual(copylang.languagesOf(src("The.French.Dispatch.2021.1080p.WEB")), []);
   assert.deepEqual(copylang.languagesOf(src("The French Dispatch 1080p WEB")), [], "no year: the title ends at the first technical word");
@@ -134,4 +149,34 @@ test("any other reason: a voice-over not in this person's languages goes to the 
   // a Russian speaker keeps it where it was
   assert.deepEqual(copylang.sinkVoiceOver([ru, en], ["ru"]).map((s) => s.release), [HAVEN_RU, en.release]);
   assert.equal(copylang.sinkVoiceOver([ru, en], ["ru"])[0].recommended, true);
+});
+
+test("an episode's language stands between its number and the technical words", () => {
+  const says = (release) => copylang.languagesOf(src(release)).join();
+  assert.equal(says("Dark.Matter.S01E01.GERMAN.DL.1080p.WEB.x264-GRP"), "de");
+  assert.equal(says("Dark Matter S01E01 iTA ENG 1080p WEB-DL"), "it,en");
+  assert.equal(says("Dark.Matter.S01E01.Are.You.Happy.FRENCH.720p.HDTV"), "fr");
+  assert.equal(says("Dark.Matter.1x01.SPANISH.HDTV"), "es");
+  assert.equal(says("Dark.Matter.S01.GERMAN.1080p.WEB"), "de");
+  assert.equal(says("Dark.Matter.S01E01.KOR.SUB.1080p.WEB"), "", "its subtitles");
+  // the episode's own name is not a language, with a year in front or without
+  assert.equal(says("Supernatural.S06E15.The.French.Mistake.1080p.BluRay"), "");
+  assert.equal(says("Supernatural.2005.S06E15.The.French.Mistake.1080p.BluRay"), "");
+  assert.equal(says("The.German.Doctor.S01E02.1080p.WEB"), "");
+  assert.equal(says("Dark.Matter.S01E01.The.German.1080p.WEB"), "", "nor as its last word");
+  // behind an episode's name, however it is written: in capitals, two of them, or with "DL"
+  assert.equal(says("Dark.2017.S01E01.Geheimnisse.German.DL.1080p.WEB.x264"), "de");
+  assert.equal(says("Dark.S01E01.Geheimnisse.German.EAC3.DL.1080p.WEB.x264"), "de");
+  assert.equal(says("Dark.S01E01.Pilot.iTALiAN.1080p.WEB"), "it");
+  assert.equal(says("Dark.S01E01.Pilot.iTA.ENG.1080p.WEB"), "it,en");
+  assert.equal(says("Dark.S01E01.GERMAN.PROPER.1080p.WEB"), "de");
+  assert.equal(says("Dark.S01E01-E02.German.1080p.WEB"), "de");
+  // a whole season has no episode's name
+  assert.equal(says("Dark.S01-S03.German.1080p.WEB"), "de");
+  assert.equal(says("Dark S01 Complete German 1080p WEB"), "de");
+  assert.equal(copylang.voiceOverOf(src("Dark.Matter.S01E01.MVO.1080p.WEB")), "ru");
+
+  const fit = copylang.fitFor({ copy: ["rus"], original: "en" });
+  const out = copylang.arrange([src("Dark.Matter.S01E01.GERMAN.1080p.WEB", { seeders: 900 }), src("Dark.Matter.S01E01.1080p.WEB")], fit);
+  assert.deepEqual(out.streams.map((s) => `${s.release} ${s.langFit}`), ["Dark.Matter.S01E01.1080p.WEB unknown", "Dark.Matter.S01E01.GERMAN.1080p.WEB other"]);
 });

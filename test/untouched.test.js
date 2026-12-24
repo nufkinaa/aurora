@@ -32,7 +32,7 @@ const world = (o = {}) => {
     access: o.access || {},
     sessions: o.sessions || {},
     settings: o.settings || {},
-    store: { data: o.data || {}, saves: 0, save() { this.saves++; } },
+    store: { data: o.data || {}, saves: 0, waits: [], save(opts) { this.saves++; this.waits.push((opts && opts.within) || 0); } },
     logs: [],
   };
   w.u = U.make({
@@ -51,7 +51,9 @@ const world = (o = {}) => {
     sessionsLast: (pid) => w.sessions[pid] || 0,
     watchlist: (pid) => new Set(w.lists[pid] || []),
     jobs: () => w.jobs,
+    idOf: (p) => { const it = w.items.find((x) => x.path === p); return it ? it.id : null; },
     uploadsDone: () => w.uploads,
+    soon: function* () { return new Set(o.soon || []); },
     items: () => w.items,
   });
   return w;
@@ -176,6 +178,46 @@ test("downloading, being moved, a drive not answering: held, never offered", () 
     ["f1", "a download for it is on its way"], ["f2", "being moved to another drive"], ["f3", "its drive is not answering"],
   ]);
   for (const id of ["f1", "f2", "f3"]) assert.ok(g.keepIds.has(id), `${id} is kept out of every other list too`);
+});
+
+test("somebody who was removed is not named by their id", () => {
+  const old = film("f1", "Old Film", { sizeBytes: GB, addedAt: day(0) });
+  const by = "1a2b3c4d5e6f";
+  const g = judge({ now: day(200), settings: {}, items: [old], plays: { f1: { at: day(100), by } }, boosts: { f1: { at: day(110), by } }, people: [] });
+  assert.match(g.idle[0].why, /^Nobody watched for 100 days · last played on \w+ \d+(, \d{4})? · someone came back on /);
+  assert.deepEqual(g.idle[0].lastPlayed, { at: day(100), by: null });
+});
+
+test("a film's other version counts: its plays, and who watched it last", () => {
+  const twice = { ...film("f1", "Twice"), copies: ["f1b"] };
+  const never = judge({ now: day(200), settings: {}, items: [twice], people: [] });
+  assert.equal(never.never.length, 1);
+  const seen = judge({ now: day(200), settings: {}, items: [twice], plays: { f1b: { at: day(190), by: "pa" } }, people: [] });
+  assert.equal(seen.never.length + seen.idle.length, 0, "played ten days ago");
+  const away = judge({ now: day(200), settings: {}, items: [twice], plays: { f1b: { at: day(100), by: "pa" } }, people: [{ id: "pa", name: "Ann", lastPlay: { itemId: "f1b", key: null, at: day(100) }, lastSeen: day(100), returned: null, list: new Set() }] });
+  assert.equal(away.away.length, 1, "Ann is away, and it is the last thing she watched");
+});
+
+test("a play waits to be written together with the others; what the admin does is written at once", () => {
+  const w = world({ items: [film("f1", "Film")] });
+  w.u.notePlay("pa", "f1", { position: 0 }, 30, null, w.now); // (the first call also takes over the history that is there)
+  w.store.waits.length = 0;
+  w.u.notePlay("pa", "f1", { position: 30 }, 45, null, w.now);
+  w.u.notePlay("pb", "torrent|abc|0", { position: 0 }, 30, null, w.now);
+  assert.ok(w.store.waits.length && w.store.waits.every((ms) => ms >= 60e3), JSON.stringify(w.store.waits));
+  assert.deepEqual(Object.keys(w.store.data.plays).filter((k) => k.includes("|")), [], "nothing asks for a played source again: not kept");
+  assert.equal(w.store.data.lastPlay.pb.itemId, "torrent|abc|0", "who played what last is");
+  w.u.pin("f1", true, { name: "Film", kind: "movie" });
+  assert.equal(w.store.waits.at(-1), 0);
+});
+
+test("downloads are looked up by file and title, not compared with every file of the library", () => {
+  const items = Array.from({ length: 300 }, (_, i) => film(`f${i}`, `Film ${i}`));
+  const jobs = Array.from({ length: 100 }, (_, i) => ({ status: "done", destPath: items[i].path, imdbId: null, doneAt: day(40), at: day(40), smart: true }));
+  let asked = 0;
+  const r = judge({ now: day(46), settings: {}, items, jobs, people: [], norm: (p) => { asked++; return String(p); } });
+  assert.equal(r.never.length, 200, "the hundred that landed on day 40 are kept");
+  assert.ok(asked <= 400, `${asked} paths looked at for 300 files and 100 downloads`);
 });
 
 test("the Keep pin: a pinned film or show is never suggested, and is listed as Kept by you", () => {

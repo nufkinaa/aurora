@@ -17,10 +17,11 @@ import theme from '../theme';
 
 const {colors} = theme;
 const MAX_TITLES = 40;
+const AWAY = "That didn't load. Try again in a moment.";
 
 /** Beside a film that stands: whose face is that? The picture stays as bright as it is. */
 export function PeopleSheet({query, title, onClose: close}: {query: XrayQuery; title: string; onClose: () => void}) {
-  const {data, groups, waiting, nobody} = useWhoIsIn(query);
+  const {data, groups, waiting, nobody, away} = useWhoIsIn(query);
   const [person, setPerson] = useState<XrayPerson | null>(null);
   useEffect(() => {
     track('feat', {f: 'xray_tv'});
@@ -32,7 +33,7 @@ export function PeopleSheet({query, title, onClose: close}: {query: XrayQuery; t
         {waiting ? <Waiting /> : null}
         {nobody ? (
           <>
-            <Say>Nobody is known for this one yet.</Say>
+            <Say>{away ? AWAY : 'Nobody is known for this one yet.'}</Say>
             <Line label="Close" focus onPress={close} />
           </>
         ) : null}
@@ -150,7 +151,7 @@ export function PersonSheet({who, of, type, overFilm, onClose}: Who & {overFilm?
         />
       ) : data || failed ? (
         <>
-          <Say>{failed ? "That didn't load. Try again in a moment." : data?.kids ? 'Nothing of theirs fits this profile.' : 'No titles are known yet.'}</Say>
+          <Say>{failed === 'away' ? AWAY : data?.kids ? 'Nothing of theirs fits this profile.' : 'No titles are known yet.'}</Say>
           <Line label="Close" focus onPress={onClose} />
         </>
       ) : (

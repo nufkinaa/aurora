@@ -73,10 +73,17 @@ const keepIn = (file) => {
   try { had = JSON.parse(fs.readFileSync(file, "utf-8")); } catch {}
   kept = { file, had: had || {}, used: {}, fresh: false };
 };
-// The text kept under `key`, or what `make` makes.
+// The text kept under `key`, or what `make` makes. (esbuild's own process, 120 MB, would stay as long as
+// the server: it goes a second after the last thing asked of it, and the next edit starts it again.)
+let atWork = 0;
 const remembered = async (key, make) => {
   let text = kept && kept.had[key];
-  if (typeof text !== "string") { text = await make(); if (kept) kept.fresh = true; }
+  if (typeof text !== "string") {
+    atWork++;
+    try { text = await make(); }
+    finally { if (!--atWork) setTimeout(() => { if (!atWork) minifier().stop(); }, 1000).unref(); }
+    if (kept) kept.fresh = true;
+  }
   if (kept) kept.used[key] = text;
   return text;
 };
@@ -178,17 +185,15 @@ const within = (fn) => {
   scope = new Map();
   try { return fn(); } finally { scope = before; }
 };
-const asset = (publicDir, url) => {
-  if (scope) {
-    const k = `${publicDir}|${url}`;
-    if (scope.has(k)) return scope.get(k);
-    const a = assetNow(publicDir, url);
-    scope.set(k, a);
-    return a;
-  }
-  return assetNow(publicDir, url);
+// `print` false: undefined for one that is not printed yet, instead of printing it here.
+const asset = (publicDir, url, print = true) => {
+  const k = `${publicDir}|${url}`;
+  if (scope && scope.has(k)) return scope.get(k);
+  const a = assetNow(publicDir, url, print);
+  if (scope && a !== undefined) scope.set(k, a);
+  return a;
 };
-const assetNow = (publicDir, url) => {
+const assetNow = (publicDir, url, print) => {
   if (!/^\/js\/[A-Za-z0-9._/-]+\.js$/.test(url) || url.includes("..")) return null;
   const abs = path.join(publicDir, url);
   let st;
@@ -202,7 +207,8 @@ const assetNow = (publicDir, url) => {
   const stamp = `${st.mtimeMs}:${st.size}`;
   const now = !warming; // (while warm() is at it, a module it has not reached goes out as written: printed here, each would start a process and hold everybody up)
   const hit = assets.get(url);
-  if (hit && hit.stamp === stamp && hit.abs === abs && (hit.done || !now)) return hit;
+  if (hit && hit.stamp === stamp && hit.abs === abs && (hit.done || (print && !now))) return hit;
+  if (!print) return undefined;
   const source = fs.readFileSync(abs, "utf-8");
   const printed = now ? minify(source, url) : source;
   const body = Buffer.from(printed, "utf-8");
@@ -219,8 +225,8 @@ const assetNow = (publicDir, url) => {
   return a;
 };
 
-// warm() re-prints every module right after the server starts listening, with
-// esbuild's asynchronous API, and files the results where asset() looks. Done by the
+// warm() re-prints every module that is new or has changed (all of them right after the
+// server starts listening, some after a pull), with esbuild's asynchronous API, and files the results where asset() looks. Done by the
 // first page load, one transformSync after another holds the event loop (14 s on a
 // loaded two-core box). Several at a time: each is a trip to esbuild's own process and
 // back, and on a busy machine every trip waits for its turn.

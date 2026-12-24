@@ -69,6 +69,14 @@ test("setMustReset and revokeTokensFor drop the profile's unlock tokens", async 
   assert.equal(profiles.tokenValid("p3", t2), false, "kick drops the tokens");
 });
 
+test("a removed person: what Pick together dealt them goes with them", async () => {
+  const dealt = require("../src/lib/groupdealt");
+  for (const id of ["p8", "p9"]) await seed(id, id);
+  dealt.remember(["p8", "p9"], [{ key: "tt0111161" }]);
+  assert.equal(profiles.remove("p9"), true);
+  assert.deepEqual(Object.keys(dealt._internals.db().data.people), ["p8"]);
+});
+
 test("setMustReset on an unknown profile answers null", () => {
   assert.equal(profiles.setMustReset("nope", true), null);
 });

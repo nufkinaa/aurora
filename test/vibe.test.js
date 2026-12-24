@@ -147,6 +147,23 @@ test("row cache: a failed vibe build retries within the hour, and any older-vers
   assert.ok(fresh({ ...good, failed: true, source: "genre", at: now - 60e3 }), "…but not instantly");
   assert.ok(!fresh({ ...good, source: "genre", algo: ALGO - 1, at: now }), "a pre-upgrade genre fallback rebuilds");
   assert.ok(!fresh(undefined));
+  // made while the server had no TMDB key, a week old at most: with a key, asked for again the next day
+  const config = require("../src/config");
+  const was = config.TMDB_KEY;
+  try {
+    const keyless = { ...good, source: "index", at: now - 25 * 3600e3 };
+    config.TMDB_KEY = null;
+    assert.ok(fresh(keyless));
+    config.TMDB_KEY = "k";
+    assert.ok(!fresh(keyless));
+    assert.ok(fresh({ ...good, at: now - 25 * 3600e3 }));
+  } finally { config.TMDB_KEY = was; }
+});
+
+test("a long series of films is whole: the newest of twenty-five are there too", () => {
+  const { mapItems } = require("../src/media/similar");
+  const films = Array.from({ length: 25 }, (_, i) => ({ id: i + 1, title: `Bond ${i + 1}`, release_date: `${1962 + i * 2}-01-01`, poster_path: "/p.jpg" }));
+  assert.deepEqual(mapItems(films, "movie").map((m) => m.tmdbId), films.map((m) => m.id));
 });
 
 // v5: themes (recs/taxonomy.json) and makers.
@@ -200,6 +217,57 @@ test("a candidate the title index knows is described as TMDB's own answer descri
   };
   for (const [raw, kind] of [[film, "movie"], [show, "tv"]]) assert.deepEqual(profileOfRecord(fromTmdb(raw, kind), ["kw"]), profileOf(raw, kind, ["kw"]));
   assert.equal(profileOfRecord(fromTmdb({ ...film, overview: "x".repeat(700) }, "movie")), null, "a text the index cut short is asked for again");
+});
+
+test("a row made while half of TMDB's answers were missing is a stopgap, and does not take a whole one's place", async () => {
+  const config = require("../src/config");
+  const similar = require("../src/media/similar");
+  const upstream = require("../src/lib/upstream");
+  const { rows, ALGO, ROW_TTL, fresh } = similar._internals;
+  const film = (id, more = {}) => ({
+    id, title: `F${id}`, release_date: "2014-01-01", genres: [{ id: 878, name: "SF" }], runtime: 120, keywords: { keywords: [{ id: 1, name: "space travel" }] }, overview: "Space.",
+    original_language: "en", vote_average: 8, vote_count: 9000, popularity: 9, poster_path: "/p.jpg", external_ids: { imdb_id: `tt${7000000 + id}` }, credits: { crew: [], cast: [] }, ...more,
+  });
+  const near = Array.from({ length: 6 }, (_, i) => ({ ...film(800 + i), genre_ids: [878] }));
+  const real = globalThis.fetch;
+  const key = config.TMDB_KEY;
+  let down = true;
+  globalThis.fetch = async (url) => {
+    const p = new URL(String(url)).pathname;
+    if (down && /discover/.test(p)) return new Response("{}", { status: 400 }); // (an answer that is none, not worth a second try)
+    if (/discover/.test(p)) return Response.json({ results: [] });
+    const id = Number((/movie\/(\d+)$/.exec(p) || [])[1]) || 799;
+    return Response.json(film(id, id === 799 ? { external_ids: { imdb_id: "tt7000799" }, recommendations: { results: near }, similar: { results: [] } } : {}));
+  };
+  config.TMDB_KEY = "k";
+  try {
+    upstream._internals._reset();
+    const row = await similar.similar("movie", "tt7000799", 799);
+    assert.equal(row.items.length, 6, "what there is, is shown");
+    assert.ok(rows.get("movie|tt7000799").failed, "…and asked for again within the hour, not in a week");
+    // the next person sees it at once, and the whole one is made behind it
+    rows.set("movie|tt7000799", { ...rows.get("movie|tt7000799"), at: Date.now() - 3600e3 });
+    assert.equal((await similar.similar("movie", "tt7000799", 799)).items.length, 6);
+    assert.equal(similar._internals.making.size, 1, "nobody waits for the second making");
+    for (let i = 0; i < 100 && similar._internals.making.size; i++) await new Promise((r) => setTimeout(r, 20));
+
+    const whole = { items: [{ title: "Whole", imdbId: "tt1" }], source: "tmdb", algo: ALGO, at: Date.now() - ROW_TTL - 1000 };
+    rows.set("movie|tt7000799", whole);
+    await similar.similar("movie", "tt7000799", 799);
+    for (let i = 0; i < 100 && similar._internals.making.size; i++) await new Promise((r) => setTimeout(r, 20));
+    assert.equal(rows.get("movie|tt7000799").items[0].title, "Whole");
+
+    down = false;
+    rows.set("movie|tt7000799", whole);
+    await similar.similar("movie", "tt7000799", 799);
+    for (let i = 0; i < 100 && similar._internals.making.size; i++) await new Promise((r) => setTimeout(r, 20));
+    assert.equal(rows.get("movie|tt7000799").items.length, 6);
+    assert.ok(!rows.get("movie|tt7000799").failed && fresh(rows.get("movie|tt7000799")));
+  } finally {
+    globalThis.fetch = real;
+    config.TMDB_KEY = key;
+    upstream._internals._reset();
+  }
 });
 
 test("a row older than its week is sent at once, and a refresh that fails does not cost it", async () => {

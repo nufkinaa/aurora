@@ -11,13 +11,15 @@ import {holdKnown} from '../holdHint';
 import {hear, householdChanged} from '../householdLive';
 import {fromLine, ltr, noteLineShown, titleKey, WORDS as HH} from '../householdRecs';
 import {nameOf} from '../leadWords';
-import {listable, onMyList, setMyList} from '../myList';
+import {listable, onMyList, onMyListKept, setMyList} from '../myList';
 import {useMe} from '../navSection';
 import {openItem} from '../openItem';
 import {closeOverlay, openRecommend, Peek} from '../overlay';
+import {titleParams} from '../pageAhead';
 import {currentRouteName, pushScreen, rootNav} from '../rootNav';
 import {showToast} from '../toast';
 import {track} from '../usage';
+import {listThere} from '../useMyList';
 import {lengthWords} from '../when';
 import theme from '../theme';
 
@@ -32,8 +34,12 @@ export default function TitleMenu({item, onRemove, lead, listed: beside, onAnoth
   const here = item.source !== 'stream' && !!item.id && !/^(torrent\||tt\d)/.test(String(item.id));
   const plays = episode ? here : here && item.type === 'movie';
   const inList = currentRouteName() === 'MyList';
-  const [listed, setListed] = useState<boolean | null>(inList || null);
-  const [seen, setSeen] = useState<boolean | null>(item.progress ? !!item.progress.finished : null);
+  // (what was last read of both, until the server has said: every line is there in the first frame)
+  const [listed, setListed] = useState(() => inList || (listable(item) ? onMyListKept(item, listThere()) : null));
+  const [seen, setSeen] = useState(() => {
+    const known = item.progress ? {[item.id]: item.progress} : plays && api.stateKept(profileId!)?.progress;
+    return known ? !!known[item.id]?.finished : null;
+  });
   useEffect(() => {
     holdKnown();
     track('feat', {f: 'peek'});
@@ -66,7 +72,8 @@ export default function TitleMenu({item, onRemove, lead, listed: beside, onAnoth
   };
   const page = () => {
     closeOverlay();
-    pushScreen('Detail', {item: episode ? {id: item.showId!, title: item.showTitle || item.title, type: 'show'} : item});
+    // (a page made while focus was on the card is the one that comes; a show's says from the start whose it is)
+    pushScreen('Detail', episode ? {item: {id: item.showId!, title: item.showTitle || item.title, type: 'show', cover: item.cover, seriesKey: item.seriesKey}} : titleParams(item));
   };
   const list = async () => {
     const on = !listed;
@@ -96,7 +103,7 @@ export default function TitleMenu({item, onRemove, lead, listed: beside, onAnoth
       await api.householdDismiss(profileId!, from!.key);
       track('feat', {f: 'hhrec-dismiss'});
       showToast(HH.hidden);
-      householdChanged();
+      householdChanged(hh => hh.key === from!.key);
     } catch {
       showToast(FAILED);
     }

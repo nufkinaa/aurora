@@ -13,12 +13,14 @@ const lazy = require("../../lib/lazy");
 const franchises = require("./index");
 const logic = require("./logic");
 const tmdb = require("./tmdb");
+const { isDone, STARTED_S } = require("../continuerow");
 
 // (what this file reads, behind one switch the tests can swap)
 const D = {
   profiles: lazy(require, "../../profiles"),
   identity: lazy(require, "../identity"),
   discover: lazy(require, "../discover"),
+  availability: lazy(require, "../availability"),
   catalogue: () => franchises.catalogue(),
   tmdb: () => tmdb,
 };
@@ -30,29 +32,48 @@ const discover = () => D.discover();
 const metahubPoster = (imdbId) => `https://images.metahub.space/poster/small/${imdbId}/img`;
 
 // ---------- the person ----------
+// Seen and started are what Continue Watching calls so (a stop in the end credits is
+// seen, one in the first seconds is nothing).
+// Read where it lies, never written: for a person with thousands of episodes behind
+// them, a copy of it all was most of what this file cost each Home.
 const personOf = (profileId, now = Date.now()) => {
-  if (!profileId) return { stateOf: () => null, lastAt: () => 0, has: false };
-  let films = {};
-  let eps = {};
-  try { films = profilesLib().streamTitleProgress(profileId) || {}; } catch {}
-  try { eps = profilesLib().streamEpisodeProgress(profileId) || {}; } catch {}
-  const shows = new Map(); // imdbId -> { done, any, at }
-  for (const [k, row] of Object.entries(eps)) {
-    const id = k.split(":")[0];
-    const s = shows.get(id) || { done: 0, any: false, at: 0 };
-    if (row.finished) s.done++;
-    if (row.finished || row.position > 0) s.any = true;
-    s.at = Math.max(s.at, row.updatedAt || 0);
-    shows.set(id, s);
-  }
+  if (!profileId) return { stateOf: () => null, lastAt: () => 0, titles: {} };
+  let said = {}; // everything the profile has said and seen
+  try {
+    profilesLib().getTitleRow(profileId, ""); // (what was played from the library is filed under its title by this)
+    said = profilesLib().stateOf(profileId);
+  } catch {}
+  const titles = said.titles || {}; // "tt123" and "tt123:1:4" -> row
+  let shows = null; // imdbId -> { done, any, updatedAt }: only once a series is asked about
+  // (where the credits start is asked for only when that could settle it)
+  const creditsAt = (r, imdbId, season = null, episode = null) =>
+    (!r.finished && r.position > r.duration * 0.6 ? profilesLib().streamCreditsAt({ imdbId, season, episode }, r) : null);
+  const filmDone = (imdbId) => isDone(titles[imdbId], { creditsAt: creditsAt(titles[imdbId], imdbId) });
+  const showOf = (imdbId) => {
+    if (!shows) {
+      shows = new Map();
+      for (const key in titles) {
+        const cut = key.indexOf(":");
+        if (cut < 0) continue;
+        const row = titles[key];
+        const id = key.slice(0, cut);
+        const s = shows.get(id) || { done: 0, any: false, updatedAt: 0 };
+        if (isDone(row, { episode: true, creditsAt: creditsAt(row, id, ...key.slice(cut + 1).split(":").map(Number)) })) s.done++;
+        if (row.finished || row.position > STARTED_S) s.any = true;
+        s.updatedAt = Math.max(s.updatedAt, row.updatedAt || 0);
+        shows.set(id, s);
+      }
+    }
+    return shows.get(imdbId);
+  };
   const stateOf = (e) => {
     if (e.type !== "series") {
-      const r = films[e.imdbId];
+      const r = titles[e.imdbId];
       if (!r) return null;
-      if (r.finished) return "watched";
-      return r.position > 0 ? "started" : null;
+      if (filmDone(e.imdbId)) return "watched";
+      return r.position > STARTED_S ? "started" : null;
     }
-    const s = shows.get(e.imdbId);
+    const s = showOf(e.imdbId);
     if (!s || !s.any) return null;
     // every aired episode finished (the catalogue's list, cache only) = watched
     let aired = 0;
@@ -64,8 +85,8 @@ const personOf = (profileId, now = Date.now()) => {
     } catch {}
     return aired && s.done >= aired ? "watched" : "started";
   };
-  const lastAt = (e) => (e.type !== "series" ? (films[e.imdbId] && films[e.imdbId].updatedAt) || 0 : (shows.get(e.imdbId) || {}).at || 0);
-  return { stateOf, lastAt, has: true, films };
+  const lastAt = (e) => ((e.type === "series" ? showOf(e.imdbId) : titles[e.imdbId]) || {}).updatedAt || 0;
+  return { stateOf, lastAt, titles, said, filmDone };
 };
 
 const orderFor = (profileId, fr) => {
@@ -100,23 +121,52 @@ const onServerOf = () => {
   };
 };
 
+// Is there anything to play: a copy here, or out at home by now (a film that is only in
+// cinemas is not: media/availability.js). `ask`: whose release somebody should look up
+// behind the answer.
+const athomeOf = (onServer, ask) => (e) => {
+  if (onServer(e)) return true;
+  const t = { imdbId: e.imdbId, type: e.type === "series" ? "show" : "movie", year: e.year };
+  ask.push(t);
+  return D.availability().isReleased(t);
+};
+const lookUp = (ask) => { if (ask.length) D.availability().warm(ask).catch(() => {}); };
+
 // ---------- which franchises a title is in ----------
-// Curated first (best priority first); a TMDB collection only for a film the curated
-// list does not have, and not when a curated franchise already covers it.
-const franchisesFor = async (imdbId, { network = true, tmdbHint = null, type = "movie" } = {}) => {
-  const cat = D.catalogue();
-  const curated = cat.byTitle.get(imdbId) || [];
-  if (curated.length) return curated;
-  if (type === "series") return [];
-  const coll = network ? await D.tmdb().forTitle(imdbId, { tmdbHint }) : D.tmdb().cachedFor(imdbId);
-  if (!coll || !coll.orders.release.some((e) => e.imdbId === imdbId)) return [];
-  return [coll];
+// A curated franchise with the films that came out since the lists were checked, as far
+// as the TMDB collections it covers are known here: last, in both orders.
+const grown = (fr) => {
+  const listed = new Set(fr.entries.map((e) => e.imdbId));
+  const { date } = fr.entries[fr.entries.length - 1];
+  const more = fr.tmdbCollections
+    .flatMap((c) => (D.tmdb().cached(c) || { entries: [] }).entries)
+    .filter((e) => e.date > franchises.CHECKED && e.date > date && !listed.has(e.imdbId))
+    .sort((a, b) => a.date.localeCompare(b.date));
+  if (!more.length) return fr;
+  const orders = {};
+  for (const [k, list] of Object.entries(fr.orders)) orders[k] = [...list, ...more];
+  return { ...fr, entries: orders.release, orders };
+};
+
+// Curated first (best priority first); for a film the curated list does not have, the
+// curated franchise that covers its TMDB collection, or else that collection.
+const curatedFor = (imdbId) => (D.catalogue().byTitle.get(imdbId) || []).map(grown);
+const byCollection = (coll, imdbId) => {
+  if (!coll) return [];
+  const fr = D.catalogue().byTmdbCollection.get(coll.tmdbCollection);
+  return [fr && grown(fr), coll].filter((x) => x && x.entries.some((e) => e.imdbId === imdbId)).slice(0, 1);
+};
+const franchisesFor = async (imdbId, { tmdbHint = null, type = "movie" } = {}) => {
+  const curated = curatedFor(imdbId);
+  if (curated.length || type === "series") return curated;
+  return byCollection(await D.tmdb().forTitle(imdbId, { tmdbHint }), imdbId);
 };
 
 const byId = async (id, { network = true } = {}) => {
   const m = /^tmdb-(\d{1,9})$/.exec(String(id || ""));
   if (m) return D.tmdb().collection(m[1], { network });
-  return D.catalogue().byId.get(String(id || "")) || null;
+  const fr = D.catalogue().byId.get(String(id || ""));
+  return fr ? grown(fr) : null;
 };
 
 // ---------- the answers ----------
@@ -188,22 +238,25 @@ const page = async (id, profileId, wantOrder = null) => {
 const nextFor = async (imdbId, profileId, opts = {}) => {
   const frs = await franchisesFor(imdbId, opts);
   const onServer = onServerOf();
+  const ask = [];
+  const athome = athomeOf(onServer, ask);
+  let next = null;
   for (const fr of frs) {
     const order = orderFor(profileId, fr);
     const n = logic.nextAfter(fr, imdbId, order);
-    if (!n) continue;
-    return {
-      next: {
-        franchise: { id: fr.id, name: fr.name, the: !!fr.the },
-        order,
-        kicker: logic.nextKicker(fr),
-        position: n.position,
-        total: n.total,
-        entry: cardOf(n.entry, onServer, { position: n.position }),
-      },
+    if (!n || !athome(n.entry)) continue;
+    next = {
+      franchise: { id: fr.id, name: fr.name, the: !!fr.the },
+      order,
+      kicker: logic.nextKicker(fr),
+      position: n.position,
+      total: n.total,
+      entry: cardOf(n.entry, onServer, { position: n.position }),
     };
+    break;
   }
-  return { next: null };
+  lookUp(ask);
+  return { next };
 };
 
 // Home's "Next for you": cache only, no network (Home never waits).
@@ -213,26 +266,32 @@ const nextFor = async (imdbId, profileId, opts = {}) => {
 const homeRow = (profileId, { limit = 12, used = null } = {}) => {
   if (!profileId) return [];
   const person = personOf(profileId);
-  const cat = D.catalogue();
   const seen = new Map();
-  for (const [imdbId, row] of Object.entries(person.films || {})) {
-    if (!row || !row.finished) continue;
-    for (const fr of cat.byTitle.get(imdbId) || []) seen.set(fr.id, fr);
-    if (!(cat.byTitle.get(imdbId) || []).length) {
-      const coll = D.tmdb().cachedFor(imdbId);
-      if (coll) seen.set(coll.id, coll);
-    }
+  for (const imdbId in person.titles) {
+    if (imdbId.includes(":") || !person.filmDone(imdbId)) continue;
+    const listed = D.catalogue().byTitle.get(imdbId);
+    for (const fr of listed || byCollection(D.tmdb().cachedFor(imdbId), imdbId)) seen.set(fr.id, fr);
   }
   if (!seen.size) return [];
   const onServer = onServerOf();
   const picks = [];
   const taken = new Set();
-  for (const fr of seen.values()) {
-    const c = logic.continueFor(fr, orderFor(profileId, fr), { stateOf: person.stateOf, lastAt: person.lastAt });
+  // (a rating may be filed under the library's id)
+  const { ratings = {}, likedTitles = [], dislikedTitles = [], dismissed = {} } = person.said;
+  const answered = new Set([...Object.keys(ratings), ...[...likedTitles, ...dislikedTitles].flatMap((t) => [t.imdbId, t.id]).filter(Boolean)]);
+  const spoken = (e) => answered.has(e.imdbId) || answered.has((onServer(e) || {}).id);
+  // Begun and taken off Continue Watching with ✕ (its row went with it): not put back here.
+  const stateOf = (e) => person.stateOf(e) || (dismissed[e.imdbId] && !spoken(e) ? "started" : null);
+  const ask = [];
+  const athome = athomeOf(onServer, ask);
+  for (const known of seen.values()) {
+    const fr = known.source === "curated" ? grown(known) : known;
+    const c = logic.continueFor(fr, orderFor(profileId, fr), { stateOf, lastAt: person.lastAt, seen: spoken, athome });
     if (!c || taken.has(c.entry.imdbId) || (used && used.has(c.entry.imdbId))) continue;
     taken.add(c.entry.imdbId);
     picks.push({ fr, c });
   }
+  lookUp(ask);
   // the franchise watched most recently first; a tie, the bigger one
   picks.sort((a, b) => b.c.at - a.c.at || b.fr.priority - a.fr.priority);
   const out = [];

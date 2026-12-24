@@ -120,6 +120,23 @@ test("somebody starts watching: paused at once; quiet for three minutes: it goes
   assert.equal(c.paused, false);
 });
 
+test("somebody watched one episode of 28 minutes: the conversion goes on after it, hours of work are not thrown away a minute too soon", async () => {
+  clock = at(2, 0);
+  await look(); await look();
+  const c = started[0];
+  clock = at(4, 0);
+  busy = { busy: true, why: "someone is watching" };
+  assert.equal(await look(), "pause");
+  clock += 28 * MIN;
+  assert.equal(await look(), "hold");
+  busy = { busy: false, why: null };
+  clock += 2 * MIN;
+  assert.equal(await look(), "hold", "half an hour paused, and nobody watches any more");
+  clock += MIN;
+  assert.equal(await look(), "resume");
+  assert.equal(c.stopped, null);
+});
+
 test("paused for half an hour: stopped and put back first in line; it starts again after ten quiet minutes", async () => {
   clock = at(2, 0);
   await look(); await look();

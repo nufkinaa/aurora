@@ -14,6 +14,7 @@ import {navRef} from './rootNav';
 import {routeStarted} from './routeTiming';
 import {frameScreen} from './perfTier';
 import {focusJustMoved} from './focus';
+import {lastNavAt, onlyFromTheTop} from './navLock';
 import {wireVoiceKey} from './voiceKey';
 import {trailScreen} from './trail'; // [report trail]
 import {useApp} from './AppContext';
@@ -61,16 +62,20 @@ const SCREENS = {
 const FILM_ON_MS = 1500;
 const WARM_FIRST_MS = 6000; // after Home's own first seconds (its rows, its pictures, the trailer lookup)
 const WARM_GAP_MS = 600;
-const WARM_IDLE_MS = 1500; // "the remote is at rest": no focus move for this long
+const WARM_IDLE_MS = 1500; // "the remote is at rest": no focus move, and no page opened, for this long
+// (a film's first seconds are the busiest the app has, and nobody opens another page out of it)
+const filmOnShow = () => navRef.isReady() && navRef.getCurrentRoute()?.name === 'Player';
 function warmScreens() {
-  const todo = Object.values(SCREENS);
+  const {Detail, Player, ...others} = SCREENS;
+  const todo = [Detail, Player, () => require('./playback/warm').warmPlayer(), ...Object.values(others)];
   let i = 0;
   let timer: ReturnType<typeof setTimeout> | null = null;
   const next = () => {
     timer = null;
     if (i >= todo.length) return;
-    if (focusJustMoved(WARM_IDLE_MS)) {
-      timer = setTimeout(next, 1000);
+    const film = filmOnShow();
+    if (film || focusJustMoved(WARM_IDLE_MS) || Date.now() - lastNavAt() < WARM_IDLE_MS) {
+      timer = setTimeout(next, film ? WARM_FIRST_MS : 1000);
       return;
     }
     try {
@@ -145,7 +150,7 @@ export default function AppNavigator() {
   // the remote's search / voice key opens Search, listening (voiceKey.ts)
   useEffect(() => wireVoiceKey(), []);
   const first = useFirstStop(useApp().profileId);
-  const onShow = useRef<unknown>(null);
+  const onShow = useRef('');
   if (first === null) return <Night />;
   return (
     <View style={styles.root}>
@@ -168,8 +173,8 @@ export default function AppNavigator() {
         // screen's name, which the admin page read as a load time (audit X5).
         onStateChange={() => {
           const r = navRef.getCurrentRoute();
-          if (!r || r === onShow.current) return; // (a page was made ahead)
-          onShow.current = r;
+          if (!r || r.key === onShow.current) return; // (a page was made ahead, or its words were used up)
+          onShow.current = r.key;
           const p = r.params as {kind?: string} | undefined;
           const name = r.name === 'Browse' && p?.kind ? `${r.name}/${p.kind}` : r.name;
           routeStarted(`tv:${name.toLowerCase()}`, r.key);
@@ -178,6 +183,7 @@ export default function AppNavigator() {
           if (r.name === 'Player') setTimeout(dropPageAhead, FILM_ON_MS);
         }}>
         <Stack.Navigator
+        UNSTABLE_router={onlyFromTheTop}
         // freezeOnBlur: screens buried in the stack stop re-rendering entirely,
         // so none of their timers/effects steal JS-thread time from the screen
         // the user is actually on.

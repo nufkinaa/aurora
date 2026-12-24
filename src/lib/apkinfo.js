@@ -9,7 +9,6 @@
 // only a few kilobytes of a 40 MB file.
 const fs = require("fs");
 const zlib = require("zlib");
-const crypto = require("crypto");
 
 const RES_VERSION_CODE = 0x0101021b;
 const RES_VERSION_NAME = 0x0101021c;
@@ -128,16 +127,16 @@ const parseManifest = (buf) => {
 };
 
 // ---- the public face ----
-// { versionName, versionCode, package, sizeBytes, mtimeMs, sha256 } or { error },
-// cached per file by size + mtime. One slot per path: the TV's and the phone's APK
-// are read turn about.
+// { versionName, versionCode, package, sizeBytes, mtimeMs } or { error }, cached per
+// file by size + mtime. One slot per path: the TV's and the phone's APK are read turn
+// about. (Its checksum: lib/releases.js checksumOf, off the event loop.)
 const cache = new Map(); // apkPath -> { key, info }
-const read = (apkPath, { hash = true } = {}) => {
+const read = (apkPath) => {
   let st;
   try { st = fs.statSync(apkPath); } catch { return { error: "no APK has been published" }; }
   const key = `${st.size}|${Math.floor(st.mtimeMs)}`;
   const hit = cache.get(apkPath);
-  if (hit && hit.key === key && (hit.info.sha256 || !hash)) return hit.info;
+  if (hit && hit.key === key) return hit.info;
   let info;
   let fd = null;
   try {
@@ -145,11 +144,9 @@ const read = (apkPath, { hash = true } = {}) => {
     info = { ...parseManifest(zipEntry(fd, st.size, "AndroidManifest.xml")), sizeBytes: st.size, mtimeMs: Math.floor(st.mtimeMs) };
   } catch (e) {
     info = { error: `the APK could not be read: ${e.message}`, sizeBytes: st.size, mtimeMs: Math.floor(st.mtimeMs) };
+    if (e.syscall) return info; // not the file's fault (a scanner holds it, too many files are open): asked again next time
   } finally {
     if (fd != null) try { fs.closeSync(fd); } catch {}
-  }
-  if (hash && !info.error) {
-    try { info.sha256 = crypto.createHash("sha256").update(fs.readFileSync(apkPath)).digest("hex"); } catch {}
   }
   if (cache.size > 8) cache.clear();
   cache.set(apkPath, { key, info });

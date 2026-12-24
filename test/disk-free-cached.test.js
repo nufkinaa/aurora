@@ -26,3 +26,33 @@ test("freeBytesCached: one blocking ask per folder, then the last value, refresh
     await new Promise((r) => setTimeout(r, 50));
   } finally { fs.statfsSync = real.sync; fs.promises.statfs = real.async; disk._internals.free.clear(); }
 });
+
+// Somebody is told "Server disk is nearly full", makes room, and presses Play again half an hour later.
+test("freeBytesCached: \"full\" is not said from an old answer", async (t) => {
+  const fs = require("fs");
+  const disk = require("../src/lib/disk");
+  const GB = 1024 ** 3;
+  const dir = require("os").tmpdir();
+  disk._internals.free.clear();
+  t.after(() => disk._internals.free.clear());
+  let gb = 1;
+  const real = fs.statfsSync(dir);
+  const answer = () => ({ ...real, bsize: 4096, bavail: (gb * GB) / 4096 });
+  const sync = t.mock.method(fs, "statfsSync", answer);
+  t.mock.method(fs.promises, "statfs", async () => answer());
+  const t0 = Date.now();
+  assert.equal(disk.freeBytesCached(dir, 5000, t0), GB);
+  gb = 500;
+  assert.equal(disk.freeBytesCached(dir, 5000, t0 + 30 * 60e3), 500 * GB);
+  assert.equal(sync.mock.callCount(), 2);
+  // and the clock set back two hours is no reason to say it for two hours
+  gb = 1;
+  disk._internals.free.clear();
+  disk.freeBytesCached(dir, 5000, t0 + 120 * 60e3);
+  gb = 500;
+  assert.equal(disk.freeBytesCached(dir, 5000, t0), 500 * GB);
+  // with room, an old answer will do: nobody waits for the disk
+  gb = 400;
+  assert.equal(disk.freeBytesCached(dir, 5000, t0 + 60 * 60e3), 500 * GB);
+  assert.equal(sync.mock.callCount(), 4);
+});

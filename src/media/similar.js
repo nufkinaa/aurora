@@ -90,7 +90,6 @@ const tmdbIdFor = async (imdbId, type) => {
 const mapItems = (results, type) =>
   (results || [])
     .filter((m) => m.poster_path)
-    .slice(0, 18)
     .map((m) => ({
       type: type === "series" ? "show" : "movie",
       title: m.title || m.name || "",
@@ -181,10 +180,12 @@ const similarCached = (type, imdbId) => {
 const ALGO = 5;
 const ROW_KEEP = 24; // stored per row; a response shows the best SHOW_MAX
 const SHOW_MAX = 14;
+// (a row TMDB had no part in — made before there was a key, say — is asked for again the
+// next day, like an empty one)
 const fresh = (hit) =>
   !!hit &&
   hit.algo === ALGO &&
-  Date.now() - hit.at < (hit.failed ? FAIL_TTL : (hit.items || []).length ? ROW_TTL : MISS_TTL);
+  Date.now() - hit.at < (hit.failed ? FAIL_TTL : (hit.items || []).length && (hit.source === "tmdb" || !config.TMDB_KEY) ? ROW_TTL : MISS_TTL);
 
 // One making of a row at a time, whoever asked.
 const making = new Map(); // key -> Promise
@@ -196,7 +197,8 @@ const once = (key, make) => {
 const similar = async (type, imdbId, tmdbHint) => {
   const key = `${type}|${imdbId}`;
   const hit = rows.get(key);
-  const sound = !!hit && hit.algo === ALGO && !hit.failed && hit.items.length > 0;
+  // (one that TMDB answered in part is a row too: it is shown while the whole one is made)
+  const sound = !!hit && hit.algo === ALGO && (!hit.failed || hit.source === "tmdb") && hit.items.length > 0;
   const now = fresh(hit) ? null : once(key, () => makeRow(type, imdbId, tmdbHint));
   if (now && !sound) return now;
   if (now) now.catch(() => {});
@@ -219,15 +221,18 @@ const makeRow = async (type, imdbId, tmdbHint) => {
   const f0 = tmdbFailures;
   let failed = false;
   if (config.TMDB_KEY) {
+    const vibe = require("./vibe");
+    const v0 = vibe.failures();
     try {
       const tmdbId = tmdbHint || (type === "series" ? await tmdbIdFor(imdbId, type) : null);
       if (tmdbId || type !== "series") {
-        result.items = (await require("./vibe").vibeRow(type, tmdbId, imdbId, { limit: ROW_KEEP })).slice(0, ROW_KEEP);
+        result.items = (await vibe.vibeRow(type, tmdbId, imdbId, { limit: ROW_KEEP })).slice(0, ROW_KEEP);
       }
     } catch (err) {
       console.warn(`[similar] vibe row failed for ${key}: ${err.message}`);
       failed = true;
     }
+    if (vibe.failures() !== v0) failed = true;
   }
   const old = rows.get(key);
   if (failed && old && old.algo === ALGO && !old.failed && old.items.length) {

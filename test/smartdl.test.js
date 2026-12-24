@@ -39,6 +39,14 @@ test("next episode: an unaired one is not next, and the finale has none", () => 
   assert.equal(nextEpisode({ seasons: [] }, 1, 1), null);
 });
 
+test("next episode: one that is only announced has no date, and nobody has it yet", () => {
+  const of = (...dates) => ({ seasons: [{ number: 1, episodes: dates.map((released, i) => ({ season: 1, episode: i + 1, released })) }] });
+  assert.equal(nextEpisode(of("2008-01-20", null, null), 1, 1), null);
+  assert.equal(nextEpisode(of("2008-01-20", null, "2999-01-01"), 1, 1), null);
+  assert.equal(nextEpisode(of("2008-01-20", null, "2008-02-03"), 1, 1).episode, 2, "the one after it is out");
+  assert.equal(nextEpisode(of(null, null), 1, 1).episode, 2, "a show without any dates");
+});
+
 const STREAMS = [
   { infoHash: "a", quality: "2160p", recommended: false },
   { infoHash: "b", quality: "1080p", recommended: true },
@@ -50,6 +58,20 @@ const STREAMS = [
 test("source: same quality as what is playing when available", () => {
   assert.equal(pickSource(STREAMS, "720p").infoHash, "e"); // not the CAM, not the dub
   assert.equal(pickSource(STREAMS, "2160p").infoHash, "a");
+});
+
+test("source: not a copy nobody shares while others do", () => {
+  // (the list goes by quality and size first: a small copy without sharers stands above a bigger one with fifty)
+  const list = [
+    { infoHash: "dead", quality: "1080p", seeders: 0, recommended: true },
+    { infoHash: "alive", quality: "1080p", seeders: 50 },
+    { infoHash: "dead4k", quality: "2160p", seeders: 0 },
+  ];
+  assert.equal(pickSource(list, "1080p").infoHash, "alive");
+  assert.equal(pickSource(list, "2160p").infoHash, "alive");
+  assert.equal(pickSource(list, null).infoHash, "alive");
+  assert.equal(pickSource([list[0], list[2]], "1080p").infoHash, "dead", "nobody shares any of them: as before");
+  assert.equal(pickSource([list[0], { ...list[1], hardsub: true }], "1080p").infoHash, "dead", "burned-in subtitles stay the last choice");
 });
 
 test("source: otherwise the ★ BEST pick, never CAM/dubbed (a pack competes like any source)", () => {

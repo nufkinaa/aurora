@@ -103,6 +103,27 @@ test("a stream the viewer leaves is counted as aborted, its time is the first by
   assert.ok(st.p50Ms <= 100, "time to first byte, not the stream's length");
 });
 
+test("how busy the processor is: the whole computer's, over the watchdog's last round (Admin, Server, \"The computer\")", () => {
+  const wd = require("../src/lib/watchdog");
+  const { deps, tick, _reset } = wd._internals;
+  const real = { ...deps };
+  // an encoder keeps three of four threads busy; Aurora's own process does next to nothing
+  let ms = 0;
+  deps.cpus = () => [0, 1, 2, 3].map((i) => ({ times: { user: i ? ms : 0, nice: 0, sys: 0, irq: 0, idle: i ? 1e6 : 1e6 + ms } }));
+  try {
+    _reset();
+    tick();
+    assert.equal(metrics.snapshot().cpuPercent, null, "nothing to compare with yet");
+    ms += 20000;
+    tick();
+    assert.equal(metrics.snapshot().cpuPercent, 75);
+    assert.equal(metrics.snapshot().cpuPercent, 75, "the same for everybody who asks");
+  } finally {
+    Object.assign(deps, real);
+    _reset();
+  }
+});
+
 test("Prometheus text: counters, a histogram, gauges", async () => {
   metrics._internals._reset();
   await withApp((app) => app.get("/api/item/:id", (q, r) => r.json({})), async (base) => { await fetch(`${base}/api/item/1`); });

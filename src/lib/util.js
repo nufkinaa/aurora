@@ -50,9 +50,15 @@ const pathKey = (p) => {
 const wordsOf = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 // …with apostrophes dropped first (don't -> dont, not "don t"): titles.
 const titleKey = (s) => wordsOf(String(s || "").replace(/['’]/g, ""));
+// A name to file something under. One without any Latin letter (a Hebrew folder) goes by
+// its own letters and vowel signs: by a-z and digits all of those would be the same empty name.
+const nameKey = (s, gap = "") => {
+  const t = String(s || "").toLowerCase();
+  return t.replace(/[a-z]/.test(t) ? /[^a-z0-9]+/g : /[^\p{L}\p{M}\p{N}]+/gu, gap).trim();
+};
 // A library folder and a title are the same thing with or without "(2005)": a show
 // folder made by hand often lacks it, and an episode must not start a second copy.
-const folderKey = (name) => String(name || "").replace(/\s*\((?:19|20)\d{2}\)\s*$/, "").toLowerCase().replace(/[^a-z0-9]+/g, "");
+const folderKey = (name) => nameKey(String(name || "").replace(/\s*\((?:19|20)\d{2}\)\s*$/, ""));
 // ...but "Dune (2021)" is not the folder of the Dune of 1984 (a year apart is one title dated twice).
 const isFolderOf = (name, title, year) => {
   if (folderKey(name) !== folderKey(title)) return false;
@@ -60,6 +66,11 @@ const isFolderOf = (name, title, year) => {
   const y = parseInt(year, 10);
   return !own || !y || Math.abs(Number(own[1]) - y) <= 1;
 };
+// Lower case, in the letters a plain keyboard has: "Shōgun" -> "shogun", "Æon Flux" -> "aeon flux".
+// (By a-z alone the first is "sh gun", and no folder is called that.)
+const LETTERS = { æ: "ae", œ: "oe", ø: "o", ł: "l", ß: "ss" };
+const plainLetters = (s) =>
+  String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[æœøłß]/g, (c) => LETTERS[c]);
 // A string from a client: no control characters, at most n long.
 const tidy = (v, n) => String(v == null ? "" : v).replace(/[\x00-\x1f\x7f]/g, "").slice(0, n);
 
@@ -97,8 +108,9 @@ const rand01 = (seed, id) => {
 };
 
 module.exports = {
+  plainLetters,
   pad2, plural, clockOf, dayKey, fmtGb, pct,
   readJson, mtimeOf, since, md5, sleepSync, pathKey, isRoot, makeDir,
   wordsOf, titleKey, folderKey, isFolderOf, tidy, deviceWord, listEntry,
-  numbersOver, rand01,
+  numbersOver, rand01, nameKey,
 };

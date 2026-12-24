@@ -1,6 +1,6 @@
 // A scripted XMLHttpRequest for api.ts's fetchBounded: answers are queued in
 // order, and every request made is recorded.
-export type Answer = {status: number; body?: string; etag?: string | null; fail?: boolean; retryAfter?: string | null; headers?: Record<string, string>};
+export type Answer = {status: number; body?: string; etag?: string | null; fail?: boolean; retryAfter?: string | null; headers?: Record<string, string>; after?: number /* ms on its way */};
 export const sent: {url: string; method: string; headers: Record<string, string>; body?: unknown}[] = [];
 let answers: Answer[] = [];
 export const queue = (...a: Answer[]) => {
@@ -53,7 +53,7 @@ class FakeXHR {
       this.extra = a.headers || {};
       this.readyState = 4;
       this.onload?.();
-    }, 0);
+    }, a.after || 0);
   }
 }
 (globalThis as unknown as {XMLHttpRequest: unknown}).XMLHttpRequest = FakeXHR;

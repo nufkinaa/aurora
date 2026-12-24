@@ -46,6 +46,8 @@ const Field = forwardRef<TextInput, Props>(function Field({icon, left, label, er
           cursorColor={colors.accent}
           accessibilityLabel={label}
           multiline={multiline}
+          // (Android puts the caret of an empty centred field at its far edge, away from the words that stand there)
+          caretHidden={!!code && !rest.value}
           {...rest}
           // (on a slow phone Enter comes together with the last letter: that letter is drawn first, or it is lost)
           onSubmitEditing={onSubmitEditing && (e => void setTimeout(() => submit.current?.(e), 0))}

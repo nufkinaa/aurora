@@ -97,10 +97,8 @@ router.get("/api/torrents/sources", async (req, res) => {
         release = require("../media/releasestatus").statusOf({
           type: "movie", streams: result.streams, avail: availability.cached(result.imdbId),
         });
-        // (no dates on file for a recent film: ask TMDB in the background, for next time)
-        if (!availability.cached(result.imdbId)) {
-          availability.warm([{ imdbId: result.imdbId, type: "movie", year: year ? parseInt(year, 10) : null }]).catch(() => {});
-        }
+        // (a recent film whose dates are not on file, or half a day old: TMDB is asked, for next time)
+        availability.warm([{ imdbId: result.imdbId, type: "movie", year: year ? parseInt(year, 10) : null }]).catch(() => {});
       } catch {}
     }
     const body = release ? { ...result, release } : result;

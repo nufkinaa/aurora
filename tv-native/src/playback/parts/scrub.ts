@@ -22,6 +22,8 @@ import {jumpWords} from './seek';
 
 // a glide this long offers the way back
 const SLIP_S = 60;
+// the quiet after the last press before the film itself is gone to
+const EARLY_MS = 350;
 
 export const addScrub = (p: Session) => {
   let clock: ReturnType<typeof setInterval> | null = null;
@@ -37,23 +39,37 @@ export const addScrub = (p: Session) => {
   };
   const hint = () => {
     const by = Math.round(p.scrub.target - p.scrub.origin);
-    if (p.scrub.open && by) p.set({hint: {dir: by < 0 ? -1 : 1, label: jumpWords(Math.abs(by)), n: Date.now()}});
+    p.set({hint: by ? {dir: by < 0 ? -1 : 1, label: jumpWords(Math.abs(by)), n: Date.now()} : null});
   };
   const commit = () => {
     const was = p.scrub;
     const target = p.dropScrub();
-    if (target == null || scrubAlreadyThere(was, target)) {
-      p.marker.set(null);
-      if (target != null) p.show();
-      return;
+    if (target == null) return;
+    if (scrubAlreadyThere(was, target)) p.marker.set(null);
+    else {
+      p.looseSeek = glided ? 'coarse' : true;
+      p.marker.set({t: target, thumb: true});
+      p.seekNow(target);
     }
-    p.looseSeek = glided ? 'coarse' : true;
-    p.marker.set({t: target, thumb: true});
-    p.seekNow(target);
     p.show();
     if (glided && Math.abs(target - was.origin) >= SLIP_S) {
-      p.tell('', {label: `Back to ${fmt(was.origin)}`, uiId: 'player.undoseek', run: () => p.seekTo(was.origin)});
+      p.tell('', {label: `Back to ${fmt(was.origin)}`, uiId: 'player.undoseek', run: () => p.seekNow(was.origin)});
     }
+  };
+  // The seek goes ahead of the pause, and more presses move the marker on from there. (A room is told once.)
+  const ahead = (loose: true | 'coarse') => {
+    const to = p.scrub.target;
+    if (!tuning().tapSeekNow || p.isTorrent || p.ours() || p.pendingSeek != null || p.s.seekPreview != null || scrubAlreadyThere(p.scrub, to)) return false;
+    p.scrub = {...p.scrub, sought: to};
+    p.looseSeek = loose;
+    p.seekNow(to);
+    return true;
+  };
+  // The film itself has every place at hand: gone to as a held key comes up, and a moment after the last
+  // press. The marker keeps its picture till the pause is over. (A stream of the server's may have to be
+  // made anew there: only when nobody corrects it any more.)
+  const early = () => {
+    if (!p.s.onServer && ahead(glided ? 'coarse' : true)) draw(Date.now());
   };
   const run = () => {
     if (clock) return;
@@ -64,6 +80,7 @@ export const addScrub = (p: Session) => {
       p.scrub = scrubTick(was, now);
       if (scrubCommitDue(p.scrub, now)) commit();
       else if (was.hold) draw(now);
+      else if (now - p.scrub.lastInputAt >= EARLY_MS) early();
     }, SCRUB_TICK_MS);
   };
   // Where the marker starts: from a seek already on its way, which this takes over.
@@ -96,15 +113,8 @@ export const addScrub = (p: Session) => {
     draw(now);
     hint();
     run();
-    // What is loaded already is gone to at once: the pause before the seek is only for the rest.
-    const t = tuning();
-    const to = p.scrub.target;
-    if (!t.tapSeekNow || p.isTorrent || p.pendingSeek != null || p.s.seekPreview != null) return;
-    if (p.loadedAt(to)) {
-      p.scrub = {...p.scrub, sought: to};
-      p.looseSeek = true;
-      p.seekNow(to);
-    }
+    // (what is loaded already is there at once)
+    if (p.loadedAt(p.scrub.target)) ahead(true);
   };
   p.scrubHold = dir => {
     if (!p.s.uri) return;
@@ -122,6 +132,7 @@ export const addScrub = (p: Session) => {
     p.scrub = scrubRelease(p.scrub, now);
     draw(now);
     hint();
+    early();
   };
   // (another key while it glides: the release was lost)
   p.scrubStopGlide = () => {
@@ -132,7 +143,7 @@ export const addScrub = (p: Session) => {
   };
   p.scrubOk = () => (p.scrub.open ? commit() : p.toggle());
   p.scrubCancel = () => {
-    const back = p.scrub.sought != null ? p.scrub.origin : null; // a tap had gone there already
+    const back = p.scrub.sought != null ? p.scrub.origin : null; // gone there already
     p.dropScrub();
     if (back != null) p.seekNow(back);
     p.marker.set(null);

@@ -32,18 +32,8 @@ const MIX = { taste: 0.6, nearest: 0.4, dislike: 0.6, quality: 0.3, fresh: 0.02,
 // only the best NEAR_POOL go on: a near-perfect neighbour would have lifted the
 // taste score too.
 const NEAR_POOL = 500;
+const AT_ONCE = 100; // of them, between two pauses
 const COLD_MASS = 1.5; // below this much evidence there is no taste to speak of
-
-
-const tasteScore = (model, v, weights = W_TASTE) => {
-  let s = 0;
-  for (const b of features.BLOCKS) {
-    const w = weights[b];
-    const m = model.taste[b];
-    if (w && m && v[b]) s += w * features.dotMap(m, v[b]);
-  }
-  return s;
-};
 
 // Score every candidate. cands: [{ id, v (blocks), rec (index record) }]
 // Returns [{ id, c, score, fit, nearest: [{a, sim}], … }] sorted best first.
@@ -53,15 +43,18 @@ const scoreSteps = function* (model, cands, { seed = "", household = null, mix =
   const neg = model.neg;
   // the three most-liked anchors' weight: what a perfect "nearest" would be
   const top3 = pos.slice(0, 3).reduce((n, a) => n + a.eff, 0) || 1;
-  const tastes = [];
-  for (const c of cands) { tastes.push(tasteScore(model, c.v, tasteWeights)); if (tastes.length % 64 === 0) yield; }
+  const tastes = features.fits(model.taste, cands.map((c) => c.v), tasteWeights);
   let cut = -Infinity;
   if (cands.length > NEAR_POOL && mix.taste > 0) {
     cut = [...tastes].sort((a, b) => b - a)[NEAR_POOL - 1];
   }
+  const anchors = [...pos, ...neg].map((a) => a.v);
+  const close = cands.filter((_, ci) => !(tastes[ci] < cut)).map((c) => c.v);
+  let alike = null; // how alike the next AT_ONCE of those are to every liked and disliked title
+  let nth = 0;
   for (let ci = 0; ci < cands.length; ci++) {
+    if (ci % 64 === 0) yield;
     const c = cands[ci];
-    const v = c.v;
     const taste = tastes[ci];
     if (taste < cut) {
       // taste alone: same formula, no neighbours looked up
@@ -72,14 +65,15 @@ const scoreSteps = function* (model, cands, { seed = "", household = null, mix =
       out.push({ id: c.id, c, score: score0, fit: fit0, taste, near: 0, dislike: 0, quality: quality0, nearest: [] });
       continue;
     }
-    yield;
+    if (nth % AT_ONCE === 0) { alike = features.similarities(anchors, close.slice(nth, nth + AT_ONCE), simWeights); yield; }
+    const at = (nth++ % AT_ONCE) * anchors.length;
     // nearest liked titles
     let n1 = null;
     let n2 = null;
     let n3 = null; // best three by eff*sim
     for (let i = 0; i < pos.length; i++) {
       const a = pos[i];
-      const sim = features.similarity(v, a.v, simWeights);
+      const sim = alike[at + i];
       if (sim <= 0.05) continue;
       const val = a.eff * sim;
       const e = { a, sim, val };
@@ -93,7 +87,7 @@ const scoreSteps = function* (model, cands, { seed = "", household = null, mix =
     let dislike = 0;
     for (let i = 0; i < neg.length; i++) {
       const a = neg[i];
-      let sim = features.similarity(v, a.v, simWeights);
+      let sim = alike[at + pos.length + i];
       // an anchor with a floor (a "Not for me", person.js) repels only what is
       // actually like it
       if (a.simFloor) sim = Math.max(0, (sim - a.simFloor) / (1 - a.simFloor));
@@ -146,6 +140,7 @@ const rerankSteps = function* (scored, { size = 16, pool = 120, lambdaDiv = 0.25
     if (cands.length >= pool) break;
   }
   if (!cands.length) return [];
+  const vectors = cands.map((s) => s.c.v);
   const top = cands[0].score || 1;
   const picked = [];
   const franchises = new Map();
@@ -193,11 +188,7 @@ const rerankSteps = function* (scored, { size = 16, pool = 120, lambdaDiv = 0.25
       for (const g of gs) counts[g] = (counts[g] || 0) + 1 / gs.length;
       countTotal += 1;
     }
-    for (let i = 0; i < cands.length; i++) {
-      if (taken[i]) continue;
-      const sim = features.similarity(cands[i].c.v, s.c.v, simWeights);
-      if (sim > maxSim[i]) maxSim[i] = sim;
-    }
+    features.similarities([s.c.v], vectors, simWeights).forEach((sim, i) => { if (sim > maxSim[i]) maxSim[i] = sim; });
     yield;
   }
   return picked;
@@ -483,6 +474,6 @@ const rowSteps = function* (model, cands, opts = {}) {
 const buildRows = (...args) => slices.finish(rowSteps(...args));
 
 module.exports = {
-  scoreAll, rerank, recommend, buildRows, rowSteps, genreMix, klDivergence,
+  scoreSteps, scoreAll, rerank, recommend, buildRows, rowSteps, genreMix, klDivergence,
   W_TASTE, MIX, COLD_MASS, TURN_DAYS, turnOf,
 };

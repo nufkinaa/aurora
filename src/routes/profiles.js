@@ -9,6 +9,7 @@ const authz = require("../lib/authz");
 const authlimit = require("../lib/authlimit");
 const { deviceWord } = require("../lib/util");
 const { viewerOf } = require("../lib/viewer");
+const { wallOf } = require("../lib/wallclock");
 
 const router = express.Router();
 // Imports that have to stay inside functions (circular), asked for once instead of
@@ -18,6 +19,7 @@ const authmodeLib = lazy(require, "../lib/authmode");
 const smartdlLib = lazy(require, "../media/smartdl");
 const untouchedLib = lazy(require, "../media/untouched");
 const sessionsLib = lazy(require, "../lib/sessions");
+const downloadsLib = lazy(require, "../media/downloads");
 const apiRoutes = lazy(require, "./api");
 
 // Who is on the other end of this request — used for the per-profile device log
@@ -28,8 +30,11 @@ const whoIs = (req) => ({
 });
 
 // A guess at a profile's password counts for its address and for the profile
-// (lib/authlimit.js, the same windows as routes/auth.js).
-const unlockKeys = (req, id) => ["unlock:" + realtime.clientIp(req), "unlock:p:" + id];
+// (lib/authlimit.js, the same windows as routes/auth.js; profiles.gotInFrom).
+const unlockKeys = (req, id) => {
+  const ip = realtime.clientIp(req);
+  return ["unlock:" + ip, ...(profiles.gotInFrom(id, ip) ? [] : ["unlock:p:" + id])];
+};
 const wrongPassword = (r) => r.error === "wrong password";
 
 // Gate for a protected profile's data: profiles with a password require a valid
@@ -107,6 +112,7 @@ router.post("/api/profiles/:id/unlock", async (req, res) => {
   try {
     const raw = profiles.list().find((x) => x.id === req.params.id);
     if (raw) signin = authz.wallSession(req, res, raw, { ...whoIs(req), via: "unlock" });
+    if (signin) sessionsLib().holdToken(signin.session, result.token);
   } catch {}
   res.json({ ...result, ...signin });
 });
@@ -139,19 +145,20 @@ router.post("/api/profiles/:id/password", gate, async (req, res) => {
     return res.status(429).json({ error: "too many attempts — try again in a few minutes" });
   }
   const due = profiles.resetDue(id);
-  const result = await authlimit.guess(keys, () => profiles.setPassword(id, newPassword || "", currentPassword || ""), wrongPassword);
+  const result = await authlimit.guess(keys, () => profiles.setPassword(id, newPassword || "", currentPassword || "", { but: req.get("X-Profile-Token") }), wrongPassword);
   if (result.error) {
     return res.status(result.error === "not found" ? 404 : result.code ? 400 : 401).json(result);
   }
+  require("../lib/pwreset").closeAllFor(id); // (a link, a code, a request to the admin: as in /api/auth/password)
   if (due) return res.json({ ...result, ...require("../lib/resetgate").finish(req, res, id) });
-  // Every other BROWSER that was kept signed in asks for the new password (the apps
-  // keep their sign-in); this device goes on, with a new unlock in place of the one
-  // the change ended.
-  const me = authz.sessionFor(req);
-  sessionsLib().revokeAllExcept(id, me && me.profile.id === id ? me.sessionKey : null, { web: true });
-  const { clientId } = req.body || {}; // (a page that does not say which it is would put itself out)
-  if (clientId) require("../lib/resetgate").tellSignedOut(id, clientId, { web: true });
-  res.json({ ...result, ...(newPassword ? { token: profiles.issueToken(id) } : {}) });
+  // Every other device, TVs and phones too, asks for the new password; this one goes on, with a
+  // new unlock in place of the one the change ended. (Taken away: the profile stands open to all.)
+  const s = authz.sessionFor(req);
+  const mine = s && s.profile.id === id ? s.sessionKey : null;
+  if (newPassword) sessionsLib().revokeAllExcept(id, mine);
+  const { clientId } = req.body || {}; // (a page with an unlock alone that does not say which it is would put itself out)
+  if (newPassword && (clientId || mine || authz.appKind(req) !== "web")) require("../lib/resetgate").tellSignedOut(id, { except: clientId, req });
+  res.json({ ...result, ...(newPassword ? { token: authz.tokenFor(req, id) } : {}) });
 });
 
 // Asking for a profile does NOT create one: anyone who can reach the gate can post
@@ -173,7 +180,7 @@ router.post("/api/profiles", async (req, res) => {
   }
   const realName = typeof body.realName === "string" ? body.realName.trim() : "";
   if (realName.length < 2) {
-    return res.status(400).json({ error: `${config.ADMIN_NAME} needs your real name — mysteries don't get approved.` });
+    return res.status(400).json({ error: "The admin needs your real name — mysteries don't get approved." });
   }
   const result = await profiles.requestProfile({
     name: body.name,
@@ -203,6 +210,7 @@ router.post("/api/profiles/:id/email", gate, (req, res) => {
 router.put("/api/profiles/:id", gate, (req, res) => {
   const p = profiles.update(req.params.id, req.body || {});
   if (!p) return res.status(404).json({ error: "Not found" });
+  if (p.error) return res.status(400).json(p);
   // A setting changed: this person's other devices read the profile again. Only the id
   // goes out; each device asks for the record itself.
   if (req.body && req.body.prefs && typeof req.body.prefs === "object") {
@@ -223,11 +231,9 @@ const kidsRules = require("../lib/kids");
 // address: a child hammering the pad on the tablet does not lock the parents' phones
 // out.
 const pinAttempt = async (ip, pin) => {
-  const { tooMany, recordFail } = require("./auth")._internals;
   const key = "kidspin:" + ip;
-  if (tooMany(key)) return { status: 429, error: "too many attempts — try again in a few minutes" };
-  if (await profiles.verifyKidsPin(typeof pin === "string" ? pin : "")) return { ok: true };
-  recordFail(key);
+  if (authlimit.tooMany(key)) return { status: 429, error: "too many attempts — try again in a few minutes" };
+  if (await authlimit.guess([key], () => profiles.verifyKidsPin(typeof pin === "string" ? pin : ""), (right) => !right)) return { ok: true };
   return { status: 401, error: "That's not the PIN.", wrongPin: true };
 };
 
@@ -302,14 +308,15 @@ router.post("/api/kids/enter", async (req, res) => {
   const id = String((req.body || {}).profile || "");
   const k = profiles.kidsOf(id);
   if (!k) return res.status(400).json({ error: "not a kids profile" });
-  const cur = liveLock(req);
+  const lock = liveLock(req);
+  const cur = lock || kidsSession(req); // (signed in as one, from another device's switch: no lock here)
   if (cur && cur.profile !== id && k.maxAge > cur.maxAge && (canLeave(cur.profile) || profiles.kidsPinSet())) {
     const r = await passAttempt(req, cur.profile, (req.body || {}).pin);
     if (!r.ok) return res.status(r.status).json({ error: r.error, pinRequired: true });
   }
   // re-entering the same profile keeps the original stamp (see resolveKids:
   // the stamp is compared with sign-ins made after it)
-  const at = cur && cur.profile === id ? (kidsRules.readLock(req) || {}).at : Date.now();
+  const at = lock && lock.profile === id ? kidsRules.readLock(req).at : Date.now();
   // (back inside a kids profile: the "left it" mark of an earlier PIN goes)
   res.setHeader("Set-Cookie", [kidsRules.lockCookie(id, { secure: authz.isHttps(req), at }), kidsRules.clearRelease()]);
   res.json({ ok: true, lock: { profile: id, maxAge: k.maxAge } });
@@ -612,12 +619,14 @@ router.post("/api/profiles/:id/progress", gate, (req, res) => {
     const watched =
       typeof req.body.finished === "boolean" ? req.body.finished : duration > 0 && position / duration > 0.95;
     profiles.markProgress(req.params.id, [markEntry({ itemId, watched, duration, item })]);
+    realtime.homeMoved(req.params.id, viewerOf(req));
     return res.json({ ok: true });
   }
   // the row before this save: did this one PLAY? (media/untouched.js: the admin's
   // "nobody watched for 45 days" counts real play only, not opening)
-  const prevRow = (profiles.getProgress(req.params.id) || {})[itemId];
+  const prevRow = (profiles.getProgress(req.params.id) || {})[itemId] || null;
   const prev = prevRow ? { position: prevRow.position, finished: !!prevRow.finished } : null;
+  const stood = profiles.homeStage(req.params.id, itemId, prevRow);
   // `at`: when a late save (a queued offline one) was really made; `undo`:
   // the Undo of a ✕ on Continue Watching (profiles.setProgress)
   const at = typeof req.body.at === "number" && Number.isFinite(req.body.at) && req.body.at > 0 ? req.body.at : null;
@@ -626,13 +635,16 @@ router.post("/api/profiles/:id/progress", gate, (req, res) => {
   // (older than what the history holds: nothing was written, and nothing downstream is told)
   if (saved === false) return res.json({ ok: true, stale: true });
   res.json({ ok: true });
-  // (begun, or seen to the end: the only saves that change what a Home holds)
-  if (!prev || prev.finished !== (duration > 0 && position / duration > 0.95)) realtime.homeMoved(req.params.id, viewerOf(req));
+  // (begun, really watched, over, or gone on with: the only saves that change what a Home holds)
+  const row = profiles.getProgress(req.params.id)[itemId];
+  if (stood !== profiles.homeStage(req.params.id, itemId, row) || profiles.takenUpAgain(req.params.id, prevRow, row)) realtime.homeMoved(req.params.id, viewerOf(req));
   untouchedLib().notePlay(req.params.id, itemId, prev, position, item);
   // a title with no Hebrew subtitles played by somebody who watches with Hebrew ones:
   // one is translated (media/subai.js; only with an AI key, and a title is queued
   // once)
   try { require("../media/subai").played(req.params.id, itemId); } catch {}
+  // …and one that had only just landed is "ready to watch" no more
+  downloadsLib().played(itemId, profiles.list().find((p) => p.id === req.params.id));
   // Most of the way through an episode? Queue the next one (media/smartdl.js).
   // After the response, never on its critical path.
   smartdlLib()
@@ -707,16 +719,21 @@ router.get("/api/profiles/:id/watch-history", gate, (req, res) => {
   res.json({ items: items.slice(0, n), movies: items.length - shows, shows, ...love, sec: Math.round(telemetry.secondsOf(me)) });
 });
 router.delete("/api/profiles/:id/watch-history", gate, notAChild, (req, res) => {
-  res.json({ ok: true, removed: profiles.forgetHistory(req.params.id) });
+  const removed = profiles.forgetHistory(req.params.id);
+  realtime.homeMoved(req.params.id, viewerOf(req));
+  res.json({ ok: true, removed });
 });
 router.delete("/api/profiles/:id/watch-history/:key", gate, notAChild, (req, res) => {
   if (badItemId(req.params.key)) return res.status(400).json({ error: "key required" });
-  res.json({ ok: true, removed: profiles.forgetHistory(req.params.id, req.params.key) });
+  const removed = profiles.forgetHistory(req.params.id, req.params.key);
+  realtime.homeMoved(req.params.id, viewerOf(req));
+  res.json({ ok: true, removed });
 });
 
 // What this person reported and the admin has closed since: each is told once.
 router.post("/api/profiles/:id/reports/told", gate, (req, res) => {
-  res.json({ reports: require("./reports").tell(req.params.id) });
+  // (in Children mode only the child's own: it would read the parent's words, and the parent never)
+  res.json({ reports: require("./reports").tell(req.params.id, profiles.childSince(req.params.id)) });
 });
 
 router.post("/api/profiles/:id/watchlist", gate, (req, res) => {
@@ -765,8 +782,16 @@ router.post("/api/profiles/:id/upnext-dismiss", gate, (req, res) => {
   res.json({ ok: true });
 });
 
+// `?has=<id>&imdb=<tt…>`: is this title on it. `?slim=1`: cards, and of a show's episodes only which there
+// are (My List says what is watched to the end). Without either: whole items, for the website and older apps.
 router.get("/api/profiles/:id/watchlist", gate, (req, res) => {
-  res.json({ items: profiles.watchlistItems(req.params.id) });
+  const items = profiles.watchlistItems(req.params.id);
+  const { has, imdb, slim } = req.query;
+  if (has || imdb) return res.json({ on: items.some((i) => i.id === has || (!!imdb && i.imdbId === imdb)) });
+  if (slim !== "1") return res.json({ items });
+  const { tvStrip } = apiRoutes()._internals;
+  const which = (s) => ({ number: s.number, episodes: s.episodes.map((e) => ({ id: e.id, episode: e.episode })) });
+  res.json({ items: items.map((i) => (i.seasons ? { ...tvStrip(i), seasons: i.seasons.map(which) } : tvStrip(i))) });
 });
 
 // ---------- custom avatar image ----------
@@ -987,10 +1012,11 @@ router.post("/api/profiles/:id/taste/answer", gate, (req, res) => {
   });
 });
 
-// Aurora Wrapped: this profile's viewing, aggregated from the telemetry sessions (a
-// ring buffer, so the payload carries `since` and the UI never pretends it is a full
-// year), plus started/finished counts from progress and best-effort genres through
-// the library.
+// Aurora Wrapped: this profile's viewing in the year the apps name, aggregated from the
+// telemetry sessions (a ring buffer, so the payload carries `since` and the UI never
+// pretends it is a full year), plus started/finished counts from progress and best-effort
+// genres through the library. ?tz= (an IANA zone): the hours, the days and the year are
+// the asking device's; left out, the server's.
 router.get("/api/profiles/:id/wrapped", gate, (req, res) => {
   const p = profiles.list().find((x) => x.id === req.params.id);
   // genres: match the watched titles against the library, weight by seconds. A title
@@ -1013,7 +1039,9 @@ router.get("/api/profiles/:id/wrapped", gate, (req, res) => {
     }
     return fits.get(name);
   });
-  const w = telemetry.wrappedFor(p, allows);
+  const wall = wallOf(req.query.tz);
+  const year = telemetry.wrapYear(wall);
+  const w = telemetry.wrappedFor(p, allows, { wall, year });
   if (w.empty) return res.json({ empty: true });
   const genreSec = new Map();
   for (const t of w.titlesFull || []) {
@@ -1042,11 +1070,16 @@ router.get("/api/profiles/:id/wrapped", gate, (req, res) => {
     .map(([name, sec]) => ({ name, sec }));
   delete w.titlesFull;
 
-  // commitment issues: how many shows were started vs actually finished
+  // commitment issues: how many shows were started vs actually finished, that year
   const progress = profiles.getProgress(req.params.id);
+  const may = apiRoutes()._internals.mayFor(child);
+  const streams = profiles.getStreamItems(req.params.id);
   let started = 0;
   let finished = 0;
-  for (const row of Object.values(progress)) {
+  for (const [id, row] of Object.entries(progress)) {
+    // (marked by hand and never played: the day it was marked)
+    if (wall(row.updatedAt || row.markedAt || 0).getUTCFullYear() !== year) continue;
+    if (may && !may(scanner.findById(id) || { ...streams[id], id })) continue;
     if (row.finished) finished++;
     else if (row.position > 0) started++;
   }
@@ -1057,7 +1090,7 @@ router.get("/api/profiles/:id/wrapped", gate, (req, res) => {
   // Children-mode accounts are not in the field, nor is anyone under an hour.
   try {
     if (!profiles.kidsOf(p.id)) {
-      const rows = profiles.list().filter((x) => !profiles.kidsOf(x.id)).map((x) => ({ id: x.id, sec: telemetry.secondsOf(x) }));
+      const rows = profiles.list().filter((x) => !profiles.kidsOf(x.id)).map((x) => ({ id: x.id, sec: telemetry.secondsOf(x, undefined, year) }));
       // (this person's own seconds are the ones just counted: the place always agrees with the hours shown)
       const mine = rows.find((r) => r.id === p.id);
       if (mine) mine.sec = w.totalSec;
@@ -1093,6 +1126,7 @@ router.post("/api/profiles/:id/follow", gate, (req, res) => {
   if (on !== false) {
     const m = discoverLib().metaCached("series", imdbId) || {};
     profiles.toggleWatchlist(req.params.id, { stream: true, imdbId, type: "show", title: m.title || String(title || "").slice(0, 120), poster: m.poster || null, year: m.year || null }, true);
+    realtime.homeMoved(req.params.id, viewerOf(req));
   }
   res.json({ ok: true, follows: on !== false ? [imdbId] : [] });
 });
@@ -1169,9 +1203,10 @@ router.get("/api/push/key", (req, res) => res.json({ publicKey: push.publicKey()
 router.post("/api/profiles/:id/push", gate, (req, res) => {
   const b = req.body || {};
   if (b.on === false) return res.json(push.unsubscribe(String(b.endpoint || "")));
-  const r = push.subscribe(req.params.id, String(b.endpoint || ""), req.headers["user-agent"], req.headers.origin);
+  const s = authz.sessionFor(req); // (where faces are picked freely it may be somebody else's)
+  const r = push.subscribe(req.params.id, String(b.endpoint || ""), req.headers["user-agent"], req.headers.origin, s && s.profile.id === req.params.id ? s.sessionKey : null);
   if (r.error) return res.status(400).json(r);
-  if (b.test) push.send(req.params.id, { title: "Aurora", body: "Notifications are on for this device.", url: "/", tag: "aurora-test" });
+  if (b.test) push.sendToKey(req.params.id, push.keyOf(b.endpoint), { title: "Aurora", body: "Notifications are on for this device.", url: "/", tag: "aurora-test" });
   res.json({ ...r, devices: push.countFor(req.params.id) });
 });
 router.get("/api/push/pending", (req, res) => {
@@ -1190,15 +1225,18 @@ router.post("/api/profiles/:id/signout-everywhere", gate, async (req, res) => {
   if (guarded) return res.status(guarded.status).json(guarded.body);
   const sessions = sessionsLib();
   const mine = authz.sessionFor(req);
+  // Remembered as ended (as in admin.js kickProfile), or a TV that was asleep goes on as a
+  // visitor where faces are picked freely. A profile without a password opens for anybody.
+  const remember = profiles.isProtected(id);
   let ended = 0;
   for (const row of sessions.listFor(id)) {
     if (mine && row.key === mine.sessionKey) continue;
-    sessions.revoke(row.key);
+    sessions.revoke(row.key, { remember });
     ended++;
   }
-  profiles.revokeTokensFor(id);
-  const told = require("../lib/resetgate").tellSignedOut(id, (req.body || {}).clientId);
-  res.json({ ok: true, ended, told, token: profiles.issueToken(id) });
+  profiles.revokeTokensFor(id, { remember, but: req.get("X-Profile-Token") });
+  const told = require("../lib/resetgate").tellSignedOut(id, { except: (req.body || {}).clientId, req });
+  res.json({ ok: true, ended, told, token: authz.tokenFor(req, id) });
 });
 
 // Test-only: the PIN attempt limiter (test/kids.test.js).

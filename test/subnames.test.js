@@ -48,6 +48,19 @@ test("a region or script in the title is kept; boilerplate and group names are n
   assert.equal(label("eng", "GalaxyRG - Inception.2010.1080p"), "English");
 });
 
+test("a title that says what the track is NOT; the hard of hearing; the region in the track's own language", () => {
+  const of = (title) => n.subtitleName({ language: "eng", title }, null, 0);
+  for (const t of ["English (Non-SDH)", "English [non-forced]", "Not Forced", "Non-SDH"]) assert.deepEqual(of(t), { label: "English", lang: "en", forced: false, sdh: false, commentary: false }, t);
+  for (const t of ["English (Hard of Hearing)", "English for the hearing impaired", "English for the Deaf", "English for the deaf and hard of hearing"]) assert.deepEqual(of(t), { label: "English (SDH)", lang: "en", forced: false, sdh: true, commentary: false }, t);
+  assert.equal(label("spa", "Español (Latinoamérica)"), "Spanish (Latinoamérica)");
+  assert.equal(label("spa", "Español (España)"), "Spanish (España)");
+  assert.equal(label("por", "Português (Brasil)"), "Portuguese (Brasil)");
+  assert.equal(label("fre", "Français (Canada)"), "French (Canada)");
+  assert.equal(label("spa", "Latin American Spanish"), "Spanish (Latin American)");
+  assert.equal(label("por", "POR (Brazil)"), "Portuguese (Brazil)");
+  assert.equal(n.audioName({ language: "spa", title: "Español (Latinoamérica)" }).region, "latinoamérica");
+});
+
 test("no tag: the title is read for a language, else the text's own language, else an honest unknown", () => {
   assert.equal(label(null, "Hebrew"), "Hebrew");
   assert.equal(label("und", null, {}, { lang: "heb" }), "Hebrew");
@@ -87,6 +100,9 @@ test("scripts are told by their letters", () => {
   assert.equal(n.detectLanguage(repeat("مرحبا كيف حالك؟ أنا بخير شكرا جزيلا لك.")).lang, "ara");
   assert.equal(n.detectLanguage(repeat("Привет, как дела? Мы были здесь вчера, ты это знаешь.")).lang, "rus");
   assert.equal(n.detectLanguage(repeat("Привіт, як справи? Ми були тут вчора, і ти це знаєш.")).lang, "ukr");
+  assert.equal(n.detectLanguage(repeat("Не знам, јас ќе дојдам утре. Ова е мојата куќа, меѓу луѓето.")).lang, "mac");
+  assert.equal(n.detectLanguage(repeat("Не знам о чему причаш. Где је он? Био је овде синоћ, љубав је ту.")).lang, "srp");
+  assert.equal(n.detectLanguage(repeat("Я не ведаю, што рабіць. Дзе ён быў учора ўвечары? У нас няма часу.")).lang, "bel");
   assert.equal(n.detectLanguage(repeat("Γεια σου, τι κάνεις; Είμαι καλά, ευχαριστώ πολύ.")).lang, "gre");
   assert.equal(n.detectLanguage(repeat("こんにちは、元気ですか？私は元気です、ありがとう。")).lang, "jpn");
   assert.equal(n.detectLanguage(repeat("안녕하세요, 잘 지내세요? 저는 잘 지내요, 감사합니다.")).lang, "kor");
@@ -120,6 +136,10 @@ test("too little text, or no clear winner, is no answer at all", () => {
 test("sound descriptions make a track SDH; a song mark alone does not", () => {
   const sdh = ["[door slams]", "JOHN: Where were you?", "(sighs)", "I was out.", "[phone ringing]", "Fine."];
   assert.ok(n.sdhShare(sdh) >= 0.1);
+  // small letters in round brackets, as Prime Video writes them
+  assert.ok(n.sdhShare(["(sighs)", "I was out.", "(door closes)", "Fine."]) >= 0.1);
+  assert.ok(n.sdhShare(["(вздыхает)", "Где ты был?", "(стук в дверь)", "Хорошо."]) >= 0.1);
+  assert.equal(n.sdhShare(["(فرهاد)", "کجا بودی؟", "In 1999 (B.C.)", "Fine."]), 0);
   const plain = ["Where were you?", "I was out.", "♪ la la la ♪", "Fine.", "Okay.", "Let's go."];
   assert.ok(n.sdhShare(plain) < 0.1);
 });
@@ -137,4 +157,71 @@ test("audio tracks that are not the film's own sound, and which of two dubs in o
   assert.equal(of("Surround 5.1").side, undefined);
   assert.equal(audioName({ language: "spa", title: "Latin American Spanish" }).region, "latin american");
   assert.equal(of("English").region, undefined);
+});
+
+test("a title that is a sentence, not a tag, names no language: 'Ice Age' is not Icelandic", () => {
+  for (const t of ["Ice Age", "It (2017)", "No Time to Die", "In English", "Mr Bean", "Ben-Hur", "El Camino"]) assert.equal(n.normLang(t), null, t);
+  // …and is not taken for one, so that its text is read
+  assert.equal(label(null, "Ice Age", {}, { lang: "eng" }), "English");
+  for (const [t, name] of [["he-IL", "Hebrew"], ["he forced", "Hebrew"], ["It 5.1", "Italian"], ["no", "Norwegian"], ["be-BY", "Belarusian"], ["Rus Dub, Blu-ray CEE", "Russian"], ["ENG BluRay", "English"], ["Spanish (Latin America)", "Spanish"]]) {
+    assert.equal((n.normLang(t) || {}).name, name, t);
+  }
+  assert.equal(label(null, "he.sdh"), "Hebrew (SDH)");
+});
+
+test("a code and then the language's own name: 'HE Hebrew', 'DE - Deutsch', 'HI (Hindi)'", () => {
+  for (const [t, code] of [["HE Hebrew", "he"], ["he - Hebrew", "he"], ["DE - Deutsch", "de"], ["IT Italiano", "it"], ["HI (Hindi)", "hi"], ["DA - Dansk", "da"], ["fin Finnish", "fi"], ["EL Greek 5.1", "el"], ["IT Dolby Digital Plus 5.1", "it"], ["EN Atmos", "en"]]) {
+    assert.equal(n.subtitleName({ language: null, title: t }, null, 0).lang, code, t);
+    assert.equal(n.audioName({ language: null, title: t }).lang, code, t);
+  }
+});
+
+test("an untagged track says its language wherever the title names it, and the players can choose it", () => {
+  for (const [t, code] of [["British English", "en"], ["[English]", "en"], ["Forced ENG", "en"], ["AC3 5.1 ITA", "it"], ["DUB (RUS)", "ru"], ["Canadian French", "fr"], ["Simplified Chinese", "zh"], ["Latin American Spanish", "es"], ["En Español", "es"], ["Latino 5.1", "es"], ["日本語", "ja"], ["Українська", "uk"]]) {
+    assert.equal(n.audioName({ language: "und", title: t }).lang, code, t);
+    assert.equal(n.subtitleName({ language: null, title: t }).lang, code, t);
+  }
+  // a film's name is still no language
+  for (const t of ["The English Patient", "Johnny English", "The Danish Girl", "Lost in Translation"]) assert.equal(n.audioName({ title: t }).lang, null, t);
+
+  const { audioTracksOf } = require("../src/media/scanner");
+  const [ru, en, tagged] = audioTracksOf({ audioStreams: [{ index: 0, language: "und", title: "Russian Dub" }, { index: 1, language: null, title: "Original English" }, { index: 2, language: "heb", title: "English" }] });
+  assert.deepEqual([ru.language, en.language, tagged.language], ["ru", "en", "heb"]);
+});
+
+test("a track its title names is not read again off its text (a whole pass over the film)", () => {
+  const { unnamedTracks } = require("../src/media/sublang");
+  const of = (title) => unnamedTracks({ subtitleStreams: [{ index: 3, text: true, language: "und", title }] }).length;
+  assert.deepEqual(["[English]", "Forced English", "English.SDH", "Ice Age", "Track 2", null, "English (Kametsu)", "French.Kiss.1995.720p.WEB-DL", "French Kiss 1995 720p"].map(of), [0, 0, 0, 1, 1, 1, 0, 1, 1]);
+});
+
+test("forced, for the hard of hearing and commentary in the track's own language", () => {
+  const of = (language, title) => { const x = n.subtitleName({ language, title }, null, 0); return `${x.lang}${x.forced ? " forced" : ""}${x.sdh ? " sdh" : ""}${x.commentary ? " commentary" : ""}`; };
+  for (const [tag, title, want] of [
+    ["rus", "Форсированные", "ru forced"], ["rus", "форсированные (iTunes)", "ru forced"], ["rus", "Надписи", "ru forced"], ["rus", "Полные", "ru"], ["rus", "Для глухих и слабослышащих", "ru sdh"], ["rus", "Комментарии режиссёра", "ru commentary"],
+    ["heb", "עברית מאולצות", "he forced"], ["heb", "עברית לכבדי שמיעה", "he sdh"],
+    ["fre", "Français forcé", "fr forced"], ["fre", "Français (Forcés)", "fr forced"], ["fre", "Pour sourds et malentendants", "fr sdh"],
+    ["ita", "Forzati", "it forced"], ["spa", "Español (forzados)", "es forced"], ["ger", "Deutsch für Hörgeschädigte", "de sdh"], ["eng", "English_SDH", "en sdh"], ["eng", "English (Force)", "en forced"],
+  ]) assert.equal(of(tag, title), want, title);
+  // so that a Russian speaker's film does not start with the ten lines of the signs
+  const tracks = ["Форсированные", "Полные"].map((title) => n.subtitleName({ language: "rus", title }, null, 0));
+  assert.deepEqual(tracks.map((t) => t.label), ["Russian (Forced)", "Russian"]);
+});
+
+test("a release's own name as a track's title says nothing of the track", () => {
+  const of = (language, title) => n.subtitleName({ language, title }, null, 0);
+  for (const title of ["GalaxyRG - Star.Wars.The.Force.Awakens.2015.1080p", "Signs.2002.1080p.BluRay.x264", "The Force Awakens"]) assert.deepEqual(of("eng", title), { label: "English", lang: "en", forced: false, sdh: false, commentary: false }, title);
+  assert.equal(of(null, "French.Kiss.1995.720p.WEB-DL").lang, null, "…and is no language");
+  assert.equal(of("eng", "Signs.2002.1080p.BluRay.Forced").forced, true, "(behind the year it does)");
+  assert.equal(n.audioName({ language: "eng", title: "The.Score.2001.1080p.BluRay.x264" }).side, undefined, "the film's own sound, not its music alone");
+});
+
+test("two sound tracks of one language are told apart, and the format of the sound is no part of the name", () => {
+  const of = (language, title) => { const x = n.audioName({ language, title }); return x.label + (x.side ? " (side)" : ""); };
+  for (const [tag, title, want] of [
+    ["spa", "Castellano AC3 5.1", "Spanish · Castellano"], ["spa", "Latino AC3 5.1", "Spanish · Latino"], ["por", "Português (Brasil) DDP5.1", "Portuguese · Brasil"],
+    ["eng", "English Dolby Digital 5.1", "English"], ["eng", "English TrueHD Atmos 7.1", "English"], ["eng", "English (UK) 5.1", "English · UK"], ["jpn", "Japanese 2.0 FLAC", "Japanese"],
+    ["eng", "Audio Description", "English · Audio Description (side)"], ["fre", "Français (Audiodescription)", "French · Audiodescription (side)"], ["ger", "Audiodeskription", "German · Audiodeskription (side)"], ["rus", "Тифлокомментарий", "Russian · Тифлокомментарий (side)"],
+    ["eng", "Isolated Score 5.1", "English · Isolated Score (side)"], ["eng", "Commentary with the score's composer", "English · Commentary (side)"], ["rus", "Комментарии режиссёра", "Russian · Commentary (side)"],
+  ]) assert.equal(of(tag, title), want, title);
 });

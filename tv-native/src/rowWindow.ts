@@ -18,6 +18,8 @@ export type RowGeom = {
 };
 
 export type Dir = 1 | -1;
+/** Cards [from, to). */
+export type Win = {from: number; to: number};
 /** Cards kept beyond the last visible one: `lead` in the direction of travel,
  *  `trail` behind it. */
 export type Margins = {lead: number; trail: number};
@@ -68,7 +70,7 @@ export function visibleRange(f: number, n: number, g: RowGeom): {first: number; 
 }
 
 /** The mounted slice [from, to) for focus on `f`, travelling `dir`. */
-export function rowWindow(f: number, dir: Dir, n: number, g: RowGeom, m: Margins = MARGINS): {from: number; to: number} {
+export function rowWindow(f: number, dir: Dir, n: number, g: RowGeom, m: Margins = MARGINS): Win {
   const v = visibleRange(f, n, g);
   const before = dir > 0 ? m.trail : m.lead;
   const after = dir > 0 ? m.lead : m.trail;
@@ -76,37 +78,35 @@ export function rowWindow(f: number, dir: Dir, n: number, g: RowGeom, m: Margins
 }
 
 /** A shelf nobody has focused yet: exactly what shows, no margin. */
-export function restWindow(n: number, g: RowGeom): {from: number; to: number} {
+export function restWindow(n: number, g: RowGeom): Win {
   const v = visibleRange(0, n, g);
   return {from: v.first, to: v.last + 1};
 }
 
 /** The cards whose pictures are worth fetching before they are mounted: the
  *  next `count` beyond the window in the direction of travel. */
-export function aheadOf(win: {from: number; to: number}, dir: Dir, n: number, count: number): number[] {
+export function aheadOf(win: Win, dir: Dir, n: number, count: number): number[] {
   const out: number[] = [];
   if (dir > 0) for (let i = win.to; i < Math.min(n, win.to + count); i++) out.push(i);
   else for (let i = win.from - 1; i >= Math.max(0, win.from - count); i--) out.push(i);
   return out;
 }
 
-// While the shelf is still sliding: under a held key the slide runs several cards behind focus, so
-// nothing mounted is let go (the window only grows) until the remote has been still for SETTLE_MS.
-// HELD_MAX bounds it: the cards furthest behind go first.
-export const SETTLE_MS = 700;
-const HELD_MAX = 30;
-export function heldWindow(
-  prev: {from: number; to: number},
-  next: {from: number; to: number},
-  dir: Dir,
-  max: number = HELD_MAX,
-): {from: number; to: number} {
-  let from = Math.min(prev.from, next.from);
-  let to = Math.max(prev.to, next.to);
-  if (to - from > max) {
-    // never cut into what the new focus needs
-    if (dir > 0) from = Math.min(next.from, to - max);
-    else to = Math.max(next.to, from + max);
-  }
-  return {from, to};
-}
+// Under a held key (15 moves a second, KeyRepeatGate.kt) the slide runs up to four cards behind focus: so many
+// cards past the window stay mounted. One further behind cannot be seen, and its slot takes the next card.
+const TRAILS = 3;
+export const heldWindow = (prev: Win, next: Win): Win => ({
+  from: Math.max(Math.min(prev.from, next.from), next.from - TRAILS),
+  to: Math.min(Math.max(prev.to, next.to), next.to + TRAILS),
+});
+
+/** Where focus is on a shelf, which way it went, and what was mounted before. Null: it has not been here yet. */
+export type At = {f: number; dir: Dir; m: Margins; was: Win} | null;
+/** The cards mounted, on a shelf that may have become longer or shorter meanwhile. */
+export const mountedAt = (at: At, n: number, g: RowGeom): Win => {
+  if (!at || !n) return restWindow(n, g);
+  const w = heldWindow(at.was, rowWindow(Math.min(at.f, n - 1), at.dir, n, g, at.m));
+  return {from: w.from, to: Math.min(w.to, n)};
+};
+export const moved = (at: At, f: number, dir: Dir, m: Margins, n: number, g: RowGeom): At =>
+  at && at.f === f && at.dir === dir && at.m === m ? at : {f, dir, m, was: mountedAt(at, n, g)};

@@ -709,6 +709,7 @@ const live = {
   last: null, // { at, ok, name?, error?, warnings?, removed? }
   checks: null, // "path|size|mtime" -> { ok, error, files, version, at } (checkOf)
   checking: new Map(), // the same key -> the check under way
+  patience: { times: 6, gapMs: 10 * 1000 }, // for a drive that does not answer (silent)
 };
 
 const liveOpts = () => {
@@ -727,12 +728,22 @@ const liveOpts = () => {
   };
 };
 
+// A network place is known by its name and never asked: a dead one would hold the event
+// loop, and everybody's film, for 21 seconds (Windows) or for good (NFS).
+const netKey = (p) => {
+  const root = path.parse(path.resolve(p)).root.toLowerCase();
+  if (root.startsWith("\\\\")) return `root:${root}`;
+  const on = require("./drives").onPath(p);
+  return on && on.network ? `net:${on.drive.id}` : null;
+};
 // Do the data folder and the backup folder sit on the same volume? (Then the backup
 // does not survive the disk.) null when it can't be told. By the device id the OS
 // gives a folder, so another mount of the same tree is another volume; where it
 // gives none, Windows paths fall back to the drive letter or \\server\share. `deps`
 // is for tests: { stat: (p) => ({ dev }), exists: (p) => bool, platform }.
 const volumeKey = (p, deps = {}) => {
+  const net = deps.stat ? null : netKey(p);
+  if (net) return net;
   const exists = deps.exists || fs.existsSync;
   const stat = deps.stat || fs.statSync;
   const platform = deps.platform || process.platform;
@@ -763,6 +774,24 @@ const tellHealth = (fn) => { try { fn(require("./health")); } catch {} };
 // (the healer remembers what it saw of the backups for ten minutes)
 const lookAgain = () => { try { require("./healer").forget("backups"); } catch {} };
 
+// Is `dir` on a drive that does not answer (a NAS that is switched off)? Asked before a
+// backup goes there: the copying would wait for ever, and with it every later backup and
+// the daily round. One that is only slow, or starting again, has a minute.
+const silent = async (dir) => {
+  for (let i = 1; ; i++) {
+    const o = await require("./drives").confirm(dir);
+    if (!o || !o.network || o.answering) return false;
+    if (i >= live.patience.times) return true;
+    await new Promise((r) => setTimeout(r, live.patience.gapMs));
+  }
+};
+const SILENT = "its drive does not answer";
+const mirrorFailed = (dir, error) => {
+  console.error(`[backup] the copy to the second location failed (${dir}): ${error}`);
+  tellHealth((h) => h.raise("backup-mirror", "warn",
+    `The backup was made, but its copy to the second location (${dir}) failed: ${error}. Until that folder is reachable again the backups exist only beside the data.`, "Backups"));
+};
+
 // Snapshot the live data folder now. `prune: true` also applies retention, unless
 // the snapshot carries warnings: an older one may then hold the last good copy.
 const createNow = ({ prune: doPrune = true } = {}) => {
@@ -771,6 +800,7 @@ const createNow = ({ prune: doPrune = true } = {}) => {
     const config = require("../config");
     const opts = liveOpts();
     try {
+      if (await silent(opts.backupDir)) throw new Error(SILENT);
       // Stores save 1.5 s after a change: write the pending ones first, so the snapshot
       // holds what the server knows.
       await require("./jsonstore").writePending();
@@ -785,6 +815,12 @@ const createNow = ({ prune: doPrune = true } = {}) => {
       const snap = await live.offLoop("createSnapshot", { ...opts, previousSummary });
       let removed = [];
       if (doPrune && !snap.warnings.length) removed = await applyRetention(opts.backupDir, Date.now(), config.BACKUP_KEEP);
+      const away = opts.mirrorDir && (await silent(opts.mirrorDir)) ? { ok: false, error: SILENT, dir: opts.mirrorDir, at: Date.now() } : null;
+      if (away) {
+        mirrorFailed(away.dir, away.error);
+        opts.mirrorDir = null;
+        live.mirror = away;
+      }
       // the second location: copied, checked there, kept by the same rule
       let mirror = null;
       if (opts.mirrorDir) {
@@ -795,13 +831,11 @@ const createNow = ({ prune: doPrune = true } = {}) => {
           if (doPrune && !snap.warnings.length) { try { await applyRetention(opts.mirrorDir, Date.now(), config.BACKUP_KEEP); } catch {} }
           tellHealth((h) => h.clear("backup-mirror", `The second backup location (${opts.mirrorDir}) is being written again.`));
         } else {
-          console.error(`[backup] the copy to the second location failed (${opts.mirrorDir}): ${mirror.error}`);
-          tellHealth((h) => h.raise("backup-mirror", "warn",
-            `The backup was made, but its copy to the second location (${opts.mirrorDir}) failed: ${mirror.error}. Until that folder is reachable again the backups exist only beside the data.`, "Backups"));
+          mirrorFailed(opts.mirrorDir, mirror.error);
         }
         live.mirror = mirror;
       }
-      live.last = { at: Date.now(), ok: true, name: snap.name, size: snap.size, files: snap.files, warnings: snap.warnings, removed, summary: snap.summary, mirror };
+      live.last = { at: Date.now(), ok: true, name: snap.name, size: snap.size, files: snap.files, warnings: snap.warnings, removed, summary: snap.summary, mirror: mirror || away };
       console.log(`[backup] ${snap.name} — ${snap.files} files, ${(snap.size / 1024).toFixed(0)} KB, verified${mirror && mirror.ok ? ", copied to the second location" : ""}${removed.length ? `; removed ${removed.length} old` : ""}`);
       if (snap.warnings.length) {
         console.error(`[backup] ${snap.name} has warnings: ${snap.warnings.join("; ")}`);
@@ -996,10 +1030,19 @@ const drillSentence = (r) => {
   return `${r.snapshot} restores: ${n(r.profiles, "profile", "profiles")}, ${n(r.historyRows, "history row", "history rows")}, newest change ${r.newestChangeAt ? new Date(r.newestChangeAt).toISOString().replace("T", " ").slice(0, 16) + " UTC" : "unknown"}`;
 };
 
-// The live server's drill: both locations, the result remembered and said.
+// The live server's drill: both locations (or the one that answers), the result
+// remembered and said.
+const answering = async () => {
+  const { BACKUP_DIR, BACKUP_MIRROR_DIR } = require("../config");
+  const dirs = [];
+  for (const dir of [BACKUP_DIR, BACKUP_MIRROR_DIR]) if (dir && !(await silent(dir))) dirs.push(dir);
+  if (!dirs.length) throw new Error(`the backups cannot be read: ${SILENT}`);
+  return dirs;
+};
 const drillNow = async () => {
+  const backupDirs = await answering();
   const config = require("../config");
-  const r = await live.offLoop("drill", { backupDirs: [config.BACKUP_DIR, config.BACKUP_MIRROR_DIR] });
+  const r = await live.offLoop("drill", { backupDirs });
   const prev = readState(config.DATA_DIR);
   writeState(config.DATA_DIR, { lastDrill: r, lastDrillOkAt: r.ok ? r.at : prev.lastDrillOkAt || null });
   lookAgain();
@@ -1021,6 +1064,7 @@ const drillIfDue = async (now = Date.now()) => {
   const last = readState(config.DATA_DIR).lastDrill;
   if (last && last.ok && since(last.at, now) < DRILL_EVERY_MS) return `not due (tested ${Math.round((now - last.at) / DAY_MS)} day(s) ago)`;
   if (!last) {
+    if (await silent(config.BACKUP_DIR)) throw new Error(`the backups cannot be read: ${SILENT}`);
     // a new house: its first copy may be older than its first profile
     const [first] = await list(config.BACKUP_DIR);
     const held = first && await live.offLoop("summaryOf", first.path).catch(() => null);

@@ -589,6 +589,12 @@ class JsonStore {
     const sql = got.backend;
     if (!sql) {
       if (got.why) noteSqlOff(path.dirname(this.filePath), got.why);
+      // Its rows are the truth all the same. The last-good copy is older, and once this run
+      // had saved it, the next start would take it over them.
+      if (got.held && mtimeOf(this.filePath) <= got.held.updatedAt) {
+        const data = JSON.parse(got.held.text);
+        if (!this._check(data)) return data;
+      }
       return this._loadJson(fallbackValue);
     }
     const look = sql.inspect(this.filePath);
@@ -781,9 +787,13 @@ class JsonStore {
     // ---- not a cache, and the live file cannot be used
     const damagedAt = override ? override.damagedAt || 0 : mtimeOf(file);
     const candidates = [];
-    for (let n = 1; n <= GOOD_COPIES; n++) {
+    // (a date still to come says nothing: this machine's clock stood ahead then)
+    const dated = (at) => (at < Date.now() + 3600 * 1000 ? at : 0);
+    for (let n = GOOD_COPIES; n >= 1; n--) {
       const r = readChecked(this._goodPath(n), this._check);
-      if (r.ok) candidates.push({ from: `its last good copy (${path.basename(this._goodPath(n))})`, source: "last-good", data: r.data, at: mtimeOf(this._goodPath(n)) });
+      // (each was taken after the one behind it, whatever their dates say)
+      const at = Math.max(dated(mtimeOf(this._goodPath(n))), candidates.length ? candidates[0].at : 0);
+      if (r.ok) candidates.unshift({ from: `its last good copy (${path.basename(this._goodPath(n))})`, source: "last-good", data: r.data, at });
     }
     if (candidates.length || live.problem !== "missing" || this.kind === "critical") {
       let b = null;
@@ -792,7 +802,7 @@ class JsonStore {
         let data;
         let ok = true;
         try { data = JSON.parse(b.text); } catch { ok = false; }
-        if (ok && !this._check(data)) candidates.push({ from: `the backup ${b.name}`, source: "backup", data, at: b.at || 0 });
+        if (ok && !this._check(data)) candidates.push({ from: `the backup ${b.name}`, source: "backup", data, at: dated(b.at || 0) });
       }
       // (a last-good copy is taken at a write only, and not at each: after a busy evening
       // and a quiet week the backup knows more)

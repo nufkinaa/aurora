@@ -45,6 +45,8 @@ export default function MyList({navigation}: NativeStackScreenProps<RootStackPar
     if (canNavigate(navigation)) navigation.push('Calendar');
   }, [navigation]);
 
+  const toStart = useCallback((on: boolean) => on && grid.current?.start(), []);
+
   // ---- the panel ----
   const [panel, setPanel] = useState(false);
   const openPanel = useCallback(() => setPanel(true), []);
@@ -55,6 +57,11 @@ export default function MyList({navigation}: NativeStackScreenProps<RootStackPar
       grid.current?.top();
       setView(patch);
     });
+  };
+
+  const all = () => {
+    grid.current?.top();
+    setView({kind: null});
   };
 
   const total = data?.items.length ?? 0;
@@ -68,7 +75,7 @@ export default function MyList({navigation}: NativeStackScreenProps<RootStackPar
   ) : !total ? (
     <Empty message="Nothing saved yet" detail="Add what you want to watch, and it waits for you here." actionLabel="Find something" onAction={() => goSection(navigation, 'list', 'movies')} />
   ) : (
-    <Empty message={pick.kind === 'show' ? 'No shows on your list' : 'No movies on your list'} actionLabel="Show all" onAction={() => setView({kind: null})} />
+    <Empty message={pick.kind === 'show' ? 'No shows on your list' : 'No movies on your list'} actionLabel="Show all" onAction={all} />
   );
 
   return (
@@ -82,7 +89,7 @@ export default function MyList({navigation}: NativeStackScreenProps<RootStackPar
               {sortable ? <Btn uiId="browse.sort.open" small label="" icon="sliders" edgeLeft={!bare} onPress={openPanel} /> : null}
             </PageHead>
             <View style={styles.air} />
-            {days.length ? <Soon days={days} onOpen={openEntry} onCalendar={openCalendar} /> : null}
+            {days.length ? <Soon days={days} onOpen={openEntry} onCalendar={openCalendar} onFocusChange={toStart} /> : null}
           </>
         }
         headH={HEAD_H + (days.length ? SOON_H : 0)}

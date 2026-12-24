@@ -11,6 +11,7 @@ import PageHead from '../components/Page';
 import {useApp} from '../AppContext';
 import {goSection, markNewSeen, useMe} from '../navSection';
 import {RootStackParamList} from '../navigation';
+import {canNavigate} from '../navLock';
 import {canTry as mayTry, earlierFor, NewsPlace, nowFor} from '../news';
 import theme, {useTvMetrics} from '../theme';
 import {APP_VERSION} from '../update';
@@ -35,8 +36,9 @@ export default function WhatsNew({navigation}: NativeStackScreenProps<RootStackP
 
   const go = (to?: NewsPlace) => {
     if (!to || to === 'trip') return; // (a trip is filled on a phone)
-    if (to === 'Watched' || to === 'Wrapped' || to === 'GroupPick' || to === 'YourFace') navigation.push(to);
-    else goSection(navigation, 'settings', to);
+    if (to === 'Watched' || to === 'Wrapped' || to === 'GroupPick' || to === 'YourFace') {
+      if (canNavigate(navigation)) navigation.push(to);
+    } else goSection(navigation, 'settings', to);
   };
   const canTry = (t: {to?: NewsPlace}) => mayTry(t, kid);
 
@@ -50,7 +52,7 @@ export default function WhatsNew({navigation}: NativeStackScreenProps<RootStackP
           keyExtractor={t => t.title}
           contentContainerStyle={[styles.list, {paddingBottom: safeBottom + spacing.lg}]}
           renderItem={({item: t, index}) => (
-            <Line uiId="whatsnew.go" edgeLeft focus={index === 0} label={t.title} sub={t.what} value={canTry(t) ? 'Try it' : null} onPress={canTry(t) ? () => go(t.to) : undefined} />
+            <Line uiId="whatsnew.go" edgeLeft focus={index === 0} label={t.title} sub={t.what} subLines={3} value={canTry(t) ? 'Try it' : null} onPress={canTry(t) ? () => go(t.to) : undefined} />
           )}
         />
       ) : (

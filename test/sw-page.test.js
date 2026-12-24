@@ -29,6 +29,7 @@ const setup = ({ now = 1, copied = 1, age = 60e3, stamped = true, search = "" } 
     site.asked.push(u);
     if (!site.up) throw new TypeError("Failed to fetch");
     if (u.startsWith("/sw-manifest.json")) return new Response(JSON.stringify({ version: `v${site.now}`, files: ["/", { url: "/js/a.js", from: `/js/a.js?v=${site.now}` }, { url: "/js/b.js", from: `/js/b.js?v=${site.now}` }] }));
+    if (u === "/api/refused") return new Response('{"error":"No sources today."}', { status: 502, headers: { "content-type": "application/json; charset=utf-8" } });
     if (site.broken) return new Response("bad gateway", { status: 502 });
     if (site.lost === u || (/[?]v=/.test(u) && !u.endsWith(`?v=${site.now}`))) return new Response("Not found", { status: 404 });
     const body = u === "/" ? page(site.now) : `${u.startsWith("/js/b") ? "more" : "code"} ${site.now}`;
@@ -63,8 +64,17 @@ const setup = ({ now = 1, copied = 1, age = 60e3, stamped = true, search = "" } 
   };
   const file = async (p) => { let answer; handlers.fetch({ request: { url: `https://aurora.test${p}`, method: "GET", mode: "cors", headers: new Headers() }, respondWith: (x) => { answer = x; }, waitUntil: () => {} }); const r = await answer; return [r.status, await r.text()]; };
   const ping = async () => { const waits = []; handlers.message({ data: { type: "precache" }, waitUntil: (p) => waits.push(p) }); await Promise.all(waits); };
+  // an address opened that is not the site: does the worker have a hand in it?
+  const visit = async (p) => {
+    let answer = null;
+    const waits = [];
+    handlers.fetch({ request: { url: `https://aurora.test${p}`, method: "GET", mode: "navigate", cache: "default", headers: new Headers() }, preloadResponse: Promise.resolve(undefined), respondWith: (x) => { answer = x; }, waitUntil: (x) => waits.push(x) });
+    if (answer) await answer;
+    await Promise.all(waits);
+    await new Promise((r) => setTimeout(r, 0));
+  };
   const anew = () => handlers.message({ data: { type: "anew" }, waitUntil: () => {} });
-  return { site, store, told, open, page, file, ping, anew, text: (k) => store.get(k).clone().text() };
+  return { site, store, told, open, page, file, ping, visit, anew, text: (k) => store.get(k).clone().text() };
 };
 
 test("opened again, the page comes from the device, and the server is asked behind it", async () => {
@@ -122,6 +132,19 @@ test("no server, or one in trouble: the copy, and it stays as it is", async () =
   }
 });
 
+test("the proxy says that nobody is there, while Aurora starts again: as with no connection", async () => {
+  for (const preload of [true, false]) {
+    const w = setup({ now: 2 });
+    w.site.broken = true;
+    assert.equal((await w.open({ reload: true, preload })).said, w.page(1), "loaded again: the copy, not the proxy's empty page");
+    assert.deepEqual(await w.file("/js/a.js?v=1"), [200, "code 1"]);
+    w.store.set("/api/profiles", new Response('[{"id":"dana"}]'));
+    assert.deepEqual(await w.file("/api/profiles"), [200, '[{"id":"dana"}]'], "the last answer");
+    assert.deepEqual(await w.file("/api/search?q=x"), [503, '{"error":"offline"}']);
+    assert.deepEqual(await w.file("/api/refused"), [502, '{"error":"No sources today."}'], "a no in Aurora's own words is one");
+  }
+});
+
 test("the copy is one version, whole: a file that does not come leaves it as it was, and until then the pages are the server's", async () => {
   const w = setup({ now: 2 });
   w.site.lost = "/js/b.js?v=2";
@@ -165,4 +188,13 @@ test("a browser without import maps has a worker of its own name: it asks for th
   const usual = setup({ now: 2 });
   await usual.ping();
   assert.equal(usual.site.asked[0], "/sw-manifest.json");
+});
+
+test("an app's file (some 50 MB) fetched in the browser is not kept a second time in the device's copy of the site", async () => {
+  const w = setup();
+  const before = [...w.store.keys()];
+  for (const p of ["/download", "/download/phone", "/download/tv/latest", "/aurora-tv.apk"]) await w.visit(p);
+  assert.deepEqual([...w.store.keys()], before);
+  await w.visit("/install");
+  assert.ok(w.store.has("/install") || [...w.store.keys()].length > before.length, "a page still is");
 });

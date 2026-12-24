@@ -62,6 +62,10 @@ export const line = { down: 0, watch: () => {} }; // since when the server has n
 export class Fail extends Error {
   constructor(message, status, data) { super(message); this.status = status; this.data = data || {}; }
 }
+const unanswered = () => {
+  if (!line.down) { line.down = Date.now(); line.watch(); }
+  return new Fail("Aurora is not answering.", 0);
+};
 export const call = async (path, { method = "GET", body, blob, signal, keepalive = false, raw: asIs = false } = {}) => {
   const headers = { "X-Admin-Password": password };
   if (body !== undefined || blob) headers["Content-Type"] = blob ? "application/octet-stream" : "application/json";
@@ -70,9 +74,10 @@ export const call = async (path, { method = "GET", body, blob, signal, keepalive
     res = await fetch(path, { method, headers, keepalive, signal, cache: "no-store", body: blob || (body === undefined ? undefined : JSON.stringify(body)) });
   } catch (e) {
     if (e.name === "AbortError") throw e;
-    if (!line.down) { line.down = Date.now(); line.watch(); }
-    throw new Fail("Aurora is not answering.", 0);
+    throw unanswered();
   }
+  // (or the proxy in front says so, without a word of Aurora's)
+  if (!asIs && res.status >= 502 && res.status <= 504 && !/json/i.test(res.headers.get("content-type") || "")) throw unanswered();
   if (line.down) { line.down = 0; line.watch(); }
   if (asIs) return res;
   const data = await res.json().catch(() => ({}));
@@ -133,23 +138,24 @@ export const ago = (t) => {
   if (s < 60) return "just now";
   if (s < 3600) return `${Math.floor(s / 60)} min ago`;
   if (s < 86400) return n(Math.floor(s / 3600), "hour") + " ago";
-  const d = Math.floor(s / 86400);
+  // (days on the house's clock: Saturday evening is not "yesterday" on Monday morning)
+  const d = Math.max(1, Math.round((Date.parse(dayOf(Date.now())) - Date.parse(dayOf(t))) / 864e5));
   return d === 1 ? "yesterday" : d < 14 ? `${d} days ago` : d < 60 ? `${Math.floor(d / 7)} weeks ago` : d < 365 ? `${Math.floor(d / 30)} months ago` : "over a year ago";
 };
 // Days and hours on the house's clock, not this phone's.
 let clock = {};
 export const useClock = (c) => { if (c) clock = c; };
 export const clockZone = () => clock.tz;
+const dayOf = (t) => new Intl.DateTimeFormat("en-CA", { timeZone: clock.tz || undefined }).format(t);
 export const timeOf = (t) => new Intl.DateTimeFormat("en", { timeZone: clock.tz || undefined, hour: "2-digit", minute: "2-digit", hourCycle: clock.hourCycle || "h23" }).format(t);
 export const when = (t, withTime = true) => {
   t = ms(t);
   if (!t) return "";
   const at = new Date(t);
   const f = (o) => new Intl.DateTimeFormat("en", { timeZone: clock.tz || undefined, ...o }).format(at);
-  const day = (x) => new Intl.DateTimeFormat("en-CA", { timeZone: clock.tz || undefined }).format(x);
   const time = withTime ? f({ hour: "2-digit", minute: "2-digit", hourCycle: clock.hourCycle || "h23" }) : "";
-  if (withTime && day(at) === day(new Date())) return `today ${time}`;
-  const date = f({ month: "short", day: "numeric", ...(day(at).slice(0, 4) === day(new Date()).slice(0, 4) ? {} : { year: "numeric" }) });
+  if (withTime && dayOf(at) === dayOf(new Date())) return `today ${time}`;
+  const date = f({ month: "short", day: "numeric", ...(dayOf(at).slice(0, 4) === dayOf(new Date()).slice(0, 4) ? {} : { year: "numeric" }) });
   return time ? `${date}, ${time}` : date;
 };
 export const list = (names, most = 3) => {

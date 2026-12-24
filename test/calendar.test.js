@@ -340,6 +340,46 @@ test("My List, the shows watched more than half of, and the sequels of films wat
   assert.equal(said["A Film"].detail, null);
 });
 
+// which of these shows, each with what somebody finished of it, are on their calendar
+const kept = (metas, watched, now = NOW) =>
+  collect({
+    episodeRows: Object.fromEntries(Object.entries(watched).flatMap(([id, eps]) => eps.map(([s, e]) => [`${id}:${s}:${e}`, { finished: true, updatedAt: now - 400 * DAY }]))),
+    metaOf: (id) => metas[id] || null,
+    now,
+  }).map((t) => t.imdbId);
+const upTo = (n, season = 1) => Array.from({ length: n }, (_, i) => [season, i + 1]);
+
+test("a whole new season out at once: the show stays on the calendar of those who watched the season before", () => {
+  const show2 = show("tt0000110", "Comes Back", [...upTo(8).map(([s, e]) => ep(s, e, dateIn(-500))), ...upTo(10, 2).map(([s, e]) => ep(s, e, dateIn(0)))]);
+  const metas = { tt0000110: show2, tt0000111: { seasons: [show2.seasons[1]] } };
+  const watched = { tt0000110: upTo(8), tt0000111: upTo(1, 2) };
+  for (const days of [-1, 0, 5, 13]) assert.deepEqual(kept(metas, watched, NOW + days * DAY), ["tt0000110"], `${days} days after it came out`);
+  assert.deepEqual(kept(metas, watched, NOW + 15 * DAY), [], "not begun in the fortnight it is in Recently out");
+  const r = build([{ imdbId: "tt0000110", type: "show", title: "Comes Back", why: ["watching"] }], { metaOf: () => show2 }, { now: NOW, tz: JLM, locale: "en-GB" });
+  assert.equal(r.upcoming[0].items[0].what, "Season 2 premiere");
+});
+
+test("episodes that are only announced, without dates, have not aired: a show seen up to there is on the calendar", () => {
+  const past = Array(8).fill(dateIn(-30));
+  const none = Array(8).fill(null);
+  const season = (n, dates) => ({ number: n, episodes: dates.map((d, i) => ep(n, i + 1, d)) });
+  const metas = {
+    tt0000120: { seasons: [season(1, [...past, ...none])] }, // 8 of 8 (it was 8 of 16)
+    tt0000121: { seasons: [season(1, [...none, ...past])] }, // the old ones without a date aired before those with one: 4 of 16
+    tt0000122: { seasons: [season(1, none)] }, // no dates at all: 5 of 8
+  };
+  assert.deepEqual(kept(metas, { tt0000120: upTo(8), tt0000121: upTo(4), tt0000122: upTo(5) }), ["tt0000120", "tt0000122"]);
+});
+
+test("a long My List of old films leaves room for the shows somebody watches", () => {
+  const film = (i, year) => ({ imdbId: `tt30${10000 + i}`, type: "movie", title: `Film ${i}`, year });
+  const of = (watchlist) => collect({ watchlist, episodeRows: { "tt0000130:1:1": { finished: true, updatedAt: NOW } }, now: NOW }).map((t) => t.imdbId);
+  const old = Array.from({ length: 230 }, (_, i) => film(i, 1950 + (i % 70)));
+  const titles = of([film(900, 2027), ...old, film(901, undefined)]);
+  assert.deepEqual([...titles].slice(0, 3), ["tt3010901", "tt3010900", "tt0000130"], "what can still come out goes first");
+  assert.equal(titles.length, 200);
+});
+
 test("one title in My List twice (a library copy and a stream ref) is still one title", () => {
   const titles = collect({
     watchlist: ["lib-b", { stream: true, imdbId: "tt0000070", type: "show", title: "Twin" }],
@@ -416,6 +456,128 @@ test("refresh(): every title on every profile's calendar, each once, two at a ti
   assert.deepEqual(learnt, ["tt0000096"], "first which collections the films people watched belong to");
   assert.ok(most <= 2);
   assert.match(summary, /^3 shows \(2 asked again\), 2 movies$/);
+});
+
+// one person with these lists; discover, availability and the rest as told
+const modsOf = ({ list = [], discover = {}, availability = {}, ...rest } = {}) => ({
+  profiles: { list: () => [{ id: "p1" }], getWatchlist: () => list, streamEpisodeProgress: () => ({}), streamTitleProgress: () => ({}), stateOf: () => ({}) },
+  collections: { learn: async () => 0, latestOf: () => [] },
+  scanner: { findById: () => null },
+  identity: { ensureStamped() {}, imdbIdFor: () => null, _internals: { libraryMaps: () => null }, findLibraryPlayable: () => null, findLibraryFor: () => null },
+  discover: { metaCached: () => null, metaAge: () => null, metaRecentlyFailed: () => false, meta: async () => null, ...discover },
+  availability: { cached: () => null, isAmbiguous: () => false, warm: async () => {}, ...availability },
+  downloads: { list: () => [] },
+  ...rest,
+});
+
+test("refresh(): nobody answers, so the round fails (and is made again in an hour); a title nobody has is an answer", async () => {
+  const list = [1, 2, 3].map((n) => ({ imdbId: `tt000010${n}`, type: "show" }));
+  const run = (error) => calendar.refresh(modsOf({ list, discover: { _internals: { fetchMetaOnce: async () => { throw Object.assign(new Error("no"), error); } } } }), NOW);
+  for (const error of [{ code: "network" }, { code: "open" }, { code: "status", status: 503 }, { code: "status", status: 429 }]) {
+    await assert.rejects(run(error), /did not answer for 3 of 3 shows/, JSON.stringify(error));
+  }
+  assert.equal(await run({ code: "status", status: 404 }), "3 shows (0 asked again, 3 failed), 0 movies");
+});
+
+test("refresh(): more shows than one round asks: those that waited longest go first", async () => {
+  const mods = modsOf();
+  mods.profiles.list = () => [0, 1, 2].map((id) => ({ id }));
+  mods.profiles.getWatchlist = (id) => Array.from({ length: 140 }, (_, i) => ({ imdbId: `tt${2000000 + id * 140 + i}`, type: "show" }));
+  const asked = new Set();
+  const ageOf = (id) => (Number(id.slice(2)) - 2000000 + 30) * 3600 * 1000;
+  const meta = show("tt0000001", "Running", [ep(1, 1, dateIn(-1))]);
+  mods.discover = { metaCached: () => meta, metaAge: (_t, id) => ageOf(id), _internals: { fetchMetaOnce: async (_t, id) => { asked.add(id); } } };
+  await calendar.refresh(mods, NOW);
+  assert.equal(asked.size, 400);
+  assert.ok(asked.has("tt2000419") && !asked.has("tt2000019"));
+});
+
+test("a visit answers from what is on file: a show whose answer is old is asked again by the daily round, not by everybody who looks", async () => {
+  const discover = require("../src/media/discover");
+  const { metaCache, META_TTL, setFetchJson } = discover._internals;
+  const ids = Array.from({ length: 12 }, (_, i) => `tt88001${10 + i}`);
+  let asked = 0;
+  let inFlight = 0;
+  let most = 0;
+  setFetchJson(async () => {
+    asked++;
+    most = Math.max(most, ++inFlight);
+    await new Promise((r) => setTimeout(r, 3));
+    inFlight--;
+    return { meta: { name: "Old Show", releaseInfo: "2020-", videos: [{ season: 1, episode: 1, name: "One", released: "2026-11-11T00:00:00.000Z" }] } };
+  });
+  try {
+    for (const id of ids) await discover.meta("series", id);
+    for (const id of ids) metaCache.set(`series|${id}`, { ...metaCache.get(`series|${id}`), at: Date.now() - 2 * META_TTL });
+    asked = 0;
+    most = 0;
+    const mods = modsOf({ list: ids.map((imdbId) => ({ imdbId, type: "show" })), discover: { ...discover } });
+    const cal = calendar.forProfile("p1", { now: NOW }, mods);
+    assert.equal(cal.counts.upcoming, 12, "every one of them is on the calendar");
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(asked, 0);
+    await calendar.refresh(mods);
+    assert.equal(asked, 12);
+    assert.ok(most <= 2, `${most} at once`);
+  } finally {
+    setFetchJson(null);
+    for (const id of ids) metaCache.delete(`series|${id}`);
+  }
+});
+
+test("refresh(): a film still to come gets its real name, year and picture: asked again once a week", async () => {
+  const film = (n, year) => ({ imdbId: `tt000021${n}`, type: "movie", title: "Untitled Sequel", year });
+  const year = new Date(NOW).getFullYear();
+  const age = { tt0000211: 8 * DAY, tt0000212: 6 * DAY, tt0000214: 8 * DAY, tt0000215: 30 * DAY };
+  const list = [film(1, year + 1), film(2, year + 1), film(3, year + 1), film(4, 1994), film(5, undefined)];
+  const asked = [];
+  const mods = modsOf({
+    list,
+    discover: { metaAge: (kind, id) => (kind === "movie" ? age[id] ?? null : null), _internals: { fetchMetaOnce: async (kind, id) => { asked.push(`${kind} ${id}`); throw new Error("no"); } } },
+    availability: { isAmbiguous: require("../src/media/availability").isAmbiguous },
+  });
+  assert.equal(await calendar.refresh(mods, NOW), "0 shows (0 asked again), 5 movies");
+  assert.deepEqual(asked, ["movie tt0000215", "movie tt0000211"], "not one from 1994, nor one nobody ever looked up");
+});
+
+test("a film put in the list before it had a year: its dates are asked for all the same", async () => {
+  const availability = require("../src/media/availability");
+  const warmed = [];
+  const mods = modsOf({ list: [{ imdbId: "tt0000200", type: "movie", title: "Untold" }], availability: { warm: async (films) => { warmed.push(...films); } } });
+  await calendar.refresh(mods, NOW);
+  calendar.forProfile("p1", { now: NOW }, mods);
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(warmed.length, 2, "by the daily round and by a visit");
+  assert.ok(warmed.every((f) => availability.isAmbiguous(f, Date.now())), "one that media/availability.js looks up");
+});
+
+test("Save & watch while the catalogue is away: the film's name comes from the person's list, never \"Untitled\"", async (t) => {
+  const torrent = require("../src/media/torrent");
+  t.mock.method(require("../src/lib/torrentgate"), "enabled", () => true);
+  t.mock.method(torrent, "getSources", async () => ({ streams: [{ infoHash: "a".repeat(40), fileIdx: 0, quality: "1080p", seeders: 50, recommended: true }] }));
+  const made = [];
+  const downloads = { list: () => [], create: (f) => { made.push(f); return { job: { id: "j1" } }; } };
+  const discover = { meta: async () => { throw new Error("away"); } };
+  const list = [{ imdbId: "tt0000201", type: "movie", title: "The Lighthouse Road", year: 2026, poster: "p.jpg" }];
+  const r = await calendar.save("p1", { imdbId: "tt0000201", type: "movie" }, modsOf({ list, discover, downloads }));
+  assert.equal(r.ok, true);
+  assert.deepEqual(made.map((f) => [f.title, f.label, f.year, f.poster]), [["The Lighthouse Road", "The Lighthouse Road", 2026, "p.jpg"]]);
+  const no = await calendar.save("p1", { imdbId: "tt0000202", type: "movie" }, modsOf({ list, discover, downloads }));
+  assert.deepEqual([no.ok, no.why, made.length], [false, "sources", 1]);
+});
+
+test("at the window's edges, in the zones furthest from UTC: every hour is on its day or left out", () => {
+  for (const tz of ["Pacific/Kiritimati", "Pacific/Pago_Pago", JLM]) {
+    const today = dayIn(NOW, tz);
+    const [from, to] = [addDays(today, -14), addDays(today, 60)];
+    const hours = [];
+    for (let t = Date.parse(from) - 3 * DAY; t < Date.parse(to) + 4 * DAY; t += 3600 * 1000 * 5) hours.push(new Date(t + 60000).toISOString());
+    const meta = show("tt0000300", "Hourly", hours.map((h, i) => ep(1, i + 1, h)));
+    const cal = build([{ imdbId: "tt0000300", type: "show", title: "Hourly", why: ["list"] }], { metaOf: () => meta }, { now: NOW, tz, locale: "en-GB", grid: false });
+    const got = [...cal.upcoming, ...cal.recent].map((g) => g.day).sort();
+    const want = [...new Set(hours.map((h) => dayIn(Date.parse(h), tz)).filter((d) => d >= from && d <= to))].sort();
+    assert.deepEqual(got, want, tz);
+  }
 });
 
 test("the window edges move with the household's day", () => {

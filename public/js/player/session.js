@@ -106,6 +106,7 @@ export const addSession = (player) => {
       player.autoSubsApplied = true;
       player.subsPickedByHand = true;
       selectTrack(idx);
+      if (player.air) player.air.subtitle();
       const t = idx >= 0 ? (item.subtitles || [])[idx] : null;
       const pick = idx < 0 ? "off" : pickOf(t);
       if (pick) rememberPick("subPick", pick);

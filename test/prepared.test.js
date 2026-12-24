@@ -186,16 +186,75 @@ test("a copy that is stuck is a fault, not a wish to stop: it is not tried again
   try {
     const ctl = await prepared.start({ id: "ac3film0001", kind: "copy", facts: factsOf("h264"), duration: 100 });
     out.emit("data", "out_time_us=99500000\n");
-    now += 20 * MIN; looks[0]();
+    const pass = (ms) => { for (let i = 0; i < ms; i += MIN / 2) { now += MIN / 2; looks[0](); } }; // (looked at every 30 s)
+    pass(20 * MIN);
     assert.equal(killed, 0, "at its last step");
     out.emit("data", "out_time_us=40000000\n");
-    now += 11 * MIN; looks[0]();
+    now += 7 * 60 * MIN; looks[0]();
+    assert.equal(killed, 0, "the computer slept seven hours, and ffmpeg with it");
+    pass(9 * MIN);
+    assert.equal(killed, 0);
+    pass(2 * MIN);
     const r = await ctl.done;
     assert.equal(killed, 1);
     assert.equal(r.ok, false);
     assert.equal(r.stopped, undefined);
     assert.match(r.error, /no progress/);
   } finally { Object.assign(seams, was); global.setInterval = setI; }
+});
+
+test("a big one keeps room for its index in front and is written once; should the index not fit, it is no copy, and the next try writes it twice", { skip: media.skip }, async () => {
+  const seams = prepared._internals.seams;
+  const was = { ...seams };
+  const { statSync } = fs;
+  const { EventEmitter } = require("events");
+  const asked = [];
+  let said = "";
+  fs.statSync = (p, ...a) => { const st = statSync(p, ...a); if (p === files.ac3) st.size = 20 * 1024 ** 3; return st; };
+  seams.spawn = (cmd, args) => {
+    asked.push(args);
+    const child = Object.assign(new EventEmitter(), { pid: 0, stdout: new EventEmitter(), stderr: new EventEmitter(), kill: () => true });
+    setImmediate(() => { fs.writeFileSync(args.at(-1), "x"); child.stderr.emit("data", said); child.emit("close", 0); });
+    return child;
+  };
+  const make = async () => (await prepared.start({ id: "ac3film0001", kind: "copy", facts: factsOf("h264"), duration: 7200 })).done;
+  try {
+    said = "[mp4 @ 0x4] reserved_moov_size is too small, needed 62385 additional\nError writing trailer: Invalid argument\n";
+    assert.equal((await make()).ok, false);
+    assert.equal(prepared.list().length, 0);
+    said = "";
+    assert.equal((await make()).ok, true);
+    const [first, second] = asked;
+    assert.ok(Number(first[first.indexOf("-moov_size") + 1]) > 14e6 && !first.includes("+faststart"));
+    assert.ok(second.includes("+faststart") && !second.includes("-moov_size"));
+    prepared.remove("ac3film0001|copy");
+  } finally { Object.assign(seams, was); fs.statSync = statSync; }
+});
+
+test("half a film is not kept: a drive that drops out while it is read ends ffmpeg as if all were well", { skip: media.skip }, async () => {
+  const seams = prepared._internals.seams;
+  const was = { ...seams };
+  const { EventEmitter } = require("events");
+  let said = "";
+  seams.spawn = (cmd, args) => {
+    const child = Object.assign(new EventEmitter(), { pid: 0, stdout: new EventEmitter(), stderr: new EventEmitter(), kill: () => true });
+    setImmediate(() => { fs.writeFileSync(args.at(-1), "half"); child.stderr.emit("data", said); child.emit("close", 0); });
+    return child;
+  };
+  const make = async (words) => { said = words; return (await prepared.start({ id: "ac3film0001", kind: "copy", facts: factsOf("h264"), duration: 100 })).done; };
+  try {
+    // (the words of ffmpeg 6, 7 and 4, the first as it said them on a disk made to fail)
+    for (const words of ["[matroska,webm @ 0x15a1ab00] Read error\nError demuxing input file 0: Input/output error\n/m/a.mkv: Input/output error\n", "[in#0/matroska,webm @ 0x5] Error during demuxing: Stale file handle\n", "/m/a.mkv: Input/output error\n"]) {
+      const r = await make(words);
+      assert.equal(r.ok, false, words);
+      assert.match(r.error, /could not be read to its end/);
+    }
+    assert.equal(prepared.list().length, 0);
+    assert.deepEqual(fs.readdirSync(prepared.DIR).filter((n) => /mp4|part$/.test(n)), []);
+    // a film whose own file is damaged or ends too early: its copy is what there is of it
+    assert.equal((await make("[matroska,webm @ 0x40] File ended prematurely\nError during demuxing: Invalid data found when processing input\n")).ok, true);
+    prepared.remove("ac3film0001|copy");
+  } finally { Object.assign(seams, was); }
 });
 
 test("a title gone from the library cannot be made; a stray file in the folder is tidied", { skip: media.skip }, async () => {
@@ -205,6 +264,37 @@ test("a title gone from the library cannot be made; a stray file in the folder i
   fs.writeFileSync(path.join(prepared.DIR, "unknown-1-h264.mp4"), "x");
   const t = prepared.reconcile();
   assert.equal(t.removed, 2);
+});
+
+test("Windows holds the finished file for a moment (a virus scanner reads it): it is kept, not hours of work thrown away", { skip: media.skip }, async () => {
+  const { seams } = prepared._internals;
+  const was = { spawn: seams.spawn, rename: fs.renameSync, resolve: scanner.resolve };
+  const src = path.join(tmp, "held.mkv");
+  fs.writeFileSync(src, "x");
+  scanner.resolve = (id) => (id === "held0000001" ? { kind: "video", path: src } : was.resolve(id));
+  prepared._internals.setDir(path.join(tmp, "prepared"));
+  seams.spawn = (cmd, args) => {
+    const child = new (require("events").EventEmitter)();
+    child.kill = () => {};
+    fs.writeFileSync(args[args.length - 1], "the whole film");
+    setImmediate(() => child.emit("close", 0));
+    return child;
+  };
+  let refused = 0;
+  fs.renameSync = (from, to) => {
+    if (String(from).endsWith("-copy.mp4.part") && refused < 2) { refused++; throw Object.assign(new Error("EPERM: operation not permitted, rename"), { code: "EPERM" }); }
+    return was.rename(from, to);
+  };
+  try {
+    const ctl = await prepared.start({ id: "held0000001", kind: "copy", label: "Held", persons: [], facts: factsOf("h264"), duration: 60 });
+    const r = await ctl.done;
+    assert.equal(r.ok, true, JSON.stringify(r));
+    assert.equal(refused, 2);
+    assert.equal(fs.readFileSync(prepared.fileFor("held0000001", "copy"), "utf8"), "the whole film");
+  } finally {
+    seams.spawn = was.spawn; fs.renameSync = was.rename; scanner.resolve = was.resolve;
+    prepared.remove(prepared.keyOf("held0000001", "copy"));
+  }
 });
 
 test("an HDR10 source: the h264 one is tone mapped to SDR (bt709), never a grey 10-bit fold", { skip: media.skip }, async () => {

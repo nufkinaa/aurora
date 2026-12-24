@@ -1,17 +1,19 @@
 // Direct play (/stream/video/:id) as an HTTP byte server: ranges, 416,
-// validators, If-Range, HEAD, conditional GET — and the reads behind it
-// (lib/diskread.js: 1 MB reads, turns per disk, fair between streams).
+// validators, If-Range, HEAD, conditional GET. (The reads behind it, turns per
+// disk included: test/filebytes.test.js.)
 const { test, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const http = require("http");
+const net = require("net");
 const express = require("express");
 
 const rangeserve = require("../src/lib/rangeserve");
 const diskread = require("../src/lib/diskread");
 const scanner = require("../src/media/scanner");
+const until = require("./support/until");
 
 let dir, file, mp4, server, base;
 const BYTES = Buffer.alloc(3 * 1024 * 1024 + 123);
@@ -137,47 +139,6 @@ test("a missing file or id is 404; an MP4 goes through faststart's path", async 
   assert.equal(r.headers["content-type"], "video/mp4");
 });
 
-test("diskread: reads of one disk take turns, at most `limit` at once, and nobody starves", async () => {
-  const dev = `test-${Date.now()}`;
-  const N = 6;
-  let inFlight = 0;
-  let peak = 0;
-  const realRead = fs.read;
-  fs.read = function (fd, buf, off, len, pos, cb) {
-    inFlight++;
-    peak = Math.max(peak, inFlight);
-    return realRead.call(fs, fd, buf, off, len, pos, (...a) => { inFlight--; cb(...a); });
-  };
-  try {
-    const got = await Promise.all(Array.from({ length: N }, (_, i) => new Promise((resolve, reject) => {
-      const parts = [];
-      const s = diskread.createReadStream(file, { start: i * 1000, end: i * 1000 + 2 * 1048576, highWaterMark: 256 * 1024, limit: 2, dev });
-      s.on("data", (d) => parts.push(d));
-      s.on("end", () => resolve(Buffer.concat(parts)));
-      s.on("error", reject);
-    })));
-    got.forEach((b, i) => assert.ok(b.equals(BYTES.subarray(i * 1000, i * 1000 + 2 * 1048576 + 1)), `stream ${i}`));
-    assert.ok(peak <= 2, `peak reads in flight ${peak}`);
-    assert.ok(diskread.stats()[dev].waits > 0, "readers queued for their turn");
-  } finally {
-    fs.read = realRead;
-  }
-});
-
-test("diskread: an early destroy closes the file; a missing file is an error", async () => {
-  const s = diskread.createReadStream(file, { start: 0, end: BYTES.length - 1 });
-  await new Promise((r) => s.once("data", r));
-  s.destroy();
-  await new Promise((r) => s.once("close", r));
-  assert.equal(s.fd, null);
-  const e = await new Promise((resolve) => {
-    const m = diskread.createReadStream(path.join(dir, "missing.bin"), { start: 0, end: 10 });
-    m.on("error", resolve);
-    m.resume();
-  });
-  assert.equal(e.code, "ENOENT");
-});
-
 test("a client that stopped reading is let go after the stall time", async () => {
   const fakeSock = { bytesWritten: 5, destroyed: false, destroy() { this.destroyed = true; } };
   const fakeRes = { socket: fakeSock, writableEnded: false, on() {} };
@@ -190,4 +151,35 @@ test("a client that stopped reading is let go after the stall time", async () =>
   assert.equal(fakeSock.destroyed, false);
   assert.equal(rangeserve._internals.sweep(t + 2000, 1000), 1);
   assert.equal(fakeSock.destroyed, true);
+});
+
+test("…also when the server has handed over the last of the answer, and it was not taken", async () => {
+  let res = null;
+  const part = Buffer.alloc(1024 * 1024);
+  let taken = 0;
+  const server = http.createServer((req, r) => {
+    res = r;
+    rangeserve.watch(r);
+    const more = () => { taken++; if (!r.writableEnded) r.write(part, more); };
+    more(); // (as much as the two sockets hold)
+  });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  const asleep = net.connect(server.address().port, "127.0.0.1");
+  asleep.on("error", () => {});
+  try {
+    asleep.pause();
+    asleep.write("GET / HTTP/1.1\r\nHost: x\r\n\r\n");
+    const { sweep } = rangeserve._internals;
+    let had = -1;
+    await until(async () => { had = taken; await new Promise((r) => setTimeout(r, 200)); return res && taken === had; }, "nothing more is taken");
+    res.end();
+    const t = Date.now();
+    sweep(t, 1000); // first look: notes the count
+    assert.equal(sweep(t + 2000, 1000), 1, "let go");
+    await until(() => res.destroyed, "its connection is closed");
+  } finally {
+    asleep.destroy();
+    server.closeAllConnections();
+    server.close();
+  }
 });

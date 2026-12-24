@@ -10,8 +10,9 @@ const SKIP = new Set(['continue', 'upcoming', 'new-episodes', 'household', 'movi
 const NAMED = /^(because|theme|person|stretch|franchise)/; // rows whose title is the reason
 export const TRENDING = 'Popular right now';
 
-/** Home's own suggestions in three heaps: what fits you, what is here already, what is a little different. */
-export const heaps = (rows: HomeRow[]): Choice[][] => {
+/** Home's own suggestions in three heaps: what fits you, what is here already, what is a little different.
+ *  `watched`: seen to its end; Home's shelves of what is here, and of what is popular, keep those. */
+export const heaps = (rows: HomeRow[], watched: (it: HeroItem) => boolean = () => false): Choice[][] => {
   const fits: Choice[] = [];
   const here: Choice[] = [];
   const other: Choice[] = [];
@@ -21,7 +22,7 @@ export const heaps = (rows: HomeRow[]): Choice[][] => {
     const trending = row.id.startsWith('trending');
     const why = NAMED.test(row.id) ? row.title : row.id === 'new-movies' ? 'A new film' : trending ? TRENDING : null;
     for (const it of row.items || []) {
-      if ((it.season != null && it.type !== 'show') || it.cta || !(it.cover || it.poster) || it.progress?.finished || had.has(choiceKey(it))) continue;
+      if ((it.season != null && it.type !== 'show') || it.cta || !(it.cover || it.poster) || it.progress?.finished || watched(it) || had.has(choiceKey(it))) continue;
       had.add(choiceKey(it));
       const hereNow = it.source !== 'stream' || !!it.inLibrary;
       (row.id === 'stretch' || trending ? other : hereNow ? here : fits).push({it, why: it.why || why});

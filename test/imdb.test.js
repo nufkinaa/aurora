@@ -76,6 +76,29 @@ test("no match returns null rather than a guess", () => {
   assert.equal(pick(pool, "Disclosure Day", 2021), null);
 });
 
+test("a folder typed without the accents gets the id of its title, not that of another one of the name", async (t) => {
+  const discover = require("../src/media/discover");
+  const real = discover.search;
+  t.after(() => { discover.search = real; });
+  const m = (title, year, imdbId) => ({ title, year, imdbId });
+  // (as Cinemeta writes them)
+  const known = {
+    Shogun: { movies: [], shows: [m("Shōgun", 2024, "tt2788316"), m("Shogun", 1980, "tt0080274"), m("Shogunned", 2025, "tt39294234")] },
+    "Les Miserables": { shows: [], movies: [m("Les Misérables", 2012, "tt1707386"), m("Les Misérables", 1998, "tt0119683")] },
+    "Cafe Society": { shows: [], movies: [m("Café Society", 2016, "tt4513674"), m("Cafe Society", 1995, "tt0112611"), m("Cafe Society", 2016, "tt4871152")] },
+    "Aeon Flux": { shows: [], movies: [m("Æon Flux", 2005, "tt0402022")] },
+  };
+  discover.search = async (q) => known[q];
+  assert.equal(await imdb.resolve("Shogun", "show", 2024), "tt2788316");
+  assert.equal(await imdb.resolve("Shogun", "show", 1980), "tt0080274");
+  assert.equal(await imdb.resolve("Les Miserables", "movie", 2012), "tt1707386");
+  assert.equal(await imdb.resolve("Les Miserables", "movie", 1998), "tt0119683");
+  assert.equal(await imdb.resolve("Cafe Society", "movie", 2016), "tt4513674", "the one the catalogue puts first");
+  assert.equal(await imdb.resolve("Aeon Flux", "movie", 2005), "tt0402022");
+  // (kept under the folder's own spelling, as before)
+  assert.equal(keyFor("show", "Shōgun", 2024), "show|sh gun|2024");
+});
+
 test("resolve rejects an empty title without calling anything", async () => {
   assert.equal(await imdb.resolve("", "movie", 2000), null);
   assert.equal(await imdb.resolve(null, "show", null), null);
@@ -85,4 +108,26 @@ test("keyFor is the one spelling of a cache key, with and without a year", () =>
   assert.equal(keyFor("show", "Farming Life in Another World", 2023), "show|farming life in another world|2023");
   assert.equal(keyFor("series-ish", "Dune", null), "movie|dune|");
   assert.equal(keyFor("movie", "Don't Look Up!", 2021), keyFor("movie", "dont look up", 2021).replace("dont", "don t"));
+});
+
+test("titles in other alphabets are filed under their own names", () => {
+  assert.notEqual(keyFor("show", "פאודה", null), keyFor("show", "שטיסל", null));
+  assert.notEqual(keyFor("movie", "אבא 2", 2020), keyFor("movie", "אמא 2", 2020));
+  assert.notEqual(keyFor("movie", "कल", 2020), keyFor("movie", "काल", 2020)); // (one vowel sign apart)
+  // (names with Latin letters keep the keys that are on disk)
+  assert.equal(keyFor("movie", "Amélie", 2001), "movie|am lie|2001");
+  assert.equal(keyFor("movie", "1917", 2019), "movie|1917|2019");
+  // somebody's own video says nothing about the other titles
+  imdb.markCustom("החתונה שלנו", "movie", null);
+  imdb.remember("ואלס עם באשיר", "movie", null, "tt1185616");
+  assert.equal(imdb.cachedIdFor("ואלס עם באשיר", "movie", null), "tt1185616");
+  assert.equal(imdb.cachedIdFor("החתונה שלנו", "movie", null), null);
+});
+
+test("an own video with a Hebrew name, added before those names had keys of their own, is still never looked up", async (t) => {
+  let asked = 0;
+  t.mock.method(require("../src/media/discover"), "search", async () => { asked++; return { movies: [{ title: "Some Film", imdbId: "tt0000001" }], shows: [] }; });
+  require("../src/media/online").markCustom("movie", "יום הולדת 2");
+  assert.equal(await imdb.resolve("יום הולדת 2", "movie", null), null);
+  assert.equal(asked, 0);
 });

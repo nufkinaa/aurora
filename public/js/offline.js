@@ -276,6 +276,8 @@ export const cancelJob = (id) => {
   if (c) return c.abort();
   const j = jobs.get(id);
   dismissJob(id);
+  // (paused while the server was still making it: that work is for nobody now)
+  if (j && j.state === "paused" && j.quality) api.offlineCancel(id, j.audio ? `${j.quality}~a${j.audio}` : j.quality, playsQ()).catch(() => {});
   if (j && j.state !== "queued") isSaved(id).then((done) => { if (!done) { stopBackground(id).catch(() => {}); dropUnfinished(id).catch(() => {}); } }).catch(() => {});
 };
 // Pause (2026-11-10 round 2, for the screens): a save stops and KEEPS what it
@@ -1167,7 +1169,10 @@ export const flushProgress = async () => {
       await api.saveProgress(r.profileId, r.itemId, r.position, r.duration, undefined, r.at > 0 ? { at: r.at, sentAt: Date.now() } : null);
       await tx("progress", "readwrite", (s) => s.delete(r.itemId));
       n++;
-    } catch {
+    } catch (e) {
+      // refused: this row is somebody's who is signed out here, or gone. It waits for them, the
+      // others are sent.
+      if (e && e.status >= 400 && e.status < 500 && e.status !== 429) continue;
       break; // still offline — try again next time
     }
   }

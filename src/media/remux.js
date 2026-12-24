@@ -64,22 +64,36 @@ const noteFailed = (dir, now = Date.now()) => {
   if (failed.size > 500) for (const [k, v] of failed) if (now - v.at >= FAIL_MS) failed.delete(k);
 };
 
-// Drop a job that a newer one replaced: kill ffmpeg, and delete its dir once the
-// process has let go of its files (a headless EVENT playlist left behind would stall
-// every future replay at its edge).
+// Stop a job: kill ffmpeg, and delete its dir once the process has let go of its files
+// (a headless EVENT playlist left behind would stall every future replay at its edge).
+// Until then the dir is on its way out: whoever asks for the same place waits for that
+// (ensure), or they would be given what is about to be deleted.
+const leaving = new Map(); // dir -> resolves when its name is free again
+const LEAVING_MS = 5000; // (a process that will not die is not waited for)
+const stop = (dir, job) => {
+  const until = Date.now() + LEAVING_MS;
+  if (jobs.get(dir) === job) jobs.delete(dir);
+  const p = job.proc;
+  const gone = new Promise((done) => {
+    const clear = () => setTimeout(() => { if (!jobs.has(dir)) removeDir(dir); free(); }, 150);
+    // (Windows keeps a folder while anybody has a file of it open, and rmqueue asks again)
+    const free = () => (Date.now() < until && !jobs.has(dir) && fs.existsSync(dir) ? setTimeout(free, 100) : done());
+    if (p && p.exitCode == null && p.signalCode == null) p.once("close", clear); else clear();
+    setTimeout(done, LEAVING_MS).unref?.();
+  }).then(() => { if (leaving.get(dir) === gone) leaving.delete(dir); });
+  leaving.set(dir, gone);
+  require("../lib/children").killNow(p);
+};
+// …because a newer one replaced it, or its viewer left.
 const retire = (d, j, why = "superseded") => {
   const now = Date.now();
   for (const [k, t] of retired) if (now - t >= RETIRED_MS) retired.delete(k);
   retired.set(d, now);
-  if (jobs.get(d) === j) jobs.delete(d);
-  const old = j.proc;
-  if (!old) return;
-  old.once("close", () => {
-    setTimeout(() => removeDir(d), 150);
-  });
-  require("../lib/children").killNow(old);
+  if (!j.proc && j.made == null) return void (jobs.get(d) === j && jobs.delete(d));
+  stop(d, j);
   console.log(`[remux] ${why} ${path.basename(d)}`);
 };
+const refused = (dir, seek) => !seek && Date.now() - (retired.get(dir) || 0) < RETIRED_MS;
 
 // Boot sweep: any playlist without #EXT-X-ENDLIST from a previous run is a stump
 // that stalls every replay at its edge. MUST run only AFTER this process wins the
@@ -225,7 +239,7 @@ const soundOf = (videoPath, audio = 0, want = null) => {
 // stop it (release, below). `file`: the segment asked for (segNNNNN), for the
 // ahead-of-the-reader rule below.
 const touch = (id, mtime, vcodec, ss, fmt, audio = 0, viewer = null, file = null, snd = "") => {
-  const job = jobs.get(jobDir(id, mtime, vcodec, ss, fmt, audio, snd));
+  const job = jobs.get(jobDir(id, mtime, vcodec, ss, fmt, audio, snd)) || adopt(jobDir(id, mtime, vcodec, ss, fmt, audio, snd));
   if (job) {
     job.lastAccess = Date.now();
     goodbye.note(job, viewer);
@@ -237,6 +251,15 @@ const touch = (id, mtime, vcodec, ss, fmt, audio = 0, viewer = null, file = null
       if (job.paused || job.leadLow) pace(job); // (a reader catching up: resumed / raised at once if it must be)
     }
   }
+};
+
+// A stream that was made to its end before this server started: its reader asks for pieces
+// only, and to pruneOld and the sweeps it is nobody's until it is known here.
+const adopt = (dir) => {
+  if (leaving.has(dir) || !fs.existsSync(path.join(dir, "index.m3u8"))) return null;
+  const job = { proc: null, done: true, dir, readSeg: -1, lastAccess: Date.now() };
+  jobs.set(dir, job);
+  return job;
 };
 
 // ---------- not further ahead of the reader than needed ----------
@@ -295,7 +318,19 @@ const pace = async (job) => {
     job.pacing = false;
   }
 };
+// A stream that runs is not refused when the disk gets short (ensureJob: only a new one is), and
+// a copy writes its film as fast as it is watched. Before there is no room to save anything in,
+// the oldest one ends: its own folder is the room, and its player asks again from where it is.
+const LAST_ROOM = 1024 * 1024 * 1024;
+let roomAt = 0; // (its folder needs a moment to go)
+const keepRoom = (now = Date.now()) => {
+  const [dir, job] = [...jobs].find(([, j]) => j.proc) || [];
+  if (!job || now < roomAt || require("../lib/disk").freeBytesCached(HLS_ROOT) >= LAST_ROOM) return;
+  roomAt = now + 20000;
+  retire(dir, job, "the disk is full, ended");
+};
 setInterval(() => {
+  keepRoom();
   for (const job of jobs.values()) if (job.proc && !job.done) pace(job).catch(() => {});
 }, 5000).unref?.();
 // The same for the playlist route, which knows the job by the dir ensure()
@@ -322,16 +357,13 @@ const release = (id, mtime, viewer, now = Date.now()) => {
   return stop.length;
 };
 
-// Kill remuxes whose player has gone away so ffmpeg doesn't keep running.
+// Kill remuxes whose player has gone away so ffmpeg doesn't keep running, and clear away
+// what a broken one left for its last reader.
 setInterval(() => {
   const now = Date.now();
   for (const [dir, job] of jobs) {
-    if (job.proc && now - (job.lastAccess || 0) > IDLE_MS) {
-      require("../lib/children").killNow(job.proc);
-      jobs.delete(dir);
-      // (after the process has let go of its files)
-      const p = job.proc;
-      if (p && p.exitCode === null) p.once("close", () => removeDir(dir)); else removeDir(dir);
+    if ((job.proc || job.made != null) && now - (job.lastAccess || 0) > IDLE_MS) {
+      stop(dir, job);
       console.log(`[remux] idle-killed ${path.basename(dir)}`);
     }
   }
@@ -367,24 +399,19 @@ const pruneOld = (keepDir) => {
 // (tonemap.sourceFacts: one cached ffprobe, never a rejection). Copy jobs and SDR
 // files go straight through.
 const ensure = (videoPath, id, opts = {}) => {
-  if (!isHeavy(opts.vcodec || "copy") || !tonemap.enabled() || !maybeHdr(videoPath)) {
-    return ensureJob(videoPath, id, opts, null);
-  }
   let mtime = 0;
   try {
     mtime = fs.statSync(videoPath).mtimeMs;
   } catch {
     return ensureJob(videoPath, id, opts, null); // rejects "Video not found"
   }
+  const audio = Math.max(0, Math.min(31, parseInt(opts.audio, 10) || 0));
+  const dir = jobDir(id, mtime, opts.vcodec, Math.max(0, Math.floor(Number(opts.ss) || 0)), opts.fmt === "fmp4" ? "fmp4" : null, audio, soundOf(videoPath, audio, opts.snd).tag);
+  if (opts.seek) retired.delete(dir); // (they are here again: what their player asks next is no late poll)
+  if (leaving.has(dir) && !refused(dir, opts.seek)) return leaving.get(dir).then(() => ensure(videoPath, id, opts));
+  if (!isHeavy(opts.vcodec || "copy") || !tonemap.enabled() || !maybeHdr(videoPath)) return ensureJob(videoPath, id, opts, null);
   // A job that is already there (every playlist refresh) needs no colours:
   // it is reused as it is, synchronously.
-  const dir = jobDir(
-    id, mtime, opts.vcodec,
-    Math.max(0, Math.floor(Number(opts.ss) || 0)),
-    opts.fmt === "fmp4" ? "fmp4" : null,
-    Math.max(0, Math.min(31, parseInt(opts.audio, 10) || 0)),
-    soundOf(videoPath, Math.max(0, Math.min(31, parseInt(opts.audio, 10) || 0)), opts.snd).tag,
-  );
   const live = jobs.get(dir);
   // started while its Dolby Vision curves were still being read (media/dv5.js), and left
   // since: made again, with all of them
@@ -398,7 +425,8 @@ const ensure = (videoPath, id, opts = {}) => {
   return tonemap.sourceFacts(`${videoPath}:${mtime}`, videoPath).then((f) => ensureJob(videoPath, id, opts, f));
 };
 
-const ensureJob = (videoPath, id, { vcodec = "copy", ss = 0, seek = false, fmt = null, vtag = false, audio = 0, snd = null, viewer = null } = {}, hdrFacts = null) => {
+const ensureJob = (videoPath, id, opts, hdrFacts) => {
+  let { vcodec = "copy", ss = 0, seek = false, fmt = null, vtag = false, audio = 0, snd = null, viewer = null } = opts;
   audio = Math.max(0, Math.min(31, parseInt(audio, 10) || 0));
   const sound = soundOf(videoPath, audio, snd);
   let mtime = 0;
@@ -410,12 +438,6 @@ const ensureJob = (videoPath, id, { vcodec = "copy", ss = 0, seek = false, fmt =
   ss = Math.max(0, Math.floor(Number(ss) || 0));
   vcodec = effectiveVcodec(vcodec, ss);
   if (fmt !== "fmp4") fmt = null;
-  // Disk guard: a full disk kills segment muxing with noise instead of answers. Refuse
-  // loudly while there is still headroom (lib/disk.js keeps the figure fresh off the
-  // event loop).
-  if (require("../lib/disk").freeBytesCached(HLS_ROOT) < 2 * 1024 * 1024 * 1024) {
-    return Promise.reject(new Error("Server disk is nearly full — free space to stream"));
-  }
   const heavy = isHeavy(vcodec);
   const cap = capOf(vcodec);
 
@@ -424,7 +446,7 @@ const ensureJob = (videoPath, id, { vcodec = "copy", ss = 0, seek = false, fmt =
 
   // A poll from the stream we just moved off (see `retired`) must not resurrect
   // it: its dir is being torn down, so there is nothing here worth serving.
-  if (!seek && Date.now() - (retired.get(dir) || 0) < RETIRED_MS) {
+  if (refused(dir, seek)) {
     return Promise.reject(new Error("Transcode was superseded"));
   }
 
@@ -454,31 +476,43 @@ const ensureJob = (videoPath, id, { vcodec = "copy", ss = 0, seek = false, fmt =
   // Finished or in-progress job with a playlist already on disk. Checked AFTER the
   // loop above, so a deliberate move still retires what it replaces no matter which
   // request lands first (the player fires its claim and its playlist load together).
-  if (fs.existsSync(playlist)) {
+  const there = jobs.get(dir) || adopt(dir);
+  // One that broke off: a player gets its list until it has read all there is, and then the
+  // refusal below; a person's jump tries again, if it has not failed too often.
+  const spent = !!there && there.made != null && (seek ? !(viewer && goodbye.othersIn(there, viewer)) : there.readSeg >= there.made - 1);
+  if (spent && !failedHere(dir, { seek })) {
+    stop(dir, there);
+    return ensure(videoPath, id, opts);
+  }
+  if (!spent && fs.existsSync(playlist)) {
     // A playlist request means a player is still on this stream: mark it in use. hls.js
     // stops fetching segments once its buffer is full or the viewer pauses, and the idle
     // sweeper would reap the transcode mid-watch.
-    const running = jobs.get(dir);
-    if (running) running.lastAccess = Date.now();
+    if (there) there.lastAccess = Date.now();
     retireVictims();
     return Promise.resolve(dir);
   }
 
   // Reuse an in-flight job only if it's still valid (running, or playlist still
   // present) — a finished job whose dir was pruned leaves a stale promise.
-  if (jobs.has(dir)) {
-    const j = jobs.get(dir);
-    if (j.proc) {
-      j.lastAccess = Date.now();
-      j.ready.then(retireVictims, () => {});
-      return j.ready;
-    }
-    jobs.delete(dir);
+  if (there && there.proc) {
+    there.lastAccess = Date.now();
+    goodbye.note(there, viewer); // (whoever waits for its first picture is in it)
+    there.ready.then(retireVictims, () => {});
+    return there.ready;
   }
+  if (there && !spent) jobs.delete(dir);
 
   // (failed here: never again for a poll, and after twice not for a seek either, for a
   // while: see `failed`. A 404, so the player does not ask again)
   if (failedHere(dir, { seek })) return Promise.reject(Object.assign(new Error("This part of the file could not be prepared — it failed here"), { status: 404 }));
+
+  // Disk guard: a full disk kills segment muxing with noise instead of answers. A new job is
+  // refused loudly while there is still headroom (lib/disk.js keeps the figure fresh off the
+  // event loop); one that runs goes on, and its viewer with it.
+  if (require("../lib/disk").freeBytesCached(HLS_ROOT) < 2 * 1024 * 1024 * 1024) {
+    return Promise.reject(busyError("Server disk is nearly full — free space to stream")); // (keepRoom makes some)
+  }
 
   // Hard cap on simultaneous h264 transcodes. The jobs THIS request is taking over
   // from don't count: they are the same viewer's old position, and counting them would
@@ -517,7 +551,7 @@ const ensureJob = (videoPath, id, { vcodec = "copy", ss = 0, seek = false, fmt =
         outHeight: cap ? cap.h : 0,
         // another encode already running, here or on the torrent side: two tone-mapped 2160p
         // jobs at once make 1.1x real time each
-        busy: activeTranscodes() + ladderEncodes() - handoff + torrentEncodes() > 0,
+        busy: activeTranscodes() + require("./jit").encodesBeside() - handoff + torrentEncodes() > 0,
         from: ss,
         label: path.basename(videoPath),
       })
@@ -539,7 +573,9 @@ const ensureJob = (videoPath, id, { vcodec = "copy", ss = 0, seek = false, fmt =
       // the same speed, 20–40% less memory)
       ...(heavy ? ["-threads", String(require("./ladder")._internals.decodeThreads({ width: srcMeta.width, height: srcMeta.height }))] : []),
       "-i", videoPath,
-      "-map", "0:v:0", "-map", `0:a:${audio}`,
+      // (a film without any sound is a film; another of its sounds than the first is there, or
+      // this is not what was asked for)
+      "-map", "0:v:0", "-map", `0:a:${audio || "0?"}`,
       ...videoArgs,
       // An ENCODE's sound starts at 0 with its picture, whatever the file has there. Where
       // the source has no audio for the first seconds after the seek point, the first
@@ -592,7 +628,7 @@ const ensureJob = (videoPath, id, { vcodec = "copy", ss = 0, seek = false, fmt =
   if (heavy) { try { require("./cpuwork").viewer.track(proc, { kind: "transcode", label: path.basename(videoPath), cost, memMb, encoder: vf ? "x264 on the CPU, tone-mapped" : "x264 on the CPU", why: "the single-rendition route (the TV's offsets) encodes on the CPU", idle: () => !!(jobs.get(dir) && jobs.get(dir).proc === proc && jobs.get(dir).paused) }); } catch {} }
 
   let stderr = "";
-  proc.stderr.on("data", (d) => (stderr += d.toString()));
+  proc.stderr.on("data", (d) => (stderr = (stderr + d).slice(-4000))); // (a damaged film complains about every frame)
 
   const job = { proc, done: false, heavy, cost, lastAccess: Date.now(), startedAt: Date.now(), dir, readSeg: -1, paused: false, early: !!(vf && hdrFacts.dv5 && hdrFacts.dv5.film.early) };
   job.ready = new Promise((resolve, reject) => {
@@ -606,44 +642,51 @@ const ensureJob = (videoPath, id, { vcodec = "copy", ss = 0, seek = false, fmt =
         clearInterval(check);
         reject(new Error("Remux did not start in time"));
       }
-    }, 100); // the playlist gate is on every seek's critical path — poll tight
+    }, 15); // (somebody waits for exactly this, at every start and every jump)
 
     proc.on("error", (err) => {
       clearInterval(check);
       reject(err);
     });
-    proc.on("close", (code) => {
+    proc.on("close", async (code, signal) => {
       job.done = true;
       job.proc = null;
-      // code null = killed on purpose (idle sweeper) — not a failure.
-      if (code !== 0 && code !== null) {
-        console.error(`Remux failed for ${videoPath}:`, stderr.slice(-300));
+      // Its drive dropped out: ffmpeg wrote an end where the film could be read no further.
+      // As a finished job it would end there for everybody who plays it, for good.
+      if (code === 0 && require("./cutshort")(stderr)) {
+        code = 1;
+        try { fs.writeFileSync(playlist, fs.readFileSync(playlist, "utf8").replace("#EXT-X-ENDLIST", "")); } catch {}
+      }
+      // (a job that was stopped on purpose is not in the Map any more; one that still is and
+      // has no exit code crashed, or the system killed it: a failure as well)
+      if (code !== 0 && (code !== null || jobs.get(dir) === job)) {
+        console.error(`Remux failed for ${videoPath}:`, stderr.slice(-300) || signal);
         noteFailed(dir);
         // a tone-mapped job that died in its filters: this source goes back
         // to the plain encode for every later job (see tonemap.veto)
         if (vf) tonemap.veto(hdrFacts, stderr);
         clearInterval(check);
-        // A partial playlist is a stump that stalls on every replay — evict
-        // and delete so the next request re-remuxes from scratch.
-        if (jobs.get(dir) === job) jobs.delete(dir);
-        if (!fs.existsSync(playlist)) {
-          reject(new Error("Remux failed"));
-        } else {
-          removeDir(dir);
-        }
+        reject(new Error("Remux failed")); // (nothing, when its playlist was out)
+        if (jobs.get(dir) !== job) return;
+        // A partial playlist stalls every replay at its edge. But whoever reads it now may be
+        // minutes behind that edge: they get what there is of it first (ensureJob), and the
+        // idle sweep above clears it away after them.
+        job.made = Infinity; // (until it is counted)
+        job.made = await madeCount(dir);
+        if (job.readSeg < 0 && jobs.get(dir) === job) stop(dir, job);
       } else if (code === 0) {
         failed.delete(dir);
         console.log(`Remux complete: ${path.basename(videoPath)}`);
+      } else {
+        clearInterval(check);
+        reject(new Error("Transcode was superseded")); // (nothing, when its playlist was out)
       }
     });
   });
 
   // Evict a failed job (kill ffmpeg, drop from the Map) so one bad file doesn't
   // stay permanently unplayable via a cached rejected promise.
-  job.ready.catch(() => {
-    if (jobs.get(dir) === job) jobs.delete(dir);
-    require("../lib/children").killNow(proc);
-  });
+  job.ready.catch(() => { if (jobs.get(dir) === job) stop(dir, job); });
 
   // Retire the job(s) this one replaced, but only now that this playlist exists (see
   // the supersede loop). If this job never gets there, they keep running.
@@ -718,8 +761,9 @@ const noteFetch = (job, k, now) => {
 };
 
 // A job dir name as dirName() writes it. The segment route refuses anything else, so
-// a name this pattern doesn't know is a stream whose every segment 404s.
-const DIR_RE = /^[a-z0-9]+-\d+(-(?:h264(?:-(?:720|480))?|copy)-\d+)?(-f4)?(-a\d+)?(-sd?[3-6])?$/;
+// a name this pattern doesn't know is a stream whose every segment 404s. (A file's date is
+// below 0 before 1970: a family film from tape, dated the day it was shot.)
+const DIR_RE = /^[a-z0-9]+--?\d+(-(?:h264(?:-(?:720|480))?|copy)-\d+)?(-f4)?(-a\d+)?(-sd?[3-6])?$/;
 const validDir = (dir) => DIR_RE.test(dir);
 
 const filePath = (dir, file) => {
@@ -804,4 +848,4 @@ const sweepStale = async (maxAgeMs = 24 * 3600 * 1000) => {
   }
   return freed;
 };
-module.exports = { AHEAD_MAX, AHEAD_MIN, pace, ensure, touch, soundOf, noteViewer, release, filePath, dirName, effectiveVcodec, vcodecFromQuery, bootSweep, liveCount, helpers, encodeLoad, sweepIdle, sweepStale, HLS_ROOT, _internals: { CAPS, capOf, isHeavy, validDir, videoArgsFor, scaleFor, maybeHdr, jobs, aheadOf, noteFetch, readEnds, failed, failedHere, noteFailed, FAIL_LIMIT, FAIL_MS } };
+module.exports = { AHEAD_MAX, AHEAD_MIN, pace, ensure, touch, soundOf, noteViewer, release, filePath, dirName, effectiveVcodec, vcodecFromQuery, bootSweep, liveCount, helpers, encodeLoad, sweepIdle, sweepStale, HLS_ROOT, _internals: { CAPS, capOf, isHeavy, validDir, videoArgsFor, scaleFor, maybeHdr, jobs, keepRoom, aheadOf, noteFetch, readEnds, failed, failedHere, noteFailed, FAIL_LIMIT, FAIL_MS } };

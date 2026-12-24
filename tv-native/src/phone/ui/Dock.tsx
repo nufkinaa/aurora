@@ -110,7 +110,7 @@ export default function Dock({routes}: {/** the stack's screens, the tabs first 
             onPress={() => go(p.tab)}
             style={[s.place, flat && s.flat]}>
             {p.icon ? <Icon name={p.icon} size={24} color={ink} on={on} /> : <You who={me} on={on} busy={busy} />}
-            <Text style={[s.word, {color: ink}]} numberOfLines={1} maxFontSizeMultiplier={1.15}>
+            <Text style={[s.word, !flat && s.under, {color: ink}]} numberOfLines={1} maxFontSizeMultiplier={1.15}>
               {p.label}
             </Text>
           </Tap>
@@ -146,6 +146,8 @@ const s = StyleSheet.create({
   place: {flex: 1, alignItems: 'center', justifyContent: 'center', gap: 4},
   flat: {flexDirection: 'row', gap: 8},
   word: {fontSize: 11.5, lineHeight: 15, fontWeight: '600'},
+  // (into its neighbours' air: "Downloads" is wider than a fifth of a small phone)
+  under: {marginHorizontal: -6},
   light: {position: 'absolute', top: 0, bottom: 0, alignItems: 'center'},
   mark: {width: 26, height: 2, borderRadius: 2, experimental_backgroundImage: ramp.track},
   pool: {

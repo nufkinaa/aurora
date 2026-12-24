@@ -185,9 +185,8 @@ const flow = async (drive, action, status) => {
   const id = drive.id;
   const d = S.data();
   d.tunes = d.tunes || {};
-  const prevNoNew = !!d.noNew[id];
   const words = action === "revert" ? "putting the old mount options back" : "tuning the mount";
-  d.tunes[id] = { ...(d.tunes[id] || {}), running: { action, startedAt: current.startedAt, prevNoNew } };
+  d.tunes[id] = { ...(d.tunes[id] || {}), running: { action, startedAt: current.startedAt, prevNoNew: !!d.noNew[id] } };
   d.noNew[id] = true;
   S.save();
   S.pause(id, words);
@@ -259,7 +258,7 @@ const flow = async (drive, action, status) => {
     last.message = e.tuneMessage || `Something went wrong: ${(e && e.message) || e}`;
   } finally {
     last.at = deps.now();
-    if (prevNoNew) d.noNew[id] = true;
+    if (d.tunes[id].running.prevNoNew) d.noNew[id] = true; // (as it was, or as the admin set it meanwhile)
     else delete d.noNew[id];
     S.unpause(id);
     d.tunes[id] = { last };

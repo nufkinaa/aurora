@@ -43,6 +43,10 @@ test('larger letters take their room from the picture, and its words draw closer
   expect([room(360, 760, 1.3), room(384, 800, 1.3), room(412, 915, 1.3)].map(r => r.low)).toEqual(['low', 'low', false]);
 });
 
+test('sideways in very large letters the story stays away: the name needs its room', () => {
+  expect([room(844, 390).story, room(844, 390, 2).story, room(820, 1180, 2).story]).toEqual([true, false, true]);
+});
+
 test('where there is little height the reason stands in the place of the facts, and never nothing', () => {
   expect(words(false, 'New on Aurora')).toMatch(/New on Aurora.*2021/);
   for (const low of ['low', 'least'] as const) {

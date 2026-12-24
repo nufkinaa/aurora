@@ -4,38 +4,48 @@
 import {useEffect, useRef} from 'react';
 import {openUpdate, openUpdateReady, overlayOpen} from './overlay';
 import {currentRouteName} from './rootNav';
-import {checkForUpdate, holdPromptFor, onUpdateReady, updateReady} from './update';
+import {isSettled, whenSettled} from './settle';
+import {checkForUpdate, fetchAhead, holdPromptFor, onUpdateReady, updateReady} from './update';
 
 const LATER_MS = 10 * 60000;
+// Never under a hand that is moving: its OK, meant for a card, would be "Restart now".
+const REST_MS = 2000;
+// The TV's, not this visit's to Home: an answer holds after a movie, and for the next person too.
+let lastOffer = 0;
+let askedFor = '';
 
 export function useUpdateOffer(live: boolean) {
-  const lastOffer = useRef(0);
   const launching = useRef(true);
   useEffect(() => {
     if (!live) return;
     let on = true;
+    let withdraw = () => {};
     const offer = async () => {
       const u = await checkForUpdate();
       if (!on || !u || (await holdPromptFor(u)) || !on) return;
-      if (overlayOpen() || Date.now() - lastOffer.current < LATER_MS) return;
-      lastOffer.current = Date.now();
-      openUpdate(u);
+      withdraw();
+      withdraw = whenSettled(() => {
+        if (overlayOpen() || Date.now() - lastOffer < LATER_MS) return;
+        lastOffer = Date.now();
+        fetchAhead(u);
+        openUpdate(u);
+      }, REST_MS);
     };
     const t = setTimeout(offer, launching.current ? 4000 : 1500);
     launching.current = false;
     const every = setInterval(offer, 30 * 60000);
     // A build fetched quietly says it is ready, once per version, at a quiet moment.
-    let askedFor = '';
     const askRestart = () => {
       const info = updateReady();
-      if (!on || !info || askedFor === info.version || overlayOpen() || currentRouteName() === 'Player') return;
+      if (!on || !info || askedFor === info.version || overlayOpen() || currentRouteName() === 'Player' || !isSettled(REST_MS)) return;
       askedFor = info.version;
       openUpdateReady(info);
     };
-    onUpdateReady(() => setTimeout(askRestart, 800));
+    onUpdateReady(() => whenSettled(askRestart, REST_MS));
     const ready = setInterval(askRestart, 20000);
     return () => {
       on = false;
+      withdraw();
       onUpdateReady(null);
       clearTimeout(t);
       clearInterval(every);

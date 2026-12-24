@@ -52,11 +52,10 @@ const fileName = (entry, version) => entry.filename.replace("{version}", safeVer
 // page after a new build may not have it yet: that page is not kept (installpage
 // `complete`), the next one has it.
 const hashes = new Map(); // abs path -> { key, hex }
-const sha256 = (file, st, known) => {
+const sha256 = (file, st) => {
   const key = `${st.size}|${Math.floor(st.mtimeMs)}`;
   const had = hashes.get(file);
   if (had && had.key === key) return had.hex;
-  if (known) { hashes.set(file, { key, hex: known }); return known; }
   const slot = { key, hex: null };
   hashes.set(file, slot);
   const h = crypto.createHash("sha256");
@@ -73,7 +72,7 @@ const sha256 = (file, st, known) => {
 const checksumOf = (file) => {
   let st;
   try { st = fs.statSync(file); } catch { return null; }
-  return sha256(file, st, null);
+  return sha256(file, st);
 };
 
 // ---------- one entry's facts ----------
@@ -96,12 +95,10 @@ const resolve = (entry, { root = ROOT, dateFor = null, pkg = null } = {}) => {
   let st;
   try { st = fs.statSync(file); } catch { out.state = "soon"; return out; }
   let version = null;
-  let known = null;
   if (entry.read === "apk") {
-    const info = apkinfo.read(file, { hash: false });
+    const info = apkinfo.read(file);
     if (info.error) { out.state = "soon"; return out; }
     version = info.versionName;
-    known = info.sha256 || null; // (read with its hash elsewhere already: lib/tvapp.js)
   } else if (entry.read === "sidecar") {
     const j = readJson(abs(entry.meta, root));
     version = j && j.version;
@@ -114,7 +111,7 @@ const resolve = (entry, { root = ROOT, dateFor = null, pkg = null } = {}) => {
   out.date = (entry.dated === "changelog" && dateFor && dateFor(entry, version)) || (typeof meta.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(meta.date) ? meta.date : null) || isoDay(st.mtimeMs);
   out.href = `/download/${entry.id}/latest`;
   out.filename = fileName(entry, version);
-  out.sha256 = sha256(file, st, known);
+  out.sha256 = sha256(file, st);
   return out;
 };
 
@@ -126,6 +123,15 @@ const list = (opts = {}) => {
 };
 
 // ---------- /download/<id>/latest ----------
+// What Express says when it could not send one: only "there is no file" means that nothing is published.
+// (wget -c on a file that is whole already asks past its end: 416, "you have all of it")
+const notSent = (res, text) => (err) => {
+  if (!err || res.headersSent) return;
+  if (err.status === 404) return res.status(404).type("text/plain").send(text);
+  res.removeHeader("Content-Disposition");
+  res.status(err.status || 500).send(""); // (not end(): the file's length may be on it already, and that much would be waited for)
+};
+
 // The file itself as an attachment, named for what it is (Aurora-TV-5.8.1.apk).
 // "latest" moves with every build, so a cache must ask again each time. Open in
 // every sign-in mode, like /download.
@@ -137,13 +143,11 @@ const sendLatest = (opts = {}) => (req, res) => {
   if (r.state !== "available") {
     return res.status(404).type("text/plain").send(`No ${entry.name} build has been published yet.`);
   }
-  res.download(abs(entry.file, root), r.filename, { headers: { "Cache-Control": "no-cache" } }, (err) => {
-    if (err && !res.headersSent) res.status(404).type("text/plain").send(`No ${entry.name} build has been published yet.`);
-  });
+  res.download(abs(entry.file, root), r.filename, { headers: { "Cache-Control": "no-cache" } }, notSent(res, `No ${entry.name} build has been published yet.`));
 };
 
 // Work out the checksums once the server is up, so the first visitor's page
 // already has them.
 const warm = (opts = {}) => { try { list(opts); } catch {} };
 
-module.exports = { RELEASES, list, resolve, sendLatest, warm, fileName, checksumOf, _internals: { hashes, safeVersion } };
+module.exports = { RELEASES, list, resolve, sendLatest, notSent, warm, fileName, checksumOf, _internals: { hashes, safeVersion } };

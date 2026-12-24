@@ -142,12 +142,13 @@ const offenders = (events, playFailures, nameOf, now, { windowMs = KEEP_MS, min 
     .map((o) => ({ name: o.name, n: o.n, doing: Object.entries(o.doing).sort((a, b) => b[1] - a[1]).map(([d, c]) => `${d} ×${c}`).join(", ") }));
 };
 
-// Is this hour's count a spike? `hours` is { "YYYY-MM-DDTHH": n } (local time). The
+// Is this hour's count a spike? `hours` is { "YYYY-MM-DDTHH": n } (local time), `since`
+// the hour the counting began (a server with nothing to say leaves no hours). The
 // baseline is the same hour of day on earlier days; with fewer than three such days,
 // every earlier hour on record; with less than half a day of history nothing is a
 // spike.
 //   spike = count >= max(floor, 3 × usual + 5)
-const spike = (hours, now, { floor = 10 } = {}) => {
+const spike = (hours, now, { floor = 10, since = null } = {}) => {
   const key = hourKey(now);
   const count = hours[key] || 0;
   const hh = key.slice(-2);
@@ -156,12 +157,12 @@ const spike = (hours, now, { floor = 10 } = {}) => {
   let basis = "this hour on earlier days";
   let sample = same;
   // the store only has hours in which something happened; a missing hour is a zero
-  const firstDay = earlier.sort()[0];
-  const daysOnRecord = firstDay ? Math.floor((now - new Date(`${firstDay.slice(0, 10)}T00:00:00`).getTime()) / DAY) : 0;
+  const firstDay = [since || key, ...earlier].sort()[0];
+  const daysOnRecord = Math.min(HOURS_KEPT / 24, Math.floor((now - new Date(`${firstDay.slice(0, 10)}T00:00:00`).getTime()) / DAY));
   if (daysOnRecord >= 3) {
     sample = same.concat(Array(Math.max(0, daysOnRecord - same.length)).fill(0));
   } else {
-    const hoursOnRecord = firstDay ? Math.floor((now - new Date(`${firstDay.slice(0, 13)}:00:00`).getTime()) / HOUR) : 0;
+    const hoursOnRecord = Math.floor((now - new Date(`${firstDay.slice(0, 13)}:00:00`).getTime()) / HOUR);
     if (hoursOnRecord < 12) return { count, usual: null, spike: false, basis: "not enough history yet" };
     basis = "an ordinary hour so far";
     sample = earlier.map((k) => hours[k]).concat(Array(Math.max(0, hoursOnRecord - earlier.length)).fill(0));
@@ -183,7 +184,8 @@ const live = { cursor: 0, events: [], fresh: [], roundAt: 0, news: [] };
 // `o`: { logbuffer, store, now }, for the tests.
 const pass = (o = {}) => {
   const now = o.now || Date.now();
-  if (!o.force && live.roundAt && now - live.roundAt < 5000) return live;
+  if (!o.force && live.roundAt && Math.abs(now - live.roundAt) < 5000) return live;
+  if (now < live.roundAt) live.events = []; // (the clock was put back: what is dated after now would be news until then)
   const logbuffer = o.logbuffer || require("../logbuffer");
   const st = o.store || require("./store").get();
   const rows = logbuffer.read({ level: "warn", sinceId: live.cursor, limit: 1500 }); // newest first
@@ -200,10 +202,12 @@ const pass = (o = {}) => {
   // per-hour totals of the lines that are problems (not the routine ones)
   const hours = st.data.errHours;
   for (const e of fresh) if (!e.quiet) hours[hourKey(e.t)] = (hours[hourKey(e.t)] || 0) + 1;
+  const counted = st.data.notes.hoursSince;
+  if (!counted) st.data.notes.hoursSince = [hourKey(now), ...Object.keys(hours)].sort()[0];
   pruneHours(hours, now);
   live.news = noteFingerprints(st.data.fingerprints, fresh, live.events, now);
   expireFingerprints(st.data.fingerprints, now);
-  if (fresh.length) st.save();
+  if (fresh.length || !counted) st.save();
   live.fresh = fresh;
   live.roundAt = now;
   return live;
@@ -331,7 +335,7 @@ const checkErrorTrend = async (ctx = {}) => {
   const now = ctx.now || Date.now();
   pass(ctx);
   const st = ctx.store || require("./store").get();
-  const s = spike(st.data.errHours, now);
+  const s = spike(st.data.errHours, now, { since: st.data.notes.hoursSince });
   const summary = s.usual == null
     ? `${plural(s.count, "problem line")} this hour · ${s.basis}`
     : `${plural(s.count, "problem line")} this hour · usual: ${s.usual} (${s.basis})`;

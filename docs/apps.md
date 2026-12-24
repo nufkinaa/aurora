@@ -31,7 +31,7 @@ node tools/app-profile.js public/aurora-tv.apk tv-native/android/app/build/outpu
 node tools/app-profile.js public/aurora-phone.apk tv-native/android/app/build/outputs/apk/release/baselineProfiles/0/aurora-phone-release.dm public/aurora-phone.dm
 ```
 
-An update works without it. The list is made from what a device really ran: walk through every page, then `adb shell cmd package dump-profiles --dump-classes-and-methods com.auroratv` and pull `/data/misc/profman/com.auroratv-primary.prof.txt`.
+An update works without it. The list is made from what a device really ran: walk through every page, then `adb shell cmd package dump-profiles --dump-classes-and-methods com.auroratv` and pull `/data/misc/profman/com.auroratv-primary.prof.txt`. Every line of methods needs an `H`: Android compiles no others, whatever `S` and `P` say.
 
 ## A new version
 

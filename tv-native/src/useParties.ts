@@ -8,10 +8,22 @@ export function useParties(live: boolean, profileId: string): PartySummary[] {
   useEffect(() => {
     if (!live) return;
     let on = true;
+    // (an answer that set out before the server told of a party, or before a later question, is not what is on now:
+    // Home asks in the same moment as this TV leaves its party)
+    let newest = 0;
     const put = (next?: PartySummary[]) => on && setParties(prev => (sameParties(prev, next || []) ? prev : next || []));
-    const load = () => api.parties(profileId).then(d => put(d.parties)).catch(() => {});
+    const load = () => {
+      const n = ++newest;
+      api.parties(profileId).then(d => n === newest && put(d.parties)).catch(() => {});
+    };
     load();
-    const offs = [onMessage('party_list', d => put(d.parties as PartySummary[])), onMessage('welcome', load)];
+    const offs = [
+      onMessage('party_list', d => {
+        newest++;
+        put(d.parties as PartySummary[]);
+      }),
+      onMessage('welcome', load),
+    ];
     return () => {
       on = false;
       offs.forEach(off => off());

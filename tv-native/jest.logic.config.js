@@ -13,6 +13,7 @@ module.exports = {
   transformIgnorePatterns: ['/node_modules/(?!(@react-navigation/routers|nanoid)/)'],
   moduleNameMapper: {
     '^react-native$': '<rootDir>/__tests__/logic/rn-stub.js',
+    '^@react-navigation/native$': '<rootDir>/__tests__/logic/nav-stub.js',
     '^@react-native-async-storage/async-storage$': '<rootDir>/__tests__/logic/async-storage-stub.js',
     '\.(png|webp)$': '<rootDir>/__tests__/logic/asset-stub.js',
     // the native components' codegen specs (render.ts switches them; off in these tests)

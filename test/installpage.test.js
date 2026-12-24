@@ -66,6 +66,13 @@ test("what the app's own What's new page says is there to read, a title and a se
   assert.deepEqual(ip.cards("something else"), [], "a page of another shape says nothing");
 });
 
+test("a server with its hands full reads them slower, and still says them", (t) => {
+  const vm = require("vm");
+  const real = vm.runInNewContext;
+  t.mock.method(vm, "runInNewContext", (code, ...a) => real(`{ const t = Date.now(); while (Date.now() - t < 250); }\n${code}`, ...a));
+  assert.ok(ip.cards().length >= 3);
+});
+
 test("which device is asking", () => {
   const is = (ua) => ip.deviceOf(ua);
   assert.equal(is("Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36"), "android");
@@ -86,8 +93,44 @@ test("dates read like dates", () => {
   assert.equal(ip.fmtDate("soon"), "soon");
 });
 
+test("the page's styles: every kind of screen is written out, a phone gets a phone's page and a tablet no room for a rail that is not there", () => {
+  const css = ip.styles();
+  assert.doesNotMatch(css, /@custom-media|@media[^{]*\(--/, "a name no browser knows: its rules would never apply");
+  const phone = /@media (\(max-width: 560px\)[^{]*)\{\n:root \{ --x: 18px;/.exec(css);
+  assert.ok(phone, "a phone's margins");
+  assert.match(css, /@media \(max-width: 560px\)[^{]*\{ \.sky-far \{ background-image: url\(\/css\/n\/night-tall\.webp\)/, "and its own picture of the sky");
+  // of the :root rules for a tablet the last one counts, and that is this page's own
+  const roots = [...css.matchAll(/@media (\(pointer: coarse\)[^{]*)\{ :root \{([^}]*)\}/g)].filter((m) => /--safe-l:/.test(m[2]));
+  assert.ok(roots.length >= 2 && roots[0][2].includes("--rail"));
+  const own = roots[roots.length - 1];
+  assert.match(own[1], /min-width: 560\.02px/, "every tablet, so also one with a rail");
+  assert.match(own[2], /--safe-l: env\(safe-area-inset-left, 0px\);/);
+});
+
 // ---------- the QR encoder ----------
 const qr = () => import("../public/js/qr.js");
+
+test("the page is drawn once for a kind of device, whatever address the visitor typed, and says that address", () => {
+  const fs = require("fs");
+  const { send } = require("../src/lib/installpage");
+  const { index } = require("../src/media/scanner");
+  const was = [fs.readFileSync, index.scannedAt];
+  index.scannedAt = "2026-12-24";
+  let drawn = 0;
+  fs.readFileSync = (f, ...a) => { if (/install\.html$/.test(String(f))) drawn++; return was[0](f, ...a); };
+  try {
+    const ask = (host) => {
+      let body;
+      const res = { setHeader() {}, vary() {}, status() { return res; }, type() { return res; }, send(b) { body = b; } };
+      send("install.html")({ headers: { host, "user-agent": "Mozilla/5.0 (Windows NT 10.0)" } }, res);
+      return body;
+    };
+    const first = ask("tv.example:4000");
+    assert.match(first, /<strong data-path="\/install">tv\.example:4000\/install</);
+    for (let i = 0; i < 30; i++) assert.equal(ask(`h${i}.example`), first.replaceAll("tv.example:4000", `h${i}.example`));
+    assert.equal(drawn, 1);
+  } finally { [fs.readFileSync, index.scannedAt] = was; }
+});
 
 test("QR: the function patterns are where the standard puts them, the size follows the length", async () => {
   const { qrMatrix } = await qr();

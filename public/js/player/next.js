@@ -1,5 +1,5 @@
 // The next episode: which one it is, the card that offers it at the credits, and going there.
-import { el, icons, fmtAirDate } from "../ui.js";
+import { el, icons, airDay, fmtAirDate } from "../ui.js";
 import { api } from "../api.js";
 import { refreshProgress } from "../state.js";
 import { party, setPartyItem } from "../party.js";
@@ -166,7 +166,7 @@ export const addNext = (player) => {
     const at = s && s.released ? new Date(s.released) : null;
     if (!at || !(at > new Date())) return null;
     const days = (at - Date.now()) / 86400000;
-    return days < 7 ? `The next episode comes on ${at.toLocaleDateString("en", { weekday: "long" })}` : `The next episode comes on ${fmtAirDate(s.released)}`;
+    return days < 7 ? `The next episode comes on ${airDay(s.released).toLocaleDateString("en", { weekday: "long" })}` : `The next episode comes on ${fmtAirDate(s.released)}`;
   };
 
   // The button learns what is next a moment after the start

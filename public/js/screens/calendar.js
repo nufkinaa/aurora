@@ -13,9 +13,10 @@ import { attachMenu, warmMyList } from "../cardmenu.js";
 import { monthWeeks, cellOf, monthInfo, monthKeys, firstPick, monthOf, monthPick, addDays } from "../calgrid.js";
 import { playNow } from "../playnow.js";
 import { land } from "../land.js";
+import { eachDayAnew } from "../newday.js";
 
 const AFTER = 8; // titles listed from the chosen day on
-let kept = {}; // back from a title: the same month, day and place
+let kept = {}; // back from a title: the same month, day and place (on another day it opens on today)
 
 const intl = () => { try { return Intl.DateTimeFormat().resolvedOptions(); } catch { return {}; } };
 const canPlay = (e) => !!e.play || e.canSave;
@@ -39,9 +40,11 @@ export const renderCalendar = async (root) => {
   root.append(screen);
   warmMyList();
 
+  const ask = () => api.calendar(state.profile.id, intl().locale || navigator.language || "en-GB", intl().timeZone || null);
+  eachDayAnew(ask);
   let cal;
   try {
-    cal = await api.calendar(state.profile.id, intl().locale || navigator.language || "en-GB", intl().timeZone || null);
+    cal = await ask();
   } catch {
     title.textContent = "Calendar";
     body.replaceWith(emptyState({ title: "Can't reach Aurora", text: "Check your connection, or give it a moment.", action: { label: "Try again", ui: "calendar.retry", onclick: () => navigate("#/calendar") } }));
@@ -58,6 +61,7 @@ export const renderCalendar = async (root) => {
   const { grid, today } = cal;
   const months = monthKeys(grid);
   const inRange = (key) => months.includes(monthOf(key));
+  if (kept.today !== today) kept = {};
   let pick = kept.pick && grid.byDay[kept.pick] && inRange(kept.pick) ? kept.pick : firstPick(cal);
   if (!inRange(pick)) pick = today;
   let shown = monthOf(pick);
@@ -193,7 +197,7 @@ export const renderCalendar = async (root) => {
   paintSide();
   if (kept.y) restoreScrollY(kept.y);
   return () => {
-    kept = { pick, y: scrollY || 0 };
+    kept = { pick, y: scrollY || 0, today };
     document.removeEventListener("nav-move", onNavMove);
   };
 };

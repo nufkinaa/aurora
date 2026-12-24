@@ -42,6 +42,17 @@ const bumpFacet = (obj, key, n = 1) => {
   obj[key] = (obj[key] || 0) + n;
 };
 
+// Versions keep coming (one a day at times): the oldest makes room, so that whether an error is still
+// there in the newest one can be read.
+const bumpVersion = (obj, v, n) => {
+  const named = Object.keys(obj).filter((k) => k !== "other").sort(cmpVer);
+  if (named.length >= MAX_FACETS && !(v in obj)) {
+    if (cmpVer(v, named[0]) < 0) v = "other";
+    else { obj.other = (obj.other || 0) + obj[named[0]]; delete obj[named[0]]; }
+  }
+  obj[v] = (obj[v] || 0) + n;
+};
+
 // The install id is never stored as it was sent: hashed with a salt this server made
 // up, and only six characters kept, enough to count "three different devices".
 const anon = (iid) => crypto.createHash("sha256").update(`${state.salt}|${iid}`).digest("hex").slice(0, 6);
@@ -96,8 +107,10 @@ const evict = () => {
     const ib = stateOf(b) === "ignored" ? 0 : 1;
     return ia - ib || state.fps[a].last - state.fps[b].last;
   });
-  for (const k of keys.slice(0, keys.length - MAX_FPS)) { delete state.fps[k]; recent.delete(k); }
+  for (const k of keys.slice(0, keys.length - MAX_FPS)) { delete state.fps[k]; recent.delete(k); unseed(k); }
 };
+// What benign noise was born with goes when it goes; what the admin said about a kind stays.
+const unseed = (fp) => { if (state.known[fp] && state.known[fp].seeded) delete state.known[fp]; };
 
 const trim = (f, now) => {
   const minDay = dayOf(now - KEEP_DAYS * DAY);
@@ -128,7 +141,7 @@ const record = (list, env, iid, now = Date.now()) => {
     if (r.level === "error") f.level = "error"; // the worse of what was reported
     f.n += r.n;
     f.last = Math.max(f.last, r.t1, now - 1);
-    bumpFacet(f.versions, env.v || "?", r.n);
+    bumpVersion(f.versions, env.v || "?", r.n);
     bumpFacet(f.models, env.model || env.device || "?", r.n);
     bumpFacet(f.screens, r.screen || "?", r.n);
     bumpFacet(f.auth, env.auth || "?", r.n);
@@ -225,10 +238,10 @@ const sumHours = (f, now, hours) => {
   return s;
 };
 
-// Everything the admin's Errors view needs. `q`: { app, version, model, level }.
+// Everything the admin's Errors view needs. `q`: { app, version, model, level, since }.
 const summary = (q = {}, now = Date.now(), opts = {}) => {
   const latest = latestVersions(opts.latest);
-  let rows = Object.values(state.fps).map((f) => view(f, now, latest));
+  let rows = Object.values(state.fps).filter((f) => !(f.last < q.since)).map((f) => view(f, now, latest));
   if (q.app) rows = rows.filter((r) => r.app === q.app);
   if (q.level) rows = rows.filter((r) => r.level === q.level);
   if (q.version) rows = rows.filter((r) => r.versions[q.version]);
@@ -338,6 +351,7 @@ const boot = (filePath, now = Date.now()) => {
         if (!f || !f.days || f.last < minLast) { delete state.fps[k]; continue; }
         trim(f, now);
       }
+      for (const k of Object.keys(state.known)) if (!state.fps[k]) unseed(k);
     }
   } catch {}
 };

@@ -233,8 +233,8 @@ test("a process killed while writing off the loop flat out never leaves an unrea
 
 // ------------------------------------------------ a large store, in slices
 
-// a household large enough to be made into text in slices
-const crowd = (people = 40, rows = 200) => {
+// a household large enough to be made into text in slices (some 4 MB: 700 KB were two slices on a fast PC at rest)
+const crowd = (people = 40, rows = 1200) => {
   const d = { profiles: [], state: {}, pending: [], access: {} };
   for (let i = 0; i < people; i++) {
     d.profiles.push({ id: `p${i}`, name: `אורח ${i} 🍿` });

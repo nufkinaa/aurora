@@ -9,13 +9,13 @@
 // The pages are public/install.html and public/install-changes.html with {{x}} for
 // text and {{{x}}} for HTML made here from escaped parts; the website's style
 // (public/css/n) travels inside the page. Drawn at most once every two seconds per
-// address and device; a new build shows at once.
+// kind of device; a new build shows at once.
 "use strict";
 const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
 const apps = require("./releases"); // the one list of releases
-const { minify } = require("./cssbundle");
+const { minify, nameScreens } = require("./cssbundle");
 
 const ROOT = path.join(__dirname, "..", "..");
 const PUBLIC = path.join(ROOT, "public");
@@ -103,7 +103,7 @@ const scrub = (lines, words) => lines.filter((t) => /\s\S/.test(t || "") && !NOT
 // ones, a title and one sentence each.
 const cards = (text = read("public", "js", "screens", "whatsnew.js")) => {
   try {
-    const of = (name) => vm.runInNewContext(new RegExp(`const ${name} = (\\[[\\s\\S]*?\\n\\]);`).exec(text)[1], {}, { timeout: 200 });
+    const of = (name) => vm.runInNewContext(new RegExp(`const ${name} = (\\[[\\s\\S]*?\\n\\]);`).exec(text)[1]);
     const list = [...of("NOW"), ...of("EARLIER")];
     // (its first sentence; a question comes with its answer)
     return list.map((f) => ({ title: String(f.title), what: /^(?:[^.!?]*\?\s)*[^.!?]*[.!?]?/.exec(String(f.what))[0].trim() }));
@@ -217,6 +217,8 @@ const picturesHtml = () => {
 };
 
 // ---------- the page ----------
+// (nameScreens: a phone's rules stand under a name in these sheets that no browser knows)
+const styles = () => nameScreens(SHEETS.map((s) => minify(read("public", "css", "n", `${s}.css`))).join("\n"));
 const hostOf = (req) => String(req.headers["x-forwarded-host"] || req.headers.host || "").split(",")[0].trim().replace(/[^A-Za-z0-9.:\-[\]]/g, "") || "this-server";
 const app = (name, r) => ({
   [`${name}.state`]: r ? "ready" : "none",
@@ -224,11 +226,14 @@ const app = (name, r) => ({
   [`${name}.file`]: r ? r.filename : "",
   [`${name}.size`]: r ? mb(r.sizeBytes) : "",
 });
-const render = (file, { host, device, android }) => {
+// (the address the visitor typed is put in as the page is sent: it is his own word, and must not
+// make the server draw the page again)
+const HOST = "\u0001host\u0001";
+const render = (file, { device, android }) => {
   const f = facts();
-  const text = { device, host, android, ...app("tv", f.tv), ...app("phone", f.phone), versions: [f.web && `Aurora ${f.web.version}`, f.tv && `TV ${f.tv.version}`, f.phone && `phone ${f.phone.version}`].filter(Boolean).join(" · ") };
+  const text = { device, host: HOST, android, ...app("tv", f.tv), ...app("phone", f.phone), versions: [f.web && `Aurora ${f.web.version}`, f.tv && `TV ${f.tv.version}`, f.phone && `phone ${f.phone.version}`].filter(Boolean).join(" · ") };
   const html = {
-    css: SHEETS.map((s) => minify(read("public", "css", "n", `${s}.css`))).join("\n"),
+    css: styles(),
     "ios.steps": IOS_STEPS, more: moreHtml(f.downloads), later: laterHtml(f.downloads), sums: sumsHtml(f.downloads),
     news: newsHtml(f.news), releases: releasesHtml(f.notes), pictures: picturesHtml(),
     ...Object.fromEntries(Object.entries(ICON).map(([k, v]) => [`icon.${k}`, v])),
@@ -240,7 +245,7 @@ const render = (file, { host, device, android }) => {
   return { html: page, complete: f.complete };
 };
 
-const kept = new Map(); // file|host|device -> { at, html, files }
+const kept = new Map(); // file|device -> { at, html, files }
 // Each published file's size and time: a page drawn for other files is drawn again,
 // so a build put there or taken away shows at once.
 const filesNow = () => apps.RELEASES.filter((e) => e.file).map((e) => {
@@ -248,8 +253,8 @@ const filesNow = () => apps.RELEASES.filter((e) => e.file).map((e) => {
 }).join("|");
 const send = (file) => (req, res) => {
   const { SHELL_RECHECK_MS } = require("./assetver");
-  const from = { host: hostOf(req), device: deviceOf(req.headers["user-agent"]), android: /Mobile/.test(req.headers["user-agent"]) ? "phone" : "tablet" };
-  const key = `${file}|${from.host}|${from.device}|${from.android}`;
+  const from = { device: deviceOf(req.headers["user-agent"]), android: /Mobile/.test(req.headers["user-agent"]) ? "phone" : "tablet" };
+  const key = `${file}|${from.device}|${from.android}`;
   const files = filesNow();
   let hit = kept.get(key);
   if (!hit || Date.now() - hit.at > SHELL_RECHECK_MS || hit.files !== files) {
@@ -260,12 +265,11 @@ const send = (file) => (req, res) => {
       kept.delete(key);
       return res.status(404).type("text/plain").send("Not found");
     }
-    if (kept.size > 40) kept.clear();
     kept.set(key, hit);
   }
   res.setHeader("Cache-Control", "no-cache");
   res.vary("User-Agent");
-  res.type("html").send(hit.html);
+  res.type("html").send(hit.html.replaceAll(HOST, hostOf(req)));
 };
 
-module.exports = { send, _internals: { deviceOf, parseChangelog, headline, scrub, wordRe, householdWords, cards, fmtDate, moreHtml, laterHtml, sumsHtml, newsHtml } };
+module.exports = { send, _internals: { deviceOf, parseChangelog, headline, scrub, wordRe, householdWords, cards, fmtDate, moreHtml, laterHtml, sumsHtml, newsHtml, styles } };

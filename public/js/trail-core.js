@@ -54,8 +54,8 @@ const val = (v) => {
 };
 
 const same = (a, b) => {
-  for (const key of Object.keys(a)) if (key !== "at" && key !== "n" && a[key] !== b[key]) return false;
-  for (const key of Object.keys(b)) if (key !== "at" && key !== "n" && !(key in a)) return false;
+  for (const key of Object.keys(a)) if (key !== "when" && key !== "n" && a[key] !== b[key]) return false;
+  for (const key of Object.keys(b)) if (key !== "when" && key !== "n" && !(key in a)) return false;
   return true;
 };
 
@@ -63,7 +63,7 @@ const same = (a, b) => {
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const scrubNames = (text, names) => {
   let out = String(text);
-  for (const name of names || []) {
+  for (const name of [...(names || [])].sort((a, b) => b.length - a.length)) { // ("Dana Levi" before "Dana")
     const n = String(name || "").trim();
     if (n.length < 2) continue;
     out = out.replace(new RegExp(`(^|[^\\p{L}\\p{N}])${escapeRe(n)}(?=$|[^\\p{L}\\p{N}])`, "giu"), "$1someone");
@@ -71,6 +71,7 @@ const scrubNames = (text, names) => {
   return out;
 };
 
+// (`when` is a held step’s time; `at` is the film’s place, a field of its own)
 export class Trail {
   constructor({ max = TRAIL.MAX, windowMs = TRAIL.WINDOW_MS, now = () => Date.now() } = {}) {
     this.max = max;
@@ -82,24 +83,24 @@ export class Trail {
   // add("req", { m: "GET", p: "/api/item/x", s: 500, ms: 3100 })
   add(k, fields = {}) {
     if (!KINDS.includes(k)) return null;
-    const at = this.now();
-    const e = { at, k };
+    const when = this.now();
+    const e = { when, k };
     for (const key of Object.keys(fields || {})) {
-      if (key === "at" || key === "k" || key === "t" || key === "n") continue;
+      if (key === "when" || key === "k" || key === "t" || key === "n") continue;
       const v = val(fields[key]);
       if (v !== null) e[key] = v;
     }
     const last = this.items[this.items.length - 1];
-    if (last && at - last.at < TRAIL.MERGE_MS) {
+    if (last && when - last.when < TRAIL.MERGE_MS) {
       if (MERGEABLE.has(k) && last.k === k && same(last, e)) {
         last.n = (last.n || 1) + 1;
-        last.at = at;
+        last.when = when;
         return last;
       }
       // a search refined as it is typed is one search: the last words
       if (k === "search" && last.k === "search") {
         last.q = e.q;
-        last.at = at;
+        last.when = when;
         return last;
       }
     }
@@ -116,10 +117,10 @@ export class Trail {
     const from = sentAt - this.windowMs;
     const out = [];
     for (const e of this.items) {
-      if (e.at < from) continue;
-      const o = { t: Math.max(0, Math.round(sentAt - e.at)), k: e.k };
+      if (e.when < from) continue;
+      const o = { t: Math.max(0, Math.round(sentAt - e.when)), k: e.k };
       for (const key of Object.keys(e)) {
-        if (key === "at" || key === "k") continue;
+        if (key === "when" || key === "k") continue;
         o[key] = typeof e[key] === "string" && names && names.length ? scrubNames(e[key], names) : e[key];
       }
       out.push(o);

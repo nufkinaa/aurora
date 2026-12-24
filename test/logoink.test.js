@@ -38,6 +38,35 @@ test("only a title's drawn name is looked at", () => {
   assert.equal(isLogo("https://images.metahub.space/background/medium/tt11280740/img"), false);
 });
 
+test("a dark name ffmpeg could not look at just now is looked at again, and kept by no screen meanwhile", async (t) => {
+  const extart = require("../src/lib/extart");
+  const { judged } = require("../src/lib/logoink");
+  const url = "https://images.metahub.space/logo/medium/tt4242424/img";
+  const file = extart.fileOf(url);
+  fs.writeFileSync(file, Buffer.alloc(2000, 1));
+  t.after(() => { for (const f of [file, `${file}.ink`]) fs.rmSync(f, { force: true }); forget(file); });
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const had = config.FFMPEG;
+  config.FFMPEG = had || "ffmpeg";
+  t.after(() => { config.FFMPEG = had; });
+  let busy = true;
+  t.mock.method(require("../src/lib/spawner"), "run", async (_cmd, args) => {
+    if (busy) return { code: null, timedOut: true, stdout: Buffer.alloc(0), stderr: "" };
+    const out = args[args.length - 1];
+    if (out !== "-") fs.writeFileSync(out, "white");
+    return { code: 0, stdout: Buffer.concat(Array(240 * 40).fill(Buffer.from([10, 10, 12, 255]))), stderr: "" };
+  });
+  const opts = {};
+  assert.equal((await extart.makeSize(url, null, opts)).file, file);
+  assert.equal(opts.shed, true);
+  busy = false;
+  t.mock.timers.tick(10 * 60 * 1000);
+  const later = {};
+  assert.equal((await extart.makeSize(url, null, later)).file, `${file}.ink`);
+  assert.equal(later.shed, undefined);
+  assert.ok(judged(file));
+});
+
 test("the readable one is made beside the picture, once, and what is see-through stays so", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-ink-"));
   const draw = (name, color, box = "x=40:y=20:w=120:h=40") => {

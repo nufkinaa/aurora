@@ -22,12 +22,22 @@ const TMDB = "https://api.themoviedb.org/3";
 const tmdb = async (pathname, params = "") => {
   const upstream = require("../lib/upstream");
   const url = `${TMDB}/${pathname}?api_key=${config.TMDB_KEY}${params}`;
-  const asked = upstream.fetch(url, { timeoutMs: 8000, retries: 1 });
-  upstream.hurry(url); // (a title's page is open)
-  const res = await asked;
-  if (!res.ok) throw new Error(`tmdb ${res.status}`);
-  return res.json();
+  let status = 0;
+  try {
+    const asked = upstream.fetch(url, { timeoutMs: 8000, retries: 1 });
+    upstream.hurry(url); // (a title's page is open)
+    const res = await asked;
+    status = res.status;
+    if (!res.ok) throw new Error(`tmdb ${status}`);
+    return await res.json();
+  } catch (e) {
+    if (status !== 404) failures++;
+    throw e;
+  }
 };
+// Calls that got no answer: a row goes on without them, but one made while they failed is a
+// stopgap (similar.js makeRow).
+let failures = 0;
 
 // TMDB genre ids with hard rules attached.
 const ANIMATION = 16;
@@ -72,7 +82,7 @@ const profileOf = (raw, kind, pools = []) => {
   const runtime =
     kind === "movie"
       ? raw.runtime || null
-      : (raw.episode_run_time && raw.episode_run_time[0]) || null;
+      : (raw.episode_run_time && raw.episode_run_time[0]) || (raw.last_episode_to_air && raw.last_episode_to_air.runtime) || null;
   return {
     tmdbId: raw.id,
     kind,
@@ -485,6 +495,7 @@ const vibeRow = async (type, tmdbId, sourceImdbId, opts = {}) => {
 
 module.exports = {
   vibeRow,
+  failures: () => failures,
   _internals: {
     rankCandidates, gather, profileOf, profileOfRecord, hardMismatch, keywordSim, keywordWeights, themeSim, qualityOf,
     preScore, toneFlips, seedKeywords, WEIGHTS, STOP, toItem,

@@ -58,6 +58,9 @@ export function Film({p, source, shell}: Of & {source: React.ComponentProps<type
       bufferingStrategy={p.lowRam ? BufferingStrategyType.DEPENDING_ON_MEMORY : BufferingStrategyType.DEFAULT}
       style={styles.film}
       paused={s.paused}
+      // (left out, the library keeps the screen lit all night over a film that stands, or that stopped and
+      // did not come back. With others it stays lit: it goes on when they do.)
+      preventsDisplaySleepDuringVideoPlayback={(!s.paused && !s.stop) || !!p.ours()}
       rate={s.rate}
       resizeMode={shell ? shell.resizeMode : 'contain'}
       progressUpdateInterval={1000}
@@ -94,7 +97,7 @@ export function Subtitles({p, shell}: Of) {
   const on = trackOn(p);
   const style = readStyle(s.prefs);
   const place = shell ? shell.words(style) : {bottom: cueBottomFor(style.subPos, face().cueRoom(p), height), ...face().cueBeside(p, tvCue(style.subSize))};
-  return <Cues cues={s.cues} time={p.time} late={on ? s.delays[on.url] || 0 : 0} look={cueLook(style)} {...place} />;
+  return <Cues cues={s.cues} time={p.time} rate={s.rate} late={on ? s.delays[on.url] || 0 : 0} look={cueLook(style)} {...place} />;
 }
 
 export default function Player({route, navigation}: NativeStackScreenProps<RootStackParamList, 'Player'>) {

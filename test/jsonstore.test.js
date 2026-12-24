@@ -625,6 +625,31 @@ test("a clock that stood ahead for a while does not stop the last-good copies", 
   }
 });
 
+test("a last-good copy from a time the clock stood ahead is not taken for the newest", async () => {
+  const dir = tmp();
+  const file = path.join(dir, "settings.json");
+  const start = async (hoursOf) => {
+    for (const n of [1, 2]) {
+      const at = new Date(Date.now() - hoursOf[n] * 3600 * 1000);
+      fs.writeFileSync(`${file}.good${n}`, JSON.stringify({ from: `good${n}` }));
+      fs.utimesSync(`${file}.good${n}`, at, at);
+    }
+    fs.writeFileSync(file, "{ damaged");
+    let s;
+    const backupLookup = () => ({ text: JSON.stringify({ from: "backup" }), at: Date.now() - 9 * 3600 * 1000, name: "aurora-backup-x" });
+    await quiet(async () => { s = new JsonStore(file, {}, { backupLookup }); });
+    forget(s);
+    return s.data.from;
+  };
+  try {
+    assert.equal(await start({ 1: 1, 2: -900 }), "good1", "the older copy is not");
+    assert.equal(await start({ 1: -900, 2: 3 }), "good1", "the newer one is still newer than the one behind it");
+    assert.equal(await start({ 1: -900, 2: 200 }), "backup", "and last night's backup than both");
+  } finally {
+    rm(dir);
+  }
+});
+
 test("a file edited by hand with a byte order mark (Notepad, PowerShell) is read, not taken for damaged", () => {
   const dir = tmp();
   const file = path.join(dir, "settings.json");
@@ -665,6 +690,8 @@ test("the newest copy is put back: last night's backup when it is newer than the
     s = await start(hours(300));
     assert.equal(s.data.door, undefined, "an older backup is not taken before the last-good copy");
     assert.equal(s.recovered.source, "last-good");
+    s = await start(hours(-900));
+    assert.equal(s.recovered.source, "last-good", "nor one of unknown age, made while the clock stood ahead");
   } finally {
     rm(dir);
   }

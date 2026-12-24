@@ -302,6 +302,9 @@ test("530 before/after answers: every rule holds on every one", async () => {
         if (old && m.sameItem(old, x)) assert.equal(x, old, `${at}: ${x.id} in ${n.id} is a new object for the same data`);
       }
     }
+    // there is more to come exactly when something was held, or what is shown is not the answer, field by field
+    const shows = (h) => JSON.stringify([h.hero, h.rows.map((x) => [x, x.items])], (k, v) => (v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort()) : v));
+    assert.equal(r.pending, r.held > 0 || shows(next) !== shows(c.fresh), `${at}: pending`);
     // stable: asked again with the same view, nothing changes (no flicker between two answers)
     const again = m.mergeHome(next, c.fresh, m.locksFor(c.mode, c.look, next.rows));
     assert.equal(again.home, next, `${at}: a second merge changed it again`);

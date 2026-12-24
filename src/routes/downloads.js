@@ -36,11 +36,11 @@ router.post("/api/downloads", gate.requireOn, (req, res) => {
 });
 
 // The requester opened a finished download (played it, or opened its page): clears
-// the "ready to play" nudge for that job. In closed mode the session must own the
-// profile; in open mode the profile id in the body is trusted.
+// the "ready to play" nudge for that job. The profile id in the body is anybody's to
+// write: this and the two below take the person's own sign-in or unlock (authz.mayActAs).
 router.post("/api/downloads/:id/seen", (req, res) => {
   const profile = String((req.body || {}).profile || "");
-  if (!profile || !require("../lib/authz").profileAllowed(req, profile)) {
+  if (!profile || !require("../lib/authz").mayActAs(req, profile)) {
     return res.status(403).json({ error: "not your download" });
   }
   const r = downloads.markSeen(req.params.id, viewerFor(req, profile));
@@ -51,7 +51,7 @@ router.post("/api/downloads/:id/seen", (req, res) => {
 // A viewer cancels their own request (an admin cancels anyone's, above).
 router.post("/api/downloads/:id/cancel", (req, res) => {
   const profile = String((req.body || {}).profile || "");
-  if (!profile || !require("../lib/authz").profileAllowed(req, profile)) {
+  if (!profile || !require("../lib/authz").mayActAs(req, profile)) {
     return res.status(403).json({ error: "not your download" });
   }
   const r = downloads.cancelOwn(req.params.id, viewerFor(req, profile));
@@ -64,7 +64,7 @@ router.post("/api/downloads/:id/cancel", (req, res) => {
 // `undo` puts it back). Live ones go through cancel above.
 router.post("/api/downloads/:id/dismiss", (req, res) => {
   const profile = String((req.body || {}).profile || "");
-  if (!profile || !require("../lib/authz").profileAllowed(req, profile)) {
+  if (!profile || !require("../lib/authz").mayActAs(req, profile)) {
     return res.status(403).json({ error: "not your download" });
   }
   const r = downloads.removeOwn(req.params.id, viewerFor(req, profile), { undo: req.body.undo === true });

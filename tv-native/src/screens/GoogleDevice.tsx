@@ -33,7 +33,8 @@ export default function GoogleDevice({intent, onOutcome, onBack}: {
       }
       if (!live) return;
       setCode({userCode: r.userCode, url: r.verificationUrl});
-      const every = Math.max(3000, (r.interval || 0) * 1000);
+      // (the server puts it to Google in Google's own time, however often it is asked)
+      const every = Math.max(1000, (r.interval || 0) * 1000);
       const tick = async () => {
         try {
           const p = await api.googlePollFor(r.pollId);

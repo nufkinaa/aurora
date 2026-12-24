@@ -83,7 +83,7 @@ let engineProblem = null;
 const switchedOff = () => {
   if (/^(0|false|off|no)$/i.test(String(process.env.AURORA_SQLITE || "").trim())) return "AURORA_SQLITE=0";
   try {
-    const c = JSON.parse(fs.readFileSync(path.join(process.env.AURORA_HOME || path.join(__dirname, "..", ".."), "config.json"), "utf8"));
+    const c = JSON.parse(require("./textof")(fs.readFileSync(path.join(process.env.AURORA_HOME || path.join(__dirname, "..", ".."), "config.json"))));
     if (c && c.sqlite === false) return "\"sqlite\": false in config.json";
   } catch {}
   return null;
@@ -363,6 +363,7 @@ class Db {
     this.db = null;
     this.problem = null; // why it cannot be used
     this.damaged = null; // it was damaged at open and set aside: { problem, keptAs }
+    this.held = null; // it cannot be opened: what is in it (heldIn)
     this.readOnly = false;
     this.dirty = false;
     this.checkpointedAt = 0;
@@ -608,8 +609,32 @@ const dbFor = (dir, opts) => {
   const abs = path.resolve(dir);
   let d = dbs.get(abs);
   if (d && d.db) return d;
+  if (d && d.held) return null; // (each store would ask for two seconds)
   if (!d) { d = new Db(abs); dbs.set(abs, d); }
-  return d.open(opts);
+  const opened = d.open(opts);
+  if (!opened && !opts.readOnly) d.held = heldIn(d);
+  return opened;
+};
+// A database that is there and whole, and cannot be opened: SQLite must write beside it even to
+// read, and its folder is closed to writing (a disk the system made read-only after a fault).
+// -> what it holds (exportFromFile), read from a copy, or null
+const heldIn = (d) => {
+  if (d.readOnly || !fs.existsSync(d.file)) return null; // (readOnly: a newer Aurora made it)
+  let tmp = null;
+  try {
+    tmp = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-db-"));
+    const copy = path.join(tmp, DB_NAME);
+    for (const ext of ["", "-wal"]) {
+      if (!fs.existsSync(d.file + ext)) continue;
+      fs.copyFileSync(d.file + ext, copy + ext);
+      fs.chmodSync(copy + ext, 0o600);
+    }
+    return exportFromFile(copy);
+  } catch {
+    return null;
+  } finally {
+    if (tmp) { try { fs.rmSync(tmp, { recursive: true, force: true }); } catch {} }
+  }
 };
 
 // ------------------------------------------------------------- one store
@@ -760,7 +785,8 @@ class Backend {
   bytes() { return this.state.bytes; }
 }
 
-// The backend for a store file, or null (with the reason in `why`).
+// The backend for a store file, or null (with the reason in `why`, and in `held` what the
+// database that cannot be opened holds of the store: { text, updatedAt }).
 // mode: "use" (normal), "handback" (switched off: only to hand stores back).
 const backendFor = (filePath, { foreign = false } = {}) => {
   const off = switchedOff();
@@ -779,7 +805,7 @@ const backendFor = (filePath, { foreign = false } = {}) => {
   if (!db) {
     const d = dbs.get(dir);
     const why = (d && d.problem) || "the database cannot be opened";
-    return { backend: null, mode: "none", why: foreign && why === "no database yet" ? null : why };
+    return { backend: null, mode: "none", why: foreign && why === "no database yet" ? null : why, held: d && d.held && d.held[name] };
   }
   return { backend: new Backend(db, name), mode: "use", why: null };
 };

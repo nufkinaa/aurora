@@ -68,6 +68,23 @@ test("looking up a pairing code: a miss is counted, the eleventh ask is refused,
   }
 });
 
+test("a few addresses that start pairing after pairing do not keep the house's TV from starting one", async () => {
+  const srv = await boot();
+  try {
+    fails.clear();
+    devicepair._internals.pairs.clear();
+    const start = (ip) => srv.call("POST", "/api/auth/device/start", {}, { "X-Forwarded-For": ip }).then((r) => r.status);
+    const said = [];
+    for (let a = 1; a <= 6; a++) for (let i = 0; i < 12; i++) said.push(await start(`203.0.113.${a}`));
+    assert.equal(said.filter((s) => s === 200).length, 60, "ten an address, as before");
+    assert.equal(await start("198.51.100.4"), 200, "the TV");
+  } finally {
+    fails.clear();
+    devicepair._internals.pairs.clear();
+    await srv.close();
+  }
+});
+
 test("a typed code still needs the phone's own session to approve, and the TV's secret to collect — once", async () => {
   const srv = await boot();
   try {

@@ -45,15 +45,10 @@ export const MESSAGES = {
   noSubs: "The TV couldn't take the subtitles — playing it without them.",
 };
 
-// The title's OWN subtitles (sidecar files, tracks in the film) — the ones
-// the server lists, in its order. Ones found online and added here come
-// after them and are not the server's to send.
-const ownSubs = (item) => {
-  const list = Array.isArray(item.subtitles) ? item.subtitles : [];
-  let own = 0;
-  while (own < list.length && /^\/stream\/(subtitle|embedded)\//.test((list[own] && list[own].url) || "")) own++;
-  return own;
-};
+// The name the server knows this subtitle by when it is the title's OWN (a sidecar file, a track
+// in the film), else null: one found online is not the server's to send. By name and not by place:
+// the list here keeps the order it was opened with, and what lands later goes to its end.
+const ownSubKey = (t) => (/^\/stream\/(?:subtitle|embedded\/[^/]+)\/([A-Za-z0-9_-]{1,64})(?:[?#]|$)/.exec((t && t.url) || "") || [])[1] || null;
 
 // The stream the RECEIVER should play for this title: { path, type, kind: "direct" | "hls" } or
 // { error, message }. `audioIdx` the sound playing here, `subIdx` the subtitle (-1 none),
@@ -86,8 +81,7 @@ export const receiverSource = (item, { audioIdx = 0, subIdx = -1, simple = false
   if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) return { error: "none", message: MESSAGES.none };
   // a container the jit stream can't index (it reads MKV and MP4 indexes)
   if (item.container && !fileBox(item.container) && !mkvBox(item.container)) return { error: "format", message: MESSAGES.format };
-  const own = ownSubs(item);
-  const showing = subIdx >= 0 && subIdx < own;
+  const showing = subIdx >= 0 ? ownSubKey((item.subtitles || [])[subIdx]) : null;
   // the file itself when the TV plays it as it is — unless a subtitle is on
   // here, which only a playlist can carry to the TV
   if (!simple && fileBox(item.container) && vOk && aOk && audioIdx === 0 && !showing) {
@@ -96,7 +90,7 @@ export const receiverSource = (item, { audioIdx = 0, subIdx = -1, simple = false
   // A subtitle on here: the master playlist that carries it. None: the plain stream, the most
   // ordinary thing an Apple TV is handed.
   if (showing) {
-    return { path: `/stream/airplay/${id}/master.m3u8?${q}&sub=${subIdx}`, type: "application/x-mpegURL", kind: "hls" };
+    return { path: `/stream/airplay/${id}/master.m3u8?${q}&sub=${subIdx}&s=${showing}`, type: "application/x-mpegURL", kind: "hls" };
   }
   return { path: `/stream/transcode/${id}/jit/index.m3u8?${q}`, type: "application/x-mpegURL", kind: "hls" };
 };
@@ -127,7 +121,8 @@ export const streamPathOf = (addr, origin = null) => {
   if (origin && u.origin !== parse(origin).origin) return null;
   return u.pathname.startsWith("/stream/") ? u.pathname + u.search : null;
 };
-const tokenOf = (url) => {
+// The link's own name in such an address, or null.
+export const tokenOf = (url) => {
   const u = url ? parse(url) : null;
   const m = u ? LINK_RE.exec(u.pathname) : null;
   return m ? m[1] : null;
@@ -460,7 +455,9 @@ export const createAirplay = ({ video, item, link, hooks = {}, env = {} }) => {
   const reload = () => {
     if (!active || active.pending) return false;
     const a = active;
-    prepare({ force: true }).then((r) => {
+    // (a TV that had to be given the H.264 encode needs it for this too)
+    const simple = /[?&]v=h264(&|$)/.test(a.url || "") ? receiverSource(item, { audioIdx: h.audioIdx(), subIdx: h.subIdx(), simple: true }) : null;
+    (simple && !simple.error ? linkFor(simple.path) : prepare({ force: true })).then((r) => {
       if (active !== a || destroyed) return;
       if (!r || r.error) return void h.toast(r ? r.message : MESSAGES.failed, "⚠️");
       sendTv(r.url);
@@ -468,9 +465,24 @@ export const createAirplay = ({ video, item, link, hooks = {}, env = {} }) => {
     return true;
   };
 
+  // Another subtitle chosen here while the TV plays, or none. Only the master carries one: the TV
+  // is sent that, or the stream without it, and what it plays now if it refuses the subtitle.
+  const subtitle = () => {
+    if (!active || active.pending || !active.url) return false;
+    const carries = (path) => /^\/stream\/airplay\//.test(path || "");
+    const src = receiverSource(item, { audioIdx: h.audioIdx(), subIdx: h.subIdx() });
+    const has = carries(streamPathOf(active.url));
+    if (src.error || (!has && !carries(src.path))) return false;
+    if (!carries(src.path)) active.base = null;
+    else if (!has) { active.base = active.url; active.baseTried = false; }
+    return reload();
+  };
+
   // The button (inside the press: Safari opens its picker only from one).
   const pick = () => {
-    if (prepared && prepared.error) {
+    // ("failed": the server did not answer at that moment. Asked again while Safari's list is open)
+    if (prepared && prepared.error === "failed") prepare();
+    else if (prepared && prepared.error) {
       h.toast(prepared.message, "⚠️");
       return false;
     }
@@ -534,6 +546,7 @@ export const createAirplay = ({ video, item, link, hooks = {}, env = {} }) => {
     onError,
     recover,
     reload,
+    subtitle,
     simpler,
     destroy: () => {
       destroyed = true;

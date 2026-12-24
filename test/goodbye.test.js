@@ -103,6 +103,13 @@ test("two people in one film: a seek stops the seeker's own old stream, not the 
   }
 });
 
+test("two people wait for the same first picture and one jumps on: the other still gets it", { skip: media.skip, timeout: 60000 }, async () => {
+  const film = media.minute();
+  const id = `twostart${process.pid}`;
+  const ask = (viewer, ss) => remux.ensure(film, id, { vcodec: "copy", ss, seek: true, viewer });
+  await Promise.all([ask("s:ann", 30), ask("s:bob", 30), ask("s:ann", 40)]);
+});
+
 test("remux: the routes' touch and noteViewer say whose a job is", () => {
   const jobs = remux._internals.jobs;
   const mtime = 1728000000000;
@@ -141,7 +148,7 @@ test("torrent-transcode.release: the same rule for a torrent's transcodes; a bad
 });
 
 test("viewerOf: the TV's tag makes its player and its goodbye ONE viewer, though their user agents differ", () => {
-  const req = (h, ip = "10.0.0.5") => ({ ip, headers: h });
+  const req = (h, ip = "10.0.0.5") => ({ ip, socket: { remoteAddress: ip }, headers: h });
   const exo = viewerOf(req({ "user-agent": "ExoPlayerLib/2.x", "x-aurora-viewer": "tvrun12345678" }));
   const okhttp = viewerOf(req({ "user-agent": "okhttp/4.12", "x-aurora-viewer": "tvrun12345678" }));
   assert.equal(exo, okhttp);
@@ -151,6 +158,10 @@ test("viewerOf: the TV's tag makes its player and its goodbye ONE viewer, though
   // without a tag: the browser rule, as before (user agent + address)
   assert.notEqual(viewerOf(req({ "user-agent": "A" })), viewerOf(req({ "user-agent": "B" })));
   assert.match(viewerOf(req({ "user-agent": "A" })), /^d:/);
+  // two people with the same browser behind the site's own proxy (nginx on this machine) are two
+  const through = (ip) => viewerOf(req({ "user-agent": "A", "x-forwarded-for": ip }, "127.0.0.1"));
+  assert.notEqual(through("203.0.113.7"), through("203.0.113.8"), "one's goodbye would stop the other's film");
+  assert.equal(through("203.0.113.7"), through("203.0.113.7"));
   // a tag that is not a plain token is ignored
   assert.match(viewerOf(req({ "x-aurora-viewer": "../../../etc", "user-agent": "A" })), /^d:/);
 });

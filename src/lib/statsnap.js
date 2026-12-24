@@ -6,9 +6,13 @@
 //   within(lookup, fn)   run fn with `lookup(path)` answering first:
 //                        { size, mtimeMs } | null (known not to exist) |
 //                        undefined (the walk did not look: ask the disk)
+//                        (of a drive that is away the last walk answers at any time: a
+//                        look at a share that hangs never comes back)
 //   mtimeMs(path)        the date, or null when the file is not there
 "use strict";
 const fs = require("fs");
+const libroots = require("./libroots");
+const scannerLib = require("./lazy")(require, "../media/scanner");
 
 let active = null;
 
@@ -26,6 +30,10 @@ const mtimeMs = (p) => {
   if (active) {
     const hit = active(p);
     if (hit !== undefined) return hit ? hit.mtimeMs : null;
+  }
+  if (libroots.under(p)) {
+    const f = scannerLib().walkedStat(p);
+    return f && f.mtimeMs;
   }
   try {
     return fs.statSync(p).mtimeMs;

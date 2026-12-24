@@ -255,7 +255,7 @@ test("real ffmpeg, budget fixed at 2: two viewers and one warm-up — both viewe
       assert.equal(wjob.producers.length, 0);
       assert.equal(cpuwork.speculative.count(), 0);
       assert.equal(cpuwork.viewer.count(), 1);
-      assert.equal(os.getPriority(arun.proc.pid), os.constants.priority.PRIORITY_NORMAL, "normal priority while A waits for the first segment");
+      assert.equal(os.getPriority(arun.proc.pid), os.getPriority(), "the priority of the server itself while A waits for the first segment");
 
       // beside one viewer there is room for the next start to be made ready (the next
       // episode, a film on its page), once that viewer has their picture

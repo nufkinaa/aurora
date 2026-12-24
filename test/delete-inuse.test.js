@@ -125,6 +125,90 @@ test("a film being saved for offline (/stream/download) counts as in use: its fo
   assert.equal(fs.existsSync(path.dirname(f)), false, "the folder is gone");
 });
 
+test("a delete that breaks in the middle is answered, not left waiting", async (t) => {
+  writeVideo(path.join(movies, "Broken Film (2020)", "Broken Film (2020).mkv"), 5);
+  scanner.scan();
+  const id = scanner.index.movies.find((m) => m.title === "Broken Film").id;
+  const broken = () => { throw new Error("broken"); };
+  t.mock.method(S("lib/fileinuse"), "folderInUse", broken);
+  t.mock.method(S("media/copies"), "resolveRef", broken);
+  t.mock.method(console, "error", () => {}); // (express writes it down)
+  const soon = { headers: admin, signal: AbortSignal.timeout(5000) };
+  assert.equal((await fetch(`${base}/api/admin/library/movie/${id}`, { ...soon, method: "DELETE" })).status, 500);
+  assert.equal((await fetch(`${base}/api/admin/library/copies/delete`, { ...soon, method: "POST" })).status, 500);
+});
+
+test("a show on two disks is deleted from both; one that can be deleted only in part is listed as what is left of it", async (t) => {
+  const disk2 = path.join(root, "disk2");
+  config.LIBRARIES.shows = [shows, disk2];
+  t.after(() => { config.LIBRARIES.shows = [shows]; });
+  const make = () => [
+    writeVideo(path.join(shows, "Far Show", "Season 01", "Far Show S01E01.mkv"), 5),
+    writeVideo(path.join(disk2, "Far Show", "Season 01", "Far Show S01E02.mkv"), 6),
+  ];
+  const [a, b] = make();
+  scanner.scan();
+  const { show, eps } = epIds("Far Show");
+  assert.equal(eps.length, 2);
+  // somebody plays the one on the second disk
+  await play(scanner.idForPath(b));
+  assert.equal((await call("DELETE", `/api/admin/library/show/${show.id}`, { headers: admin })).status, 409);
+  stopPlaying(scanner.idForPath(b));
+  assert.ok(fs.existsSync(a) && fs.existsSync(b));
+  const rm = fs.promises.rm;
+  t.mock.method(fs.promises, "rm", (dir, ...rest) => (dir.startsWith(disk2) ? Promise.reject(Object.assign(new Error("EBUSY: locked"), { code: "EBUSY" })) : rm(dir, ...rest)));
+  assert.equal((await call("DELETE", `/api/admin/library/show/${show.id}`, { headers: admin })).status, 500);
+  assert.deepEqual(epIds("Far Show").eps.map((e) => e.fileName), ["Far Show S01E02.mkv"]);
+  t.mock.restoreAll();
+  make();
+  scanner.scan();
+  const r = await call("DELETE", `/api/admin/library/show/${epIds("Far Show").show.id}`, { headers: admin });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.deepEqual([a, b].map((f) => fs.existsSync(f)), [false, false]);
+  assert.equal(scanner.index.shows.some((s) => s.title === "Far Show"), false);
+});
+
+test("of a library folder inside another one only the show goes that was deleted", async (t) => {
+  const kids = path.join(shows, "Kids");
+  config.LIBRARIES.shows = [shows, kids];
+  t.after(() => { config.LIBRARIES.shows = [shows]; fs.rmSync(kids, { recursive: true, force: true }); });
+  const [a, b] = ["Near Show", "Other Show"].map((n) => writeVideo(path.join(kids, n, `${n} S01E01.mkv`), 5));
+  scanner.scan();
+  const r = await call("DELETE", `/api/admin/library/show/${epIds("Near Show").show.id}`, { headers: admin });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.deepEqual([a, b].map((f) => fs.existsSync(f)), [false, true]);
+});
+
+test("a film that goes out over one long request is in use until that request ends, not for its first five minutes", async (t) => {
+  t.mock.timers.enable({ apis: ["Date", "setInterval"], now: Date.now() });
+  const f = writeVideo(path.join(movies, "Long Film (2019)", "Long Film (2019).mkv"), 6);
+  fs.truncateSync(f, 64 * 1024 * 1024); // more than the line between them holds
+  scanner.scan();
+  const id = scanner.idForPath(f);
+  for (const route of ["video", "download"]) {
+    const res = await new Promise((done, fail) => require("http").get(`${base}/stream/${route}/${id}`, done).on("error", fail));
+    res.pause();
+    t.mock.timers.tick(8 * 60 * 1000);
+    assert.equal(inuse.streamingNow(id), true, `/stream/${route}: still playing after eight minutes`);
+    const refused = await call("DELETE", `/api/admin/library/movie/${id}`, { headers: admin });
+    assert.equal(refused.status, 409);
+    assert.equal(fs.existsSync(f), true);
+    res.destroy();
+    await new Promise((r) => setTimeout(r, 200));
+    t.mock.timers.tick(4 * 60 * 1000);
+    assert.equal(inuse.streamingNow(id), true, "(they may only have skipped, or lost the line)");
+    t.mock.timers.tick(2 * 60 * 1000);
+    assert.equal(inuse.streamingNow(id), false, "gone for five minutes");
+  }
+  // a client that left while the route was still looking something up
+  await new Promise((done) => {
+    const srv = require("http").createServer((req, res) => res.once("close", () => { inuse.hold(id, res); srv.close(done); req.socket.destroy(); }));
+    srv.listen(0, "127.0.0.1", () => { const q = require("http").get({ port: srv.address().port, host: "127.0.0.1" }); q.on("error", () => {}); setTimeout(() => q.destroy(), 50); });
+  });
+  t.mock.timers.tick(6 * 60 * 1000);
+  assert.equal(inuse.streamingNow(id), false, "not in use for ever");
+});
+
 test("the in-use check finds a file by any spelling of its path (case on Windows), and only files inside a folder count for it", () => {
   const fileinuse = S("lib/fileinuse");
   const f = writeVideo(path.join(movies, "Spelled Film (2021)", "Spelled Film (2021).mkv"), 4);
@@ -142,7 +226,7 @@ test("the in-use check finds a file by any spelling of its path (case on Windows
   assert.equal(fileinuse.folderInUse(path.dirname(f)), false);
 });
 
-test("smart cleanup postpones a watched episode someone is playing, and cleans it on a later check", async () => {
+test("smart cleanup postpones a watched episode someone is playing, that is being moved or that the admin keeps, and cleans it on a later check", async () => {
   const dir = path.join(shows, "Smart Show", "Season 01");
   const ep3 = writeVideo(path.join(dir, "Smart Show S01E03.mkv"), 5);
   scanner.scan();
@@ -167,8 +251,24 @@ test("smart cleanup postpones a watched episode someone is playing, and cleans i
   assert.deepEqual(r.cleaned, []);
   assert.equal(fs.existsSync(ep3), true, "not from under a viewer");
 
-  // later: nobody on it any more, the next hourly look cleans it
+  // nobody on it any more, but the show is on its way to another drive
   stopPlaying(id3);
+  const arrived = S("lib/busyfiles").register((abs) => (abs.startsWith(path.join(shows, "Smart Show")) ? "being moved to another drive" : null));
+  r = await smartclean.sweep();
+  assert.deepEqual(r.cleaned, [], "not out of a move");
+  assert.equal(fs.existsSync(ep3), true);
+  arrived();
+
+  // the admin pressed "Always keep it" on the show
+  const untouched = S("media/untouched");
+  const { show } = epIds("Smart Show");
+  untouched.pin(show.id, true, { name: "Smart Show", kind: "show" });
+  r = await smartclean.sweep();
+  assert.deepEqual(r.cleaned, [], "kept is kept");
+  assert.equal(fs.existsSync(ep3), true);
+  untouched.pin(show.id, false);
+
+  // later: the next hourly look cleans it
   r = await smartclean.sweep();
   assert.equal(r.cleaned.length, 1);
   assert.equal(fs.existsSync(ep3), false);

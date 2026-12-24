@@ -17,7 +17,8 @@ const path = require("path");
 const { execFile } = require("child_process");
 
 const KINDS = new Set(["hdd", "ssd", "network", "unknown"]);
-const byDev = new Map(); // dev -> { kind, why, at }
+const byDev = new Map(); // dev -> { kind, why, at, unanswered }
+const ASK_AGAIN_MS = 10 * 60 * 1000;
 const asking = new Set();
 
 const deps = {
@@ -35,14 +36,17 @@ const deps = {
 const fromOverride = (file) => {
   const o = deps.overrides();
   if (!o || typeof o !== "object") return null;
-  const f = String(file).toLowerCase();
+  // (whole folders: "/mnt/disk1" is not /mnt/disk10; and on Windows "E:/" is "E:\\")
+  const folder = (p) => `${(deps.platform() === "win32" ? String(p).replace(/\\/g, "/") : String(p)).toLowerCase().replace(/\/+$/, "")}/`;
+  const f = folder(file);
   let best = null;
-  for (const [prefix, kind] of Object.entries(o)) {
+  for (const [prefix, said] of Object.entries(o)) {
+    const kind = String(said).toLowerCase(); // ("HDD", as Windows writes it)
     if (!KINDS.has(kind)) continue;
-    const p = String(prefix).toLowerCase();
-    if (f.startsWith(p) && (!best || p.length > best.p.length)) best = { p, kind };
+    const p = folder(prefix);
+    if (f.startsWith(p) && (!best || p.length > best.p.length)) best = { p, prefix, kind };
   }
-  return best ? { kind: best.kind, why: `set in config for ${best.p}` } : null;
+  return best ? { kind: best.kind, why: `set in config for ${best.prefix}` } : null;
 };
 
 // ---------- Windows ----------
@@ -58,7 +62,8 @@ const askWindows = async (file) => {
   return parseWindows(out, L);
 };
 const parseWindows = (out, L = "?") => {
-  if (!out || out === "error") return { kind: "unknown", why: `Windows would not say what drive ${L}: is` };
+  if (!out) return { kind: "unknown", unanswered: true, why: `Windows did not say in time what drive ${L}: is, asked again later` };
+  if (out === "error") return { kind: "unknown", why: `Windows would not say what drive ${L}: is` };
   if (out === "network") return { kind: "network", why: `drive ${L}: is a network drive` };
   const [media, bus, name] = out.split("|");
   const m = String(media || "").toUpperCase();
@@ -119,7 +124,8 @@ const kindFor = (file, dev) => {
   const o = fromOverride(file);
   if (o) return o.kind;
   const hit = byDev.get(key);
-  if (hit) return hit.kind;
+  // (no answer in time, at a busy start: that is not what the disk is for as long as the server runs)
+  if (hit && !(hit.unanswered && Date.now() - hit.at > ASK_AGAIN_MS)) return hit.kind;
   if (!asking.has(key)) {
     asking.add(key);
     const ask = deps.platform() === "win32" ? askWindows(file) : deps.platform() === "linux" ? askLinux(file, dev) : Promise.resolve({ kind: "unknown", why: `not asked on ${deps.platform()}` });

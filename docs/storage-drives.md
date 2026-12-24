@@ -40,8 +40,10 @@ drive until it is back at 20 %. Never moved: what is playing, on a list, being
 watched, or downloading.
 
 A move copies under a hidden name at the lowest priority, checks every file, then
-renames, then deletes the original. It pauses while someone watches from either
-drive. A title keeps its id, so progress and lists follow it.
+renames, then deletes the original (what landed in its folder meanwhile stays and
+moves next). It pauses while someone watches from either drive. A title that cannot
+be copied is tried again a day later; the others go on. A title keeps its id and its
+date, so progress and lists follow it.
 
 ## The score
 

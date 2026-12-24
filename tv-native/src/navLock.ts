@@ -1,3 +1,5 @@
+import type {NavigationAction, NavigationState, Router} from '@react-navigation/native';
+
 // Guards against phantom/duplicate navigations from a laggy remote. Two layers:
 //
 // 1. canNavigate(navigation): the screen must still be FOCUSED. Once a push
@@ -27,5 +29,21 @@ export const navReady = (): boolean => {
 
 type FocusAware = {isFocused: () => boolean};
 
+/** Back, on a button of the page. The router takes off the page on top, whoever asks: the second OK of two quick
+ *  ones came from a page that had gone already, and took the one beneath it along. */
+export const leavePage = (navigation: FocusAware & {goBack: () => void}) => {
+  if (navigation.isFocused()) navigation.goBack();
+};
+
 export const canNavigate = (navigation: FocusAware): boolean =>
   navigation.isFocused() && navReady();
+
+/** The first layer for every page there is, asked or not (Settings pushes without canNavigate): what a page that
+ *  has gone under another one opens is not opened. (The menu opens a section after its page has left the stack:
+ *  that one is not under anything.) */
+export const onlyFromTheTop = <S extends NavigationState, A extends NavigationAction>(router: Router<S, A>): Partial<Router<S, A>> => ({
+  getStateForAction: (state, action, options) => {
+    const from = action.type === 'PUSH' ? state.routes.findIndex(r => r.key === action.source) : -1;
+    return from >= 0 && from < state.index ? state : router.getStateForAction(state, action, options);
+  },
+});

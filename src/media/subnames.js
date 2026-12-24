@@ -98,10 +98,27 @@ for (const [alias, name] of [
   ["čeština", "Czech"], ["magyar", "Hungarian"], ["română", "Romanian"], ["türkçe", "Turkish"],
   ["עברית", "Hebrew"], ["русский", "Russian"], ["العربية", "Arabic"], ["mandarin", "Chinese"],
   ["cantonese", "Chinese"], ["farsi", "Persian"], ["tagalog", "Filipino"], ["flemish", "Dutch"],
-  ["bokmal", "Norwegian"], ["bokmål", "Norwegian"], ["nynorsk", "Norwegian"], ["greek", "Greek"],
+  ["bokmal", "Norwegian"], ["bokmål", "Norwegian"], ["nynorsk", "Norwegian"], ["latino", "Spanish"],
+  ["català", "Catalan"], ["íslenska", "Icelandic"], ["hrvatski", "Croatian"], ["srpski", "Serbian"], ["українська", "Ukrainian"],
+  ["български", "Bulgarian"], ["ελληνικά", "Greek"], ["فارسی", "Persian"], ["हिन्दी", "Hindi"], ["日本語", "Japanese"], ["한국어", "Korean"],
+  ["中文", "Chinese"], ["ไทย", "Thai"],
 ]) BY_NAME.set(alias, BY_NAME.get(name.toLowerCase()));
 
 const NO_LANGUAGE = /^(und|unknown|mis|mul|zxx|qaa|none|n\/a)$/i;
+
+// Tags that are ordinary words or names: in front of other words they are read as one ("Ice Age",
+// "It (2017)", "Mr Bean", "En español"), unless only a region, a script, a track's flags, its sound's format
+// or the language's own name follow ("DE - Deutsch").
+const WORDS_TOO = new Set(("en no is it in he my be am id hi la el de da et mr ms ne si pa uk ice sin cat ben dan may mar mon " +
+  "mac fin per arm lit bel est kat pan latin").split(" "));
+const AFTER_TAG = new RegExp("^(?:[a-z]{2}|\\d|\\d{3}|[a-z]+\\d[a-z\\d]*|hans|hant|latn|cyrl|arab|guru|forced|sdh|full|subs?|subtitles?|signs?|songs?|commentary|" +
+  "track|default|srt|dub|dubbed|дубляж|original|audio|stereo|mono|surround|aac|dts|hdma|dolby|digital|plus|atmos|truehd|flac|opus|l?pcm|kbps)$");
+const headLang = (raw, cut) => {
+  const head = raw.split(cut)[0];
+  const lang = BY_TAG.get(head) || BY_NAME.get(head) || null;
+  if (lang && WORDS_TOO.has(head) && !raw.slice(head.length).split(/[^\p{L}\p{N}]+/u).every((w) => !w || AFTER_TAG.test(w) || BY_NAME.get(w) === lang)) return null;
+  return lang;
+};
 
 // A language tag as it arrives ("eng", "he", "iw", "pt-BR", "zh-Hans",
 // "English") -> { name, code (ISO 639-1 when there is one), tag3 } | null.
@@ -109,58 +126,103 @@ const normLang = (tag) => {
   if (tag == null) return null;
   const raw = String(tag).trim().toLowerCase();
   if (!raw || NO_LANGUAGE.test(raw)) return null;
-  const head = raw.split(/[-_ ]/)[0];
-  return BY_TAG.get(raw) || BY_TAG.get(head) || BY_NAME.get(raw) || BY_NAME.get(head) || null;
+  return headLang(raw, /[-_ ]/);
 };
 
 // ---------- what a track title says ----------
 
-const FORCED_RE = /\bforced\b|\bforce\b|\bsigns?\b(?:\s*(?:&|and|\/)\s*songs?)?|\bsongs?\s*(?:&|and)\s*signs?\b|\bforc[ée]s?\b/i;
-const SDH_RE = /\bsdh\b|\bcc\b|\bhearing[ -]?impaired\b|\bhoh\b|\bclosed[ -]?captions?\b|\bdeaf\b/i;
-const COMMENTARY_RE = /\bcommentar(?:y|ies)\b|\bcomment\b|\bdirector'?s? (?:track|commentary)\b/i;
+// A release's own name as a title: up to its year or number it is the film's name, which says nothing of the
+// track ("Star.Wars.The.Force.Awakens.2015.1080p", "French.Kiss.1995.BluRay")
+const RELEASE_NAME = /^.*\b(?:(?:19|20)\d\d|s\d\de\d\d+)\b(?=.*\b(?:\d{3,4}p|x26[45]|h\.?26[45]|hevc|web(?:-?dl|-?rip)?|blu-?ray|b[dr]rip|hdtv)\b)/i;
+// The language that is all a title names: beside it stand only regions, flags and formats of the sound
+// ("English SDH", "British English", "[English]", "AC3 5.1 ITA", "En español", "DE - Deutsch").
+const BREAKS = /[^\p{L}\p{M}\p{N}]+/u;
+const titleLang = (title) => {
+  const raw = String(title || "").replace(RELEASE_NAME, " ").trim().toLowerCase();
+  const left = raw.replace(REGIONS, (m) => (BY_NAME.has(m) ? m : " ")).split(BREAKS).filter((w) => w && !AFTER_TAG.test(w));
+  if (!left.length) return headLang(raw, BREAKS); // ("he forced")
+  const langs = left.map((w) => BY_NAME.get(w) || BY_TAG.get(w));
+  const sure = left.length > 1 || raw === left[0] || BY_NAME.has(left[0]) || !WORDS_TOO.has(left[0]);
+  return (sure && langs.every((l) => l === langs[0]) && langs[0]) || null;
+};
+
+// Whole words, in the alphabets below: \b knows the plain Latin one only, "forcé" and "форсированные" have no
+// end for it. ("%": the rest of a word. Written out, as \p{L} takes ten times as long to get ready.)
+const LETTER = "[0-9A-Za-z\\u00c0-\\u024f\\u0370-\\u04ff\\u05d0-\\u05ea]";
+const say = (body) => new RegExp(`(?<!${LETTER})(?:${body.replace(/%/g, `${LETTER}*`)})(?!${LETTER})`, "gi");
+const says = (re, text) => text.search(re) >= 0;
+const FORCED = say("forced|signs?(?:\\s*(?:&|and|/)\\s*songs?)?|songs?\\s*(?:&|and|/)\\s*signs?|forcée?s?|forzat[aeio]|forzad[ao]s?|for[çc]ad[ao]s?|erzwungene?|" +
+  "форс(?:ир%)?|надписи|מאולצ%|כפויות");
+const SDH = say("sdh|cc|hoh|closed[ -]?captions?|(?:for (?:the )?)?(?:(?:deaf (?:and |& ?)?)?(?:hearing[ -]?impaired|hard[ -]of[ -]hearing)|deaf)|" +
+  "(?:pour )?(?:sourds(?: et malentendants)?|malentendants)|(?:für )?(?:hörgeschädigte|gehörlose)|(?:para )?(?:sordos|surdos)|(?:per )?non udenti|" +
+  "(?:для )?(?:глухих(?: и слабослышащих)?|слабослышащих)|ל?כבדי[ -]שמיעה|ל?חירשים");
+const COMMENTARY = say("commentar(?:y|ies)|comment|director'?s? (?:track|commentary)|commentaires?|kommentar%|comentarios?|commento|комментари%");
+// "English (Non-SDH)", "Not forced": what the track is NOT
+const NOT_RE = /\b(?:non|not)[ -]?(?:forced|sdh|cc)\b/gi;
 // A title that names nothing: what muxers and rippers write by default.
 const JUNK_RE = /^(?:track|stream|subtitles?|subs?|text|caption|captions|srt|subrip|ass|ssa|pgs|vobsub|sup|utf-?8|full|dialog(?:ue)?|default|normal|regular|complete|main|mixed|untitled|und|unknown|\d+(?:\.\d)?(?: ?ch)?|stereo|mono|surround(?: \d\.\d)?)(?:[ ._#-]*\d+)?$/i;
 // Sound that is not the film's own: described for the blind, the score alone.
-const SIDE_RE = /\b(?:descri(?:ptive|bed|ption)|narrat(?:ive|ion|ed)|audio[ -]?desc|isolated|score|karaoke|instrumental|music(?: only)?|effects)\b|\b(?:ad|dvs)\b/i;
+const SIDE = say("descri(?:ptive|bed|ption)|narrat(?:ive|ion|ed)|audio[ -]?des[ck]%|isolated|score|karaoke|instrumental|music(?: only)?|effects|ad|dvs|тифлокомментари%");
+// How the sound is stored: the menu says it beside the name ("Dolby Digital 5.1").
+const FORMAT = say("(?:dolby|digital(?: plus)?|atmos|true-?hd|e-?ac-?3|ac-?3|he-?aac|aac|dts(?:[ -]?(?:hd|es|x))?(?:[ .-]?(?:ma|hra?))?|dd[p+]?|flac|opus|l?pcm|mp3)(?: ?[1-9]\\.[01])?|" +
+  "stereo|mono|surround(?: sound)?|[1-9]\\.[01](?: ?ch)?|\\d+ ?(?:ch|k|kbps|kbit/s|kb/s|k?hz|bits?)");
 const isJunkTitle = (t) => !t || JUNK_RE.test(String(t).trim()) || !/\p{L}/u.test(String(t));
 
 // Words a title adds that are worth keeping: a region, a script, an edition.
 // Anything else left over is kept too when it is short and real, and dropped when it
 // is clearly a release group or encoder string.
-const REGION_RE = /\b(?:latin(?:o| america(?:n)?)?|latam|spain|castilian|castellano|european|europe|brazil(?:ian)?|portugal|simplified|traditional|hans|hant|cantonese|mandarin|hong ?kong|taiwan(?:ese)?|canad(?:a|ian)|qu[ée]bec|france|belgi(?:um|an)|swiss|mexic(?:o|an)|argentin(?:a|e|ian)|american|british|australian|us|usa|uk|bokm[aå]l|nynorsk|flemish|cyrillic|director'?s|extended|theatrical|songs?|lyrics|dubtitles?|narrative|descriptive)\b/i;
+const REGION_RE = /\b(?:latin(?:o| america(?:n)?)?|latam|latinoam[eé]rica(?:no)?|spain|espa[nñ]a|castilian|castellano|european|europe|bra[zs]il(?:ian|eiro)?|portugal|simplified|traditional|hans|hant|cantonese|mandarin|hong ?kong|taiwan(?:ese)?|canad(?:a|ian)|qu[ée]bec|france|belgi(?:um|an)|swiss|mexic(?:o|an)|argentin(?:a|e|ian)|american|british|australian|us|usa|uk|bokm[aå]l|nynorsk|flemish|cyrillic|director'?s|extended|theatrical|songs?|lyrics|dubtitles?|narrative|descriptive)\b/i;
+const REGIONS = new RegExp(REGION_RE.source, "gi");
 const GROUPISH =/[[\]{}]|\b(?:x26[45]|h\.?26[45]|hevc|web-?dl|webrip|bluray|bdrip|hdtv|1080p|720p|2160p|ddp?5\.1|aac|ac3|dts)\b|^[A-Z0-9]{2,}-[A-Z0-9]+$/i;
 
 // { variant, forced, sdh, commentary } out of a track's title, relative to its
-// language's name (so "English (SDH)" on an English track is just SDH).
+// language's name (so "English (SDH)" on an English track is just SDH). Kept: a library
+// repeats a few hundred titles over all its tracks, and names them on every build.
+const TITLES_MAX = 4000;
+const titles = new Map();
 const readTitle = (title, langName) => {
+  const key = `${langName || ""}|${title || ""}`;
+  let out = titles.get(key);
+  if (!out) {
+    if (titles.size >= TITLES_MAX) titles.clear();
+    titles.set(key, (out = Object.freeze(titleFacts(title, langName))));
+  }
+  return out;
+};
+const titleFacts = (title, langName) => {
   const out = { variant: null, forced: false, sdh: false, commentary: false, name: null };
   if (!title) return out;
-  let t = String(title).trim();
-  out.forced = FORCED_RE.test(t);
-  out.sdh = SDH_RE.test(t);
-  out.commentary = COMMENTARY_RE.test(t);
+  const t = String(title).normalize("NFC").replace(RELEASE_NAME, " ").replace(NOT_RE, " ").trim();
+  out.forced = says(FORCED, t);
+  out.sdh = says(SDH, t);
+  out.commentary = says(COMMENTARY, t);
   if (isJunkTitle(t)) return out;
   // a title that is a language name of its own (an untagged track titled "Hebrew")
-  const titleLang = normLang(t) || normLang(t.split(/[\s(\[,.:;\/-]+/)[0]);
-  if (titleLang) out.name = titleLang.name;
+  const lang = titleLang(t) || headLang(t.toLowerCase(), /[\s(\[,.:;\/-]+/); // ("Hebrew by Kametsu")
+  if (lang) out.name = lang.name;
   // take out the language name(s), the flags and the generic words
   let rest = t;
-  for (const n of [langName, titleLang && titleLang.name].filter(Boolean)) rest = rest.replace(new RegExp(`\\b${n}\\b`, "ig"), " ");
+  for (const n of [langName, out.name].filter(Boolean)) rest = rest.replace(new RegExp(`\\b${n}\\b`, "ig"), " ");
   rest = rest
-    .replace(new RegExp(FORCED_RE.source, "ig"), " ")
-    .replace(new RegExp(SDH_RE.source, "ig"), " ")
-    .replace(new RegExp(COMMENTARY_RE.source, "ig"), " ")
+    .replace(FORCED, " ")
+    .replace(SDH, " ")
+    .replace(COMMENTARY, " ")
+    .replace(FORMAT, " ")
     .replace(/\b(?:subtitles?|subs?|track|stream|full|complete|dialog(?:ue)?|text|captions?|only)\b/gi, " ")
     .replace(/[()[\]{}]/g, " ")
     .replace(/\s*[-–—|:,;\/.]+\s*/g, " ")
-    .replace(/\s+/g, " ")
+    .split(/\s+/)
+    // (…as a code and in its own language too: "Français (Canada)"; but "Castellano" is a region)
+    .filter((w) => REGION_RE.test(w) || (BY_TAG.get(w.toLowerCase()) || BY_NAME.get(w.toLowerCase()) || {}).name !== (langName || out.name || null))
+    .join(" ")
     .trim();
+  if (/^forces?$/i.test(rest)) { out.forced = true; return out; } // ("English (Force)"; "The Force Awakens" is a film)
   // What is left is kept when it is a region / script / edition word, or when the
   // title led with the language and then qualified it on purpose ("English
   // (Kametsu)"); "Subtitles (Kametsu)" is a group's signature.
-  const ledWithLang = [langName, titleLang && titleLang.name].filter(Boolean)
+  const ledWithLang = [langName, out.name].filter(Boolean)
     .some((n) => new RegExp(`^\\W*${n}\\b`, "i").test(t));
-  if (rest && rest.length <= 28 && /\p{L}{2,}/u.test(rest) && !GROUPISH.test(rest) && !isJunkTitle(rest) && (REGION_RE.test(rest) || ledWithLang)) {
+  if (rest && rest.length <= 28 && /\p{L}{2,}/u.test(rest) && !GROUPISH.test(rest) && !isJunkTitle(rest) && (REGION_RE.test(rest) || ledWithLang || (!out.commentary && says(SIDE, rest)))) {
     out.variant = rest;
   }
   return out;
@@ -211,9 +273,9 @@ const audioName = (stream, idx = 0) => {
   const extra = [t.variant, commentary && "Commentary"].filter(Boolean);
   // `side`: not the film's own sound. `region`: which of two dubs in one language
   // ("Spanish" of Spain, of Latin America).
-  const words = String((stream && stream.title) || "");
+  const words = String((stream && stream.title) || "").replace(RELEASE_NAME, " ");
   const more = {
-    ...(commentary || (stream && stream.described) || SIDE_RE.test(words) ? { side: true } : {}),
+    ...(commentary || (stream && stream.described) || says(SIDE, words) ? { side: true } : {}),
     ...(REGION_RE.test(words) ? { region: REGION_RE.exec(words)[0].toLowerCase() } : {}),
   };
   if (l) return { label: extra.length ? `${l.name} · ${extra.join(" · ")}` : l.name, lang: l.code, ...more };
@@ -246,24 +308,29 @@ const uniqueLabels = (tracks) => {
 // answers only when it is sure: plenty of words, a clear winner; otherwise null.
 
 const SCRIPTS = [
-  ["heb", /[א-ת]/g],
-  ["ara", /[ؠ-يٱ-ۓ]/g],
-  ["cyr", /[Ѐ-ӿ]/g],
-  ["gre", /[Ͱ-Ͽἀ-῿]/g],
-  ["tha", /[฀-๿]/g],
-  ["kor", /[가-힯ᄀ-ᇿ]/g],
-  ["kana", /[぀-ヿ]/g],
-  ["han", /[一-鿿]/g],
-  ["hin", /[ऀ-ॿ]/g],
-  ["ben", /[ঀ-৿]/g],
-  ["tam", /[஀-௿]/g],
-  ["tel", /[ఀ-౿]/g],
-  ["mal", /[ഀ-ൿ]/g],
-  ["kan", /[ಀ-೿]/g],
-  ["geo", /[Ⴀ-ჿ]/g],
-  ["arm", /[԰-֏]/g],
-  ["lat", /[A-Za-zÀ-ɏ]/g],
+  ["heb", "א-ת"],
+  ["ara", "ؠ-يٱ-ۓ"],
+  ["cyr", "Ѐ-ӿ"],
+  ["gre", "Ͱ-Ͽἀ-῿"],
+  ["tha", "฀-๿"],
+  ["kor", "가-힯ᄀ-ᇿ"],
+  ["kana", "぀-ヿ"],
+  ["han", "一-鿿"],
+  ["hin", "ऀ-ॿ"],
+  ["ben", "ঀ-৿"],
+  ["tam", "஀-௿"],
+  ["tel", "ఀ-౿"],
+  ["mal", "ഀ-ൿ"],
+  ["kan", "ಀ-೿"],
+  ["geo", "Ⴀ-ჿ"],
+  ["arm", "԰-֏"],
+  ["lat", "A-Za-zÀ-ɏ"],
 ];
+// which script (1-based) each character is of: every letter is counted in one pass over the text
+const SCRIPT_OF = new Uint8Array(65536);
+SCRIPTS.forEach(([, ranges], i) => {
+  for (const [, a, b] of ranges.matchAll(/(.)-(.)/g)) SCRIPT_OF.fill(i + 1, a.charCodeAt(0), b.charCodeAt(0) + 1);
+});
 const count = (text, re) => (text.match(re) || []).length;
 
 const WORDS = {
@@ -301,6 +368,8 @@ const WORDS = {
   alb: "të në dhe që një është me për nuk e i ti unë po ke jam se do çfarë mirë këtu",
 };
 const WORDSETS = Object.fromEntries(Object.entries(WORDS).map(([k, v]) => [k, new Set(v.split(" "))]));
+const WORD_LANGS = new Map(); // word -> the languages (their place in WORDSETS) that have it
+Object.values(WORDSETS).forEach((set, i) => { for (const w of set) WORD_LANGS.set(w, [...(WORD_LANGS.get(w) || []), i]); });
 
 // Plain words of a subtitle file's text (markup, sound descriptions, numbers out).
 const wordsOf = (text) =>
@@ -314,7 +383,9 @@ const wordsOf = (text) =>
 // -> { lang: "heb" | "eng" | …, sure: 0..1 } | null
 const detectLanguage = (text) => {
   const s = String(text || "").replace(/<[^>]*>|\{[^}]*\}/g, " ");
-  const counts = SCRIPTS.map(([k, re]) => [k, count(s, re)]);
+  const seen = new Uint32Array(SCRIPTS.length + 1);
+  for (let i = 0; i < s.length; i++) seen[SCRIPT_OF[s.charCodeAt(i)]]++;
+  const counts = SCRIPTS.map(([k], i) => [k, seen[i + 1]]);
   const letters = counts.reduce((a, [, n]) => a + n, 0);
   if (letters < 80) return null;
   counts.sort((a, b) => b[1] - a[1]);
@@ -331,10 +402,11 @@ const detectLanguage = (text) => {
       return { lang: fa > n * 0.015 ? "per" : "ara", sure };
     }
     case "cyr": {
-      if (count(s, /[іїєґІЇЄҐ]/g) > n * 0.01) return { lang: "ukr", sure };
-      if (count(s, /[ђћџљњјЂЋЏЉЊЈ]/g) > n * 0.005) return { lang: "srp", sure };
-      if (count(s, /[ѓќѕЃЌЅ]/g) > n * 0.003) return { lang: "mac", sure };
+      // (Belarusian has the і of Ukrainian, Macedonian the ј, љ, њ of Serbian: their own letters first)
       if (count(s, /[ўЎ]/g) > n * 0.005) return { lang: "bel", sure };
+      if (count(s, /[іїєґІЇЄҐ]/g) > n * 0.01) return { lang: "ukr", sure };
+      if (count(s, /[ѓќѕЃЌЅ]/g) > n * 0.003) return { lang: "mac", sure };
+      if (count(s, /[ђћџљњјЂЋЏЉЊЈ]/g) > n * 0.005) return { lang: "srp", sure };
       const ru = count(s, /[ыэёЫЭЁ]/g);
       if (ru < n * 0.004 && count(s, /[ъ]/g) > n * 0.01) return { lang: "bul", sure };
       return { lang: "rus", sure };
@@ -351,11 +423,9 @@ const detectLanguage = (text) => {
   // Latin: the function words
   const words = wordsOf(s);
   if (words.length < 40) return null;
-  const scores = Object.entries(WORDSETS).map(([k, set]) => {
-    let hit = 0;
-    for (const w of words) if (set.has(w)) hit++;
-    return [k, hit / words.length];
-  }).sort((a, b) => b[1] - a[1]);
+  const hits = new Uint32Array(Object.keys(WORDSETS).length);
+  for (const w of words) for (const i of WORD_LANGS.get(w) || []) hits[i]++;
+  const scores = Object.keys(WORDSETS).map((k, i) => [k, hits[i] / words.length]).sort((a, b) => b[1] - a[1]);
   const [best, top] = scores[0];
   const second = scores[1][1];
   if (top < 0.12) return null;
@@ -374,15 +444,16 @@ const detectLanguage = (text) => {
 };
 
 // Sound descriptions and speaker labels — what makes a track SDH — as a share
-// of the cues.
+// of the cues. In round brackets in the alphabets with small letters ("(sighs)", "(вздыхает)"); names of
+// people stand so in Arabic and Persian.
 const sdhShare = (cueTexts) => {
   const list = (cueTexts || []).filter(Boolean);
   if (!list.length) return 0;
-  const hit = list.filter((t) => /\[[^\]]{2,}\]|\([A-Z][A-Za-z ,'-]{2,}\)|^[A-Z][A-Z .'-]{1,20}:\s|♪/m.test(t) && !/^\s*♪[^♪]*♪?\s*$/.test(t)).length;
+  const hit = list.filter((t) => /\[[^\]]{2,}\]|\([\p{Lu}\p{Ll}][\p{Lu}\p{Ll} ,'-]{2,}\)|^[A-Z][A-Z .'-]{1,20}:\s|♪/mu.test(t) && !/^\s*♪[^♪]*♪?\s*$/.test(t)).length;
   return hit / list.length;
 };
 
 module.exports = {
-  normLang, subtitleName, audioName, uniqueLabels,
+  normLang, titleLang, RELEASE_NAME, subtitleName, audioName, uniqueLabels,
   detectLanguage, sdhShare,
 };

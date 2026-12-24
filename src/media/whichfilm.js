@@ -4,7 +4,8 @@
 "use strict";
 
 const tmdb = require("./recs/tmdb");
-const { titleKey } = require("../lib/util");
+const { titleKey, plainLetters } = require("../lib/util");
+const nameOf = (s) => titleKey(plainLetters(s)); // ("Amelie" is Amélie)
 
 /** "162 min", "2h 42min" -> 162. */
 const minutesOf = (text) => {
@@ -17,7 +18,7 @@ const far = (file, film) => Math.abs(file - film) > Math.max(10, film * 0.12);
 
 // 2 = this name, 1 = this name with more behind it ("Avatar" -> "Avatar Aang: ..."), 0 = another.
 const likeness = (r, want) => {
-  const names = [r.title, r.original_title].map(titleKey).filter(Boolean);
+  const names = [r.title, r.original_title].map(nameOf).filter(Boolean);
   return names.includes(want) ? 2 : names.some((n) => n.startsWith(want + " ")) && r.vote_count >= 20 ? 1 : 0;
 };
 
@@ -26,7 +27,7 @@ const likeness = (r, want) => {
 const find = async ({ title, year = null, minutes }, get = tmdb.get) => {
   const names = [...new Set([title, title.replace(/\s+(the\s+)?(movie|film)$/i, "")])];
   for (const name of names) {
-    const want = titleKey(name);
+    const want = nameOf(name);
     if (!want) continue;
     const { results = [] } = await get("search/movie", `&query=${encodeURIComponent(name)}${year ? `&year=${year}` : ""}`);
     const known = results

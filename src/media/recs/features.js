@@ -261,16 +261,26 @@ const dot = (a, b) => {
   }
   return s;
 };
-// a packed block against a dense-ish Map(featureId -> weight) (a person's taste)
-const dotMap = (map, blk) => {
-  if (!map || !blk) return 0;
-  let s = 0;
-  const k = blk.k;
-  for (let i = 0; i < k.length; i++) {
-    const v = map.get(k[i]);
-    if (v !== undefined) s += v * blk.w[i];
-  }
-  return s;
+// How well each of `list` fits a person's taste ({ block: Map(featureId -> weight) }).
+let laid = new Float64Array(0); // the taste by feature id; all zero between two calls
+const fits = (taste, list, weights) => {
+  if (laid.length < names.length) laid = new Float64Array(names.length + 4096);
+  const blocks = BLOCKS.filter((b) => weights[b] && taste[b]);
+  const few = list.length < 20; // (laying a whole taste out costs more than looking those up)
+  if (!few) for (const b of blocks) for (const [k, v] of taste[b]) laid[k] = v;
+  const out = list.map((v) => {
+    let sum = 0;
+    for (const b of blocks) {
+      if (!v[b]) continue;
+      const { k, w } = v[b];
+      let s = 0;
+      for (let i = 0; i < k.length; i++) s += (few ? taste[b].get(k[i]) || 0 : laid[k[i]]) * w[i];
+      sum += weights[b] * s;
+    }
+    return sum;
+  });
+  if (!few) for (const b of blocks) for (const k of taste[b].keys()) laid[k] = 0;
+  return out;
 };
 
 // How alike two titles are, 0..1. Half the weight of a block one of them lacks (a
@@ -296,6 +306,56 @@ const similarity = (a, b, weights = W_SIM) => {
     } else den += w * 0.5;
   }
   return den ? Math.min(1, num / den) : 0;
+};
+
+// similarity() of every one of `some` with every one of `list`, to the last bit the same and
+// many times faster: a walk over each title's own features, and from a feature to those
+// of `some` that have it. -> Float64Array, [n * some.length + m] for list[n] and some[m]
+let first = new Int32Array(0); // feature id -> its first entry + 1; all zero between two calls
+const similarities = (some, list, weights = W_SIM) => {
+  const M = some.length;
+  const N = list.length;
+  if (N < M) { // the fewer are the ones to lay out
+    const other = similarities(list, some, weights);
+    return new Float64Array(N * M).map((_, i) => other[(i % M) * N + Math.floor(i / M)]);
+  }
+  if (first.length < names.length) first = new Int32Array(names.length + 4096);
+  const blocks = BLOCKS.filter((b) => weights[b]);
+  const maskOf = (v) => blocks.reduce((n, b, i) => (v[b] ? n | (1 << i) : n), 0);
+  const who = []; // entry -> which of `some`, how much of the feature, the feature's next entry + 1
+  const much = [];
+  const next = [];
+  for (let m = 0; m < M; m++) {
+    for (const b of blocks) {
+      const x = some[m][b];
+      for (let i = 0; x && i < x.k.length; i++) {
+        who.push(m); much.push(x.w[i]); next.push(first[x.k[i]]);
+        first[x.k[i]] = who.length;
+      }
+    }
+  }
+  const masks = some.map(maskOf);
+  const dens = new Map(); // the blocks two titles both have -> what their sum is measured against
+  const denOf = (both) => {
+    if (!dens.has(both)) dens.set(both, blocks.reduce((d, b, i) => (b === "col" ? d : d + (both & (1 << i) ? weights[b] : weights[b] * 0.5)), 0));
+    return dens.get(both);
+  };
+  const out = new Float64Array(N * M);
+  const s = new Float64Array(M);
+  for (let n = 0, at = 0; n < N; n++, at += M) {
+    for (const b of blocks) {
+      const y = list[n][b];
+      let any = false;
+      for (let i = 0; y && i < y.k.length; i++) {
+        for (let e = first[y.k[i]] - 1; e >= 0; e = next[e] - 1) { s[who[e]] += much[e] * y.w[i]; any = true; }
+      }
+      if (any) for (let m = 0; m < M; m++) { out[at + m] += weights[b] * s[m]; s[m] = 0; }
+    }
+    const mask = maskOf(list[n]);
+    for (let m = 0; m < M; m++) { const den = denOf(mask & masks[m]); out[at + m] = den ? Math.min(1, out[at + m] / den) : 0; }
+  }
+  for (const v of some) for (const b of blocks) if (v[b]) for (let i = 0; i < v[b].k.length; i++) first[v[b].k[i]] = 0;
+  return out;
 };
 
 // Per-block parts of a similarity and what is shared, for the tuning view
@@ -335,7 +395,7 @@ const freshnessOf = (rec, now = Date.now()) => {
 };
 
 module.exports = {
-  buildStats, statsSteps, vectorOf, similarity, sharedOf, dot, dotMap, unpack, intern, nameOf,
+  buildStats, statsSteps, vectorOf, similarity, similarities, sharedOf, dot, fits, unpack, intern, nameOf,
   qualityOf, popularityOf, freshnessOf,
   W_SIM, BLOCKS,
   _internals: { softGenreShare, eraOf, runtimeBand, ageBand },

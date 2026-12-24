@@ -21,6 +21,7 @@ const HASH = "a".repeat(40);
 test("pathScope: every stream path of a title names that title, and nothing else is a stream a link may open", () => {
   const lib = [
     `/stream/video/${LIB}`,
+    `/stream/prepared/${LIB}`,
     `/stream/hls/${LIB}/index.m3u8`,
     `/stream/hls/${LIB}/seg00003.ts`,
     `/stream/transcode/${LIB}/jit/master.m3u8`,
@@ -172,6 +173,10 @@ test("middleware: a good link becomes a request for the stream — the query kep
     const seg = new URL("seg00004.m4s?v=copy&seg=fmp4", `http://x/air/${token}/stream/transcode/${LIB}/jit/index.m3u8?seg=fmp4`).pathname;
     assert.ok(seg.startsWith(`/air/${token}/`), "a relative segment address keeps the token");
     assert.equal((await s.call(seg + "?v=copy&seg=fmp4")).status, 200);
+    // the file made overnight, which an iPhone plays as it is: its twin is what goes to the TV
+    const made = await s.call(`/air/${token}/stream/prepared/${LIB}?k=h264`);
+    assert.equal(made.status, 200, "refused, the film would not start on the iPhone either");
+    assert.deepEqual([made.body.path, made.body.query], [`/stream/prepared/${LIB}`, { k: "h264" }]);
     // HEAD too (a receiver asks for the size of a file)
     assert.equal((await s.call(`/air/${token}/stream/transcode/${LIB}/jit/index.m3u8`, { method: "HEAD" })).status, 200);
     // anything else under /air is not a stream of anything

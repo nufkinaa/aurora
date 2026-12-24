@@ -227,6 +227,10 @@ const clock = () => {
   return { tz: tz || "UTC", locale: locale || "en-US", hourCycle };
 };
 
+// Something newer to fetch, or fetched and not running yet (that one is known without GitHub
+// too); null when neither: the page takes anything else for news.
+const updateWaiting = (u) => (u && (u.available || u.restartNeeded) ? { available: !!u.available, restartNeeded: !!u.restartNeeded } : null);
+
 const rooms = new Map(); // folder → its free room, as last heard
 const gather = async () => {
   const config = require("../config");
@@ -252,10 +256,8 @@ const gather = async () => {
     return rooms.get(root);
   }))).filter(Boolean);
   const drives = safe(() => require("./drives").summaryFacts(), []);
-  // (several drives in use: the forecast is for all of them together)
-  const pooled = drives.length > 1 ? drives.filter((d) => d.answering !== false && d.newDownloads !== false && d.free != null) : [];
-  const fullest = pooled.length ? { free: pooled.reduce((n, d) => n + d.free, 0) } : disks.reduce((m, d) => (!m || d.free < m.free ? d : m), null);
-  const forecast = fullest ? safe(() => require("../media/diskforecast").measure(fullest.free, now)) : null;
+  const room = roomOf(drives, disks);
+  const forecast = room ? safe(() => require("../media/diskforecast").measure(room.free, now)) : null;
   const jobs = safe(() => require("../media/downloads").list(), []);
   const health = safe(() => require("./health").status(), null);
   const healer = safe(() => require("./healer").status(), null);
@@ -302,11 +304,11 @@ const gather = async () => {
       resets,
       downloads: jobs.filter((j) => j.status === "pending").map((j) => ({ id: j.id, label: j.label || j.title, by: j.by || null, autoFor: j.autoFor || null, at: j.at || null, sizeBytes: j.sizeBytes || 0, holdReason: j.holdReason || null })),
       reports: safe(() => require("../routes/reports").openCount(), 0),
-      update: update && !update.error ? { available: !!update.available, restartNeeded: !!update.restartNeeded } : null,
+      update: updateWaiting(update),
     },
     restart: x.supervisor || { supervised: false, by: null },
     clock: clock(),
   };
 };
 
-module.exports = { decide, gather, clock, roomOf, _internals: { LOOP_BAD, LOOP_SLOW_P99, DISK_BAD, DISK_LOW } };
+module.exports = { decide, gather, clock, roomOf, _internals: { updateWaiting, LOOP_BAD, LOOP_SLOW_P99, DISK_BAD, DISK_LOW } };

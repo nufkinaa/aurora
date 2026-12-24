@@ -26,7 +26,7 @@ const state = () => ({
     "torrent|c|0": { imdbId: "tt3", title: "Never started" },
   },
   titles: { "tt1:1:1": row(10), "tt1:1:2": row(30, false), tt2: row(20) },
-  dismissed: { tt1: 1 }, cwHidden: {},
+  dismissed: { tt1: 1 }, cwHidden: {}, upNextDismissed: { sh1: "ep103", sh2: "ep900" },
 });
 
 test("one line per title, newest first, with what a person knows it by", () => {
@@ -36,12 +36,32 @@ test("one line per title, newest first, with what a person knows it by", () => {
   assert.equal(list[1].cover, "p.jpg");
 });
 
+// Dune, begun on one copy and seen to the end from another: the first copy's row stays at its
+// twenty minutes for good, and the line said "Not finished" for good. And a film stopped in its
+// end credits had left Continue Watching, but the line still called it "Not finished".
+test("a film is finished when the last copy played of it is, or when only its credits were left", () => {
+  const s = {
+    progress: { "torrent|d|0": { position: 1200, duration: 9300, finished: false, updatedAt: 10 }, "torrent|e|0": { position: 9250, duration: 9300, finished: true, updatedAt: 90 }, home1: { position: 5600, duration: 6000, finished: false, updatedAt: 40 } },
+    streamItems: { "torrent|d|0": { imdbId: "tt7", title: "Dune" }, "torrent|e|0": { imdbId: "tt7", title: "Dune" } },
+    titles: { tt7: { position: 9250, duration: 9300, finished: true, updatedAt: 90, itemId: "torrent|e|0" } },
+  };
+  const said = () => history.list(s, deps).map((l) => [l.title, l.finished]);
+  assert.deepEqual(said(), [["Dune", true], ["Our holiday", true]]);
+  // begun again from the first copy: it is not finished now
+  s.progress["torrent|d|0"] = { position: 600, duration: 9300, finished: false, updatedAt: 99 };
+  s.titles.tt7 = { ...s.progress["torrent|d|0"], itemId: "torrent|d|0" };
+  s.progress.home1.position = 3000;
+  assert.deepEqual(said(), [["Dune", false], ["Our holiday", false]]);
+});
+
 test("removing a show takes all its episodes, wherever they were played from, and only them", () => {
   const s = state();
   history.forget(s, "tt1", deps);
   assert.deepEqual(history.list(s, deps).map((l) => l.title), ["Arrival", "Our holiday"]);
   assert.deepEqual(Object.keys(s.titles), ["tt2"]);
   assert.deepEqual(s.dismissed, {});
+  // its episode 3 was taken off Home once: begun again, the show offers it after episode 2
+  assert.deepEqual(s.upNextDismissed, { sh2: "ep900" });
 });
 
 test("an episode whose file was tidied away stays with its show, and goes with it; what nothing can name is left out", () => {

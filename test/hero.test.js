@@ -13,6 +13,7 @@ const assert = require("node:assert");
 
 const hero = require("../src/media/hero");
 const { watchedIndex, makeIsSeen } = require("../src/media/watched");
+const scanner = require("../src/media/scanner");
 const {
   sourcePlan,
   genreWindow,
@@ -130,6 +131,49 @@ test("an unknown episode total leaves the show in", () => {
   // through is far worse than offering one you finished.
   const isSeen = makeIsSeen(watchedIndex({ progress: { "stream|tt1|1|1": done() } }));
   assert.strictEqual(isSeen({ type: "show", imdbId: "tt1", title: "Show" }), false);
+});
+
+// A show of the library: `n` episodes on disk, in one season.
+const onDisk = (n, season = 1) => ({
+  type: "show", id: "sh1", imdbId: "tt1", title: "Show", episodeCount: n,
+  seasons: [{ number: season, episodes: Array.from({ length: n }, (_, i) => ({ id: `ep${i + 1}`, season, episode: i + 1 })) }],
+});
+const withShow = (show, run) => {
+  const { findById } = scanner;
+  const files = new Map(show.seasons.flatMap((s) => s.episodes).map((e) => [e.id, { ...e, showId: show.id }]));
+  scanner.findById = (id) => (id === show.id ? show : files.get(id) || null);
+  try { return run(); } finally { scanner.findById = findById; }
+};
+
+test("half of a show on disk watched is halfway, not finished", () => {
+  const show = onDisk(10);
+  const after = (n) => withShow(show, () => {
+    const progress = {};
+    for (let e = 1; e <= n; e++) progress[`ep${e}`] = done();
+    const watched = watchedIndex({ progress });
+    assert.strictEqual(watched.episodes.get("sh1").size, n, "an episode is one, not its file and its number");
+    // the show as the library has it, and as the catalogue's row does
+    return [makeIsSeen(watched)(show), makeIsSeen(watched)({ type: "show", imdbId: "tt1", title: "Show", episodeCount: 10 })];
+  });
+  assert.deepStrictEqual(after(5), [false, false]);
+  assert.deepStrictEqual(after(9), [false, false]);
+  assert.deepStrictEqual(after(10), [true, true]);
+});
+
+test("a first season watched elsewhere does not finish the second one on disk", () => {
+  const show = onDisk(3, 2);
+  const progress = {};
+  for (let e = 1; e <= 8; e++) progress[`stream|tt1|1|${e}`] = done();
+  assert.strictEqual(withShow(show, () => makeIsSeen(watchedIndex({ progress }))(show)), false);
+});
+
+test("a streamed special is an episode of its show, and does not make up for one not seen", () => {
+  const progress = { "torrent|x|0": done() };
+  const streamItems = { "torrent|x|0": { imdbId: "tt1", season: 0, episode: 1 } };
+  for (let e = 1; e <= 9; e++) progress[`stream|tt1|1|${e}`] = done();
+  const watched = watchedIndex({ progress, streamItems });
+  assert.strictEqual(watched.movies.size, 0);
+  assert.strictEqual(makeIsSeen(watched)({ type: "show", imdbId: "tt1", title: "Show", episodeCount: 10 }), false);
 });
 
 test("a show nobody has touched is never excluded", () => {
@@ -469,4 +513,28 @@ test("the recency term reads the year of `now` it is given, whichever order it i
   assert.equal(blindScore(item, in2026), a, "asking about another moment in between changes nothing");
   assert.equal(blindScore(item, in2030), b);
   assert.equal(blindScore({ ...item, year: 2030 }, in2026), blindScore({ ...item, year: 2026 }, in2026), "a title from the future is not newer than new");
+});
+
+// (last: it leaves titles in the pool of the day)
+test("a film that was downloaded since the day's titles were drawn is the one on disk, not the stream", async () => {
+  const discover = require("../src/media/discover");
+  const scanner = require("../src/media/scanner");
+  const imdb = require("../src/media/imdb");
+  const { catalog, genres } = discover;
+  const { movies } = scanner.index;
+  try {
+    discover.genres = async () => [];
+    discover.catalog = async () => ({ items: ["Came Today", "Not Here"].map((title, i) => ({ type: "movie", title, imdbId: `tt777000${i}`, poster: "p.jpg", year: 2010, rating: 8, genres: ["Drama"], inLibrary: false })) });
+    await hero.warm();
+    const file = movie({ id: "came", title: "Came Today", year: 2010, rating: 8 });
+    imdb.remember(file.title, "movie", file.year, "tt7770000");
+    scanner.index.movies = [file];
+    scanner.index.version++;
+    const cards = () => hero.select({ local: scanner.index.movies, random: mulberry32(3) });
+    assert.deepEqual(cards().map((i) => [i.title, i.source || i.id]).sort(), [["Came Today", "came"], ["Not Here", "stream"]]);
+  } finally {
+    Object.assign(discover, { catalog, genres });
+    scanner.index.movies = movies;
+    scanner.index.version++;
+  }
 });

@@ -192,8 +192,8 @@ class WatchJournal {
       if (!d.progress.size && !d.titles.size && !d.streamItems.size) this.dirty.delete(pid);
     }
     this.waitingSince = this.dirty.size ? this.now() : 0; // (what is left was noted after that text was taken)
-    if (this.diskRows > 0) {
-      this.store.persist(); // rows on disk that profiles.json now holds: re-based (and emptied) at once
+    if (this.diskRows > 0 || this.store._busy) {
+      this.store.persist(); // rows on disk (or on their way there) that profiles.json now holds: re-based (and emptied) at once
     } else if (!this.dirty.size && this.store.saveTimer) {
       // nothing on disk to take back, and nothing left to say
       clearTimeout(this.store.saveTimer);

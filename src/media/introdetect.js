@@ -65,23 +65,25 @@ const snapToBlack = (segments, at, maxLater = CREDITS_SNAP_S) => {
   const next = segments.find((b) => b.start > at + 0.6 && b.start <= at + maxLater);
   return next ? next.start : null;
 };
-const blackSegments = (file, from, length, threads = null) =>
+// (`threads`: two unless told: a 4K picture decoded on all twelve of a PC's is 620 MB,
+// on two 240, for a third less work, and six episodes may be at it side by side)
+const blackSegments = (file, from, length, threads = 2) =>
   new Promise((resolve) => {
     const args = [
       "-hide_banner", "-nostats", "-nostdin", "-v", "info",
-      ...(threads ? ["-threads", String(threads)] : []),
+      "-threads", String(threads),
       "-ss", String(Math.max(0, from)), "-i", file, "-t", String(length),
       "-an", "-sn",
       // a thumbnail-sized picture at 5 fps is all the detector needs
       "-vf", "fps=5,scale=160:-2,blackdetect=d=0.3:pic_th=0.92:pix_th=0.12",
       "-f", "null", "-",
     ];
-    const child = execFile(config.FFMPEG, args, { encoding: "utf-8", maxBuffer: 8 * 1024 * 1024, windowsHide: true, timeout: 90000 }, (err, stdout, stderr) => {
+    const child = execFile(config.FFMPEG, args, { encoding: "utf-8", maxBuffer: 8 * 1024 * 1024, windowsHide: true, timeout: 90000, killSignal: "SIGKILL" }, (err, stdout, stderr) => {
       resolve(parseBlackdetect(stderr));
     });
     cpuwork.background.lower(child);
   });
-const refineCreditsByPicture = async (file, start, duration, threads = null) => {
+const refineCreditsByPicture = async (file, start, duration, threads = 2) => {
   try {
     const from = Math.max(0, start - 2);
     const length = Math.min(CREDITS_SNAP_S + 6, Math.max(4, duration - from));
@@ -103,12 +105,12 @@ const CARD_FPS = 5;
 const STILL = 0.5; // mean change per pixel between two frames of a card (a card: 0.0-0.1; slow animation: 1-3)
 const CW = 64;
 const CH = 36;
-const cardFrames = (file, from, length, threads = null) =>
+const cardFrames = (file, from, length, threads = 2) =>
   new Promise((resolve) => {
-    const args = ["-hide_banner", "-nostats", "-nostdin", "-v", "error", ...(threads ? ["-threads", String(threads)] : []),
+    const args = ["-hide_banner", "-nostats", "-nostdin", "-v", "error", "-threads", String(threads),
       "-ss", String(Math.max(0, from)), "-i", file, "-t", String(length), "-an", "-sn",
       "-vf", `fps=${CARD_FPS},scale=${CW}:${CH},format=gray`, "-f", "rawvideo", "-"];
-    const child = execFile(config.FFMPEG, args, { encoding: "buffer", maxBuffer: 16 * 1024 * 1024, windowsHide: true, timeout: 60000 }, (err, stdout) => {
+    const child = execFile(config.FFMPEG, args, { encoding: "buffer", maxBuffer: 16 * 1024 * 1024, windowsHide: true, timeout: 60000, killSignal: "SIGKILL" }, (err, stdout) => {
       const n = stdout ? Math.floor(stdout.length / (CW * CH)) : 0;
       const frames = [];
       for (let i = 0; i < n; i++) frames.push(stdout.subarray(i * CW * CH, (i + 1) * CW * CH));
@@ -134,7 +136,7 @@ const findCard = (frames, at) => {
   // where it comes in (a cut, at five pictures a second)
   return first / CARD_FPS;
 };
-const refineCreditsByCard = async (file, start, threads = null) => {
+const refineCreditsByCard = async (file, start, threads = 2) => {
   try {
     const from = Math.max(0, start - CARD_BACK_S);
     const frames = await cardFrames(file, from, start - from + 1, threads);
@@ -159,11 +161,17 @@ const chaptersOf = async (file) => {
   }
 };
 
-// "Intro", "Opening", "OP"/"OP1", "Opening Credits", "Main Title(s)",
-// "Title Sequence", "Theme Song"
-const INTRO_CHAPTER = /\b(intro|opening|op\d?|main titles?|title sequence|theme song)\b/i;
+// What a release calls the opening titles, the plainest name first: where one has both
+// ("Intro", "OP", "Part A": most anime), the "Intro" is the scene before the titles.
+// (An "Opening Scene", a "Cold Opening" are never the titles.)
+const INTRO_CHAPTERS = [
+  /\b(op\d?|opening (credits|titles?|theme|song)|main titles?|title sequence|theme song)\b/i,
+  /(?<!\bcold )\bopening\b(?! scene)/i,
+  /\bintro\b/i,
+];
 const fromChapters = (chapters, duration) => {
-  const intro = chapters.find((c) => INTRO_CHAPTER.test(c.title) && c.end - c.start >= 5 && c.end - c.start <= 240);
+  const sized = chapters.filter((c) => c.end - c.start >= 5 && c.end - c.start <= 240);
+  const intro = INTRO_CHAPTERS.map((name) => sized.find((c) => name.test(c.title))).find(Boolean);
   const credits = chapters.find((c) => /\b(credits|ending|ed|outro)\b/i.test(c.title) && (!duration || c.start > duration * 0.6));
   return {
     intro: intro ? { start: intro.start, end: intro.end } : null,
@@ -176,11 +184,12 @@ const fromChapters = (chapters, duration) => {
 // opens the memo and drops it when it ends; outside a run every call reads the disk.
 let mtimeMemo = null;
 const mtimeOf = (p) => {
-  if (mtimeMemo && mtimeMemo.has(p)) return mtimeMemo.get(p);
   // the scanner's last walk dated every library video (at most one rescan old): no
-  // stat at all for a pass over a settled library
+  // stat at all for a pass over a settled library. It comes before the memo: a run can
+  // take days, and a file may be replaced in them.
   const walked = scanner.walkedStat ? scanner.walkedStat(p) : null;
   if (walked) return Math.floor(walked.mtimeMs);
+  if (mtimeMemo && mtimeMemo.has(p)) return mtimeMemo.get(p);
   let m = 0;
   try { m = Math.floor(fs.statSync(p).mtimeMs); } catch { m = 0; }
   if (mtimeMemo) mtimeMemo.set(p, m);
@@ -188,16 +197,30 @@ const mtimeOf = (p) => {
 };
 
 // An episode the analysis could say NOTHING about (its sound could not be decoded,
-// or is too short to fingerprint) gets a record that says so, or it would be read
-// again after every scan. Tried again after NONE_RETRY_MS (a decode can fail for a
-// passing reason) or when the file changes.
+// or is too short to fingerprint) gets a record that says so (`none`), or it would be
+// read again after every scan; so does one of whose two ends only one could be read.
+// Tried again after NONE_RETRY_MS (a decode can fail for a passing reason) or when the
+// file changes.
 const NONE_RETRY_MS = 7 * 24 * 3600 * 1000;
+const triedLately = (have, now = Date.now()) => !!have.tried && now - have.tried <= NONE_RETRY_MS; // (write)
 // Does this episode need the audio pass now?
 const analysisDue = (have, mtime, now = Date.now()) => {
-  if (!have || have.mtime !== mtime || have.v !== ANALYSIS_V) return true;
-  if (have.checkDue || have.creditsDue) return true;
+  if (!have || have.mtime !== mtime) return true;
+  if (triedLately(have, now)) return false;
+  if (have.v !== ANALYSIS_V) return true;
+  if (have.checkDue || have.creditsDue || recapMoved(have)) return true;
   return !!have.none && now - (have.at || 0) > NONE_RETRY_MS;
 };
+// The file an episode has now is still the one dated `mtime`: a round lists its work and
+// is at it for hours, and what it read of a file that has been replaced since must not
+// be written over what is on file about the new one.
+const sameFile = (id, mtime) => { const e = scanner.resolve(id); return !!e && mtimeOf(e.path) === mtime; };
+// Its library folder cannot be read now (an unplugged drive): a read that failed says
+// nothing about the file.
+const away = (id) => { try { return require("../lib/libroots").under(scanner.resolve(id).path); } catch { return false; } };
+// A read of the sound that failed is noted, unless it was an urgent one (its time is
+// short), its drive is away, or a viewer's encoder has the machine: the next pass reads it.
+const noteFailure = (id, cache) => !cache.urgent && !away(id) && !cpuwork.viewer.busy();
 // The record for "looked, nothing to say", or null when what is on file for this
 // very file already holds an answer: that is never replaced by nothing.
 const noneRecord = (have, mtime, now = Date.now()) => {
@@ -211,34 +234,53 @@ const noneRecord = (have, mtime, now = Date.now()) => {
 // keeps one per show (cleared after it), an urgent job its own.
 //   head: the fingerprint (introprint.js) of the first `headLen` s
 //   tail: the same of the last four minutes
+// Episodes analysed side by side want the same neighbours at the same moment: a stretch
+// being read already (cache.reading) is waited for, not read again. An episode is compared
+// with the ones around it, so the last CACHE_FILES are enough for a show of a thousand.
+const CACHE_FILES = 48;
+const readOnce = (cache, stretch, read) => {
+  if (!cache.reading) cache.reading = new Map();
+  if (!cache.reading.has(stretch)) cache.reading.set(stretch, read().finally(() => cache.reading.delete(stretch)));
+  return cache.reading.get(stretch);
+};
+const remember = (cache, file, part) => {
+  const rec = { ...(cache.get(file) || {}), ...part };
+  cache.delete(file); // (the last one used stands last)
+  cache.set(file, rec);
+  if (cache.size > CACHE_FILES) cache.delete(cache.keys().next().value);
+  return rec;
+};
 const headLimit = (duration) => Math.min(HEAD_MAX_S, Math.max(60, duration * 0.25));
 const headOf = async (cache, file, duration, seconds = headLimit(duration)) => {
   const c = cache.get(file) || {};
   if (c.headLen != null && c.headLen >= seconds - 0.5) return c.head;
-  // (decoded and fingerprinted in a helper process: introprint-pool.js)
-  const head = await printPool.read(file, 0, seconds, { urgent: !!cache.urgent });
-  cache.set(file, { ...(cache.get(file) || {}), head, headLen: seconds });
-  return head;
+  return readOnce(cache, `head ${seconds} ${file}`, async () => {
+    // (decoded and fingerprinted in a helper process: introprint-pool.js)
+    const head = await printPool.read(file, 0, seconds, { urgent: !!cache.urgent });
+    remember(cache, file, { head, headLen: seconds });
+    return head;
+  });
 };
 const tailOf = async (cache, file, duration) => {
   const c = cache.get(file) || {};
   if ("tail" in c) return c;
-  const tailStart = duration > TAIL_S + 30 ? Math.max(0, duration - TAIL_S) : 0;
-  const tail = duration > TAIL_S + 30 ? await printPool.read(file, tailStart, TAIL_S, { urgent: !!cache.urgent }) : null;
-  const rec = { ...(cache.get(file) || {}), tail, tailStart };
-  cache.set(file, rec);
-  return rec;
+  return readOnce(cache, `tail ${file}`, async () => {
+    const tailStart = duration > TAIL_S + 30 ? Math.max(0, duration - TAIL_S) : 0;
+    const tail = duration > TAIL_S + 30 ? await printPool.read(file, tailStart, TAIL_S, { urgent: !!cache.urgent }) : null;
+    return remember(cache, file, { tail, tailStart });
+  });
 };
 // The whole of an episode (the recap check: is this the episode before,
 // heard again?). Only ever asked for an episode that has a recap to check.
 const wholeOf = async (cache, file, duration) => {
   const c = cache.get(file) || {};
   if ("whole" in c) return c.whole;
-  const whole = await printPool.read(file, 0, Math.min(duration + 5, WHOLE_MAX_S));
-  cache.set(file, { ...(cache.get(file) || {}), whole });
-  return whole;
+  return readOnce(cache, `whole ${file}`, async () => {
+    const whole = await printPool.read(file, 0, Math.min(duration + 5, WHOLE_MAX_S));
+    remember(cache, file, { whole });
+    return whole;
+  });
 };
-let passCache = new Map();
 
 // Where an episode sits in the library: { show, season, ep } or null.
 const locate = (episodeId) => {
@@ -295,6 +337,26 @@ const siblingsOf = (show, season, ep, max) => {
     out.push({ ep: e, entry, duration: meta.duration });
   }
   return out;
+};
+
+// Another file of the same episode: a library may hold it in two versions, listed side by
+// side under one number.
+const isVersion = (season, ep, other) => num(other.episode) === num(ep.episode) && (season.episodes || []).includes(other);
+
+// The first episode of a season to arrive has nobody to be compared with (or only last
+// season's, with last season's opening), and nothing is found in it; the ones after it
+// are compared with it. So a record that lacks its intro or its credits says how much
+// company it had (`company`: up to two of its season, and up to two of the show), and is
+// made again when there is more: a few times, not for every episode that comes.
+const companyOf = ({ show, season, ep }) => {
+  const near = siblingsOf(show, season, ep, 2 + COPIES_SKIPPED).filter((s) => !isVersion(season, ep, s.ep)).slice(0, 2);
+  return near.length + near.filter((s) => (season.episodes || []).includes(s.ep)).length;
+};
+const wasAlone = (have, ctx) => {
+  if (have.none || (have.intro && have.credits)) return false;
+  // (records from before `company`: only one that was compared with nobody, or with one)
+  const had = have.company != null ? have.company : have.intro || have.compared >= 2 ? 4 : have.compared || 0;
+  return had < 4 && !triedLately(have) && had < companyOf(ctx);
 };
 
 // ---------- a show's known intros (introprint templates) ----------
@@ -399,8 +461,9 @@ const learn = (ctx, head, intro, trust, margin = PRINT_MARGIN_S) => {
   const len = Math.round((intro.end - intro.start) * 10) / 10;
   const { list, changed } = mergePrints(printsOf(ctx.show.id), slice, { from: ctx.ep.id, mtime: ctx.mtime, season: num(ctx.season.number), trust, len });
   if (!changed) return;
-  prints.data[ctx.show.id] = { prints: list };
-  prints.save();
+  // (what is known of the databases in this show, scoreSources', stays)
+  prints.data[ctx.show.id] = { ...(prints.data[ctx.show.id] || {}), prints: list };
+  prints.save({ keys: [ctx.show.id] });
 };
 
 // ---------- the intro ----------
@@ -504,7 +567,7 @@ const copyOf = (cache, a, b, tailA, tailB) => {
   if (ha && hb) return introprint.sameRecording(ha, hb);
   return introprint.sameRecording(tailA, tailB, SAME_TAIL_S);
 };
-const analyzeCredits = async (ctx, cache, { threads = null } = {}) => {
+const analyzeCredits = async (ctx, cache, { threads = 2 } = {}) => {
   const { show, season, ep, entry, duration } = ctx;
   const me = await tailOf(cache, entry.path, duration);
   if (!me.tail) return null;
@@ -529,6 +592,8 @@ const analyzeCredits = async (ctx, cache, { threads = null } = {}) => {
   }
   return { ...r, start: round2(start), ...(snapped ? { snapped: true } : {}), ...(card ? { card: true } : {}) };
 };
+// Its last minutes could not be read (a short episode has no tail of its own: tailOf).
+const tailUnread = async (ctx, cache) => ctx.duration > TAIL_S + 30 && !(await tailOf(cache, ctx.entry.path, ctx.duration)).tail;
 // The decision alone (tools/intro-eval too): this tail against the others'.
 // -> { start, end, scene? } in the file's clock, or null
 const creditsFrom = async (tail, others, tailStart, duration) => {
@@ -563,22 +628,32 @@ const previousOf = (show, season, ep, max = 2) => {
   const at = all.findIndex((x) => x.e.id === ep.id);
   const out = [];
   for (let i = at - 1; i >= 0 && out.length < max; i--) {
+    if (isVersion(season, ep, all[i].e)) continue; // (it has every second of this one)
     const entry = scanner.resolve(all[i].e.id);
     const meta = entry && metadata.getCached(entry.path);
     if (entry && meta && meta.duration) out.push({ ep: all[i].e, entry, duration: meta.duration });
   }
   return out;
 };
-const checkRecap = async (ctx, cache, head, recap) => {
-  if (!head || !recap || !Number.isFinite(recap.start) || !Number.isFinite(recap.end) || recap.end <= recap.start) return null;
-  const at = { start: recap.start, end: recap.end };
+// `shift`: how far their cut is from this file (dbShift): it is listened for where it
+// will be shown.
+const checkRecap = async (ctx, cache, head, theirs, shift = 0) => {
+  if (!head || !theirs || !Number.isFinite(theirs.start) || !Number.isFinite(theirs.end) || theirs.end <= theirs.start) return null;
+  const at = { start: theirs.start, end: theirs.end };
+  const recap = movedBy(at, shift);
   const before = previousOf(ctx.show, ctx.season, ctx.ep, RECAP_BACK);
-  if (!before.length) return { recap: at, verdict: "unverifiable", covered: 0 };
+  const said = { recap: at, ...(shift ? { shift } : {}) };
+  if (!before.length) return { ...said, verdict: "unverifiable", covered: 0 };
+  // the nearest first: heard in it, the ones before it are not read (each a whole episode)
   const wholes = [];
   for (const b of before) {
     const whole = await wholeOf(cache, b.entry.path, b.duration);
-    if (whole) wholes.push(whole);
+    if (!whole) continue;
+    wholes.unshift(whole);
+    if (introprint.reheard(head, whole, recap.start, recap.end).covered >= RECAP_HEARD_S) break;
   }
+  const verdict = recapVerdict(head, wholes, recap);
+  if (verdict.verdict !== "heard") return { ...verdict, ...said };
   // and one episode that is NOT before it: what is heard there too is the
   // show's own (its intro, a logo), not a recap
   const controls = [];
@@ -588,7 +663,7 @@ const checkRecap = async (ctx, cache, head, recap) => {
     if (fp && !introprint.sameRecording(head, fp)) controls.push(fp); // (a copy of this episode has its recap too)
     if (controls.length) break;
   }
-  return recapVerdict(head, wholes, recap, controls);
+  return { ...recapVerdict(head, wholes, recap, controls), ...said };
 };
 // The decision alone (tools/intro-eval too): `recap` in `head`, against the sound of
 // the episodes before. -> { recap, verdict, covered }
@@ -609,27 +684,41 @@ const recapVerdict = (head, wholes, recap, controls = []) => {
   return { recap: at, verdict: "heard", covered: round2(covered) };
 };
 
+// The record's intro fields out of analyzeIntro's answer `a`: ours when there is one
+// (and the show learns it), else what the sound says of the databases' (checkDbIntro).
+const introFields = (ctx, a, db) => {
+  const compared = (a.comparisons || []).length;
+  const out = { intro: null, introSource: null, ...(compared ? { compared } : {}) };
+  if (a.intro) {
+    out.intro = { start: round2(a.intro.start), end: round2(a.intro.end) };
+    out.introSource = "audio";
+    if (a.intro.support) out.support = a.intro.support;
+    if (a.intro.trusted) out.introTrusted = true;
+    if (a.via === "siblings") learn(ctx, a.head, a.intro, a.intro.support >= 2 ? "confirmed" : "pair");
+  } else if (db && db.intro) {
+    const dbCheck = checkDbIntro(a.head, a.comparisons || [], db.intro);
+    if (dbCheck) out.dbCheck = dbCheck;
+  }
+  return out;
+};
+
 // One episode, all of it: chapters first (the release's own answer, for what it
 // names), then the audio for the rest. Returns the record's fields, or null when
-// nothing at all could be read. `keep`: credits already measured on this very file
-// by an analysis whose credits logic has not changed. `introOnly`: credits left for
-// later.
-const analyzeEpisode = async (ctx, cache, { urgent = false, introOnly = false, threads = null } = {}) => {
+// nothing at all could be read. `introOnly`: credits left for later.
+const analyzeEpisode = async (ctx, cache, { urgent = false, introOnly = false, threads = 2 } = {}) => {
+  const company = companyOf(ctx);
   const ch = fromChapters(await chaptersOf(ctx.entry.path), ctx.duration);
-  let intro = null;
-  let introSource = null;
-  let support = null;
-  let introTrusted = false;
+  let part = { intro: null, introSource: null };
   let readable = false;
+  let unread = false; // an end of it that could not be read: not "nothing there"
   let head = null;
-  let compared = 0;
-  let dbCheck = null;
   let recapCheck = null;
-  // what the databases said about this episode, when they were asked before
-  const db = (store.data[ctx.ep.id] || {}).db || null;
+  // what the databases have said about this episode by the time there is something to
+  // hold it against (a download's answer comes while its sound is being read)
+  const dbNow = () => (store.data[ctx.ep.id] || {}).db || null;
+  let db = dbNow();
   if (ch.intro) {
-    intro = ch.intro;
-    introSource = "chapters";
+    part = { intro: ch.intro, introSource: "chapters" };
     readable = true;
     // a show without a known intro learns it from the chapter (for the
     // episode that will come without chapters, or alone)
@@ -640,22 +729,15 @@ const analyzeEpisode = async (ctx, cache, { urgent = false, introOnly = false, t
   } else {
     const a = await analyzeIntro(ctx, cache, { urgent });
     readable = !!a.head;
+    unread = !a.head;
     head = a.head;
-    compared = (a.comparisons || []).length;
-    if (a.intro) {
-      intro = { start: round2(a.intro.start), end: round2(a.intro.end) };
-      introSource = "audio";
-      support = a.intro.support;
-      introTrusted = !!a.intro.trusted;
-      if (a.via === "siblings") learn(ctx, a.head, a.intro, a.intro.support >= 2 ? "confirmed" : "pair");
-    } else if (db && db.intro) {
-      dbCheck = checkDbIntro(a.head, a.comparisons || [], db.intro);
-    }
+    db = dbNow();
+    part = introFields(ctx, a, db);
   }
   // a recap the databases name: is it the episode before, heard again?
   if (!urgent && db && db.recap) {
     if (!head) head = await headOf(cache, ctx.entry.path, ctx.duration);
-    recapCheck = await checkRecap(ctx, cache, head, db.recap);
+    recapCheck = await checkRecap(ctx, cache, head, db.recap, dbShift({ intro: part.intro, db }));
   }
   let credits = null;
   let creditsSource = null;
@@ -665,22 +747,45 @@ const analyzeEpisode = async (ctx, cache, { urgent = false, introOnly = false, t
   else {
     credits = await analyzeCredits(ctx, cache, { threads });
     if (credits) { creditsSource = "audio"; readable = true; }
-    else if ((cache.get(ctx.entry.path) || {}).tail) readable = true;
+    else if (await tailUnread(ctx, cache)) unread = true;
+    else readable = true;
   }
   if (!readable && !creditsDue) return null;
   return {
-    intro,
+    ...part,
     credits,
-    source: introSource || creditsSource || "audio",
-    introSource,
+    source: part.introSource || creditsSource || "audio",
     creditsSource,
-    ...(support ? { support } : {}),
-    ...(introTrusted ? { introTrusted: true } : {}),
-    ...(compared ? { compared } : {}),
-    ...(dbCheck ? { dbCheck } : {}),
+    company,
+    ...(unread ? { none: true } : {}),
     ...(recapCheck ? { recapCheck } : {}),
     ...(creditsDue ? { creditsDue: true } : {}),
+    // (the recap of an urgent read is checked with its credits; no credits left to
+    // measure: on the next pass)
+    heard: urgent && !creditsDue && db ? { ...db, recap: null } : db,
   };
+};
+// An episode measured before whose databases have a new answer (dbChanged): that
+// answer is held against the sound; what was measured stays. Null when the sound could
+// not be read. `urgent`: the recap, up to three whole episodes to read, stays due.
+const recheck = async (ctx, cache, have, { urgent = false } = {}) => {
+  const { checkDue, tried, mtime, at, v, db, cv, ...rec } = have;
+  let head = null;
+  if (!rec.intro && db && db.intro) {
+    const a = await analyzeIntro(ctx, cache, { urgent });
+    head = a.head;
+    if (!head) return null;
+    for (const k of ["compared", "dbCheck"]) delete rec[k];
+    Object.assign(rec, introFields(ctx, a, db));
+    rec.source = rec.introSource || rec.creditsSource || "audio";
+  }
+  if (db && db.recap && !urgent) {
+    head = head || (await headOf(cache, ctx.entry.path, ctx.duration));
+    if (!head) return null;
+    const chk = await checkRecap(ctx, cache, head, db.recap, dbShift({ intro: rec.intro, db }));
+    if (chk) rec.recapCheck = chk;
+  }
+  return { ...rec, heard: urgent && db ? { ...db, recap: null } : db };
 };
 
 // Bump when the analysis itself changes, so every file is looked at again once.
@@ -695,16 +800,22 @@ const busy = () => (running && !held) || urgentRunning;
 
 // Store one analysis. Re-read first: the database fill and the credits picture may
 // have written this record while the analysis ran, and their answers ride along,
-// never overwritten.
+// never overwritten. `res.heard`: the databases' answer the analysis held against the
+// sound; one that came later is still to be checked.
 const write = (id, mtime, res) => {
+  if (!sameFile(id, mtime)) return;
   const now = store.data[id];
   const same = now && now.mtime === mtime ? now : null;
-  if (!res) {
-    const none = noneRecord(same, mtime);
-    if (none) { store.data[id] = none; store.save({ keys: [id] }); }
+  if (!res || (res.none && same && (same.intro || same.credits))) {
+    // (an answer it already has stays; tried again after NONE_RETRY_MS too)
+    store.data[id] = noneRecord(same, mtime) || { ...same, tried: Date.now() };
+    store.save({ keys: [id] });
     return;
   }
-  store.data[id] = { mtime, at: Date.now(), v: ANALYSIS_V, ...res, ...(same && same.db ? { db: same.db } : {}), ...(same && same.cv ? { cv: same.cv } : {}) };
+  const { heard, ...fields } = res;
+  const db = same && same.db;
+  const rec = { mtime, at: Date.now(), v: ANALYSIS_V, ...fields, ...(same && same.cv ? { cv: same.cv } : {}) };
+  store.data[id] = db ? { ...dbChanged({ ...rec, db: heard }, db), db } : rec;
   store.save({ keys: [id] });
 };
 
@@ -718,27 +829,33 @@ const once = (id, fn) => {
 };
 
 // Analyse one episode now and store it. `mode`: "full", "intro" (credits left for
-// later), "credits" (a record whose credits were left for later). An urgent read has
+// later), "credits" (a record whose credits were left for later), "check" (a record the
+// databases have said something new about: recheck). An urgent read has
 // its own place: it does not wait for the background pass that happens to be reading
 // the same episode at the lowest priority.
-const runEpisode = (ctx, cache, { urgent = false, mode = "full", threads = null } = {}) =>
+const runEpisode = (ctx, cache, { urgent = false, mode = "full", threads = 2 } = {}) =>
   once(urgent ? `urgent:${ctx.ep.id}` : ctx.ep.id, async () => {
     const have = store.data[ctx.ep.id];
     if (mode === "credits") {
       if (!have || have.mtime !== ctx.mtime || !have.creditsDue) return;
       const credits = await analyzeCredits(ctx, cache, { threads });
-      // (and the recap the databases name, now there is time for it)
+      // (and the recap the databases name, now there is time for it; not while others wait
+      // to press Play: it reads whole episodes at the lowest priority, see pumpUrgent)
       const db = have.db || null;
-      const recapCheck = db && db.recap ? await checkRecap(ctx, cache, await headOf(cache, ctx.entry.path, ctx.duration), db.recap) : null;
+      const recapDue = !!(db && db.recap);
+      const recapCheck = recapDue && !cache.urgent ? await checkRecap(ctx, cache, await headOf(cache, ctx.entry.path, ctx.duration), db.recap, dbShift(have)) : null;
       const now = store.data[ctx.ep.id];
       if (!now || now.mtime !== ctx.mtime) return;
+      const lost = !credits && (await tailUnread(ctx, cache));
+      if (lost && !noteFailure(ctx.ep.id, cache)) return;
       const { creditsDue, ...rest } = now;
-      store.data[ctx.ep.id] = { ...rest, credits: credits || null, creditsSource: credits ? "audio" : null, source: rest.introSource || (credits ? "audio" : rest.source || "audio"), ...(recapCheck ? { recapCheck } : {}) };
+      store.data[ctx.ep.id] = { ...rest, ...(lost ? { none: true, at: Date.now() } : {}), credits: credits || null, creditsSource: credits ? "audio" : null, source: rest.introSource || (credits ? "audio" : rest.source || "audio"), ...(recapCheck ? { recapCheck } : {}), ...(recapDue && cache.urgent ? { checkDue: true } : {}) };
       store.save({ keys: [ctx.ep.id] });
       try { scoreSources(ctx, store.data[ctx.ep.id]); } catch {}
       return;
     }
-    const res = await analyzeEpisode(ctx, cache, { urgent, introOnly: mode === "intro", threads });
+    const res = mode === "check" ? await recheck(ctx, cache, have, { urgent }) : await analyzeEpisode(ctx, cache, { urgent, introOnly: mode === "intro", threads });
+    if ((!res || res.none) && !noteFailure(ctx.ep.id, cache)) return;
     write(ctx.ep.id, ctx.mtime, res);
     try { scoreSources(ctx, store.data[ctx.ep.id]); } catch {}
   });
@@ -783,7 +900,10 @@ const sideBySide = async (items, fn) => {
   const lane = async () => { while (i < items.length) { const it = items[i++]; await fn(it); } };
   await Promise.all(Array.from({ length: Math.min(slots(), items.length) }, lane));
 };
-const modeFor = (have, mtime) => (have && have.creditsDue && have.mtime === mtime && have.v === ANALYSIS_V ? "credits" : "full");
+const modeFor = (have, mtime) => {
+  if (!have || have.mtime !== mtime || have.v !== ANALYSIS_V || have.none) return "full";
+  return have.creditsDue ? "credits" : have.checkDue || recapMoved(have) ? "check" : "full";
+};
 const label = (ctx) => `${ctx.show.title} S${ctx.season.number}E${ctx.ep.episode}`;
 const serveSoon = async () => {
   while (soon.size) {
@@ -812,8 +932,10 @@ const serveSoon = async () => {
 // Urgent (somebody pressed Play on an episode with no answer measured on it): at
 // once, not behind the viewers, but bounded: one episode at a time, a short queue,
 // its ffmpeg at the lowest priority on one thread, the intro first and stored the
-// moment it is known, then the credits. The player asks again while the answer says
-// `pending`.
+// moment it is known, then the credits. What is read at the background's priority (a
+// recap's whole episodes, an analysis the season pass has begun) may take an evening
+// beside a viewer's encoder: the queue does not wait for it, or the next person's intro
+// would. The player asks again while the answer says `pending`.
 const urgentQ = [];
 const URGENT_MAX = 4;
 const URGENT_RETRY_MS = 30 * 60 * 1000; // one urgent try per file per half hour
@@ -832,13 +954,15 @@ const pumpUrgent = async () => {
           const have = store.data[id];
           const label = `${ctx.show.title} S${ctx.season.number}E${ctx.ep.episode}`;
           const started = Date.now();
-          if (analysisDue(have, ctx.mtime) && !(have && have.creditsDue && have.mtime === ctx.mtime && have.v === ANALYSIS_V)) {
-            await runEpisode(ctx, cache, { urgent: true, mode: "intro", threads: 1 });
+          const mode = modeFor(have, ctx.mtime);
+          if (analysisDue(have, ctx.mtime) && mode !== "credits") {
+            await runEpisode(ctx, cache, { urgent: true, mode: mode === "check" ? "check" : "intro", threads: 1 });
             const r = store.data[id];
             // (not "[intro] <episode>: …" — that shape is a failure to the healer, lib/healer-checks/logs.js)
             console.log(`[intro] read on Play — ${label} — ${r && r.intro ? `intro ${r.intro.start}–${r.intro.end} (${r.introSource})` : "no intro"} in ${Date.now() - started} ms`);
           }
-          await runEpisode(ctx, cache, { mode: "credits", threads: 1 });
+          if (!inflight.has(id)) await runEpisode(ctx, cache, { mode: "credits", threads: 1 });
+          if ((store.data[id] || {}).checkDue) landed(id);
         }
       } catch (e) {
         console.warn(`[intro] urgent ${id}: ${e && e.message ? e.message : e}`);
@@ -855,15 +979,18 @@ const pumpUrgent = async () => {
 const request = (episodeId) => {
   if (!config.ffmpegAvailable || !episodeId) return false;
   if (inflight.has(`urgent:${episodeId}`) || urgentQ.includes(episodeId)) return true;
+  const inHand = () => inflight.has(episodeId) || soon.has(episodeId); // (the background's)
   const entry = scanner.resolve(episodeId);
   if (!entry) return false;
   const mtime = mtimeOf(entry.path);
   const have = store.data[episodeId];
   if (!analysisDue(have, mtime)) return false;
+  // (our own intro stands whatever the databases say now: the rest is for the background)
+  if (have && have.intro && modeFor(have, mtime) === "check") return inHand();
   const tried = urgentTried.get(episodeId);
   // (tried already: still worth asking again while the background has it in hand)
-  if (tried && tried.mtime === mtime && Date.now() - tried.at < URGENT_RETRY_MS) return inflight.has(episodeId);
-  if (urgentQ.length >= URGENT_MAX) return inflight.has(episodeId);
+  if (tried && tried.mtime === mtime && Date.now() - tried.at < URGENT_RETRY_MS) return inHand();
+  if (urgentQ.length >= URGENT_MAX) return inHand();
   urgentTried.set(episodeId, { mtime, at: Date.now() });
   if (urgentTried.size > 500) urgentTried.delete(urgentTried.keys().next().value);
   urgentQ.push(episodeId);
@@ -892,26 +1019,29 @@ const pass = async () => {
     if (eps.length) shows.push({ show, eps, fresh });
   }
   shows.sort((a, b) => (b.fresh ? 1 : 0) - (a.fresh ? 1 : 0));
+  const isDue = (ctx) => { const have = store.data[ctx.ep.id]; return analysisDue(have, ctx.mtime) || wasAlone(have, ctx); };
   for (const { show, eps } of shows) {
     await serveSoon();
-    passCache = new Map(); // a show's fingerprints are only useful within it
     const due = [];
     for (const { season, ep } of eps) {
       const entry = scanner.resolve(ep.id);
       if (!entry) continue;
-      const mtime = mtimeOf(entry.path);
-      if (!analysisDue(store.data[ep.id], mtime) || inflight.has(ep.id)) continue;
+      const ctx = { show, season, ep, entry, mtime: mtimeOf(entry.path) };
+      if (inflight.has(ep.id) || !isDue(ctx)) continue;
       const meta = metadata.getCached(entry.path);
       if (!meta || !meta.duration) continue; // enrichment hasn't reached it yet
-      due.push({ show, season, ep, entry, duration: meta.duration, mtime });
+      due.push({ ...ctx, duration: meta.duration });
     }
     // Background work (cpuwork.js): each episode waits for its place, and its reads run
     // at the lowest priority. An episode already being read is let finish.
-    const cache = passCache;
+    const cache = new Map(); // a show's fingerprints are only useful within it
     await sideBySide(due, async (ctx) => {
+      if (soon.size) await serveSoon(); // (one that just landed does not wait for a show of a thousand)
+      if (!sameFile(ctx.ep.id, ctx.mtime) || !isDue(ctx)) return; // (read, or replaced, since the list was made)
       const place = await gateIntro(label(ctx));
       try {
-        await runEpisode(ctx, cache, { mode: modeFor(store.data[ctx.ep.id], ctx.mtime) });
+        const have = store.data[ctx.ep.id];
+        await runEpisode(ctx, cache, { mode: have && wasAlone(have, ctx) ? "full" : modeFor(have, ctx.mtime) });
         done++;
       } catch (e) {
         console.warn(`[intro] ${label(ctx)}: ${e && e.message ? e.message : e}`);
@@ -920,17 +1050,17 @@ const pass = async () => {
       }
     });
   }
-  passCache = new Map();
   // entries for episodes that left the library go with them, but never while a library
-  // folder cannot be read: an unplugged drive makes every episode on it "gone", and
-  // their timestamps took hours to work out
-  let pruned = 0;
-  let rootAway = false;
-  try { rootAway = require("../lib/libroots").missing().length > 0; } catch {}
+  // folder cannot be read, or the walk found nothing in it (an unplugged drive leaves an
+  // empty folder behind, on Linux): every episode on it is "gone", and their timestamps
+  // took hours to work out
+  const pruned = [];
+  let rootAway = config.LIBRARIES.shows.some((dir) => (scanner.rootFolders(dir) || [dir]).length === 0);
+  try { rootAway = rootAway || require("../lib/libroots").missing().length > 0; } catch {}
   for (const id of rootAway ? [] : Object.keys(store.data)) {
-    if (!seen.has(id) && !scanner.resolve(id)) { delete store.data[id]; pruned++; }
+    if (!seen.has(id) && !scanner.resolve(id)) { delete store.data[id]; pruned.push(id); }
   }
-  if (pruned) store.save();
+  if (pruned.length) store.save({ keys: pruned });
   if (done) console.log(`[intro] analyzed ${done} episode(s) for intros and credits`);
 };
 // ---------- the picture's pass (creditscv.js) ----------
@@ -946,8 +1076,8 @@ const cvDue = (have, mtime, now = Date.now()) => {
 };
 let cvAborts = 0;
 const pictureOf = async (file, duration, label) => {
-  const ref = { child: null, aborted: false };
-  const stop = () => { ref.aborted = true; try { if (ref.child) ref.child.kill("SIGKILL"); } catch {} };
+  const ref = { stop: null, aborted: false };
+  const stop = () => { ref.aborted = true; if (ref.stop) ref.stop(); };
   held = true;
   const place = await cpuwork.background.gate("credits", { label, onShed: stop });
   held = false;
@@ -955,10 +1085,10 @@ const pictureOf = async (file, duration, label) => {
   watch.unref?.();
   try {
     if (cpuwork.viewer.busy()) return { aborted: true };
-    const res = await creditscv.detect(file, duration, {
+    const res = await creditscv.detectApart(file, duration, {
       ffmpeg: config.FFMPEG,
       threads: Math.min(2, cpuwork.background.threads()),
-      onChild: (c) => { ref.child = c; place.attach(c); if (ref.aborted) stop(); },
+      onChild: (child, stopIt) => { ref.stop = stopIt; place.attach(child); if (ref.aborted) stop(); },
     });
     if (ref.aborted) return { aborted: true };
     // a decode that did not run to the end by itself (an unreadable tail, a
@@ -983,8 +1113,9 @@ const cvPass = async () => {
         const mtime = mtimeOf(entry.path);
         const have = store.data[ep.id];
         if (!cvDue(have, mtime)) continue;
-        // a chapter titled "Credits" is the answer already (chooseCredits)
-        if (have && have.mtime === mtime && have.source === "chapters" && have.credits) continue;
+        // a chapter titled "Credits" is the answer already (chooseCredits); one titled
+        // "Intro" says nothing about the credits
+        if (have && have.mtime === mtime && have.credits && (have.creditsSource || have.source) === "chapters") continue;
         const meta = metadata.getCached(entry.path);
         if (!meta || !meta.duration) continue;
         // episodes nobody has a credits time for go first
@@ -998,6 +1129,7 @@ const cvPass = async () => {
   for (const t of todo) {
     await serveSoon(); // an episode that just landed does not wait for the whole library's picture
     const label = `${t.show.title} S${t.season.number}E${t.ep.episode} (credits picture)`;
+    if (!sameFile(t.ep.id, t.mtime)) continue; // (replaced or gone since the list was made: next pass)
     let out;
     try {
       out = await pictureOf(t.entry.path, t.duration, label);
@@ -1006,6 +1138,7 @@ const cvPass = async () => {
       continue;
     }
     if (out.aborted) { cvAborts++; continue; } // a viewer came: next pass
+    if (!sameFile(t.ep.id, t.mtime) || (out.failed && away(t.ep.id))) continue;
     // re-read: the audio pass or the database fill may have written meanwhile
     const now = store.data[t.ep.id];
     const base = now && now.mtime === t.mtime ? now : { mtime: t.mtime, at: Date.now(), intro: null, credits: null, source: null };
@@ -1100,7 +1233,7 @@ const scoreSources = (ctx, rec) => {
   }
   if (!changed) return;
   prints.data[ctx.show.id] = { ...(prints.data[ctx.show.id] || { prints: [] }), dbTrust: book };
-  prints.save();
+  prints.save({ keys: [ctx.show.id] });
 };
 // The database that has been right in this show for `kind`, with its answer
 // for this episode: { name, said, n, ok } or null.
@@ -1119,7 +1252,7 @@ const trustedSource = (trust, each, kind) => {
 // ---------- which intro the player gets ----------
 //   chapters / our own audio answer, when it is sure (two comparisons or a
 //            known intro agreed, or an analysis older than 3);
-//   our own lone answer (one comparison), unless the databases say otherwise;
+//   our own lone answer (one comparison), unless the databases name another intro;
 //   the databases' answer, when we have none, as heard in this file's sound
 //            when it was checked (checkDbIntro); never when it was not heard
 //            although there was something to compare with.
@@ -1134,7 +1267,8 @@ const chooseIntro = (r, trust = {}) => {
   if (own) {
     const agrees = db && Math.abs(own.start - db.start) <= SAME_INTRO_S;
     const sure = ownSource === "chapters" || !(r.v >= 3) || (r.support || 0) >= 2 || !!r.introTrusted;
-    if (sure || !db || agrees) return { start: own.start, end: own.end, source: agrees ? `${ownSource}+database` : ownSource };
+    // (as long as theirs, elsewhere: the same intro in another cut, and this file's is ours)
+    if (sure || !db || agrees || dbShift(r)) return { start: own.start, end: own.end, source: agrees ? `${ownSource}+database` : ownSource };
     const t = trustedSource(trust, r.db.each, "intro");
     if (t && Number.isFinite(t.said.end) && Math.abs(t.said.start - own.start) <= SAME_INTRO_S) return { start: own.start, end: own.end, source: `${ownSource}+${t.name}` };
     return { start: db.start, end: db.end, source: "database (over a single comparison)" };
@@ -1162,6 +1296,10 @@ const dbShift = (r) => {
   if (Math.abs((own.end - own.start) - (db.end - db.start)) > 4) return 0;
   return round2(d);
 };
+// (its recap was listened for at another place than it has by now: our intro, or theirs,
+// came or changed since)
+const recapMoved = (r) => !!(r.recapCheck && r.db && r.db.recap) && (r.recapCheck.shift || 0) !== dbShift(r);
+const movedBy = (x, shift) => (x && shift ? { start: round2(x.start + shift), end: round2(x.end + shift) } : x || null);
 // Which recap the player gets: heard in this file's sound (checkRecap), or, when it
 // could not be checked, the strict rules (recaprules.js). -> { recap, source } or
 // null
@@ -1171,10 +1309,11 @@ const chooseRecap = (r, episodeId, intro) => {
   const at = locate(episodeId);
   const who = { season: at ? (at.ep.season != null ? at.ep.season : at.season.number) : null, episode: at ? at.ep.episode : null, intro };
   const chk = r.recapCheck && r.recapCheck.recap && Math.abs(r.recapCheck.recap.start - rc.start) < 0.05 && Math.abs(r.recapCheck.recap.end - rc.end) < 0.05 ? r.recapCheck : null;
-  if (!recaprules.plausibleRecap(rc, who)) return null;
+  const here = movedBy(rc, dbShift(r)); // (our intro is this file's, their recap another cut's)
+  if (!recaprules.plausibleRecap(here, who)) return null;
   if (chk && chk.verdict === "heard") return { recap: rc, source: "database, heard here" };
   if (chk && chk.verdict === "not heard") return null;
-  return recaprules.trustRecap(rc, { ...who, agreed: !!(r.db.agreed && r.db.agreed.recap) }) ? { recap: rc, source: "databases (both)" } : null;
+  return recaprules.trustRecap(here, { ...who, agreed: !!(r.db.agreed && r.db.agreed.recap) }) ? { recap: rc, source: "databases (both)" } : null;
 };
 
 // ---------- the databases' turn ----------
@@ -1189,13 +1328,14 @@ const DB_PER_PASS = 150;
 const DB_FRESH_MS = 20 * 3600 * 1000; // under a day, so the daily round always finds yesterday's answers due
 
 const dbRecord = (res) => ({ at: Date.now(), intro: res.intro, recap: res.recap, credits: res.credits, preview: res.preview, source: res.source, ...(res.agreed ? { agreed: res.agreed } : {}), ...(res.each ? { each: res.each } : {}) });
-// A new database answer for an episode already analysed: what it says is
-// checked against the sound again (checkDbIntro / checkRecap) on the next pass.
+// A new database answer for an episode already analysed: an intro where we have none
+// of our own, or a recap, is held against the sound (recheck) on the next pass. Our own
+// intro is not measured again because somebody else named one.
 const dbChanged = (rec, db) => {
   if (!rec || rec.v !== ANALYSIS_V || rec.none) return rec;
   const was = rec.db || {};
-  const moved = (a, b) => JSON.stringify(a || null) !== JSON.stringify(b || null);
-  return moved(was.intro, db.intro) || moved(was.recap, db.recap) ? { ...rec, checkDue: true } : rec;
+  const isNew = (kind) => !!db[kind] && JSON.stringify(was[kind] || null) !== JSON.stringify(db[kind]);
+  return (!rec.intro && isNew("intro")) || isNew("recap") ? { ...rec, checkDue: true } : rec;
 };
 
 // Every library episode that can be asked about, with what's on file for it.
@@ -1209,6 +1349,9 @@ const askable = () => {
         if (!entry) continue;
         const seasonNo = ep.season != null ? ep.season : season.number;
         if (!seasonNo || !ep.episode) continue;
+        // (its length is not known yet: they would answer with any cut's times, and those
+        // would stand for a day; asked once it is probed)
+        if (config.ffmpegAvailable && !metadata.getCached(entry.path)) continue;
         const mtime = mtimeOf(entry.path);
         const rec = store.data[ep.id];
         const known = rec && rec.mtime === mtime ? rec : null; // a changed file starts over
@@ -1219,20 +1362,30 @@ const askable = () => {
   return out;
 };
 
-const askOne = async (skipsegments, { show, ep, entry, seasonNo, mtime }, force) => {
+// Ask about one episode and put the answer on its record. `within`: a round's records
+// may wait this long for the disk.
+const askOne = async (skipsegments, { show, ep, entry, seasonNo, known }, { force = false, within } = {}) => {
   const meta = metadata.getCached(entry.path);
   const duration = (meta && meta.duration) || 0;
-  const res = await skipsegments.lookup({ imdbId: show.imdbId, season: seasonNo, episode: ep.episode, duration }, { force });
-  // re-read: the audio pass may have written this record meanwhile
-  const rec = store.data[ep.id];
-  const known = rec && rec.mtime === mtime ? rec : null;
-  if (res.failed) return { reached: false, known };
+  const res = await skipsegments.lookup({ imdbId: show.imdbId, season: seasonNo, episode: ep.episode, duration }, { force, library: true, known: known && known.db });
+  if (res.failed) return { reached: false };
   const db = dbRecord(res);
-  const before = known && known.db ? JSON.stringify({ ...known.db, at: 0 }) : null;
-  // a season of one episode never got a record from the audio pass
-  store.data[ep.id] = known ? { ...dbChanged(known, db), db } : { mtime, at: Date.now(), intro: null, credits: null, source: null, db };
-  return { reached: true, found: !!res.source, changed: before !== JSON.stringify({ ...db, at: 0 }) };
+  // the record and the file as they are NOW: a round is hours long, the audio pass may
+  // have written this record since, about another file even
+  const now = scanner.resolve(ep.id);
+  if (!now) return { reached: true, found: false, changed: false, db };
+  const mtime = mtimeOf(now.path);
+  const rec = store.data[ep.id];
+  const mine = rec && rec.mtime === mtime ? rec : null;
+  const before = mine && mine.db ? JSON.stringify({ ...mine.db, at: 0 }) : null;
+  store.data[ep.id] = mine ? { ...dbChanged(mine, db), db } : { mtime, at: Date.now(), intro: null, credits: null, source: null, db };
+  store.save({ keys: [ep.id], within });
+  const changed = before !== JSON.stringify({ ...db, at: 0 });
+  // (measured already: each database is marked against what we measured)
+  if (changed) scoreSources({ show, ep }, store.data[ep.id]);
+  return { reached: true, found: !!res.source, changed, db };
 };
+const ROUND_SAVE_MS = 60 * 1000;
 
 const fillFromDatabases = async () => {
   const skipsegments = require("./skipsegments");
@@ -1243,14 +1396,13 @@ const fillFromDatabases = async () => {
   for (const t of askable()) {
     if (asked >= DB_PER_PASS) break;
     if (t.known && t.known.db) continue; // on file: the daily round re-asks it
+    if (soon.size && config.ffmpegAvailable) await serveSoon(); // (150 polite questions are minutes)
     asked++;
-    const r = await askOne(skipsegments, t, false);
+    const r = await askOne(skipsegments, t, { within: ROUND_SAVE_MS });
     if (r.found) found++;
-    if (asked % 20 === 0) store.save();
     await new Promise((r) => setImmediate(r));
   }
   if (asked) {
-    store.save();
     console.log(`[intro] asked the public databases about ${asked} new episode(s), ${found} had timestamps`);
   }
 };
@@ -1264,22 +1416,23 @@ const refreshFromDatabases = async () => {
   const due = askable()
     .filter((t) => !(t.known && t.known.db) || now - (t.known.db.at || 0) >= DB_FRESH_MS)
     .sort((x, y) => (noAnswer(y) - noAnswer(x)) || ((x.known && x.known.db && x.known.db.at) || 0) - ((y.known && y.known.db && y.known.db.at) || 0));
-  let asked = 0, found = 0, changed = 0, unreached = 0;
+  let asked = 0, found = 0, changed = 0, unreached = 0, inARow = 0;
   for (const t of due) {
-    const r = await askOne(skipsegments, t, true);
+    const r = await askOne(skipsegments, t, { force: true, within: ROUND_SAVE_MS });
     asked++;
     if (!r.reached) {
-      // both databases down: stop rather than walk the whole library failing; tomorrow's
-      // round (or the hourly retry) picks it up
-      if (++unreached >= 10 && unreached === asked) throw new Error("the skip databases are unreachable");
+      // the databases, or our own line, are down: stop rather than walk the rest of the
+      // library failing (hours, the backup waiting behind them) and call the day done. The
+      // hourly retry (lib/daily.js) goes on from here.
+      unreached++;
+      if (++inARow >= 10) throw new Error("the skip databases are unreachable");
       continue;
     }
+    inARow = 0;
     if (r.found) found++;
     if (r.changed) changed++;
-    if (asked % 20 === 0) store.save();
     await new Promise((r) => setImmediate(r));
   }
-  store.save();
   const streamed = await skipsegments.refreshRecent();
   return { library: { asked, withTimestamps: found, changed, unreached }, streamed };
 };
@@ -1299,23 +1452,12 @@ const fillEpisode = async (episodeId) => {
       if (!show.imdbId) return null;
       const entry = scanner.resolve(ep.id);
       if (!entry) return null;
-      const meta = metadata.getCached(entry.path);
       const seasonNo = ep.season != null ? ep.season : season.number;
       if (!seasonNo || !ep.episode) return null;
-      const res = await skipsegments.lookup({
-        imdbId: show.imdbId,
-        season: seasonNo,
-        episode: ep.episode,
-        duration: (meta && meta.duration) || 0,
-      });
-      const mtime = mtimeOf(entry.path);
-      const rec = store.data[ep.id];
-      if (res.failed) return null; // unreachable: the next scan's fill asks again
-      const db = dbRecord(res);
-      store.data[ep.id] = rec && rec.mtime === mtime ? { ...dbChanged(rec, db), db } : { mtime, at: Date.now(), intro: null, credits: null, source: null, db };
-      store.save();
-      if (res.source) console.log(`[intro] ${show.title} S${seasonNo}E${ep.episode}: timestamps on file from ${res.source}`);
-      return db;
+      const r = await askOne(skipsegments, { show, ep, entry, seasonNo, known: store.data[ep.id] });
+      if (!r.reached) return null; // unreachable: the next scan's fill asks again
+      if (r.found) console.log(`[intro] ${show.title} S${seasonNo}E${ep.episode}: timestamps on file from ${r.db.source}`);
+      return r.db;
     }
   }
   return null;
@@ -1368,13 +1510,12 @@ const get = (episodeId) => {
   // The databases' times are for SOME cut: when our own intro and theirs are
   // the same intro at another place, their recap and preview move with it.
   const shift = dbShift(r);
-  const moved = (x) => (x && shift ? { start: round2(x.start + shift), end: round2(x.end + shift) } : x || null);
   const recapPick = chooseRecap(r, episodeId, intro);
   return {
     intro,
     credits,
-    recap: recapPick ? moved(recapPick.recap) : null,
-    preview: moved(db.preview),
+    recap: recapPick ? movedBy(recapPick.recap, shift) : null,
+    preview: movedBy(db.preview, shift),
     source: r.intro || r.credits ? r.source || null : db.source || r.source || (pick ? pick.source : null),
     sources: {
       intro: introPick ? introPick.source : null,
@@ -1457,8 +1598,21 @@ const coverage = () => {
 const forget = (episodeId) => {
   if (!episodeId || !store.data[episodeId]) return false;
   delete store.data[episodeId];
-  store.save();
+  store.save({ keys: [episodeId] });
   return true;
 };
 
-module.exports = { run, get, creditsStart, forget, coverage, busy, fillEpisode, refreshFromDatabases, request, landed, _internals: { comparisonOf, matchesOf, copyOf, cardFrames, refineCreditsByCard, findCard, refineCreditsByPicture, scoreSources, trustedSource, trustOf, creditsFrom, recapVerdict, CREDITS_MIN_S, chooseIntro, chooseRecap, dbShift, checkDbIntro, checkRecap, analyzeCredits, dbChanged, previousOf, mergePrints, sliceFor, orderSiblings, RANK, HEAD_FIRST_S, analyzeIntro, analyzeEpisode, siblingsOf, knownIntros, learn, introFrom, write, runEpisode, contextOf, pumpUrgent, urgentQ, soon, store, prints, headLimit, INTRO_MIN_S, INTRO_LONE_MIN_S, INTRO_MAX_S, PRINT_MARGIN_S, fromChapters, parseBlackdetect, snapToBlack, ANALYSIS_V, analysisDue, noneRecord, NONE_RETRY_MS, mtimeOf, chooseCredits, cvDue, cvRecord, CV_V, CV_SURE, CV_ALONE, AGREE_S, cvAborts: () => cvAborts, mtimeMemoFor: (fn) => { mtimeMemo = new Map(); try { return fn(); } finally { mtimeMemo = null; } } } };
+// Files Aurora moved to another drive (old path -> { was, now }: the dates there and here): what
+// was measured of them is still so. (An episode keeps its id.)
+const moved = (files) => {
+  const keys = [];
+  for (const [old, f] of files) {
+    const id = scanner.idForPath(old);
+    if (!id || !store.data[id] || store.data[id].mtime !== Math.floor(f.was)) continue;
+    store.data[id].mtime = Math.floor(f.now);
+    keys.push(id);
+  }
+  if (keys.length) store.save({ keys });
+};
+
+module.exports = { run, get, creditsStart, forget, moved, coverage, busy, fillEpisode, refreshFromDatabases, request, landed, _internals: { comparisonOf, matchesOf, copyOf, cardFrames, refineCreditsByCard, findCard, refineCreditsByPicture, scoreSources, trustedSource, trustOf, creditsFrom, recapVerdict, CREDITS_MIN_S, chooseIntro, chooseRecap, dbShift, checkDbIntro, checkRecap, analyzeCredits, dbChanged, previousOf, mergePrints, sliceFor, orderSiblings, RANK, HEAD_FIRST_S, analyzeIntro, analyzeEpisode, siblingsOf, knownIntros, learn, introFrom, write, runEpisode, contextOf, pumpUrgent, urgentQ, soon, store, prints, headLimit, INTRO_MIN_S, INTRO_LONE_MIN_S, INTRO_MAX_S, PRINT_MARGIN_S, fromChapters, parseBlackdetect, snapToBlack, ANALYSIS_V, analysisDue, noneRecord, NONE_RETRY_MS, mtimeOf, chooseCredits, cvDue, cvRecord, CV_V, CV_SURE, CV_ALONE, AGREE_S, cvAborts: () => cvAborts, mtimeMemoFor: (fn) => { mtimeMemo = new Map(); try { return fn(); } finally { mtimeMemo = null; } } } };

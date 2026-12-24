@@ -5,8 +5,6 @@
 //                             → { id }   the name to send as ?caps= on the
 //                             reads that ask how a title plays
 //   GET  /api/caps/:id        the report as it was kept (404 when unknown)
-//   GET  /api/caps/:id/play/:itemId    the decision for one library title,
-//                             with every line of `why`
 //
 // /api/item/:id?caps=<id> and /api/torrents/sources?caps=<id> carry the decision as
 // `play` (decisionFor below); without ?caps= they do not.
@@ -31,6 +29,7 @@ router.get("/api/caps/:id", (req, res) => {
 
 // The person's sound choice ("Surround sound: Auto / Stereo only"), from the
 // profile the read names — what decides passthrough.
+const prefsOf = (req) => prefsFor(req.query.profile ? String(req.query.profile) : "");
 const prefsFor = (profileId) => {
   if (!profileId) return {};
   try {
@@ -64,7 +63,7 @@ const decisionFor = (req, facts, { label = "", key = "", track = null } = {}) =>
   // ready is for the devices people really use (media/overnight.js)
   if (req.query.profile) { try { require("../media/overnight").sawDevice(String(req.query.profile), String(capsId)); } catch {} }
   try {
-    const d = playpath.decide(facts, caps, { prefs: prefsFor(req.query.profile ? String(req.query.profile) : ""), track });
+    const d = playpath.decide(facts, caps, { prefs: prefsOf(req), track });
     if (d && key) say(`${capsId}|${key}`, label, d);
     return d;
   } catch (e) {
@@ -74,5 +73,6 @@ const decisionFor = (req, facts, { label = "", key = "", track = null } = {}) =>
 };
 
 router.decisionFor = decisionFor;
+router.prefsOf = prefsOf;
 router._internals = { prefsFor };
 module.exports = router;

@@ -18,6 +18,7 @@ const MQ = [
   "qdisc mq 0: root",
   "qdisc fq_codel 0: parent :2 limit 10240p flows 1024 quantum 1514 target 5ms interval 100ms memory_limit 32Mb ecn drop_batch 64",
   "qdisc fq_codel 0: parent :1 limit 10240p flows 1024 quantum 1514 target 5ms interval 100ms memory_limit 32Mb ecn drop_batch 64",
+  "qdisc clsact ffff: parent ffff:fff1",
   "",
 ].join("\n");
 const SINGLE = "qdisc fq_codel 0: root refcnt 2 limit 10240p flows 1024 quantum 1514 target 5ms interval 100ms\n";
@@ -49,7 +50,11 @@ f="$SIM/qdisc"
 if [ "$1 $2" = "qdisc show" ]; then cat "$f"; exit 0; fi
 if [ "$1 $2" = "qdisc replace" ]; then
   [ -n "\${STUB_TC_FAIL:-}" ] && exit 2
-  if [ "$5" = "root" ]; then awk -v k="$6" '$4=="root"{$2=k} {print}' "$f" > "$f.t"
+  # (as Linux 7.0 does it: a new mq has a handle and queues of the default kind; nothing is
+  # found under the handle 0: a card starts with, and ffff: takes no queue)
+  if [ "$5 $6" = "root mq" ]; then awk -v k="$(cat "$AURORA_NET_HELPER_ROOT/proc/sys/net/core/default_qdisc")" '$4=="root"{$3="8001:"} $4=="parent" && $5 ~ /^:/ {$2=k; $5="8001" $5} {print}' "$f" > "$f.t"
+  elif [[ "$6" == :* || "$6" == ffff:* ]]; then echo "Error: Failed to find specified qdisc." >&2; exit 2
+  elif [ "$5" = "root" ]; then awk -v k="$6" '$4=="root"{$2=k} {print}' "$f" > "$f.t"
   else awk -v p="$6" -v k="$7" '$4=="parent" && $5==p {$2=k} {print}' "$f" > "$f.t"; fi
   mv "$f.t" "$f"; exit 0
 fi
@@ -61,6 +66,7 @@ const PROC = {
   "net/ipv4/tcp_congestion_control": "cubic",
   "net/core/default_qdisc": "fq_codel",
   "net/ipv4/tcp_slow_start_after_idle": "1",
+  "net/ipv4/tcp_notsent_lowat": "4294967295",
   "net/ipv4/tcp_available_congestion_control": "reno cubic",
   "net/core/rmem_max": "212992",
   "net/core/wmem_max": "212992",
@@ -120,7 +126,7 @@ test("status: what is in force, and nothing changes", { skip: SKIP }, () => {
     const s = sb.run(["status"]);
     assert.equal(s.ok, true);
     assert.equal(s.exit, 0);
-    assert.equal(s.version, 1);
+    assert.equal(s.version, 2);
     assert.equal(s.cc, "cubic");
     assert.equal(s.defaultQdisc, "fq_codel");
     assert.equal(s.slowStartAfterIdle, "1");
@@ -142,15 +148,16 @@ test("apply: BBR, fq on every queue of the card, no slow start after a pause, ke
     assert.equal(s.cc, "bbr");
     assert.equal(s.defaultQdisc, "fq");
     assert.equal(s.slowStartAfterIdle, "0");
+    assert.equal(s.notsentLowat, "1048576", "a jump does not wait behind 4 MB of the film that is loading");
     assert.equal(s.queue, "fq");
     assert.equal(s.queueNow, true);
     assert.equal(s.file, true);
     assert.equal(sb.proc("net/core/rmem_max"), "7500000", "HTTP/3's buffers raised");
     assert.equal(sb.proc("net/core/wmem_max"), "7500000");
     assert.doesNotMatch(sb.queues(), /fq_codel/, "both children of mq are fq now");
-    assert.match(sb.queues(), /^qdisc mq 0: root/m, "the multi-queue root stays");
+    assert.match(sb.queues(), /^qdisc mq 8001: root/m, "the multi-queue root stays, with a handle of its own");
     const conf = sb.file(CONF);
-    for (const l of ["net.core.default_qdisc = fq", "net.ipv4.tcp_congestion_control = bbr", "net.ipv4.tcp_slow_start_after_idle = 0", "net.core.rmem_max = 7500000"]) assert.ok(conf.includes(l), conf);
+    for (const l of ["net.core.default_qdisc = fq", "net.ipv4.tcp_congestion_control = bbr", "net.ipv4.tcp_slow_start_after_idle = 0", "net.ipv4.tcp_notsent_lowat = 1048576", "net.core.rmem_max = 7500000"]) assert.ok(conf.includes(l), conf);
     assert.equal(sb.file(MODS).trim(), "tcp_bbr");
     assert.ok(sb.calls().includes("modprobe tcp_bbr"));
     assert.match(sb.file(STATE), /^cc=cubic$/m);
@@ -168,12 +175,28 @@ test("undo after two applies: the values from before the FIRST one, files gone",
     assert.equal(u.cc, "cubic");
     assert.equal(u.defaultQdisc, "fq_codel");
     assert.equal(u.slowStartAfterIdle, "1");
+    assert.equal(u.notsentLowat, "4294967295");
     assert.equal(u.queue, "fq_codel");
+    assert.equal(u.queueNow, true);
     assert.equal(sb.proc("net/core/rmem_max"), "212992");
-    assert.equal(sb.queues(), MQ);
+    assert.equal(sb.queues().replaceAll("8001:", ":").replace("mq :", "mq 0:"), MQ, "the same queues, under a handle of their own");
     assert.equal(sb.file(CONF), null);
     assert.equal(sb.file(MODS), null);
     assert.equal(sb.file(STATE), null);
+  } finally { sb.done(); }
+});
+
+test("a server where the helper before this one was applied: the way back learns the new value", { skip: SKIP }, () => {
+  const sb = sandbox({ proc: { "net/ipv4/tcp_congestion_control": "bbr", "net/ipv4/tcp_slow_start_after_idle": "0" } });
+  try {
+    const f = path.join(sb.root, ...STATE.split("/"));
+    fs.mkdirSync(path.dirname(f), { recursive: true });
+    fs.writeFileSync(f, "cc=cubic\nqdisc=fq_codel\nssai=1\nrmem=212992\nwmem=212992\nqueue=fq_codel\n");
+    assert.equal(sb.run(["apply"]).notsentLowat, "1048576");
+    sb.run(["apply"]); // (the second must not take 1 MB for what was there)
+    const u = sb.run(["undo"]);
+    assert.equal(u.cc, "cubic");
+    assert.equal(u.notsentLowat, "4294967295");
   } finally { sb.done(); }
 });
 
@@ -275,6 +298,68 @@ test("caddy-h2 into an existing global block, checked, reloaded; caddy-h3 gives 
     assert.equal(back.ok, true);
     assert.equal(back.caddy, "default");
     assert.equal(sb.file(CF), WITH_GLOBAL);
+  } finally { sb.done(); }
+});
+
+// Caddy refuses two `servers` blocks for one address, and a block for an address
+// wins over the general one (both asked of Caddy 2.11.4).
+test("caddy-h2 with `servers` blocks of the owner's: each gets the line, a second general one is never made", { skip: SKIP }, () => {
+  const idle = "\t\ttimeouts {\n\t\t\twrite_idle 15m\n\t\t}\n\t}\n";
+  const site = "}\nexample.com {\n\treverse_proxy 127.0.0.1:4000\n}\n";
+  const line = (head) => new RegExp(`^\\t${head} \\{[^\\n]*\\n\\t\\t# aurora-net-helper: [^\\n]*\\n\\t\\tprotocols h1 h2\\n\\t\\t# /aurora-net-helper\\n\\t\\ttimeouts`, "m");
+  for (const [text, blocks, wanted] of [
+    [`{\n\temail a@example.com\n\tservers {\n${idle}${site}`, 1, [line("servers")]],
+    [`{ # for all\n\tservers :443 { # the door\n${idle}\tservers {\n${idle}${site}`, 2, [line("servers"), line("servers :443")]],
+    [`{\n\tservers :443 {\n${idle}${site}`, 2, [line("servers :443"), /^\tservers \{\n\t\tprotocols h1 h2\n\t\}$/m]],
+  ]) {
+    const sb = sandbox({ caddyfile: text });
+    try {
+      assert.equal(sb.run(["caddy-h2"]).caddy, "mine");
+      const now = sb.file(CF);
+      for (const re of wanted) assert.match(now, re);
+      assert.equal(now.match(/^\s*servers\b/gm).length, blocks, now);
+      assert.equal(now.match(/protocols h1 h2/g).length, blocks, now);
+      assert.equal(sb.run(["caddy-h3"]).caddy, "default");
+      assert.equal(sb.file(CF), text, "and back byte for byte");
+    } finally { sb.done(); }
+  }
+});
+
+// Snippets are taken out before Caddy looks for the global options: with one in front of
+// them ours stood as a second block, and Caddy refused it (2.11.4).
+test("caddy-h2 with snippets before the global options: into those options; without any, a block of its own", { skip: SKIP }, () => {
+  const snippets = "(proxy) {\n\treverse_proxy 127.0.0.1:4000 { # Aurora\n\t\tflush_interval -1\n\t}\n}\n\n(log) {\n\tlog\n}\n";
+  const site = "example.com {\n\timport proxy\n}\n";
+  for (const [text, start] of [
+    [`${snippets}{\n\temail a@example.com\n}\n${site}`, `${snippets}{\n\t# aurora-net-helper: `],
+    [`${snippets}${site}`, "# aurora-net-helper: "],
+  ]) {
+    const sb = sandbox({ caddyfile: text });
+    try {
+      assert.equal(sb.run(["caddy-h2"]).caddy, "mine");
+      assert.ok(sb.file(CF).startsWith(start), sb.file(CF));
+      assert.equal(sb.run(["caddy-h3"]).caddy, "default");
+      assert.equal(sb.file(CF), text);
+    } finally { sb.done(); }
+  }
+});
+
+test("what the owner wrote inside our block since then stays when HTTP/3 comes back", { skip: SKIP }, () => {
+  const sb = sandbox({ caddyfile: NO_GLOBAL });
+  try {
+    sb.run(["caddy-h2"]);
+    const f = path.join(sb.root, ...CF.split("/"));
+    fs.writeFileSync(f, sb.file(CF).replace("\t\tprotocols h1 h2\n", "\t\tprotocols h1 h2\n\t\ttimeouts {\n\t\t\twrite_idle 15m\n\t\t}\n"));
+    assert.equal(sb.run(["caddy-h3"]).caddy, "default");
+    assert.equal(sb.file(CF), `{\n\tservers {\n\t\ttimeouts {\n\t\t\twrite_idle 15m\n\t\t}\n\t}\n}\n${NO_GLOBAL}`);
+  } finally { sb.done(); }
+});
+
+test("the TLS versions of a site are not HTTP versions", { skip: SKIP }, () => {
+  const sb = sandbox({ caddyfile: "example.com {\n\ttls {\n\t\tprotocols tls1.2 tls1.3\n\t}\n\treverse_proxy 127.0.0.1:4000\n}\n" });
+  try {
+    assert.equal(sb.run(["status"]).caddy, "default");
+    assert.equal(sb.run(["caddy-h2"]).caddy, "mine");
   } finally { sb.done(); }
 });
 

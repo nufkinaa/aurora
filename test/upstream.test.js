@@ -167,6 +167,27 @@ test("json: kept answers come from memory, each caller with its own copy", async
   assert.equal(state().cacheFresh, 1);
 });
 
+test("a title's whole answer is kept without the crew nobody shows; everyone gets the same one, the first asker too", async () => {
+  const config = require("../src/config");
+  const { full } = require("../src/media/tmdbtitle");
+  const [had, real] = [config.TMDB_KEY, global.fetch];
+  config.TMDB_KEY = "k";
+  const crew = [{ id: 1, name: "A Director", job: "Director" }, { id: 2, name: "A Writer", job: "Novel" }, ...Array.from({ length: 500 }, (_, i) => ({ id: 10 + i, name: `Artist ${i}`, job: "Compositing Artist" }))];
+  let asked = 0;
+  global.fetch = async () => { asked++; return new Response(JSON.stringify({ id: 5, title: "Big", credits: { cast: [{ id: 3, name: "A Star" }], crew } })); };
+  try {
+    const ask = () => full("movie", { imdbId: "tt4154796" });
+    const answers = [...(await Promise.all([ask(), ask()])), await ask()];
+    assert.equal(asked, 1);
+    for (const a of answers) assert.deepEqual(a, { id: 5, title: "Big", credits: { cast: [{ id: 3, name: "A Star" }], crew: crew.slice(0, 2) } });
+    assert.equal(new Set(answers).size, 3, "each its own copy");
+    assert.ok(upstream.status().cache.bytes < 1000, `${upstream.status().cache.bytes} bytes kept`);
+  } finally {
+    config.TMDB_KEY = had;
+    global.fetch = real;
+  }
+});
+
 test("json: many callers at once make one call", async () => {
   const all = await Promise.all(Array.from({ length: 8 }, () => upstream.json(`${base}/slow?ms=50`, { ttlMs: 60000 })));
   assert.equal(all.length, 8);

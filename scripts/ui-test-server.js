@@ -213,11 +213,11 @@ const removeRoot = (root) => {
 };
 
 // Folders left by a run that was killed before it could clean up.
-const sweepStale = () => {
+const sweepStale = (at = os.tmpdir()) => {
   let swept = 0;
-  for (const e of fs.readdirSync(os.tmpdir(), { withFileTypes: true })) {
+  for (const e of fs.readdirSync(at, { withFileTypes: true })) {
     if (!e.isDirectory() || !e.name.startsWith(PREFIX)) continue;
-    const root = path.join(os.tmpdir(), e.name);
+    const root = path.join(at, e.name);
     let owner = 0;
     try { owner = Number(fs.readFileSync(path.join(root, ".owner-pid"), "utf-8")); } catch {}
     if (pidAlive(owner)) continue;

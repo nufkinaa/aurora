@@ -8,6 +8,9 @@ import {artSrc} from '../ui/Pic';
 import Tap from '../ui/Tap';
 import {colors, radius, space, type} from '../theme';
 
+// (at more than this "Christopher" is wider than his photo and breaks in two)
+const NAME_WORD = 1.45;
+
 function Photo({who, w}: {who: XrayPerson; w: number}) {
   const {src} = artSrc(who.photo, w);
   return (
@@ -37,7 +40,7 @@ function Cast({people, onPress}: {people: XrayPerson[]; onPress: (p: XrayPerson)
         renderItem={({item: p}) => (
           <Tap uiId="detail.xray" hitSlop={0} accessibilityRole="button" accessibilityLabel={[p.name, p.role].filter(Boolean).join(', ')} onPress={() => onPress(p)} style={{width: w}}>
             <Photo who={p} w={w} />
-            <Text style={[type.name, s.name]} numberOfLines={2}>
+            <Text style={[type.name, s.name]} numberOfLines={2} maxFontSizeMultiplier={NAME_WORD}>
               {p.name}
             </Text>
             {p.role ? (

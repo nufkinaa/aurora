@@ -96,3 +96,33 @@ test('the first poster is timed when Movies opens, never when the person comes b
   telemetry.firstPoster();
   expect(posters()).toBe(0);
 });
+
+test('a TV that is told the right time while its first page is being made: the page took what it took', () => {
+  jest.useFakeTimers({now: new Date('2020-01-01T00:00:00Z')}); // (what a box without a battery wakes up with)
+  try {
+    routeStarted('tv:home', 'h9');
+    jest.advanceTimersByTime(900);
+    jest.setSystemTime(new Date('2026-12-23T18:00:00Z'));
+    jest.advanceTimersByTime(600);
+    routeShown('h9', true);
+    // …and put back a little, just after a press
+    (navLock.lastNavAt as jest.Mock).mockReturnValue(Date.now());
+    jest.setSystemTime(Date.now() - 5000);
+    routeStarted('tv:search', 's9');
+    jest.advanceTimersByTime(400);
+    routeShown('s9', true);
+    // (a press is still where a page begins)
+    (navLock.lastNavAt as jest.Mock).mockReturnValue(Date.now());
+    jest.advanceTimersByTime(100);
+    routeStarted('tv:detail', 'd9');
+    jest.advanceTimersByTime(300);
+    routeShown('d9', true);
+  } finally {
+    jest.useRealTimers();
+  }
+  expect(events).toEqual([
+    {r: 'tv:home', ms: 1500},
+    {r: 'tv:search', ms: 400},
+    {r: 'tv:detail', ms: 400},
+  ]);
+});

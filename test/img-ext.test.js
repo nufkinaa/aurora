@@ -95,6 +95,17 @@ test("an episode still comes through, is kept, and is asked of the catalogue's h
   });
 });
 
+test("a cover whose drive is away for a moment: no screen keeps the \"not there\"", async (t) => {
+  const app = express();
+  app.use(streamRouter);
+  t.mock.method(require("../src/media/scanner"), "resolve", () => ({ kind: "image", path: path.join(config.CACHE_DIR, "away", "poster.jpg") }));
+  const server = await new Promise((r) => { const s = app.listen(0, "127.0.0.1", () => r(s)); });
+  t.after(() => { server.closeAllConnections(); server.close(); });
+  const res = await fetch(`http://127.0.0.1:${server.address().port}/img/abc?w=360`);
+  assert.equal(res.status, 404);
+  assert.equal(res.headers.get("cache-control"), null);
+});
+
 test("a size made once is sent again without the original; two weeks old, it is sent and made again behind the answer", { skip: !config.FFMPEG }, async () => {
   const iv = require("../src/lib/imgvariant");
   const u = `https://images.metahub.space/poster/small/tt77${parseInt(run, 16) % 1e6}/img`;
@@ -223,6 +234,26 @@ test("a picture its host does not have is a 404, asked of the host once; a host 
     for (let i = 0; i < 2; i++) assert.equal((await get(gone, `&r=${i}`)).status, 404);
     assert.equal(asked.length, 1);
     assert.equal((await get(down)).status, 502);
+  });
+});
+
+test("a host that is not asked for half a minute, after a hiccup: its pictures come as soon as it is asked again", async (t) => {
+  const u = `https://episodes.metahub.space/tt0000006/1/1/later-${run}.jpg`;
+  await withProxy(async () => ok(picture()), async ({ get }) => {
+    const up = require("../src/lib/upstream");
+    const resting = t.mock.method(up, "fetch", async () => { throw new up.UpstreamError("open", "episodes.metahub.space", "not asked just now"); });
+    assert.equal((await get(u)).status, 502);
+    resting.mock.restore();
+    assert.equal((await get(u)).status, 200);
+  });
+});
+
+test("the folder of pictures was deleted while the server runs: they are fetched and kept again", async () => {
+  const u = `https://episodes.metahub.space/tt0000007/1/1/again-${run}.jpg`;
+  await withProxy(async () => ok(picture()), async ({ get }) => {
+    fs.rmSync(CACHE, { recursive: true, force: true });
+    assert.equal((await get(u)).status, 200);
+    assert.ok(fs.existsSync(cacheFile(u)));
   });
 });
 

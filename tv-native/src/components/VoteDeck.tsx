@@ -7,9 +7,11 @@ import Focusable from './Focusable';
 import Icon from './Icon';
 import {Clock, Seats} from './Room';
 import {artSrc} from '../api';
+import {artNow} from '../artPrefetch';
 import {noteOwnFocusMove, pressMovedFocus, useFocusFallback, useTVKeys} from '../focus';
 import {addedLine, GroupCard, GroupSession, GroupVerdict, seenLine, unanswered} from '../groupPick';
 import {cardFacts, verdictForKey} from '../groupPickTv';
+import {ltr} from '../householdRecs';
 import {EASE_IN, tween, useCalm, useValue} from '../play/anim';
 import {uiHit} from '../telemetry'; // [analytics]
 import theme from '../theme';
@@ -66,11 +68,16 @@ export default function VoteDeck({s, receivedAt, canUndo, quiet, onVote, onUndo,
   onFlying: (on: boolean) => void;
 }) {
   const calm = useCalm();
-  const [card, next] = unanswered(s);
-  const left = unanswered(s).length;
+  const open = unanswered(s);
+  const [card, next] = open;
+  const left = open.length;
   const cardRef = useRef<{requestTVFocus?: () => void} | null>(null);
   useFocusFallback(cardRef as never);
   const held = useRef(false);
+  // (the posters after the next one, before an answer brings them up)
+  useEffect(() => {
+    artNow(open.slice(2, 5).map(c => artSrc(c.poster, W).src));
+  }, [card?.key]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const out = useValue(0); // the answered card, thrown
   const up = useValue(1); // the next one, coming up
@@ -106,10 +113,13 @@ export default function VoteDeck({s, receivedAt, canUndo, quiet, onVote, onUndo,
   const now = useRef({card, answer});
   now.current = {card, answer};
   useTVKeys(
-    useCallback((evt: {eventType: string}) => {
+    useCallback((evt: {eventType: string; eventKeyAction?: number | string}) => {
       // (the release of the press that carried focus here is no answer)
       if (!held.current || !now.current.card || pressMovedFocus()) return;
-      const verdict = verdictForKey(evt.eventType);
+      // (an arrow held for a moment comes as "longRight", while it is down and again as it goes up: once counts)
+      const t = evt.eventType;
+      if (/^long/.test(t) && Number(evt.eventKeyAction) !== 0) return;
+      const verdict = verdictForKey(t.replace(/^long/, '').toLowerCase());
       if (verdict) now.current.answer(now.current.card, verdict);
     }, []),
   );
@@ -122,7 +132,7 @@ export default function VoteDeck({s, receivedAt, canUndo, quiet, onVote, onUndo,
   };
 
   const about = card || thrown?.card;
-  const note = about ? [addedLine(about.addedBy), seenLine(about.seenBy)].filter(Boolean).join('. ') || about.line : '';
+  const note = about ? ltr([addedLine(about.addedBy), seenLine(about.seenBy)].filter(Boolean).join('. ')) || about.line : '';
   const to = {x: thrown?.verdict === 'yes' ? 300 : thrown?.verdict === 'no' ? -300 : 0, y: thrown?.verdict === 'maybe' ? 220 : 0};
   const move = (v: number) => out.interpolate({inputRange: [0, 1], outputRange: [0, calm ? 0 : v]});
   return (
