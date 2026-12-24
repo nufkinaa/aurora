@@ -1,46 +1,26 @@
-// The one focusable primitive every screen uses. The focused element MUST be obvious from
-// the sofa: a bright ring, a slight scale, sometimes a wash or an overlay.
+// The one focusable primitive every screen of the TV uses. The focused element MUST be obvious
+// from the sofa: a bright ring, a slight scale, sometimes an overlay.
 //
-// On the TV it is a native view (AuroraFocusableView.kt), which answers the key in the
-// frame Android moved focus, with no JS on the path and no React render per move. It also
-// keeps the rule that at most ONE ring is lit, whatever blur events Android drops.
-//
-// On the phone (the shared Player's popups) it is a Pressable: the native one answers the
-// remote's OK only, a finger's tap did nothing on it.
-import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {
-  Animated,
-  Pressable,
-  StyleSheet,
-  ViewStyle,
-  StyleProp,
-  View,
-} from 'react-native';
+// It is a native view (AuroraFocusableView.kt), which answers the key in the frame Android
+// moved focus, with no JS on the path and no React render per move. It also keeps the rule
+// that at most ONE ring is lit, whatever blur events Android drops. The phone has its own
+// (phone/ui/Tap.tsx): this one answers the remote's OK, not a finger.
+import React, {useCallback, useEffect, useRef} from 'react';
+import {StyleSheet, ViewStyle, StyleProp, View} from 'react-native';
 import {noteEdges, noteFocus, noteFocusLost} from '../focus';
 import {uiHit} from '../telemetry'; // [analytics]
-import {isPhone} from '../formFactor';
 import AuroraFocusable, {Commands, FocusChangeEvent} from '../specs/AuroraFocusableNativeComponent';
-import theme, {EASE} from '../theme';
+import theme from '../theme';
 
 const {colors, radius, focus} = theme;
-
-const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
-
-// The ring is WHITE, and carries a dark drop shadow: it separates a focused element from
-// whatever it sits on, which is what makes a white ring work on a white fill. `light` holds
-// the ring off a light fill with a page-coloured gap.
-const LIGHT_GAP = 3;
-const LIGHT_RING = focus.borderWidth + 1;
-const TOKEN_SHADOW = '0 10px 24px rgba(0,0,0,0.5)';
 
 type Props = {
   children?: React.ReactNode;
   onPress?: () => void;
   style?: StyleProp<ViewStyle>;
-  // Background wash shown while focused (list rows, tiles).
-  highlightColor?: string;
   hasTVPreferredFocus?: boolean;
   round?: boolean; // pill vs rounded-rect focus ring
+  // White, with a dark drop shadow: that separates it from whatever it sits on, a white fill too.
   // 'none' is for elements that signal focus another way (a white fill, a background change).
   ring?: 'white' | 'none';
   // Hold the ring off the element's edge with a page-coloured gap: needed on a light fill.
@@ -65,7 +45,7 @@ type Props = {
   focusDisabled?: boolean;
   // Long-press OK.
   onLongPress?: () => void;
-  // OK goes down on it (TV): something may be made ready for the press, which is when it comes up.
+  // OK goes down on it: something may be made ready for the press, which is when it comes up.
   onDown?: () => void;
   // The leftmost focusable of its band: LEFT from it opens the nav rail. Written to
   // focus.ts on every focus, by every Focusable, and when it changes meanwhile: it cannot go stale.
@@ -82,15 +62,9 @@ type Props = {
   // ("detail.play"). A press is then COUNTED (a counter increment — nothing is
   // stored or sent at press time); without it nothing happens at all.
   uiId?: string;
-  // Its node has `requestTVFocus()`, on both apps.
+  // Its node has `requestTVFocus()`.
   ref?: React.Ref<View>;
 };
-
-// ---- the phone ---------------------------------------------------------------
-
-// Only one ring can be lit: lighting one clears the other, so a dropped blur leaves none behind.
-const rings = new Map<object, () => void>();
-let litRing: object | null = null;
 
 // The white copy of an inverting element, over its whole box (the border included). It has the look and
 // the inner layout of the element, and none of what places the element among its neighbours.
@@ -112,160 +86,6 @@ export const roomForWords = (s: ViewStyle): ViewStyle => {
   const less = (n: number) => Math.max(0, n - 1);
   return middle ? {paddingLeft: less(at('paddingLeft')), paddingRight: less(at('paddingRight'))} : {paddingRight: less(at('paddingRight'))};
 };
-
-const run = (anim: Animated.Value, spring: Animated.Value, toValue: 0 | 1) => {
-  // (isInteraction false: nothing here waits for interactions to be idle)
-  Animated.timing(anim, {toValue, duration: focus.duration, easing: EASE, useNativeDriver: true, isInteraction: false}).start();
-  Animated.spring(spring, {toValue, ...focus.spring, useNativeDriver: true, isInteraction: false}).start();
-};
-
-function TouchFocusable({
-  children: plain,
-  invert,
-  onPress,
-  style,
-  highlightColor,
-  hasTVPreferredFocus,
-  round,
-  light,
-  noScale,
-  scaleTo,
-  ring: ringProp = 'white',
-  shadow,
-  accessibilityLabel,
-  focusOverlay: overlay,
-  focusDisabled,
-  onLongPress,
-  edgeLeft,
-  edgeRight,
-  onFocusChange,
-  uiId,
-  ref,
-}: Props) {
-  const anim = useRef(new Animated.Value(0)).current;
-  const springAnim = useRef(new Animated.Value(0)).current;
-  const me = useRef({}).current;
-  const lit = useRef(false);
-  const node = useRef<{requestTVFocus?: () => void} | null>(null);
-  // Never nulled: React detaches the ref BEFORE it runs a deleted subtree's cleanups, and
-  // the cleanup below has to name the node that went.
-  const lastNode = useRef<{requestTVFocus?: () => void} | null>(null);
-  const setRef = useCallback(
-    (n: never) => {
-      node.current = n;
-      if (n) lastNode.current = n;
-      if (typeof ref === 'function') ref(n);
-      else if (ref) (ref as React.MutableRefObject<unknown>).current = n;
-    },
-    [ref],
-  );
-
-  useEffect(() => {
-    rings.set(me, () => {
-      if (!lit.current) return;
-      lit.current = false;
-      run(anim, springAnim, 0);
-    });
-    return () => {
-      rings.delete(me);
-      if (litRing === me) litRing = null;
-      noteFocusLost(lastNode.current);
-    };
-  }, [me, anim, springAnim]);
-
-  // Fabric re-applies `hasTVPreferredFocus` at unpredictable times (react-native-tvos#670)
-  // and yanks focus back, so the prop is only forwarded until this element has been focused
-  // once, or for a short grace window.
-  const [disarmed, setDisarmed] = useState(false);
-  const wantsFocus = !!hasTVPreferredFocus && !disarmed;
-  useEffect(() => {
-    if (!wantsFocus) return;
-    const t = setTimeout(() => setDisarmed(true), 600);
-    return () => clearTimeout(t);
-  }, [wantsFocus]);
-
-  const flat = StyleSheet.flatten([styles.base, round && {borderRadius: radius.pill}, style]) as ViewStyle;
-  const ring = invert ? 'none' : ringProp;
-  const children = invert ? invert(colors.text) : plain;
-  const focusOverlay = invert ? <White style={flat}>{invert(colors.bg)}</White> : overlay;
-  const ringRadius = (flat.borderRadius as number) ?? radius.m;
-  const to = scaleTo ?? focus.scale;
-  // (past 1, so the spring's overshoot is not clipped)
-  const scale = useMemo(() => springAnim.interpolate({inputRange: [0, 1, 2], outputRange: [1, to, to * 2 - 1]}), [springAnim, to]);
-
-  return (
-    <AnimatedPressable
-      ref={setRef as never}
-      {...(focusDisabled ? ({focusable: false, isTVSelectable: false} as object) : null)}
-      hasTVPreferredFocus={wantsFocus}
-      accessibilityLabel={accessibilityLabel}
-      onPress={
-        uiId && onPress
-          ? () => {
-              uiHit(uiId);
-              onPress();
-            }
-          : onPress
-      }
-      onLongPress={onLongPress}
-      onFocus={() => {
-        if (litRing && litRing !== me) rings.get(litRing)?.();
-        litRing = me;
-        lit.current = true;
-        noteFocus(node.current, !!edgeLeft, !!edgeRight);
-        run(anim, springAnim, 1);
-        if (hasTVPreferredFocus) setDisarmed(true);
-        onFocusChange?.(true);
-      }}
-      onBlur={() => {
-        if (litRing === me) litRing = null;
-        rings.get(me)?.();
-        onFocusChange?.(false);
-      }}
-      style={[
-        styles.base,
-        round && {borderRadius: radius.pill},
-        style,
-        !noScale && {transform: [{scale}]},
-      ]}>
-      {highlightColor ? (
-        <Animated.View
-          pointerEvents="none"
-          style={[StyleSheet.absoluteFill, {backgroundColor: highlightColor, borderRadius: ringRadius, opacity: anim}]}
-        />
-      ) : null}
-      {children}
-      {focusOverlay ? (
-        <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, {opacity: anim}]}>
-          {focusOverlay}
-        </Animated.View>
-      ) : null}
-      {light ? (
-        <>
-          <Animated.View pointerEvents="none" style={[styles.lightGap, {borderRadius: ringRadius + LIGHT_GAP, opacity: anim}]} />
-          <Animated.View
-            pointerEvents="none"
-            style={[
-              styles.lightRing,
-              {borderRadius: ringRadius + LIGHT_GAP + LIGHT_RING, opacity: anim},
-            ]}
-          />
-        </>
-      ) : ring === 'none' ? null : (
-        <Animated.View
-          pointerEvents="none"
-          style={[
-            styles.ring,
-            {borderRadius: ringRadius, opacity: anim},
-            shadow ? {boxShadow: shadow} : null,
-          ]}
-        />
-      )}
-    </AnimatedPressable>
-  );
-}
-
-// ---- the TV --------------------------------------------------------------------
 
 type Box = (x: number, y: number, width: number, height: number) => void;
 type FocusNode = {requestTVFocus: () => void; measureInWindow: (then: Box) => void; readonly _nativeTag?: number};
@@ -294,15 +114,14 @@ const shadowOf = (s: string) => {
   if (!sh) shadows.set(s, (sh = readShadow(s)));
   return sh;
 };
-// The spec's default ring is TOKEN_SHADOW, theme.radius.m, theme.focus: only what is another crosses to native.
+// Only what is not the spec's default crosses to native.
 const but = <T,>(v: T, usual: T) => (v === usual ? undefined : v);
 
-function NativeFocusable({
+export default function Focusable({
   children: plain,
   invert,
   onPress,
   style,
-  highlightColor,
   hasTVPreferredFocus,
   round,
   light,
@@ -387,7 +206,6 @@ function NativeFocusable({
       ringRadius={but(ringRadius, radius.m)}
       {...(shadow ? shadowOf(shadow) : null)}
       light={but(!!light, false)}
-      highlightColor={highlightColor}
       scaleTo={scaleTo}
       noScale={but(!!noScale, false)}
       holdLeft={but(!!holdLeft, false)}
@@ -410,9 +228,6 @@ function NativeFocusable({
   );
 }
 
-const Focusable: (props: Props) => React.ReactElement = isPhone() ? TouchFocusable : NativeFocusable;
-export default Focusable;
-
 const styles = StyleSheet.create({
   // The transparent border reserves the ring's thickness, so focus never reflows.
   base: {
@@ -421,36 +236,4 @@ const styles = StyleSheet.create({
     borderRadius: radius.m,
   },
   white: {position: 'absolute', backgroundColor: colors.white, borderColor: 'transparent'},
-  // Inset 0, on the reserved border. (Negative insets drew only the horizontal strokes of
-  // a very wide element.)
-  ring: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    borderWidth: focus.borderWidth,
-    borderColor: colors.focusRing,
-    boxShadow: TOKEN_SHADOW,
-  },
-  // Light-fill variant: the gap, then the ring, both OUTSIDE the element's box.
-  lightGap: {
-    position: 'absolute',
-    top: -LIGHT_GAP,
-    left: -LIGHT_GAP,
-    right: -LIGHT_GAP,
-    bottom: -LIGHT_GAP,
-    borderWidth: LIGHT_GAP,
-    borderColor: colors.bg,
-  },
-  lightRing: {
-    position: 'absolute',
-    top: -(LIGHT_GAP + LIGHT_RING),
-    left: -(LIGHT_GAP + LIGHT_RING),
-    right: -(LIGHT_GAP + LIGHT_RING),
-    bottom: -(LIGHT_GAP + LIGHT_RING),
-    borderWidth: LIGHT_RING,
-    borderColor: colors.focusRing,
-    boxShadow: TOKEN_SHADOW,
-  },
 });

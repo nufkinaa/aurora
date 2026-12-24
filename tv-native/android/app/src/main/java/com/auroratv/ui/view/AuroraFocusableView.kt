@@ -34,8 +34,8 @@ import kotlin.math.min
 
 /**
  * "AuroraFocusable": everything on the TV that takes focus. Around its React children, which Yoga
- * places, it draws the wash under them, the ring over them (or, for a `light` element, a gap and a
- * ring outside its box) and drives the alpha of the `focusOverlay` child. The ring's fade and the
+ * places, it draws the ring over them (or, for a `light` element, a gap and a ring outside its box)
+ * and drives the alpha of the `focusOverlay` child. The ring's fade and the
  * scale start in the frame Android moves focus, without JS.
  *
  * The decorations are children of this view too, but not React's: AuroraFocusableManager keeps the
@@ -53,7 +53,6 @@ class AuroraFocusableView(context: Context) : ReactViewGroup(context) {
   var shadowSpread = 0.0
   var shadowColor = SHADOW_COLOR
   var light = false
-  var highlightColor: Int? = null
   var scaleTo = UiTheme.focusScale
   var noScale = false
   var hasPress = true
@@ -83,7 +82,6 @@ class AuroraFocusableView(context: Context) : ReactViewGroup(context) {
 
   // ---- decorations ----------------------------------------------------------------------------
   private var ownShadow: ShadowLayer? = null
-  private var highlight: ReactViewGroup? = null
   /** The ring (and a `light` element's gap), from the screen's pool, while lit or fading. */
   private var ringUnit: SharedRing.Unit? = null
   /** The `focusOverlay` child, found by its nativeID. */
@@ -178,19 +176,8 @@ class AuroraFocusableView(context: Context) : ReactViewGroup(context) {
       s.set(os, BackgroundStyleApplicator.getBorderRadius(this, BorderRadiusProp.BORDER_RADIUS))
       s.show(1f)
     } else {
-      ownShadow = drop(ownShadow)
-    }
-
-    val wash = highlightColor
-    if (wash != null) {
-      val h = highlight ?: decoration().also {
-        highlight = it
-        super.addView(it, if (ownShadow != null) 1 else 0)
-      }
-      BackgroundStyleApplicator.setBackgroundColor(h, wash)
-      BackgroundStyleApplicator.setBorderRadius(h, BorderRadiusProp.BORDER_RADIUS, dp(ringRadius))
-    } else {
-      highlight = drop(highlight)
+      ownShadow?.let { super.removeView(it) }
+      ownShadow = null
     }
 
     ringUnit?.let { if (hasRing() && (it.gap != null) == light) styleRing(it) else detachRing() }
@@ -199,11 +186,6 @@ class AuroraFocusableView(context: Context) : ReactViewGroup(context) {
     applyRing()
     applySpring()
     syncLayer()
-  }
-
-  private fun <T : View> drop(v: T?): T? {
-    if (v != null) super.removeView(v)
-    return null
   }
 
   private fun decoration(): ReactViewGroup =
@@ -248,7 +230,7 @@ class AuroraFocusableView(context: Context) : ReactViewGroup(context) {
   // ---- the React children ---------------------------------------------------------------------
 
   /** How many decorations sit before them. */
-  fun rnOffset() = (if (ownShadow != null) 1 else 0) + (if (highlight != null) 1 else 0)
+  fun rnOffset() = if (ownShadow != null) 1 else 0
 
   fun removeRnChildren() {
     val off = rnOffset()
@@ -296,7 +278,6 @@ class AuroraFocusableView(context: Context) : ReactViewGroup(context) {
     val r = w - borderPx(LogicalEdge.RIGHT, LogicalEdge.END, LogicalEdge.HORIZONTAL)
     val b = h - borderPx(LogicalEdge.BOTTOM, LogicalEdge.BLOCK_END, LogicalEdge.VERTICAL)
     ownShadow?.place(0, 0, w, h)
-    highlight?.layout(l, t, r, b)
     ringUnit?.let {
       val g = px(LIGHT_GAP)
       it.gap?.layout(l - g, t - g, r + g, b + g)
@@ -318,7 +299,6 @@ class AuroraFocusableView(context: Context) : ReactViewGroup(context) {
   // ---- drawing the two values -----------------------------------------------------------------
 
   private fun applyRing() {
-    highlight?.let { fade(it) }
     ringUnit?.let {
       it.gap?.let { g -> fade(g) }
       fade(it.ring)
@@ -616,44 +596,15 @@ class AuroraFocusableView(context: Context) : ReactViewGroup(context) {
     AuroraRingRegistry.release(this)
   }
 
-  /** Fabric is about to hand this view to another element: nothing of the old one may survive. */
-  fun resetForRecycle() {
-    onDropped()
-    lit = false
-    ringValue = 0.0
-    springValue = 0.0
-    downValue = 0.0
-    scaleX = 1f
-    scaleY = 1f
-    translationY = 0f
-    // ReactViewGroup.recycleView removes every child; forget ours
-    ownShadow = null
-    highlight = null
-    overlay = null
-    rnChildCount = 0
-    isCard = false
-    if (layers) setLayerType(LAYER_TYPE_NONE, null)
-    justCame = false
-    claimAt = 0L
-    tooSmall = false
-    preferredArmed = false
-    preferredDisarmed = false
-    ringKind = "white"; ringRadius = UiTheme.cardRadius.toDouble()
-    shadowOffsetX = 0.0; shadowOffsetY = SHADOW_Y; shadowBlur = SHADOW_BLUR; shadowSpread = 0.0; shadowColor = SHADOW_COLOR
-    light = false; highlightColor = null; ownShadows = null
-    scaleTo = UiTheme.focusScale; noScale = false
-    hasPress = true; hasLongPress = false; holdLeft = false; focusDisabled = false
-  }
-
   companion object {
     fun isConfirm(keyCode: Int) = keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER
 
-    // Focusable.tsx TOKEN_SHADOW
+    // the ring's shadow, as in the spec
     const val SHADOW_Y = 10.0
     const val SHADOW_BLUR = 24.0
     const val SHADOW_COLOR = 0x80000000.toInt()
     private const val OVERLAY_ID = "aurora:overlay"
-    // Focusable.tsx LIGHT_GAP, LIGHT_RING
+    // a `light` element's: how far off its box, how wide
     private const val LIGHT_GAP = 3.0
     private const val LIGHT_RING = 4.0
     // how far OK pushes an element in: this many dp of its width, a small one at most this share

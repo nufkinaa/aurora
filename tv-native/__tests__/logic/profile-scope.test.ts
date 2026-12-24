@@ -204,7 +204,7 @@ const DEVICE: Record<string, Record<string, string>> = {
     map: 'placeholders keyed by picture address; the server gates the pictures themselves',
     drawn: 'which pictures this run has drawn, by address',
   },
-  'components/Focusable.tsx': {rings: 'which elements can light a ring (the phone)', litRing: 'the one lit ring', shadows: 'the few shadows there are, read once'},
+  'components/Focusable.tsx': {shadows: 'the few shadows there are, read once'},
   'components/NavRail.tsx': {railLinks: 'an id counter (the native rail’s link)'},
   'holdHint.ts': {known: 'whether this TV has said that a card can be held (AsyncStorage)', done: 'the same, once known', withdraw: 'how to take back the words that wait'},
   'components/HomeHero.tsx': {logos: 'the titles’ drawn names and their sizes, the same for everyone'},
