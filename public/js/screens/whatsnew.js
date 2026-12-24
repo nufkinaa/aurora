@@ -12,21 +12,22 @@ import { available } from "../offline.js";
 // theirs. `to`: where "Try it" goes; without it there is nothing to press.
 const NOW = [
   {
+    title: "Your episode, at a glance",
+    what: "On a show's page the one you stopped in says You're here, or Up next when you finished the one before it. A small arrow in a disc marks the episodes that are downloaded.",
+  },
+  {
+    title: "Trailers on the iPad",
+    what: "What Home suggests plays its trailer after a few seconds, on a tablet as on a computer, without sound until you turn it on. Settings, Watching turns them off.",
+    to: "#/",
+  },
+  {
     title: "Your movie goes on where it was",
     what: "After a power cut or a crash it goes back about five seconds, not half a minute. A line that drops or a drive that goes away for a moment no longer spoils what you're watching.",
   },
-  {
-    title: "Search finds what you mean",
-    what: "A number written as a word, a wrong year, a name in another language, or Hebrew typed with the keyboard still on English: Aurora understands. You can also ask in your own words.",
-    to: "#/search",
-  },
-  {
-    title: "Together, and in step",
-    what: "Who joins a movie comes in right where the others are, and one slow screen no longer stops everybody again and again. Choose together begins with what nobody in the room has seen.",
-    to: "#/group",
-  },
 ];
 const EARLIER = [
+  { title: "Search finds what you mean", what: "A number written as a word, a wrong year, a name in another language, or Hebrew typed with the keyboard still on English: Aurora understands. You can also ask in your own words.", to: "#/search" },
+  { title: "Together, and in step", what: "Who joins a movie comes in right where the others are, and one slow screen no longer stops everybody again and again.", to: "#/group" },
   { title: "Home has a new idea every time", what: "The large picture is something you haven't seen, and it says why it is there. What you're watching stands right under it.", to: "#/" },
   { title: "Quicker everywhere", what: "Opening Aurora, going from page to page, search and Play take a fraction of the time they took." },
   { title: "At home on the iPad", what: "Made for a tablet, upright and on its side. In Safari, Share and then Add to Home Screen makes it an app." },
@@ -37,7 +38,6 @@ const EARLIER = [
   { title: "It knows your taste better", what: "Say how a movie was when it ends, and what people like you loved comes first. Can't decide? Help me choose offers one title at a time.", to: "#/choose" },
   { title: "Your face came to life", what: "More than forty little characters in clay, neon, cut paper, crayon and more. Yours is already one of them, and it blinks.", to: "#/you" },
   { title: "Fill up for a trip", what: "Away for 2 hours, 5 hours or a week? Aurora puts that much of what you're watching on this device, and it plays with no internet.", to: "trip" },
-  { title: "Trailers on Home", what: "On a computer and on the TV what Aurora suggests plays its trailer after a few seconds, without sound until you turn it on. Settings, Watching turns them off." },
   { title: "Best is the movie as it is", what: "Choose Best while a movie plays, and this device keeps it: the original picture, never a smaller one, with the movie's own 5.1 where it can." },
   { title: "The Calendar fills itself", what: "What is in your list, the shows you watch, and the sequels of movies you watched, each on the day it comes out. Follow is gone: My List is the one list.", to: "#/calendar" },
   { title: "Watch together with who you ask", what: "Pick the people, and only they are invited. A link still works for anyone else." },

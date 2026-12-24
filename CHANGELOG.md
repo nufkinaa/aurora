@@ -4,8 +4,11 @@ Shown inside the app under What's new. Newest first; one "## version — date"
 heading per release, plain bullets under it. Releases before 1.15.31 are in this
 file's git history.
 
-## 1.18.3 — 2026-12-24
+## 1.19.0 — 2026-12-24 (TV 6.3.0, phone 2.3.0)
 
+- **A season says which episodes are downloaded.** A small violet disc with an arrow stands beside each one whose file is here; the green check still means watched. The same on the website, on the TV and in the phone app.
+- **And which one is yours.** The episode you stopped in says "You're here" and has the aurora's light round its picture (on the TV the words alone). When you finished one, the next says "Up next". A link to a later episode no longer folds yours away.
+- **Trailers on Home play on the iPad too**, and on other tablets, upright and on the side: after a few seconds, without sound until you turn it on. On a computer they now also play in a narrower window. A phone keeps the picture. Settings, Watching turns them off.
 - **Scrolling is lighter on phones, tablets and older computers.** The night sky behind the pages stands still while you scroll. It used to slide along a little, and its few twinkling stars went on. On Home that was about a quarter of the graphics work.
 
 ## 1.18.2 — 2026-12-24

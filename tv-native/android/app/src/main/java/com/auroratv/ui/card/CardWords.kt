@@ -59,6 +59,7 @@ object CardWords {
     sub.textSize = PixelUtil.toPixelFromSP(14f)
     tile.textSize = PixelUtil.toPixelFromSP(14f)
     mine.textSize = PixelUtil.toPixelFromSP(14f)
+    mine.setShadowLayer(dp(5f), 0f, 0f, 0xCC07070D.toInt()) // (it lies highest, where a pale picture is hardly shaded)
   }
 
   private fun lay(text: String, paint: TextPaint, width: Int, lines: Int, centre: Boolean): StaticLayout {

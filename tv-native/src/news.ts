@@ -9,31 +9,25 @@ type Thing = {title: string; what: string; to?: NewsPlace; /** said on one of th
 
 const NOW: (Thing & {icon?: 'home' | 'sparkle' | 'play'})[] = [
   {
+    icon: 'sparkle',
+    title: 'Your episode, at a glance',
+    what: "On a show's page the one you stopped in says You're here, or Up next when you finished the one before it. A small arrow in a disc marks the episodes that are downloaded.",
+  },
+  {
     icon: 'play',
     title: 'Your movie goes on where it was',
     what: "After a power cut it goes back about five seconds, not half a minute. And when the server was away for a moment, the movie goes on by itself as soon as it is back.",
   },
   {
-    icon: 'sparkle',
+    icon: 'home',
     title: 'Subtitles are there sooner',
     what: 'The ones inside a movie no longer wait for the whole file, and the Hebrew ones Aurora makes are ready much earlier. Your language in Settings holds for every movie.',
     to: 'settings',
   },
-  {
-    on: 'tv',
-    icon: 'home',
-    title: 'The remote answers at once',
-    what: "The menu opens as you press, and a movie jumps as you let go of the arrow. DOWN brings the time line again. The microphone hears a long sentence to its end.",
-    to: 'search',
-  },
-  {
-    on: 'phone',
-    title: 'Search finds what you mean',
-    what: 'A number written as a word, a wrong year, a name in another language, or Hebrew typed with the keyboard still on English: Aurora understands. You can also ask in your own words.',
-    to: 'search',
-  },
 ];
 const EARLIER: Thing[] = [
+  {on: 'tv', title: 'The remote answers at once', what: 'The menu opens as you press, and a movie jumps as you let go of the arrow. DOWN brings the time line again. The microphone hears a long sentence to its end.', to: 'search'},
+  {on: 'phone', title: 'Search finds what you mean', what: 'A number written as a word, a wrong year, a name in another language, or Hebrew typed with the keyboard still on English: Aurora understands. You can also ask in your own words.', to: 'search'},
   {title: 'Home has a new idea every time', what: "The large picture is something you haven't seen, and it says why it is there. What you're watching stands right under it.", to: 'home'},
   {title: 'Quicker everywhere', what: 'Opening Aurora, going from page to page and Play take a fraction of the time they took.'},
   {on: 'phone', title: 'You, in one place', what: "What you've watched, your year, your taste and every setting, each one press away.", to: 'settings'},
