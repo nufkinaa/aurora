@@ -142,7 +142,10 @@ test("a server that runs is known by its claim: another process writes nothing",
     server.kill();
     await new Promise((r) => server.once("exit", r));
     await new Promise((r) => setTimeout(r, 2300)); // (who owns a folder is remembered for two seconds)
-    assert.notEqual(JSON.parse(fs.readFileSync(path.join(dir, jsonstore.OWNER_FILE), "utf8")).pid, process.pid);
+    // (stopped with a signal the server takes its claim along; Windows ends it without a word, and it stays)
+    let claim = null;
+    try { claim = JSON.parse(fs.readFileSync(path.join(dir, jsonstore.OWNER_FILE), "utf8")); } catch (e) { assert.equal(e.code, "ENOENT"); }
+    assert.notEqual(claim && claim.pid, process.pid);
   } finally {
     server.kill();
     fs.rmSync(dir, { recursive: true, force: true });
