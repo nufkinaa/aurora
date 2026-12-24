@@ -112,6 +112,35 @@ test("sockets from one address: counted in log mode, refused in enforce mode", a
   config.WS = { maxMessageKb: 4, maxPerAddress: 2 };
 });
 
+test("a refused socket that says nonsense is only refused", async () => {
+  config.WS = { maxMessageKb: 4, maxPerAddress: 1, mode: "enforce" };
+  const first = await open({ "x-forwarded-for": "203.0.113.30" });
+  const wild = [];
+  const heard = (e) => wild.push(e.message);
+  process.on("uncaughtException", heard);
+  const sock = net.connect(port, "127.0.0.1");
+  sock.on("error", () => {});
+  sock.write(`GET / HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: ${crypto.randomBytes(16).toString("base64")}\r\nSec-WebSocket-Version: 13\r\nX-Forwarded-For: 203.0.113.30\r\n\r\n`);
+  await new Promise((r) => sock.once("data", r)); // 101, and the refusal
+  sock.write(Buffer.from([0x81, 0x01, 0x41])); // (a frame no client may send: not masked)
+  await new Promise((r) => sock.once("close", r));
+  await new Promise((r) => setTimeout(r, 50));
+  process.off("uncaughtException", heard);
+  assert.deepEqual(wild, []);
+  first.ws.close();
+  config.WS = { maxMessageKb: 4, maxPerAddress: 2 };
+});
+
+test("a socket is the same viewer as the requests of its device, behind a proxy too", async () => {
+  const { viewerOf } = require("../src/lib/viewer");
+  const headers = { "x-forwarded-for": "203.0.113.40", "user-agent": "Browser A" };
+  const { ws, msgs } = await open(headers);
+  await until(() => msgs.length, "welcome");
+  const c = realtime.clients.get(JSON.parse(msgs[0]).clientId);
+  assert.equal(c.ws.viewer, viewerOf({ headers, socket: { remoteAddress: "127.0.0.1" } }));
+  ws.close();
+});
+
 test("wsStatus reports the sockets and what the rules did", () => {
   const s = realtime.wsStatus();
   for (const k of ["open", "buffered", "maxBuffered", "deadPeers", "skippedSends", "closedSlow", "oversize", "droppedMessages", "closedChatty", "overAddressLimit"]) assert.ok(k in s, k);

@@ -436,7 +436,7 @@ const stampSocket = (ws, req) => {
     }
     const sess = authzLib().sessionFor(req);
     ws.authed = !!sess;
-    ws.viewer = viewerOf({ headers: req.headers, ip: req.socket && req.socket.remoteAddress });
+    ws.viewer = viewerOf(req);
     ws.profileId = sess ? sess.profile.id : null;
     ws.signIn = sess ? sess.sessionKey : null;
   } catch {}
@@ -802,6 +802,9 @@ const attach = (server) => {
     try { require("./lib/signals").hit("ws", ip); } catch {}
     ws.isAlive = true;
     ws.on("pong", () => { ws.isAlive = true; });
+    // (ws closes a socket whose message is over maxPayload with 1009 and says so here. Before
+    // anything below turns one away: what that one still sends is nobody's exception.)
+    ws.on("error", (e) => { if (e && /max payload/i.test(e.message || "")) hygiene.oversize++; });
 
     // sockets from one address
     {
@@ -896,9 +899,6 @@ const attach = (server) => {
       clients.delete(client.id);
       broadcastAdmins({ type: "client_disconnected", clientId: client.id });
     });
-
-    // (ws closes a socket whose message is over maxPayload with 1009 and says so here)
-    ws.on("error", (e) => { if (e && /max payload/i.test(e.message || "")) hygiene.oversize++; });
   });
 };
 
