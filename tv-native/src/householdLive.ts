@@ -1,4 +1,4 @@
-// [household] The live half of household recommendations on the TV.
+// The live half of household recommendations on the TV.
 //
 // THE PING. When someone recommends a title to this profile, the server sends
 // the profile's open apps `{type: "household_recs", profile}` over the live

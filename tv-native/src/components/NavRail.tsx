@@ -83,12 +83,9 @@ export default React.memo(function NavRail({
   const rows = useWrappedShortcut() ? IN_SEASON : ITEMS;
 
   const [open, setOpen] = useState(false);
-  // True while the panel is sliding OUT. It used to vanish in one frame —
-  // "like a glitch" (elia) — because a departing panel still held the nav's
-  // focusables and Android could focus-search into one mid-exit and strand
-  // focus. The fix is not to skip the animation but to make the rows
-  // unfocusable for the ride (Focusable.focusDisabled) and hand focus back
-  // to the page BEFORE the slide starts.
+  // True while the panel slides out. Its rows cannot take the focus on the way (Focusable.focusDisabled), or
+  // Android could find one mid-exit and strand it there, and the focus is handed back to the page before the
+  // slide starts.
   const [closing, setClosing] = useState(false);
   const closingRef = useRef(false);
   const link = useRef(`rail-${++railLinks}`).current;
@@ -143,23 +140,15 @@ export default React.memo(function NavRail({
       const t = evt.eventType;
       if (closingRef.current) return;
       if (!open) {
-        // LEFT from the leftmost focusable of the page. Anywhere else the press
-        // is the page's own business and the platform has already moved focus.
-        //
-        // NOT if this very press is the one that carried focus
-        // to the edge. The native focus move and this JS event race, and when
-        // the focus event wins, `atLeftEdge()` is already true for the press
-        // that landed there — so one press both moved a card AND opened the
-        // rail (the reported "one press acts twice near the side panel"). A
-        // press made FROM the edge moves no focus and passes untouched.
-        // 120ms, of any move: wide enough to cover the native-focus-event → JS-key-event gap
-        // of one press, narrow enough that a deliberate two-key sequence
-        // (DOWN, then LEFT toward the rail) is not swallowed — and closing a
-        // trap (picker, panel, the rail itself) restores focus, which also
-        // stamps the clock, so a long window made LEFT briefly deaf after
-        // every dismissal. For a key held longer the ORDER of the two answers.
-        // (A press that found nowhere to go is told as it goes down, and is
-        // neither: the rail comes without waiting for the key to come up.)
+      // LEFT from the leftmost focusable of the page. Anywhere else the press is the page's own business and
+      // the platform has already moved focus.
+      //
+      // Not if this very press is the one that carried focus to the edge: the native focus move and this
+      // event race, and `atLeftEdge()` may already be true for the press that landed there.
+      // 120 ms, of any move: enough for the gap between the two for one press, and short enough that a
+      // deliberate DOWN, then LEFT is not swallowed, nor a LEFT right after a trap has given the focus back.
+      // For a key held longer the order of the two answers. (A press that found nowhere to go is told as it
+      // goes down, and is neither: the rail comes without waiting for the key to come up.)
         if (t === 'left' && atLeftEdge() && !pressMovedFocus(120)) {
           restore.current = captureFocus();
           noteOwnFocusMove();
@@ -173,15 +162,9 @@ export default React.memo(function NavRail({
         close();
         return;
       }
-      // The two ends wrap (§5.4). The panel traps UP and DOWN, so at an end the
-      // platform does nothing and this is the only thing that moves focus.
-      //
-      // NOT when this very press already moved focus. The native focus move and
-      // this key event race, and when the focus event lands first an UP from
-      // Home has already put focus on Search by the time we read `at` — so the
-      // wrap fired on top of it and the press landed on the profile pill, with
-      // Search reachable only by wrapping the other way (Mi TV, 2026-10-06).
-      // A press made AT the end moves no focus and wraps as before.
+      // The two ends wrap. The panel traps UP and DOWN, so at an end the platform does nothing and this is
+      // the only thing that moves focus. Not when this very press already moved it: the focus may be on the
+      // end only because of it. A press made at the end moves no focus, and wraps.
       if (pressMovedFocus(120)) return;
       const to = t === 'up' && at.current === 0 ? rows.length - 1 : t === 'down' && at.current === rows.length - 1 ? 0 : -1;
       if (to < 0 || !items.current[to]?.requestTVFocus) return;
@@ -369,7 +352,7 @@ const MyFace = ({kids, ...who}: React.ComponentProps<typeof Face> & {kids: boole
   </View>
 );
 
-// [analytics] which control each rail item is: uiId (docs/analytics.md)
+// which control each rail item is: uiId (docs/analytics.md)
 const NAV_UI: Record<string, string> = {search: 'nav.search', home: 'nav.home', movies: 'nav.movies', shows: 'nav.shows', list: 'nav.mylist'}; // uiId
 Object.assign(NAV_UI, {ai: 'nav.ai', settings: 'nav.settings', profile: 'nav.profile', calendar: 'nav.calendar', wrapped: 'home.wrapped'}); // uiId
 

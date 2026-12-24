@@ -8,7 +8,7 @@
 import React, {useCallback, useEffect, useRef} from 'react';
 import {StyleSheet, ViewStyle, StyleProp, View} from 'react-native';
 import {noteEdges, noteFocus, noteFocusLost} from '../focus';
-import {uiHit} from '../telemetry'; // [analytics]
+import {uiHit} from '../telemetry';
 import AuroraFocusable, {Commands, FocusChangeEvent} from '../specs/AuroraFocusableNativeComponent';
 import theme from '../theme';
 
@@ -58,7 +58,7 @@ type Props = {
   // right-hand panel (Browse's filters). Written the same way.
   edgeRight?: boolean;
   onFocusChange?: (focused: boolean) => void;
-  // [analytics] Which control this is, from the fixed list in docs/analytics.md
+  // Which control this is, from the fixed list in docs/analytics.md
   // ("detail.play"). A press is then COUNTED (a counter increment — nothing is
   // stored or sent at press time); without it nothing happens at all.
   uiId?: string;
@@ -192,7 +192,7 @@ export default function Focusable({
   );
   useEffect(() => noteEdges(facade.current, !!edgeLeft, !!edgeRight), [edgeLeft, edgeRight]);
   const handlePress = useCallback(() => {
-    if (uiId && onPress) uiHit(uiId); // [analytics]
+    if (uiId && onPress) uiHit(uiId);
     onPress?.();
   }, [onPress, uiId]);
   const handleLongPress = useCallback(() => onLongPress?.(), [onLongPress]);

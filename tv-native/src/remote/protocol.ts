@@ -134,7 +134,6 @@ export const MSG = {
   openingApp: 'Opening Aurora on the TV',
   failed: "That didn't work on the TV",
   badCommand: "That command isn't known",
-  // [play-on-tv]
   expired: 'That reached the TV too late — try again',
   profileLocked: 'That profile has been locked by an admin',
   noProfile: "That profile isn't on this TV",

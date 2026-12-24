@@ -7,10 +7,8 @@
 // server's clock (see clockFrom). An `at` in the future is a start together:
 // wait at `position` until the server's clock reaches it, then play.
 //
-// Calm by design (elia, 2026-10-27): "sync once on join, then send each
-// action (stop / play / skip); fix alignment only when someone stops, or
-// once every 20 minutes" — and the film's speed is never touched (a few
-// percent faster or slower is heard with the sound on). So a member:
+// Calm by design, and the film's speed is never touched (a few percent faster or slower is heard with the
+// sound on). So a member:
 //   lands where the party is when it joins (landOver)
 //   follows every play / pause / jump; a pause is the same frame
 //   every 20 minutes looks once: more than alignOver apart -> one seek

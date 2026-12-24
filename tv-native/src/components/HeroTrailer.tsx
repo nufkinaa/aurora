@@ -1,6 +1,6 @@
-// Home's first screen plays the trailer of a title that is only suggested (elia, 2026-12-23): after a few
-// seconds of rest, without sound, once, and then the picture again. A button beside the others turns the
-// sound on. Never on a weak box, or for who asked for stillness.
+// Home's first screen plays the trailer of a title that is only suggested: after a few seconds of rest,
+// without sound, once, and then the picture again. A button beside the others turns the sound on. Never on a
+// weak box, or for who asked for stillness.
 // (The website's twin: public/js/quietTrailer.js.)
 //
 // The film lies in the picture (AuroraHeroArtView.kt), under its light and its edges, with the picture

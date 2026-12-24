@@ -41,7 +41,7 @@ export default function TitleLine({
   edgeLeft?: boolean;
   focus?: boolean;
   label?: string;
-  uiId?: string; // [analytics]
+  uiId?: string;
   onPress: () => void;
   onFocusChange?: (focused: boolean) => void;
   ref?: React.Ref<unknown>;

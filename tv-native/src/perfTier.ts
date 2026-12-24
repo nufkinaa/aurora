@@ -1,41 +1,24 @@
-// How much this box can take.
+// How much this box can take: from a current Google TV Streamer down to a 2016 chip with 1.5 GB of memory.
+// The app is the same on all of them; what differs is decided here, in two separate tiers:
 //
-// Android TV hardware runs from a current Google TV Streamer down to boxes
-// with a 2016 chip and 1.5 GB of memory. The app is the same on all of them;
-// what differs is decided here, in two separate tiers:
+// Lite: no trailers on Home's billboard (a second video decoder running under the app); the still picture
+// stands there. Everything a person does keeps its full quality. A box is lite
+//   1. by age: Android 9 (API 28) and older;
+//   2. by measurement, once Home has settled: 150 frames are timed, and the slowest tenth took longer than
+//      40 ms (under 25 fps). For this session.
 //
-// LITE — the visible luxuries stand down. One thing in the app is a luxury
-// that a weak box pays for in smoothness everywhere else: trailers on Home's
-// billboard (a second video decoder running under the UI). On a lite box there are none —
-// the still backdrop is the same picture, just not moving — and everything a
-// viewer actually does (browse, focus, play) keeps its full quality. (The nav
-// rail's moving aurora used to be the second; it is a still hue now.) Lite is
-// decided as it always was:
-//   1. up front, by age: Android 9 (API 28) and older are the generation of
-//      boxes this was measured slow on;
-//   2. by measurement, once Home has settled: 150 frames are timed, and if
-//      the slowest tenth of them took longer than 40 ms (under 25 fps) the
-//      box is struggling as it is, and the luxuries go for this session.
-//
-// LOW-RAM — economies NOBODY CAN SEE: the same pictures, drawn the same, with
-// less held in memory while doing it (ExoPlayer buffers by memory rather
-// than by time and keeps a shorter back buffer; the decoded-picture caches
-// are emptied on the way into the player). A box is low-RAM when
+// Low-RAM: savings nobody can see, less held in memory for the same pictures (ExoPlayer buffers by memory and
+// not by time and keeps a shorter back buffer; the decoded pictures are let go on the way into the player).
+// A box is low-RAM when
 //   - Android says so (ActivityManager.isLowRamDevice), or
 //   - it has under 2.5 GB in all, or
 //   - an app may use 192 MB of Java heap or less (memoryClass), or
-//   - Home, once settled, draws its frames with a p90 over 33 ms — measured
-//     by the frame monitor (JankStats, DeviceModule.kt), which times the WHOLE
-//     frame, GPU included on Android 12+, where the old requestAnimationFrame
-//     timing saw only the JS thread and missed binder and GPU stalls;
-//   - or the system has told the app memory is running critically low.
+//   - Home, once settled, draws its frames with a p90 over 33 ms by the frame monitor (JankStats,
+//     DeviceModule.kt), which times the whole frame, the GPU included on Android 12+; or
+//   - the system has told the app that memory is running critically low.
 //
-// The frame monitor also reports, a few times a session, each screen's
-// p50 / p90 / jank% to the server's usage stats (`perf` events), so how the
-// boxes in the field are coping can be read off the admin page's log.
-//
-// Nothing is stored: a box is judged fresh every launch, so an update that
-// makes it faster is noticed.
+// The frame monitor also reports, a few times a session, each screen's p50 / p90 / jank% (`perf` events).
+// Nothing is stored: a box is judged fresh at every launch.
 import {AppState, NativeEventEmitter, NativeModules, Platform} from 'react-native';
 import {forgetDrawn} from './blur';
 import {track} from './usage';
@@ -129,7 +112,7 @@ export function glance() {
  *  call when Home is left: not done by then, it starts over at the next visit. (A film that opened meanwhile
  *  sets the TV to 24 pictures a second: that was read as a box too slow for the trailers.) */
 export function measureOnce(): () => void {
-  // (lite, as before; and Home's frames through the frame monitor for low-RAM)
+  // (lite; and Home's frames through the frame monitor for low-RAM)
   measureHome();
   if (measuring || judged || lite) return () => {};
   measuring = true;
@@ -233,10 +216,8 @@ const report = async () => {
   if (quotaSpent()) return stopReporting();
   const all = await take();
   for (const [screen, s] of Object.entries(all)) {
-    // A screen that has drawn too little says nothing useful YET: its counts
-    // stay in `pending` and are merged with the next look (take → merge).
-    // They used to be deleted here, so a screen only ever visited briefly —
-    // Search, Settings — never reached the report however often it was opened.
+    // A screen that has drawn too little says nothing useful yet: its counts stay in `pending` and are merged
+    // with the next look, so a screen only ever visited briefly (Search, Settings) reaches the report too.
     if (s.frames < MIN_FRAMES) continue;
     delete all[screen];
     if (quotaSpent()) continue;

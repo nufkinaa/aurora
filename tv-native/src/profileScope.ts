@@ -1,17 +1,9 @@
-// WHAT BELONGS TO ONE PROFILE AND IS HELD IN MEMORY — and the one call that
-// empties all of it.
+// What belongs to one profile and is held in memory, and the one call that empties all of it.
 //
-// A module keeps things between screens: the last answer to a request, a
-// warmed list, a prepared trailer, the AI page's last picks. Each of those was
-// fetched AS a profile, and the server filters by profile (a kids profile's
-// library list is a different list). The request cache was keyed by path alone
-// and nothing emptied it on a switch, so a kids profile entered within a
-// minute of a grown-up could be shown the grown-up's lists (audit X7); the AI
-// page showed the last person's picks (X8).
-//
-// So: a module that holds per-profile state REGISTERS a function that drops
-// it, here, at module scope — and App.tsx calls `clearProfileCaches()` on
-// every profile change and sign-out, before the next profile's first request.
+// A module keeps things between screens: the last answer to a request, a warmed list, a prepared trailer. Each
+// was fetched as a profile, and the server filters by profile, so none of it may be shown to the next one. A
+// module that holds such state registers a function that drops it, here, at module scope; `clearProfileCaches()`
+// is called at every profile change and sign-out, before the next profile's first request.
 // __tests__/logic/profile-scope.test.ts reads the source and fails when a
 // module-scope variable appears that is neither registered here nor listed
 // there as not belonging to a profile.

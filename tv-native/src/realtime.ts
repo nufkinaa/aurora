@@ -8,7 +8,7 @@ import {APP_VERSION, PHONE_APP_VERSION} from './update';
 import {appId, isPhone} from './formFactor';
 import {registerProfileCache} from './profileScope';
 import {nativeRemote} from './remote/native';
-import {wsDown, wsUp} from './telemetry'; // [analytics]
+import {wsDown, wsUp} from './telemetry';
 import {
   createRefresher,
   nextReconnectStep,
@@ -18,33 +18,24 @@ import {
   RESTART_QUIET_TRIES,
 } from './serverManners';
 
-// A MUST-RESET PROFILE'S SOCKET (server 1.6.91): the server greets it with
-// {type: "password_reset_required", profileId} and ignores whatever it sends.
-// App.tsx listens and raises the new-password screen; that unmounts the
-// session (SessionWiring disconnects), and the socket is opened again with
-// the fresh credentials once the password is saved. The admin's force-reset
-// itself arrives as `kicked` with `reset: true` — handled as any kick: this
-// socket stops, and the boot that follows lands on the wall / sign-in.
+// The socket of a profile that must reset its password: the server greets it with {type:
+// "password_reset_required", profileId} and ignores whatever it sends. AppRoot.tsx listens and raises the
+// new-password screen; that unmounts the session (SessionWiring disconnects), and the socket is opened again
+// with the fresh credentials. The admin's force-reset itself arrives as `kicked` with `reset: true`, handled
+// as any kick.
 type Handler = (data: Record<string, unknown> & {type: string}) => void;
 const listeners = new Map<string, Set<Handler>>();
 let ws: WebSocket | null = null;
 let wanted = false; // connect() was called and disconnect() has not
-// THE SERVER ENDED THIS SOCKET ON PURPOSE — an admin's kick, a ban. It says so
-// (`kicked` / `banned`) and then closes. The close used to be read as an
-// outage: the app connected again a second later and carried on, so a kicked
-// TV was back before the admin had let go of the button, and a banned one
-// knocked on the door every 30 s for ever (audit A17, A18). After either
-// message nothing reconnects until connect() is called again — which only a
-// fresh sign-in / profile entry does (App.tsx decides what follows).
+// The server ended this socket on purpose (an admin's kick, a ban): it says so (`kicked` / `banned`) and then
+// closes. That is no outage: nothing reconnects until connect() is called again, which only a fresh sign-in or
+// profile entry does.
 let halted = false;
 let delay = RECONNECT_FIRST_MS;
-// THE SERVER SAID IT IS RESTARTING (`server_restarting`, then it closes the
-// socket with code 1012 — server 1.6.93). That is not an outage: the first
-// try waits what the server asked (`retryInMs`) plus a random 0–3 s, so every
-// TV in the house does not knock in the same instant, and the next few failed
-// tries are the restart itself — nothing is counted as "the socket was lost"
-// and nobody is told anything. `restartTries` counts down those quiet tries;
-// 0 = no restart was announced.
+// The server said it is restarting (`server_restarting`, then it closes the socket with code 1012). That is no
+// outage: the first try waits what the server asked (`retryInMs`) plus a random 0–3 s, so every device does not
+// knock in the same instant, and the next few failed tries are the restart itself: nobody is told anything.
+// `restartTries` counts down those quiet tries; 0 = no restart was announced.
 let restartWaitMs = 0;
 let restartTries = 0;
 let timer: ReturnType<typeof setTimeout> | null = null;
@@ -61,9 +52,9 @@ export const onMessage = (type: string, fn: Handler) => {
 
 export const isOpen = () => !!ws && ws.readyState === WebSocket.OPEN;
 
-// ---------- [phone-remote] who wants to hear that the socket (re)opened ----------
-// The phone remote's target (remote/target.ts) announces this TV again on
-// every open, right after the hello. Returns the unsubscribe.
+// ---------- who wants to hear that the socket (re)opened ----------
+// The phone remote's target (remote/target.ts) announces this TV again on every open, right after the hello.
+// Returns the unsubscribe.
 const openFns = new Set<() => void>();
 export const onSocketOpen = (fn: () => void) => {
   openFns.add(fn);
@@ -71,7 +62,6 @@ export const onSocketOpen = (fn: () => void) => {
     openFns.delete(fn);
   };
 };
-// ---------- [/phone-remote] ----------
 
 // THE LIBRARY CHANGED (`library_updated`). The reads it decides are forgotten
 // at once (that asks for nothing); the SCREENS are told later, once, after a
@@ -148,10 +138,8 @@ const deviceInfo = () => {
   return {app: appId(), build: phone ? `Aurora phone ${PHONE_APP_VERSION}` : `Aurora TV ${APP_VERSION}`, model: [maker, c.Model].filter(Boolean).join(' ') || (phone ? 'Android phone' : 'Android TV')};
 };
 
-// What this TV is doing, as the site reports it (ws.js reportActivity): the
-// server builds History, sessions and the live "who is watching" from these
-// messages - without them a TV was invisible there (elia, 2026-10-08).
-// Remembered, so a socket that reconnects mid-film says it again.
+// What this device is doing, as the site reports it (ws.js reportActivity): the server builds History, sessions
+// and the live "who is watching" from these. Remembered, so a socket that reconnects mid-film says it again.
 let lastActivity: Record<string, unknown> | null = null;
 // Returns whether it left (a closed socket drops it).
 export const reportActivity = (
@@ -258,7 +246,7 @@ const open = () => {
     sock.onopen = () => {
       if (ws !== sock) return sock.close(); // (left while it was being opened, which native cannot stop)
       serverBeats = false; // (until this server's welcome says so)
-      wsUp(); // [analytics] lost → back, as a timing
+      wsUp(); // lost → back, as a timing
       restartTries = 0; // the server is back
       // Only a socket that STAYS open earns a backoff reset (bans close at once).
       setTimeout(() => {
@@ -269,13 +257,12 @@ const open = () => {
         missed = false;
         libraryChanged({type: 'library_updated'});
       }
-      // [phone-remote] the TV says what it is to the phone remote again
+      // the TV says what it is to the phone remote again
       for (const fn of [...openFns]) {
         try {
           fn();
         } catch {}
       }
-      // [/phone-remote]
     };
     sock.onmessage = e => {
       if (ws !== sock) return;
@@ -360,7 +347,7 @@ const again = () => {
     if (!first) delay = nextReconnectStep(delay);
     return later(wait);
   }
-  wsDown(); // [analytics] an outage (never the planned restart's first tries)
+  wsDown(); // an outage (never the planned restart's first tries)
   later(reconnectWait(delay));
   delay = nextReconnectStep(delay);
 };

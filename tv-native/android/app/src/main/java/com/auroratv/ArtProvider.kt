@@ -9,16 +9,12 @@ import java.io.File
 import java.io.FileNotFoundException
 
 /**
- * Hands the TV's home screen the pictures for Aurora's row.
- *
- * The launcher loads a row's art itself and cannot reach the Aurora server
- * (no session; a LAN server is plain http), so HomeScreenModule fetches each
- * picture into cache/homescreen/ and gives the launcher an address here.
- * A FileProvider address with a per-package grant was tried first and the
- * Google TV home still drew an empty tile (Mi TV, 2026-10-08) — whichever of
- * its processes loads the art is not one we could name. So this provider is
- * exported and read-only, and serves exactly one thing: a cached picture, by
- * its md5 name. Nothing else in the app is reachable through it.
+ * Hands the TV's home screen the pictures for Aurora's row. The launcher loads a row's art itself and cannot
+ * reach the Aurora server (no session; a LAN server is plain http), so HomeScreenModule fetches each picture into
+ * cache/homescreen/ and gives the launcher an address here. (A FileProvider address with a per-package grant
+ * leaves the tile empty: which of the launcher's processes loads the art cannot be named.) So this provider is
+ * exported and read-only, and serves exactly one thing: a cached picture, by its md5 name. Nothing else in the
+ * app is reachable through it.
  */
 class ArtProvider : ContentProvider() {
   override fun onCreate() = true

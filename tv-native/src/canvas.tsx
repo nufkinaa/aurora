@@ -1,26 +1,12 @@
-// THE LOGICAL CANVAS. Android TV panels do not agree on a dp size: the Google
-// TV Streamer and most 1080p sets lay out at 960×540, many sets report
-// 1280×720, and 4K sets 1920×1080 — the same app, drawn in fixed dp, was a
-// tiny interface sitting low on the big panels (elia: 4K 16:9 and 16:10 are
-// the sets that matter most, 2026-10-06).
+// The logical canvas. Android TV panels do not agree on a dp size (960×540, 1280×720, 1920×1080 for 4K sets),
+// so the app lays out at 1080 dp wide, always. It takes a density at which the panel is that wide
+// (ui/TvCanvas.kt), so nothing is scaled; when it is not, because the panel's size changed while the app ran,
+// this view scales the canvas to the window. The width is the anchor: a 16:10 panel gets a taller canvas.
 //
-// So the app lays out at 1080 dp WIDE, always. (It was 960 until 2026-12-22:
-// everything stood an eighth larger, and elia found the TV crammed. More of the
-// screen is air now.) The app takes a density at which the panel is that wide
-// (ui/TvCanvas.kt), so nothing is scaled; when it is not, because the panel's
-// size changed while the app ran, this view scales the canvas to the window.
-// The width is the anchor; a 16:10 panel simply gets a taller canvas and the
-// layout flows into it. Text stays vector-sharp through the matrix.
+// Everything that reads the window size goes through useTvMetrics (theme.ts), which reads this context first,
+// so "76% of the height" is 76% of the canvas.
 //
-// Everything that reads the window size goes through useTvMetrics (theme.ts),
-// which reads THIS context first — so "76% of the height" is 76% of the canvas.
-//
-// The video is a SurfaceView, and since Android 7 a SurfaceView follows its
-// ancestors' matrix (its position callback carries the transformed bounds) —
-// measured on the Mi TV at a 1920-dp override: SurfaceFlinger showed the
-// video layer with a SCALE transform filling the 1920×1080 panel. No
-// TextureView needed (react-native-video 6.19's viewType is a no-op on
-// Android anyway).
+// The video is a SurfaceView, and since Android 7 a SurfaceView follows its ancestors' matrix.
 import React, {createContext, useContext, useMemo} from 'react';
 import {View, useWindowDimensions} from 'react-native';
 

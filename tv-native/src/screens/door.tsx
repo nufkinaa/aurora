@@ -92,7 +92,7 @@ export function Ask({
   wrong?: string;
   busy?: boolean;
   go: string;
-  uiId?: string; // [analytics]
+  uiId?: string;
   onGo: (value: string, seen: boolean) => Promise<string | null | void> | string | null | void;
   // More buttons beside the answer's, and anything under them.
   children?: React.ReactNode;

@@ -27,8 +27,8 @@ import {activePlayer, onRemoteChange} from './player';
 import {loadDevice, onTvName, setTvName, tvModel} from './identity';
 import {hasNativeRemote, nativeRemote} from './native';
 import {goHomeOnTv, playItemOnTv} from './open';
-import {freshServerNow, serverNow} from './clock'; // [play-on-tv] a command that came too late is not carried out
-import {takePendingPlay} from './handoff'; // [play-on-tv] a title sent to this TV on its wall
+import {freshServerNow, serverNow} from './clock'; // a command that came too late is not carried out
+import {takePendingPlay} from './handoff'; // a title sent to this TV on its wall
 import {KEY_GAP_MS, type Caps, type CommandMsg, type NowState, type PlayItemArgs, type RemoteState, type VolumeState} from './protocol';
 
 const VOLUME_IDLE_TICKS = 5; // the volume is read every tick while watched, else every fifth
@@ -130,9 +130,8 @@ const ctxOf = (s: Session): HandlerCtx => ({
   askServerNow: () => freshServerNow(() => announce(s)),
 });
 
-// [play-on-tv] A title sent while this TV was on its profile wall, for the
-// profile that has just come in: played once the screens are up (the
-// navigator mounts with Home; a few seconds at most).
+// A title sent while this TV was on its profile wall, for the profile that has just come in: played once the
+// screens are up (the navigator mounts with Home; a few seconds at most).
 const READY_WAIT_MS = 10000;
 const READY_LOOK_MS = 30;
 const playWhenReady = (s: Session, args: PlayItemArgs) => {

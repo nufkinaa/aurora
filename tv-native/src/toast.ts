@@ -3,7 +3,7 @@
 // report sent. The Toasts component in components/Overlays.tsx draws them.
 import {useEffect, useState} from 'react';
 import {isPhone} from './formFactor';
-import {trail} from './trail'; // [report trail] the words of every toast shown
+import {trail} from './trail'; // the words of every toast shown
 
 // `action`: one press on the toast itself (the phone's Undo after a Remove — the TV draws
 // toasts without it: components/UndoBtn.tsx)

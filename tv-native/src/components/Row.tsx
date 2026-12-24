@@ -92,7 +92,7 @@ function Row({
   opens?: () => boolean;
   // nobody has touched the remote: what a new answer puts first is put under the focus
   follows?: () => boolean;
-  // [household] the cards print their own line (item.meta, "From Dana") — Card's `caption`
+  // the cards print their own line (item.meta, "From Dana") — Card's `caption`
   caption?: boolean;
   items: HeroItem[];
   onSelect: (item: HeroItem) => void;
@@ -218,14 +218,11 @@ function Row({
         console.log(`[row] behind row=${rowIndex ?? 0} idx=${index} visible=${v.first}..${v.last} mounted=${shown.current.from}..${shown.current.to - 1}`);
       }
 
-      // The window follows focus — off the input path, because it changes
-      // what is mounted. One card per press in a steady run.
-      // EXCEPT when a card that is on screen is missing: then the window is
-      // committed NOW (an urgent update, the next frame), not in a transition
-      // that a held key's stream of urgent work can keep postponing — the card
-      // used to arrive a press or more late (Mi TV, 2026-10-18).
-      // And a shelf only passed on the way down needs no more than it has: its
-      // window widens with the first step along it.
+      // The window follows focus, off the input path, because it changes what is mounted: one card per press
+      // in a steady run. When a card that is on screen is missing, it is committed now (an urgent update, the
+      // next frame) and not in a transition that a held key's stream of urgent work can keep postponing.
+      // And a shelf only passed on the way down needs no more than it has: its window widens with the first
+      // step along it.
       const follow = () => setAt(p => moved(p, index, dir, m, count, geom));
       if (behind) follow();
       else if (!same) defer(follow);
@@ -331,15 +328,10 @@ export const styles = StyleSheet.create({
   },
   head: {flexDirection: 'row', alignItems: 'baseline'},
   beside: {paddingRight: 14},
-  // No overflow:'hidden'. The cards that slide past the left edge are simply not
-  // mounted (rowWindow.ts), and clipping here
-  // would cut the focus halo off the top and bottom of every card — the same
-  // slicing the vertical padding exists to prevent.
-  // Padding AND the cancelling margins on the SAME box. Putting the margins on the row wrapper
-  // instead pulls the heading up with them — measured on the Streamer, "New
-  // Episodes" landed on top of the shelf above it. The padding is what stops a
-  // focused card being sliced; the margins mean the page rhythm never pays for it
-  // (net 5dp above / 8dp below).
+  // No overflow: 'hidden': the cards that slide past the left edge are simply not mounted (rowWindow.ts), and
+  // clipping here would cut the focus halo off the top and bottom of every card. The padding is what keeps a
+  // focused card whole; the margins that cancel it sit on the same box (on the row's wrapper they would pull
+  // the heading up too), net 5dp above / 8dp below.
   viewport: {
     paddingTop: CLEARANCE.above,
     paddingBottom: CLEARANCE.below,

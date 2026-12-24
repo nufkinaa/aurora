@@ -30,7 +30,7 @@ export type WrappedStats = {
   lateNightSessions?: number;
   latestFinish?: {title: string; hour: number} | null;
   roasts?: unknown;
-  // 2026-12-02 (each is missing or null when the year has none — an older server sends none)
+  // (each of these is missing or null when the year has none; an older server sends none)
   rank?: {rank: number; of: number; behindSec: number | null; aheadSec: number | null} | null;
   binge?: {title: string; day: string; episodes: number} | null;
   rewatch?: {title: string; episode: string | null; times: number} | null;
@@ -315,9 +315,8 @@ const dayName = (day: string) => {
   }
 };
 
-// The roast engine: rules over the stats, worst behavior first. Playful and
-// insulting BY REQUEST — this is elia's household, they can take it. (The
-// words are the website's and the phone app's too.)
+// The roast engine: rules over the stats, worst behaviour first. Playful and insulting by request. (The words
+// are the website's too.)
 export const roastsFor = (w: WrappedStats, name: string): string[] => {
   const out: string[] = [];
   const ts = topShare(w);
@@ -380,7 +379,7 @@ export const interventionFor = (w: WrappedStats, name: string, {kids = false}: {
   return sent.length ? sent.slice(0, 4) : roastsFor(w, name);
 };
 
-// ---------- the leaderboard (2026-12-02) ----------
+// ---------- the leaderboard ----------
 // "41 minutes" / "1.5 hours" / "14 hours": a distance on the board
 export const fmtGap = (sec: number | null | undefined) => {
   const m = Math.max(1, Math.round((sec || 0) / 60));

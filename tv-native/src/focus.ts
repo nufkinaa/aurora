@@ -1,25 +1,13 @@
-// Who holds focus, and who hears the remote. Both are process-wide facts on this
-// platform, so they are answered in one place and no screen re-solves them.
+// Who holds focus, and who hears the remote. Both are facts of the whole process on this platform, so they
+// are answered in one place:
 //
-// Three problems, each of which cost a debugging round before this file existed:
-//
-//   1. A LIST THAT REMOUNTS DROPS FOCUS AND NOTHING RECLAIMS IT. Change Browse's
-//      filter and every cell unmounts, including the focused one. Android hands
-//      that focus to the first thing on the page (`passFocus` names a better one),
-//      or to nothing that can be seen: nothing is lit and the remote is dead until
-//      you happen to press a direction that finds something.
-//      `noteFocusLost` + `useFocusFallback` close it.
-//
-//   2. `useTVEventHandler` IS GLOBAL. Every mounted handler hears every key —
-//      including handlers on screens buried in the navigation stack, and
-//      handlers under a modal that is supposed to have focus trapped. `useTVKeys`
-//      gates both, so a component cannot forget.
-//
-//   3. THE LEFT EDGE. Which element holds focus decides whether LEFT belongs to
-//      the page or to the nav rail. Every Focusable writes that on focus, and
-//      when it changes under the focus, so the flag cannot go stale — the per-screen `atTop` refs this
-//      replaces were written by only SOME elements, which is exactly how UP
-//      started opening the nav from halfway down a page.
+//   1. A list that remounts drops the focus, and nothing takes it back. Android hands it to the first thing
+//      on the page (`passFocus` names a better one), or to nothing that can be seen: nothing is lit and the
+//      remote is dead until a press finds something. `noteFocusLost` + `useFocusFallback` close it.
+//   2. `useTVEventHandler` is global: every mounted handler hears every key, also on screens buried in the
+//      stack and under a modal. `useTVKeys` gates both, so a component cannot forget.
+//   3. The left edge. Which element holds focus decides whether LEFT belongs to the page or to the rail.
+//      Every Focusable writes that on focus, and when it changes under the focus.
 import React, {useCallback, useContext, useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {useTVEventHandler} from 'react-native';
 import {NavigationContext} from '@react-navigation/native';
@@ -103,49 +91,27 @@ export const atRightEdge = () => heldEdgeRight;
 
 /** True while a focus move is younger than `withinMs`.
  *
- *  THE RACE THIS EXISTS FOR: a D-pad press does two independent things — the
- *  native focus engine moves focus, and the same press is delivered to every
- *  useTVEventHandler in JS. Their order is not guaranteed. Press LEFT one card
- *  away from the edge and, when the focus event wins the race, the JS handler
- *  runs AFTER focus has already landed on the edge element: `atLeftEdge()` is
- *  true for the very press that put it there, and the rail opens on a press
- *  that was only meant to move one card. From the sofa that is "one press acted
- *  twice and threw me into the side panel".
- *
- *  A press that STARTS at the edge moves no focus, so nothing here is younger
- *  than the threshold and the rail opens normally. Holding LEFT walks focus to
- *  the edge and keeps repeating; the repeats stop moving focus once it is at
- *  the edge, the timestamp ages out, and the rail opens — which is what holding
- *  LEFT should do. */
+ *  A press of an arrow does two independent things: Android moves the focus, and the same press reaches every
+ *  useTVEventHandler, in no fixed order. LEFT one card away from the edge: when the focus wins, the handler
+ *  finds the edge already there and would open the rail on a press that was only meant to move one card. A
+ *  press that starts at the edge moves no focus, so the rail opens; holding LEFT stops moving it once it is
+ *  there, and the rail opens too. */
 export const focusJustMoved = (withinMs: number) =>
   Date.now() - lastFocusMoveAt < withinMs;
 
-/** True when the key event being handled is the RELEASE of the press that
- *  moved focus to where it is now.
+/** True when the key event being handled is the release of the press that moved focus to where it is now.
  *
- *  WHY focusJustMoved IS NOT ENOUGH (Mi TV, 2026-10-10): on Android this
- *  react-native-tvos tells JS about a D-pad key only when it comes UP
- *  (ReactAndroidHWInputDeviceHelper.shouldDispatchEvent: key-downs are sent
- *  only with `enableKeyDownEvents`, which is off). The focus engine moves on
- *  the key-DOWN. So a handler always runs after the move its own press made —
- *  later by however long the key was held: 60-250 ms from a hand, 0-5 ms from
- *  `adb shell input keyevent`. A 120 ms window therefore only catches short
- *  presses: UP from the first shelf landed on the hero's Play button, the
- *  release arrived 150 ms later, the hero's handler saw "UP on a hero button"
- *  and opened the rail — by itself, as far as the viewer could tell.
+ *  Why focusJustMoved is not enough: react-native-tvos tells JS about an arrow only when it comes up
+ *  (ReactAndroidHWInputDeviceHelper.shouldDispatchEvent), while the focus moves as it goes down. So a handler
+ *  runs after the move its own press made, later by however long the key was held (60-250 ms from a hand).
  *
- *  What does not depend on the length of the press is the ORDER: a press that
- *  STARTS on an element moved no focus since the key event before it; a press
- *  that ARRIVED there did. A plain key-up cannot come later than the system's
- *  key-repeat delay after its key-down (400 ms here — a longer hold is
- *  reported as `longUp` etc.), so a move older than PRESS_MS is never this
- *  press's: that bounds what a focus move the app did not announce (a screen's
- *  first focus, Android's own restore after BACK) can cost — one press, made
- *  within PRESS_MS of it. The moves the app makes itself and announces
- *  (noteOwnFocusMove) cost nothing.
+ *  What does not depend on that is the order: a press that starts on an element moved no focus since the key
+ *  event before it; one that arrived there did. A plain key-up cannot come later than the system's key-repeat
+ *  delay after its key-down (400 ms; a longer hold is `longUp` etc.), so a move older than PRESS_MS is never
+ *  this press's: that bounds what a move the app did not announce (a screen's first focus, Android's own
+ *  restore after Back) can cost. The moves the app makes itself and announces (noteOwnFocusMove) cost nothing.
  *
- *  An arrow that found nowhere to go is told as it goes DOWN: it moved nothing,
- *  whatever moved just before.
+ *  An arrow that found nowhere to go is told as it goes DOWN: it moved nothing, whatever moved just before.
  *
  *  `any`: true as well while any move, also the app's own, is younger than this. */
 export const pressMovedFocus = (any = 0) => {
@@ -198,12 +164,9 @@ export const passFocus = (from: FocusNode | undefined, to: () => FocusNode) => {
   if (from && from === held) setTimeout(() => to()?.requestTVFocus?.(), 0);
 };
 
-/** Runs `fn` once focus has left the element that holds it now — or after `maxMs`, whatever
- *  happened. For a sheet that REPLACES another: the first one, closing, hands focus back to
- *  its opener (a native focus event, a frame or more later), and only then may the second
- *  open, so its trap captures the opener and gives focus back to it on close. Opened at
- *  once, it captured the closing sheet's button — gone by then — and focus fell to the top
- *  of Home (the hold-OK sheet's Recommend, Mi TV 5.7.0 pass). */
+/** Runs `fn` once focus has left the element that holds it now, or after `maxMs` whatever happened. For a
+ *  sheet that replaces another: the first one, closing, hands focus back to its opener a frame or more later,
+ *  and only then may the second open, so that its trap captures the opener and not the closing sheet's button. */
 export const afterFocusLeaves = (fn: () => void, maxMs = 400) => {
   const from = held;
   const t0 = Date.now();
@@ -283,18 +246,9 @@ export function useFocusFallback(ref: NodeRef) {
   }, [ref, nav]);
 }
 
-/** Claim focus for a list's first cell ONCE, on the first fill.
- *
- *  `ready` is what stops the claim being spent on an empty list while it loads —
- *  without it the claim is gone before there is a cell to give it to.
- *
- *  It deliberately does NOT re-claim when a filter changes. The shipped Browse
- *  did, keyed on its cache key, and both halves of that were wrong: the site
- *  leaves focus on the pill you just pressed, and on a REUSED cell the re-claim
- *  cannot work anyway — `hasTVPreferredFocus` is a mount-time prop and Focusable
- *  disarms it after first focus (react-native-tvos#670). What a closing filter
- *  UI owes you is its opener back, which is `useKeyTrap`'s job. Pass a constant
- *  key unless the list genuinely becomes a different list. */
+/** Claim focus for a list's first cell once, on the first fill. `ready` is what stops the claim being spent
+ *  on an empty list while it loads. It does not claim again when a filter changes: the focus stays on the
+ *  pill that was pressed. Pass a constant key unless the list really becomes a different one. */
 export function useListClaim(key: string, ready: boolean) {
   const spent = useRef<string | null>(null);
   const claim = ready && spent.current !== key;
@@ -310,11 +264,9 @@ export function useListClaim(key: string, ready: boolean) {
 
 // --------------------------------------------------------- who hears the remote
 
-// Whether the nav rail's panel is open. The rail is NOT a useKeyTrap — a JS
-// trap would deafen the rail's own handler and double up its focus restore —
-// but the per-screen key handlers (the grid up-escapes) still must not steal
-// keys while it is up: its focus containment is native-only (TVFocusGuideView
-// traps), which JS handlers cannot see.
+// Whether the rail's panel is open. It is no useKeyTrap (that would deafen the rail's own handler), but the
+// screens' key handlers must not take keys while it is up: what holds the focus in it is native, which JS
+// handlers cannot see.
 let railOpenCount = 0;
 // What it lies over: what held the focus as it opened. Another page can come from outside then (the
 // microphone key, a film sent from a phone), and the way back is to that, not to a row of the rail.
@@ -329,9 +281,8 @@ export const noteRail = (open: boolean, over: {node: FocusNode} | null = null, c
 export const closeRail = () => shut?.();
 export const railOpen = () => railOpenCount > 0;
 
-// The live rail registers how to open itself, so a screen can summon it from a
-// key the rail does not own — Home's hero takes LEFT for "previous slide"
-// (2026-10-06), so UP from the hero's buttons opens the rail instead.
+// The live rail registers how to open itself, so a screen can summon it from a key the rail does not own:
+// Home's hero takes LEFT for "previous slide", so UP from the hero's buttons opens the rail instead.
 let railOpener: (() => void) | null = null;
 export const setRailOpener = (fn: () => void) => {
   railOpener = fn;
@@ -357,15 +308,9 @@ export const useUnderPanel = () => {
   return under;
 };
 
-/** A focus trap, both halves of it — §5.8(a), which is the site's own
- *  `pushScope`/`popScope` (`public/js/focus.js:15-19`).
- *
- *  While it is up, every key handler OUTSIDE it goes deaf: a modal's scope owns
- *  everything and the nav rail is unreachable by design. When it closes, focus
- *  returns to the control that OPENED it. That second half is not a nicety —
- *  measured on the Streamer, closing Browse's genre picker without it left
- *  Android to pick, and Android picked "Surprise me" in the opposite corner of
- *  the screen. */
+/** A focus trap, as the site's `pushScope`/`popScope` (public/js/focus.js). While it is up, every key handler
+ *  outside it goes deaf; when it closes, focus returns to the control that opened it (left to itself, Android
+ *  picks one anywhere on the screen). */
 export function useKeyTrap() {
   // Captured on the way in, while the opener still holds focus: a LAYOUT effect,
   // for the trap's own content claims it from a native event or, a text field

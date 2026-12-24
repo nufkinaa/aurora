@@ -218,11 +218,9 @@ export function syncHomeScreen(rows: HomeRow[] | undefined, profileId?: string) 
 
 function writeChannel(rows: HomeRow[], cont: HeroItem[]) {
   if (!native) return;
-  // Aurora's own row. Measured on the Mi TV (Google TV home, 2026-10-08): the
-  // launcher shows this row, with pictures, but keeps its own "Continue
-  // watching" for partner apps — so what the viewer is part-way through leads
-  // the row here, with its progress, and the recommendations follow. The
-  // launcher draws wide tiles, so wide art is asked for first.
+  // Aurora's own row. The launcher shows it, with pictures, but may keep its own "Continue watching" for
+  // partner apps, so what somebody is part-way through leads the row here, with its progress, and the
+  // recommendations follow. The launcher draws wide tiles, so wide art is asked for first.
   const rec = rows.find(r => r.id === 'recommended') || rows.find(r => /recommend|for you/i.test(r.title));
   const resume = cont.map(i => ({
     id: `resume-${i.id}`,
@@ -367,13 +365,9 @@ const parse = (url: string | null): {action: 'play' | 'detail'; item: HeroItem} 
   }
 };
 
-// The link the app was opened with is opened once — not again when Home is
-// mounted again in the same run (a profile switch). It used to be a flag for
-// the whole PROCESS: Back from Home ends the Activity but keeps the process,
-// so the next title picked in the launcher's Aurora row opened a new Activity
-// with its link and Home ignored it — the app came up on Home, not on the
-// title (Mi TV, 2026-10-18). Now once per RUN of the app's root (App.tsx
-// noteAppRun: a new Activity mounts it again; a profile switch does not).
+// The link the app was opened with is opened once per run of the app's root (App.tsx noteAppRun): not again
+// when Home is mounted again in the same run (a profile switch), but again when Back ended the Activity and
+// the launcher's row starts a new one in the same process.
 let appRun = 0;
 /** App.tsx, once per mount of the root (before any screen mounts). */
 export const noteAppRun = () => ++appRun;
@@ -396,12 +390,8 @@ export const linkToOpen = async (st: Heard): Promise<string | null> => {
 export const shouldOpenInitial = (url: string | null, st: {last: string | null; run: number}, run: number): boolean =>
   !!url && (url !== st.last || run !== st.run);
 
-/** How long after Home's first frame the link the app was opened with is
- *  pushed. It was a fixed 600 ms from Home's mount ("a breath, so the
- *  navigator under Home is ready to take a push") — Home is itself a screen
- *  of that navigator, mounted, so it takes a push as soon as it has drawn
- *  once; the 600 ms was half a second of every start from the launcher's row
- *  (Mi TV, streaming round 2: launcher press to picture 4.4-4.7 s). */
+/** How long after Home's first frame the link the app was opened with is pushed: Home is itself a screen of
+ *  the navigator, so it takes a push as soon as it has drawn once. */
 export const LINK_OPEN_AFTER_FRAME_MS = 50;
 
 /** Home listens for the launcher's links: the one the app was opened with

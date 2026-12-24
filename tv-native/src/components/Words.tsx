@@ -79,7 +79,7 @@ export default function Words({
   edgeLeft?: boolean;
   // Where the first word stands from the left of the screen.
   inset?: number;
-  uiId?: string; // [analytics]
+  uiId?: string;
   onFocusChange?: (focused: boolean) => void;
 }) {
   // The words end a little before the first one's place: they never slide over the rail.

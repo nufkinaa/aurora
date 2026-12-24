@@ -9,7 +9,7 @@ import {isPhone} from './formFactor';
 import {registerProfileCache} from './profileScope';
 import {runSearch, SettleNote} from './searchFlow';
 import {showToast} from './toast';
-import {tmLap, tmStart} from './telemetry'; // [analytics]
+import {tmLap, tmStart} from './telemetry';
 import {track} from './usage';
 
 const typing = () => (isPhone() ? 250 : 150); // after the last letter (two thumbs are quicker than a remote)
@@ -161,11 +161,11 @@ export function useSearch(profileId: string) {
         if (ask) askFilms();
       };
 
-      tmStart('search'); // [analytics] asked → shown (the time only; never the text)
+      tmStart('search'); // asked → shown (the time only; never the text)
       const done = await runSearch<SearchAnswer>({
         ask: server,
         paint: (r, step) => {
-          tmLap('search_results', 'search', step === 'local' ? 'library' : 'catalogue'); // [analytics]
+          tmLap('search_results', 'search', step === 'local' ? 'library' : 'catalogue');
           if (voice && r.q && r.q !== name) setQ((name = r.q));
           if (step === 'local') {
             first = r;

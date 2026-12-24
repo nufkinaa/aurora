@@ -29,22 +29,22 @@ const PROFILE: Record<string, string[]> = {
   'homeSnapshot.ts': ['primed', 'owed', 'due', 'onBox'],
   'playedHere.ts': ['played'],
   'homeScreen.ts': ['lastNext', 'lastChannel', 'lastConfig', 'lastRows', 'lastProfile', 'lastJobs', 'personNotices'],
-  // [household] whose pings this TV hears, and the newest recommendation it has shown them
+  // whose pings this TV hears, and the newest recommendation it has shown them
   'householdLive.ts': ['profile', 'newest', 'asking', 'another', 'lovedWaits'],
   'overlay.ts': ['current'],
   'navSection.ts': ['cache', 'cacheAt', 'loading'],
   'party.ts': ['pending', 'asks', 'back', 'pressed', 'unsaid', 'unasked'],
   'personSync.ts': ['active', 'asking', 'entering'],
-  // [android-phone] the tab the phone's bottom bar is on goes back to Home for the next profile
+  // the tab the phone's bottom bar is on goes back to Home for the next profile
   'phone/tabs.ts': ['current'],
-  // [android-phone] the profile's TVs, as the remote sees them
+  // the profile's TVs, as the remote sees them
   'phone/remote/controller.ts': ['devices', 'household', 'watchId'],
-  // [offline-phone] this device's wishes for the profile, which profile they are read for, and
+  // this device's wishes for the profile, which profile they are read for, and
   // the read in flight (an answer for the last profile is dropped: `gen`)
   // what is said about the copies: the ones asked for together, the last that landed, the offer to come
   'phone/offline/news.ts': ['batches', 'last', 'offer'],
   'phone/offline/wishes.ts': ['wishes', 'subs', 'armed', 'gen', 'busy', 'syncing'],
-  // [calendar-grid] the day picked on the month: Back from a title lands on it, the next profile starts fresh
+  // the day picked on the month: Back from a title lands on it, the next profile starts fresh
   'phone/screens/Calendar.tsx': ['lastPick'],
   // what this person watched, and how much of it: the page You
   'phone/screens/You.tsx': ['last'],
@@ -52,13 +52,13 @@ const PROFILE: Record<string, string[]> = {
   'prefetch.ts': ['profileId', 'idleTimer', 'idleRest', 'warmedSections', 'dwell', 'onCard', 'changed', 'resting'],
   'pageAhead.ts': ['old'],
   'realtime.ts': ['identity', 'lastActivity', 'lastLibraryMsg'],
-  // [phone-remote] this TV as the profile's target (device_leave when the profile is left)
+  // this TV as the profile's target (device_leave when the profile is left)
   'remote/target.ts': ['session'],
   'screens/Calendar.tsx': ['lastPick', 'kept'],
   // (telemetry's unsent books — errors, timings, control counts — are objects
   // this table's pattern does not see; usage.ts sends or empties them when the profile is left)
   'telemetry.ts': ['off'],
-  // [report trail] the last request timings (the steps themselves are a Trail object: emptied by the same registration)
+  // the last request timings (the steps themselves are a Trail object: emptied by the same registration)
   'trail.ts': ['reqs'],
   'trailers.ts': ['resolved', 'prepared'],
   'useBrowse.ts': ['kept', 'turnOf'],
@@ -85,7 +85,6 @@ const DEVICE: Record<string, Record<string, string>> = {
   'choose.ts': {SKIP: 'a constant (the rows Help me choose leaves out)'},
   'listOrder.ts': {collator: 'a cache: how this device sorts titles'},
   'childMode.ts': {listeners: 'listeners (AppRoot: the account went into or out of children mode)'},
-  // [android-phone]
   'when.ts': {hourCycle: 'how this device writes the time (12 or 24 hours)', clock: 'a cache: how this device says the time'},
   'phone/ui/Bone.tsx': {shown: 'how many waiting shapes are on the screen', loop: 'the one breath they all share'},
   'phone/ui/foot.ts': {standing: 'what stands above the dock on this phone', subs: 'listeners'},
@@ -286,9 +285,8 @@ const DEVICE: Record<string, Record<string, string>> = {
     homeOnScreen: 'which screen is looked at: Home sets and clears it',
     holds: 'what holds a library refresh back (a mounted player, the app in the background)',
     newsNow: 'listeners (a mounted player’s next-episode ask)',
-    openFns: 'listeners (the phone remote’s target, which re-announces on every open)', // [phone-remote]
+    openFns: 'listeners (the phone remote’s target, which re-announces on every open)',
   },
-  // [phone-remote]
   'remote/handler.ts': {TRANSPORT: 'a fixed list'},
   'remote/identity.ts': {
     device: 'this TV’s id and name for the phone remote — the box’s, whoever watches',
@@ -296,11 +294,9 @@ const DEVICE: Record<string, Record<string, string>> = {
     nameFns: 'listeners',
   },
   'remote/player.ts': {players: 'the mounted players (they unmount with the profile’s navigator)', changeFns: 'listeners'},
-  // [play-on-tv]
   'remote/clock.ts': {offset: 'the server’s clock against this box’s — nobody’s profile', asked: 'who waits for its answer'},
   'remote/handoff.ts': {pending: 'a title sent to this TV on its profile wall, waiting for the profile that sent it: it must outlive the profile change (that is what it is for); only that profile takes it, any other drops it', opening: 'whose door the wall is opening right now: the wall’s, before anybody is in'},
   'remote/wall.ts': {wall: 'this TV as a target while it is on its profile wall — nobody is signed in to it'},
-  // [/phone-remote]
   'settle.ts': {waiting: 'the at-rest clock', moveFns: 'the at-rest clock', lastMove: 'the at-rest clock', timer: 'the at-rest clock', timerDue: 'the at-rest clock'},
   'startRead.ts': {first: 'what the storage said before the app was taken in: the first start has it, once'},
   'storage.ts': {
@@ -378,7 +374,7 @@ const DEVICE: Record<string, Record<string, string>> = {
     seekTo: 'a seek in flight',
   },
   'usage.ts': {timer: 'the flush timer', facts: 'what this box is'},
-  // [report trail] the rules' fixed lists
+  // the rules' fixed lists
   'trailCore.ts': {MERGEABLE: 'a fixed list', TV_KEYS: 'a fixed list', GUARDS: 'a fixed list'},
 };
 

@@ -1,10 +1,7 @@
-// A WEAK PHONE (elia, 2026-10-29: "make sure it works well even on older weak
-// devices"). Decided once at start, from what the phone says about itself
-// (perfTier.ts: Android's own low-RAM flag, total memory, the app's heap
-// class): a phone with under 3.5 GB, or one Android calls low-RAM, gets the
-// lighter settings below. Nothing on screen looks different — fewer things are
-// kept alive off screen, pictures do not cross-fade in, fewer shelves and
-// cards are mounted ahead, hidden tabs are let go.
+// A weak phone, decided once at start from what the phone says about itself (perfTier.ts: Android's own low-RAM
+// flag, total memory, the app's heap class): one with under 3.5 GB, or one Android calls low-RAM, gets the
+// lighter settings below. Nothing on screen looks different: fewer things are kept alive off screen, pictures
+// do not cross-fade in, fewer shelves and cards are mounted ahead, hidden tabs are let go.
 import {Platform} from 'react-native';
 import {deviceInfo, isLowRam} from '../perfTier';
 

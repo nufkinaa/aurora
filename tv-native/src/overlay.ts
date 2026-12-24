@@ -7,7 +7,7 @@ import type {HeroItem, XrayQuery} from './api';
 import type {TitleLike} from './householdRecs';
 import type {UpdateInfo} from './update';
 import {registerProfileCache} from './profileScope';
-import {trail} from './trail'; // [report trail]
+import {trail} from './trail';
 
 type Overlay =
   | ({kind: 'peek'; item: HeroItem; onRemove?: (item: HeroItem) => void} & Peek)
@@ -21,7 +21,7 @@ type Overlay =
   | ({kind: 'choose'} & Choose)
   | {kind: 'xray'; query: XrayQuery; title: string; onClose?: () => void}
   | {kind: 'replace'; libraryId: string; title: string; context?: Record<string, unknown>; onClose?: () => void}
-  // [household] the person picker: who should see this title (components/RecommendSheet.tsx).
+  // the person picker: who should see this title (components/RecommendSheet.tsx).
   // `imdbId`: the page's own IMDb id when the title carries none (Detail's lookups).
   | {kind: 'recommend'; title: TitleLike; imdbId?: string | null}
   | {kind: 'panel'; panel: React.ReactElement} // a page's own panel (a Sheet), drawn above everything
@@ -39,7 +39,7 @@ export type Peek = {
 };
 
 // One row of the actions sheet (an episode's long-press menu).
-// (uiId: [analytics] which control the row is — "actions.pick" when absent)
+// (uiId: which control the row is — "actions.pick" when absent)
 export type ActionItem = {label: string; tag?: string; danger?: boolean; uiId?: string; onPress: () => void};
 
 // One of several: a genre, an order, a person.
@@ -99,7 +99,7 @@ export const openReplace = (o: {libraryId: string; title: string; context?: Reco
 
 export const openPanel = (panel: React.ReactElement) => openOverlay({kind: 'panel', panel});
 
-// [household] "Recommend" — from the title page, the hold-OK sheet (which
+// "Recommend" — from the title page, the hold-OK sheet (which
 // closes first: one sheet at a time) or the end of a film.
 export const openRecommend = (title: TitleLike, imdbId?: string | null) => {
   if (current && current.kind === 'peek') set(null);

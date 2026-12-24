@@ -16,12 +16,9 @@ import {nativeRemote} from './native';
 // (the wake's own wait is RemoteModule.wake's, 1.5 s, on the main looper)
 const FRONT_WAIT_MS = 2800;
 
-// The wait is measured by the clock, not only by the timer: React Native
-// pauses JS timers while the app is in the background, so a timer started
-// there fires only once Aurora is opened again — minutes later, perhaps.
-// Mi TV 2026-10-20: the phone heard "didn't answer" (the 3 s timer never ran)
-// and the TV then started that film by itself the next time someone opened
-// Aurora. Coming to the front after the window counts as NOT coming forward.
+// The wait is measured by the clock, not only by the timer: React Native pauses JS timers while the app is in
+// the background, so one started there fires only once Aurora is opened again, minutes later perhaps, and the
+// film would start by itself then. Coming to the front after the window counts as not coming forward.
 const waitActive = (ms: number) =>
   new Promise<boolean>(resolve => {
     if (AppState.currentState === 'active') return resolve(true);

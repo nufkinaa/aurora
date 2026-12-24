@@ -98,11 +98,10 @@ export const readPerson = (from: unknown): Partial<PersonPrefs> => {
 // (a list is the same when it says the same)
 export const sameValue = (a: unknown, b: unknown) => a === b || (Array.isArray(a) && JSON.stringify(a) === JSON.stringify(b));
 
-// What this box remembers of one person: the values it knows, and which of
-// them were changed HERE and have not reached the server yet.
-//   gen   which one-time moves this record has had (absent: only the first,
-//         2026-10-10's; 2: the subtitle look's too, 2026-10-19; 3: and the
-//         trailers of Home switched off on this box, 2026-12-23)
+// What this box remembers of one person: the values it knows, and which of them were changed here and have not
+// reached the server yet.
+//   gen   which one-time moves this record has had (absent: only the first; 2: the subtitle look's too; 3: and
+//         the trailers of Home switched off on this box)
 export type PersonRecord = {v: Partial<PersonPrefs>; dirty: PersonKey[]; gen?: number};
 export const MOVE_GEN = 3;
 export const emptyRecord = (): PersonRecord => ({v: {}, dirty: [], gen: MOVE_GEN});
@@ -114,7 +113,7 @@ export const readRecord = (raw: unknown): PersonRecord | null => {
   return {v, dirty, gen: typeof r.gen === 'number' ? r.gen : 1};
 };
 
-/** Home's trailers, when this box had them switched off (its own key, until 2026-12-23). */
+/** Home's trailers, when an older app on this box had them switched off (its own key). */
 const trailersOff = (box: unknown): Partial<PersonPrefs> => ((box as {heroTrailers?: unknown} | null)?.heroTrailers === false ? {homeTrailers: false} : {});
 
 /** THE ONE-TIME MOVE. The first time a person is seen on a box that used to

@@ -10,14 +10,8 @@
 // its first list has arrived and been committed (useRouteShown.ts, called by
 // each screen with its own "ready"). Sent once per visit.
 //
-// A RETURN to a screen that is still mounted (Back from a title to Home) is
-// a visit but not a load: it is counted (`r`, no `ms`), never timed — a few
-// milliseconds for a screen that was already drawn would drag every
-// percentile toward zero.
-//
-// Before 5.1.32 the TV sent, under the NEW screen's name, the time that had
-// been spent on the PREVIOUS screen (audit X5): the TV rows of that table
-// were meaningless.
+// A return to a screen that is still mounted (Back from a title to Home) is a visit but not a load: it is
+// counted (`r`, no `ms`), never timed, or it would drag every percentile toward zero.
 import {lastNavAt} from './navLock';
 import {track} from './usage';
 import {leftSince, navPaint, setScreen} from './telemetry';

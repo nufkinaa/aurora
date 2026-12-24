@@ -244,7 +244,7 @@ export const codeOk = (code: string): boolean => /^[ABCDEFGHJKLMNPQRSTUVWXYZ2-9]
 export const newer = (had: GroupSession | null, next: GroupSession | null): boolean =>
   !!next && (!had || had.code !== next.code || next.rev >= had.rev);
 
-// ---------- let Aurora pick (2026-11-29) ----------
+// ---------- let Aurora pick ----------
 /** "Dana" · "Dana and Avi" · "Dana, Avi and Ben" */
 const namesLine = (names?: string[]): string => {
   const n = [...new Set((names || []).filter(Boolean))];

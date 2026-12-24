@@ -1,4 +1,4 @@
-// [auth-round] The password rules every Aurora client shows and the server
+// The password rules every Aurora client shows and the server
 // enforces (src/lib/passrules.js; the website's public/js/passrules.js says
 // the same). PURE - no imports, tested in specs.
 export const MIN_PASSWORD = 4;

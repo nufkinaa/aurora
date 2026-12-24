@@ -20,7 +20,7 @@ export default function Pic({title, uri, width, focus, onPress, onFocusChange, c
   children?: React.ReactNode;
   // What is read out, when it is more than the title.
   label?: string;
-  uiId?: string; // [analytics]
+  uiId?: string;
 }) {
   const src = artSrc(uri, width).src;
   // The address that did not come (the server was still fetching it): it is asked for once more.

@@ -29,12 +29,8 @@ const decoded = (t: string) =>
     .replace(/&gt;/g, '>')
     .replace(/&nbsp;/g, ' ');
 
-// Resolve a library title to its IMDb id, RETRYING WITHOUT THE YEAR.
-//
-// The year is a disambiguator, and when it disagrees with the catalogue's it
-// excludes the only right answer instead of narrowing the field. Measured on the
-// live server: `Disclosure Day` resolves to tt15047880 with no year and to
-// nothing at all with &year=2020 — which is why Sources came up empty for it.
+// A library title's IMDb id, asked again without the year: when the year disagrees with the catalogue's, it
+// excludes the only right answer instead of narrowing the field.
 export const resolveImdb = async (
   kind: 'movie' | 'show',
   title: string,

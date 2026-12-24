@@ -4,9 +4,8 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
- * WHICH SCREEN MODE SHOWS A FILM WITHOUT JUDDER (TV round 2026-10-19,
- * refresh-rate matching). Pure: AvModule.kt hands it the display's modes,
- * the JVM tests (ModePickTest.kt) hold it to its rules.
+ * Which screen mode shows a film without judder. Pure: AvModule.kt hands it the display's modes, the JVM tests
+ * (ModePickTest.kt) hold it to its rules.
  *
  * A film at `fps` shows smoothly on a refresh rate that is a whole multiple of
  * it: 23.976 on 23.976 / 47.952 / 119.88 Hz, 25 on 50, 29.97 on 59.94. Near is

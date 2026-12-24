@@ -18,10 +18,10 @@ import {loadPrefs} from './storage';
 import {waited} from './title/get';
 import {showToast} from './toast';
 import {setUsageEnabled, setUsageProfile, track} from './usage';
-import {startTarget, stopTarget} from './remote/target'; // [phone-remote]
-import {startHouseholdLive} from './householdLive'; // [household]
+import {startTarget, stopTarget} from './remote/target';
+import {startHouseholdLive} from './householdLive';
 import {startPartyInvites} from './partyInvite';
-import {isPhone} from './formFactor'; // [android-phone]
+import {isPhone} from './formFactor';
 
 export default function SessionWiring() {
   const {profileId} = useApp();
@@ -31,14 +31,10 @@ export default function SessionWiring() {
     setUsageProfile(profileId);
     setPrefetchProfile(profileId);
     setRootIdentity(profileId, me?.name || null);
-    // SETTINGS THAT FOLLOW THE PERSON (personSync.ts): what the box remembers
-    // of this profile applies at once, then the profile itself is asked. Usage
-    // stats follow whatever it says, now and when it changes on another
-    // device. This is the ONE place the switch comes from (usage.ts THE
-    // SWITCH): setUsageProfile above left it "not known yet", so what happens
-    // before the box's own copy has been read (loadPrefs waits for it) is
-    // held, not sent — a person who said no is never reported for the first
-    // seconds of a session, and one who said yes loses nothing of them.
+    // Settings that follow the person (personSync.ts): what the box remembers of this profile applies at once,
+    // then the profile itself is asked. Usage stats follow whatever it says, and this is the one place the
+    // switch comes from (usage.ts): setUsageProfile above left it "not known yet", so what happens before the
+    // box's own copy has been read is held, not sent.
     setProfileReadSink(patchMe);
     enterPerson(profileId, id => loadMe(id, JUST_READ_MS));
     const offPerson = onPersonPrefs(p => {
@@ -57,14 +53,11 @@ export default function SessionWiring() {
       setDownloadNotices(p.downloadNotices !== false);
     });
     connect();
-    // [phone-remote] this TV can be played on / steered from the profile's phones
-    // (remote/target.ts: announced on every socket open, so the order with
-    // connect() does not matter)
-    // (the phone app steers TVs; it is not one to be played on — android-phone)
+    // this TV can be played on and steered from the profile's phones (remote/target.ts: announced on every
+    // socket open, so the order with connect() does not matter); the phone app steers TVs, it is none
     if (!isPhone()) startTarget(profileId);
-    // [/phone-remote]
     return () => {
-      if (!isPhone()) stopTarget(); // [phone-remote] device_leave, while the socket is still open
+      if (!isPhone()) stopTarget(); // device_leave, while the socket is still open
       offPerson();
       leavePerson();
       offActive.remove();
@@ -76,12 +69,9 @@ export default function SessionWiring() {
     };
   }, [profileId]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // WHAT THIS BOX CAN PLAY (TV round 2026-10-19, av.ts): said to the server
-  // once per launch (per server), so every title read after it comes back
-  // with how it plays HERE — the file as it is when this box decodes it and
-  // the TV / soundbar takes its sound. Signed in by now (the report is behind
-  // the same wall as the library). Asked again whenever the socket opens: a
-  // box is awake before its Wi-Fi, and a report that got lost is owed.
+  // What this box can play (av.ts), said to the server once per launch and server, so every title read after it
+  // comes back with how it plays here. Asked again whenever the socket opens: a box is awake before its Wi-Fi,
+  // and a report that got lost is owed.
   useEffect(() => {
     const say = () => void reportCaps(api.postCaps, getBaseUrl());
     say();
@@ -94,7 +84,7 @@ export default function SessionWiring() {
     setIdentity({id: profileId, name: me.name, avatar: me.avatar, avatarImage: me.avatarImage || null});
   }, [me, profileId]);
 
-  // [household] someone recommended a title to this profile: a toast and a
+  // someone recommended a title to this profile: a toast and a
   // fresh Home row (householdLive.ts)
   useEffect(() => startHouseholdLive(profileId), [profileId]);
   useEffect(startPartyInvites, [profileId]);

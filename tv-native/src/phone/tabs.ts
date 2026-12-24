@@ -68,7 +68,7 @@ export const useVisits = (mine: Tab) => {
 };
 
 // The next profile starts on Home. (Nobody is told: the tabs go away with whoever leaves, and a tab that
-// changed in the same frame closed the app, 2026-12-23: its views moved while their page was going.)
+// changed in the same frame would move its views while their page is going, which closes the app.)
 registerProfileCache('phone/tabs', () => {
   current = 'home';
 });

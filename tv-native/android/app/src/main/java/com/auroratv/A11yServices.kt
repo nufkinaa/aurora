@@ -6,26 +6,20 @@ import android.os.SystemClock
 import android.view.accessibility.AccessibilityManager
 
 /**
- * The accessibility-services answer, cached — react-native-tvos PR #1159, for an app that
- * runs the published react-android AAR.
+ * The accessibility-services answer, cached (react-native-tvos PR #1159, for an app that runs the published
+ * react-android AAR).
  *
  * react-native-tvos 0.86.0-2's ReactViewManager.onAfterUpdateTransaction calls
- * manageFocusGuideAccessibilityDelegate() on EVERY view update — every frame of a
- * native-driver animation included — and that function always asks
- * AccessibilityManager.getEnabledAccessibilityServiceList(), a synchronous binder call to
- * system_server on the UI thread. Upstream fixed it in #1159 (merged 2026-10-07); this app
- * links the prebuilt Maven artifact, so patching node_modules' Kotlin source changes nothing in
- * the APK. Instead the build rewrites that one call site (app/build.gradle,
- * A11yQueryRewrite: ReactViewManager only) to call [enabledList] here, which answers the same
- * question without the binder call in the common case:
+ * manageFocusGuideAccessibilityDelegate() on every view update, every frame of a native-driver animation
+ * included, and that always asks AccessibilityManager.getEnabledAccessibilityServiceList(), a synchronous binder
+ * call on the UI thread. This app links the prebuilt Maven artifact, so patching node_modules' Kotlin changes
+ * nothing in the APK; the build rewrites that one call site instead (app/build.gradle, A11yQueryRewrite) to call
+ * [enabledList] here:
  *
- *  - no accessibility service running at all (`isEnabled`, local state, no binder call): the
- *    list is empty — exactly what the binder call would have returned — the PR's own shortcut;
- *  - otherwise the last answer, kept until the system says the set of services or the
- *    accessibility state changed (listeners), and at most [MAX_AGE_MS] old as a backstop for
- *    any change no listener reports (API < 33 has no services-changed callback).
- *
- * Every outcome of the caller is the same as before: it only reads which services are on.
+ *  - no accessibility service running at all (`isEnabled`, local state, no binder call): the list is empty;
+ *  - otherwise the last answer, kept until the system says the set of services or the accessibility state
+ *    changed (listeners), and at most [MAX_AGE_MS] old for any change no listener reports (API < 33 has no
+ *    services-changed callback).
  */
 object A11yServices {
   private const val MAX_AGE_MS = 5_000L

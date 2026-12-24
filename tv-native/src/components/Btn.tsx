@@ -5,7 +5,7 @@
 import React from 'react';
 import {ActivityIndicator, Text, StyleSheet} from 'react-native';
 import Focusable from './Focusable';
-import {trail} from '../trail'; // [report trail]
+import {trail} from '../trail';
 import Icon, {IconName} from './Icon';
 import {useSteady} from '../steady';
 import theme from '../theme';
@@ -32,7 +32,7 @@ const Drawn = React.memo(function Btn({
   says,
   ref,
 }: {
-  uiId?: string; // [analytics] which control this is (Focusable.uiId)
+  uiId?: string; // which control this is (Focusable.uiId)
   // Empty: a round-cornered square with the icon alone (say what it is with `says`).
   label: string;
   says?: string;
@@ -72,7 +72,7 @@ const Drawn = React.memo(function Btn({
       onFocusChange={onFocusChange}
       // (an untagged button is named in a report's trail by its label)
       onPress={busy ? undefined : uiId ? onPress : () => {
-        trail('tap', {r: 'button', l: label.slice(0, 40)}); // [report trail]
+        trail('tap', {r: 'button', l: label.slice(0, 40)});
         onPress();
       }}
       style={[styles.btn, small && styles.small, !label && (small ? styles.squareSmall : styles.square), wide && styles.wide, primary && styles.primary]}

@@ -1,8 +1,6 @@
-// The player, as the phone remote sees it: Player.tsx registers a controller
-// while it is mounted ([phone-remote] block) and says when something the
-// remote shows has changed. The newest one answers (a player pushed over
-// another — X-Ray → a title → Play — is the one on screen); when it goes, the
-// one under it answers again.
+// The player, as the phone remote sees it: it registers a controller while it is mounted and says when
+// something the remote shows has changed. The newest one answers (a player pushed over another, X-Ray → a title
+// → Play, is the one on screen); when it goes, the one under it answers again.
 import type {RemotePlayer} from './handler';
 
 const players: RemotePlayer[] = [];
