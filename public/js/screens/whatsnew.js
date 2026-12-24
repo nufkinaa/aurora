@@ -12,20 +12,25 @@ import { available } from "../offline.js";
 // theirs. `to`: where "Try it" goes; without it there is nothing to press.
 const NOW = [
   {
-    title: "Home has a new idea every time",
-    what: "The large picture is a movie or a show you haven't seen, and it says why it is there. Not for you? Say so, and another takes its place. What you're watching stands right under it.",
-    to: "#/",
+    title: "Your movie goes on where it was",
+    what: "After a power cut or a crash it goes back about five seconds, not half a minute. A line that drops or a drive that goes away for a moment no longer spoils what you're watching.",
   },
   {
-    title: "Quicker everywhere",
-    what: "Opening Aurora, going from page to page, search, and above all Play: each takes a fraction of the time it took. Ten seconds back is there at once.",
+    title: "Search finds what you mean",
+    what: "A number written as a word, a wrong year, a name in another language, or Hebrew typed with the keyboard still on English: Aurora understands. You can also ask in your own words.",
+    to: "#/search",
   },
   {
-    title: "At home on the iPad",
-    what: "Aurora on a tablet is made for a tablet now: upright and on its side, with everything under your thumbs. In Safari, Share and then Add to Home Screen makes it an app.",
+    title: "Together, and in step",
+    what: "Who joins a movie comes in right where the others are, and one slow screen no longer stops everybody again and again. Choose together begins with what nobody in the room has seen.",
+    to: "#/group",
   },
 ];
 const EARLIER = [
+  { title: "Home has a new idea every time", what: "The large picture is something you haven't seen, and it says why it is there. What you're watching stands right under it.", to: "#/" },
+  { title: "Quicker everywhere", what: "Opening Aurora, going from page to page, search and Play take a fraction of the time they took." },
+  { title: "At home on the iPad", what: "Made for a tablet, upright and on its side. In Safari, Share and then Add to Home Screen makes it an app." },
+  { title: "Good copies stay", what: "Short movies and dubbed copies you picked are no longer thrown away, and Get another version never leaves you without one." },
   { title: "You, in one place", what: "What you've watched, your year, your taste and every setting, each one press away.", to: "#/you" },
   { title: "Downloads is what's on this device", what: "What Aurora still fetches stands over it as Getting ready, and what has come waits on Home as Ready to watch.", to: "#/downloads" },
   { title: "A whole new Aurora", what: "One evening sky, one button that plays, and far fewer things in the way. Home, titles, search, the player and Settings were all made again." },
