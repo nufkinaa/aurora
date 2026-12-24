@@ -683,7 +683,7 @@ const create = (fields) => {
   const year = fields.year || (imdbId && (store.data.find((j) => j.imdbId === imdbId && j.year) || {}).year) || null;
   const another = fields.another === true || store.data.some((j) => j.another && sameHash(j.infoHash, infoHash) && j.fileIdx === (fileIdx || 0) && ["error", "declined", "canceled"].includes(j.status));
 
-  // Already downloaded / in library? (title match, same as requests.js)
+  // Already downloaded / in library? (title match)
   const norm = (s) => nameKey(s, " ");
   const wanted = type === "show" ? "show" : "movie";
   // (a remake shares its title: with both IMDb ids known they must match, else the years)

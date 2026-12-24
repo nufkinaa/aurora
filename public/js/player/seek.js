@@ -247,7 +247,7 @@ export const addSeek = (player) => {
     video.currentTime = Math.max(0, at - player.clockBase);
     updateScrubber();
   };
-  // PROTOTYPE, OFF, not decided yet (docs/qa/streaming-round-2/web.md); on with
+  // PROTOTYPE, OFF, not decided yet; on with
   // localStorage["aurora-seek-snap"] = "1". A click outside the buffer lands on the start of
   // the segment that holds the spot (at most SEEK_SNAP_MAX_S earlier), so the first frame needs
   // only its head.

@@ -1,5 +1,5 @@
 // Which title Home's large picture suggests. Pure; the apps' twins are tv-native/src/turns.ts and
-// tv-native/src/phone/homeLead.ts.
+// useSuggestion.ts.
 //
 // Always something the server suggests (/api/home `hero`, src/media/suggest.js: five a day, never what this
 // person knows), never what they are watching: that is Continue Watching, the first row under it. A visit
