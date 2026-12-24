@@ -25,8 +25,15 @@ export default function Tap({style, give = 0.965, flat, wide, uiId, children, on
   if (!held.current) held.current = new Animated.Value(0);
   const to = (v: number) => Animated.timing(held.current!, {toValue: v, duration: v ? motion.press : motion.out, easing: EASE, useNativeDriver: true}).start();
   const label = rest.accessibilityLabel;
+  const since = useRef(0);
+  const down = (e: GestureResponderEvent) => {
+    since.current = e.nativeEvent.timestamp;
+    onPressIn?.(e);
+  };
   const press = onPress
     ? (e: GestureResponderEvent) => {
+        // (the timer of a hold runs late while Aurora is busy, and a film began to play: the finger's own clock is right)
+        if (rest.onLongPress && e.nativeEvent.timestamp - since.current >= (rest.delayLongPress ?? 500)) return rest.onLongPress(e);
         if (uiId) uiHit(uiId, 'touch');
         else if (label) trail('tap', {r: 'button', l: String(label).slice(0, 40)});
         onPress(e);
@@ -34,7 +41,7 @@ export default function Tap({style, give = 0.965, flat, wide, uiId, children, on
     : undefined;
   if (flat)
     return (
-      <Pressable hitSlop={4} {...rest} onPress={press} onPressIn={onPressIn} onPressOut={onPressOut} style={({pressed}) => [style, pressed && !wide && LIT]}>
+      <Pressable hitSlop={4} {...rest} onPress={press} onPressIn={down} onPressOut={onPressOut} style={({pressed}) => [style, pressed && !wide && LIT]}>
         {wide
           ? ({pressed}) => (
               <>
@@ -52,7 +59,7 @@ export default function Tap({style, give = 0.965, flat, wide, uiId, children, on
       onPress={press}
       onPressIn={(e: GestureResponderEvent) => {
         to(1);
-        onPressIn?.(e);
+        down(e);
       }}
       onPressOut={(e: GestureResponderEvent) => {
         to(0);
