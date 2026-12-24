@@ -25,7 +25,7 @@ import {titleParams} from '../pageAhead';
 import {playFrom} from '../playFrom';
 import {warmItem} from '../prefetch';
 import {whenSettled} from '../settle';
-import theme, {EASE, useTvMetrics} from '../theme';
+import theme, {EASE, onPicture, useTvMetrics} from '../theme';
 import {track} from '../usage';
 import {useChoice, warmChoice} from '../useChoice';
 import {useRouteShown} from '../useRouteShown';
@@ -172,9 +172,9 @@ const styles = StyleSheet.create({
   middle: {flex: 1, justifyContent: 'center', paddingBottom: 46},
   facts: {flexDirection: 'row', alignItems: 'center', gap: 16, height: 22, marginTop: 14},
   score: {flexDirection: 'row', alignItems: 'center', gap: 5},
-  fact: {color: colors.text, fontSize: 16, lineHeight: 22, fontWeight: '600'},
-  why: {color: colors.text, fontSize: 17, lineHeight: 23, fontWeight: '600', marginTop: 8, maxWidth: 560},
-  story: {color: colors.textDim, fontSize: 17, lineHeight: 23, maxWidth: 560, minHeight: 46, marginTop: 4},
+  fact: {...onPicture, color: colors.text, fontSize: 16, lineHeight: 22, fontWeight: '600'},
+  why: {...onPicture, color: colors.text, fontSize: 17, lineHeight: 23, fontWeight: '600', marginTop: 8, maxWidth: 560},
+  story: {...onPicture, color: colors.text, fontSize: 17, lineHeight: 23, maxWidth: 560, minHeight: 46, marginTop: 4},
   foot: {justifyContent: 'center', gap: 12},
   none: {paddingLeft: spacing.contentLeft},
   quiet: {flexDirection: 'row', gap: 10, paddingLeft: spacing.contentLeft},
