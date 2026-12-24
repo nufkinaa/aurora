@@ -85,7 +85,7 @@ jest.mock('../../src/focus', () => ({
 jest.mock('../../src/settle', () => ({...jest.requireActual('../../src/settle'), whenSettled: (fn: () => void) => (mockSettled.push(fn), () => {})}));
 jest.mock('../../src/homeScreen', () => ({useHomeScreenLinks: () => {}}));
 jest.mock('../../src/overlay', () => ({overlayOpen: () => false, openPeek: (...a: unknown[]) => void mockPeeks.push(a)}));
-jest.mock('../../src/toast', () => ({UNDO_MS: 9000, showToast: () => {}}));
+jest.mock('../../src/toast', () => ({UNDO_MS: 9000, showToast: () => {}, showUndo: (_: string, back: () => void) => ({undo: back})}));
 jest.mock('../../src/useListed', () => ({useListed: () => ({listed: false, toggle: () => {}})}));
 jest.mock('../../src/useParties', () => ({useParties: () => mockParties}));
 jest.mock('../../src/useRouteShown', () => ({useRouteShown: () => {}}));
