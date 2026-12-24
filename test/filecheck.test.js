@@ -97,10 +97,10 @@ const NIGHT = new Date(2026, 11, 24, 2, 0).getTime();
 const D = filecheck._internals.deps;
 const real = { ...D };
 const house = (t) => {
-  const h = { now: NIGHT, watching: false, scanned: 1, files: [], asked: [], ended: 0, told: [], answer: null };
+  const h = { now: NIGHT, watching: false, making: false, scanned: 1, files: [], asked: [], ended: 0, told: [], answer: null };
   const items = { a: { id: "a", title: "Inception" }, b: { id: "b", title: "Heat" }, e: { id: "e", showId: "s", showTitle: "Dark", season: 1, episode: 2 } };
   Object.assign(D, {
-    now: () => h.now, busy: () => h.watching, night: (now) => new Date(now).getHours() >= 2 && new Date(now).getHours() < 7, quietMs: () => 10 * MIN,
+    now: () => h.now, busy: () => h.watching, working: () => h.making, night: (now) => new Date(now).getHours() >= 2 && new Date(now).getHours() < 7, quietMs: () => 10 * MIN,
     scanned: () => h.scanned, files: () => h.files.map((f) => ({ ...f })), away: () => false, inReach: () => true, item: (id) => items[id],
     reader: (on) => { h.answer = on; return { ask: (m) => h.asked.push(m), end: () => { h.ended++; } }; }, tell: (m) => h.told.push(m),
   });
@@ -133,18 +133,26 @@ test("each file once, at night, when nobody has watched for ten minutes; somebod
   assert.deepEqual([h.asked[1].from, h.asked[1].found], [500, [[1, 2]]]);
   h.answer(FINE);
   assert.equal(h.read(), "bba");
+  // the night makes a version of a film meanwhile: never two readers on one disk
+  h.making = true;
+  filecheck._internals.watch();
+  h.look();
+  assert.deepEqual([h.ended, h.read()], [2, "bba"]);
+  h.making = false;
+  h.look();
+  assert.equal(h.read(), "bbaa", "without another ten minutes");
   h.answer(FINE);
   h.look(DAY);
-  assert.equal(h.read(), "bba", "nothing is read twice");
+  assert.equal(h.read(), "bbaa", "nothing is read twice");
   h.scanned++;
   h.files = [h.file("a", 100), h.file("b", 90, 2000)];
   h.look();
-  assert.equal(h.read(), "bbab", "only when it changed");
+  assert.equal(h.read(), "bbaab", "only when it changed");
   // the quiet hours are over: what is not new waits for the next night
   h.now += 6 * HOUR;
   filecheck._internals.watch();
   h.look(HOUR);
-  assert.equal(h.read(), "bbab");
+  assert.equal(h.read(), "bbaab");
 });
 
 test("a damaged film is said once, after the quiet hours, with its places; the admin sees it until the file is another", (t) => {

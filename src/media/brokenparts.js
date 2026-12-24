@@ -1,8 +1,9 @@
 // Which parts of a film's file are broken? A piece that was never written is a stretch of
 // zeros: the picture freezes there, and nobody knows before somebody watches it. A film has no
-// such stretch of its own (110 GB of real ones: none of 4 KB), apart from the padding of its
-// container (mkv Void, mp4 free, avi JUNK), which is not counted. The same for a file that
-// ends before its own index says it does, and for places the disk cannot read any more.
+// such stretch of its own (79 whole files read to the last byte: one of 5 KB, and that was
+// padding), apart from the padding of its container (mkv Void, mp4 free, avi JUNK), which is
+// not counted. The same for a file that ends before its own index says it does, and for places
+// the disk cannot read any more.
 //
 // Not the whole file is read: 4 KB every STRIDE, and only where those are zeros the stretch
 // itself, to its first and last byte. A film of 4 GB is 4,000 small reads.

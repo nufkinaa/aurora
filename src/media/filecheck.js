@@ -2,8 +2,8 @@
 // through once (brokenparts.js, in a process of its own) and again when it changed.
 //   WHEN      in the quiet hours the admin set for the night's work, once nobody has watched for
 //             ten minutes; what came in the last three days at any such moment of the day. One
-//             file at a time. Somebody starts to watch: stopped within a second, and later it
-//             goes on from there.
+//             file at a time, and none while the night's own work reads one. Somebody starts to
+//             watch: stopped within a second, and later it goes on from there.
 //   KEPT      data/filecheck.json: a file's size and date when it was fine, and of a broken one
 //             where. A file is known by its library id.
 //   SAID      as one of the healer's checks (Admin → Server → Checks, and Home), on the title's
@@ -38,6 +38,7 @@ const SAID_KEPT = 300;
 const deps = {
   now: () => Date.now(),
   busy: () => overnightLib().busy().busy || shutdownLib().stopping(),
+  working: () => overnightLib().working(), // the night's versions are made from the same disks
   night: (now) => planLib().inWindow(now, overnightLib().settings()),
   quietMs: () => planLib().timingOf(config.OVERNIGHT).quietStartMs,
   scanned: () => scannerLib().index.scannedAt, // (null: the folders were not read yet)
@@ -240,7 +241,7 @@ const watch = () => {
   const now = deps.now();
   if (deps.busy()) { lastBusy = now; return stop(); }
   if (!run) return;
-  if (now - run.f.came >= NEW_MS && !deps.night(now)) return stop();
+  if (deps.working() || (now - run.f.came >= NEW_MS && !deps.night(now))) return stop();
   if (now - run.heard < SILENT_MS) return;
   console.warn(`[filecheck] ${path.basename(run.f.file)}: its drive does not answer`);
   putAside(run.f, DAY);
@@ -254,7 +255,7 @@ const look = () => {
   if (deps.busy()) lastBusy = now;
   const night = deps.night(now);
   tellNew(now, night);
-  const f = now - lastBusy >= deps.quietMs() ? next(now, night) : null;
+  const f = now - lastBusy >= deps.quietMs() && !deps.working() ? next(now, night) : null;
   if (f) begin(f);
   else if (reader) stop();
 };

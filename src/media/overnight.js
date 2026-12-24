@@ -714,6 +714,8 @@ const stop = () => {
 
 module.exports = {
   start, stop, tick, runNow, status, settings, setSettings, sawDevice, preparedFor, gatherWants,
-  busy: () => deps.busy(), // (media/filecheck.js: the same nobody is watching)
+  // media/filecheck.js: the same nobody is watching, and not two readers on one disk
+  busy: () => deps.busy(),
+  working: () => !!run.job && !run.job.paused,
   _internals: { deps, run, startTrack, sweepAhead, theState, setState: (s) => { state = s; }, reset: () => { run.job = null; run.queue = []; run.forced = false; run.planAt = 0; run.planning = null; run.lastPlan = null; run.lastBusyAt = 0; run.current = null; run.failed.clear(); lastAhead = null; } },
 };
