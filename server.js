@@ -726,7 +726,7 @@ require("./src/lib/supervisor").listen(server, AT, () => {
   // The port is ours (the keeper hears of it next, and probes /healthz from then on). This
   // process now owns data/, and no other (a test, a tool, a second copy) may write it
   // while it runs (lib/jsonstore.js).
-  try { require("./src/lib/jsonstore").claimOwnership(config.DATA_DIR); } catch (e) { console.error("[store]", e.message); }
+  require("./src/lib/jsonstore").claimWhenPossible(config.DATA_DIR);
   // admin "Add your own file": link downloads go on, uploads wait for their page (media/uploads.js)
   setTimeout(() => { require("./src/media/uploads").resume().catch((e) => console.warn("[upload] resume:", e && e.message)); }, 3000).unref();
 
