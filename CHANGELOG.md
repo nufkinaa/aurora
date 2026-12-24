@@ -4,6 +4,14 @@ Shown inside the app under What's new. Newest first; one "## version — date"
 heading per release, plain bullets under it. Releases before 1.15.31 are in this
 file's git history.
 
+## 1.18.2 — 2026-12-24
+
+For the server only. Nothing looks different.
+
+- **No small stop for everybody while a movie downloads.** Each time the server kept somebody's place it waited for the disk, about a sixth of a second when a download was writing to the same one. It no longer waits, and a power cut still costs only the last few seconds.
+- **While the drive is full** the server no longer tries to write the same large file every two seconds. It leaves the room that is left to the small ones, such as what you're watching.
+- For whoever runs the server: a backup can only be read by those who may read the passwords inside it. After restoring one with sudo, the files belong to the server's own user again. `AURORA_STORE_SLICES=0` in `.env` writes large files in one go, as it once was.
+
 ## 1.18.1 — 2026-12-24 (TV 6.2.1, phone 2.2.1)
 
 A small one: what stood out when every screen was looked at once more.
