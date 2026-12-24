@@ -38,7 +38,7 @@ Aurora's website also offers titles that are not on the server. The app never do
 | Page | Call |
 |---|---|
 | Home | `GET /api/home?profile=<id>&slim=1`, with `If-None-Match`. The row `continue` is taken exactly as sent; others are merged in place (`tv-native/src/homeMerge.ts`) |
-| Browse | `GET /api/library?slim=1&kind=movie` or `show` |
+| Browse | `GET /api/library?slim=1&type=movie` or `type=show` |
 | Title | `GET /api/item/<id>?profile=<id>&caps=<id>`. A show has `seasons[].number` and `episodes[]`; a movie or episode has the file's facts, `subtitles`, `audioTracks`, `play` |
 | History | `GET /api/profiles/<id>/state` (places), `/watch-history` |
 | My List | `GET /api/profiles/<id>/watchlist?slim=1`; add or take off with `POST …/watchlist {itemId, add}`. Adding never downloads anything |
