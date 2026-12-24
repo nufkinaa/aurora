@@ -57,6 +57,7 @@ const wellknownLib = lazy(require, "./wellknown");
 const powerLib = lazy(require, "../lib/power");
 const similarLib = lazy(require, "./similar");
 const heb = require("./hebrew");
+const scores = require("./scores");
 const hetitlesLib = lazy(require, "./hetitles");
 
 // ---------- normalisation ----------
@@ -691,7 +692,7 @@ const catalogDoc = (m, pop) => ({
   title: String(m.title || ""),
   year: m.year || null,
   cover: m.poster || m.cover || null,
-  rating: m.rating || null,
+  rating: scores.scoreOf(m),
   genres: m.genres || [],
   synopsis: m.synopsis || "",
   inLibrary: false,
@@ -1246,7 +1247,7 @@ const card = (d, extra = {}) =>
     ? { ...listEntry(d.item), imdbId: d.imdbId || d.item.imdbId || undefined, inLibrary: d.libId, source: "downloaded", key: d.key, ...extra }
     : {
         imdbId: d.imdbId, type: d.type, title: d.title, year: d.year, poster: d.cover, cover: d.cover,
-        rating: d.rating, genres: d.genres, synopsis: d.synopsis, inLibrary: null, source: "stream", key: d.key, ...extra,
+        rating: scores.scoreOf(d), genres: d.genres, synopsis: d.synopsis, inLibrary: null, source: "stream", key: d.key, ...extra,
       };
 const resultCard = (c) => {
   const meta = WHY[c.kind] ? WHY[c.kind](c) : null;

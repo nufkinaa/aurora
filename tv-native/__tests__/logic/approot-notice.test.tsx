@@ -24,20 +24,17 @@ jest.mock('../../src/api', () => {
   };
 });
 
-import AppRoot, {RootUi} from '../../src/AppRoot';
+import AppRoot from '../../src/AppRoot';
+import {pass, rootUi} from './root-ui';
 import {useApp} from '../../src/AppContext';
 
 const store: Map<string, string> = require('./async-storage-stub').__store;
 let shown = '';
 let leave: () => void;
-const page = (name: string) => () => ((shown = name), null);
-const ui = {
-  Frame: ({children}: {children?: React.ReactNode}) => <>{children}</>,
-  Loading: page('loading'), Offline: page('offline'), Banned: page('banned'), SignIn: page('login'), NewPassword: page('reset'),
+const ui = rootUi(name => void (shown = name), {
   Gate: ({notice}: {notice: string}) => ((shown = `gate: ${notice}`), null),
   Main: () => ((leave = useApp().switchProfile), (shown = 'home'), null),
-} as unknown as RootUi;
-const pass = (ms = 30) => act(async () => void (await new Promise<void>(r => setTimeout(() => r(), ms))));
+});
 
 test('signed out by the admin and straight in again: the next Switch profile does not say so', async () => {
   store.set('aurora.serverUrl', 'https://here').set('aurora.profileId', 'p1').set('aurora.token', 't');

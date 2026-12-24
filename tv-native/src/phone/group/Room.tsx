@@ -90,7 +90,7 @@ export function Clock({s, receivedAt}: {s: GroupSession; receivedAt: () => numbe
 }
 
 /** Aurora at work: the sun goes along the planet's edge, there and back. */
-export function Horizon({busy, share = 0}: {busy?: boolean; share?: number}) {
+function Horizon({busy}: {busy?: boolean}) {
   const calm = useCalm();
   const [far, setFar] = useState(false);
   useEffect(() => {
@@ -98,7 +98,7 @@ export function Horizon({busy, share = 0}: {busy?: boolean; share?: number}) {
     const t = setInterval(() => setFar(v => !v), 1250);
     return () => clearInterval(t);
   }, [busy, calm]);
-  return <AuroraHeroArt style={StyleSheet.absoluteFill} pointerEvents="none" bend={size.bend * 2} progress={busy ? (calm ? 0.5 : far ? 0.82 : 0.18) : share} />;
+  return <AuroraHeroArt style={StyleSheet.absoluteFill} pointerEvents="none" bend={size.bend * 2} progress={busy ? (calm ? 0.5 : far ? 0.82 : 0.18) : 0} />;
 }
 
 /** The first of three buttons: a line of its own, so that the words of the others fit. */

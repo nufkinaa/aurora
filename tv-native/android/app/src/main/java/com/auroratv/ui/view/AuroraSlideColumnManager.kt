@@ -21,11 +21,6 @@ class AuroraSlideColumnManager : ReactViewManager() {
   @ReactProp(name = "link")
   fun setLink(view: ReactViewGroup, v: String?) { c(view).setLink(v) }
 
-  override fun prepareToRecycleView(reactContext: ThemedReactContext, view: ReactViewGroup): ReactViewGroup? {
-    c(view).resetForRecycle()
-    return super.prepareToRecycleView(reactContext, view)
-  }
-
   override fun onDropViewInstance(view: ReactViewGroup) {
     c(view).onDropped()
     super.onDropViewInstance(view)

@@ -21,7 +21,6 @@ export default function Sheet({
   width = 344,
   overFilm,
   onClose,
-  scrollRef,
   own,
   footer,
   children,
@@ -36,7 +35,6 @@ export default function Sheet({
   // Beside a film that goes on playing: the page is not darkened.
   overFilm?: boolean;
   onClose: () => void;
-  scrollRef?: React.Ref<ScrollView>;
   // The children scroll by themselves (a long list that is drawn as it comes into view).
   own?: boolean;
   // Stays in view under the scrolling body.
@@ -44,7 +42,7 @@ export default function Sheet({
   children?: React.ReactNode;
 }) {
   const page = React.useContext(NavigationContext); // (none: above every page)
-  useKeyTrap(true);
+  useKeyTrap();
   const inside = useRef<{requestTVFocus?: () => void} | null>(null);
   const back = useCallback(() => inside.current?.requestTVFocus?.(), []);
   useEffect(() => {
@@ -84,7 +82,7 @@ export default function Sheet({
           {own ? (
             <View style={styles.body}>{children}</View>
           ) : (
-            <ScrollView ref={scrollRef} style={styles.body} contentContainerStyle={sheetStyles.body} showsVerticalScrollIndicator={false} fadingEdgeLength={LIST_FADE}>
+            <ScrollView style={styles.body} contentContainerStyle={sheetStyles.body} showsVerticalScrollIndicator={false} fadingEdgeLength={LIST_FADE}>
               <PanelFocus.Provider value={back}>{children}</PanelFocus.Provider>
             </ScrollView>
           )}

@@ -25,6 +25,12 @@ export const systemName = async (): Promise<string | null> => {
   return n && n !== model ? n : null;
 };
 
+/** Its make and model, for the household's list of devices. */
+export const tvModel = () => {
+  const c = (Platform.constants || {}) as {Brand?: string; Manufacturer?: string; Model?: string};
+  return [c.Brand || c.Manufacturer || '', c.Model].filter(Boolean).join(' ') || 'Android TV';
+};
+
 let device: {id: string; name: string} | null = null;
 let loading: Promise<{id: string; name: string}> | null = null;
 const nameFns = new Set<(name: string) => void>();

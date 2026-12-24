@@ -13,6 +13,7 @@ const goneTitles = require("../media/gonetitles");
 const availability = require("../media/availability");
 const newEpisodes = require("../media/newEpisodes");
 const identity = require("../media/identity");
+const scores = require("../media/scores");
 // Imports that have to stay inside functions (circular), asked for once
 // instead of on every call — lib/lazy.js has the why.
 // (Three of these ran on EVERY request once a kids profile exists.)
@@ -534,6 +535,7 @@ const personCredit = (c, { findLibrary, list = [], row = () => null, kid = null,
   const { kidsAge, ownedHint, ...pub } = c;
   return {
     ...pub,
+    rating: scores.scoreOf(pub),
     inLibrary: lib ? lib.id : null,
     inList,
     watched: !!(r && r.finished),
@@ -748,7 +750,7 @@ const householdRev = (profileId) => { try { return householdLib().instance().sta
 let trends = false;
 const homeWhole = () => `${hero.poolCached().length ? 1 : 0}${(trends = trends || !!discover.trendingCached()) ? 1 : 0}${recsRev() ? 1 : 0}`;
 const homeStamp = (profileId) =>
-  `${libraryStamp()}.${homeWhole()}.${settingsLib().rev}.${profiles.shapeStamp()}.${profileId ? profiles.signalsStamp(profileId) : 0}.${profileId ? householdRev(profileId) : 0}.${profileId ? downloadsLib().moved() : 0}.${dayNumber()}`;
+  `${libraryStamp()}.${homeWhole()}.${settingsLib().rev}.${profiles.shapeStamp()}.${profileId ? profiles.signalsStamp(profileId) : 0}.${profileId ? householdRev(profileId) : 0}.${profileId ? downloadsLib().moved() : 0}.${scores.homeRev(profileId)}.${dayNumber()}`;
 const homeSoft = () => `${librarySoft()}.${hero.poolStamp()}.${availability.stamp()}.${recsRev()}`;
 
 // `?slim=1&type=movie|show`: one kind, and of a title only what a wall of posters draws, sorts and
@@ -760,7 +762,7 @@ const slimEntry = ({ id, type, title, year, cover, backdrop, genres, rating, cer
 const libraryKept = (req, res, next) => {
   const shape = req.query.slim === "1" ? `slim-${kindOf(req) || "all"}` : "";
   const make = () => composeLibrary(req.query.slim === "1", kindOf(req));
-  if (answermemo.begin(req, res, { key: `library|${shape}|${kidKey(req)}|${blurKey(req)}`, ...keptAs(req, { stamp: libraryStamp, soft: librarySoft, make }) })) return;
+  if (answermemo.begin(req, res, { key: `library|${shape}|${kidKey(req)}|${blurKey(req)}`, ...keptAs(req, { stamp: () => `${libraryStamp()}.${scores.libraryRev()}`, soft: librarySoft, make }) })) return;
   next();
 };
 // After waiting its turn: the same answer may have been composed meanwhile
@@ -1305,10 +1307,12 @@ const homeSteps = function* (profileId, kid, slim) {
   // of caution about changing the live app underneath the household; the
   // consumers turned out to all read seasons from /api/item/:id.
   const strip = slim ? tvStrip : cardStrip;
-  return {
-    hero: suggest.cardsOf(lead, recsLib().lengthOf).map((i) => strip(i, { synopsis: true })),
-    rows: rows.map((r) => ({ ...r, items: r.items.map((i) => strip(i)) })),
+  const home = {
+    hero: suggest.cardsOf(lead, recsLib().lengthOf).map((i) => scores.scored(strip(i, { synopsis: true }))),
+    rows: rows.map((r) => ({ ...r, items: r.items.map((i) => scores.scored(strip(i))) })),
   };
+  scores.onHome(profileId, [...home.hero, ...home.rows.flatMap((r) => r.items)]);
+  return home;
 };
 // (for the pictures: nothing when what Home is built from has not moved since `last`
 // was told, nor for a child's, whose Home needs a request to know its limit)

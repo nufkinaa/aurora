@@ -222,9 +222,6 @@ class SheetViewManager : ReactViewManager() {
   override fun getExportedCustomDirectEventTypeConstants(): MutableMap<String, Any> =
     super.getExportedCustomDirectEventTypeConstants().withEvents("topGone" to "onGone")
 
-  // (one sheet's view is never another's)
-  override fun prepareToRecycleView(reactContext: ThemedReactContext, view: ReactViewGroup): ReactViewGroup? = null
-
   companion object {
     const val NAME = "AuroraSheet"
   }

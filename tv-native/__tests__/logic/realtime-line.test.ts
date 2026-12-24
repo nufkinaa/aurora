@@ -2,6 +2,7 @@
 // tells of its end a minute after it was asked to close (OkHttp's own wait), and one that is still being
 // opened cannot be closed at all.
 import {setBaseUrl} from '../../src/api';
+import {FakeSocket} from './fake-socket';
 
 import {AppState} from 'react-native';
 
@@ -13,26 +14,19 @@ jest.mock('react-native', () => {
   };
 });
 
-class FakeSocket {
+class NativeSocket extends FakeSocket {
   static CONNECTING = 0;
-  static OPEN = 1;
   static CLOSING = 2;
   static CLOSED = 3;
-  static all: FakeSocket[] = [];
-  readyState = 0;
   dead = false; // nobody at the other end
-  onopen: null | (() => void) = null;
-  onmessage: null | ((e: {data: string}) => void) = null;
-  onclose: null | ((e?: {code?: number}) => void) = null;
-  onerror: null | (() => void) = null;
-  sent: Record<string, unknown>[] = [];
-  constructor(public url: string) {
-    FakeSocket.all.push(this);
+  greeted = false; // (the server's first word is its welcome)
+  constructor(url: string) {
+    super(url);
+    this.readyState = 0;
   }
   send(d: string) {
-    const m = JSON.parse(d);
-    this.sent.push(m);
-    if (m.type === 'presence' && !this.dead) this.say({type: 'presence_ok'});
+    super.send(d);
+    if (JSON.parse(d).type === 'presence' && this.greeted && !this.dead) this.say({type: 'presence_ok'});
   }
   close() {
     if (this.readyState > 1) return;
@@ -43,22 +37,22 @@ class FakeSocket {
   opened() {
     this.readyState = 1;
     this.onopen?.();
-    if (this.readyState === 1) this.say({type: 'welcome', clientId: `c${FakeSocket.all.length}`, presence: 60});
+    if (this.readyState !== 1) return;
+    this.greeted = true;
+    this.say({type: 'welcome', clientId: `c${FakeSocket.all.length}`, presence: 60});
+    if (!this.dead) this.say({type: 'presence_ok'});
   }
   ended(code?: number) {
     if (this.readyState === 3) return;
     this.readyState = 3;
     this.onclose?.(code == null ? undefined : {code});
   }
-  say(msg: unknown) {
-    this.onmessage?.({data: JSON.stringify(msg)});
-  }
 }
-(globalThis as unknown as {WebSocket: unknown}).WebSocket = FakeSocket;
+(globalThis as unknown as {WebSocket: unknown}).WebSocket = NativeSocket;
 
 import {connect, disconnect, hurry, isOpen, onLibraryNews, onMessage, setIdentity} from '../../src/realtime';
 
-const last = () => FakeSocket.all[FakeSocket.all.length - 1];
+const last = () => FakeSocket.all[FakeSocket.all.length - 1] as NativeSocket;
 const app = (to: string) => (AppState as unknown as {say: (s: string) => void}).say(to);
 let rnd: jest.SpyInstance;
 beforeEach(() => {
@@ -232,6 +226,29 @@ describe('what was missed while there was no line', () => {
     untilOpen();
     jest.advanceTimersByTime(6000);
     expect(heard).toHaveLength(1);
+  });
+
+  test('off for the night with a page open: in the morning it is read again, once', () => {
+    connect();
+    last().opened();
+    app('background');
+    last().dead = true;
+    jest.setSystemTime(Date.now() + 8 * 3600e3);
+    app('active');
+    untilOpen();
+    jest.advanceTimersByTime(60000);
+    expect(heard).toHaveLength(1);
+  });
+
+  test('the first greeting of a profile, after an hour at the wall of faces: nothing was missed', () => {
+    connect();
+    last().opened();
+    disconnect();
+    jest.setSystemTime(Date.now() + 3600e3);
+    connect();
+    last().opened();
+    jest.advanceTimersByTime(6000);
+    expect(heard).toHaveLength(0);
   });
 
   test('whoever keeps something up to date behind a film hears of it too', () => {

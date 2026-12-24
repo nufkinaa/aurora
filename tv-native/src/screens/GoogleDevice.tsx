@@ -70,8 +70,7 @@ export default function GoogleDevice({intent, onOutcome, onBack}: {
       title="Type this code at Google"
       address={code ? code.url.replace(/^https?:\/\/(www\.)?/, '') : 'google.com/device'}
       qr={code ? `${code.url}${code.url.includes('?') ? '&' : '?'}user_code=${encodeURIComponent(code.userCode)}` : null}
-      code={code ? code.userCode : null}
-      waiting="This page goes on by itself">
+      code={code ? code.userCode : null}>
       <Btn uiId="signin.google.back" label="Back" hasTVPreferredFocus onPress={onBack} />
     </CodePage>
   );

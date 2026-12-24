@@ -1,5 +1,6 @@
 // Help me choose: which title comes next. Pure (the website's twin is public/js/screens/choose.js).
 import type {DiscoverMeta, HeroItem, HomeRow} from './api';
+import {plainText} from './leadWords';
 
 /** `why`: a real reason, or nothing. */
 export type Choice = {it: HeroItem; why: string | null};
@@ -80,6 +81,6 @@ export const choiceFacts = (it: HeroItem, m: DiscoverMeta | HeroItem | null) => 
     here: it.source !== 'stream' || !!it.inLibrary,
     seasons: it.type !== 'show' ? null : seasons ? `${seasons} season${seasons === 1 ? '' : 's'}` : 'Show',
     genre: (it.genres || m?.genres || [])[0] || null,
-    story: it.synopsis || m?.synopsis || null,
+    story: plainText(it.synopsis || m?.synopsis) || null,
   };
 };

@@ -1,7 +1,7 @@
 // The one door to every copy of a film or an episode. What is here comes first, ticked where Play goes: a
 // press moves the tick, and it stays there on every device. Under it a few plain ones to get, and every
 // file for who wants to look.
-import React, {useCallback, useEffect, useMemo, useState} from 'react';
+import React, {useCallback, useMemo, useState} from 'react';
 import {FlatList, StyleSheet, Text, View} from 'react-native';
 import type {Copy, Stream} from '../../api';
 import {closeOverlay, openActions, openPanel} from '../../overlay';
@@ -9,7 +9,7 @@ import {isEarly} from '../../releaseWords';
 import {copiesOf, copyWords, Ep, epCode, fileOf, progressOf, tierOf} from '../../title/data';
 import {choiceWords, fileWords, jobOf, plainChoices, sizeWords, warnWords} from '../../title/get';
 import {EARLY_WORDS, TitlePage} from '../../title/usePage';
-import {Found, look} from '../../title/useTitle';
+import {Found, useFound} from '../../title/useTitle';
 import {phoneNative} from '../native';
 import Bone from '../ui/Bone';
 import Btn, {IconBtn} from '../ui/Btn';
@@ -29,20 +29,11 @@ function Versions({page, ep, all}: {page: TitlePage; ep: Ep | null; all: boolean
   const {t} = page;
   const here = copiesOf(t, ep);
   const [used, setUsed] = useState(fileOf(t, ep)?.id);
-  const [found, setFound] = useState<Found | null>(null);
   const [files, setFiles] = useState(all);
   const sources = page.canGet && !page.kids;
+  const found = useFound(t, ep, sources);
   const p = progressOf(t, page.state, ep);
   const resumes = !!p && !p.finished && p.position > 10;
-  useEffect(() => {
-    if (!sources) return;
-    let on = true;
-    look(t, ep).then(r => on && setFound(r));
-    return () => {
-      on = false;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
   const pick = (c: Copy) => {
     if (c.id === used) return;
     phoneNative.haptic('tick');

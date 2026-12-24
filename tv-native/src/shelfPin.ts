@@ -7,7 +7,7 @@
 // it let go is finished, removed, or not for this profile any more.
 
 /** The title focus was on (by identity) and where it stood (by index). */
-export type Pin = {key: string; index: number};
+type Pin = {key: string; index: number};
 
 /** `items` with the pinned title moved back to `pin.index` (clamped to the
  *  shelf). The SAME array when nothing has to move — a re-read that did not

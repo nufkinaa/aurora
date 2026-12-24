@@ -1,4 +1,4 @@
 {
-  "versionName": "6.2.0",
-  "notes": "After a power cut a movie goes back about five seconds, and when the server was away for a moment it goes on by itself. Subtitles inside a movie come much sooner. The menu opens as you press the arrow, My List is there at once, DOWN brings the time line again, and one bad start no longer costs you Dolby or HDR. The TV falls asleep again over a paused movie. Please update."
+  "versionName": "6.2.1",
+  "notes": "After a power cut a movie goes back about five seconds, and when the server was away for a moment it goes on by itself. Subtitles inside a movie come much sooner. The menu opens as you press the arrow, My List is there at once, DOWN brings the time line again, and one bad start no longer costs you Dolby or HDR. The TV falls asleep again over a paused movie. A title has the same score wherever you see it. Please update."
 }

@@ -1,12 +1,13 @@
 // The small waiting ring: an 18px ring with one bright quarter,
-// one turn every 0.8s. P18 fixes icon boxes at x1.0, so it is 18dp here too.
+// one turn every 0.8s.
 import React, {useEffect, useRef} from 'react';
 import {Animated, Easing} from 'react-native';
 import theme from '../theme';
 
 const {colors} = theme;
+const SIZE = 18;
 
-export default function MiniSpinner({size = 18}: {size?: number}) {
+export default function MiniSpinner() {
   const t = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     const loop = Animated.loop(
@@ -24,9 +25,9 @@ export default function MiniSpinner({size = 18}: {size?: number}) {
   return (
     <Animated.View
       style={{
-        width: size,
-        height: size,
-        borderRadius: size / 2,
+        width: SIZE,
+        height: SIZE,
+        borderRadius: SIZE / 2,
         borderWidth: 2,
         borderColor: 'rgba(255,255,255,0.2)',
         borderTopColor: colors.white,

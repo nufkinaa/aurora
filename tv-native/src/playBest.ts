@@ -50,10 +50,8 @@ export const streamPlayItem = (
   const tags = s.tags || [];
   const needsVideo = tags.some(t => VIDEO_TRANSCODE_TAGS.includes(t));
   const needsAudio = tags.some(t => AUDIO_TRANSCODE_TAGS.includes(t));
-  // The server's decision for THIS box, when the source list carried one
-  // (TV round 2026-10-19: the box said what it decodes and passes through —
-  // an HEVC source plays as it is on a TV that decodes HEVC, a DD+ one goes to
-  // the soundbar untouched). The tag rule above is what stands without one.
+  // The server's decision for this box, when the source list carried one (av.ts said what it decodes and passes
+  // through). The tag rule above is what stands without one.
   const plan = streamPlan(readPlay(s.play));
   return {
     id: `torrent|${s.infoHash}|${s.fileIdx}`,

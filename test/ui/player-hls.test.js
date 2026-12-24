@@ -8,14 +8,8 @@ const { suite, player, warmJit, FILM_SECONDS } = require("./helpers");
 // an async check is asked from the test's side (support/poll.js says why)
 const { pollPage } = require("./support/poll");
 
-let twoViewers; // (what two asking at once were told)
 const ui = suite({
   setup: async (srv) => {
-    const base = `${srv.url}/stream/transcode/${srv.lib.film2.id}/jit`;
-    const playlist = await (await fetch(`${base}/index.m3u8`)).text();
-    const segments = playlist.split(/\r?\n/).filter((l) => l && !l.startsWith("#"));
-    const get = async (k) => { const r = await fetch(`${base}/${segments[k]}`); await r.arrayBuffer(); return r.status; };
-    twoViewers = { near: 0, far: segments.length - 2, statuses: await Promise.all([get(0), get(segments.length - 2)]) };
     await warmJit(srv, srv.lib.film2.id);
   },
 });

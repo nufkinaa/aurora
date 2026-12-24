@@ -368,11 +368,11 @@ test("Play while a film waits in the quiet line: its turn is not one more readin
       const first = dv5.curvesOf(filmFile(), { quiet: true });
       const file = filmFile();
       const quiet = dv5.curvesOf(file, { quiet: true });
-      for (let i = 0; i < 400 && children.length < 1; i++) await wait(5);
-      await wait(20);
+      while (children.length < 1) await wait(5);
+      await listening(children[0]);
       const stream = dv5.curvesOf(file, { waitMs: 60000 });
-      for (let i = 0; i < 400 && children.length < 2; i++) await wait(5);
-      await wait(20);
+      while (children.length < 2) await wait(5);
+      await listening(children[1]);
       children[0].send(0, 10); children[0].emit("close", 0); // the line comes to it while the stream still reads
       await first;
       await wait(60);

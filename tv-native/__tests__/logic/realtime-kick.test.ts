@@ -1,31 +1,7 @@
 // A socket the server ended on purpose (an admin's kick, a ban) is not
-// reconnected by itself; an outage still is.
+// reconnected by itself. (An outage is: realtime-manners.test.ts.)
 import {setBaseUrl} from '../../src/api';
-
-class FakeSocket {
-  static OPEN = 1;
-  static all: FakeSocket[] = [];
-  readyState = 1;
-  onopen: null | (() => void) = null;
-  onmessage: null | ((e: {data: string}) => void) = null;
-  onclose: null | (() => void) = null;
-  onerror: null | (() => void) = null;
-  sent: string[] = [];
-  constructor(public url: string) {
-    FakeSocket.all.push(this);
-  }
-  send(d: string) {
-    this.sent.push(d);
-  }
-  close() {
-    this.readyState = 3;
-    this.onclose?.();
-  }
-  say(msg: unknown) {
-    this.onmessage?.({data: JSON.stringify(msg)});
-  }
-}
-(globalThis as unknown as {WebSocket: unknown}).WebSocket = FakeSocket;
+import {FakeSocket} from './fake-socket';
 
 import {connect, disconnect, isHalted, onMessage} from '../../src/realtime';
 
@@ -39,22 +15,14 @@ afterEach(() => {
   jest.useRealTimers();
 });
 
-test('an outage reconnects (after a second, then backing off)', () => {
-  connect();
-  expect(FakeSocket.all).toHaveLength(1);
-  FakeSocket.all[0].close();
-  jest.advanceTimersByTime(1000);
-  expect(FakeSocket.all).toHaveLength(2);
-});
-
-test('kicked: the listeners hear the reason, and nothing reconnects until connect() is called again', () => {
-  const heard: string[] = [];
-  const off = onMessage('kicked', d => heard.push(String(d.reason)));
+test('kicked: the listeners hear the reason, and whether a new password is due, and nothing reconnects until connect() is called again', () => {
+  const heard: unknown[] = [];
+  const off = onMessage('kicked', d => heard.push([d.reason, d.reset]));
   connect();
   const sock = FakeSocket.all[0];
-  sock.say({type: 'kicked', reason: 'Signed out by the admin'});
+  sock.say({type: 'kicked', reason: 'Signed out by the admin', reset: true});
   sock.close(); // the server closes right after saying it
-  expect(heard).toEqual(['Signed out by the admin']);
+  expect(heard).toEqual([['Signed out by the admin', true]]);
   expect(isHalted()).toBe(true);
   jest.advanceTimersByTime(120000);
   expect(FakeSocket.all).toHaveLength(1); // no loop
@@ -86,18 +54,5 @@ test('password_reset_required: the app is told whose, and the socket is left as 
   FakeSocket.all[0].say({type: 'password_reset_required', profileId: 'p1'});
   expect(heard).toEqual(['p1']);
   expect(isHalted()).toBe(false);
-  off();
-});
-
-test('the admin’s force-reset is a kick with reset: true - told once, with its words, and no reconnect', () => {
-  const heard: unknown[] = [];
-  const off = onMessage('kicked', d => heard.push([d.reason, d.reset]));
-  connect();
-  FakeSocket.all[0].say({type: 'kicked', reason: 'Please sign in again and pick a new password', reset: true});
-  FakeSocket.all[0].close();
-  jest.advanceTimersByTime(120000);
-  expect(heard).toEqual([['Please sign in again and pick a new password', true]]);
-  expect(isHalted()).toBe(true);
-  expect(FakeSocket.all).toHaveLength(1);
   off();
 });

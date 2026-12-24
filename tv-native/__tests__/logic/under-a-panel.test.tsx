@@ -18,7 +18,7 @@ import {ErrorState} from '../../src/components/States';
 import {useKeyTrap} from '../../src/focus';
 import {makeLead} from '../../src/lead';
 
-const Panel = () => (useKeyTrap(true), null);
+const Panel = () => (useKeyTrap(), null);
 const lead = makeLead();
 lead.set({id: 'm1', type: 'movie', title: 'Arrival'});
 const words = {lead, film: null as never, playRef: null, opens: () => true, onPlay: () => {}, onPage: () => {}, onMore: () => {}, onFocus: () => {}, parties: [], onJoin: () => {}};

@@ -1,4 +1,5 @@
-"""Bake the two small lights of the TV and the phone: a star and a soft glow, both white, to be tinted.
+"""Bake the small lights of the TV and the phone: a star, a soft glow, and the one the TV's rail drifts
+behind its words. All white, to be tinted.
 
 Run from tv-native/:  python tools/gen_play_kit.py
 
@@ -9,14 +10,17 @@ import os
 
 from PIL import Image, ImageDraw
 
-ASSETS = os.path.join(os.path.dirname(__file__), '..', 'src', 'assets')
+ROOT = os.path.join(os.path.dirname(__file__), '..')
+ASSETS = os.path.join(ROOT, 'src', 'assets')
+# what the native views draw (AuroraRailPanelView)
+DRAWABLE = os.path.join(ROOT, 'android', 'app', 'src', 'main', 'res', 'drawable-nodpi')
 
 STAR = [(12, 1.8), (14.95, 8.4), (22.15, 9.15), (16.75, 14.0), (18.3, 21.1),
         (12, 17.4), (5.7, 21.1), (7.25, 14.0), (1.85, 9.15), (9.05, 8.4)]
 
 
-def save(img, name):
-    path = os.path.join(ASSETS, name)
+def save(img, name, folder=ASSETS):
+    path = os.path.join(folder, name)
     img.save(path, optimize=True)
     print('%-18s %4dx%-4d %6.1f KB' % (name, img.width, img.height, os.path.getsize(path) / 1024))
 
@@ -41,17 +45,20 @@ def star():
     save(white(big.resize((S, S), Image.LANCZOS)), 'play-star.png')
 
 
-def glow():
+def glow(curve):
+    """A round light, 96 x 96: `curve` says how much is left at a distance from its middle, 0 to 1."""
     S = 96
     a = Image.new('L', (S, S), 0)
     p = a.load()
     for y in range(S):
         for x in range(S):
             d = math.hypot(x + 0.5 - S / 2, y + 0.5 - S / 2) / (S / 2)
-            p[x, y] = int(round(255 * max(0.0, 1 - d) ** 2.2))
-    save(white(a), 'play-glow.png')
+            p[x, y] = int(round(255 * curve(min(1.0, d))))
+    return white(a)
 
 
 if __name__ == '__main__':
     star()
-    glow()
+    save(glow(lambda d: (1 - d) ** 2.2), 'play-glow.png')
+    # (smoothstep, so that neither end shows a line)
+    save(glow(lambda d: (1 - d * d * (3 - 2 * d)) ** 1.6), 'aurora_glow.png', DRAWABLE)

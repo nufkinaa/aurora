@@ -16,28 +16,17 @@ import {frameScreen} from './perfTier';
 import {focusJustMoved} from './focus';
 import {lastNavAt, onlyFromTheTop} from './navLock';
 import {wireVoiceKey} from './voiceKey';
-import {trailScreen} from './trail'; // [report trail]
+import {trailScreen} from './trail';
 import {useApp} from './AppContext';
 import {useFirstStop} from './useFirstStop';
 
-// EVERY SCREEN BUT HOME IS LOADED WHEN IT IS FIRST WANTED.
+// Every screen but Home is loaded when it is first wanted. Metro inlines requires, so an import is only
+// evaluated where it is first read, and `component={Player}` would read all of them before Home's first frame.
+// `getComponent` is read by the navigator only when a route of that name is drawn.
 //
-// Metro inlines requires (@react-native/metro-config: inlineRequires), so an
-// `import Player from './playback/Player'` is only evaluated where `Player` is
-// first READ — and `component={Player}` read all eleven in this navigator's
-// first render: the 4,000-line player, the title page, react-native-video's
-// JS, every StyleSheet, all before Home's first frame. `getComponent` is read
-// by the navigator only when a route of that name is rendered, so each module
-// is now evaluated on the first visit to its screen (the require is cached:
-// the same component every time after).
-//
-// So that the first visit does not pay for it either, they are also evaluated
-// one at a time once Home has been up a few seconds — and only while the
-// remote is at rest, because evaluating a module is tens of milliseconds of
-// JS that must not sit in front of a keypress (`warmScreens`, below). A
-// screen opened before its turn is simply evaluated then, as part of opening.
-//
-// In the order they are likely to be wanted.
+// So that the first visit does not pay for it either, they are also evaluated one at a time once Home has been
+// up a few seconds, and only while the remote is at rest (`warmScreens`, below). In the order they are likely
+// to be wanted.
 const SCREENS = {
   Detail: () => require('./screens/Detail').default,
   Player: () => require('./playback/Player').default,
@@ -52,9 +41,9 @@ const SCREENS = {
   WhatsNew: () => require('./screens/WhatsNew').default,
   Taste: () => require('./screens/Taste').default,
   Wrapped: () => require('./screens/Wrapped').default,
-  Household: () => require('./screens/Household').default, // [household] Show all recommended
-  GroupPick: () => require('./screens/GroupPick').default, // [group-pick] What do we watch tonight?
-  Franchise: () => require('./screens/Franchise').default, // [franchise] Watch in order
+  Household: () => require('./screens/Household').default, // Show all recommended
+  GroupPick: () => require('./screens/GroupPick').default, // What do we watch tonight?
+  Franchise: () => require('./screens/Franchise').default, // Watch in order
   Calendar: () => require('./screens/Calendar').default, // the rail's Calendar
   ChildMode: () => require('./screens/ChildMode').default, // Children mode: the account's own switch (childMode.ts)
 } as const;
@@ -103,9 +92,9 @@ export type RootStackParamList = {
   // `first`: somebody new's one page before their first Home (useFirstStop.ts)
   Taste: {first?: boolean} | undefined;
   Wrapped: undefined;
-  // [household] "From people you know" — Show all (`tab`: which one opens)
+  // "From people you know" — Show all (`tab`: which one opens)
   Household: {tab?: 'forYou' | 'sent'} | undefined;
-  // [group-pick] "What do we watch tonight?" — `code`: join that session as the room's screen
+  // "What do we watch tonight?" `code`: join that session as the room's screen
   GroupPick: {code?: string} | undefined;
   // the Calendar (calendar.ts): what is coming up and just out for this person's list
   Calendar: undefined;
@@ -119,7 +108,7 @@ export type RootStackParamList = {
   // page opens on them.
   // `ahead`: the page was made before the press (pageAhead.ts).
   Detail: {item: HeroItem; save?: boolean; versions?: boolean; ahead?: number};
-  // [franchise] a franchise's titles in order (Watch in order)
+  // a franchise's titles in order (Watch in order)
   Franchise: {id: string; name?: string};
   // `stream` is set for torrent playback (playBest.ts streamPlayItem); library
   // items pass only id + title and the player fetches /api/item.
@@ -130,9 +119,8 @@ export type RootStackParamList = {
   // library record may only know "Episode 1").
   // `lastTouch`: when the remote was last touched, carried over by a film that started by itself ("Still
   // watching?", playerRules.ts). `sleepAt`: when it is to stop, chosen in the film before; `rate`: its speed.
-  // [phone-remote] `remote`: opened by "Play on TV" — where to start (`position`, s) and the
-  // remote's subtitle / audio language ('off' | a code; absent = the TV's own default);
-  // remote/playItem.ts makes it, Player.tsx applies it. [/phone-remote]
+  // `remote`: opened by "Play on TV": where to start (`position`, s) and the remote's subtitle / audio
+  // language ('off' | a code; absent = the TV's own default); remote/playItem.ts makes it, Player.tsx applies it.
   Player: {id: string; title: string; epTitle?: string; stream?: TorrentPlayItem; restart?: boolean; party?: string; lastTouch?: number; sleepAt?: number | 'end'; rate?: number; remote?: {position?: number; subLang?: string | null; subKey?: string | null; audioLang?: string | null; audioIdx?: number}};
 };
 
@@ -166,11 +154,8 @@ export default function AppNavigator() {
           if (r) routeStarted(`tv:${r.name.toLowerCase()}`, r.key);
           frameScreen((r?.name || 'home').toLowerCase());
         }}
-        // Usage stats: which screen was opened, and HOW LONG IT TOOK TO SHOW
-        // ITS CONTENT — routeTiming.ts starts the clock here and the screen
-        // stops it when its content is on (the website's `route` event). This
-        // used to send the time spent on the PREVIOUS screen under the new
-        // screen's name, which the admin page read as a load time (audit X5).
+      // Usage stats: which screen was opened, and how long it took to show its content: routeTiming.ts starts
+      // the clock here and the screen stops it when its content is on (the website's `route` event).
         onStateChange={() => {
           const r = navRef.getCurrentRoute();
           if (!r || r.key === onShow.current) return; // (a page was made ahead, or its words were used up)
@@ -179,7 +164,7 @@ export default function AppNavigator() {
           const name = r.name === 'Browse' && p?.kind ? `${r.name}/${p.kind}` : r.name;
           routeStarted(`tv:${name.toLowerCase()}`, r.key);
           frameScreen(r.name.toLowerCase());
-          trailScreen('tv', r); // [report trail]
+          trailScreen('tv', r);
           if (r.name === 'Player') setTimeout(dropPageAhead, FILM_ON_MS);
         }}>
         <Stack.Navigator

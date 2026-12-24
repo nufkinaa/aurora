@@ -9,24 +9,16 @@ import com.facebook.react.bridge.ReadableArray
 import com.facebook.react.modules.core.PermissionAwareActivity
 
 /**
- * Aurora on the TV's own home screen (elia, 2026-10-08: "like Disney+ does").
+ * Aurora on the TV's own home screen: two things the launcher lets any app publish through the TV provider.
  *
- * Two things the launcher lets any app publish through the TV provider:
+ *   Watch Next: the launcher's "Continue watching" row. What was stopped in the middle, with its picture and how far
+ *   in it is.
+ *   A preview channel: a row of Aurora's own ("Recommended on Aurora"). The classic Android TV home shows it once
+ *   enabled; the Google TV home mostly reserves such rows for partner apps.
  *
- *   Watch Next — the launcher's "Continue watching" row. What the viewer
- *   stopped in the middle of, with its picture and how far in they are.
- *
- *   A preview channel — a row of Aurora's own ("Recommended on Aurora").
- *   The classic Android TV home shows it once enabled; the Google TV home
- *   mostly reserves such rows for partner apps, so it may not appear there.
- *
- * Every entry carries an `aurora://open?...` link that opens the app on that
- * title (the JS side reads it — homeScreen.ts). Each call says the whole list;
- * the JS side only calls when it has changed.
- *
- * This class is only the bridge. The writing itself lives in HomeScreenRows,
- * shared with the background job (HomeScreenJob) that keeps the rows fresh
- * while the app is closed.
+ * Every entry carries an `aurora://open?...` link that opens the app on that title (homeScreen.ts). Each call says the
+ * whole list, and only when it has changed. This class is only the bridge: the writing lives in HomeScreenRows, shared
+ * with the background job (HomeScreenJob) that keeps the rows fresh while the app is closed.
  */
 class HomeScreenModule(private val ctx: ReactApplicationContext) : ReactContextBaseJavaModule(ctx) {
   override fun getName() = "AuroraHomeScreen"

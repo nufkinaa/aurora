@@ -9,21 +9,18 @@ import theme from '../theme';
 const {cardAura, colors, radius} = theme;
 const AGAIN_MS = 1500; // (as a card: CardImageLadder.kt)
 
-export default function Pic({title, uri, width, focus, edgeLeft, onPress, onLongPress, onFocusChange, children, label, uiId, ref}: {
+export default function Pic({title, uri, width, focus, onPress, onFocusChange, children, label, uiId}: {
   title: string;
   uri?: string | null;
   width: number;
   focus?: boolean;
-  edgeLeft?: boolean;
   onPress: () => void;
-  onLongPress?: () => void;
   onFocusChange?: (focused: boolean) => void;
   // Over the picture.
   children?: React.ReactNode;
   // What is read out, when it is more than the title.
   label?: string;
-  uiId?: string; // [analytics]
-  ref?: React.Ref<unknown>;
+  uiId?: string;
 }) {
   const src = artSrc(uri, width).src;
   // The address that did not come (the server was still fetching it): it is asked for once more.
@@ -31,16 +28,13 @@ export default function Pic({title, uri, width, focus, edgeLeft, onPress, onLong
   const again = !!src && late === src.uri;
   return (
     <Focusable
-      ref={ref as never}
       uiId={uiId}
       scaleTo={1.055}
       shadow={cardAura.shadow}
       hasTVPreferredFocus={focus}
-      edgeLeft={edgeLeft}
       accessibilityLabel={label || title}
       onFocusChange={onFocusChange}
       onPress={onPress}
-      onLongPress={onLongPress}
       style={[styles.pic, {width, height: Math.round(width * 1.5)}]}>
       {/* (the name stands under the picture until it is there) */}
       <Text style={styles.name} numberOfLines={4}>

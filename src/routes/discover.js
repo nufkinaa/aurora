@@ -4,6 +4,7 @@ const express = require("express");
 const discover = require("../media/discover");
 const imdb = require("../media/imdb");
 const artahead = require("../media/artahead");
+const { scored } = require("../media/scores");
 
 const router = express.Router();
 
@@ -66,14 +67,14 @@ router.get("/api/imdb-for", async (req, res) => {
 router.get("/api/discover/meta/:type/:id", async (req, res) => {
   const { type, id } = req.params;
   try {
-    if (req.query.ahead) return res.json(discover.metaCached(type, id));
+    if (req.query.ahead) return res.json(scored(discover.metaCached(type, id)));
     artahead.title(type, id, req);
     const meta = await discover.meta(type, id, { waiting: true });
     if (meta.seasons) setImmediate(() => { // (once the words are on their way)
       const s = require("../lib/authz").sessionFor(req);
       artahead.episodes(meta, req, (season, episode) => !!s && !!require("../profiles").getTitleRow(s.profile.id, `${id}:${season}:${episode}`));
     });
-    res.json(meta);
+    res.json(scored(meta));
   } catch (err) {
     res.status(502).json({ error: err.message });
   }
@@ -103,7 +104,7 @@ router.get("/api/discover/similar/:type/:id", async (req, res) => {
     if (profileId) {
       try { out = require("../media/recs").personaliseSimilar(items, profileId, { limit: similar.SHOW_MAX }); } catch {}
     }
-    res.json({ items: out.items, source: row.source, ...(out.personalised ? { personalised: true } : {}) });
+    res.json({ items: out.items.map(scored), source: row.source, ...(out.personalised ? { personalised: true } : {}) });
   } catch {
     res.json({ items: [] });
   }
@@ -137,7 +138,8 @@ router.get("/api/discover/collection/:type/:id", async (req, res) => {
     const id = String(req.params.id || "");
     if (!/^tt\d{4,12}$/.test(id)) return res.json({ collection: null, director: null, creator: null, network: null });
     const similar = require("../media/similar");
-    res.json(await similar.collection(type, id, parseInt(req.query.tmdbId, 10) || null));
+    const shelves = await similar.collection(type, id, parseInt(req.query.tmdbId, 10) || null);
+    res.json(Object.fromEntries(Object.entries(shelves).map(([name, shelf]) => [name, shelf && { ...shelf, items: shelf.items.map(scored) }])));
   } catch {
     res.json({ collection: null, director: null, creator: null, network: null });
   }

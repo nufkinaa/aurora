@@ -3,11 +3,11 @@
 // report sent. The Toasts component in components/Overlays.tsx draws them.
 import {useEffect, useState} from 'react';
 import {isPhone} from './formFactor';
-import {trail} from './trail'; // [report trail] the words of every toast shown
+import {trail} from './trail'; // the words of every toast shown
 
 // `action`: one press on the toast itself (the phone's Undo after a Remove — the TV draws
 // toasts without it: components/UndoBtn.tsx)
-export type ToastAction = {label: string; onPress: () => void};
+type ToastAction = {label: string; onPress: () => void};
 /** How long an Undo stands. (With the remote it is a press to get to and a press to do it: UndoBtn.) */
 export const UNDO_MS = isPhone() ? 5200 : 9000;
 export type UndoOf = {undo: () => void};

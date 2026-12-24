@@ -1,44 +1,26 @@
-// Aurora — boot, for the TV app (App.tsx) and the phone app (src/phone/PhoneApp.tsx).
-// The stages and every rule below are the SAME for both; what each draws for
-// a stage is handed in (`ui`, RootUi below), so the phone app never carries
-// a TV screen and the TV app never a phone one. (Was App.tsx, moved as it was
-// for the phone app.)
+// Aurora's boot, for the TV app (App.tsx) and the phone app (src/phone/PhoneApp.tsx). The stages and the
+// rules are the same for both; what each draws for a stage is handed in (`ui`, RootUi below), so neither app
+// carries the other's screens.
 //
 //   loading → find the server, restore the session
 //   offline → neither address answered; it keeps looking by itself, and Retry looks at once
 //   gate    → have a server, need a profile
 //   home    → have both
-//   reset   → signed in, and the admin asked for a new password first. THIS
-//             ONE BLOCKS: the only ways off it are a new password or signing
-//             out; Back does nothing, and it comes up again at the next
-//             launch (storage.ts `aurora.mustReset`) and whenever the server
-//             refuses a request with {passwordResetRequired:true}.
+//   reset   → signed in, and the admin asked for a new password first. This one blocks: the only ways off
+//             it are a new password or signing out, and it comes up again at the next launch and whenever
+//             the server refuses a request with {passwordResetRequired:true}.
 //   banned  → the admin banned this address; nothing reconnects by itself
 //
-// LOSING THE SIGN-IN WHILE THE APP IS OPEN — an admin's kick, "Sign out
-// everywhere else" pressed on another device — is answered the way the
-// website answers it (public/js/session.js): say why, then start over from
-// boot, which already knows where a TV without a sign-in belongs (the sign-in
-// screen when the server requires one, the profile wall otherwise — or
-// straight back in, when nothing this TV holds was actually revoked).
+// Losing the sign-in while the app is open (an admin's kick, "Sign out everywhere else" on another device):
+// say why, then start over from boot, which knows where a device without a sign-in belongs.
 //
-// EVERY PROFILE CHANGE EMPTIES WHAT WAS HELD IN MEMORY FOR THE LAST PROFILE
-// (profileScope.ts clearProfileCaches): leaving a profile, entering one,
-// signing out, being signed out.
+// Every profile change empties what was held in memory for the last one (profileScope.ts).
 //
-// CHILDREN MODE (2026-11-11, childMode.ts) going on or off for the account
-// this app is in — here, on another device (the socket), or as an answer
-// says — is treated the same way: the profile's lists are someone else's
-// now. The kids lock follows, everything held is dropped, the app starts
-// again from Home (Main is remounted) and a toast says why.
+// Children mode (childMode.ts) going on or off for this account, here, on another device or as an answer
+// says, is treated the same way: the lists are someone else's now. The kids lock follows, everything held is
+// dropped, the app starts again from Home (Main is remounted) and a toast says why.
 //
-// THE VIEWER IS NEVER ASKED WHERE THE SERVER IS. Two addresses live in
-// api.ts's SERVER_CANDIDATES and are tried in that order (src/serverPick.ts):
-// nufurora.com first, and the house server only when nufurora.com does not
-// answer — for this run; the next launch, and every Retry, starts at the first
-// address again. The setup screen that used to ask is deleted.
-//
-// WHILE THE PING IS OUT, the server of last time is taken at its word: what the boot asks about the
+// While the ping is out, the server of last time is taken at its word: what the boot asks about the
 // sign-in is asked beside the ping, and Home is made from this box's copy, hidden (React's Activity: made,
 // but nothing in it runs or asks). When the ping and the sign-in are fine, it only has to be shown; when
 // anything is otherwise (another server, another sign-in mode, a kids limit), it is all done again.
@@ -144,7 +126,7 @@ const Made = ({done}: {done: () => void}) => {
 type Stage = 'loading' | 'offline' | 'gate' | 'login' | 'home' | 'reset' | 'banned';
 // What a sign-in says beside the profile and its token: the admin wants a new
 // password picked (`typed` is the password just entered, when one was).
-export type SignInExtra = {mustReset?: boolean; typed?: string | null};
+type SignInExtra = {mustReset?: boolean; typed?: string | null};
 
 export default function AppRoot({ui}: {ui: RootUi}) {
   // A new run of the root (a new Activity — Back from Home ends one but keeps
@@ -195,9 +177,8 @@ export default function AppRoot({ui}: {ui: RootUi}) {
   // their own order and the one that answers is saved (resolveServer). Only
   // when none answers does the offline state appear.
   useEffect(() => {
-    // Cancellation guard: two Retry presses used to run two boots in parallel,
-    // and the slower one's `offline` verdict could land AFTER the faster one
-    // had already reached home.
+    // Two Retry presses would run two boots in parallel, and the slower one's `offline` could land after the
+    // faster one had reached home.
     let alive = true;
     // (looked for by itself, the waiting page stays up until it is found)
     const byItself = quiet.current;
@@ -284,7 +265,7 @@ export default function AppRoot({ui}: {ui: RootUi}) {
       const mode = getAuthMode(); // captured by the ping that found the server
       const says = saidBy(live);
       if (says) {
-        const now = {url: live, authMode: says.authMode, imgBlur: says.imgBlur, hosts: says.hosts};
+        const now = {url: live, authMode: says.authMode, hosts: says.hosts};
         if (JSON.stringify(now) !== JSON.stringify(said)) saveSaid(now);
       }
       // What was asked beside the ping counts when it was this server and this sign-in mode, and it said yes or
@@ -297,15 +278,10 @@ export default function AppRoot({ui}: {ui: RootUi}) {
               return ask();
             })
           : ask();
-      // THE FORCED RESET SURVIVES A RELAUNCH — because the SERVER says so
-      // (lib/resetgate.js): the credentials this TV holds are restricted until
-      // a new password is saved, /api/me answers {passwordResetRequired,
-      // resetProfile} and everything else is refused with
-      // {passwordResetRequired:true}. That answer is what lands the TV on the
-      // new-password screen. The note this box kept (`owed`, from before the
-      // server enforced it) decides nothing any more — a password changed on
-      // the phone must not be asked for again here — and is dropped once the
-      // server lets the profile in.
+      // The forced reset survives a relaunch because the server says so (lib/resetgate.js): until a new
+      // password is saved, /api/me answers {passwordResetRequired, resetProfile} and everything else is
+      // refused. The note this box kept (`owed`) decides nothing (the password may have been changed on the
+      // phone) and is dropped once the server lets the profile in.
       // What is known now is said in one go with the page it is for: drawing this root while the hidden Home is
       // made throws away what there is of it, and it is begun again.
       const land = async (now: Session, forced = false) => {
@@ -388,11 +364,8 @@ export default function AppRoot({ui}: {ui: RootUi}) {
         return;
       }
 
-      // Validate the remembered profile session. Unlock tokens live in server
-      // RAM, so after a server restart the saved token is silently dead — the
-      // app then "worked" but got the NON-personalized home (no My List, no
-      // Continue Watching, stream rows missing). Catch that here and drop to
-      // the gate instead so the user re-enters the profile properly.
+      // Unlock tokens live in the server's memory: after its restart the saved one is silently dead, and
+      // Home would come without anything personal. Found out here, it leads to the wall instead.
       if (s.profileId) {
         try {
           const pid = s.profileId;
@@ -447,20 +420,14 @@ export default function AppRoot({ui}: {ui: RootUi}) {
         }
       }
 
-      // Said BEFORE the screens mount (their first requests go out from their
-      // own effects, which run ahead of any effect here): every request from
-      // now on names the profile — see setActiveProfile in api.ts. This is the
-      // path a kids profile takes after a server restart: its unlock token is
-      // dead, the profile needs none to open, and the name alone keeps the
-      // server filtering.
+      // Said before the screens mount (their first requests go out from their own effects, which run ahead of
+      // any effect here): every request from now on names the profile. After a server restart that name alone
+      // keeps the server filtering for a children's profile, whose unlock token is dead.
       setActiveProfile(s.profileId);
       if (s.profileId) console.log('[kids] boot: back in profile', s.profileId, '(X-Profile set)');
-      // A HOUSE WITH ONE PROFILE AND NO PASSWORD ON IT has nothing to choose:
-      // straight in, as the website does at start (public/js/main.js — a lone
-      // profile, not admin-locked, no password). Only here, at start: after
-      // "Switch profile" the wall is what was asked for. Anything short of a
-      // clean unlock (the household PIN is wanted, the server refuses, no
-      // answer) leaves it to the wall, which fails closed as before.
+      // One profile and no password on it: nothing to choose, straight in, as the website does
+      // (public/js/main.js). Only at start: after "Switch profile" the wall is what was asked for. Anything
+      // short of a clean unlock (the household PIN, a refusal, no answer) leaves it to the wall.
       if (!s.profileId) {
         try {
           const list = await api.profiles();
@@ -565,11 +532,9 @@ export default function AppRoot({ui}: {ui: RootUi}) {
     setLocal(s => ({...s, profileId: null, token: null, session: null}));
     setStage(getAuthMode() === 'closed' ? 'login' : 'gate');
   };
-  // The server refused a request until a new password is set (a forced reset
-  // made while this TV was in the app): the screen goes up over whatever was
-  // on. The TV holds no typed password here, so the screen asks for it.
-  // Said two ways: a refused request (401 {passwordResetRequired, profileId})
-  // and the socket's own {type: "password_reset_required", profileId}.
+  // The server refuses everything until a new password is set (a forced reset made while the app was open):
+  // the screen goes up over whatever was on. Said two ways: a refused request (401 {passwordResetRequired,
+  // profileId}) and the socket's own {type: "password_reset_required", profileId}.
   useEffect(() => {
     const raise = (whose: string | null) => {
       const pid = profileRef.current;
@@ -590,11 +555,8 @@ export default function AppRoot({ui}: {ui: RootUi}) {
     };
   }, []);
 
-  // THE SIGN-IN WAS TAKEN AWAY (or may have been): say why and start over
-  // from boot. Boot validates what this TV still holds — a dead session is
-  // forgotten, a dead token means the wall — and lands where the TV belongs.
-  // Nothing loops: the socket is not reconnected by itself after a kick
-  // (realtime.ts `halted`); only the boot that follows opens a new one.
+  // The sign-in was taken away, or may have been: say why and start over from boot, which validates what is
+  // still held. Nothing loops: after a kick the socket does not reconnect by itself (realtime.ts `halted`).
   const leaveFor = (why: string) => {
     setNotice(why);
     showToast(why, 8000); // seen if boot lands straight back in the app
@@ -665,19 +627,11 @@ export default function AppRoot({ui}: {ui: RootUi}) {
     if (stage === 'home' && session.profileId) sendRefused(session.profileId);
   }, [stage, session.profileId]);
 
-  // The wall answered 401 {signinRequired:true} mid-session — the mode was
-  // flipped to closed, or this session was revoked. Credentials are dead:
-  // clear them and show the login screen. Registered once; api.ts debounces.
-  //
-  // `signedOut` (server 1.6.91): the credential this TV presented was ended
-  // by the admin (a kick, a forced reset) — said in EVERY sign-in mode. The
-  // TV goes where a signed-out TV belongs: the profile wall while the house
-  // is open / in transition, the sign-in screen when it is closed.
-  //
-  // (A must-reset refusal never arrives here: api.ts reads
-  // passwordResetRequired first. And on the new-password screen a plain
-  // "sign in first" is not a reason to throw away the credentials that
-  // screen saves with — only a real sign-out is.)
+  // 401 {signinRequired:true} while the app is open: the credentials are dead, so they are cleared and the
+  // sign-in shown. `signedOut`: the admin ended this sign-in, said in every sign-in mode; then it goes where
+  // a signed-out device belongs, the wall while the house is open, the sign-in screen when it is closed.
+  // (On the new-password screen a plain "sign in first" is no reason to throw away the credentials that
+  // screen saves with; only a real sign-out is.)
   useEffect(() => {
     onSigninRequired(({signedOut}) => {
       // (nor over a film that plays from this phone: the next look for the server settles it)
@@ -794,18 +748,12 @@ export default function AppRoot({ui}: {ui: RootUi}) {
     await clearProfile();
     // Two frames, so that whatever those lines changed on the page is drawn before the page goes. A view
     // that moves to another parent in the frame its screen is taken away closes the whole app
-    // ("The specified child already has a parent", the phone's Switch profile, 2026-12-23).
+    // ("The specified child already has a parent").
     await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
-    // Deliberately NOT setToken(null) here: the navigator is still mounted at
-    // this point, and the Player's unmount cleanup saves the current playback
-    // position — clearing the api token first made that final save go out
-    // without X-Profile-Token, a silent 403 on any protected profile, so
-    // switching profiles mid-film lost your place. The effect below clears the
-    // token AFTER the stage change has committed (and the unmount saves have
-    // been dispatched with the old token).
-    // In CLOSED mode there is no picker — switching profile means switching
-    // ACCOUNT, so it is a real sign-out: revoke the session server-side
-    // (best-effort) and forget it, then show the login screen.
+    // Not setToken(null) here: the navigator is still mounted, and the player saves its place as it goes;
+    // without the token that save would be refused on a protected profile. The effect below clears it after
+    // the stage has changed.
+    // On a closed server there is no picker: switching profile is switching account, a real sign-out.
     if (getAuthMode() === 'closed') {
       api.logout().catch(() => {});
       setSession(null);

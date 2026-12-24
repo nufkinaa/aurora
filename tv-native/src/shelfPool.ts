@@ -39,7 +39,7 @@ export function assignSlots(prev: Slots, want: readonly string[], here: string |
 export const handOver = (slots: Slots, from: string, to: string): (string | null)[] => slots.map(k => (k === from ? to : k === to ? from : k));
 
 /** What a shelf keeps between two drawings. `had`: the title focus came to last. */
-export type Pool = {keys: readonly string[]; slots: Slots; had: string | null | undefined};
+type Pool = {keys: readonly string[]; slots: Slots; had: string | null | undefined};
 export const newPool = (): Pool => ({keys: [], slots: [], had: null});
 /** Which card of the shelf each slot shows (-1: none), with the cards [from, to) mounted and focus on card `at`. */
 export function dealSlots(pool: Pool, keys: readonly string[], from: number, to: number, at: number): number[] {

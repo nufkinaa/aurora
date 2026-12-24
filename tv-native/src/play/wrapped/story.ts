@@ -59,7 +59,7 @@ export type Story = {
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 export const count = (n: number) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-export const many = (n: number, one: string, more = `${one}s`) => `${count(n)} ${n === 1 ? one : more}`;
+export const many = (n: number, one: string) => `${count(n)} ${one}${n === 1 ? '' : 's'}`;
 /** "November 3", from a day or a moment. */
 export const day = (when: string | number | null | undefined): string => {
   if (when == null || when === '') return '';
@@ -222,7 +222,7 @@ const scaled = (list: number[] | undefined, n: number): number[] => {
 // The light is the person's own day: noon at both ends, midnight in the middle, every hour as high as it was
 // watched. (An old server sends no hours: a quiet evening then.)
 const EVENING = [6, 3, 1, 0, 0, 0, 0, 0, 0, 1, 1, 1, 2, 2, 2, 2, 3, 4, 6, 8, 10, 10, 9, 8];
-export type Ray = {at: number; tall: number; light: number; colour: string};
+type Ray = {at: number; tall: number; light: number; colour: string};
 export const raysOf = (byHour: number[] | undefined, n = 64): Ray[] => {
   const hours = (byHour || []).some(Boolean) ? (byHour as number[]) : EVENING;
   const max = Math.max(...hours);

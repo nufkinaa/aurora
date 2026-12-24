@@ -13,7 +13,7 @@ import {addedLine, GroupCard, GroupSession, GroupVerdict, seenLine, unanswered} 
 import {cardFacts, verdictForKey} from '../groupPickTv';
 import {ltr} from '../householdRecs';
 import {EASE_IN, tween, useCalm, useValue} from '../play/anim';
-import {uiHit} from '../telemetry'; // [analytics]
+import {uiHit} from '../telemetry';
 import theme from '../theme';
 import {showToast} from '../toast';
 
@@ -86,7 +86,7 @@ export default function VoteDeck({s, receivedAt, canUndo, quiet, onVote, onUndo,
   const [thrown, setThrown] = useState<{card: GroupCard; verdict: GroupVerdict} | null>(null);
   const answer = useCallback(
     (c: GroupCard, verdict: GroupVerdict) => {
-      uiHit(verdict === 'yes' ? 'group.yes' : verdict === 'no' ? 'group.no' : 'group.maybe'); // [analytics]
+      uiHit(verdict === 'yes' ? 'group.yes' : verdict === 'no' ? 'group.no' : 'group.maybe');
       setThrown({card: c, verdict});
       onFlying(true);
       onVote(c, verdict);

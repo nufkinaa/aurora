@@ -93,7 +93,6 @@ class PhoneUpdaterModule(private val ctx: ReactApplicationContext) : ReactContex
     return hashMapOf(
       "versionName" to (p?.versionName ?: ""),
       "versionCode" to (p?.let { codeOf(it).toDouble() } ?: 0.0),
-      "sdk" to Build.VERSION.SDK_INT,
     )
   }
 

@@ -25,13 +25,4 @@ class RowAim {
 
   /** Where the shelf rests with that card, as it is measured now: null until one had the focus. */
   fun rest(): Double? = if (at < 0 || !(step > 0)) null else RowMath.slideTarget(at, step, lead, most)
-
-  fun reset() {
-    step = 0.0
-    lead = 1
-    contentLeft = 0.0
-    count = 0
-    most = Int.MAX_VALUE
-    at = -1
-  }
 }

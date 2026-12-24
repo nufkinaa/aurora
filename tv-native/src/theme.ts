@@ -11,9 +11,7 @@ export const colors = {
   rim: "rgba(255,255,255,0.12)",
   // dark glass, over a picture or over the page: never a blur, a TV cannot afford one
   surface: "rgba(20,18,36,0.86)",
-  surfaceHover: "rgba(40,37,66,0.92)",
   line: "rgba(226,222,255,0.12)",
-  glass: "rgba(12,12,22,0.94)",
   text: "#f4f3fa",
   textDim: "#bdbbcf",
   textFaint: "#9492a8",
@@ -26,9 +24,6 @@ export const colors = {
   bad: "#ff6f7d",
   focusRing: "#ffffff",
   star: "#ffd37a",
-  // Film and series, on rows that mix the two.
-  kindFilm: "#ffd37a",
-  kindSeries: "#8fd9f0",
   black: "#000000",
   white: "#ffffff",
 };
@@ -40,11 +35,11 @@ export const track = {
   stops: [0, 0.35, 0.62, 1],
 };
 
-export const radius = { s: 8, m: 12, l: 20, pill: 999 };
+const radius = { s: 8, m: 12, l: 20, pill: 999 };
 
 // Nothing smaller: the faint text colour is below AA contrast at any size, so what is less important is
 // told by colour, not size.
-export const fontSize = {
+const fontSize = {
   hero: 48,
   title: 27,
   row: 20,
@@ -79,7 +74,7 @@ const nav = {
 };
 
 // The site's curve (--ease) and its two times, plus the slides of shelves and of Home's column.
-export const motion = {
+const motion = {
   ease: [0.2, 0.7, 0.2, 1] as const,
   fast: 160,
   med: 280,
@@ -105,7 +100,7 @@ export const onPicture = {textShadowColor: 'rgba(3,3,10,0.8)', textShadowOffset:
 export const cardAura = {shadow: '0 18px 36px rgba(0,0,0,0.6)'};
 
 // The ground of a card without a picture, top to bottom.
-export const card = {tile: ["#1b1930", "#100f1c"]};
+const card = {tile: ["#1b1930", "#100f1c"]};
 
 // What a clipping container must leave around a focused card (its scale and shadow). Too much costs
 // some height; too little cuts the ring. Nothing sideways: a clipped dark shadow does not show.

@@ -13,10 +13,8 @@
 //      a short pause, and ONE more ask. The catalogue's late answer is kept
 //      on the server (lib/upstream.js), so this is usually the one that finds
 //      it.
-//   4. settled: the cards, or what to say — and a failure is said as a
-//      failure ("The catalogue didn't answer", with a button),
-//      never as "No results" (2026-10-26: "La Cocina" said "not found" until
-//      Search was left and opened again).
+//   4. settled: the cards, or what to say; a failure is said as a failure ("The catalogue didn't answer",
+//      with a button), never as "No results".
 
 const RETRY_AFTER_MS = 1500; // the pause before the one retry
 const STILL_AFTER_MS = 3000; // "Searching the catalogue…" → "Still searching…"

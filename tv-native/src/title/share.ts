@@ -2,8 +2,9 @@
 // stands first, then who might love it (the server's guess), then everyone by name.
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {api, HouseholdPerson} from '../api';
+import {sharedLately} from '../askIn';
 import {householdChanged} from '../householdLive';
-import {keepPickable, lately, ltr, pickerOrder, sendStatus, sendTitle, sendToast, titleKey, TitleLike, titleType, togglePick, toSend, typedNote, WORDS} from '../householdRecs';
+import {keepPickable, ltr, pickerOrder, sendStatus, sendTitle, sendToast, titleKey, TitleLike, titleType, togglePick, toSend, typedNote, WORDS} from '../householdRecs';
 import {rootNav} from '../rootNav';
 import {showToast} from '../toast';
 import {track} from '../usage';
@@ -45,7 +46,7 @@ export function useShare(title: TitleLike, imdbId: string | null | undefined, cl
     let live = true;
     Promise.all([
       load(),
-      Promise.all([api.household(profileId), api.householdSent(profileId)]).then(([got, sent]) => lately(got.items || [], sent.items || []), () => new Map<string, number>()),
+      sharedLately(profileId),
     ]).then(
       ([list, at]) => {
         if (!live) return;

@@ -140,3 +140,13 @@ test('nothing new: nothing is written', async () => {
   await home(rows);
   expect([mockNext.mock.calls.length, mockRow.mock.calls.length]).toEqual([1, 1]);
 });
+
+test('Continue watching says when each title was watched: the TV sorts every app’s titles by it', async () => {
+  await home(rowsOf([film('a', {progress: {position: 60, duration: 600, updatedAt: 1760000001000}}), {id: 'b', showId: 's', showTitle: 'B', title: 'Two', season: 1, episode: 2, progress: null, upNext: true}]));
+  expect(mockNext.mock.calls[0][0].map((e: Any) => e.at)).toEqual([1760000001000, 0]);
+});
+
+test('an episode that is up next and not here says so: its show opens by its id, not by a search of every show', async () => {
+  await home(rowsOf([{id: 'stream|tt1|1|4', source: 'stream', type: 'show', imdbId: 'tt1', showId: 'abc', title: 'Silo', season: 1, episode: 4, progress: null, upNext: true, away: true}]));
+  for (const e of [mockNext.mock.calls[0][0][0], mockRow.mock.calls[0][1][0]]) expect(JSON.parse(decodeURIComponent(e.link.split('&d=')[1]))).toMatchObject({showId: 'abc', away: true});
+});

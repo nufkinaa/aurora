@@ -1,38 +1,23 @@
-// Home's last answer, kept on the box, so the next launch paints Home at once.
+// Home's last answer, kept on the box, so the next launch paints Home at once: from what the server said last
+// time, with pictures that are still in Fresco's cache, while the new answer is asked for. That one is merged
+// in by homeMerge.ts's rule (nothing on screen moves).
 //
-// elia, 2026-10-19: a faster first screen, "but not a whole change of
-// everything when the user is seeing this". Boot still finds the server and
-// checks the profile as it always did (App.tsx); what no longer waits is
-// Home itself: the moment the profile is confirmed, Home is drawn from the
-// answer the server gave last time — and its pictures, which are still in
-// Fresco's disk cache under the same addresses — while the new answer is
-// asked for. The new answer is merged in by homeMerge.ts's rule (nothing on
-// screen moves).
+// What is kept, per profile: the answer's text as the server sent it (its blur-up placeholders included),
+// when it came, from which server, and whom it was filtered for (`audience`: "all", or "kids:<age>"; api.ts
+// audienceOf).
 //
-// WHAT IS KEPT, per profile: the answer's text as the server sent it (its
-// blur-up placeholders included), when it came, from which server, and whom
-// it was filtered for (`audience`: "all", or "kids:<age>" — the server says
-// so on every answer it filters, X-Aurora-Kids; api.ts audienceOf).
+// It is painted (`usable`) only when
+//   - it is this profile's (the key and the record both say so) and from this server;
+//   - it is at most a day old;
+//   - its audience is the one this profile has now. What the server said this run decides; with nothing said
+//     yet, the kids lock on the box does (storage.ts): locked to this profile → only its kids answer; locked
+//     to another → nothing; no lock → only an unfiltered one. When the new answer arrives filtered differently
+//     from what was painted, Home takes it whole. A children's profile is never shown a grown-up's shelves.
 //
-// WHEN IT IS PAINTED — all of these, or the screen waits for the server as
-// it did before (`usable`):
-//   - it is THIS profile's (the key and the record both say so) and from
-//     THIS server;
-//   - it is at most a day old (a box switched on after a weekend starts
-//     from the skeleton: two-day-old shelves are not "the last session");
-//   - its audience is the one this profile has NOW. What the server said
-//     this run decides (the profile's first answers at boot carry the
-//     header); with nothing said yet, the kids lock on the box does
-//     (storage.ts): locked to this profile → only its kids answer; locked to
-//     another → nothing; no lock → only an unfiltered one. And when the new
-//     answer arrives filtered differently from what was painted, Home takes
-//     it whole, merge or no merge (Home.tsx). A kids profile is never shown
-//     a grown-up's shelves from here.
+// At most four profiles are kept (the oldest goes); a profile change empties the copy held in memory
+// (profileScope.ts), never the box's.
 //
-// At most four profiles are kept (the oldest goes); a profile change empties
-// the copy held in memory (profileScope.ts), never the box's.
-//
-// "The last answer" is the last one of ANY run: Back from Home closes the app but this module lives on
+// "The last answer" is the last one of any run: Back from Home closes the app but this module lives on
 // (the next start is a new Activity in the same process), so what is in memory moves with every answer
 // (`keepSnapshot`), and what is on the box is written before the app is left.
 import {AppState} from 'react-native';
@@ -43,9 +28,8 @@ import {registerProfileCache} from './profileScope';
 import {loadKidsLock} from './storage';
 
 export const SNAPSHOT_MAX_AGE_MS = 24 * 3600 * 1000;
-// /api/home?slim=1 is ~240 KB for a household profile (2026-10-19); one entry
-// in Android's AsyncStorage is safe well past that, and a bigger answer is
-// simply not kept.
+// /api/home?slim=1 is ~240 KB for a household profile; one entry in Android's AsyncStorage is safe well past
+// that, and a bigger answer is simply not kept.
 export const SNAPSHOT_MAX_CHARS = 1500 * 1024;
 export const SNAPSHOT_MAX_KEPT = 4;
 

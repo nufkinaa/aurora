@@ -3,9 +3,9 @@
 // Google's answer and an emailed reset link arrive as links (links.ts), also into an app that was closed.
 import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {AppState, Keyboard, StyleSheet, TextInput, View} from 'react-native';
-import Svg, {Path} from 'react-native-svg';
 import {api, ApiError, GoogleOutcome, Profile, ResetOptions} from '../../api';
 import {adminWord, googleNext, refusalWords, WORDS} from '../../authFlow';
+import GoogleG from '../../components/GoogleG';
 import Btn from '../ui/Btn';
 import {linkHosts, onAuthLink} from '../links';
 import {parseGoogleAuth, parsePhoneLink} from '../linkParse';
@@ -145,7 +145,7 @@ export default function AuthDoor({onSignedIn, start = 'signin', profile = null, 
   }, [link]);
 
   const googleButton = (intent: GoogleIntent) =>
-    way ? <Btn mark={<GoogleG />} label="Continue with Google" uiId={intent === 'signup' ? 'phone.auth.google.signup' : 'phone.auth.google'} busy={leaving} onPress={() => google(intent)} style={s.google} /> : null;
+    way ? <Btn mark={<GoogleG size={20} />} label="Continue with Google" uiId={intent === 'signup' ? 'phone.auth.google.signup' : 'phone.auth.google'} busy={leaving} onPress={() => google(intent)} style={s.google} /> : null;
 
   // ---- signing in ----
   const signIn = async (who: string, password: string) => {
@@ -268,16 +268,6 @@ export default function AuthDoor({onSignedIn, start = 'signin', profile = null, 
 }
 
 const HIDDEN = {autoComplete: 'current-password', textContentType: 'password', importantForAutofill: 'yes', focusable: false, caretHidden: true} as const;
-
-// Google's four-colour G (their geometry)
-const GoogleG = () => (
-  <Svg width={20} height={20} viewBox="0 0 48 48">
-    <Path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
-    <Path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
-    <Path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
-    <Path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
-  </Svg>
-);
 
 const s = StyleSheet.create({
   filled: {position: 'absolute', width: 1, height: 1, opacity: 0, overflow: 'hidden'},

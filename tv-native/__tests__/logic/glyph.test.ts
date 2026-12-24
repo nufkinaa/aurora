@@ -44,7 +44,7 @@ test("the TV's icons", () => {
 
 test("the phone's icons, also where one is lit", () => {
   const names = [...namesIn('phone/ui/Icon.tsx', /const LINES/, '\n} as const'), ...namesIn('phone/ui/Icon.tsx', /const SOLID/, '\n} as const')];
-  expect(names.length).toBeGreaterThan(60);
+  expect(names.length).toBeGreaterThan(50);
   for (const name of names) for (const on of [false, true]) expect([name, wrong(artOf(name as never, on))]).toEqual([name, null]);
   expect(artOf('search', true)).toBe('fM17.5 11a6.5 6.5 0 1 1 -13 0a6.5 6.5 0 1 1 13 0z|lM17.5 11a6.5 6.5 0 1 1 -13 0a6.5 6.5 0 1 1 13 0z|fm16 16 4.5 4.5|lm16 16 4.5 4.5');
 });

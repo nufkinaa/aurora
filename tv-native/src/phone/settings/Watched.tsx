@@ -2,7 +2,8 @@
 // Undo is over, or when you leave; "Clear everything" asks once.
 import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {FlatList, StyleSheet, Text, View} from 'react-native';
-import {api, HeroItem, WatchedTitle} from '../../api';
+import {api, WatchedTitle} from '../../api';
+import {watchedItem} from '../../openItem';
 import {openActions} from '../../overlay';
 import {pushScreen} from '../../rootNav';
 import {showToast} from '../../toast';
@@ -18,19 +19,7 @@ import {colors, radius, space, type} from '../theme';
 const UNDO_MS = 6000;
 const PIC = {width: 46, height: 69};
 const factsOf = (one: WatchedTitle) => [one.type === 'show' ? `${one.episodes} episode${one.episodes === 1 ? '' : 's'}` : one.finished ? null : 'Not finished', one.at ? capital(sinceWords(one.at)) : null].filter(Boolean).join(' · ');
-
-/** A line of it as the cards and the title's page know a title. */
-export const itemOf = (one: WatchedTitle) =>
-  ({
-    id: one.libraryId || one.imdbId!,
-    type: one.type,
-    title: one.title || '',
-    cover: one.cover,
-    ...(one.year ? {year: one.year} : {}),
-    ...(one.imdbId ? {imdbId: one.imdbId} : {}),
-    ...(one.libraryId ? {} : {source: 'stream'}),
-  } as HeroItem);
-const open = (one: WatchedTitle) => pushScreen('Detail', {item: itemOf(one)});
+const open = (one: WatchedTitle) => pushScreen('Detail', {item: watchedItem(one)});
 
 type SeenProps = {one: WatchedTitle; onRemove: ((one: WatchedTitle) => void) | null};
 const Seen = React.memo(function Seen({one, onRemove}: SeenProps) {
@@ -39,7 +28,7 @@ const Seen = React.memo(function Seen({one, onRemove}: SeenProps) {
   return (
     <View style={s.line}>
       <Tap flat uiId="settings.history.open" disabled={!known} onPress={() => open(one)} accessibilityRole={known ? 'button' : undefined} accessibilityLabel={`${name}, ${factsOf(one)}`} style={s.go}>
-        <View style={s.pic}><Pic from={posterArt(itemOf(one))} width={PIC.width} name={name || '?'} /></View>
+        <View style={s.pic}><Pic from={posterArt(watchedItem(one))} width={PIC.width} name={name || '?'} /></View>
         <View style={s.words}>
           <Text style={type.name} numberOfLines={2}>
             {name}

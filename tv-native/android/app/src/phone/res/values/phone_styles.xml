@@ -16,10 +16,9 @@
         <item name="android:windowLayoutInDisplayCutoutMode">default</item>
         <item name="colorAccent">#9d8cff</item>
         <item name="android:forceDarkAllowed">false</item>
-        <!-- [auth-round] no grey veil over a whole page: with a hardware keyboard (or keys sent
-             to the emulator) Android draws its default focus highlight over a focused scroll
-             view, which covered the sign-in panel and the profile wall. Buttons, rows and
-             fields keep their own focus look (the ripple's focused state, the lit field). -->
+      <!-- no grey veil over a whole page: with a hardware keyboard Android draws its default focus highlight over a
+      focused scroll view. Buttons, rows and fields keep their own focus look (the ripple's focused state, the lit
+      field). -->
         <item name="android:defaultFocusHighlightEnabled" tools:targetApi="o">false</item>
     </style>
 </resources>

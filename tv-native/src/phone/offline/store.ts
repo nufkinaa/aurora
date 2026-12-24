@@ -22,7 +22,7 @@ type Native = {
   saves(keys: string[], files: string[]): Promise<SaverStatus[]>;
   fetchSmall(url: string, headers: Record<string, string>, name: string): Promise<string | null>;
   remove(path: string): Promise<boolean>;
-  space(): Promise<{free: number; used: number}>;
+  space(): Promise<{free: number}>;
   volumes(): Promise<Volume[]>;
   setVolume(path: string | null): Promise<string | null>;
 };
@@ -216,7 +216,7 @@ export function useOfflineUsage() {
 export const freeSpace = async () => (await N?.space().catch(() => null))?.free || 0;
 
 // ---- what happens, for whoever says it (news.ts) or acts on it (wishes.ts) ----
-export type News = {kind: 'landed' | 'failed' | 'rests' | 'stopped'; it: Saved} | {kind: 'delivered'};
+type News = {kind: 'landed' | 'failed' | 'rests' | 'stopped'; it: Saved} | {kind: 'delivered'};
 const newsSubs = new Set<(n: News) => void>();
 const tell = (n: News) => {
   for (const fn of [...newsSubs]) fn(n);

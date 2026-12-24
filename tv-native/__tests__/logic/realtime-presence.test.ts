@@ -2,31 +2,7 @@
 // a beat every minute; an unanswered beat closes the socket and connects again;
 // a re-sent activity never repeats what was already played.
 import {setBaseUrl} from '../../src/api';
-
-class FakeSocket {
-  static OPEN = 1;
-  static all: FakeSocket[] = [];
-  readyState = 1;
-  onopen: null | (() => void) = null;
-  onmessage: null | ((e: {data: string}) => void) = null;
-  onclose: null | (() => void) = null;
-  onerror: null | (() => void) = null;
-  sent: Record<string, unknown>[] = [];
-  constructor(public url: string) {
-    FakeSocket.all.push(this);
-  }
-  send(d: string) {
-    this.sent.push(JSON.parse(d));
-  }
-  close() {
-    this.readyState = 3;
-    this.onclose?.();
-  }
-  say(msg: unknown) {
-    this.onmessage?.({data: JSON.stringify(msg)});
-  }
-}
-(globalThis as unknown as {WebSocket: unknown}).WebSocket = FakeSocket;
+import {FakeSocket} from './fake-socket';
 
 import {BEAT_MS, connect, disconnect, reportActivity, setIdentity} from '../../src/realtime';
 

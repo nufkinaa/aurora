@@ -7,9 +7,9 @@ import {askMore, party} from './party';
 import type {Session} from './playback/session';
 import {track} from './usage';
 
-export type AskRow = {key: string; head?: string; p?: HouseholdPerson};
+type AskRow = {key: string; head?: string; p?: HouseholdPerson};
 
-export const askRows = (people: HouseholdPerson[], recent: ReadonlyMap<string, number>, here: string[]): AskRow[] => {
+const askRows = (people: HouseholdPerson[], recent: ReadonlyMap<string, number>, here: string[]): AskRow[] => {
   const all = people.filter(p => !here.includes(p.id));
   const {near, rest} = pickerOrder(all.map(({might: _, ...p}) => p as HouseholdPerson), recent);
   const heads = near.length > 0 && rest.length > 0;
@@ -21,6 +21,13 @@ export const askRows = (people: HouseholdPerson[], recent: ReadonlyMap<string, n
   ];
 };
 
+/** Who this person shares with, and when last: they stand first in every list of people. */
+export const sharedLately = (profileId: string): Promise<ReadonlyMap<string, number>> =>
+  Promise.all([api.household(profileId), api.householdSent(profileId)]).then(
+    ([got, sent]) => lately(got.items || [], sent.items || []),
+    () => new Map(),
+  );
+
 /** Who can be asked in to a title; `people` null: not read yet. */
 export function useAskable(profileId: string, title: TitleLike, without: string[] = []) {
   const [people, setPeople] = useState<HouseholdPerson[] | null>(null);
@@ -31,7 +38,7 @@ export function useAskable(profileId: string, title: TitleLike, without: string[
     let live = true;
     Promise.all([
       api.askable(profileId, titleKey(it) || '', titleType(it)).then(r => r.people || []),
-      Promise.all([api.household(profileId), api.householdSent(profileId)]).then(([got, sent]) => lately(got.items || [], sent.items || []), () => new Map<string, number>()),
+      sharedLately(profileId),
     ]).then(
       ([list, at]) => {
         if (!live) return;

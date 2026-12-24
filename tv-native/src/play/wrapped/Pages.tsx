@@ -3,7 +3,8 @@
 import React, {useEffect, useMemo, useState} from 'react';
 import {Animated, Image, StyleProp, StyleSheet, Text, View, ViewStyle} from 'react-native';
 import Svg, {Path} from 'react-native-svg';
-import {artPath, artPx, imgSrc} from '../../api';
+import {artPx} from '../../api';
+import {sizedArt} from '../../cardArt';
 import theme from '../../theme';
 import {EASE, LINEAR, SPRING, tween, useValue} from '../anim';
 import Odometer from '../Odometer';
@@ -117,7 +118,7 @@ const ICONS: Record<string, string> = {
   sofa: 'M5 11V8.5A2.5 2.5 0 0 1 7.5 6h9A2.5 2.5 0 0 1 19 8.5V11M5 11a2 2 0 0 0-2 2v5h18v-5a2 2 0 0 0-4 0v1.5H7V13a2 2 0 0 0-2-2z',
 };
 
-const pictureOf = (t: Place | undefined, width: number) => (t?.poster ? imgSrc(artPath(t.poster, artPx(width)) || t.poster) : null);
+const pictureOf = (t: Place | undefined, width: number) => sizedArt(t?.poster, artPx(width));
 /** The pictures of all that will stand on the planet (Standing). */
 export const picturesOf = ({top}: Story, {stand}: Look) => [pictureOf(top[0], stand.top), pictureOf(top[0], stand.first), pictureOf(top[1], stand.side), pictureOf(top[2], stand.side)];
 

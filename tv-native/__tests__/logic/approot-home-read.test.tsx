@@ -8,11 +8,12 @@ const URL = 'https://here';
 let mockPing: (url: string | null) => void = () => {};
 jest.mock('../../src/api', () => {
   const real = jest.requireActual('../../src/api');
-  return {...real, resolveServer: () => new Promise(r => (mockPing = r)), getAuthMode: () => 'closed', saidBy: () => ({authMode: 'closed', imgBlur: false, hosts: []})};
+  return {...real, resolveServer: () => new Promise(r => (mockPing = r)), getAuthMode: () => 'closed', saidBy: () => ({authMode: 'closed', hosts: []})};
 });
 
 import {api} from '../../src/api';
-import AppRoot, {RootUi} from '../../src/AppRoot';
+import AppRoot from '../../src/AppRoot';
+import {pass, rootUi} from './root-ui';
 import {clearProfileCaches} from '../../src/profileScope';
 import {saveSnapshot} from '../../src/homeSnapshot';
 
@@ -45,17 +46,13 @@ const HOME = {hero: [], rows: [{id: 'continue', title: 'Continue Watching', item
 let got: unknown;
 let drawn = 0;
 let running = false;
-const page = () => null;
-const ui = {
-  Frame: ({children}: {children?: React.ReactNode}) => <>{children}</>,
-  Loading: page, Offline: page, Banned: page, Gate: page, SignIn: page, NewPassword: page,
+const ui = rootUi(() => {}, {
   Main: () => {
     drawn++;
     useEffect(() => ((running = true), void api.home('p1').then(h => (got = h))), []);
     return null;
   },
-} as unknown as RootUi;
-const pass = (ms = 30) => act(async () => void (await new Promise<void>(r => setTimeout(() => r(), ms))));
+});
 let tree: TestRenderer.ReactTestRenderer;
 const open = async () => {
   await act(async () => void (tree = TestRenderer.create(<AppRoot ui={ui} />)));
@@ -68,7 +65,7 @@ beforeEach(() => {
   clearProfileCaches();
   store.clear();
   store.set('aurora.serverUrl', URL).set('aurora.profileId', 'p1').set('aurora.session', 's');
-  store.set('aurora.serverSaid', JSON.stringify({url: URL, authMode: 'closed', imgBlur: false, hosts: []}));
+  store.set('aurora.serverSaid', JSON.stringify({url: URL, authMode: 'closed', hosts: []}));
   asks = [];
   got = undefined;
   drawn = 0;

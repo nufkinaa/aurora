@@ -4,7 +4,7 @@
 import React, {useEffect, useState} from 'react';
 import {api, ApiError} from '../../api';
 import {adminWord, cap, newPasswordProblem, WORDS} from '../../authFlow';
-import {newPasswordMode, saveRefusal} from '../../newPassword';
+import {freshUnlock, newPasswordMode, saveRefusal} from '../../newPassword';
 import {Ask, Door, newSecret, oldSecret, Tell} from '../auth/Door';
 import {isPasswordSetup} from '../auth/state';
 
@@ -61,12 +61,9 @@ export default function NewPassword({profileId, current, onDone, onSignOut}: Pro
   const save = async (fresh: string) => {
     const bad = newPasswordProblem(fresh, undefined, setup ? null : knows);
     if (bad) return bad;
-    let token: string | null = null;
-    let session: string | null = null;
+    let saved;
     try {
-      const saved = setup || typeof knows !== 'string' ? await api.changePassword(fresh) : await api.setPassword(profileId, fresh, knows);
-      token = saved?.token || null;
-      session = saved?.session || null;
+      saved = setup || typeof knows !== 'string' ? await api.changePassword(fresh) : await api.setPassword(profileId, fresh, knows);
     } catch (e) {
       const no = saveRefusal(e instanceof ApiError ? e : null, admin);
       if (no.field !== 'current') return no.words;
@@ -76,20 +73,7 @@ export default function NewPassword({profileId, current, onDone, onSignOut}: Pro
       setOld(null);
       return;
     }
-    // Saved, but without this phone's fresh credentials: every unlock of the profile has just ended, this
-    // one's with it.
-    if (!token) {
-      try {
-        const r = await api.unlock(profileId, fresh);
-        token = r.token || null;
-        session = session || r.session || null;
-      } catch {}
-    }
-    if (!token) {
-      try {
-        token = (await api.profileTokenFromSession()).token || null;
-      } catch {}
-    }
+    const {token, session} = await freshUnlock(profileId, fresh, saved);
     onDone(token, session);
   };
 

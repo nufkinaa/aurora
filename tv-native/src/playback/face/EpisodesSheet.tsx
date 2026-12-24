@@ -9,6 +9,7 @@ import Sheet, {LIST_FADE, Say, sheetStyles} from '../../components/Sheet';
 import Words from '../../components/Words';
 import {oneOfEach} from '../../playerRules';
 import theme from '../../theme';
+import {asNext, nameIn, Names, namesOf, SEEN, seenOf} from '../episodes';
 import {nameOf} from '../parts/label';
 import {stillOf} from '../parts/next';
 import type {Session} from '../session';
@@ -17,10 +18,7 @@ import {Light} from './Light';
 const {colors, fontSize} = theme;
 const STILL = {w: 112, h: 63};
 const ROW = 80;
-const SEEN = 0.95;
 const SHORT = 8; // more than the screen holds
-
-const bare = (title?: string | null) => !title || /^Episode \d+$/.test(title);
 
 const Row = React.memo(function EpisodeRow({e, name, share, here, focus, onRest, onPick}: {e: Episode; name: string; share: number; here: boolean; focus: boolean; onRest: Session['restsOn']; onPick: (e: Episode) => void}) {
   const seen = !here && share >= SEEN;
@@ -68,7 +66,7 @@ export default function EpisodesSheet({p}: {p: Session}) {
   // (drawn from what is known on this device: the places are asked for again beside it)
   const [show, setShow] = useState<Item | null>(() => api.itemThere(showId, profileId) || null);
   const [places, setPlaces] = useState<ProfileState['progress']>(() => api.stateKept(profileId)?.progress || {});
-  const [names, setNames] = useState<Map<string, string | undefined>>(new Map());
+  const [names, setNames] = useState<Names>(new Map());
   const [failed, setFailed] = useState(false);
   const [season, setSeason] = useState(p.s.item!.season ?? 0);
   const [moved, setMoved] = useState(false); // to another season: the focus stays on its word
@@ -82,10 +80,8 @@ export default function EpisodesSheet({p}: {p: Session}) {
       one => {
         if (!live) return;
         setShow(one);
-        if (!one.imdbId || !(one.seasons || []).some(s => s.episodes.some(e => bare(e.title)))) return;
-        api
-          .discoverMeta('series', one.imdbId)
-          .then(m => live && setNames(new Map((m.seasons || []).flatMap(s => s.episodes).map(e => [`${e.season}x${e.episode}`, e.title]))))
+        namesOf(one)
+          .then(found => live && found && setNames(found))
           .catch(() => {});
       },
       () => live && setFailed(true),
@@ -100,17 +96,10 @@ export default function EpisodesSheet({p}: {p: Session}) {
   const pick = useCallback(
     (e: Episode) => {
       if (e.id === id) return p.close();
-      p.goNext({kind: 'library', id: e.id, season: e.season, episode: e.episode, name: bare(e.title) ? '' : e.title!, label: `S${e.season} E${e.episode}`}, false);
+      p.goNext(asNext(e, e.title), false);
     },
     [p, id],
   );
-  const shareOf = (e: Episode) => {
-    if (e.id === id) return p.dur ? p.cur / p.dur : 0;
-    const at = places?.[e.id];
-    // (left in its credits it is watched, as on its page and on Home: the server says so)
-    if (at?.finished) return 1;
-    return at?.duration ? at.position / at.duration : 0;
-  };
   const list = useMemo(() => oneOfEach(now?.episodes || [], [id, ...(show?.chosenVersions || [])]), [now, show, id]);
   const at = Math.max(0, list.findIndex(e => e.id === id));
 
@@ -152,8 +141,8 @@ export default function EpisodesSheet({p}: {p: Session}) {
             renderItem={({item: e, index}) => (
               <Row
                 e={e}
-                name={(bare(e.title) ? names.get(`${e.season}x${e.episode}`) : e.title) || `Episode ${e.episode}`}
-                share={shareOf(e)}
+                name={nameIn(e, names)}
+                share={seenOf(p, e, places)}
                 here={e.id === id}
                 focus={!moved && index === at}
                 onRest={p.restsOn}

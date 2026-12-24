@@ -27,7 +27,7 @@ const EMPTY = 4;
 // `met`: what the catalogue has sent of it; `empty`: pages in a row that brought nothing new
 type Run = {view: View; shelf: Shelf | null; items: HeroItem[]; page: number; over: boolean; at: number; met: Set<string>; empty: number};
 const startOf = (view: View): Run => ({view, shelf: null, items: [], page: -1, over: false, at: Date.now(), met: new Set(), empty: 0});
-export type Shown = {
+type Shown = {
   view: View;
   items: HeroItem[];
   // 'first': nothing of this view is here yet (`items` are the last view's, or none)

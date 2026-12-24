@@ -1,4 +1,4 @@
-// Which trailer plays, and from where (elia, 2026-10-09: no WebView any more).
+// Which trailer plays, and from where.
 //
 //   1. Apple's trailer, when the server finds one (src/media/trailers.js —
 //      Apple's own HLS playlist, H.264 up to 1080p, no DRM).
@@ -6,7 +6,7 @@
 //      module (NewPipeExtractor, android/.../TrailersModule.kt) into a stream
 //      ExoPlayer plays — YouTube binds those URLs to the address that asked, so
 //      the server cannot do it for us.
-//   3. Nothing. There is no embedded-player fallback.
+//   3. Nothing.
 //
 // Every failure goes to the server (POST /api/trailer/report → a [trailer] log
 // line and the healer's "TV trailers" check) and to the usage stats.
@@ -138,12 +138,9 @@ async function resolveTrailer(o: {
   return null;
 }
 
-// Resolved AHEAD of need (elia, 2026-10-09: resolving takes 1-2 s and the
-// hero holds 4.5 s before a trailer plays — so resolve during the hold, and
-// on a title page the moment it opens, and the trailer is ready when asked
-// for). One promise per title for 45 min (YouTube's stream addresses last
-// hours; Apple's playlist is stable); a miss or a play failure forgets it,
-// so the next ask tries again.
+// Resolved ahead of need: it takes 1-2 s, so it is asked during the rest before a trailer plays, and on a title
+// page the moment it opens. One promise per title for 45 min (YouTube's stream addresses last hours; Apple's
+// playlist is stable); a miss or a play failure forgets it, so the next ask tries again.
 const prepared = new Map<string, {at: number; quiet: boolean; p: Promise<ResolvedTrailer | null>}>();
 const PREP_MS = 45 * 60 * 1000;
 // A profile is left: the trailers got ready for the titles IT was looking at

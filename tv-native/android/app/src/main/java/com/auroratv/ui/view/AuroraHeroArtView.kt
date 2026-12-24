@@ -519,29 +519,7 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
 
   // ---- lifecycle -----------------------------------------------------------------------------------
 
-  /** Fabric view recycling: nothing of the old node may survive. */
-  fun resetForRecycle() {
-    release()
-    uri = ""; headersJson = ""; fallbackUri = ""; fallbackHeadersJson = ""; fallbackBlur = 0f
-    progress = 0.0; power = 1.0; bend = 0.0; stands = 1.0; moving = false; fadeOutAt = 0.0; fadeInAt = 0.0; linkProp = ""
-    applied = null
-    aim = null
-    stood = null
-    bare = false
-    asked = 0
-    top = 0
-    topAlpha = 1.0
-    still = 1.0
-    placed = false
-    filmed = false
-    offset = 0.0
-    alpha = 1f
-    translationY = 0f
-  }
-
-  fun onDropped() = release()
-
-  private fun release() {
+  fun onDropped() {
     generation++
     removeCallbacks(again)
     still()

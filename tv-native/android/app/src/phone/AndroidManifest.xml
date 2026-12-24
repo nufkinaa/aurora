@@ -9,7 +9,7 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Wi-Fi-only saving to the phone (the offline downloads) asks what the line is -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-    <!-- [player-options] night mode / dialogue boost on the player's own audio session -->
+    <!-- night mode / dialogue boost on the player's own audio session -->
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <!-- "ready to watch" and the saves to the phone. Android 13+ asks once, when first needed. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -45,8 +45,8 @@
             <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
         </intent>
         <package android:name="com.google.android.youtube" />
-        <!-- [auth-round] Continue with Google opens a Custom Tab (PhoneModule.openAuthTab):
-             which browsers can open a web page, and which of them do Custom Tabs -->
+      <!-- Continue with Google opens a Custom Tab (PhoneModule.openAuthTab): which browsers can open a web page, and
+      which of them do Custom Tabs -->
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <category android:name="android.intent.category.BROWSABLE" />

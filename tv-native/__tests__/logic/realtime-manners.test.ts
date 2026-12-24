@@ -8,31 +8,7 @@ jest.mock('../../src/telemetry', () => ({
 }));
 import {setBaseUrl} from '../../src/api';
 import {wsDown} from '../../src/telemetry';
-
-class FakeSocket {
-  static OPEN = 1;
-  static all: FakeSocket[] = [];
-  readyState = 1;
-  onopen: null | (() => void) = null;
-  onmessage: null | ((e: {data: string}) => void) = null;
-  onclose: null | ((e?: {code?: number}) => void) = null;
-  onerror: null | (() => void) = null;
-  sent: string[] = [];
-  constructor(public url: string) {
-    FakeSocket.all.push(this);
-  }
-  send(d: string) {
-    this.sent.push(d);
-  }
-  close(code?: number) {
-    this.readyState = 3;
-    this.onclose?.(code == null ? undefined : {code});
-  }
-  say(msg: unknown) {
-    this.onmessage?.({data: JSON.stringify(msg)});
-  }
-}
-(globalThis as unknown as {WebSocket: unknown}).WebSocket = FakeSocket;
+import {FakeSocket} from './fake-socket';
 
 import {connect, disconnect, holdLibraryRefresh, onMessage, serverRestarting, setHomeOnScreen} from '../../src/realtime';
 

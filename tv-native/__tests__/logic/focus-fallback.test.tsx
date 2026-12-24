@@ -97,7 +97,7 @@ describe('a page that was covered', () => {
 
   // Hold OK on a card, Details, Back: Home stood at its top.
   it('has it go back to the card whose sheet opened the other page', () => {
-    const Sheet = () => (useKeyTrap(true), null);
+    const Sheet = () => (useKeyTrap(), null);
     const button = node();
     const card = node();
     const line = node();
@@ -173,7 +173,7 @@ it("LEFT in the search field is the menu's, which gives the focus to the button 
 // "Type somebody else's code", then Back: the panel had taken its own field for what opened it.
 it('a panel with a text field gives the focus back to what opened it', () => {
   const Panel = () => {
-    useKeyTrap(true);
+    useKeyTrap();
     return <Field />;
   };
   const opener = node();

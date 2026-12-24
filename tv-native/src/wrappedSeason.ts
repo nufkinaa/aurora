@@ -1,10 +1,7 @@
-// Wrapped season: the shortcut to Aurora Wrapped on Home (the TV's rail,
-// the phone's strip under the greeting). ONE moment for both apps, kept here
-// and nowhere else: the shortcut is gone at midnight between 2026 and 2027 in
-// Israel (2027-01-01 00:00 Asia/Jerusalem = 2026-12-31 22:00 UTC — winter
-// time, UTC+2). Wrapped itself stays where it always is (Settings on the TV,
-// You on the phone); only the shortcut leaves.
-// Tested in __tests__/logic/wrapped-season.test.ts.
+// Wrapped season: the shortcut to Aurora Wrapped on Home (the TV's rail, the phone's strip under the greeting)
+// is gone at midnight between 2026 and 2027 in Israel (2027-01-01 00:00 Asia/Jerusalem = 2026-12-31 22:00
+// UTC), for both apps at one moment. Wrapped itself stays where it always is (Settings on the TV, You on the
+// phone).
 
 export const WRAPPED_SHORTCUT_ENDS = '2026-12-31T22:00:00Z';
 const ENDS_MS = Date.parse(WRAPPED_SHORTCUT_ENDS);

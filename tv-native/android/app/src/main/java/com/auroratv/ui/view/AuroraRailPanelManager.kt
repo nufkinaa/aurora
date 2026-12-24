@@ -42,11 +42,6 @@ class AuroraRailPanelManager : ReactViewManager() {
   override fun getExportedCustomDirectEventTypeConstants(): MutableMap<String, Any> =
     super.getExportedCustomDirectEventTypeConstants().withEvents("topSlideEnd" to "onSlideEnd")
 
-  override fun prepareToRecycleView(reactContext: ThemedReactContext, view: ReactViewGroup): ReactViewGroup? {
-    p(view).resetForRecycle()
-    return super.prepareToRecycleView(reactContext, view)
-  }
-
   override fun onDropViewInstance(view: ReactViewGroup) {
     p(view).onDropped()
     super.onDropViewInstance(view)

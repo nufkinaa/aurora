@@ -10,21 +10,21 @@ import Tap from '../ui/Tap';
 import {colors, EASE, FIXED, motion, radius, size, type} from '../theme';
 import {FADE, FILL, GLASS, KEY, KEY_ICON, ON_FILM} from './look';
 
-type KeyProps = {icon: IconName; says: string; onPress: () => void; uiId?: string; box?: number; draw?: number; on?: boolean; children?: React.ReactNode; style?: StyleProp<ViewStyle>};
-export const Key = ({icon, says, onPress, uiId, box = KEY, draw = KEY_ICON, on, children, style}: KeyProps) => (
-  <Tap give={0.9} uiId={uiId} hitSlop={0} accessibilityRole="button" accessibilityLabel={says} accessibilityState={on === undefined ? undefined : {selected: on}} onPress={onPress} style={[s.key, {minWidth: box, height: box}, on && s.on, style]}>
+type KeyProps = {icon: IconName; says: string; onPress: () => void; uiId?: string; box?: number; draw?: number; children?: React.ReactNode; style?: StyleProp<ViewStyle>};
+export const Key = ({icon, says, onPress, uiId, box = KEY, draw = KEY_ICON, children, style}: KeyProps) => (
+  <Tap give={0.9} uiId={uiId} hitSlop={0} accessibilityRole="button" accessibilityLabel={says} onPress={onPress} style={[s.key, {minWidth: box, height: box}, style]}>
     <Icon name={icon} size={draw} color="#ffffff" />
     {children}
   </Tap>
 );
 
-export function Arrive({children, style, from = 14, side}: {children: React.ReactNode; style?: StyleProp<ViewStyle>; from?: number; /** in from the right */ side?: boolean}) {
+export function Arrive({children, style, from = 14}: {children: React.ReactNode; style?: StyleProp<ViewStyle>; from?: number}) {
   const a = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     Animated.timing(a, {toValue: 1, duration: motion.in, easing: EASE, useNativeDriver: true}).start();
   }, [a]);
-  const move = a.interpolate({inputRange: [0, 1], outputRange: [from, 0]});
-  return <Animated.View style={[style, {opacity: a.interpolate({inputRange: [0, 0.6, 1], outputRange: [0, 1, 1]}), transform: [side ? {translateX: move} : {translateY: move}]}]}>{children}</Animated.View>;
+  const translateY = a.interpolate({inputRange: [0, 1], outputRange: [from, 0]});
+  return <Animated.View style={[style, {opacity: a.interpolate({inputRange: [0, 0.6, 1], outputRange: [0, 1, 1]}), transform: [{translateY}]}]}>{children}</Animated.View>;
 }
 
 export function Shown({on, children, style}: {on: boolean; children: React.ReactNode; style?: StyleProp<ViewStyle>}) {
@@ -39,8 +39,8 @@ export function Shown({on, children, style}: {on: boolean; children: React.React
   );
 }
 
-export const GlassBtn = ({label, icon, uiId, says, onPress, style}: {label: string; icon?: IconName; uiId?: string; says?: string; onPress: () => void; style?: StyleProp<ViewStyle>}) => (
-  <Tap uiId={uiId} accessibilityRole="button" accessibilityLabel={says || label} onPress={onPress} style={[GLASS, s.glass, style]}>
+export const GlassBtn = ({label, icon, uiId, says, onPress}: {label: string; icon?: IconName; uiId?: string; says?: string; onPress: () => void}) => (
+  <Tap uiId={uiId} accessibilityRole="button" accessibilityLabel={says || label} onPress={onPress} style={[GLASS, s.glass]}>
     {icon ? <Icon name={icon} size={20} color={colors.text} /> : null}
     <Text style={type.button} numberOfLines={1} maxFontSizeMultiplier={FIXED}>
       {label}
@@ -58,9 +58,9 @@ export const Word = ({label, uiId, quiet, tight, onPress}: {label: string; uiId?
 );
 
 /** The words of a wait, on the picture. */
-export const OnFilm = ({children, lines = 2, style}: {children: React.ReactNode; lines?: number; style?: StyleProp<ViewStyle>}) => (
-  <View style={style} pointerEvents="none">
-    <Text style={[type.name, ON_FILM, s.middle]} numberOfLines={lines}>
+export const OnFilm = ({children}: {children: React.ReactNode}) => (
+  <View pointerEvents="none">
+    <Text style={[type.name, ON_FILM, s.middle]} numberOfLines={2}>
       {children}
     </Text>
   </View>
@@ -68,7 +68,6 @@ export const OnFilm = ({children, lines = 2, style}: {children: React.ReactNode;
 
 const s = StyleSheet.create({
   key: {borderRadius: 16, alignItems: 'center', justifyContent: 'center', flexDirection: 'row'},
-  on: {backgroundColor: 'rgba(226,222,255,0.18)'},
   glass: {minHeight: 50, paddingHorizontal: 20, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10},
   word: {minHeight: 48, paddingHorizontal: 15, borderRadius: radius.button, alignItems: 'center', justifyContent: 'center'},
   fill: {backgroundColor: FILL},

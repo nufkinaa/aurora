@@ -10,13 +10,13 @@ import NavRail from '../components/NavRail';
 import PageHead from '../components/Page';
 import SmallPoster from '../components/SmallPoster';
 import {Empty, ErrorState} from '../components/States';
-import {api, HeroItem, WatchedTitle} from '../api';
+import {api, WatchedTitle} from '../api';
 import {useApp} from '../AppContext';
 import {afterFocusLeaves, useFocusFallback, useListClaim} from '../focus';
 import {useMe} from '../navSection';
 import {leavePage} from '../navLock';
 import {RootStackParamList} from '../navigation';
-import {openItem} from '../openItem';
+import {openItem, watchedItem} from '../openItem';
 import {openActions} from '../overlay';
 import theme, {useTvMetrics} from '../theme';
 import {showToast} from '../toast';
@@ -73,16 +73,7 @@ export default function Watched({navigation}: NativeStackScreenProps<RootStackPa
 
   const open = (one: WatchedTitle) => {
     goes(one); // (it may be gone from the list when one comes back)
-    const item = {
-      id: one.libraryId || one.imdbId!,
-      type: one.type,
-      title: one.title || '',
-      cover: one.cover,
-      ...(one.year ? {year: one.year} : {}),
-      ...(one.imdbId ? {imdbId: one.imdbId} : {}),
-      ...(one.libraryId ? {} : {source: 'stream'}),
-    } as HeroItem;
-    openItem(navigation, item);
+    openItem(navigation, watchedItem(one));
   };
   const remove = async (one: WatchedTitle) => {
     goes(one);

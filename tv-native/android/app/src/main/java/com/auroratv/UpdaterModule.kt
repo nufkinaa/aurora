@@ -138,12 +138,8 @@ class UpdaterModule(private val ctx: ReactApplicationContext) : ReactContextBase
       val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", file)
       val intent = Intent(Intent.ACTION_VIEW)
       intent.setDataAndType(uri, "application/vnd.android.package-archive")
-      // CLEAR_TASK: the installer leaves its task behind after a successful
-      // install (the viewer presses OPEN, the task with its "App installed"
-      // screen stays). Measured on the Streamer: the NEXT update's intent
-      // landed in that stale task and only re-showed the old success screen —
-      // nothing was installed. Clearing the task gives every install a fresh
-      // installer.
+      // CLEAR_TASK: the installer leaves its task behind after an install (its "App installed" screen stays), and the
+      // next update's intent would land in it and only show that screen again.
       intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
       intent.putExtra(Intent.EXTRA_NOT_UNKNOWN_SOURCE, true)
       intent.putExtra(Intent.EXTRA_RETURN_RESULT, false)
@@ -268,10 +264,9 @@ class UpdaterModule(private val ctx: ReactApplicationContext) : ReactContextBase
   }
 
   /**
-   * "Restart now" (2026-10-08): the viewer asked for the update while Aurora
-   * is on screen, so the app should come back by itself once the system has
-   * replaced it. Written down here; RelaunchReceiver reads it when Android
-   * announces the new package, and opens Aurora again if it is recent.
+   * "Restart now": the update was asked for while Aurora is on screen, so the app should come back by itself once the
+   * system has replaced it. Written down here; RelaunchReceiver reads it when Android announces the new package, and
+   * opens Aurora again if it is recent.
    */
   @ReactMethod
   fun armRelaunch(promise: Promise) {
@@ -287,10 +282,9 @@ class UpdaterModule(private val ctx: ReactApplicationContext) : ReactContextBase
   }
 
   /**
-   * Android only lets an app open itself from the background when it may
-   * "display over other apps" (measured on the Mi TV, Android 14: without it
-   * the relaunch is refused as a background activity start). Says whether
-   * Aurora has that, and opens the screen where it is granted.
+   * Android only lets an app open itself from the background when it may "display over other apps" (without it the
+   * relaunch is refused as a background activity start). Says whether Aurora has that, and opens the screen where it is
+   * granted.
    */
   @ReactMethod
   fun canRelaunch(promise: Promise) {

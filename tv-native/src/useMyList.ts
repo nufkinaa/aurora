@@ -14,7 +14,7 @@ import {registerProfileCache} from './profileScope';
 const CALENDAR_WAIT = 2000;
 const CALENDAR_KEPT = 10 * 60 * 1000;
 
-export type MyListData = {items: HeroItem[]; state: ProfileState | null; cal: Calendar | null; calAt: number};
+type MyListData = {items: HeroItem[]; state: ProfileState | null; cal: Calendar | null; calAt: number};
 const PLAIN: ListView = {sort: 'added', kind: null};
 let kept: MyListData | null = null;
 let view = PLAIN;

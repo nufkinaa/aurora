@@ -27,7 +27,7 @@ export default function ChooseSecret({title, sub, rules, go, uiId, onSave, child
   sub?: string | null;
   rules: Rules;
   go: string;
-  uiId?: string; // [analytics]
+  uiId?: string;
   // answers with what is wrong, or nothing
   onSave: (secret: string) => Promise<string | null | void>;
   children?: React.ReactNode;

@@ -30,7 +30,7 @@ export type WrappedStats = {
   lateNightSessions?: number;
   latestFinish?: {title: string; hour: number} | null;
   roasts?: unknown;
-  // 2026-12-02 (each is missing or null when the year has none — an older server sends none)
+  // (each of these is missing or null when the year has none; an older server sends none)
   rank?: {rank: number; of: number; behindSec: number | null; aheadSec: number | null} | null;
   binge?: {title: string; day: string; episodes: number} | null;
   rewatch?: {title: string; episode: string | null; times: number} | null;
@@ -267,7 +267,7 @@ const CASUAL: TypeRow = {
 };
 export const TYPE_IDS = [...TYPES.map(t => t.id), NEWCOMER.id, CASUAL.id];
 
-export type ViewerType = {
+type ViewerType = {
   id: string;
   no: number;
   name: string;
@@ -315,9 +315,8 @@ const dayName = (day: string) => {
   }
 };
 
-// The roast engine: rules over the stats, worst behavior first. Playful and
-// insulting BY REQUEST — this is elia's household, they can take it. (The
-// words are the website's and the phone app's too.)
+// The roast engine: rules over the stats, worst behaviour first. Playful and insulting by request. (The words
+// are the website's too.)
 export const roastsFor = (w: WrappedStats, name: string): string[] => {
   const out: string[] = [];
   const ts = topShare(w);
@@ -380,7 +379,7 @@ export const interventionFor = (w: WrappedStats, name: string, {kids = false}: {
   return sent.length ? sent.slice(0, 4) : roastsFor(w, name);
 };
 
-// ---------- the leaderboard (2026-12-02) ----------
+// ---------- the leaderboard ----------
 // "41 minutes" / "1.5 hours" / "14 hours": a distance on the board
 export const fmtGap = (sec: number | null | undefined) => {
   const m = Math.max(1, Math.round((sec || 0) / 60));
@@ -398,7 +397,7 @@ const capital = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 // Never a name.
 //   podium      top three (the reveal gets its sparks)
 //   flattering  top three or the top quarter
-export type BoardPlace = {rank: number; of: number; podium: boolean; flattering: boolean; last: boolean; lines: string[]};
+type BoardPlace = {rank: number; of: number; podium: boolean; flattering: boolean; last: boolean; lines: string[]};
 export const rankFor = (w: WrappedStats, {kids = false}: {kids?: boolean} = {}): BoardPlace | null => {
   const r = w && w.rank;
   if (kids || !r || !Number.isInteger(r.rank) || !Number.isInteger(r.of) || r.of < 2 || r.rank < 1 || r.rank > r.of) return null;
@@ -490,7 +489,7 @@ export const awardsFor = (w: WrappedStats, {kids = false}: {kids?: boolean} = {}
 // ---------- the loyalty card ----------
 // A stamp for every night watched, ten to a card. `shown`: the stamps on the
 // card on the table; `cards`: the full ones under it.
-export type Stamps = {nights: number; full: number; shown: number; cards: number; lines: string[]};
+type Stamps = {nights: number; full: number; shown: number; cards: number; lines: string[]};
 export const stampsFor = (w: WrappedStats, {kids = false}: {kids?: boolean} = {}): Stamps | null => {
   const nights = w.activeDays || 0;
   if (nights < 3) return null;

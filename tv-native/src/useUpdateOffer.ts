@@ -1,6 +1,6 @@
 // A new build is offered as a sheet that wants an answer: on every return to Home and every half hour
-// of browsing. "Later" buys ten minutes (elia: it has to be noticeable, or nobody upgrades). A TV that
-// can update itself quietly gets a day to do so first.
+// of browsing. "Later" buys ten minutes (it has to be noticeable, or nobody upgrades). A TV that can update
+// itself quietly gets a day to do so first.
 import {useEffect, useRef} from 'react';
 import {openUpdate, openUpdateReady, overlayOpen} from './overlay';
 import {currentRouteName} from './rootNav';

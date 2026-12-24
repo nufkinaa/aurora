@@ -91,11 +91,10 @@ async function openLink(l: PhoneLink) {
   }
 }
 
-// ---- [auth-round] Google's way back (aurora-phone://auth/google?code=…) ----
-// It belongs to the sign-in screens (phone/auth), which are up BEFORE a profile
-// is: so it is never held for the navigator. A screen that can finish it
-// listens (onAuthLink); one that arrives with nobody listening (a cold start:
-// the app was closed while the tab was open) waits here until one does.
+// ---- Google's way back (aurora-phone://auth/google?code=…) ----
+// It belongs to the sign-in screens (phone/auth), which are up before a profile is, so it is never held for the
+// navigator. A screen that can finish it listens (onAuthLink); one that arrives with nobody listening (the app
+// was closed while the tab was open) waits here until one does.
 let authPending: string | null = null;
 let authPendingAt = 0;
 let authListener: ((url: string) => void) | null = null;

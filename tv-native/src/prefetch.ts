@@ -8,13 +8,9 @@
 //  • A card that holds focus for a moment gets its title's page read, with its
 //    picture, and then made (pageAhead.ts): OK finds it there, filled.
 //
-// Both wait for the remote to be at rest (settle.ts): a section's read starts
-// only when focus has stopped moving, and a card's only after focus has held
-// still on it — ANY focus move withdraws it, also one to something that is
-// not a card (a hero button, the rail), which used to leave the card just
-// left to be read anyway. (The answers are a few KB each; parsing one is far
-// under a millisecond, so an answer that lands after the viewer has moved on
-// costs nothing that shows.)
+// Both wait for the remote to be at rest (settle.ts): a section's read starts only when focus has stopped
+// moving, and a card's only after focus has held still on it; any focus move withdraws it, also one to
+// something that is not a card (a hero button, the rail).
 //
 // Everything goes through api.ts's memo, so nothing here can make a screen
 // show something different from what it would have fetched itself, and a
@@ -202,9 +198,7 @@ export const stopPrefetch = () => {
   idleTimer = idleRest = dwell = changed = resting = onCard = null;
 };
 
-// A profile is left: nothing is warmed for it any more — and the next one
-// gets its own warm-up (`warmedSections` used to stay true for the whole run,
-// so only the first profile of a run ever had its sections warmed).
+// A profile is left: nothing is warmed for it any more, and the next one gets its own warm-up.
 registerProfileCache('prefetch', () => {
   stopPrefetch();
   warmedSections = false;

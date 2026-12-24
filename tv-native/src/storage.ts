@@ -103,7 +103,7 @@ export async function loadSession(): Promise<Session> {
 // What the server said about itself when it was last found (api.ts saidBy): the next start draws Home and
 // asks its first questions on the strength of it, while the ping is out (AppRoot.tsx).
 const SAID_KEY = 'aurora.serverSaid';
-export type ServerSaid = {url: string; authMode: string | null; imgBlur: boolean; hosts: string[]};
+type ServerSaid = {url: string; authMode: string | null; hosts: string[]};
 export async function loadSaid(): Promise<ServerSaid | null> {
   try {
     const v = JSON.parse((await AsyncStorage.getItem(SAID_KEY)) || 'null');
@@ -132,10 +132,8 @@ export async function clearProfile() {
   await Promise.all([put(KEYS.profileId, null), put(KEYS.token, null)]);
 }
 
-// A SIGN-IN IS WORTH SOMETHING AT THE SERVER THAT GAVE IT, and is told to no other. The app knows two
-// (api.ts SERVER_CANDIDATES): what the one it leaves had given is kept here, for the day that one answers
-// again. (It used to be shown to the other, was refused, and forgotten: a server that restarted as the TV was
-// switched on cost everybody their sign-in.)
+// A sign-in is worth something at the server that gave it, and is told to no other. The app knows two
+// (api.ts SERVER_CANDIDATES): what the one it leaves had given is kept here, for the day that one answers again.
 const SIGN_INS_KEY = 'aurora.signIns';
 type SignIn = Pick<Session, 'profileId' | 'token' | 'session'>;
 export async function changeServer(from: Session, to: string): Promise<SignIn> {
@@ -278,10 +276,9 @@ export const ignoreIntro = async (key: string) => writeJson(INTRO_IGNORE_KEY, [k
 export const loadSkipRun = (profileId: string) => readJson<Partial<SkipRun> | null>(`aurora.skips.${profileId}`, null);
 export const saveSkipRun = (profileId: string, run: SkipRun) => writeJson(`aurora.skips.${profileId}`, run);
 
-// ---------- [phone-remote] this TV as a device the phone can control (remote/identity.ts) ----------
-// The id is made once and kept for as long as the app is installed (the
-// server knows the TV by it: [A-Za-z0-9_-]{8,48}); the name is the one the
-// household gave it ("Living room TV") — the box's, never a profile's.
+// ---------- this TV as a device the phone can control (remote/identity.ts) ----------
+// The id is made once and kept for as long as the app is installed (the server knows the TV by it:
+// [A-Za-z0-9_-]{8,48}); the name is the one the household gave it, the box's, never a profile's.
 const REMOTE_ID_KEY = 'aurora.remote.deviceId';
 const REMOTE_NAME_KEY = 'aurora.remote.name';
 export async function loadRemoteDevice(): Promise<{id: string | null; name: string | null}> {
@@ -294,4 +291,3 @@ export async function loadRemoteDevice(): Promise<{id: string | null; name: stri
 }
 export const saveRemoteDeviceId = (id: string) => AsyncStorage.setItem(REMOTE_ID_KEY, id).catch(() => {});
 export const saveRemoteName = (name: string) => AsyncStorage.setItem(REMOTE_NAME_KEY, name).catch(() => {});
-// ---------- [/phone-remote] ----------

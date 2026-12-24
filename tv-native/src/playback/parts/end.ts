@@ -1,8 +1,9 @@
 // The end of a film, or of a show with nothing after it: "How was it?" in three words, who would like
 // it, and what to watch next: the next film of its series, or three like it. Over the credits first; the
 // whole screen when the picture has ended.
-import {api, artPath, FranchiseNext, HeroItem, HouseholdPerson, How, imgSrc} from '../../api';
+import {api, FranchiseNext, HeroItem, HouseholdPerson, How} from '../../api';
 import {artFirst} from '../../artPrefetch';
+import {sizedArt} from '../../cardArt';
 import {entryArt, entryItem, franchiseEndStep, isImdbId, planFranchiseEnd, readFranchiseNext} from '../../franchiseRules';
 import {sendTitle, titleKey} from '../../householdRecs';
 import {peekMe} from '../../navSection';
@@ -19,10 +20,7 @@ export const HOW: [How, string][] = [
 ];
 
 /** A film's poster, as the last screen draws it. */
-export const posterOf = (it: {poster?: string | null; cover?: string | null}) => {
-  const url = it.poster || it.cover;
-  return url ? imgSrc(artPath(url, 320) || url) : null;
-};
+export const posterOf = (it: {poster?: string | null; cover?: string | null}) => sizedArt(it.poster || it.cover, 320);
 
 export const addEnd = (p: Session) => {
   let asked = false; // what comes after was asked for

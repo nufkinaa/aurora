@@ -38,10 +38,10 @@ export type PhoneLink =
   | {kind: 'screen'; name: 'Remote' | 'Browse' | 'Calendar' | 'Settings' | 'WhatsNew' | 'Household' | 'Wrapped' | 'Taste' | 'Pick'; params?: Record<string, unknown>}
   | {kind: 'web'; path: string}
   | {kind: 'tab'; tab: Tab}
-  // [auth-round] the Custom Tab's way back after Google (aurora-phone://auth/google?code=… or
-  // ?error=…): handled by the sign-in screens (phone/auth), never by the app's navigator
+  // the Custom Tab's way back after Google (aurora-phone://auth/google?code=… or ?error=…): handled by the
+  // sign-in screens (phone/auth), never by the app's navigator
   | {kind: 'googleAuth'; code: string | null; error: string | null}
-  // [auth-round] an emailed reset link ({site}/#/reset/<token>): the sign-in screens' too
+  // an emailed reset link ({site}/#/reset/<token>): the sign-in screens' too
   | {kind: 'resetLink'; token: string};
 
 /** The pages of Settings by their address (screens/Settings.tsx); the list of them stands on You. */

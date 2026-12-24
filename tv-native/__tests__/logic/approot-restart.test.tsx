@@ -23,7 +23,8 @@ const mockSaid: string[] = [];
 import {AppState} from 'react-native';
 import {AppContext} from '../../src/AppContext';
 import {api} from '../../src/api';
-import AppRoot, {RootUi} from '../../src/AppRoot';
+import AppRoot from '../../src/AppRoot';
+import {rootUi} from './root-ui';
 import {holdLibraryRefresh} from '../../src/realtime';
 
 jest.setTimeout(20000); // (real time passes in here, and the machine may be busy)
@@ -56,21 +57,14 @@ let who: string | null = null;
 let leave: () => void = () => {};
 let notice = '';
 let choose: (profileId: string, token: string | null) => void = () => {};
-const page = (name: string) => () => ((now = name), null);
-const ui = {
-  Frame: ({children}: {children?: React.ReactNode}) => <>{children}</>,
-  Loading: page('loading'),
-  Offline: page('offline'),
-  Banned: page('banned'),
+const ui = rootUi(name => void (now = name), {
   Gate: (p: {onChosen: typeof choose; notice?: string}) => ((choose = p.onChosen), (notice = p.notice || ''), (now = 'gate'), null),
-  SignIn: page('login'),
-  NewPassword: page('reset'),
   Main: () => {
     ({profileId: who, switchProfile: leave} = React.useContext(AppContext)!);
     now = 'home';
     return null;
   },
-} as unknown as RootUi;
+});
 // (what one step starts is drawn at its end: a new start of the app takes a few)
 const pass = async () => {
   for (let i = 0; i < 6; i++) await act(async () => void (await new Promise<void>(r => setTimeout(() => r(), 20))));

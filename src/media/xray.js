@@ -48,6 +48,7 @@ const PARTIAL_TTL = 10 * 60 * 1000;
 const quiet = (p) => p.catch(() => null);
 // (the entities in TVMaze's HTML decoded too: see online.js)
 const { stripHtml } = require("../lib/htmltext");
+const scores = require("./scores");
 const list = (v) => (Array.isArray(v) ? v : v ? String(v).split(/,\s*/) : []).map((s) => String(s).trim()).filter(Boolean);
 
 // ---------- people ----------
@@ -365,7 +366,9 @@ const get = async ({ type, imdbId, season = null, episode = null, rateKeys = [] 
   }
   const home = household([imdbId, ...rateKeys]);
   const { _videos, tvmazeId, billed, ...pub } = title;
-  return { ...pub, imdbId, type, episode: ep, household: home };
+  // (kept for two weeks: IMDb's is the one on the title's page now)
+  const ratings = title.ratings.map((r) => (r.source === "IMDb" ? { ...r, value: scores.known(type, imdbId) || r.value } : r));
+  return { ...pub, ratings, imdbId, type, episode: ep, household: home };
 };
 
 // The first-billed of every title looked up so far: [{ imdbId, cast: [{ name, role? }] }].

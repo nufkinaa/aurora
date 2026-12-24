@@ -92,7 +92,7 @@ export function Ask({
   wrong?: string;
   busy?: boolean;
   go: string;
-  uiId?: string; // [analytics]
+  uiId?: string;
   onGo: (value: string, seen: boolean) => Promise<string | null | void> | string | null | void;
   // More buttons beside the answer's, and anything under them.
   children?: React.ReactNode;
@@ -176,7 +176,7 @@ export function Tell({title, sub, wrong, waiting, children}: {title: string; sub
   );
 }
 
-export const Wait = ({children}: {children: string}) => (
+const Wait = ({children}: {children: string}) => (
   <View style={styles.wait}>
     <View style={styles.dot} />
     <Text style={styles.waitText}>{children}</Text>
@@ -184,7 +184,7 @@ export const Wait = ({children}: {children: string}) => (
 );
 
 /** A code for another screen: the picture to point a phone at, the address, and the code in large type. */
-export function CodePage({title, notice, address, qr, code, wrong, waiting, children}: {title: string; notice?: string | null; address: string; qr: string | null; code: string | null; wrong?: string; waiting: string; children: React.ReactNode}) {
+export function CodePage({title, notice, address, qr, code, wrong, children}: {title: string; notice?: string | null; address: string; qr: string | null; code: string | null; wrong?: string; children: React.ReactNode}) {
   const half = code && !code.includes('-') ? Math.ceil(code.length / 2) : 0;
   return (
     <View style={styles.codePage}>
@@ -205,7 +205,7 @@ export function CodePage({title, notice, address, qr, code, wrong, waiting, chil
               ))
             : null}
         </View>
-        {wrong ? <Text style={[styles.codeSub, styles.bad]}>{wrong}</Text> : <Wait>{waiting}</Wait>}
+        {wrong ? <Text style={[styles.codeSub, styles.bad]}>{wrong}</Text> : <Wait>This page goes on by itself</Wait>}
         <View style={styles.codeRow}>{children}</View>
       </View>
       <View style={styles.qr}>{qr ? <QRCode value={qr} size={QR} backgroundColor={colors.white} color={colors.bg} /> : null}</View>

@@ -11,7 +11,7 @@ import ChooseSecret, {passwordRules} from './ChooseSecret';
 import {Ask, Door, Tell, useBack} from './door';
 import GoogleDevice from './GoogleDevice';
 
-export type Who = string | {profileId: string; name: string};
+type Who = string | {profileId: string; name: string};
 
 /** The same, as a page of its own (from "Who's watching?"): it finds out by itself what the server offers. */
 export function ResetScreen({who, onSignedIn, onExit}: {who: Who; onSignedIn: (r: SigninResult) => void; onExit: () => void}) {

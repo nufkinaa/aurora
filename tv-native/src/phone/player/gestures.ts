@@ -9,7 +9,7 @@
 // A drag is told by its first DECIDE_PX and keeps that meaning until the finger lifts.
 const DECIDE_PX = 14;
 export const TAP_GAP_MS = 250;
-export const CHAIN_MS = 700;
+const CHAIN_MS = 700;
 export const HOLD_MS = 450;
 export const TAP_SLOP_PX = 12;
 export const SEEK_SPAN_S = 240;

@@ -8,7 +8,7 @@ import type {Saved} from './store';
 
 type Told = Record<string, ServerRow> | undefined;
 /** Where it was left, here or on another device since. */
-export const placeOf = (c: Saved, told?: Told) => (isDone(c, told) ? 0 : resumeFrom(c, told?.[c.id]).position);
+const placeOf = (c: Saved, told?: Told) => (isDone(c, told) ? 0 : resumeFrom(c, told?.[c.id]).position);
 export const isDone = (c: Saved, told?: Told) => isWatched(c) || !!told?.[c.id]?.finished;
 /** "1h 12m left · 1.2 GB" */
 export const factsOf = (c: Saved, told?: Told) => {

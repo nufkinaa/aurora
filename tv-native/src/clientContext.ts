@@ -1,8 +1,6 @@
-// This app, as a report says it (reportFields.ts has the shape) — and, since
-// the report trail, what the viewer did before, what
-// this device is and what the player was doing: every report this app files
-// ("Report a problem", "Problem with this copy?") carries them. Each part is
-// read on its own; one that fails is only missing.
+// This app, as a report says it (reportFields.ts has the shape), with what the person did before, what this
+// device is and what the player was doing: every report this app files ("Report a problem", "Problem with this
+// copy?") carries them. Each part is read on its own; one that fails is only missing.
 import {Dimensions, Platform} from 'react-native';
 import {getAuthMode, getBaseUrl, getSession} from './api';
 import {playingContext, recentErrors} from './errors';
@@ -40,7 +38,6 @@ export const clientContext = () => {
       online: isOpen(),
       errors: recentErrors(),
     }),
-    // [report trail]
     profileId: read(() => rootNav().profileId),
     trail: read(() => trailTake({sentAt})) || [],
     env: read(() =>

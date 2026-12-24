@@ -1,6 +1,5 @@
-// Picture and sound on this TV (TV round 2026-10-19) — the native calls
-// (AvModule.kt, "AuroraAv") and what is kept around them. The rules are in
-// avCaps.ts (pure, tested); this file only does things:
+// Picture and sound on this TV: the native calls (AvModule.kt, "AuroraAv") and what is kept around them. The
+// rules are in avCaps.ts (pure, tested); this file only does things:
 //
 //   reportCaps()        once per launch per server: what this box can play
 //                       (getCapabilities → buildReport) → POST /api/caps → the
@@ -48,9 +47,8 @@ let lastPost: ((r: unknown) => Promise<{id?: string}>) | null = null;
  *  (null until known — then the server answers without a decision). */
 export const currentCapsId = (): string | null => capsId;
 
-// [round 3] Does this box's sound output take more than two channels
-// (avCaps.ts takesMultichannel)? From this launch's report, else the last
-// launch's answer; false until either is known (stereo, as always).
+// Does this box's sound output take more than two channels (avCaps.ts takesMultichannel)? From this launch's
+// report, else the last launch's answer; false (stereo) until either is known.
 let multichannel: boolean | null = null;
 let dolby = false; // …and Dolby Digital as it is
 AsyncStorage.getItem(MC_KEY)
@@ -63,9 +61,8 @@ AsyncStorage.getItem(MC_KEY)
 export const outputsMultichannel = (): boolean => multichannel === true;
 export const outputsDolby = (): boolean => dolby && through; // (not to a player that was built for stereo)
 
-// [round 3] The line this TV last measured (kbit/s; playback/lineRoom.ts reads
-// it from the player's buffer), kept for the next launch. A week old is
-// forgotten: a line not measured since is "not known" again.
+// The line this TV last measured (kbit/s; playback/lineRoom.ts reads it from the player's buffer), kept for
+// the next launch. A week old is forgotten.
 const LINE_KEY = 'aurora.lineKbps';
 const LINE_KEEP_MS = 7 * 24 * 3600 * 1000;
 let line: {kbps: number; at: number} | null = null;
@@ -306,11 +303,9 @@ export const setPassthrough = (on: boolean) => {
 };
 
 // ---------------------------------------------------------------- the player's own numbers
-// Streaming round 3: choices made inside ExoPlayer (react-native-video's
-// patch reads them as system properties, the way it reads the passthrough):
-// the fast start, the silent-body timeout, the real buffer level. The server's
-// tuning sets them (playback/tuning.ts); a build without the native side
-// (older AvModule) simply has no such method.
+// Choices made inside ExoPlayer (react-native-video's patch reads them as system properties, the way it reads
+// the passthrough): the fast start, the silent-body timeout, the real buffer level. The server's tuning sets
+// them (playback/tuning.ts).
 export const setPlayerTuning = (t: {fastStartMs: number; fastStartRatioPct: number; bodyTimeoutMs: number; realBuffer: boolean; bufferCap: boolean}) => {
   try {
     native()?.setPlayerTuning?.(t.fastStartMs, t.fastStartRatioPct, t.bodyTimeoutMs, t.realBuffer, t.bufferCap);
