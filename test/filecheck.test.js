@@ -223,18 +223,19 @@ test("the real reading process: it finds a hole in a file, and is gone within a 
   h.look();
   for (let i = 0; i < 400 && !filecheck.whereIn("a"); i++) await new Promise((r) => setTimeout(r, 50));
   assert.equal(filecheck.whereIn("a"), "The picture freezes at 2 min, for 10 s.");
-  // a film that takes longer: 8 GB of nothing written (a sparse file reads as zeros)
+  // a film that takes longer: half a gigabyte of nothing
   const long = path.join(dir, "b.mkv");
   fs.writeFileSync(long, noise(MB));
   fs.truncateSync(long, 512 * MB);
   const l = fs.statSync(long);
   h.scanned++;
   h.files = [{ id: "b", file: long, size: l.size, mtimeMs: l.mtimeMs, born: l.mtimeMs }];
-  const children = require("../src/lib/children");
+  const readers = () => require("../src/lib/children").list().filter((c) => c.name === "file-check").length;
+  const gone = async () => { const t0 = Date.now(); while (readers() && Date.now() - t0 < 5000) await new Promise((r) => setTimeout(r, 20)); return Date.now() - t0; };
+  await gone(); // (the one of the first film)
   h.look();
-  assert.equal(children.list().filter((c) => c.name === "file-check").length, 1);
+  assert.equal(readers(), 1);
   h.watching = true;
-  const t0 = Date.now();
-  while (children.list().some((c) => c.name === "file-check") && Date.now() - t0 < 5000) await new Promise((r) => setTimeout(r, 20));
-  assert.ok(Date.now() - t0 < 1000, `${Date.now() - t0} ms`);
+  const ms = await gone();
+  assert.ok(ms < 1000, `${ms} ms`);
 });
