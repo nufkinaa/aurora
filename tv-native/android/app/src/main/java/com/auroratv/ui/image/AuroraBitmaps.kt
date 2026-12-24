@@ -10,7 +10,7 @@ import kotlin.concurrent.thread
 
 /**
  * The baked pictures the native views draw themselves (res/drawable-nodpi, made by
- * tools/gen_ambient.py): decoded once, at their own size.
+ * tools/gen_night.py and gen_play_kit.py): decoded once, at their own size.
  */
 object AuroraBitmaps {
   private val cache = SparseArray<Bitmap>() // (asked in every frame: a map would make an object of each number)
