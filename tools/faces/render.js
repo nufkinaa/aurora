@@ -3,6 +3,7 @@
 // over the colour its owner chose. This makes the pictures the website and the apps use of them.
 //
 //   node tools/faces/render.js build                 public/faces + tv-native/src/assets/faces
+//   node tools/faces/render.js lists                 only what the website and the apps know of them (words, moods)
 //   node tools/faces/render.js serve [port]          a drawing table: GET /sheet?names=fox,owl&out=C:/x.png
 //
 // In a drawing, what has the class "open" shows while the eyes are open and "shut" for the blink.
@@ -15,7 +16,7 @@ const { chromium } = require("playwright-core");
 
 const ART = path.join(__dirname, "art");
 const ROOT = path.join(__dirname, "..", "..");
-const { SETS, COLOURS } = require("./sets");
+const { SETS, MOODS, COLOURS } = require("./sets");
 const NAMES = SETS.flatMap((s) => s.faces.map((f) => f.name));
 const styleOf = Object.fromEntries(SETS.flatMap((s) => s.faces.map((f) => [f.name, s.style])));
 const colourOf = Object.fromEntries(SETS.flatMap((s) => s.faces.map((f) => [f.name, f.colour])));
@@ -53,16 +54,19 @@ const all = (names, px, cols) => {
 const launch = () => chromium.launch({ channel: "chrome", headless: true });
 
 // What the website and the apps know of them, written from src/lib/faces.js.
-const lists = (version) => {
+const lists = () => {
+  const version = crypto.createHash("sha1").update(NAMES.map((n) => ["", "-b"].map((k) => fs.readFileSync(path.join(ROOT, "public", "faces", `${n}${k}.webp`)).toString("base64"))).join()).digest("hex").slice(0, 8);
+  const moods = (q) => MOODS.map((m) => `  { id: ${q}${m.id}${q}, says: ${q}${m.says}${q} },`).join("\n");
   const head = "// Made by tools/faces/render.js from src/lib/faces.js: change it there.\n";
-  const line = (f, look, q) => `{ id: ${q}${f.id}${q}, name: ${q}${f.name}${q}, says: ${q}${f.says}${q}, colour: ${q}${f.colour}${q}, look: ${q}${look}${q}${f.grown ? ", grown: true" : ""} }`;
+  const line = (f, look, q) => `{ id: ${q}${f.id}${q}, name: ${q}${f.name}${q}, says: ${q}${f.says}${q}, colour: ${q}${f.colour}${q}, look: ${q}${look}${q}, mood: ${q}${f.mood}${q}${f.grown ? ", grown: true" : ""} }`;
   const every = (q) => SETS.flatMap((s) => s.faces.map((f) => [f, line(f, s.look, q)]));
-  fs.writeFileSync(path.join(ROOT, "public", "js", "facelist.js"), `${head}export const FACES_V = "${version}";\nexport const FACES = [\n${every('"').map(([, l]) => `  ${l},`).join("\n")}\n];\n`);
+  fs.writeFileSync(path.join(ROOT, "public", "js", "facelist.js"), `${head}export const FACES_V = "${version}";\nexport const MOODS = [\n${moods('"')}\n];\nexport const FACES = [\n${every('"').map(([, l]) => `  ${l},`).join("\n")}\n];\n`);
   fs.writeFileSync(path.join(ROOT, "tv-native", "src", "faceList.ts"),
-    `${head}export type Character = {id: string; name: string; says: string; colour: string; look: string; grown?: boolean; art: number; small: number; shut: number};\nexport const FACES: Character[] = [\n` +
+    `${head}export type Character = {id: string; name: string; says: string; colour: string; look: string; mood: string; grown?: boolean; art: number; small: number; shut: number};\nexport const MOODS: {id: string; says: string}[] = [\n${moods("'").replace(/{ | }/g, (m) => m.trim())}\n];\nexport const FACES: Character[] = [\n` +
     every("'").map(([f, l]) => `  ${l.replace(/^{ | }$/g, (m) => m.trim()).replace(/}$/, `, art: require('./assets/faces/${f.name}.webp'), small: require('./assets/faces/${f.name}_s.webp'), shut: require('./assets/faces/${f.name}_b.webp')}`)},`).join("\n") + "\n];\n");
 };
 
+const MOST = 110 * 1024; // of one face, its three pictures together
 const build = async () => {
   const web = path.join(ROOT, "public", "faces");
   const app = path.join(ROOT, "tv-native", "src", "assets", "faces");
@@ -76,8 +80,8 @@ const build = async () => {
   };
   // Webp with a clear ground: a page's screenshot cannot be that, a canvas can. With `open`, only what the
   // blink changes stays (the lids go over the face as it is): a tenth of the bytes.
-  const webp = async (name, png, open = null) => {
-    const [out, bare] = await page.evaluate(async ([png, open]) => {
+  const webp = async (name, png, open = null, q = 0.82) => {
+    const [out, bare] = await page.evaluate(async ([png, open, q]) => {
       const pixels = async (b64) => {
         const img = new Image();
         img.src = `data:image/png;base64,${b64}`;
@@ -104,26 +108,31 @@ const build = async () => {
           for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) near[Math.min(w * h - 1, Math.max(0, i + y * w + x))] = 1;
         }
         for (let i = 0; i < w * h; i++) if (!near[i]) a.d.data[i * 4 + 3] = 0;
-        a.g.putImageData(a.d, 0, 0);
       }
-      return [a.c.toDataURL("image/webp", 0.82).split(",")[1], bare];
-    }, [png, open]);
+      // How clear a point is, webp keeps exactly, and grain in it weighs more than the drawing: steps of four are not seen.
+      const step = q > 0.75 ? 4 : 8;
+      for (let k = 3; k < a.d.data.length; k += 4) a.d.data[k] = Math.min(255, Math.round(a.d.data[k] / step) * step);
+      a.g.putImageData(a.d, 0, 0);
+      return [a.c.toDataURL("image/webp", q).split(",")[1], bare];
+    }, [png, open, q]);
     if (bare > 20) console.log(`${name}: ${bare} points of the open eyes lie outside the face, a lid cannot cover them`);
-    const buf = Buffer.from(out, "base64");
-    bytes += buf.length;
-    return buf;
+    return Buffer.from(out, "base64");
   };
   await shot(NAMES[0], false, 384); // (a browser's first picture comes out a hair different from its later ones)
   for (const name of NAMES) {
     const open = await shot(name, false, 384);
     const files = { "": await webp(name, open), s: await webp(name, await shot(name, false, 128)), b: await webp(name, await shot(name, true, 384), open) };
+    // A face that is still too heavy is written coarser, until its three pictures together are light enough.
+    const all = () => Object.values(files).reduce((n, buf) => n + buf.length, 0);
+    for (let q = 0.76; all() > MOST && q > 0.5; q -= 0.06) files[""] = await webp(name, open, null, q);
+    bytes += all();
     for (const [k, buf] of Object.entries(files)) {
       fs.writeFileSync(path.join(web, `${name}${k && `-${k}`}.webp`), buf);
       fs.writeFileSync(path.join(app, `${name}${k && `_${k}`}.webp`), buf);
     }
   }
   await b.close();
-  lists(crypto.createHash("sha1").update(NAMES.map((n) => ["", "-b"].map((k) => fs.readFileSync(path.join(web, `${n}${k}.webp`)).toString("base64"))).join()).digest("hex").slice(0, 8));
+  lists();
   console.log(`${NAMES.length} faces, ${Math.round(bytes / 1024)} KB for the website`);
 };
 
@@ -150,5 +159,6 @@ const serve = async (port) => {
 
 const [what, port] = process.argv.slice(2);
 if (what === "build") build();
+else if (what === "lists") lists();
 else if (what === "serve") serve(Number(port) || 4390);
-else console.log("node tools/faces/render.js build | serve [port]");
+else console.log("node tools/faces/render.js build | lists | serve [port]");

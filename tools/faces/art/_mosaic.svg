@@ -1,0 +1,5 @@
+<defs>
+<filter id="stone" x="-10" y="-10" width="532" height="532" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB"><feGaussianBlur in="SourceAlpha" stdDeviation="1.300" result="h"/><feDiffuseLighting in="h" surfaceScale="2.200" diffuseConstant="1.420" lighting-color="#fff" result="d"><feDistantLight azimuth="232" elevation="48"/></feDiffuseLighting><feComposite in="d" in2="SourceGraphic" operator="arithmetic" k1=".72" k3=".34" result="l"/><feComposite in="l" in2="SourceAlpha" operator="in"/></filter>
+<filter id="soft" x="-30" y="-30" width="572" height="572" filterUnits="userSpaceOnUse"><feGaussianBlur stdDeviation="9"/></filter>
+<radialGradient id="stage" cx=".45" cy=".36" r=".78"><stop offset="0" stop-color="#fff" stop-opacity=".22"/><stop offset=".6" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#1c1030" stop-opacity=".34"/></radialGradient>
+</defs><rect width="512" height="512" fill="#1c1030" opacity=".22"/>
