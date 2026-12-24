@@ -297,6 +297,9 @@ test("Top rated: pages that take long are not waited for: they join the list beh
     const again = Date.now();
     await open();
     assert.ok(Date.now() - again < 200, "the second one waits for nothing");
+    // (not there within the wait: said, or whoever scrolls would go on to the page after it)
+    const none = await discover.catalog({ type: "show", category: "top", genre: "Mystery", page: 3, waiting: true });
+    assert.deepStrictEqual([none.items, none.hasMore, none.failed], [[], true, true]);
     const further = discover.catalog({ type: "show", category: "top", genre: "Mystery", page: 3, waiting: true });
     come();
     assert.strictEqual((await further).items.length, PAGE_SIZE, "who scrolls on gets what was still on its way");

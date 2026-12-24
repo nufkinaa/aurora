@@ -62,6 +62,17 @@ test("a TV put away has no timers to beat with, but it hears: it is asked before
   assert.deepEqual([saver, off, film].map((c) => c.ws.terminated), [false, true, false]);
 });
 
+test("a browser tab out of sight on a paused film speaks once a minute or slower: its viewing is not ended for that", () => {
+  const t = Date.now();
+  const tab = add();
+  say(tab, { type: "hello", profile: "Ann", hb: 60, app: "web" }, t);
+  say(tab, { type: "device_announce", wall: true, kind: "tv", deviceId: "web-tab-0000", name: "PC" }, t);
+  say(tab, { type: "presence", visible: false }, t);
+  say(tab, { type: "activity", action: "Watching", details: "Held film", position: 10, duration: 100, played: 0, state: "paused" }, t);
+  missedBeats(t + 61000);
+  assert.deepEqual([tab.activity, tab.details, tab.ws.terminated], ["Watching", "Held film", false]);
+});
+
 test("an old client (no heartbeat promised) is held to the socket ping only, never ended for silence", () => {
   const old = add();
   say(old, { type: "hello", profile: "Ann" }, Date.now() - 3600 * 1000);
