@@ -43,8 +43,8 @@ const s = StyleSheet.create({
   line: {flexDirection: 'row', alignItems: 'center', gap: 14},
   wrap: {flexWrap: 'wrap', rowGap: 6},
   title: {flex: 1},
-  // (as wide as it is, so that the line knows whether both fit)
-  whole: {flexGrow: 1, flexShrink: 1},
+  // (no flexShrink: with both the layout takes its width as nothing, and the button always "fits" beside it)
+  whole: {flexGrow: 1},
   own: {marginRight: 6},
   other: {color: colors.textFaint, marginRight: 6},
   sub: {marginTop: 6},

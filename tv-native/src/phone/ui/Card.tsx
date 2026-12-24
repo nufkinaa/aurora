@@ -59,6 +59,12 @@ const Until = ({seconds}: {seconds: number}) =>
     </>
   );
 
+const More = ({onPress, low}: {onPress: () => void; low?: boolean}) => (
+  <Tap uiId="card.more" flat onPress={onPress} hitSlop={2} importantForAccessibility="no" style={[s.more, low && s.low]}>
+    <Icon name="more" size={20} color={colors.textFaint} />
+  </Tap>
+);
+
 type Props = {
   item: HeroItem;
   width: number;
@@ -139,15 +145,14 @@ function Card({item, width, wide, going, words, more, picked, onPress, onMenu}: 
               ) : null}
             </>
           ) : (
-            <Text style={[type.small, s.fact, more && s.beside]} numberOfLines={land ? 1 : more ? 3 : 2}>
-              {(more ? fact?.replace(' · ', '\n') : fact) || ' '}
-            </Text>
+            <View>
+              <Text style={[type.small, s.fact, more && s.beside]} numberOfLines={land ? 1 : more ? 3 : 2}>
+                {(more ? fact?.replace(' · ', '\n') : fact) || ' '}
+              </Text>
+              {menu && more && !land ? <More onPress={menu} low /> : null}
+            </View>
           )}
-          {menu && (land || more) ? (
-            <Tap uiId="card.more" flat onPress={menu} hitSlop={2} importantForAccessibility="no" style={[s.more, !land && s.low]}>
-              <Icon name="more" size={20} color={colors.textFaint} />
-            </Tap>
-          ) : null}
+          {menu && land ? <More onPress={menu} /> : null}
         </View>
       ) : null}
     </Tap>
@@ -184,6 +189,6 @@ const s = StyleSheet.create({
   beside: {minHeight: 34, paddingRight: 28, fontSize: 13.2, lineHeight: 17},
   rests: {opacity: 0.4},
   more: {position: 'absolute', right: -8, top: -6, width: size.tap, height: size.tap, alignItems: 'center', justifyContent: 'center', borderRadius: 12},
-  // (beside the first line under the name, whatever stands below it)
-  low: {top: 8, right: -14},
+  // (beside the first line under the name, however large the letters are)
+  low: {top: -16, right: -14},
 });

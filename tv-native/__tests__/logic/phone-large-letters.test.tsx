@@ -56,6 +56,8 @@ test('a page\'s name keeps its own width beside a button, so the button goes und
   const head = <Head title="Downloads" right={<Card item={{id: 'a', title: 'A', type: 'movie'} as HeroItem} width={140} onPress={() => {}} />} />;
   const large = text(draw(2, head), 'Downloads');
   expect(style(large).flex).toBeUndefined();
+  // (growing and shrinking at once, the layout takes its width as nothing and never breaks the line)
+  expect([style(large).flexGrow, style(large).flexShrink]).toEqual([1, undefined]);
   expect(style(large.parent!)).toMatchObject({flexDirection: 'row', flexWrap: 'wrap'});
   act(() => tree.unmount());
   mockSize.width = 320;
@@ -84,6 +86,14 @@ test('"Christopher" is as wide as his photo at most', () => {
   const w = style(root.find(n => (n.type as unknown) === 'Tap')).width;
   const LETTER = 0.54; // (of its size, in this weight)
   expect('Christopher'.length * LETTER * style(name).fontSize * Math.min(2, name.props.maxFontSizeMultiplier || 9)).toBeLessThanOrEqual(w);
+});
+
+test('the dots of a saved film stand beside the line under its name, not on the name', () => {
+  const root = draw(2, <Card item={{id: 'a', title: 'Zz Clip two', type: 'movie'} as HeroItem} width={110} words={'2 min left · 13 MB'} more onPress={() => {}} onMenu={() => {}} />);
+  const dots = root.find(n => (n.type as unknown) === 'Tap' && n.props.uiId === 'card.more');
+  let box = dots.parent!;
+  while ((box.type as unknown) !== 'View') box = box.parent!;
+  expect(said(box)).toBe('2 min left\n13 MB');
 });
 
 test('a card says when it would be over, or nothing: not half of the time', () => {
