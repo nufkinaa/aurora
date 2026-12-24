@@ -1,7 +1,7 @@
 // A title in a row or a grid: its picture, and at most one small word on it. A landscape one (what you
 // are watching, an episode) has its name and one fact under it. Holding it opens the title's menu.
 import React, {memo} from 'react';
-import {StyleSheet, Text, View} from 'react-native';
+import {StyleSheet, Text, View, useWindowDimensions} from 'react-native';
 import Icon from './Icon';
 import Pic, {posterArt, wideArt} from './Pic';
 import Tap from './Tap';
@@ -49,6 +49,15 @@ export const Mark = ({text}: {text: string}) => (
     </Text>
   </View>
 );
+
+/** When it would be over; in very large letters there is no room for a whole time, and half of one is wrong. */
+const Until = ({seconds}: {seconds: number}) =>
+  useWindowDimensions().fontScale > 1.4 ? null : (
+    <>
+      {'\u2002'}
+      <Ends seconds={seconds} style={s.until} />
+    </>
+  );
 
 type Props = {
   item: HeroItem;
@@ -125,8 +134,7 @@ function Card({item, width, wide, going, words, more, picked, onPress, onMenu}: 
               {g.much ? (
                 <Text style={[type.small, s.fact, s.much]} numberOfLines={1}>
                   {g.much}
-                  {g.left ? '\u2002' : null}
-                  {g.left ? <Ends seconds={g.left} style={s.until} /> : null}
+                  {g.left ? <Until seconds={g.left} /> : null}
                 </Text>
               ) : null}
             </>
