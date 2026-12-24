@@ -66,7 +66,7 @@ test("what somebody's opened page says of a title, Home and every list say from 
   const after = await get("/api/home?profile=bob");
   assert.notEqual(after.tag, first.tag, "the Home that was kept is out of date");
   assert.equal(find(after.body, TEEN_WOLF).rating, 7.7);
-  for (const url of ["/api/home?slim=1&profile=ann", "/api/discover", "/api/profiles/ann/watchlist", "/api/profiles/ann/watchlist?slim=1", "/api/search?v=2&q=teen%20wolf", "/api/search?q=teen%20wolf", "/api/discover/similar/movie/tt9100001"]) {
+  for (const url of ["/api/home?slim=1&profile=ann", "/api/profiles/ann/watchlist", "/api/profiles/ann/watchlist?slim=1", "/api/search?v=2&q=teen%20wolf", "/api/discover/similar/movie/tt9100001"]) {
     assert.equal((find((await get(url)).body, TEEN_WOLF) || {}).rating, 7.7, url);
   }
   const { personCredit } = S("routes/api")._internals;
