@@ -113,8 +113,9 @@ const openEmail = (redraw) => {
 };
 
 // ---------- password: the old one, the new one ----------
-// Forgot the old one: a device you signed in on yourself lately may set a new one without it, and
-// every other device is signed out then (the server decides: passwordOptions).
+// Every other device is signed out by a change, and it says so before. Forgot the old one: a device you
+// signed in on yourself lately may set a new one without it (the server decides: passwordOptions).
+const OTHERS_OUT = "Your TV and your other devices will then ask you to sign in again.";
 const openPassword = (redraw) => {
   const p = state.profile;
   const has = !!p.hasPassword;
@@ -127,10 +128,10 @@ const openPassword = (redraw) => {
     without = true;
     oldField.hidden = true;
     forgot.hidden = true;
-    note.hidden = false;
+    note.textContent = `You are signed in here, so a new password is enough. ${OTHERS_OUT}`;
     fresh.focus();
   } }, "I forgot it");
-  const note = el("p", { class: "set-hint", hidden: true }, "You are signed in here, so a new password is enough. Your other devices will be signed out.");
+  const note = el("p", { class: "set-hint", hidden: !has }, OTHERS_OUT);
   if (has && state.user && state.user.profileId === p.id) api.passwordOptions().then((o) => { if (o && !o.needsCurrent) forgot.hidden = false; }).catch(() => {});
   // A changed password ends the tokens it opened: this device is let in again with the new one.
   const comeBack = async () => { const { token } = await api.unlockProfile(p.id, fresh.value); await setProfile(state.profile, token); };
@@ -171,7 +172,7 @@ const openPassword = (redraw) => {
   onEnter([fresh], save);
   const d = openDialog({
     title: has ? "Change your password" : "Choose a password", size: "s", focus: has ? old : fresh,
-    body: [oldField, has ? forgot : null, note, field("New password", fresh), err],
+    body: [oldField, has ? forgot : null, field("New password", fresh), note, err],
     // (where everybody signs in, a profile without a password cannot be)
     actions: [has && state.authMode === "open" ? button("Remove password", drop, { cls: "quiet" }) : button("Cancel", () => d.close()), button("Save", save, { primary: true, ui: "profile.save" })],
   });

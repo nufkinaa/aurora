@@ -9,6 +9,7 @@ file's git history.
 Aurora finds its own way back: after a restart, a power cut, a bad line or a drive that drops out, your movie goes on where it was. And a great many small things that were wrong are put right, on every device.
 
 - **Please update soon if your server can be reached from outside.** Who gets in, what stays after signing out, and Children mode were made stricter.
+- **A new password signs out all your other devices**, TVs and phones too, and it says so before you press Save. Until now only other browsers were signed out.
 
 **Watching**
 
