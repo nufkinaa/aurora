@@ -23,7 +23,7 @@ export const PLACES = [
     ["server/backups", "Backups", "past", "backup restore copy data lost גיבוי שחזור"],
     ["server/repairs", "Repairs", "wrench", "scan rescan library cache pictures posters subtitles clear refresh ratings fix תיקון סריקה כתוביות"],
     ["server/video", "Converting video", "chip", "encode transcode gpu graphics card cpu converting settings המרה"],
-    ["server/network", "Network", "globe", "internet bbr http network caddy loss speed רשת אינטרנט"],
+    ["server/network", "Network", "globe", "internet line upload download mbit measure how many people streams room bbr http network caddy loss speed רשת אינטרנט מהירות"],
     ["server/apps", "TV and phone apps", "apps", "apk tv phone app version download install אפליקציה טלוויזיה טלפון"],
     ["server/clipwave", "Clipwave keys", "link", "clipwave key token"],
     ["server/log", "Server log", "lines", "log errors output wrote crash יומן לוג"]] },

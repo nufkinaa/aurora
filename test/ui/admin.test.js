@@ -395,8 +395,30 @@ ui.test("adding a film: a file with its subtitles lands in the library, a link t
   } finally { site.close(); }
 });
 
+ui.test("the network page: measuring asks first while somebody watches, then says how many the line has room for", { viewport: PHONE }, async ({ page, srv }) => {
+  const live = { now: { in: 1.24, out: 83.6 }, measuring: null, last: null, failed: null, room: null, busiest: null, watching: 2 };
+  let measured = 0;
+  await page.route("**/api/admin/net/now", (r) => r.fulfill({ json: live }));
+  await page.route("**/api/admin/net/measure", (r) => { measured++; live.measuring = Date.now(); return r.fulfill({ json: { ok: true } }); });
+  await openAdmin(page, srv, "server/network");
+  const said = page.locator(".screen");
+  await said.getByText("84 Mbit/s").waitFor();
+  await page.click("[data-do=measure]");
+  await page.locator("dialog").getByText("2 people are watching.").waitFor();
+  assert.equal(measured, 0, "not before the yes");
+  await page.click("dialog [data-do=yes]");
+  await said.getByText("Measuring now.").waitFor();
+  assert.equal(measured, 1);
+  Object.assign(live, { measuring: null, last: { at: Date.now(), down: 412.4, up: 351.2, beside: { watching: 2, downloading: false } }, room: [{ id: "hd", mbps: 6.2, own: true, people: 45 }, { id: "uhd", mbps: 400, own: false, people: 0 }] });
+  await said.getByText("about 45 people").waitFor();
+  await said.getByText("Not one", { exact: true }).waitFor();
+  await said.getByText("while 2 people were watching").waitFor();
+  await assertNoHorizontalOverflow(page, "network");
+});
+
 ui.test("the admin's own answers are for the admin only", async ({ api, lib }) => {
-  for (const u of ["/api/admin/home", "/api/admin/activity", "/api/admin/titles", `/api/admin/titles/${lib.show.id}`]) assert.equal((await api.call("GET", u)).status, 403, u);
+  for (const u of ["/api/admin/home", "/api/admin/net/now", "/api/admin/activity", "/api/admin/titles", `/api/admin/titles/${lib.show.id}`]) assert.equal((await api.call("GET", u)).status, 403, u);
+  assert.equal((await api.call("POST", "/api/admin/net/measure", {})).status, 403);
   assert.equal((await api.call("GET", "/api/admin/titles/nope", undefined, api.admin)).status, 404);
   const show = await api.adminGet(`/api/admin/titles/${lib.show.id}`);
   assert.equal(show.list[0].episodes.length, lib.show.seasons[0].episodes.length);

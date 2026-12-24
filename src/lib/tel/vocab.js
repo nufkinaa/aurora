@@ -95,6 +95,7 @@ const SEGMENTS = new Set((
   "signout-everywhere signup similar sources start state status still stream sub subtitle subtitles suggest summary taste telemetry titles torrent " +
   "torrents trailer transcode tv-app unban unlock update update-check upnext-dismiss usage video watchlist web web-callback web-finish " +
   "web-start websub wrapped xray errors " +
+  "now measure " + // the internet line (/api/admin/net/now, …/measure — lib/linespeed.js)
   "clipwave tokens net apply undo http2 http3 " + // the Clipwave API and the admin's keys for it (routes/clipwave.js, docs/clipwave-api.md)
   "offline-wishes wish-options saved " + // a device's "save it here too" before the server has it (docs/downloads.md)
   "child-mode forgot off " + // children mode, per account: /api/profiles/:id/child-mode[/off|/forgot], /api/admin/profiles/:id/child-mode (docs/children-mode.md)

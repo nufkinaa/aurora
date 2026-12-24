@@ -462,6 +462,7 @@ app.use((err, req, res, next) => {
 });
 
 realtime.attach(server);
+server.on("connection", require("./src/lib/linespeed").meter); // (what people are sent over the internet)
 
 // Stopping well, on a signal or when the keeper asks (lib/shutdown.js). (The download
 // engine's own tidy stop: media/aria2.js.)

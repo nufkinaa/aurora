@@ -184,6 +184,16 @@ and viewers get 70 % of the machine and the free memory at most. When a request
 does not fit, a lower quality is offered, then a wait of up to three seconds,
 then `503` with `Retry-After`. To set a number yourself: *People at the same time* there.
 
+**What the internet line carries** (`src/lib/linespeed.js`) is on Admin → Server →
+Network: what goes out and comes in this moment, what the line can do, and how many
+people it has room for: the measured upload less a fifth, divided by what this
+library's own files take. *Measure now* takes about 20 seconds and up to 2 GB on a
+very fast line (each way 8 seconds or 1 GB, whichever comes first), against
+`speed.cloudflare.com`, with random bytes and nothing about the server. It also
+measures by itself once a week, in the quiet hours (Library → Download rules), when
+nobody has watched for ten minutes and nothing downloads; `AURORA_MEASURE=0` in the
+environment turns that off. The results are in `data/linespeed.json`.
+
 `GET /api/admin/health` has the counters under `load`.
 
 ## Behind a reverse proxy
