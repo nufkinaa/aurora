@@ -9,6 +9,7 @@ import {showToast} from '../../toast';
 import {pushPhone} from '../nav';
 import {tabNow} from '../tabs';
 import {copyName, failWords} from './rules';
+import {reached} from './reach';
 import {onOfflineNews, offlinePrefs, Saved, setOfflinePrefs} from './store';
 
 const route = () => (navRef.isReady() ? navRef.getCurrentRoute()?.name : undefined);
@@ -78,6 +79,7 @@ let delivered = 0;
 export const startNews = () =>
   onOfflineNews(n => {
     if (n.kind === 'delivered') {
+      reached();
       if (Date.now() - delivered > 60000) showToast('Connected again. Where you stopped is saved.');
       delivered = Date.now();
       return;
