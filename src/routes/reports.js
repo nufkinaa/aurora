@@ -14,6 +14,7 @@ const config = require("../config");
 const { JsonStore } = require("../lib/jsonstore");
 const realtime = require("../realtime");
 const notify = require("../lib/notify");
+const limit = require("../lib/authlimit");
 
 const store = new JsonStore(path.join(config.DATA_DIR, "reports.json"), { reports: [] });
 const MAX = 500;
@@ -127,10 +128,16 @@ const add = ({ text, profile = null, context = {}, ip = null, extra = null, quie
   return report;
 };
 
+// One address: this many in a quarter of an hour. Each rings the admin's phone and takes a place
+// in the list.
+const PER_ADDRESS = 20;
 router.post("/api/reports", (req, res) => {
   const b = req.body || {};
   const text = clean(b.text, 2000);
   if (!text) return res.status(400).json({ error: "say what went wrong" });
+  const key = [`report:${realtime.clientIp(req)}`, PER_ADDRESS];
+  if (limit.tooMany(...key)) return limit.refuse(res, [key]);
+  limit.recordFail(key[0]);
   // (where everybody signs in, the sign-in says whose it is; elsewhere the page does)
   const s = require("../lib/authmode").get() === "closed" ? require("../lib/authz").sessionFor(req) : null;
   const report = add({ text, profile: s ? s.profile.name : b.profile, context: b.context, ip: realtime.clientIp(req), req });

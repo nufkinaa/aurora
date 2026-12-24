@@ -372,8 +372,9 @@ const fillSeed = (seedDir, { key, V, lib, films, shows, episodes, nProfiles, row
   }
   write("sub-audiosync.json", timing);
   write("sub-langs.json", track);
-  // (a day ahead: this folder is used until midnight, and none of them may fall due in a server just started)
-  write("daily.json", Object.fromEntries(V.daily.map((k) => [k, { at: now + DAY, ms: 1000, summary: null }])));
+  // (this folder is used until midnight, and none of them may fall due in a server just started. They do after
+  // 23 and a half hours; and a time more than an hour ahead is a broken one to the server, and due at once)
+  write("daily.json", Object.fromEntries(V.daily.map((k) => [k, { at: now + 45 * 60e3, ms: 1000, summary: null }])));
 
   // --- the household: profiles, history, sign-ins
   const colors = ["#e05f2c", "#3a7a4c", "#2c5f8b", "#8b3a2c", "#7a3a8b", "#8b7a2c"];

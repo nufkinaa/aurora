@@ -139,6 +139,24 @@ test("errors: bounded — fingerprints, device ids a day, facets, days and hours
   const t0 = Date.now() - 2 * DAY;
   for (let i = 0; i < L.MAX_FPS + 50; i++) errors.record([{ k: "js", m: `fault number ${"x".repeat(1 + (i % 7))} ${String.fromCharCode(97 + (i % 26))}${String.fromCharCode(97 + ((i / 26) | 0) % 26)}${String.fromCharCode(97 + ((i / 676) | 0) % 26)}` }], env(), "boxaaaaaaaaaaaa1", t0 + i * 1000);
   assert.equal(errors.list().length, L.MAX_FPS, "the stalest fingerprints made room");
+  // (benign noise takes its "ignored" with it, also from the file of a server that kept them all)
+  const two = (i) => String.fromCharCode(97 + (i % 26)) + String.fromCharCode(97 + ((i / 26) | 0));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-tel-"));
+  const file = path.join(dir, "tel-errors.json");
+  const known = () => Object.keys(JSON.parse(fs.readFileSync(file, "utf8")).known).length;
+  errors.boot(file);
+  for (let i = 0; i < L.MAX_FPS + 50; i++) errors.record([{ k: "js", m: `AbortError in ${two(i)}` }], env(), "boxaaaaaaaaaaaa1", Date.now());
+  errors.saveNow();
+  assert.equal(known(), L.MAX_FPS);
+  const kept = JSON.parse(fs.readFileSync(file, "utf8"));
+  for (let i = 0; i < 50; i++) kept.known[`gone${i}`] = { state: "ignored", at: 1, note: "x", seeded: true };
+  kept.known.his = { state: "ignored", at: 1, note: "the admin's own" };
+  fs.writeFileSync(file, JSON.stringify(kept));
+  errors.boot(file);
+  errors.touch();
+  errors.saveNow();
+  assert.equal(known(), L.MAX_FPS + 1);
+  fs.rmSync(dir, { recursive: true, force: true });
   tel._reset();
   const now = Date.now();
   for (let i = 0; i < 100; i++) errors.record([{ k: "js", m: "same" }], env({ v: `1.0.${i}`, model: `Box ${String.fromCharCode(65 + (i % 26))}${String.fromCharCode(65 + ((i / 26) | 0))}` }), `box${String(i).padStart(13, "0")}`, now);

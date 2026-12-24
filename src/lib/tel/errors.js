@@ -108,8 +108,10 @@ const evict = () => {
     const ib = stateOf(b) === "ignored" ? 0 : 1;
     return ia - ib || state.fps[a].last - state.fps[b].last;
   });
-  for (const k of keys.slice(0, keys.length - MAX_FPS)) { delete state.fps[k]; recent.delete(k); }
+  for (const k of keys.slice(0, keys.length - MAX_FPS)) { delete state.fps[k]; recent.delete(k); unseed(k); }
 };
+// What benign noise was born with goes when it goes; what the admin said about a kind stays.
+const unseed = (fp) => { if (state.known[fp] && state.known[fp].seeded) delete state.known[fp]; };
 
 const trim = (f, now) => {
   const minDay = dayOf(now - KEEP_DAYS * DAY);
@@ -350,6 +352,7 @@ const boot = (filePath, now = Date.now()) => {
         if (!f || !f.days || f.last < minLast) { delete state.fps[k]; continue; }
         trim(f, now);
       }
+      for (const k of Object.keys(state.known)) if (!state.fps[k]) unseed(k);
     }
   } catch {}
 };

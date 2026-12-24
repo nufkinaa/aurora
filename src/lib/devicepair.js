@@ -12,6 +12,9 @@ const crypto = require("crypto");
 // No 0/O/1/I/L — this gets read off a TV screen by a human as a fallback.
 const ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 const TTL_MS = 5 * 60 * 1000;
+// Codes at once: far more than a house asks for (an address may start ten in a quarter of an
+// hour), so that a handful of strangers' cannot fill it.
+const MAX_PAIRS = 2000;
 
 const pairs = new Map(); // code -> {secret, createdAt, expiresAt, ip, device, profileId|null, used}
 
@@ -32,7 +35,7 @@ const newCode = () => {
 // Start a pairing (called by the TV). Returns what the TV renders + keeps.
 const start = ({ ip = null, device = null } = {}) => {
   prune();
-  if (pairs.size >= 50) return { error: "too many pairings in flight — try again in a minute" };
+  if (pairs.size >= MAX_PAIRS) return { error: "too many pairings in flight — try again in a minute" };
   let code = newCode();
   while (pairs.has(code)) code = newCode();
   const secret = crypto.randomBytes(24).toString("hex");

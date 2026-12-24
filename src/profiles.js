@@ -131,6 +131,9 @@ const normUsername = (u) =>
 const normEmail = (e) => String(e || "").trim().toLowerCase().slice(0, 80);
 const validEmail = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e);
 
+// A name typed at the sign-in, as it is looked up (whether or not somebody has it).
+const normName = (name) => (validEmail(normEmail(name)) ? normEmail(name) : normUsername(name));
+
 const byUsername = (username) => {
   const u = normUsername(username);
   return (u && store.data.profiles.find((p) => p.username === u)) || null;
@@ -299,7 +302,21 @@ const isLocked = (id) => !!getRaw(id)?.locked;
 // on unlock; tokens live in memory only, so after a restart the password is asked
 // again. scrypt takes about 78 ms: always the async form (libuv's threadpool),
 // because scryptSync would hold every other viewer's requests that long.
-const scrypt = promisify(crypto.scrypt);
+// And two at a time: each keeps one of the pool's threads busy, which every read of a film goes
+// through too. Whoever sends guesses from a thousand addresses waits in line with the others.
+const CHECKS = 2;
+const turns = [];
+const checksWaiting = () => turns.length;
+let checking = 0;
+const rawScrypt = promisify(crypto.scrypt);
+const scrypt = async (...a) => {
+  if (checking < CHECKS) checking++;
+  else await new Promise((go) => turns.push(go));
+  try { return await rawScrypt(...a); } finally {
+    const next = turns.shift();
+    if (next) next(); else checking--;
+  }
+};
 
 const hashPassword = async (password) => {
   const salt = crypto.randomBytes(16).toString("hex");
@@ -857,6 +874,14 @@ const recordAccess = (profileId, { ip, device, failed = false } = {}) => {
 
 const accessFor = (profileId) =>
   [...rowsFor(profileId)].sort((a, b) => b.last - a.last);
+
+// Has this profile been opened from this address before? There its own count of wrong tries
+// (lib/authlimit.js) is not asked, only the address's: a stranger who guesses at somebody's
+// password all day from elsewhere must not keep the person out at home.
+const gotInFrom = (profileId, ip) => {
+  const rows = store.data.access[profileId];
+  return Array.isArray(rows) && rows.some((r) => r.count > 0 && require("./lib/authlimit").sameLine(r.ip, ip));
+};
 
 // When this profile was last used from ANY device, before right now. Call it BEFORE
 // recordAccess(), or you just get the current moment back. (`in`: the row's last time with the
@@ -2177,6 +2202,9 @@ module.exports = {
   rejectRequest,
   recordAccess,
   accessFor,
+  gotInFrom,
+  checksWaiting,
+  normName,
   lastSeenBefore,
   update,
   setAvatarImage,

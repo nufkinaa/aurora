@@ -12,7 +12,8 @@ const crypto = require("crypto");
 const express = require("express");
 const scrypt = crypto.scrypt;
 let held = null; // (a password check that is held in the middle: held(go on))
-crypto.scrypt = (...a) => { const hold = held; held = null; return hold ? hold(() => scrypt(...a)) : scrypt(...a); };
+let slow = null; // (every password check takes its time: slow(go on))
+crypto.scrypt = (...a) => { const hold = held || slow; held = null; return hold ? hold(() => scrypt(...a)) : scrypt(...a); };
 
 const config = require("../src/config");
 config.ADMIN_PASSWORD = "test-admin-password";
@@ -152,6 +153,25 @@ test("forty wrong passwords sent at once are ten guesses, not forty: sign-in, th
   });
 });
 
+test("a flood of sign-ins from everywhere is checked a few at a time: the rest of the server keeps its threads", async () => {
+  await withServer("closed", async (call) => {
+    await addProfile("p-dan", { username: "dan", password: "dans-pass" });
+    let out = 0;
+    let most = 0;
+    slow = (go) => { most = Math.max(most, ++out); setTimeout(() => { out--; go(); }, 15); };
+    try {
+      const said = await Promise.all(Array.from({ length: 60 }, (_, i) => call("POST", "/api/auth/login", { username: `nobody${i}`, password: "x" }, from(`203.0.113.${i + 1}`))));
+      assert.equal(count(said, 401), 60);
+      assert.ok(most <= 4, `${most} at once`);
+      assert.equal((await call("POST", "/api/auth/login", { username: "dan", password: "dans-pass" }, from("198.51.100.7"))).status, 200);
+      // more than can wait: told to try again, and the next one after that is served
+      const many = await Promise.all(Array.from({ length: 260 }, (_, i) => call("POST", "/api/auth/login", { username: `nobody${i}`, password: "x" }, from(`203.0.114.${i % 250}`))));
+      assert.ok(count(many, 503) > 0 && count(many, 401) >= 200, `${count(many, 401)} answered, ${count(many, 503)} sent away`);
+      assert.equal((await call("POST", "/api/auth/login", { username: "dan", password: "dans-pass" }, from("198.51.100.7"))).status, 200);
+    } finally { slow = null; }
+  });
+});
+
 test("a right password costs no try, and nor does a check that failed by itself", async () => {
   await withServer("open", async (call) => {
     await addProfile("p-dan", { username: "dan", password: "dans-pass" });
@@ -171,6 +191,60 @@ test("one person is one count, however the name is written", async () => {
     // (each from an address of its own, or the address would be stopped)
     for (const [i, username] of names.entries()) said.push((await call("POST", "/api/auth/login", { username, password: `guess-${i}` }, from(`203.0.113.${i + 1}`))).status);
     assert.deepEqual(said, [...Array(10).fill(401), 429, 429]);
+  });
+});
+
+test("a stranger's wrong tries at a person do not keep her out where she has got in before", async () => {
+  await withServer("closed", async (call) => {
+    await addProfile("p-dan", { username: "dan", password: "dans-pass" });
+    const home = "2001:db8:5:6:1::7"; // (his line at home, IPv6: another address of it every day)
+    const login = (password, ip) => call("POST", "/api/auth/login", { username: "dan", password }, from(ip)).then((r) => r.status);
+    assert.equal(await login("dans-pass", home), 200);
+    for (let i = 0; i < 12; i++) await login(`guess-${i}`, `203.0.113.${i + 1}`);
+    assert.equal(await login("dans-pass", "203.0.113.99"), 429, "from anywhere else the person's own count holds");
+    assert.equal(await login("dans-pass", "2001:db8:5:6:2::9"), 200, "at home he gets in");
+    // guessing from there is as slow as from any address
+    const said = [];
+    for (let i = 0; i < 12; i++) said.push(await login(`guess-${i}`, home));
+    assert.deepEqual(said, [...Array(10).fill(401), 429, 429]);
+    // a try that was wrong makes no address his
+    assert.equal(await login("dans-pass", "203.0.113.1"), 429);
+  });
+});
+
+test("the same on the wall, for a password change and for a forgotten password", async () => {
+  await withServer("open", async (call) => {
+    await addProfile("p-dan", { username: "dan", password: "dans-pass" });
+    const home = "198.51.100.7";
+    const unlock = (password, ip) => call("POST", "/api/profiles/p-dan/unlock", { password }, from(ip));
+    const { session } = (await unlock("dans-pass", home)).body;
+    for (let i = 0; i < 12; i++) await unlock(`guess-${i}`, `203.0.113.${i + 1}`);
+    assert.equal((await unlock("dans-pass", "203.0.113.99")).status, 429);
+    assert.equal((await unlock("dans-pass", home)).status, 200, "the wall");
+    const change = { currentPassword: "dans-pass", newPassword: "dans-pass-2" };
+    assert.equal((await call("POST", "/api/auth/password", change, { ...from(home), "X-Session": session })).status, 200, "a password change");
+
+    const code = (ip, c) => call("POST", "/api/auth/reset/code", { identifier: "dan", code: c }, from(ip)).then((r) => r.status);
+    for (let i = 0; i < 6; i++) await code(`203.0.113.${i + 1}`, "AAAA-AAAA");
+    const given = pwreset.issueCode("p-dan").code;
+    assert.equal(await code("203.0.113.99", given), 429);
+    assert.equal((await call("POST", "/api/auth/reset/request", { identifier: "dan" }, from(home))).status, 200, "asking for a new password");
+    assert.equal(await code(home, given), 200, "the code the admin gave him");
+  });
+});
+
+test("how the wait comes does not tell a name that exists from one that does not", async () => {
+  await withServer("closed", async (call) => {
+    await addProfile("p-dan", { username: "dan", email: "dan@example.test", password: "dans-pass" });
+    const tries = async (names) => {
+      const said = [];
+      for (const [i, username] of names.entries()) said.push((await call("POST", "/api/auth/login", { username, password: "x" }, from(`203.0.113.${i + 1}`))).status);
+      limit.fails.clear();
+      return said;
+    };
+    const ways = (n) => [...Array(10).fill(n), `${n}!`, n.toUpperCase(), ` ${n[0]} ${n.slice(1)}`];
+    assert.deepEqual(await tries(ways("dan")), await tries(ways("zed")));
+    assert.deepEqual(await tries(ways("dan@example.test").slice(0, 12)), await tries(ways("zed@example.test").slice(0, 12)));
   });
 });
 

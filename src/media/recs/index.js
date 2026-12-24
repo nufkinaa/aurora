@@ -274,8 +274,10 @@ const saidBy = (profileId) => {
 
 const modelFor = (profileId, now = Date.now()) => {
   const profiles = dep.profiles();
-  const key = `model|${ALGO}|${profileId}|${dayOf(now)}|${saidBy(profileId)}`;
-  return held(key, profiles.signalsStamp(profileId), () => {
+  const theirs = `model|${ALGO}|${profileId}|`;
+  return held(`${theirs}${dayOf(now)}|${saidBy(profileId)}`, profiles.signalsStamp(profileId), () => {
+    // (the one before goes: it may be a megabyte, and every star given makes another)
+    for (const k of caches.keys()) if (k.startsWith(theirs)) caches.delete(k);
     const events = eventsFor(profileId, now);
     const model = person.buildModel(events, { vectorFor, titleFor, now });
     model.unknown = [...events.titles.keys()].filter((id) => !state.entries.has(id) || state.entries.get(id).rec.lite);

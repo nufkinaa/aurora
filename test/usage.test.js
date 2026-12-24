@@ -150,6 +150,20 @@ test("a client's word that is also JavaScript's gets a row of its own, and nothi
   }
 });
 
+test("made-up words in every field: each table has an end", () => {
+  usage._reset();
+  const now = Date.now();
+  for (let i = 0; i < 700; i++) {
+    usage.record(batch([
+      { n: "route", t: now, p: { r: `/x${i}` } }, { n: "feat", t: now, p: { f: `x${i}` } }, { n: "nav", t: now, p: { to: `x${i}` } }, { n: "play", t: now, p: { kind: `x${i}` } },
+      { n: "error", t: now, p: { m: `x${i}` } }, { n: "net", t: now, p: { tier: "ok", src: `x${i}` } }, { n: "perf", t: now, p: { screen: "device", model: `x${i}` } }, { n: "perf", t: now, p: { screen: "home", v: `x${i}` } },
+    ]), { persist: false });
+  }
+  const agg = usage._internals.agg();
+  for (const t of [agg.routes, agg.features, agg.nav, agg.plays, agg.errors, agg.net.sources, agg.perf.devices, agg.perf.screens]) assert.ok(Object.keys(t).length <= 500, `${Object.keys(t).length} rows`);
+  usage._reset();
+});
+
 test("connection reports are counted per tier, with the measured line and who was slow", () => {
   const now = Date.now();
   usage.record(batch([

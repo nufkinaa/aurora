@@ -120,15 +120,19 @@ router.get("/api/me", (req, res) => {
 // its sign-in screen.
 const whose = (name) => profiles.byUsername(name) || profiles.byEmail(name);
 // Tries at one person count together, however the name is written: "dan", "Dan!", "d a n" and
-// his email all open the same profile.
-const nameKey = (name) => "u:" + (whose(name)?.id || String(name || "").trim().toLowerCase().slice(0, 80));
+// his email all open the same profile. (A name nobody has counts the same way: when the wait
+// comes must not tell the two apart.)
+const nameKey = (name) => "u:" + (whose(name)?.id || profiles.normName(name) || String(name || "").trim().slice(0, 80));
+const LINE = 200; // sign-ins waiting for their password check (profiles.js, two at a time); more are sent away
+const CHECK_LATER = { error: "The server couldn't check that password right now. Try again in a moment." };
 router.post("/api/auth/login", async (req, res) => {
   const { username, password } = req.body || {};
   const ip = realtime.clientIp(req);
-  const keys = ["ip:" + ip, nameKey(username)];
+  const keys = ["ip:" + ip, ...(profiles.gotInFrom(whose(username)?.id, ip) ? [] : [nameKey(username)])];
   if (limit.anyTooMany(keys)) return limit.refuse(res, keys);
   if (!String(username || "").trim()) return res.status(400).json({ error: "Enter your username or email.", field: "identifier" });
   if (!password) return res.status(400).json({ error: "Enter your password.", field: "password" });
+  if (profiles.checksWaiting() >= LINE) return res.status(503).json(CHECK_LATER);
   // (the password check can throw: scrypt fails when the machine is out of memory, and
   // an async handler's throw is never answered under Express 4)
   let result;
@@ -136,7 +140,7 @@ router.post("/api/auth/login", async (req, res) => {
     result = await limit.guess(keys, () => profiles.login(username, password), (r) => !r.ok);
   } catch (e) {
     console.error("[auth] sign-in check failed:", e && e.message ? e.message : e);
-    return res.status(500).json({ error: "The server couldn't check that password right now. Try again in a moment." });
+    return res.status(500).json(CHECK_LATER);
   }
   if (!result.ok) {
     profiles.recordAccess(whose(username)?.id, {
@@ -320,7 +324,7 @@ router.post("/api/auth/password", async (req, res) => {
   if (bad) return res.status(400).json(bad);
   const id = s.profile.id;
   const ip = realtime.clientIp(req);
-  const keys = ["unlock:" + ip, "unlock:p:" + id];
+  const keys = ["unlock:" + ip, ...(profiles.gotInFrom(id, ip) ? [] : ["unlock:p:" + id])];
   if (limit.anyTooMany(keys)) return limit.refuse(res, keys);
   const due = profiles.resetDue(id);
   const hadPassword = !!s.profile.passwordHash;
@@ -943,6 +947,8 @@ router.post("/api/auth/google/link", (req, res) => {
 const RESET_IP = (ip) => ["rs:ip:" + ip, 12, 60 * 60 * 1000];
 const RESET_ID = (k) => ["rs:id:" + k, 5, 60 * 60 * 1000];
 const CODE_IP = (ip) => ["rc:ip:" + ip, 10, 15 * 60 * 1000];
+// (the name's own count: not where that person has got in before, profiles.gotInFrom)
+const resetKeys = (first, ip, key) => [first, ...(profiles.gotInFrom((whose(key) || {}).id || key, ip) ? [] : [RESET_ID(key)])];
 const idKey = (raw) => String(raw || "").trim().toLowerCase().slice(0, 80);
 // The profile a name points at, for a self-service reset — or null (unknown,
 // locked, kids: all treated the same, so none can be told apart).
@@ -972,9 +978,9 @@ router.post("/api/auth/reset/request", (req, res) => {
   const ip = realtime.clientIp(req);
   const key = idKey(identifier || profileId);
   if (!key) return res.status(400).json({ error: "Enter your username or email.", field: "identifier" });
-  if (limit.anyTooMany([RESET_IP(ip), RESET_ID(key)])) return limit.refuse(res, [RESET_IP(ip), RESET_ID(key)]);
-  recordFail(RESET_IP(ip)[0]);
-  recordFail(RESET_ID(key)[0]);
+  const keys = resetKeys(RESET_IP(ip), ip, key);
+  if (limit.anyTooMany(keys)) return limit.refuse(res, keys);
+  for (const [k] of keys) recordFail(k);
   const p = resetTarget({ identifier, profileId });
   const { ticket, row } = pwreset.request({ profileId: p ? p.id : null, note, ip, device: logDevice(req) });
   if (p) {
@@ -1005,12 +1011,12 @@ router.post("/api/auth/reset/code", (req, res) => {
   const key = idKey(identifier || profileId);
   if (!key) return res.status(400).json({ error: "Enter your username or email.", field: "identifier" });
   if (!String(code || "").trim()) return res.status(400).json({ error: "Enter the reset code.", field: "code" });
-  if (limit.anyTooMany([CODE_IP(ip), RESET_ID(key)])) return limit.refuse(res, [CODE_IP(ip), RESET_ID(key)]);
+  const keys = resetKeys(CODE_IP(ip), ip, key);
+  if (limit.anyTooMany(keys)) return limit.refuse(res, keys);
   const p = resetTarget({ identifier, profileId });
   const r = p ? pwreset.redeemCode(p.id, code) : "none";
   if (r !== "ok") {
-    recordFail(CODE_IP(ip)[0]);
-    recordFail(RESET_ID(key)[0]);
+    for (const [k] of keys) recordFail(k);
     if (p) authlog.add("reset-code-wrong", { profileId: p.id, ip, device: logDevice(req) });
     return res.status(400).json({ error: `That code didn't work. Check it, or ask ${adminNameFor(req)} for a new one.`, field: "code", code: "wrong" });
   }
@@ -1026,9 +1032,9 @@ router.post("/api/auth/reset/email", (req, res) => {
   const ip = realtime.clientIp(req);
   const key = idKey(identifier);
   if (!key) return res.status(400).json({ error: "Enter your username or email.", field: "identifier" });
-  if (limit.anyTooMany([RESET_IP(ip), RESET_ID(key)])) return limit.refuse(res, [RESET_IP(ip), RESET_ID(key)]);
-  recordFail(RESET_IP(ip)[0]);
-  recordFail(RESET_ID(key)[0]);
+  const keys = resetKeys(RESET_IP(ip), ip, key);
+  if (limit.anyTooMany(keys)) return limit.refuse(res, keys);
+  for (const [k] of keys) recordFail(k);
   const p = resetTarget({ identifier });
   if (p && p.email) {
     const token = pwreset.issueToken(p.id, "email", pwreset.TTL.tokenLong);

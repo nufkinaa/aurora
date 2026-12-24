@@ -445,6 +445,21 @@ test("other genres picked in Settings, and a title rated, count on the very next
   assert.equal(recs._internals.modelFor("p-change"), before, "a minute more of what is playing makes nothing again");
 });
 
+test("of what is worked out from a person's taste one is kept, however much they rate in an evening", () => {
+  const { caches, modelFor } = recs._internals;
+  const kept = () => [...caches.keys()].filter((k) => k.startsWith("model|"));
+  caches.clear();
+  profiles._internals.store.data.profiles.push({ id: "p-rates", name: "p-rates", color: "#888", avatar: "x" });
+  modelFor("p-ghost");
+  for (const id of TITLES.ghost.slice(20, 26)) {
+    profiles.setRating("p-rates", id, 5);
+    modelFor("p-rates");
+  }
+  assert.equal(kept().filter((k) => k.includes("|p-rates|")).length, 1);
+  assert.equal(kept().length, 2, "somebody else's stays");
+  caches.clear();
+});
+
 test("what is kept for a person is small, and one person's heartbeat does not read the whole house again", async () => {
   const { caches, householdFor } = recs._internals;
   const now = Date.now();
