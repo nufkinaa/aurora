@@ -150,7 +150,7 @@ function Search({opened, given, voice: spoken}: {opened?: boolean; given?: strin
 
   const header = (
     <View style={[{paddingTop: over + size.field + 18}, stale && s.stale]}>
-      {mic.on || mic.failed ? <Listening level={mic.level} says={mic.says} other={mic.other} onOther={mic.switchLang} /> : null}
+      {mic.on || mic.failed ? <Listening on={mic.on} level={mic.level} says={mic.says} other={mic.other} onOther={mic.switchLang} /> : null}
       {start ? (
         <>
           <View style={s.places} accessibilityRole="tablist">
@@ -331,10 +331,10 @@ const BoneFilms = () => (
   </View>
 );
 
-function Listening({level, says, other, onOther}: {level: Animated.Value; says: string; other: string | null; onOther: () => void}) {
+function Listening({on, level, says, other, onOther}: {on: boolean; level: Animated.Value; says: string; other: string | null; onOther: () => void}) {
   return (
     <View style={s.listening} accessibilityLiveRegion="polite">
-      <Animated.View style={[s.dot, {opacity: level.interpolate(LOUD), transform: [{scale: level.interpolate(SIZE)}]}]} />
+      {on ? <Animated.View style={[s.dot, {opacity: level.interpolate(LOUD), transform: [{scale: level.interpolate(SIZE)}]}]} /> : null}
       <Text style={[type.body, s.says]}>{says}</Text>
       {other ? <Btn small label={other} uiId="search.voice.lang" onPress={onOther} /> : null}
     </View>

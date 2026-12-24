@@ -8,12 +8,13 @@ import {phoneNative} from '../native';
 import {FIXED, motion} from '../theme';
 import Icon from '../ui/Icon';
 import {decideDrag, DragKind, HOLD_MS, levelAfter, makeTaps, pinchVerdict, seekTarget, sideOf, TAP_GAP_MS, TAP_SLOP_PX} from './gestures';
-import {GLASS, ON_FILM} from './look';
+import {BIG, GLASS, ON_FILM} from './look';
 import type {PhoneShell} from './usePhoneShell';
 
 const LEVEL_STAYS_MS = 700;
 const HINT_MS = 700;
 const RIPPLE = 220;
+const JUMP_LINE = 34;
 
 type Level = {kind: 'light' | 'sound'; share: number} | null;
 const apart = (e: GestureResponderEvent) => {
@@ -167,7 +168,7 @@ export default function Touch({p, shell}: {p: Session; shell: PhoneShell}) {
       {ripples.map(r => (
         <Ripple key={r.key} x={r.x} y={r.y} />
       ))}
-      <Jump p={p} side={shell.place.wide ? 0.14 : 0.16} />
+      <Jump p={p} wide={shell.place.wide} />
       {level ? <LevelLine level={level} top={shell.place.top + 10} /> : null}
     </>
   );
@@ -186,8 +187,9 @@ const Ripple = ({x, y}: {x: number; y: number}) => {
   );
 };
 
-/** "+10 s", and more while the presses go on. */
-const Jump = ({p, side}: {p: Session; side: number}) => {
+/** "+10 s", and more while the presses go on: beside the keys, or over them where the screen is narrow. */
+const Jump = ({p, wide}: {p: Session; wide: boolean}) => {
+  const side = wide ? 0.14 : 0.16;
   const {hint} = p.s;
   const a = useRef(new Animated.Value(0)).current;
   useEffect(() => {
@@ -199,7 +201,7 @@ const Jump = ({p, side}: {p: Session; side: number}) => {
   }, [p, a, hint]);
   if (!hint) return null;
   return (
-    <Animated.View pointerEvents="none" style={[s.jump, hint.dir < 0 ? {left: `${side * 100 - 20}%`} : {right: `${side * 100 - 20}%`}, {opacity: a}]}>
+    <Animated.View pointerEvents="none" style={[s.jump, hint.dir < 0 ? {left: `${side * 100 - 20}%`} : {right: `${side * 100 - 20}%`}, !wide && s.jumpOver, {opacity: a}]}>
       <Text style={[s.jumpWords, ON_FILM]} maxFontSizeMultiplier={FIXED}>{`${hint.dir < 0 ? '−' : '+'}${hint.label}`}</Text>
     </Animated.View>
   );
@@ -219,7 +221,9 @@ const LevelLine = ({level, top}: {level: NonNullable<Level>; top: number}) => (
 const s = StyleSheet.create({
   ripple: {position: 'absolute', width: RIPPLE, height: RIPPLE, borderRadius: RIPPLE / 2, experimental_backgroundImage: 'radial-gradient(closest-side, rgba(255,255,255,0.28), rgba(255,255,255,0))'},
   jump: {position: 'absolute', top: 0, bottom: 0, width: '40%', alignItems: 'center', justifyContent: 'center'},
-  jumpWords: {fontSize: 27, lineHeight: 34, fontWeight: '700', letterSpacing: -0.5},
+  // (twice as far as it goes up: the words stand in the middle of what is left)
+  jumpOver: {paddingBottom: BIG.jumpIcon + JUMP_LINE + 24},
+  jumpWords: {fontSize: 27, lineHeight: JUMP_LINE, fontWeight: '700', letterSpacing: -0.5},
   level: {position: 'absolute', left: 0, right: 0, alignItems: 'center'},
   levelIn: {width: 232, height: 48, flexDirection: 'row', alignItems: 'center', gap: 14, paddingLeft: 15, paddingRight: 20},
   levelLine: {flex: 1, height: 5, borderRadius: 5, overflow: 'hidden', backgroundColor: 'rgba(226,222,255,0.24)'},

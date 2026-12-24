@@ -53,6 +53,7 @@ import {ApiError} from '../../src/api';
 import {party, setPartyItem} from '../../src/party';
 import * as line from '../../src/realtime';
 import Player from '../../src/playback/Player';
+import {BIG} from '../../src/phone/player/look';
 import {OfflinePlayerView} from '../../src/phone/screens/OfflinePlayer';
 
 const hear = (name: string, v?: unknown) => act(async () => [...(mockHeard[name] || [])].forEach(fn => fn(v)));
@@ -140,6 +141,20 @@ test('two taps at a side are ten seconds, and each quick one after them ten more
   await tap(60, 120);
   await wait(900);
   expect(Math.round(sought())).toBe(624);
+});
+
+test('upright "+10 s" stands over the key that was pressed, not across it', async () => {
+  const RN = jest.requireMock('react-native');
+  const window = jest.spyOn(RN, 'useWindowDimensions').mockReturnValue({width: 390, height: 844, fontScale: 1});
+  await open(film);
+  await start(600);
+  await press('Forward 10 seconds');
+  const words_ = drawn().findAll(n => (n.type as unknown) === 'Text' && n.children.join('') === '+10 s')[0];
+  const style = (n: typeof words_) => Object.assign({}, ...[n.props.style].flat(9));
+  // (it stands in the middle of the height, less what is kept free under it)
+  const over = (style(words_.parent!).paddingBottom || 0) / 2;
+  expect(over).toBeGreaterThanOrEqual((BIG.jumpIcon + style(words_).lineHeight) / 2);
+  window.mockRestore();
 });
 
 test('two taps in the middle fill the screen, and two more fit it again', async () => {
