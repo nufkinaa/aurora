@@ -217,7 +217,7 @@ const showWords = (eps) => {
   const last = eps[eps.length - 1];
   const premiere = eps.find((e) => Number(e.episode) === 1);
   let what;
-  if (premiere) what = Number(premiere.season) === 1 ? "Series premiere" : `Season ${premiere.season} premiere`;
+  if (premiere) what = Number(premiere.season) === 1 ? "New show" : `Season ${premiere.season} premiere`;
   else what = eps.length > 1 ? `${eps.length} new episodes` : "New episode";
   let detail;
   if (eps.length === 1) {

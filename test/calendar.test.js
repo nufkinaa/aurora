@@ -130,7 +130,7 @@ test("a whole season on one day is ONE entry; episode 1 makes it a premiere", ()
 });
 
 test("the words for one episode, several, a first season and a group across seasons", () => {
-  assert.deepEqual(showWords([{ season: 1, episode: 1, title: "Pilot" }]), { what: "Series premiere", detail: "S1 E1 · Pilot", premiere: true });
+  assert.deepEqual(showWords([{ season: 1, episode: 1, title: "Pilot" }]), { what: "New show", detail: "S1 E1 · Pilot", premiere: true });
   assert.deepEqual(showWords([{ season: 2, episode: 5, title: "Episode 5" }]), { what: "New episode", detail: "S2 E5", premiere: false });
   assert.deepEqual(showWords([{ season: 2, episode: 5, title: "The Long Night" }]), { what: "New episode", detail: "S2 E5 · The Long Night", premiere: false });
   assert.deepEqual(showWords([{ season: 2, episode: 5 }, { season: 2, episode: 6 }]), { what: "2 new episodes", detail: "S2 E5–E6", premiere: false });
