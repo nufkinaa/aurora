@@ -37,7 +37,7 @@ import {canNavigate} from '../navLock';
 import {openActions} from '../overlay';
 import {isLite} from '../perfTier';
 import {dropPageAhead, pageAhead} from '../pageAhead';
-import {leaveSections, warmSection} from '../prefetch';
+import {leaveSections, pressSection, warmSection} from '../prefetch';
 import {whenSettled} from '../settle';
 import AuroraRailPanel, {SlideEndEvent} from '../specs/AuroraRailPanelNativeComponent';
 import theme from '../theme';
@@ -405,6 +405,7 @@ const NavItem = React.memo(function NavItem({
       hasTVPreferredFocus={claimFocus}
       onFocusChange={useCallback((f: boolean) => now.current.focused(i, f), [now, i])}
       uiId={uiId}
+      onDown={pressSection}
       onPress={() => now.current.press(i)}
       style={styles.item}
       invert={ink => (

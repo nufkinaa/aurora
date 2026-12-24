@@ -552,6 +552,7 @@ class AuroraFocusableView(context: Context) : ReactViewGroup(context) {
       pressed = true
       longSent = false
       if (hasPress || hasLongPress) goDown()
+      if (hasPress) emit("topDown")
       main.removeCallbacks(longPressRunnable)
       if (hasLongPress) main.postDelayed(longPressRunnable, LONG_PRESS_MS)
     }

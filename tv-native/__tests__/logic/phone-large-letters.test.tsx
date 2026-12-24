@@ -25,7 +25,7 @@ jest.mock('../../src/rootNav', () => ({navRef: {isReady: () => false}}));
 jest.mock('../../src/phone/arrivals', () => ({useArrivals: () => ({share: null, news: false})}));
 jest.mock('../../src/phone/ui/Face', () => mockHost('Face'));
 jest.mock('../../src/phone/ui/foot', () => ({useAboveDock: () => 0}));
-jest.mock('../../src/realtime', () => ({isOpen: () => true}));
+jest.mock('../../src/realtime', () => ({isOpen: () => true, onLibraryNews: () => {}}));
 jest.mock('../../src/phone/ui/Icon', () => mockHost('Icon'));
 jest.mock('../../src/phone/ui/Tap', () => mockHost('Tap'));
 jest.mock('../../src/phone/ui/Pic', () => ({...mockHost('Pic'), posterArt: () => [], wideArt: () => [], artSrc: () => ({src: null})}));

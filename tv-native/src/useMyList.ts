@@ -21,9 +21,11 @@ let view = PLAIN;
 // Taken off a moment ago, and where each stood: an Undo puts it back there.
 let lost: {item: HeroItem; at: number}[] = [];
 let turnOf = 0; // counts the profiles that were here
-let shown = 0; // pages that show it
+const pages = new Set<(d: MyListData) => void>(); // that show it
+let looked = 0; // …and are looked at: they read it themselves
 let presses = 0; // that put something on it or took something off
 let changes = 0; // of the list, that the server knows of
+let readAs = {changes: 0, at: 0}; // what is kept was read then
 registerProfileCache('useMyList', () => {
   turnOf++;
   kept = null;
@@ -67,6 +69,7 @@ async function readList(profileId: string): Promise<MyListData> {
     api.state(profileId).catch(() => kept?.state ?? null),
     wrong ? Promise.race([days, new Promise<null>(r => setTimeout(() => r(null), CALENDAR_WAIT))]) : null,
   ]);
+  if (before === changes) readAs = {changes, at: Date.now()};
   const was = kept || {cal: late.cal, calAt: late.cal ? Date.now() : 0};
   return {items: asBefore(kept?.items, list.items || []), state: kept?.state && sameState(kept.state, state) ? kept.state : state, cal: was.cal, calAt: was.calAt};
 }
@@ -80,16 +83,25 @@ const asBefore = (old: HeroItem[] | undefined, now: HeroItem[]) => {
   });
   return items.length === old.length && items.every((x, n) => x === old[n]) ? old : items;
 };
+/** What was read, for every page that shows it: the one that is looked at, and the one made ahead. */
+const put = (d: MyListData) => {
+  if (kept && d.items === kept.items && d.state === kept.state && d.cal === kept.cal) d = kept;
+  kept = d;
+  pages.forEach(page => page(d));
+};
 /** The page, read before it is opened: the first of what it shows then. */
 export async function warmMyList(profileId: string): Promise<HeroItem[]> {
   const who = turnOf;
-  if (!shown) {
+  const at = presses;
+  if (!looked) {
     const d = await readList(profileId);
     if (who !== turnOf) return [];
-    if (!shown) kept = d;
+    if (!looked && at === presses) put(d);
   }
   return kept ? lotsOf(kept, view).next : [];
 }
+/** What is kept is today's, and the list has not changed since: a page can be made of it before the server answers. */
+export const listReady = () => !!kept?.items.length && readAs.changes === changes && dayOf(readAs.at) === dayOf(Date.now());
 
 /** What is on it, by what was read last (null: nothing yet). */
 export const listThere = () => kept && kept.items;
@@ -102,16 +114,11 @@ export function useMyList(profileId: string, live: boolean) {
   const alive = useRef(true);
   useEffect(() => {
     alive.current = true;
-    shown++;
+    pages.add(setData);
     return () => {
       alive.current = false;
-      shown--;
+      pages.delete(setData);
     };
-  }, []);
-  const show = useCallback((d: MyListData) => {
-    if (kept && d.items === kept.items && d.state === kept.state && d.cal === kept.cal) d = kept;
-    kept = d;
-    if (alive.current) setData(d);
   }, []);
   const read = useCallback(async () => {
     const who = turnOf;
@@ -124,11 +131,16 @@ export function useMyList(profileId: string, live: boolean) {
         d = await readList(profileId);
         if (who !== turnOf) return;
       } while (at !== presses); // (what was read may be from before it)
-      show(d);
+      put(d);
     } catch {
       if (alive.current && !kept) setFailed(true);
     }
-  }, [profileId, show]);
+  }, [profileId]);
+  useEffect(() => {
+    if (!live) return;
+    looked++;
+    return () => void looked--;
+  }, [live]);
   // on every return: a title's page may have changed the list, or watched some of it
   useEffect(() => {
     if (!live) return;
@@ -148,9 +160,9 @@ export function useMyList(profileId: string, live: boolean) {
       const out = kept.items.flatMap((item, at) => (is(item) ? [{item, at}] : []));
       if (!out.length) return;
       lost.push(...out);
-      show({...kept, items: kept.items.filter(x => !is(x))});
+      put({...kept, items: kept.items.filter(x => !is(x))});
     },
-    [show],
+    [],
   );
   const back = useCallback(
     (i: HeroItem) => {
@@ -161,10 +173,10 @@ export function useMyList(profileId: string, live: boolean) {
       const [l] = lost.splice(n, 1);
       const items = [...kept.items];
       items.splice(l.at, 0, l.item);
-      show({...kept, items});
+      put({...kept, items});
       return true;
     },
-    [show],
+    [],
   );
   useEffect(() => onListChanged((i, on) => (on ? back(i as HeroItem) || read() : drop([i as HeroItem]))), [read, drop, back]);
 
