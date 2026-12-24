@@ -493,6 +493,11 @@ test("closed sign-in: somebody else signed in on this TV by the QR code: the coo
   assert.equal((await srv.call("POST", "/api/auth/profile-token", {}, dad)).body.profileId, "dad");
   const lib = await srv.call("GET", "/api/library", null, dad);
   assert.deepEqual([ids(lib.body), lib.kids], [LIB.map((m) => m.id), null], "nor is mum's age limit dad's");
+  // nor is mum's sign-in made longer by dad's evenings
+  const [row] = Object.values(sessions._internals.store.data).filter((s) => s.profileId === "mum" && s.via === "password");
+  row.createdAt -= 40 * 24 * 3600e3;
+  assert.equal((await srv.call("GET", "/api/me", null, dad)).headers["set-cookie"], undefined);
+  assert.match(String((await srv.call("GET", "/api/me", null, { Cookie: dad.Cookie })).headers["set-cookie"]), /Max-Age=7776000/);
   // the browser's cookie alone still speaks
   assert.equal((await srv.call("GET", "/api/me", null, { Cookie: dad.Cookie })).body.user.profileId, "mum");
 }));

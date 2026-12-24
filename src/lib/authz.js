@@ -47,9 +47,11 @@ const setSessionCookie = (req, res, sid, { visit = visitOnly(req) } = {}) => {
 const clearSessionCookie = (req, res) => {
   res.setHeader("Set-Cookie", `${COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`);
 };
-// The cookie of somebody who keeps coming back is given again, for 90 days from now.
+// The cookie of somebody who keeps coming back is given again, for 90 days from now. (Not to an
+// app, which says in X-Session who it is: the cookie beside that may be an earlier person's, whose
+// sign-in would never run out on a TV that others use.)
 const renewCookie = (req, res) => {
-  const sid = readCookie(req);
+  const sid = req.headers["x-session"] ? null : readCookie(req);
   if (sid && sessions.get(sid) && sessions.cookieDue(sid)) setSessionCookie(req, res, sid, { visit: false });
 };
 
