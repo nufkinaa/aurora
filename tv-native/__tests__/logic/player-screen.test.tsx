@@ -283,11 +283,22 @@ describe('the panels', () => {
     expect(cue()).toBe(was);
   });
 
-  test('DOWN: the episodes of a show, open at this one; another one is played', async () => {
+  test.each([['a film', film], ['a show', episode]])('DOWN on the picture brings the time line and opens no list: %s', async (_, what) => {
+    mockServer.nextEpisode = next;
+    await open(what);
+    await start();
+    await key('down');
+    await wait(100);
+    expect(mockFocus.on?.id).toContain('playing');
+    expect(said()).not.toContain('You are watching this one');
+  });
+
+  test('Episodes: those of a show, open at this one; another one is played', async () => {
     mockServer.nextEpisode = next;
     await open(episode);
     await start();
     await key('down');
+    await press('Episodes');
     await wait(100);
     expect(said()).toContain('You are watching this one');
     expect(mockFocus.on?.id).toContain('Name 4');
@@ -300,6 +311,7 @@ describe('the panels', () => {
     await open(episode, {}, (id: string) => (id === 's1' ? {id, type: 'show', title: 'Dark', seasons: [{number: 1, episodes: files}]} : {...episode, id}));
     await start();
     await key('down');
+    await press('Episodes');
     await wait(100);
     expect(said().match(/Name \d/g)).toEqual([1, 2, 3, 4, 5, 6].map(n => `Name ${n}`));
     expect(drawn().findAll(n => n.props.getItemLayout)[0].props.initialScrollIndex).toBe(0); // (else the first ones are never drawn)

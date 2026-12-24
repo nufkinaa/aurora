@@ -399,8 +399,9 @@ const styles = StyleSheet.create({
   // the ring's 3 at the edge, 1 of air, then the number and the poster
   cell: {width: CELL_W, height: CELL_H, borderRadius: 10, borderWidth: 0},
   chosen: {backgroundColor: colors.line},
-  num: {position: 'absolute', left: 3, top: 4, width: 20, height: 20, borderRadius: 10, alignItems: 'center', justifyContent: 'center'},
-  today: {backgroundColor: colors.accent},
+  num: {position: 'absolute', left: 3, top: 4, width: 20, height: 20, alignItems: 'center', justifyContent: 'center'},
+  // (its radius beside its colour: Android first draws this view when it gets one, and forgets what it was told before)
+  today: {backgroundColor: colors.accent, borderRadius: 10},
   numText: {color: colors.text, fontSize: 14, lineHeight: 18, fontWeight: '700'},
   lit: {color: colors.bg},
   quiet: {color: colors.textDim, fontWeight: '600'},

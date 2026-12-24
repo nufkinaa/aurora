@@ -22,6 +22,8 @@ import android.view.ViewGroup
 import android.view.WindowManager
 import com.auroratv.ui.TvCanvas
 import com.auroratv.ui.input.KeyRepeatGate
+import com.auroratv.ui.input.SecondOk
+import com.auroratv.ui.view.AuroraFocusableView
 import com.facebook.react.ReactActivity
 import com.facebook.react.ReactActivityDelegate
 import com.facebook.react.ReactApplication
@@ -55,6 +57,7 @@ class MainActivity : ReactActivity() {
       TvCanvas.tellReact(applicationContext)
       true
     }
+    window.decorView.viewTreeObserver.addOnGlobalFocusChangeListener { _, _ -> focusAt = SystemClock.uptimeMillis() }
     // The TV's font size changed while Aurora ran: the activity is new but React lives on with text
     // measured for the old one (cut-off labels), so React starts again.
     if (was != null && was != now) {
@@ -105,7 +108,26 @@ class MainActivity : ReactActivity() {
       freshPress = event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0
       if (gateKey(event)) return true
     }
+    if (notMeant(event)) return true
     return super.dispatchKeyEvent(event)
+  }
+
+  // ---- a second OK is not for the page the first one opened (SecondOk has the rules) ----------
+
+  private val secondOk = SecondOk()
+  /** When what has the focus got it. */
+  private var focusAt = 0L
+
+  private fun notMeant(event: KeyEvent): Boolean {
+    val down = event.action == KeyEvent.ACTION_DOWN
+    if (!AuroraFocusableView.isConfirm(event.keyCode)) {
+      if (down) secondOk.other()
+      return false
+    }
+    if (!down) return event.action == KeyEvent.ACTION_UP && secondOk.up(event.eventTime)
+    if (event.repeatCount > 0) return secondOk.held()
+    val on = focusNow()
+    return secondOk.down(on, event.eventTime, focusAt, page = (on as? AuroraFocusableView)?.isPage() == true)
   }
 
   /** The arrow going down now is a press, not a held key's repeat. */
@@ -276,7 +298,9 @@ class MainActivity : ReactActivity() {
   override fun onWindowFocusChanged(hasFocus: Boolean) {
     super.onWindowFocusChanged(hasFocus)
     // another window took the keys: the held key's release will never reach us
-    if (!hasFocus) resetGate()
+    if (!hasFocus) return resetGate()
+    secondOk.came()
+    focusAt = SystemClock.uptimeMillis()
   }
 
   override fun onPause() {

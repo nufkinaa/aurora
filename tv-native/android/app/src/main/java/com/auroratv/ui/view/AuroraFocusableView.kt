@@ -543,6 +543,9 @@ class AuroraFocusableView(context: Context) : ReactViewGroup(context) {
 
   // ---- OK: a press on release, or a long press while held -------------------------------------
 
+  /** It shows no light and has no press: it holds the focus for a page that hears OK itself (a film's clean picture). */
+  fun isPage() = !hasPress && ringKind == "none" && overlay == null
+
   override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
     if (!isConfirm(keyCode)) return super.onKeyDown(keyCode, event)
     if (event.repeatCount == 0) {
@@ -568,8 +571,6 @@ class AuroraFocusableView(context: Context) : ReactViewGroup(context) {
     }
     return true
   }
-
-  private fun isConfirm(keyCode: Int) = keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER
 
   private fun cancelPress() {
     if (pressed && !longSent) {
@@ -644,6 +645,8 @@ class AuroraFocusableView(context: Context) : ReactViewGroup(context) {
   }
 
   companion object {
+    fun isConfirm(keyCode: Int) = keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER
+
     // Focusable.tsx TOKEN_SHADOW
     const val SHADOW_Y = 10.0
     const val SHADOW_BLUR = 24.0
