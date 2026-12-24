@@ -858,6 +858,14 @@ const recordAccess = (profileId, { ip, device, failed = false } = {}) => {
 const accessFor = (profileId) =>
   [...rowsFor(profileId)].sort((a, b) => b.last - a.last);
 
+// Has this profile been opened from this address before? There its own count of wrong tries
+// (lib/authlimit.js) is not asked, only the address's: a stranger who guesses at somebody's
+// password all day from elsewhere must not keep the person out at home.
+const gotInFrom = (profileId, ip) => {
+  const rows = store.data.access[profileId];
+  return Array.isArray(rows) && rows.some((r) => r.count > 0 && require("./lib/authlimit").sameLine(r.ip, ip));
+};
+
 // When this profile was last used from ANY device, before right now. Call it BEFORE
 // recordAccess(), or you just get the current moment back. (`in`: the row's last time with the
 // right password; a guess is nobody's visit. A row from before that says so by its `count`.)
@@ -2177,6 +2185,7 @@ module.exports = {
   rejectRequest,
   recordAccess,
   accessFor,
+  gotInFrom,
   lastSeenBefore,
   update,
   setAvatarImage,

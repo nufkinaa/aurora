@@ -21,6 +21,9 @@ const keyOf = (key) => {
   return `${key.slice(0, at)}${[...left, ...right].slice(0, 4).join(":")}::/64`;
 };
 
+// Is it the same address, as counted here?
+const sameLine = (a, b) => keyOf("ip:" + a) === keyOf("ip:" + b);
+
 // A family (a key's first word) that is asked about over more than FAIL_WINDOW: its window.
 const longer = new Map();
 const familyOf = (key) => key.slice(0, key.indexOf(":"));
@@ -115,4 +118,4 @@ const refuse = (res, keys) => {
 // tooMany over several keys; each is "key" or [key, max, windowMs].
 const anyTooMany = (keys) => keys.some((k) => (Array.isArray(k) ? tooMany(...k) : tooMany(k)));
 
-module.exports = { FAIL_WINDOW, FAIL_MAX, KEEP, fails, tooMany, retryAfter, recordFail, guess, refuse, anyTooMany };
+module.exports = { FAIL_WINDOW, FAIL_MAX, KEEP, fails, sameLine, tooMany, retryAfter, recordFail, guess, refuse, anyTooMany };

@@ -29,8 +29,11 @@ const whoIs = (req) => ({
 });
 
 // A guess at a profile's password counts for its address and for the profile
-// (lib/authlimit.js, the same windows as routes/auth.js).
-const unlockKeys = (req, id) => ["unlock:" + realtime.clientIp(req), "unlock:p:" + id];
+// (lib/authlimit.js, the same windows as routes/auth.js; profiles.gotInFrom).
+const unlockKeys = (req, id) => {
+  const ip = realtime.clientIp(req);
+  return ["unlock:" + ip, ...(profiles.gotInFrom(id, ip) ? [] : ["unlock:p:" + id])];
+};
 const wrongPassword = (r) => r.error === "wrong password";
 
 // Gate for a protected profile's data: profiles with a password require a valid

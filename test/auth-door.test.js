@@ -174,6 +174,45 @@ test("one person is one count, however the name is written", async () => {
   });
 });
 
+test("a stranger's wrong tries at a person do not keep her out where she has got in before", async () => {
+  await withServer("closed", async (call) => {
+    await addProfile("p-dan", { username: "dan", password: "dans-pass" });
+    const home = "2001:db8:5:6:1::7"; // (his line at home, IPv6: another address of it every day)
+    const login = (password, ip) => call("POST", "/api/auth/login", { username: "dan", password }, from(ip)).then((r) => r.status);
+    assert.equal(await login("dans-pass", home), 200);
+    for (let i = 0; i < 12; i++) await login(`guess-${i}`, `203.0.113.${i + 1}`);
+    assert.equal(await login("dans-pass", "203.0.113.99"), 429, "from anywhere else the person's own count holds");
+    assert.equal(await login("dans-pass", "2001:db8:5:6:2::9"), 200, "at home he gets in");
+    // guessing from there is as slow as from any address
+    const said = [];
+    for (let i = 0; i < 12; i++) said.push(await login(`guess-${i}`, home));
+    assert.deepEqual(said, [...Array(10).fill(401), 429, 429]);
+    // a try that was wrong makes no address his
+    assert.equal(await login("dans-pass", "203.0.113.1"), 429);
+  });
+});
+
+test("the same on the wall, for a password change and for a forgotten password", async () => {
+  await withServer("open", async (call) => {
+    await addProfile("p-dan", { username: "dan", password: "dans-pass" });
+    const home = "198.51.100.7";
+    const unlock = (password, ip) => call("POST", "/api/profiles/p-dan/unlock", { password }, from(ip));
+    const { session } = (await unlock("dans-pass", home)).body;
+    for (let i = 0; i < 12; i++) await unlock(`guess-${i}`, `203.0.113.${i + 1}`);
+    assert.equal((await unlock("dans-pass", "203.0.113.99")).status, 429);
+    assert.equal((await unlock("dans-pass", home)).status, 200, "the wall");
+    const change = { currentPassword: "dans-pass", newPassword: "dans-pass-2" };
+    assert.equal((await call("POST", "/api/auth/password", change, { ...from(home), "X-Session": session })).status, 200, "a password change");
+
+    const code = (ip, c) => call("POST", "/api/auth/reset/code", { identifier: "dan", code: c }, from(ip)).then((r) => r.status);
+    for (let i = 0; i < 6; i++) await code(`203.0.113.${i + 1}`, "AAAA-AAAA");
+    const given = pwreset.issueCode("p-dan").code;
+    assert.equal(await code("203.0.113.99", given), 429);
+    assert.equal((await call("POST", "/api/auth/reset/request", { identifier: "dan" }, from(home))).status, 200, "asking for a new password");
+    assert.equal(await code(home, given), 200, "the code the admin gave him");
+  });
+});
+
 test("an IPv6 line is one address, not 2^64; the home network's devices stay apart", async () => {
   await withServer("closed", async (call) => {
     const guess = async (ip, i) => (await call("POST", "/api/auth/login", { username: `nobody${i}`, password: "x" }, from(ip))).status;
