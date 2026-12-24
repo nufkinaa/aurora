@@ -21,6 +21,16 @@ const FAMILIES = [
   { style: "spirits", look: "Light spirit", faces: [f("🙂", "wisp", "Wisp", PURPLE), f("❄️", "snowflake", "Snowflake", BLUE), f("✨", "stardust", "Stardust", VIOLET)] },
   { style: "crayon", look: "Crayon", faces: [f("🦖", "dino", "Dinosaur", YELLOW), f("🐙", "octopus", "Octopus", TEAL), f("🐰", "bunny", "Bunny", GREEN)] },
   { style: "space", look: "Space poster", faces: [f("🛸", "saucer", "Flying saucer", PURPLE), f("🤖", "robot", "Robot", ORANGE), f("🧑‍🚀", "astronaut", "Astronaut", VIOLET)] },
+  { style: "tarot", look: "Tarot card", faces: [f("🌞", "sun", "Sun", VIOLET), f("🦀", "hermit", "Hermit crab", TEAL), f("🐹", "hamster", "Hamster", PINK)] },
+  { style: "xray", look: "X-ray", faces: [f("🐐", "goat", "Goat", BLUE), f("🥚", "egg", "Egg", GREEN), f("🎁", "gift", "Present", PINK)] },
+  { style: "blueprint", look: "Blueprint", faces: [f("🦆", "duck", "Duck", BLUE), f("🖨️", "printer", "Printer", ORANGE), f("☁️", "cloud", "Rain cloud", PURPLE)] },
+  { style: "linocut", look: "Linocut", faces: [f("🐑", "sheep", "Black sheep", GREEN), f("🦝", "raccoon", "Raccoon", YELLOW), f("🕷️", "spider", "Spider", TEAL)] },
+  { style: "mosaic", look: "Mosaic", faces: [f("🐦", "pigeon", "Pigeon", ORANGE), { ...f("🍇", "grapes", "Grapes", GREEN), grown: true }, f("🐭", "mouse", "Mouse", BLUE)] },
+  { style: "balloon", look: "Balloon", faces: [f("🐡", "pufferfish", "Pufferfish", BLUE), f("🦔", "hedgehog", "Hedgehog", TEAL), f("🐘", "elephant", "Elephant", YELLOW)] },
+  { style: "toy", look: "Toy model", faces: [f("🔋", "battery", "Battery", PURPLE), f("📺", "telly", "Television", TEAL), f("🥔", "potato", "Couch potato", GREEN)] },
+  { style: "riso", look: "Riso print", faces: [f("🥑", "avocado", "Avocado", ORANGE), f("🧅", "onion", "Onion", BLUE), f("📼", "cassette", "Cassette", YELLOW)] },
+  { style: "embroidery", look: "Embroidery", faces: [f("🧦", "sock", "Odd sock", YELLOW), f("🦥", "sloth", "Sloth", GREEN), { ...f("🍸", "olive", "Olive", PINK), grown: true }] },
+  { style: "woodblock", look: "Woodblock", faces: [f("🐵", "monkey", "Snow monkey", BLUE), f("🌋", "volcano", "Volcano", ORANGE), f("🌳", "bonsai", "Bonsai", VIOLET)] },
 ];
 const FACES = FAMILIES.flatMap((s) => s.faces);
 
