@@ -101,9 +101,10 @@ test("planFor: built once however many ask, remembered per file, only for MP4-li
   const f = write("keep.mp4", FTYP, mdat, moov);
   // three viewers press Play on it at once: one look at the file
   let ticks = 0;
-  const t = setInterval(() => ticks++, 0);
+  let t; // (not a timer: a small file is read within its millisecond)
+  (function tick() { t = setImmediate(() => { ticks++; tick(); }); })();
   const [a, b, c] = await Promise.all([1, 2, 3].map(() => faststart.planFor(f, fs.statSync(f))));
-  clearInterval(t);
+  clearImmediate(t);
   assert.ok(a && a === b && b === c, "one plan for all three");
   assert.ok(ticks >= 1, "the event loop ran while the index was read");
   assert.equal(await faststart.planFor(f, fs.statSync(f)), a, "kept");
