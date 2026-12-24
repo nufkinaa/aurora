@@ -11,10 +11,12 @@
 // it was then.
 "use strict";
 
-const failed = (err, req, res) => {
+const failed = (err, req, res, passed) => {
   // (the healer and Health count this word; the pattern of the address, never what stood in it)
   console.error("[unhandledRejection]", `${req.method} ${(req.baseUrl || "") + ((req.route && req.route.path) || "")}:`, err && err.stack ? err.stack : err);
   if (res.headersSent || res.writableEnded || res.destroyed) return;
+  // (somebody else answers: the one it was passed on to, or a file whose first bytes are being read)
+  if (passed || res.listenerCount("unpipe")) return;
   // (what the route had already said about an answer that did not come is not true of this one)
   for (const h of res.getHeaderNames()) if (/^(cache-control|content-|etag|last-modified|accept-ranges)/.test(h)) res.removeHeader(h);
   res.setHeader("Cache-Control", "no-store");
@@ -25,17 +27,18 @@ const install = () => {
   let Layer = null;
   try { Layer = require("express/lib/router/layer"); } catch {}
   const usual = Layer && Layer.prototype.handle_request;
+  if (usual && usual.answers) return true;
   if (typeof usual !== "function" || !/fn\(req, res, next\)/.test(String(usual))) {
     console.warn("[http] this version of express is another one: a route that fails late is not answered");
     return false;
   }
-  if (usual.answers) return true;
   Layer.prototype.handle_request = function handle(req, res, next) {
     const fn = this.handle;
     if (fn.length > 3) return next(); // (one for errors)
     try {
-      const p = fn(req, res, next);
-      if (p && typeof p.then === "function") p.then(null, (err) => failed(err, req, res));
+      let passed = false;
+      const p = fn(req, res, (e) => { passed = true; next(e); });
+      if (p && typeof p.then === "function") p.then(null, (err) => failed(err, req, res, passed));
     } catch (err) {
       next(err);
     }

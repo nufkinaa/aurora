@@ -16,6 +16,10 @@ before(async () => {
   r.get("/fine", async (req, res) => { await later(); res.json({ ok: true }); });
   r.get("/answered", async (req, res) => { res.json({ ok: true }); await later(); throw new Error("after the answer"); });
   r.get("/begun", async (req, res) => { res.write("one "); setTimeout(() => res.end("two"), 60); await later(); throw new Error("beside a film"); });
+  // two whose answer comes from elsewhere: a file already on its way, and whoever was asked next
+  r.get("/file", async (req, res) => { require("fs").createReadStream(__filename).pipe(res); throw new Error("beside a file"); });
+  r.get("/passed", async (req, res, next) => { next(); await later(); throw new Error("after passing it on"); });
+  r.get("/passed", (req, res) => { setTimeout(() => res.json({ ok: true }), 60); });
   r.get("/nothing", async () => { await later(); return Promise.reject(undefined); });
   r.get("/at-once", () => { throw new Error("at once"); });
   app.use("/api", r);
@@ -51,6 +55,16 @@ test("an answer that was given stands, and one that has begun goes on to its end
   assert.equal(a.status, 200); assert.deepEqual(JSON.parse(a.text), { ok: true });
   const b = await get("/begun");
   assert.equal(b.status, 200); assert.equal(b.text, "one two");
+});
+test("a file on its way arrives, and what was passed on is answered by whoever took it", async () => {
+  const a = await get("/file");
+  assert.equal(a.status, 200); assert.equal(a.text, require("fs").readFileSync(__filename, "utf8")); assert.equal(said.length, 1);
+  const b = await get("/passed");
+  assert.equal(b.status, 200); assert.deepEqual(JSON.parse(b.text), { ok: true }); assert.equal(said.length, 1);
+});
+test("asked for the head alone, it says so without a body", async () => {
+  const r = await fetch(base + "/late/x", { method: "HEAD", signal: AbortSignal.timeout(3000) });
+  assert.equal(r.status, 500); assert.equal(await r.text(), "");
 });
 test("the server puts it in place", () => {
   const s = require("fs").readFileSync(require("path").join(__dirname, "..", "server.js"), "utf8");
