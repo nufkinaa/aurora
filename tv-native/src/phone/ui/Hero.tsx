@@ -10,7 +10,8 @@ import {useAboveDock} from './foot';
 import Icon from './Icon';
 import {logoArt} from './Pic';
 import Rise from './Rise';
-import {artPath, HeroItem, imgSrc, ImgSource} from '../../api';
+import type {HeroItem, ImgSource} from '../../api';
+import {sizedArt} from '../../cardArt';
 import Ends from '../../components/Ends';
 import {imdbOf} from '../../leadWords';
 import AuroraHeroArt from '../../specs/AuroraHeroArtNativeComponent';
@@ -19,7 +20,6 @@ import {colors, EASE, motion, ramp, size, space, tight, type} from '../theme';
 
 const HUB = 'https://images.metahub.space';
 const ART_PX = 1280;
-const sized = (url: string | null | undefined, px: number): ImgSource | null => (url ? imgSrc(artPath(url, px) || url) : null);
 const headers = (s: ImgSource | null) => (s?.headers ? JSON.stringify(s.headers) : '');
 
 /** Three quarters of the screen; all of it above the dock when the phone lies on its side. */
@@ -170,14 +170,14 @@ export default function Hero({item, share = 0, power, facts, small, why, big, st
 }
 
 /** The catalogue's artwork, else what the title itself has. */
-export const nameArt = (item: HeroItem) => (imdbOf(item) ? sized(logoArt(imdbOf(item)!), 640) : null);
-export const heroArt = (item: HeroItem) => sized(imdbOf(item) ? `${HUB}/background/medium/${imdbOf(item)}/img` : item.backdrop, ART_PX);
+export const nameArt = (item: HeroItem) => (imdbOf(item) ? sizedArt(logoArt(imdbOf(item)!), 640) : null);
+export const heroArt = (item: HeroItem) => sizedArt(imdbOf(item) ? `${HUB}/background/medium/${imdbOf(item)}/img` : item.backdrop, ART_PX);
 
 /** A title's picture, the shade its words lie on, and the horizon it ends at (`bend` 0: no edge of its own). */
 export function Art({item, share = 0, power, bend, out, children}: {item: HeroItem; share?: number; power?: number; bend: number; /** past the camera's strip */ out?: ViewStyle | null; /** lies on it, cut along its edge */ children?: React.ReactNode}) {
   const first = heroArt(item);
   const poster = item.cover || item.poster;
-  const second = sized(item.backdrop || poster, item.backdrop ? ART_PX : 480);
+  const second = sizedArt(item.backdrop || poster, item.backdrop ? ART_PX : 480);
   return (
     <AuroraHeroArt
       style={[StyleSheet.absoluteFill, out]}
@@ -272,7 +272,7 @@ const drawn = new Map<string, Drawn | null>();
 
 /** The title's own drawn name; typed when it has none, or while it takes its time. */
 export function Name({name, imdb, left, low}: {name: string; imdb: string | null; /** beside something, not in the middle */ left?: boolean; /** there is little height */ low?: Low}) {
-  const src = imdb ? sized(logoArt(imdb), 640) : null;
+  const src = imdb ? sizedArt(logoArt(imdb), 640) : null;
   const [box, setBox] = useState(src ? drawn.get(src.uri) : null);
   const [slow, setSlow] = useState(false);
   const waits = !!src && box === undefined;

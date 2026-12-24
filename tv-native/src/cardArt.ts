@@ -72,7 +72,8 @@ export function lyingPictures(item: HeroItem): string[] {
 
 // ---- the first screen of Home and of a title's page ----
 const HERO_PX = 1280;
-const sizedArt = (url: string | null | undefined, px: number): ImgSource | null => (url ? imgSrc(artPath(url, px) || url) : null);
+/** A picture at a width the server has it in; without one, as it comes. */
+export const sizedArt = (url: string | null | undefined, px: number | null): ImgSource | null => (url ? imgSrc(artPath(url, px) || url) : null);
 /** The picture it stands on: the catalogue's artwork, else what the title itself has. */
 export const heroArt = (item: HeroItem): ImgSource | null => sizedArt(backgroundOf(item) || item.backdrop, HERO_PX);
 /** What stands in for it when it does not come: what the title itself has, if that is another picture (it is the

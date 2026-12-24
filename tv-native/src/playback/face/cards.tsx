@@ -8,7 +8,7 @@ import Focusable from '../../components/Focusable';
 import theme from '../../theme';
 import {canLower} from '../parts/asks';
 import {HOW} from '../parts/end';
-import {at, seasonOf} from '../parts/label';
+import {nextName, seasonOf} from '../parts/label';
 import {countHeld, stillOf} from '../parts/next';
 import {STOPPED} from '../recovery';
 import type {Session} from '../session';
@@ -25,7 +25,7 @@ const Still = ({id}: {id: string}) => {
 };
 export function NextCard({p, first}: {p: Session; first: First}) {
   const {next, still, countdown, scene} = p.s.upNext!;
-  const name = [at(next.season, next.episode), next.name && !/^Episode \d+$/.test(next.name) ? next.name : ''].filter(Boolean).join(' · ') || next.label;
+  const name = nextName(next);
   if (still) {
     return (
       <Foot kicker="Nobody touched anything for a while" title="Still watching?" sub={name}>

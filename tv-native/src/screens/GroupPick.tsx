@@ -20,7 +20,7 @@ import {api, artSrc, getActiveProfile, getBaseUrl, HeroItem} from '../api';
 import {artFirst} from '../artPrefetch';
 import {heroArt, logoArt} from '../cardArt';
 import {afterFocusLeaves, noteOwnFocusMove, useFocusFallback} from '../focus';
-import {currentPick, forLine, GroupCard, GroupSession, GroupSettings, hasNextPick, joinedLine, joinUrl, playLabel, playsHere, screenOf, seenLine, toggleVibe} from '../groupPick';
+import {asItem, currentPick, forLine, GroupCard, GroupSession, GroupSettings, hasNextPick, joinedLine, joinUrl, playLabel, playsHere, screenOf, seenLine, toggleVibe, WISH, wishWord} from '../groupPick';
 import {groupApi, playTarget} from '../groupPickApi';
 import {cardFacts, isTie, pickSays, routeFor, sessionLive, waitingFor} from '../groupPickTv';
 import {ltr} from '../householdRecs';
@@ -213,13 +213,6 @@ function Said({title, under, s, arc, children}: {title: string; under?: React.Re
 }
 
 // ---------------------------------------------------------------- the code, and who is in
-const WISH: {key: 'kind' | 'mood' | 'length'; list: 'kinds' | 'moods' | 'lengths'; title: string}[] = [
-  {key: 'kind', list: 'kinds', title: 'Movies or shows'},
-  {key: 'mood', list: 'moods', title: 'Mood'},
-  {key: 'length', list: 'lengths', title: 'Length'},
-];
-const wishWord = (key: string, o?: {id: string; label: string}) => (!o ? '' : key === 'mood' && o.id === 'any' ? 'Any mood' : o.label);
-
 // `s` null: the room is still being made; its page stands there already.
 function Lobby({g, s, main, quiet, guest, voting, swap, letAurora, onMore}: {
   g: Group;
@@ -301,7 +294,6 @@ function Lobby({g, s, main, quiet, guest, voting, swap, letAurora, onMore}: {
 }
 
 // ---------------------------------------------------------------- the pick
-const asItem = (c: GroupCard): HeroItem => ({id: c.id || c.imdbId || c.key, imdbId: c.imdbId, title: c.title, type: c.type, year: c.year || undefined, poster: c.poster || null, backdrop: c.backdrop || null}) as HeroItem;
 const useArmed = (what?: boolean | string) => {
   const since = useRef({what, at: Date.now()});
   if (since.current.what !== what) since.current = {what, at: Date.now()};

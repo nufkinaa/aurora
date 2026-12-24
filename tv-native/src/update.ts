@@ -6,7 +6,8 @@ import {NativeEventEmitter, NativeModules} from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {getBaseUrl, getSession} from './api';
 import {isPhone} from './formFactor';
-import {cleanExit, reportError, tmValue, updateOffered} from './telemetry'; // [analytics]
+import {cleanExit, reportError, tmValue, updateOffered} from './telemetry';
+import {cmpVersion} from './version';
 
 // Keep in lockstep with android/app/build.gradle versionName on each release.
 export const APP_VERSION = '6.2.0';
@@ -16,16 +17,6 @@ export const APP_VERSION = '6.2.0';
 export const PHONE_APP_VERSION = '2.2.0';
 /** The version of the app that is running (the TV's or the phone's). */
 export const runningVersion = () => (isPhone() ? PHONE_APP_VERSION : APP_VERSION);
-
-const cmp = (a: string, b: string) => {
-  const pa = a.split('.').map(n => parseInt(n, 10) || 0);
-  const pb = b.split('.').map(n => parseInt(n, 10) || 0);
-  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
-    const d = (pa[i] || 0) - (pb[i] || 0);
-    if (d) return d < 0 ? -1 : 1;
-  }
-  return 0;
-};
 
 export type UpdateInfo = {version: string; url: string; notes?: string};
 
@@ -44,7 +35,7 @@ export async function checkForUpdate(): Promise<UpdateInfo | null | undefined> {
     if (!res.ok) return res.status === 404 ? null : undefined;
     const j = (await res.json()) as {versionName?: string; notes?: string};
     tmValue('update_check', Date.now() - askedAt); // [analytics]
-    if (j.versionName && cmp(runningVersion(), j.versionName) < 0) {
+    if (j.versionName && cmpVersion(runningVersion(), j.versionName) < 0) {
       updateOffered(j.versionName); // [analytics] offered → running it, across the restart
       return {version: j.versionName, url: isPhone() ? `${base}/download/phone` : `${base}/download`, notes: j.notes};
     }

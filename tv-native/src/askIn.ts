@@ -21,6 +21,13 @@ const askRows = (people: HouseholdPerson[], recent: ReadonlyMap<string, number>,
   ];
 };
 
+/** Who this person shares with, and when last: they stand first in every list of people. */
+export const sharedLately = (profileId: string): Promise<ReadonlyMap<string, number>> =>
+  Promise.all([api.household(profileId), api.householdSent(profileId)]).then(
+    ([got, sent]) => lately(got.items || [], sent.items || []),
+    () => new Map(),
+  );
+
 /** Who can be asked in to a title; `people` null: not read yet. */
 export function useAskable(profileId: string, title: TitleLike, without: string[] = []) {
   const [people, setPeople] = useState<HouseholdPerson[] | null>(null);
@@ -31,7 +38,7 @@ export function useAskable(profileId: string, title: TitleLike, without: string[
     let live = true;
     Promise.all([
       api.askable(profileId, titleKey(it) || '', titleType(it)).then(r => r.people || []),
-      Promise.all([api.household(profileId), api.householdSent(profileId)]).then(([got, sent]) => lately(got.items || [], sent.items || []), () => new Map<string, number>()),
+      sharedLately(profileId),
     ]).then(
       ([list, at]) => {
         if (!live) return;

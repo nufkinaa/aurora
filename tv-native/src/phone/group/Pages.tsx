@@ -4,8 +4,8 @@ import React, {useEffect, useRef, useState} from 'react';
 import {ScrollView, StyleSheet, Text, View, useWindowDimensions} from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
 import {Clock, FIRST, Said, Seats} from './Room';
-import {getBaseUrl, HeroItem} from '../../api';
-import {cardMeta, currentPick, forLine, GroupCard, GroupSession, GroupSettings, hasNextPick, joinedLine, joinUrl, playLabel, seenLine, toggleVibe} from '../../groupPick';
+import {getBaseUrl} from '../../api';
+import {asItem, cardMeta, currentPick, forLine, GroupSession, GroupSettings, hasNextPick, joinedLine, joinUrl, playLabel, seenLine, toggleVibe, WISH, wishWord} from '../../groupPick';
 import {groupApi} from '../../groupPickApi';
 import {isTie, pickSays} from '../../groupPickTv';
 import {useCalm} from '../../play/anim';
@@ -38,13 +38,6 @@ const useArmed = () => {
 };
 
 // ---------------------------------------------------------------- the code, and who is in
-const WISH: {key: 'kind' | 'mood' | 'length'; list: 'kinds' | 'moods' | 'lengths'}[] = [
-  {key: 'kind', list: 'kinds'},
-  {key: 'mood', list: 'moods'},
-  {key: 'length', list: 'lengths'},
-];
-const wishWord = (key: string, o?: {id: string; label: string}) => (!o ? '' : key === 'mood' && o.id === 'any' ? 'Any mood' : o.label);
-
 /** What to look for, as words in a line; pressing one changes it for the room. */
 function Wish({g, s, leads, beside}: {g: Group; s: GroupSession; leads: boolean; beside: boolean}) {
   const [open, setOpen] = useState<(typeof WISH)[number] | null>(null);
@@ -143,8 +136,6 @@ export function Lobby({g, s, guest, colours, onCode, onMore}: {g: Group; s: Grou
 }
 
 // ---------------------------------------------------------------- the pick
-const asItem = (c: GroupCard): HeroItem => ({id: c.id || c.imdbId || c.key, imdbId: c.imdbId, title: c.title, type: c.type, year: c.year || undefined, poster: c.poster || null, backdrop: c.backdrop || null}) as HeroItem;
-
 export function Result({g, s, onMore}: {g: Group; s: GroupSession; onMore: (lines: MenuLines) => void}) {
   const armed = useArmed();
   const calm = useCalm();

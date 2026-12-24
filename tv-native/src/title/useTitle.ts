@@ -351,3 +351,17 @@ export const look = (t: Title, ep: Ep | null): Promise<Found> =>
     },
     () => ({streams: [], best: null, release: null, failed: true}),
   );
+/** The same for a panel: null until the answer is there (`ask`: whether there is anything to ask). */
+export function useFound(t: Title, ep: Ep | null, ask: boolean): Found | null {
+  const [found, setFound] = useState<Found | null>(null);
+  useEffect(() => {
+    if (!ask) return;
+    let on = true;
+    look(t, ep).then(r => on && setFound(r));
+    return () => {
+      on = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return found;
+}

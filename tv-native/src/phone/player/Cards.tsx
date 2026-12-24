@@ -7,8 +7,8 @@ import {HouseholdPerson, imgSrc} from '../../api';
 import {CountLight} from '../../playback/face/Light';
 import {canLower} from '../../playback/parts/asks';
 import {HOW} from '../../playback/parts/end';
-import {at, seasonOf} from '../../playback/parts/label';
-import {countHeld} from '../../playback/parts/next';
+import {nextName, seasonOf} from '../../playback/parts/label';
+import {countHeld, stillOf} from '../../playback/parts/next';
 import {STOPPED} from '../../playback/recovery';
 import type {Session} from '../../playback/session';
 import {isOpen} from '../../realtime';
@@ -84,7 +84,7 @@ const Main = ({label, seconds, uiId, onPress}: {label: string; seconds?: number 
 
 function NextCard({p, place}: {p: Session; place: Place}) {
   const {next, still, countdown, scene} = p.s.upNext!;
-  const name = [at(next.season, next.episode), next.name && !/^Episode \d+$/.test(next.name) ? next.name : ''].filter(Boolean).join(' · ') || next.label;
+  const name = nextName(next);
   if (still) {
     return (
       <Card place={place} kicker="Nobody touched anything for a while" title="Still watching?" sub={name}>
@@ -96,7 +96,7 @@ function NextCard({p, place}: {p: Session; place: Place}) {
     );
   }
   const season = seasonOf(p);
-  const art = next.kind === 'library' && isOpen() ? imgSrc(`/img/still/${encodeURIComponent(next.id)}`) : null;
+  const art = next.kind === 'library' && isOpen() ? imgSrc(stillOf(next.id)) : null;
   const size = place.wide ? {width: 84, height: 47} : {width: 108, height: 61};
   return (
     <Card

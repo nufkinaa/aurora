@@ -1,11 +1,13 @@
 // Subtitles and sound. One line for each language, the best version of it, a tick on the one that is on.
 import React, {useState} from 'react';
 import {StyleSheet, Text, View} from 'react-native';
+import {soundOf} from '../../audioFx';
 import {langCode} from '../../lang';
 import {delayWords, LangLine, langLines} from '../../playback/langLines';
 import {trackOn} from '../../playback/parts/subtitles';
 import {resyncMode, undoable} from '../../playback/resync';
 import type {Session, Track} from '../../playback/session';
+import {setSound, SOUNDS} from '../../playback/sounds';
 import {audioFull, audioName, audioSub} from '../../playback/subTracks';
 import {readStyle, SUB_STYLE_CHOICES, SUB_STYLE_LABELS, SubStyle} from '../../subStyle';
 import {colors, type} from '../theme';
@@ -14,13 +16,6 @@ import {Heads, IN, Pick, Rule, Small} from './Panel';
 import {isSaved} from './saved';
 
 const STEP_S = 0.5;
-
-/** The sound, one of three: as it is, speech in front, or loud scenes turned down. */
-const SOUNDS = [
-  {uiId: 'player.audio.normal', words: 'Normal', sub: null, nightMode: false, dialogueBoost: false},
-  {uiId: 'player.audio.dialogue', words: 'Clear voices', sub: 'Speech stands out', nightMode: false, dialogueBoost: true},
-  {uiId: 'player.audio.night', words: 'Quiet night', sub: 'Loud scenes are turned down', nightMode: true, dialogueBoost: false},
-];
 
 const Timing = ({p, on}: {p: Session; on: Track}) => {
   const {timing, delays} = p.s;
@@ -91,7 +86,6 @@ function Subtitles({p}: {p: Session}) {
 function Sound({p, fxWhy}: {p: Session; fxWhy: string | null}) {
   const {prefs, item, audioIdx} = p.s;
   const dubs = item?.audioTracks || [];
-  const sound = SOUNDS.find(x => x.nightMode === !!prefs.nightMode && x.dialogueBoost === !!prefs.dialogueBoost) || SOUNDS[2];
   return (
     <>
       {dubs.length > 1 ? (
@@ -104,20 +98,7 @@ function Sound({p, fxWhy}: {p: Session; fxWhy: string | null}) {
       ) : null}
       {fxWhy
         ? null
-        : SOUNDS.map(x => (
-            <Pick
-              key={x.uiId}
-              choice
-              uiId={x.uiId}
-              label={x.words}
-              sub={x.sub}
-              on={x === sound}
-              onPress={() => {
-                p.setPref('nightMode', x.nightMode);
-                p.setPref('dialogueBoost', x.dialogueBoost);
-              }}
-            />
-          ))}
+        : SOUNDS.map(x => <Pick key={x.id} choice uiId={x.uiId} label={x.words} sub={x.sub} on={x.id === soundOf(prefs)} onPress={() => setSound(p, x.id)} />)}
       {dubs.length < 2 && fxWhy ? <Text style={[type.body, s.none]}>{fxWhy}</Text> : null}
     </>
   );
