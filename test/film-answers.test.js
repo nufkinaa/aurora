@@ -133,7 +133,7 @@ test("a film: ranges, If-Range, 304, HEAD, odd names", async () => {
 test("an MP4 with its index at the end, over both seams", async () => {
   const p = `/stream/video/${idOf("mp4")}`;
   const whole = await twice(p);
-  assert.match(whole.headers.etag, /-fs"$/);
+  assert.match(whole.headers.etag, /-fs2"$/);
   const size = whole.n;
   for (const Range of [...RANGES(size), "bytes=0-23", "bytes=0-24", "bytes=20-30", "bytes=23-900040", "bytes=900030-900050", "bytes=24-900039"]) await twice(p, { Range });
 });
