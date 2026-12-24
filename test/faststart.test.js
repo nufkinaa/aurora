@@ -167,6 +167,46 @@ test("a client that goes away stops the read", async () => {
   assert.ok(got < p.size, "the rest was never read");
 });
 
+// ---------- the name of the picture ----------
+// hvcC with the parameter sets named: [kind, bytes] each
+const hvcC = (...sets) => box("hvcC", Buffer.alloc(22, 1), Buffer.from([sets.length]), ...sets.map(([kind, n]) => Buffer.concat([Buffer.from([kind, 0, 1, n >> 8, n & 255]), Buffer.alloc(n, 9)])));
+const SETS = [[32, 24], [33, 41], [34, 7]];
+const stsd = (name, conf, count = 1) => full("stsd", u32(count), box(name, Buffer.alloc(78, 2), conf));
+const film = (name, conf, count) => box("moov", box("mvhd", Buffer.alloc(20)), stbl(full("stts", u32(0)), stsd(name, conf, count), full("stco", u32(1, 60))));
+
+test("HEVC called hev1 goes out as hvc1, which Apple's players take: four bytes and nothing else, wherever the index is", async () => {
+  const mdat = box("mdat", Buffer.from("hev1"), Buffer.alloc(3000, 7)); // (the same four letters in the film stay)
+  const front = write("name-front.mp4", FTYP, box("free"), film("hev1", hvcC(...SETS)), mdat);
+  const p = await plan(front);
+  assert.ok(p && p.name, "the index is in front: only the name is another");
+  const disk = fs.readFileSync(front);
+  const want = Buffer.from(disk);
+  want.write("hvc1", disk.indexOf("hev1"), "latin1");
+  assert.ok(served(front, p).equals(want), "four bytes, and the rest as on disk");
+  const at = disk.indexOf("hev1");
+  for (const [a, b] of [[0, 0], [at - 2, at + 1], [at + 1, at + 2], [at + 3, at + 4], [at + 4, disk.length - 1], [0, at], [disk.length - 1, disk.length - 1]]) {
+    assert.ok((await collect(front, p, a, b)).equals(want.subarray(a, b + 1)), `bytes ${a}-${b}`);
+  }
+  const tail = write("name-tail.mp4", FTYP, mdat, film("hev1", hvcC(...SETS)));
+  const out = served(tail, await plan(tail));
+  const index = out.subarray(FTYP.length, FTYP.length + film("hev1", hvcC(...SETS)).length);
+  assert.ok(index.includes("hvc1") && !index.includes("hev1"), "an index moved to the front says it too");
+  const dv = write("name-dv.mp4", FTYP, film("dvhe", hvcC(...SETS)), mdat);
+  assert.equal(String((await plan(dv)).name), "dvh1", "Dolby Vision has two names as well");
+});
+
+test("a picture's name stays: already Apple's, another codec, or an index without the sets hvc1 promises", async () => {
+  const mdat = box("mdat", Buffer.alloc(300, 7));
+  assert.equal(await plan(write("hvc1.mp4", FTYP, film("hvc1", hvcC(...SETS)), mdat)), null);
+  assert.equal(await plan(write("avc1.mp4", FTYP, film("avc1", box("avcC", Buffer.alloc(30))), mdat)), null);
+  assert.equal(await plan(write("nosets.mp4", FTYP, film("hev1", hvcC()), mdat)), null, "the sets are in the film only");
+  assert.equal(await plan(write("nopps.mp4", FTYP, film("hev1", hvcC([32, 24], [33, 41])), mdat)), null);
+  assert.equal(await plan(write("two.mp4", FTYP, film("hev1", hvcC(...SETS), 2), mdat)), null, "two kinds of picture in one track");
+  const cut = film("hev1", hvcC(...SETS));
+  cut.writeUInt32BE(5000, cut.indexOf("hvcC") - 4);
+  assert.equal(await plan(write("cut.mp4", FTYP, cut, mdat)), null, "a box longer than what holds it");
+});
+
 // ---------- the real thing ----------
 const packets = (file) => media.probe(["-show_entries", "packet=stream_index,pts_time,dts_time,size,flags", "-of", "csv=p=0", file]);
 const streamHash = (file) => new Promise((ok, no) => execFile(config.FFMPEG, ["-v", "error", "-i", file, "-map", "0", "-c", "copy", "-f", "md5", "-"], (e, out) => (e ? no(e) : ok(String(out).trim()))));
@@ -209,4 +249,19 @@ test("a disk that does not answer once is an error, not another film: asked agai
   await assert.rejects(faststart.planFor(f, stat), { code: "ENOENT" });
   fs.renameSync(`${f}.away`, f);
   assert.ok(await faststart.planFor(f, stat));
+});
+
+test("real ffmpeg: an HEVC film called hev1 is read back as hvc1, the same film", { skip: media.skip }, async () => {
+  const args = [...media.picture(6), "-c:v", "libx265", "-preset", "ultrafast", "-x265-params", "log-level=error", "-tag:v", "hev1"];
+  for (const [n, extra] of [["end", []], ["front", ["-movflags", "+faststart"]]]) {
+    const file = media.film(`hevc-${n}.mp4`, [...args, ...extra]);
+    const tag = (f) => media.probe(["-select_streams", "v", "-show_entries", "stream=codec_tag_string", "-of", "csv=p=0", f]);
+    assert.match(await tag(file), /hev1/);
+    const p = await plan(file);
+    const out = path.join(tmp, `hevc-${n}-served.mp4`);
+    fs.writeFileSync(out, served(file, p));
+    assert.match(await tag(out), /hvc1/, `index at the ${n}`);
+    assert.equal(await packets(out), await packets(file));
+    assert.equal(await streamHash(out), await streamHash(file));
+  }
 });

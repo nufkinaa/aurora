@@ -97,7 +97,8 @@ router.get("/stream/video/:id", async (req, res) => {
   };
   // An MP4 with its index at the end goes out with the index in front
   // (media/faststart.js): the same length, the same film, two round trips
-  // fewer before a player can show a frame. null = as it is on disk.
+  // fewer before a player can show a frame. And HEVC under the name Apple's players take.
+  // null = as it is on disk.
   // (looked at off the event loop: the index is megabytes — media/faststart.js)
   // ?pk=1 (Aurora's apps): with a small index where a start needs it, so that the first
   // picture does not wait for all of it (media/packed.js); the file as it is when that
@@ -110,7 +111,7 @@ router.get("/stream/video/:id", async (req, res) => {
   if (!packed) { try { plan = await faststart.planFor(entry.path, stat); } catch { return onErr(); } }
   if (res.destroyed || res.writableEnded) return;
   const total = packed ? packed.size : stat.size;
-  const etag = rangeserve.etagOf(stat, packed ? "pk" : plan ? "fs" : "");
+  const etag = rangeserve.etagOf(stat, packed ? "pk" : plan ? "fs2" : "");
   const lastModified = rangeserve.lastModifiedOf(stat);
   const common = {
     "Accept-Ranges": "bytes",

@@ -8,6 +8,11 @@
 //
 // moov' is the file's own moov with each chunk offset (stco / co64) moved by the
 // moov's size. The length is the same, ranges work, nothing is written.
+//
+// And the NAME of its picture: HEVC in an MP4 is called "hev1" or "hvc1", and Apple's players
+// (iPhone, iPad, Safari, AirPlay) show no picture at all for "hev1", which is what nearly every
+// HEVC MP4 says. Served, it says "hvc1": four other bytes, the same picture (what ffmpeg's
+// "-tag:v hvc1" does to a copy). Only where the index holds what the decoder needs to begin.
 // Refused (the file is then served as it is) when anything is not this simple: a
 // fragmented file, an index over MAX_MOOV_BYTES, a 32-bit offset that would
 // overflow, a box with file offsets this code does not rewrite.
@@ -28,6 +33,40 @@ const CONTAINERS = new Set(["trak", "mdia", "minf", "stbl"]);
 // Seen on that path, the file is left alone: boxes that hold absolute file
 // offsets this code does not rewrite, and the mark of a fragmented file.
 const OFFSET_BOXES = new Set(["saio", "iloc", "tfra", "sidx", "mvex"]);
+
+const NAMES = { hev1: "hvc1", dvhe: "dvh1" };
+// Do these boxes of a picture (hvcC) carry its parameter sets? "hvc1" promises that they do.
+const hasSets = (buf, from, to) => {
+  for (let pos = from; pos + 8 <= to; ) {
+    const size = buf.readUInt32BE(pos);
+    if (size < 8 || pos + size > to) return false;
+    if (type4(buf, pos + 4) === "hvcC") {
+      const seen = new Set();
+      let at = pos + 8 + 22;
+      if (at >= pos + size) return false;
+      for (let n = buf[at++]; n > 0 && at + 3 <= pos + size; n--) {
+        const kind = buf[at] & 63;
+        let units = buf.readUInt16BE(at + 1);
+        at += 3;
+        if (units) seen.add(kind);
+        while (units-- > 0 && at + 2 <= pos + size) at += 2 + buf.readUInt16BE(at);
+      }
+      return [32, 33, 34].every((k) => seen.has(k)); // VPS, SPS, PPS
+    }
+    pos += size;
+  }
+  return false;
+};
+/** Where in an stsd's payload the picture's name is one Apple does not take, and the name it takes:
+ *  { at, name }, or null. */
+const renameIn = (buf, from, to) => {
+  if (from + 16 > to || buf.readUInt32BE(from + 4) !== 1) return null; // (several kinds in one track: left alone)
+  const at = from + 8;
+  const size = buf.readUInt32BE(at);
+  const name = NAMES[type4(buf, at + 4)];
+  // (a picture's entry: 8 bytes of box, 78 of its own, then its boxes)
+  return name && at + size <= to && hasSets(buf, at + 86, at + size) ? { at: at + 4, name } : null;
+};
 
 // Patch every stco / co64 under `buf[from..to)` by `shift`. Returns false when
 // the file must be refused.
@@ -62,6 +101,9 @@ const patch = (buf, from, to, shift, depth = 0) => {
         const at = pos + head + 8 + i * 8;
         buf.writeBigUInt64BE(buf.readBigUInt64BE(at) + BigInt(shift), at);
       }
+    } else if (type === "stsd") {
+      const r = renameIn(buf, pos + head, pos + size);
+      if (r) buf.write(r.name, r.at, "latin1");
     } else if (CONTAINERS.has(type) && depth < 8) {
       if (!patch(buf, pos + head, pos + size, shift, depth + 1)) return false;
     }
@@ -70,10 +112,37 @@ const patch = (buf, from, to, shift, depth = 0) => {
   return true;
 };
 
+// An index already in front: the name of the picture in it, found with a few small reads.
+const MAX_STSD = 64 * 1024;
+function* nameInFront(from, to) {
+  const h = Buffer.alloc(16);
+  const todo = [[from, to]];
+  for (let reads = 0; todo.length && reads < 400; ) {
+    const [pos, end] = todo.pop();
+    if (pos + 8 > end) continue;
+    reads++;
+    if ((yield { buf: h, len: 16, pos }) < 8) return null;
+    const size = h.readUInt32BE(0) || end - pos;
+    const type = type4(h, 4);
+    if (size < 8 || pos + size > end) return null; // (1, a 64-bit size: no index is that large)
+    todo.push([pos + size, end]);
+    if (CONTAINERS.has(type)) todo.push([pos + 8, pos + size]);
+    else if (type === "stsd" && size <= MAX_STSD) {
+      const b = Buffer.alloc(size - 8);
+      if ((yield { buf: b, len: b.length, pos: pos + 8 }) !== b.length) return null;
+      const r = renameIn(b, 0, b.length);
+      if (r) return { at: pos + 8 + r.at, name: r.name };
+    }
+  }
+  return null;
+}
+
 // The plan for one file, or null (serve it as it is): a few small reads and one read
 // of the index, once per file while it is kept.
 //   { size, head, moov (Buffer, patched), moovAt (where it sits on disk) }
 // The served layout is [0, head) from disk · moov · disk [head, moovAt).
+//   { size, head, name (Buffer) }
+// The file as it is, with `name` in place of the bytes from `head` on.
 // A generator that yields the reads it needs; `build` does them off the event loop (the
 // index is up to 48 MB, seconds on a network disk).
 function* steps(fileSize) {
@@ -100,8 +169,11 @@ function* steps(fileSize) {
   const mdats = tops.filter((b) => b.type === "mdat");
   if (moovs.length !== 1 || !mdats.length) return null;
   const mv = moovs[0];
-  // already in front: nothing to do. Not the LAST box: not the simple case.
-  if (mv.at < mdats[0].at) return null;
+  // already in front: only the picture's name may be another. Not the LAST box: not the simple case.
+  if (mv.at < mdats[0].at) {
+    const r = yield* nameInFront(mv.at + 8, mv.at + mv.size);
+    return r ? { size: fileSize, head: r.at, name: Buffer.from(r.name, "latin1") } : null;
+  }
   if (tops[tops.length - 1] !== mv) return null;
   if (mv.size > MAX_MOOV_BYTES) return null;
   const head = tops[0].size; // the moov goes right after ftyp
@@ -145,9 +217,9 @@ const planFor = async (filePath, stat) => {
     building.set(key, build(filePath, stat.size).then((plan) => {
       plans.set(key, { plan, at: Date.now() });
       // the oldest patched indexes go first; a "no" costs nothing to keep
-      const held = [...plans].filter(([, v]) => v.plan).sort((a, b) => a[1].at - b[1].at);
+      const held = [...plans].filter(([, v]) => v.plan && v.plan.moov).sort((a, b) => a[1].at - b[1].at);
       while (held.length > KEEP) plans.delete(held.shift()[0]);
-      if (plans.size > 500) for (const [k, v] of plans) if (!v.plan) plans.delete(k);
+      if (plans.size > 500) for (const [k, v] of plans) if (!v.plan || !v.plan.moov) plans.delete(k);
       return plan;
     }).finally(() => building.delete(key)));
   }
@@ -155,7 +227,7 @@ const planFor = async (filePath, stat) => {
 };
 setInterval(() => {
   const now = Date.now();
-  for (const [k, v] of plans) if (v.plan && now - v.at > IDLE_MS) plans.delete(k);
+  for (const [k, v] of plans) if (v.plan && v.plan.moov && now - v.at > IDLE_MS) plans.delete(k);
 }, 60000).unref?.();
 
 // The pieces that make up served bytes [start, end] (inclusive) of a plan:
@@ -163,14 +235,16 @@ setInterval(() => {
 // [{ file: true, from, to }] (bytes of the file on disk, inclusive). PURE.
 const pieces = (plan, start, end) => {
   const out = [];
-  const M = plan.moov.length;
+  const put = plan.moov || plan.name;
+  const M = put.length;
+  const moved = plan.moov ? M : 0; // (a name takes the place of the old one)
   const add = (a, b, make) => { if (a <= b) out.push(make(a, b)); };
   // [0, head): the file's own start
   add(Math.max(start, 0), Math.min(end, plan.head - 1), (a, b) => ({ file: true, from: a, to: b }));
   // [head, head + M): the patched index
-  add(Math.max(start, plan.head), Math.min(end, plan.head + M - 1), (a, b) => ({ buf: plan.moov, from: a - plan.head, to: b - plan.head }));
-  // [head + M, size): the file from `head` up to where its index was
-  add(Math.max(start, plan.head + M), Math.min(end, plan.size - 1), (a, b) => ({ file: true, from: a - M, to: b - M }));
+  add(Math.max(start, plan.head), Math.min(end, plan.head + M - 1), (a, b) => ({ buf: put, from: a - plan.head, to: b - plan.head }));
+  // [head + M, size): the rest of the file; with an index put in front, from `head` up to where it was
+  add(Math.max(start, plan.head + M), Math.min(end, plan.size - 1), (a, b) => ({ file: true, from: a - moved, to: b - moved }));
   return out;
 };
 
