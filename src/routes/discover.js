@@ -7,6 +7,17 @@ const artahead = require("../media/artahead");
 
 const router = express.Router();
 
+// For apps before TV 6.0 / phone 2.0; may go once nobody has one.
+router.get("/api/discover/search", async (req, res) => {
+  const q = String(req.query.q || "").trim();
+  if (!q) return res.json({ movies: [], shows: [] });
+  try {
+    res.json(await discover.search(q, { waiting: true }));
+  } catch (err) {
+    res.status(502).json({ error: err.message });
+  }
+});
+
 // What Browse runs on: one page of one category, optionally narrowed to a genre.
 // Paged here, not filtered in the browser, or a niche genre is left with three
 // results. `page` is 0-based; `hasMore` says whether asking again is worth it.

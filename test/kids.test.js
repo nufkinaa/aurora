@@ -413,6 +413,8 @@ test("gate: library, search, catalogue, discover, similar, popular, watchlist li
   }
   const taste = run({ path: "/api/profiles/kid/taste" }, (q, res) => res.json({ liked: cards, disliked: [cards[1]], counts: { love: 3 } }));
   assert.deepEqual([taste.body.liked.map((i) => i.title), taste.body.disliked, taste.body.counts], [["A"], [], { love: 3 }]);
+  const found = run({ path: "/api/discover/search" }, (q, res) => res.json({ movies: cards, shows: [{ title: "S", imdbId: "tt0000004" }] }));
+  assert.deepEqual([found.body.movies.map((i) => i.title), found.body.shows], [["A"], []]);
   const coll = run({ path: "/api/discover/collection/movie/tt0000001" }, (q, res) =>
     res.json({ collection: { name: "Saga", items: cards }, director: { name: "D", items: [cards[1]] }, creator: null }));
   assert.deepEqual(coll.body.collection.items.map((i) => i.title), ["A"]);

@@ -3,7 +3,8 @@
 //   list       anything in My List
 //   watching   a show they have watched more than half of (or of its newest season)
 //   sequel     a film of the same collection as one they watched
-// never one they said they did not like. Nothing here starts a download.
+// never one they said they did not like. Nothing here starts a download except
+// save(), on a press.
 //   a show   every episode whose air date (Cinemeta's `released`) is in the
 //            window; episodes of one show on one day are ONE entry
 //   a film   its first cinema date and its first date at home (TMDB, through
@@ -434,7 +435,7 @@ const build = (titles, deps = {}, opts = {}) => {
         const out = eps.every((e) => isOut(e.d, now, today));
         const ownedList = eps.map((e) => ownedOf({ imdbId: t.imdbId, type: "show", title, year: meta.year || t.year, season: e.season, episode: e.episode }));
         const owned = ownedList.filter(Boolean).length;
-        // the first episode the server does not have: the one a press on Play asks for
+        // the first episode the server does not have: what Save & watch saves
         const missing = eps.find((e, i) => !ownedList[i]);
         const job = missing ? jobOf({ imdbId: t.imdbId, type: "show", season: missing.season, episode: missing.episode }) : null;
         const state = owned === eps.length ? "have" : jobState(job) || (owned ? "partial" : "none");
@@ -461,6 +462,7 @@ const build = (titles, deps = {}, opts = {}) => {
           state,
           badge: badgeFor(state, owned, eps.length),
           canSave: torrentsOn && out && (state === "none" || state === "partial") && !!missing,
+          save: missing ? { imdbId: t.imdbId, type: "show", season: missing.season, episode: missing.episode } : null,
           // the episode to play when the server has it (the first of the day's)
           play: firstOwned && firstOwned.id ? { id: firstOwned.id, showId: firstOwned.showId || null, season: Number(firstOwned.season) || null, episode: Number(firstOwned.episode) || null } : null,
           item: card,
@@ -503,6 +505,7 @@ const build = (titles, deps = {}, opts = {}) => {
           badge: badgeFor(state),
           // a film in cinemas has no copy worth saving; out at home, it may
           canSave: torrentsOn && out && kind === "home" && state === "none",
+          save: kind === "home" ? { imdbId: t.imdbId, type: "movie" } : null,
           play: lib && lib.id ? { id: lib.id, showId: null, season: null, episode: null } : null,
           item: card,
         });
@@ -816,10 +819,89 @@ const refresh = async (mods = live(), now = Date.now()) => {
   return `${shows.size} shows (${asked} asked again${failed ? `, ${failed} failed` : ""}), ${films.size} movies`;
 };
 
+// ---------- Save & watch ----------
+// For apps before TV 6.0 / phone 2.0; may go once nobody has one.
+
+// The title page's Save & watch, for one calendar entry: the best source
+// (smartdl.pickSource: never a cinema recording, a dub or a release reported bad
+// here) asked for as this person's download. Never called by anything but a press.
+// → { ok: true, state, line, job? } | { ok: false, why, line }
+const save = async (profileId, { imdbId, type, season = null, episode = null } = {}, mods = live()) => {
+  const { profiles, discover, identity, downloads } = mods;
+  const gate = require("../lib/torrentgate");
+  if (!gate.enabled()) return { ok: false, why: "off", line: "Saving isn't switched on for this server." };
+  if (!IMDB.test(String(imdbId || ""))) return { ok: false, why: "bad", line: "That title couldn't be found." };
+  const isShow = type === "show" || type === "series";
+  const s = isShow ? parseInt(season, 10) : null;
+  const e = isShow ? parseInt(episode, 10) : null;
+  if (isShow && !(s > 0 && e > 0)) return { ok: false, why: "bad", line: "That episode couldn't be found." };
+  let meta = await discover.meta(isShow ? "series" : "movie", imdbId).catch(() => null);
+  // (the catalogue is away: the name on the card they pressed, from their own list)
+  if (!meta || !meta.title) meta = titlesOf(profileId, mods).find((t) => t.imdbId === imdbId) || null;
+  const title = (meta && meta.title) || "";
+  const year = (meta && meta.year) || null;
+  if (identity.findLibraryPlayable({ imdbId, type: isShow ? "show" : "movie", title, year, season: s, episode: e })) {
+    return { ok: true, state: "have", line: "Already on the server" };
+  }
+  const noAnswer = { ok: false, why: "sources", line: "The source provider didn't answer — try again in a moment." };
+  if (!title) return noAnswer; // (never a file called "Untitled")
+  const torrent = require("./torrent");
+  let streams = [];
+  try {
+    ({ streams } = await torrent.getSources(isShow ? "series" : "movie", imdbId, year, s, e));
+  } catch {
+    return noAnswer;
+  }
+  // only copies someone is sharing (the title page drops dead ones the same way)
+  const sharing = (streams || []).some((x) => x.seeders > 0) ? streams.filter((x) => x.seeders > 0) : streams || [];
+  const pick = require("./smartdl")._internals.pickSource(sharing, null);
+  if (!pick) {
+    if (!isShow) {
+      try {
+        const st = require("./releasestatus").statusOf({ type: "movie", streams: sharing, avail: require("./availability").cached(imdbId) });
+        if (st && st.line) return { ok: false, why: "none", line: st.line };
+      } catch {}
+    }
+    return { ok: false, why: "none", line: isShow ? "No good copy of this episode yet — open the show to pick one." : "No good copy yet — open the movie to pick one." };
+  }
+  const profile = profiles.list().find((p) => p.id === profileId) || null;
+  const label = isShow ? `${title} · S${s} E${e}` : title;
+  const r = downloads.create({
+    infoHash: pick.infoHash,
+    fileIdx: pick.fileIdx || 0,
+    type: isShow ? "show" : "movie",
+    imdbId,
+    title,
+    label,
+    year,
+    poster: (meta && meta.poster) || null,
+    quality: pick.quality,
+    sizeBytes: pick.sizeBytes || 0,
+    season: s,
+    episode: e,
+    provider: pick.provider || null,
+    release: pick.release || pick.filename || null,
+    seeders: pick.seeders || 0,
+    profile: profileId,
+    profileName: profile ? profile.name : null,
+  });
+  if (r.error) return { ok: false, why: "refused", line: r.error };
+  if (r.alreadyAvailable) return { ok: true, state: "have", line: "Already on the server" };
+  if (r.duplicate) {
+    const st = r.job && r.job.status === "pending" ? "waiting" : r.job && r.job.status === "done" ? "have" : "saving";
+    return { ok: true, state: st, job: r.job || null, line: st === "have" ? "Already on the server" : "Already on its way — My downloads shows how far it has got" };
+  }
+  console.log(`[calendar] Save & watch: ${label} for ${profile ? profile.name : profileId}`);
+  return r.needsApproval
+    ? { ok: true, state: "waiting", job: r.job || null, line: "Asked — it starts once the admin approves it" }
+    : { ok: true, state: "saving", job: r.job || null, line: "Saving — My downloads shows how far it has got" };
+};
+
 module.exports = {
   forProfile,
   restrict,
   refresh,
+  save,
   build,
   collect,
   EMPTY,

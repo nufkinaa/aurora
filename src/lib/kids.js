@@ -356,10 +356,14 @@ const createGate = (deps) => {
         // already leaves out what it may not see; this is the gate's own word)
         if (method === "GET" && (rest === "/household" || rest === "/household/sent")) return fields("items");
         // the Calendar (media/calendar.js): each day keeps what it may see; a
-        // day left empty goes.
+        // day left empty goes. Save & watch: only a title it may see.
         if (method === "GET" && rest === "/calendar") {
           // (the month grid's days, its months' lines and the next-up line too)
           return rewrite((body) => require("../media/calendar").restrict(body, keep));
+        }
+        if (method === "POST" && rest === "/calendar/save") {
+          const b = req.body || {};
+          if (!ok({ imdbId: b.imdbId, type: b.type === "show" || b.type === "series" ? "show" : "movie" })) return tooOld();
         }
       }
       return next();
@@ -390,6 +394,7 @@ const createGate = (deps) => {
             : [],
         }));
       }
+      if (p === "/api/discover/search") return fields("movies", "shows");
       if (p.startsWith("/api/discover/collection/")) {
         // { collection, director, creator, network }: each a shelf with items
         return rewrite((body) => {

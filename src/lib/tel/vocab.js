@@ -88,7 +88,7 @@ const CONTROLS = require("./controls-vocab");
 const SEGMENTS = new Set((
   "actions activity admin ai alerts analytics api approve aria2-limits auth auth-mode auto avatar-image avatars backups ban broadcast cancel catalog changelog " +
   "claim claimable collection css decline describe device discover dismiss download downloads email embedded enter exit ext " +
-  "fetch file for force-reset frame genres google google-check healer health healthz hls home imdb-for img intro item jit keep key kick " +
+  "fetch file follow for force-reset frame genres google google-check healer health healthz hls home imdb-for img intro item jit keep key kick " +
   "kids kids-pin library link lock loved login logout logs mark me meta netprobe next-episode offline options overview party password pending people " +
   "perf-mark person ping play-mark poll popular poster preferences prepare probe profile-requests profile-token profiles progress proxy push " +
   "rating recommend reject remark report reports rescan restart run runs search searches seen segments server server-info sessions settings signin " +
@@ -126,7 +126,7 @@ const SEGMENTS = new Set((
   "version " + // the file a person plays a title with (/api/profiles/:id/version — media/versions.js)
   "restore " + // a copy of the household's data on every drive (/api/admin/backups/drives, …/settings, …/run, …/summary, …/restore — lib/drivecopies.js)
   "franchises next order " + // franchise order (/api/franchises/for/:id, /api/franchises/next/:id, /api/franchises/:id, …/:id/order — routes/franchises.js)
-  "calendar " + // the Calendar (/api/profiles/:id/calendar — media/calendar.js)
+  "calendar save " + // the Calendar (/api/profiles/:id/calendar, …/calendar/save — media/calendar.js)
   "reset request code check complete reset-requests reset-code app-start app-finish " + // password reset, the phone's Google sign-in (routes/auth.js)
   ".m3u8 .ts .m4s .mp4 .mkv .webm .vtt .srt .jpg .jpeg .png .webp .avif .svg .gif .ico .js .css .json .html .txt .apk .woff2 .webmanifest " +
   "?a ?blur ?caps ?exact ?from ?key ?category ?code ?days ?duration ?episode ?error ?fmt ?force ?genre ?head ?hevc ?imdbid ?intent ?itemid ?k ?kb ?keys ?limit ?order ?page ?profile ?pw " +

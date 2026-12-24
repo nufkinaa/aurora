@@ -130,7 +130,7 @@ const classify = (name, title) => {
 const tierOf = (s) => (s && (s.cam || s.prerelease) ? 2 : s && s.hardsub ? 1 : 0);
 
 // Can this source be the one picked FOR someone (the ★ Best, a download that
-// starts by itself)? Never a pre-release copy, never a dub.
+// starts by itself, "Save & watch")? Never a pre-release copy, never a dub.
 const pickable = (s) => !!s && !s.cam && !s.prerelease && !s.dubbed;
 
 // The lists hold other films too, put under this one by mistake ("Megamind … Button of Doom, 2010" among the

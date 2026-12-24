@@ -55,9 +55,10 @@ test("the calendar", { skip }, async (t) => {
     assert.ok(owned.play && owned.play.id && owned.play.showId === show.id);
     assert.equal(owned.item.id, show.id, "a card of a library show opens the library page");
     assert.equal(owned.why, "In My List");
-    // aired, not on the server: it can be asked for
+    // aired, not on the server: Save & watch
     const harbour = byKey[`${cal.IDS.harbour}:1:4`];
     assert.equal(harbour.canSave, true);
+    assert.deepEqual(harbour.save, { imdbId: cal.IDS.harbour, type: "show", season: 1, episode: 4 });
     assert.equal(harbour.item.source, "stream");
     assert.equal(byKey[`${cal.IDS.harbour}:1:5`].canSave, false, "tomorrow's is not out yet");
     assert.equal(byKey[`${cal.IDS.fields}:2:1`].why, "In My List");
@@ -126,6 +127,7 @@ test("the calendar", { skip }, async (t) => {
     assert.equal((await api.call("GET", `/api/profiles/${ben.id}/calendar`)).status, 401);
     assert.equal((await api.call("GET", `/api/profiles/${ben.id}/calendar`, undefined, await api.as(ben))).status, 200);
     assert.equal((await api.call("GET", "/api/profiles/nobody/calendar")).status, 404);
+    assert.equal((await api.call("POST", `/api/profiles/${ben.id}/calendar/save`, { imdbId: cal.IDS.moons, type: "movie" })).status, 401);
   });
 
   await t.test("nothing in the list: the calendar says how to fill it", async () => {
@@ -133,6 +135,23 @@ test("the calendar", { skip }, async (t) => {
     const r = await api.get(`/api/profiles/${eve.id}/calendar`);
     assert.deepEqual([r.upcoming, r.recent, r.counts.titles], [[], [], 0]);
     assert.match(r.empty.noTitles, /^What is in your list, the shows you watch/);
+  });
+
+  await t.test("Save & watch: a bad request is refused; with no source provider it says so and starts nothing", async () => {
+    const bad = await api.call("POST", `/api/profiles/${dana.id}/calendar/save`, { imdbId: "nope", type: "movie" });
+    assert.equal(bad.status, 400);
+    assert.equal(bad.body.line, "That title couldn't be found.");
+    const noEp = await api.call("POST", `/api/profiles/${dana.id}/calendar/save`, { imdbId: cal.IDS.harbour, type: "show" });
+    assert.equal(noEp.status, 400);
+    // the library's own episode: already there, nothing asked of anyone
+    const have = await api.post(`/api/profiles/${dana.id}/calendar/save`, { imdbId: cal.IDS.show, type: "show", season: 1, episode: 2 });
+    assert.deepEqual([have.ok, have.state, have.line], [true, "have", "Already on the server"]);
+    const r = await api.post(`/api/profiles/${dana.id}/calendar/save`, { imdbId: cal.IDS.harbour, type: "show", season: 1, episode: 4 });
+    assert.equal(r.ok, false);
+    assert.ok(["sources", "none"].includes(r.why), r.why);
+    assert.ok(r.line && r.line.length > 10);
+    const jobs = await api.get("/api/downloads");
+    assert.equal(jobs.length, 0, "nothing was queued");
   });
 
   await t.test("a kids profile sees only what it may", async () => {
@@ -145,6 +164,8 @@ test("the calendar", { skip }, async (t) => {
     const onGrid = new Set(Object.values(r.grid.byDay).flatMap((d) => d.items.map((i) => i.title)));
     assert.ok(!onGrid.has("Night Harbour") && !onGrid.has("Paper Moons"), [...onGrid].join(", "));
     assert.ok(!r.next || !["Night Harbour", "Quiet Fields", "Glass Orchard"].includes(r.next.title), "next up is a title it may see");
+    const no = await api.call("POST", `/api/profiles/${kid.id}/calendar/save`, { imdbId: cal.IDS.moons, type: "movie" }, { "X-Profile": kid.id });
+    assert.equal(no.status, 403);
   });
 });
 
