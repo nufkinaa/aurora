@@ -24,10 +24,10 @@ import java.net.URL
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Saving a copy ONTO THE PHONE, in parts that survive anything (offline-phone, 2026-11-11).
+ * Saving a copy ONTO THE PHONE, in parts that survive anything.
  *
- * It replaces Android's DownloadManager for new saves, because a save must PAUSE and carry on
- * from where it was (DownloadManager can only throw a save away): the bytes go into
+ * Not Android's DownloadManager: a save must PAUSE and carry on from where it was, and that one
+ * can only throw a save away. The bytes go into
  * `<name>.part` beside the film; a pause, a dropped line, a server restart or the app being
  * closed leaves that part where it is, and the next start asks the server for the rest
  * (`Range: bytes=<what is here>-` with `If-Range: <the copy's ETag>` — the server's
@@ -156,8 +156,11 @@ object OfflineSaver {
     OfflineSaveService.ensure(appCtx ?: return)
   }
 
-  private fun network(): String {
-    val ctx = appCtx ?: return "other"
+  private fun network() = networkOf(appCtx)
+
+  /** "wifi" | "cellular" | "other" | "none". */
+  fun networkOf(ctx: Context?): String {
+    if (ctx == null) return "other"
     return try {
       val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
       val caps = cm.getNetworkCapabilities(cm.activeNetwork)

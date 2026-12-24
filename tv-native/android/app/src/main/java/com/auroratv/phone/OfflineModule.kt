@@ -1,10 +1,5 @@
 package com.auroratv.phone
 
-import android.app.DownloadManager
-import android.content.Context
-import android.net.ConnectivityManager
-import android.net.NetworkCapabilities
-import android.net.Uri
 import android.os.Environment
 import android.os.StatFs
 import com.facebook.react.bridge.Arguments
@@ -26,10 +21,8 @@ import java.util.concurrent.Executors
  * The server makes the copy (the website's /api/offline/prepare flow); the bytes then come
  * down in parts through OfflineSaver.kt (save / pauseSave / stopSave / saves): it carries on
  * in the background, waits out a dropped line, waits for Wi-Fi when asked to, PAUSES and
- * carries on from where it was, and shows its progress in the notification shade. (Saves
- * begun by phone builds up to 1.1.2 went through Android's DownloadManager — start / status /
- * cancel are kept for those.) The file lands in this app's own storage (no storage permission;
- * it goes when the app is uninstalled):
+ * carries on from where it was, and shows its progress in the notification shade. The file
+ * lands in this app's own storage (no storage permission; it goes when the app is uninstalled):
  *
  *   <external files>/offline/<name>   (the films, and their subtitles beside them)
  *
@@ -45,7 +38,6 @@ class OfflineModule(private val ctx: ReactApplicationContext) : ReactContextBase
   override fun getName() = "AuroraOffline"
 
   private val io = Executors.newSingleThreadExecutor()
-  private fun dm() = ctx.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
   /** The volume folder chosen in Settings (one of getExternalFilesDirs), or null: the phone's own. */
   @Volatile private var root: File? = null
   private fun volumes(): List<File> = try { ctx.getExternalFilesDirs(null).filterNotNull() } catch (_: Throwable) { emptyList() }
@@ -59,32 +51,14 @@ class OfflineModule(private val ctx: ReactApplicationContext) : ReactContextBase
   private fun allDirs(): List<File> = (volumes() + ctx.filesDir).map { File(it, "offline") }
   private fun safeName(n: String) = n.replace(Regex("[^A-Za-z0-9._-]"), "_").take(120)
 
-  /** Start a save. Resolves the DownloadManager id and the file it will write. */
-  @ReactMethod
-  fun start(url: String, headers: ReadableMap?, name: String, title: String, description: String, wifiOnly: Boolean, promise: Promise) {
-    try {
-      val file = File(dir(), safeName(name))
-      if (file.exists()) file.delete()
-      val req = DownloadManager.Request(Uri.parse(url))
-        .setTitle(title)
-        .setDescription(description)
-        .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE)
-        .setDestinationUri(Uri.fromFile(file))
-        .setAllowedOverMetered(!wifiOnly)
-        .setAllowedOverRoaming(!wifiOnly)
-      val it = headers?.keySetIterator()
-      while (it != null && it.hasNextKey()) {
-        val k = it.nextKey()
-        headers.getString(k)?.let { v -> req.addRequestHeader(k, v) }
-      }
-      val id = dm().enqueue(req)
-      val out = Arguments.createMap()
-      out.putDouble("id", id.toDouble())
-      out.putString("file", file.absolutePath)
-      promise.resolve(out)
-    } catch (t: Throwable) {
-      promise.reject("start", t.message, t)
+  private fun headersOf(m: ReadableMap?): Map<String, String> {
+    val out = HashMap<String, String>()
+    val it = m?.keySetIterator()
+    while (it != null && it.hasNextKey()) {
+      val k = it.nextKey()
+      m.getString(k)?.let { v -> out[k] = v }
     }
+    return out
   }
 
   // ---- saves in parts (OfflineSaver.kt): pause, carry on, a dropped line waited out ----
@@ -96,17 +70,11 @@ class OfflineModule(private val ctx: ReactApplicationContext) : ReactContextBase
   @ReactMethod
   fun save(key: String, url: String, headers: ReadableMap?, name: String, title: String, wifiOnly: Boolean, promise: Promise) {
     try {
-      val hs = HashMap<String, String>()
-      val it = headers?.keySetIterator()
-      while (it != null && it.hasNextKey()) {
-        val k = it.nextKey()
-        headers.getString(k)?.let { v -> hs[k] = v }
-      }
       // a save that has its part on a volume already carries on there (a card chosen later is for the next one)
       val safe = safeName(name)
       val there = allDirs().map { File(it, safe) }.firstOrNull { File(it.parentFile, it.name + ".part").exists() }
       val file = there ?: File(dir(), safe)
-      val j = OfflineSaver.start(ctx, key, url, hs, file, title, wifiOnly)
+      val j = OfflineSaver.start(ctx, key, url, headersOf(headers), file, title, wifiOnly)
       val out = Arguments.createMap()
       out.putString("key", j.key)
       out.putString("file", j.file.absolutePath)
@@ -166,71 +134,10 @@ class OfflineModule(private val ctx: ReactApplicationContext) : ReactContextBase
     }
   }
 
-  /** Where each save stands: status (pending/running/paused/done/failed/gone), bytes, total, reason. */
-  @ReactMethod
-  fun status(ids: ReadableArray, promise: Promise) {
-    try {
-      val list = LongArray(ids.size()) { ids.getDouble(it).toLong() }
-      val out = Arguments.createArray()
-      if (list.isEmpty()) {
-        promise.resolve(out)
-        return
-      }
-      val seen = HashSet<Long>()
-      dm().query(DownloadManager.Query().setFilterById(*list)).use { c ->
-        while (c.moveToNext()) {
-          val id = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_ID))
-          seen.add(id)
-          val st = c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
-          val m = Arguments.createMap()
-          m.putDouble("id", id.toDouble())
-          m.putString(
-            "status",
-            when (st) {
-              DownloadManager.STATUS_PENDING -> "pending"
-              DownloadManager.STATUS_RUNNING -> "running"
-              DownloadManager.STATUS_PAUSED -> "paused"
-              DownloadManager.STATUS_SUCCESSFUL -> "done"
-              else -> "failed"
-            },
-          )
-          m.putDouble("bytes", c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)).toDouble())
-          m.putDouble("total", c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)).toDouble())
-          m.putInt("reason", c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON)))
-          out.pushMap(m)
-        }
-      }
-      for (id in list) if (!seen.contains(id)) {
-        val m = Arguments.createMap()
-        m.putDouble("id", id.toDouble())
-        m.putString("status", "gone")
-        out.pushMap(m)
-      }
-      promise.resolve(out)
-    } catch (t: Throwable) {
-      promise.reject("status", t.message, t)
-    }
-  }
-
-  /** Stop a save (and throw away what it had). */
-  @ReactMethod
-  fun cancel(id: Double, promise: Promise) {
-    try {
-      promise.resolve(dm().remove(id.toLong()))
-    } catch (t: Throwable) {
-      promise.resolve(0)
-    }
-  }
-
   /** A small file next to the film (a subtitle track), fetched now. Resolves its path, or null. */
   @ReactMethod
   fun fetchSmall(url: String, headers: ReadableMap?, name: String, promise: Promise) {
-    val hs = HashMap<String, String>()
-    val it = headers?.keySetIterator()
-    while (it != null && it.hasNextKey()) {
-      val k = it.nextKey()
-      headers.getString(k)?.let { v -> hs[k] = v }
-    }
+    val hs = headersOf(headers)
     io.execute {
       try {
         val con = URL(url).openConnection() as HttpURLConnection
@@ -316,20 +223,5 @@ class OfflineModule(private val ctx: ReactApplicationContext) : ReactContextBase
 
   /** "wifi" | "cellular" | "other" | "none". */
   @ReactMethod
-  fun network(promise: Promise) {
-    try {
-      val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-      val caps = cm.getNetworkCapabilities(cm.activeNetwork)
-      promise.resolve(
-        when {
-          caps == null -> "none"
-          caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) || caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "wifi"
-          caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "cellular"
-          else -> "other"
-        },
-      )
-    } catch (_: Throwable) {
-      promise.resolve("other")
-    }
-  }
+  fun network(promise: Promise) = promise.resolve(OfflineSaver.networkOf(ctx))
 }
