@@ -290,7 +290,7 @@ test("Google's way back never prints what the address says into the page", async
   });
 });
 
-test("the phone app's Google sign-in is the phone's: a new password in the browser does not sign the app out", async () => {
+test("the phone app's Google sign-in is the phone's, not the browser window's that Google was opened in", async () => {
   await withServer("closed", async (call) => {
     await addProfile("p-ana", { username: "ana", password: "ana-pass", googleSub: "g-ana" });
     google.mockActive = () => true;
@@ -303,9 +303,6 @@ test("the phone app's Google sign-in is the phone's: a new password in the brows
       assert.equal(sessions.listFor("p-ana").length, 0, "nobody has collected it yet: no sign-in lies about");
       const app = (await call("POST", "/api/auth/google/app-finish", { code: back.location.split("code=")[1], verifier }, PHONE)).body;
       assert.equal(sessions.listFor("p-ana")[0].kind, "phone");
-      const web = (await call("POST", "/api/auth/login", { username: "ana", password: "ana-pass" }, WEB)).body;
-      const changed = await call("POST", "/api/auth/password", { currentPassword: "ana-pass", newPassword: "ana-pass-2" }, { ...WEB, "X-Session": web.session });
-      assert.equal(changed.status, 200);
       assert.equal((await call("GET", "/api/me", null, { ...PHONE, "X-Session": app.session })).body.user?.id, "p-ana");
     } finally { google.mockActive = () => false; }
   });
@@ -486,7 +483,7 @@ test("a new password without the old one ('I forgot it', a reset): every other d
   });
 });
 
-test("a changed password: the other browsers hear that they ask for it now, whichever device changed it; the TV stays", async () => {
+test("a changed password: the other browsers and the TV hear that they ask for it now, whichever device changed it", async () => {
   await withServer("open", async (call) => {
     await addProfile("p-dan", { username: "dan", password: "dans-pass" });
     const change = { currentPassword: "dans-pass", newPassword: "dans-pass" };
@@ -494,7 +491,7 @@ test("a changed password: the other browsers hear that they ask for it now, whic
       const me = (await call("POST", "/api/auth/login", { username: "dan", password: "dans-pass" }, app)).body;
       const heard = listen("p-dan", { laptop: "web", tv: "tv" });
       assert.equal((await call("POST", path, change, { ...app, "X-Session": me.session })).status, 200);
-      assert.deepEqual(heard, { laptop: 1, tv: 0 }, `${app["X-Aurora-App"] || "browser"} ${path}`);
+      assert.deepEqual(heard, { laptop: 1, tv: 1 }, `${app["X-Aurora-App"] || "browser"} ${path}`);
     }
     // a tab that holds an unlock and no more would put itself out, unless it says which it is
     const token = (await call("POST", "/api/profiles/p-dan/unlock", { password: "dans-pass", keep: false }, WEB)).body.token;
@@ -641,4 +638,25 @@ test("an email from 'אורורה' has a header that every mail server takes", (
   assert.equal(fromOf("אורורה <no-reply@example.test>"), `=?UTF-8?B?${Buffer.from("אורורה").toString("base64")}?= <no-reply@example.test>`);
   assert.equal(fromOf('"אורורה בבית" <no-reply@example.test>'), `=?UTF-8?B?${Buffer.from("אורורה בבית").toString("base64")}?= <no-reply@example.test>`);
   for (const plain of ["Aurora <no-reply@example.test>", "no-reply@example.test"]) assert.equal(fromOf(plain), plain);
+});
+
+test("asking for a profile: what is wrong is said without naming whoever runs the server", async () => {
+  const was = config.ADMIN_NAME;
+  config.ADMIN_NAME = "Zelda";
+  const full = () => { profiles._internals.store.data.pending = Array.from({ length: 40 }, (_, i) => ({ id: `r${i}`, name: `r${i}` })); };
+  const wall = (more) => ["POST", "/api/profiles", { name: "Newcomer", realName: "New Comer", password: "a-long-pass", ...more }];
+  const door = (more) => ["POST", "/api/auth/signup", { name: "Newcomer", username: "newcomer", password: "a-long-pass", ...more }];
+  try {
+    for (const mode of ["open", "transition", "closed"]) {
+      for (const [what, ask, crowd] of [["no real name", wall({ realName: "" })], ["no name", wall({ name: "" })], ["a full list", wall(), true], ["no name", door({ name: "" })], ["a full list", door(), true]]) {
+        await withServer(mode, async (call) => {
+          if (crowd) full();
+          const r = await call(...ask);
+          assert.ok([400, 401].includes(r.status), `${mode} ${ask[1]} ${what}: ${r.status}`);
+          assert.ok(r.body.error, "it says what is wrong");
+          assert.doesNotMatch(r.text, /Zelda/, `${mode} ${ask[1]} ${what}`);
+        });
+      }
+    }
+  } finally { config.ADMIN_NAME = was; }
 });

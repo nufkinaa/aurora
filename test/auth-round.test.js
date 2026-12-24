@@ -371,7 +371,7 @@ test("reset with Google: an unlinked account is told so; a kids profile is not r
 test("ask the admin: the same answer for a real name and an unknown one; the admin sees only the real one", async () => {
   await withServer(async (srv) => {
     await addProfile("p-ben", { username: "ben", password: "ben-pass" });
-    const real = await srv.call("POST", "/api/auth/reset/request", { identifier: "ben" });
+    const real = await srv.call("POST", "/api/auth/reset/request", { identifier: "ben" }, { "X-Aurora-App": "phone", "X-Forwarded-For": "203.0.113.9" });
     const fake = await srv.call("POST", "/api/auth/reset/request", { identifier: "nobody-here" });
     assert.deepEqual([real.status, Object.keys(real.body).sort()], [200, ["expiresIn", "ok", "ticket"]]);
     assert.deepEqual([fake.status, Object.keys(fake.body).sort()], [200, ["expiresIn", "ok", "ticket"]]);
@@ -379,6 +379,7 @@ test("ask the admin: the same answer for a real name and an unknown one; the adm
     assert.deepEqual((await srv.call("POST", "/api/auth/reset/status", { ticket: fake.body.ticket })).body, { status: "pending" });
     const people = (await srv.call("GET", "/api/admin/people", null, ADMIN)).body;
     assert.deepEqual(people.resetRequests.map((r) => r.profileId), ["p-ben"]);
+    assert.deepEqual([people.resetRequests[0].with, people.resetRequests[0].place], ["Phone app", "new"], "…and with what it was asked, from where");
     assert.equal(alerts.length, 1, "the admin is alerted about the real one only (stubbed: never a real send)");
     assert.match(alerts[0].message, /p-ben asked for a password reset/);
   });

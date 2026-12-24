@@ -4,6 +4,91 @@ Shown inside the app under What's new. Newest first; one "## version — date"
 heading per release, plain bullets under it. Releases before 1.15.31 are in this
 file's git history.
 
+## 1.18.0 — 2026-12-24 (TV 6.2.0, phone 2.2.0)
+
+Aurora finds its own way back: after a restart, a power cut, a bad line or a drive that drops out, your movie goes on where it was. And a great many small things that were wrong are put right, on every device.
+
+- **Please update soon if your server can be reached from outside.** Who gets in, what stays after signing out, and Children mode were made stricter.
+- **A new password signs out all your other devices**, TVs and phones too, and it says so before you press Save. Until now only other browsers were signed out.
+
+**Watching**
+
+- **After a crash or a power cut a movie goes back about five seconds**, not up to 35. With many people watching it is about six and a half.
+- **HDR movies keep their colours when they have to be converted.** Some turned grey, or green and purple, and stayed so to the end.
+- **"Skip intro" and "Skip recap" come at the right moment more often**: in a file whose sound begins after its picture, in another cut of an episode, and in an episode that has only just come.
+- **The next episode is the right one**: after a file that holds two, after a special, in shows with hundreds of episodes, and never one that is only announced. An episode you stop in its end credits counts as watched, and what you take off "Continue Watching" stays off until you watch the show again.
+
+**Subtitles and sound**
+
+- **Subtitles inside a movie come much sooner on the TV and the phone.** The whole movie had to be read first: in a test the first line came after 1.3 seconds instead of 13.
+- **Hebrew subtitles that Aurora makes are ready much sooner**, and somebody who waits for them goes before what is made ahead.
+- **Subtitles are in time on the TV and the phone**: a line comes with its first word, at another speed too. A Hebrew line that begins with an English word reads the right way round, and when two people speak in two colours, both are there.
+- **What you choose holds.** "Your language" and "Start with subtitles on" in Settings count again, also after you once picked something else in the player. A sound chosen just before a jump is not lost, and no movie starts in its makers' commentary.
+
+**Home and lists**
+
+- **Suggestions fit better**: nothing that is only in cinemas, nothing you said "Not for me" to or have already loved. "Help me choose" shows its first title at once, leaves out what you have watched, and on the TV its Play starts the movie.
+- **New and Popular are complete again.** Movies from January to April were missing, long lists ended too early, and after one bad minute at the catalogue a row stayed thin for hours.
+- **The Calendar opens on today**, also when it was left open over the night. A festival premiere is no longer taken for the day a movie comes to cinemas.
+- **Your hours are counted right.** Wrapped goes by your own clock wherever you live, and what you watched away from home counts in full. The admin's Watch time shows the hours people really watched, not the one they pressed Play in.
+
+**Search**
+
+- **Search finds what you mean more often**: a number written as a word or the other way round, a short form, a wrong year, a name in another language, and Hebrew typed with the keyboard still on English.
+- **Ask in your own words, and the answer comes sooner**, also when several people ask at once. Who asks for shows gets shows.
+- **The TV understands more of what you say**: it listens the moment you press the microphone, hears a long sentence to its end, and knows what "second season, first episode" means.
+
+**The TV**
+
+- **After a restart of the server a movie goes on by itself, with its subtitles**, as soon as the server is back. It could take a quarter of a minute more. The posters are back at once, and nobody is asked for a password.
+- **There is less to wait for**: on a far line a page no longer waits for the answers of the one before it. "More like it" is there the moment a movie ends, a full-screen trailer begins in a picture your line has room for, and after signing in with a code the TV goes on within a second.
+- **My List opens as quickly as the other pages**, however soon you press OK. Every second time it had taken up to three times as long.
+- **Two quick presses of OK on a poster open its page, and no more.** The second one had pressed Play there.
+- **DOWN shows the time line again** while a show plays. It had opened the list of episodes; that is a button under the line.
+- **The menu and the player's panels open as you press the arrow**, not when you let go of it. When you let go of a held arrow the movie goes there at once, and "Skip intro" no longer thinks about it for half a second. When a title leaves a list, you stay where you were.
+- **One bad start no longer costs the TV its best picture and sound.** Dolby, DTS or HDR could stay off for a month because the soundbar was still waking up. And old DivX and XviD movies no longer play as sound over a black picture.
+- **"Surround sound" switched off is stereo again**, and Clear voices and Quiet night work in movies with 5.1 sound too. The same on the phone.
+- **The TV falls asleep again over a paused movie.** And a movie no longer ends because the remote fell asleep or the TV changed its resolution.
+- **Switched on again, the TV knows what happened meanwhile**: what you watched or added on your phone is on Home, in My List and on a page that was left open. On the TV's own home screen, what you took off stays off.
+- **Updates choose a better moment**, from the next one on: the question comes when the remote rests, "Later" holds for that version, and a download that broke off goes on from where it stood. The app is 46 MB instead of 52.
+
+**Watching and choosing together**
+
+- **Who joins comes in where the others are**: the movie opens at their place right away, after about three seconds instead of five, and in step with them.
+- **One screen that hangs no longer stops everybody again and again.** And a jump, a pause or the next episode pressed while all are waiting holds for everyone.
+- **"Choose together" begins with titles nobody in the room has seen**, and not with the ones from another night. A connection that drops for a second no longer counts as leaving.
+- **Playing on the TV from your phone works under its screensaver too**, and never starts a movie's sound unseen behind another app.
+
+**The website**
+
+- **On a very slow line the first picture comes after 0.75 seconds instead of 2**, and after a far jump it comes sooner too.
+- **Subtitles chosen during AirPlay reach the TV**, and turning them off does too. Movies that were prepared overnight play there again.
+- **When a press did not get through, the website says so in words.** While the server starts again it stands on the device's own copy, instead of the browser's empty page.
+
+**The phone app**
+
+- **From one episode to the next the phone stays on its side.** It turned upright and back, with its bars over the movie.
+- **You are told "ready to watch" only about what you asked for**, once, and the message goes away when you have opened it. A title recommended to you twice no longer rings twice. The same on the TV.
+
+**Downloads and the library**
+
+- **A restart or a power cut no longer costs a download its progress**, nor the copy your phone is waiting for.
+- **Good copies are no longer thrown away**: short movies, titles with a word like "trailer" in them, and the dubbed copy you picked yourself. The next episodes come in the quality of the one you have, and "Get another version" never leaves you with none.
+- **Large files take less time.** In a test a movie of 8.7 GB was ready to be saved at Best in a browser after 42 seconds instead of 68. One you send in by hand is in the library at once, and goes on after your phone changed networks.
+- **More titles are recognised**: names typed without their accents, Hebrew names, remakes, and episode numbers above 999. A new library has its words and posters sooner, and a trailer lying beside a movie is no longer played as the movie.
+- **A drive that drops out does no harm.** The library is not emptied, nothing half read is kept as the whole, and a title that lies on two drives plays from the one that answers.
+
+**The admin**
+
+- **Make room is more careful**: it no longer offers what somebody is in the middle of, what they come to next, or what was copied in today, and "Always keep it" holds for the tidy-up too.
+- **Fewer false alarms on your phone**: a network drive that restarts, a restart you asked for or a second without internet is no longer told as a disaster. A server that keeps crashing now is.
+- **On a rented server, turn on "Steady sending" once more** (Server, Network: run the line shown there, then press Turn on). On a test line a jump then came after 0.3 seconds instead of 1.6.
+
+**The server**
+
+- **Who comes during a restart waits and is answered**, also without the keeper, instead of being turned away.
+- **There is more room when many watch.** Thirty large movies at once take 0.8 of a processor core instead of 1.8 (on Linux). In a movie that has to be converted, looking for a scene no longer means waiting for the places you have already left.
+- **A full disk or a damaged file no longer stops everything**: whoever is watching goes on watching, and Aurora starts again after a power cut. The daily backup is made also on a computer that is on only in the evening, or when the backup drive is switched off.
 ## 1.17.0 — 2026-12-23 (TV 6.1.0, phone 2.1.0)
 
 Everything is quicker, on every device, and Aurora is at home on a tablet. No picture and no sound was made smaller for it.

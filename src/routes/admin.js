@@ -835,7 +835,7 @@ router.get("/api/admin/people", (req, res) => {
     // password resets people asked for (lib/pwreset.js): only real profiles
     resetRequests: require("../lib/pwreset").pendingForAdmin().map((r) => {
       const p = profiles.list().find((x) => x.id === r.profileId);
-      return { id: r.id, profileId: r.profileId, name: p ? p.name : "?", note: r.note, requestedAt: r.requestedAt, ip: r.ip, device: r.device };
+      return { id: r.id, profileId: r.profileId, name: p ? p.name : "?", note: r.note, requestedAt: r.requestedAt, ip: r.ip, device: r.device, ...require("../lib/pwreset").askedFrom(r) };
     }),
     bans: Object.entries(bans).map(([ip, b]) => ({ ip, reason: (b && b.reason) || "", at: b && b.at })),
     ...(req.query.list ? {} : { clients }), // every open screen, whole

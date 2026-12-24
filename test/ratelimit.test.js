@@ -11,7 +11,7 @@ const express = require("express");
 
 const config = require("../src/config");
 const ratelimit = require("../src/lib/ratelimit");
-const { clientIp } = require("../src/lib/netaddr");
+const { clientIp, viaStranger } = require("../src/lib/netaddr");
 const { _internals } = ratelimit;
 
 let now = 1_000_000;
@@ -33,6 +33,12 @@ test("which requests are limited: costly public endpoints only", () => {
   for (const p of ["/api/home", "/api/library", "/api/item/abc", "/api/watchlist", "/stream/abc", "/api/auth/login", "/api/admin/metrics", "/img/abc", "/img/meta/x.jpg", "/api/profiles/abc/progress"]) {
     assert.equal(ratelimit.groupOf("GET", p), null, p);
     assert.equal(ratelimit.groupOf("POST", p), null, p);
+  }
+});
+
+test("an address is counted however it is written: Express answers it in capitals, with a slash at its end and to HEAD", () => {
+  for (const [method, p, group] of [["GET", "/API/Search", "search"], ["GET", "/api/search/", "search"], ["HEAD", "/api/search", "search"], ["GET", "/api/Catalog/", "catalogue"], ["GET", "/Api/person/tmdb:1", "person"], ["POST", "/api/subtitles/RESYNC/", "resync"], ["GET", "/API/discover/meta/movie/tt1", null]]) {
+    assert.equal(ratelimit.groupOf(method, p), group, `${method} ${p}`);
   }
 });
 
@@ -104,8 +110,12 @@ test("trustProxy: a proxy elsewhere is named in config; X-Forwarded-For is read 
   assert.equal(addr(req("/a", { ip: "127.0.0.1", xff: "9.9.9.9, 203.0.113.60" })), "203.0.113.60");
   // a Docker bridge in front: not believed until configured
   assert.equal(addr(req("/a", { ip: "172.17.0.1", xff: "203.0.113.61" })), "172.17.0.1");
+  assert.equal(viaStranger(req("/a", { ip: "172.17.0.1", xff: "203.0.113.61" })), true, "…and that address says nothing of who asks");
+  assert.equal(viaStranger(req("/a", { ip: "172.17.0.1" })), false);
+  assert.equal(viaStranger(req("/a", { ip: "127.0.0.1", xff: "203.0.113.61" })), false);
   config.TRUST_PROXY = ["172.17.0.0/16"];
   try {
+    assert.equal(viaStranger(req("/a", { ip: "172.17.0.1", xff: "203.0.113.61" })), false);
     assert.equal(addr(req("/a", { ip: "172.17.0.1", xff: "203.0.113.61" })), "203.0.113.61");
     assert.equal(addr(req("/a", { ip: "172.17.0.1", xff: "203.0.113.62, 172.17.0.5" })), "203.0.113.62", "trusted hops are skipped");
     assert.equal(addr(req("/a", { ip: "172.18.0.1", xff: "203.0.113.63" })), "172.18.0.1", "outside the range: not believed");

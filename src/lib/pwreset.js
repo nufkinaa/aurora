@@ -172,6 +172,17 @@ const pendingForAdmin = () => {
   const { exists } = require("../profiles"); // (one deleted since asks for nothing)
   return data().requests.filter((r) => r.profileId && r.status === "pending" && exists(r.profileId));
 };
+// What the admin is told of who asks, to tell the person from a stranger: the device, and "home" (the
+// home network), "known" (that person got in from there before), "new", or null: not to be told. (This
+// machine's own address is a proxy's as often as somebody's.)
+const askedFrom = (r) => {
+  const { isLoopback, isPrivate } = require("./netaddr");
+  const ip = String(r.ip || "?");
+  return {
+    with: r.device && !/^Other on Other$/.test(r.device) ? r.device : null,
+    place: ip === "?" || isLoopback(ip) ? null : isPrivate(ip) ? "home" : require("../profiles").gotInFrom(r.profileId, ip) ? "known" : "new",
+  };
+};
 const decide = (id, approve) => {
   const r = data().requests.find((x) => x.id === id);
   if (!r || !r.profileId || r.status !== "pending" || r.expiresAt < Date.now()) return null;
@@ -187,6 +198,6 @@ module.exports = {
   TTL, CODE_LEN,
   issueToken, readToken, closeAllFor,
   issueCode, redeemCode,
-  request, status, pendingForAdmin, decide,
+  request, status, pendingForAdmin, askedFrom, decide,
   _internals: { store, sha, prune, data },
 };

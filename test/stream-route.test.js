@@ -306,3 +306,20 @@ test("a copy that is still on its way to a phone is not cleared away, however lo
   offline.sweep();
   assert.ok(!fs.existsSync(copy), "then it goes as ever");
 });
+
+// Room is made within seconds (jit.js whenShort, remux.js keepRoom): the apps wait and ask again when they
+// are told to, and take a refusal without a time for a film that does not play here.
+test("a disk that is nearly full: every stream that would have to be made says when to ask again", async (t) => {
+  const config = H.S("config");
+  if (!config.ffmpegAvailable) return t.skip("needs ffmpeg");
+  const { free } = H.S("lib/disk")._internals;
+  const dirs = [config.CACHE_DIR, H.S("media/remux").HLS_ROOT];
+  for (const d of dirs) free.set(d, { bytes: 1.5e9, at: Date.now(), refreshing: true });
+  t.after(() => { for (const d of dirs) free.delete(d); });
+  const id = idOf(files.long);
+  for (const p of ["jit/index.m3u8", "jit/master.m3u8?top=h264", "0/index.m3u8?v=copy", "60/index.m3u8?v=h264&seek=1"]) {
+    const r = await get(`/stream/transcode/${id}/${p}`);
+    assert.deepEqual([p, r.status, Number(r.headers["retry-after"]) > 0], [p, 503, true]);
+    assert.match(r.text, /disk is nearly full/);
+  }
+});

@@ -600,6 +600,7 @@ const revokeTokensFor = (id, { remember = false, but = null } = {}) => {
     tokens.delete(t);
     if (remember && t !== but) rememberEnded(t);
   }
+  if (remember) require("./lib/push").unlocksEnded(id);
 };
 
 // "Follow" is gone (1.16.0): My List is the one list. What somebody followed goes to its old end, once.
@@ -661,7 +662,7 @@ const removeSearch = (id, q) => {
 
 // Set, change, or remove (empty newPassword) a profile's password. Changing or
 // removing an existing password requires the current one.
-const setPassword = async (id, newPassword, currentPassword) => {
+const setPassword = async (id, newPassword, currentPassword, { but = null } = {}) => {
   const p = getRaw(id);
   if (!p) return { error: "not found" };
   if (p.passwordHash && !(await verifyHash(currentPassword, p.passwordSalt, p.passwordHash))) {
@@ -689,7 +690,7 @@ const setPassword = async (id, newPassword, currentPassword) => {
     p.passwordSalt = salt;
     delete p.mustReset; // a fresh password is what the reset asked for
     delete p.mustSetPassword;
-    for (const [t, pid] of tokens) if (pid === id) tokens.delete(t); // invalidate old sessions
+    revokeTokensFor(id, { remember: true, but }); // (the sign-ins: whoever calls this)
   }
   store.save();
   return { ok: true };
@@ -753,7 +754,7 @@ const requestProfile = async ({ name, color, avatar, password, realName, note, i
   // Without a cap, anyone who can reach the gate could fill the store with
   // requests. Rejecting rather than rotating keeps the admin's queue honest.
   if (store.data.pending.length >= MAX_PENDING) {
-    return { error: `The list of requests is full. Ask ${config.ADMIN_NAME} to go through it, then try again.` };
+    return { error: "The list of requests is full. Ask the admin to go through it, then try again." }; // (strangers read this: it names nobody)
   }
   const hashed = password ? await hashPassword(String(password)) : null;
   // (the hash takes a moment: a double tap's second request is in by now)

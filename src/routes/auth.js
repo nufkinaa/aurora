@@ -306,8 +306,7 @@ router.post("/api/auth/claim", async (req, res) => {
 // enough, except when authz.trustedForReset says this session may: the person proved
 // who they are on this device minutes ago, or it is their own phone or browser
 // signed in within the last 30 days (never a TV, never a kids profile). A profile
-// with no password yet has nothing to ask. `signOutOthers`: every other session of
-// the profile ends too.
+// with no password yet has nothing to ask. Every other session of the profile ends.
 //
 // One of the two routes a must-reset session may still call (lib/resetgate.js; the
 // other is /api/profiles/:id/password): then the new password must differ from the
@@ -326,7 +325,7 @@ router.post("/api/auth/password", async (req, res) => {
   const s = sessionFor(req);
   if (!s) return res.status(401).json({ error: "sign in first" });
   if (profiles.kidsOf(s.profile.id)) return res.status(403).json({ error: CHILD_NO, childMode: true });
-  const { currentPassword, newPassword, signOutOthers } = req.body || {};
+  const { currentPassword, newPassword } = req.body || {};
   const bad = passrules.check(newPassword, "newPassword");
   if (bad) return res.status(400).json(bad);
   const id = s.profile.id;
@@ -355,7 +354,7 @@ router.post("/api/auth/password", async (req, res) => {
     forgot = true;
     r = await profiles.resetPassword(id, String(newPassword), { remember: true, but: req.get("X-Profile-Token") });
   } else {
-    r = await limit.guess(keys, () => profiles.setPassword(id, String(newPassword), currentPassword || ""), (x) => x.error === "wrong password");
+    r = await limit.guess(keys, () => profiles.setPassword(id, String(newPassword), currentPassword || "", { but: req.get("X-Profile-Token") }), (x) => x.error === "wrong password");
   }
   if (r.error) {
     return res.status(r.code ? 400 : 401).json({
@@ -371,11 +370,9 @@ router.post("/api/auth/password", async (req, res) => {
   });
   if (due) return res.json({ ok: true, ...resetgate.finish(req, res, id) });
   // (the change ended the profile's unlock tokens: this device gets a new one)
-  // Every other BROWSER asks for the new password. The TVs and phones stay signed in,
-  // unless "sign out the others" was asked or the old password was not given.
-  const web = !(signOutOthers || forgot);
-  const others = sessions.revokeAllExcept(id, s.sessionKey, { web });
-  resetgate.tellSignedOut(id, (req.body || {}).clientId, { web });
+  // Every other device, TVs and phones too, asks for the new password.
+  const others = sessions.revokeAllExcept(id, s.sessionKey);
+  resetgate.tellSignedOut(id, { except: (req.body || {}).clientId, req });
   res.json({ ok: true, token: tokenFor(req, id), ...(others ? { signedOutOthers: others } : {}) });
 });
 
@@ -412,7 +409,7 @@ router.delete("/api/auth/sessions/:key", (req, res) => {
   // (the unlock token that device holds, too: where faces are picked freely, a TV went on with it)
   for (const t of sessions.tokensOf(req.params.key)) profiles.revokeToken(t);
   sessions.revoke(req.params.key, { remember: true });
-  resetgate.tellSignedOut(s.profile.id);
+  resetgate.tellSignedOut(s.profile.id, { unlocks: false });
   res.json({ ok: true });
 });
 
@@ -870,8 +867,7 @@ const webAnswer = async (st, req) => {
 };
 
 // The outcome, for the device that asks for it: the sign-in is the phone app's or the page's
-// own, not one of the browser window Google was opened in (which made the phone's session a
-// "browser", ended by the next change of password).
+// own, not one of the browser window Google was opened in.
 const finished = (x, req) => x.outcome || (x.info ? googleOutcomeFor(x.info, req, x.intent) : {});
 
 router.post("/api/auth/google/web-finish", (req, res) => {
@@ -989,7 +985,7 @@ router.post("/api/auth/reset/request", (req, res) => {
   if (limit.anyTooMany(keys)) return limit.refuse(res, keys);
   for (const [k] of keys) recordFail(k);
   const p = resetTarget({ identifier, profileId });
-  const { ticket, row } = pwreset.request({ profileId: p ? p.id : null, note, ip, device: logDevice(req) });
+  const { ticket, row } = pwreset.request({ profileId: p ? p.id : null, note, ip: require("../lib/netaddr").viaStranger(req) ? "?" : ip, device: logDevice(req) });
   if (p) {
     authlog.add("reset-asked", { profileId: p.id, via: "admin", ip, device: logDevice(req) });
     realtime.broadcastAdmins({ type: "password_reset_request", request: { id: row.id, profileId: p.id, name: p.name } });
@@ -1089,10 +1085,7 @@ router.post("/api/auth/reset/complete", async (req, res) => {
   let others = 0;
   if (signOutOthers !== false) {
     others = sessions.revokeAllFor(p.id, { remember: true });
-    try {
-      const msg = JSON.stringify({ type: "profile_signed_out", profileId: p.id });
-      for (const c of realtime.clientsOfProfile(p)) { try { c.ws.send(msg); } catch {} }
-    } catch {}
+    resetgate.tellSignedOut(p.id);
   }
   authlog.add("password-reset", { profileId: p.id, via: t.via, ip, device: logDevice(req), others });
   const sid = newSession(req, p.id, "reset");
