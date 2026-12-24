@@ -39,6 +39,8 @@ const prune = (now) => {
   for (const p of plays.splice(0, drop)) if (latest.get(p.key) === p) latest.delete(p.key);
 };
 
+const gaveUp = (p, now) => { p.errors++; p.errMsg = "playback stopped after a stall"; p.stallOpenAt = now; };
+
 // One mark from a client. `extra` is the rest of the posted body.
 const record = ({ id, name, ms = 0, extra = {}, ip = "", ua = "", now = Date.now() }) => {
   if (!id || !name) return null;
@@ -73,8 +75,9 @@ const record = ({ id, name, ms = 0, extra = {}, ip = "", ua = "", now = Date.now
     // (`seek`: a slow seek, which the TV app tells apart — a wait, not a stall)
     const bySeek = String(extra.seek) === "true";
     if (!stage || stage === "nudge") { if (!bySeek) p.stalls++; p.stallOpenAt = now; }
-    if (stage === "card") { p.errors++; p.errMsg = "playback stopped after a stall"; p.stallOpenAt = now; }
-  } else if (name === "stall-end") p.stallOpenAt = 0;
+    if (stage === "card") gaveUp(p, now);
+  } else if (name === "stall-card") gaveUp(p, now); // (the apps' word for that stage)
+  else if (name === "stall-end") p.stallOpenAt = 0;
   else if (name === "media-error" && extra.did === "card" && p.app === "web") {
     // the website's word for "gave up" (the apps say "error")
     if (!(now - p.cardAt < CARD_AGAIN_MS)) { p.errors++; p.errMsg = "the player gave up"; }

@@ -70,6 +70,10 @@ test("a start failure needs a sane wait: a mount seconds ago is not one yet; a s
   // a "card" (playback stopped) is an error; the window drops old plays
   playmarks.record({ ...a, name: "stall", extra: { stage: "card" }, now: NOW + 5 * MIN });
   assert.equal(playmarks.summarize(playmarks.list(), NOW + 10 * MIN).errors, 1);
+  // (and what an app says of the same)
+  const tv = { id: "bbbbbbbbbbbb", ip: "10.0.0.3", ua: "okhttp/4.12" };
+  for (const name of ["mount", "first-frame", "stall", "stall-card", "stop-card"]) playmarks.record({ ...tv, name, extra: { app: "tv" }, now: NOW + 6 * MIN });
+  assert.deepEqual(playmarks.summarize(playmarks.list(), NOW + 10 * MIN).byDevice.tv, { plays: 1, startFailures: 0, stalls: 1, errors: 1 });
   assert.equal(playmarks.summarize(playmarks.list(), NOW + 3 * DAY, DAY).plays, 0);
   playmarks._reset();
 });
