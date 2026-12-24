@@ -211,6 +211,24 @@ test("another five every day: a title that led does not come back within the wee
   assert.ok(keys(again).some((id) => seen.get(id) === 0), "and after a week it may");
 });
 
+test("the next Home of the day has the first one's rows, and they are not made again", () => {
+  const { caches } = recs._internals;
+  const now = Date.now() + 40 * DAY; // (a day no other test here has asked for)
+  const say = ({ rows }) => rows.map((r) => [r.id, r.title, r.reason, r.items.map((i) => [i.imdbId, i.why])]);
+  const { length: count } = recs.homeRows({ profileId: "p-heist", now, lead: 5 }).lead;
+  assert.ok(count >= 3);
+  caches.clear();
+  const first = recs.homeRows({ profileId: "p-heist", now, lead: count });
+  const next = () => recs.homeRows({ profileId: "p-heist", now, used: keys(first.lead), lead: 0 });
+  const held = caches.size;
+  const second = next();
+  assert.equal(caches.size, held, "found, not made");
+  assert.deepEqual(second.lead, []);
+  assert.deepEqual(say(second), say(first));
+  caches.clear();
+  assert.deepEqual(say(next()), say(first), "and they are what would have been made");
+});
+
 test("somebody nobody knows yet: suggestions all the same, and no invented reason; a child: only what it may see", async () => {
   for (const url of ["/api/home", "/api/home?profile=p-new"]) {
     const { hero } = (await get(url)).body;
