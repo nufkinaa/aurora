@@ -263,22 +263,12 @@ class OfflineModule(private val ctx: ReactApplicationContext) : ReactContextBase
     }
   }
 
-  @ReactMethod
-  fun exists(path: String, promise: Promise) {
-    promise.resolve(try { File(path).let { it.exists() && it.length() > 0 } } catch (_: Throwable) { false })
-  }
-
-  /** Free space where the films go, and what the saved films take. */
+  /** Free space where the films go. */
   @ReactMethod
   fun space(promise: Promise) {
     try {
-      val d = dir()
-      val st = StatFs(d.absolutePath)
-      val used = d.listFiles()?.sumOf { it.length() } ?: 0L
       val out = Arguments.createMap()
-      out.putDouble("free", st.availableBytes.toDouble())
-      out.putDouble("used", used.toDouble())
-      out.putBoolean("external", Environment.isExternalStorageEmulated())
+      out.putDouble("free", StatFs(dir().absolutePath).availableBytes.toDouble())
       promise.resolve(out)
     } catch (t: Throwable) {
       promise.reject("space", t.message, t)

@@ -22,7 +22,7 @@ type Native = {
   saves(keys: string[], files: string[]): Promise<SaverStatus[]>;
   fetchSmall(url: string, headers: Record<string, string>, name: string): Promise<string | null>;
   remove(path: string): Promise<boolean>;
-  space(): Promise<{free: number; used: number}>;
+  space(): Promise<{free: number}>;
   volumes(): Promise<Volume[]>;
   setVolume(path: string | null): Promise<string | null>;
 };
