@@ -53,7 +53,7 @@ const linesFor = (item, { onRemove = null, removeLabel = "Remove from this row",
   return [
     ...first,
     onRemove && { icon: icons.close, label: removeLabel, do: () => onRemove(item), ui: "menu.remove" },
-    item.hh && { icon: icons.close, label: "Not for me", sub: fromLine((item.hh.from || []).map((f) => f.name)), do: () => dismissRec(item, { onDone: item._onDismissed || null, onUndo: item._onUndismissed || null }), ui: "menu.dismiss" },
+    item.hh && { icon: icons.thumbDown, label: "Not for me", sub: fromLine((item.hh.from || []).map((f) => f.name)), do: () => dismissRec(item, { onDone: item._onDismissed || null, onUndo: item._onUndismissed || null }), ui: "menu.dismiss" },
     card && canPlay(item) && { icon: icons.play, label: p && !watched && p.position > 10 ? "Resume" : "Play", do: () => playItem(item), ui: "menu.play" },
     paged ? null : page ? { icon: isEpisode(item) ? icons.episodes : icons.info, label: isEpisode(item) ? "Episodes" : "Details", to: page, ui: "menu.details" }
       : open && { icon: icons.info, label: "Open", do: () => open(item), ui: "menu.details" },
