@@ -844,6 +844,7 @@ const fetchMeta = async (type, id) => {
   const beside = early ? certification.titleFacts(kind, early) : null;
   const raw = await fetchJson(metaUrl(type, id), { negativeMs: 0 });
   const m = raw.meta || {};
+  titleindex().noteAwards(id, m.awards);
 
   let seasons = null;
   if (cinemetaType === "series") {

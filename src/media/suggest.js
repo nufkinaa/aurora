@@ -4,7 +4,8 @@
 //
 // Where they come from: the recommender (recs/rank.js, leadSteps) as soon as it knows
 // the person, else the pool of the day (hero.js). Each carries
-//   why    one short true reason, or none
+//   why    one short true line: of their taste (recs/reason.js), else about the title
+//          (recs/fact.js), or none
 //   ready  true: Play starts at once, its file is here
 //
 // The five stay the same all day (watching something changes the taste model, and
@@ -14,12 +15,12 @@
 "use strict";
 const lazy = require("../lib/lazy");
 const { TURN_DAYS, turnOf } = require("./recs/rank");
+const { pickOf, arrivalOf } = require("./recs/fact");
 const heroOf = lazy(require, "./hero");
 const scannerOf = lazy(require, "./scanner");
 const drivesOf = lazy(require, "../lib/drives");
 
 const COUNT = 5;
-const NEW_MS = 21 * 24 * 3600 * 1000;
 const PEOPLE = 500;
 
 const keyOf = (card) => card.imdbId || card.id || null;
@@ -48,9 +49,11 @@ const inTurn = (who, day, cards) => {
 const everyOther = (a, b) => Array.from({ length: Math.max(a.length, b.length) }, (_, i) => [a[i], b[i]]).flat().filter(Boolean);
 
 // Why a title of the day's pool, when there is something true to say.
-const plainWhy = (card, { popular, now }) => {
-  if (card.source !== "stream" && card.addedAt && now - card.addedAt < NEW_MS && now >= card.addedAt) return "New on Aurora";
-  return popular.has(card.imdbId) ? "Popular right now" : null;
+const plainWhy = (card, { popular, now, fact = () => null }, said = []) => {
+  const line = fact(card, said);
+  if (line) return line;
+  // (one the index does not know, or not yet)
+  return pickOf(said, [card.source !== "stream" && arrivalOf(card, now), popular.has(card.imdbId) && "Popular right now"].filter(Boolean));
 };
 
 const today = new Map(); // whose (and for which audience) -> { day, list: [{ key, why, plain }] }
@@ -77,21 +80,22 @@ const keep = (who, day, list) => {
 //   about   the person, as hero.select takes them
 //   listed  keys on their list: they know those already
 //   below   keys the rows below carry: only when there is nothing else
-const fill = (list, { who, day, gone, cardFor, listed = [], below = null, local, streamAll, random, about, now = Date.now() }) => {
+//   popular ids that are popular right now; fact(card, said): a line about the title itself
+const fill = (list, { who, day, gone, cardFor, listed = [], below = null, local, streamAll, random, about, popular = new Set(), fact, now = Date.now() }) => {
   const out = [...list];
   const has = new Set([...listed, ...list.flatMap((x) => [x.key, x.card.id])].filter(Boolean));
   const allow = (c) => !gone(c) && !has.has(c.id) && !has.has(c.imdbId);
   const of = (sources) => inTurn(who, day, heroOf().select({ ...about, ...sources, allow, random, now, count: 40 }));
-  const popular = new Set(streamAll.map((i) => i.imdbId));
   const more = list.length ? [] : held(who, day, { gone, cardFor, plainToo: true });
   if (more.length < COUNT) {
     more.push(...everyOther(of({ local, pool: [] }).filter(canStart), of({ streamAll }))
-      .map((card) => ({ key: keyOf(card), why: plainWhy(card, { popular, now }), card, plain: true })));
+      .map((card) => ({ key: keyOf(card), card, plain: true })));
   }
   const twice = (x) => !!below && below.has(x.key);
   for (const x of [...more.filter((x) => !twice(x)), ...more.filter(twice)]) {
     if (out.length >= COUNT) break;
-    if (!out.some((y) => y.key === x.key || y.card.title === x.card.title)) out.push(x);
+    if (out.some((y) => y.key === x.key || y.card.title === x.card.title)) continue;
+    out.push(x.why == null ? { ...x, why: plainWhy(x.card, { popular, now, fact }, out.map((y) => y.why)) } : x);
   }
   return out;
 };

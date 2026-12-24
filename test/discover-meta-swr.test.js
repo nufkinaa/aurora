@@ -206,3 +206,13 @@ test("the age of a title a child's page left out is asked before the rest of the
     for (const id of order) metaCache.delete(`movie|${id}`);
   }
 });
+
+test("what a title has won is noted beside what the recommender knows of it: Home's large picture may say it", async () => {
+  reset();
+  const titleindex = require("../src/media/recs/titleindex");
+  titleindex._internals.useMemory();
+  titleindex.put({ id: ID, k: "movie", title: "First", g: [], vc: 10 });
+  setFetchJson(async () => ({ meta: { name: "First", releaseInfo: "2001", awards: "Won 4 Oscars. 160 wins & 220 nominations total" } }));
+  await discover.meta("movie", ID);
+  assert.equal(titleindex.get(ID).aw, "Won 4 Oscars");
+});

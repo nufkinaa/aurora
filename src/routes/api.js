@@ -1160,6 +1160,7 @@ const homeSteps = function* (profileId, kid, slim) {
   const streamMovies = cached ? fit(cached.movies.filter((m) => !m.inLibrary)).map(asStream) : [];
   const streamShows = cached ? fit(cached.shows.filter((m) => !m.inLibrary)).map(asStream) : [];
   const streamAll = [...streamMovies, ...streamShows];
+  const popular = new Set(cached ? [...cached.movies, ...cached.shows].map((m) => m.imdbId) : []);
 
   const ratings = profileId ? profiles.getRatings(profileId) : {};
   const likedGenres = profileId ? profiles.getLikedGenres(profileId) : [];
@@ -1252,6 +1253,8 @@ const homeSteps = function* (profileId, kid, slim) {
         allowKey: kid ? String(kid.maxAge) : "",
         lead: suggest.COUNT - lead.length,
         ready: suggest.canStart,
+        said: lead.map((x) => x.why).filter(Boolean),
+        popular,
       });
       if (engine) lead.push(...engine.lead.map((card) => ({ key: suggest.keyOf(card), why: card.why, card })));
     } catch (e) {
@@ -1263,6 +1266,7 @@ const homeSteps = function* (profileId, kid, slim) {
     lead = suggest.fill(lead, {
       who, day, gone, cardFor, listed, local, streamAll, random: dailyRandom(profileId),
       below: engine ? engine.usedKeys : null, about: { ratings, likedGenres, progress, streamItems, watched },
+      popular, fact: (card, said) => recsLib().factOfCard(card, { allow: may, popular }, said),
     });
   }
   suggest.keep(who, day, lead);
@@ -1289,13 +1293,13 @@ const homeSteps = function* (profileId, kid, slim) {
   const recent = [...movies, ...fit(hero.poolCached()), ...streamMovies].filter((i) => i.type === "movie" && (i.year >= thisYear - 1 || availability.isUpcoming(i)));
 
   const shelves = [...themes, ...homerows.genreShelves([...local, ...streamAll], likedGenres, { scoreOf: engine && engine.scoreOf })];
-  const popular = streamMovies.length > streamShows.length ? streamMovies.flatMap((m, i) => [m, streamShows[i]]) : streamShows.flatMap((s, i) => [streamMovies[i], s]);
+  const byTurns = streamMovies.length > streamShows.length ? streamMovies.flatMap((m, i) => [m, streamShows[i]]) : streamShows.flatMap((s, i) => [streamMovies[i], s]);
   const rows = homerows.compose([
     ...mine,
     picked,
     why,
     () => ({ id: "new-movies", title: "New movies", items: recent.filter((i) => scanner.findById(i.id) || availability.isReleased(i)).sort((a, b) => since(b) - since(a) || b.year - a.year) }),
-    { id: "trending-stream", title: "Popular now", items: popular.filter(Boolean) },
+    { id: "trending-stream", title: "Popular now", items: byTurns.filter(Boolean) },
     shelves[0],
     other,
     shelves[1],

@@ -17,6 +17,7 @@ const { RowStore } = require("../../lib/rowstore");
 const tmdb = require("./tmdb");
 const certification = require("../certification");
 const { canonGenres } = require("./taxonomy");
+const { prizeOf } = require("./fact");
 const slices = require("../../lib/slices");
 
 const V = 1; // record shape version
@@ -203,6 +204,7 @@ const put = (rec) => {
   }
   if (cur && !rec.poster) rec.poster = cur.poster;
   if (cur && !rec.backdrop) rec.backdrop = cur.backdrop;
+  if (cur && cur.aw) rec.aw = cur.aw; // (TMDB says nothing of prizes)
   s.data.titles[rec.id] = rec;
   if (rec.tm) s.data.tm[`${rec.k}:${rec.tm}`] = rec.id;
   version++;
@@ -247,6 +249,15 @@ const noteCards = (items) => {
 const get = (imdbId) => open().data.titles[imdbId] || null;
 // (the same without reading the index first: null until it is in memory)
 const peek = (imdbId) => (store && store.data.titles[imdbId]) || null;
+// What it has won, as the source of its page says it (discover.js has it at hand whenever somebody
+// opens one). Its vector does not hold this, so the version stays.
+const noteAwards = (imdbId, said) => {
+  const rec = peek(imdbId);
+  const aw = rec && prizeOf(said);
+  if (!aw || rec.aw === aw) return;
+  rec.aw = aw;
+  saveSoon(rec.id);
+};
 const byTmdb = (kind, tmdbId) => {
   const id = open().data.tm[`${kind}:${tmdbId}`];
   return id ? open().data.titles[id] || null : null;
@@ -391,6 +402,6 @@ const cachedList = async (key, load) => {
 };
 
 module.exports = {
-  openSoon, get, peek, byTmdb, all, size, stamp, put, noteCards, ensure, cachedList, stale, flush, prune, setKeep, keepSet,
+  openSoon, get, peek, byTmdb, all, size, stamp, put, noteCards, noteAwards, ensure, cachedList, stale, flush, prune, setKeep, keepSet,
   _internals: { fromTmdb, fromCard, useMemory, open, V, REFRESH_MS, MAX_TITLES, APPEND },
 };
