@@ -98,8 +98,7 @@ export function PhoneCode({title, notice, admin, finish, done, children}: {title
       address={`${base.replace(/^https?:\/\/(www\.)?/, '')}/link`}
       qr={pair ? base + pair.linkPath : null}
       code={pair ? pair.code : null}
-      wrong={wrong}
-      waiting="This page goes on by itself">
+      wrong={wrong}>
       {children}
     </CodePage>
   );

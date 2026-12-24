@@ -26,19 +26,17 @@ type LineProps = {
   disabled?: boolean;
   uiId?: string;
   says?: string;
-  testID?: string;
   /** the last of its group has no hairline */
   last?: boolean;
   style?: StyleProp<ViewStyle>;
 };
 
-export default function Line({label, sub, icon, lead, value, on, go, right, onPress, danger, disabled, uiId, says, testID, last, style}: LineProps) {
+export default function Line({label, sub, icon, lead, value, on, go, right, onPress, danger, disabled, uiId, says, last, style}: LineProps) {
   const isSwitch = on !== undefined;
   return (
     <Tap
       flat
       wide
-      testID={testID}
       uiId={uiId}
       hitSlop={0}
       disabled={disabled || !onPress}

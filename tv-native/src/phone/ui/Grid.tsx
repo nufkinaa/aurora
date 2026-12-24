@@ -54,7 +54,6 @@ type Props = {
   footer?: React.ReactElement | null;
   empty?: React.ReactElement | null;
   onEndReached?: () => void;
-  refreshControl?: FlatListProps<Row>['refreshControl'];
   listRef?: React.Ref<GridList>;
   onScroll?: FlatListProps<Row>['onScroll'];
   /** room at its foot, when it is not the dock's */
@@ -62,7 +61,7 @@ type Props = {
 };
 export type GridList = FlatList<Row>;
 
-export default function Grid({items, groups, onPress, onMenu, words, more, picked, dim, header, footer, empty, onEndReached, refreshControl, listRef, onScroll, bottom}: Props) {
+export default function Grid({items, groups, onPress, onMenu, words, more, picked, dim, header, footer, empty, onEndReached, listRef, onScroll, bottom}: Props) {
   const {cols, gap, card} = gridOf(useSides().width);
   const dock = useDockSpace();
   const [headH, setHeadH] = useState(0);
@@ -109,7 +108,6 @@ export default function Grid({items, groups, onPress, onMenu, words, more, picke
       updateCellsBatchingPeriod={30}
       windowSize={LISTS.gridWindow}
       removeClippedSubviews
-      refreshControl={refreshControl}
       onScroll={onScroll}
       scrollEventThrottle={32}
       showsVerticalScrollIndicator={false}

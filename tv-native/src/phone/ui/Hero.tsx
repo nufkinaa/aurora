@@ -82,8 +82,6 @@ type Props = {
   /** the line over the facts: why it is suggested */
   why?: string | null;
   big?: string | null;
-  /** seconds until it is over, started now: said beside the big fact */
-  ends?: number;
   story?: string | null;
   /** the buttons: Btn primary with `wide`, the others beside it */
   children?: React.ReactNode;
@@ -124,7 +122,7 @@ function useSwipe(onSwipe: Props['onSwipe']) {
   return swipe;
 }
 
-export default function Hero({item, share = 0, power, facts, small, why, big, ends, story, children, after, waiting, height, low, onSwipe}: Props) {
+export default function Hero({item, share = 0, power, facts, small, why, big, story, children, after, waiting, height, low, onSwipe}: Props) {
   const usual = useHeroHeight();
   const h = height || usual;
   const beside = useSideways();
@@ -153,7 +151,7 @@ export default function Hero({item, share = 0, power, facts, small, why, big, en
       </Art>
       {beside ? <Shade out={out} /> : null}
       <Animated.View style={[s.say, (own || low) && s.sayLow, low === 'least' && s.sayLeast, beside && s.sayBeside, beside && own && s.sayPast, beside && !!after && s.sayWide, {opacity: Animated.multiply(up, swipe.opacity), transform: [{translateX: swipe.x}, {translateY: Animated.subtract(up.interpolate({inputRange: [0, 1], outputRange: [10, 0]}), lift)}]}]}>
-        <Say item={item} facts={facts} small={small} why={why} low={low} big={big} ends={ends} story={beside && by ? null : story} />
+        <Say item={item} facts={facts} small={small} why={why} low={low} big={big} story={beside && by ? null : story} />
         {beside && after ? (
           // (there is no height for two rows of them)
           <View style={s.oneRow}>
@@ -202,7 +200,7 @@ export function Art({item, share = 0, power, bend, out, children}: {item: HeroIt
 export const Shade = ({out}: {out?: ViewStyle | null}) => <View pointerEvents="none" style={[s.shade, out]} />;
 
 /** Its name, its facts and a line or two about it. */
-export function Say({item, facts, small, why, low, big, ends, story}: Pick<Props, 'item' | 'facts' | 'small' | 'why' | 'low' | 'big' | 'ends' | 'story'>) {
+export function Say({item, facts, small, why, low, big, story}: Pick<Props, 'item' | 'facts' | 'small' | 'why' | 'low' | 'big' | 'story'>) {
   const beside = useSideways();
   const shown = low && why ? [] : (facts || []).filter((f): f is Fact => !!f); // (there is room for one of them)
   return (
@@ -220,11 +218,7 @@ export function Say({item, facts, small, why, low, big, ends, story}: Pick<Props
         </Text>
       ) : null}
       {big ? (
-        <Text style={[type.fact, s.big, !small && shown.length > 0 && s.apart, beside && s.left]}>
-          {big}
-          {ends ? '\u2002\u2005' : null}
-          {ends ? <Ends seconds={ends} style={s.ends} /> : null}
-        </Text>
+        <Text style={[type.fact, s.big, !small && shown.length > 0 && s.apart, beside && s.left]}>{big}</Text>
       ) : null}
       {story ? (
         <Text style={[type.body, s.story, beside && s.left]} numberOfLines={2}>
@@ -359,7 +353,6 @@ const s = StyleSheet.create({
   small: {color: colors.onPicture, textAlign: 'center', marginTop: 14, fontSize: 16},
   big: {marginTop: 1, textAlign: 'center'},
   apart: {marginTop: 12},
-  ends: {color: colors.onPicture, fontSize: 16.3, fontWeight: '600', letterSpacing: 0},
   story: {color: '#d5d3e4', textAlign: 'center', marginTop: 8, fontSize: 16.6},
   acts: {alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, marginTop: 18},
   actsLow: {marginTop: 13},

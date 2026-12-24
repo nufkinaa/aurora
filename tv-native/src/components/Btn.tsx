@@ -28,7 +28,6 @@ const Drawn = React.memo(function Btn({
   holdLeft,
   onPress,
   onFocusChange,
-  onLongPress,
   uiId,
   says,
   ref,
@@ -56,7 +55,6 @@ const Drawn = React.memo(function Btn({
   // LEFT from here stays put (Focusable's holdLeft).
   holdLeft?: boolean;
   onPress: () => void;
-  onLongPress?: () => void;
   onFocusChange?: (focused: boolean) => void;
   ref?: React.Ref<unknown>;
 }) {
@@ -72,7 +70,6 @@ const Drawn = React.memo(function Btn({
       uiId={uiId}
       accessibilityLabel={says || label || icon}
       onFocusChange={onFocusChange}
-      onLongPress={onLongPress}
       // (an untagged button is named in a report's trail by its label)
       onPress={busy ? undefined : uiId ? onPress : () => {
         trail('tap', {r: 'button', l: label.slice(0, 40)}); // [report trail]
@@ -95,8 +92,8 @@ const Drawn = React.memo(function Btn({
   );
 });
 
-export default function Btn({onPress, onLongPress, onFocusChange, ...rest}: React.ComponentProps<typeof Drawn>) {
-  return <Drawn {...rest} {...useSteady({onPress, onLongPress, onFocusChange})} />;
+export default function Btn({onPress, onFocusChange, ...rest}: React.ComponentProps<typeof Drawn>) {
+  return <Drawn {...rest} {...useSteady({onPress, onFocusChange})} />;
 }
 
 const styles = StyleSheet.create({
