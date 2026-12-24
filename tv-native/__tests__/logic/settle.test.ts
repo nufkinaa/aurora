@@ -373,6 +373,12 @@ describe('the page of what the menu rests on', () => {
     await pass(10);
     expect(page).toHaveBeenCalledWith('list');
   });
+  test('a list with nothing on it, or nothing left to watch, has a page too', async () => {
+    list.mockResolvedValue({items: []});
+    rest('list');
+    await pass(SETTLE_MS);
+    expect(page).toHaveBeenCalledWith('list');
+  });
   test('OK goes down before that: it is made while the key is on its way up', async () => {
     await wasRead();
     rest('list');

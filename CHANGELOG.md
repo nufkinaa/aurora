@@ -76,6 +76,7 @@ Aurora finds its own way back: after a restart, a power cut, a bad line or a dri
 - **Good copies are no longer thrown away**: short movies, titles with a word like "trailer" in them, and the dubbed copy you picked yourself. The next episodes come in the quality of the one you have, and "Get another version" never leaves you with none.
 - **Large files take less time.** In a test a movie of 8.7 GB was ready to be saved at Best in a browser after 42 seconds instead of 68. One you send in by hand is in the library at once, and goes on after your phone changed networks.
 - **More titles are recognised**: names typed without their accents, Hebrew names, remakes, and episode numbers above 999. A new library has its words and posters sooner, and a trailer lying beside a movie is no longer played as the movie.
+- **What you put in the library or delete from it yourself always shows.** Since 1.17.0 the server could stop looking at its folders until its next restart.
 - **A drive that drops out does no harm.** The library is not emptied, nothing half read is kept as the whole, and a title that lies on two drives plays from the one that answers.
 
 **The admin**

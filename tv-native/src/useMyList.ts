@@ -101,7 +101,7 @@ export async function warmMyList(profileId: string): Promise<HeroItem[]> {
   return kept ? lotsOf(kept, view).next : [];
 }
 /** What is kept is today's, and the list has not changed since: a page can be made of it before the server answers. */
-export const listReady = () => !!kept?.items.length && readAs.changes === changes && dayOf(readAs.at) === dayOf(Date.now());
+export const listReady = () => !!kept && readAs.changes === changes && dayOf(readAs.at) === dayOf(Date.now());
 
 /** What is on it, by what was read last (null: nothing yet). */
 export const listThere = () => kept && kept.items;
