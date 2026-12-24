@@ -410,6 +410,18 @@ ui.test("the faces by mood: a word shows its faces, nothing moves, and only what
   assert.equal(await page.getAttribute("#bar .avatar", "data-art"), "panda");
 });
 
+ui.test("the faces on a phone on its side: a word brings its faces into sight", { viewport: { width: 844, height: 390 } }, async (h) => {
+  const { page } = h;
+  await h.signIn(await h.freshProfile());
+  await h.goto("#/");
+  await page.evaluate(() => import("/js/settings/account.js").then((m) => m.openFace(() => {})));
+  await page.click('.face-dialog [data-mood="angry"]');
+  await page.waitForFunction(() => {
+    const [sheet, face] = [".face-dialog .modal-body", ".face-grid button:not([hidden])"].map((s) => document.querySelector(s).getBoundingClientRect());
+    return face.top >= sheet.top && face.bottom <= sheet.bottom;
+  });
+});
+
 ui.test("the faces in Children mode: those for grown-ups are in no mood", async (h) => {
   const { FACES } = require("../../src/lib/faces");
   const { page } = h;

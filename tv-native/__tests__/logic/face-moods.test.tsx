@@ -8,12 +8,16 @@ function mockHost(name: string) {
 }
 type MockList = {data: {id: string}[]; renderItem: (x: {item: unknown; index: number}) => unknown; ListHeaderComponent?: unknown};
 let mockWindow = {width: 412, height: 890};
+const mockScroll = jest.fn();
 jest.mock('react-native', () => {
   const R = jest.requireActual('react');
   return {
     ...jest.requireActual('./rn-stub.js'),
     useWindowDimensions: () => mockWindow,
-    FlatList: (p: MockList) => R.createElement('List', p, p.ListHeaderComponent, p.data.map((item, index) => R.createElement(R.Fragment, {key: item.id}, p.renderItem({item, index})))),
+    FlatList: R.forwardRef((p: MockList, ref: unknown) => {
+      R.useImperativeHandle(ref, () => ({scrollToOffset: mockScroll}));
+      return R.createElement('List', p, p.ListHeaderComponent, p.data.map((item, index) => R.createElement(R.Fragment, {key: item.id}, p.renderItem({item, index}))));
+    }),
   };
 });
 for (const c of ['components/Face', 'components/Focusable', 'components/NavRail', 'components/Page', 'components/Words', 'phone/ui/Face', 'phone/ui/Field', 'phone/ui/Tap', 'phone/ui/Words'])
@@ -128,6 +132,7 @@ describe('the phone', () => {
     await pick('angry');
     expect(names()).toEqual(named('angry'));
     expect(one('List').initialScrollIndex).toBe(0);
+    expect(mockScroll).not.toHaveBeenCalled();
     expect(room()).toEqual(before);
     await act(async () => faces()[1].props.onPress());
     expect(faces().map(t => t.props.accessibilityState.checked).indexOf(true)).toBe(1);
@@ -136,14 +141,19 @@ describe('the phone', () => {
     expect(mockSave).toHaveBeenCalledWith('p1', {name: 'Noa', avatar: taken.id, color: taken.colour}, false);
   });
 
-  test('a phone on its side: the name and the words go along with the faces, and a word leaves the page where it is', async () => {
+  test('a phone on its side: the name and the words go along with the faces, which come up with their word', async () => {
     mockWindow = {width: 890, height: 412};
     await show(<FaceSheet me={me as never} />);
     mockWindow = {width: 412, height: 890};
     const list = all('List')[0];
     expect(list.findAll(n => (n.type as unknown) === 'Field')).toHaveLength(1);
     expect(list.props.initialScrollIndex).toBe(0);
-    await act(async () => list.findAll(n => (n.type as unknown) === 'Words')[0].props.onChange('neon'));
+    expect(mockScroll).not.toHaveBeenCalled();
+    await act(async () => {
+      list.findAll(n => !!n.props.onLayout)[0].props.onLayout({nativeEvent: {layout: {y: 190}}});
+      list.findAll(n => (n.type as unknown) === 'Words')[0].props.onChange('neon');
+    });
     expect(names()).toEqual(named('neon'));
+    expect(mockScroll).toHaveBeenCalledWith({offset: 190, animated: true});
   });
 });

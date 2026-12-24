@@ -1,6 +1,6 @@
 // "Name and face": your name, and one of the faces on a colour, or a picture of you. The faces are sorted by
 // mood, a word for each.
-import React, {useState} from 'react';
+import React, {useRef, useState} from 'react';
 import {FlatList, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
 import {Profile} from '../../api';
 import {characterOf} from '../../character';
@@ -50,6 +50,13 @@ export default function FaceSheet({me}: {me: Profile}) {
   // EpisodesPanel says why.) Another mood begins at its start.
   const [{mood, start}, setMood] = useState(() => ({mood: '', start: tall && all > height - REST && mine ? Math.max(0, Math.floor(offered.indexOf(mine) / across) - 1) : 0}));
   const faces = inMood(offered, mood);
+  // (where all of it scrolls, the faces come up with their word)
+  const list = useRef<FlatList>(null);
+  const wordsAt = useRef(0);
+  const show = (id: string) => {
+    setMood({mood: id, start: 0});
+    if (!tall) list.current?.scrollToOffset({offset: wordsAt.current, animated: true});
+  };
   const pick = async () => {
     setBusy('photo');
     setBad('');
@@ -83,7 +90,9 @@ export default function FaceSheet({me}: {me: Profile}) {
           ))}
         </View>
       )}
-      <Words uiId="settings.face.mood" words={moodsOf(offered).map(m => ({key: m.id, label: m.says}))} value={mood} onChange={id => setMood({mood: id, start: 0})} style={s.words} />
+      <View onLayout={e => void (wordsAt.current = e.nativeEvent.layout.y)}>
+        <Words uiId="settings.face.mood" words={moodsOf(offered).map(m => ({key: m.id, label: m.says}))} value={mood} onChange={show} style={s.words} />
+      </View>
     </>
   );
   return (
@@ -101,7 +110,8 @@ export default function FaceSheet({me}: {me: Profile}) {
         {tall ? head : null}
         <View style={[s.faces, {height: tall ? all : height}]} accessibilityRole="radiogroup" accessibilityLabel="Face">
           <FlatList
-            // (another mood is another list, from its start; under a head that scrolls with it the list stays, and stays where it is)
+            ref={list}
+            // (another mood is another list, from its start; under a head that scrolls with it, it stays the same one)
             key={tall ? `${across}${mood}` : across}
             data={faces}
             numColumns={across}

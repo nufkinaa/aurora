@@ -74,6 +74,9 @@ export const openFace = (redraw) => {
     }
     offered.forEach((f, i) => { faces.children[i].hidden = !!mood && f.mood !== mood; });
     faces.scrollTop = 0;
+    // (where the whole sheet scrolls, a phone on its side, the faces come up with their word)
+    const sheet = words.parentElement;
+    sheet.scrollBy({ top: words.getBoundingClientRect().top - sheet.getBoundingClientRect().top, behavior: reducedMotion() ? "auto" : "smooth" });
   };
   const words = el("div", { class: "words", role: "tablist", "aria-label": "Mood" }, [{ id: "", says: "All" }, ...MOODS.filter((m) => offered.some((f) => f.mood === m.id))].map((m) =>
     el("button", { type: "button", class: "focusable", role: "tab", "aria-selected": String(!m.id), "data-mood": m.id, "data-ui": "settings.face.mood", onclick: () => showMood(m.id) }, m.says)));
