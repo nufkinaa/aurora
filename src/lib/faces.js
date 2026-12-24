@@ -1,36 +1,41 @@
 // Aurora's own faces, family by family: each family has its own art (`look`: its name in words). A face is known by one emoji,
 // which is what a profile stores (an older app shows just that). `colour`: the one it is drawn for.
 // `grown`: only for who picks it, so nobody is given it and Children mode does not offer it.
-// The pictures come from tools/faces/art; after a change here: node tools/faces/render.js build
+// The pictures come from tools/faces/art; after a change here: node tools/faces/render.js build (only words or moods: lists)
 "use strict";
 const COLOURS = ["#e05f2c", "#8b7bff", "#2c9fe0", "#38b26c", "#d94f8a", "#e0b52c", "#7a5cd6", "#4ec3c9"];
 const [ORANGE, VIOLET, BLUE, GREEN, PINK, YELLOW, PURPLE, TEAL] = COLOURS;
-const f = (id, name, says, colour) => ({ id, name, says, colour });
+// What somebody feels who looks at a face, whatever its art: every face has exactly one. The picker's order and words.
+const MOODS = [
+  { id: "happy", says: "Happy" }, { id: "chill", says: "Chill" }, { id: "cozy", says: "Cozy" }, { id: "cheeky", says: "Cheeky" },
+  { id: "angry", says: "Angry" }, { id: "dreamy", says: "Dreamy" }, { id: "neon", says: "Neon" }, { id: "movies", says: "Movie night" },
+];
+const f = (id, name, says, colour, mood) => ({ id, name, says, colour, mood });
 const FAMILIES = [
-  { style: "clay", look: "Clay", faces: [f("🐼", "panda", "Panda", TEAL), f("🐱", "cat", "Cat", VIOLET), f("🐧", "penguin", "Penguin", BLUE)] },
-  { style: "paper", look: "Cut paper", faces: [f("🦊", "fox", "Fox", TEAL), f("🦉", "owl", "Owl", PURPLE), f("🐳", "whale", "Whale", BLUE)] },
-  { style: "pixel", look: "Pixel art", faces: [f("👾", "alien", "Alien", PURPLE), f("🎮", "gamepad", "Gamepad", BLUE), f("👻", "ghost", "Ghost", VIOLET)] },
-  { style: "sticker", look: "Sticker", faces: [f("🍕", "pizza", "Pizza", GREEN), f("🍩", "donut", "Donut", TEAL), f("☕", "coffee", "Coffee", ORANGE), { ...f("🌿", "herb", "Herb", VIOLET), grown: true }] },
-  { style: "neon", look: "Neon sign", faces: [f("⚡", "bolt", "Lightning", PURPLE), f("🎧", "headphones", "Headphones", PINK), f("🕶️", "shades", "Shades", BLUE)] },
-  { style: "origami", look: "Origami", faces: [f("🐸", "frog", "Frog", YELLOW), f("🦄", "unicorn", "Unicorn", VIOLET), f("🍁", "leaf", "Maple leaf", TEAL)] },
-  { style: "watercolour", look: "Watercolour", faces: [f("🐶", "dog", "Dog", TEAL), f("🌵", "cactus", "Cactus", ORANGE), f("🌊", "wave", "Wave", YELLOW)] },
-  { style: "comic", look: "Comic", faces: [f("🚀", "rocket", "Rocket", BLUE), f("🔥", "fire", "Fire", PURPLE), f("👑", "crown", "Crown", PINK)] },
-  { style: "oldfilm", look: "Old cartoon", faces: [f("🍿", "popcorn", "Popcorn", ORANGE), f("🎬", "clapper", "Clapperboard", YELLOW), f("🌙", "moon", "Moon", BLUE)] },
-  { style: "shapes", look: "Simple shapes", faces: [f("🌈", "rainbow", "Rainbow", BLUE), f("💜", "heart", "Heart", YELLOW), f("🏀", "basketball", "Basketball", TEAL), f("⚽", "football", "Football", GREEN)] },
-  { style: "felt", look: "Felt", faces: [f("🧸", "teddy", "Teddy", GREEN), f("🎃", "pumpkin", "Pumpkin", PURPLE), f("🧠", "brain", "Brain", TEAL)] },
-  { style: "spirits", look: "Light spirit", faces: [f("🙂", "wisp", "Wisp", PURPLE), f("❄️", "snowflake", "Snowflake", BLUE), f("✨", "stardust", "Stardust", VIOLET)] },
-  { style: "crayon", look: "Crayon", faces: [f("🦖", "dino", "Dinosaur", YELLOW), f("🐙", "octopus", "Octopus", TEAL), f("🐰", "bunny", "Bunny", GREEN)] },
-  { style: "space", look: "Space poster", faces: [f("🛸", "saucer", "Flying saucer", PURPLE), f("🤖", "robot", "Robot", ORANGE), f("🧑‍🚀", "astronaut", "Astronaut", VIOLET)] },
-  { style: "tarot", look: "Tarot card", faces: [f("🌞", "sun", "Sun", VIOLET), f("🦀", "hermit", "Hermit crab", TEAL), f("🐹", "hamster", "Hamster", PINK)] },
-  { style: "xray", look: "X-ray", faces: [f("🐐", "goat", "Goat", BLUE), f("🥚", "egg", "Egg", GREEN), f("🎁", "gift", "Present", PINK)] },
-  { style: "blueprint", look: "Blueprint", faces: [f("🦆", "duck", "Duck", BLUE), f("🖨️", "printer", "Printer", ORANGE), f("☁️", "cloud", "Rain cloud", PURPLE)] },
-  { style: "linocut", look: "Linocut", faces: [f("🐑", "sheep", "Black sheep", GREEN), f("🦝", "raccoon", "Raccoon", YELLOW), f("🕷️", "spider", "Spider", TEAL)] },
-  { style: "mosaic", look: "Mosaic", faces: [f("🐦", "pigeon", "Pigeon", ORANGE), { ...f("🍇", "grapes", "Grapes", GREEN), grown: true }, f("🐭", "mouse", "Mouse", BLUE)] },
-  { style: "balloon", look: "Balloon", faces: [f("🐡", "pufferfish", "Pufferfish", BLUE), f("🦔", "hedgehog", "Hedgehog", TEAL), f("🐘", "elephant", "Elephant", YELLOW)] },
-  { style: "toy", look: "Toy model", faces: [f("🔋", "battery", "Battery", PURPLE), f("📺", "telly", "Television", TEAL), f("🥔", "potato", "Couch potato", GREEN)] },
-  { style: "riso", look: "Riso print", faces: [f("🥑", "avocado", "Avocado", ORANGE), f("🧅", "onion", "Onion", BLUE), f("📼", "cassette", "Cassette", YELLOW)] },
-  { style: "embroidery", look: "Embroidery", faces: [f("🧦", "sock", "Odd sock", YELLOW), f("🦥", "sloth", "Sloth", GREEN), { ...f("🍸", "olive", "Olive", PINK), grown: true }] },
-  { style: "woodblock", look: "Woodblock", faces: [f("🐵", "monkey", "Snow monkey", BLUE), f("🌋", "volcano", "Volcano", ORANGE), f("🌳", "bonsai", "Bonsai", VIOLET)] },
+  { style: "clay", look: "Clay", faces: [f("🐼", "panda", "Panda", TEAL, "cozy"), f("🐱", "cat", "Cat", VIOLET, "chill"), f("🐧", "penguin", "Penguin", BLUE, "cozy")] },
+  { style: "paper", look: "Cut paper", faces: [f("🦊", "fox", "Fox", TEAL, "cheeky"), f("🦉", "owl", "Owl", PURPLE, "cozy"), f("🐳", "whale", "Whale", BLUE, "dreamy")] },
+  { style: "pixel", look: "Pixel art", faces: [f("👾", "alien", "Alien", PURPLE, "cheeky"), f("🎮", "gamepad", "Gamepad", BLUE, "happy"), f("👻", "ghost", "Ghost", VIOLET, "cozy")] },
+  { style: "sticker", look: "Sticker", faces: [f("🍕", "pizza", "Pizza", GREEN, "cheeky"), f("🍩", "donut", "Donut", TEAL, "cozy"), f("☕", "coffee", "Coffee", ORANGE, "angry"), { ...f("🌿", "herb", "Herb", VIOLET, "chill"), grown: true }] },
+  { style: "neon", look: "Neon sign", faces: [f("⚡", "bolt", "Lightning", PURPLE, "neon"), f("🎧", "headphones", "Headphones", PINK, "neon"), f("🕶️", "shades", "Shades", BLUE, "neon")] },
+  { style: "origami", look: "Origami", faces: [f("🐸", "frog", "Frog", YELLOW, "chill"), f("🦄", "unicorn", "Unicorn", VIOLET, "dreamy"), f("🍁", "leaf", "Maple leaf", TEAL, "chill")] },
+  { style: "watercolour", look: "Watercolour", faces: [f("🐶", "dog", "Dog", TEAL, "happy"), f("🌵", "cactus", "Cactus", ORANGE, "happy"), f("🌊", "wave", "Wave", YELLOW, "chill")] },
+  { style: "comic", look: "Comic", faces: [f("🚀", "rocket", "Rocket", BLUE, "cheeky"), f("🔥", "fire", "Fire", PURPLE, "cheeky"), f("👑", "crown", "Crown", PINK, "cheeky")] },
+  { style: "oldfilm", look: "Old cartoon", faces: [f("🍿", "popcorn", "Popcorn", ORANGE, "movies"), f("🎬", "clapper", "Clapperboard", YELLOW, "movies"), f("🌙", "moon", "Moon", BLUE, "dreamy")] },
+  { style: "shapes", look: "Simple shapes", faces: [f("🌈", "rainbow", "Rainbow", BLUE, "chill"), f("💜", "heart", "Heart", YELLOW, "cheeky"), f("🏀", "basketball", "Basketball", TEAL, "cheeky"), f("⚽", "football", "Football", GREEN, "happy")] },
+  { style: "felt", look: "Felt", faces: [f("🧸", "teddy", "Teddy", GREEN, "cozy"), f("🎃", "pumpkin", "Pumpkin", PURPLE, "cheeky"), f("🧠", "brain", "Brain", TEAL, "cozy")] },
+  { style: "spirits", look: "Light spirit", faces: [f("🙂", "wisp", "Wisp", PURPLE, "dreamy"), f("❄️", "snowflake", "Snowflake", BLUE, "dreamy"), f("✨", "stardust", "Stardust", VIOLET, "neon")] },
+  { style: "crayon", look: "Crayon", faces: [f("🦖", "dino", "Dinosaur", YELLOW, "happy"), f("🐙", "octopus", "Octopus", TEAL, "happy"), f("🐰", "bunny", "Bunny", GREEN, "happy")] },
+  { style: "space", look: "Space poster", faces: [f("🛸", "saucer", "Flying saucer", PURPLE, "happy"), f("🤖", "robot", "Robot", ORANGE, "happy"), f("🧑‍🚀", "astronaut", "Astronaut", VIOLET, "dreamy")] },
+  { style: "tarot", look: "Tarot card", faces: [f("🌞", "sun", "Sun", VIOLET, "angry"), f("🦀", "hermit", "Hermit crab", TEAL, "angry"), f("🐹", "hamster", "Hamster", PINK, "happy")] },
+  { style: "xray", look: "X-ray", faces: [f("🐐", "goat", "Goat", BLUE, "cheeky"), f("🥚", "egg", "Egg", GREEN, "movies"), f("🎁", "gift", "Present", PINK, "cheeky")] },
+  { style: "blueprint", look: "Blueprint", faces: [f("🦆", "duck", "Duck", BLUE, "chill"), f("🖨️", "printer", "Printer", ORANGE, "angry"), f("☁️", "cloud", "Rain cloud", PURPLE, "dreamy")] },
+  { style: "linocut", look: "Linocut", faces: [f("🐑", "sheep", "Black sheep", GREEN, "cheeky"), f("🦝", "raccoon", "Raccoon", YELLOW, "cheeky"), f("🕷️", "spider", "Spider", TEAL, "cozy")] },
+  { style: "mosaic", look: "Mosaic", faces: [f("🐦", "pigeon", "Pigeon", ORANGE, "angry"), { ...f("🍇", "grapes", "Grapes", GREEN, "chill"), grown: true }, f("🐭", "mouse", "Mouse", BLUE, "happy")] },
+  { style: "balloon", look: "Balloon", faces: [f("🐡", "pufferfish", "Pufferfish", BLUE, "angry"), f("🦔", "hedgehog", "Hedgehog", TEAL, "dreamy"), f("🐘", "elephant", "Elephant", YELLOW, "dreamy")] },
+  { style: "toy", look: "Toy model", faces: [f("🔋", "battery", "Battery", PURPLE, "angry"), f("📺", "telly", "Television", TEAL, "movies"), f("🥔", "potato", "Couch potato", GREEN, "movies")] },
+  { style: "riso", look: "Riso print", faces: [f("🥑", "avocado", "Avocado", ORANGE, "happy"), f("🧅", "onion", "Onion", BLUE, "movies"), f("📼", "cassette", "Cassette", YELLOW, "cheeky")] },
+  { style: "embroidery", look: "Embroidery", faces: [f("🧦", "sock", "Odd sock", YELLOW, "cozy"), f("🦥", "sloth", "Sloth", GREEN, "cozy"), { ...f("🍸", "olive", "Olive", PINK, "chill"), grown: true }] },
+  { style: "woodblock", look: "Woodblock", faces: [f("🐵", "monkey", "Snow monkey", BLUE, "chill"), f("🌋", "volcano", "Volcano", ORANGE, "angry"), f("🌳", "bonsai", "Bonsai", VIOLET, "chill")] },
 ];
 const FACES = FAMILIES.flatMap((s) => s.faces);
 
@@ -44,4 +49,4 @@ const freshFace = (taken = [], random = Math.random) => {
   return free[Math.floor(random() * free.length)];
 };
 
-module.exports = { FAMILIES, FACES, COLOURS, freshFace };
+module.exports = { FAMILIES, FACES, MOODS, COLOURS, freshFace };

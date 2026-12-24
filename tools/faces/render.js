@@ -3,6 +3,7 @@
 // over the colour its owner chose. This makes the pictures the website and the apps use of them.
 //
 //   node tools/faces/render.js build                 public/faces + tv-native/src/assets/faces
+//   node tools/faces/render.js lists                 only what the website and the apps know of them (words, moods)
 //   node tools/faces/render.js serve [port]          a drawing table: GET /sheet?names=fox,owl&out=C:/x.png
 //
 // In a drawing, what has the class "open" shows while the eyes are open and "shut" for the blink.
@@ -15,7 +16,7 @@ const { chromium } = require("playwright-core");
 
 const ART = path.join(__dirname, "art");
 const ROOT = path.join(__dirname, "..", "..");
-const { SETS, COLOURS } = require("./sets");
+const { SETS, MOODS, COLOURS } = require("./sets");
 const NAMES = SETS.flatMap((s) => s.faces.map((f) => f.name));
 const styleOf = Object.fromEntries(SETS.flatMap((s) => s.faces.map((f) => [f.name, s.style])));
 const colourOf = Object.fromEntries(SETS.flatMap((s) => s.faces.map((f) => [f.name, f.colour])));
@@ -53,13 +54,15 @@ const all = (names, px, cols) => {
 const launch = () => chromium.launch({ channel: "chrome", headless: true });
 
 // What the website and the apps know of them, written from src/lib/faces.js.
-const lists = (version) => {
+const lists = () => {
+  const version = crypto.createHash("sha1").update(NAMES.map((n) => ["", "-b"].map((k) => fs.readFileSync(path.join(ROOT, "public", "faces", `${n}${k}.webp`)).toString("base64"))).join()).digest("hex").slice(0, 8);
+  const moods = (q) => MOODS.map((m) => `  { id: ${q}${m.id}${q}, says: ${q}${m.says}${q} },`).join("\n");
   const head = "// Made by tools/faces/render.js from src/lib/faces.js: change it there.\n";
-  const line = (f, look, q) => `{ id: ${q}${f.id}${q}, name: ${q}${f.name}${q}, says: ${q}${f.says}${q}, colour: ${q}${f.colour}${q}, look: ${q}${look}${q}${f.grown ? ", grown: true" : ""} }`;
+  const line = (f, look, q) => `{ id: ${q}${f.id}${q}, name: ${q}${f.name}${q}, says: ${q}${f.says}${q}, colour: ${q}${f.colour}${q}, look: ${q}${look}${q}, mood: ${q}${f.mood}${q}${f.grown ? ", grown: true" : ""} }`;
   const every = (q) => SETS.flatMap((s) => s.faces.map((f) => [f, line(f, s.look, q)]));
-  fs.writeFileSync(path.join(ROOT, "public", "js", "facelist.js"), `${head}export const FACES_V = "${version}";\nexport const FACES = [\n${every('"').map(([, l]) => `  ${l},`).join("\n")}\n];\n`);
+  fs.writeFileSync(path.join(ROOT, "public", "js", "facelist.js"), `${head}export const FACES_V = "${version}";\nexport const MOODS = [\n${moods('"')}\n];\nexport const FACES = [\n${every('"').map(([, l]) => `  ${l},`).join("\n")}\n];\n`);
   fs.writeFileSync(path.join(ROOT, "tv-native", "src", "faceList.ts"),
-    `${head}export type Character = {id: string; name: string; says: string; colour: string; look: string; grown?: boolean; art: number; small: number; shut: number};\nexport const FACES: Character[] = [\n` +
+    `${head}export type Character = {id: string; name: string; says: string; colour: string; look: string; mood: string; grown?: boolean; art: number; small: number; shut: number};\nexport const MOODS: {id: string; says: string}[] = [\n${moods("'").replace(/{ | }/g, (m) => m.trim())}\n];\nexport const FACES: Character[] = [\n` +
     every("'").map(([f, l]) => `  ${l.replace(/^{ | }$/g, (m) => m.trim()).replace(/}$/, `, art: require('./assets/faces/${f.name}.webp'), small: require('./assets/faces/${f.name}_s.webp'), shut: require('./assets/faces/${f.name}_b.webp')}`)},`).join("\n") + "\n];\n");
 };
 
@@ -123,7 +126,7 @@ const build = async () => {
     }
   }
   await b.close();
-  lists(crypto.createHash("sha1").update(NAMES.map((n) => ["", "-b"].map((k) => fs.readFileSync(path.join(web, `${n}${k}.webp`)).toString("base64"))).join()).digest("hex").slice(0, 8));
+  lists();
   console.log(`${NAMES.length} faces, ${Math.round(bytes / 1024)} KB for the website`);
 };
 
@@ -150,5 +153,6 @@ const serve = async (port) => {
 
 const [what, port] = process.argv.slice(2);
 if (what === "build") build();
+else if (what === "lists") lists();
 else if (what === "serve") serve(Number(port) || 4390);
-else console.log("node tools/faces/render.js build | serve [port]");
+else console.log("node tools/faces/render.js build | lists | serve [port]");

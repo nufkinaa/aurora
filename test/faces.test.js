@@ -3,7 +3,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const { FACES, FAMILIES, COLOURS, freshFace } = require("../src/lib/faces");
+const { FACES, FAMILIES, MOODS, COLOURS, freshFace } = require("../src/lib/faces");
 const ROOT = path.join(__dirname, "..");
 
 test("every face the pickers offered before is still there, and each is one emoji the server takes", () => {
@@ -21,18 +21,25 @@ test("every face the pickers offered before is still there, and each is one emoj
 
 test("every face has its pictures, and the website and the apps know the same ones", async () => {
   const web = await import("../public/js/facelist.js");
-  const flat = FAMILIES.flatMap((s) => s.faces.map((f) => ({ id: f.id, name: f.name, says: f.says, colour: f.colour, look: s.look, ...(f.grown ? { grown: true } : {}) })));
+  const flat = FAMILIES.flatMap((s) => s.faces.map((f) => ({ id: f.id, name: f.name, says: f.says, colour: f.colour, look: s.look, mood: f.mood, ...(f.grown ? { grown: true } : {}) })));
   assert.deepEqual(web.FACES, flat, "node tools/faces/render.js build");
+  assert.deepEqual(web.MOODS, MOODS, "node tools/faces/render.js lists");
   const app = fs.readFileSync(path.join(ROOT, "tv-native", "src", "faceList.ts"), "utf8");
-  assert.equal((app.match(/\{id: '/g) || []).length, flat.length);
+  for (const m of MOODS) assert.ok(app.includes(`{id: '${m.id}', says: '${m.says}'}`), m.id);
+  assert.equal((app.match(/\{id: '[^']+', name: '/g) || []).length, flat.length);
   for (const f of flat) {
-    assert.ok(app.includes(`{id: '${f.id}', name: '${f.name}', says: '${f.says}', colour: '${f.colour}'`), f.name);
+    assert.ok(app.includes(`{id: '${f.id}', name: '${f.name}', says: '${f.says}', colour: '${f.colour}', look: '${FAMILIES.find((s) => s.faces.some((x) => x.id === f.id)).look}', mood: '${f.mood}'`), f.name);
     for (const k of ["", "-s", "-b"]) {
       const webp = fs.readFileSync(path.join(ROOT, "public", "faces", `${f.name}${k}.webp`));
       assert.equal(webp.toString("latin1", 8, 12), "WEBP");
       assert.ok(webp.equals(fs.readFileSync(path.join(ROOT, "tv-native", "src", "assets", "faces", `${f.name}${k.replace("-", "_")}.webp`))), `${f.name}${k}`);
     }
   }
+});
+
+test("every face has one mood", () => {
+  assert.equal(MOODS.map((m) => m.says).join(", "), "Happy, Chill, Cozy, Cheeky, Angry, Dreamy, Neon, Movie night");
+  for (const f of FACES) assert.ok(MOODS.some((m) => m.id === f.mood), `${f.name}: ${f.mood}`);
 });
 
 test("somebody new gets a face that nobody has yet, and later one that few have", () => {
