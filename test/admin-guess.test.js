@@ -40,6 +40,19 @@ test("a report that two of the admin's screens close is told to the person once"
   assert.equal(told(), 1);
 });
 
+test("reports from one address: the admin's phone rings a few times, not all night, and other people's stay in the list", async () => {
+  const base = await H.listen("routes/reports");
+  const rang = [];
+  H.S("lib/notify").send = (title, text) => rang.push(text);
+  const say = (text, ip) => fetch(`${base}/api/reports`, { method: "POST", headers: { "Content-Type": "application/json", "X-Forwarded-For": ip }, body: JSON.stringify({ text }) }).then((r) => r.status);
+  assert.equal(await say("no sound", "203.0.113.8"), 200);
+  const said = [];
+  for (let i = 0; i < 40; i++) said.push(await say(`x${i}`, "203.0.113.9"));
+  assert.deepEqual([said.filter((s) => s === 200).length, said.filter((s) => s === 429).length], [20, 20]);
+  assert.equal(rang.length, 21);
+  assert.equal(await say("still no sound", "203.0.113.8"), 200);
+});
+
 test("the download rules: what one page does not send, it does not undo", async () => {
   const base = await H.listen("routes/admin");
   const send = (body) => fetch(`${base}/api/admin/aria2-limits`, { method: "POST", headers: { "Content-Type": "application/json", "X-Admin-Password": "right-one" }, body: JSON.stringify(body) }).then((r) => r.json());
