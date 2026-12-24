@@ -355,3 +355,20 @@ test('a new answer while the ring is on its way to the next card: the words of t
   await act(async () => void (beside = TestRenderer.create(row(t, 'Continue Watching').props.aside)));
   expect(JSON.stringify(beside.toJSON())).toContain('Name two');
 });
+// (away from a near end by Back: "Continue Watching  Who Are You?, ends 6:12" stayed over the card of episode 2)
+test('back from an episode: the new answer comes while the ring is still on its way to the card, and the words are about the next one', async () => {
+  const card = (episode: number, more: object) => film(`e${episode}`, {type: 'episode', showId: 's', seriesKey: 'k', season: 1, episode, title: `Name ${episode}`, showTitle: 'Show', ...more});
+  const first = card(1, {progress: {position: 2700, duration: 3108, updatedAt: 1}});
+  mockData = page([film('q1')], [first]);
+  const t = await open();
+  const rest = () => act(async () => mockSettled.splice(0).forEach(f => f()));
+  await act(async () => row(t, 'Continue Watching').props.onItemFocus(first, 0));
+  await rest();
+  await act(async () => row(t, 'Continue Watching').props.onItemFocus({...first}, 0));
+  mockData = page([film('q1')], [card(2, {upNext: true, duration: 3108})]);
+  await act(async () => t.update(el()));
+  await rest();
+  let beside!: Tree;
+  await act(async () => void (beside = TestRenderer.create(row(t, 'Continue Watching').props.aside)));
+  expect(JSON.stringify(beside.toJSON())).toContain('Name 2');
+});
