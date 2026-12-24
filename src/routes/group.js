@@ -51,6 +51,7 @@ const groupdeck = require("../media/groupdeck");
 const groupdealt = require("../lib/groupdealt");
 const config = require("../config");
 const tax = require("../media/recs/taxonomy");
+const { scoreOf } = require("../media/scores");
 const lazy = require("../lib/lazy");
 const slices = require("../lib/slices");
 const profilesRoutes = lazy(require, "./profiles");
@@ -278,7 +279,7 @@ const cardOut = (c) => ({
   ...(c.backdrop ? { backdrop: c.backdrop } : {}),
   genres: c.genres || [],
   ...(c.runtime ? { runtime: c.runtime } : {}),
-  ...(c.rating ? { rating: c.rating } : {}),
+  ...(scoreOf(c) ? { rating: scoreOf(c) } : {}),
   line: firstSentence(c.about),
   ...(c.certificate ? { certificate: c.certificate } : {}), // (for a child who comes later: grouppick.keepTo)
   lib: !!c.lib,

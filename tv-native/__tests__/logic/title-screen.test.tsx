@@ -79,7 +79,7 @@ const mockToast = jest.fn();
 jest.mock('../../src/toast', () => ({
   UNDO_MS: 9000,
   showToast: (...a: unknown[]) => mockToast(...a),
-  showUndo: (text: string, back: () => void) => (mockToast(text), {undo: back}),
+  showUndo: (text: string, undo: () => void) => (mockToast(text, 9000, {label: 'Undo', onPress: undo}), {undo}),
 }));
 
 import {api} from '../../src/api';

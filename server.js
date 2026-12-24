@@ -628,6 +628,11 @@ require("./src/media/hetitles").start();
   const t = setTimeout(() => require("./src/media/search").warm(), 3 * 1000);
   t.unref?.();
 }
+// The one score of each title, as far as the pages and lists on file tell it (media/scores.js).
+{
+  const t = setTimeout(() => require("./src/media/scores").seed().catch((e) => console.warn(`[scores] ${e.message}`)), 1000);
+  t.unref?.();
+}
 // The recommender reads its index into memory right after boot and after each scan, a
 // few ms at a time. No network. Until the first build is done Home uses the simpler
 // taste model.

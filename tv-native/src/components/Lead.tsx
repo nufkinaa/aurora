@@ -5,7 +5,7 @@ import Btn from './Btn';
 import Icon from './Icon';
 import {api, artSrc, HeroItem, ImgSource, SearchEpisode} from '../api';
 import {lyingPictures} from '../cardArt';
-import {imdbOf} from '../leadWords';
+import {imdbOf, plainText} from '../leadWords';
 import {listable} from '../myList';
 import {openPeek} from '../overlay';
 import {warmPlay} from '../playFrom';
@@ -43,12 +43,12 @@ export default function Lead({
 
   const {listed, toggle} = useListed(profileId, item);
 
-  const own = item.synopsis || (item as {overview?: string}).overview || '';
+  const own = plainText(item.synopsis || (item as {overview?: string}).overview);
   const [story, setStory] = useState('');
   useEffect(() => {
     if (own || episode || !id) return;
     let live = true;
-    api.discoverMeta(item.type === 'show' ? 'series' : 'movie', id).then(m => live && setStory(m.synopsis || ''), () => {});
+    api.discoverMeta(item.type === 'show' ? 'series' : 'movie', id).then(m => live && setStory(plainText(m.synopsis)), () => {});
     return () => {
       live = false;
     };

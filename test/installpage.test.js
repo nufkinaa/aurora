@@ -110,8 +110,11 @@ test("the page's styles: every kind of screen is written out, a phone gets a pho
 // ---------- the QR encoder ----------
 const qr = () => import("../public/js/qr.js");
 
-test("the page is drawn once for a kind of device, whatever address the visitor typed, and says that address", () => {
+test("the page is drawn once for a kind of device, whatever address the visitor typed, and says that address", async () => {
   const fs = require("fs");
+  // (the app files' checksums are on the page: until they are worked out it is drawn each time)
+  const releases = require("../src/lib/releases");
+  for (let i = 0; i < 200 && releases.list().some((r) => r.kind === "file" && r.state === "available" && !r.sha256); i++) await new Promise((r) => setTimeout(r, 50));
   const { send } = require("../src/lib/installpage");
   const { index } = require("../src/media/scanner");
   const was = [fs.readFileSync, index.scannedAt];

@@ -187,7 +187,8 @@ const withCinemeta = async (answer, run) => {
   const discover = require("../src/media/discover");
   const { catalogCache, catalogStore, ratedLists, setFetchJson } = discover._internals;
   const forget = () => { catalogCache.clear(); for (const k of [...catalogStore.keys()]) catalogStore.delete(k); };
-  const clear = () => { forget(); ratedLists.clear(); };
+  const { rows } = require("../src/media/scores")._internals; // (every test numbers its titles from nought)
+  const clear = () => { forget(); ratedLists.clear(); for (const k of [...rows.keys()]) rows.delete(k); };
   clear();
   setFetchJson(async (url) => answer(url));
   try { return await run(discover, { ratedLists, forget }); } finally { setFetchJson(null); clear(); }
