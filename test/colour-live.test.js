@@ -28,7 +28,7 @@ after(() => {
   scanner.idForPath = was.idForPath;
   tonemap.vfFor = was.vfFor;
   restart();
-  fs.rmSync(tmp, { recursive: true, force: true });
+  fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }); // (Windows: an encoder that was just stopped still holds its piece)
 });
 
 // a server that maps `mpps` megapixels a second (235: the i7-10700K the model was fitted on)

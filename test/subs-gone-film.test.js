@@ -27,6 +27,8 @@ const ocr = H.S("media/ocr");
 const subai = H.S("media/subai");
 const scanner = H.S("media/scanner");
 const soon = () => new Promise((r) => setTimeout(r, 30));
+// (the film's disk is looked at off this thread first: on a busy machine that takes what it takes)
+const until = async (yes) => { for (let i = 0; i < 300 && !yes(); i++) await soon(); };
 const mk = (name) => {
   const dir = path.join(H.movies, name);
   fs.mkdirSync(dir, { recursive: true });
@@ -40,8 +42,9 @@ const ocrOf = async (film, meanwhile) => {
   const said = [];
   const on = (j) => said.push(j.status);
   ocr.events.on("job", on);
+  reader = null;
   ocr.enqueue(film, path.basename(film));
-  await soon();
+  await until(() => reader);
   await meanwhile();
   reader.finish();
   await soon();
@@ -67,8 +70,9 @@ test("a reader that cannot be started (no memory left): the next film is read, a
   const cpuwork = H.S("media/cpuwork");
   const [a, b] = [mk("No Memory (2003)"), mk("Next (2004)")];
   noMemory = true;
+  const over = new Promise((r) => ocr.events.once("job", function next(j) { j.status === "failed" ? r() : ocr.events.once("job", next); }));
   ocr.enqueue(a, "No Memory");
-  await soon();
+  await over;
   noMemory = false;
   assert.deepEqual(cpuwork.background.list().filter((j) => j.kind === "ocr"), [], "its place in the work budget is free again");
   assert.deepEqual(await ocrOf(b, () => {}), ["started", "done"]);
