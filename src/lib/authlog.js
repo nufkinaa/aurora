@@ -31,6 +31,5 @@ const add = (type, fields = {}) => {
 };
 const forProfile = (profileId, n = 12) =>
   store.data.events.filter((e) => e.profileId === profileId).slice(-n).reverse();
-const recent = (n = 50) => store.data.events.slice(-n).reverse();
 
-module.exports = { add, forProfile, recent, _internals: { store } };
+module.exports = { add, forProfile, _internals: { store } };

@@ -6,7 +6,7 @@
 //   data/cache/scrub/<key>/0.jpg, 1.jpg …  (all the same size; the last one padded)
 //
 // `key` is the file's path and date. Frame i is the picture at i * interval seconds;
-// tileAt below finds it, and the clients carry the same three lines.
+// the clients work out which sheet it is on, and where.
 // ONE ffmpeg run per file decodes only the KEY frames: a 2 h 1080p film in 13 s,
 // against 235 s for every frame; the picture is 2-10 s early on most encodes.
 // Background work (media/cpuwork.js): a download that lands asks at once (landed()),
@@ -43,16 +43,6 @@ const planFor = (duration) => {
   const interval = Math.max(INTERVAL_S, Math.ceil(d / MAX_FRAMES));
   const count = Math.max(1, Math.ceil(d / interval));
   return { interval, cols: COLS, rows: ROWS, per: PER, count, sheets: Math.ceil(count / PER) };
-};
-// Which picture a client shows at second `t`: { i, sheet, x, y, w, h } in the
-// sheet's own pixels, or null.
-const tileAt = (index, t) => {
-  if (!index || !(index.count > 0) || !(index.interval > 0) || !(index.w > 0) || !(index.h > 0)) return null;
-  const cols = index.cols || COLS;
-  const per = cols * (index.rows || ROWS);
-  const i = Math.max(0, Math.min(index.count - 1, Math.round((Number(t) || 0) / index.interval)));
-  const k = i % per;
-  return { i, sheet: Math.floor(i / per), x: (k % cols) * index.w, y: Math.floor(k / cols) * index.h, w: index.w, h: index.h };
 };
 // The ffmpeg arguments that make the sheets of `file` into `outDir`.
 // `film`: the filters go by the film's clock (Dolby Vision profile 5, media/dv5.js: a
@@ -458,5 +448,5 @@ const start = () => {
 module.exports = {
   answerFor, sheetFile, landed, moved, start, pump, make,
   V,
-  _internals: { planFor, tileAt, argsFor, cpuMsOf, jpegSize, inQuiet, keyOf, deps, queue, memo, failures, readIndex, sweep },
+  _internals: { planFor, argsFor, cpuMsOf, jpegSize, inQuiet, keyOf, deps, queue, memo, failures, readIndex, sweep },
 };

@@ -15,7 +15,6 @@ const dgram = require("dgram");
 const NOT_HOME = /nord|hamachi|radmin|tailscale|zerotier|wireguard|openvpn|vethernet|vmware|vmnet|virtualbox|vbox|docker|loopback|wsl|hyper-?v|utun|^br-|^veth/i;
 const rank = (ip) => (ip.startsWith("192.168.") ? 0 : ip.startsWith("10.") ? 1 : /^172\.(1[6-9]|2\d|3[01])\./.test(ip) ? 2 : 9);
 
-let best = null; // the system's own choice, once it has answered
 
 const candidates = (interfaces = os.networkInterfaces()) => {
   const found = [];
@@ -45,14 +44,7 @@ const systemsChoice = async (all) => {
 const look = async () => {
   const all = candidates();
   const said = all.length > 1 ? await systemsChoice(all) : null;
-  best = said && all.includes(said) ? said : null;
-  return best || all[0] || null;
-};
-
-// → "192.168.1.20", or null when there is none
-const address = (interfaces) => {
-  const all = candidates(interfaces);
-  return all.includes(best) ? best : all[0] || null;
+  return all.includes(said) ? said : all[0] || null;
 };
 
 // For the start-up lines where there is none (a rented server, a VPN alone): the address
@@ -62,4 +54,4 @@ const elsewhere = (interfaces = os.networkInterfaces()) => {
   return (all.find((a) => !NOT_HOME.test(a.name)) || all[0] || { ip: null }).ip;
 };
 
-module.exports = { address, look, elsewhere, _internals: { candidates } };
+module.exports = { look, elsewhere, _internals: { candidates } };

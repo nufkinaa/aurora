@@ -47,7 +47,6 @@ const get = (imdbId) => {
   const r = imdbId ? open().data.titles[imdbId] : null;
   return r && typeof r.he === "string" ? r.he : null;
 };
-const size = () => Object.keys(open().data.titles).length;
 
 // Is this title worth asking about now?
 const due = (imdbId, now = Date.now()) => {
@@ -154,7 +153,7 @@ const start = ({ first = FIRST_MS, every = EVERY_MS } = {}) => {
 };
 
 module.exports = {
-  get, stamp, size, ensure, round, start,
+  get, stamp, ensure, round, start,
   _internals: {
     pick, open,
     useMemory: (data = null) => { store = { data: data || blank(), save() {}, flush() {} }; version++; return store; },

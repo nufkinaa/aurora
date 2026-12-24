@@ -11,7 +11,7 @@ const { spawnSync } = require("child_process");
 const config = require("../src/config");
 const media = require("./support/media");
 const sprites = require("../src/media/scrubsprites");
-const { planFor, tileAt, argsFor, cpuMsOf, jpegSize, inQuiet, keyOf, deps } = sprites._internals;
+const { planFor, argsFor, cpuMsOf, jpegSize, inQuiet, keyOf, deps } = sprites._internals;
 deps.walkedStat = () => null; // (the dates from the disk: no scanner in this process)
 
 test("plan: one picture every 10 s, 100 to a sheet; a very long file gets a wider step, never more sheets", () => {
@@ -23,20 +23,6 @@ test("plan: one picture every 10 s, 100 to a sheet; a very long file gets a wide
   const long = planFor(5 * 3600); // five hours
   assert.equal(long.interval, 15);
   assert.ok(long.count <= 1200 && long.sheets <= 12);
-});
-
-test("tileAt: the nearest picture, its sheet and its place on the sheet", () => {
-  const idx = { count: 312, interval: 10, w: 240, h: 120, cols: 10, rows: 10 };
-  assert.deepEqual(tileAt(idx, 0), { i: 0, sheet: 0, x: 0, y: 0, w: 240, h: 120 });
-  assert.deepEqual(tileAt(idx, 14.9), { i: 1, sheet: 0, x: 240, y: 0, w: 240, h: 120 });
-  assert.deepEqual(tileAt(idx, 15), { i: 2, sheet: 0, x: 480, y: 0, w: 240, h: 120 });
-  assert.deepEqual(tileAt(idx, 1234), { i: 123, sheet: 1, x: 3 * 240, y: 2 * 120, w: 240, h: 120 });
-  // past the end and before the start: the last / first picture
-  assert.equal(tileAt(idx, 99999).i, 311);
-  assert.equal(tileAt(idx, 99999).sheet, 3);
-  assert.equal(tileAt(idx, -5).i, 0);
-  assert.equal(tileAt(null, 5), null);
-  assert.equal(tileAt({ ...idx, count: 0 }, 5), null);
 });
 
 test("the ffmpeg run: key frames only, one input read, low on threads, the chain tiles", () => {
@@ -72,8 +58,7 @@ test("small readers: the CPU time from -benchmark, a JPEG's size, the quiet hour
 const tileColour = (sheet, idx, i) => {
   const out = spawnSync(config.FFMPEG, ["-v", "error", "-i", sheet, "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], { windowsHide: true, maxBuffer: 64 * 1024 * 1024 });
   const W = idx.w * idx.cols;
-  const t = tileAt(idx, i * idx.interval);
-  const x = t.x + Math.floor(idx.w / 2), y = t.y + Math.floor(idx.h / 2);
+  const x = (i % idx.cols) * idx.w + Math.floor(idx.w / 2), y = Math.floor(i / idx.cols) * idx.h + Math.floor(idx.h / 2);
   const o = (y * W + x) * 3;
   return [out.stdout[o], out.stdout[o + 1], out.stdout[o + 2]];
 };

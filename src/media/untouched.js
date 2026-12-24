@@ -330,12 +330,6 @@ const judge = ({ now, settings, items = [], plays = {}, boosts = {}, jobs = [], 
   return { days, settings: s, idle, never, away, pinned, held, exempt, awayPeople, keepIds, suggestIds, stayIds };
 };
 
-// The totals the page shows: what can be chosen (not being played).
-const totalsOf = (rows) => ({
-  count: rows.filter((r) => !r.inUse).length,
-  bytes: rows.reduce((n, r) => n + (r.inUse ? 0 : r.sizeBytes || 0), 0),
-});
-
 // ---------- over injected dependencies ----------
 const make = (deps) => {
   const d = deps;
@@ -718,7 +712,6 @@ module.exports = {
   listed,
   // "Always keep it": is this film, show or episode (library id) pinned by the admin?
   isPinned: (id) => !!(id && instance()._data().pins[id]),
-  totalsOf,
   make,
   _internals: {
     use: (over) => { instance(); Object.assign(liveDeps, over); return liveDeps; },

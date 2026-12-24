@@ -10,7 +10,7 @@ const assert = require("node:assert");
 const path = require("path");
 
 const jit = require("../src/media/jit");
-const { buildTable, producedUpTo, TARGET_SEG_SEC } = jit._internals;
+const { buildTable, TARGET_SEG_SEC } = jit._internals;
 
 // A fixture index: keyframes every 10.417s (the burnt-timecode fixture's
 // GOP), 180s film — same shape the real E2E rig plays.
@@ -86,17 +86,4 @@ test("fMP4 playlist: version 7, EXT-X-MAP init, .m4s segments", () => {
 test("segPath picks the extension by format", () => {
   assert.equal(path.basename(jit.segPath("d", 7)), "seg00007.ts");
   assert.equal(path.basename(jit.segPath("d", 7, "fmp4")), "seg00007.m4s");
-});
-
-test("producedUpTo reads the highest published segment, per format", () => {
-  const fs = require("fs");
-  const os = require("os");
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-jit-"));
-  for (const f of ["seg00000.ts", "seg00003.ts", "seg00001.m4s", "producer.m3u8", "init.mp4"]) {
-    fs.writeFileSync(path.join(dir, f), "x");
-  }
-  assert.equal(producedUpTo(dir, null), 3, "highest .ts");
-  assert.equal(producedUpTo(dir, "fmp4"), 1, "highest .m4s");
-  assert.equal(producedUpTo(path.join(dir, "missing"), null), -1, "missing dir is just -1");
-  fs.rmSync(dir, { recursive: true, force: true });
 });

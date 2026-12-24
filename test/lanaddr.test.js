@@ -11,7 +11,7 @@ test("a real adapter's private address, never a VPN's or a virtual switch's", ()
   const of = (all) => lanaddr._internals.candidates(all);
   assert.deepEqual(of({ "Radmin VPN": v4("26.1.2.3"), NordLynx: v4("10.5.0.2"), "vEthernet (WSL (Hyper-V firewall))": v4("172.24.224.1"), "Wi-Fi": v4("192.168.1.20"), Loopback: v4("127.0.0.1", true) }), ["192.168.1.20"]);
   assert.deepEqual(of({ eth1: v4("10.0.0.7"), eth0: v4("192.168.1.9"), "Ethernet 3": v4("169.254.1.1"), wan: v4("93.184.216.34") }), ["192.168.1.9", "10.0.0.7"]);
-  assert.equal(lanaddr.address({ tailscale0: v4("100.64.0.3") }), null);
+  assert.deepEqual(of({ tailscale0: v4("100.64.0.3") }), []);
 });
 
 test("a server with no home network names the address it has", () => {
@@ -24,9 +24,6 @@ test("on the network twice: the address the system itself would speak from", asy
   const all = lanaddr._internals.candidates();
   if (!all.length) return assert.equal(said, null);
   assert.ok(all.includes(said));
-  assert.equal(lanaddr.address(), said);
-  // (that adapter is gone: the next one)
-  assert.equal(lanaddr.address({ eth0: v4("192.168.99.4") }), "192.168.99.4");
 });
 
 // The machine's networks, and which of its addresses it speaks to each place from.

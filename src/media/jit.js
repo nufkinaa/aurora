@@ -1433,19 +1433,6 @@ const startProducer = (dir, job, input, fromSeg, { quiet = false, fast = false }
   return run;
 };
 
-// Highest segment index already published in this dir (any producer), or -1.
-const producedUpTo = (dir, fmt) => {
-  const ext = fmt === "fmp4" ? ".m4s" : ".ts";
-  let max = -1;
-  try {
-    for (const f of fs.readdirSync(dir)) {
-      const m = f.endsWith(ext) && f.match(/^seg(\d{5})\./);
-      if (m) max = Math.max(max, parseInt(m[1], 10));
-    }
-  } catch {}
-  return max;
-};
-
 // Wait for the next publish (or a poll tick, whichever is first).
 const tick = (job) =>
   new Promise((resolve) => {
@@ -2073,7 +2060,7 @@ module.exports = {
   refusedJustNow: (job) => Date.now() - (job.refusedAt || 0) < 2000,
   // Test-only.
   _internals: {
-    buildTable, producedUpTo, nextSegment, parseOpenLine, parseListLine, producerArgs,
+    buildTable, nextSegment, parseOpenLine, parseListLine, producerArgs,
     dropJob, decline,
     setDeclinedFile: (f) => { declinedFile = f; declined = null; },
     TARGET_SEG_SEC, TS_OFFSET_SEC, BOUNDARY_TOL_SEC,

@@ -2,7 +2,6 @@
 // One probe per file yields duration, resolution, and subtitle streams.
 const fs = require("fs");
 const path = require("path");
-const { execFileSync } = require("child_process");
 const config = require("../config");
 const { JsonStore } = require("../lib/jsonstore");
 const { awake } = require("../lib/awake");
@@ -150,42 +149,14 @@ const fillFromProbe = (result, out) => {
   }
 };
 
-const probe = (videoPath) => {
-  if (!config.ffmpegAvailable) return null;
-
-  let mtime;
-  try {
-    mtime = fs.statSync(videoPath).mtimeMs;
-  } catch {
-    return null;
-  }
-
-  const cached = store.data[videoPath];
-  if (cached && cached.mtime === mtime && cached.v === PROBE_VERSION && stands(cached)) return cached;
-
-  const result = blankResult(mtime);
-  let code = 0;
-  try {
-    fillFromProbe(result, execFileSync(config.FFPROBE, probeArgs(videoPath), { encoding: "utf-8", timeout: 15000, windowsHide: true }));
-  } catch (e) {
-    // Unprobeable file - cache the empty result so we don't retry every scan
-    if (e && "status" in e) code = e.status;
-  }
-  settle(result, code);
-
-  store.data[videoPath] = result;
-  store.save({ keys: [videoPath], within: 10 * 1000 }); // (a cache: ten seconds of it lost are ten files asked again)
-  return result;
-};
-
 // A file with a date that nobody may read now (its permissions; another program holding it)
 // has said nothing about itself. An empty answer kept under that date outlived the reason:
 // the film stayed without length and tracks after the permissions were put right.
 const readable = (file) => fs.promises.open(file, "r").then((h) => h.close().then(() => true), () => false);
 
-// The same probe, answer and cache entry without holding the event loop: a blocking
-// ffprobe is 160 ms a file on a two-core box, 48 s of freezes for 300 new files.
-// Files are still probed one at a time.
+// What ffprobe says about a file, from the cache or asked now, without holding the event
+// loop: 160 ms a file on a two-core box, 48 s for 300 new files. The caller asks for one at
+// a time. null: no ffprobe, no such file, or nobody may read it.
 const probeAsync = async (videoPath) => {
   if (!config.ffmpegAvailable) return null;
   // (a drive that hangs: whoever waited here for its film waited for ever, and every film
@@ -235,4 +206,4 @@ const clearCache = () => {
   store.flush();
 };
 
-module.exports = { probe, probeAsync, getCached, needsProbe, clearCache, _store: store };
+module.exports = { probeAsync, getCached, needsProbe, clearCache, _store: store };

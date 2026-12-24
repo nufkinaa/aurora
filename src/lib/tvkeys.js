@@ -138,7 +138,7 @@ const forStart = async (id, at = 0, resolve = byScanner, { packed = false } = {}
   const x = st && (await indexOf(file, st));
   if (!x) return { v: 1, reads: null };
   // an MP4 with its index at the end is served with the index in front (media/faststart.js)
-  const plan = x.mp4 ? await faststart.planForAsync(file, st).catch(() => null) : null;
+  const plan = x.mp4 ? await faststart.planFor(file, st).catch(() => null) : null;
   const moved = plan ? (o) => (o < plan.head ? o : o + plan.moov.length) : undefined;
   return { v: 1, reads: readsAt(x, Math.max(0, Number(at) || 0), moved) };
 };

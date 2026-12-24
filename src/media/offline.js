@@ -24,7 +24,6 @@ const soundLib = require("./sound");
 const DIR = path.join(config.CACHE_DIR, "offline");
 const DIRECT_CONTAINERS = new Set(["mp4", "m4v", "mov"]);
 const DIRECT_AUDIO = new Set(["aac", "mp3"]);
-const QUALITIES = ["original", "1080", "720", "480"];
 // What a veryfast crf-23 encode tends to weigh, for the size shown BEFORE
 // anything is made (kbit/s, video + stereo AAC). An estimate, said as one.
 const KBPS = { 1080: 4200 + 128, 720: 2100 + 128, 480: 950 + 128 };
@@ -931,4 +930,4 @@ const load = () => {
   return { running: running || null, since: j ? j.startedAt : null, progress: j ? j.progress || 0 : 0, queued: queue.length, waitingSince: oldest };
 };
 
-module.exports = { normQuality, status, prepare, cancel, fileFor, sending, options, wishOptions, sweep, load, onReady, DIR, MAX_BYTES, QUALITIES, STALL_MS, _internals: { repackNote, toRemove, originalMode, originalOf, argsFor, normQuality, outFileFor, spawner, jobs, queue, lanes, checkStalls, _reset: () => { if (kept) kept.flush(); kept = null; recalled = false; jobs.clear(); queue.length = 0; lanes.copy = null; lanes.encode = null; encodeAsk = null; } } };
+module.exports = { normQuality, status, prepare, cancel, fileFor, sending, options, wishOptions, sweep, load, onReady, DIR, MAX_BYTES, STALL_MS, _internals: { repackNote, toRemove, originalMode, originalOf, argsFor, normQuality, outFileFor, spawner, jobs, queue, lanes, checkStalls, _reset: () => { if (kept) kept.flush(); kept = null; recalled = false; jobs.clear(); queue.length = 0; lanes.copy = null; lanes.encode = null; encodeAsk = null; } } };

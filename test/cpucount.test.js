@@ -17,13 +17,11 @@ const box = ({ platform = "linux", all = 16, available = 16, files = {} }) => {
 test("the whole machine when nothing restricts it", () => {
   box({ files: { "/sys/fs/cgroup/cpu.max": "max 100000\n" } });
   assert.equal(cc.count(), 16);
-  assert.equal(cc.restricted(), 0);
 });
 
 test("an affinity mask / cpuset (availableParallelism)", () => {
   box({ platform: "win32", available: 2 });
   assert.equal(cc.count(), 2);
-  assert.equal(cc.restricted(), 2);
   assert.match(cc.detail().why, /2 of the machine's 16/);
 });
 

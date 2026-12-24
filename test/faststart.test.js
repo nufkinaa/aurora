@@ -47,11 +47,11 @@ const served = (file, p) => {
   return Buffer.concat(faststart.pieces(p, 0, p.size - 1).map((x) => (x.buf ? x.buf.subarray(x.from, x.to + 1) : disk.subarray(x.from, x.to + 1))));
 };
 
-test("the index moves in front of the film, and every chunk offset moves with the film", () => {
+test("the index moves in front of the film, and every chunk offset moves with the film", async () => {
   const mdat = box("mdat", Buffer.alloc(5000, 7));
   const moov = box("moov", box("mvhd", Buffer.alloc(20)), stbl(full("stco", u32(3, 60, 1060, 2060))), stbl(full("co64", u32(2), u64(3060), u64(4060))));
   const file = write("tail.mp4", FTYP, box("free"), mdat, moov);
-  const p = plan(file);
+  const p = await plan(file);
   assert.ok(p, "a file with its index at the end has a plan");
   const out = served(file, p);
   assert.equal(out.length, fs.statSync(file).size, "the same length");
@@ -73,81 +73,57 @@ test("the index moves in front of the film, and every chunk offset moves with th
   assert.ok(fs.readFileSync(file).equals(disk));
 });
 
-test("refused (served as it is): the index already in front, not last, missing, too big to move, or a file that is not this simple", () => {
+test("refused (served as it is): the index already in front, not last, missing, too big to move, or a file that is not this simple", async () => {
   const mdat = box("mdat", Buffer.alloc(300, 7));
   const moov = box("moov", stbl(full("stco", u32(1, 60))));
-  assert.equal(plan(write("front.mp4", FTYP, moov, mdat)), null, "already in front");
-  assert.equal(plan(write("middle.mp4", FTYP, mdat, moov, box("free"))), null, "something follows the index");
-  assert.equal(plan(write("nomoov.mp4", FTYP, mdat)), null);
-  assert.equal(plan(write("nomdat.mp4", FTYP, moov)), null);
-  assert.equal(plan(write("twomoov.mp4", FTYP, mdat, moov, moov)), null);
-  assert.equal(plan(write("noftyp.mp4", mdat, moov)), null);
-  assert.equal(plan(write("frag.mp4", FTYP, box("moof", Buffer.alloc(8)), mdat, moov)), null, "fragmented");
-  assert.equal(plan(write("mvex.mp4", FTYP, mdat, box("moov", box("mvex", Buffer.alloc(8)), stbl(full("stco", u32(1, 60)))))), null, "a fragmented file's index");
-  assert.equal(plan(write("saio.mp4", FTYP, mdat, box("moov", stbl(full("stco", u32(1, 60)), full("saio", u32(1, 99)))))), null, "offsets this code does not rewrite");
-  assert.equal(plan(write("junk.mp4", Buffer.alloc(4096, 0x41))), null);
-  assert.equal(plan(write("trailing.mp4", FTYP, mdat, moov, Buffer.from([1, 2, 3]))), null, "bytes after the last box");
-  assert.equal(plan(write("empty.mp4", Buffer.alloc(0))), null);
-  assert.equal(F.build(path.join(tmp, "missing.mp4"), 1000), null);
+  assert.equal(await plan(write("front.mp4", FTYP, moov, mdat)), null, "already in front");
+  assert.equal(await plan(write("middle.mp4", FTYP, mdat, moov, box("free"))), null, "something follows the index");
+  assert.equal(await plan(write("nomoov.mp4", FTYP, mdat)), null);
+  assert.equal(await plan(write("nomdat.mp4", FTYP, moov)), null);
+  assert.equal(await plan(write("twomoov.mp4", FTYP, mdat, moov, moov)), null);
+  assert.equal(await plan(write("noftyp.mp4", mdat, moov)), null);
+  assert.equal(await plan(write("frag.mp4", FTYP, box("moof", Buffer.alloc(8)), mdat, moov)), null, "fragmented");
+  assert.equal(await plan(write("mvex.mp4", FTYP, mdat, box("moov", box("mvex", Buffer.alloc(8)), stbl(full("stco", u32(1, 60)))))), null, "a fragmented file's index");
+  assert.equal(await plan(write("saio.mp4", FTYP, mdat, box("moov", stbl(full("stco", u32(1, 60)), full("saio", u32(1, 99)))))), null, "offsets this code does not rewrite");
+  assert.equal(await plan(write("junk.mp4", Buffer.alloc(4096, 0x41))), null);
+  assert.equal(await plan(write("trailing.mp4", FTYP, mdat, moov, Buffer.from([1, 2, 3]))), null, "bytes after the last box");
+  assert.equal(await plan(write("empty.mp4", Buffer.alloc(0))), null);
   // a 32-bit offset that the move would push past 4 GB
-  assert.equal(plan(write("edge.mp4", FTYP, mdat, box("moov", stbl(full("stco", u32(1, 0xfffffff0)))))), null);
+  assert.equal(await plan(write("edge.mp4", FTYP, mdat, box("moov", stbl(full("stco", u32(1, 0xfffffff0)))))), null);
   // a table that claims more entries than it holds
-  assert.equal(plan(write("lie.mp4", FTYP, mdat, box("moov", stbl(full("stco", u32(500, 60)))))), null);
+  assert.equal(await plan(write("lie.mp4", FTYP, mdat, box("moov", stbl(full("stco", u32(500, 60)))))), null);
 });
 
-test("planFor: only MP4-like names; remembered per file, read again when the file changes", () => {
+test("planFor: built once however many ask, remembered per file, only for MP4-like names, and read again when the file changes", async () => {
   F.plans.clear();
-  const mdat = box("mdat", Buffer.alloc(300, 7));
-  const moov = box("moov", stbl(full("stco", u32(1, 60))));
+  const mdat = box("mdat", Buffer.alloc(4000, 7));
+  const moov = box("moov", stbl(full("stco", u32(2, 60, 2000))), box("udta", Buffer.alloc(200000, 1)));
   const f = write("keep.mp4", FTYP, mdat, moov);
-  const p1 = faststart.planFor(f, fs.statSync(f));
-  assert.ok(p1);
-  assert.equal(faststart.planFor(f, fs.statSync(f)), p1, "the same plan, not built twice");
+  // three viewers press Play on it at once: one look at the file
+  let ticks = 0;
+  const t = setInterval(() => ticks++, 0);
+  const [a, b, c] = await Promise.all([1, 2, 3].map(() => faststart.planFor(f, fs.statSync(f))));
+  clearInterval(t);
+  assert.ok(a && a === b && b === c, "one plan for all three");
+  assert.ok(ticks >= 1, "the event loop ran while the index was read");
+  assert.equal(await faststart.planFor(f, fs.statSync(f)), a, "kept");
   const mkv = write("film.mkv", FTYP, mdat, moov);
-  assert.equal(faststart.planFor(mkv, fs.statSync(mkv)), null, "not by its name");
+  assert.equal(await faststart.planFor(mkv, fs.statSync(mkv)), null, "not by its name");
   // the file is replaced: its plan is rebuilt
   fs.writeFileSync(f, Buffer.concat([FTYP, moov, mdat]));
   fs.utimesSync(f, new Date(), new Date(Date.now() + 5000));
-  assert.equal(faststart.planFor(f, fs.statSync(f)), null, "now its index is in front");
+  assert.equal(await faststart.planFor(f, fs.statSync(f)), null, "now its index is in front");
 });
 
-test("planFor: no more than a handful of patched indexes are held at once", () => {
+test("planFor: no more than a handful of patched indexes are held at once", async () => {
   F.plans.clear();
   const mdat = box("mdat", Buffer.alloc(100, 7));
   const moov = box("moov", stbl(full("stco", u32(1, 60))));
   for (let i = 0; i < F.KEEP + 4; i++) {
     const f = write(`many${i}.mp4`, FTYP, mdat, moov);
-    assert.ok(faststart.planFor(f, fs.statSync(f)));
+    assert.ok(await faststart.planFor(f, fs.statSync(f)));
   }
   assert.equal([...F.plans.values()].filter((v) => v.plan).length, F.KEEP);
-});
-
-test("planForAsync: the same plan as the synchronous build, built once however many ask, without holding the event loop", async () => {
-  F.plans.clear();
-  const mdat = box("mdat", Buffer.alloc(4000, 7));
-  const moov = box("moov", stbl(full("stco", u32(2, 60, 2000))), box("udta", Buffer.alloc(200000, 1)));
-  const f = write("async.mp4", FTYP, mdat, moov);
-  const sync = F.build(f, fs.statSync(f).size);
-  const realBuild = F.buildAsync;
-  // three viewers press Play on it at once: one look at the file
-  let ticks = 0;
-  const t = setInterval(() => ticks++, 0);
-  const [a, b, c] = await Promise.all([1, 2, 3].map(() => faststart.planForAsync(f, fs.statSync(f))));
-  clearInterval(t);
-  assert.ok(a && a === b && b === c, "one plan for all three");
-  assert.ok(ticks >= 1, "the event loop ran while the index was read");
-  assert.deepEqual({ ...a, moov: a.moov.toString("hex") }, { ...sync, moov: sync.moov.toString("hex") });
-  assert.equal(await faststart.planForAsync(f, fs.statSync(f)), a, "kept");
-  assert.equal(await faststart.planForAsync(write("x.mkv", FTYP, mdat, moov), fs.statSync(f)), null);
-  assert.equal(F.buildAsync, realBuild);
-  // and every shape the synchronous build refuses, the asynchronous one refuses too
-  for (const name of fs.readdirSync(tmp).filter((x) => /\.mp4$/.test(x))) {
-    const file = path.join(tmp, name);
-    const one = F.build(file, fs.statSync(file).size);
-    const two = await F.buildAsync(file, fs.statSync(file).size);
-    assert.equal(!!two, !!one, name);
-    if (one) assert.equal(two.moov.toString("hex"), one.moov.toString("hex"), name);
-  }
 });
 
 const collect = (file, p, start, end) =>
@@ -162,7 +138,7 @@ test("ranges: any slice of the served file is that slice — across the seams to
   for (let i = 0; i < film.length; i++) film[i] = (i * 31 + 7) & 0xff;
   const moov = box("moov", box("mvhd", Buffer.alloc(300, 3)), stbl(full("stco", u32(2, 60, 20000))));
   const file = write("ranges.mp4", FTYP, box("free"), box("mdat", film), moov);
-  const p = plan(file);
+  const p = await plan(file);
   const whole = served(file, p);
   const size = whole.length;
   assert.ok((await collect(file, p, 0, size - 1)).equals(whole), "the whole file");
@@ -180,7 +156,7 @@ test("ranges: any slice of the served file is that slice — across the seams to
 test("a client that goes away stops the read", async () => {
   const moov = box("moov", stbl(full("stco", u32(1, 60))));
   const file = write("gone.mp4", FTYP, box("mdat", Buffer.alloc(4 * 1024 * 1024, 5)), moov);
-  const p = plan(file);
+  const p = await plan(file);
   const res = new Sink({ highWaterMark: 1024 });
   let got = 0;
   res.on("data", (c) => { got += c.length; if (got > 100000) res.destroy(); });
@@ -214,7 +190,7 @@ test("real ffmpeg: the served file is the same film — every packet, every byte
   await Promise.all(Object.entries(shapes).map(async ([name, args], n) => {
     const file = media.film("film.mp4", args);
     assert.deepEqual(topBoxes(fs.readFileSync(file)).slice(-1), ["moov"], `${name}: ffmpeg wrote the index at the end`);
-    const p = plan(file);
+    const p = await plan(file);
     assert.ok(p, `${name}: a plan`);
     const out = path.join(tmp, `real${n}-served.mp4`);
     fs.writeFileSync(out, served(file, p));
@@ -229,7 +205,7 @@ test("a disk that does not answer once is an error, not another film: asked agai
   const f = write("asleep.mp4", FTYP, box("mdat", Buffer.alloc(300, 7)), box("moov", stbl(full("stco", u32(1, 60)))));
   const stat = fs.statSync(f);
   fs.renameSync(f, `${f}.away`);
-  await assert.rejects(faststart.planForAsync(f, stat), { code: "ENOENT" });
+  await assert.rejects(faststart.planFor(f, stat), { code: "ENOENT" });
   fs.renameSync(`${f}.away`, f);
-  assert.ok(await faststart.planForAsync(f, stat));
+  assert.ok(await faststart.planFor(f, stat));
 });
