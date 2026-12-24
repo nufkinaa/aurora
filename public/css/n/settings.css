@@ -34,7 +34,13 @@
 .line.who { gap: 18px; padding: 16px 0 20px; } .line.who > :first-child { flex: none; } .line.who .line-words { flex: 1; } .line.who b { font-size: 1.24rem; font-weight: 680; letter-spacing: -.018em; }
 .avatar.huge { width: 112px; height: 112px; border-radius: 36px; font-size: 3.5rem; }
 .face-top { display: flex; align-items: center; gap: 20px; margin-bottom: 22px; } .face-side { flex: 1; min-width: 0; display: grid; gap: 10px; } .face-photo { display: flex; flex-wrap: wrap; gap: 6px; }
-.face-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); gap: 9px; }
+/* (as tall as it may be, and only the faces scroll: nothing moves when a mood has fewer of them) */
+.face-dialog { height: 100%; } .face-dialog .modal-body { flex: 1; min-height: 0; display: flex; flex-direction: column; padding-bottom: 0; } .face-dialog .modal-body > * { flex: none; }
+.face-dialog .words { position: relative; gap: 22px; margin-inline: -28px; padding-inline: 28px; } .face-dialog .set-trouble { margin: 0; padding: 4px 0; } .face-dialog .set-trouble:empty { min-height: 0; padding: 0; }
+.face-dialog .face-grid { flex: 1 0 140px; height: 0; }
+.face-grid { position: relative; display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); align-content: start; gap: 10px; margin: 0 -8px; padding: 10px 8px 20px; overflow-y: auto; scrollbar-width: none; mask-image: linear-gradient(transparent, #000 10px calc(100% - 20px), transparent); }
+@media (max-height: 560px) { .face-dialog .face-grid { flex: none; height: auto; min-height: 190px; overflow: visible; mask-image: none; } } /* (no room for that: the whole sheet scrolls) */
+@media (max-height: 560px) and (min-width: 560px) { .face-dialog .avatar.huge { width: 64px; height: 64px; border-radius: 21px; } .face-side { grid-template-columns: 1fr auto; align-items: center; } .face-dialog :is(.face-top, .face-colours) { margin-bottom: 14px; } } /* (a phone on its side: the words are in sight) */
 .face-grid button { aspect-ratio: 1; border-radius: 21px; corner-shape: squircle; transition: transform 200ms var(--ease); } .face-grid .avatar { width: 100%; height: 100%; border-radius: inherit; } @media (hover: hover) { .face-grid button:hover { transform: scale(1.07); } } .face-grid [aria-checked="true"] { box-shadow: 0 0 0 3px #16142a, 0 0 0 5px #fff; }
 .face-colours { display: grid; grid-template-columns: repeat(8, minmax(0, 36px)); gap: 10px; margin-bottom: 24px; } .face-colours button { aspect-ratio: 1; border-radius: 12px; corner-shape: squircle; } .face-colours [aria-checked="true"] { box-shadow: 0 0 0 3px #16142a, 0 0 0 5px #fff; }
 .set-field { display: grid; gap: 7px; margin-bottom: 14px; } .set-field > span { font-weight: 600; color: var(--ink-2); font-size: .95rem; }
@@ -68,5 +74,5 @@
   .set .line { min-height: 64px; gap: 14px; } .you.set .line { min-height: 58px; padding: 9px 0; gap: 18px; } .you-seen .card { width: 25.6vw; }
   .set-part { margin-top: 32px; }
   .cue-stage { aspect-ratio: 16 / 9; margin-inline: calc(var(--x) * -1); border-radius: 0; font-size: 19px; }
-  .face-grid { grid-template-columns: repeat(6, 1fr); }
+  .face-grid { grid-template-columns: repeat(6, 1fr); } .face-dialog .words { margin-inline: -20px; padding-inline: 20px; }
 }

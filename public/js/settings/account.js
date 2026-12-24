@@ -1,10 +1,10 @@
 // Settings, Account: who you are and how you get in.
-import { el, toast, openDialog, confirmSheet } from "../ui.js";
+import { el, toast, openDialog, confirmSheet, reducedMotion } from "../ui.js";
 import { state, setProfile, loadProfiles } from "../state.js";
 import { api } from "../api.js";
 import { paintFace } from "../shell.js";
-import { avatarOf, characterOf, alive } from "../avatar.js";
-import { FACES } from "../facelist.js";
+import { avatarOf, fillAvatar, characterOf, alive } from "../avatar.js";
+import { FACES, MOODS } from "../facelist.js";
 import { reload } from "../back.js";
 import { forgetProfile, ls } from "../store.js";
 import { goLine, switchLine, part, prefNow, savePref, hasYou } from "./lines.js";
@@ -27,33 +27,59 @@ export const openFace = (redraw) => {
   let ownColour = false; // (a character brings the colour it was drawn for, until one is chosen here)
   const name = input({ value: p.name, maxlength: "24", dir: "auto", "aria-label": "Name" });
   const big = alive(el("div", { class: "face-now" }));
-  const faces = el("div", { class: "face-grid", role: "radiogroup", "aria-label": "Face" });
+  const faces = el("div", { class: "face-grid", role: "radiogroup", "aria-label": "Face", "data-scrolls": "" });
   const colours = el("div", { class: "face-colours", role: "radiogroup", "aria-label": "Colour" });
   const noPhoto = button("Use a face instead", () => { pick.avatarImage = null; pick.file = null; paint(); }, { cls: "small quiet" });
   const err = trouble();
   const offered = FACES.filter((f) => !(f.grown && p.kids));
+  const mine = () => (pick.avatarImage ? null : characterOf(pick.avatar));
+  const ground = (f) => (f === mine() ? pick.color : f.colour);
   const paint = () => {
     big.replaceChildren(avatarOf(pick, { cls: "avatar huge", px: 112 }));
     noPhoto.hidden = !pick.avatarImage;
-    const mine = pick.avatarImage ? null : characterOf(pick.avatar);
     offered.forEach((f, i) => {
       const b = faces.children[i];
-      b.setAttribute("aria-checked", String(f === mine));
-      b.firstChild.style.background = f === mine ? pick.color : f.colour;
+      b.setAttribute("aria-checked", String(f === mine()));
+      b.firstChild.style.background = ground(f);
     });
     for (const b of colours.children) b.setAttribute("aria-checked", String(b.dataset.colour === pick.color));
     colours.hidden = !!pick.avatarImage;
   };
+  // (a face is a colour until it is in sight, or about to be: only then its picture is asked for)
+  const sight = new IntersectionObserver((seen) => {
+    for (const { target, isIntersecting } of seen) if (isIntersecting) {
+      sight.unobserve(target);
+      const f = offered[[...faces.children].indexOf(target)];
+      fillAvatar(target.firstChild, { avatar: f.id, color: ground(f) }, { px: 40 }); // (the small picture, on every screen)
+    }
+  }, { rootMargin: "80px 0px", scrollMargin: "80px 0px" });
   for (const f of offered) {
-    faces.append(el("button", { type: "button", class: "focusable", role: "radio", "aria-label": `${f.says}, ${f.look}`, title: `${f.says}, ${f.look.toLowerCase()}`, onclick: () => {
+    const b = el("button", { type: "button", class: "focusable", role: "radio", "aria-label": `${f.says}, ${f.look}`, title: `${f.says}, ${f.look.toLowerCase()}`, onclick: () => {
       pick.avatar = f.id;
       if (!ownColour) pick.color = f.colour;
       pick.avatarImage = null;
       pick.file = null;
       paint();
-    } }, avatarOf({ avatar: f.id, color: f.colour }, { px: 62, lazy: true })));
+    } }, el("span", { class: "avatar", "aria-hidden": "true" }));
+    faces.append(b);
+    sight.observe(b);
   }
   for (const [c, word] of COLOURS) colours.append(el("button", { type: "button", class: "focusable", role: "radio", "aria-label": word, "data-colour": c, style: { background: c }, onclick: () => { pick.color = c; ownColour = true; paint(); } }));
+  // The moods, as words: "All", and those of the faces that are offered. The others only step aside.
+  const showMood = (mood) => {
+    for (const w of words.children) {
+      const on = w.dataset.mood === mood;
+      w.setAttribute("aria-selected", String(on));
+      if (on) words.scrollTo({ left: w.offsetLeft - (words.clientWidth - w.offsetWidth) / 2, behavior: reducedMotion() ? "auto" : "smooth" });
+    }
+    offered.forEach((f, i) => { faces.children[i].hidden = !!mood && f.mood !== mood; });
+    faces.scrollTop = 0;
+    // (where the whole sheet scrolls, a phone on its side, the faces come up with their word)
+    const sheet = words.parentElement;
+    sheet.scrollBy({ top: words.getBoundingClientRect().top - sheet.getBoundingClientRect().top, behavior: reducedMotion() ? "auto" : "smooth" });
+  };
+  const words = el("div", { class: "words", role: "tablist", "aria-label": "Mood" }, [{ id: "", says: "All" }, ...MOODS.filter((m) => offered.some((f) => f.mood === m.id))].map((m) =>
+    el("button", { type: "button", class: "focusable", role: "tab", "aria-selected": String(!m.id), "data-mood": m.id, "data-ui": "settings.face.mood", onclick: () => showMood(m.id) }, m.says)));
   const photo = () => {
     const f = el("input", { type: "file", accept: "image/jpeg,image/png,image/webp" });
     f.onchange = () => {
@@ -84,11 +110,17 @@ export const openFace = (redraw) => {
   onEnter([name], save);
   paint();
   const d = openDialog({
-    title: "Name and face", cls: "face-dialog", focus: matchMedia("(pointer: coarse)").matches ? big : name,
-    body: [el("div", { class: "face-top" }, big, el("div", { class: "face-side" }, name, el("div", { class: "face-photo" }, button("Use a photo", photo, { cls: "small" }), noPhoto))), colours, faces, err],
+    title: "Name and face", size: "l", cls: "face-dialog", focus: matchMedia("(pointer: coarse)").matches ? big : name,
+    body: [el("div", { class: "face-top" }, big, el("div", { class: "face-side" }, name, el("div", { class: "face-photo" }, button("Use a photo", photo, { cls: "small" }), noPhoto))), colours, words, faces, err],
     actions: [button("Cancel", () => d.close()), button("Save", save, { primary: true, ui: "settings.face.save" })],
-    onClose: () => { if (pick.file && pick.avatarImage) URL.revokeObjectURL(pick.avatarImage); },
+    onClose: () => { sight.disconnect(); if (pick.file && pick.avatarImage) URL.revokeObjectURL(pick.avatarImage); },
   });
+  // (it opens with your own face among the others in sight, and a whole row at the top)
+  const own = faces.querySelector('[aria-checked="true"]');
+  if (own) {
+    const row = own.offsetHeight + parseFloat(getComputedStyle(faces).rowGap);
+    faces.scrollTop = row * Math.round((own.offsetTop - (faces.clientHeight - own.offsetHeight) / 2) / row);
+  }
 };
 
 // ---------- email ----------

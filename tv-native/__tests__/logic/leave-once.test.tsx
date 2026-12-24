@@ -26,6 +26,7 @@ jest.mock('../../src/components/NavRail', () => mockHost('NavRail'));
 jest.mock('../../src/components/Page', () => mockHost('Page'));
 jest.mock('../../src/components/Pic', () => mockHost('Pic'));
 jest.mock('../../src/components/Skeleton', () => mockHost('Skeleton'));
+jest.mock('../../src/components/Words', () => mockHost('Words'));
 jest.mock('../../src/perfTier', () => ({isLite: () => false}));
 jest.mock('../../src/navSection', () => ({useMe: () => null}));
 jest.mock('../../src/AppContext', () => ({useApp: () => ({profileId: 'p1'})}));

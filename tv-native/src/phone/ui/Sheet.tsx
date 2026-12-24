@@ -58,13 +58,16 @@ type Props = {
 /** What a list that runs to the edge of the screen leaves free after its last line. */
 export const useSheetEnd = () => useSafeAreaInsets().bottom + 14;
 
-const PAD = 20;
+/** The room at its sides. */
+export const PAD = 20;
 // a field that is typed in stands this far over the keyboard: its word under it and the button's top
 const OVER_KEYS = 64;
 /** Less than this above the keyboard is a short phone. */
 const SHORT = 420;
 type Placed = {getBoundingClientRect?: () => {top: number; bottom: number}} | null;
 const WIDEST = 560;
+/** How wide what it holds is. */
+export const useSheetRoom = () => Math.min(useWindowDimensions().width, WIDEST) - 2 * PAD;
 
 export default function Sheet({visible = true, onClose, title, sub, before, children, scroll = true, footer, pad = PAD}: Props) {
   const insets = useSafeAreaInsets();

@@ -19,7 +19,7 @@
   .btn.small, .modal-x, .file-bar .icon-btn { min-height: 44px; } .btn-icon.small, .modal-x { width: 44px; }
   .card-more { width: 44px; height: 44px; right: -10px; top: -7px; }
   .search-mic, .find-field .search-mic, .find-field .icon-btn { width: 44px; height: 44px; }
-  .words > * { padding-block: 11px; min-width: 44px; } .pick-top .link-btn { min-width: 44px; text-align: end; } .seasons .icon-btn { margin-inline-start: 0; } .find-looked button { min-width: 44px; }
+  .words > * { padding-block: 11px; min-width: 44px; } .pick-top .link-btn { min-width: 44px; text-align: end; } .face-dialog .words > :first-child { margin-inline: -11px; } .seasons .icon-btn { margin-inline-start: 0; } .find-looked button { min-width: 44px; }
   .panel-more, .end-card > .btn, .end-next .btn.quiet { min-height: 44px; } .party-reacts button { width: 44px; }
   .row-link { min-height: 44px; margin-block: 0 -10px; } .list-tools { gap: 12px; }
 }
@@ -97,7 +97,7 @@
   :is(.find, .find-field) .search-mic, .find-field .icon-btn { width: 44px; height: 44px; }
   .panel-more { min-height: 44px; }
   .words > *, .row-link { position: relative; }
-  .words > *::before, .row-link::before { content: ""; position: absolute; inset: 0 -11px; }
+  .words > *::before, .row-link::before { content: ""; position: absolute; inset: 0 -11px; } .face-dialog .words > :first-child::before { left: -14px; }
   .panel-row .words > * { min-width: 44px; text-align: center; } .panel-row .words > *::before { inset: 0 -3px; }
   .row-link::before { inset: -11px 0; }
   .pick-top .link-btn { min-width: 44px; min-height: 44px; margin-block: -6px; text-align: end; }
