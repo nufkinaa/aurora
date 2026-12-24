@@ -10,8 +10,10 @@ type Beside = {title: string; first?: boolean; uiId?: string; onPress: () => voi
 type Props = {title: string; sub?: string | null; beside?: Beside; /** at the end of the title's line */ right?: React.ReactNode; children?: React.ReactNode};
 
 export default function Head({title, sub, beside, right, children}: Props) {
-  // (in large letters what stands beside the title goes under it: "Downloads" would break in two)
-  const under = useWindowDimensions().fontScale > 1.1 && !!right && !beside;
+  const {width, fontScale} = useWindowDimensions();
+  // (in large letters, or on a very narrow screen, what stands beside the title goes under it when both do
+  // not fit: "Downloads" would break in two)
+  const under = (fontScale > 1.1 || width < 360) && !!right && !beside;
   const other = beside ? (
     <Tap uiId={beside.uiId} accessibilityRole="link" accessibilityLabel={beside.title} onPress={beside.onPress}>
       <Text style={[type.page, s.other]} maxFontSizeMultiplier={FIXED} numberOfLines={1}>

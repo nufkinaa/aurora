@@ -16,6 +16,15 @@ function mockHost(name: string) {
   const R = jest.requireActual('react');
   return {__esModule: true, default: (p: Record<string, unknown>) => R.createElement(name, p, p.children as never)};
 }
+jest.mock('@react-navigation/native', () => ({StackActions: {}}));
+jest.mock('react-native-safe-area-context', () => ({useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
+jest.mock('react-native-svg', () => ({__esModule: true, default: 'Svg', Circle: 'Circle'}));
+jest.mock('../../src/AppContext', () => ({useApp: () => ({profileId: 'p1'})}));
+jest.mock('../../src/navSection', () => ({useMe: () => ({name: 'A'})}));
+jest.mock('../../src/rootNav', () => ({navRef: {isReady: () => false}}));
+jest.mock('../../src/phone/arrivals', () => ({useArrivals: () => ({share: null, news: false})}));
+jest.mock('../../src/phone/ui/Face', () => mockHost('Face'));
+jest.mock('../../src/phone/ui/foot', () => ({useAboveDock: () => 0}));
 jest.mock('../../src/realtime', () => ({isOpen: () => true}));
 jest.mock('../../src/phone/ui/Icon', () => mockHost('Icon'));
 jest.mock('../../src/phone/ui/Tap', () => mockHost('Tap'));
@@ -27,6 +36,7 @@ jest.mock('../../src/phone/lowEnd', () => ({FADE_MS: 0, LISTS: {}}));
 import type {HeroItem} from '../../src/api';
 import Cast from '../../src/phone/title/Cast';
 import Card from '../../src/phone/ui/Card';
+import Dock from '../../src/phone/ui/Dock';
 import Field from '../../src/phone/ui/Field';
 import Head from '../../src/phone/ui/Head';
 
@@ -48,8 +58,24 @@ test('a page\'s name keeps its own width beside a button, so the button goes und
   expect(style(large).flex).toBeUndefined();
   expect(style(large.parent!)).toMatchObject({flexDirection: 'row', flexWrap: 'wrap'});
   act(() => tree.unmount());
+  mockSize.width = 320;
+  expect(style(text(draw(1, head), 'Downloads')).flex).toBeUndefined();
+  act(() => tree.unmount());
+  mockSize.width = 390;
   const plain = text(draw(1, head), 'Downloads');
   expect([style(plain).flex, style(plain.parent!).flexWrap]).toEqual([1, undefined]);
+});
+
+test('"Downloads" stands whole in the dock of a small phone', () => {
+  const WORD = 63; // (as wide as it is at 11.5, measured)
+  for (const [width, letters] of [[320, 1.15], [360, 1.3], [390, 2]]) {
+    mockSize.width = width;
+    const word = text(draw(letters, <Dock routes={['Home']} />), 'Downloads');
+    expect((width - 12) / 5 - 2 * (style(word).marginHorizontal || 0)).toBeGreaterThanOrEqual(WORD * Math.min(letters, word.props.maxFontSizeMultiplier));
+    act(() => tree.unmount());
+  }
+  mockSize.width = 390;
+  draw(1, <Field value="" />);
 });
 
 test('"Christopher" is as wide as his photo at most', () => {
