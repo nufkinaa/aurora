@@ -7,7 +7,7 @@ const URL = 'https://here';
 let mockPing: (url: string | null) => void = () => {};
 jest.mock('../../src/api', () => {
   const real = jest.requireActual('../../src/api');
-  return {...real, resolveServer: () => new Promise(r => (mockPing = r)), getAuthMode: () => 'open', saidBy: () => ({authMode: 'open', imgBlur: false, hosts: []})};
+  return {...real, resolveServer: () => new Promise(r => (mockPing = r)), getAuthMode: () => 'open', saidBy: () => ({authMode: 'open', hosts: []})};
 });
 
 import AppRoot, {RootUi} from '../../src/AppRoot';
@@ -48,7 +48,7 @@ beforeEach(async () => {
   clearProfileCaches();
   store.clear();
   store.set('aurora.serverUrl', URL).set('aurora.profileId', 'p1').set('aurora.unlockToken', 't');
-  store.set('aurora.serverSaid', JSON.stringify({url: URL, authMode: 'open', imgBlur: false, hosts: []}));
+  store.set('aurora.serverSaid', JSON.stringify({url: URL, authMode: 'open', hosts: []}));
   asked = [];
   await act(async () => void (tree = TestRenderer.create(<AppRoot ui={ui} />)));
   await pass(50);

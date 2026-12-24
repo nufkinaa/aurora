@@ -2,9 +2,6 @@
 // instead. Pure. The rules of who may are the server's (src/media/replace.js); the words are the website's.
 import {isEarly} from './releaseWords';
 
-/** The player's line for it. */
-export const WORDS = {entry: 'Problem with this copy?', entrySub: 'Get another version'} as const;
-
 /** What can be wrong. `id`: the server's (badreleases.js). */
 export const WRONG = [
   {id: 'picture', label: 'The picture is bad'},

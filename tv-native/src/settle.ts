@@ -105,6 +105,5 @@ export const _settleInternals = {
     lastMove = 0;
     waiting.clear();
   },
-  waiting: () => waiting.size,
   armed: () => !!timer,
 };

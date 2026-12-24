@@ -25,7 +25,7 @@ jest.mock('../../src/api', () => {
     resolveServer: () => new Promise(r => (mockPing = r)),
     getAuthMode: () => mockMode,
     onSigninRequired: (fn: typeof mockOut | null) => void (mockOut = fn || (() => {})),
-    saidBy: () => ({authMode: mockMode, imgBlur: true, hosts: []}),
+    saidBy: () => ({authMode: mockMode, hosts: []}),
     audienceOf: () => mockAudience,
     api: {
       ...real.api,
@@ -91,7 +91,7 @@ beforeEach(async () => {
   mockHeld = null;
   mockPhone = false;
   mockWhere = URL;
-  mockSaid = {url: URL, authMode: 'closed', imgBlur: true, hosts: []};
+  mockSaid = {url: URL, authMode: 'closed', hosts: []};
   mockMe = async () => ({user: {profileId: 'p1'}});
   mockState = async () => ({});
   mockSignedIn = 'p1';
@@ -152,7 +152,7 @@ test('a server never met before: nothing is guessed, and what it says is kept fo
   await act(async () => mockPing(URL));
   await pass();
   expect(seen).toContain('runs 1');
-  expect(saveSaid).toHaveBeenCalledWith({url: URL, authMode: 'closed', imgBlur: true, hosts: []});
+  expect(saveSaid).toHaveBeenCalledWith({url: URL, authMode: 'closed', hosts: []});
 });
 
 test('the answers say the account is a kids one now: what was made for everybody is never shown', async () => {

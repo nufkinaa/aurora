@@ -1632,10 +1632,10 @@ const itemPath = (id: string, profileId?: string, exact = false) => {
 //
 // WHAT A SERVER SAID ABOUT ITSELF IS KEPT PER ADDRESS (pinged) and only the
 // CHOSEN server's answer is applied (resolveServer). A ping used to write the
-// sign-in mode and the blur flag straight into the globals, so an answer that
+// sign-in mode straight into the globals, so an answer that
 // arrived after its timeout — from an address that had been given up on —
 // overwrote what the chosen server had said.
-export type Pinged = {authMode: string | null; imgBlur: boolean; hosts: string[]};
+export type Pinged = {authMode: string | null; hosts: string[]};
 const pinged = new Map<string, Pinged>();
 const pingUrl = (url: string, timeoutMs = 2000): Promise<boolean> => {
   const ctrl = new AbortController();
@@ -1653,7 +1653,6 @@ const pingUrl = (url: string, timeoutMs = 2000): Promise<boolean> => {
         const hosts: unknown = j && j.imgHosts;
         pinged.set(url, {
           authMode: j && typeof j.authMode === 'string' ? j.authMode : null,
-          imgBlur: !!(j && j.imgBlur),
           hosts: Array.isArray(hosts) ? hosts.filter((h): h is string => typeof h === 'string' && LATER_ART_HOSTS.includes(h)) : [],
         });
       } catch {
@@ -1722,7 +1721,6 @@ export const saidBy = (url: string): Pinged | null => pinged.get(url) || null;
 /** That, taken as true: after the ping, or (as the box kept it) until the ping is back. */
 export const believe = (said: Pinged | null | undefined) => {
   if (said?.authMode) authMode = said.authMode;
-  serverBlurs = !!said?.imgBlur;
   serverArtHosts = new Set(said?.hosts || []);
 };
 
@@ -1783,12 +1781,6 @@ const PROXY_ART_HOSTS = new Set([
 const LATER_ART_HOSTS = ['episodes.metahub.space'];
 let serverArtHosts = new Set<string>();
 
-// Whether the server can pre-blur art (?blur=, reported by /api/ping). An
-// older server ignores the parameter and would hand back a SHARP picture,
-// so the billboard keeps blurring on the box until the server says it can.
-let serverBlurs = false;
-export const serverCanBlur = () => serverBlurs;
-
 // Device pixels for a box `dp` wide, snapped up onto the ladder; null when it
 // is wider than the ladder goes (the original is the right picture then).
 export const artPx = (dp: number): number | null => {
@@ -1797,13 +1789,12 @@ export const artPx = (dp: number): number | null => {
   return null;
 };
 
-// The address that asks the server for `px` wide (and optionally `blur`
-// source pixels of Fresco's box blur, done server-side). Null when this
-// picture cannot be sized: stills, frames, a host the server does not proxy,
-// or a width off the ladder — the caller then uses the plain address.
-export function artPath(pathOrUrl: string | null | undefined, px: number | null, blur = 0): string | null {
+// The address that asks the server for `px` wide. Null when this picture
+// cannot be sized: stills, frames, a host the server does not proxy, or a
+// width off the ladder — the caller then uses the plain address.
+export function artPath(pathOrUrl: string | null | undefined, px: number | null): string | null {
   if (!pathOrUrl || typeof pathOrUrl !== 'string' || !px) return null;
-  const q = `w=${px}${blur > 0 ? `&blur=${blur}` : ''}`;
+  const q = `w=${px}`;
   if (pathOrUrl.startsWith('/img/')) {
     // library covers, cached metadata posters and the backup poster chain;
     // stills/frames are cut on demand and stay as they are
@@ -2576,7 +2567,6 @@ export const api = {
   // page. A live one is refused with 409 — that one is cancelled first.
   downloadDismiss: (id: string, profile: string, undo = false) =>
     post<{ok: boolean}>(`/api/downloads/${encodeURIComponent(id)}/dismiss`, undo ? {profile, undo} : {profile}),
-  usage: (body: unknown) => post<unknown>('/api/usage', body),
   // One playback mark (start time, path, stall, error) - the site's
   // /api/play-mark, which lands in the server's log.
   // One the server could not be reached for is held and sent later (heldMarks).

@@ -28,9 +28,6 @@ export const SYNC = {
   farEveryMs: 30000, // …at most this often
   seekLead: 0.2, // s: a direct file lands a hair ahead (the seek itself takes a moment)
   stallTicks: 2, // looks without progress while it should play = buffering
-  readyAhead: 2, // s buffered ahead before a waiting member says "ready"
-  readyAheadHeavy: 4,
-  readyWaitMs: 8000, // …or this long with something to play (a stream that buffers in big steps)
 };
 
 // Where the party's film is at server time `now` (ms).

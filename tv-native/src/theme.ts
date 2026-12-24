@@ -11,9 +11,7 @@ export const colors = {
   rim: "rgba(255,255,255,0.12)",
   // dark glass, over a picture or over the page: never a blur, a TV cannot afford one
   surface: "rgba(20,18,36,0.86)",
-  surfaceHover: "rgba(40,37,66,0.92)",
   line: "rgba(226,222,255,0.12)",
-  glass: "rgba(12,12,22,0.94)",
   text: "#f4f3fa",
   textDim: "#bdbbcf",
   textFaint: "#9492a8",
@@ -26,9 +24,6 @@ export const colors = {
   bad: "#ff6f7d",
   focusRing: "#ffffff",
   star: "#ffd37a",
-  // Film and series, on rows that mix the two.
-  kindFilm: "#ffd37a",
-  kindSeries: "#8fd9f0",
   black: "#000000",
   white: "#ffffff",
 };

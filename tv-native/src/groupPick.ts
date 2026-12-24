@@ -111,7 +111,6 @@ export const WORDS = {
   play: 'Play',
   playOnTv: 'Play on the TV',
   playOnScreen: 'Play on the big screen',
-  leave: 'Leave',
 } as const;
 
 // ---------- the rules the screens share ----------

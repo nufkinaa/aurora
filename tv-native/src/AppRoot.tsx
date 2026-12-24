@@ -284,7 +284,7 @@ export default function AppRoot({ui}: {ui: RootUi}) {
       const mode = getAuthMode(); // captured by the ping that found the server
       const says = saidBy(live);
       if (says) {
-        const now = {url: live, authMode: says.authMode, imgBlur: says.imgBlur, hosts: says.hosts};
+        const now = {url: live, authMode: says.authMode, hosts: says.hosts};
         if (JSON.stringify(now) !== JSON.stringify(said)) saveSaid(now);
       }
       // What was asked beside the ping counts when it was this server and this sign-in mode, and it said yes or

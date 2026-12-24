@@ -175,7 +175,6 @@ const DEVICE: Record<string, Record<string, string>> = {
     resetFiredAt: 'a debounce stamp',
     pinged: 'what each server address said about itself',
     serverArtHosts: 'what the server said about itself',
-    serverBlurs: 'what the server said about itself',
     PROXY_ART_HOSTS: 'a fixed list',
     heldMarks: 'play marks held through an outage: the box’s playback diagnostics (the server files them by title and address, never by profile)',
     flushingMarks: 'the same (a send in progress)',

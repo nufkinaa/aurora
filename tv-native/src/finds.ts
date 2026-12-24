@@ -20,7 +20,6 @@ export type Finds = {
   /** Everything else, best first. */
   list: SearchItem[];
 };
-export const NOTHING: Finds = {lead: null, episode: null, person: null, theirs: [], list: []};
 
 const tierOf = (i?: SearchItem | null) => i?.match?.tier || 0;
 const byName = (i?: SearchItem | null) => i?.match?.kind === 'title' || i?.match?.kind === 'aka';

@@ -120,7 +120,7 @@ const flush = (force = false) => {
   const again = () => {
     if (profile === forProfile && profileAllows !== false) tel.giveBack(extra);
   };
-  // a plain fetch (not api.usage): the answer's header is the point
+  // a plain fetch, not through api.ts: the answer's header is the point
   fetch(base + '/api/usage', {
     method: 'POST',
     headers: {

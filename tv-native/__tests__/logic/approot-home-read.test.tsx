@@ -8,7 +8,7 @@ const URL = 'https://here';
 let mockPing: (url: string | null) => void = () => {};
 jest.mock('../../src/api', () => {
   const real = jest.requireActual('../../src/api');
-  return {...real, resolveServer: () => new Promise(r => (mockPing = r)), getAuthMode: () => 'closed', saidBy: () => ({authMode: 'closed', imgBlur: false, hosts: []})};
+  return {...real, resolveServer: () => new Promise(r => (mockPing = r)), getAuthMode: () => 'closed', saidBy: () => ({authMode: 'closed', hosts: []})};
 });
 
 import {api} from '../../src/api';
@@ -68,7 +68,7 @@ beforeEach(() => {
   clearProfileCaches();
   store.clear();
   store.set('aurora.serverUrl', URL).set('aurora.profileId', 'p1').set('aurora.session', 's');
-  store.set('aurora.serverSaid', JSON.stringify({url: URL, authMode: 'closed', imgBlur: false, hosts: []}));
+  store.set('aurora.serverSaid', JSON.stringify({url: URL, authMode: 'closed', hosts: []}));
   asks = [];
   got = undefined;
   drawn = 0;

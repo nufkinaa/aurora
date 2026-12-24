@@ -21,25 +21,14 @@ type Native = {
   googlePkce?(): Promise<{verifier: string; challenge: string}>;
   openAuthTab?(url: string): Promise<boolean>;
   shareView?(tag: number, width: number, fileName: string, title: string, text: string): Promise<boolean>;
-  getConstants?: () => {sdk: number; pipSupported: boolean; clock24?: boolean};
-  sdk?: number;
-  pipSupported?: boolean;
+  getConstants?: () => {clock24?: boolean};
 };
 
 const N: Native | undefined = (NativeModules as {AuroraPhone?: Native}).AuroraPhone;
 
 export const phoneNative = {
-  available: !!N,
   /** the phone's clock counts to 24 */
   clock24: (): boolean | undefined => N?.getConstants?.().clock24,
-  pipSupported: (): boolean => {
-    try {
-      const c = N?.getConstants ? N.getConstants() : (N as {pipSupported?: boolean} | undefined);
-      return !!c?.pipSupported;
-    } catch {
-      return false;
-    }
-  },
   setPip: (on: boolean, w = 16, h = 9) => N?.setPip(on, w, h),
   /** The film's page came, or went: with none left the small window closes. */
   filmPage: (on: boolean) => N?.filmPage?.(on),

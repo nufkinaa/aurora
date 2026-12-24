@@ -16,21 +16,11 @@ export const WORDS = {
   tabForYou: 'For you',
   tabSent: 'You sent',
   everyone: 'Everyone',
-  recommend: 'Recommend',
   pickerLine: 'Pick who should see it',
   notePlaceholder: 'Add a note',
   send: 'Send',
-  addToList: 'Add to My List',
-  inList: 'In My List',
   notForMe: 'Not for me',
-  undo: 'Undo',
   hidden: 'Hidden from your recommendations',
-  settingsSection: 'Recommendations',
-  settingsSwitch: 'Recommendations from the household',
-  settingsSwitchNote: 'People on this server can recommend movies and shows to you. They show on Home.',
-  muteLine: "Mute someone and their recommendations stop reaching you. They aren't told.",
-  mute: 'Mute',
-  muted: 'Muted',
 } as const;
 
 /** "Dana" · "Dana and Avi" · "Dana and 2 others" (server: household.js `names`). */

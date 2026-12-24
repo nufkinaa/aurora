@@ -125,7 +125,7 @@ export const type = StyleSheet.create({
 /** How far the phone's own text size may stretch a word that lives in a box of fixed height. */
 export const FIXED = 1.25;
 
-export const motion = {in: 320, out: 200, press: 90, screen: 260, dawn: 900};
+export const motion = {in: 320, out: 200, press: 90, screen: 260};
 export const EASE = Easing.bezier(0.22, 0.8, 0.24, 1);
 
 /** Something that cannot be used now. */

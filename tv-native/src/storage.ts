@@ -103,7 +103,7 @@ export async function loadSession(): Promise<Session> {
 // What the server said about itself when it was last found (api.ts saidBy): the next start draws Home and
 // asks its first questions on the strength of it, while the ping is out (AppRoot.tsx).
 const SAID_KEY = 'aurora.serverSaid';
-export type ServerSaid = {url: string; authMode: string | null; imgBlur: boolean; hosts: string[]};
+export type ServerSaid = {url: string; authMode: string | null; hosts: string[]};
 export async function loadSaid(): Promise<ServerSaid | null> {
   try {
     const v = JSON.parse((await AsyncStorage.getItem(SAID_KEY)) || 'null');
