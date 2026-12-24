@@ -19,7 +19,7 @@ const emit = () => {
   for (const fn of subs) fn(list);
 };
 
-export const showToast = (text: string, ms = 3800, action?: ToastAction) => {
+const put = (text: string, ms: number, action?: ToastAction) => {
   trail('toast', {m: text});
   const t: Toast = {id: nextId++, text, ...(action ? {action} : {})};
   list = [...list.slice(-2), t]; // never more than three stacked
@@ -30,10 +30,11 @@ export const showToast = (text: string, ms = 3800, action?: ToastAction) => {
   }, ms);
   return t.id;
 };
+export const showToast = (text: string, ms = 3800, action?: ToastAction) => void put(text, ms, action);
 
 /** Says what was done, with a way back. Its message goes with the Undo that was pressed: it is no longer true. */
 export const showUndo = (text: string, back: () => void): UndoOf => {
-  const id = showToast(text, UNDO_MS, {label: 'Undo', onPress: back});
+  const id = put(text, UNDO_MS, {label: 'Undo', onPress: back});
   return {
     undo: () => {
       dropToast(id);
