@@ -111,29 +111,46 @@ test("true stories and what it is based on: only where the title is plainly that
 
 test("what it is and where it is from: said by its keywords, one country and its language, and not by its own name", () => {
   const spy = { g: ["Thriller"], gid: [53] };
-  says(show("Rain", { ...spy, lang: "ko", cc: ["KR"] }), "A Korean spy series", [], { v: told("espionage") });
-  says(film("Rain", { ...spy, cc: ["US", "GB"] }), "A spy film", [], { v: told("espionage") });
+  says(show("Rain", { ...spy, lang: "ko", cc: ["KR"] }), "A Korean spy show", [], { v: told("espionage") });
+  says(film("Rain", { ...spy, cc: ["US", "GB"] }), "A spy movie", [], { v: told("espionage") });
   says(film("Rain", { g: ["Comedy"], gid: [35], cc: ["GB"] }), "A British comedy");
   never(film("Parasite", { g: ["Comedy", "Thriller", "Drama"], gid: [35], lang: "ko", cc: ["KR"] }), /comedy/);
   never(film("Two Lands", { cc: ["DK", "SE"], lang: "da" }), /Danish|Swedish/);
-  says(show("Kenji", { g: ["Animation"], gid: [16], lang: "ja", cc: ["JP"] }), "An anime series");
+  says(show("Kenji", { g: ["Animation"], gid: [16], lang: "ja", cc: ["JP"] }), "An anime show");
   const zombies = { g: ["Horror"], gid: [27], cc: ["US"] };
-  says(film("The Long Night", zombies), "A zombie film", [], { v: told("zombies") });
+  says(film("The Long Night", zombies), "A zombie movie", [], { v: told("zombies") });
   never(film("Zombieland", zombies), /zombie/, [], { v: told("zombies") });
   // (that somebody travels in time is what Interstellar keeps for its end)
   never(film("Far Out", { g: ["Sci-Fi"], gid: [878] }), /time travel/, [], { v: told("time-travel", "space") });
-  says(film("Snow", { g: ["Animation", "Family"], gid: [16], kw: ["christmas"] }), "A Christmas film", [], { v: told("holiday") });
-  says(film("The Tramp", { year: 1925, kw: ["silent film"] }), "A silent film");
+  says(film("Snow", { g: ["Animation", "Family"], gid: [16], kw: ["christmas"] }), "A Christmas movie", [], { v: told("holiday") });
+  says(film("The Tramp", { year: 1925, kw: ["silent film"] }), "A silent movie");
+});
+
+test("one title is a movie or a show, never a film or a series; and nobody takes a comedy for a comedian's show", () => {
+  const KINDS = [["Action", 28], ["Animation", 16], ["Comedy", 35], ["Crime", 80], ["Documentary", 99], ["Fantasy", 14], ["Horror", 27], ["Mystery", 9648], ["Romance", 10749], ["Sci-Fi", 878], ["Thriller", 53], ["War", 10752], ["Western", 37], ["Drama", 18]];
+  const THEMES = ["", "heist", "space", "time-travel", "espionage", "courtroom", "whodunit", "detective", "vampires-werewolves", "zombies", "survival", "holiday"];
+  const kw = ["heist", "space opera", "vampire", "christmas"];
+  const said = new Set();
+  for (const make of [film, show]) {
+    for (const [g, id] of KINDS) {
+      const many = Array.from({ length: 300 }, (_, i) => make(`T${i}`, { g: [g], gid: [id], va: 6 + (i % 20) / 20, vc: 4000 }));
+      const best = make("Great", { g: [g], gid: [id], va: 9, vc: 30000 });
+      for (const l of linesOf(best, many, { place: { n: 3, of: 4 } })) said.add(l);
+      for (const from of [{}, { lang: "es", cc: ["AR"] }, { lang: "ja", cc: ["JP"] }]) for (const t of THEMES) for (const l of linesOf(make("Rain", { g: [g], gid: [id], kw, ...from }), [], { v: t ? told(t) : {} })) said.add(l);
+    }
+  }
+  assert.ok(said.size > 80 && said.has("An Argentinian movie set in space") && said.has("A Japanese comedy") && said.has("A detective show") && said.has("The third of 4 movies"), [...said].join(" | "));
+  assert.deepEqual([...said].filter((l) => /\b(films?|series|(comedy|horror) show)\b/i.test(l)), []);
 });
 
 test("its place in a series, unless its title says that; the best of all and of a kind, once enough are known", () => {
-  says(film("Fire and Ash"), "The third of 3 films", [], { place: { n: 3, of: 3 } });
-  says(film("Begins"), "The first of 3 films", [], { place: { n: 1, of: 3 } });
-  for (const t of ["Toy Story 5", "Deathly Hallows: Part 2", "The Godfather Part II"]) never(film(t), /films$/, [], { place: { n: 2, of: 5 } });
-  never(film("Twice"), /films$/, [], { place: { n: 2, of: 2 } });
+  says(film("Fire and Ash"), "The third of 3 movies", [], { place: { n: 3, of: 3 } });
+  says(film("Begins"), "The first of 3 movies", [], { place: { n: 1, of: 3 } });
+  for (const t of ["Toy Story 5", "Deathly Hallows: Part 2", "The Godfather Part II"]) never(film(t), /movies$/, [], { place: { n: 2, of: 5 } });
+  never(film("Twice"), /movies$/, [], { place: { n: 2, of: 2 } });
   const many = Array.from({ length: 300 }, (_, i) => film(`T${i}`, { g: ["Thriller"], gid: [53], va: 6 + (i % 20) / 20, vc: 4000 }));
   const great = film("Great", { g: ["Thriller"], gid: [53], va: 9, vc: 30000 });
-  says(great, "Among the 100 best rated films", many);
+  says(great, "Among the 100 best rated movies", many);
   says(great, "A top rated thriller", many);
   never(film("Few saw it", { g: ["Thriller"], gid: [53], va: 9.6, vc: 900 }), /rated/, many);
   assert.deepEqual(linesOf(great, many.slice(0, 60)), ["A top rated thriller"], "sixty films do not tell which are the best hundred");
@@ -146,7 +163,7 @@ test("no line is longer than a small phone is wide", () => {
   const [a, b] = [[21, "Leonardo DiCaprio"], [22, "Kate Winslet"]];
   const others = Array.from({ length: 4 }, () => film("K", { cast: [a, b] }));
   assert.deepEqual(linesOf(film("Big Ship", { cast: [a, b] }), others), ["With Leonardo DiCaprio"]);
-  for (const l of ["By the director of The Dark Knight", "Among the 100 best rated series"]) assert.ok(letters(l) <= FITS, l);
+  for (const l of ["By the director of The Dark Knight", "Among the 100 best rated shows"]) assert.ok(letters(l) <= FITS, l);
 });
 
 test("the day's five: another sort of line each, a better one twice before a weaker one, and no line three times", () => {

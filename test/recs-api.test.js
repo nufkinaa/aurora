@@ -43,7 +43,7 @@ const factHolds = (why, imdbId) => {
   const by = /^By the director of (.+)$/.exec(why);
   if (by) return [...entries.values()].some((e) => e.rec.title === by[1] && e.id !== imdbId && e.rec.dir[0][0] === rec.dir[0][0]);
   if (why === "Popular on Aurora") return profiles.list().filter((p) => ((profiles.stateOf(p.id).titles || {})[imdbId] || {}).finished).length >= 2;
-  return why === "Popular right now" || (why === "A heist film" && rec.kw.some(([, k]) => k === "heist" || k === "caper" || k === "bank robbery"));
+  return why === "Popular right now" || (why === "A heist movie" && rec.kw.some(([, k]) => k === "heist" || k === "caper" || k === "bank robbery"));
 };
 const personalRows = (body) => body.rows.filter((r) => PERSONAL.test(r.id));
 const finished = (ids, start = 2) =>

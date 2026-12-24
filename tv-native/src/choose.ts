@@ -20,7 +20,7 @@ export const heaps = (rows: HomeRow[], watched: (it: HeroItem) => boolean = () =
   for (const row of rows) {
     if (SKIP.has(row.id)) continue;
     const trending = row.id.startsWith('trending');
-    const why = NAMED.test(row.id) ? row.title : row.id === 'new-movies' ? 'A new film' : trending ? TRENDING : null;
+    const why = NAMED.test(row.id) ? row.title : row.id === 'new-movies' ? 'A new movie' : trending ? TRENDING : null;
     for (const it of row.items || []) {
       if ((it.season != null && it.type !== 'show') || it.cta || !(it.cover || it.poster) || it.progress?.finished || watched(it) || had.has(choiceKey(it))) continue;
       had.add(choiceKey(it));

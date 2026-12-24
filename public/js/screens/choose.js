@@ -31,7 +31,7 @@ const heaps = (rows) => {
       if ((it.season != null && it.type !== "show") || had.has(keyOf(it)) || !(it.cover || it.poster) || watchState(raw).finished) continue;
       had.add(keyOf(it));
       // (a reason, or nothing: "it is here" is not one)
-      const why = it.why || (named ? row.title : null) || (row.id.startsWith("trending") ? POPULAR : row.id === "new-movies" ? "A new film" : null);
+      const why = it.why || (named ? row.title : null) || (row.id.startsWith("trending") ? POPULAR : row.id === "new-movies" ? "A new movie" : null);
       (row.id === "stretch" || row.id.startsWith("trending") ? other : it.inLibrary ? here : fits).push({ it, why });
     }
   }

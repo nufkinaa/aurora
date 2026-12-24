@@ -3,21 +3,22 @@
 // guess: each stands in the catalogue's own record of the title or is counted from all of them.
 // The better ones, in this order:
 //   New on Aurora, New episodes on Aurora     in the last three weeks
-//   The third of 4 films                      where its title does not say so
+//   The third of 4 movies                     where its title does not say so
 //   By the director of X                      X: one they have seen, else that maker's best known
 //                                             good one, of the same kind of story
 //   Won 4 Oscars                              or Emmys, Golden Globes, BAFTAs (titleindex.js, noteAwards)
-//   A silent film, Based on a true story
+//   A silent movie, Based on a true story
 //   The whole story in 6 episodes             a miniseries that is over
 //   With Tom Hanks                            its first name, or two, when nearly everybody knows them
-//   Among the 100 best rated films, A top rated thriller, Nominated for 5 Emmys
+//   Among the 100 best rated movies, A top rated thriller, Nominated for 5 Emmys
 //   Popular on Aurora                         with the others of this server
-//   The first of 4 films
-//   A Korean spy series, A heist film, A Christmas film, Made in stop motion
-//   New to watch at home                      a film; a series: New this month
+//   The first of 4 movies
+//   A Korean spy show, A heist movie, A Christmas movie, Made in stop motion
+//   New to watch at home                      a movie; a show: New this month
 // and those that say less:
 //   Popular right now, Complete in 24 episodes, With … (less known), Based on a book (a comic),
-//   A British series
+//   A British show
+// One title is a movie or a show, in these words, as everywhere on the screen: never a film or a series.
 // The year, the length, the genre and the score stand beside the line already: none of them is one.
 
 const DAY = 86400000;
@@ -27,17 +28,18 @@ const KNOWN = { movie: 3000, tv: 1000 }; // votes: most people have heard of it
 const GOOD = { movie: 7, tv: 7.5 }; // (nobody is won by "By the director of The Marvels")
 
 // What a title is before all else, by TMDB, which names that first (a catalogue names them by the
-// alphabet), and the words for one of them. Drama is said of nearly everything.
+// alphabet), and the words for one of them: a movie, a show. (Nobody says a thriller show, and a
+// comedy show is somebody at a microphone, a horror show a bad evening.) Drama is said of nearly everything.
 const FIRST = {
   28: "Action", 12: "Adventure", 16: "Animation", 35: "Comedy", 80: "Crime", 99: "Documentary", 18: "Drama", 10751: "Family", 14: "Fantasy", 36: "History",
   27: "Horror", 9648: "Mystery", 10749: "Romance", 878: "Sci-Fi", 53: "Thriller", 10752: "War", 37: "Western", 10759: "Action",
 };
 const ONE = {
-  Action: ["action film", "action series"], Animation: ["animated film", "animated series"], Comedy: ["comedy", "comedy series"], Crime: ["crime film", "crime series"],
-  Documentary: ["documentary", "documentary series"], Fantasy: ["fantasy film", "fantasy series"], Horror: ["horror film", "horror series"], Mystery: ["mystery", "mystery series"],
-  Romance: ["romance", "romantic series"], "Sci-Fi": ["sci-fi film", "sci-fi series"], Thriller: ["thriller", "thriller series"], War: ["war film", "war series"], Western: ["western", "western series"],
+  Action: ["action movie", "action show"], Animation: ["animated movie", "animated show"], Comedy: ["comedy", "comedy"], Crime: ["crime movie", "crime show"],
+  Documentary: ["documentary", "documentary"], Fantasy: ["fantasy movie", "fantasy show"], Horror: ["horror movie", "horror story"], Mystery: ["mystery", "mystery show"],
+  Romance: ["romance", "romance"], "Sci-Fi": ["sci-fi movie", "sci-fi show"], Thriller: ["thriller", "thriller"], War: ["war movie", "war drama"], Western: ["western", "western"],
 };
-// (nobody is told that Parasite is a comedy, or The Seventh Seal a fantasy film)
+// (nobody is told that Parasite is a comedy, or The Seventh Seal a fantasy movie)
 const NOT_BESIDE = { Comedy: ["Drama", "Thriller", "Crime", "Horror", "War"], Fantasy: ["Drama"], Action: ["Drama"] };
 const kindOf = (rec) => {
   const ids = rec.gid || [];
@@ -50,17 +52,17 @@ const oneOf = (rec, of) => of[rec.k === "tv" ? 1 : 0];
 // What it is about says more than its genre, where the title clearly carries it (taxonomy.js, told;
 // `sure`: how clearly) and it gives nothing away.
 const ABOUT = {
-  heist: { in: ["Crime"], not: "Horror", sure: 1, word: /^(heist|bank heist|bank robbery|caper)$/, say: ["heist film", "heist series"] },
-  space: { in: ["Sci-Fi"], sure: 1.2, word: /^(space opera|spaceship|outer space|space station|space battle)$/, say: ["film set in space", "series set in space"] },
-  "time-travel": { in: ["Sci-Fi", "Fantasy"], sure: 1, unless: "space", say: ["time travel film", "time travel series"] },
-  espionage: { in: ["Action", "Thriller", "Drama"], sure: 1, say: ["spy film", "spy series"] },
+  heist: { in: ["Crime"], not: "Horror", sure: 1, word: /^(heist|bank heist|bank robbery|caper)$/, say: ["heist movie", "heist show"] },
+  space: { in: ["Sci-Fi"], sure: 1.2, word: /^(space opera|spaceship|outer space|space station|space battle)$/, say: ["movie set in space", "show set in space"] },
+  "time-travel": { in: ["Sci-Fi", "Fantasy"], sure: 1, unless: "space", say: ["time travel movie", "time travel show"] },
+  espionage: { in: ["Action", "Thriller", "Drama"], sure: 1, say: ["spy movie", "spy show"] },
   courtroom: { in: ["Drama"], not: "Comedy", sure: 1.5, say: ["legal drama", "legal drama"] },
-  whodunit: { in: ["Mystery"], sure: 1, say: ["murder mystery", "murder mystery series"] },
-  detective: { in: ["Crime", "Mystery"], sure: 1.2, say: [null, "detective series"] },
-  "vampires-werewolves": { in: ["Horror", "Fantasy"], sure: 1.2, word: /vampire/, say: ["vampire film", "vampire series"] },
-  zombies: { in: ["Horror"], sure: 1, say: ["zombie film", "zombie series"] },
-  survival: { in: ["Adventure", "Action", "Drama"], sure: 1.2, say: ["survival story", "survival series"] },
-  holiday: { in: ["Comedy", "Family", "Romance", "Animation"], drawn: true, sure: 1, word: /christmas/, say: ["Christmas film", "Christmas series"] },
+  whodunit: { in: ["Mystery"], sure: 1, say: ["murder mystery", "murder mystery"] },
+  detective: { in: ["Crime", "Mystery"], sure: 1.2, say: [null, "detective show"] },
+  "vampires-werewolves": { in: ["Horror", "Fantasy"], sure: 1.2, word: /vampire/, say: ["vampire movie", "vampire show"] },
+  zombies: { in: ["Horror"], sure: 1, say: ["zombie movie", "zombie show"] },
+  survival: { in: ["Adventure", "Action", "Drama"], sure: 1.2, say: ["survival story", "survival story"] },
+  holiday: { in: ["Comedy", "Family", "Romance", "Animation"], drawn: true, sure: 1, word: /christmas/, say: ["Christmas movie", "Christmas show"] },
 };
 // Where it is from: one country alone, and its language says so too. (Not the United States: that is
 // said of most.)
@@ -73,16 +75,16 @@ const subjectOf = (rec, v) => {
   const kind = kindOf(rec);
   if (kind === "Documentary") return null;
   const a = (words) => `${/^[AEIOU]/i.test(words) ? "An" : "A"} ${words}`;
-  if (kind === "Animation" && rec.lang === "ja") return a(oneOf(rec, ["anime film", "anime series"]));
+  if (kind === "Animation" && rec.lang === "ja") return a(oneOf(rec, ["anime movie", "anime show"]));
   const all = rec.g || [];
   const told = v.told || [];
-  // (nobody has to be told that Zombieland is a zombie film)
-  const inTitle = (words) => words.toLowerCase().split(" ").some((w) => !/^(film|series|story|drama|set|in)$/.test(w) && rec.title.toLowerCase().includes(w));
+  // (nobody has to be told that Zombieland is a zombie movie)
+  const inTitle = (words) => words.toLowerCase().split(" ").some((w) => !/^(movie|show|story|drama|set|in)$/.test(w) && rec.title.toLowerCase().includes(w));
   const about = Object.entries(ABOUT).find(([slug, x]) => told.includes(slug) && v.themes[slug] >= x.sure && oneOf(rec, x.say) && !told.includes(x.unless)
     && (kind !== "Animation" || x.drawn) && x.in.some((g) => all.includes(g)) && !all.includes(x.not) && (!x.word || (rec.kw || []).some(([, k]) => x.word.test(k))) && !inTitle(oneOf(rec, x.say)));
   const from = (rec.cc || []).length === 1 ? FROM[`${rec.lang}/${rec.cc[0]}`] : null;
   if (about) return a(`${from ? `${from} ` : ""}${oneOf(rec, about[1].say)}`);
-  return from ? a(`${from} ${oneOf(rec, ONE[kind] || ["film", "series"])}`) : null;
+  return from ? a(`${from} ${oneOf(rec, ONE[kind] || ["movie", "show"])}`) : null;
 };
 
 const makersOf = (rec) => (rec.k === "tv" ? rec.cre : rec.dir) || [];
@@ -141,7 +143,7 @@ const LOOSE = ["Drama", "Adventure"];
 const alike = (a, b) => a.k === b.k && ((a.g || []).some((g) => !LOOSE.includes(g) && (b.g || []).includes(g)) || [a, b].every((r) => (r.gid || [])[0] === 18));
 const forFamilies = (rec) => (rec.g || []).some((g) => g === "Family" || g === "Animation");
 
-// New here, or new episodes of something that was. (A series' own time is that of its newest file.)
+// New here, or new episodes of something that was. (A show's own time is that of its newest file.)
 const arrivalOf = (item, now) => {
   const recent = (at) => !!at && at <= now && now - at < 21 * DAY;
   if (!item || !recent(item.addedAt)) return null;
@@ -157,8 +159,8 @@ const NUMBERED = /\d|\b(ii|iii|iv|v|vi|part|vol|chapter|episode|two|three|four)\
 //   world   worldOf of the whole index
 //   loved   ids they have seen and liked, the most liked first; not: ids they did not like
 //   child   a child's Home; may: (rec) => may this one be named there
-//   own     this server's copy, if it has one; homeAt: since when a film can be had at home
-//   place   { n, of }: the how manieth film of its series it is
+//   own     this server's copy, if it has one; homeAt: since when a movie can be had at home
+//   place   { n, of }: the how manieth movie of its series it is
 //   liked   popular with the others here; popular: everywhere, right now
 const factsOf = (rec, { v = {}, world, loved = [], not = new Set(), child = false, may = () => true, own = null, homeAt = null, place = null, liked = false, popular = false, now = Date.now() }) => {
   const good = [];
@@ -167,7 +169,7 @@ const factsOf = (rec, { v = {}, world, loved = [], not = new Set(), child = fals
   const kw = (rec.kw || []).map(([, name]) => name);
   const is = (g) => (rec.g || []).includes(g);
   const recent = (at) => at != null && at <= now && now - at < 30 * DAY;
-  const at = place && place.of > 2 && PLACES[place.n] ? `The ${PLACES[place.n]} of ${place.of} films` : null;
+  const at = place && place.of > 2 && PLACES[place.n] ? `The ${PLACES[place.n]} of ${place.of} movies` : null;
 
   say(arrivalOf(own, now));
   if (at && place.n > 1 && !NUMBERED.test(rec.title)) say(at);
@@ -181,7 +183,7 @@ const factsOf = (rec, { v = {}, world, loved = [], not = new Set(), child = fals
   say(fit(loved.map((id) => others.find((o) => o.id === id)).filter(Boolean)) || fit(others.filter((o) => o.va >= GOOD[o.k] && o.vc >= (rec.vc || 0) / 2)));
   const won = /^Won/.test(rec.aw || "");
   if (won) say(rec.aw);
-  if (rec.k === "movie" && rec.year <= 1931 && kw.includes("silent film")) say("A silent film");
+  if (rec.k === "movie" && rec.year <= 1931 && kw.includes("silent film")) say("A silent movie");
   // (TMDB says so of The Lighthouse too)
   if (kw.includes("based on true story") && !is("Documentary") && !is("Horror") && (is("Biography") || is("History"))) say("Based on a true story");
   const anthology = kw.includes("anthology"); // (each season its own story, and its own cast)
@@ -197,13 +199,13 @@ const factsOf = (rec, { v = {}, world, loved = [], not = new Set(), child = fals
     return true;
   };
   const star = !child && cast(world.stars, good); // (few children choose by an actor)
-  if (world.best.has(rec.id)) say(`Among the 100 best rated ${oneOf(rec, ["films", "series"])}`);
+  if (world.best.has(rec.id)) say(`Among the 100 best rated ${oneOf(rec, ["movies", "shows"])}`);
   if (world.top.has(rec.id)) say(`A top rated ${oneOf(rec, ONE[kindOf(rec)])}`);
   if (!won) say(rec.aw);
   if (liked) say("Popular on Aurora");
   if (at && place.n === 1) say(at);
   const subject = subjectOf(rec, v);
-  const bare = /^An? [A-Z]\w+ (film|series)$/.test(subject || "") && !/Christmas/.test(subject);
+  const bare = /^An? [A-Z]\w+ (movie|show)$/.test(subject || "") && !/Christmas/.test(subject);
   if (!bare) say(subject);
   if (is("Animation") && kw.includes("stop motion")) say("Made in stop motion");
   if (rec.k === "tv" ? recent(Date.parse(rec.rel)) : recent(homeAt)) say(rec.k === "tv" ? "New this month" : "New to watch at home");

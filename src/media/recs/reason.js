@@ -66,8 +66,8 @@ const tieOf = (a, b, sim = features.similarity(a, b)) => {
 
 const GENRES = {
   Action: "action", Adventure: "adventures", Animation: "animation", Biography: "true stories", Comedy: "comedies", Crime: "crime stories",
-  Documentary: "documentaries", Drama: "dramas", Family: "family films", Fantasy: "fantasy", "Game-Show": "game shows", History: "history", Horror: "horror",
-  Music: "music", Mystery: "mysteries", News: "news", "Reality-TV": "reality TV", Romance: "romances", "Sci-Fi": "sci-fi", Short: "short films",
+  Documentary: "documentaries", Drama: "dramas", Family: "family movies", Fantasy: "fantasy", "Game-Show": "game shows", History: "history", Horror: "horror",
+  Music: "music", Mystery: "mysteries", News: "news", "Reality-TV": "reality TV", Romance: "romances", "Sci-Fi": "sci-fi", Short: "short movies",
   Sport: "sports stories", "Talk-Show": "talk shows", Thriller: "thrillers", War: "war stories", Western: "westerns",
 };
 // (true of nearly anything: nobody "watches a lot of" them)
