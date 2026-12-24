@@ -421,7 +421,7 @@ test("another program holds the files for a moment while Aurora starts (a virus 
     errors.record([img401(3)], env(), "boxaaaaaaaaaaaa1", now);
     const { fp } = errors.list()[0];
     errors.setState(fp, "ignored", "the old box", now);
-    timings.observe("srv_home", 40, undefined, timings._internals.SERVER, now);
+    timings.observe("srv_home", 40, undefined, { app: "server", v: "1", device: "-", net: "-" }, now);
     controls.record([], "tv", true, now);
     tel.flush();
     const files = fs.readdirSync(dir);
