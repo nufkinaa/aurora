@@ -323,6 +323,7 @@ function NativeFocusable({
   // One stable object per instance, so focus.ts's identity checks
   // (`node !== held`) behave as they do with a host instance.
   const facade = useRef<FocusNode | null>(null);
+  const tag = useRef<number | undefined>(undefined);
   if (!facade.current) {
     facade.current = {
       requestTVFocus: () => {
@@ -330,15 +331,17 @@ function NativeFocusable({
       },
       // (focus.ts focusedBox: where what has the focus stands)
       measureInWindow: then => host.current?.measureInWindow(then),
-      // (what findNodeHandle reads: a focus guide can be given this as its destination)
+      // (what findNodeHandle reads: a focus guide can be given this as its destination. It stays when the view
+      // is gone: a guide passes over one it does not find, but one without a number ends the app)
       get _nativeTag() {
-        return (host.current as {__nativeTag?: number} | null)?.__nativeTag;
+        return tag.current;
       },
     };
   }
   const setRef = useCallback(
     (n: React.ElementRef<typeof AuroraFocusable> | null) => {
       host.current = n;
+      if (n) tag.current = (n as {__nativeTag?: number}).__nativeTag;
       const out = n ? (facade.current as unknown as View) : null;
       if (typeof ref === 'function') ref(out);
       else if (ref) (ref as React.MutableRefObject<View | null>).current = out;
