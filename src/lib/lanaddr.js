@@ -52,4 +52,7 @@ const elsewhere = (interfaces = os.networkInterfaces()) => {
   return (all.find((a) => !NOT_HOME.test(a.name)) || all[0] || { ip: null }).ip;
 };
 
-module.exports = { look, elsewhere, _internals: { candidates } };
+// The address of ours that the internet is reached from (null: there is no way out).
+const outside = () => speaksFrom(OUTSIDE);
+
+module.exports = { look, elsewhere, outside, _internals: { candidates } };

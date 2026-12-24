@@ -1,6 +1,6 @@
 // The server's quieter corners: converting video, the network, the apps,
 // Clipwave's keys, and what the server wrote.
-import { h, nm, call, post, del, row, btn, words, section, seek, ask, sheet, buttons, copy, toast, n, bytes, ago, when } from "/admin/core.js";
+import { h, nm, call, fillIn, post, del, row, btn, words, section, numbers, seek, ask, sheet, buttons, copy, toast, n, bytes, ago, when } from "/admin/core.js";
 import { pick } from "/admin/downloads.js";
 
 // ---------- converting video ----------
@@ -18,25 +18,59 @@ const videoView = (d) => {
 };
 
 // ---------- the network ----------
+const mbit = (x) => (x == null ? "–" : `${x >= 9.95 ? Math.round(x).toLocaleString("en") : x >= 0.05 ? x.toFixed(1) : 0}\u00a0Mbit/s`);
+const pair = (up, down, upSays, downSays) => numbers([{ of: 4, ic: "up", value: mbit(up), label: upSays }, { of: 4, ic: "down", value: mbit(down), label: downSays }]);
+const about = (x) => (x < 1 ? "Not one" : x < 10 ? n(x, "person", "people") : `about ${n(x < 100 ? x : Math.floor(x / 10) * 10, "person", "people")}`);
+const FILMS = { hd: ["desk", "In 1080p"], uhd: ["tv", "In 4K"], all: ["library", "As your movies are"] };
+const measuredWhen = ({ last, failed, measuring }) => {
+  if (measuring) return "Measuring now. It takes about 20 seconds.";
+  const beside = !last ? "" : last.beside.watching ? `, while ${n(last.beside.watching, "person was", "people were")} watching` : last.beside.downloading ? ", while something was downloading" : "";
+  return `${failed ? `It did not work ${ago(failed.at)}. ${failed.why} ` : ""}${last ? `Measured ${when(last.at)}${beside}${beside ? ". The line can do more than this" : ""}.` : "Not measured yet."} Aurora measures by itself once a week, at night when nobody watches.`;
+};
+const lineView = ({ live: l, video }) => h`
+    ${section("Right now", h`${pair(l.now && l.now.out, l.now && l.now.in, "going out", "coming in")}<p class="still">Everything this computer sends and receives, at home too.</p>`)}
+    ${section("What the line can do", h`${l.last ? pair(l.last.up, l.last.down, "upload", "download") : ""}<p class="still">${measuredWhen(l)}</p>
+      <div class="ends start">${btn("measure", "Measure now", { cls: "white", off: !!l.measuring })}</div>`)}
+    ${section("Room for", h`<div class="rows">
+      ${(l.room || []).map((r) => row({ k: r.id, ic: FILMS[r.id][0], name: FILMS[r.id][1], note: `${r.own ? "Your files take" : "Usually"} ${mbit(r.mbps)} each`, value: about(r.people) }))}
+      ${row({ to: "server/video", ic: "chip", name: "Converted at the same time", note: "When a device cannot play a movie, or its line is too slow", value: n(video.limit, "person", "people") })}</div>
+      <p class="still">${l.room ? "People who watch over the internet, with a fifth of the upload kept free." : "Measure the line to see how many can watch over the internet."} Watching at home does not use the line.${l.busiest ? ` At the busiest in the last 30 days, people were sent ${mbit(l.busiest.mbps)} (${when(l.busiest.at)}).` : ""}</p>`)}`;
+
+// How it is sent over: Linux only.
 const lost = (l) => (!l ? "Not known" : l.recent ? `${l.recent.pct.toFixed(2)}% lately, ${l.sinceBoot.pct.toFixed(2)}% since it started` : `${l.sinceBoot.pct.toFixed(2)}% since it started`);
-const networkView = (d) => {
-  if (!d.supported) return h`<div class="empty"><p>Only a Linux server can be tuned here. This one runs ${d.platform === "win32" ? "Windows" : d.platform}, and needs nothing.</p></div>`;
+const sendingView = (d) => {
   const ready = d.helper.installed && d.helper.ready !== false;
   const setup = !ready || d.helper.outdated;
   const web = ready ? { default: ["Video also goes over HTTP/3", "The steady sending does not work there. HTTP/2 is the calmer choice.", "http2", "Use HTTP/2"], mine: ["Video goes over HTTP/2", "So the steady sending works for all of it.", "http3", "Allow HTTP/3 again"], hand: ["The web server has its own setting", "Somebody wrote it by hand. Aurora leaves it alone.", null] }[d.caddy] : null;
-  return h`<div class="room" data-k="fact"><p class="fact">${d.on ? "Steady sending is on" : "Steady sending is off"}</p>
-      <p class="still">${d.on ? "Movies keep their speed when a little gets lost on the way." : "When a little gets lost on the way, movies slow down more than they need to."}</p></div>
-    ${setup ? section("Once, on the server", h`<p class="lead">Aurora may not change the network by itself. Run this there once.</p><pre>${d.setup}</pre><div class="ends start">${btn("copy", "Copy it", { cls: "white" })}</div>`) : ""}
+  return h`${section(d.on ? "Steady sending is on" : "Steady sending is off", h`<p class="lead">${d.on ? "Movies keep their speed when a little gets lost on the way." : "When a little gets lost on the way, movies slow down more than they need to."}</p>
     <div class="rows" data-k="set">
       ${row({ ic: "gauge", name: "Steady sending", note: d.helper.error || "Its technical name is BBR.", act: d.on ? btn("undo", "Turn off", { cls: "small quiet", off: !ready }) : btn("apply", "Turn on", { cls: "small glass", off: !ready }) })}
       ${web ? row({ k: "web", ic: "globe", name: web[0], note: web[1], act: web[2] ? btn(web[2], web[3], { cls: "small glass" }) : "" }) : ""}
-      ${row({ ic: "again", name: "Sent twice because it got lost", note: lost(d.loss) })}</div>`;
+      ${row({ ic: "again", name: "Sent twice because it got lost", note: lost(d.loss) })}</div>`)}
+    ${setup ? section("Once, on the server", h`<p class="lead">Aurora may not change the network by itself. Run this there once.</p><pre>${d.setup}</pre><div class="ends start">${btn("copy", "Copy it", { cls: "glass" })}</div>`) : ""}`;
+};
+const networkView = (d) => h`${lineView(d)}${d.net.supported ? sendingView(d.net) : ""}`;
+const NOW = "/api/admin/net/now";
+// The line every 3 seconds; the rest when the page is opened, and after a press.
+const loadNetwork = async (s) => {
+  if (s.data && s.ui.whole) return { ...s.data, live: await call(NOW) };
+  const [net, video, live] = await Promise.all([call("/api/admin/net"), call("/api/admin/encoding"), call(NOW)]);
+  s.ui.whole = true;
+  // (a speed takes two looks: the second one soon)
+  return fillIn(s, { net, video, live }, live.now ? {} : { live: new Promise((r) => setTimeout(r, 1600)).then(() => call(NOW)) });
+};
+const measure = async (_, s) => {
+  const w = s.data.live.watching;
+  if (w && !await ask({ title: "Measure the line now?", text: `${n(w, "person is", "people are")} watching. It uses their line for about 20 seconds.`, yes: "Measure" })) return;
+  await post("/api/admin/net/measure");
+  return s.load({ quiet: true });
 };
 const SAID = { apply: "Steady sending is on", undo: "Back to how it was", http2: "Video goes over HTTP/2 now", http3: "HTTP/3 is allowed again" };
 const net = (verb, title, text, yes) => async (_, s) => {
   if (!await ask({ title, text, yes })) return;
   await post(`/api/admin/net/${verb}`);
   toast(SAID[verb]);
+  s.ui.whole = false;
   return s.load({ quiet: true });
 };
 
@@ -85,13 +119,14 @@ export default {
     },
   },
   network: {
-    title: "Network", up: "server", view: networkView, load: () => call("/api/admin/net"),
+    title: "Network", up: "server", view: networkView, every: 3, enter: (s) => { s.ui.whole = false; }, load: loadNetwork,
     on: {
+      measure,
       apply: net("apply", "Turn on steady sending?", "New movies use it at once. Those already playing switch when they next connect.", "Turn on"),
       undo: net("undo", "Turn off steady sending?", "The network goes back to how it was.", "Turn off"),
       http2: net("http2", "Use HTTP/2 for video?", "The web server reloads. Nobody is interrupted.", "Use it"),
       http3: net("http3", "Allow HTTP/3 again?", "The web server reloads. Nobody is interrupted.", "Allow it"),
-      copy: (_, s) => copy(s.data.setup),
+      copy: (_, s) => copy(s.data.net.setup),
     },
   },
   apps: { title: "TV and phone apps", up: "server", view: appsView, load: async () => { const [tv, phone] = await Promise.all([call("/api/admin/tv-app"), call("/api/admin/phone-app")]); return { tv, phone }; }, on: {} },

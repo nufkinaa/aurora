@@ -46,4 +46,4 @@ const clientIp = (req) => {
 // for everybody, and says nothing of who asks.
 const viaStranger = (req) => !!(req.headers && req.headers["x-forwarded-for"]) && !isTrustedProxy(bare(req.socket && req.socket.remoteAddress));
 
-module.exports = { isLoopback, isPrivate, clientIp, viaStranger };
+module.exports = { isLoopback, isPrivate, isTrustedProxy, clientIp, viaStranger };
