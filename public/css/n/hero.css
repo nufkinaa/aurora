@@ -4,17 +4,17 @@
 .hero-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 22%; opacity: 0; transition: opacity 600ms; } .hero-img.in { opacity: 1; } .hero-img.soft { filter: blur(28px) saturate(1.2); transform: scale(1.12); }
 .hero-art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(7, 7, 13, .82), rgba(7, 7, 13, .46) 34%, transparent 64%), linear-gradient(0deg, rgba(7, 7, 13, .66), transparent 44%); }
 .hero-stars, .hero-flow, .hero-shade { display: none; }
+/* a suggestion's trailer, in the picture's own place and edges (js/quietTrailer.js: on a computer and a tablet); the words make room for it */
+.hero-film { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 38%; opacity: 0; transition: opacity 900ms; } .hero-film.in { opacity: 1; } div.hero-film { overflow: hidden; pointer-events: none; } .hero-film iframe { position: absolute; left: 50%; top: 50%; border: 0; }
+.hero-story { transition: opacity 500ms; } .hero-name, .hero-why, .facts { transition: transform 700ms var(--ease); } .filmed .hero-img.in { opacity: 0; transition: opacity 1s 300ms; } .filmed .hero-story { opacity: 0; } .filmed :is(.hero-name, .hero-why, .facts) { transform: translateY(var(--drop)); }
+.hero-sound { animation: fade-in 600ms; }
+/* how far its trailer is, on the line: the light stands still and a window is drawn over it (its last 5 % fades, as the watched line's does behind the sun) */
+.film-lit { position: absolute; left: 0; right: 0; bottom: -4px; height: calc(var(--bend) + 154px); overflow: hidden; } .film-lit > div { position: absolute; left: 0; top: 0; bottom: 0; width: 105%; -webkit-mask: linear-gradient(90deg, #000 95.24%, transparent); mask: linear-gradient(90deg, #000 95.24%, transparent); } .film-lit > div > div { position: absolute; left: 0; top: 0; bottom: 4px; width: 95.238%; }
+.film-light { overflow-x: clip; } .film-light .edge { display: none; } .film-light :is(.glow, .sun) { animation: none; } .film-sun, .film-sun > div { position: absolute; inset: 0; }
 /* (a wide window: the picture stands at the right, whole, and fades slowly into the night the words stand on; the TV's Home is the same) */
 @media (min-width: 1000px) {
   .hero-art { background: none; --in: transparent, rgba(0, 0, 0, .06) 6%, rgba(0, 0, 0, .22) 14%, rgba(0, 0, 0, .47) 23%, rgba(0, 0, 0, .74) 32%, rgba(0, 0, 0, .93) 41%, #000 48%; }
-  .hero-img { left: 22%; width: 78%; -webkit-mask: linear-gradient(90deg, var(--in)); mask: linear-gradient(90deg, var(--in)); }
-  /* a suggestion's trailer, in the picture's own place and edges (js/quietTrailer.js); the words make room for it */
-  .hero-film { position: absolute; inset: 0; left: 22%; width: 78%; height: 100%; object-fit: cover; object-position: 50% 38%; -webkit-mask: linear-gradient(90deg, var(--in)); mask: linear-gradient(90deg, var(--in)); opacity: 0; transition: opacity 900ms; } .hero-film.in { opacity: 1; } div.hero-film { overflow: hidden; pointer-events: none; } .hero-film iframe { position: absolute; left: 50%; top: 50%; border: 0; }
-  .hero-story { transition: opacity 500ms; } .hero-name, .hero-why, .facts { transition: transform 700ms var(--ease); } .filmed .hero-img.in { opacity: 0; transition: opacity 1s 300ms; } .filmed .hero-story { opacity: 0; } .filmed :is(.hero-name, .hero-why, .facts) { transform: translateY(var(--drop)); }
-  .hero-sound { animation: fade-in 600ms; }
-  /* how far its trailer is, on the line: the light stands still and a window is drawn over it (its last 5 % fades, as the watched line's does behind the sun) */
-  .film-lit { position: absolute; left: 0; right: 0; bottom: -4px; height: calc(var(--bend) + 154px); overflow: hidden; } .film-lit > div { position: absolute; left: 0; top: 0; bottom: 0; width: 105%; -webkit-mask: linear-gradient(90deg, #000 95.24%, transparent); mask: linear-gradient(90deg, #000 95.24%, transparent); } .film-lit > div > div { position: absolute; left: 0; top: 0; bottom: 4px; width: 95.238%; }
-  .film-light { overflow-x: clip; } .film-light .edge { display: none; } .film-light :is(.glow, .sun) { animation: none; } .film-sun, .film-sun > div { position: absolute; inset: 0; }
+  .hero-img, .hero-film { left: 22%; width: 78%; -webkit-mask: linear-gradient(90deg, var(--in)); mask: linear-gradient(90deg, var(--in)); }
   .hero-flow { display: block; position: absolute; left: -110px; top: -110px; width: calc(62% + 136px); height: calc(100% + 220px); filter: blur(40px) saturate(1.35); opacity: 0; transition: opacity 600ms; } .hero-flow.in { opacity: var(--flow, .45); }
   .hero-say :is(.hero-why, .facts, .hero-small, .hero-big, .hero-story) { text-shadow: 0 0 14px rgba(7, 7, 13, .6), 0 1px 3px rgba(7, 7, 13, .55); } .hero .hero-story { max-width: clamp(400px, 37vw, 600px); }
   .hero-shade { display: block; position: absolute; left: 0; bottom: 0; width: max(50%, 800px); height: 66%; opacity: 0; transition: opacity 600ms; background: radial-gradient(100% 100% at 0 100%, rgba(7, 7, 13, .92) 30%, rgba(7, 7, 13, .72) 56%, rgba(7, 7, 13, .3) 80%, transparent); }
@@ -22,7 +22,6 @@
   .hero-art::after { background: linear-gradient(90deg, rgba(7, 7, 13, .3), transparent 40%), linear-gradient(0deg, rgba(7, 7, 13, .5), transparent 40%); }
 }
 @media (min-width: 1000px) and (max-width: 1299px) { .hero-art::after { background: linear-gradient(90deg, rgba(7, 7, 13, .7) 34%, transparent 72%), linear-gradient(0deg, rgba(7, 7, 13, .5), transparent 40%); } }
-@media (max-width: 999px) { .hero-film, .film-light, .hero-sound { display: none; } }
 .hero-say { position: absolute; z-index: 2; left: calc(var(--x) + var(--safe-l)); right: var(--x); bottom: calc(var(--bend) + 58px); max-width: 600px; }
 .logo-art { opacity: 0; transition: opacity 260ms; height: 128px; width: auto; max-width: min(440px, 100%); object-fit: contain; object-position: 0 100%; filter: drop-shadow(0 4px 22px rgba(0, 0, 0, .55)); } .logo-art.in { opacity: 1; }
 .hero-name { position: relative; } .hero-name > .logo-words { position: absolute; left: 0; bottom: 0; }

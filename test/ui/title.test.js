@@ -72,6 +72,32 @@ ui.test("a show opens at your episode; one press plays it; Watched up to here ti
   await page.waitForFunction((id) => location.hash === `#/play/${id}`, lib.e3.id);
 });
 
+ui.test("an episode's row says that it is downloaded, and which one is yours: half-way, then the next; none on a show nobody began", async ({ page, goto, signIn, freshProfile, api, lib }) => {
+  const me = await freshProfile();
+  await signIn(me);
+  const imdbId = "tt9000003";
+  const seasons = [{ number: 1, episodes: [1, 2, 3, 4].map((episode) => ({ season: 1, episode, title: `Part ${episode}`, released: "2020-01-01T00:00:00Z" })) }];
+  await page.route(new RegExp(`/api/(item|library)/${lib.show.id}`), async (r) => { const x = await r.fetch(); const j = await x.json(); (j.item || j).imdbId = imdbId; await r.fulfill({ response: x, json: j }); });
+  await page.route(/\/api\/discover\/meta/, (r) => r.fulfill({ json: { id: imdbId, imdbId, type: "show", title: lib.show.title, seasons } }));
+  const open = async (to = "") => { await goto("#/"); await goto(`#/show/${lib.show.id}${to}`); await row(page, "1x4").waitFor(); };
+  const rows = () => page.evaluate(() => [...document.querySelectorAll(".ep")].map((e) => [e.dataset.ep, e.querySelectorAll(".ep-here").length, e.querySelector(".ep-mine")?.textContent || ""]));
+  await open();
+  assert.deepEqual(await rows(), [["1x1", 1, ""], ["1x2", 1, ""], ["1x3", 1, ""], ["1x4", 0, ""]]);
+  assert.match(await row(page, "1x4").innerText(), /Not here yet/);
+  assert.match(await row(page, "1x1").locator(".ep-go").getAttribute("aria-label"), /downloaded$/);
+
+  await api.setProgress(me, lib.e1.id, 11, lib.e1.duration);
+  await open();
+  assert.deepEqual((await rows()).map((r) => r[2]), ["You're here", "", "", ""]);
+  assert.match(await row(page, "1x1").locator(".ep-go").getAttribute("aria-label"), /^You're here, 1\. /);
+
+  // (…also when the address names another one: that is where they look, not where they are)
+  await page.evaluate(() => { location.hash = "#/"; });
+  await api.setProgress(me, lib.e1.id, lib.e1.duration, lib.e1.duration);
+  await open("?s=1&e=3");
+  assert.deepEqual((await rows()).filter((r) => r[2]), [["1x2", 1, "Up next"]]);
+});
+
 ui.test("an address that names an episode opens there, and Play means that one", { viewport: PHONE }, async ({ page, goto, signIn, freshProfile, lib }) => {
   await signIn(await freshProfile());
   await goto(`#/show/${lib.show.id}?s=1&e=3`);

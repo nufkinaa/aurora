@@ -9,7 +9,7 @@ import { land } from "../land.js";
 import * as offline from "../offline.js";
 import { showDownloadPicker, hereWord } from "../downloadPicker.js";
 import { canOfferReplace, openReplaceSheet, COPY_PROBLEM } from "../replaceCopy.js";
-import { progressOf, isWatched, asEpisode, nameOf, lengthOf, airedOf } from "./data.js";
+import { progressOf, isWatched, asEpisode, nameOf, lengthOf, airedOf, placeIn } from "./data.js";
 import { jobOf } from "./get.js";
 import { whenWords, shareOf } from "../onway.js";
 import { markWatched } from "./watched.js";
@@ -94,12 +94,11 @@ export const episodeList = (ctx) => {
     const long = p && !p.finished && p.position > 10 && p.duration ? `${fmtDuration(p.duration - p.position)} left` : lengthOf(ep) || (t.runtime ? fmtDuration(t.runtime) : "");
     return { text: [long, own && own.also].filter(Boolean).join(" \u00b7 ") };
   };
-  const rowOf = (ep, air, i) => {
+  // `mine`: they are at this one ("Up next": it has not begun)
+  const rowOf = (ep, air, i, mine) => {
     const waits = air !== "aired";
     const p = progressOf(t, ep);
     const seen = !!(p && p.finished);
-    const place = ctx.place();
-    const now = place.ep && place.ep.season === ep.season && place.ep.episode === ep.episode && !place.done;
     const line = lineFor(ep, air);
     const share = line.job ? shareOf(line.job) : p && !seen && p.position > 10 && p.duration ? Math.min(1, p.position / p.duration) : 0;
     const still = ep.thumbnail ? artUrl(ep.thumbnail, 208) : ep.local ? `/img/frame/${encodeURIComponent(ep.local.id)}?t=${Math.max(30, Math.floor((ep.local.duration || 600) * 0.12))}` : null;
@@ -108,14 +107,16 @@ export const episodeList = (ctx) => {
     if (share) pic.append(el("span", { class: "track", style: `--p:${share.toFixed(3)}` }, el("i")));
     const go = el("button", {
       type: "button", class: "ep-go focusable", "data-ui": "detail.episode.play", disabled: waits,
-      "aria-label": `${nameIn(ep)}${line.text ? `, ${line.text}` : ""}${seen ? ", watched" : ""}`,
+      "aria-label": [mine, nameIn(ep), line.text, seen && "watched", ep.local && !waits && "downloaded"].filter(Boolean).join(", "),
       onclick: () => ctx.play(ep),
     }, waits ? null : pic,
+    mine ? el("span", { class: "ep-mine" }, mine) : null,
     el("b", { class: "ep-name", dir: "auto" }, nameIn(ep)),
     ep.overview && !waits ? el("span", { class: "ep-story", dir: "auto" }, ep.overview) : null,
-    el("span", { class: `ep-line${line.coming ? " coming" : ""}` }, seen ? el("span", { class: "ep-seen", html: icons.check }) : null, el("span", {}, line.text)));
+    el("span", { class: `ep-line${line.coming ? " coming" : ""}` }, seen ? el("span", { class: "ep-seen", html: icons.check }) : null, el("span", { class: "ep-says" }, line.text),
+      ep.local && !waits ? el("span", { class: "ep-here", title: "Downloaded", html: icons.downloaded }) : null));
     const more = waits ? null : el("button", { type: "button", class: "icon-btn focusable", "aria-label": `More about episode ${ep.episode}`, "aria-haspopup": "menu", "data-ui": "detail.episode.wish", html: icons.more, onclick: (e) => epMenu(more, ep, null, e.detail === 0) });
-    const row = el("div", { class: `ep${now ? " now" : ""}${seen ? " seen" : ""}${waits ? " waits" : ""}${line.away ? " away" : ""}`, "data-ep": keyOf(ep) }, go, more);
+    const row = el("div", { class: `ep${mine ? " mine" : ""}${seen ? " seen" : ""}${waits ? " waits" : ""}${line.away ? " away" : ""}`, "data-ep": keyOf(ep) }, go, more);
     row._ep = waits ? null : ep;
     if (!waits) attachHold(go, (where) => epMenu(more, ep, where, !where));
     return row;
@@ -131,11 +132,15 @@ export const episodeList = (ctx) => {
     const air = resolveAirStates(s.episodes);
     // what comes before the episode you are at, or was watched, is one line; none when all of it is watched
     const now = ctx.place();
+    const own = placeIn(t); // (theirs: not the one the address named)
+    const mineIs = (ep) => (own.begun && !own.done && own.ep === ep ? (own.resume ? "You're here" : "Up next") : null);
     const mine = now.ep && !now.done && now.begun && now.ep.season === s.number ? s.episodes.findIndex((ep) => ep.episode === now.ep.episode) : -1;
     const unseen = s.episodes.findIndex((ep) => !isWatched(t, ep));
-    const first = mine >= 0 ? mine : unseen;
+    // (an address may name a later one: theirs is not folded away)
+    const theirs = s.episodes.findIndex((ep) => mineIs(ep));
+    const first = mine < 0 ? unseen : theirs < 0 ? mine : Math.min(mine, theirs);
     const fold = first >= 2 ? first : 0;
-    const rows = s.episodes.map((ep, i) => (i < fold && !unfolded ? null : rowOf(ep, air[i], unfolded ? i : i - fold)));
+    const rows = s.episodes.map((ep, i) => (i < fold && !unfolded ? null : rowOf(ep, air[i], unfolded ? i : i - fold, mineIs(ep))));
     const said = fold ? el("button", { type: "button", class: "ep-fold focusable", "aria-expanded": String(unfolded), "data-ui": "detail.sources.fold", onclick: () => { unfolded = !unfolded; paint(); } },
       el("span", { class: "ep-fold-mark", html: icons.chevronDown }), `Episodes ${s.episodes[0].episode} to ${s.episodes[fold - 1].episode}${unseen < 0 || unseen >= fold ? ", watched" : ""}`) : null;
     list.replaceChildren(...[said, ...rows].filter(Boolean));
@@ -178,8 +183,9 @@ export const episodeList = (ctx) => {
     for (const row of list.children) {
       const line = row._ep && row.querySelector(".ep-line");
       const now = line && lineFor(row._ep, "aired");
-      if (!now || line.lastChild.textContent === now.text) continue;
-      line.lastChild.textContent = now.text;
+      const says = line && line.querySelector(".ep-says");
+      if (!now || says.textContent === now.text) continue;
+      says.textContent = now.text;
       line.classList.toggle("coming", !!now.coming);
     }
   };
@@ -198,9 +204,10 @@ export const episodeList = (ctx) => {
       const row = list.querySelector(`[data-ep="${job.season}x${job.episode}"]`);
       if (!row) return;
       const line = row.querySelector(".ep-line");
+      const says = line.querySelector(".ep-says");
       const text = whenWords(job);
       if (!line.classList.contains("coming") || !row.querySelector(".track")) return paint();
-      if (line.lastChild.textContent !== text) line.lastChild.textContent = text;
+      if (says.textContent !== text) says.textContent = text;
       row.querySelector(".track").style.setProperty("--p", shareOf(job).toFixed(3));
     },
   };

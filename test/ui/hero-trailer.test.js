@@ -179,8 +179,7 @@ ui.test("a picture that comes late does not take the film away that waits in its
   await page.waitForSelector(".hero-img.in", { state: "attached" });
   await page.waitForTimeout(1000); // (what goes is taken out after 700 ms)
   assert.equal(await page.locator(".filmed .hero-film.in").count(), 1);
-  await page.setViewportSize({ width: 900, height: 800 });
-  assert.equal(await page.locator(".hero-film").isVisible(), false, "it has no place there");
+  await page.setViewportSize({ width: 700, height: 800 });
   await pictureBack(page);
 });
 
@@ -225,14 +224,51 @@ ui.test("never for what somebody is watching, and never when it is switched off"
   assert.equal(await page.locator(".hero-film").count(), 0, "switched off");
 });
 
-ui.test("a phone shows the picture alone", { viewport: PHONE, allow: ALLOW }, async (h) => {
+const FINGER = { hasTouch: true, isMobile: false };
+for (const [name, options] of [["a phone", { viewport: PHONE }], ["a phone on its side", { viewport: { width: 932, height: 430 }, device: FINGER }]]) {
+  ui.test(`${name} shows the picture alone`, { ...options, allow: ALLOW }, async (h) => {
+    const { page, goto, signIn, freshProfile } = h;
+    await signIn(await freshProfile());
+    const st = await prepare(h);
+    await goto("#/");
+    await page.waitForSelector("#app [data-row-id]");
+    await page.waitForTimeout(6000);
+    assert.equal(st.asked, 0);
+  });
+}
+
+ui.test("a tablet plays it too, lying and upright: the whole picture, clear of the words, on through a turn; beside another app, as narrow as a phone, it ends", { viewport: { width: 1180, height: 820 }, device: FINGER, allow: ALLOW }, async (h) => {
   const { page, goto, signIn, freshProfile } = h;
   await signIn(await freshProfile());
-  const st = await prepare(h);
+  const st = await prepare(h, { only: true });
   await goto("#/");
-  await page.waitForSelector("#app [data-row-id]");
-  await page.waitForTimeout(6000);
-  assert.equal(st.asked, 0);
+  await plays(page);
+  const box = (s) => page.evaluate((x) => { const b = document.querySelector(x).getBoundingClientRect(); return { left: b.left, top: b.top, right: b.right, bottom: b.bottom }; }, s);
+  for (const [width, height] of [[1180, 820], [820, 1180], [744, 1133], [1366, 1024]]) {
+    await page.setViewportSize({ width, height });
+    await page.waitForTimeout(400);
+    const size = `${width} × ${height}`, hero = await box(".hero"), film = await box(".hero-film"), sound = await box(".hero-sound"), buttons = await box(".hero-do"), last = await box(".hero-do > :last-child");
+    assert.ok(await page.locator(".filmed .hero-film.in").count(), `${size}: it plays on`);
+    assert.ok(Math.abs(film.right - width) < 1 && film.bottom >= hero.bottom - 1 && film.left <= (width < 1000 ? 0.5 : width * 0.23), `${size}: in the picture's place ${JSON.stringify(film)}`);
+    assert.ok(sound.right <= width && sound.right - sound.left >= 44 && sound.bottom - sound.top >= 44, `${size}: a finger finds the sound`);
+    assert.ok(last.right < sound.left || buttons.top > sound.bottom || buttons.bottom < sound.top, `${size}: the sound lies over no button`);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${size}: nothing reaches out of the page`);
+  }
+  await page.locator(".hero-sound").tap();
+  await fakeFrame(page).waitForFunction(() => told.includes("unMute"));
+  assert.match(page.url(), /#\/$/, "the picture under the button did not open the title");
+  await page.setViewportSize({ width: 507, height: 1024 });
+  await pictureBack(page);
+  assert.equal(st.films, 1);
+});
+
+ui.test("a computer's narrower window plays it as well", { viewport: { width: 900, height: 800 }, allow: ALLOW }, async (h) => {
+  const { page, goto, signIn, freshProfile } = h;
+  await signIn(await freshProfile());
+  await prepare(h, { only: true });
+  await goto("#/");
+  await plays(page);
+  await together(page);
 });
 
 ui.test("Apple's list is made small: one picture of each size, the lightest, no larger than its place, with the best stereo", async ({ page, goto, signIn, freshProfile }) => {

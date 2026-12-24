@@ -1,6 +1,6 @@
 // Home: a title Aurora suggests, large; under it what you are watching, whole
 // and on the first screen; then the rows.
-import { el, emptyState, icons, fmtDuration, scoreMark, restoreScrollY, releaseInView, reducedMotion, toast } from "../ui.js";
+import { el, emptyState, icons, fmtDuration, scoreMark, restoreScrollY, releaseInView, reducedMotion, toast, FILM_SCREEN } from "../ui.js";
 import { api, forgetWarm, homeAhead, homeHasCome } from "../api.js";
 import { state, watchState, isKids } from "../state.js";
 import { hero, playButton, moreButton, warmPicture } from "../hero.js";
@@ -260,13 +260,13 @@ export const renderHome = async (root) => {
       item.imdbId && { icon: icons.thumbDown, label: "Not for me", do: () => notForMe(item), ui: "home.hero.dismiss" },
     ],
   }, { keys });
-  // A suggestion's trailer, in the picture, for whoever is looking (a computer's: js/quietTrailer.js).
+  // A suggestion's trailer, in the picture, for whoever is looking (at a computer or a tablet: js/quietTrailer.js).
   let film = null;
   let filmFor = null;
   const trail = (item) => {
     filmFor = item;
     if (film) return film.on(item, top && top.node);
-    if (!item || !matchMedia("(min-width: 1000px) and (hover: hover)").matches) return;
+    if (!item || !matchMedia(FILM_SCREEN).matches) return;
     film = { on() {}, stop() {}, busy: false }; // (one is on its way)
     import("../quietTrailer.js").then((m) => {
       if (!screen.isConnected) return;

@@ -5,7 +5,7 @@
 //
 // Where it comes from (src/media/trailers.js knows): Apple's own stream, played in our own <video>, or
 // else YouTube's, in its window. Both stand in the picture's place, under the picture's edges.
-import { el, icons, reducedMotion } from "./ui.js";
+import { el, icons, reducedMotion, FILM_SCREEN } from "./ui.js";
 import { api } from "./api.js";
 import { playerPrefs } from "./store.js";
 import { trailersWanted } from "./state.js";
@@ -28,8 +28,8 @@ const FADE_MS = 900; // (css/n/hero.css, .hero-film)
 const had = new Set(); // each title once a visit
 
 const imdbOf = (item) => (/tt\d+/.exec(`${item.imdbId || ""} ${item.seriesKey || ""}`) || [])[0];
-const wide = matchMedia("(min-width: 1000px)"); // (its place: css/n/hero.css)
-const may = () => wide.matches && trailersWanted() && !reducedMotion() && allowed() && !!window.MediaSource;
+const room = matchMedia(FILM_SCREEN);
+const may = () => room.matches && trailersWanted() && !reducedMotion() && allowed() && !!window.MediaSource;
 
 // Apple's list holds up to five hundred versions of one trailer: every size, sound and language, from
 // three hosts. Of them: H.264 from the first host, no larger than fills a place `tall` pixels high (1080p
@@ -249,7 +249,8 @@ export const quietTrailer = ({ onEnd }) => {
     row++;
     had.add(r.key);
     track("feat", { f: "trailer_play" });
-    r.flow = node.querySelector(".hero-flow.in");
+    // (a tablet held upright has the picture from edge to edge, and no light beside it)
+    r.flow = [...node.querySelectorAll(".hero-flow.in")].find((c) => c.offsetWidth) || null;
     r.shade = node.querySelector(".hero-shade");
     // (a film that may not be read: the light of the picture steps back)
     if (r.flow && !film.frame) r.flow.style.setProperty("--flow", ".22");
@@ -277,7 +278,7 @@ export const quietTrailer = ({ onEnd }) => {
     node.append(button);
     // the story makes room, and the name comes down into its place
     const story = node.querySelector(".hero-story");
-    node.style.setProperty("--drop", `${story ? story.offsetHeight + parseFloat(getComputedStyle(story).marginTop) : 0}px`);
+    node.style.setProperty("--drop", `${story && story.offsetHeight ? story.offsetHeight + parseFloat(getComputedStyle(story).marginTop) : 0}px`);
     node.classList.add("filmed");
     film.node.classList.add("in");
     r.light = lightOf(node, film);
@@ -287,7 +288,7 @@ export const quietTrailer = ({ onEnd }) => {
     if (!r.node.isConnected) return stop();
     const { film } = r;
     if (r.on) {
-      if (film.over() || scrollY > r.node.offsetHeight * 0.4 || !wide.matches || !trailersWanted()) return over();
+      if (film.over() || scrollY > r.node.offsetHeight * 0.4 || !room.matches || !trailersWanted()) return over();
       const go = !busyPage();
       film.play(go);
       if (r.light) r.light.follow(); else r.light = lightOf(r.node, film);

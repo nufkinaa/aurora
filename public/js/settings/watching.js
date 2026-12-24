@@ -52,7 +52,7 @@ export const watching = () => {
       switchLine({ label: "Play the next episode by itself", note: "It starts a few seconds after the credits begin.", on: playerPrefs.get("autoplayNext", true), ui: "settings.next", set: (on) => { playerPrefs.set("autoplayNext", on); setPersonPref("autoplayNext", on); } }),
       switchLine({ label: "Always skip intros", note: "Recaps too. You can always go back.", on: prefNow("skipIntros", false) === true, ui: "settings.skipintros", set: (on) => savePref({ skipIntros: on }) }),
       !kid && switchLine({ label: "Have the next episode ready", note: "Aurora fetches it while you watch, so it starts at once.", on: prefNow("smartDownloads", true) !== false, ui: "settings.smartnext", set: (on) => savePref({ smartDownloads: on }) }),
-      switchLine({ label: "Trailers on Home", note: "On a TV or a computer, what Aurora suggests shows its trailer after a few seconds, without sound.", on: trailersWanted(), ui: "settings.trailers", set: (on) => savePref({ homeTrailers: on }) })),
+      switchLine({ label: "Trailers on Home", note: "On a TV, a computer or a tablet, what Aurora suggests shows its trailer after a few seconds, without sound.", on: trailersWanted(), ui: "settings.trailers", set: (on) => savePref({ homeTrailers: on }) })),
     kid ? !hasYou() && like : later(like, recommendations()),
   ];
 };

@@ -501,6 +501,9 @@ export const SCREENS = {
   tablet: "(pointer: coarse) and (min-width: 560.02px) and (min-height: 500px)",
   rail: "(pointer: coarse) and (min-width: 1000px) and (min-height: 560px)",
 };
+// Where a trailer may play in Home's picture: a tablet, held either way, and a computer. Never a phone, on its
+// side neither (that one is wide, and low).
+export const FILM_SCREEN = `${SCREENS.tablet}, (min-width: 761px) and (pointer: fine)`;
 let kinds = {};
 const isScreen = (kind) => (kinds[kind] ??= matchMedia(SCREENS[kind]).matches);
 export const isPhone = () => isScreen("phone");
