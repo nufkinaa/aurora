@@ -46,6 +46,8 @@ export const ramp = {
   panel: 'linear-gradient(180deg, #1c1a2d, #131220)',
   // the top of a page, so the words up there read over any picture
   top: 'linear-gradient(180deg, rgba(7,7,13,0.78), rgba(7,7,13,0.46) 58%, rgba(7,7,13,0))',
+  // the same over a title's own picture, however pale: a button stands there too
+  over: 'linear-gradient(180deg, rgba(7,7,13,0.80), rgba(7,7,13,0.62) 58%, rgba(7,7,13,0))',
   // behind the clock, while the bar is away
   clock: 'linear-gradient(180deg, rgba(7,7,13,0.94), rgba(7,7,13,0.80) 62%, rgba(7,7,13,0))',
   // a title's page: many words over its picture

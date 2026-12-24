@@ -203,7 +203,7 @@ export default function Detail({route, navigation}: NativeStackScreenProps<RootS
         windowSize={7}
         showsVerticalScrollIndicator={false}
       />
-      <Top bar={top} title={t.name} right={beginning ? <Trailer onPress={() => trailer(page)} /> : null} />
+      <Top bar={top} over title={t.name} right={beginning ? <Trailer onPress={() => trailer(page)} /> : null} />
     </View>
   );
 }
