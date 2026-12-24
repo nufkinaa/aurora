@@ -13,7 +13,7 @@ const deviceIcon = icons.downloadDevice;
 // ---------- the words ----------
 export const pctOf = (p) => Math.max(0, Math.min(100, Math.round((Number(p) || 0) * 100)));
 export const ACTIVE = (st) => st === "queued" || st === "preparing" || st === "saving" || st === "retrying";
-// st: a state of offline.stateOf() (or null: not here). pct 0..1.
+// st: a job's state, "saved" (here) or null (not here). pct 0..1.
 export const words = (st, pct = 0, why = null) => {
   switch (st) {
     case "saved": return PLACE;

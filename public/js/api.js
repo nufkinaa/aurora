@@ -525,7 +525,6 @@ export const api = {
     json(`/api/imdb-for?type=${encodeURIComponent(type)}&title=${encodeURIComponent(title)}` +
       (year ? `&year=${encodeURIComponent(year)}` : "")),
   discover: () => json("/api/discover"),
-  discoverSearch: (q) => json(`/api/discover/search?q=${encodeURIComponent(q)}`),
   // release: the stream's file name — the subtitles timed for it come first
   torrentSubtitles: (type, id, season, episode, release = null) => {
     const p = new URLSearchParams();
@@ -706,7 +705,6 @@ export const api = {
   householdLoved: (id) => json(`/api/profiles/${encodeURIComponent(id)}/household/loved`),
   householdSettings: (id) => json(`/api/profiles/${encodeURIComponent(id)}/household/settings`),
   setHouseholdSettings: (id, body) => post(`/api/profiles/${encodeURIComponent(id)}/household/settings`, body),
-  setPreferences: (id, likedGenres) => post(`/api/profiles/${id}/preferences`, { likedGenres }),
 
   // AI recommender (the "AI" tab). Status is what decides whether the nav
   // entry exists at all, so it must never throw.

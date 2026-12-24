@@ -48,24 +48,6 @@ export const el = (tag, attrs = {}, ...children) => {
   return node;
 };
 
-// A change of state on a page — X-Ray taking over a title, a list unfolding,
-// another season's episodes — as one cross-fade instead of a cut: the browser
-// photographs the page, `fn` changes it, and the two are dissolved (the View
-// Transitions API). Where that does not exist, or motion is unwanted, `fn`
-// simply runs.
-export const smooth = (fn) => {
-  if (typeof document === "undefined" || !document.startViewTransition || reducedMotion()) return void fn();
-  try {
-    // A second transition starting before this one finishes rejects its
-    // promises ("Transition was skipped") — the DOM change still happens, so
-    // that is not an error worth an unhandled rejection.
-    const t = document.startViewTransition(fn);
-    for (const k of ["ready", "finished", "updateCallbackDone"]) if (t && t[k] && t[k].catch) t[k].catch(() => {});
-  } catch {
-    fn();
-  }
-};
-
 // A small tap you can feel, for the moments a press "lands" — a hold opening
 // a card's peek, a sheet settling on a stop. Android has navigator.vibrate.
 // iPhones do not, but Safari clicks its own haptic when a switch control is

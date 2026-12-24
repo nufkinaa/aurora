@@ -231,49 +231,19 @@ for (const opfs of ["1", "0"]) {
 }
 
 // ---------- what the pages are told ----------
-ui.test("one live list of everything on the device (state, percent, bytes, speed, time left); a second tab hears of it", async ({ srv, freshProfile }) => {
+ui.test("a second tab hears of a copy, and of its removal", async ({ srv, freshProfile }) => {
   const profile = await freshProfile();
   const { context, page, errors } = await open(srv, profile, DESKTOP, { hash: "#/saved", set: PARTS });
   try {
     const film = srv.lib.film1;
-    // every row the screen would be given, as it comes
-    await page.evaluate(async () => {
-      const o = await import("/js/offline.js");
-      window.__rows = [];
-      o.watchSaves((rows) => window.__rows.push(rows.map((r) => ({ ...r }))));
-    });
-    // the bytes held back a moment, so the save is seen under way
-    let release;
-    const held = new Promise((r) => { release = r; });
-    let n = 0;
-    await context.route("**/stream/video/**", async (route) => { if (++n > 4) await held; route.continue().catch(() => {}); });
-    await page.evaluate(async (id) => {
-      const o = await import("/js/offline.js");
-      const { api } = await import("/js/api.js");
-      window.__done = o.saveItem(await api.item(id), () => {}, async () => "original");
-    }, film.id);
-    await until(() => page.evaluate((id) => (window.__rows.at(-1) || []).some((r) => r.id === id && r.state === "saving" && r.bytes > 0), film.id), "a saving row with bytes");
-    const saving = await page.evaluate((id) => window.__rows.at(-1).find((r) => r.id === id), film.id);
-    assert.equal(saving.kind, "save");
-    assert.ok(saving.totalBytes > 2e6, `total ${saving.totalBytes}`);
-    assert.ok(saving.pct > 0 && saving.pct < 1);
-    assert.ok(Math.abs(saving.bytes - saving.pct * saving.totalBytes) < 2, "bytes = pct × total");
-    assert.ok("speed" in saving && "eta" in saving);
-    assert.equal(await page.evaluate(async (id) => (await import("/js/offline.js")).stateOf(id), film.id), "saving");
-    // a second tab of the same browser
     const other = await open(srv, profile, DESKTOP, { context, hash: "#/saved", set: PARTS });
-    release();
-    await page.evaluate(() => window.__done);
-    const copy = await page.evaluate((id) => window.__rows.at(-1).find((r) => r.id === id), film.id);
-    assert.equal(copy.kind, "copy");
-    assert.equal(copy.state, "saved");
-    assert.equal(copy.pct, 1);
-    assert.ok(copy.bytes > 2e6);
-    await until(() => other.page.evaluate(async (id) => (await import("/js/offline.js")).savedNow(id), film.id), "the other tab knows it is saved");
-    // removed: everywhere at once
+    const here = (p) => p.evaluate(async (id) => (await import("/js/offline.js")).savedNow(id), film.id);
+    assert.equal(await save(page, film.id, "original"), "original");
+    assert.equal(await here(page), true);
+    await until(() => here(other.page), "the other tab knows it is saved");
     await page.evaluate(async (id) => (await import("/js/offline.js")).removeSaved(id), film.id);
-    assert.equal(await page.evaluate(async (id) => (await import("/js/offline.js")).stateOf(id), film.id), null);
-    await until(async () => !(await other.page.evaluate(async (id) => (await import("/js/offline.js")).savedNow(id), film.id)), "the other tab hears the removal");
+    assert.equal(await here(page), false);
+    await until(async () => !(await here(other.page)), "the other tab hears the removal");
     assert.deepEqual(errors, []);
   } finally {
     await context.close().catch(() => {});
@@ -311,7 +281,7 @@ ui.test("on: episode 1 watched to the end → episode 2 is saved here by itself,
     assert.ok(events.some((e) => e[0] === "saving" && e[1] === 2), JSON.stringify(events));
     assert.ok(events.some((e) => e[0] === "saved" && e[1] === 2), JSON.stringify(events));
     // the in-memory index knows it at once
-    assert.equal(await page.evaluate(async (id) => (await import("/js/offline.js")).stateOf(id), srv.lib.e2.id), "saved");
+    assert.equal(await page.evaluate(async (id) => (await import("/js/offline.js")).savedNow(id), srv.lib.e2.id), true);
     // and a second look does not save it again
     await page.evaluate(async () => (await import("/js/offline.js")).smartNext.check());
     assert.equal((await savedIds(page)).length, 2);

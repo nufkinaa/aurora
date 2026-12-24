@@ -29,7 +29,6 @@ export const decodeSubtitle = (buf, name = "") => {
 
 // ---------- the language of a subtitle file ----------
 const CODES = { he: "he", heb: "he", iw: "he", hebrew: "he", en: "en", eng: "en", english: "en", ru: "ru", rus: "ru", russian: "ru", ar: "ar", ara: "ar", arabic: "ar" };
-export const LANG_NAME = { he: "Hebrew", en: "English", ru: "Russian", ar: "Arabic" };
 // "Film.2020.heb.srt", "film_Hebrew.srt", "film.en.forced.srt" → "he" / "en"
 export const nameLang = (name) => {
   const words = String(name || "").replace(/\.[^.]+$/, "").toLowerCase().split(/[^a-zא-ת]+/).filter(Boolean);
