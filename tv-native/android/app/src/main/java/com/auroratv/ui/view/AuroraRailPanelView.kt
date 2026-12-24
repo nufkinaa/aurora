@@ -375,25 +375,7 @@ class AuroraRailPanelView(context: Context) : ReactViewGroup(context), RailLink.
 
   // ---- lifecycle -----------------------------------------------------------------------------------
 
-  /** Fabric view recycling: nothing of the old node may survive. */
-  fun resetForRecycle() {
-    release()
-    part = PART_STRIP; linkProp = ""; open = false; closing = false; lite = false; first = -1; letsIn = true
-    slide = 0.0
-    phase = SHUT
-    huesStarted = false
-    alpha = 1f
-    translationX = 0f
-    row = null
-    rowW = 0
-    bodyShaderW = 0
-    bodyShaderH = 0
-    edgeShaderW = 0
-  }
-
-  fun onDropped() = release()
-
-  private fun release() {
+  fun onDropped() {
     timing = null
     AuroraClock.remove(slideDriver)
     loopA = null

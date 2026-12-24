@@ -98,15 +98,6 @@ class AuroraRowView(context: Context) : ReactViewGroup(context) {
 
   // ---- lifecycle ------------------------------------------------------------------------------
 
-  /** Fabric is about to hand this view to another shelf: a fresh one rests at 0. */
-  fun resetForRecycle() {
-    onDropped()
-    value = 0.0
-    rest = 0.0
-    translationX = 0f
-    aim.reset()
-  }
-
   fun onDropped() {
     slide = null
     AuroraClock.remove(driver)

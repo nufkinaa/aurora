@@ -66,11 +66,6 @@ class AuroraHeroArtManager : ReactViewManager() {
     a(view).applyProps()
   }
 
-  override fun prepareToRecycleView(reactContext: ThemedReactContext, view: ReactViewGroup): ReactViewGroup? {
-    a(view).resetForRecycle()
-    return super.prepareToRecycleView(reactContext, view)
-  }
-
   override fun onDropViewInstance(view: ReactViewGroup) {
     a(view).onDropped()
     super.onDropViewInstance(view)

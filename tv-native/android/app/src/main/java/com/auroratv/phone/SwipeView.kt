@@ -392,9 +392,6 @@ class SwipeViewManager : ReactViewManager() {
   override fun getExportedCustomDirectEventTypeConstants(): MutableMap<String, Any> =
     super.getExportedCustomDirectEventTypeConstants().withEvents("topAway" to "onAway")
 
-  // (one deck's view is never another's)
-  override fun prepareToRecycleView(reactContext: ThemedReactContext, view: ReactViewGroup): ReactViewGroup? = null
-
   companion object {
     const val NAME = "AuroraSwipe"
   }

@@ -106,16 +106,6 @@ class AuroraSlideColumnView(context: Context) : ReactViewGroup(context) {
 
   // ---- lifecycle -----------------------------------------------------------------------
 
-  /** Fabric is about to hand this view to another node: a fresh column rests at 0, at the top. */
-  fun resetForRecycle() {
-    onDropped()
-    value = 0.0
-    translationY = 0f
-    at = null
-    aim = 0.0
-    targets = DoubleArray(0)
-  }
-
   fun onDropped() {
     slide = null
     AuroraClock.remove(driver)
