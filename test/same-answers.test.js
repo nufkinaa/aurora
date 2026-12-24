@@ -398,6 +398,11 @@ test("the made-up household: nothing is left for a server to make, and it is nev
   titleindex._internals.useMemory();
   const jobs = [...fs.readFileSync(path.join(ROOT, "server.js"), "utf8").matchAll(/daily\.register\("([^"]+)"/g)].map((x) => x[1]);
   assert.deepEqual(Object.keys(read(today, "daily.json")).sort(), jobs.sort());
+  const daily = require("../src/lib/daily")._internals;
+  daily.store.data = read(today, "daily.json");
+  const tonight = Math.ceil(today.now / DAY) * DAY;
+  for (const at of [today.now + 1000, tonight]) assert.deepEqual(jobs.filter((k) => daily.due(k, at)), [], "every daily job would run three minutes after a start");
+  daily.store.data = {};
   assert.equal(build(0).seedDir, today.seedDir, "made once");
   const later = build(100);
   assert.ok(Object.values(read(later, "sessions.json")).every((s) => s.expiresAt > later.now), "a hundred days later nobody of the household is signed out");
