@@ -1,5 +1,5 @@
 {
-  "versionName": "2.1.0",
-  "date": "2026-12-23",
-  "notes": "A movie no longer waits for the phone's own screen, and what you're watching stands right under Home's large picture. You has every setting one press away, and Downloads is only what is on this phone. The player's list of episodes is whole, and a notification opens its page at once."
+  "versionName": "2.2.0",
+  "date": "2026-12-24",
+  "notes": "Subtitles inside a movie come much sooner, and Search finds what you mean, also when a year is wrong or the keyboard was on the wrong language. From one episode to the next the phone stays on its side. You are told \"ready to watch\" only about what you asked for. Please update."
 }
