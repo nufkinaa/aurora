@@ -13,10 +13,6 @@ const mk = (ids: string) => ids.split(' ').map(id => ({id, title: id, type: 'mov
 const shelf = (id: string, ids: string, live?: boolean) => ({id, title: id, items: mk(ids), live});
 const mockHome = {rows: [] as object[], look: null as null | {current: () => {focus?: {rowId: string} | null}}};
 jest.mock('react-native', () => ({...jest.requireActual('react-native'), BackHandler: {addEventListener: () => ({remove: () => {}})}}));
-jest.mock('@react-navigation/native', () => ({StackActions: {}, createNavigationContainerRef: () => ({isReady: () => false})}));
-jest.mock('../../src/rootNav', () => ({navRef: {isReady: () => false}}));
-jest.mock('../../src/AppContext', () => ({useApp: () => ({profileId: 'p1', switchProfile: () => {}})}));
-jest.mock('../../src/navSection', () => ({useMe: () => ({name: 'A'})}));
 jest.mock('../../src/useHome', () => ({
   useHome: (_p: string, _l: boolean, look: never) => {
     mockHome.look = look;
@@ -28,16 +24,9 @@ jest.mock('../../src/components/Column', () => mockHost('Column'));
 jest.mock('../../src/components/NavRail', () => ({...mockHost('NavRail'), askWhoElse: () => {}}));
 jest.mock('../../src/components/Btn', () => mockHost('Btn'));
 jest.mock('../../src/components/States', () => ({Empty: () => null, ErrorState: () => null}));
-jest.mock('../../src/components/HeroTrailer', () => ({makeFilm: () => ({get: () => null}), useQuietTrailer: () => () => {}}));
 jest.mock('../../src/components/HomeHero', () => ({GAP: 4, Going: () => null, HeroArt: () => null, HeroWords: () => null}));
 jest.mock('../../src/focus', () => ({noteOwnFocusMove: () => {}, pressMovedFocus: () => false, railOpen: () => false, useUnderPanel: () => false, requestRailOpen: () => {}, useFocusFallback: () => {}, useIsLive: () => true, useTVKeys: () => {}}));
-jest.mock('../../src/homeScreen', () => ({useHomeScreenLinks: () => {}}));
-jest.mock('../../src/useParties', () => ({useParties: () => []}));
-jest.mock('../../src/useRouteShown', () => ({useRouteShown: () => {}}));
-jest.mock('../../src/useUpdateOffer', () => ({useUpdateOffer: () => {}}));
-jest.mock('../../src/prefetch', () => ({warmItem: () => {}, warmSections: () => {}}));
 jest.mock('../../src/perfTier', () => ({glance: () => () => {}, measureOnce: () => () => {}, isLowRam: () => false, isLite: () => false}));
-jest.mock('../../src/useSuggestion', () => ({useSuggestion: () => ({lead: {get: () => null, set: () => {}, aim: () => {}, subscribe: () => () => {}}, start: () => {}, stop: () => {}, plays: () => {}, another: () => {}, others: () => false, dismiss: () => {}, undo: null})}));
 const mockCard = {focus: {} as Record<string, () => void>, at: {} as Record<string, number>};
 jest.mock('../../src/components/Card', () => ({
   __esModule: true,
@@ -52,6 +41,7 @@ jest.mock('../../src/components/Card', () => ({
   FRAME_H: 140,
 }));
 
+import './home-rig';
 import Home from '../../src/screens/Home';
 
 let tree!: TestRenderer.ReactTestRenderer;

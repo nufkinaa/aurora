@@ -38,7 +38,8 @@ jest.mock('../../src/api', () => {
   };
 });
 
-import AppRoot, {RootUi} from '../../src/AppRoot';
+import AppRoot from '../../src/AppRoot';
+import {pass, rootUi} from './root-ui';
 import {AppContext} from '../../src/AppContext';
 import {SERVER_CANDIDATES} from '../../src/api';
 import {clearProfileCaches} from '../../src/profileScope';
@@ -51,15 +52,9 @@ let who: string | null = null;
 let into: (profileId: string, token: string, session: string) => void = () => {};
 let choose: (profileId: string, token: string | null) => void = () => {};
 let leave: () => void = () => {};
-const page = (name: string) => () => ((now = name), null);
-const ui = {
-  Frame: ({children}: {children?: React.ReactNode}) => <>{children}</>,
-  Loading: page('loading'),
-  Offline: page('offline'),
-  Banned: page('banned'),
+const ui = rootUi(name => void (now = name), {
   Gate: (p: {onChosen: typeof choose}) => ((choose = p.onChosen), (now = 'gate'), null),
   SignIn: (p: {onSignedIn: typeof into}) => ((into = p.onSignedIn), (now = 'login'), null),
-  NewPassword: page('reset'),
   Main: () => {
     const app = React.useContext(AppContext)!;
     now = 'home';
@@ -67,8 +62,7 @@ const ui = {
     leave = app.switchProfile;
     return null;
   },
-} as unknown as RootUi;
-const pass = (ms = 30) => act(async () => void (await new Promise<void>(r => setTimeout(() => r(), ms))));
+});
 let tree: TestRenderer.ReactTestRenderer | null = null;
 /** The app is opened while this server is the one that answers. */
 const start = async (up: string) => {

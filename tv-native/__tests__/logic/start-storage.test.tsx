@@ -22,7 +22,8 @@ jest.mock('../../src/api', () => {
   };
 });
 
-import AppRoot, {RootUi} from '../../src/AppRoot';
+import AppRoot from '../../src/AppRoot';
+import {pass, rootUi} from './root-ui';
 import {useApp} from '../../src/AppContext';
 import {clearProfileCaches} from '../../src/profileScope';
 import {useProfileWall} from '../../src/profileWall';
@@ -30,12 +31,9 @@ import {useProfileWall} from '../../src/profileWall';
 const {default: box, __store: store} = require('./async-storage-stub');
 const works = {...box};
 const seen: string[] = [];
-const page = (name: string) => () => (seen.push(name), null);
 let wall: ReturnType<typeof useProfileWall>;
 let leave: () => void;
-const ui = {
-  Frame: ({children}: {children?: React.ReactNode}) => <>{children}</>,
-  Loading: page('loading'), Offline: page('offline'), Banned: page('banned'), SignIn: page('login'), NewPassword: page('reset'),
+const ui = rootUi(name => void seen.push(name), {
   Main: () => {
     leave = useApp().switchProfile;
     seen.push('home');
@@ -46,9 +44,8 @@ const ui = {
     seen.push('gate');
     return null;
   },
-} as unknown as RootUi;
+});
 let tree: TestRenderer.ReactTestRenderer;
-const pass = () => act(async () => void (await new Promise<void>(r => setTimeout(() => r(), 30))));
 const open = async () => {
   await act(async () => void (tree = TestRenderer.create(<AppRoot ui={ui} />)));
   await pass();

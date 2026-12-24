@@ -52,13 +52,13 @@ jest.mock('../../src/storage', () => ({
   loadKidsLock: async () => null,
 }));
 
-import AppRoot, {RootUi} from '../../src/AppRoot';
+import AppRoot from '../../src/AppRoot';
+import {pass, rootUi} from './root-ui';
 import {clearProfileCaches} from '../../src/profileScope';
 import {saveSnapshot} from '../../src/homeSnapshot';
 import {saveSaid} from '../../src/storage';
 
 const seen: string[] = [];
-const page = (name: string) => () => (seen.push(name), null);
 let made = 0;
 const Main = () => {
   const id = React.useRef(0);
@@ -66,17 +66,7 @@ const Main = () => {
   useEffect(() => void seen.push(`runs ${id.current}`), []);
   return null;
 };
-const ui = {
-  Frame: ({children}: {children?: React.ReactNode}) => <>{children}</>,
-  Loading: page('loading'),
-  Offline: page('offline'),
-  Banned: page('banned'),
-  Gate: page('gate'),
-  SignIn: page('login'),
-  NewPassword: page('reset'),
-  Main,
-} as unknown as RootUi;
-const pass = (ms = 30) => act(async () => void (await new Promise<void>(r => setTimeout(() => r(), ms))));
+const ui = rootUi(name => void seen.push(name), {Main});
 let tree: TestRenderer.ReactTestRenderer;
 const open = async () => {
   await act(async () => void (tree = TestRenderer.create(<AppRoot ui={ui} />)));

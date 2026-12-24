@@ -10,7 +10,8 @@ jest.mock('../../src/api', () => {
   return {...real, resolveServer: () => new Promise(r => (mockPing = r)), getAuthMode: () => 'open', saidBy: () => ({authMode: 'open', hosts: []})};
 });
 
-import AppRoot, {RootUi} from '../../src/AppRoot';
+import AppRoot from '../../src/AppRoot';
+import {rootUi} from './root-ui';
 import {clearProfileCaches} from '../../src/profileScope';
 
 const store: Map<string, string> = require('./async-storage-stub').__store;
@@ -35,11 +36,7 @@ class Line {
 (globalThis as {XMLHttpRequest?: unknown}).XMLHttpRequest = Line;
 
 let stage = '';
-const page = (name: string) => () => ((stage = name), null);
-const ui = {
-  Frame: ({children}: {children?: React.ReactNode}) => <>{children}</>,
-  Loading: page('loading'), Offline: page('offline'), Banned: page('banned'), Gate: page('gate'), SignIn: page('login'), NewPassword: page('reset'), Main: page('home'),
-} as unknown as RootUi;
+const ui = rootUi(name => void (stage = name));
 const pass = (ms: number) => act(async () => void (await jest.advanceTimersByTimeAsync(ms)));
 let tree: TestRenderer.ReactTestRenderer;
 

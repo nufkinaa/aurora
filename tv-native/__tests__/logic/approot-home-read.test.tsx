@@ -12,7 +12,8 @@ jest.mock('../../src/api', () => {
 });
 
 import {api} from '../../src/api';
-import AppRoot, {RootUi} from '../../src/AppRoot';
+import AppRoot from '../../src/AppRoot';
+import {pass, rootUi} from './root-ui';
 import {clearProfileCaches} from '../../src/profileScope';
 import {saveSnapshot} from '../../src/homeSnapshot';
 
@@ -45,17 +46,13 @@ const HOME = {hero: [], rows: [{id: 'continue', title: 'Continue Watching', item
 let got: unknown;
 let drawn = 0;
 let running = false;
-const page = () => null;
-const ui = {
-  Frame: ({children}: {children?: React.ReactNode}) => <>{children}</>,
-  Loading: page, Offline: page, Banned: page, Gate: page, SignIn: page, NewPassword: page,
+const ui = rootUi(() => {}, {
   Main: () => {
     drawn++;
     useEffect(() => ((running = true), void api.home('p1').then(h => (got = h))), []);
     return null;
   },
-} as unknown as RootUi;
-const pass = (ms = 30) => act(async () => void (await new Promise<void>(r => setTimeout(() => r(), ms))));
+});
 let tree: TestRenderer.ReactTestRenderer;
 const open = async () => {
   await act(async () => void (tree = TestRenderer.create(<AppRoot ui={ui} />)));
