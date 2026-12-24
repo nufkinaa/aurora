@@ -517,7 +517,7 @@ const inFront = (profileId) => {
 
 const seenOn = (client, ws) => {
   const pid = client.profileId || (ws && ws.profileId) || null;
-  if (pid) untouchedLib().seen(pid);
+  if (pid && profilesLib().exists(pid)) untouchedLib().seen(pid); // (kept on disk for each id: not for one that a socket made up)
 };
 
 // Is what this socket says for nobody's ears, and why?

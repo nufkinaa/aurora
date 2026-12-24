@@ -248,6 +248,24 @@ test("how the wait comes does not tell a name that exists from one that does not
   });
 });
 
+test("a field that is no word at all is refused, and nothing is thrown that nobody catches", async () => {
+  await withServer("closed", async (call) => {
+    const wild = [];
+    const heard = (e) => wild.push(String(e && e.message));
+    process.on("unhandledRejection", heard);
+    try {
+      const odd = { toString: 1, valueOf: 1 };
+      const quick = { signal: AbortSignal.timeout(5000) };
+      for (const [route, body] of [["login", { username: odd, password: "x" }], ["signup", { username: odd, password: "abcdefgh1" }], ["device/poll", { code: odd }], ["reset/complete", { token: [odd], newPassword: "abcdefgh1" }], ["reset/request", { identifier: odd }]]) {
+        assert.equal((await call("POST", `/api/auth/${route}`, body, {}, quick)).status, 400, route);
+      }
+      assert.equal((await call("GET", "/api/auth/google/web-callback?state[toString]=1&code=x", null, {}, quick)).status, 400);
+      await sleep(20);
+      assert.deepEqual(wild, []);
+    } finally { process.off("unhandledRejection", heard); }
+  });
+});
+
 test("an IPv6 line is one address, not 2^64; the home network's devices stay apart", async () => {
   await withServer("closed", async (call) => {
     const guess = async (ip, i) => (await call("POST", "/api/auth/login", { username: `nobody${i}`, password: "x" }, from(ip))).status;

@@ -29,6 +29,13 @@ const router = express.Router();
 const lazy = require("../lib/lazy");
 const authmodeLib = lazy(require, "../lib/authmode");
 
+// Every field here is a word, a number or yes/no, as every app sends it. Anything else threw where
+// nobody catches: no answer, and a "crash" for the health check to ring the owner about, from
+// whoever stands at the door.
+const isPlain = (v) => v === null || typeof v !== "object";
+router.use("/api/auth", (req, res, next) =>
+  (Object.values(req.query).every(isPlain) && (!req.body || Object.values(req.body).every(isPlain)) ? next() : res.status(400).json({ error: "That request couldn't be read." })));
+
 const deviceOf = (req) => realtime.parseDevice(req.headers["user-agent"] || "");
 // What the auth log calls the device: the apps say what they are (X-Aurora-App);
 // a browser is read from its user agent.
