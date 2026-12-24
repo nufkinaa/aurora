@@ -20,7 +20,7 @@ let free = 1e12;
   volumes: async () => [],
   setVolume: async () => null,
 };
-const {api, setActiveProfile} = require('../../src/api') as typeof import('../../src/api');
+const {api, setActiveProfile, ApiError} = require('../../src/api') as typeof import('../../src/api');
 const store = require('../../src/phone/offline/store') as typeof import('../../src/phone/offline/store');
 
 const film = {id: 'f1', title: 'Arrival', duration: 6900, subtitles: [{label: 'English', url: '/s.vtt'}]};
@@ -136,6 +136,23 @@ test('half of it is here and the server now makes another file: that half goes, 
   expect(here()).toMatchObject({state: 'saving', quality: '1080', error: null});
   store.removeOffline('f5', null);
 });
+
+test("the film's drive does not answer while the server makes the copy: it is asked again, and lands", async () => {
+  done = false;
+  const answers: (() => object)[] = [
+    () => { throw new ApiError(503, 'The drive this is on is not answering.'); },
+    () => ({state: 'ready', url: '/f.mp4', sizeBytes: 100}),
+  ];
+  Object.assign(api, {
+    offlineOptions: async () => ({options: [{quality: 'original', sizeBytes: 100}], audio: []}),
+    offlinePrepare: async () => ({state: 'working', progress: 0.1}),
+    offlineStatus: async () => answers.shift()!(),
+  });
+  expect(await store.saveOffline({...film, id: 'f7'}, best)).toBe('started');
+  expect(answers).toHaveLength(0);
+  expect(store.offlineFor('f7')).toMatchObject({state: 'saving'});
+  store.removeOffline('f7', null);
+}, 15000);
 
 test('Stop on one that was paused while the server was still making it: the server hears of it, and only then', async () => {
   const told: unknown[][] = [];

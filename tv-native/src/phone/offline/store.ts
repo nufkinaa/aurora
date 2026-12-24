@@ -500,7 +500,9 @@ async function drive(first: Saved, quiet = false): Promise<SaveResult> {
         misses = 0;
         put(it, {made: st.progress || 0});
       } catch (e) {
-        if ((e instanceof ApiError && e.status > 0) || ++misses >= 6) throw e;
+        // (503: the drive the film lies on does not answer just now; the copy goes on when it is back)
+        const status = e instanceof ApiError ? e.status : 0;
+        if (status !== 503 && (status > 0 || ++misses >= 6)) throw e;
       }
     }
     if (!alive()) return halt();
