@@ -561,9 +561,13 @@ test("rate limits (enforced by default): a normal visit is never refused, a hamm
   // reverse proxy every visitor shared it
   for (let i = 0; i < 45; i++) codes.push((await fetch(`${srv.url}/api/person/${encodeURIComponent(`Some Person ${i}`)}`, { headers: h })).status);
   assert.ok(!codes.includes(429), `normal use was refused: ${codes}`);
-  // a script: 400 X-Ray asks at once from one address (a LAN address: 4 x 60 allowed at once)
-  const many = await Promise.all(Array.from({ length: 400 }, (_, i) => fetch(`${srv.url}/api/xray?type=movie&imdbId=bad${i}`)));
-  const refused = many.filter((r) => r.status === 429);
+  // a script: 400 X-Ray asks at once from one address (a LAN address: 4 x 60 allowed at once), and again
+  // on a machine so busy that they took longer than the allowance to come back (80 a second)
+  let refused = [];
+  for (let k = 0; k < 6 && !refused.length; k++) {
+    const many = await Promise.all(Array.from({ length: 400 }, (_, i) => fetch(`${srv.url}/api/xray?type=movie&imdbId=bad${i}`)));
+    refused = many.filter((r) => r.status === 429);
+  }
   assert.ok(refused.length > 0, "the hammer was refused");
   assert.ok(Number(refused[0].headers.get("retry-after")) >= 1);
   const m = await api.adminGet("/api/admin/metrics");
