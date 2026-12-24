@@ -4,6 +4,10 @@ Shown inside the app under What's new. Newest first; one "## version — date"
 heading per release, plain bullets under it. Releases before 1.15.31 are in this
 file's git history.
 
+## 1.18.3 — 2026-12-24
+
+- **Scrolling is lighter on phones, tablets and older computers.** The night sky behind the pages stands still while you scroll. It used to slide along a little, and its few twinkling stars went on. On Home that was about a quarter of the graphics work.
+
 ## 1.18.2 — 2026-12-24
 
 For the server only. Nothing looks different.
