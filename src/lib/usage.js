@@ -124,7 +124,7 @@ const apply = (batch) => {
     } else if (ev.n === "net" && NET_TIERS.has(p.tier)) {
       bump(agg.net.tiers, p.tier);
       if (p.tier === "slow") bump(agg.net.byDevice, device);
-      if (typeof p.src === "string") bump(agg.net.sources, p.src.slice(0, 24));
+      if (typeof p.src === "string" && room(agg.net.sources, p.src.slice(0, 24))) bump(agg.net.sources, p.src.slice(0, 24));
       if (typeof p.kbps === "number" && p.kbps > 0 && p.kbps < 1e7) sample(agg.net.kbps, p.kbps);
       if (typeof p.rtt === "number" && p.rtt > 0 && p.rtt < 60000) sample(agg.net.rtt, p.rtt);
     } else if (ev.n === "perf" && typeof p.screen === "string" && PERF_SCREEN_RE.test(p.screen)) {
