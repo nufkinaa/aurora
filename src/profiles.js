@@ -131,6 +131,9 @@ const normUsername = (u) =>
 const normEmail = (e) => String(e || "").trim().toLowerCase().slice(0, 80);
 const validEmail = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e);
 
+// A name typed at the sign-in, as it is looked up (whether or not somebody has it).
+const normName = (name) => (validEmail(normEmail(name)) ? normEmail(name) : normUsername(name));
+
 const byUsername = (username) => {
   const u = normUsername(username);
   return (u && store.data.profiles.find((p) => p.username === u)) || null;
@@ -2186,6 +2189,7 @@ module.exports = {
   recordAccess,
   accessFor,
   gotInFrom,
+  normName,
   lastSeenBefore,
   update,
   setAvatarImage,

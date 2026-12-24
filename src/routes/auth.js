@@ -120,8 +120,9 @@ router.get("/api/me", (req, res) => {
 // its sign-in screen.
 const whose = (name) => profiles.byUsername(name) || profiles.byEmail(name);
 // Tries at one person count together, however the name is written: "dan", "Dan!", "d a n" and
-// his email all open the same profile.
-const nameKey = (name) => "u:" + (whose(name)?.id || String(name || "").trim().toLowerCase().slice(0, 80));
+// his email all open the same profile. (A name nobody has counts the same way: when the wait
+// comes must not tell the two apart.)
+const nameKey = (name) => "u:" + (whose(name)?.id || profiles.normName(name) || String(name || "").trim().slice(0, 80));
 router.post("/api/auth/login", async (req, res) => {
   const { username, password } = req.body || {};
   const ip = realtime.clientIp(req);

@@ -213,6 +213,21 @@ test("the same on the wall, for a password change and for a forgotten password",
   });
 });
 
+test("how the wait comes does not tell a name that exists from one that does not", async () => {
+  await withServer("closed", async (call) => {
+    await addProfile("p-dan", { username: "dan", email: "dan@example.test", password: "dans-pass" });
+    const tries = async (names) => {
+      const said = [];
+      for (const [i, username] of names.entries()) said.push((await call("POST", "/api/auth/login", { username, password: "x" }, from(`203.0.113.${i + 1}`))).status);
+      limit.fails.clear();
+      return said;
+    };
+    const ways = (n) => [...Array(10).fill(n), `${n}!`, n.toUpperCase(), ` ${n[0]} ${n.slice(1)}`];
+    assert.deepEqual(await tries(ways("dan")), await tries(ways("zed")));
+    assert.deepEqual(await tries(ways("dan@example.test").slice(0, 12)), await tries(ways("zed@example.test").slice(0, 12)));
+  });
+});
+
 test("an IPv6 line is one address, not 2^64; the home network's devices stay apart", async () => {
   await withServer("closed", async (call) => {
     const guess = async (ip, i) => (await call("POST", "/api/auth/login", { username: `nobody${i}`, password: "x" }, from(ip))).status;
