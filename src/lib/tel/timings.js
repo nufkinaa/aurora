@@ -12,9 +12,9 @@
 // Bounded: 3000 histograms; the four newest versions per app; a histogram nobody
 // added to for 45 days is dropped.
 "use strict";
-const fs = require("fs");
 const { TIMINGS, DIM_RE, DEVICES, NET_TIERS } = require("./vocab");
 const { cmpVer } = require("./errors");
+const saver = require("./saver");
 
 const RATIO = 1.15;
 const BUCKETS = 140;
@@ -30,9 +30,7 @@ const bucketOf = (ms) => (ms <= 1 ? 0 : Math.min(BUCKETS - 1, Math.ceil(Math.log
 const valueOf = (b) => (b <= 0 ? 1 : Math.round(Math.pow(RATIO, b - 0.5) * 10) / 10);
 
 let hists = {}; // key -> { n, sum, min, max, at, b: { bucket: count } }
-let file = null;
-let saveTimer = null;
-let dirty = false;
+const saved = saver({ what: "timings", everyMs: SAVE_EVERY_MS, body: () => ({ v: 1, hists }) });
 
 const keyOf = (metric, app, v, device, net, dim) => `${metric}|${app}|${v}|${device}|${net}|${dim}`;
 const parseKey = (k) => { const [metric, app, v, device, net, ...rest] = k.split("|"); return { metric, app, v, device, net, dim: rest.join("|") }; };
@@ -51,7 +49,7 @@ const add = (key, ms, now) => {
   h.at = now;
   const b = bucketOf(ms);
   h.b[b] = (h.b[b] || 0) + 1;
-  dirty = true;
+  saved.changed();
   return true;
 };
 
@@ -72,7 +70,7 @@ const observe = (metric, ms, dim, who, now = Date.now()) => {
   const net = NET_TIERS.has(who.net) ? who.net : "-";
   const v = /^[A-Za-z0-9._-]{1,16}$/.test(String(who.v || "")) ? String(who.v) : "?";
   const ok = add(keyOf(metric, app, v, device, net, d), Math.round(ms), now);
-  if (ok) schedule();
+  if (ok) saved.soon();
   return ok;
 };
 
@@ -225,63 +223,30 @@ const prune = (now = Date.now(), hard = false) => {
   const byApp = {};
   for (const k of Object.keys(hists)) {
     const p = parseKey(k);
-    if (now - hists[k].at > KEEP_MS) { delete hists[k]; dirty = true; continue; }
+    if (now - hists[k].at > KEEP_MS) { delete hists[k]; saved.changed(); continue; }
     (byApp[p.app] = byApp[p.app] || new Set()).add(p.v);
   }
   for (const [app, set] of Object.entries(byApp)) {
     const keep = new Set([...set].sort((a, b) => cmpVer(b, a)).slice(0, KEEP_VERSIONS));
-    for (const k of Object.keys(hists)) { const p = parseKey(k); if (p.app === app && !keep.has(p.v)) { delete hists[k]; dirty = true; } }
+    for (const k of Object.keys(hists)) { const p = parseKey(k); if (p.app === app && !keep.has(p.v)) { delete hists[k]; saved.changed(); } }
   }
   if (hard && Object.keys(hists).length >= MAX_KEYS) {
     // still full: the thinnest histograms make room
     const keys = Object.keys(hists).sort((a, b) => hists[a].n - hists[b].n || hists[a].at - hists[b].at);
     for (const k of keys.slice(0, Math.ceil(MAX_KEYS / 10))) delete hists[k];
-    dirty = true;
+    saved.changed();
   }
 };
 
-const schedule = () => {
-  if (!file || saveTimer) return;
-  saveTimer = setTimeout(saveSoon, SAVE_EVERY_MS);
-  saveTimer.unref?.();
-};
-// The timer's write goes off the loop (lib/jsonstore.js FileWriter); saveNow, on
-// shutdown, writes at once, overtaking one under way.
-let writer = null;
-const writerFor = () => (writer && writer.file === file ? writer : (writer = new (require("../jsonstore").FileWriter)(file, { durable: false })));
-const saveSoon = () => {
-  saveTimer = null;
-  if (!file || !dirty) return;
-  dirty = false;
-  writerFor().write(JSON.stringify({ v: 1, hists })).catch((e) => {
-    dirty = true;
-    console.warn("[telemetry] could not save the timings:", e && e.message);
-  });
-};
-const saveNow = () => {
-  if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
-  if (!file || (!dirty && !(writer && writer.inflight))) return;
-  dirty = false;
-  try {
-    writerFor().writeSync(JSON.stringify({ v: 1, hists }));
-  } catch (e) {
-    console.warn("[telemetry] could not save the timings:", e && e.message);
-  }
-};
 const boot = (filePath, now = Date.now()) => {
-  file = filePath || null;
-  hists = {};
-  if (!file) return;
-  try {
-    const raw = JSON.parse(fs.readFileSync(file, "utf8"));
-    if (raw && raw.v === 1 && raw.hists && typeof raw.hists === "object") hists = raw.hists;
-  } catch {}
+  const raw = saved.open(filePath);
+  hists = raw && raw.hists && typeof raw.hists === "object" ? raw.hists : {};
   prune(now);
 };
-const _reset = () => { hists = {}; file = null; dirty = false; if (saveTimer) clearTimeout(saveTimer); saveTimer = null; };
+const _reset = () => { hists = {}; saved.reset(); };
 
 module.exports = {
-  observe, record, summary, text, middleware, downloadStarted, downloadDone, prune, boot, saveNow, _reset,
+  observe, record, summary, text, middleware, downloadStarted, downloadDone, prune, boot, saveNow: saved.now, _reset,
   LIMITS: { RATIO, BUCKETS, MAX_KEYS, KEEP_VERSIONS, KEEP_MS, MAX_PER_BATCH },
   _internals: { valueOf, pct, merge, keyOf, get hists() { return hists; } },
 };

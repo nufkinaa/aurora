@@ -7,7 +7,7 @@ const realtime = require("../realtime");
 const telemetry = require("../telemetry");
 const authz = require("../lib/authz");
 const authlimit = require("../lib/authlimit");
-const { deviceWord } = require("../lib/util");
+const { deviceWord, allWordsOf: norm } = require("../lib/util");
 const { viewerOf } = require("../lib/viewer");
 const { wallOf } = require("../lib/wallclock");
 
@@ -1022,8 +1022,6 @@ router.get("/api/profiles/:id/wrapped", gate, (req, res) => {
   // genres: match the watched titles against the library, weight by seconds. A title
   // no longer on disk falls back to what the metadata cache knows about that name
   // (media/online.js).
-  // (\p{L}, not a-z: otherwise every Hebrew title folds to "" and so to each other)
-  const norm = (s) => String(s || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
   const online = require("../media/online");
   const cached = (name) => online.get("show", name) || online.get("movie", name);
   const libOf = new Map();

@@ -12,6 +12,7 @@ const router = express.Router();
 // Imports that have to stay inside functions (circular), asked for once
 // instead of on every call — lib/lazy.js has the why.
 const lazy = require("../lib/lazy");
+const { rangeReader } = require("../lib/util");
 const { awake } = require("../lib/awake");
 const configLib = lazy(require, "../config");
 const admissionLib = lazy(require, "../lib/admission");
@@ -498,20 +499,11 @@ const segVersion = (st) => `${Math.floor(st.mtimeMs).toString(36)}-b`;
 const jitDir = (key, v, fmt, audio, tag, cut) => path.join(configLib().CACHE_DIR, "jit", ladder.dirName(key, v, fmt, audio, tag) + (cut ? `-${cut}` : ""));
 
 // The file's segment table (cached by jit; read from the file when it is not).
-// (the index is read with async reads: on a sleeping hard disk a read of
-// the cues at the far end of a film is a seek, and it used to be a
-// synchronous one on the event loop)
 const libraryTable = async (entry, key, size) => {
   const cached = await jit.tableFor(key, null, 0).catch(() => null);
   if (cached) return cached;
   const fh = await fs.promises.open(entry.path, "r");
-  const readRange = async (start, len) => {
-    const b = Buffer.alloc(len);
-    const { bytesRead } = await fh.read(b, 0, len, start);
-    void bytesRead; // (a short read leaves zeros, as the synchronous read did)
-    return b;
-  };
-  return jit.tableFor(key, readRange, size, { mp4: true }).finally(() => fh.close().catch(() => {}));
+  return jit.tableFor(key, rangeReader(fh), size, { mp4: true }).finally(() => fh.close().catch(() => {}));
 };
 
 // THE START HINT. A player that is about to start says so on its first

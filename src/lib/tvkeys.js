@@ -14,6 +14,7 @@
 
 const fs = require("fs");
 const lazy = require("./lazy");
+const { rangeReader } = require("./util");
 const { parseMkvIndex } = require("../media/mkvindex");
 const { parseMp4Index } = require("../media/mp4index");
 const faststart = require("../media/faststart");
@@ -30,11 +31,7 @@ const cache = new Map(); // path|size|mtime -> Promise<{ keys, offs, index, mp4,
 const readIndex = async (filePath, size) => {
   const fh = await fs.promises.open(filePath, "r");
   try {
-    const readRange = async (start, len) => {
-      const b = Buffer.alloc(len);
-      await fh.read(b, 0, len, start);
-      return b;
-    };
+    const readRange = rangeReader(fh);
     let index = await parseMkvIndex(readRange, size);
     const mp4 = !index && /\.(mp4|m4v|mov)$/i.test(filePath);
     if (mp4) index = await parseMp4Index(readRange, size);

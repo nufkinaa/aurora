@@ -3,8 +3,7 @@
 // profile for CACHE_MS, so a visit to Home never scans the history.
 "use strict";
 const { wallOf } = require("../wallclock");
-// (\p{L}, not a-z: otherwise every Hebrew title folds to "" and so to each other)
-const norm = (s) => String(s || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+const { allWordsOf: norm } = require("../util");
 
 const DAY = 86400000;
 const CACHE_MS = 5 * 60 * 1000;
