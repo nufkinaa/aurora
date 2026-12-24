@@ -66,6 +66,7 @@ const lists = () => {
     every("'").map(([f, l]) => `  ${l.replace(/^{ | }$/g, (m) => m.trim()).replace(/}$/, `, art: require('./assets/faces/${f.name}.webp'), small: require('./assets/faces/${f.name}_s.webp'), shut: require('./assets/faces/${f.name}_b.webp')}`)},`).join("\n") + "\n];\n");
 };
 
+const MOST = 110 * 1024; // of one face, its three pictures together
 const build = async () => {
   const web = path.join(ROOT, "public", "faces");
   const app = path.join(ROOT, "tv-native", "src", "assets", "faces");
@@ -79,8 +80,8 @@ const build = async () => {
   };
   // Webp with a clear ground: a page's screenshot cannot be that, a canvas can. With `open`, only what the
   // blink changes stays (the lids go over the face as it is): a tenth of the bytes.
-  const webp = async (name, png, open = null) => {
-    const [out, bare] = await page.evaluate(async ([png, open]) => {
+  const webp = async (name, png, open = null, q = 0.82) => {
+    const [out, bare] = await page.evaluate(async ([png, open, q]) => {
       const pixels = async (b64) => {
         const img = new Image();
         img.src = `data:image/png;base64,${b64}`;
@@ -107,19 +108,24 @@ const build = async () => {
           for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) near[Math.min(w * h - 1, Math.max(0, i + y * w + x))] = 1;
         }
         for (let i = 0; i < w * h; i++) if (!near[i]) a.d.data[i * 4 + 3] = 0;
-        a.g.putImageData(a.d, 0, 0);
       }
-      return [a.c.toDataURL("image/webp", 0.82).split(",")[1], bare];
-    }, [png, open]);
+      // How clear a point is, webp keeps exactly, and grain in it weighs more than the drawing: steps of four are not seen.
+      const step = q > 0.75 ? 4 : 8;
+      for (let k = 3; k < a.d.data.length; k += 4) a.d.data[k] = Math.min(255, Math.round(a.d.data[k] / step) * step);
+      a.g.putImageData(a.d, 0, 0);
+      return [a.c.toDataURL("image/webp", q).split(",")[1], bare];
+    }, [png, open, q]);
     if (bare > 20) console.log(`${name}: ${bare} points of the open eyes lie outside the face, a lid cannot cover them`);
-    const buf = Buffer.from(out, "base64");
-    bytes += buf.length;
-    return buf;
+    return Buffer.from(out, "base64");
   };
   await shot(NAMES[0], false, 384); // (a browser's first picture comes out a hair different from its later ones)
   for (const name of NAMES) {
     const open = await shot(name, false, 384);
     const files = { "": await webp(name, open), s: await webp(name, await shot(name, false, 128)), b: await webp(name, await shot(name, true, 384), open) };
+    // A face that is still too heavy is written coarser, until its three pictures together are light enough.
+    const all = () => Object.values(files).reduce((n, buf) => n + buf.length, 0);
+    for (let q = 0.76; all() > MOST && q > 0.5; q -= 0.06) files[""] = await webp(name, open, null, q);
+    bytes += all();
     for (const [k, buf] of Object.entries(files)) {
       fs.writeFileSync(path.join(web, `${name}${k && `-${k}`}.webp`), buf);
       fs.writeFileSync(path.join(app, `${name}${k && `_${k}`}.webp`), buf);
