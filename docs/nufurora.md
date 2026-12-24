@@ -48,7 +48,15 @@ It refuses to touch a folder with local commits or files changed by hand, and
 needs the admin password to see who is watching (read from `.env` or
 `config.json`, sent only to `127.0.0.1`).
 
-**Install**
+**Install, without root** (the account's own systemd; what nufurora.com uses)
+
+```bash
+bash deploy/linux/install-user.sh updates            # on; every ten minutes
+systemctl --user disable --now aurora-update.timer   # pause
+systemctl --user start aurora-update.service         # one run now
+```
+
+**Install, for the whole machine**
 
 ```bash
 sudo cp deploy/linux/aurora-update.service deploy/linux/aurora-update.timer /etc/systemd/system/

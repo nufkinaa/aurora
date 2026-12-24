@@ -10,6 +10,7 @@ server's own set-up is in [nufurora.md](nufurora.md).
 | --- | --- | --- |
 | Windows PC | `powershell -ExecutionPolicy Bypass -File deploy\windows\install-keeper-task.ps1` from an elevated PowerShell, stop the server that is running now, `Start-ScheduledTask Aurora` | It starts with Windows and restarts itself |
 | Linux server | copy `deploy/linux/aurora.service` to `/etc/systemd/system/`, edit its three marked lines, `sudo systemctl daemon-reload && sudo systemctl enable --now aurora` | It starts at boot and restarts itself |
+| Linux, without root | `bash deploy/linux/install-user.sh keeper`, stop the server that is running now, `systemctl --user start aurora` | The same, as a service of the account (`loginctl enable-linger` once, so that it starts at boot) |
 | pm2 | `pm2 start ecosystem.config.js && pm2 save` | pm2 restarts it when it dies, but not when it hangs. After a change to `ecosystem.config.js`: `pm2 delete aurora` first, a restart keeps the old settings |
 | Just trying it | `start-aurora.cmd`, or `node scripts/keeper.js` | It restarts itself, but not after a reboot |
 
@@ -43,15 +44,17 @@ page), anything else is a crash.
   `AURORA_SUPERVISED=1`.
 - In the Aurora folder: `node scripts/keeper.js --status`, `--restart`, `--stop`.
   Stopping the keeper stops Aurora.
-- Linux: `sudo systemctl restart aurora`, `journalctl -u aurora -f`.
+- Linux: `sudo systemctl restart aurora`, `journalctl -u aurora -f`; without root
+  `systemctl --user restart aurora`, `journalctl --user -u aurora -f`.
 
 **Windows**: `-When Startup` on the installer starts Aurora before anyone signs
 in, but then network drives are not available. "End" in Task Scheduler kills
 the server at once; prefer `node scripts\keeper.js --stop`. Remove the task with
 `deploy\windows\uninstall-keeper-task.ps1`.
 
-**From pm2 to systemd**: `pm2 delete aurora && pm2 save` first, so two servers do
-not fight over the port.
+**From pm2 to systemd**: `pm2 delete aurora && pm2 save --force` first, so two servers do
+not fight over the port (`--force`: pm2 does not save an empty list otherwise, and would
+start the old one at the next boot).
 
 **pm2 started at boot** (`pm2 startup`): its service needs `OOMPolicy=continue` under
 `[Service]` (`sudo systemctl edit pm2-<user>`; `aurora.service` has it). Otherwise
