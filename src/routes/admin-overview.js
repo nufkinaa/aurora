@@ -97,10 +97,18 @@ const marksOf = (ids = null) => {
 const sizeOf = (list) => list.reduce((n, x) => n + (x.sizeBytes || 0), 0);
 const most = (list, k) => list.reduce((n, e) => Math.max(n, e[k] || 0), 0);
 const episodesOf = (s) => s.seasons.flatMap((x) => x.episodes);
+// Missing parts of its file, in words (media/filecheck.js), or null: of a film with several files
+// the one that has them; of a show how many episodes.
+const brokenIn = (id) => require("../media/filecheck").whereIn(id);
+const brokenOf = (ids) => ids.map(brokenIn).find(Boolean) || null;
+const brokenEpisodes = (eps) => {
+  const bad = eps.filter((e) => brokenIn(e.id));
+  return bad.length ? `${bad.length === 1 ? `S${bad[0].season} E${bad[0].episode} has` : `${bad.length} episodes have`} broken parts.` : null;
+};
 const pinsNow = () => require("../media/untouched")._internals.data().pins || {};
 const filmLine = (m, marks, pins) => ({
   id: m.id, kind: "movie", title: m.title, year: m.year || null, cover: m.cover || null, sizeBytes: m.sizeBytes || 0, addedAt: m.addedAt || 0,
-  ...marks(m.id), keep: !!pins[m.id],
+  ...marks(m.id), keep: !!pins[m.id], broken: brokenOf([m.id, ...(m.copies || [])]),
 });
 const showLine = (s, marks, pins) => {
   const eps = episodesOf(s);
@@ -109,7 +117,7 @@ const showLine = (s, marks, pins) => {
     id: s.id, kind: "show", title: s.title, year: null, cover: s.cover || null, sizeBytes: sizeOf(eps),
     addedAt: Math.max(s.addedAt || 0, most(eps, "addedAt")), episodes: eps.length, seasons: s.seasons.length,
     watched: most(seen, "watched"), midway: most(seen, "midway"), lastWatched: most(seen, "lastWatched"),
-    playing: seen.some((e) => e.playing), keep: !!pins[s.id],
+    playing: seen.some((e) => e.playing), keep: !!pins[s.id], broken: brokenEpisodes(eps),
   };
 };
 // (what is 0, false or not known goes unsaid: thousands of lines over a far line)
@@ -188,7 +196,7 @@ router.get("/api/admin/titles/:id", answer(async (req) => {
       sizeBytes: sizeOf(s.episodes),
       episodes: s.episodes.map((e) => {
         const { watched, midway, playing } = marks(e.id);
-        return { id: e.id, season: e.season, episode: e.episode, title: e.title, quality: qualityOf(e), sizeBytes: e.sizeBytes || 0, watched, midway, playing };
+        return { id: e.id, season: e.season, episode: e.episode, title: e.title, quality: qualityOf(e), sizeBytes: e.sizeBytes || 0, watched, midway, playing, broken: brokenIn(e.id) };
       }),
     })),
     watchers: watchersOf(eps.map((e) => [e.id, `S${e.season} E${e.episode}`])),

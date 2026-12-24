@@ -15,7 +15,7 @@ const copiesView = (t) => t.copies.map((g) => section(g.season ? `Two copies of 
 
 const episodeRow = (t, e) => row({
   k: e.id, name: h`${e.episode}. ${nm(e.title || "Episode")}`,
-  note: `${e.playing ? "Being watched now" : e.watched ? `${n(e.watched, "person", "people")} watched it` : e.midway ? "Somebody is in the middle" : "Nobody watched it"}, ${bytes(e.sizeBytes)}`,
+  note: `${e.playing ? "Being watched now" : e.watched ? `${n(e.watched, "person", "people")} watched it` : e.midway ? "Somebody is in the middle" : "Nobody watched it"}, ${bytes(e.sizeBytes)}${e.broken ? `. ${e.broken}` : ""}`,
   act: btn("episode", "Delete", { id: e.id, cls: "small quiet", off: e.playing, name: `${t.title} S${e.season} E${e.episode}` }),
 });
 const seasonsView = (t) => h`<section data-k="episodes"><header><h2>Episodes</h2></header>${t.list.map((x) => h`<details data-k="s${x.season}"${raw(t.list.length === 1 ? " open" : "")}>
@@ -25,6 +25,7 @@ const seasonsView = (t) => h`<section data-k="episodes"><header><h2>Episodes</h2
 const view = (t) => h`<div class="two flip"><div data-k="facts">
   <p class="lead" data-k="lead">${[t.year, t.kind === "show" ? `${n(t.seasons, "season")}, ${n(t.episodes, "episode")}` : t.quality, bytes(t.sizeBytes), `added ${ago(t.addedAt)}`].filter(Boolean).join(", ")}${t.playing ? ". Somebody is watching it now" : ""}</p>
   ${t.fileName ? h`<p class="still" data-k="file">${nm(t.fileName)}</p>` : ""}
+  ${t.broken ? h`<div class="rows" data-k="broken">${row({ ic: "warn", name: "Broken parts", note: `${t.broken} A fresh copy helps.` })}</div>` : ""}
   <div class="rows" data-k="keep">
     ${row({ ic: "wish", name: "Always keep it", note: "Never offered when you make room.", act: toggle("keep", t.keep, "Always keep it") })}
     ${row({ ic: "bin", name: t.kind === "show" ? "Delete the whole show" : "Delete this movie", note: t.playing ? "Not while somebody is watching it." : `Gives back ${bytes(t.sizeBytes)}.`, act: btn("remove", "Delete", { cls: "small quiet red", off: t.playing }) })}</div></div>

@@ -1621,6 +1621,7 @@ module.exports = {
   boot,
   libraryReady,
   walkedStat,
+  allVideoPaths,
   rootFolders,
   rootDev,
   withLastWalk,

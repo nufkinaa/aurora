@@ -63,6 +63,7 @@ An unknown key or a bad value never stops the server: it uses the default and sa
 | `backupKeep` | 7 daily, 4 weekly, 3 monthly | how many are kept |
 | `health` | on | alert thresholds (`diskWarnGb`, `backupMaxAgeHours` …), or `false` for no alerts |
 | `healthPingUrl` | none | an address called every five minutes; a service there alerts when the calls stop |
+| `fileCheck` | `true` | looks through every video file once for missing parts, in the quiet hours and while nobody watches (`src/media/filecheck.js`). `false` for a library on a drive that pays for what is read |
 | `healer` | on | `{ "autoRepair": false }` for no automatic repairs, `{ "off": ["rescan"] }` for single ones, `{ "ai": true }` to have new errors explained |
 | `rateLimits` | `"enforce"` | per-device limits on the costly requests: `enforce`, `log` or `off` |
 | `powerProfile` | `"auto"` | `low` trims background work on a small machine; `normal` never does |

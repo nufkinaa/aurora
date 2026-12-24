@@ -72,7 +72,7 @@ const checksView = (d) => {
   const damaged = d.stores.stores.filter((x) => x.safeMode);
   const news = d.stores.recoveries.filter((r) => !r.safeMode && !r.acknowledged);
   const config = ((d.metrics && d.metrics.checks && d.metrics.checks.checks) || []).find((c) => c.id === "config");
-  const minor = [...sum.minor.filter((m) => !bad.some((c) => c.name === m.title)), ...((config && config.problems) || []).map((p) => ({ id: `config-${p.key}`, title: "A line in config.json does nothing", why: p.message }))];
+  const minor = [...sum.minor.filter((m) => !bad.some((c) => `healer:${c.id}` === m.id)), ...((config && config.problems) || []).map((p) => ({ id: `config-${p.key}`, title: "A line in config.json does nothing", why: p.message }))];
   const fixes = (d.healer.repairs || []).slice(0, 12);
   const { delivery } = d.alerts;
   return h`<div class="room" data-k="fact"><p class="fact">${bad.length ? `${n(bad.length, "thing")} to look at` : last ? "Everything is fine" : "Checking for the first time"}</p>

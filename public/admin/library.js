@@ -18,6 +18,7 @@ const about = (t) => {
       : t.midway ? "somebody is in the middle of it" : `nobody watched it, added ${ago(t.addedAt)}`;
   return `${t.kind === "show" ? n(t.episodes, "episode") : t.year || "Movie"}, ${seen}`;
 };
+const brokenRow = (t) => row({ k: `broken-${t.id}`, to: `library/title/${t.id}`, lead: cover(t.cover), name: nm(t.title), note: t.broken });
 const titleRow = (t) => row({ to: `library/title/${t.id}`, lead: cover(t.cover), name: nm(t.title), note: about(t), value: bytes(t.sizeBytes) });
 
 export const roomLeft = (f) => {
@@ -40,12 +41,14 @@ const view = (d, s) => {
   const now = jobs.filter(underway);
   const asks = open(jobs.filter((j) => j.status === "pending"));
   const failed = jobs.filter((j) => j.status === "error" && Date.now() - new Date(j.resolvedAt || j.at) < 3 * 86400e3).length;
+  const broken = d.titles.filter((t) => t.broken);
   const spare = f ? canGo(f).reduce((a, r) => a + size(r), 0) : 0;
   return h`<div class="two flip">
     <div data-k="room">
       <div data-k="fact" class="room">${d.left ? roomLeft(d.left) : h`<p class="fact">&nbsp;</p><i class="gauge"></i><p class="still">&nbsp;</p>`}</div>
       ${spare ? h`<div class="rows desk" data-k="spare">${row({ to: "library/room", ic: "bin", name: `${bytes(spare)} could go`, note: "Watched, doubled or never touched" })}</div>` : ""}
       ${tiles("library", { "library/room": spare ? `${bytes(spare)} could go` : "" })}
+      ${broken.length ? section("Broken parts", h`<p class="still">Aurora looked through the files at night. A fresh copy helps.</p><div class="rows">${broken.slice(0, 20).map(brokenRow)}</div>`) : ""}
       ${section("Downloads", h`<div class="rows">${asks.map(downloadRow)}${now.slice(0, 4).map(jobRow)}
         ${row({ to: "library/downloads", ic: "down", name: !d.jobs ? "All downloads" : now.length > 4 ? `All ${now.length} on the way` : now.length || asks.length ? "All downloads" : "Nothing is downloading", note: failed ? `${n(failed, "download")} failed lately` : now.length || asks.length ? "" : "See what came before" })}</div>`)}
     </div>

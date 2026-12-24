@@ -58,6 +58,7 @@ const SCHEMA = {
   downloadHealth: [T.objOrNull, "the built-in stall rules (docs/downloads.md)"],
   downloadPriority: [T.objOrNull, "the built-in priority and pre-empting rules (docs/downloads.md)"],
   overnight: [T.objOrNull, "the overnight preparation's built-in clock (media/overnightplan.js TIMING)"],
+  fileCheck: [T.bool, "true"],
   downloadEngine: [T.objOrNull, "aria2's options as Aurora sets them (docs/downloads.md)"],
   notifications: [(v) => {
     if (!isObj(v)) return "must be an object { … }";
