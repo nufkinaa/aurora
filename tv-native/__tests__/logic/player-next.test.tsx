@@ -184,6 +184,7 @@ describe('the episodes beside the film', () => {
     mockServer.stateKept = {progress: {e3: at(1000)}};
     mockServer.state = () => new Promise(r => setTimeout(() => r({progress: {e3: at(3000)}}), 1000));
     await key('down');
+    await press('Episodes');
     expect(rows()).toEqual(['Name 3, episode 3', 'Name 4, episode 4, you are watching this one', 'Name 5, episode 5']);
     await wait(1100);
     expect(rows()[0]).toBe('Name 3, episode 3, watched');
@@ -194,6 +195,7 @@ describe('the episodes beside the film', () => {
     await open(episode);
     await start();
     await key('down');
+    await press('Episodes');
     await wait(100);
     expect(rows()).toEqual(['Name 3, episode 3, watched', 'Name 4, episode 4, you are watching this one', 'Name 5, episode 5']);
   });
@@ -204,6 +206,7 @@ describe('the episodes beside the film', () => {
     await open({...episode, id: 'e4b'}, {}, (id: string) => (id === 's1' ? twice : {...episode, id}));
     await start();
     await key('down');
+    await press('Episodes');
     await wait(100);
     expect(rows()).toEqual(['Name 3, episode 3', 'Name 4, episode 4, you are watching this one', 'Name 5, episode 5']);
     await press('Name 5');

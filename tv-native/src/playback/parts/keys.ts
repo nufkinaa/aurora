@@ -1,6 +1,7 @@
 // The remote. On a clean picture: LEFT and RIGHT move through the film, OK pauses, UP opens the subtitles
-// and the sound, DOWN the episodes. With the bar up the arrows move the marker only while it holds
-// focus: the arrow also moves the focus, and that cannot be stopped, so anywhere else it would do both.
+// and the sound, DOWN brings the bar, on its time line (never the episodes: they are a button in it).
+// With the bar up the arrows move the marker only while it holds focus: the arrow also moves the focus,
+// and that cannot be stopped, so anywhere else it would do both.
 import {useEffect, useRef} from 'react';
 import {BackHandler, useTVEventHandler} from 'react-native';
 import {acceptTvEvent, noteKey, pressMovedFocus} from '../../focus';
@@ -8,7 +9,6 @@ import {overlayOpen} from '../../overlay';
 import {nextHost, party} from '../../party';
 import {backAction} from '../../playerRules';
 import {PHONE, Session} from '../session';
-import {hasEpisodes} from './label';
 
 const LEAVE_AGAIN_MS = 6000;
 
@@ -58,7 +58,6 @@ export const useKeys = (p: Session) => {
       // (up or down to such a button, or back from it)
       if (!PHONE && (t === 'up' || t === 'down') && pressMovedFocus()) return;
       if (t === 'up' && !PHONE) return p.open('sound');
-      if (t === 'down' && !PHONE && hasEpisodes(p)) return p.open('episodes');
       return p.show();
     }
     if (p.zone === 'skip' && (t === 'left' || t === 'right')) return move(t === 'right' ? 1 : -1);
