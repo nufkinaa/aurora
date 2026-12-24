@@ -35,6 +35,10 @@ interface NativeProps extends ViewProps {
   // Two lines over the picture's foot. (`sub` may hold two of its own.)
   title?: string;
   sub?: string;
+  // An episode: a word over its name, in the watched line's light ("You're here"); and a disc at the
+  // foot's end: its file is on the server.
+  mine?: string;
+  here?: CT.WithDefault<boolean, false>;
   // How far through, 0 to 100; -1 = no bar.
   pct?: CT.WithDefault<CT.Int32, -1>;
   // Continue Watching: a point of light where they are, and a long name takes two lines.

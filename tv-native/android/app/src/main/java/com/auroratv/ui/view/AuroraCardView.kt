@@ -52,6 +52,8 @@ class AuroraCardView(context: Context) : View(context) {
 
   var title = ""
   var sub = ""
+  var mine = ""
+  var here = false
   var pct = -1
   var going = false
   var tileTitle = ""
@@ -112,8 +114,8 @@ class AuroraCardView(context: Context) : View(context) {
       appliedBlur = blurUri
       submitBlur()
     }
-    words = CardContent(title, sub, pct, going = going)
-    tileWords = CardContent(pct = pct, tile = tileTitle, going = going)
+    words = CardContent(title, sub, pct, going = going, mine = mine, here = here)
+    tileWords = CardContent(pct = pct, tile = tileTitle, going = going, here = here)
     invalidate()
   }
 
@@ -278,9 +280,9 @@ class AuroraCardView(context: Context) : View(context) {
       if (blurShown) blurHolder?.topLevelDrawable?.let { it.setBounds(0, 0, w, h); it.draw(canvas) }
       if (loaded) pictureHolder.topLevelDrawable?.let { it.setBounds(0, 0, w, h); it.draw(canvas) }
       if (shade != null) {
-        // it reaches further up behind a name of two lines
+        // it reaches further up behind a name of two lines, or one with a word over it
         if (h > w && words.title.isNotEmpty()) rect.top = -0.25f * h
-        else if (CardWords.isTall(words, w)) rect.top = -0.55f * h
+        else if (words.mine.isNotEmpty() || CardWords.isTall(words, w)) rect.top = -0.55f * h
         canvas.drawBitmap(shade, null, rect, AuroraImages.BITMAP_PAINT)
         rect.top = 0f
       }

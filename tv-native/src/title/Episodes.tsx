@@ -39,6 +39,8 @@ const EpisodeCard = React.memo(function EpisodeCard({
   sub,
   share,
   waits,
+  here,
+  mine,
   page,
   onPlay,
   onMore,
@@ -46,7 +48,7 @@ const EpisodeCard = React.memo(function EpisodeCard({
   ref,
   focus,
   onFocus,
-}: Pick<EpCard, 'ep' | 'title' | 'sub' | 'share' | 'waits'> & CardProps & {page: {current: TitlePage}; onPlay: (ep: Ep) => void; onMore: (ep: Ep) => void}) {
+}: Pick<EpCard, 'ep' | 'title' | 'sub' | 'share' | 'waits' | 'here' | 'mine'> & CardProps & {page: {current: TitlePage}; onPlay: (ep: Ep) => void; onMore: (ep: Ep) => void}) {
   const {src, sized, backup} = stillOf(page.current.t, ep);
   return (
     <Focusable
@@ -57,7 +59,7 @@ const EpisodeCard = React.memo(function EpisodeCard({
       ref={ref}
       hasTVPreferredFocus={focus}
       edgeLeft={!index}
-      accessibilityLabel={[title, sub].filter(Boolean).join(', ')}
+      accessibilityLabel={[mine, title, sub, here && 'downloaded'].filter(Boolean).join(', ')}
       onPress={() => onPlay(ep)}
       onLongPress={waits ? undefined : () => onMore(ep)}
       onFocusChange={f => f && onFocus(index)}
@@ -72,8 +74,10 @@ const EpisodeCard = React.memo(function EpisodeCard({
         backupSized
         title={title}
         sub={sub || undefined}
+        mine={mine || undefined}
+        here={here}
         pct={share == null ? undefined : Math.round(share * 100)}
-        tileTitle={[title, sub].filter(Boolean).join('\n')}
+        tileTitle={[mine, title, sub].filter(Boolean).join('\n')}
       />
     </Focusable>
   );
@@ -159,7 +163,7 @@ export default function Episodes({
   const render = useCallback(
     (c: Card, p: CardProps) => {
       // (one that is not out yet has nothing to mark and nothing to get)
-      if (!isFold(c)) return <EpisodeCard ep={c.ep} title={c.title} sub={c.sub} share={c.share} waits={c.waits && !c.seen} page={now} onPlay={play} onMore={more} {...p} />;
+      if (!isFold(c)) return <EpisodeCard ep={c.ep} title={c.title} sub={c.sub} share={c.share} waits={c.waits && !c.seen} here={c.here} mine={c.mine} page={now} onPlay={play} onMore={more} {...p} />;
       return (
         <Focusable
           uiId="detail.sources.fold"

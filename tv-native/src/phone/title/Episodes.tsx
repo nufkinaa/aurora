@@ -10,10 +10,11 @@ import {offlineAvailable, useOffline} from '../offline/store';
 import {useWishes, wishOf} from '../offline/wishes';
 import {IconBtn} from '../ui/Btn';
 import Icon from '../ui/Icon';
+import Lit from '../ui/Lit';
 import Tap from '../ui/Tap';
 import Track from '../ui/Track';
 import Words from '../ui/Words';
-import {colors, radius, size, space, type} from '../theme';
+import {colors, radius, ramp, size, space, type} from '../theme';
 import {seasonName} from './More';
 
 const PIC = {w: 128, h: 72};
@@ -65,12 +66,13 @@ function Sub({imdbId, ep, sub, coming}: {imdbId: string | null; ep: Ep; sub: str
 type Props = {card: EpCard; imdbId: string | null; first?: boolean; onPlay: (ep: Ep) => void; onMenu: (ep: Ep) => void};
 export const Episode = memo(
   function Episode({card, imdbId, first, onPlay, onMenu}: Props) {
-    const {ep, title, sub, share, seen, waits, away, coming} = card;
+    const {ep, title, sub, share, seen, waits, away, coming, here, mine} = card;
     const menu = () => onMenu(ep);
     const line = (
       <View style={[s.line, waits && s.lineEnd]}>
         {seen ? <Icon name="check" size={16} color={colors.good} /> : null}
         {waits ? <Text style={type.small}>{sub}</Text> : <Sub imdbId={imdbId} ep={ep} sub={sub} coming={!!coming} />}
+        {here && !waits ? <Icon name="downloaded" size={17} color={colors.accent} /> : null}
       </View>
     );
     return (
@@ -85,20 +87,21 @@ export const Episode = memo(
           delayLongPress={420}
           accessibilityRole="button"
           accessibilityState={{disabled: waits}}
-          accessibilityLabel={`${title}${sub ? `, ${sub}` : ''}`}
+          accessibilityLabel={[mine, title, sub, here && !waits && 'downloaded'].filter(Boolean).join(', ')}
           accessibilityActions={waits ? undefined : MENU}
           onAccessibilityAction={menu}
           style={[s.go, waits && s.waits]}>
           {waits ? null : (
-            <View style={s.pic}>
-              <View style={[StyleSheet.absoluteFill, (seen || away) && s.past]}>
+            <View style={[s.pic, mine && s.lit]}>
+              <View style={[StyleSheet.absoluteFill, (seen || away) && s.past, mine && s.inside]}>
                 <Still ep={ep} />
               </View>
-              <View style={[StyleSheet.absoluteFill, s.rim]} />
+              {mine ? null : <View style={[StyleSheet.absoluteFill, s.rim]} />}
               {share !== null && share > 0 ? <Track share={share} style={s.track} /> : null}
             </View>
           )}
           <View style={s.say}>
+            {mine ? <Lit style={s.mine}>{mine}</Lit> : null}
             <Text style={[type.name, s.name, (seen || waits || away) && s.dim]} numberOfLines={2}>
               {title}
             </Text>
@@ -122,6 +125,7 @@ export const Episode = memo(
     a.card.waits === b.card.waits &&
     a.card.away === b.card.away &&
     a.card.coming === b.card.coming &&
+    a.card.mine === b.card.mine &&
     a.card.ep.still === b.card.ep.still &&
     a.card.ep.local?.id === b.card.ep.local?.id,
 );
@@ -141,6 +145,10 @@ const s = StyleSheet.create({
   still: {width: PIC.w, height: PIC.h},
   rim: {borderRadius: radius.picture, borderWidth: 1, borderColor: colors.rim},
   past: {opacity: 0.55},
+  // (the one they are at: the watched line's own light round its picture)
+  lit: {experimental_backgroundImage: ramp.track},
+  inside: {margin: 2, borderRadius: radius.picture - 2, overflow: 'hidden', backgroundColor: colors.picture},
+  mine: {fontSize: 14, lineHeight: 19, fontWeight: '700'},
   track: {position: 'absolute', left: 8, right: 8, bottom: 7},
   say: {flex: 1, minWidth: 0},
   name: {fontSize: 16, lineHeight: 21},

@@ -242,11 +242,16 @@ export type EpCard = {
   away: boolean;
   /** On its way. */
   coming: boolean;
+  /** Its file is on the server. */
+  here: boolean;
+  /** This person is at this one: half-way through it, or it is the next they have not begun. */
+  mine: "You're here" | 'Up next' | null;
 };
 /** The cards of a season. `coming`: a download on its way; `canGet`: what is not here can be fetched. */
 export function epCards(t: Title, s: ProfileState | null, season: SeasonOf, coming: (ep: Ep) => {words: string; share: number} | null, canGet: boolean): EpCard[] {
   const air = airOf(season);
   const some = season.episodes.some(e => !!e.local);
+  const place = placeIn(t, s);
   return season.episodes.map((ep, i) => {
     const p = progressOf(t, s, ep);
     const going = !!p && !p.finished && p.position > 10 && p.duration > 0;
@@ -258,7 +263,8 @@ export function epCards(t: Title, s: ProfileState | null, season: SeasonOf, comi
       (air[i] === 'upcoming' ? fmtAirDate(ep.released) : air[i] === 'tba' ? 'No date yet' : null) ||
       (p?.finished ? 'Watched' : going ? `${lengthWords(p!.duration - p!.position)} left` : null) ||
       (away ? 'Not here yet' : ep.local?.duration ? lengthWords(ep.local.duration) : t.runtime ? lengthWords(runtimeToSeconds(t.runtime) || 0) : '');
-    return {ep, title: epName(ep), sub, share: job ? job.share : going ? p!.position / p!.duration : null, seen: !!p?.finished, waits, away, coming: !!job};
+    const mine = place.ep === ep && place.begun && !place.done ? (place.resume ? "You're here" : 'Up next') : null;
+    return {ep, title: epName(ep), sub, share: job ? job.share : going ? p!.position / p!.duration : null, seen: !!p?.finished, waits, away, coming: !!job, here: !!ep.local, mine};
   });
 }
 /** "Episodes 1 to 3, watched": what the fold holds. */

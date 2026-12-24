@@ -13,7 +13,7 @@ export default function Watching({prefs, save, kid, profileId}: Shared) {
         <Toggle uiId="settings.autoplay" label="Play the next episode by itself" sub="It starts a few seconds after the credits begin." on={prefs.autoplayNext} set={autoplayNext => save({autoplayNext})} />
         <Toggle uiId="settings.skipintros" label="Always skip intros" sub="Recaps too. You can always go back." on={prefs.skipIntros} set={skipIntros => save({skipIntros})} />
         {kid === null ? <Toggle uiId="settings.smartnext" label="Have the next episode ready" sub="Aurora fetches it while you watch, so it starts at once." on={prefs.smartDownloads} set={smartDownloads => save({smartDownloads})} /> : null}
-        <Toggle uiId="settings.trailers" label="Trailers on Home" sub="On a TV or a computer, what Aurora suggests shows its trailer after a few seconds, without sound." on={prefs.homeTrailers} set={homeTrailers => save({homeTrailers})} />
+        <Toggle uiId="settings.trailers" label="Trailers on Home" sub="On a TV, a computer or a tablet, what Aurora suggests shows its trailer after a few seconds, without sound." on={prefs.homeTrailers} set={homeTrailers => save({homeTrailers})} />
       </Part>
       {house && kid === null ? (
         <Part title="From people here">

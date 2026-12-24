@@ -112,6 +112,17 @@ describe('a season', () => {
       ['4. Name 4', '50 min', null],
     ]);
   });
+  test('one of them is theirs: half-way through it, or the next they have not begun; none on a show nobody began, or one seen to its end', () => {
+    const mine = (st: ProfileState | null) => cards(four, st).map(c => c.mine);
+    expect(mine(s)).toEqual([null, null, "You're here", null]);
+    expect(mine(state({e1: seen(NOW)}))).toEqual([null, 'Up next', null, null]);
+    expect(mine(null)).toEqual([null, null, null, null]);
+    expect(mine(state(Object.fromEntries([1, 2, 3, 4].map(n => [`e${n}`, seen(NOW - n)]))))).toEqual([null, null, null, null]);
+  });
+  test('it says whose file is on the server', () => {
+    const t = buildTitle(card, show([{number: 1, episodes: [file('e1', 1)]}]), meta([1, 2].map(episode => ({episode, released: aired(episode)}))), 'tt7');
+    expect(epCards(t, null, t.seasons[0], () => null, true).map(c => c.here)).toEqual([true, false]);
+  });
   test('one on its way says when; one that is not out says its day; one that is missing says so', () => {
     const t = buildTitle(card, show([{number: 1, episodes: [file('e1', 1)]}]), meta([{episode: 1, released: aired(1)}, {episode: 2, released: aired(2)}, {episode: 3, released: aired(3)}, {episode: 4, released: later}]), 'tt7');
     const [, two, three, last] = epCards(t, null, t.seasons[0], ep => (ep.episode === 2 ? {words: 'Ready in about 5 minutes', share: 0.4} : null), true);

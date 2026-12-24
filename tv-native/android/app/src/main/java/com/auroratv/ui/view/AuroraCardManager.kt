@@ -46,6 +46,12 @@ class AuroraCardManager : SimpleViewManager<AuroraCardView>() {
   @ReactProp(name = "sub")
   fun setSub(view: AuroraCardView, v: String?) { view.sub = v ?: "" }
 
+  @ReactProp(name = "mine")
+  fun setMine(view: AuroraCardView, v: String?) { view.mine = v ?: "" }
+
+  @ReactProp(name = "here")
+  fun setHere(view: AuroraCardView, v: Boolean) { view.here = v }
+
   @ReactProp(name = "pct", defaultInt = -1)
   fun setPct(view: AuroraCardView, v: Int) { view.pct = v }
 
