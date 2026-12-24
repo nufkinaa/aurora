@@ -55,7 +55,7 @@ function Sub({imdbId, ep, sub, coming}: {imdbId: string | null; ep: Ep; sub: str
   const wish = !ep.local && !coming && imdbId && offlineAvailable() ? wishOf({type: 'show', imdbId, season: ep.season, episode: ep.episode}) : null;
   const words =
     st === 'saving' ? `Downloading, ${pctOf(copy!.pct)}%`
-    : st === 'saved' ? [sub, 'on this device'].filter(Boolean).join(' · ')
+    : st === 'saved' ? [sub, 'on this device'].filter(Boolean).join(', ')
     : st !== 'none' ? markWords(st)
     : wish?.scope === 'title' ? "When it's ready"
     : sub;
