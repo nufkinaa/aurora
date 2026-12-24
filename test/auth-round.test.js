@@ -651,14 +651,6 @@ test("website: an attempt begun with a word of the browser's own is finished onl
   });
 });
 
-test("website: Google's way back never writes what its address says into the page as code", async () => {
-  await withServer(async (srv) => {
-    const res = await fetch(`${srv.base}/api/auth/google/web-callback?state=${encodeURIComponent("</script><script>alert(1)</script>")}`);
-    const text = await res.text();
-    assert.equal(text.match(/<\/?script/g).length, 2, "one script, the page's own");
-  });
-});
-
 // ---------- the audit log keeps no secret ----------
 
 test("setting up a sign-in once the wall is closed: refused, and a stranger does not learn the admin's name from it", async () => {

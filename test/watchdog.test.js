@@ -33,11 +33,14 @@ const machine = (o = {}) => {
 };
 test.after(() => { Object.assign(deps, real); setStore(null); _reset(); });
 
-test("a server that uses 1.3 GB of a 16 GB machine is left alone", () => {
+test("a server that uses 1.3 GB of a 16 GB machine is left alone, and what its memory was is kept by the hour", () => {
   const m = machine({ rss: 1300 * MB });
   m.run(24 * 60);
   assert.equal(m.restarted(), 0);
   assert.equal(wd.status().waiting, null);
+  const week = wd.status().week;
+  assert.ok(week.length >= 23 && week.length <= 25, "an hourly figure");
+  assert.equal(week[week.length - 1][1], 1300);
 });
 
 test("over the line for a quiet restart: never while somebody watches, then once nobody has for ten minutes", () => {
@@ -100,14 +103,6 @@ test("tidying up calls every hook, and is not repeated every five minutes when i
   m.run(6 * 60);
   assert.ok(events.some((e) => e.kind === "soft heal" && /test cache dropped/.test(e.detail)));
   assert.ok(calls >= 2 && calls <= 12, `${calls} in six hours`);
-});
-
-test("what memory was outlives the restart", () => {
-  const m = machine();
-  m.run(24 * 60);
-  const week = wd.status().week;
-  assert.ok(week.length >= 23 && week.length <= 25, "an hourly figure");
-  assert.equal(week[week.length - 1][1], 500);
 });
 
 test("pm2's start file can be read, and its limit lies above the watchdog's last line", () => {
