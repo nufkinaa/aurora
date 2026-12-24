@@ -14,6 +14,8 @@
 //      both IMDb ids are known and differ ("Up" and "Up in the Air", both of 2009).
 const scanner = require("./scanner");
 const imdb = require("./imdb");
+const scores = require("./scores");
+const titleindex = require("../lib/lazy")(require, "./recs/titleindex");
 const { titleKey: norm } = require("../lib/util");
 
 // The cached IMDb id for a library item (sync, no network), or null.
@@ -153,12 +155,25 @@ const findLibraryPlayable = (identity = {}, maps = null) => {
 // files the shared history under.
 
 // Stamp every library movie and show with the IMDb id we already know for it
-// (cached; never a network call), and build the library-id → title-key map. Memoized
-// over (scan stamp, imdb-cache version), so callers just call it.
+// (cached; never a network call), and with its score, and build the library-id → title-key
+// map. Memoized over (scan stamp, imdb-cache version, the title index read or not yet), so
+// callers just call it.
 let stampKey = null;
 let titleKeys = new Map();
+// Its score is the one it has everywhere (scores.js), not the one its files were given by their name.
+const ownScores = new WeakMap(); // item -> that one
+const giveScore = (item) => {
+  if (!ownScores.has(item)) ownScores.set(item, item.rating);
+  item.rating = scores.scoreOf({ type: item.type, imdbId: item.imdbId, rating: ownScores.get(item) });
+};
+// It is learnt later too (a page somebody opened). -> is that title here?
+const noteScore = (type, imdbId) => {
+  const here = (libraryMaps().folders.get(imdbId) || []).filter((item) => item.type === type && item.imdbId === imdbId);
+  here.forEach(giveScore);
+  return here.length > 0;
+};
 const ensureStamped = () => {
-  const key = `${scanner.index.version}|${imdb.version()}`;
+  const key = `${scanner.index.version}|${imdb.version()}|${titleindex().isOpen()}`;
   if (key === stampKey) return titleKeys;
   const next = new Map();
   // A title with no cover of its own borrows the backup poster by its IMDb id,
@@ -176,11 +191,13 @@ const ensureStamped = () => {
       for (const copy of m.copies || []) next.set(copy, id); // (its other versions: one history)
       backupCover(m, id, "movie");
     } else delete m.imdbId;
+    giveScore(m);
   }
   for (const show of scanner.index.shows) {
     const id = cachedIdOf(show, "show");
     if (id) show.imdbId = id;
     else delete show.imdbId;
+    giveScore(show);
     if (!id) continue;
     backupCover(show, id, "show");
     for (const season of show.seasons || []) {
@@ -216,12 +233,13 @@ const titleKeyFor = (itemId, meta = null) => {
 // The cached IMDb id for a library item (sync, no network), or null.
 const imdbIdFor = (item) => cachedIdOf(item);
 
-// Mark catalog items with the library id they correspond to.
+// Mark catalog items with the library id they correspond to, and with their score (scores.js).
 const markLibrary = (items) => {
   const maps = libraryMaps();
   for (const item of items) {
     const lib = findLibraryFor(item, maps);
     item.inLibrary = lib ? lib.id : null;
+    item.rating = scores.scoreOf(item);
   }
   return items;
 };
@@ -233,6 +251,7 @@ module.exports = {
   titleKeyFor,
   imdbIdFor,
   markLibrary,
+  noteScore,
   titlesMatch,
   _internals: { norm, titlesMatch, libraryMaps, cachedIdOf },
 };
