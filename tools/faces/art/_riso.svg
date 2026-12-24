@@ -1,0 +1,5 @@
+<defs>
+<filter id="grain" x="-20" y="-20" width="552" height="552" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency=".6" numOctaves="2" seed="6"/><feColorMatrix type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 2.300 0 0 -.7" result="n"/><feComposite in="SourceAlpha" in2="n" operator="arithmetic" k2="4.500" k3="-4.500" k4=".25" result="m"/><feColorMatrix in="SourceGraphic" type="matrix" values="1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 30 0" result="solid"/><feComposite in="solid" in2="m" operator="in"/></filter>
+<linearGradient id="low" x1="0" y1="0" x2="0" y2="1"><stop offset=".72" stop-color="#1a1040" stop-opacity="0"/><stop offset="1" stop-color="#1a1040" stop-opacity=".6"/></linearGradient>
+</defs>
+<circle cx="256" cy="246" r="216" fill="#fff" opacity=".3"/><path d="M-20 512V452Q256 392 532 452V512z" fill="#1a1040" opacity=".12"/><g filter="url(#grain)" opacity=".34"><rect width="512" height="512" fill="url(#low)"/></g>
