@@ -1210,6 +1210,9 @@ const scanAsync = ({ force = false, full = false, walk = true } = {}) => {
   asyncFull = full;
   asyncWalk = walk;
   asyncRun = (async () => {
+    // (never over before it is called a run: one with nothing to read and nothing to build has no other
+    // wait in it, ended first, and stood there as a run for good: the library was never read again)
+    await null;
     try {
       do {
         asyncAgain = false;
