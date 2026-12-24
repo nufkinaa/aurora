@@ -110,6 +110,28 @@ test("the page's styles: every kind of screen is written out, a phone gets a pho
 // ---------- the QR encoder ----------
 const qr = () => import("../public/js/qr.js");
 
+test("the page is drawn once for a kind of device, whatever address the visitor typed, and says that address", () => {
+  const fs = require("fs");
+  const { send } = require("../src/lib/installpage");
+  const { index } = require("../src/media/scanner");
+  const was = [fs.readFileSync, index.scannedAt];
+  index.scannedAt = "2026-12-24";
+  let drawn = 0;
+  fs.readFileSync = (f, ...a) => { if (/install\.html$/.test(String(f))) drawn++; return was[0](f, ...a); };
+  try {
+    const ask = (host) => {
+      let body;
+      const res = { setHeader() {}, vary() {}, status() { return res; }, type() { return res; }, send(b) { body = b; } };
+      send("install.html")({ headers: { host, "user-agent": "Mozilla/5.0 (Windows NT 10.0)" } }, res);
+      return body;
+    };
+    const first = ask("tv.example:4000");
+    assert.match(first, /<strong data-path="\/install">tv\.example:4000\/install</);
+    for (let i = 0; i < 30; i++) assert.equal(ask(`h${i}.example`), first.replaceAll("tv.example:4000", `h${i}.example`));
+    assert.equal(drawn, 1);
+  } finally { [fs.readFileSync, index.scannedAt] = was; }
+});
+
 test("QR: the function patterns are where the standard puts them, the size follows the length", async () => {
   const { qrMatrix } = await qr();
   for (const [text, size] of [["http://a.b/download", 25], ["http://192.168.50.10:4000/download", 29], ["https://" + "x".repeat(120) + "/download", 49]]) {
