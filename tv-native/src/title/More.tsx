@@ -121,6 +121,6 @@ function EpisodeMenu({page, ep}: {page: TitlePage; ep: Ep}) {
 }
 
 const styles = StyleSheet.create({
-  story: {color: theme.colors.textDim, fontSize: theme.fontSize.body, lineHeight: 23, marginBottom: theme.spacing.sm},
+  story: {color: theme.colors.textDim, fontSize: theme.fontSize.body, lineHeight: 23, marginBottom: theme.spacing.md},
   name: {color: theme.colors.text, fontSize: 22, lineHeight: 28, fontWeight: '700'},
 });
