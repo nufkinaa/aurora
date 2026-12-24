@@ -127,6 +127,8 @@ process.on("unhandledRejection", (reason) => {
 app = express();
 // What is sent as it lies on disk goes out through buffers that are used again (lib/filebytes.js).
 require("./src/lib/sendfilms").install();
+// A route that fails after its first await is answered too (lib/answered.js).
+require("./src/lib/answered").install();
 // (anything else, and Express answers an error with its stack: folders and code)
 app.set("env", "production");
 
