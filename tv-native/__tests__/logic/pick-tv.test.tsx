@@ -53,6 +53,7 @@ import {api, homeThere, setActiveProfile, setBaseUrl} from '../../src/api';
 import {clearProfileCaches} from '../../src/profileScope';
 import {setPrefetchProfile, warmSection} from '../../src/prefetch';
 import Pick from '../../src/screens/Pick';
+import theme, {onPicture} from '../../src/theme';
 import {choiceAhead, useChoice} from '../../src/useChoice';
 
 type Any = Record<string, unknown>;
@@ -274,6 +275,14 @@ describe('the remote', () => {
     await press('choose.together');
     expect(pushed).toEqual([['GroupPick', undefined]]);
   });
+});
+
+test('what is said of it lies on its picture: in the full colour of words, with their shadow, as on Home and on its page', async () => {
+  server['/api/home'] = homeOf([film(films + 1, {why: 'Because you liked it', year: 2020, synopsis: 'A story.'})]);
+  await open();
+  await flush();
+  const said = (words: string) => all('Text').filter(n => n.children.join('') === words).map(n => Object.assign({}, ...[n.props.style].flat(9)) as Any);
+  for (const words of ['Because you liked it', '2020', 'A story.']) expect([words, said(words)]).toMatchObject([words, [{color: theme.colors.text, ...onPicture}]]);
 });
 
 test('when it would end is said of a film that is here, not of one out of the catalogue, which has to come first', async () => {
