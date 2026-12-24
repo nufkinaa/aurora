@@ -1,4 +1,4 @@
 {
-  "versionName": "6.3.0",
-  "notes": "A show's page says which episodes are downloaded, and which one is yours: \"You're here\", or \"Up next\". Please update."
+  "versionName": "6.3.1",
+  "notes": "A show's page says which episode is yours, \"You're here\" or \"Up next\", and a small play mark stands at those that are downloaded. Movies start sooner than in the older versions. Please update."
 }

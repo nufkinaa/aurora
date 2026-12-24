@@ -4,6 +4,12 @@ Shown inside the app under What's new. Newest first; one "## version — date"
 heading per release, plain bullets under it. Releases before 1.15.31 are in this
 file's git history.
 
+## 1.19.1 — 2026-12-24 (TV 6.3.1, phone 2.3.1)
+
+- **Movies start on the iPhone, also with an Apple TV in the house.** The website moved the movie to an address for the Apple TV while it was still starting. Many a start then took more than five seconds, and some never showed a picture. Now the movie begins on the address it stays on, and a start that stands still is pressed again by itself.
+- **More movies play on Apple devices as they are.** An MP4 with an HEVC picture often carried a name that Safari and AirPlay refuse, and was tried for seconds before it was converted. It now goes out under the right one.
+- **Downloaded has a calmer sign.** The violet arrow looked like a button to download. An episode that is here now has a small play mark before its length, and those that are not here are darker, on the website, the TV and the phone.
+
 ## 1.19.0 — 2026-12-24 (TV 6.3.0, phone 2.3.0)
 
 - **A season says which episodes are downloaded.** A small violet disc with an arrow stands beside each one whose file is here; the green check still means watched. The same on the website, on the TV and in the phone app.
