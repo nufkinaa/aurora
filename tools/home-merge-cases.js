@@ -270,5 +270,5 @@ const main = async () => {
   console.log(`${cases.length} cases -> ${path.relative(process.cwd(), OUT)}`);
 };
 
-module.exports = { named, generated, allCases, compact, expectOf, fingerprint, rng, GENERATED, SEED };
+module.exports = { named, generated, allCases, compact, expectOf, fingerprint, rng };
 if (require.main === module) main().catch((e) => { console.error(e); process.exit(1); });

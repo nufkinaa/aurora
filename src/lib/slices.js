@@ -37,4 +37,4 @@ const slowly = (gen, { ms = MS, by = step } = {}) => new Promise((resolve, rejec
   plan();
 });
 
-module.exports = { step, finish, slowly, breathe, MS };
+module.exports = { step, finish, slowly, breathe };

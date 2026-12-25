@@ -32,7 +32,7 @@ const clock = (r, d) => {
       <span class="sat">${sat >= 60 ? `${dur(sat)} this time` : ""}</span>
       <span>${left == null ? "" : on ? h`<span class="left">${dur(left)} left, </span>until ${timeOf(Date.now() + (left / (r.rate || 1)) * 1000)}` : `${dur(left)} left`}</span>`;
 };
-export const nowRow = (d) => (r) => {
+const nowRow = (d) => (r) => {
   const pos = at(r, d);
   const [ic, word] = STATE[r.state] || STATE.paused;
   const on = r.state === "playing";

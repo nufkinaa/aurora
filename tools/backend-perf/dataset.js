@@ -515,7 +515,7 @@ const fillSeed = (seedDir, { key, V, lib, films, shows, episodes, nProfiles, row
   fs.writeFileSync(path.join(seedDir, ".dataset.json"), JSON.stringify(info));
 };
 
-module.exports = { build, buildLibrary, title, kept, whole, once };
+module.exports = { build, title, kept, whole, once };
 
 if (require.main === module) {
   const ds = build({ films: arg("films"), shows: arg("shows"), episodes: arg("episodes"), profiles: arg("profiles"), rows: arg("rows"), usageMb: arg("usage-mb"), rebuild: !!arg("rebuild") });

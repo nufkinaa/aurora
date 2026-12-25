@@ -114,7 +114,7 @@ export const removeSaved = async (id) => {
 // What this browser can take as "original": HEVC in an MP4 plays on Safari
 // and on Chrome with a hardware decoder; elsewhere the server offers the
 // re-encoded sizes instead.
-export const canHevc = () => {
+const canHevc = () => {
   try {
     return !!document.createElement("video").canPlayType('video/mp4; codecs="hvc1.1.6.L120.90"');
   } catch {

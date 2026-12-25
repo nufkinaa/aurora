@@ -204,7 +204,7 @@ const list = () => {
   }
 };
 
-module.exports = { build, list, TITLES, ROOT, fileOf, mp4Boxes, FFMPEG, FFPROBE };
+module.exports = { build, list, TITLES, ROOT, fileOf, FFMPEG, FFPROBE };
 
 if (require.main === module) {
   if (process.argv.includes("--list")) list();

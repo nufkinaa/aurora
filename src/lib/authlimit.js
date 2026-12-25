@@ -118,4 +118,4 @@ const refuse = (res, keys) => {
 // tooMany over several keys; each is "key" or [key, max, windowMs].
 const anyTooMany = (keys) => keys.some((k) => (Array.isArray(k) ? tooMany(...k) : tooMany(k)));
 
-module.exports = { FAIL_WINDOW, FAIL_MAX, KEEP, fails, sameLine, tooMany, retryAfter, recordFail, guess, refuse, anyTooMany };
+module.exports = { FAIL_MAX, KEEP, fails, sameLine, tooMany, retryAfter, recordFail, guess, refuse, anyTooMany };

@@ -258,7 +258,7 @@ try {
 } catch {}
 
 module.exports = {
-  begin: main.begin, recheck: main.recheck, clear: main.clear, stats: main.stats, MAX_AGE_MS, MAX_ENTRIES, SETTLE_MS, REFRESH_MS, READY_AGE_MS, pool, pools,
+  begin: main.begin, recheck: main.recheck, clear: main.clear, stats: main.stats, MAX_AGE_MS, MAX_ENTRIES, SETTLE_MS, READY_AGE_MS, pool, pools,
   _internals: {
     ...main._internals,
     pickEncoding, compressed, SYNC_MAX,

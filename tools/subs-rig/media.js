@@ -96,4 +96,4 @@ const build = (dir, ffmpeg) => {
   return dir;
 };
 
-module.exports = { build, TITLES, SECONDS, RECIPE, srt };
+module.exports = { build, TITLES, SECONDS, srt };

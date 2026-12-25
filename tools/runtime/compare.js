@@ -172,4 +172,4 @@ const say = (d) => {
   return `${d.at}  ${short(d.a)} -> ${short(d.b)}`;
 };
 
-module.exports = { CLOCK_MS, diff, compare, noiseOf, real, names, unpack, view, shape, place, say };
+module.exports = { diff, compare, noiseOf, real, names, unpack, view, shape, place, say };

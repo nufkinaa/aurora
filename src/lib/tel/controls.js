@@ -148,7 +148,7 @@ const boot = (filePath, now = Date.now()) => {
 const _reset = () => { days = {}; saved.reset(); };
 
 module.exports = {
-  record, rank, compare, summary, text, prune, boot, saveNow: saved.now, _reset,
+  record, rank, summary, text, prune, boot, saveNow: saved.now, _reset,
   LIMITS: { KEEP_DAYS, MAX_PER_BATCH, MAX_SCREENS_PER_CONTROL, MAX_PRESSES_PER_ENTRY },
   _internals: { get days() { return days; } },
 };
