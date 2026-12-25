@@ -4,6 +4,11 @@ Shown inside the app under What's new. Newest first; one "## version — date"
 heading per release, plain bullets under it. Releases before 1.15.31 are in this
 file's git history.
 
+## 1.20.2 — 2026-12-25
+
+- **Downloads open without internet, also right after you signed in.** Whoever signed in, downloaded a movie and closed Aurora all in one visit was asked for a password the next time, with no connection to check it. Now Aurora knows who you are and opens on Downloads.
+- **On Wi-Fi without internet, as on a plane or in a hotel,** Aurora showed an empty page and kept waiting. Now it waits four seconds, says that it can't be reached, and shows what is on this device.
+
 ## 1.20.1 — 2026-12-25
 
 - **A movie stays sharp when the line was only gone for a moment.** When the Wi-Fi blinked or Aurora restarted, the website took it for a slow line, went down to a small picture and said the connection was slow. Now it waits until the line is back, and only a line that really is slow makes the picture lighter.

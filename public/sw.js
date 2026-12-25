@@ -9,7 +9,8 @@
 //                         its parts, or the one entry of an older save
 //   /stream/*, /api/admin/*, /proxy/*, /avatars/*, /download*   untouched (live only)
 //   /api/*  (GET)         network first; a short allow-list of answers is
-//                         kept for offline (profiles, state, library, home…)
+//                         kept for offline (profiles, state, library, home…); what the page
+//                         starts with is not waited for on a silent line (orOwn below)
 //   /img/*                cache first (posters don't change; fills as you go)
 //   the page itself       this device's copy at once, for a week; the server is asked behind it,
 //                         and what it says is the next page (keptPage below)
@@ -391,6 +392,31 @@ const answered = (res) => {
   return res;
 };
 
+// Aurora being opened on a line that is there and carries nothing (a plane's Wi-Fi, a hotel's before
+// its sign-in page): the browser would wait half a minute for each thing the page starts with. Once
+// nothing was heard for SILENT_MS, what this device has is given instead; a real answer that still
+// comes is kept for the next time. Only while the page starts: later, old answers would be wrong ones.
+// (`always`: a file named by its content is never old.)
+const START = /^\/api\/(me|server-info|profiles|profiles\/[^/]+\/state)$/;
+const SILENT_MS = 4000;
+const STARTING_MS = 20000;
+let opened = 0, heard = 0;
+const orOwn = (live, own, always = false) => {
+  if (!always && Date.now() - opened > STARTING_MS) return live;
+  const silence = async () => {
+    for (let left; (left = heard + SILENT_MS - Date.now()) > 0;) await new Promise((r) => setTimeout(r, left));
+    return (await own()) || live;
+  };
+  return Promise.race([live, silence()]);
+};
+// A kept answer says that it is one (js/api.js fromDevice)
+const asKept = (hit) => {
+  const headers = new Headers(hit.headers);
+  headers.delete("content-encoding"); // (the body is plain by now)
+  headers.set("X-Kept", "1");
+  return new Response(hit.body, { status: hit.status, headers });
+};
+
 self.addEventListener("fetch", (e) => {
   const req = e.request;
   // Entering or leaving a kids profile changes what every kept answer may
@@ -437,10 +463,11 @@ self.addEventListener("fetch", (e) => {
   if (p.startsWith("/api/")) {
     const keep = API_KEEP.some((re) => re.test(p));
     const asked = people;
-    e.respondWith(
-      fetch(req)
+    const kept = async () => { const hit = keep ? await caches.match(req) : null; return hit && asKept(hit); };
+    const live = fetch(req)
         .then(answered)
         .then((res) => {
+          heard = Date.now();
           // clone NOW: by the time caches.open resolves the page may have
           // consumed the body, and a late clone() throws (silently, here)
           if (keep && res.ok && asked === people) {
@@ -449,11 +476,10 @@ self.addEventListener("fetch", (e) => {
           }
           return res;
         })
-        .catch(async () => {
-          const hit = keep ? await caches.match(req) : null;
-          return hit || new Response(JSON.stringify({ error: "offline" }), { status: 503, headers: { "Content-Type": "application/json" } });
-        }),
-    );
+        .catch(async () => (await kept()) || new Response(JSON.stringify({ error: "offline" }), { status: 503, headers: { "Content-Type": "application/json" } }));
+    if (!START.test(p)) return e.respondWith(live);
+    e.waitUntil(live);
+    e.respondWith(orOwn(live, kept));
     return;
   }
 
@@ -488,12 +514,17 @@ self.addEventListener("fetch", (e) => {
   }
 
   // the shell: html, css, js — fresh when the server is there, cached when not
+  if (req.mode === "navigate") opened = heard = Date.now();
+  const own = async () => (await caches.match(req, { ignoreSearch: true })) || (await caches.match(p));
+  // (the line may only be slow: a newer page never gets a file of the version before it)
+  const same = async () => { const hit = await own(); return hit && (!/[?&]v=/.test(url.search) || hit.url === url.href) ? hit : null; };
   const early = req.mode === "navigate" ? Promise.resolve(e.preloadResponse).catch(() => null) : null;
   const kept = early && p === "/" ? keptPage(req).catch(() => null) : Promise.resolve(null);
   if (early) e.waitUntil(kept.then(async (page) => page && newerPage(e, await page.clone().text(), early)).catch(() => {}));
-  e.respondWith(kept.then((page) => (page ? page.clone() : (early ? early.then((r) => r || fetch(req)) : fetch(req))
+  e.respondWith(kept.then((page) => (page ? page.clone() : orOwn((early ? early.then((r) => r || fetch(req)) : fetch(req))
       .then(answered)
       .then(async (res) => {
+        heard = Date.now();
         // (a page of the version before this one, whose code the server has no more: the copy still may)
         if (res.status === 404 && /[?&]v=/.test(url.search)) {
           const own = await caches.match(p);
@@ -512,11 +543,11 @@ self.addEventListener("fetch", (e) => {
         return res;
       })
       .catch(async () => {
-        const hit = (await caches.match(req, { ignoreSearch: true })) || (await caches.match(p));
+        const hit = await own();
         if (hit) return hit;
         if (req.mode === "navigate") return (await caches.match("/")) || Response.error();
         return Response.error();
-      }))),
+      }), same, /[?&]v=/.test(url.search)))),
   );
 });
 

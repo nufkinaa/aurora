@@ -39,7 +39,7 @@
 
 /* No connection: one line above the dock, and what can't play now rests */
 .net-line { position: fixed; z-index: 38; left: 50%; bottom: calc(var(--dock-h) + 14px); translate: -50% 0; display: flex; align-items: center; gap: 14px; min-height: 44px; padding: 0 18px; white-space: nowrap; color: var(--ink-2); background: var(--glass-solid); box-shadow: var(--glass-edge), var(--lift); border-radius: 14px; corner-shape: squircle; animation: fade-in 240ms; }
-.net-line a { color: #fff; font-weight: 640; } .net-line[data-there] a { display: none; }
+.net-line a { color: #fff; font-weight: 640; } .net-line[data-there] a, html.door .net-line a { display: none; }
 html.film .net-line { z-index: 95; top: calc(var(--safe-t) + 18px); bottom: auto; }
 html.net-off .tvbar { display: none; }
 .net-off .card[data-rest] { opacity: .4; } @media (--phone) { html.net-off #toasts { bottom: calc(var(--dock-h) + 70px); } }

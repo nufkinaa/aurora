@@ -16,9 +16,9 @@ import { askNews } from "./news.js";
 import { watchDownloads } from "./arrivals.js";
 import { route, startRouter, navigate, cameFrom } from "./router.js";
 import { reload } from "./back.js";
-import { state, loadProfiles, setProfile, refreshPersonPrefs, isKids } from "./state.js";
-import { api, setAuthToken, forgetWarm, trustEarly } from "./api.js";
-import { connect, reconnect, onMessage } from "./ws.js";
+import { state, loadProfiles, setProfile, refreshPersonPrefs, isKids, viewer } from "./state.js";
+import { api, setAuthToken, forgetWarm, trustEarly, fromDevice } from "./api.js";
+import { connect, reconnect, onMessage, outOfReach } from "./ws.js";
 import { appRunning, bringToken, onSigninRequired, onSignedOut } from "./session.js";
 import { showResetWall, resetWallUp } from "./resetwall.js";
 import { renderHome } from "./screens/home.js";
@@ -489,7 +489,8 @@ const boot = async () => {
   }
 
   const start = async () => {
-    const stop = await firstStop();
+    const kept = fromDevice();
+    const stop = kept ? null : await firstStop();
     if (stop) history.replaceState(history.state, "", stop);
     openDoor(); // (nobody was asked anything: the app simply shows)
     paintFace(state.profile);
@@ -502,7 +503,12 @@ const boot = async () => {
     import("./avcaps.js").then((m) => m.reportCaps()).catch(() => {});
     // Booted from the worker's cached answers with no network: Home would be a wall of titles
     // that can't play. What can is on Downloads.
-    if (!navigator.onLine && (location.hash || "#/") === "#/") navigate("#/downloads");
+    const home = () => (location.hash || "#/") === "#/";
+    const away = kept && outOfReach();
+    if (!home() || (navigator.onLine && !away)) return;
+    // (a device that believes it has a connection goes there only for something to play)
+    const { listSavedFor } = await import("./offline.js");
+    if ((!navigator.onLine || (await listSavedFor(viewer()).catch(() => [])).length) && home()) navigate("#/downloads");
   };
 
   // Transition-mode migration must also reach devices that AUTO-enter a

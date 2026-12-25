@@ -56,6 +56,8 @@ export const showLoginScreen = ({ view = "signin", profile = null, token = null,
     }
     const p = res.profile;
     if (p && state.authMode === "closed" && keepHere(p.id)) ls.setJson(LAST, { id: p.id, as: (res.user && (res.user.username || res.user.email)) || "", name: p.name, avatar: p.avatar, color: p.color });
+    // (who is signed in, for a start with no connection: offline.js)
+    if (navigator.serviceWorker && navigator.serviceWorker.controller) api.warmOffline("/api/me").catch(() => {});
     answer = res;
     if (stay) resolve(res); else page.close();
   };

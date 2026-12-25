@@ -183,12 +183,12 @@ const workerControls = async () => {
   });
 };
 
-// Offline the app boots from the worker's kept answers: the profiles and this person's history
-// must be among them (sw.js API_KEEP), or nothing watched there can be saved. Asked for once a
-// copy is saved.
+// Offline the app boots from the worker's kept answers: who is signed in, the profiles and this
+// person's history must be among them (sw.js API_KEEP), or a password is asked for that nobody can
+// check, and nothing watched there can be saved. Asked for once a copy is saved.
 const warmForOffline = async (profileId) => {
   if (!navigator.serviceWorker.controller) return;
-  const urls = ["/api/profiles", "/api/server-info", ...(profileId ? [`/api/profiles/${encodeURIComponent(profileId)}/state`] : [])];
+  const urls = ["/api/me", "/api/profiles", "/api/server-info", ...(profileId ? [`/api/profiles/${encodeURIComponent(profileId)}/state`] : [])];
   await Promise.all(urls.map((u) => api.warmOffline(u).catch(() => {})));
 };
 

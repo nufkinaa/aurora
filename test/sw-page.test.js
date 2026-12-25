@@ -13,7 +13,7 @@ const DAY = 24 * 3600 * 1000;
 
 // A server at `site.now`: its page, its manifest and its files all say which update they are of.
 const setup = ({ now = 1, copied = 1, age = 60e3, stamped = true, search = "" } = {}) => {
-  const site = { now, up: true, broken: false, asked: [], lost: null };
+  const site = { now, up: true, broken: false, silent: false, asked: [], lost: null };
   const handlers = {}, store = new Map(), told = [];
   const page = (n) => `<html>page ${n}</html>`;
   const at = (k) => { const u = typeof k === "string" ? k : k.url; return u.replace("https://aurora.test", ""); };
@@ -27,6 +27,7 @@ const setup = ({ now = 1, copied = 1, age = 60e3, stamped = true, search = "" } 
   const fetch = async (req) => {
     const u = at(req);
     site.asked.push(u);
+    if (site.silent) await new Promise((r) => { site.speak = r; });
     if (!site.up) throw new TypeError("Failed to fetch");
     if (u.startsWith("/sw-manifest.json")) return new Response(JSON.stringify({ version: `v${site.now}`, files: ["/", { url: "/js/a.js", from: `/js/a.js?v=${site.now}` }, { url: "/js/b.js", from: `/js/b.js?v=${site.now}` }] }));
     if (u === "/api/refused") return new Response('{"error":"No sources today."}', { status: 502, headers: { "content-type": "application/json; charset=utf-8" } });
@@ -41,12 +42,15 @@ const setup = ({ now = 1, copied = 1, age = 60e3, stamped = true, search = "" } 
     put: async (k, res) => { store.set(at(k), res); },
     keys: async () => [], delete: async () => true,
   };
+  // (fifty seconds of the worker's are one here)
+  const began = Date.now();
+  class Fast extends Date { static now() { return began + (Date.now() - began) * 50; } }
   const sandbox = {
     self: { addEventListener: (type, fn) => { handlers[type] = fn; }, location: { origin: "https://aurora.test", search }, registration: {}, clients: { get: async (id) => ({ postMessage: (m) => told.push([id, m.type]) }) } },
     caches: { match: cache.match, open: async () => cache, keys: async () => [], delete: async () => true },
     fetch, location: { origin: "https://aurora.test" },
     URL, Request: class { constructor(u, o = {}) { this.url = new URL(u, "https://aurora.test").href; Object.assign(this, o); } },
-    Response, Headers, Date, Promise, JSON, console, setTimeout, clearTimeout, TextEncoder, crypto: globalThis.crypto,
+    Response, Headers, Date: Fast, Promise, JSON, console, setTimeout: (fn, ms) => setTimeout(fn, ms / 50), clearTimeout, TextEncoder, crypto: globalThis.crypto,
   };
   vm.createContext(sandbox);
   vm.runInContext(SRC, sandbox, { filename: "sw.js" });
@@ -73,8 +77,10 @@ const setup = ({ now = 1, copied = 1, age = 60e3, stamped = true, search = "" } 
     await Promise.all(waits);
     await new Promise((r) => setTimeout(r, 0));
   };
+  // a question to the server -> [status, kept by this device?, the words]
+  const ask = async (p) => { let answer; const waits = []; handlers.fetch({ request: { url: `https://aurora.test${p}`, method: "GET", mode: "cors", headers: new Headers() }, respondWith: (x) => { answer = x; }, waitUntil: (x) => waits.push(x) }); const r = await answer; return [r.status, r.headers.get("x-kept") === "1", await r.text(), () => Promise.all(waits)]; };
   const anew = () => handlers.message({ data: { type: "anew" }, waitUntil: () => {} });
-  return { site, store, told, open, page, file, ping, visit, anew, text: (k) => store.get(k).clone().text() };
+  return { site, store, told, open, page, file, ask, ping, visit, anew, text: (k) => store.get(k).clone().text() };
 };
 
 test("opened again, the page comes from the device, and the server is asked behind it", async () => {
@@ -130,6 +136,49 @@ test("no server, or one in trouble: the copy, and it stays as it is", async () =
     assert.equal(await w.text("/"), w.page(1));
     assert.deepEqual(w.told, []);
   }
+});
+
+test("who is signed in and whose lists: with nobody there the kept answer, which says that it is one", async () => {
+  const w = setup();
+  const said = async (p) => (await w.ask(p)).slice(0, 3);
+  assert.deepEqual(await said("/api/me"), [200, false, "code 1"]);
+  await new Promise((r) => setTimeout(r, 5)); // (it is written down)
+  w.site.up = false;
+  assert.deepEqual(await said("/api/me"), [200, true, "code 1"]);
+  assert.deepEqual(await said("/api/profiles"), [503, false, '{"error":"offline"}'], "never asked before: nothing to give");
+});
+
+test("a line that is there and carries nothing (Wi-Fi on a plane): a start waits a few seconds, not half a minute; a late answer is kept for the next time", async () => {
+  const w = setup();
+  for (const p of ["/api/me", "/api/profiles", "/api/home"]) await w.ask(p);
+  await new Promise((r) => setTimeout(r, 5));
+  w.site.silent = true;
+  w.site.now = 2;
+  let answered = false;
+  w.ask("/api/me").then(() => { answered = true; });
+  await new Promise((r) => setTimeout(r, 150));
+  assert.equal(answered, false, "in an app that runs, an old answer would be a wrong one");
+  assert.deepEqual(await w.file("/js/a.js?v=1"), [200, "code 1"], "but the player's code, asked for by a press on Play, is the same code");
+  assert.equal((await w.open()).said, w.page(1));
+  assert.deepEqual(await w.file("/js/a.js?v=1"), [200, "code 1"], "its code too, when the browser no longer has it");
+  let mixed = false;
+  w.file("/js/a.js?v=2").then(() => { mixed = true; });
+  await new Promise((r) => setTimeout(r, 150));
+  assert.equal(mixed, false, "never the code of another version");
+  const me = await w.ask("/api/me");
+  assert.deepEqual(me.slice(0, 3), [200, true, "code 1"]);
+  const speak = w.site.speak;
+  assert.deepEqual((await w.ask("/api/profiles")).slice(0, 3), [200, true, "code 1"]);
+  let home = false;
+  w.ask("/api/home").then(() => { home = true; });
+  await new Promise((r) => setTimeout(r, 150));
+  assert.equal(home, false, "Home, once the app runs, has its own patience");
+  w.site.silent = false;
+  speak();
+  await me[3]();
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal(await w.text("/api/me"), "code 2");
+  assert.deepEqual((await w.ask("/api/me")).slice(0, 3), [200, false, "code 2"], "and it is asked again as ever");
 });
 
 test("the proxy says that nobody is there, while Aurora starts again: as with no connection", async () => {

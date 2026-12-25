@@ -231,6 +231,13 @@ const hideOfflineBanner = () => {
   dispatchEvent(new Event("aurora-net-on"));
   document.querySelector("#app .empty [data-again]")?.click(); // (a page that could not be had meanwhile asks again by itself)
 };
+// Aurora started from what this device keeps, as nobody answered: said at once. (On a line that
+// carries nothing the socket takes minutes to find out.)
+export const outOfReach = () => {
+  if (state.ws && state.ws.readyState === WebSocket.OPEN) return false;
+  showOfflineBanner();
+  return true;
+};
 // The device says it lost its connection: that is known now, not after two
 // failed tries. One request that asks nothing settles whether Aurora is out
 // of reach too (it is not, when the server is this very computer).

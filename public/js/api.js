@@ -5,6 +5,9 @@ import { ls, keepHere } from "./store.js";
 // Unlock token for the active protected profile, attached to every request so
 // the server lets through reads/writes for that profile.
 let authToken = null;
+// The last answer was one that this device had kept: nobody else answers (sw.js asKept).
+let kept = false;
+export const fromDevice = () => kept;
 export const setAuthToken = (t) => { authToken = t || null; };
 
 // What this browser can play (avcaps.js): the id of its report, put on reads that ask how a
@@ -243,7 +246,9 @@ const json = async (url, options = {}, attempt = 0) => {
     }
     throw err;
   }
-  const tag = res.headers && typeof res.headers.get === "function" ? res.headers.get("etag") : null;
+  const head = (name) => (res.headers && typeof res.headers.get === "function" ? res.headers.get(name) : null);
+  const tag = head("etag");
+  kept = !!head("x-kept");
   if (options.known && tag === options.known) {
     try { if (res.body) res.body.cancel().catch(() => {}); } catch {}
     return SAME;
