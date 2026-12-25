@@ -32,7 +32,13 @@ const emptyOld = (dir, before) => {
       if (st.isDirectory()) {
         if (!emptyOld(p, before)) ok = false;
         else if (st.birthtimeMs < before) fs.rmdirSync(p);
-      } else if (st.mtimeMs < before) fs.unlinkSync(p);
+      } else if (st.mtimeMs < before) {
+        // (set aside first: a new job may fill this very file between the look and the delete)
+        const aside = `${p}.del-0`;
+        fs.renameSync(p, aside);
+        if (fs.lstatSync(aside).mtimeMs < before || fs.existsSync(p)) fs.unlinkSync(aside);
+        else fs.renameSync(aside, p);
+      }
     } catch (e2) { if (e2.code !== "ENOENT" && e2.code !== "ENOTEMPTY") ok = false; }
   }
   return ok;
