@@ -4,6 +4,12 @@ Shown inside the app under What's new. Newest first; one "## version — date"
 heading per release, plain bullets under it. Releases before 1.15.31 are in this
 file's git history.
 
+## 1.20.1 — 2026-12-25
+
+- **A movie stays sharp when the line was only gone for a moment.** When the Wi-Fi blinked or Aurora restarted, the website took it for a slow line, went down to a small picture and said the connection was slow. Now it waits until the line is back, and only a line that really is slow makes the picture lighter.
+- For whoever runs a server on Windows: emptying an old stream's folder can no longer take a file the next stream has just made there.
+- Code and tests that nothing used any more are gone.
+
 ## 1.20.0 — 2026-12-24 (TV 6.4.0, phone 2.4.0)
 
 - **A character for every mood.** Fifty new ones to pick as your face, 94 in all, and most of them are in the middle of something: a boxing kangaroo with its coach, a cow that meditates, a cake that turns 29 again. They are sorted by mood (Happy, Chill, Cozy, Cheeky, Angry, Dreamy, Neon, Movie night) on the website, the TV and the phone.
