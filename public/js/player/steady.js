@@ -16,6 +16,7 @@ const FILE_SILENT_MS = 4000;
 const FILE_KICK_EVERY_MS = 15000;
 const FILE_KICK_HOLD_MS = 30000;
 const BEST_WAIT_MS = 6000;
+const LINE_BACK_MS = 8000;
 
 export const addSteady = (player) => {
   const { item, isTorrent, reportMark, mark, video, nativeHlsOnly, onAir, stall, canCap, fileKbps,
@@ -59,6 +60,13 @@ export const addSteady = (player) => {
   };
   const filePlaying = () => !player.hls && !player.usingTranscode && !player.jitMode && !!video.currentSrc && !item._local && !item._offline && !isTorrent && !onAir();
   const fileSilent = (ms = FILE_SILENT_MS, ahead = 4) => filePlaying() && video.networkState === 2 && Date.now() - fileProgressAt >= ms && fileAhead() < ahead;
+  // A line that is GONE (no network, or Aurora restarting: ws.js) is not a slow one: a smaller
+  // picture brings it no sooner. Nothing is judged until it has been back for a few seconds.
+  let goneAt = 0;
+  const lineAway = () => {
+    if (navigator.onLine === false || document.documentElement.classList.contains("net-off")) goneAt = Date.now();
+    return Date.now() - goneAt < LINE_BACK_MS;
+  };
   let fileKickAt = 0;
   let fileKickN = 0;
   player.fileKick = setInterval(() => {
@@ -76,7 +84,7 @@ export const addSteady = (player) => {
   const stepDown = async (reason = "stalls") => {
     // on a ladder hls.js does the stepping, both ways
     if (player.ladderAsked) return;
-    if (!player.autoQuality || player.steppingDown || player.exited || player.capH === 480 || player.probing || seekLocked()) return;
+    if (!player.autoQuality || player.steppingDown || player.exited || player.capH === 480 || player.probing || seekLocked() || lineAway()) return;
     // On AirPlay the TV fetches the film: this device's buffer and line say nothing about it.
     if (onAir() || video.webkitCurrentPlaybackTargetIsWireless) return;
     // a file whose fetch went silent is a dead connection: the kick below asks again, an encode
@@ -178,7 +186,7 @@ export const addSteady = (player) => {
       const now = Date.now();
       // (an hls.js stream before its first frame is starting, not starving: its buffer is short
       // by design, and it has its own watch, see ladderWire)
-      if (player.ladderAsked || !player.autoQuality || video.paused || video.seeking || player.probing || player.steppingDown || player.holdEl || now < player.watchFrom || (player.hls && !player.firstFrameMarked) || onAir() || video.webkitCurrentPlaybackTargetIsWireless) {
+      if (lineAway() || player.ladderAsked || !player.autoQuality || video.paused || video.seeking || player.probing || player.steppingDown || player.holdEl || now < player.watchFrom || (player.hls && !player.firstFrameMarked) || onAir() || video.webkitCurrentPlaybackTargetIsWireless) {
         win.length = 0;
         thinSince = richSince = 0;
         return;
@@ -255,7 +263,7 @@ export const addSteady = (player) => {
     if (toldSlow || !heldAtBest()) return;
     clearTimeout(waitTimer);
     waitTimer = setTimeout(() => {
-      if (toldSlow || !heldAtBest() || video.paused || player.probing || player.seekWait || video.readyState >= 3) return;
+      if (toldSlow || !heldAtBest() || lineAway() || video.paused || player.probing || player.seekWait || video.readyState >= 3) return;
       toldSlow = true;
       player.note("Your connection is too slow for the best picture", { label: "Automatic", ui: "player.quality.pick", ms: 12000, run: () => player.setQuality("auto") }); // data-ui
     }, BEST_WAIT_MS);
@@ -272,7 +280,7 @@ export const addSteady = (player) => {
     clearTimeout(excuseTimer);
     if (stallAt) {
       const now = Date.now();
-      if (now - stallAt > 700) {
+      if (now - stallAt > 700 && !lineAway()) {
         stallTimes.push(now);
         while (stallTimes.length && now - stallTimes[0] > 180000) stallTimes.shift();
         if (stallTimes.length >= 2) stepDown("stalls");

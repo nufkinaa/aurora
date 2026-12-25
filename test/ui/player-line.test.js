@@ -331,6 +331,9 @@ ui.test("back online, the stream asks for its next segment at once", { allow: [/
   assert.ok(first - back < 1500, `the first ask after coming back online was ${first - back} ms later`);
   await marks.wait((m) => m.name === "online", 5000, "the online mark");
   await player.advancing(page);
+  // a line that was gone is not a slow one: the picture stays what it was
+  await page.waitForTimeout(4000);
+  assert.equal(marks.named("step-down").length, 0, JSON.stringify(marks.named("step-down")));
 });
 
 // (a proxy's 502 while the server restarts)
