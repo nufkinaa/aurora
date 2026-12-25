@@ -422,7 +422,13 @@ const start = async (opts = {}) => {
       extras: path.join(media, "extras"),
       log: () => log.slice(),
       pid: child.pid,
-      stop: async () => { inst.stopSync(); },
+      // (once it resolves the server is gone and its port is free: on Linux a kill is only a word)
+      stop: async () => {
+        const up = child.exitCode === null && child.signalCode === null;
+        const gone = up && new Promise((ok) => { const late = setTimeout(ok, 5000); child.once("exit", () => { clearTimeout(late); ok(); }); });
+        inst.stopSync();
+        await gone;
+      },
     };
   } catch (err) {
     inst.stopSync();
