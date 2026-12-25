@@ -10,6 +10,8 @@ const files = new Set<string>();
 const gone: string[] = [];
 let done = false;
 let small = 0;
+let refuse = false;
+jest.mock('../../src/realtime', () => ({...jest.requireActual('../../src/realtime'), isOpen: () => true}));
 let free = 1e12;
 (NativeModules as Record<string, unknown>).AuroraOffline = {
   save: async (key: string, _u: string, _h: object, name: string) => (files.add(name), {key, file: name}),
@@ -17,7 +19,7 @@ let free = 1e12;
   pauseSave: async () => true,
   stopSave: async () => true,
   // (slow: the saver is asked again while the subtitles are still coming)
-  fetchSmall: async () => new Promise(r => setTimeout(() => r(`small${++small}`), 1500)),
+  fetchSmall: async () => (refuse ? null : new Promise(r => setTimeout(() => r(`small${++small}`), 1500))),
   remove: async (f: string) => (gone.push(f), files.delete(f)),
   space: async () => ({free, used: 0}),
   volumes: async () => [],
@@ -176,6 +178,22 @@ test('Stop on one that was paused while the server was still making it: the serv
   expect(await saving).toBe('stopped');
   Object.assign(api, {offlinePrepare: async () => ({state: 'ready', url: '/f.mp4', sizeBytes: 100})});
 });
+
+test('the line went as it landed: what did not come is asked for again when the server is there', async () => {
+  done = true;
+  Object.assign(api, {
+    offlineOptions: async () => ({options: [{quality: 'original', sizeBytes: 100}], audio: []}),
+    offlinePrepare: async () => ({state: 'ready', url: '/f.mp4', sizeBytes: 100}),
+  });
+  await store.saveOffline({...film, id: 'f9', cover: '/img/c'}, best);
+  refuse = true;
+  await later(1500);
+  expect(store.offlineFor('f9')).toMatchObject({state: 'done', coverFile: null, subs: [{label: 'English', url: '/s.vtt'}]});
+  refuse = false;
+  await store.carryOn();
+  expect(store.offlineFor('f9')).toMatchObject({coverFile: expect.stringMatching(/^small/), subs: [{label: 'English', file: expect.stringMatching(/^small/)}]});
+  store.removeOffline('f9');
+}, 15000);
 
 test('in Children mode only what fits the age is shown, and nothing nobody knows an age of', async () => {
   const {saveKidsLock, clearKidsLock} = require('../../src/storage') as typeof import('../../src/storage');

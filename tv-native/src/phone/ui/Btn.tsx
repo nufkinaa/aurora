@@ -106,6 +106,7 @@ type ToolProps = Common & {
 const TOOL_WORD = 1.1;
 export function Tool({icon, label, on, solid, onPress, uiId, says, disabled, style}: ToolProps) {
   const ink = on ? colors.good : colors.onPicture;
+  const one = !label.includes(' '); // (with large letters one word is made to fit, not broken in two)
   return (
     <Tap
       uiId={uiId}
@@ -116,7 +117,7 @@ export function Tool({icon, label, on, solid, onPress, uiId, says, disabled, sty
       onPress={onPress}
       style={[s.tool, disabled && s.off, style]}>
       <Icon name={icon} size={23} color={ink} on={solid} />
-      <Text style={[type.tiny, {color: ink}, s.toolWord]} numberOfLines={2} maxFontSizeMultiplier={TOOL_WORD}>
+      <Text style={[type.tiny, {color: ink}, s.toolWord]} numberOfLines={one ? 1 : 2} adjustsFontSizeToFit={one} maxFontSizeMultiplier={TOOL_WORD}>
         {label}
       </Text>
     </Tap>

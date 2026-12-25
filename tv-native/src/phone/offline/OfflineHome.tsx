@@ -16,9 +16,10 @@ import Body from '../title/Body';
 import {useHere} from '../title/here';
 import {cardOf, hereOf, HereItem, titleIdOf} from './hereRules';
 import {hereGroup, menuHere, useFree, watchedOf} from './Here';
+import {followPages} from './pages';
 import {stillPlays, useWhy, Why} from './reach';
 import {setStanding} from './standing';
-import {offlineRead, Saved, UNDO_MS, useOfflineOf} from './store';
+import {offlineRead, onCopies, Saved, UNDO_MS, useOfflineOf} from './store';
 
 type Props = {onRetry: () => void; busy: React.MutableRefObject<boolean>; fallback: React.ReactNode};
 /** Nothing is said before it is known what is here. */
@@ -59,6 +60,7 @@ function Home({who, onRetry, busy, fallback}: Props & {who: string | null}) {
     setStanding(open && who ? {who, item: open} : null);
     return () => setStanding(null);
   }, [open, who]);
+  useEffect(() => onCopies(followPages), []); // (a page goes with its last copy, also now)
   const top = playing ? stop : open ? shut : null;
   useEffect(() => {
     if (!top) return;
@@ -69,7 +71,8 @@ function Home({who, onRetry, busy, fallback}: Props & {who: string | null}) {
   const next = useCallback((id: string) => setPlaying({id}), []);
   const press = useCallback((i: HeroItem) => setOpen(cardOf(i as HereItem)), []);
   const menu = useCallback((i: HeroItem) => menuHere(i as HereItem, play), [play]);
-  if (!items.length && !stays) return <>{fallback}</>;
+  // (what is left of the open one may still be on its way)
+  if (!items.length && !stays && !(open && copies.some(c => titleIdOf(c) === open.id))) return <>{fallback}</>;
   // (loaded only when it is wanted: this page comes up at the start)
   const Film = playing && who ? (require('../screens/OfflinePlayer') as typeof import('../screens/OfflinePlayer')).OfflinePlayerView : null;
   // (what lies under another keeps its place)

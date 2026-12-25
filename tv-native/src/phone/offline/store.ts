@@ -7,6 +7,7 @@ import {AppState, NativeModules, Platform} from 'react-native';
 import {api, ApiError, artSrc, getActiveProfile, getBaseUrl, HeroItem, mediaHeaders, SaveDevice, WholeFile} from '../../api';
 import {currentCapsId} from '../../av';
 import {askWithDownload} from '../../homeScreen';
+import {isOpen} from '../../realtime';
 import {KidsLock, loadKidsLock, onKidsLock} from '../../storage';
 import {showToast} from '../../toast';
 import {PHONE_APP_VERSION} from '../../update';
@@ -270,21 +271,25 @@ AppState.addEventListener('change', s => {
 });
 
 const fileName = (it: Saved) => `${it.id}-${it.quality}${it.audio ? `-a${it.audio}` : ''}-${it.profileId.slice(0, 12)}`;
-// (its subtitles and its poster take a moment: it stays under way until they are here, and lands once)
+/** Its subtitles and its poster. One that did not come (the line went just then) keeps its address: carryOn asks again. */
+async function extras(it: Saved): Promise<Pick<Saved, 'subs' | 'coverFile'>> {
+  const small = (url: string, headers: Record<string, string>, name: string) => N!.fetchSmall(url, headers, name).catch(() => null);
+  const subs: SavedSub[] = [];
+  for (const [n, t] of it.subs.entries()) {
+    const file = t.file || (t.url && (await small(t.url.startsWith('http') ? t.url : getBaseUrl() + t.url, mediaHeaders(), `${fileName(it)}-sub${n}.vtt`)));
+    subs.push(file ? {label: t.label, lang: t.lang, file} : t);
+  }
+  const pic = it.coverFile ? null : artSrc(it.cover, 180).src;
+  return {subs, coverFile: it.coverFile || (pic ? await small(pic.uri, pic.headers || {}, `${fileName(it)}-cover.jpg`) : null)};
+}
+const lacks = (it: Saved) => (!!it.cover && !it.coverFile) || it.subs.some(t => !t.file);
+// (they take a moment: it stays under way until they are here, and lands once)
 const landing = new Set<string>();
 async function finish(it: Saved) {
   const k = rk(it);
   if (landing.has(k)) return;
   landing.add(k);
-  const small = (url: string, headers: Record<string, string>, name: string) => N!.fetchSmall(url, headers, name).catch(() => null);
-  const got: SavedSub[] = [];
-  for (const [n, t] of it.subs.entries()) {
-    const file = t.file || (t.url && (await small(t.url.startsWith('http') ? t.url : getBaseUrl() + t.url, mediaHeaders(), `${fileName(it)}-sub${n}.vtt`)));
-    if (file) got.push({label: t.label, lang: t.lang, file});
-  }
-  const pic = artSrc(it.cover, 180).src;
-  const coverFile = pic ? await small(pic.uri, pic.headers || {}, `${fileName(it)}-cover.jpg`) : null;
-  const done: Partial<Saved> = {state: 'done', pct: 1, subs: got, coverFile, savedAt: Date.now(), waitingWifi: false, speed: 0, eta: 0, error: null, why: null};
+  const done: Partial<Saved> = {state: 'done', pct: 1, ...(await extras(it)), savedAt: Date.now(), waitingWifi: false, speed: 0, eta: 0, error: null, why: null};
   landing.delete(k);
   driving.delete(k);
   if (!getFor(it.id, it.profileId)) return; // (stopped meanwhile)
@@ -585,6 +590,7 @@ export async function carryOn() {
         if ('status' in said && !said.status) break; // (no server: another time)
         if ('age' in said && said.age !== undefined) put(it, {age: said.age});
       }
+    for (const it of listOffline()) if (isOpen() && it.state === 'done' && lacks(it)) put(it, await extras(it));
   } finally {
     carrying = false;
   }

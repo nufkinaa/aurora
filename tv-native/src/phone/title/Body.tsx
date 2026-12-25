@@ -66,9 +66,10 @@ export default function Body(p: BodyProps) {
   const [open, setOpen] = useState<number | null>(null); // the season whose fold is open
   const fold = season ? foldAt(t, state, season, place) : 0;
   const unfolded = open === season?.number;
+  const plain = !!alone && !cards.some(c => c.ep.still); // (none of its pictures is on this phone)
   const render = useCallback(
-    ({item, index}: {item: EpCard; index: number}) => <Episode card={item} imdbId={t.imdbId} alone={alone} first={!index && !fold} onPlay={onPlay} onMenu={onEpisode} />,
-    [t.imdbId, alone, fold, onPlay, onEpisode],
+    ({item, index}: {item: EpCard; index: number}) => <Episode card={item} imdbId={t.imdbId} alone={alone} plain={plain} first={!index && !fold} onPlay={onPlay} onMenu={onEpisode} />,
+    [t.imdbId, alone, plain, fold, onPlay, onEpisode],
   );
 
   // ---- the words over the picture ----
@@ -122,7 +123,7 @@ export default function Body(p: BodyProps) {
             </Hero>
             <View style={s.under} />
             {p.why ? (
-              <Text style={[type.body, s.why]} accessibilityLiveRegion="polite">
+              <Text style={[type.small, s.why]} accessibilityLiveRegion="polite">
                 {p.why}
               </Text>
             ) : null}

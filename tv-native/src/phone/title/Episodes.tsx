@@ -62,10 +62,11 @@ function Sub({imdbId, ep, sub, coming}: {imdbId: string | null; ep: Ep; sub: str
   return <Text style={[type.small, (coming || (st !== 'none' && st !== 'saved') || wish?.scope === 'title') && s.coming]}>{words}</Text>;
 }
 
-/** `alone`: the page of what is on this phone. Its cards say all there is to say, and one that is not here has no menu. */
-type Props = {card: EpCard; imdbId: string | null; first?: boolean; alone?: boolean; onPlay: (ep: Ep) => void; onMenu: (ep: Ep) => void};
+/** `alone`: the page of what is on this phone. Its cards say all there is to say, and one that is not here has no menu.
+    `plain`: without their pictures, when there are none. */
+type Props = {card: EpCard; imdbId: string | null; first?: boolean; alone?: boolean; plain?: boolean; onPlay: (ep: Ep) => void; onMenu: (ep: Ep) => void};
 export const Episode = memo(
-  function Episode({card, imdbId, first, alone, onPlay, onMenu}: Props) {
+  function Episode({card, imdbId, first, alone, plain, onPlay, onMenu}: Props) {
     const {ep, title, sub, share, seen, waits, away, coming, here, mine} = card;
     const more = !waits && (here || !alone);
     const menu = () => onMenu(ep);
@@ -91,8 +92,8 @@ export const Episode = memo(
           accessibilityLabel={[mine, title, sub, here && !waits && !alone && 'downloaded'].filter(Boolean).join(', ')}
           accessibilityActions={more ? MENU : undefined}
           onAccessibilityAction={menu}
-          style={[s.go, waits && s.waits]}>
-          {waits ? null : (
+          style={[s.go, (waits || plain) && s.waits]}>
+          {waits || plain ? null : (
             <View style={[s.pic, mine && s.lit]}>
               <View style={[StyleSheet.absoluteFill, (seen || away) && s.past, mine && s.inside]}>
                 <Still ep={ep} />
@@ -118,6 +119,7 @@ export const Episode = memo(
   (a, b) =>
     a.first === b.first &&
     a.alone === b.alone &&
+    a.plain === b.plain &&
     a.onPlay === b.onPlay &&
     a.onMenu === b.onMenu &&
     a.card.title === b.card.title &&

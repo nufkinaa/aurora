@@ -89,6 +89,12 @@ test('opened from anywhere, not only from Downloads', async () => {
   expect(body()?.alone).toBe(true);
 });
 
+test('Children mode: no Download', async () => {
+  mockNow.page = {...lost, kids: true};
+  await draw();
+  expect(tools().down).toBeNull();
+});
+
 test('begun: More holds its beginning', async () => {
   mockNow.saved = [ep(1, {position: 900, positionAt: 9})];
   await draw();
