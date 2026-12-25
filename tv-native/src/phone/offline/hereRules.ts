@@ -17,11 +17,16 @@ export const factsOf = (c: Saved, told?: Told) => {
 };
 export const inOrder = (a: Saved, b: Saved) => (a.season ?? 0) - (b.season ?? 0) || (a.episode ?? 0) - (b.episode ?? 0);
 export const code = (c: {season?: number | null; episode?: number | null}) => `S${c.season} E${c.episode}`;
+/** Whose page a copy belongs to: the film's, or the show's. */
+export const isEpisode = (c: Saved) => c.season != null && !!c.showId;
+export const titleIdOf = (c: Saved): string => (isEpisode(c) ? c.showId! : c.id);
 /** The picture that is on the phone with it; without one, where the picture is. */
 export const coverOf = (c: Saved) => (c.coverFile ? `file://${c.coverFile}` : c.cover || null);
 
-/** `eps`: one film, or a show's episodes. `next`: the one a press on Play means. */
+/** `eps`: one film, or a show's episodes. `next`: the one Play means. */
 export type HereItem = HeroItem & {mark: string; eps: Saved[]; next: Saved};
+/** What its page is opened with: the title, and of a show the episode that is next. */
+export const cardOf = ({type, title, cover, progress, next}: HereItem): HeroItem => ({id: titleIdOf(next), type, title, cover, year: next.year || undefined, progress, ...(type === 'show' ? {season: next.season!, episode: next.episode!} : {})});
 export function hereOf(copies: Saved[], told?: Told): HereItem[] {
   const titles = new Map<string, Saved[]>();
   for (const c of copies) {

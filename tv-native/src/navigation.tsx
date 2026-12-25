@@ -107,7 +107,9 @@ export type RootStackParamList = {
   // episode or for the film; the page carries it out. `versions`: "Versions" was, in the player: the
   // page opens on them.
   // `ahead`: the page was made before the press (pageAhead.ts).
-  Detail: {item: HeroItem; save?: boolean; versions?: boolean; ahead?: number};
+  // `here`: opened from what is on this phone, whose copy plays then; 'still': it stood open without the
+  // server, which has just come back (src/phone).
+  Detail: {item: HeroItem; save?: boolean; versions?: boolean; ahead?: number; here?: boolean | 'still'};
   // a franchise's titles in order (Watch in order)
   Franchise: {id: string; name?: string};
   // `stream` is set for torrent playback (playBest.ts streamPlayItem); library

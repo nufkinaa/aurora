@@ -72,6 +72,8 @@ type Doors = {
   brief?: boolean;
   /** Play is in focus: the film's first bytes may be asked for ahead */
   onPlay?: () => boolean;
+  /** a page of what is on this phone: that copy plays, unless another one was chosen on it */
+  own?: {has: (ep: Ep | null) => boolean; play: (ep: Ep | null, restart?: boolean) => void};
 };
 
 // (with no answer the button said it is not on the list, for as long as the page stood there)
@@ -188,7 +190,10 @@ export function usePage(
   // What was chosen a moment ago, until the server's answer is in: Play means it at once.
   const chosen = useRef(new Map<string, string>()).current;
   const keyOf = (ep: Ep | null) => (ep ? epCode(ep) : '');
+  const other = useRef(new Set<string>()).current;
+  const owned = (ep: Ep | null) => !!doors.own?.has(ep) && !other.has(keyOf(ep));
   const play = (ep: Ep | null, restart?: boolean) => {
+    if (owned(ep)) return doors.own!.play(ep, restart);
     const here = chosen.get(keyOf(ep)) || fileOf(t, ep)?.id;
     if (here) return playFile(here, ep, restart);
     if (t.isShow && !ep) return;
@@ -212,6 +217,7 @@ export function usePage(
   const choose = async (ep: Ep | null, c: Copy) => {
     if (c.id === (chosen.get(keyOf(ep)) || fileOf(t, ep)?.id)) return;
     chosen.set(keyOf(ep), c.id);
+    other.add(keyOf(ep));
     // (a server from before versions says no: this copy still plays, once)
     await api.chooseVersion(profileId, c.id).catch(() => {});
     know.reread(ep ? t.lib!.id : c.id).then(() => chosen.get(keyOf(ep)) === c.id && chosen.delete(keyOf(ep)));
@@ -381,6 +387,7 @@ export function usePage(
       on = false;
     };
   }, [missing]);
+  const mine = owned(place.ep);
   const begun = useRef<string | null>(null);
   const saved = progressOf(t, state, place.ep);
   const savedNow = useRef(saved);
@@ -389,13 +396,13 @@ export function usePage(
   const inFocus = useRef(doors.onPlay);
   inFocus.current = doors.onPlay;
   useEffect(() => {
-    if (!ready || !file || !live || !profileId) return;
+    if (!ready || !file || !live || !profileId || mine) return;
     return whenSettled(() => {
       warmStart(file.id, profileId, savedNow.current, !!inFocus.current?.()).then(url => {
         if (url) begun.current = url;
       });
     }, 600);
-  }, [ready, file, live, left, profileId]);
+  }, [ready, file, live, left, profileId, mine]);
   useEffect(
     () => () => {
       if (begun.current) dropAhead(begun.current);

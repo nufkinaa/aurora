@@ -3,6 +3,9 @@
 import {NativeModules} from 'react-native';
 import type {Saved} from '../../src/phone/offline/store';
 
+const mockUndo: {press: () => void} = {press: () => {}};
+jest.mock('../../src/toast', () => ({showToast: (_w: string, _ms: number, a?: {onPress: () => void}) => void (a && (mockUndo.press = a.onPress))}));
+
 const files = new Set<string>();
 const gone: string[] = [];
 let done = false;
@@ -47,12 +50,11 @@ test('it lands once, however often the saver says it is whole', async () => {
 }, 15000);
 
 test('taken off, and brought back', () => {
-  const had = store.offlineFor('f1')!;
-  store.removeOffline('f1', null);
+  store.removeOffline('f1');
   expect(store.offlineFor('f1')).toBeNull();
-  store.keepOffline([had]);
+  mockUndo.press();
   expect(store.offlineFor('f1')).toMatchObject({state: 'done'});
-  store.removeOffline('f1', null);
+  store.removeOffline('f1');
 });
 
 test('asked for again during the Undo: the new copy stays', async () => {
@@ -77,7 +79,7 @@ test('the size they always take does not fit: asked again with the room there is
   free = 1e8;
   expect(await store.saveOffline({...film, id: 'f3'}, best)).toBe('failed');
   expect(news[0]).toMatchObject({kind: 'failed', it: {error: 'no room'}});
-  store.removeOffline('f2', null);
+  store.removeOffline('f2');
   free = 1e12;
 });
 
@@ -93,7 +95,7 @@ test("the film's own file: kept under its own name, with every sound; no languag
   expect(await store.saveOffline({...film, id: 'f4', originalLanguage: 'en'}, async () => null)).toBe('started');
   expect(asked).toEqual(['original']);
   expect(store.offlineFor('f4')).toMatchObject({audio: 1, whole, file: expect.stringMatching(/\.mkv$/)});
-  store.removeOffline('f4', null);
+  store.removeOffline('f4');
 });
 
 test('half of it is here and the server now makes another file: that half goes, or the two would be one broken film', async () => {
@@ -134,7 +136,7 @@ test('half of it is here and the server now makes another file: that half goes, 
   await again();
   expect(gone).toEqual([file]);
   expect(here()).toMatchObject({state: 'saving', quality: '1080', error: null});
-  store.removeOffline('f5', null);
+  store.removeOffline('f5');
 });
 
 test("the film's drive does not answer while the server makes the copy: it is asked again, and lands", async () => {
@@ -151,7 +153,7 @@ test("the film's drive does not answer while the server makes the copy: it is as
   expect(await store.saveOffline({...film, id: 'f7'}, best)).toBe('started');
   expect(answers).toHaveLength(0);
   expect(store.offlineFor('f7')).toMatchObject({state: 'saving'});
-  store.removeOffline('f7', null);
+  store.removeOffline('f7');
 }, 15000);
 
 test('Stop on one that was paused while the server was still making it: the server hears of it, and only then', async () => {

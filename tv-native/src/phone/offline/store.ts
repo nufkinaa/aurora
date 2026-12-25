@@ -185,6 +185,12 @@ export const listVolumes = async (): Promise<Volume[]> => (await N?.volumes().ca
 export const offlineForProfile = (profileId: string | null) =>
   items.filter(x => x.profileId === profileId && !removing.has(rk(x)) && (child?.id !== profileId || forChild(x)));
 export const listOffline = () => offlineForProfile(getActiveProfile());
+/** Everybody's, also those that are leaving; and to hear when anything about them changes. */
+export const everyCopy = () => items;
+export const onCopies = (fn: () => void) => {
+  subs.add(fn);
+  return () => void subs.delete(fn);
+};
 export const offlineFor = (id: string): Saved | null => get(id);
 /** Is it on this phone: the film, the episode, some of the show? (What stands under "On this device" is: there it is asked before anybody is in.) */
 knowHere((i: HeroItem) => 'eps' in i || listOffline().some(c => c.state === 'done' && (c.id === i.id || (!!c.showId && (c.showId === i.id || (c.showId === i.showId && i.episode == null))))));
@@ -598,9 +604,8 @@ export async function cancelOffline(id: string) {
   if (it.file) await N?.remove(it.file).catch(() => false);
 }
 
-/** Off the page at once; the files go when the Undo is over. `words`: what the toast says, null for a page
- *  that has its own Undo (keepOffline). */
-export function removeOffline(which: string | Saved[], words?: string | null): void {
+/** Off the page at once; the files go when the Undo is over. `words`: what the toast says. */
+export function removeOffline(which: string | Saved[], words?: string): void {
   const list = typeof which === 'string' ? items.filter(x => x === get(which)) : which;
   if (!list.length) return;
   const timer = setTimeout(async () => {
@@ -608,15 +613,14 @@ export function removeOffline(which: string | Saved[], words?: string | null): v
   }, UNDO_MS);
   for (const it of list) removing.set(rk(it), timer);
   show();
-  if (words !== null) showToast(words || `Removed ${copyName(list[0])}`, UNDO_MS, {label: 'Undo', onPress: () => keepOffline(list)});
+  const undo = () => {
+    for (const it of list) removing.delete(rk(it));
+    show();
+  };
+  showToast(words || `Removed ${copyName(list[0])}`, UNDO_MS, {label: 'Undo', onPress: undo});
 }
-/** Undo. */
-export const keepOffline = (list: Saved[]) => {
-  for (const it of list) removing.delete(rk(it));
-  show();
-};
 /** Taken off, and not gone yet. */
-export const leaving = (it: Saved) => removing.has(rk(it));
+const leaving = (it: Saved) => removing.has(rk(it));
 /** Asked for again before the Undo was over: the old copy goes now, not with the new one. */
 const letGo = async (ids: string[], profileId: string) => {
   for (const it of items.filter(x => x.profileId === profileId && ids.includes(x.id) && leaving(x))) await removeCopy(it);

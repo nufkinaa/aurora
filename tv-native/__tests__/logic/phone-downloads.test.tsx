@@ -27,14 +27,14 @@ jest.mock('../../src/phone/nav', () => ({usePNav: () => mockNav, pushPhone: jest
 jest.mock('../../src/phone/tabs', () => ({useTab: () => 'downloads', onReselect: () => () => {}}));
 const mockSaved: {current: object[]} = {current: []};
 jest.mock('../../src/phone/offline/store', () => ({useOffline: () => mockSaved.current, offlineAvailable: () => true, noteFromServer: () => {}, saveItemOf: (i: object) => i, saveOffline: jest.fn()}));
-jest.mock('../../src/phone/offline/hereRules', () => ({hereOf: (l: {id: string}[]) => l.map(c => ({id: c.id, title: c.id, mark: 'here', eps: [c], next: c})), coverOf: () => null}));
-jest.mock('../../src/phone/offline/Here', () => ({HereHead: 'HereHead', useFree: () => 0, menuHere: jest.fn(), openHere: (i: {next: object}, play: (c: object) => void) => play(i.next), watchedOf: () => []}));
+jest.mock('../../src/phone/offline/hereRules', () => ({hereOf: (l: {id: string}[]) => l.map(c => ({id: c.id, title: c.id, mark: 'here', eps: [c], next: c})), coverOf: () => null, cardOf: (i: {id: string; title: string}) => ({id: i.id, title: i.title})}));
+jest.mock('../../src/phone/offline/Here', () => ({HereHead: 'HereHead', useFree: () => 0, menuHere: jest.fn(), watchedOf: () => []}));
 jest.mock('../../src/phone/offline/lines', () => ({copyLines: () => []}));
 jest.mock('../../src/phone/offline/choose', () => ({choose: () => null}));
 jest.mock('../../src/phone/offline/Trip', () => ({openTrip: () => {}}));
 jest.mock('../../src/phone/offline/wishAsk', () => ({toggleWish: jest.fn()}));
 const mockAway: {current: string | null} = {current: null};
-jest.mock('../../src/phone/offline/reach', () => ({useAway: () => mockAway.current}));
+jest.mock('../../src/phone/offline/reach', () => ({useAway: () => mockAway.current, stillPlays: (why: string) => `${why}, still plays`}));
 const mockWishes: {current: any[]} = {current: []};
 const mockUnwish = jest.fn();
 jest.mock('../../src/phone/offline/wishes', () => {
@@ -94,7 +94,7 @@ test('the posters are what is on the phone; what is still being fetched is a lin
   await act(async () => all('TitleLine')[0].onPress());
   expect(mockNav.push).toHaveBeenCalledWith('Detail', {item: expect.objectContaining({imdbId: 'tt-Heat', title: 'Heat'})});
   act(() => all('Grid')[0].onPress(all('Grid')[0].items[0]));
-  expect(pushPhone).toHaveBeenCalledWith('OfflinePlayer', {id: 'Ran'});
+  expect(pushPhone).toHaveBeenCalledWith('Detail', {item: {id: 'Ran', title: 'Ran'}, here: true}); // (its page: Play is on it)
 });
 
 test('one that comes while one looks stays as a line that plays; the next visit has it no more', async () => {
@@ -140,5 +140,5 @@ test('without a connection only what is on the phone', async () => {
   expect(lines()).toEqual([]);
   expect(all('Line')).toEqual([]);
   expect(posters()).toEqual(['Ran']);
-  expect(all('Trouble')[0].text).toBe("No connection. What's on this device still plays.");
+  expect(all('Trouble')[0].text).toBe('line, still plays');
 });

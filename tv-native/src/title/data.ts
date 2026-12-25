@@ -248,10 +248,9 @@ export type EpCard = {
   mine: "You're here" | 'Up next' | null;
 };
 /** The cards of a season. `coming`: a download on its way; `canGet`: what is not here can be fetched. */
-export function epCards(t: Title, s: ProfileState | null, season: SeasonOf, coming: (ep: Ep) => {words: string; share: number} | null, canGet: boolean): EpCard[] {
+export function epCards(t: Title, s: ProfileState | null, season: SeasonOf, coming: (ep: Ep) => {words: string; share: number} | null, canGet: boolean, place = placeIn(t, s)): EpCard[] {
   const air = airOf(season);
   const some = season.episodes.some(e => !!e.local);
-  const place = placeIn(t, s);
   return season.episodes.map((ep, i) => {
     const p = progressOf(t, s, ep);
     const going = !!p && !p.finished && p.position > 10 && p.duration > 0;

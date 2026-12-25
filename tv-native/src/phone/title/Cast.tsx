@@ -23,7 +23,8 @@ function Photo({who, w}: {who: XrayPerson; w: number}) {
   );
 }
 
-function Cast({people, onPress}: {people: XrayPerson[]; onPress: (p: XrayPerson) => void}) {
+/** `onPress`: none, and they are only shown. */
+function Cast({people, onPress}: {people: XrayPerson[]; onPress?: (p: XrayPerson) => void}) {
   const {width, fontScale} = useWindowDimensions();
   // (a long surname in large letters needs the room)
   const w = Math.round(Math.max(104, Math.min(138, width * 0.275)) * Math.min(1.3, Math.max(1, fontScale)));
@@ -38,7 +39,7 @@ function Cast({people, onPress}: {people: XrayPerson[]; onPress: (p: XrayPerson)
         data={people}
         keyExtractor={(p, i) => `${p.id || p.name}${i}`}
         renderItem={({item: p}) => (
-          <Tap uiId="detail.xray" hitSlop={0} accessibilityRole="button" accessibilityLabel={[p.name, p.role].filter(Boolean).join(', ')} onPress={() => onPress(p)} style={{width: w}}>
+          <Tap uiId="detail.xray" hitSlop={0} disabled={!onPress} accessibilityRole={onPress ? 'button' : undefined} accessibilityLabel={[p.name, p.role].filter(Boolean).join(', ')} onPress={() => onPress?.(p)} style={{width: w}}>
             <Photo who={p} w={w} />
             <Text style={[type.name, s.name]} numberOfLines={2} maxFontSizeMultiplier={NAME_WORD}>
               {p.name}

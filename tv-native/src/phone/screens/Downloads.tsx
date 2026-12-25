@@ -17,10 +17,10 @@ import {showToast} from '../../toast';
 import {useAdmin, useDownloadActions, useMyDownloads} from '../../useMyDownloads';
 import {pushPhone, usePNav} from '../nav';
 import {choose} from '../offline/choose';
-import {coverOf, HereItem, hereOf} from '../offline/hereRules';
-import {HereHead, menuHere, openHere, useFree, watchedOf} from '../offline/Here';
+import {cardOf, coverOf, HereItem, hereOf} from '../offline/hereRules';
+import {HereHead, menuHere, useFree, watchedOf} from '../offline/Here';
 import {copyLines} from '../offline/lines';
-import {useAway} from '../offline/reach';
+import {stillPlays, useAway} from '../offline/reach';
 import {copyName, noteOf} from '../offline/rules';
 import {noteFromServer, offlineAvailable, Saved, saveItemOf, saveOffline, useOffline} from '../offline/store';
 import {openTrip} from '../offline/Trip';
@@ -153,8 +153,8 @@ export default function Downloads() {
   const few = !all && getting.length > some + 1 ? getting.slice(0, some) : getting;
 
   // ---- the posters: what is on this phone ----
-  const press = useCallback((i: HeroItem) => openHere(i as HereItem, play, progress), [progress]);
-  const menu = useCallback((i: HeroItem) => menuHere(i as HereItem, play, progress), [progress]);
+  const press = useCallback((i: HeroItem) => pushPhone('Detail', {item: cardOf(i as HereItem), here: true}), []);
+  const menu = useCallback((i: HeroItem) => menuHere(i as HereItem, play), []);
 
   // ---- the page ----
   const known = !!jobs || failed || (waited && saved.length > 0);
@@ -196,7 +196,7 @@ export default function Downloads() {
               )
             ) : (
               <>
-                {away ? <Trouble left text={`${away === 'line' ? 'No connection' : "Can't reach Aurora"}. What's on this device still plays.`} uiId="saved.rest.retry" onAgain={again} /> : null}
+                {away ? <Trouble left text={stillPlays(away)} uiId="saved.rest.retry" onAgain={again} /> : null}
                 {getting.length ? (
                   <View style={s.part}>
                     <Text style={[type.row, s.over]} accessibilityRole="header">

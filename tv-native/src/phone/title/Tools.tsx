@@ -53,25 +53,38 @@ export default function Tools({page, listed, onList}: Props) {
     acts[k]();
   });
 
+  return (
+    <ToolRow
+      list={{icon: listed ? 'check' : 'plus', label: 'My List', on: listed, disabled: ready && !listable(card), onPress: press('list')}}
+      down={
+        canDownload() && !kids
+          ? {
+              icon: isHere(copy) ? 'check' : 'download',
+              label: wished ? 'When ready' : shortly(t.isShow ? moving : copy),
+              on: isHere(copy),
+              says: wished ? "Downloads when it's ready" : copy ? undefined : 'Download to this device',
+              disabled: ready && !t.lib && !canGet,
+              onPress: press('down'),
+            }
+          : null
+      }
+      rate={{icon: liked ? RATE_ICONS[liked.stars] : 'thumb', solid: !!liked, label: liked?.label || 'Rate', disabled: ready && !rate, onPress: press('rate')}}
+      share={{icon: 'recommend', label: 'Share', disabled: ready && !titleKey(card, t.imdbId), onPress: press('share')}}
+      more={{icon: 'more', label: 'More', onPress: press('more')}}
+    />
+  );
+}
+
+type One = Omit<React.ComponentProps<typeof Tool>, 'uiId' | 'style'>;
+export function ToolRow({list, down, rate, share, more}: {list: One; /** none in Children mode */ down: One | null; rate: One; share: One; more: One}) {
   const beside = useSideways();
   return (
     <View style={[s.row, beside && s.level]}>
-      <Tool icon={listed ? 'check' : 'plus'} label="My List" on={listed} disabled={ready && !listable(card)} uiId="detail.mylist" onPress={press('list')} style={s.tool} />
-      {canDownload() && !kids ? (
-        <Tool
-          icon={isHere(copy) ? 'check' : 'download'}
-          label={wished ? 'When ready' : shortly(t.isShow ? moving : copy)}
-          on={isHere(copy)}
-          says={wished ? "Downloads when it's ready" : copy ? undefined : 'Download to this device'}
-          disabled={ready && !t.lib && !canGet}
-          uiId="detail.offline"
-          onPress={press('down')}
-          style={s.tool}
-        />
-      ) : null}
-      <Tool icon={liked ? RATE_ICONS[liked.stars] : 'thumb'} solid={!!liked} label={liked?.label || 'Rate'} disabled={ready && !rate} uiId="detail.rate" onPress={press('rate')} style={s.tool} />
-      <Tool icon="recommend" label="Share" disabled={ready && !titleKey(card, t.imdbId)} uiId="detail.recommend" onPress={press('share')} style={s.tool} />
-      <Tool icon="more" label="More" uiId="detail.more" onPress={press('more')} style={s.tool} />
+      <Tool {...list} uiId="detail.mylist" style={s.tool} />
+      {down ? <Tool {...down} uiId="detail.offline" style={s.tool} /> : null}
+      <Tool {...rate} uiId="detail.rate" style={s.tool} />
+      <Tool {...share} uiId="detail.recommend" style={s.tool} />
+      <Tool {...more} uiId="detail.more" style={s.tool} />
     </View>
   );
 }

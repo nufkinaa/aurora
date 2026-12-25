@@ -32,6 +32,8 @@ import Btn from '../ui/Btn';
 type Nav = Session['navigation'];
 type Props = {
   id: string;
+  /** from its beginning */
+  restart?: boolean;
   profileId: string | null;
   onBack: () => void;
   onNext: (id: string) => void;
@@ -41,11 +43,12 @@ type Props = {
 };
 
 export default function OfflinePlayer() {
-  const {id} = useRoute<RouteProp<{OfflinePlayer: {id: string}}, 'OfflinePlayer'>>().params;
+  const {id, restart} = useRoute<RouteProp<{OfflinePlayer: {id: string; restart?: boolean}}, 'OfflinePlayer'>>().params;
   const navigation = usePNav();
   return (
     <OfflinePlayerView
       id={id}
+      restart={restart}
       profileId={getActiveProfile()}
       onBack={() => navigation.goBack()}
       onNext={next => replacePhone(offlineFor(next)?.state === 'done' ? 'OfflinePlayer' : 'Player', {id: next})}
@@ -56,7 +59,7 @@ export default function OfflinePlayer() {
 }
 
 export function OfflinePlayerView(props: Props) {
-  const {id, profileId, onBack, onNext, orient, navigation} = props;
+  const {id, restart, profileId, onBack, onNext, orient, navigation} = props;
   const [again, setAgain] = useState(0);
   // Without a navigator the screen round it listens for Back too, and the last to listen is asked first:
   // this one comes a moment later, so its panels close before the player does.
@@ -79,14 +82,14 @@ export function OfflinePlayerView(props: Props) {
       </View>
     );
   if (!ready) return <View style={s.root} />;
-  return <Copy key={`${id} ${again}`} copy={copy} next={nextSaved(mine, copy)} profileId={profileId || copy.profileId} navigation={nav} />;
+  return <Copy key={`${id} ${again}`} copy={copy} restart={restart && !again} next={nextSaved(mine, copy)} profileId={profileId || copy.profileId} navigation={nav} />;
 }
 
-function Copy({copy: given, next, profileId, navigation}: {copy: Saved; next: Saved | null; profileId: string; navigation: Nav}) {
+function Copy({copy: given, restart, next, profileId, navigation}: {copy: Saved; restart?: boolean; next: Saved | null; profileId: string; navigation: Nav}) {
   // (its own record changes as it plays: this sitting goes by the one it began with)
   const [copy] = useState(given);
   const [parts] = useState(() => [...PARTS, addSaved(given, next)]);
-  const p = useSession({id: copy.id, title: copy.showTitle || copy.title}, navigation, profileId, parts);
+  const p = useSession({id: copy.id, title: copy.showTitle || copy.title, restart}, navigation, profileId, parts);
   useBar(p);
   useSaved(p, copy);
   useArm(p);

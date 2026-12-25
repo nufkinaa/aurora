@@ -31,7 +31,7 @@ import {openVersions} from './Versions';
 export const seasonName = (n: number) => (n ? `Season ${n}` : 'Specials');
 
 const STORY = 320;
-const inShort = (story: string | null) => (story && story.length > STORY ? `${story.slice(0, story.lastIndexOf(' ', STORY)).replace(/[\s.,;:]+$/, '')}\u2026` : story);
+export const inShort = (story: string | null) => (story && story.length > STORY ? `${story.slice(0, story.lastIndexOf(' ', STORY)).replace(/[\s.,;:]+$/, '')}\u2026` : story);
 
 /** Lots of lines with a hairline between those there are. */
 const lots = (...of: MenuLines[]): MenuLines =>

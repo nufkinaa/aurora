@@ -14,6 +14,7 @@ import {useApp} from '../AppContext';
 import {useFirstStop} from '../useFirstStop';
 import {frameScreen} from '../perfTier';
 import Tabs from './screens/Tabs';
+import {setTab} from './tabs';
 import Dock from './ui/Dock';
 import {useSides} from './ui/sides';
 import {heldNow} from './player/held';
@@ -21,6 +22,7 @@ import TvBar from './remote/TvBar';
 import {usePlayingTv} from './remote/controller';
 import PhoneOverlays from './Overlays';
 import {useLinks} from './links';
+import {standing} from './offline/standing';
 import {afterOfflinePlay} from './offline/lifecycle';
 import OfflinePill from './offline/OfflinePill';
 import {useAway} from './offline/reach';
@@ -43,7 +45,7 @@ function onPlayRoute(r: {key: string; name: string; params?: object}) {
 
 export type PhoneStackParamList = RootStackParamList & {
   Remote: undefined;
-  OfflinePlayer: {id: string};
+  OfflinePlayer: {id: string; restart?: boolean};
   PairTv: {code?: string | null} | undefined;
   Wrapped: undefined;
   // Choose together. `code`: from a QR, joined at once. `stage`: the cards are up, the dock is not
@@ -102,7 +104,11 @@ const WHOLE = [...FILM, 'Remote', 'Wrapped', 'Pick'];
 export default function PhoneNavigator() {
   useEffect(() => warm(), []);
   useLinks();
-  const first = useFirstStop(useApp().profileId);
+  const {profileId} = useApp();
+  const first = useFirstStop(profileId);
+  // (a page that was open without the server stays open, and Back is Downloads)
+  const [stood] = useState(() => standing(profileId));
+  useState(() => stood && setTab('downloads'));
   const [routes, setRoutes] = useState<string[]>(['Home']);
   const [stage, setStage] = useState(false);
   const {left, right} = useSides();
@@ -129,7 +135,7 @@ export default function PhoneNavigator() {
   return (
     <View style={s.root}>
       <NavigationContainer
-        initialState={first ? {routes: [{name: 'Taste', params: {first: true, stage: true}}]} : undefined}
+        initialState={first ? {routes: [{name: 'Taste', params: {first: true, stage: true}}]} : stood ? {routes: [{name: 'Home'}, {name: 'Detail', params: {item: stood, here: 'still'}}]} : undefined}
         ref={navRef as never}
         theme={navTheme}
         onReady={arrived}

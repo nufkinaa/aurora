@@ -72,6 +72,8 @@ export const useSideways = () => {
 export type Fact = string | {score: number | string} | {ends: number};
 type Props = {
   item: HeroItem;
+  /** its drawn name, when that is not the catalogue's: a file on this phone; null: it has none */
+  name?: string | null;
   /** how far through, 0 to 1: the light, and the sun that stands where it ends */
   share?: number;
   /** how strongly the light shines (a title seen to its end: faintly) */
@@ -122,7 +124,7 @@ function useSwipe(onSwipe: Props['onSwipe']) {
   return swipe;
 }
 
-export default function Hero({item, share = 0, power, facts, small, why, big, story, children, after, waiting, height, low, onSwipe}: Props) {
+export default function Hero({item, name, share = 0, power, facts, small, why, big, story, children, after, waiting, height, low, onSwipe}: Props) {
   const usual = useHeroHeight();
   const h = height || usual;
   const beside = useSideways();
@@ -151,7 +153,7 @@ export default function Hero({item, share = 0, power, facts, small, why, big, st
       </Art>
       {beside ? <Shade out={out} /> : null}
       <Animated.View style={[s.say, (own || low) && s.sayLow, low === 'least' && s.sayLeast, beside && s.sayBeside, beside && own && s.sayPast, beside && !!after && s.sayWide, {opacity: Animated.multiply(up, swipe.opacity), transform: [{translateX: swipe.x}, {translateY: Animated.subtract(up.interpolate({inputRange: [0, 1], outputRange: [10, 0]}), lift)}]}]}>
-        <Say item={item} facts={facts} small={small} why={why} low={low} big={big} story={beside && by ? null : story} />
+        <Say item={item} name={name} facts={facts} small={small} why={why} low={low} big={big} story={beside && by ? null : story} />
         {beside && after ? (
           // (there is no height for two rows of them)
           <View style={s.oneRow}>
@@ -169,9 +171,9 @@ export default function Hero({item, share = 0, power, facts, small, why, big, st
   );
 }
 
-/** The catalogue's artwork, else what the title itself has. */
+/** The one on this phone, the catalogue's artwork, else what the title itself has. */
 export const nameArt = (item: HeroItem) => (imdbOf(item) ? sizedArt(logoArt(imdbOf(item)!), 640) : null);
-export const heroArt = (item: HeroItem) => sizedArt(imdbOf(item) ? `${HUB}/background/medium/${imdbOf(item)}/img` : item.backdrop, ART_PX);
+export const heroArt = (item: HeroItem) => sizedArt(imdbOf(item) && !item.backdrop?.startsWith('file:') ? `${HUB}/background/medium/${imdbOf(item)}/img` : item.backdrop, ART_PX);
 
 /** A title's picture, the shade its words lie on, and the horizon it ends at (`bend` 0: no edge of its own). */
 export function Art({item, share = 0, power, bend, out, children}: {item: HeroItem; share?: number; power?: number; bend: number; /** past the camera's strip */ out?: ViewStyle | null; /** lies on it, cut along its edge */ children?: React.ReactNode}) {
@@ -200,12 +202,12 @@ export function Art({item, share = 0, power, bend, out, children}: {item: HeroIt
 export const Shade = ({out}: {out?: ViewStyle | null}) => <View pointerEvents="none" style={[s.shade, out]} />;
 
 /** Its name, its facts and a line or two about it. */
-export function Say({item, facts, small, why, low, big, story}: Pick<Props, 'item' | 'facts' | 'small' | 'why' | 'low' | 'big' | 'story'>) {
+export function Say({item, name, facts, small, why, low, big, story}: Pick<Props, 'item' | 'name' | 'facts' | 'small' | 'why' | 'low' | 'big' | 'story'>) {
   const beside = useSideways();
   const shown = low && why ? [] : (facts || []).filter((f): f is Fact => !!f); // (there is room for one of them)
   return (
     <>
-      <Name key={`${item.showId || item.id} ${imdbOf(item)}`} name={item.showTitle || item.title || ''} imdb={imdbOf(item)} left={beside} low={low} />
+      <Name key={`${item.showId || item.id} ${imdbOf(item)}`} name={item.showTitle || item.title || ''} imdb={imdbOf(item)} file={name} left={beside} low={low} />
       {why ? (
         <Text style={[type.name, s.why, low && s.whyLow, beside && s.left]} numberOfLines={low === 'least' ? 1 : 2} textBreakStrategy="balanced">
           {why}
@@ -271,9 +273,11 @@ type Drawn = {width: number; height: number};
 const drawn = new Map<string, Drawn | null>();
 
 /** The title's own drawn name; typed when it has none, or while it takes its time. */
-export function Name({name, imdb, left, low}: {name: string; imdb: string | null; /** beside something, not in the middle */ left?: boolean; /** there is little height */ low?: Low}) {
-  const src = imdb ? sizedArt(logoArt(imdb), 640) : null;
-  const [box, setBox] = useState(src ? drawn.get(src.uri) : null);
+export function Name({name, imdb, file, left, low}: {name: string; imdb: string | null; file?: string | null; /** beside something, not in the middle */ left?: boolean; /** there is little height */ low?: Low}) {
+  const src = file !== undefined ? sizedArt(file, 640) : imdb ? sizedArt(logoArt(imdb), 640) : null;
+  const [got, setGot] = useState<{of?: string; box?: Drawn | null}>({});
+  // (the same name from another place, as the connection goes or comes back, is as large as it was)
+  const box = !src ? null : got.of === src.uri ? got.box : drawn.has(src.uri) ? drawn.get(src.uri) : got.box || undefined;
   const [slow, setSlow] = useState(false);
   const waits = !!src && box === undefined;
   useEffect(() => {
@@ -283,7 +287,7 @@ export function Name({name, imdb, left, low}: {name: string; imdb: string | null
   }, [waits]);
   const learn = (v: Drawn | null) => {
     drawn.set(src!.uri, v);
-    setBox(v);
+    setGot({of: src!.uri, box: v});
   };
   const long = name.length > 26;
   const typed = (

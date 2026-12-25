@@ -1,5 +1,5 @@
 // The one calm line while Aurora is out of reach: which of the two it is, and the way to what still plays.
-// Not on Downloads, which says it itself.
+// Not on Downloads and not on a page of what is on this phone: they say it themselves.
 import React, {useEffect, useRef} from 'react';
 import {Animated, StyleSheet, Text, View} from 'react-native';
 import {useApp} from '../../AppContext';
@@ -10,14 +10,15 @@ import {useDockHeight} from '../ui/Dock';
 import {useStands} from '../ui/foot';
 import Tap from '../ui/Tap';
 import {colors, edge, FIXED, motion, radius, size, type} from '../theme';
-import {awayWords, useAway} from './reach';
+import {awayWords, useAway, useSaid} from './reach';
 
 export default function OfflinePill({route}: {route: string}) {
   const away = useAway();
   const tab = useTab();
   const dock = useDockHeight();
   const kids = !!useMe(useApp().profileId)?.kids;
-  const shown = !!away && route !== 'Downloads' && !(route === 'Home' && tab === 'downloads');
+  const said = useSaid();
+  const shown = !!away && !said && route !== 'Downloads' && !(route === 'Home' && tab === 'downloads');
   const up = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     if (shown) Animated.timing(up, {toValue: 1, duration: motion.screen, useNativeDriver: true}).start();

@@ -6,6 +6,7 @@ import {peekMe} from '../../navSection';
 import {personNow} from '../../personSync';
 import {onMessage} from '../../realtime';
 import {startNews} from './news';
+import {followPages, startPages} from './pages';
 import {checkSmartNext} from './smartNext';
 import {carryOn, onOfflinePrefs, setLanguages} from './store';
 import {armWishes, onWishMessage, syncWishes} from './wishes';
@@ -21,6 +22,7 @@ export function startOfflineLife(profileId: string): () => void {
   const all = () => {
     if (getActiveProfile() !== profileId) return;
     carryOn();
+    followPages();
     syncWishes().catch(() => {});
     checkSmartNext().catch(() => 0);
   };
@@ -31,6 +33,7 @@ export function startOfflineLife(profileId: string): () => void {
   });
   const offs = [
     startNews(),
+    startPages(),
     onMessage('welcome', () => all()),
     onMessage('offline_wish', m => onWishMessage(m as never)),
     onMessage('offline_wish_removed', m => onWishMessage(m as never)),

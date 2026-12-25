@@ -134,7 +134,7 @@ class OfflineModule(private val ctx: ReactApplicationContext) : ReactContextBase
     }
   }
 
-  /** A small file next to the film (a subtitle track), fetched now. Resolves its path, or null. */
+  /** A small file next to the film (a subtitle track, a picture), fetched now. Resolves its path, or null. */
   @ReactMethod
   fun fetchSmall(url: String, headers: ReadableMap?, name: String, promise: Promise) {
     val hs = headersOf(headers)
@@ -149,8 +149,14 @@ class OfflineModule(private val ctx: ReactApplicationContext) : ReactContextBase
           return@execute
         }
         val file = File(dir(), safeName(name))
-        con.inputStream.use { input -> FileOutputStream(file).use { input.copyTo(it) } }
-        promise.resolve(file.absolutePath)
+        // (whole or not at all: a line that drops leaves no half of it)
+        val part = File(file.parentFile, file.name + ".part")
+        try {
+          con.inputStream.use { input -> FileOutputStream(part).use { input.copyTo(it) } }
+          promise.resolve(if (part.renameTo(file)) file.absolutePath else null)
+        } finally {
+          part.delete()
+        }
       } catch (t: Throwable) {
         promise.resolve(null)
       }

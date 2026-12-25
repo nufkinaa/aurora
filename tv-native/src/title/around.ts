@@ -1,6 +1,6 @@
 // What stands around a title: who is in it, what is like it, and the films it belongs with.
 import {useEffect, useReducer, useRef} from 'react';
-import {api, HeroItem, XrayPerson} from '../api';
+import {api, HeroItem, XrayData, XrayPerson} from '../api';
 import {entryItem, isImdbId} from '../franchiseRules';
 import {whenSettled} from '../settle';
 import {useSeen} from '../useSeen';
@@ -16,6 +16,13 @@ const NOTHING: Around = {people: [], similar: [], series: null};
 
 // Up to eight films stand there whole; of more, the ones around this one.
 const near = <T,>(list: T[], at: number) => (list.length <= 9 ? list : list.slice(Math.max(0, at - 1), at + 11)).filter(x => x !== list[at]);
+
+/** Whoever made it comes first: a film's director, a show's maker. */
+export function peopleOf(x: XrayData): XrayPerson[] {
+  const makers = (x.crew || []).filter(c => /^(director|creator)$/i.test(c.job || '')).map(c => ({...c, role: c.job}));
+  const known = new Set<string>();
+  return [...makers, ...(x.cast || [])].filter(p => p.name && !known.has(p.name) && !!known.add(p.name)).slice(0, MOST_FACES);
+}
 
 async function seriesOf(t: Title, profileId: string): Promise<Series | null> {
   const {franchise: f} = await api.franchiseFor(t.imdbId!, t.isShow ? 'series' : 'movie', profileId);
@@ -70,10 +77,7 @@ export function useAround(t: Title, show: boolean, profileId: string, live: bool
         mine.lost = true;
       };
       api.xray({type, imdbId}).then(x => {
-        // (whoever made it comes first: a film's director, a show's maker)
-        const makers = (x.crew || []).filter(c => /^(director|creator)$/i.test(c.job || '')).map(c => ({...c, role: c.job}));
-        const known = new Set<string>();
-        add({people: [...makers, ...(x.cast || [])].filter(p => p.name && !known.has(p.name) && !!known.add(p.name)).slice(0, MOST_FACES)});
+        add({people: peopleOf(x)});
       }, lost);
       api.similar(type, imdbId, profileId).then(
         r => add({similar: (r.items || []).filter(m => m.imdbId && m.poster && m.imdbId !== imdbId).map(m => ({...m, source: 'stream' as const, cover: m.poster}))}),

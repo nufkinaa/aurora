@@ -5,7 +5,8 @@ import {Image, StyleSheet, Text, View} from 'react-native';
 import {artSrc as sized, imgSrc} from '../../api';
 import type {Ep, EpCard, SeasonOf, Title} from '../../title/data';
 import {FADE_MS} from '../lowEnd';
-import {markOf, markWords, pctOf} from '../offline/rules';
+import {comingWords, frameOf} from '../offline/pageRules';
+import {markOf} from '../offline/rules';
 import {offlineAvailable, useOffline} from '../offline/store';
 import {useWishes, wishOf} from '../offline/wishes';
 import {IconBtn} from '../ui/Btn';
@@ -18,14 +19,13 @@ import {colors, radius, ramp, size, space, type} from '../theme';
 import {seasonName} from './More';
 
 const PIC = {w: 128, h: 72};
-const FRAME_AT = 0.12;
 
 /** The seasons as words, and what can be done with the one on show. */
-export function Seasons({t, season, onPick, onMenu}: {t: Title; season: SeasonOf; onPick: (n: number) => void; onMenu: () => void}) {
+export function Seasons({t, season, onPick, onMenu}: {t: Title; season: SeasonOf; onPick: (n: number) => void; onMenu?: () => void}) {
   return (
     <View style={s.seasons}>
       <Words words={t.seasons.map(x => ({key: x.number, label: seasonName(x.number)}))} value={season.number} onChange={onPick} uiId="detail.season.pick" style={s.words} />
-      <IconBtn icon="more" says="This season" uiId="detail.season.open" onPress={onMenu} style={s.dots} />
+      {onMenu ? <IconBtn icon="more" says="This season" uiId="detail.season.open" onPress={onMenu} style={s.dots} /> : null}
     </View>
   );
 }
@@ -41,7 +41,7 @@ export function Fold({words, open, onPress}: {words: string; open: boolean; onPr
 
 /** A frame of the episode: the catalogue's, or one out of the file. */
 function Still({ep}: {ep: Ep}) {
-  const own = ep.local ? `/img/frame/${encodeURIComponent(ep.local.id)}?t=${Math.max(30, Math.floor((ep.local.duration || 600) * FRAME_AT))}` : null;
+  const own = ep.local ? frameOf(ep.local.id, ep.local.duration) : null;
   const [failed, setFailed] = useState(false);
   const src = !failed && ep.still ? sized(ep.still, PIC.w).src : own ? imgSrc(own) : null;
   return src ? <Image source={src} style={s.still} resizeMode="cover" fadeDuration={FADE_MS} onError={() => setFailed(true)} /> : null;
@@ -55,24 +55,25 @@ function Sub({imdbId, ep, sub, coming}: {imdbId: string | null; ep: Ep; sub: str
   const st = markOf(copy);
   const wish = !ep.local && !coming && imdbId && offlineAvailable() ? wishOf({type: 'show', imdbId, season: ep.season, episode: ep.episode}) : null;
   const words =
-    st === 'saving' ? `Downloading, ${pctOf(copy!.pct)}%`
-    : st === 'saved' ? [sub, 'on this device'].filter(Boolean).join(', ')
-    : st !== 'none' ? markWords(st)
+    st === 'saved' ? [sub, 'on this device'].filter(Boolean).join(', ')
+    : copy ? comingWords(copy)
     : wish?.scope === 'title' ? "When it's ready"
     : sub;
   return <Text style={[type.small, (coming || (st !== 'none' && st !== 'saved') || wish?.scope === 'title') && s.coming]}>{words}</Text>;
 }
 
-type Props = {card: EpCard; imdbId: string | null; first?: boolean; onPlay: (ep: Ep) => void; onMenu: (ep: Ep) => void};
+/** `alone`: the page of what is on this phone. Its cards say all there is to say, and one that is not here has no menu. */
+type Props = {card: EpCard; imdbId: string | null; first?: boolean; alone?: boolean; onPlay: (ep: Ep) => void; onMenu: (ep: Ep) => void};
 export const Episode = memo(
-  function Episode({card, imdbId, first, onPlay, onMenu}: Props) {
+  function Episode({card, imdbId, first, alone, onPlay, onMenu}: Props) {
     const {ep, title, sub, share, seen, waits, away, coming, here, mine} = card;
+    const more = !waits && (here || !alone);
     const menu = () => onMenu(ep);
     const line = (
       <View style={[s.line, waits && s.lineEnd]}>
         {seen ? <Icon name="check" size={16} color={colors.good} /> : null}
         {here && !waits ? <View style={s.plays}><Icon name="play" size={15} color={colors.text} /></View> : null}
-        {waits ? <Text style={type.small}>{sub}</Text> : <Sub imdbId={imdbId} ep={ep} sub={sub} coming={!!coming} />}
+        {waits || alone ? <Text style={type.small}>{sub}</Text> : <Sub imdbId={imdbId} ep={ep} sub={sub} coming={!!coming} />}
       </View>
     );
     return (
@@ -83,12 +84,12 @@ export const Episode = memo(
           hitSlop={0}
           disabled={waits}
           onPress={() => onPlay(ep)}
-          onLongPress={menu}
+          onLongPress={more ? menu : undefined}
           delayLongPress={420}
           accessibilityRole="button"
           accessibilityState={{disabled: waits}}
-          accessibilityLabel={[mine, title, sub, here && !waits && 'downloaded'].filter(Boolean).join(', ')}
-          accessibilityActions={waits ? undefined : MENU}
+          accessibilityLabel={[mine, title, sub, here && !waits && !alone && 'downloaded'].filter(Boolean).join(', ')}
+          accessibilityActions={more ? MENU : undefined}
           onAccessibilityAction={menu}
           style={[s.go, waits && s.waits]}>
           {waits ? null : (
@@ -109,13 +110,14 @@ export const Episode = memo(
           </View>
           {waits ? line : null}
         </Tap>
-        {waits ? null : <IconBtn icon="more" small says={`More about episode ${ep.episode}`} uiId="detail.episode.wish" color={colors.textFaint} onPress={menu} style={s.more} />}
+        {!more ? null : <IconBtn icon="more" small says={`More about episode ${ep.episode}`} uiId="detail.episode.wish" color={colors.textFaint} onPress={menu} style={s.more} />}
       </View>
     );
   },
   // (the cards are made anew with every answer: only one that says something else is drawn again)
   (a, b) =>
     a.first === b.first &&
+    a.alone === b.alone &&
     a.onPlay === b.onPlay &&
     a.onMenu === b.onMenu &&
     a.card.title === b.card.title &&
