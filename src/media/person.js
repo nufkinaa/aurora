@@ -512,7 +512,7 @@ const create = (deps = {}) => {
     };
   };
 
-  return { get, resolve, person, _stores: { people, titles } };
+  return { get, resolve, person };
 };
 
 const live = create();

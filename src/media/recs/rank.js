@@ -362,7 +362,7 @@ const rowSteps = function* (model, cands, opts = {}) {
       if (used.has(s.id) || s.score <= 0) continue;
       const sim = features.similarity(s.c.v, a.v, opts.simWeights);
       if (sim < 0.2 || !tieOf(s.c.v, a.v)) continue;
-      near.push({ ...s, score: 0.75 * sim + 0.25 * Math.max(0, s.score), anchorSim: sim });
+      near.push({ ...s, score: 0.75 * sim + 0.25 * Math.max(0, s.score) });
     }
     near.sort((x, y) => y.score - x.score || (x.id < y.id ? -1 : 1));
     const items = yield* rerankSteps(near, { size: sizes.because, pool: 60, lambdaDiv: 0.15, lambdaCal: 0, perFranchise: 2 });

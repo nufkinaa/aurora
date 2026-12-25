@@ -386,6 +386,5 @@ module.exports = (ctx) => {
     start: () => { st.stopped = false; st.nextAt = 0; },
     // a move is out on this drive (Stop moving: the current one stops at its next step)
     busyOn: (id) => { const c = moves().current; return !!(c && (c.from === id || c.to === id)); },
-    _st: st,
   };
 };

@@ -16,7 +16,6 @@ const numeric = (v) => (typeof v === "number" ? v : typeof v === "string" && v.t
 const T = {
   bool: (v) => (typeof v === "boolean" ? null : "must be true or false (without quotes)"),
   str: (v) => (typeof v === "string" ? null : "must be text in quotes"),
-  strOrNull: (v) => (v == null || typeof v === "string" ? null : "must be text in quotes"),
   int: (min, max) => (v) => { const n = numeric(v); return Number.isInteger(n) && n >= min && n <= max ? (typeof v === "string" ? "soft:write it as a number, without quotes" : null) : `must be a whole number from ${min} to ${max}`; },
   num: (min, max) => (v) => { const n = numeric(v); return Number.isFinite(n) && n >= min && n <= max ? (typeof v === "string" ? "soft:write it as a number, without quotes" : null) : `must be a number from ${min} to ${max}`; },
   obj: (v) => (isObj(v) ? null : "must be an object { … }"),

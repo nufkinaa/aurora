@@ -11,7 +11,7 @@
 // forgotten.
 //
 // One factory (appFor), two apps: the TV's exports are at the top level (status,
-// announcement, APK_PATH), the phone's under `phone`.
+// announcement), the phone's under `phone`.
 const fs = require("fs");
 const path = require("path");
 const apkinfo = require("./apkinfo");
@@ -164,7 +164,7 @@ const appFor = (app) => {
     }
     return out;
   };
-  return { status, announcement, profile: profileOf(app), APK_PATH: app.apkPath, JSON_PATH: app.jsonPath };
+  return { status, announcement, profile: profileOf(app) };
 };
 
 const tv = appFor(TV);
@@ -183,7 +183,7 @@ const phone = appFor(PHONE);
 }
 
 module.exports = {
-  status: tv.status, announcement: tv.announcement, APK_PATH: tv.APK_PATH,
+  status: tv.status, announcement: tv.announcement,
   tv, phone,
   _internals: { problemsOf, gradleVersions, constantIn, appFor, TV, PHONE },
 };

@@ -30,7 +30,6 @@ const LABELS = ["Watching now", "Asked for", "Next episode", "Background"];
 const DEFAULTS = {
   ageStepMs: 30 * MIN,        // waiting this long moves a job up one class (never past PERSON)
   nowExtra: 2,                // NOW jobs allowed past "Downloads at once"
-  urgentTailMs: 20 * MIN,     // a next episode stays NOW this long after the last progress report
   // ---- what "quick" means ----
   quickMaxBytes: 1.5e9,       // "less than a gig, for example": a 1080p episode is 0.5–1.5 GB
   quickMinSeeders: 10,        // the source list's seeders ("more than some number of peers")
