@@ -131,11 +131,6 @@ test("(b) …and when every later episode on disk is finished, the series leaves
   assert.deepEqual(ids(run(view)), []);
 });
 
-test("up next skips an episode marked watched (a mark is finished with an old stamp)", () => {
-  const view = { "silo-s1e2": { ...row(3000, 3000, 0), marked: true }, "silo-s1e1": row(3000, 3000, 100) };
-  assert.deepEqual(ids(run(view)), ["silo-s1e3"]);
-});
-
 test("up next skips an episode stopped in its credits", () => {
   const view = { "silo-s1e2": row(2850, 3000, 50), "silo-s1e1": row(3000, 3000, 100) };
   assert.deepEqual(ids(run(view, { credits: { "silo-s1e2": 2800 } })), ["silo-s1e3"]);

@@ -183,18 +183,8 @@ test("signals: bounded, windowed, and a URL is filed under its provider's name",
 test("the places that count are wired: providers, refused sign-ins, connections, encoders, push", () => {
   const wired = [
     // every provider answer is counted in ONE place: lib/upstream.js, which
-    // every outside call goes through
+    // every outside call goes through (test/upstream-callsites.test.js)
     ["src/lib/upstream.js", "signalsLib.provider(url, status)"],
-    ["src/media/online.js", 'lib/upstream")'],
-    ["src/media/discover.js", 'lib/upstream")'],
-    ["src/media/websubs.js", 'lib/upstream")'],
-    ["src/media/torrent.js", 'lib/upstream")'],
-    ["src/media/vibe.js", 'lib/upstream")'],
-    ["src/media/similar.js", 'lib/upstream")'],
-    // the language model (the mood picks, the subtitles, the healer's note):
-    // one door, lib/llm.js, and it goes through lib/upstream.js
-    ["src/lib/llm.js", './upstream")'],
-    ["src/media/ai.js", 'lib/llm")'],
     ["src/lib/authlimit.js", 'signals").hit("auth-fail"'], // (routes/auth.js and the admin's password count through it)
     ["src/realtime.js", 'signals").hit("ws", ip)'],
     ["src/media/jit.js", 'signals").hit("no-encoder"'],
