@@ -147,7 +147,7 @@ export default function Search({navigation, route}: NativeStackScreenProps<RootS
     const e = finds.episode;
     playFrom(navigation, profileId, finds.lead, e ? {season: e.season, episode: e.episode, id: e.play?.id} : null);
   };
-  const choose = () => goSection(navigation, 'search', 'ai');
+  const choose = () => goSection(navigation, 'ai');
 
   // ---- the page ----
   const toStart = useCallback((on: boolean) => on && grid.current?.start(), []);

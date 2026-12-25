@@ -235,7 +235,7 @@ export default function AppRoot({ui}: {ui: RootUi}) {
       // No saved URL is not a special case any more: the addresses are in code.
       setLoadingNote('');
       const live = await Promise.race([
-        resolveServer(s.serverUrl, (round, spent) => {
+        resolveServer((round, spent) => {
           markLaunch(`round${round}`, `after ${spent}ms`);
           if (alive) setLoadingNote('Still connecting…');
         }),

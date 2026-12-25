@@ -1575,7 +1575,7 @@ const pingUrl = (url: string, timeoutMs = 2000): Promise<boolean> => {
 // priority, always; the saved address does not reorder it (one outage would make the fallback permanent) and
 // only gives the first request a base before this resolves. In order, never in parallel: serverPick.ts has
 // the waits and says why. Every call walks the list from the top, so a run that fell back is that run only.
-export const resolveServer = async (_savedUrl?: string | null, onWait?: (round: number, spentMs: number) => void): Promise<string | null> => {
+export const resolveServer = async (onWait?: (round: number, spentMs: number) => void): Promise<string | null> => {
   const deps = {
     ping: pingUrl,
     // (not the time of day: a TV that was without power has it wrong until the network is up, and it is put

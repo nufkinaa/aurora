@@ -14,7 +14,6 @@ import {RootStackParamList} from '../navigation';
 import {canNavigate} from '../navLock';
 import {canTry as mayTry, earlierFor, NewsPlace, nowFor} from '../news';
 import theme, {useTvMetrics} from '../theme';
-import {APP_VERSION} from '../update';
 import {useRouteShown} from '../useRouteShown';
 import {useBack} from './door';
 
@@ -31,14 +30,14 @@ export default function WhatsNew({navigation}: NativeStackScreenProps<RootStackP
   // (back from the older ones: focus on the button that opened them)
   const been = useRef(false);
   useRouteShown(true);
-  useEffect(() => markNewSeen(APP_VERSION), []);
+  useEffect(() => markNewSeen(), []);
   useBack(older ? () => setOlder(false) : null);
 
   const go = (to?: NewsPlace) => {
     if (!to || to === 'trip') return; // (a trip is filled on a phone)
     if (to === 'Watched' || to === 'Wrapped' || to === 'GroupPick' || to === 'YourFace') {
       if (canNavigate(navigation)) navigation.push(to);
-    } else goSection(navigation, 'settings', to);
+    } else goSection(navigation, to);
   };
   const canTry = (t: {to?: NewsPlace}) => mayTry(t, kid);
 

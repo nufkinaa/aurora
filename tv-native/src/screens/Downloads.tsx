@@ -124,7 +124,7 @@ export default function Downloads({navigation}: NativeStackScreenProps<RootStack
   );
   const empty = jobs ? (
     lines.length ? null : (
-      <Empty message="Nothing here yet" detail="What you ask Aurora to get shows up here." actionLabel="Find something" onAction={() => goSection(navigation, 'settings', 'movies')} />
+      <Empty message="Nothing here yet" detail="What you ask Aurora to get shows up here." actionLabel="Find something" onAction={() => goSection(navigation, 'movies')} />
     )
   ) : failed ? (
     <ErrorState message="Couldn’t load your downloads" detail="Aurora didn’t answer. It tries again by itself." onAction={read} />

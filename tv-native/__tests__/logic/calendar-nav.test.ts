@@ -15,14 +15,14 @@ const navOn = (name: string) => ({
 
 test('pressing it goes back to Home and opens the Calendar', () => {
   const nav = navOn('Home');
-  goSection(nav as never, 'home', 'calendar');
+  goSection(nav as never, 'calendar');
   expect(nav.popToTop).toHaveBeenCalled();
   expect(nav.push).toHaveBeenCalledWith('Calendar');
 });
 
 test('pressing it on the Calendar does nothing', () => {
   const nav = navOn('Calendar');
-  goSection(nav as never, 'calendar', 'calendar');
+  goSection(nav as never, 'calendar');
   expect(nav.popToTop).not.toHaveBeenCalled();
   expect(nav.push).not.toHaveBeenCalled();
 });

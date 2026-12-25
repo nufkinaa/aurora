@@ -5,7 +5,6 @@ import {ScrollView, StyleSheet, Text, View} from 'react-native';
 import {useApp} from '../../AppContext';
 import {markNewSeen, useMe} from '../../navSection';
 import {canTry, earlierFor, NewsPlace, nowFor} from '../../news';
-import {APP_VERSION} from '../../update';
 import {goTab, pushPhone} from '../nav';
 import {openTrip} from '../offline/Trip';
 import Btn from '../ui/Btn';
@@ -39,7 +38,7 @@ export default function WhatsNew() {
   const tries = NOW.filter(t => t.to !== 'home' && canTry(t, kid));
   const [older, setOlder] = useState(false);
   const top = useTop();
-  useEffect(() => markNewSeen(APP_VERSION), []);
+  useEffect(() => markNewSeen(), []);
   return (
     <View style={s.root}>
       <ScrollView onScroll={top.onScroll} scrollEventThrottle={32} showsVerticalScrollIndicator={false} contentContainerStyle={{paddingBottom: useDockSpace()}}>

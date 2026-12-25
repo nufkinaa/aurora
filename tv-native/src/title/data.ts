@@ -219,7 +219,7 @@ export const likedOf = (stars = 0) => (stars >= 5 ? LIKED[0] : stars >= 3 ? LIKE
 /** The one button, until the page knows: the card it came from may say that it was begun. */
 export const firstWord = (card: HeroItem) => (isBegun(card.progress) ? 'Resume' : 'Play');
 /** The one button. `left`: with the time still to go (a phone says that among the facts). */
-export const playWord = (t: Title, place: Place, asked: boolean, left = true): string => {
+export const playWord = (place: Place, asked: boolean, left = true): string => {
   if (place.done) return 'Watch again';
   const which = place.ep && (place.begun || asked) ? ` ${epCode(place.ep)}` : '';
   return place.resume ? `Resume${which}${left ? `, ${lengthWords(place.minutes * 60)} left` : ''}` : `Play${which}`;

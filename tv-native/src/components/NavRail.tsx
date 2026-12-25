@@ -239,7 +239,7 @@ export default React.memo(function NavRail({
       (navigation as unknown as {push: (name: string) => void}).push('Wrapped');
     } else if (key !== 'profile') {
       // (already there: the menu shuts as with RIGHT, and the page has its focus back)
-      if (!goSection(navigation as never, active, key)) return close();
+      if (!goSection(navigation as never, key)) return close();
       // (Children mode: nobody switches; leaving it, with the passcode, is the way back)
     } else (navigation as {navigate: (name: string) => void}).navigate('ChildMode');
     // The page is left with its focus where it was: that is what it, and the system, come back to.

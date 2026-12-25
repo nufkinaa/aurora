@@ -25,16 +25,16 @@ describe('the episode Play means', () => {
     const p = placeIn(four, null);
     expect(p).toMatchObject({begun: false, resume: false, done: false, share: 0});
     expect(epCode(p.ep!)).toBe('S1 E1');
-    expect(playWord(four, p, false)).toBe('Play');
+    expect(playWord(p, false)).toBe('Play');
   });
   test('half way through one: that one, with what is left of it', () => {
     const p = placeIn(four, state({e1: seen(NOW - DAY), e2: at(1500, NOW)}));
     expect(p).toMatchObject({resume: true, share: 0.5, minutes: 25});
-    expect(playWord(four, p, false)).toBe('Resume S1 E2, 25 min left');
+    expect(playWord(p, false)).toBe('Resume S1 E2, 25 min left');
   });
   test('one finished: the next one not seen', () => {
     const p = placeIn(four, state({e1: seen(NOW), e2: seen(NOW - DAY)}));
-    expect(playWord(four, p, false)).toBe('Play S1 E3');
+    expect(playWord(p, false)).toBe('Play S1 E3');
   });
   test('seen again after a while: the next one, though it was seen the last time round', () => {
     const p = placeIn(four, state({e1: seen(NOW), e2: seen(NOW - 90 * DAY), e3: seen(NOW - 90 * DAY), e4: seen(NOW - 90 * DAY)}));
@@ -48,13 +48,13 @@ describe('the episode Play means', () => {
   test('all of it seen: Watch again, from the first', () => {
     const p = placeIn(four, state(Object.fromEntries([1, 2, 3, 4].map(n => [`e${n}`, seen(NOW + n)]))));
     expect(p).toMatchObject({done: true, share: 1});
-    expect(playWord(four, p, false)).toBe('Watch again');
+    expect(playWord(p, false)).toBe('Watch again');
   });
   test('the one its card named wins, here or not', () => {
     const t = buildTitle(card, show([{number: 1, episodes: [file('e1', 1)]}]), meta([{episode: 1, released: aired(1)}, {episode: 2, released: aired(2)}]), 'tt7');
     const p = placeIn(t, state({e1: at(1500, NOW)}), {season: 1, episode: 2});
     expect(p.ep).toMatchObject({episode: 2, local: null});
-    expect(playWord(t, p, true)).toBe('Play S1 E2');
+    expect(playWord(p, true)).toBe('Play S1 E2');
     expect(watchId(t, p.ep)).toBe('stream|tt7|1|2');
   });
   test('one that is not out yet is never the next one', () => {

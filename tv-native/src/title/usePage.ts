@@ -430,7 +430,7 @@ export function usePage(
       : null,
     /** The one button: its word (`nothing`: there is nothing it could do), and a press on it. */
     act: {
-      word: waiting ? 'Keep browsing' : unsaid ? 'Try again' : nothing || (ready ? playWord(t, place, !!asked, !brief) : firstWord(card)),
+      word: waiting ? 'Keep browsing' : unsaid ? 'Try again' : nothing || (ready ? playWord(place, !!asked, !brief) : firstWord(card)),
       nothing: !!nothing,
       /** It plays something. */
       plays: !waiting && !nothing && !unsaid,

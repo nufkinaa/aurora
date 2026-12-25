@@ -73,7 +73,7 @@ export default function MyList({navigation}: NativeStackScreenProps<RootStackPar
   ) : !data ? (
     <GridWaiting />
   ) : !total ? (
-    <Empty message="Nothing saved yet" detail="Add what you want to watch, and it waits for you here." actionLabel="Find something" onAction={() => goSection(navigation, 'list', 'movies')} />
+    <Empty message="Nothing saved yet" detail="Add what you want to watch, and it waits for you here." actionLabel="Find something" onAction={() => goSection(navigation, 'movies')} />
   ) : (
     <Empty message={pick.kind === 'show' ? 'No shows on your list' : 'No movies on your list'} actionLabel="Show all" onAction={all} />
   );

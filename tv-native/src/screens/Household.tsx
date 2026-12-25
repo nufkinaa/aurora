@@ -147,7 +147,7 @@ export default function Household({route, navigation}: NativeStackScreenProps<Ro
     again();
   };
   const empty = list ? (
-    <Empty {...TOLD_NOTHING[page]} actionLabel="Find something" claimFocus={takes.current} onAction={() => goSection(navigation, 'home', 'movies')} />
+    <Empty {...TOLD_NOTHING[page]} actionLabel="Find something" claimFocus={takes.current} onAction={() => goSection(navigation, 'movies')} />
   ) : failed ? (
     <ErrorState message="Can't reach Aurora" detail="Check your connection, or give it a moment." onAction={retry} />
   ) : (

@@ -53,7 +53,7 @@ export const useNewUnseen = () => {
   }, []);
   return v;
 };
-export const markNewSeen = (_version: string) => {
+export const markNewSeen = () => {
   newSeen = newVersion();
   saveNewSeen(newSeen);
   for (const fn of newSubs) fn(false);
@@ -94,7 +94,6 @@ const onSectionScreen = <R extends keyof RootStackParamList>(nav: Nav<R>, sectio
 /** False: nothing was opened (it is there already, or the last page was opened a moment ago). */
 export const goSection = <R extends keyof RootStackParamList>(
   nav: Nav<R>,
-  _current: NavSection, // the lit item — kept for the callers, no longer the test
   section: NavSection,
 ): boolean => {
   // Pressing the section you are already on does nothing. "Already on" is decided by the route, not by the
