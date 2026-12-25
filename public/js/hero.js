@@ -232,7 +232,7 @@ export const hero = (first, { tag = "h1", cls = "" } = {}) => {
     shown = spec;
   };
   set(first);
-  return { node, set, get item() { return shown.item; } };
+  return { node, set };
 };
 
 export const playButton = (label, onclick, attrs = {}) =>

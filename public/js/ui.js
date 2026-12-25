@@ -385,8 +385,6 @@ export const pictureWait = (what) => {
   else if (what.complete) done();
   else { what.addEventListener("load", done, { once: true }); what.addEventListener("error", done, { once: true }); }
 };
-// Are the pictures on screen in (nothing is being held)?
-export const picturesIn = () => pic.open;
 // Run `fn` once the pictures on screen are in (at once if they are).
 export const afterPictures = (fn) => {
   if (pic.open) fn();

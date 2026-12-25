@@ -1,8 +1,7 @@
 // How subtitles look: the person's own choice (subStyle.js), on the film and in Settings; and
 // how a subtitle's text gets onto the film.
-import { el } from "../ui.js";
 import { playerPrefs } from "../store.js";
-import { readStyle, cueCss, cueShadow, cueBackdrop, CUE_VW, CUE_MIN_PX, SUB_STYLE_KEYS, SUB_COLORS } from "../subStyle.js";
+import { readStyle, cueCss, CUE_VW, CUE_MIN_PX, SUB_STYLE_KEYS } from "../subStyle.js";
 
 // state.js lays the profile's choices into this browser's player settings
 // (subSize … subPos); these read them back as one style.
@@ -16,29 +15,6 @@ export const styleNow = () => {
 export const cueFontPx = () => {
   const k = styleNow().subSize;
   return Math.max((CUE_VW[k] * window.innerWidth) / 100, CUE_MIN_PX[k]);
-};
-// The style on a sample line (the subtitle menu's and Settings' live preview):
-// the same colour, background, shadow and weight as the real cues; `px` the
-// size to draw it at (null: the real size).
-export const paintCuePreview = (node, style = styleNow(), px = null) => {
-  const s = readStyle(style);
-  const k = s.subSize;
-  node.style.fontSize = px != null ? `${px}px` : `max(${CUE_VW[k]}vw, ${CUE_MIN_PX[k]}px)`;
-  node.style.color = SUB_COLORS[s.subColor];
-  node.style.background = cueBackdrop(s);
-  node.style.textShadow = cueShadow(s);
-  node.style.fontWeight = s.subWeight === "bold" ? "700" : "400";
-  node.dataset.bg = s.subBg;
-  node.dataset.pos = s.subPos;
-};
-// The preview's sample: an English line and a Hebrew one (each its own
-// direction — the Hebrew must read right to left, as on a real cue).
-export const cuePreview = (cls = "sub-preview") => {
-  const cue = el("span", { class: "sub-preview-cue" },
-    el("span", { dir: "auto" }, "This is how subtitles look"),
-    el("br"),
-    el("span", { dir: "auto", lang: "he" }, "כך נראות הכתוביות"));
-  return { box: el("div", { class: cls, "aria-hidden": "true" }, cue), cue };
 };
 
 // Subtitle appearance is styled globally via ::cue

@@ -48,7 +48,6 @@ import { addSession } from "../player/session.js";
 import { addInput } from "../player/input.js";
 import { addFirst } from "../player/first.js";
 
-export { paintCuePreview, cuePreview, applyCueStyle } from "../player/cuelook.js";
 export { copyableFor, lineKbps, startPlan, prestart, warmPlayback } from "../player/start.js";
 
 // Where the player was opened from. An episode that follows another takes that one's place in

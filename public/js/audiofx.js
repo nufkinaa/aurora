@@ -176,7 +176,7 @@ const buildFxChain = (ctx, input, output, options = AUDIO_FX_DEFAULTS, { fadeIn 
       try { n.disconnect(); } catch {}
     }
   };
-  return { nodes, set, dispose, get options() { return { ...current }; } };
+  return { nodes, set, dispose };
 };
 
 // ---- the player's side: one AudioContext for the page, one chain per <video> ----

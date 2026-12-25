@@ -13,7 +13,6 @@ export const state = {
   progress: {},         // itemId -> {position, duration, finished}
   historyOf: null,      // the profile id whose watch history the maps below were last READ for (null: never read)
   ratings: {},          // itemKey (id or imdbId) -> 1..5
-  likedGenres: [],      // preferred genres for recommendations
   episodeProgress: {},  // "imdbId:season:episode" -> progress (streamed episodes)
   streamProgress: {},   // imdbId -> progress (streamed films)
   ws: null,
@@ -257,10 +256,9 @@ export const refreshProgress = async () => {
     }
     if (said === SAME) { progressRead.at = Date.now(); return true; }
     progressRead = { at: Date.now(), profile: pid, tag: etagOf(said), wrote };
-    const { progress, ratings, likedGenres, episodeProgress, streamProgress } = said;
+    const { progress, ratings, episodeProgress, streamProgress } = said;
     state.progress = progress || {};
     state.ratings = ratings || {};
-    state.likedGenres = likedGenres || [];
     state.episodeProgress = episodeProgress || {};
     state.streamProgress = streamProgress || {};
     state.historyOf = pid;
@@ -275,7 +273,6 @@ export const refreshProgress = async () => {
     if (state.historyOf !== pid) {
       state.progress = {};
       state.ratings = {};
-      state.likedGenres = [];
       state.episodeProgress = {};
       state.streamProgress = {};
       state.historyOf = null;

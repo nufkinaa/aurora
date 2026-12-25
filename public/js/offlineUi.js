@@ -37,9 +37,9 @@ export const setMark = (node, st) => {
   return node;
 };
 // <i class="dev-mark" data-state>: decoration; what carries it says the state in words
-export const mark = (st = "none", _pct = 0, cls = "") => {
+export const mark = (st = "none") => {
   const node = document.createElement("i");
-  node.className = "dev-mark" + (cls ? " " + cls : "");
+  node.className = "dev-mark";
   node.setAttribute("aria-hidden", "true");
   return setMark(node, st);
 };

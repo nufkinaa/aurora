@@ -390,7 +390,7 @@ let bootProbing = false;
 
 // Google was asked from inside the app (Settings, Children mode's passcode), and answers now.
 let afterStart = null;
-const googleCameBack = async ({ asked, got, error }) => {
+const googleCameBack = async ({ got, error }) => {
   if (error) return toast(error);
   if (got.linked) { state.user = got.user || state.user; return toast("Google is connected"); }
   if (got.childReset) return (await childMod()).forgotWithGoogle(got.childReset.token);
