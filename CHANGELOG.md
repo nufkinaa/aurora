@@ -4,6 +4,10 @@ Shown inside the app under What's new. Newest first; one "## version — date"
 heading per release, plain bullets under it. Releases before 1.15.31 are in this
 file's git history.
 
+## 1.21.2 — 2026-12-25
+
+- **The white line around a poster is whole.** Under the mouse a poster rises a little, and the edge of its row cut off the top of the line around it: half of it on most screens, more on large ones. Now there is room for all of it, in every row.
+
 ## 1.21.1 — 2026-12-25
 
 - **A download's page is there before the download is.** It is kept while the movie is still coming in, so whoever closes the laptop the moment it is done has all of it on the way: the picture, the story and every episode.

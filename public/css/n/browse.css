@@ -33,7 +33,7 @@
 .btn.edit { font-weight: 640; color: var(--ink); padding: 0; min-width: 52px; justify-content: flex-end; }
 @media (hover: hover) { .btn.edit { display: none; } }
 .row-link { display: inline-flex; align-items: center; gap: 5px; padding: 9px 0; margin: -9px 0; border-radius: 8px; } .row-link svg { width: 19px; height: 19px; color: var(--ink-3); transition: transform 200ms var(--ease); } @media (hover: hover) { .row-link:hover svg { color: #fff; transform: translateX(3px); } }
-.soon { margin-bottom: 30px; contain-intrinsic-size: auto 170px; } .soon .row-scroller { gap: 30px; padding-top: 0; padding-bottom: 6px; scroll-snap-type: none; }
+.soon { margin-bottom: 30px; contain-intrinsic-size: auto 170px; } .soon .row-scroller { gap: 30px; --room: 0px; padding-bottom: 6px; scroll-snap-type: none; }
 .soon-day { flex: none; } .soon-when { margin-bottom: 9px; font-size: .92rem; font-weight: 600; color: var(--ink-3); } .soon-when.now { color: var(--ink); }
 .soon-list { display: flex; gap: 22px; }
 .soon-one { display: flex; align-items: center; gap: 13px; width: 218px; text-align: start; border-radius: 12px; }

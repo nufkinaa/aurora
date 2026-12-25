@@ -91,6 +91,6 @@
   .home .hero-say { right: calc(var(--x) + var(--safe-r)); bottom: calc(var(--bend) + 8px); max-width: none; display: flex; flex-wrap: wrap; justify-content: flex-start; align-items: center; column-gap: 28px; text-align: start; }
   .home .hero-why { order: 3; width: 100%; margin-top: 2px; } .home .hero-say > .facts { display: none; } .home .hero-do { width: auto; margin: 0; flex-wrap: nowrap; } .home .hero-do .btn { min-height: 46px; } .home .hero-do .btn-icon { width: 46px; }
   .home .hero-name { max-width: 38vw; display: flex; align-items: center; min-height: 46px; } .home .logo-art { height: 50px; max-width: 100%; object-position: 0 50%; } .home .logo-words, .home .logo-words.long { font-size: 1.5rem; line-height: 1.05; max-width: 100%; -webkit-line-clamp: 2; } .home .hero-name > .logo-words { position: static; transform: none; width: auto; }
-  .home .under-hero { padding-top: 4px; } .home .going .row-title { margin-bottom: 0; } .home .going .row-scroller { padding-top: 6px; } .home .going .card-words { margin-top: 6px; } .home .card-left { font-size: .86rem; } .home .card-left .ends { margin-inline-start: 6px; }
+  .home .under-hero { padding-top: 4px; } .home .going .row-title { margin-bottom: 0; } .home .going .row-scroller { --room: 6px; } .home .going .card-words { margin-top: 6px; } .home .card-left { font-size: .86rem; } .home .card-left .ends { margin-inline-start: 6px; }
   .hero .notes { top: calc(100% - 13px); } /* (beside the row's heading) */
 }

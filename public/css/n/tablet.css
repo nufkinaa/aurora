@@ -78,6 +78,7 @@
 
 /* a trackpad on its case: while one is used, what lies under the pointer lights up as on a computer (js/tablet.js) */
 @media (--tablet) and (any-hover: hover) {
+  .pad .row-scroller { padding-top: calc(var(--room) + 6px); margin-top: -6px; }
   .pad .card:hover .card-pic { transform: translateY(-5px) scale(1.03); box-shadow: 0 22px 44px -18px rgba(0, 0, 0, .85), 0 0 0 2px rgba(255, 255, 255, .88); }
   .pad .btn:hover::after { opacity: 1; }
   .pad :is(.icon-btn, .tool:enabled, .menu-line, .pbtn):hover { background: var(--fill-2); color: #fff; }
