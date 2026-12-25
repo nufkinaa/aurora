@@ -84,8 +84,8 @@ export const addRescue = (player) => {
         return;
       }
       // 3s of REAL playback is plenty for the audio pipeline to have decoded
-      // its first bytes if it ever will — the old 6s threshold just meant 6
-      // silent seconds before the inevitable switch (S0 measured 6.8s).
+      // its first bytes if it ever will; waiting longer is only more silence
+      // before the inevitable switch.
       if (video.paused || video.currentTime < 3) return;
       // on a TV nothing is decoded here: zero bytes says nothing (asked again after)
       if (onAir() || video.webkitCurrentPlaybackTargetIsWireless) return;

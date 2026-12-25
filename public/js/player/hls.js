@@ -3,7 +3,7 @@
 import { ls } from "../store.js";
 import { lineTimeOnly, seekHold } from "../playstart.js";
 
-// hls.js, once (two calls while it is on its way used to add two <script>s).
+// hls.js, once (a second call while it is on its way waits for the same <script>).
 let hlsScript = null;
 export const loadHlsScript = () => {
   if (window.Hls) return Promise.resolve();

@@ -41,11 +41,10 @@ const LIVE_ONLY = [/^\/stream\//, /^\/api\/admin\//, /^\/proxy/, /^\/avatars\//,
 // modified" (81 on a first visit to Home, four at a time). Anything else
 // ("/") is asked for with `cache: "no-cache"`: the browser checks with
 // the server (so the copy is current) but reuses what it already holds when
-// the server says it has not changed. It used to be "reload", which threw
-// away what the page had downloaded seconds earlier and fetched all of it a
-// second time — measured on a first visit: 74 requests and 760 KB on top of
-// the page's own 1.5 MB, at the page's own priority, before Home's data had
-// arrived. Four at a time and at low priority, so on a thin line it queues
+// the server says it has not changed. Not "reload", which throws away what the
+// page downloaded seconds earlier and fetches all of it a second time —
+// measured on a first visit: 74 requests and 760 KB on top of the page's own
+// 1.5 MB, at the page's own priority, before Home's data has arrived. Four at a time and at low priority, so on a thin line it queues
 // behind whatever the page itself is asking for.
 //
 // A copy is one version of the site, whole: a newer one takes its place once every file of it is
@@ -139,7 +138,7 @@ const imgStale = (res) => {
   const ttl = m && Number(m[1]) < IMG_SHORT_S ? Number(m[1]) * 1000 : IMG_TTL_MS;
   return Date.now() - t > ttl;
 };
-// Every poster ever seen used to stay on the phone. Past the cap, the oldest
+// Not every poster ever seen stays on the phone: past the cap, the oldest
 // entries go (keys come back in insertion order) — a few at a time, off the
 // request path.
 let trimming = false;
@@ -471,8 +470,7 @@ self.addEventListener("fetch", (e) => {
       caches.open(IMG).then((c) => c.match(req)).then((hit) => {
         // A cached poster is good for a week (the server says the same in its
         // own Cache-Control). Older than that it is fetched again, so a cover
-        // the metadata refresh replaced does show up — the cache used to be
-        // forever. Offline, a stale hit still beats no picture.
+        // the metadata refresh replaced does show up. Offline, a stale hit still beats no picture.
         if (hit && !imgStale(hit)) return hit;
         return fetch(req)
           .then(answered)

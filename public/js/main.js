@@ -601,16 +601,13 @@ const boot = async () => {
 boot();
 
 // Warm the lazy screens — but only once the FIRST screen is done, and one at
-// a time. They used to be fetched from a requestIdleCallback registered at
-// boot, and "idle" on a phone arrives early: the main thread is idle every
-// time boot waits on the network (who am I, the profiles, the watch state,
-// Home). So ten modules — the player's 250 KB among them — were fetched and
-// compiled in the middle of that chain, at the priority of the code the page
-// was waiting for: on a slow line some 160 KB ahead of Home's own data and
-// pictures, on a slow phone a few hundred milliseconds of compiling before
-// the first screen could build. Nothing a person does changes: a tap on a
-// screen whose code is still on its way loads it then, exactly as a tap
-// during the old warm-up did.
+// a time. A requestIdleCallback at boot is not enough: the main thread is idle
+// every time boot waits on the network (who am I, the profiles, the watch
+// state, Home), and these modules — the player's 250 KB among them — would come
+// in the middle of that chain, at the priority of the code the page is waiting
+// for: on a slow line some 160 KB ahead of Home's own data and pictures, on a
+// slow phone a few hundred milliseconds of compiling before the first screen
+// can build. A tap on a screen whose code is still on its way loads it then.
 firstScreen.then(async () => {
   await whenIdle();
   startRemote(); // [phone-remote]

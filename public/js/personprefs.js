@@ -3,12 +3,10 @@
 // and the request around it). tv-native/src/personPrefs.ts is the TV's side
 // of the same table; src/profiles.js `update` says what the profile stores.
 //
-// Two switches used to live in this browser only (localStorage
-// "aurora-player"): "Play the next episode" and "Subtitles on by themselves".
-// They are the person's now — on the profile, the same on every device —
-// like the subtitle language, the download switches and usage stats already
-// were, and trailers on the home page. Subtitle size and background stay with
-// the device.
+// "Play the next episode" and "Subtitles on by themselves" are the person's, on
+// the profile and the same on every device, like the subtitle language, the
+// download switches, usage stats and trailers on the home page. A browser may
+// still hold its own of the two (localStorage "aurora-player").
 const PERSON_SWITCHES = ["autoplayNext", "subsDefault"]; // both default ON
 const SUB_LANGS = ["any", "he", "en", "ru"];
 

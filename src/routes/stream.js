@@ -720,8 +720,7 @@ router.get("/stream/transcode/:id/jit/:file", async (req, res) => {
     // just asks for the next segment. Rebuild the table from the file
     // rather than 409ing a perfectly resumable stream.
     // (declined: the file's index lied once — 404, as the playlist says, so
-    // the player falls back; it used to be 409 "Playlist first", which a
-    // player can only retry)
+    // the player falls back; a 409 it could only retry)
     if (jit.declinedReason(key)) return res.status(404).send("No usable index in this file");
     const cut = jit.cutFromQuery(req.query.cut);
     let table = null;

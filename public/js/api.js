@@ -172,7 +172,7 @@ const json = async (url, options = {}, attempt = 0) => {
       // A network blip: GETs are retried twice after a breath. HTTP error statuses are NOT:
       // some are meaningful (the transcode probe's 504 means "not ready").
       const method = (options.method || "GET").toUpperCase();
-      // (two retries, ~1.2s in all — a dead server used to take 2.5s to admit)
+      // (two retries, ~1.2s in all: a dead server is soon said to be one)
       if (method === "GET" && attempt < 2) {
         clearTimeout(timer);
         await new Promise((r) => setTimeout(r, 350 * (attempt + 1) + Math.random() * 150));

@@ -1,9 +1,8 @@
 // "Surprise me" — the roll itself, plus enough memory to let you re-roll from
 // wherever it dropped you.
 //
-// The button used to live only on Browse, so a bad roll meant going back before
-// you could try again. Now the pool and the page it sent you to are remembered,
-// and any detail page that IS that page can offer another roll. Navigate
+// The pool and the page it sent you to are remembered, and any detail page that
+// IS that page can offer another roll: no going back to try again. Navigate
 // anywhere else and the offer disappears, because `dest` no longer matches the
 // address bar — no flag to reset, nothing to leak.
 import { toast } from "./ui.js";

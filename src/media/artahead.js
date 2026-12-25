@@ -1,5 +1,5 @@
-// Pictures from the catalogue's hosts, here before anybody asks for them. The first
-// person to see one used to wait for its host (250 ms and more), then for the size
+// Pictures from the catalogue's hosts, here before anybody asks for them. Else the
+// first person to see one waits for its host (250 ms and more), then for the size
 // their screen wants (up to 400 ms).
 //
 //   answer(body)  an answer with pictures in it leaves: they are fetched now, not when

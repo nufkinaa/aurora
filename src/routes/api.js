@@ -591,9 +591,8 @@ router.get("/sw-manifest.json", async (req, res) => {
   try { page = await require("../lib/assetver").shell(pub, "index.html"); } catch {}
   if (!page || kept.page !== page) {
     // What the app shell is made of: the page, the ONE stylesheet it loads
-    // (the bundle — the six source sheets used to be listed too, 76 KB a
-    // phone downloaded and nothing ever asked its cache for) and every
-    // module: in its pack (lib/jspacks.js) or by itself. Listed as { url, from }:
+    // (the bundle, not the source sheets: nothing asks the cache for them) and
+    // every module: in its pack (lib/jspacks.js) or by itself. Listed as { url, from }:
     // kept by the worker under `url`, fetched from `from` — the content-addressed
     // address the page itself loads, so the browser's cache answers and the
     // worker's copy costs no second download.

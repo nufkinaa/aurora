@@ -1,5 +1,5 @@
 // Everything TMDB says about one title, in one answer. A title's page needs its cast, its
-// neighbours, its keywords and its series, and each of them used to ask TMDB for its own
+// neighbours, its keywords and its series, and each of them would ask TMDB for its own
 // part, one after the other. Whoever comes first asks for all of it; the others wait for
 // the same call, or find it kept (lib/upstream.js) for ten minutes.
 "use strict";

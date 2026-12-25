@@ -63,10 +63,9 @@ const markNav = (hash) => {
 let current = { cleanup: null };
 // Renders that overlap (a hashchange while a screen is still loading — Back
 // from a title page that is still asking for its data, a re-render in
-// place): each one cleared #app and then awaited its screen, so the older
-// one, finishing later, appended a second live screen next to the newer
-// (seen: two Search boxes after Back). Now each render draws into a host of
-// its own (display: contents — no box of its own, so layout and the
+// place): the older one finishes later, and must not append a second live
+// screen next to the newer (two Search boxes after Back). So each render draws
+// into a host of its own (display: contents — no box of its own, so layout and the
 // "#app .screen" selectors are unchanged); a newer render takes the old host
 // out of #app, so whatever the older one still draws lands in a detached
 // host, and when it finishes it is let go (its cleanup), never shown.
@@ -74,13 +73,11 @@ let renderSeq = 0;
 
 // What a screen hung on something that OUTLIVES it — a listener on window or
 // document, a subscription to the live socket — is let go when the screen is
-// left. These used to be written to remove themselves "the next time the
-// event arrives and finds the screen gone", and an event that never arrives
-// (no download running; a phone, which sends no remote-control moves; a page
-// nobody scrolls again) kept the listener for good — and through what it
-// closes over, the whole screen: every title page, grid and Search ever
-// opened stayed in memory. A
-// screen's own `return () => …` is still the place for what its render
+// left. A listener that removes itself "the next time the event arrives and
+// finds the screen gone" is not enough: an event that never arrives (no download
+// running; a phone, which sends no remote-control moves; a page nobody scrolls
+// again) keeps it for good — and through what it closes over, the whole screen
+// stays in memory. A screen's own `return () => …` is still the place for what its render
 // function can reach; this is for code deep inside a screen, or shared by
 // several, that has no way to hand a cleanup up to the router.
 //   untilLeave(() => window.removeEventListener("scroll", onScroll));

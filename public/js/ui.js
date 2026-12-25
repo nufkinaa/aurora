@@ -59,8 +59,8 @@ export const wordButton = (label, onclick, { ui = null } = {}) => el("button", {
 // uses; iOS 17.4+). Where neither exists, nothing happens.
 // On iPhones the switch only clicks while the page holds a "user activation"
 // — the moments right after a finger lifts or a key goes down. A hold (the
-// finger still down) has none, which is why peek's hold used to feel like
-// nothing there: `hapticOnRelease()` is for that — it arms a tap that fires
+// finger still down) has none, and peek's hold would feel like nothing there:
+// `hapticOnRelease()` is for that — it arms a tap that fires
 // at the next pointer-up.
 let hapticInput = null;
 const iosTick = () => {
@@ -793,8 +793,8 @@ export const toast = (message, icon = null, action = null, { quiet = false } = {
       }, action.label),
   );
   toastRoot.append(node);
-  // A WebSocket burst (several downloads finishing, OCR ticks) used to stack
-  // a whole column; three is plenty — drop the oldest, but never sacrifice a
+  // A WebSocket burst (several downloads finishing, OCR ticks) would stack a
+  // whole column; three is plenty — drop the oldest, but never sacrifice a
   // live Undo toast for a status blurb.
   while (toastRoot.childElementCount > 3) {
     const victim =
@@ -836,7 +836,7 @@ export const toast = (message, icon = null, action = null, { quiet = false } = {
 //     dialog that walks through several (Children mode) in the same card
 let dialogSeq = 0;
 // the dialogs that are open, the newest last: only the top one answers Esc /
-// Back (a question over a dialog used to close both on one press)
+// Back (one press must not close a question and the dialog under it)
 const dialogStack = [];
 const leaveDialogs = () => { for (const d of [...dialogStack].reverse()) if (d.leave) d.leave(); };
 const dialogButton = (label, onclick, { primary = false, danger = false, ui = null, act = null, attrs = {} } = {}) =>
