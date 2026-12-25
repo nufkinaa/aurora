@@ -8,7 +8,7 @@ settings of the machine. General server matters are in
 | --- | --- |
 | Machine | a Linux server (Ubuntu 24.04, 8 cores, 16 GB, no GPU) with Node 22 |
 | In front | Caddy: the certificate, HTTP/2 and HTTP/3 |
-| Aurora | a git clone in `/home/elia/aurora` on `master`, run by **pm2** as `aurora` |
+| Aurora | a git clone in `/home/elia/aurora` on `master`, kept alive by Aurora's keeper as the account's own systemd service `aurora` |
 | Library drive | a 2 TB local block volume (ext4) mounted at `/mnt/storagespace` |
 | Settings | `config.json` and `.env` in the Aurora folder |
 
@@ -23,13 +23,13 @@ git fetch --tags origin
 git merge --ff-only server-<version>-stable     # or: git pull --ff-only
 npm install --omit=dev                          # only when package-lock.json changed
 git checkout -- package-lock.json               # npm wrote it anew; git would refuse the next version
-pm2 restart aurora
+systemctl --user restart aurora
 curl -s http://127.0.0.1:4000/healthz           # ok, with the new version
 ```
 
 Not `npm ci` while Aurora runs: it empties `node_modules` first.
 
-To go back: `git reset --hard server-<old version>-stable`, `pm2 restart aurora`.
+To go back: `git reset --hard server-<old version>-stable`, `systemctl --user restart aurora`.
 Going back past 1.15.36 needs the SQLite export first
 ([operations.md](operations.md#sqlite)).
 

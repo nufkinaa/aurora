@@ -60,7 +60,7 @@ test("the folder of placeholders keeps to its number; what answers carry now sta
   t.mock.method(require("../src/lib/extart"), "has", () => true);
   t.mock.method(require("../src/lib/spawner"), "run", async () => ({ code: 0, stdout: Buffer.alloc(100) }));
   await make("https://images.metahub.space/poster/small/tt5/img");
-  for (let i = 0; i < 100 && fs.readdirSync(DIR).length > cap.max; i++) await new Promise((r) => setTimeout(r, 20));
+  for (let i = 0; i < 100 && fs.readdirSync(DIR).length > cap.down; i++) await new Promise((r) => setTimeout(r, 20));
   assert.equal(fs.readdirSync(DIR).length, 10);
   assert.ok(fs.readdirSync(DIR).some((n) => !n.startsWith("old")));
 });
