@@ -1,5 +1,5 @@
 // "Tell me when it's ready" on the TV and the phone (src/readyNotice.ts): the
-// same cases as the website's (test/ready-notice.test.js in the server's tests).
+// same cases as the website's (test/ui/ready-notice.test.js in the server's tests).
 import {readyText} from '../../src/readyNotice';
 
 const done = {status: 'done', mine: true, libraryId: 'lib1', seenAt: null, smart: false, label: 'Film', title: 'Film'};

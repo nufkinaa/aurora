@@ -126,8 +126,8 @@ export const cueLook = (style: Partial<SubStyle>): CueLook => {
 };
 
 // ---- where the cue sits ----
-// "lower": the cue's bottom 48 dp above the screen's foot (cues.ts
-// CUE_BOTTOM_PLAIN), lifted above the bottom bar while it shows. "raised": at
+// "lower": the cue's bottom 48 dp above the screen's foot (Face.tsx
+// cueRoom), lifted above the bottom bar while it shows. "raised": at
 // least RAISED_SHARE of the screen's height up, whichever is higher — the
 // site's raised cue sits at 80 % of the picture, i.e. 20 % up from its foot.
 const RAISED_SHARE = 0.2;

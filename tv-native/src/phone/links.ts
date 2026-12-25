@@ -5,7 +5,7 @@
 //
 // A link can arrive before there is anywhere to open it: on the "Who's
 // watching?" wall, the sign-in page, or while the app is still finding its
-// server. It is HELD (pendingLink) from the moment this module loads, and
+// server. It is HELD from the moment this module loads, and
 // opened once a profile is in and the screens are up (useLinks) — so scanning
 // a TV's QR with the app closed still lands on "Sign in this TV?".
 import {useEffect} from 'react';

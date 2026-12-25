@@ -1,6 +1,6 @@
 // Watch party client — the TV's copy of public/js/party.js. One party at a
 // time, over the app's socket; the player drives create / join / leave /
-// sendState and listens for what the others did.
+// sendPartyState and listens for what the others did.
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {api, getBaseUrl, Party, PartyItem, TorrentPlayItem} from './api';
 import {hurry, isOpen, onMessage, onSocketOpen, send} from './realtime';

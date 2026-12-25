@@ -1,5 +1,5 @@
 // Watch party client: one party at a time, over the app's WebSocket.
-// The player drives this (create / join / leave / sendState) and listens
+// The player drives this (create / join / leave / sendPartyState) and listens
 // for what the others did; Home and the profile menu only read `current`.
 import { state } from "./state.js";
 import { send, onMessage } from "./ws.js";

@@ -63,7 +63,7 @@ object HomeScreenRows {
   private const val PERIOD_MS = 3 * 60 * 60 * 1000L
   private const val MAX_NEXT = 8
   private const val MAX_CHANNEL = 20
-  // "New: …" entries — downloads that landed lately (homeScreen.ts MAX_NEW, NEW_DAYS)
+  // "New: …" entries — downloads that landed lately (homeScreen.ts MAX_NEW)
   private const val MAX_NEW = 6
   private const val NEW_MS = 7 * 24 * 60 * 60 * 1000L
   private const val DAY_MS = 24 * 60 * 60 * 1000L

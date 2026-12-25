@@ -10,7 +10,7 @@
 //              - pinned "Keep" by the admin; an admin upload (by default);
 //              - on someone's My List, when that setting is on;
 //              - an episode somebody comes to next in a show they are watching
-//                (media/smartclean.js comingNext);
+//                (media/smartclean.js coming);
 //              - THE LAST THING SOMEONE WATCHED (and the next episode on disk)
 //                while that person has not been connected at all since then
 //   back       when that person connects again, those titles count as touched

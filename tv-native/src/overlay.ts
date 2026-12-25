@@ -93,7 +93,7 @@ export const openActions = (o: {title: string; sub?: string; body?: string; item
 export const openChoose = (o: Choose) => openOverlay({kind: 'choose', ...o});
 export const openXray = (o: {query: XrayQuery; title: string; onClose?: () => void}) => openOverlay({kind: 'xray', ...o});
 // "Problem with this copy? → Get another version" for one library copy (a
-// film, or one episode) — components/ReplaceSheet.tsx.
+// film, or one episode) — components/WrongSheet.tsx (the phone: phone/sheets/ReplaceSheet.tsx).
 export const openReplace = (o: {libraryId: string; title: string; context?: Record<string, unknown>; onClose?: () => void}) =>
   openOverlay({kind: 'replace', ...o});
 

@@ -221,7 +221,7 @@ const grant = (kind, meta = {}) => {
 
 // Intro detection (introdetect.js) uses one thread for a few seconds an episode, at
 // the lowest priority. On a machine with cores to spare several run side by side, up
-// to INTRO_SLOTS (the cores less two), as long as nothing but intro detection is
+// to INTRO_SLOTS_MAX (or the cores less two), as long as nothing but intro detection is
 // running.
 const INTRO_SLOTS_MAX = 6;
 const introSlots = () => (deps.low() ? 1 : Math.max(1, Math.min(INTRO_SLOTS_MAX, deps.cpus() - 2)));

@@ -1,5 +1,5 @@
 // What is said when a download a person asked for lands. The TV and the phone say the same
-// (tv-native/src/readyNotice.ts; test/ready-notice.test.js holds the two together). The sentences
+// (tv-native/src/readyNotice.ts; test/ui/ready-notice.test.js and the TV's own hold the two together). The sentences
 // come from the server (publicJob readyLine / langLine). `on`: "Tell me when it's ready"
 // (prefs.readyNotice). What the language check found is said either way.
 export const readyText = (job, on) => {

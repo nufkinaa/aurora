@@ -1,7 +1,7 @@
 // "Play on TV" to a TV on its profile wall — the rules, PURE over what they
 // are handed (__tests__/logic/play-on-tv.test.ts). The glue is wall.ts.
 //
-//   1. the title waits here (setPendingPlay) for the profile it was sent by;
+//   1. the title waits here (pending) for the profile it was sent by;
 //   2. the TV is brought forward (the screensaver woken) and the wall opens
 //      that profile THE WAY ITS OWN TILE WOULD (profileWall.ts onTile): straight
 //      in when the profile has no password and no PIN is wanted; else it asks —

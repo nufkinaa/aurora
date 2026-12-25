@@ -568,7 +568,7 @@ export type TorrentPlayItem = {
 // publicJob). Only the fields the TV actually renders are typed here.
 // X-Ray (media/xray.js): who is in this, who made it, what people thought.
 // `id`: who this is to /api/person ("tmdb:525") — only some sources give one;
-// everyone else is asked for by name (components/PersonSheet.tsx).
+// everyone else is asked for by name (components/People.tsx).
 export type XrayPerson = {name: string; role?: string | null; job?: string | null; photo?: string | null; id?: string | null};
 type XrayRating = {source: string; value: number | string; scale?: number; votes?: number};
 type XrayEpisode = {

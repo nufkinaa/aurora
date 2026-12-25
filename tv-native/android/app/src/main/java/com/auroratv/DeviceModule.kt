@@ -44,7 +44,7 @@ import com.facebook.react.modules.core.DeviceEventManagerModule
  *    over. This replaces timing requestAnimationFrame on the JS thread, which never saw the
  *    binder or GPU stalls that make a TV feel slow;
  *  - dropWindowBackground()/restoreWindowBackground(): the window's own background fill, a
- *    full-screen layer under an app that paints an opaque canvas of its own (Ambient.tsx).
+ *    full-screen layer under an app that paints an opaque canvas of its own (components/Night.tsx).
  */
 class DeviceModule(private val ctx: ReactApplicationContext) :
     ReactContextBaseJavaModule(ctx), ComponentCallbacks2, LifecycleEventListener {

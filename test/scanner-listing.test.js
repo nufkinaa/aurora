@@ -1,4 +1,4 @@
-// A library scan reads each folder ONCE (media/scanner.js, scanListings).
+// A library scan reads each folder ONCE (media/scanner.js listDir).
 //
 // Before: a film's folder was listed three times (videos, cover, subtitles)
 // and a season's folder once per episode, plus the show's folder once per

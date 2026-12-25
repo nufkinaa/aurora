@@ -1426,7 +1426,7 @@ scanner.events.on("swapped", (before, after) => {
 
 // A library id that left the listing (the file deleted or renamed, or its film's other
 // file now stands for it): My List and the stars people have under it go on under the
-// title. (A drive that is away keeps its titles listed: scanner.js keepDownRoots.)
+// title. (A drive that is away keeps its titles listed: scanner.js keepUnread.)
 const titlesById = ({ movies, shows }) => new Map([...movies, ...shows].flatMap((t) => [t.id, ...(t.copies || [])].map((id) => [id, t])));
 const keepForGone = (before, after) => {
   const here = titlesById(after);

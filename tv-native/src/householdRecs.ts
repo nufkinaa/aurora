@@ -38,7 +38,7 @@ export const bannerLine = (from: {name: string}[]): string =>
   from.length ? `Recommended by ${names([...new Set(from.map(f => f.name))])}` : '';
 /** noteLine as drawn: a Hebrew note or name keeps its own direction, the line reads left to right. */
 export const noteLineShown = (note: string, by: string): string => ltr(`“${iso(note)}” — ${iso(by)}`);
-/** notesOf as drawn. */
+/** Every note there is, as drawn. */
 export const notesShown = (from: {name: string; note?: string | null}[]): string[] =>
   from.filter(f => f.note && String(f.note).trim()).map(f => noteLineShown(String(f.note).trim(), f.name));
 // ---------- right-to-left names in a left-to-right app ----------

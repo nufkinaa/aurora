@@ -293,8 +293,8 @@ export const nativeVoiceDeps = (): VoiceDeps => ({
 
 // ---- the remote's own search / voice key ----
 // MainActivity hands KEYCODE_SEARCH / KEYCODE_VOICE_ASSIST over while asked
-// to (captureKeys). One listener at a time: the navigator's (navigation.tsx →
-// useVoiceKey), which opens Search listening — or tells an open Search to
+// to (captureKeys). One listener at a time: the navigator's (voiceKey.ts
+// wireVoiceKey), which opens Search listening — or tells an open Search to
 // start (searchVoiceKey below).
 type KeyFn = () => void;
 let onSearchKey: KeyFn | null = null;

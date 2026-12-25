@@ -43,7 +43,7 @@ export const addSubtitles = (player) => {
   // the languages asked for in Settings, in order
   const wanted = player.wantedSubs = () => subWants({ ...((state.profile && state.profile.prefs) || {}), subLang: playerPrefs.get("subLang", "any") });
   const autoTrackIndex = player.autoTrackIndex = (from = 0) => {
-    // Precedence, the same on the TV (Player.tsx autoTrack):
+    // Precedence, the same on the TV (playback/subTracks.ts autoPick):
     //  1. `subPick`, the last pick by hand in this menu on any device: "off",
     //     or a LANGUAGE (never a track's label), found again as the best track
     //     in it (lang.js bestTrackIndex: full before SDH before forced). A pick

@@ -3,13 +3,13 @@
 // MONOTONIC clock, so a clock jump does not make every download look stuck.
 //   starting   inside its grace: details being fetched, peers being found
 //   ok         bytes are arriving at a useful rate
-//   slow       under SLOW_BPS for a while. It stops counting against "Downloads
+//   slow       under slowBps for a while. It stops counting against "Downloads
 //              at once" ONLY when the line has room: on a full one, starting
 //              more makes each slower still
 //   stalled    nothing is arriving. It never holds a slot but stays in the
 //              engine, still looking
 //   dead       stalled so long that the queue moves on (media/dlfallback.js)
-// A stalled attempt is healthy again only once it has really moved (RECOVER_BYTES,
+// A stalled attempt is healthy again only once it has really moved (recoverBytes,
 // or a burst of speed): one stray piece must not flip it back and forth. PARKING
 // happens in minutes, as it costs nothing; only the SWITCH to another copy waits
 // longer. See docs/downloads.md.

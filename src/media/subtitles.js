@@ -310,7 +310,7 @@ const moveEmbedded = (text, audio) => {
   return srtToVtt(subsync.toSrt(require("./audiosync").applyPlan(subsync.parse(text), audio.plan)));
 };
 
-// The file's other text tracks, for the same pass (siblingTracks below).
+// The file's other text tracks, for the same pass (deps.textTracks below).
 const MAX_SIBLINGS = 63;
 const deps = {
   keep: { max: 20000, down: 19000 }, // files in the cache: about 1 GB

@@ -6,15 +6,15 @@
 //   2  AUTO       the next episode smart downloads fetched for later
 //   3  BACKGROUND the one after next, and a new episode of a show somebody had
 //                 caught up with (overnight.js)
-// A waiting job moves up one class for every AGE_STEP_MS, never past PERSON; inside
+// A waiting job moves up one class for every ageStepMs, never past PERSON; inside
 // a class the longest waiting goes first. NOW starts at once, past every limit, at
-// most NOW_EXTRA of them over the setting.
+// most nowExtra of them over the setting.
 //
 // PRE-EMPTING: while a NOW job looks QUICK, every running lower-class download is
 // throttled to a trickle (it keeps its peers and its place). Never for long:
-// PREEMPT_MAX_MS, or until the NOW job is in, stalls or turns out not to be quick; a
-// person's own download is held back at most VICTIM_BUDGET_MS in VICTIM_WINDOW_MS;
-// then COOLDOWN_MS with none.
+// preemptMaxMs, or until the NOW job is in, stalls or turns out not to be quick; a
+// person's own download is held back at most victimBudgetMs in victimWindowMs;
+// then cooldownMs with none.
 "use strict";
 const { numbersOver } = require("../lib/util");
 

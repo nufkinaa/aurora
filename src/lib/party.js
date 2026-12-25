@@ -11,8 +11,8 @@
 //
 // Everyone waits for whoever buffers (party_buffer): the party holds at that
 // member's spot and starts again, once they have enough to play, at one server
-// instant START_LEAD_MS ahead. A play or a jump is a start together too. Nobody is
-// waited for longer than WAIT_GIVEUP_MS.
+// instant opts.startLeadMs ahead. A play or a jump is a start together too. Nobody is
+// waited for longer than opts.waitGiveUpMs.
 //
 // A member whose film is out of sight (a phone put away, another page over the film)
 // says so (party_aside) and lands on the others when it is back. The film of a party
@@ -362,7 +362,7 @@ const setItem = (client, item, send, mayOf = null) => {
 // not believed.
 //
 // A play goes to the others at once. A JUMP while playing is a START TOGETHER: `at`
-// is START_LEAD_MS ahead and it goes to everyone, the jumper too (one still loading
+// is opts.startLeadMs ahead and it goes to everyone, the jumper too (one still loading
 // by then holds the party, below).
 const setState = (client, data, send) => {
   const at = partyOf(client);

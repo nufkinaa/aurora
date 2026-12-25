@@ -19,7 +19,7 @@ const pc = (r) => `${Math.round(r * 100)}%`;
 
 // ------------------------------------------------------------ playback
 
-// today: playmarks.summarize() over 24 h, plus watchHours.
+// today: playmarks.summarize() over 24 h, plus watchSec.
 // base:  earlier days' saved numbers [{ plays, started, startFailures, stalls,
 // errors, ttffP50, watchSec }]
 // Findings when a number is well outside ITS OWN recent baseline (with none yet:

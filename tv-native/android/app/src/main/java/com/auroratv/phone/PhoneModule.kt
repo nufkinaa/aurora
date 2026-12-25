@@ -49,7 +49,7 @@ import org.json.JSONObject
  *  - picture-in-picture: setPip(on, w, h) while a film plays (auto-enter on Android 12+,
  *    onUserLeaveHint before that), enterPip() on demand, `AuroraPip` {inPip} events; `AuroraAway`
  *    when the app is off the screen altogether, `AuroraSeen` when it is back;
- *  - the player's window: keepAwake, immersive (status + navigation bars hidden, a swipe from
+ *  - the player's window: awake, immersive (status + navigation bars hidden, a swipe from
  *    the edge shows them for a moment), brightness (this window only; -1 = the system's),
  *    orientation (auto / landscape / portrait), `AuroraTurn` {wide} when the phone is turned;
  *  - the music stream's volume (the player's right-side swipe), and a haptic tick;

@@ -2,7 +2,7 @@
 // graphics card can do two or three live encodes at once, and most of what a
 // household watches in a day is known the night before.
 //   AHEAD     the next episode (and, when the disk is comfortable, the one
-//             after) of every show a person played in the last ACTIVE_DAYS.
+//             after) of every show a person played in the last activeDays.
 //             Shows only: a film is only fetched because somebody asked for it.
 //   PREPARED  what tomorrow likely needs, made playable for the devices these
 //             people really use, only where one cannot play the file as it is

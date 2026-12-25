@@ -81,7 +81,7 @@ const landedName = (j: MyDownload) => {
 const landedEpisodeTitle = (j: MyDownload) =>
   isLandedEpisode(j) && j.epTitle && !/^Episode \d+$/.test(j.epTitle) ? j.epTitle : null;
 // An episode opens straight in the player (openItem's episode case: no type,
-// a showId); a film too (Home's openFromLauncher, action "play").
+// a showId); a film too (its link says action "play").
 const landedItem = (j: MyDownload): HeroItem | null => {
   if (!j.libraryId) return null;
   const item: Record<string, unknown> = {id: j.libraryId};

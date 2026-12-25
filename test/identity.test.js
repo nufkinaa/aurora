@@ -117,7 +117,7 @@ test("playable: season+episode drills down to that episode, shaped like findById
 });
 
 test("playable: the player's stream label ('Title · S1 E1') still finds the file", () => {
-  // playStream titles a stream item with the episode suffix; the strict
+  // a stream item is titled with the episode suffix; the strict
   // prefix rule (years agree) is what resolves that back to the show.
   const hit = identity.findLibraryPlayable(
     { type: "series", title: "Farming Life in Another World · S1 E1", year: 2023, season: 1, episode: 1 },

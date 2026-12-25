@@ -1,7 +1,7 @@
 // "Tell me when it's ready": what the TV and the phone say when a download a
 // person asked for lands (SessionWiring.tsx). PURE — no imports. The website's
-// side is public/js/readyNotice.js, word for word (test/ready-notice.test.js
-// in the server's tests holds the two together). The sentences themselves come
+// side is public/js/readyNotice.js, word for word (the same cases in its
+// test/ui/ready-notice.test.js and in __tests__/logic/ready-notice.test.ts). The sentences themselves come
 // from the server (publicJob readyLine / langLine, media/downloads.js); the
 // fallback is for a server from before them.
 //

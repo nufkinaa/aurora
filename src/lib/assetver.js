@@ -78,7 +78,7 @@ const routeEntries = (publicDir) => {
     return [];
   }
   const toUrl = (spec) => path.posix.normalize(path.posix.join("/js", spec));
-  // helpers that stand for one screen: `const renderDetailLazy = (root, opts) =>
+  // helpers that stand for one screen: `const titlePage = (root, opts) =>
   //   import("./screens/title.js")…`
   const helpers = new Map();
   for (const m of source.matchAll(/^const (\w+) = \([^)]*\) =>\s*import\("(\.\/[^"]+\.js)"\)/gm)) helpers.set(m[1], toUrl(m[2]));

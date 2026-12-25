@@ -40,7 +40,7 @@ are never touched.
 ## What is left of kids profiles
 
 Kids profiles became accounts with Children mode on, once, at the first start of
-1.15.33 (`migrateChildMode`; the old `profiles.json` was kept as
+1.15.33 (the old `profiles.json` was kept as
 `data/profiles.pre-children-mode-<ms>.json`). Their passcode is a copy of the
 household PIN.
 

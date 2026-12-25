@@ -250,8 +250,8 @@ describe('a start that asks first', () => {
     expect(afterClaim({kind: 'gone', waited: 1})).toBe('none');
   });
 
-  // The start, end to end, as the player runs it (Player.tsx startTranscode
-  // → claimStream): a server that is busy twice and then has room. The
+  // The start, end to end, as the player runs it
+  // (playback/parts/stream.ts): a server that is busy twice and then has room. The
   // player — which would retry a 503 by itself — is handed the source only
   // after the claim heard "room", so it never meets the refusal.
   const start = async (answers: number[]) => {

@@ -3,7 +3,6 @@
 // tv-native/src/householdRecs.ts + its screens; the server's rules are
 // src/media/household.js).
 //
-//   recommendButton(item)   "Recommend" (title pages, the peek sheet, the end of a film)
 //   openRecommend(item)     the sheet: pick people (faces), an optional note, Send
 //   recNote(item)           "From Dana", the notes, Not for me (title pages)
 //   dismissRec(item)        Not for me (with Undo)
